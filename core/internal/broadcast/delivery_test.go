@@ -157,7 +157,7 @@ func TestRecipientFailureHoldsNothing(t *testing.T) {
 	dept, _ := f.threeMembers()
 	start := f.clock.now()
 	run := f.create(everyone, Target{TargetDepartment, dept})
-	notice, err := f.svc.Create(f.ctx, sender, everyone, NewRun{Target: Target{Kind: TargetClub}, Subject: "Einladung", Text: "Hallo", Lang: "de", Mandatory: true})
+	notice, err := f.svc.Create(f.ctx, sender, everyone, access.Scope{}, NewRun{Target: Target{Kind: TargetClub}, Subject: "Einladung", Text: "Hallo", Lang: "de", Mandatory: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -343,22 +343,22 @@ func TestMandatory(t *testing.T) {
 	f := newFixture(t)
 	c := f.club()
 	club := Target{Kind: TargetClub}
-	got, err := f.svc.Preview(f.ctx, everyone, club, true)
+	got, err := f.svc.Preview(f.ctx, everyone, access.Scope{}, club, true)
 	// Anna, Ben and Dora (objection) with address, Carl without; Emil left.
 	if err != nil || got != (Counts{Recipients: 3, NoAddress: 1, Objected: 1}) {
 		t.Fatalf("preview = %+v, %v", got, err)
 	}
-	if _, err := f.svc.Preview(f.ctx, everyone, club, false); !isInvalid(err, "target") {
+	if _, err := f.svc.Preview(f.ctx, everyone, access.Scope{}, club, false); !isInvalid(err, "target") {
 		t.Fatalf("club without mandatory: %v", err)
 	}
 	scoped := access.Scope{Departments: []string{c.top, c.sub}}
-	if _, err := f.svc.Preview(f.ctx, scoped, Target{TargetDepartment, c.top}, true); !errors.Is(err, ErrMandatoryScoped) {
+	if _, err := f.svc.Preview(f.ctx, scoped, access.Scope{}, Target{TargetDepartment, c.top}, true); !errors.Is(err, ErrMandatoryScoped) {
 		t.Fatalf("scoped preview: %v", err)
 	}
-	if _, err := f.svc.Create(f.ctx, sender, scoped, NewRun{Target: Target{TargetDepartment, c.top}, Subject: "s", Text: "t", Lang: "de", Mandatory: true}); !errors.Is(err, ErrMandatoryScoped) {
+	if _, err := f.svc.Create(f.ctx, sender, scoped, access.Scope{}, NewRun{Target: Target{TargetDepartment, c.top}, Subject: "s", Text: "t", Lang: "de", Mandatory: true}); !errors.Is(err, ErrMandatoryScoped) {
 		t.Fatalf("scoped create: %v", err)
 	}
-	id, err := f.svc.Create(f.ctx, sender, everyone, NewRun{Target: club, Subject: "Einladung zur Mitgliederversammlung", Text: "Hallo", Lang: "de", Mandatory: true})
+	id, err := f.svc.Create(f.ctx, sender, everyone, access.Scope{}, NewRun{Target: club, Subject: "Einladung zur Mitgliederversammlung", Text: "Hallo", Lang: "de", Mandatory: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -395,12 +395,35 @@ func isInvalid(err error, field string) bool {
 	return errors.As(err, &verr) && verr.Fields[field] != ""
 }
 
+// The footer of a mandatory notice names the rules it rests on: to a
+// department the statutes or the department rules, else the statutes.
+func TestMandatoryFooterByTarget(t *testing.T) {
+	tests := []struct {
+		lang, club, kind, want string
+	}{
+		{"de", "TSV", TargetClub, "Diese Mitteilung bekommst du als Mitglied von TSV nach der Satzung, auch wenn du Rundmails abbestellt hast."},
+		{"de", "TSV", TargetGroup, "Diese Mitteilung bekommst du als Mitglied von TSV nach der Satzung, auch wenn du Rundmails abbestellt hast."},
+		{"de", "TSV", TargetDepartment, "Diese Mitteilung bekommst du als Mitglied von TSV nach Satzung oder Abteilungsordnung, auch wenn du Rundmails abbestellt hast."},
+		{"de", "", TargetDepartment, "Diese Mitteilung bekommst du als Mitglied nach Satzung oder Abteilungsordnung, auch wenn du Rundmails abbestellt hast."},
+		{"en", "TSV", TargetDepartment, "You get this notice as a member of TSV under the statutes or the department rules, even if you unsubscribed from club mails."},
+		{"en", "", TargetClub, "You get this notice as a member under the statutes, even if you unsubscribed from club mails."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.lang+"/"+tt.kind+"/"+tt.club, func(t *testing.T) {
+			m := ComposeMandatory(tt.lang, tt.club, tt.kind, "Einladung", "Hallo")
+			if want := "Hallo\n\n-- \n" + tt.want + "\n"; m.Text != want {
+				t.Errorf("text = %q, want %q", m.Text, want)
+			}
+		})
+	}
+}
+
 // AC 5: the mandatory notice byte for byte in German and English, without
 // List-Unsubscribe.
 func TestMandatoryGolden(t *testing.T) {
 	for _, lang := range []string{"de", "en"} {
 		t.Run(lang, func(t *testing.T) {
-			m := ComposeMandatory(lang, "TSV Musterstadt", "Einladung zur Mitgliederversammlung", "Hallo,\n\ndie Versammlung beginnt um 19 Uhr.\n")
+			m := ComposeMandatory(lang, "TSV Musterstadt", TargetClub, "Einladung zur Mitgliederversammlung", "Hallo,\n\ndie Versammlung beginnt um 19 Uhr.\n")
 			m.To = "anna@example.net"
 			b, err := vmail.Format(mail.Address{Name: "TSV Musterstadt", Address: "verein@verein.example"}, m, time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC))
 			if err != nil {
@@ -433,11 +456,13 @@ func TestHTTPMandatory(t *testing.T) {
 	f := newFixture(t)
 	c := f.club()
 	scoped := access.Scope{Departments: []string{c.top, c.sub}}
+	// core.mail.broadcast within the scope, core.mail.mandatory nowhere.
+	broadcastOnly := auth{p: access.Principal{ID: sender.ID, Fresh: true}, per: map[access.Right]access.Scope{access.MailBroadcast: scoped}}
 	clubRun := map[string]any{"target": map[string]string{"kind": "club"}, "subject": "s", "text": "t", "lang": "de", "mandatory": true}
 	if status, body := f.api(fresh(sender.ID, scoped)).do("POST", Prefix, clubRun); status != 403 || body["error"] != "forbidden" {
 		t.Fatalf("scoped mandatory: %d %v", status, body)
 	}
-	if status, body := f.api(fresh(sender.ID, scoped)).do("POST", Prefix+"/preview",
+	if status, body := f.api(broadcastOnly).do("POST", Prefix+"/preview",
 		map[string]any{"target": map[string]string{"kind": "department", "id": c.top}, "mandatory": true}); status != 403 {
 		t.Fatalf("scoped preview: %d %v", status, body)
 	}
@@ -500,7 +525,7 @@ func TestHTTPObjections(t *testing.T) {
 		t.Fatalf("audit = %+v", es)
 	}
 	reader := func(sc access.Scope) api { return f.api(auth{p: access.Principal{ID: "acc-reader"}, sc: sc}) }
-	if status, body := reader(everyone).do("GET", ObjectionsPrefix+"/"+c.a, nil); status != 200 || body["source"] != SourceSelf {
+	if status, body := reader(everyone).do("GET", ObjectionsPrefix+"/"+c.a, nil); status != 200 || body["objection"].(map[string]any)["source"] != SourceSelf {
 		t.Fatalf("register: %d %v", status, body)
 	}
 	scoped := access.Scope{Departments: []string{c.top, c.sub}}
@@ -510,7 +535,7 @@ func TestHTTPObjections(t *testing.T) {
 	if status, body := reader(scoped).do("GET", ObjectionsPrefix+"/"+outside, nil); status != 404 {
 		t.Fatalf("outside the scope: %d %v", status, body)
 	}
-	if status, body := reader(everyone).do("GET", ObjectionsPrefix+"/"+outside, nil); status != 200 || body != nil {
+	if status, body := reader(everyone).do("GET", ObjectionsPrefix+"/"+outside, nil); status != 200 || body["objection"] != nil {
 		t.Fatalf("without objection: %d %v", status, body)
 	}
 	if status, _ := reader(everyone).do("GET", ObjectionsPrefix+"/00000000-0000-4000-8000-000000000000", nil); status != 404 {

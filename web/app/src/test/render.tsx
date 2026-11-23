@@ -144,6 +144,7 @@ export const RIGHTS_ADMIN = {
     'core.groups.write',
     'core.inbox.manage',
     'core.mail.broadcast',
+    'core.mail.mandatory',
     'core.members.birthdate',
     'core.members.read',
     'core.members.write',

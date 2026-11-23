@@ -17,7 +17,9 @@
       "unsubscribe": "Keine Rundmails mehr bekommen: {{link}}",
       "unknownTarget": "Empfängerkreis gelöscht",
       "mandatoryFooter": "Diese Mitteilung bekommst du als Mitglied von {{club}} nach der Satzung, auch wenn du Rundmails abbestellt hast.",
-      "mandatoryFooterNoClub": "Diese Mitteilung bekommst du als Mitglied nach der Satzung, auch wenn du Rundmails abbestellt hast."
+      "mandatoryFooterNoClub": "Diese Mitteilung bekommst du als Mitglied nach der Satzung, auch wenn du Rundmails abbestellt hast.",
+      "mandatoryFooterDepartment": "Diese Mitteilung bekommst du als Mitglied von {{club}} nach Satzung oder Abteilungsordnung, auch wenn du Rundmails abbestellt hast.",
+      "mandatoryFooterDepartmentNoClub": "Diese Mitteilung bekommst du als Mitglied nach Satzung oder Abteilungsordnung, auch wenn du Rundmails abbestellt hast."
     },
     "module": {
       "footer": "Gesendet vom Modul {{module}} für {{club}}.",

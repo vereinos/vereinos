@@ -609,9 +609,9 @@
         "rateLimitedWait_one": "Very many invitations went out by e-mail just now. The e-mail was not sent; it is possible again in about {{count}} minute.",
         "rateLimitedWait_other": "Very many invitations went out by e-mail just now. The e-mail was not sent; it is possible again in about {{count}} minutes.",
         "queued": "Being sent in the background. You can close this dialog, sending goes on.",
-        "retrying": "The mail server has not taken the mail yet. VereinOS tries again shortly.",
+        "retrying": "The mail server has not taken the mail yet. VereinOS tries again soon.",
         "retryingAt": "The mail server has not taken the mail yet. Next try at {{time}}.",
-        "timedOut": "Sending goes on; the result will be in the audit log.",
+        "timedOut": "Sending goes on; the result will be in the audit log. The link and QR code are valid all the same.",
         "revoked": "The invitation is no longer valid (revoked, replaced or expired), so no mail went out.",
         "interrupted": "VereinOS was restarted before the mail went out. The mail was not sent.",
         "unknown": "How sending ended is no longer known here, for example after a restart. The result is in the audit log."
@@ -739,7 +739,8 @@
       "core_groups_write": "Manage groups: create, rename and delete them, change the rule of a rule group and add members to or remove them from manual groups",
       "core_calendar_manage": "Manage events: create, change and delete club events in the calendar for one person, a role or everybody; choosing a person also needs “See accounts”",
       "core_members_birthdate": "See and change the date of birth of members, if the club records it; name, address and date of birth together need special protection, hence a right of its own",
-      "core_mail_broadcast": "Send club mail: write to the members of a department (with sub-departments) or of a group through the club mailbox and see the own runs; can be given for one department only, groups only club-wide"
+      "core_mail_broadcast": "Send club mail: write to the members of a department (with sub-departments) or of a group through the club mailbox and see the own runs; can be given for one department only, groups only club-wide",
+      "core_mail_mandatory": "Send mandatory notices under the statutes or the rules of a department within the scope: they also reach members who unsubscribed from club mail; together with “Send club mail” for the same department, can be given for one department only; never given automatically"
     },
     "rightShort": {
       "core_members_read": "Read members",
@@ -764,7 +765,8 @@
       "core_groups_write": "Manage groups",
       "core_calendar_manage": "Manage events",
       "core_members_birthdate": "See date of birth",
-      "core_mail_broadcast": "Send club mail"
+      "core_mail_broadcast": "Send club mail",
+      "core_mail_mandatory": "Send mandatory notices"
     },
     "account": {
       "label": "Roles",
@@ -2068,10 +2070,10 @@
         "label": "Preset",
         "hint": "As of 2026, check with your own provider.",
         "custom": "Own values",
-        "relay": "Own server/relay (60 per minute)",
+        "relay": "Own mail server (relay) – 60 per minute",
         "exchange": "Microsoft 365/Exchange Online (30 per minute)",
         "webhoster": "Web host mailbox (10 per minute, 250 per hour)",
-        "freemail": "Free mail (GMX, web.de, Gmail, Outlook.com) (5 per minute, 20 per hour, about 480 a day)"
+        "freemail": "Free mail (GMX, web.de, Gmail, Outlook.com) – 5 per minute, 20 per hour, about 480 a day"
       }
     }
   },
@@ -2181,6 +2183,7 @@
       "action": "Remove",
       "title": "Remove {{name}}",
       "intro": "The module is stopped and removed from the server.",
+      "mail": "Mails of this module still waiting will no longer be sent.",
       "dataLegend": "What happens to the data?",
       "keep": "Keep the data",
       "keepHint": "If you install the module again later, it finds its data.",
@@ -4782,7 +4785,7 @@
       "objection": "Every club mail has a link to unsubscribe. Whoever unsubscribes gets no more club mail.",
       "stored": "Subject and text are deleted after sending. Only numbers stay: how many mails went out.",
       "scope": "You can only write to the departments you have the right for. Groups need the right for the whole club.",
-      "mandatory": "Club mail is for voluntary news; whoever unsubscribed does not get it. With the right for the whole club you send notices your statutes require, such as the invitation to the general meeting, as a “Mandatory notice under the statutes”: every member with an address gets it. Without that right, please send them the way your statutes say.",
+      "mandatory": "Club mail is for voluntary news; whoever unsubscribed does not get it. With the right for the whole club you send notices your statutes require, such as the invitation to the general meeting, as a “Mandatory notice”: every member with an address gets it. Without that right, please send them the way your statutes say.",
       "start": "Got it, let's start",
       "later": "Later",
       "notNow": "Not now",
@@ -4790,7 +4793,8 @@
       "notNowNote": "The explanation no longer comes up by itself. You find it any time under “Show the rules”.",
       "show": "Show the rules",
       "retry": "If the mail server has a short hiccup, VereinOS tries the affected mails again by itself, after 1, 5, 15 and 60 minutes. If the fifth try fails too, the mail counts as not delivered. VereinOS sends only as fast as the e-mail settings allow, so large club mails take a while.",
-      "pause": "Pause and resume: you can pause a club mail at any time, for example when you spot a mistake in the text. The mail going out at that moment still ends, then the club mail waits until you resume or cancel it. After 30 days paused, VereinOS cancels it and deletes subject and text."
+      "pause": "Pause and resume: you can pause a club mail at any time, for example when you spot a mistake in the text. The mail going out at that moment still ends, then the club mail waits until you resume or cancel it. After 30 days paused, VereinOS cancels it and deletes subject and text.",
+      "mandatoryScoped": "A mandatory notice to a department, such as the invitation to the department meeting: only with the right “Send mandatory notices” and only to your departments. You name its basis, such as the section of the department rules."
     },
     "mailbox": {
       "notConfigured": "The club has not set up a mailbox yet. Without one VereinOS cannot send club mail.",
@@ -4814,7 +4818,11 @@
       "subject": "Subject",
       "text": "Text",
       "textHint": "Plain text only, no pictures or attachments. VereinOS adds a note with an unsubscribe link at the end.",
-      "textHintMandatory": "Plain text only, no pictures or attachments. VereinOS adds a note at the end that this is a mandatory notice under the statutes."
+      "textHintMandatory": "Plain text only, no pictures or attachments. VereinOS adds a note at the end that this is a mandatory notice and why it comes despite an unsubscription.",
+      "basis": "Basis",
+      "basisOptional": "Basis (optional)",
+      "basisHint": "Which rule requires the notice. It is kept in the audit log, so no names or other details about people.",
+      "basisPlaceholder": "e.g. § 9 department rules"
     },
     "preview": {
       "title": "Preview",
@@ -4836,7 +4844,9 @@
       "memberNoClub": "You get this club mail as a member, {{target}}.",
       "unsubscribe": "Stop getting club mails: <personal link>",
       "mandatory": "You get this notice as a member of {{club}} under the statutes, even if you unsubscribed from club mails.",
-      "mandatoryNoClub": "You get this notice as a member under the statutes, even if you unsubscribed from club mails."
+      "mandatoryNoClub": "You get this notice as a member under the statutes, even if you unsubscribed from club mails.",
+      "mandatoryDepartment": "You get this notice as a member of {{club}} under the statutes or the department rules, even if you unsubscribed from club mails.",
+      "mandatoryDepartmentNoClub": "You get this notice as a member under the statutes or the department rules, even if you unsubscribed from club mails."
     },
     "confirm": {
       "title": "Send the club mail?",
@@ -4844,7 +4854,11 @@
       "text_other": "The club mail goes to {{count}} members of {{target}}. This cannot be undone; only mails not sent yet can be cancelled.",
       "send": "Send now",
       "textClub_one": "The mandatory notice goes to {{count}} member. This cannot be undone; only mails not sent yet can be cancelled.",
-      "textClub_other": "The mandatory notice goes to {{count}} members. This cannot be undone; only mails not sent yet can be cancelled."
+      "textClub_other": "The mandatory notice goes to {{count}} members. This cannot be undone; only mails not sent yet can be cancelled.",
+      "objected_one": "{{count}} member unsubscribed from club mail and gets this mandatory notice all the same, if an address is on file.",
+      "objected_other": "{{count}} members unsubscribed from club mail and get this mandatory notice all the same, if an address is on file.",
+      "textMandatory_one": "The mandatory notice goes to {{count}} member of {{target}}. This cannot be undone; only mails not sent yet can be cancelled.",
+      "textMandatory_other": "The mandatory notice goes to {{count}} members of {{target}}. This cannot be undone; only mails not sent yet can be cancelled."
     },
     "field": {
       "required": "Please fill this in.",
@@ -4870,7 +4884,8 @@
       "network": "No connection to the server. Please try again.",
       "generic": "That did not work. Please try again.",
       "mandatoryForbidden": "Mandatory notices need the right “Send club mail” for the whole club.",
-      "target": "Please choose who gets the club mail."
+      "target": "Please choose who gets the club mail.",
+      "mandatoryForbiddenScoped": "You may not send a mandatory notice to this department. For that you need the rights “Send club mail” and “Send mandatory notices” for it."
     },
     "status": {
       "queued": "Waiting",
@@ -4902,13 +4917,15 @@
       "resumeFailed": "Resuming did not work. Please try again."
     },
     "mandatory": {
-      "label": "Mandatory notice under the statutes",
-      "hint": "Such as the invitation to the general meeting. It also goes to members who unsubscribed from club mail, because the statutes require it. Use it only for such notices."
+      "label": "Mandatory notice",
+      "hint": "Such as the invitation to the general meeting. It also goes to members who unsubscribed from club mail, because the statutes require it. Use it only for such notices.",
+      "hintScoped": "Such as the invitation to the department meeting. It also reaches members who unsubscribed from club mail, because the statutes or the department rules require it. Only to departments for which you have the right “Send mandatory notices”.",
+      "unavailable": "You have the right “Send mandatory notices”, but for none of your departments together with “Send club mail”. A mandatory notice only goes to departments for which you have both rights; ask the board for that."
     },
     "objection": {
       "title": "Club mail",
       "label": "Get club mail",
-      "hint": "Club mails are messages of the club to a department or group. You get mandatory notices under the statutes, such as the invitation to the general meeting, even without club mail.",
+      "hint": "Club mails are messages of the club to a department or group. You get mandatory notices under the statutes or the department rules, such as the invitation to the general meeting, even without club mail.",
       "since": "Unsubscribed since {{date}}.",
       "on": "You get club mail again.",
       "off": "You no longer get club mail.",
@@ -4921,14 +4938,15 @@
       "admin": {
         "object": "Unsubscribe from club mail (on the member's request)",
         "confirmTitle": "Unsubscribe from club mail?",
-        "confirmText": "On the member's request; it will then only get mandatory notices.",
+        "confirmText": "On the member's request; it will then only get mandatory notices. The unsubscription applies to all club mail of the club, including the club mail of other departments.",
+        "confirmAccount": "The member has an account and can withdraw the unsubscription itself under “My data”.",
         "confirm": "Unsubscribe",
         "done": "Unsubscribed. The member will only get mandatory notices.",
         "withdraw": "Withdraw the unsubscription",
         "withdrawn": "Unsubscription withdrawn. The member gets club mail again.",
         "notAdminSource": "The member unsubscribed itself. Only the member can withdraw that.",
         "forbidden": "You do not have the right to do this.",
-        "notFound": "This member is not within your area.",
+        "notFound": "This member does not belong to any of your departments.",
         "error": "Unsubscribing did not work. Please try again.",
         "withdrawError": "Withdrawing did not work. Please try again."
       }

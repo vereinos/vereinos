@@ -609,9 +609,9 @@
         "rateLimitedWait_one": "Gerade gingen sehr viele Einladungen per E-Mail. Die E-Mail wurde nicht gesendet, in etwa {{count}} Minute ist es erneut möglich.",
         "rateLimitedWait_other": "Gerade gingen sehr viele Einladungen per E-Mail. Die E-Mail wurde nicht gesendet, in etwa {{count}} Minuten ist es erneut möglich.",
         "queued": "Wird im Hintergrund gesendet. Du kannst den Dialog schließen, der Versand läuft weiter.",
-        "retrying": "Der Mailserver hat die E-Mail noch nicht angenommen. VereinOS versucht es gleich erneut.",
+        "retrying": "Der Mailserver hat die E-Mail noch nicht angenommen. VereinOS versucht es in Kürze erneut.",
         "retryingAt": "Der Mailserver hat die E-Mail noch nicht angenommen. Neuer Versuch um {{time}}.",
-        "timedOut": "Der Versand läuft weiter, das Ergebnis steht im Prüfprotokoll.",
+        "timedOut": "Der Versand läuft weiter, das Ergebnis steht im Prüfprotokoll. Link und QR-Code gelten trotzdem.",
         "revoked": "Die Einladung gilt nicht mehr (widerrufen, ersetzt oder abgelaufen), darum ging keine E-Mail raus.",
         "interrupted": "VereinOS wurde neu gestartet, bevor die E-Mail rausging. Die E-Mail wurde nicht gesendet.",
         "unknown": "Wie der Versand ausging, ist hier nicht mehr bekannt, etwa nach einem Neustart. Das Ergebnis steht im Prüfprotokoll."
@@ -739,7 +739,8 @@
       "core_groups_write": "Gruppen verwalten: anlegen, umbenennen und löschen, die Regel einer Regelgruppe ändern und Mitglieder in Gruppen von Hand aufnehmen und entfernen",
       "core_calendar_manage": "Termine pflegen: Vereinstermine im Kalender für eine Person, eine Rolle oder alle anlegen, ändern und löschen; Personen auswählen geht nur zusätzlich mit „Konten sehen“",
       "core_members_birthdate": "Geburtsdatum von Mitgliedern sehen und ändern, wenn der Verein es erfasst; Name, Anschrift und Geburtsdatum zusammen sind besonders schutzbedürftig, deshalb ein eigenes Recht",
-      "core_mail_broadcast": "Rundmail senden: den Mitgliedern einer Abteilung (mit Unterabteilungen) oder einer Gruppe über das Vereinspostfach schreiben und die eigenen Versandläufe sehen; auch nur für eine Abteilung vergebbar, Gruppen nur vereinsweit"
+      "core_mail_broadcast": "Rundmail senden: den Mitgliedern einer Abteilung (mit Unterabteilungen) oder einer Gruppe über das Vereinspostfach schreiben und die eigenen Versandläufe sehen; auch nur für eine Abteilung vergebbar, Gruppen nur vereinsweit",
+      "core_mail_mandatory": "Pflichtmitteilungen nach Satzung oder Abteilungsordnung im Bereich senden: erreicht auch Mitglieder, die Rundmails abbestellt haben; zusammen mit „Rundmail senden“ für dieselbe Abteilung, auch nur für eine Abteilung vergebbar; nie automatisch vergeben"
     },
     "rightShort": {
       "core_members_read": "Mitglieder lesen",
@@ -764,7 +765,8 @@
       "core_groups_write": "Gruppen verwalten",
       "core_calendar_manage": "Termine pflegen",
       "core_members_birthdate": "Geburtsdatum sehen",
-      "core_mail_broadcast": "Rundmail senden"
+      "core_mail_broadcast": "Rundmail senden",
+      "core_mail_mandatory": "Pflichtmitteilungen senden"
     },
     "account": {
       "label": "Rollen",
@@ -2068,10 +2070,10 @@
         "label": "Vorlage",
         "hint": "Stand 2026, beim eigenen Anbieter prüfen.",
         "custom": "Eigene Werte",
-        "relay": "Eigener Server/Relay (60 pro Minute)",
+        "relay": "Eigener Mailserver (Relay) – 60 pro Minute",
         "exchange": "Microsoft 365/Exchange Online (30 pro Minute)",
         "webhoster": "Webhoster-Postfach (10 pro Minute, 250 pro Stunde)",
-        "freemail": "Freemail (GMX, web.de, Gmail, Outlook.com) (5 pro Minute, 20 pro Stunde, etwa 480 pro Tag)"
+        "freemail": "Freemail (GMX, web.de, Gmail, Outlook.com) – 5 pro Minute, 20 pro Stunde, etwa 480 pro Tag"
       }
     }
   },
@@ -2181,6 +2183,7 @@
       "action": "Entfernen",
       "title": "{{name}} entfernen",
       "intro": "Das Modul wird angehalten und vom Server entfernt.",
+      "mail": "Noch wartende E-Mails dieses Moduls werden nicht mehr gesendet.",
       "dataLegend": "Was passiert mit den Daten?",
       "keep": "Daten behalten",
       "keepHint": "Installierst du das Modul später wieder, findet es seine Daten.",
@@ -4782,7 +4785,7 @@
       "objection": "Unter jeder Rundmail steht ein Link zum Abmelden. Wer sich abmeldet, bekommt keine Rundmails mehr.",
       "stored": "Betreff und Text werden nach dem Versand gelöscht. Es bleiben nur Zahlen: wie viele E-Mails rausgingen.",
       "scope": "Du kannst nur an die Abteilungen schreiben, für die du das Recht hast. Gruppen gehen nur mit dem Recht für den ganzen Verein.",
-      "mandatory": "Die Rundmail ist für freiwillige Mitteilungen; wer abbestellt hat, bekommt sie nicht. Mitteilungen, die die Satzung vorschreibt, etwa die Einladung zur Mitgliederversammlung, schickst du mit dem Recht für den ganzen Verein als „Pflichtmitteilung nach Satzung“: Die bekommen alle Mitglieder mit Adresse. Ohne dieses Recht schick sie bitte auf dem Weg, den die Satzung vorsieht.",
+      "mandatory": "Die Rundmail ist für freiwillige Mitteilungen; wer abbestellt hat, bekommt sie nicht. Mitteilungen, die die Satzung vorschreibt, etwa die Einladung zur Mitgliederversammlung, schickst du mit dem Recht für den ganzen Verein als „Pflichtmitteilung“: Die bekommen alle Mitglieder mit Adresse. Ohne dieses Recht schick sie bitte auf dem Weg, den die Satzung vorsieht.",
       "start": "Verstanden, los geht's",
       "later": "Später",
       "notNow": "Jetzt nicht",
@@ -4790,7 +4793,8 @@
       "notNowNote": "Die Erklärung kommt nicht mehr von selbst. Du findest sie jederzeit unter „Regeln anzeigen“.",
       "show": "Regeln anzeigen",
       "retry": "Hakt der Mailserver kurz, versucht VereinOS die betroffenen E-Mails automatisch erneut, nach 1, 5, 15 und 60 Minuten. Klappt es auch beim fünften Versuch nicht, gilt die E-Mail als nicht zugestellt. VereinOS sendet nur so schnell, wie es in den E-Mail-Einstellungen festgelegt ist, große Rundmails brauchen darum eine Weile.",
-      "pause": "Anhalten und Fortsetzen: Eine laufende Rundmail kannst du jederzeit anhalten, etwa wenn dir ein Fehler im Text auffällt. Die E-Mail, die gerade rausgeht, geht noch zu Ende, danach wartet die Rundmail, bis du sie fortsetzt oder abbrichst. Nach 30 Tagen Pause bricht VereinOS sie ab und löscht Betreff und Text."
+      "pause": "Anhalten und Fortsetzen: Eine laufende Rundmail kannst du jederzeit anhalten, etwa wenn dir ein Fehler im Text auffällt. Die E-Mail, die gerade rausgeht, geht noch zu Ende, danach wartet die Rundmail, bis du sie fortsetzt oder abbrichst. Nach 30 Tagen Pause bricht VereinOS sie ab und löscht Betreff und Text.",
+      "mandatoryScoped": "Pflichtmitteilung an eine Abteilung, etwa die Einladung zur Abteilungsversammlung: Nur mit dem Recht „Pflichtmitteilungen senden“ und nur an deine Abteilungen. Du nennst dazu die Grundlage, etwa den Paragrafen der Abteilungsordnung."
     },
     "mailbox": {
       "notConfigured": "Der Verein hat noch kein E-Mail-Postfach eingerichtet. Ohne Postfach kann VereinOS keine Rundmail verschicken.",
@@ -4814,7 +4818,11 @@
       "subject": "Betreff",
       "text": "Text",
       "textHint": "Nur Text, keine Bilder oder Anhänge. Am Ende fügt VereinOS einen Hinweis mit Abmeldelink an.",
-      "textHintMandatory": "Nur Text, keine Bilder oder Anhänge. Am Ende fügt VereinOS einen Hinweis an, dass dies eine Pflichtmitteilung nach Satzung ist."
+      "textHintMandatory": "Nur Text, keine Bilder oder Anhänge. Am Ende fügt VereinOS einen Hinweis an, dass dies eine Pflichtmitteilung ist und warum sie auch bei Abbestellung kommt.",
+      "basis": "Grundlage",
+      "basisOptional": "Grundlage (freiwillig)",
+      "basisHint": "Welche Regel die Mitteilung verlangt. Steht im Prüfprotokoll, darum keine Namen oder anderen Angaben zu Personen.",
+      "basisPlaceholder": "z. B. § 9 Abteilungsordnung"
     },
     "preview": {
       "title": "Vorschau",
@@ -4836,7 +4844,9 @@
       "memberNoClub": "Du bekommst diese Rundmail als Mitglied, {{target}}.",
       "unsubscribe": "Keine Rundmails mehr bekommen: <persönlicher Link>",
       "mandatory": "Diese Mitteilung bekommst du als Mitglied von {{club}} nach der Satzung, auch wenn du Rundmails abbestellt hast.",
-      "mandatoryNoClub": "Diese Mitteilung bekommst du als Mitglied nach der Satzung, auch wenn du Rundmails abbestellt hast."
+      "mandatoryNoClub": "Diese Mitteilung bekommst du als Mitglied nach der Satzung, auch wenn du Rundmails abbestellt hast.",
+      "mandatoryDepartment": "Diese Mitteilung bekommst du als Mitglied von {{club}} nach Satzung oder Abteilungsordnung, auch wenn du Rundmails abbestellt hast.",
+      "mandatoryDepartmentNoClub": "Diese Mitteilung bekommst du als Mitglied nach Satzung oder Abteilungsordnung, auch wenn du Rundmails abbestellt hast."
     },
     "confirm": {
       "title": "Rundmail senden?",
@@ -4844,7 +4854,11 @@
       "text_other": "Die Rundmail geht an {{count}} Mitglieder von {{target}}. Das lässt sich nicht zurücknehmen, nur noch nicht verschickte E-Mails lassen sich abbrechen.",
       "send": "Jetzt senden",
       "textClub_one": "Die Pflichtmitteilung geht an {{count}} Mitglied. Das lässt sich nicht zurücknehmen, nur noch nicht verschickte E-Mails lassen sich abbrechen.",
-      "textClub_other": "Die Pflichtmitteilung geht an {{count}} Mitglieder. Das lässt sich nicht zurücknehmen, nur noch nicht verschickte E-Mails lassen sich abbrechen."
+      "textClub_other": "Die Pflichtmitteilung geht an {{count}} Mitglieder. Das lässt sich nicht zurücknehmen, nur noch nicht verschickte E-Mails lassen sich abbrechen.",
+      "objected_one": "{{count}} Mitglied hat Rundmails abbestellt und bekommt diese Pflichtmitteilung trotzdem, wenn eine Adresse hinterlegt ist.",
+      "objected_other": "{{count}} Mitglieder haben Rundmails abbestellt und bekommen diese Pflichtmitteilung trotzdem, wenn eine Adresse hinterlegt ist.",
+      "textMandatory_one": "Die Pflichtmitteilung geht an {{count}} Mitglied von {{target}}. Das lässt sich nicht zurücknehmen, nur noch nicht verschickte E-Mails lassen sich abbrechen.",
+      "textMandatory_other": "Die Pflichtmitteilung geht an {{count}} Mitglieder von {{target}}. Das lässt sich nicht zurücknehmen, nur noch nicht verschickte E-Mails lassen sich abbrechen."
     },
     "field": {
       "required": "Bitte ausfüllen.",
@@ -4870,7 +4884,8 @@
       "network": "Keine Verbindung zum Server. Bitte versuche es erneut.",
       "generic": "Das hat nicht geklappt. Bitte versuche es erneut.",
       "mandatoryForbidden": "Pflichtmitteilungen brauchen das Recht „Rundmail senden“ für den ganzen Verein.",
-      "target": "Bitte wähle, an wen die Rundmail geht."
+      "target": "Bitte wähle, an wen die Rundmail geht.",
+      "mandatoryForbiddenScoped": "An diese Abteilung darfst du keine Pflichtmitteilung senden. Dafür brauchst du für sie die Rechte „Rundmail senden“ und „Pflichtmitteilungen senden“."
     },
     "status": {
       "queued": "Wartet",
@@ -4902,13 +4917,15 @@
       "resumeFailed": "Fortsetzen hat nicht geklappt. Bitte versuche es erneut."
     },
     "mandatory": {
-      "label": "Pflichtmitteilung nach Satzung",
-      "hint": "Etwa die Einladung zur Mitgliederversammlung. Sie geht auch an Mitglieder, die Rundmails abbestellt haben, denn die Satzung verlangt sie. Nur für solche Mitteilungen nutzen."
+      "label": "Pflichtmitteilung",
+      "hint": "Etwa die Einladung zur Mitgliederversammlung. Sie geht auch an Mitglieder, die Rundmails abbestellt haben, denn die Satzung verlangt sie. Nur für solche Mitteilungen nutzen.",
+      "hintScoped": "Etwa die Einladung zur Abteilungsversammlung. Sie geht auch an Mitglieder, die Rundmails abbestellt haben, denn Satzung oder Abteilungsordnung verlangen sie. Nur an Abteilungen, für die du das Recht „Pflichtmitteilungen senden“ hast.",
+      "unavailable": "Du hast das Recht „Pflichtmitteilungen senden“, aber für keine deiner Abteilungen zusammen mit „Rundmail senden“. Eine Pflichtmitteilung geht nur an Abteilungen, für die du beide Rechte hast; frag dafür den Vorstand."
     },
     "objection": {
       "title": "Rundmails",
       "label": "Rundmails bekommen",
-      "hint": "Rundmails sind Nachrichten des Vereins an eine Abteilung oder Gruppe. Pflichtmitteilungen nach Satzung, etwa die Einladung zur Mitgliederversammlung, bekommst du auch ohne Rundmails.",
+      "hint": "Rundmails sind Nachrichten des Vereins an eine Abteilung oder Gruppe. Pflichtmitteilungen nach Satzung oder Abteilungsordnung, etwa die Einladung zur Mitgliederversammlung, bekommst du auch ohne Rundmails.",
       "since": "Abbestellt seit {{date}}.",
       "on": "Du bekommst wieder Rundmails.",
       "off": "Du bekommst keine Rundmails mehr.",
@@ -4921,14 +4938,15 @@
       "admin": {
         "object": "Rundmails abbestellen (auf Wunsch des Mitglieds)",
         "confirmTitle": "Rundmails abbestellen?",
-        "confirmText": "Auf Wunsch des Mitglieds, es bekommt dann nur noch Pflichtmitteilungen.",
+        "confirmText": "Auf Wunsch des Mitglieds, es bekommt dann nur noch Pflichtmitteilungen. Die Abbestellung gilt für alle Rundmails des Vereins, auch für die Rundmails anderer Abteilungen.",
+        "confirmAccount": "Das Mitglied hat ein Konto und kann die Abbestellung selbst unter „Meine Daten“ aufheben.",
         "confirm": "Abbestellen",
         "done": "Abbestellt. Das Mitglied bekommt nur noch Pflichtmitteilungen.",
         "withdraw": "Abbestellung aufheben",
         "withdrawn": "Abbestellung aufgehoben. Das Mitglied bekommt wieder Rundmails.",
         "notAdminSource": "Das Mitglied hat selbst abbestellt. Nur das Mitglied kann das wieder aufheben.",
         "forbidden": "Dafür fehlt dir das Recht.",
-        "notFound": "Dieses Mitglied liegt nicht in deinem Bereich.",
+        "notFound": "Dieses Mitglied gehört zu keiner deiner Abteilungen.",
         "error": "Abbestellen hat nicht geklappt. Bitte versuche es erneut.",
         "withdrawError": "Aufheben hat nicht geklappt. Bitte versuche es erneut."
       }

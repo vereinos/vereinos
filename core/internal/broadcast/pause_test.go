@@ -123,7 +123,7 @@ func TestPausedCancelAndPurge(t *testing.T) {
 	}
 	// Paused runs still count as waiting.
 	f.create(everyone, Target{TargetDepartment, c.top})
-	if _, err := f.svc.Create(f.ctx, sender, everyone, NewRun{Target: Target{TargetDepartment, c.top}, Subject: "s", Text: "t", Lang: "de"}); err == nil {
+	if _, err := f.svc.Create(f.ctx, sender, everyone, access.Scope{}, NewRun{Target: Target{TargetDepartment, c.top}, Subject: "s", Text: "t", Lang: "de"}); err == nil {
 		t.Fatal("a fourth waiting run")
 	}
 

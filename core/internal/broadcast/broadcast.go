@@ -5,7 +5,9 @@
 // objections (Art. 21 GDPR) set through the link in every mail or by the
 // member itself, keeps subject and text only while a run is open and keeps
 // runs with their counters for a year. A mandatory notice under the
-// statutes goes to every active member of the club, objection or not.
+// statutes goes to every member of its target, objection or not: to any
+// target with core.mail.broadcast club-wide, else only to a department
+// that core.mail.broadcast and core.mail.mandatory both cover.
 // Temporary failures are tried again later (mail.Backoff), at the pace of
 // the mailbox (mail.Pacer). It never logs or audits an address, a subject,
 // a text or a token.
@@ -51,6 +53,9 @@ const (
 // Limits of a run.
 const (
 	MaxSubjectLen = 200
+	// MaxBasisLen is the longest basis of a mandatory notice ("§ 9
+	// Abteilungsordnung").
+	MaxBasisLen   = 120
 	MaxTextLen    = 20_000
 	MaxRecipients = 2_000
 	// MaxPerDay runs one account may create within 24 hours.
@@ -115,9 +120,10 @@ var (
 	ErrNoRecipients = errors.New("broadcast: no recipients")
 	// ErrFinished means the run has already ended (HTTP 409).
 	ErrFinished = errors.New("broadcast: run has ended")
-	// ErrMandatoryScoped means a mandatory notice from a caller who holds
-	// core.mail.broadcast within a scope only (HTTP 403).
-	ErrMandatoryScoped = errors.New("broadcast: a mandatory notice needs core.mail.broadcast club-wide")
+	// ErrMandatoryScoped means a mandatory notice the caller may not send:
+	// core.mail.broadcast is not club-wide, and the target is no department
+	// that core.mail.broadcast and core.mail.mandatory both cover (HTTP 403).
+	ErrMandatoryScoped = errors.New("broadcast: a mandatory notice to this target is not allowed")
 	// ErrNoMember means the account is linked to no member (HTTP 404).
 	ErrNoMember = errors.New("broadcast: account without member")
 )
@@ -261,15 +267,34 @@ type Target struct {
 }
 
 // Option is a target the caller may choose, with its name; for a
-// department the path from the top ("Fußball / Jugend").
+// department the path from the top ("Fußball / Jugend"). Mandatory says
+// whether the caller may send a mandatory notice to it (MandatoryAllowed).
 type Option struct {
-	ID   string
-	Name string
+	ID        string
+	Name      string
+	Mandatory bool
 }
 
+// MandatoryAllowed reports whether a caller who holds core.mail.broadcast
+// in sc and core.mail.mandatory in msc may send a mandatory notice to t:
+// with sc club-wide to any target, the club among them; else only to a
+// department that both scopes cover, never to a group or the club.
+func MandatoryAllowed(sc, msc access.Scope, t Target) bool {
+	if sc.All {
+		return true
+	}
+	return t.Kind == TargetDepartment && t.ID != "" && sc.Has(t.ID) && msc.Has(t.ID)
+}
+
+// basisRequired reports whether a mandatory notice of a caller with
+// core.mail.broadcast in sc needs a basis: whenever it is allowed only
+// through core.mail.mandatory.
+func basisRequired(sc access.Scope) bool { return !sc.All }
+
 // Targets returns the departments within sc, and the groups if sc is
-// club-wide (groups reach across departments).
-func (s *Service) Targets(ctx context.Context, sc access.Scope) (depts, grps []Option, err error) {
+// club-wide (groups reach across departments). msc is where the caller
+// holds core.mail.mandatory; it only sets Option.Mandatory.
+func (s *Service) Targets(ctx context.Context, sc, msc access.Scope) (depts, grps []Option, err error) {
 	paths, err := s.departmentPaths(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -277,7 +302,7 @@ func (s *Service) Targets(ctx context.Context, sc access.Scope) (depts, grps []O
 	depts = []Option{}
 	for id, path := range paths {
 		if sc.Has(id) {
-			depts = append(depts, Option{ID: id, Name: path})
+			depts = append(depts, Option{ID: id, Name: path, Mandatory: MandatoryAllowed(sc, msc, Target{Kind: TargetDepartment, ID: id})})
 		}
 	}
 	slices.SortFunc(depts, func(a, b Option) int {
@@ -373,9 +398,10 @@ type Counts struct {
 }
 
 // Preview counts the members of t as a run would treat them now; with
-// mandatory as a mandatory notice, which needs a club-wide scope.
-func (s *Service) Preview(ctx context.Context, sc access.Scope, t Target, mandatory bool) (Counts, error) {
-	if mandatory && !sc.All {
+// mandatory as a mandatory notice (MandatoryAllowed with sc and msc). It
+// needs no basis yet; Create does.
+func (s *Service) Preview(ctx context.Context, sc, msc access.Scope, t Target, mandatory bool) (Counts, error) {
+	if mandatory && !MandatoryAllowed(sc, msc, t) {
 		return Counts{}, ErrMandatoryScoped
 	}
 	if t.Kind == TargetClub && !mandatory {
@@ -438,14 +464,23 @@ type NewRun struct {
 	Text    string
 	Lang    string
 	// Mandatory sends a notice under the statutes: no objection filter,
-	// no unsubscribe link; it needs a club-wide scope.
+	// no unsubscribe link; see MandatoryAllowed.
 	Mandatory bool
+	// Basis names the rule a mandatory notice rests on ("§ 9
+	// Abteilungsordnung"), for the audit log only. It is required when
+	// the notice is allowed through core.mail.mandatory, else optional.
+	Basis string
 }
 
-// Validate checks subject, text and language: a subject of one line and
-// at most MaxSubjectLen characters, a plain text of at most MaxTextLen
-// characters, "de" or "en".
-func Validate(in NewRun) error {
+// Validate checks subject, text, language and basis: a subject of one
+// line and at most MaxSubjectLen characters, a plain text of at most
+// MaxTextLen characters, "de" or "en", a basis, if any, of one line and
+// at most MaxBasisLen characters.
+func Validate(in NewRun) error { return validate(in, false) }
+
+// validate is Validate; needBasis makes the basis of a mandatory notice
+// required.
+func validate(in NewRun, needBasis bool) error {
 	fields := map[string]string{}
 	switch {
 	case strings.TrimSpace(in.Subject) == "":
@@ -465,6 +500,16 @@ func Validate(in NewRun) error {
 	}
 	if in.Lang != "de" && in.Lang != "en" {
 		fields["lang"] = CodeInvalid
+	}
+	switch {
+	case strings.TrimSpace(in.Basis) == "":
+		if needBasis && in.Mandatory {
+			fields["basis"] = CodeRequired
+		}
+	case !utf8.ValidString(in.Basis) || strings.ContainsFunc(in.Basis, forbiddenSubjectRune):
+		fields["basis"] = CodeInvalidChars
+	case utf8.RuneCountInString(in.Basis) > MaxBasisLen:
+		fields["basis"] = CodeTooLong
 	}
 	switch {
 	case in.Target.Kind == TargetClub:
@@ -506,14 +551,15 @@ func forbiddenTextRune(r rune) bool {
 }
 
 // Create checks in, the scope sc of the account by, the mailbox and the
-// limits, queues the members of the target and wakes the worker. It
-// returns the ID of the run. The audit entry names target, number of
-// recipients and whether it is a mandatory notice only.
-func (s *Service) Create(ctx context.Context, by audit.Actor, sc access.Scope, in NewRun) (string, error) {
-	if in.Mandatory && !sc.All {
+// limits, queues the members of the target and wakes the worker. msc is
+// where by holds core.mail.mandatory (MandatoryAllowed). It returns the
+// ID of the run. The audit entry names target, number of recipients,
+// whether it is a mandatory notice and its basis only.
+func (s *Service) Create(ctx context.Context, by audit.Actor, sc, msc access.Scope, in NewRun) (string, error) {
+	if in.Mandatory && !MandatoryAllowed(sc, msc, in.Target) {
 		return "", ErrMandatoryScoped
 	}
-	if err := Validate(in); err != nil {
+	if err := validate(in, basisRequired(sc)); err != nil {
 		return "", err
 	}
 	if err := s.mailboxReady(ctx); err != nil {
@@ -560,9 +606,12 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, sc access.Scope, i
 				return fmt.Errorf("broadcast: queue: %w", err)
 			}
 		}
-		_, err := s.log.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: ActionBroadcast, Target: runTarget(id),
-			Details: map[string]string{"target_kind": in.Target.Kind, "target_id": in.Target.ID, "recipients": fmt.Sprint(c.Recipients),
-				"mandatory": strconv.FormatBool(in.Mandatory)}})
+		details := map[string]string{"target_kind": in.Target.Kind, "target_id": in.Target.ID, "recipients": fmt.Sprint(c.Recipients),
+			"mandatory": strconv.FormatBool(in.Mandatory)}
+		if in.Mandatory && strings.TrimSpace(in.Basis) != "" {
+			details["basis"] = strings.TrimSpace(in.Basis)
+		}
+		_, err := s.log.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: ActionBroadcast, Target: runTarget(id), Details: details})
 		return err
 	})
 	if err != nil {
@@ -896,6 +945,16 @@ func (s *Service) MemberOfAccount(ctx context.Context, accountID string) (string
 		return "", fmt.Errorf("broadcast: member of account: %w", err)
 	}
 	return member.String, nil
+}
+
+// HasAccount reports whether an account is linked to the member memberID.
+func (s *Service) HasAccount(ctx context.Context, memberID string) (bool, error) {
+	var ok bool
+	err := s.st.DB().QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM accounts WHERE member_id = ?)`, memberID).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("broadcast: account of member: %w", err)
+	}
+	return ok, nil
 }
 
 // InScope reports whether the member memberID lies within sc today, as

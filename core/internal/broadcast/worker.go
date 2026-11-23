@@ -323,7 +323,7 @@ func (s *Service) message(ctx context.Context, r openRun, member string) (mail.M
 		club = ""
 	}
 	if r.mandatory {
-		return ComposeMandatory(r.lang, club, r.subject, r.text), nil
+		return ComposeMandatory(r.lang, club, r.kind, r.subject, r.text), nil
 	}
 	token := s.Token(member)
 	page, api := s.publicURL+UnsubscribePagePath+"#"+token, s.publicURL+UnsubscribePath+"/"+token
@@ -359,11 +359,16 @@ func Compose(lang, club, target, subject, text, page, api string) mail.Message {
 // ComposeMandatory returns the mandatory notice of a run in lang: subject
 // and text as written, then the footer that says why it comes despite an
 // objection. It has no unsubscribe link and no List-Unsubscribe header.
-func ComposeMandatory(lang, club, subject, text string) mail.Message {
+// kind is the kind of target: to a department the duty may come from the
+// statutes or the rules of the department, so the footer names both.
+func ComposeMandatory(lang, club, kind, subject, text string) mail.Message {
 	club = oneLine(club)
 	footer := "mail.broadcast.mandatoryFooter"
+	if kind == TargetDepartment {
+		footer = "mail.broadcast.mandatoryFooterDepartment"
+	}
 	if club == "" {
-		footer = "mail.broadcast.mandatoryFooterNoClub"
+		footer += "NoClub"
 	}
 	body := strings.TrimRight(strings.ReplaceAll(text, "\r\n", "\n"), "\n") + "\n\n-- \n" +
 		i18n.T(lang, footer, map[string]string{"club": club}) + "\n"

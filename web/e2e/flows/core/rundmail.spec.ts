@@ -101,4 +101,46 @@ test('Rundmail', async ({ page, vos }) => {
   await expect(paused.locator('[data-run-paused]')).toHaveText(t('broadcast.runs.pausedBadge'));
   await expect(paused.getByRole('button', { name: t('broadcast.runs.resume') })).toBeVisible();
   await vos.check('Läufe');
+
+  // A department leader with core.mail.mandatory for one department
+  // (K5-ii-d), played: the switch, only that department, the basis and the
+  // number of members who unsubscribed in the confirmation.
+  await page.unroute(`**${API}/targets`);
+  await page.route(`**${API}/targets`, (route) =>
+    route.fulfill({
+      json: {
+        departments: [
+          { id: 'd-played', name: 'Fußball / Jugend', mandatory: true },
+          { id: 'd-other', name: 'Tennis', mandatory: false },
+        ],
+        groups: [],
+        mailbox: 'ready',
+        mandatory: 'departments',
+      },
+    }),
+  );
+  await page.reload();
+  const scopedSwitch = page.getByRole('switch', { name: t('broadcast.mandatory.label') });
+  await scopedSwitch.check();
+  await expect(target.locator('option', { hasText: t('broadcast.target.club') })).toHaveCount(0);
+  await expect(target.locator('option', { hasText: 'Tennis' })).toHaveCount(0);
+  await target.selectOption('department:d-played');
+  await vos.check('Pflichtmitteilung im Bereich');
+  await page.getByRole('button', { name: t('broadcast.next') }).click();
+  const basis = page.getByLabel(t('broadcast.text.basis'), { exact: true });
+  await expect(basis).toHaveAttribute('placeholder', t('broadcast.text.basisPlaceholder'));
+  await basis.fill('§ 9 Abteilungsordnung');
+  await page.getByLabel(t('broadcast.text.subject')).fill('Einladung zur Abteilungsversammlung');
+  await page.getByLabel(t('broadcast.text.text')).fill('Hallo zusammen,\n\ndie Abteilungsversammlung ist am 5. Dezember um 19 Uhr.');
+  await vos.check('Grundlage');
+  await page.getByRole('button', { name: t('broadcast.toPreview') }).click();
+  await expect(page.locator('[data-counts]')).toContainText('24');
+  await expect(page.locator('[data-footer-text]')).toContainText('nach Satzung oder Abteilungsordnung');
+  await page.getByRole('button', { name: t('broadcast.send'), exact: true }).click();
+  const scopedConfirm = page.getByRole('alertdialog', { name: t('broadcast.confirm.title') });
+  await expect(scopedConfirm).toContainText('Fußball / Jugend');
+  await expect(scopedConfirm.locator('[data-confirm-objected]')).toHaveText(t('broadcast.confirm.objected_other', { count: 2 }));
+  await vos.check('Bestätigung Pflichtmitteilung im Bereich');
+  await scopedConfirm.getByRole('button', { name: t('broadcast.cancel') }).click();
+  await expect(scopedConfirm).toBeHidden();
 });

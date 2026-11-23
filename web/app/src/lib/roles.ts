@@ -55,6 +55,7 @@ export const CORE_RIGHTS = [
   'core.calendar.manage',
   'core.members.birthdate',
   'core.mail.broadcast',
+  'core.mail.mandatory',
 ] as const;
 
 /** Rights admin does not hold implicitly, only through a role that lists them (access.Explicit). */

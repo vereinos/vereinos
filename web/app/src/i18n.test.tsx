@@ -511,3 +511,25 @@ describe('club wizard translations', () => {
     });
   }
 });
+
+// K5-ii-d: the texts the UX and UI reviews of K5-ii-c asked for, in both
+// source languages.
+describe('texts of K5-ii-d', () => {
+  it.each([
+    ['de', de, ['Eigener Mailserver (Relay)', '– 5 pro Minute', 'Link und QR-Code gelten trotzdem.', 'in Kürze', 'keiner deiner Abteilungen']],
+    ['en', en, ['Own mail server (relay)', '– 5 per minute', 'The link and QR code are valid all the same.', 'soon', 'any of your departments']],
+  ] as const)('%s', (_, lang, want) => {
+    const got = [
+      lang.mail.advanced.preset.relay,
+      lang.mail.advanced.preset.freemail,
+      lang.accounts.inviteDialog.mail.timedOut,
+      lang.accounts.inviteDialog.mail.retrying,
+      lang.broadcast.objection.admin.notFound,
+    ];
+    got.forEach((text, i) => expect(text).toContain(want[i]));
+    expect(lang.mail.advanced.preset.freemail).not.toMatch(/\)\s*\(/);
+    expect(lang.roles.right.core_mail_mandatory).toBeTruthy();
+    expect(lang.roles.rightShort.core_mail_mandatory).toBeTruthy();
+    expect(lang.modules.remove.mail).toBeTruthy();
+  });
+});

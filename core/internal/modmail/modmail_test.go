@@ -447,7 +447,7 @@ func TestSharedPace(t *testing.T) {
 			t.Fatalf("%d %v", status, out)
 		}
 	}
-	if _, err := bc.Create(f.ctx, audit.Actor{Type: audit.ActorUser, ID: "acc"}, access.Scope{All: true},
+	if _, err := bc.Create(f.ctx, audit.Actor{Type: audit.ActorUser, ID: "acc"}, access.Scope{All: true}, access.Scope{},
 		broadcast.NewRun{Target: broadcast.Target{Kind: broadcast.TargetDepartment, ID: "00000000-0000-4000-8000-0000000000dd"}, Subject: "s", Text: "t", Lang: "de"}); err != nil {
 		t.Fatal(err)
 	}

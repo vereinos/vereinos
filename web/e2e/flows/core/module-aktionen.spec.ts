@@ -83,7 +83,11 @@ test('Module starten, anhalten und sichern', async ({ page, vos }) => {
     route.fulfill({
       json: {
         modules: [
-          catalogEntry('imkerei', { de: 'Imkerei', en: 'Beekeeping' }, 'sqlite'),
+          // Installed with core.mail.send: "Remove" says its waiting mails go no more.
+          (() => {
+            const e = catalogEntry('imkerei', { de: 'Imkerei', en: 'Beekeeping' }, 'sqlite');
+            return { ...e, permissions: ['core.mail.send'], previous: { ...e.previous, permissions: ['core.mail.send'] } };
+          })(),
           catalogEntry('kasse', { de: 'Vereinskasse', en: 'Till' }, 'postgres', 'acme'),
           // Not installed, from another publisher: "Add module" warns before its rights.
           {
@@ -188,6 +192,16 @@ test('Module starten, anhalten und sichern', async ({ page, vos }) => {
   await expect(error).toHaveText(t('modules.errors.busy'));
   await expect(startImkerei).toHaveText(t('modules.actions.start'));
   await vos.check('Wartet: Fehler unter der Karte');
+
+  // "Remove" of a module that may send mail: a hint (no warning colour) on
+  // its waiting mails. Cancelled, nothing is removed.
+  await imkereiCard.getByRole('button', { name: t('modules.menu', { name: 'Imkerei' }) }).click();
+  await page.getByRole('menuitem', { name: t('modules.remove.action') }).click();
+  const remove = page.getByRole('dialog', { name: t('modules.remove.title', { name: 'Imkerei' }) });
+  await expect(remove.locator('[data-remove-mail]')).toHaveText(t('modules.remove.mail'));
+  await vos.check('Entfernen: wartende E-Mails');
+  await remove.getByRole('button', { name: t('auth.cancel') }).click();
+  await expect(remove).toBeHidden();
 
   // "Add module": the module of acme carries the warning above its rights; Cancel sends nothing.
   await page.getByRole('button', { name: t('modules.add') }).click();

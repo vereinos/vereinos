@@ -196,9 +196,11 @@ export function InviteDialog({
   if (live?.status === 'retrying') {
     outcome = {
       ok: true,
-      text: live.retryAt
-        ? t('accounts.inviteDialog.mail.retryingAt', { time: formatTime(live.retryAt, i18n.language) })
-        : t('accounts.inviteDialog.mail.retrying'),
+      // A time already past would read as a promise not kept: "soon" then.
+      text:
+        live.retryAt && new Date(live.retryAt).getTime() > Date.now()
+          ? t('accounts.inviteDialog.mail.retryingAt', { time: formatTime(live.retryAt, i18n.language) })
+          : t('accounts.inviteDialog.mail.retrying'),
     };
   }
   if (timedOut) outcome = { ok: true, text: t('accounts.inviteDialog.mail.timedOut') };

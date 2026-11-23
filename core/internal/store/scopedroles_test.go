@@ -126,10 +126,10 @@ func TestMigration0046ScopedRoles(t *testing.T) {
 }
 
 func TestScopedRoleTriggerMessages(t *testing.T) {
-	// 0047 created the triggers of the scopable rights again; their
-	// messages stay those of 0046.
+	// 0047 and 0051 created the triggers of the scopable rights again;
+	// their messages stay those of 0046.
 	texts := map[string]string{}
-	for _, name := range []string{"0046_scoped_roles.sql", "0047_mail_broadcast.sql"} {
+	for _, name := range []string{"0046_scoped_roles.sql", "0047_mail_broadcast.sql", latestScopable} {
 		b, err := fs.ReadFile(embeddedMigrations(), name)
 		if err != nil {
 			t.Fatal(err)
@@ -142,10 +142,12 @@ func TestScopedRoleTriggerMessages(t *testing.T) {
 			t.Errorf("%q is not a message of 0046", msg)
 		}
 	}
-	latest := texts["0047_mail_broadcast.sql"]
-	if n := strings.Count(latest, "'"+msgScopedNotScoped+"'"); n != 3 {
-		t.Errorf("0047 raises %q %d times, want 3", msgScopedNotScoped, n)
+	for _, name := range []string{"0047_mail_broadcast.sql", latestScopable} {
+		if n := strings.Count(texts[name], "'"+msgScopedNotScoped+"'"); n != 3 {
+			t.Errorf("%s raises %q %d times, want 3", name, msgScopedNotScoped, n)
+		}
 	}
+	latest := texts[latestScopable]
 	// The triggers list exactly the scopable rights of package access.
 	var quoted []string
 	for _, r := range access.ScopableRights() {
@@ -153,10 +155,101 @@ func TestScopedRoleTriggerMessages(t *testing.T) {
 	}
 	list := `NOT IN (` + strings.Join(quoted, ", ") + `)`
 	if n := strings.Count(latest, list); n != 3 {
-		t.Errorf("%s appears %d times in 0047, want 3 (one per trigger)", list, n)
+		t.Errorf("%s appears %d times in %s, want 3 (one per trigger)", list, n, latestScopable)
 	}
 	if strings.Count(latest, "NOT IN (") != 3 {
-		t.Error("0047 lists rights in a trigger that does not match access.ScopableRights")
+		t.Errorf("%s lists rights in a trigger that does not match access.ScopableRights", latestScopable)
+	}
+	// No later migration re-creates the triggers without this test knowing.
+	names, err := fs.Glob(embeddedMigrations(), "*.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range names {
+		if name > latestScopable {
+			b, _ := fs.ReadFile(embeddedMigrations(), name)
+			if strings.Contains(string(b), "scopable") {
+				t.Errorf("%s touches the scopable triggers; make it latestScopable", name)
+			}
+		}
+	}
+}
+
+// latestScopable is the migration that last created the triggers of the
+// scopable rights.
+const latestScopable = "0051_mail_mandatory_scope.sql"
+
+// Migration 0051 on a database at 0050 with roles and a scoped assignment:
+// a role with core.mail.mandatory can then be assigned with a scope, one
+// with core.roles.read still cannot (same message); roles and assignments
+// stay as they were (AC 4).
+func TestMigration0051ScopableMailMandatory(t *testing.T) {
+	const (
+		mem    = "00000000-0000-4000-8000-0000000000a1"
+		acc    = "00000000-0000-4000-8000-0000000000c1"
+		dept   = "00000000-0000-4000-8000-0000000000d1"
+		stamp  = "'2026-11-23T08:00:00Z'"
+		insert = `INSERT INTO scoped_role_assignments (principal_id, role_id, department_id, created_at) VALUES `
+	)
+	ctx := context.Background()
+	db := newDB(t, filepath.Join(t.TempDir(), "core.db"))
+	if err := migrate(ctx, db, migrationsBefore(t, "0051")); err != nil {
+		t.Fatal(err)
+	}
+	mustExec(t, db,
+		`INSERT INTO members (id, given_name, family_name, joined_on, created_at, updated_at) VALUES ('`+mem+`', 'A', 'A', '2020-01-01', `+stamp+`, `+stamp+`)`,
+		`INSERT INTO accounts (id, display_name, created_at, member_id) VALUES ('`+acc+`', 'A', `+stamp+`, '`+mem+`')`,
+		`INSERT INTO departments (id, key, name, created_at, updated_at) VALUES ('`+dept+`', 'fussball', 'Fußball', `+stamp+`, `+stamp+`)`,
+		`INSERT INTO roles (id, name, builtin, created_at, updated_at) VALUES ('leitung', 'Leitung', 0, `+stamp+`, `+stamp+`)`,
+		`INSERT INTO roles (id, name, builtin, created_at, updated_at) VALUES ('pflicht', 'Pflicht', 0, `+stamp+`, `+stamp+`)`,
+		`INSERT INTO roles (id, name, builtin, created_at, updated_at) VALUES ('lesen', 'Rollen lesen', 0, `+stamp+`, `+stamp+`)`,
+		`INSERT INTO role_rights (role_id, "right") VALUES ('leitung', 'core.mail.broadcast')`,
+		`INSERT INTO role_rights (role_id, "right") VALUES ('pflicht', 'core.mail.mandatory')`,
+		`INSERT INTO role_rights (role_id, "right") VALUES ('lesen', 'core.roles.read')`,
+		insert+`('`+acc+`', 'leitung', '`+dept+`', `+stamp+`)`)
+	if _, err := db.Exec(insert + `('` + acc + `', 'pflicht', '` + dept + `', ` + stamp + `)`); !hasMsg(err, msgScopedNotScoped) {
+		t.Fatalf("before 0051: err = %v", err)
+	}
+	dump := func() string {
+		var out []string
+		for _, q := range []string{
+			`SELECT role_id || ':' || "right" FROM role_rights ORDER BY 1`,
+			`SELECT principal_id || ':' || role_id || ':' || department_id FROM scoped_role_assignments ORDER BY 1`,
+			`SELECT id || ':' || name FROM roles ORDER BY 1`,
+		} {
+			rows, err := db.Query(q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for rows.Next() {
+				var s string
+				if err := rows.Scan(&s); err != nil {
+					t.Fatal(err)
+				}
+				out = append(out, s)
+			}
+			rows.Close()
+		}
+		return strings.Join(out, "\n")
+	}
+	before := dump()
+	if err := migrate(ctx, db, embeddedMigrations()); err != nil {
+		t.Fatal(err)
+	}
+	if after := dump(); after != before {
+		t.Fatalf("0051 changed data:\n%s\nwas\n%s", after, before)
+	}
+	mustExec(t, db,
+		insert+`('`+acc+`', 'pflicht', '`+dept+`', `+stamp+`)`,
+		`INSERT INTO role_rights (role_id, "right") VALUES ('leitung', 'core.mail.mandatory')`)
+	for _, q := range []string{
+		insert + `('` + acc + `', 'lesen', '` + dept + `', ` + stamp + `)`,
+		`INSERT INTO role_rights (role_id, "right") VALUES ('pflicht', 'core.roles.read')`,
+		`UPDATE role_rights SET "right" = 'core.roles.read' WHERE role_id = 'leitung' AND "right" = 'core.mail.mandatory'`,
+	} {
+		if _, err := db.Exec(q); !hasMsg(err, msgScopedNotScoped) {
+			t.Errorf("%s: err = %v", q, err)
+		}
 	}
 }
 

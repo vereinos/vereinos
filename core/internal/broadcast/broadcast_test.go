@@ -20,7 +20,7 @@ func TestDepartmentRun(t *testing.T) {
 	f := newFixture(t)
 	c := f.club()
 	target := Target{Kind: TargetDepartment, ID: c.top}
-	got, err := f.svc.Preview(f.ctx, everyone, target, false)
+	got, err := f.svc.Preview(f.ctx, everyone, access.Scope{}, target, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,32 +98,32 @@ func TestScope(t *testing.T) {
 		{"other department club-wide", everyone, Target{TargetDepartment, other}, 0, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := f.svc.Preview(f.ctx, tc.sc, tc.t, false)
+			got, err := f.svc.Preview(f.ctx, tc.sc, access.Scope{}, tc.t, false)
 			if !errors.Is(err, tc.err) || got.Recipients != tc.want {
 				t.Fatalf("preview = %+v, %v", got, err)
 			}
 			if tc.err != nil {
-				if _, err := f.svc.Create(f.ctx, sender, tc.sc, NewRun{Target: tc.t, Subject: "s", Text: "t", Lang: "de"}); !errors.Is(err, tc.err) {
+				if _, err := f.svc.Create(f.ctx, sender, tc.sc, access.Scope{}, NewRun{Target: tc.t, Subject: "s", Text: "t", Lang: "de"}); !errors.Is(err, tc.err) {
 					t.Fatalf("create: %v", err)
 				}
 			}
 		})
 	}
-	depts, grps, err := f.svc.Targets(f.ctx, scoped)
+	depts, grps, err := f.svc.Targets(f.ctx, scoped, access.Scope{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(depts) != 2 || depts[0].Name != "Fußball" || depts[1].Name != "Fußball / Jugend" || len(grps) != 0 {
 		t.Fatalf("targets with scope = %v, %v", depts, grps)
 	}
-	depts, grps, err = f.svc.Targets(f.ctx, everyone)
+	depts, grps, err = f.svc.Targets(f.ctx, everyone, access.Scope{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(depts) != 3 || len(grps) != 1 || grps[0].Name != "Vorstand" {
 		t.Fatalf("targets club-wide = %v, %v", depts, grps)
 	}
-	if _, err := f.svc.Create(f.ctx, sender, everyone, NewRun{Target: Target{TargetDepartment, other}, Subject: "s", Text: "t", Lang: "de"}); !errors.Is(err, ErrNoRecipients) {
+	if _, err := f.svc.Create(f.ctx, sender, everyone, access.Scope{}, NewRun{Target: Target{TargetDepartment, other}, Subject: "s", Text: "t", Lang: "de"}); !errors.Is(err, ErrNoRecipients) {
 		t.Fatalf("create without recipients: %v", err)
 	}
 }
@@ -340,7 +340,7 @@ func TestLimits(t *testing.T) {
 		if err := tx.Commit(); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.svc.Create(f.ctx, sender, everyone, NewRun{Target: Target{TargetDepartment, top}, Subject: "s", Text: "t", Lang: "de"}); !isLimit(err, LimitRecipients) {
+		if _, err := f.svc.Create(f.ctx, sender, everyone, access.Scope{}, NewRun{Target: Target{TargetDepartment, top}, Subject: "s", Text: "t", Lang: "de"}); !isLimit(err, LimitRecipients) {
 			t.Fatalf("2001 recipients: %v", err)
 		}
 	})
@@ -351,7 +351,7 @@ func TestLimits(t *testing.T) {
 		for range MaxQueued {
 			f.create(everyone, target)
 		}
-		if _, err := f.svc.Create(f.ctx, sender, everyone, NewRun{Target: target, Subject: "s", Text: "t", Lang: "de"}); !isLimit(err, LimitQueued) {
+		if _, err := f.svc.Create(f.ctx, sender, everyone, access.Scope{}, NewRun{Target: target, Subject: "s", Text: "t", Lang: "de"}); !isLimit(err, LimitQueued) {
 			t.Fatalf("4th waiting run: %v", err)
 		}
 		f.drain(f.svc)
@@ -359,11 +359,11 @@ func TestLimits(t *testing.T) {
 			f.create(everyone, target)
 		}
 		f.drain(f.svc)
-		if _, err := f.svc.Create(f.ctx, sender, everyone, NewRun{Target: target, Subject: "s", Text: "t", Lang: "de"}); !isLimit(err, LimitPerDay) {
+		if _, err := f.svc.Create(f.ctx, sender, everyone, access.Scope{}, NewRun{Target: target, Subject: "s", Text: "t", Lang: "de"}); !isLimit(err, LimitPerDay) {
 			t.Fatalf("6th run of the day: %v", err)
 		}
 		other := audit.Actor{Type: audit.ActorUser, ID: "acc-other"}
-		if _, err := f.svc.Create(f.ctx, other, everyone, NewRun{Target: target, Subject: "s", Text: "t", Lang: "de"}); err != nil {
+		if _, err := f.svc.Create(f.ctx, other, everyone, access.Scope{}, NewRun{Target: target, Subject: "s", Text: "t", Lang: "de"}); err != nil {
 			t.Fatalf("run of another account: %v", err)
 		}
 		f.clock.advance(25 * time.Hour)
@@ -378,15 +378,17 @@ func TestLimits(t *testing.T) {
 			field string
 			code  string
 		}{
-			{"subject with a line break", NewRun{target, "a\nb", "t", "de", false}, "subject", CodeInvalidChars},
-			{"subject too long", NewRun{target, strings.Repeat("ä", MaxSubjectLen+1), "t", "de", false}, "subject", CodeTooLong},
-			{"no subject", NewRun{target, " ", "t", "de", false}, "subject", CodeRequired},
-			{"text too long", NewRun{target, "s", strings.Repeat("ä", MaxTextLen+1), "de", false}, "text", CodeTooLong},
-			{"text with control characters", NewRun{target, "s", "a\x00b", "de", false}, "text", CodeInvalidChars},
-			{"language", NewRun{target, "s", "t", "fr", false}, "lang", CodeInvalid},
-			{"target kind", NewRun{Target{"member", "x"}, "s", "t", "de", false}, "target", CodeInvalid},
-			{"club without mandatory", NewRun{Target{TargetClub, ""}, "s", "t", "de", false}, "target", CodeInvalid},
-			{"club with an id", NewRun{Target{TargetClub, "x"}, "s", "t", "de", true}, "target", CodeInvalid},
+			{"subject with a line break", NewRun{target, "a\nb", "t", "de", false, ""}, "subject", CodeInvalidChars},
+			{"subject too long", NewRun{target, strings.Repeat("ä", MaxSubjectLen+1), "t", "de", false, ""}, "subject", CodeTooLong},
+			{"no subject", NewRun{target, " ", "t", "de", false, ""}, "subject", CodeRequired},
+			{"text too long", NewRun{target, "s", strings.Repeat("ä", MaxTextLen+1), "de", false, ""}, "text", CodeTooLong},
+			{"text with control characters", NewRun{target, "s", "a\x00b", "de", false, ""}, "text", CodeInvalidChars},
+			{"language", NewRun{target, "s", "t", "fr", false, ""}, "lang", CodeInvalid},
+			{"target kind", NewRun{Target{"member", "x"}, "s", "t", "de", false, ""}, "target", CodeInvalid},
+			{"club without mandatory", NewRun{Target{TargetClub, ""}, "s", "t", "de", false, ""}, "target", CodeInvalid},
+			{"club with an id", NewRun{Target{TargetClub, "x"}, "s", "t", "de", true, ""}, "target", CodeInvalid},
+			{"basis with a line break", NewRun{target, "s", "t", "de", true, "§ 9\nBcc: x"}, "basis", CodeInvalidChars},
+			{"basis too long", NewRun{target, "s", "t", "de", true, strings.Repeat("§", MaxBasisLen+1)}, "basis", CodeTooLong},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				var verr *ValidationError
@@ -395,7 +397,7 @@ func TestLimits(t *testing.T) {
 				}
 			})
 		}
-		ok := NewRun{target, strings.Repeat("ä", MaxSubjectLen), "Zeile 1\r\nZeile 2\n\tEnde " + strings.Repeat("x", MaxTextLen-30), "en", false}
+		ok := NewRun{target, strings.Repeat("ä", MaxSubjectLen), "Zeile 1\r\nZeile 2\n\tEnde " + strings.Repeat("x", MaxTextLen-30), "en", false, ""}
 		if err := Validate(ok); err != nil {
 			t.Fatal(err)
 		}
@@ -404,7 +406,7 @@ func TestLimits(t *testing.T) {
 		f := newFixture(t)
 		c := f.club()
 		f.box.configured = false
-		if _, err := f.svc.Create(f.ctx, sender, everyone, NewRun{Target: Target{TargetDepartment, c.top}, Subject: "s", Text: "t", Lang: "de"}); !errors.Is(err, mail.ErrNotConfigured) {
+		if _, err := f.svc.Create(f.ctx, sender, everyone, access.Scope{}, NewRun{Target: Target{TargetDepartment, c.top}, Subject: "s", Text: "t", Lang: "de"}); !errors.Is(err, mail.ErrNotConfigured) {
 			t.Fatalf("without mailbox: %v", err)
 		}
 	})

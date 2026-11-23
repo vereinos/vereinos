@@ -17,7 +17,20 @@ const TARGETS = {
   ],
   groups: [{ id: 'g1', name: 'Vorstand' }],
   mailbox: 'ready',
+  mandatory: 'club',
 };
+
+/** A department leader with core.mail.mandatory for Fußball, not for Tennis. */
+const SCOPED_TARGETS = {
+  departments: [
+    { id: 'd1', name: 'Fußball', mandatory: true },
+    { id: 'd3', name: 'Tennis', mandatory: false },
+  ],
+  groups: [],
+  mailbox: 'ready',
+  mandatory: 'departments',
+};
+const SCOPED_RIGHTS = { admin: false, rights: [], scoped: { 'core.mail.broadcast': ['d1', 'd3'], 'core.mail.mandatory': ['d1'] } };
 
 const RUN = {
   id: 'r1',
@@ -130,6 +143,7 @@ describe('club mail page', () => {
     const intro = main().querySelector('[data-intro]');
     expect(intro?.textContent).toContain('Jedes Mitglied bekommt eine eigene E-Mail.');
     expect(intro?.textContent).toContain('Einladung zur Mitgliederversammlung');
+    expect(intro?.textContent).toContain('Nur mit dem Recht „Pflichtmitteilungen senden“ und nur an deine Abteilungen.');
     expect(intro?.textContent).toContain('nach 1, 5, 15 und 60 Minuten. Klappt es auch beim fünften Versuch nicht');
     expect(intro?.textContent).toContain('Anhalten und Fortsetzen: Eine laufende Rundmail kannst du jederzeit anhalten');
     expect(main().querySelector('select[name="target"]')).toBeNull();
@@ -232,7 +246,7 @@ describe('club mail page', () => {
     const { bodies } = setup({ rights: rightsOnly('core.mail.broadcast') });
     await open();
     const box = main().querySelector('[data-mandatory]');
-    expect(box?.textContent).toContain('Pflichtmitteilung nach Satzung');
+    expect(box?.querySelector('label')?.textContent).toBe('Pflichtmitteilung');
     expect(box?.textContent).toContain('auch an Mitglieder, die Rundmails abbestellt haben');
     const select = () => main().querySelector<HTMLSelectElement>('select[name="target"]')!;
     expect([...select().options].map((o) => o.value)).not.toContain('club:');
@@ -258,6 +272,7 @@ describe('club mail page', () => {
     expect(footer.className).toContain('break-words');
     expect(footer.textContent).not.toContain('Link');
     await click(button(main(), 'Senden'));
+    expect(openDialog().textContent).toContain('Die Pflichtmitteilung geht an 12 Mitglieder.');
     await click(button(openDialog(), 'Jetzt senden'));
     await flush();
     expect(bodies[1]).toMatchObject({ target: { kind: 'club', id: '' }, mandatory: true, subject: 'Einladung zur Mitgliederversammlung' });
@@ -283,7 +298,104 @@ describe('club mail page', () => {
     await open();
     expect(main().querySelector('select[name="target"]')).not.toBeNull();
     expect(main().querySelector('[data-mandatory]')).toBeNull();
-    expect(main().textContent).not.toContain('Pflichtmitteilung nach Satzung');
+    expect(main().querySelector('[data-mandatory-unavailable]')).toBeNull();
+    expect(main().textContent).not.toContain('Pflichtmitteilung');
+  });
+
+  it('says why there is no switch with core.mail.mandatory but no department with both rights', async () => {
+    window.localStorage.setItem('vereinos.broadcastIntro', 'dismissed');
+    const scoped = { admin: false, rights: [], scoped: { 'core.mail.broadcast': ['d1'], 'core.mail.mandatory': ['d3'] } };
+    setup({
+      targets: { departments: [{ id: 'd1', name: 'Fußball', mandatory: false }], groups: [], mailbox: 'ready', mandatory: 'none' },
+      runs: [],
+      rights: scoped,
+    });
+    await open();
+    expect(main().querySelector('[data-mandatory]')).toBeNull();
+    expect(main().querySelector('[data-mandatory-unavailable]')?.textContent).toBe(
+      'Du hast das Recht „Pflichtmitteilungen senden“, aber für keine deiner Abteilungen zusammen mit „Rundmail senden“. Eine Pflichtmitteilung geht nur an Abteilungen, für die du beide Rechte hast; frag dafür den Vorstand.',
+    );
+    expect(main().querySelector('select[name="target"]')).not.toBeNull();
+  });
+
+  it('offers a mandatory notice to the marked departments only, with a basis', async () => {
+    window.localStorage.setItem('vereinos.broadcastIntro', 'dismissed');
+    const { bodies } = setup({ targets: SCOPED_TARGETS, runs: [], rights: SCOPED_RIGHTS });
+    await open();
+    const box = main().querySelector('[data-mandatory]');
+    expect(box?.querySelector('label')?.textContent).toBe('Pflichtmitteilung');
+    expect(box?.textContent).toContain('Abteilungsversammlung');
+    const select = () => main().querySelector<HTMLSelectElement>('select[name="target"]')!;
+    const values = () => [...select().options].map((o) => o.value);
+    expect(values()).toEqual(['', 'department:d1', 'department:d3']);
+    await choose(select(), 'department:d3');
+    await click(box!.querySelector<HTMLInputElement>('input[role="switch"]')!);
+    // Tennis is not marked: it leaves the choice; "All members" never comes.
+    expect(values()).toEqual(['', 'department:d1']);
+    expect(select().value).toBe('');
+    expect(main().textContent).not.toContain('Alle Mitglieder');
+    await choose(select(), 'department:d1');
+    await click(button(main(), 'Weiter'));
+    const basis = main().querySelector<HTMLInputElement>('input[name="basis"]')!;
+    expect(basis.placeholder).toBe('z. B. § 9 Abteilungsordnung');
+    expect(main().textContent).toContain('keine Namen oder anderen Angaben zu Personen');
+    await type(main().querySelector('input[name="subject"]'), 'Einladung zur Abteilungsversammlung');
+    await typeArea(main().querySelector('textarea[name="text"]'), 'Hallo');
+    // Without a basis nothing goes on.
+    await click(button(main(), 'Vorschau ansehen'));
+    await flush();
+    expect(bodies).toEqual([]);
+    expect(basis.getAttribute('aria-invalid')).toBe('true');
+    expect(main().textContent).toContain('Schritt 2 von 3');
+    await type(basis, '§ 9 Abteilungsordnung');
+    await click(button(main(), 'Vorschau ansehen'));
+    await flush();
+    expect(bodies[0]).toEqual({ target: { kind: 'department', id: 'd1' }, mandatory: true });
+    // The footer of a department names its rules, not only the statutes.
+    expect(main().querySelector('[data-footer-text]')?.textContent).toBe(
+      'Diese Mitteilung bekommst du als Mitglied von TSV Musterstadt nach Satzung oder Abteilungsordnung, auch wenn du Rundmails abbestellt hast.',
+    );
+    await click(button(main(), 'Senden'));
+    const confirm = openDialog();
+    expect(confirm.textContent).toContain('Die Pflichtmitteilung geht an 12 Mitglieder von Fußball.');
+    expect(confirm.querySelector('[data-confirm-objected]')?.textContent).toBe(
+      '2 Mitglieder haben Rundmails abbestellt und bekommen diese Pflichtmitteilung trotzdem, wenn eine Adresse hinterlegt ist.',
+    );
+    await click(button(confirm, 'Jetzt senden'));
+    await flush();
+    expect(bodies[1]).toEqual({
+      target: { kind: 'department', id: 'd1' },
+      subject: 'Einladung zur Abteilungsversammlung',
+      text: 'Hallo',
+      lang: 'de',
+      mandatory: true,
+      basis: '§ 9 Abteilungsordnung',
+    });
+  });
+
+  it('has its own text when a mandatory notice is forbidden within a scope', async () => {
+    window.localStorage.setItem('vereinos.broadcastIntro', 'dismissed');
+    setup({
+      targets: SCOPED_TARGETS,
+      runs: [],
+      rights: SCOPED_RIGHTS,
+      create: () => jsonResponse({ error: 'forbidden', rights: ['core.mail.mandatory'] }, 403),
+    });
+    await open();
+    await click(main().querySelector<HTMLInputElement>('[data-mandatory] input[role="switch"]')!);
+    await choose(main().querySelector<HTMLSelectElement>('select[name="target"]'), 'department:d1');
+    await click(button(main(), 'Weiter'));
+    await type(main().querySelector('input[name="basis"]'), '§ 9 Abteilungsordnung');
+    await type(main().querySelector('input[name="subject"]'), 'Einladung');
+    await typeArea(main().querySelector('textarea[name="text"]'), 'Hallo');
+    await click(button(main(), 'Vorschau ansehen'));
+    await flush();
+    await click(button(main(), 'Senden'));
+    await click(button(openDialog(), 'Jetzt senden'));
+    await flush();
+    expect(main().querySelector('[data-message]')?.textContent).toBe(
+      'An diese Abteilung darfst du keine Pflichtmitteilung senden. Dafür brauchst du für sie die Rechte „Rundmail senden“ und „Pflichtmitteilungen senden“.',
+    );
   });
 
   it('marks mandatory runs and says when mails are retried', async () => {
@@ -312,7 +424,8 @@ describe('club mail page', () => {
     setup({ runs: [{ ...RUN, mandatory: true, retry_at: '2026-11-20T10:15:00Z' }] });
     await renderApp({ path: PATH, settings: { scheme: 'system', language: 'en' } });
     await flush();
-    expect(main().textContent).toContain('Mandatory notice under the statutes');
+    expect(main().textContent).toContain('Mandatory notice');
+    expect(main().textContent).not.toContain('Mandatory notice under the statutes');
     expect(main().textContent).toContain('Some mails will be retried from');
     expect(main().textContent).not.toMatch(/broadcast\./);
   });

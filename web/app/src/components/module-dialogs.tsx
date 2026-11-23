@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { CircleArrowUp, EllipsisVertical, Globe, Trash2, TriangleAlert } from 'lucide-react';
+import { CircleArrowUp, EllipsisVertical, Globe, Info, Trash2, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ApiError } from '@/lib/auth';
@@ -278,10 +278,13 @@ function CatalogEntry({
  */
 export function RemoveModuleDialog({
   module: m,
+  permissions = [],
   onClose,
   onRemove,
 }: {
   module: { id: string; name: Record<string, string> } | null;
+  /** The core permissions of the installed module, as far as known; core.mail.send adds the hint on waiting mails. */
+  permissions?: readonly string[];
   onClose: () => void;
   onRemove: (purge: boolean, confirm: string) => Promise<void>;
 }) {
@@ -325,6 +328,12 @@ export function RemoveModuleDialog({
   return (
     <Dialog open={m !== null} title={t('modules.remove.title', { name })} onClose={onClose}>
       <p className="text-body-medium">{t('modules.remove.intro')}</p>
+      {permissions.includes('core.mail.send') && (
+        <p className="flex items-start gap-2 text-body-medium text-on-surface-variant" data-remove-mail="">
+          <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+          {t('modules.remove.mail')}
+        </p>
+      )}
       <fieldset className="flex flex-col gap-1">
         <legend className="mb-1 text-title-small text-on-surface-variant">{t('modules.remove.dataLegend')}</legend>
         <label className={option}>

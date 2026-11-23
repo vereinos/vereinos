@@ -14,10 +14,13 @@ export const BROADCAST_PATH = `${ADMIN_PATH}/rundmail`;
 export const UNSUBSCRIBE_PATH = '/abmelden';
 
 export const RIGHT_MAIL_BROADCAST = 'core.mail.broadcast';
+export const RIGHT_MAIL_MANDATORY = 'core.mail.mandatory';
 
 /** Limits of the core (broadcast.MaxSubjectLen, MaxTextLen). */
 export const MAX_SUBJECT = 200;
 export const MAX_TEXT = 20_000;
+/** broadcast.MaxBasisLen: the basis of a mandatory notice ("§ 9 Abteilungsordnung"). */
+export const MAX_BASIS = 120;
 
 /** 'club' (all active members) only for a mandatory notice, with id "". */
 export type TargetKind = 'department' | 'group' | 'club';
@@ -29,13 +32,23 @@ export interface TargetOption {
   id: string;
   /** For a department its path from the top, "Fußball / Jugend". */
   name: string;
+  /** Departments only: whether this account may send a mandatory notice to it. */
+  mandatory?: boolean;
 }
 export type MailboxState = 'ready' | 'not_configured' | 'password_missing';
+/**
+ * Where this account may send a mandatory notice: 'club' with
+ * core.mail.broadcast club-wide (any target, "All members" too),
+ * 'departments' with core.mail.mandatory as well (only departments with
+ * mandatory: true, with a basis), else 'none'.
+ */
+export type MandatoryReach = 'club' | 'departments' | 'none';
 export interface Targets {
   departments: TargetOption[];
   /** Only with the right club-wide. */
   groups: TargetOption[];
   mailbox: MailboxState;
+  mandatory: MandatoryReach;
 }
 export interface Preview {
   recipients: number;
@@ -73,8 +86,8 @@ function toOptions(v: unknown): TargetOption[] {
   if (!Array.isArray(v)) throw bad();
   return v.map((o) => {
     const r = (o ?? {}) as Record<string, unknown>;
-    if (!isString(r.id) || !isString(r.name)) throw bad();
-    return { id: r.id, name: r.name };
+    if (!isString(r.id) || !isString(r.name) || !(r.mandatory === undefined || typeof r.mandatory === 'boolean')) throw bad();
+    return r.mandatory === undefined ? { id: r.id, name: r.name } : { id: r.id, name: r.name, mandatory: r.mandatory };
   });
 }
 
@@ -82,7 +95,9 @@ export async function getTargets(signal?: AbortSignal): Promise<Targets> {
   const b = ((await apiCall('GET', `${BASE}/targets`, undefined, signal)) ?? {}) as Record<string, unknown>;
   const mailbox = b.mailbox;
   if (mailbox !== 'ready' && mailbox !== 'not_configured' && mailbox !== 'password_missing') throw bad();
-  return { departments: toOptions(b.departments), groups: toOptions(b.groups), mailbox };
+  const mandatory = b.mandatory ?? 'none';
+  if (mandatory !== 'club' && mandatory !== 'departments' && mandatory !== 'none') throw bad();
+  return { departments: toOptions(b.departments), groups: toOptions(b.groups), mailbox, mandatory };
 }
 
 export async function previewBroadcast(target: Target, mandatory = false): Promise<Preview> {
@@ -94,7 +109,8 @@ export async function previewBroadcast(target: Target, mandatory = false): Promi
 
 /**
  * Queues the run; 403 reauth_required without a fresh session. A mandatory
- * notice needs the right club-wide and also reaches members who objected.
+ * notice also reaches members who objected; it needs the right club-wide,
+ * or core.mail.mandatory for the department and a basis (400 fields.basis).
  */
 export async function sendBroadcast(input: {
   target: Target;
@@ -102,9 +118,11 @@ export async function sendBroadcast(input: {
   text: string;
   lang: 'de' | 'en';
   mandatory?: boolean;
+  basis?: string;
 }): Promise<string> {
-  const { mandatory, ...rest } = input;
-  const b = ((await apiCall('POST', BASE, mandatory ? { ...rest, mandatory: true } : rest)) ?? {}) as Record<string, unknown>;
+  const { mandatory, basis, ...rest } = input;
+  const body = mandatory ? { ...rest, mandatory: true, ...(basis?.trim() ? { basis: basis.trim() } : {}) } : rest;
+  const b = ((await apiCall('POST', BASE, body)) ?? {}) as Record<string, unknown>;
   if (!isString(b.id)) throw bad();
   return b.id;
 }
@@ -226,9 +244,25 @@ export async function withdrawMemberObjection(memberId: string): Promise<void> {
   await apiCall('DELETE', `/api/v1/mail/objections/${encodeURIComponent(memberId)}`);
 }
 
+/** The objection of a member as the register shows it, with what this account may do. */
+export interface MemberObjection {
+  objection: Objection | null;
+  /** core.members.write with a scope that covers the member: may record an objection. */
+  canSet: boolean;
+  /** core.members.write club-wide and an objection the administration recorded: may withdraw it. */
+  canWithdraw: boolean;
+  /** Only with canSet: the member has an account and can withdraw an objection itself. */
+  hasAccount: boolean;
+}
+
 /** The objection of a member (core.members.read in scope; 403 without, 404 outside). */
-export async function getMemberObjection(memberId: string, signal?: AbortSignal): Promise<Objection | null> {
-  return toObjection(await apiGetOrNull(`/api/v1/mail/objections/${encodeURIComponent(memberId)}`, signal));
+export async function getMemberObjection(memberId: string, signal?: AbortSignal): Promise<MemberObjection> {
+  const b = ((await apiCall('GET', `/api/v1/mail/objections/${encodeURIComponent(memberId)}`, undefined, signal)) ?? {}) as Record<
+    string,
+    unknown
+  >;
+  if (typeof b.can_set !== 'boolean' || typeof b.can_withdraw !== 'boolean' || typeof b.has_account !== 'boolean') throw bad();
+  return { objection: toObjection(b.objection), canSet: b.can_set, canWithdraw: b.can_withdraw, hasAccount: b.has_account };
 }
 
 /** Whether the run is still open. */

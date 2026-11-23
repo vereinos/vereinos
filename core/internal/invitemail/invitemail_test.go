@@ -115,12 +115,19 @@ type fakeInvites struct {
 	revoked map[string]bool
 	asked   []string
 	records []record
+	// fail, if set, returns the error of the n-th question (1-based).
+	fail func(n int) error
 }
 
 func (f *fakeInvites) InviteOpen(_ context.Context, id, l string) (bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.asked = append(f.asked, l)
+	if f.fail != nil {
+		if err := f.fail(len(f.asked)); err != nil {
+			return false, err
+		}
+	}
 	return !f.revoked[id], nil
 }
 
@@ -403,6 +410,129 @@ func TestRevokedBeforeSend(t *testing.T) {
 		t.Fatalf("revoked during the wait: %q, %d mails", s, len(g.box.mails()))
 	}
 	g.noSecrets()
+}
+
+// AC 1: if asking whether the invitation is open fails, before or after
+// the pace, nothing goes out: the mail keeps its status and is asked again
+// after checkRetry. Once the answer comes, it goes out exactly once.
+func TestInviteOpenFailsClosed(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		failAt   int
+		retrying bool
+	}{
+		{"before the pace", 1, false},
+		{"after the pace", 2, false},
+		{"retrying, before the pace", 3, true},
+		{"retrying, after the pace", 4, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			box := &fakeMailbox{}
+			if tc.retrying {
+				box.fail = func(n int) error {
+					if n == 1 {
+						return &mail.SendError{Code: mail.CodeTimeout, Temporary: true}
+					}
+					return nil
+				}
+			}
+			f := newFixture(t, fakeAddresses{addr: address}, box)
+			failing := true
+			f.invites.fail = func(n int) error {
+				if failing && n >= tc.failAt {
+					return errors.New("db down")
+				}
+				return nil
+			}
+			id, _ := f.queue(account)
+			want := auth.InviteMailQueued
+			if tc.retrying {
+				f.drain()
+				want = auth.InviteMailRetrying
+				f.clock.advance(mail.Backoff(1))
+			}
+			sent := len(box.mails())
+			f.drain()
+			if len(box.mails()) != sent {
+				t.Fatal("sent although the check failed")
+			}
+			f.m.mu.Lock()
+			status, notBefore := f.m.entries[id].status, f.m.entries[id].notBefore
+			f.m.mu.Unlock()
+			if status != want {
+				t.Fatalf("status %q, want %q", status, want)
+			}
+			if d := notBefore.Sub(f.clock.now()); d <= 0 || d > checkRetry {
+				t.Fatalf("asked again in %v", d)
+			}
+			if rs := f.invites.all(); len(rs) != 0 {
+				t.Fatalf("records %v", rs)
+			}
+			failing = false
+			f.clock.advance(checkRetry)
+			f.drain()
+			if s := f.state(id); s != auth.InviteMailSent || len(box.mails()) != 1 {
+				t.Fatalf("state %q, %d mails", s, len(box.mails()))
+			}
+			if rs := f.invites.all(); len(rs) != 1 || rs[0].result != auth.InviteMailSent {
+				t.Fatalf("records %v", rs)
+			}
+			f.noSecrets()
+		})
+	}
+}
+
+// AC 2: an invitation that expires during the backoff ends as revoked in
+// the next step after its expiry; the link leaves memory, the end is
+// recorded once, and no wait lies after the expiry.
+func TestExpiredDuringBackoff(t *testing.T) {
+	box := &fakeMailbox{sendErr: &mail.SendError{Code: mail.CodeTimeout, Temporary: true}}
+	f := newFixture(t, fakeAddresses{addr: address}, box)
+	f.n++
+	id := fmt.Sprintf("00000000-0000-4000-8000-%012d", f.n)
+	exp := f.clock.now().Add(3 * time.Minute)
+	f.m.QueueInvite(context.Background(), auth.InviteMail{InviteID: id, By: account, MemberID: member, Link: link, ExpiresAt: exp, Lang: "de"})
+	for range mail.MaxAttempts {
+		f.drain()
+		f.m.mu.Lock()
+		nb, ended := f.m.entries[id].notBefore, f.m.entries[id].final()
+		f.m.mu.Unlock()
+		if nb.After(exp) {
+			t.Fatalf("notBefore %v after the expiry %v", nb, exp)
+		}
+		if ended {
+			break
+		}
+		if s, at, _ := f.m.InviteMailState(id); s != auth.InviteMailRetrying || at.After(exp) {
+			t.Fatalf("state %q, retry at %v", s, at)
+		}
+		f.clock.advance(time.Minute)
+	}
+	f.clock.advance(time.Hour)
+	f.drain()
+	if s := f.state(id); s != auth.InviteMailRevoked {
+		t.Fatalf("state %q", s)
+	}
+	f.m.mu.Lock()
+	kept := f.m.entries[id].m.Link
+	f.m.mu.Unlock()
+	if kept != "" {
+		t.Fatal("the link stays in memory after the expiry")
+	}
+	if rs := f.invites.all(); len(rs) != 1 || rs[0].result != auth.InviteMailRevoked {
+		t.Fatalf("records %v", rs)
+	}
+	f.noSecrets()
+
+	// A queued mail whose invitation expired is ended without a check.
+	g := newFixture(t, fakeAddresses{addr: address}, &fakeMailbox{})
+	g.n++
+	id = fmt.Sprintf("00000000-0000-4000-8000-%012d", g.n)
+	g.m.QueueInvite(context.Background(), auth.InviteMail{InviteID: id, By: account, MemberID: member, Link: link, ExpiresAt: g.clock.now(), Lang: "de"})
+	g.drain()
+	if s := g.state(id); s != auth.InviteMailRevoked || len(g.box.mails()) != 0 || len(g.invites.asked) != 0 {
+		t.Fatalf("state %q, %d mails, %d checks", s, len(g.box.mails()), len(g.invites.asked))
+	}
 }
 
 // A stop ends every mail not yet out as interrupted, recorded once each.

@@ -49,7 +49,8 @@ type handler struct {
 
 // NewHandler serves the runs under Prefix (core.mail.broadcast with its
 // scope; sending needs a freshly confirmed session, a mandatory notice the
-// right club-wide), the unsubscribe link under UnsubscribePath (no
+// right club-wide or core.mail.mandatory as well, see MandatoryAllowed),
+// the unsubscribe link under UnsubscribePath (no
 // session; invalid tokens are rate-limited per address, valid ones per
 // member), the objection of a member under ObjectionsPrefix (read only,
 // core.members.read with its scope) and the own objection under
@@ -123,13 +124,46 @@ type optionJSON struct {
 func options(os []Option) []optionJSON {
 	out := make([]optionJSON, 0, len(os))
 	for _, o := range os {
-		out = append(out, optionJSON(o))
+		out = append(out, optionJSON{ID: o.ID, Name: o.Name})
 	}
 	return out
 }
 
+// departmentJSON is a department as a target; mandatory says whether the
+// caller may send a mandatory notice to it.
+type departmentJSON struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Mandatory bool   `json:"mandatory"`
+}
+
+// Where the caller may send a mandatory notice, the field "mandatory" of
+// GET Prefix/targets.
+const (
+	mandatoryClub        = "club"
+	mandatoryDepartments = "departments"
+	mandatoryNone        = "none"
+)
+
+// mandatoryScope returns where the caller holds core.mail.mandatory;
+// nothing if it does not or the check fails (fail-closed). With
+// core.mail.broadcast club-wide it is not needed and not asked.
+func (h *handler) mandatoryScope(r *http.Request, c caller) access.Scope {
+	if c.sc.All {
+		return access.Scope{}
+	}
+	_, msc, err := access.AuthorizeScope(h.auth, r, access.MailMandatory)
+	if err != nil {
+		if !errors.Is(err, access.ErrForbidden) {
+			slog.ErrorContext(r.Context(), "broadcast api: checking core.mail.mandatory failed", "err", err)
+		}
+		return access.Scope{}
+	}
+	return msc
+}
+
 func (h *handler) targets(w http.ResponseWriter, r *http.Request, c caller) {
-	depts, grps, err := h.svc.Targets(r.Context(), c.sc)
+	depts, grps, err := h.svc.Targets(r.Context(), c.sc, h.mandatoryScope(r, c))
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -144,13 +178,25 @@ func (h *handler) targets(w http.ResponseWriter, r *http.Request, c caller) {
 		h.fail(w, r, err)
 		return
 	}
+	mandatory := mandatoryNone
+	if c.sc.All {
+		mandatory = mandatoryClub
+	}
+	deptsJSON := make([]departmentJSON, 0, len(depts))
+	for _, d := range depts {
+		deptsJSON = append(deptsJSON, departmentJSON(d))
+		if d.Mandatory && mandatory == mandatoryNone {
+			mandatory = mandatoryDepartments
+		}
+	}
 	// mailbox says whether a run could go out at all, so the page shows a
 	// hint instead of the form; the settings themselves need core.club.write.
 	writeJSON(w, http.StatusOK, struct {
-		Departments []optionJSON `json:"departments"`
-		Groups      []optionJSON `json:"groups"`
-		Mailbox     string       `json:"mailbox"`
-	}{options(depts), options(grps), mailbox})
+		Departments []departmentJSON `json:"departments"`
+		Groups      []optionJSON     `json:"groups"`
+		Mailbox     string           `json:"mailbox"`
+		Mandatory   string           `json:"mandatory"`
+	}{deptsJSON, options(grps), mailbox, mandatory})
 }
 
 // targetJSON is {"kind":"department"|"group","id":…} or {"kind":"club","id":""}.
@@ -171,7 +217,7 @@ func (h *handler) preview(w http.ResponseWriter, r *http.Request, c caller) {
 		writeError(w, http.StatusBadRequest, "invalid", map[string]any{"target": CodeRequired})
 		return
 	}
-	n, err := h.svc.Preview(r.Context(), c.sc, Target(*in.Target), in.Mandatory)
+	n, err := h.svc.Preview(r.Context(), c.sc, h.mandatoryScope(r, c), Target(*in.Target), in.Mandatory)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -190,6 +236,7 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request, c caller) {
 		Text      string      `json:"text"`
 		Lang      string      `json:"lang"`
 		Mandatory bool        `json:"mandatory"`
+		Basis     string      `json:"basis"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -197,8 +244,12 @@ func (h *handler) create(w http.ResponseWriter, r *http.Request, c caller) {
 	if in.Target == nil {
 		in.Target = &targetJSON{}
 	}
-	id, err := h.svc.Create(r.Context(), c.actor(), c.sc, NewRun{Target: Target(*in.Target), Subject: in.Subject, Text: in.Text, Lang: in.Lang,
-		Mandatory: in.Mandatory})
+	var msc access.Scope
+	if in.Mandatory {
+		msc = h.mandatoryScope(r, c)
+	}
+	id, err := h.svc.Create(r.Context(), c.actor(), c.sc, msc, NewRun{Target: Target(*in.Target), Subject: in.Subject, Text: in.Text, Lang: in.Lang,
+		Mandatory: in.Mandatory, Basis: in.Basis})
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -350,8 +401,9 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, ErrNotFound), errors.Is(err, ErrNoMember):
 		writeError(w, http.StatusNotFound, "not_found", nil)
 	case errors.Is(err, ErrMandatoryScoped):
-		// The right club-wide is what is missing.
-		access.WriteForbidden(w, access.Forbidden(access.MailBroadcast))
+		// What is missing is core.mail.mandatory for the target (or
+		// core.mail.broadcast club-wide).
+		access.WriteForbidden(w, access.Forbidden(access.MailMandatory))
 	case errors.Is(err, ErrRateLimited):
 		var fields map[string]any
 		var rerr *RateLimitError
@@ -445,9 +497,13 @@ func objectionOf(o *Objection) *objectionJSON {
 	return &objectionJSON{Since: o.CreatedAt, Source: o.Source}
 }
 
-// memberObjection answers GET ObjectionsPrefix/{member_id} with the
-// objection of the member or null, for core.members.read with a scope
-// that covers the member; any other member is 404, as in the register.
+// memberObjection answers GET ObjectionsPrefix/{member_id} for
+// core.members.read with a scope that covers the member (any other member
+// is 404, as in the register): the objection of the member or null, and
+// what the caller may do. can_set: core.members.write with a scope that
+// covers the member; can_withdraw: core.members.write club-wide and an
+// objection the club recorded. has_account, only with can_set, says
+// whether the member can withdraw the objection itself.
 func (h *handler) memberObjection(w http.ResponseWriter, r *http.Request) {
 	id, _, ok := h.memberInScope(w, r, access.MembersRead)
 	if !ok {
@@ -458,7 +514,43 @@ func (h *handler) memberObjection(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, objectionOf(o))
+	var out struct {
+		Objection   *objectionJSON `json:"objection"`
+		CanSet      bool           `json:"can_set"`
+		CanWithdraw bool           `json:"can_withdraw"`
+		HasAccount  bool           `json:"has_account"`
+	}
+	out.Objection = objectionOf(o)
+	wsc := h.writeScope(r)
+	if !wsc.Empty() {
+		in, err := h.svc.InScope(r.Context(), wsc, id)
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		out.CanSet = in
+		out.CanWithdraw = wsc.All && o != nil && o.Source == SourceAdmin
+	}
+	if out.CanSet {
+		if out.HasAccount, err = h.svc.HasAccount(r.Context(), id); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// writeScope returns where the caller holds core.members.write; nothing if
+// it does not or the check fails (fail-closed).
+func (h *handler) writeScope(r *http.Request) access.Scope {
+	_, sc, err := access.AuthorizeScope(h.auth, r, access.MembersWrite)
+	if err != nil {
+		if !errors.Is(err, access.ErrForbidden) && !errors.Is(err, access.ErrUnauthenticated) {
+			slog.ErrorContext(r.Context(), "broadcast api: checking core.members.write failed", "err", err)
+		}
+		return access.Scope{}
+	}
+	return sc
 }
 
 // objectForMember answers PUT ObjectionsPrefix/{member_id}: the club
