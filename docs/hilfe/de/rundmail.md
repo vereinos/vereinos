@@ -10,11 +10,17 @@ So geht es:
 2. Schreib Betreff und Text. Nur Text, keine Bilder oder Anhänge.
 3. Sieh dir die Vorschau an: wie viele Mitglieder die Rundmail bekommen, wie vielen eine Adresse fehlt und wie viele Rundmails abbestellt haben. Erst **Senden** verschickt etwas. VereinOS fragt dann noch einmal nach deinem Passkey oder Code.
 
-Jedes Mitglied bekommt eine eigene E-Mail, niemand sieht die Adressen der anderen. Ausgetretene Mitglieder bekommen nichts. VereinOS schickt so schnell, wie es unter [Wie schnell VereinOS sendet](/hilfe/e-mail#drosselung) eingestellt ist (sonst 20 E-Mails pro Minute); bei vielen Empfängern dauert es also eine Weile. Ist der Server kurz gestört, versucht VereinOS es später noch einmal; die Liste zeigt dann, ab wann. Unten auf der Seite siehst du, wie weit der Versand ist, und kannst ihn abbrechen. Bricht der Versand ab, zählen alle noch nicht verschickten E-Mails als fehlgeschlagen; die Zahlen können dann zusammen mehr ergeben als die Empfänger beim Anlegen. Betreff und Text löscht VereinOS, sobald der Versand vorbei ist.
+Jedes Mitglied bekommt eine eigene E-Mail, niemand sieht die Adressen der anderen. Ausgetretene Mitglieder bekommen nichts. VereinOS schickt so schnell, wie es unter [Wie schnell VereinOS sendet](/hilfe/e-mail#drosselung) eingestellt ist (sonst 20 E-Mails pro Minute); bei vielen Empfängern dauert es also eine Weile. Ist der Server kurz gestört, versucht VereinOS es später noch einmal; die Liste zeigt dann, ab wann. Unten auf der Seite siehst du, wie weit der Versand ist, und kannst ihn anhalten oder abbrechen. Bricht der Versand ab, zählen alle noch nicht verschickten E-Mails als fehlgeschlagen; die Zahlen können dann zusammen mehr ergeben als die Empfänger beim Anlegen. Betreff und Text löscht VereinOS, sobald der Versand vorbei ist.
+
+## Anhalten und Fortsetzen {#anhalten}
+
+Fällt dir nach dem Senden ein Fehler auf, drück beim Lauf **Anhalten**. Die E-Mail, die in dem Moment rausgeht, geht noch zu Ende, danach wartet die Rundmail und trägt das Kennzeichen **Angehalten**. Mit **Fortsetzen** geht sie weiter, wo sie war; niemand bekommt sie doppelt. Willst du sie gar nicht mehr senden, drück **Abbrechen**, das geht auch bei einer angehaltenen Rundmail. Anhalten und Fortsetzen darf, wer die Rundmail auch abbrechen darf: wer sie gesendet hat oder das Recht **Rundmail senden** für den ganzen Verein hat. Eine angehaltene Rundmail zählt bei den höchstens 3 wartenden mit. Bleibt sie 30 Tage angehalten, bricht VereinOS sie ab und löscht Betreff und Text.
 
 ## Abmelden {#abmelden}
 
 Unter jeder Rundmail steht ein Link **Keine Rundmails mehr bekommen**. Wer ihn öffnet und auf den Knopf drückt, bekommt keine Rundmails mehr. Mitglieder mit Konto schalten Rundmails auch selbst unter **Konto → Meine Daten** ab und wieder an; nur so lässt sich die Abbestellung zurücknehmen. Am Mitglied siehst du, seit wann es Rundmails abbestellt hat.
+
+Ruft ein Mitglied an oder sagt es im Training, dass es keine Rundmails mehr will, trägst du das mit dem Recht **Mitglieder ändern** am Mitglied ein: **Rundmails abbestellen (auf Wunsch des Mitglieds)**. Hast du das Recht nur für eine Abteilung, geht das für Mitglieder dieser Abteilung. Danach bekommt das Mitglied nur noch Pflichtmitteilungen. Eine solche Abbestellung der Verwaltung hebt nur jemand mit dem Recht **Mitglieder ändern** für den ganzen Verein wieder auf (**Abbestellung aufheben**, mit erneuter Bestätigung), etwa wenn sie versehentlich eingetragen wurde. Hat das Mitglied selbst abbestellt (Link oder Meine Daten), kann nur das Mitglied das zurücknehmen.
 
 ## Pflichtmitteilung nach Satzung {#pflicht}
 

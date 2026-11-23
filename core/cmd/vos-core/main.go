@@ -380,6 +380,9 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	// Runs left open by a stop go on with the first step.
 	wg.Go(func() { c.broadcast.Run(ctx) })
 	wg.Go(func() { c.modmail.Run(ctx) })
+	// Invitation mails live in memory only; a stop records them as
+	// interrupted before the store closes.
+	wg.Go(func() { c.inviteMail.Run(ctx) })
 
 	var servers []listener
 	if cfg.TLS == config.TLSACME {
@@ -664,6 +667,8 @@ type core struct {
 	broadcast *broadcast.Service
 	// modmail sends mail of modules to members (modmail_wiring.go).
 	modmail *modmail.Service
+	// inviteMail sends invitation mails in the background.
+	inviteMail *invitemail.Mailer
 	// ai is the AI provider of the assistants and its setup.
 	ai *ai.Service
 	// clients finds the client address of requests (trusted_proxies).
@@ -838,7 +843,10 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	inviteMailer, err := invitemail.New(invitemail.Options{Addresses: membersSvc, Mailbox: mailSvc,
+	// One pace for all mail of the core, as the mailbox allows it.
+	mailPacer := mail.NewPacer(mailSvc.Limits, nil)
+	// Its worker starts in run.
+	inviteMailer, err := invitemail.New(invitemail.Options{Addresses: membersSvc, Mailbox: mailSvc, Invites: authSvc, Pacer: mailPacer,
 		ClubName: func(ctx context.Context) (string, error) {
 			cl, err := clubSvc.Get(ctx)
 			return cl.Name, err
@@ -848,8 +856,6 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	}
 	authSvc.SetInviteMailer(inviteMailer)
 	authSvc.SetAddressFromScope(membersSvc.AddressFromScope)
-	// One pace for all mail of the core, as the mailbox allows it.
-	mailPacer := mail.NewPacer(mailSvc.Limits, nil)
 	broadcastSvc, err := newBroadcast(st, auditLog, key, cfg.PublicURL, membersSvc, mailSvc, clubSvc, mailPacer)
 	if err != nil {
 		return nil, err
@@ -930,7 +936,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	c := &core{st: st, moduleDataKey: func(id string) ([]byte, error) { return oidc.ModuleDataKey(key, id) }, members: membersSvc, departments: departmentsSvc, groups: groupsSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, broadcast: broadcastSvc, modmail: modmailSvc, ai: aiSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
+	c := &core{st: st, moduleDataKey: func(id string) ([]byte, error) { return oidc.ModuleDataKey(key, id) }, members: membersSvc, departments: departmentsSvc, groups: groupsSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, broadcast: broadcastSvc, modmail: modmailSvc, inviteMail: inviteMailer, ai: aiSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
 		notify: notifySvc, push: pushSvc, inbox: inboxSvc, guests: guestsSvc, erasure: erasureSvc, exports: exportsSvc, records: recordsSvc, moduleCalls: moduleCalls, controller: controllerSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
 		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts, cfg: cfg}
 	// The MCP gateway lists the events of the calendar (my_events).

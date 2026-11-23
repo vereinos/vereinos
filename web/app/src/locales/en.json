@@ -607,7 +607,14 @@
         "check": "Check the club's mailbox",
         "toMember": "Go to the member",
         "rateLimitedWait_one": "Very many invitations went out by e-mail just now. The e-mail was not sent; it is possible again in about {{count}} minute.",
-        "rateLimitedWait_other": "Very many invitations went out by e-mail just now. The e-mail was not sent; it is possible again in about {{count}} minutes."
+        "rateLimitedWait_other": "Very many invitations went out by e-mail just now. The e-mail was not sent; it is possible again in about {{count}} minutes.",
+        "queued": "Being sent in the background. You can close this dialog, sending goes on.",
+        "retrying": "The mail server has not taken the mail yet. VereinOS tries again shortly.",
+        "retryingAt": "The mail server has not taken the mail yet. Next try at {{time}}.",
+        "timedOut": "Sending goes on; the result will be in the audit log.",
+        "revoked": "The invitation is no longer valid (revoked, replaced or expired), so no mail went out.",
+        "interrupted": "VereinOS was restarted before the mail went out. The mail was not sent.",
+        "unknown": "How sending ended is no longer known here, for example after a restart. The result is in the audit log."
       },
       "creatingAndSending": "Creating and sending the invitation …"
     },
@@ -2056,7 +2063,16 @@
       "perMinute": "Mails per minute",
       "perMinuteHint": "1 to 60. Default: 20.",
       "perHour": "Mails per hour",
-      "perHourHint": "0 to 3600. 0 means no hourly limit."
+      "perHourHint": "0 to 3600. 0 means no hourly limit.",
+      "preset": {
+        "label": "Preset",
+        "hint": "As of 2026, check with your own provider.",
+        "custom": "Own values",
+        "relay": "Own server/relay (60 per minute)",
+        "exchange": "Microsoft 365/Exchange Online (30 per minute)",
+        "webhoster": "Web host mailbox (10 per minute, 250 per hour)",
+        "freemail": "Free mail (GMX, web.de, Gmail, Outlook.com) (5 per minute, 20 per hour, about 480 a day)"
+      }
     }
   },
   "modules": {
@@ -4773,7 +4789,8 @@
       "laterNote": "The explanation comes back the next time you open this page.",
       "notNowNote": "The explanation no longer comes up by itself. You find it any time under “Show the rules”.",
       "show": "Show the rules",
-      "retry": "If the mail server has a short hiccup, VereinOS tries the affected mails again by itself, after 1, 5, 15 and 60 minutes. If the fifth try fails too, the mail counts as not delivered. VereinOS sends only as fast as the e-mail settings allow, so large club mails take a while."
+      "retry": "If the mail server has a short hiccup, VereinOS tries the affected mails again by itself, after 1, 5, 15 and 60 minutes. If the fifth try fails too, the mail counts as not delivered. VereinOS sends only as fast as the e-mail settings allow, so large club mails take a while.",
+      "pause": "Pause and resume: you can pause a club mail at any time, for example when you spot a mistake in the text. The mail going out at that moment still ends, then the club mail waits until you resume or cancel it. After 30 days paused, VereinOS cancels it and deletes subject and text."
     },
     "mailbox": {
       "notConfigured": "The club has not set up a mailbox yet. Without one VereinOS cannot send club mail.",
@@ -4873,7 +4890,16 @@
       "cancelConfirm": "Cancel club mail",
       "cancelFailed": "Cancelling did not work. Please try again.",
       "mandatory": "Mandatory notice",
-      "retry": "Some mails will be retried from {{time}}."
+      "retry": "Some mails will be retried from {{time}}.",
+      "pause": "Pause",
+      "resume": "Resume",
+      "pausedBadge": "Paused",
+      "pausedSince": "Paused since {{time}}. After 30 days VereinOS cancels the club mail.",
+      "paused": "Club mail paused. The mail going out at that moment still ends.",
+      "resumed": "Club mail resumes.",
+      "finished": "The club mail has already ended.",
+      "pauseFailed": "Pausing did not work. Please try again.",
+      "resumeFailed": "Resuming did not work. Please try again."
     },
     "mandatory": {
       "label": "Mandatory notice under the statutes",
@@ -4890,7 +4916,22 @@
       "loadError": "Whether you get club mail could not be loaded.",
       "retry": "Try again",
       "error": "That did not work. Please try again.",
-      "member": "Unsubscribed from club mail since {{date}}."
+      "member": "Unsubscribed from club mail since {{date}}.",
+      "memberAdmin": "Unsubscribed from club mail since {{date}}, recorded by the administration on the member's request.",
+      "admin": {
+        "object": "Unsubscribe from club mail (on the member's request)",
+        "confirmTitle": "Unsubscribe from club mail?",
+        "confirmText": "On the member's request; it will then only get mandatory notices.",
+        "confirm": "Unsubscribe",
+        "done": "Unsubscribed. The member will only get mandatory notices.",
+        "withdraw": "Withdraw the unsubscription",
+        "withdrawn": "Unsubscription withdrawn. The member gets club mail again.",
+        "notAdminSource": "The member unsubscribed itself. Only the member can withdraw that.",
+        "forbidden": "You do not have the right to do this.",
+        "notFound": "This member is not within your area.",
+        "error": "Unsubscribing did not work. Please try again.",
+        "withdrawError": "Withdrawing did not work. Please try again."
+      }
     }
   },
   "unsubscribe": {

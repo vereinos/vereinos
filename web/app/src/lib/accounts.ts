@@ -74,9 +74,11 @@ export interface IssuedInvite extends Invite {
   link: string;
   qr: { size: number; modules: string };
   /**
-   * The result of sending it by mail, only if asked for: sent,
-   * no_address, not_configured, password_missing, rate_limited or a code of
-   * a failed delivery (SEND_ERRORS in lib/mail).
+   * The result of sending it by mail, only if asked for: queued (the core
+   * sends it in the background, see inviteMailResult), no_address,
+   * not_configured, password_missing, rate_limited; a core from before
+   * K5-ii-c also sent or a code of a failed delivery (SEND_ERRORS in
+   * lib/mail).
    */
   mail?: string;
   /** With mail rate_limited: seconds until the next mail may go. */
@@ -156,8 +158,7 @@ export async function listInvites(signal?: AbortSignal): Promise<Invite[]> {
  */
 export async function createInvite(memberId: string, mail?: { lang: string }): Promise<IssuedInvite> {
   const req = mail ? { member_id: memberId, send_mail: true, lang: mail.lang } : { member_id: memberId };
-  // Sending waits for the mail server, up to its time limits in the core.
-  const body = (await apiCall('POST', `${BASE}/invites`, req, undefined, mail ? 45_000 : undefined)) as Record<string, unknown>;
+  const body = (await apiCall('POST', `${BASE}/invites`, req)) as Record<string, unknown>;
   const invite = toInvite(body);
   const qr = body.qr as { size?: unknown; modules?: unknown } | undefined;
   if (!isString(body.link) || typeof qr?.size !== 'number' || !isString(qr.modules) || !(body.mail === undefined || isString(body.mail))) {
@@ -178,6 +179,26 @@ export async function inviteMailStatus(memberId: string, signal?: AbortSignal): 
     throw new ApiError(200, 'invalid_response');
   }
   return { available: body.available, reason, addressFromScope: body.address_from_scope === true };
+}
+
+/**
+ * Where the mail of an invitation is: queued, retrying (with retryAt),
+ * sent, revoked, interrupted, a code of a failed delivery, or unknown
+ * after a restart of the core. The core keeps it 24 hours after the end.
+ */
+export interface InviteMailResult {
+  status: string;
+  /** RFC 3339, with retrying only. */
+  retryAt: string | null;
+}
+
+/** The state of the mail of invitation id (core.accounts.invite); 404 for an unknown invitation. */
+export async function inviteMailResult(id: string, signal?: AbortSignal): Promise<InviteMailResult> {
+  const body = (await apiCall('GET', `${BASE}/invites/${encodeURIComponent(id)}/mail`, undefined, signal)) as Record<string, unknown>;
+  if (!isString(body.status) || !(body.retry_at === undefined || body.retry_at === null || isString(body.retry_at))) {
+    throw new ApiError(200, 'invalid_response');
+  }
+  return { status: body.status, retryAt: body.retry_at ?? null };
 }
 
 export async function revokeInvite(id: string): Promise<void> {

@@ -42,6 +42,7 @@ func NewAccountsHandler(s *Service, authz access.Authorizer) (http.Handler, erro
 	h.mux.HandleFunc("GET "+AccountsPrefix+"/notices", h.notices)
 	h.mux.HandleFunc("GET "+AccountsPrefix+"/invites", h.invites)
 	h.mux.HandleFunc("GET "+AccountsPrefix+"/invites/mail", h.inviteMail)
+	h.mux.HandleFunc("GET "+AccountsPrefix+"/invites/{id}/mail", h.inviteMailResult)
 	h.mux.HandleFunc("POST "+AccountsPrefix+"/invites", h.createInvite)
 	h.mux.HandleFunc("DELETE "+AccountsPrefix+"/invites/{id}", h.revokeInvite)
 	h.mux.HandleFunc("POST "+AccountsPrefix+"/{id}/lock", h.lock)
@@ -71,12 +72,13 @@ func (h *accountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // rightFor is the right a request needs, from method and path alone: GET
 // and HEAD access.AccountsRead, invitations (POST …/invites, DELETE
-// …/invites/{id}, and GET …/invites/mail, which only an inviting account
-// needs) access.AccountsInvite, everything else (lock, unlock, delete an
-// account) access.AccountsManage.
+// …/invites/{id}, and GET …/invites/mail and …/invites/{id}/mail, which
+// only an inviting account needs) access.AccountsInvite, everything else
+// (lock, unlock, delete an account) access.AccountsManage.
 func rightFor(r *http.Request) access.Right {
 	switch {
-	case r.URL.Path == AccountsPrefix+"/invites/mail":
+	case r.URL.Path == AccountsPrefix+"/invites/mail",
+		strings.HasPrefix(r.URL.Path, AccountsPrefix+"/invites/") && strings.HasSuffix(r.URL.Path, "/mail"):
 		return access.AccountsInvite
 	case r.Method == http.MethodGet || r.Method == http.MethodHead:
 		return access.AccountsRead
@@ -332,7 +334,8 @@ func (h *accountsHandler) createInvite(w http.ResponseWriter, r *http.Request) {
 		inviteJSON
 		Link string `json:"link"`
 		QR   QR     `json:"qr"`
-		// Mail is the result of send_mail, absent without it.
+		// Mail is the result of send_mail, absent without it: queued, or
+		// why the mail does not go.
 		Mail string `json:"mail,omitempty"`
 		// Fields holds retry_after (seconds) when Mail is rate_limited.
 		Fields map[string]int `json:"fields,omitempty"`
@@ -380,6 +383,30 @@ func (h *accountsHandler) inviteMail(w http.ResponseWriter, r *http.Request) {
 	}{Available: reason == "", AddressFromScope: fromScope}
 	if reason != "" {
 		out.Reason = &reason
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// inviteMailResult answers GET …/invites/{id}/mail with the state of the
+// mail of an invitation: {"status": …, "retry_at": …}. An invitation the
+// core knows nothing of is 404; neither address nor link is in the answer.
+func (h *accountsHandler) inviteMailResult(w http.ResponseWriter, r *http.Request) {
+	status, retryAt, err := h.s.InviteMailResult(r.Context(), r.PathValue("id"))
+	if errors.Is(err, ErrNotFound) {
+		writeError(w, http.StatusNotFound, "not_found", nil)
+		return
+	}
+	if err != nil {
+		h.internal(w, r, err)
+		return
+	}
+	out := struct {
+		Status  string  `json:"status"`
+		RetryAt *string `json:"retry_at"`
+	}{Status: status}
+	if !retryAt.IsZero() {
+		t := formatTime(retryAt)
+		out.RetryAt = &t
 	}
 	writeJSON(w, http.StatusOK, out)
 }

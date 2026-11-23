@@ -2,9 +2,20 @@ import { useEffect, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MailX } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { ConfirmDialog } from '@/components/department-dialogs';
+import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ApiError } from '@/lib/auth';
-import { getMemberObjection, getOwnObjection, objectOwn, withdrawOwnObjection, type Objection } from '@/lib/broadcast';
+import { useAuth } from '@/lib/auth-context';
+import {
+  getMemberObjection,
+  getOwnObjection,
+  objectForMember,
+  objectOwn,
+  withdrawMemberObjection,
+  withdrawOwnObjection,
+  type Objection,
+} from '@/lib/broadcast';
 import { useApiError } from '@/lib/use-api-error';
 
 const day = (iso: string, language: string) => new Intl.DateTimeFormat(language, { dateStyle: 'long' }).format(new Date(iso));
@@ -118,28 +129,132 @@ export function OwnMailObjection() {
 }
 
 /**
- * "Unsubscribed from club mail since …" on the member page, display only. Says
- * nothing without the right or outside the scope (403/404) or on errors.
+ * "Unsubscribed from club mail since …" on the member page. Says nothing
+ * without the right to read or outside the scope (403/404) or on errors.
+ * canObject (core.members.write for this member) offers to record an
+ * objection on the member's request, with a confirmation; canWithdraw
+ * (core.members.write club-wide) offers to withdraw one the administration
+ * recorded, after a fresh confirmation. One the member set itself (link,
+ * own account) only the member withdraws (Art. 21 GDPR).
  */
-export function MemberMailObjection({ memberId }: { memberId: string }) {
+export function MemberMailObjection({
+  memberId,
+  canObject = false,
+  canWithdraw = false,
+}: {
+  memberId: string;
+  canObject?: boolean;
+  canWithdraw?: boolean;
+}) {
   const { t, i18n } = useTranslation();
+  const handleError = useApiError();
+  const { auth } = useAuth();
+  const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
+  const { withReauth, dialog } = useReauth(totp);
   const [objection, setObjection] = useState<Objection | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const [error, setError] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
     setObjection(null);
+    setLoaded(false);
     getMemberObjection(memberId, controller.signal).then(
-      (o) => !controller.signal.aborted && setObjection(o),
+      (o) => {
+        if (controller.signal.aborted) return;
+        setObjection(o);
+        setLoaded(true);
+      },
       () => undefined,
     );
     return () => controller.abort();
   }, [memberId]);
 
-  if (!objection) return null;
+  function failure(err: unknown, fallback: string): string {
+    if (err instanceof ApiError) {
+      if (err.status === 401) {
+        handleError(err);
+        return '';
+      }
+      if (err.code === 'not_admin_source') return t('broadcast.objection.admin.notAdminSource');
+      if (err.code === 'forbidden') return t('broadcast.objection.admin.forbidden');
+      if (err.status === 404) return t('broadcast.objection.admin.notFound');
+    }
+    return fallback;
+  }
+
+  async function object(): Promise<string> {
+    setStatus('');
+    setError('');
+    try {
+      setObjection(await objectForMember(memberId));
+      setConfirm(false);
+      setStatus(t('broadcast.objection.admin.done'));
+      return '';
+    } catch (err) {
+      return failure(err, t('broadcast.objection.admin.error'));
+    }
+  }
+
+  async function withdraw() {
+    if (busy) return;
+    setBusy(true);
+    setStatus('');
+    setError('');
+    try {
+      await withReauth(() => withdrawMemberObjection(memberId));
+      setObjection(null);
+      setStatus(t('broadcast.objection.admin.withdrawn'));
+    } catch (err) {
+      if (!(err instanceof ReauthCancelled)) setError(failure(err, t('broadcast.objection.admin.withdrawError')));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Without the right to read the core answers 403: nothing to show or offer.
+  if (!loaded) return null;
+  const mayWithdraw = canWithdraw && objection?.source === 'admin';
+  if (!objection && !canObject && !status) return null;
   return (
-    <p className="flex items-start gap-2 text-body-large" data-mail-objection="">
-      <MailX aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-on-surface-variant" />
-      {t('broadcast.objection.member', { date: day(objection.since, i18n.language) })}
-    </p>
+    <div className="flex flex-col items-start gap-2" data-member-mail-objection="">
+      {objection && (
+        <p className="flex items-start gap-2 text-body-large" data-mail-objection="">
+          <MailX aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-on-surface-variant" />
+          {t(objection.source === 'admin' ? 'broadcast.objection.memberAdmin' : 'broadcast.objection.member', {
+            date: day(objection.since, i18n.language),
+          })}
+        </p>
+      )}
+      {!objection && canObject && (
+        <Button variant="outline" className={wrapButtonClass} onClick={() => setConfirm(true)}>
+          <MailX aria-hidden="true" />
+          {t('broadcast.objection.admin.object')}
+        </Button>
+      )}
+      {mayWithdraw && (
+        <Button variant="outline" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => void withdraw()}>
+          {t('broadcast.objection.admin.withdraw')}
+        </Button>
+      )}
+      <div aria-live="polite" aria-atomic="true" className="text-body-medium empty:hidden">
+        {status}
+      </div>
+      <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
+        {error}
+      </div>
+      <ConfirmDialog
+        open={confirm}
+        title={t('broadcast.objection.admin.confirmTitle')}
+        text={t('broadcast.objection.admin.confirmText')}
+        confirmLabel={t('broadcast.objection.admin.confirm')}
+        onClose={() => setConfirm(false)}
+        onConfirm={object}
+      />
+      {dialog}
+    </div>
   );
 }

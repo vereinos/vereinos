@@ -78,7 +78,7 @@ func (s *Service) Step(ctx context.Context) (bool, error) {
 	now := s.timestamp()
 	var r openRun
 	err := db.QueryRowContext(ctx, `SELECT id, target_kind, target_id, lang, subject, text, status, mandatory FROM mail_broadcasts b
-		WHERE status IN ('queued', 'sending') AND (
+		WHERE status IN ('queued', 'sending') AND paused_at IS NULL AND (
 			NOT EXISTS (SELECT 1 FROM mail_broadcast_recipients q WHERE q.broadcast_id = b.id)
 			OR EXISTS (SELECT 1 FROM mail_broadcast_recipients q WHERE q.broadcast_id = b.id AND (q.not_before IS NULL OR q.not_before <= ?)))
 		ORDER BY created_at, id LIMIT 1`, now).Scan(&r.id, &r.kind, &r.target, &r.lang, &r.subject, &r.text, &r.status, &r.mandatory)
@@ -116,6 +116,15 @@ func (s *Service) Step(ctx context.Context) (bool, error) {
 	if err == nil && skip == "" {
 		var waited bool
 		if waited, err = s.pacer.Wait(ctx, s.sleep); err == nil && waited {
+			// Paused or cancelled during the wait: the mail stays queued.
+			var open bool
+			if err := db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM mail_broadcasts WHERE id = ? AND paused_at IS NULL
+				AND status IN ('queued', 'sending'))`, r.id).Scan(&open); err != nil {
+				return false, fmt.Errorf("broadcast: run: %w", err)
+			}
+			if !open {
+				return true, nil
+			}
 			skip, to, err = s.check(ctx, member, r.mandatory)
 		}
 	}
@@ -251,7 +260,7 @@ func (s *Service) finish(ctx context.Context, run, status string) error {
 			return fmt.Errorf("broadcast: finish: %w", err)
 		}
 		rest, _ := res.RowsAffected()
-		res, err = tx.ExecContext(ctx, `UPDATE mail_broadcasts SET status = ?, failed = failed + ?, subject = '', text = '', finished_at = ?
+		res, err = tx.ExecContext(ctx, `UPDATE mail_broadcasts SET status = ?, failed = failed + ?, subject = '', text = '', finished_at = ?, paused_at = NULL
 			WHERE id = ? AND status IN ('queued', 'sending')`, status, rest, s.timestamp(), run)
 		if err != nil {
 			return fmt.Errorf("broadcast: finish: %w", err)

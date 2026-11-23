@@ -61,6 +61,8 @@ export interface Run {
   mandatory: boolean;
   /** RFC 3339: the earliest time a member waits after a temporary failure; null when nobody waits. */
   retryAt: string | null;
+  /** RFC 3339: since when the open run is paused; null when it is not (or from an older core). */
+  pausedAt: string | null;
 }
 
 const isString = (v: unknown): v is string => typeof v === 'string';
@@ -124,7 +126,8 @@ function toRun(v: unknown): Run {
     !isString(r.created_at) ||
     !(r.finished_at === null || isString(r.finished_at)) ||
     !(r.mandatory === undefined || typeof r.mandatory === 'boolean') ||
-    !(r.retry_at === undefined || r.retry_at === null || isString(r.retry_at))
+    !(r.retry_at === undefined || r.retry_at === null || isString(r.retry_at)) ||
+    !(r.paused_at === undefined || r.paused_at === null || isString(r.paused_at))
   ) {
     throw bad();
   }
@@ -142,6 +145,7 @@ function toRun(v: unknown): Run {
     finishedAt: r.finished_at,
     mandatory: r.mandatory === true,
     retryAt: isString(r.retry_at) ? r.retry_at : null,
+    pausedAt: isString(r.paused_at) ? r.paused_at : null,
   };
 }
 
@@ -153,6 +157,16 @@ export async function listBroadcasts(signal?: AbortSignal): Promise<Run[]> {
 
 export async function cancelBroadcast(id: string): Promise<void> {
   await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/cancel`);
+}
+
+/** Pauses an open run: the mail being sent goes on, no further one until resume. 409 finished once it has ended. */
+export async function pauseBroadcast(id: string): Promise<void> {
+  await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/pause`);
+}
+
+/** Resumes a paused run; 409 finished once it has ended. */
+export async function resumeBroadcast(id: string): Promise<void> {
+  await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/resume`);
 }
 
 /** Records the objection of the member of token; the core answers the same for any token. */
@@ -191,6 +205,25 @@ export async function objectOwn(): Promise<Objection> {
 /** Withdraws the own objection. */
 export async function withdrawOwnObjection(): Promise<void> {
   await apiCall('DELETE', OWN_OBJECTION);
+}
+
+/**
+ * Records an objection of a member on its request (core.members.write in
+ * scope; 404 outside): source admin. An objection that is there stays.
+ */
+export async function objectForMember(memberId: string): Promise<Objection> {
+  const o = toObjection(await apiCall('PUT', `/api/v1/mail/objections/${encodeURIComponent(memberId)}`));
+  if (!o) throw bad();
+  return o;
+}
+
+/**
+ * Withdraws an objection the administration recorded (core.members.write
+ * club-wide, fresh session: 403 reauth_required). One of the member
+ * itself (link, self) is 409 not_admin_source.
+ */
+export async function withdrawMemberObjection(memberId: string): Promise<void> {
+  await apiCall('DELETE', `/api/v1/mail/objections/${encodeURIComponent(memberId)}`);
 }
 
 /** The objection of a member (core.members.read in scope; 403 without, 404 outside). */

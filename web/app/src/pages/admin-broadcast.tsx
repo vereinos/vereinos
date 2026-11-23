@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Info, Mail, Send } from 'lucide-react';
+import { Info, Mail, Pause, Play, Send } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { Select } from '@vereinos/ui/components/select';
 import { Dialog } from '@/components/dialog';
 import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
@@ -13,6 +14,8 @@ import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import {
   cancelBroadcast,
+  pauseBroadcast,
+  resumeBroadcast,
   getTargets,
   isOpen,
   listBroadcasts,
@@ -59,10 +62,6 @@ function parseTarget(value: string, mandatory: boolean): Target | null {
   if ((kind !== 'department' && kind !== 'group') || !id) return null;
   return { kind, id };
 }
-
-/** The look of TextField's input, for the select. */
-const selectClass =
-  'min-h-14 w-full rounded-extra-small border border-outline bg-transparent px-4 text-body-large text-on-surface hover:border-on-surface focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-primary aria-invalid:border-error aria-invalid:focus-visible:outline-error';
 
 /**
  * Verwaltung → Rundmail (/verwaltung/rundmail): a mail to the members of a
@@ -204,6 +203,7 @@ function IntroCard({ onDone, onLater, onNotNow }: { onDone: () => void; onLater:
         <li>{t('broadcast.wizard.scope')}</li>
         <li>{t('broadcast.wizard.mandatory')}</li>
         <li>{t('broadcast.wizard.retry')}</li>
+        <li>{t('broadcast.wizard.pause')}</li>
       </ul>
       <div className="flex flex-wrap gap-3">
         <Button onClick={onDone}>{t('broadcast.wizard.start')}</Button>
@@ -436,14 +436,13 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
               <label htmlFor={targetId} className="text-body-medium text-on-surface-variant">
                 {t('broadcast.target.label')}
               </label>
-              <select
+              <Select
                 id={targetId}
                 name="target"
                 value={draft.target}
                 onChange={(e) => set('target', e.target.value)}
                 aria-invalid={errors.target ? true : undefined}
                 aria-describedby={`${targetId}-hint`}
-                className={selectClass}
               >
                 <option value="">{t('broadcast.target.choose')}</option>
                 {mandatory && <option value={CLUB}>{t('broadcast.target.club')}</option>}
@@ -469,7 +468,7 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
                       ))}
                   </optgroup>
                 )}
-              </select>
+              </Select>
               <p id={`${targetId}-hint`} className={`text-body-small ${errors.target ? 'text-error' : 'text-on-surface-variant'}`}>
                 {errors.target ?? t('broadcast.target.hint')}
               </p>
@@ -590,6 +589,8 @@ function RunList({ runs, onChanged }: { runs: Run[]; onChanged: () => Promise<vo
   const handleError = useApiError();
   const [cancelling, setCancelling] = useState<Run | null>(null);
   const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState('');
   const titleId = useId();
   const when = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -605,6 +606,28 @@ function RunList({ runs, onChanged }: { runs: Run[]; onChanged: () => Promise<vo
         handleError(err);
         setError(t('broadcast.runs.cancelFailed'));
       }
+    }
+    await onChanged();
+  }
+
+  /** Pauses or resumes a run, without asking: either is undone with the other. */
+  async function toggle(run: Run) {
+    if (busy) return;
+    setBusy(run.id);
+    setError('');
+    setStatus('');
+    const resume = run.pausedAt !== null;
+    try {
+      await (resume ? resumeBroadcast(run.id) : pauseBroadcast(run.id));
+      setStatus(t(resume ? 'broadcast.runs.resumed' : 'broadcast.runs.paused'));
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'finished') setStatus(t('broadcast.runs.finished'));
+      else {
+        handleError(err);
+        setError(t(resume ? 'broadcast.runs.resumeFailed' : 'broadcast.runs.pauseFailed'));
+      }
+    } finally {
+      setBusy('');
     }
     await onChanged();
   }
@@ -631,9 +654,19 @@ function RunList({ runs, onChanged }: { runs: Run[]; onChanged: () => Promise<vo
                   {t('broadcast.runs.mandatory')}
                 </p>
               )}
+              {isOpen(r) && r.pausedAt && (
+                <p className="self-start rounded-small bg-secondary-container px-3 py-1 text-label-large text-on-secondary-container" data-run-paused>
+                  {t('broadcast.runs.pausedBadge')}
+                </p>
+              )}
               <p className="text-body-medium">
                 {t(`broadcast.status.${r.status}`)} · {when.format(new Date(r.createdAt))}
               </p>
+              {isOpen(r) && r.pausedAt && (
+                <p className="text-body-medium text-on-surface-variant" data-run-paused-since>
+                  {t('broadcast.runs.pausedSince', { time: when.format(new Date(r.pausedAt)) })}
+                </p>
+              )}
               <p className="text-body-medium text-on-surface-variant" data-counters>
                 {t('broadcast.runs.counters', {
                   sent: r.sent,
@@ -649,14 +682,23 @@ function RunList({ runs, onChanged }: { runs: Run[]; onChanged: () => Promise<vo
                 </p>
               )}
               {isOpen(r) && (
-                <Button variant="outline" className="self-start" onClick={() => setCancelling(r)}>
-                  {t('broadcast.runs.cancel')}
-                </Button>
+                <div className="flex flex-wrap gap-3">
+                  <Button variant="outline" aria-disabled={busy === r.id || undefined} onClick={() => void toggle(r)}>
+                    {r.pausedAt ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+                    {t(r.pausedAt ? 'broadcast.runs.resume' : 'broadcast.runs.pause')}
+                  </Button>
+                  <Button variant="outline" onClick={() => setCancelling(r)}>
+                    {t('broadcast.runs.cancel')}
+                  </Button>
+                </div>
               )}
             </li>
           ))}
         </ul>
       )}
+      <div aria-live="polite" className="text-body-medium empty:hidden" data-runs-status>
+        {status}
+      </div>
       <div aria-live="assertive" className="text-body-medium text-error empty:hidden">
         {error}
       </div>

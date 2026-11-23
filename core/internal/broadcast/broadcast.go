@@ -41,6 +41,8 @@ const (
 	ActionBroadcast = "mail.broadcast"
 	ActionDone      = "mail.broadcast_done"
 	ActionCancel    = "mail.broadcast_cancel"
+	ActionPause     = "mail.broadcast_pause"
+	ActionResume    = "mail.broadcast_resume"
 	ActionObjection = "mail.objection"
 	// ActionObjectionWithdrawn: the member took its objection back.
 	ActionObjectionWithdrawn = "mail.objection_withdrawn"
@@ -60,6 +62,9 @@ const (
 	MaxFailuresInRow = 5
 	// Retention is how long a run with its counters is kept.
 	Retention = 365 * 24 * time.Hour
+	// MaxPause is how long a run may stay paused; then the daily purge
+	// cancels it and deletes its content.
+	MaxPause = 30 * 24 * time.Hour
 )
 
 // Kinds of a target.
@@ -96,6 +101,9 @@ const (
 )
 
 var (
+	// ErrNotAdminSource means an objection the member set itself (link or
+	// self), which the club cannot withdraw (HTTP 409).
+	ErrNotAdminSource = errors.New("broadcast: objection not recorded by the club")
 	// ErrNotFound is an unknown target or run, or one outside the scope of
 	// the caller (HTTP 404).
 	ErrNotFound = errors.New("broadcast: not found")
@@ -531,7 +539,7 @@ func (s *Service) Create(ctx context.Context, by audit.Actor, sc access.Scope, i
 		var mine, queued int
 		if err := tx.QueryRowContext(ctx, `SELECT
 				(SELECT COUNT(*) FROM mail_broadcasts WHERE created_by = ? AND created_at > ?),
-				(SELECT COUNT(*) FROM mail_broadcasts WHERE status = 'queued')`,
+				(SELECT COUNT(*) FROM mail_broadcasts WHERE status = 'queued' OR (status = 'sending' AND paused_at IS NOT NULL))`,
 			by.ID, now.Add(-24*time.Hour).UTC().Format(time.RFC3339)).Scan(&mine, &queued); err != nil {
 			return fmt.Errorf("broadcast: limits: %w", err)
 		}
@@ -582,12 +590,14 @@ func (s *Service) mailboxReady(ctx context.Context) error {
 // Run is a run as listed: never subject or text. RetryAt is the earliest
 // time a member waits for after a temporary failure, zero if none waits.
 type Run struct {
-	ID               string
-	CreatedBy        string
-	Target           Target
-	TargetName       string
-	Mandatory        bool
-	RetryAt          time.Time
+	ID         string
+	CreatedBy  string
+	Target     Target
+	TargetName string
+	Mandatory  bool
+	RetryAt    time.Time
+	// PausedAt is when the run was paused, zero unless it is.
+	PausedAt         time.Time
 	Lang             string
 	Status           string
 	Recipients       int
@@ -603,7 +613,7 @@ type Run struct {
 // else those of principal.
 func (s *Service) List(ctx context.Context, sc access.Scope, principal string) ([]Run, error) {
 	q := `SELECT id, created_by, target_kind, target_id, mandatory, lang, status, recipients, sent, failed,
-		skipped_objection, skipped_no_address, created_at, COALESCE(finished_at, ''),
+		skipped_objection, skipped_no_address, created_at, COALESCE(finished_at, ''), COALESCE(paused_at, ''),
 		COALESCE((SELECT MIN(not_before) FROM mail_broadcast_recipients r WHERE r.broadcast_id = mail_broadcasts.id), '')
 		FROM mail_broadcasts`
 	var args []any
@@ -619,14 +629,17 @@ func (s *Service) List(ctx context.Context, sc access.Scope, principal string) (
 	out := []Run{}
 	for rows.Next() {
 		var r Run
-		var created, finished, retry string
+		var created, finished, paused, retry string
 		if err := rows.Scan(&r.ID, &r.CreatedBy, &r.Target.Kind, &r.Target.ID, &r.Mandatory, &r.Lang, &r.Status, &r.Recipients, &r.Sent, &r.Failed,
-			&r.SkippedObjection, &r.SkippedNoAddress, &created, &finished, &retry); err != nil {
+			&r.SkippedObjection, &r.SkippedNoAddress, &created, &finished, &paused, &retry); err != nil {
 			return nil, fmt.Errorf("broadcast: list: %w", err)
 		}
 		r.CreatedAt, _ = time.Parse(time.RFC3339, created)
 		if finished != "" {
 			r.FinishedAt, _ = time.Parse(time.RFC3339, finished)
+		}
+		if paused != "" {
+			r.PausedAt, _ = time.Parse(time.RFC3339, paused)
 		}
 		if retry != "" {
 			r.RetryAt, _ = time.Parse(time.RFC3339, retry)
@@ -667,37 +680,123 @@ func (s *Service) targetNames(ctx context.Context) (map[Target]string, error) {
 	return out, nil
 }
 
-// Cancel ends the open run id at once: its queue is emptied and its
-// content deleted. Only the creator or a club-wide scope may cancel;
-// anything else is ErrNotFound. A run that has ended is ErrFinished.
+// Cancel ends the open run id at once, paused or not: its queue is
+// emptied and its content deleted. Only the creator or a club-wide scope
+// may cancel; anything else is ErrNotFound. A run that has ended is
+// ErrFinished.
 func (s *Service) Cancel(ctx context.Context, by audit.Actor, sc access.Scope, id string) error {
 	return s.st.Tx(ctx, func(tx *sql.Tx) error {
-		var createdBy, status string
-		err := tx.QueryRowContext(ctx, `SELECT created_by, status FROM mail_broadcasts WHERE id = ?`, id).Scan(&createdBy, &status)
-		if errors.Is(err, sql.ErrNoRows) || (err == nil && !sc.All && createdBy != by.ID) {
-			return ErrNotFound
+		if _, err := openRunOf(ctx, tx, by, sc, id); err != nil {
+			return err
 		}
-		if err != nil {
-			return fmt.Errorf("broadcast: cancel: %w", err)
+		return s.cancelTx(ctx, tx, by, id)
+	})
+}
+
+// cancelTx ends the open run id as cancelled and records it for by.
+func (s *Service) cancelTx(ctx context.Context, tx *sql.Tx, by audit.Actor, id string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM mail_broadcast_recipients WHERE broadcast_id = ?`, id); err != nil {
+		return fmt.Errorf("broadcast: cancel: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE mail_broadcasts SET status = 'cancelled', subject = '', text = '', finished_at = ?, paused_at = NULL
+		WHERE id = ?`, s.timestamp(), id); err != nil {
+		return fmt.Errorf("broadcast: cancel: %w", err)
+	}
+	_, err := s.log.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: ActionCancel, Target: runTarget(id)})
+	return err
+}
+
+// openRunOf returns whether the run id is paused, if by may act on it in
+// sc (its creator, or a club-wide scope) and it is open. Anything else
+// is ErrNotFound, a run that has ended ErrFinished.
+func openRunOf(ctx context.Context, tx *sql.Tx, by audit.Actor, sc access.Scope, id string) (paused bool, err error) {
+	var createdBy, status string
+	err = tx.QueryRowContext(ctx, `SELECT created_by, status, paused_at IS NOT NULL FROM mail_broadcasts WHERE id = ?`, id).Scan(&createdBy, &status, &paused)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !sc.All && createdBy != by.ID) {
+		return false, ErrNotFound
+	}
+	if err != nil {
+		return false, fmt.Errorf("broadcast: run: %w", err)
+	}
+	if status != StatusQueued && status != StatusSending {
+		return false, ErrFinished
+	}
+	return paused, nil
+}
+
+// Pause stops the open run id after the mail going out now, with the
+// rights of Cancel; a paused run stays as it is. The worker leaves it
+// alone until Resume; after MaxPause the daily purge cancels it.
+func (s *Service) Pause(ctx context.Context, by audit.Actor, sc access.Scope, id string) error {
+	return s.st.Tx(ctx, func(tx *sql.Tx) error {
+		paused, err := openRunOf(ctx, tx, by, sc, id)
+		if err != nil || paused {
+			return err
 		}
-		if status != StatusQueued && status != StatusSending {
-			return ErrFinished
+		if _, err := tx.ExecContext(ctx, `UPDATE mail_broadcasts SET paused_at = ? WHERE id = ?`, s.timestamp(), id); err != nil {
+			return fmt.Errorf("broadcast: pause: %w", err)
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM mail_broadcast_recipients WHERE broadcast_id = ?`, id); err != nil {
-			return fmt.Errorf("broadcast: cancel: %w", err)
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE mail_broadcasts SET status = 'cancelled', subject = '', text = '', finished_at = ? WHERE id = ?`,
-			s.timestamp(), id); err != nil {
-			return fmt.Errorf("broadcast: cancel: %w", err)
-		}
-		_, err = s.log.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: ActionCancel, Target: runTarget(id)})
+		_, err = s.log.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: ActionPause, Target: runTarget(id)})
 		return err
 	})
 }
 
-// Purge deletes runs that ended more than Retention ago, and open runs
-// older than that, which cannot happen unless the worker never ran.
+// Resume lets the worker go on with the paused run id, with the rights of
+// Cancel; a run that is not paused stays as it is.
+func (s *Service) Resume(ctx context.Context, by audit.Actor, sc access.Scope, id string) error {
+	resumed := false
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		paused, err := openRunOf(ctx, tx, by, sc, id)
+		if err != nil || !paused {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE mail_broadcasts SET paused_at = NULL WHERE id = ?`, id); err != nil {
+			return fmt.Errorf("broadcast: resume: %w", err)
+		}
+		resumed = true
+		_, err = s.log.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: ActionResume, Target: runTarget(id)})
+		return err
+	})
+	if err == nil && resumed {
+		s.Kick()
+	}
+	return err
+}
+
+// Purge cancels runs paused for longer than MaxPause, with their content,
+// and deletes runs that ended more than Retention ago, and open runs older
+// than that, which cannot happen unless the worker never ran. It returns
+// the number of runs deleted.
 func (s *Service) Purge(ctx context.Context) (int, error) {
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM mail_broadcasts WHERE paused_at IS NOT NULL AND paused_at < ?`,
+			s.now().Add(-MaxPause).UTC().Format(time.RFC3339))
+		if err != nil {
+			return err
+		}
+		var ids []string
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			ids = append(ids, id)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		for _, id := range ids {
+			if err := s.cancelTx(ctx, tx, worker, id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, fmt.Errorf("broadcast: purge paused runs: %w", err)
+	}
 	res, err := s.st.DB().ExecContext(ctx, `DELETE FROM mail_broadcasts WHERE created_at < ?`,
 		s.now().Add(-Retention).UTC().Format(time.RFC3339))
 	if err != nil {
@@ -750,6 +849,36 @@ func (s *Service) Withdraw(ctx context.Context, by audit.Actor, memberID string)
 		removed = true
 		_, err = s.log.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: ActionObjectionWithdrawn,
 			Target: audit.Target{Type: "member", ID: memberID}})
+		return err
+	})
+	return removed, err
+}
+
+// WithdrawAdmin deletes the objection of member memberID that the club
+// recorded (SourceAdmin) on behalf of by and reports whether there was
+// one. One the member set itself (link, self) is ErrNotAdminSource and
+// stays: only the member takes it back (Art. 21 GDPR). The audit entry
+// ActionObjectionWithdrawn says by=admin.
+func (s *Service) WithdrawAdmin(ctx context.Context, by audit.Actor, memberID string) (bool, error) {
+	removed := false
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		var source string
+		err := tx.QueryRowContext(ctx, `SELECT source FROM mail_objections WHERE member_id = ?`, memberID).Scan(&source)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("broadcast: withdraw objection: %w", err)
+		}
+		if source != SourceAdmin {
+			return ErrNotAdminSource
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM mail_objections WHERE member_id = ? AND source = 'admin'`, memberID); err != nil {
+			return fmt.Errorf("broadcast: withdraw objection: %w", err)
+		}
+		removed = true
+		_, err = s.log.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: ActionObjectionWithdrawn,
+			Target: audit.Target{Type: "member", ID: memberID}, Details: map[string]string{"by": SourceAdmin}})
 		return err
 	})
 	return removed, err
