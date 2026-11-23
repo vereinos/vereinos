@@ -5,6 +5,7 @@ import type { TFunction } from 'i18next';
 import { Sparkles, Upload } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { Select } from '@vereinos/ui/components/select';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
@@ -52,8 +53,6 @@ const LAST_STEP = STEPS - 1;
 const optionClass =
   'flex min-h-12 cursor-pointer items-center gap-3 rounded-small px-3 text-body-large hover:bg-on-surface/8 has-focus-visible:outline-3 has-focus-visible:outline-solid has-focus-visible:outline-ring';
 const legendClass = 'mb-1 text-title-small text-on-surface-variant';
-const selectClass =
-  'min-h-14 w-full rounded-extra-small border border-outline bg-transparent px-4 text-body-large text-on-surface focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-primary';
 const scrollClass =
   'max-w-full overflow-x-auto rounded-medium border border-outline-variant focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring';
 const cellClass = 'px-3 py-2 text-left align-top text-body-medium';
@@ -580,14 +579,13 @@ export function AdminImportPage() {
                 <label htmlFor={ids.sheet} className="text-body-large">
                   {t('clubImport.sheet.label')}
                 </label>
-                <select
+                <Select
                   id={ids.sheet}
                   name="vos-import-sheet"
                   value={choice.sheet}
                   onChange={(e) => void chooseSheet(Number(e.target.value))}
                   aria-describedby={ids.sheetHint}
                   aria-disabled={busy || undefined}
-                  className={selectClass}
                   data-import-sheet=""
                 >
                   {preview.sheets.map((name, i) => (
@@ -595,7 +593,7 @@ export function AdminImportPage() {
                       {name || t('clubImport.sheet.unnamed', { number: i + 1 })}
                     </option>
                   ))}
-                </select>
+                </Select>
                 <p id={ids.sheetHint} className="text-body-small text-on-surface-variant">
                   {t('clubImport.sheet.hint')}
                 </p>
@@ -660,7 +658,7 @@ export function AdminImportPage() {
                       {t(`clubImport.field.${field}`)}
                       {required && <span className="text-on-surface-variant"> ({t('clubImport.mapping.required')})</span>}
                     </label>
-                    <select
+                    <Select
                       id={id}
                       name={id}
                       value={choice.mapping[field] ?? ''}
@@ -668,7 +666,6 @@ export function AdminImportPage() {
                       aria-describedby={[(field === 'id' || field === 'department') && `${id}-hint`, byAI && `${id}-ai`].filter(Boolean).join(' ') || undefined}
                       aria-required={required || undefined}
                       aria-invalid={(mappingError && required && !choice.mapping[field]) || undefined}
-                      className={selectClass}
                     >
                       <option value="">{t('clubImport.mapping.none')}</option>
                       {headers.map((h) => (
@@ -676,7 +673,7 @@ export function AdminImportPage() {
                           {h}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                     {field === 'id' && (
                       <p id={`${id}-hint`} className="text-body-small text-on-surface-variant">
                         {t('clubImport.mapping.idHint')}

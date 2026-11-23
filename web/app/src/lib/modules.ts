@@ -51,6 +51,20 @@ export interface ModuleInfo {
   resources: ModuleResources | null;
   /** '' unless an update of the module is unfinished. */
   update: ModuleUpdate;
+  /** The setup wizard of a module with provides.setup; undefined without one. */
+  setup?: ModuleSetup;
+}
+
+/** States of a setup wizard; "unknown" while the module has not answered validly. */
+export const SETUP_STATES = ['open', 'later', 'dismissed', 'done', 'unknown'] as const;
+export type SetupState = (typeof SETUP_STATES)[number];
+
+export interface ModuleSetup {
+  state: SetupState;
+  /** Where the wizard opens; null without its right. */
+  url: string | null;
+  /** The account holds the right of the wizard. */
+  allowed: boolean;
 }
 
 /**
@@ -106,6 +120,18 @@ function toURL(v: unknown): string | null {
   }
 }
 
+/** A state a newer core knows counts as "unknown"; without the right there is no address. */
+function toSetup(v: unknown): ModuleSetup | undefined {
+  if (v === undefined || v === null) return undefined;
+  const s = v as Record<string, unknown>;
+  if (typeof s !== 'object' || !isString(s.state) || typeof s.allowed !== 'boolean') invalid();
+  return {
+    state: (SETUP_STATES as readonly string[]).includes(s.state) ? (s.state as SetupState) : 'unknown',
+    url: s.allowed ? toURL(s.url) : null,
+    allowed: s.allowed,
+  };
+}
+
 /** A missing phase is none (older core); one this UI does not know blocks like "updating". */
 function toUpdate(v: unknown): ModuleUpdate {
   if (v === undefined || v === '') return '';
@@ -141,6 +167,7 @@ export function toModule(v: unknown): ModuleInfo {
     disturbed: m.disturbed,
     resources: toResources(m.resources),
     update: toUpdate(m.update),
+    setup: toSetup(m.setup),
   };
 }
 

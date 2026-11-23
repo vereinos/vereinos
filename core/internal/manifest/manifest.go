@@ -95,6 +95,9 @@ var CounterKeys = []string{"chat"}
 // MaxNotificationKinds is how many kinds provides.notifications may list.
 const MaxNotificationKinds = 50
 
+// MaxMailKinds is how many kinds provides.mail may list.
+const MaxMailKinds = 20
+
 // maxKindNameLen is the length limit of a kind name per language, in characters.
 const maxKindNameLen = 64
 
@@ -168,6 +171,11 @@ type Provides struct {
 	// Notifications are the kinds of notifications the module sends; the
 	// core refuses any other kind (docs/benachrichtigungen.md).
 	Notifications []NotificationKind `json:"notifications,omitempty"`
+	// Mail are the kinds of mail the module sends to members (needs
+	// core.mail.send); a message naming a kind must name one of them
+	// (sdk/mail.md). The access report and the record of processing
+	// activities show their names.
+	Mail []MailKind `json:"mail,omitempty"`
 	// Calendar names the events of the module in the calendar of the core:
 	// the label of its filter (docs/kalender.md).
 	Calendar *CalendarSource `json:"calendar,omitempty"`
@@ -184,6 +192,8 @@ type Provides struct {
 	// the core offers from the module (GET /vos/mcp-tool/{name},
 	// docs/mcp.md).
 	Tools []Tool `json:"tools,omitempty"`
+	// Setup is the setup wizard of the module (setup.go).
+	Setup *Setup `json:"setup,omitempty"`
 	// RoleHints are roles the module suggests; the administration takes
 	// them over when it adds the module, never with assignments
 	// (sdk/pflicht-endpunkte.md, "Vorgeschlagene Rollen").
@@ -306,6 +316,36 @@ func (m *Manifest) HasNotificationKind(kind string) bool {
 	return slices.ContainsFunc(m.Provides.Notifications, func(k NotificationKind) bool { return k.Kind == kind })
 }
 
+// MailKind is one kind of mail a module sends, with its name for the
+// access report and the record of processing activities.
+type MailKind struct {
+	Kind string            `json:"kind"`
+	Name map[string]string `json:"name"`
+}
+
+// HasMailKind reports whether provides.mail lists kind.
+func (m *Manifest) HasMailKind(kind string) bool {
+	return slices.ContainsFunc(m.Provides.Mail, func(k MailKind) bool { return k.Kind == kind })
+}
+
+// MailKindName returns the name of kind in lang, else in en, else kind
+// itself (a kind the manifest no longer lists).
+func (m *Manifest) MailKindName(kind, lang string) string {
+	if m != nil {
+		for _, k := range m.Provides.Mail {
+			if k.Kind != kind {
+				continue
+			}
+			for _, l := range []string{lang, "en"} {
+				if n := k.Name[l]; n != "" {
+					return n
+				}
+			}
+		}
+	}
+	return kind
+}
+
 type Resources struct {
 	MemoryMB int     `json:"memory_mb"`
 	CPU      float64 `json:"cpu"`
@@ -366,7 +406,8 @@ func Parse(data []byte) (*Manifest, error) {
 // rules, reported as "provides.right_requires": the core then checks no
 // prerequisite of the module. Guest rights that break a rule are left out
 // as a whole and reported as "provides.guest_rights", so the module
-// counts as one without guest access (fail closed). Every other rule
+// counts as one without guest access (fail closed); so is an invalid
+// provides.setup, reported as "provides.setup". Every other rule
 // applies as in Parse.
 func ParseInstalled(data []byte) (m *Manifest, ignored []string, err error) {
 	m, err = decode(data)
@@ -374,6 +415,7 @@ func ParseInstalled(data []byte) (m *Manifest, ignored []string, err error) {
 		return nil, nil, err
 	}
 	ignored = append(m.dropInvalidLabels(), m.dropInvalidGuestRights()...)
+	ignored = append(ignored, m.dropInvalidSetup()...)
 	if err := m.Validate(); err != nil {
 		return nil, nil, err
 	}
@@ -494,11 +536,13 @@ func (m *Manifest) Validate() error {
 	m.validateRightNames(fail)
 	m.validateRightRequires(fail)
 	m.validateNotifications(fail)
+	m.validateMail(fail)
 	m.validateCalendar(fail)
 	m.validateTiles(fail)
 	m.validateCounters(fail)
 	m.validateExports(fail)
 	m.validateTools(fail)
+	m.validateSetup(fail)
 	m.validateRoleHints(fail)
 	m.validateGuestRights(fail)
 	switch m.Database {
@@ -737,6 +781,47 @@ func (m *Manifest) validateNotifications(fail func(format string, args ...any)) 
 		for lang, n := range k.Name {
 			if n != "" && !validKindName(n) {
 				fail("provides.notifications: kind %q: the name in %q must have at most %d characters and no control characters", k.Kind, lang, maxKindNameLen)
+			}
+		}
+	}
+}
+
+// validateMail checks provides.mail: at least one and at most
+// MaxMailKinds kinds, each once, with a name in de and en (and no other
+// language) of 1–maxKindNameLen characters (see validLabel), and the
+// permission core.mail.send. The permission alone stays valid: modules
+// of 2026.11.13 send without kinds.
+func (m *Manifest) validateMail(fail func(format string, args ...any)) {
+	kinds := m.Provides.Mail
+	if kinds == nil {
+		return
+	}
+	if !slices.Contains(m.Permissions, MailSend) {
+		fail("provides.mail: needs the permission %q", MailSend)
+	}
+	switch {
+	case len(kinds) == 0:
+		fail("provides.mail: at least one kind, or leave it out")
+	case len(kinds) > MaxMailKinds:
+		fail("provides.mail: at most %d kinds, got %d", MaxMailKinds, len(kinds))
+	}
+	seen := make(map[string]bool, len(kinds))
+	for _, k := range kinds {
+		switch {
+		case !KindPattern.MatchString(k.Kind):
+			fail("provides.mail: kind %q: 1–64 characters, lowercase letters, digits, dots and dashes, starting with a letter or digit", k.Kind)
+		case seen[k.Kind]:
+			fail("provides.mail: kind %q is listed twice", k.Kind)
+		}
+		seen[k.Kind] = true
+		for _, lang := range []string{"de", "en"} {
+			if !validLabel(k.Name[lang], maxKindNameLen) {
+				fail("provides.mail: kind %q: the name in %q must have 1–%d characters, not only spaces, and no control or format characters", k.Kind, lang, maxKindNameLen)
+			}
+		}
+		for _, lang := range slices.Sorted(maps.Keys(k.Name)) {
+			if lang != "de" && lang != "en" {
+				fail("provides.mail: kind %q: names in de and en only, not %q", k.Kind, lang)
 			}
 		}
 	}

@@ -134,7 +134,7 @@
       "hosts": "Gastgeber",
       "scoped_roles": "Rollen mit Geltungsbereich (Rolle und Abteilung)"
     },
-    "noMailLog": "Der Kern führt kein Versandprotokoll je Person: Er speichert keine Inhalte von E-Mails an Sie und keine Empfängeradressen. Nur von E-Mails, die Module Ihnen geschickt haben, stehen Modul, Zeitpunkt und Status in core/module_mails.json. Änderungen an der Einrichtung des Vereinspostfachs stehen im Prüfprotokoll (Einträge mail.*) in core/person.json."
+    "noMailLog": "Der Kern führt kein Versandprotokoll je Person: Er speichert keine Inhalte von E-Mails an Sie und keine Empfängeradressen. Nur von E-Mails, die Module Ihnen geschickt haben, stehen Modul, Art der Mail, Zeitpunkt und Status in core/module_mails.json. Änderungen an der Einrichtung des Vereinspostfachs stehen im Prüfprotokoll (Einträge mail.*) in core/person.json."
   },
   "ropa": {
     "title": "Verzeichnis von Verarbeitungstätigkeiten (Art. 30 DSGVO)",
@@ -308,6 +308,11 @@
         "supervisor_unreachable": "VereinOS erreicht den Dienst nicht, der die Module startet. Unter Verwaltung → System steht, was zu tun ist.",
         "core_update_available": "Es gibt ein Update für VereinOS. Unter Verwaltung → System steht, wie du es einspielst."
       }
+    }
+  },
+  "desk": {
+    "moduleSetup": {
+      "title": "{{module}} einrichten"
     }
   }
 }

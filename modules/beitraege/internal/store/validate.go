@@ -83,8 +83,11 @@ func validDueOn(s string, p Period) bool {
 
 // validName is 1–64 characters of valid UTF-8, not only spaces, without
 // control or format characters.
-func validName(s string) bool {
-	if !utf8.ValidString(s) || strings.TrimSpace(s) == "" || utf8.RuneCountInString(s) > MaxNameLen {
+func validName(s string) bool { return validText(s, MaxNameLen) }
+
+// validText is validName with up to max characters.
+func validText(s string, max int) bool {
+	if !utf8.ValidString(s) || strings.TrimSpace(s) == "" || utf8.RuneCountInString(s) > max {
 		return false
 	}
 	for _, r := range s {

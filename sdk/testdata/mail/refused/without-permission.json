@@ -1,0 +1,30 @@
+{
+  "id": "beitraege",
+  "version": "2026.11.0",
+  "name": {
+    "de": "Beiträge",
+    "en": "Fees"
+  },
+  "image": "codeberg.org/oerm/vereinos-beitraege",
+  "permissions": [
+    "core.register.read"
+  ],
+  "provides": {
+    "rights": [],
+    "mail": [
+      {
+        "kind": "payment-reminder",
+        "name": {
+          "de": "Zahlungserinnerung",
+          "en": "Payment reminder"
+        }
+      }
+    ]
+  },
+  "database": "sqlite",
+  "resources": {
+    "memory_mb": 64,
+    "cpu": 0.5
+  },
+  "egress": false
+}

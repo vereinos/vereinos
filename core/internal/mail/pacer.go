@@ -87,9 +87,9 @@ func (s *Service) Limits(ctx context.Context) Limits {
 // sends through it (club mail, module mail): mails per minute as an even
 // gap, mails per hour over the last hour. After a failure of the server
 // Hold stops all of them for a while (HoldFor, at most MaxHold): if the
-// server is in trouble, the core waits instead of burning its queues. It lives in memory only; after a
-// restart the first mail waits one gap and the count of the hour starts
-// anew. It is safe for concurrent use.
+// server is in trouble, the core waits instead of burning its queues. It
+// lives in memory only; after a restart the first mail waits one gap and
+// the count of the hour starts anew. It is safe for concurrent use.
 type Pacer struct {
 	limits func(ctx context.Context) Limits
 	now    func() time.Time

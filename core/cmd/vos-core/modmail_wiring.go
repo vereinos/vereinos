@@ -56,7 +56,8 @@ func newModmail(st *store.Store, log *audit.Log, o *oidc.Provider, m *members.Se
 				}
 			}
 			return false, nil
-		}})
+		},
+		Manifests: func(ctx context.Context) ([]*manifest.Manifest, error) { return clientManifests(ctx, st) }})
 }
 
 // newModmailAPI is POST/GET /api/v1/module/mail; it belongs on the back
@@ -77,7 +78,8 @@ func modmailPurgeJob(s *modmail.Service) purgeJob {
 }
 
 // modmailSection is core/module_mails.json of the access report: module,
-// time and status of every mail a module sent the member, no content.
+// kind, time and status of every mail a module sent the member, no
+// content.
 func modmailSection(s *modmail.Service) dataexport.Section {
 	return dataexport.Section{Name: "module_mails", Collect: func(ctx context.Context, p dataexport.Person) (any, []dataexport.SectionFile, error) {
 		if p.MemberID == "" {

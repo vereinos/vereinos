@@ -15,6 +15,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/backup"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"codeberg.org/oerm/vereinos/core/internal/modsetup"
 	"codeberg.org/oerm/vereinos/core/internal/routes"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
@@ -91,6 +92,9 @@ type Registered struct {
 	// longer validates.
 	Name    map[string]string
 	Version string
+	// Setup is provides.setup of its stored manifest; nil without a
+	// valid one.
+	Setup *manifest.Setup
 }
 
 // Options configures NewHandler.
@@ -112,6 +116,16 @@ type Options struct {
 	// Disturbed reports whether the circuit breaker of a module is open;
 	// nil means never.
 	Disturbed func(id string) bool
+	// SetupState returns the state of the setup wizard of a module with
+	// provides.setup from the cache of the core (modsetup), without
+	// waiting for the module; Rights tells whether the account holds
+	// provides.setup.right. Without both the answer has no setup.
+	SetupState func(id string) string
+	Rights     access.RightChecker
+	// Succeeded is told when an install or update this core started has
+	// succeeded, so the core asks the module for the state of its setup
+	// wizard again. Nil means nobody listens.
+	Succeeded func(action, module string)
 	// Audit records the jobs that install and remove modules; required.
 	Audit Auditor
 	// Purged is told once a remove with purge that this core started has
@@ -231,6 +245,17 @@ type moduleJSON struct {
 	// Update is the phase of an unfinished update ("", "updating",
 	// "restore_pending"); always "" for a module the supervisor does not run.
 	Update string `json:"update"`
+	// Setup is there for a module with provides.setup.
+	Setup *setupJSON `json:"setup,omitempty"`
+}
+
+// setupJSON is the setup wizard of a module: its state (modsetup), and
+// whether the account holds provides.setup.right; only then the address
+// of the wizard.
+type setupJSON struct {
+	State   string `json:"state"`
+	URL     string `json:"url,omitempty"`
+	Allowed bool   `json:"allowed"`
 }
 
 type listJSON struct {
@@ -269,10 +294,16 @@ func (h *Handler) readJobs(w http.ResponseWriter, r *http.Request) {
 // mayRead reports whether the principal of r may see the modules: with
 // access.SystemRead or access.ModulesManage. Otherwise it answers.
 func (h *Handler) mayRead(w http.ResponseWriter, r *http.Request) bool {
-	_, err := h.auth.Authorize(r, access.SystemRead)
+	_, ok := h.reader(w, r)
+	return ok
+}
+
+// reader is mayRead with the principal of r.
+func (h *Handler) reader(w http.ResponseWriter, r *http.Request) (access.Principal, bool) {
+	p, err := h.auth.Authorize(r, access.SystemRead)
 	if errors.Is(err, access.ErrForbidden) {
 		// Who manages the modules may see them.
-		_, err = h.auth.Authorize(r, access.ModulesManage)
+		p, err = h.auth.Authorize(r, access.ModulesManage)
 		if errors.Is(err, access.ErrForbidden) {
 			err = access.ForbiddenAny(access.SystemRead, access.ModulesManage)
 		}
@@ -280,20 +311,21 @@ func (h *Handler) mayRead(w http.ResponseWriter, r *http.Request) bool {
 	switch {
 	case errors.Is(err, access.ErrForbidden):
 		access.WriteForbidden(w, err)
-		return false
+		return access.Principal{}, false
 	case errors.Is(err, access.ErrUnauthenticated):
 		writeError(w, http.StatusUnauthorized, "unauthenticated")
-		return false
+		return access.Principal{}, false
 	case err != nil:
 		h.log.ErrorContext(r.Context(), "modules api: authorization failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal")
-		return false
+		return access.Principal{}, false
 	}
-	return true
+	return p, true
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	if !h.mayRead(w, r) {
+	p, ok := h.reader(w, r)
+	if !ok {
 		return
 	}
 	registered, err := h.opts.Registered(r.Context())
@@ -316,7 +348,9 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			out.Supervisor = SupervisorOK
 		}
 	}
-	out.Modules = h.merge(installed, registered, h.opts.URLs())
+	urls := h.opts.URLs()
+	out.Modules = h.merge(installed, registered, urls)
+	h.addSetup(r.Context(), p, out.Modules, registered, urls)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -369,6 +403,35 @@ func (h *Handler) module(id string, reg map[string]Registered, urls map[string]s
 		m.Disturbed = h.opts.Disturbed(id)
 	}
 	return m
+}
+
+// addSetup gives each module with provides.setup its setup wizard: the
+// state from the cache and, for an account holding its right, where it
+// opens (modsetup.URL). A failed check of the right counts as without.
+func (h *Handler) addSetup(ctx context.Context, p access.Principal, mods []moduleJSON, registered []Registered, urls map[string]string) {
+	if h.opts.SetupState == nil || h.opts.Rights == nil {
+		return
+	}
+	setups := make(map[string]*manifest.Setup, len(registered))
+	for _, r := range registered {
+		setups[r.ID] = r.Setup
+	}
+	for i := range mods {
+		s := setups[mods[i].ID]
+		if s == nil {
+			continue
+		}
+		allowed, err := h.opts.Rights.HasRight(ctx, p.ID, access.Right(s.Right))
+		if err != nil {
+			h.log.WarnContext(ctx, "modules api: checking the right of a setup wizard failed", "module", mods[i].ID, "err", err)
+			allowed = false
+		}
+		sj := &setupJSON{State: h.opts.SetupState(mods[i].ID), Allowed: allowed}
+		if base := urls[mods[i].ID]; allowed && base != "" {
+			sj.URL = modsetup.URL(base, *s)
+		}
+		mods[i].Setup = sj
+	}
 }
 
 // Normalize maps the container states of a module to one of the states

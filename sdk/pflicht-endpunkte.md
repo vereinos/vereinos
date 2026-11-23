@@ -91,6 +91,7 @@ Export, Löschung, Verarbeitungsverzeichnis und ihre Fehler haben feste, version
 | `GET /vos/records` (älter, weiter gültig) | `{"contract":"vos-records.v1","module":"<id>","records":[…]}` | [`vos-records.v1.json`](contracts/vos-records.v1.json) |
 | `GET /vos/club-export/{kind}?subject=…&columns=a,b[&cursor=…]` (optional, nur mit `provides.exports`) | `{"contract":"vos-club-export.v1","module":"<id>","kind":"<kind>","total":…,"rows":[[…]],"next":…}` | [`vos-club-export.v1.json`](contracts/vos-club-export.v1.json) |
 | `GET /vos/mcp-tool/{name}?subject=…&input=…` (optional, nur mit `provides.tools`) | `{"contract":"vos-mcp-tool.v1","module":"<id>","tool":"<name>","result":{…},"is_error":false}` | [`vos-mcp-tool.v1.json`](contracts/vos-mcp-tool.v1.json) |
+| `GET /vos/setup` (optional, nur mit `provides.setup`, ohne `subject`) | `{"contract":"vos-setup.v1","module":"<id>","state":"open","steps":{"done":1,"total":3}}` | [`vos-setup.v1.json`](contracts/vos-setup.v1.json) |
 | jeder Fehler (außer `401`) | `{"error":"<code>"}` | [`vos-error.v1.json`](contracts/vos-error.v1.json) |
 
 `module` ist die ID aus dem Manifest. Die Hüllen lassen keine weiteren Felder zu, außer dem optionalen `subject_kind` bei Export und Löschung (siehe [Mitglieder ohne Konto](#mitglieder-ohne-konto)).
@@ -252,6 +253,56 @@ Der Kern ruft das Werkzeug mit `GET /vos/mcp-tool/{name}?subject=…&input=…` 
 - Fehler: kaputtes `input` (kein base64url, kein JSON-Objekt) oder eine Eingabe, die nicht zum Schema passt, `400 {"error":"invalid"}`; ein unbekanntes Werkzeug `404 not_found`; eine andere Methode `405`; die Prüfung des Tokens kommt wie immer zuerst (`401`).
 - Der Kern prüft jede Antwort (`vosconform.ValidateMCPTool`: Vertrag, `module`, `tool`, Objekt, Meldung, Größe) und wartet höchstens 8 Sekunden. Ist das Modul nicht erreichbar, zu langsam oder die Antwort ungültig, bekommt die Anwendung nur „module unavailable“.
 
+### Einrichtungs-Assistent (optional)
+
+Ein Modul, das erst nach ein paar Einstellungen nutzbar ist (Beiträge: Gläubiger-ID, Vereinskonto, Sätze), führt die Verwaltung mit einem Einrichtungs-Assistenten dorthin. Es meldet ihn im Manifest unter `provides.setup` an:
+
+```json
+"provides": {
+  "rights": ["beitraege.lesen", "beitraege.verwalten"],
+  "setup": { "path": "/einrichten", "right": "beitraege.verwalten" }
+}
+```
+
+- `path`: Pfad des Assistenten unter der Adresse des Moduls, beginnt mit `/`, höchstens 128 Zeichen aus Buchstaben, Ziffern, `/`, `_` und `-`, ohne `//` und `..` (also auch ohne Query und Fragment).
+- `right`: ein Recht aus `provides.rights`. Nur Konten mit diesem Recht sehen Karte und Knopf; dasselbe Recht schützt im Modul die Seiten des Assistenten.
+
+`vos module validate` prüft beides. Ein installiertes Manifest mit ungültigem `setup` bleibt gültig, der Kern lässt nur den Assistenten weg (Warnung mit `provides.setup`).
+
+Den Stand des Assistenten speichert **das Modul** in seiner Datenbank, für den ganzen Verein (nicht je Person), und meldet ihn auf `GET /vos/setup`, ohne `subject`, mit Aufruf-Token wie immer:
+
+| `state` | Bedeutung | Kern zeigt |
+| --- | --- | --- |
+| `open` | noch nicht eingerichtet | Karte „{Modul} einrichten“ unter „Offene Assistenten“, in der Modulübersicht „Einstellungen vornehmen“ |
+| `later` | „Später“ gewählt | Karte bleibt, in der Modulübersicht „Einstellungen fortsetzen“ |
+| `dismissed` | „Jetzt nicht“ gewählt | keine Karte, in der Modulübersicht „Einstellungen vornehmen“ |
+| `done` | eingerichtet | Hinweis „Eingerichtet“ in der Modulübersicht |
+
+- `steps` ist optional: `{"done": n, "total": m}` mit `1 ≤ m ≤ 20` und `0 ≤ n ≤ m`; die Karte zeigt „n von m Schritten erledigt“.
+- **Keine Texte, keine URL:** Die Antwort lässt keine weiteren Felder zu (höchstens 4 KiB). Den Titel der Karte baut der Kern aus seinen Texten und dem Modulnamen im Manifest, die Adresse aus der Adresse des Moduls und `path`. So schleust kein Modul Texte oder ein fremdes Ziel ein.
+- Eine andere Methode ergibt `405 {"error":"method_not_allowed"}` mit `Allow: GET`; die Prüfung des Tokens kommt wie immer zuerst (`401`).
+- Der Kern fragt beim Start, nach einem erfolgreichen Hinzufügen oder Update und im Hintergrund, wenn sein Stand älter als 60 Sekunden ist; je Modul läuft höchstens ein Abruf, mit 8 Sekunden Zeitlimit. Schreibtisch und Modulübersicht lesen nur diesen Stand und warten nie auf das Modul. Antwortet das Modul nicht, falsch oder ist es gestört, gilt der Stand als unbekannt: keine Karte, kein Knopf.
+
+**Hülle in der Oberfläche:** `web/ui` liefert `SetupWizard` (`@vereinos/ui/components/setup-wizard`): Titel, „Schritt n von m“ als Text, Inhalt des Schritts, Zurück/Weiter/Fertig, immer „Später“ und „Jetzt nicht“ und ein Hinweis, wo der Assistent wiederzufinden ist (`hint`, Pflicht). Die Texte kommen als `labels` aus der i18n des Moduls; `busy` sperrt alle Knöpfe, nach einem Schrittwechsel liegt der Fokus auf der Überschrift.
+
+```tsx
+<SetupWizard
+  title={t('setup.title')}
+  step={step}
+  steps={3}
+  labels={{ step: (n, m) => t('setup.step', { n, m }), back: t('setup.back'), next: t('setup.next'),
+            finish: t('setup.finish'), later: t('setup.later'), notNow: t('setup.notNow') }}
+  hint={t('setup.hint')} // „Jederzeit fortsetzen unter Verwaltung → Module.“
+  busy={saving}
+  onBack={back} onNext={next} onFinish={finish}
+  onLater={() => save('later')} onNotNow={() => save('dismissed')}
+>
+  {content}
+</SetupWizard>
+```
+
+„Später“ speichert `later` (die Karte bleibt), „Jetzt nicht“ `dismissed` (keine Karte; in der Modulübersicht „Einstellungen vornehmen“), „Fertig“ `done`.
+
 ### Mitglieder ohne Konto
 
 Ein Modul mit `core.memberships.read` oder `core.register.read` kennt Mitglieder auch ohne Konto, unter ihrem Pseudonym für dieses Modul ([Kern erreichen](kern-erreichen.md#zugehörigkeiten)). Für sie ruft der Kern Export, Dateien und Löschung mit einem zweiten Parameter auf:
@@ -276,7 +327,7 @@ Die Prüfung des Tokens kommt immer zuerst: Ohne gültiges Token gibt es die [Ab
 | --- | --- |
 | andere Methode als oben | `405 {"error":"method_not_allowed"}` mit `Allow` |
 | unbekannter Pfad unter `/vos/` | `404 {"error":"not_found"}` |
-| `subject` fehlt, ist leer, länger als 256 Zeichen oder mehrfach da | `400 {"error":"subject_required"}` |
+| `subject` fehlt, ist leer, länger als 256 Zeichen oder mehrfach da (nicht bei `/vos/setup`, das kein `subject` hat) | `400 {"error":"subject_required"}` |
 | `subject_kind` weder `account` noch `member` oder mehrfach da | `400 {"error":"invalid"}` |
 | `/vos/club-export/{kind}`: Spalte unbekannt oder doppelt | `400 {"error":"invalid"}` |
 | `/vos/mcp-tool/{name}`: `input` kaputt oder passt nicht zum Schema | `400 {"error":"invalid"}` |
@@ -303,6 +354,7 @@ Das Go-Paket `sdk/vosconform` (nur Standardbibliothek, von Modulen importierbar)
 - `vosconform.Validate(contract, body)` prüft eine Antwort gegen das eingebettete Schema (die von den Verträgen genutzte Teilmenge von JSON Schema; ein Schema mit anderen Schlüsselwörtern lehnt es ab, statt es ungeprüft durchzulassen) und bei `vos-records` die Eindeutigkeit der IDs. Fehler nennen Stelle und Regel, nie Werte. Die Konstanten `vosconform.Records` und `vosconform.RecordsV2` nennen die beiden Verträge des Verzeichnisses; `vosconform.RecordsContract(body)` liest `contract` einer Antwort von `/vos/records` und gibt `vos-records.v1` oder `vos-records.v2` zurück, für alles andere einen Fehler.
 - `vosconform.ValidateClubExport(body, module, kind, columns)` prüft eine Seite von `/vos/club-export/{kind}`: höchstens 4 MiB, Schema `vos-club-export.v1`, `module` und `kind` wie verlangt und `columns` Zellen je Zeile.
 - `vosconform.ValidateMCPTool(body, module, tool)` prüft eine Antwort von `/vos/mcp-tool/{name}`: höchstens 64 KiB, Schema `vos-mcp-tool.v1`, `module` und `tool` wie verlangt und bei `is_error` nur eine Meldung von 1–500 Zeichen.
+- `vosconform.ValidateSetup(body, module)` prüft eine Antwort von `/vos/setup`: höchstens 4 KiB, Schema `vos-setup.v1` (Konstante `vosconform.Setup`), `module` wie verlangt und `steps.done` höchstens `steps.total`.
 - `conformtest.Run(t, call, opts)` aus dem Unterpaket `sdk/vosconform/conformtest` führt in einem Go-Test alle Prüfungen aus: Formen von Verzeichnis, Export und Löschung, gleiche Form für ein unbekanntes Subject, Fehler bei falschem Subject, falscher Methode und unbekanntem Pfad, zweifache Löschung mit gleicher Antwort, Export danach nur mit den Daten der `retained`-Einträge und die Dateien aus `files`. Das Verzeichnis prüft es gegen den Vertrag, den die Antwort nennt; mit `RequireRecordsV2: true` fällt ein Modul mit `vos-records.v1` durch. `call` schickt die Anfrage mit einem gültigen Aufruf-Token (signiert mit dem Test-Helfer des Moduls); `opts` nennt die Modul-ID, ein Subject mit Testdaten (es wird gelöscht), eines ohne und, falls etwas bleiben muss, die erwarteten `retained`-IDs mit den Schlüsseln in `data`, die danach noch Daten haben dürfen. Mit `Raw` (schickt Methode und Ziel mit genau dem übergebenen `Authorization`-Header, leer: keiner) prüft es vorher `GET /vos/health`, `/vos/records`, `/vos/export?subject=…` und `POST /vos/erase?subject=…` ohne Token und mit einem gefälschten: jeweils `401`, `WWW-Authenticate: Bearer` und genau `vosauth.RejectBody`; danach hat der Export des Subjects noch Daten, die abgelehnte Löschung hat also nichts gelöscht. Nennt `opts` dazu `Issuer` und `Kid` des Test-Kerns, unterscheidet sich das gefälschte Token nur in der Signatur. Ein Modul, das Mitglieder ohne Konto kennt, setzt `MemberSubject` (Pseudonym mit Testdaten, es wird gelöscht) und `UnknownMemberSubject` (eines ohne): Dann laufen Export, Dateien, gleiche Form, zweifache Löschung und Export danach auch mit `subject_kind=member`, jede Antwort muss `"subject_kind":"member"` zurückmelden, und ein unbekannter oder doppelter `subject_kind` muss `400 invalid` ergeben. Ein Modul, das den Parameter übergeht, fällt durch: Es findet unter dem Pseudonym keine Daten und meldet nichts zurück. Ohne die beiden Optionen läuft alles wie bisher; die Antworten für Konten dürfen dann nur nie `"subject_kind":"member"` enthalten. Es liegt in einem eigenen Paket, weil es `testing` braucht: So bindet der Kern, der mit `vosconform.Validate` Antworten prüft, `testing` nicht in sein Programm ein.
 
 ```go
@@ -322,6 +374,8 @@ Imkerei und Chat bestehen den Lauf in ihren Tests, beide mit `vos-records.v2` un
 Module mit `provides.exports` rufen je Art zusätzlich `conformtest.ClubExport(t, call, conformtest.ClubExportOptions{ModuleID, Kind, Columns, Subject, UnknownSubject, Raw})` auf: alle Seiten des Subjects mit allen Spalten bis `next` `null` (Zahl der Zeilen = `total`, kein Cursor zweimal, höchstens 200 Seiten), dieselben Zeilen mit umgekehrter Spaltenfolge und mit einer Spalte, keine Zeilen für das unbekannte Subject, `400 invalid` für eine unbekannte und eine doppelte Spalte, `404 not_found` für eine unbekannte Art, `400 subject_required` ohne Subject, `405` für `POST` und mit `Raw` `401` ohne Token. Der Lauf ändert keine Daten. Die Imkerei besteht ihn mit der Völkerliste (`TestVosClubExportConformance`).
 
 Module mit `provides.tools` rufen je Werkzeug `conformtest.MCPTool(t, call, conformtest.MCPToolOptions{ModuleID, Tool, Input, Subject, UnknownSubject, Raw})` auf: eine gültige Antwort für das Subject mit `Input`, eine gültige Antwort ohne `is_error` für das unbekannte Subject, `400 invalid` für `input` ohne base64url, ohne JSON und ohne Objekt, `404 not_found` für ein unbekanntes Werkzeug, `400 subject_required` ohne Subject, `405` für `POST` und mit `Raw` `401` ohne Token. `conformtest.MCPToolTarget(name, subject, input)` baut das Ziel so, wie der Kern es schickt. Der Lauf ändert keine Daten.
+
+Module mit `provides.setup` rufen `conformtest.Setup(t, call, conformtest.SetupOptions{ModuleID, Raw})` auf: eine gültige Antwort auf `GET /vos/setup`, `405` für `POST` und mit `Raw` `401` ohne und mit gefälschtem Token (mit `Issuer`, `Kid` und `Now` wie bei `Options`). Der Lauf ändert nichts.
 
 ## Ausprobieren
 
