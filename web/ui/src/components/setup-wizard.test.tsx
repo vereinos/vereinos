@@ -29,6 +29,7 @@ function props(over: Partial<SetupWizardProps> = {}): SetupWizardProps {
     steps: 5,
     labels,
     children: <p>Inhalt</p>,
+    hint: 'Unter Verwaltung → Module jederzeit fortsetzen.',
     onBack: vi.fn(),
     onNext: vi.fn(),
     onFinish: vi.fn(),
@@ -104,13 +105,13 @@ describe('SetupWizard', () => {
   });
 
   it('shows the hint where the wizard is found again', () => {
-    render(props({ hint: 'Unter Verwaltung → Module jederzeit fortsetzen.', headingLevel: 'h2' }));
+    render(props({ headingLevel: 'h2' }));
     expect(container.textContent).toContain('Verwaltung → Module');
     expect(container.querySelector('h2')?.textContent).toBe('Beiträge einrichten');
   });
 
   it('uses no fixed colours, only the M3 tokens', () => {
-    render(props({ step: 2, hint: 'Hinweis' }));
+    render(props({ step: 2 }));
     const classes = [...container.querySelectorAll('*')].map((el) => el.getAttribute('class') ?? '').join(' ');
     expect(classes).toContain('text-on-surface-variant');
     expect(classes).not.toMatch(/\[#|\[rgb|\[hsl|\[oklch/);

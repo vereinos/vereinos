@@ -865,10 +865,11 @@ function ModuleCard({
 }
 
 /**
- * The setup wizard of a module (provides.setup): "Set up" while it is
- * open, "Continue setup" after "Later" or "Not now", a note once it is
- * done, nothing while the state is unknown. Without the right of the
- * wizard there is no address, so no button.
+ * The setup wizard of a module (provides.setup): "Configure settings"
+ * while it is open or after "Not now" (nothing was started), "Continue
+ * settings" after "Later", a note once it is done, nothing while the state
+ * is unknown. Without the right of the wizard there is no address, so no
+ * button.
  */
 function SetupEntry({ setup, titleId }: { setup: ModuleSetup; titleId: string }) {
   const { t } = useTranslation();
@@ -886,7 +887,7 @@ function SetupEntry({ setup, titleId }: { setup: ModuleSetup; titleId: string })
     <Button asChild variant={open ? 'default' : 'outline'} className={cn('self-start', wrapButtonClass)}>
       <a href={setup.url} aria-describedby={titleId} data-setup={setup.state}>
         <Settings aria-hidden="true" />
-        {t(open ? 'modules.setup.start' : 'modules.setup.resume')}
+        {t(setup.state === 'later' ? 'modules.setup.resume' : 'modules.setup.start')}
       </a>
     </Button>
   );

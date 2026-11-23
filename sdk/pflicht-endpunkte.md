@@ -273,9 +273,9 @@ Den Stand des Assistenten speichert **das Modul** in seiner Datenbank, für den 
 
 | `state` | Bedeutung | Kern zeigt |
 | --- | --- | --- |
-| `open` | noch nicht eingerichtet | Karte „{Modul} einrichten“ unter „Offene Assistenten“, in der Modulübersicht „Einrichten“ |
-| `later` | „Später“ gewählt | Karte bleibt, in der Modulübersicht „Einrichtung fortsetzen“ |
-| `dismissed` | „Jetzt nicht“ gewählt | keine Karte, in der Modulübersicht „Einrichtung fortsetzen“ |
+| `open` | noch nicht eingerichtet | Karte „{Modul} einrichten“ unter „Offene Assistenten“, in der Modulübersicht „Einstellungen vornehmen“ |
+| `later` | „Später“ gewählt | Karte bleibt, in der Modulübersicht „Einstellungen fortsetzen“ |
+| `dismissed` | „Jetzt nicht“ gewählt | keine Karte, in der Modulübersicht „Einstellungen vornehmen“ |
 | `done` | eingerichtet | Hinweis „Eingerichtet“ in der Modulübersicht |
 
 - `steps` ist optional: `{"done": n, "total": m}` mit `1 ≤ m ≤ 20` und `0 ≤ n ≤ m`; die Karte zeigt „n von m Schritten erledigt“.
@@ -283,7 +283,7 @@ Den Stand des Assistenten speichert **das Modul** in seiner Datenbank, für den 
 - Eine andere Methode ergibt `405 {"error":"method_not_allowed"}` mit `Allow: GET`; die Prüfung des Tokens kommt wie immer zuerst (`401`).
 - Der Kern fragt beim Start, nach einem erfolgreichen Hinzufügen oder Update und im Hintergrund, wenn sein Stand älter als 60 Sekunden ist; je Modul läuft höchstens ein Abruf, mit 8 Sekunden Zeitlimit. Schreibtisch und Modulübersicht lesen nur diesen Stand und warten nie auf das Modul. Antwortet das Modul nicht, falsch oder ist es gestört, gilt der Stand als unbekannt: keine Karte, kein Knopf.
 
-**Hülle in der Oberfläche:** `web/ui` liefert `SetupWizard` (`@vereinos/ui/components/setup-wizard`): Titel, „Schritt n von m“ als Text, Inhalt des Schritts, Zurück/Weiter/Fertig, immer „Später“ und „Jetzt nicht“ und ein Hinweis, wo der Assistent wiederzufinden ist. Die Texte kommen als `labels` aus der i18n des Moduls; `busy` sperrt alle Knöpfe, nach einem Schrittwechsel liegt der Fokus auf der Überschrift.
+**Hülle in der Oberfläche:** `web/ui` liefert `SetupWizard` (`@vereinos/ui/components/setup-wizard`): Titel, „Schritt n von m“ als Text, Inhalt des Schritts, Zurück/Weiter/Fertig, immer „Später“ und „Jetzt nicht“ und ein Hinweis, wo der Assistent wiederzufinden ist (`hint`, Pflicht). Die Texte kommen als `labels` aus der i18n des Moduls; `busy` sperrt alle Knöpfe, nach einem Schrittwechsel liegt der Fokus auf der Überschrift.
 
 ```tsx
 <SetupWizard
@@ -301,7 +301,7 @@ Den Stand des Assistenten speichert **das Modul** in seiner Datenbank, für den 
 </SetupWizard>
 ```
 
-„Später“ speichert `later` (die Karte bleibt), „Jetzt nicht“ `dismissed` (keine Karte; in der Modulübersicht „Einrichtung fortsetzen“), „Fertig“ `done`.
+„Später“ speichert `later` (die Karte bleibt), „Jetzt nicht“ `dismissed` (keine Karte; in der Modulübersicht „Einstellungen vornehmen“), „Fertig“ `done`.
 
 ### Mitglieder ohne Konto
 

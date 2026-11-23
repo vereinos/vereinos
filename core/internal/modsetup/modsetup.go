@@ -98,6 +98,9 @@ type Cache struct {
 	mu      sync.Mutex
 	entries map[string]*entry
 	running sync.WaitGroup
+	// closed stops new calls after Close: the store may be closed, and
+	// running.Add must not follow running.Wait.
+	closed bool
 }
 
 type entry struct {
@@ -186,6 +189,9 @@ func (c *Cache) Wait() { c.running.Wait() }
 // Close ends the calls still running and waits for them; vos-core calls
 // it before the store closes.
 func (c *Cache) Close() {
+	c.mu.Lock()
+	c.closed = true
+	c.mu.Unlock()
 	c.cancel()
 	c.Wait()
 }
@@ -201,8 +207,11 @@ func (c *Cache) entry(id string) *entry {
 	return e
 }
 
-// start starts a call for id; c.mu is held.
+// start starts a call for id unless the cache is closed; c.mu is held.
 func (c *Cache) start(id string, e *entry) {
+	if c.closed {
+		return
+	}
 	e.fetching = true
 	c.running.Add(1)
 	go func() {

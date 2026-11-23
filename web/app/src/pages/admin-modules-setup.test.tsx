@@ -39,9 +39,9 @@ afterEach(() => {
 
 describe('setup wizards in the module overview', () => {
   it.each([
-    ['open', 'Einrichten'],
-    ['later', 'Einrichtung fortsetzen'],
-    ['dismissed', 'Einrichtung fortsetzen'],
+    ['open', 'Einstellungen vornehmen'],
+    ['later', 'Einstellungen fortsetzen'],
+    ['dismissed', 'Einstellungen vornehmen'],
   ])('shows the button for %s', async (state, text) => {
     stubApi({ routes: { [OVERVIEW]: () => jsonResponse({ supervisor: 'ok', modules: [withSetup({ state, url: WIZARD, allowed: true })] }) } });
     await open();
@@ -66,20 +66,20 @@ describe('setup wizards in the module overview', () => {
     stubApi({ routes: { [OVERVIEW]: () => jsonResponse({ supervisor: 'ok', modules: [m] }) } });
     await open();
     expect(card().querySelector('[data-setup]')).toBeNull();
-    expect(card().textContent).not.toContain('Einricht');
+    expect(card().textContent).not.toContain('Einstellungen');
   });
 
   it('has no link without the right of the wizard', async () => {
     stubApi({ routes: { [OVERVIEW]: () => jsonResponse({ supervisor: 'ok', modules: [withSetup({ state: 'open', allowed: false })] }) } });
     await open();
     expect(card().querySelector('[data-setup]')).toBeNull();
-    expect(card().textContent).not.toContain('Einrichten');
+    expect(card().textContent).not.toContain('Einstellungen');
   });
 
   it('speaks English', async () => {
     stubApi({ routes: { [OVERVIEW]: () => jsonResponse({ supervisor: 'ok', modules: [withSetup({ state: 'later', url: WIZARD, allowed: true })] }) } });
     await open('en');
-    expect(norm(card().querySelector('a[data-setup]')?.textContent)).toBe('Continue setup');
+    expect(norm(card().querySelector('a[data-setup]')?.textContent)).toBe('Continue settings');
   });
 });
 
@@ -105,7 +105,7 @@ const job = (state: string) => ({
   finished_at: state === 'running' ? null : '2026-11-23T09:01:00Z',
 });
 
-/** After the install succeeded: the list as given, the outcome with or without "Set up now". */
+/** After the install succeeded: the list as given, the outcome with or without "Configure settings now". */
 async function installed(after: unknown) {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   let overview = 0;
@@ -128,13 +128,16 @@ async function installed(after: unknown) {
   return outcome!;
 }
 
-describe('"Set up now" after adding a module', () => {
-  it('shows the link with a setup and its right', async () => {
-    const outcome = await installed(withSetup({ state: 'unknown', url: WIZARD, allowed: true }));
+describe('"Configure settings now" after adding a module', () => {
+  it.each([
+    ['open', 'Beiträge braucht noch ein paar Einstellungen'],
+    ['unknown', 'Beiträge hat einen Assistenten für seine Einstellungen. Direkt nach dem Hinzufügen kann es ein paar Sekunden dauern'],
+  ])('shows the link with a setup and its right (%s)', async (state, text) => {
+    const outcome = await installed(withSetup({ state, url: WIZARD, allowed: true }));
     const now = outcome.querySelector('[data-setup-now]')!;
-    expect(norm(now.textContent)).toContain('Beiträge braucht noch ein paar Einstellungen');
+    expect(norm(now.textContent)).toContain(text);
     expect(now.querySelector('a')?.getAttribute('href')).toBe(WIZARD);
-    expect(norm(now.querySelector('a')?.textContent)).toBe('Jetzt einrichten');
+    expect(norm(now.querySelector('a')?.textContent)).toBe('Einstellungen jetzt vornehmen');
   });
 
   it.each([

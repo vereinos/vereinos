@@ -2344,11 +2344,12 @@
       "intro": "Gastgeber können Gästen diese Rechte geben, nur an Dingen, die sie selbst freigeben."
     },
     "setup": {
-      "start": "Einrichten",
-      "resume": "Einrichtung fortsetzen",
+      "start": "Einstellungen vornehmen",
+      "resume": "Einstellungen fortsetzen",
       "done": "Eingerichtet",
-      "now": "Jetzt einrichten",
-      "needed": "{{name}} braucht noch ein paar Einstellungen, bevor es genutzt werden kann."
+      "now": "Einstellungen jetzt vornehmen",
+      "needed": "{{name}} braucht noch ein paar Einstellungen, bevor es genutzt werden kann.",
+      "offered": "{{name}} hat einen Assistenten für seine Einstellungen. Direkt nach dem Hinzufügen kann es ein paar Sekunden dauern, bis er bereitsteht."
     }
   },
   "dataExport": {

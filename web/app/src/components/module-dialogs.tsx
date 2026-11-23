@@ -590,16 +590,20 @@ export function ModuleMenu({
 }
 
 /**
- * After a module was added: "Set up now" for a module with a setup
- * wizard (provides.setup), only for an account with its right (the core
- * then gives its address) and while it is not done.
+ * After a module was added: "Configure settings now" for a module with a
+ * setup wizard (provides.setup), only for an account with its right (the
+ * core then gives its address) and while it is not done. Right after the
+ * install the core often has no answer yet (unknown), so the text does not
+ * claim settings are missing and says the wizard may need a few seconds.
  */
 export function SetupNowLink({ name, setup }: { name: string; setup?: ModuleSetup }) {
   const { t } = useTranslation();
   if (!setup?.url || setup.state === 'done') return null;
   return (
     <div className="flex flex-col items-start gap-2" data-setup-now="">
-      <p className="text-body-large">{t('modules.setup.needed', { name })}</p>
+      <p className="text-body-large">
+        {t(setup.state === 'unknown' ? 'modules.setup.offered' : 'modules.setup.needed', { name })}
+      </p>
       <Button asChild className={wrapButtonClass}>
         <a href={setup.url}>{t('modules.setup.now')}</a>
       </Button>

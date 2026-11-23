@@ -2344,11 +2344,12 @@
       "intro": "Hosts can give guests these rights, only on things they share themselves."
     },
     "setup": {
-      "start": "Set up",
-      "resume": "Continue setup",
+      "start": "Configure settings",
+      "resume": "Continue settings",
       "done": "Setup complete",
-      "now": "Set up now",
-      "needed": "{{name}} needs a few settings before it can be used."
+      "now": "Configure settings now",
+      "needed": "{{name}} needs a few settings before it can be used.",
+      "offered": "{{name}} has a wizard for its settings. Right after adding it, it may take a few seconds until the wizard is ready."
     }
   },
   "dataExport": {

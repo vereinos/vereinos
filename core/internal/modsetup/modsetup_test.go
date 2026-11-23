@@ -308,3 +308,27 @@ func TestRefreshAll(t *testing.T) {
 		t.Fatalf("after RefreshAll: %+v", st)
 	}
 }
+
+// After Close no call starts: the store behind Modules may be closed.
+func TestNoCallAfterClose(t *testing.T) {
+	e := newEnv(t)
+	e.settled()
+	e.cache.Close()
+	before := e.mod.calls.Load()
+	e.advance(MaxAge)
+	e.cache.Status("beitraege")
+	e.cache.Refresh("beitraege")
+	if err := e.cache.RefreshAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	e.cache.Wait()
+	if n := e.mod.calls.Load(); n != before {
+		t.Fatalf("calls = %d after Close, want %d", n, before)
+	}
+	e.cache.mu.Lock()
+	fetching := e.cache.entries["beitraege"].fetching
+	e.cache.mu.Unlock()
+	if fetching {
+		t.Fatal("entry marked as fetching after Close")
+	}
+}

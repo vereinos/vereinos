@@ -11,7 +11,7 @@ export interface SetupWizardLabels {
   finish: string;
   /** Keeps the state; the card stays on the desk. */
   later: string;
-  /** Hides the card; the module overview starts the wizard again. */
+  /** Hides the card; the wizard stays reachable from the module overview. */
   notNow: string;
 }
 
@@ -24,8 +24,12 @@ export interface SetupWizardProps {
   labels: SetupWizardLabels;
   /** The content of the step. */
   children: React.ReactNode;
-  /** Where the wizard is found again after "Later" or "Not now". */
-  hint?: React.ReactNode;
+  /**
+   * Where the wizard is found again after "Later" or "Not now". Required:
+   * the shell does not know the texts, and "Not now" must not leave
+   * people without a way back.
+   */
+  hint: React.ReactNode;
   /** While true, every button is disabled (a step is being saved). */
   busy?: boolean;
   /** The level of the title; h1 for a page of its own. */
@@ -116,7 +120,7 @@ export function SetupWizard({
           {labels.notNow}
         </Button>
       </div>
-      {hint && <p className="text-body-medium text-on-surface-variant">{hint}</p>}
+      <p className="text-body-medium text-on-surface-variant">{hint}</p>
     </section>
   );
 }
