@@ -64,10 +64,10 @@ describe('item page', () => {
     expect(app.container.querySelector('h1')?.textContent).toBe('Anna Ahorn');
     expect(text).toContain('Erwachsene · Hauptverein · 2027');
     expect(text).toContain('Soll90,00 €Ist30,00 €Saldo60,00 €Fällig am31.01.2027');
-    expect(text).toContain('Posten, Revision 1storniert');
+    expect(text).toContain('Posten, Fassung 1storniert');
     expect(text).toContain('Grundbetrag240,00 €ErmäßigungSchüler (50 %)Betrag120,00 €');
-    expect(text).toContain('Storno zu Revision 1');
-    expect(text).toContain('Posten, Revision 2');
+    expect(text).toContain('Storno zu Fassung 1');
+    expect(text).toContain('Posten, Fassung 2');
     expect(text).toContain('Verrechnung, 01.03.202730,00 €aus 2026');
     expect(text).not.toContain('Noch keine Zahlung');
     expect(server.callsTo('GET', /^\/api\/charge-history/)[0]!.path).toBe('/api/charge-history?member=m-anna&fee_type_id=ft-erw&period=2027');
@@ -83,8 +83,8 @@ describe('item page', () => {
     expect(app.text()).toContain('Noch keine Zahlung');
     expect(app.text()).toContain('nicht mehr korrigieren');
     // Held: settle, cancel, but no correction.
-    expect(queryButton(app.container, 'Revision 1 korrigieren')).toBeUndefined();
-    expect(queryButton(app.container, 'Revision 1 stornieren')).toBeDefined();
+    expect(queryButton(app.container, 'Fassung 1 korrigieren')).toBeUndefined();
+    expect(queryButton(app.container, 'Fassung 1 stornieren')).toBeDefined();
   });
 
   it('a key without charges is not found', async () => {
@@ -175,6 +175,23 @@ describe('payment', () => {
     server.charges = [charge('c-1', 'm-anna', '2027', 0)];
     const app = await openItem();
     expect(queryButton(app.container, 'Zahlung erfassen')).toBeUndefined();
+    expect(app.text()).toContain('Nichts offen: Der Posten ist ausgeglichen, darum gibt es keine Zahlung zu erfassen.');
+  });
+
+  it('the dialog keeps its charge and its text when a 409 reloads a history without anything open', async () => {
+    const server = new FakeServer();
+    open(server);
+    const app = await openItem();
+    await click(button(app.container, 'Zahlung erfassen'));
+    await toQuestion(app);
+    // Meanwhile someone else paid the rest.
+    server.charges[0]!.payments.push({ id: 'p-2', charge_id: 'c-1', amount_cents: 10000, paid_on: '2027-02-03', method: 'CASH', note: null, created_at: '' });
+    server.failNext('POST', /^\/api\/payments$/, 409, 'conflict');
+    await click(button(dialog(app.container), 'Erfassen'));
+    await until(() => plain(app.text()).includes('Saldo0,00 €'));
+    expect(queryButton(app.container, 'Zahlung erfassen')).toBeUndefined();
+    expect(app.container.querySelector('dialog[open]')).not.toBeNull();
+    expect(dialog(app.container).querySelector('[role="alert"]')?.textContent).toContain('Jemand anderes hat das gerade geändert.');
   });
 });
 
@@ -183,10 +200,10 @@ describe('cancellation and correction', () => {
     const server = new FakeServer();
     corrected(server);
     const app = await openItem();
-    expect(queryButton(app.container, 'Revision 2 stornieren')).toBeDefined();
-    expect(queryButton(app.container, 'Revision 2 korrigieren')).toBeDefined();
-    expect(queryButton(app.container, 'Revision 1 stornieren')).toBeUndefined();
-    expect(queryButton(app.container, 'Revision 1 korrigieren')).toBeUndefined();
+    expect(queryButton(app.container, 'Fassung 2 stornieren')).toBeDefined();
+    expect(queryButton(app.container, 'Fassung 2 korrigieren')).toBeDefined();
+    expect(queryButton(app.container, 'Fassung 1 stornieren')).toBeUndefined();
+    expect(queryButton(app.container, 'Fassung 1 korrigieren')).toBeUndefined();
     expect(app.container.querySelectorAll('button[aria-label$="stornieren"]')).toHaveLength(1);
   });
 
@@ -194,8 +211,9 @@ describe('cancellation and correction', () => {
     const server = new FakeServer();
     corrected(server);
     const app = await openItem();
-    await click(button(app.container, 'Revision 2 stornieren'));
-    expect(plain(dialog(app.container).textContent ?? '')).toContain('Revision 2 über 90,00 € von Anna Ahorn, Erwachsene 2027 stornieren?');
+    await click(button(app.container, 'Fassung 2 stornieren'));
+    expect(plain(dialog(app.container).textContent ?? '')).toContain('Fassung 2 über 90,00 € von Anna Ahorn, Erwachsene 2027 stornieren?');
+    expect(dialog(app.container).textContent).not.toContain('Danach hat der Posten');
     expect(server.callsTo('POST', /cancel$/)).toHaveLength(0);
     const yes = button(dialog(app.container), 'Stornieren');
     await act(async () => {
@@ -204,14 +222,22 @@ describe('cancellation and correction', () => {
     });
     await until(() => app.container.querySelector('dialog[open]') === null);
     expect(server.callsTo('POST', /cancel$/).map((c) => c.path)).toEqual(['/api/charges/c-3/cancel']);
-    await until(() => app.text().includes('Storno zu Revision 2'));
+    await until(() => app.text().includes('Storno zu Fassung 2'));
+  });
+
+  it('names the credit a cancellation leaves of what was paid', async () => {
+    const server = new FakeServer();
+    open(server);
+    const app = await openItem();
+    await click(button(app.container, 'Fassung 1 stornieren'));
+    expect(plain(dialog(app.container).textContent ?? '')).toContain('Danach hat der Posten 20,00 € Guthaben, das du verrechnen oder erstatten kannst.');
   });
 
   it('corrects only after the question, once on a double click, with amount and due day', async () => {
     const server = new FakeServer();
     corrected(server);
     const app = await openItem();
-    await click(button(app.container, 'Revision 2 korrigieren'));
+    await click(button(app.container, 'Fassung 2 korrigieren'));
     const d = dialog(app.container);
     expect(d.textContent).toContain('ein Storno dieses Postens und ein neuer Posten mit dem neuen Betrag, ohne Ermäßigung');
     expect(field(d, 'Neuer Betrag in Euro').value).toBe('90,00');
@@ -227,14 +253,14 @@ describe('cancellation and correction', () => {
     });
     await until(() => app.container.querySelector('dialog[open]') === null);
     expect(server.callsTo('POST', /correct$/).map((c) => [c.path, c.body])).toEqual([['/api/charges/c-3/correct', { amount_cents: 8000, due_on: '2027-03-31' }]]);
-    await until(() => app.text().includes('Posten, Revision 3'));
+    await until(() => app.text().includes('Posten, Fassung 3'));
   });
 
   it('refuses a due day after two years past the period and an amount below 0', async () => {
     const server = new FakeServer();
     corrected(server);
     const app = await openItem();
-    await click(button(app.container, 'Revision 2 korrigieren'));
+    await click(button(app.container, 'Fassung 2 korrigieren'));
     const d = dialog(app.container);
     await type(field(d, 'Neuer Betrag in Euro'), '-1');
     await type(field(d, 'Neue Fälligkeit (freiwillig)'), '2030-01-01');
@@ -247,7 +273,7 @@ describe('cancellation and correction', () => {
   it.each([
     ['cancel', 'already_cancelled', 'Dieser Posten ist schon storniert.'],
     ['cancel', 'is_cancellation', 'Ein Storno lässt sich weder stornieren noch korrigieren'],
-    ['correct', 'not_latest', 'Korrigieren geht nur an der neuesten Revision'],
+    ['correct', 'not_latest', 'Korrigieren geht nur an der neuesten Fassung'],
     ['correct', 'member_held', 'Das Mitglied ist im Verein gelöscht. Seine Posten lassen sich noch stornieren'],
   ] as const)('%s: 409 %s has its own text, the history loads anew, the dialog stays', async (what, code, text) => {
     const server = new FakeServer();
@@ -256,10 +282,10 @@ describe('cancellation and correction', () => {
     const loads = server.callsTo('GET', /^\/api\/charge-history/).length;
     server.failNext('POST', new RegExp(`/${what}$`), 409, code);
     if (what === 'cancel') {
-      await click(button(app.container, 'Revision 2 stornieren'));
+      await click(button(app.container, 'Fassung 2 stornieren'));
       await click(button(dialog(app.container), 'Stornieren'));
     } else {
-      await click(button(app.container, 'Revision 2 korrigieren'));
+      await click(button(app.container, 'Fassung 2 korrigieren'));
       await toQuestion(app);
       await click(button(dialog(app.container), 'Korrigieren'));
     }
@@ -323,10 +349,28 @@ describe('credit', () => {
     server.failNext('POST', new RegExp(`/api/${what}s$`), 409, code);
     await click(button(app.container, what === 'offset' ? 'Verrechnen' : 'Erstatten'));
     await until(() => dialog(app.container).querySelector('input') !== null);
+    expect(dialog(app.container).textContent).toContain('Verrechnen: Das Guthaben bleibt im Verein und deckt einen offenen Posten. Erstatten: Das Geld geht an das Mitglied zurück.');
     await toQuestion(app);
     await click(button(dialog(app.container), what === 'offset' ? 'Verrechnen' : 'Erstatten'));
     await until(() => plain(app.text()).includes(text));
     expect(app.container.querySelector('dialog[open]')).not.toBeNull();
+  });
+
+  it.each(['offset', 'refund'] as const)('%s: the dialog stays with its text when the credit is gone after a 409', async (what) => {
+    const server = new FakeServer();
+    credit(server);
+    const app = await openItem();
+    await click(button(app.container, what === 'offset' ? 'Verrechnen' : 'Erstatten'));
+    await until(() => dialog(app.container).querySelector('input') !== null);
+    await toQuestion(app);
+    // Meanwhile someone else refunded all of the credit.
+    server.charges[0]!.payments.push({ id: 'p-2', charge_id: 'c-1', amount_cents: -12000, paid_on: '2026-11-20', method: 'REFUND', note: null, created_at: '' });
+    const loads = server.callsTo('GET', /^\/api\/charge-history/).length;
+    server.failNext('POST', new RegExp(`/api/${what}s$`), 409, 'insufficient');
+    await click(button(dialog(app.container), what === 'offset' ? 'Verrechnen' : 'Erstatten'));
+    await until(() => server.callsTo('GET', /^\/api\/charge-history/).length > loads);
+    await until(() => plain(app.text()).includes('Saldo0,00 €'));
+    expect(plain(dialog(app.container).textContent ?? '')).toContain(what === 'offset' ? 'So viel lässt sich nicht verrechnen' : 'So viel Guthaben gibt es nicht mehr.');
   });
 
   it('without an open item there is nothing to offset against', async () => {
@@ -347,8 +391,8 @@ describe('rights on the item page', () => {
     corrected(server);
     server.charges.push(charge('c-9', 'm-anna', '2028', 12000));
     const app = await openItem();
-    expect(app.text()).toContain('Posten, Revision 2');
-    for (const name of ['Zahlung erfassen', 'Revision 2 stornieren', 'Revision 2 korrigieren', 'Stornieren', 'Korrigieren', 'Verrechnen', 'Erstatten']) {
+    expect(app.text()).toContain('Posten, Fassung 2');
+    for (const name of ['Zahlung erfassen', 'Fassung 2 stornieren', 'Fassung 2 korrigieren', 'Stornieren', 'Korrigieren', 'Verrechnen', 'Erstatten']) {
       expect(queryButton(app.container, name), name).toBeUndefined();
     }
 

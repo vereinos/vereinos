@@ -60,8 +60,8 @@
     "invalidCorrect": "Der Verein nimmt die Korrektur so nicht an. Es gelten: Betrag {{minAmount}} bis {{maxAmount}}, Fälligkeit vom {{min}} bis {{max}}.",
     "invalidOffset": "Der Verein nimmt die Verrechnung so nicht an. Es gilt: Betrag {{minAmount}} bis {{maxAmount}}.",
     "alreadyCancelled": "Dieser Posten ist schon storniert. Der Verlauf ist neu geladen.",
-    "notLatest": "Korrigieren geht nur an der neuesten Revision, die nicht storniert ist. Inzwischen hat sich der Posten geändert; der Verlauf ist neu geladen.",
-    "memberHeld": "Das Mitglied ist im Verein gelöscht. Seine Posten lassen sich noch stornieren, bezahlen, verrechnen und erstatten, aber nicht mehr korrigieren.",
+    "notLatest": "Korrigieren geht nur an der neuesten Fassung, die nicht storniert ist. Inzwischen hat sich der Posten geändert; der Verlauf ist neu geladen. Prüfe den Verlauf und korrigiere die neueste Fassung.",
+    "memberHeld": "Das Mitglied ist im Verein gelöscht. Seine Posten lassen sich noch stornieren, bezahlen, verrechnen und erstatten, aber nicht mehr korrigieren. Stimmt der Betrag nicht, storniere den Posten; was schon gezahlt ist, wird Guthaben und lässt sich erstatten.",
     "isCancellation": "Ein Storno lässt sich weder stornieren noch korrigieren, und darauf geht keine Zahlung. Der Verlauf ist neu geladen.",
     "differentMembers": "Verrechnen geht nur zwischen Posten desselben Mitglieds.",
     "insufficientOffset": "So viel lässt sich nicht verrechnen: Das Guthaben oder der offene Betrag ist inzwischen kleiner. Der Verlauf ist neu geladen; prüfe den Betrag.",
@@ -291,10 +291,11 @@
     "held": "Das Mitglied ist im Verein gelöscht. Die Kasse lässt sich noch abwickeln (Zahlung, Storno, Verrechnung, Erstattung), der Posten lässt sich aber nicht mehr korrigieren.",
     "balance": "Stand",
     "credit": "Guthaben {{amount}}: verrechnen oder erstatten.",
+    "settled": "Nichts offen: Der Posten ist ausgeglichen, darum gibt es keine Zahlung zu erfassen.",
     "history": "Verlauf",
     "noPayment": "Noch keine Zahlung",
-    "revision": "Posten, Revision {{revision}}",
-    "cancellation": "Storno zu Revision {{revision}}",
+    "revision": "Posten, Fassung {{revision}}",
+    "cancellation": "Storno zu Fassung {{revision}}",
     "cancelled": "storniert",
     "base": "Grundbetrag",
     "reduction": "Ermäßigung",
@@ -321,14 +322,15 @@
   },
   "cancel": {
     "open": "Stornieren",
-    "openLabel": "Revision {{revision}} stornieren",
+    "openLabel": "Fassung {{revision}} stornieren",
     "title": "Posten stornieren?",
-    "confirmText": "Revision {{revision}} über {{amount}} von {{item}} stornieren? Es entsteht ein Storno mit dem Gegenbetrag, beide bleiben im Verlauf. Das lässt sich nicht rückgängig machen; Zahlungen werden dann zu Guthaben.",
+    "confirmText": "Fassung {{revision}} über {{amount}} von {{item}} stornieren? Es entsteht ein Storno mit dem Gegenbetrag, beide bleiben im Verlauf. Das lässt sich nicht rückgängig machen; Zahlungen werden dann zu Guthaben.",
+    "creditAfter": "Danach hat der Posten {{credit}} Guthaben, das du verrechnen oder erstatten kannst.",
     "confirm": "Stornieren"
   },
   "correct": {
     "open": "Korrigieren",
-    "openLabel": "Revision {{revision}} korrigieren",
+    "openLabel": "Fassung {{revision}} korrigieren",
     "title": "Posten korrigieren",
     "intro": "Es entstehen ein Storno dieses Postens und ein neuer Posten mit dem neuen Betrag, ohne Ermäßigung. Bisherige Zahlungen zählen weiter.",
     "amount": "Neuer Betrag in Euro",
@@ -336,6 +338,9 @@
     "dueHint": "Leer lassen für {{day}}. Vom {{min}} bis {{max}}.",
     "confirmText": "{{item}} auf {{amount}} korrigieren, fällig am {{day}}? Es entstehen ein Storno und ein neuer Posten ohne Ermäßigung. Das lässt sich nicht rückgängig machen.",
     "confirm": "Korrigieren"
+  },
+  "credit": {
+    "difference": "Verrechnen: Das Guthaben bleibt im Verein und deckt einen offenen Posten. Erstatten: Das Geld geht an das Mitglied zurück."
   },
   "offset": {
     "open": "Verrechnen",

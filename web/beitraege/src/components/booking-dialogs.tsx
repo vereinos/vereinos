@@ -288,6 +288,7 @@ export function OffsetDialog({
       onClose={onClose}
     >
       <p className="text-body-medium text-on-surface-variant">{t('offset.intro', { credit: formatCents(creditCents, lang), day: formatDay(target.today, lang) })}</p>
+      <p className="text-body-medium text-on-surface-variant">{t('credit.difference')}</p>
       {open.isPending ? (
         <p role="status" className="text-body-medium text-on-surface-variant">
           {t('state.loading')}
@@ -361,6 +362,7 @@ export function RefundDialog({ target, chargeId, creditCents, onClose }: { targe
       onClose={onClose}
     >
       <p className="text-body-medium text-on-surface-variant">{t('refund.intro', { credit: formatCents(creditCents, lang), item: target.label })}</p>
+      <p className="text-body-medium text-on-surface-variant">{t('credit.difference')}</p>
       <Field label={t('refund.amount')} hint={t('form.amountHint', bounds.amounts(amountBounds))} error={errors.amount}>
         <Input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" autoComplete="off" data-autofocus />
       </Field>

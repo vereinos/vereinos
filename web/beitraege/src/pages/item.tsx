@@ -16,7 +16,17 @@ import { parsePeriod, periodLabel } from '@/lib/period';
 import { usePermissions } from '@/lib/rights';
 import type { ChargeHistory, HistoryCharge, ItemKey } from '@/types';
 
-type Dialog = { kind: 'pay' | 'offset' | 'refund' } | { kind: 'cancel' | 'correct'; charge: HistoryCharge } | null;
+/**
+ * The open dialog with what it books on, taken when it opens: a 409 or 422
+ * loads the history anew and may change the balance, but the dialog stays
+ * with its text.
+ */
+type Dialog =
+  | { kind: 'pay'; chargeId: string; openCents: number }
+  | { kind: 'offset' | 'refund'; chargeId: string; creditCents: number }
+  | { kind: 'cancel'; charge: HistoryCharge; creditAfter: number }
+  | { kind: 'correct'; charge: HistoryCharge }
+  | null;
 
 const DANGER = 'text-error border-error hover:bg-error/8';
 
@@ -123,16 +133,16 @@ function Item({ itemKey }: { itemKey: ItemKey }) {
   const actions = may.manage && (
     <div className="order-last flex flex-col gap-2 sm:order-none sm:flex-row sm:flex-wrap">
       {balance > 0 && item.current_charge_id && (
-        <Button className="w-full sm:w-auto" onClick={() => setDialog({ kind: 'pay' })}>
+        <Button className="w-full sm:w-auto" onClick={() => item.current_charge_id && setDialog({ kind: 'pay', chargeId: item.current_charge_id, openCents: balance })}>
           {t('pay.open')}
         </Button>
       )}
       {credit && (
         <>
-          <Button className="w-full sm:w-auto" onClick={() => setDialog({ kind: 'offset' })}>
+          <Button className="w-full sm:w-auto" onClick={() => setDialog({ kind: 'offset', chargeId: credit, creditCents: -balance })}>
             {t('offset.open')}
           </Button>
-          <Button variant="outline" className="w-full sm:w-auto" onClick={() => setDialog({ kind: 'refund' })}>
+          <Button variant="outline" className="w-full sm:w-auto" onClick={() => setDialog({ kind: 'refund', chargeId: credit, creditCents: -balance })}>
             {t('refund.open')}
           </Button>
         </>
@@ -162,6 +172,7 @@ function Item({ itemKey }: { itemKey: ItemKey }) {
           <dd className="text-end">{formatDay(item.due_on, lang)}</dd>
         </dl>
         {balance < 0 && <p className="text-body-medium text-on-surface-variant mt-2">{t('item.credit', { amount: formatCents(-balance, lang) })}</p>}
+        {balance === 0 && <p className="text-body-medium text-on-surface-variant mt-2">{t('item.settled')}</p>}
       </section>
       {actions}
       <section aria-labelledby="item-history" className="flex flex-col gap-3">
@@ -176,24 +187,27 @@ function Item({ itemKey }: { itemKey: ItemKey }) {
               charge={c}
               manage={may.manage}
               correctable={!h.held && c.id === item.current_charge_id}
-              onCancel={() => setDialog({ kind: 'cancel', charge: c })}
+              onCancel={() => setDialog({ kind: 'cancel', charge: c, creditAfter: Math.max(0, c.amount_cents - balance) })}
               onCorrect={() => setDialog({ kind: 'correct', charge: c })}
             />
           ))}
         </ol>
       </section>
 
-      {dialog?.kind === 'pay' && item.current_charge_id && (
-        <PaymentDialog target={target} chargeId={item.current_charge_id} openCents={balance} onClose={close} />
+      {dialog?.kind === 'pay' && <PaymentDialog target={target} chargeId={dialog.chargeId} openCents={dialog.openCents} onClose={close} />}
+      {dialog?.kind === 'offset' && (
+        <OffsetDialog target={target} member={itemKey.member} fromChargeId={dialog.chargeId} creditCents={dialog.creditCents} onClose={close} />
       )}
-      {dialog?.kind === 'offset' && credit && (
-        <OffsetDialog target={target} member={itemKey.member} fromChargeId={credit} creditCents={-balance} onClose={close} />
-      )}
-      {dialog?.kind === 'refund' && credit && <RefundDialog target={target} chargeId={credit} creditCents={-balance} onClose={close} />}
+      {dialog?.kind === 'refund' && <RefundDialog target={target} chargeId={dialog.chargeId} creditCents={dialog.creditCents} onClose={close} />}
       {dialog?.kind === 'cancel' && (
         <CancelDialog
           chargeId={dialog.charge.id}
-          text={t('cancel.confirmText', { revision: dialog.charge.revision, amount: formatCents(dialog.charge.amount_cents, lang), item: target.label })}
+          text={[
+            t('cancel.confirmText', { revision: dialog.charge.revision, amount: formatCents(dialog.charge.amount_cents, lang), item: target.label }),
+            dialog.creditAfter > 0 ? t('cancel.creditAfter', { credit: formatCents(dialog.creditAfter, lang) }) : '',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           onClose={close}
         />
       )}

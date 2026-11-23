@@ -51,8 +51,8 @@
     "invalidCorrect": "The club does not take the correction like this. The bounds: amount {{minAmount}} to {{maxAmount}}, due day from {{min}} to {{max}}.",
     "invalidOffset": "The club does not take the offset like this. The bound: amount {{minAmount}} to {{maxAmount}}.",
     "alreadyCancelled": "This charge is cancelled already. The history has been reloaded.",
-    "notLatest": "Only the latest revision that is not cancelled can be corrected. The charge has changed meanwhile; the history has been reloaded.",
-    "memberHeld": "The member was deleted in the club. Their charges can still be cancelled, paid, offset and refunded, but no longer corrected.",
+    "notLatest": "Only the latest revision that is not cancelled can be corrected. The charge has changed meanwhile; the history has been reloaded. Check the history and correct the latest revision.",
+    "memberHeld": "The member was deleted in the club. Their charges can still be cancelled, paid, offset and refunded, but no longer corrected. If the amount is wrong, cancel the charge; what was paid becomes credit and can be refunded.",
     "isCancellation": "A cancellation can neither be cancelled nor corrected, and it takes no payment. The history has been reloaded.",
     "differentMembers": "An offset only works between charges of the same member.",
     "insufficientOffset": "That much cannot be offset: the credit or the open amount is smaller by now. The history has been reloaded; check the amount.",
@@ -282,6 +282,7 @@
     "held": "The member was deleted in the club. The books can still be settled (payment, cancellation, offset, refund), but the charge can no longer be corrected.",
     "balance": "Balance",
     "credit": "Credit {{amount}}: offset or refund it.",
+    "settled": "Nothing open: the charge is settled, so there is no payment to record.",
     "history": "History",
     "noPayment": "No payment yet",
     "revision": "Charge, revision {{revision}}",
@@ -315,6 +316,7 @@
     "openLabel": "Cancel revision {{revision}}",
     "title": "Cancel the charge?",
     "confirmText": "Cancel revision {{revision}} of {{amount}} for {{item}}? A cancellation with the opposite amount is created, both stay in the history. This cannot be undone; payments then become credit.",
+    "creditAfter": "Afterwards the charge has {{credit}} of credit, which you can offset or refund.",
     "confirm": "Cancel charge"
   },
   "correct": {
@@ -327,6 +329,9 @@
     "dueHint": "Leave empty for {{day}}. From {{min}} to {{max}}.",
     "confirmText": "Correct {{item}} to {{amount}}, due on {{day}}? A cancellation and a new charge without reduction are created. This cannot be undone.",
     "confirm": "Correct"
+  },
+  "credit": {
+    "difference": "Offset: the credit stays in the club and covers an open charge. Refund: the money goes back to the member."
   },
   "offset": {
     "open": "Offset",
