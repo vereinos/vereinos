@@ -234,11 +234,15 @@ func stringSet(ctx context.Context, q querier, query string, args ...any) (map[s
 }
 
 // prepareRun computes the run for period from q and snap, after checking
-// that the core still resolves the members with charges.
-func prepareRun(ctx context.Context, q querier, period string, snap Snapshot) (*plan, Preview, error) {
+// the period against today and that the core still resolves the members
+// with charges.
+func prepareRun(ctx context.Context, q querier, period string, today time.Time, snap Snapshot) (*plan, Preview, error) {
 	p, err := ParsePeriod(period)
 	if err != nil {
 		return nil, Preview{}, err
+	}
+	if !validRunPeriod(p, today) {
+		return nil, Preview{}, invalid("period")
 	}
 	known, err := stringSet(ctx, q, `SELECT DISTINCT member FROM charges WHERE member NOT IN (SELECT member FROM member_holds)`)
 	if err != nil {
@@ -339,7 +343,7 @@ func (pl *plan) preview(p Period) (Preview, error) {
 
 // PreviewCharges computes what a charge run for period would create.
 func (s *Store) PreviewCharges(ctx context.Context, period string, snap Snapshot) (Preview, error) {
-	_, pv, err := prepareRun(ctx, s.db, period, snap)
+	_, pv, err := prepareRun(ctx, s.db, period, s.today(), snap)
 	return pv, err
 }
 
@@ -349,7 +353,7 @@ func (s *Store) PreviewCharges(ctx context.Context, period string, snap Snapshot
 func (s *Store) RunCharges(ctx context.Context, period string, snap Snapshot, expect Expect, sub string) (Preview, error) {
 	var out Preview
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-		pl, pv, err := prepareRun(ctx, tx, period, snap)
+		pl, pv, err := prepareRun(ctx, tx, period, s.today(), snap)
 		if err != nil {
 			return err
 		}

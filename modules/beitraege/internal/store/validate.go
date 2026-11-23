@@ -67,6 +67,14 @@ func validPaidOn(s string, today time.Time) bool {
 	return ok && !t.Before(minDate) && !t.After(today.AddDate(1, 0, 0))
 }
 
+// validRunPeriod reports a period of a charge run from the year of
+// minDate to two years after today: its due_on and retain_until follow
+// from it.
+func validRunPeriod(p Period, today time.Time) bool {
+	y := p.Start.Year()
+	return y >= minDate.Year() && y <= today.Year()+2
+}
+
 // validDueOn reports a day from minDate to two years after the end of p.
 func validDueOn(s string, p Period) bool {
 	t, ok := parseDate(s)

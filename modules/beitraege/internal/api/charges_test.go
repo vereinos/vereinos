@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -220,7 +221,8 @@ func TestChargeRun(t *testing.T) {
 	}
 	for _, bad := range []any{
 		map[string]any{"period": "2027-Q5"}, map[string]any{"period": "27"}, map[string]any{"period": "2027-13"}, map[string]any{},
-		map[string]any{"period": 2027},
+		map[string]any{"period": 2027}, map[string]any{"period": "1999"},
+		map[string]any{"period": strconv.Itoa(time.Now().Year() + 4)}, map[string]any{"period": "2207"},
 	} {
 		wantError(t, e.do(kasse, "POST", "/api/charge-runs/preview", bad), http.StatusBadRequest, "invalid")
 	}
@@ -228,6 +230,7 @@ func TestChargeRun(t *testing.T) {
 		map[string]any{"period": "2028"},
 		map[string]any{"period": "2028", "expect": map[string]any{"count": 1}},
 		map[string]any{"period": "2028", "expect": map[string]any{"count": 1, "total_cents": 1}, "retain_until": "2099-12-31"},
+		map[string]any{"period": "2207", "expect": map[string]any{"count": 0, "total_cents": 0}},
 	} {
 		wantError(t, e.do(kasse, "POST", "/api/charge-runs", bad), http.StatusBadRequest, "invalid")
 	}

@@ -115,6 +115,30 @@ func TestDateBounds(t *testing.T) {
 			t.Errorf("%s due_on %s: %v", tc.period, tc.dueOn, got)
 		}
 	}
+	for _, tc := range []struct {
+		period string
+		ok     bool
+	}{
+		{"2000", true},
+		{"2000-01", true},
+		{"1999", false},
+		{"1999-12", false},
+		{"2026-Q4", true},
+		{"2028", true},
+		{"2028-12", true},
+		{"2029", false},
+		{"2029-H1", false},
+		{"2207", false},
+		{"9999", false},
+	} {
+		p, err := ParsePeriod(tc.period)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := validRunPeriod(p, today); got != tc.ok {
+			t.Errorf("run period %s: %v", tc.period, got)
+		}
+	}
 }
 
 // TestToday: today and the day of an offset count in the time zone of
@@ -140,6 +164,12 @@ func TestToday(t *testing.T) {
 	}
 	if _, err := s.Refund(ctx, from.ID, 1, "2028-01-02", "sub-kasse"); !errors.Is(err, ErrInvalid) {
 		t.Fatalf("refund after a year: %v", err)
+	}
+	if _, err := s.PreviewCharges(ctx, "2029", Snapshot{}); err != nil {
+		t.Fatalf("run two years after today in Berlin: %v", err)
+	}
+	if _, err := s.PreviewCharges(ctx, "2030", Snapshot{}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("run three years ahead: %v", err)
 	}
 }
 
