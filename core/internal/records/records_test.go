@@ -334,3 +334,46 @@ func TestMailRecord(t *testing.T) {
 	}
 	t.Fatal("no mail record")
 }
+
+// AC 9: the record of module mail names the kinds of each module with
+// core.mail.send; records.Core itself stays.
+func TestWithMailKinds(t *testing.T) {
+	if got := WithMailKinds(Core, nil); got != Core {
+		t.Fatal("without modules the doc is not Core")
+	}
+	before := mailRecord(t, Core).Purpose
+	doc := WithMailKinds(Core, []MailModule{
+		{Name: Text{De: "Beiträge", En: "Fees"}, Kinds: []Text{{De: "Vorabankündigung", En: "Pre-notification"}, {De: "Zahlungserinnerung", En: "Payment reminder"}}},
+		{Name: Text{De: "Imkerei", En: "Beekeeping"}},
+	})
+	got := mailRecord(t, doc).Purpose
+	for _, want := range []string{"Beiträge: Vorabankündigung, Zahlungserinnerung; Imkerei: keine angemeldete Art"} {
+		if !strings.Contains(got.De, want) {
+			t.Errorf("de = %q, want %q", got.De, want)
+		}
+	}
+	if !strings.Contains(got.En, "Fees: Pre-notification, Payment reminder; Beekeeping: no declared kind") {
+		t.Errorf("en = %q", got.En)
+	}
+	if mailRecord(t, Core).Purpose != before {
+		t.Fatal("records.Core changed")
+	}
+	b, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := vosconform.Validate(vosconform.RecordsV2, b); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mailRecord(t *testing.T, d *Doc) Record {
+	t.Helper()
+	for _, r := range d.Records {
+		if r.ID == MailModuleID {
+			return r
+		}
+	}
+	t.Fatalf("record %s missing", MailModuleID)
+	return Record{}
+}

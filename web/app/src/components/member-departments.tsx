@@ -3,7 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
-import { ConfirmDialog, DialogButtons, DialogError, selectClass, useDepartmentError } from '@/components/department-dialogs';
+import { Select } from '@vereinos/ui/components/select';
+import { ConfirmDialog, DialogButtons, DialogError, useDepartmentError } from '@/components/department-dialogs';
 import { Dialog } from '@/components/dialog';
 import { TextField } from '@/components/text-field';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -338,7 +339,7 @@ export function SelectField({
       <label htmlFor={id} className="text-body-medium text-on-surface-variant">
         {label}
       </label>
-      <select
+      <Select
         id={id}
         name={name}
         value={value}
@@ -346,10 +347,9 @@ export function SelectField({
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
         onChange={(e) => onChange(e.target.value)}
-        className={selectClass}
       >
         {children}
-      </select>
+      </Select>
       {error && (
         <p id={`${id}-error`} className="text-body-small text-error">
           {error}

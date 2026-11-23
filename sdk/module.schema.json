@@ -15,6 +15,13 @@
       }
     },
     {
+      "if": { "required": ["provides"], "properties": { "provides": { "required": ["mail"] } } },
+      "then": {
+        "description": "provides.mail needs the permission core.mail.send.",
+        "properties": { "permissions": { "contains": { "const": "core.mail.send" } } }
+      }
+    },
+    {
       "if": { "required": ["provides"], "properties": { "provides": { "required": ["counters"] } } },
       "then": {
         "description": "provides.counters needs the permission core.counters.write.",
@@ -119,6 +126,30 @@
                 "type": "object",
                 "required": ["de", "en"],
                 "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 64 }
+              }
+            }
+          }
+        },
+        "mail": {
+          "type": "array",
+          "description": "Kinds of mail the module sends to members (needs core.mail.send; sdk/mail.md). A message that names a kind must name one of these; the access report and the record of processing activities show their names. Kinds must be unique.",
+          "minItems": 1,
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "name"],
+            "properties": {
+              "kind": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$" },
+              "name": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["de", "en"],
+                "properties": {
+                  "de": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*[^\\s\\u0000-\\u001F\\u007F-\\u009F][^\\u0000-\\u001F\\u007F-\\u009F]*$" },
+                  "en": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F]*[^\\s\\u0000-\\u001F\\u007F-\\u009F][^\\u0000-\\u001F\\u007F-\\u009F]*$" }
+                }
               }
             }
           }

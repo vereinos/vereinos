@@ -28,9 +28,10 @@ if ! command -v go >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1 && [
 fi
 echo "→ module manifests"
 $run go run ./core/cmd/vos module validate modules/*/module.json
-# Permissions a manifest may and may not ask for yet (sdk/testdata/permissions).
-$run go run ./core/cmd/vos module validate sdk/testdata/permissions/ok/*.json
-for f in sdk/testdata/permissions/refused/*.json; do
+# Permissions a manifest may and may not ask for yet (sdk/testdata/permissions)
+# and kinds of module mail (sdk/testdata/mail).
+$run go run ./core/cmd/vos module validate sdk/testdata/permissions/ok/*.json sdk/testdata/mail/ok/*.json
+for f in sdk/testdata/permissions/refused/*.json sdk/testdata/mail/refused/*.json; do
   if $run go run ./core/cmd/vos module validate "$f" >/dev/null 2>&1; then echo "accepted, should be refused: $f"; exit 1; fi
 done
 echo "→ i18n"

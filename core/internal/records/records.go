@@ -4,6 +4,11 @@
 // Its types also read the answers of modules in vos-records.v1 and v2.
 package records
 
+import (
+	"slices"
+	"strings"
+)
+
 // Doc is an answer of vos-records.v1 or v2.
 type Doc struct {
 	Contract string `json:"contract"`
@@ -504,15 +509,15 @@ var Core = &Doc{
 			ThirdCountryTransfers: []Transfer{},
 		},
 		{
-			ID:      "mail_module",
+			ID:      MailModuleID,
 			Storage: "mail_module_messages",
 			Purpose: Text{
 				De: "E-Mails von Modulen an einzelne Mitglieder über das Vereinspostfach (Recht core.mail.send), etwa Vorabankündigung und Zahlungserinnerung eines Beitragsmoduls; das Modul nennt das Mitglied nur unter seinem Pseudonym und sieht die Adresse nie.",
 				En: "Mail of modules to single members through the club's mailbox (permission core.mail.send), such as the pre-notification and payment reminder of a fee module; the module names the member by its pseudonym only and never sees the address.",
 			},
 			DataCategories: Text{
-				De: "Je Nachricht: Modul, Mitglied, Schlüssel des Moduls, Sprache, Status (wartend, gesendet, fehlgeschlagen, keine Adresse), Fehlercode, Zahl der Versuche, Anlage- und Endzeitpunkt. Betreff und Text nur, bis die Nachricht erledigt ist. Die Adresse liest der Kern erst beim Versand aus dem Mitgliedsfeld E-Mail (member_email) und speichert sie nicht.",
-				En: "Per message: module, member, key of the module, language, status (queued, sent, failed, no address), error code, number of tries, times of creation and end. Subject and text only until the message is done. The core reads the address from the member field e-mail (member_email) only when it sends and does not store it.",
+				De: "Je Nachricht: Modul, Art der Mail (sofern das Modul eine im Manifest angemeldete nennt), Mitglied, Schlüssel des Moduls, Sprache, Status (wartend, gesendet, fehlgeschlagen, keine Adresse), Fehlercode, Zahl der Versuche, Anlage- und Endzeitpunkt. Betreff und Text nur, bis die Nachricht erledigt ist. Die Adresse liest der Kern erst beim Versand aus dem Mitgliedsfeld E-Mail (member_email) und speichert sie nicht.",
+				En: "Per message: module, kind of mail (if the module names one declared in its manifest), member, key of the module, language, status (queued, sent, failed, no address), error code, number of tries, times of creation and end. Subject and text only until the message is done. The core reads the address from the member field e-mail (member_email) only when it sends and does not store it.",
 			},
 			DataSubjects: Text{De: "Mitglieder, denen ein Modul schreibt.", En: "Members a module writes to."},
 			LegalBasis: Text{
@@ -1029,5 +1034,48 @@ func WithMemberFields(doc *Doc, recs []Record) *Doc {
 	out.Records = append(out.Records, doc.Records[:at]...)
 	out.Records = append(out.Records, recs...)
 	out.Records = append(out.Records, doc.Records[at:]...)
+	return &out
+}
+
+// MailModuleID is the record of the mail of modules.
+const MailModuleID = "mail_module"
+
+// MailModule is an installed module with core.mail.send: its name and the
+// names of the kinds of mail it declares (provides.mail), none for a
+// module that names no kind.
+type MailModule struct {
+	Name  Text
+	Kinds []Text
+}
+
+// WithMailKinds returns a copy of doc whose record MailModuleID names the
+// kinds of mail of each module in mods, in their order; doc itself stays.
+// Without mods it returns doc.
+func WithMailKinds(doc *Doc, mods []MailModule) *Doc {
+	if len(mods) == 0 {
+		return doc
+	}
+	var de, en []string
+	for _, m := range mods {
+		if len(m.Kinds) == 0 {
+			de = append(de, m.Name.De+": keine angemeldete Art (allgemeine Mitteilungen)")
+			en = append(en, m.Name.En+": no declared kind (general notices)")
+			continue
+		}
+		var kde, ken []string
+		for _, k := range m.Kinds {
+			kde, ken = append(kde, k.De), append(ken, k.En)
+		}
+		de = append(de, m.Name.De+": "+strings.Join(kde, ", "))
+		en = append(en, m.Name.En+": "+strings.Join(ken, ", "))
+	}
+	out := *doc
+	out.Records = slices.Clone(doc.Records)
+	for i := range out.Records {
+		if out.Records[i].ID == MailModuleID {
+			out.Records[i].Purpose.De += " Angemeldete Mailarten der installierten Module: " + strings.Join(de, "; ") + "."
+			out.Records[i].Purpose.En += " Declared kinds of mail of the installed modules: " + strings.Join(en, "; ") + "."
+		}
+	}
 	return &out
 }

@@ -275,6 +275,3 @@ export function ChoiceList({
     </fieldset>
   );
 }
-
-export const selectClass =
-  'min-h-14 w-full rounded-extra-small border border-outline bg-transparent px-4 text-body-large text-on-surface hover:border-on-surface focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-primary aria-invalid:border-error';

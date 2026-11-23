@@ -28,6 +28,10 @@ Einladungen zur Mitgliederversammlung und andere Mitteilungen, die die Satzung v
 
 **Pflichtmitteilung an eine Abteilung.** Verlangt die Satzung oder die Abteilungsordnung eine Mitteilung an eine Abteilung, etwa die Einladung zur Abteilungsversammlung, geht das auch ohne das Recht für den ganzen Verein: Nur mit dem Recht **Pflichtmitteilungen senden** und nur an deine Abteilungen, für die du auch **Rundmail senden** hast. Der Verein vergibt dieses Recht bewusst, keine Rolle hat es von selbst. Dann erscheint der Schalter **Pflichtmitteilung**, und als Ziel gibt es nur diese Abteilungen, keine Gruppen und nicht **Alle Mitglieder**. Im zweiten Schritt trägst du die **Grundlage** ein, etwa „§ 9 Abteilungsordnung“. Sie steht im Prüfprotokoll; schreib deshalb keine Namen oder anderen Angaben zu Personen hinein. Unter der E-Mail steht dann, dass die Mitteilung nach Satzung oder Abteilungsordnung kommt. Hast du **Pflichtmitteilungen senden**, aber für keine Abteilung zusammen mit **Rundmail senden**, fehlt der Schalter; die Seite sagt dir dann, warum.
 
+## Auf der Kommandozeile {#kommandozeile}
+
+Wer lieber im Terminal arbeitet, etwa im Web-Terminal, sendet Rundmails mit `vos mail broadcast`. Den Text liest `vos` aus einer Datei (oder mit `-` von der Eingabe), nie aus der Befehlszeile. Der Betreff steht dagegen in der Befehlszeile und bleibt im Verlauf des Terminals: Schreib deshalb keine Namen oder anderen Angaben zu Personen hinein. Zuerst zeigt `vos` dieselben Zahlen wie die Vorschau. Gesendet wird erst mit `--yes`, und wie im Browser fragt VereinOS dann noch einmal nach deinem Code. `vos mail broadcasts` zeigt die Läufe, `vos mail pause`, `resume` und `cancel` halten an, setzen fort oder brechen ab. Es gelten dieselben Rechte und Grenzen wie im Browser.
+
 ## Grenzen {#grenzen}
 
 Pro Tag kannst du höchstens 5 Rundmails senden, an höchstens 2 000 Mitglieder je Rundmail, und es warten höchstens 3 gleichzeitig.

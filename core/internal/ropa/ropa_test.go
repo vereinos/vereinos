@@ -678,3 +678,27 @@ func TestBuildMemberFields(t *testing.T) {
 		t.Fatal("no error")
 	}
 }
+
+// TestBuildMailKinds: the record of module mail names the kinds of the
+// modules with core.mail.send; a failing lookup fails the build.
+func TestBuildMailKinds(t *testing.T) {
+	b, _ := newBuilder(t, nil, nil, func(o *Options) {
+		o.MailModules = func(context.Context) ([]records.MailModule, error) {
+			return []records.MailModule{{Name: records.Text{De: "Beiträge", En: "Fees"}, Kinds: []records.Text{{De: "Zahlungserinnerung", En: "Payment reminder"}}}}, nil
+		}
+	})
+	r, err := b.Build(context.Background(), "en")
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(r.Core.Records, func(rec records.Record) bool { return rec.ID == records.MailModuleID })
+	if i < 0 || !strings.Contains(r.Core.Records[i].Purpose.En, "Fees: Payment reminder") {
+		t.Fatalf("record of module mail: %+v", r.Core.Records)
+	}
+	b, _ = newBuilder(t, nil, nil, func(o *Options) {
+		o.MailModules = func(context.Context) ([]records.MailModule, error) { return nil, errors.New("disk") }
+	})
+	if _, err := b.Build(context.Background(), "de"); err == nil {
+		t.Fatal("no error")
+	}
+}

@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
-import { selectClass } from '@/components/department-dialogs';
+import { Select } from '@vereinos/ui/components/select';
 import { Dialog } from '@/components/dialog';
 import { TextField } from '@/components/text-field';
 import { ApiError } from '@/lib/auth';
@@ -284,14 +284,13 @@ function DetailInput({
         <label htmlFor={id} className="text-body-medium text-on-surface-variant">
           {label}
         </label>
-        <select
+        <Select
           id={id}
           name={field}
           value={value}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
           onChange={(e) => onChange(e.target.value)}
-          className={selectClass}
         >
           <option value="">{t('memberFields.noCountry')}</option>
           {/* A stored code the list does not know stays selectable. */}
@@ -301,7 +300,7 @@ function DetailInput({
               {o.name}
             </option>
           ))}
-        </select>
+        </Select>
         {error && (
           <p id={`${id}-error`} className="text-body-small text-error">
             {error}
