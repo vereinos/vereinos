@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"codeberg.org/oerm/vereinos/modules/beitraege/internal/coredir"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/session"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
@@ -23,8 +24,8 @@ import (
 const (
 	RightRead   = "beitraege.lesen"
 	RightManage = "beitraege.verwalten"
-	// RightCollect is for mandates and direct debits (B2a); no route of
-	// B1a needs it.
+	// RightCollect is for mandates and direct debits (B2a); no route
+	// needs it yet.
 	RightCollect = "beitraege.einziehen"
 	RightSetup   = "beitraege.einrichten"
 )
@@ -52,8 +53,18 @@ type Store interface {
 	Payers(ctx context.Context, member string) ([]store.Payer, error)
 	PutPayer(ctx context.Context, p store.Payer, sub string) (store.Payer, error)
 	DeletePayer(ctx context.Context, member string) error
+	PreviewCharges(ctx context.Context, period string, snap store.Snapshot) (store.Preview, error)
+	RunCharges(ctx context.Context, period string, snap store.Snapshot, expect store.Expect, sub string) (store.Preview, error)
+	Charges(ctx context.Context, f store.ChargeFilter) ([]store.Charge, error)
+	ChargeWithPayments(ctx context.Context, id string) (store.ChargeDetail, error)
+	CancelCharge(ctx context.Context, id, sub string) (store.Charge, error)
+	CorrectCharge(ctx context.Context, id string, amount int64, dueOn *string, sub string) (store.Correction, error)
+	CreatePayment(ctx context.Context, p store.Payment, sub string) (store.Payment, error)
+	Offset(ctx context.Context, from, to string, amount int64, sub string) ([]store.Payment, error)
+	Refund(ctx context.Context, id string, amount int64, paidOn, sub string) (store.Payment, error)
+	OpenItems(ctx context.Context, f store.OpenItemFilter) ([]store.OpenItem, error)
 	ExportMember(ctx context.Context, member string) (store.MemberExport, error)
-	EraseMember(ctx context.Context, member string) (int64, error)
+	EraseMember(ctx context.Context, member string) (int64, bool, error)
 	ExportAccount(ctx context.Context, sub string) (store.AccountExport, error)
 	EraseAccount(ctx context.Context, sub string) (int64, error)
 }
@@ -64,6 +75,9 @@ type Directory interface {
 	FeeTypeKnown(ctx context.Context, id string) (bool, error)
 	MembersKnown(ctx context.Context, ids ...string) (bool, error)
 	ForgetMember(member string)
+	// Memberships and RegisterMembers are read fresh for each charge run.
+	Memberships(ctx context.Context) ([]coredir.Membership, error)
+	RegisterMembers(ctx context.Context) (map[string]bool, error)
 }
 
 // Config wires the handler.
@@ -126,7 +140,9 @@ type route struct {
 }
 
 // routes are every route of /api. Reading needs beitraege.lesen, writing
-// beitraege.verwalten, the settings beitraege.einrichten.
+// beitraege.verwalten, the settings beitraege.einrichten. The preview of
+// a charge run writes nothing but reads every membership from the core
+// and is the first step of the run, so it needs beitraege.verwalten.
 func (s *server) routes() []route {
 	return []route{
 		{"GET /api/settings", RightRead, s.getSettings},
@@ -146,6 +162,16 @@ func (s *server) routes() []route {
 		{"GET /api/payers", RightRead, s.listPayers},
 		{"PUT /api/payers/{member}", RightManage, s.putPayer},
 		{"DELETE /api/payers/{member}", RightManage, s.deletePayer},
+		{"POST /api/charge-runs/preview", RightManage, s.previewCharges},
+		{"POST /api/charge-runs", RightManage, s.runCharges},
+		{"GET /api/charges", RightRead, s.listCharges},
+		{"GET /api/charges/{id}", RightRead, s.getCharge},
+		{"POST /api/charges/{id}/cancel", RightManage, s.cancelCharge},
+		{"POST /api/charges/{id}/correct", RightManage, s.correctCharge},
+		{"POST /api/payments", RightManage, s.createPayment},
+		{"POST /api/offsets", RightManage, s.createOffset},
+		{"POST /api/refunds", RightManage, s.createRefund},
+		{"GET /api/open-items", RightRead, s.openItems},
 	}
 }
 
@@ -293,6 +319,25 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "payer_chain")
 	case errors.Is(err, store.ErrUnknownReduction):
 		apiError(w, http.StatusUnprocessableEntity, "unknown_reduction")
+	case errors.Is(err, store.ErrUnknownCharge):
+		apiError(w, http.StatusUnprocessableEntity, "unknown_charge")
+	case errors.Is(err, store.ErrPreviewChanged):
+		apiError(w, http.StatusConflict, "preview_changed")
+	case errors.Is(err, store.ErrPseudonymsUnresolved):
+		s.log.WarnContext(r.Context(), "pseudonyms unresolved", "route", r.Pattern)
+		apiError(w, http.StatusConflict, "pseudonyms_unresolved")
+	case errors.Is(err, store.ErrAlreadyCancelled):
+		apiError(w, http.StatusConflict, "already_cancelled")
+	case errors.Is(err, store.ErrIsCancellation):
+		apiError(w, http.StatusConflict, "is_cancellation")
+	case errors.Is(err, store.ErrNotLatest):
+		apiError(w, http.StatusConflict, "not_latest")
+	case errors.Is(err, store.ErrMemberHeld):
+		apiError(w, http.StatusConflict, "member_held")
+	case errors.Is(err, store.ErrInsufficient):
+		apiError(w, http.StatusConflict, "insufficient")
+	case errors.Is(err, store.ErrDifferentMembers):
+		apiError(w, http.StatusConflict, "different_members")
 	case errors.Is(err, errCoreUnavailable):
 		s.log.WarnContext(r.Context(), "core unavailable", "route", r.Pattern, "err", err)
 		apiError(w, http.StatusServiceUnavailable, "core_unavailable")

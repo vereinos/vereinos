@@ -1,6 +1,13 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -91,5 +98,49 @@ func TestImports(t *testing.T) {
 	}
 	if files < 10 {
 		t.Fatalf("only %d Go files found under %s", files, root)
+	}
+}
+
+type fakePurger struct {
+	results []store.Purged
+	err     error
+	calls   int
+}
+
+func (p *fakePurger) PurgeCharges(context.Context) (store.Purged, error) {
+	p.calls++
+	if p.err != nil {
+		return store.Purged{}, p.err
+	}
+	return p.results[min(p.calls, len(p.results))-1], nil
+}
+
+// TestPurgeCharges: the purge runs at once and at every tick, and logs
+// only numbers.
+func TestPurgeCharges(t *testing.T) {
+	var buf bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&buf, nil))
+	p := &fakePurger{results: []store.Purged{{}, {Keys: 2, Charges: 5, Payments: 3, Holds: 1}}}
+	ctx, cancel := context.WithCancel(context.Background())
+	tick := make(chan time.Time)
+	done := make(chan struct{})
+	go func() { purgeCharges(ctx, p, log, tick); close(done) }()
+	tick <- time.Now()
+	cancel()
+	<-done
+	if p.calls != 2 {
+		t.Fatalf("calls %d", p.calls)
+	}
+	out := buf.String()
+	if strings.Count(out, "charges purged") != 1 || !strings.Contains(out, `"keys":2,"charges":5,"payments":3,"holds":1`) {
+		t.Fatalf("log %s", out)
+	}
+	buf.Reset()
+	failing := &fakePurger{err: errors.New("store: purge charges: disk")}
+	ctx, cancel = context.WithCancel(context.Background())
+	cancel()
+	purgeCharges(ctx, failing, log, nil)
+	if failing.calls != 1 || strings.Contains(buf.String(), "failed") {
+		t.Fatalf("an error after the end is logged: %s", buf.String())
 	}
 }

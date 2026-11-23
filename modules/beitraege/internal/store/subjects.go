@@ -15,6 +15,66 @@ type MemberExport struct {
 	Reductions   []MemberReductionExport `json:"reductions"`
 	Payer        *PayerExport            `json:"payer"`
 	PaysForCount int                     `json:"pays_for_count"`
+	// Charges and Payments are the member's, without who wrote them.
+	Charges  []ChargeExport  `json:"charges"`
+	Payments []PaymentExport `json:"payments"`
+	// HeldSince is set when the member was erased and the charges are
+	// kept for their retention only.
+	HeldSince *string `json:"held_since"`
+}
+
+// ChargeExport is a charge in an export, without the member and without
+// who wrote it.
+type ChargeExport struct {
+	ID              string         `json:"id"`
+	FeeTypeID       string         `json:"fee_type_id"`
+	DepartmentID    string         `json:"department_id"`
+	Period          string         `json:"period"`
+	Revision        int            `json:"revision"`
+	DueOn           string         `json:"due_on"`
+	BaseCents       int64          `json:"base_cents"`
+	Reduction       *ReductionCopy `json:"reduction"`
+	AmountCents     int64          `json:"amount_cents"`
+	CancelsChargeID *string        `json:"cancels_charge_id"`
+	CreatedAt       string         `json:"created_at"`
+	RetainUntil     string         `json:"retain_until"`
+}
+
+// PaymentExport is a payment in an export, without who wrote it.
+type PaymentExport struct {
+	ID          string  `json:"id"`
+	ChargeID    string  `json:"charge_id"`
+	AmountCents int64   `json:"amount_cents"`
+	PaidOn      string  `json:"paid_on"`
+	Method      string  `json:"method"`
+	Note        *string `json:"note"`
+	CreatedAt   string  `json:"created_at"`
+	RetainUntil string  `json:"retain_until"`
+}
+
+func chargeExports(cs []Charge) []ChargeExport {
+	out := make([]ChargeExport, 0, len(cs))
+	for _, c := range cs {
+		out = append(out, ChargeExport{ID: c.ID, FeeTypeID: c.FeeTypeID, DepartmentID: c.DepartmentID, Period: c.Period, Revision: c.Revision,
+			DueOn: c.DueOn, BaseCents: c.BaseCents, Reduction: c.Reduction, AmountCents: c.AmountCents, CancelsChargeID: c.CancelsChargeID,
+			CreatedAt: c.CreatedAt, RetainUntil: c.RetainUntil})
+	}
+	return out
+}
+
+// paymentExports converts ps; withNote false leaves out the note, which
+// is about the member, not about the account that wrote it.
+func paymentExports(ps []Payment, withNote bool) []PaymentExport {
+	out := make([]PaymentExport, 0, len(ps))
+	for _, p := range ps {
+		e := PaymentExport{ID: p.ID, ChargeID: p.ChargeID, AmountCents: p.AmountCents, PaidOn: p.PaidOn, Method: p.Method,
+			CreatedAt: p.CreatedAt, RetainUntil: p.RetainUntil}
+		if withNote {
+			e.Note = p.Note
+		}
+		out = append(out, e)
+	}
+	return out
 }
 
 // MemberReductionExport is a reduction of the member with its name and
@@ -38,6 +98,10 @@ type PayerExport struct {
 // it changed last, without the members they belong to.
 type AccountExport struct {
 	PayersUpdated []PayerUpdateExport `json:"payers_updated"`
+	// ChargesCreated and PaymentsCreated are those the account wrote,
+	// without the members.
+	ChargesCreated  []ChargeExport  `json:"charges_created"`
+	PaymentsCreated []PaymentExport `json:"payments_created"`
 }
 
 // PayerUpdateExport is a payer row last changed by the account.
@@ -79,15 +143,36 @@ func (s *Store) ExportMember(ctx context.Context, member string) (MemberExport, 
 	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM payers WHERE payer_member = ?`, member).Scan(&out.PaysForCount); err != nil {
 		return MemberExport{}, fmt.Errorf("store: export member: %w", err)
 	}
+	cs, err := queryCharges(ctx, s.db, `SELECT `+chargeColumns+` FROM charges c WHERE c.member = ?
+		ORDER BY c.fee_type_id, c.period, c.revision, c.cancels_charge_id IS NOT NULL, c.created_at, c.id`, member)
+	if err != nil {
+		return MemberExport{}, err
+	}
+	out.Charges = chargeExports(cs)
+	ps, err := queryPayments(ctx, s.db, `SELECT `+paymentColumns+` FROM payments
+		WHERE charge_id IN (SELECT id FROM charges WHERE member = ?) ORDER BY created_at, id`, member)
+	if err != nil {
+		return MemberExport{}, err
+	}
+	out.Payments = paymentExports(ps, true)
+	err = s.db.QueryRowContext(ctx, `SELECT held_since FROM member_holds WHERE member = ?`, member).Scan(&out.HeldSince)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return MemberExport{}, fmt.Errorf("store: export member: %w", err)
+	}
 	return out, nil
 }
 
+// HeldRecords are the records of /vos/records whose data stays after a
+// member with charges is erased, sorted.
+var HeldRecords = []string{"charges", "member_holds", "payments"}
+
 // EraseMember deletes the reductions and the payer row of member and
-// clears it as payer of others, who then lack a payer. It returns how
-// many rows changed, for the log.
-func (s *Store) EraseMember(ctx context.Context, member string) (int64, error) {
-	var n int64
-	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+// clears it as payer of others, who then lack a payer. Charges and
+// payments are receipts and stay until retain_until; with any the member
+// is held instead (Art. 17(3)(b), Art. 18 GDPR) and held is true. It
+// returns how many rows changed, for the log.
+func (s *Store) EraseMember(ctx context.Context, member string) (n int64, held bool, err error) {
+	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
 		for _, q := range []string{
 			`DELETE FROM member_reductions WHERE member = ?`,
 			`DELETE FROM payers WHERE member = ?`,
@@ -103,9 +188,19 @@ func (s *Store) EraseMember(ctx context.Context, member string) (int64, error) {
 			}
 			n += c
 		}
+		has, err := exists(ctx, tx, `SELECT 1 FROM charges WHERE member = ? LIMIT 1`, member)
+		if err != nil || !has {
+			return err
+		}
+		held = true
+		_, err = tx.ExecContext(ctx, `INSERT INTO member_holds (member, held_since) VALUES (?, ?) ON CONFLICT (member) DO NOTHING`,
+			member, formatTime(s.now()))
+		if err != nil {
+			return fmt.Errorf("store: hold member: %w", err)
+		}
 		return nil
 	})
-	return n, err
+	return n, held, err
 }
 
 // ExportAccount returns the data of the account sub; an unknown one gets
@@ -127,19 +222,37 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 	if err := rows.Err(); err != nil {
 		return AccountExport{}, fmt.Errorf("store: export account: %w", err)
 	}
+	cs, err := queryCharges(ctx, s.db, `SELECT `+chargeColumns+` FROM charges c WHERE c.created_by_sub = ? ORDER BY c.created_at, c.id`, sub)
+	if err != nil {
+		return AccountExport{}, err
+	}
+	out.ChargesCreated = chargeExports(cs)
+	ps, err := queryPayments(ctx, s.db, `SELECT `+paymentColumns+` FROM payments WHERE created_by_sub = ? ORDER BY created_at, id`, sub)
+	if err != nil {
+		return AccountExport{}, err
+	}
+	out.PaymentsCreated = paymentExports(ps, false)
 	return out, nil
 }
 
-// EraseAccount clears the account sub as the last to change payer rows.
-// It returns how many rows changed, for the log.
+// EraseAccount clears the account sub as the last to change payer rows
+// and as the writer of charges and payments (the one change the triggers
+// allow on them). It returns how many rows changed, for the log.
 func (s *Store) EraseAccount(ctx context.Context, sub string) (int64, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE payers SET updated_by_sub = NULL WHERE updated_by_sub = ?`, sub)
-	if err != nil {
-		return 0, fmt.Errorf("store: erase account: %w", err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return 0, fmt.Errorf("store: erase account: %w", err)
-	}
-	return n, nil
+	var n int64
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		for _, q := range []string{
+			`UPDATE payers SET updated_by_sub = NULL WHERE updated_by_sub = ?`,
+			`UPDATE charges SET created_by_sub = NULL WHERE created_by_sub = ?`,
+			`UPDATE payments SET created_by_sub = NULL WHERE created_by_sub = ?`,
+		} {
+			c, err := count(tx.ExecContext(ctx, q, sub))
+			if err != nil {
+				return fmt.Errorf("store: erase account: %w", err)
+			}
+			n += int64(c)
+		}
+		return nil
+	})
+	return n, err
 }

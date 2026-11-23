@@ -33,6 +33,9 @@ func invalid(field string) error { return fmt.Errorf("%w: %s", ErrInvalid, field
 // ValidMember reports whether m has the form of a member pseudonym.
 func ValidMember(m string) bool { return memberPattern.MatchString(m) }
 
+// ValidCoreID reports whether id has the form of an ID of the core.
+func ValidCoreID(id string) bool { return validCoreID(id) }
+
 // validCoreID reports an ID of the core: 1–64 bytes of printable ASCII
 // without spaces.
 func validCoreID(id string) bool {

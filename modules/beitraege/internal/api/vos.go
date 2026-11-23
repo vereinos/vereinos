@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"time"
+
+	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
 )
 
 // The endpoints /vos/* for the core. They run behind vosauth.CallGuard:
@@ -74,8 +76,9 @@ func (s *server) vosFail(w http.ResponseWriter, r *http.Request, err error) {
 
 // export is GET /vos/export?subject=[&subject_kind=member]. A member gets
 // their reductions, their payer row (whether another member pays, never
-// who) and for how many members they pay; an account the payer rows it
-// changed last, without the members. An unknown subject gets the same
+// who), for how many members they pay and their charges and payments
+// without who wrote them; an account the payer rows it changed last and
+// the charges and payments it wrote, without the members. An unknown subject gets the same
 // form, empty.
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)
@@ -102,8 +105,10 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 }
 
 // erase is POST /vos/erase?subject=[&subject_kind=member]. A member loses
-// their reductions and payer row and stops being the payer of others; an
-// account is cleared as updated_by_sub and its sessions end. Nothing is
+// their reductions and payer row and stops being the payer of others;
+// their charges and payments are receipts and stay until retain_until,
+// the member is held (retained names them). An account is cleared as
+// updated_by_sub and created_by_sub, its sessions end, nothing is
 // retained. It is idempotent.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)
@@ -111,6 +116,7 @@ func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var n int64
+	var held bool
 	var err error
 	if kind == kindMember {
 		// The cache goes first: a confirmation from before the erasure
@@ -118,7 +124,7 @@ func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 		if s.Directory != nil {
 			s.Directory.ForgetMember(sub)
 		}
-		n, err = s.Store.EraseMember(r.Context(), sub)
+		n, held, err = s.Store.EraseMember(r.Context(), sub)
 	} else {
 		// Sessions go first: an open tab must not write after the erasure.
 		if s.Sessions != nil {
@@ -130,14 +136,18 @@ func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 		s.vosFail(w, r, err)
 		return
 	}
-	s.log.InfoContext(r.Context(), "erased", "subject_kind", kind, "rows", n)
+	retained := []string{}
+	if held {
+		retained = store.HeldRecords
+	}
+	s.log.InfoContext(r.Context(), "erased", "subject_kind", kind, "rows", n, "held", held)
 	writeJSON(w, http.StatusOK, struct {
 		Contract    string   `json:"contract"`
 		Module      string   `json:"module"`
 		SubjectKind string   `json:"subject_kind"`
 		Status      string   `json:"status"`
 		Retained    []string `json:"retained"`
-	}{"vos-erase.v1", s.ModuleID, kind, "erased", []string{}})
+	}{"vos-erase.v1", s.ModuleID, kind, "erased", retained})
 }
 
 // records is GET /vos/records in vos-records.v2.

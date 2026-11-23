@@ -1,10 +1,10 @@
 {
   "id": "beitraege",
-  "version": "2026.11.1",
+  "version": "2026.11.2",
   "name": { "de": "Beiträge", "en": "Membership fees" },
   "image": "codeberg.org/oerm/vereinos-beitraege",
   "ingress": { "port": 8080, "path": "/" },
-  "permissions": ["core.departments.read", "core.register.read"],
+  "permissions": ["core.departments.read", "core.memberships.read", "core.register.read"],
   "provides": {
     "rights": ["beitraege.lesen", "beitraege.verwalten", "beitraege.einziehen", "beitraege.einrichten"],
     "right_names": {

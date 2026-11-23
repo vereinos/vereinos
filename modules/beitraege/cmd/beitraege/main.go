@@ -1,5 +1,6 @@
 // Command beitraege is the membership fee module of VereinOS: fee rates,
-// reductions and payers of the members, signed in over the core.
+// reductions, payers, charges and payments of the members, signed in over
+// the core.
 package main
 
 import (
@@ -88,6 +89,33 @@ func coreClient() *http.Client {
 	}
 }
 
+// purgeEvery is how often charges past their retention are purged.
+const purgeEvery = 24 * time.Hour
+
+// purger deletes charges and payments past retain_until (*store.Store).
+type purger interface {
+	PurgeCharges(ctx context.Context) (store.Purged, error)
+}
+
+// purgeCharges purges at once and at every tick until ctx ends. Only the
+// numbers go to the log.
+func purgeCharges(ctx context.Context, p purger, log *slog.Logger, tick <-chan time.Time) {
+	for {
+		n, err := p.PurgeCharges(ctx)
+		switch {
+		case err != nil && ctx.Err() == nil:
+			log.Error("beitraege: purging charges failed", "err", err)
+		case n.Keys > 0 || n.Holds > 0:
+			log.Info("beitraege: charges purged", "keys", n.Keys, "charges", n.Charges, "payments", n.Payments, "holds", n.Holds)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick:
+		}
+	}
+}
+
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	slog.SetDefault(log)
@@ -148,6 +176,9 @@ func run(log *slog.Logger) error {
 	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
+	tick := time.NewTicker(purgeEvery)
+	defer tick.Stop()
+	go purgeCharges(ctx, st, log, tick.C)
 	log.Info("beitraege: listening", "addr", ln.Addr().String(), "version", cfg.version)
 
 	select {
