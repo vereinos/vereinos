@@ -121,11 +121,14 @@ type Collection struct {
 	CreditorIBAN   string `json:"creditor_iban"`
 	// FileHash is the start of the SHA-256 of the file, to compare with
 	// the upload confirmation of the bank (FileHashHint).
-	FileHash     string           `json:"file_sha256_prefix"`
-	FileHashHint string           `json:"file_sha256_hint"`
-	CreatedAt    string           `json:"created_at"`
-	StateAt      string           `json:"state_at"`
-	Items        []CollectionItem `json:"items,omitempty"`
+	FileHash     string `json:"file_sha256_prefix"`
+	FileHashHint string `json:"file_sha256_hint"`
+	CreatedAt    string `json:"created_at"`
+	StateAt      string `json:"state_at"`
+	// BookedCents is the sum of the DEBIT payments of the collection; only
+	// a single collection has it.
+	BookedCents *int64           `json:"booked_cents,omitempty"`
+	Items       []CollectionItem `json:"items,omitempty"`
 }
 
 // CollectionItem is the transaction of one mandate in a collection.
@@ -723,6 +726,11 @@ func collection(ctx context.Context, q querier, id string) (Collection, error) {
 	if err != nil {
 		return Collection{}, fmt.Errorf("store: collection: %w", err)
 	}
+	booked, err := bookedCents(ctx, q, id)
+	if err != nil {
+		return Collection{}, err
+	}
+	c.BookedCents = &booked
 	rows, err := q.QueryContext(ctx, `SELECT id, mandate_reference, iban_last4, amount_cents FROM collection_items
 		WHERE collection_id = ? ORDER BY mandate_reference, id`, id)
 	if err != nil {
@@ -746,29 +754,50 @@ func collection(ctx context.Context, q querier, id string) (Collection, error) {
 var collectionStates = map[string]bool{CollectionCreated: true, CollectionSubmitted: true, CollectionBooked: true,
 	CollectionDiscarded: true, CollectionRejected: true}
 
+// collectionTransitions are the changes of state SetCollectionState makes.
+var collectionTransitions = map[string]map[string]bool{
+	CollectionCreated:   {CollectionSubmitted: true, CollectionDiscarded: true},
+	CollectionSubmitted: {CollectionBooked: true, CollectionRejected: true},
+}
+
 // SetCollectionState moves the collection id to the state to, by sub,
-// and writes STATE_CHANGED <OLD>_<NEW>. B3a-1 knows CREATED → SUBMITTED
-// (sent to the bank, no download after) and CREATED → DISCARDED (its
-// charges are open again); anything else is ErrInvalidTransition.
-func (s *Store) SetCollectionState(ctx context.Context, id, to, sub string) (Collection, error) {
+// and writes STATE_CHANGED <OLD>_<NEW>: CREATED → SUBMITTED (sent to the
+// bank, no download after) or DISCARDED (its charges are open again),
+// SUBMITTED → BOOKED (book, from the day of collection on: ErrNotDue) or
+// REJECTED (only with statementChecked; its charges are open again).
+// A collection already in the state to is returned unchanged; anything
+// else is ErrInvalidTransition.
+func (s *Store) SetCollectionState(ctx context.Context, id, to string, statementChecked bool, sub string) (Collection, error) {
 	if !collectionStates[to] {
 		return Collection{}, invalid("to")
+	}
+	if to == CollectionRejected && !statementChecked {
+		return Collection{}, invalid("statement_checked")
 	}
 	var out Collection
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		if err := s.checkRestore(ctx, tx); err != nil {
 			return err
 		}
-		var from string
-		err := tx.QueryRowContext(ctx, `SELECT state FROM collections WHERE id = ?`, id).Scan(&from)
+		var from, date, createdAt string
+		err := tx.QueryRowContext(ctx, `SELECT state, collection_date, created_at FROM collections WHERE id = ?`, id).Scan(&from, &date, &createdAt)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return fmt.Errorf("store: collection: %w", err)
 		}
-		if from != CollectionCreated || (to != CollectionSubmitted && to != CollectionDiscarded) {
+		if from == to && to != CollectionCreated {
+			out, err = collection(ctx, tx, id)
+			return err
+		}
+		if !collectionTransitions[from][to] {
 			return ErrInvalidTransition
+		}
+		if to == CollectionBooked {
+			if err := s.book(ctx, tx, id, date, createdAt, sub); err != nil {
+				return err
+			}
 		}
 		_, err = tx.ExecContext(ctx, `UPDATE collections SET state = ?, state_by_sub = ?, state_at = ? WHERE id = ?`, to, sub, formatTime(s.now()), id)
 		if err != nil {
@@ -866,7 +895,8 @@ func fileItems(ctx context.Context, q querier, id string) ([]fileItem, error) {
 }
 
 // checkNotInCollection is ErrChargeInCollection while the charge id is
-// in a collection CREATED or SUBMITTED.
+// in a collection CREATED or SUBMITTED. A charge booked can be cancelled:
+// its DEBIT stays and becomes credit.
 func checkNotInCollection(ctx context.Context, q querier, id string) error {
 	in, err := exists(ctx, q, `SELECT 1 FROM collection_item_charges ic JOIN collection_items i ON i.id = ic.item_id
 		JOIN collections c ON c.id = i.collection_id WHERE ic.charge_id = ? AND c.state IN ('CREATED', 'SUBMITTED') LIMIT 1`, id)

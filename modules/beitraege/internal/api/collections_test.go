@@ -97,6 +97,18 @@ func collectionRoleCases() []roleCase {
 		{"POST", "/api/collections/{id}/state", func(e *env, admin *http.Cookie) (string, any) {
 			return "/api/collections/" + created(e, admin).ID + "/state", map[string]any{"to": "SUBMITTED"}
 		}, 200},
+		{"POST", "/api/collections/{id}/state", func(e *env, admin *http.Cookie) (string, any) {
+			c := created(e, admin)
+			mustStatus(e.t, e.do(admin, "POST", "/api/collections/"+c.ID+"/state", map[string]any{"to": "SUBMITTED"}), http.StatusOK)
+			return "/api/collections/" + c.ID + "/state", map[string]any{"to": "REJECTED", "statement_checked": true}
+		}, 200},
+		// Before its day a collection cannot be booked: 409 after every
+		// check of session, origin and right.
+		{"POST", "/api/collections/{id}/state", func(e *env, admin *http.Cookie) (string, any) {
+			c := created(e, admin)
+			mustStatus(e.t, e.do(admin, "POST", "/api/collections/"+c.ID+"/state", map[string]any{"to": "SUBMITTED"}), http.StatusOK)
+			return "/api/collections/" + c.ID + "/state", map[string]any{"to": "BOOKED"}
+		}, 409},
 		// Without a restore marker there is nothing to confirm: 400 after
 		// every check of session, origin and right.
 		{"POST", "/api/collections/restore-ack", func(*env, *http.Cookie) (string, any) {
@@ -291,14 +303,14 @@ func TestCollectionKeyChanged(t *testing.T) {
 }
 
 // TestCollectionStates: CREATED → SUBMITTED and CREATED → DISCARDED,
-// each with STATE_CHANGED; every other change is invalid_transition;
-// discarded charges are open again, charges in a collection cannot be
-// cancelled.
+// each with STATE_CHANGED; the same state again is 200 without a row,
+// every other change is invalid_transition; discarded charges are open
+// again, charges in a collection cannot be cancelled.
 func TestCollectionStates(t *testing.T) {
 	e, kasse := collectionEnv(t, "")
 	c := e.newCollection(kasse)
 	state := func(id, to string) *httptest.ResponseRecorder {
-		return e.do(kasse, "POST", "/api/collections/"+id+"/state", map[string]any{"to": to})
+		return e.do(kasse, "POST", "/api/collections/"+id+"/state", map[string]any{"to": to, "statement_checked": true})
 	}
 	wantError(t, e.do(kasse, "POST", "/api/charges/"+e.current(kasse, anna, "2027").ID+"/cancel", map[string]any{}), http.StatusConflict, "charge_in_collection")
 	wantError(t, e.do(kasse, "POST", "/api/charges/"+e.current(kasse, ben, "2027").ID+"/correct", map[string]any{"amount_cents": 1}),
@@ -314,9 +326,10 @@ func TestCollectionStates(t *testing.T) {
 	if got := decodeBody[store.Collection](t, w); got.State != "DISCARDED" {
 		t.Fatalf("state %s", got.State)
 	}
-	for _, to := range []string{"SUBMITTED", "DISCARDED", "BOOKED", "REJECTED", "CREATED"} {
+	for _, to := range []string{"SUBMITTED", "BOOKED", "REJECTED", "CREATED"} {
 		wantError(t, state(c.ID, to), http.StatusConflict, "invalid_transition")
 	}
+	mustStatus(t, state(c.ID, "DISCARDED"), http.StatusOK)
 	// The charges are open again.
 	mustStatus(t, e.do(kasse, "POST", "/api/charges/"+e.current(kasse, anna, "2027").ID+"/cancel", map[string]any{}), http.StatusCreated)
 	c2 := e.newCollection(kasse)
@@ -324,9 +337,10 @@ func TestCollectionStates(t *testing.T) {
 		t.Fatalf("second %+v", c2)
 	}
 	mustStatus(t, state(c2.ID, "SUBMITTED"), http.StatusOK)
-	for _, to := range []string{"SUBMITTED", "DISCARDED", "CREATED"} {
+	for _, to := range []string{"DISCARDED", "CREATED"} {
 		wantError(t, state(c2.ID, to), http.StatusConflict, "invalid_transition")
 	}
+	mustStatus(t, state(c2.ID, "SUBMITTED"), http.StatusOK)
 	if e.auditRows("STATE_CHANGED", "CREATED_DISCARDED") != 1 || e.auditRows("STATE_CHANGED", "CREATED_SUBMITTED") != 1 ||
 		e.auditRows("STATE_CHANGED", "CREATED") != 2 {
 		t.Fatal("STATE_CHANGED rows")
@@ -516,5 +530,81 @@ func TestCollectionExport(t *testing.T) {
 	e.exec(`SELECT 1`)
 	if err := e.db.QueryRow(`SELECT count(*) FROM collections WHERE created_by_sub IS NOT NULL OR state_by_sub IS NOT NULL`).Scan(&subs); err != nil || subs != 0 {
 		t.Fatalf("subs %d %v", subs, err)
+	}
+}
+
+// TestCollectionBooking: BOOKED from the day of collection on, with
+// booked_cents in the detail; REJECTED only with statement_checked:
+// true. Neither logs personal data, amounts or identifiers.
+func TestCollectionBooking(t *testing.T) {
+	e, kasse, now := collectionEnvClock(t, "")
+	c := e.newCollection(kasse)
+	target := "/api/collections/" + c.ID + "/state"
+	mustStatus(t, e.do(kasse, "POST", target, map[string]any{"to": "SUBMITTED"}), http.StatusOK)
+	wantError(t, e.do(kasse, "POST", target, map[string]any{"to": "BOOKED"}), http.StatusConflict, "not_due")
+	*now = time.Date(2027, 3, 3, 7, 0, 0, 0, time.UTC)
+	for range 2 {
+		w := e.do(kasse, "POST", target, map[string]any{"to": "BOOKED"})
+		mustStatus(t, w, http.StatusOK)
+		if got := decodeBody[store.Collection](t, w); got.State != "BOOKED" {
+			t.Fatalf("state %s", got.State)
+		}
+	}
+	got := decodeBody[store.Collection](t, e.do(kasse, "GET", "/api/collections/"+c.ID, nil))
+	if got.BookedCents == nil || *got.BookedCents != 48000 || got.State != "BOOKED" {
+		t.Fatalf("detail %+v", got)
+	}
+	if list := decodeBody[[]store.Collection](t, e.do(kasse, "GET", "/api/collections", nil)); list[0].BookedCents != nil {
+		t.Fatalf("list %+v", list)
+	}
+	if e.auditRows("STATE_CHANGED", "SUBMITTED_BOOKED") != 1 {
+		t.Fatal("STATE_CHANGED SUBMITTED_BOOKED")
+	}
+	wantError(t, e.do(kasse, "POST", target, map[string]any{"to": "REJECTED", "statement_checked": true}), http.StatusConflict, "invalid_transition")
+	// The charges are paid: their detail lists the DEBIT.
+	detail := decodeBody[store.ChargeDetail](t, e.do(kasse, "GET", "/api/charges/"+e.current(kasse, anna, "2027").ID, nil))
+	if len(detail.Payments) != 1 || detail.Payments[0].Method != "DEBIT" || detail.Payments[0].CollectionItemID == nil {
+		t.Fatalf("payments %+v", detail.Payments)
+	}
+	wantError(t, e.do(kasse, "POST", "/api/payments", map[string]any{"charge_id": detail.ID, "amount_cents": 100, "paid_on": "2027-03-03",
+		"method": "DEBIT"}), http.StatusBadRequest, "invalid")
+	ex, _ := e.memberExport(anna)
+	if len(ex.Payments) != 1 || ex.Payments[0].Method != "DEBIT" {
+		t.Fatalf("member export %+v", ex.Payments)
+	}
+
+	r, rk, _ := collectionEnvClock(t, "")
+	rc := r.newCollection(rk)
+	rTarget := "/api/collections/" + rc.ID + "/state"
+	mustStatus(t, r.do(rk, "POST", rTarget, map[string]any{"to": "SUBMITTED"}), http.StatusOK)
+	for _, body := range []map[string]any{{"to": "REJECTED"}, {"to": "REJECTED", "statement_checked": false}, {"to": "REJECTED", "statement_checked": "ja"}} {
+		wantError(t, r.do(rk, "POST", rTarget, body), http.StatusBadRequest, "invalid")
+	}
+	for range 2 {
+		mustStatus(t, r.do(rk, "POST", rTarget, map[string]any{"to": "REJECTED", "statement_checked": true}), http.StatusOK)
+	}
+	if r.auditRows("STATE_CHANGED", "SUBMITTED_REJECTED") != 1 {
+		t.Fatal("STATE_CHANGED SUBMITTED_REJECTED")
+	}
+	if pv := r.collectionPreview(rk, ""); pv.NbOfTxs != 3 || pv.CtrlSumCents != 48000 {
+		t.Fatalf("open again %+v", pv)
+	}
+
+	logs := e.logs.String() + r.logs.String()
+	if !strings.Contains(logs, `"state":"BOOKED"`) || !strings.Contains(logs, `"state":"REJECTED"`) {
+		t.Fatalf("expected lines missing:\n%s", logs)
+	}
+	secrets := []string{c.ID, rc.ID, "Hildegard", "Kontoinhaberin", "VFL-", anna, ben, cleo, dora, "sub-kasse", "48000", "24000", "12000", "480.00",
+		creditorDE, "2027-03-03"}
+	for _, iban := range []string{ibanDE, ibanAT, "DE02120300000000202051"} {
+		secrets = append(secrets, iban, iban[4:], iban[:12], iban[len(iban)-4:])
+	}
+	for _, it := range c.Items {
+		secrets = append(secrets, it.ID, it.MandateReference)
+	}
+	for _, sec := range secrets {
+		if strings.Contains(logs, sec) {
+			t.Errorf("log holds %q", sec)
+		}
 	}
 }

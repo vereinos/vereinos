@@ -16,7 +16,7 @@ type collectionStore interface {
 	Collections(ctx context.Context) ([]store.Collection, error)
 	Collection(ctx context.Context, id string) (store.Collection, error)
 	CollectionFile(ctx context.Context, id, sub string) (string, []byte, error)
-	SetCollectionState(ctx context.Context, id, to, sub string) (store.Collection, error)
+	SetCollectionState(ctx context.Context, id, to string, statementChecked bool, sub string) (store.Collection, error)
 	Restore(ctx context.Context) (store.RestoreStatus, error)
 	AckRestore(ctx context.Context, restoredAt, sub string) (store.RestoreStatus, error)
 }
@@ -115,10 +115,12 @@ func (s *server) collectionFile(w http.ResponseWriter, r *http.Request, sess *se
 	_, _ = w.Write(file)
 }
 
-// collectionState is POST /api/collections/{id}/state {to}.
+// collectionState is POST /api/collections/{id}/state {to,
+// statement_checked?}; REJECTED needs statement_checked: true.
 func (s *server) collectionState(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	var in struct {
-		To *string `json:"to"`
+		To               *string `json:"to"`
+		StatementChecked bool    `json:"statement_checked"`
 	}
 	if err := decode(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -128,11 +130,12 @@ func (s *server) collectionState(w http.ResponseWriter, r *http.Request, sess *s
 		s.fail(w, r, store.ErrInvalid)
 		return
 	}
-	out, err := s.Store.SetCollectionState(r.Context(), r.PathValue("id"), *in.To, sess.Sub)
+	out, err := s.Store.SetCollectionState(r.Context(), r.PathValue("id"), *in.To, in.StatementChecked, sess.Sub)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	s.log.InfoContext(r.Context(), "collection state", "state", out.State, "transactions", out.NbOfTxs)
 	writeJSON(w, http.StatusOK, out)
 }
 
