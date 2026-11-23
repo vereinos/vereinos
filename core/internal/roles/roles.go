@@ -449,6 +449,8 @@ func (s *Service) GuestHosts(ctx context.Context, guestID string) ([]string, err
 
 var _ access.ModuleViewer = (*Service)(nil)
 
+var _ access.Scoper = (*Service)(nil)
+
 // CreateRole stores a new role. Every right must be in the catalog and,
 // unless by is admin, held by by. The rights check comes before the check
 // for an existing id, so an actor who may not create the role does not

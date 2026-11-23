@@ -2,6 +2,8 @@ package calendar
 
 import (
 	"context"
+	"encoding/json"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -386,6 +388,87 @@ func TestManageEditable(t *testing.T) {
 		for src, want := range tc.want {
 			if v, ok := got[src]; !ok || v != want {
 				t.Errorf("%s: editable %s = %v, want %v (%s)", tc.account, src, v, want, r.raw)
+			}
+		}
+	}
+}
+
+// countRights counts the questions for each right.
+type countRights struct {
+	rightsMap
+	asked map[access.Right]int
+}
+
+func (c *countRights) HasRight(ctx context.Context, id string, right access.Right) (bool, error) {
+	c.asked[right]++
+	return c.rightsMap.HasRight(ctx, id, right)
+}
+
+// An event for one account is editable in the list only with
+// access.AccountsRead as well, which is asked at most once per request and
+// only if the list holds such an event.
+func TestManageEditablePersonal(t *testing.T) {
+	e := newEnv(t)
+	author := e.manager(true)
+	mgr := e.manager(false)
+	e.create(author, map[string]any{"title": map[string]any{"de": "Alle"}})
+	e.create(author, map[string]any{"title": map[string]any{"de": "Persönlich"}, "to": map[string]any{"account": mgr}})
+	e.create(author, map[string]any{"title": map[string]any{"de": "Auch persönlich"}, "to": map[string]any{"account": mgr},
+		"start": "2026-10-28T18:00:00+01:00", "end": "2026-10-28T19:00:00+01:00"})
+	counter := &countRights{rightsMap: e.rights, asked: map[access.Right]int{}}
+	e.s.rights = counter
+	list := func(from, to string) map[string]bool {
+		t.Helper()
+		clear(counter.asked)
+		r := serve(t, e.handler(), "GET", Prefix+"?from="+from+"&to="+to, mgr, nil)
+		events, _ := r.body["events"].([]any)
+		got := map[string]bool{}
+		for _, ev := range events {
+			m := ev.(map[string]any)
+			got[m["title"].(map[string]any)["de"].(string)] = m["editable"] == true
+		}
+		return got
+	}
+	for _, tc := range []struct {
+		name     string
+		accounts bool
+		want     map[string]bool
+	}{
+		{"without accounts read", false, map[string]bool{"Alle": true, "Persönlich": false, "Auch persönlich": false}},
+		{"with accounts read", true, map[string]bool{"Alle": true, "Persönlich": true, "Auch persönlich": true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e.rights[mgr] = []access.Right{access.CalendarManage}
+			if tc.accounts {
+				e.rights[mgr] = append(e.rights[mgr], access.AccountsRead)
+			}
+			got := list("2026-10-25", "2026-11-01")
+			if !maps.Equal(got, tc.want) {
+				t.Fatalf("editable = %v, want %v", got, tc.want)
+			}
+			if n := counter.asked[access.AccountsRead]; n != 1 {
+				t.Fatalf("asked for accounts read %d times", n)
+			}
+		})
+	}
+	// Only the event for everybody in the window: no question.
+	e.exec(`DELETE FROM calendar_events WHERE audience = 'account'`)
+	if got := list("2026-10-25", "2026-11-01"); !maps.Equal(got, map[string]bool{"Alle": true}) || counter.asked[access.AccountsRead] != 0 {
+		t.Fatalf("editable = %v, asked %d times", got, counter.asked[access.AccountsRead])
+	}
+}
+
+// The audience stays in the core: the JSON of an event never names it.
+func TestEventJSONHidesAudience(t *testing.T) {
+	for _, to := range []Recipient{{AccountID: "acc-4711"}, {Role: "vorstand-geheim"}, {All: true}} {
+		e := Event{ID: "x", Source: CoreSource, Title: map[string]string{"de": "T"}, To: to}
+		b, err := json.Marshal(toEventJSON(e))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, secret := range []string{"acc-4711", "vorstand-geheim", "audience", `"to"`, "account", "role"} {
+			if strings.Contains(string(b), secret) {
+				t.Errorf("%s holds %q", b, secret)
 			}
 		}
 	}

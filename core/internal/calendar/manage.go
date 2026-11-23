@@ -29,12 +29,6 @@ const (
 // idPattern is the form of an event ID (newID).
 var idPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
 
-// CoreEvent is an event of CoreSource with its audience.
-type CoreEvent struct {
-	Event
-	To Recipient
-}
-
 // newKey returns a random key for an event of CoreSource: it holds no
 // personal data.
 func newKey() string {
@@ -173,26 +167,15 @@ func coreKey(ctx context.Context, tx *sql.Tx, id string, personal bool) (string,
 
 // CoreEventByID returns the event of CoreSource with id, ErrNotFound if
 // there is none.
-func (s *Service) CoreEventByID(ctx context.Context, id string) (CoreEvent, error) {
+func (s *Service) CoreEventByID(ctx context.Context, id string) (Event, error) {
 	events, err := s.query(ctx, selectEvent+` WHERE e.id = ? AND e.source = ?`, id, CoreSource)
 	if err != nil {
-		return CoreEvent{}, err
+		return Event{}, err
 	}
 	if len(events) == 0 {
-		return CoreEvent{}, ErrNotFound
+		return Event{}, ErrNotFound
 	}
-	out := CoreEvent{Event: events[0]}
-	var audience string
-	var accountID, roleID sql.NullString
-	if err := s.db.QueryRowContext(ctx, `SELECT audience, account_id, role_id FROM calendar_events WHERE id = ?`, id).
-		Scan(&audience, &accountID, &roleID); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return CoreEvent{}, ErrNotFound
-		}
-		return CoreEvent{}, fmt.Errorf("calendar: club event: %w", err)
-	}
-	out.To = Recipient{AccountID: accountID.String, Role: roleID.String, All: audience == "all"}
-	return out, nil
+	return events[0], nil
 }
 
 // manageRequest is the body of POST EventsPrefix and PUT EventsPrefix/{id}:
@@ -281,7 +264,7 @@ func (h *Handler) getEvent(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	out := toEventJSON(e.Event)
+	out := toEventJSON(e)
 	out.To = &toJSON{Account: e.To.AccountID, Role: e.To.Role, All: e.To.All}
 	out.Editable = true
 	writeJSON(w, http.StatusOK, out)

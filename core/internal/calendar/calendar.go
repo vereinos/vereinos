@@ -220,6 +220,9 @@ type Event struct {
 	// StartDate and EndDate (exclusive) of an all-day event.
 	StartDate, EndDate string
 	UpdatedAt          time.Time
+	// To is the audience. It stays in the core: eventJSON, the iCal feed
+	// and the exports never carry it.
+	To Recipient
 }
 
 // check validates in and returns the invalid fields.
@@ -549,7 +552,8 @@ func dayWindow(from, to time.Time, loc *time.Location) window {
 }
 
 const selectEvent = `SELECT e.id, e.source, e.title, e.text, e.location, e.url, e.all_day,
-	coalesce(e.starts_at, ''), coalesce(e.ends_at, ''), coalesce(e.start_date, ''), coalesce(e.end_date, ''), e.updated_at
+	coalesce(e.starts_at, ''), coalesce(e.ends_at, ''), coalesce(e.start_date, ''), coalesce(e.end_date, ''), e.updated_at,
+	e.audience, coalesce(e.account_id, ''), coalesce(e.role_id, '')
 	FROM calendar_events e`
 
 // visibleWhere limits a query to what an active account may see: sources
@@ -634,13 +638,15 @@ func (s *Service) query(ctx context.Context, q string, args ...any) ([]Event, er
 	out := []Event{}
 	for rows.Next() {
 		var e Event
-		var title, startsAt, endsAt, updated string
+		var title, startsAt, endsAt, updated, audience string
 		var text sql.NullString
 		var allDay int
-		if err := rows.Scan(&e.ID, &e.Source, &title, &text, &e.Location, &e.URL, &allDay, &startsAt, &endsAt, &e.StartDate, &e.EndDate, &updated); err != nil {
+		if err := rows.Scan(&e.ID, &e.Source, &title, &text, &e.Location, &e.URL, &allDay, &startsAt, &endsAt, &e.StartDate, &e.EndDate, &updated,
+			&audience, &e.To.AccountID, &e.To.Role); err != nil {
 			return nil, fmt.Errorf("calendar: list: %w", err)
 		}
 		e.AllDay = allDay == 1
+		e.To.All = audience == "all"
 		if err := json.Unmarshal([]byte(title), &e.Title); err != nil {
 			return nil, fmt.Errorf("calendar: event %s: title: %w", e.ID, err)
 		}

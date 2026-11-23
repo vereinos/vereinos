@@ -22,7 +22,7 @@ Guests do not see club events.
 
 ## Changing and deleting {#aendern}
 
-Club events show **Change** and **Delete** for you. Deleting asks first. A deleted event disappears from the calendar at once; in your calendar app it may take a while until it is gone there too. Events of modules are changed in the module.
+Club events show **Change** and **Delete** for you. Deleting asks first. For an event for a single person, **Change** and **Delete** appear only if you also hold the right **See accounts**. A deleted event disappears from the calendar at once; in your calendar app it may take a while until it is gone there too. Events of modules are changed in the module.
 
 ## Calendar subscription {#abo}
 

@@ -210,6 +210,11 @@ type ModuleViewer interface {
 	GuestHosts(ctx context.Context, guestID string) ([]string, error)
 }
 
+// Scoper tells where an account holds a right (roles.Service).
+type Scoper interface {
+	Scope(ctx context.Context, principalID string, right Right) (Scope, error)
+}
+
 // Module is what ModuleVisible and GuestRights need to know of a module.
 type Module struct {
 	ID string
