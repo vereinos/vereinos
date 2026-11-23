@@ -1,10 +1,12 @@
-// Package coredir reads the departments and the member register of the
-// core over the back channel (sdk/kern-erreichen.md): GET
-// /api/v1/module/departments (core.departments.read) and
-// /api/v1/module/register (core.register.read), with HTTP Basic of the
-// module's client, ETag per page and the pages of the register over next.
-// It keeps only the IDs of the fee types and the member pseudonyms, in
-// memory; names from the register are dropped while decoding.
+// Package coredir reads the departments, the member register and the
+// memberships of the core over the back channel (sdk/kern-erreichen.md):
+// GET /api/v1/module/departments (core.departments.read),
+// /api/v1/module/register (core.register.read) and
+// /api/v1/module/memberships (core.memberships.read), with HTTP Basic of
+// the module's client and the pages over next. It keeps only the IDs of
+// the fee types and the member pseudonyms, in memory, with the ETag per
+// page; names from the register are dropped while decoding, memberships
+// are not kept at all.
 package coredir
 
 import (
@@ -15,6 +17,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -169,50 +172,163 @@ func (c *Client) refresh(ctx context.Context, l *list) error {
 }
 
 func (c *Client) fetch(ctx context.Context, l *list, cursor string, old *page) (page, error) {
-	target := strings.TrimRight(c.cfg.CoreURL, "/") + l.path
-	if cursor != "" {
-		target += "?cursor=" + url.QueryEscape(cursor)
+	etag := ""
+	if old != nil {
+		etag = old.etag
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	body, newTag, notModified, err := c.get(ctx, l.path, cursor, etag)
 	if err != nil {
-		return page{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return page{}, err
 	}
-	req.SetBasicAuth(c.cfg.ClientID, c.cfg.ClientSecret)
-	req.Header.Set("Accept", "application/json")
-	if old != nil && old.etag != "" {
-		req.Header.Set("If-None-Match", old.etag)
-	}
-	resp, err := c.cfg.Client.Do(req)
-	if err != nil {
-		// Without the URL: a cursor of the register may be derived from a
-		// pseudonym, and errors reach the log.
-		var ue *url.Error
-		if errors.As(err, &ue) {
-			err = ue.Err
-		}
-		return page{}, fmt.Errorf("%w: %s: %w", ErrUnavailable, l.path, err)
-	}
-	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode == http.StatusNotModified && old != nil:
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBody))
+	if notModified && old != nil {
 		return *old, nil
-	case resp.StatusCode != http.StatusOK:
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBody))
-		return page{}, fmt.Errorf("%w: %s answered %d", ErrUnavailable, l.path, resp.StatusCode)
-	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
-	if err != nil {
-		return page{}, fmt.Errorf("%w: %w", ErrUnavailable, err)
-	}
-	if len(body) > maxBody {
-		return page{}, fmt.Errorf("%w: %s answer too large", ErrUnavailable, l.path)
 	}
 	ids, next, err := l.decode(body)
 	if err != nil {
 		return page{}, fmt.Errorf("%w: %s: %w", ErrUnavailable, l.path, err)
 	}
-	return page{cursor: cursor, etag: resp.Header.Get("ETag"), next: next, ids: ids}, nil
+	return page{cursor: cursor, etag: newTag, next: next, ids: ids}, nil
+}
+
+// get asks the core for one page of path, with If-None-Match etag if it
+// is not empty. notModified is a 304 to it.
+func (c *Client) get(ctx context.Context, path, cursor, etag string) (body []byte, newTag string, notModified bool, err error) {
+	target := strings.TrimRight(c.cfg.CoreURL, "/") + path
+	if cursor != "" {
+		target += "?cursor=" + url.QueryEscape(cursor)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, "", false, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	req.SetBasicAuth(c.cfg.ClientID, c.cfg.ClientSecret)
+	req.Header.Set("Accept", "application/json")
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
+	resp, err := c.cfg.Client.Do(req)
+	if err != nil {
+		// Without the URL: a cursor may be derived from a pseudonym, and
+		// errors reach the log.
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err
+		}
+		return nil, "", false, fmt.Errorf("%w: %s: %w", ErrUnavailable, path, err)
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusNotModified && etag != "":
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBody))
+		return nil, etag, true, nil
+	case resp.StatusCode != http.StatusOK:
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBody))
+		return nil, "", false, fmt.Errorf("%w: %s answered %d", ErrUnavailable, path, resp.StatusCode)
+	}
+	body, err = io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	if err != nil {
+		return nil, "", false, fmt.Errorf("%w: %w", ErrUnavailable, err)
+	}
+	if len(body) > maxBody {
+		return nil, "", false, fmt.Errorf("%w: %s answer too large", ErrUnavailable, path)
+	}
+	return body, resp.Header.Get("ETag"), false, nil
+}
+
+// RegisterMembers returns the pseudonyms of the register, fetched now
+// (with the ETag of each page from last time).
+func (c *Client) RegisterMembers(ctx context.Context) (map[string]bool, error) {
+	l := &c.members
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if err := c.refresh(ctx, l); err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(l.ids))
+	for id := range l.ids {
+		out[id] = true
+	}
+	return out, nil
+}
+
+// Membership is a membership of a member in a department
+// (vos-memberships.v1). FeeTypeID and EndedOn are nil without one.
+type Membership struct {
+	Member       string  `json:"member"`
+	DepartmentID string  `json:"department_id"`
+	FeeTypeID    *string `json:"fee_type_id"`
+	StartedOn    string  `json:"started_on"`
+	EndedOn      *string `json:"ended_on"`
+}
+
+// membershipsPath is GET /api/v1/module/memberships
+// (core.memberships.read).
+const membershipsPath = "/api/v1/module/memberships"
+
+// Memberships reads every page of the memberships, fresh for each charge
+// run. Unlike the register they are not kept between calls: the
+// pseudonyms with their dates live only while the run needs them (record
+// memberships_read), so there is no ETag to send.
+func (c *Client) Memberships(ctx context.Context) ([]Membership, error) {
+	var out []Membership
+	cursor := ""
+	for i := 0; ; i++ {
+		if i == maxPages {
+			return nil, fmt.Errorf("%w: more than %d pages", ErrUnavailable, maxPages)
+		}
+		body, _, _, err := c.get(ctx, membershipsPath, cursor, "")
+		if err != nil {
+			return nil, err
+		}
+		page, next, err := decodeMemberships(body)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s: %w", ErrUnavailable, membershipsPath, err)
+		}
+		out = append(out, page...)
+		if next == "" {
+			return out, nil
+		}
+		cursor = next
+	}
+}
+
+var pseudonym = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
+func validDay(s string) bool {
+	t, err := time.Parse(time.DateOnly, s)
+	return err == nil && t.Format(time.DateOnly) == s
+}
+
+// decodeMemberships reads a page of vos-memberships.v1 and checks the
+// form of every entry.
+func decodeMemberships(body []byte) ([]Membership, string, error) {
+	var doc struct {
+		Memberships *[]Membership `json:"memberships"`
+		Next        *string       `json:"next"`
+	}
+	if err := json.Unmarshal(body, &doc); err != nil {
+		return nil, "", errors.New("not JSON of vos-memberships.v1")
+	}
+	if doc.Memberships == nil {
+		return nil, "", errors.New("no memberships")
+	}
+	for _, m := range *doc.Memberships {
+		switch {
+		case !pseudonym.MatchString(m.Member):
+			return nil, "", errors.New("membership without pseudonym")
+		case m.DepartmentID == "" || len(m.DepartmentID) > 64:
+			return nil, "", errors.New("membership without department")
+		case m.FeeTypeID != nil && (*m.FeeTypeID == "" || len(*m.FeeTypeID) > 64):
+			return nil, "", errors.New("membership with an empty fee type")
+		case !validDay(m.StartedOn) || (m.EndedOn != nil && !validDay(*m.EndedOn)):
+			return nil, "", errors.New("membership with an invalid day")
+		}
+	}
+	next := ""
+	if doc.Next != nil {
+		next = *doc.Next
+	}
+	return *doc.Memberships, next, nil
 }
 
 func decodeFeeTypes(body []byte) ([]string, string, error) {

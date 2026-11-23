@@ -1,7 +1,7 @@
 // Package store keeps the fee data of the module in SQLite
 // (modernc.org/sqlite, without cgo): settings, fee rates, reductions,
-// reductions per member and payers. Members are pseudonyms of the core
-// (docs/konzept-beitraege.md, section 4).
+// reductions per member, payers, charges and payments. Members are
+// pseudonyms of the core (docs/konzept-beitraege.md, section 4).
 package store
 
 import (
@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	_ "modernc.org/sqlite" // registers the cgo-free "sqlite" driver
 )
@@ -38,6 +39,28 @@ var (
 	ErrPayerChain = errors.New("store: payer chain")
 	// ErrUnknownReduction means the reduction of a member does not exist.
 	ErrUnknownReduction = errors.New("store: unknown reduction")
+	// ErrPreviewChanged means a charge run would not create what its
+	// preview showed.
+	ErrPreviewChanged = errors.New("store: preview changed")
+	// ErrPseudonymsUnresolved means too many members with charges are
+	// unknown to the core (checkResolvable).
+	ErrPseudonymsUnresolved = errors.New("store: pseudonyms unresolved")
+	// ErrUnknownCharge means a charge named in a request does not exist.
+	ErrUnknownCharge = errors.New("store: unknown charge")
+	// ErrAlreadyCancelled means the charge has a cancellation.
+	ErrAlreadyCancelled = errors.New("store: already cancelled")
+	// ErrIsCancellation means the charge is itself a cancellation.
+	ErrIsCancellation = errors.New("store: is a cancellation")
+	// ErrNotLatest means only the highest revision not cancelled can be
+	// corrected.
+	ErrNotLatest = errors.New("store: not the latest revision")
+	// ErrMemberHeld means the member was erased and is held for the
+	// retention of their charges.
+	ErrMemberHeld = errors.New("store: member held")
+	// ErrInsufficient means there is less credit or less open than asked.
+	ErrInsufficient = errors.New("store: insufficient")
+	// ErrDifferentMembers means an offset between charges of two members.
+	ErrDifferentMembers = errors.New("store: different members")
 	// ErrSchemaTooNew means a newer version of the module migrated the
 	// database.
 	ErrSchemaTooNew = errors.New("store: database schema is newer than this program")
@@ -62,21 +85,39 @@ const maxOpenConns = 2
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
+// DefaultZone is the time zone of the club when Options.Location is nil
+// (as calendar.DefaultZone in the core).
+const DefaultZone = "Europe/Berlin"
+
 // Options are for tests; zero values take the defaults.
 type Options struct {
 	NewID func() string
+	// Now is the clock; nil is time.Now.
+	Now func() time.Time
+	// Location is the time zone of the club; "today" counts there (the
+	// day of an offset, the latest paid_on). Nil takes DefaultZone.
+	Location *time.Location
 }
 
 // Store is the database of the module.
 type Store struct {
 	db    *sql.DB
 	newID func() string
+	now   func() time.Time
+	loc   *time.Location
 }
 
 // Open opens or creates the database at path and migrates it to the
 // current version. A database of a newer version fails with
 // ErrSchemaTooNew and stays as it is.
 func Open(ctx context.Context, path string, opts Options) (*Store, error) {
+	loc := opts.Location
+	if loc == nil {
+		var err error
+		if loc, err = time.LoadLocation(DefaultZone); err != nil {
+			return nil, fmt.Errorf("store: time zone %s: %w", DefaultZone, err)
+		}
+	}
 	db, err := openDB(ctx, path)
 	if err != nil {
 		return nil, err
@@ -85,11 +126,21 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	s := &Store{db: db, newID: opts.NewID}
+	s := &Store{db: db, newID: opts.NewID, now: opts.Now, loc: loc}
 	if s.newID == nil {
 		s.newID = NewUUID
 	}
+	if s.now == nil {
+		s.now = time.Now
+	}
 	return s, nil
+}
+
+// today is the current day in the time zone of the club, as a date at
+// midnight UTC like those parseDate returns.
+func (s *Store) today() time.Time {
+	y, m, d := s.now().In(s.loc).Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
 // Close closes the database.
@@ -217,8 +268,15 @@ func NewUUID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
+// querier is a *sql.DB or a *sql.Tx.
+type querier interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
 // exists runs a query that selects one row or none.
-func exists(ctx context.Context, tx *sql.Tx, query string, args ...any) (bool, error) {
+func exists(ctx context.Context, tx querier, query string, args ...any) (bool, error) {
 	var one int
 	err := tx.QueryRowContext(ctx, query, args...).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {

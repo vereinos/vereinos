@@ -62,8 +62,8 @@ func TestSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := schema(t, s)
-	if !strings.Contains(first, "0001_init.sql") {
-		t.Fatalf("migration 0001 not recorded:\n%s", first)
+	if !strings.Contains(first, "0001_init.sql") || !strings.Contains(first, "0002_charges.sql") {
+		t.Fatalf("migrations not recorded:\n%s", first)
 	}
 	// Every table is STRICT, payers has no mandate_id before B2a.
 	rows, err := s.db.Query(`SELECT name, strict FROM pragma_table_list WHERE schema = 'main' AND name NOT LIKE 'sqlite_%'`)
@@ -80,13 +80,14 @@ func TestSchema(t *testing.T) {
 		tables[name] = strict
 	}
 	rows.Close()
-	for _, want := range []string{"schema_migrations", "settings", "fee_rates", "reductions", "member_reductions", "payers"} {
+	for _, want := range []string{"schema_migrations", "settings", "fee_rates", "reductions", "member_reductions", "payers",
+		"charges", "payments", "member_holds"} {
 		strict, ok := tables[want]
 		if !ok || !strict {
 			t.Errorf("table %s: present %v, strict %v", want, ok, strict)
 		}
 	}
-	if len(tables) != 6 {
+	if len(tables) != 9 {
 		t.Errorf("tables %v", tables)
 	}
 	var mandate int
@@ -454,9 +455,9 @@ func TestEraseMember(t *testing.T) {
 	if err != nil || ex.Payer == nil || !ex.Payer.PaidByOtherMember || ex.PaysForCount != 0 {
 		t.Fatalf("export child %+v %v", ex, err)
 	}
-	n, err := s.EraseMember(ctx, anna)
-	if err != nil || n != 4 {
-		t.Fatalf("erase %d %v", n, err)
+	n, held, err := s.EraseMember(ctx, anna)
+	if err != nil || n != 4 || held {
+		t.Fatalf("erase %d %v %v", n, held, err)
 	}
 	ex, err = s.ExportMember(ctx, anna)
 	if err != nil || len(ex.Reductions) != 0 || ex.Payer != nil || ex.PaysForCount != 0 {
@@ -474,8 +475,8 @@ func TestEraseMember(t *testing.T) {
 	if mr, err := s.MemberReductions(ctx, ben); err != nil || len(mr) != 1 {
 		t.Fatalf("Ben's reduction %+v %v", mr, err)
 	}
-	if n, err := s.EraseMember(ctx, anna); err != nil || n != 0 {
-		t.Fatalf("second erase %d %v", n, err)
+	if n, held, err := s.EraseMember(ctx, anna); err != nil || n != 0 || held {
+		t.Fatalf("second erase %d %v %v", n, held, err)
 	}
 }
 

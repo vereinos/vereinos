@@ -151,3 +151,63 @@ func TestForgetMember(t *testing.T) {
 	}
 	c.ForgetMember("never-fetched") // before any fetch or twice: no panic
 }
+
+// TestMemberships: every page, fresh on every call, without If-None-Match;
+// the register is read fresh too, with it.
+func TestMemberships(t *testing.T) {
+	ctx := context.Background()
+	core := fakecore.New(t, "https://verein.example", "beitraege", "secret")
+	ft, end := "ft-a", "2027-06-30"
+	var ms []fakecore.Membership
+	for i := range 5 {
+		ms = append(ms, fakecore.Membership{Member: "m" + strconv.Itoa(i), DepartmentID: "dep-1", FeeTypeID: &ft, StartedOn: "2020-01-01", EndedOn: &end})
+	}
+	ms = append(ms, fakecore.Membership{Member: "m9", DepartmentID: "dep-2", StartedOn: "2021-02-03"})
+	core.SetMembers(2, "m0", "m1", "m2")
+	core.SetMemberships(ms...)
+	c := client(core, newClock())
+	for range 2 {
+		got, err := c.Memberships(ctx)
+		if err != nil || len(got) != 6 || got[5].FeeTypeID != nil || got[0].EndedOn == nil || *got[0].FeeTypeID != "ft-a" || got[5].StartedOn != "2021-02-03" {
+			t.Fatalf("%+v %v", got, err)
+		}
+		reg, err := c.RegisterMembers(ctx)
+		if err != nil || len(reg) != 3 || !reg["m2"] {
+			t.Fatalf("register %v %v", reg, err)
+		}
+	}
+	if n := core.Fetches("/api/v1/module/memberships"); n != 6 {
+		t.Fatalf("memberships fetched %d times, want 2 × 3 pages", n)
+	}
+	if n, inm := core.Fetches("/api/v1/module/register"), core.IfNoneMatch(); n != 4 || len(inm) != 2 {
+		t.Fatalf("register fetched %d times, If-None-Match %v", n, inm)
+	}
+	core.SetStatus(http.StatusBadGateway)
+	if _, err := c.Memberships(ctx); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("err %v", err)
+	}
+	if _, err := c.RegisterMembers(ctx); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("err %v", err)
+	}
+}
+
+func TestDecodeMemberships(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		ok   bool
+	}{
+		{`{"memberships":[],"next":null}`, true},
+		{`{"memberships":[{"member":"Qm3","department_id":"d","fee_type_id":null,"started_on":"2020-01-01","ended_on":null}],"next":"x"}`, true},
+		{`{"next":null}`, false},
+		{`[]`, false},
+		{`{"memberships":[{"member":"a b","department_id":"d","fee_type_id":null,"started_on":"2020-01-01","ended_on":null}],"next":null}`, false},
+		{`{"memberships":[{"member":"Qm3","department_id":"","fee_type_id":null,"started_on":"2020-01-01","ended_on":null}],"next":null}`, false},
+		{`{"memberships":[{"member":"Qm3","department_id":"d","fee_type_id":"","started_on":"2020-01-01","ended_on":null}],"next":null}`, false},
+		{`{"memberships":[{"member":"Qm3","department_id":"d","fee_type_id":null,"started_on":"2020-02-30","ended_on":null}],"next":null}`, false},
+		{`{"memberships":[{"member":"Qm3","department_id":"d","fee_type_id":null,"started_on":"2020-01-01","ended_on":"x"}],"next":null}`, false},
+	} {
+		if _, _, err := decodeMemberships([]byte(tc.body)); (err == nil) != tc.ok {
+			t.Errorf("%s: %v", tc.body, err)
+		}
+	}
+}
