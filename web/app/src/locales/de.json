@@ -2342,6 +2342,13 @@
     "guestRights": {
       "title": "Gäste",
       "intro": "Gastgeber können Gästen diese Rechte geben, nur an Dingen, die sie selbst freigeben."
+    },
+    "setup": {
+      "start": "Einrichten",
+      "resume": "Einrichtung fortsetzen",
+      "done": "Eingerichtet",
+      "now": "Jetzt einrichten",
+      "needed": "{{name}} braucht noch ein paar Einstellungen, bevor es genutzt werden kann."
     }
   },
   "dataExport": {

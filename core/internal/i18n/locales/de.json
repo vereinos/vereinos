@@ -309,5 +309,10 @@
         "core_update_available": "Es gibt ein Update für VereinOS. Unter Verwaltung → System steht, wie du es einspielst."
       }
     }
+  },
+  "desk": {
+    "moduleSetup": {
+      "title": "{{module}} einrichten"
+    }
   }
 }

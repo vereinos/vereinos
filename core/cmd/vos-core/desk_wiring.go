@@ -73,6 +73,7 @@ func newDesk(c *core) (*desk.Handler, error) {
 		return nil, err
 	}
 	h.Register(setupSource{rights: c.roles, club: c.club})
+	h.Register(c.setup.DeskSource(c.roles, c.mods.urls))
 	h.Register(notifySource{c.notify})
 	h.Register(erasureSource{rights: c.roles, er: c.erasure})
 	ex, err := newClubExport(c)

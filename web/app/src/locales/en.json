@@ -2342,6 +2342,13 @@
     "guestRights": {
       "title": "Guests",
       "intro": "Hosts can give guests these rights, only on things they share themselves."
+    },
+    "setup": {
+      "start": "Set up",
+      "resume": "Continue setup",
+      "done": "Setup complete",
+      "now": "Set up now",
+      "needed": "{{name}} needs a few settings before it can be used."
     }
   },
   "dataExport": {

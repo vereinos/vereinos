@@ -309,5 +309,10 @@
         "core_update_available": "There is an update of VereinOS. Administration → System shows how to install it."
       }
     }
+  },
+  "desk": {
+    "moduleSetup": {
+      "title": "Set up {{module}}"
+    }
   }
 }

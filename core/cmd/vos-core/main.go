@@ -91,6 +91,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/modcall"
 	"codeberg.org/oerm/vereinos/core/internal/modmail"
+	"codeberg.org/oerm/vereinos/core/internal/modsetup"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
 	"codeberg.org/oerm/vereinos/core/internal/notify"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
@@ -353,6 +354,13 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 		return err
 	}
 	defer c.stopBackchannel()
+
+	// The setup wizards of the modules are asked in the background; their
+	// calls end before the store closes.
+	defer c.setup.Close()
+	if err := c.setup.RefreshAll(ctx); err != nil {
+		slog.ErrorContext(ctx, "vos-core: asking the modules for their setup wizards failed; the desk asks again when it is read", "err", err)
+	}
 
 	// Deferred in this order, so on return: cancel, wait for the purge loop,
 	// then close the store.
@@ -693,6 +701,9 @@ type core struct {
 	records *ropa.Builder
 	// moduleCalls calls /vos/* of the modules for the club export.
 	moduleCalls *modcall.Client
+	// setup keeps the state of the setup wizards of the modules
+	// (modsetup_wiring.go).
+	setup *modsetup.Cache
 	// controller holds the details of the controller for its head.
 	controller *ropa.ControllerService
 	// calendar keeps the events of the modules; wireCalendar sets it in
@@ -939,6 +950,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	c := &core{st: st, moduleDataKey: func(id string) ([]byte, error) { return oidc.ModuleDataKey(key, id) }, members: membersSvc, departments: departmentsSvc, groups: groupsSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, broadcast: broadcastSvc, modmail: modmailSvc, inviteMail: inviteMailer, ai: aiSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
 		notify: notifySvc, push: pushSvc, inbox: inboxSvc, guests: guestsSvc, erasure: erasureSvc, exports: exportsSvc, records: recordsSvc, moduleCalls: moduleCalls, controller: controllerSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
 		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts, cfg: cfg}
+	c.setup = newModSetup(c)
 	// The MCP gateway lists the events of the calendar (my_events).
 	if c.calendar, err = newCalendar(st, auditLog, rolesSvc, mods.urls, cfg.PublicURL); err != nil {
 		return nil, err

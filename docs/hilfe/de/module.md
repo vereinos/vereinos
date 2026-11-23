@@ -31,6 +31,12 @@ Manche Module schlagen Rollen vor, die Imkerei etwa „Imker“ und „Imkerei a
 
 VereinOS richtet Adresse und Anmeldung des Moduls selbst ein. Sobald der Vorgang fertig ist, erscheint auf der Karte **Öffnen**, ohne Neustart. Steht dort „Anmeldung nicht eingerichtet“, etwa weil das Modul im Terminal installiert wurde, wähle **Einrichten** und bestätige mit deinem Passkey; das Modul startet dafür kurz neu. Öffnet sich die Adresse im Browser nicht, fehlt meist der DNS-Eintrag für die Adressen der Module (`*.` vor deiner Domain).
 
+## Einstellungen des Moduls {#einrichtungs-assistent}
+
+Manche Module brauchen vor dem ersten Einsatz ein paar Einstellungen, die Beiträge etwa Gläubiger-ID, Vereinskonto und Beitragssätze. Ein solches Modul hat einen **Einrichtungs-Assistenten**. Nach dem Hinzufügen steht unter der Meldung „… ist installiert“ **Jetzt einrichten**, auf dem Schreibtisch erscheint unter „Offene Assistenten“ die Karte „{Modul} einrichten“, und auf der Karte des Moduls hier steht **Einrichten**. Alles das sehen nur Personen, die das Modul einrichten dürfen.
+
+Im Assistenten kannst du jederzeit **Später** wählen: Die Karte bleibt auf dem Schreibtisch, und es geht dort weiter, wo du aufgehört hast. **Jetzt nicht** blendet die Karte aus; fortsetzen kannst du dann hier mit **Einrichtung fortsetzen**. Ist alles eingestellt, steht auf der Karte des Moduls „Eingerichtet“. Antwortet das Modul gerade nicht, fehlen Karte und Knopf, bis es wieder läuft.
+
 ## Anmeldung einrichten {#anmeldung}
 
 Steht auf der Karte „Anmeldung nicht eingerichtet“, genügt **Einrichten**, siehe [Nach dem Installieren](/hilfe/module#nach-dem-installieren); VereinOS muss dafür nicht neu starten. Das Terminal brauchst du nur für ein Modul ohne eigene Oberfläche, wenn die Adresse von VereinOS eine IP-Adresse ist oder wenn du ohne die Verwaltungsoberfläche arbeitest: `sudo -u vereinos vos-core oidc-client set --manifest modules/<id>/module.json --redirect-uri /callback`. `<id>` ist der Kurzname des Moduls. Gib dem Modul das ausgegebene `client_secret` und starte VereinOS danach neu, siehe [Neu starten](/hilfe/konfiguration#neustart).

@@ -255,6 +255,16 @@
             }
           }
         },
+        "setup": {
+          "type": "object",
+          "description": "Setup wizard of the module (GET /vos/setup, vos-setup.v1, sdk/pflicht-endpunkte.md): the core shows a card among the open assistants of the desk and a button in the module overview, both leading to path below the address of the module, for accounts holding right. path has at most 128 characters, no // and no ..; right must be listed in provides.rights; the core checks that (vos module validate).",
+          "additionalProperties": false,
+          "required": ["path", "right"],
+          "properties": {
+            "path": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^(/[A-Za-z0-9_-]+)*/?$" },
+            "right": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$", "description": "A right of provides.rights; the core shows the wizard only to accounts holding it." }
+          }
+        },
         "role_hints": {
           "type": "array",
           "description": "Roles the module suggests (sdk/pflicht-endpunkte.md, \"Vorgeschlagene Rollen\"). When the module is added or updated, the administration may take them over; the core creates or extends the roles, never assigns them. Roles must be unique, rights must be listed in provides.rights, and names must not hold format characters such as bidi overrides; the core checks that (vos module validate).",

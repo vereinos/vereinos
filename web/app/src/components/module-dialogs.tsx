@@ -11,6 +11,7 @@ import {
   permissionLabelKey,
   roleHintChoices,
   type CatalogModule,
+  type ModuleSetup,
   type RoleHintChoice,
 } from '@/lib/modules';
 import { useApiError } from '@/lib/use-api-error';
@@ -22,6 +23,7 @@ import { PublisherInfo, ThirdPartyWarning } from './module-publisher';
 import { RoleHintsSection, useRoleHintSelection } from './module-role-hints';
 import { ReauthCancelled } from './reauth-dialog';
 import { TextField } from './text-field';
+import { wrapButtonClass } from './wrap-button';
 
 /** Error codes of the module API that have a text of their own. */
 const MANAGE_ERRORS = [
@@ -583,6 +585,24 @@ export function ModuleMenu({
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * After a module was added: "Set up now" for a module with a setup
+ * wizard (provides.setup), only for an account with its right (the core
+ * then gives its address) and while it is not done.
+ */
+export function SetupNowLink({ name, setup }: { name: string; setup?: ModuleSetup }) {
+  const { t } = useTranslation();
+  if (!setup?.url || setup.state === 'done') return null;
+  return (
+    <div className="flex flex-col items-start gap-2" data-setup-now="">
+      <p className="text-body-large">{t('modules.setup.needed', { name })}</p>
+      <Button asChild className={wrapButtonClass}>
+        <a href={setup.url}>{t('modules.setup.now')}</a>
+      </Button>
     </div>
   );
 }

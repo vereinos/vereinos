@@ -294,6 +294,9 @@ func (h *Handler) recordEnd(r *http.Request, j Job) {
 		h.pending.add(p)
 		return
 	}
+	if (j.Action == ActionInstall || j.Action == ActionUpdate) && j.State == JobSucceeded && h.opts.Succeeded != nil {
+		h.opts.Succeeded(j.Action, j.Module)
+	}
 	if j.Action == ActionInstall && j.State == JobFailed && !p.superseded && h.opts.Provisioner != nil {
 		h.cleanUpFailedInstall(context.WithoutCancel(r.Context()), j, p)
 	}
