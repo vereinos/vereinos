@@ -100,7 +100,7 @@ func TestDerivedKeys(t *testing.T) {
 		t.Fatal("hmac")
 	}
 	// The derived keys differ from each other and from the data key.
-	keys := [][]byte{testKey(1), k.ibanHMAC, k.keyCheck}
+	keys := [][]byte{testKey(1), k.ibanHMAC, k.keyCheck, k.sepaIDs}
 	for i := range keys {
 		for j := range i {
 			if bytes.Equal(keys[i], keys[j]) {
@@ -114,7 +114,14 @@ func TestDerivedKeys(t *testing.T) {
 	}
 	// The cipher key is neither of the HMAC keys: a value sealed with an
 	// AEAD made from them does not open.
-	for _, raw := range [][]byte{k.ibanHMAC, k.keyCheck} {
+	if !bytes.Equal(k.SEPAIDKey(), enc.SEPAIDKey()) || bytes.Equal(k.SEPAIDKey(), other.SEPAIDKey()) || len(k.SEPAIDKey()) != 32 {
+		t.Error("SEPA ID key")
+	}
+	k.SEPAIDKey()[0] ^= 1
+	if !bytes.Equal(k.SEPAIDKey(), enc.SEPAIDKey()) {
+		t.Error("SEPAIDKey hands out its own slice")
+	}
+	for _, raw := range [][]byte{k.ibanHMAC, k.keyCheck, k.sepaIDs} {
 		aead, err := newAEAD(raw)
 		if err != nil {
 			t.Fatal(err)

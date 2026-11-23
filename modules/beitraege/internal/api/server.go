@@ -37,6 +37,7 @@ const MaxBody = 64 << 10
 // Store is what the handlers need from the database (*store.Store).
 type Store interface {
 	historyStore
+	collectionStore
 	Ping(ctx context.Context) error
 	Settings(ctx context.Context) (store.Settings, error)
 	PutSettings(ctx context.Context, in store.Settings) error
@@ -176,7 +177,8 @@ type route struct {
 // routes are every route of /api. Reading needs beitraege.lesen, writing
 // beitraege.verwalten, the settings and the creditor data
 // beitraege.einrichten, writing mandates, showing an IBAN and the pages
-// to print beitraege.einziehen. The preview of
+// to print beitraege.einziehen, as do collections, their files and
+// states, except reading them (beitraege.lesen). The preview of
 // a charge run writes nothing but reads every membership from the core
 // and is the first step of the run, so it needs beitraege.verwalten.
 func (s *server) routes() []route {
@@ -224,6 +226,13 @@ func (s *server) routes() []route {
 		{"POST /api/mandates/{id}/form", RightCollect, s.mandateForm},
 		{"GET /api/mandates/{id}/prenotices", RightRead, s.listPrenotices},
 		{"POST /api/mandates/{id}/holder-report", RightCollect, s.holderReport},
+		{"GET /api/collections/preview", RightCollect, s.previewCollection},
+		{"POST /api/collections", RightCollect, s.createCollection},
+		{"GET /api/collections", RightRead, s.listCollections},
+		{"GET /api/collections/{id}", RightRead, s.getCollection},
+		{"POST /api/collections/{id}/file", RightCollect, s.collectionFile},
+		{"POST /api/collections/{id}/state", RightCollect, s.collectionState},
+		{"POST /api/collections/restore-ack", RightCollect, s.restoreAck},
 	}
 }
 
@@ -414,6 +423,18 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "creditor_missing")
 	case errors.Is(err, store.ErrCollected):
 		apiError(w, http.StatusConflict, "collected")
+	case errors.Is(err, store.ErrCreditorUnconfirmed):
+		apiError(w, http.StatusConflict, "creditor_unconfirmed")
+	case errors.Is(err, store.ErrRestoreUnconfirmed):
+		apiError(w, http.StatusConflict, "restore_unconfirmed")
+	case errors.Is(err, store.ErrFileChanged):
+		apiError(w, http.StatusConflict, "file_changed")
+	case errors.Is(err, store.ErrInvalidTransition):
+		apiError(w, http.StatusConflict, "invalid_transition")
+	case errors.Is(err, store.ErrNotCreated):
+		apiError(w, http.StatusConflict, "invalid_state")
+	case errors.Is(err, store.ErrChargeInCollection):
+		apiError(w, http.StatusConflict, "charge_in_collection")
 	case errors.As(err, new(*store.IBANExistsError)):
 		var e *store.IBANExistsError
 		errors.As(err, &e)

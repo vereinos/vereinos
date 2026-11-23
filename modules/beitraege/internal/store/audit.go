@@ -24,6 +24,17 @@ const (
 	// AuditCreditorChanged: the creditor data of the club were set
 	// (CREATED) or changed (CHANGED).
 	AuditCreditorChanged = "CREDITOR_CHANGED"
+	// AuditStateChanged: a collection was created (detail CREATED) or
+	// changed its state (detail OLD_NEW, as CREATED_SUBMITTED).
+	AuditStateChanged = "STATE_CHANGED"
+	// AuditFileDownloaded: the file of a collection was downloaded.
+	AuditFileDownloaded = "FILE_DOWNLOADED"
+	// AuditCreditorConfirmed: a collection was created after the
+	// creditor data changed, with their change confirmed.
+	AuditCreditorConfirmed = "CREDITOR_CONFIRMED"
+	// AuditRestoreAck: the collections since a restore were confirmed as
+	// checked against the bank statement.
+	AuditRestoreAck = "RESTORE_ACK"
 )
 
 // The details of AuditMandateChanged.
@@ -46,7 +57,8 @@ const (
 	detailHolderReport = "HOLDER_REPORT"
 )
 
-var auditActions = map[string]bool{AuditIBANShown: true, AuditMandateChanged: true, AuditCreditorChanged: true}
+var auditActions = map[string]bool{AuditIBANShown: true, AuditMandateChanged: true, AuditCreditorChanged: true,
+	AuditStateChanged: true, AuditFileDownloaded: true, AuditCreditorConfirmed: true, AuditRestoreAck: true}
 
 // auditModifier is the SQLite date modifier of AuditRetainYears.
 func auditModifier() string { return fmt.Sprintf("-%d years", AuditRetainYears) }

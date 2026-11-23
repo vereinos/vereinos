@@ -6,6 +6,7 @@
 package crypt
 
 import (
+	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hkdf"
@@ -26,6 +27,9 @@ const (
 	infoIBANEnc  = "beitraege iban enc v1"
 	infoIBANHMAC = "beitraege iban hmac v1"
 	infoKeyCheck = "beitraege key check v1"
+	// infoSEPAIDs derives the key of the message and end-to-end IDs of
+	// a collection file (package sepa).
+	infoSEPAIDs = "beitraege sepa ids v1"
 	// checkText is what Check signs.
 	checkText = "vereinos beitraege key check v1"
 	// ibanAD binds a sealed IBAN to its column; the ID of the mandate
@@ -50,6 +54,7 @@ type Keys struct {
 	aead     cipher.AEAD
 	ibanHMAC []byte
 	keyCheck []byte
+	sepaIDs  []byte
 }
 
 // Load reads the data key from path (VOS_DATA_KEY_FILE). Its content
@@ -94,6 +99,9 @@ func New(key []byte) (*Keys, error) {
 		return nil, err
 	}
 	if k.keyCheck, err = derive(infoKeyCheck); err != nil {
+		return nil, err
+	}
+	if k.sepaIDs, err = derive(infoSEPAIDs); err != nil {
 		return nil, err
 	}
 	return k, nil
@@ -176,6 +184,10 @@ func (k *Keys) IBANHMAC(iban string) string {
 func (k *Keys) Check() string {
 	return mac(k.keyCheck, checkText)
 }
+
+// SEPAIDKey is the key of the IDs in a collection file (sepa.MsgID,
+// sepa.EndToEndID), a copy.
+func (k *Keys) SEPAIDKey() []byte { return bytes.Clone(k.sepaIDs) }
 
 func mac(key []byte, text string) string {
 	h := hmac.New(sha256.New, key)
