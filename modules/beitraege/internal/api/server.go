@@ -445,6 +445,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "file_changed")
 	case errors.Is(err, store.ErrInvalidTransition):
 		apiError(w, http.StatusConflict, "invalid_transition")
+	case errors.Is(err, store.ErrNotDue):
+		apiError(w, http.StatusConflict, "not_due")
 	case errors.Is(err, store.ErrNotCreated):
 		apiError(w, http.StatusConflict, "invalid_state")
 	case errors.Is(err, store.ErrChargeInCollection):

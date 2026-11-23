@@ -355,5 +355,7 @@ export interface Collection {
   file_sha256_hint: string;
   created_at: string;
   state_at: string;
+  /** Sum of DEBIT payments of the run, 0 until booked; only in the detail. */
+  booked_cents?: number;
   items?: CollectionItem[];
 }

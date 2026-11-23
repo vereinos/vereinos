@@ -225,13 +225,19 @@ describe('collection page', () => {
     await until(() => !queryButton(app.container, 'Verwerfen'));
   });
 
-  it('shows no buttons for a run that is not CREATED', async () => {
-    const server = collector();
-    server.collections[0]!.state = 'SUBMITTED';
-    const app = await renderApp({ path: '/collection?id=coll-1' });
-    await until(() => app.text().includes('eingereicht'));
-    for (const name of ['Datei herunterladen', 'Bei der Bank eingereicht', 'Verwerfen']) expect(queryButton(app.container, name)).toBeUndefined();
-  });
+  for (const [state, label] of [
+    ['SUBMITTED', 'eingereicht'],
+    ['BOOKED', 'gebucht'],
+    ['REJECTED', 'zurückgewiesen'],
+  ] as const) {
+    it(`shows no buttons for a run in ${state}`, async () => {
+      const server = collector();
+      server.collections[0]!.state = state;
+      const app = await renderApp({ path: '/collection?id=coll-1' });
+      await until(() => app.text().includes(label));
+      for (const name of ['Datei herunterladen', 'Bei der Bank eingereicht', 'Verwerfen']) expect(queryButton(app.container, name)).toBeUndefined();
+    });
+  }
 });
 
 describe('restore lock', () => {

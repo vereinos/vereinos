@@ -292,21 +292,21 @@ func TestCollectionLifecycle(t *testing.T) {
 		}
 	}
 	for _, to := range []string{CollectionCreated, CollectionBooked, CollectionRejected} {
-		if _, err := s.SetCollectionState(ctx, first.ID, to, "sub-kasse"); !errors.Is(err, ErrInvalidTransition) {
+		if _, err := s.SetCollectionState(ctx, first.ID, to, true, "sub-kasse"); !errors.Is(err, ErrInvalidTransition) {
 			t.Errorf("CREATED → %s: %v", to, err)
 		}
 	}
-	if _, err := s.SetCollectionState(ctx, first.ID, "PAID", "sub-kasse"); !errors.Is(err, ErrInvalid) {
+	if _, err := s.SetCollectionState(ctx, first.ID, "PAID", false, "sub-kasse"); !errors.Is(err, ErrInvalid) {
 		t.Errorf("unknown state: %v", err)
 	}
-	if _, err := s.SetCollectionState(ctx, "nope", CollectionDiscarded, "sub-kasse"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.SetCollectionState(ctx, "nope", CollectionDiscarded, false, "sub-kasse"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("unknown collection: %v", err)
 	}
-	c, err := s.SetCollectionState(ctx, first.ID, CollectionDiscarded, "sub-other")
+	c, err := s.SetCollectionState(ctx, first.ID, CollectionDiscarded, false, "sub-other")
 	if err != nil || c.State != CollectionDiscarded {
 		t.Fatalf("discard %+v %v", c, err)
 	}
-	if _, err := s.SetCollectionState(ctx, first.ID, CollectionSubmitted, "sub-kasse"); !errors.Is(err, ErrInvalidTransition) {
+	if _, err := s.SetCollectionState(ctx, first.ID, CollectionSubmitted, false, "sub-kasse"); !errors.Is(err, ErrInvalidTransition) {
 		t.Fatalf("DISCARDED → SUBMITTED: %v", err)
 	}
 	if _, _, err := s.CollectionFile(ctx, first.ID, "sub-kasse"); !errors.Is(err, ErrNotCreated) {
@@ -318,7 +318,7 @@ func TestCollectionLifecycle(t *testing.T) {
 	if second.NbOfTxs != 1 || second.CtrlSumCents != 12000 {
 		t.Fatalf("second %+v", second)
 	}
-	if c, err := s.SetCollectionState(ctx, second.ID, CollectionSubmitted, "sub-kasse"); err != nil || c.State != CollectionSubmitted {
+	if c, err := s.SetCollectionState(ctx, second.ID, CollectionSubmitted, false, "sub-kasse"); err != nil || c.State != CollectionSubmitted {
 		t.Fatalf("submit %+v %v", c, err)
 	}
 	if _, err := s.CancelCharge(ctx, charge, "sub-kasse"); !errors.Is(err, ErrChargeInCollection) {
@@ -463,7 +463,7 @@ func TestCollectionFile(t *testing.T) {
 	if _, _, err := s.CollectionFile(ctx, c.ID, "sub-kasse"); !errors.Is(err, ErrFileChanged) {
 		t.Fatalf("after the creditor changed back: %v", err)
 	}
-	if _, err := s.SetCollectionState(ctx, c.ID, CollectionDiscarded, "sub-kasse"); err != nil {
+	if _, err := s.SetCollectionState(ctx, c.ID, CollectionDiscarded, false, "sub-kasse"); err != nil {
 		t.Fatal(err)
 	}
 	*now = now.Add(time.Minute)
@@ -484,7 +484,7 @@ func TestCollectionFile(t *testing.T) {
 	if _, err := s.db.Exec(`CREATE TRIGGER audit_fails BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SetCollectionState(ctx, c2.ID, CollectionDiscarded, "sub-kasse"); err == nil {
+	if _, err := s.SetCollectionState(ctx, c2.ID, CollectionDiscarded, false, "sub-kasse"); err == nil {
 		t.Fatal("state changed without audit")
 	}
 }
@@ -580,7 +580,7 @@ func TestRestoreLock(t *testing.T) {
 		wantErr(err)
 		_, err = s.CreateCollection(ctx, "2027-03-04", nil, "sub-kasse")
 		wantErr(err)
-		_, err = s.SetCollectionState(ctx, "unknown", CollectionSubmitted, "sub-kasse")
+		_, err = s.SetCollectionState(ctx, "unknown", CollectionSubmitted, false, "sub-kasse")
 		wantErr(err)
 	}
 	locked(false)
@@ -679,7 +679,7 @@ func TestCollectionSubjects(t *testing.T) {
 	seedCharge(t, s, member("A"), "2027", "2027-01-31", 12000, day("2027-01-02"))
 	seedCharge(t, s, member("B"), "2027", "2027-01-31", 6000, day("2027-01-02"))
 	c := confirmCreate(t, s, "2027-03-03")
-	if _, err := s.SetCollectionState(ctx, c.ID, CollectionSubmitted, "sub-other"); err != nil {
+	if _, err := s.SetCollectionState(ctx, c.ID, CollectionSubmitted, false, "sub-other"); err != nil {
 		t.Fatal(err)
 	}
 	ex, err := s.ExportMember(ctx, member("B"))
