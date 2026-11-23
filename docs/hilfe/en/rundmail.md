@@ -30,7 +30,7 @@ Invitations to the general meeting and other notices your statutes require must 
 
 ## On the command line {#kommandozeile}
 
-If you prefer the terminal, for instance the web terminal, send club mail with `vos mail broadcast`. `vos` reads the text from a file (or with `-` from the input), never from the command line. The subject, however, is on the command line and stays in the history of the terminal: so do not write names or other details about people into it. First `vos` shows the same numbers as the preview. It sends only with `--yes`, and as in the browser VereinOS asks for your code once more. `vos mail broadcasts` shows the runs; `vos mail pause`, `resume` and `cancel` pause, resume or cancel one. The same rights and limits apply as in the browser.
+If you prefer the terminal, for instance the web terminal, send club mail with `vos mail broadcast`. `vos` reads the text from a file (or with `-` from the input), never from the command line. The subject, however, is on the command line and stays in the history of the terminal: so do not write names or other details about people into it. First `vos` shows the same numbers as the preview. It sends only with `--yes`; without `--yes` `vos` sends nothing and ends with exit code 2, and `--dry-run` only shows the numbers. With `--yes` VereinOS asks for your code once more, as in the browser. So better use a file for the text than `-`: once the input holds the text, `vos` cannot read the code from it. `vos mail broadcasts` shows the runs; `vos mail pause`, `resume` and `cancel` pause, resume or cancel one. The same rights and limits apply as in the browser.
 
 ## Limits {#grenzen}
 

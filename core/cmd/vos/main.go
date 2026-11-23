@@ -70,7 +70,10 @@ const usage = `vos – VereinOS administration
                                     write a club mail like Administration →
                                     Club mail: shows the numbers of the
                                     preview on stderr, sends only with
-                                    --yes and prints the id of the run;
+                                    --yes and prints the id of the run
+                                    (without --yes nothing is sent and
+                                    vos ends with exit 2; --dry-run only
+                                    shows the numbers and ends with 0);
                                     the text comes from a file or stdin,
                                     the subject stays in the shell history,
                                     so put no personal data in it; --club

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -210,6 +211,8 @@ func TestMailBroadcastErrors(t *testing.T) {
 		calls   int
 	}{
 		{"mailbox", notReady, nil, []string{"--department", mailDept}, 1, "mailbox is not set up", 1},
+		{"mailbox password", withMailbox(notReady, "password_missing"), nil, []string{"--department", mailDept}, 1, "enter it again under Administration → Club → Email", 1},
+		{"mailbox unknown", withMailbox(notReady, "checking"), nil, []string{"--department", mailDept}, 1, "mailbox is not ready; check it in the browser under Administration → Club → Email", 1},
 		{"no recipients", mailTargetsReady, reply(http.StatusConflict, map[string]string{"error": "no_recipients"}), []string{"--department", mailDept}, 1, "no member of this target", 3},
 		{"rate limited", mailTargetsReady, reply(http.StatusTooManyRequests, map[string]any{"error": "rate_limited", "fields": map[string]any{"limit": "recipients", "max": 2000}}),
 			[]string{"--department", mailDept}, 1, "at most 2000 members", 3},
@@ -310,4 +313,11 @@ func TestMailRuns(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Fatalf("calls = %v, want %v", got, want)
 	}
+}
+
+// withMailbox copies targets with another state of the mailbox.
+func withMailbox(targets map[string]any, state string) map[string]any {
+	out := maps.Clone(targets)
+	out["mailbox"] = state
+	return out
 }

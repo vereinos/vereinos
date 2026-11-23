@@ -12,7 +12,7 @@ Ein Modul schickt einem einzelnen Mitglied eine E-Mail über das Postfach des Ve
 
    Die Pseudonyme der Mitglieder bekommt das Modul aus dem [Mitgliederregister](kern-erreichen.md#mitgliederregister) (`core.register.read`) oder den [Zugehörigkeiten](kern-erreichen.md#zugehörigkeiten).
 
-   Dazu meldet das Modul unter `provides.mail` die **Arten** seiner Mails an (seit K5-ii-e, empfohlen): höchstens 20 Einträge `{kind, name}`, `kind` nach `^[a-z0-9][a-z0-9.-]{0,63}$`, jede Art einmal, `name` in `de` und `en` (1–64 Zeichen, eine Zeile). Die Auskunft an das Mitglied und das Verarbeitungsverzeichnis zeigen die Namen, so sieht der Verein, wofür das Modul schreibt.
+   Dazu meldet das Modul unter `provides.mail` die **Arten** seiner Mails an (seit K5-ii-e, empfohlen): höchstens 20 Einträge `{kind, name}`, `kind` nach `^[a-z0-9][a-z0-9.-]{0,63}$`, jede Art einmal, `name` in `de` und `en` (1–64 Zeichen, eine Zeile, ohne Steuer- und Formatzeichen wie U+202E). Die Auskunft an das Mitglied und das Verarbeitungsverzeichnis zeigen die Namen, so sieht der Verein, wofür das Modul schreibt.
 
    ```json
    "provides": {

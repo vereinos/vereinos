@@ -107,8 +107,12 @@ func (c *cli) mailBroadcast(args []string) error {
 	if err := cl.do(c.ctx, "GET", broadcastsPath+"/targets", nil, &ts); err != nil {
 		return mailError(err)
 	}
-	if ts.Mailbox != "ready" {
+	switch ts.Mailbox {
+	case "ready":
+	case "not_configured", "password_missing":
 		return mailError(&apiError{status: http.StatusConflict, code: ts.Mailbox})
+	default:
+		return errors.New("the club's mailbox is not ready; check it in the browser under Administration → Club → Email")
 	}
 	target, err := resolveTarget(ts, *department, *group, *club)
 	if err != nil {
@@ -240,9 +244,9 @@ func mailError(err error) error {
 	}
 	switch {
 	case ae.status == http.StatusConflict && ae.code == "not_configured":
-		return errors.New("the club's mailbox is not set up; set it up in the browser under Administration → Club → E-mail")
+		return errors.New("the club's mailbox is not set up; set it up in the browser under Administration → Club → Email")
 	case ae.status == http.StatusConflict && ae.code == "password_missing":
-		return errors.New("the password of the club's mailbox is missing (after a restore or a new key); enter it again under Administration → Club → E-mail")
+		return errors.New("the password of the club's mailbox is missing (after a restore or a new key); enter it again under Administration → Club → Email")
 	case ae.status == http.StatusConflict && ae.code == "no_recipients":
 		return errors.New("no member of this target can get the mail (no address, or unsubscribed); nothing was sent")
 	case ae.status == http.StatusConflict && ae.code == "finished":

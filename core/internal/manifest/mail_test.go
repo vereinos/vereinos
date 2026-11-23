@@ -11,6 +11,10 @@ import (
 // The manifests in sdk/testdata/mail: the core and sdk/module.schema.json
 // accept those in ok and refuse those in refused, with the reason the
 // core names. scripts/check runs vos module validate on the same files.
+// schemaAccepts marks the two cases JSON Schema cannot express, so only
+// the core, which decides at install, refuses them: uniqueItems compares
+// whole entries, not the kind alone, and a pattern without the u flag
+// cannot name format characters outside the Basic Multilingual Plane.
 func TestMailKindsTestdata(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "sdk", "module.schema.json"))
 	if err != nil {
@@ -21,15 +25,21 @@ func TestMailKindsTestdata(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := filepath.Join("..", "..", "..", "sdk", "testdata", "mail")
-	for _, tc := range []struct{ file, wantErr string }{
-		{"ok/kinds.json", ""},
-		{"ok/without-kinds.json", ""},
-		{"refused/without-permission.json", `provides.mail: needs the permission "core.mail.send"`},
-		{"refused/duplicate.json", `kind "payment-reminder" is listed twice`},
-		{"refused/too-many.json", "at most 20 kinds, got 21"},
-		{"refused/empty.json", "at least one kind"},
-		{"refused/kind.json", `kind "Payment": 1–64 characters`},
-		{"refused/name.json", `the name in "en" must have 1–64 characters`},
+	for _, tc := range []struct {
+		file, wantErr string
+		schemaAccepts bool
+	}{
+		{"ok/kinds.json", "", false},
+		{"ok/without-kinds.json", "", false},
+		{"refused/without-permission.json", `provides.mail: needs the permission "core.mail.send"`, false},
+		{"refused/duplicate.json", `kind "payment-reminder" is listed twice`, false},
+		{"refused/too-many.json", "at most 20 kinds, got 21", false},
+		{"refused/empty.json", "at least one kind", false},
+		{"refused/kind.json", `kind "Payment": 1–64 characters`, false},
+		{"refused/name.json", `the name in "en" must have 1–64 characters`, false},
+		{"refused/name-format.json", `the name in "de" must have 1–64 characters`, false},
+		{"refused/duplicate-kind-other-name.json", `kind "payment-reminder" is listed twice`, true},
+		{"refused/name-format-astral.json", `the name in "en" must have 1–64 characters`, true},
 	} {
 		t.Run(tc.file, func(t *testing.T) {
 			path := filepath.Join(dir, filepath.FromSlash(tc.file))
@@ -49,13 +59,13 @@ func TestMailKindsTestdata(t *testing.T) {
 				t.Fatal(err)
 			}
 			problems := validateSchema(schema, doc, "")
-			if ok := len(problems) == 0; ok != (tc.wantErr == "") {
-				t.Fatalf("schema ok = %v, core ok = %v: %v", ok, tc.wantErr == "", problems)
+			if ok := len(problems) == 0; ok != (tc.wantErr == "" || tc.schemaAccepts) {
+				t.Fatalf("schema ok = %v, want %v: %v", ok, tc.wantErr == "" || tc.schemaAccepts, problems)
 			}
 		})
 	}
 	matches, err := filepath.Glob(filepath.Join(dir, "*", "*.json"))
-	if err != nil || len(matches) != 8 {
+	if err != nil || len(matches) != 11 {
 		t.Fatalf("testdata %v: %v", matches, err)
 	}
 }

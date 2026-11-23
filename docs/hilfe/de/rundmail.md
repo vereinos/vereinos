@@ -30,7 +30,7 @@ Einladungen zur Mitgliederversammlung und andere Mitteilungen, die die Satzung v
 
 ## Auf der Kommandozeile {#kommandozeile}
 
-Wer lieber im Terminal arbeitet, etwa im Web-Terminal, sendet Rundmails mit `vos mail broadcast`. Den Text liest `vos` aus einer Datei (oder mit `-` von der Eingabe), nie aus der Befehlszeile. Der Betreff steht dagegen in der Befehlszeile und bleibt im Verlauf des Terminals: Schreib deshalb keine Namen oder anderen Angaben zu Personen hinein. Zuerst zeigt `vos` dieselben Zahlen wie die Vorschau. Gesendet wird erst mit `--yes`, und wie im Browser fragt VereinOS dann noch einmal nach deinem Code. `vos mail broadcasts` zeigt die Läufe, `vos mail pause`, `resume` und `cancel` halten an, setzen fort oder brechen ab. Es gelten dieselben Rechte und Grenzen wie im Browser.
+Wer lieber im Terminal arbeitet, etwa im Web-Terminal, sendet Rundmails mit `vos mail broadcast`. Den Text liest `vos` aus einer Datei (oder mit `-` von der Eingabe), nie aus der Befehlszeile. Der Betreff steht dagegen in der Befehlszeile und bleibt im Verlauf des Terminals: Schreib deshalb keine Namen oder anderen Angaben zu Personen hinein. Zuerst zeigt `vos` dieselben Zahlen wie die Vorschau. Gesendet wird erst mit `--yes`; ohne `--yes` sendet `vos` nichts und endet mit dem Exit-Code 2, `--dry-run` zeigt nur die Zahlen. Mit `--yes` fragt VereinOS wie im Browser noch einmal nach deinem Code. Nimm für den Text dann lieber eine Datei statt `-`: Ist die Eingabe schon vom Text belegt, kann `vos` den Code nicht mehr lesen. `vos mail broadcasts` zeigt die Läufe, `vos mail pause`, `resume` und `cancel` halten an, setzen fort oder brechen ab. Es gelten dieselben Rechte und Grenzen wie im Browser.
 
 ## Grenzen {#grenzen}
 
