@@ -422,7 +422,7 @@ func (s *Store) endOrphanedMandates(ctx context.Context, tx *sql.Tx, sub *string
 			d, ok := parseDate(last.String)
 			if !ok {
 				rows.Close()
-				return out, fmt.Errorf("store: mandate %s: last_collected_on is not a date", o.id)
+				return out, errors.New("store: orphaned mandate: last_collected_on is not a date")
 			}
 			o.last = &d
 		}

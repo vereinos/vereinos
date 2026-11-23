@@ -579,3 +579,21 @@ func TestMandateLogs(t *testing.T) {
 		}
 	}
 }
+
+// TestMandateLogsBrokenDate: a mandate with a damaged last_collected_on
+// fails the erasure without its ID in the log.
+func TestMandateLogsBrokenDate(t *testing.T) {
+	e := newEnv(t)
+	kasse := e.signIn("sub-kasse", allRights...)
+	e.setPrefix(kasse)
+	m := e.mandate(kasse, mandateBody(makeIBAN("DE", "765432109876543219"), nil, anna))
+	e.exec(`UPDATE mandates SET last_collected_on = 'kaputt' WHERE id = ?`, m.ID)
+	mustStatus(t, e.vosCall("POST", "/vos/erase?subject="+anna+"&subject_kind=member"), http.StatusInternalServerError)
+	logs := e.logs.String()
+	if !strings.Contains(logs, "last_collected_on is not a date") {
+		t.Fatalf("expected error line missing:\n%s", logs)
+	}
+	if strings.Contains(logs, m.ID) {
+		t.Errorf("log holds the mandate ID:\n%s", logs)
+	}
+}

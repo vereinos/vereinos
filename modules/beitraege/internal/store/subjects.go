@@ -211,9 +211,9 @@ func (e Erased) Retained() []string {
 // as account holder of mandates. A mandate without payers left is deleted
 // unless it was collected within MandateRetainMonths; then it is revoked
 // and kept until retain_until (Art. 17(3)(b) GDPR). mandate_holds keeps
-// which mandates still hold data of the member, until they go. Charges and payments
-// are receipts and stay until retain_until; with any the member is held
-// instead (Art. 17(3)(b), Art. 18 GDPR).
+// which mandates still hold data of the member, until they go. Charges
+// and payments are receipts and stay until retain_until; with any the
+// member is held instead (Art. 17(3)(b), Art. 18 GDPR).
 func (s *Store) EraseMember(ctx context.Context, member string) (Erased, error) {
 	var out Erased
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
