@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { CircleCheck, Info, PlugZap, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { Select } from '@vereinos/ui/components/select';
 import { Dialog } from '@/components/dialog';
 import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
@@ -92,9 +93,6 @@ const ORDER: [FieldKey, string][] = [
 
 const FIELD_CODES = ['required', 'too_long', 'invalid', 'invalid_chars', 'unknown'] as const;
 
-/** The look of TextField's input, for the selects. */
-const selectClass =
-  'min-h-14 w-full rounded-extra-small border border-outline bg-transparent px-4 text-body-large text-on-surface hover:border-on-surface focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-primary aria-invalid:border-error aria-invalid:focus-visible:outline-error';
 const optionClass =
   'flex min-h-12 cursor-pointer items-center gap-3 rounded-small px-3 text-body-large hover:bg-on-surface/8 has-focus-visible:outline-3 has-focus-visible:outline-solid has-focus-visible:outline-ring';
 const legendClass = 'mb-1 text-body-medium text-on-surface-variant';
@@ -423,18 +421,17 @@ export function AdminAiPage() {
           <label htmlFor={ids.location} className="text-body-medium text-on-surface-variant">
             {t('ai.location')}
           </label>
-          <select
+          <Select
             id={ids.location}
             name="location"
             value={form.location}
             onChange={(e) => update({ location: e.target.value as Location }, 'location', 'country', 'safeguard', 'recipient')}
             aria-invalid={fieldErrors.location ? true : undefined}
             aria-describedby={describe(ids.location, 'location')}
-            className={selectClass}
           >
             <option value="local">{t('ai.locationOption.local')}</option>
             <option value="provider">{t('ai.locationOption.provider')}</option>
-          </select>
+          </Select>
           {fieldError(ids.location, 'location')}
         </div>
 
@@ -444,14 +441,13 @@ export function AdminAiPage() {
               <label htmlFor={ids.country} className="text-body-medium text-on-surface-variant">
                 {t('ai.country')}
               </label>
-              <select
+              <Select
                 id={ids.country}
                 name="country"
                 value={form.country}
                 onChange={(e) => update({ country: e.target.value }, 'country', 'safeguard')}
                 aria-invalid={fieldErrors.country ? true : undefined}
                 aria-describedby={describe(ids.country, 'country')}
-                className={selectClass}
               >
                 <option value="">{t('ai.choose')}</option>
                 {countryList.map((c) => (
@@ -459,7 +455,7 @@ export function AdminAiPage() {
                     {c.name}
                   </option>
                 ))}
-              </select>
+              </Select>
               {fieldError(ids.country, 'country')}
             </div>
             {thirdCountry && (
@@ -469,7 +465,7 @@ export function AdminAiPage() {
                   <label htmlFor={ids.safeguard} className="text-body-medium text-on-surface-variant">
                     {t('ai.safeguard')}
                   </label>
-                  <select
+                  <Select
                     id={ids.safeguard}
                     name="safeguard"
                     required
@@ -477,7 +473,6 @@ export function AdminAiPage() {
                     onChange={(e) => update({ safeguard: e.target.value as Safeguard | '' }, 'safeguard')}
                     aria-invalid={fieldErrors.safeguard ? true : undefined}
                     aria-describedby={describe(ids.safeguard, 'safeguard')}
-                    className={selectClass}
                   >
                     <option value="">{t('ai.choose')}</option>
                     {SAFEGUARDS.map((s) => (
@@ -485,7 +480,7 @@ export function AdminAiPage() {
                         {t(`ai.safeguardOption.${s}`)}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   {fieldError(ids.safeguard, 'safeguard')}
                 </div>
                 <HelpLink href={helpHref('ki', 'drittland')}>{t('ai.help.thirdCountry')}</HelpLink>

@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { CircleCheck, Info, Send, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { Select } from '@vereinos/ui/components/select';
 import { Dialog } from '@/components/dialog';
 import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
@@ -28,6 +29,7 @@ import {
   type MailSettings,
   type Security,
 } from '@/lib/mail';
+import { MAIL_PRESETS, presetFor } from '@/lib/mail-presets';
 import { apiProblem, useApiError } from '@/lib/use-api-error';
 
 type Load = { state: 'loading' } | { state: 'error'; forbidden: boolean } | { state: 'ready'; settings: MailSettings | null };
@@ -109,10 +111,6 @@ function wholeIn(value: string, min: number, max: number): number | undefined {
 
 const FIELD_CODES = ['required', 'too_long', 'invalid', 'invalid_chars'] as const;
 
-/** The look of TextField's input, for the select. */
-const selectClass =
-  'min-h-14 w-full rounded-extra-small border border-outline bg-transparent px-4 text-body-large text-on-surface hover:border-on-surface focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-primary aria-invalid:border-error aria-invalid:focus-visible:outline-error';
-
 function sameForm(a: Form, b: Form): boolean {
   return ORDER.every(([key]) => a[key] === b[key]);
 }
@@ -140,6 +138,7 @@ export function AdminMailPage() {
   const inFlight = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const securityId = useId();
+  const presetId = useId();
 
   const failed = useCallback(
     (err: unknown): Load => {
@@ -167,6 +166,14 @@ export function AdminMailPage() {
     setForm((f) => ({ ...f, [key]: value }));
     setFieldErrors((e) => ({ ...e, [key]: undefined }));
   };
+
+  /** Fills both pace fields from a preset; "" (own values) leaves them. */
+  function choosePreset(id: string) {
+    const p = MAIL_PRESETS.find((x) => x.id === id);
+    if (!p) return;
+    setForm((f) => ({ ...f, perMinute: String(p.perMinute), perHour: String(p.perHour) }));
+    setFieldErrors((e) => ({ ...e, perMinute: undefined, perHour: undefined }));
+  }
 
   function changeSecurity(security: Security) {
     // Suggest the usual port unless the admin typed another one.
@@ -308,6 +315,7 @@ export function AdminMailPage() {
   const settings = load.settings;
   const unsaved = settings !== null && !sameForm(form, toForm(settings));
   const securityErrorId = `${securityId}-error`;
+  const preset = presetFor(form.perMinute, form.perHour);
   return (
     <div className="flex max-w-2xl flex-col gap-8">
       <header className="flex flex-col gap-2">
@@ -339,21 +347,20 @@ export function AdminMailPage() {
           <label htmlFor={securityId} className="text-body-medium text-on-surface-variant">
             {t('mail.security')}
           </label>
-          <select
+          <Select
             id={securityId}
             name="security"
             value={form.security}
             onChange={(e) => changeSecurity(e.target.value as Security)}
             aria-invalid={fieldErrors.security ? true : undefined}
             aria-describedby={fieldErrors.security ? securityErrorId : undefined}
-            className={selectClass}
           >
             {SECURITIES.map((s) => (
               <option key={s} value={s}>
                 {t(`mail.securityOption.${s}`)}
               </option>
             ))}
-          </select>
+          </Select>
           {fieldErrors.security && (
             <p id={securityErrorId} className="text-body-small text-error">
               {fieldErrors.security}
@@ -430,6 +437,28 @@ export function AdminMailPage() {
           </summary>
           <div className="flex flex-col gap-4 px-4 pb-4">
             <p className="text-body-medium text-on-surface-variant">{t('mail.advanced.intro')}</p>
+            <div className="flex flex-col gap-1">
+              <label htmlFor={presetId} className="text-body-medium text-on-surface-variant">
+                {t('mail.advanced.preset.label')}
+              </label>
+              <Select
+                id={presetId}
+                name="preset"
+                value={preset?.id ?? ''}
+                onChange={(e) => choosePreset(e.target.value)}
+                aria-describedby={`${presetId}-hint`}
+              >
+                <option value="">{t('mail.advanced.preset.custom')}</option>
+                {MAIL_PRESETS.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {t(`mail.advanced.preset.${p.id}`)}
+                  </option>
+                ))}
+              </Select>
+              <p id={`${presetId}-hint`} className="text-body-small text-on-surface-variant">
+                {t('mail.advanced.preset.hint')}
+              </p>
+            </div>
             <TextField
               label={t('mail.advanced.perMinute')}
               hint={t('mail.advanced.perMinuteHint')}

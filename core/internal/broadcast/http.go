@@ -53,7 +53,10 @@ type handler struct {
 // session; invalid tokens are rate-limited per address, valid ones per
 // member), the objection of a member under ObjectionsPrefix (read only,
 // core.members.read with its scope) and the own objection under
-// MyObjectionPath (a session of an account linked to a member).
+// MyObjectionPath (a session of an account linked to a member). Under
+// ObjectionsPrefix the club also records an objection on the member's
+// request (PUT, core.members.write with its scope) and withdraws one it
+// recorded (DELETE, core.members.write club-wide, freshly confirmed).
 func NewHandler(svc *Service, auth access.Authorizer, id access.Identifier) (http.Handler, error) {
 	if svc == nil || auth == nil || id == nil {
 		return nil, errors.New("broadcast: handler needs a service, an authorizer and an identifier")
@@ -65,9 +68,13 @@ func NewHandler(svc *Service, auth access.Authorizer, id access.Identifier) (htt
 	h.mux.HandleFunc("POST "+Prefix, h.authorized(h.create))
 	h.mux.HandleFunc("GET "+Prefix, h.authorized(h.list))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/cancel", h.authorized(h.cancel))
+	h.mux.HandleFunc("POST "+Prefix+"/{id}/pause", h.authorized(h.pause))
+	h.mux.HandleFunc("POST "+Prefix+"/{id}/resume", h.authorized(h.resume))
 	h.mux.HandleFunc("POST "+UnsubscribePath, h.unsubscribeJSON)
 	h.mux.HandleFunc("POST "+UnsubscribePath+"/{token}", h.unsubscribeOneClick)
 	h.mux.HandleFunc("GET "+ObjectionsPrefix+"/{member_id}", h.memberObjection)
+	h.mux.HandleFunc("PUT "+ObjectionsPrefix+"/{member_id}", h.objectForMember)
+	h.mux.HandleFunc("DELETE "+ObjectionsPrefix+"/{member_id}", h.withdrawForMember)
 	h.mux.HandleFunc("GET "+MyObjectionPath, h.mine(h.myObjection))
 	h.mux.HandleFunc("PUT "+MyObjectionPath, h.mine(h.objectMyself))
 	h.mux.HandleFunc("DELETE "+MyObjectionPath, h.mine(h.withdrawMine))
@@ -217,6 +224,8 @@ type runJSON struct {
 	// RetryAt is when the next member waiting after a temporary failure
 	// is tried again; null if none waits.
 	RetryAt *time.Time `json:"retry_at"`
+	// PausedAt is when the run was paused; null unless it is.
+	PausedAt *time.Time `json:"paused_at"`
 }
 
 func (h *handler) list(w http.ResponseWriter, r *http.Request, c caller) {
@@ -236,6 +245,9 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request, c caller) {
 		if !run.RetryAt.IsZero() {
 			j.RetryAt = &run.RetryAt
 		}
+		if !run.PausedAt.IsZero() {
+			j.PausedAt = &run.PausedAt
+		}
 		out = append(out, j)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"runs": out})
@@ -243,6 +255,22 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request, c caller) {
 
 func (h *handler) cancel(w http.ResponseWriter, r *http.Request, c caller) {
 	if err := h.svc.Cancel(r.Context(), c.actor(), c.sc, r.PathValue("id")); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) pause(w http.ResponseWriter, r *http.Request, c caller) {
+	if err := h.svc.Pause(r.Context(), c.actor(), c.sc, r.PathValue("id")); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *handler) resume(w http.ResponseWriter, r *http.Request, c caller) {
+	if err := h.svc.Resume(r.Context(), c.actor(), c.sc, r.PathValue("id")); err != nil {
 		h.fail(w, r, err)
 		return
 	}
@@ -335,6 +363,8 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "no_recipients", nil)
 	case errors.Is(err, ErrFinished):
 		writeError(w, http.StatusConflict, "finished", nil)
+	case errors.Is(err, ErrNotAdminSource):
+		writeError(w, http.StatusConflict, "not_admin_source", nil)
 	case errors.Is(err, mail.ErrNotConfigured):
 		writeError(w, http.StatusConflict, "not_configured", nil)
 	case errors.Is(err, mail.ErrPasswordMissing):
@@ -419,27 +449,8 @@ func objectionOf(o *Objection) *objectionJSON {
 // objection of the member or null, for core.members.read with a scope
 // that covers the member; any other member is 404, as in the register.
 func (h *handler) memberObjection(w http.ResponseWriter, r *http.Request) {
-	_, sc, err := access.AuthorizeScope(h.auth, r, access.MembersRead)
-	switch {
-	case err == nil:
-	case errors.Is(err, access.ErrForbidden):
-		access.WriteForbidden(w, err)
-		return
-	case errors.Is(err, access.ErrUnauthenticated):
-		writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
-		return
-	default:
-		h.fail(w, r, err)
-		return
-	}
-	id := r.PathValue("member_id")
-	in, err := h.svc.InScope(r.Context(), sc, id)
-	if err != nil {
-		h.fail(w, r, err)
-		return
-	}
-	if !in {
-		writeError(w, http.StatusNotFound, "not_found", nil)
+	id, _, ok := h.memberInScope(w, r, access.MembersRead)
+	if !ok {
 		return
 	}
 	o, err := h.svc.ObjectionOf(r.Context(), id)
@@ -448,6 +459,88 @@ func (h *handler) memberObjection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, objectionOf(o))
+}
+
+// objectForMember answers PUT ObjectionsPrefix/{member_id}: the club
+// records the objection on the member's request (source admin), for
+// core.members.write with a scope that covers the member. It only stops
+// mail, so a scope is enough. An objection that is there already stays as
+// it is; the answer is the objection as it stands.
+func (h *handler) objectForMember(w http.ResponseWriter, r *http.Request) {
+	id, c, ok := h.memberInScope(w, r, access.MembersWrite)
+	if !ok {
+		return
+	}
+	if _, err := h.svc.Object(r.Context(), c.actor(), id, SourceAdmin); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	o, err := h.svc.ObjectionOf(r.Context(), id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	if o == nil {
+		// Erased in between.
+		writeError(w, http.StatusNotFound, "not_found", nil)
+		return
+	}
+	writeJSON(w, http.StatusOK, objectionOf(o))
+}
+
+// withdrawForMember answers DELETE ObjectionsPrefix/{member_id}: the club
+// takes back an objection it recorded. It opens mail again, so it needs
+// core.members.write club-wide and a freshly confirmed session; one the
+// member set itself is 409 not_admin_source. Without an objection it is
+// 204 as well.
+func (h *handler) withdrawForMember(w http.ResponseWriter, r *http.Request) {
+	id, c, ok := h.memberInScope(w, r, access.MembersWrite)
+	if !ok {
+		return
+	}
+	switch {
+	case !c.sc.All:
+		access.WriteForbidden(w, access.Forbidden(access.MembersWrite))
+		return
+	case !c.p.Fresh:
+		writeError(w, http.StatusForbidden, "reauth_required", nil)
+		return
+	}
+	if _, err := h.svc.WithdrawAdmin(r.Context(), c.actor(), id); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// memberInScope authorizes right with its scope and returns the member of
+// the path if the scope covers it; else it has answered (404 for a member
+// outside the scope, as in the register).
+func (h *handler) memberInScope(w http.ResponseWriter, r *http.Request, right access.Right) (string, caller, bool) {
+	p, sc, err := access.AuthorizeScope(h.auth, r, right)
+	switch {
+	case err == nil:
+	case errors.Is(err, access.ErrForbidden):
+		access.WriteForbidden(w, err)
+		return "", caller{}, false
+	case errors.Is(err, access.ErrUnauthenticated):
+		writeError(w, http.StatusUnauthorized, "unauthenticated", nil)
+		return "", caller{}, false
+	default:
+		h.fail(w, r, err)
+		return "", caller{}, false
+	}
+	id := r.PathValue("member_id")
+	in, err := h.svc.InScope(r.Context(), sc, id)
+	if err != nil {
+		h.fail(w, r, err)
+		return "", caller{}, false
+	}
+	if !in {
+		writeError(w, http.StatusNotFound, "not_found", nil)
+		return "", caller{}, false
+	}
+	return id, caller{p: p, sc: sc}, true
 }
 
 // mine runs next for a signed-in account with the member it is linked

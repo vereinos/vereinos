@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { click, flush, jsonResponse, SIGNED_IN } from '@/test/render';
 import { apiMember, renderMembersApp, requests, stubMembersApi, type ApiMember } from '@/test/members';
 import { stubWebAuthn } from '@/test/webauthn';
@@ -17,11 +17,13 @@ interface Accounts {
   mail?: { available: boolean; reason: string | null; address_from_scope?: boolean };
   /** The mail result the core reports for send_mail; default sent. */
   mailResult?: string;
+  /** Answers of GET /invites/{id}/mail one after the other; the last repeats. */
+  progress?: (() => Response)[];
 }
 
 /** Member API plus an account API with the given state. */
 function stub(member: ApiMember, a: Accounts = {}) {
-  const state = { accounts: a.accounts ?? [], invites: a.invites ?? [], posts: 0 };
+  const state = { accounts: a.accounts ?? [], invites: a.invites ?? [], posts: 0, polls: 0 };
   const api = stubMembersApi({
     members: [member],
     status: { ...SIGNED_IN, account: { ...SIGNED_IN.account, factors: { passkeys: 1, totp: false } } },
@@ -47,6 +49,11 @@ function stub(member: ApiMember, a: Accounts = {}) {
         state.invites = [invite];
         const mail = (JSON.parse(String(init?.body ?? '{}')) as { send_mail?: boolean }).send_mail ? { mail: a.mailResult ?? 'sent' } : {};
         return jsonResponse({ ...invite, link: LINK, qr: QR, ...mail }, 201);
+      }
+      if (method === 'GET' && /^\/api\/v1\/accounts\/invites\/[^/]+\/mail$/.test(url) && a.progress) {
+        const answer = a.progress[Math.min(state.polls, a.progress.length - 1)];
+        state.polls++;
+        return answer!();
       }
       const revoke = /^\/api\/v1\/accounts\/invites\/(.+)$/.exec(url);
       if (method === 'DELETE' && revoke) {
@@ -186,6 +193,84 @@ describe('access to the administration on the member page', () => {
     const done = openDialog()!;
     expect(done.querySelector('[role="alert"]')?.textContent).toContain('Die E-Mail wurde nicht gesendet.');
     expect(done.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(LINK);
+  });
+
+  describe('mail in the background', () => {
+    afterEach(() => vi.useRealTimers());
+
+    async function sendQueued(progress: (() => Response)[]) {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      const m = apiMember('Klaus', 'Kasse');
+      const api = stub(m, { mail: { available: true, reason: null }, mailResult: 'queued', progress });
+      const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+      await flush();
+      await click(button(section(app.container)!, 'Einladen'));
+      await flush();
+      await click(button(openDialog()!, 'Erstellen und senden'));
+      await flush();
+      return api;
+    }
+    const tick = async () => {
+      await vi.advanceTimersByTimeAsync(3_000);
+      await flush();
+      await flush();
+    };
+    const status = () => openDialog()!.querySelector('[data-mail-state]');
+    const polls = (mock: Parameters<typeof requests>[0]) => requests(mock).filter((r) => r === 'GET /api/v1/accounts/invites/inv-1/mail').length;
+
+    it('says it sends in the background, asks every 3 s and shows sent', async () => {
+      const { mock } = await sendQueued([
+        () => jsonResponse({ status: 'queued', retry_at: null }),
+        () => jsonResponse({ status: 'retrying', retry_at: '2026-10-22T09:05:00Z' }),
+        () => jsonResponse({ status: 'sent', retry_at: null }),
+      ]);
+      expect(status()?.textContent).toContain('Wird im Hintergrund gesendet');
+      expect(status()?.getAttribute('role')).toBe('status');
+      expect(openDialog()!.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(LINK);
+      expect(polls(mock)).toBe(0);
+      await tick();
+      expect(polls(mock)).toBe(1);
+      expect(status()?.textContent).toContain('Wird im Hintergrund gesendet');
+      await tick();
+      expect(status()?.getAttribute('data-mail-state')).toBe('retrying');
+      expect(status()?.textContent).toMatch(/Neuer Versuch um \d{1,2}:\d{2}/);
+      await tick();
+      expect(status()?.textContent).toBe('Die Einladung ist per E-Mail an die hinterlegte Adresse gegangen.');
+      // It stops asking once the mail has ended; link and QR stay.
+      await tick();
+      expect(polls(mock)).toBe(3);
+      expect(openDialog()!.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(LINK);
+      expect(openDialog()!.querySelector('svg[role="img"]')).not.toBeNull();
+    });
+
+    it.each([
+      { result: 'unreachable', text: 'Die E-Mail wurde nicht gesendet.', passOn: true },
+      { result: 'revoked', text: 'Die Einladung gilt nicht mehr', passOn: false },
+      { result: 'interrupted', text: 'VereinOS wurde neu gestartet', passOn: true },
+    ])('shows the end $result as an alert', async ({ result, text, passOn }) => {
+      await sendQueued([() => jsonResponse({ status: result, retry_at: null })]);
+      await tick();
+      expect(status()?.getAttribute('role')).toBe('alert');
+      expect(status()?.textContent).toContain(text);
+      expect(status()?.textContent?.includes('Gib den Link unten selbst weiter')).toBe(passOn);
+      expect(openDialog()!.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(LINK);
+    });
+
+    it('stops after 2 minutes and points to the audit log', async () => {
+      const { mock } = await sendQueued([() => jsonResponse({ status: 'queued', retry_at: null })]);
+      for (let i = 0; i < 40; i++) await tick();
+      expect(polls(mock)).toBe(40);
+      expect(status()?.textContent).toBe('Der Versand läuft weiter, das Ergebnis steht im Prüfprotokoll.');
+      await tick();
+      expect(polls(mock)).toBe(40);
+      expect(openDialog()!.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(LINK);
+    });
+
+    it('names an unknown result after a restart of the core', async () => {
+      await sendQueued([() => jsonResponse({ error: 'not_found' }, 404)]);
+      await tick();
+      expect(status()?.textContent).toContain('Das Ergebnis steht im Prüfprotokoll.');
+    });
   });
 
   it('creates at once and names the missing address without a switch', async () => {

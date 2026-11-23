@@ -117,7 +117,11 @@ describe('admin mail page', () => {
     expect(main().querySelector('[data-empty]')?.textContent).toContain('Noch nichts eingerichtet.');
     expect(main().querySelector('[data-test-later]')?.textContent).toBe('Die Test-Mail gibt es nach dem Speichern.');
     expect(main().textContent).toContain('Beim Speichern fragt VereinOS noch einmal nach deinem Passkey oder Code.');
-    expect(main().textContent).not.toContain('Relay');
+    // Jargon stays out of the texts; the preset names the kind of provider
+    // ("Eigener Server/Relay") as the spec has it.
+    const texts = main().cloneNode(true) as HTMLElement;
+    texts.querySelector('select[name="preset"]')?.remove();
+    expect(texts.textContent).not.toContain('Relay');
     expect(main().textContent).not.toContain('Kern');
 
     await type(field('host'), 'smtp.verein.example');
@@ -167,6 +171,33 @@ describe('admin mail page', () => {
     expect(bodies[0]).toMatchObject({ per_minute: 5, per_hour: 0 });
     expect(main().textContent).toContain('Gespeichert');
     expect(field('per_minute')?.value).toBe('5');
+  });
+
+  it('fills the throttle from a preset and shows own values otherwise', async () => {
+    const { bodies } = setup({ settings: { ...CONFIGURED, per_minute: 20, per_hour: 0 } });
+    await open();
+    const preset = main().querySelector<HTMLSelectElement>('select[name="preset"]');
+    const details = main().querySelector<HTMLDetailsElement>('details[data-advanced]')!;
+    // The preset comes before the number fields, with its hint.
+    expect(details.textContent).toContain('Stand 2026, beim eigenen Anbieter prüfen.');
+    const order = [...details.querySelectorAll('select, input')].map((e) => e.getAttribute('name'));
+    expect(order).toEqual(['preset', 'per_minute', 'per_hour']);
+    expect(preset?.selectedOptions[0]?.textContent).toBe('Eigene Werte');
+    expect([...preset!.options].map((o) => o.textContent)).toContain('Freemail (GMX, web.de, Gmail, Outlook.com) (5 pro Minute, 20 pro Stunde, etwa 480 pro Tag)');
+
+    await choose(preset, 'freemail');
+    expect(field('per_minute')?.value).toBe('5');
+    expect(field('per_hour')?.value).toBe('20');
+    expect(preset?.value).toBe('freemail');
+
+    await type(field('per_hour'), '25');
+    expect(preset?.value).toBe('');
+    expect(preset?.selectedOptions[0]?.textContent).toBe('Eigene Werte');
+
+    await choose(preset, 'webhoster');
+    await submit(field('host')?.form);
+    expect(bodies[0]).toMatchObject({ per_minute: 10, per_hour: 250 });
+    expect(main().querySelector<HTMLSelectElement>('select[name="preset"]')?.value).toBe('webhoster');
   });
 
   it('opens "Advanced" and names a throttle field the core refuses', async () => {

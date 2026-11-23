@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { stubWebAuthn } from '@/test/webauthn';
 import { createInvite, inviteMailStatus } from '@/lib/accounts';
 import { MY_DATA_PATH } from '@/lib/data-export';
-import { calls, click, flush, jsonResponse, renderApp, rightsOnly, stubApi, warmUp } from '@/test/render';
+import { calls, click, flush, jsonResponse, renderApp, rightsOnly, SIGNED_IN, stubApi, warmUp } from '@/test/render';
 
 const OWN = '/api/v1/me/mail-objection';
 const OBJECTION = { since: '2026-11-01T10:00:00Z', source: 'link' };
@@ -166,6 +167,151 @@ describe('objection on the member page', () => {
     expect(main().querySelector('h1')?.textContent).toBeTruthy();
     expect(main().querySelector('[data-mail-objection]')).toBeNull();
     expect(main().querySelector('[data-forbidden]')).toBeNull();
+  });
+});
+
+describe('objection recorded by the administration', () => {
+  const MEMBER = {
+    id: 'm-1',
+    given_name: 'Anna',
+    family_name: 'Imkerin',
+    joined_on: '2020-01-01',
+    left_on: null,
+    status: 'active',
+    created_at: '2020-01-01T00:00:00Z',
+    updated_at: '2020-01-01T00:00:00Z',
+  };
+  const PATH = '/api/v1/mail/objections/m-1';
+  const ADMIN_OBJECTION = { since: '2026-11-23T09:00:00Z', source: 'admin' };
+  const STATUS = { ...SIGNED_IN, account: { ...SIGNED_IN.account, factors: { passkeys: 1, totp: false } } };
+  const CLUB_WRITER = rightsOnly('core.members.read', 'core.members.write');
+  const SCOPED_WRITER = { admin: false, rights: [], scoped: { 'core.members.read': ['d-1'], 'core.members.write': ['d-1'] } };
+
+  async function page({
+    rights,
+    start = null as unknown,
+    editable,
+    del = () => new Response(null, { status: 204 }),
+    fresh = true,
+    language,
+  }: {
+    language?: 'de' | 'en';
+    rights: unknown;
+    start?: unknown;
+    editable?: boolean;
+    del?: () => Response;
+    fresh?: boolean;
+  }) {
+    let current = start;
+    let confirmed = fresh;
+    const mock = stubApi({
+      status: STATUS,
+      rights,
+      routes: {
+        'GET /api/v1/members/m-1': () => jsonResponse(editable === undefined ? MEMBER : { ...MEMBER, editable }),
+        [`GET ${PATH}`]: () => jsonResponse(current),
+        [`PUT ${PATH}`]: () => {
+          current = current ?? ADMIN_OBJECTION;
+          return jsonResponse(current);
+        },
+        [`DELETE ${PATH}`]: () => {
+          if (!confirmed) return jsonResponse({ error: 'reauth_required' }, 403);
+          const r = del();
+          if (r.status === 204) current = null;
+          return r;
+        },
+        'POST /api/v1/auth/reauth/begin': () => jsonResponse({ ceremony: 'r1', options: { challenge: 'r' } }),
+        'POST /api/v1/auth/reauth/finish': () => {
+          confirmed = true;
+          return jsonResponse({});
+        },
+      },
+    });
+    await renderApp({ path: '/verwaltung/mitglieder/m-1', ...(language ? { settings: { scheme: 'system' as const, language } } : {}) });
+    await flush();
+    await flush();
+    return mock;
+  }
+  const box = () => main().querySelector('[data-member-mail-objection]');
+  const buttonIn = (root: ParentNode | null, text: string) =>
+    [...(root?.querySelectorAll('button') ?? [])].find((b) => b.textContent?.trim() === text) ?? null;
+  const dialog = () => [...document.querySelectorAll('dialog')].filter((d) => d.open).pop() ?? null;
+
+  it('offers to unsubscribe with core.members.write and confirms first', async () => {
+    const mock = await page({ rights: CLUB_WRITER });
+    const object = buttonIn(box(), 'Rundmails abbestellen (auf Wunsch des Mitglieds)');
+    expect(object).not.toBeNull();
+    await click(object);
+    expect(calls(mock)).not.toContain(`PUT ${PATH}`);
+    expect(dialog()?.textContent).toContain('Auf Wunsch des Mitglieds, es bekommt dann nur noch Pflichtmitteilungen.');
+    await click(buttonIn(dialog(), 'Abbestellen'));
+    await flush();
+    expect(calls(mock)).toContain(`PUT ${PATH}`);
+    expect(box()?.querySelector('[data-mail-objection]')?.textContent).toBe(
+      `Rundmails abbestellt seit ${day(ADMIN_OBJECTION.since)}, auf Wunsch des Mitglieds von der Verwaltung eingetragen.`,
+    );
+    expect(box()?.textContent).toContain('Abbestellt. Das Mitglied bekommt nur noch Pflichtmitteilungen.');
+    expect(buttonIn(box(), 'Rundmails abbestellen (auf Wunsch des Mitglieds)')).toBeNull();
+    // Club-wide the administration may take its own entry back.
+    expect(buttonIn(box(), 'Abbestellung aufheben')).not.toBeNull();
+  });
+
+  it('offers nothing without the right to write', async () => {
+    await page({ rights: rightsOnly('core.members.read') });
+    expect(main().querySelector('h1')?.textContent).toBeTruthy();
+    expect(buttonIn(main(), 'Rundmails abbestellen (auf Wunsch des Mitglieds)')).toBeNull();
+  });
+
+  it('shows an entry of the administration without buttons to a reader', async () => {
+    await page({ rights: rightsOnly('core.members.read'), start: ADMIN_OBJECTION });
+    expect(box()?.querySelector('[data-mail-objection]')).not.toBeNull();
+    expect(box()?.querySelector('button')).toBeNull();
+  });
+
+  it('within a scope offers to unsubscribe a member it may change', async () => {
+    await page({ rights: SCOPED_WRITER, editable: true });
+    expect(buttonIn(box(), 'Rundmails abbestellen (auf Wunsch des Mitglieds)')).not.toBeNull();
+  });
+
+  it('within a scope never offers to withdraw', async () => {
+    await page({ rights: SCOPED_WRITER, editable: true, start: ADMIN_OBJECTION });
+    expect(box()?.querySelector('[data-mail-objection]')).not.toBeNull();
+    expect(buttonIn(box(), 'Abbestellung aufheben')).toBeNull();
+  });
+
+  it.each(['link', 'self'])('never offers to withdraw an objection of the member (%s)', async (source) => {
+    await page({ rights: CLUB_WRITER, start: { since: '2026-11-01T10:00:00Z', source } });
+    expect(box()?.textContent).toContain('Hat Rundmails abbestellt seit');
+    expect(buttonIn(box(), 'Abbestellung aufheben')).toBeNull();
+  });
+
+  it('withdraws an entry of the administration after a fresh confirmation', async () => {
+    stubWebAuthn();
+    const mock = await page({ rights: CLUB_WRITER, start: ADMIN_OBJECTION, fresh: false });
+    await click(buttonIn(box(), 'Abbestellung aufheben'));
+    await flush();
+    expect(dialog()?.querySelector('h2')?.textContent).toBe('Bitte bestätigen');
+    await click(buttonIn(dialog(), 'Mit Passkey bestätigen'));
+    await flush();
+    expect(calls(mock).filter((c) => c === `DELETE ${PATH}`)).toHaveLength(2);
+    expect(box()?.querySelector('[data-mail-objection]')).toBeNull();
+    expect(box()?.textContent).toContain('Abbestellung aufgehoben. Das Mitglied bekommt wieder Rundmails.');
+    expect(buttonIn(box(), 'Rundmails abbestellen (auf Wunsch des Mitglieds)')).not.toBeNull();
+  });
+
+  it('explains not_admin_source', async () => {
+    await page({ rights: CLUB_WRITER, start: ADMIN_OBJECTION, del: () => jsonResponse({ error: 'not_admin_source' }, 409) });
+    await click(buttonIn(box(), 'Abbestellung aufheben'));
+    await flush();
+    expect(box()?.querySelector('[aria-live="assertive"]')?.textContent).toBe(
+      'Das Mitglied hat selbst abbestellt. Nur das Mitglied kann das wieder aufheben.',
+    );
+  });
+
+  it('speaks English', async () => {
+    await page({ rights: CLUB_WRITER, start: ADMIN_OBJECTION, language: 'en' });
+    expect(buttonIn(box(), 'Withdraw the unsubscription')).not.toBeNull();
+    expect(box()?.textContent).not.toMatch(/broadcast\./);
   });
 });
 

@@ -3,11 +3,74 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Copy, Send } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
-import type { InviteMailStatus, IssuedInvite } from '@/lib/accounts';
+import { inviteMailResult, type InviteMailResult, type InviteMailStatus, type IssuedInvite } from '@/lib/accounts';
+import { ApiError } from '@/lib/auth';
 import { MAIL_PATH, SEND_ERRORS, type SendErrorCode } from '@/lib/mail';
 import { MEMBERS_PATH } from '@/lib/members';
 import { Dialog } from './dialog';
 import { QRCode } from './qr-code';
+
+/** How often and how long the dialog asks for the mail sent in the background. */
+export const MAIL_POLL_MS = 3_000;
+export const MAIL_POLL_MAX = 40; // 2 minutes
+
+/**
+ * Follows the mail of a queued invitation: every MAIL_POLL_MS until it has
+ * ended, for MAIL_POLL_MAX rounds at most; then timedOut. An invitation the
+ * core no longer knows (404) counts as unknown. A failed request is asked
+ * again in the next round.
+ */
+function useMailProgress(invite: IssuedInvite | null): { live: InviteMailResult | null; timedOut: boolean } {
+  const [live, setLive] = useState<InviteMailResult | null>(null);
+  const [timedOut, setTimedOut] = useState(false);
+  const id = invite?.mail === 'queued' ? invite.id : null;
+  useEffect(() => {
+    setLive(null);
+    setTimedOut(false);
+    if (!id) return;
+    const controller = new AbortController();
+    let rounds = 0;
+    let busy = false;
+    const timer = setInterval(() => {
+      if (busy) return;
+      rounds++;
+      busy = true;
+      inviteMailResult(id, controller.signal).then(
+        (r) => {
+          busy = false;
+          if (controller.signal.aborted) return;
+          setLive(r);
+          if (r.status !== 'queued' && r.status !== 'retrying') clearInterval(timer);
+          else if (rounds >= MAIL_POLL_MAX) {
+            clearInterval(timer);
+            setTimedOut(true);
+          }
+        },
+        (err: unknown) => {
+          busy = false;
+          if (controller.signal.aborted) return;
+          if (err instanceof ApiError && err.status === 404) {
+            clearInterval(timer);
+            setLive({ status: 'unknown', retryAt: null });
+          } else if (rounds >= MAIL_POLL_MAX) {
+            clearInterval(timer);
+            setTimedOut(true);
+          }
+        },
+      );
+    }, MAIL_POLL_MS);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, [id]);
+  return { live, timedOut };
+}
+
+/** Formats an RFC 3339 time as time of day in the UI language. */
+function formatTime(iso: string, language: string): string {
+  return new Intl.DateTimeFormat(language, { timeStyle: 'short' }).format(new Date(iso));
+}
 
 /** Formats an RFC 3339 time as date and time in the UI language. */
 export function formatDateTime(iso: string, language: string): string {
@@ -40,6 +103,14 @@ function mailOutcome(
   switch (why) {
     case undefined:
       return null;
+    case 'queued':
+      return { ok: true, text: t('accounts.inviteDialog.mail.queued') };
+    case 'revoked':
+      return { ok: false, text: t('accounts.inviteDialog.mail.revoked') };
+    case 'interrupted':
+      return { ok: false, text: t('accounts.inviteDialog.mail.interrupted') };
+    case 'unknown':
+      return { ok: true, text: t('accounts.inviteDialog.mail.unknown') };
     case 'sent':
       return { ok: true, text: t('accounts.inviteDialog.mail.sent') };
     case 'no_address':
@@ -117,10 +188,23 @@ export function InviteDialog({
     }
   }
 
-  const outcome =
+  const { live, timedOut } = useMailProgress(invite);
+  let outcome =
     state?.step === 'issued'
-      ? mailOutcome(t, state.invite.mail, state.reason, canSetupMail, state.invite.retryAfter)
+      ? mailOutcome(t, live?.status ?? state.invite.mail, state.reason, canSetupMail, state.invite.retryAfter)
       : null;
+  if (live?.status === 'retrying') {
+    outcome = {
+      ok: true,
+      text: live.retryAt
+        ? t('accounts.inviteDialog.mail.retryingAt', { time: formatTime(live.retryAt, i18n.language) })
+        : t('accounts.inviteDialog.mail.retrying'),
+    };
+  }
+  if (timedOut) outcome = { ok: true, text: t('accounts.inviteDialog.mail.timedOut') };
+  // The texts of the background are for the end of the mail, so a reader
+  // hears them once instead of at every round.
+  const pending = invite?.mail === 'queued' && !timedOut && (!live || live.status === 'queued' || live.status === 'retrying');
 
   return (
     <Dialog
@@ -170,6 +254,8 @@ export function InviteDialog({
           {outcome && (
             <div
               role={outcome.ok ? 'status' : 'alert'}
+              aria-busy={pending || undefined}
+              data-mail-state={live?.status ?? invite.mail}
               className={
                 outcome.ok
                   ? 'flex flex-col gap-1 rounded-medium bg-secondary-container p-3 text-body-medium text-on-secondary-container'
@@ -177,7 +263,7 @@ export function InviteDialog({
               }
             >
               <p>{outcome.text}</p>
-              {!outcome.ok && <p>{t('accounts.inviteDialog.mail.passOn')}</p>}
+              {!outcome.ok && live?.status !== 'revoked' && <p>{t('accounts.inviteDialog.mail.passOn')}</p>}
               {outcome.member && (
                 <Link
                   to={`${MEMBERS_PATH}/${encodeURIComponent(invite.memberId)}`}

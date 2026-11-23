@@ -4,9 +4,10 @@ import { texts } from '../../src/i18n.ts';
 
 // The invitation dialog of a member with the switch "Link per E-Mail
 // senden" and then the result with link and QR code. page.route answers
-// the advance query and the creation, so nothing is stored and no mail
-// leaves: the set-up has no mailbox, and a real invitation would need a
-// fresh confirmation and change what other flows read. A second round
+// the advance query, the creation and the state of the mail in the
+// background (queued, then a failed delivery), so nothing is stored and no
+// mail leaves: the set-up has no mailbox, and a real invitation would need
+// a fresh confirmation and change what other flows read. A second round
 // plays "address_from_scope": a department leader set the address last,
 // so the dialog asks to check it and the switch starts off.
 const t = texts('app');
@@ -31,10 +32,16 @@ test('Einladung per E-Mail', async ({ page, vos }) => {
         link: LINK,
         // A 21 × 21 QR code of light modules is enough for the layout.
         qr: { size: 21, modules: 'A'.repeat(76) },
-        mail: 'timeout',
+        mail: 'queued',
       },
     });
   });
+  // The dialog asks every 3 s; the first answer says queued, the next one
+  // the end of the mail.
+  let polls = 0;
+  await page.route('**/api/v1/accounts/invites/*/mail', (route) =>
+    route.fulfill({ json: polls++ === 0 ? { status: 'queued', retry_at: null } : { status: 'timeout', retry_at: null } }),
+  );
 
   const anna = MEMBERS[0]!;
   await page.goto('/verwaltung/mitglieder');
@@ -52,7 +59,10 @@ test('Einladung per E-Mail', async ({ page, vos }) => {
 
   await ask.getByRole('button', { name: t('accounts.inviteDialog.createAndSend') }).click();
   const issued = page.getByRole('dialog', { name: t('accounts.inviteDialog.title') });
-  await expect(issued.getByRole('alert')).toContainText(t('accounts.inviteDialog.mail.passOn'));
+  await expect(issued.getByRole('status').filter({ hasText: t('accounts.inviteDialog.mail.queued') })).toBeVisible();
+  await expect(issued.getByLabel(t('accounts.inviteDialog.linkLabel'), { exact: true })).toHaveValue(LINK);
+  await vos.check('Wird im Hintergrund gesendet');
+  await expect(issued.getByRole('alert')).toContainText(t('accounts.inviteDialog.mail.passOn'), { timeout: 15_000 });
   await expect(issued.getByLabel(t('accounts.inviteDialog.linkLabel'), { exact: true })).toHaveValue(LINK);
   await expect(issued.getByRole('img', { name: t('accounts.inviteDialog.qrLabel') })).toBeVisible();
   await vos.check('Ergebnis mit Link');

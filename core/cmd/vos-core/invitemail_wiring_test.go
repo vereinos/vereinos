@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"net"
 	"net/http"
 	"testing"
 
+	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/mail"
 	"codeberg.org/oerm/vereinos/core/internal/members"
@@ -15,7 +17,7 @@ import (
 // the result follow mailbox and address of the member, and a failed
 // delivery keeps the invitation.
 func TestInviteMailThroughHandler(t *testing.T) {
-	_, h, code := newWiredCore(t, storetest.New(t))
+	c, h, code := newWiredCore(t, storetest.New(t))
 	admin := newBrowser(t, h)
 	admin.setup(code)
 	newMember := func(given string) string {
@@ -56,11 +58,34 @@ func TestInviteMailThroughHandler(t *testing.T) {
 	}
 
 	r := admin.want(admin.do("POST", auth.AccountsPrefix+"/invites", map[string]any{"member_id": withAddress, "send_mail": true, "lang": "de"}), http.StatusCreated)
-	if r.str("mail") != mail.CodeUnreachable || r.str("link") == "" {
+	if r.str("mail") != auth.InviteMailQueued || r.str("link") == "" {
 		t.Fatalf("invite = %v", r.body)
+	}
+	mailState := func() map[string]any {
+		return admin.want(admin.do("GET", auth.AccountsPrefix+"/invites/"+r.str("id")+"/mail", nil), http.StatusOK).body
+	}
+	if got := mailState(); got["status"] != auth.InviteMailQueued {
+		t.Fatalf("before the worker: %v", got)
+	}
+	// The closed port fails at once, for now: tried again later.
+	if busy, _ := c.inviteMail.Step(context.Background()); !busy {
+		t.Fatal("the worker had nothing to do")
+	}
+	if got := mailState(); got["status"] != auth.InviteMailRetrying || got["retry_at"] == nil {
+		t.Fatalf("after a failure of the server: %v", got)
 	}
 	list := admin.want(admin.do("GET", auth.AccountsPrefix+"/invites", nil), http.StatusOK)
 	if invites, _ := list.body["invites"].([]any); len(invites) != 1 {
 		t.Fatalf("invites %v", list.body)
 	}
+	// A stop ends the waiting mail as interrupted, recorded once.
+	c.inviteMail.Interrupt(context.Background())
+	if got := mailState(); got["status"] != auth.InviteMailInterrupted {
+		t.Fatalf("after the stop: %v", got)
+	}
+	recs, err := c.audit.List(context.Background(), audit.Filter{Action: "invite.mail"})
+	if err != nil || len(recs) != 1 || recs[0].Details["result"] != auth.InviteMailInterrupted {
+		t.Fatalf("invite.mail entries %v, %v", recs, err)
+	}
+	admin.want(admin.do("GET", auth.AccountsPrefix+"/invites/00000000-0000-4000-8000-000000000099/mail", nil), http.StatusNotFound)
 }

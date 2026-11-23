@@ -27,6 +27,18 @@ const RUN = {
   retry_at: '2026-11-20T10:05:00Z',
 };
 
+// A second run, paused by its sender: the mark and "Fortsetzen".
+const PAUSED = {
+  ...RUN,
+  id: '00000000-0000-4000-8000-0000000000b2',
+  target_name: 'Tennis',
+  mandatory: false,
+  retry_at: null,
+  sent: 3,
+  created_at: '2026-11-20T09:00:00Z',
+  paused_at: '2026-11-20T09:30:00Z',
+};
+
 test('Rundmail', async ({ page, vos }) => {
   await page.goto('/verwaltung');
   await page.locator('main a[href="/verwaltung/rundmail"]').first().click();
@@ -54,7 +66,7 @@ test('Rundmail', async ({ page, vos }) => {
       sent = true;
       return route.fulfill({ status: 202, json: { id: RUN.id } });
     }
-    return route.fulfill({ json: { runs: sent ? [RUN] : [] } });
+    return route.fulfill({ json: { runs: sent ? [RUN, PAUSED] : [] } });
   });
   await page.reload();
   const target = page.getByLabel(t('broadcast.target.label'));
@@ -83,6 +95,10 @@ test('Rundmail', async ({ page, vos }) => {
   await vos.check('Bestätigung');
   await confirm.getByRole('button', { name: t('broadcast.confirm.send') }).click();
   await expect(page.locator('[data-message]')).toHaveText(t('broadcast.sent'));
-  await expect(page.locator('[data-run]')).toContainText('7');
+  await expect(page.locator('[data-run]').first()).toContainText('7');
+  await expect(page.locator('[data-run]').first().getByRole('button', { name: t('broadcast.runs.pause') })).toBeVisible();
+  const paused = page.locator('[data-run]').nth(1);
+  await expect(paused.locator('[data-run-paused]')).toHaveText(t('broadcast.runs.pausedBadge'));
+  await expect(paused.getByRole('button', { name: t('broadcast.runs.resume') })).toBeVisible();
   await vos.check('Läufe');
 });

@@ -606,7 +606,14 @@
         "check": "Vereinspostfach prüfen",
         "toMember": "Zum Mitglied",
         "rateLimitedWait_one": "Gerade gingen sehr viele Einladungen per E-Mail. Die E-Mail wurde nicht gesendet, in etwa {{count}} Minute ist es erneut möglich.",
-        "rateLimitedWait_other": "Gerade gingen sehr viele Einladungen per E-Mail. Die E-Mail wurde nicht gesendet, in etwa {{count}} Minuten ist es erneut möglich."
+        "rateLimitedWait_other": "Gerade gingen sehr viele Einladungen per E-Mail. Die E-Mail wurde nicht gesendet, in etwa {{count}} Minuten ist es erneut möglich.",
+        "queued": "Wird im Hintergrund gesendet. Du kannst den Dialog schließen, der Versand läuft weiter.",
+        "retrying": "Der Mailserver hat die E-Mail noch nicht angenommen. VereinOS versucht es gleich erneut.",
+        "retryingAt": "Der Mailserver hat die E-Mail noch nicht angenommen. Neuer Versuch um {{time}}.",
+        "timedOut": "Der Versand läuft weiter, das Ergebnis steht im Prüfprotokoll.",
+        "revoked": "Die Einladung gilt nicht mehr (widerrufen, ersetzt oder abgelaufen), darum ging keine E-Mail raus.",
+        "interrupted": "VereinOS wurde neu gestartet, bevor die E-Mail rausging. Die E-Mail wurde nicht gesendet.",
+        "unknown": "Wie der Versand ausging, ist hier nicht mehr bekannt, etwa nach einem Neustart. Das Ergebnis steht im Prüfprotokoll."
       },
       "creatingAndSending": "Einladung wird erstellt und gesendet …"
     },
@@ -2054,7 +2061,16 @@
       "perMinute": "E-Mails pro Minute",
       "perMinuteHint": "1 bis 60. Standard: 20.",
       "perHour": "E-Mails pro Stunde",
-      "perHourHint": "0 bis 3600. 0 heißt: keine Grenze pro Stunde."
+      "perHourHint": "0 bis 3600. 0 heißt: keine Grenze pro Stunde.",
+      "preset": {
+        "label": "Vorlage",
+        "hint": "Stand 2026, beim eigenen Anbieter prüfen.",
+        "custom": "Eigene Werte",
+        "relay": "Eigener Server/Relay (60 pro Minute)",
+        "exchange": "Microsoft 365/Exchange Online (30 pro Minute)",
+        "webhoster": "Webhoster-Postfach (10 pro Minute, 250 pro Stunde)",
+        "freemail": "Freemail (GMX, web.de, Gmail, Outlook.com) (5 pro Minute, 20 pro Stunde, etwa 480 pro Tag)"
+      }
     }
   },
   "modules": {
@@ -4771,7 +4787,8 @@
       "laterNote": "Die Erklärung kommt beim nächsten Öffnen wieder.",
       "notNowNote": "Die Erklärung kommt nicht mehr von selbst. Du findest sie jederzeit unter „Regeln anzeigen“.",
       "show": "Regeln anzeigen",
-      "retry": "Hakt der Mailserver kurz, versucht VereinOS die betroffenen E-Mails automatisch erneut, nach 1, 5, 15 und 60 Minuten. Klappt es auch beim fünften Versuch nicht, gilt die E-Mail als nicht zugestellt. VereinOS sendet nur so schnell, wie es in den E-Mail-Einstellungen festgelegt ist, große Rundmails brauchen darum eine Weile."
+      "retry": "Hakt der Mailserver kurz, versucht VereinOS die betroffenen E-Mails automatisch erneut, nach 1, 5, 15 und 60 Minuten. Klappt es auch beim fünften Versuch nicht, gilt die E-Mail als nicht zugestellt. VereinOS sendet nur so schnell, wie es in den E-Mail-Einstellungen festgelegt ist, große Rundmails brauchen darum eine Weile.",
+      "pause": "Anhalten und Fortsetzen: Eine laufende Rundmail kannst du jederzeit anhalten, etwa wenn dir ein Fehler im Text auffällt. Die E-Mail, die gerade rausgeht, geht noch zu Ende, danach wartet die Rundmail, bis du sie fortsetzt oder abbrichst. Nach 30 Tagen Pause bricht VereinOS sie ab und löscht Betreff und Text."
     },
     "mailbox": {
       "notConfigured": "Der Verein hat noch kein E-Mail-Postfach eingerichtet. Ohne Postfach kann VereinOS keine Rundmail verschicken.",
@@ -4871,7 +4888,16 @@
       "cancelConfirm": "Rundmail abbrechen",
       "cancelFailed": "Abbrechen hat nicht geklappt. Bitte versuche es erneut.",
       "mandatory": "Pflichtmitteilung",
-      "retry": "Einige E-Mails werden ab {{time}} erneut versucht."
+      "retry": "Einige E-Mails werden ab {{time}} erneut versucht.",
+      "pause": "Anhalten",
+      "resume": "Fortsetzen",
+      "pausedBadge": "Angehalten",
+      "pausedSince": "Angehalten seit {{time}}. Nach 30 Tagen bricht VereinOS die Rundmail ab.",
+      "paused": "Rundmail angehalten. Die E-Mail, die gerade rausging, geht noch zu Ende.",
+      "resumed": "Rundmail wird fortgesetzt.",
+      "finished": "Die Rundmail ist schon beendet.",
+      "pauseFailed": "Anhalten hat nicht geklappt. Bitte versuche es erneut.",
+      "resumeFailed": "Fortsetzen hat nicht geklappt. Bitte versuche es erneut."
     },
     "mandatory": {
       "label": "Pflichtmitteilung nach Satzung",
@@ -4888,7 +4914,22 @@
       "loadError": "Ob du Rundmails bekommst, ließ sich nicht laden.",
       "retry": "Erneut versuchen",
       "error": "Das hat nicht geklappt. Bitte versuche es erneut.",
-      "member": "Hat Rundmails abbestellt seit {{date}}."
+      "member": "Hat Rundmails abbestellt seit {{date}}.",
+      "memberAdmin": "Rundmails abbestellt seit {{date}}, auf Wunsch des Mitglieds von der Verwaltung eingetragen.",
+      "admin": {
+        "object": "Rundmails abbestellen (auf Wunsch des Mitglieds)",
+        "confirmTitle": "Rundmails abbestellen?",
+        "confirmText": "Auf Wunsch des Mitglieds, es bekommt dann nur noch Pflichtmitteilungen.",
+        "confirm": "Abbestellen",
+        "done": "Abbestellt. Das Mitglied bekommt nur noch Pflichtmitteilungen.",
+        "withdraw": "Abbestellung aufheben",
+        "withdrawn": "Abbestellung aufgehoben. Das Mitglied bekommt wieder Rundmails.",
+        "notAdminSource": "Das Mitglied hat selbst abbestellt. Nur das Mitglied kann das wieder aufheben.",
+        "forbidden": "Dafür fehlt dir das Recht.",
+        "notFound": "Dieses Mitglied liegt nicht in deinem Bereich.",
+        "error": "Abbestellen hat nicht geklappt. Bitte versuche es erneut.",
+        "withdrawError": "Aufheben hat nicht geklappt. Bitte versuche es erneut."
+      }
     }
   },
   "unsubscribe": {

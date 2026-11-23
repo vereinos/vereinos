@@ -63,8 +63,17 @@ function setup({
         current = [{ ...RUN, id: 'r2', status: 'queued', sent: 0 }, ...current];
         return jsonResponse({ id: 'r2' }, 202);
       },
+      'POST /api/v1/mail/broadcasts/r1/pause': () => {
+        current = current.map((r) => ({ ...(r as object), paused_at: '2026-11-20T10:03:00Z' }));
+        return new Response(null, { status: 204 });
+      },
+      'POST /api/v1/mail/broadcasts/r1/resume': () => {
+        current = current.map((r) => ({ ...(r as object), paused_at: null }));
+        return new Response(null, { status: 204 });
+      },
+      'POST /api/v1/mail/broadcasts/r3/pause': () => jsonResponse({ error: 'finished' }, 409),
       'POST /api/v1/mail/broadcasts/r1/cancel': () => {
-        current = current.map((r) => ({ ...(r as object), status: 'cancelled', finished_at: '2026-11-20T10:05:00Z' }));
+        current = current.map((r) => ({ ...(r as object), status: 'cancelled', finished_at: '2026-11-20T10:05:00Z', paused_at: null }));
         return new Response(null, { status: 204 });
       },
       'POST /api/v1/auth/reauth/begin': () => jsonResponse({ ceremony: 'r1', options: { challenge: 'r' } }),
@@ -122,6 +131,7 @@ describe('club mail page', () => {
     expect(intro?.textContent).toContain('Jedes Mitglied bekommt eine eigene E-Mail.');
     expect(intro?.textContent).toContain('Einladung zur Mitgliederversammlung');
     expect(intro?.textContent).toContain('nach 1, 5, 15 und 60 Minuten. Klappt es auch beim fünften Versuch nicht');
+    expect(intro?.textContent).toContain('Anhalten und Fortsetzen: Eine laufende Rundmail kannst du jederzeit anhalten');
     expect(main().querySelector('select[name="target"]')).toBeNull();
     await click(button(main(), 'Später'));
     expect(main().querySelector('[data-intro]')).toBeNull();
@@ -323,6 +333,52 @@ describe('club mail page', () => {
     expect(calls(mock)).toContain('POST /api/v1/mail/broadcasts/r1/cancel');
     expect(main().querySelector('[data-run]')?.textContent).toContain('Abgebrochen');
     expect([...main().querySelectorAll('[data-run] button')]).toHaveLength(0);
+  });
+
+  it('pauses and resumes an open run without asking, with the mark "Angehalten"', async () => {
+    window.localStorage.setItem('vereinos.broadcastIntro', 'dismissed');
+    const { mock } = setup({ runs: [{ ...RUN, paused_at: null }] });
+    await open();
+    let run = main().querySelector('[data-run]')!;
+    expect(run.querySelector('[data-run-paused]')).toBeNull();
+    await click(button(run, 'Anhalten'));
+    await flush();
+    expect(calls(mock)).toContain('POST /api/v1/mail/broadcasts/r1/pause');
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    run = main().querySelector('[data-run]')!;
+    expect(run.querySelector('[data-run-paused]')?.textContent).toBe('Angehalten');
+    expect(run.querySelector('[data-run-paused-since]')?.textContent).toContain('Nach 30 Tagen bricht VereinOS die Rundmail ab.');
+    expect(main().querySelector('[data-runs-status]')?.textContent).toContain('Rundmail angehalten.');
+    // A paused run can still be cancelled.
+    expect(button(run, 'Abbrechen')).toBeTruthy();
+    await click(button(run, 'Fortsetzen'));
+    await flush();
+    expect(calls(mock)).toContain('POST /api/v1/mail/broadcasts/r1/resume');
+    run = main().querySelector('[data-run]')!;
+    expect(run.querySelector('[data-run-paused]')).toBeNull();
+    expect(button(run, 'Anhalten')).toBeTruthy();
+    expect(main().querySelector('[data-runs-status]')?.textContent).toBe('Rundmail wird fortgesetzt.');
+  });
+
+  it('says so when a run ended before it could be paused, and offers nothing for ended runs', async () => {
+    window.localStorage.setItem('vereinos.broadcastIntro', 'dismissed');
+    setup({ runs: [{ ...RUN, id: 'r3' }, { ...RUN, id: 'r4', status: 'done', finished_at: '2026-11-20T10:05:00Z', paused_at: null }] });
+    await open();
+    const [open3, done] = [...main().querySelectorAll('[data-run]')] as [Element, Element];
+    expect([...done.querySelectorAll('button')]).toHaveLength(0);
+    await click(button(open3, 'Anhalten'));
+    await flush();
+    expect(main().querySelector('[data-runs-status]')?.textContent).toBe('Die Rundmail ist schon beendet.');
+  });
+
+  it('has the pause texts in English', async () => {
+    window.localStorage.setItem('vereinos.broadcastIntro', 'dismissed');
+    setup({ runs: [{ ...RUN, paused_at: '2026-11-20T10:03:00Z' }] });
+    await renderApp({ path: PATH, settings: { scheme: 'system', language: 'en' } });
+    await flush();
+    const run = main().querySelector('[data-run]')!;
+    expect(run.querySelector('[data-run-paused]')?.textContent).toBe('Paused');
+    expect(button(run, 'Resume')).toBeTruthy();
   });
 
   it('shows only a hint without a mailbox, with a link for core.club.write', async () => {
