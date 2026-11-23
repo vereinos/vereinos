@@ -142,18 +142,18 @@ var processing = []record{
 	},
 	{
 		ID: "register_cache", Storage: "memory", Subjects: members, LegalBasis: contract,
-		Recipients: nobody, RecipientCategories: []string{}, ThirdCountryTransfers: []struct{}{},
+		Recipients: treasurers, RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Prüfen, ob ein Pseudonym beim Speichern einer Ermäßigung oder eines Zahlers ein Mitglied des Vereins ist, und vor einer Sollstellung, ob der Kern die Pseudonyme mit Sollposten noch kennt",
-			En: "Checking that a pseudonym is a member of the club when a reduction or payer is saved, and before a charge run that the core still knows the pseudonyms with charges",
+			De: "Prüfen, ob ein Pseudonym beim Speichern einer Ermäßigung oder eines Zahlers ein Mitglied des Vereins ist, und vor einer Sollstellung, ob der Kern die Pseudonyme mit Sollposten noch kennt; Namen und Mitgliedsnummern auf den Seiten des Moduls anzeigen (Sollliste, Ermäßigungen, Zahler)",
+			En: "Checking that a pseudonym is a member of the club when a reduction or payer is saved, and before a charge run that the core still knows the pseudonyms with charges; showing names and member numbers on the pages of the module (charges, reductions, payers)",
 		},
 		Categories: i18n{
-			De: "Pseudonyme aller Mitglieder aus dem Mitgliederregister des Kerns (core.register.read), ohne Namen, Daten und Nummern",
-			En: "Pseudonyms of all members from the member register of the core (core.register.read), without names, dates and numbers",
+			De: "Pseudonyme, Vor- und Nachnamen und Mitgliedsnummern aller Mitglieder aus dem Mitgliederregister des Kerns (core.register.read), ohne Ein- und Austrittsdatum und Konto",
+			En: "Pseudonyms, given and family names and member numbers of all members from the member register of the core (core.register.read), without the days of joining and leaving and the account",
 		},
 		Retention: i18n{
-			De: "Nur im Arbeitsspeicher; ersetzt bei jedem Abruf (bei Bedarf, höchstens alle 30 Sekunden), verworfen beim Neustart",
-			En: "In memory only; replaced at every fetch (when needed, at most every 30 seconds), dropped on restart",
+			De: "Nur im Arbeitsspeicher; ersetzt bei jedem Abruf (bei Bedarf, höchstens alle 30 Sekunden); ist der Kern nicht erreichbar oder antwortet mit 5xx, höchstens 15 Minuten nach dem letzten erfolgreichen Abruf weiter angezeigt, danach und bei jeder anderen Fehlerantwort (etwa 401, 403) verworfen; verworfen beim Neustart",
+			En: "In memory only; replaced at every fetch (when needed, at most every 30 seconds); while the core cannot be reached or answers 5xx, still shown for at most 15 minutes after the last successful fetch, dropped after that and on any other error answer (such as 401, 403); dropped on restart",
 		},
 	},
 	{

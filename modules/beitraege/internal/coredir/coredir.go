@@ -3,13 +3,17 @@
 // GET /api/v1/module/departments (core.departments.read),
 // /api/v1/module/register (core.register.read) and
 // /api/v1/module/memberships (core.memberships.read), with HTTP Basic of
-// the module's client and the pages over next. It keeps only the IDs of
-// the fee types and the member pseudonyms, in memory, with the ETag per
-// page; names from the register are dropped while decoding, memberships
-// are not kept at all.
+// the module's client and the pages over next. It keeps the fee types
+// with the names of their departments and of the register only
+// pseudonym, given and family name and member number, in memory only,
+// with the ETag per page: the pages of the module show the names live
+// (GET /api/members, docs/konzept-beitraege.md E2), nothing is written to
+// the database or the log. Joining and leaving days and the account are
+// dropped while decoding, memberships are not kept at all.
 package coredir
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -18,6 +22,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +37,12 @@ const (
 	// again (sdk/kern-erreichen.md: at most every 5 minutes, or when
 	// needed; writes are rare, so "when needed" is at most every 30 s).
 	FreshFor = 30 * time.Second
+	// StaleFor is how long after the last successful fetch the cached
+	// lists still answer Members and FeeTypes while the core is down
+	// (no connection, time limit, 5xx). Past it, or on any other failure
+	// (401, 403, an answer that does not fit), the cache is dropped and
+	// the caller gets ErrUnavailable.
+	StaleFor = 15 * time.Minute
 	// RetryAfter is how long an ID missing from a list counts as missing
 	// before the core is asked again.
 	RetryAfter = 2 * time.Second
@@ -68,19 +79,95 @@ type list struct {
 	path string
 	// paged lists follow next and send cursor.
 	paged bool
-	// decode reads the IDs of one page and the cursor of the next.
-	decode func([]byte) (ids []string, next string, err error)
+	// decode reads the entries of one page and the cursor of the next.
+	decode func([]byte) (entries []entry, next string, err error)
 
-	mu      sync.Mutex
-	ids     map[string]struct{}
-	pages   []page
+	mu    sync.Mutex
+	ids   map[string]entry
+	pages []page
+	// fetched is when the cache counts as fetched; ForgetMember resets it.
 	fetched time.Time
+	// ok is when the core last answered usably; it bounds StaleFor.
+	ok time.Time
+}
+
+// statusError is an answer of the core with an unexpected status.
+type statusError struct {
+	path   string
+	status int
+}
+
+func (e *statusError) Error() string {
+	return fmt.Sprintf("%s: %s answered %d", ErrUnavailable, e.path, e.status)
+}
+
+func (e *statusError) Unwrap() error { return ErrUnavailable }
+
+// transportError is a request that got no answer: no connection, a time
+// limit or a cancelled request.
+type transportError struct {
+	path string
+	err  error
+}
+
+func (e *transportError) Error() string {
+	return fmt.Sprintf("%s: %s: %s", ErrUnavailable, e.path, e.err)
+}
+
+func (e *transportError) Unwrap() []error { return []error{ErrUnavailable, e.err} }
+
+// outage reports whether err means the core is down for a while, so that
+// the cache may bridge it: no answer or a 5xx. A 401 or 403 (secret
+// rotated, right withdrawn) or an answer outside the contract is not.
+func outage(err error) bool {
+	var se *statusError
+	if errors.As(err, &se) {
+		return se.status >= 500
+	}
+	var te *transportError
+	return errors.As(err, &te)
+}
+
+// failed handles a refresh error of l: the cache keeps answering during
+// an outage of at most StaleFor since the last usable answer, else it is
+// dropped. It reports whether the cache may answer.
+func (c *Client) failed(l *list, err error) bool {
+	if len(l.ids) > 0 && outage(err) && c.now().Sub(l.ok) < StaleFor {
+		return true
+	}
+	l.ids, l.pages, l.fetched, l.ok = nil, nil, time.Time{}, time.Time{}
+	return false
+}
+
+// entry is an ID of a list with what the pages show of it: a member of
+// the register or a fee type.
+type entry struct {
+	id      string
+	member  Member
+	feeType FeeType
+}
+
+// Member is a member of the register as the pages show it: pseudonym,
+// name and member number, nothing else.
+type Member struct {
+	Member       string  `json:"member"`
+	GivenName    string  `json:"given_name"`
+	FamilyName   string  `json:"family_name"`
+	MemberNumber *string `json:"member_number"`
+}
+
+// FeeType is a fee type of the core with the name of its department.
+type FeeType struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	DepartmentID   string `json:"department_id"`
+	DepartmentName string `json:"department_name"`
 }
 
 // page is one page as last fetched, for If-None-Match.
 type page struct {
 	cursor, etag, next string
-	ids                []string
+	entries            []entry
 }
 
 // New returns a client for cfg.
@@ -119,7 +206,63 @@ func (c *Client) ForgetMember(member string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.ids, member)
+	for i := range l.pages {
+		l.pages[i].entries = slices.DeleteFunc(l.pages[i].entries, func(e entry) bool { return e.id == member })
+	}
 	l.fetched = time.Time{}
+}
+
+// Members returns the members of the register by family name, given name
+// and pseudonym: from the cache while it is fresh, else fetched again.
+// While the core is down (StaleFor), the cache answers if it has
+// anything; else ErrUnavailable.
+func (c *Client) Members(ctx context.Context) ([]Member, error) {
+	entries, err := c.all(ctx, &c.members)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Member, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, e.member)
+	}
+	slices.SortFunc(out, func(a, b Member) int {
+		return cmp.Or(cmp.Compare(a.FamilyName, b.FamilyName), cmp.Compare(a.GivenName, b.GivenName), cmp.Compare(a.Member, b.Member))
+	})
+	return out, nil
+}
+
+// FeeTypes returns the fee types by department name, name and ID, cached
+// like Members.
+func (c *Client) FeeTypes(ctx context.Context) ([]FeeType, error) {
+	entries, err := c.all(ctx, &c.feeTypes)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]FeeType, 0, len(entries))
+	for _, e := range entries {
+		out = append(out, e.feeType)
+	}
+	slices.SortFunc(out, func(a, b FeeType) int {
+		return cmp.Or(cmp.Compare(a.DepartmentName, b.DepartmentName), cmp.Compare(a.Name, b.Name), cmp.Compare(a.ID, b.ID))
+	})
+	return out, nil
+}
+
+// all returns every entry of l: the cache while fresh, else fetched; the
+// stale cache only as failed allows.
+func (c *Client) all(ctx context.Context, l *list) ([]entry, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.ids == nil || c.now().Sub(l.fetched) >= FreshFor {
+		if err := c.refresh(ctx, l); err != nil && !c.failed(l, err) {
+			return nil, err
+		}
+	}
+	out := make([]entry, 0, len(l.ids))
+	for _, e := range l.ids {
+		out = append(out, e)
+	}
+	return out, nil
 }
 
 // known answers from the cached list while it is fresh and has id; else it
@@ -135,6 +278,7 @@ func (c *Client) known(ctx context.Context, l *list, id string) (bool, error) {
 		}
 	}
 	if err := c.refresh(ctx, l); err != nil {
+		c.failed(l, err)
 		return false, err
 	}
 	_, ok := l.ids[id]
@@ -144,7 +288,7 @@ func (c *Client) known(ctx context.Context, l *list, id string) (bool, error) {
 // refresh fetches every page of l, each with the ETag it had last time.
 func (c *Client) refresh(ctx context.Context, l *list) error {
 	var pages []page
-	ids := map[string]struct{}{}
+	ids := map[string]entry{}
 	cursor := ""
 	for i := 0; ; i++ {
 		if i == maxPages {
@@ -159,15 +303,15 @@ func (c *Client) refresh(ctx context.Context, l *list) error {
 			return err
 		}
 		pages = append(pages, p)
-		for _, id := range p.ids {
-			ids[id] = struct{}{}
+		for _, e := range p.entries {
+			ids[e.id] = e
 		}
 		if !l.paged || p.next == "" {
 			break
 		}
 		cursor = p.next
 	}
-	l.pages, l.ids, l.fetched = pages, ids, c.now()
+	l.pages, l.ids, l.fetched, l.ok = pages, ids, c.now(), c.now()
 	return nil
 }
 
@@ -183,11 +327,11 @@ func (c *Client) fetch(ctx context.Context, l *list, cursor string, old *page) (
 	if notModified && old != nil {
 		return *old, nil
 	}
-	ids, next, err := l.decode(body)
+	entries, next, err := l.decode(body)
 	if err != nil {
 		return page{}, fmt.Errorf("%w: %s: %w", ErrUnavailable, l.path, err)
 	}
-	return page{cursor: cursor, etag: newTag, next: next, ids: ids}, nil
+	return page{cursor: cursor, etag: newTag, next: next, entries: entries}, nil
 }
 
 // get asks the core for one page of path, with If-None-Match etag if it
@@ -214,7 +358,7 @@ func (c *Client) get(ctx context.Context, path, cursor, etag string) (body []byt
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return nil, "", false, fmt.Errorf("%w: %s: %w", ErrUnavailable, path, err)
+		return nil, "", false, &transportError{path: path, err: err}
 	}
 	defer resp.Body.Close()
 	switch {
@@ -223,11 +367,11 @@ func (c *Client) get(ctx context.Context, path, cursor, etag string) (body []byt
 		return nil, etag, true, nil
 	case resp.StatusCode != http.StatusOK:
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBody))
-		return nil, "", false, fmt.Errorf("%w: %s answered %d", ErrUnavailable, path, resp.StatusCode)
+		return nil, "", false, &statusError{path: path, status: resp.StatusCode}
 	}
 	body, err = io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil {
-		return nil, "", false, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return nil, "", false, &transportError{path: path, err: err}
 	}
 	if len(body) > maxBody {
 		return nil, "", false, fmt.Errorf("%w: %s answer too large", ErrUnavailable, path)
@@ -242,6 +386,7 @@ func (c *Client) RegisterMembers(ctx context.Context) (map[string]bool, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if err := c.refresh(ctx, l); err != nil {
+		c.failed(l, err)
 		return nil, err
 	}
 	out := make(map[string]bool, len(l.ids))
@@ -331,10 +476,16 @@ func decodeMemberships(body []byte) ([]Membership, string, error) {
 	return *doc.Memberships, next, nil
 }
 
-func decodeFeeTypes(body []byte) ([]string, string, error) {
+func decodeFeeTypes(body []byte) ([]entry, string, error) {
 	var doc struct {
+		Departments []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"departments"`
 		FeeTypes *[]struct {
-			ID string `json:"id"`
+			ID           string `json:"id"`
+			DepartmentID string `json:"department_id"`
+			Name         string `json:"name"`
 		} `json:"fee_types"`
 	}
 	if err := json.Unmarshal(body, &doc); err != nil {
@@ -343,25 +494,27 @@ func decodeFeeTypes(body []byte) ([]string, string, error) {
 	if doc.FeeTypes == nil {
 		return nil, "", errors.New("no fee_types")
 	}
-	ids := make([]string, 0, len(*doc.FeeTypes))
+	departments := map[string]string{}
+	for _, d := range doc.Departments {
+		departments[d.ID] = d.Name
+	}
+	out := make([]entry, 0, len(*doc.FeeTypes))
 	for _, f := range *doc.FeeTypes {
 		if f.ID == "" {
 			return nil, "", errors.New("fee type without id")
 		}
-		ids = append(ids, f.ID)
+		out = append(out, entry{id: f.ID, feeType: FeeType{ID: f.ID, Name: f.Name, DepartmentID: f.DepartmentID, DepartmentName: departments[f.DepartmentID]}})
 	}
-	return ids, "", nil
+	return out, "", nil
 }
 
-// decodeMembers reads the pseudonyms of a page of the register; the
-// struct has no field for names, numbers or dates, so they never reach
-// memory beyond the raw body.
-func decodeMembers(body []byte) ([]string, string, error) {
+// decodeMembers reads a page of the register: pseudonym, names and
+// member number. The struct has no field for the days of joining and
+// leaving or the account, so they never reach memory beyond the raw body.
+func decodeMembers(body []byte) ([]entry, string, error) {
 	var doc struct {
-		Members *[]struct {
-			Member string `json:"member"`
-		} `json:"members"`
-		Next *string `json:"next"`
+		Members *[]Member `json:"members"`
+		Next    *string   `json:"next"`
 	}
 	if err := json.Unmarshal(body, &doc); err != nil {
 		return nil, "", errors.New("not JSON of vos-register.v1")
@@ -369,16 +522,16 @@ func decodeMembers(body []byte) ([]string, string, error) {
 	if doc.Members == nil {
 		return nil, "", errors.New("no members")
 	}
-	ids := make([]string, 0, len(*doc.Members))
+	out := make([]entry, 0, len(*doc.Members))
 	for _, m := range *doc.Members {
 		if m.Member == "" {
 			return nil, "", errors.New("member without pseudonym")
 		}
-		ids = append(ids, m.Member)
+		out = append(out, entry{id: m.Member, member: m})
 	}
 	next := ""
 	if doc.Next != nil {
 		next = *doc.Next
 	}
-	return ids, next, nil
+	return out, next, nil
 }

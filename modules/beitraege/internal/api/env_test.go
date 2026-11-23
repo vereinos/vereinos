@@ -13,12 +13,14 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/coredir"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/fakecore"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/session"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
+	"codeberg.org/oerm/vereinos/modules/beitraege/internal/webui"
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
 )
 
@@ -98,6 +100,9 @@ func newEnv(t *testing.T) *env {
 		Directory: coredir.New(coredir.Config{CoreURL: core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client}),
 		Calls:     vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: moduleID},
 		ModuleID:  moduleID, Version: "test", Logger: log,
+		CorePublicURL: issuer,
+		// Without a build, whatever lies in webui/static on this machine.
+		UI: webui.New(fstest.MapFS{".gitkeep": {}}, webui.CSP(issuer)),
 	})
 	return &env{t: t, core: core, store: st, handler: h, logs: logs}
 }

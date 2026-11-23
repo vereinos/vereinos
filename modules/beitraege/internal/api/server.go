@@ -1,6 +1,6 @@
-// Package api is the HTTP surface of the module: the sign-in routes, the
-// REST API under /api and the endpoints /vos/* for the core. There is no
-// web UI yet (B4a); every other path is 404.
+// Package api is the HTTP surface of the module: the web UI (package
+// webui), the sign-in routes, the REST API under /api and the endpoints
+// /vos/* for the core.
 package api
 
 import (
@@ -11,12 +11,14 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/coredir"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/session"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
+	"codeberg.org/oerm/vereinos/modules/beitraege/internal/webui"
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
 )
 
@@ -62,7 +64,8 @@ type Store interface {
 	CreatePayment(ctx context.Context, p store.Payment, sub string) (store.Payment, error)
 	Offset(ctx context.Context, from, to string, amount int64, sub string) ([]store.Payment, error)
 	Refund(ctx context.Context, id string, amount int64, paidOn, sub string) (store.Payment, error)
-	OpenItems(ctx context.Context, f store.OpenItemFilter) ([]store.OpenItem, error)
+	OpenItems(ctx context.Context, f store.OpenItemFilter) (store.OpenItemPage, error)
+	CurrentRates(ctx context.Context) (map[string]store.FeeRate, error)
 	ExportMember(ctx context.Context, member string) (store.MemberExport, error)
 	EraseMember(ctx context.Context, member string) (int64, bool, error)
 	ExportAccount(ctx context.Context, sub string) (store.AccountExport, error)
@@ -78,6 +81,10 @@ type Directory interface {
 	// Memberships and RegisterMembers are read fresh for each charge run.
 	Memberships(ctx context.Context) ([]coredir.Membership, error)
 	RegisterMembers(ctx context.Context) (map[string]bool, error)
+	// Members and FeeTypes are what the pages show of the register and the
+	// fee types, live from the cache.
+	Members(ctx context.Context) ([]coredir.Member, error)
+	FeeTypes(ctx context.Context) ([]coredir.FeeType, error)
 }
 
 // Config wires the handler.
@@ -89,6 +96,13 @@ type Config struct {
 	// Directory is nil when sign-in is not configured; writes that check
 	// against the core then answer 503 core_unavailable.
 	Directory Directory
+	// CorePublicURL is the public address of the core (VOS_OIDC_ISSUER);
+	// GET /api/me hands it to the UI as coreUrl for the top bar, and its
+	// origin goes into the CSP of the UI.
+	CorePublicURL string
+	// UI serves every path no route claims; nil is the embedded build
+	// (webui.Handler).
+	UI http.Handler
 	// Calls guards /vos/*.
 	Calls    vosauth.CallGuard
 	ModuleID string
@@ -109,8 +123,13 @@ func New(cfg Config) http.Handler {
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
+	if s.UI == nil {
+		s.UI = webui.Handler(webui.CSP(origin(s.CorePublicURL)))
+	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { apiError(w, http.StatusNotFound, "not_found") })
+	// The shell, its assets and the app routes; the paths of the server
+	// answer 404 there.
+	mux.Handle("/", s.UI)
 	mux.HandleFunc("GET /login", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Login }))
 	mux.HandleFunc("GET /callback", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Callback }))
 	mux.HandleFunc("POST /logout", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Logout }))
@@ -145,6 +164,9 @@ type route struct {
 // and is the first step of the run, so it needs beitraege.verwalten.
 func (s *server) routes() []route {
 	return []route{
+		{"GET /api/me", RightRead, s.me},
+		{"GET /api/fee-types", RightRead, s.feeTypes},
+		{"GET /api/members", RightRead, s.members},
 		{"GET /api/settings", RightRead, s.getSettings},
 		{"PUT /api/settings", RightSetup, s.putSettings},
 		{"GET /api/fee-rates", RightRead, s.listFeeRates},
@@ -173,6 +195,15 @@ func (s *server) routes() []route {
 		{"POST /api/refunds", RightManage, s.createRefund},
 		{"GET /api/open-items", RightRead, s.openItems},
 	}
+}
+
+// origin is scheme://host of a URL, or "" when there is none.
+func origin(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
 }
 
 // statusWriter remembers the status of the answer for the log.

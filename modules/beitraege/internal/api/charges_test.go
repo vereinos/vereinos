@@ -84,9 +84,14 @@ func (e *env) pay(c *http.Cookie, chargeID string, cents int64) {
 
 func (e *env) openItems(c *http.Cookie, query string) []store.OpenItem {
 	e.t.Helper()
+	return e.openItemPage(c, query).Items
+}
+
+func (e *env) openItemPage(c *http.Cookie, query string) store.OpenItemPage {
+	e.t.Helper()
 	w := e.do(c, "GET", "/api/open-items"+query, nil)
 	mustStatus(e.t, w, http.StatusOK)
-	return decodeBody[[]store.OpenItem](e.t, w)
+	return decodeBody[store.OpenItemPage](e.t, w)
 }
 
 func chargeRoleCases() []roleCase {
@@ -448,25 +453,99 @@ func TestOpenItems(t *testing.T) {
 		return strings.Join(out, " ")
 	}
 	for _, tc := range []struct{ query, want string }{
-		{"", "A275000 A2812000 C2712000 C2812000"},
-		{"?state=open", "A275000 A2812000 C2712000 C2812000"},
-		{"?state=all", "A275000 A2812000 B270 B280 C2712000 C2812000"},
+		// By due day, then member.
+		{"", "A275000 C2712000 A2812000 C2812000"},
+		{"?state=open", "A275000 C2712000 A2812000 C2812000"},
+		{"?state=all", "A275000 B270 C2712000 A2812000 B280 C2812000"},
 		{"?state=credit", ""},
 		{"?state=all&member=" + ben, "B270 B280"},
 		{"?state=all&period=2028", "A2812000 B280 C2812000"},
 		{"?department=dep-2", "C2712000 C2812000"},
+		{"?state=all&department=dep-1&within=2027", "A275000 B270"},
 		{"?fee_type_id=" + feeA + "&period=2027", "A275000 C2712000"},
 		{"?fee_type_id=" + feeB, ""},
+		{"?state=all&within=2028", "A2812000 B280 C2812000"},
+		{"?state=all&within=2027-Q1", ""},
+		{"?state=all&limit=2", "A275000 B270"},
 	} {
 		if got := keys(e.openItems(kasse, tc.query)); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.query, got, tc.want)
 		}
 	}
-	for _, bad := range []string{"?state=paid", "?state=open&state=all", "?period=2027-Q5", "?member=x!", "?department=", "?fee_type_id=a%20b"} {
+	for _, bad := range []string{"?state=paid", "?state=open&state=all", "?period=2027-Q5", "?member=x!", "?department=", "?fee_type_id=a%20b",
+		"?limit=0", "?limit=501", "?limit=-1", "?limit=1e2", "?limit=", "?limit=1&limit=2", "?within=2027-Q5", "?after=x!", "?after=bm90LWpzb24"} {
 		wantError(t, e.do(kasse, "GET", "/api/open-items"+bad, nil), http.StatusBadRequest, "invalid")
 	}
 	for _, bad := range []string{"?period=x", "?member=a&member=b"} {
 		wantError(t, e.do(kasse, "GET", "/api/charges"+bad, nil), http.StatusBadRequest, "invalid")
+	}
+}
+
+// TestOpenItemPages: 250 keys at limit=100 come in three pages, each key
+// exactly once, by due day and member; the last next is null.
+func TestOpenItemPages(t *testing.T) {
+	e := newEnv(t)
+	kasse := e.signIn("sub-kasse", allRights...)
+	create(e, kasse, "/api/fee-rates", feeRate(feeA, "2027-01-01", 1000))
+	var members []string
+	var ms []fakecore.Membership
+	for i := range 250 {
+		m := fmt.Sprintf("member-%03d", i)
+		members = append(members, m)
+		// Two departments and two due days, so the order is not that of
+		// the members alone.
+		dep, from := "dep-1", "2020-01-01"
+		if i%2 == 1 {
+			dep, from = "dep-2", "2027-03-15"
+		}
+		ms = append(ms, membership(m, dep, feeA, from))
+	}
+	e.core.SetMembers(1000, members...)
+	e.core.SetMemberships(ms...)
+	if n := e.run(kasse, "2027"); n != 250 {
+		t.Fatalf("created %d", n)
+	}
+	seen := map[string]int{}
+	var order []store.OpenItem
+	after, pages := "", 0
+	for {
+		page := e.openItemPage(kasse, "?state=all&limit=100"+after)
+		pages++
+		for _, it := range page.Items {
+			seen[it.Member]++
+			order = append(order, it)
+		}
+		if page.Next == nil {
+			if len(page.Items) != 50 {
+				t.Fatalf("last page has %d items", len(page.Items))
+			}
+			break
+		}
+		if len(page.Items) != 100 || pages > 3 {
+			t.Fatalf("page %d: %d items", pages, len(page.Items))
+		}
+		after = "&after=" + *page.Next
+	}
+	if pages != 3 || len(seen) != 250 {
+		t.Fatalf("%d pages, %d members", pages, len(seen))
+	}
+	for m, n := range seen {
+		if n != 1 {
+			t.Errorf("%s %d times", m, n)
+		}
+	}
+	if !slices.IsSortedFunc(order, func(a, b store.OpenItem) int {
+		return strings.Compare(a.DueOn+" "+a.Member, b.DueOn+" "+b.Member)
+	}) {
+		t.Error("not by due day and member")
+	}
+	if order[0].DueOn != "2027-01-31" || order[249].DueOn != "2027-03-15" {
+		t.Errorf("due days %s … %s", order[0].DueOn, order[249].DueOn)
+	}
+	// The department filter pages in SQL too.
+	page := e.openItemPage(kasse, "?state=all&department=dep-2&limit=500")
+	if len(page.Items) != 125 || page.Next != nil {
+		t.Fatalf("dep-2: %d items, next %v", len(page.Items), page.Next)
 	}
 }
 

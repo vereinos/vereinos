@@ -25,17 +25,17 @@ help() {
 	cat <<'EOF'
 Browserprüfung einer Modul-Oberfläche (docs/browserpruefung.md). Braucht nur Docker.
 
-Aufruf: scripts/browsercheck [--module imkerei|chat] [--flow <ablauf>] [--out <ordner>]
+Aufruf: scripts/browsercheck [--module imkerei|chat|beitraege] [--flow <ablauf>] [--out <ordner>]
         scripts/browsercheck --core [--flow <ablauf>] [--out <ordner>]
         scripts/browsercheck --selftest | --break-secret | --help
 
-  --module <id>    Modul, dessen Abläufe laufen: imkerei (Standard) oder chat
+  --module <id>    Modul, dessen Abläufe laufen: imkerei (Standard), chat oder beitraege
   --core           statt eines Moduls die Kern-Seiten, am echten vos-core
   --flow <ablauf>  nur dieser Ablauf, z. B. planung, imkerei/planung, chat/grundablauf oder core/mitglieder
   --out <ordner>   Ergebnisordner (sonst .cache/browsercheck/<zeit>/)
   --selftest       nur der Selbsttest; richtig ist Exit 1 mit csp, console, axe, overflow,
                    target und dem absichtlich gescheiterten Test
-  --break-secret   Modul mit falschem Secret; richtig ist Exit 2 (nicht mit --module chat)
+  --break-secret   Modul mit falschem Secret; richtig ist Exit 2 (nur mit der Imkerei)
   -h, --help       diese Hilfe
 
 Jeder Ablauf läuft in 4 Projekten: mobile-hell, mobile-dunkel, desktop-hell, desktop-dunkel.
@@ -99,6 +99,14 @@ if [ "$core_mode" = 0 ]; then
 		rights=""
 		probe_args="-members-optional"
 		[ "$break_secret" = 0 ] || wrong "--break-secret geht nur mit der Imkerei: der Chat ruft das Mitgliederverzeichnis beim Start nicht ab, ein falsches Secret fiele erst in den Abläufen auf (docs/browserpruefung.md)"
+		;;
+	# The fees ask the core for the register only when a page needs it,
+	# like the chat: the probe does not wait for that call. Every right, so
+	# the flows see every button.
+	beitraege)
+		rights="beitraege.lesen,beitraege.verwalten,beitraege.einziehen,beitraege.einrichten"
+		probe_args="-members-optional"
+		[ "$break_secret" = 0 ] || wrong "--break-secret geht nur mit der Imkerei: die Beiträge rufen das Register beim Start nicht ab, ein falsches Secret fiele erst in den Abläufen auf (docs/browserpruefung.md)"
 		;;
 	*) wrong "Für das Modul $module gibt es keine Abläufe" ;;
 	esac

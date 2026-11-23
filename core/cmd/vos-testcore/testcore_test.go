@@ -1061,3 +1061,72 @@ func TestPersonCookie(t *testing.T) {
 		})
 	}
 }
+
+// TestBackChannel: departments, register and memberships for the fees,
+// behind the client secret, each valid against its contract in shape:
+// pseudonyms of 43 characters, every membership of a member of the
+// register and of a known fee type.
+func TestBackChannel(t *testing.T) {
+	core := newCore(t, newFakeModule(t), "")
+	h := core.Handler()
+	get := func(path, secret string) *http.Response {
+		return do(t, h, http.MethodGet, "http://127.0.0.1:8399/api/v1/module/"+path, nil, func(r *http.Request) { r.SetBasicAuth("imkerei", secret) })
+	}
+	for _, path := range []string{"departments", "register", "memberships"} {
+		if resp := get(path, "wrong"); resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("%s with a wrong secret: %d", path, resp.StatusCode)
+		}
+	}
+	if got := core.members.Load(); got != membersRefused {
+		t.Fatalf("status %v after a wrong secret", got)
+	}
+	var deps struct {
+		Departments []Department `json:"departments"`
+		FeeTypes    []FeeType    `json:"fee_types"`
+	}
+	var reg struct {
+		Members []RegisterMember `json:"members"`
+		Next    *string          `json:"next"`
+	}
+	var mss struct {
+		Memberships []Membership `json:"memberships"`
+		Next        *string      `json:"next"`
+	}
+	for path, v := range map[string]any{"departments": &deps, "register": &reg, "memberships": &mss} {
+		resp := get(path, testSecret)
+		if resp.StatusCode != http.StatusOK || resp.Header.Get("ETag") == "" {
+			t.Fatalf("%s: %d", path, resp.StatusCode)
+		}
+		if err := json.NewDecoder(resp.Body).Decode(v); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+	}
+	if got := core.members.Load(); got != membersOK {
+		t.Fatalf("status %v", got)
+	}
+	if len(deps.Departments) != 2 || len(deps.FeeTypes) != 3 || len(reg.Members) != 16 || reg.Next != nil || mss.Next != nil {
+		t.Fatalf("departments %d, fee types %d, members %d", len(deps.Departments), len(deps.FeeTypes), len(reg.Members))
+	}
+	known := map[string]bool{}
+	for _, m := range reg.Members {
+		if len(m.Member) != 43 || strings.ContainsAny(m.Member, "+/=") || m.MemberNumber == nil || m.Sub != nil {
+			t.Fatalf("member %+v", m)
+		}
+		known[m.Member] = true
+	}
+	if !slices.IsSortedFunc(reg.Members, func(a, b RegisterMember) int { return strings.Compare(a.Member, b.Member) }) {
+		t.Fatal("register not sorted by member")
+	}
+	fees := map[string]bool{}
+	for _, f := range deps.FeeTypes {
+		fees[f.ID] = true
+	}
+	if len(mss.Memberships) != 20 {
+		t.Fatalf("%d memberships", len(mss.Memberships))
+	}
+	for _, m := range mss.Memberships {
+		if !known[m.Member] || m.FeeTypeID == nil || !fees[*m.FeeTypeID] {
+			t.Fatalf("membership %+v", m)
+		}
+	}
+}

@@ -7,6 +7,7 @@
 !web/*/package.json
 !web/e2e
 !web/imkerei/src/locales
+!web/beitraege/src/locales
 !web/chat/src/locales
 !web/topbar/src/locales
 !web/app/src/locales

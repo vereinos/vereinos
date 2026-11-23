@@ -117,6 +117,25 @@ func feeRates(ctx context.Context, q querier) ([]FeeRate, error) {
 	return out, rows.Err()
 }
 
+// CurrentRates returns per fee type the rate that applies today in the
+// time zone of the club: the one with the latest start on or before
+// today. Fee types whose rates all start later are missing.
+func (s *Store) CurrentRates(ctx context.Context) (map[string]FeeRate, error) {
+	rates, err := feeRates(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+	today := s.today().Format(dateLayout)
+	out := map[string]FeeRate{}
+	// By fee type and start: a later start of the same fee type wins.
+	for _, r := range rates {
+		if r.ValidFrom <= today {
+			out[r.FeeTypeID] = r
+		}
+	}
+	return out, nil
+}
+
 // CreateFeeRate stores r under a new ID; ErrConflict if the fee type has a
 // rate from the same day.
 func (s *Store) CreateFeeRate(ctx context.Context, r FeeRate) (FeeRate, error) {

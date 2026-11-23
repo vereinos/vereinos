@@ -53,7 +53,8 @@ type Config struct {
 }
 
 // Session is a signed-in account. Rights live here only, never in the
-// database. The display name is not kept until a page shows it (B4a).
+// database. The display name is not kept: no page shows it (the top bar
+// of the core greets the person).
 type Session struct {
 	// Sub is the pairwise subject of the account for this module.
 	Sub     string

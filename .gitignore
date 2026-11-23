@@ -15,6 +15,9 @@ dist/
 # Beekeeping UI: embedded into imkerei, built from web/imkerei
 /modules/imkerei/internal/webui/static/*
 !/modules/imkerei/internal/webui/static/.gitkeep
+# Fees UI: embedded into beitraege, built from web/beitraege
+/modules/beitraege/internal/webui/static/*
+!/modules/beitraege/internal/webui/static/.gitkeep
 
 # Software factory: local state per developer
 /.worktrees/
