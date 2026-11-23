@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
@@ -229,32 +229,53 @@ export function ChoiceList({
   value: string;
   onChange: (value: string) => void;
 }) {
+  const id = useId();
   return (
     <fieldset className="flex flex-col">
       <legend className="mb-1 text-title-small text-on-surface-variant">{legend}</legend>
-      {options.map((o) => (
-        <label
-          key={o.value}
-          className={cn(
-            'flex min-h-12 items-center gap-3 rounded-small px-3 py-1 text-body-large has-focus-visible:outline-3 has-focus-visible:outline-solid has-focus-visible:outline-ring',
-            o.blocked ? 'cursor-default' : 'cursor-pointer hover:bg-on-surface/8',
-          )}
-        >
-          <input
-            type="radio"
-            name={name}
-            value={o.value}
-            checked={value === o.value}
-            disabled={o.blocked !== undefined}
-            onChange={() => onChange(o.value)}
-            className="size-5 shrink-0 accent-primary"
-          />
-          <span className="flex min-w-0 flex-col">
-            <span className={cn('wrap-anywhere', o.blocked && 'opacity-38')}>{o.label}</span>
-            {o.blocked && <span className="text-body-small text-on-surface-variant">{o.blocked}</span>}
-          </span>
-        </label>
-      ))}
+      {options.map((o, i) => {
+        // A blocked option keeps its hint out of the name of the radio: the
+        // row is no <label>, the hint is its description.
+        const blocked = o.blocked !== undefined;
+        const Row = blocked ? 'div' : 'label';
+        const inputId = `${id}-${i}`;
+        const hintId = `${id}-${i}-hint`;
+        return (
+          <Row
+            key={o.value}
+            className={cn(
+              'flex min-h-12 items-center gap-3 rounded-small px-3 py-1 text-body-large has-focus-visible:outline-3 has-focus-visible:outline-solid has-focus-visible:outline-ring',
+              blocked ? 'cursor-default' : 'cursor-pointer hover:bg-on-surface/8',
+            )}
+          >
+            <input
+              id={blocked ? inputId : undefined}
+              type="radio"
+              name={name}
+              value={o.value}
+              checked={value === o.value}
+              disabled={blocked}
+              aria-describedby={blocked ? hintId : undefined}
+              onChange={() => onChange(o.value)}
+              className="size-5 shrink-0 accent-primary"
+            />
+            <span className="flex min-w-0 flex-col">
+              {blocked ? (
+                <label htmlFor={inputId} className="wrap-anywhere opacity-38">
+                  {o.label}
+                </label>
+              ) : (
+                <span className="wrap-anywhere">{o.label}</span>
+              )}
+              {blocked && (
+                <span id={hintId} className="text-body-small text-on-surface-variant">
+                  {o.blocked}
+                </span>
+              )}
+            </span>
+          </Row>
+        );
+      })}
     </fieldset>
   );
 }

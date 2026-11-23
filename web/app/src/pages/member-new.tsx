@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@vereinos/ui/components/button';
 import { HelpLink } from '@/components/help-link';
 import { DepartmentFields, onlyFee } from '@/components/member-departments';
 import { MemberForm, useSubmitError, type FieldErrors } from '@/components/member-form';
@@ -38,6 +39,8 @@ export function MemberNewPage() {
     [details],
   );
   const [all, setAll] = useState<TreeNode[]>([]);
+  const [listed, setListed] = useState<'loading' | 'done' | 'failed'>('loading');
+  const [attempt, setAttempt] = useState(0);
   const [department, setDepartment] = useState('');
   const [fee, setFee] = useState('');
   // Within a scope only its departments; the core checks again.
@@ -45,13 +48,19 @@ export function MemberNewPage() {
 
   useEffect(() => {
     const controller = new AbortController();
+    setListed('loading');
     listDepartments(controller.signal).then(
-      (list) => !controller.signal.aborted && setAll(flatten(buildTree(list, i18n.language))),
-      // Without departments (or the right to read them) the form has no department field.
-      () => undefined,
+      (list) => {
+        if (controller.signal.aborted) return;
+        setAll(flatten(buildTree(list, i18n.language)));
+        setListed('done');
+      },
+      // Without departments (or the right to read them) the form has no
+      // department field; within a scope the page says so.
+      () => !controller.signal.aborted && setListed('failed'),
     );
     return () => controller.abort();
-  }, [i18n.language]);
+  }, [i18n.language, attempt]);
 
   // One department in the scope: nothing to choose.
   useEffect(() => {
@@ -84,6 +93,7 @@ export function MemberNewPage() {
   }
 
   const showDepartments = scoped || tree.length > 0;
+  const noDepartment = scoped && listed !== 'loading' && (listed === 'failed' || tree.length === 0);
 
   return (
     <div className="flex max-w-2xl flex-col gap-6">
@@ -92,6 +102,14 @@ export function MemberNewPage() {
         <div className="flex flex-col gap-1">
           <p className="text-body-medium">{t('members.new.scopeIntro')}</p>
           <HelpLink href={helpHref('abteilungen', 'abteilungsleitung')}>{t('members.scope.help')}</HelpLink>
+        </div>
+      )}
+      {noDepartment && (
+        <div role="note" className="flex flex-col items-start gap-2 rounded-medium bg-secondary-container p-3 text-on-secondary-container" data-no-department="">
+          <p className="text-body-medium">{t('members.new.noDepartment')}</p>
+          <Button type="button" variant="outline" onClick={() => setAttempt((n) => n + 1)}>
+            {t('members.list.retry')}
+          </Button>
         </div>
       )}
       {!initial && (

@@ -135,11 +135,14 @@ describe('departments page', () => {
     await click(byText(menu, '[role="menuitem"]', 'Verschieben'));
     const dialog = openDialog();
     const radios = [...dialog.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
-    expect(radios.map((r) => [r.closest('label')?.textContent, r.disabled])).toEqual([
-      ['Oberste EbeneHier ist sie jetzt.', true],
-      ['FußballSie selbst oder eine ihrer Unterabteilungen.', true],
-      ['Fußball / JugendSie selbst oder eine ihrer Unterabteilungen.', true],
-      ['Turnen', false],
+    // The reason is the description of a blocked radio, not part of its name.
+    const name = (r: HTMLInputElement) => [...(r.labels ?? [])].map((l) => l.textContent).join(' ');
+    const description = (r: HTMLInputElement) => document.getElementById(r.getAttribute('aria-describedby') ?? '')?.textContent ?? '';
+    expect(radios.map((r) => [name(r), description(r), r.disabled])).toEqual([
+      ['Oberste Ebene', 'Hier ist sie jetzt.', true],
+      ['Fußball', 'Sie selbst oder eine ihrer Unterabteilungen.', true],
+      ['Fußball / Jugend', 'Sie selbst oder eine ihrer Unterabteilungen.', true],
+      ['Turnen', '', false],
     ]);
     await click(radios[3]!);
     await click(dialog.querySelector('button[type="submit"]'));

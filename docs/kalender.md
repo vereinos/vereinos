@@ -59,7 +59,7 @@ Die Termine der Tage `from` (einschließlich) bis `to` (ausschließlich) in der 
 }
 ```
 
-`sources` sind die Quellen, deren Termine das Konto sehen darf, für die Filter: zuerst `core` („Verein“/„Club“, nicht für Gäste), dann die Module mit dem Namen aus `provides.calendar` (sonst dem Modulnamen). Ein Vereinstermin trägt `"editable": true`, wenn das Konto `core.calendar.manage` hat; er hat nie `url`. Fehler: `400 invalid` mit `fields` (`from`, `to`: `invalid`, `before_from`, `too_long`; `source`: `invalid`).
+`sources` sind die Quellen, deren Termine das Konto sehen darf, für die Filter: zuerst `core` („Verein“/„Club“, nicht für Gäste), dann die Module mit dem Namen aus `provides.calendar` (sonst dem Modulnamen). Ein Vereinstermin trägt `"editable": true`, wenn das Konto `core.calendar.manage` hat, ein Termin für eine Person nur mit `core.accounts.read` dazu (sonst antworten `GET`, `PUT` und `DELETE` auf `…/events/{id}` ohnehin `404`); `core.accounts.read` fragt der Kern höchstens einmal je Anfrage und nur, wenn ein solcher Termin in der Liste steht. Die Zielgruppe selbst steht nie in der Liste. Ein Vereinstermin hat nie `url`. Fehler: `400 invalid` mit `fields` (`from`, `to`: `invalid`, `before_from`, `too_long`; `source`: `invalid`).
 
 ### Vereinstermine: `POST /api/v1/calendar/events`, `GET | PUT | DELETE /api/v1/calendar/events/{id}`
 

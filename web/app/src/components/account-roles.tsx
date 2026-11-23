@@ -20,6 +20,7 @@ import {
   listRoles,
   mayManage,
   principalsOf,
+  RIGHT_MEMBERS_READ,
   RIGHT_MEMBERS_WRITE,
   RIGHT_ROLES_WRITE,
   rolesOf,
@@ -664,7 +665,9 @@ function AssignDialog({
                   <select
                     id={`${baseId}-department`}
                     value={department}
-                    aria-describedby={`${baseId}-department-hint`}
+                    aria-describedby={
+                      role.rights.includes(RIGHT_MEMBERS_READ) ? `${baseId}-department-hint ${baseId}-department-way` : `${baseId}-department-hint`
+                    }
                     onChange={(e) => setDepartment(e.target.value)}
                     className={selectClass}
                   >
@@ -678,6 +681,11 @@ function AssignDialog({
                   <p id={`${baseId}-department-hint`} className="text-body-small text-on-surface-variant">
                     {t('roles.assign.departmentHint')}
                   </p>
+                  {role.rights.includes(RIGHT_MEMBERS_READ) && (
+                    <p id={`${baseId}-department-way`} className="text-body-small text-on-surface-variant">
+                      {t('roles.assign.departmentWay')}
+                    </p>
+                  )}
                   {role.rights.includes(RIGHT_MEMBERS_WRITE) && (
                     <p role="note" className="text-body-small text-on-surface-variant" data-scope-write="">
                       {t('roles.assign.scopeWrite')}

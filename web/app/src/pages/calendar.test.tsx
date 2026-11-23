@@ -513,6 +513,17 @@ describe('club events', () => {
     ]);
     expect(d.textContent).toContain('Nur mit dem Recht „Rollen sehen“.');
     expect(d.textContent).toContain('Nur mit dem Recht „Konten sehen“.');
+    // The hint is the description of the blocked radio, not part of its
+    // name.
+    const person = kinds[2]!;
+    const name = [...(person.labels ?? [])].map((l) => l.textContent).join(' ');
+    const description = (person.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ');
+    expect(name).toBe('Eine Person');
+    expect(description).toBe('Nur mit dem Recht „Konten sehen“.');
+    expect(kinds[0]!.getAttribute('aria-describedby')).toBeNull();
     await type(field(d, 'titleDe'), 'Arbeitseinsatz');
     await type(field(d, 'titleEn'), 'Work day');
     await click(field(d, 'allDay'));

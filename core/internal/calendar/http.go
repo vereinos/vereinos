@@ -147,16 +147,24 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := listJSON{Events: make([]eventJSON, 0, len(events)), Sources: make([]sourceJSON, 0, len(sources)), More: more, TZ: loc.String()}
-	manage := false
+	manage, personal := false, false
 	if slices.ContainsFunc(events, func(e Event) bool { return e.Source == CoreSource }) {
 		if manage, err = h.s.rights.HasRight(r.Context(), p.ID, access.CalendarManage); err != nil {
 			h.fail(w, r, err)
 			return
 		}
 	}
+	// An event for one account can be changed only with AccountsRead as
+	// well (personal); ask once, and only if the list holds one.
+	if manage && slices.ContainsFunc(events, func(e Event) bool { return e.Source == CoreSource && e.To.AccountID != "" }) {
+		if personal, err = h.personal(r, p); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+	}
 	for _, e := range events {
 		ej := toEventJSON(e)
-		ej.Editable = manage && e.Source == CoreSource
+		ej.Editable = manage && e.Source == CoreSource && (e.To.AccountID == "" || personal)
 		out.Events = append(out.Events, ej)
 	}
 	for _, s := range sources {
