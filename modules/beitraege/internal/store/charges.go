@@ -342,8 +342,12 @@ func (pl *plan) preview(p Period) (Preview, error) {
 	return out, nil
 }
 
-// PreviewCharges computes what a charge run for period would create.
+// PreviewCharges computes what a charge run for period would create;
+// ErrKeyChanged while the data key has changed.
 func (s *Store) PreviewCharges(ctx context.Context, period string, snap Snapshot) (Preview, error) {
+	if err := s.CheckKey(KeyForCharges); err != nil {
+		return Preview{}, err
+	}
 	_, pv, err := prepareRun(ctx, s.db, period, s.today(), snap)
 	return pv, err
 }
@@ -352,6 +356,9 @@ func (s *Store) PreviewCharges(ctx context.Context, period string, snap Snapshot
 // account sub, if they are what expect says (ErrPreviewChanged
 // otherwise, nothing written). Only keys without any charge get one.
 func (s *Store) RunCharges(ctx context.Context, period string, snap Snapshot, expect Expect, sub string) (Preview, error) {
+	if err := s.CheckKey(KeyForCharges); err != nil {
+		return Preview{}, err
+	}
 	var out Preview
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		pl, pv, err := prepareRun(ctx, tx, period, s.today(), snap)

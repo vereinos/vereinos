@@ -22,15 +22,15 @@ func TestConfigFromEnv(t *testing.T) {
 	env := map[string]string{
 		"VOS_CORE_URL": "http://core:8080/", "VOS_MODULE_URL": "https://beitraege-x.verein.example/",
 		"VOS_OIDC_ISSUER": "https://verein.example/", "VOS_OIDC_CLIENT_ID": "beitraege", "VOS_OIDC_CLIENT_SECRET_FILE": "/run/secret",
-		"BEITRAEGE_ADDR": ":9000", "VOS_TIMEZONE": "Europe/Vienna",
+		"BEITRAEGE_ADDR": ":9000", "VOS_TIMEZONE": "Europe/Vienna", "VOS_DATA_KEY_FILE": "/run/secrets/data_key",
 	}
 	c := configFromEnv(func(k string) string { return env[k] })
 	if c.coreURL != "http://core:8080" || c.moduleURL != "https://beitraege-x.verein.example" || c.issuer != "https://verein.example" ||
-		c.addr != ":9000" || c.dataDir != "/data" || c.moduleID != "beitraege" || c.version != "dev" || c.timezone != "Europe/Vienna" || !c.signInConfigured() {
+		c.addr != ":9000" || c.dataDir != "/data" || c.moduleID != "beitraege" || c.version != "dev" || c.timezone != "Europe/Vienna" || c.dataKeyFile != "/run/secrets/data_key" || !c.signInConfigured() {
 		t.Fatalf("%+v", c)
 	}
 	empty := configFromEnv(func(string) string { return "" })
-	if empty.addr != ":8080" || empty.timezone != "Europe/Berlin" || empty.signInConfigured() {
+	if empty.addr != ":8080" || empty.timezone != "Europe/Berlin" || empty.dataKeyFile != "" || empty.signInConfigured() {
 		t.Fatalf("defaults %+v", empty)
 	}
 }
@@ -119,9 +119,10 @@ func TestImports(t *testing.T) {
 }
 
 type fakePurger struct {
-	results []store.Purged
-	err     error
-	calls   int
+	results  []store.Purged
+	mandates []store.PurgedMandates
+	err      error
+	calls    int
 }
 
 func (p *fakePurger) PurgeCharges(context.Context) (store.Purged, error) {
@@ -132,16 +133,24 @@ func (p *fakePurger) PurgeCharges(context.Context) (store.Purged, error) {
 	return p.results[min(p.calls, len(p.results))-1], nil
 }
 
-// TestPurgeCharges: the purge runs at once and at every tick, and logs
-// only numbers.
-func TestPurgeCharges(t *testing.T) {
+func (p *fakePurger) PurgeMandates(context.Context) (store.PurgedMandates, error) {
+	if p.err != nil {
+		return store.PurgedMandates{}, p.err
+	}
+	return p.mandates[min(p.calls, len(p.mandates))-1], nil
+}
+
+// TestPurge: the purge of charges and of mandates runs at once and at
+// every tick, and logs only numbers.
+func TestPurge(t *testing.T) {
 	var buf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&buf, nil))
-	p := &fakePurger{results: []store.Purged{{}, {Keys: 2, Charges: 5, Payments: 3, Holds: 1}}}
+	p := &fakePurger{results: []store.Purged{{}, {Keys: 2, Charges: 5, Payments: 3, Holds: 1}},
+		mandates: []store.PurgedMandates{{}, {Mandates: 4, Audit: 6}}}
 	ctx, cancel := context.WithCancel(context.Background())
 	tick := make(chan time.Time)
 	done := make(chan struct{})
-	go func() { purgeCharges(ctx, p, log, tick); close(done) }()
+	go func() { purge(ctx, p, log, tick); close(done) }()
 	tick <- time.Now()
 	cancel()
 	<-done
@@ -149,14 +158,15 @@ func TestPurgeCharges(t *testing.T) {
 		t.Fatalf("calls %d", p.calls)
 	}
 	out := buf.String()
-	if strings.Count(out, "charges purged") != 1 || !strings.Contains(out, `"keys":2,"charges":5,"payments":3,"holds":1`) {
+	if strings.Count(out, "charges purged") != 1 || !strings.Contains(out, `"keys":2,"charges":5,"payments":3,"holds":1`) ||
+		strings.Count(out, "mandates purged") != 1 || !strings.Contains(out, `"mandates":4,"audit":6`) {
 		t.Fatalf("log %s", out)
 	}
 	buf.Reset()
 	failing := &fakePurger{err: errors.New("store: purge charges: disk")}
 	ctx, cancel = context.WithCancel(context.Background())
 	cancel()
-	purgeCharges(ctx, failing, log, nil)
+	purge(ctx, failing, log, nil)
 	if failing.calls != 1 || strings.Contains(buf.String(), "failed") {
 		t.Fatalf("an error after the end is logged: %s", buf.String())
 	}

@@ -62,10 +62,10 @@ func TestSchema(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := schema(t, s)
-	if !strings.Contains(first, "0001_init.sql") || !strings.Contains(first, "0002_charges.sql") {
+	if !strings.Contains(first, "0001_init.sql") || !strings.Contains(first, "0002_charges.sql") || !strings.Contains(first, "0003_mandates.sql") {
 		t.Fatalf("migrations not recorded:\n%s", first)
 	}
-	// Every table is STRICT, payers has no mandate_id before B2a.
+	// Every table is STRICT.
 	rows, err := s.db.Query(`SELECT name, strict FROM pragma_table_list WHERE schema = 'main' AND name NOT LIKE 'sqlite_%'`)
 	if err != nil {
 		t.Fatal(err)
@@ -81,18 +81,21 @@ func TestSchema(t *testing.T) {
 	}
 	rows.Close()
 	for _, want := range []string{"schema_migrations", "settings", "fee_rates", "reductions", "member_reductions", "payers",
-		"charges", "payments", "member_holds"} {
+		"charges", "payments", "member_holds", "mandates", "mandate_holds", "audit"} {
 		strict, ok := tables[want]
 		if !ok || !strict {
 			t.Errorf("table %s: present %v, strict %v", want, ok, strict)
 		}
 	}
-	if len(tables) != 9 {
+	if len(tables) != 12 {
 		t.Errorf("tables %v", tables)
 	}
 	var mandate int
-	if err := s.db.QueryRow(`SELECT count(*) FROM pragma_table_info('payers') WHERE name = 'mandate_id'`).Scan(&mandate); err != nil || mandate != 0 {
+	if err := s.db.QueryRow(`SELECT count(*) FROM pragma_table_info('payers') WHERE name = 'mandate_id'`).Scan(&mandate); err != nil || mandate != 1 {
 		t.Errorf("payers.mandate_id: %d %v", mandate, err)
+	}
+	if !strings.Contains(first, "trigger audit_retained") {
+		t.Errorf("no audit trigger:\n%s", first)
 	}
 	if err := s.Close(); err != nil {
 		t.Fatal(err)
@@ -417,10 +420,10 @@ func TestPayerChains(t *testing.T) {
 	if err != nil || len(list) != 3 || list[0].Member != anna || *list[0].UpdatedBySub != "sub-other" || list[0].Method != "TRANSFER" {
 		t.Fatalf("%+v %v", list, err)
 	}
-	if err := s.DeletePayer(ctx, cleo); err != nil {
+	if err := s.DeletePayer(ctx, cleo, "sub-kasse"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.DeletePayer(ctx, cleo); !errors.Is(err, ErrNotFound) {
+	if err := s.DeletePayer(ctx, cleo, "sub-kasse"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("second delete: %v", err)
 	}
 }
@@ -455,9 +458,9 @@ func TestEraseMember(t *testing.T) {
 	if err != nil || ex.Payer == nil || !ex.Payer.PaidByOtherMember || ex.PaysForCount != 0 {
 		t.Fatalf("export child %+v %v", ex, err)
 	}
-	n, held, err := s.EraseMember(ctx, anna)
-	if err != nil || n != 4 || held {
-		t.Fatalf("erase %d %v %v", n, held, err)
+	e, err := s.EraseMember(ctx, anna)
+	if err != nil || e.Rows != 4 || e.Held || len(e.Retained()) != 0 {
+		t.Fatalf("erase %+v %v", e, err)
 	}
 	ex, err = s.ExportMember(ctx, anna)
 	if err != nil || len(ex.Reductions) != 0 || ex.Payer != nil || ex.PaysForCount != 0 {
@@ -475,8 +478,8 @@ func TestEraseMember(t *testing.T) {
 	if mr, err := s.MemberReductions(ctx, ben); err != nil || len(mr) != 1 {
 		t.Fatalf("Ben's reduction %+v %v", mr, err)
 	}
-	if n, held, err := s.EraseMember(ctx, anna); err != nil || n != 0 || held {
-		t.Fatalf("second erase %d %v %v", n, held, err)
+	if e, err := s.EraseMember(ctx, anna); err != nil || e != (Erased{}) {
+		t.Fatalf("second erase %+v %v", e, err)
 	}
 }
 
@@ -496,8 +499,8 @@ func TestAccount(t *testing.T) {
 	if err != nil || len(ex.PayersUpdated) != 2 || !ex.PayersUpdated[0].PaysSelf || ex.PayersUpdated[1].PaysSelf || ex.PayersUpdated[1].UpdatedBySub != "sub-kasse" {
 		t.Fatalf("%+v %v", ex, err)
 	}
-	if n, err := s.EraseAccount(ctx, "sub-kasse"); err != nil || n != 2 {
-		t.Fatalf("erase %d %v", n, err)
+	if n, audit, err := s.EraseAccount(ctx, "sub-kasse"); err != nil || n != 2 || audit {
+		t.Fatalf("erase %d %v %v", n, audit, err)
 	}
 	if ex, err := s.ExportAccount(ctx, "sub-kasse"); err != nil || len(ex.PayersUpdated) != 0 {
 		t.Fatalf("%+v %v", ex, err)

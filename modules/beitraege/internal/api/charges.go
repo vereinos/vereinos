@@ -61,6 +61,10 @@ func (s *server) previewCharges(w http.ResponseWriter, r *http.Request, _ *sessi
 		s.fail(w, r, err)
 		return
 	}
+	if err := s.Store.CheckKey(store.KeyForCharges); err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	snap, err := s.snapshot(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
@@ -95,6 +99,10 @@ func (s *server) runCharges(w http.ResponseWriter, r *http.Request, sess *sessio
 	}
 	if in.Expect == nil || in.Expect.Count == nil || in.Expect.TotalCents == nil {
 		s.fail(w, r, store.ErrInvalid)
+		return
+	}
+	if err := s.Store.CheckKey(store.KeyForCharges); err != nil {
+		s.fail(w, r, err)
 		return
 	}
 	snap, err := s.snapshot(r.Context())

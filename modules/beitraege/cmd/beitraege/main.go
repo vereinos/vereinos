@@ -20,6 +20,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/api"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/coredir"
+	"codeberg.org/oerm/vereinos/modules/beitraege/internal/crypt"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/session"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
@@ -33,6 +34,8 @@ type config struct {
 	addr, dataDir                string
 	// timezone is the IANA name of the time zone of the club.
 	timezone string
+	// dataKeyFile holds the data key of the core (sdk/datenschluessel.md).
+	dataKeyFile string
 }
 
 func configFromEnv(getenv func(string) string) config {
@@ -53,6 +56,8 @@ func configFromEnv(getenv func(string) string) config {
 		addr:       or("BEITRAEGE_ADDR", ":8080"),
 		dataDir:    or("BEITRAEGE_DATA", "/data"),
 		timezone:   or("VOS_TIMEZONE", store.DefaultZone),
+
+		dataKeyFile: getenv("VOS_DATA_KEY_FILE"),
 	}
 }
 
@@ -106,17 +111,19 @@ func coreClient() *http.Client {
 	}
 }
 
-// purgeEvery is how often charges past their retention are purged.
+// purgeEvery is how often data past its retention is purged.
 const purgeEvery = 24 * time.Hour
 
-// purger deletes charges and payments past retain_until (*store.Store).
+// purger deletes charges, payments, mandates and audit rows past their
+// retention (*store.Store).
 type purger interface {
 	PurgeCharges(ctx context.Context) (store.Purged, error)
+	PurgeMandates(ctx context.Context) (store.PurgedMandates, error)
 }
 
-// purgeCharges purges at once and at every tick until ctx ends. Only the
-// numbers go to the log.
-func purgeCharges(ctx context.Context, p purger, log *slog.Logger, tick <-chan time.Time) {
+// purge purges at once and at every tick until ctx ends. Only the numbers
+// go to the log.
+func purge(ctx context.Context, p purger, log *slog.Logger, tick <-chan time.Time) {
 	for {
 		n, err := p.PurgeCharges(ctx)
 		switch {
@@ -124,6 +131,13 @@ func purgeCharges(ctx context.Context, p purger, log *slog.Logger, tick <-chan t
 			log.Error("beitraege: purging charges failed", "err", err)
 		case n.Keys > 0 || n.Holds > 0:
 			log.Info("beitraege: charges purged", "keys", n.Keys, "charges", n.Charges, "payments", n.Payments, "holds", n.Holds)
+		}
+		m, err := p.PurgeMandates(ctx)
+		switch {
+		case err != nil && ctx.Err() == nil:
+			log.Error("beitraege: purging mandates failed", "err", err)
+		case m.Mandates > 0 || m.Audit > 0:
+			log.Info("beitraege: mandates purged", "mandates", m.Mandates, "audit", m.Audit)
 		}
 		select {
 		case <-ctx.Done():
@@ -151,11 +165,23 @@ func run(log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	st, err := store.Open(ctx, filepath.Join(cfg.dataDir, "beitraege.db"), store.Options{Location: loc})
+	// Without a valid data key the module runs on; mandates are read-only
+	// then (store.KeyUnavailable). The error names no key material.
+	keys, err := crypt.Load(cfg.dataKeyFile)
+	if err != nil {
+		log.Warn("beitraege: no data key, mandates are read-only", "err", err)
+		keys = nil
+	}
+	st, err := store.Open(ctx, filepath.Join(cfg.dataDir, "beitraege.db"), store.Options{Location: loc, Keys: keys})
 	if err != nil {
 		return err
 	}
 	defer st.Close()
+	if ks := st.KeyState(); ks == store.KeyChanged {
+		log.Error("beitraege: the data key differs from the one the IBANs were sealed with; restore core.key from the backup of the core", "key_state", ks.String())
+	} else {
+		log.Info("beitraege: data key", "key_state", ks.String())
+	}
 
 	client := coreClient()
 	apiCfg := api.Config{Store: st, ModuleID: cfg.moduleID, Version: cfg.version, Logger: log, CorePublicURL: cfg.issuer}
@@ -199,7 +225,7 @@ func run(log *slog.Logger) error {
 	go func() { errc <- srv.Serve(ln) }()
 	tick := time.NewTicker(purgeEvery)
 	defer tick.Stop()
-	go purgeCharges(ctx, st, log, tick.C)
+	go purge(ctx, st, log, tick.C)
 	log.Info("beitraege: listening", "addr", ln.Addr().String(), "version", cfg.version, "zone", loc.String())
 
 	select {
