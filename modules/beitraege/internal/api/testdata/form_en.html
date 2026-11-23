@@ -27,7 +27,11 @@ table { width: 100%; border-collapse: collapse; }
 th, td { border: 1px solid GrayText; padding: 0.25rem 0.4rem; text-align: left; vertical-align: top; }
 td.num, th.num { text-align: right; white-space: nowrap; }
 td.none { font-style: italic; }
-.draft { display: inline-block; margin: 0 0 0.5rem; padding: 0.1rem 0.5rem; border: 2px solid currentColor; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; }
+.draft { display: inline-block; margin-right: 0.5rem; padding: 0.1rem 0.5rem; border: 2px solid currentColor; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; }
+.draft-note { margin: 0.5rem 0; }
+.small { font-size: 0.85rem; }
+.qa { grid-template-columns: 1fr; gap: 0.1rem; }
+.qa dd { margin-bottom: 0.4rem; }
 .fields { margin-top: 1.5rem; }
 .field { margin: 1.25rem 0 0; border-bottom: 1px solid CanvasText; min-height: 2rem; }
 .field span { font-size: 0.8rem; }
@@ -46,7 +50,7 @@ footer { margin-top: 1rem; font-size: 0.8rem; }
 </style>
 </head>
 <body>
-<div class="hint" role="note"><p>To print or save as PDF, choose “Print” in the browser menu (Ctrl&#43;P on a computer). This note is not part of the printout.</p></div>
+<div class="hint" role="note"><p>To print or save as PDF, choose “Print” in the browser menu (Ctrl&#43;P on a computer; on a phone through “Share” or “Print” in the browser menu). This note is not part of the printout.</p></div>
 <header>
 <h1>SEPA Direct Debit Mandate</h1>
 </header>
@@ -58,29 +62,31 @@ footer { margin-top: 1rem; font-size: 0.8rem; }
 <dt>Mandate reference</dt><dd>VFL-1</dd>
 <dt>Type of payment</dt><dd>Recurrent payment</dd>
 </dl>
-<p>By signing this mandate form, you authorise (A) TSV Beispielstadt e. V. to send instructions to your bank to debit your account and (B) your bank to debit your account in accordance with the instructions from TSV Beispielstadt e. V..</p>
+<p class="small">The creditor is the club that collects the fees. The creditor identifier and the mandate reference identify the club and this mandate; both appear on your bank statement with every debit. “Recurrent payment” means the club may debit your account regularly under this mandate, not just once.</p>
+<p>By signing this mandate form, you authorise (A) TSV Beispielstadt e. V. to send instructions to your bank to debit your account and (B) your bank to debit your account in accordance with the instructions from TSV Beispielstadt e. V.</p>
 <p>As part of your rights, you are entitled to a refund from your bank under the terms and conditions of your agreement with your bank. A refund must be claimed within 8 weeks starting from the date on which your account was debited.</p>
+<p>Contact your bank for this.</p>
 <dl>
 <dt>Account holder</dt><dd>Hildegard Kontoinhaberin</dd>
 <dt>IBAN</dt><dd class="iban">DE89 3704 0044 0532 0130 00</dd>
 <dt>Fees are collected for</dt><dd>Vorname0 Nachname, Vorname1 Nachname</dd>
 </dl>
-<h2>Due dates (pre-notification)</h2>
-<p class="draft">Draft</p>
-<table>
-<caption hidden>Due dates (pre-notification)</caption>
-<thead><tr><th scope="col">Due on</th><th scope="col" class="num">Amount</th></tr></thead>
+<h2 id="plan">When we debit how much (pre-notification)</h2>
+<p>With this pre-notification we tell you in advance on which day we debit which amount from your account. Each line is the sum of one day and says what it is for.</p>
+<p class="draft-note"><strong class="draft">Draft</strong> This plan is provisional: amounts and dates may still change, for example when the club sets new fees. If anything changes, we will tell you before the collection. Your signature is for the mandate, not for these amounts.</p>
+<table aria-labelledby="plan">
+<thead><tr><th scope="col">Due on</th><th scope="col">For</th><th scope="col" class="num">Amount</th></tr></thead>
 <tbody>
-<tr><td>2027-07-15</td><td class="num">€31.00</td></tr>
-<tr><td>2027-10-15</td><td class="num">€31.00</td></tr>
-<tr><td>2028-01-15</td><td class="num">€31.00</td></tr>
-<tr><td>2028-01-31</td><td class="num">€240.00</td></tr>
-<tr><td>2028-04-15</td><td class="num">€31.00</td></tr>
-<tr><td>2028-07-15</td><td class="num">€31.00</td></tr>
-<tr><td>2028-10-15</td><td class="num">€31.00</td></tr>
+<tr><td>15 Jul 2027</td><td>Beitragsart 1, Q3 2027 for 2 members</td><td class="num">€31.00</td></tr>
+<tr><td>15 Oct 2027</td><td>Beitragsart 1, Q4 2027 for 2 members</td><td class="num">€31.00</td></tr>
+<tr><td>15 Jan 2028</td><td>Beitragsart 1, Q1 2028 for 2 members</td><td class="num">€31.00</td></tr>
+<tr><td>31 Jan 2028</td><td>Beitragsart 0, 2028 for 2 members</td><td class="num">€240.00</td></tr>
+<tr><td>15 Apr 2028</td><td>Beitragsart 1, Q2 2028 for 2 members</td><td class="num">€31.00</td></tr>
+<tr><td>15 Jul 2028</td><td>Beitragsart 1, Q3 2028 for 2 members</td><td class="num">€31.00</td></tr>
+<tr><td>15 Oct 2028</td><td>Beitragsart 1, Q4 2028 for 2 members</td><td class="num">€31.00</td></tr>
 </tbody>
 </table>
-<p>The amounts are collected on the due date or the next bank working day. If they change, we will tell you beforehand.</p>
+<p>We debit on the due date or, if that is not a bank working day, on the next bank working day. If amounts or dates change, we will tell you beforehand.</p>
 <div class="fields">
 <div class="field"><span>Address of the account holder</span></div>
 <div class="field"><span>Place, date</span></div>
@@ -88,10 +94,18 @@ footer { margin-top: 1rem; font-size: 0.8rem; }
 </div>
 <section class="notice">
 <p>Data protection: we process name and IBAN only to collect membership fees (Art. 6(1)(b) GDPR). See the privacy notice of the club for details.</p>
-<h2>Notice under Art. 14 GDPR for account holders who are not members</h2>
-<p>We received your name and IBAN from the member you pay for (source). We process them only to collect that member&#39;s fees by SEPA direct debit (purpose), based on our legitimate interest in the collection (Art. 6(1)(f) GDPR). We keep them while the mandate exists, then until 14 months after the later of the last collection and the end of the mandate (period). The controller is TSV Beispielstadt e. V., Am Sportplatz 1, 09111 Beispielstadt. You have the right of access, rectification, erasure, restriction and objection, and to lodge a complaint with a data protection authority.</p>
+<h2>Privacy notice for account holders who are not members (Art. 14 GDPR)</h2>
+<dl class="qa">
+<dt>Who is responsible?</dt><dd>TSV Beispielstadt e. V., Am Sportplatz 1, 09111 Beispielstadt</dd>
+<dt>Where did we get your data?</dt><dd>The member you pay for gave us your name and IBAN.</dd>
+<dt>What do we use it for?</dt><dd>Only to collect that member&#39;s fees from your account by SEPA direct debit.</dd>
+<dt>Why are we allowed to?</dt><dd>The club has a legitimate interest in collecting the fees (Art. 6(1)(f) GDPR).</dd>
+<dt>How long do we keep it?</dt><dd>While the mandate exists. After that until 14 months after the last collection or the end of the mandate, whichever day is later.</dd>
+<dt>What are your rights?</dt><dd>You can ask what data we hold about you and have it corrected or erased. You can ask us to limit its use (restriction) and object to its use (objection). You can also lodge a complaint with a data protection authority.</dd>
+<dt>How to reach us?</dt><dd>Write to the address under “Who is responsible?” and quote the mandate reference VFL-1.</dd>
+</dl>
 </section>
 </main>
-<footer><p>Created on 2027-05-10</p></footer>
+<footer><p>Created on 10 May 2027</p></footer>
 </body>
 </html>

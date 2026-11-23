@@ -27,7 +27,11 @@ table { width: 100%; border-collapse: collapse; }
 th, td { border: 1px solid GrayText; padding: 0.25rem 0.4rem; text-align: left; vertical-align: top; }
 td.num, th.num { text-align: right; white-space: nowrap; }
 td.none { font-style: italic; }
-.draft { display: inline-block; margin: 0 0 0.5rem; padding: 0.1rem 0.5rem; border: 2px solid currentColor; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; }
+.draft { display: inline-block; margin-right: 0.5rem; padding: 0.1rem 0.5rem; border: 2px solid currentColor; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; }
+.draft-note { margin: 0.5rem 0; }
+.small { font-size: 0.85rem; }
+.qa { grid-template-columns: 1fr; gap: 0.1rem; }
+.qa dd { margin-bottom: 0.4rem; }
 .fields { margin-top: 1.5rem; }
 .field { margin: 1.25rem 0 0; border-bottom: 1px solid CanvasText; min-height: 2rem; }
 .field span { font-size: 0.8rem; }
@@ -46,7 +50,7 @@ footer { margin-top: 1rem; font-size: 0.8rem; }
 </style>
 </head>
 <body>
-<div class="hint" role="note"><p>To print or save as PDF, choose “Print” in the browser menu (Ctrl&#43;P on a computer). This note is not part of the printout.</p></div>
+<div class="hint" role="note"><p>To print or save as PDF, choose “Print” in the browser menu (Ctrl&#43;P on a computer; on a phone through “Share” or “Print” in the browser menu). This note is not part of the printout.</p></div>
 <header>
 <h1>Information on the SEPA direct debit mandate</h1>
 </header>
@@ -55,28 +59,28 @@ footer { margin-top: 1rem; font-size: 0.8rem; }
 <dl>
 <dt>Account holder</dt><dd>Hildegard Kontoinhaberin</dd>
 <dt>IBAN</dt><dd class="iban">DE44 5001 0517 5407 3249 31</dd>
-<dt>Previous IBAN (until the next collection)</dt><dd class="iban">DE89 3704 0044 0532 0130 00</dd>
+<dt>Previous IBAN</dt><dd><span class="iban">DE89 3704 0044 0532 0130 00</span><br><span class="small">No longer debited. From the next collection we debit the new IBAN and tell your bank about the change of account; until then we keep the previous IBAN.</span></dd>
 <dt>Mandate reference</dt><dd>VFL-1</dd>
 <dt>Status</dt><dd>active</dd>
-<dt>Signed on</dt><dd>2026-01-15</dd>
-<dt>Last collection</dt><dd>2027-04-15</dd>
+<dt>Signed on</dt><dd>15 Jan 2026</dd>
+<dt>Last collection</dt><dd>15 Apr 2027</dd>
 <dt>Number of members collected for</dt><dd>2</dd>
 </dl>
-<h2>Pre-notifications</h2>
-<table>
-<caption hidden>Pre-notifications</caption>
-<thead><tr><th scope="col">Due on</th><th scope="col" class="num">Amount</th><th scope="col">Announced on · Kind</th></tr></thead>
+<h2 id="prenotices">Announced debits (pre-notifications)</h2>
+<p>Each line is a pre-notification: on which day we debit which amount, and when and how we told you. One amount can combine the fees of several members and periods.</p>
+<table aria-labelledby="prenotices">
+<thead><tr><th scope="col">Due on</th><th scope="col" class="num">Amount</th><th scope="col">Announced on</th><th scope="col">Announced through</th></tr></thead>
 <tbody>
-<tr><td>2027-07-15</td><td class="num">€31.00</td><td>2027-05-10 · mandate form</td></tr>
-<tr><td>2027-10-15</td><td class="num">€31.00</td><td>2027-05-10 · mandate form</td></tr>
-<tr><td>2028-01-15</td><td class="num">€31.00</td><td>2027-05-10 · mandate form</td></tr>
-<tr><td>2028-01-31</td><td class="num">€240.00</td><td>2027-05-10 · mandate form</td></tr>
-<tr><td>2028-04-15</td><td class="num">€31.00</td><td>2027-05-10 · mandate form</td></tr>
-<tr><td>2028-07-15</td><td class="num">€31.00</td><td>2027-05-10 · mandate form</td></tr>
-<tr><td>2028-10-15</td><td class="num">€31.00</td><td>2027-05-10 · mandate form</td></tr>
+<tr><td>15 Jul 2027</td><td class="num">€31.00</td><td>10 May 2027</td><td>the mandate form</td></tr>
+<tr><td>15 Oct 2027</td><td class="num">€31.00</td><td>10 May 2027</td><td>the mandate form</td></tr>
+<tr><td>15 Jan 2028</td><td class="num">€31.00</td><td>10 May 2027</td><td>the mandate form</td></tr>
+<tr><td>31 Jan 2028</td><td class="num">€240.00</td><td>10 May 2027</td><td>the mandate form</td></tr>
+<tr><td>15 Apr 2028</td><td class="num">€31.00</td><td>10 May 2027</td><td>the mandate form</td></tr>
+<tr><td>15 Jul 2028</td><td class="num">€31.00</td><td>10 May 2027</td><td>the mandate form</td></tr>
+<tr><td>15 Oct 2028</td><td class="num">€31.00</td><td>10 May 2027</td><td>the mandate form</td></tr>
 </tbody>
 </table>
 </main>
-<footer><p>Created on 2027-05-10</p></footer>
+<footer><p>Created on 10 May 2027</p></footer>
 </body>
 </html>

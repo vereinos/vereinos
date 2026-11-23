@@ -253,8 +253,8 @@ func writePage(w http.ResponseWriter, page []byte) {
 }
 
 // mandateForm is POST /api/mandates/{id}/form {lang}: the mandate form to
-// print and sign, with the full IBAN, the names of the members from the
-// register cache and the plan of due days, each line written to
+// print and sign, with the full IBAN, the names of the members and fee
+// types from the register cache and the plan of due days, each line written to
 // prenotices. Without the audit row no page.
 func (s *server) mandateForm(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	if !s.keyFor(w, r, store.KeyForIBAN) {
@@ -279,10 +279,19 @@ func (s *server) mandateForm(w http.ResponseWriter, r *http.Request, sess *sessi
 	for _, m := range members {
 		names[m.Member] = strings.TrimSpace(m.GivenName + " " + m.FamilyName)
 	}
+	fts, err := s.Directory.FeeTypes(r.Context())
+	if err != nil {
+		s.fail(w, r, fmt.Errorf("%w: %w", errCoreUnavailable, err))
+		return
+	}
+	feeTypes := make(map[string]string, len(fts))
+	for _, ft := range fts {
+		feeTypes[ft.ID] = ft.Name
+	}
 	var page []byte
 	err = s.Store.MandatePrintForm(r.Context(), r.PathValue("id"), snap, sess.Sub, func(f store.MandateForm) error {
 		var err error
-		page, err = printout.Form(lang, f, names)
+		page, err = printout.Form(lang, f, names, feeTypes)
 		return err
 	})
 	if err != nil {

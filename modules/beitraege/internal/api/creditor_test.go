@@ -339,7 +339,8 @@ func TestMandateForm(t *testing.T) {
 	body := e.do(kasse, "POST", "/api/mandates/"+family.ID+"/form", map[string]any{"lang": "de"}).Body.String()
 	for _, want := range []string{"DE98ZZZ09999999999", "TSV Beispielstadt e. V.", "Am Sportplatz 1", family.Reference, "Wiederkehrende Zahlung",
 		"acht Wochen", "Hildegard Kontoinhaberin", "DE89 3704 0044 0532 0130 00", "Vorname0 Nachname", "Vorname1 Nachname",
-		`<p class="draft">Entwurf</p>`, "Art. 14 DSGVO", "Unterschrift", "15.07.2027", "31,00 €", "240,00 €"} {
+		`<strong class="draft">Entwurf</strong>`, "Art. 14 DSGVO", "Beitragsart 0, 2028 für 2 Mitglieder", "Beitragsart 1, 3. Quartal 2027 für 2 Mitglieder",
+		"Wenden Sie sich dafür an Ihre Bank.", "nennen Sie die Mandatsreferenz " + family.Reference, "Unterschrift", "15.07.2027", "31,00 €", "240,00 €"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("form lacks %q", want)
 		}
@@ -379,6 +380,22 @@ func TestMandateForm(t *testing.T) {
 	e.exec(`DROP TRIGGER audit_fails`)
 	mustStatus(t, e.do(kasse, "POST", "/api/mandates/"+own.ID+"/revoke", map[string]any{"on": "2027-05-10"}), http.StatusOK)
 	wantError(t, e.do(kasse, "POST", "/api/mandates/"+own.ID+"/form", map[string]any{"lang": "de"}), http.StatusConflict, "mandate_ended")
+}
+
+// TestMandateFormEmpty: a mandate whose only member was erased has no
+// members and no plan; both say so in words.
+func TestMandateFormEmpty(t *testing.T) {
+	e, kasse, _, _ := formEnv(t)
+	m := e.mandate(kasse, mandateBody(makeIBAN("DE", "500105175407324931"), nil, dora))
+	e.exec(`DELETE FROM payers WHERE mandate_id = ?`, m.ID)
+	for _, lang := range []string{"de", "en"} {
+		w := e.do(kasse, "POST", "/api/mandates/"+m.ID+"/form", map[string]any{"lang": lang})
+		mustStatus(t, w, http.StatusOK)
+		golden(t, "form_empty_"+lang+".html", w.Body.Bytes())
+	}
+	if e.count("prenotices") != 0 {
+		t.Fatal("prenotices without a plan")
+	}
 }
 
 func TestMandateFormNoCreditor(t *testing.T) {

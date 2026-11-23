@@ -267,6 +267,7 @@ func TestMandatePlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	charge(cleo, "fee-a", "2027", "2027-01-31", 12000) // open, but due before today
+	charge(cleo, "fee-a", "2026", "2027-07-15", 5000)  // late, on a day with another item
 
 	if _, err := s.PutCreditor(ctx, Creditor{Name: "TSV", Address: "Weg 1\n12345 Ort", CreditorID: "DE98ZZZ09999999999", IBAN: ibanAT}, sub); err != nil {
 		t.Fatal(err)
@@ -275,7 +276,9 @@ func TestMandatePlan(t *testing.T) {
 	if err := s.MandatePrintForm(ctx, family.ID, snap, sub, func(f MandateForm) error { form = f; return nil }); err != nil {
 		t.Fatal(err)
 	}
-	want := "[{2027-07-15 2000} {2027-10-15 6000} {2028-01-15 6000} {2028-01-31 24000} {2028-04-15 6000} {2028-07-15 6000} {2028-10-15 6000}]"
+	want := "[{2027-07-15 7000 [{fee-a 2026 1 5000} {fee-q 2027-Q3 1 2000}]} {2027-10-15 6000 [{fee-q 2027-Q4 2 6000}]} " +
+		"{2028-01-15 6000 [{fee-q 2028-Q1 2 6000}]} {2028-01-31 24000 [{fee-a 2028 2 24000}]} {2028-04-15 6000 [{fee-q 2028-Q2 2 6000}]} " +
+		"{2028-07-15 6000 [{fee-q 2028-Q3 2 6000}]} {2028-10-15 6000 [{fee-q 2028-Q4 2 6000}]}]"
 	if got := fmt.Sprint(form.Plan); got != want {
 		t.Fatalf("plan %s\nwant %s", got, want)
 	}

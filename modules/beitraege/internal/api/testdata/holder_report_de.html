@@ -27,7 +27,11 @@ table { width: 100%; border-collapse: collapse; }
 th, td { border: 1px solid GrayText; padding: 0.25rem 0.4rem; text-align: left; vertical-align: top; }
 td.num, th.num { text-align: right; white-space: nowrap; }
 td.none { font-style: italic; }
-.draft { display: inline-block; margin: 0 0 0.5rem; padding: 0.1rem 0.5rem; border: 2px solid currentColor; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; }
+.draft { display: inline-block; margin-right: 0.5rem; padding: 0.1rem 0.5rem; border: 2px solid currentColor; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; }
+.draft-note { margin: 0.5rem 0; }
+.small { font-size: 0.85rem; }
+.qa { grid-template-columns: 1fr; gap: 0.1rem; }
+.qa dd { margin-bottom: 0.4rem; }
 .fields { margin-top: 1.5rem; }
 .field { margin: 1.25rem 0 0; border-bottom: 1px solid CanvasText; min-height: 2rem; }
 .field span { font-size: 0.8rem; }
@@ -46,7 +50,7 @@ footer { margin-top: 1rem; font-size: 0.8rem; }
 </style>
 </head>
 <body>
-<div class="hint" role="note"><p>Zum Drucken oder Speichern als PDF wählen Sie im Menü des Browsers „Drucken“ (am Computer Strg&#43;P). Dieser Hinweis steht nicht auf dem Ausdruck.</p></div>
+<div class="hint" role="note"><p>Zum Drucken oder Speichern als PDF wählen Sie im Menü des Browsers „Drucken“ (am Computer Strg&#43;P, auf dem Handy im Browsermenü über „Teilen“ oder „Drucken“). Dieser Hinweis steht nicht auf dem Ausdruck.</p></div>
 <header>
 <h1>Auskunft zum SEPA-Lastschriftmandat</h1>
 </header>
@@ -55,25 +59,25 @@ footer { margin-top: 1rem; font-size: 0.8rem; }
 <dl>
 <dt>Kontoinhaber</dt><dd>Hildegard Kontoinhaberin</dd>
 <dt>IBAN</dt><dd class="iban">DE44 5001 0517 5407 3249 31</dd>
-<dt>Bisherige IBAN (bis zum nächsten Einzug)</dt><dd class="iban">DE89 3704 0044 0532 0130 00</dd>
+<dt>Bisherige IBAN</dt><dd><span class="iban">DE89 3704 0044 0532 0130 00</span><br><span class="small">Wird nicht mehr belastet. Ab dem nächsten Einzug buchen wir von der neuen IBAN ab und melden Ihrer Bank dabei den Kontowechsel; bis dahin bewahren wir die bisherige IBAN auf.</span></dd>
 <dt>Mandatsreferenz</dt><dd>VFL-1</dd>
 <dt>Status</dt><dd>aktiv</dd>
 <dt>Unterschrieben am</dt><dd>15.01.2026</dd>
 <dt>Letzter Einzug</dt><dd>15.04.2027</dd>
 <dt>Anzahl der Mitglieder, für die eingezogen wird</dt><dd>2</dd>
 </dl>
-<h2>Vorabankündigungen</h2>
-<table>
-<caption hidden>Vorabankündigungen</caption>
-<thead><tr><th scope="col">Fällig am</th><th scope="col" class="num">Betrag</th><th scope="col">Angekündigt am · Art</th></tr></thead>
+<h2 id="prenotices">Angekündigte Abbuchungen (Vorabankündigungen)</h2>
+<p>Jede Zeile ist eine Vorabankündigung: an welchem Tag wir welchen Betrag abbuchen und wann und wie wir Ihnen das mitgeteilt haben. Ein Betrag kann die Beiträge mehrerer Mitglieder und Zeiträume zusammenfassen.</p>
+<table aria-labelledby="prenotices">
+<thead><tr><th scope="col">Fällig am</th><th scope="col" class="num">Betrag</th><th scope="col">Angekündigt am</th><th scope="col">Angekündigt durch</th></tr></thead>
 <tbody>
-<tr><td>15.07.2027</td><td class="num">31,00 €</td><td>10.05.2027 · Mandatsformular</td></tr>
-<tr><td>15.10.2027</td><td class="num">31,00 €</td><td>10.05.2027 · Mandatsformular</td></tr>
-<tr><td>15.01.2028</td><td class="num">31,00 €</td><td>10.05.2027 · Mandatsformular</td></tr>
-<tr><td>31.01.2028</td><td class="num">240,00 €</td><td>10.05.2027 · Mandatsformular</td></tr>
-<tr><td>15.04.2028</td><td class="num">31,00 €</td><td>10.05.2027 · Mandatsformular</td></tr>
-<tr><td>15.07.2028</td><td class="num">31,00 €</td><td>10.05.2027 · Mandatsformular</td></tr>
-<tr><td>15.10.2028</td><td class="num">31,00 €</td><td>10.05.2027 · Mandatsformular</td></tr>
+<tr><td>15.07.2027</td><td class="num">31,00 €</td><td>10.05.2027</td><td>das Mandatsformular</td></tr>
+<tr><td>15.10.2027</td><td class="num">31,00 €</td><td>10.05.2027</td><td>das Mandatsformular</td></tr>
+<tr><td>15.01.2028</td><td class="num">31,00 €</td><td>10.05.2027</td><td>das Mandatsformular</td></tr>
+<tr><td>31.01.2028</td><td class="num">240,00 €</td><td>10.05.2027</td><td>das Mandatsformular</td></tr>
+<tr><td>15.04.2028</td><td class="num">31,00 €</td><td>10.05.2027</td><td>das Mandatsformular</td></tr>
+<tr><td>15.07.2028</td><td class="num">31,00 €</td><td>10.05.2027</td><td>das Mandatsformular</td></tr>
+<tr><td>15.10.2028</td><td class="num">31,00 €</td><td>10.05.2027</td><td>das Mandatsformular</td></tr>
 </tbody>
 </table>
 </main>

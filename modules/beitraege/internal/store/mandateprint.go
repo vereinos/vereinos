@@ -1,11 +1,13 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 )
@@ -16,10 +18,21 @@ const (
 )
 
 // PlanLine is a due day of the plan on the mandate form with the sum
-// collected that day.
+// collected that day and what it is for.
 type PlanLine struct {
 	DueOn       string
 	AmountCents int64
+	// Items are the fee types and periods of the sum, sorted by fee type
+	// and period.
+	Items []PlanItem
+}
+
+// PlanItem is the part of a PlanLine for one fee type and period: Count
+// members, AmountCents together.
+type PlanItem struct {
+	FeeTypeID, Period string
+	Count             int
+	AmountCents       int64
 }
 
 // Prenotice is a pre-notification of a mandate, without who wrote it.
@@ -200,10 +213,18 @@ func mandatePlan(ctx context.Context, q querier, members []string, snap Snapshot
 	if len(members) == 0 {
 		return []PlanLine{}, nil
 	}
-	sums := map[string]int64{}
-	add := func(day string, cents int64) error {
+	type itemKey struct{ day, feeTypeID, period string }
+	items := map[itemKey]*PlanItem{}
+	add := func(day, feeTypeID, period string, cents int64) error {
+		k := itemKey{day, feeTypeID, period}
+		it := items[k]
+		if it == nil {
+			it = &PlanItem{FeeTypeID: feeTypeID, Period: period}
+			items[k] = it
+		}
 		var err error
-		sums[day], err = addCents(sums[day], cents)
+		it.AmountCents, err = addCents(it.AmountCents, cents)
+		it.Count++
 		return err
 	}
 	todayS := today.Format(dateLayout)
@@ -220,19 +241,19 @@ func mandatePlan(ctx context.Context, q querier, members []string, snap Snapshot
 				row_number() OVER (PARTITION BY member, fee_type_id, period ORDER BY revision DESC) AS rn
 			FROM c WHERE NOT is_cancellation
 		)
-		SELECT cur.due_on, k.charged - k.paid FROM k JOIN cur ON cur.member = k.member AND cur.fee_type_id = k.fee_type_id AND cur.period = k.period
+		SELECT cur.due_on, cur.fee_type_id, cur.period, k.charged - k.paid FROM k JOIN cur ON cur.member = k.member AND cur.fee_type_id = k.fee_type_id AND cur.period = k.period
 		WHERE cur.rn = 1 AND k.charged - k.paid > 0 AND cur.due_on >= ?`, string(raw), todayS)
 	if err != nil {
 		return nil, fmt.Errorf("store: plan: %w", err)
 	}
 	for rows.Next() {
-		var day string
+		var day, feeTypeID, period string
 		var cents int64
-		if err := rows.Scan(&day, &cents); err != nil {
+		if err := rows.Scan(&day, &feeTypeID, &period, &cents); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("store: plan: %w", err)
 		}
-		if err := add(day, cents); err != nil {
+		if err := add(day, feeTypeID, period, cents); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -261,16 +282,30 @@ func mandatePlan(ctx context.Context, q querier, members []string, snap Snapshot
 			if c.dueOn.Before(today) || c.amount <= 0 {
 				continue
 			}
-			if err := add(c.dueOn.Format(dateLayout), c.amount); err != nil {
+			if err := add(c.dueOn.Format(dateLayout), c.key.feeTypeID, c.key.period, c.amount); err != nil {
 				return nil, err
 			}
 		}
 	}
+	keys := slices.Collect(maps.Keys(items))
+	slices.SortFunc(keys, func(a, b itemKey) int {
+		return cmp.Or(cmp.Compare(a.day, b.day), cmp.Compare(a.feeTypeID, b.feeTypeID), cmp.Compare(a.period, b.period))
+	})
 	out := []PlanLine{}
-	for _, day := range sortedKeys(sums) {
-		if sums[day] > 0 {
-			out = append(out, PlanLine{DueOn: day, AmountCents: sums[day]})
+	for _, k := range keys {
+		it := items[k]
+		if it.AmountCents <= 0 {
+			continue
 		}
+		if n := len(out); n == 0 || out[n-1].DueOn != k.day {
+			out = append(out, PlanLine{DueOn: k.day})
+		}
+		l := &out[len(out)-1]
+		var err error
+		if l.AmountCents, err = addCents(l.AmountCents, it.AmountCents); err != nil {
+			return nil, err
+		}
+		l.Items = append(l.Items, *it)
 	}
 	return out, nil
 }
