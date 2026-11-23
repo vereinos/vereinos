@@ -85,20 +85,35 @@ func dataKey(t *testing.T, b byte) *crypt.Keys {
 	return k
 }
 
-// newEnv starts the module with a new database and the data key 1.
-func newEnv(t *testing.T) *env {
+// newEnv starts the module with a new database; opts (at most one) go
+// to the store, e.g. a clock. Without Keys it gets the data key 1.
+func newEnv(t *testing.T, opts ...store.Options) *env {
 	t.Helper()
-	return newEnvAt(t, filepath.Join(t.TempDir(), "beitraege.db"), dataKey(t, 1))
+	var o store.Options
+	if len(opts) > 0 {
+		o = opts[0]
+	}
+	if o.Keys == nil {
+		o.Keys = dataKey(t, 1)
+	}
+	return newEnvWith(t, filepath.Join(t.TempDir(), "beitraege.db"), o)
 }
 
 // newEnvAt starts the module on the database at path with keys (nil: no
 // data key).
 func newEnvAt(t *testing.T, path string, dataKeys *crypt.Keys) *env {
 	t.Helper()
+	return newEnvWith(t, path, store.Options{Keys: dataKeys})
+}
+
+// newEnvWith starts the module against a fake core on the database at
+// path with the store options o.
+func newEnvWith(t *testing.T, path string, o store.Options) *env {
+	t.Helper()
 	core := fakecore.New(t, issuer, moduleID, secret)
 	core.SetFeeTypes(feeA, feeB)
 	core.SetMembers(2, anna, ben, cleo, dora)
-	st, err := store.Open(context.Background(), path, store.Options{Keys: dataKeys})
+	st, err := store.Open(context.Background(), path, o)
 	if err != nil {
 		t.Fatal(err)
 	}

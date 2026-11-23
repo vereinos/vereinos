@@ -36,6 +36,7 @@ const MaxBody = 64 << 10
 
 // Store is what the handlers need from the database (*store.Store).
 type Store interface {
+	historyStore
 	Ping(ctx context.Context) error
 	Settings(ctx context.Context) (store.Settings, error)
 	PutSettings(ctx context.Context, in store.Settings) error
@@ -202,6 +203,7 @@ func (s *server) routes() []route {
 		{"POST /api/offsets", RightManage, s.createOffset},
 		{"POST /api/refunds", RightManage, s.createRefund},
 		{"GET /api/open-items", RightRead, s.openItems},
+		{"GET /api/charge-history", RightRead, s.chargeHistory},
 		{"GET /api/mandates", RightRead, s.listMandates},
 		{"GET /api/mandates/{id}", RightRead, s.getMandate},
 		{"POST /api/mandates", RightCollect, s.createMandate},

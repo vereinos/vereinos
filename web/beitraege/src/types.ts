@@ -2,10 +2,11 @@
 export const RIGHT_READ = 'beitraege.lesen';
 export const RIGHT_MANAGE = 'beitraege.verwalten';
 
-/** GET /api/me: the rights of the session and the public address of the core. */
+/** GET /api/me: the rights of the session, the public address of the core and today (YYYY-MM-DD) in the time zone of the club. */
 export interface Me {
   rights: string[];
   coreUrl: string;
+  today: string;
 }
 
 export const PERIOD_KINDS = ['YEAR', 'HALF', 'QUARTER', 'MONTH'] as const;
@@ -122,4 +123,64 @@ export interface Preview {
 export interface RunResult {
   created: number;
   total_cents: number;
+}
+
+/** Methods of a payment by hand (POST /api/payments). */
+export const MANUAL_METHODS = ['TRANSFER', 'CASH', 'OTHER'] as const;
+export type ManualMethod = (typeof MANUAL_METHODS)[number];
+
+/** Every method a payment can have; DEBIT and RETURN come with the direct debit. */
+export const PAYMENT_METHODS = ['TRANSFER', 'CASH', 'OTHER', 'OFFSET', 'REFUND', 'DEBIT', 'RETURN'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
+
+/** The reduction of a charge as it was when the charge was created. */
+export interface ReductionCopy {
+  name: string;
+  kind: ReductionKind;
+  value: number;
+}
+
+export interface HistoryPayment {
+  id: string;
+  charge_id: string;
+  /** > 0 money in, < 0 money out (offset, refund). */
+  amount_cents: number;
+  paid_on: string;
+  method: PaymentMethod;
+  note: string | null;
+  created_at: string;
+}
+
+export interface HistoryCharge {
+  id: string;
+  member: string;
+  fee_type_id: string;
+  department_id: string;
+  period: string;
+  revision: number;
+  due_on: string;
+  base_cents: number;
+  reduction: ReductionCopy | null;
+  amount_cents: number;
+  /** Set on a cancellation: the charge it cancels. */
+  cancels_charge_id: string | null;
+  /** A cancellation of this charge exists. */
+  cancelled: boolean;
+  created_at: string;
+  payments: HistoryPayment[];
+}
+
+/** GET /api/charge-history: one key with its balance and every charge with its payments. */
+export interface ChargeHistory {
+  item: OpenItem;
+  /** The member was erased in the core: the books can be settled, not corrected. */
+  held: boolean;
+  charges: HistoryCharge[];
+}
+
+/** What identifies an item: member, fee type and period. */
+export interface ItemKey {
+  member: string;
+  feeType: string;
+  period: string;
 }

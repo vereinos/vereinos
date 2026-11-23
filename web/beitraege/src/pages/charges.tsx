@@ -1,11 +1,13 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { Select } from '@vereinos/ui/components/select';
-import { useFeeTypes, useMembers, useOpenItems } from '@/api/hooks';
+import { useFeeTypes, useMe, useMembers, useOpenItems } from '@/api/hooks';
+import { PaymentDialog } from '@/components/booking-dialogs';
 import { Field } from '@/components/field';
+import { MemberPicker } from '@/components/member-picker';
 import { PageHeader } from '@/components/page';
 import { PeriodPicker } from '@/components/period-picker';
 import { Empty, ErrorView, Loading } from '@/components/states';
@@ -17,6 +19,14 @@ import { parsePeriod, periodLabel, periodString } from '@/lib/period';
 import { usePermissions } from '@/lib/rights';
 import { useWide } from '@/lib/wide';
 import { OPEN_ITEM_STATES, type OpenItem, type OpenItemState } from '@/types';
+
+/** The order of the filter "Stand": open items first, all last. */
+const STATE_ORDER: OpenItemState[] = ['open', 'credit', 'all'];
+
+/** The page of one item. */
+export function itemHref(it: Pick<OpenItem, 'member' | 'fee_type_id' | 'period'>): string {
+  return `/item?${new URLSearchParams({ member: it.member, fee_type: it.fee_type_id, period: it.period }).toString()}`;
+}
 
 /** What a row of the list shows, in words. */
 interface Row {
@@ -30,6 +40,10 @@ interface Row {
   balance: string;
   balanceCents: number;
   due: string;
+  href: string;
+  /** The label of the item in the payment dialog. */
+  label: string;
+  item: OpenItem;
 }
 
 /** The Sollliste: the balance per member, fee type and period, filtered and page by page. */
@@ -45,12 +59,15 @@ export function ChargesPage() {
   const within = periodString(period);
   const department = params.get('department') ?? '';
   const feeType = params.get('fee_type') ?? '';
+  const member = params.get('member') ?? '';
   const stateParam = params.get('state') ?? 'all';
   const state: OpenItemState = (OPEN_ITEM_STATES as readonly string[]).includes(stateParam) ? (stateParam as OpenItemState) : 'all';
 
   const feeTypes = useFeeTypes();
   const members = useMembers();
-  const items = useOpenItems({ within, state, department: department || undefined, feeType: feeType || undefined });
+  const me = useMe();
+  const items = useOpenItems({ within, state, department: department || undefined, feeType: feeType || undefined, member: member || undefined });
+  const [paying, setPaying] = useState<Row | null>(null);
 
   const set = (changes: Record<string, string>) => {
     const next = new URLSearchParams(params);
@@ -107,7 +124,7 @@ export function ChargesPage() {
         </Field>
         <Field label={t('charges.state')}>
           <Select value={state} onChange={(e) => set({ state: e.target.value === 'all' ? '' : e.target.value })}>
-            {OPEN_ITEM_STATES.map((s) => (
+            {STATE_ORDER.map((s) => (
               <option key={s} value={s}>
                 {t(`charges.stateName.${s}`)}
               </option>
@@ -115,8 +132,18 @@ export function ChargesPage() {
           </Select>
         </Field>
       </div>
+      <MemberPicker
+        label={t('charges.member')}
+        members={members.data ?? []}
+        value={member}
+        onChange={(m) => set({ member: m })}
+        none={t('charges.allMembers')}
+      />
     </section>
   );
+
+  // The quick button: only to manage, only with something open and a charge to pay on.
+  const pay = may.manage && me.data ? (r: Row) => setPaying(r) : undefined;
 
   let list;
   const failed = [items, feeTypes, members].find((q) => q.isError);
@@ -128,17 +155,23 @@ export function ChargesPage() {
     const all = items.data.pages.flatMap((p) => p.items);
     const rows: Row[] = all.map((it: OpenItem) => {
       const ft = feeTypeById.get(it.fee_type_id);
+      const name = nameOf(members.byId, it.member);
+      const feeTypeName = ft?.name ?? t('charges.unknownFeeType');
+      const periodText = periodLabel(it.period, t, lang);
       return {
         key: `${it.member} ${it.fee_type_id} ${it.period}`,
-        name: nameOf(members.byId, it.member),
-        feeType: ft?.name ?? t('charges.unknownFeeType'),
+        name,
+        feeType: feeTypeName,
         department: depName.get(it.department_id) ?? t('charges.unknownDepartment'),
-        period: periodLabel(it.period, t, lang),
+        period: periodText,
         charged: formatCents(it.charged_cents, lang),
         paid: formatCents(it.paid_cents, lang),
         balance: formatCents(it.balance_cents, lang),
         balanceCents: it.balance_cents,
         due: formatDay(it.due_on, lang),
+        href: itemHref(it),
+        label: t('item.label', { name: name ?? t('member.deleted'), feeType: feeTypeName, period: periodText }),
+        item: it,
       };
     });
     list =
@@ -149,7 +182,7 @@ export function ChargesPage() {
           <p className="text-body-medium text-on-surface-variant" role="status">
             {t(items.hasNextPage ? 'charges.countMore' : 'charges.count', { count: rows.length })}
           </p>
-          {wide ? <ChargeTable rows={rows} /> : <ChargeCards rows={rows} />}
+          {wide ? <ChargeTable rows={rows} onPay={pay} /> : <ChargeCards rows={rows} onPay={pay} />}
           {items.hasNextPage && (
             <Button variant="outline" className="self-center" disabled={items.isFetchingNextPage} onClick={() => void items.fetchNextPage()}>
               {t('charges.more')}
@@ -169,7 +202,39 @@ export function ChargesPage() {
       )}
       {filters}
       {list}
+      {paying?.item.current_charge_id && me.data && (
+        <PaymentDialog
+          target={{ label: paying.label, today: me.data.today }}
+          chargeId={paying.item.current_charge_id}
+          openCents={paying.balanceCents}
+          onClose={() => setPaying(null)}
+        />
+      )}
     </div>
+  );
+}
+
+function payable(r: Row): boolean {
+  return r.balanceCents > 0 && r.item.current_charge_id !== null;
+}
+
+/** The quick button "Zahlung erfassen" of a row. */
+function PayButton({ row, onPay, className }: { row: Row; onPay: (r: Row) => void; className?: string }) {
+  const { t } = useTranslation();
+  return (
+    <Button variant="outline" className={className} onClick={() => onPay(row)} aria-label={t('pay.openFor', { item: row.label })}>
+      {t('pay.open')}
+    </Button>
+  );
+}
+
+/** The name as link to the page of the item. */
+function NameLink({ row }: { row: Row }) {
+  const { t } = useTranslation();
+  return (
+    <Link to={row.href} className={`text-primary inline-flex min-h-12 items-center underline-offset-4 hover:underline ${row.name ? '' : 'italic'}`}>
+      {row.name ?? t('member.deleted')}
+    </Link>
   );
 }
 
@@ -177,7 +242,7 @@ function balanceClass(cents: number) {
   return cents > 0 ? 'text-error' : cents < 0 ? 'text-primary' : 'text-on-surface-variant';
 }
 
-function ChargeTable({ rows }: { rows: Row[] }) {
+function ChargeTable({ rows, onPay }: { rows: Row[]; onPay?: (r: Row) => void }) {
   const { t } = useTranslation();
   return (
     <div className="overflow-x-auto">
@@ -209,13 +274,18 @@ function ChargeTable({ rows }: { rows: Row[] }) {
             <th scope="col" className="p-2 text-start">
               {t('charges.col.due')}
             </th>
+            {onPay && (
+              <th scope="col" className="p-2 text-start">
+                {t('charges.col.actions')}
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.key} className="border-outline-variant border-b">
-              <th scope="row" className={r.name ? 'p-2 text-start font-normal' : 'text-on-surface-variant p-2 text-start font-normal italic'}>
-                {r.name ?? t('member.deleted')}
+              <th scope="row" className="p-2 text-start font-normal">
+                <NameLink row={r} />
               </th>
               <td className="p-2">{r.feeType}</td>
               <td className="p-2">{r.department}</td>
@@ -224,6 +294,7 @@ function ChargeTable({ rows }: { rows: Row[] }) {
               <td className="p-2 text-end tabular-nums">{r.paid}</td>
               <td className={`p-2 text-end tabular-nums ${balanceClass(r.balanceCents)}`}>{r.balance}</td>
               <td className="p-2">{r.due}</td>
+              {onPay && <td className="p-2">{payable(r) && <PayButton row={r} onPay={onPay} />}</td>}
             </tr>
           ))}
         </tbody>
@@ -232,14 +303,14 @@ function ChargeTable({ rows }: { rows: Row[] }) {
   );
 }
 
-function ChargeCards({ rows }: { rows: Row[] }) {
+function ChargeCards({ rows, onPay }: { rows: Row[]; onPay?: (r: Row) => void }) {
   const { t } = useTranslation();
   return (
     <ul className="flex flex-col gap-2">
       {rows.map((r) => (
         <li key={r.key} className="bg-surface-container-low border-outline-variant flex flex-col gap-2 rounded-medium border p-4">
-          <h2 className={r.name ? 'text-title-medium break-words' : 'text-title-medium text-on-surface-variant italic'}>
-            {r.name ?? t('member.deleted')}
+          <h2 className="text-title-medium break-words">
+            <NameLink row={r} />
           </h2>
           <p className="text-body-medium text-on-surface-variant break-words">
             {t('charges.cardLine', { feeType: r.feeType, department: r.department, period: r.period })}
@@ -254,6 +325,7 @@ function ChargeCards({ rows }: { rows: Row[] }) {
             <dt className="text-on-surface-variant">{t('charges.col.due')}</dt>
             <dd className="text-end">{r.due}</dd>
           </dl>
+          {onPay && payable(r) && <PayButton row={r} onPay={onPay} className="w-full" />}
         </li>
       ))}
     </ul>

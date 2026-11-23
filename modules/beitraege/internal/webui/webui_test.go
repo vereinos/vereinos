@@ -40,6 +40,7 @@ func TestHandler(t *testing.T) {
 		{"rates route", "GET", "/rates", built(), 200, "text/html", "no-store", `<div id="root">`},
 		{"payers route", "GET", "/payers", built(), 200, "text/html", "no-store", `<div id="root">`},
 		{"reductions route", "GET", "/reductions", built(), 200, "text/html", "no-store", `<div id="root">`},
+		{"item route with pseudonym", "GET", "/item?member=AnnaAnna&fee_type=ft&period=2027", built(), 200, "text/html", "no-store", `<div id="root">`},
 		{"service worker", "GET", "/sw.js", built(), 200, "javascript", "no-cache", "self"},
 		{"index by name", "GET", "/index.html", built(), 200, "text/html", "no-store", `<div id="root">`},
 		{"asset is immutable", "GET", "/assets/x.js", built(), 200, "javascript", immutable, "console.log"},
@@ -86,6 +87,10 @@ func TestHandler(t *testing.T) {
 			}
 			if csp := rec.Header().Get("Content-Security-Policy"); csp != wantCSP {
 				t.Errorf("CSP %q, want %q", csp, wantCSP)
+			}
+			// Pseudonyms in the address of a page stay in the origin.
+			if rp := rec.Header().Get("Referrer-Policy"); rp != "same-origin" {
+				t.Errorf("Referrer-Policy %q, want same-origin", rp)
 			}
 			if tt.status == 404 && strings.Contains(rec.Body.String(), "root") {
 				t.Error("404 with the shell")

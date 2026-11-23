@@ -82,13 +82,13 @@ export function ErrorView({ error, retry }: { error: unknown; retry?: () => void
   );
 }
 
-/** Why a change failed, in the words of the UI (never the server's text). */
-export function ChangeError({ error, context }: { error: unknown; context?: string }) {
+/** Why a change failed, in the words of the UI (never the server's text); values fill in the text, e.g. bounds. */
+export function ChangeError({ error, context, values }: { error: unknown; context?: string; values?: Record<string, unknown> }) {
   const { t } = useTranslation();
   if (!error) return null;
   return (
     <Alert role="alert" variant="destructive">
-      <AlertDescription>{t(errorKey(error, context))}</AlertDescription>
+      <AlertDescription>{t(errorKey(error, context), values)}</AlertDescription>
     </Alert>
   );
 }

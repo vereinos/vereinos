@@ -80,3 +80,39 @@ export async function pickMember(scope: Locator, label: string, m: RegisterMembe
   await scope.getByLabel(t('member.search'), { exact: true }).fill(m.family);
   await scope.getByLabel(label, { exact: true }).selectOption({ label: t('member.withNumber', { name: m.name, number: m.number }) });
 }
+
+/** Creates a rate for feeType from month (YYYY-MM) in the dialog of the page Sätze. */
+export async function createRate(page: Page, feeType: string, kind: 'QUARTER' | 'MONTH', month: string, amount: string, days: number): Promise<void> {
+  await openMenuEntry(page, 'nav.rates');
+  await page.getByRole('button', { name: t('rates.createFor', { feeType }), exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: t('rates.createTitle', { feeType }) });
+  await dialog.getByLabel(t('rates.field.amount'), { exact: true }).fill(amount);
+  await dialog.getByLabel(t('rates.field.kind'), { exact: true }).selectOption(kind);
+  await dialog.getByLabel(t('rates.field.validFrom'), { exact: true }).fill(month);
+  await dialog.getByLabel(t('rates.field.dueDays'), { exact: true }).fill(String(days));
+  await dialog.getByRole('button', { name: t('action.save'), exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
+/** Runs the charges of period (2026-Q2, 2027-03) from preview to confirmation; ends on the Sollliste of the period. */
+export async function runCharges(page: Page, period: string): Promise<void> {
+  await page.goto(`/charge-run?period=${period}`);
+  await page.getByRole('button', { name: t('run.preview'), exact: true }).click();
+  await page.getByRole('button', { name: t('run.create'), exact: true }).click();
+  const confirm = page.getByRole('dialog', { name: t('run.confirmTitle') });
+  await confirm.getByRole('button', { name: t('run.confirm'), exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/\\?period=${period}$`));
+}
+
+/** From the Sollliste of a period, filtered by m, to the page of the item of m. */
+export async function openItem(page: Page, m: RegisterMember): Promise<void> {
+  await pickMember(page.locator('main'), t('charges.member'), m);
+  await page.getByRole('link', { name: m.name, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: m.name })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: t('item.history') })).toBeVisible();
+}
+
+/** The text of the main part of the page, with plain spaces. */
+export async function mainText(page: Page): Promise<string> {
+  return plain((await page.locator('main').textContent()) ?? '');
+}

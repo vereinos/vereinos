@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"time"
 
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/session"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
@@ -19,7 +20,10 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Sessio
 		Rights []string `json:"rights"`
 		// CoreURL is where the UI loads the top bar from (sdk/topbar.md).
 		CoreURL string `json:"coreUrl"`
-	}{rights, s.CorePublicURL})
+		// Today is the day in the time zone of the club, for the bounds
+		// of the dates the UI checks before sending.
+		Today string `json:"today"`
+	}{rights, s.CorePublicURL, s.Store.Today().Format(time.DateOnly)})
 }
 
 // feeTypeOut is a fee type of the core with the rate that applies today
