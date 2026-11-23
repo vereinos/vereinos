@@ -30,6 +30,7 @@ const DEPARTMENTS = [dept(1, 'Fußball'), dept(2, 'Jugend', 1), dept(3, 'Tennis'
 /** The one explanation of roles.scopeRule, with the short names of the rights as the role editor shows them. */
 const RULE = de.roles.scopeRule.replace('{{read}}', de.roles.rightShort.core_members_read).replace('{{write}}', de.roles.rightShort.core_members_write);
 const WRITER = { ...LEITUNG, id: 'trainer', name: 'Trainer', rights: ['core.members.read', 'core.members.write'] };
+const MAILER = { ...LEITUNG, id: 'post', name: 'Vereinspost', rights: ['core.mail.broadcast'] };
 
 type Options = Parameters<typeof rolesApi>[0] & {
   status?: unknown;
@@ -198,12 +199,24 @@ describe('roles for one department on the accounts page', () => {
   });
 
   it('says where the members are, and what changing them allows within a department', async () => {
-    await open({ held: { admin: [ME] }, roles: [ADMIN, KASSE, LESER, LEITUNG, WRITER] });
+    await open({ held: { admin: [ME] }, roles: [ADMIN, KASSE, LESER, LEITUNG, WRITER, MAILER] });
     await click(button(row('Klaus'), 'Rolle vergeben an Klaus'));
     const dialog = openDialog();
+    const hints = () => {
+      const select = dialog.querySelector('select')!;
+      return (select.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent);
+    };
+    // Without reading members only the short hint, with it also the way.
+    await choose(dialog, 'Vereinspost');
+    await choose(dialog, 'Nur für eine Abteilung (mit Unterabteilungen)');
+    expect(hints()).toEqual(['Gilt auch für alle Unterabteilungen.']);
+    expect(dialog.textContent).not.toContain('„Apps“');
     await choose(dialog, 'Abteilungsleitung');
     await choose(dialog, 'Nur für eine Abteilung (mit Unterabteilungen)');
+    expect(hints()).toEqual(['Gilt auch für alle Unterabteilungen.', de.roles.assign.departmentWay]);
     expect(dialog.textContent).toContain('„Apps“ → „Verwaltung“ → „Mitglieder“');
+    expect(en.roles.assign.departmentHint).toBe('Also applies to all sub-departments.');
+    expect(en.roles.assign.departmentWay).toContain('“Apps” → “Administration” → “Members”');
     expect(dialog.querySelector('[data-scope-write]')).toBeNull();
     await choose(dialog, 'Trainer');
     await choose(dialog, 'Nur für eine Abteilung (mit Unterabteilungen)');

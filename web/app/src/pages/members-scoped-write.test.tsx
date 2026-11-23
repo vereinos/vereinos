@@ -154,6 +154,54 @@ describe('a new member within a scope', () => {
   });
 
   it.each([
+    { what: 'the list fails', answer: () => jsonResponse({ error: 'internal' }, 500) },
+    { what: 'the list has no department of the scope', answer: () => jsonResponse({ departments: [dept(3, 'Tennis')] }) },
+  ])('says when $what and loads again with "Erneut versuchen"', async ({ answer }) => {
+    let broken = true;
+    const { app } = await open('/verwaltung/mitglieder/neu', LEADER, (method, p) =>
+      broken && method === 'GET' && p === '/api/v1/departments' ? answer() : undefined,
+    );
+    const page = main(app.container);
+    const note = page.querySelector('[data-no-department]');
+    expect(note?.getAttribute('role')).toBe('note');
+    expect(note?.textContent).toContain('Für deinen Bereich gibt es gerade keine Abteilung zur Auswahl.');
+    expect(options(page.querySelector('select[name="department_id"]'))).toEqual(['Abteilung wählen']);
+    broken = false;
+    await click(byText(note!, 'button', 'Erneut versuchen'));
+    await flush();
+    expect(page.querySelector('[data-no-department]')).toBeNull();
+    const select = page.querySelector<HTMLSelectElement>('select[name="department_id"]');
+    expect(options(select)).toEqual(['Abteilung wählen', 'Fußball', 'Fußball / Jugend']);
+    await choose(select, FB);
+    expect(select?.value).toBe(FB);
+  });
+
+  it('shows no such note while the departments load', async () => {
+    let release = () => {};
+    const { app, mock } = await open('/verwaltung/mitglieder/neu', LEADER, (method, p) =>
+      method === 'GET' && p === '/api/v1/departments' ? jsonResponse({ error: 'internal' }, 500) : undefined,
+    );
+    const page = main(app.container);
+    expect(page.querySelector('[data-no-department]')).not.toBeNull();
+    // Hold the next answer: the note goes away until it is there.
+    const inner = mock.getMockImplementation()!;
+    mock.mockImplementation((input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).includes('/api/v1/departments')
+        ? new Promise<Response>((resolve) => {
+            release = () => resolve(jsonResponse({ departments: TREE }));
+          })
+        : inner(input, init),
+    );
+    await click(byText(page, 'button', 'Erneut versuchen'));
+    await flush();
+    expect(page.querySelector('[data-no-department]')).toBeNull();
+    await act(async () => release());
+    await flush();
+    expect(page.querySelector('[data-no-department]')).toBeNull();
+    expect(options(page.querySelector('select[name="department_id"]'))).toEqual(['Abteilung wählen', 'Fußball', 'Fußball / Jugend']);
+  });
+
+  it.each([
     { fields: { department_id: 'unknown' }, name: 'department_id', text: 'Das gibt es nicht mehr. Lade die Seite neu.' },
     { fields: { fee_type_id: 'other_department' }, name: 'fee_type_id', text: 'Die Beitragsart gehört zu einer anderen Abteilung.' },
   ])('shows $fields at the field', async ({ fields, name, text }) => {
@@ -203,6 +251,13 @@ describe('a member within the write scope', () => {
       'Ändern kann hier nur jemand mit dem Recht für den ganzen Verein.',
     );
     expect(page.textContent).not.toMatch(/Konto|andere Abteilung/);
+    // The note stands at the top of the section, before the list.
+    const section = page.querySelector('[data-member-read-only]')!;
+    const note = section.querySelector('[role="note"]')!;
+    expect(note.textContent).toBe('Ändern kann hier nur jemand mit dem Recht für den ganzen Verein.');
+    expect(note.classList.contains('text-body-medium')).toBe(true);
+    expect(section.firstElementChild).toBe(note);
+    expect(note.compareDocumentPosition(section.querySelector('dl')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(page.querySelector('a[href="/hilfe/abteilungen#abteilungsleitung"]')).not.toBeNull();
     // No buttons to change memberships either.
     expect([...page.querySelectorAll('[data-departments-section] button')]).toEqual([]);

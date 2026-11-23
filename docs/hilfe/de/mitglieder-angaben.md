@@ -8,7 +8,7 @@ Auf der Seite steht bei jeder Angabe ein Schalter und ein Satz, wofür sie da is
 
 ## Mitgliedsnummer {#mitgliedsnummer}
 
-Eine Nummer besteht aus Buchstaben, Ziffern und `-` `.` `/`, höchstens 20 Zeichen, und gehört genau einem Mitglied (`a-1` und `A-1` gelten als gleich). Bei **Neues Mitglied** trägt VereinOS die nächste freie Nummer vor: die größte reine Zahl plus eins. Du kannst sie ändern.
+Eine Nummer besteht aus Buchstaben, Ziffern und `-` `.` `/`, höchstens 20 Zeichen, und gehört genau einem Mitglied (`a-1` und `A-1` gelten als gleich). Bei **Mitglied anlegen** trägt VereinOS die nächste freie Nummer vor: die größte reine Zahl plus eins. Du kannst sie ändern.
 
 ## Geburtsdatum {#geburtsdatum}
 

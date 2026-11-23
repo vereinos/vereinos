@@ -8,7 +8,7 @@ The page has a switch for every detail and a sentence on what it is for. Only tu
 
 ## Membership number {#mitgliedsnummer}
 
-A number consists of letters, digits and `-` `.` `/`, at most 20 characters, and belongs to exactly one member (`a-1` and `A-1` count as the same). For **New member** VereinOS suggests the next free number: the largest plain number plus one. You can change it.
+A number consists of letters, digits and `-` `.` `/`, at most 20 characters, and belongs to exactly one member (`a-1` and `A-1` count as the same). For **Add member** VereinOS suggests the next free number: the largest plain number plus one. You can change it.
 
 ## Date of birth {#geburtsdatum}
 

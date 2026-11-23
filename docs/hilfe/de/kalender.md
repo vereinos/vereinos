@@ -22,7 +22,7 @@ Gäste sehen keine Termine des Vereins.
 
 ## Ändern und löschen {#aendern}
 
-Bei Terminen des Vereins stehen für dich **Ändern** und **Löschen**. Löschen fragt vorher nach. Ein gelöschter Termin verschwindet sofort aus dem Kalender und in deiner Kalender-App kann es etwas dauern, bis er dort verschwindet. Termine aus Modulen änderst du im Modul.
+Bei Terminen des Vereins stehen für dich **Ändern** und **Löschen**. Löschen fragt vorher nach. Bei einem Termin für eine einzelne Person stehen **Ändern** und **Löschen** nur, wenn du auch das Recht **Konten sehen** hast. Ein gelöschter Termin verschwindet sofort aus dem Kalender und in deiner Kalender-App kann es etwas dauern, bis er dort verschwindet. Termine aus Modulen änderst du im Modul.
 
 ## Kalender-Abo {#abo}
 

@@ -163,7 +163,7 @@ describe('access to the administration on the member page', () => {
     await flush();
     const ask = openDialog()!;
     expect(ask.querySelector('[data-address-from-scope]')?.textContent ?? null).toBe(
-      note ? 'Die E-Mail-Adresse hat zuletzt eine Abteilungsleitung eingetragen. Prüfe sie, bevor du den Link schickst.' : null,
+      note ? 'Die E-Mail-Adresse hat zuletzt eine Abteilungsleitung eingetragen. Du findest sie in den Angaben des Mitglieds. Prüfe sie, bevor du den Link schickst.' : null,
     );
     expect(ask.querySelector<HTMLInputElement>('input[role="switch"]')?.checked).toBe(on);
     if (from) {
