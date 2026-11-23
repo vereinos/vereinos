@@ -28,6 +28,9 @@ type MemberExport struct {
 	// CollectionItems are the shares of the member's charges in
 	// collections.
 	CollectionItems []CollectionItemExport `json:"collection_items"`
+	// CollectionItemsAsHolder are the debits of the account of mandates
+	// the member holds, while the mandate still names them.
+	CollectionItemsAsHolder []CollectionHolderItemExport `json:"collection_items_as_holder"`
 }
 
 // ChargeExport is a charge in an export, without the member and without
@@ -192,6 +195,9 @@ func (s *Store) ExportMember(ctx context.Context, member string) (MemberExport, 
 		return MemberExport{}, err
 	}
 	if out.CollectionItems, err = collectionItemsOfMember(ctx, s.db, member); err != nil {
+		return MemberExport{}, err
+	}
+	if out.CollectionItemsAsHolder, err = collectionItemsOfHolder(ctx, s.db, member); err != nil {
 		return MemberExport{}, err
 	}
 	return out, nil

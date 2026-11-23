@@ -603,6 +603,18 @@ func TestRestoreLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	locked(false)
+	// A marker with fractions of a second: the confirmation keeps them,
+	// so it unlocks for good.
+	write("2027-03-01T04:00:00.25Z")
+	locked(true)
+	if _, err := s.AckRestore(ctx, "2027-03-01T04:00:00Z", "sub-kasse"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("ack without the fraction: %v", err)
+	}
+	st, err = s.AckRestore(ctx, "2027-03-01T04:00:00.25Z", "sub-kasse")
+	if err != nil || st.Locked || *st.RestoredAt != "2027-03-01T04:00:00.25Z" || *st.AcknowledgedAt != "2027-03-01T04:00:00.25Z" {
+		t.Fatalf("ack with fraction %+v %v", st, err)
+	}
+	locked(false)
 	// An older marker than the confirmed one does not lock.
 	write("2027-01-01T00:00:00Z")
 	locked(false)
@@ -619,7 +631,7 @@ func TestRestoreLock(t *testing.T) {
 	}
 	locked(true)
 	var acks int
-	if err := s.db.QueryRow(`SELECT count(*) FROM audit WHERE action = 'RESTORE_ACK' AND sub = 'sub-kasse'`).Scan(&acks); err != nil || acks != 2 {
+	if err := s.db.QueryRow(`SELECT count(*) FROM audit WHERE action = 'RESTORE_ACK' AND sub = 'sub-kasse'`).Scan(&acks); err != nil || acks != 3 {
 		t.Fatalf("RESTORE_ACK %d %v", acks, err)
 	}
 }
@@ -707,6 +719,69 @@ func TestCollectionSubjects(t *testing.T) {
 	}
 	if e, err := s.EraseMember(ctx, member("Z")); err != nil || slices.Contains(e.Retained(), "collection_items") {
 		t.Fatalf("erase of a stranger %+v %v", e, err)
+	}
+}
+
+// TestCollectionHolderSubjects: a parent who holds the account of the
+// mandate their child pays through finds the debits of their account in
+// their export, with the copy of their name; after their erasure the
+// items stay (retained) and the export lists them as held, without the
+// name; once the mandate is gone they are no longer linked to the parent.
+func TestCollectionHolderSubjects(t *testing.T) {
+	ctx := context.Background()
+	s, _ := collectStore(t)
+	parent, child := member("P"), member("K")
+	nm := newMandate(ibanDE, child)
+	nm.SignedOn, nm.AllowDuplicate, nm.HolderMember = "2026-01-15", true, &parent
+	m := mustCreate(t, s, nm)
+	seedCharge(t, s, child, "2027", "2027-01-31", 12000, day("2027-01-02"))
+	confirmCreate(t, s, "2027-03-03")
+
+	holderItems := func(who string) []CollectionHolderItemExport {
+		t.Helper()
+		ex, err := s.ExportMember(ctx, who)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ex.CollectionItemsAsHolder == nil {
+			t.Fatalf("%s: nil", who)
+		}
+		return ex.CollectionItemsAsHolder
+	}
+	got := holderItems(parent)
+	if len(got) != 1 || got[0].HolderName == nil || *got[0].HolderName != nm.HolderName {
+		t.Fatalf("parent %+v", got)
+	}
+	g := got[0]
+	g.HolderName = nil
+	if want := (CollectionHolderItemExport{CollectionDate: "2027-03-03", State: CollectionCreated, MandateReference: m.Reference,
+		IBAN: "••••3000", AmountCents: 12000}); g != want {
+		t.Fatalf("parent %+v", g)
+	}
+	if ex, err := s.ExportMember(ctx, parent); err != nil || len(ex.CollectionItems) != 0 {
+		t.Fatalf("parent has no charges in the collection: %+v %v", ex.CollectionItems, err)
+	}
+	if got := holderItems(child); len(got) != 0 {
+		t.Fatalf("child holds nothing: %+v", got)
+	}
+
+	e, err := s.EraseMember(ctx, parent)
+	if err != nil || !slices.Contains(e.Retained(), "collection_items") {
+		t.Fatalf("erase %+v %v", e, err)
+	}
+	got = holderItems(parent)
+	if len(got) != 1 || !got[0].Held || got[0].HolderName != nil || got[0].AmountCents != 12000 || got[0].IBAN != "••••3000" {
+		t.Fatalf("held %+v", got)
+	}
+
+	if _, err := s.db.Exec(`DELETE FROM mandates WHERE id = ?`, m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := holderItems(parent); len(got) != 0 {
+		t.Fatalf("mandate gone %+v", got)
+	}
+	if e, err := s.EraseMember(ctx, parent); err != nil || slices.Contains(e.Retained(), "collection_items") {
+		t.Fatalf("second erase %+v %v", e, err)
 	}
 }
 

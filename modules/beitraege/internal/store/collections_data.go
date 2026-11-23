@@ -17,6 +17,21 @@ type CollectionItemExport struct {
 	AmountCents      int64  `json:"amount_cents"`
 }
 
+// CollectionHolderItemExport is an item collected from the account of a
+// mandate the member holds: the debit of their account with the copy of
+// their name. After an erasure (mandate_holds, held) the module cannot
+// tell holder from payer of a revoked mandate, so the name is left out,
+// as in the mandate export.
+type CollectionHolderItemExport struct {
+	CollectionDate   string  `json:"collection_date"`
+	State            string  `json:"state"`
+	MandateReference string  `json:"mandate_reference"`
+	IBAN             string  `json:"iban_masked"`
+	AmountCents      int64   `json:"amount_cents"`
+	HolderName       *string `json:"holder_name"`
+	Held             bool    `json:"held"`
+}
+
 // CollectionAccountExport is a collection an account created or last
 // changed the state of.
 type CollectionAccountExport struct {
@@ -48,6 +63,38 @@ func collectionItemsOfMember(ctx context.Context, q querier, member string) ([]C
 	return out, rows.Err()
 }
 
+// mandatesHeldBy selects the mandates member holds the account of, the
+// same in export and erase; ?1 is the member.
+const mandatesHeldBy = `SELECT id FROM mandates WHERE holder_member = ?1 UNION SELECT mandate_id FROM mandate_holds WHERE member = ?1`
+
+func collectionItemsOfHolder(ctx context.Context, q querier, member string) ([]CollectionHolderItemExport, error) {
+	rows, err := q.QueryContext(ctx, `SELECT c.collection_date, c.state, i.mandate_reference, i.iban_last4, i.amount_cents, i.holder_name,
+			coalesce(m.holder_member = ?1, 0)
+		FROM collection_items i JOIN collections c ON c.id = i.collection_id LEFT JOIN mandates m ON m.id = i.mandate_id
+		WHERE i.mandate_id IN (`+mandatesHeldBy+`) ORDER BY c.collection_date, c.created_at, i.id`, member)
+	if err != nil {
+		return nil, fmt.Errorf("store: export holder items: %w", err)
+	}
+	defer rows.Close()
+	out := []CollectionHolderItemExport{}
+	for rows.Next() {
+		var e CollectionHolderItemExport
+		var last4, name string
+		var holder bool
+		if err := rows.Scan(&e.CollectionDate, &e.State, &e.MandateReference, &last4, &e.AmountCents, &name, &holder); err != nil {
+			return nil, fmt.Errorf("store: export holder items: %w", err)
+		}
+		e.IBAN = "••••" + last4
+		if holder {
+			e.HolderName = &name
+		} else {
+			e.Held = true
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
 func collectionsWrittenBy(ctx context.Context, q querier, sub string) ([]CollectionAccountExport, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id, collection_date, state, created_by_sub IS ?1, state_by_sub IS ?1 FROM collections
 		WHERE created_by_sub = ?1 OR state_by_sub = ?1 ORDER BY created_at, rowid`, sub)
@@ -72,6 +119,5 @@ func collectionsWrittenBy(ctx context.Context, q querier, sub string) ([]Collect
 // cleared).
 func memberInCollections(ctx context.Context, q querier, member string) (bool, error) {
 	return exists(ctx, q, `SELECT 1 WHERE EXISTS (SELECT 1 FROM collection_item_charges WHERE charge_id IN (SELECT id FROM charges WHERE member = ?1))
-		OR EXISTS (SELECT 1 FROM collection_items WHERE mandate_id IN (SELECT id FROM mandates WHERE holder_member = ?1
-			UNION SELECT mandate_id FROM mandate_holds WHERE member = ?1))`, member)
+		OR EXISTS (SELECT 1 FROM collection_items WHERE mandate_id IN (`+mandatesHeldBy+`))`, member)
 }

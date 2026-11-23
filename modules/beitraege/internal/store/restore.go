@@ -34,7 +34,8 @@ type marker struct {
 }
 
 // readMarker reads the restore marker afresh (sdk/datenschluessel.md):
-// empty is no restore, a line RFC 3339 the time of the data, anything
+// empty is no restore, a line RFC 3339 the time of the data (fractions
+// of a second kept: the confirmation stores them too), anything
 // else (missing file too) broken. Without a file configured there is no
 // marker. The content never goes into an error.
 func (s *Store) readMarker() marker {
@@ -106,7 +107,7 @@ func (s *Store) restoreStatus(ctx context.Context, q querier) (RestoreStatus, er
 	m := s.readMarker()
 	out := RestoreStatus{AcknowledgedAt: ack, Locked: m.locked(ack)}
 	if m.set {
-		at := m.at.Format(time.RFC3339)
+		at := m.at.Format(time.RFC3339Nano)
 		out.RestoredAt = &at
 	}
 	return out, nil
@@ -129,7 +130,7 @@ func (s *Store) AckRestore(ctx context.Context, restoredAt, sub string) (Restore
 		}
 		d := DefaultSettings
 		_, err := tx.ExecContext(ctx, `INSERT INTO settings (id, proration, lead_days, prenotice_days, restore_ack) VALUES (1, ?, ?, ?, ?)
-			ON CONFLICT (id) DO UPDATE SET restore_ack = excluded.restore_ack`, d.Proration, d.LeadDays, d.PrenoticeDays, m.at.Format(time.RFC3339))
+			ON CONFLICT (id) DO UPDATE SET restore_ack = excluded.restore_ack`, d.Proration, d.LeadDays, d.PrenoticeDays, m.at.Format(time.RFC3339Nano))
 		if err != nil {
 			return fmt.Errorf("store: restore ack: %w", err)
 		}

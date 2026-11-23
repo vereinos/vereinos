@@ -16,8 +16,12 @@ set -eu
 
 XSD_URL=https://www.iso20022.org/sites/default/files/documents/messages/pain/schemas/pain.008.001.08.xsd
 XSD_SHA256=7edf4e4ce34c47a5567af6a327e22af4ed4007f715822af9f353c94ecc10f5ba
-# alpine:3 as of 2026-10-26; xmllint comes from libxml2-utils.
+# alpine:3 (3.24.3) as of 2026-10-26; xmllint comes from libxml2-utils,
+# pinned to the version of Alpine 3.24. Alpine drops old versions from
+# its mirror: when apk cannot find it any more (exit 2 "xmllint ließ
+# sich nicht installieren"), update image and version together.
 IMAGE=alpine:3@sha256:71e9b7bae160ba167fa17414401b94cbcdaf3c32feeab9298bd794a2a0614c35
+LIBXML2=2.13.9-r3
 
 wrong() {
 	echo "xsdcheck-pain008: $1" >&2
@@ -65,17 +69,33 @@ if [ ! -f "$xsd" ] || [ "$(sha256 "$xsd")" != "$XSD_SHA256" ]; then
 	mv "$xsd.part" "$xsd"
 fi
 
-# Paths relative to the repository, mounted read-only at /src.
+# Only the schema and the directories of the files go into the container,
+# read-only at their path below /src: apk runs with network, so nothing
+# else of the working copy (local settings, .env) may be visible there.
+host() { (cd "$1" && { pwd -W 2>/dev/null || pwd; }); }
+mounts="-v $(host .cache/xsd):/src/.cache/xsd:ro"
+dirs=" "
 rel=""
 for f in "$@"; do
-	abs=$(cd "$(dirname "$f")" && pwd)/$(basename "$f")
-	rel="$rel ${abs#"$root"/}"
+	dir=$(cd "$(dirname "$f")" && pwd)
+	r=${dir#"$root"/}
+	[ "$dir" = "$root" ] && wrong "Datei liegt im Wurzelordner des Repositorys: $f"
+	rel="$rel $r/$(basename "$f")"
+	case $dirs in
+	*" $r "*) ;;
+	*)
+		dirs="$dirs$r "
+		mounts="$mounts -v $(host "$dir"):/src/$r:ro"
+		;;
+	esac
 done
 status=0
 # The Alpine image has no xmllint: apk installs it (exit 100 when that fails).
+# Paths with blanks are not supported (word splitting of mounts and rel).
 # shellcheck disable=SC2086
-MSYS_NO_PATHCONV=1 docker run --rm -v "$(pwd -W 2>/dev/null || pwd):/src:ro" -w /src "$IMAGE" \
-	sh -c 'apk add --no-cache -q libxml2-utils >/dev/null 2>&1 || exit 100; xmllint --noout --schema "$0" "$@"' "$xsd" $rel || status=$?
+MSYS_NO_PATHCONV=1 docker run --rm $mounts -w /src "$IMAGE" \
+	sh -c 'v=$1; shift; apk add --no-cache -q "libxml2=$v" "libxml2-utils=$v" >/dev/null 2>&1 || exit 100; xmllint --noout --schema "$@"' \
+	sh "$LIBXML2" "$xsd" $rel || status=$?
 case $status in
 0) echo "✓ alle Dateien gültig" ;;
 100) wrong "xmllint ließ sich im Image nicht installieren" ;;

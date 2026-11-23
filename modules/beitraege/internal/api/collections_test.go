@@ -111,6 +111,14 @@ func collectionRoleCases() []roleCase {
 // due 2027-01-31). mark is the restore marker file ("": none).
 func collectionEnv(t *testing.T, mark string) (*env, *http.Cookie) {
 	t.Helper()
+	e, kasse, _ := collectionEnvClock(t, mark)
+	return e, kasse
+}
+
+// collectionEnvClock is collectionEnv with its clock, for tests that
+// move it on.
+func collectionEnvClock(t *testing.T, mark string) (*env, *http.Cookie, *time.Time) {
+	t.Helper()
 	now := time.Date(2027, 3, 1, 10, 0, 0, 0, time.UTC)
 	var mu sync.Mutex
 	n := 0
@@ -127,7 +135,7 @@ func collectionEnv(t *testing.T, mark string) (*env, *http.Cookie) {
 	if got := e.run(kasse, "2027"); got != 4 {
 		t.Fatalf("charges %d", got)
 	}
-	return e, kasse
+	return e, kasse, &now
 }
 
 // TestCollectionCreditorAPI: after PUT /api/settings/creditor the
@@ -235,6 +243,32 @@ func TestCollectionDownload(t *testing.T) {
 	// Submitted: no download any more.
 	mustStatus(t, e.do(kasse, "POST", "/api/collections/"+c.ID+"/state", map[string]any{"to": "SUBMITTED"}), http.StatusOK)
 	wantError(t, e.do(kasse, "POST", target, map[string]any{"confirm": true}), http.StatusConflict, "invalid_state")
+}
+
+// TestCollectionCreditorChangedBeforeDownload: new creditor data after
+// creating a collection change the file (409 file_changed), and the next
+// collection asks to confirm them again.
+func TestCollectionCreditorChangedBeforeDownload(t *testing.T) {
+	e, kasse, now := collectionEnvClock(t, "")
+	c := e.newCollection(kasse)
+	*now = now.Add(time.Minute)
+	mustStatus(t, e.do(kasse, "PUT", "/api/settings/creditor", creditorBody(makeCreditorID("DE", "ZZZ", "05555555555"))), http.StatusOK)
+	w := e.do(kasse, "POST", "/api/collections/"+c.ID+"/file", map[string]any{"confirm": true})
+	wantError(t, w, http.StatusConflict, "file_changed")
+	if strings.Contains(w.Body.String(), "Document") || w.Header().Get("Content-Disposition") != "" {
+		t.Fatalf("file after the creditor change: %s", w.Body.String())
+	}
+	if e.auditRows("FILE_DOWNLOADED", "") != 0 {
+		t.Fatal("FILE_DOWNLOADED without a file")
+	}
+	mustStatus(t, e.do(kasse, "POST", "/api/collections/"+c.ID+"/state", map[string]any{"to": "DISCARDED"}), http.StatusOK)
+	*now = now.Add(time.Minute)
+	pv := e.collectionPreview(kasse, "")
+	if pv.CreditorChange == nil || !pv.CreditorChange.Changed {
+		t.Fatalf("follow-up preview without the change: %+v", pv.CreditorChange)
+	}
+	wantError(t, e.do(kasse, "POST", "/api/collections", map[string]any{"collection_date": pv.CollectionDate}), http.StatusConflict, "creditor_unconfirmed")
+	mustStatus(t, e.do(kasse, "POST", "/api/collections", e.createBody(kasse, "")), http.StatusCreated)
 }
 
 // TestCollectionKeyChanged: another data key gives 409 key_changed and
