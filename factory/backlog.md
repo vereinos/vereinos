@@ -285,6 +285,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Kern K5-ii-e Mail-Folgen 3 – ed9aff9b – Migration 0052 (mail_module_messages.kind nullable), Zugang (CLI vos mail broadcast mit frischer Bestätigung über withReauth), Nutzerdaten (Mailarten der Module in Auskunft/Verzeichnis); VM: vos mail broadcast --dry-run und mit --yes
 - [ ] Module: Einrichtungs-Assistent (V2) – b3af6442 – Zugang (Kern ruft GET /vos/setup der Module mit Aufruf-Token, URL nur aus Modul-Adresse + provides.setup.path, nur mit setup.right), Deployment (neuer Vertrag vos-setup.v1, Manifest provides.setup, neue web/ui-Komponente setup-wizard)
 - [ ] Kleinkram Backup K1, K2, K3 – 62adf7f9 – Deployment (vos-backup-offsite.service IPAddressDeny=link-local multicast; Kopie außer Haus lehnt lokale Ziele im Client ab – Release-Notes: SSH-Tunnel auf 127.0.0.1 geht nicht mehr, address_refused), Nutzerdaten (Audit backup.key_request_failed/offsite_request_failed, Prüfsummenvergleich am Ziel), neuer web/ui-Token warning; VM: Kopie außer Haus mit WebDAV nach Update weiter grün
+- [ ] Beiträge B4b-i Zahlungen – 8a99884a – Nutzerdaten (neuer Lese-Endpunkt /api/charge-history, Pseudonym in der Seitenadresse /item mit Referrer-Policy same-origin), Deployment (beitraege 2026.11.6); VM: Zahlung, Storno, Verrechnen und Erstatten einmal durchspielen
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -812,7 +813,8 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [ ] Beiträge B3b: Vorabankündigung, Rücklastschrift je Posten, Erstattung, Wiedereinzug, Kassenprüfungsliste – nach B3a; R8 (≤ 12 AK)
 - [x] Beiträge B4a: Oberfläche Sollliste, Sätze, Ermäßigungen, Zahler mit Browserprüfung – nach B1b (≤ 12 AK) (job beitraege-b4a-ui-cff0)
 - [ ] Kleinkram B4a (niedrig): Zeitraum bei Links aus der Vorschau nach /rates//payers mitgeben; Bestätigung erwähnt Storno (sobald B4b es anbietet); webui-Paket (chat, imkerei, beitraege) nach sdk/ zusammenführen, bevor eine vierte Kopie entsteht; „Der Verein“ als Bezeichnung des Kerns in Fehlertexten; neue Vorschau nach preview_changed am Handy in den Blick scrollen
-- [~] Beiträge B4b-i: Oberfläche Zahlungen von Hand, Verrechnung, Erstattung, offene Posten, Storno/Korrektur – nach B4a (≤ 12 AK) (job beitraege-b4b-i-zahlungen-e69f)
+- [x] Beiträge B4b-i: Oberfläche Zahlungen von Hand, Verrechnung, Erstattung, offene Posten, Storno/Korrektur – nach B4a (≤ 12 AK) (job beitraege-b4b-i-zahlungen-e69f)
+- [ ] Kleinkram B4b-i (niedrig): Englisch „revision“ angleichen; zwei Sätze zum Guthaben im Storno-Dialog zusammenfassen; Kommentar guthaben.spec.ts „vom Kopf verdeckt“; Wer gebucht hat (created_by_sub) in der Oberfläche anzeigen (Später)
 - [ ] Beiträge B4b-ii: Einrichtungs-Assistent des Moduls (provides.setup, GET /vos/setup) inkl. Einstellungen – nach V2, B2b (≤ 12 AK)
 - [ ] Beiträge B5: Oberfläche Mandate, Einzugslauf, Rücklastschriften – nach B3b, B4b (≤ 12 AK)
 - [ ] Beiträge B6: Abrechnung je Abteilung (Soll/Ist/offen, CSV), DATEV optional nach Muster Imkerei 3e-iii – nach B3b (≤ 12 AK)
