@@ -176,12 +176,13 @@ type route struct {
 	handler func(http.ResponseWriter, *http.Request, *session.Session)
 }
 
-// routes are every route of /api. Reading needs beitraege.lesen, writing
-// beitraege.verwalten, the settings, the creditor data and the setup
-// wizard (also reading its state) beitraege.einrichten, writing mandates, showing an IBAN and the pages
-// to print beitraege.einziehen. The preview of
-// a charge run writes nothing but reads every membership from the core
-// and is the first step of the run, so it needs beitraege.verwalten.
+// routes are every route of /api. Reading needs beitraege.lesen and
+// writing beitraege.verwalten. The settings, the creditor data and the
+// setup wizard (reading its state too) need beitraege.einrichten; writing
+// mandates, showing an IBAN and the pages to print need beitraege.einziehen.
+// The preview of a charge run writes nothing but reads every membership
+// from the core and is the first step of the run, so it needs
+// beitraege.verwalten.
 func (s *server) routes() []route {
 	return []route{
 		{"GET /api/me", RightRead, s.me},

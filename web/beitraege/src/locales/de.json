@@ -373,11 +373,14 @@
     "closed": {
       "later": "Die Einrichtung ist gemerkt. Du kannst jederzeit unter „Einrichtung“ weitermachen.",
       "dismissed": "Die Einrichtung ist ausgeblendet. Du findest sie weiter unter „Einrichtung“ im Menü.",
-      "done": "Die Einrichtung ist abgeschlossen. Ändern kannst du alles jederzeit unter „Einrichtung“."
+      "done": "Die Einrichtung ist abgeschlossen. Ändern kannst du alles jederzeit unter „Einrichtung“.",
+      "doneMissing": "Die Einrichtung ist als fertig gemerkt. Es fehlt noch: {{missing}}. Weitermachen kannst du jederzeit unter „Einrichtung“.",
+      "noDebit": "Ohne Gläubiger und Kürzel der Mandatsreferenz gehen keine Lastschriften.",
+      "part": { "settings": "Einstellungen", "rates": "Beitragssätze", "creditor": "Gläubiger", "prefix": "Kürzel der Mandatsreferenz" }
     },
     "settings": {
       "title": "Einstellungen",
-      "intro": "Diese Vorgaben gelten für den ganzen Verein. Du kannst sie später jederzeit ändern.",
+      "intro": "Diese Vorgaben gelten für den ganzen Verein. Die vorgegebenen Werte passen für die meisten Vereine: Du kannst direkt auf „Weiter“ gehen und sie später jederzeit ändern.",
       "proration": "Wer im Laufe eines Zeitraums eintritt, zahlt …",
       "prorationName": {
         "FULL": "den vollen Beitrag",
@@ -400,17 +403,17 @@
     },
     "rates": {
       "title": "Beitragssätze prüfen",
-      "intro": "Hier siehst du, welcher Betrag heute für jede Beitragsart gilt. Ohne Betrag legt die Sollstellung für diese Beitragsart nichts an.",
+      "intro": "Hier siehst du, welcher Beitragssatz heute für jede Beitragsart gilt. Ohne Beitragssatz legt die Sollstellung für diese Beitragsart nichts an.",
       "feeType": "{{name}} ({{department}})",
       "rate": "{{amount}} {{kind}}",
-      "none": "kein Betrag hinterlegt",
+      "none": "kein Beitragssatz hinterlegt",
       "noFeeTypes": "Der Verein hat noch keine Beitragsarten. Lege sie in der Verwaltung des Vereins bei den Abteilungen an.",
-      "edit": "Sätze bearbeiten"
+      "edit": "Beitragssätze bearbeiten"
     },
     "creditor": {
       "title": "Gläubiger",
       "bundesbankTitle": "Ohne Gläubiger-ID keine Lastschrift",
-      "bundesbank": "Die Gläubiger-Identifikationsnummer (Gläubiger-ID) vergibt in Deutschland die Deutsche Bundesbank kostenlos über ihr Online-Verfahren. Für den Antrag brauchst du Name und Anschrift des Vereins, die Vereinsregister-Nummer und eine Ansprechperson. Die Nummer kommt per Post oder E-Mail und gilt für alle Lastschriften des Vereins. Ohne sie lässt sich kein Mandatsformular drucken. Die Sollliste und Überweisungen gehen auch ohne.",
+      "bundesbank": "Die Gläubiger-Identifikationsnummer (Gläubiger-ID) vergibt in Deutschland die Deutsche Bundesbank kostenlos über ihr Online-Verfahren; such im Netz nach „Gläubiger-Identifikationsnummer Bundesbank beantragen“. Für den Antrag brauchst du Name und Anschrift des Vereins, die Vereinsregister-Nummer und eine Ansprechperson. Die Nummer kommt per Post oder E-Mail und gilt für alle Lastschriften des Vereins. Ohne sie lässt sich kein Mandatsformular drucken. Die Sollliste und Überweisungen gehen auch ohne.",
       "optional": "Hast du die Gläubiger-ID noch nicht, lass die Felder leer und geh weiter. Du kannst sie später hier eintragen.",
       "changeIntro": "Gib alle Angaben neu ein, auch das Vereinskonto: Aus Datenschutzgründen zeigt die Seite es nicht vollständig an.",
       "saved": "Gespeicherter Gläubiger",
@@ -436,7 +439,9 @@
       "title": "Mandatsreferenz",
       "intro": "Jedes Lastschrift-Mandat bekommt eine Nummer, die Mandatsreferenz. Sie beginnt mit einem Kürzel des Vereins, danach zählt VereinOS hoch.",
       "label": "Kürzel",
+      "lasting": "Wähle das Kürzel mit Bedacht: Es steht auf jedem Mandatsformular und auf den Kontoauszügen der Zahlenden. Nach dem Speichern lässt es sich nicht mehr entfernen, nur ändern; schon angelegte Mandate behalten ihre Nummer.",
       "hint": "Großbuchstaben A bis Z und Ziffern, 1 bis 10 Zeichen, zum Beispiel TSV.",
+      "suggested": "Vorschlag aus dem Namen des Vereins, du kannst ihn ändern. Großbuchstaben A bis Z und Ziffern, 1 bis 10 Zeichen.",
       "invalid": "Nur Großbuchstaben A bis Z und Ziffern 0 bis 9, 1 bis 10 Zeichen, ohne Leerzeichen.",
       "example": "TSV",
       "preview": "So sieht die erste Mandatsreferenz aus: {{reference}}"

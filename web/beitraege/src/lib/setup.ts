@@ -5,6 +5,21 @@
 export const SETUP_STEPS = ['settings', 'rates', 'creditor', 'prefix', 'summary'] as const;
 export type SetupStep = (typeof SETUP_STEPS)[number];
 
+/** The steps the summary checks, with the number of each. */
+export const SETUP_PARTS = [
+  ['settings', 1],
+  ['rates', 2],
+  ['creditor', 3],
+  ['prefix', 4],
+] as const;
+export type SetupPart = (typeof SETUP_PARTS)[number][0];
+/** Without these a direct debit is not possible. */
+export const DEBIT_PARTS: readonly SetupPart[] = ['creditor', 'prefix'];
+
+export type SetupClosing = 'later' | 'dismissed' | 'done';
+/** What the Sollliste learns from the wizard when it closes (location.state). */
+export type SetupClosed = { setup: SetupClosing; missing: SetupPart[] };
+
 /** The step of ?step=n; anything else is the first. */
 export function stepOf(param: string | null): number {
   const n = Number(param);
@@ -59,4 +74,23 @@ export function creditorProblems(c: { name: string; address: string; creditor_id
   if (!c.creditor_id.trim()) out.creditor_id = 'setup.creditor.idMissing';
   if (!validIBAN(normalIBAN(c.iban))) out.iban = 'setup.creditor.ibanInvalid';
   return out;
+}
+
+/**
+ * A prefix suggested from the name of the club, or '' when none fits: the
+ * first word in capitals of 2 to 10 letters ("TSV Musterstadt e. V." → TSV),
+ * else the initials of the words that start with a capital ("Turn- und
+ * Sportverein Musterstadt" → TSM). Umlauts lose their dots.
+ */
+export function suggestPrefix(name: string): string {
+  const plain = name.normalize('NFD').replace(/\p{M}/gu, '').replace(/ß/g, 'SS');
+  const words = plain.split(/[^A-Za-z0-9]+/).filter((w) => w !== '' && !/^(e|v|ev)$/i.test(w));
+  const upper = words.find((w) => /^[A-Z]{2,10}$/.test(w));
+  if (upper) return upper;
+  const initials = words
+    .filter((w) => /^[A-Z]/.test(w))
+    .map((w) => w[0])
+    .join('')
+    .slice(0, 10);
+  return initials.length >= 2 && validPrefix(initials) ? initials : '';
 }

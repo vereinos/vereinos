@@ -364,11 +364,14 @@
     "closed": {
       "later": "The setup is saved for later. You can continue at any time under “Setup”.",
       "dismissed": "The setup is hidden. You still find it under “Setup” in the menu.",
-      "done": "The setup is complete. You can change everything at any time under “Setup”."
+      "done": "The setup is complete. You can change everything at any time under “Setup”.",
+      "doneMissing": "The setup is marked as finished. Still missing: {{missing}}. You can continue at any time under “Setup”.",
+      "noDebit": "Without a creditor and a short name for the mandate reference, direct debits are not possible.",
+      "part": { "settings": "settings", "rates": "fee rates", "creditor": "creditor", "prefix": "short name of the mandate reference" }
     },
     "settings": {
       "title": "Settings",
-      "intro": "These defaults apply to the whole club. You can change them at any time.",
+      "intro": "These defaults apply to the whole club. The preset values suit most clubs: you can go straight to “Next” and change them at any time.",
       "proration": "Someone who joins during a period pays …",
       "prorationName": {
         "FULL": "the full fee",
@@ -391,17 +394,17 @@
     },
     "rates": {
       "title": "Check fee rates",
-      "intro": "Here you see which amount applies today for each fee type. Without an amount, the charge run creates nothing for that fee type.",
+      "intro": "Here you see which fee rate applies today for each fee type. Without a fee rate, the charge run creates nothing for that fee type.",
       "feeType": "{{name}} ({{department}})",
       "rate": "{{amount}} {{kind}}",
-      "none": "no amount set",
+      "none": "no fee rate set",
       "noFeeTypes": "The club has no fee types yet. Create them in the administration of the club with the departments.",
-      "edit": "Edit rates"
+      "edit": "Edit fee rates"
     },
     "creditor": {
       "title": "Creditor",
       "bundesbankTitle": "No direct debit without a creditor identifier",
-      "bundesbank": "In Germany the creditor identifier is issued free of charge by the Deutsche Bundesbank through its online procedure. For the application you need the name and address of the club, the number in the register of associations and a contact person. The number comes by post or e-mail and applies to all direct debits of the club. Without it no mandate form can be printed. The list of charges and bank transfers work without it.",
+      "bundesbank": "In Germany the creditor identifier is issued free of charge by the Deutsche Bundesbank through its online procedure; search the web for “Gläubiger-Identifikationsnummer Bundesbank beantragen”. For the application you need the name and address of the club, the number in the register of associations and a contact person. The number comes by post or e-mail and applies to all direct debits of the club. Without it no mandate form can be printed. The list of charges and bank transfers work without it.",
       "optional": "If you do not have the creditor identifier yet, leave the fields empty and go on. You can enter it here later.",
       "changeIntro": "Enter all details again, the club account too: for data protection the page does not show it in full.",
       "saved": "Saved creditor",
@@ -427,7 +430,9 @@
       "title": "Mandate reference",
       "intro": "Every direct debit mandate gets a number, the mandate reference. It starts with a short name of the club, then VereinOS counts up.",
       "label": "Short name",
+      "lasting": "Choose the short name with care: it appears on every mandate form and on the bank statements of the payers. Once saved it cannot be removed, only changed; mandates already created keep their number.",
       "hint": "Capital letters A to Z and digits, 1 to 10 characters, for example TSV.",
+      "suggested": "Suggested from the name of the club, you can change it. Capital letters A to Z and digits, 1 to 10 characters.",
       "invalid": "Only capital letters A to Z and digits 0 to 9, 1 to 10 characters, without spaces.",
       "example": "TSV",
       "preview": "This is what the first mandate reference looks like: {{reference}}"

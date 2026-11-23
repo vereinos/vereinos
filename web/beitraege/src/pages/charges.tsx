@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
@@ -17,6 +18,7 @@ import { nameOf } from '@/lib/members';
 import { formatCents } from '@/lib/money';
 import { parsePeriod, periodLabel, periodString } from '@/lib/period';
 import { usePermissions } from '@/lib/rights';
+import { DEBIT_PARTS, type SetupClosed, type SetupClosing, type SetupPart } from '@/lib/setup';
 import { useWide } from '@/lib/wide';
 import { OPEN_ITEM_STATES, type OpenItem, type OpenItemState } from '@/types';
 
@@ -46,6 +48,18 @@ interface Row {
   item: OpenItem;
 }
 
+/**
+ * The message after the setup wizard closed: with "Fertig" and open steps it
+ * names them, and it says when direct debits are not possible yet.
+ */
+function closedMessage(t: TFunction, lang: string, state: SetupClosing, missing: SetupPart[]): string {
+  const parts = [t(state === 'done' && missing.length > 0 ? 'setup.closed.doneMissing' : `setup.closed.${state}`, {
+    missing: new Intl.ListFormat(lang, { type: 'conjunction' }).format(missing.map((m) => t(`setup.closed.part.${m}`))),
+  })];
+  if (missing.some((m) => DEBIT_PARTS.includes(m))) parts.push(t('setup.closed.noDebit'));
+  return parts.join(' ');
+}
+
 /** The Sollliste: the balance per member, fee type and period, filtered and page by page. */
 export function ChargesPage() {
   const { t, i18n } = useTranslation();
@@ -53,7 +67,7 @@ export function ChargesPage() {
   const may = usePermissions();
   const wide = useWide();
   const location = useLocation();
-  const { created, setup } = (location.state as { created?: number; setup?: 'later' | 'dismissed' | 'done' } | null) ?? {};
+  const { created, ...closed } = (location.state as ({ created?: number } & Partial<SetupClosed>) | null) ?? {};
   const [params, setParams] = useSearchParams();
   const period = parsePeriod(params.get('period') ?? '') ?? { kind: 'YEAR' as const, year: new Date().getFullYear(), part: 1 };
   const within = periodString(period);
@@ -195,9 +209,9 @@ export function ChargesPage() {
   return (
     <div className="flex flex-col gap-4">
       {header}
-      {setup !== undefined && (
+      {closed.setup !== undefined && (
         <Alert role="status">
-          <AlertDescription>{t(`setup.closed.${setup}`)}</AlertDescription>
+          <AlertDescription>{closedMessage(t, lang, closed.setup, closed.missing ?? [])}</AlertDescription>
         </Alert>
       )}
       {created !== undefined && (

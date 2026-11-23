@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, CircleDashed } from 'lucide-react';
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Alert, AlertDescription, AlertTitle } from '@vereinos/ui/components/alert';
@@ -10,6 +10,7 @@ import { SetupWizard } from '@vereinos/ui/components/setup-wizard';
 import { Textarea } from '@vereinos/ui/components/textarea';
 import { keys, useFeeTypes, useSettings, useSetup } from '@/api/hooks';
 import { Field } from '@/components/field';
+import { HelpLink } from '@/components/page';
 import { ChangeError, ErrorView, Loading, NoAccessPage } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
 import { formatCents } from '@/lib/money';
@@ -25,7 +26,11 @@ import {
   PRENOTICE_DAYS,
   PRENOTICE_USUAL,
   SETUP_STEPS,
+  SETUP_PARTS,
+  type SetupClosed,
+  type SetupClosing,
   stepOf,
+  suggestPrefix,
   validPrefix,
 } from '@/lib/setup';
 import { useTitle } from '@/lib/title';
@@ -48,7 +53,7 @@ function SetupLoader() {
   return <Wizard settings={settings.data} setup={setup.data} />;
 }
 
-type Closing = 'later' | 'dismissed' | 'done';
+
 type Call = { (): Promise<unknown> };
 
 /**
@@ -68,11 +73,23 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const body = useRef<HTMLDivElement>(null);
+  const focusError = useRef(false);
+  /** Shows the problems at their fields; the first wrong field gets the focus once it is enabled again. */
+  const showProblems = (problems: Record<string, string>) => {
+    setFieldErrors(problems);
+    focusError.current = Object.keys(problems).length > 0;
+  };
+  useEffect(() => {
+    if (busy || !focusError.current) return;
+    focusError.current = false;
+    body.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [fieldErrors, busy]);
 
   const [proration, setProration] = useState<Proration>(settings.proration);
   const [lead, setLead] = useState(String(settings.lead_days));
   const [prenotice, setPrenotice] = useState(String(settings.prenotice_days));
-  const [prefix, setPrefix] = useState(settings.mandate_prefix ?? '');
+  const [prefix, setPrefix] = useState(settings.mandate_prefix ?? suggestPrefix(settings.creditor?.name ?? ''));
   const empty = { name: '', address: '', creditor_id: '', iban: '' };
   const [creditor, setCreditor] = useState(empty);
   const [editing, setEditing] = useState(settings.creditor === null);
@@ -121,11 +138,11 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
       const problems: Record<string, string> = {};
       if (parseWhole(lead, LEAD_DAYS.min, LEAD_DAYS.max) === null) problems.lead = t('setup.settings.leadInvalid', LEAD_DAYS);
       if (parseWhole(prenotice, PRENOTICE_DAYS.min, PRENOTICE_DAYS.max) === null) problems.prenotice = t('setup.settings.prenoticeInvalid', PRENOTICE_DAYS);
-      setFieldErrors(problems);
+      showProblems(problems);
       if (Object.keys(problems).length > 0) return;
       const input = { proration, lead_days: Number(lead.trim()), prenotice_days: Number(prenotice.trim()), mandate_prefix: settings.mandate_prefix };
       const refused = t('setup.settings.refused', { leadMin: LEAD_DAYS.min, leadMax: LEAD_DAYS.max, prenoticeMin: PRENOTICE_DAYS.min, prenoticeMax: PRENOTICE_DAYS.max });
-      const ok = await saveSettings(input, () => setFieldErrors({ prenotice: refused }));
+      const ok = await saveSettings(input, () => showProblems({ prenotice: refused }));
       if (ok) go(step + 1);
       return;
     }
@@ -137,7 +154,7 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
         return go(step + 1);
       }
       const problems = Object.fromEntries(Object.entries(creditorProblems(creditor)).map(([k, v]) => [k, t(v, { max: k === 'name' ? CREDITOR_NAME_MAX : CREDITOR_ADDRESS_MAX, lines: CREDITOR_ADDRESS_LINES })]));
-      setFieldErrors(problems);
+      showProblems(problems);
       if (Object.keys(problems).length > 0) return;
       const ok = await call(
         () =>
@@ -148,14 +165,15 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
             iban: normalIBAN(creditor.iban),
           }),
         (e) => {
-          if (e instanceof ApiError && e.code === 'iban_outside_eea') setFieldErrors({ iban: t('setup.creditor.ibanOutsideEEA') });
-          else if (invalid(e)) setFieldErrors({ creditor_id: t('setup.creditor.idInvalid') });
+          if (e instanceof ApiError && e.code === 'iban_outside_eea') showProblems({ iban: t('setup.creditor.ibanOutsideEEA') });
+          else if (invalid(e)) showProblems({ creditor_id: t('setup.creditor.idInvalid') });
           else return false;
           return true;
         },
       );
       if (!ok) return;
       // The IBAN leaves the page with the form; the saved one shows only masked.
+      if (settings.mandate_prefix === null && prefix.trim() === '') setPrefix(suggestPrefix(creditor.name));
       setCreditor(empty);
       setEditing(false);
       await refresh();
@@ -164,22 +182,24 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
     if (name === 'prefix') {
       const p = prefix.trim();
       if (p === '' && settings.mandate_prefix === null) return go(step + 1);
-      if (!validPrefix(p)) return setFieldErrors({ prefix: t('setup.prefix.invalid') });
+      if (!validPrefix(p)) return showProblems({ prefix: t('setup.prefix.invalid') });
       if (p === settings.mandate_prefix) return go(step + 1);
       // The other settings as saved: the prefix changes nothing else.
       const input = { proration: settings.proration, lead_days: settings.lead_days, prenotice_days: settings.prenotice_days, mandate_prefix: p };
-      const ok = await saveSettings(input, () => setFieldErrors({ prefix: t('setup.prefix.invalid') }));
+      const ok = await saveSettings(input, () => showProblems({ prefix: t('setup.prefix.invalid') }));
       if (ok) go(step + 1);
       return;
     }
     go(step + 1);
   };
 
-  const close = async (state: Closing) => {
+  const close = async (state: SetupClosing) => {
     const ok = await call(() => api.putSetup(state));
     if (!ok) return;
     await qc.invalidateQueries({ queryKey: keys.setup });
-    void navigate('/', { state: { setup: state } });
+    const fresh = qc.getQueryData<SetupInfo>(keys.setup) ?? setup;
+    const closed: SetupClosed = { setup: state, missing: SETUP_PARTS.filter(([k]) => !fresh.steps[k]).map(([k]) => k) };
+    void navigate('/', { state: closed });
   };
 
   const lockedSubmit = (e: FormEvent) => {
@@ -201,13 +221,18 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
         later: t('setup.later'),
         notNow: t('setup.notNow'),
       }}
-      hint={t('setup.hint')}
+      hint={
+        <>
+          {t('setup.hint')} <HelpLink href="/hilfe/beitraege#einrichtung" />
+        </>
+      }
       onBack={() => go(step - 1)}
       onNext={() => void next()}
       onFinish={() => void close('done')}
       onLater={() => void close('later')}
       onNotNow={() => void close('dismissed')}
     >
+      <div ref={body} className="flex flex-col gap-3">
       {name === 'settings' && (
         <SettingsStep
           proration={proration}
@@ -238,10 +263,24 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
           onSubmit={lockedSubmit}
         />
       )}
-      {name === 'prefix' && <PrefixStep prefix={prefix} setPrefix={setPrefix} error={fieldErrors.prefix} busy={busy} onSubmit={lockedSubmit} />}
+      {name === 'prefix' && (
+        <PrefixStep
+          prefix={prefix}
+          setPrefix={setPrefix}
+          suggested={settings.mandate_prefix === null && prefix !== '' && prefix === suggestPrefix(settings.creditor?.name ?? '')}
+          error={fieldErrors.prefix}
+          busy={busy}
+          onSubmit={lockedSubmit}
+        />
+      )}
       {name === 'summary' && <SummaryStep setup={setup} busy={busy} onGo={go} />}
+      </div>
       <ChangeError error={error} />
-      {error instanceof ApiError && error.code === 'key_unavailable' && <p className="text-body-medium">{t('setup.creditor.keyUnavailable')}</p>}
+      {error instanceof ApiError && error.code === 'key_unavailable' && (
+        <p role="status" className="text-body-medium">
+          {t('setup.creditor.keyUnavailable')}
+        </p>
+      )}
     </SetupWizard>
   );
 }
@@ -410,13 +449,28 @@ function CreditorStep(props: {
   );
 }
 
-function PrefixStep({ prefix, setPrefix, error, busy, onSubmit }: { prefix: string; setPrefix: (p: string) => void; error?: string; busy: boolean; onSubmit: (e: FormEvent) => void }) {
+function PrefixStep({
+  prefix,
+  setPrefix,
+  suggested,
+  error,
+  busy,
+  onSubmit,
+}: {
+  prefix: string;
+  setPrefix: (p: string) => void;
+  suggested: boolean;
+  error?: string;
+  busy: boolean;
+  onSubmit: (e: FormEvent) => void;
+}) {
   const { t } = useTranslation();
   const shown = validPrefix(prefix.trim()) ? prefix.trim() : t('setup.prefix.example');
   return (
     <form noValidate className="flex flex-col gap-4" onSubmit={onSubmit}>
       <p className="text-body-large">{t('setup.prefix.intro')}</p>
-      <Field label={t('setup.prefix.label')} hint={t('setup.prefix.hint')} error={error}>
+      <p className="text-body-medium text-on-surface-variant">{t('setup.prefix.lasting')}</p>
+      <Field label={t('setup.prefix.label')} hint={t(suggested ? 'setup.prefix.suggested' : 'setup.prefix.hint')} error={error}>
         <Input autoComplete="off" spellCheck={false} maxLength={10} value={prefix} disabled={busy} onChange={(e) => setPrefix(e.target.value)} className="max-w-60" />
       </Field>
       <p className="text-body-large" aria-live="polite">
@@ -429,12 +483,7 @@ function PrefixStep({ prefix, setPrefix, error, busy, onSubmit }: { prefix: stri
 
 function SummaryStep({ setup, busy, onGo }: { setup: SetupInfo; busy: boolean; onGo: (step: number) => void }) {
   const { t } = useTranslation();
-  const rows = [
-    { key: 'settings', done: setup.steps.settings, step: 1 },
-    { key: 'rates', done: setup.steps.rates, step: 2 },
-    { key: 'creditor', done: setup.steps.creditor, step: 3 },
-    { key: 'prefix', done: setup.steps.prefix, step: 4 },
-  ] as const;
+  const rows = SETUP_PARTS.map(([key, step]) => ({ key, step, done: setup.steps[key] }));
   const missing = rows.filter((r) => !r.done);
   return (
     <>

@@ -47,6 +47,7 @@ test('Einrichtung', async ({ page, vos }) => {
   await next.click();
   await expect(page.getByText(t('setup.prefix.invalid'), { exact: true })).toBeVisible();
   await expect(prefix).toHaveAttribute('aria-invalid', 'true');
+  await expect(prefix).toBeFocused();
   await vos.check('Einrichtung, Kürzel falsch');
   await prefix.fill('TSV');
   await expect(page.getByText(t('setup.prefix.preview', { reference: 'TSV-1' }), { exact: true })).toBeVisible();
@@ -58,6 +59,9 @@ test('Einrichtung', async ({ page, vos }) => {
   await vos.check('Einrichtung, Zusammenfassung');
   await page.getByRole('button', { name: t('setup.finish'), exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByText(t('setup.closed.done'), { exact: true })).toBeVisible();
+  // Finished with the creditor still open: the message names it and says that direct debits wait.
+  const closed = page.getByRole('status').filter({ hasText: t('setup.closed.noDebit') });
+  await expect(closed).toBeVisible();
+  await expect(closed).toContainText(t('setup.closed.part.creditor'));
   await vos.check('Einrichtung abgeschlossen');
 });

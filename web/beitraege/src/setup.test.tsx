@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FakeServer } from './test/fake-server';
 import { button, click, eventually, field, queryButton, renderApp, type, until } from './test/helpers';
 import { RIGHT_MANAGE, RIGHT_READ, RIGHT_SETUP } from './types';
-import { stepOf, validIBAN, validPrefix } from './lib/setup';
+import { stepOf, suggestPrefix, validIBAN, validPrefix } from './lib/setup';
 
 const TITLES = ['Einstellungen', 'Beitragssätze prüfen', 'Gläubiger', 'Mandatsreferenz', 'Zusammenfassung'];
 
@@ -44,7 +44,7 @@ describe('setup wizard', () => {
   it.each([
     ['Später', 'later', 'Die Einrichtung ist gemerkt.'],
     ['Jetzt nicht', 'dismissed', 'Die Einrichtung ist ausgeblendet.'],
-    ['Fertig', 'done', 'Die Einrichtung ist abgeschlossen.'],
+    ['Fertig', 'done', 'Die Einrichtung ist als fertig gemerkt. Es fehlt noch: Einstellungen, Beitragssätze, Gläubiger und Kürzel der Mandatsreferenz.'],
   ])('"%s" sends %s and goes to the Sollliste with a message', async (label, state, message) => {
     const server = setupServer();
     const app = await open(label === 'Fertig' ? 5 : 2);
@@ -54,6 +54,37 @@ describe('setup wizard', () => {
     expect(server.setupState).toBe(state);
     await until(() => app.text().includes(message));
     expect(app.container.querySelector('[role="status"]')?.textContent).toContain(message);
+    expect(app.text()).toContain('Ohne Gläubiger und Kürzel der Mandatsreferenz gehen keine Lastschriften.');
+  });
+
+  it('"Fertig" with every step done says the setup is complete, without a word on direct debits', async () => {
+    const server = setupServer();
+    server.settingsSaved = true;
+    server.rates = [{ id: 'r1', fee_type_id: 'ft-erw', valid_from: '2020-01-01', amount_cents: 12000, period_kind: 'YEAR', due_offset_days: 30 }];
+    server.settings.creditor = { name: 'TSV Beispielstadt e. V.', address: 'Am Sportplatz 1', creditor_id: 'DE98ZZZ09999999999', iban: 'DE02 •••• 2051', changed_at: '2026-11-01T10:00:00.000Z' };
+    server.settings.mandate_prefix = 'TSV';
+    const app = await open(5);
+    await until(() => app.text().includes('Alles ist eingerichtet.'));
+    await click(button(app.container, 'Fertig'));
+    await until(() => app.text().includes('Die Einrichtung ist abgeschlossen.'));
+    expect(app.text()).not.toContain('Lastschriften');
+  });
+
+  it('"Fertig" names only what is still missing', async () => {
+    const server = setupServer();
+    server.settingsSaved = true;
+    server.rates = [{ id: 'r1', fee_type_id: 'ft-erw', valid_from: '2020-01-01', amount_cents: 12000, period_kind: 'YEAR', due_offset_days: 30 }];
+    server.settings.mandate_prefix = 'TSV';
+    const app = await open(5);
+    await click(button(app.container, 'Fertig'));
+    await until(() => app.text().includes('Es fehlt noch: Gläubiger.'));
+    expect(app.text()).toContain('Ohne Gläubiger und Kürzel der Mandatsreferenz gehen keine Lastschriften.');
+  });
+
+  it('shows the help link of the setup', async () => {
+    setupServer();
+    const app = await open(1);
+    await eventually(() => expect(app.container.querySelector('a[href$="/hilfe/beitraege#einrichtung"]')).not.toBeNull());
   });
 
   it('locks every button while a call runs', async () => {
@@ -96,6 +127,7 @@ describe('setup wizard', () => {
     await eventually(() => expect(errorOf(prenotice)).toContain('Der Verein nimmt die Einstellungen so nicht an.'));
     expect(prenotice.getAttribute('aria-invalid')).toBe('true');
     expect(app.container.querySelector('h1')?.textContent).toBe('Einstellungen');
+    expect(document.activeElement).toBe(prenotice);
   });
 
   it('step 1 refuses numbers out of range before sending', async () => {
@@ -107,6 +139,7 @@ describe('setup wizard', () => {
     expect(errorOf(field(app.container, 'Vorlauf bei der Lastschrift (Bankarbeitstage)'))).toBe('Gib eine ganze Zahl von 1 bis 10 ein.');
     expect(errorOf(field(app.container, 'Ankündigung vor dem Einzug (Kalendertage)'))).toBe('Gib eine ganze Zahl von 1 bis 60 ein.');
     expect(server.callsTo('PUT', '/api/settings')).toHaveLength(0);
+    expect(document.activeElement).toBe(field(app.container, 'Vorlauf bei der Lastschrift (Bankarbeitstage)'));
   });
 
   it('step 2 lists the fee types with their rate or none and links to the rates', async () => {
@@ -115,8 +148,8 @@ describe('setup wizard', () => {
     const app = await open(2);
     await until(() => app.text().includes('Erwachsene (Hauptverein)'));
     expect(app.text().replace(/\s/g, ' ')).toContain('120,00 € jährlich');
-    expect(app.text()).toContain('Tennis (Tennis)kein Betrag hinterlegt');
-    expect(button(app.container, 'Sätze bearbeiten').getAttribute('href')).toBe('/rates');
+    expect(app.text()).toContain('Tennis (Tennis)kein Beitragssatz hinterlegt');
+    expect(button(app.container, 'Beitragssätze bearbeiten').getAttribute('href')).toBe('/rates');
   });
 
   it('step 3 shows the hint of the Bundesbank and goes on without a creditor', async () => {
@@ -166,6 +199,19 @@ describe('setup wizard', () => {
     });
   });
 
+  it('step 3 says why a missing data key stops the creditor', async () => {
+    const server = setupServer();
+    const app = await open(3);
+    await type(field(app.container, 'Name des Vereins'), 'TSV');
+    await type(field<HTMLTextAreaElement>(app.container, 'Anschrift'), 'Weg 1');
+    await type(field(app.container, 'Gläubiger-ID'), 'DE98ZZZ09999999999');
+    await type(field(app.container, 'IBAN des Vereinskontos'), 'DE02 1203 0000 0000 2020 51');
+    server.failNext('PUT', /^\/api\/settings\/creditor$/, 503, 'key_unavailable');
+    await click(button(app.container, 'Weiter'));
+    await until(() => app.text().includes('Kontodaten lassen sich gerade nicht speichern'));
+    expect(app.container.querySelector('[role="status"]')?.textContent).toContain('Kontodaten lassen sich gerade nicht speichern');
+  });
+
   it('step 3 checks the IBAN before sending', async () => {
     const server = setupServer();
     const app = await open(3);
@@ -187,6 +233,38 @@ describe('setup wizard', () => {
     expect(errorOf(input)).toBe('Nur Großbuchstaben A bis Z und Ziffern 0 bis 9, 1 bis 10 Zeichen, ohne Leerzeichen.');
     expect(server.callsTo('PUT', '/api/settings')).toHaveLength(0);
     expect(app.container.querySelector('h1')?.textContent).toBe('Mandatsreferenz');
+  });
+
+  it('step 4 suggests a prefix from the saved creditor and says that it lasts', async () => {
+    const server = setupServer();
+    server.settings.creditor = { name: 'Turn- und Sportverein Beispielstadt e. V.', address: 'Am Sportplatz 1', creditor_id: 'DE98ZZZ09999999999', iban: 'DE02 •••• 2051', changed_at: '2026-11-01T10:00:00.000Z' };
+    const app = await open(4);
+    expect(field(app.container, 'Kürzel').value).toBe('TSB');
+    expect(app.text()).toContain('Vorschlag aus dem Namen des Vereins');
+    expect(app.text()).toContain('Es steht auf jedem Mandatsformular und auf den Kontoauszügen der Zahlenden.');
+    expect(app.text()).toContain('So sieht die erste Mandatsreferenz aus: TSB-1');
+    await click(button(app.container, 'Weiter'));
+    await until(() => app.container.querySelector('h1')?.textContent === 'Zusammenfassung');
+    expect(server.callsTo('PUT', '/api/settings').at(-1)?.body).toMatchObject({ mandate_prefix: 'TSB' });
+  });
+
+  it('step 4 suggests a prefix from the creditor saved in step 3', async () => {
+    setupServer();
+    const app = await open(3);
+    await type(field(app.container, 'Name des Vereins'), 'SV Grün-Weiß 1890 e. V.');
+    await type(field<HTMLTextAreaElement>(app.container, 'Anschrift'), 'Weg 1');
+    await type(field(app.container, 'Gläubiger-ID'), 'DE98ZZZ09999999999');
+    await type(field(app.container, 'IBAN des Vereinskontos'), 'DE02 1203 0000 0000 2020 51');
+    await click(button(app.container, 'Weiter'));
+    await until(() => app.container.querySelector('h1')?.textContent === 'Mandatsreferenz');
+    expect(field(app.container, 'Kürzel').value).toBe('SV');
+  });
+
+  it('step 4 leaves the prefix empty without a creditor', async () => {
+    setupServer();
+    const app = await open(4);
+    expect(field(app.container, 'Kürzel').value).toBe('');
+    expect(app.text()).toContain('zum Beispiel TSV');
   });
 
   it('step 4 shows the first reference and saves the prefix with the saved settings', async () => {
@@ -263,5 +341,17 @@ describe('setup rules', () => {
     expect(validIBAN('DE02120300000000202051')).toBe(true);
     expect(validIBAN('DE02120300000000202052')).toBe(false);
     expect(validIBAN('DE0212')).toBe(false);
+  });
+
+  it.each([
+    ['TSV Beispielstadt e. V.', 'TSV'],
+    ['Turn- und Sportverein Beispielstadt e.V.', 'TSB'],
+    ['Ökumenischer Chor Übersee', 'OCU'],
+    ['SV 1890 Musterdorf', 'SV'],
+    ['verein', ''],
+    ['', ''],
+    ['Aa Bb Cc Dd Ee Ff Gg Hh Ii Jj Kk', 'ABCDEFGHIJ'],
+  ])('suggests %j as %j', (name, want) => {
+    expect(suggestPrefix(name)).toBe(want);
   });
 });

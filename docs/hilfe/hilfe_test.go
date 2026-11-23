@@ -21,7 +21,7 @@ import (
 var required = map[string][]string{
 	"am-computer":              {"gesperrt", "handy", "trotzdem", "protokoll", "grenzen"},
 	"angemeldet-bleiben":       {"einschalten", "eigene-geraete", "fristen", "geraete", "daten"},
-	"beitraege":                {"sollstellung", "saetze", "ermaessigungen", "zahler"},
+	"beitraege":                {"einrichtung", "sollstellung", "saetze", "ermaessigungen", "zahler"},
 	"backup":                   {"schluessel", "aufbewahren", "zeitplan", "jetzt-sichern", "stand", "wiederherstellen"},
 	"domain":                   {"dns", "warten", "zertifikat", "pausiert"},
 	"e-mail":                   {"verschluesselung", "anbieter", "test", "fehler"},
