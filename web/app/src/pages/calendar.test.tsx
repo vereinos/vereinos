@@ -516,7 +516,10 @@ describe('club events', () => {
     // The hint is the description of the blocked radio, not part of its
     // name.
     const person = kinds[2]!;
-    const name = [...(person.labels ?? [])].map((l) => l.textContent).join(' ');
+    // aria-labelledby wins over the <label> around the row.
+    const name = person.hasAttribute('aria-labelledby')
+      ? document.getElementById(person.getAttribute('aria-labelledby')!)?.textContent
+      : [...(person.labels ?? [])].map((l) => l.textContent).join(' ');
     const description = (person.getAttribute('aria-describedby') ?? '')
       .split(' ')
       .map((id) => document.getElementById(id)?.textContent ?? '')

@@ -136,7 +136,10 @@ describe('departments page', () => {
     const dialog = openDialog();
     const radios = [...dialog.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
     // The reason is the description of a blocked radio, not part of its name.
-    const name = (r: HTMLInputElement) => [...(r.labels ?? [])].map((l) => l.textContent).join(' ');
+    const name = (r: HTMLInputElement) =>
+      r.hasAttribute('aria-labelledby')
+        ? document.getElementById(r.getAttribute('aria-labelledby')!)?.textContent
+        : [...(r.labels ?? [])].map((l) => l.textContent).join(' ');
     const description = (r: HTMLInputElement) => document.getElementById(r.getAttribute('aria-describedby') ?? '')?.textContent ?? '';
     expect(radios.map((r) => [name(r), description(r), r.disabled])).toEqual([
       ['Oberste Ebene', 'Hier ist sie jetzt.', true],

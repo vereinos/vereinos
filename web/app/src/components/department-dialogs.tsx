@@ -234,14 +234,14 @@ export function ChoiceList({
     <fieldset className="flex flex-col">
       <legend className="mb-1 text-title-small text-on-surface-variant">{legend}</legend>
       {options.map((o, i) => {
-        // A blocked option keeps its hint out of the name of the radio: the
-        // row is no <label>, the hint is its description.
+        // The row stays one <label> (the whole row is the target), but a
+        // blocked radio takes its name from the text alone
+        // (aria-labelledby wins over the label) and the hint describes it.
         const blocked = o.blocked !== undefined;
-        const Row = blocked ? 'div' : 'label';
-        const inputId = `${id}-${i}`;
+        const textId = `${id}-${i}-text`;
         const hintId = `${id}-${i}-hint`;
         return (
-          <Row
+          <label
             key={o.value}
             className={cn(
               'flex min-h-12 items-center gap-3 rounded-small px-3 py-1 text-body-large has-focus-visible:outline-3 has-focus-visible:outline-solid has-focus-visible:outline-ring',
@@ -249,31 +249,27 @@ export function ChoiceList({
             )}
           >
             <input
-              id={blocked ? inputId : undefined}
               type="radio"
               name={name}
               value={o.value}
               checked={value === o.value}
               disabled={blocked}
+              aria-labelledby={blocked ? textId : undefined}
               aria-describedby={blocked ? hintId : undefined}
               onChange={() => onChange(o.value)}
               className="size-5 shrink-0 accent-primary"
             />
             <span className="flex min-w-0 flex-col">
-              {blocked ? (
-                <label htmlFor={inputId} className="wrap-anywhere opacity-38">
-                  {o.label}
-                </label>
-              ) : (
-                <span className="wrap-anywhere">{o.label}</span>
-              )}
+              <span id={blocked ? textId : undefined} className={cn('wrap-anywhere', blocked && 'opacity-38')}>
+                {o.label}
+              </span>
               {blocked && (
                 <span id={hintId} className="text-body-small text-on-surface-variant">
                   {o.blocked}
                 </span>
               )}
             </span>
-          </Row>
+          </label>
         );
       })}
     </fieldset>
