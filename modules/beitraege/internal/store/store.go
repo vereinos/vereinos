@@ -1,6 +1,7 @@
 // Package store keeps the fee data of the module in SQLite
 // (modernc.org/sqlite, without cgo): settings, fee rates, reductions,
-// reductions per member, payers, charges and payments. Members are
+// reductions per member, payers, charges, payments, mandates with their
+// IBAN sealed by package crypt, and the audit log. Members are
 // pseudonyms of the core (docs/konzept-beitraege.md, section 4).
 package store
 
@@ -19,7 +20,10 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
+
+	"codeberg.org/oerm/vereinos/modules/beitraege/internal/crypt"
 
 	_ "modernc.org/sqlite" // registers the cgo-free "sqlite" driver
 )
@@ -97,6 +101,9 @@ type Options struct {
 	// Location is the time zone of the club; "today" counts there (the
 	// day of an offset, the latest paid_on). Nil takes DefaultZone.
 	Location *time.Location
+	// Keys come from the data key of the core (VOS_DATA_KEY_FILE); nil
+	// when it is missing or invalid (KeyUnavailable).
+	Keys *crypt.Keys
 }
 
 // Store is the database of the module.
@@ -105,6 +112,10 @@ type Store struct {
 	newID func() string
 	now   func() time.Time
 	loc   *time.Location
+	keys  *crypt.Keys
+	// keyState is a KeyState; it only ever moves to KeyChanged after the
+	// start.
+	keyState atomic.Int32
 }
 
 // Open opens or creates the database at path and migrates it to the
@@ -126,12 +137,20 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	s := &Store{db: db, newID: opts.NewID, now: opts.Now, loc: loc}
+	if err := ensureAuditTrigger(ctx, db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	s := &Store{db: db, newID: opts.NewID, now: opts.Now, loc: loc, keys: opts.Keys}
 	if s.newID == nil {
 		s.newID = NewUUID
 	}
 	if s.now == nil {
 		s.now = time.Now
+	}
+	if err := s.initKey(ctx); err != nil {
+		_ = db.Close()
+		return nil, err
 	}
 	return s, nil
 }
@@ -142,6 +161,9 @@ func (s *Store) today() time.Time {
 	y, m, d := s.now().In(s.loc).Date()
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
+
+// Today is today in the time zone of the club, at midnight UTC.
+func (s *Store) Today() time.Time { return s.today() }
 
 // Close closes the database.
 func (s *Store) Close() error { return s.db.Close() }

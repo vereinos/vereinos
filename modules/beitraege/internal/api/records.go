@@ -48,6 +48,14 @@ var toms = []i18n{
 		De: "Von einem Nachweis für eine Ermäßigung speichert das Modul nur das Datum der Prüfung, nie den Nachweis selbst.",
 		En: "Of a proof for a reduction the module stores only the day it was checked, never the proof itself.",
 	},
+	{
+		De: "Die IBAN eines Mandats ist mit AES-256-GCM verschlüsselt; der Schlüssel ist aus dem Datenschlüssel des Kerns abgeleitet (aus core.key) und liegt nicht im Volume oder Backup des Moduls. Gegen einen übernommenen Server schützt das nicht.",
+		En: "The IBAN of a mandate is encrypted with AES-256-GCM; the key is derived from the data key of the core (from core.key) and lies neither in the volume nor in the backup of the module. It does not protect against a server taken over.",
+	},
+	{
+		De: "Die volle IBAN sehen nur Konten mit beitraege.einziehen, und jedes Anzeigen steht im Prüfprotokoll; sonst zeigt das Modul nur Land, Prüfziffer und die letzten vier Zeichen.",
+		En: "Only accounts with beitraege.einziehen see the full IBAN, and every showing is in the audit log; otherwise the module shows only country, check digits and the last four characters.",
+	},
 }
 
 var (
@@ -76,6 +84,27 @@ var (
 		En: "Accounts with the right beitraege.lesen in the club (treasurer, board); access requests through /vos/export",
 	}
 	nobody = i18n{De: "Niemand", En: "Nobody"}
+
+	legitimateInterest = i18n{
+		De: "Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse des Vereins an nachvollziehbarer Kassenführung)",
+		En: "Art. 6(1)(f) GDPR (legitimate interest of the club in traceable bookkeeping)",
+	}
+	// retainMandates states the rule of store.MandateRetainUntil; the
+	// months come from store.MandateRetainMonths (Prüfpunkt R6).
+	retainMandates = i18n{
+		De: fmt.Sprintf("Solange das Mandat aktiv ist; nach seinem Ende bis %d Monate nach dem späteren Datum aus letztem Einzug und Ende "+
+			"(Beispiel: beendet am 15.03.2027 ohne Einzug: bis 15.05.2028). Ein Mandat, das nie eingezogen wurde, kann die Kassenwartin "+
+			"als Erfassungsfehler sofort löschen; löscht der Kern das letzte Mitglied, das darüber zahlt, wird es ohne Einzug in den letzten "+
+			"%d Monaten gelöscht, sonst widerrufen und bis zum Fristende aufbewahrt", store.MandateRetainMonths, store.MandateRetainMonths),
+		En: fmt.Sprintf("While the mandate is active; after its end until %d months after the later of last collection and end "+
+			"(example: ended on 2027-03-15 without collection: until 2028-05-15). A mandate never collected can be deleted by the treasurer "+
+			"at once as entered by mistake; if the core erases the last member paying through it, it is deleted without a collection in the last "+
+			"%d months, else revoked and kept until the end of the period", store.MandateRetainMonths, store.MandateRetainMonths),
+	}
+	collectors = i18n{
+		De: "Konten mit dem Recht beitraege.lesen im Verein (Kassenwartin, Vorstand) ohne volle IBAN; die volle IBAN nur Konten mit beitraege.einziehen; Auskunft über /vos/export",
+		En: "Accounts with the right beitraege.lesen in the club (treasurer, board) without the full IBAN; the full IBAN only accounts with beitraege.einziehen; access requests through /vos/export",
+	}
 
 	membersAndWriters = i18n{
 		De: members.De + "; Konten, die Posten und Zahlungen erfassen (Kassenwartin, Kassenwart)",
@@ -111,13 +140,13 @@ var processing = []record{
 	{
 		ID: "payers", Storage: "payers", Purpose: feePurpose, Subjects: members, LegalBasis: contract,
 		Retention: i18n{
-			De: withMember.De + "; ist das gelöschte Mitglied Zahler anderer, wird nur der Verweis bei ihnen geleert",
-			En: withMember.En + "; if the erased member pays for others, only the reference at their rows is cleared",
+			De: withMember.De + "; ist das gelöschte Mitglied Zahler anderer, werden bei ihnen nur die Verweise auf Zahler und Mandat geleert",
+			En: withMember.En + "; if the erased member pays for others, only the references to payer and mandate at their rows are cleared",
 		},
 		Recipients: treasurers, RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
 		Categories: i18n{
-			De: "Pseudonym des Mitglieds, Pseudonym des zahlenden Mitglieds (oder selbst), Zahlweg (Lastschrift, Überweisung)",
-			En: "Pseudonym of the member, pseudonym of the paying member (or self), method (direct debit, transfer)",
+			De: "Pseudonym des Mitglieds, Pseudonym des zahlenden Mitglieds (oder selbst), Zahlweg (Lastschrift, Überweisung), Verweis auf das Mandat",
+			En: "Pseudonym of the member, pseudonym of the paying member (or self), method (direct debit, transfer), reference to the mandate",
 		},
 	},
 	{
@@ -131,13 +160,62 @@ var processing = []record{
 			De: "Pseudonyme Kennung des Kontos (sub), das die Zeile zuletzt geändert hat",
 			En: "Pseudonymous identifier of the account (sub) that last changed the row",
 		},
-		LegalBasis: i18n{
-			De: "Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse des Vereins an nachvollziehbarer Kassenführung)",
-			En: "Art. 6(1)(f) GDPR (legitimate interest of the club in traceable bookkeeping)",
-		},
+		LegalBasis: legitimateInterest,
 		Retention: i18n{
 			De: "Bis zur nächsten Änderung der Zeile, mit der Zeile, oder bis der Kern das Konto löscht (/vos/erase, Art. 17 DSGVO)",
 			En: "Until the row changes again, with the row, or until the core erases the account (/vos/erase, Art. 17 GDPR)",
+		},
+	},
+	{
+		ID: "mandates", Storage: "mandates", Retention: retainMandates, Recipients: collectors,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		Purpose: i18n{
+			De: "Einzug der Beiträge per SEPA-Lastschrift: Mandat mit Kontoinhaber und IBAN, über das die Beiträge eines oder mehrerer Mitglieder eingezogen werden",
+			En: "Collecting fees by SEPA direct debit: the mandate with account holder and IBAN through which the fees of one or more members are collected",
+		},
+		Subjects: i18n{
+			De: "Mitglieder, deren Beiträge eingezogen werden; Kontoinhaber, auch ohne Mitgliedschaft (etwa Eltern)",
+			En: "Members whose fees are collected; account holders, also without membership (such as parents)",
+		},
+		LegalBasis: i18n{
+			De: "Art. 6 Abs. 1 lit. b DSGVO für Mitglieder (Mitgliedschaft, Beitragsordnung); Art. 6 Abs. 1 lit. f DSGVO für Kontoinhaber ohne Mitgliedschaft (berechtigtes Interesse am Einzug des Beitrags, den sie für ein Mitglied zahlen)",
+			En: "Art. 6(1)(b) GDPR for members (membership, fee rules); Art. 6(1)(f) GDPR for account holders without membership (legitimate interest in collecting the fee they pay for a member)",
+		},
+		Categories: i18n{
+			De: "Mandatsreferenz (ohne Namen), Name des Kontoinhabers, Pseudonym des Kontoinhabers, wenn er Mitglied ist, IBAN verschlüsselt, Pseudonym der IBAN (HMAC) zum Erkennen doppelter IBANs, Land, Prüfziffer und letzte vier Zeichen der IBAN, Datum der Unterschrift, Status, letzter Einzug, Ende; die Mitglieder, die darüber zahlen (über payers); bei vom Kern gelöschten Mitgliedern, deren Daten im Mandat bleiben, deren Pseudonym (mandate_holds)",
+			En: "Mandate reference (without names), name of the account holder, pseudonym of the account holder if a member, the IBAN encrypted, a pseudonym of the IBAN (HMAC) to notice the same IBAN twice, country, check digits and last four characters of the IBAN, day signed, status, last collection, end; the members paying through it (through payers); for members erased by the core whose data stays in the mandate, their pseudonym (mandate_holds)",
+		},
+	},
+	{
+		ID: "mandates_by", Storage: "mandates", Subjects: accounts, LegalBasis: legitimateInterest, Recipients: treasurers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		Purpose: i18n{
+			De: "Nachvollziehbarkeit: wer ein Mandat angelegt und zuletzt geändert hat (Kassenprüfung)",
+			En: "Accountability: who created a mandate and changed it last (audit of the books)",
+		},
+		Categories: i18n{
+			De: "Pseudonyme Kennungen der Konten, die das Mandat angelegt (created_by_sub) und zuletzt geändert (updated_by_sub) haben",
+			En: "Pseudonymous identifiers of the accounts that created the mandate (created_by_sub) and changed it last (updated_by_sub)",
+		},
+		Retention: i18n{
+			De: "Mit dem Mandat, oder bis der Kern das Konto löscht (/vos/erase, Art. 17 DSGVO)",
+			En: "With the mandate, or until the core erases the account (/vos/erase, Art. 17 GDPR)",
+		},
+	},
+	{
+		ID: "audit", Storage: "audit", Subjects: accounts, LegalBasis: legitimateInterest, Recipients: treasurers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		Purpose: i18n{
+			De: "Prüfprotokoll: wer wann die volle IBAN eines Mandats angezeigt und wer Mandate angelegt, zugeordnet, beendet oder gelöscht hat (Kassenprüfung)",
+			En: "Audit log: who showed the full IBAN of a mandate and when, and who created, assigned, ended or deleted mandates (audit of the books)",
+		},
+		Categories: i18n{
+			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Mandats, Art der Änderung; keine IBAN, keine Namen",
+			En: "Time, pseudonymous identifier of the account (sub), action, identifier of the mandate, kind of change; no IBAN, no names",
+		},
+		Retention: i18n{
+			De: fmt.Sprintf("%d Jahre nach dem Eintrag; die Datenbank verhindert jede Änderung und ein früheres Löschen. Löscht der Kern das Konto, bleibt sub bis dahin (berechtigtes Interesse an der Kassenprüfung, Prüfpunkt R7)", store.AuditRetainYears),
+			En: fmt.Sprintf("%d years after the entry; the database refuses any change and an earlier deletion. If the core erases the account, sub stays until then (legitimate interest in auditing the books, Prüfpunkt R7)", store.AuditRetainYears),
 		},
 	},
 	{

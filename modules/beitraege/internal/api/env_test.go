@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/coredir"
+	"codeberg.org/oerm/vereinos/modules/beitraege/internal/crypt"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/fakecore"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/session"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
@@ -68,14 +70,35 @@ type env struct {
 	store   *store.Store
 	handler http.Handler
 	logs    *logBuffer
+	// path is the database of the store.
+	path string
+	db   *sql.DB
 }
 
+// dataKey returns the keys of a data key of 32 bytes b.
+func dataKey(t *testing.T, b byte) *crypt.Keys {
+	t.Helper()
+	k, err := crypt.New(bytes.Repeat([]byte{b}, crypt.KeySize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+// newEnv starts the module with a new database and the data key 1.
 func newEnv(t *testing.T) *env {
+	t.Helper()
+	return newEnvAt(t, filepath.Join(t.TempDir(), "beitraege.db"), dataKey(t, 1))
+}
+
+// newEnvAt starts the module on the database at path with keys (nil: no
+// data key).
+func newEnvAt(t *testing.T, path string, dataKeys *crypt.Keys) *env {
 	t.Helper()
 	core := fakecore.New(t, issuer, moduleID, secret)
 	core.SetFeeTypes(feeA, feeB)
 	core.SetMembers(2, anna, ben, cleo, dora)
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "beitraege.db"), store.Options{})
+	st, err := store.Open(context.Background(), path, store.Options{Keys: dataKeys})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,7 +127,51 @@ func newEnv(t *testing.T) *env {
 		// Without a build, whatever lies in webui/static on this machine.
 		UI: webui.New(fstest.MapFS{".gitkeep": {}}, webui.CSP(issuer)),
 	})
-	return &env{t: t, core: core, store: st, handler: h, logs: logs}
+	return &env{t: t, core: core, store: st, handler: h, logs: logs, path: path}
+}
+
+// close closes the store, so that another env can open the database.
+func (e *env) close() {
+	e.t.Helper()
+	if e.db != nil {
+		_ = e.db.Close()
+		e.db = nil
+	}
+	if err := e.store.Close(); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// exec runs SQL on the database beside the store: for what no route does
+// (a collection, a failing audit log).
+func (e *env) exec(query string, args ...any) {
+	e.t.Helper()
+	if e.db == nil {
+		db, err := sql.Open("sqlite", e.path+"?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)")
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		e.db = db
+		e.t.Cleanup(func() {
+			if e.db != nil {
+				_ = e.db.Close()
+			}
+		})
+	}
+	if _, err := e.db.Exec(query, args...); err != nil {
+		e.t.Fatal(err)
+	}
+}
+
+// count returns the number of rows of table.
+func (e *env) count(table string) int {
+	e.t.Helper()
+	e.exec(`SELECT 1`)
+	var n int
+	if err := e.db.QueryRow(`SELECT count(*) FROM ` + table).Scan(&n); err != nil {
+		e.t.Fatal(err)
+	}
+	return n
 }
 
 func (e *env) serve(r *http.Request) *httptest.ResponseRecorder {
