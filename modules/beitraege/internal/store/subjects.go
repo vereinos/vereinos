@@ -301,8 +301,9 @@ func (s *Store) EraseMember(ctx context.Context, member string) (Erased, error) 
 		// holder, or as payer of a revoked one. An active mandate the
 		// member only paid through keeps nothing of them.
 		for _, l := range linked {
-			_, err := tx.ExecContext(ctx, `INSERT INTO mandate_holds (member, mandate_id) SELECT ?, id FROM mandates
-				WHERE id = ? AND (? OR status = 'REVOKED') ON CONFLICT DO NOTHING`, member, l.id, l.holder)
+			_, err := tx.ExecContext(ctx, `INSERT INTO mandate_holds (member, mandate_id, as_holder) SELECT ?1, id, ?3 FROM mandates
+				WHERE id = ?2 AND (?3 OR status = 'REVOKED')
+				ON CONFLICT (member, mandate_id) DO UPDATE SET as_holder = max(as_holder, excluded.as_holder)`, member, l.id, l.holder)
 			if err != nil {
 				return fmt.Errorf("store: hold mandate: %w", err)
 			}

@@ -725,8 +725,9 @@ func TestCollectionSubjects(t *testing.T) {
 // TestCollectionHolderSubjects: a parent who holds the account of the
 // mandate their child pays through finds the debits of their account in
 // their export, with the copy of their name; after their erasure the
-// items stay (retained) and the export lists them as held, without the
-// name; once the mandate is gone they are no longer linked to the parent.
+// items stay (retained) and the export lists them as held, still with the
+// name (mandate_holds as_holder); once the mandate is gone they are no
+// longer linked to the parent.
 func TestCollectionHolderSubjects(t *testing.T) {
 	ctx := context.Background()
 	s, _ := collectStore(t)
@@ -749,14 +750,10 @@ func TestCollectionHolderSubjects(t *testing.T) {
 		return ex.CollectionItemsAsHolder
 	}
 	got := holderItems(parent)
-	if len(got) != 1 || got[0].HolderName == nil || *got[0].HolderName != nm.HolderName {
+	want := CollectionHolderItemExport{CollectionDate: "2027-03-03", State: CollectionCreated, MandateReference: m.Reference,
+		IBAN: "••••3000", AmountCents: 12000, HolderName: nm.HolderName}
+	if len(got) != 1 || got[0] != want {
 		t.Fatalf("parent %+v", got)
-	}
-	g := got[0]
-	g.HolderName = nil
-	if want := (CollectionHolderItemExport{CollectionDate: "2027-03-03", State: CollectionCreated, MandateReference: m.Reference,
-		IBAN: "••••3000", AmountCents: 12000}); g != want {
-		t.Fatalf("parent %+v", g)
 	}
 	if ex, err := s.ExportMember(ctx, parent); err != nil || len(ex.CollectionItems) != 0 {
 		t.Fatalf("parent has no charges in the collection: %+v %v", ex.CollectionItems, err)
@@ -769,8 +766,8 @@ func TestCollectionHolderSubjects(t *testing.T) {
 	if err != nil || !slices.Contains(e.Retained(), "collection_items") {
 		t.Fatalf("erase %+v %v", e, err)
 	}
-	got = holderItems(parent)
-	if len(got) != 1 || !got[0].Held || got[0].HolderName != nil || got[0].AmountCents != 12000 || got[0].IBAN != "••••3000" {
+	want.Held = true
+	if got = holderItems(parent); len(got) != 1 || got[0] != want {
 		t.Fatalf("held %+v", got)
 	}
 
@@ -785,8 +782,42 @@ func TestCollectionHolderSubjects(t *testing.T) {
 	}
 }
 
+// TestCollectionRevokedPayerSubjects: a member who only paid through a
+// revoked mandate is held (mandate_holds) but not as account holder: after
+// their erasure their export lists no debits of the account for others,
+// and collection_items is not retained for them.
+func TestCollectionRevokedPayerSubjects(t *testing.T) {
+	ctx := context.Background()
+	s, _ := collectStore(t)
+	x, y := member("X"), member("Y")
+	m := mustCreate(t, s, newMandate(ibanDE, x, y))
+	seedCharge(t, s, y, "2027", "2027-01-31", 12000, day("2027-01-02"))
+	confirmCreate(t, s, "2027-03-03")
+	if _, err := s.RevokeMandate(ctx, m.ID, "2027-03-01", "sub-kasse"); err != nil {
+		t.Fatal(err)
+	}
+
+	e, err := s.EraseMember(ctx, x)
+	if err != nil || !e.MandatesKept || slices.Contains(e.Retained(), "collection_items") {
+		t.Fatalf("erase payer %+v %v", e, err)
+	}
+	ex, err := s.ExportMember(ctx, x)
+	if err != nil || ex.CollectionItemsAsHolder == nil || len(ex.CollectionItemsAsHolder) != 0 || len(ex.CollectionItems) != 0 {
+		t.Fatalf("payer export %+v %v", ex, err)
+	}
+	if len(ex.Mandates) != 1 || !ex.Mandates[0].Held || ex.Mandates[0].AccountHolder != nil {
+		t.Fatalf("payer mandates %+v", ex.Mandates)
+	}
+	if e, err := s.EraseMember(ctx, y); err != nil || !slices.Contains(e.Retained(), "collection_items") {
+		t.Fatalf("erase of the member collected %+v %v", e, err)
+	}
+}
+
 // TestMigration0006 runs 0006 on a database of B2b with a mandate, a
-// creditor and a charge: they stay, a second start changes nothing.
+// creditor and a charge: they stay, a second start changes nothing. Of
+// the holds from before, the one on the active mandate becomes one as
+// account holder, the one on the revoked mandate (holder or payer, not
+// to be told) does not.
 func TestMigration0006(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "beitraege.db")
@@ -829,6 +860,12 @@ func TestMigration0006(t *testing.T) {
 			VALUES ('m1', 'TSV-1', 'Hilde', ?, ?, 'DE89', '3000', '2026-01-15', 'ACTIVE', '2026-01-15T00:00:00.000Z', '2026-01-15T00:00:00.000Z')`,
 			[]any{keys.Seal("m1", ibanDE), keys.IBANHMAC(ibanDE)}},
 		{`INSERT INTO payers (member, method, mandate_id) VALUES (?, 'DEBIT', 'm1')`, []any{member("A")}},
+		{`INSERT INTO mandates (id, reference, holder_name, iban_enc, iban_hmac, iban_head, iban_last4, signed_on, status, ended_on, retain_until,
+				created_at, updated_at)
+			VALUES ('m2', 'TSV-2', 'Hans', ?, ?, 'DE89', '3000', '2026-01-15', 'REVOKED', '2026-06-01', '2027-08-01',
+				'2026-01-15T00:00:00.000Z', '2026-06-01T00:00:00.000Z')`,
+			[]any{keys.Seal("m2", ibanDE), keys.IBANHMAC(ibanDE)}},
+		{`INSERT INTO mandate_holds (member, mandate_id) VALUES (?1, 'm1'), (?1, 'm2')`, []any{member("H")}},
 		{`INSERT INTO charges (id, member, fee_type_id, department_id, period, revision, due_on, base_cents, amount_cents, created_at, retain_until)
 			VALUES ('c1', ?, 'fee-a', 'dep-1', '2027', 1, '2027-01-31', 12000, 12000, '2027-01-02T00:00:00.000Z', '2035-12-31')`, []any{member("A")}},
 	} {
@@ -843,8 +880,13 @@ func TestMigration0006(t *testing.T) {
 		t.Fatalf("0006 not run:\n%s", first)
 	}
 	ms, err := s.Mandates(ctx)
-	if err != nil || len(ms) != 1 || s.KeyState() != KeyOK {
+	if err != nil || len(ms) != 2 || s.KeyState() != KeyOK {
 		t.Fatalf("mandates %+v %v", ms, err)
+	}
+	var holds string
+	if err := s.db.QueryRow(`SELECT group_concat(mandate_id || ':' || as_holder, ' ') FROM (SELECT * FROM mandate_holds ORDER BY mandate_id)`).
+		Scan(&holds); err != nil || holds != "m1:1 m2:0" {
+		t.Fatalf("holds %q %v", holds, err)
 	}
 	if st, err := s.Restore(ctx); err != nil || st.Locked || st.AcknowledgedAt != nil {
 		t.Fatalf("restore %+v %v", st, err)

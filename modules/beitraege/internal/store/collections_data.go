@@ -19,17 +19,16 @@ type CollectionItemExport struct {
 
 // CollectionHolderItemExport is an item collected from the account of a
 // mandate the member holds: the debit of their account with the copy of
-// their name. After an erasure (mandate_holds, held) the module cannot
-// tell holder from payer of a revoked mandate, so the name is left out,
-// as in the mandate export.
+// their name. Held is true after their erasure (mandate_holds with
+// as_holder).
 type CollectionHolderItemExport struct {
-	CollectionDate   string  `json:"collection_date"`
-	State            string  `json:"state"`
-	MandateReference string  `json:"mandate_reference"`
-	IBAN             string  `json:"iban_masked"`
-	AmountCents      int64   `json:"amount_cents"`
-	HolderName       *string `json:"holder_name"`
-	Held             bool    `json:"held"`
+	CollectionDate   string `json:"collection_date"`
+	State            string `json:"state"`
+	MandateReference string `json:"mandate_reference"`
+	IBAN             string `json:"iban_masked"`
+	AmountCents      int64  `json:"amount_cents"`
+	HolderName       string `json:"holder_name"`
+	Held             bool   `json:"held"`
 }
 
 // CollectionAccountExport is a collection an account created or last
@@ -64,13 +63,17 @@ func collectionItemsOfMember(ctx context.Context, q querier, member string) ([]C
 }
 
 // mandatesHeldBy selects the mandates member holds the account of, the
-// same in export and erase; ?1 is the member.
-const mandatesHeldBy = `SELECT id FROM mandates WHERE holder_member = ?1 UNION SELECT mandate_id FROM mandate_holds WHERE member = ?1`
+// same in export and erase; ?1 is the member. A hold without as_holder
+// (payer of a revoked mandate) does not count: the items of that mandate
+// may be only those of others, and the member's own shares are found
+// through their charges.
+const mandatesHeldBy = `SELECT id FROM mandates WHERE holder_member = ?1
+	UNION SELECT mandate_id FROM mandate_holds WHERE member = ?1 AND as_holder = 1`
 
 func collectionItemsOfHolder(ctx context.Context, q querier, member string) ([]CollectionHolderItemExport, error) {
 	rows, err := q.QueryContext(ctx, `SELECT c.collection_date, c.state, i.mandate_reference, i.iban_last4, i.amount_cents, i.holder_name,
-			coalesce(m.holder_member = ?1, 0)
-		FROM collection_items i JOIN collections c ON c.id = i.collection_id LEFT JOIN mandates m ON m.id = i.mandate_id
+			m.holder_member IS NOT ?1
+		FROM collection_items i JOIN collections c ON c.id = i.collection_id JOIN mandates m ON m.id = i.mandate_id
 		WHERE i.mandate_id IN (`+mandatesHeldBy+`) ORDER BY c.collection_date, c.created_at, i.id`, member)
 	if err != nil {
 		return nil, fmt.Errorf("store: export holder items: %w", err)
@@ -79,17 +82,11 @@ func collectionItemsOfHolder(ctx context.Context, q querier, member string) ([]C
 	out := []CollectionHolderItemExport{}
 	for rows.Next() {
 		var e CollectionHolderItemExport
-		var last4, name string
-		var holder bool
-		if err := rows.Scan(&e.CollectionDate, &e.State, &e.MandateReference, &last4, &e.AmountCents, &name, &holder); err != nil {
+		var last4 string
+		if err := rows.Scan(&e.CollectionDate, &e.State, &e.MandateReference, &last4, &e.AmountCents, &e.HolderName, &e.Held); err != nil {
 			return nil, fmt.Errorf("store: export holder items: %w", err)
 		}
 		e.IBAN = "••••" + last4
-		if holder {
-			e.HolderName = &name
-		} else {
-			e.Held = true
-		}
 		out = append(out, e)
 	}
 	return out, rows.Err()

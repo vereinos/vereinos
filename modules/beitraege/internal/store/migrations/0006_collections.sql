@@ -106,3 +106,12 @@ WHEN coalesce((SELECT retain_until FROM collection_items WHERE id = OLD.item_id)
 BEGIN
 	SELECT RAISE(ABORT, 'collection item charge is retained');
 END;
+
+-- as_holder: the member held the account of the mandate (and not only
+-- paid through it); only then do the items of the mandate carry data of
+-- them. Holds from before: a payer was held only on a revoked mandate,
+-- and a revoked mandate never changes status, so a hold on any other is
+-- one as account holder. On a revoked one it cannot be told and stays 0:
+-- rather show nothing than the debits of others.
+ALTER TABLE mandate_holds ADD COLUMN as_holder INTEGER NOT NULL DEFAULT 0 CHECK (as_holder IN (0, 1));
+UPDATE mandate_holds SET as_holder = 1 WHERE mandate_id IN (SELECT id FROM mandates WHERE status <> 'REVOKED');
