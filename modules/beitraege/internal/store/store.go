@@ -326,7 +326,7 @@ func affected(res sql.Result, err error) error {
 }
 
 // mustExist is ErrNotFound when the query selects no row.
-func mustExist(ctx context.Context, tx *sql.Tx, query string, args ...any) error {
+func mustExist(ctx context.Context, tx querier, query string, args ...any) error {
 	ok, err := exists(ctx, tx, query, args...)
 	if err == nil && !ok {
 		err = ErrNotFound

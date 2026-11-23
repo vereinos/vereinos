@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -121,8 +122,11 @@ func TestImports(t *testing.T) {
 type fakePurger struct {
 	results  []store.Purged
 	mandates []store.PurgedMandates
+	expired  []int
 	err      error
 	calls    int
+	// order records the calls of the first round.
+	order []string
 }
 
 func (p *fakePurger) PurgeCharges(context.Context) (store.Purged, error) {
@@ -133,7 +137,16 @@ func (p *fakePurger) PurgeCharges(context.Context) (store.Purged, error) {
 	return p.results[min(p.calls, len(p.results))-1], nil
 }
 
+func (p *fakePurger) ExpireMandates(context.Context) (int, error) {
+	p.order = append(p.order, "expire")
+	if p.err != nil {
+		return 0, p.err
+	}
+	return p.expired[min(p.calls, len(p.expired))-1], nil
+}
+
 func (p *fakePurger) PurgeMandates(context.Context) (store.PurgedMandates, error) {
+	p.order = append(p.order, "purge")
 	if p.err != nil {
 		return store.PurgedMandates{}, p.err
 	}
@@ -146,7 +159,7 @@ func TestPurge(t *testing.T) {
 	var buf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&buf, nil))
 	p := &fakePurger{results: []store.Purged{{}, {Keys: 2, Charges: 5, Payments: 3, Holds: 1}},
-		mandates: []store.PurgedMandates{{}, {Mandates: 4, Audit: 6}}}
+		mandates: []store.PurgedMandates{{}, {Mandates: 4, Audit: 6}}, expired: []int{0, 7}}
 	ctx, cancel := context.WithCancel(context.Background())
 	tick := make(chan time.Time)
 	done := make(chan struct{})
@@ -159,8 +172,14 @@ func TestPurge(t *testing.T) {
 	}
 	out := buf.String()
 	if strings.Count(out, "charges purged") != 1 || !strings.Contains(out, `"keys":2,"charges":5,"payments":3,"holds":1`) ||
-		strings.Count(out, "mandates purged") != 1 || !strings.Contains(out, `"mandates":4,"audit":6`) {
+		strings.Count(out, "mandates purged") != 1 || !strings.Contains(out, `"mandates":4,"audit":6`) ||
+		strings.Count(out, "mandates expired") != 1 || !strings.Contains(out, `"mandates":7}`) {
 		t.Fatalf("log %s", out)
+	}
+	// Expiry runs before the purge, so that an expired mandate past its
+	// retention goes the same day.
+	if fmt.Sprint(p.order[:2]) != "[expire purge]" {
+		t.Fatalf("order %v", p.order)
 	}
 	buf.Reset()
 	failing := &fakePurger{err: errors.New("store: purge charges: disk")}

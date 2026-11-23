@@ -18,9 +18,12 @@ const AuditRetainYears = 2
 const (
 	// AuditIBANShown: the full IBAN of a mandate was shown.
 	AuditIBANShown = "IBAN_SHOWN"
-	// AuditMandateChanged: a mandate was created, deleted, assigned, ended
-	// or revoked (detail).
+	// AuditMandateChanged: a mandate was created, deleted, assigned,
+	// changed, ended, revoked or expired (detail).
 	AuditMandateChanged = "MANDATE_CHANGED"
+	// AuditCreditorChanged: the creditor data of the club were set
+	// (CREATED) or changed (CHANGED).
+	AuditCreditorChanged = "CREDITOR_CHANGED"
 )
 
 // The details of AuditMandateChanged.
@@ -30,9 +33,20 @@ const (
 	detailPayers  = "PAYERS"
 	detailEnded   = "ENDED"
 	detailRevoked = "REVOKED"
+	detailExpired = "EXPIRED"
+	detailName    = "NAME"
+	detailIBAN    = "IBAN"
+	// detailCreditor: the creditor ID changed while the mandate was
+	// active (amend_old_creditor_id).
+	detailCreditor = "CREDITOR"
+	detailChanged  = "CHANGED"
+	// The details of AuditIBANShown: the printed mandate form and the
+	// report for the account holder; none is POST …/iban.
+	detailForm         = "FORM"
+	detailHolderReport = "HOLDER_REPORT"
 )
 
-var auditActions = map[string]bool{AuditIBANShown: true, AuditMandateChanged: true}
+var auditActions = map[string]bool{AuditIBANShown: true, AuditMandateChanged: true, AuditCreditorChanged: true}
 
 // auditModifier is the SQLite date modifier of AuditRetainYears.
 func auditModifier() string { return fmt.Sprintf("-%d years", AuditRetainYears) }
@@ -76,12 +90,15 @@ func (s *Store) audit(ctx context.Context, tx *sql.Tx, sub *string, action, obje
 	if !auditActions[action] {
 		return fmt.Errorf("store: unknown audit action %q", action)
 	}
-	var d *string
+	var d, obj *string
 	if detail != "" {
 		d = &detail
 	}
+	if objectID != "" {
+		obj = &objectID
+	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO audit (id, at, sub, action, object_id, detail) VALUES (?, ?, ?, ?, ?, ?)`,
-		s.newID(), formatTime(s.now()), sub, action, objectID, d)
+		s.newID(), formatTime(s.now()), sub, action, obj, d)
 	if err != nil {
 		return fmt.Errorf("store: audit: %w", err)
 	}

@@ -111,6 +111,20 @@ type AccountExport struct {
 	MandatesWritten []MandateAccountExport `json:"mandates_written"`
 	// Audit are the rows of the audit log of the account.
 	Audit []AuditEntry `json:"audit"`
+	// CreditorChanged is true when the account changed the creditor data
+	// last (settings.creditor_changed_by_sub).
+	CreditorChanged bool `json:"creditor_changed"`
+	// PrenoticesCreated are the pre-notifications the account printed.
+	PrenoticesCreated []PrenoticeAccountExport `json:"prenotices_created"`
+}
+
+// PrenoticeAccountExport is a pre-notification an account wrote.
+type PrenoticeAccountExport struct {
+	Reference   string `json:"reference"`
+	DueOn       string `json:"due_on"`
+	AmountCents int64  `json:"amount_cents"`
+	Source      string `json:"source"`
+	CreatedAt   string `json:"created_at"`
 }
 
 // PayerUpdateExport is a payer row last changed by the account.
@@ -298,6 +312,12 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 	if out.Audit, err = auditOf(ctx, s.db, sub); err != nil {
 		return AccountExport{}, err
 	}
+	if out.CreditorChanged, err = exists(ctx, s.db, `SELECT 1 FROM settings WHERE creditor_changed_by_sub = ?`, sub); err != nil {
+		return AccountExport{}, err
+	}
+	if out.PrenoticesCreated, err = prenoticesWrittenBy(ctx, s.db, sub); err != nil {
+		return AccountExport{}, err
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT method, payer_member IS NULL FROM payers WHERE updated_by_sub = ? ORDER BY rowid`, sub)
 	if err != nil {
 		return AccountExport{}, fmt.Errorf("store: export account: %w", err)
@@ -326,8 +346,9 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 	return out, nil
 }
 
-// EraseAccount clears the account sub as the last to change payer rows
-// and mandates and as the writer of charges, payments and mandates (the
+// EraseAccount clears the account sub as the last to change payer rows,
+// mandates and the creditor data and as the writer of charges, payments,
+// mandates and pre-notifications (the
 // one change the triggers allow on charges and payments). The audit log
 // keeps sub (Art. 6(1)(f) GDPR, AuditRetainYears); audit is true when it
 // has rows of sub. It returns how many rows changed, for the log.
@@ -339,6 +360,8 @@ func (s *Store) EraseAccount(ctx context.Context, sub string) (n int64, audit bo
 			`UPDATE mandates SET updated_by_sub = NULL WHERE updated_by_sub = ?`,
 			`UPDATE charges SET created_by_sub = NULL WHERE created_by_sub = ?`,
 			`UPDATE payments SET created_by_sub = NULL WHERE created_by_sub = ?`,
+			`UPDATE settings SET creditor_changed_by_sub = NULL WHERE creditor_changed_by_sub = ?`,
+			`UPDATE prenotices SET created_by_sub = NULL WHERE created_by_sub = ?`,
 		} {
 			c, err := count(tx.ExecContext(ctx, q, sub))
 			if err != nil {
@@ -351,4 +374,22 @@ func (s *Store) EraseAccount(ctx context.Context, sub string) (n int64, audit bo
 		return err
 	})
 	return n, audit, err
+}
+
+func prenoticesWrittenBy(ctx context.Context, q querier, sub string) ([]PrenoticeAccountExport, error) {
+	rows, err := q.QueryContext(ctx, `SELECT m.reference, p.due_on, p.amount_cents, p.source, p.created_at
+		FROM prenotices p JOIN mandates m ON m.id = p.mandate_id WHERE p.created_by_sub = ? ORDER BY p.created_at, p.rowid`, sub)
+	if err != nil {
+		return nil, fmt.Errorf("store: export account prenotices: %w", err)
+	}
+	defer rows.Close()
+	out := []PrenoticeAccountExport{}
+	for rows.Next() {
+		var e PrenoticeAccountExport
+		if err := rows.Scan(&e.Reference, &e.DueOn, &e.AmountCents, &e.Source, &e.CreatedAt); err != nil {
+			return nil, fmt.Errorf("store: export account prenotices: %w", err)
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
 }

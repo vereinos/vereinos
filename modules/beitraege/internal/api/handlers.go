@@ -63,8 +63,46 @@ func memberFilter(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return "", false
 }
 
+// getSettings is GET /api/settings: the settings and the creditor data
+// with the IBAN masked (null before PUT /api/settings/creditor).
 func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *session.Session) {
-	out, err := s.Store.Settings(r.Context())
+	set, err := s.Store.Settings(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	cred, err := s.Store.Creditor(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		store.Settings
+		Creditor *store.CreditorView `json:"creditor"`
+	}{set, cred})
+}
+
+// putCreditor is PUT /api/settings/creditor {name, address, creditor_id,
+// iban}, every field required.
+func (s *server) putCreditor(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	if !s.keyFor(w, r, store.KeyForIBAN) {
+		return
+	}
+	var in struct {
+		Name       *string `json:"name"`
+		Address    *string `json:"address"`
+		CreditorID *string `json:"creditor_id"`
+		IBAN       *string `json:"iban"`
+	}
+	if err := decode(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if in.Name == nil || in.Address == nil || in.CreditorID == nil || in.IBAN == nil {
+		s.fail(w, r, store.ErrInvalid)
+		return
+	}
+	out, err := s.Store.PutCreditor(r.Context(), store.Creditor{Name: *in.Name, Address: *in.Address, CreditorID: *in.CreditorID, IBAN: *in.IBAN}, sess.Sub)
 	if err != nil {
 		s.fail(w, r, err)
 		return

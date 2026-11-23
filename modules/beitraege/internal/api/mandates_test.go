@@ -76,6 +76,25 @@ func mandateRoleCases() []roleCase {
 		{"DELETE", "/api/mandates/{id}", func(e *env, admin *http.Cookie) (string, any) {
 			return "/api/mandates/" + created(e, admin).ID, nil
 		}, 204},
+		{"PUT", "/api/settings/creditor", func(e *env, admin *http.Cookie) (string, any) {
+			return "/api/settings/creditor", creditorBody(creditorDE)
+		}, 200},
+		{"PATCH", "/api/mandates/{id}", func(e *env, admin *http.Cookie) (string, any) {
+			return "/api/mandates/" + created(e, admin).ID, map[string]any{"holder_name": "Neu"}
+		}, 200},
+		{"POST", "/api/mandates/{id}/revoke", func(e *env, admin *http.Cookie) (string, any) {
+			return "/api/mandates/" + created(e, admin).ID + "/revoke", map[string]any{"on": "2026-02-01"}
+		}, 200},
+		{"POST", "/api/mandates/{id}/form", func(e *env, admin *http.Cookie) (string, any) {
+			e.setCreditor(admin)
+			return "/api/mandates/" + created(e, admin).ID + "/form", map[string]any{"lang": "de"}
+		}, 200},
+		{"GET", "/api/mandates/{id}/prenotices", func(e *env, admin *http.Cookie) (string, any) {
+			return "/api/mandates/" + created(e, admin).ID + "/prenotices", nil
+		}, 200},
+		{"POST", "/api/mandates/{id}/holder-report", func(e *env, admin *http.Cookie) (string, any) {
+			return "/api/mandates/" + created(e, admin).ID + "/holder-report", map[string]any{"lang": "en"}
+		}, 200},
 	}
 }
 
@@ -494,9 +513,16 @@ func TestMandateErase(t *testing.T) {
 					t.Errorf("Ben keeps the mandate of Anna: %+v", p)
 				}
 			}
+			// What mandate_holds keeps shows in the export: reference and
+			// last four, nothing of the account holder.
 			after, body := e.memberExport(tc.member)
-			if len(after.Mandates) != 0 || after.Payer != nil {
+			if after.Payer != nil || (len(after.Mandates) != 0) != (tc.retained == "[mandates]") {
 				t.Errorf("export after erase %s", body)
+			}
+			for _, m := range after.Mandates {
+				if !m.Held || m.PaysThrough || m.AccountHolder != nil || !strings.HasPrefix(m.IBAN, "••••") {
+					t.Errorf("held mandate in export %+v", m)
+				}
 			}
 		})
 	}
