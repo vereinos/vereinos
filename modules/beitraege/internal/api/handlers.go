@@ -63,8 +63,9 @@ func memberFilter(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return "", false
 }
 
-// getSettings is GET /api/settings: the settings and the creditor data
-// with the IBAN masked (null before PUT /api/settings/creditor).
+// getSettings is GET /api/settings: the settings, the creditor data
+// with the IBAN masked (null before PUT /api/settings/creditor) and the
+// restore marker with its confirmation.
 func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *session.Session) {
 	set, err := s.Store.Settings(r.Context())
 	if err != nil {
@@ -76,10 +77,16 @@ func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *session.
 		s.fail(w, r, err)
 		return
 	}
+	restore, err := s.Store.Restore(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, struct {
 		store.Settings
 		Creditor *store.CreditorView `json:"creditor"`
-	}{set, cred})
+		Restore  store.RestoreStatus `json:"restore"`
+	}{set, cred, restore})
 }
 
 // putCreditor is PUT /api/settings/creditor {name, address, creditor_id,

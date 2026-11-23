@@ -25,6 +25,12 @@ type MemberExport struct {
 	// Mandates are those the member's fees are collected through and
 	// those the member holds the account of.
 	Mandates []MandateExport `json:"mandates"`
+	// CollectionItems are the shares of the member's charges in
+	// collections.
+	CollectionItems []CollectionItemExport `json:"collection_items"`
+	// CollectionItemsAsHolder are the debits of the account of mandates
+	// the member holds, while the mandate still names them.
+	CollectionItemsAsHolder []CollectionHolderItemExport `json:"collection_items_as_holder"`
 }
 
 // ChargeExport is a charge in an export, without the member and without
@@ -116,6 +122,9 @@ type AccountExport struct {
 	CreditorChanged bool `json:"creditor_changed"`
 	// PrenoticesCreated are the pre-notifications the account printed.
 	PrenoticesCreated []PrenoticeAccountExport `json:"prenotices_created"`
+	// CollectionsWritten are the collections the account created or last
+	// changed the state of.
+	CollectionsWritten []CollectionAccountExport `json:"collections_written"`
 }
 
 // PrenoticeAccountExport is a pre-notification an account wrote.
@@ -185,6 +194,12 @@ func (s *Store) ExportMember(ctx context.Context, member string) (MemberExport, 
 	if out.Mandates, err = s.mandatesOfMember(ctx, member); err != nil {
 		return MemberExport{}, err
 	}
+	if out.CollectionItems, err = collectionItemsOfMember(ctx, s.db, member); err != nil {
+		return MemberExport{}, err
+	}
+	if out.CollectionItemsAsHolder, err = collectionItemsOfHolder(ctx, s.db, member); err != nil {
+		return MemberExport{}, err
+	}
 	return out, nil
 }
 
@@ -204,6 +219,9 @@ type Erased struct {
 	// mandate_holds remembers.
 	MandatesDeleted, MandatesRevoked int
 	MandatesKept                     bool
+	// CollectionsKept is true when collection items keep data of the
+	// member (receipts, Art. 17(3)(b) GDPR).
+	CollectionsKept bool
 }
 
 // Retained are the records of /vos/records whose data of the member
@@ -215,6 +233,9 @@ func (e Erased) Retained() []string {
 	}
 	if e.MandatesKept {
 		out = append(out, "mandates")
+	}
+	if e.CollectionsKept {
+		out = append(out, "collection_items")
 	}
 	slices.Sort(out)
 	return out
@@ -255,6 +276,9 @@ func (s *Store) EraseMember(ctx context.Context, member string) (Erased, error) 
 		if err := rows.Err(); err != nil {
 			return fmt.Errorf("store: erase member: %w", err)
 		}
+		if out.CollectionsKept, err = memberInCollections(ctx, tx, member); err != nil {
+			return err
+		}
 		for _, q := range []string{
 			`DELETE FROM member_reductions WHERE member = ?`,
 			`DELETE FROM payers WHERE member = ?`,
@@ -277,8 +301,9 @@ func (s *Store) EraseMember(ctx context.Context, member string) (Erased, error) 
 		// holder, or as payer of a revoked one. An active mandate the
 		// member only paid through keeps nothing of them.
 		for _, l := range linked {
-			_, err := tx.ExecContext(ctx, `INSERT INTO mandate_holds (member, mandate_id) SELECT ?, id FROM mandates
-				WHERE id = ? AND (? OR status = 'REVOKED') ON CONFLICT DO NOTHING`, member, l.id, l.holder)
+			_, err := tx.ExecContext(ctx, `INSERT INTO mandate_holds (member, mandate_id, as_holder) SELECT ?1, id, ?3 FROM mandates
+				WHERE id = ?2 AND (?3 OR status = 'REVOKED')
+				ON CONFLICT (member, mandate_id) DO UPDATE SET as_holder = max(as_holder, excluded.as_holder)`, member, l.id, l.holder)
 			if err != nil {
 				return fmt.Errorf("store: hold mandate: %w", err)
 			}
@@ -318,6 +343,9 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 	if out.PrenoticesCreated, err = prenoticesWrittenBy(ctx, s.db, sub); err != nil {
 		return AccountExport{}, err
 	}
+	if out.CollectionsWritten, err = collectionsWrittenBy(ctx, s.db, sub); err != nil {
+		return AccountExport{}, err
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT method, payer_member IS NULL FROM payers WHERE updated_by_sub = ? ORDER BY rowid`, sub)
 	if err != nil {
 		return AccountExport{}, fmt.Errorf("store: export account: %w", err)
@@ -347,8 +375,9 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 }
 
 // EraseAccount clears the account sub as the last to change payer rows,
-// mandates and the creditor data and as the writer of charges, payments,
-// mandates and pre-notifications (the
+// mandates, the creditor data and the state of collections and as the
+// writer of charges, payments, mandates, pre-notifications and
+// collections (the
 // one change the triggers allow on charges and payments). The audit log
 // keeps sub (Art. 6(1)(f) GDPR, AuditRetainYears); audit is true when it
 // has rows of sub. It returns how many rows changed, for the log.
@@ -362,6 +391,8 @@ func (s *Store) EraseAccount(ctx context.Context, sub string) (n int64, audit bo
 			`UPDATE payments SET created_by_sub = NULL WHERE created_by_sub = ?`,
 			`UPDATE settings SET creditor_changed_by_sub = NULL WHERE creditor_changed_by_sub = ?`,
 			`UPDATE prenotices SET created_by_sub = NULL WHERE created_by_sub = ?`,
+			`UPDATE collections SET created_by_sub = NULL WHERE created_by_sub = ?`,
+			`UPDATE collections SET state_by_sub = NULL WHERE state_by_sub = ?`,
 		} {
 			c, err := count(tx.ExecContext(ctx, q, sub))
 			if err != nil {

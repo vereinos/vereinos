@@ -34,8 +34,9 @@ type config struct {
 	addr, dataDir                string
 	// timezone is the IANA name of the time zone of the club.
 	timezone string
-	// dataKeyFile holds the data key of the core (sdk/datenschluessel.md).
-	dataKeyFile string
+	// dataKeyFile holds the data key of the core (sdk/datenschluessel.md),
+	// restoredAtFile the restore marker of the supervisor.
+	dataKeyFile, restoredAtFile string
 }
 
 func configFromEnv(getenv func(string) string) config {
@@ -57,7 +58,8 @@ func configFromEnv(getenv func(string) string) config {
 		dataDir:    or("BEITRAEGE_DATA", "/data"),
 		timezone:   or("VOS_TIMEZONE", store.DefaultZone),
 
-		dataKeyFile: getenv("VOS_DATA_KEY_FILE"),
+		dataKeyFile:    getenv("VOS_DATA_KEY_FILE"),
+		restoredAtFile: getenv("VOS_RESTORED_AT_FILE"),
 	}
 }
 
@@ -121,6 +123,7 @@ type purger interface {
 	PurgeCharges(ctx context.Context) (store.Purged, error)
 	ExpireMandates(ctx context.Context) (int, error)
 	PurgeMandates(ctx context.Context) (store.PurgedMandates, error)
+	PurgeCollections(ctx context.Context) (store.PurgedCollections, error)
 }
 
 // purge purges at once and at every tick until ctx ends. Only the numbers
@@ -147,6 +150,13 @@ func purge(ctx context.Context, p purger, log *slog.Logger, tick <-chan time.Tim
 			log.Error("beitraege: purging mandates failed", "err", err)
 		case m.Mandates > 0 || m.Audit > 0:
 			log.Info("beitraege: mandates purged", "mandates", m.Mandates, "audit", m.Audit)
+		}
+		c, err := p.PurgeCollections(ctx)
+		switch {
+		case err != nil && ctx.Err() == nil:
+			log.Error("beitraege: purging collections failed", "err", err)
+		case c.Collections > 0 || c.Items > 0:
+			log.Info("beitraege: collections purged", "collections", c.Collections, "items", c.Items)
 		}
 		select {
 		case <-ctx.Done():
@@ -181,7 +191,7 @@ func run(log *slog.Logger) error {
 		log.Warn("beitraege: no data key, mandates are read-only", "err", err)
 		keys = nil
 	}
-	st, err := store.Open(ctx, filepath.Join(cfg.dataDir, "beitraege.db"), store.Options{Location: loc, Keys: keys})
+	st, err := store.Open(ctx, filepath.Join(cfg.dataDir, "beitraege.db"), store.Options{Location: loc, Keys: keys, RestoredAtFile: cfg.restoredAtFile})
 	if err != nil {
 		return err
 	}
@@ -190,6 +200,9 @@ func run(log *slog.Logger) error {
 		log.Error("beitraege: the data key differs from the one the IBANs were sealed with; restore core.key from the backup of the core", "key_state", ks.String())
 	} else {
 		log.Info("beitraege: data key", "key_state", ks.String())
+	}
+	if cfg.restoredAtFile == "" {
+		log.Warn("beitraege: VOS_RESTORED_AT_FILE missing, a restore of the data does not lock collections")
 	}
 
 	client := coreClient()

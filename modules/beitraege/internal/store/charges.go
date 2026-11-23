@@ -446,7 +446,8 @@ func cancellation(c Charge, sub string) Charge {
 		DueOn: c.DueOn, BaseCents: c.BaseCents, Reduction: c.Reduction, AmountCents: -c.AmountCents, CancelsChargeID: &id, CreatedBySub: &sub}
 }
 
-// CancelCharge writes the cancellation of the charge id by sub.
+// CancelCharge writes the cancellation of the charge id by sub; not while
+// it is in a collection CREATED or SUBMITTED (ErrChargeInCollection).
 func (s *Store) CancelCharge(ctx context.Context, id, sub string) (Charge, error) {
 	var out Charge
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
@@ -458,6 +459,9 @@ func (s *Store) CancelCharge(ctx context.Context, id, sub string) (Charge, error
 			return ErrIsCancellation
 		case c.Cancelled:
 			return ErrAlreadyCancelled
+		}
+		if err := checkNotInCollection(ctx, tx, c.ID); err != nil {
+			return err
 		}
 		out = cancellation(c, sub)
 		return s.insertCharge(ctx, tx, &out, s.now())
@@ -474,7 +478,8 @@ type Correction struct {
 // CorrectCharge cancels the charge id and writes a new one with the next
 // revision, amount and dueOn (nil: the old one), in one transaction, by
 // sub. Only the highest revision not cancelled can be corrected
-// (ErrNotLatest), and not that of a held member (ErrMemberHeld). The new
+// (ErrNotLatest), not that of a held member (ErrMemberHeld) and not one
+// in a collection CREATED or SUBMITTED (ErrChargeInCollection). The new
 // charge has amount as base and no reduction: it is set by hand.
 func (s *Store) CorrectCharge(ctx context.Context, id string, amount int64, dueOn *string, sub string) (Correction, error) {
 	if amount < 0 || amount > MaxAmountCents {
@@ -493,6 +498,9 @@ func (s *Store) CorrectCharge(ctx context.Context, id string, amount int64, dueO
 		}
 		if c.CancelsChargeID != nil {
 			return ErrIsCancellation
+		}
+		if err := checkNotInCollection(ctx, tx, c.ID); err != nil {
+			return err
 		}
 		held, err := exists(ctx, tx, `SELECT 1 FROM member_holds WHERE member = ?`, c.Member)
 		if err != nil {

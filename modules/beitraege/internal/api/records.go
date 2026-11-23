@@ -122,6 +122,14 @@ var (
 		De: "Art. 6 Abs. 1 lit. c DSGVO mit § 147 AO (Aufbewahrung von Buchungsbelegen)",
 		En: "Art. 6(1)(c) GDPR with § 147 AO (keeping accounting receipts)",
 	}
+	// retainCollections states store.RetainUntil of the day of
+	// collection.
+	retainCollections = i18n{
+		De: fmt.Sprintf("Bis zum 31.12. des Jahres, das %d Jahre nach dem Ausführungsdatum liegt, auch nach Löschung eines Mitglieds oder Kontoinhabers "+
+			"(Art. 17 Abs. 3 lit. b DSGVO); die Datenbank verhindert jede Änderung (außer am Zustand) und ein früheres Löschen. Löscht der Kern ein Konto, werden seine Kennungen geleert", store.RetainYears),
+		En: fmt.Sprintf("Until December 31st of the year %d years after the day of collection, also after the erasure of a member or account holder "+
+			"(Art. 17(3)(b) GDPR); the database refuses any change (but to the state) and an earlier deletion. If the core erases an account, its identifiers are cleared", store.RetainYears),
+	}
 	// retainReceipts states the rule of store.RetainUntil; the number of
 	// years comes from store.RetainYears (Prüfpunkt R6).
 	retainReceipts = i18n{
@@ -190,8 +198,8 @@ var processing = []record{
 			En: "Art. 6(1)(b) GDPR for members (membership, fee rules); Art. 6(1)(f) GDPR for account holders without membership (legitimate interest in collecting the fee they pay for a member)",
 		},
 		Categories: i18n{
-			De: "Mandatsreferenz (ohne Namen), Name des Kontoinhabers, Pseudonym des Kontoinhabers, wenn er Mitglied ist, IBAN verschlüsselt, Pseudonym der IBAN (HMAC) zum Erkennen doppelter IBANs, Land, Prüfziffer und letzte vier Zeichen der IBAN, Datum der Unterschrift, Status, letzter Einzug, Ende; nach einer Kontoänderung die alte IBAN verschlüsselt bis zum nächsten Einzug, das Datum der Änderung und ob sie noch zu melden ist, nach einem Wechsel der Gläubiger-ID die alte ID; die Mitglieder, die darüber zahlen (über payers); bei vom Kern gelöschten Mitgliedern, deren Daten im Mandat bleiben, deren Pseudonym (mandate_holds)",
-			En: "Mandate reference (without names), name of the account holder, pseudonym of the account holder if a member, the IBAN encrypted, a pseudonym of the IBAN (HMAC) to notice the same IBAN twice, country, check digits and last four characters of the IBAN, day signed, status, last collection, end; after a change of account the old IBAN encrypted until the next collection, the day of the change and whether it is still to be reported, after a new creditor identifier the old one; the members paying through it (through payers); for members erased by the core whose data stays in the mandate, their pseudonym (mandate_holds)",
+			De: "Mandatsreferenz (ohne Namen), Name des Kontoinhabers, Pseudonym des Kontoinhabers, wenn er Mitglied ist, IBAN verschlüsselt, Pseudonym der IBAN (HMAC) zum Erkennen doppelter IBANs, Land, Prüfziffer und letzte vier Zeichen der IBAN, Datum der Unterschrift, Status, letzter Einzug, Ende; nach einer Kontoänderung die alte IBAN verschlüsselt bis zum nächsten Einzug, das Datum der Änderung und ob sie noch zu melden ist, nach einem Wechsel der Gläubiger-ID die alte ID; die Mitglieder, die darüber zahlen (über payers); bei vom Kern gelöschten Mitgliedern, deren Daten im Mandat bleiben, deren Pseudonym und ob sie Kontoinhaber waren (mandate_holds)",
+			En: "Mandate reference (without names), name of the account holder, pseudonym of the account holder if a member, the IBAN encrypted, a pseudonym of the IBAN (HMAC) to notice the same IBAN twice, country, check digits and last four characters of the IBAN, day signed, status, last collection, end; after a change of account the old IBAN encrypted until the next collection, the day of the change and whether it is still to be reported, after a new creditor identifier the old one; the members paying through it (through payers); for members erased by the core whose data stays in the mandate, their pseudonym and whether they held the account (mandate_holds)",
 		},
 	},
 	{
@@ -249,12 +257,12 @@ var processing = []record{
 		ID: "audit", Storage: "audit", Subjects: accounts, LegalBasis: legitimateInterest, Recipients: treasurers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Prüfprotokoll: wer wann die volle IBAN eines Mandats angezeigt oder gedruckt (Mandatsformular, Auskunft) und wer Mandate angelegt, zugeordnet, geändert, widerrufen, beendet oder gelöscht und wer die Gläubiger-Daten geändert hat (Kassenprüfung); Verfall durch das Modul",
-			En: "Audit log: who showed or printed the full IBAN of a mandate (mandate form, report) and when, who created, assigned, changed, revoked, ended or deleted mandates and who changed the creditor data (audit of the books); expiry by the module",
+			De: "Prüfprotokoll: wer wann die volle IBAN eines Mandats angezeigt oder gedruckt (Mandatsformular, Auskunft) und wer Mandate angelegt, zugeordnet, geändert, widerrufen, beendet oder gelöscht und wer die Gläubiger-Daten geändert hat; wer Einzugsläufe angelegt, ihren Zustand geändert, ihre Datei heruntergeladen, eine Gläubiger-Änderung oder die Prüfung nach einer Wiederherstellung bestätigt hat (Kassenprüfung); Verfall durch das Modul",
+			En: "Audit log: who showed or printed the full IBAN of a mandate (mandate form, report) and when, who created, assigned, changed, revoked, ended or deleted mandates and who changed the creditor data; who created collections, changed their state, downloaded their file, confirmed a change of the creditor data or the check after a restore (audit of the books); expiry by the module",
 		},
 		Categories: i18n{
-			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Mandats, Art der Änderung; keine IBAN, keine Namen",
-			En: "Time, pseudonymous identifier of the account (sub), action, identifier of the mandate, kind of change; no IBAN, no names",
+			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Mandats oder Laufs, Art der Änderung; keine IBAN, keine Namen, keine Beträge",
+			En: "Time, pseudonymous identifier of the account (sub), action, identifier of the mandate or collection, kind of change; no IBAN, no names, no amounts",
 		},
 		Retention: i18n{
 			De: fmt.Sprintf("%d Jahre nach dem Eintrag; die Datenbank verhindert jede Änderung und ein früheres Löschen. Löscht der Kern das Konto, bleibt sub bis dahin (berechtigtes Interesse an der Kassenprüfung, Prüfpunkt R7)", store.AuditRetainYears),
@@ -299,6 +307,66 @@ var processing = []record{
 		Categories: i18n{
 			De: "Sollposten (und damit Pseudonym des Mitglieds), Betrag, Zahltag, Zahlweg, Notiz (höchstens 200 Zeichen), pseudonyme Kennung des Kontos, das die Zahlung erfasst hat (created_by_sub), Zeitpunkt",
 			En: "Charge (and so the pseudonym of the member), amount, day paid, method, note (at most 200 characters), pseudonymous identifier of the account that entered it (created_by_sub), time",
+		},
+	},
+	{
+		ID: "collections", Storage: "collections", LegalBasis: receipts, Retention: retainCollections,
+		Recipients: treasurers, RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		Purpose: i18n{
+			De: "Einzugslauf per SEPA-Lastschrift: Beleg, wann wie viele Lastschriften mit welcher Summe eingezogen wurden, und Abgleich der Datei mit der Upload-Bestätigung der Bank",
+			En: "Collection by SEPA direct debit: receipt of when how many direct debits with what sum were collected, and matching the file with the upload confirmation of the bank",
+		},
+		Subjects: i18n{
+			De: "Konten, die Läufe anlegen oder ihren Zustand ändern (Kassenwartin, Kassenwart)",
+			En: "Accounts that create collections or change their state (treasurer)",
+		},
+		Categories: i18n{
+			De: "Ausführungsdatum, Anzahl, Summe, letzte vier Zeichen des Vereinskontos, Nachrichten-Kennung (MsgId), SHA-256 der Datei, Zustand, pseudonyme Kennungen der Konten, die den Lauf angelegt (created_by_sub) und seinen Zustand zuletzt geändert haben (state_by_sub), Zeitpunkte; nie die Datei selbst",
+			En: "Day of collection, count, sum, last four characters of the account of the club, message ID (MsgId), SHA-256 of the file, state, pseudonymous identifiers of the accounts that created the collection (created_by_sub) and last changed its state (state_by_sub), times; never the file itself",
+		},
+	},
+	{
+		ID: "collection_items", Storage: "collection_items", LegalBasis: receipts, Retention: retainCollections,
+		Recipients: collectors, RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		Purpose: i18n{
+			De: "Einzugsposten: Beleg, welche Sollposten über welches Mandat in einem Lauf eingezogen wurden, und Abgleich mit dem Kontoauszug",
+			En: "Collection items: receipt of which charges were collected through which mandate in a collection, and matching with the bank statement",
+		},
+		Subjects: i18n{
+			De: "Mitglieder, deren Beiträge eingezogen werden; Kontoinhaber, auch ohne Mitgliedschaft (etwa Eltern)",
+			En: "Members whose fees are collected; account holders, also without membership (such as parents)",
+		},
+		Categories: i18n{
+			De: "Mandat und Kopie der Mandatsreferenz, Kopie des Namens des Kontoinhabers, letzte vier Zeichen der IBAN, Betrag, End-to-End-Kennung, ob eine neue IBAN oder Gläubiger-ID gemeldet wurde (alte Gläubiger-ID, nie eine IBAN), die eingezogenen Sollposten mit Betrag (collection_item_charges)",
+			En: "Mandate and copy of the mandate reference, copy of the name of the account holder, last four characters of the IBAN, amount, end-to-end ID, whether a new IBAN or creditor identifier was reported (old creditor identifier, never an IBAN), the charges collected with their amount (collection_item_charges)",
+		},
+	},
+	{
+		ID: "collection_file", Storage: "memory", Subjects: i18n{
+			De: "Kontoinhaber der Mandate eines Laufs, auch ohne Mitgliedschaft",
+			En: "Account holders of the mandates of a collection, also without membership",
+		},
+		LegalBasis: i18n{
+			De: "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft, Beitragsordnung); für Kontoinhaber ohne Mitgliedschaft lit. f",
+			En: "Art. 6(1)(b) GDPR (membership, fee rules); for account holders without membership (f)",
+		},
+		RetentionDays: days(0),
+		Recipients: i18n{
+			De: "Das Konto mit beitraege.einziehen, das die Datei herunterlädt; die Bank des Vereins, bei der die Kassenwartin sie einreicht",
+			En: "The account with beitraege.einziehen that downloads the file; the bank of the club the treasurer submits it to",
+		},
+		RecipientCategories: []string{"internal", "third_party"}, ThirdCountryTransfers: []struct{}{},
+		Purpose: i18n{
+			De: "Lastschriftdatei (pain.008) für die Bank: wird bei jedem Download neu erzeugt und gegen den gespeicherten SHA-256 geprüft",
+			En: "Direct debit file (pain.008) for the bank: written anew at every download and checked against the stored SHA-256",
+		},
+		Categories: i18n{
+			De: "Name und volle IBAN des Kontoinhabers, Mandatsreferenz, Datum der Unterschrift, Betrag, Verwendungszweck (Jahre und Referenz, ohne Namen der Mitglieder), Gläubiger-Daten",
+			En: "Name and full IBAN of the account holder, mandate reference, day signed, amount, remittance text (years and reference, without names of members), creditor data",
+		},
+		Retention: i18n{
+			De: "Nur im Arbeitsspeicher und nur während des Downloads; die Datei wird nie gespeichert und nie protokolliert (jeder Download steht als FILE_DOWNLOADED im Prüfprotokoll)",
+			En: "In memory only, and only during the download; the file is never stored and never logged (every download is in the audit log as FILE_DOWNLOADED)",
 		},
 	},
 	{

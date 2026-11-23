@@ -104,6 +104,9 @@ type Options struct {
 	// Keys come from the data key of the core (VOS_DATA_KEY_FILE); nil
 	// when it is missing or invalid (KeyUnavailable).
 	Keys *crypt.Keys
+	// RestoredAtFile is the restore marker of the supervisor
+	// (VOS_RESTORED_AT_FILE); "" when there is none (development).
+	RestoredAtFile string
 }
 
 // Store is the database of the module.
@@ -113,6 +116,8 @@ type Store struct {
 	now   func() time.Time
 	loc   *time.Location
 	keys  *crypt.Keys
+	// restoredAtFile is read at every request it guards (restore.go).
+	restoredAtFile string
 	// keyState is a KeyState; it only ever moves to KeyChanged after the
 	// start.
 	keyState atomic.Int32
@@ -141,7 +146,7 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	s := &Store{db: db, newID: opts.NewID, now: opts.Now, loc: loc, keys: opts.Keys}
+	s := &Store{db: db, newID: opts.NewID, now: opts.Now, loc: loc, keys: opts.Keys, restoredAtFile: opts.RestoredAtFile}
 	if s.newID == nil {
 		s.newID = NewUUID
 	}

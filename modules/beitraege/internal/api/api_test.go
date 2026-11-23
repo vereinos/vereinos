@@ -78,7 +78,7 @@ func roleCases() []roleCase {
 			mustStatus(e.t, e.do(admin, "PUT", "/api/payers/"+cleo, map[string]any{"method": "DEBIT"}), 200)
 			return "/api/payers/" + cleo, nil
 		}, 204},
-	}, append(append(append(chargeRoleCases(), historyRoleCases()...), mandateRoleCases()...), setupRoleCases()...)...)
+	}, append(append(append(append(chargeRoleCases(), historyRoleCases()...), mandateRoleCases()...), setupRoleCases()...), collectionRoleCases()...)...)
 }
 
 // TestRoles goes over every route of /api: 401 without a session, 403
@@ -106,6 +106,8 @@ func TestRoles(t *testing.T) {
 			case strings.HasPrefix(tc.pattern, "/api/settings") && tc.method == "PUT", tc.pattern == "/api/setup":
 				need = RightSetup
 			case strings.HasPrefix(tc.pattern, "/api/mandates") && tc.method != "GET":
+				need = RightCollect
+			case strings.HasPrefix(tc.pattern, "/api/collections") && (tc.method != "GET" || strings.HasSuffix(tc.pattern, "/preview")):
 				need = RightCollect
 			case tc.method != "GET":
 				need = RightManage
@@ -152,7 +154,8 @@ func TestSettings(t *testing.T) {
 	admin := e.signIn("sub-admin", allRights...)
 	w := e.do(admin, "GET", "/api/settings", nil)
 	mustStatus(t, w, http.StatusOK)
-	if got := strings.TrimSpace(w.Body.String()); got != `{"proration":"MONTHS","lead_days":2,"prenotice_days":14,"mandate_prefix":null,"creditor":null}` {
+	if got := strings.TrimSpace(w.Body.String()); got != `{"proration":"MONTHS","lead_days":2,"prenotice_days":14,"mandate_prefix":null,"creditor":null,`+
+		`"restore":{"restored_at":null,"acknowledged_at":null,"locked":false}}` {
 		t.Fatalf("defaults %s", got)
 	}
 	good := map[string]any{"proration": "NEXT", "lead_days": 5, "prenotice_days": 30, "mandate_prefix": "VFL"}
