@@ -70,12 +70,18 @@ type env struct {
 	logs    *logBuffer
 }
 
-func newEnv(t *testing.T) *env {
+// newEnv starts the module against a fake core; opts (at most one) go
+// to the store, e.g. a clock.
+func newEnv(t *testing.T, opts ...store.Options) *env {
 	t.Helper()
+	var o store.Options
+	if len(opts) > 0 {
+		o = opts[0]
+	}
 	core := fakecore.New(t, issuer, moduleID, secret)
 	core.SetFeeTypes(feeA, feeB)
 	core.SetMembers(2, anna, ben, cleo, dora)
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "beitraege.db"), store.Options{})
+	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "beitraege.db"), o)
 	if err != nil {
 		t.Fatal(err)
 	}

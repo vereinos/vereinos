@@ -78,7 +78,7 @@ func roleCases() []roleCase {
 			mustStatus(e.t, e.do(admin, "PUT", "/api/payers/"+cleo, map[string]any{"method": "DEBIT"}), 200)
 			return "/api/payers/" + cleo, nil
 		}, 204},
-	}, chargeRoleCases()...)
+	}, append(chargeRoleCases(), historyRoleCases()...)...)
 }
 
 // TestRoles goes over every route of /api: 401 without a session, 403

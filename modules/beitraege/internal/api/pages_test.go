@@ -18,7 +18,7 @@ func TestMe(t *testing.T) {
 	w := e.do(e.signIn("sub-reader", RightRead), "GET", "/api/me", nil)
 	mustStatus(t, w, http.StatusOK)
 	got := decodeBody[map[string]any](t, w)
-	if len(got) != 2 || got["coreUrl"] != issuer || !slices.Equal(toStrings(got["rights"]), []string{RightRead}) {
+	if len(got) != 3 || got["coreUrl"] != issuer || got["today"] == nil || !slices.Equal(toStrings(got["rights"]), []string{RightRead}) {
 		t.Fatalf("%v", got)
 	}
 	if strings.Contains(w.Body.String(), "sub-reader") || strings.Contains(w.Body.String(), "Kassenwartin") {

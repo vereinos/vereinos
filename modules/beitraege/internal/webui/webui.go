@@ -55,6 +55,9 @@ func Handler(csp string) http.Handler {
 // on the shell, by name or as an app route.
 func New(files fs.FS, csp string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The address of a page holds pseudonyms (/item?member=…): they
+		// never leave the origin as a referrer.
+		w.Header().Set("Referrer-Policy", "same-origin")
 		urlPath := path.Clean("/" + r.URL.Path)
 		name := strings.TrimPrefix(urlPath, "/")
 		if (r.Method != http.MethodGet && r.Method != http.MethodHead) || reserved(urlPath) || hidden(name) {
