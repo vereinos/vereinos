@@ -421,3 +421,31 @@ func TestUILinksCatchBrokenTargets(t *testing.T) {
 		t.Errorf("helpHref with section not found: %v", links)
 	}
 }
+
+// Pages for whoever sets up use the words of the interface: no internal
+// names, no English messages quoted in the German text; commands stay.
+func TestWording(t *testing.T) {
+	for _, tc := range []struct {
+		file          string
+		without, with []string
+	}{
+		{"de/backup.md", []string{"Supervisor", "Journal"}, []string{"journalctl", "Modulverwaltung", "Protokoll"}},
+		{"de/backup-ausser-haus.md", []string{"the connection works"}, []string{"--password-stdin --replace"}},
+		{"en/backup-ausser-haus.md", []string{`"the connection works"`}, []string{"--password-stdin --replace"}},
+	} {
+		b, err := content.ReadFile(tc.file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range tc.without {
+			if strings.Contains(string(b), s) {
+				t.Errorf("%s contains %q", tc.file, s)
+			}
+		}
+		for _, s := range tc.with {
+			if !strings.Contains(string(b), s) {
+				t.Errorf("%s lacks %q", tc.file, s)
+			}
+		}
+	}
+}

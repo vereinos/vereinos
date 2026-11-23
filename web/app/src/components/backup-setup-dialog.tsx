@@ -38,10 +38,12 @@ type Install = { state: 'idle' } | { state: 'waiting' } | { state: 'done' } | { 
  * until the server took the public key. The identity lives only in the
  * state of this component: closing the dialog drops it, nothing is stored
  * in the browser, and nothing is sent before "Enter". "Later" is on every
- * step; while an identity is shown that was neither saved, printed nor
- * confirmed, it asks first. onLater closes it, onNotNow is "Not now" of
- * the first step, onDone tells that the key is in place or the state of
- * the page is to be loaded again.
+ * step; while there is an identity whose last four characters were not
+ * confirmed, it asks first: saving or printing alone may have failed
+ * unnoticed, only the typed characters prove the identity was kept.
+ * onLater closes it, onNotNow is "Not now" of the first step, onDone
+ * tells that the key is in place or the state of the page is to be
+ * loaded again.
  */
 export function BackupSetupDialog({
   open,
@@ -274,10 +276,7 @@ export function BackupSetupDialog({
                 <Button
                   variant="outline"
                   className={wrapButtonClass}
-                  onClick={() => {
-                    downloadIdentity(pair, window.location.host);
-                    setKept(true);
-                  }}
+                  onClick={() => downloadIdentity(pair, window.location.host)}
                 >
                   <Download aria-hidden="true" />
                   {t('backup.setup.key.save')}
@@ -285,15 +284,15 @@ export function BackupSetupDialog({
                 <Button
                   variant="outline"
                   className={wrapButtonClass}
-                  onClick={() => {
-                    window.print();
-                    setKept(true);
-                  }}
+                  onClick={() => window.print()}
                 >
                   <Printer aria-hidden="true" />
                   {t('backup.setup.key.print')}
                 </Button>
               </div>
+              <p className="text-body-medium text-on-surface-variant" data-backup-key-next="">
+                {t('backup.setup.key.next')}
+              </p>
               <div className="flex flex-wrap justify-end gap-2">
                 {laterButton}
                 <Button className={wrapButtonClass} onClick={() => setStep('confirm')}>

@@ -221,8 +221,13 @@ func TestPush(t *testing.T) {
 	if err != nil || res.Uploaded != 0 {
 		t.Fatalf("second run %+v %v", res, err)
 	}
-	if ops := f.TakeOps(); !slices.Equal(ops, []string{"PROPFIND "}) {
-		t.Errorf("second run did %q", ops)
+	// The second run only lists and compares the checksum files.
+	seq = []string{"PROPFIND "}
+	for _, n := range order {
+		seq = append(seq, "GET "+n+backup.SumSuffix)
+	}
+	if ops := f.TakeOps(); !slices.Equal(ops, seq) {
+		t.Errorf("second run did %q, want %q", ops, seq)
 	}
 
 	// A checksum file missing on the target goes up alone.
@@ -230,7 +235,7 @@ func TestPush(t *testing.T) {
 	if _, err := Push(context.Background(), c, []string{core, mods}, 30, now, discard()); err != nil {
 		t.Fatal(err)
 	}
-	if ops := f.TakeOps(); len(ops) != 4 || ops[1] != "PUT "+want[1]+backup.SumSuffix+UploadSuffix {
+	if ops := f.TakeOps(); len(ops) != 6 || ops[3] != "PUT "+want[1]+backup.SumSuffix+UploadSuffix {
 		t.Errorf("missing checksum file: %q", ops)
 	}
 }
@@ -456,11 +461,18 @@ func TestRotation(t *testing.T) {
 // and the copy off-site stays as it was.
 func TestRemoteConflict(t *testing.T) {
 	for _, tc := range []struct {
-		name string
-		file func(n string) string
+		name    string
+		file    func(n string) string
+		content func(old []byte) []byte
+		ops     func(n string) []string
 	}{
-		{"archive", func(n string) string { return n }},
-		{"checksum file", func(n string) string { return n + backup.SumSuffix }},
+		{"archive", func(n string) string { return n }, func([]byte) []byte { return []byte("garbage of another size") },
+			func(string) []string { return []string{"PROPFIND "} }},
+		{"checksum file", func(n string) string { return n + backup.SumSuffix }, func([]byte) []byte { return []byte("garbage of another size") },
+			func(string) []string { return []string{"PROPFIND "} }},
+		// Same size, other content: only the GET of the checksum file.
+		{"checksum file of the same size", func(n string) string { return n + backup.SumSuffix }, func(old []byte) []byte { return bytes.Repeat([]byte("f"), len(old)) },
+			func(n string) []string { return []string{"PROPFIND ", "GET " + n + backup.SumSuffix} }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := offsitetest.New(t)
@@ -474,7 +486,12 @@ func TestRemoteConflict(t *testing.T) {
 			for _, n := range f.Names() {
 				before[n], _ = f.File(n)
 			}
-			if err := os.WriteFile(filepath.Join(dir, tc.file(sent)), []byte("garbage of another size"), 0o600); err != nil {
+			changed := filepath.Join(dir, tc.file(sent))
+			orig, err := os.ReadFile(changed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(changed, tc.content(orig), 0o600); err != nil {
 				t.Fatal(err)
 			}
 			writeBackup(t, dir, "core", now.Add(-time.Hour), false)
@@ -483,8 +500,8 @@ func TestRemoteConflict(t *testing.T) {
 			if CodeOf(err) != CodeRemoteConflict || res.Uploaded != 0 {
 				t.Fatalf("result %+v, err %v", res, err)
 			}
-			if ops := f.TakeOps(); !slices.Equal(ops, []string{"PROPFIND "}) {
-				t.Errorf("operations %q, want only the listing", ops)
+			if ops, want := f.TakeOps(), tc.ops(sent); !slices.Equal(ops, want) {
+				t.Errorf("operations %q, want %q", ops, want)
 			}
 			if got := f.Names(); len(got) != len(before) {
 				t.Errorf("target %v", got)
@@ -496,6 +513,21 @@ func TestRemoteConflict(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("get reads at most max", func(t *testing.T) {
+		f := offsitetest.New(t)
+		f.Put("small", "1234")
+		c := client(t, f)
+		if got, err := c.Get(context.Background(), "small", 4); err != nil || string(got) != "1234" {
+			t.Fatalf("%q %v", got, err)
+		}
+		if _, err := c.Get(context.Background(), "small", 3); CodeOf(err) != CodeServer {
+			t.Errorf("too long: %v", err)
+		}
+		if _, err := c.Get(context.Background(), "missing", 3); CodeOf(err) != CodeNotFound {
+			t.Errorf("missing: %v", err)
+		}
+	})
 
 	t.Run("move never replaces", func(t *testing.T) {
 		f := offsitetest.New(t)

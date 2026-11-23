@@ -68,3 +68,8 @@ SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
 # Journal (stdout) and DNS; no netlink, no raw sockets.
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# No link-local (cloud metadata) or multicast. Loopback stays open for the
+# local resolver (systemd-resolved on 127.0.0.53, unbound or dnsmasq on
+# 127.0.0.1/::1); vos-core refuses loopback, link-local and multicast for
+# its HTTPS connections at connect time. Private networks stay reachable.
+IPAddressDeny=link-local multicast

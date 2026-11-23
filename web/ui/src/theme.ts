@@ -4,6 +4,7 @@ import {
   Hct,
   hexFromArgb,
   SchemeTonalSpot,
+  TonalPalette,
 } from '@material/material-color-utilities';
 
 export type ThemeMode = 'light' | 'dark';
@@ -25,7 +26,13 @@ export const SEED_SUGGESTIONS = [
   { id: 'petrol', hex: '#00687a' },
 ] as const;
 
-/** M3 colour roles, exposed as --md-sys-color-<role>. */
+/**
+ * Amber for warnings: M3 has no such role, and a warning must look the same
+ * whatever the club colour, like error. Tone 40 in light, 80 in dark mode.
+ */
+const WARNING_PALETTE = TonalPalette.fromHueAndChroma(70, 60);
+
+/** M3 colour roles, exposed as --md-sys-color-<role>; warning is our own. */
 export const COLOR_ROLES = {
   primary: (s) => s.primary,
   'on-primary': (s) => s.onPrimary,
@@ -43,6 +50,7 @@ export const COLOR_ROLES = {
   'on-error': (s) => s.onError,
   'error-container': (s) => s.errorContainer,
   'on-error-container': (s) => s.onErrorContainer,
+  warning: (s) => WARNING_PALETTE.tone(s.isDark ? 80 : 40),
   background: (s) => s.background,
   'on-background': (s) => s.onBackground,
   surface: (s) => s.surface,

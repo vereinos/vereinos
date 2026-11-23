@@ -4,9 +4,9 @@ VereinOS sichert jede Nacht den Kern (Mitglieder, Konten, Postfach) und die Date
 
 ## In der Verwaltung einrichten {#einrichten}
 
-Am einfachsten geht es am Computer unter **Verwaltung → Backup** mit **Backup einrichten**. Der Assistent erzeugt den Schlüssel und zeigt dir die **Identität** einmal. Speichere sie als Datei und drucke sie aus. Dann tippst du ihre letzten 4 Zeichen ab, damit sicher ist, dass du sie hast. Mit **Eintragen** und deinem Passkey übernimmt der Server den öffentlichen Schlüssel. Ab der nächsten Nacht sichert er. Übernimmt der Server den Schlüssel nicht innerhalb von 30 Sekunden, warte kurz und lade die Seite neu. Steht dort immer noch „Backups sind aus“, lege den Schlüssel im Terminal an, wie unten beschrieben. Dann gilt nur die neue Identität, die der Befehl zeigt. Die eben gespeicherte Datei und den Ausdruck vernichtest du.
+Am einfachsten geht es am Computer unter **Verwaltung → Backup** mit **Backup einrichten**. Der Assistent erzeugt den Schlüssel und zeigt dir die **Identität** einmal. Speichere sie als Datei und drucke sie aus. Dann tippst du ihre letzten 4 Zeichen ab, damit sicher ist, dass du sie hast. Mit **Eintragen** und deinem Passkey übernimmt der Server den öffentlichen Schlüssel. Ab der nächsten Nacht sichert er. Übernimmt der Server den Schlüssel nicht innerhalb von 30 Sekunden, warte kurz und lade die Seite neu. Steht dort immer noch „Backups sind aus“, lege den Schlüssel im Terminal an, wie unten beschrieben. Dann gilt nur die neue Identität, die der Befehl zeigt. Wirf die eben gespeicherte Datei und den Ausdruck weg, sie passen nicht mehr.
 
-**Später** schließt den Assistenten in jedem Schritt. Hast du die Identität noch nicht gespeichert oder gedruckt, fragt er vorher nach. Schließt du vor **Eintragen**, ist die Identität weg, und nichts ist eingetragen. Fang dann einfach neu an. Der Assistent merkt sich nichts; du startest ihn jederzeit wieder unter **Verwaltung → Backup**. Auf der Startseite der Verwaltung erinnert eine Karte ans Einrichten, bis ein Schlüssel eingetragen ist. **Jetzt nicht** blendet sie aus, aber nur in diesem Browser; die Warnung auf der Seite **Backup** bleibt. Auf dem Handy siehst du die Karte auch, einrichten geht aber nur am Computer.
+**Später** schließt den Assistenten in jedem Schritt. Hast du die letzten 4 Zeichen der Identität noch nicht bestätigt, fragt er vorher nach, auch wenn du sie schon gespeichert oder gedruckt hast. Schließt du vor **Eintragen**, ist die Identität weg, und nichts ist eingetragen. Fang dann einfach neu an. Der Assistent merkt sich nichts; du startest ihn jederzeit wieder unter **Verwaltung → Backup**. Auf der Startseite der Verwaltung erinnert eine Karte ans Einrichten, bis ein Schlüssel eingetragen ist. **Jetzt nicht** blendet sie aus, aber nur in diesem Browser; die Warnung auf der Seite **Backup** bleibt. Auf dem Handy siehst du die Karte auch, einrichten geht aber nur am Computer.
 
 ## Schlüssel im Terminal anlegen {#schluessel}
 
@@ -18,7 +18,7 @@ sudo vos-core backup keygen
 
 Der Befehl legt den öffentlichen Schlüssel in `/etc/vereinos/backup-recipients.txt` ab. Mit ihm verschlüsselt der Server. Den geheimen Schlüssel, die **Identität**, zeigt er nur einmal auf dem Bildschirm. Sie beginnt mit `AGE-SECRET-KEY-PQ-1`.
 
-Die Datei muss für alle lesbar sein (Rechte `644`), denn Kern und Supervisor lesen sie mit eigenen Benutzern. Meldet VereinOS, dass die Schlüsseldatei nicht lesbar ist, hilft:
+Die Datei muss für alle lesbar sein (Rechte `644`), denn Kern und Modulverwaltung lesen sie mit eigenen Benutzern. Meldet VereinOS, dass die Schlüsseldatei nicht lesbar ist, hilft:
 
 ```
 sudo chmod 644 /etc/vereinos/backup-recipients.txt
@@ -53,7 +53,7 @@ systemctl list-timers 'vos-*'
 sudo journalctl -u vos-core-backup -u vos-supervisor-backup
 ```
 
-Die erste Zeile zeigt, wann das nächste Backup läuft und wann das letzte lief. Im Journal steht jede Datei, die entstanden ist, und jeder Fehler. „backups are off“ heißt: Es gibt noch keinen Schlüssel.
+Die erste Zeile zeigt, wann das nächste Backup läuft und wann das letzte lief. Im Protokoll steht jede Datei, die entstanden ist, und jeder Fehler. „backups are off“ (englisch) heißt: Es gibt noch keinen Schlüssel.
 
 ## Wiederherstellen {#wiederherstellen}
 

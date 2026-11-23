@@ -29,9 +29,12 @@ const (
 
 // Entries of the audit log; target "backup/offsite". Details action (set
 // or off) and replace, or action and code. Never the URL or the user.
+// ActionOffsiteRequestFailed follows ActionOffsiteRequested with the same
+// details when the request could not be written.
 const (
-	ActionOffsiteRequested = "backup.offsite_requested"
-	ActionOffsiteResult    = "backup.offsite_result"
+	ActionOffsiteRequested     = "backup.offsite_requested"
+	ActionOffsiteRequestFailed = "backup.offsite_request_failed"
+	ActionOffsiteResult        = "backup.offsite_result"
 )
 
 // States of the last request (SetupState.State).
@@ -110,7 +113,7 @@ func (h *handler) sweep() {
 		}
 	case run.State == SetupPending && h.opts.Now().Sub(run.started) >= SetupTimeout:
 		if err := os.Remove(h.requestPath()); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			h.log.Error("backup api: removing the off-site request failed", "err", err)
+			h.log.Error("backup api: removing the off-site request failed", "kind", errKind(err))
 		}
 		run.State, run.Code = SetupNotTaken, SetupNotTaken
 	default:
@@ -123,7 +126,7 @@ func (h *handler) sweep() {
 		Target:  audit.Target{Type: "backup", ID: "offsite"},
 		Details: map[string]string{"action": run.action, "code": run.Code},
 	}); err != nil {
-		h.log.Error("backup api: recording the off-site result failed", "err", err)
+		h.log.Error("backup api: recording the off-site result failed", "kind", errKind(err))
 	}
 }
 
@@ -337,7 +340,7 @@ func (h *handler) configured() bool {
 func (h *handler) request(w http.ResponseWriter, r *http.Request, p access.Principal, req offsite.Request, details map[string]string) {
 	id, err := offsite.NewRequestID()
 	if err != nil {
-		h.log.ErrorContext(r.Context(), "backup api: making a request id failed", "err", err)
+		h.log.ErrorContext(r.Context(), "backup api: making a request id failed", "kind", errKind(err))
 		writeError(w, http.StatusInternalServerError, "internal")
 		return
 	}
@@ -349,22 +352,30 @@ func (h *handler) request(w http.ResponseWriter, r *http.Request, p access.Princ
 		writeError(w, http.StatusConflict, CodePending)
 		return
 	}
-	if _, err := h.opts.Audit.Append(r.Context(), audit.Entry{
+	// As with the key: the entry comes first, and a second one follows if
+	// the request is not written, so the log never shows one that does
+	// not exist (also when another request is still pending).
+	entry := audit.Entry{
 		Actor:   audit.Actor{Type: audit.ActorUser, ID: p.ID},
 		Action:  ActionOffsiteRequested,
 		Target:  audit.Target{Type: "backup", ID: "offsite"},
 		Details: details,
-	}); err != nil {
-		h.log.ErrorContext(r.Context(), "backup api: recording the off-site request failed", "err", err)
+	}
+	if _, err := h.opts.Audit.Append(r.Context(), entry); err != nil {
+		h.log.ErrorContext(r.Context(), "backup api: recording the off-site request failed", "kind", errKind(err))
 		writeError(w, http.StatusInternalServerError, "internal")
 		return
 	}
 	if err := h.writeRequest(req); err != nil {
+		entry.Action = ActionOffsiteRequestFailed
+		if _, aerr := h.opts.Audit.Append(r.Context(), entry); aerr != nil {
+			h.log.ErrorContext(r.Context(), "backup api: recording the failed off-site request failed", "kind", errKind(aerr))
+		}
 		if errors.Is(err, offsite.ErrRequestPending) {
 			writeError(w, http.StatusConflict, CodePending)
 			return
 		}
-		h.log.ErrorContext(r.Context(), "backup api: writing the off-site request failed", "err", err)
+		h.log.ErrorContext(r.Context(), "backup api: writing the off-site request failed", "kind", errKind(err))
 		writeError(w, http.StatusInternalServerError, "internal")
 		return
 	}

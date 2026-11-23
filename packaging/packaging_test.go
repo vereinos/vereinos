@@ -842,6 +842,7 @@ func TestOffsiteUnit(t *testing.T) {
 		"Service.Nice":                    "10",
 		"Service.IOSchedulingClass":       "idle",
 		"Service.RestrictAddressFamilies": "AF_UNIX AF_INET AF_INET6",
+		"Service.IPAddressDeny":           "link-local multicast",
 		"Service.StateDirectory":          "vereinos-offsite",
 		"Service.StateDirectoryMode":      "0755",
 		"Service.TemporaryFileSystem":     "/var:ro",
@@ -861,7 +862,9 @@ func TestOffsiteUnit(t *testing.T) {
 	}
 	// PrivateUsers= would take the capability its effect on the files of
 	// vereinos; ReadWritePaths= is not needed beside the state directory.
-	for _, k := range []string{"Service.PrivateUsers", "Service.ReadWritePaths", "Service.ReadOnlyPaths", "Service.Environment", "Install.WantedBy", "Service.SetCredential"} {
+	// IPAddressAllow= is not needed: loopback stays open for a local
+	// resolver, and vos-core refuses it for HTTPS at connect time.
+	for _, k := range []string{"Service.PrivateUsers", "Service.ReadWritePaths", "Service.ReadOnlyPaths", "Service.Environment", "Install.WantedBy", "Service.SetCredential", "Service.IPAddressAllow"} {
 		if len(u[k]) > 0 {
 			t.Errorf("%s=%q", k, u[k])
 		}
