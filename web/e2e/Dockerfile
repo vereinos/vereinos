@@ -15,6 +15,7 @@ COPY web/app/package.json ./app/
 COPY web/topbar/package.json ./topbar/
 COPY web/chat/package.json ./chat/
 COPY web/imkerei/package.json ./imkerei/
+COPY web/beitraege/package.json ./beitraege/
 COPY web/e2e/package.json ./e2e/
 RUN pnpm install --frozen-lockfile --filter "@vereinos/e2e..." \
 	&& chmod -R a+rX /opt/corepack
@@ -23,6 +24,7 @@ COPY web/e2e/playwright.config.ts web/e2e/allow.ts web/e2e/tsconfig.json ./e2e/
 COPY web/e2e/src ./e2e/src
 COPY web/e2e/flows ./e2e/flows
 COPY web/imkerei/src/locales ./imkerei/src/locales
+COPY web/beitraege/src/locales ./beitraege/src/locales
 COPY web/chat/src/locales ./chat/src/locales
 COPY web/topbar/src/locales ./topbar/src/locales
 COPY web/app/src/locales ./app/src/locales

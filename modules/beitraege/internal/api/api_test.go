@@ -32,6 +32,9 @@ func roleCases() []roleCase {
 	}
 	reduction := map[string]any{"name": "Schüler", "kind": "PERCENT", "value": 50, "needs_proof": true}
 	return append([]roleCase{
+		{"GET", "/api/me", static("/api/me", nil), 200},
+		{"GET", "/api/fee-types", static("/api/fee-types", nil), 200},
+		{"GET", "/api/members", static("/api/members", nil), 200},
 		{"GET", "/api/settings", static("/api/settings", nil), 200},
 		{"PUT", "/api/settings", static("/api/settings", map[string]any{"proration": "FULL", "lead_days": 3, "prenotice_days": 14, "mandate_prefix": nil}), 200},
 		{"GET", "/api/fee-rates", static("/api/fee-rates", nil), 200},
@@ -130,8 +133,12 @@ func TestRoles(t *testing.T) {
 func TestNotFound(t *testing.T) {
 	e := newEnv(t)
 	admin := e.signIn("sub-admin", allRights...)
-	for _, target := range []string{"/", "/index.html", "/assets/x.js", "/api/unknown", "/api"} {
+	for _, target := range []string{"/index.html", "/assets/x.js", "/api/unknown", "/api", "/login/x"} {
 		wantError(t, e.do(admin, "GET", target, nil), http.StatusNotFound, "not_found")
+	}
+	// The UI is not built in the tests (newEnv): app routes say so.
+	for _, target := range []string{"/", "/rates", "/payers"} {
+		wantError(t, e.do(admin, "GET", target, nil), http.StatusNotFound, "ui_not_built")
 	}
 	wantError(t, e.do(admin, "PUT", "/api/fee-rates/none", feeRate(feeA, "2027-01-01", 1)), http.StatusNotFound, "not_found")
 	wantError(t, e.do(admin, "DELETE", "/api/reductions/none", nil), http.StatusNotFound, "not_found")

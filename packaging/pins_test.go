@@ -369,7 +369,7 @@ func TestReleaseBuildsModuleImages(t *testing.T) {
 	if m == nil || !strings.Contains(m[1], pinned) {
 		t.Errorf("BUILDKIT_IMAGE is not pinned by digest: %q", m)
 	}
-	for _, id := range []string{"chat", "imkerei"} {
+	for _, id := range []string{"chat", "imkerei", "beitraege"} {
 		df := read(t, filepath.Join("..", "modules", id, "Dockerfile"))
 		if n := strings.Count(df, "\nFROM --platform=$BUILDPLATFORM "); n != 2 {
 			t.Errorf("modules/%s/Dockerfile: %d stages FROM --platform=$BUILDPLATFORM, want web and build", id, n)

@@ -1,7 +1,9 @@
 // Command vos-testcore is the test core of the browser check
 // (scripts/browsercheck, docs/browserpruefung.md): the real ingress proxy
 // of the core in front of one module, with a made-up OIDC provider, member
-// directory, top bar and module menu for one made-up person. It is a test tool only:
+// directory, top bar and module menu for one made-up person, and made-up
+// departments, register and memberships for the fees (register.go). It is
+// a test tool only:
 // it listens on 127.0.0.1:8399 and nowhere else, keeps its keys in memory
 // and is never part of a release (scripts/release, packaging/build-deb).
 //

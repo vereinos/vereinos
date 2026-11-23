@@ -33,8 +33,9 @@ func (m *Manager) Login(w http.ResponseWriter, r *http.Request) {
 // core with HTTP Basic, and only a valid ID token with the right nonce
 // makes a session.
 func (m *Manager) Callback(w http.ResponseWriter, r *http.Request) {
-	// The module has no pages yet (B4a): the browser gets the code of
-	// the failure as plain text.
+	// The app cannot show this: the sign-in failed before it has a
+	// session. The browser gets the code of the failure as plain text;
+	// a page as in Imkerei comes with the shared session package.
 	fail := func(reason, code string) {
 		m.log.WarnContext(r.Context(), "session: sign-in failed", "reason", reason)
 		if code == "" {

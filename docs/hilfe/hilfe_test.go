@@ -21,6 +21,7 @@ import (
 var required = map[string][]string{
 	"am-computer":              {"gesperrt", "handy", "trotzdem", "protokoll", "grenzen"},
 	"angemeldet-bleiben":       {"einschalten", "eigene-geraete", "fristen", "geraete", "daten"},
+	"beitraege":                {"sollstellung", "saetze", "ermaessigungen", "zahler"},
 	"backup":                   {"schluessel", "aufbewahren", "zeitplan", "jetzt-sichern", "stand", "wiederherstellen"},
 	"domain":                   {"dns", "warten", "zertifikat", "pausiert"},
 	"e-mail":                   {"verschluesselung", "anbieter", "test", "fehler"},
@@ -105,7 +106,7 @@ func TestPageAPI(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
 	}
-	want := []Summary{{"abteilungen", "Departments"}, {"am-computer", "Only on a computer"}, {"angemeldet-bleiben", "Staying signed in"}, {"backup", "Backups"}, {"backup-ausser-haus", "Off-site copy"}, {"domain", "Domain and certificates"}, {"e-mail", "Email mailbox"}, {"gaeste", "Helpers and guests"}, {"gruppen", "Groups"}, {"imkerei", "Beekeeping"}, {"imkerei-varroa", "Counting varroa"}, {"imkerei-wanderung", "Moving hives and annual summary"}, {"kalender", "Calendar"}, {"kern-update", "Updating the core"}, {"ki", "Setting up the AI"}, {"ki-anwendungen", "Connecting AI applications"}, {"konfiguration", "Changing the configuration"}, {"mitglieder-angaben", "Member details"}, {"mitteilungen", "Alerts on the device"}, {"module", "Modules"}, {"module-anbieter", "Modules of other publishers"}, {"rollen", "Roles and rights"}, {"rundmail", "Club mail"}, {"supervisor", "Connecting the supervisor"}, {"system", "System state"}, {"transport", "Transport"}, {"transport-struktur", "Transporting the club structure"}, {"verarbeitungsverzeichnis", "Record of processing activities"}}
+	want := []Summary{{"abteilungen", "Departments"}, {"am-computer", "Only on a computer"}, {"angemeldet-bleiben", "Staying signed in"}, {"backup", "Backups"}, {"backup-ausser-haus", "Off-site copy"}, {"beitraege", "Membership fees"}, {"domain", "Domain and certificates"}, {"e-mail", "Email mailbox"}, {"gaeste", "Helpers and guests"}, {"gruppen", "Groups"}, {"imkerei", "Beekeeping"}, {"imkerei-varroa", "Counting varroa"}, {"imkerei-wanderung", "Moving hives and annual summary"}, {"kalender", "Calendar"}, {"kern-update", "Updating the core"}, {"ki", "Setting up the AI"}, {"ki-anwendungen", "Connecting AI applications"}, {"konfiguration", "Changing the configuration"}, {"mitglieder-angaben", "Member details"}, {"mitteilungen", "Alerts on the device"}, {"module", "Modules"}, {"module-anbieter", "Modules of other publishers"}, {"rollen", "Roles and rights"}, {"rundmail", "Club mail"}, {"supervisor", "Connecting the supervisor"}, {"system", "System state"}, {"transport", "Transport"}, {"transport-struktur", "Transporting the club structure"}, {"verarbeitungsverzeichnis", "Record of processing activities"}}
 	if !slices.Equal(list.Pages, want) {
 		t.Errorf("list = %v, want %v", list.Pages, want)
 	}
@@ -371,20 +372,23 @@ func brokenLinks(links map[string][2]string) []string {
 }
 
 func TestUILinks(t *testing.T) {
-	src := "../../web/app/src"
-	if _, err := os.Stat(src); err != nil {
-		t.Fatalf("UI sources not found: %v", err)
-	}
-	links, err := uiLinks(os.DirFS(src))
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The domain step links five sections; fewer means the patterns rotted.
-	if len(links) < 5 {
-		t.Fatalf("found only %d help links: %v", len(links), links)
-	}
-	for _, b := range brokenLinks(links) {
-		t.Errorf("help link without target: %s", b)
+	// The fewest links each UI has: the domain step of the core links five
+	// sections, every page of the fees its own (four sections); fewer
+	// means the patterns rotted.
+	for src, least := range map[string]int{"../../web/app/src": 5, "../../web/beitraege/src": 4} {
+		if _, err := os.Stat(src); err != nil {
+			t.Fatalf("UI sources not found: %v", err)
+		}
+		links, err := uiLinks(os.DirFS(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(links) < least {
+			t.Fatalf("%s: found only %d help links: %v", src, len(links), links)
+		}
+		for _, b := range brokenLinks(links) {
+			t.Errorf("%s: help link without target: %s", src, b)
+		}
 	}
 }
 

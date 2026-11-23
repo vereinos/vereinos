@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/session"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
@@ -281,7 +283,9 @@ func (s *server) createRefund(w http.ResponseWriter, r *http.Request, sess *sess
 }
 
 // openItems is GET /api/open-items?state=open|credit|all&department=
-// &period=&fee_type_id=&member=; state is open without it.
+// &period=&within=&fee_type_id=&member=&limit=&after=; state is open
+// without it, limit 1–500 (100 without it), after the next of the page
+// before. The answer is {items, next}.
 func (s *server) openItems(w http.ResponseWriter, r *http.Request, _ *session.Session) {
 	f, ok := chargeFilter(w, r)
 	if !ok {
@@ -295,10 +299,33 @@ func (s *server) openItems(w http.ResponseWriter, r *http.Request, _ *session.Se
 	if in.DepartmentID, ok = param(w, q, "department", store.ValidCoreID); !ok {
 		return
 	}
+	if in.Within, ok = param(w, q, "within", validPeriod); !ok {
+		return
+	}
+	if in.After, ok = param(w, q, "after", func(v string) bool { return store.ParseOpenItemCursor(v) == nil }); !ok {
+		return
+	}
+	limit, ok := param(w, q, "limit", validLimit)
+	if !ok {
+		return
+	}
+	if limit != "" {
+		in.Limit, _ = strconv.Atoi(limit)
+	}
 	out, err := s.Store.OpenItems(r.Context(), in)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// validLimit is a size of a page of open items: 1 to store.MaxOpenItems,
+// digits only.
+func validLimit(v string) bool {
+	if v == "" || len(v) > 3 || strings.Trim(v, "0123456789") != "" {
+		return false
+	}
+	n, err := strconv.Atoi(v)
+	return err == nil && n >= 1 && n <= store.MaxOpenItems
 }

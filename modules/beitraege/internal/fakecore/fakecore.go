@@ -266,7 +266,9 @@ func (c *Core) register(w http.ResponseWriter, r *http.Request) {
 	start = min(start, end)
 	entries := make([]registerEntry, 0, end-start)
 	for i, m := range all[start:end] {
-		entries = append(entries, registerEntry{Member: m, GivenName: "Vorname" + strconv.Itoa(start+i), FamilyName: "Nachname", JoinedOn: "2020-01-01"})
+		number, sub := strconv.Itoa(start+i+1), "sub-member-"+strconv.Itoa(start+i)
+		entries = append(entries, registerEntry{Member: m, GivenName: "Vorname" + strconv.Itoa(start+i), FamilyName: "Nachname", JoinedOn: "2020-01-01",
+			MemberNumber: &number, Sub: &sub})
 	}
 	var next *string
 	if end < len(all) {

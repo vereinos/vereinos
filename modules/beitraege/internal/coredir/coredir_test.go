@@ -121,9 +121,60 @@ func TestDecode(t *testing.T) {
 			t.Errorf("members %s accepted", body)
 		}
 	}
-	ids, next, err := decodeMembers([]byte(`{"members":[{"member":"a","given_name":"Erika"}],"next":"5"}`))
-	if err != nil || len(ids) != 1 || ids[0] != "a" || next != "5" {
-		t.Fatalf("%v %q %v", ids, next, err)
+	entries, next, err := decodeMembers([]byte(`{"members":[{"member":"a","given_name":"Erika","family_name":"Muster","joined_on":"2020-01-01",` +
+		`"left_on":null,"member_number":"17","sub":"sub-a"}],"next":"5"}`))
+	if err != nil || len(entries) != 1 || entries[0].id != "a" || next != "5" {
+		t.Fatalf("%v %q %v", entries, next, err)
+	}
+	if m := entries[0].member; m.GivenName != "Erika" || m.FamilyName != "Muster" || m.MemberNumber == nil || *m.MemberNumber != "17" {
+		t.Fatalf("member %+v", m)
+	}
+	fts, _, err := decodeFeeTypes([]byte(`{"departments":[{"id":"d","parent_id":null,"key":"d","name":"Tennis"}],` +
+		`"fee_types":[{"id":"f","department_id":"d","key":"f","name":"Jugend"},{"id":"g","department_id":"x","key":"g","name":"Gast"}]}`))
+	if err != nil || len(fts) != 2 || fts[0].feeType != (FeeType{ID: "f", Name: "Jugend", DepartmentID: "d", DepartmentName: "Tennis"}) ||
+		fts[1].feeType.DepartmentName != "" {
+		t.Fatalf("fee types %+v %v", fts, err)
+	}
+}
+
+// TestMembersList: the names come from the cache while it is fresh, the
+// stale cache answers while the core fails, an empty one gives
+// ErrUnavailable; a forgotten member is gone at once.
+func TestMembersList(t *testing.T) {
+	ctx := context.Background()
+	core := fakecore.New(t, "https://verein.example", "beitraege", "secret")
+	core.SetMembers(1, "m-b", "m-a")
+	core.SetFeeTypes("ft-a")
+	clk := newClock()
+	c := client(core, clk)
+	ms, err := c.Members(ctx)
+	if err != nil || len(ms) != 2 || ms[0].GivenName != "Vorname0" || ms[1].Member != "m-a" {
+		t.Fatalf("%+v %v", ms, err)
+	}
+	const path = "/api/v1/module/register"
+	if _, err := c.Members(ctx); err != nil || core.Fetches(path) != 2 {
+		t.Fatalf("fresh cache: %d fetches, %v", core.Fetches(path), err)
+	}
+	core.SetStatus(http.StatusBadGateway)
+	clk.advance(FreshFor)
+	if ms, err := c.Members(ctx); err != nil || len(ms) != 2 {
+		t.Fatalf("stale cache: %+v %v", ms, err)
+	}
+	c.ForgetMember("m-b")
+	if ms, err := c.Members(ctx); err != nil || len(ms) != 1 || ms[0].Member != "m-a" {
+		t.Fatalf("after forget: %+v %v", ms, err)
+	}
+	fts, err := c.FeeTypes(ctx)
+	if !errors.Is(err, ErrUnavailable) || fts != nil {
+		t.Fatalf("empty cache: %+v %v", fts, err)
+	}
+	if _, err := client(core, clk).Members(ctx); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("empty cache: %v", err)
+	}
+	core.SetStatus(0)
+	fts, err = c.FeeTypes(ctx)
+	if err != nil || len(fts) != 1 || fts[0].DepartmentName != "Fußball" || fts[0].Name != "Beitragsart 0" {
+		t.Fatalf("fee types %+v %v", fts, err)
 	}
 }
 

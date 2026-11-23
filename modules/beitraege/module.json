@@ -1,6 +1,6 @@
 {
   "id": "beitraege",
-  "version": "2026.11.2",
+  "version": "2026.11.3",
   "name": { "de": "Beiträge", "en": "Membership fees" },
   "image": "codeberg.org/oerm/vereinos-beitraege",
   "ingress": { "port": 8080, "path": "/" },

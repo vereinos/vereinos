@@ -158,7 +158,7 @@ func run(log *slog.Logger) error {
 	defer st.Close()
 
 	client := coreClient()
-	apiCfg := api.Config{Store: st, ModuleID: cfg.moduleID, Version: cfg.version, Logger: log}
+	apiCfg := api.Config{Store: st, ModuleID: cfg.moduleID, Version: cfg.version, Logger: log, CorePublicURL: cfg.issuer}
 	if cfg.coreURL != "" && cfg.issuer != "" {
 		keys := vosauth.NewCache(cfg.coreURL+"/oidc/jwks", client, nil, func(err error) {
 			log.Warn("beitraege: loading the JWKS of the core failed", "err", err)

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -690,82 +691,169 @@ type OpenItem struct {
 }
 
 // OpenItemFilter selects open items: State open (default), credit or
-// all; empty fields select all.
+// all; empty fields select all. Within selects the keys of every period
+// that lies wholly in that period (2027 takes 2027-Q2 and 2027-03 too).
+// Limit is the size of a page (DefaultOpenItems when 0), After the cursor
+// of the page before (OpenItemPage.Next).
 type OpenItemFilter struct {
-	State, DepartmentID, Period, FeeTypeID, Member string
+	State, DepartmentID, Period, FeeTypeID, Member, Within string
+	Limit                                                  int
+	After                                                  string
 }
 
-// OpenItems returns the balance per key (member, fee type, period) that
-// matches f, by key. Department and due day are those of the current
-// charge, or of the highest revision if every charge is cancelled.
-func (s *Store) OpenItems(ctx context.Context, f OpenItemFilter) ([]OpenItem, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT c.id, c.member, c.fee_type_id, c.period, c.department_id, c.revision, c.due_on, c.amount_cents,
-		c.cancels_charge_id IS NOT NULL, EXISTS (SELECT 1 FROM charges x WHERE x.cancels_charge_id = c.id),
-		coalesce((SELECT sum(amount_cents) FROM payments p WHERE p.charge_id = c.id), 0)
-		FROM charges c
-		WHERE (? = '' OR c.member = ?) AND (? = '' OR c.period = ?) AND (? = '' OR c.fee_type_id = ?)
-		ORDER BY c.member, c.fee_type_id, c.period, c.revision`,
-		f.Member, f.Member, f.Period, f.Period, f.FeeTypeID, f.FeeTypeID)
+// Bounds of a page of open items.
+const (
+	DefaultOpenItems = 100
+	MaxOpenItems     = 500
+)
+
+// OpenItemPage is a page of open items; Next is the cursor of the next
+// page, nil on the last.
+type OpenItemPage struct {
+	Items []OpenItem `json:"items"`
+	Next  *string    `json:"next"`
+}
+
+// openItemCursor is the sort key of the last item of a page: due day,
+// member, fee type, period. It goes to the client as base64url of a JSON
+// array, opaque there.
+type openItemCursor [4]string
+
+func (c openItemCursor) encode() string {
+	raw, _ := json.Marshal(c) // four strings always encode
+	return base64.RawURLEncoding.EncodeToString(raw)
+}
+
+// ParseOpenItemCursor reads a cursor of OpenItemPage.Next; ErrInvalid if
+// it is not one.
+func ParseOpenItemCursor(s string) error {
+	_, err := decodeOpenItemCursor(s)
+	return err
+}
+
+func decodeOpenItemCursor(s string) (openItemCursor, error) {
+	var c openItemCursor
+	raw, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil || len(raw) > 512 || json.Unmarshal(raw, &c) != nil || c[1] == "" || c[2] == "" || c[3] == "" {
+		return c, invalid("after")
+	}
+	return c, nil
+}
+
+// periodsWithin are within and every period of a shorter kind that lies
+// wholly in it.
+func periodsWithin(within string) ([]string, error) {
+	p, err := ParsePeriod(within)
 	if err != nil {
-		return nil, fmt.Errorf("store: open items: %w", err)
+		return nil, err
 	}
-	defer rows.Close()
-	type acc struct {
-		item         OpenItem
-		lastRevision int
-	}
-	var keys []chargeKey
-	items := map[chargeKey]*acc{}
-	for rows.Next() {
-		var id, dep, due string
-		var k chargeKey
-		var rev int
-		var amount, paid int64
-		var isCancellation, cancelled bool
-		if err := rows.Scan(&id, &k.member, &k.feeTypeID, &k.period, &dep, &rev, &due, &amount, &isCancellation, &cancelled, &paid); err != nil {
-			return nil, fmt.Errorf("store: open items: %w", err)
-		}
-		a := items[k]
-		if a == nil {
-			a = &acc{item: OpenItem{Member: k.member, FeeTypeID: k.feeTypeID, Period: k.period}}
-			items[k] = a
-			keys = append(keys, k)
-		}
-		if a.item.ChargedCents, err = addCents(a.item.ChargedCents, amount); err != nil {
-			return nil, err
-		}
-		if a.item.PaidCents, err = addCents(a.item.PaidCents, paid); err != nil {
-			return nil, err
-		}
-		if isCancellation {
-			continue
-		}
-		if rev >= a.lastRevision {
-			a.lastRevision, a.item.DepartmentID, a.item.DueOn = rev, dep, due
-			a.item.CurrentChargeID = nil
-			if !cancelled {
-				a.item.CurrentChargeID = &id
-			}
-		}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("store: open items: %w", err)
-	}
-	out := []OpenItem{}
-	for _, k := range keys {
-		it := items[k].item
-		if it.BalanceCents, err = subCents(it.ChargedCents, it.PaidCents); err != nil {
-			return nil, err
-		}
-		switch {
-		case f.DepartmentID != "" && it.DepartmentID != f.DepartmentID:
-		case f.State == "credit" && it.BalanceCents >= 0:
-		case (f.State == "" || f.State == "open") && it.BalanceCents <= 0:
-		default:
-			out = append(out, it)
+	out := []string{}
+	for _, kind := range periodKinds {
+		for _, sub := range p.Sub(kind) {
+			out = append(out, sub.String())
 		}
 	}
 	return out, nil
+}
+
+// OpenItems returns a page of the balance per key (member, fee type,
+// period) that matches f, by due day, member, fee type and period.
+// Department and due day are those of the current charge, or of the
+// highest revision if every charge is cancelled. Every filter and the
+// page run in SQL.
+func (s *Store) OpenItems(ctx context.Context, f OpenItemFilter) (OpenItemPage, error) {
+	limit := f.Limit
+	if limit == 0 {
+		limit = DefaultOpenItems
+	}
+	if limit < 1 || limit > MaxOpenItems {
+		return OpenItemPage{}, invalid("limit")
+	}
+	state := f.State
+	if state == "" {
+		state = "open"
+	}
+	if state != "open" && state != "credit" && state != "all" {
+		return OpenItemPage{}, invalid("state")
+	}
+	within := "[]"
+	if f.Within != "" {
+		periods, err := periodsWithin(f.Within)
+		if err != nil {
+			return OpenItemPage{}, err
+		}
+		raw, _ := json.Marshal(periods)
+		within = string(raw)
+	}
+	var after openItemCursor
+	if f.After != "" {
+		var err error
+		if after, err = decodeOpenItemCursor(f.After); err != nil {
+			return OpenItemPage{}, err
+		}
+	}
+	rows, err := s.db.QueryContext(ctx, `WITH c AS (
+			SELECT c.id, c.member, c.fee_type_id, c.period, c.department_id, c.revision, c.due_on, c.amount_cents,
+				c.cancels_charge_id IS NOT NULL AS is_cancellation,
+				EXISTS (SELECT 1 FROM charges x WHERE x.cancels_charge_id = c.id) AS cancelled,
+				coalesce((SELECT sum(amount_cents) FROM payments p WHERE p.charge_id = c.id), 0) AS paid
+			FROM charges c
+			WHERE (:member = '' OR c.member = :member) AND (:period = '' OR c.period = :period)
+				AND (:fee_type = '' OR c.fee_type_id = :fee_type)
+				AND (:within = '[]' OR c.period IN (SELECT value FROM json_each(:within)))
+		), k AS (
+			SELECT member, fee_type_id, period, sum(amount_cents) AS charged, sum(paid) AS paid
+			FROM c GROUP BY member, fee_type_id, period
+		), cur AS (
+			SELECT member, fee_type_id, period, id, department_id, due_on, cancelled,
+				row_number() OVER (PARTITION BY member, fee_type_id, period ORDER BY revision DESC) AS rn
+			FROM c WHERE NOT is_cancellation
+		)
+		SELECT k.member, k.fee_type_id, k.period, cur.department_id, cur.due_on, k.charged, k.paid,
+			CASE WHEN cur.cancelled THEN NULL ELSE cur.id END
+		FROM k JOIN cur ON cur.member = k.member AND cur.fee_type_id = k.fee_type_id AND cur.period = k.period AND cur.rn = 1
+		WHERE (:department = '' OR cur.department_id = :department)
+			AND (:state = 'all' OR (:state = 'open' AND k.charged - k.paid > 0) OR (:state = 'credit' AND k.charged - k.paid < 0))
+			AND (:after = 0 OR (cur.due_on, k.member, k.fee_type_id, k.period) > (:a_due, :a_member, :a_fee_type, :a_period))
+		ORDER BY cur.due_on, k.member, k.fee_type_id, k.period
+		LIMIT :limit`,
+		sql.Named("member", f.Member), sql.Named("period", f.Period), sql.Named("fee_type", f.FeeTypeID),
+		sql.Named("within", within), sql.Named("department", f.DepartmentID), sql.Named("state", state),
+		sql.Named("after", boolInt(f.After != "")), sql.Named("a_due", after[0]), sql.Named("a_member", after[1]),
+		sql.Named("a_fee_type", after[2]), sql.Named("a_period", after[3]), sql.Named("limit", limit+1))
+	if err != nil {
+		return OpenItemPage{}, fmt.Errorf("store: open items: %w", err)
+	}
+	defer rows.Close()
+	out := OpenItemPage{Items: []OpenItem{}}
+	for rows.Next() {
+		var it OpenItem
+		if err := rows.Scan(&it.Member, &it.FeeTypeID, &it.Period, &it.DepartmentID, &it.DueOn, &it.ChargedCents, &it.PaidCents,
+			&it.CurrentChargeID); err != nil {
+			return OpenItemPage{}, fmt.Errorf("store: open items: %w", err)
+		}
+		if it.BalanceCents, err = subCents(it.ChargedCents, it.PaidCents); err != nil {
+			return OpenItemPage{}, err
+		}
+		out.Items = append(out.Items, it)
+	}
+	if err := rows.Err(); err != nil {
+		return OpenItemPage{}, fmt.Errorf("store: open items: %w", err)
+	}
+	if len(out.Items) > limit {
+		out.Items = out.Items[:limit]
+		last := out.Items[limit-1]
+		next := openItemCursor{last.DueOn, last.Member, last.FeeTypeID, last.Period}.encode()
+		out.Next = &next
+	}
+	return out, nil
+}
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // Purged counts what PurgeCharges deleted.

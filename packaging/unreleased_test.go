@@ -71,6 +71,30 @@ func TestUnreleasedModules(t *testing.T) {
 	}
 }
 
+// TestUnreleasedEmpty: a file with comments only is an empty list, and
+// write-catalog then takes every module with a pin into the catalog. The
+// mechanism stays for modules to come while no module waits.
+func TestUnreleasedEmpty(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "packaging"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeUnreleased(t, root, "# Modules not released yet.\n\n   # none at the moment\n")
+	if ids := unreleasedModules(t, root); len(ids) != 0 {
+		t.Fatalf("ids %v", ids)
+	}
+	pin := "{\n" + `  "a": {"version": "2026.10.1", "digest": "` + testDigest + `"}` + "\n}\n"
+	root = pinRoot(t, pin)
+	writeUnreleased(t, root, "# comment only\n")
+	dest, out, err := runWriteCatalog(t, root)
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if _, err := os.Stat(filepath.Join(dest, "a", "image.json")); err != nil {
+		t.Fatalf("a: %v", err)
+	}
+}
+
 func writeUnreleased(t *testing.T, root, content string) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(root, "packaging", "unreleased-modules"), []byte(content), 0o644); err != nil {
