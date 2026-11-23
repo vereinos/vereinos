@@ -646,6 +646,15 @@ func TestUsageWidth(t *testing.T) {
 	}
 }
 
+// The usage of mail broadcast says that --yes wants a file, not stdin:
+// stdin holds the text, so vos could not ask for a fresh confirmation.
+func TestUsageBroadcastYesFromFile(t *testing.T) {
+	flat := strings.Join(strings.Fields(usage), " ")
+	if !strings.Contains(flat, "with --yes read the text from a file, not -") {
+		t.Error("usage lacks the hint on --yes and a file instead of -")
+	}
+}
+
 // The help and unknown-command rule shared with vos-core and vos-supervisor.
 func TestHelpAndUnknownCommands(t *testing.T) {
 	configDir(t)

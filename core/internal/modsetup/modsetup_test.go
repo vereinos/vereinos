@@ -91,7 +91,9 @@ type env struct {
 	nowMu     sync.Mutex
 	disturbed atomic.Bool
 	listed    atomic.Bool
-	logs      *bytes.Buffer
+	// listings counts the calls of Modules.
+	listings atomic.Int32
+	logs     *bytes.Buffer
 }
 
 func newEnv(t *testing.T) *env {
@@ -108,6 +110,7 @@ func newEnv(t *testing.T) *env {
 	e.cache = New(Options{
 		Caller: modcall.New(testSigner{priv}, modcall.Options{}),
 		Modules: func(context.Context) ([]Module, error) {
+			e.listings.Add(1)
 			if !e.listed.Load() {
 				return nil, nil
 			}
@@ -330,5 +333,44 @@ func TestNoCallAfterClose(t *testing.T) {
 	e.cache.mu.Unlock()
 	if fetching {
 		t.Fatal("entry marked as fetching after Close")
+	}
+}
+
+// A call for a module the cache saw listed does not list the modules
+// again; only a module it has not seen listed yet costs one listing.
+func TestCallUsesListedModule(t *testing.T) {
+	e := newEnv(t)
+	if err := e.cache.RefreshAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	e.cache.Wait()
+	if n := e.listings.Load(); n != 1 {
+		t.Fatalf("RefreshAll listed %d times, want 1", n)
+	}
+	e.advance(MaxAge)
+	if st := e.cache.Status("beitraege"); st.State != StateOpen {
+		t.Fatalf("status = %+v", st)
+	}
+	e.cache.Wait()
+	e.cache.Refresh("beitraege")
+	e.cache.Wait()
+	if n := e.listings.Load(); n != 1 {
+		t.Fatalf("Status and Refresh listed: %d listings, want 1", n)
+	}
+	if n := e.mod.calls.Load(); n != 3 {
+		t.Fatalf("calls = %d, want 3", n)
+	}
+
+	// A module just installed is not known yet: one listing.
+	f := newEnv(t)
+	f.cache.Refresh("beitraege")
+	f.cache.Wait()
+	if st := f.cache.Status("beitraege"); st.State != StateOpen {
+		t.Fatalf("after Refresh of a new module: %+v", st)
+	}
+	f.cache.Refresh("beitraege")
+	f.cache.Wait()
+	if n := f.listings.Load(); n != 1 {
+		t.Fatalf("listings = %d, want 1", n)
 	}
 }

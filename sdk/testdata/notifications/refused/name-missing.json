@@ -1,0 +1,35 @@
+{
+  "id": "imkerei",
+  "version": "2026.11.0",
+  "name": {
+    "de": "Imkerei",
+    "en": "Beekeeping"
+  },
+  "image": "codeberg.org/oerm/vereinos-imkerei",
+  "permissions": [
+    "core.notifications.send"
+  ],
+  "provides": {
+    "rights": [],
+    "notifications": [
+      {
+        "kind": "task.due",
+        "name": {
+          "en": "Task due"
+        }
+      },
+      {
+        "kind": "varroa.check",
+        "name": {
+          "de": "Varroa-Kontrolle",
+          "en": "Varroa check"
+        }
+      }
+    ]
+  },
+  "resources": {
+    "memory_mb": 64,
+    "cpu": 0.5
+  },
+  "egress": false
+}

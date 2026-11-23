@@ -96,8 +96,13 @@ async function guestCookies(page: Page): Promise<Cookies> {
 }
 
 test('Gäste im Modul', async ({ page, vos }) => {
+  // The shell of the administrator asks for the club wizard only once its
+  // rights are known, well after the heading shows. Swapping the cookies
+  // before that answer sent the request with the guest's cookie (401).
+  const wizard = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/club/wizard');
   await page.goto('/konto/helfer');
   await expect(page.getByRole('heading', { level: 1, name: t('helpers.title') })).toBeVisible();
+  expect((await wizard).ok()).toBe(true);
   const guest = await guestCookies(page);
 
   // The module side, played (see above). A page fulfilled by Playwright
@@ -120,7 +125,9 @@ test('Gäste im Modul', async ({ page, vos }) => {
     return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: MODULE_PAGE });
   });
 
-  // The phone of the guest: its cookie instead of the administrator's.
+  // The phone of the guest: its cookie instead of the administrator's,
+  // with no page of the administrator left that could still ask the core.
+  await page.goto('about:blank');
   await page.context().clearCookies();
   await page.context().addCookies(guest);
   await page.goto('/gast/start');

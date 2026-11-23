@@ -40,9 +40,13 @@ var goldenCore = &records.Doc{
 			},
 		},
 		{
-			ID:                    "mail",
-			Storage:               "settings",
-			Purpose:               records.Text{De: "Zweck E-Mail", En: "Purpose e-mail"},
+			ID:      "mail",
+			Storage: "settings",
+			Purpose: records.Text{De: "Zweck E-Mail", En: "Purpose e-mail"},
+			PurposeItems: []records.Text{
+				{De: "Beiträge: Vorabankündigung, Zahlungserinnerung", En: "Fees: Pre-notification, Payment reminder"},
+				{De: "# Chat | <Mail>", En: "# Chat | <mail>"},
+			},
 			DataCategories:        records.Text{De: "Postfach", En: "Mailbox"},
 			DataSubjects:          records.Text{De: "Vorstand", En: "Board"},
 			LegalBasis:            records.Text{De: "Art. 6 Abs. 1 lit. f DSGVO", En: "Art. 6(1)(f) GDPR"},

@@ -125,7 +125,10 @@ var ErrUnsupported = errors.New("syshealth: statfs is not supported on this syst
 // failure, since error texts of sockets, files or URLs carry paths and
 // hosts.
 func errKind(err error) string {
-	var nerr net.Error
+	// *net.OpError and *net.DNSError, not net.Error: a bare syscall.Errno
+	// is a net.Error too.
+	var operr *net.OpError
+	var dnserr *net.DNSError
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
@@ -135,7 +138,7 @@ func errKind(err error) string {
 		return "unreachable"
 	case errors.Is(err, fs.ErrPermission):
 		return "permission"
-	case errors.As(err, &nerr):
+	case errors.As(err, &operr), errors.As(err, &dnserr):
 		return "network"
 	}
 	return "failed"

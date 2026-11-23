@@ -22,6 +22,13 @@
       }
     },
     {
+      "if": { "required": ["provides"], "properties": { "provides": { "required": ["notifications"] } } },
+      "then": {
+        "description": "provides.notifications needs the permission core.notifications.send.",
+        "properties": { "permissions": { "contains": { "const": "core.notifications.send" } } }
+      }
+    },
+    {
       "if": { "required": ["provides"], "properties": { "provides": { "required": ["counters"] } } },
       "then": {
         "description": "provides.counters needs the permission core.counters.write.",
@@ -114,8 +121,9 @@
         },
         "notifications": {
           "type": "array",
-          "description": "Kinds of notifications the module sends (needs core.notifications.send). Kinds must be unique.",
+          "description": "Kinds of notifications the module sends (needs core.notifications.send; docs/benachrichtigungen.md). Kinds must be unique, names in de and en only; the core also refuses two entries with the same kind but different names, and format characters (Cf) outside the Basic Multilingual Plane in names, which this schema cannot express.",
           "maxItems": 50,
+          "uniqueItems": true,
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -124,8 +132,12 @@
               "kind": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$" },
               "name": {
                 "type": "object",
+                "additionalProperties": false,
                 "required": ["de", "en"],
-                "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 64 }
+                "properties": {
+                  "de": { "$ref": "#/$defs/label" },
+                  "en": { "$ref": "#/$defs/label" }
+                }
               }
             }
           }
@@ -147,8 +159,8 @@
                 "additionalProperties": false,
                 "required": ["de", "en"],
                 "properties": {
-                  "de": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*[^\\s\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB][^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$" },
-                  "en": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*[^\\s\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB][^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$" }
+                  "de": { "$ref": "#/$defs/label" },
+                  "en": { "$ref": "#/$defs/label" }
                 }
               }
             }
@@ -342,5 +354,8 @@
     },
     "egress": { "type": "boolean" },
     "data_key": { "type": "boolean", "description": "The module gets a data key derived from core.key as /run/secrets/data_key and learns of a restore of its data from /run/secrets/restored_at (sdk/datenschluessel.md)." }
+  },
+  "$defs": {
+    "label": { "type": "string", "description": "A name the core shows next to its own texts: 1–64 characters, not only spaces, no control or format characters (Cf of the Basic Multilingual Plane).", "minLength": 1, "maxLength": 64, "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*[^\\s\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB][^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$" }
   }
 }

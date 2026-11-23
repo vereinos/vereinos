@@ -889,3 +889,78 @@ func TestMemberFieldsInTheReport(t *testing.T) {
 		}
 	}
 }
+
+// blockingAudit holds the append of one action until release is closed.
+type blockingAudit struct {
+	AuditLog
+	action  string
+	reached chan struct{}
+	release chan struct{}
+}
+
+func (b *blockingAudit) Append(ctx context.Context, e audit.Entry) (int64, error) {
+	if e.Action == b.action {
+		close(b.reached)
+		<-b.release
+	}
+	return b.AuditLog.Append(ctx, e)
+}
+
+func TestCompletedIsRecordedBeforeReady(t *testing.T) {
+	s := newSigner(t)
+	alpha := newFakeModule(t, s, "alpha")
+	e := newEnv(t, s, alpha.module())
+	b := &blockingAudit{AuditLog: e.audit, action: "dataexport.completed", reached: make(chan struct{}), release: make(chan struct{})}
+	opts := e.m.opts
+	opts.Audit = b
+	m, err := New(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Prepare(); err != nil {
+		t.Fatal(err)
+	}
+	e.m = m
+	released := false
+	t.Cleanup(func() {
+		if !released {
+			close(b.release)
+		}
+	})
+	ctx := context.Background()
+	if _, err := m.Start(ctx, anna.AccountID, anna); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-b.reached:
+	case <-time.After(20 * time.Second):
+		t.Fatal("dataexport.completed was not recorded")
+	}
+	// Get must not hold m.mu while the record waits.
+	for range 5 {
+		st, err := m.Get(ctx, anna.AccountID, anna)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if st.Status == StatusReady || st.Status == StatusFailed {
+			t.Fatalf("status = %s before dataexport.completed", st.Status)
+		}
+		if _, _, err := m.Open(ctx, anna.AccountID, anna); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("Open before dataexport.completed = %v", err)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	close(b.release)
+	released = true
+	if st := e.wait(t, anna.AccountID, anna); st.Status != StatusReady {
+		t.Fatalf("status = %s", st.Status)
+	}
+	e.zip(t, anna.AccountID, anna)
+	var actions []string
+	for _, r := range e.auditEntries(t) {
+		actions = append(actions, r.Action)
+	}
+	if want := []string{"dataexport.requested", "dataexport.completed", "dataexport.downloaded"}; !slices.Equal(actions, want) {
+		t.Fatalf("audit = %v, want %v", actions, want)
+	}
+}

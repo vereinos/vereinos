@@ -345,7 +345,19 @@ function RecordCard({ record: r, lang }: { record: ProcessingRecord; lang: Recor
     <article data-record={r.id} className="flex flex-col gap-2 rounded-medium bg-surface-container p-4 break-inside-avoid">
       <h3 className="font-mono text-title-medium wrap-anywhere">{r.id}</h3>
       <dl className="flex flex-col gap-2 text-body-medium">
-        {row('purpose', r.purpose)}
+        <div className="flex flex-col" data-purpose>
+          <dt className="text-label-large text-on-surface-variant">{t('records.field.purpose')}</dt>
+          <dd className="wrap-anywhere">
+            {r.purpose[lang]}
+            {r.purposeItems && (
+              <ul className="mt-1 list-disc ps-6">
+                {r.purposeItems.map((item, i) => (
+                  <li key={i}>{item[lang]}</li>
+                ))}
+              </ul>
+            )}
+          </dd>
+        </div>
         {row('dataSubjects', r.dataSubjects)}
         {row('dataCategories', r.dataCategories)}
         {row('legalBasis', r.legalBasis)}

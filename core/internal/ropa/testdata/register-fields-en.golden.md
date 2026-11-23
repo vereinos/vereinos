@@ -72,6 +72,8 @@
 | Item | Content |
 | --- | --- |
 | Purpose | Purpose e-mail |
+|  | • Fees: Pre-notification, Payment reminder |
+|  | • \# Chat \| \<mail> |
 | Data subjects | Board |
 | Data categories | Mailbox |
 | Legal basis | Art. 6(1)(f) GDPR |

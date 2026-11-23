@@ -26,7 +26,8 @@ func URL(base string, s manifest.Setup) string {
 
 // DeskSource returns the desk source DeskKey: a card among the open
 // assistants for each module whose wizard is open or postponed, for
-// accounts with its provides.setup.right. It reads only the cache. urls
+// accounts with its provides.setup.right. It lists the modules and reads
+// only the cache, never a module. urls
 // returns the addresses of the module surfaces by module ID; a module
 // without one gets no card.
 func (c *Cache) DeskSource(rights access.RightChecker, urls func() map[string]string) desk.Source {
@@ -43,7 +44,7 @@ func (deskSource) Key() string           { return DeskKey }
 func (deskSource) Section() desk.Section { return desk.SectionWizards }
 
 func (s deskSource) Items(ctx context.Context, req desk.Request) ([]desk.Item, error) {
-	mods, err := s.c.opts.Modules(ctx)
+	mods, err := s.c.list(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -55,9 +56,12 @@ func (s deskSource) Items(ctx context.Context, req desk.Request) ([]desk.Item, e
 		if (st.State != StateOpen && st.State != StateLater) || base == "" {
 			continue
 		}
+		// A failed check counts as without the right, as in the module
+		// overview: only this card is missing. The log names no account.
 		ok, err := s.rights.HasRight(ctx, req.AccountID, access.Right(m.Setup.Right))
 		if err != nil {
-			return nil, err
+			s.c.log.WarnContext(ctx, "modsetup: checking the right of a setup wizard failed", "module", m.ID)
+			continue
 		}
 		if !ok {
 			continue

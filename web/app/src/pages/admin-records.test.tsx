@@ -90,6 +90,29 @@ async function type(el: Element | null, value: string) {
 }
 
 describe('record of processing activities page', () => {
+  it('lists the kinds of module mail below the purpose, one item per module', async () => {
+    const mail = {
+      ...v2(record('mail_module', 'Mails von Modulen'), ['core'], []),
+      purpose_items: [text('Beiträge: Zahlungserinnerung'), text('Imkerei: keine angemeldete Mailart')],
+    };
+    const register = { ...REGISTER, core: { ...REGISTER.core, records: [...REGISTER.core.records, mail] } };
+    stubApi({ rights: rightsOnly('core.privacy.manage'), routes: { [`GET ${API}`]: () => jsonResponse(register) } });
+    const app = await renderApp({ path: RECORDS_PATH });
+    await flush();
+    await flush();
+    const page = main(app.container);
+    const purpose = page.querySelector('[data-record="mail_module"] [data-purpose] dd')!;
+    expect(purpose.firstChild?.textContent).toBe('Mails von Modulen (de)');
+    const lists = purpose.querySelectorAll('ul');
+    expect(lists).toHaveLength(1);
+    expect([...lists[0]!.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      'Beiträge: Zahlungserinnerung (de)',
+      'Imkerei: keine angemeldete Mailart (de)',
+    ]);
+    // Without items no list.
+    expect(page.querySelector('[data-record="members"] [data-purpose] ul')).toBeNull();
+  });
+
   it('shows the core and the modules, warns about the missing one and links the downloads', async () => {
     const mock = stubApi({ rights: rightsOnly('core.privacy.manage'), routes: { [`GET ${API}`]: () => jsonResponse(REGISTER) } });
     const app = await renderApp({ path: RECORDS_PATH });

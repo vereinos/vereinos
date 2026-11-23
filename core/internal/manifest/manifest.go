@@ -459,6 +459,9 @@ func (m *Manifest) dropInvalidLabels() []string {
 	if len(m.Provides.RightNames) == 0 {
 		m.Provides.RightNames = nil
 	}
+	if m.dropInvalidNotificationNames() {
+		ignored = append(ignored, "provides.notifications")
+	}
 	if m.Provides.RightRequires != nil {
 		bad := false
 		m.validateRightRequires(func(string, ...any) { bad = true })
@@ -739,6 +742,28 @@ func ValidRoleHints(id string, hints []RoleHint, rightNames map[string]map[strin
 	return ok
 }
 
+// dropInvalidNotificationNames applies the rules of the names of
+// provides.notifications from 2026.11 to an installed manifest without
+// refusing it: a name in another language than de and en is left out, a
+// name in de or en that breaks validLabel becomes the kind. A missing or
+// empty name was refused before and stays for Validate to refuse.
+func (m *Manifest) dropInvalidNotificationNames() bool {
+	changed := false
+	for _, k := range m.Provides.Notifications {
+		for lang, n := range k.Name {
+			switch {
+			case lang != "de" && lang != "en":
+				delete(k.Name, lang)
+				changed = true
+			case n != "" && !validLabel(n, maxKindNameLen):
+				k.Name[lang] = k.Kind
+				changed = true
+			}
+		}
+	}
+	return changed
+}
+
 // isSeparator reports line and paragraph separators.
 func isSeparator(r rune) bool { return unicode.In(r, unicode.Zl, unicode.Zp) }
 
@@ -774,13 +799,13 @@ func (m *Manifest) validateNotifications(fail func(format string, args ...any)) 
 		}
 		seen[k.Kind] = true
 		for _, lang := range []string{"de", "en"} {
-			if k.Name[lang] == "" {
-				fail("provides.notifications: kind %q: a name in %q is required", k.Kind, lang)
+			if !validLabel(k.Name[lang], maxKindNameLen) {
+				fail("provides.notifications: kind %q: the name in %q must have 1–%d characters, not only spaces, and no control or format characters", k.Kind, lang, maxKindNameLen)
 			}
 		}
-		for lang, n := range k.Name {
-			if n != "" && !validKindName(n) {
-				fail("provides.notifications: kind %q: the name in %q must have at most %d characters and no control characters", k.Kind, lang, maxKindNameLen)
+		for _, lang := range slices.Sorted(maps.Keys(k.Name)) {
+			if lang != "de" && lang != "en" {
+				fail("provides.notifications: kind %q: names in de and en only, not %q", k.Kind, lang)
 			}
 		}
 	}
@@ -948,8 +973,6 @@ func validateExportName(fail func(format string, args ...any), at string, name m
 		}
 	}
 }
-
-func validKindName(n string) bool { return validName(n, maxKindNameLen) }
 
 func validName(n string, maxLen int) bool {
 	return utf8.ValidString(n) && utf8.RuneCountInString(n) <= maxLen && !strings.ContainsFunc(n, unicode.IsControl)

@@ -7,7 +7,9 @@
 // The module stores the state of its wizard itself, for the whole club;
 // the core stores nothing. It asks at start, after an install or update
 // succeeded, and in the background when an entry older than MaxAge is
-// read, at most one call per module at a time. A call that fails, is
+// read, at most one call per module at a time. An entry keeps the Module
+// of the last listing, so a call lists the modules only for a module the
+// cache has not seen listed yet. A call that fails, is
 // late, too large or invalid, or a module whose circuit breaker is open,
 // gives StateUnknown; the log never holds an answer.
 package modsetup
@@ -105,6 +107,8 @@ type Cache struct {
 
 type entry struct {
 	status Status
+	// mod is the module as last listed; nil until then.
+	mod *Module
 	// fetching is set while a call runs; again asks once more after it,
 	// because something changed while it ran.
 	fetching, again bool
@@ -154,25 +158,36 @@ func (c *Cache) Refresh(id string) {
 // RefreshAll drops the entries of modules no longer listed and asks every
 // listed module in the background; vos-core calls it at start.
 func (c *Cache) RefreshAll(ctx context.Context) error {
-	mods, err := c.opts.Modules(ctx)
+	mods, err := c.list(ctx)
 	if err != nil {
 		return err
 	}
+	for _, m := range mods {
+		c.Refresh(m.ID)
+	}
+	return nil
+}
+
+// list lists the modules, keeps each in its entry and drops the entries
+// of modules no longer listed.
+func (c *Cache) list(ctx context.Context) ([]Module, error) {
+	mods, err := c.opts.Modules(ctx)
+	if err != nil {
+		return nil, err
+	}
 	listed := make(map[string]bool, len(mods))
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	for _, m := range mods {
 		listed[m.ID] = true
+		c.entry(m.ID).mod = &m
 	}
-	c.mu.Lock()
 	for id := range c.entries {
 		if !listed[id] {
 			delete(c.entries, id)
 		}
 	}
-	c.mu.Unlock()
-	for _, m := range mods {
-		c.Refresh(m.ID)
-	}
-	return nil
+	return mods, nil
 }
 
 // Remove drops the entry of module id: the module was removed. A call
@@ -214,30 +229,38 @@ func (c *Cache) start(id string, e *entry) {
 	}
 	e.fetching = true
 	c.running.Add(1)
+	mod := e.mod
 	go func() {
 		defer c.running.Done()
-		c.run(id, e)
+		c.run(id, e, mod)
 	}()
 }
 
 // run asks the module and stores the answer in e, unless e was removed
-// meanwhile; a module that no longer offers a wizard loses its entry.
-func (c *Cache) run(id string, e *entry) {
+// meanwhile. mod is the module as last listed; without it run lists the
+// modules once, and a module that no longer offers a wizard loses its
+// entry.
+func (c *Cache) run(id string, e *entry, mod *Module) {
 	ctx, cancel := context.WithTimeout(c.base, c.opts.Timeout)
 	defer cancel()
 	var st Status
 	found := false
-	mods, err := c.opts.Modules(ctx)
-	if err != nil {
-		c.log.Warn("modsetup: listing the modules failed", "module", id, "err", err)
-		st = Status{State: StateUnknown, At: c.opts.Now()}
-		found = true
-	}
-	for _, m := range mods {
-		if m.ID == id {
-			st, found = c.fetch(ctx, m), true
-			break
+	if mod == nil {
+		mods, err := c.opts.Modules(ctx)
+		if err != nil {
+			c.log.Warn("modsetup: listing the modules failed", "module", id, "err", err)
+			st = Status{State: StateUnknown, At: c.opts.Now()}
+			found = true
 		}
+		for _, m := range mods {
+			if m.ID == id {
+				mod = &m
+				break
+			}
+		}
+	}
+	if mod != nil {
+		st, found = c.fetch(ctx, *mod), true
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -247,6 +270,9 @@ func (c *Cache) run(id string, e *entry) {
 	if !found {
 		delete(c.entries, id)
 		return
+	}
+	if e.mod == nil {
+		e.mod = mod
 	}
 	e.status, e.fetching = st, false
 	if e.again {

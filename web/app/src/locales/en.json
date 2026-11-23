@@ -4523,7 +4523,7 @@
         "label": "Identity (secret key)",
         "save": "Save as file",
         "print": "Print",
-          "next": "Next, you confirm the last 4 characters; only then does the identity count as kept safe."
+        "next": "Next, you confirm the last 4 characters; only then does the identity count as kept safe."
       },
       "confirm": {
         "text": "So that nothing gets lost: type the last 4 characters of the key line, from the file or the printout.",
@@ -4594,7 +4594,7 @@
         "local_read": "The server could not read its backups. The next run tries again; if it stays, the log shows the details.",
         "remote_conflict": "The storage already holds a backup of the same name with another size. The server does not replace it and uploaded nothing. Have someone check whether the backups on the server were changed; the help explains the steps.",
         "failed": "The reason is in the log of the server; you find the command for it in this section.",
-        "address_refused": "The address points to the server itself or to a network that is not allowed. Set up the copy again with the address of the storage."
+        "address_refused": "The address points to the server itself or to an internal address. A tunnel to this server (127.0.0.1) is not accepted. Use the address of the storage in the club network (NAS) or over a VPN and set up the copy again with it."
       },
       "offWizard": "No off-site copy yet. Against disk failure, theft or fire, the server copies the backups every night to storage in another place, such as a Nextcloud, a Storage Box or a NAS. The files stay encrypted. Set up the copy now; you need the address of a folder there, a user and a password.",
       "offShort": "No off-site copy set up yet.",
@@ -4665,7 +4665,7 @@
           "quota": "The storage is full. Free up space there or book more storage.",
           "redirect": "The storage redirects to another address. Enter the final address of the folder, often with / at the end.",
           "server": "The storage reported an error. Try again later.",
-          "address_refused": "This address points to the server itself or to a network the test must not reach. Use the address of the storage.",
+          "address_refused": "This address points to the server itself or to an internal address. A tunnel to this server (127.0.0.1) is not accepted. Use the address of the storage in the club network (NAS) or over a VPN.",
           "rate_limited": "Too many tests in a short time. Wait a minute, then test again.",
           "pending": "Another change is being applied right now. Wait a moment and reload the page.",
           "locked": "Changing it in the browser is locked on the server. It can only be changed in the terminal of the server.",

@@ -343,8 +343,10 @@ func (r Report) Summary() Summary {
 // errKind is what the log says about a failure: only its kind, since
 // error texts of files and sockets carry paths (as errKind of syshealth).
 func errKind(err error) string {
-	// *net.OpError, not net.Error: syscall.Errno is a net.Error too.
+	// *net.OpError and *net.DNSError, not net.Error: syscall.Errno is a
+	// net.Error too.
 	var operr *net.OpError
+	var dnserr *net.DNSError
 	switch {
 	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
@@ -354,7 +356,7 @@ func errKind(err error) string {
 		return "not_found"
 	case errors.Is(err, fs.ErrPermission):
 		return "permission"
-	case errors.Is(err, syscall.ECONNREFUSED), errors.As(err, &operr):
+	case errors.Is(err, syscall.ECONNREFUSED), errors.As(err, &operr), errors.As(err, &dnserr):
 		return "unreachable"
 	}
 	return "failed"
