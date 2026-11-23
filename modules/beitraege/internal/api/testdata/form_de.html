@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>SEPA-Lastschriftmandat</title>
+<style>:root { color-scheme: light dark; }
+body {
+  margin: 0 auto;
+  padding: 1rem;
+  max-width: 48rem;
+  font: 0.95rem/1.4 system-ui, sans-serif;
+  background: Canvas;
+  color: CanvasText;
+}
+h1 { font-size: 1.4rem; margin: 0 0 0.5rem; }
+h2 { font-size: 1.1rem; margin: 1.25rem 0 0.5rem; }
+p { margin: 0.4rem 0; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0.5rem 0; }
+dt { font-weight: 600; }
+dd { margin: 0; overflow-wrap: anywhere; }
+.address { white-space: pre-line; }
+.iban { font-family: ui-monospace, monospace; letter-spacing: 0.05em; }
+table { width: 100%; border-collapse: collapse; }
+th, td { border: 1px solid GrayText; padding: 0.25rem 0.4rem; text-align: left; vertical-align: top; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+td.none { font-style: italic; }
+.draft { display: inline-block; margin-right: 0.5rem; padding: 0.1rem 0.5rem; border: 2px solid currentColor; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; }
+.draft-note { margin: 0.5rem 0; }
+.small { font-size: 0.85rem; }
+.qa { grid-template-columns: 1fr; gap: 0.1rem; }
+.qa dd { margin-bottom: 0.4rem; }
+.fields { margin-top: 1.5rem; }
+.field { margin: 1.25rem 0 0; border-bottom: 1px solid CanvasText; min-height: 2rem; }
+.field span { font-size: 0.8rem; }
+.notice { font-size: 0.85rem; margin-top: 1.25rem; }
+.hint { margin: 0 0 1rem; padding: 0.5rem 0.75rem; border: 1px solid GrayText; border-radius: 4px; }
+footer { margin-top: 1rem; font-size: 0.8rem; }
+@page { size: A4; margin: 15mm; }
+@media print {
+  :root { color-scheme: light; }
+  * { background: transparent !important; color: black !important; }
+  body { max-width: none; padding: 0; font-size: 10pt; }
+  th, td { border-color: black; }
+  .hint { display: none; }
+  tr { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<div class="hint" role="note"><p>Zum Drucken oder Speichern als PDF wählen Sie im Menü des Browsers „Drucken“ (am Computer Strg&#43;P, auf dem Handy im Browsermenü über „Teilen“ oder „Drucken“). Dieser Hinweis steht nicht auf dem Ausdruck.</p></div>
+<header>
+<h1>SEPA-Lastschriftmandat</h1>
+</header>
+<main>
+<dl>
+<dt>Zahlungsempfänger (Gläubiger)</dt><dd>TSV Beispielstadt e. V.<br><span class="address">Am Sportplatz 1
+09111 Beispielstadt</span></dd>
+<dt>Gläubiger-Identifikationsnummer</dt><dd>DE98ZZZ09999999999</dd>
+<dt>Mandatsreferenz</dt><dd>VFL-1</dd>
+<dt>Zahlungsart</dt><dd>Wiederkehrende Zahlung</dd>
+</dl>
+<p class="small">Gläubiger ist der Verein, der die Beiträge einzieht. Gläubiger-Identifikationsnummer und Mandatsreferenz kennzeichnen den Verein und dieses Mandat; beide stehen bei jeder Abbuchung auf Ihrem Kontoauszug. „Wiederkehrende Zahlung“ heißt: Der Verein darf mit diesem Mandat regelmäßig abbuchen, nicht nur einmal.</p>
+<p>Ich ermächtige TSV Beispielstadt e. V., Zahlungen von meinem Konto mittels Lastschrift einzuziehen. Zugleich weise ich mein Kreditinstitut an, die von TSV Beispielstadt e. V. auf mein Konto gezogenen Lastschriften einzulösen.</p>
+<p>Hinweis: Ich kann innerhalb von acht Wochen, beginnend mit dem Belastungsdatum, die Erstattung des belasteten Betrages verlangen. Es gelten dabei die mit meinem Kreditinstitut vereinbarten Bedingungen.</p>
+<p>Wenden Sie sich dafür an Ihre Bank.</p>
+<dl>
+<dt>Kontoinhaber</dt><dd>Hildegard Kontoinhaberin</dd>
+<dt>IBAN</dt><dd class="iban">DE89 3704 0044 0532 0130 00</dd>
+<dt>Eingezogen werden die Beiträge für</dt><dd>Vorname0 Nachname, Vorname1 Nachname</dd>
+</dl>
+<h2 id="plan">Wann wir wie viel abbuchen (Vorabankündigung)</h2>
+<p>Mit dieser Vorabankündigung teilen wir Ihnen vorher mit, an welchem Tag wir welchen Betrag von Ihrem Konto abbuchen. Jede Zeile ist die Summe eines Tages und nennt, wofür sie ist.</p>
+<p class="draft-note"><strong class="draft">Entwurf</strong> Dieser Plan ist vorläufig: Beträge und Termine können sich noch ändern, etwa wenn der Verein Beiträge neu festlegt. Ändert sich etwas, kündigen wir es Ihnen vor dem Einzug an. Ihre Unterschrift gilt für das Mandat, nicht für diese Beträge.</p>
+<table aria-labelledby="plan">
+<thead><tr><th scope="col">Fällig am</th><th scope="col">Wofür</th><th scope="col" class="num">Betrag</th></tr></thead>
+<tbody>
+<tr><td>15.07.2027</td><td>Beitragsart 1, 3. Quartal 2027 für 2 Mitglieder</td><td class="num">31,00 €</td></tr>
+<tr><td>15.10.2027</td><td>Beitragsart 1, 4. Quartal 2027 für 2 Mitglieder</td><td class="num">31,00 €</td></tr>
+<tr><td>15.01.2028</td><td>Beitragsart 1, 1. Quartal 2028 für 2 Mitglieder</td><td class="num">31,00 €</td></tr>
+<tr><td>31.01.2028</td><td>Beitragsart 0, 2028 für 2 Mitglieder</td><td class="num">240,00 €</td></tr>
+<tr><td>15.04.2028</td><td>Beitragsart 1, 2. Quartal 2028 für 2 Mitglieder</td><td class="num">31,00 €</td></tr>
+<tr><td>15.07.2028</td><td>Beitragsart 1, 3. Quartal 2028 für 2 Mitglieder</td><td class="num">31,00 €</td></tr>
+<tr><td>15.10.2028</td><td>Beitragsart 1, 4. Quartal 2028 für 2 Mitglieder</td><td class="num">31,00 €</td></tr>
+</tbody>
+</table>
+<p>Wir buchen am Fälligkeitstag ab oder, wenn das kein Bankarbeitstag ist, am nächsten Bankarbeitstag. Wenn sich Beträge oder Termine ändern, kündigen wir das vorher an.</p>
+<div class="fields">
+<div class="field"><span>Anschrift des Kontoinhabers</span></div>
+<div class="field"><span>Ort, Datum</span></div>
+<div class="field"><span>Unterschrift des Kontoinhabers</span></div>
+</div>
+<section class="notice">
+<p>Datenschutz: Name und IBAN verarbeiten wir nur für den Einzug der Mitgliedsbeiträge (Art. 6 Abs. 1 lit. b DSGVO). Näheres steht im Datenschutzhinweis des Vereins.</p>
+<h2>Datenschutzhinweis für Kontoinhaber ohne Mitgliedschaft (Art. 14 DSGVO)</h2>
+<dl class="qa">
+<dt>Wer ist verantwortlich?</dt><dd>TSV Beispielstadt e. V., Am Sportplatz 1, 09111 Beispielstadt</dd>
+<dt>Woher haben wir Ihre Daten?</dt><dd>Ihren Namen und Ihre IBAN hat uns das Mitglied gegeben, für das Sie zahlen.</dd>
+<dt>Wozu nutzen wir sie?</dt><dd>Nur um die Beiträge dieses Mitglieds per SEPA-Lastschrift von Ihrem Konto einzuziehen.</dd>
+<dt>Warum dürfen wir das?</dt><dd>Der Verein hat ein berechtigtes Interesse daran, die Beiträge einzuziehen (Art. 6 Abs. 1 lit. f DSGVO).</dd>
+<dt>Wie lange speichern wir sie?</dt><dd>Solange das Mandat besteht. Danach noch bis 14 Monate nach dem letzten Einzug oder dem Ende des Mandats, je nachdem, welcher Tag später ist.</dd>
+<dt>Welche Rechte haben Sie?</dt><dd>Sie können Auskunft über Ihre Daten verlangen und sie berichtigen oder löschen lassen. Sie können verlangen, dass wir sie nur eingeschränkt nutzen (Einschränkung), und der Nutzung widersprechen (Widerspruch). Sie können sich außerdem bei einer Datenschutz-Aufsichtsbehörde beschweren.</dd>
+<dt>Wie erreichen Sie uns?</dt><dd>Schreiben Sie an die Anschrift unter „Wer ist verantwortlich?“ und nennen Sie die Mandatsreferenz VFL-1.</dd>
+</dl>
+</section>
+</main>
+<footer><p>Erstellt am 10.05.2027</p></footer>
+</body>
+</html>

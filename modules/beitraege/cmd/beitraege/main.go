@@ -115,9 +115,11 @@ func coreClient() *http.Client {
 const purgeEvery = 24 * time.Hour
 
 // purger deletes charges, payments, mandates and audit rows past their
-// retention (*store.Store).
+// retention and ends mandates not collected for too long
+// (*store.Store).
 type purger interface {
 	PurgeCharges(ctx context.Context) (store.Purged, error)
+	ExpireMandates(ctx context.Context) (int, error)
 	PurgeMandates(ctx context.Context) (store.PurgedMandates, error)
 }
 
@@ -131,6 +133,13 @@ func purge(ctx context.Context, p purger, log *slog.Logger, tick <-chan time.Tim
 			log.Error("beitraege: purging charges failed", "err", err)
 		case n.Keys > 0 || n.Holds > 0:
 			log.Info("beitraege: charges purged", "keys", n.Keys, "charges", n.Charges, "payments", n.Payments, "holds", n.Holds)
+		}
+		e, err := p.ExpireMandates(ctx)
+		switch {
+		case err != nil && ctx.Err() == nil:
+			log.Error("beitraege: expiring mandates failed", "err", err)
+		case e > 0:
+			log.Info("beitraege: mandates expired", "mandates", e)
 		}
 		m, err := p.PurgeMandates(ctx)
 		switch {

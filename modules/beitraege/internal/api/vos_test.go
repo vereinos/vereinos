@@ -257,7 +257,9 @@ func TestRecordsDocumented(t *testing.T) {
 	// The retention of receipts is stated once, with the years of
 	// store.RetainYears, and the questions for the maintainer.
 	for _, want := range []string{"## Prüfpunkt R6", fmt.Sprintf("**%d Jahre**", store.RetainYears),
-		"## Prüfpunkt R5/R7", fmt.Sprintf("**%d Monate**", store.MandateRetainMonths), fmt.Sprintf("**%d Jahre** (`audit`)", store.AuditRetainYears)} {
+		"## Prüfpunkt R5/R7", fmt.Sprintf("**%d Monate**", store.MandateRetainMonths), fmt.Sprintf("**%d Jahre** (`audit`)", store.AuditRetainYears),
+		"## Prüfpunkt R1/R2/R3", fmt.Sprintf("**%d Monate** ohne Einzug", store.MandateExpiryMonths), "`MandateExpiryMonths`", "`PrenoticePlanDraft`",
+		"R4 (SMNDA"} {
 		if !strings.Contains(string(text), want) {
 			t.Errorf("docs/datenschutz/beitraege.md lacks %q", want)
 		}
@@ -266,6 +268,7 @@ func TestRecordsDocumented(t *testing.T) {
 		t.Error("/vos/records does not state the years of store.RetainYears")
 	}
 	for _, want := range []string{fmt.Sprintf("%d Monate nach", store.MandateRetainMonths), fmt.Sprintf("%d months after", store.MandateRetainMonths),
+		fmt.Sprintf("verfällt %d Monate nach", store.MandateExpiryMonths), fmt.Sprintf("expires %d months after", store.MandateExpiryMonths),
 		fmt.Sprintf("%d Jahre nach dem Eintrag", store.AuditRetainYears), fmt.Sprintf("%d years after the entry", store.AuditRetainYears)} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("/vos/records lacks %q", want)

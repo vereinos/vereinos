@@ -56,6 +56,10 @@ var toms = []i18n{
 		De: "Die volle IBAN sehen nur Konten mit beitraege.einziehen, und jedes Anzeigen steht im Prüfprotokoll; sonst zeigt das Modul nur Land, Prüfziffer und die letzten vier Zeichen.",
 		En: "Only accounts with beitraege.einziehen see the full IBAN, and every showing is in the audit log; otherwise the module shows only country, check digits and the last four characters.",
 	},
+	{
+		De: "Die alte IBAN nach einer Kontoänderung und das Vereinskonto sind wie die IBAN verschlüsselt, je mit eigenen Zusatzdaten. Druckseiten (Mandatsformular, Auskunft) haben kein Skript und werden nicht zwischengespeichert; Namen der Mitglieder kommen dort nur aus dem Arbeitsspeicher.",
+		En: "The old IBAN after a change of account and the account of the club are encrypted like the IBAN, each with additional data of its own. Pages to print (mandate form, report) have no script and are not cached; names of members come there from memory only.",
+	},
 }
 
 var (
@@ -89,17 +93,21 @@ var (
 		De: "Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse des Vereins an nachvollziehbarer Kassenführung)",
 		En: "Art. 6(1)(f) GDPR (legitimate interest of the club in traceable bookkeeping)",
 	}
-	// retainMandates states the rule of store.MandateRetainUntil; the
-	// months come from store.MandateRetainMonths (Prüfpunkt R6).
+	// retainMandates states the rules of store.MandateRetainUntil and
+	// store.MandateExpiresOn; the months come from store.MandateRetainMonths
+	// (Prüfpunkt R6) and store.MandateExpiryMonths (Prüfpunkt R1).
 	retainMandates = i18n{
 		De: fmt.Sprintf("Solange das Mandat aktiv ist; nach seinem Ende bis %d Monate nach dem späteren Datum aus letztem Einzug und Ende "+
 			"(Beispiel: beendet am 15.03.2027 ohne Einzug: bis 15.05.2028). Ein Mandat, das nie eingezogen wurde, kann die Kassenwartin "+
 			"als Erfassungsfehler sofort löschen; löscht der Kern das letzte Mitglied, das darüber zahlt, wird es ohne Einzug in den letzten "+
-			"%d Monaten gelöscht, sonst widerrufen und bis zum Fristende aufbewahrt", store.MandateRetainMonths, store.MandateRetainMonths),
+			"%d Monaten gelöscht, sonst widerrufen und bis zum Fristende aufbewahrt. Ein Mandat ohne Einzug verfällt %d Monate nach dem "+
+			"späteren Datum aus Unterschrift und letztem Einzug und endet am Tag danach", store.MandateRetainMonths, store.MandateRetainMonths,
+			store.MandateExpiryMonths),
 		En: fmt.Sprintf("While the mandate is active; after its end until %d months after the later of last collection and end "+
 			"(example: ended on 2027-03-15 without collection: until 2028-05-15). A mandate never collected can be deleted by the treasurer "+
 			"at once as entered by mistake; if the core erases the last member paying through it, it is deleted without a collection in the last "+
-			"%d months, else revoked and kept until the end of the period", store.MandateRetainMonths, store.MandateRetainMonths),
+			"%d months, else revoked and kept until the end of the period. A mandate not collected expires %d months after the later of "+
+			"signature and last collection and ends the day after", store.MandateRetainMonths, store.MandateRetainMonths, store.MandateExpiryMonths),
 	}
 	collectors = i18n{
 		De: "Konten mit dem Recht beitraege.lesen im Verein (Kassenwartin, Vorstand) ohne volle IBAN; die volle IBAN nur Konten mit beitraege.einziehen; Auskunft über /vos/export",
@@ -182,8 +190,8 @@ var processing = []record{
 			En: "Art. 6(1)(b) GDPR for members (membership, fee rules); Art. 6(1)(f) GDPR for account holders without membership (legitimate interest in collecting the fee they pay for a member)",
 		},
 		Categories: i18n{
-			De: "Mandatsreferenz (ohne Namen), Name des Kontoinhabers, Pseudonym des Kontoinhabers, wenn er Mitglied ist, IBAN verschlüsselt, Pseudonym der IBAN (HMAC) zum Erkennen doppelter IBANs, Land, Prüfziffer und letzte vier Zeichen der IBAN, Datum der Unterschrift, Status, letzter Einzug, Ende; die Mitglieder, die darüber zahlen (über payers); bei vom Kern gelöschten Mitgliedern, deren Daten im Mandat bleiben, deren Pseudonym (mandate_holds)",
-			En: "Mandate reference (without names), name of the account holder, pseudonym of the account holder if a member, the IBAN encrypted, a pseudonym of the IBAN (HMAC) to notice the same IBAN twice, country, check digits and last four characters of the IBAN, day signed, status, last collection, end; the members paying through it (through payers); for members erased by the core whose data stays in the mandate, their pseudonym (mandate_holds)",
+			De: "Mandatsreferenz (ohne Namen), Name des Kontoinhabers, Pseudonym des Kontoinhabers, wenn er Mitglied ist, IBAN verschlüsselt, Pseudonym der IBAN (HMAC) zum Erkennen doppelter IBANs, Land, Prüfziffer und letzte vier Zeichen der IBAN, Datum der Unterschrift, Status, letzter Einzug, Ende; nach einer Kontoänderung die alte IBAN verschlüsselt bis zum nächsten Einzug, das Datum der Änderung und ob sie noch zu melden ist, nach einem Wechsel der Gläubiger-ID die alte ID; die Mitglieder, die darüber zahlen (über payers); bei vom Kern gelöschten Mitgliedern, deren Daten im Mandat bleiben, deren Pseudonym (mandate_holds)",
+			En: "Mandate reference (without names), name of the account holder, pseudonym of the account holder if a member, the IBAN encrypted, a pseudonym of the IBAN (HMAC) to notice the same IBAN twice, country, check digits and last four characters of the IBAN, day signed, status, last collection, end; after a change of account the old IBAN encrypted until the next collection, the day of the change and whether it is still to be reported, after a new creditor identifier the old one; the members paying through it (through payers); for members erased by the core whose data stays in the mandate, their pseudonym (mandate_holds)",
 		},
 	},
 	{
@@ -203,11 +211,46 @@ var processing = []record{
 		},
 	},
 	{
+		ID: "prenotices", Storage: "prenotices", LegalBasis: i18n{
+			De: "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft, Beitragsordnung) und lit. c DSGVO (Vorabankündigung nach den SEPA-Regeln); für Kontoinhaber ohne Mitgliedschaft lit. f",
+			En: "Art. 6(1)(b) GDPR (membership, fee rules) and (c) (pre-notification under the SEPA rules); for account holders without membership (f)",
+		},
+		Retention: retainMandates, Recipients: collectors, RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		Purpose: i18n{
+			De: "Vorabankündigung: welche Beträge an welchen Tagen über ein Mandat eingezogen werden, wie sie dem Kontoinhaber angekündigt wurden (Fälligkeitsplan im Mandatsformular)",
+			En: "Pre-notification: which amounts are collected through a mandate on which days, as announced to the account holder (plan of due days on the mandate form)",
+		},
+		Subjects: i18n{
+			De: "Kontoinhaber von Mandaten, auch ohne Mitgliedschaft; Konten, die das Formular drucken",
+			En: "Account holders of mandates, also without membership; accounts that print the form",
+		},
+		Categories: i18n{
+			De: "Mandat, Betrag, Fälligkeit, Art (Formular, Liste, E-Mail), Zeitpunkt, pseudonyme Kennung des Kontos, das gedruckt hat (created_by_sub); keine Namen, keine IBAN",
+			En: "Mandate, amount, due day, kind (form, list, email), time, pseudonymous identifier of the account that printed it (created_by_sub); no names, no IBAN",
+		},
+	},
+	{
+		ID: "creditor_by", Storage: "settings", Subjects: accounts, LegalBasis: legitimateInterest, Recipients: treasurers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		Purpose: i18n{
+			De: "Nachvollziehbarkeit: wer die Gläubiger-Daten des Vereins (Name, Anschrift, Gläubiger-ID, Vereinskonto) zuletzt geändert hat",
+			En: "Accountability: who last changed the creditor data of the club (name, address, creditor identifier, account of the club)",
+		},
+		Categories: i18n{
+			De: "Pseudonyme Kennung des Kontos (creditor_changed_by_sub) und Zeitpunkt der Änderung",
+			En: "Pseudonymous identifier of the account (creditor_changed_by_sub) and time of the change",
+		},
+		Retention: i18n{
+			De: "Bis zur nächsten Änderung, oder bis der Kern das Konto löscht (/vos/erase, Art. 17 DSGVO)",
+			En: "Until the next change, or until the core erases the account (/vos/erase, Art. 17 GDPR)",
+		},
+	},
+	{
 		ID: "audit", Storage: "audit", Subjects: accounts, LegalBasis: legitimateInterest, Recipients: treasurers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Prüfprotokoll: wer wann die volle IBAN eines Mandats angezeigt und wer Mandate angelegt, zugeordnet, beendet oder gelöscht hat (Kassenprüfung)",
-			En: "Audit log: who showed the full IBAN of a mandate and when, and who created, assigned, ended or deleted mandates (audit of the books)",
+			De: "Prüfprotokoll: wer wann die volle IBAN eines Mandats angezeigt oder gedruckt (Mandatsformular, Auskunft) und wer Mandate angelegt, zugeordnet, geändert, widerrufen, beendet oder gelöscht und wer die Gläubiger-Daten geändert hat (Kassenprüfung); Verfall durch das Modul",
+			En: "Audit log: who showed or printed the full IBAN of a mandate (mandate form, report) and when, who created, assigned, changed, revoked, ended or deleted mandates and who changed the creditor data (audit of the books); expiry by the module",
 		},
 		Categories: i18n{
 			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Mandats, Art der Änderung; keine IBAN, keine Namen",

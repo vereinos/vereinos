@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>SEPA Direct Debit Mandate</title>
+<style>:root { color-scheme: light dark; }
+body {
+  margin: 0 auto;
+  padding: 1rem;
+  max-width: 48rem;
+  font: 0.95rem/1.4 system-ui, sans-serif;
+  background: Canvas;
+  color: CanvasText;
+}
+h1 { font-size: 1.4rem; margin: 0 0 0.5rem; }
+h2 { font-size: 1.1rem; margin: 1.25rem 0 0.5rem; }
+p { margin: 0.4rem 0; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0.5rem 0; }
+dt { font-weight: 600; }
+dd { margin: 0; overflow-wrap: anywhere; }
+.address { white-space: pre-line; }
+.iban { font-family: ui-monospace, monospace; letter-spacing: 0.05em; }
+table { width: 100%; border-collapse: collapse; }
+th, td { border: 1px solid GrayText; padding: 0.25rem 0.4rem; text-align: left; vertical-align: top; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+td.none { font-style: italic; }
+.draft { display: inline-block; margin-right: 0.5rem; padding: 0.1rem 0.5rem; border: 2px solid currentColor; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; }
+.draft-note { margin: 0.5rem 0; }
+.small { font-size: 0.85rem; }
+.qa { grid-template-columns: 1fr; gap: 0.1rem; }
+.qa dd { margin-bottom: 0.4rem; }
+.fields { margin-top: 1.5rem; }
+.field { margin: 1.25rem 0 0; border-bottom: 1px solid CanvasText; min-height: 2rem; }
+.field span { font-size: 0.8rem; }
+.notice { font-size: 0.85rem; margin-top: 1.25rem; }
+.hint { margin: 0 0 1rem; padding: 0.5rem 0.75rem; border: 1px solid GrayText; border-radius: 4px; }
+footer { margin-top: 1rem; font-size: 0.8rem; }
+@page { size: A4; margin: 15mm; }
+@media print {
+  :root { color-scheme: light; }
+  * { background: transparent !important; color: black !important; }
+  body { max-width: none; padding: 0; font-size: 10pt; }
+  th, td { border-color: black; }
+  .hint { display: none; }
+  tr { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<div class="hint" role="note"><p>To print or save as PDF, choose “Print” in the browser menu (Ctrl&#43;P on a computer; on a phone through “Share” or “Print” in the browser menu). This note is not part of the printout.</p></div>
+<header>
+<h1>SEPA Direct Debit Mandate</h1>
+</header>
+<main>
+<dl>
+<dt>Creditor</dt><dd>TSV Beispielstadt e. V.<br><span class="address">Am Sportplatz 1
+09111 Beispielstadt</span></dd>
+<dt>Creditor identifier</dt><dd>DE98ZZZ09999999999</dd>
+<dt>Mandate reference</dt><dd>VFL-3</dd>
+<dt>Type of payment</dt><dd>Recurrent payment</dd>
+</dl>
+<p class="small">The creditor is the club that collects the fees. The creditor identifier and the mandate reference identify the club and this mandate; both appear on your bank statement with every debit. “Recurrent payment” means the club may debit your account regularly under this mandate, not just once.</p>
+<p>By signing this mandate form, you authorise (A) TSV Beispielstadt e. V. to send instructions to your bank to debit your account and (B) your bank to debit your account in accordance with the instructions from TSV Beispielstadt e. V.</p>
+<p>As part of your rights, you are entitled to a refund from your bank under the terms and conditions of your agreement with your bank. A refund must be claimed within 8 weeks starting from the date on which your account was debited.</p>
+<p>Contact your bank for this.</p>
+<dl>
+<dt>Account holder</dt><dd>Hildegard Kontoinhaberin</dd>
+<dt>IBAN</dt><dd class="iban">DE44 5001 0517 5407 3249 31</dd>
+<dt>Fees are collected for</dt><dd>Currently not assigned to any member</dd>
+</dl>
+<h2 id="plan">When we debit how much (pre-notification)</h2>
+<p>With this pre-notification we tell you in advance on which day we debit which amount from your account. Each line is the sum of one day and says what it is for.</p>
+<p class="draft-note"><strong class="draft">Draft</strong> This plan is provisional: amounts and dates may still change, for example when the club sets new fees. If anything changes, we will tell you before the collection. Your signature is for the mandate, not for these amounts.</p>
+<table aria-labelledby="plan">
+<thead><tr><th scope="col">Due on</th><th scope="col">For</th><th scope="col" class="num">Amount</th></tr></thead>
+<tbody>
+<tr><td class="none" colspan="3">No fees are due at present.</td></tr>
+</tbody>
+</table>
+<p>We debit on the due date or, if that is not a bank working day, on the next bank working day. If amounts or dates change, we will tell you beforehand.</p>
+<div class="fields">
+<div class="field"><span>Address of the account holder</span></div>
+<div class="field"><span>Place, date</span></div>
+<div class="field"><span>Signature of the account holder</span></div>
+</div>
+<section class="notice">
+<p>Data protection: we process name and IBAN only to collect membership fees (Art. 6(1)(b) GDPR). See the privacy notice of the club for details.</p>
+<h2>Privacy notice for account holders who are not members (Art. 14 GDPR)</h2>
+<dl class="qa">
+<dt>Who is responsible?</dt><dd>TSV Beispielstadt e. V., Am Sportplatz 1, 09111 Beispielstadt</dd>
+<dt>Where did we get your data?</dt><dd>The member you pay for gave us your name and IBAN.</dd>
+<dt>What do we use it for?</dt><dd>Only to collect that member&#39;s fees from your account by SEPA direct debit.</dd>
+<dt>Why are we allowed to?</dt><dd>The club has a legitimate interest in collecting the fees (Art. 6(1)(f) GDPR).</dd>
+<dt>How long do we keep it?</dt><dd>While the mandate exists. After that until 14 months after the last collection or the end of the mandate, whichever day is later.</dd>
+<dt>What are your rights?</dt><dd>You can ask what data we hold about you and have it corrected or erased. You can ask us to limit its use (restriction) and object to its use (objection). You can also lodge a complaint with a data protection authority.</dd>
+<dt>How to reach us?</dt><dd>Write to the address under “Who is responsible?” and quote the mandate reference VFL-3.</dd>
+</dl>
+</section>
+</main>
+<footer><p>Created on 10 May 2027</p></footer>
+</body>
+</html>

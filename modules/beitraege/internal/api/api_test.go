@@ -103,7 +103,7 @@ func TestRoles(t *testing.T) {
 			target, body := tc.prepare(e, admin)
 			need := RightRead
 			switch {
-			case tc.pattern == "/api/settings" && tc.method == "PUT":
+			case strings.HasPrefix(tc.pattern, "/api/settings") && tc.method == "PUT":
 				need = RightSetup
 			case strings.HasPrefix(tc.pattern, "/api/mandates") && tc.method != "GET":
 				need = RightCollect
@@ -121,7 +121,7 @@ func TestRoles(t *testing.T) {
 					wantError(t, e.doOrigin(allowed, origin, tc.method, target, body), http.StatusForbidden, "forbidden")
 				}
 			}
-			if tc.method == "POST" || tc.method == "PUT" {
+			if tc.method == "POST" || tc.method == "PUT" || tc.method == "PATCH" {
 				big := `{"name":"` + strings.Repeat("a", MaxBody) + `"}`
 				wantError(t, e.do(allowed, tc.method, target, big), http.StatusRequestEntityTooLarge, "too_large")
 			}
@@ -152,7 +152,7 @@ func TestSettings(t *testing.T) {
 	admin := e.signIn("sub-admin", allRights...)
 	w := e.do(admin, "GET", "/api/settings", nil)
 	mustStatus(t, w, http.StatusOK)
-	if got := strings.TrimSpace(w.Body.String()); got != `{"proration":"MONTHS","lead_days":2,"prenotice_days":14,"mandate_prefix":null}` {
+	if got := strings.TrimSpace(w.Body.String()); got != `{"proration":"MONTHS","lead_days":2,"prenotice_days":14,"mandate_prefix":null,"creditor":null}` {
 		t.Fatalf("defaults %s", got)
 	}
 	good := map[string]any{"proration": "NEXT", "lead_days": 5, "prenotice_days": 30, "mandate_prefix": "VFL"}

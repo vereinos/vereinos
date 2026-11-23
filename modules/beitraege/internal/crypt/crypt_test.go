@@ -59,6 +59,33 @@ func TestSealOpen(t *testing.T) {
 	}
 }
 
+// TestSealUses: the old IBAN of a mandate and the IBAN of the club each
+// open only under their own additional data.
+func TestSealUses(t *testing.T) {
+	k := mustNew(t, testKey(1))
+	const iban = "DE89370400440532013000"
+	cur, old, cred := k.Seal("m-1", iban), k.SealOld("m-1", iban), k.SealCreditor(iban)
+	if got, err := k.OpenOld("m-1", old); err != nil || got != iban {
+		t.Fatalf("OpenOld = %q, %v", got, err)
+	}
+	if got, err := k.OpenCreditor(cred); err != nil || got != iban {
+		t.Fatalf("OpenCreditor = %q, %v", got, err)
+	}
+	for name, open := range map[string]func() (string, error){
+		"old as current":      func() (string, error) { return k.Open("m-1", old) },
+		"current as old":      func() (string, error) { return k.OpenOld("m-1", cur) },
+		"old of another":      func() (string, error) { return k.OpenOld("m-2", old) },
+		"creditor as current": func() (string, error) { return k.Open("m-1", cred) },
+		"current as creditor": func() (string, error) { return k.OpenCreditor(cur) },
+		"old as creditor":     func() (string, error) { return k.OpenCreditor(old) },
+		"creditor other key":  func() (string, error) { return mustNew(t, testKey(2)).OpenCreditor(cred) },
+	} {
+		if got, err := open(); !errors.Is(err, ErrOpen) || got != "" {
+			t.Errorf("%s: %q %v", name, got, err)
+		}
+	}
+}
+
 func TestDerivedKeys(t *testing.T) {
 	k := mustNew(t, testKey(1))
 	enc := mustNew(t, testKey(1))

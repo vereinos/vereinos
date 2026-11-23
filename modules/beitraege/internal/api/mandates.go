@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 
+	"codeberg.org/oerm/vereinos/modules/beitraege/internal/printout"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/session"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
 )
@@ -164,4 +166,162 @@ func (s *server) deleteMandate(w http.ResponseWriter, r *http.Request, sess *ses
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// patchMandate is PATCH /api/mandates/{id} {holder_name?, iban?,
+// allow_duplicate?}: at least one of the first two.
+func (s *server) patchMandate(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	if !s.keyFor(w, r, store.KeyForIBAN) {
+		return
+	}
+	var in struct {
+		HolderName     *string `json:"holder_name"`
+		IBAN           *string `json:"iban"`
+		AllowDuplicate bool    `json:"allow_duplicate"`
+	}
+	if err := decode(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out, err := s.Store.ChangeMandate(r.Context(), r.PathValue("id"),
+		store.MandateChange{HolderName: in.HolderName, IBAN: in.IBAN, AllowDuplicate: in.AllowDuplicate}, sess.Sub)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// revokeMandate is POST /api/mandates/{id}/revoke {on}: the day the
+// account holder revoked it, from signed_on to today.
+func (s *server) revokeMandate(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	if !s.keyFor(w, r, store.KeyForMandateWrite) {
+		return
+	}
+	var in struct {
+		On *string `json:"on"`
+	}
+	if err := decode(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if in.On == nil {
+		s.fail(w, r, store.ErrInvalid)
+		return
+	}
+	out, err := s.Store.RevokeMandate(r.Context(), r.PathValue("id"), *in.On, sess.Sub)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (s *server) listPrenotices(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+	out, err := s.Store.Prenotices(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// printLang reads {lang} of a page to print.
+func printLang(r *http.Request) (string, error) {
+	var in struct {
+		Lang *string `json:"lang"`
+	}
+	if err := decode(r, &in); err != nil {
+		return "", err
+	}
+	if in.Lang == nil || !printout.ValidLang(*in.Lang) {
+		return "", store.ErrInvalid
+	}
+	return *in.Lang, nil
+}
+
+// writePage answers a page of package printout: no script, no form, not
+// cached.
+func writePage(w http.ResponseWriter, page []byte) {
+	h := w.Header()
+	h.Set("Content-Type", "text/html; charset=utf-8")
+	h.Set("Content-Security-Policy", printout.CSP)
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(page)
+}
+
+// mandateForm is POST /api/mandates/{id}/form {lang}: the mandate form to
+// print and sign, with the full IBAN, the names of the members and fee
+// types from the register cache and the plan of due days, each line written to
+// prenotices. Without the audit row no page.
+func (s *server) mandateForm(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	if !s.keyFor(w, r, store.KeyForIBAN) {
+		return
+	}
+	lang, err := printLang(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	snap, err := s.snapshot(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	members, err := s.Directory.Members(r.Context())
+	if err != nil {
+		s.fail(w, r, fmt.Errorf("%w: %w", errCoreUnavailable, err))
+		return
+	}
+	names := make(map[string]string, len(members))
+	for _, m := range members {
+		names[m.Member] = strings.TrimSpace(m.GivenName + " " + m.FamilyName)
+	}
+	fts, err := s.Directory.FeeTypes(r.Context())
+	if err != nil {
+		s.fail(w, r, fmt.Errorf("%w: %w", errCoreUnavailable, err))
+		return
+	}
+	feeTypes := make(map[string]string, len(fts))
+	for _, ft := range fts {
+		feeTypes[ft.ID] = ft.Name
+	}
+	var page []byte
+	err = s.Store.MandatePrintForm(r.Context(), r.PathValue("id"), snap, sess.Sub, func(f store.MandateForm) error {
+		var err error
+		page, err = printout.Form(lang, f, names, feeTypes)
+		return err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writePage(w, page)
+}
+
+// holderReport is POST /api/mandates/{id}/holder-report {lang}: what the
+// module keeps about the account holder of the mandate, to print for
+// them, also without membership.
+func (s *server) holderReport(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	if !s.keyFor(w, r, store.KeyForIBAN) {
+		return
+	}
+	lang, err := printLang(r)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var page []byte
+	err = s.Store.HolderPrintReport(r.Context(), r.PathValue("id"), sess.Sub, func(rep store.HolderReport) error {
+		var err error
+		page, err = printout.HolderReport(lang, rep)
+		return err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writePage(w, page)
 }
