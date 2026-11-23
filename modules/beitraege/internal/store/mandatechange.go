@@ -40,9 +40,10 @@ func (c *MandateChange) Validate() error {
 // (ErrMandateEnded otherwise), by the account sub. A new name writes
 // MANDATE_CHANGED NAME. A new IBAN must not be at another active mandate
 // (IBANExistsError) unless allowed; it marks the mandate for SMNDA with
-// today as iban_changed_on and writes MANDATE_CHANGED IBAN. The IBAN it
-// replaces is sealed in old_iban_enc unless one is there already: that
-// one is the IBAN last collected from, until B3a books the change.
+// today as iban_changed_on (and the time as iban_changed_at) and writes
+// MANDATE_CHANGED IBAN. The IBAN it replaces is sealed in old_iban_enc
+// unless one is there already: that one is the IBAN last collected from,
+// until a booked collection reports the change (book).
 func (s *Store) ChangeMandate(ctx context.Context, id string, in MandateChange, sub string) (Mandate, error) {
 	if err := s.CheckKey(KeyForIBAN); err != nil {
 		return Mandate{}, err
@@ -104,8 +105,8 @@ func (s *Store) changeIBAN(ctx context.Context, tx *sql.Tx, id, iban, hmac strin
 		oldSealed = s.keys.SealOld(id, cur)
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE mandates SET iban_enc = ?, iban_hmac = ?, iban_head = ?, iban_last4 = ?, old_iban_enc = ?,
-			amend_smnda = 1, iban_changed_on = ?, updated_by_sub = ?, updated_at = ? WHERE id = ?`,
-		s.keys.Seal(id, iban), hmac, iban[:4], iban[len(iban)-4:], oldSealed, s.today().Format(dateLayout), sub, at, id)
+			amend_smnda = 1, iban_changed_on = ?, iban_changed_at = ?, updated_by_sub = ?, updated_at = ? WHERE id = ?`,
+		s.keys.Seal(id, iban), hmac, iban[:4], iban[len(iban)-4:], oldSealed, s.today().Format(dateLayout), at, sub, at, id)
 	if err != nil {
 		return fmt.Errorf("store: change iban: %w", err)
 	}

@@ -67,15 +67,17 @@ type Charge struct {
 
 // Payment is money in (positive) or out (negative) for a charge.
 type Payment struct {
-	ID           string  `json:"id"`
-	ChargeID     string  `json:"charge_id"`
-	AmountCents  int64   `json:"amount_cents"`
-	PaidOn       string  `json:"paid_on"`
-	Method       string  `json:"method"`
-	Note         *string `json:"note"`
-	CreatedBySub *string `json:"created_by_sub"`
-	CreatedAt    string  `json:"created_at"`
-	RetainUntil  string  `json:"retain_until"`
+	ID          string `json:"id"`
+	ChargeID    string `json:"charge_id"`
+	AmountCents int64  `json:"amount_cents"`
+	PaidOn      string `json:"paid_on"`
+	Method      string `json:"method"`
+	// CollectionItemID is the item of a booked collection a DEBIT pays.
+	CollectionItemID *string `json:"collection_item_id"`
+	Note             *string `json:"note"`
+	CreatedBySub     *string `json:"created_by_sub"`
+	CreatedAt        string  `json:"created_at"`
+	RetainUntil      string  `json:"retain_until"`
 }
 
 // ChargeDetail is a charge with its payments.
@@ -208,9 +210,10 @@ func (s *Store) insertPayment(ctx context.Context, q querier, p *Payment, at tim
 	}
 	p.ID, p.CreatedAt = s.newID(), formatTime(at)
 	p.RetainUntil = RetainUntil(at, paid)
-	_, err := q.ExecContext(ctx, `INSERT INTO payments (id, charge_id, amount_cents, paid_on, method, note, created_by_sub, created_at, retain_until)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		p.ID, p.ChargeID, p.AmountCents, p.PaidOn, p.Method, p.Note, p.CreatedBySub, p.CreatedAt, p.RetainUntil)
+	_, err := q.ExecContext(ctx, `INSERT INTO payments (id, charge_id, amount_cents, paid_on, method, collection_item_id, note, created_by_sub,
+			created_at, retain_until)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.ID, p.ChargeID, p.AmountCents, p.PaidOn, p.Method, p.CollectionItemID, p.Note, p.CreatedBySub, p.CreatedAt, p.RetainUntil)
 	if err != nil {
 		return fmt.Errorf("store: insert payment: %w", err)
 	}
@@ -419,7 +422,7 @@ func (s *Store) ChargeWithPayments(ctx context.Context, id string) (ChargeDetail
 	return ChargeDetail{Charge: c, Payments: ps}, nil
 }
 
-const paymentColumns = `id, charge_id, amount_cents, paid_on, method, note, created_by_sub, created_at, retain_until`
+const paymentColumns = `id, charge_id, amount_cents, paid_on, method, collection_item_id, note, created_by_sub, created_at, retain_until`
 
 func queryPayments(ctx context.Context, q querier, query string, args ...any) ([]Payment, error) {
 	rows, err := q.QueryContext(ctx, query, args...)
@@ -430,7 +433,7 @@ func queryPayments(ctx context.Context, q querier, query string, args ...any) ([
 	out := []Payment{}
 	for rows.Next() {
 		var p Payment
-		if err := rows.Scan(&p.ID, &p.ChargeID, &p.AmountCents, &p.PaidOn, &p.Method, &p.Note, &p.CreatedBySub, &p.CreatedAt, &p.RetainUntil); err != nil {
+		if err := rows.Scan(&p.ID, &p.ChargeID, &p.AmountCents, &p.PaidOn, &p.Method, &p.CollectionItemID, &p.Note, &p.CreatedBySub, &p.CreatedAt, &p.RetainUntil); err != nil {
 			return nil, fmt.Errorf("store: payments: %w", err)
 		}
 		out = append(out, p)
