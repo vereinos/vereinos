@@ -2,6 +2,7 @@ package broadcast
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
@@ -89,6 +90,14 @@ func TestMandatoryRule(t *testing.T) {
 	// Within the scope the objection of Dora (Jugend) does not count.
 	if n := sentTo(f, "dora@example.net"); n == 0 {
 		t.Fatal("the member who objected got no mandatory notice within the scope")
+	}
+	// Sent to a department, the footer names the department rules too.
+	department := false
+	for _, m := range f.box.mails() {
+		department = department || (m.msg.To == "dora@example.net" && strings.Contains(m.msg.Text, "nach Satzung oder Abteilungsordnung"))
+	}
+	if !department {
+		t.Error("no mandatory notice to a department with the footer of a department")
 	}
 }
 

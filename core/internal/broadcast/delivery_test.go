@@ -395,12 +395,35 @@ func isInvalid(err error, field string) bool {
 	return errors.As(err, &verr) && verr.Fields[field] != ""
 }
 
+// The footer of a mandatory notice names the rules it rests on: to a
+// department the statutes or the department rules, else the statutes.
+func TestMandatoryFooterByTarget(t *testing.T) {
+	tests := []struct {
+		lang, club, kind, want string
+	}{
+		{"de", "TSV", TargetClub, "Diese Mitteilung bekommst du als Mitglied von TSV nach der Satzung, auch wenn du Rundmails abbestellt hast."},
+		{"de", "TSV", TargetGroup, "Diese Mitteilung bekommst du als Mitglied von TSV nach der Satzung, auch wenn du Rundmails abbestellt hast."},
+		{"de", "TSV", TargetDepartment, "Diese Mitteilung bekommst du als Mitglied von TSV nach Satzung oder Abteilungsordnung, auch wenn du Rundmails abbestellt hast."},
+		{"de", "", TargetDepartment, "Diese Mitteilung bekommst du als Mitglied nach Satzung oder Abteilungsordnung, auch wenn du Rundmails abbestellt hast."},
+		{"en", "TSV", TargetDepartment, "You get this notice as a member of TSV under the statutes or the department rules, even if you unsubscribed from club mails."},
+		{"en", "", TargetClub, "You get this notice as a member under the statutes, even if you unsubscribed from club mails."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.lang+"/"+tt.kind+"/"+tt.club, func(t *testing.T) {
+			m := ComposeMandatory(tt.lang, tt.club, tt.kind, "Einladung", "Hallo")
+			if want := "Hallo\n\n-- \n" + tt.want + "\n"; m.Text != want {
+				t.Errorf("text = %q, want %q", m.Text, want)
+			}
+		})
+	}
+}
+
 // AC 5: the mandatory notice byte for byte in German and English, without
 // List-Unsubscribe.
 func TestMandatoryGolden(t *testing.T) {
 	for _, lang := range []string{"de", "en"} {
 		t.Run(lang, func(t *testing.T) {
-			m := ComposeMandatory(lang, "TSV Musterstadt", "Einladung zur Mitgliederversammlung", "Hallo,\n\ndie Versammlung beginnt um 19 Uhr.\n")
+			m := ComposeMandatory(lang, "TSV Musterstadt", TargetClub, "Einladung zur Mitgliederversammlung", "Hallo,\n\ndie Versammlung beginnt um 19 Uhr.\n")
 			m.To = "anna@example.net"
 			b, err := vmail.Format(mail.Address{Name: "TSV Musterstadt", Address: "verein@verein.example"}, m, time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC))
 			if err != nil {

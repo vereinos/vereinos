@@ -306,7 +306,7 @@ describe('objection recorded by the administration', () => {
     const object = buttonIn(box(), 'Rundmails abbestellen (auf Wunsch des Mitglieds)');
     expect(object).not.toBeNull();
     await click(object);
-    expect(dialog()?.textContent).toContain('Die Abbestellung gilt für alle Rundmails des Vereins, auch für die anderer Abteilungen.');
+    expect(dialog()?.textContent).toContain('Die Abbestellung gilt für alle Rundmails des Vereins, auch für die Rundmails anderer Abteilungen.');
     expect(dialog()?.textContent).toContain('Das Mitglied hat ein Konto und kann die Abbestellung selbst unter „Meine Daten“ aufheben.');
   });
 

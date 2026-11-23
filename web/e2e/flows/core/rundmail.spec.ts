@@ -135,8 +135,10 @@ test('Rundmail', async ({ page, vos }) => {
   await vos.check('Grundlage');
   await page.getByRole('button', { name: t('broadcast.toPreview') }).click();
   await expect(page.locator('[data-counts]')).toContainText('24');
+  await expect(page.locator('[data-footer-text]')).toContainText('nach Satzung oder Abteilungsordnung');
   await page.getByRole('button', { name: t('broadcast.send'), exact: true }).click();
   const scopedConfirm = page.getByRole('alertdialog', { name: t('broadcast.confirm.title') });
+  await expect(scopedConfirm).toContainText('Fußball / Jugend');
   await expect(scopedConfirm.locator('[data-confirm-objected]')).toHaveText(t('broadcast.confirm.objected_other', { count: 2 }));
   await vos.check('Bestätigung Pflichtmitteilung im Bereich');
   await scopedConfirm.getByRole('button', { name: t('broadcast.cancel') }).click();

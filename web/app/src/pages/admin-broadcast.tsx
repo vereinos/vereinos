@@ -25,6 +25,7 @@ import {
   MAX_SUBJECT,
   MAX_TEXT,
   previewBroadcast,
+  RIGHT_MAIL_MANDATORY,
   saveIntro,
   sendBroadcast,
   type Preview,
@@ -33,7 +34,7 @@ import {
   type Targets,
 } from '@/lib/broadcast';
 import { getClub, RIGHT_CLUB_WRITE } from '@/lib/club';
-import { grantsHave, useGrants } from '@/lib/grants-context';
+import { grantsHave, grantsHaveSomewhere, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
 import { MAIL_PATH } from '@/lib/mail';
 import { useApiError } from '@/lib/use-api-error';
@@ -251,6 +252,9 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
   // Where a mandatory notice may go is the core's to say: anywhere with the
   // right club-wide, else only to departments marked mandatory.
   const reach = targets.mandatory;
+  // Holding core.mail.mandatory but no department where it meets
+  // core.mail.broadcast: the switch is missing, so say why.
+  const mandatoryUnavailable = grantsHaveSomewhere(useGrants(), RIGHT_MAIL_MANDATORY);
   const [step, setStep] = useState<Step>('target');
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<keyof Draft, string>>>({});
@@ -422,13 +426,16 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
   }
 
   const stepNumber = { target: 1, text: 2, preview: 3 }[step];
+  const toClub = draft.target === CLUB;
+  // To a department the duty may come from its own rules; the core's footer says so too.
+  const toDepartment = draft.target.startsWith('department:');
+  const mandatoryFooter = toDepartment ? 'broadcast.footer.mandatoryDepartment' : 'broadcast.footer.mandatory';
   const footer = mandatory
-    ? [t(club ? 'broadcast.footer.mandatory' : 'broadcast.footer.mandatoryNoClub', { club })]
+    ? [t(club ? mandatoryFooter : `${mandatoryFooter}NoClub`, { club })]
     : [
         t(club ? 'broadcast.footer.member' : 'broadcast.footer.memberNoClub', { club, target: targetName }),
         t('broadcast.footer.unsubscribe'),
       ];
-  const toClub = draft.target === CLUB;
   return (
     <section aria-labelledby={`${targetId}-h`} className="flex flex-col gap-4">
       <p className="text-body-medium text-on-surface-variant">{t('broadcast.step', { n: stepNumber, of: 3 })}</p>
@@ -437,6 +444,11 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
           <h2 id={`${targetId}-h`} ref={stepHeading} tabIndex={-1} className="text-title-large focus:outline-hidden">
             {t('broadcast.target.title')}
           </h2>
+          {reach === 'none' && mandatoryUnavailable && (
+            <p className="text-body-medium text-on-surface-variant" data-mandatory-unavailable>
+              {t('broadcast.mandatory.unavailable')}
+            </p>
+          )}
           {reach !== 'none' && (
             <div className="flex flex-col gap-1" data-mandatory>
               <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-small px-2 hover:bg-on-surface/8">
@@ -609,7 +621,10 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
         <p className="text-body-medium">
           {toClub
             ? t('broadcast.confirm.textClub', { count: preview?.recipients ?? 0 })
-            : t('broadcast.confirm.text', { count: preview?.recipients ?? 0, target: targetName })}
+            : t(mandatory ? 'broadcast.confirm.textMandatory' : 'broadcast.confirm.text', {
+                count: preview?.recipients ?? 0,
+                target: targetName,
+              })}
         </p>
         {mandatory && (preview?.objected ?? 0) > 0 && (
           <p className="text-body-medium" data-confirm-objected>

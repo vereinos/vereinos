@@ -246,7 +246,7 @@ describe('club mail page', () => {
     const { bodies } = setup({ rights: rightsOnly('core.mail.broadcast') });
     await open();
     const box = main().querySelector('[data-mandatory]');
-    expect(box?.textContent).toContain('Pflichtmitteilung nach Satzung');
+    expect(box?.querySelector('label')?.textContent).toBe('Pflichtmitteilung');
     expect(box?.textContent).toContain('auch an Mitglieder, die Rundmails abbestellt haben');
     const select = () => main().querySelector<HTMLSelectElement>('select[name="target"]')!;
     expect([...select().options].map((o) => o.value)).not.toContain('club:');
@@ -272,6 +272,7 @@ describe('club mail page', () => {
     expect(footer.className).toContain('break-words');
     expect(footer.textContent).not.toContain('Link');
     await click(button(main(), 'Senden'));
+    expect(openDialog().textContent).toContain('Die Pflichtmitteilung geht an 12 Mitglieder.');
     await click(button(openDialog(), 'Jetzt senden'));
     await flush();
     expect(bodies[1]).toMatchObject({ target: { kind: 'club', id: '' }, mandatory: true, subject: 'Einladung zur Mitgliederversammlung' });
@@ -297,7 +298,24 @@ describe('club mail page', () => {
     await open();
     expect(main().querySelector('select[name="target"]')).not.toBeNull();
     expect(main().querySelector('[data-mandatory]')).toBeNull();
-    expect(main().textContent).not.toContain('Pflichtmitteilung nach Satzung');
+    expect(main().querySelector('[data-mandatory-unavailable]')).toBeNull();
+    expect(main().textContent).not.toContain('Pflichtmitteilung');
+  });
+
+  it('says why there is no switch with core.mail.mandatory but no department with both rights', async () => {
+    window.localStorage.setItem('vereinos.broadcastIntro', 'dismissed');
+    const scoped = { admin: false, rights: [], scoped: { 'core.mail.broadcast': ['d1'], 'core.mail.mandatory': ['d3'] } };
+    setup({
+      targets: { departments: [{ id: 'd1', name: 'Fußball', mandatory: false }], groups: [], mailbox: 'ready', mandatory: 'none' },
+      runs: [],
+      rights: scoped,
+    });
+    await open();
+    expect(main().querySelector('[data-mandatory]')).toBeNull();
+    expect(main().querySelector('[data-mandatory-unavailable]')?.textContent).toBe(
+      'Du hast das Recht „Pflichtmitteilungen senden“, aber für keine deiner Abteilungen zusammen mit „Rundmail senden“. Eine Pflichtmitteilung geht nur an Abteilungen, für die du beide Rechte hast; frag dafür den Vorstand.',
+    );
+    expect(main().querySelector('select[name="target"]')).not.toBeNull();
   });
 
   it('offers a mandatory notice to the marked departments only, with a basis', async () => {
@@ -305,7 +323,7 @@ describe('club mail page', () => {
     const { bodies } = setup({ targets: SCOPED_TARGETS, runs: [], rights: SCOPED_RIGHTS });
     await open();
     const box = main().querySelector('[data-mandatory]');
-    expect(box?.textContent).toContain('Pflichtmitteilung nach Satzung');
+    expect(box?.querySelector('label')?.textContent).toBe('Pflichtmitteilung');
     expect(box?.textContent).toContain('Abteilungsversammlung');
     const select = () => main().querySelector<HTMLSelectElement>('select[name="target"]')!;
     const values = () => [...select().options].map((o) => o.value);
@@ -333,8 +351,13 @@ describe('club mail page', () => {
     await click(button(main(), 'Vorschau ansehen'));
     await flush();
     expect(bodies[0]).toEqual({ target: { kind: 'department', id: 'd1' }, mandatory: true });
+    // The footer of a department names its rules, not only the statutes.
+    expect(main().querySelector('[data-footer-text]')?.textContent).toBe(
+      'Diese Mitteilung bekommst du als Mitglied von TSV Musterstadt nach Satzung oder Abteilungsordnung, auch wenn du Rundmails abbestellt hast.',
+    );
     await click(button(main(), 'Senden'));
     const confirm = openDialog();
+    expect(confirm.textContent).toContain('Die Pflichtmitteilung geht an 12 Mitglieder von Fußball.');
     expect(confirm.querySelector('[data-confirm-objected]')?.textContent).toBe(
       '2 Mitglieder haben Rundmails abbestellt und bekommen diese Pflichtmitteilung trotzdem, wenn eine Adresse hinterlegt ist.',
     );
@@ -401,7 +424,8 @@ describe('club mail page', () => {
     setup({ runs: [{ ...RUN, mandatory: true, retry_at: '2026-11-20T10:15:00Z' }] });
     await renderApp({ path: PATH, settings: { scheme: 'system', language: 'en' } });
     await flush();
-    expect(main().textContent).toContain('Mandatory notice under the statutes');
+    expect(main().textContent).toContain('Mandatory notice');
+    expect(main().textContent).not.toContain('Mandatory notice under the statutes');
     expect(main().textContent).toContain('Some mails will be retried from');
     expect(main().textContent).not.toMatch(/broadcast\./);
   });

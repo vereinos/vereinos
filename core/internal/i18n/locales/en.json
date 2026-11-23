@@ -17,7 +17,9 @@
       "unsubscribe": "Stop getting club mails: {{link}}",
       "unknownTarget": "recipients deleted",
       "mandatoryFooter": "You get this notice as a member of {{club}} under the statutes, even if you unsubscribed from club mails.",
-      "mandatoryFooterNoClub": "You get this notice as a member under the statutes, even if you unsubscribed from club mails."
+      "mandatoryFooterNoClub": "You get this notice as a member under the statutes, even if you unsubscribed from club mails.",
+      "mandatoryFooterDepartment": "You get this notice as a member of {{club}} under the statutes or the department rules, even if you unsubscribed from club mails.",
+      "mandatoryFooterDepartmentNoClub": "You get this notice as a member under the statutes or the department rules, even if you unsubscribed from club mails."
     },
     "module": {
       "footer": "Sent by the module {{module}} for {{club}}.",

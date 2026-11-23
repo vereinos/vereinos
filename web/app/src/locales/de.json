@@ -4785,7 +4785,7 @@
       "objection": "Unter jeder Rundmail steht ein Link zum Abmelden. Wer sich abmeldet, bekommt keine Rundmails mehr.",
       "stored": "Betreff und Text werden nach dem Versand gelöscht. Es bleiben nur Zahlen: wie viele E-Mails rausgingen.",
       "scope": "Du kannst nur an die Abteilungen schreiben, für die du das Recht hast. Gruppen gehen nur mit dem Recht für den ganzen Verein.",
-      "mandatory": "Die Rundmail ist für freiwillige Mitteilungen; wer abbestellt hat, bekommt sie nicht. Mitteilungen, die die Satzung vorschreibt, etwa die Einladung zur Mitgliederversammlung, schickst du mit dem Recht für den ganzen Verein als „Pflichtmitteilung nach Satzung“: Die bekommen alle Mitglieder mit Adresse. Ohne dieses Recht schick sie bitte auf dem Weg, den die Satzung vorsieht.",
+      "mandatory": "Die Rundmail ist für freiwillige Mitteilungen; wer abbestellt hat, bekommt sie nicht. Mitteilungen, die die Satzung vorschreibt, etwa die Einladung zur Mitgliederversammlung, schickst du mit dem Recht für den ganzen Verein als „Pflichtmitteilung“: Die bekommen alle Mitglieder mit Adresse. Ohne dieses Recht schick sie bitte auf dem Weg, den die Satzung vorsieht.",
       "start": "Verstanden, los geht's",
       "later": "Später",
       "notNow": "Jetzt nicht",
@@ -4818,7 +4818,7 @@
       "subject": "Betreff",
       "text": "Text",
       "textHint": "Nur Text, keine Bilder oder Anhänge. Am Ende fügt VereinOS einen Hinweis mit Abmeldelink an.",
-      "textHintMandatory": "Nur Text, keine Bilder oder Anhänge. Am Ende fügt VereinOS einen Hinweis an, dass dies eine Pflichtmitteilung nach Satzung ist.",
+      "textHintMandatory": "Nur Text, keine Bilder oder Anhänge. Am Ende fügt VereinOS einen Hinweis an, dass dies eine Pflichtmitteilung ist und warum sie auch bei Abbestellung kommt.",
       "basis": "Grundlage",
       "basisOptional": "Grundlage (freiwillig)",
       "basisHint": "Welche Regel die Mitteilung verlangt. Steht im Prüfprotokoll, darum keine Namen oder anderen Angaben zu Personen.",
@@ -4844,7 +4844,9 @@
       "memberNoClub": "Du bekommst diese Rundmail als Mitglied, {{target}}.",
       "unsubscribe": "Keine Rundmails mehr bekommen: <persönlicher Link>",
       "mandatory": "Diese Mitteilung bekommst du als Mitglied von {{club}} nach der Satzung, auch wenn du Rundmails abbestellt hast.",
-      "mandatoryNoClub": "Diese Mitteilung bekommst du als Mitglied nach der Satzung, auch wenn du Rundmails abbestellt hast."
+      "mandatoryNoClub": "Diese Mitteilung bekommst du als Mitglied nach der Satzung, auch wenn du Rundmails abbestellt hast.",
+      "mandatoryDepartment": "Diese Mitteilung bekommst du als Mitglied von {{club}} nach Satzung oder Abteilungsordnung, auch wenn du Rundmails abbestellt hast.",
+      "mandatoryDepartmentNoClub": "Diese Mitteilung bekommst du als Mitglied nach Satzung oder Abteilungsordnung, auch wenn du Rundmails abbestellt hast."
     },
     "confirm": {
       "title": "Rundmail senden?",
@@ -4854,7 +4856,9 @@
       "textClub_one": "Die Pflichtmitteilung geht an {{count}} Mitglied. Das lässt sich nicht zurücknehmen, nur noch nicht verschickte E-Mails lassen sich abbrechen.",
       "textClub_other": "Die Pflichtmitteilung geht an {{count}} Mitglieder. Das lässt sich nicht zurücknehmen, nur noch nicht verschickte E-Mails lassen sich abbrechen.",
       "objected_one": "{{count}} Mitglied hat Rundmails abbestellt und bekommt diese Pflichtmitteilung trotzdem, wenn eine Adresse hinterlegt ist.",
-      "objected_other": "{{count}} Mitglieder haben Rundmails abbestellt und bekommen diese Pflichtmitteilung trotzdem, wenn eine Adresse hinterlegt ist."
+      "objected_other": "{{count}} Mitglieder haben Rundmails abbestellt und bekommen diese Pflichtmitteilung trotzdem, wenn eine Adresse hinterlegt ist.",
+      "textMandatory_one": "Die Pflichtmitteilung geht an {{count}} Mitglied von {{target}}. Das lässt sich nicht zurücknehmen, nur noch nicht verschickte E-Mails lassen sich abbrechen.",
+      "textMandatory_other": "Die Pflichtmitteilung geht an {{count}} Mitglieder von {{target}}. Das lässt sich nicht zurücknehmen, nur noch nicht verschickte E-Mails lassen sich abbrechen."
     },
     "field": {
       "required": "Bitte ausfüllen.",
@@ -4913,14 +4917,15 @@
       "resumeFailed": "Fortsetzen hat nicht geklappt. Bitte versuche es erneut."
     },
     "mandatory": {
-      "label": "Pflichtmitteilung nach Satzung",
+      "label": "Pflichtmitteilung",
       "hint": "Etwa die Einladung zur Mitgliederversammlung. Sie geht auch an Mitglieder, die Rundmails abbestellt haben, denn die Satzung verlangt sie. Nur für solche Mitteilungen nutzen.",
-      "hintScoped": "Etwa die Einladung zur Abteilungsversammlung. Sie geht auch an Mitglieder, die Rundmails abbestellt haben, denn Satzung oder Abteilungsordnung verlangen sie. Nur an Abteilungen, für die du das Recht „Pflichtmitteilungen senden“ hast."
+      "hintScoped": "Etwa die Einladung zur Abteilungsversammlung. Sie geht auch an Mitglieder, die Rundmails abbestellt haben, denn Satzung oder Abteilungsordnung verlangen sie. Nur an Abteilungen, für die du das Recht „Pflichtmitteilungen senden“ hast.",
+      "unavailable": "Du hast das Recht „Pflichtmitteilungen senden“, aber für keine deiner Abteilungen zusammen mit „Rundmail senden“. Eine Pflichtmitteilung geht nur an Abteilungen, für die du beide Rechte hast; frag dafür den Vorstand."
     },
     "objection": {
       "title": "Rundmails",
       "label": "Rundmails bekommen",
-      "hint": "Rundmails sind Nachrichten des Vereins an eine Abteilung oder Gruppe. Pflichtmitteilungen nach Satzung, etwa die Einladung zur Mitgliederversammlung, bekommst du auch ohne Rundmails.",
+      "hint": "Rundmails sind Nachrichten des Vereins an eine Abteilung oder Gruppe. Pflichtmitteilungen nach Satzung oder Abteilungsordnung, etwa die Einladung zur Mitgliederversammlung, bekommst du auch ohne Rundmails.",
       "since": "Abbestellt seit {{date}}.",
       "on": "Du bekommst wieder Rundmails.",
       "off": "Du bekommst keine Rundmails mehr.",
@@ -4933,7 +4938,7 @@
       "admin": {
         "object": "Rundmails abbestellen (auf Wunsch des Mitglieds)",
         "confirmTitle": "Rundmails abbestellen?",
-        "confirmText": "Auf Wunsch des Mitglieds, es bekommt dann nur noch Pflichtmitteilungen. Die Abbestellung gilt für alle Rundmails des Vereins, auch für die anderer Abteilungen.",
+        "confirmText": "Auf Wunsch des Mitglieds, es bekommt dann nur noch Pflichtmitteilungen. Die Abbestellung gilt für alle Rundmails des Vereins, auch für die Rundmails anderer Abteilungen.",
         "confirmAccount": "Das Mitglied hat ein Konto und kann die Abbestellung selbst unter „Meine Daten“ aufheben.",
         "confirm": "Abbestellen",
         "done": "Abbestellt. Das Mitglied bekommt nur noch Pflichtmitteilungen.",

@@ -345,7 +345,9 @@ func (m *Mailer) Interrupt(ctx context.Context) {
 
 // next takes the oldest mail that is due and returns it, else how long
 // until the first one is. It also returns the mails whose invitation has
-// expired; the caller ends them outside m.mu.
+// expired; the caller ends them outside m.mu. Those are not marked busy:
+// finish is idempotent, so a second caller (Interrupt, say) cannot double
+// the invite.mail.
 func (m *Mailer) next() (*entry, time.Duration, []*entry) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

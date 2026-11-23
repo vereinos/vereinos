@@ -14,6 +14,7 @@ export const BROADCAST_PATH = `${ADMIN_PATH}/rundmail`;
 export const UNSUBSCRIBE_PATH = '/abmelden';
 
 export const RIGHT_MAIL_BROADCAST = 'core.mail.broadcast';
+export const RIGHT_MAIL_MANDATORY = 'core.mail.mandatory';
 
 /** Limits of the core (broadcast.MaxSubjectLen, MaxTextLen). */
 export const MAX_SUBJECT = 200;

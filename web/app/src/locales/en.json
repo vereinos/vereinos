@@ -4785,7 +4785,7 @@
       "objection": "Every club mail has a link to unsubscribe. Whoever unsubscribes gets no more club mail.",
       "stored": "Subject and text are deleted after sending. Only numbers stay: how many mails went out.",
       "scope": "You can only write to the departments you have the right for. Groups need the right for the whole club.",
-      "mandatory": "Club mail is for voluntary news; whoever unsubscribed does not get it. With the right for the whole club you send notices your statutes require, such as the invitation to the general meeting, as a “Mandatory notice under the statutes”: every member with an address gets it. Without that right, please send them the way your statutes say.",
+      "mandatory": "Club mail is for voluntary news; whoever unsubscribed does not get it. With the right for the whole club you send notices your statutes require, such as the invitation to the general meeting, as a “Mandatory notice”: every member with an address gets it. Without that right, please send them the way your statutes say.",
       "start": "Got it, let's start",
       "later": "Later",
       "notNow": "Not now",
@@ -4818,7 +4818,7 @@
       "subject": "Subject",
       "text": "Text",
       "textHint": "Plain text only, no pictures or attachments. VereinOS adds a note with an unsubscribe link at the end.",
-      "textHintMandatory": "Plain text only, no pictures or attachments. VereinOS adds a note at the end that this is a mandatory notice under the statutes.",
+      "textHintMandatory": "Plain text only, no pictures or attachments. VereinOS adds a note at the end that this is a mandatory notice and why it comes despite an unsubscription.",
       "basis": "Basis",
       "basisOptional": "Basis (optional)",
       "basisHint": "Which rule requires the notice. It is kept in the audit log, so no names or other details about people.",
@@ -4844,7 +4844,9 @@
       "memberNoClub": "You get this club mail as a member, {{target}}.",
       "unsubscribe": "Stop getting club mails: <personal link>",
       "mandatory": "You get this notice as a member of {{club}} under the statutes, even if you unsubscribed from club mails.",
-      "mandatoryNoClub": "You get this notice as a member under the statutes, even if you unsubscribed from club mails."
+      "mandatoryNoClub": "You get this notice as a member under the statutes, even if you unsubscribed from club mails.",
+      "mandatoryDepartment": "You get this notice as a member of {{club}} under the statutes or the department rules, even if you unsubscribed from club mails.",
+      "mandatoryDepartmentNoClub": "You get this notice as a member under the statutes or the department rules, even if you unsubscribed from club mails."
     },
     "confirm": {
       "title": "Send the club mail?",
@@ -4854,7 +4856,9 @@
       "textClub_one": "The mandatory notice goes to {{count}} member. This cannot be undone; only mails not sent yet can be cancelled.",
       "textClub_other": "The mandatory notice goes to {{count}} members. This cannot be undone; only mails not sent yet can be cancelled.",
       "objected_one": "{{count}} member unsubscribed from club mail and gets this mandatory notice all the same, if an address is on file.",
-      "objected_other": "{{count}} members unsubscribed from club mail and get this mandatory notice all the same, if an address is on file."
+      "objected_other": "{{count}} members unsubscribed from club mail and get this mandatory notice all the same, if an address is on file.",
+      "textMandatory_one": "The mandatory notice goes to {{count}} member of {{target}}. This cannot be undone; only mails not sent yet can be cancelled.",
+      "textMandatory_other": "The mandatory notice goes to {{count}} members of {{target}}. This cannot be undone; only mails not sent yet can be cancelled."
     },
     "field": {
       "required": "Please fill this in.",
@@ -4913,14 +4917,15 @@
       "resumeFailed": "Resuming did not work. Please try again."
     },
     "mandatory": {
-      "label": "Mandatory notice under the statutes",
+      "label": "Mandatory notice",
       "hint": "Such as the invitation to the general meeting. It also goes to members who unsubscribed from club mail, because the statutes require it. Use it only for such notices.",
-      "hintScoped": "Such as the invitation to the department meeting. It also reaches members who unsubscribed from club mail, because the statutes or the department rules require it. Only to departments for which you have the right “Send mandatory notices”."
+      "hintScoped": "Such as the invitation to the department meeting. It also reaches members who unsubscribed from club mail, because the statutes or the department rules require it. Only to departments for which you have the right “Send mandatory notices”.",
+      "unavailable": "You have the right “Send mandatory notices”, but for none of your departments together with “Send club mail”. A mandatory notice only goes to departments for which you have both rights; ask the board for that."
     },
     "objection": {
       "title": "Club mail",
       "label": "Get club mail",
-      "hint": "Club mails are messages of the club to a department or group. You get mandatory notices under the statutes, such as the invitation to the general meeting, even without club mail.",
+      "hint": "Club mails are messages of the club to a department or group. You get mandatory notices under the statutes or the department rules, such as the invitation to the general meeting, even without club mail.",
       "since": "Unsubscribed since {{date}}.",
       "on": "You get club mail again.",
       "off": "You no longer get club mail.",
@@ -4933,7 +4938,7 @@
       "admin": {
         "object": "Unsubscribe from club mail (on the member's request)",
         "confirmTitle": "Unsubscribe from club mail?",
-        "confirmText": "On the member's request; it will then only get mandatory notices. The unsubscription applies to all club mail of the club, also that of other departments.",
+        "confirmText": "On the member's request; it will then only get mandatory notices. The unsubscription applies to all club mail of the club, including the club mail of other departments.",
         "confirmAccount": "The member has an account and can withdraw the unsubscription itself under “My data”.",
         "confirm": "Unsubscribe",
         "done": "Unsubscribed. The member will only get mandatory notices.",
