@@ -52,7 +52,7 @@ export function menu(page: Page): Locator {
   return page.getByRole('navigation', { name: t('app.name') });
 }
 
-/** Opens an entry of the module menu (four entries: never under "Mehr"). */
+/** Opens an entry of the module menu (five entries: never under "Mehr"). */
 export async function openMenuEntry(page: Page, key: string): Promise<void> {
   const entry = menu(page).getByRole('link', { name: t(key), exact: true });
   await entry.click();

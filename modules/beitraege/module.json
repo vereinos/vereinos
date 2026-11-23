@@ -18,6 +18,7 @@
       "beitraege.einziehen": ["beitraege.lesen"],
       "beitraege.einrichten": ["beitraege.lesen"]
     },
+    "setup": { "path": "/einrichten", "right": "beitraege.einrichten" },
     "role_hints": [
       { "role": "kassenwart", "name": { "de": "Kassenwart", "en": "Treasurer" }, "rights": ["beitraege.lesen", "beitraege.verwalten", "beitraege.einziehen", "beitraege.einrichten"] },
       { "role": "beitraege-lesen", "name": { "de": "Beiträge ansehen", "en": "View membership fees" }, "rights": ["beitraege.lesen"] }

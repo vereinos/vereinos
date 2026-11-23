@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
-import type { FeeRate, FeeType, HistoryCharge, HistoryPayment, Member, MemberReduction, OpenItem, Payer, Preview, Reduction } from '@/types';
-import { RIGHT_MANAGE, RIGHT_READ } from '@/types';
+import type { FeeRate, FeeType, HistoryCharge, HistoryPayment, Member, MemberReduction, OpenItem, Payer, Preview, Reduction, Settings, SetupState } from '@/types';
+import { RIGHT_MANAGE, RIGHT_READ, RIGHT_SETUP } from '@/types';
 
 /** A request the app sent. */
 export interface Call {
@@ -49,6 +49,12 @@ export class FakeServer {
   /** The previews in order; the last one repeats. */
   previews: Preview[] = [];
   previewCount = 0;
+  /** The settings as GET /api/settings answers; settingsSaved is the step of the wizard. */
+  settings: Settings = { proration: 'MONTHS', lead_days: 2, prenotice_days: 14, mandate_prefix: null, creditor: null };
+  settingsSaved = false;
+  setupState: SetupState = 'open';
+  /** While set, every call waits for it: to see the page while a call runs. */
+  hold: Promise<void> | null = null;
   calls: Call[] = [];
   private failures: { method: string; path: RegExp; answer: Answer }[] = [];
 
@@ -62,6 +68,18 @@ export class FakeServer {
 
   callsTo(method: string, path: string | RegExp): Call[] {
     return this.calls.filter((c) => c.method === method && (typeof path === 'string' ? c.path === path : path.test(c.path)));
+  }
+
+  setupInfo() {
+    return {
+      state: this.setupState,
+      steps: {
+        settings: this.settingsSaved,
+        rates: this.rates.length > 0,
+        creditor: this.settings.creditor !== null,
+        prefix: this.settings.mandate_prefix !== null,
+      },
+    };
   }
 
   private keyCharges(member: string, feeType: string, period: string): HistoryCharge[] {
@@ -97,6 +115,7 @@ export class FakeServer {
     const method = init?.method ?? 'GET';
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
     this.calls.push({ method, path: input, body });
+    if (this.hold) await this.hold;
     const i = this.failures.findIndex((f) => f.method === method && f.path.test(input));
     const answer = i >= 0 ? this.failures.splice(i, 1)[0]!.answer : this.answer(method, input, body);
     if (answer.status === 204) return new Response(null, { status: 204 });
@@ -118,6 +137,34 @@ export class FakeServer {
       );
     }
     if (route === 'GET /api/members') return ok(this.members);
+    if (route.endsWith(' /api/settings') || route.endsWith(' /api/settings/creditor') || route.endsWith(' /api/setup')) {
+      if (method !== 'GET' && !this.rights.includes(RIGHT_SETUP)) return ok({ error: 'forbidden' }, 403);
+      if (path === '/api/setup' && !this.rights.includes(RIGHT_SETUP)) return ok({ error: 'forbidden' }, 403);
+    }
+    if (route === 'GET /api/settings') return ok(structuredClone(this.settings));
+    if (route === 'PUT /api/settings') {
+      const { proration, lead_days, prenotice_days, mandate_prefix } = body;
+      this.settings = { ...this.settings, proration, lead_days, prenotice_days, mandate_prefix };
+      this.settingsSaved = true;
+      return ok(body);
+    }
+    if (route === 'PUT /api/settings/creditor') {
+      const iban = String(body.iban);
+      this.settings.creditor = {
+        name: body.name,
+        address: body.address,
+        creditor_id: body.creditor_id,
+        iban: `${iban.slice(0, 4)} •••• ${iban.slice(-4)}`,
+        changed_at: '2026-11-23T10:00:00.000Z',
+      };
+      return ok(this.settings.creditor);
+    }
+    if (route === 'GET /api/setup') return ok(this.setupInfo());
+    if (route === 'PUT /api/setup') {
+      if (!['later', 'dismissed', 'done'].includes(body?.state) || Object.keys(body).length !== 1) return ok({ error: 'invalid' }, 400);
+      this.setupState = body.state;
+      return ok(this.setupInfo());
+    }
     if (route === 'GET /api/fee-rates') return ok(this.rates);
     if (route === 'POST /api/fee-rates') {
       const r = { ...body, id: newId('rate') };

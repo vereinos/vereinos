@@ -63,7 +63,7 @@ func TestSchema(t *testing.T) {
 	}
 	first := schema(t, s)
 	if !strings.Contains(first, "0001_init.sql") || !strings.Contains(first, "0002_charges.sql") || !strings.Contains(first, "0003_mandates.sql") ||
-		!strings.Contains(first, "0004_creditor_amend.sql") || !strings.Contains(first, "0006_collections.sql") {
+		!strings.Contains(first, "0004_creditor_amend.sql") || !strings.Contains(first, "0005_setup.sql") || !strings.Contains(first, "0006_collections.sql") {
 		t.Fatalf("migrations not recorded:\n%s", first)
 	}
 	// Every table is STRICT.
@@ -82,14 +82,14 @@ func TestSchema(t *testing.T) {
 	}
 	rows.Close()
 	for _, want := range []string{"schema_migrations", "settings", "fee_rates", "reductions", "member_reductions", "payers",
-		"charges", "payments", "member_holds", "mandates", "mandate_holds", "audit", "prenotices",
+		"charges", "payments", "member_holds", "mandates", "mandate_holds", "audit", "prenotices", "setup",
 		"collections", "collection_items", "collection_item_charges"} {
 		strict, ok := tables[want]
 		if !ok || !strict {
 			t.Errorf("table %s: present %v, strict %v", want, ok, strict)
 		}
 	}
-	if len(tables) != 16 {
+	if len(tables) != 17 {
 		t.Errorf("tables %v", tables)
 	}
 	var mandate int

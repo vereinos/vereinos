@@ -1,5 +1,5 @@
 import { useMe } from '@/api/hooks';
-import { RIGHT_MANAGE, RIGHT_READ } from '@/types';
+import { RIGHT_MANAGE, RIGHT_READ, RIGHT_SETUP } from '@/types';
 
 // Only the server decides; the UI just hides what it would refuse.
 
@@ -8,10 +8,13 @@ export interface Permissions {
   read: boolean;
   /** May change rates, reductions and payers and run the charges (beitraege.verwalten). */
   manage: boolean;
+  /** May set the module up: settings, creditor, the wizard (beitraege.einrichten). */
+  setup: boolean;
 }
 
 export function permissionsOf(rights: readonly string[]): Permissions {
-  return { read: rights.includes(RIGHT_READ), manage: rights.includes(RIGHT_READ) && rights.includes(RIGHT_MANAGE) };
+  const read = rights.includes(RIGHT_READ);
+  return { read, manage: read && rights.includes(RIGHT_MANAGE), setup: read && rights.includes(RIGHT_SETUP) };
 }
 
 export function usePermissions(): Permissions {
