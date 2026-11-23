@@ -290,6 +290,9 @@ export function BackupSetupDialog({
                   {t('backup.setup.key.print')}
                 </Button>
               </div>
+              <p className="text-body-medium text-on-surface-variant" data-backup-key-next="">
+                {t('backup.setup.key.next')}
+              </p>
               <div className="flex flex-wrap justify-end gap-2">
                 {laterButton}
                 <Button className={wrapButtonClass} onClick={() => setStep('confirm')}>

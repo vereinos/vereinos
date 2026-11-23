@@ -160,6 +160,7 @@ describe('backup page', () => {
     dialog = openDialog();
     expect(dialog.querySelector('[data-backup-identity]')?.textContent).toBe(IDENTITY);
     expect(dialog.querySelector('[data-backup-warning]')?.textContent).toContain('verloren, wenn du dieses Fenster schließt');
+    expect(dialog.querySelector('[data-backup-key-next]')?.textContent).toContain('erst dann gilt die Identität als gesichert');
     expect(dialog.querySelector('[role="alert"]')).toBeNull();
     expect(dialog.querySelector('[data-backup-later]')?.textContent).toBe('Später');
     // The print view holds the key line only, outside the page.

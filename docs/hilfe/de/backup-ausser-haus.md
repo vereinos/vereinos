@@ -42,7 +42,7 @@ Unter **Verwaltung → Backup** zeigt der Abschnitt „Kopie außer Haus“, wan
 Im Protokoll steht ein Code:
 
 - `auth`, `not_found`, `redirect`: Benutzer, Passwort oder Adresse stimmen nicht, der Ordner fehlt, oder der Benutzer darf nicht schreiben. Lege den Ordner an und richte die Kopie mit **Ziel ändern** (oder `--replace`) neu ein.
-- `address_refused` (nur beim Test im Browser): Die Adresse zeigt auf den Server selbst oder eine interne Adresse, die der Test nicht erreichen darf. Ein NAS im Vereinsnetz ist erlaubt.
+- `address_refused`: Die Adresse zeigt auf den Server selbst oder eine interne Adresse, die die Kopie nicht erreichen darf. Ein NAS im Vereinsnetz ist erlaubt.
 - `unreachable`, `tls`: Der Speicher ist nicht erreichbar oder sein Zertifikat ungültig. Prüfe Adresse und Zertifikat beim Anbieter.
 - `quota`: Der Speicher ist voll. Schaffe Platz oder senke die Frist mit **Ziel ändern**. `config_invalid`: Die Einstellungsdatei ist kaputt; richte die Kopie mit **Ziel ändern** neu ein.
 - `timeout`, `server`, `size_mismatch`: meist vorübergehend; der nächste Lauf versucht es erneut. Bleibt es, frag beim Anbieter nach.

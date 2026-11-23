@@ -88,16 +88,18 @@ echo "systemd-analyze security: vos-backup-key.service $level (root; vos-core.se
 
 # vos-backup-offsite.service has network and one capability that reads any
 # file: its own user, the credential, the hidden paths and the block of
-# loopback, link-local and multicast (but the DNS stub) must stay.
+# link-local and multicast must stay. Loopback stays open for a local
+# resolver; vos-core refuses it for HTTPS at connect time.
 offsite=$dir/vos-backup-offsite.service
 for line in User=vereinos-offsite AmbientCapabilities=CAP_DAC_READ_SEARCH CapabilityBoundingSet=CAP_DAC_READ_SEARCH \
 	LoadCredential=offsite:/etc/vereinos/backup-offsite.json ConditionPathExists=/etc/vereinos/backup-offsite.json \
 	TemporaryFileSystem=/var:ro 'BindReadOnlyPaths=/var/backups/vereinos/core /var/backups/vereinos/modules' \
 	ProtectSystem=strict ProtectHome=yes NoNewPrivileges=yes 'RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6' \
-	'IPAddressDeny=localhost link-local multicast' IPAddressAllow=127.0.0.53/32; do
+	'IPAddressDeny=link-local multicast'; do
 	grep -qx "$line" "$offsite" || die "vos-backup-offsite.service lacks $line"
 done
 grep -q '^InaccessiblePaths=.*-/etc/shadow ' "$offsite" || die "vos-backup-offsite.service does not hide /etc/shadow"
+grep -q '^IPAddressAllow=' "$offsite" && die "vos-backup-offsite.service must not have IPAddressAllow="
 grep -q '^PrivateUsers=' "$offsite" && die "vos-backup-offsite.service must not have PrivateUsers= (the capability would not reach the backups)"
 level=$(exposure vos-backup-offsite.service)
 [ -n "$level" ] || die "no exposure level for vos-backup-offsite.service"

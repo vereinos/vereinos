@@ -408,8 +408,9 @@ func TestCheckPublicAddress(t *testing.T) {
 	for addr, refused := range map[string]bool{
 		"127.0.0.1:443": true, "127.1.2.3:443": true, "[::1]:443": true, "169.254.169.254:80": true, "[fe80::1]:443": true,
 		"0.0.0.0:443": true, "0.1.2.3:443": true, "[::]:443": true, "224.0.0.1:443": true, "[ff02::1]:443": true, "255.255.255.255:443": true,
-		"[::ffff:127.0.0.1]:443": true, "[::ffff:169.254.169.254]:80": true,
-		"192.168.1.10:5006": false, "10.0.0.2:443": false, "172.16.0.1:443": false, "[fd00::1]:443": false, "93.184.216.34:443": false, "[2001:db8::1]:443": false,
+		"[::ffff:127.0.0.1]:443": true, "[::ffff:169.254.169.254]:80": true, "[::ffff:0.0.0.0]:443": true, "[::ffff:224.0.0.1]:443": true,
+		"[::ffff:192.168.1.10]:443": false,
+		"192.168.1.10:5006":         false, "10.0.0.2:443": false, "172.16.0.1:443": false, "[fd00::1]:443": false, "93.184.216.34:443": false, "[2001:db8::1]:443": false,
 	} {
 		err := CheckPublicAddress(netip.MustParseAddrPort(addr))
 		if (err != nil) != refused || (err != nil && !errors.Is(err, ErrAddressRefused)) {

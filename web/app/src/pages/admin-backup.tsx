@@ -167,8 +167,8 @@ export function AdminBackupPage() {
         open={wizard !== 'closed'}
         replace={wizard === 'change'}
         withReauth={offsiteReauth.withReauth}
-        onLater={() => {
-          setPasswordNote(true);
+        onLater={(hadPassword) => {
+          setPasswordNote(hadPassword);
           setWizard('closed');
         }}
         onNotNow={() => {

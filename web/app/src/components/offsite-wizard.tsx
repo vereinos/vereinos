@@ -74,9 +74,9 @@ type Saving =
  * password lives only in the state of this component: "Later" keeps the
  * address, the user and the retention in this tab, never the password.
  * replace: a target exists, all entries are asked for again. onLater
- * closes it; the page then says once that the password is to be entered
- * again. onNotNow is
- * "Not now" of the first step; onDone tells that the page is to load the
+ * closes it and tells whether a password had been entered; only then the
+ * page says once that it is to be entered again. onNotNow is "Not now" of
+ * the first step; onDone tells that the page is to load the
  * state again.
  */
 export function OffsiteWizard({
@@ -89,7 +89,7 @@ export function OffsiteWizard({
 }: {
   open: boolean;
   replace: boolean;
-  onLater: () => void;
+  onLater: (hadPassword: boolean) => void;
   onNotNow: () => void;
   onDone: () => void;
   withReauth: WithReauth;
@@ -158,7 +158,8 @@ export function OffsiteWizard({
         user,
         keepDays: Number.isInteger(keep) ? keep : OFFSITE_KEEP_DAYS,
       });
-    close(onLater);
+    const hadPassword = password !== "";
+    close(() => onLater(hadPassword));
   }
 
   function nextFromTarget(e: FormEvent) {

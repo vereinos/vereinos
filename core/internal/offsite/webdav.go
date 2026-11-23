@@ -37,8 +37,9 @@ const (
 	// CodeRemoteConflict: a final name exists on the target with another
 	// size; it is never replaced.
 	CodeRemoteConflict = "remote_conflict"
-	// CodeAddressRefused: the target resolves to an address the test of
-	// the web UI may not connect to (CheckPublicAddress).
+	// CodeAddressRefused: the target resolves to an address the client
+	// may not connect to (CheckPublicAddress): in the test of the web UI,
+	// in setup and in every request of a push.
 	CodeAddressRefused = "address_refused"
 )
 
@@ -158,10 +159,11 @@ type ClientOptions struct {
 // ErrAddressRefused is the error of CheckPublicAddress.
 var ErrAddressRefused = errors.New("offsite: address refused")
 
-// CheckPublicAddress refuses what a test from the web UI must never
-// reach: loopback, link-local (169.254.169.254 of cloud metadata among
-// them), unspecified, "this network" 0.0.0.0/8, broadcast and multicast.
-// Private networks stay allowed: a NAS in the club house is one.
+// CheckPublicAddress refuses what the client must never reach, neither in
+// the test from the web UI nor in setup or push: loopback, link-local
+// (169.254.169.254 of cloud metadata among them), unspecified, "this
+// network" 0.0.0.0/8, broadcast and multicast, also IPv4-mapped. Private
+// networks stay allowed: a NAS in the club house is one.
 func CheckPublicAddress(ap netip.AddrPort) error {
 	a := ap.Addr().Unmap()
 	switch {

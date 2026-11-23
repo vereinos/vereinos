@@ -4514,7 +4514,8 @@
         "keep": "Put the file into the password manager of the club and give the printout to the board. Do not send it by email.",
         "label": "Identity (secret key)",
         "save": "Save as file",
-        "print": "Print"
+        "print": "Print",
+          "next": "Next, you confirm the last 4 characters; only then does the identity count as kept safe."
       },
       "confirm": {
         "text": "So that nothing gets lost: type the last 4 characters of the key line, from the file or the printout.",
@@ -4539,7 +4540,7 @@
       },
       "reauthDetail": "The public backup key is entered on the server.",
       "discard": {
-        "text": "You have not yet confirmed the last 4 characters of the identity. If you close now, it is gone and nothing is entered. Next time, a new key is created; destroy a file you already saved and a printout then.",
+        "text": "You have not yet confirmed the last 4 characters of the identity. If you close now, it is gone and nothing is entered. Next time, a new key is created. If you already saved or printed the identity, delete the file and the printout, they will no longer match.",
         "close": "Discard and close",
         "back": "Back to the identity"
       },

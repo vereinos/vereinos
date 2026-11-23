@@ -4514,7 +4514,8 @@
         "keep": "Lege die Datei in den Passwortmanager des Vereins und gib den Ausdruck dem Vorstand. Nicht per E-Mail verschicken.",
         "label": "Identität (geheimer Schlüssel)",
         "save": "Als Datei speichern",
-        "print": "Drucken"
+        "print": "Drucken",
+          "next": "Als Nächstes bestätigst du die letzten 4 Zeichen; erst dann gilt die Identität als gesichert."
       },
       "confirm": {
         "text": "Damit nichts verloren geht: Tippe die letzten 4 Zeichen der Schlüsselzeile ab, aus der Datei oder vom Ausdruck.",
@@ -4539,7 +4540,7 @@
       },
       "reauthDetail": "Der öffentliche Backup-Schlüssel wird auf dem Server eingetragen.",
       "discard": {
-        "text": "Du hast die letzten 4 Zeichen der Identität noch nicht bestätigt. Schließt du jetzt, ist sie weg, und es ist nichts eingetragen. Beim nächsten Mal entsteht ein neuer Schlüssel; eine schon gespeicherte Datei und einen Ausdruck vernichtest du dann.",
+        "text": "Du hast die letzten 4 Zeichen der Identität noch nicht bestätigt. Schließt du jetzt, ist sie weg, und es ist nichts eingetragen. Beim nächsten Mal entsteht ein neuer Schlüssel. Hast du die Identität schon gespeichert oder gedruckt, wirf Datei und Ausdruck weg, sie passen nicht mehr.",
         "close": "Verwerfen und schließen",
         "back": "Zurück zur Identität"
       },

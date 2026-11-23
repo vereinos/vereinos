@@ -193,6 +193,35 @@ func (w offsiteWorld) status(t *testing.T) offsite.Status {
 	return st
 }
 
+// With the production options, setup and push refuse a target on
+// loopback before connecting (address_refused); the unit no longer denies
+// loopback, so this check is what keeps the service off local ports.
+func TestOffsiteRefusesLocalTarget(t *testing.T) {
+	prod := offsiteClientOptions
+	w := newOffsiteWorld(t)
+	offsiteClientOptions = prod
+	offsiteClientOptions.RootCAs = w.dav.RootCAs()
+
+	code, out := w.run(t, 0, w.dav.Password+"\n", nil, "setup", "--url", w.dav.URL(), "--user", w.dav.User, "--password-stdin")
+	if code != exitRuntime || !strings.Contains(out, offsite.CodeAddressRefused) {
+		t.Errorf("setup: exit %d: %s", code, out)
+	}
+	if _, err := os.Lstat(offsiteEnv.config); err == nil {
+		t.Error("config written")
+	}
+
+	cfg := offsite.Config{Type: offsite.TypeWebDAV, URL: w.dav.URL(), User: w.dav.User, Password: offsite.Secret(w.dav.Password), KeepDays: 30}
+	environ := w.writeCredential(t, cfg)
+	w.backup(t, w.core, "core", time.Now().UTC().Add(-time.Hour))
+	code, out = w.run(t, 1000, "", environ, "push")
+	if code != exitRuntime || w.status(t).Code != offsite.CodeAddressRefused {
+		t.Errorf("push: exit %d: %s", code, out)
+	}
+	if ops := w.dav.TakeOps(); len(ops) != 0 {
+		t.Errorf("connected to a local target: %q", ops)
+	}
+}
+
 // Criteria 2, 7 and 8 through the command: push copies, writes the
 // status, keeps last_ok after a failure and never prints the password.
 func TestOffsitePush(t *testing.T) {

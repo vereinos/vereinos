@@ -233,14 +233,13 @@ test('Backup: Kopie außer Haus einrichten', async ({ page, vos }) => {
   await page.goto('/verwaltung/backup');
   const section = page.locator('[data-offsite]');
   await expect(section).toHaveAttribute('data-offsite', 'off');
-  // "Later" closes; the section says once that the password is to be entered again.
+  // "Later" before a password was entered closes without a note.
   await section.locator('[data-offsite-setup]').click();
   await page
     .getByRole('dialog', { name: t('backup.offsite.wizard.title.target') })
     .getByRole('button', { name: t('backup.offsite.wizard.later') })
     .click();
-  await expect(section.locator('[data-offsite-password-note]')).toHaveText(t('backup.offsite.passwordNote'));
-  await vos.check('Außer Haus: nach Später');
+  await expect(section.locator('[data-offsite-password-note]')).toHaveText('');
   await section.locator('[data-offsite-setup]').click();
 
   const target = page.getByRole('dialog', { name: t('backup.offsite.wizard.title.target') });
@@ -254,6 +253,14 @@ test('Backup: Kopie außer Haus einrichten', async ({ page, vos }) => {
   await access.getByLabel(t('backup.offsite.wizard.access.user')).fill('verein');
   await access.getByLabel(t('backup.offsite.wizard.access.password'), { exact: true }).fill('nur-ein-Test-Passwort');
   await vos.check('Außer Haus: Zugang');
+  // "Later" with a password: the section says once that it is to be entered again.
+  await access.getByRole('button', { name: t('backup.offsite.wizard.later') }).click();
+  await expect(section.locator('[data-offsite-password-note]')).toHaveText(t('backup.offsite.passwordNote'));
+  await vos.check('Außer Haus: nach Später');
+  await section.locator('[data-offsite-setup]').click();
+  await target.getByRole('button', { name: t('backup.offsite.wizard.next') }).click();
+  await expect(access.getByLabel(t('backup.offsite.wizard.access.user'))).toHaveValue('verein');
+  await access.getByLabel(t('backup.offsite.wizard.access.password'), { exact: true }).fill('nur-ein-Test-Passwort');
   await access.getByRole('button', { name: t('backup.offsite.wizard.next') }).click();
 
   const testStep = page.getByRole('dialog', { name: t('backup.offsite.wizard.title.test') });

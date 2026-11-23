@@ -242,6 +242,11 @@ describe('off-site assistant', () => {
     stubApi({ rights: rightsOnly('core.modules.manage'), routes: { [`GET ${API}`]: () => jsonResponse(report()) } });
     await renderApp({ path: BACKUP_PATH });
     await settle();
+    // "Later" before a password was entered says nothing about it.
+    await click(section().querySelector('[data-offsite-setup]'));
+    await click(button(openDialog(), 'Später'));
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(section().querySelector('[data-offsite-password-note]')?.textContent).toBe('');
     await toTest();
     await click(button(openDialog(), 'Später'));
     expect(document.querySelector('dialog[open]')).toBeNull();
