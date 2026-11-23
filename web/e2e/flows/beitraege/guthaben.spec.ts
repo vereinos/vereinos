@@ -34,6 +34,9 @@ test('Guthaben', async ({ page, vos }, info) => {
   await expect(cancel).toBeHidden();
   await expect.poll(() => mainText(page)).toContain(t('item.credit', { amount: '20,00 €' }));
   await expectHelp(page, 'zahlungen');
+  // The click on the cancel button scrolled the page at 360 px; axe would
+  // count the breadcrumb under the sticky top bar as a too small target.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await vos.check('Guthaben');
 
   // Offset 5,00 € to the second month: only open items of the member are offered.
