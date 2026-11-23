@@ -46,9 +46,13 @@ describe('charge run', () => {
     expect(text).toContain('Bei 2 Mitgliedern ist noch kein Zahler eingetragen.Anna Ahorn, Bernd Birke');
     expect(text).toContain('gelöschtes Mitglied');
     expect(server.callsTo('POST', '/api/charge-runs')).toHaveLength(0);
+    // Hints that can be resolved elsewhere link there.
+    const links = [...app.container.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]);
+    expect(links).toContainEqual(['Zu den Beitragssätzen', '/rates']);
+    expect(links).toContainEqual(['Zu den Zahlern', '/payers']);
 
     await click(button(app.container, 'Anlegen …'));
-    expect(plain(app.text())).toContain('Sollstellung für 2027 anlegen: 412 Posten, 24.680,00 €.');
+    expect(plain(app.text())).toContain('Sollstellung für 2027 anlegen: 412 Posten, 24.680,00 €. Angelegte Posten lassen sich nicht löschen.');
     // Nothing is sent before the confirmation.
     expect(server.callsTo('POST', '/api/charge-runs')).toHaveLength(0);
     await click(button(app.container, 'Anlegen'));

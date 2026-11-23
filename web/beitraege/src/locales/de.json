@@ -135,8 +135,10 @@
     "nothing": "Für diesen Zeitraum gibt es nichts anzulegen: Alle Posten sind schon da, oder es fehlen Sätze.",
     "create": "Anlegen …",
     "confirmTitle": "Sollstellung anlegen?",
-    "confirmText_one": "Sollstellung für {{period}} anlegen: {{count}} Posten, {{total}}. Posten lassen sich danach nur stornieren, nicht löschen.",
-    "confirmText_other": "Sollstellung für {{period}} anlegen: {{count}} Posten, {{total}}. Posten lassen sich danach nur stornieren, nicht löschen.",
+    "confirmText_one": "Sollstellung für {{period}} anlegen: {{count}} Posten, {{total}}. Angelegte Posten lassen sich nicht löschen.",
+    "confirmText_other": "Sollstellung für {{period}} anlegen: {{count}} Posten, {{total}}. Angelegte Posten lassen sich nicht löschen.",
+    "toRates": "Zu den Beitragssätzen",
+    "toPayers": "Zu den Zahlern",
     "confirm": "Anlegen",
     "created_one": "{{count}} Posten angelegt.",
     "created_other": "{{count}} Posten angelegt."

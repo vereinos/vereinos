@@ -15,7 +15,7 @@ import { nameOf } from '@/lib/members';
 import { formatCents } from '@/lib/money';
 import { parsePeriod, type PeriodParts, periodLabel, periodString } from '@/lib/period';
 import { usePermissions } from '@/lib/rights';
-import type { Hint, Preview } from '@/types';
+import type { Hint, HintCode, Preview } from '@/types';
 
 /** How many names a hint lists before "and n more". */
 const NAMES_SHOWN = 20;
@@ -185,10 +185,17 @@ export function ChargeRunPage() {
   );
 }
 
-/** A hint of the preview with the fee types (without a rate) and the members it is about. */
+/** The page where a hint of the preview can be resolved, with the text of its link. */
+const HINT_LINKS: Partial<Record<HintCode, { to: string; label: 'run.toRates' | 'run.toPayers' }>> = {
+  fee_type_without_rate: { to: '/rates', label: 'run.toRates' },
+  member_without_payer_row: { to: '/payers', label: 'run.toPayers' },
+};
+
+/** A hint of the preview with the fee types (without a rate), the members it is about and where to resolve it. */
 function HintItem({ hint, feeTypes, names }: { hint: Hint; feeTypes: string[]; names: string[] }) {
   const { t } = useTranslation();
   const shown = names.slice(0, NAMES_SHOWN);
+  const link = HINT_LINKS[hint.code];
   return (
     <li className="flex flex-col gap-1">
       <p className="text-body-medium">{t(`hint.${hint.code}`, { count: hint.count })}</p>
@@ -197,6 +204,11 @@ function HintItem({ hint, feeTypes, names }: { hint: Hint; feeTypes: string[]; n
         <p className="text-body-small text-on-surface-variant break-words">
           {names.length > shown.length ? t('run.namesMore', { names: shown.join(', '), count: names.length - shown.length }) : shown.join(', ')}
         </p>
+      )}
+      {link && (
+        <Link to={link.to} className="text-primary text-label-large inline-flex min-h-12 items-center self-start underline-offset-4 hover:underline">
+          {t(link.label)}
+        </Link>
       )}
     </li>
   );

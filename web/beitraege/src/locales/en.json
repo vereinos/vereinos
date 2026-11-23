@@ -135,8 +135,10 @@
     "nothing": "There is nothing to create for this period: all charges exist already, or rates are missing.",
     "create": "Create …",
     "confirmTitle": "Create the charges?",
-    "confirmText_one": "Create the charges for {{period}}: {{count}} charge, {{total}}. Afterwards charges can only be cancelled, not deleted.",
-    "confirmText_other": "Create the charges for {{period}}: {{count}} charges, {{total}}. Afterwards charges can only be cancelled, not deleted.",
+    "confirmText_one": "Create the charges for {{period}}: {{count}} charge, {{total}}. Created charges cannot be deleted.",
+    "confirmText_other": "Create the charges for {{period}}: {{count}} charges, {{total}}. Created charges cannot be deleted.",
+    "toRates": "Go to rates",
+    "toPayers": "Go to payers",
     "confirm": "Create",
     "created_one": "{{count}} charge created.",
     "created_other": "{{count}} charges created."

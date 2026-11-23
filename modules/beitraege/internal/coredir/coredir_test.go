@@ -178,6 +178,80 @@ func TestMembersList(t *testing.T) {
 	}
 }
 
+// TestMembersStale: the cache bridges an outage of the core (5xx, no
+// answer) for at most StaleFor since the last usable answer, never a 401
+// or 403; after it or such an answer it is dropped and the core must
+// answer again.
+func TestMembersStale(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name   string
+		status int
+		after  time.Duration
+		cached bool
+	}{
+		{"500 within", http.StatusInternalServerError, FreshFor, true},
+		{"503 just before", http.StatusServiceUnavailable, StaleFor - time.Second, true},
+		{"502 at limit", http.StatusBadGateway, StaleFor, false},
+		{"504 after", http.StatusGatewayTimeout, StaleFor + time.Hour, false},
+		{"401", http.StatusUnauthorized, FreshFor, false},
+		{"403", http.StatusForbidden, FreshFor, false},
+		{"404", http.StatusNotFound, FreshFor, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			core := fakecore.New(t, "https://verein.example", "beitraege", "secret")
+			core.SetMembers(10, "m-a", "m-b")
+			clk := newClock()
+			c := client(core, clk)
+			if _, err := c.Members(ctx); err != nil {
+				t.Fatal(err)
+			}
+			core.SetStatus(tc.status)
+			clk.advance(tc.after)
+			ms, err := c.Members(ctx)
+			if tc.cached {
+				if err != nil || len(ms) != 2 {
+					t.Fatalf("want cache: %+v %v", ms, err)
+				}
+				return
+			}
+			if !errors.Is(err, ErrUnavailable) || ms != nil {
+				t.Fatalf("want ErrUnavailable: %+v %v", ms, err)
+			}
+			// Dropped: going back in time does not bring it back.
+			clk.t = clk.t.Add(-tc.after)
+			if ms, err := c.Members(ctx); !errors.Is(err, ErrUnavailable) || ms != nil {
+				t.Fatalf("cache not dropped: %+v %v", ms, err)
+			}
+		})
+	}
+}
+
+// TestMembersStaleTransport: no connection is an outage too, bounded by
+// StaleFor; a failed check drops a cache past it as well.
+func TestMembersStaleTransport(t *testing.T) {
+	ctx := context.Background()
+	core := fakecore.New(t, "https://verein.example", "beitraege", "secret")
+	core.SetMembers(10, "m-a")
+	clk := newClock()
+	c := client(core, clk)
+	if _, err := c.Members(ctx); err != nil {
+		t.Fatal(err)
+	}
+	core.Server.Close()
+	clk.advance(StaleFor - time.Minute)
+	if ms, err := c.Members(ctx); err != nil || len(ms) != 1 {
+		t.Fatalf("no connection: %+v %v", ms, err)
+	}
+	clk.advance(time.Minute)
+	if _, err := c.MembersKnown(ctx, "m-a"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("known: %v", err)
+	}
+	if n := len(c.members.ids); n != 0 {
+		t.Fatalf("cache kept %d entries", n)
+	}
+}
+
 // TestForgetMember: a forgotten member is unknown at once and the next
 // check asks the core, even while the cache is fresh.
 func TestForgetMember(t *testing.T) {

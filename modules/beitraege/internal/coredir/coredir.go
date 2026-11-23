@@ -37,6 +37,12 @@ const (
 	// again (sdk/kern-erreichen.md: at most every 5 minutes, or when
 	// needed; writes are rare, so "when needed" is at most every 30 s).
 	FreshFor = 30 * time.Second
+	// StaleFor is how long after the last successful fetch the cached
+	// lists still answer Members and FeeTypes while the core is down
+	// (no connection, time limit, 5xx). Past it, or on any other failure
+	// (401, 403, an answer that does not fit), the cache is dropped and
+	// the caller gets ErrUnavailable.
+	StaleFor = 15 * time.Minute
 	// RetryAfter is how long an ID missing from a list counts as missing
 	// before the core is asked again.
 	RetryAfter = 2 * time.Second
@@ -76,10 +82,61 @@ type list struct {
 	// decode reads the entries of one page and the cursor of the next.
 	decode func([]byte) (entries []entry, next string, err error)
 
-	mu      sync.Mutex
-	ids     map[string]entry
-	pages   []page
+	mu    sync.Mutex
+	ids   map[string]entry
+	pages []page
+	// fetched is when the cache counts as fetched; ForgetMember resets it.
 	fetched time.Time
+	// ok is when the core last answered usably; it bounds StaleFor.
+	ok time.Time
+}
+
+// statusError is an answer of the core with an unexpected status.
+type statusError struct {
+	path   string
+	status int
+}
+
+func (e *statusError) Error() string {
+	return fmt.Sprintf("%s: %s answered %d", ErrUnavailable, e.path, e.status)
+}
+
+func (e *statusError) Unwrap() error { return ErrUnavailable }
+
+// transportError is a request that got no answer: no connection, a time
+// limit or a cancelled request.
+type transportError struct {
+	path string
+	err  error
+}
+
+func (e *transportError) Error() string {
+	return fmt.Sprintf("%s: %s: %s", ErrUnavailable, e.path, e.err)
+}
+
+func (e *transportError) Unwrap() []error { return []error{ErrUnavailable, e.err} }
+
+// outage reports whether err means the core is down for a while, so that
+// the cache may bridge it: no answer or a 5xx. A 401 or 403 (secret
+// rotated, right withdrawn) or an answer outside the contract is not.
+func outage(err error) bool {
+	var se *statusError
+	if errors.As(err, &se) {
+		return se.status >= 500
+	}
+	var te *transportError
+	return errors.As(err, &te)
+}
+
+// failed handles a refresh error of l: the cache keeps answering during
+// an outage of at most StaleFor since the last usable answer, else it is
+// dropped. It reports whether the cache may answer.
+func (c *Client) failed(l *list, err error) bool {
+	if len(l.ids) > 0 && outage(err) && c.now().Sub(l.ok) < StaleFor {
+		return true
+	}
+	l.ids, l.pages, l.fetched, l.ok = nil, nil, time.Time{}, time.Time{}
+	return false
 }
 
 // entry is an ID of a list with what the pages show of it: a member of
@@ -157,8 +214,8 @@ func (c *Client) ForgetMember(member string) {
 
 // Members returns the members of the register by family name, given name
 // and pseudonym: from the cache while it is fresh, else fetched again.
-// When the core does not answer, the cache answers as long as it has
-// anything; ErrUnavailable only without.
+// While the core is down (StaleFor), the cache answers if it has
+// anything; else ErrUnavailable.
 func (c *Client) Members(ctx context.Context) ([]Member, error) {
 	entries, err := c.all(ctx, &c.members)
 	if err != nil {
@@ -192,12 +249,12 @@ func (c *Client) FeeTypes(ctx context.Context) ([]FeeType, error) {
 }
 
 // all returns every entry of l: the cache while fresh, else fetched; the
-// stale cache if the core fails and it has entries.
+// stale cache only as failed allows.
 func (c *Client) all(ctx context.Context, l *list) ([]entry, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.ids == nil || c.now().Sub(l.fetched) >= FreshFor {
-		if err := c.refresh(ctx, l); err != nil && len(l.ids) == 0 {
+		if err := c.refresh(ctx, l); err != nil && !c.failed(l, err) {
 			return nil, err
 		}
 	}
@@ -221,6 +278,7 @@ func (c *Client) known(ctx context.Context, l *list, id string) (bool, error) {
 		}
 	}
 	if err := c.refresh(ctx, l); err != nil {
+		c.failed(l, err)
 		return false, err
 	}
 	_, ok := l.ids[id]
@@ -253,7 +311,7 @@ func (c *Client) refresh(ctx context.Context, l *list) error {
 		}
 		cursor = p.next
 	}
-	l.pages, l.ids, l.fetched = pages, ids, c.now()
+	l.pages, l.ids, l.fetched, l.ok = pages, ids, c.now(), c.now()
 	return nil
 }
 
@@ -300,7 +358,7 @@ func (c *Client) get(ctx context.Context, path, cursor, etag string) (body []byt
 		if errors.As(err, &ue) {
 			err = ue.Err
 		}
-		return nil, "", false, fmt.Errorf("%w: %s: %w", ErrUnavailable, path, err)
+		return nil, "", false, &transportError{path: path, err: err}
 	}
 	defer resp.Body.Close()
 	switch {
@@ -309,11 +367,11 @@ func (c *Client) get(ctx context.Context, path, cursor, etag string) (body []byt
 		return nil, etag, true, nil
 	case resp.StatusCode != http.StatusOK:
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxBody))
-		return nil, "", false, fmt.Errorf("%w: %s answered %d", ErrUnavailable, path, resp.StatusCode)
+		return nil, "", false, &statusError{path: path, status: resp.StatusCode}
 	}
 	body, err = io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil {
-		return nil, "", false, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return nil, "", false, &transportError{path: path, err: err}
 	}
 	if len(body) > maxBody {
 		return nil, "", false, fmt.Errorf("%w: %s answer too large", ErrUnavailable, path)
@@ -328,6 +386,7 @@ func (c *Client) RegisterMembers(ctx context.Context) (map[string]bool, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if err := c.refresh(ctx, l); err != nil {
+		c.failed(l, err)
 		return nil, err
 	}
 	out := make(map[string]bool, len(l.ids))

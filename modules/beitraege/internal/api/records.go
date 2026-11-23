@@ -152,8 +152,8 @@ var processing = []record{
 			En: "Pseudonyms, given and family names and member numbers of all members from the member register of the core (core.register.read), without the days of joining and leaving and the account",
 		},
 		Retention: i18n{
-			De: "Nur im Arbeitsspeicher; ersetzt bei jedem Abruf (bei Bedarf, höchstens alle 30 Sekunden), verworfen beim Neustart",
-			En: "In memory only; replaced at every fetch (when needed, at most every 30 seconds), dropped on restart",
+			De: "Nur im Arbeitsspeicher; ersetzt bei jedem Abruf (bei Bedarf, höchstens alle 30 Sekunden); ist der Kern nicht erreichbar oder antwortet mit 5xx, höchstens 15 Minuten nach dem letzten erfolgreichen Abruf weiter angezeigt, danach und bei jeder anderen Fehlerantwort (etwa 401, 403) verworfen; verworfen beim Neustart",
+			En: "In memory only; replaced at every fetch (when needed, at most every 30 seconds); while the core cannot be reached or answers 5xx, still shown for at most 15 minutes after the last successful fetch, dropped after that and on any other error answer (such as 401, 403); dropped on restart",
 		},
 	},
 	{
