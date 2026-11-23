@@ -160,6 +160,7 @@ describe('backup page', () => {
     dialog = openDialog();
     expect(dialog.querySelector('[data-backup-identity]')?.textContent).toBe(IDENTITY);
     expect(dialog.querySelector('[data-backup-warning]')?.textContent).toContain('verloren, wenn du dieses Fenster schließt');
+    expect(dialog.querySelector('[data-backup-key-next]')?.textContent).toContain('erst dann gilt die Identität als gesichert');
     expect(dialog.querySelector('[role="alert"]')).toBeNull();
     expect(dialog.querySelector('[data-backup-later]')?.textContent).toBe('Später');
     // The print view holds the key line only, outside the page.
@@ -229,11 +230,12 @@ describe('backup page', () => {
     expect(openDialog().textContent).not.toContain(IDENTITY);
   });
 
-  it('closes with "Later" at once once the identity is saved', async () => {
+  it('asks on "Later" after saving and printing, and closes at once once the 4 characters are confirmed', async () => {
     const mock = stubApi({ routes: { [`GET ${API}`]: () => jsonResponse(OFF), [`POST ${API}/keygen`]: () => jsonResponse(PAIR) } });
     const createObjectURL = vi.fn(() => 'blob:x');
     const before = { createObjectURL: URL.createObjectURL, revokeObjectURL: URL.revokeObjectURL };
     Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
+    vi.stubGlobal('print', vi.fn());
     onTestFinished(() => {
       Object.assign(URL, before);
     });
@@ -245,7 +247,23 @@ describe('backup page', () => {
     await click(openDialog().querySelector('[data-backup-generate]'));
     await settle();
     await click(button(openDialog(), 'Als Datei speichern'));
+    await click(button(openDialog(), 'Drucken'));
     expect(createObjectURL).toHaveBeenCalledOnce();
+    // Saved and printed, but not confirmed: "Later" still asks.
+    await click(openDialog().querySelector('[data-backup-later]'));
+    expect(openDialog().textContent).toContain('Identität verwerfen?');
+    expect(openDialog().textContent).toContain('noch nicht bestätigt');
+    await click(button(openDialog(), 'Zurück zur Identität'));
+    // Confirmed: "Later" closes at once.
+    await click(button(openDialog(), 'Weiter'));
+    const dialog = openDialog();
+    const field = dialog.querySelector('input')!;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      set.call(field, keyTail(IDENTITY));
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => dialog.querySelector('form')!.requestSubmit());
     await click(openDialog().querySelector('[data-backup-later]'));
     expect([...document.querySelectorAll('dialog')].some((d) => d.open)).toBe(false);
     expect(calls(mock).filter((c) => c.startsWith('POST'))).toEqual([`POST ${API}/keygen`]);

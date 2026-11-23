@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const (
@@ -110,6 +111,77 @@ func TestWriteRequest(t *testing.T) {
 	}
 	if err := WriteRequest(t.TempDir(), setRequest(func(r *Request) { r.URL = "http://x/" })); !errors.Is(err, ErrConfig) {
 		t.Errorf("invalid: %v", err)
+	}
+}
+
+// Temporary files left by a core that stopped while writing go at the
+// next start; a symlink of that name, other files and the request stay.
+// WriteRequest removes those older than a minute itself.
+func TestCleanStaleRequests(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), RequestDirName)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "outside")
+	write := func(name string) string {
+		t.Helper()
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(testPassword), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if err := os.WriteFile(outside, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stale := []string{write(".request.json.123"), write(".request.json.abc")}
+	keep := []string{write(RequestFile), write("other.json"), write(".request.jsonx"), filepath.Join(dir, ".request.json.link")}
+	if err := os.Symlink(outside, keep[3]); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, ".request.json.dir"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	keep = append(keep, filepath.Join(dir, ".request.json.dir"))
+	if err := CleanStaleRequests(dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range stale {
+		if _, err := os.Lstat(p); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s stays", filepath.Base(p))
+		}
+	}
+	for _, p := range append(keep, outside) {
+		if _, err := os.Lstat(p); err != nil {
+			t.Errorf("%s removed: %v", filepath.Base(p), err)
+		}
+	}
+	if err := CleanStaleRequests(filepath.Join(t.TempDir(), "missing")); err != nil {
+		t.Errorf("missing dir: %v", err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := CleanStaleRequests(link); err == nil {
+		t.Error("cleaned a symlinked directory")
+	}
+
+	// WriteRequest: an old one goes, a fresh one (of a write going on) stays.
+	_ = os.Remove(filepath.Join(dir, RequestFile))
+	old, fresh := write(".request.json.old"), write(".request.json.new")
+	past := time.Now().Add(-2 * time.Minute)
+	if err := os.Chtimes(old, past, past); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteRequest(dir, setRequest(nil)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(old); !errors.Is(err, fs.ErrNotExist) {
+		t.Error("WriteRequest left an old temporary file")
+	}
+	if _, err := os.Lstat(fresh); err != nil {
+		t.Errorf("WriteRequest removed a fresh temporary file: %v", err)
 	}
 }
 
@@ -336,8 +408,9 @@ func TestCheckPublicAddress(t *testing.T) {
 	for addr, refused := range map[string]bool{
 		"127.0.0.1:443": true, "127.1.2.3:443": true, "[::1]:443": true, "169.254.169.254:80": true, "[fe80::1]:443": true,
 		"0.0.0.0:443": true, "0.1.2.3:443": true, "[::]:443": true, "224.0.0.1:443": true, "[ff02::1]:443": true, "255.255.255.255:443": true,
-		"[::ffff:127.0.0.1]:443": true, "[::ffff:169.254.169.254]:80": true,
-		"192.168.1.10:5006": false, "10.0.0.2:443": false, "172.16.0.1:443": false, "[fd00::1]:443": false, "93.184.216.34:443": false, "[2001:db8::1]:443": false,
+		"[::ffff:127.0.0.1]:443": true, "[::ffff:169.254.169.254]:80": true, "[::ffff:0.0.0.0]:443": true, "[::ffff:224.0.0.1]:443": true,
+		"[::ffff:192.168.1.10]:443": false,
+		"192.168.1.10:5006":         false, "10.0.0.2:443": false, "172.16.0.1:443": false, "[fd00::1]:443": false, "93.184.216.34:443": false, "[2001:db8::1]:443": false,
 	} {
 		err := CheckPublicAddress(netip.MustParseAddrPort(addr))
 		if (err != nil) != refused || (err != nil && !errors.Is(err, ErrAddressRefused)) {

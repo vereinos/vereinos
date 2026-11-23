@@ -21,15 +21,15 @@ Without a browser, or if you do not want to give the server the password through
 read -rs PW && printf '%s\n' "$PW" | sudo vos-core backup offsite setup --url ADDRESS --user USER --password-stdin; unset PW
 ```
 
-`sudo` first asks for the password on the server, then `read` waits for the password of the storage; neither appears on the screen. The command checks the connection and only then saves; "the connection works" means it worked. Give another period with `--keep-days 60`, a new target with `--replace`.
+`sudo` first asks for the password on the server, then `read` waits for the password of the storage; neither appears on the screen. The command checks the connection and only then saves. At the end, it reports that the connection works. Give another period with `--keep-days 60`. You set up a new target with `--replace`:
+
+```
+read -rs PW && printf '%s\n' "$PW" | sudo vos-core backup offsite setup --url ADDRESS --user USER --password-stdin --replace; unset PW
+```
 
 ### Lock {#sperre}
 
-If nobody shall change or switch off the target through the interface, create a lock file in the terminal:
-
-```
-sudo touch /etc/vereinos/backup-offsite.lock
-```
+If nobody shall change or switch off the target through the interface, create a lock file in the terminal: `sudo touch /etc/vereinos/backup-offsite.lock`.
 
 Then Administration → Backup shows no assistant, the server refuses every change from the browser, and only the terminal works. `sudo rm /etc/vereinos/backup-offsite.lock` lifts the lock.
 
@@ -42,11 +42,11 @@ Under **Administration → Backup**, the section "Off-site copy" shows when the 
 The log names a code:
 
 - `auth`, `not_found`, `redirect`: user, password or address are wrong, the folder is missing, or the user may not write. Create the folder and set up the copy again with **Change target** (or `--replace`).
-- `address_refused` (only with the test in the browser): the address points to the server itself or an internal address the test must not reach. A NAS in the club network is allowed.
+- `address_refused`: the address points to the server itself or an internal address the copy must not reach. A NAS in the club network is allowed.
 - `unreachable`, `tls`: the storage cannot be reached or its certificate is invalid. Check the address and the certificate with the provider.
 - `quota`: the storage is full. Make room or lower the period with **Change target**. `config_invalid`: the settings file is broken; set up the copy again with **Change target**.
 - `timeout`, `server`, `size_mismatch`: mostly passing; the next run tries again. If it stays, ask the provider.
-- `remote_conflict`: the storage already holds a backup of the same name with another size. The server never replaces anything. Have someone check whether the backups on the server were changed; only then move the file on the storage by hand.
+- `remote_conflict`: the storage already holds a backup of the same name with another size or another checksum. The server never replaces anything. Have someone check whether the backups on the server were changed; only then move the file on the storage by hand.
 - `local_read`, `failed`: the server could not read its backups, or something else went wrong. `journalctl` (above) shows the details.
 
 ## Switch off {#abschalten}

@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/offsite"
 	"codeberg.org/oerm/vereinos/core/internal/offsite/offsitetest"
@@ -425,10 +426,46 @@ func TestOffsiteStaleRequest(t *testing.T) {
 	if rec := a.do(t, http.MethodPost, OffsiteOffPath, "admin", ""); rec.Code != 409 || errorCode(rec) != CodePending {
 		t.Fatalf("young: %d %s", rec.Code, rec.Body)
 	}
+	if e := a.audit.entries; len(e) != 2 || e[0].Action != ActionOffsiteRequested || e[1].Action != ActionOffsiteRequestFailed {
+		t.Errorf("audit after a pending request %+v", e)
+	}
 	old = now.Add(-2 * time.Minute)
 	_ = os.Chtimes(a.requestFile(), old, old)
 	if rec := a.do(t, http.MethodPost, OffsiteOffPath, "admin", ""); rec.Code != http.StatusAccepted {
 		t.Fatalf("old: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// A request that cannot be written leaves a second entry with the same
+// actor, target and details, and no setup run.
+func TestOffsiteRequestWriteFails(t *testing.T) {
+	a := newOffsiteAPI(t)
+	if err := os.WriteFile(filepath.Join(a.runDir, offsite.RequestDirName), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(a.env.offsiteConfig, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if rec := a.do(t, http.MethodPost, OffsiteOffPath, "admin", ""); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	target := audit.Target{Type: "backup", ID: "offsite"}
+	actor := audit.Actor{Type: audit.ActorUser, ID: "acc1"}
+	details := map[string]string{"action": offsite.ActionOff}
+	want := []audit.Entry{
+		{Actor: actor, Action: ActionOffsiteRequested, Target: target, Details: details},
+		{Actor: actor, Action: ActionOffsiteRequestFailed, Target: target, Details: details},
+	}
+	if len(a.audit.entries) != len(want) {
+		t.Fatalf("audit %+v", a.audit.entries)
+	}
+	for i, e := range a.audit.entries {
+		if !sameEntry(e, want[i]) {
+			t.Errorf("entry %d %+v, want %+v", i, e, want[i])
+		}
+	}
+	if rec := a.do(t, http.MethodGet, Prefix, "viewer", ""); strings.Contains(rec.Body.String(), SetupPending) {
+		t.Errorf("a failed request shows as pending: %s", rec.Body)
 	}
 }
 

@@ -73,8 +73,10 @@ type Saving =
  * "Save" works only after a test that succeeded with the same entries. The
  * password lives only in the state of this component: "Later" keeps the
  * address, the user and the retention in this tab, never the password.
- * replace: a target exists, all entries are asked for again. onNotNow is
- * "Not now" of the first step; onDone tells that the page is to load the
+ * replace: a target exists, all entries are asked for again. onLater
+ * closes it and tells whether a password had been entered; only then the
+ * page says once that it is to be entered again. onNotNow is "Not now" of
+ * the first step; onDone tells that the page is to load the
  * state again.
  */
 export function OffsiteWizard({
@@ -87,7 +89,7 @@ export function OffsiteWizard({
 }: {
   open: boolean;
   replace: boolean;
-  onLater: () => void;
+  onLater: (hadPassword: boolean) => void;
   onNotNow: () => void;
   onDone: () => void;
   withReauth: WithReauth;
@@ -156,7 +158,8 @@ export function OffsiteWizard({
         user,
         keepDays: Number.isInteger(keep) ? keep : OFFSITE_KEEP_DAYS,
       });
-    close(onLater);
+    const hadPassword = password !== "";
+    close(() => onLater(hadPassword));
   }
 
   function nextFromTarget(e: FormEvent) {
@@ -398,7 +401,12 @@ export function OffsiteWizard({
           <p className="text-body-medium">
             {t("backup.offsite.wizard.test.text")}
           </p>
-          <details className="rounded-medium bg-surface-container p-3 text-body-medium">
+          {/* Open while the retention is wrong, so its error is seen. */}
+          <details
+            open={keepError !== "" || undefined}
+            className="rounded-medium bg-surface-container p-3 text-body-medium"
+            data-offsite-keep=""
+          >
             <summary className="min-h-12 cursor-pointer content-center rounded-small px-1 text-label-large text-primary focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring">
               {t("backup.offsite.wizard.keep.summary", {
                 count: Number.isInteger(keep) ? keep : OFFSITE_KEEP_DAYS,

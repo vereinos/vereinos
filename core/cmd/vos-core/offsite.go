@@ -45,8 +45,11 @@ Exit codes: 0 success, 1 connection or copy failed (with a code),
 `
 
 // offsiteClientOptions lets tests trust their own TLS server; production
-// uses the CAs of the system and has no way to skip the check.
-var offsiteClientOptions offsite.ClientOptions
+// uses the CAs of the system and has no way to skip the check. Setup and
+// push never connect to loopback, link-local or multicast, checked at
+// connect time (DNS rebinding included); the unit does not deny loopback
+// so a local resolver on 127.0.0.1 or ::1 keeps working.
+var offsiteClientOptions = offsite.ClientOptions{CheckAddress: offsite.CheckPublicAddress}
 
 // offsiteEnv are the paths of the copy off-site; tests set their own.
 var offsiteEnv = struct {
@@ -208,6 +211,8 @@ func offsiteHint(code string) string {
 		return "the target is full"
 	case offsite.CodeServer:
 		return "the target reported an error"
+	case offsite.CodeAddressRefused:
+		return "the address points to this server, link-local or multicast; give the address of the storage (a NAS in the local network is fine)"
 	}
 	return "see docs/backup.md"
 }

@@ -156,7 +156,10 @@ func WriteRequest(dir string, r Request) error {
 	if info, err := os.Lstat(dir); err != nil || !info.IsDir() {
 		return errors.New("offsite: write request: the request directory is no directory")
 	}
-	tmp, err := os.CreateTemp(dir, "."+RequestFile+".*")
+	if err := cleanRequests(dir, time.Now().Add(-staleRequestAge)); err != nil {
+		return fmt.Errorf("offsite: write request: %w", err)
+	}
+	tmp, err := os.CreateTemp(dir, requestTempPrefix+"*")
 	if err != nil {
 		return fmt.Errorf("offsite: write request: %w", err)
 	}
@@ -181,6 +184,55 @@ func WriteRequest(dir string, r Request) error {
 		return fmt.Errorf("offsite: write request: %w", err)
 	}
 	return nil
+}
+
+// requestTempPrefix starts the temporary files of WriteRequest.
+const requestTempPrefix = "." + RequestFile + "."
+
+// staleRequestAge is how old a temporary file of WriteRequest must be
+// before WriteRequest removes it; writing one takes milliseconds.
+const staleRequestAge = 60 * time.Second
+
+// CleanStaleRequests removes the temporary files WriteRequest leaves when
+// the core stops while writing: regular files named like them, directly
+// in dir; never symlinks, never RequestFile. A missing dir is no error.
+// The core calls it once at its start, when no request is being written.
+func CleanStaleRequests(dir string) error {
+	return cleanRequests(dir, time.Time{})
+}
+
+// cleanRequests removes the temporary request files in dir last modified
+// before before; the zero time removes all.
+func cleanRequests(dir string, before time.Time) error {
+	info, err := os.Lstat(dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() {
+		return errors.New("offsite: the request directory is no directory")
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, e := range entries {
+		if !strings.HasPrefix(e.Name(), requestTempPrefix) {
+			continue
+		}
+		p := filepath.Join(dir, e.Name())
+		info, err := os.Lstat(p)
+		if err != nil || !info.Mode().IsRegular() || (!before.IsZero() && !info.ModTime().Before(before)) {
+			continue
+		}
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // SetupResult is what the root service did with a request: ID and Action

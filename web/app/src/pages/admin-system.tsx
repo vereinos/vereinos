@@ -27,7 +27,7 @@ import { LoadError, useLoad } from './admin-inbox';
 /** Symbol and colour of a level: never colour alone, always symbol and text too. */
 const LEVEL_LOOK: Record<Level, { icon: LucideIcon; className: string }> = {
   ok: { icon: CircleCheck, className: 'text-primary' },
-  warn: { icon: TriangleAlert, className: 'text-on-surface' },
+  warn: { icon: TriangleAlert, className: 'text-warning' },
   error: { icon: CircleX, className: 'text-error' },
   unknown: { icon: CircleHelp, className: 'text-on-surface-variant' },
 };
@@ -149,10 +149,10 @@ export function AdminSystemPage() {
               <RotateCw aria-hidden="true" />
               {t('system.refresh')}
             </Button>
-            <p role="status" aria-atomic="true" className="text-body-medium empty:hidden" data-refresh-note="">
+            <p role="status" aria-atomic="true" className="text-body-medium empty:sr-only" data-refresh-note="">
               {note}
             </p>
-            <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
+            <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:sr-only">
               {error}
             </div>
           </section>

@@ -39,7 +39,12 @@ const (
 
 // ActionKeyRequested is recorded when a person hands the public key to the
 // root service; target "backup/recipients", detail type (pq or x25519).
-const ActionKeyRequested = "backup.key_requested"
+// ActionKeyRequestFailed follows it when the request could not be written,
+// with the same target and detail.
+const (
+	ActionKeyRequested     = "backup.key_requested"
+	ActionKeyRequestFailed = "backup.key_request_failed"
+)
 
 // Codes of the answers.
 const (
@@ -121,6 +126,11 @@ func NewHandler(src *Source, opts HandlerOptions, authz access.Authorizer) (http
 		opts.Offsite.OpTimeout = offsiteTestTimeout
 	}
 	h := &handler{src: src, opts: opts, auth: authz, log: cmp.Or(opts.Logger, slog.Default()), mux: routes.NewMux(), tests: map[string][]time.Time{}}
+	// Temporary files of a request the core did not finish before it
+	// stopped may hold a password; the core is their only writer.
+	if err := offsite.CleanStaleRequests(h.requestDir()); err != nil {
+		h.log.Warn("backup api: removing stale off-site request files failed", "kind", errKind(err))
+	}
 	h.mux.HandleFunc("GET "+Prefix, h.report)
 	h.mux.HandleFunc("POST "+KeygenPath, h.keygen)
 	h.mux.HandleFunc("POST "+RecipientPath, h.recipient)
@@ -166,7 +176,7 @@ func (h *handler) keygen(w http.ResponseWriter, r *http.Request) {
 	}
 	k, err := backup.GenerateKeyPair(h.opts.Now())
 	if err != nil {
-		h.log.ErrorContext(r.Context(), "backup api: generating a key pair failed", "err", err)
+		h.log.ErrorContext(r.Context(), "backup api: generating a key pair failed", "kind", errKind(err))
 		writeError(w, http.StatusInternalServerError, "internal")
 		return
 	}
@@ -223,18 +233,26 @@ func (h *handler) recipient(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, CodeKeyExists)
 		return
 	}
-	if _, err := h.opts.Audit.Append(r.Context(), audit.Entry{
+	// The entry comes first: nothing reaches the root service unrecorded.
+	// If the request then cannot be written, a second entry says so, so the
+	// log never shows a request that does not exist.
+	entry := audit.Entry{
 		Actor:   audit.Actor{Type: audit.ActorUser, ID: p.ID},
 		Action:  ActionKeyRequested,
 		Target:  audit.Target{Type: "backup", ID: "recipients"},
 		Details: map[string]string{"type": kind},
-	}); err != nil {
-		h.log.ErrorContext(r.Context(), "backup api: recording the key request failed", "err", err)
+	}
+	if _, err := h.opts.Audit.Append(r.Context(), entry); err != nil {
+		h.log.ErrorContext(r.Context(), "backup api: recording the key request failed", "kind", errKind(err))
 		writeError(w, http.StatusInternalServerError, "internal")
 		return
 	}
 	if err := writeRequest(filepath.Join(h.opts.DataDir, RequestDir), recipient+"\n"); err != nil {
-		h.log.ErrorContext(r.Context(), "backup api: writing the key request failed", "err", err)
+		h.log.ErrorContext(r.Context(), "backup api: writing the key request failed", "kind", errKind(err))
+		entry.Action = ActionKeyRequestFailed
+		if _, aerr := h.opts.Audit.Append(r.Context(), entry); aerr != nil {
+			h.log.ErrorContext(r.Context(), "backup api: recording the failed key request failed", "kind", errKind(aerr))
+		}
 		writeError(w, http.StatusInternalServerError, "internal")
 		return
 	}
@@ -294,7 +312,7 @@ func (h *handler) authorize(w http.ResponseWriter, r *http.Request, rights ...ac
 	case errors.Is(err, access.ErrUnauthenticated):
 		writeError(w, http.StatusUnauthorized, "unauthenticated")
 	default:
-		h.log.ErrorContext(r.Context(), "backup api: authorization failed", "err", err)
+		h.log.ErrorContext(r.Context(), "backup api: authorization failed", "kind", errKind(err))
 		writeError(w, http.StatusInternalServerError, "internal")
 	}
 	return access.Principal{}, false

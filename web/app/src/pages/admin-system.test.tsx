@@ -71,6 +71,12 @@ describe('system page', () => {
     expect(m.querySelector('[data-system-status="warn"]')?.textContent).toContain('Warnung');
     const backup = m.querySelector('[data-check="backup"]')!;
     expect(backup.textContent).toContain('3 Tage alt');
+    // Amber for a warning, in the symbol and the level.
+    expect(backup.querySelector('svg')?.getAttribute('class')).toContain('text-warning');
+    expect(backup.querySelector('h3 span')?.className).toContain('text-warning');
+    // The live regions stay in the accessibility tree while empty.
+    expect(m.querySelector('[data-refresh-note]')?.className).toContain('empty:sr-only');
+    expect(m.querySelector('[aria-live="assertive"]')?.className).toContain('empty:sr-only');
     expect(backup.querySelector(`a[href="${BACKUP_PATH}"]`)?.textContent).toBe('Zum Backup');
     expect(m.querySelector('[data-check="tls"] a[href="/verwaltung/verein/domain"]')).not.toBeNull();
     const mod = m.querySelector('[data-check="modules"]')!;
@@ -181,5 +187,20 @@ describe('system page', () => {
       // The error list has no details: its text for a code has no placeholder.
       for (const c of CODES) expect(locale.system.event[c] ?? locale.system.code[c], c).not.toContain('{{');
     }
+  });
+
+  it('names refused transports with the words of the navigation', () => {
+    for (const locale of [de, en] as Record<string, any>[]) {
+      for (const c of ['structure_conflict', 'structure_invalid', 'too_many_structure_steps']) {
+        const text: string = locale.system.code[c];
+        expect(text, c).not.toMatch(/web.terminal|vereinsstruktur|club structure/i);
+        expect(text, c).toContain(locale.nav.transport);
+      }
+    }
+  });
+
+  it('points to the command of the failed off-site copy without "below"', () => {
+    expect(de.backup.offsite.code.failed).not.toContain('darunter');
+    expect(en.backup.offsite.code.failed).not.toContain('below');
   });
 });

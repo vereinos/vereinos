@@ -39,6 +39,11 @@ describe('buildTheme', () => {
         expect(contrast(theme.primary, theme['on-primary'])).toBeGreaterThanOrEqual(4.5);
         expect(contrast(theme.surface, theme['on-surface'])).toBeGreaterThanOrEqual(4.5);
         expect(contrast(theme.error, theme['on-error'])).toBeGreaterThanOrEqual(4.5);
+        // Symbols and text of a warning on the page and on cards.
+        expect(contrast(theme.warning, theme.surface)).toBeGreaterThanOrEqual(3);
+        expect(contrast(theme.warning, theme['surface-container-low'])).toBeGreaterThanOrEqual(3);
+        // As text on check rows (admin-system: bg-surface-container).
+        expect(contrast(theme.warning, theme['surface-container'])).toBeGreaterThanOrEqual(4.5);
         // Primary text on tiles (desk), also on their hover colour.
         expect(contrast(theme.primary, theme['surface-container'])).toBeGreaterThanOrEqual(4.5);
         expect(contrast(theme.primary, theme['surface-container-high'])).toBeGreaterThanOrEqual(4.5);
@@ -53,6 +58,14 @@ describe('buildTheme', () => {
       expect(light.primary).not.toBe(dark.primary);
     });
   }
+
+  it('has the same amber warning for every seed', () => {
+    for (const mode of modes) {
+      const warnings = new Set(seeds.map((seed) => buildTheme(seed, mode).warning));
+      expect(warnings.size, mode).toBe(1);
+    }
+    expect(buildTheme(DEFAULT_SEED, 'light').warning).not.toBe(buildTheme(DEFAULT_SEED, 'dark').warning);
+  });
 
   it('accepts a seed without leading #', () => {
     expect(buildTheme('1e6b52', 'light')).toEqual(buildTheme('#1e6b52', 'light'));

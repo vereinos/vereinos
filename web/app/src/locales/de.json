@@ -4383,9 +4383,9 @@
       "update_not_configured": "Die Suche nach Updates für VereinOS ist noch nicht eingerichtet. Du musst nichts tun; die Anleitung erklärt, wie Updates ablaufen.",
       "core_update_available": "Es gibt ein Update für VereinOS: {{version}}. Die Anleitung zeigt, wie du es einspielst.",
       "update_check_failed": "Die Suche nach Updates für VereinOS ist fehlgeschlagen. Prüfe später noch einmal mit „Jetzt prüfen“.",
-      "structure_conflict": "Ein Transport von Einstellungen wurde abgelehnt: Hier gibt es schon eine Abteilung, Beitragsart oder Gruppe mit demselben Namen, die aber nicht dieselbe ist. Benenne eine davon um und übertrage dann noch einmal.",
-      "structure_invalid": "Ein Transport von Einstellungen wurde abgelehnt: Er ändert die Vereinsstruktur auf eine Art, die diese Installation nicht annimmt. Die Hilfe zum Transport zeigt, was du tun kannst.",
-      "too_many_structure_steps": "Ein Transport aus dem Web-Terminal wurde abgelehnt, weil er zu viel an der Vereinsstruktur ändert. Gib ihn auf der Seite Transport frei."
+      "structure_conflict": "Ein Transport von Einstellungen wurde abgelehnt: Hier gibt es schon eine Abteilung, Beitragsart oder Gruppe mit demselben Namen, die aber nicht dieselbe ist. Benenne eine davon um und übertrage dann auf der Seite Transport noch einmal.",
+      "structure_invalid": "Ein Transport von Einstellungen wurde abgelehnt: Er ändert Abteilungen, Beitragsarten oder Gruppen auf eine Art, die diese Installation nicht annimmt. Öffne die Seite Transport; die Hilfe dort zeigt, was du tun kannst.",
+      "too_many_structure_steps": "Ein Transport aus dem Terminal wurde abgelehnt, weil er zu viele Abteilungen, Beitragsarten oder Gruppen auf einmal ändert. Öffne die Seite Transport und gib ihn dort frei."
     },
     "action": {
       "backup": "Zum Backup",
@@ -4522,7 +4522,8 @@
         "keep": "Lege die Datei in den Passwortmanager des Vereins und gib den Ausdruck dem Vorstand. Nicht per E-Mail verschicken.",
         "label": "Identität (geheimer Schlüssel)",
         "save": "Als Datei speichern",
-        "print": "Drucken"
+        "print": "Drucken",
+          "next": "Als Nächstes bestätigst du die letzten 4 Zeichen; erst dann gilt die Identität als gesichert."
       },
       "confirm": {
         "text": "Damit nichts verloren geht: Tippe die letzten 4 Zeichen der Schlüsselzeile ab, aus der Datei oder vom Ausdruck.",
@@ -4547,7 +4548,7 @@
       },
       "reauthDetail": "Der öffentliche Backup-Schlüssel wird auf dem Server eingetragen.",
       "discard": {
-        "text": "Du hast die Identität noch nicht gespeichert und nicht gedruckt. Schließt du jetzt, ist sie weg, und es ist nichts eingetragen. Beim nächsten Mal entsteht ein neuer Schlüssel.",
+        "text": "Du hast die letzten 4 Zeichen der Identität noch nicht bestätigt. Schließt du jetzt, ist sie weg, und es ist nichts eingetragen. Beim nächsten Mal entsteht ein neuer Schlüssel. Hast du die Identität schon gespeichert oder gedruckt, wirf Datei und Ausdruck weg, sie passen nicht mehr.",
         "close": "Verwerfen und schließen",
         "back": "Zurück zur Identität"
       },
@@ -4571,6 +4572,7 @@
       "lastOk": "Letzte gelungene Übertragung: {{ago}} ({{date}})",
       "stale": "Die letzte gelungene Übertragung ist zu alt; sie sollte jeden Morgen gelingen.",
       "journal": "Einzelheiten zeigt im Terminal des Servers:",
+      "passwordNote": "Das Passwort musst du beim nächsten Mal neu eingeben.",
       "ago": {
         "lessThanHour": "vor weniger als einer Stunde",
         "hours_one": "vor {{count}} Stunde",
@@ -4591,7 +4593,7 @@
         "server": "Der Speicher hat einen Fehler gemeldet. Das ist meist vorübergehend, der nächste Lauf versucht es erneut. Bleibt es, frag beim Anbieter nach.",
         "local_read": "Der Server konnte seine Backups nicht lesen. Der nächste Lauf versucht es erneut; bleibt es, zeigt das Protokoll die Einzelheiten.",
         "remote_conflict": "Auf dem Speicher liegt schon ein Backup gleichen Namens mit anderer Größe. Der Server ersetzt es nicht und hat nichts übertragen. Lass prüfen, ob jemand die Backups am Server verändert hat; die Hilfe erklärt die Schritte.",
-        "failed": "Der Grund steht im Protokoll des Servers; den Befehl dafür findest du hier darunter.",
+        "failed": "Der Grund steht im Protokoll des Servers; den Befehl dafür findest du in diesem Abschnitt.",
         "address_refused": "Die Adresse zeigt auf den Server selbst oder auf ein Netz, das nicht erlaubt ist. Richte die Kopie mit der Adresse des Speichers neu ein."
       },
       "offWizard": "Noch keine Kopie außer Haus. Gegen Plattenschaden, Diebstahl oder Brand kopiert der Server die Backups jede Nacht auf einen Speicher an einem anderen Ort, etwa eine Nextcloud, eine Storage Box oder ein NAS. Die Dateien bleiben verschlüsselt. Richte die Kopie jetzt ein; du brauchst die Adresse eines Ordners dort, einen Benutzer und ein Passwort.",
