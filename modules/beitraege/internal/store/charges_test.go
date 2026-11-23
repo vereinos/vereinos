@@ -60,6 +60,8 @@ func TestRetainUntil(t *testing.T) {
 		{"payment paid in the next year", []time.Time{day("2030-12-31"), day("2031-01-02")}, "2039-12-31"},
 		{"payment on the last day", []time.Time{time.Date(2031, 12, 31, 23, 59, 0, 0, time.UTC), day("2031-12-01")}, "2039-12-31"},
 		{"one date", []time.Time{day("2027-01-01")}, "2035-12-31"},
+		{"last four-digit year", []time.Time{day("9991-06-01")}, "9999-12-31"},
+		{"never five digits", []time.Time{day("9992-01-01"), day("9999-12-31")}, "9999-12-31"},
 	} {
 		if got := RetainUntil(tc.dates...); got != tc.want {
 			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
@@ -67,6 +69,77 @@ func TestRetainUntil(t *testing.T) {
 	}
 	if RetainYears != 8 {
 		t.Errorf("RetainYears %d: the table above and the docs (Prüfpunkt R6) assume 8", RetainYears)
+	}
+}
+
+// TestDateBounds: due_on and paid_on stay in a plausible range, so a
+// typo cannot move retain_until by centuries.
+func TestDateBounds(t *testing.T) {
+	today := day("2026-11-23")
+	for _, tc := range []struct {
+		paidOn string
+		ok     bool
+	}{
+		{"2000-01-01", true},
+		{"1999-12-31", false},
+		{"2026-11-23", true},
+		{"2027-11-23", true},
+		{"2027-11-24", false},
+		{"2207-01-15", false},
+		{"9999-12-31", false},
+		{"2027-02-30", false},
+	} {
+		if got := validPaidOn(tc.paidOn, today); got != tc.ok {
+			t.Errorf("paid_on %s: %v", tc.paidOn, got)
+		}
+	}
+	for _, tc := range []struct {
+		period, dueOn string
+		ok            bool
+	}{
+		{"2027", "2029-12-31", true},
+		{"2027", "2030-01-01", false},
+		{"2027-Q1", "2029-03-31", true},
+		{"2027-Q1", "2029-04-01", false},
+		{"2027-02", "2029-02-28", true},
+		{"2027-02", "2029-03-01", false},
+		{"2027", "2000-01-01", true},
+		{"2027", "1999-12-31", false},
+		{"2027", "2207-01-15", false},
+	} {
+		p, err := ParsePeriod(tc.period)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := validDueOn(tc.dueOn, p); got != tc.ok {
+			t.Errorf("%s due_on %s: %v", tc.period, tc.dueOn, got)
+		}
+	}
+}
+
+// TestToday: today and the day of an offset count in the time zone of
+// the club, not in UTC.
+func TestToday(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 31, 23, 30, 0, 0, time.UTC) // 2027-01-01 00:30 in Berlin
+	s := clockStore(t, &now)
+	if got := s.today().Format(time.DateOnly); got != "2027-01-01" {
+		t.Fatalf("today %s", got)
+	}
+	if _, err := s.CreatePayment(ctx, Payment{ChargeID: "x", AmountCents: 1, PaidOn: "2028-01-01", Method: "CASH"}, "sub-kasse"); !errors.Is(err, ErrUnknownCharge) {
+		t.Fatalf("a year after today in Berlin: %v", err)
+	}
+	from := seedCharge(t, s, anna, "2026", "2026-01-31", 100, now)
+	to := seedCharge(t, s, anna, "2027", "2027-01-31", 100, now)
+	if _, err := s.CreatePayment(ctx, Payment{ChargeID: from.ID, AmountCents: 200, PaidOn: "2026-12-31", Method: "TRANSFER"}, "sub-kasse"); err != nil {
+		t.Fatal(err)
+	}
+	pair, err := s.Offset(ctx, from.ID, to.ID, 100, "sub-kasse")
+	if err != nil || len(pair) != 2 || pair[0].PaidOn != "2027-01-01" || pair[1].PaidOn != "2027-01-01" {
+		t.Fatalf("offset %+v %v", pair, err)
+	}
+	if _, err := s.Refund(ctx, from.ID, 1, "2028-01-02", "sub-kasse"); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("refund after a year: %v", err)
 	}
 }
 

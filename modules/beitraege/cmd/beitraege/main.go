@@ -16,6 +16,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/api"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/coredir"
@@ -30,6 +31,8 @@ type config struct {
 	coreURL, moduleURL           string
 	issuer, clientID, secretFile string
 	addr, dataDir                string
+	// timezone is the IANA name of the time zone of the club.
+	timezone string
 }
 
 func configFromEnv(getenv func(string) string) config {
@@ -49,7 +52,21 @@ func configFromEnv(getenv func(string) string) config {
 		secretFile: getenv("VOS_OIDC_CLIENT_SECRET_FILE"),
 		addr:       or("BEITRAEGE_ADDR", ":8080"),
 		dataDir:    or("BEITRAEGE_DATA", "/data"),
+		timezone:   or("VOS_TIMEZONE", store.DefaultZone),
 	}
+}
+
+// loadZone loads the time zone of the club. There is no fallback to UTC;
+// "Local" is refused because it depends on the host.
+func loadZone(name string) (*time.Location, error) {
+	if name == "Local" {
+		return nil, fmt.Errorf("beitraege: VOS_TIMEZONE %q: not an IANA time zone", name)
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return nil, fmt.Errorf("beitraege: VOS_TIMEZONE %q: %w", name, err)
+	}
+	return loc, nil
 }
 
 // signInConfigured reports whether everything for the sign-in is there.
@@ -130,7 +147,11 @@ func run(log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 
-	st, err := store.Open(ctx, filepath.Join(cfg.dataDir, "beitraege.db"), store.Options{})
+	loc, err := loadZone(cfg.timezone)
+	if err != nil {
+		return err
+	}
+	st, err := store.Open(ctx, filepath.Join(cfg.dataDir, "beitraege.db"), store.Options{Location: loc})
 	if err != nil {
 		return err
 	}
@@ -179,7 +200,7 @@ func run(log *slog.Logger) error {
 	tick := time.NewTicker(purgeEvery)
 	defer tick.Stop()
 	go purgeCharges(ctx, st, log, tick.C)
-	log.Info("beitraege: listening", "addr", ln.Addr().String(), "version", cfg.version)
+	log.Info("beitraege: listening", "addr", ln.Addr().String(), "version", cfg.version, "zone", loc.String())
 
 	select {
 	case err := <-errc:

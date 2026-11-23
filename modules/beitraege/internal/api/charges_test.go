@@ -289,6 +289,17 @@ func TestPseudonymLock(t *testing.T) {
 	if pv := e.preview(kasse, "2028"); pv.Count != 15 {
 		t.Fatalf("register only %+v", pv)
 	}
+	// So does a membership without a fee type: no charge, but known.
+	e.core.SetMembers(1000, members[5:]...)
+	noFee := append([]fakecore.Membership{}, ms[5:]...)
+	for _, m := range members[:5] {
+		noFee = append(noFee, fakecore.Membership{Member: m, DepartmentID: "dep-1", StartedOn: "2020-01-01"})
+	}
+	e.core.SetMemberships(noFee...)
+	if pv := e.preview(kasse, "2028"); pv.Count != 15 {
+		t.Fatalf("membership without fee type %+v", pv)
+	}
+	e.core.SetMemberships(ms[5:]...)
 	e.core.SetMembers(1000, members[5:]...)
 	for _, m := range members[:5] {
 		mustStatus(t, e.vosCall("POST", "/vos/erase?subject="+m+"&subject_kind=member"), http.StatusOK)
@@ -345,7 +356,8 @@ func TestCancelCorrect(t *testing.T) {
 	if again := decodeBody[store.Correction](t, w); again.Charge.Revision != 3 || again.Charge.DueOn != "2027-03-01" {
 		t.Fatalf("again %+v", again)
 	}
-	for _, bad := range []map[string]any{{"amount_cents": -1}, {"amount_cents": 10_000_001}, {"amount_cents": 1, "due_on": "2027-02-30"}, {"due_on": "2027-03-01"}, {"amount_cents": 1.5}} {
+	for _, bad := range []map[string]any{{"amount_cents": -1}, {"amount_cents": 10_000_001}, {"amount_cents": 1, "due_on": "2027-02-30"}, {"due_on": "2027-03-01"},
+		{"amount_cents": 1, "due_on": "1999-12-31"}, {"amount_cents": 1, "due_on": "2030-01-01"}, {"amount_cents": 1, "due_on": "2207-01-15"}, {"amount_cents": 1.5}} {
 		wantError(t, e.do(kasse, "POST", "/api/charges/"+e.current(kasse, cleo, "2027").ID+"/correct", bad), http.StatusBadRequest, "invalid")
 	}
 	wantError(t, e.do(kasse, "POST", "/api/charges/"+b.ID+"/cancel", map[string]any{"x": 1}), http.StatusBadRequest, "invalid")
@@ -394,7 +406,7 @@ func TestOpenItems(t *testing.T) {
 		return e.do(kasse, "POST", "/api/offsets", map[string]any{"from_charge_id": from, "to_charge_id": to, "amount_cents": cents})
 	}
 	wantError(t, offset(b27.ID, b28.ID, 11001), http.StatusConflict, "insufficient") // open at 2028 is 11000
-	mustStatus(t, e.do(kasse, "POST", "/api/payments", map[string]any{"charge_id": b28.ID, "amount_cents": 3000, "paid_on": "2028-01-02", "method": "CASH"}), http.StatusCreated)
+	mustStatus(t, e.do(kasse, "POST", "/api/payments", map[string]any{"charge_id": b28.ID, "amount_cents": 3000, "paid_on": "2027-06-02", "method": "CASH"}), http.StatusCreated)
 	// Now 2028 is open 8000, 2027 has 12000 credit.
 	wantError(t, offset(b27.ID, b28.ID, 8001), http.StatusConflict, "insufficient")
 	wantError(t, offset(a2.ID, b28.ID, 1), http.StatusConflict, "different_members")
@@ -406,11 +418,11 @@ func TestOpenItems(t *testing.T) {
 	}
 	// 4000 credit left on 2027: the credit limit of the offset and the refund.
 	wantError(t, offset(b27.ID, e.current(kasse, anna, "2028").ID, 1), http.StatusConflict, "different_members")
-	mustStatus(t, e.do(kasse, "POST", "/api/payments", map[string]any{"charge_id": b28.ID, "amount_cents": 5000, "paid_on": "2028-01-02", "method": "OTHER"}), http.StatusCreated)
+	mustStatus(t, e.do(kasse, "POST", "/api/payments", map[string]any{"charge_id": b28.ID, "amount_cents": 5000, "paid_on": "2027-06-02", "method": "OTHER"}), http.StatusCreated)
 	// 2028 now has 5000 credit, open 0.
 	wantError(t, offset(b27.ID, b28.ID, 1), http.StatusConflict, "insufficient")
 	refund := func(id string, cents int64) *httptest.ResponseRecorder {
-		return e.do(kasse, "POST", "/api/refunds", map[string]any{"charge_id": id, "amount_cents": cents, "paid_on": "2028-02-01"})
+		return e.do(kasse, "POST", "/api/refunds", map[string]any{"charge_id": id, "amount_cents": cents, "paid_on": "2027-07-01"})
 	}
 	wantError(t, refund(b27.ID, 4001), http.StatusConflict, "insufficient")
 	mustStatus(t, refund(b27.ID, 4000), http.StatusCreated)
@@ -422,7 +434,7 @@ func TestOpenItems(t *testing.T) {
 
 	storno := e.charges(kasse, "?member="+ben+"&period=2027")[1]
 	wantError(t, refund(storno.ID, 1), http.StatusConflict, "is_cancellation")
-	wantError(t, e.do(kasse, "POST", "/api/payments", map[string]any{"charge_id": storno.ID, "amount_cents": 1, "paid_on": "2028-01-02", "method": "CASH"}),
+	wantError(t, e.do(kasse, "POST", "/api/payments", map[string]any{"charge_id": storno.ID, "amount_cents": 1, "paid_on": "2027-06-02", "method": "CASH"}),
 		http.StatusConflict, "is_cancellation")
 
 	keys := func(items []store.OpenItem) string {
@@ -472,6 +484,8 @@ func TestPaymentsInvalid(t *testing.T) {
 	}{
 		{"amount_cents", 0}, {"amount_cents", -1}, {"amount_cents", 1.5}, {"amount_cents", 10_000_001}, {"amount_cents", nil},
 		{"paid_on", "2027-02-30"}, {"paid_on", "01.02.2027"}, {"paid_on", nil},
+		{"paid_on", "1999-12-31"}, {"paid_on", "2207-01-15"}, {"paid_on", "9999-12-31"},
+		{"paid_on", time.Now().AddDate(1, 0, 2).Format(time.DateOnly)},
 		{"method", "DEBIT"}, {"method", "RETURN"}, {"method", "REFUND"}, {"method", "OFFSET"}, {"method", "cash"}, {"method", nil},
 		{"note", strings.Repeat("a", 201)}, {"note", "a\nb"},
 		{"retain_until", "2099-12-31"}, {"created_by_sub", "sub-x"},
@@ -492,6 +506,8 @@ func TestPaymentsInvalid(t *testing.T) {
 	}
 	for _, bad := range []map[string]any{
 		{"charge_id": id, "amount_cents": 1, "paid_on": "x"},
+		{"charge_id": id, "amount_cents": 1, "paid_on": "1999-12-31"},
+		{"charge_id": id, "amount_cents": 1, "paid_on": "2207-01-15"},
 		{"charge_id": id, "amount_cents": -1, "paid_on": "2027-01-01"},
 		{"charge_id": id, "amount_cents": 1},
 	} {

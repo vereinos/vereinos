@@ -56,6 +56,23 @@ func parseDate(s string) (time.Time, bool) {
 	return t, err == nil && t.Format(dateLayout) == s
 }
 
+// minDate is the earliest due_on or paid_on taken. Charges and payments
+// cannot be changed, and their dates set retain_until: a typo like 2207
+// for 2027 must not keep a key for centuries.
+var minDate = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// validPaidOn reports a day from minDate to one year after today.
+func validPaidOn(s string, today time.Time) bool {
+	t, ok := parseDate(s)
+	return ok && !t.Before(minDate) && !t.After(today.AddDate(1, 0, 0))
+}
+
+// validDueOn reports a day from minDate to two years after the end of p.
+func validDueOn(s string, p Period) bool {
+	t, ok := parseDate(s)
+	return ok && !t.Before(minDate) && !t.After(p.End().AddDate(2, 0, 0))
+}
+
 // validName is 1–64 characters of valid UTF-8, not only spaces, without
 // control or format characters.
 func validName(s string) bool {

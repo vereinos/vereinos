@@ -22,16 +22,33 @@ func TestConfigFromEnv(t *testing.T) {
 	env := map[string]string{
 		"VOS_CORE_URL": "http://core:8080/", "VOS_MODULE_URL": "https://beitraege-x.verein.example/",
 		"VOS_OIDC_ISSUER": "https://verein.example/", "VOS_OIDC_CLIENT_ID": "beitraege", "VOS_OIDC_CLIENT_SECRET_FILE": "/run/secret",
-		"BEITRAEGE_ADDR": ":9000",
+		"BEITRAEGE_ADDR": ":9000", "VOS_TIMEZONE": "Europe/Vienna",
 	}
 	c := configFromEnv(func(k string) string { return env[k] })
 	if c.coreURL != "http://core:8080" || c.moduleURL != "https://beitraege-x.verein.example" || c.issuer != "https://verein.example" ||
-		c.addr != ":9000" || c.dataDir != "/data" || c.moduleID != "beitraege" || c.version != "dev" || !c.signInConfigured() {
+		c.addr != ":9000" || c.dataDir != "/data" || c.moduleID != "beitraege" || c.version != "dev" || c.timezone != "Europe/Vienna" || !c.signInConfigured() {
 		t.Fatalf("%+v", c)
 	}
 	empty := configFromEnv(func(string) string { return "" })
-	if empty.addr != ":8080" || empty.signInConfigured() {
+	if empty.addr != ":8080" || empty.timezone != "Europe/Berlin" || empty.signInConfigured() {
 		t.Fatalf("defaults %+v", empty)
+	}
+}
+
+func TestLoadZone(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ok   bool
+	}{
+		{"Europe/Berlin", true},
+		{"UTC", true},
+		{"Europe/Vienna", true},
+		{"Local", false},
+		{"Mars/Olympus", false},
+	} {
+		if _, err := loadZone(tc.name); (err == nil) != tc.ok {
+			t.Errorf("%q: %v", tc.name, err)
+		}
 	}
 }
 

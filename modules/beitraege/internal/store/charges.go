@@ -20,7 +20,9 @@ const RetainYears = 8
 // RetainUntil is the last day (YYYY-MM-DD) a charge or payment is kept:
 // December 31st of the year RetainYears after the latest of dates. For a
 // charge they are created_at and due_on, for a payment created_at and
-// paid_on. It is the only way retain_until is set.
+// paid_on. It is the only way retain_until is set. The year stops at
+// 9999: a five-digit year would sort before date('now') and let the row
+// be purged at once.
 func RetainUntil(dates ...time.Time) string {
 	var latest time.Time
 	for _, d := range dates {
@@ -28,7 +30,7 @@ func RetainUntil(dates ...time.Time) string {
 			latest = d
 		}
 	}
-	return fmt.Sprintf("%04d-12-31", latest.Year()+RetainYears)
+	return fmt.Sprintf("%04d-12-31", min(latest.Year()+RetainYears, 9999))
 }
 
 // MaxNoteLen bounds the note of a payment, in characters.
@@ -277,6 +279,8 @@ func prepareRun(ctx context.Context, q querier, period string, snap Snapshot) (*
 	if in.HasPayer, err = stringSet(ctx, q, `SELECT member FROM payers`); err != nil {
 		return nil, Preview{}, err
 	}
+	// Every sub-period of p lies in its year, so the keys of that year are
+	// all that can exist already; periods across years would need more.
 	rows, err := q.QueryContext(ctx, `SELECT DISTINCT member, fee_type_id, period FROM charges WHERE substr(period, 1, 4) = ?`, period[:4])
 	if err != nil {
 		return nil, Preview{}, fmt.Errorf("store: existing charges: %w", err)
@@ -483,6 +487,15 @@ func (s *Store) CorrectCharge(ctx context.Context, id string, amount int64, dueO
 		if c.Cancelled || c.Revision != latest {
 			return ErrNotLatest
 		}
+		if dueOn != nil {
+			p, err := ParsePeriod(c.Period)
+			if err != nil {
+				return fmt.Errorf("store: period of charge: %w", err)
+			}
+			if !validDueOn(*dueOn, p) {
+				return invalid("due_on")
+			}
+		}
 		out.Cancellation = cancellation(c, sub)
 		at := s.now()
 		if err := s.insertCharge(ctx, tx, &out.Cancellation, at); err != nil {
@@ -528,14 +541,14 @@ func validNote(s string) bool {
 	return true
 }
 
-// Validate checks a payment by hand: 1–10⁷ cents, a day, TRANSFER, CASH
-// or OTHER, a note of at most 200 characters.
-func (p Payment) Validate() error {
-	_, okPaid := parseDate(p.PaidOn)
+// Validate checks a payment by hand: 1–10⁷ cents, a day from 2000-01-01
+// to a year after today, TRANSFER, CASH or OTHER, a note of at most 200
+// characters.
+func (p Payment) Validate(today time.Time) error {
 	switch {
 	case p.AmountCents < 1 || p.AmountCents > MaxAmountCents:
 		return invalid("amount_cents")
-	case !okPaid:
+	case !validPaidOn(p.PaidOn, today):
 		return invalid("paid_on")
 	case !manualMethods[p.Method]:
 		return invalid("method")
@@ -551,7 +564,7 @@ func (s *Store) CreatePayment(ctx context.Context, p Payment, sub string) (Payme
 	if p.Note != nil && *p.Note == "" {
 		p.Note = nil
 	}
-	if err := p.Validate(); err != nil {
+	if err := p.Validate(s.today()); err != nil {
 		return Payment{}, err
 	}
 	p.CreatedBySub = &sub
@@ -581,9 +594,10 @@ func balance(ctx context.Context, q querier, c Charge) (int64, error) {
 
 // Offset moves amount of credit from the key of the charge from to the
 // open amount of the key of the charge to, as a pair of OFFSET payments
-// -amount/+amount paid today, by sub. Both charges belong to the same
-// member (ErrDifferentMembers); the credit at from and the open amount at
-// to must each be at least amount (ErrInsufficient).
+// -amount/+amount paid today in the time zone of the club, by sub. Both
+// charges belong to the same member (ErrDifferentMembers); the credit at
+// from and the open amount at to must each be at least amount
+// (ErrInsufficient).
 func (s *Store) Offset(ctx context.Context, from, to string, amount int64, sub string) ([]Payment, error) {
 	if amount < 1 || amount > MaxAmountCents {
 		return nil, invalid("amount_cents")
@@ -613,7 +627,7 @@ func (s *Store) Offset(ctx context.Context, from, to string, amount int64, sub s
 			return ErrInsufficient
 		}
 		at := s.now()
-		today := at.UTC().Format(dateLayout)
+		today := s.today().Format(dateLayout)
 		out = []Payment{
 			{ChargeID: src.ID, AmountCents: -amount, PaidOn: today, Method: "OFFSET", CreatedBySub: &sub},
 			{ChargeID: dst.ID, AmountCents: amount, PaidOn: today, Method: "OFFSET", CreatedBySub: &sub},
@@ -634,7 +648,7 @@ func (s *Store) Refund(ctx context.Context, id string, amount int64, paidOn, sub
 	if amount < 1 || amount > MaxAmountCents {
 		return Payment{}, invalid("amount_cents")
 	}
-	if _, ok := parseDate(paidOn); !ok {
+	if !validPaidOn(paidOn, s.today()) {
 		return Payment{}, invalid("paid_on")
 	}
 	out := Payment{ChargeID: id, AmountCents: -amount, PaidOn: paidOn, Method: "REFUND", CreatedBySub: &sub}
