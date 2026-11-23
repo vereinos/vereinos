@@ -5,7 +5,8 @@ import { useTranslation } from 'react-i18next';
 import { ChevronDown, Plus } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
-import { ConfirmDialog, DialogButtons, DialogError, selectClass } from '@/components/department-dialogs';
+import { Select } from '@vereinos/ui/components/select';
+import { ConfirmDialog, DialogButtons, DialogError } from '@/components/department-dialogs';
 import { Dialog } from '@/components/dialog';
 import { HelpLink } from '@/components/help-link';
 import { ReachCancelled } from '@/components/reach-confirm-dialog';
@@ -320,7 +321,7 @@ function AddGroupDialog({
           <label htmlFor={selectId} className="text-body-medium text-on-surface-variant">
             {t('roles.groups.choose')}
           </label>
-          <select
+          <Select
             ref={select}
             id={selectId}
             name="group"
@@ -330,7 +331,6 @@ function AddGroupDialog({
               setChosen(e.target.value);
               setError('');
             }}
-            className={selectClass}
           >
             <option value="">{t('roles.groups.choosePlaceholder')}</option>
             {candidates.map((g) => (
@@ -338,7 +338,7 @@ function AddGroupDialog({
                 {t(`roles.groups.option.${g.kind}`, { name: g.name })}
               </option>
             ))}
-          </select>
+          </Select>
           <DialogError message={error} />
           <DialogButtons submitLabel={t('roles.groups.bind')} onCancel={onClose} busy={busy} />
         </form>

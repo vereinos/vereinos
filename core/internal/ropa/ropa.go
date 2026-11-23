@@ -80,6 +80,10 @@ type Options struct {
 	// on (members.Service.Fields); their records follow the record
 	// "members". Nil shows none.
 	MemberFields func(ctx context.Context) ([]string, error)
+	// MailModules returns the installed modules with core.mail.send and
+	// the names of their kinds of mail; the record of module mail names
+	// them. Nil names none.
+	MailModules func(ctx context.Context) ([]records.MailModule, error)
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time
 	// Logger gets failures with module IDs only; nil discards them.
@@ -254,12 +258,22 @@ func (b *Builder) build(ctx context.Context, lang string) (Register, error) {
 }
 
 // core returns records.Core with the records of the turned-on member
-// fields and, with the setup of the AI gateway, its record replaced;
-// records.Core itself is shared and stays.
+// fields, the kinds of module mail and, with the setup of the AI gateway,
+// its record replaced; records.Core itself is shared and stays.
 func (b *Builder) core(ctx context.Context) (*records.Doc, error) {
 	doc, err := b.coreAI(ctx)
-	if err != nil || b.opts.MemberFields == nil {
-		return doc, err
+	if err != nil {
+		return nil, err
+	}
+	if b.opts.MailModules != nil {
+		mods, err := b.opts.MailModules(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("ropa: mail kinds: %w", err)
+		}
+		doc = records.WithMailKinds(doc, mods)
+	}
+	if b.opts.MemberFields == nil {
+		return doc, nil
 	}
 	fields, err := b.opts.MemberFields(ctx)
 	if err != nil {

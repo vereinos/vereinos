@@ -62,6 +62,7 @@ type request struct {
 	Subject map[string]string `json:"subject"`
 	Text    map[string]string `json:"text"`
 	Key     string            `json:"key"`
+	Kind    string            `json:"kind"`
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -121,7 +122,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.status(w, r, c.ID, msgID)
 		return
 	}
-	h.send(raw, w, r, c.ID)
+	h.send(raw, w, r, c.ID, c.Manifest)
 }
 
 func (h *Handler) status(w http.ResponseWriter, r *http.Request, module, id string) {
@@ -149,7 +150,8 @@ func (h *Handler) status(w http.ResponseWriter, r *http.Request, module, id stri
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (h *Handler) send(raw, w http.ResponseWriter, r *http.Request, module string) {
+// send queues a message of module; a kind must be one mf declares.
+func (h *Handler) send(raw, w http.ResponseWriter, r *http.Request, module string, mf *manifest.Manifest) {
 	ctx := r.Context()
 	var body request
 	if status, code := decodeJSON(raw, r, &body); status != 0 {
@@ -157,12 +159,23 @@ func (h *Handler) send(raw, w http.ResponseWriter, r *http.Request, module strin
 		writeError(w, status, code, nil)
 		return
 	}
-	m := Message{Subject: body.Subject, Text: body.Text, Key: body.Key}
+	m := Message{Subject: body.Subject, Text: body.Text, Key: body.Key, Kind: body.Kind}
 	if body.To != nil {
 		m.Member = body.To.Member
 	}
-	id, err := h.s.Queue(ctx, module, m)
 	var verr *ValidationError
+	err := Validate(m)
+	if m.Kind != "" && manifest.KindPattern.MatchString(m.Kind) && !mf.HasMailKind(m.Kind) {
+		if !errors.As(err, &verr) {
+			verr = &ValidationError{Fields: map[string]string{}}
+		}
+		verr.Fields["kind"] = "unknown"
+		err = verr
+	}
+	var id string
+	if err == nil {
+		id, err = h.s.Queue(ctx, module, m)
+	}
 	var rerr *RateLimitError
 	switch {
 	case err == nil:

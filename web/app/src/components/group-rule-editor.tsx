@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Plus, X } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
-import { selectClass } from '@/components/department-dialogs';
+import { Select } from '@vereinos/ui/components/select';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { buildTree, flatten, pathText, type Department, type TreeNode } from '@/lib/departments';
 import { MAX_RULE_LINES, previewRule, useGroupErrorText, type RuleLine } from '@/lib/groups';
@@ -214,13 +214,12 @@ function RuleLineFields({
           <label htmlFor={`${id}-department`} className="text-body-medium text-on-surface-variant">
             {t('groups.rule.department')}
           </label>
-          <select
+          <Select
             id={`${id}-department`}
             name={`rule_${n}_department`}
             value={line.departmentId}
             aria-invalid={error && !line.departmentId ? true : undefined}
             onChange={(e) => onChange({ departmentId: e.target.value, feeTypeId: '' })}
-            className={selectClass}
           >
             <option value="">{t('groups.rule.chooseDepartment')}</option>
             {nodes.map((x) => (
@@ -229,7 +228,7 @@ function RuleLineFields({
                 {' '.repeat(x.depth - 1) + pathText(x.path)}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         <label className="flex min-h-12 cursor-pointer items-center gap-3 text-body-large">
           <input
@@ -245,14 +244,13 @@ function RuleLineFields({
           <label htmlFor={`${id}-fee`} className="text-body-medium text-on-surface-variant">
             {t('groups.rule.feeType')}
           </label>
-          <select
+          <Select
             id={`${id}-fee`}
             name={`rule_${n}_fee_type`}
             value={line.subtree ? '' : line.feeTypeId}
             disabled={feeBlocked !== ''}
             aria-describedby={feeBlocked ? `${id}-fee-reason` : undefined}
             onChange={(e) => onChange({ feeTypeId: e.target.value })}
-            className={cn(selectClass, 'disabled:opacity-38')}
           >
             <option value="">{t('groups.rule.anyFee')}</option>
             {fees.map((f) => (
@@ -260,7 +258,7 @@ function RuleLineFields({
                 {f.name}
               </option>
             ))}
-          </select>
+          </Select>
           {feeBlocked && (
             <p id={`${id}-fee-reason`} className="text-body-small text-on-surface-variant">
               {feeBlocked}
