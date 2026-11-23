@@ -212,7 +212,7 @@ func offsiteHint(code string) string {
 	case offsite.CodeServer:
 		return "the target reported an error"
 	case offsite.CodeAddressRefused:
-		return "the address points to this server, link-local or multicast; give the address of the storage (a NAS in the local network is fine)"
+		return "the address points to this server or an internal address; a tunnel to 127.0.0.1 is not accepted, give the address of the storage in the club network (NAS) or over a VPN"
 	}
 	return "see docs/backup.md"
 }

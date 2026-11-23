@@ -42,7 +42,7 @@ Under **Administration → Backup**, the section "Off-site copy" shows when the 
 The log names a code:
 
 - `auth`, `not_found`, `redirect`: user, password or address are wrong, the folder is missing, or the user may not write. Create the folder and set up the copy again with **Change target** (or `--replace`).
-- `address_refused`: the address points to the server itself or an internal address the copy must not reach. A NAS in the club network is allowed.
+- `address_refused`: the address points to the server itself or an internal address the copy must not reach. A tunnel to this server (127.0.0.1) is not accepted. Use the address of the storage in the club network (NAS) or over a VPN.
 - `unreachable`, `tls`: the storage cannot be reached or its certificate is invalid. Check the address and the certificate with the provider.
 - `quota`: the storage is full. Make room or lower the period with **Change target**. `config_invalid`: the settings file is broken; set up the copy again with **Change target**.
 - `timeout`, `server`, `size_mismatch`: mostly passing; the next run tries again. If it stays, ask the provider.

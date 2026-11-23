@@ -222,6 +222,22 @@ func TestOffsiteRefusesLocalTarget(t *testing.T) {
 	}
 }
 
+// The hint for address_refused speaks of this server and internal
+// addresses, not of network jargon, and names the alternative.
+func TestOffsiteHintAddressRefused(t *testing.T) {
+	hint := offsiteHint(offsite.CodeAddressRefused)
+	for _, word := range []string{"link-local", "multicast"} {
+		if strings.Contains(hint, word) {
+			t.Errorf("hint %q contains %q", hint, word)
+		}
+	}
+	for _, word := range []string{"this server", "internal address", "storage"} {
+		if !strings.Contains(hint, word) {
+			t.Errorf("hint %q lacks %q", hint, word)
+		}
+	}
+}
+
 // Criteria 2, 7 and 8 through the command: push copies, writes the
 // status, keeps last_ok after a failure and never prints the password.
 func TestOffsitePush(t *testing.T) {

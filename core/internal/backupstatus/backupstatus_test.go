@@ -276,6 +276,8 @@ func TestErrKind(t *testing.T) {
 		{&fs.PathError{Op: "open", Path: "/x", Err: fs.ErrPermission}, "permission"},
 		{syscall.ECONNREFUSED, "unreachable"},
 		{&net.OpError{Op: "dial", Err: errors.New("no route")}, "unreachable"},
+		{&net.DNSError{Err: "no such host", Name: "nas.example"}, "unreachable"},
+		{fmt.Errorf("x: %w", &net.DNSError{Err: "no such host", Name: "nas.example", IsNotFound: true}), "unreachable"},
 		{errors.New("other"), "failed"},
 	} {
 		if got := errKind(tt.err); got != tt.want {

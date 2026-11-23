@@ -74,11 +74,13 @@ const usage = `vos – VereinOS administration
                                     (without --yes nothing is sent and
                                     vos ends with exit 2; --dry-run only
                                     shows the numbers and ends with 0);
-                                    the text comes from a file or stdin,
-                                    the subject stays in the shell history,
-                                    so put no personal data in it; --club
-                                    (all members) only with --mandatory;
-                                    --lang is the language of the footer
+                                    the text comes from a file or stdin;
+                                    with --yes read the text from a file,
+                                    not -; the subject stays in the shell
+                                    history, so put no personal data in
+                                    it; --club (all members) only with
+                                    --mandatory; --lang is the language
+                                    of the footer
   vos mail broadcasts [--json]      the runs: target, status, counts and
                                     marks, never subject or text
   vos mail cancel|pause|resume <id> cancel, pause or resume a run

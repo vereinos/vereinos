@@ -590,36 +590,50 @@ func (m *Manager) run(ctx context.Context, j *job) {
 		}
 	}
 
-	m.mu.Lock()
-	if ctx.Err() != nil || m.jobs[j.key] != j {
-		// Deleted meanwhile, or the core stops.
-		m.mu.Unlock()
+	if m.gone(ctx, j) {
 		m.removeFiles(j)
 		return
 	}
 	now := m.now().UTC()
-	j.st.FinishedAt = now
 	details := map[string]string{}
 	if err != nil {
-		j.st.Status = StatusFailed
 		details["result"] = StatusFailed
-		m.uncountLocked(j.key, j.id)
+		m.log.ErrorContext(ctx, "dataexport: building a report failed", "job", j.id, "err", err)
+		m.removeFiles(j)
 	} else {
-		j.st.Status, j.st.Parts, j.file, j.size = StatusReady, parts, path, size
-		j.st.ExpiresAt = now.Add(TTL)
 		details["result"] = StatusReady
 		for _, p := range parts {
 			details[p.Status] = strconv.Itoa(atoiOr0(details[p.Status]) + 1)
 		}
 	}
-	m.mu.Unlock()
-	if err != nil {
-		m.log.ErrorContext(ctx, "dataexport: building a report failed", "job", j.id, "err", err)
-		m.removeFiles(j)
-	}
+	// The record comes before the status: a download right after the
+	// status turns ready must land after dataexport.completed.
 	if err := m.record(context.WithoutCancel(ctx), audit.Actor{Type: audit.ActorSystem, ID: "dataexport"}, "dataexport.completed", j.person, details); err != nil {
 		m.log.ErrorContext(ctx, "dataexport: recording a finished job failed", "err", err)
 	}
+
+	m.mu.Lock()
+	if ctx.Err() != nil || m.jobs[j.key] != j {
+		m.mu.Unlock()
+		m.removeFiles(j)
+		return
+	}
+	j.st.FinishedAt = now
+	if err != nil {
+		j.st.Status = StatusFailed
+		m.uncountLocked(j.key, j.id)
+	} else {
+		j.st.Status, j.st.Parts, j.file, j.size = StatusReady, parts, path, size
+		j.st.ExpiresAt = now.Add(TTL)
+	}
+	m.mu.Unlock()
+}
+
+// gone reports whether j was deleted meanwhile or the core stops.
+func (m *Manager) gone(ctx context.Context, j *job) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return ctx.Err() != nil || m.jobs[j.key] != j
 }
 
 func atoiOr0(s string) int {

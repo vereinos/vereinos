@@ -78,7 +78,7 @@ err := notifySvc.Send(ctx, notify.Notification{
 }
 ```
 
-`vos module validate` prüft: höchstens 50 Arten, jede einmal, Muster wie oben, Name auf Deutsch und Englisch (je höchstens 64 Zeichen, keine Steuerzeichen), und `provides.notifications` nur zusammen mit `core.notifications.send`. Der Kern liest das Manifest bei jedem Aufruf aus der Registrierung (`vos-core oidc-client set`); neue Arten gelten also ohne Neustart. Die Modul-Adresse für Links gilt ab dem nächsten Start des Kerns, wie im Ingress.
+`vos module validate` prüft: höchstens 50 Arten, jede einmal, Muster wie oben, Name nur auf Deutsch und Englisch (je 1–64 Zeichen, nicht nur Leerzeichen, keine Steuer- oder Formatzeichen wie Richtungswechsel oder Leerzeichen ohne Breite) und `provides.notifications` nur zusammen mit `core.notifications.send`. Ein schon installiertes Modul mit älteren Namen bleibt nutzbar: Der Kern lässt Namen in anderen Sprachen weg und zeigt statt eines ungültigen Namens die Art. Der Kern liest das Manifest bei jedem Aufruf aus der Registrierung (`vos-core oidc-client set`); neue Arten gelten also ohne Neustart. Die Modul-Adresse für Links gilt ab dem nächsten Start des Kerns, wie im Ingress.
 
 ## Sitzungs-API
 

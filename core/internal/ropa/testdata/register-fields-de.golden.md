@@ -72,6 +72,8 @@
 | Angabe | Inhalt |
 | --- | --- |
 | Zweck | Zweck E-Mail |
+|  | • Beiträge: Vorabankündigung, Zahlungserinnerung |
+|  | • \# Chat \| \<Mail> |
 | Betroffene | Vorstand |
 | Datenarten | Postfach |
 | Rechtsgrundlage | Art. 6 Abs. 1 lit. f DSGVO |

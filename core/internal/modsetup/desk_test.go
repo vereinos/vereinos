@@ -1,16 +1,21 @@
 package modsetup
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/desk"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"codeberg.org/oerm/vereinos/core/internal/modcall"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
 
@@ -172,5 +177,56 @@ func TestDeskDoesNotWait(t *testing.T) {
 	}
 	if len(resp.Unavailable) != 0 || len(resp.Sections[desk.SectionWizards]) != 1 || resp.Sections[desk.SectionWizards][0].Source != DeskKey {
 		t.Fatalf("answer %+v", resp)
+	}
+}
+
+// openCaller answers GET /vos/setup of every module with an open wizard.
+type openCaller struct{}
+
+func (openCaller) Do(_ context.Context, req modcall.Request) (*modcall.Response, error) {
+	return &modcall.Response{Status: http.StatusOK, Body: []byte(`{"contract":"vos-setup.v1","module":"` + req.Module + `","state":"open"}`)}, nil
+}
+
+// failingRights fails the check of the right of module alpha.
+type failingRights struct{}
+
+func (failingRights) HasRight(_ context.Context, _ string, r access.Right) (bool, error) {
+	if r == "alpha.verwalten" {
+		return false, errors.New("store closed for " + treasurer)
+	}
+	return true, nil
+}
+
+// A failed check of the right hides only the card of that module.
+func TestDeskSourceRightFails(t *testing.T) {
+	logs := &bytes.Buffer{}
+	c := New(Options{
+		Caller: openCaller{},
+		Modules: func(context.Context) ([]Module, error) {
+			return []Module{
+				{ID: "alpha", Setup: manifest.Setup{Path: "/", Right: "alpha.verwalten"}, Upstream: "http://alpha:8080"},
+				{ID: "beta", Setup: manifest.Setup{Path: "/", Right: "beta.verwalten"}, Upstream: "http://beta:8080"},
+			}, nil
+		},
+		Logger: slog.New(slog.NewTextHandler(logs, nil)),
+	})
+	t.Cleanup(c.Close)
+	if err := c.RefreshAll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	c.Wait()
+	urls := func() map[string]string {
+		return map[string]string{"alpha": "https://alpha.verein.test/", "beta": "https://beta.verein.test/"}
+	}
+	got, err := c.DeskSource(failingRights{}, urls).Items(context.Background(), desk.Request{AccountID: treasurer})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ID != "beta" {
+		t.Fatalf("items = %+v", got)
+	}
+	log := logs.String()
+	if !strings.Contains(log, "module=alpha") || strings.Contains(log, treasurer) || strings.Contains(log, "store closed") {
+		t.Fatalf("log = %s", log)
 	}
 }

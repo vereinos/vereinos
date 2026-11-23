@@ -33,6 +33,10 @@ type Record struct {
 	// nil there means v1, empty means none.
 	RecipientCategories   []string   `json:"recipient_categories,omitzero"`
 	ThirdCountryTransfers []Transfer `json:"third_country_transfers,omitzero"`
+	// PurposeItems are details of the purpose, shown as a list below it.
+	// Only the core fills them (WithMailKinds); vos-records has no such
+	// field, so a module cannot send them.
+	PurposeItems []Text `json:"purpose_items,omitzero"`
 }
 
 // Transfer is a transfer to a third country (vos-records.v2).
@@ -1048,33 +1052,31 @@ type MailModule struct {
 	Kinds []Text
 }
 
-// WithMailKinds returns a copy of doc whose record MailModuleID names the
-// kinds of mail of each module in mods, in their order; doc itself stays.
-// Without mods it returns doc.
+// WithMailKinds returns a copy of doc whose record MailModuleID lists
+// the kinds of mail of each module in mods in PurposeItems, one item per
+// module in their order; its purpose and doc itself stay. Without mods it
+// returns doc.
 func WithMailKinds(doc *Doc, mods []MailModule) *Doc {
 	if len(mods) == 0 {
 		return doc
 	}
-	var de, en []string
+	items := make([]Text, 0, len(mods))
 	for _, m := range mods {
 		if len(m.Kinds) == 0 {
-			de = append(de, m.Name.De+": keine angemeldete Art (allgemeine Mitteilungen)")
-			en = append(en, m.Name.En+": no declared kind (general notices)")
+			items = append(items, Text{De: m.Name.De + ": keine angemeldete Mailart (allgemeine Mitteilungen)", En: m.Name.En + ": no declared kind of mail (general notices)"})
 			continue
 		}
-		var kde, ken []string
+		var de, en []string
 		for _, k := range m.Kinds {
-			kde, ken = append(kde, k.De), append(ken, k.En)
+			de, en = append(de, k.De), append(en, k.En)
 		}
-		de = append(de, m.Name.De+": "+strings.Join(kde, ", "))
-		en = append(en, m.Name.En+": "+strings.Join(ken, ", "))
+		items = append(items, Text{De: m.Name.De + ": " + strings.Join(de, ", "), En: m.Name.En + ": " + strings.Join(en, ", ")})
 	}
 	out := *doc
 	out.Records = slices.Clone(doc.Records)
 	for i := range out.Records {
 		if out.Records[i].ID == MailModuleID {
-			out.Records[i].Purpose.De += " Angemeldete Mailarten der installierten Module: " + strings.Join(de, "; ") + "."
-			out.Records[i].Purpose.En += " Declared kinds of mail of the installed modules: " + strings.Join(en, "; ") + "."
+			out.Records[i].PurposeItems = items
 		}
 	}
 	return &out

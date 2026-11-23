@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -119,6 +120,9 @@ func TestSchemaMatchesTiles(t *testing.T) {
 func validateSchema(s map[string]any, doc any, path string) []string {
 	var out []string
 	fail := func(what string) { out = append(out, path+": "+what) }
+	if ref, ok := s["$ref"].(string); ok {
+		out = append(out, validateSchema(schemaDef(ref), doc, path)...)
+	}
 	if typ, ok := s["type"].(string); ok && !schemaType(typ, doc) {
 		fail("type " + typ)
 		return out
@@ -222,6 +226,33 @@ func validateSchema(s map[string]any, doc any, path string) []string {
 	}
 	return out
 }
+
+// schemaDef returns the schema ref points to, "#/$defs/<name>" of
+// sdk/module.schema.json, the only kind of $ref it uses.
+func schemaDef(ref string) map[string]any {
+	name, ok := strings.CutPrefix(ref, "#/$defs/")
+	if !ok {
+		panic("unsupported $ref " + ref)
+	}
+	def, ok := moduleSchema()["$defs"].(map[string]any)[name].(map[string]any)
+	if !ok {
+		panic("unknown $ref " + ref)
+	}
+	return def
+}
+
+// moduleSchema is sdk/module.schema.json, read once.
+var moduleSchema = sync.OnceValue(func() map[string]any {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "sdk", "module.schema.json"))
+	if err != nil {
+		panic(err)
+	}
+	var schema map[string]any
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		panic(err)
+	}
+	return schema
+})
 
 func anySlice(v any) []any { s, _ := v.([]any); return s }
 

@@ -335,31 +335,58 @@ func TestMailRecord(t *testing.T) {
 	t.Fatal("no mail record")
 }
 
-// AC 9: the record of module mail names the kinds of each module with
-// core.mail.send; records.Core itself stays.
+// The record of module mail lists the kinds of each module with
+// core.mail.send below its purpose; the purpose and records.Core stay.
 func TestWithMailKinds(t *testing.T) {
 	if got := WithMailKinds(Core, nil); got != Core {
 		t.Fatal("without modules the doc is not Core")
 	}
-	before := mailRecord(t, Core).Purpose
+	before := mailRecord(t, Core)
 	doc := WithMailKinds(Core, []MailModule{
 		{Name: Text{De: "Beiträge", En: "Fees"}, Kinds: []Text{{De: "Vorabankündigung", En: "Pre-notification"}, {De: "Zahlungserinnerung", En: "Payment reminder"}}},
 		{Name: Text{De: "Imkerei", En: "Beekeeping"}},
 	})
-	got := mailRecord(t, doc).Purpose
-	for _, want := range []string{"Beiträge: Vorabankündigung, Zahlungserinnerung; Imkerei: keine angemeldete Art"} {
-		if !strings.Contains(got.De, want) {
-			t.Errorf("de = %q, want %q", got.De, want)
-		}
+	got := mailRecord(t, doc)
+	if got.Purpose != before.Purpose {
+		t.Errorf("purpose = %+v, want %+v", got.Purpose, before.Purpose)
 	}
-	if !strings.Contains(got.En, "Fees: Pre-notification, Payment reminder; Beekeeping: no declared kind") {
-		t.Errorf("en = %q", got.En)
+	want := []Text{
+		{De: "Beiträge: Vorabankündigung, Zahlungserinnerung", En: "Fees: Pre-notification, Payment reminder"},
+		{De: "Imkerei: keine angemeldete Mailart (allgemeine Mitteilungen)", En: "Beekeeping: no declared kind of mail (general notices)"},
 	}
-	if mailRecord(t, Core).Purpose != before {
+	if !slices.Equal(got.PurposeItems, want) {
+		t.Errorf("items = %+v", got.PurposeItems)
+	}
+	if after := mailRecord(t, Core); after.PurposeItems != nil || after.Purpose != before.Purpose {
 		t.Fatal("records.Core changed")
 	}
-	b, err := json.Marshal(doc)
+	for _, r := range doc.Records {
+		if r.ID != MailModuleID && r.PurposeItems != nil {
+			t.Errorf("record %s has items", r.ID)
+		}
+	}
+	// Without mail modules the field is left out.
+	b, err := json.Marshal(Core)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "purpose_items") {
+		t.Error("purpose_items without mail modules")
+	}
+	// Apart from purpose_items, a core extension, the doc stays vos-records.v2.
+	b, err = json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"purpose_items":[{"de":"Beiträge`) {
+		t.Errorf("JSON lacks purpose_items: %s", b)
+	}
+	plain := *doc
+	plain.Records = slices.Clone(doc.Records)
+	for i := range plain.Records {
+		plain.Records[i].PurposeItems = nil
+	}
+	if b, err = json.Marshal(&plain); err != nil {
 		t.Fatal(err)
 	}
 	if err := vosconform.Validate(vosconform.RecordsV2, b); err != nil {

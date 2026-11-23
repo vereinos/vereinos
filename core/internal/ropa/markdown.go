@@ -95,6 +95,12 @@ func section(b *bytes.Buffer, lang, title string, p ModulePart, module bool) {
 			{"legal", rec.LegalBasis}, {"recipients", rec.Recipients}, {"retention", rec.Retention},
 		} {
 			fmt.Fprintf(b, "| %s | %s |\n", l(lang, row.key), escape(row.t.In(lang)))
+			if row.key == "purpose" {
+				// A table cell holds no list: one row per item below the purpose.
+				for _, it := range rec.PurposeItems {
+					fmt.Fprintf(b, "|  | • %s |\n", escape(it.In(lang)))
+				}
+			}
 		}
 		if v2 {
 			fmt.Fprintf(b, "| %s | %s |\n", l(lang, "recipientCats"), categories(lang, rec.RecipientCategories))

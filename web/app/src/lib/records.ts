@@ -49,6 +49,8 @@ export interface ProcessingRecord {
   recipientCategories?: string[];
   /** undefined in vos-records.v1, empty for none. */
   thirdCountryTransfers?: Transfer[];
+  /** Details of the purpose, listed below it; only the core gives them (the kinds of module mail). */
+  purposeItems?: RecordText[];
 }
 
 /** The contract of a part: null while the module gave no valid part. */
@@ -138,6 +140,8 @@ function toRecord(v: unknown): ProcessingRecord {
   const transfers = v2List(v.third_country_transfers, toTransfer);
   if (categories !== undefined) r.recipientCategories = categories;
   if (transfers !== undefined) r.thirdCountryTransfers = transfers;
+  const items = v2List(v.purpose_items, text);
+  if (items !== undefined && items.length > 0) r.purposeItems = items;
   return r;
 }
 

@@ -313,7 +313,6 @@ func TestClean(t *testing.T) {
 }
 
 func TestErrKind(t *testing.T) {
-	var nerr net.Error = &net.DNSError{Err: "no such host", Name: "katalog.example", IsTimeout: false}
 	tests := []struct {
 		name string
 		err  error
@@ -324,7 +323,11 @@ func TestErrKind(t *testing.T) {
 		{"no socket", &fs.PathError{Op: "open", Path: "/run/x.sock", Err: fs.ErrNotExist}, "unreachable"},
 		{"refused", &net.OpError{Op: "dial", Net: "unix", Err: syscall.ECONNREFUSED}, "unreachable"},
 		{"permission", &fs.PathError{Op: "open", Path: "/etc/x", Err: fs.ErrPermission}, "permission"},
-		{"network", nerr, "network"},
+		{"bare refused", syscall.ECONNREFUSED, "unreachable"},
+		{"bare errno", syscall.EIO, "failed"},
+		{"wrapped errno", fmt.Errorf("read: %w", syscall.EIO), "failed"},
+		{"op error", &net.OpError{Op: "read", Net: "tcp", Err: errors.New("connection reset")}, "network"},
+		{"dns", &net.DNSError{Err: "no such host", Name: "katalog.example"}, "network"},
 		{"other", errors.New("bad answer from /run/x"), "failed"},
 	}
 	for _, tt := range tests {

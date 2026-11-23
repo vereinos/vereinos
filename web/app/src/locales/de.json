@@ -4523,7 +4523,7 @@
         "label": "Identität (geheimer Schlüssel)",
         "save": "Als Datei speichern",
         "print": "Drucken",
-          "next": "Als Nächstes bestätigst du die letzten 4 Zeichen; erst dann gilt die Identität als gesichert."
+        "next": "Als Nächstes bestätigst du die letzten 4 Zeichen; erst dann gilt die Identität als gesichert."
       },
       "confirm": {
         "text": "Damit nichts verloren geht: Tippe die letzten 4 Zeichen der Schlüsselzeile ab, aus der Datei oder vom Ausdruck.",
@@ -4594,7 +4594,7 @@
         "local_read": "Der Server konnte seine Backups nicht lesen. Der nächste Lauf versucht es erneut; bleibt es, zeigt das Protokoll die Einzelheiten.",
         "remote_conflict": "Auf dem Speicher liegt schon ein Backup gleichen Namens mit anderer Größe. Der Server ersetzt es nicht und hat nichts übertragen. Lass prüfen, ob jemand die Backups am Server verändert hat; die Hilfe erklärt die Schritte.",
         "failed": "Der Grund steht im Protokoll des Servers; den Befehl dafür findest du in diesem Abschnitt.",
-        "address_refused": "Die Adresse zeigt auf den Server selbst oder auf ein Netz, das nicht erlaubt ist. Richte die Kopie mit der Adresse des Speichers neu ein."
+        "address_refused": "Die Adresse zeigt auf den Server selbst oder auf eine interne Adresse. Ein Tunnel auf diesen Server (127.0.0.1) wird nicht angenommen. Nimm die Adresse des Speichers im Vereinsnetz (NAS) oder per VPN und richte die Kopie damit neu ein."
       },
       "offWizard": "Noch keine Kopie außer Haus. Gegen Plattenschaden, Diebstahl oder Brand kopiert der Server die Backups jede Nacht auf einen Speicher an einem anderen Ort, etwa eine Nextcloud, eine Storage Box oder ein NAS. Die Dateien bleiben verschlüsselt. Richte die Kopie jetzt ein; du brauchst die Adresse eines Ordners dort, einen Benutzer und ein Passwort.",
       "offShort": "Noch keine Kopie außer Haus eingerichtet.",
@@ -4665,7 +4665,7 @@
           "quota": "Der Speicher ist voll. Schaffe dort Platz oder buche mehr Speicher.",
           "redirect": "Der Speicher leitet auf eine andere Adresse um. Gib die endgültige Adresse des Ordners an, oft mit / am Ende.",
           "server": "Der Speicher hat einen Fehler gemeldet. Versuche es später noch einmal.",
-          "address_refused": "Diese Adresse zeigt auf den Server selbst oder auf ein Netz, das der Test nicht erreichen darf. Nimm die Adresse des Speichers.",
+          "address_refused": "Diese Adresse zeigt auf den Server selbst oder auf eine interne Adresse. Ein Tunnel auf diesen Server (127.0.0.1) wird nicht angenommen. Nimm die Adresse des Speichers im Vereinsnetz (NAS) oder per VPN.",
           "rate_limited": "Zu viele Tests in kurzer Zeit. Warte eine Minute und teste dann noch einmal.",
           "pending": "Eine andere Änderung wird gerade übernommen. Warte einen Moment und lade die Seite neu.",
           "locked": "Auf dem Server ist das Ändern im Browser gesperrt. Ändern geht nur im Terminal des Servers.",

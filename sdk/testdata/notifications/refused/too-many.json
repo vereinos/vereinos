@@ -1,0 +1,379 @@
+{
+  "id": "imkerei",
+  "version": "2026.11.0",
+  "name": {
+    "de": "Imkerei",
+    "en": "Beekeeping"
+  },
+  "image": "codeberg.org/oerm/vereinos-imkerei",
+  "permissions": [
+    "core.notifications.send"
+  ],
+  "provides": {
+    "rights": [],
+    "notifications": [
+      {
+        "kind": "k0",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k1",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k2",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k3",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k4",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k5",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k6",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k7",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k8",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k9",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k10",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k11",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k12",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k13",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k14",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k15",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k16",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k17",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k18",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k19",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k20",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k21",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k22",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k23",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k24",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k25",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k26",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k27",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k28",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k29",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k30",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k31",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k32",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k33",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k34",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k35",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k36",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k37",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k38",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k39",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k40",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k41",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k42",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k43",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k44",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k45",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k46",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k47",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k48",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k49",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      },
+      {
+        "kind": "k50",
+        "name": {
+          "de": "K",
+          "en": "K"
+        }
+      }
+    ]
+  },
+  "resources": {
+    "memory_mb": 64,
+    "cpu": 0.5
+  },
+  "egress": false
+}
