@@ -259,47 +259,9 @@ func prepareRun(ctx context.Context, q querier, period string, today time.Time, 
 	if err := checkResolvable(sortedKeys(known), resolvable); err != nil {
 		return nil, Preview{}, err
 	}
-	in := planInput{Period: p, Memberships: snap.Memberships, Reductions: map[string]Reduction{}, Existing: map[chargeKey]bool{}}
-	set, err := settings(ctx, q)
+	in, err := planInputFor(ctx, q, p, snap.Memberships)
 	if err != nil {
 		return nil, Preview{}, err
-	}
-	in.Proration = set.Proration
-	if in.Rates, err = feeRates(ctx, q); err != nil {
-		return nil, Preview{}, err
-	}
-	reds, err := reductions(ctx, q)
-	if err != nil {
-		return nil, Preview{}, err
-	}
-	for _, r := range reds {
-		in.Reductions[r.ID] = r
-	}
-	if in.MemberReductions, err = memberReductions(ctx, q, ""); err != nil {
-		return nil, Preview{}, err
-	}
-	if in.Held, err = stringSet(ctx, q, `SELECT member FROM member_holds`); err != nil {
-		return nil, Preview{}, err
-	}
-	if in.HasPayer, err = stringSet(ctx, q, `SELECT member FROM payers`); err != nil {
-		return nil, Preview{}, err
-	}
-	// Every sub-period of p lies in its year, so the keys of that year are
-	// all that can exist already; periods across years would need more.
-	rows, err := q.QueryContext(ctx, `SELECT DISTINCT member, fee_type_id, period FROM charges WHERE substr(period, 1, 4) = ?`, period[:4])
-	if err != nil {
-		return nil, Preview{}, fmt.Errorf("store: existing charges: %w", err)
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var k chargeKey
-		if err := rows.Scan(&k.member, &k.feeTypeID, &k.period); err != nil {
-			return nil, Preview{}, fmt.Errorf("store: existing charges: %w", err)
-		}
-		in.Existing[k] = true
-	}
-	if err := rows.Err(); err != nil {
-		return nil, Preview{}, fmt.Errorf("store: existing charges: %w", err)
 	}
 	pl, err := computePlan(in)
 	if err != nil {
@@ -307,6 +269,54 @@ func prepareRun(ctx context.Context, q querier, period string, today time.Time, 
 	}
 	pv, err := pl.preview(p)
 	return pl, pv, err
+}
+
+// planInputFor reads from q what a charge run for p is computed from,
+// beside the memberships.
+func planInputFor(ctx context.Context, q querier, p Period, memberships []Membership) (planInput, error) {
+	in := planInput{Period: p, Memberships: memberships, Reductions: map[string]Reduction{}, Existing: map[chargeKey]bool{}}
+	set, err := settings(ctx, q)
+	if err != nil {
+		return planInput{}, err
+	}
+	in.Proration = set.Proration
+	if in.Rates, err = feeRates(ctx, q); err != nil {
+		return planInput{}, err
+	}
+	reds, err := reductions(ctx, q)
+	if err != nil {
+		return planInput{}, err
+	}
+	for _, r := range reds {
+		in.Reductions[r.ID] = r
+	}
+	if in.MemberReductions, err = memberReductions(ctx, q, ""); err != nil {
+		return planInput{}, err
+	}
+	if in.Held, err = stringSet(ctx, q, `SELECT member FROM member_holds`); err != nil {
+		return planInput{}, err
+	}
+	if in.HasPayer, err = stringSet(ctx, q, `SELECT member FROM payers`); err != nil {
+		return planInput{}, err
+	}
+	// Every sub-period of p lies in its year, so the keys of that year are
+	// all that can exist already; periods across years would need more.
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT member, fee_type_id, period FROM charges WHERE substr(period, 1, 4) = ?`, p.String()[:4])
+	if err != nil {
+		return planInput{}, fmt.Errorf("store: existing charges: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k chargeKey
+		if err := rows.Scan(&k.member, &k.feeTypeID, &k.period); err != nil {
+			return planInput{}, fmt.Errorf("store: existing charges: %w", err)
+		}
+		in.Existing[k] = true
+	}
+	if err := rows.Err(); err != nil {
+		return planInput{}, fmt.Errorf("store: existing charges: %w", err)
+	}
+	return in, nil
 }
 
 func (pl *plan) preview(p Period) (Preview, error) {

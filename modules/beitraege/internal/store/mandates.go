@@ -30,11 +30,37 @@ func MandateRetainUntil(lastCollected, endedOn *time.Time) string {
 	if from.IsZero() {
 		return ""
 	}
-	y, m, d := from.Date()
-	first := time.Date(y, m+MandateRetainMonths, 1, 0, 0, 0, 0, time.UTC)
-	last := first.AddDate(0, 1, -1).Day()
-	return time.Date(first.Year(), first.Month(), min(d, last), 0, 0, 0, 0, time.UTC).Format(dateLayout)
+	return addMonthsClamped(from, MandateRetainMonths).Format(dateLayout)
 }
+
+// addMonthsClamped is d plus months, on the last day of the month when
+// that month is shorter (2028-02-29 plus 12 is 2029-02-28).
+func addMonthsClamped(d time.Time, months int) time.Time {
+	y, m, day := d.Date()
+	first := time.Date(y, m+time.Month(months), 1, 0, 0, 0, 0, time.UTC)
+	last := first.AddDate(0, 1, -1).Day()
+	return time.Date(first.Year(), first.Month(), min(day, last), 0, 0, 0, 0, time.UTC)
+}
+
+// MandateExpiryMonths is how many months a mandate stays valid without a
+// collection (Prüfpunkt R1). MandateExpiresOn is the only place that uses
+// it.
+const MandateExpiryMonths = 36
+
+// MandateExpiresOn is the last day a mandate is valid: MandateExpiryMonths
+// after the later of signedOn and lastCollected, on the last day of the
+// month when that month is shorter. The day after, it has expired.
+func MandateExpiresOn(signedOn time.Time, lastCollected *time.Time) time.Time {
+	from := signedOn
+	if lastCollected != nil && lastCollected.After(from) {
+		from = *lastCollected
+	}
+	return addMonthsClamped(from, MandateExpiryMonths)
+}
+
+// PrenoticePlanDraft marks the plan of due days on the mandate form as a
+// draft while Prüfpunkt R2 is open.
+const PrenoticePlanDraft = true
 
 // Limits of a mandate.
 const (
@@ -43,6 +69,7 @@ const (
 	maxMandateRefLen   = 35
 	mandateStatusAct   = "ACTIVE"
 	mandateStatusRevok = "REVOKED"
+	mandateStatusExp   = "EXPIRED"
 )
 
 var (
@@ -75,6 +102,13 @@ type Mandate struct {
 	EndedOn  *string `json:"ended_on"`
 	// Payers are the members whose fees are collected through it.
 	Payers []string `json:"payers"`
+	// AmendPending is true while the next collection must report a new
+	// IBAN or creditor ID.
+	AmendPending  bool    `json:"amend_pending"`
+	IBANChangedOn *string `json:"iban_changed_on"`
+	// ExpiresOn is MandateExpiresOn of an active mandate, nil once it
+	// has ended.
+	ExpiresOn *string `json:"expires_on"`
 }
 
 // NewMandate is what POST /api/mandates takes.
@@ -135,7 +169,8 @@ func (m *NewMandate) Validate(today time.Time) error {
 func validHolderName(s string) bool { return validText(s, MaxHolderNameLen) }
 
 const mandateColumns = `m.id, m.reference, m.holder_name, m.holder_member, m.iban_head, m.iban_last4, m.status, m.signed_on, m.ended_on,
-	(SELECT coalesce(json_group_array(p.member), '[]') FROM (SELECT member FROM payers WHERE mandate_id = m.id ORDER BY member) p)`
+	(SELECT coalesce(json_group_array(p.member), '[]') FROM (SELECT member FROM payers WHERE mandate_id = m.id ORDER BY member) p),
+	m.amend_smnda = 1 OR m.amend_old_creditor_id IS NOT NULL, m.iban_changed_on, m.last_collected_on`
 
 func queryMandates(ctx context.Context, q querier, where string, args ...any) ([]Mandate, error) {
 	rows, err := q.QueryContext(ctx, `SELECT `+mandateColumns+` FROM mandates m `+where+` ORDER BY m.created_at, m.rowid`, args...)
@@ -147,10 +182,20 @@ func queryMandates(ctx context.Context, q querier, where string, args ...any) ([
 	for rows.Next() {
 		var m Mandate
 		var head, last4, payers string
-		if err := rows.Scan(&m.ID, &m.Reference, &m.HolderName, &m.HolderMember, &head, &last4, &m.Status, &m.SignedOn, &m.EndedOn, &payers); err != nil {
+		var last *string
+		if err := rows.Scan(&m.ID, &m.Reference, &m.HolderName, &m.HolderMember, &head, &last4, &m.Status, &m.SignedOn, &m.EndedOn, &payers,
+			&m.AmendPending, &m.IBANChangedOn, &last); err != nil {
 			return nil, fmt.Errorf("store: mandates: %w", err)
 		}
 		m.IBAN = maskIBAN(head, last4)
+		if m.EndedOn == nil {
+			exp, err := expiresOn(m.SignedOn, last)
+			if err != nil {
+				return nil, err
+			}
+			e := exp.Format(dateLayout)
+			m.ExpiresOn = &e
+		}
 		if err := json.Unmarshal([]byte(payers), &m.Payers); err != nil {
 			return nil, fmt.Errorf("store: mandates: %w", err)
 		}
@@ -239,13 +284,8 @@ func (s *Store) CreateMandate(ctx context.Context, in NewMandate, sub string) (M
 		}
 		hmac := s.keys.IBANHMAC(in.IBAN)
 		if !in.AllowDuplicate {
-			var ref string
-			err := tx.QueryRowContext(ctx, `SELECT reference FROM mandates WHERE iban_hmac = ? ORDER BY created_at, id LIMIT 1`, hmac).Scan(&ref)
-			if err == nil {
-				return &IBANExistsError{Reference: ref}
-			}
-			if !errors.Is(err, sql.ErrNoRows) {
-				return fmt.Errorf("store: iban exists: %w", err)
+			if err := checkIBANFree(ctx, tx, hmac, ""); err != nil {
+				return err
 			}
 		}
 		var seq int64
@@ -279,6 +319,38 @@ func (s *Store) CreateMandate(ctx context.Context, in NewMandate, sub string) (M
 		return err
 	})
 	return out, err
+}
+
+// checkIBANFree is an IBANExistsError when an active mandate other than
+// except has the IBAN of hmac; an ended one does not count.
+func checkIBANFree(ctx context.Context, tx *sql.Tx, hmac, except string) error {
+	var ref string
+	err := tx.QueryRowContext(ctx, `SELECT reference FROM mandates WHERE iban_hmac = ? AND ended_on IS NULL AND id <> ?
+		ORDER BY created_at, id LIMIT 1`, hmac, except).Scan(&ref)
+	if err == nil {
+		return &IBANExistsError{Reference: ref}
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("store: iban exists: %w", err)
+	}
+	return nil
+}
+
+// expiresOn is MandateExpiresOn of the stored dates.
+func expiresOn(signedOn string, lastCollected *string) (time.Time, error) {
+	signed, ok := parseDate(signedOn)
+	if !ok {
+		return time.Time{}, errors.New("store: mandate: signed_on is not a date")
+	}
+	var last *time.Time
+	if lastCollected != nil {
+		d, ok := parseDate(*lastCollected)
+		if !ok {
+			return time.Time{}, errors.New("store: mandate: last_collected_on is not a date")
+		}
+		last = &d
+	}
+	return MandateExpiresOn(signed, last), nil
 }
 
 // SetMandatePayers makes members (possibly none) the payers of the
@@ -475,6 +547,9 @@ type MandateExport struct {
 	PaysThrough bool `json:"pays_through"`
 	// AccountHolder is set when the member holds the account.
 	AccountHolder *MandateHolderExport `json:"account_holder"`
+	// Held is true when the member was erased and the mandate keeps
+	// data of them until it goes (mandate_holds).
+	Held bool `json:"held"`
 }
 
 // MandateHolderExport is what the account holder of a mandate gets.
@@ -487,6 +562,13 @@ type MandateHolderExport struct {
 	// or changed.
 	IBAN           *string `json:"iban"`
 	IBANUnreadable bool    `json:"iban_unreadable"`
+	// OldIBAN is the IBAN replaced by a change not yet collected; nil
+	// without one or when unreadable.
+	OldIBAN       *string `json:"old_iban"`
+	IBANChangedOn *string `json:"iban_changed_on"`
+	// Prenotices are what the account holder was told would be
+	// collected.
+	Prenotices []Prenotice `json:"prenotices"`
 }
 
 // MandateAccountExport is a mandate in the export of an account that
@@ -499,39 +581,66 @@ type MandateAccountExport struct {
 }
 
 func (s *Store) mandatesOfMember(ctx context.Context, member string) ([]MandateExport, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, reference, iban_last4, holder_member IS ?, holder_name, status, signed_on, ended_on, iban_enc,
-			EXISTS (SELECT 1 FROM payers p WHERE p.mandate_id = m.id AND p.member = ?)
-		FROM mandates m WHERE holder_member = ? OR id IN (SELECT mandate_id FROM payers WHERE member = ?) ORDER BY created_at, rowid`,
-		member, member, member, member)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, reference, iban_last4, holder_member IS ?1, holder_name, status, signed_on, ended_on, iban_enc,
+			old_iban_enc, iban_changed_on,
+			EXISTS (SELECT 1 FROM payers p WHERE p.mandate_id = m.id AND p.member = ?1),
+			EXISTS (SELECT 1 FROM mandate_holds h WHERE h.mandate_id = m.id AND h.member = ?1)
+		FROM mandates m WHERE holder_member = ?1 OR id IN (SELECT mandate_id FROM payers WHERE member = ?1)
+			OR id IN (SELECT mandate_id FROM mandate_holds WHERE member = ?1)
+		ORDER BY created_at, rowid`, member)
 	if err != nil {
 		return nil, fmt.Errorf("store: export mandates: %w", err)
 	}
-	defer rows.Close()
+	type holder struct {
+		id     string
+		export *MandateHolderExport
+	}
+	var holders []holder
 	out := []MandateExport{}
 	for rows.Next() {
 		var id, last4 string
-		var holder bool
+		var isHolder bool
 		var h MandateHolderExport
-		var sealed []byte
+		var sealed, oldSealed []byte
 		e := MandateExport{}
-		if err := rows.Scan(&id, &e.Reference, &last4, &holder, &h.Name, &h.Status, &h.SignedOn, &h.EndedOn, &sealed, &e.PaysThrough); err != nil {
+		if err := rows.Scan(&id, &e.Reference, &last4, &isHolder, &h.Name, &h.Status, &h.SignedOn, &h.EndedOn, &sealed, &oldSealed,
+			&h.IBANChangedOn, &e.PaysThrough, &e.Held); err != nil {
+			rows.Close()
 			return nil, fmt.Errorf("store: export mandates: %w", err)
 		}
 		e.IBAN = "••••" + last4
-		if holder {
+		if isHolder {
 			h.IBANUnreadable = true
 			if s.KeyState() == KeyOK {
-				if iban, err := s.keys.Open(id, sealed); err == nil {
+				iban, err := s.keys.Open(id, sealed)
+				var old string
+				if err == nil && oldSealed != nil {
+					old, err = s.keys.OpenOld(id, oldSealed)
+				}
+				if err == nil {
 					h.IBAN, h.IBANUnreadable = &iban, false
+					if oldSealed != nil {
+						h.OldIBAN = &old
+					}
 				} else {
 					s.keyChanged()
 				}
 			}
 			e.AccountHolder = &h
+			holders = append(holders, holder{id, &h})
 		}
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: export mandates: %w", err)
+	}
+	for _, h := range holders {
+		if h.export.Prenotices, err = prenotices(ctx, s.db, h.id); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 func mandatesWrittenBy(ctx context.Context, q querier, sub string) ([]MandateAccountExport, error) {

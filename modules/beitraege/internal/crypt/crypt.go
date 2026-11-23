@@ -31,6 +31,11 @@ const (
 	// ibanAD binds a sealed IBAN to its column; the ID of the mandate
 	// follows after a zero byte.
 	ibanAD = "mandates.iban"
+	// oldIBANSuffix follows the ID of the mandate in the additional data
+	// of the old IBAN (mandates.old_iban_enc), after a zero byte.
+	oldIBANSuffix = "amended"
+	// creditorAD binds the IBAN of the club (settings.creditor_iban_enc).
+	creditorAD = "settings.creditor_iban"
 )
 
 var (
@@ -110,23 +115,50 @@ func additionalData(mandateID string) []byte {
 	return []byte(ibanAD + "\x00" + mandateID)
 }
 
+func oldAdditionalData(mandateID string) []byte {
+	return []byte(ibanAD + "\x00" + mandateID + "\x00" + oldIBANSuffix)
+}
+
 // Seal encrypts the IBAN of the mandate mandateID with a random nonce and
 // returns nonce‖ciphertext. The ID is additional data: the value does not
 // open under another mandate.
-func (k *Keys) Seal(mandateID, iban string) []byte {
-	nonce := make([]byte, k.aead.NonceSize(), k.aead.NonceSize()+len(iban)+k.aead.Overhead())
-	_, _ = rand.Read(nonce) // crypto/rand.Read never fails
-	return k.aead.Seal(nonce, nonce, []byte(iban), additionalData(mandateID))
-}
+func (k *Keys) Seal(mandateID, iban string) []byte { return k.seal(additionalData(mandateID), iban) }
 
 // Open decrypts what Seal returned for mandateID; ErrOpen if the value,
 // the ID or the key differ.
 func (k *Keys) Open(mandateID string, sealed []byte) (string, error) {
+	return k.open(additionalData(mandateID), sealed)
+}
+
+// SealOld encrypts the IBAN a mandate had before its account changed
+// (SMNDA). It opens only with OpenOld, never as the current IBAN.
+func (k *Keys) SealOld(mandateID, iban string) []byte {
+	return k.seal(oldAdditionalData(mandateID), iban)
+}
+
+// OpenOld decrypts what SealOld returned for mandateID.
+func (k *Keys) OpenOld(mandateID string, sealed []byte) (string, error) {
+	return k.open(oldAdditionalData(mandateID), sealed)
+}
+
+// SealCreditor encrypts the IBAN of the club as creditor.
+func (k *Keys) SealCreditor(iban string) []byte { return k.seal([]byte(creditorAD), iban) }
+
+// OpenCreditor decrypts what SealCreditor returned.
+func (k *Keys) OpenCreditor(sealed []byte) (string, error) { return k.open([]byte(creditorAD), sealed) }
+
+func (k *Keys) seal(ad []byte, plain string) []byte {
+	nonce := make([]byte, k.aead.NonceSize(), k.aead.NonceSize()+len(plain)+k.aead.Overhead())
+	_, _ = rand.Read(nonce) // crypto/rand.Read never fails
+	return k.aead.Seal(nonce, nonce, []byte(plain), ad)
+}
+
+func (k *Keys) open(ad, sealed []byte) (string, error) {
 	n := k.aead.NonceSize()
 	if len(sealed) < n+k.aead.Overhead() {
 		return "", ErrOpen
 	}
-	plain, err := k.aead.Open(nil, sealed[:n], sealed[n:], additionalData(mandateID))
+	plain, err := k.aead.Open(nil, sealed[:n], sealed[n:], ad)
 	if err != nil {
 		return "", ErrOpen
 	}

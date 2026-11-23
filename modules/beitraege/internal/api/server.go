@@ -78,6 +78,13 @@ type Store interface {
 	SetMandatePayers(ctx context.Context, id string, members []string, sub string) (store.Mandate, error)
 	ShowIBAN(ctx context.Context, id, sub string) (string, error)
 	DeleteMandate(ctx context.Context, id, sub string) error
+	Creditor(ctx context.Context) (*store.CreditorView, error)
+	PutCreditor(ctx context.Context, in store.Creditor, sub string) (*store.CreditorView, error)
+	ChangeMandate(ctx context.Context, id string, in store.MandateChange, sub string) (store.Mandate, error)
+	RevokeMandate(ctx context.Context, id, on, sub string) (store.Mandate, error)
+	MandatePrintForm(ctx context.Context, id string, snap store.Snapshot, sub string, render func(store.MandateForm) error) error
+	HolderPrintReport(ctx context.Context, id, sub string, render func(store.HolderReport) error) error
+	Prenotices(ctx context.Context, id string) ([]store.Prenotice, error)
 }
 
 // Directory checks IDs of the core over the back channel
@@ -167,8 +174,9 @@ type route struct {
 }
 
 // routes are every route of /api. Reading needs beitraege.lesen, writing
-// beitraege.verwalten, the settings beitraege.einrichten, writing
-// mandates and showing an IBAN beitraege.einziehen. The preview of
+// beitraege.verwalten, the settings and the creditor data
+// beitraege.einrichten, writing mandates, showing an IBAN and the pages
+// to print beitraege.einziehen. The preview of
 // a charge run writes nothing but reads every membership from the core
 // and is the first step of the run, so it needs beitraege.verwalten.
 func (s *server) routes() []route {
@@ -178,6 +186,7 @@ func (s *server) routes() []route {
 		{"GET /api/members", RightRead, s.members},
 		{"GET /api/settings", RightRead, s.getSettings},
 		{"PUT /api/settings", RightSetup, s.putSettings},
+		{"PUT /api/settings/creditor", RightSetup, s.putCreditor},
 		{"GET /api/fee-rates", RightRead, s.listFeeRates},
 		{"POST /api/fee-rates", RightManage, s.createFeeRate},
 		{"PUT /api/fee-rates/{id}", RightManage, s.updateFeeRate},
@@ -210,6 +219,11 @@ func (s *server) routes() []route {
 		{"PUT /api/mandates/{id}/payers", RightCollect, s.putMandatePayers},
 		{"POST /api/mandates/{id}/iban", RightCollect, s.showIBAN},
 		{"DELETE /api/mandates/{id}", RightCollect, s.deleteMandate},
+		{"PATCH /api/mandates/{id}", RightCollect, s.patchMandate},
+		{"POST /api/mandates/{id}/revoke", RightCollect, s.revokeMandate},
+		{"POST /api/mandates/{id}/form", RightCollect, s.mandateForm},
+		{"GET /api/mandates/{id}/prenotices", RightRead, s.listPrenotices},
+		{"POST /api/mandates/{id}/holder-report", RightCollect, s.holderReport},
 	}
 }
 
@@ -281,8 +295,8 @@ func (s *server) signIn(h func(*session.Manager) http.HandlerFunc) http.HandlerF
 }
 
 // api wraps a handler of /api: sign-in configured (503), session (401),
-// Origin of writing requests (403, CSRF), right (403), JSON body for POST
-// and PUT (415) of at most MaxBody (413 when read).
+// Origin of writing requests (403, CSRF), right (403), JSON body for POST,
+// PUT and PATCH (415) of at most MaxBody (413 when read).
 func (s *server) api(right string, h func(http.ResponseWriter, *http.Request, *session.Session)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.Sessions == nil {
@@ -302,7 +316,7 @@ func (s *server) api(right string, h func(http.ResponseWriter, *http.Request, *s
 			apiError(w, http.StatusForbidden, "forbidden")
 			return
 		}
-		if r.Method == http.MethodPost || r.Method == http.MethodPut {
+		if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch {
 			r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
 			if t, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || t != "application/json" {
 				apiError(w, http.StatusUnsupportedMediaType, "unsupported_media_type")
@@ -396,6 +410,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "setup_missing")
 	case errors.Is(err, store.ErrMandateEnded):
 		apiError(w, http.StatusConflict, "mandate_ended")
+	case errors.Is(err, store.ErrCreditorMissing):
+		apiError(w, http.StatusConflict, "creditor_missing")
 	case errors.Is(err, store.ErrCollected):
 		apiError(w, http.StatusConflict, "collected")
 	case errors.As(err, new(*store.IBANExistsError)):
