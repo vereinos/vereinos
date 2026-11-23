@@ -118,7 +118,7 @@ describe('admin mail page', () => {
     expect(main().querySelector('[data-test-later]')?.textContent).toBe('Die Test-Mail gibt es nach dem Speichern.');
     expect(main().textContent).toContain('Beim Speichern fragt VereinOS noch einmal nach deinem Passkey oder Code.');
     // Jargon stays out of the texts; the preset names the kind of provider
-    // ("Eigener Server/Relay") as the spec has it.
+    // ("Eigener Mailserver (Relay)") as the spec has it.
     const texts = main().cloneNode(true) as HTMLElement;
     texts.querySelector('select[name="preset"]')?.remove();
     expect(texts.textContent).not.toContain('Relay');
@@ -183,7 +183,9 @@ describe('admin mail page', () => {
     const order = [...details.querySelectorAll('select, input')].map((e) => e.getAttribute('name'));
     expect(order).toEqual(['preset', 'per_minute', 'per_hour']);
     expect(preset?.selectedOptions[0]?.textContent).toBe('Eigene Werte');
-    expect([...preset!.options].map((o) => o.textContent)).toContain('Freemail (GMX, web.de, Gmail, Outlook.com) (5 pro Minute, 20 pro Stunde, etwa 480 pro Tag)');
+    expect([...preset!.options].map((o) => o.textContent)).toContain('Freemail (GMX, web.de, Gmail, Outlook.com) – 5 pro Minute, 20 pro Stunde, etwa 480 pro Tag');
+
+    expect([...preset!.options].map((o) => o.textContent)).toContain('Eigener Mailserver (Relay) – 60 pro Minute');
 
     await choose(preset, 'freemail');
     expect(field('per_minute')?.value).toBe('5');

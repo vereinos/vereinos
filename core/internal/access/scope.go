@@ -7,9 +7,10 @@ import (
 
 // scopable are the rights a role may give within a department and its
 // sub-departments (docs/konzept-vereinsstruktur.md, T4 c). Every other core
-// right and every module right acts club-wide only. A trigger of
-// migration 0046 lists the same rights; change both together.
-var scopable = []Right{MembersRead, MembersWrite, MailBroadcast}
+// right and every module right acts club-wide only. The triggers of the
+// latest migration that re-creates them (0051) list the same rights;
+// change both together.
+var scopable = []Right{MembersRead, MembersWrite, MailBroadcast, MailMandatory}
 
 // Scopable reports whether right may be given with a scope: a role is
 // assigned with a scope only if each of its rights and their prerequisites

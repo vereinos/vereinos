@@ -33,6 +33,7 @@ export const ADMIN_RIGHTS = [
   'core.groups.read',
   'core.groups.write',
   'core.mail.broadcast',
+  'core.mail.mandatory',
 ] as const;
 
 export function hasAnyRight(grants: Grants, rights: readonly string[]): boolean {

@@ -55,6 +55,11 @@ describe('Select', () => {
     expect(select.className).toContain('border-outline');
     expect(select.className).toContain('aria-invalid:border-error');
     expect(select.className).toContain('disabled:opacity-38');
+    // The arrow dims with the field, by a token class on itself.
+    expect(select.className.split(' ')).toContain('peer');
+    const arrow = el.querySelector('svg')!.getAttribute('class') ?? '';
+    expect(arrow).toContain('peer-disabled:opacity-38');
+    expect(arrow).not.toMatch(RAW);
   });
 
   it('uses token classes only, also for the arrow', () => {

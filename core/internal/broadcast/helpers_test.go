@@ -239,7 +239,7 @@ func (f *fixture) club() club {
 
 func (f *fixture) create(sc access.Scope, t Target) string {
 	f.t.Helper()
-	id, err := f.svc.Create(f.ctx, sender, sc, NewRun{Target: t, Subject: "Training fällt aus", Text: "Hallo,\nheute kein Training.", Lang: "de"})
+	id, err := f.svc.Create(f.ctx, sender, sc, access.Scope{}, NewRun{Target: t, Subject: "Training fällt aus", Text: "Hallo,\nheute kein Training.", Lang: "de"})
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -290,6 +290,11 @@ type auth struct {
 	p   access.Principal
 	sc  access.Scope
 	err error
+	// per, if set, is the scope of each right; a right missing from it
+	// is forbidden. Without it every right has sc.
+	per map[access.Right]access.Scope
+	// errs fail the check of single rights.
+	errs map[access.Right]error
 }
 
 func (a auth) Authorize(*http.Request, access.Right) (access.Principal, error) {
@@ -303,9 +308,19 @@ func (a auth) Identify(*http.Request) (access.Principal, error) {
 	return a.p, nil
 }
 
-func (a auth) AuthorizeScope(*http.Request, access.Right) (access.Principal, access.Scope, error) {
+func (a auth) AuthorizeScope(_ *http.Request, right access.Right) (access.Principal, access.Scope, error) {
 	if a.err != nil {
 		return access.Principal{}, access.Scope{}, a.err
+	}
+	if err := a.errs[right]; err != nil {
+		return access.Principal{}, access.Scope{}, err
+	}
+	if a.per != nil {
+		sc, ok := a.per[right]
+		if !ok {
+			return access.Principal{}, access.Scope{}, access.Forbidden(right)
+		}
+		return a.p, sc, nil
 	}
 	return a.p, a.sc, nil
 }

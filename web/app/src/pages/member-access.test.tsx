@@ -221,7 +221,7 @@ describe('access to the administration on the member page', () => {
     it('says it sends in the background, asks every 3 s and shows sent', async () => {
       const { mock } = await sendQueued([
         () => jsonResponse({ status: 'queued', retry_at: null }),
-        () => jsonResponse({ status: 'retrying', retry_at: '2026-10-22T09:05:00Z' }),
+        () => jsonResponse({ status: 'retrying', retry_at: new Date(Date.now() + 5 * 60_000).toISOString() }),
         () => jsonResponse({ status: 'sent', retry_at: null }),
       ]);
       expect(status()?.textContent).toContain('Wird im Hintergrund gesendet');
@@ -244,6 +244,15 @@ describe('access to the administration on the member page', () => {
     });
 
     it.each([
+      { name: 'without retry_at', retryAt: null },
+      { name: 'with a retry_at already past', retryAt: '2020-01-01T00:00:00Z' },
+    ])('says "in Kürze" $name', async ({ retryAt }) => {
+      await sendQueued([() => jsonResponse({ status: 'retrying', retry_at: retryAt })]);
+      await tick();
+      expect(status()?.textContent).toBe('Der Mailserver hat die E-Mail noch nicht angenommen. VereinOS versucht es in Kürze erneut.');
+    });
+
+    it.each([
       { result: 'unreachable', text: 'Die E-Mail wurde nicht gesendet.', passOn: true },
       { result: 'revoked', text: 'Die Einladung gilt nicht mehr', passOn: false },
       { result: 'interrupted', text: 'VereinOS wurde neu gestartet', passOn: true },
@@ -260,7 +269,7 @@ describe('access to the administration on the member page', () => {
       const { mock } = await sendQueued([() => jsonResponse({ status: 'queued', retry_at: null })]);
       for (let i = 0; i < 40; i++) await tick();
       expect(polls(mock)).toBe(40);
-      expect(status()?.textContent).toBe('Der Versand läuft weiter, das Ergebnis steht im Prüfprotokoll.');
+      expect(status()?.textContent).toBe('Der Versand läuft weiter, das Ergebnis steht im Prüfprotokoll. Link und QR-Code gelten trotzdem.');
       await tick();
       expect(polls(mock)).toBe(40);
       expect(openDialog()!.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe(LINK);

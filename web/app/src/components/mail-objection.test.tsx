@@ -6,6 +6,14 @@ import { calls, click, flush, jsonResponse, renderApp, rightsOnly, SIGNED_IN, st
 
 const OWN = '/api/v1/me/mail-objection';
 const OBJECTION = { since: '2026-11-01T10:00:00Z', source: 'link' };
+/** The answer of GET /api/v1/mail/objections/{id} to a reader. */
+const register = (objection: unknown, may: { can_set?: boolean; can_withdraw?: boolean; has_account?: boolean } = {}) => ({
+  objection,
+  can_set: false,
+  can_withdraw: false,
+  has_account: false,
+  ...may,
+});
 // The first test takes 4-6 times as long as the next ones (docs/tests-unter-last.md).
 beforeAll(() => warmUp(MY_DATA_PATH));
 
@@ -151,7 +159,7 @@ describe('objection on the member page', () => {
   }
 
   it('says since when the member objected, without a button', async () => {
-    const mock = await memberPage(() => jsonResponse(OBJECTION));
+    const mock = await memberPage(() => jsonResponse(register(OBJECTION)));
     const hint = main().querySelector('[data-mail-objection]');
     expect(hint?.textContent).toBe(`Hat Rundmails abbestellt seit ${day(OBJECTION.since)}.`);
     expect(hint?.querySelector('button, input')).toBeNull();
@@ -159,7 +167,7 @@ describe('objection on the member page', () => {
   });
 
   it.each([
-    ['null', () => jsonResponse(null)],
+    ['no objection', () => jsonResponse(register(null))],
     ['403', () => jsonResponse({ error: 'forbidden' }, 403)],
     ['404', () => jsonResponse({ error: 'not_found' }, 404)],
   ])('says nothing for %s', async (_, answer) => {
@@ -187,6 +195,13 @@ describe('objection recorded by the administration', () => {
   const CLUB_WRITER = rightsOnly('core.members.read', 'core.members.write');
   const SCOPED_WRITER = { admin: false, rights: [], scoped: { 'core.members.read': ['d-1'], 'core.members.write': ['d-1'] } };
 
+  // What the core says this account may do, as it would for these rights:
+  // set within the scope of core.members.write, withdraw club-wide only.
+  const MAY = new Map<unknown, { set: boolean; club: boolean }>([
+    [CLUB_WRITER, { set: true, club: true }],
+    [SCOPED_WRITER, { set: true, club: false }],
+  ]);
+
   async function page({
     rights,
     start = null as unknown,
@@ -194,6 +209,8 @@ describe('objection recorded by the administration', () => {
     del = () => new Response(null, { status: 204 }),
     fresh = true,
     language,
+    may = MAY.get(rights) ?? { set: false, club: false },
+    hasAccount = false,
   }: {
     language?: 'de' | 'en';
     rights: unknown;
@@ -201,6 +218,8 @@ describe('objection recorded by the administration', () => {
     editable?: boolean;
     del?: () => Response;
     fresh?: boolean;
+    may?: { set: boolean; club: boolean };
+    hasAccount?: boolean;
   }) {
     let current = start;
     let confirmed = fresh;
@@ -209,7 +228,14 @@ describe('objection recorded by the administration', () => {
       rights,
       routes: {
         'GET /api/v1/members/m-1': () => jsonResponse(editable === undefined ? MEMBER : { ...MEMBER, editable }),
-        [`GET ${PATH}`]: () => jsonResponse(current),
+        [`GET ${PATH}`]: () =>
+          jsonResponse(
+            register(current, {
+              can_set: may.set,
+              can_withdraw: may.club && (current as { source?: string } | null)?.source === 'admin',
+              has_account: may.set && hasAccount,
+            }),
+          ),
         [`PUT ${PATH}`]: () => {
           current = current ?? ADMIN_OBJECTION;
           return jsonResponse(current);
@@ -271,6 +297,28 @@ describe('objection recorded by the administration', () => {
   it('within a scope offers to unsubscribe a member it may change', async () => {
     await page({ rights: SCOPED_WRITER, editable: true });
     expect(buttonIn(box(), 'Rundmails abbestellen (auf Wunsch des Mitglieds)')).not.toBeNull();
+  });
+
+  // K5-ii-d: the core decides (can_set), not editable: a department leader
+  // also unsubscribes a member with an account within its scope.
+  it('follows can_set alone, also for a member it may not change (editable: false)', async () => {
+    await page({ rights: SCOPED_WRITER, editable: false, hasAccount: true });
+    const object = buttonIn(box(), 'Rundmails abbestellen (auf Wunsch des Mitglieds)');
+    expect(object).not.toBeNull();
+    await click(object);
+    expect(dialog()?.textContent).toContain('Die Abbestellung gilt für alle Rundmails des Vereins, auch für die anderer Abteilungen.');
+    expect(dialog()?.textContent).toContain('Das Mitglied hat ein Konto und kann die Abbestellung selbst unter „Meine Daten“ aufheben.');
+  });
+
+  it('offers nothing when the core says can_set: false, whatever the grants', async () => {
+    await page({ rights: CLUB_WRITER, may: { set: false, club: false } });
+    expect(buttonIn(main(), 'Rundmails abbestellen (auf Wunsch des Mitglieds)')).toBeNull();
+  });
+
+  it('says nothing about an account when the member has none', async () => {
+    await page({ rights: CLUB_WRITER });
+    await click(buttonIn(box(), 'Rundmails abbestellen (auf Wunsch des Mitglieds)'));
+    expect(dialog()?.textContent).not.toContain('Konto');
   });
 
   it('within a scope never offers to withdraw', async () => {

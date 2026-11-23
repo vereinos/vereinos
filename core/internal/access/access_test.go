@@ -76,6 +76,9 @@ func TestRightNames(t *testing.T) {
 	if MailBroadcast != "core.mail.broadcast" {
 		t.Fatalf("right name changed: %q", MailBroadcast)
 	}
+	if MailMandatory != "core.mail.mandatory" {
+		t.Fatalf("right name changed: %q", MailMandatory)
+	}
 }
 
 // core.mail.broadcast may be given with a scope and has no prerequisite;
@@ -87,10 +90,15 @@ func TestMailBroadcastScopable(t *testing.T) {
 	if Scopable(GroupsRead) {
 		t.Fatal("core.groups.read is scopable")
 	}
+	// core.mail.mandatory is scopable without a prerequisite: one would
+	// have to hold club-wide. It opens no page of its own.
+	if !Scopable(MailMandatory) || len(Requires(MailMandatory)) != 0 || slices.Contains(ScopedAdminRights(), MailMandatory) || !slices.Contains(AdminRights(), MailMandatory) {
+		t.Fatal("core.mail.mandatory: scopable without prerequisite, in AdminRights, not in ScopedAdminRights")
+	}
 }
 
 func TestCoreRights(t *testing.T) {
-	want := []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite, GroupsRead, GroupsWrite, CalendarManage, MembersBirthdate, MailBroadcast}
+	want := []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite, GroupsRead, GroupsWrite, CalendarManage, MembersBirthdate, MailBroadcast, MailMandatory}
 	got := CoreRights()
 	if !slices.Equal(got, want) {
 		t.Fatalf("CoreRights() = %v, want %v", got, want)

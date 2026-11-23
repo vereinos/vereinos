@@ -246,6 +246,10 @@ export function AdminModulesPage() {
     };
   }, [canManage]);
 
+  // The installed manifest says whether the module sends mail; without the
+  // catalog the dialog leaves the hint out.
+  const removingEntry = removing ? catalog?.find((c) => c.id === removing.id) : undefined;
+
   const runningID = running?.job.id;
   useEffect(() => {
     if (!runningID) return;
@@ -607,7 +611,12 @@ export function AdminModulesPage() {
 
 
       <AddModuleDialog open={adding} onClose={() => setAdding(false)} onInstall={install} />
-      <RemoveModuleDialog module={removing} onClose={() => setRemoving(null)} onRemove={remove} />
+      <RemoveModuleDialog
+        module={removing}
+        permissions={removingEntry ? (removingEntry.previous?.permissions ?? removingEntry.permissions) : []}
+        onClose={() => setRemoving(null)}
+        onRemove={remove}
+      />
       <ModuleActionDialog question={question} onClose={() => setAsking(null)} onConfirm={confirmAsked} />
       <ModuleUpdateDialog
         module={updating}

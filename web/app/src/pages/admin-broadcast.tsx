@@ -9,6 +9,7 @@ import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { TextAreaField, TextField } from '@/components/text-field';
+import { wrapButtonClass } from '@/components/wrap-button';
 import { sourceLanguage } from '@/i18n';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
@@ -20,10 +21,10 @@ import {
   isOpen,
   listBroadcasts,
   loadIntro,
+  MAX_BASIS,
   MAX_SUBJECT,
   MAX_TEXT,
   previewBroadcast,
-  RIGHT_MAIL_BROADCAST,
   saveIntro,
   sendBroadcast,
   type Preview,
@@ -51,9 +52,11 @@ interface Draft {
   text: string;
   /** A mandatory notice under the statutes: also to members who objected. */
   mandatory: boolean;
+  /** The rule a mandatory notice rests on ("§ 9 Abteilungsordnung"); required within a scope. */
+  basis: string;
 }
 
-const EMPTY: Draft = { target: '', subject: '', text: '', mandatory: false };
+const EMPTY: Draft = { target: '', subject: '', text: '', mandatory: false, basis: '' };
 const CLUB = 'club:';
 
 function parseTarget(value: string, mandatory: boolean): Target | null {
@@ -202,6 +205,7 @@ function IntroCard({ onDone, onLater, onNotNow }: { onDone: () => void; onLater:
         <li>{t('broadcast.wizard.stored')}</li>
         <li>{t('broadcast.wizard.scope')}</li>
         <li>{t('broadcast.wizard.mandatory')}</li>
+        <li>{t('broadcast.wizard.mandatoryScoped')}</li>
         <li>{t('broadcast.wizard.retry')}</li>
         <li>{t('broadcast.wizard.pause')}</li>
       </ul>
@@ -244,8 +248,9 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
   const { auth } = useAuth();
   const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
   const { withReauth, dialog } = useReauth(totp);
-  // Mandatory notices only with the right club-wide, not within a scope.
-  const clubWide = grantsHave(useGrants(), RIGHT_MAIL_BROADCAST);
+  // Where a mandatory notice may go is the core's to say: anywhere with the
+  // right club-wide, else only to departments marked mandatory.
+  const reach = targets.mandatory;
   const [step, setStep] = useState<Step>('target');
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<keyof Draft, string>>>({});
@@ -279,12 +284,18 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
     stepHeading.current?.focus();
   }, [step]);
 
-  const mandatory = clubWide && draft.mandatory;
+  const mandatory = reach !== 'none' && draft.mandatory;
+  // Within a scope a mandatory notice goes to the marked departments only.
+  const scopedMandatory = mandatory && reach === 'departments';
   const options = [
-    ...(mandatory ? [{ value: CLUB, name: t('broadcast.target.club'), kind: 'club' as const }] : []),
-    ...targets.departments.map((d) => ({ value: `department:${d.id}`, name: d.name, kind: 'department' as const })),
-    ...targets.groups.map((g) => ({ value: `group:${g.id}`, name: g.name, kind: 'group' as const })),
+    ...(mandatory && reach === 'club' ? [{ value: CLUB, name: t('broadcast.target.club'), kind: 'club' as const }] : []),
+    ...targets.departments
+      .filter((d) => !scopedMandatory || d.mandatory === true)
+      .map((d) => ({ value: `department:${d.id}`, name: d.name, kind: 'department' as const })),
+    ...(scopedMandatory ? [] : targets.groups.map((g) => ({ value: `group:${g.id}`, name: g.name, kind: 'group' as const }))),
   ];
+  const departmentOptions = options.filter((o) => o.kind === 'department');
+  const groupOptions = options.filter((o) => o.kind === 'group');
   const targetName = options.find((o) => o.value === draft.target)?.name ?? '';
 
   function set<K extends keyof Draft>(key: K, value: Draft[K]) {
@@ -293,8 +304,16 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
   }
 
   function setMandatory(on: boolean) {
-    // "All members" exists only for a mandatory notice.
-    setDraft((d) => ({ ...d, mandatory: on, target: !on && d.target === CLUB ? '' : d.target }));
+    // "All members" exists only for a mandatory notice; within a scope only
+    // the marked departments do.
+    setDraft((d) => {
+      const allowed = (value: string) =>
+        reach === 'club' ||
+        !on ||
+        targets.departments.some((o) => o.mandatory === true && value === `department:${o.id}`);
+      const keep = (on || d.target !== CLUB) && allowed(d.target);
+      return { ...d, mandatory: on, target: keep ? d.target : '' };
+    });
     setErrors((e) => ({ ...e, target: undefined }));
   }
 
@@ -313,7 +332,9 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
       ) {
         return t(`broadcast.error.limit.${err.fields.limit}`, { max: new Intl.NumberFormat(i18n.language).format(max) });
       }
-      if (err.code === 'forbidden' && mandatory) return t('broadcast.error.mandatoryForbidden');
+      if (err.code === 'forbidden' && mandatory) {
+        return t(reach === 'departments' ? 'broadcast.error.mandatoryForbiddenScoped' : 'broadcast.error.mandatoryForbidden');
+      }
       if (known.includes(err.code)) return t(`broadcast.error.${err.code}`);
     }
     return t('broadcast.error.generic');
@@ -331,9 +352,11 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
       if (err instanceof ApiError && err.code === 'invalid') {
         const next: Partial<Record<keyof Draft, string>> = {};
         for (const [field, code] of Object.entries(err.fields)) {
-          if (field === 'subject' || field === 'text') next[field] = t(`broadcast.field.${code}`, t('broadcast.field.invalid'));
+          if (field === 'subject' || field === 'text' || field === 'basis') {
+            next[field] = t(`broadcast.field.${code}`, t('broadcast.field.invalid'));
+          }
         }
-        if (err.fields.target && !next.subject && !next.text) {
+        if (err.fields.target && !next.subject && !next.text && !next.basis) {
           setErrors({ target: t('broadcast.field.chooseTarget') });
           setStep('target');
           setMessage({ ok: false, text: t('broadcast.error.target') });
@@ -366,6 +389,10 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
     if (!draft.subject.trim()) next.subject = t('broadcast.field.required');
     else if (/[\r\n]/.test(draft.subject)) next.subject = t('broadcast.field.invalid_chars');
     if (!draft.text.trim()) next.text = t('broadcast.field.required');
+    if (mandatory) {
+      if (scopedMandatory && !draft.basis.trim()) next.basis = t('broadcast.field.required');
+      else if (/[\r\n]/.test(draft.basis)) next.basis = t('broadcast.field.invalid_chars');
+    }
     if (Object.keys(next).length > 0) {
       setErrors(next);
       return;
@@ -383,7 +410,9 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
     const target = parseTarget(draft.target, mandatory);
     if (!target) return;
     void run(async () => {
-      await withReauth(() => sendBroadcast({ target, subject: draft.subject, text: draft.text, lang, mandatory }));
+      await withReauth(() =>
+        sendBroadcast({ target, subject: draft.subject, text: draft.text, lang, mandatory, basis: mandatory ? draft.basis : undefined }),
+      );
       setDraft(EMPTY);
       setPreview(null);
       setStep('target');
@@ -408,7 +437,7 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
           <h2 id={`${targetId}-h`} ref={stepHeading} tabIndex={-1} className="text-title-large focus:outline-hidden">
             {t('broadcast.target.title')}
           </h2>
-          {clubWide && (
+          {reach !== 'none' && (
             <div className="flex flex-col gap-1" data-mandatory>
               <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-small px-2 hover:bg-on-surface/8">
                 <span className="text-body-large">{t('broadcast.mandatory.label')}</span>
@@ -423,7 +452,7 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
                 />
               </label>
               <p id={mandatoryHintId} className="px-2 text-body-medium text-on-surface-variant">
-                {t('broadcast.mandatory.hint')}
+                {t(reach === 'departments' ? 'broadcast.mandatory.hintScoped' : 'broadcast.mandatory.hint')}
               </p>
             </div>
           )}
@@ -445,27 +474,23 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
                 aria-describedby={`${targetId}-hint`}
               >
                 <option value="">{t('broadcast.target.choose')}</option>
-                {mandatory && <option value={CLUB}>{t('broadcast.target.club')}</option>}
-                {targets.departments.length > 0 && (
+                {options.some((o) => o.kind === 'club') && <option value={CLUB}>{t('broadcast.target.club')}</option>}
+                {departmentOptions.length > 0 && (
                   <optgroup label={t('broadcast.target.departments')}>
-                    {options
-                      .filter((o) => o.kind === 'department')
-                      .map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.name}
-                        </option>
-                      ))}
+                    {departmentOptions.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.name}
+                      </option>
+                    ))}
                   </optgroup>
                 )}
-                {targets.groups.length > 0 && (
+                {groupOptions.length > 0 && (
                   <optgroup label={t('broadcast.target.groups')}>
-                    {options
-                      .filter((o) => o.kind === 'group')
-                      .map((o) => (
-                        <option key={o.value} value={o.value}>
-                          {o.name}
-                        </option>
-                      ))}
+                    {groupOptions.map((o) => (
+                      <option key={o.value} value={o.value}>
+                        {o.name}
+                      </option>
+                    ))}
                   </optgroup>
                 )}
               </Select>
@@ -487,6 +512,20 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
             {t('broadcast.text.title')}
           </h2>
           <p className="text-body-medium text-on-surface-variant">{t('broadcast.text.to', { target: targetName })}</p>
+          {mandatory && (
+            <TextField
+              label={t(scopedMandatory ? 'broadcast.text.basis' : 'broadcast.text.basisOptional')}
+              hint={t('broadcast.text.basisHint')}
+              placeholder={t('broadcast.text.basisPlaceholder')}
+              name="basis"
+              maxLength={MAX_BASIS}
+              required={scopedMandatory}
+              value={draft.basis}
+              error={errors.basis}
+              onChange={(e) => set('basis', e.target.value)}
+              data-basis=""
+            />
+          )}
           <TextField
             label={t('broadcast.text.subject')}
             name="subject"
@@ -572,6 +611,11 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
             ? t('broadcast.confirm.textClub', { count: preview?.recipients ?? 0 })
             : t('broadcast.confirm.text', { count: preview?.recipients ?? 0, target: targetName })}
         </p>
+        {mandatory && (preview?.objected ?? 0) > 0 && (
+          <p className="text-body-medium" data-confirm-objected>
+            {t('broadcast.confirm.objected', { count: preview?.objected ?? 0 })}
+          </p>
+        )}
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="ghost" onClick={() => setConfirm(false)}>
             {t('broadcast.cancel')}
@@ -683,11 +727,16 @@ function RunList({ runs, onChanged }: { runs: Run[]; onChanged: () => Promise<vo
               )}
               {isOpen(r) && (
                 <div className="flex flex-wrap gap-3">
-                  <Button variant="outline" aria-disabled={busy === r.id || undefined} onClick={() => void toggle(r)}>
+                  <Button
+                    variant="outline"
+                    className={wrapButtonClass}
+                    aria-disabled={busy === r.id || undefined}
+                    onClick={() => void toggle(r)}
+                  >
                     {r.pausedAt ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
                     {t(r.pausedAt ? 'broadcast.runs.resume' : 'broadcast.runs.pause')}
                   </Button>
-                  <Button variant="outline" onClick={() => setCancelling(r)}>
+                  <Button variant="outline" className={wrapButtonClass} onClick={() => setCancelling(r)}>
                     {t('broadcast.runs.cancel')}
                   </Button>
                 </div>

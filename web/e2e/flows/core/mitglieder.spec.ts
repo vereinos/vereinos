@@ -32,11 +32,15 @@ test('Mitglieder', async ({ page, vos }) => {
   await expect(list.getByRole('link')).toHaveCount(MEMBERS.length + 1);
 
   const anna = MEMBERS[0]!;
-  // An objection to club mail, played: the hint at the member. Only GET is
-  // answered; the flow never sends PUT or DELETE.
-  let objection: unknown = { since: '2026-11-01T09:00:00Z', source: 'self' };
+  // An objection to club mail, played: the hint at the member, with what
+  // the core lets the administrator do (club-wide; Anna played with an
+  // account, so the confirmation says she can take it back herself). Only
+  // GET is answered; the flow never sends PUT or DELETE.
+  let objection: { since: string; source: string } | null = { since: '2026-11-01T09:00:00Z', source: 'self' };
   await page.route('**/api/v1/mail/objections/*', (route) =>
-    route.request().method() === 'GET' ? route.fulfill({ json: objection }) : route.fallback(),
+    route.request().method() === 'GET'
+      ? route.fulfill({ json: { objection, can_set: true, can_withdraw: objection?.source === 'admin', has_account: true } })
+      : route.fallback(),
   );
   await list.getByRole('link', { name: t('members.list.name', { family: anna.family_name, given: anna.given_name }) }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('members.edit.title') })).toBeVisible();
@@ -69,6 +73,7 @@ test('Mitglieder', async ({ page, vos }) => {
   await unsubscribe.click();
   const confirm = page.getByRole('alertdialog', { name: t('broadcast.objection.admin.confirmTitle') });
   await expect(confirm.getByText(t('broadcast.objection.admin.confirmText'))).toBeVisible();
+  await expect(confirm.getByText(t('broadcast.objection.admin.confirmAccount'))).toBeVisible();
   await vos.check('Rundmails abbestellen');
   await confirm.getByRole('button', { name: t('departments.dialog.cancel') }).click();
   await expect(confirm).toBeHidden();

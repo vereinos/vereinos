@@ -113,11 +113,20 @@ const (
 	// groups as target and the runs of others need it club-wide. Sending
 	// needs a freshly confirmed session.
 	MailBroadcast Right = "core.mail.broadcast"
+	// MailMandatory sends a mandatory notice under the statutes or the
+	// rules of a department, which reaches members who objected to club
+	// mail (Art. 21 GDPR), to a department within its scope
+	// (docs/e-mail.md, "Pflichtmitteilung"). It only counts together with
+	// MailBroadcast covering the same department; the broadcast service
+	// checks both, so there is no prerequisite (requires must hold
+	// club-wide). MailBroadcast club-wide sends a mandatory notice without
+	// it.
+	MailMandatory Right = "core.mail.mandatory"
 )
 
 // CoreRights returns the rights the core itself defines, in a new slice.
 func CoreRights() []Right {
-	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite, GroupsRead, GroupsWrite, CalendarManage, MembersBirthdate, MailBroadcast}
+	return []Right{MembersRead, MembersWrite, RolesRead, RolesWrite, AccountsRead, AccountsInvite, AccountsManage, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, MCPUse, TransportApply, DepartmentsWrite, GuestsInvite, GroupsRead, GroupsWrite, CalendarManage, MembersBirthdate, MailBroadcast, MailMandatory}
 }
 
 // requires are the direct prerequisites of core rights: a role that holds
@@ -149,7 +158,7 @@ func Explicit(right Right) bool { return right == MCPUse }
 // (clubexport, GET /api/v1/club-export/kinds "wizard"), nothing else. The UI
 // only follows this list: every API still checks its own right.
 func AdminRights() []Right {
-	return []Right{MembersRead, MembersWrite, AccountsRead, AccountsInvite, AccountsManage, RolesRead, RolesWrite, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, TransportApply, DepartmentsWrite, GroupsRead, GroupsWrite, MailBroadcast}
+	return []Right{MembersRead, MembersWrite, AccountsRead, AccountsInvite, AccountsManage, RolesRead, RolesWrite, ClubWrite, SystemRead, InboxManage, ModulesManage, PrivacyManage, AIManage, TerminalUse, TransportApply, DepartmentsWrite, GroupsRead, GroupsWrite, MailBroadcast, MailMandatory}
 }
 
 // ScopedAdminRights returns the administration rights that also open the

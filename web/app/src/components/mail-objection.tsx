@@ -14,6 +14,7 @@ import {
   objectOwn,
   withdrawMemberObjection,
   withdrawOwnObjection,
+  type MemberObjection,
   type Objection,
 } from '@/lib/broadcast';
 import { useApiError } from '@/lib/use-api-error';
@@ -131,27 +132,21 @@ export function OwnMailObjection() {
 /**
  * "Unsubscribed from club mail since …" on the member page. Says nothing
  * without the right to read or outside the scope (403/404) or on errors.
- * canObject (core.members.write for this member) offers to record an
- * objection on the member's request, with a confirmation; canWithdraw
- * (core.members.write club-wide) offers to withdraw one the administration
- * recorded, after a fresh confirmation. One the member set itself (link,
- * own account) only the member withdraws (Art. 21 GDPR).
+ * What it offers follows the core only: can_set (core.members.write
+ * covering the member, with or without account) records an objection on
+ * the member's request, with a confirmation; can_withdraw (club-wide, an
+ * objection the administration recorded) withdraws it after a fresh
+ * confirmation. One the member set itself (link, own account) only the
+ * member withdraws (Art. 21 GDPR).
  */
-export function MemberMailObjection({
-  memberId,
-  canObject = false,
-  canWithdraw = false,
-}: {
-  memberId: string;
-  canObject?: boolean;
-  canWithdraw?: boolean;
-}) {
+export function MemberMailObjection({ memberId }: { memberId: string }) {
   const { t, i18n } = useTranslation();
   const handleError = useApiError();
   const { auth } = useAuth();
   const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
   const { withReauth, dialog } = useReauth(totp);
   const [objection, setObjection] = useState<Objection | null>(null);
+  const [may, setMay] = useState<Omit<MemberObjection, 'objection'>>({ canSet: false, canWithdraw: false, hasAccount: false });
   const [loaded, setLoaded] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -163,9 +158,10 @@ export function MemberMailObjection({
     setObjection(null);
     setLoaded(false);
     getMemberObjection(memberId, controller.signal).then(
-      (o) => {
+      ({ objection: o, ...rest }) => {
         if (controller.signal.aborted) return;
         setObjection(o);
+        setMay(rest);
         setLoaded(true);
       },
       () => undefined,
@@ -191,6 +187,11 @@ export function MemberMailObjection({
     setError('');
     try {
       setObjection(await objectForMember(memberId));
+      // Whether it can be withdrawn again is the core's to say.
+      getMemberObjection(memberId).then(({ objection: o, ...rest }) => {
+        setObjection(o);
+        setMay(rest);
+      }, () => undefined);
       setConfirm(false);
       setStatus(t('broadcast.objection.admin.done'));
       return '';
@@ -217,7 +218,8 @@ export function MemberMailObjection({
 
   // Without the right to read the core answers 403: nothing to show or offer.
   if (!loaded) return null;
-  const mayWithdraw = canWithdraw && objection?.source === 'admin';
+  const canObject = may.canSet;
+  const mayWithdraw = may.canWithdraw && objection?.source === 'admin';
   if (!objection && !canObject && !status) return null;
   return (
     <div className="flex flex-col items-start gap-2" data-member-mail-objection="">
@@ -249,7 +251,11 @@ export function MemberMailObjection({
       <ConfirmDialog
         open={confirm}
         title={t('broadcast.objection.admin.confirmTitle')}
-        text={t('broadcast.objection.admin.confirmText')}
+        text={
+          may.hasAccount
+            ? `${t('broadcast.objection.admin.confirmText')} ${t('broadcast.objection.admin.confirmAccount')}`
+            : t('broadcast.objection.admin.confirmText')
+        }
         confirmLabel={t('broadcast.objection.admin.confirm')}
         onClose={() => setConfirm(false)}
         onConfirm={object}

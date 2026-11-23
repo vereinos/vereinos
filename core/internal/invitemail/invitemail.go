@@ -41,6 +41,10 @@ const queueFullWait = time.Minute
 // at the queue again.
 const idleWait = time.Minute
 
+// checkRetry is how long a mail waits when asking whether its invitation
+// is still open failed.
+const checkRetry = 30 * time.Second
+
 // Addresses reads the address stored with a member: "" if there is none or
 // the field is turned off (members.Service.EmailOf).
 type Addresses interface {
@@ -340,15 +344,21 @@ func (m *Mailer) Interrupt(ctx context.Context) {
 }
 
 // next takes the oldest mail that is due and returns it, else how long
-// until the first one is.
-func (m *Mailer) next() (*entry, time.Duration) {
+// until the first one is. It also returns the mails whose invitation has
+// expired; the caller ends them outside m.mu.
+func (m *Mailer) next() (*entry, time.Duration, []*entry) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := m.now()
 	var pick *entry
+	var expired []*entry
 	wait := idleWait
 	for _, e := range m.entries {
 		if e.final() || e.busy {
+			continue
+		}
+		if !e.m.ExpiresAt.IsZero() && !e.m.ExpiresAt.After(now) {
+			expired = append(expired, e)
 			continue
 		}
 		if d := e.notBefore.Sub(now); d > 0 {
@@ -362,15 +372,20 @@ func (m *Mailer) next() (*entry, time.Duration) {
 	if pick != nil {
 		pick.busy = true
 	}
-	return pick, wait
+	return pick, wait, expired
 }
 
-// Step tries the oldest mail that is due. It reports false and how long
-// to wait when none is.
+// Step ends the mails whose invitation has expired and tries the oldest
+// mail that is due. It reports false and how long to wait when there was
+// nothing to do.
 func (m *Mailer) Step(ctx context.Context) (bool, time.Duration) {
-	e, wait := m.next()
+	e, wait, expired := m.next()
+	for _, x := range expired {
+		// The link leaves memory no later than the invitation expires.
+		m.finish(context.WithoutCancel(ctx), x, auth.InviteMailRevoked)
+	}
 	if e == nil {
-		return false, wait
+		return len(expired) > 0, wait
 	}
 	defer func() {
 		m.mu.Lock()
@@ -384,7 +399,8 @@ func (m *Mailer) Step(ctx context.Context) (bool, time.Duration) {
 		// Stopped: Run ends it as interrupted.
 		return true, 0
 	}
-	// Revoked during the wait: nothing goes out.
+	// Revoked during the wait: nothing goes out. A failed check gives up
+	// the slot of the pacer.
 	if !m.stillOpen(ctx, e) {
 		return true, 0
 	}
@@ -426,7 +442,7 @@ func (m *Mailer) Step(ctx context.Context) (bool, time.Duration) {
 			m.pacer.Hold(now.Add(hold))
 		}
 		m.mu.Lock()
-		e.attempts, e.status, e.notBefore = attempts, auth.InviteMailRetrying, now.Add(mail.Backoff(attempts))
+		e.attempts, e.status, e.notBefore = attempts, auth.InviteMailRetrying, capExpiry(e, now.Add(mail.Backoff(attempts)))
 		m.mu.Unlock()
 		return true, 0
 	}
@@ -435,16 +451,31 @@ func (m *Mailer) Step(ctx context.Context) (bool, time.Duration) {
 	return true, 0
 }
 
-// stillOpen ends e as auth.InviteMailRevoked unless its invitation can
-// still be redeemed; a failure to ask counts as open, the next step asks
-// again.
+// capExpiry returns t, but no later than the invitation of e expires, so
+// next ends the mail then.
+func capExpiry(e *entry, t time.Time) time.Time {
+	if !e.m.ExpiresAt.IsZero() && t.After(e.m.ExpiresAt) {
+		return e.m.ExpiresAt
+	}
+	return t
+}
+
+// stillOpen reports whether e may be sent now. It ends e as
+// auth.InviteMailRevoked if its invitation cannot be redeemed any more.
+// If asking fails, nothing goes out (fail-closed): e keeps its status and
+// is asked again after checkRetry.
 func (m *Mailer) stillOpen(ctx context.Context, e *entry) bool {
 	ok, err := m.invites.InviteOpen(ctx, e.m.InviteID, e.m.Link)
 	if err != nil {
-		if ctx.Err() == nil {
-			m.logger.ErrorContext(ctx, "invitemail: checking the invitation failed", "err", err)
+		if ctx.Err() != nil {
+			// Stopped: Run ends it as interrupted.
+			return false
 		}
-		return ctx.Err() == nil
+		m.logger.ErrorContext(ctx, "invitemail: checking the invitation failed; the mail is not sent and stays queued", "err", err)
+		m.mu.Lock()
+		e.notBefore = capExpiry(e, m.now().Add(checkRetry))
+		m.mu.Unlock()
+		return false
 	}
 	if !ok {
 		m.finish(ctx, e, auth.InviteMailRevoked)
