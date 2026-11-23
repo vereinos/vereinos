@@ -109,11 +109,12 @@ func (s *Service) Editable(ctx context.Context, id string, sc access.Scope) (boo
 }
 
 // changeable checks, read in q (for a write its transaction), that sc
-// lets its holder change the member id: club-wide always. With a scope the member must be in it (else
-// ErrNotFound, as for a member that does not exist), only in it with every
-// membership, ended ones included (duty c), and without an account: its
-// name and address decide on invitation and sign-in, which stay
-// club-wide. Both refuse with the bare access.ErrForbidden.
+// lets its holder change the member id: club-wide always. With a scope
+// the member must be in it (else ErrNotFound, as for a member that does
+// not exist), only in it with every membership, ended ones included
+// (duty c), and without an account: its name and address decide on
+// invitation and sign-in, which stay club-wide. Both refuse with the bare
+// access.ErrForbidden.
 func (s *Service) changeable(ctx context.Context, q Querier, id string, sc access.Scope) error {
 	if sc.All {
 		return nil

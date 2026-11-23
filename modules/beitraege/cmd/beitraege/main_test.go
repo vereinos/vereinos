@@ -1,6 +1,13 @@
 package main
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"log/slog"
+	"time"
+
+	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -15,16 +22,33 @@ func TestConfigFromEnv(t *testing.T) {
 	env := map[string]string{
 		"VOS_CORE_URL": "http://core:8080/", "VOS_MODULE_URL": "https://beitraege-x.verein.example/",
 		"VOS_OIDC_ISSUER": "https://verein.example/", "VOS_OIDC_CLIENT_ID": "beitraege", "VOS_OIDC_CLIENT_SECRET_FILE": "/run/secret",
-		"BEITRAEGE_ADDR": ":9000",
+		"BEITRAEGE_ADDR": ":9000", "VOS_TIMEZONE": "Europe/Vienna",
 	}
 	c := configFromEnv(func(k string) string { return env[k] })
 	if c.coreURL != "http://core:8080" || c.moduleURL != "https://beitraege-x.verein.example" || c.issuer != "https://verein.example" ||
-		c.addr != ":9000" || c.dataDir != "/data" || c.moduleID != "beitraege" || c.version != "dev" || !c.signInConfigured() {
+		c.addr != ":9000" || c.dataDir != "/data" || c.moduleID != "beitraege" || c.version != "dev" || c.timezone != "Europe/Vienna" || !c.signInConfigured() {
 		t.Fatalf("%+v", c)
 	}
 	empty := configFromEnv(func(string) string { return "" })
-	if empty.addr != ":8080" || empty.signInConfigured() {
+	if empty.addr != ":8080" || empty.timezone != "Europe/Berlin" || empty.signInConfigured() {
 		t.Fatalf("defaults %+v", empty)
+	}
+}
+
+func TestLoadZone(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ok   bool
+	}{
+		{"Europe/Berlin", true},
+		{"UTC", true},
+		{"Europe/Vienna", true},
+		{"Local", false},
+		{"Mars/Olympus", false},
+	} {
+		if _, err := loadZone(tc.name); (err == nil) != tc.ok {
+			t.Errorf("%q: %v", tc.name, err)
+		}
 	}
 }
 
@@ -91,5 +115,49 @@ func TestImports(t *testing.T) {
 	}
 	if files < 10 {
 		t.Fatalf("only %d Go files found under %s", files, root)
+	}
+}
+
+type fakePurger struct {
+	results []store.Purged
+	err     error
+	calls   int
+}
+
+func (p *fakePurger) PurgeCharges(context.Context) (store.Purged, error) {
+	p.calls++
+	if p.err != nil {
+		return store.Purged{}, p.err
+	}
+	return p.results[min(p.calls, len(p.results))-1], nil
+}
+
+// TestPurgeCharges: the purge runs at once and at every tick, and logs
+// only numbers.
+func TestPurgeCharges(t *testing.T) {
+	var buf bytes.Buffer
+	log := slog.New(slog.NewJSONHandler(&buf, nil))
+	p := &fakePurger{results: []store.Purged{{}, {Keys: 2, Charges: 5, Payments: 3, Holds: 1}}}
+	ctx, cancel := context.WithCancel(context.Background())
+	tick := make(chan time.Time)
+	done := make(chan struct{})
+	go func() { purgeCharges(ctx, p, log, tick); close(done) }()
+	tick <- time.Now()
+	cancel()
+	<-done
+	if p.calls != 2 {
+		t.Fatalf("calls %d", p.calls)
+	}
+	out := buf.String()
+	if strings.Count(out, "charges purged") != 1 || !strings.Contains(out, `"keys":2,"charges":5,"payments":3,"holds":1`) {
+		t.Fatalf("log %s", out)
+	}
+	buf.Reset()
+	failing := &fakePurger{err: errors.New("store: purge charges: disk")}
+	ctx, cancel = context.WithCancel(context.Background())
+	cancel()
+	purgeCharges(ctx, failing, log, nil)
+	if failing.calls != 1 || strings.Contains(buf.String(), "failed") {
+		t.Fatalf("an error after the end is logged: %s", buf.String())
 	}
 }

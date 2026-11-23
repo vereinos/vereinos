@@ -63,8 +63,12 @@ type Payer struct {
 
 // Settings returns the saved settings or the defaults.
 func (s *Store) Settings(ctx context.Context) (Settings, error) {
+	return settings(ctx, s.db)
+}
+
+func settings(ctx context.Context, q querier) (Settings, error) {
 	var out Settings
-	err := s.db.QueryRowContext(ctx, `SELECT proration, lead_days, prenotice_days, mandate_prefix FROM settings WHERE id = 1`).
+	err := q.QueryRowContext(ctx, `SELECT proration, lead_days, prenotice_days, mandate_prefix FROM settings WHERE id = 1`).
 		Scan(&out.Proration, &out.LeadDays, &out.PrenoticeDays, &out.MandatePrefix)
 	if errors.Is(err, sql.ErrNoRows) {
 		return DefaultSettings, nil
@@ -92,7 +96,11 @@ func (s *Store) PutSettings(ctx context.Context, in Settings) error {
 
 // FeeRates returns every fee rate by fee type and start.
 func (s *Store) FeeRates(ctx context.Context) ([]FeeRate, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, fee_type_id, valid_from, amount_cents, period_kind, due_offset_days
+	return feeRates(ctx, s.db)
+}
+
+func feeRates(ctx context.Context, q querier) ([]FeeRate, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, fee_type_id, valid_from, amount_cents, period_kind, due_offset_days
 		FROM fee_rates ORDER BY fee_type_id, valid_from`)
 	if err != nil {
 		return nil, fmt.Errorf("store: fee rates: %w", err)
@@ -159,7 +167,11 @@ func (s *Store) DeleteFeeRate(ctx context.Context, id string) error {
 
 // Reductions returns every reduction by name.
 func (s *Store) Reductions(ctx context.Context) ([]Reduction, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, name, kind, value, needs_proof FROM reductions ORDER BY name, id`)
+	return reductions(ctx, s.db)
+}
+
+func reductions(ctx context.Context, q querier) ([]Reduction, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, name, kind, value, needs_proof FROM reductions ORDER BY name, id`)
 	if err != nil {
 		return nil, fmt.Errorf("store: reductions: %w", err)
 	}
@@ -235,7 +247,11 @@ func (s *Store) DeleteReduction(ctx context.Context, id string) error {
 // MemberReductions returns the reductions of member, of every member if
 // it is "", by member and start.
 func (s *Store) MemberReductions(ctx context.Context, member string) ([]MemberReduction, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, member, reduction_id, valid_from, valid_to, proof_checked_on
+	return memberReductions(ctx, s.db, member)
+}
+
+func memberReductions(ctx context.Context, q querier, member string) ([]MemberReduction, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, member, reduction_id, valid_from, valid_to, proof_checked_on
 		FROM member_reductions WHERE ? = '' OR member = ? ORDER BY member, valid_from, id`, member, member)
 	if err != nil {
 		return nil, fmt.Errorf("store: member reductions: %w", err)

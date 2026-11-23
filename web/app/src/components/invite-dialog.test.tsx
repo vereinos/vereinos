@@ -56,8 +56,8 @@ describe('InviteDialog', () => {
   });
 
   it.each([
-    { lang: 'de' as const, text: 'Die E-Mail-Adresse hat zuletzt eine Abteilungsleitung eingetragen. Prüfe sie, bevor du den Link schickst.' },
-    { lang: 'en' as const, text: 'A department leader entered this email address last. Check it before you send the link.' },
+    { lang: 'de' as const, text: 'Die E-Mail-Adresse hat zuletzt eine Abteilungsleitung eingetragen. Du findest sie in den Angaben des Mitglieds. Prüfe sie, bevor du den Link schickst.' },
+    { lang: 'en' as const, text: 'A department leader entered this email address last. You find it in the member’s details. Check it before you send the link.' },
   ])('asks to check an address a department leader set, with the switch off ($lang)', async ({ lang, text }) => {
     const onCreate = vi.fn();
     await render({ step: 'ask', addressFromScope: true }, { lang, onCreate });

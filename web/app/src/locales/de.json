@@ -441,7 +441,8 @@
     "new": {
       "title": "Mitglied anlegen",
       "submit": "Anlegen",
-      "scopeIntro": "Neue Mitglieder legst du in einer deiner Abteilungen an."
+      "scopeIntro": "Neue Mitglieder legst du in einer deiner Abteilungen an.",
+      "noDepartment": "Für deinen Bereich gibt es gerade keine Abteilung zur Auswahl."
     },
     "edit": {
       "title": "Mitglied bearbeiten",
@@ -578,7 +579,7 @@
     "inviteDialog": {
       "title": "Einladungslink",
       "intro": "Mit diesem Link legt das Mitglied sein Konto an. Er ist 7 Tage gültig und funktioniert nur einmal.",
-      "addressFromScope": "Die E-Mail-Adresse hat zuletzt eine Abteilungsleitung eingetragen. Prüfe sie, bevor du den Link schickst.",
+      "addressFromScope": "Die E-Mail-Adresse hat zuletzt eine Abteilungsleitung eingetragen. Du findest sie in den Angaben des Mitglieds. Prüfe sie, bevor du den Link schickst.",
       "once": "Der Link wird nur jetzt angezeigt. Gib ihn nur der Person selbst.",
       "linkLabel": "Link",
       "copy": "Link kopieren",
@@ -794,7 +795,8 @@
       "scopeDepartment": "Nur für eine Abteilung (mit Unterabteilungen)",
       "department": "Abteilung",
       "departmentChoose": "Abteilung wählen",
-      "departmentHint": "Gilt auch für alle Unterabteilungen. Die Person sieht dann nur die Mitglieder dieser Abteilungen, oben unter „Apps“ → „Verwaltung“ → „Mitglieder“.",
+      "departmentHint": "Gilt auch für alle Unterabteilungen.",
+      "departmentWay": "Die Mitglieder findet die Person oben unter „Apps“ → „Verwaltung“ → „Mitglieder“.",
       "scopeWrite": "Mit „Mitglieder ändern“ legt die Person Mitglieder ihrer Abteilungen an und ändert sie, aber keine Mitglieder mit Konto oder mit weiterer Abteilung.",
       "departmentRequired": "Bitte wähle eine Abteilung.",
       "scopeHelp": "Was eine Rolle für eine Abteilung darf"

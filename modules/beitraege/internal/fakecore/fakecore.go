@@ -1,7 +1,8 @@
 // Package fakecore is a stand-in for the VereinOS core in tests of the
 // module Beiträge: an httptest server with its own ES256 keys
 // (sdk/vosauth/vosauthtest) that serves the JWKS, the token endpoint, the
-// departments with their fee types and the member register, and signs ID
+// departments with their fee types, the member register and the
+// memberships, and signs ID
 // and call tokens like the core does.
 // Only tests import it; sdk/vosauth/vosauthtest/guard_test.go keeps it
 // out of every program.
@@ -46,8 +47,10 @@ type Core struct {
 	feeTypes []string
 	members  []string
 	// pageSize of the register.
-	pageSize int
-	// status, if set, is the answer of departments and register.
+	pageSize    int
+	memberships []Membership
+	// status, if set, is the answer of departments, register and
+	// memberships.
 	status int
 	// fetches counts the requests per path; ifNoneMatch collects the
 	// If-None-Match sent.
@@ -70,6 +73,7 @@ func New(t testing.TB, issuer, moduleID, secret string) *Core {
 	mux.HandleFunc("POST /oidc/token", c.token)
 	mux.HandleFunc("GET /api/v1/module/departments", c.departments)
 	mux.HandleFunc("GET /api/v1/module/register", c.register)
+	mux.HandleFunc("GET /api/v1/module/memberships", c.membershipsPage)
 	c.Server = httptest.NewServer(mux)
 	t.Cleanup(c.Server.Close)
 	return c
@@ -96,7 +100,25 @@ func (c *Core) SetMembers(pageSize int, pseudonyms ...string) {
 	c.members, c.pageSize = pseudonyms, pageSize
 }
 
-// SetStatus makes departments and register answer status; 0 is normal.
+// Membership is an entry of vos-memberships.v1.
+type Membership struct {
+	Member       string  `json:"member"`
+	DepartmentID string  `json:"department_id"`
+	FeeTypeID    *string `json:"fee_type_id"`
+	StartedOn    string  `json:"started_on"`
+	EndedOn      *string `json:"ended_on"`
+}
+
+// SetMemberships sets the memberships, served pageSize per page like
+// the register.
+func (c *Core) SetMemberships(ms ...Membership) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.memberships = ms
+}
+
+// SetStatus makes departments, register and memberships answer status; 0
+// is normal.
 func (c *Core) SetStatus(status int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -233,14 +255,9 @@ func (c *Core) register(w http.ResponseWriter, r *http.Request) {
 	if !c.begin(w, r) {
 		return
 	}
-	start := 0
-	if cur := r.URL.Query().Get("cursor"); cur != "" {
-		n, err := strconv.Atoi(cur)
-		if err != nil || n < 0 {
-			writeJSON(w, http.StatusBadRequest, "", map[string]string{"error": "invalid_request"})
-			return
-		}
-		start = n
+	start, ok := cursorStart(w, r)
+	if !ok {
+		return
 	}
 	c.mu.Lock()
 	all, size := c.members, c.pageSize
@@ -257,6 +274,42 @@ func (c *Core) register(w http.ResponseWriter, r *http.Request) {
 		next = &n
 	}
 	answer(w, r, map[string]any{"members": entries, "next": next})
+}
+
+// cursorStart reads the cursor, the index of the first entry of a page.
+func cursorStart(w http.ResponseWriter, r *http.Request) (int, bool) {
+	cur := r.URL.Query().Get("cursor")
+	if cur == "" {
+		return 0, true
+	}
+	n, err := strconv.Atoi(cur)
+	if err != nil || n < 0 {
+		writeJSON(w, http.StatusBadRequest, "", map[string]string{"error": "invalid_request"})
+		return 0, false
+	}
+	return n, true
+}
+
+// membershipsPage serves the memberships pageSize per page.
+func (c *Core) membershipsPage(w http.ResponseWriter, r *http.Request) {
+	if !c.begin(w, r) {
+		return
+	}
+	start, ok := cursorStart(w, r)
+	if !ok {
+		return
+	}
+	c.mu.Lock()
+	all, size := c.memberships, c.pageSize
+	c.mu.Unlock()
+	end := min(start+size, len(all))
+	start = min(start, end)
+	var next *string
+	if end < len(all) {
+		n := strconv.Itoa(end)
+		next = &n
+	}
+	answer(w, r, map[string]any{"memberships": append([]Membership{}, all[start:end]...), "next": next})
 }
 
 // answer writes v with a strong ETag of its bytes, or 304 for a matching

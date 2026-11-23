@@ -12,7 +12,7 @@ Die Seite zeigt die Abteilungen als Baum, je mit ihren Beitragsarten und der Zah
 
 ## Mitglieder eintragen {#mitglieder}
 
-Auf der Seite eines Mitglieds steht der Abschnitt **Abteilungen**. Dort fügst du eine Abteilung mit Beitragsart und Beginn hinzu. Bei „Neues Mitglied“ kannst du die Abteilung gleich mit auswählen; sie gilt dann ab dem Eintrittsdatum.
+Auf der Seite eines Mitglieds steht der Abschnitt **Abteilungen**. Dort fügst du eine Abteilung mit Beitragsart und Beginn hinzu. Bei „Mitglied anlegen“ kannst du die Abteilung gleich mit auswählen; sie gilt dann ab dem Eintrittsdatum.
 - **Beitragsart wechseln:** Die bisherige Zugehörigkeit endet am Vortag, ab dem gewählten Tag gilt die neue. Beides bleibt als Nachweis erhalten.
 - **Beenden:** wenn jemand die Abteilung verlässt.
 - **Korrigieren:** nur für Tippfehler, etwa einen falschen Beginn.
@@ -23,7 +23,7 @@ Tritt ein Mitglied aus dem Verein aus, enden seine Zugehörigkeiten am Austritts
 ## Als Abteilungsleitung {#abteilungsleitung}
 
 Hast du eine Rolle mit „Mitglieder ändern“ nur für eine Abteilung (siehe [Rolle nur für eine Abteilung](/hilfe/rollen#abteilung)), pflegst du die Mitglieder deiner Abteilungen selbst:
-- **Neues Mitglied:** Unter **Mitglieder → Mitglied anlegen** wählst du gleich nach dem Namen eine deiner Abteilungen; sie ist Pflicht. Hast du nur eine, ist sie schon gewählt. Die Mitgliedsnummer trägst du selbst ein, einen Vorschlag gibt es hier nicht.
+- **Mitglieder anlegen:** Unter **Mitglieder → Mitglied anlegen** wählst du gleich nach dem Namen eine deiner Abteilungen; sie ist Pflicht. Hast du nur eine, ist sie schon gewählt. Die Mitgliedsnummer trägst du selbst ein, einen Vorschlag gibt es hier nicht.
 - **Mitglied ändern:** Name, Eintrittsdatum und die übrigen Angaben änderst du auf der Seite des Mitglieds, ebenso seine Zugehörigkeiten zu deinen Abteilungen.
 
 Nicht für dich gedacht sind Austritt, Gruppen, Zugang und Einladung, Zustellung, Auskunft, Löschen, Import und Export: Das macht, wer das Recht für den ganzen Verein hat.

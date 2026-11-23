@@ -33,6 +33,8 @@ func TestPauseAndResume(t *testing.T) {
 	f.join(t1, tennis)
 	f.join(t2, tennis)
 	first := f.create(everyone, Target{TargetDepartment, c.top})
+	// Runs created in the same second are ordered by their random IDs.
+	f.clock.advance(time.Second)
 	second := f.create(everyone, Target{TargetDepartment, tennis})
 
 	// One mail of the first run, then pause it.

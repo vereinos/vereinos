@@ -1,5 +1,6 @@
 // Command beitraege is the membership fee module of VereinOS: fee rates,
-// reductions and payers of the members, signed in over the core.
+// reductions, payers, charges and payments of the members, signed in over
+// the core.
 package main
 
 import (
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	_ "time/tzdata"
 
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/api"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/coredir"
@@ -29,6 +31,8 @@ type config struct {
 	coreURL, moduleURL           string
 	issuer, clientID, secretFile string
 	addr, dataDir                string
+	// timezone is the IANA name of the time zone of the club.
+	timezone string
 }
 
 func configFromEnv(getenv func(string) string) config {
@@ -48,7 +52,21 @@ func configFromEnv(getenv func(string) string) config {
 		secretFile: getenv("VOS_OIDC_CLIENT_SECRET_FILE"),
 		addr:       or("BEITRAEGE_ADDR", ":8080"),
 		dataDir:    or("BEITRAEGE_DATA", "/data"),
+		timezone:   or("VOS_TIMEZONE", store.DefaultZone),
 	}
+}
+
+// loadZone loads the time zone of the club. There is no fallback to UTC;
+// "Local" is refused because it depends on the host.
+func loadZone(name string) (*time.Location, error) {
+	if name == "Local" {
+		return nil, fmt.Errorf("beitraege: VOS_TIMEZONE %q: not an IANA time zone", name)
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return nil, fmt.Errorf("beitraege: VOS_TIMEZONE %q: %w", name, err)
+	}
+	return loc, nil
 }
 
 // signInConfigured reports whether everything for the sign-in is there.
@@ -88,6 +106,33 @@ func coreClient() *http.Client {
 	}
 }
 
+// purgeEvery is how often charges past their retention are purged.
+const purgeEvery = 24 * time.Hour
+
+// purger deletes charges and payments past retain_until (*store.Store).
+type purger interface {
+	PurgeCharges(ctx context.Context) (store.Purged, error)
+}
+
+// purgeCharges purges at once and at every tick until ctx ends. Only the
+// numbers go to the log.
+func purgeCharges(ctx context.Context, p purger, log *slog.Logger, tick <-chan time.Time) {
+	for {
+		n, err := p.PurgeCharges(ctx)
+		switch {
+		case err != nil && ctx.Err() == nil:
+			log.Error("beitraege: purging charges failed", "err", err)
+		case n.Keys > 0 || n.Holds > 0:
+			log.Info("beitraege: charges purged", "keys", n.Keys, "charges", n.Charges, "payments", n.Payments, "holds", n.Holds)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick:
+		}
+	}
+}
+
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	slog.SetDefault(log)
@@ -102,7 +147,11 @@ func run(log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
 
-	st, err := store.Open(ctx, filepath.Join(cfg.dataDir, "beitraege.db"), store.Options{})
+	loc, err := loadZone(cfg.timezone)
+	if err != nil {
+		return err
+	}
+	st, err := store.Open(ctx, filepath.Join(cfg.dataDir, "beitraege.db"), store.Options{Location: loc})
 	if err != nil {
 		return err
 	}
@@ -148,7 +197,10 @@ func run(log *slog.Logger) error {
 	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
-	log.Info("beitraege: listening", "addr", ln.Addr().String(), "version", cfg.version)
+	tick := time.NewTicker(purgeEvery)
+	defer tick.Stop()
+	go purgeCharges(ctx, st, log, tick.C)
+	log.Info("beitraege: listening", "addr", ln.Addr().String(), "version", cfg.version, "zone", loc.String())
 
 	select {
 	case err := <-errc:

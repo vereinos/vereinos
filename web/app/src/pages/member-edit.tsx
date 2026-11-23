@@ -314,6 +314,9 @@ function MemberReadOnly({
   ];
   return (
     <section aria-label={t('members.scope.details')} className="rounded-large bg-surface-container-low p-4" data-member-read-only="">
+      <p role="note" className="mb-3 rounded-medium bg-secondary-container p-3 text-body-medium text-on-secondary-container">
+        {t(writeScoped ? 'members.scope.notEditable' : 'members.scope.readOnly')}
+      </p>
       <dl className="flex flex-col gap-3">
         {rows.map(([label, value]) => (
           <div key={label} className="flex flex-col">
@@ -322,10 +325,7 @@ function MemberReadOnly({
           </div>
         ))}
       </dl>
-      <p className="mt-3 text-body-small text-on-surface-variant">
-        {t(writeScoped ? 'members.scope.notEditable' : 'members.scope.readOnly')}
-      </p>
-      <div className="mt-2">
+      <div className="mt-3">
         <HelpLink href={helpHref('abteilungen', 'abteilungsleitung')}>{t('members.scope.help')}</HelpLink>
       </div>
     </section>

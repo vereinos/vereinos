@@ -93,12 +93,13 @@ type Rights interface {
 	access.ModuleViewer
 }
 
-// Scoper tells where an account holds a right (roles.Service). If Rights
-// also implements it, the tile "Verwaltung" appears for a right of
-// access.ScopedAdminRights held only for some departments.
-type Scoper interface {
-	Scope(ctx context.Context, principalID string, right access.Right) (access.Scope, error)
-}
+// Limits of the memory of the scoped administration check (Handler.admin).
+// A right taken away keeps the tile at most ScopeCacheTTL longer; the tile
+// only shows the way, every page checks its own right.
+const (
+	ScopeCacheTTL = 30 * time.Second
+	ScopeCacheMax = 1000
+)
 
 // Options configures NewHandler.
 type Options struct {
@@ -107,7 +108,8 @@ type Options struct {
 	// AdminURL is where the administration area of the core opens
 	// (<public_url>/verwaltung). The answer carries it as admin.url for
 	// accounts that hold at least one of access.AdminRights, or one of
-	// access.ScopedAdminRights for some department (Scoper); empty leaves
+	// access.ScopedAdminRights for some department (Rights is an
+	// access.Scoper); empty leaves
 	// the field out for everyone.
 	AdminURL string
 	// Modules are the modules of the app grid, unless Current is set:
@@ -121,6 +123,8 @@ type Options struct {
 	Logger     *slog.Logger
 	// CounterTimeout replaces the package default; tests shorten it.
 	CounterTimeout time.Duration
+	// Now replaces time.Now; tests move the clock.
+	Now func() time.Time
 }
 
 // Handler answers GET /api/v1/topbar. Register counters before serving.
@@ -136,6 +140,17 @@ type Handler struct {
 
 	mu       sync.RWMutex
 	counters []keyedCounter
+
+	now     func() time.Time
+	scopeMu sync.Mutex
+	// scoped remembers per account whether it holds one of
+	// access.ScopedAdminRights for some department, and since when.
+	scoped map[string]scopedEntry
+}
+
+type scopedEntry struct {
+	tile bool
+	at   time.Time
 }
 
 // keyedCounter keeps the key Register checked, so Key is called only once.
@@ -158,6 +173,10 @@ func NewHandler(opts Options) (*Handler, error) {
 		coreURL: core,
 		id:      opts.Identifier, accounts: opts.Accounts, rights: opts.Rights,
 		log: opts.Logger, timeout: opts.CounterTimeout,
+		now: opts.Now, scoped: map[string]scopedEntry{},
+	}
+	if h.now == nil {
+		h.now = time.Now
 	}
 	if h.log == nil {
 		h.log = slog.Default()
@@ -423,23 +442,54 @@ func (h *Handler) admin(ctx context.Context, accountID string) (*AdminEntry, err
 			return &AdminEntry{URL: h.adminURL}, nil
 		}
 	}
-	sc, ok := h.rights.(Scoper)
-	if !ok {
-		return nil, nil
+	if h.scopedTile(ctx, accountID) {
+		return &AdminEntry{URL: h.adminURL}, nil
 	}
+	return nil, nil
+}
+
+// scopedTile reports whether accountID holds one of
+// access.ScopedAdminRights for at least one department. The answer is
+// kept ScopeCacheTTL per account; a failure is not kept and counts as no
+// (fail closed: the tile stays away, the rest of the bar still answers).
+func (h *Handler) scopedTile(ctx context.Context, accountID string) bool {
+	sc, ok := h.rights.(access.Scoper)
+	if !ok {
+		return false
+	}
+	now := h.now()
+	h.scopeMu.Lock()
+	e, ok := h.scoped[accountID]
+	h.scopeMu.Unlock()
+	if ok && now.Sub(e.at) < ScopeCacheTTL {
+		return e.tile
+	}
+	tile := false
 	for _, right := range access.ScopedAdminRights() {
 		scope, err := sc.Scope(ctx, accountID, right)
 		if err != nil {
-			// Fail closed: without the scope the tile stays away, the
-			// rest of the bar still answers.
 			h.log.WarnContext(ctx, "topbar: scope of an administration right", "err", err)
-			return nil, nil
+			return false
 		}
 		if !scope.Empty() {
-			return &AdminEntry{URL: h.adminURL}, nil
+			tile = true
+			break
 		}
 	}
-	return nil, nil
+	h.scopeMu.Lock()
+	defer h.scopeMu.Unlock()
+	if _, ok := h.scoped[accountID]; !ok && len(h.scoped) >= ScopeCacheMax {
+		for id, old := range h.scoped {
+			if now.Sub(old.at) >= ScopeCacheTTL {
+				delete(h.scoped, id)
+			}
+		}
+		if len(h.scoped) >= ScopeCacheMax {
+			clear(h.scoped)
+		}
+	}
+	h.scoped[accountID] = scopedEntry{tile: tile, at: now}
+	return tile
 }
 
 type counted struct {

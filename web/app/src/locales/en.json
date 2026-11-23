@@ -441,7 +441,8 @@
     "new": {
       "title": "Add member",
       "submit": "Add",
-      "scopeIntro": "You add new members in one of your departments."
+      "scopeIntro": "You add new members in one of your departments.",
+      "noDepartment": "There is no department to choose for your area right now."
     },
     "edit": {
       "title": "Edit member",
@@ -578,7 +579,7 @@
     "inviteDialog": {
       "title": "Invitation link",
       "intro": "With this link, the member creates their account. It is valid for 7 days and works only once.",
-      "addressFromScope": "A department leader entered this email address last. Check it before you send the link.",
+      "addressFromScope": "A department leader entered this email address last. You find it in the member’s details. Check it before you send the link.",
       "once": "The link is shown only now. Give it only to the person themselves.",
       "linkLabel": "Link",
       "copy": "Copy link",
@@ -794,7 +795,8 @@
       "scopeDepartment": "Only for one department (with sub-departments)",
       "department": "Department",
       "departmentChoose": "Choose a department",
-      "departmentHint": "Also applies to all sub-departments. The person then sees only the members of these departments, at the top under “Apps” → “Administration” → “Members”.",
+      "departmentHint": "Also applies to all sub-departments.",
+      "departmentWay": "The person finds the members at the top under “Apps” → “Administration” → “Members”.",
       "scopeWrite": "With “Edit members” the person adds and edits members of their departments, but not members with an account or with another department.",
       "departmentRequired": "Please choose a department.",
       "scopeHelp": "What a role for one department allows"

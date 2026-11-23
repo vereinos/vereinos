@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -33,9 +34,14 @@ func (e *env) family() *http.Cookie {
 	return kasse
 }
 
+// TestConformance: Anna has charges and a payment, so her erasure keeps
+// them and holds her.
 func TestConformance(t *testing.T) {
 	e := newEnv(t)
-	e.family()
+	kasse := e.family()
+	e.core.SetMemberships(membership(anna, "dep-1", feeA, "2020-01-01"))
+	e.run(kasse, "2027")
+	e.pay(kasse, e.current(kasse, anna, "2027").ID, 100)
 	call := func(method, target string) *http.Response {
 		return e.vosCall(method, target).Result()
 	}
@@ -49,6 +55,7 @@ func TestConformance(t *testing.T) {
 	conformtest.Run(t, call, conformtest.Options{
 		ModuleID: moduleID, Subject: "sub-kasse", UnknownSubject: "never-seen",
 		MemberSubject: anna, UnknownMemberSubject: stranger,
+		RetainedData:     map[string][]string{"charges": {"charges"}, "payments": {"payments"}, "member_holds": {"held_since"}},
 		RequireRecordsV2: true, Raw: raw, Issuer: issuer, Kid: e.core.Key().Kid,
 	})
 }
@@ -174,17 +181,26 @@ func TestVosErrors(t *testing.T) {
 	}
 }
 
-// TestLogs: writing, export and erasure leave no pseudonym, subject,
-// amount or name of a reduction in the log.
+// TestLogs: writing, charge runs, cancellations, payments, export and
+// erasure leave no pseudonym, subject, amount, period or name of a
+// reduction in the log.
 func TestLogs(t *testing.T) {
 	e := newEnv(t)
 	kasse := e.family()
 	wantError(t, e.do(kasse, "PUT", "/api/payers/"+dora, map[string]any{"method": "DEBIT", "payer_member": ben}), http.StatusConflict, "payer_chain")
+	e.core.SetMemberships(membership(anna, "dep-1", feeA, "2020-01-01"), membership(dora, "dep-1", feeA, "2020-01-01"))
+	e.run(kasse, "2027")
+	d := e.current(kasse, dora, "2027")
+	mustStatus(t, e.do(kasse, "POST", "/api/payments", map[string]any{"charge_id": d.ID, "amount_cents": 4321, "paid_on": "2027-02-01", "method": "CASH", "note": "Quittung"}), http.StatusCreated)
+	mustStatus(t, e.do(kasse, "POST", "/api/charges/"+d.ID+"/cancel", map[string]any{}), http.StatusCreated)
+	wantError(t, e.do(kasse, "POST", "/api/charges/"+d.ID+"/cancel", map[string]any{}), http.StatusConflict, "already_cancelled")
+	mustStatus(t, e.do(kasse, "POST", "/api/refunds", map[string]any{"charge_id": d.ID, "amount_cents": 4321, "paid_on": "2027-03-01"}), http.StatusCreated)
 	for _, m := range []string{anna, ben} {
 		mustStatus(t, e.vosCall("GET", "/vos/export?subject="+m+"&subject_kind=member"), http.StatusOK)
 	}
 	mustStatus(t, e.vosCall("GET", "/vos/export?subject=sub-kasse"), http.StatusOK)
 	mustStatus(t, e.vosCall("POST", "/vos/erase?subject="+anna+"&subject_kind=member"), http.StatusOK)
+	mustStatus(t, e.vosCall("POST", "/vos/erase?subject="+dora+"&subject_kind=member"), http.StatusOK)
 	mustStatus(t, e.vosCall("POST", "/vos/erase?subject=sub-kasse"), http.StatusOK)
 	// The core fails: the warning names the route, no member.
 	down := newEnv(t)
@@ -195,10 +211,12 @@ func TestLogs(t *testing.T) {
 	if !strings.Contains(logs, `"msg":"core unavailable"`) {
 		t.Fatalf("no warning for the core:\n%s", logs)
 	}
-	if !strings.Contains(logs, `"route":"/api/payers/{member}"`) || !strings.Contains(logs, `"msg":"erased"`) {
+	if !strings.Contains(logs, `"route":"/api/payers/{member}"`) || !strings.Contains(logs, `"msg":"erased"`) ||
+		!strings.Contains(logs, `"msg":"charges created"`) || !strings.Contains(logs, `"route":"/api/charges/{id}/cancel"`) {
 		t.Fatalf("expected lines missing:\n%s", logs)
 	}
-	for _, secret := range []string{anna, ben, cleo, dora, "sub-kasse", "98765", "54321", "Familienrabatt", "Kassenwartin"} {
+	for _, secret := range []string{anna, ben, cleo, dora, "sub-kasse", "98765", "54321", "4321", "Familienrabatt", "Kassenwartin", "Quittung",
+		`"2027"`, d.ID, "period", "amount"} {
 		if strings.Contains(logs, secret) {
 			t.Errorf("log holds %q", secret)
 		}
@@ -230,6 +248,16 @@ func TestRecordsDocumented(t *testing.T) {
 		if !strings.Contains(string(text), "`"+r.ID+"`") {
 			t.Errorf("docs/datenschutz/beitraege.md does not name `%s`", r.ID)
 		}
+	}
+	// The retention of receipts is stated once, with the years of
+	// store.RetainYears, and the questions for the maintainer.
+	for _, want := range []string{"## Prüfpunkt R6", fmt.Sprintf("**%d Jahre**", store.RetainYears)} {
+		if !strings.Contains(string(text), want) {
+			t.Errorf("docs/datenschutz/beitraege.md lacks %q", want)
+		}
+	}
+	if !strings.Contains(w.Body.String(), fmt.Sprintf("%d Jahre nach", store.RetainYears)) || !strings.Contains(w.Body.String(), fmt.Sprintf("%d years after", store.RetainYears)) {
+		t.Error("/vos/records does not state the years of store.RetainYears")
 	}
 }
 

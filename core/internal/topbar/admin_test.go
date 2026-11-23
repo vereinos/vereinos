@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 )
@@ -295,4 +296,92 @@ func checkSchema(schema, v any, at string) error {
 		return fmt.Errorf("%s: %v is not %v", at, v, c)
 	}
 	return nil
+}
+
+// countingScoper counts the calls of Scope and fails while fail is set.
+type countingScoper struct {
+	fakeRights
+	calls int
+	fail  bool
+}
+
+func (c *countingScoper) Scope(_ context.Context, id string, r access.Right) (access.Scope, error) {
+	c.calls++
+	if c.fail {
+		return access.Scope{}, errors.New("db gone")
+	}
+	if r == access.MembersRead {
+		return access.Scope{Departments: []string{"d-fussball"}}, nil
+	}
+	return access.Scope{}, nil
+}
+
+func TestAdminEntryScopeCache(t *testing.T) {
+	now := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
+	sc := &countingScoper{fakeRights: fakeRights{}}
+	h, err := NewHandler(Options{
+		CoreURL: coreURL, AdminURL: adminURL, Modules: testModules(), Identifier: fakeIdentifier{},
+		Accounts: fakeAccounts{"klaus": "Klaus"}, Rights: sc, Logger: slog.New(slog.DiscardHandler),
+		Now: func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tile := func() bool {
+		t.Helper()
+		e, err := h.admin(context.Background(), "klaus")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return e != nil
+	}
+	steps := []struct {
+		name      string
+		advance   time.Duration
+		fail      bool
+		wantTile  bool
+		wantCalls int
+	}{
+		{"first call asks", 0, false, true, 1},
+		{"within 30 s from memory", ScopeCacheTTL - time.Second, false, true, 1},
+		{"after 30 s asks again", time.Second, false, true, 2},
+		{"a failure is no tile", ScopeCacheTTL, true, false, 3},
+		{"and is not kept", 0, false, true, 4},
+	}
+	for _, s := range steps {
+		now = now.Add(s.advance)
+		sc.fail = s.fail
+		if got := tile(); got != s.wantTile || sc.calls != s.wantCalls {
+			t.Fatalf("%s: tile %v, calls %d; want %v, %d", s.name, got, sc.calls, s.wantTile, s.wantCalls)
+		}
+	}
+}
+
+func TestAdminEntryScopeCacheBounded(t *testing.T) {
+	now := time.Date(2026, 11, 23, 10, 0, 0, 0, time.UTC)
+	sc := &countingScoper{fakeRights: fakeRights{}}
+	h, err := NewHandler(Options{
+		CoreURL: coreURL, AdminURL: adminURL, Identifier: fakeIdentifier{}, Accounts: fakeAccounts{},
+		Rights: sc, Logger: slog.New(slog.DiscardHandler), Now: func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range ScopeCacheMax + 500 {
+		if i == ScopeCacheMax/2 {
+			// The older half expires: making room drops those first.
+			now = now.Add(ScopeCacheTTL)
+		}
+		if _, err := h.admin(context.Background(), fmt.Sprintf("acc-%d", i)); err != nil {
+			t.Fatal(err)
+		}
+		if n := len(h.scoped); n > ScopeCacheMax {
+			t.Fatalf("after %d accounts the memory holds %d", i+1, n)
+		}
+	}
+	// The newest account is still remembered.
+	calls := sc.calls
+	if _, err := h.admin(context.Background(), fmt.Sprintf("acc-%d", ScopeCacheMax+499)); err != nil || sc.calls != calls {
+		t.Fatalf("newest account asked again: %v, calls %d → %d", err, calls, sc.calls)
+	}
 }
