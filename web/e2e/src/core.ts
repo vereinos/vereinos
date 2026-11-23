@@ -1,4 +1,5 @@
-import { chmodSync, mkdirSync, readFileSync, renameSync, rmdirSync, statSync, writeFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { chmodSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { CDPSession, Page } from '@playwright/test';
 
@@ -169,31 +170,115 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /**
  * Runs fn while holding the lock name, shared by all workers of the run
- * (processes in the same runner container): a directory that only one of
- * them can create. A lock older than a minute belongs to a worker that
- * died and is broken.
+ * (processes in the same runner container, CORE_DIR): see lockIn.
  */
 export async function withLock<T>(name: string, fn: () => Promise<T>): Promise<T> {
-  mkdirSync(CORE_DIR, { recursive: true, mode: 0o700 });
-  const dir = path.join(CORE_DIR, `${name}.lock`);
-  for (;;) {
-    try {
-      mkdirSync(dir);
-      break;
-    } catch {
-      try {
-        if (Date.now() - statSync(dir).mtimeMs > 60_000) rmdirSync(dir);
-      } catch {
-        // Released in between.
-      }
-      await sleep(100);
-    }
+  return lockIn(CORE_DIR, name, fn);
+}
+
+/** How long a lock may lack its owner file before it counts as left by a dead worker. */
+export const NO_OWNER_MS = 5_000;
+
+/**
+ * Runs fn while holding the lock name in dir: a directory only one process
+ * can create, with the file owner ("<pid> <token>"). The lock is broken
+ * only when its holder is gone (the process no longer exists, or the owner
+ * file is still missing NO_OWNER_MS after the directory was made), never
+ * for its age: a turn of a phone project takes its time. Breaking happens
+ * under a second lock (<name>.lock.break) and removes the directory by
+ * rename first, so two waiters never both break, and none breaks a lock
+ * taken in between. On release the directory is only removed while the
+ * owner file still holds this call's token.
+ */
+export async function lockIn<T>(dir: string, name: string, fn: () => Promise<T>): Promise<T> {
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const lock = path.join(dir, `${name}.lock`);
+  const token = `${process.pid} ${randomUUID()}`;
+  while (!tryLock(lock, token)) {
+    breakIfLeft(lock);
+    await sleep(100);
   }
   try {
     return await fn();
   } finally {
-    rmdirSync(dir);
+    if (ownerOf(lock) === token) remove(lock);
   }
+}
+
+// mkdir and writing the owner are synchronous, without a turn of the event
+// loop between them: only a killed process leaves a lock without owner.
+function tryLock(lock: string, token: string): boolean {
+  try {
+    mkdirSync(lock);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'EEXIST') return false;
+    throw e;
+  }
+  const tmp = path.join(lock, 'owner.new');
+  writeFileSync(tmp, token);
+  renameSync(tmp, path.join(lock, 'owner'));
+  return true;
+}
+
+function ownerOf(lock: string): string | undefined {
+  try {
+    return readFileSync(path.join(lock, 'owner'), 'utf8');
+  } catch {
+    return undefined;
+  }
+}
+
+function breakIfLeft(lock: string): void {
+  const breaker = `${lock}.break`;
+  try {
+    mkdirSync(breaker);
+  } catch {
+    // Another waiter is breaking; its check is synchronous, so a breaker
+    // lock older than NO_OWNER_MS was left by a killed process.
+    try {
+      if (Date.now() - statSync(breaker).mtimeMs > NO_OWNER_MS) rmdirSync(breaker);
+    } catch {
+      // Released in between.
+    }
+    return;
+  }
+  try {
+    if (left(lock)) remove(lock);
+  } finally {
+    rmSync(breaker, { recursive: true, force: true });
+  }
+}
+
+/** Whether the lock was left by a holder that is gone. */
+function left(lock: string): boolean {
+  let made: number;
+  try {
+    made = statSync(lock).mtimeMs;
+  } catch {
+    return false;
+  }
+  const pid = Number((ownerOf(lock) ?? '').split(' ')[0]);
+  if (!Number.isInteger(pid) || pid <= 0) return Date.now() - made > NO_OWNER_MS;
+  return !alive(pid);
+}
+
+function alive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
+  }
+}
+
+function remove(lock: string): void {
+  const gone = `${lock}.gone-${randomUUID()}`;
+  try {
+    renameSync(lock, gone);
+  } catch {
+    return;
+  }
+  rmSync(gone, { recursive: true, force: true });
 }
 
 /**

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/coredir"
+	"codeberg.org/oerm/vereinos/modules/beitraege/internal/printout"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/session"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/webui"
@@ -142,7 +143,7 @@ func New(cfg Config) http.Handler {
 		s.log = slog.New(slog.DiscardHandler)
 	}
 	if s.UI == nil {
-		s.UI = webui.Handler(webui.CSP(origin(s.CorePublicURL)))
+		s.UI = webui.Handler(uiCSP(s.CorePublicURL))
 	}
 	mux := http.NewServeMux()
 	// The shell, its assets and the app routes; the paths of the server
@@ -240,6 +241,13 @@ func (s *server) routes() []route {
 		{"POST /api/collections/{id}/state", RightCollect, s.collectionState},
 		{"POST /api/collections/restore-ack", RightCollect, s.restoreAck},
 	}
+}
+
+// uiCSP is the policy of the UI at the public address of the core: the
+// pages to print open there as blob: URL and keep it, so their one style
+// is allowed by its hash.
+func uiCSP(corePublicURL string) string {
+	return webui.CSP(origin(corePublicURL), printout.StyleSource)
 }
 
 // origin is scheme://host of a URL, or "" when there is none.

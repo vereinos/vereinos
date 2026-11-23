@@ -23,6 +23,14 @@ import type {
   SetupState,
   Creditor,
   CreditorInput,
+  Collection,
+  CollectionPreview,
+  Mandate,
+  MandateChange,
+  NewMandate,
+  Prenotice,
+  PrintLang,
+  RestoreStatus,
 } from '@/types';
 import { signIn } from './session';
 
@@ -35,29 +43,34 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly code?: string,
+    /** The reference of the mandate that has the IBAN already (409 iban_exists). */
+    readonly reference?: string,
   ) {
     super(`HTTP ${status}${code ? ` ${code}` : ''}`);
   }
 }
 
-async function errorCode(resp: Response): Promise<string | undefined> {
-  if (!(resp.headers.get('Content-Type') ?? '').includes('json')) return undefined;
+async function failure(resp: Response): Promise<ApiError> {
+  if (!(resp.headers.get('Content-Type') ?? '').includes('json')) return new ApiError(resp.status);
   try {
-    const body = (await resp.json()) as { error?: unknown };
-    return typeof body.error === 'string' ? body.error : undefined;
+    const body = (await resp.json()) as { error?: unknown; reference?: unknown };
+    return new ApiError(
+      resp.status,
+      typeof body.error === 'string' ? body.error : undefined,
+      typeof body.reference === 'string' ? body.reference : undefined,
+    );
   } catch {
-    return undefined;
+    return new ApiError(resp.status);
   }
 }
 
-/** The one fetch of the UI. A 401 starts the sign-in. */
-export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function send(method: string, path: string, body: unknown, accept: string): Promise<Response> {
   let resp: Response;
   try {
     resp = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? { Accept: 'application/json' } : { 'Content-Type': 'application/json' },
+      headers: body === undefined ? { Accept: accept } : { Accept: accept, 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -67,7 +80,13 @@ export async function request<T>(method: string, path: string, body?: unknown): 
     signIn();
     throw new ApiError(401, 'unauthorized');
   }
-  if (!resp.ok) throw new ApiError(resp.status, await errorCode(resp));
+  if (!resp.ok) throw await failure(resp);
+  return resp;
+}
+
+/** The one fetch of the UI. A 401 starts the sign-in. */
+export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const resp = await send(method, path, body, 'application/json');
   if (resp.status === 204 || !(resp.headers.get('Content-Type') ?? '').includes('json')) return undefined as T;
   return (await resp.json()) as T;
 }
@@ -80,6 +99,19 @@ export interface OpenItemQuery {
   member?: string;
   after?: string;
   limit?: number;
+}
+
+/**
+ * A POST whose answer is a file (a page to print, the file for the bank):
+ * the body as Blob, never parsed, never cached by the query client.
+ */
+export async function requestBlob(path: string, body: unknown): Promise<Blob> {
+  const resp = await send('POST', path, body, '*/*');
+  try {
+    return await resp.blob();
+  } catch {
+    throw new ApiError(0);
+  }
 }
 
 const q = (params: Record<string, string | number | undefined>) => {
@@ -131,4 +163,23 @@ export const api = {
   preview: (period: string) => request<Preview>('POST', '/api/charge-runs/preview', { period }),
   run: (period: string, expect: { count: number; total_cents: number }) =>
     request<RunResult>('POST', '/api/charge-runs', { period, expect }),
+  mandates: () => request<Mandate[]>('GET', '/api/mandates'),
+  mandate: (id: string) => request<Mandate>('GET', `/api/mandates/${encodeURIComponent(id)}`),
+  createMandate: (m: NewMandate) => request<Mandate>('POST', '/api/mandates', m),
+  changeMandate: (id: string, c: MandateChange) => request<Mandate>('PATCH', `/api/mandates/${encodeURIComponent(id)}`, c),
+  putMandatePayers: (id: string, members: string[]) => request<Mandate>('PUT', `/api/mandates/${encodeURIComponent(id)}/payers`, { members }),
+  revokeMandate: (id: string, on: string) => request<Mandate>('POST', `/api/mandates/${encodeURIComponent(id)}/revoke`, { on }),
+  /** The full IBAN; the server writes IBAN_SHOWN first. */
+  showIBAN: (id: string) => request<{ iban: string }>('POST', `/api/mandates/${encodeURIComponent(id)}/iban`, {}),
+  prenotices: (id: string) => request<Prenotice[]>('GET', `/api/mandates/${encodeURIComponent(id)}/prenotices`),
+  mandateForm: (id: string, lang: PrintLang) => requestBlob(`/api/mandates/${encodeURIComponent(id)}/form`, { lang }),
+  holderReport: (id: string, lang: PrintLang) => requestBlob(`/api/mandates/${encodeURIComponent(id)}/holder-report`, { lang }),
+  collectionPreview: (date: string) => request<CollectionPreview>('GET', date ? `/api/collections/preview?${q({ date })}` : '/api/collections/preview'),
+  createCollection: (c: { collection_date: string; creditor_confirmed_at?: string }) => request<Collection>('POST', '/api/collections', c),
+  collections: () => request<Collection[]>('GET', '/api/collections'),
+  collection: (id: string) => request<Collection>('GET', `/api/collections/${encodeURIComponent(id)}`),
+  collectionFile: (id: string) => requestBlob(`/api/collections/${encodeURIComponent(id)}/file`, { confirm: true }),
+  collectionState: (id: string, to: 'SUBMITTED' | 'DISCARDED') =>
+    request<Collection>('POST', `/api/collections/${encodeURIComponent(id)}/state`, { to }),
+  restoreAck: (restoredAt: string) => request<RestoreStatus>('POST', '/api/collections/restore-ack', { restored_at: restoredAt }),
 };

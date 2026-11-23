@@ -117,6 +117,24 @@ describe('service worker', () => {
     expect(cached.filter((p) => p.startsWith('/api'))).toEqual([]);
   });
 
+  // The file for the bank, the full IBAN and the pages to print come by
+  // POST: the worker answers none of them and keeps none.
+  it('neither answers nor caches a POST under /api', async () => {
+    const { sw, self, listeners } = load('b2');
+    await sw.install(self.caches);
+    for (const path of ['/api/collections/coll-1/file', '/api/mandates/m-1/iban', '/api/mandates/m-1/form', '/api/mandates/m-1/holder-report', '/api/collections']) {
+      for (const mode of ['cors', 'navigate', 'same-origin']) {
+        const request = { method: 'POST', url: ORIGIN + path, mode };
+        expect(sw.strategy(request, ORIGIN), `${path} ${mode}`).toBeNull();
+        const respondWith = vi.fn();
+        listeners.fetch!({ request, respondWith });
+        expect(respondWith).not.toHaveBeenCalled();
+      }
+    }
+    const cached = [...self.caches.store.values()].flatMap((c) => [...c.keys()]);
+    expect(cached.filter((p) => p.startsWith('/api'))).toEqual([]);
+  });
+
   it('installs the shell only, in beitraege-<build>', async () => {
     const { self, listeners } = load('b2');
     let done: Promise<unknown> = Promise.resolve();
@@ -157,6 +175,8 @@ describe('service worker', () => {
       [get('/rates', 'navigate'), true],
       [get('/api/members'), false],
       [{ method: 'POST', url: `${ORIGIN}/api/charge-runs`, mode: 'cors' }, false],
+      [{ method: 'POST', url: `${ORIGIN}/api/collections/coll-1/file`, mode: 'cors' }, false],
+      [{ method: 'POST', url: `${ORIGIN}/api/mandates/m-1/form`, mode: 'cors' }, false],
     ] as const) {
       // The answer itself is not looked at here (it would need a real fetch).
       const respondWith = vi.fn((p: Promise<unknown>) => void p.catch(() => {}));

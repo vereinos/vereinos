@@ -1,6 +1,23 @@
 import { vi } from 'vitest';
-import type { FeeRate, FeeType, HistoryCharge, HistoryPayment, Member, MemberReduction, OpenItem, Payer, Preview, Reduction, Settings, SetupState } from '@/types';
-import { RIGHT_MANAGE, RIGHT_READ, RIGHT_SETUP } from '@/types';
+import type {
+  Collection,
+  CollectionPreview,
+  FeeRate,
+  FeeType,
+  HistoryCharge,
+  HistoryPayment,
+  Mandate,
+  Member,
+  MemberReduction,
+  OpenItem,
+  Payer,
+  Prenotice,
+  Preview,
+  Reduction,
+  Settings,
+  SetupState,
+} from '@/types';
+import { RIGHT_COLLECT, RIGHT_MANAGE, RIGHT_READ, RIGHT_SETUP } from '@/types';
 
 /** A request the app sent. */
 export interface Call {
@@ -9,7 +26,8 @@ export interface Call {
   body: unknown;
 }
 
-type Answer = { status: number; body?: unknown };
+/** An answer: JSON body, or raw text with its content type (pages to print, the file for the bank). */
+type Answer = { status: number; body?: unknown; raw?: string; type?: string };
 
 /** Made-up members, as in the test core: no real names. */
 export const MEMBERS: Member[] = [
@@ -53,6 +71,14 @@ export class FakeServer {
   settings: Settings = { proration: 'MONTHS', lead_days: 2, prenotice_days: 14, mandate_prefix: null, creditor: null };
   settingsSaved = false;
   setupState: SetupState = 'open';
+  /** Mandates as GET /api/mandates shows them; the full IBAN of each in ibans. */
+  mandates: Mandate[] = [];
+  ibans = new Map<string, string>();
+  prenotices = new Map<string, Prenotice[]>();
+  /** The preview of a collection, whatever the day; days in badDays answer 400 invalid. */
+  collectionPreview: CollectionPreview | null = null;
+  badDays: string[] = [];
+  collections: Collection[] = [];
   /** While set, every call waits for it: to see the page while a call runs. */
   hold: Promise<void> | null = null;
   calls: Call[] = [];
@@ -119,6 +145,7 @@ export class FakeServer {
     const i = this.failures.findIndex((f) => f.method === method && f.path.test(input));
     const answer = i >= 0 ? this.failures.splice(i, 1)[0]!.answer : this.answer(method, input, body);
     if (answer.status === 204) return new Response(null, { status: 204 });
+    if (answer.raw !== undefined) return new Response(answer.raw, { status: answer.status, headers: { 'Content-Type': answer.type ?? 'text/plain' } });
     return new Response(answer.body === undefined ? '' : JSON.stringify(answer.body), {
       status: answer.status,
       headers: answer.body === undefined ? {} : { 'Content-Type': 'application/json' },
@@ -288,8 +315,149 @@ export class FakeServer {
       return pv ? ok({ ...pv, period: body.period }) : ok({ error: 'invalid' }, 400);
     }
     if (route === 'POST /api/charge-runs') return ok({ created: body.expect.count, total_cents: body.expect.total_cents });
+    const collecting = path.startsWith('/api/mandates') || path.startsWith('/api/collections');
+    if (collecting) return this.collect(method, path, url, body);
     return ok({ error: 'not_found' }, 404);
   }
+
+  private locked(): boolean {
+    return this.settings.restore?.locked ?? false;
+  }
+
+  /** Mandates and collections (B2a, B2b, B3a-1), as far as the pages need them. */
+  private collect(method: string, path: string, url: URL, body: any): Answer {
+    const ok = (b: unknown, status = 200): Answer => ({ status, body: b });
+    const fail = (status: number, error: string) => ok({ error }, status);
+    const reads = method === 'GET' && !path.endsWith('/preview');
+    if (!reads && !this.rights.includes(RIGHT_COLLECT)) return fail(403, 'forbidden');
+    const parts = path.split('/').map(decodeURIComponent);
+    const route = `${method} ${path}`;
+    if (route === 'GET /api/mandates') return ok(structuredClone(this.mandates));
+    if (route === 'POST /api/mandates') {
+      if (this.settings.mandate_prefix === null) return fail(409, 'setup_missing');
+      const dup = this.mandates.find((m) => m.status === 'ACTIVE' && this.ibans.get(m.id) === body.iban);
+      if (dup && !body.allow_duplicate) return ok({ error: 'iban_exists', reference: dup.reference }, 409);
+      const id = newId('new-mandate');
+      const m: Mandate = {
+        id,
+        reference: `${this.settings.mandate_prefix}-${this.mandates.length + 1}`,
+        holder_name: body.holder_name,
+        holder_member: body.holder_member,
+        iban: mask(body.iban),
+        status: 'ACTIVE',
+        signed_on: body.signed_on,
+        ended_on: null,
+        payers: [...body.members].sort(),
+        amend_pending: false,
+        iban_changed_on: null,
+        expires_on: '2029-11-30',
+      };
+      this.mandates.push(m);
+      this.ibans.set(id, body.iban);
+      return ok(m, 201);
+    }
+    if (path === '/api/collections/preview' && method === 'GET') {
+      const date = url.searchParams.get('date') ?? '';
+      if (this.badDays.includes(date) || !this.collectionPreview) return fail(400, 'invalid');
+      const pv = this.collectionPreview;
+      return ok({ ...structuredClone(pv), collection_date: date || pv.earliest_date, restore_locked: this.locked() });
+    }
+    if (route === 'POST /api/collections/restore-ack') {
+      const r = this.settings.restore;
+      if (!r?.restored_at || body.restored_at !== r.restored_at) return fail(400, 'invalid');
+      this.settings.restore = { restored_at: r.restored_at, acknowledged_at: r.restored_at, locked: false };
+      return ok(this.settings.restore);
+    }
+    if (route === 'GET /api/collections') return ok(this.collections.map(({ items: _items, ...c }) => structuredClone(c)));
+    if (route === 'POST /api/collections') {
+      if (this.locked()) return fail(409, 'restore_unconfirmed');
+      if (this.settings.creditor === null) return fail(409, 'creditor_missing');
+      const pv = this.collectionPreview!;
+      if (pv.creditor_change && body.creditor_confirmed_at !== pv.creditor_change.changed_at) return fail(409, 'creditor_unconfirmed');
+      const c: Collection = {
+        id: newId('new-coll'),
+        collection_date: body.collection_date,
+        state: 'CREATED',
+        nb_of_txs: pv.nb_of_txs,
+        ctrl_sum_cents: pv.ctrl_sum_cents,
+        creditor_iban: '••••3000',
+        file_sha256_prefix: '0a1b2c3d4e5f',
+        file_sha256_hint: 'collections.compareHash',
+        created_at: '2026-11-23T10:00:00Z',
+        state_at: '2026-11-23T10:00:00Z',
+        items: pv.items.map((it, i) => ({ id: `item-${i}`, mandate_reference: it.mandate_reference, iban: it.iban, amount_cents: it.amount_cents })),
+      };
+      this.collections.push(c);
+      return ok(c, 201);
+    }
+    if (parts[2] === 'collections' && parts[3]) {
+      const c = this.collections.find((x) => x.id === parts[3]);
+      if (!c) return fail(404, 'not_found');
+      if (method === 'GET' && parts.length === 4) return ok(structuredClone(c));
+      if (method === 'POST' && parts[4] === 'file') {
+        if (body?.confirm !== true) return fail(400, 'invalid');
+        if (this.locked()) return fail(409, 'restore_unconfirmed');
+        if (c.state !== 'CREATED') return fail(409, 'invalid_state');
+        return { status: 200, raw: '<?xml version="1.0"?><Document/>', type: 'application/xml' };
+      }
+      if (method === 'POST' && parts[4] === 'state') {
+        if (this.locked()) return fail(409, 'restore_unconfirmed');
+        if (c.state !== 'CREATED' || !['SUBMITTED', 'DISCARDED'].includes(body.to)) return fail(409, 'invalid_transition');
+        c.state = body.to;
+        return ok(structuredClone(c));
+      }
+    }
+    if (parts[2] === 'mandates' && parts[3]) {
+      const m = this.mandates.find((x) => x.id === parts[3]);
+      if (!m) return fail(404, 'not_found');
+      const sub = parts[4];
+      const ended = m.status !== 'ACTIVE';
+      if (method === 'GET' && !sub) return ok(structuredClone(m));
+      if (method === 'GET' && sub === 'prenotices') return ok(this.prenotices.get(m.id) ?? []);
+      if (method === 'POST' && sub === 'iban') return ok({ iban: this.ibans.get(m.id) });
+      if (method === 'POST' && (sub === 'form' || sub === 'holder-report')) {
+        if (!['de', 'en'].includes(body?.lang)) return fail(400, 'invalid');
+        if (sub === 'form' && this.settings.creditor === null) return fail(409, 'creditor_missing');
+        return { status: 200, raw: `<!doctype html><title>${sub} ${body.lang}</title>`, type: 'text/html; charset=utf-8' };
+      }
+      if (ended) return fail(409, 'mandate_ended');
+      if (method === 'PATCH' && !sub) {
+        if (body.iban !== undefined) {
+          const dup = this.mandates.find((x) => x.id !== m.id && x.status === 'ACTIVE' && this.ibans.get(x.id) === body.iban);
+          if (dup && !body.allow_duplicate) return ok({ error: 'iban_exists', reference: dup.reference }, 409);
+          this.ibans.set(m.id, body.iban);
+          m.iban = mask(body.iban);
+          m.amend_pending = true;
+          m.iban_changed_on = this.today;
+        }
+        if (body.holder_name !== undefined) m.holder_name = body.holder_name;
+        return ok(structuredClone(m));
+      }
+      if (method === 'PUT' && sub === 'payers') {
+        m.payers = [...body.members].sort();
+        if (m.payers.length === 0) this.end(m, this.today);
+        return ok(structuredClone(m));
+      }
+      if (method === 'POST' && sub === 'revoke') {
+        if (body.on < m.signed_on || body.on > this.today) return fail(400, 'invalid');
+        this.end(m, body.on);
+        return ok(structuredClone(m));
+      }
+    }
+    return fail(404, 'not_found');
+  }
+
+  /** Ends m on day as the server does: revoked, no expiry any more. */
+  end(m: Mandate, day: string) {
+    m.status = 'REVOKED';
+    m.ended_on = day;
+    m.expires_on = null;
+  }
+}
+
+/** "DE89 •••• 3000", as the server masks an IBAN. */
+export function mask(iban: string): string {
+  return `${iban.slice(0, 4)} •••• ${iban.slice(-4)}`;
 }
 
 /** The open item of the charges of one key (store.itemOf). */

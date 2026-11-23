@@ -24,16 +24,17 @@ export function MemberPicker({
   value: string;
   onChange: (member: string) => void;
   error?: string;
-  exclude?: string;
+  /** Members not offered (the member itself, those chosen already). */
+  exclude?: string | readonly string[];
   /** Text of an empty choice ("zahlt selbst"); without it a member must be chosen. */
   none?: string;
 }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState('');
-  const options = useMemo(
-    () => members.filter((m) => m.member !== exclude && (m.member === value || matches(m, search))),
-    [members, search, value, exclude],
-  );
+  const options = useMemo(() => {
+    const out = new Set(typeof exclude === 'string' ? [exclude] : (exclude ?? []));
+    return members.filter((m) => !out.has(m.member) && (m.member === value || matches(m, search)));
+  }, [members, search, value, exclude]);
   return (
     <div className="flex flex-col gap-2">
       <Field label={t('member.search')}>

@@ -76,3 +76,32 @@ export function inAmount(cents: number | null, b: { min: number; max: number }):
 export function validNote(note: string): boolean {
   return [...note].length <= MAX_NOTE && !/[\p{Cc}\p{Cf}]/u.test(note);
 }
+
+// Mandates (store.NewMandate.Validate, store.ValidMembers) and collections
+// (store.collectionDate).
+
+/** The longest name of an account holder, in characters (store.MaxHolderNameLen). */
+export const HOLDER_NAME_MAX = 70;
+
+/** How many members one mandate pays for (store.MaxMandateMembers). */
+export const MANDATE_MEMBERS = { min: 1, max: 20 } as const;
+
+/** A name of an account holder the server takes: 1 to 70 characters, not only spaces, no control or format characters (store.validText). */
+export function validHolderName(name: string): boolean {
+  return name.trim() !== '' && [...name].length <= HOLDER_NAME_MAX && !/[\p{Cc}\p{Cf}]/u.test(name);
+}
+
+/** The day a mandate was signed: from 2000-01-01 to today. */
+export function signedOnBounds(today: string): DayBounds {
+  return { min: MIN_DAY, max: today };
+}
+
+/** The day of a revocation: from the signature to today. */
+export function revokeBounds(signedOn: string, today: string): DayBounds {
+  return { min: signedOn, max: today };
+}
+
+/** The day of a collection: from the earliest day to a year after today; whether it is a bank day only the server knows. */
+export function collectionBounds(earliest: string, today: string): DayBounds {
+  return { min: earliest, max: addYears(today, 1) };
+}

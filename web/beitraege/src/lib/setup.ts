@@ -94,3 +94,8 @@ export function suggestPrefix(name: string): string {
     .slice(0, 10);
   return initials.length >= 2 && validPrefix(initials) ? initials : '';
 }
+
+/** An IBAN as typed, in groups of four for reading ("DE89 3704 0044 …"). */
+export function groupIBAN(iban: string): string {
+  return normalIBAN(iban).replace(/(.{4})(?=.)/g, '$1 ');
+}

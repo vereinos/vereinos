@@ -32,13 +32,19 @@ const indexFile = "index.html"
 // CSP is the policy of the shell: the default CSP of the ingress
 // (core/internal/ingress/proxy.go) with scripts and requests to the core
 // (top bar and module menu, sdk/topbar.md). core is the origin of the
-// core or "" without one. No other host, no 'unsafe-inline'.
-func CSP(core string) string {
+// core or "" without one. styles are hash sources ('sha256-…') of inline
+// styles allowed besides the files of the UI: the pages to print open as
+// blob: URL and keep this policy. No other host, no 'unsafe-inline'.
+func CSP(core string, styles ...string) string {
 	src := "'self'"
 	if core != "" {
 		src += " " + core
 	}
-	return "default-src 'self'; script-src " + src + "; connect-src " + src + "; img-src 'self'; frame-ancestors 'none'"
+	style := ""
+	if len(styles) > 0 {
+		style = "; style-src 'self' " + strings.Join(styles, " ")
+	}
+	return "default-src 'self'; script-src " + src + "; connect-src " + src + style + "; img-src 'self'; frame-ancestors 'none'"
 }
 
 // Handler serves the embedded UI with csp on the shell.

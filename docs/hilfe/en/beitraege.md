@@ -58,3 +58,28 @@ With **Assign reduction** you find the member by name or number and enter from w
 ## Payers {#zahler}
 
 Under **Payers** every member is listed with who pays the fee and how: by **bank transfer** or **direct debit**. With **Edit** you choose “pays themselves” or another member, for example a parent for the children. There are no chains: whoever pays for others has no payer. **Remove entry** deletes the row; the preview of the charge run then points to the member without a payer.
+
+## Mandates {#mandate}
+
+A direct debit needs a signed **SEPA mandate** of the account holder. Under **Mandates** in the menu you see every active mandate (with **Show** the ended ones too): reference, account holder, the IBAN masked only, status, day of signature, how long it stays valid without a collection (36 months after the last collection) and for how many members it pays. Everyone who may view fees may look; creating, changing, printing and seeing the full IBAN need **Handle direct debits and mandates**.
+
+**Create mandate:** choose whether the account holder is a member or not (a parent, say), enter the name as on the account (at most 70 characters), the **IBAN** (spaces do not matter, the page checks the check digits), the day of the **signature** (not in the future) and the 1 to 20 members the mandate pays for. If the IBAN is on another mandate already, the page names its reference; only **Create anyway** creates a second one. Without the **prefix of the mandate references** (see [Setup](#einrichtung)) no mandate can be created.
+
+The page of a mandate lists its payers by name and the **pre-notifications**. **Change**, **Change payers** and **Revoke** ask with a summary first.
+
+- **Print form** opens the mandate form with the announced due days in a new window, **Report for the account holder** shows what the module keeps about the account holder; both in German or English and with the full IBAN. Allow pop-ups for the page. Without creditor details there is no form; the page then links the step of the setup.
+- **Show IBAN** shows the full IBAN only after a question, only in the dialog, and every call is logged with your account.
+- **Change** takes a new name or a new IBAN; the bank learns the change with the next collection.
+- **Change payers** sets whom the mandate pays for; without a member it ends.
+- **Revoke** records the day the account holder revoked (between signature and today). An ended mandate cannot be taken up again.
+
+## Collection {#einzug}
+
+Under **Collection** you find the direct debit runs with collection day, state, number of debits, total and the masked club account. **New collection** works like the charge run, in two steps:
+
+1. **Preview:** the earliest possible collection day is preset (lead time from the setup, bank business days only); you may choose a later day up to one year after today. The preview shows count and total, the club account, the debits per mandate and the skipped charges with name and reason: no payer, direct debit without a mandate, mandate ended or expired, part of another collection already, covered by credit, or the collection is full.
+2. **Create collection …** asks once more (“Create collection for 1 Dec 2026: 12 direct debits, €1,440.00”). The charges are then part of the collection and cannot be cancelled or corrected until it is discarded.
+
+If the creditor details changed since the last collection, the preview shows the new account; tick **Creditor change checked** only after checking it. On the page of a collection, **Download file** saves the file for the bank (`lastschrift-<day>.xml`, with full IBANs, the download is logged). Upload it in online banking and delete it afterwards. Beside the collection stands the start of the **checksum**: compare it with the upload confirmation of your bank. Then note **Submitted to the bank**; there is no file afterwards. **Discard** frees the charges again; do not upload a downloaded file then. If the page says the file changed (a mandate or the creditor was changed), discard the collection and create a new one.
+
+**After a restore** from a backup, collections wait: a banner names the time of the data. Check on the bank statement which direct debits ran since then and confirm this with the tick box; only then new collections, files and notes work again.
