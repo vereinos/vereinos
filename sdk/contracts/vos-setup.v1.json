@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-setup.v1.json",
+  "title": "VereinOS state of the setup wizard of a module (vos-setup.v1)",
+  "description": "Answer 200 of GET <module>/vos/setup of a module with provides.setup (sdk/pflicht-endpunkte.md), without subject: the state of its setup wizard for the whole club. open: not set up yet; later: the administration chose \"Later\", the card stays on the desk; dismissed: it chose \"Not now\", no card; done: set up. No texts and no URL: the core names the module from its manifest and builds the address from provides.setup.path. At most 4 KiB; the core also checks module and done <= total (vosconform.ValidateSetup).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "module", "state"],
+  "properties": {
+    "contract": { "const": "vos-setup.v1" },
+    "module": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "The id of the module from its manifest." },
+    "state": { "enum": ["open", "later", "dismissed", "done"] },
+    "steps": {
+      "type": "object",
+      "description": "Progress of the wizard: done of total steps, done <= total.",
+      "additionalProperties": false,
+      "required": ["done", "total"],
+      "properties": {
+        "done": { "type": "integer", "minimum": 0, "maximum": 20 },
+        "total": { "type": "integer", "minimum": 1, "maximum": 20 }
+      }
+    }
+  }
+}

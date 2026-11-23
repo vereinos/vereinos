@@ -13,6 +13,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Settings,
   Square,
   TriangleAlert,
   X,
@@ -29,6 +30,7 @@ import {
   ModuleActionDialog,
   ModuleMenu,
   RemoveModuleDialog,
+  SetupNowLink,
   useManageErrorText,
   type ModuleQuestion,
 } from '@/components/module-dialogs';
@@ -65,6 +67,7 @@ import {
   type ModuleInfo,
   type ModuleJob,
   type ModuleOverview,
+  type ModuleSetup,
   type ModuleState,
   type RoleHintChoice,
 } from '@/lib/modules';
@@ -546,7 +549,14 @@ export function AdminModulesPage() {
 
           {/* Always there while the list is, so the end of a job is announced where its progress was. */}
           <div aria-live="polite" aria-atomic="true" className="empty:hidden">
-            {outcome && <JobOutcome job={outcome.job} name={nameOf(outcome)} onDismiss={() => setOutcome(null)} />}
+            {outcome && (
+              <JobOutcome
+                job={outcome.job}
+                name={nameOf(outcome)}
+                setup={modules.find((m) => m.id === outcome.job.module)?.setup}
+                onDismiss={() => setOutcome(null)}
+              />
+            )}
           </div>
           <div aria-live="polite" aria-atomic="true" className="empty:hidden">
             {rolesResult && <RoleHintsOutcome result={rolesResult} onDismiss={() => setRolesResult(null)} />}
@@ -686,7 +696,18 @@ const DONE: Record<ModuleJob['action'], string> = {
 };
 
 /** How a job ended, in everyday words; for a failure with icon and text. */
-function JobOutcome({ job, name, onDismiss }: { job: ModuleJob; name: string; onDismiss: () => void }) {
+function JobOutcome({
+  job,
+  name,
+  setup,
+  onDismiss,
+}: {
+  job: ModuleJob;
+  name: string;
+  /** The setup wizard of the module, as the list read after the job. */
+  setup?: ModuleSetup;
+  onDismiss: () => void;
+}) {
   const { t } = useTranslation();
   const failed = job.state === 'failed';
   let text: string;
@@ -714,6 +735,7 @@ function JobOutcome({ job, name, onDismiss }: { job: ModuleJob; name: string; on
         {failed && (job.code === 'no_recipients' || job.code === 'recipients_unreadable') && (
           <HelpLink href={helpHref('backup', 'schluessel')}>{t('modules.actions.keyHelp')}</HelpLink>
         )}
+        {!failed && job.action === 'install' && <SetupNowLink name={name} setup={setup} />}
         {failed && job.code === 'publisher_differs' && (
           <HelpLink href={helpHref('module-anbieter', 'wechsel')} className="text-on-error-container">
             {t('modules.publisher.switchHelp')}
@@ -827,6 +849,8 @@ function ModuleCard({
 
       {actions}
 
+      {m.setup && <SetupEntry setup={m.setup} titleId={titleId} />}
+
       {m.url && (
         <Button asChild variant="outline" className={cn('self-start', wrapButtonClass)}>
           <a href={m.url} target="_blank" rel="noopener noreferrer" aria-describedby={titleId}>
@@ -837,6 +861,35 @@ function ModuleCard({
         </Button>
       )}
     </article>
+  );
+}
+
+/**
+ * The setup wizard of a module (provides.setup): "Configure settings"
+ * while it is open or after "Not now" (nothing was started), "Continue
+ * settings" after "Later", a note once it is done, nothing while the state
+ * is unknown. Without the right of the wizard there is no address, so no
+ * button.
+ */
+function SetupEntry({ setup, titleId }: { setup: ModuleSetup; titleId: string }) {
+  const { t } = useTranslation();
+  if (setup.state === 'done') {
+    return (
+      <p className="flex items-center gap-1 text-body-medium text-on-surface-variant" data-setup="done">
+        <CircleCheck aria-hidden="true" className="size-4" />
+        {t('modules.setup.done')}
+      </p>
+    );
+  }
+  if (setup.state === 'unknown' || !setup.url) return null;
+  const open = setup.state === 'open';
+  return (
+    <Button asChild variant={open ? 'default' : 'outline'} className={cn('self-start', wrapButtonClass)}>
+      <a href={setup.url} aria-describedby={titleId} data-setup={setup.state}>
+        <Settings aria-hidden="true" />
+        {t(setup.state === 'later' ? 'modules.setup.resume' : 'modules.setup.start')}
+      </a>
+    </Button>
   );
 }
 

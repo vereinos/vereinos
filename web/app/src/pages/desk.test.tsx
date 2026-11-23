@@ -131,6 +131,24 @@ describe('desk', () => {
     expect(card.textContent).toContain('1 von 3 Schritten erledigt');
   });
 
+  it('a setup wizard of a module (core.modsetup) has "Continue" to the module and no "Not now"', async () => {
+    const item = {
+      source: 'core.modsetup',
+      id: 'beitraege',
+      title: { byLang: { de: 'Beiträge einrichten', en: 'Set up Fees' } },
+      url: 'https://beitraege.verein.example/einrichten',
+      step: { done: 1, total: 3 },
+    };
+    stubApi({ routes: deskApi({ desk: { active: ['wizards'], sections: { today: [], new: [], tiles: [], wizards: [item] } } }).routes });
+    const app = await renderApp();
+    await flush();
+    const card = app.container.querySelector('article[data-source="core.modsetup"]')!;
+    expect(card.querySelector('h3')?.textContent).toBe('Beiträge einrichten');
+    expect([...card.querySelectorAll('a, button')].map((b) => b.textContent)).toEqual(['Weiter']);
+    expect(card.querySelector('a')?.getAttribute('href')).toBe('https://beitraege.verein.example/einrichten');
+    expect(card.textContent).not.toContain('Jetzt nicht');
+  });
+
   it('offers to reload when the desk cannot be loaded', async () => {
     let fail = true;
     const api = deskApi();

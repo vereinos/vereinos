@@ -32,6 +32,11 @@ func newModulesAPI(c *core, authz access.Authorizer) (*modules.Handler, error) {
 		Registered: func(ctx context.Context) ([]modules.Registered, error) { return registeredModules(ctx, c) },
 		URLs:       c.mods.urls,
 		Disturbed:  c.ingress.Disturbed,
+		// The setup wizards come from the cache; an install or update
+		// that succeeded asks the module again.
+		SetupState: func(id string) string { return c.setup.Status(id).State },
+		Rights:     c.roles,
+		Succeeded:  func(_, id string) { c.setup.Refresh(id) },
 		Audit:      c.audit,
 		// The erasures waiting for a removed module end with its data.
 		Purged: c.erasure.ModulePurged,
@@ -66,7 +71,7 @@ func registeredModules(ctx context.Context, c *core) ([]modules.Registered, erro
 	for _, cl := range clients {
 		r := modules.Registered{ID: cl.ID}
 		if cl.Manifest != nil {
-			r.Name, r.Version = cl.Manifest.Name, cl.Manifest.Version
+			r.Name, r.Version, r.Setup = cl.Manifest.Name, cl.Manifest.Version, cl.Manifest.Provides.Setup
 		}
 		out = append(out, r)
 	}
@@ -210,6 +215,7 @@ func (p provisioner) Unregister(ctx context.Context, by audit.Actor, id string, 
 	if err := ingress.DropUnusedAddress(ctx, p.c.st, id); err != nil {
 		return err
 	}
+	p.c.setup.Remove(id)
 	p.reload(ctx)
 	return nil
 }
@@ -227,6 +233,8 @@ func (p provisioner) UpdateManifest(ctx context.Context, by audit.Actor, m *mani
 		return fmt.Errorf("modules: update the manifest of %s: %w", m.ID, err)
 	}
 	p.reload(ctx)
+	// The new version may bring or drop the wizard.
+	p.c.setup.Refresh(m.ID)
 	return nil
 }
 
