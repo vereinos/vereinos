@@ -21,7 +21,7 @@ import (
 var required = map[string][]string{
 	"am-computer":              {"gesperrt", "handy", "trotzdem", "protokoll", "grenzen"},
 	"angemeldet-bleiben":       {"einschalten", "eigene-geraete", "fristen", "geraete", "daten"},
-	"beitraege":                {"einrichtung", "sollstellung", "saetze", "ermaessigungen", "zahler"},
+	"beitraege":                {"einrichtung", "sollstellung", "saetze", "ermaessigungen", "zahler", "mandate", "einzug"},
 	"backup":                   {"schluessel", "aufbewahren", "zeitplan", "jetzt-sichern", "stand", "wiederherstellen"},
 	"domain":                   {"dns", "warten", "zertifikat", "pausiert"},
 	"e-mail":                   {"verschluesselung", "anbieter", "test", "fehler"},
@@ -196,6 +196,15 @@ func TestRenderDropsHeadingAttributes(t *testing.T) {
 var internalLink = regexp.MustCompile(`^/hilfe/([a-z0-9-]+)(?:#([a-z0-9-]+))?$`)
 var sectionLink = regexp.MustCompile(`^#([a-z0-9-]+)$`)
 
+// maxLines is how long a page may be. The fees are one ledger from the
+// rates to the direct debit, which the UI links section by section.
+func maxLines(file string) int {
+	if path.Base(file) == "beitraege.md" {
+		return 80
+	}
+	return 60
+}
+
 // TestContent checks every source page: in de and en with the same
 // sections, one title, no raw HTML, no images, only allowed link targets.
 func TestContent(t *testing.T) {
@@ -214,7 +223,7 @@ func TestContent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if n := strings.Count(string(b), "\n"); n > 60 {
+			if n := strings.Count(string(b), "\n"); n > maxLines(f) {
 				t.Errorf("%s: %d lines, keep it short", f, n)
 			}
 			all = append(all, src{lang, strings.TrimSuffix(path.Base(f), ".md"), render(b)})

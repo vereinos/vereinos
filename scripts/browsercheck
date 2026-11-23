@@ -364,6 +364,16 @@ else
 	# modules (the chat) ignore IMKEREI_MAP_TILES and IMKEREI_GEOCODER.
 	# Receipts need free space in /data (IMKEREI_MIN_FREE_MB, default 512),
 	# the tmpfs has 64 MB.
+	# The fees seal IBANs with a data key and lock collections after a
+	# restore (sdk/datenschluessel.md): as from the supervisor, a fresh key
+	# of 32 random bytes and a restore marker of now, in the temp directory
+	# that goes at the end. The flows confirm the restore first.
+	set --
+	if [ "$module" = beitraege ]; then
+		(umask 022 && head -c 32 /dev/urandom >"$secrets/data_key" && date -u +%Y-%m-%dT%H:%M:%SZ >"$secrets/restored_at")
+		set -- -v "$secretshost/data_key:/run/secrets/data_key:ro" -v "$secretshost/restored_at:/run/secrets/restored_at:ro" \
+			-e VOS_DATA_KEY_FILE=/run/secrets/data_key -e VOS_RESTORED_AT_FILE=/run/secrets/restored_at
+	fi
 	docker run -d --rm --name "$mod" --network "container:$core" --user 65532:65532 \
 		--read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --init \
 		--memory "${memory:-64}m" --memory-swap "${memory:-64}m" --cpus "${cpus:-0.5}" \
@@ -373,7 +383,7 @@ else
 		-e VOS_OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret -e VOS_CORE_URL=http://127.0.0.1:8399 \
 		-e IMKEREI_MAP_TILES='http://tiles-test2345.localhost:8399/{z}/{x}/{y}.png' \
 		-e IMKEREI_GEOCODER='http://geocoder-test2345.localhost:8399' -e IMKEREI_MIN_FREE_MB=1 \
-		-v "$secretshost/module:/run/secrets/oidc_client_secret:ro" \
+		-v "$secretshost/module:/run/secrets/oidc_client_secret:ro" "$@" \
 		"$image_module" >/dev/null 2>>"$out/build.log" ||
 		setup_failed "Das Modul $module ließ sich nicht starten (siehe build.log)."
 	docker logs -f "$mod" >"$out/module.log" 2>&1 &

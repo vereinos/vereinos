@@ -2,6 +2,7 @@
 export const RIGHT_READ = 'beitraege.lesen';
 export const RIGHT_MANAGE = 'beitraege.verwalten';
 export const RIGHT_SETUP = 'beitraege.einrichten';
+export const RIGHT_COLLECT = 'beitraege.einziehen';
 
 /** GET /api/me: the rights of the session, the public address of the core and today (YYYY-MM-DD) in the time zone of the club. */
 export interface Me {
@@ -207,9 +208,18 @@ export interface Creditor {
   changed_at: string;
 }
 
+/** The restore marker as GET /api/settings shows it: locked until the collections since restored_at were checked. */
+export interface RestoreStatus {
+  restored_at: string | null;
+  acknowledged_at: string | null;
+  locked: boolean;
+}
+
 /** GET /api/settings. */
 export interface Settings extends SettingsInput {
   creditor: Creditor | null;
+  /** Missing in answers of older modules: then nothing is locked. */
+  restore?: RestoreStatus;
 }
 
 /** PUT /api/settings/creditor; the IBAN leaves the page only here. */
@@ -227,4 +237,123 @@ export type SetupState = (typeof SETUP_STATES)[number];
 export interface SetupInfo {
   state: SetupState;
   steps: { settings: boolean; rates: boolean; creditor: boolean; prefix: boolean };
+}
+
+export const MANDATE_STATUSES = ['ACTIVE', 'REVOKED', 'EXPIRED'] as const;
+export type MandateStatus = (typeof MANDATE_STATUSES)[number];
+
+/** A SEPA mandate as the API shows it: the IBAN only masked ("DE89 •••• 3000"). */
+export interface Mandate {
+  id: string;
+  reference: string;
+  holder_name: string;
+  /** The account holder as member, null for one without membership. */
+  holder_member: string | null;
+  iban: string;
+  status: MandateStatus;
+  signed_on: string;
+  ended_on: string | null;
+  /** The members whose fees are collected through it. */
+  payers: string[];
+  /** The next collection reports a new IBAN or creditor ID. */
+  amend_pending: boolean;
+  iban_changed_on: string | null;
+  /** The last day it is valid without a collection; null once it has ended. */
+  expires_on: string | null;
+}
+
+/** POST /api/mandates. */
+export interface NewMandate {
+  holder_name: string;
+  holder_member: string | null;
+  iban: string;
+  signed_on: string;
+  members: string[];
+  allow_duplicate?: boolean;
+}
+
+/** PATCH /api/mandates/{id}: at least one of name and IBAN. */
+export interface MandateChange {
+  holder_name?: string;
+  iban?: string;
+  allow_duplicate?: boolean;
+}
+
+/** A pre-notification of a mandate (GET /api/mandates/{id}/prenotices). */
+export interface Prenotice {
+  id: string;
+  created_at: string;
+  amount_cents: number;
+  due_on: string;
+  source: string;
+}
+
+/** The languages of the pages to print. */
+export const PRINT_LANGS = ['de', 'en'] as const;
+export type PrintLang = (typeof PRINT_LANGS)[number];
+
+/** Why the preview of a collection skips a charge (store.Skip*). */
+export const SKIP_REASONS = ['no_payer', 'no_mandate', 'mandate_ended', 'mandate_expired', 'in_collection', 'credit', 'limit'] as const;
+export type SkipReason = (typeof SKIP_REASONS)[number];
+
+export interface PreviewItem {
+  mandate_reference: string;
+  /** The last four characters only ("••••3000"). */
+  iban: string;
+  amount_cents: number;
+  charges: number;
+}
+
+export interface SkippedCharge {
+  charge_id: string;
+  member: string;
+  fee_type_id: string;
+  period: string;
+  open_cents: number;
+  reason: SkipReason;
+}
+
+/** The creditor data changed since the last collection: creating needs creditor_confirmed_at = changed_at. */
+export interface CreditorChange {
+  iban_masked: string;
+  changed_at: string;
+  changed: boolean;
+}
+
+/** GET /api/collections/preview. */
+export interface CollectionPreview {
+  earliest_date: string;
+  collection_date: string;
+  nb_of_txs: number;
+  ctrl_sum_cents: number;
+  creditor_iban: string | null;
+  items: PreviewItem[];
+  skipped: SkippedCharge[];
+  creditor_change: CreditorChange | null;
+  restore_locked: boolean;
+}
+
+export const COLLECTION_STATES = ['CREATED', 'SUBMITTED', 'BOOKED', 'DISCARDED', 'REJECTED'] as const;
+export type CollectionState = (typeof COLLECTION_STATES)[number];
+
+export interface CollectionItem {
+  id: string;
+  mandate_reference: string;
+  iban: string;
+  amount_cents: number;
+}
+
+/** A collection (Lastschrift-Lauf); items only in GET /api/collections/{id}. */
+export interface Collection {
+  id: string;
+  collection_date: string;
+  state: CollectionState;
+  nb_of_txs: number;
+  ctrl_sum_cents: number;
+  creditor_iban: string;
+  file_sha256_prefix: string;
+  file_sha256_hint: string;
+  created_at: string;
+  state_at: string;
+  items?: CollectionItem[];
 }

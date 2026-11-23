@@ -20,6 +20,12 @@ export const keys = {
   historyOf: (k: ItemKey) => ['charge-history', k] as const,
   settings: ['settings'] as const,
   setup: ['setup'] as const,
+  mandates: ['mandates'] as const,
+  mandate: (id: string) => ['mandates', id] as const,
+  prenotices: (id: string) => ['mandates', id, 'prenotices'] as const,
+  collections: ['collections'] as const,
+  collection: (id: string) => ['collections', id] as const,
+  collectionPreview: (date: string) => ['collection-preview', date] as const,
 };
 
 /** Retries only what may pass on its own: a server error, or no answer while online. */
@@ -119,5 +125,40 @@ export function useChange<V, R>(fn: (v: V) => Promise<R>, refresh: readonly (rea
     onSuccess: async () => {
       await Promise.all(refresh.map((key) => qc.invalidateQueries({ queryKey: key })));
     },
+  });
+}
+
+// Mandates and collections hold names of account holders and masked IBANs:
+// gcTime 0, they leave the cache with the page. The full IBAN never goes
+// into the cache (see the dialog "IBAN anzeigen").
+
+export function useMandates() {
+  return useQuery({ queryKey: keys.mandates, queryFn: api.mandates, gcTime: 0 });
+}
+
+export function useMandate(id: string) {
+  return useQuery({ queryKey: keys.mandate(id), queryFn: () => api.mandate(id), gcTime: 0 });
+}
+
+export function usePrenotices(id: string) {
+  return useQuery({ queryKey: keys.prenotices(id), queryFn: () => api.prenotices(id), gcTime: 0 });
+}
+
+export function useCollections() {
+  return useQuery({ queryKey: keys.collections, queryFn: api.collections, gcTime: 0 });
+}
+
+export function useCollection(id: string) {
+  return useQuery({ queryKey: keys.collection(id), queryFn: () => api.collection(id), gcTime: 0 });
+}
+
+/** The preview of a collection on date ('' the earliest day); never older than the page. */
+export function useCollectionPreview(date: string, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.collectionPreview(date),
+    queryFn: () => api.collectionPreview(date),
+    gcTime: 0,
+    staleTime: 0,
+    enabled,
   });
 }

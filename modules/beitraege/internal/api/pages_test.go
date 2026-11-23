@@ -9,6 +9,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"codeberg.org/oerm/vereinos/modules/beitraege/internal/printout"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/webui"
 )
 
@@ -94,6 +95,18 @@ func TestMembersEndpoint(t *testing.T) {
 	wantError(t, down.do(downReader, "GET", "/api/members", nil), http.StatusServiceUnavailable, "core_unavailable")
 	none := (&env{t: t, handler: New(Config{Store: e.store, Sessions: nil})})
 	wantError(t, none.serve(httptest.NewRequest("GET", "/api/members", nil)), http.StatusServiceUnavailable, "not_configured")
+}
+
+// TestUICSP: the shell allows the style of the pages to print by the
+// same hash as the pages themselves, and nothing inline besides.
+func TestUICSP(t *testing.T) {
+	csp := uiCSP("https://verein.example/")
+	if !strings.Contains(csp, "; style-src 'self' "+printout.StyleSource+";") || strings.Contains(csp, "unsafe") {
+		t.Fatalf("CSP %q", csp)
+	}
+	if !strings.HasSuffix(printout.CSP, "style-src "+printout.StyleSource) {
+		t.Fatalf("printout.CSP %q does not use StyleSource %q", printout.CSP, printout.StyleSource)
+	}
 }
 
 // TestUIShell: with a build the module serves the shell with its CSP on

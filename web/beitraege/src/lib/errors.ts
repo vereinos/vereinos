@@ -6,14 +6,21 @@ const INVALID: Record<string, string> = {
   correct: 'error.invalidCorrect',
   offset: 'error.invalidOffset',
   refund: 'error.invalidRefund',
+  mandate: 'error.invalidMandate',
+  revoke: 'error.invalidRevoke',
+  collectionDate: 'error.invalidCollectionDate',
 };
+
+/** Forms of the direct debit: a refusal names the right beitraege.einziehen. */
+const COLLECT = new Set(['mandate', 'revoke', 'collect', 'collectionDate']);
 
 /**
  * The i18n key of a failed call: a text of its own for every code the
  * server answers, by status otherwise. context names the form, for codes
  * that mean something else there (in_use when deleting or when switching
  * off the proof, invalid and insufficient for a payment, a correction, an
- * offset or a refund; their texts name the bounds the dialog passes as values).
+ * offset or a refund; their texts name the bounds the dialog passes as values;
+ * forbidden in the forms of the direct debit).
  */
 export function errorKey(error: unknown, context?: string): string {
   if (!(error instanceof ApiError)) return 'error.save';
@@ -30,7 +37,7 @@ export function errorKey(error: unknown, context?: string): string {
     unknown_fee_type: 'error.unknownFeeType',
     unknown_member: 'error.unknownMember',
     unknown_reduction: 'error.unknownReduction',
-    forbidden: 'error.forbidden',
+    forbidden: COLLECT.has(context ?? '') ? 'error.forbiddenCollect' : 'error.forbidden',
     not_found: 'error.gone',
     invalid: INVALID[context ?? ''] ?? 'error.invalid',
     already_cancelled: 'error.alreadyCancelled',
@@ -40,11 +47,24 @@ export function errorKey(error: unknown, context?: string): string {
     different_members: 'error.differentMembers',
     insufficient: context === 'offset' ? 'error.insufficientOffset' : 'error.insufficientRefund',
     unknown_charge: 'error.unknownCharge',
+    charge_in_collection: 'error.chargeInCollection',
+    iban_exists: 'error.ibanExists',
+    iban_outside_eea: 'error.ibanOutsideEEA',
+    setup_missing: 'error.setupMissing',
+    mandate_ended: 'error.mandateEnded',
+    creditor_missing: 'error.creditorMissing',
+    creditor_unconfirmed: 'error.creditorUnconfirmed',
+    key_unavailable: 'error.keyUnavailable',
+    key_changed: 'error.keyChanged',
+    invalid_state: 'error.invalidState',
+    invalid_transition: 'error.invalidTransition',
+    file_changed: 'error.fileChanged',
+    restore_unconfirmed: 'error.restoreUnconfirmed',
   };
   if (specific[code]) return specific[code];
   if (error.status === 422) return 'error.unprocessable';
   if (error.status === 409) return 'error.conflict';
-  if (error.status === 403) return 'error.forbidden';
+  if (error.status === 403) return COLLECT.has(context ?? '') ? 'error.forbiddenCollect' : 'error.forbidden';
   if (error.status === 404) return 'error.gone';
   if (error.status === 400) return 'error.invalid';
   if (error.status === 503) return 'error.coreUnavailable';

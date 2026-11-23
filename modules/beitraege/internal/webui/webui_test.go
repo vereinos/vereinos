@@ -142,6 +142,20 @@ func TestCSP(t *testing.T) {
 	}
 }
 
+// The style hash of the pages to print goes into style-src, beside the
+// files of the UI; still no 'unsafe-inline'.
+func TestCSPStyles(t *testing.T) {
+	const hash = "'sha256-YneXq2IiG7g++n0iet0x/UM/vAhKgUwezkwCMbstTzY='"
+	got := CSP("https://verein.example", hash)
+	want := "default-src 'self'; script-src 'self' https://verein.example; connect-src 'self' https://verein.example; style-src 'self' " + hash + "; img-src 'self'; frame-ancestors 'none'"
+	if got != want {
+		t.Fatalf("CSP = %q\nwant  %q", got, want)
+	}
+	if strings.Contains(got, "unsafe") {
+		t.Fatalf("CSP allows unsafe sources: %q", got)
+	}
+}
+
 func TestEmbedded(t *testing.T) {
 	// Compiles and answers with or without a build in static/.
 	rec := httptest.NewRecorder()

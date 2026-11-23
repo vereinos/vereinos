@@ -22,11 +22,16 @@ import (
 //go:embed print.css
 var css string
 
-// CSP is the Content-Security-Policy of every page of this package.
-var CSP = func() string {
+// StyleSource is the CSP source of the one inline style of the pages,
+// 'sha256-…'. The UI opens a page as blob: URL, which keeps the policy
+// of the UI, so webui.CSP allows this style too.
+var StyleSource = func() string {
 	sum := sha256.Sum256([]byte(css))
-	return "default-src 'none'; style-src 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
 }()
+
+// CSP is the Content-Security-Policy of every page of this package.
+var CSP = "default-src 'none'; style-src " + StyleSource
 
 // ValidLang reports a language the pages are written in.
 func ValidLang(lang string) bool {

@@ -9,7 +9,12 @@ import { signIn } from '@/lib/session';
 import { useTitle } from '@/lib/title';
 import { ChargeRunPage } from '@/pages/charge-run';
 import { ChargesPage } from '@/pages/charges';
+import { CollectionPage } from '@/pages/collection';
+import { CollectionNewPage } from '@/pages/collection-new';
+import { CollectionsPage } from '@/pages/collections';
 import { ItemPage } from '@/pages/item';
+import { MandatePage } from '@/pages/mandate';
+import { MandatesPage } from '@/pages/mandates';
 import { PayersPage } from '@/pages/payers';
 import { RatesPage } from '@/pages/rates';
 import { ReductionsPage } from '@/pages/reductions';
@@ -50,6 +55,11 @@ export function App() {
         <Route path="/rates" element={<RatesPage />} />
         <Route path="/reductions" element={<ReductionsPage />} />
         <Route path="/payers" element={<PayersPage />} />
+        <Route path="/mandates" element={<MandatesPage />} />
+        <Route path="/mandate" element={<MandatePage />} />
+        <Route path="/collections" element={<CollectionsPage />} />
+        <Route path="/collections/new" element={<CollectionNewPage />} />
+        <Route path="/collection" element={<CollectionPage />} />
         <Route path="/einrichten" element={<SetupPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

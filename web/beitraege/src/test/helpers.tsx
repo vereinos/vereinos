@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { type QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { I18nextProvider } from 'react-i18next';
@@ -28,6 +28,8 @@ function PathProbe() {
 
 export interface Rendered {
   container: HTMLElement;
+  /** The query cache of the app, to check what it keeps. */
+  client: QueryClient;
   text: () => string;
   path: () => string;
 }
@@ -38,10 +40,11 @@ export async function renderApp({ path = '/', language = 'de' }: { path?: string
   document.body.append(container);
   const root = createRoot(container);
   mounted.push({ root, container });
+  const client = createQueryClient({ retry: false });
   await act(async () =>
     root.render(
       <I18nextProvider i18n={createI18n(language)}>
-        <QueryClientProvider client={createQueryClient({ retry: false })}>
+        <QueryClientProvider client={client}>
           <MemoryRouter initialEntries={[path]}>
             <App />
             <PathProbe />
@@ -51,7 +54,7 @@ export async function renderApp({ path = '/', language = 'de' }: { path?: string
     ),
   );
   for (let i = 0; i < 3; i++) await flush();
-  return { container, text: () => container.textContent ?? '', path: () => currentPath };
+  return { container, client, text: () => container.textContent ?? '', path: () => currentPath };
 }
 
 const realSetTimeout = globalThis.setTimeout;

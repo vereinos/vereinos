@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // stubDocker logs every call to $STUB_LOG. "build" fails with $STUB_MSG
@@ -186,12 +187,21 @@ func TestBrowsercheckBuildRetry(t *testing.T) {
 // network, volume, stop and exec work, as do the commands of an operator
 // (run of oidc-client or ingress); "logs" prints $STUB_CORE_LOG, "ps"
 // finds the running core while $STUB_CORE_UP is 1 ("ps -a" finds a
-// stopped one never), the runner (run without -d) fails.
+// stopped one never), the runner (run without -d) fails. A run with the
+// data key or the restore marker of the fees notes the size of the key,
+// the marker and both paths in $STUB_LOG.key, .restored and .paths.
 const stubDockerCore = `#!/bin/sh
 echo "$*" >>"$STUB_LOG"
 case $1 in
 info | build | network | volume | stop | exec | rm) exit 0 ;;
-run) case " $* " in *" -d "*) echo 0123abcd; exit 0 ;; *" oidc-client set "* | *" ingress set "*) exit 0 ;; esac; exit 1 ;;
+run)
+	for a; do
+		case $a in
+		*:/run/secrets/data_key:ro) f=${a%%:/run/secrets/*}; echo "$f" >>"$STUB_LOG.paths"; wc -c <"$f" | tr -d ' ' >>"$STUB_LOG.key" ;;
+		*:/run/secrets/restored_at:ro) f=${a%%:/run/secrets/*}; echo "$f" >>"$STUB_LOG.paths"; cat "$f" >>"$STUB_LOG.restored" ;;
+		esac
+	done
+	case " $* " in *" -d "*) echo 0123abcd; exit 0 ;; *" oidc-client set "* | *" ingress set "*) exit 0 ;; esac; exit 1 ;;
 logs) cat "$STUB_CORE_LOG"; exit 0 ;;
 ps) case " $* " in *" -aq "*) exit 0 ;; esac; [ "$STUB_CORE_UP" = 1 ] && echo 0123abcd; exit 0 ;;
 *) exit 1 ;;
@@ -199,10 +209,13 @@ esac
 `
 
 type coreRun struct {
-	calls   []string
-	code    int
-	coreLog string
-	report  string
+	calls []string
+	// key, restored and paths: what the stub saw of the files of the fees.
+	key, restored string
+	paths         []string
+	code          int
+	coreLog       string
+	report        string
 }
 
 func runBrowsercheckCore(t *testing.T, log string, up bool, args ...string) coreRun {
@@ -236,6 +249,12 @@ func runBrowsercheckCore(t *testing.T, log string, up bool, args ...string) core
 	}
 	calls, _ := os.ReadFile(filepath.Join(stub, "log"))
 	r.calls = strings.Split(strings.TrimSpace(string(calls)), "\n")
+	key, _ := os.ReadFile(filepath.Join(stub, "log.key"))
+	r.key = strings.TrimSpace(string(key))
+	restored, _ := os.ReadFile(filepath.Join(stub, "log.restored"))
+	r.restored = strings.TrimSpace(string(restored))
+	paths, _ := os.ReadFile(filepath.Join(stub, "log.paths"))
+	r.paths = strings.Fields(string(paths))
 	coreLog, _ := os.ReadFile(filepath.Join(out, "core.log"))
 	r.coreLog = string(coreLog)
 	report, _ := os.ReadFile(filepath.Join(out, "report.md"))
@@ -380,6 +399,9 @@ func TestBrowsercheckChat(t *testing.T) {
 	if !strings.Contains(module, "--memory 96m") || !strings.Contains(module, "VOS_MODULE_ID=chat") {
 		t.Errorf("chat container: %q", module)
 	}
+	if strings.Contains(module, "VOS_DATA_KEY_FILE") || strings.Contains(module, "VOS_RESTORED_AT_FILE") || r.key != "" {
+		t.Errorf("chat container gets the files of the fees: %q", module)
+	}
 	if !strings.HasSuffix(probe, "probe -members-optional") {
 		t.Errorf("probe: %q, want -members-optional", probe)
 	}
@@ -422,6 +444,27 @@ func TestBrowsercheckBeitraege(t *testing.T) {
 	}
 	if !strings.Contains(module, "--memory 64m") || !strings.Contains(module, "VOS_MODULE_ID=beitraege") {
 		t.Errorf("beitraege container: %q", module)
+	}
+	// A fresh data key and a restore marker, both deleted at the end.
+	for _, want := range []string{":/run/secrets/data_key:ro", ":/run/secrets/restored_at:ro",
+		"VOS_DATA_KEY_FILE=/run/secrets/data_key", "VOS_RESTORED_AT_FILE=/run/secrets/restored_at"} {
+		if !strings.Contains(module, want) {
+			t.Errorf("beitraege container lacks %q: %q", want, module)
+		}
+	}
+	if r.key != "32" {
+		t.Errorf("data key of %q bytes, want 32", r.key)
+	}
+	if at, err := time.Parse(time.RFC3339, r.restored); err != nil || time.Since(at) > time.Hour || at.Location() != time.UTC {
+		t.Errorf("restore marker %q: %v", r.restored, err)
+	}
+	if len(r.paths) != 2 {
+		t.Errorf("paths of the files %q", r.paths)
+	}
+	for _, p := range r.paths {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Errorf("%s still there after the run: %v", p, err)
+		}
 	}
 	if !strings.HasSuffix(probe, "probe -members-optional") {
 		t.Errorf("probe: %q, want -members-optional", probe)
