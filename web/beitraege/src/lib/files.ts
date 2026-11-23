@@ -10,6 +10,9 @@ export class PopupBlockedError extends Error {
   }
 }
 
+// The window gives no load event for the blob: page: its document is
+// replaced by the navigation, so a listener set before would be lost.
+// Hence a short poll, ended by the load, the closing or GIVE_UP_MS.
 const POLL_MS = 250;
 const GIVE_UP_MS = 30_000;
 
@@ -18,19 +21,22 @@ const GIVE_UP_MS = 30_000;
  * the click (a pop-up blocker would refuse it after the await), without a
  * way back to this page (opener null). It gets the HTML as blob: URL,
  * which is revoked once the page has loaded (or the window is closed, or
- * after 30 s at the latest). A failed load closes the window again.
+ * after 30 s at the latest). A failed load closes the window again. A
+ * blocked window ends it before load: the server would log a view
+ * (IBAN_SHOWN, pre-notification) of a page nobody gets to see.
  */
 export async function openPrintout(load: () => Promise<Blob>): Promise<void> {
   const win = window.open('', '_blank');
-  if (win) win.opener = null;
+  if (!win) throw new PopupBlockedError();
+  win.opener = null;
   let page: Blob;
   try {
     page = await load();
   } catch (e) {
-    win?.close();
+    win.close();
     throw e;
   }
-  if (!win || win.closed) throw new PopupBlockedError();
+  if (win.closed) throw new PopupBlockedError();
   const url = URL.createObjectURL(new Blob([await page.arrayBuffer()], { type: 'text/html;charset=utf-8' }));
   win.location.href = url;
   const started = Date.now();

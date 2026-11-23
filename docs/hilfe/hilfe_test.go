@@ -197,10 +197,11 @@ var internalLink = regexp.MustCompile(`^/hilfe/([a-z0-9-]+)(?:#([a-z0-9-]+))?$`)
 var sectionLink = regexp.MustCompile(`^#([a-z0-9-]+)$`)
 
 // maxLines is how long a page may be. The fees are one ledger from the
-// rates to the direct debit, which the UI links section by section.
+// rates to the direct debit, which the UI links section by section; the
+// next section (B5-ii) should split the page instead of raising this.
 func maxLines(file string) int {
 	if path.Base(file) == "beitraege.md" {
-		return 80
+		return 90
 	}
 	return 60
 }

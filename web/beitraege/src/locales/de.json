@@ -660,7 +660,7 @@
     "confirmText_other": "Einzug zum {{day}} anlegen: {{count}} Lastschriften, {{total}}. Danach stecken die Posten im Einzug und lassen sich nicht mehr stornieren oder korrigieren, bis du ihn verwirfst.",
     "confirm": "Anlegen",
     "created": "Der Einzug ist angelegt. Lade jetzt die Datei herunter und reiche sie bei der Bank ein.",
-    "compareHash": "Vergleichen Sie diese Prüfsumme mit der Upload-Bestätigung Ihrer Bank"
+    "compareHash": "Vergleiche diese Prüfsumme mit der Upload-Bestätigung deiner Bank"
   },
   "collection": {
     "title": "Einzug",
@@ -676,7 +676,7 @@
     "fileText_one": "Die Datei für den Einzug zum {{day}} ({{count}} Lastschrift, {{total}}) enthält volle IBANs. Der Abruf wird protokolliert. Speichere sie nur, um sie im Online-Banking hochzuladen, und lösche sie danach.",
     "fileText_other": "Die Datei für den Einzug zum {{day}} ({{count}} Lastschriften, {{total}}) enthält volle IBANs. Der Abruf wird protokolliert. Speichere sie nur, um sie im Online-Banking hochzuladen, und lösche sie danach.",
     "fileConfirm": "Herunterladen",
-    "downloaded": "Gespeichert als {{name}}. Prüfsumme beginnt mit {{hash}}. {{compare}}.",
+    "downloaded": "Gespeichert als {{name}}. Prüfsumme beginnt mit {{hash}}. {{compare}}. Lösche die Datei nach dem Hochladen.",
     "submitTitle": "Bei der Bank eingereicht?",
     "submitText_one": "Hast du die Datei für den {{day}} ({{count}} Lastschrift, {{total}}) bei der Bank hochgeladen? Danach lässt sich die Datei nicht mehr herunterladen und der Einzug nicht mehr verwerfen.",
     "submitText_other": "Hast du die Datei für den {{day}} ({{count}} Lastschriften, {{total}}) bei der Bank hochgeladen? Danach lässt sich die Datei nicht mehr herunterladen und der Einzug nicht mehr verwerfen.",

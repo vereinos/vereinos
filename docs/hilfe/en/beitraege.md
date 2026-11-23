@@ -65,7 +65,13 @@ A direct debit needs a signed **SEPA mandate** of the account holder. Under **Ma
 
 **Create mandate:** choose whether the account holder is a member or not (a parent, say), enter the name as on the account (at most 70 characters), the **IBAN** (spaces do not matter, the page checks the check digits), the day of the **signature** (not in the future) and the 1 to 20 members the mandate pays for. If the IBAN is on another mandate already, the page names its reference; only **Create anyway** creates a second one. Without the **prefix of the mandate references** (see [Setup](#einrichtung)) no mandate can be created.
 
-The page of a mandate lists its payers by name and the **pre-notifications**. **Print form** opens the mandate form with the announced due days in a new window, **Report for the account holder** shows what the module keeps about the account holder; both in German or English and with the full IBAN. Allow pop-ups for the page. Without creditor details there is no form; the page then links the step of the setup. **Show IBAN** shows the full IBAN only after a question, only in the dialog, and every call is logged with your account. **Change** takes a new name or a new IBAN; the bank learns the change with the next collection. **Change payers** sets whom the mandate pays for; without a member it ends. **Revoke** records the day the account holder revoked (between signature and today). Each step asks with a summary first; an ended mandate cannot be taken up again.
+The page of a mandate lists its payers by name and the **pre-notifications**. **Change**, **Change payers** and **Revoke** ask with a summary first.
+
+- **Print form** opens the mandate form with the announced due days in a new window, **Report for the account holder** shows what the module keeps about the account holder; both in German or English and with the full IBAN. Allow pop-ups for the page. Without creditor details there is no form; the page then links the step of the setup.
+- **Show IBAN** shows the full IBAN only after a question, only in the dialog, and every call is logged with your account.
+- **Change** takes a new name or a new IBAN; the bank learns the change with the next collection.
+- **Change payers** sets whom the mandate pays for; without a member it ends.
+- **Revoke** records the day the account holder revoked (between signature and today). An ended mandate cannot be taken up again.
 
 ## Collection {#einzug}
 

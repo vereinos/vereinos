@@ -351,13 +351,16 @@ describe('pages to print', () => {
     expect(app.container.querySelector('a[href^="/einrichten"]')).toBeNull();
   });
 
-  it('says so when the browser blocks the window', async () => {
-    collector();
+  it('says so when the browser blocks the window, and asks the server nothing', async () => {
+    const server = collector();
     vi.stubGlobal('open', vi.fn(() => null));
     const app = await renderApp({ path: '/mandate?id=mandate-1' });
     await until(() => !!queryButton(app.container, 'Formular drucken'));
     await click(button(app.container, 'Formular drucken'));
     await until(() => app.text().includes('Pop-ups'));
+    await click(button(app.container, 'Auskunft für Kontoinhaber'));
     expect(urls).toEqual([]);
+    expect(server.callsTo('POST', '/api/mandates/mandate-1/form')).toEqual([]);
+    expect(server.callsTo('POST', '/api/mandates/mandate-1/holder-report')).toEqual([]);
   });
 });

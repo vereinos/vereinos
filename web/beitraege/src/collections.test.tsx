@@ -150,7 +150,7 @@ describe('collection page', () => {
     await until(() => app.text().includes('9f86d081884c'));
     const text = plain(app.text());
     expect(app.container.querySelector('h1')?.textContent).toBe('Einzug zum 26.11.2026');
-    expect(text).toContain('Vergleichen Sie diese Prüfsumme mit der Upload-Bestätigung Ihrer Bank');
+    expect(text).toContain('Vergleiche diese Prüfsumme mit der Upload-Bestätigung deiner Bank');
     expect(text).toContain('TSV-1 (••••3000)240,00 €');
   });
 
@@ -168,7 +168,8 @@ describe('collection page', () => {
     await until(() => revoked.length === 1);
     expect(document.querySelector('a[download]')).toBeNull();
     await until(() => statusText(app.container).includes('lastschrift-2026-11-26.xml'));
-    expect(statusText(app.container)).toContain('Prüfsumme beginnt mit 9f86d081884c. Vergleichen Sie diese Prüfsumme');
+    expect(statusText(app.container)).toContain('Prüfsumme beginnt mit 9f86d081884c. Vergleiche diese Prüfsumme');
+    expect(statusText(app.container)).toContain('Lösche die Datei nach dem Hochladen.');
   });
 
   it('explains file_changed', async () => {

@@ -65,7 +65,13 @@ Für eine Lastschrift braucht der Verein ein unterschriebenes **SEPA-Mandat** de
 
 **Mandat anlegen:** Wähle, ob der Kontoinhaber ein Mitglied ist oder nicht (etwa ein Elternteil), trage seinen Namen ein, wie er auf dem Konto steht (höchstens 70 Zeichen), die **IBAN** (Leerzeichen sind egal, die Seite prüft die Prüfziffer), den Tag der **Unterschrift** (nicht in der Zukunft) und die 1 bis 20 Mitglieder, für die das Mandat zahlt. Steht die IBAN schon bei einem anderen Mandat, nennt die Seite dessen Referenz; nur mit **Trotzdem anlegen** entsteht ein zweites. Ohne **Kürzel der Mandatsreferenz** (siehe [Einrichtung](#einrichtung)) lässt sich kein Mandat anlegen.
 
-Auf der Seite des Mandats stehen die Zahler mit Namen und die **Vorabankündigungen**. **Formular drucken** öffnet das Mandatsformular mit der Ankündigung der Fälligkeiten in einem neuen Fenster, **Auskunft für Kontoinhaber** zeigt, was das Modul über den Kontoinhaber speichert; beides auf Deutsch oder Englisch und mit voller IBAN. Erlaube dafür Pop-ups für die Seite. Ohne eingetragenen Gläubiger gibt es kein Formular; die Seite verlinkt dann den Schritt der Einrichtung. **IBAN anzeigen** zeigt die volle IBAN erst nach einer Rückfrage, nur im Dialog, und jeder Abruf wird mit deinem Konto protokolliert. **Ändern** nimmt einen neuen Namen oder eine neue IBAN; die Bank erfährt die Änderung mit dem nächsten Einzug. **Zahler ändern** legt fest, für wen das Mandat zahlt; ohne Mitglied endet es. **Widerrufen** trägt den Tag ein, an dem der Kontoinhaber widerrufen hat (zwischen Unterschrift und heute). Jeder dieser Schritte fragt vorher mit einer Zusammenfassung nach; ein beendetes Mandat lässt sich nicht wieder aufnehmen.
+Auf der Seite des Mandats stehen die Zahler mit Namen und die **Vorabankündigungen**. **Ändern**, **Zahler ändern** und **Widerrufen** fragen vorher mit einer Zusammenfassung nach.
+
+- **Formular drucken** öffnet das Mandatsformular mit der Ankündigung der Fälligkeiten in einem neuen Fenster, **Auskunft für Kontoinhaber** zeigt, was das Modul über den Kontoinhaber speichert; beides auf Deutsch oder Englisch und mit voller IBAN. Erlaube dafür Pop-ups für die Seite. Ohne eingetragenen Gläubiger gibt es kein Formular; die Seite verlinkt dann den Schritt der Einrichtung.
+- **IBAN anzeigen** zeigt die volle IBAN erst nach einer Rückfrage, nur im Dialog, und jeder Abruf wird mit deinem Konto protokolliert.
+- **Ändern** nimmt einen neuen Namen oder eine neue IBAN; die Bank erfährt die Änderung mit dem nächsten Einzug.
+- **Zahler ändern** legt fest, für wen das Mandat zahlt; ohne Mitglied endet es.
+- **Widerrufen** trägt den Tag ein, an dem der Kontoinhaber widerrufen hat (zwischen Unterschrift und heute). Ein beendetes Mandat lässt sich nicht wieder aufnehmen.
 
 ## Einzug {#einzug}
 

@@ -658,7 +658,7 @@
     "fileText_one": "The file for the collection of {{day}} ({{count}} direct debit, {{total}}) contains full IBANs. The download is logged. Save it only to upload it in online banking, and delete it afterwards.",
     "fileText_other": "The file for the collection of {{day}} ({{count}} direct debits, {{total}}) contains full IBANs. The download is logged. Save it only to upload it in online banking, and delete it afterwards.",
     "fileConfirm": "Download",
-    "downloaded": "Saved as {{name}}. The checksum starts with {{hash}}. {{compare}}.",
+    "downloaded": "Saved as {{name}}. The checksum starts with {{hash}}. {{compare}}. Delete the file after uploading it.",
     "submitTitle": "Submitted to the bank?",
     "submitText_one": "Did you upload the file for {{day}} ({{count}} direct debit, {{total}}) to the bank? Afterwards the file can no longer be downloaded and the collection no longer discarded.",
     "submitText_other": "Did you upload the file for {{day}} ({{count}} direct debits, {{total}}) to the bank? Afterwards the file can no longer be downloaded and the collection no longer discarded.",

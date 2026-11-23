@@ -46,7 +46,7 @@ describe('locales', () => {
   });
 
   it('say the hint beside the checksum as the spec does', () => {
-    expect(createI18n('de').t('collections.compareHash')).toBe('Vergleichen Sie diese Prüfsumme mit der Upload-Bestätigung Ihrer Bank');
+    expect(createI18n('de').t('collections.compareHash')).toBe('Vergleiche diese Prüfsumme mit der Upload-Bestätigung deiner Bank');
   });
 });
 

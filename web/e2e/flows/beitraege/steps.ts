@@ -1,9 +1,7 @@
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, type Vos } from '../../src/check.ts';
-import { VIEWS } from '../../src/core.ts';
+import { VIEWS, withLock } from '../../src/core.ts';
 import { texts } from '../../src/i18n.ts';
 
 /** Texts of the surface and of the top bar. */
@@ -135,46 +133,12 @@ export async function mainText(page: Page): Promise<string> {
 /**
  * Mandates and collections share one module: a collection takes every
  * open charge of every active mandate. The flows mandat and einzug of all
- * four projects therefore take turns, so no collection takes a mandate
- * another flow is changing (409 file_changed) and no new mandate ends one
- * in use. The turn is a directory only one worker can create, with the
- * process of its holder: it is broken only when that process is gone,
- * never by its age (a turn of a phone project takes its time).
+ * four projects therefore take turns (withLock, broken only when its
+ * holder is gone), so no collection takes a mandate another flow is
+ * changing (409 file_changed) and no new mandate ends one in use.
  */
-export async function collectTurn<T>(fn: () => Promise<T>): Promise<T> {
-  const owner = path.join(TURN, 'owner');
-  for (;;) {
-    try {
-      mkdirSync(TURN);
-      writeFileSync(owner, String(process.pid));
-      break;
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
-      try {
-        const pid = Number(readFileSync(owner, 'utf8'));
-        if (pid > 0 && !alive(pid)) rmSync(TURN, { recursive: true, force: true });
-      } catch {
-        // Just taken, the holder has not written its process yet.
-      }
-      await new Promise((r) => setTimeout(r, 200));
-    }
-  }
-  try {
-    return await fn();
-  } finally {
-    rmSync(TURN, { recursive: true, force: true });
-  }
-}
-
-const TURN = '/tmp/vos-e2e-beitraege-collect.lock';
-
-function alive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'EPERM';
-  }
+export function collectTurn<T>(fn: () => Promise<T>): Promise<T> {
+  return withLock('beitraege-collect', fn);
 }
 
 /** The test may wait for its turn: four projects of mandat and einzug before it. */
