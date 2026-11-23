@@ -493,6 +493,30 @@ func (c *Client) Move(ctx context.Context, from, to string) error {
 	return resp.Body.Close()
 }
 
+// Get returns the content of name, at most max bytes; a longer one is
+// CodeServer, a missing one CodeNotFound.
+func (c *Client) Get(ctx context.Context, name string, max int64) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.opts.OpTimeout)
+	defer cancel()
+	req, err := c.newRequest(ctx, http.MethodGet, name, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.do(req, "get", http.StatusOK)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
+	if err != nil {
+		return nil, &Error{Op: "get", Code: transportCode(err), err: err}
+	}
+	if int64(len(data)) > max {
+		return nil, &Error{Op: "get", Code: CodeServer}
+	}
+	return data, nil
+}
+
 // Delete removes name; a missing one is no error.
 func (c *Client) Delete(ctx context.Context, name string) error {
 	ctx, cancel := context.WithTimeout(ctx, c.opts.OpTimeout)

@@ -79,7 +79,7 @@ test('Backup einrichten', async ({ page, vos }) => {
   expect(stored).not.toContain('AGE-SECRET');
   await vos.check('Assistent: Identität');
 
-  // "Later" with an identity neither saved nor printed asks first.
+  // "Later" with an identity whose last 4 characters are not confirmed asks first.
   await key.getByRole('button', { name: t('backup.setup.later') }).click();
   const discard = page.getByRole('dialog', { name: t('backup.setup.title.discard') });
   await expect(discard.getByRole('button', { name: t('backup.setup.discard.close') })).toBeVisible();
@@ -233,6 +233,14 @@ test('Backup: Kopie außer Haus einrichten', async ({ page, vos }) => {
   await page.goto('/verwaltung/backup');
   const section = page.locator('[data-offsite]');
   await expect(section).toHaveAttribute('data-offsite', 'off');
+  // "Later" closes; the section says once that the password is to be entered again.
+  await section.locator('[data-offsite-setup]').click();
+  await page
+    .getByRole('dialog', { name: t('backup.offsite.wizard.title.target') })
+    .getByRole('button', { name: t('backup.offsite.wizard.later') })
+    .click();
+  await expect(section.locator('[data-offsite-password-note]')).toHaveText(t('backup.offsite.passwordNote'));
+  await vos.check('Außer Haus: nach Später');
   await section.locator('[data-offsite-setup]').click();
 
   const target = page.getByRole('dialog', { name: t('backup.offsite.wizard.title.target') });

@@ -21,15 +21,15 @@ Ohne Browser, oder wenn du dem Server das Passwort nicht über die Oberfläche g
 read -rs PW && printf '%s\n' "$PW" | sudo vos-core backup offsite setup --url ADRESSE --user BENUTZER --password-stdin; unset PW
 ```
 
-`sudo` fragt zuerst nach dem Passwort für den Server, dann wartet `read` auf das Passwort des Speichers; beides erscheint nicht auf dem Bildschirm. Der Befehl prüft die Verbindung und speichert erst dann; „the connection works“ heißt: geklappt. Eine andere Frist gibst du mit `--keep-days 60` an, ein neues Ziel mit `--replace`.
+`sudo` fragt zuerst nach dem Passwort für den Server, dann wartet `read` auf das Passwort des Speichers; beides erscheint nicht auf dem Bildschirm. Der Befehl prüft die Verbindung und speichert erst dann. Der Befehl meldet am Ende auf Englisch, dass die Verbindung klappt. Eine andere Frist gibst du mit `--keep-days 60` an. Ein neues Ziel richtest du mit `--replace` ein:
+
+```
+read -rs PW && printf '%s\n' "$PW" | sudo vos-core backup offsite setup --url ADRESSE --user BENUTZER --password-stdin --replace; unset PW
+```
 
 ### Sperre {#sperre}
 
-Wer nicht will, dass jemand das Ziel über die Oberfläche ändert oder abschaltet, legt im Terminal eine Sperrdatei an:
-
-```
-sudo touch /etc/vereinos/backup-offsite.lock
-```
+Wer nicht will, dass jemand das Ziel über die Oberfläche ändert oder abschaltet, legt im Terminal eine Sperrdatei an: `sudo touch /etc/vereinos/backup-offsite.lock`.
 
 Dann zeigt Verwaltung → Backup keinen Assistenten mehr, der Server lehnt jede Änderung aus dem Browser ab, und es geht nur noch im Terminal. `sudo rm /etc/vereinos/backup-offsite.lock` hebt die Sperre auf.
 
@@ -46,7 +46,7 @@ Im Protokoll steht ein Code:
 - `unreachable`, `tls`: Der Speicher ist nicht erreichbar oder sein Zertifikat ungültig. Prüfe Adresse und Zertifikat beim Anbieter.
 - `quota`: Der Speicher ist voll. Schaffe Platz oder senke die Frist mit **Ziel ändern**. `config_invalid`: Die Einstellungsdatei ist kaputt; richte die Kopie mit **Ziel ändern** neu ein.
 - `timeout`, `server`, `size_mismatch`: meist vorübergehend; der nächste Lauf versucht es erneut. Bleibt es, frag beim Anbieter nach.
-- `remote_conflict`: Auf dem Speicher liegt ein Backup gleichen Namens mit anderer Größe. Der Server ersetzt nie etwas. Lass prüfen, ob jemand die Backups am Server verändert hat; erst danach die Datei auf dem Speicher von Hand verschieben.
+- `remote_conflict`: Auf dem Speicher liegt ein Backup gleichen Namens mit anderer Größe oder anderer Prüfsumme. Der Server ersetzt nie etwas. Lass prüfen, ob jemand die Backups am Server verändert hat; erst danach die Datei auf dem Speicher von Hand verschieben.
 - `local_read`, `failed`: Der Server konnte seine Backups nicht lesen, oder etwas anderes ging schief. Einzelheiten zeigt `journalctl` (oben).
 
 ## Abschalten {#abschalten}

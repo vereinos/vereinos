@@ -155,6 +155,12 @@ describe('off-site assistant', () => {
     expect(openDialog().querySelector('[data-offsite-test="ok"]')?.textContent).toContain('Die Verbindung klappt');
     expect(openDialog().querySelector('[data-offsite-save]')!.hasAttribute('aria-disabled')).toBe(false);
     expect(bodies[0]).toEqual({ url: URL_, user: 'verein', password: PASSWORD });
+    // A wrong retention opens the folded part, so its error is seen.
+    await type(input('offsite-keep-days'), '0');
+    await click(openDialog().querySelector('[data-offsite-save]'));
+    expect(openDialog().querySelector<HTMLDetailsElement>('[data-offsite-keep]')?.open).toBe(true);
+    expect(openDialog().querySelector('[data-offsite-keep]')?.textContent).toContain('von 1 bis');
+    await type(input('offsite-keep-days'), '30');
 
     await click(openDialog().querySelector('[data-offsite-save]'));
     await settle();
@@ -164,6 +170,8 @@ describe('off-site assistant', () => {
     await click(button(openDialog(), 'Fertig'));
     await settle();
     expect(section().querySelector('[data-offsite-target]')?.textContent).toBe('Ziel: cloud.example.org. Kopien dort bleiben 30 Tage.');
+    expect(section().querySelector('[data-offsite-target]')?.classList.contains('wrap-anywhere')).toBe(true);
+    expect(section().querySelector('[data-offsite-password-note]')?.textContent).toBe('');
   });
 
   it('asks for a new test after a change of the entries', async () => {
@@ -239,12 +247,17 @@ describe('off-site assistant', () => {
     expect(document.querySelector('dialog[open]')).toBeNull();
     expect(stored()).toContain('vereinos-backups');
     expect(stored()).not.toContain(PASSWORD);
+    // The section says once that the password is gone.
+    const note = section().querySelector('[data-offsite-password-note]');
+    expect(note?.textContent).toBe('Das Passwort musst du beim nächsten Mal neu eingeben.');
+    expect(note?.querySelector('button')).toBeNull();
     // Again: the address and the user are there, the password is empty.
     await click(section().querySelector('[data-offsite-setup]'));
     expect(input('offsite-url').value).toBe(URL_);
     await submit();
     expect(input('offsite-user').value).toBe('verein');
     expect(input('offsite-password').value).toBe('');
+    expect(section().querySelector('[data-offsite-password-note]')?.textContent).toBe('');
     await click(button(openDialog(), 'Zurück'));
     await click(button(openDialog(), 'Jetzt nicht'));
     expect(document.querySelector('dialog[open]')).toBeNull();

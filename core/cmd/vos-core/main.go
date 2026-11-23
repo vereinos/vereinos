@@ -736,6 +736,8 @@ type core struct {
 	// health runs the checks of Administration → System
 	// (syshealth_wiring.go).
 	health *syshealth.Service
+	// backups is the state of the backups for the backup API and health.
+	backups *backupstatus.Source
 	// moduleDataKey derives the data key of a module from core.key
 	// (oidc.ModuleDataKey); install and update jobs hand it on.
 	moduleDataKey func(id string) ([]byte, error)
@@ -947,6 +949,9 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		return nil, err
 	}
 	if c.coreUpdate, err = newCoreUpdate(c); err != nil {
+		return nil, err
+	}
+	if c.backups, err = newBackupStatus(c); err != nil {
 		return nil, err
 	}
 	if c.health, err = newSysHealth(c); err != nil {

@@ -377,6 +377,45 @@ func TestRecipientAuditFails(t *testing.T) {
 	}
 }
 
+// A request that cannot be written answers 500 and gets a second entry,
+// so the audit log shows no request that does not exist; neither entry
+// nor the log names the key or the path.
+func TestRecipientWriteFails(t *testing.T) {
+	a := newAPI(t, false)
+	// A file where the request directory belongs.
+	if err := os.WriteFile(filepath.Join(a.dataDir, RequestDir), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	k, _ := backup.GenerateKeyPair(now)
+	rec := a.do(t, http.MethodPost, RecipientPath, "admin", `{"recipient":"`+k.Recipient+`"}`)
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	target := audit.Target{Type: "backup", ID: "recipients"}
+	actor := audit.Actor{Type: audit.ActorUser, ID: "acc1"}
+	want := []audit.Entry{
+		{Actor: actor, Action: ActionKeyRequested, Target: target, Details: map[string]string{"type": backup.RecipientPQ}},
+		{Actor: actor, Action: ActionKeyRequestFailed, Target: target, Details: map[string]string{"type": backup.RecipientPQ}},
+	}
+	if len(a.audit.entries) != len(want) {
+		t.Fatalf("audit %+v", a.audit.entries)
+	}
+	for i, e := range a.audit.entries {
+		if !sameEntry(e, want[i]) {
+			t.Errorf("entry %d %+v, want %+v", i, e, want[i])
+		}
+		for _, v := range e.Details {
+			if strings.Contains(v, k.Recipient) {
+				t.Errorf("entry %d names the key", i)
+			}
+		}
+	}
+	logs := a.logs.String()
+	if strings.Contains(logs, k.Recipient) || strings.Contains(logs, a.dataDir) || !strings.Contains(logs, "kind=failed") {
+		t.Errorf("logs %s", logs)
+	}
+}
+
 func sameEntry(a, b audit.Entry) bool {
 	if a.Actor != b.Actor || a.Action != b.Action || a.Target != b.Target || len(a.Details) != len(b.Details) {
 		return false

@@ -68,3 +68,8 @@ SystemCallFilter=~@privileged @resources
 SystemCallErrorNumber=EPERM
 # Journal (stdout) and DNS; no netlink, no raw sockets.
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# No loopback, link-local (cloud metadata) or multicast, also not after DNS
+# rebinding; only the stub of systemd-resolved, where no HTTPS server
+# listens. Private networks stay reachable: a NAS in the club house.
+IPAddressDeny=localhost link-local multicast
+IPAddressAllow=127.0.0.53/32

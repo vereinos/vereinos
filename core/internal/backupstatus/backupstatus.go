@@ -12,9 +12,11 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
+	"syscall"
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/backup"
@@ -180,7 +182,7 @@ func (s *Source) Report(ctx context.Context) Report {
 	if s.opts.Supervisor != nil {
 		mods, err := s.moduleParts(ctx)
 		if err != nil {
-			s.log.WarnContext(ctx, "backup status: the module backups are unavailable", "err", err)
+			s.log.WarnContext(ctx, "backup status: the module backups are unavailable", "kind", errKind(err))
 			r.Supervisor = SupervisorUnavailable
 		} else {
 			r.Supervisor = SupervisorOK
@@ -237,14 +239,14 @@ func (s *Source) corePart(ctx context.Context) Part {
 	p := Part{Part: PartCore}
 	at, ok, err := backup.NewestComplete(s.opts.CoreDir, backup.KindCore)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		s.log.WarnContext(ctx, "backup status: the backup directory of the core is unreadable", "err", err)
+		s.log.WarnContext(ctx, "backup status: the backup directory of the core is unreadable", "kind", errKind(err))
 	}
 	if ok {
 		p.LastOK = &at
 	}
 	runs, err := backup.ReadRuns(s.opts.CoreDir)
 	if err != nil {
-		s.log.WarnContext(ctx, "backup status: the run marker of the core is unreadable", "err", err)
+		s.log.WarnContext(ctx, "backup status: the run marker of the core is unreadable", "kind", errKind(err))
 	}
 	if run, ok := runs[backup.KindCore]; ok {
 		p.setRun(run)
@@ -336,4 +338,24 @@ func (r Report) Summary() Summary {
 		s.LastSuccess = time.Time{}
 	}
 	return s
+}
+
+// errKind is what the log says about a failure: only its kind, since
+// error texts of files and sockets carry paths (as errKind of syshealth).
+func errKind(err error) string {
+	// *net.OpError, not net.Error: syscall.Errno is a net.Error too.
+	var operr *net.OpError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "timeout"
+	case errors.Is(err, context.Canceled):
+		return "canceled"
+	case errors.Is(err, fs.ErrNotExist):
+		return "not_found"
+	case errors.Is(err, fs.ErrPermission):
+		return "permission"
+	case errors.Is(err, syscall.ECONNREFUSED), errors.As(err, &operr):
+		return "unreachable"
+	}
+	return "failed"
 }

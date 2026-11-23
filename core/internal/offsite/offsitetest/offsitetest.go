@@ -174,6 +174,13 @@ func (f *Server) serve(w http.ResponseWriter, r *http.Request) {
 		default:
 			w.WriteHeader(http.StatusCreated)
 		}
+	case http.MethodGet:
+		data, have := f.File(name)
+		if !have {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write(data)
 	case http.MethodDelete:
 		f.mu.Lock()
 		_, have := f.files[name]

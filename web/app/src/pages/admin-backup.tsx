@@ -60,6 +60,8 @@ export function AdminBackupPage() {
   const [wizard, setWizard] = useState<'closed' | 'new' | 'change'>('closed');
   const [switchOff, setSwitchOff] = useState(false);
   const [hintHidden, setHintHidden] = useState(offsiteHintDismissed);
+  // After "Later" in the assistant, until it opens again: the password was not kept.
+  const [passwordNote, setPasswordNote] = useState(false);
 
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
@@ -129,8 +131,15 @@ export function AdminBackupPage() {
             offsite={report.offsite}
             canManage={grantsHave(grants, RIGHT_MODULES_MANAGE)}
             hintHidden={hintHidden}
-            onSetUp={() => setWizard('new')}
-            onChange={() => setWizard('change')}
+            passwordNote={passwordNote}
+            onSetUp={() => {
+              setPasswordNote(false);
+              setWizard('new');
+            }}
+            onChange={() => {
+              setPasswordNote(false);
+              setWizard('change');
+            }}
             onSwitchOff={() => setSwitchOff(true)}
           />
           <Button variant="outline" className={cn('self-start', wrapButtonClass)} onClick={() => void refresh()} aria-disabled={busy || undefined}>
@@ -158,7 +167,10 @@ export function AdminBackupPage() {
         open={wizard !== 'closed'}
         replace={wizard === 'change'}
         withReauth={offsiteReauth.withReauth}
-        onLater={() => setWizard('closed')}
+        onLater={() => {
+          setPasswordNote(true);
+          setWizard('closed');
+        }}
         onNotNow={() => {
           dismissOffsiteHint();
           setHintHidden(true);
@@ -289,6 +301,7 @@ function OffsiteSection({
   offsite,
   canManage,
   hintHidden,
+  passwordNote,
   onSetUp,
   onChange,
   onSwitchOff,
@@ -296,6 +309,7 @@ function OffsiteSection({
   offsite: BackupOffsite | undefined;
   canManage: boolean;
   hintHidden: boolean;
+  passwordNote: boolean;
   onSetUp: () => void;
   onChange: () => void;
   onSwitchOff: () => void;
@@ -341,10 +355,13 @@ function OffsiteSection({
         </p>
       )}
       {offsite?.configured && target && (
-        <p className="text-body-medium" data-offsite-target="">
+        <p className="text-body-medium wrap-anywhere" data-offsite-target="">
           {t('backup.offsite.target', { host: target.host, count: target.keep_days })}
         </p>
       )}
+      <p role="status" className="text-body-medium empty:sr-only" data-offsite-password-note="">
+        {passwordNote && !pending && t('backup.offsite.passwordNote')}
+      </p>
       {pending && (
         <p role="status" className="text-body-medium">
           {t('backup.offsite.wizard.saving.waiting')}

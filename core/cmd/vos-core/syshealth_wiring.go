@@ -58,13 +58,9 @@ func (o offsiteStatus) OffsiteState(ctx context.Context) (syshealth.OffsiteState
 // of the core, disk space of the data folder and of Docker, modules from
 // the supervisor; the notifications go to admin.
 func newSysHealth(c *core) (*syshealth.Service, error) {
-	backups, err := newBackupStatus(c)
-	if err != nil {
-		return nil, err
-	}
 	opts := syshealth.Options{
-		Backup:  backupStatus{src: backups},
-		Offsite: offsiteStatus{src: backups},
+		Backup:  backupStatus{src: c.backups},
+		Offsite: offsiteStatus{src: c.backups},
 		TLSOff:  c.tlsMode != config.TLSACME,
 		Certs:   func(ctx context.Context) ([]certs.HostStatus, error) { return certs.Status(ctx, c.st) },
 		Disks: []syshealth.Disk{

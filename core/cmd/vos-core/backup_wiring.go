@@ -20,7 +20,8 @@ var backupStatusTestOptions func(*backupstatus.Options)
 // newBackupStatus returns the state of the backups (docs/backup.md,
 // "Status in der Verwaltung"): the backup directory of the core as
 // vos-core backup create uses it (VOS_BACKUP_DIR), the recipients file of
-// the package and, with supervisor_socket, the module backups.
+// the package and, with supervisor_socket, the module backups. newCore
+// builds it once as c.backups; the backup API and the system state share it.
 func newBackupStatus(c *core) (*backupstatus.Source, error) {
 	dir, err := backup.OutDir("", os.Getenv, backup.DefaultCoreDir)
 	if err != nil {
@@ -45,15 +46,11 @@ var backupAPITestOptions func(*backupstatus.HandlerOptions)
 // setup of the copy off-site, whose request goes to
 // vos-backup-offsite-setup.path.
 func newBackupAPI(c *core, authz access.Authorizer) (http.Handler, error) {
-	src, err := newBackupStatus(c)
-	if err != nil {
-		return nil, err
-	}
 	opts := backupstatus.HandlerOptions{Audit: c.audit, DataDir: c.cfg.DataDir, RunDir: runDir(os.Getenv, c.cfg.DataDir, slog.Default()), Logger: slog.Default()}
 	if backupAPITestOptions != nil {
 		backupAPITestOptions(&opts)
 	}
-	return backupstatus.NewHandler(src, opts, authz)
+	return backupstatus.NewHandler(c.backups, opts, authz)
 }
 
 // runDir is the runtime directory of the core: $RUNTIME_DIRECTORY

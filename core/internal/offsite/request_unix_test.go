@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 )
 
 const (
@@ -110,6 +111,77 @@ func TestWriteRequest(t *testing.T) {
 	}
 	if err := WriteRequest(t.TempDir(), setRequest(func(r *Request) { r.URL = "http://x/" })); !errors.Is(err, ErrConfig) {
 		t.Errorf("invalid: %v", err)
+	}
+}
+
+// Temporary files left by a core that stopped while writing go at the
+// next start; a symlink of that name, other files and the request stay.
+// WriteRequest removes those older than a minute itself.
+func TestCleanStaleRequests(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), RequestDirName)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	outside := filepath.Join(t.TempDir(), "outside")
+	write := func(name string) string {
+		t.Helper()
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(testPassword), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if err := os.WriteFile(outside, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	stale := []string{write(".request.json.123"), write(".request.json.abc")}
+	keep := []string{write(RequestFile), write("other.json"), write(".request.jsonx"), filepath.Join(dir, ".request.json.link")}
+	if err := os.Symlink(outside, keep[3]); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(dir, ".request.json.dir"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	keep = append(keep, filepath.Join(dir, ".request.json.dir"))
+	if err := CleanStaleRequests(dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range stale {
+		if _, err := os.Lstat(p); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("%s stays", filepath.Base(p))
+		}
+	}
+	for _, p := range append(keep, outside) {
+		if _, err := os.Lstat(p); err != nil {
+			t.Errorf("%s removed: %v", filepath.Base(p), err)
+		}
+	}
+	if err := CleanStaleRequests(filepath.Join(t.TempDir(), "missing")); err != nil {
+		t.Errorf("missing dir: %v", err)
+	}
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := CleanStaleRequests(link); err == nil {
+		t.Error("cleaned a symlinked directory")
+	}
+
+	// WriteRequest: an old one goes, a fresh one (of a write going on) stays.
+	_ = os.Remove(filepath.Join(dir, RequestFile))
+	old, fresh := write(".request.json.old"), write(".request.json.new")
+	past := time.Now().Add(-2 * time.Minute)
+	if err := os.Chtimes(old, past, past); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteRequest(dir, setRequest(nil)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(old); !errors.Is(err, fs.ErrNotExist) {
+		t.Error("WriteRequest left an old temporary file")
+	}
+	if _, err := os.Lstat(fresh); err != nil {
+		t.Errorf("WriteRequest removed a fresh temporary file: %v", err)
 	}
 }
 

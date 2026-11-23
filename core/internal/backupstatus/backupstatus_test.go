@@ -1,10 +1,17 @@
 package backupstatus
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
+	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
+	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -223,5 +230,56 @@ func TestSummary(t *testing.T) {
 				t.Fatalf("%+v, want %+v", got, tc.want)
 			}
 		})
+	}
+}
+
+// The log names only the kind of a failure, never the text of the error
+// with its path (as TestLogsCarryNoErrorTexts of syshealth).
+func TestLogsCarryNoErrorTexts(t *testing.T) {
+	e := newEnv(t, 48*time.Hour)
+	// The core directory is a file: reading it fails with its path in the error.
+	secret := filepath.Join(t.TempDir(), "geheim-backups")
+	if err := os.WriteFile(secret, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var logs bytes.Buffer
+	sup := &fakeSup{err: fmt.Errorf("modules: %w", &net.OpError{Op: "dial", Net: "unix", Addr: &net.UnixAddr{Name: "/run/geheim/supervisor.sock"}, Err: syscall.ECONNREFUSED})}
+	s, err := New(Options{Recipients: e.recipients, CoreDir: secret, OffsiteConfig: e.offsiteConfig, OffsiteStatus: e.offsiteState,
+		Supervisor: sup, Now: func() time.Time { return now }, Logger: slog.New(slog.NewTextHandler(&logs, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := s.Report(context.Background()); r.Supervisor != SupervisorUnavailable {
+		t.Fatalf("report %+v", r)
+	}
+	out := logs.String()
+	for _, bad := range []string{"geheim", "supervisor.sock", "not a directory", "err="} {
+		if strings.Contains(out, bad) {
+			t.Errorf("logs contain %q: %s", bad, out)
+		}
+	}
+	for _, want := range []string{"kind=unreachable", "kind=failed"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("logs lack %q: %s", want, out)
+		}
+	}
+}
+
+func TestErrKind(t *testing.T) {
+	for _, tt := range []struct {
+		err  error
+		want string
+	}{
+		{fmt.Errorf("x: %w", context.DeadlineExceeded), "timeout"},
+		{context.Canceled, "canceled"},
+		{&fs.PathError{Op: "open", Path: "/x", Err: fs.ErrNotExist}, "not_found"},
+		{&fs.PathError{Op: "open", Path: "/x", Err: fs.ErrPermission}, "permission"},
+		{syscall.ECONNREFUSED, "unreachable"},
+		{&net.OpError{Op: "dial", Err: errors.New("no route")}, "unreachable"},
+		{errors.New("other"), "failed"},
+	} {
+		if got := errKind(tt.err); got != tt.want {
+			t.Errorf("errKind(%v) = %q, want %q", tt.err, got, tt.want)
+		}
 	}
 }

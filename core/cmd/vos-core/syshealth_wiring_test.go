@@ -61,6 +61,19 @@ func TestSysHealthWiring(t *testing.T) {
 	}
 }
 
+// One start of the core builds the backup status once: the backup API and
+// the system state share it.
+func TestBackupStatusBuiltOnce(t *testing.T) {
+	var n int
+	backupStatusTestOptions = func(*backupstatus.Options) { n++ }
+	t.Cleanup(func() { backupStatusTestOptions = nil })
+	c, _, _ := newWiredCore(t, storetest.New(t))
+	t.Cleanup(c.ingress.Close)
+	if n != 1 || c.backups == nil {
+		t.Fatalf("newBackupStatus ran %d times, source %v", n, c.backups)
+	}
+}
+
 // The check "backup" gets the summary of the backup status unchanged.
 func TestBackupStatusAdapter(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)

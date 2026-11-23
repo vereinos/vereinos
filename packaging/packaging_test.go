@@ -842,6 +842,8 @@ func TestOffsiteUnit(t *testing.T) {
 		"Service.Nice":                    "10",
 		"Service.IOSchedulingClass":       "idle",
 		"Service.RestrictAddressFamilies": "AF_UNIX AF_INET AF_INET6",
+		"Service.IPAddressDeny":           "localhost link-local multicast",
+		"Service.IPAddressAllow":          "127.0.0.53/32",
 		"Service.StateDirectory":          "vereinos-offsite",
 		"Service.StateDirectoryMode":      "0755",
 		"Service.TemporaryFileSystem":     "/var:ro",

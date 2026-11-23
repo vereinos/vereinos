@@ -4375,9 +4375,9 @@
       "update_not_configured": "The search for updates of VereinOS is not set up yet. You need not do anything; the guide explains how updates work.",
       "core_update_available": "There is an update of VereinOS: {{version}}. The guide shows how to install it.",
       "update_check_failed": "The search for updates of VereinOS failed. Check again later with “Check now”.",
-      "structure_conflict": "A transport of settings was refused: there already is a department, fee type or group with the same name here, but it is a different one. Rename one of them and transfer again.",
-      "structure_invalid": "A transport of settings was refused: it changes the club structure in a way this installation does not accept. The help on transport shows what you can do.",
-      "too_many_structure_steps": "A transport from the web terminal was refused because it changes too much of the club structure. Release it on the transport page."
+      "structure_conflict": "A transport of settings was refused: there already is a department, fee type or group with the same name here, but it is a different one. Rename one of them and transfer again on the Transport page.",
+      "structure_invalid": "A transport of settings was refused: it changes departments, fee types or groups in a way this installation does not accept. Open the Transport page; the help there shows what you can do.",
+      "too_many_structure_steps": "A transport from the terminal was refused because it changes too many departments, fee types or groups at once. Open the Transport page and release it there."
     },
     "action": {
       "backup": "To the backups",
@@ -4539,7 +4539,7 @@
       },
       "reauthDetail": "The public backup key is entered on the server.",
       "discard": {
-        "text": "You have neither saved nor printed the identity. If you close now, it is gone and nothing is entered. Next time, a new key is created.",
+        "text": "You have not yet confirmed the last 4 characters of the identity. If you close now, it is gone and nothing is entered. Next time, a new key is created; destroy a file you already saved and a printout then.",
         "close": "Discard and close",
         "back": "Back to the identity"
       },
@@ -4563,6 +4563,7 @@
       "lastOk": "Last successful upload: {{ago}} ({{date}})",
       "stale": "The last successful upload is too old; it should succeed every morning.",
       "journal": "Details are shown in the terminal of the server by:",
+      "passwordNote": "You need to enter the password again next time.",
       "ago": {
         "lessThanHour": "less than an hour ago",
         "hours_one": "{{count}} hour ago",
@@ -4583,7 +4584,7 @@
         "server": "The storage reported an error. This is mostly passing; the next run tries again. If it stays, ask the provider.",
         "local_read": "The server could not read its backups. The next run tries again; if it stays, the log shows the details.",
         "remote_conflict": "The storage already holds a backup of the same name with another size. The server does not replace it and uploaded nothing. Have someone check whether the backups on the server were changed; the help explains the steps.",
-        "failed": "The reason is in the log of the server; the command for it is below.",
+        "failed": "The reason is in the log of the server; you find the command for it in this section.",
         "address_refused": "The address points to the server itself or to a network that is not allowed. Set up the copy again with the address of the storage."
       },
       "offWizard": "No off-site copy yet. Against disk failure, theft or fire, the server copies the backups every night to storage in another place, such as a Nextcloud, a Storage Box or a NAS. The files stay encrypted. Set up the copy now; you need the address of a folder there, a user and a password.",

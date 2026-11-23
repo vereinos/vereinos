@@ -1,9 +1,11 @@
 package offsite
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -109,8 +111,9 @@ func keep(names []string, now time.Time, keepDays int) map[string]bool {
 // first: each that is missing there goes up as <name>.vos-upload, its
 // size is checked and it is moved to its name; its checksum file follows
 // the same way. A name that exists on the target is never replaced: if
-// one has another size there, nothing is uploaded and Push fails with
-// CodeRemoteConflict. Leftover *.vos-upload of an earlier run go first.
+// one has another size there, or a backup is there complete but its
+// checksum file has another content, nothing is uploaded and Push fails
+// with CodeRemoteConflict. Leftover *.vos-upload of an earlier run go first.
 // Only after every upload succeeded, the rotation removes the backups on
 // the target older than keepDays (the 3 newest of each kind stay; other
 // files are never touched) and checksum files whose backup is gone.
@@ -182,6 +185,11 @@ func Push(ctx context.Context, c *Client, dirs []string, keepDays int, now time.
 		if (archiveThere && got != size) || (sumThere && gotSum != sumSize) {
 			return res, &Error{Op: "compare", Code: CodeRemoteConflict}
 		}
+		if archiveThere && sumThere {
+			if err := sameChecksum(ctx, c, archive+backup.SumSuffix, l.name+backup.SumSuffix); err != nil {
+				return res, err
+			}
+		}
 		if !archiveThere || !sumThere {
 			jobs = append(jobs, job{l, size, sumSize, !archiveThere, !sumThere})
 		}
@@ -241,6 +249,51 @@ func Push(ctx context.Context, c *Client, dirs []string, keepDays int, now time.
 		log.InfoContext(ctx, "offsite: rotation removed backups", "count", res.Deleted)
 	}
 	return res, nil
+}
+
+// maxChecksumFile bounds what sameChecksum reads of a checksum file on
+// either side; one line of sha256sum is about 100 bytes.
+const maxChecksumFile = 1 << 10
+
+// sameChecksum compares the local checksum file at p with name on the
+// target, which has the same size: another content is CodeRemoteConflict.
+// It cannot tell an archive changed on the target beside an unchanged
+// checksum file; that needs the archive read back.
+func sameChecksum(ctx context.Context, c *Client, p, name string) error {
+	local, err := readSmallFile(p, maxChecksumFile)
+	if err != nil {
+		return err
+	}
+	remote, err := c.Get(ctx, name, maxChecksumFile)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(local, remote) {
+		return &Error{Op: "compare", Code: CodeRemoteConflict}
+	}
+	return nil
+}
+
+// readSmallFile reads the regular file at p, at most max bytes; a larger
+// one is CodeRemoteConflict, since it cannot be compared.
+func readSmallFile(p string, max int64) ([]byte, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return nil, &Error{Op: "read backup", Code: CodeLocalRead, err: err}
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		return nil, &Error{Op: "read backup", Code: CodeLocalRead, err: cmp.Or(err, fs.ErrInvalid)}
+	}
+	data, err := io.ReadAll(io.LimitReader(f, max+1))
+	if err != nil {
+		return nil, &Error{Op: "read backup", Code: CodeLocalRead, err: err}
+	}
+	if int64(len(data)) > max {
+		return nil, &Error{Op: "compare", Code: CodeRemoteConflict}
+	}
+	return data, nil
 }
 
 // sizes returns the sizes of the archive and its checksum file.
