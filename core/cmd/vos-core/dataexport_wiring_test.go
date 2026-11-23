@@ -205,7 +205,7 @@ func TestDataExportWiring(t *testing.T) {
 		t.Error("own report has an inbox without a member")
 	}
 
-	// A mail a module sent the member: module, time and status only.
+	// A mail a module sent the member: module, kind, time and status only.
 	if _, err := st.DB().Exec(`INSERT INTO mail_module_messages (id, module_id, member_id, key, lang, subject, text, status, created_at, finished_at)
 		VALUES ('00000000-0000-4000-8000-0000000000e1', 'beitraege', ?, 'sepa-key', 'de', '', '', 'sent', '2026-11-20T08:00:00Z', '2026-11-20T08:01:00Z')`, member.ID); err != nil {
 		t.Fatal(err)
@@ -253,7 +253,7 @@ func TestDataExportWiring(t *testing.T) {
 	if !strings.Contains(string(files["bericht.html"]), "Kern: Gruppen") || !strings.Contains(string(files["report.html"]), "groups (manual and today from a rule)") {
 		t.Error("report does not show the groups")
 	}
-	if mm := string(files["core/module_mails.json"]); !strings.Contains(mm, `"module": "beitraege"`) || !strings.Contains(mm, `"status": "sent"`) || strings.Contains(mm, "sepa-key") ||
+	if mm := string(files["core/module_mails.json"]); !strings.Contains(mm, `"module": "beitraege"`) || !strings.Contains(mm, `"status": "sent"`) || !strings.Contains(mm, `"kind": null`) || !strings.Contains(mm, `"kind_name"`) || strings.Contains(mm, "sepa-key") ||
 		!strings.Contains(string(files["bericht.html"]), "Kern: E-Mails von Modulen") {
 		t.Fatalf("module_mails.json = %s", mm)
 	}

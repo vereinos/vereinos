@@ -199,13 +199,24 @@ func statusError(resp *http.Response, data []byte) error {
 	if resp.StatusCode >= 400 {
 		ae := &apiError{status: resp.StatusCode, retryAfter: resp.Header.Get("Retry-After")}
 		var e struct {
-			Error  string            `json:"error"`
-			Fields map[string]string `json:"fields"`
-			Rights []string          `json:"rights"`
-			Any    bool              `json:"any"`
+			Error string `json:"error"`
+			// Fields hold codes and, for a limit, numbers (fields.max).
+			Fields map[string]json.RawMessage `json:"fields"`
+			Rights []string                   `json:"rights"`
+			Any    bool                       `json:"any"`
 		}
 		if json.Unmarshal(data, &e) == nil {
-			ae.code, ae.fields, ae.rights, ae.any = e.Error, e.Fields, e.Rights, e.Any
+			ae.code, ae.rights, ae.any = e.Error, e.Rights, e.Any
+			for k, raw := range e.Fields {
+				var v string
+				if json.Unmarshal(raw, &v) != nil {
+					v = string(raw)
+				}
+				if ae.fields == nil {
+					ae.fields = map[string]string{}
+				}
+				ae.fields[k] = v
+			}
 		}
 		return ae
 	}

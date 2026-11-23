@@ -4,8 +4,6 @@ import (
 	"context"
 	"net/http"
 	"time"
-
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
 )
 
 // The endpoints /vos/* for the core. They run behind vosauth.CallGuard:
@@ -76,10 +74,11 @@ func (s *server) vosFail(w http.ResponseWriter, r *http.Request, err error) {
 
 // export is GET /vos/export?subject=[&subject_kind=member]. A member gets
 // their reductions, their payer row (whether another member pays, never
-// who), for how many members they pay and their charges and payments
-// without who wrote them; an account the payer rows it changed last and
-// the charges and payments it wrote, without the members. An unknown subject gets the same
-// form, empty.
+// who), for how many members they pay, their charges and payments
+// without who wrote them and their mandates (the full IBAN only as
+// account holder); an account the payer rows it changed last, the
+// charges and payments it wrote, without the members, the mandates it
+// wrote and its audit rows. An unknown subject gets the same form, empty.
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)
 	if !ok {
@@ -105,42 +104,48 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 }
 
 // erase is POST /vos/erase?subject=[&subject_kind=member]. A member loses
-// their reductions and payer row and stops being the payer of others;
+// their reductions and payer row and stops being the payer of others and
+// the account holder of mandates; mandates left without payers go, or are
+// revoked if collected within the retention (retained names mandates);
 // their charges and payments are receipts and stay until retain_until,
 // the member is held (retained names them). An account is cleared as
-// updated_by_sub and created_by_sub, its sessions end, nothing is
-// retained. It is idempotent.
+// updated_by_sub and created_by_sub, its sessions end, its rows of the
+// audit log stay (retained names audit). It is idempotent.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)
 	if !ok {
 		return
 	}
-	var n int64
-	var held bool
-	var err error
+	retained := []string{}
 	if kind == kindMember {
 		// The cache goes first: a confirmation from before the erasure
 		// must not let an open form write the pseudonym again.
 		if s.Directory != nil {
 			s.Directory.ForgetMember(sub)
 		}
-		n, held, err = s.Store.EraseMember(r.Context(), sub)
+		e, err := s.Store.EraseMember(r.Context(), sub)
+		if err != nil {
+			s.vosFail(w, r, err)
+			return
+		}
+		retained = e.Retained()
+		s.log.InfoContext(r.Context(), "erased", "subject_kind", kind, "rows", e.Rows, "held", e.Held,
+			"mandates_deleted", e.MandatesDeleted, "mandates_revoked", e.MandatesRevoked)
 	} else {
 		// Sessions go first: an open tab must not write after the erasure.
 		if s.Sessions != nil {
 			s.Sessions.DropSubject(sub)
 		}
-		n, err = s.Store.EraseAccount(r.Context(), sub)
+		n, audit, err := s.Store.EraseAccount(r.Context(), sub)
+		if err != nil {
+			s.vosFail(w, r, err)
+			return
+		}
+		if audit {
+			retained = []string{"audit"}
+		}
+		s.log.InfoContext(r.Context(), "erased", "subject_kind", kind, "rows", n, "audit_kept", audit)
 	}
-	if err != nil {
-		s.vosFail(w, r, err)
-		return
-	}
-	retained := []string{}
-	if held {
-		retained = store.HeldRecords
-	}
-	s.log.InfoContext(r.Context(), "erased", "subject_kind", kind, "rows", n, "held", held)
 	writeJSON(w, http.StatusOK, struct {
 		Contract    string   `json:"contract"`
 		Module      string   `json:"module"`

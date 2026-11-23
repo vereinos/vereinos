@@ -26,8 +26,7 @@ import (
 const (
 	RightRead   = "beitraege.lesen"
 	RightManage = "beitraege.verwalten"
-	// RightCollect is for mandates and direct debits (B2a); no route
-	// needs it yet.
+	// RightCollect is for writing mandates and showing an IBAN.
 	RightCollect = "beitraege.einziehen"
 	RightSetup   = "beitraege.einrichten"
 )
@@ -55,7 +54,7 @@ type Store interface {
 	DeleteMemberReduction(ctx context.Context, id string) error
 	Payers(ctx context.Context, member string) ([]store.Payer, error)
 	PutPayer(ctx context.Context, p store.Payer, sub string) (store.Payer, error)
-	DeletePayer(ctx context.Context, member string) error
+	DeletePayer(ctx context.Context, member, sub string) error
 	PreviewCharges(ctx context.Context, period string, snap store.Snapshot) (store.Preview, error)
 	RunCharges(ctx context.Context, period string, snap store.Snapshot, expect store.Expect, sub string) (store.Preview, error)
 	Charges(ctx context.Context, f store.ChargeFilter) ([]store.Charge, error)
@@ -68,9 +67,17 @@ type Store interface {
 	OpenItems(ctx context.Context, f store.OpenItemFilter) (store.OpenItemPage, error)
 	CurrentRates(ctx context.Context) (map[string]store.FeeRate, error)
 	ExportMember(ctx context.Context, member string) (store.MemberExport, error)
-	EraseMember(ctx context.Context, member string) (int64, bool, error)
+	EraseMember(ctx context.Context, member string) (store.Erased, error)
 	ExportAccount(ctx context.Context, sub string) (store.AccountExport, error)
-	EraseAccount(ctx context.Context, sub string) (int64, error)
+	EraseAccount(ctx context.Context, sub string) (int64, bool, error)
+	CheckKey(use store.KeyUse) error
+	Today() time.Time
+	Mandates(ctx context.Context) ([]store.Mandate, error)
+	Mandate(ctx context.Context, id string) (store.Mandate, error)
+	CreateMandate(ctx context.Context, in store.NewMandate, sub string) (store.Mandate, error)
+	SetMandatePayers(ctx context.Context, id string, members []string, sub string) (store.Mandate, error)
+	ShowIBAN(ctx context.Context, id, sub string) (string, error)
+	DeleteMandate(ctx context.Context, id, sub string) error
 }
 
 // Directory checks IDs of the core over the back channel
@@ -160,7 +167,8 @@ type route struct {
 }
 
 // routes are every route of /api. Reading needs beitraege.lesen, writing
-// beitraege.verwalten, the settings beitraege.einrichten. The preview of
+// beitraege.verwalten, the settings beitraege.einrichten, writing
+// mandates and showing an IBAN beitraege.einziehen. The preview of
 // a charge run writes nothing but reads every membership from the core
 // and is the first step of the run, so it needs beitraege.verwalten.
 func (s *server) routes() []route {
@@ -196,6 +204,12 @@ func (s *server) routes() []route {
 		{"POST /api/refunds", RightManage, s.createRefund},
 		{"GET /api/open-items", RightRead, s.openItems},
 		{"GET /api/charge-history", RightRead, s.chargeHistory},
+		{"GET /api/mandates", RightRead, s.listMandates},
+		{"GET /api/mandates/{id}", RightRead, s.getMandate},
+		{"POST /api/mandates", RightCollect, s.createMandate},
+		{"PUT /api/mandates/{id}/payers", RightCollect, s.putMandatePayers},
+		{"POST /api/mandates/{id}/iban", RightCollect, s.showIBAN},
+		{"DELETE /api/mandates/{id}", RightCollect, s.deleteMandate},
 	}
 }
 
@@ -371,6 +385,23 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "insufficient")
 	case errors.Is(err, store.ErrDifferentMembers):
 		apiError(w, http.StatusConflict, "different_members")
+	case errors.Is(err, store.ErrKeyUnavailable):
+		apiError(w, http.StatusServiceUnavailable, "key_unavailable")
+	case errors.Is(err, store.ErrKeyChanged):
+		s.log.WarnContext(r.Context(), "data key changed", "route", r.Pattern)
+		apiError(w, http.StatusConflict, "key_changed")
+	case errors.Is(err, store.ErrIBANOutsideEEA):
+		apiError(w, http.StatusBadRequest, "iban_outside_eea")
+	case errors.Is(err, store.ErrSetupMissing):
+		apiError(w, http.StatusConflict, "setup_missing")
+	case errors.Is(err, store.ErrMandateEnded):
+		apiError(w, http.StatusConflict, "mandate_ended")
+	case errors.Is(err, store.ErrCollected):
+		apiError(w, http.StatusConflict, "collected")
+	case errors.As(err, new(*store.IBANExistsError)):
+		var e *store.IBANExistsError
+		errors.As(err, &e)
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "iban_exists", "reference": e.Reference})
 	case errors.Is(err, errCoreUnavailable):
 		s.log.WarnContext(r.Context(), "core unavailable", "route", r.Pattern, "err", err)
 		apiError(w, http.StatusServiceUnavailable, "core_unavailable")

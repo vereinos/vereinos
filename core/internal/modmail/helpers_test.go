@@ -91,16 +91,25 @@ func (pseudonyms) MemberPseudonym(module, member string) string {
 	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
-// clients knows the modules beitraege (with core.mail.send) and chat
-// (without), both with the secret "s3cret".
+// clients knows the modules beitraege (with core.mail.send and the kinds
+// of mailKinds), imkerei (with core.mail.send, no kinds) and chat
+// (without), all with the secret "s3cret".
 type clients struct{}
+
+// mailKinds are the kinds of mail beitraege declares.
+var mailKinds = []manifest.MailKind{
+	{Kind: "sepa.prenotification", Name: map[string]string{"de": "Vorabankündigung", "en": "Pre-notification"}},
+	{Kind: "payment-reminder", Name: map[string]string{"de": "Zahlungserinnerung", "en": "Payment reminder"}},
+}
 
 func (clients) VerifyClient(_ context.Context, id, secret string) (oidc.Client, error) {
 	if secret != "s3cret" {
 		return oidc.Client{}, fmt.Errorf("verify: %w", oidc.ErrInvalidClient)
 	}
 	switch id {
-	case "beitraege", "imkerei":
+	case "beitraege":
+		return oidc.Client{ID: id, Manifest: &manifest.Manifest{ID: id, Permissions: []string{manifest.MailSend}, Provides: manifest.Provides{Mail: mailKinds}}}, nil
+	case "imkerei":
 		return oidc.Client{ID: id, Manifest: &manifest.Manifest{ID: id, Permissions: []string{manifest.MailSend}}}, nil
 	case "chat":
 		return oidc.Client{ID: id, Manifest: &manifest.Manifest{ID: id, Permissions: []string{manifest.NotificationsSend}}}, nil
@@ -119,8 +128,11 @@ type fixture struct {
 	logs    *bytes.Buffer
 	// removed lists modules no longer installed with core.mail.send.
 	removed map[string]bool
-	svc     *Service
-	h       http.Handler
+	// noManifests makes Options.Manifests return none, as after removing
+	// the module.
+	noManifests bool
+	svc         *Service
+	h           http.Handler
 }
 
 type syncWriter struct {
@@ -165,7 +177,13 @@ func (f *fixture) newService(p *mail.Pacer) *Service {
 			return ""
 		},
 		MaySend: func(_ context.Context, id string) (bool, error) { return !f.removed[id], nil },
-		Now:     f.clock.now, Sleep: f.clock.sleep, Logger: slog.New(slog.NewTextHandler(&syncWriter{b: f.logs}, &slog.HandlerOptions{Level: slog.LevelDebug}))})
+		Manifests: func(context.Context) ([]*manifest.Manifest, error) {
+			if f.noManifests {
+				return nil, nil
+			}
+			return []*manifest.Manifest{{ID: "beitraege", Permissions: []string{manifest.MailSend}, Provides: manifest.Provides{Mail: mailKinds}}}, nil
+		},
+		Now: f.clock.now, Sleep: f.clock.sleep, Logger: slog.New(slog.NewTextHandler(&syncWriter{b: f.logs}, &slog.HandlerOptions{Level: slog.LevelDebug}))})
 	if err != nil {
 		f.t.Fatal(err)
 	}

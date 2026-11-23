@@ -35,10 +35,13 @@ func (e *env) family() *http.Cookie {
 }
 
 // TestConformance: Anna has charges and a payment, so her erasure keeps
-// them and holds her.
+// them and holds her; she holds the account of a mandate Dora pays
+// through, which stays. The account sub-kasse has rows in the audit log,
+// which stay.
 func TestConformance(t *testing.T) {
 	e := newEnv(t)
 	kasse := e.family()
+	e.mandateFamily(kasse)
 	e.core.SetMemberships(membership(anna, "dep-1", feeA, "2020-01-01"))
 	e.run(kasse, "2027")
 	e.pay(kasse, e.current(kasse, anna, "2027").ID, 100)
@@ -55,7 +58,9 @@ func TestConformance(t *testing.T) {
 	conformtest.Run(t, call, conformtest.Options{
 		ModuleID: moduleID, Subject: "sub-kasse", UnknownSubject: "never-seen",
 		MemberSubject: anna, UnknownMemberSubject: stranger,
-		RetainedData:     map[string][]string{"charges": {"charges"}, "payments": {"payments"}, "member_holds": {"held_since"}},
+		Retained: []string{"audit"},
+		RetainedData: map[string][]string{"charges": {"charges"}, "payments": {"payments"}, "member_holds": {"held_since"},
+			"audit": {"audit"}, "mandates": {"mandates"}},
 		RequireRecordsV2: true, Raw: raw, Issuer: issuer, Kid: e.core.Key().Kid,
 	})
 }
@@ -251,13 +256,20 @@ func TestRecordsDocumented(t *testing.T) {
 	}
 	// The retention of receipts is stated once, with the years of
 	// store.RetainYears, and the questions for the maintainer.
-	for _, want := range []string{"## Prüfpunkt R6", fmt.Sprintf("**%d Jahre**", store.RetainYears)} {
+	for _, want := range []string{"## Prüfpunkt R6", fmt.Sprintf("**%d Jahre**", store.RetainYears),
+		"## Prüfpunkt R5/R7", fmt.Sprintf("**%d Monate**", store.MandateRetainMonths), fmt.Sprintf("**%d Jahre** (`audit`)", store.AuditRetainYears)} {
 		if !strings.Contains(string(text), want) {
 			t.Errorf("docs/datenschutz/beitraege.md lacks %q", want)
 		}
 	}
 	if !strings.Contains(w.Body.String(), fmt.Sprintf("%d Jahre nach", store.RetainYears)) || !strings.Contains(w.Body.String(), fmt.Sprintf("%d years after", store.RetainYears)) {
 		t.Error("/vos/records does not state the years of store.RetainYears")
+	}
+	for _, want := range []string{fmt.Sprintf("%d Monate nach", store.MandateRetainMonths), fmt.Sprintf("%d months after", store.MandateRetainMonths),
+		fmt.Sprintf("%d Jahre nach dem Eintrag", store.AuditRetainYears), fmt.Sprintf("%d years after the entry", store.AuditRetainYears)} {
+		if !strings.Contains(w.Body.String(), want) {
+			t.Errorf("/vos/records lacks %q", want)
+		}
 	}
 }
 

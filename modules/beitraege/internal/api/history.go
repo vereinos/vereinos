@@ -12,8 +12,6 @@ import (
 // is part of Store.
 type historyStore interface {
 	ChargeHistory(ctx context.Context, member, feeTypeID, period string) (store.ChargeHistory, error)
-	// Today is the current day in the time zone of the club, YYYY-MM-DD.
-	Today() string
 }
 
 // chargeHistory is GET /api/charge-history?member=&fee_type_id=&period=,

@@ -6,9 +6,6 @@ import (
 	"fmt"
 )
 
-// Today is the current day in the time zone of the club, YYYY-MM-DD.
-func (s *Store) Today() string { return s.today().Format(dateLayout) }
-
 // HistoryPayment is a payment as the history shows it: without
 // created_by_sub and retain_until.
 type HistoryPayment struct {

@@ -254,7 +254,7 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
   const reach = targets.mandatory;
   // Holding core.mail.mandatory but no department where it meets
   // core.mail.broadcast: the switch is missing, so say why.
-  const mandatoryUnavailable = grantsHaveSomewhere(useGrants(), RIGHT_MAIL_MANDATORY);
+  const holdsMandatoryRight = grantsHaveSomewhere(useGrants(), RIGHT_MAIL_MANDATORY);
   const [step, setStep] = useState<Step>('target');
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<keyof Draft, string>>>({});
@@ -444,7 +444,7 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
           <h2 id={`${targetId}-h`} ref={stepHeading} tabIndex={-1} className="text-title-large focus:outline-hidden">
             {t('broadcast.target.title')}
           </h2>
-          {reach === 'none' && mandatoryUnavailable && (
+          {reach === 'none' && holdsMandatoryRight && (
             <p className="text-body-medium text-on-surface-variant" data-mandatory-unavailable>
               {t('broadcast.mandatory.unavailable')}
             </p>
