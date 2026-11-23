@@ -7,7 +7,8 @@
     "payers": "Payers",
     "skip": "Skip to content",
     "breadcrumbs": "Breadcrumbs",
-    "toCharges": "To the charges"
+    "toCharges": "To the charges",
+    "setup": "Setup"
   },
   "action": { "cancel": "Cancel", "save": "Save", "edit": "Edit", "delete": "Delete", "remove": "Remove", "retry": "Try again", "back": "Back", "next": "Next" },
   "help": { "link": "Help" },
@@ -352,5 +353,108 @@
     "day": "Day of the refund",
     "confirmText": "Refund {{amount}} on {{day}} to {{item}}? The refund cannot be changed afterwards.",
     "confirm": "Refund"
+  },
+  "setup": {
+    "step": "Step {{step}} of {{steps}}",
+    "later": "Later",
+    "notNow": "Not now",
+    "finish": "Finish",
+    "hint": "Continue at any time under Membership fees → Setup or Administration → Modules.",
+    "noAccess": "Setting up membership fees needs the right “Set up membership fees”. If you need it, ask the board.",
+    "closed": {
+      "later": "The setup is saved for later. You can continue at any time under “Setup”.",
+      "dismissed": "The setup is hidden. You still find it under “Setup” in the menu.",
+      "done": "The setup is complete. You can change everything at any time under “Setup”.",
+      "doneMissing": "The setup is marked as finished. Still missing: {{missing}}. You can continue at any time under “Setup”.",
+      "noDebit": "Without a creditor and a short name for the mandate reference, direct debits are not possible.",
+      "part": { "settings": "settings", "rates": "fee rates", "creditor": "creditor", "prefix": "short name of the mandate reference" }
+    },
+    "settings": {
+      "title": "Settings",
+      "intro": "These defaults apply to the whole club. The preset values suit most clubs: you can go straight to “Next” and change them at any time.",
+      "proration": "Someone who joins during a period pays …",
+      "prorationName": {
+        "FULL": "the full fee",
+        "MONTHS": "only the months from joining",
+        "NEXT": "only from the next period"
+      },
+      "prorationText": {
+        "FULL": "Example: someone who joins in October pays the whole yearly fee.",
+        "MONTHS": "Example: someone who joins in October pays 3 of 12 months of the yearly fee.",
+        "NEXT": "Example: someone who joins in October pays nothing this year and the full fee from January."
+      },
+      "lead": "Lead time of the direct debit (bank business days)",
+      "leadHint": "This many bank business days before the due date the club hands the direct debit to the bank, {{min}} to {{max}}. Ask your bank what it needs.",
+      "leadInvalid": "Enter a whole number from {{min}} to {{max}}.",
+      "prenotice": "Notice before collection (calendar days)",
+      "prenoticeHint": "This many days before the collection the payers learn amount and day, {{min}} to {{max}}. {{usual}} days are usual.",
+      "prenoticeShort": "Fewer than {{usual}} days are only allowed if the statutes, the fee rules or the mandate say so. {{min}} to {{max}} days are possible.",
+      "prenoticeInvalid": "Enter a whole number from {{min}} to {{max}}.",
+      "refused": "The club does not accept these settings. Lead time {{leadMin}} to {{leadMax}} bank business days, notice {{prenoticeMin}} to {{prenoticeMax}} days."
+    },
+    "rates": {
+      "title": "Check fee rates",
+      "intro": "Here you see which fee rate applies today for each fee type. Without a fee rate, the charge run creates nothing for that fee type.",
+      "feeType": "{{name}} ({{department}})",
+      "rate": "{{amount}} {{kind}}",
+      "none": "no fee rate set",
+      "noFeeTypes": "The club has no fee types yet. Create them in the administration of the club with the departments.",
+      "edit": "Edit fee rates"
+    },
+    "creditor": {
+      "title": "Creditor",
+      "bundesbankTitle": "No direct debit without a creditor identifier",
+      "bundesbank": "In Germany the creditor identifier is issued free of charge by the Deutsche Bundesbank through its online procedure; search the web for “Gläubiger-Identifikationsnummer Bundesbank beantragen”. For the application you need the name and address of the club, the number in the register of associations and a contact person. The number comes by post or e-mail and applies to all direct debits of the club. Without it no mandate form can be printed. The list of charges and bank transfers work without it.",
+      "optional": "If you do not have the creditor identifier yet, leave the fields empty and go on. You can enter it here later.",
+      "changeIntro": "Enter all details again, the club account too: for data protection the page does not show it in full.",
+      "saved": "Saved creditor",
+      "name": "Name of the club",
+      "nameHint": "As it should appear on the mandate form, at most {{max}} characters.",
+      "nameInvalid": "Enter the name, at most {{max}} characters.",
+      "address": "Address",
+      "addressHint": "Street, postcode and town, at most {{lines}} lines and {{max}} characters.",
+      "addressInvalid": "Enter the address, at most {{lines}} lines and {{max}} characters.",
+      "id": "Creditor identifier",
+      "idHint": "In Germany 18 characters, for example DE98ZZZ09999999999.",
+      "idMissing": "Enter the creditor identifier.",
+      "idInvalid": "This creditor identifier is not right. Check it character by character against the letter of the Bundesbank.",
+      "iban": "IBAN of the club account",
+      "ibanHint": "The direct debits go to this account. Spaces are allowed.",
+      "ibanInvalid": "This IBAN is not right. Check it character by character.",
+      "ibanOutsideEEA": "The account must be in a country of the European Economic Area.",
+      "change": "Change",
+      "keep": "Keep the saved creditor",
+      "keyUnavailable": "Account details cannot be saved right now because the key for them is missing. Enter the creditor later or tell the person who looks after VereinOS."
+    },
+    "prefix": {
+      "title": "Mandate reference",
+      "intro": "Every direct debit mandate gets a number, the mandate reference. It starts with a short name of the club, then VereinOS counts up.",
+      "label": "Short name",
+      "lasting": "Choose the short name with care: it appears on every mandate form and on the bank statements of the payers. Once saved it cannot be removed, only changed; mandates already created keep their number.",
+      "hint": "Capital letters A to Z and digits, 1 to 10 characters, for example TSV.",
+      "suggested": "Suggested from the name of the club, you can change it. Capital letters A to Z and digits, 1 to 10 characters.",
+      "invalid": "Only capital letters A to Z and digits 0 to 9, 1 to 10 characters, without spaces.",
+      "example": "TSV",
+      "preview": "This is what the first mandate reference looks like: {{reference}}"
+    },
+    "summary": {
+      "title": "Summary",
+      "complete": "Everything is set up. Choose “Finish” to complete the setup.",
+      "incomplete": "A few steps are still missing. The list of charges and bank transfers already work, direct debits only once everything is set up. You can still choose “Finish” and continue later.",
+      "done": {
+        "settings": "saved",
+        "rates": "at least one fee rate exists",
+        "creditor": "entered",
+        "prefix": "set"
+      },
+      "missing": {
+        "settings": "not saved yet, the defaults apply",
+        "rates": "no fee rate yet",
+        "creditor": "still missing, no direct debit without a creditor identifier",
+        "prefix": "still missing, no mandates without a short name"
+      },
+      "go": "Go to step",
+      "goLabel": "Go to step {{step}}"
+    }
   }
 }

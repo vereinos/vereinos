@@ -82,15 +82,15 @@ func settings(ctx context.Context, q querier) (Settings, error) {
 	return out, nil
 }
 
-// PutSettings saves in.
+// PutSettings saves in and notes when (saved_at, a step of the setup).
 func (s *Store) PutSettings(ctx context.Context, in Settings) error {
 	if err := in.Validate(); err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO settings (id, proration, lead_days, prenotice_days, mandate_prefix) VALUES (1, ?, ?, ?, ?)
+	_, err := s.db.ExecContext(ctx, `INSERT INTO settings (id, proration, lead_days, prenotice_days, mandate_prefix, saved_at) VALUES (1, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET proration = excluded.proration, lead_days = excluded.lead_days,
-			prenotice_days = excluded.prenotice_days, mandate_prefix = excluded.mandate_prefix`,
-		in.Proration, in.LeadDays, in.PrenoticeDays, in.MandatePrefix)
+			prenotice_days = excluded.prenotice_days, mandate_prefix = excluded.mandate_prefix, saved_at = excluded.saved_at`,
+		in.Proration, in.LeadDays, in.PrenoticeDays, in.MandatePrefix, formatTime(s.now()))
 	if err != nil {
 		return fmt.Errorf("store: put settings: %w", err)
 	}

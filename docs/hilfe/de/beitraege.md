@@ -2,6 +2,14 @@
 
 Mit dem Modul Beiträge führt die Kasse die Mitgliedsbeiträge des Vereins: welche Beiträge gelten, wer eine Ermäßigung hat, wer für wen zahlt und was jedes Mitglied je Zeitraum schuldet. Ansehen darf, wer das Recht **Beiträge und Auswertungen ansehen** hat; ändern und die Sollstellung anlegen nur mit **Beitragssätze, Ermäßigungen und Zahler pflegen**. Die Beiträge brauchen Netz.
 
+## Einrichtung {#einrichtung}
+
+Unter **Einrichtung** im Menü (Recht **Beiträge einrichten**) richtest du das Modul in fünf Schritten ein; dort änderst du die Einstellungen auch später. (1) **Einstellungen:** wie viel zahlt, wer im Laufe eines Zeitraums eintritt, der **Vorlauf** der Lastschrift in Bankarbeitstagen (1 bis 10, frag deine Bank) und die **Ankündigung** vor dem Einzug (1 bis 60 Tage, üblich 14, weniger nur, wenn Satzung, Beitragsordnung oder Mandat das vorsehen); die Vorgaben passen für die meisten Vereine. (2) **Beitragssätze prüfen:** Fehlt einer Beitragsart der [Beitragssatz](#saetze), legt die Sollstellung für sie nichts an. (3) **Gläubiger:** Name und Anschrift des Vereins, wie sie auf dem Mandatsformular stehen sollen, die **Gläubiger-ID** und die IBAN des Vereinskontos; ohne Gläubiger-ID lass die Felder leer. Gespeichert zeigt die Seite das Konto nur verdeckt, mit **Ändern** gibst du alles neu ein. (4) **Mandatsreferenz:** das **Kürzel** (A bis Z und Ziffern, 1 bis 10 Zeichen), mit dem jede Mandatsreferenz beginnt (TSV-1, TSV-2 …); mit gespeichertem Gläubiger schlägt die Seite eines aus dem Vereinsnamen vor. (5) **Zusammenfassung:** was erledigt ist und was fehlt, mit **Zum Schritt**.
+
+**Gläubiger-ID beantragen:** In Deutschland vergibt sie die Deutsche Bundesbank kostenlos über ihr Online-Verfahren; such im Netz nach „Gläubiger-Identifikationsnummer Bundesbank beantragen“. Du brauchst Name und Anschrift des Vereins, die Vereinsregister-Nummer und eine Ansprechperson; die Nummer kommt per Post oder E-Mail. **Das Kürzel wähle mit Bedacht:** Es steht auf jedem Mandatsformular und auf den Kontoauszügen der Zahlenden. Nach dem Speichern lässt es sich nicht mehr entfernen, nur ändern; schon angelegte Mandate behalten ihre Nummer.
+
+**Weiter** speichert den Schritt. **Später** merkt sich die Einrichtung, **Jetzt nicht** blendet sie aus; beide verwerfen, was im aktuellen Schritt noch nicht gespeichert ist. **Fertig** schließt ab, auch mit offenen Schritten, und nennt, was fehlt. Sollliste und Überweisungen gehen auch so, **Lastschriften erst mit Gläubiger und Kürzel**. Weitermachen kannst du jederzeit unter **Einrichtung** oder unter Verwaltung → Module.
+
 ## Sollstellung {#sollstellung}
 
 Die **Sollliste** zeigt je Mitglied, Beitragsart und Zeitraum, was es schuldet (**Soll**), was gezahlt ist (**Ist**) und den **Saldo**. Wähle oben den Zeitraum (Jahr, Halbjahr, Quartal oder Monat) und, wenn du willst, Abteilung, Beitragsart und Stand. Ein Jahr zeigt auch die Quartale und Monate darin. Mit **Mehr laden** kommen weitere Zeilen. Wen der Verein gelöscht hat, steht als „gelöschtes Mitglied“ da.
@@ -37,12 +45,7 @@ Ist alles storniert, bucht das Modul das Guthaben an der neuesten Fassung, die k
 
 ## Beitragssätze {#saetze}
 
-Unter **Sätze** stehen die Beitragsarten des Vereins nach Abteilungen, je Art der Satz von heute und der Verlauf. Die Beitragsarten selbst legt der Verein bei den Abteilungen an. Mit **Satz anlegen** gibst du an:
-
-- **Betrag in Euro** für den ganzen Zeitraum, mit Komma, höchstens auf den Cent (12,50),
-- **Rhythmus**: jährlich, halbjährlich, vierteljährlich oder monatlich,
-- **Gilt ab**: der Monat, ab dessen Erstem der Satz gilt,
-- **Fällig nach Tagen**: wie viele Tage nach Beginn des Zeitraums der Beitrag fällig ist.
+Unter **Sätze** stehen die Beitragsarten des Vereins nach Abteilungen, je Art der Satz von heute und der Verlauf. Die Beitragsarten selbst legt der Verein bei den Abteilungen an. Mit **Satz anlegen** gibst du an: den **Betrag in Euro** für den ganzen Zeitraum, mit Komma, höchstens auf den Cent (12,50); den **Rhythmus** (jährlich, halbjährlich, vierteljährlich oder monatlich); **Gilt ab**, den Monat, ab dessen Erstem der Satz gilt; und **Fällig nach Tagen**, wie viele Tage nach Beginn des Zeitraums der Beitrag fällig ist.
 
 Je Beitragsart gibt es ab einem Monat nur einen Satz. Eine Erhöhung legst du als neuen Satz ab dem Monat an, ab dem sie gilt; der alte bleibt im Verlauf.
 

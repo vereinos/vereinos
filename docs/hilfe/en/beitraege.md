@@ -2,6 +2,14 @@
 
 With the module Membership fees the treasurer keeps the fees of the club: which fees apply, who has a reduction, who pays for whom and what each member owes per period. Viewing needs the right **View fees and reports**; changing and running the charges need **Manage fee rates, reductions and payers**. Membership fees need a network.
 
+## Setup {#einrichtung}
+
+Under **Setup** in the menu (right **Set up membership fees**) you set up the module in five steps; that is also where you change the settings later. (1) **Settings:** how much someone pays who joins during a period, the **lead time** of the direct debit in bank business days (1 to 10, ask your bank) and the **notice** before collection (1 to 60 days, 14 are usual, fewer only if the statutes, the fee rules or the mandate say so); the defaults suit most clubs. (2) **Check fee rates:** where a fee type has no [fee rate](#saetze), the charge run creates nothing for it. (3) **Creditor:** name and address of the club as they should appear on the mandate form, the **creditor identifier** and the IBAN of the club account; without a creditor identifier leave the fields empty. Once saved the page shows the account only masked; with **Change** you enter everything again. (4) **Mandate reference:** the **short name** (A to Z and digits, 1 to 10 characters) every mandate reference starts with (TSV-1, TSV-2 …); with a saved creditor the page suggests one from the name of the club. (5) **Summary:** what is done and what is missing, with **Go to step**.
+
+**Applying for a creditor identifier:** In Germany the Deutsche Bundesbank issues it free of charge through its online procedure; search the web for “Gläubiger-Identifikationsnummer Bundesbank beantragen”. You need the name and address of the club, the number in the register of associations and a contact person; the number comes by post or e-mail. **Choose the short name with care:** it appears on every mandate form and on the bank statements of the payers. Once saved it cannot be removed, only changed; mandates already created keep their number.
+
+**Next** saves the step. **Later** keeps the setup for later, **Not now** hides it; both drop what is not saved yet in the current step. **Finish** completes it, even with steps open, and names what is missing. The list of charges and bank transfers work anyway, **direct debits only with creditor and short name**. You can continue at any time under **Setup** or under Administration → Modules.
+
 ## Charge run {#sollstellung}
 
 The **Charges** list shows per member, fee type and period what is owed (**Due**), what is paid (**Paid**) and the **Balance**. Choose the period at the top (year, half year, quarter or month) and, if you like, department, fee type and status. A year shows its quarters and months too. **Load more** brings further rows. A member the club has deleted shows as “deleted member”.
@@ -37,12 +45,7 @@ If everything is cancelled, the module books the credit on the latest revision t
 
 ## Fee rates {#saetze}
 
-Under **Rates** you find the fee types of the club by department, each with the rate of today and its history. The club creates the fee types themselves with its departments. With **Create rate** you enter:
-
-- **Amount in euros** for the whole period, at most to the cent (12.50),
-- **Rhythm**: yearly, half-yearly, quarterly or monthly,
-- **Applies from**: the month from whose first day the rate applies,
-- **Due after days**: how many days after the start of the period the fee is due.
+Under **Rates** you find the fee types of the club by department, each with the rate of today and its history. The club creates the fee types themselves with its departments. With **Create rate** you enter the **amount in euros** for the whole period, at most to the cent (12.50); the **rhythm** (yearly, half-yearly, quarterly or monthly); **applies from**, the month from whose first day the rate applies; and **due after days**, how many days after the start of the period the fee is due.
 
 A fee type has only one rate from a given month. You enter a raise as a new rate from the month it applies; the old one stays in the history.
 

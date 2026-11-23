@@ -85,6 +85,8 @@ type Store interface {
 	MandatePrintForm(ctx context.Context, id string, snap store.Snapshot, sub string, render func(store.MandateForm) error) error
 	HolderPrintReport(ctx context.Context, id, sub string, render func(store.HolderReport) error) error
 	Prenotices(ctx context.Context, id string) ([]store.Prenotice, error)
+	Setup(ctx context.Context) (store.Setup, error)
+	PutSetupState(ctx context.Context, state string) (store.Setup, error)
 }
 
 // Directory checks IDs of the core over the back channel
@@ -161,6 +163,7 @@ func New(cfg Config) http.Handler {
 	vos.HandleFunc("/vos/export", vosMethod(http.MethodGet, s.export))
 	vos.HandleFunc("/vos/erase", vosMethod(http.MethodPost, s.erase))
 	vos.HandleFunc("/vos/records", vosMethod(http.MethodGet, s.records))
+	vos.HandleFunc("/vos/setup", vosMethod(http.MethodGet, s.vosSetup))
 	vos.HandleFunc("/vos/", func(w http.ResponseWriter, r *http.Request) { apiError(w, http.StatusNotFound, "not_found") })
 	mux.Handle("/vos/", s.Calls.Wrap(vos))
 	return s.logged(mux)
@@ -173,12 +176,13 @@ type route struct {
 	handler func(http.ResponseWriter, *http.Request, *session.Session)
 }
 
-// routes are every route of /api. Reading needs beitraege.lesen, writing
-// beitraege.verwalten, the settings and the creditor data
-// beitraege.einrichten, writing mandates, showing an IBAN and the pages
-// to print beitraege.einziehen. The preview of
-// a charge run writes nothing but reads every membership from the core
-// and is the first step of the run, so it needs beitraege.verwalten.
+// routes are every route of /api. Reading needs beitraege.lesen and
+// writing beitraege.verwalten. The settings, the creditor data and the
+// setup wizard (reading its state too) need beitraege.einrichten; writing
+// mandates, showing an IBAN and the pages to print need beitraege.einziehen.
+// The preview of a charge run writes nothing but reads every membership
+// from the core and is the first step of the run, so it needs
+// beitraege.verwalten.
 func (s *server) routes() []route {
 	return []route{
 		{"GET /api/me", RightRead, s.me},
@@ -187,6 +191,8 @@ func (s *server) routes() []route {
 		{"GET /api/settings", RightRead, s.getSettings},
 		{"PUT /api/settings", RightSetup, s.putSettings},
 		{"PUT /api/settings/creditor", RightSetup, s.putCreditor},
+		{"GET /api/setup", RightSetup, s.getSetup},
+		{"PUT /api/setup", RightSetup, s.putSetup},
 		{"GET /api/fee-rates", RightRead, s.listFeeRates},
 		{"POST /api/fee-rates", RightManage, s.createFeeRate},
 		{"PUT /api/fee-rates/{id}", RightManage, s.updateFeeRate},

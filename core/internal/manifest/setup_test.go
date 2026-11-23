@@ -129,16 +129,20 @@ func TestParseInstalledSetup(t *testing.T) {
 	}
 }
 
-// The manifests of the modules in the repository stay valid; none of
-// them offers a wizard yet.
-func TestModuleManifestsWithoutSetup(t *testing.T) {
-	for _, id := range []string{"imkerei", "chat", "beitraege"} {
+// The manifests of the modules in the repository stay valid; only the
+// fees offer a wizard (B4b-ii).
+func TestModuleManifestsSetup(t *testing.T) {
+	for id, want := range map[string]*Setup{
+		"imkerei":   nil,
+		"chat":      nil,
+		"beitraege": {Path: "/einrichten", Right: "beitraege.einrichten"},
+	} {
 		m, err := Load(filepath.Join("..", "..", "..", "modules", id, "module.json"))
 		if err != nil {
 			t.Fatalf("%s: %v", id, err)
 		}
-		if m.Provides.Setup != nil {
-			t.Fatalf("%s: setup = %+v", id, m.Provides.Setup)
+		if (m.Provides.Setup == nil) != (want == nil) || want != nil && *m.Provides.Setup != *want {
+			t.Fatalf("%s: setup = %+v, want %+v", id, m.Provides.Setup, want)
 		}
 	}
 }

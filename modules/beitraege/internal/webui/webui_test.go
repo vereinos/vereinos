@@ -39,6 +39,7 @@ func TestHandler(t *testing.T) {
 		{"head on root", "HEAD", "/", built(), 200, "text/html", "no-store", ""},
 		{"rates route", "GET", "/rates", built(), 200, "text/html", "no-store", `<div id="root">`},
 		{"payers route", "GET", "/payers", built(), 200, "text/html", "no-store", `<div id="root">`},
+		{"setup route with step", "GET", "/einrichten?step=3", built(), 200, "text/html", "no-store", `<div id="root">`},
 		{"reductions route", "GET", "/reductions", built(), 200, "text/html", "no-store", `<div id="root">`},
 		{"item route with pseudonym", "GET", "/item?member=AnnaAnna&fee_type=ft&period=2027", built(), 200, "text/html", "no-store", `<div id="root">`},
 		{"service worker", "GET", "/sw.js", built(), 200, "javascript", "no-cache", "self"},

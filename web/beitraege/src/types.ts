@@ -1,6 +1,7 @@
 /** The rights of the module (provides.rights in modules/beitraege/module.json). */
 export const RIGHT_READ = 'beitraege.lesen';
 export const RIGHT_MANAGE = 'beitraege.verwalten';
+export const RIGHT_SETUP = 'beitraege.einrichten';
 
 /** GET /api/me: the rights of the session, the public address of the core and today (YYYY-MM-DD) in the time zone of the club. */
 export interface Me {
@@ -183,4 +184,47 @@ export interface ItemKey {
   member: string;
   feeType: string;
   period: string;
+}
+
+/** How fees are charged for the part of a period after joining (store.Settings). */
+export const PRORATIONS = ['FULL', 'MONTHS', 'NEXT'] as const;
+export type Proration = (typeof PRORATIONS)[number];
+
+/** PUT /api/settings; every field is required, mandate_prefix may be null. */
+export interface SettingsInput {
+  proration: Proration;
+  lead_days: number;
+  prenotice_days: number;
+  mandate_prefix: string | null;
+}
+
+/** The creditor of the club as GET /api/settings shows it: the IBAN only masked. */
+export interface Creditor {
+  name: string;
+  address: string;
+  creditor_id: string;
+  iban: string;
+  changed_at: string;
+}
+
+/** GET /api/settings. */
+export interface Settings extends SettingsInput {
+  creditor: Creditor | null;
+}
+
+/** PUT /api/settings/creditor; the IBAN leaves the page only here. */
+export interface CreditorInput {
+  name: string;
+  address: string;
+  creditor_id: string;
+  iban: string;
+}
+
+export const SETUP_STATES = ['open', 'later', 'dismissed', 'done'] as const;
+export type SetupState = (typeof SETUP_STATES)[number];
+
+/** GET /api/setup: the state of the wizard and which steps are done, read from the data. */
+export interface SetupInfo {
+  state: SetupState;
+  steps: { settings: boolean; rates: boolean; creditor: boolean; prefix: boolean };
 }

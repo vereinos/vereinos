@@ -45,10 +45,10 @@ export function NotFoundPage() {
   );
 }
 
-/** Without the right to read: the module has nothing to show. */
-export function NoAccessPage() {
+/** Without the right to read: the module has nothing to show. text names another missing right. */
+export function NoAccessPage({ text }: { text?: string } = {}) {
   const { t } = useTranslation();
-  return <Page title={t('noAccess.title')} text={t('noAccess.text')} />;
+  return <Page title={t('noAccess.title')} text={text ?? t('noAccess.text')} />;
 }
 
 /** The status of a failed call; anything that is no ApiError counts as 500. */

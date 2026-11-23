@@ -1,6 +1,6 @@
 {
   "id": "beitraege",
-  "version": "2026.11.7",
+  "version": "2026.11.8",
   "name": { "de": "Beiträge", "en": "Membership fees" },
   "image": "codeberg.org/oerm/vereinos-beitraege",
   "ingress": { "port": 8080, "path": "/" },
@@ -18,6 +18,7 @@
       "beitraege.einziehen": ["beitraege.lesen"],
       "beitraege.einrichten": ["beitraege.lesen"]
     },
+    "setup": { "path": "/einrichten", "right": "beitraege.einrichten" },
     "role_hints": [
       { "role": "kassenwart", "name": { "de": "Kassenwart", "en": "Treasurer" }, "rights": ["beitraege.lesen", "beitraege.verwalten", "beitraege.einziehen", "beitraege.einrichten"] },
       { "role": "beitraege-lesen", "name": { "de": "Beiträge ansehen", "en": "View membership fees" }, "rights": ["beitraege.lesen"] }

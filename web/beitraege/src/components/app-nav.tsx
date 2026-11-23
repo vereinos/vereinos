@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
 import { activeItem, NAV_ITEMS } from '@/lib/nav';
+import { usePermissions } from '@/lib/rights';
 import { coreOrigin, loadNav } from '@/lib/topbar';
 
 declare module 'react' {
@@ -20,7 +21,8 @@ declare module 'react' {
 /**
  * The shared module menu of VereinOS (sdk/nav.md): a bar at the bottom on
  * phones, a rail on the left from 600 px. As in web/imkerei; every entry
- * needs the right to read, which the app has checked before.
+ * needs the right to read, which the app has checked before; an entry
+ * with needs also that permission.
  */
 export function AppNav({ coreURL }: { coreURL: string }) {
   const { t, i18n } = useTranslation();
@@ -28,6 +30,7 @@ export function AppNav({ coreURL }: { coreURL: string }) {
   const navigate = useNavigate();
   const ref = useRef<HTMLElement>(null);
   const core = coreOrigin(coreURL);
+  const may = usePermissions();
 
   useEffect(() => {
     if (core) loadNav(core);
@@ -53,7 +56,7 @@ export function AppNav({ coreURL }: { coreURL: string }) {
   const active = activeItem(pathname);
   return (
     <vos-nav ref={ref} label={t('app.name')} lang={i18n.language}>
-      {NAV_ITEMS.map((item) => (
+      {NAV_ITEMS.filter((item) => !item.needs || may[item.needs]).map((item) => (
         // icon is an attribute of <vos-nav>'s children, unknown to React's <a> type.
         <a key={item.to} href={item.to} {...{ icon: item.icon }} aria-current={item.to === active ? 'page' : undefined}>
           {t(item.labelKey)}
