@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FakeServer } from './test/fake-server';
 import { button, click, controls, flush, queryButton, renderApp, until } from './test/helpers';
 import type { Preview } from './types';
@@ -48,11 +48,11 @@ describe('charge run', () => {
     expect(server.callsTo('POST', '/api/charge-runs')).toHaveLength(0);
     // Hints that can be resolved elsewhere link there.
     const links = [...app.container.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]);
-    expect(links).toContainEqual(['Zu den Beitragssätzen', '/rates']);
-    expect(links).toContainEqual(['Zu den Zahlern', '/payers']);
+    expect(links).toContainEqual(['Zu den Beitragssätzen', '/rates?period=2027']);
+    expect(links).toContainEqual(['Zu den Zahlern', '/payers?period=2027']);
 
     await click(button(app.container, 'Anlegen …'));
-    expect(plain(app.text())).toContain('Sollstellung für 2027 anlegen: 412 Posten, 24.680,00 €. Angelegte Posten lassen sich nicht löschen.');
+    expect(plain(app.text())).toContain('Sollstellung für 2027 anlegen: 412 Posten, 24.680,00 €. Angelegte Posten lassen sich nicht löschen, danach nur noch stornieren oder korrigieren.');
     // Nothing is sent before the confirmation.
     expect(server.callsTo('POST', '/api/charge-runs')).toHaveLength(0);
     await click(button(app.container, 'Anlegen'));
@@ -75,7 +75,10 @@ describe('charge run', () => {
     const server = new FakeServer();
     server.previews = [preview(412, 2468000), preview(413, 2480000)];
     server.failNext('POST', /^\/api\/charge-runs$/, 409, 'preview_changed');
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
     const app = await openPreview(server);
+    expect(scrolled).not.toHaveBeenCalled();
     await click(button(app.container, 'Anlegen …'));
     await click(button(app.container, 'Anlegen'));
     await until(() => app.text().includes('Seit der Vorschau hat sich etwas geändert'));
@@ -87,6 +90,10 @@ describe('charge run', () => {
     for (let i = 0; i < 3; i++) await flush();
     expect(server.callsTo('POST', '/api/charge-runs')).toHaveLength(1);
 
+    // On a phone the new preview may lie below: it scrolls into view.
+    expect(scrolled.mock.contexts.at(-1)).toBe(app.container.querySelector('section[aria-labelledby="run-preview"]'));
+    expect(scrolled).toHaveBeenCalledTimes(1);
+
     await click(button(app.container, 'Anlegen …'));
     expect(plain(app.text())).toContain('Sollstellung für 2027 anlegen: 413 Posten, 24.800,00 €.');
     await click(button(app.container, 'Anlegen'));
@@ -95,6 +102,7 @@ describe('charge run', () => {
       { period: '2027', expect: { count: 412, total_cents: 2468000 } },
       { period: '2027', expect: { count: 413, total_cents: 2480000 } },
     ]);
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
   });
 
   it.each([

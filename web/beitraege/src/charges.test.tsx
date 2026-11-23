@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { FakeServer } from './test/fake-server';
-import { button, click, field, queryButton, renderApp, type, until } from './test/helpers';
+import { button, click, field, queryButton, renderApp, submit, type, until } from './test/helpers';
 import { setWide } from './test/setup';
-import type { OpenItem } from './types';
+import { RIGHT_READ, type OpenItem } from './types';
 
 const plain = (s: string) => s.replace(/\s/g, ' ');
 
@@ -68,8 +68,9 @@ describe('Sollliste', () => {
     const app = await renderApp({ path: '/?period=2027' });
     await until(() => app.container.querySelector('table') !== null);
     const heads = [...app.container.querySelectorAll('thead th')].map((th) => th.textContent);
-    expect(heads).toEqual(['Name', 'Beitragsart', 'Abteilung', 'Zeitraum', 'Soll', 'Ist', 'Saldo', 'Fällig am']);
+    expect(heads).toEqual(['Name', 'Beitragsart', 'Abteilung', 'Zeitraum', 'Soll', 'Ist', 'Saldo', 'Fällig am', 'Aktionen']);
     expect(app.container.querySelector('tbody th')?.textContent).toBe('Anna Ahorn');
+    expect(app.container.querySelector('tbody th a')?.getAttribute('href')).toBe('/item?member=m-anna&fee_type=ft-erw&period=2027');
   });
 
   it('links its section of the help at the core', async () => {
@@ -77,5 +78,65 @@ describe('Sollliste', () => {
     const app = await renderApp({ path: '/' });
     await until(() => app.container.querySelector('a[target="_blank"]') !== null);
     expect(app.container.querySelector('a[target="_blank"]')?.getAttribute('href')).toBe('https://verein.example/hilfe/beitraege#sollstellung');
+  });
+
+  it('names the filter "Stand" Offene Posten, Guthaben, Alle', async () => {
+    new FakeServer();
+    const app = await renderApp({ path: '/?period=2027' });
+    await until(() => app.text().includes('Keine Posten'));
+    expect([...field<HTMLSelectElement>(app.container, 'Stand').options].map((o) => o.textContent)).toEqual(['Offene Posten', 'Guthaben', 'Alle']);
+  });
+
+  it('links every row to the page of its item', async () => {
+    const server = new FakeServer();
+    server.openItems = [item(2000), { ...item(0, 'm-gone'), period: '2027-Q2' }];
+    const app = await renderApp({ path: '/?period=2027' });
+    await until(() => app.text().includes('Anna Ahorn'));
+    const links = [...app.container.querySelectorAll('li h2 a')].map((a) => [a.textContent, a.getAttribute('href')]);
+    expect(links).toEqual([
+      ['Anna Ahorn', '/item?member=m-anna&fee_type=ft-erw&period=2027'],
+      ['gelöschtes Mitglied', '/item?member=m-gone&fee_type=ft-erw&period=2027-Q2'],
+    ]);
+    await click(app.container.querySelector('li h2 a'));
+    await until(() => app.path() === '/item?member=m-anna&fee_type=ft-erw&period=2027');
+  });
+
+  it('filters by member with member=', async () => {
+    const server = new FakeServer();
+    const app = await renderApp({ path: '/?period=2027' });
+    await until(() => app.text().includes('Keine Posten'));
+    await type(field(app.container, 'Mitglied suchen'), 'Birke');
+    await type(field<HTMLSelectElement>(app.container, 'Mitglied'), 'm-bernd');
+    await until(() => server.callsTo('GET', /member=m-bernd/).length > 0);
+    expect(server.callsTo('GET', /^\/api\/open-items/).at(-1)!.path).toBe('/api/open-items?state=all&within=2027&member=m-bernd');
+    expect(app.path()).toBe('/?period=2027&member=m-bernd');
+  });
+
+  it('a quick button opens the payment dialog, only on an open row', async () => {
+    const server = new FakeServer();
+    server.openItems = [item(2000), { ...item(12000, 'm-bernd') }, { ...item(14000, 'm-clara'), balance_cents: -2000 }];
+    const app = await renderApp({ path: '/?period=2027' });
+    await until(() => app.text().includes('Clara Ceder'));
+    const quick = [...app.container.querySelectorAll('button')].filter((b) => b.textContent === 'Zahlung erfassen');
+    expect(quick.map((b) => b.getAttribute('aria-label'))).toEqual(['Zahlung erfassen für Anna Ahorn, Erwachsene 2027']);
+    await click(quick[0]);
+    const d = app.container.querySelector('dialog[open]')!;
+    expect(field(d, 'Betrag in Euro').value).toBe('100,00');
+    await submit(d, 'Weiter');
+    await click(button(app.container.querySelector('dialog[open]')!, 'Erfassen'));
+    await until(() => server.callsTo('POST', '/api/payments').length === 1);
+    expect(server.callsTo('POST', '/api/payments')[0]!.body).toMatchObject({ charge_id: 'c-2000', amount_cents: 10000, paid_on: '2026-11-23', method: 'TRANSFER', note: null });
+  });
+
+  it('with only beitraege.lesen has no quick button and no actions column', async () => {
+    setWide(true);
+    const server = new FakeServer();
+    server.rights = [RIGHT_READ];
+    server.openItems = [item(2000)];
+    const app = await renderApp({ path: '/?period=2027' });
+    await until(() => app.container.querySelector('table') !== null);
+    expect(queryButton(app.container, 'Zahlung erfassen')).toBeUndefined();
+    expect([...app.container.querySelectorAll('thead th')].map((th) => th.textContent)).not.toContain('Aktionen');
+    expect(app.container.querySelector('tbody th a')?.getAttribute('href')).toBe('/item?member=m-anna&fee_type=ft-erw&period=2027');
   });
 });

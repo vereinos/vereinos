@@ -9,6 +9,7 @@ import { signIn } from '@/lib/session';
 import { useTitle } from '@/lib/title';
 import { ChargeRunPage } from '@/pages/charge-run';
 import { ChargesPage } from '@/pages/charges';
+import { ItemPage } from '@/pages/item';
 import { PayersPage } from '@/pages/payers';
 import { RatesPage } from '@/pages/rates';
 import { ReductionsPage } from '@/pages/reductions';
@@ -44,6 +45,7 @@ export function App() {
       <Routes>
         <Route path="/" element={<ChargesPage />} />
         <Route path="/charge-run" element={<ChargeRunPage />} />
+        <Route path="/item" element={<ItemPage />} />
         <Route path="/rates" element={<RatesPage />} />
         <Route path="/reductions" element={<ReductionsPage />} />
         <Route path="/payers" element={<PayersPage />} />

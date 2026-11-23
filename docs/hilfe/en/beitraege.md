@@ -11,7 +11,29 @@ With **Charge run** you create the fees of a period, in two steps:
 1. Choose the period and **Show preview**. The preview names the number of charges, the total, the totals per department and notes with names: fee type without a rate, member without a payer, proof of a reduction missing or older than 12 months, deleted member skipped.
 2. **Create …** asks once more (“Create the charges for 2027: 412 charges, €24,680.00”). Only **Create** in the dialog creates the charges.
 
-If something changed since the preview, such as a rate or a membership, the module creates nothing and shows the new preview. Check it and confirm again. A second run for the same period creates only what is missing; a new rate does not change charges already created. Created charges cannot be deleted, only cancelled.
+If something changed since the preview, such as a rate or a membership, the module creates nothing and shows the new preview. Check it and confirm again. A second run for the same period creates only what is missing; a new rate does not change charges already created. Created charges cannot be deleted, only cancelled or corrected (see [Cancellation and correction](#storno)).
+
+## Payments {#zahlungen}
+
+A click on a name in the list of charges opens the **charge**: at the top member, fee type, department and period, below that due, paid, balance and due day, then the **history** with every version of the charge (revision), every cancellation and every payment. A reduction shows on the charge as it applied at the charge run: base amount, reduction, amount. With the filter **Member** the list shows only the charges of one member, with **Status** only open charges or only credit.
+
+With **Record payment** (on the page of the charge or right in the row of the list, only while something is open) you enter what came in: the **amount in euros** (filled in with the open amount, from €0.01 to €100,000.00), the day it was **paid on** (filled in with today, from 1 January 2000 to one year after today; a day in the future gets a question of its own), the **method** (transfer, cash or other) and, if you like, a **note** of at most 200 characters, such as “cash box summer party”. Please do not enter health or social data in the note, nor reasons for a reduction.
+
+Before saving, the dialog sums everything up (“Record a payment of €30.00 in cash on 12 Nov 2026 for Erika Example, basic fee 2026?”). **Payments and charges are records:** they can be neither changed nor deleted afterwards, only balanced by a counter booking (cancellation, offset, refund). This keeps what was booked when traceable for the audit, and the retention period of eight years after the end of the year applies to every record.
+
+## Cancellation and correction {#storno}
+
+**Cancel charge** adds a cancellation with the opposite amount; both stay in the history. A cancellation cannot be cancelled, and a cancelled charge not a second time. What was paid on the charge becomes credit.
+
+**Correct** is only offered on the latest revision that is not cancelled. You enter the new amount (from €0.00) and, if needed, a new due day from 1 January 2000 to two years after the end of the period. This creates a cancellation of the old and a new charge with the new amount, without reduction; payments so far still count. Both ask once more first.
+
+If someone else cancelled or corrected the charge meanwhile, the dialog says so and the history reloads. If a member was deleted in the club, their charges can still be paid, cancelled, offset and refunded so the books can be settled, but no longer corrected.
+
+## Credit {#guthaben}
+
+If more was paid than owed, for example after a cancellation, the balance is negative: a **credit**. **Offset** books credit to an open charge of the same member, such as the fee of the next year; the amount is filled in with the smaller of credit and open amount, and an offset is always dated today. **Refund** pays credit out, at most as much as there is, with the day of the payout (from 1 January 2000 to one year after today).
+
+If everything is cancelled, the module books the credit on the latest revision that is no cancellation. Offsets and refunds cannot be changed afterwards either.
 
 ## Fee rates {#saetze}
 

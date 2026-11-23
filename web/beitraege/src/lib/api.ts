@@ -1,8 +1,11 @@
 import type {
+  ChargeHistory,
   FeeRate,
   FeeRateInput,
   FeeType,
   Me,
+  ItemKey,
+  ManualMethod,
   Member,
   MemberReduction,
   MemberReductionInput,
@@ -64,10 +67,11 @@ export async function request<T>(method: string, path: string, body?: unknown): 
 }
 
 export interface OpenItemQuery {
-  within: string;
+  within?: string;
   state: OpenItemState;
   department?: string;
   feeType?: string;
+  member?: string;
   after?: string;
   limit?: number;
 }
@@ -102,8 +106,17 @@ export const api = {
   openItems: (o: OpenItemQuery) =>
     request<OpenItemPage>(
       'GET',
-      `/api/open-items?${q({ state: o.state, within: o.within, department: o.department, fee_type_id: o.feeType, after: o.after, limit: o.limit })}`,
+      `/api/open-items?${q({ state: o.state, within: o.within, department: o.department, fee_type_id: o.feeType, member: o.member, after: o.after, limit: o.limit })}`,
     ),
+  chargeHistory: (k: ItemKey) =>
+    request<ChargeHistory>('GET', `/api/charge-history?${q({ member: k.member, fee_type_id: k.feeType, period: k.period })}`),
+  createPayment: (p: { charge_id: string; amount_cents: number; paid_on: string; method: ManualMethod; note: string | null }) =>
+    request<unknown>('POST', '/api/payments', p),
+  cancelCharge: (id: string) => request<unknown>('POST', `/api/charges/${encodeURIComponent(id)}/cancel`, {}),
+  correctCharge: (id: string, c: { amount_cents: number; due_on?: string }) =>
+    request<unknown>('POST', `/api/charges/${encodeURIComponent(id)}/correct`, c),
+  offset: (o: { from_charge_id: string; to_charge_id: string; amount_cents: number }) => request<unknown>('POST', '/api/offsets', o),
+  refund: (r: { charge_id: string; amount_cents: number; paid_on: string }) => request<unknown>('POST', '/api/refunds', r),
   preview: (period: string) => request<Preview>('POST', '/api/charge-runs/preview', { period }),
   run: (period: string, expect: { count: number; total_cents: number }) =>
     request<RunResult>('POST', '/api/charge-runs', { period, expect }),

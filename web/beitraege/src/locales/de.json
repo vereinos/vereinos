@@ -15,7 +15,9 @@
     "edit": "Ändern",
     "delete": "Löschen",
     "remove": "Entfernen",
-    "retry": "Noch einmal versuchen"
+    "retry": "Noch einmal versuchen",
+    "back": "Zurück",
+    "next": "Weiter"
   },
   "help": { "link": "Hilfe" },
   "state": { "loading": "Wird geladen …" },
@@ -52,7 +54,19 @@
     "payerChain": "Das geht nicht: Wer für andere zahlt, kann selbst keinen Zahler haben, und wer einen Zahler hat, kann nicht für andere zahlen.",
     "unknownFeeType": "Diese Beitragsart gibt es im Verein nicht mehr. Lade die Seite neu.",
     "unknownMember": "Dieses Mitglied gibt es im Verein nicht mehr. Lade die Seite neu und wähle noch einmal.",
-    "unknownReduction": "Diese Ermäßigung gibt es nicht mehr. Lade die Seite neu und wähle noch einmal."
+    "unknownReduction": "Diese Ermäßigung gibt es nicht mehr. Lade die Seite neu und wähle noch einmal.",
+    "invalidPayment": "Der Verein nimmt die Zahlung so nicht an. Es gelten: Betrag {{minAmount}} bis {{maxAmount}}, Zahltag vom {{min}} bis {{max}}, Notiz höchstens {{note}} Zeichen ohne Zeilenumbrüche.",
+    "invalidRefund": "Der Verein nimmt die Erstattung so nicht an. Es gelten: Betrag {{minAmount}} bis {{maxAmount}}, Tag vom {{min}} bis {{max}}.",
+    "invalidCorrect": "Der Verein nimmt die Korrektur so nicht an. Es gelten: Betrag {{minAmount}} bis {{maxAmount}}, Fälligkeit vom {{min}} bis {{max}}.",
+    "invalidOffset": "Der Verein nimmt die Verrechnung so nicht an. Es gilt: Betrag {{minAmount}} bis {{maxAmount}}.",
+    "alreadyCancelled": "Dieser Posten ist schon storniert. Der Verlauf ist neu geladen.",
+    "notLatest": "Korrigieren geht nur an der neuesten Revision, die nicht storniert ist. Inzwischen hat sich der Posten geändert; der Verlauf ist neu geladen.",
+    "memberHeld": "Das Mitglied ist im Verein gelöscht. Seine Posten lassen sich noch stornieren, bezahlen, verrechnen und erstatten, aber nicht mehr korrigieren.",
+    "isCancellation": "Ein Storno lässt sich weder stornieren noch korrigieren, und darauf geht keine Zahlung. Der Verlauf ist neu geladen.",
+    "differentMembers": "Verrechnen geht nur zwischen Posten desselben Mitglieds.",
+    "insufficientOffset": "So viel lässt sich nicht verrechnen: Das Guthaben oder der offene Betrag ist inzwischen kleiner. Der Verlauf ist neu geladen; prüfe den Betrag.",
+    "insufficientRefund": "So viel Guthaben gibt es nicht mehr. Der Verlauf ist neu geladen; prüfe den Betrag.",
+    "unknownCharge": "Diesen Posten gibt es nicht mehr. Lade die Seite neu."
   },
   "form": {
     "amountInvalid": "Gib einen Betrag in Euro ein, höchstens mit Cent, z. B. 12,50.",
@@ -63,7 +77,12 @@
     "memberMissing": "Wähle ein Mitglied.",
     "reductionMissing": "Wähle eine Ermäßigung.",
     "dayInvalid": "Wähle einen Tag.",
-    "toInvalid": "Das Ende darf nicht vor dem Beginn liegen."
+    "toInvalid": "Das Ende darf nicht vor dem Beginn liegen.",
+    "amountRange": "Gib einen Betrag von {{minAmount}} bis {{maxAmount}} ein, höchstens mit Cent, z. B. 12,50.",
+    "amountHint": "{{minAmount}} bis {{maxAmount}}, z. B. 12,50",
+    "dayRange": "Wähle einen Tag vom {{min}} bis {{max}}.",
+    "dayHint": "Vom {{min}} bis {{max}}",
+    "noteInvalid": "Höchstens {{max}} Zeichen, ohne Zeilenumbrüche."
   },
   "member": {
     "deleted": "gelöschtes Mitglied",
@@ -93,7 +112,7 @@
     "allFeeTypes": "Alle Beitragsarten",
     "feeTypeIn": "{{name}} ({{department}})",
     "state": "Stand",
-    "stateName": { "all": "Alle Posten", "open": "Offen", "credit": "Guthaben" },
+    "stateName": { "all": "Alle", "open": "Offene Posten", "credit": "Guthaben" },
     "count_one": "{{count}} Posten",
     "count_other": "{{count}} Posten",
     "countMore_one": "{{count}} Posten geladen, es gibt weitere",
@@ -113,8 +132,11 @@
       "charged": "Soll",
       "paid": "Ist",
       "balance": "Saldo",
-      "due": "Fällig am"
-    }
+      "due": "Fällig am",
+      "actions": "Aktionen"
+    },
+    "member": "Mitglied",
+    "allMembers": "Alle Mitglieder"
   },
   "run": {
     "title": "Sollstellung",
@@ -135,8 +157,8 @@
     "nothing": "Für diesen Zeitraum gibt es nichts anzulegen: Alle Posten sind schon da, oder es fehlen Sätze.",
     "create": "Anlegen …",
     "confirmTitle": "Sollstellung anlegen?",
-    "confirmText_one": "Sollstellung für {{period}} anlegen: {{count}} Posten, {{total}}. Angelegte Posten lassen sich nicht löschen.",
-    "confirmText_other": "Sollstellung für {{period}} anlegen: {{count}} Posten, {{total}}. Angelegte Posten lassen sich nicht löschen.",
+    "confirmText_one": "Sollstellung für {{period}} anlegen: {{count}} Posten, {{total}}. Angelegte Posten lassen sich nicht löschen, danach nur noch stornieren oder korrigieren.",
+    "confirmText_other": "Sollstellung für {{period}} anlegen: {{count}} Posten, {{total}}. Angelegte Posten lassen sich nicht löschen, danach nur noch stornieren oder korrigieren.",
     "toRates": "Zu den Beitragssätzen",
     "toPayers": "Zu den Zahlern",
     "confirm": "Anlegen",
@@ -251,5 +273,88 @@
     "removeRow": "Eintrag entfernen",
     "field": { "payer": "Wer zahlt?", "method": "Zahlweg" },
     "col": { "name": "Name", "number": "Nr.", "payer": "Zahler", "method": "Zahlweg", "actions": "Aktionen" }
+  },
+  "method": {
+    "TRANSFER": "Überweisung",
+    "CASH": "bar",
+    "OTHER": "sonstige",
+    "OFFSET": "Verrechnung",
+    "REFUND": "Erstattung",
+    "DEBIT": "Lastschrift",
+    "RETURN": "Rücklastschrift"
+  },
+  "item": {
+    "title": "Posten",
+    "label": "{{name}}, {{feeType}} {{period}}",
+    "notFound": "Diesen Posten gibt es nicht",
+    "notFoundText": "Für dieses Mitglied, diese Beitragsart und diesen Zeitraum gibt es keinen Posten. Geh zurück zur Sollliste.",
+    "held": "Das Mitglied ist im Verein gelöscht. Die Kasse lässt sich noch abwickeln (Zahlung, Storno, Verrechnung, Erstattung), der Posten lässt sich aber nicht mehr korrigieren.",
+    "balance": "Stand",
+    "credit": "Guthaben {{amount}}: verrechnen oder erstatten.",
+    "history": "Verlauf",
+    "noPayment": "Noch keine Zahlung",
+    "revision": "Posten, Revision {{revision}}",
+    "cancellation": "Storno zu Revision {{revision}}",
+    "cancelled": "storniert",
+    "base": "Grundbetrag",
+    "reduction": "Ermäßigung",
+    "reductionValue": "{{name}} ({{value}})",
+    "amount": "Betrag",
+    "created": "Angelegt am",
+    "payments": "Zahlungen",
+    "paymentLine": "{{method}}, {{day}}"
+  },
+  "pay": {
+    "open": "Zahlung erfassen",
+    "openFor": "Zahlung erfassen für {{item}}",
+    "title": "Zahlung erfassen",
+    "amount": "Betrag in Euro",
+    "day": "Zahltag",
+    "method": "Zahlart",
+    "note": "Notiz (freiwillig)",
+    "noteHint": "{{count}} von {{max}} Zeichen. Bitte keine Gesundheits- oder Sozialdaten, auch keine Gründe für eine Ermäßigung.",
+    "future": "Der Zahltag {{day}} liegt in der Zukunft. Stimmt das Datum?",
+    "futureConfirm": "Ja, Datum stimmt",
+    "confirmText": "Zahlung {{amount}} {{method}} am {{day}} für {{item}} erfassen? Zahlungen lassen sich danach nicht ändern, nur ausgleichen.",
+    "confirm": "Erfassen",
+    "methodPhrase": { "TRANSFER": "per Überweisung", "CASH": "bar", "OTHER": "auf anderem Weg" }
+  },
+  "cancel": {
+    "open": "Stornieren",
+    "openLabel": "Revision {{revision}} stornieren",
+    "title": "Posten stornieren?",
+    "confirmText": "Revision {{revision}} über {{amount}} von {{item}} stornieren? Es entsteht ein Storno mit dem Gegenbetrag, beide bleiben im Verlauf. Das lässt sich nicht rückgängig machen; Zahlungen werden dann zu Guthaben.",
+    "confirm": "Stornieren"
+  },
+  "correct": {
+    "open": "Korrigieren",
+    "openLabel": "Revision {{revision}} korrigieren",
+    "title": "Posten korrigieren",
+    "intro": "Es entstehen ein Storno dieses Postens und ein neuer Posten mit dem neuen Betrag, ohne Ermäßigung. Bisherige Zahlungen zählen weiter.",
+    "amount": "Neuer Betrag in Euro",
+    "due": "Neue Fälligkeit (freiwillig)",
+    "dueHint": "Leer lassen für {{day}}. Vom {{min}} bis {{max}}.",
+    "confirmText": "{{item}} auf {{amount}} korrigieren, fällig am {{day}}? Es entstehen ein Storno und ein neuer Posten ohne Ermäßigung. Das lässt sich nicht rückgängig machen.",
+    "confirm": "Korrigieren"
+  },
+  "offset": {
+    "open": "Verrechnen",
+    "title": "Guthaben verrechnen",
+    "intro": "Guthaben {{credit}}. Die Verrechnung trägt das Datum von heute, {{day}}.",
+    "target": "Mit offenem Posten",
+    "targetOption": "{{feeType}} {{period}}, offen {{amount}}",
+    "none": "Dieses Mitglied hat keinen offenen Posten. Erstatte das Guthaben oder verrechne es nach der nächsten Sollstellung.",
+    "amount": "Betrag in Euro",
+    "confirmText": "{{amount}} Guthaben von {{from}} mit {{to}} verrechnen, mit Datum {{day}}? Die Verrechnung lässt sich danach nicht ändern.",
+    "confirm": "Verrechnen"
+  },
+  "refund": {
+    "open": "Erstatten",
+    "title": "Guthaben erstatten",
+    "intro": "{{item}} hat {{credit}} Guthaben.",
+    "amount": "Betrag in Euro",
+    "day": "Tag der Erstattung",
+    "confirmText": "{{amount}} am {{day}} an {{item}} erstatten? Die Erstattung lässt sich danach nicht ändern.",
+    "confirm": "Erstatten"
   }
 }

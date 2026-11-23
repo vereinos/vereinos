@@ -2,7 +2,7 @@ import { onlineManager, QueryClient, useInfiniteQuery, useMutation, useQuery, us
 import { useMemo } from 'react';
 import { api, ApiError, type OpenItemQuery } from '@/lib/api';
 import { signedIn } from '@/lib/session';
-import type { Member } from '@/types';
+import type { ItemKey, Member } from '@/types';
 
 // Everything stays in the query cache of the page, nothing on the device
 // (no persister): names and amounts are personal data.
@@ -16,6 +16,8 @@ export const keys = {
   payers: ['payers'] as const,
   openItems: ['open-items'] as const,
   openItemsOf: (q: OpenItemQuery) => ['open-items', q] as const,
+  history: ['charge-history'] as const,
+  historyOf: (k: ItemKey) => ['charge-history', k] as const,
 };
 
 /** Retries only what may pass on its own: a server error, or no answer while online. */
@@ -85,6 +87,17 @@ export function useOpenItems(q: Omit<OpenItemQuery, 'after'>) {
     getNextPageParam: (last) => last.next ?? undefined,
     gcTime: 0,
   });
+}
+
+/** One key with its balance and every charge with its payments; gcTime 0 as the Sollliste. */
+export function useChargeHistory(k: ItemKey) {
+  return useQuery({ queryKey: keys.historyOf(k), queryFn: () => api.chargeHistory(k), gcTime: 0 });
+}
+
+/** The open items of one member, for the target of an offset. */
+export function useOpenItemsOfMember(member: string, enabled: boolean) {
+  const q: OpenItemQuery = { member, state: 'open', limit: 500 };
+  return useQuery({ queryKey: keys.openItemsOf(q), queryFn: () => api.openItems(q), gcTime: 0, enabled });
 }
 
 /** A change that loads the given lists again once it worked. */

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
@@ -62,6 +62,15 @@ export function ChargeRunPage() {
 
   const departments = useMemo(() => new Map(departmentsOf(feeTypes.data ?? []).map((d) => [d.id, d.name])), [feeTypes.data]);
   const feeTypeNames = useMemo(() => new Map((feeTypes.data ?? []).map((f) => [f.id, f.name])), [feeTypes.data]);
+  const previewRef = useRef<HTMLElement>(null);
+  const shownChange = useRef<Preview | null>(null);
+  // After preview_changed the new preview may lie below the fold on a
+  // phone: bring it into view once it is there.
+  useEffect(() => {
+    if (!changed || preview.isPending || !preview.data || shownChange.current === preview.data) return;
+    shownChange.current = preview.data;
+    previewRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  }, [changed, preview.isPending, preview.data]);
 
   if (!may.manage) return <NoAccessPage />;
 
@@ -119,7 +128,7 @@ export function ChargeRunPage() {
       )}
 
       {pv && (
-        <section aria-labelledby="run-preview" className="bg-surface-container-low border-outline-variant flex flex-col gap-4 rounded-medium border p-4">
+        <section ref={previewRef} aria-labelledby="run-preview" className="bg-surface-container-low border-outline-variant flex flex-col gap-4 rounded-medium border p-4">
           <h2 id="run-preview" className="text-title-large">
             {t('run.step2', { period: label })}
           </h2>
@@ -150,6 +159,7 @@ export function ChargeRunPage() {
                   <HintItem
                     key={h.code}
                     hint={h}
+                    period={pv.period}
                     feeTypes={(h.fee_type_ids ?? []).map((id) => feeTypeNames.get(id) ?? t('charges.unknownFeeType'))}
                     names={h.members.map((m) => nameOf(members.byId, m) ?? t('member.deleted')).sort((a, b) => a.localeCompare(b))}
                   />
@@ -185,14 +195,14 @@ export function ChargeRunPage() {
   );
 }
 
-/** The page where a hint of the preview can be resolved, with the text of its link. */
+/** The page where a hint of the preview can be resolved, with the text of its link; the period goes along. */
 const HINT_LINKS: Partial<Record<HintCode, { to: string; label: 'run.toRates' | 'run.toPayers' }>> = {
   fee_type_without_rate: { to: '/rates', label: 'run.toRates' },
   member_without_payer_row: { to: '/payers', label: 'run.toPayers' },
 };
 
 /** A hint of the preview with the fee types (without a rate), the members it is about and where to resolve it. */
-function HintItem({ hint, feeTypes, names }: { hint: Hint; feeTypes: string[]; names: string[] }) {
+function HintItem({ hint, period, feeTypes, names }: { hint: Hint; period: string; feeTypes: string[]; names: string[] }) {
   const { t } = useTranslation();
   const shown = names.slice(0, NAMES_SHOWN);
   const link = HINT_LINKS[hint.code];
@@ -206,7 +216,7 @@ function HintItem({ hint, feeTypes, names }: { hint: Hint; feeTypes: string[]; n
         </p>
       )}
       {link && (
-        <Link to={link.to} className="text-primary text-label-large inline-flex min-h-12 items-center self-start underline-offset-4 hover:underline">
+        <Link to={`${link.to}?period=${encodeURIComponent(period)}`} className="text-primary text-label-large inline-flex min-h-12 items-center self-start underline-offset-4 hover:underline">
           {t(link.label)}
         </Link>
       )}

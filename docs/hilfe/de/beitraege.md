@@ -11,7 +11,29 @@ Mit **Sollstellung** legst du die Beiträge eines Zeitraums an, in zwei Schritte
 1. Zeitraum wählen und **Vorschau anzeigen**. Die Vorschau nennt die Zahl der Posten, die Summe, die Summen je Abteilung und Hinweise mit Namen: Beitragsart ohne Satz, Mitglied ohne Zahler, Nachweis zur Ermäßigung fehlt oder ist älter als 12 Monate, gelöschtes Mitglied übersprungen.
 2. **Anlegen …** fragt noch einmal nach („Sollstellung für 2027 anlegen: 412 Posten, 24.680,00 €“). Erst **Anlegen** im Dialog legt die Posten an.
 
-Hat sich seit der Vorschau etwas geändert, etwa ein Satz oder eine Zugehörigkeit, legt das Modul nichts an und zeigt die neue Vorschau. Prüfe sie und bestätige noch einmal. Ein zweiter Lauf für denselben Zeitraum legt nur an, was noch fehlt; ein neuer Satz ändert schon angelegte Posten nicht. Angelegte Posten lassen sich nicht löschen, nur stornieren.
+Hat sich seit der Vorschau etwas geändert, etwa ein Satz oder eine Zugehörigkeit, legt das Modul nichts an und zeigt die neue Vorschau. Prüfe sie und bestätige noch einmal. Ein zweiter Lauf für denselben Zeitraum legt nur an, was noch fehlt; ein neuer Satz ändert schon angelegte Posten nicht. Angelegte Posten lassen sich nicht löschen, nur stornieren oder korrigieren (siehe [Storno und Korrektur](#storno)).
+
+## Zahlungen {#zahlungen}
+
+Ein Klick auf einen Namen in der Sollliste öffnet den **Posten**: oben Mitglied, Beitragsart, Abteilung und Zeitraum, darunter Soll, Ist, Saldo und Fälligkeit, dann der **Verlauf** mit jeder Fassung des Postens (Revision), jedem Storno und jeder Zahlung. Eine Ermäßigung steht so am Posten, wie sie bei der Sollstellung galt: Grundbetrag, Ermäßigung, Betrag. Mit dem Filter **Mitglied** zeigt die Sollliste nur die Posten eines Mitglieds, mit **Stand** nur offene Posten oder nur Guthaben.
+
+Mit **Zahlung erfassen** (auf der Seite des Postens oder direkt in der Zeile der Sollliste, nur solange etwas offen ist) trägst du ein, was eingegangen ist: den **Betrag in Euro** (vorausgefüllt mit dem offenen Betrag, von 0,01 € bis 100.000,00 €), den **Zahltag** (vorausgefüllt mit heute, vom 01.01.2000 bis ein Jahr nach heute; liegt er in der Zukunft, fragt der Dialog eigens nach), die **Zahlart** (Überweisung, bar oder sonstige) und, wenn du willst, eine **Notiz** mit höchstens 200 Zeichen, etwa „Kasse Sommerfest“. Schreibe in die Notiz bitte keine Gesundheits- oder Sozialdaten, auch keine Gründe für eine Ermäßigung.
+
+Vor dem Speichern fasst der Dialog alles zusammen („Zahlung 30,00 € bar am 12.11.2026 für Erika Muster, Grundbeitrag 2026 erfassen?“). **Zahlungen und Posten sind Belege:** Sie lassen sich danach weder ändern noch löschen, nur mit einer Gegenbuchung ausgleichen (Storno, Verrechnung, Erstattung). So bleibt für die Kassenprüfung nachvollziehbar, was wann gebucht wurde, und die Aufbewahrungsfrist von acht Jahren nach Ende des Jahres gilt für jeden Beleg.
+
+## Storno und Korrektur {#storno}
+
+**Stornieren** legt zu einem Posten einen Storno mit dem Gegenbetrag an; beide bleiben im Verlauf. Ein Storno lässt sich nicht noch einmal stornieren, und ein stornierter Posten kein zweites Mal. Was auf den Posten schon gezahlt war, wird dadurch zu Guthaben.
+
+**Korrigieren** gibt es nur an der neuesten Revision, die nicht storniert ist. Du gibst den neuen Betrag an (ab 0,00 €) und, wenn nötig, eine neue Fälligkeit vom 01.01.2000 bis zwei Jahre nach Ende des Zeitraums. Daraus entstehen ein Storno des alten und ein neuer Posten mit dem neuen Betrag, ohne Ermäßigung; die bisherigen Zahlungen zählen weiter. Beides fragt vorher noch einmal nach.
+
+Hat jemand anderes den Posten inzwischen storniert oder korrigiert, sagt das der Dialog und der Verlauf lädt neu. Ist ein Mitglied im Verein gelöscht, lassen sich seine Posten noch bezahlen, stornieren, verrechnen und erstatten, damit die Kasse abgewickelt werden kann, aber nicht mehr korrigieren.
+
+## Guthaben {#guthaben}
+
+Ist mehr gezahlt als geschuldet, zum Beispiel nach einem Storno, ist der Saldo negativ: ein **Guthaben**. **Verrechnen** bucht Guthaben auf einen offenen Posten desselben Mitglieds, etwa auf den Beitrag des nächsten Jahres; der Betrag ist mit dem kleineren Wert aus Guthaben und offenem Betrag vorausgefüllt, und die Verrechnung trägt immer das Datum von heute. **Erstatten** zahlt Guthaben aus, höchstens so viel, wie da ist, mit dem Tag der Auszahlung (vom 01.01.2000 bis ein Jahr nach heute).
+
+Ist alles storniert, bucht das Modul das Guthaben an der neuesten Revision, die kein Storno ist. Auch Verrechnung und Erstattung lassen sich danach nicht ändern.
 
 ## Beitragssätze {#saetze}
 

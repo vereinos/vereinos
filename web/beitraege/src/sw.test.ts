@@ -67,6 +67,7 @@ describe('service worker', () => {
 
   it.each([
     ['/api/open-items', 'cors'],
+    ['/api/charge-history?member=m&fee_type_id=f&period=2027', 'cors'],
     ['/api/members', 'cors'],
     ['/api/members', 'navigate'],
     ['/api', 'cors'],
@@ -104,7 +105,7 @@ describe('service worker', () => {
   it('caches no answer of /api', async () => {
     const { sw, self, listeners } = load('b2');
     await sw.install(self.caches);
-    for (const path of ['/api/members', '/api/open-items?within=2027', '/api/me', '/api/fee-types']) {
+    for (const path of ['/api/members', '/api/open-items?within=2027', '/api/me', '/api/fee-types', '/api/charge-history?member=m&fee_type_id=f&period=2027']) {
       for (const mode of ['cors', 'navigate', 'no-cors', 'same-origin']) {
         expect(sw.strategy(get(path, mode), ORIGIN), `${path} ${mode}`).toBeNull();
         const respondWith = vi.fn();

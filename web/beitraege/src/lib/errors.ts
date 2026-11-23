@@ -1,10 +1,19 @@
 import { ApiError } from './api';
 
+const INVALID: Record<string, string> = {
+  run: 'error.invalidPeriod',
+  payment: 'error.invalidPayment',
+  correct: 'error.invalidCorrect',
+  offset: 'error.invalidOffset',
+  refund: 'error.invalidRefund',
+};
+
 /**
  * The i18n key of a failed call: a text of its own for every code the
  * server answers, by status otherwise. context names the form, for codes
  * that mean something else there (in_use when deleting or when switching
- * off the proof).
+ * off the proof, invalid and insufficient for a payment, a correction, an
+ * offset or a refund; their texts name the bounds the dialog passes as values).
  */
 export function errorKey(error: unknown, context?: string): string {
   if (!(error instanceof ApiError)) return 'error.save';
@@ -23,7 +32,14 @@ export function errorKey(error: unknown, context?: string): string {
     unknown_reduction: 'error.unknownReduction',
     forbidden: 'error.forbidden',
     not_found: 'error.gone',
-    invalid: context === 'run' ? 'error.invalidPeriod' : 'error.invalid',
+    invalid: INVALID[context ?? ''] ?? 'error.invalid',
+    already_cancelled: 'error.alreadyCancelled',
+    not_latest: 'error.notLatest',
+    member_held: 'error.memberHeld',
+    is_cancellation: 'error.isCancellation',
+    different_members: 'error.differentMembers',
+    insufficient: context === 'offset' ? 'error.insufficientOffset' : 'error.insufficientRefund',
+    unknown_charge: 'error.unknownCharge',
   };
   if (specific[code]) return specific[code];
   if (error.status === 422) return 'error.unprocessable';

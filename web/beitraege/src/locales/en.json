@@ -9,14 +9,7 @@
     "breadcrumbs": "Breadcrumbs",
     "toCharges": "To the charges"
   },
-  "action": {
-    "cancel": "Cancel",
-    "save": "Save",
-    "edit": "Edit",
-    "delete": "Delete",
-    "remove": "Remove",
-    "retry": "Try again"
-  },
+  "action": { "cancel": "Cancel", "save": "Save", "edit": "Edit", "delete": "Delete", "remove": "Remove", "retry": "Try again", "back": "Back", "next": "Next" },
   "help": { "link": "Help" },
   "state": { "loading": "Loading …" },
   "offline": { "banner": "No network. Membership fees need a connection to the club: without one nothing can be loaded or saved." },
@@ -52,7 +45,19 @@
     "payerChain": "That does not work: whoever pays for others cannot have a payer, and whoever has a payer cannot pay for others.",
     "unknownFeeType": "The club no longer has this fee type. Reload the page.",
     "unknownMember": "The club no longer has this member. Reload the page and choose again.",
-    "unknownReduction": "This reduction is gone. Reload the page and choose again."
+    "unknownReduction": "This reduction is gone. Reload the page and choose again.",
+    "invalidPayment": "The club does not take the payment like this. The bounds: amount {{minAmount}} to {{maxAmount}}, paid on from {{min}} to {{max}}, note at most {{note}} characters without line breaks.",
+    "invalidRefund": "The club does not take the refund like this. The bounds: amount {{minAmount}} to {{maxAmount}}, day from {{min}} to {{max}}.",
+    "invalidCorrect": "The club does not take the correction like this. The bounds: amount {{minAmount}} to {{maxAmount}}, due day from {{min}} to {{max}}.",
+    "invalidOffset": "The club does not take the offset like this. The bound: amount {{minAmount}} to {{maxAmount}}.",
+    "alreadyCancelled": "This charge is cancelled already. The history has been reloaded.",
+    "notLatest": "Only the latest revision that is not cancelled can be corrected. The charge has changed meanwhile; the history has been reloaded.",
+    "memberHeld": "The member was deleted in the club. Their charges can still be cancelled, paid, offset and refunded, but no longer corrected.",
+    "isCancellation": "A cancellation can neither be cancelled nor corrected, and it takes no payment. The history has been reloaded.",
+    "differentMembers": "An offset only works between charges of the same member.",
+    "insufficientOffset": "That much cannot be offset: the credit or the open amount is smaller by now. The history has been reloaded; check the amount.",
+    "insufficientRefund": "There is no longer that much credit. The history has been reloaded; check the amount.",
+    "unknownCharge": "This charge no longer exists. Reload the page."
   },
   "form": {
     "amountInvalid": "Enter an amount in euros, at most with cents, e.g. 12.50.",
@@ -63,7 +68,12 @@
     "memberMissing": "Choose a member.",
     "reductionMissing": "Choose a reduction.",
     "dayInvalid": "Choose a day.",
-    "toInvalid": "The end must not lie before the start."
+    "toInvalid": "The end must not lie before the start.",
+    "amountRange": "Enter an amount from {{minAmount}} to {{maxAmount}}, at most with cents, e.g. 12.50.",
+    "amountHint": "{{minAmount}} to {{maxAmount}}, e.g. 12.50",
+    "dayRange": "Choose a day from {{min}} to {{max}}.",
+    "dayHint": "From {{min}} to {{max}}",
+    "noteInvalid": "At most {{max}} characters, without line breaks."
   },
   "member": {
     "deleted": "deleted member",
@@ -93,7 +103,7 @@
     "allFeeTypes": "All fee types",
     "feeTypeIn": "{{name}} ({{department}})",
     "state": "Status",
-    "stateName": { "all": "All charges", "open": "Open", "credit": "Credit" },
+    "stateName": { "all": "All", "open": "Open charges", "credit": "Credit" },
     "count_one": "{{count}} charge",
     "count_other": "{{count}} charges",
     "countMore_one": "{{count}} charge loaded, there are more",
@@ -113,8 +123,11 @@
       "charged": "Due",
       "paid": "Paid",
       "balance": "Balance",
-      "due": "Due on"
-    }
+      "due": "Due on",
+      "actions": "Actions"
+    },
+    "member": "Member",
+    "allMembers": "All members"
   },
   "run": {
     "title": "Charge run",
@@ -135,8 +148,8 @@
     "nothing": "There is nothing to create for this period: all charges exist already, or rates are missing.",
     "create": "Create …",
     "confirmTitle": "Create the charges?",
-    "confirmText_one": "Create the charges for {{period}}: {{count}} charge, {{total}}. Created charges cannot be deleted.",
-    "confirmText_other": "Create the charges for {{period}}: {{count}} charges, {{total}}. Created charges cannot be deleted.",
+    "confirmText_one": "Create the charges for {{period}}: {{count}} charge, {{total}}. Created charges cannot be deleted, only cancelled or corrected.",
+    "confirmText_other": "Create the charges for {{period}}: {{count}} charges, {{total}}. Created charges cannot be deleted, only cancelled or corrected.",
     "toRates": "Go to rates",
     "toPayers": "Go to payers",
     "confirm": "Create",
@@ -251,5 +264,88 @@
     "removeRow": "Remove entry",
     "field": { "payer": "Who pays?", "method": "Payment method" },
     "col": { "name": "Name", "number": "No.", "payer": "Payer", "method": "Payment method", "actions": "Actions" }
+  },
+  "method": {
+    "TRANSFER": "transfer",
+    "CASH": "cash",
+    "OTHER": "other",
+    "OFFSET": "offset",
+    "REFUND": "refund",
+    "DEBIT": "direct debit",
+    "RETURN": "returned debit"
+  },
+  "item": {
+    "title": "Charge",
+    "label": "{{name}}, {{feeType}} {{period}}",
+    "notFound": "This charge does not exist",
+    "notFoundText": "There is no charge for this member, fee type and period. Go back to the list of charges.",
+    "held": "The member was deleted in the club. The books can still be settled (payment, cancellation, offset, refund), but the charge can no longer be corrected.",
+    "balance": "Balance",
+    "credit": "Credit {{amount}}: offset or refund it.",
+    "history": "History",
+    "noPayment": "No payment yet",
+    "revision": "Charge, revision {{revision}}",
+    "cancellation": "Cancellation of revision {{revision}}",
+    "cancelled": "cancelled",
+    "base": "Base amount",
+    "reduction": "Reduction",
+    "reductionValue": "{{name}} ({{value}})",
+    "amount": "Amount",
+    "created": "Created on",
+    "payments": "Payments",
+    "paymentLine": "{{method}}, {{day}}"
+  },
+  "pay": {
+    "open": "Record payment",
+    "openFor": "Record payment for {{item}}",
+    "title": "Record payment",
+    "amount": "Amount in euros",
+    "day": "Paid on",
+    "method": "Method",
+    "note": "Note (optional)",
+    "noteHint": "{{count}} of {{max}} characters. Please no health or social data, nor reasons for a reduction.",
+    "future": "The day {{day}} lies in the future. Is the date right?",
+    "futureConfirm": "Yes, the date is right",
+    "confirmText": "Record a payment of {{amount}} {{method}} on {{day}} for {{item}}? Payments cannot be changed afterwards, only balanced.",
+    "confirm": "Record",
+    "methodPhrase": { "TRANSFER": "by transfer", "CASH": "in cash", "OTHER": "by other means" }
+  },
+  "cancel": {
+    "open": "Cancel charge",
+    "openLabel": "Cancel revision {{revision}}",
+    "title": "Cancel the charge?",
+    "confirmText": "Cancel revision {{revision}} of {{amount}} for {{item}}? A cancellation with the opposite amount is created, both stay in the history. This cannot be undone; payments then become credit.",
+    "confirm": "Cancel charge"
+  },
+  "correct": {
+    "open": "Correct",
+    "openLabel": "Correct revision {{revision}}",
+    "title": "Correct the charge",
+    "intro": "This creates a cancellation of this charge and a new charge with the new amount, without reduction. Payments so far still count.",
+    "amount": "New amount in euros",
+    "due": "New due day (optional)",
+    "dueHint": "Leave empty for {{day}}. From {{min}} to {{max}}.",
+    "confirmText": "Correct {{item}} to {{amount}}, due on {{day}}? A cancellation and a new charge without reduction are created. This cannot be undone.",
+    "confirm": "Correct"
+  },
+  "offset": {
+    "open": "Offset",
+    "title": "Offset credit",
+    "intro": "Credit {{credit}}. The offset is dated today, {{day}}.",
+    "target": "Against open charge",
+    "targetOption": "{{feeType}} {{period}}, open {{amount}}",
+    "none": "This member has no open charge. Refund the credit or offset it after the next charge run.",
+    "amount": "Amount in euros",
+    "confirmText": "Offset {{amount}} of credit from {{from}} against {{to}}, dated {{day}}? The offset cannot be changed afterwards.",
+    "confirm": "Offset"
+  },
+  "refund": {
+    "open": "Refund",
+    "title": "Refund credit",
+    "intro": "{{item}} has {{credit}} of credit.",
+    "amount": "Amount in euros",
+    "day": "Day of the refund",
+    "confirmText": "Refund {{amount}} on {{day}} to {{item}}? The refund cannot be changed afterwards.",
+    "confirm": "Refund"
   }
 }
