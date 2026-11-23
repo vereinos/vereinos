@@ -543,10 +543,15 @@ describe('publisher of a module', () => {
 });
 
 describe('removing a module', () => {
-  async function openRemove(post: Answer = () => jsonResponse({ job: job({ action: 'remove', module: 'imkerei' }) }, 202)) {
+  async function openRemove(
+    post: Answer = () => jsonResponse({ job: job({ action: 'remove', module: 'imkerei' }) }, 202),
+    permissions: string[] = [],
+  ) {
+    const imkerei = CATALOG_BODY.modules[1]!;
     const mock = setup({
       [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })],
       [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse({ modules: [{ ...imkerei, previous: { ...imkerei.previous, permissions } }] })],
       'POST /api/v1/modules/imkerei/remove': [post],
     });
     await open();
@@ -569,6 +574,8 @@ describe('removing a module', () => {
       return jsonResponse({ job: job({ action: 'remove', module: 'imkerei', purge: true }) }, 202);
     });
     expect(dialog.querySelector('h2')?.textContent).toBe('Imkerei entfernen');
+    // A module without core.mail.send has no mail that could wait.
+    expect(dialog.querySelector('[data-remove-mail]')).toBeNull();
     const keep = dialog.querySelector<HTMLInputElement>('[data-keep]')!;
     const purge = dialog.querySelector<HTMLInputElement>('[data-purge]')!;
     expect(keep.checked).toBe(true);
@@ -600,6 +607,14 @@ describe('removing a module', () => {
     expect(body).toEqual({ purge: true, confirm: 'imkerei' });
     expect(openDialog()).toBeUndefined();
     expect(main().querySelector('[data-job="running"]')?.textContent).toContain('Imkerei wird entfernt …');
+  });
+
+  it('says that waiting mails of a module with core.mail.send are not sent any more', async () => {
+    const { dialog } = await openRemove(undefined, ['core.mail.send']);
+    const hint = dialog.querySelector('[data-remove-mail]');
+    expect(norm(hint?.textContent)).toBe('Noch wartende E-Mails dieses Moduls werden nicht mehr gesendet.');
+    // A hint, not a warning: no colour of an error.
+    expect(hint?.className).not.toMatch(/error/);
   });
 
   it('removes without the data, and sign-in and address go with it', async () => {

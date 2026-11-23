@@ -33,7 +33,7 @@ import { grantsHave, useGrants } from '@/lib/grants-context';
 import { RIGHT_CLUB_WRITE } from '@/lib/club';
 import { helpHref } from '@/lib/help';
 import { RIGHT_GROUPS_READ } from '@/lib/groups';
-import { RIGHT_MEMBERS_WRITE, RIGHT_ROLES_READ } from '@/lib/roles';
+import { RIGHT_ROLES_READ } from '@/lib/roles';
 import {
   DELIVER_PATH,
   getMemberConsent,
@@ -335,13 +335,6 @@ function MemberReadOnly({
 /** Status, dates and, once a leaving date exists, until when the data is kept. */
 function MemberSummary({ member }: { member: Member }) {
   const { t, i18n } = useTranslation();
-  const grants = useGrants();
-  // Club-wide, or within a scope for a member the core lets this account
-  // change (editable); the core checks the scope either way.
-  const writeScoped = useMembersWriteScope(grants).length > 0;
-  const clubWide = grantsHave(grants, RIGHT_MEMBERS_WRITE);
-  const canObject = clubWide || (writeScoped && member.editable === true);
-  const canWithdraw = clubWide;
   const date = (iso: string) => formatDate(iso, i18n.language);
   return (
     <section
@@ -371,7 +364,7 @@ function MemberSummary({ member }: { member: Member }) {
           {t('members.detail.erase', { date: date(member.eraseAfter) })}
         </p>
       )}
-      <MemberMailObjection memberId={member.id} canObject={canObject} canWithdraw={canWithdraw} />
+      <MemberMailObjection memberId={member.id} />
     </section>
   );
 }

@@ -65,9 +65,23 @@ func TestBroadcastWiring(t *testing.T) {
 		t.Fatalf("mandatory with a scope = %d %v", r.status, r.body)
 	}
 	e.admin.want(e.admin.do("POST", broadcast.Prefix+"/preview", map[string]any{"target": map[string]string{"kind": "club"}, "mandatory": true}), http.StatusOK)
-	if r := e.admin.want(e.admin.do("GET", broadcast.ObjectionsPrefix+"/"+e.mFB, nil), http.StatusOK); r.body["source"] != "link" {
+	if r := e.admin.want(e.admin.do("GET", broadcast.ObjectionsPrefix+"/"+e.mFB, nil), http.StatusOK); r.body["objection"].(map[string]any)["source"] != "link" {
 		t.Fatalf("objection at the member = %v", r.body)
 	}
+	// K5-ii-d: with core.mail.mandatory for the same department the lead
+	// may preview a mandatory notice to it, never to the club.
+	r = lead.want(lead.do("GET", broadcast.Prefix+"/targets", nil), http.StatusOK)
+	if r.body["mandatory"] != "none" {
+		t.Fatalf("mandatory without the right = %v", r.body["mandatory"])
+	}
+	e.role("pflicht", access.MailMandatory)
+	e.admin.want(e.admin.do("PUT", e.scopedPath("pflicht", e.leadID, e.fb), nil), http.StatusNoContent)
+	r = lead.want(lead.do("GET", broadcast.Prefix+"/targets", nil), http.StatusOK)
+	if r.body["mandatory"] != "departments" {
+		t.Fatalf("mandatory with the right = %v", r.body["mandatory"])
+	}
+	lead.want(lead.do("POST", broadcast.Prefix+"/preview", map[string]any{"target": map[string]string{"kind": "department", "id": e.fb}, "mandatory": true}), http.StatusOK)
+	lead.want(lead.do("POST", broadcast.Prefix+"/preview", map[string]any{"target": map[string]string{"kind": "club"}, "mandatory": true}), http.StatusForbidden)
 	// The lead reads members within the scope only.
 	lead.want(lead.do("GET", broadcast.ObjectionsPrefix+"/"+e.mFB, nil), http.StatusOK)
 	lead.want(lead.do("GET", broadcast.ObjectionsPrefix+"/"+e.mTennis, nil), http.StatusNotFound)
