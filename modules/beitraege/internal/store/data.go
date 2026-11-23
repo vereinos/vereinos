@@ -55,9 +55,12 @@ type MemberReduction struct {
 // Payer says who pays the fees of a member: PayerMember nil is the member
 // themselves.
 type Payer struct {
-	Member       string  `json:"member"`
-	PayerMember  *string `json:"payer_member"`
-	Method       string  `json:"method"`
+	Member      string  `json:"member"`
+	PayerMember *string `json:"payer_member"`
+	Method      string  `json:"method"`
+	// MandateID is the mandate the fees are collected through; only
+	// POST /api/mandates and PUT /api/mandates/{id}/payers set it.
+	MandateID    *string `json:"mandate_id"`
 	UpdatedBySub *string `json:"updated_by_sub"`
 }
 
@@ -354,7 +357,7 @@ func (s *Store) DeleteMemberReduction(ctx context.Context, id string) error {
 
 // Payers returns the payer of member, of every member if it is "".
 func (s *Store) Payers(ctx context.Context, member string) ([]Payer, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT member, payer_member, method, updated_by_sub FROM payers
+	rows, err := s.db.QueryContext(ctx, `SELECT member, payer_member, method, mandate_id, updated_by_sub FROM payers
 		WHERE ? = '' OR member = ? ORDER BY member`, member, member)
 	if err != nil {
 		return nil, fmt.Errorf("store: payers: %w", err)
@@ -363,7 +366,7 @@ func (s *Store) Payers(ctx context.Context, member string) ([]Payer, error) {
 	out := []Payer{}
 	for rows.Next() {
 		var p Payer
-		if err := rows.Scan(&p.Member, &p.PayerMember, &p.Method, &p.UpdatedBySub); err != nil {
+		if err := rows.Scan(&p.Member, &p.PayerMember, &p.Method, &p.MandateID, &p.UpdatedBySub); err != nil {
 			return nil, fmt.Errorf("store: payers: %w", err)
 		}
 		out = append(out, p)
@@ -373,7 +376,8 @@ func (s *Store) Payers(ctx context.Context, member string) ([]Payer, error) {
 
 // PutPayer saves the payer of p.Member, changed by the account sub. There
 // are no chains (ErrPayerChain): whoever pays for others has no payer
-// themselves.
+// themselves. A new method or payer takes the row off its mandate; a
+// mandate left without payers ends.
 func (s *Store) PutPayer(ctx context.Context, p Payer, sub string) (Payer, error) {
 	if err := p.Validate(); err != nil {
 		return Payer{}, err
@@ -393,18 +397,29 @@ func (s *Store) PutPayer(ctx context.Context, p Payer, sub string) (Payer, error
 				return ErrPayerChain
 			}
 		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO payers (member, payer_member, method, updated_by_sub) VALUES (?, ?, ?, ?)
+		err := tx.QueryRowContext(ctx, `INSERT INTO payers (member, payer_member, method, updated_by_sub) VALUES (?, ?, ?, ?)
 			ON CONFLICT (member) DO UPDATE SET payer_member = excluded.payer_member, method = excluded.method,
-				updated_by_sub = excluded.updated_by_sub`, p.Member, p.PayerMember, p.Method, sub)
+				mandate_id = CASE WHEN payers.method IS excluded.method AND payers.payer_member IS excluded.payer_member
+					THEN payers.mandate_id END,
+				updated_by_sub = excluded.updated_by_sub
+			RETURNING mandate_id`, p.Member, p.PayerMember, p.Method, sub).Scan(&p.MandateID)
 		if err != nil {
 			return fmt.Errorf("store: put payer: %w", err)
 		}
-		return nil
+		_, err = s.endOrphanedMandates(ctx, tx, &sub, false)
+		return err
 	})
 	return p, err
 }
 
-// DeletePayer deletes the payer row of member.
-func (s *Store) DeletePayer(ctx context.Context, member string) error {
-	return affected(s.db.ExecContext(ctx, `DELETE FROM payers WHERE member = ?`, member))
+// DeletePayer deletes the payer row of member, changed by the account
+// sub; a mandate left without payers ends.
+func (s *Store) DeletePayer(ctx context.Context, member, sub string) error {
+	return inTx(ctx, s.db, func(tx *sql.Tx) error {
+		if err := affected(tx.ExecContext(ctx, `DELETE FROM payers WHERE member = ?`, member)); err != nil {
+			return err
+		}
+		_, err := s.endOrphanedMandates(ctx, tx, &sub, false)
+		return err
+	})
 }

@@ -1,6 +1,6 @@
 {
   "id": "beitraege",
-  "version": "2026.11.3",
+  "version": "2026.11.5",
   "name": { "de": "Beiträge", "en": "Membership fees" },
   "image": "codeberg.org/oerm/vereinos-beitraege",
   "ingress": { "port": 8080, "path": "/" },
@@ -24,6 +24,7 @@
     ]
   },
   "database": "sqlite",
+  "data_key": true,
   "resources": { "memory_mb": 64, "cpu": 0.5 },
   "egress": false
 }

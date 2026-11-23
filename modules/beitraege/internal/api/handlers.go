@@ -357,8 +357,8 @@ func (s *server) putPayer(w http.ResponseWriter, r *http.Request, sess *session.
 	writeJSON(w, http.StatusOK, out)
 }
 
-func (s *server) deletePayer(w http.ResponseWriter, r *http.Request, _ *session.Session) {
-	if err := s.Store.DeletePayer(r.Context(), r.PathValue("member")); err != nil {
+func (s *server) deletePayer(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	if err := s.Store.DeletePayer(r.Context(), r.PathValue("member"), sess.Sub); err != nil {
 		s.fail(w, r, err)
 		return
 	}
