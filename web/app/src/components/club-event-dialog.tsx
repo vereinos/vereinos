@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ChoiceList, DialogButtons, DialogError, selectClass } from '@/components/department-dialogs';
+import { Select } from '@vereinos/ui/components/select';
+import { ChoiceList, DialogButtons, DialogError } from '@/components/department-dialogs';
 import { Dialog } from '@/components/dialog';
 import { TextAreaField, TextField } from '@/components/text-field';
 import { listAccounts } from '@/lib/accounts';
@@ -433,14 +434,13 @@ function ChoiceSelect({
       <label htmlFor={id} className="text-body-medium text-on-surface-variant">
         {label}
       </label>
-      <select
+      <Select
         id={id}
         name={name}
         value={value}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
         onChange={(e) => onChange(e.target.value)}
-        className={selectClass}
       >
         <option value="">{t('calendar.event.choose')}</option>
         {choices.map((c) => (
@@ -448,7 +448,7 @@ function ChoiceSelect({
             {c.label}
           </option>
         ))}
-      </select>
+      </Select>
       {error && (
         <p id={`${id}-error`} className="text-body-small text-error">
           {error}

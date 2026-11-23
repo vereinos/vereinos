@@ -28,6 +28,10 @@ Invitations to the general meeting and other notices your statutes require must 
 
 **Mandatory notice to a department.** If the statutes or the department rules require a notice to a department, such as the invitation to the department meeting, this works without the right for the whole club too: only with the right **Send mandatory notices** and only to your departments for which you also have **Send club mail**. The club gives this right deliberately; no role has it by itself. Then the switch **Mandatory notice** appears, and as target there are only these departments, no groups and not **All members**. In the second step you enter the **Basis**, such as “§ 9 department rules”. It is kept in the audit log, so do not write names or other details about people into it. Below the email it then says that the notice comes under the statutes or the department rules. If you have **Send mandatory notices** but for no department together with **Send club mail**, the switch is missing; the page then tells you why.
 
+## On the command line {#kommandozeile}
+
+If you prefer the terminal, for instance the web terminal, send club mail with `vos mail broadcast`. `vos` reads the text from a file (or with `-` from the input), never from the command line. The subject, however, is on the command line and stays in the history of the terminal: so do not write names or other details about people into it. First `vos` shows the same numbers as the preview. It sends only with `--yes`; without `--yes` `vos` sends nothing and ends with exit code 2, and `--dry-run` only shows the numbers. With `--yes` VereinOS asks for your code once more, as in the browser. So better use a file for the text than `-`: once the input holds the text, `vos` cannot read the code from it. `vos mail broadcasts` shows the runs; `vos mail pause`, `resume` and `cancel` pause, resume or cancel one. The same rights and limits apply as in the browser.
+
 ## Limits {#grenzen}
 
 You can send at most 5 club mails a day, to at most 2,000 members each, and at most 3 can wait at the same time.

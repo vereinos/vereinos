@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Plus, X } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { Select } from '@vereinos/ui/components/select';
 import type { AdminAccount } from '@/lib/accounts';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
@@ -33,7 +34,6 @@ import {
   type ScopedAssignment,
 } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
-import { selectClass } from './department-dialogs';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
 import { ReauthCancelled, useReauth } from './reauth-dialog';
@@ -662,14 +662,13 @@ function AssignDialog({
                   <label htmlFor={`${baseId}-department`} className="text-label-large text-on-surface-variant">
                     {t('roles.assign.department')}
                   </label>
-                  <select
+                  <Select
                     id={`${baseId}-department`}
                     value={department}
                     aria-describedby={
                       role.rights.includes(RIGHT_MEMBERS_READ) ? `${baseId}-department-hint ${baseId}-department-way` : `${baseId}-department-hint`
                     }
                     onChange={(e) => setDepartment(e.target.value)}
-                    className={selectClass}
                   >
                     <option value="">{t('roles.assign.departmentChoose')}</option>
                     {departments.map((n) => (
@@ -677,7 +676,7 @@ function AssignDialog({
                         {pathText(n.path)}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   <p id={`${baseId}-department-hint`} className="text-body-small text-on-surface-variant">
                     {t('roles.assign.departmentHint')}
                   </p>

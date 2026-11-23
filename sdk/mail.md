@@ -11,6 +11,19 @@ Ein Modul schickt einem einzelnen Mitglied eine E-Mail über das Postfach des Ve
    ```
 
    Die Pseudonyme der Mitglieder bekommt das Modul aus dem [Mitgliederregister](kern-erreichen.md#mitgliederregister) (`core.register.read`) oder den [Zugehörigkeiten](kern-erreichen.md#zugehörigkeiten).
+
+   Dazu meldet das Modul unter `provides.mail` die **Arten** seiner Mails an (seit K5-ii-e, empfohlen): höchstens 20 Einträge `{kind, name}`, `kind` nach `^[a-z0-9][a-z0-9.-]{0,63}$`, jede Art einmal, `name` in `de` und `en` (1–64 Zeichen, eine Zeile, ohne Steuer- und Formatzeichen wie U+202E). Die Auskunft an das Mitglied und das Verarbeitungsverzeichnis zeigen die Namen, so sieht der Verein, wofür das Modul schreibt.
+
+   ```json
+   "provides": {
+     "mail": [
+       { "kind": "sepa.prenotification", "name": { "de": "Vorabankündigung Lastschrift", "en": "Direct debit pre-notification" } },
+       { "kind": "payment-reminder", "name": { "de": "Zahlungserinnerung", "en": "Payment reminder" } }
+     ]
+   }
+   ```
+
+   `provides.mail` verlangt `core.mail.send`. Umgekehrt bleibt `core.mail.send` ohne `provides.mail` gültig, weil Module aus 2026.11.13 so ausgeliefert sind; ihre Mails erscheinen dann als „Mitteilung des Moduls ohne angemeldete Art“. Beispiele: `sdk/testdata/mail`.
 2. Die Registrierung als OIDC-Client (`vos-core oidc-client set`, siehe [Anmeldung an Modulen](../docs/module-anmeldung.md)). Ihr Secret ist zugleich der Zugang, wie bei den [Benachrichtigungen](notifications.md).
 3. Ein eingerichtetes Postfach des Vereins. Ohne es endet jede Nachricht als `failed` mit `not_configured`.
 
@@ -27,13 +40,15 @@ Content-Type: application/json
   "to": { "member": "q3Hc0Zp4H1o8bH0VbW1nq5k2XGwVt8eGqT0cRgk3F8Y" },
   "subject": { "de": "Vorabankündigung Ihrer Lastschrift", "en": "Pre-notification of your direct debit" },
   "text": { "de": "Wir buchen am 1. Dezember 48,00 € ab.", "en": "We collect EUR 48.00 on 1 December." },
-  "key": "sepa-2026-12/rechnung-4711"
+  "key": "sepa-2026-12/rechnung-4711",
+  "kind": "sepa.prenotification"
 }
 ```
 
 - `to.member`: Pseudonym des Mitglieds bei diesem Modul (43 Zeichen base64url). Ein Pseudonym, das zu keinem Mitglied gehört (auch eines anderen Moduls), ergibt `400` mit `fields.to = unknown`.
 - `subject`, `text`: je Sprache `de` und/oder `en`, beide mit denselben Sprachen. Der Kern sendet in der Sprache des Kontos des Mitglieds, wenn es sie gibt, sonst Deutsch, sonst die vorhandene.
-- `key`: 1–128 druckbare ASCII-Zeichen, ohne Personenbezug. Derselbe `key` desselben Moduls liefert innerhalb von 90 Tagen dieselbe `id` und legt nichts neu an – so darf das Modul nach einem Abbruch einfach wiederholen.
+- `key`: 1–128 druckbare ASCII-Zeichen, ohne Personenbezug. Derselbe `key` desselben Moduls liefert innerhalb von 90 Tagen dieselbe `id` und legt nichts neu an – so darf das Modul nach einem Abbruch einfach wiederholen. Das gilt auch, wenn `kind` beim zweiten Mal anders ist.
+- `kind` (freiwillig): eine Art aus `provides.mail` des eigenen Manifests. Eine Art, die das gespeicherte Manifest nicht nennt, ergibt `400` mit `fields.kind = unknown`, eine ungültige `invalid`. Ohne `kind` gilt die Mail als Mitteilung ohne angemeldete Art.
 
 Der Kern hängt einen Fuß an („Gesendet vom Modul <Name> für <Verein>.“, Name aus dem Manifest) und setzt **keinen** Abmeldelink: Modulmails sind Einzelmitteilungen zu einem Vertrags- oder Mitgliedschaftsverhältnis. Rundmail-Widersprüche gelten für sie nicht. Schreib also nur, was zu diesem Verhältnis gehört, keine Werbung oder Rundschreiben.
 
@@ -42,7 +57,7 @@ Der Kern hängt einen Fuß an („Gesendet vom Modul <Name> für <Verein>.“, N
 | Status | Body | Bedeutung |
 |--------|------|-----------|
 | `202` | `{"id": "<uuid>"}` | angenommen (oder derselbe `key` schon da) |
-| `400` | `{"error": "invalid", "fields": {...}}` | Feld ungültig: `to` (`invalid`, `unknown`), `subject`/`text` (`required`, `invalid`, `invalid_chars`, `too_long`), `key` (`required`, `invalid`) |
+| `400` | `{"error": "invalid", "fields": {...}}` | Feld ungültig: `to` (`invalid`, `unknown`), `subject`/`text` (`required`, `invalid`, `invalid_chars`, `too_long`), `key` (`required`, `invalid`), `kind` (`invalid`, `unknown`) |
 | `400` | `{"error": "invalid_body"}` | kein gültiges JSON oder unbekanntes Feld |
 | `401` | `{"error": "invalid_client"}` | ohne oder mit falscher Basic-Anmeldung |
 | `403` | `{"error": "forbidden", "rights": ["core.mail.send"]}` | Manifest ohne `core.mail.send` |

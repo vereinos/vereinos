@@ -240,7 +240,13 @@ func TestContract(t *testing.T) {
 	if err := vosconform.Validate("mail-message.v1", b); err != nil {
 		t.Fatal(err)
 	}
+	withKind := body("00000000-0000-4000-8000-000000000001", "k")
+	withKind["kind"] = "sepa.prenotification"
+	if b, _ := json.Marshal(withKind); vosconform.Validate("mail-message.v1", b) != nil {
+		t.Fatalf("refused with kind: %s", b)
+	}
 	for _, bad := range []string{
+		`{"to":{"member":"` + strings.Repeat("a", 43) + `"},"subject":{"de":"s"},"text":{"de":"t"},"key":"k","kind":"Payment"}`,
 		`{"to":{"member":"x"},"subject":{"de":"s"},"text":{"de":"t"},"key":"k"}`,
 		`{"to":{"member":"` + strings.Repeat("a", 43) + `"},"subject":{"fr":"s"},"text":{"fr":"t"},"key":"k"}`,
 		`{"to":{"member":"` + strings.Repeat("a", 43) + `"},"subject":{"de":"s"},"text":{"de":"t"}}`,
@@ -493,7 +499,7 @@ func (broadcastBox) Get(context.Context) (mail.Settings, error) {
 }
 
 // AC 8: neither log, audit log nor the status holds address, subject or
-// text; the access report lists module, time and status only.
+// text; the access report lists module, kind, time and status only.
 func TestNoContentLeaks(t *testing.T) {
 	f := newFixture(t)
 	anna := f.member("Anna", "anna@example.net")
@@ -538,5 +544,102 @@ func TestNoContentLeaks(t *testing.T) {
 		if leak := contains(s, secrets...); leak != "" {
 			t.Errorf("%s holds %q", name, leak)
 		}
+	}
+}
+
+// AC 7: a kind is optional; if given it must be one of provides.mail of
+// the module, else nothing is stored. The same key with another kind
+// gives the same id.
+func TestKind(t *testing.T) {
+	f := newFixture(t)
+	anna := f.member("Anna", "anna@example.net")
+	withKind := func(module, key, kind string) map[string]any {
+		b := body(anna, key)
+		b["to"] = map[string]string{"member": pseudonym(module, anna)}
+		b["kind"] = kind
+		return b
+	}
+	imkerei := caller{module: "imkerei", backchannel: true, contentType: "application/json"}
+	for _, tc := range []struct {
+		name    string
+		req     caller
+		payload map[string]any
+		code    string
+	}{
+		{"not declared", asModule, withKind("beitraege", "k1", "newsletter"), "unknown"},
+		{"module without kinds", imkerei, withKind("imkerei", "k1", "sepa.prenotification"), "unknown"},
+		{"invalid", asModule, withKind("beitraege", "k1", "Payment Reminder"), "invalid"},
+		{"too long", asModule, withKind("beitraege", "k1", strings.Repeat("a", 65)), "invalid"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			status, out := f.do(tc.req, "POST", ModulePath, tc.payload)
+			fields, _ := out["fields"].(map[string]any)
+			if status != 400 || out["error"] != "invalid" || fields["kind"] != tc.code {
+				t.Fatalf("%d %v", status, out)
+			}
+			if n := f.count(""); n != 0 {
+				t.Fatalf("%d messages stored", n)
+			}
+		})
+	}
+	// Other fields are reported along with an unknown kind.
+	bad := withKind("beitraege", "", "newsletter")
+	if _, out := f.do(asModule, "POST", ModulePath, bad); out["fields"].(map[string]any)["key"] != "required" || out["fields"].(map[string]any)["kind"] != "unknown" {
+		t.Fatalf("fields = %v", out["fields"])
+	}
+
+	status, out := f.do(asModule, "POST", ModulePath, withKind("beitraege", "k1", "sepa.prenotification"))
+	if status != 202 {
+		t.Fatalf("%d %v", status, out)
+	}
+	if n := f.count(`WHERE id = ? AND kind = 'sepa.prenotification'`, out["id"]); n != 1 {
+		t.Fatalf("kind not stored")
+	}
+	_, again := f.do(asModule, "POST", ModulePath, withKind("beitraege", "k1", "payment-reminder"))
+	if again["id"] != out["id"] || f.count("") != 1 || f.count(`WHERE kind = 'sepa.prenotification'`) != 1 {
+		t.Fatalf("same key, other kind: %v, %d rows", again, f.count(""))
+	}
+	// Without a kind, as modules of 2026.11.13 send.
+	if status, _ := f.do(asModule, "POST", ModulePath, body(anna, "k2")); status != 202 || f.count(`WHERE key = 'k2' AND kind IS NULL`) != 1 {
+		t.Fatalf("without kind: %d", status)
+	}
+	if status, _ := f.do(imkerei, "POST", ModulePath, withKind("imkerei", "k3", "")); status != 202 {
+		t.Fatalf("empty kind of a module without kinds: %d", status)
+	}
+}
+
+// AC 9: the access report names the kind with the name from the manifest,
+// its key once the manifest no longer lists it, and a general text for a
+// message without a kind.
+func TestExportKind(t *testing.T) {
+	f := newFixture(t)
+	anna := f.member("Anna", "anna@example.net")
+	b := body(anna, "k1")
+	b["kind"] = "payment-reminder"
+	if status, _ := f.do(asModule, "POST", ModulePath, b); status != 202 {
+		t.Fatal(status)
+	}
+	f.clock.advance(time.Second)
+	if status, _ := f.do(asModule, "POST", ModulePath, body(anna, "k2")); status != 202 {
+		t.Fatal(status)
+	}
+	exp, err := f.svc.ExportOf(f.ctx, anna)
+	if err != nil || len(exp) != 2 {
+		t.Fatalf("export = %+v, %v", exp, err)
+	}
+	if exp[0].Kind == nil || *exp[0].Kind != "payment-reminder" || exp[0].KindName.De != "Zahlungserinnerung" || exp[0].KindName.En != "Payment reminder" {
+		t.Errorf("with kind: %+v", exp[0])
+	}
+	if exp[1].Kind != nil || exp[1].KindName != NoKindName {
+		t.Errorf("without kind: %+v", exp[1])
+	}
+	raw, _ := json.Marshal(exp[1])
+	if !strings.Contains(string(raw), `"kind":null`) {
+		t.Errorf("JSON without kind: %s", raw)
+	}
+	f.noManifests = true
+	exp, err = f.svc.ExportOf(f.ctx, anna)
+	if err != nil || exp[0].KindName.De != "payment-reminder" || exp[0].KindName.En != "payment-reminder" {
+		t.Fatalf("without manifest: %+v, %v", exp, err)
 	}
 }

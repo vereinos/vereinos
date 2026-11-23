@@ -1,0 +1,170 @@
+{
+  "id": "beitraege",
+  "version": "2026.11.0",
+  "name": {
+    "de": "Beiträge",
+    "en": "Fees"
+  },
+  "image": "codeberg.org/oerm/vereinos-beitraege",
+  "permissions": [
+    "core.mail.send"
+  ],
+  "provides": {
+    "rights": [],
+    "mail": [
+      {
+        "kind": "k0",
+        "name": {
+          "de": "Art 0",
+          "en": "Kind 0"
+        }
+      },
+      {
+        "kind": "k1",
+        "name": {
+          "de": "Art 1",
+          "en": "Kind 1"
+        }
+      },
+      {
+        "kind": "k2",
+        "name": {
+          "de": "Art 2",
+          "en": "Kind 2"
+        }
+      },
+      {
+        "kind": "k3",
+        "name": {
+          "de": "Art 3",
+          "en": "Kind 3"
+        }
+      },
+      {
+        "kind": "k4",
+        "name": {
+          "de": "Art 4",
+          "en": "Kind 4"
+        }
+      },
+      {
+        "kind": "k5",
+        "name": {
+          "de": "Art 5",
+          "en": "Kind 5"
+        }
+      },
+      {
+        "kind": "k6",
+        "name": {
+          "de": "Art 6",
+          "en": "Kind 6"
+        }
+      },
+      {
+        "kind": "k7",
+        "name": {
+          "de": "Art 7",
+          "en": "Kind 7"
+        }
+      },
+      {
+        "kind": "k8",
+        "name": {
+          "de": "Art 8",
+          "en": "Kind 8"
+        }
+      },
+      {
+        "kind": "k9",
+        "name": {
+          "de": "Art 9",
+          "en": "Kind 9"
+        }
+      },
+      {
+        "kind": "k10",
+        "name": {
+          "de": "Art 10",
+          "en": "Kind 10"
+        }
+      },
+      {
+        "kind": "k11",
+        "name": {
+          "de": "Art 11",
+          "en": "Kind 11"
+        }
+      },
+      {
+        "kind": "k12",
+        "name": {
+          "de": "Art 12",
+          "en": "Kind 12"
+        }
+      },
+      {
+        "kind": "k13",
+        "name": {
+          "de": "Art 13",
+          "en": "Kind 13"
+        }
+      },
+      {
+        "kind": "k14",
+        "name": {
+          "de": "Art 14",
+          "en": "Kind 14"
+        }
+      },
+      {
+        "kind": "k15",
+        "name": {
+          "de": "Art 15",
+          "en": "Kind 15"
+        }
+      },
+      {
+        "kind": "k16",
+        "name": {
+          "de": "Art 16",
+          "en": "Kind 16"
+        }
+      },
+      {
+        "kind": "k17",
+        "name": {
+          "de": "Art 17",
+          "en": "Kind 17"
+        }
+      },
+      {
+        "kind": "k18",
+        "name": {
+          "de": "Art 18",
+          "en": "Kind 18"
+        }
+      },
+      {
+        "kind": "k19",
+        "name": {
+          "de": "Art 19",
+          "en": "Kind 19"
+        }
+      },
+      {
+        "kind": "k20",
+        "name": {
+          "de": "Art 20",
+          "en": "Kind 20"
+        }
+      }
+    ]
+  },
+  "database": "sqlite",
+  "resources": {
+    "memory_mb": 64,
+    "cpu": 0.5
+  },
+  "egress": false
+}

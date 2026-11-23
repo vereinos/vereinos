@@ -1,15 +1,19 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 
 	"codeberg.org/oerm/vereinos/core/internal/ai"
 	"codeberg.org/oerm/vereinos/core/internal/club"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/modcall"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"codeberg.org/oerm/vereinos/core/internal/records"
 	"codeberg.org/oerm/vereinos/core/internal/ropa"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
@@ -19,7 +23,8 @@ import (
 // asked for /vos/records with call tokens of the OIDC signing key, which
 // oidc.New has made by now. From the core data come only the name of the
 // club, the details of the controller, the setup of the AI gateway and
-// the member fields the club has turned on.
+// the member fields the club has turned on; the kinds of module mail come
+// from the stored manifests.
 func newRecords(st *store.Store, publicURL string, key []byte, cl *club.Service, ctrl *ropa.ControllerService, aiSvc *ai.Service, m *members.Service) (*ropa.Builder, error) {
 	signer, err := oidc.NewCallSigner(context.Background(), st, oidc.CallSignerOptions{PublicURL: publicURL, Key: key})
 	if err != nil {
@@ -48,6 +53,30 @@ func newRecords(st *store.Store, publicURL string, key []byte, cl *club.Service,
 			cfg, err := m.Fields(ctx)
 			return cfg.Enabled, err
 		},
+		MailModules: func(ctx context.Context) ([]records.MailModule, error) {
+			ms, err := clientManifests(ctx, st)
+			if err != nil {
+				return nil, err
+			}
+			return mailModules(ms), nil
+		},
 		Logger: slog.Default(),
 	})
+}
+
+// mailModules are the modules of ms with core.mail.send and the names of
+// their kinds of mail, in the order of ms.
+func mailModules(ms []*manifest.Manifest) []records.MailModule {
+	var out []records.MailModule
+	for _, m := range ms {
+		if !slices.Contains(m.Permissions, manifest.MailSend) {
+			continue
+		}
+		mod := records.MailModule{Name: records.Text{De: cmp.Or(m.Name["de"], m.Name["en"], m.ID), En: cmp.Or(m.Name["en"], m.ID)}}
+		for _, k := range m.Provides.Mail {
+			mod.Kinds = append(mod.Kinds, records.Text{De: m.MailKindName(k.Kind, "de"), En: m.MailKindName(k.Kind, "en")})
+		}
+		out = append(out, mod)
+	}
+	return out
 }

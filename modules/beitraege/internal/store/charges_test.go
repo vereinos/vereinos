@@ -382,8 +382,8 @@ func TestPurgeCharges(t *testing.T) {
 	if err != nil || storno.RetainUntil != "2018-12-31" {
 		t.Fatalf("storno %+v %v", storno, err)
 	}
-	if _, held, err := s.EraseMember(ctx, anna); err != nil || !held {
-		t.Fatalf("hold %v %v", held, err)
+	if e, err := s.EraseMember(ctx, anna); err != nil || !e.Held {
+		t.Fatalf("hold %+v %v", e, err)
 	}
 	// Written today: the database keeps it, whatever the clock says.
 	now = time.Now()
@@ -652,7 +652,7 @@ func TestPseudonymsHeld(t *testing.T) {
 		t.Fatalf("5 of 20: %v", err)
 	}
 	for i := range 5 {
-		if _, _, err := s.EraseMember(ctx, fmt.Sprintf("Member%02dxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", i)); err != nil {
+		if _, err := s.EraseMember(ctx, fmt.Sprintf("Member%02dxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", i)); err != nil {
 			t.Fatal(err)
 		}
 	}

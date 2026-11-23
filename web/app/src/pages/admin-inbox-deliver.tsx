@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { CircleCheck, Send } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { Select } from '@vereinos/ui/components/select';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { TextField } from '@/components/text-field';
@@ -311,18 +312,17 @@ export function AdminInboxDeliverPage() {
                   <label htmlFor={ids.retain} className="text-body-medium text-on-surface-variant">
                     {t('inboxAdmin.deliverWizard.retainLabel')}
                   </label>
-                  <select
+                  <Select
                     id={ids.retain}
                     value={retainYears}
                     onChange={(e) => setRetainYears(Number(e.target.value))}
-                    className="min-h-14 rounded-extra-small border border-outline bg-transparent px-4 text-body-large text-on-surface focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-primary"
                   >
                     {RETAIN_YEARS.map((y) => (
                       <option key={y} value={y}>
                         {t(`inboxAdmin.deliverWizard.retain.${y}`)}
                       </option>
                     ))}
-                  </select>
+                  </Select>
                   <p className="text-body-small text-on-surface-variant">{t('inboxAdmin.deliverWizard.retainHint')}</p>
                 </div>
                 <TextField

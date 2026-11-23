@@ -26,6 +26,8 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/i18n"
 	"codeberg.org/oerm/vereinos/core/internal/mail"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"codeberg.org/oerm/vereinos/core/internal/records"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 )
 
@@ -109,6 +111,10 @@ type Options struct {
 	// MaySend reports whether a module is still installed with the right
 	// core.mail.send; the worker asks it before every mail.
 	MaySend func(ctx context.Context, moduleID string) (bool, error)
+	// Manifests returns the stored manifests of the registered modules;
+	// the access report names the kinds of mail with them. Nil names
+	// every kind by its key.
+	Manifests func(ctx context.Context) ([]*manifest.Manifest, error)
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 	// Sleep waits d or until ctx ends; nil means a timer.
@@ -129,6 +135,7 @@ type Service struct {
 	clubName   func(ctx context.Context) (string, error)
 	moduleName func(ctx context.Context, moduleID, lang string) string
 	maySend    func(ctx context.Context, moduleID string) (bool, error)
+	manifests  func(ctx context.Context) ([]*manifest.Manifest, error)
 	now        func() time.Time
 	sleep      func(ctx context.Context, d time.Duration) error
 	logger     *slog.Logger
@@ -143,7 +150,7 @@ func New(opts Options) (*Service, error) {
 		return nil, errors.New("modmail: needs a store, an audit log, pseudonyms, addresses, a mailbox, the club name and the rights of modules")
 	}
 	s := &Service{st: opts.Store, log: opts.Log, pseudonyms: opts.Pseudonyms, addresses: opts.Addresses, mailbox: opts.Mailbox,
-		pacer: opts.Pacer, clubName: opts.ClubName, moduleName: opts.ModuleName, maySend: opts.MaySend, now: opts.Now, sleep: opts.Sleep,
+		pacer: opts.Pacer, clubName: opts.ClubName, moduleName: opts.ModuleName, maySend: opts.MaySend, manifests: opts.Manifests, now: opts.Now, sleep: opts.Sleep,
 		logger: opts.Logger, kick: make(chan struct{}, 1)}
 	if s.now == nil {
 		s.now = time.Now
@@ -174,12 +181,14 @@ func sleepTimer(ctx context.Context, d time.Duration) error {
 func (s *Service) stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
 // Message is what a module sends: to a member by pseudonym, subject and
-// text in "de" and/or "en", and a key that makes sending idempotent.
+// text in "de" and/or "en", a key that makes sending idempotent and the
+// kind of mail, one of provides.mail of the module or "" for none.
 type Message struct {
 	Member  string
 	Subject map[string]string
 	Text    map[string]string
 	Key     string
+	Kind    string
 }
 
 // ValidationError lists invalid fields with a code each, never the values.
@@ -193,7 +202,9 @@ func (e *ValidationError) Error() string {
 
 // Validate checks m: a pseudonym, subject and text in the same languages
 // (de, en), a subject of one line of at most MaxSubjectLen characters, a
-// plain text of at most MaxTextLen characters, a key of printable ASCII.
+// plain text of at most MaxTextLen characters, a key of printable ASCII,
+// and a kind of manifest.KindPattern if there is one. Whether the module
+// declared the kind is up to the caller, which has the manifest.
 func Validate(m Message) error {
 	fields := map[string]string{}
 	if !validPseudonym(m.Member) {
@@ -213,6 +224,9 @@ func Validate(m Message) error {
 		fields["key"] = "required"
 	case !validKey(m.Key):
 		fields["key"] = "invalid"
+	}
+	if m.Kind != "" && !manifest.KindPattern.MatchString(m.Kind) {
+		fields["kind"] = "invalid"
 	}
 	if len(fields) > 0 {
 		return &ValidationError{Fields: fields}
@@ -344,8 +358,12 @@ func (s *Service) Queue(ctx context.Context, module string, m Message) (string, 
 		case day >= MaxPerDay:
 			return &RateLimitError{Limit: LimitPerDay}
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO mail_module_messages (id, module_id, member_id, key, lang, subject, text, status, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?)`, id, module, member, m.Key, lang, m.Subject[lang], m.Text[lang], s.stamp(now))
+		var kind any
+		if m.Kind != "" {
+			kind = m.Kind
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO mail_module_messages (id, module_id, member_id, key, lang, subject, text, status, created_at, kind)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?)`, id, module, member, m.Key, lang, m.Subject[lang], m.Text[lang], s.stamp(now), kind)
 		return err
 	})
 	var rerr *RateLimitError
@@ -434,18 +452,39 @@ func (s *Service) Purge(ctx context.Context) (int, error) {
 	return int(n), nil
 }
 
-// Export is one message of a member for the access report: module, time
-// and status, never the content.
+// Export is one message of a member for the access report: module, kind
+// and its name, time and status, never the content.
 type Export struct {
-	Module     string     `json:"module"`
-	CreatedAt  time.Time  `json:"created_at"`
-	Status     string     `json:"status"`
-	FinishedAt *time.Time `json:"finished_at"`
+	Module string `json:"module"`
+	// Kind is the kind the module named, nil for none.
+	Kind *string `json:"kind"`
+	// KindName is the name of the kind in the manifest of the module, its
+	// key if the manifest no longer lists it, or NoKindName.
+	KindName   records.Text `json:"kind_name"`
+	CreatedAt  time.Time    `json:"created_at"`
+	Status     string       `json:"status"`
+	FinishedAt *time.Time   `json:"finished_at"`
+}
+
+// NoKindName names a message for which the module named no kind.
+var NoKindName = records.Text{
+	De: "Mitteilung des Moduls ohne angemeldete Art",
+	En: "Notice of the module without a declared kind",
 }
 
 // ExportOf returns the messages of member, oldest first.
 func (s *Service) ExportOf(ctx context.Context, member string) ([]Export, error) {
-	rows, err := s.st.DB().QueryContext(ctx, `SELECT module_id, created_at, status, COALESCE(finished_at, '') FROM mail_module_messages
+	byID := map[string]*manifest.Manifest{}
+	if s.manifests != nil {
+		ms, err := s.manifests(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("modmail: export: %w", err)
+		}
+		for _, m := range ms {
+			byID[m.ID] = m
+		}
+	}
+	rows, err := s.st.DB().QueryContext(ctx, `SELECT module_id, kind, created_at, status, COALESCE(finished_at, '') FROM mail_module_messages
 		WHERE member_id = ? ORDER BY created_at, id`, member)
 	if err != nil {
 		return nil, fmt.Errorf("modmail: export: %w", err)
@@ -455,8 +494,15 @@ func (s *Service) ExportOf(ctx context.Context, member string) ([]Export, error)
 	for rows.Next() {
 		var e Export
 		var created, finished string
-		if err := rows.Scan(&e.Module, &created, &e.Status, &finished); err != nil {
+		var kind sql.NullString
+		if err := rows.Scan(&e.Module, &kind, &created, &e.Status, &finished); err != nil {
 			return nil, fmt.Errorf("modmail: export: %w", err)
+		}
+		e.KindName = NoKindName
+		if kind.Valid {
+			e.Kind = &kind.String
+			m := byID[e.Module]
+			e.KindName = records.Text{De: m.MailKindName(kind.String, "de"), En: m.MailKindName(kind.String, "en")}
 		}
 		e.CreatedAt, _ = time.Parse(time.RFC3339, created)
 		if finished != "" {

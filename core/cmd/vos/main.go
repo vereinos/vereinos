@@ -64,6 +64,25 @@ const usage = `vos – VereinOS administration
                                     today; "-" where the core does not
                                     count them for your account
 
+  vos mail broadcast (--department <id> | --group <id|name> | --club)
+        --subject <subject> --text-file <file|-> [--lang de|en]
+        [--mandatory [--basis <basis>]] [--dry-run] [--yes]
+                                    write a club mail like Administration →
+                                    Club mail: shows the numbers of the
+                                    preview on stderr, sends only with
+                                    --yes and prints the id of the run
+                                    (without --yes nothing is sent and
+                                    vos ends with exit 2; --dry-run only
+                                    shows the numbers and ends with 0);
+                                    the text comes from a file or stdin,
+                                    the subject stays in the shell history,
+                                    so put no personal data in it; --club
+                                    (all members) only with --mandatory;
+                                    --lang is the language of the footer
+  vos mail broadcasts [--json]      the runs: target, status, counts and
+                                    marks, never subject or text
+  vos mail cancel|pause|resume <id> cancel, pause or resume a run
+
   vos stand show [--out <file>]     the stand of the core: versions, modules,
                                     configuration, roles, departments and
                                     groups, without secrets or personal
@@ -142,8 +161,9 @@ Every command except version, module, stand diff and stand plan takes
 --url (or VOS_URL), default http://127.0.0.1:8300. http:// works only for
 loopback addresses. The session is saved in the user's config directory
 (vereinos/session.json) and lasts at most 12 hours. Changes to roles, erasing
-a member, exports and imports need a confirmation from the last 10 minutes;
-vos asks for a code of the authenticator app when the core wants one.
+a member, exports, imports and club mail need a confirmation from the last
+10 minutes; vos asks for a code of the authenticator app when the core wants
+one.
 
 In the web terminal, vos-supervisor list, status <id> and backup list show
 the modules and their backups; start, stop and backup create ask for a
@@ -172,10 +192,10 @@ type cli struct {
 
 // commands are the first words vos knows; after one of them, -h or --help
 // as the only further argument shows the usage like the flag -h does.
-var commands = []string{"version", "module", "login", "logout", "account", "members", "roles", "groups", "departments", "stand", "system", "export", "import"}
+var commands = []string{"version", "module", "login", "logout", "account", "members", "roles", "groups", "departments", "mail", "stand", "system", "export", "import"}
 
 // withSubcommand are the commands that need a subcommand.
-var withSubcommand = []string{"module", "account", "members", "roles", "groups", "departments", "stand", "system"}
+var withSubcommand = []string{"module", "account", "members", "roles", "groups", "departments", "mail", "stand", "system"}
 
 func isFlagHelp(arg string) bool { return arg == "-h" || arg == "--help" }
 
@@ -233,6 +253,8 @@ func runContext(ctx context.Context, args []string, stdin io.Reader, stdout, std
 		err = c.groups(args[1], args[2:])
 	case len(args) >= 2 && args[0] == "departments":
 		err = c.departments(args[1], args[2:])
+	case len(args) >= 2 && args[0] == "mail":
+		err = c.mail(args[1], args[2:])
 	case len(args) >= 2 && args[0] == "stand":
 		err = c.stand(args[1], args[2:])
 	case len(args) >= 2 && args[0] == "system":
@@ -352,12 +374,15 @@ func (c *cli) address(flagURL string) (string, bool, error) {
 	return base, explicit, err
 }
 
+// errNoInput is stdin at its end when vos asks for a line.
+var errNoInput = errors.New("no input on stdin")
+
 // readLine reads one line from stdin without the line break.
 func (c *cli) readLine() (string, error) {
 	line, err := c.in.ReadString('\n')
 	if err != nil && !(errors.Is(err, io.EOF) && line != "") {
 		if errors.Is(err, io.EOF) {
-			return "", errors.New("no input on stdin")
+			return "", errNoInput
 		}
 		return "", err
 	}

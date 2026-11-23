@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 )
 
 // MemberExport is what the module keeps about a member
@@ -21,6 +22,9 @@ type MemberExport struct {
 	// HeldSince is set when the member was erased and the charges are
 	// kept for their retention only.
 	HeldSince *string `json:"held_since"`
+	// Mandates are those the member's fees are collected through and
+	// those the member holds the account of.
+	Mandates []MandateExport `json:"mandates"`
 }
 
 // ChargeExport is a charge in an export, without the member and without
@@ -102,6 +106,11 @@ type AccountExport struct {
 	// without the members.
 	ChargesCreated  []ChargeExport  `json:"charges_created"`
 	PaymentsCreated []PaymentExport `json:"payments_created"`
+	// MandatesWritten are the mandates the account created or changed
+	// last, without IBAN and account holder.
+	MandatesWritten []MandateAccountExport `json:"mandates_written"`
+	// Audit are the rows of the audit log of the account.
+	Audit []AuditEntry `json:"audit"`
 }
 
 // PayerUpdateExport is a payer row last changed by the account.
@@ -159,40 +168,115 @@ func (s *Store) ExportMember(ctx context.Context, member string) (MemberExport, 
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return MemberExport{}, fmt.Errorf("store: export member: %w", err)
 	}
+	if out.Mandates, err = s.mandatesOfMember(ctx, member); err != nil {
+		return MemberExport{}, err
+	}
 	return out, nil
 }
 
 // HeldRecords are the records of /vos/records whose data stays after a
-// member with charges is erased, sorted.
+// member with charges is erased.
 var HeldRecords = []string{"charges", "member_holds", "payments"}
 
+// Erased is what EraseMember did.
+type Erased struct {
+	// Rows counts the rows deleted or changed, for the log.
+	Rows int64
+	// Held is true when the member has charges and is held instead.
+	Held bool
+	// MandatesDeleted and MandatesRevoked count the mandates left without
+	// payers; MandatesKept is true when a mandate with data of the member
+	// stays (revoked, or held by them as account holder for others), as
+	// mandate_holds remembers.
+	MandatesDeleted, MandatesRevoked int
+	MandatesKept                     bool
+}
+
+// Retained are the records of /vos/records whose data of the member
+// stays, sorted.
+func (e Erased) Retained() []string {
+	out := []string{}
+	if e.Held {
+		out = append(out, HeldRecords...)
+	}
+	if e.MandatesKept {
+		out = append(out, "mandates")
+	}
+	slices.Sort(out)
+	return out
+}
+
 // EraseMember deletes the reductions and the payer row of member and
-// clears it as payer of others, who then lack a payer. Charges and
-// payments are receipts and stay until retain_until; with any the member
-// is held instead (Art. 17(3)(b), Art. 18 GDPR) and held is true. It
-// returns how many rows changed, for the log.
-func (s *Store) EraseMember(ctx context.Context, member string) (n int64, held bool, err error) {
-	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
+// clears it as payer of others, who then lack a payer and a mandate, and
+// as account holder of mandates. A mandate without payers left is deleted
+// unless it was collected within MandateRetainMonths; then it is revoked
+// and kept until retain_until (Art. 17(3)(b) GDPR). mandate_holds keeps
+// which mandates still hold data of the member, until they go. Charges
+// and payments are receipts and stay until retain_until; with any the
+// member is held instead (Art. 17(3)(b), Art. 18 GDPR).
+func (s *Store) EraseMember(ctx context.Context, member string) (Erased, error) {
+	var out Erased
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		// The mandates with data of the member: those they hold the
+		// account of, and those they pay through.
+		type link struct {
+			id     string
+			holder bool
+		}
+		var linked []link
+		rows, err := tx.QueryContext(ctx, `SELECT id, holder_member IS ?1 FROM mandates
+			WHERE holder_member = ?1 OR id IN (SELECT mandate_id FROM payers WHERE member = ?1)`, member)
+		if err != nil {
+			return fmt.Errorf("store: erase member: %w", err)
+		}
+		for rows.Next() {
+			var l link
+			if err := rows.Scan(&l.id, &l.holder); err != nil {
+				rows.Close()
+				return fmt.Errorf("store: erase member: %w", err)
+			}
+			linked = append(linked, l)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("store: erase member: %w", err)
+		}
 		for _, q := range []string{
 			`DELETE FROM member_reductions WHERE member = ?`,
 			`DELETE FROM payers WHERE member = ?`,
-			`UPDATE payers SET payer_member = NULL WHERE payer_member = ?`,
+			`UPDATE payers SET payer_member = NULL, mandate_id = NULL WHERE payer_member = ?`,
+			`UPDATE mandates SET holder_member = NULL WHERE holder_member = ?`,
 		} {
-			res, err := tx.ExecContext(ctx, q, member)
+			c, err := count(tx.ExecContext(ctx, q, member))
 			if err != nil {
 				return fmt.Errorf("store: erase member: %w", err)
 			}
-			c, err := res.RowsAffected()
+			out.Rows += int64(c)
+		}
+		o, err := s.endOrphanedMandates(ctx, tx, nil, true)
+		if err != nil {
+			return err
+		}
+		out.MandatesDeleted, out.MandatesRevoked = o.deleted, o.revoked
+		out.Rows += int64(o.deleted + o.revoked)
+		// A mandate that stays keeps data of the member: as account
+		// holder, or as payer of a revoked one. An active mandate the
+		// member only paid through keeps nothing of them.
+		for _, l := range linked {
+			_, err := tx.ExecContext(ctx, `INSERT INTO mandate_holds (member, mandate_id) SELECT ?, id FROM mandates
+				WHERE id = ? AND (? OR status = 'REVOKED') ON CONFLICT DO NOTHING`, member, l.id, l.holder)
 			if err != nil {
-				return fmt.Errorf("store: erase member: %w", err)
+				return fmt.Errorf("store: hold mandate: %w", err)
 			}
-			n += c
+		}
+		if out.MandatesKept, err = exists(ctx, tx, `SELECT 1 FROM mandate_holds WHERE member = ? LIMIT 1`, member); err != nil {
+			return err
 		}
 		has, err := exists(ctx, tx, `SELECT 1 FROM charges WHERE member = ? LIMIT 1`, member)
 		if err != nil || !has {
 			return err
 		}
-		held = true
+		out.Held = true
 		_, err = tx.ExecContext(ctx, `INSERT INTO member_holds (member, held_since) VALUES (?, ?) ON CONFLICT (member) DO NOTHING`,
 			member, formatTime(s.now()))
 		if err != nil {
@@ -200,13 +284,20 @@ func (s *Store) EraseMember(ctx context.Context, member string) (n int64, held b
 		}
 		return nil
 	})
-	return n, held, err
+	return out, err
 }
 
 // ExportAccount returns the data of the account sub; an unknown one gets
 // the same form, empty.
 func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, error) {
 	out := AccountExport{PayersUpdated: []PayerUpdateExport{}}
+	var err error
+	if out.MandatesWritten, err = mandatesWrittenBy(ctx, s.db, sub); err != nil {
+		return AccountExport{}, err
+	}
+	if out.Audit, err = auditOf(ctx, s.db, sub); err != nil {
+		return AccountExport{}, err
+	}
 	rows, err := s.db.QueryContext(ctx, `SELECT method, payer_member IS NULL FROM payers WHERE updated_by_sub = ? ORDER BY rowid`, sub)
 	if err != nil {
 		return AccountExport{}, fmt.Errorf("store: export account: %w", err)
@@ -236,13 +327,16 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 }
 
 // EraseAccount clears the account sub as the last to change payer rows
-// and as the writer of charges and payments (the one change the triggers
-// allow on them). It returns how many rows changed, for the log.
-func (s *Store) EraseAccount(ctx context.Context, sub string) (int64, error) {
-	var n int64
-	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+// and mandates and as the writer of charges, payments and mandates (the
+// one change the triggers allow on charges and payments). The audit log
+// keeps sub (Art. 6(1)(f) GDPR, AuditRetainYears); audit is true when it
+// has rows of sub. It returns how many rows changed, for the log.
+func (s *Store) EraseAccount(ctx context.Context, sub string) (n int64, audit bool, err error) {
+	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
 		for _, q := range []string{
 			`UPDATE payers SET updated_by_sub = NULL WHERE updated_by_sub = ?`,
+			`UPDATE mandates SET created_by_sub = NULL WHERE created_by_sub = ?`,
+			`UPDATE mandates SET updated_by_sub = NULL WHERE updated_by_sub = ?`,
 			`UPDATE charges SET created_by_sub = NULL WHERE created_by_sub = ?`,
 			`UPDATE payments SET created_by_sub = NULL WHERE created_by_sub = ?`,
 		} {
@@ -252,7 +346,9 @@ func (s *Store) EraseAccount(ctx context.Context, sub string) (int64, error) {
 			}
 			n += int64(c)
 		}
-		return nil
+		var err error
+		audit, err = exists(ctx, tx, `SELECT 1 FROM audit WHERE sub = ? LIMIT 1`, sub)
+		return err
 	})
-	return n, err
+	return n, audit, err
 }
