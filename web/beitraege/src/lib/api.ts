@@ -17,6 +17,12 @@ import type {
   Reduction,
   ReductionInput,
   RunResult,
+  Settings,
+  SettingsInput,
+  SetupInfo,
+  SetupState,
+  Creditor,
+  CreditorInput,
 } from '@/types';
 import { signIn } from './session';
 
@@ -117,6 +123,11 @@ export const api = {
     request<unknown>('POST', `/api/charges/${encodeURIComponent(id)}/correct`, c),
   offset: (o: { from_charge_id: string; to_charge_id: string; amount_cents: number }) => request<unknown>('POST', '/api/offsets', o),
   refund: (r: { charge_id: string; amount_cents: number; paid_on: string }) => request<unknown>('POST', '/api/refunds', r),
+  settings: () => request<Settings>('GET', '/api/settings'),
+  putSettings: (s: SettingsInput) => request<SettingsInput>('PUT', '/api/settings', s),
+  putCreditor: (c: CreditorInput) => request<Creditor>('PUT', '/api/settings/creditor', c),
+  setup: () => request<SetupInfo>('GET', '/api/setup'),
+  putSetup: (state: Exclude<SetupState, 'open'>) => request<SetupInfo>('PUT', '/api/setup', { state }),
   preview: (period: string) => request<Preview>('POST', '/api/charge-runs/preview', { period }),
   run: (period: string, expect: { count: number; total_cents: number }) =>
     request<RunResult>('POST', '/api/charge-runs', { period, expect }),

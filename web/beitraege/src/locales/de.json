@@ -7,7 +7,8 @@
     "payers": "Zahler",
     "skip": "Zum Inhalt springen",
     "breadcrumbs": "Brotkrumen",
-    "toCharges": "Zur Sollliste"
+    "toCharges": "Zur Sollliste",
+    "setup": "Einrichtung"
   },
   "action": {
     "cancel": "Abbrechen",
@@ -361,5 +362,103 @@
     "day": "Tag der Erstattung",
     "confirmText": "{{amount}} am {{day}} an {{item}} erstatten? Die Erstattung lässt sich danach nicht ändern.",
     "confirm": "Erstatten"
+  },
+  "setup": {
+    "step": "Schritt {{step}} von {{steps}}",
+    "later": "Später",
+    "notNow": "Jetzt nicht",
+    "finish": "Fertig",
+    "hint": "Jederzeit fortsetzen unter Beiträge → Einrichtung oder Verwaltung → Module.",
+    "noAccess": "Die Einrichtung der Beiträge ist nur mit dem Recht „Beiträge einrichten“ möglich. Wenn du das brauchst, frag den Vorstand.",
+    "closed": {
+      "later": "Die Einrichtung ist gemerkt. Du kannst jederzeit unter „Einrichtung“ weitermachen.",
+      "dismissed": "Die Einrichtung ist ausgeblendet. Du findest sie weiter unter „Einrichtung“ im Menü.",
+      "done": "Die Einrichtung ist abgeschlossen. Ändern kannst du alles jederzeit unter „Einrichtung“."
+    },
+    "settings": {
+      "title": "Einstellungen",
+      "intro": "Diese Vorgaben gelten für den ganzen Verein. Du kannst sie später jederzeit ändern.",
+      "proration": "Wer im Laufe eines Zeitraums eintritt, zahlt …",
+      "prorationName": {
+        "FULL": "den vollen Beitrag",
+        "MONTHS": "nur die Monate ab dem Eintritt",
+        "NEXT": "erst ab dem nächsten Zeitraum"
+      },
+      "prorationText": {
+        "FULL": "Beispiel: Wer im Oktober eintritt, zahlt den ganzen Jahresbeitrag.",
+        "MONTHS": "Beispiel: Wer im Oktober eintritt, zahlt 3 von 12 Monaten des Jahresbeitrags.",
+        "NEXT": "Beispiel: Wer im Oktober eintritt, zahlt in diesem Jahr nichts und ab Januar den vollen Beitrag."
+      },
+      "lead": "Vorlauf bei der Lastschrift (Bankarbeitstage)",
+      "leadHint": "So viele Bankarbeitstage vor der Fälligkeit reicht der Verein die Lastschrift bei der Bank ein, {{min}} bis {{max}}. Frag deine Bank, was sie verlangt.",
+      "leadInvalid": "Gib eine ganze Zahl von {{min}} bis {{max}} ein.",
+      "prenotice": "Ankündigung vor dem Einzug (Kalendertage)",
+      "prenoticeHint": "So viele Tage vor dem Einzug erfahren die Zahlenden Betrag und Tag, {{min}} bis {{max}}. Üblich sind {{usual}} Tage.",
+      "prenoticeShort": "Weniger als {{usual}} Tage gehen nur, wenn Satzung, Beitragsordnung oder das Mandat das vorsehen. Erlaubt sind {{min}} bis {{max}} Tage.",
+      "prenoticeInvalid": "Gib eine ganze Zahl von {{min}} bis {{max}} ein.",
+      "refused": "Der Verein nimmt die Einstellungen so nicht an. Es gelten: Vorlauf {{leadMin}} bis {{leadMax}} Bankarbeitstage, Ankündigung {{prenoticeMin}} bis {{prenoticeMax}} Tage."
+    },
+    "rates": {
+      "title": "Beitragssätze prüfen",
+      "intro": "Hier siehst du, welcher Betrag heute für jede Beitragsart gilt. Ohne Betrag legt die Sollstellung für diese Beitragsart nichts an.",
+      "feeType": "{{name}} ({{department}})",
+      "rate": "{{amount}} {{kind}}",
+      "none": "kein Betrag hinterlegt",
+      "noFeeTypes": "Der Verein hat noch keine Beitragsarten. Lege sie in der Verwaltung des Vereins bei den Abteilungen an.",
+      "edit": "Sätze bearbeiten"
+    },
+    "creditor": {
+      "title": "Gläubiger",
+      "bundesbankTitle": "Ohne Gläubiger-ID keine Lastschrift",
+      "bundesbank": "Die Gläubiger-Identifikationsnummer (Gläubiger-ID) vergibt in Deutschland die Deutsche Bundesbank kostenlos über ihr Online-Verfahren. Für den Antrag brauchst du Name und Anschrift des Vereins, die Vereinsregister-Nummer und eine Ansprechperson. Die Nummer kommt per Post oder E-Mail und gilt für alle Lastschriften des Vereins. Ohne sie lässt sich kein Mandatsformular drucken. Die Sollliste und Überweisungen gehen auch ohne.",
+      "optional": "Hast du die Gläubiger-ID noch nicht, lass die Felder leer und geh weiter. Du kannst sie später hier eintragen.",
+      "changeIntro": "Gib alle Angaben neu ein, auch das Vereinskonto: Aus Datenschutzgründen zeigt die Seite es nicht vollständig an.",
+      "saved": "Gespeicherter Gläubiger",
+      "name": "Name des Vereins",
+      "nameHint": "So, wie er auf dem Mandatsformular stehen soll, höchstens {{max}} Zeichen.",
+      "nameInvalid": "Gib den Namen ein, höchstens {{max}} Zeichen.",
+      "address": "Anschrift",
+      "addressHint": "Straße, Postleitzahl und Ort, höchstens {{lines}} Zeilen und {{max}} Zeichen.",
+      "addressInvalid": "Gib die Anschrift ein, höchstens {{lines}} Zeilen und {{max}} Zeichen.",
+      "id": "Gläubiger-ID",
+      "idHint": "In Deutschland 18 Zeichen, zum Beispiel DE98ZZZ09999999999.",
+      "idMissing": "Gib die Gläubiger-ID ein.",
+      "idInvalid": "Diese Gläubiger-ID stimmt nicht. Prüfe sie Zeichen für Zeichen mit dem Schreiben der Bundesbank.",
+      "iban": "IBAN des Vereinskontos",
+      "ibanHint": "Auf dieses Konto gehen die Lastschriften. Leerzeichen sind erlaubt.",
+      "ibanInvalid": "Diese IBAN stimmt nicht. Prüfe sie Zeichen für Zeichen.",
+      "ibanOutsideEEA": "Das Konto muss in einem Land des Europäischen Wirtschaftsraums liegen.",
+      "change": "Ändern",
+      "keep": "Gespeicherten Gläubiger behalten",
+      "keyUnavailable": "Kontodaten lassen sich gerade nicht speichern, weil der Schlüssel dafür fehlt. Gib den Gläubiger später ein oder sag der Person Bescheid, die VereinOS betreut."
+    },
+    "prefix": {
+      "title": "Mandatsreferenz",
+      "intro": "Jedes Lastschrift-Mandat bekommt eine Nummer, die Mandatsreferenz. Sie beginnt mit einem Kürzel des Vereins, danach zählt VereinOS hoch.",
+      "label": "Kürzel",
+      "hint": "Großbuchstaben A bis Z und Ziffern, 1 bis 10 Zeichen, zum Beispiel TSV.",
+      "invalid": "Nur Großbuchstaben A bis Z und Ziffern 0 bis 9, 1 bis 10 Zeichen, ohne Leerzeichen.",
+      "example": "TSV",
+      "preview": "So sieht die erste Mandatsreferenz aus: {{reference}}"
+    },
+    "summary": {
+      "title": "Zusammenfassung",
+      "complete": "Alles ist eingerichtet. Mit „Fertig“ schließt du die Einrichtung ab.",
+      "incomplete": "Ein paar Schritte fehlen noch. Sollliste und Überweisungen gehen schon, Lastschriften erst, wenn alles eingerichtet ist. Du kannst trotzdem „Fertig“ wählen und später weitermachen.",
+      "done": {
+        "settings": "gespeichert",
+        "rates": "mindestens ein Beitragssatz ist angelegt",
+        "creditor": "eingetragen",
+        "prefix": "festgelegt"
+      },
+      "missing": {
+        "settings": "noch nicht gespeichert, es gelten die Vorgaben",
+        "rates": "noch kein Beitragssatz",
+        "creditor": "fehlt noch, ohne Gläubiger-ID keine Lastschrift",
+        "prefix": "fehlt noch, ohne Kürzel lassen sich keine Mandate anlegen"
+      },
+      "go": "Zum Schritt",
+      "goLabel": "Zum Schritt {{step}}"
+    }
   }
 }

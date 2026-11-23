@@ -18,6 +18,8 @@ export const keys = {
   openItemsOf: (q: OpenItemQuery) => ['open-items', q] as const,
   history: ['charge-history'] as const,
   historyOf: (k: ItemKey) => ['charge-history', k] as const,
+  settings: ['settings'] as const,
+  setup: ['setup'] as const,
 };
 
 /** Retries only what may pass on its own: a server error, or no answer while online. */
@@ -60,6 +62,15 @@ export function useMembers() {
   const query = useQuery({ queryKey: keys.members, queryFn: api.members, gcTime: 0 });
   const byId = useMemo(() => new Map<string, Member>((query.data ?? []).map((m) => [m.member, m])), [query.data]);
   return { ...query, byId };
+}
+
+/** The settings with the creditor (IBAN masked); gcTime 0: the creditor leaves the cache with the page. */
+export function useSettings() {
+  return useQuery({ queryKey: keys.settings, queryFn: api.settings, gcTime: 0 });
+}
+
+export function useSetup() {
+  return useQuery({ queryKey: keys.setup, queryFn: api.setup });
 }
 
 export function useFeeRates() {

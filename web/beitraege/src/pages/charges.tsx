@@ -53,7 +53,7 @@ export function ChargesPage() {
   const may = usePermissions();
   const wide = useWide();
   const location = useLocation();
-  const created = (location.state as { created?: number } | null)?.created;
+  const { created, setup } = (location.state as { created?: number; setup?: 'later' | 'dismissed' | 'done' } | null) ?? {};
   const [params, setParams] = useSearchParams();
   const period = parsePeriod(params.get('period') ?? '') ?? { kind: 'YEAR' as const, year: new Date().getFullYear(), part: 1 };
   const within = periodString(period);
@@ -195,6 +195,11 @@ export function ChargesPage() {
   return (
     <div className="flex flex-col gap-4">
       {header}
+      {setup !== undefined && (
+        <Alert role="status">
+          <AlertDescription>{t(`setup.closed.${setup}`)}</AlertDescription>
+        </Alert>
+      )}
       {created !== undefined && (
         <Alert role="status">
           <AlertDescription>{t('run.created', { count: created })}</AlertDescription>
