@@ -280,6 +280,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Beiträge B1b Sollstellung – c559fea5 – Nutzerdaten und Modul-Migration 0002 (Sollposten/Zahlungen unveränderlich per Trigger, Frist 31.12. + 8 Jahre – R6 freigegeben 2026-11-23, Sperre statt Löschung bei Erase, täglicher Fristlauf), Zugang (core.memberships.read, Vorschau/Lauf nur mit beitraege.verwalten), VOS_TIMEZONE im Modul
 - [ ] Kern K5-ii-c Mail-Folgen – f97f8db9 – Migration 0050 (mail_broadcasts.paused_at mit CHECK), Zugang (Abbestellung durch die Verwaltung mit core.members.write im Bereich, Aufheben nur vereinsweit mit frischer Sitzung; pause/resume wie cancel; GET invites/{id}/mail), Nutzerdaten (Einladungslink nur im Speicher, Status 24 h), Deployment (chat 2026.11.9, imkerei 2026.11.20, module-images.json leer – Images beim nächsten Release); VM: Einladungsmail mit echtem Postfach, Lauf anhalten/fortsetzen
 - [ ] Kern K5-ii-d Mail-Folgen 2 – f72aea08 – Migration 0051 (Scopable-Trigger mit core.mail.mandatory), Zugang (neues Recht core.mail.mandatory mit Bereich: Pflichtmitteilung an eigene Abteilung übergeht Widerspruch, Grundlage nur im Prüfprotokoll; Abbestellen durch Abteilungsleitung auch für Mitglieder mit Konto, wirkt vereinsweit), Nutzerdaten (invitemail fail-closed, Link verlässt Speicher bei Ablauf); VM: Pflichtmitteilung als Abteilungsleitung mit echtem Postfach
+- [ ] Beiträge B4a Oberfläche – 46cf331c – Deployment (Modul beitraege 2026.11.3 jetzt in Release/Katalog: unreleased-modules leer, Dockerfile mit Web-Stufe, Lockfile neuer Importer ohne neue Pakete), Nutzerdaten (neue Lese-Endpunkte /api/members mit Namen und Mitgliedsnummer nur im Speicher, Register-Cache höchstens 15 min bei Kernausfall), Zugang (/api/me, /api/fee-types mit beitraege.lesen); VM: Modul aus dem Katalog installieren, Sollstellung einmal durchspielen
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -801,7 +802,8 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [ ] Beiträge B2b: Gläubiger-Felder, Änderung/Widerruf/Verfall, Mandatsformular mit prenotices, Kontoinhaber-Auskunft – nach B2a; Mensch-Prüfpunkte R1, R2, R3 (≤ 12 AK)
 - [ ] Beiträge B3a: Einzugslauf, pain.008.001.08 deterministisch mit XSD-Test, Bankarbeitstage, Download-Regeln, Restore-Sperre – nach B2b; Mensch-Prüfpunkt R4 (≤ 12 AK, sonst B3a-1/B3a-2)
 - [ ] Beiträge B3b: Vorabankündigung, Rücklastschrift je Posten, Erstattung, Wiedereinzug, Kassenprüfungsliste – nach B3a; R8 (≤ 12 AK)
-- [~] Beiträge B4a: Oberfläche Sollliste, Sätze, Ermäßigungen, Zahler mit Browserprüfung – nach B1b (≤ 12 AK) (job beitraege-b4a-ui-cff0)
+- [x] Beiträge B4a: Oberfläche Sollliste, Sätze, Ermäßigungen, Zahler mit Browserprüfung – nach B1b (≤ 12 AK) (job beitraege-b4a-ui-cff0)
+- [ ] Kleinkram B4a (niedrig): Zeitraum bei Links aus der Vorschau nach /rates//payers mitgeben; Bestätigung erwähnt Storno (sobald B4b es anbietet); webui-Paket (chat, imkerei, beitraege) nach sdk/ zusammenführen, bevor eine vierte Kopie entsteht; „Der Verein“ als Bezeichnung des Kerns in Fehlertexten; neue Vorschau nach preview_changed am Handy in den Blick scrollen
 - [ ] Beiträge B4b: Oberfläche Zahlungen, offene Posten, Einrichtungs-Assistent (provides.setup) – nach B4a, B2b, V2 (≤ 12 AK)
 - [ ] Beiträge B5: Oberfläche Mandate, Einzugslauf, Rücklastschriften – nach B3b, B4b (≤ 12 AK)
 - [ ] Beiträge B6: Abrechnung je Abteilung (Soll/Ist/offen, CSV), DATEV optional nach Muster Imkerei 3e-iii – nach B3b (≤ 12 AK)
