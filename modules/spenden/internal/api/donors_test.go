@@ -451,3 +451,28 @@ func TestDonationLogs(t *testing.T) {
 		}
 	}
 }
+
+// flipDirectory confirms a member once and denies it afterwards, as if
+// /vos/erase ran between the check and the entry.
+type flipDirectory struct {
+	Directory
+	calls int
+}
+
+func (d *flipDirectory) MemberKnown(context.Context, string) (bool, error) {
+	d.calls++
+	return d.calls == 1, nil
+}
+
+// TestEraseRace: a member donor created while the core erased the member
+// is deleted again in the same request.
+func TestEraseRace(t *testing.T) {
+	e := newEnv(t, "2026-11-24")
+	kasse := e.signIn("sub-kasse", allRights...)
+	dir := &flipDirectory{Directory: e.cfg.Directory}
+	e.withDirectory(dir)
+	wantError(t, e.do(kasse, "POST", "/api/donors", map[string]any{"member": memberA}), http.StatusUnprocessableEntity, "unknown_member")
+	if dir.calls != 2 || e.query(`SELECT count(*) FROM donors`) != int64(0) {
+		t.Fatalf("calls %d, donors %v", dir.calls, e.query(`SELECT count(*) FROM donors`))
+	}
+}

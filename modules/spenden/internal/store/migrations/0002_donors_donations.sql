@@ -45,11 +45,12 @@ CREATE TABLE donations (
 	cancels_id TEXT REFERENCES donations (id),
 	cancel_reason TEXT CHECK (cancel_reason IS NULL OR cancel_reason IN ('ENTRY_ERROR', 'RETURNED', 'OTHER')),
 	source TEXT NOT NULL CHECK (source IN ('MANUAL', 'IMPORT')),
-	import_id TEXT CHECK (import_id IS NULL OR (length(import_id) = 36 AND source = 'IMPORT')),
+	import_id TEXT CHECK (import_id IS NULL OR length(import_id) = 36),
 	created_by_sub TEXT,
 	created_at TEXT NOT NULL,
 	retain_until TEXT NOT NULL CHECK (retain_until GLOB '[0-9][0-9][0-9][0-9]-[01][0-9]-[0-3][0-9]' AND date(retain_until) = retain_until),
 	CHECK ((cancels_id IS NULL) = (cancel_reason IS NULL)),
+	CHECK ((source = 'IMPORT') = (import_id IS NOT NULL)),
 	CHECK (CASE WHEN cancels_id IS NULL THEN amount_cents BETWEEN 1 AND 999999999 ELSE amount_cents BETWEEN -999999999 AND -1 END)
 ) STRICT;
 CREATE UNIQUE INDEX donations_cancels_id ON donations (cancels_id) WHERE cancels_id IS NOT NULL;
@@ -69,13 +70,15 @@ BEGIN
 END;
 
 -- Only created_by_sub may be cleared (/vos/erase of the account) and
--- retain_until set (S2a: the period of a receipt).
+-- retain_until extended (S2a: the period of a receipt), never shortened:
+-- that and a DELETE would get round § 50 Abs. 7 EStDV.
 CREATE TRIGGER donations_immutable BEFORE UPDATE ON donations
 WHEN NEW.id IS NOT OLD.id OR NEW.donor_id IS NOT OLD.donor_id OR NEW.kind IS NOT OLD.kind OR NEW.received_on IS NOT OLD.received_on
 	OR NEW.amount_cents IS NOT OLD.amount_cents OR NEW.method IS NOT OLD.method OR NEW.earmark IS NOT OLD.earmark
 	OR NEW.consideration IS NOT OLD.consideration OR NEW.member_obligation IS NOT OLD.member_obligation
 	OR NEW.cancels_id IS NOT OLD.cancels_id OR NEW.cancel_reason IS NOT OLD.cancel_reason OR NEW.source IS NOT OLD.source
 	OR NEW.import_id IS NOT OLD.import_id OR NEW.created_at IS NOT OLD.created_at
+	OR NEW.retain_until < OLD.retain_until
 	OR (NEW.created_by_sub IS NOT OLD.created_by_sub AND NEW.created_by_sub IS NOT NULL)
 BEGIN
 	SELECT RAISE(ABORT, 'donations are immutable');

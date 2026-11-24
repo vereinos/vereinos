@@ -58,7 +58,7 @@ type NewDonation struct {
 	Consideration    *bool
 	MemberObligation *bool
 	// Source is SourceManual or SourceImport; ImportID goes with the
-	// latter only.
+	// latter, and only there.
 	Source   string
 	ImportID *string
 }
@@ -230,7 +230,7 @@ func validateDonation(in NewDonation, today time.Time) (donationRow, string) {
 			return out, "import_id"
 		}
 	case SourceImport:
-		if in.ImportID != nil && !uuidPattern.MatchString(*in.ImportID) {
+		if in.ImportID == nil || !uuidPattern.MatchString(*in.ImportID) {
 			return out, "import_id"
 		}
 	default:

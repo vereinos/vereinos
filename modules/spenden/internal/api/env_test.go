@@ -53,6 +53,7 @@ func (b *logBuffer) String() string {
 
 type env struct {
 	t       *testing.T
+	cfg     Config
 	core    *fakecore.Core
 	store   *store.Store
 	handler http.Handler
@@ -103,7 +104,7 @@ func newEnvAt(t *testing.T, path, today string, o store.Options) *env {
 	}}))
 	client := &http.Client{Timeout: 5 * time.Second}
 	keys := vosauth.NewCache(e.core.URL()+"/oidc/jwks", client, nil, nil)
-	e.handler = New(Config{
+	e.cfg = Config{
 		Store: st,
 		Sessions: session.New(session.Config{
 			Issuer: issuer, CoreURL: e.core.URL(), ModuleURL: moduleURL, ClientID: moduleID, ClientSecret: secret,
@@ -112,8 +113,15 @@ func newEnvAt(t *testing.T, path, today string, o store.Options) *env {
 		Directory: coredir.New(coredir.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client}),
 		Calls:     vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: moduleID},
 		ModuleID:  moduleID, Version: "test", Logger: e.log,
-	})
+	}
+	e.handler = New(e.cfg)
 	return e
+}
+
+// withDirectory rebuilds the handler with d as directory; sessions stay.
+func (e *env) withDirectory(d Directory) {
+	e.cfg.Directory = d
+	e.handler = New(e.cfg)
 }
 
 func (e *env) setToday(day string) {

@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -179,6 +180,7 @@ func TestChecks(t *testing.T) {
 		{"donation: consideration missing", "donations", map[string]any{"id": other, "consideration": nil}, false},
 		{"donation: source", "donations", map[string]any{"id": other, "source": "CSV"}, false},
 		{"donation: import_id manual", "donations", map[string]any{"id": other, "import_id": other}, false},
+		{"donation: import without import_id", "donations", map[string]any{"id": other, "source": "IMPORT"}, false},
 		{"donation: cancellation positive", "donations", map[string]any{"id": other, "cancels_id": donationOne, "cancel_reason": "OTHER"}, false},
 		{"donation: cancellation wrong amount", "donations", map[string]any{"id": other, "cancels_id": donationOne, "cancel_reason": "OTHER", "amount_cents": -4000}, false},
 		{"donation: cancellation without reason", "donations", map[string]any{"id": other, "cancels_id": donationOne, "amount_cents": -5000}, false},
@@ -207,6 +209,8 @@ func TestChecks(t *testing.T) {
 		{`UPDATE donations SET member_obligation = NULL WHERE id = '` + donationOne + `'`, false},
 		{`UPDATE donations SET created_by_sub = 'sub-x' WHERE id = '` + donationOne + `'`, false},
 		{`UPDATE donations SET created_by_sub = NULL WHERE id = '` + donationOne + `'`, true},
+		{`UPDATE donations SET retain_until = '2034-12-30' WHERE id = '` + donationOne + `'`, false},
+		{`UPDATE donations SET retain_until = '2000-01-01' WHERE id = '` + donationOne + `'`, false},
 		{`UPDATE donations SET retain_until = '2036-12-31' WHERE id = '` + donationOne + `'`, true},
 		{`DELETE FROM donations WHERE id = '` + other + `'`, false},
 		{`DELETE FROM donors WHERE id = '` + donorMember + `'`, false},
@@ -258,7 +262,7 @@ func addr(postcode string) *Address {
 }
 
 // TestDuplicates: possible duplicates come from match_hmac only, no
-// address is opened (AK 6).
+// address is opened (AK 6): without the address key, opening would fail.
 func TestDuplicates(t *testing.T) {
 	ctx := context.Background()
 	s := open(t, filepath.Join(t.TempDir(), "spenden.db"), Options{Key: key(t, 1)})
@@ -272,27 +276,34 @@ func TestDuplicates(t *testing.T) {
 	if _, dups, err := s.CreateExternalDonor(ctx, "mueller hans", addr("01067"), "sub-k"); err != nil || len(dups) != 0 {
 		t.Fatalf("other postcode: %v %v", dups, err)
 	}
-	before := s.opened.Load()
-	second, dups, err := s.CreateExternalDonor(ctx, "mueller hans", addr("09 111"), "sub-k")
-	if err != nil || !slices.Equal(dups, []string{first.ID}) {
-		t.Fatalf("%v %v", dups, err)
+	second, dups, err := s.CreateExternalDonor(ctx, "mueller hans", nil, "sub-k")
+	if err != nil || len(dups) != 0 {
+		t.Fatalf("no address is no postcode: %v %v", dups, err)
 	}
+	// From here on no address can be opened: a call that tried would
+	// fail or panic.
+	s.addressKey = nil
 	found, err := s.FindExternalDonors(ctx, "MÜLLER, Hans", "09111")
-	if err != nil || !slices.Equal(found, []string{first.ID, second.ID}) {
+	if err != nil || !slices.Equal(found, []string{first.ID}) {
 		t.Fatalf("found %v %v", found, err)
 	}
-	// The masked address of the answers is opened, once per answer.
-	if n := s.opened.Load() - before; n != 1 {
-		t.Fatalf("opened %d addresses", n)
+	var tx *sql.Tx
+	if tx, err = s.db.BeginTx(ctx, nil); err != nil {
+		t.Fatal(err)
 	}
-	before = s.opened.Load()
-	if _, err := s.FindExternalDonors(ctx, "x", ""); err != nil || s.opened.Load() != before {
-		t.Fatal("FindExternalDonors opened an address")
+	defer tx.Rollback()
+	matches, err := findMatches(ctx, tx, s.matchHMAC("mueller hans", ""), second.ID)
+	if err != nil || len(matches) != 0 {
+		t.Fatalf("matches %v %v", matches, err)
+	}
+	matches, err = findMatches(ctx, tx, s.matchHMAC("Müller Hans", "09111"), "")
+	if err != nil || !slices.Equal(matches, []string{first.ID}) {
+		t.Fatalf("matches %v %v", matches, err)
 	}
 }
 
-// TestAddressSealed: addresses are not in the file (the name is, as
-// donors.ext_name of the spec; build.md), a sealed
+// TestAddressSealed: addresses are not in the file (the name is, by the
+// clarification of the spec), a sealed
 // address does not open in another row, and without the key or with
 // another external donors stop (AK 5).
 func TestAddressSealed(t *testing.T) {
@@ -417,6 +428,11 @@ func TestAddDonationsAtomic(t *testing.T) {
 		{"import_id manual", []NewDonation{func() NewDonation {
 			d := memberDonation(pseudo("m1"), "2026-11-01", 1)
 			d.ImportID = &importID
+			return d
+		}()}, "import_id", ErrInvalid},
+		{"import without import_id", []NewDonation{func() NewDonation {
+			d := memberDonation(pseudo("m1"), "2026-11-01", 1)
+			d.Source = SourceImport
 			return d
 		}()}, "import_id", ErrInvalid},
 		{"source", []NewDonation{func() NewDonation {

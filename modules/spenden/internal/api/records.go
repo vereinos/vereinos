@@ -181,8 +181,8 @@ var processing = []record{
 			En: "Entering donors to assign and confirm donations",
 		},
 		Categories: i18n{
-			De: "Mitglieder: Pseudonym; Externe: Name, Anschrift (verschlüsselt), Prüfwert für den Dubletten-Hinweis",
-			En: "Members: pseudonym; external donors: name, address (encrypted), check value for the duplicate hint",
+			De: "Mitglieder: nur Pseudonym; Externe: Name im Klartext, Anschrift (Straße, Postleitzahl, Ort, Land) verschlüsselt, Prüfwert für den Dubletten-Hinweis; Sperrvermerk",
+			En: "Members: pseudonym only; external donors: name in plain text, address (street, postcode, city, country) encrypted, check value for the duplicate hint; restriction mark",
 		},
 		Retention: i18n{
 			De: fmt.Sprintf("Spender ohne Zuwendung %d Jahr ab Erfassung, taggenau; mit Zuwendungen bis zum spätesten Fristende ihrer Zuwendungen (Prüfpunkt R13). Löscht der Kern ein Mitglied mit Zuwendungen, wird es bis dahin gesperrt (Art. 18 DSGVO, Art. 17 Abs. 3 lit. b DSGVO)", retention.DonorYears),

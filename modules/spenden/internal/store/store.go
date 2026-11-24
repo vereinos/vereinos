@@ -19,7 +19,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
@@ -96,8 +95,6 @@ type Store struct {
 	// of external donors.
 	key        *vosdatakey.Key
 	addressKey *vosdatakey.Sub
-	// opened counts the addresses opened, for tests.
-	opened atomic.Int64
 }
 
 // Open opens or creates the database at path, migrates it to the current

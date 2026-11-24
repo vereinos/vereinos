@@ -56,7 +56,7 @@ type MaskedAddress struct {
 // with the same non-empty Group share one donor (S1c sets it to
 // NormalizeMatch of name and postcode); their addresses must be equal
 // (ErrAddressConflict).
-type ExternalDonor = struct {
+type ExternalDonor struct {
 	Name    string
 	Address *Address
 	Group   string
@@ -225,7 +225,6 @@ func (s *Store) openAddress(id string, sealed []byte) (*Address, error) {
 	if err := s.CheckKey(); err != nil {
 		return nil, err
 	}
-	s.opened.Add(1)
 	plain, err := s.addressKey.Open(sealed, addressAD(id))
 	if err != nil {
 		return nil, ErrKeyChanged

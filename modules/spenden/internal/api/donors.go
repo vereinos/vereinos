@@ -43,6 +43,16 @@ func (s *server) checkMember(ctx context.Context, member string) error {
 	return nil
 }
 
+// erasedMeanwhile asks the register again after a member donor was
+// created. Only a clear "not a member" counts: if the core does not
+// answer now, the first check stands.
+func (s *server) erasedMeanwhile(ctx context.Context, member string) bool {
+	ctx, cancel := context.WithTimeout(ctx, coreCheckLimit)
+	defer cancel()
+	known, err := s.Directory.MemberKnown(ctx, member)
+	return err == nil && !known
+}
+
 func (s *server) listDonors(w http.ResponseWriter, r *http.Request, _ *session.Session) {
 	list, err := s.Store.Donors(r.Context())
 	if err != nil {
@@ -96,6 +106,16 @@ func (s *server) createDonor(w http.ResponseWriter, r *http.Request, sess *sessi
 		d, created, err := s.Store.EnsureMemberDonor(r.Context(), *in.Member, sess.Sub)
 		if err != nil {
 			s.fail(w, r, err)
+			return
+		}
+		if created && s.erasedMeanwhile(r.Context(), *in.Member) {
+			// /vos/erase ran between the check and the entry: the new row
+			// must not outlive the erasure.
+			if err := s.Store.DeleteDonor(r.Context(), d.ID, sess.Sub); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+			s.fail(w, r, errUnknownMember)
 			return
 		}
 		status := http.StatusOK
