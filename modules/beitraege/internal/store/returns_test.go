@@ -433,9 +433,13 @@ func TestReturnFee(t *testing.T) {
 		{ReturnInput{FeeCents: fee(0), FeeMember: ptr(member("B")), FeeActual: true}, ErrInvalid},
 		{ReturnInput{FeeCents: fee(5001), FeeMember: ptr(member("B")), FeeActual: true}, ErrInvalid},
 		{ReturnInput{FeeMember: ptr(member("B"))}, ErrInvalid},
+		{ReturnInput{Reason: "MD01", FeeCents: fee(350), FeeMember: ptr(member("B")), FeeActual: true}, ErrFeeNotAllowed},
 	} {
 		in := tc.in
-		in.ReturnedOn, in.Reason = "2027-03-08", "AM04"
+		in.ReturnedOn = "2027-03-08"
+		if in.Reason == "" {
+			in.Reason = "AM04"
+		}
 		if _, err := s.ReturnItem(ctx, family, in, "sub-kasse"); !errors.Is(err, tc.want) {
 			t.Errorf("%+v: %v, want %v", tc.in, err, tc.want)
 		}
@@ -495,6 +499,12 @@ func TestReturnFee(t *testing.T) {
 	}
 	if f, err := charge(ctx, s2.db, *res.FeeChargeID); err != nil || f.Member != member("C") || f.AmountCents != 5000 {
 		t.Fatalf("fee %+v %v", f, err)
+	}
+	// MD06 (refund by the payer) allows a fee, unlike MD01.
+	s3, _, c3, _, _ := bookedFamily(t)
+	res, err = s3.ReturnItem(ctx, c3.Items[1].ID, ReturnInput{ReturnedOn: "2027-03-08", Reason: "MD06", FeeCents: fee(350), FeeActual: true}, "sub-kasse")
+	if err != nil || res.FeeChargeID == nil {
+		t.Fatalf("MD06 with a fee %+v %v", res, err)
 	}
 	// The fee type of a return fee is no fee type of a rate.
 	if err := rate("rf:x", "2027-01-01", 100, "YEAR", 0).Validate(); !errors.Is(err, ErrInvalid) {

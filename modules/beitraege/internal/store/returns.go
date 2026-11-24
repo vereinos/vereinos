@@ -71,6 +71,10 @@ var returnReasons = map[string]string{
 // invalidatingReasons end the mandate as INVALID; any other leaves it.
 var invalidatingReasons = map[string]bool{"MD01": true, "AC04": true}
 
+// noFeeReasons allow no bank fee: an unauthorised debit is the club's
+// fault (Prüfpunkt R8).
+var noFeeReasons = map[string]bool{"MD01": true}
+
 // recollectReasons are those after which an item may be collected again.
 var recollectReasons = map[string]bool{"AM04": true, "MS02": true, "SL01": true}
 
@@ -85,6 +89,8 @@ var (
 	ErrReturnTooLate = errors.New("store: return too late")
 	// ErrFeeNotConfirmed means a bank fee without fee_actual.
 	ErrFeeNotConfirmed = errors.New("store: fee not confirmed")
+	// ErrFeeNotAllowed means a bank fee for a reason that allows none.
+	ErrFeeNotAllowed = errors.New("store: fee not allowed")
 	// ErrRecollectInvalid means an item asked to be collected again is
 	// not in the recollect list of the preview.
 	ErrRecollectInvalid = errors.New("store: recollect invalid")
@@ -109,7 +115,8 @@ type ReturnInput struct {
 }
 
 // Validate checks what needs no database: a known reason, returned_on a
-// day up to today, the fee 1–MaxReturnFeeCents and confirmed.
+// day up to today, the fee 1–MaxReturnFeeCents, allowed for the reason
+// (ErrFeeNotAllowed) and confirmed.
 func (in ReturnInput) Validate(today time.Time) error {
 	if _, ok := returnReasons[in.Reason]; !ok {
 		return invalid("reason")
@@ -122,6 +129,9 @@ func (in ReturnInput) Validate(today time.Time) error {
 			return invalid("fee_member")
 		}
 		return nil
+	}
+	if noFeeReasons[in.Reason] {
+		return ErrFeeNotAllowed
 	}
 	if *in.FeeCents < 1 || *in.FeeCents > MaxReturnFeeCents {
 		return invalid("fee_cents")
@@ -161,10 +171,6 @@ type returnedCharge struct {
 // (ErrAlreadyReturned), from the day of collection to ReturnMonths after
 // it (ErrReturnTooLate).
 func (s *Store) ReturnItem(ctx context.Context, itemID string, in ReturnInput, sub string) (ReturnResult, error) {
-	if err := in.Validate(s.today()); err != nil {
-		return ReturnResult{}, err
-	}
-	returned, _ := parseDate(in.ReturnedOn) // checked by Validate
 	var out ReturnResult
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		var state, date, mandateID string
@@ -176,6 +182,11 @@ func (s *Store) ReturnItem(ctx context.Context, itemID string, in ReturnInput, s
 		if err != nil {
 			return fmt.Errorf("store: return item: %w", err)
 		}
+		// After the lookup, so an unknown item answers ErrNotFound.
+		if err := in.Validate(s.today()); err != nil {
+			return err
+		}
+		returned, _ := parseDate(in.ReturnedOn) // checked by Validate
 		if state != CollectionBooked {
 			return ErrCollectionNotBooked
 		}

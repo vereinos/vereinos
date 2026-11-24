@@ -56,7 +56,10 @@ func TestReturnAPI(t *testing.T) {
 		}
 		wantError(t, e.do(kasse, "POST", returnTarget(vfl1.ID), body), http.StatusBadRequest, "fee_not_confirmed")
 	}
+	wantError(t, e.do(kasse, "POST", returnTarget(vfl1.ID), map[string]any{"returned_on": "2027-03-08", "reason": "MD01", "fee_cents": 350,
+		"fee_member": ben, "fee_actual": true}), http.StatusBadRequest, "fee_not_allowed")
 	wantError(t, e.do(kasse, "POST", returnTarget("nope"), map[string]any{"returned_on": "2027-03-08", "reason": "AM04"}), http.StatusNotFound, "not_found")
+	wantError(t, e.do(kasse, "POST", returnTarget("nope"), map[string]any{"returned_on": "2099-01-01", "reason": "XX01"}), http.StatusNotFound, "not_found")
 	if n := e.count("charges"); n != 4 {
 		t.Fatalf("charges %d", n)
 	}

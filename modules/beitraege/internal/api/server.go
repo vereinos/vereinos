@@ -393,6 +393,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusRequestEntityTooLarge, "too_large")
 	case errors.Is(err, store.ErrFeeNotConfirmed):
 		apiError(w, http.StatusBadRequest, "fee_not_confirmed")
+	case errors.Is(err, store.ErrFeeNotAllowed):
+		apiError(w, http.StatusBadRequest, "fee_not_allowed")
 	case errors.Is(err, store.ErrInvalid):
 		apiError(w, http.StatusBadRequest, "invalid")
 	case errors.Is(err, store.ErrNotFound):
