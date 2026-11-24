@@ -2,6 +2,7 @@ import { ChevronRight, CircleHelp } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { cn } from '@vereinos/ui/lib/utils';
 import { useMe } from '@/api/hooks';
 import { useTitle } from '@/lib/title';
 import { coreOrigin } from '@/lib/topbar';
@@ -43,11 +44,12 @@ export function Breadcrumbs({ items }: { items: Crumb[] }) {
 }
 
 /**
- * The help page of the core for this page (docs/hilfe/<lang>/beitraege.md),
- * in a new tab. href is the path at the core, "/hilfe/beitraege#<section>";
+ * The help page of the core for this page (docs/hilfe/<lang>/beitraege.md
+ * or beitraege-einzug.md), in a new tab. href is the path at the core,
+ * "/hilfe/<page>#<section>";
  * docs/hilfe/hilfe_test.go checks that the section exists.
  */
-export function HelpLink({ href }: { href: string }) {
+export function HelpLink({ href, label, className }: { href: string; label?: string; className?: string }) {
   const { t } = useTranslation();
   const me = useMe();
   const core = me.data ? coreOrigin(me.data.coreUrl) : null;
@@ -57,10 +59,13 @@ export function HelpLink({ href }: { href: string }) {
       href={`${core}${href}`}
       target="_blank"
       rel="noopener noreferrer"
-      className="text-primary text-label-large inline-flex min-h-12 items-center gap-2 rounded-full px-3 underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      className={cn(
+        'text-primary text-label-large inline-flex min-h-12 items-center gap-2 rounded-full px-3 underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        className,
+      )}
     >
       <CircleHelp aria-hidden="true" className="size-5" />
-      {t('help.link')}
+      {label ?? t('help.link')}
     </a>
   );
 }

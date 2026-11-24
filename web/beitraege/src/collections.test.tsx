@@ -229,13 +229,217 @@ describe('collection page', () => {
     ['SUBMITTED', 'eingereicht'],
     ['BOOKED', 'gebucht'],
     ['REJECTED', 'zurückgewiesen'],
+    ['DISCARDED', 'verworfen'],
   ] as const) {
-    it(`shows no buttons for a run in ${state}`, async () => {
+    it(`shows no buttons of a created run for a run in ${state}`, async () => {
       const server = collector();
       server.collections[0]!.state = state;
       const app = await renderApp({ path: '/collection?id=coll-1' });
       await until(() => app.text().includes(label));
       for (const name of ['Datei herunterladen', 'Bei der Bank eingereicht', 'Verwerfen']) expect(queryButton(app.container, name)).toBeUndefined();
+    });
+  }
+});
+
+describe('closing a submitted run', () => {
+  const BOOK = 'Als gebucht vermerken';
+  const REJECT = 'Von der Bank zurückgewiesen';
+
+  /** A collector with coll-1 submitted; due: today is its collection day. */
+  function submitted({ due = true } = {}): FakeServer {
+    const server = collector();
+    server.collections[0]!.state = 'SUBMITTED';
+    if (due) server.today = '2026-11-26';
+    return server;
+  }
+
+  const disabled = (el: HTMLElement) => el.hasAttribute('disabled');
+  const terms = (root: ParentNode) => [...root.querySelectorAll('dt')].map((e) => e.textContent);
+
+  for (const state of ['CREATED', 'BOOKED', 'REJECTED', 'DISCARDED'] as const) {
+    it(`offers neither booking nor rejecting for a run in ${state}`, async () => {
+      const server = submitted();
+      server.collections[0]!.state = state;
+      const app = await renderApp({ path: '/collection?id=coll-1' });
+      await until(() => app.text().includes('9f86d081884c'));
+      expect(queryButton(app.container, BOOK)).toBeUndefined();
+      expect(queryButton(app.container, REJECT)).toBeUndefined();
+    });
+  }
+
+  it('books only after the question naming day, count, sum and what follows, once; "Abbrechen" sends nothing', async () => {
+    const server = submitted();
+    const app = await renderApp({ path: '/collection?id=coll-1' });
+    await until(() => !!queryButton(app.container, BOOK));
+    expect(terms(app.container)).not.toContain('Gebucht');
+    await click(button(app.container, BOOK));
+    const text = plain(dialog(app.container).textContent ?? '');
+    expect(text).toContain('Hat die Bank den Einzug zum 26.11.2026 (1 Lastschrift, 240,00 €) abgebucht?');
+    expect(text).toContain('je Posten eine Zahlung „Lastschrift“');
+    expect(text).toContain('Zurückweisen lässt sich der Einzug danach nicht mehr.');
+    expect(dialog(app.container).querySelector('a[target="_blank"]')?.getAttribute('href')).toBe('https://verein.example/hilfe/beitraege-einzug#buchen');
+    await click(button(dialog(app.container), 'Abbrechen'));
+    expect(server.callsTo('POST', /state/)).toHaveLength(0);
+
+    await click(button(app.container, BOOK));
+    const yes = button(dialog(app.container), 'Gebucht');
+    await act(async () => {
+      yes.click();
+      yes.click();
+    });
+    await until(() => statusText(app.container).includes('als gebucht vermerkt'));
+    expect(server.callsTo('POST', '/api/collections/coll-1/state').map((c) => c.body)).toEqual([{ to: 'BOOKED' }]);
+    await until(() => terms(app.container).includes('Gebucht'));
+    expect(plain(app.text())).toContain('Gebucht240,00 €');
+    expect(queryButton(app.container, BOOK)).toBeUndefined();
+    expect(queryButton(app.container, REJECT)).toBeUndefined();
+  });
+
+  it('before the collection day booking is off and names the day; rejecting is not', async () => {
+    const server = submitted({ due: false });
+    const app = await renderApp({ path: '/collection?id=coll-1' });
+    await until(() => !!queryButton(app.container, BOOK));
+    const book = button(app.container, BOOK);
+    expect(disabled(book)).toBe(true);
+    const hint = document.getElementById(book.getAttribute('aria-describedby') ?? '');
+    expect(hint?.textContent).toBe('Ab 26.11.2026 möglich');
+    expect(disabled(button(app.container, REJECT))).toBe(false);
+    await click(book);
+    expect(app.container.querySelector('dialog[open]')).toBeNull();
+    expect(server.callsTo('POST', /state/)).toHaveLength(0);
+  });
+
+  for (const [language, want] of [
+    ['de', 'erst ab dem Ausführungstag'],
+    ['en', 'only from its collection day on'],
+  ] as const) {
+    it(`not_due has a text of its own (${language})`, async () => {
+      const server = submitted();
+      server.failNext('POST', /\/state$/, 409, 'not_due');
+      const app = await renderApp({ path: '/collection?id=coll-1', language });
+      const [book, confirm] = language === 'de' ? [BOOK, 'Gebucht'] : ['Note as booked', 'Booked'];
+      await until(() => !!queryButton(app.container, book));
+      await click(button(app.container, book));
+      await click(button(dialog(app.container), confirm));
+      await until(() => statusText(app.container).includes(want));
+    });
+  }
+
+  it('rejects only with the box, sends statement_checked once, then says the charges are open again', async () => {
+    const server = submitted({ due: false });
+    const app = await renderApp({ path: '/collection?id=coll-1' });
+    await until(() => !!queryButton(app.container, REJECT));
+    await click(button(app.container, REJECT));
+    const d = dialog(app.container);
+    const text = plain(d.textContent ?? '');
+    expect(text).toContain('Die Bank hat den Einzug zum 26.11.2026 (1 Lastschrift, 240,00 €) nicht ausgeführt?');
+    expect(text).toContain('Dann entsteht keine Zahlung, und die Posten sind wieder offen');
+    expect(text).toContain('Das lässt sich nicht rückgängig machen.');
+    expect(d.querySelector('a[target="_blank"]')?.getAttribute('href')).toBe('https://verein.example/hilfe/beitraege-einzug#zurueckweisen');
+    const box = d.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    expect(document.activeElement).toBe(box);
+    expect(box.closest('label')?.textContent).toBe('Kontoauszug geprüft: nichts abgebucht');
+    expect(disabled(button(d, 'Zurückweisen'))).toBe(true);
+    await click(button(d, 'Zurückweisen'));
+    expect(server.callsTo('POST', /state/)).toHaveLength(0);
+
+    await click(box);
+    const yes = button(d, 'Zurückweisen');
+    expect(disabled(yes)).toBe(false);
+    await act(async () => {
+      yes.click();
+      yes.click();
+    });
+    await until(() => statusText(app.container).includes('als zurückgewiesen vermerkt'));
+    expect(server.callsTo('POST', '/api/collections/coll-1/state').map((c) => c.body)).toEqual([{ to: 'REJECTED', statement_checked: true }]);
+    await until(() => app.text().includes('Die Bank hat diesen Einzug zurückgewiesen. Die Posten sind wieder offen'));
+    expect(queryButton(app.container, REJECT)).toBeUndefined();
+  });
+
+  it('"Abbrechen" in the rejection sends nothing', async () => {
+    const server = submitted();
+    const app = await renderApp({ path: '/collection?id=coll-1' });
+    await until(() => !!queryButton(app.container, REJECT));
+    await click(button(app.container, REJECT));
+    await click(dialog(app.container).querySelector('input[type="checkbox"]'));
+    await click(button(dialog(app.container), 'Abbrechen'));
+    expect(app.container.querySelector('dialog[open]')).toBeNull();
+    expect(server.callsTo('POST', /state/)).toHaveLength(0);
+  });
+
+  it('while a restore is unconfirmed both are off and point at the banner; after "Bestätigen" they are free', async () => {
+    const server = submitted();
+    server.settings.restore = { restored_at: RESTORED, acknowledged_at: null, locked: true };
+    const app = await renderApp({ path: '/collection?id=coll-1' });
+    await until(() => app.text().includes('Einzüge ruhen') && !!queryButton(app.container, BOOK));
+    expect(disabled(button(app.container, BOOK))).toBe(true);
+    expect(disabled(button(app.container, REJECT))).toBe(true);
+    expect(app.text()).toContain('Buchen und Zurückweisen ruhen, bis die Wiederherstellung im Banner oben bestätigt ist.');
+    expect(app.container.querySelector('a[href="https://verein.example/hilfe/beitraege-einzug#wiederherstellung"]')?.textContent).toBe('Hilfe zur Wiederherstellung');
+
+    await click(button(app.container, 'Bestätigen'));
+    await click(dialog(app.container).querySelector('input[type="checkbox"]'));
+    await click(button(dialog(app.container), 'Bestätigen'));
+    await until(() => !app.text().includes('Einzüge ruhen'));
+    expect(disabled(button(app.container, BOOK))).toBe(false);
+    expect(disabled(button(app.container, REJECT))).toBe(false);
+    expect(app.text()).not.toContain('Buchen und Zurückweisen ruhen');
+  });
+
+  it('restore_unconfirmed names the banner and shows it', async () => {
+    const server = submitted();
+    const app = await renderApp({ path: '/collection?id=coll-1' });
+    await until(() => !!queryButton(app.container, BOOK));
+    server.settings.restore = { restored_at: RESTORED, acknowledged_at: null, locked: true };
+    await click(button(app.container, BOOK));
+    await click(button(dialog(app.container), 'Gebucht'));
+    await until(() => statusText(app.container).includes('Sieh dir das Banner oben an.'));
+    await until(() => app.text().includes('Einzüge ruhen'));
+    expect(disabled(button(app.container, BOOK))).toBe(true);
+  });
+
+  it('after invalid_transition loads anew', async () => {
+    const server = submitted();
+    const app = await renderApp({ path: '/collection?id=coll-1' });
+    await until(() => !!queryButton(app.container, REJECT));
+    server.collections[0]!.state = 'BOOKED';
+    server.collections[0]!.booked_cents = 24000;
+    await click(button(app.container, REJECT));
+    await click(dialog(app.container).querySelector('input[type="checkbox"]'));
+    await click(button(dialog(app.container), 'Zurückweisen'));
+    await until(() => statusText(app.container).includes('in einem anderen Zustand'));
+    await until(() => !queryButton(app.container, REJECT));
+    expect(terms(app.container)).toContain('Gebucht');
+  });
+
+  it('a booked amount other than the total gets a hint for the audit', async () => {
+    const server = submitted();
+    server.collections[0]!.state = 'BOOKED';
+    server.collections[0]!.booked_cents = 20000;
+    const app = await renderApp({ path: '/collection?id=coll-1' });
+    await until(() => terms(app.container).includes('Gebucht'));
+    expect(plain(app.text())).toContain('Gebucht200,00 €');
+    expect(app.text()).toContain('Der gebuchte Betrag weicht von der Summe ab.');
+  });
+
+  it('the booked amount equal to the total has no hint', async () => {
+    const server = submitted();
+    server.collections[0]!.state = 'BOOKED';
+    server.collections[0]!.booked_cents = 24000;
+    const app = await renderApp({ path: '/collection?id=coll-1' });
+    await until(() => terms(app.container).includes('Gebucht'));
+    expect(app.text()).not.toContain('weicht von der Summe ab');
+  });
+
+  for (const state of ['CREATED', 'SUBMITTED', 'REJECTED', 'DISCARDED'] as const) {
+    it(`shows no booked amount for a run in ${state}`, async () => {
+      const server = submitted();
+      server.collections[0]!.state = state;
+      server.collections[0]!.booked_cents = 0;
+      const app = await renderApp({ path: '/collection?id=coll-1' });
+      await until(() => app.text().includes('9f86d081884c'));
+      expect(terms(app.container)).not.toContain('Gebucht');
+      expect(app.text().includes('Posten sind wieder offen und kommen in den nächsten Einzug')).toBe(state === 'REJECTED');
     });
   }
 });

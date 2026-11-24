@@ -7,7 +7,7 @@ import { COLLECT_TIMEOUT, collectTurn, createMandate, ensureDebitSetup, expectHe
 // name of the account holder, prints the form (first with the creditor
 // missing, played by page.route, then for real: a page of its own in a
 // window without opener, formatted by its style under the CSP of the
-// module), and revokes it.
+// module), revokes it and finds it in the list of all mandates.
 test('Mandat', async ({ page, vos }, info) => {
   test.setTimeout(COLLECT_TIMEOUT);
   const n = slot(info);
@@ -17,13 +17,13 @@ test('Mandat', async ({ page, vos }, info) => {
     await ensureDebitSetup(page);
     await openMenuEntry(page, 'nav.mandates');
     await expect(page.getByRole('heading', { level: 1, name: t('mandates.title') })).toBeVisible();
-    await expectHelp(page, 'mandate');
+    await expectHelp(page, 'mandate', 'beitraege-einzug');
     await vos.check('Mandate');
 
     const reference = await createMandate(page, m, testIBAN(100 + n), day(-7));
     await expect(page.getByRole('status').filter({ hasText: t('mandates.created') })).toBeVisible();
     await expect(page.getByText(t('mandate.noMember'))).toHaveCount(0);
-    await expectHelp(page, 'mandate');
+    await expectHelp(page, 'mandate', 'beitraege-einzug');
     await vos.check('Mandat angelegt');
 
     // A new name: the question sums it up.
@@ -75,5 +75,24 @@ test('Mandat', async ({ page, vos }, info) => {
     await expect(page.getByRole('button', { name: t('mandate.change'), exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: t('mandate.printReport'), exact: true })).toBeVisible();
     await vos.check('Mandat widerrufen');
+
+    // The list with the ended ones: the day of signature in the table only
+    // from 1024 px (from 840 to 1023 px it would crowd the table), in the cards always.
+    await openMenuEntry(page, 'nav.mandates');
+    await page.getByLabel(t('mandates.filter'), { exact: true }).selectOption('all');
+    await expect(page.getByRole('link', { name: reference, exact: true })).toBeVisible();
+    const size = page.viewportSize()!;
+    if (size.width < 840) {
+      const card = page.getByRole('listitem').filter({ has: page.getByRole('link', { name: reference, exact: true }) });
+      await expect(card.getByText(t('mandates.col.signed'), { exact: true })).toBeVisible();
+    } else {
+      const signed = page.getByRole('columnheader', { name: t('mandates.col.signed'), exact: true });
+      await page.setViewportSize({ width: 900, height: size.height });
+      await expect(signed).toBeHidden();
+      await vos.check('Mandate bei 900 px');
+      await page.setViewportSize({ width: 1280, height: size.height });
+      await expect(signed).toBeVisible();
+      await page.setViewportSize(size);
+    }
   });
 });

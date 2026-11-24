@@ -81,10 +81,10 @@ export async function signIn(page: Page, vos: Vos): Promise<void> {
   await vos.check('Angemeldet, Sollliste mit Leiste');
 }
 
-/** The help link of the page points at its section at the core. */
-export async function expectHelp(page: Page, section: string): Promise<void> {
+/** The help link of the page points at its section at the core: on the page beitraege, or another one such as beitraege-einzug. */
+export async function expectHelp(page: Page, section: string, helpPage = 'beitraege'): Promise<void> {
   const help = page.getByRole('link', { name: t('help.link'), exact: true });
-  await expect(help).toHaveAttribute('href', new RegExp(`/hilfe/beitraege#${section}$`));
+  await expect(help).toHaveAttribute('href', new RegExp(`/hilfe/${helpPage}#${section}$`));
   await expect(help).toHaveAttribute('target', '_blank');
 }
 

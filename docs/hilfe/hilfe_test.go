@@ -21,7 +21,8 @@ import (
 var required = map[string][]string{
 	"am-computer":              {"gesperrt", "handy", "trotzdem", "protokoll", "grenzen"},
 	"angemeldet-bleiben":       {"einschalten", "eigene-geraete", "fristen", "geraete", "daten"},
-	"beitraege":                {"einrichtung", "sollstellung", "saetze", "ermaessigungen", "zahler", "mandate", "einzug"},
+	"beitraege":                {"einrichtung", "sollstellung", "saetze", "ermaessigungen", "zahler"},
+	"beitraege-einzug":         {"mandate", "einzug", "buchen", "zurueckweisen", "wiederherstellung"},
 	"backup":                   {"schluessel", "aufbewahren", "zeitplan", "jetzt-sichern", "stand", "wiederherstellen"},
 	"domain":                   {"dns", "warten", "zertifikat", "pausiert"},
 	"e-mail":                   {"verschluesselung", "anbieter", "test", "fehler"},
@@ -106,7 +107,7 @@ func TestPageAPI(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
 	}
-	want := []Summary{{"abteilungen", "Departments"}, {"am-computer", "Only on a computer"}, {"angemeldet-bleiben", "Staying signed in"}, {"backup", "Backups"}, {"backup-ausser-haus", "Off-site copy"}, {"beitraege", "Membership fees"}, {"domain", "Domain and certificates"}, {"e-mail", "Email mailbox"}, {"gaeste", "Helpers and guests"}, {"gruppen", "Groups"}, {"imkerei", "Beekeeping"}, {"imkerei-varroa", "Counting varroa"}, {"imkerei-wanderung", "Moving hives and annual summary"}, {"kalender", "Calendar"}, {"kern-update", "Updating the core"}, {"ki", "Setting up the AI"}, {"ki-anwendungen", "Connecting AI applications"}, {"konfiguration", "Changing the configuration"}, {"mitglieder-angaben", "Member details"}, {"mitteilungen", "Alerts on the device"}, {"module", "Modules"}, {"module-anbieter", "Modules of other publishers"}, {"rollen", "Roles and rights"}, {"rundmail", "Club mail"}, {"supervisor", "Connecting the supervisor"}, {"system", "System state"}, {"transport", "Transport"}, {"transport-struktur", "Transporting the club structure"}, {"verarbeitungsverzeichnis", "Record of processing activities"}}
+	want := []Summary{{"abteilungen", "Departments"}, {"am-computer", "Only on a computer"}, {"angemeldet-bleiben", "Staying signed in"}, {"backup", "Backups"}, {"backup-ausser-haus", "Off-site copy"}, {"beitraege", "Membership fees"}, {"beitraege-einzug", "Direct debit: mandates and collections"}, {"domain", "Domain and certificates"}, {"e-mail", "Email mailbox"}, {"gaeste", "Helpers and guests"}, {"gruppen", "Groups"}, {"imkerei", "Beekeeping"}, {"imkerei-varroa", "Counting varroa"}, {"imkerei-wanderung", "Moving hives and annual summary"}, {"kalender", "Calendar"}, {"kern-update", "Updating the core"}, {"ki", "Setting up the AI"}, {"ki-anwendungen", "Connecting AI applications"}, {"konfiguration", "Changing the configuration"}, {"mitglieder-angaben", "Member details"}, {"mitteilungen", "Alerts on the device"}, {"module", "Modules"}, {"module-anbieter", "Modules of other publishers"}, {"rollen", "Roles and rights"}, {"rundmail", "Club mail"}, {"supervisor", "Connecting the supervisor"}, {"system", "System state"}, {"transport", "Transport"}, {"transport-struktur", "Transporting the club structure"}, {"verarbeitungsverzeichnis", "Record of processing activities"}}
 	if !slices.Equal(list.Pages, want) {
 		t.Errorf("list = %v, want %v", list.Pages, want)
 	}
@@ -196,15 +197,8 @@ func TestRenderDropsHeadingAttributes(t *testing.T) {
 var internalLink = regexp.MustCompile(`^/hilfe/([a-z0-9-]+)(?:#([a-z0-9-]+))?$`)
 var sectionLink = regexp.MustCompile(`^#([a-z0-9-]+)$`)
 
-// maxLines is how long a page may be. The fees are one ledger from the
-// rates to the direct debit, which the UI links section by section; the
-// next section (B5-ii) should split the page instead of raising this.
-func maxLines(file string) int {
-	if path.Base(file) == "beitraege.md" {
-		return 90
-	}
-	return 60
-}
+// maxLines is how long a page may be; a longer one is split.
+const maxLines = 60
 
 // TestContent checks every source page: in de and en with the same
 // sections, one title, no raw HTML, no images, only allowed link targets.
@@ -224,7 +218,7 @@ func TestContent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if n := strings.Count(string(b), "\n"); n > maxLines(f) {
+			if n := strings.Count(string(b), "\n"); n > maxLines {
 				t.Errorf("%s: %d lines, keep it short", f, n)
 			}
 			all = append(all, src{lang, strings.TrimSuffix(path.Base(f), ".md"), render(b)})

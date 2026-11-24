@@ -66,6 +66,7 @@ describe('error texts of the direct debit', () => {
     'invalid_transition',
     'file_changed',
     'restore_unconfirmed',
+    'not_due',
   ])('%s has a text of its own in de and en', (code) => {
     for (const lng of ['de', 'en'] as const) {
       const key = errorKey(new ApiError(409, code), 'collect');
@@ -78,6 +79,8 @@ describe('error texts of the direct debit', () => {
     expect(errorKey(new ApiError(400, 'invalid'), 'collectionDate')).toBe('error.invalidCollectionDate');
     expect(errorKey(new ApiError(400, 'invalid'), 'mandate')).toBe('error.invalidMandate');
     expect(errorKey(new ApiError(403, 'forbidden'), 'collect')).toBe('error.forbiddenCollect');
+    expect(errorKey(new ApiError(400, 'invalid'), 'statement_checked')).toBe('error.invalidStatementChecked');
+    expect(errorKey(new ApiError(403, 'forbidden'), 'statement_checked')).toBe('error.forbiddenCollect');
   });
 
   it('key_changed points at core.key from the backup', () => {

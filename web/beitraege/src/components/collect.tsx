@@ -14,6 +14,7 @@ import { useOnline } from '@/lib/online';
 import { usePermissions } from '@/lib/rights';
 import type { CollectionState, MandateStatus } from '@/types';
 import { Modal } from './modal';
+import { HelpLink } from './page';
 import { ChangeError } from './states';
 
 // What the pages of mandates and collections share: the way to the setup
@@ -28,11 +29,22 @@ export function setupStepOf(error: unknown): 3 | 4 | null {
   return null;
 }
 
-/** The link to the step of the wizard, with beitraege.einrichten; else who to ask. */
+/**
+ * The link to the step of the wizard, with beitraege.einrichten; else the
+ * role to ask and the help on the setup. No names: the core has no way to
+ * ask who holds a right.
+ */
 export function SetupLink({ step }: { step: 3 | 4 }) {
   const { t } = useTranslation();
   const may = usePermissions();
-  if (!may.setup) return <span>{t('collect.askSetup')}</span>;
+  if (!may.setup) {
+    return (
+      <span className="flex flex-col items-start">
+        <span>{t('collect.askSetup')}</span>
+        <HelpLink href="/hilfe/beitraege#einrichtung" />
+      </span>
+    );
+  }
   return (
     <Link to={`/einrichten?step=${step}`} className="text-primary text-label-large inline-flex min-h-12 items-center underline-offset-4 hover:underline">
       {t(step === 3 ? 'collect.toCreditor' : 'collect.toPrefix')}
@@ -134,6 +146,7 @@ export function RestoreBanner() {
           {t('restore.confirm')}
         </Button>
       )}
+      <HelpLink href="/hilfe/beitraege-einzug#wiederherstellung" label={t('restore.help')} className="text-on-error-container -ms-3" />
       {open && at && <RestoreDialog restoredAt={at} onClose={() => setOpen(false)} />}
     </section>
   );

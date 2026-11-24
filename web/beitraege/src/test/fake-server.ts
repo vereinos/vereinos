@@ -79,6 +79,8 @@ export class FakeServer {
   collectionPreview: CollectionPreview | null = null;
   badDays: string[] = [];
   collections: Collection[] = [];
+  /** What booking sums up as DEBIT payments; null: the control sum, as it should be. */
+  bookedCents: number | null = null;
   /** While set, every call waits for it: to see the page while a call runs. */
   hold: Promise<void> | null = null;
   calls: Call[] = [];
@@ -324,7 +326,7 @@ export class FakeServer {
     return this.settings.restore?.locked ?? false;
   }
 
-  /** Mandates and collections (B2a, B2b, B3a-1), as far as the pages need them. */
+  /** Mandates and collections (B2a, B2b, B3a-1, B3a-2), as far as the pages need them. */
   private collect(method: string, path: string, url: URL, body: any): Answer {
     const ok = (b: unknown, status = 200): Answer => ({ status, body: b });
     const fail = (status: number, error: string) => ok({ error }, status);
@@ -368,7 +370,7 @@ export class FakeServer {
       this.settings.restore = { restored_at: r.restored_at, acknowledged_at: r.restored_at, locked: false };
       return ok(this.settings.restore);
     }
-    if (route === 'GET /api/collections') return ok(this.collections.map(({ items: _items, ...c }) => structuredClone(c)));
+    if (route === 'GET /api/collections') return ok(this.collections.map(({ items: _items, booked_cents: _booked, ...c }) => structuredClone(c)));
     if (route === 'POST /api/collections') {
       if (this.locked()) return fail(409, 'restore_unconfirmed');
       if (this.settings.creditor === null) return fail(409, 'creditor_missing');
@@ -401,8 +403,14 @@ export class FakeServer {
         return { status: 200, raw: '<?xml version="1.0"?><Document/>', type: 'application/xml' };
       }
       if (method === 'POST' && parts[4] === 'state') {
+        if (body.to === 'REJECTED' && body.statement_checked !== true) return fail(400, 'invalid');
         if (this.locked()) return fail(409, 'restore_unconfirmed');
-        if (c.state !== 'CREATED' || !['SUBMITTED', 'DISCARDED'].includes(body.to)) return fail(409, 'invalid_transition');
+        const next: Record<string, string[]> = { CREATED: ['SUBMITTED', 'DISCARDED'], SUBMITTED: ['BOOKED', 'REJECTED'] };
+        if (!(next[c.state] ?? []).includes(body.to)) return fail(409, 'invalid_transition');
+        if (body.to === 'BOOKED') {
+          if (c.collection_date > this.today) return fail(409, 'not_due');
+          c.booked_cents = this.bookedCents ?? c.ctrl_sum_cents;
+        }
         c.state = body.to;
         return ok(structuredClone(c));
       }
