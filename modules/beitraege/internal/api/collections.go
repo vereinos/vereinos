@@ -11,26 +11,28 @@ import (
 
 // collectionStore is what the routes of collections need (*store.Store).
 type collectionStore interface {
-	PreviewCollection(ctx context.Context, date string) (store.CollectionPreview, error)
-	CreateCollection(ctx context.Context, date string, creditorConfirmedAt *string, sub string) (store.Collection, error)
+	PreviewCollection(ctx context.Context, date string, recollect ...string) (store.CollectionPreview, error)
+	CreateCollection(ctx context.Context, date string, creditorConfirmedAt *string, sub string, recollect ...string) (store.Collection, error)
 	Collections(ctx context.Context) ([]store.Collection, error)
 	Collection(ctx context.Context, id string) (store.Collection, error)
 	CollectionFile(ctx context.Context, id, sub string) (string, []byte, error)
 	SetCollectionState(ctx context.Context, id, to string, statementChecked bool, sub string) (store.Collection, error)
 	Restore(ctx context.Context) (store.RestoreStatus, error)
 	AckRestore(ctx context.Context, restoredAt, sub string) (store.RestoreStatus, error)
+	ReturnItem(ctx context.Context, itemID string, in store.ReturnInput, sub string) (store.ReturnResult, error)
 }
 
-// previewCollection is GET /api/collections/preview?date=: what a
-// collection on date (without: the earliest day) would take. It writes
-// nothing and opens no IBAN.
+// previewCollection is GET /api/collections/preview?date=&recollect=…:
+// what a collection on date (without: the earliest day) would take, with
+// the returned items recollect taken again. It writes nothing and opens
+// no IBAN.
 func (s *server) previewCollection(w http.ResponseWriter, r *http.Request, _ *session.Session) {
 	q := r.URL.Query()
 	if len(q["date"]) > 1 {
 		s.fail(w, r, store.ErrInvalid)
 		return
 	}
-	out, err := s.Store.PreviewCollection(r.Context(), q.Get("date"))
+	out, err := s.Store.PreviewCollection(r.Context(), q.Get("date"), q["recollect"]...)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -39,14 +41,16 @@ func (s *server) previewCollection(w http.ResponseWriter, r *http.Request, _ *se
 }
 
 // createCollection is POST /api/collections {collection_date,
-// creditor_confirmed_at?}.
+// creditor_confirmed_at?, recollect_item_ids?}; without
+// recollect_item_ids no returned item is taken again.
 func (s *server) createCollection(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	if !s.keyFor(w, r, store.KeyForIBAN) {
 		return
 	}
 	var in struct {
-		CollectionDate      *string `json:"collection_date"`
-		CreditorConfirmedAt *string `json:"creditor_confirmed_at"`
+		CollectionDate      *string  `json:"collection_date"`
+		CreditorConfirmedAt *string  `json:"creditor_confirmed_at"`
+		RecollectItemIDs    []string `json:"recollect_item_ids"`
 	}
 	if err := decode(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -56,7 +60,7 @@ func (s *server) createCollection(w http.ResponseWriter, r *http.Request, sess *
 		s.fail(w, r, store.ErrInvalid)
 		return
 	}
-	out, err := s.Store.CreateCollection(r.Context(), *in.CollectionDate, in.CreditorConfirmedAt, sess.Sub)
+	out, err := s.Store.CreateCollection(r.Context(), *in.CollectionDate, in.CreditorConfirmedAt, sess.Sub, in.RecollectItemIDs...)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -160,4 +164,34 @@ func (s *server) restoreAck(w http.ResponseWriter, r *http.Request, sess *sessio
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// returnItem is POST /api/collection-items/{id}/return {returned_on,
+// reason, fee_cents?, fee_member?, fee_actual?}: the return of an item
+// of a booked collection. The log has no amount, reason code or
+// identifier.
+func (s *server) returnItem(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	var in struct {
+		ReturnedOn *string `json:"returned_on"`
+		Reason     *string `json:"reason"`
+		FeeCents   *int64  `json:"fee_cents"`
+		FeeMember  *string `json:"fee_member"`
+		FeeActual  bool    `json:"fee_actual"`
+	}
+	if err := decode(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if in.ReturnedOn == nil || in.Reason == nil {
+		s.fail(w, r, store.ErrInvalid)
+		return
+	}
+	out, err := s.Store.ReturnItem(r.Context(), r.PathValue("id"), store.ReturnInput{ReturnedOn: *in.ReturnedOn, Reason: *in.Reason,
+		FeeCents: in.FeeCents, FeeMember: in.FeeMember, FeeActual: in.FeeActual}, sess.Sub)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.log.InfoContext(r.Context(), "collection item returned")
+	writeJSON(w, http.StatusCreated, out)
 }

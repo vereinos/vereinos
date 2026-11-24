@@ -19,7 +19,8 @@ const (
 	// AuditIBANShown: the full IBAN of a mandate was shown.
 	AuditIBANShown = "IBAN_SHOWN"
 	// AuditMandateChanged: a mandate was created, deleted, assigned,
-	// changed, ended, revoked or expired (detail).
+	// changed, ended, revoked, expired or made invalid by a return
+	// (detail).
 	AuditMandateChanged = "MANDATE_CHANGED"
 	// AuditCreditorChanged: the creditor data of the club were set
 	// (CREATED) or changed (CHANGED).
@@ -35,6 +36,9 @@ const (
 	// AuditRestoreAck: the collections since a restore were confirmed as
 	// checked against the bank statement.
 	AuditRestoreAck = "RESTORE_ACK"
+	// AuditReturnBooked: an item of a collection was returned (detail:
+	// the reason code as a word, returnReasons).
+	AuditReturnBooked = "RETURN_BOOKED"
 )
 
 // The details of AuditMandateChanged.
@@ -58,7 +62,8 @@ const (
 )
 
 var auditActions = map[string]bool{AuditIBANShown: true, AuditMandateChanged: true, AuditCreditorChanged: true,
-	AuditStateChanged: true, AuditFileDownloaded: true, AuditCreditorConfirmed: true, AuditRestoreAck: true}
+	AuditStateChanged: true, AuditFileDownloaded: true, AuditCreditorConfirmed: true, AuditRestoreAck: true,
+	AuditReturnBooked: true}
 
 // auditModifier is the SQLite date modifier of AuditRetainYears.
 func auditModifier() string { return fmt.Sprintf("-%d years", AuditRetainYears) }

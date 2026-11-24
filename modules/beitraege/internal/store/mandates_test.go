@@ -185,7 +185,7 @@ func TestMandateRetainUntilOnlyHere(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fmt.Sprint(writers) != "[RevokeMandate ExpireMandates endOrphanedMandates]" {
+	if fmt.Sprint(writers) != "[RevokeMandate ExpireMandates endOrphanedMandates invalidateMandate]" {
 		t.Errorf("writers %v", writers)
 	}
 }

@@ -46,20 +46,24 @@ type ChargeExport struct {
 	Reduction       *ReductionCopy `json:"reduction"`
 	AmountCents     int64          `json:"amount_cents"`
 	CancelsChargeID *string        `json:"cancels_charge_id"`
+	Kind            string         `json:"kind"`
 	CreatedAt       string         `json:"created_at"`
 	RetainUntil     string         `json:"retain_until"`
 }
 
 // PaymentExport is a payment in an export, without who wrote it.
 type PaymentExport struct {
-	ID          string  `json:"id"`
-	ChargeID    string  `json:"charge_id"`
-	AmountCents int64   `json:"amount_cents"`
-	PaidOn      string  `json:"paid_on"`
-	Method      string  `json:"method"`
-	Note        *string `json:"note"`
-	CreatedAt   string  `json:"created_at"`
-	RetainUntil string  `json:"retain_until"`
+	ID          string `json:"id"`
+	ChargeID    string `json:"charge_id"`
+	AmountCents int64  `json:"amount_cents"`
+	PaidOn      string `json:"paid_on"`
+	Method      string `json:"method"`
+	// ReturnReason is the reason code of the bank of a RETURN; only in
+	// the export of the member.
+	ReturnReason *string `json:"return_reason,omitempty"`
+	Note         *string `json:"note"`
+	CreatedAt    string  `json:"created_at"`
+	RetainUntil  string  `json:"retain_until"`
 }
 
 func chargeExports(cs []Charge) []ChargeExport {
@@ -67,20 +71,21 @@ func chargeExports(cs []Charge) []ChargeExport {
 	for _, c := range cs {
 		out = append(out, ChargeExport{ID: c.ID, FeeTypeID: c.FeeTypeID, DepartmentID: c.DepartmentID, Period: c.Period, Revision: c.Revision,
 			DueOn: c.DueOn, BaseCents: c.BaseCents, Reduction: c.Reduction, AmountCents: c.AmountCents, CancelsChargeID: c.CancelsChargeID,
-			CreatedAt: c.CreatedAt, RetainUntil: c.RetainUntil})
+			Kind: c.Kind, CreatedAt: c.CreatedAt, RetainUntil: c.RetainUntil})
 	}
 	return out
 }
 
-// paymentExports converts ps; withNote false leaves out the note, which
-// is about the member, not about the account that wrote it.
+// paymentExports converts ps; withNote false leaves out the note and the
+// reason code of a return, which are about the member, not about the
+// account that wrote them.
 func paymentExports(ps []Payment, withNote bool) []PaymentExport {
 	out := make([]PaymentExport, 0, len(ps))
 	for _, p := range ps {
 		e := PaymentExport{ID: p.ID, ChargeID: p.ChargeID, AmountCents: p.AmountCents, PaidOn: p.PaidOn, Method: p.Method,
 			CreatedAt: p.CreatedAt, RetainUntil: p.RetainUntil}
 		if withNote {
-			e.Note = p.Note
+			e.Note, e.ReturnReason = p.Note, p.ReturnReason
 		}
 		out = append(out, e)
 	}

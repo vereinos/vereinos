@@ -72,7 +72,7 @@ func (s *Store) PrenoticeListFor(ctx context.Context, date, sub string, render f
 		if err != nil {
 			return err
 		}
-		sel, err := selectCharges(ctx, tx, d)
+		sel, err := selectCharges(ctx, tx, d, nil)
 		if err != nil {
 			return err
 		}

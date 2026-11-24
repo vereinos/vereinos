@@ -108,7 +108,7 @@ func TestRoles(t *testing.T) {
 			case strings.HasPrefix(tc.pattern, "/api/mandates") && tc.method != "GET":
 				need = RightCollect
 			case strings.HasPrefix(tc.pattern, "/api/collections") && (tc.method != "GET" || strings.HasSuffix(tc.pattern, "/preview")),
-				strings.HasPrefix(tc.pattern, "/api/prenotices"):
+				strings.HasPrefix(tc.pattern, "/api/collection-items"), strings.HasPrefix(tc.pattern, "/api/prenotices"):
 				need = RightCollect
 			case tc.method != "GET":
 				need = RightManage

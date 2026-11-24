@@ -9,13 +9,15 @@ import (
 // HistoryPayment is a payment as the history shows it: without
 // created_by_sub and retain_until.
 type HistoryPayment struct {
-	ID          string  `json:"id"`
-	ChargeID    string  `json:"charge_id"`
-	AmountCents int64   `json:"amount_cents"`
-	PaidOn      string  `json:"paid_on"`
-	Method      string  `json:"method"`
-	Note        *string `json:"note"`
-	CreatedAt   string  `json:"created_at"`
+	ID          string `json:"id"`
+	ChargeID    string `json:"charge_id"`
+	AmountCents int64  `json:"amount_cents"`
+	PaidOn      string `json:"paid_on"`
+	Method      string `json:"method"`
+	// ReturnReason is the reason code of the bank of a RETURN.
+	ReturnReason *string `json:"return_reason,omitempty"`
+	Note         *string `json:"note"`
+	CreatedAt    string  `json:"created_at"`
 }
 
 // HistoryCharge is a charge as the history shows it, with its payments:
@@ -33,6 +35,7 @@ type HistoryCharge struct {
 	AmountCents     int64            `json:"amount_cents"`
 	CancelsChargeID *string          `json:"cancels_charge_id"`
 	Cancelled       bool             `json:"cancelled"`
+	Kind            string           `json:"kind"`
 	CreatedAt       string           `json:"created_at"`
 	Payments        []HistoryPayment `json:"payments"`
 }
@@ -73,7 +76,7 @@ func (s *Store) ChargeHistory(ctx context.Context, member, feeTypeID, period str
 		byCharge := map[string][]HistoryPayment{}
 		for _, p := range ps {
 			byCharge[p.ChargeID] = append(byCharge[p.ChargeID], HistoryPayment{ID: p.ID, ChargeID: p.ChargeID, AmountCents: p.AmountCents,
-				PaidOn: p.PaidOn, Method: p.Method, Note: p.Note, CreatedAt: p.CreatedAt})
+				PaidOn: p.PaidOn, Method: p.Method, ReturnReason: p.ReturnReason, Note: p.Note, CreatedAt: p.CreatedAt})
 		}
 		out.Item, err = itemOf(cs, ps)
 		if err != nil {
@@ -87,7 +90,7 @@ func (s *Store) ChargeHistory(ctx context.Context, member, feeTypeID, period str
 			}
 			out.Charges = append(out.Charges, HistoryCharge{ID: c.ID, Member: c.Member, FeeTypeID: c.FeeTypeID, DepartmentID: c.DepartmentID,
 				Period: c.Period, Revision: c.Revision, DueOn: c.DueOn, BaseCents: c.BaseCents, Reduction: c.Reduction, AmountCents: c.AmountCents,
-				CancelsChargeID: c.CancelsChargeID, Cancelled: c.Cancelled, CreatedAt: c.CreatedAt, Payments: pays})
+				CancelsChargeID: c.CancelsChargeID, Cancelled: c.Cancelled, Kind: c.Kind, CreatedAt: c.CreatedAt, Payments: pays})
 		}
 		return nil
 	})
@@ -102,7 +105,7 @@ func (s *Store) ChargeHistory(ctx context.Context, member, feeTypeID, period str
 // revision that is no cancellation, current_charge_id nil when that one
 // is cancelled.
 func itemOf(cs []Charge, ps []Payment) (OpenItem, error) {
-	it := OpenItem{Member: cs[0].Member, FeeTypeID: cs[0].FeeTypeID, Period: cs[0].Period}
+	it := OpenItem{Member: cs[0].Member, FeeTypeID: cs[0].FeeTypeID, Period: cs[0].Period, Kind: cs[0].Kind}
 	var cur *Charge
 	var err error
 	for i := range cs {
