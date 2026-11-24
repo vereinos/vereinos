@@ -198,7 +198,8 @@ func TestBookCollection(t *testing.T) {
 
 // TestBookedInCollection: a charge of a booked item that is open again
 // without a RETURN (only by hand in the database today) is skipped as
-// in_collection; with a RETURN of its item it is taken again (B3b).
+// in_collection; with a RETURN of its item it is skipped as returned
+// and taken again only when the item is recollected (B3b).
 func TestBookedInCollection(t *testing.T) {
 	ctx := context.Background()
 	s, now := collectStore(t)
@@ -218,11 +219,16 @@ func TestBookedInCollection(t *testing.T) {
 	if err != nil || pv.NbOfTxs != 0 || skippedReasons(pv)[member("A")+" 2027"] != SkipInCollection {
 		t.Fatalf("booked without return %+v %v", pv, err)
 	}
-	if _, err := s.db.Exec(`INSERT INTO payments (id, charge_id, amount_cents, paid_on, method, collection_item_id, created_at, retain_until)
-		VALUES ('ret', ?, -12000, '2027-03-04', 'RETURN', ?, '2027-03-04T08:00:00.000Z', '2035-12-31')`, ch, c.Items[0].ID); err != nil {
+	if _, err := s.db.Exec(`INSERT INTO payments (id, charge_id, amount_cents, paid_on, method, collection_item_id, return_reason, created_at,
+			retain_until)
+		VALUES ('ret', ?, -12000, '2027-03-04', 'RETURN', ?, 'AM04', '2027-03-04T08:00:00.000Z', '2035-12-31')`, ch, c.Items[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	if pv, err = s.PreviewCollection(ctx, ""); err != nil || pv.NbOfTxs != 1 || pv.CtrlSumCents != 15000 {
+	if pv, err = s.PreviewCollection(ctx, ""); err != nil || pv.NbOfTxs != 0 || skippedReasons(pv)[member("A")+" 2027"] != SkipReturned ||
+		len(pv.Recollect) != 1 || pv.Recollect[0].ID != c.Items[0].ID {
+		t.Fatalf("returned %+v %v", pv, err)
+	}
+	if pv, err = s.PreviewCollection(ctx, "", c.Items[0].ID); err != nil || pv.NbOfTxs != 1 || pv.CtrlSumCents != 15000 {
 		t.Fatalf("after a return %+v %v", pv, err)
 	}
 }

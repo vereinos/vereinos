@@ -114,6 +114,11 @@ func collectionRoleCases() []roleCase {
 		{"POST", "/api/collections/restore-ack", func(*env, *http.Cookie) (string, any) {
 			return "/api/collections/restore-ack", map[string]any{"restored_at": "2027-01-01T00:00:00Z"}
 		}, 400},
+		// An item of a collection not booked cannot be returned: 409
+		// after every check of session, origin and right.
+		{"POST", "/api/collection-items/{id}/return", func(e *env, admin *http.Cookie) (string, any) {
+			return "/api/collection-items/" + created(e, admin).Items[0].ID + "/return", map[string]any{"returned_on": "2000-01-01", "reason": "AM04"}
+		}, 409},
 	}
 }
 

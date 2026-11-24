@@ -183,7 +183,8 @@ type route struct {
 // setup wizard (reading its state too) need beitraege.einrichten; writing
 // mandates, showing an IBAN, the pages to print and collections with
 // their files and states need beitraege.einziehen, except reading
-// collections (beitraege.lesen). The preview of a charge run writes
+// collections (beitraege.lesen); returns of collection items need
+// beitraege.einziehen. The preview of a charge run writes
 // nothing but reads every membership from the core and is the first step
 // of the run, so it needs beitraege.verwalten.
 func (s *server) routes() []route {
@@ -240,6 +241,7 @@ func (s *server) routes() []route {
 		{"POST /api/collections/{id}/file", RightCollect, s.collectionFile},
 		{"POST /api/collections/{id}/state", RightCollect, s.collectionState},
 		{"POST /api/collections/restore-ack", RightCollect, s.restoreAck},
+		{"POST /api/collection-items/{id}/return", RightCollect, s.returnItem},
 	}
 }
 
@@ -389,6 +391,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, errTooLarge):
 		apiError(w, http.StatusRequestEntityTooLarge, "too_large")
+	case errors.Is(err, store.ErrFeeNotConfirmed):
+		apiError(w, http.StatusBadRequest, "fee_not_confirmed")
 	case errors.Is(err, store.ErrInvalid):
 		apiError(w, http.StatusBadRequest, "invalid")
 	case errors.Is(err, store.ErrNotFound):
@@ -449,6 +453,14 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "not_due")
 	case errors.Is(err, store.ErrNotCreated):
 		apiError(w, http.StatusConflict, "invalid_state")
+	case errors.Is(err, store.ErrCollectionNotBooked):
+		apiError(w, http.StatusConflict, "collection_not_booked")
+	case errors.Is(err, store.ErrAlreadyReturned):
+		apiError(w, http.StatusConflict, "already_returned")
+	case errors.Is(err, store.ErrReturnTooLate):
+		apiError(w, http.StatusConflict, "return_too_late")
+	case errors.Is(err, store.ErrRecollectInvalid):
+		apiError(w, http.StatusConflict, "recollect_invalid")
 	case errors.Is(err, store.ErrChargeInCollection):
 		apiError(w, http.StatusConflict, "charge_in_collection")
 	case errors.As(err, new(*store.IBANExistsError)):

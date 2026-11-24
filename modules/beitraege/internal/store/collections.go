@@ -83,6 +83,9 @@ type CollectionPreview struct {
 	// needs creditor_confirmed_at = ChangedAt.
 	CreditorChange *CreditorChange `json:"creditor_change"`
 	RestoreLocked  bool            `json:"restore_locked"`
+	// Recollect are the returned items the collection may take again,
+	// by returned_on and reference.
+	Recollect []RecollectItem `json:"recollect"`
 }
 
 // PreviewItem is the transaction of one mandate.
@@ -137,6 +140,8 @@ type CollectionItem struct {
 	MandateReference string `json:"mandate_reference"`
 	IBAN             string `json:"iban"`
 	AmountCents      int64  `json:"amount_cents"`
+	// Returned is set once the item was returned.
+	Returned *ItemReturn `json:"returned,omitempty"`
 }
 
 // keyBalance is a key (member, fee type, period) with what it was
@@ -172,19 +177,23 @@ type selMandate struct {
 }
 
 // selection is what a collection on a day takes: the mandates by
-// reference, at most sepa.MaxTransactions, and the charges it skips.
+// reference, at most sepa.MaxTransactions, the charges it skips and the
+// returned items it may take again.
 type selection struct {
-	mandates []*selMandate
-	skipped  []SkippedCharge
-	total    int64
+	mandates  []*selMandate
+	skipped   []SkippedCharge
+	total     int64
+	recollect []RecollectItem
 }
 
 // selectCharges selects, for a collection on date, the open keys due by
 // then whose member pays by direct debit through an active mandate, one
 // transaction per mandate with the current charge of each key and its
 // open amount. Charges in a collection CREATED, SUBMITTED, or BOOKED
-// without a RETURN are in collection already.
-func selectCharges(ctx context.Context, q querier, date time.Time) (selection, error) {
+// without a RETURN are in collection already. A key whose last booked
+// item was returned is skipped unless that item is in recollect
+// (selectReturns); the bank fee of a return is never taken.
+func selectCharges(ctx context.Context, q querier, date time.Time, recollect []string) (selection, error) {
 	keys, err := keyBalances(ctx, q)
 	if err != nil {
 		return selection{}, err
@@ -204,8 +213,12 @@ func selectCharges(ctx context.Context, q querier, date time.Time) (selection, e
 	if err != nil {
 		return selection{}, err
 	}
+	returns, err := selectReturns(ctx, q, date, keys, inColl, mandates, recollect)
+	if err != nil {
+		return selection{}, err
+	}
 	dateS := date.Format(dateLayout)
-	var out selection
+	out := selection{recollect: returns.recollect}
 	skip := func(k keyBalance, open int64, reason string) {
 		out.skipped = append(out.skipped, SkippedCharge{ChargeID: *k.chargeID, Member: k.member, FeeTypeID: k.feeTypeID, Period: k.period,
 			OpenCents: open, Reason: reason})
@@ -230,8 +243,14 @@ func selectCharges(ctx context.Context, q querier, date time.Time) (selection, e
 			continue
 		}
 		switch {
+		case isReturnFee(k.feeTypeID):
+			skip(k, open, SkipReturnFee)
+			continue
 		case inColl[*k.chargeID]:
 			skip(k, open, SkipInCollection)
+			continue
+		case returns.skips(k):
+			skip(k, open, SkipReturned)
 			continue
 		case !hasPayer:
 			skip(k, open, SkipNoPayer)
@@ -445,18 +464,19 @@ func (s *Store) collectionDate(ctx context.Context, q querier, date string) (d, 
 }
 
 // PreviewCollection computes what a collection on date ("" the earliest
-// day) would take; it writes nothing and opens no IBAN.
-func (s *Store) PreviewCollection(ctx context.Context, date string) (CollectionPreview, error) {
+// day) would take, with the returned items recollect taken again; it
+// writes nothing and opens no IBAN.
+func (s *Store) PreviewCollection(ctx context.Context, date string, recollect ...string) (CollectionPreview, error) {
 	d, earliest, err := s.collectionDate(ctx, s.db, date)
 	if err != nil {
 		return CollectionPreview{}, err
 	}
-	sel, err := selectCharges(ctx, s.db, d)
+	sel, err := selectCharges(ctx, s.db, d, recollect)
 	if err != nil {
 		return CollectionPreview{}, err
 	}
 	out := CollectionPreview{EarliestDate: earliest.Format(dateLayout), CollectionDate: d.Format(dateLayout),
-		NbOfTxs: len(sel.mandates), CtrlSumCents: sel.total, Items: []PreviewItem{}, Skipped: sel.skipped}
+		NbOfTxs: len(sel.mandates), CtrlSumCents: sel.total, Items: []PreviewItem{}, Skipped: sel.skipped, Recollect: sel.recollect}
 	for _, m := range sel.mandates {
 		out.Items = append(out.Items, PreviewItem{MandateReference: m.reference, IBAN: "••••" + m.ibanLast4, AmountCents: m.amount, Charges: len(m.charges)})
 	}
@@ -587,8 +607,9 @@ func fileHash(file []byte) string {
 // creditor data changed since the last collection, CREDITOR_CONFIRMED.
 // That change must be confirmed with creditorConfirmedAt equal to its
 // time (ErrCreditorUnconfirmed); without charges to collect it is
-// ErrInvalid.
-func (s *Store) CreateCollection(ctx context.Context, date string, creditorConfirmedAt *string, sub string) (Collection, error) {
+// ErrInvalid. recollect are the returned items taken again, each one of
+// the preview's (ErrRecollectInvalid).
+func (s *Store) CreateCollection(ctx context.Context, date string, creditorConfirmedAt *string, sub string, recollect ...string) (Collection, error) {
 	if err := s.CheckKey(KeyForIBAN); err != nil {
 		return Collection{}, err
 	}
@@ -618,7 +639,7 @@ func (s *Store) CreateCollection(ctx context.Context, date string, creditorConfi
 		if change != nil && (creditorConfirmedAt == nil || *creditorConfirmedAt != change.ChangedAt) {
 			return ErrCreditorUnconfirmed
 		}
-		sel, err := selectCharges(ctx, tx, d)
+		sel, err := selectCharges(ctx, tx, d, recollect)
 		if err != nil {
 			return err
 		}
@@ -731,23 +752,38 @@ func collection(ctx context.Context, q querier, id string) (Collection, error) {
 		return Collection{}, err
 	}
 	c.BookedCents = &booked
-	rows, err := q.QueryContext(ctx, `SELECT id, mandate_reference, iban_last4, amount_cents FROM collection_items
-		WHERE collection_id = ? ORDER BY mandate_reference, id`, id)
+	if c.Items, err = collectionItems(ctx, q, `i.collection_id = ?`, id); err != nil {
+		return Collection{}, err
+	}
+	return c, nil
+}
+
+// collectionItems returns the items that match where (on collection_items
+// i) by reference, each with its return.
+func collectionItems(ctx context.Context, q querier, where string, args ...any) ([]CollectionItem, error) {
+	rows, err := q.QueryContext(ctx, `SELECT i.id, i.mandate_reference, i.iban_last4, i.amount_cents, r.paid_on, r.return_reason
+		FROM collection_items i
+			LEFT JOIN payments r ON r.id = (SELECT p.id FROM payments p WHERE p.collection_item_id = i.id AND p.method = 'RETURN' LIMIT 1)
+		WHERE `+where+` ORDER BY i.mandate_reference, i.id`, args...)
 	if err != nil {
-		return Collection{}, fmt.Errorf("store: collection items: %w", err)
+		return nil, fmt.Errorf("store: collection items: %w", err)
 	}
 	defer rows.Close()
-	c.Items = []CollectionItem{}
+	out := []CollectionItem{}
 	for rows.Next() {
 		var it CollectionItem
 		var last4 string
-		if err := rows.Scan(&it.ID, &it.MandateReference, &last4, &it.AmountCents); err != nil {
-			return Collection{}, fmt.Errorf("store: collection items: %w", err)
+		var on, reason sql.NullString
+		if err := rows.Scan(&it.ID, &it.MandateReference, &last4, &it.AmountCents, &on, &reason); err != nil {
+			return nil, fmt.Errorf("store: collection items: %w", err)
 		}
 		it.IBAN = "••••" + last4
-		c.Items = append(c.Items, it)
+		if on.Valid {
+			it.Returned = &ItemReturn{ReturnedOn: on.String, Reason: reason.String}
+		}
+		out = append(out, it)
 	}
-	return c, rows.Err()
+	return out, rows.Err()
 }
 
 // collectionStates are the states the API takes.

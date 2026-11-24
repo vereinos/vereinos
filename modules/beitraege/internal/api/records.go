@@ -257,12 +257,12 @@ var processing = []record{
 		ID: "audit", Storage: "audit", Subjects: accounts, LegalBasis: legitimateInterest, Recipients: treasurers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Prüfprotokoll: wer wann die volle IBAN eines Mandats angezeigt oder gedruckt (Mandatsformular, Auskunft) und wer Mandate angelegt, zugeordnet, geändert, widerrufen, beendet oder gelöscht und wer die Gläubiger-Daten geändert hat; wer Einzugsläufe angelegt, ihren Zustand geändert, ihre Datei heruntergeladen, eine Gläubiger-Änderung oder die Prüfung nach einer Wiederherstellung bestätigt hat (Kassenprüfung); Verfall durch das Modul",
-			En: "Audit log: who showed or printed the full IBAN of a mandate (mandate form, report) and when, who created, assigned, changed, revoked, ended or deleted mandates and who changed the creditor data; who created collections, changed their state, downloaded their file, confirmed a change of the creditor data or the check after a restore (audit of the books); expiry by the module",
+			De: "Prüfprotokoll: wer wann die volle IBAN eines Mandats angezeigt oder gedruckt (Mandatsformular, Auskunft) und wer Mandate angelegt, zugeordnet, geändert, widerrufen, beendet oder gelöscht und wer die Gläubiger-Daten geändert hat; wer Einzugsläufe angelegt, ihren Zustand geändert, ihre Datei heruntergeladen, eine Gläubiger-Änderung oder die Prüfung nach einer Wiederherstellung bestätigt und wer eine Rücklastschrift gebucht hat (Kassenprüfung); Verfall durch das Modul",
+			En: "Audit log: who showed or printed the full IBAN of a mandate (mandate form, report) and when, who created, assigned, changed, revoked, ended or deleted mandates and who changed the creditor data; who created collections, changed their state, downloaded their file, confirmed a change of the creditor data or the check after a restore and who booked a return (audit of the books); expiry by the module",
 		},
 		Categories: i18n{
-			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Mandats oder Laufs, Art der Änderung; keine IBAN, keine Namen, keine Beträge",
-			En: "Time, pseudonymous identifier of the account (sub), action, identifier of the mandate or collection, kind of change; no IBAN, no names, no amounts",
+			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Mandats, Laufs oder Einzugspostens, Art der Änderung (bei einer Rücklastschrift der Grundcode als Wort); keine IBAN, keine Namen, keine Beträge",
+			En: "Time, pseudonymous identifier of the account (sub), action, identifier of the mandate, collection or collection item, kind of change (for a return the reason code as a word); no IBAN, no names, no amounts",
 		},
 		Retention: i18n{
 			De: fmt.Sprintf("%d Jahre nach dem Eintrag; die Datenbank verhindert jede Änderung und ein früheres Löschen. Löscht der Kern das Konto, bleibt sub bis dahin (berechtigtes Interesse an der Kassenprüfung, Prüfpunkt R7)", store.AuditRetainYears),
@@ -289,24 +289,24 @@ var processing = []record{
 		ID: "charges", Storage: "charges", Subjects: membersAndWriters, LegalBasis: receipts, Retention: retainReceipts,
 		Recipients: treasurers, RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Sollstellung: was ein Mitglied je Beitragsart und Zeitraum schuldet, mit Storno und Korrektur als eigene Belege",
-			En: "Charges: what a member owes per fee type and period, with cancellations and corrections as receipts of their own",
+			De: "Sollstellung: was ein Mitglied je Beitragsart und Zeitraum schuldet, mit Storno und Korrektur als eigene Belege; dazu die tatsächliche Bankgebühr einer Rücklastschrift als eigener Sollposten (Art return_fee), nie per Lastschrift eingezogen",
+			En: "Charges: what a member owes per fee type and period, with cancellations and corrections as receipts of their own; and the actual bank fee of a return as a charge of its own (kind return_fee), never collected by direct debit",
 		},
 		Categories: i18n{
-			De: "Pseudonym des Mitglieds, Beitragsart, Abteilung, Zeitraum, Revision, Fälligkeit, Grundbetrag, Kopie der Ermäßigung, Betrag, Verweis auf den stornierten Posten, pseudonyme Kennung des Kontos, das den Posten angelegt hat (created_by_sub), Zeitpunkt",
-			En: "Pseudonym of the member, fee type, department, period, revision, due day, base amount, copy of the reduction, amount, reference to the cancelled charge, pseudonymous identifier of the account that wrote it (created_by_sub), time",
+			De: "Pseudonym des Mitglieds, Beitragsart (bei einer Bankgebühr der Verweis auf den zurückgebuchten Einzugsposten), Abteilung, Zeitraum, Revision, Fälligkeit, Grundbetrag, Kopie der Ermäßigung, Betrag, Verweis auf den stornierten Posten, pseudonyme Kennung des Kontos, das den Posten angelegt hat (created_by_sub), Zeitpunkt",
+			En: "Pseudonym of the member, fee type (for a bank fee the reference to the returned collection item), department, period, revision, due day, base amount, copy of the reduction, amount, reference to the cancelled charge, pseudonymous identifier of the account that wrote it (created_by_sub), time",
 		},
 	},
 	{
 		ID: "payments", Storage: "payments", Subjects: membersAndWriters, LegalBasis: receipts, Retention: retainReceipts,
 		Recipients: treasurers, RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Zahlungseingang von Hand (Überweisung, bar, sonstiges), Verrechnung und Erstattung zu einem Sollposten",
-			En: "Payments entered by hand (transfer, cash, other), offsets and refunds for a charge",
+			De: "Zahlungseingang von Hand (Überweisung, bar, sonstiges), Verrechnung und Erstattung zu einem Sollposten, Lastschrift eines gebuchten Laufs und ihre Rücklastschrift mit dem Grundcode der Bank (Folgen für Mandat und Wiedereinzug)",
+			En: "Payments entered by hand (transfer, cash, other), offsets and refunds for a charge, the direct debit of a booked collection and its return with the reason code of the bank (consequences for mandate and recollection)",
 		},
 		Categories: i18n{
-			De: "Sollposten (und damit Pseudonym des Mitglieds), Betrag, Zahltag, Zahlweg, Notiz (höchstens 200 Zeichen), pseudonyme Kennung des Kontos, das die Zahlung erfasst hat (created_by_sub), Zeitpunkt",
-			En: "Charge (and so the pseudonym of the member), amount, day paid, method, note (at most 200 characters), pseudonymous identifier of the account that entered it (created_by_sub), time",
+			De: "Sollposten (und damit Pseudonym des Mitglieds), Betrag, Zahltag, Zahlweg, Notiz (höchstens 200 Zeichen), bei Lastschrift und Rücklastschrift der Einzugsposten, bei Rücklastschrift der Grundcode der Bank (etwa AM04 „mangels Deckung“, verrät die finanzielle Lage; nie in Logs), pseudonyme Kennung des Kontos, das die Zahlung erfasst hat (created_by_sub), Zeitpunkt",
+			En: "Charge (and so the pseudonym of the member), amount, day paid, method, note (at most 200 characters), for a direct debit and its return the collection item, for a return the reason code of the bank (such as AM04 \"insufficient funds\", which reveals the financial situation; never in logs), pseudonymous identifier of the account that entered it (created_by_sub), time",
 		},
 	},
 	{

@@ -59,7 +59,9 @@ type Charge struct {
 	AmountCents     int64          `json:"amount_cents"`
 	CancelsChargeID *string        `json:"cancels_charge_id"`
 	// Cancelled is true when a cancellation of this charge exists.
-	Cancelled    bool    `json:"cancelled"`
+	Cancelled bool `json:"cancelled"`
+	// Kind is KindReturnFee for the bank fee of a return, else KindFee.
+	Kind         string  `json:"kind"`
 	CreatedBySub *string `json:"created_by_sub"`
 	CreatedAt    string  `json:"created_at"`
 	RetainUntil  string  `json:"retain_until"`
@@ -74,10 +76,12 @@ type Payment struct {
 	Method      string `json:"method"`
 	// CollectionItemID is the item of a booked collection a DEBIT pays.
 	CollectionItemID *string `json:"collection_item_id"`
-	Note             *string `json:"note"`
-	CreatedBySub     *string `json:"created_by_sub"`
-	CreatedAt        string  `json:"created_at"`
-	RetainUntil      string  `json:"retain_until"`
+	// ReturnReason is the reason code of the bank of a RETURN.
+	ReturnReason *string `json:"return_reason,omitempty"`
+	Note         *string `json:"note"`
+	CreatedBySub *string `json:"created_by_sub"`
+	CreatedAt    string  `json:"created_at"`
+	RetainUntil  string  `json:"retain_until"`
 }
 
 // ChargeDetail is a charge with its payments.
@@ -135,6 +139,7 @@ func scanCharge(row interface{ Scan(...any) error }) (Charge, error) {
 		&red, &c.AmountCents, &c.CancelsChargeID, &c.Cancelled, &c.CreatedBySub, &c.CreatedAt, &c.RetainUntil); err != nil {
 		return Charge{}, err
 	}
+	c.Kind = chargeKind(c.FeeTypeID)
 	if red != nil {
 		c.Reduction = &ReductionCopy{}
 		if err := json.Unmarshal([]byte(*red), c.Reduction); err != nil {
@@ -172,14 +177,14 @@ func charge(ctx context.Context, q querier, id string) (Charge, error) {
 	return c, nil
 }
 
-// insertCharge writes c, created at at; it sets ID, CreatedAt and
+// insertCharge writes c, created at at; it sets ID, CreatedAt, Kind and
 // RetainUntil.
 func (s *Store) insertCharge(ctx context.Context, q querier, c *Charge, at time.Time) error {
 	due, ok := parseDate(c.DueOn)
 	if !ok {
 		return invalid("due_on")
 	}
-	c.ID, c.CreatedAt = s.newID(), formatTime(at)
+	c.ID, c.CreatedAt, c.Kind = s.newID(), formatTime(at), chargeKind(c.FeeTypeID)
 	c.RetainUntil = RetainUntil(at, due)
 	var red *string
 	if c.Reduction != nil {
@@ -210,10 +215,10 @@ func (s *Store) insertPayment(ctx context.Context, q querier, p *Payment, at tim
 	}
 	p.ID, p.CreatedAt = s.newID(), formatTime(at)
 	p.RetainUntil = RetainUntil(at, paid)
-	_, err := q.ExecContext(ctx, `INSERT INTO payments (id, charge_id, amount_cents, paid_on, method, collection_item_id, note, created_by_sub,
-			created_at, retain_until)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		p.ID, p.ChargeID, p.AmountCents, p.PaidOn, p.Method, p.CollectionItemID, p.Note, p.CreatedBySub, p.CreatedAt, p.RetainUntil)
+	_, err := q.ExecContext(ctx, `INSERT INTO payments (id, charge_id, amount_cents, paid_on, method, collection_item_id, return_reason, note,
+			created_by_sub, created_at, retain_until)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.ID, p.ChargeID, p.AmountCents, p.PaidOn, p.Method, p.CollectionItemID, p.ReturnReason, p.Note, p.CreatedBySub, p.CreatedAt, p.RetainUntil)
 	if err != nil {
 		return fmt.Errorf("store: insert payment: %w", err)
 	}
@@ -422,7 +427,8 @@ func (s *Store) ChargeWithPayments(ctx context.Context, id string) (ChargeDetail
 	return ChargeDetail{Charge: c, Payments: ps}, nil
 }
 
-const paymentColumns = `id, charge_id, amount_cents, paid_on, method, collection_item_id, note, created_by_sub, created_at, retain_until`
+const paymentColumns = `id, charge_id, amount_cents, paid_on, method, collection_item_id, return_reason, note, created_by_sub, created_at,
+	retain_until`
 
 func queryPayments(ctx context.Context, q querier, query string, args ...any) ([]Payment, error) {
 	rows, err := q.QueryContext(ctx, query, args...)
@@ -433,7 +439,7 @@ func queryPayments(ctx context.Context, q querier, query string, args ...any) ([
 	out := []Payment{}
 	for rows.Next() {
 		var p Payment
-		if err := rows.Scan(&p.ID, &p.ChargeID, &p.AmountCents, &p.PaidOn, &p.Method, &p.CollectionItemID, &p.Note, &p.CreatedBySub, &p.CreatedAt, &p.RetainUntil); err != nil {
+		if err := rows.Scan(&p.ID, &p.ChargeID, &p.AmountCents, &p.PaidOn, &p.Method, &p.CollectionItemID, &p.ReturnReason, &p.Note, &p.CreatedBySub, &p.CreatedAt, &p.RetainUntil); err != nil {
 			return nil, fmt.Errorf("store: payments: %w", err)
 		}
 		out = append(out, p)
@@ -716,6 +722,8 @@ type OpenItem struct {
 	// CurrentChargeID is the highest revision not cancelled; nil when
 	// every charge of the key is cancelled.
 	CurrentChargeID *string `json:"current_charge_id"`
+	// Kind is that of the charges of the key (Charge.Kind).
+	Kind string `json:"kind"`
 }
 
 // OpenItemFilter selects open items: State open (default), credit or
@@ -860,6 +868,7 @@ func (s *Store) OpenItems(ctx context.Context, f OpenItemFilter) (OpenItemPage, 
 			&it.CurrentChargeID); err != nil {
 			return OpenItemPage{}, fmt.Errorf("store: open items: %w", err)
 		}
+		it.Kind = chargeKind(it.FeeTypeID)
 		if it.BalanceCents, err = subCents(it.ChargedCents, it.PaidCents); err != nil {
 			return OpenItemPage{}, err
 		}

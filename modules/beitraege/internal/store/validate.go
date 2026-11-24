@@ -119,7 +119,7 @@ func (r FeeRate) Validate() error {
 	maxOffset, okKind := maxDueOffset[r.PeriodKind]
 	from, okFrom := parseDate(r.ValidFrom)
 	switch {
-	case !validCoreID(r.FeeTypeID):
+	case !validCoreID(r.FeeTypeID) || isReturnFee(r.FeeTypeID):
 		return invalid("fee_type_id")
 	case !okFrom || from.Day() != 1:
 		return invalid("valid_from")
