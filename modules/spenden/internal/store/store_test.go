@@ -59,7 +59,9 @@ func TestSchema(t *testing.T) {
 	s := open(t, path, Options{Key: key(t, 1)})
 	first := schema(t, s.db)
 	for _, want := range []string{"table settings", "table exemptions", "table audit", "trigger audit_immutable", "trigger audit_retained",
-		"table donors", "table donations", "trigger donations_immutable", "trigger donations_retained", "trigger donations_cancellation", "trigger donors_in_use", "table imports"} {
+		"table donors", "table donations", "trigger donations_immutable", "trigger donations_retained", "trigger donations_cancellation", "trigger donors_in_use", "table imports",
+		"table receipts", "table receipt_items", "table number_floors", "trigger receipts_immutable", "trigger receipts_retained",
+		"trigger receipt_items_immutable", "trigger receipt_items_retained", "trigger number_floors_immutable", "trigger number_floors_retained"} {
 		if !strings.Contains(first, want) {
 			t.Errorf("schema lacks %s", want)
 		}
@@ -81,7 +83,7 @@ func TestSchema(t *testing.T) {
 		}
 	}
 	rows.Close()
-	if n != 7 {
+	if n != 10 {
 		t.Errorf("%d tables", n)
 	}
 	s.Close()
@@ -90,7 +92,7 @@ func TestSchema(t *testing.T) {
 		t.Fatalf("second start changed the schema:\n%s\n%s", first, again)
 	}
 	var version int
-	if err := s2.db.QueryRow(`SELECT max(version) FROM schema_migrations`).Scan(&version); err != nil || version != 3 {
+	if err := s2.db.QueryRow(`SELECT max(version) FROM schema_migrations`).Scan(&version); err != nil || version != 4 {
 		t.Fatalf("version %d %v", version, err)
 	}
 }
@@ -219,9 +221,9 @@ func TestKeyCheckVector(t *testing.T) {
 	}
 }
 
-// TestRestorePending: a marker newer than restore_ack, or unreadable, is
+// TestRestoreLocked: a marker newer than restore_ack, or unreadable, is
 // pending (AK 4).
-func TestRestorePending(t *testing.T) {
+func TestRestoreLocked(t *testing.T) {
 	dir := t.TempDir()
 	marker := filepath.Join(dir, "restored_at")
 	for _, tc := range []struct {
@@ -255,7 +257,7 @@ func TestRestorePending(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if got, err := s.RestorePending(context.Background()); err != nil || got != tc.pending {
+			if got, err := s.RestoreLocked(context.Background()); err != nil || got != tc.pending {
 				t.Fatalf("pending %v %v, want %v", got, err, tc.pending)
 			}
 		})

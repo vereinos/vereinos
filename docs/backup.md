@@ -5,6 +5,8 @@ Ein Plattenschaden, ein Bedienfehler oder ein missglücktes Update dürfen den V
 - **den Kern** (`vos-core backup …`): die Datenbank `core.db` mit Mitgliedern, Konten, Rollen und Prüfprotokoll, den Schlüssel `core.key` und die PDFs im [Postfach](postfach.md);
 - **jedes Modul mit eigener Datenbank** (`vos-supervisor backup …`): bei `database: "postgres"` die PostgreSQL-Datenbank des Moduls, bei `database: "sqlite"` das ganze Datenvolume (Datenbank samt WAL und die Dateien daneben, etwa Anhänge).
 
+**Kern-Backup ist Pflicht für `spenden`:** Die Doppel der Zuwendungsbestätigungen (Modul `spenden`) sind mit einem Schlüssel aus `core.key` verschlüsselt. Ohne `core.key` – also ohne Kern-Backup – sind sie verloren, auch wenn das Backup des Moduls vorliegt (siehe [Was ein neuer Schlüssel kostet](#was-ein-neuer-schlüssel-kostet)).
+
 Die Sicherungen sind **verschlüsselt**, und der Server selbst kann sie nicht entschlüsseln. Dafür gibt es ein Schlüsselpaar: Mit dem öffentlichen Teil (Empfänger, `age1pq1…`) verschlüsselt der Server; den geheimen Teil (Identität, `AGE-SECRET-KEY-PQ-1…`) bewahrt der Vorstand auf, **nie auf dem Server**. Wer den Server übernimmt, kann also auch keine alten Sicherungen lesen.
 
 Mit dem Debian-Paket sichern zwei systemd-Timer Kern und Module jede Nacht (siehe [Zeitplan](#zeitplan)); dafür braucht es nur einmal den Schlüssel. Den richtet die Administration in der Oberfläche ein (**Verwaltung → Backup**, siehe [Einrichten in der Verwaltung](#einrichten-in-der-verwaltung)) oder im Terminal; dieselbe Seite zeigt den [Stand](#status-in-der-verwaltung) und warnt, wenn ein Backup fehlt. Eine [Kopie außer Haus](#kopie-außer-haus) per WebDAV überträgt der Server jede Nacht selbst, wenn sie einmal eingerichtet ist (im Browser unter **Verwaltung → Backup** oder im Terminal); SFTP und S3 folgen später. Ohne sie die Dateien von Hand außer Haus kopieren (siehe unten).
@@ -397,6 +399,7 @@ Ein stiller neuer Schlüssel würde ohne Warnung die Daten unten unbrauchbar mac
 Mit einem neuen `core.key` gehen verloren bzw. müssen neu eingerichtet werden:
 
 - **Verschlüsselte Felder in Modulen mit `data_key`** sind unlesbar, z. B. die IBAN im Beitragsmodul (siehe [Datenschlüssel für Module](../sdk/datenschluessel.md)). SEPA-Mandate müssen neu erfasst werden.
+- **Doppel der Zuwendungsbestätigungen im Modul `spenden`** sind verloren: Das Modul speichert jede ausgestellte Bestätigung nur verschlüsselt mit einem aus `core.key` abgeleiteten Schlüssel, § 50 Abs. 7 EStDV verlangt sie aber 10 Jahre lang. Ein Modul-Backup von `spenden` allein hilft dann nicht. Deshalb stellt `spenden` erst Bestätigungen aus, wenn die Einrichtung das Häkchen „Kern-Backup mit `core.key` eingerichtet“ gesetzt hat (Entscheidung E13 im [Konzept](konzept-spenden.md)), und meldet einen anderen Schlüssel mit `409 key_changed`.
 - **Belege unter alten Pseudonymen** lassen sich keinem Mitglied mehr zuordnen.
 - **TOTP:** Jede Authenticator-App muss neu eingerichtet werden (*Einstellungen → Konto → Sicherheit*: entfernen, dann neu einrichten).
 - **Prüfprotokoll:** Die Kette ist ab hier gebrochen; `vos-core audit verify` meldet den Bruch am ältesten Eintrag, der noch mit dem alten Schlüssel verkettet ist (siehe [Konfiguration](konfiguration.md#corekey-und-backup)).

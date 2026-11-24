@@ -1,0 +1,29 @@
+:root { color-scheme: light; }
+body {
+  margin: 0 auto;
+  padding: 1rem;
+  max-width: 48rem;
+  font: 0.95rem/1.4 system-ui, sans-serif;
+  background: Canvas;
+  color: CanvasText;
+}
+h1 { font-size: 1.25rem; margin: 1rem 0 0.25rem; }
+p { margin: 0.4rem 0; }
+.label { font-size: 0.8rem; margin: 0.75rem 0 0.15rem; }
+.box { border: 1px solid CanvasText; padding: 0.4rem 0.6rem; margin: 0; min-height: 3.5rem; overflow-wrap: anywhere; }
+table { width: 100%; border-collapse: collapse; margin: 0.75rem 0; }
+th { font-size: 0.8rem; font-weight: normal; text-align: left; padding: 0 0.4rem 0.15rem 0; }
+td { border: 1px solid CanvasText; padding: 0.4rem 0.6rem; vertical-align: top; overflow-wrap: anywhere; }
+td.amount { white-space: nowrap; }
+.signature { margin-top: 2rem; }
+.line { border-bottom: 1px solid CanvasText; min-height: 2.5rem; }
+.small { font-size: 0.8rem; }
+.notice { font-size: 0.75rem; margin-top: 1.25rem; }
+footer { margin-top: 1rem; font-size: 0.75rem; }
+@page { size: A4; margin: 15mm; }
+@media print {
+  * { background: transparent !important; color: black !important; }
+  body { max-width: none; padding: 0; font-size: 10pt; }
+  .box, td { border-color: black; }
+  .line { border-color: black; }
+}

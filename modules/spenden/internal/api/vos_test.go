@@ -37,8 +37,13 @@ func TestConformance(t *testing.T) {
 	kasse, _ := e.setUp()
 	e.core.SetMembers(1000, memberA)
 	mem := e.donor(kasse, map[string]any{"member": memberA})
-	mustStatus(t, e.do(kasse, "POST", "/api/donations", donation(mem.ID, true)), http.StatusCreated)
+	w := e.do(kasse, "POST", "/api/donations", donation(mem.ID, true))
+	mustStatus(t, w, http.StatusCreated)
 	e.donor(kasse, external("Erika", "Weg 1", "09111", "Chemnitz"))
+	mustStatus(t, e.do(kasse, "PUT", "/api/settings", receiptSettings()), http.StatusOK)
+	mustStatus(t, e.do(kasse, "POST", "/api/settings/backup-confirmed", map[string]any{"confirm": true}), http.StatusOK)
+	mustStatus(t, e.do(kasse, "POST", "/api/exemptions", receiptExemption()), http.StatusCreated)
+	mustStatus(t, e.do(kasse, "POST", "/api/receipts", issueBody(decodeBody[store.Donation](t, w).ID)), http.StatusCreated)
 	call := func(method, target string) *http.Response { return e.vosCall(method, target).Result() }
 	raw := func(method, target, authorization string) *http.Response {
 		r := httptest.NewRequest(method, target, nil)
@@ -51,7 +56,7 @@ func TestConformance(t *testing.T) {
 		ModuleID: moduleID, Subject: "sub-kasse", UnknownSubject: "never-seen",
 		MemberSubject: memberA, UnknownMemberSubject: memberB,
 		Retained:         []string{"audit"},
-		RetainedData:     map[string][]string{"audit": {"audit"}, "donations": {"donations"}, "donors": {"donor"}},
+		RetainedData:     map[string][]string{"audit": {"audit"}, "donations": {"donations"}, "donors": {"donor"}, "receipts": {"receipts"}},
 		RequireRecordsV2: true, Raw: raw, Issuer: issuer, Kid: e.core.Key().Kid,
 	})
 }
@@ -130,7 +135,7 @@ func TestMember(t *testing.T) {
 	if err := vosconform.Validate(vosconform.Export, w.Body.Bytes()); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(w.Body.String(), `"subject_kind":"member","data":{"donor":null,"donations":[]}`) {
+	if !strings.Contains(w.Body.String(), `"subject_kind":"member","data":{"donor":null,"donations":[],"receipts":[]}`) {
 		t.Fatalf("export %s", w.Body.String())
 	}
 	w = e.vosCall("POST", "/vos/erase?subject=sub-kasse&subject_kind=member")

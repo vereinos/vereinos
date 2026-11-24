@@ -31,6 +31,12 @@ const (
 	// AuditDonationsImported: a CSV file was imported; the object is the
 	// import, no detail. Each donation and donor has its own row besides.
 	AuditDonationsImported = "DONATIONS_IMPORTED"
+	// AuditReceiptIssued: a receipt was issued; the object is the
+	// receipt, the detail its kind (SINGLE_MONEY, COLLECTIVE, …).
+	AuditReceiptIssued = "RECEIPT_ISSUED"
+	// AuditRestoreAck: the numbers after a restore were confirmed; the
+	// object is settings, the old and new numbers are in number_floors.
+	AuditRestoreAck = "RESTORE_ACK"
 )
 
 // The details of the audit log.
@@ -40,13 +46,16 @@ const (
 	detailDeleted   = "DELETED"
 	detailBlocked   = "BLOCKED"
 	detailCancelled = "CANCELLED"
+	// detailBackupConfirmed goes with AuditSettingsChanged.
+	detailBackupConfirmed = "BACKUP_CONFIRMED"
 )
 
 // settingsObject is the object_id of AuditSettingsChanged.
 const settingsObject = "settings"
 
 var auditActions = map[string]bool{AuditExemptionChanged: true, AuditSettingsChanged: true,
-	AuditDonorChanged: true, AuditDonationChanged: true, AuditAddressShown: true, AuditDonationsImported: true}
+	AuditDonorChanged: true, AuditDonationChanged: true, AuditAddressShown: true, AuditDonationsImported: true,
+	AuditReceiptIssued: true, AuditRestoreAck: true}
 
 // auditTrigger stops a DELETE of a row of the audit log younger than
 // retention.AuditYears by the clock of the database. SQLite's
