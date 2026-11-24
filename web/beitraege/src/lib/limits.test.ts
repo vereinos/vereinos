@@ -1,5 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { addYears, AMOUNT, CORRECTION_AMOUNT, dueOnBounds, inAmount, inDays, isDay, paidOnBounds, periodEnd, validNote } from './limits';
+import {
+  addYears,
+  AMOUNT,
+  CORRECTION_AMOUNT,
+  dueOnBounds,
+  inAmount,
+  inDays,
+  isDay,
+  MaxReturnFeeCents,
+  paidOnBounds,
+  periodEnd,
+  RETURN_FEE,
+  returnBounds,
+  validNote,
+} from './limits';
 
 describe('limits as the server has them', () => {
   it.each([
@@ -72,5 +86,13 @@ describe('limits as the server has them', () => {
     expect(isDay('2028-02-29')).toBe(true);
     expect(isDay('2027-02-29')).toBe(false);
     expect(isDay('2027-2-1')).toBe(false);
+  });
+});
+
+describe('bounds of a return', () => {
+  it('takes a day from the collection day to today and a fee of 0,01 € to 50,00 €', () => {
+    const b = returnBounds('2026-11-26', '2026-12-03');
+    expect([inDays('2026-11-25', b), inDays('2026-11-26', b), inDays('2026-12-03', b), inDays('2026-12-04', b)]).toEqual([false, true, true, false]);
+    expect([inAmount(0, RETURN_FEE), inAmount(1, RETURN_FEE), inAmount(MaxReturnFeeCents, RETURN_FEE), inAmount(5001, RETURN_FEE)]).toEqual([false, true, true, false]);
   });
 });

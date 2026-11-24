@@ -86,6 +86,15 @@
     "fileChanged": "Die Datei würde heute anders aussehen als beim Anlegen, weil sich ein Mandat oder der Gläubiger geändert hat. Verwirf diesen Einzug und lege einen neuen an.",
     "restoreUnconfirmed": "Die Daten wurden aus einem Backup zurückgespielt. Bis jemand die Läufe seit damals bestätigt hat, ruhen Einzüge: Sieh dir das Banner oben an.",
     "notDue": "Als gebucht vermerken geht erst ab dem Ausführungstag des Einzugs. Versuche es an diesem Tag noch einmal.",
+    "collectionNotBooked": "Eine Rücklastschrift lässt sich nur bei einem gebuchten Einzug erfassen. Die Seite ist neu geladen.",
+    "alreadyReturned": "Für diese Lastschrift ist schon eine Rücklastschrift gebucht. Die Seite ist neu geladen.",
+    "returnTooLate": "Die Rücklastschrift liegt mehr als 13 Monate nach dem Ausführungstag. So spät nimmt der Verein sie nicht mehr an; kläre das mit der Bank.",
+    "feeNotConfirmed": "Setze das Häkchen „Gebühr laut Kontoauszug, keine Pauschale“, bevor du eine Bankgebühr buchst.",
+    "feeNotAllowed": "Bei MD01 (kein gültiges Mandat) ist keine Bankgebühr erlaubt. Buche die Rücklastschrift ohne Gebühr.",
+    "recollectInvalid": "Auswahl hat sich geändert: Ein angehakter Posten lässt sich nicht mehr wieder einziehen. Die Vorschau ist neu geladen; hake die Posten noch einmal an.",
+    "invalidReturnedOn": "Der Tag der Rücklastschrift muss zwischen dem Ausführungstag und heute liegen.",
+    "invalidFeeCents": "Die Bankgebühr muss zwischen 0,01 € und 50,00 € liegen.",
+    "invalidFeeMember": "Dieses Mitglied hatte keinen Posten in dieser Lastschrift. Wähle ein Mitglied, für das hier eingezogen wurde.",
     "invalidStatementChecked": "Setze das Häkchen „Kontoauszug geprüft“, bevor du den Einzug als zurückgewiesen vermerkst.",
     "invalidMandate": "Der Verein nimmt das Mandat so nicht an. Prüfe Kontoinhaber, IBAN, Tag der Unterschrift und die Mitglieder.",
     "invalidRevoke": "Der Tag des Widerrufs muss zwischen der Unterschrift und heute liegen.",
@@ -327,7 +336,8 @@
     "amount": "Betrag",
     "created": "Angelegt am",
     "payments": "Zahlungen",
-    "paymentLine": "{{method}}, {{day}}"
+    "paymentLine": "{{method}}, {{day}}",
+    "paymentReturnLine": "{{method}}, {{day}} ({{code}} – {{text}})"
   },
   "pay": {
     "open": "Zahlung erfassen",
@@ -488,7 +498,21 @@
   "collect": {
     "toCreditor": "Gläubiger eintragen",
     "toPrefix": "Kürzel festlegen",
-    "askSetup": "Bitte jemanden mit dem Recht „Beiträge einrichten“, das nachzuholen, meist die Kassenwartin oder den Kassenwart."
+    "askSetup": "Bitte jemanden mit dem Recht „Beiträge einrichten“, das nachzuholen, meist die Kassenwartin oder den Kassenwart.",
+    "offline": "Du bist offline. Ohne Netz lässt sich nichts speichern.",
+    "recollectTitle": "Zurückgebuchte Posten wieder einziehen",
+    "recollectText": "Diese Lastschriften kamen zurück und dürfen noch einmal eingezogen werden. Hake nur an, was der Verein wieder einziehen will; alles andere bleibt offen.",
+    "recollectLine": "{{reference}}, {{amount}}, {{code}} – {{text}}, zurück am {{day}}",
+    "prenoticeTitle": "Vorabankündigung prüfen",
+    "prenoticeText": "Diese Hinweise sperren das Anlegen nicht. Jeder Kontoinhaber sollte Betrag und Tag der Lastschrift vorher angekündigt bekommen haben.",
+    "prenoticeLabel": "Hinweis",
+    "prenotice": {
+      "missing": "Keine Vorabankündigung.",
+      "date": "Keine Vorabankündigung für diesen Ausführungstag.",
+      "amount": "Die Vorabankündigung nennt einen anderen Betrag.",
+      "iban_changed": "Die Vorabankündigung ist älter als die Änderung der IBAN.",
+      "too_late": "Die Vorabankündigung kam später als die Frist aus der Einrichtung erlaubt."
+    }
   },
   "memberList": {
     "none": "Noch kein Mitglied gewählt.",
@@ -515,7 +539,7 @@
     "endedOn": "beendet am {{day}}",
     "expiresOn": "gültig bis {{day}}",
     "amendPending": "Die Änderung meldet der nächste Einzug an die Bank.",
-    "status": { "ACTIVE": "aktiv", "REVOKED": "widerrufen", "EXPIRED": "abgelaufen" },
+    "status": { "ACTIVE": "aktiv", "REVOKED": "widerrufen", "EXPIRED": "abgelaufen", "INVALID": "ungültig (nicht autorisiert/Konto erloschen)" },
     "col": {
       "reference": "Referenz",
       "holder": "Kontoinhaber",
@@ -654,7 +678,9 @@
       "mandate_expired": "Das Mandat ist abgelaufen (36 Monate ohne Einzug).",
       "in_collection": "Steckt schon in einem anderen Einzug.",
       "credit": "Das Guthaben des Zahlers deckt den Betrag.",
-      "limit": "Dieser Einzug ist voll; der Posten kommt in den nächsten."
+      "limit": "Dieser Einzug ist voll; der Posten kommt in den nächsten.",
+      "returned": "Die letzte Lastschrift kam zurück. Wieder eingezogen wird sie nur, wenn du sie unter „Zurückgebuchte Posten wieder einziehen“ anhakst.",
+      "return_fee": "Bankgebühr einer Rücklastschrift: Sie wird nie per Lastschrift eingezogen."
     },
     "nothing": "An diesem Tag ist nichts einzuziehen.",
     "create": "Einzug anlegen …",
@@ -696,20 +722,69 @@
     "book": "Als gebucht vermerken",
     "bookFrom": "Ab {{day}} möglich",
     "bookTitle": "Als gebucht vermerken?",
-    "bookText_one": "Hat die Bank den Einzug zum {{day}} ({{count}} Lastschrift, {{total}}) abgebucht? Dann entsteht je Posten eine Zahlung „Lastschrift“. Zurückweisen lässt sich der Einzug danach nicht mehr.",
-    "bookText_other": "Hat die Bank den Einzug zum {{day}} ({{count}} Lastschriften, {{total}}) abgebucht? Dann entsteht je Posten eine Zahlung „Lastschrift“. Zurückweisen lässt sich der Einzug danach nicht mehr.",
+    "bookText_one": "Hat die Bank den Einzug zum {{day}} ({{count}} Lastschrift, {{total}}) abgebucht? Folgen: Je Posten entsteht eine Zahlung „Lastschrift“. Zurückweisen geht danach nicht mehr.",
+    "bookText_other": "Hat die Bank den Einzug zum {{day}} ({{count}} Lastschriften, {{total}}) abgebucht? Folgen: Je Posten entsteht eine Zahlung „Lastschrift“. Zurückweisen geht danach nicht mehr.",
     "bookConfirm": "Gebucht",
     "bookDone": "Der Einzug ist als gebucht vermerkt; je Posten ist eine Zahlung „Lastschrift“ eingetragen.",
     "booked": "Gebucht",
     "bookedDiffers": "Der gebuchte Betrag weicht von der Summe ab. Das sollte nicht vorkommen: Gib den Einzug der Kassenprüfung zur Klärung.",
     "reject": "Von der Bank zurückgewiesen",
     "rejectTitle": "Von der Bank zurückgewiesen?",
-    "rejectText_one": "Die Bank hat den Einzug zum {{day}} ({{count}} Lastschrift, {{total}}) nicht ausgeführt? Dann entsteht keine Zahlung, und die Posten sind wieder offen für den nächsten Einzug. Das lässt sich nicht rückgängig machen.",
-    "rejectText_other": "Die Bank hat den Einzug zum {{day}} ({{count}} Lastschriften, {{total}}) nicht ausgeführt? Dann entsteht keine Zahlung, und die Posten sind wieder offen für den nächsten Einzug. Das lässt sich nicht rückgängig machen.",
+    "rejectText_one": "Hat die Bank den Einzug zum {{day}} ({{count}} Lastschrift, {{total}}) nicht ausgeführt? Folgen: Es entsteht keine Zahlung. Die Posten sind wieder offen für den nächsten Einzug. Das lässt sich nicht rückgängig machen.",
+    "rejectText_other": "Hat die Bank den Einzug zum {{day}} ({{count}} Lastschriften, {{total}}) nicht ausgeführt? Folgen: Es entsteht keine Zahlung. Die Posten sind wieder offen für den nächsten Einzug. Das lässt sich nicht rückgängig machen.",
     "rejectChecked": "Kontoauszug geprüft: nichts abgebucht",
     "rejectConfirm": "Zurückweisen",
     "rejectDone": "Der Einzug ist als zurückgewiesen vermerkt; die Posten sind wieder offen.",
     "rejectedHint": "Die Bank hat diesen Einzug zurückgewiesen. Die Posten sind wieder offen und kommen in den nächsten Einzug.",
-    "closeLocked": "Buchen und Zurückweisen ruhen, bis die Wiederherstellung im Banner oben bestätigt ist."
+    "closeLocked": "Buchen und Zurückweisen ruhen, bis die Wiederherstellung im Banner oben bestätigt ist.",
+    "bookedHint": "Kam eine Lastschrift zurück, erfasse das unten an ihrer Zeile mit „Rücklastschrift erfassen“."
+  },
+  "returns": {
+    "open": "Rücklastschrift erfassen",
+    "openLabel": "Rücklastschrift erfassen für {{reference}}",
+    "title": "Rücklastschrift erfassen",
+    "intro": "Lastschrift {{reference}} ({{iban}}) über {{amount}} aus dem Einzug zum {{day}}. Je Posten entsteht eine Zahlung „Rücklastschrift“; die Posten sind danach wieder offen.",
+    "day": "Tag der Rücklastschrift",
+    "reasonLabel": "Grund laut Bank",
+    "reasonChoose": "Grund wählen",
+    "reasonMissing": "Wähle den Grund, den die Bank nennt.",
+    "option": "{{code}} – {{text}} ({{effect}})",
+    "reason": {
+      "AM04": "Konto nicht gedeckt",
+      "MS02": "Widerspruch des Zahlers",
+      "SL01": "Sperre bei der Bank des Zahlers",
+      "AC06": "Konto gesperrt",
+      "MD06": "Erstattung auf Wunsch des Zahlers",
+      "OTHER": "anderer Grund",
+      "MD01": "kein gültiges Mandat",
+      "AC04": "Konto erloschen"
+    },
+    "effect": {
+      "recollect": "Wiedereinzug möglich",
+      "none": "kein Wiedereinzug",
+      "invalid": "Mandat wird ungültig"
+    },
+    "effectText": {
+      "recollect": "Beim nächsten Einzug kannst du die Posten anhaken und wieder einziehen.",
+      "none": "Die Posten werden nicht wieder eingezogen. Kläre die Zahlung mit dem Mitglied, etwa per Überweisung.",
+      "invalid": "Das Mandat endet mit diesem Tag als ungültig und lässt sich nicht wieder aufnehmen. Für weitere Lastschriften braucht es ein neues Mandat."
+    },
+    "feeTitle": "Bankgebühr (optional)",
+    "feeAmount": "Gebühr der Bank",
+    "feeHint": "Nur die Gebühr eintragen, die die Bank dem Verein für diese Rücklastschrift tatsächlich belastet hat (laut Kontoauszug). Eine Pauschale oder Bearbeitungsgebühr darf nur verlangt werden, wenn Satzung oder Beitragsordnung sie vorsehen.",
+    "feeActual": "Gebühr laut Kontoauszug, keine Pauschale",
+    "feeActualFirst": "Setze das Häkchen „Gebühr laut Kontoauszug, keine Pauschale“ oder lass das Feld der Gebühr leer.",
+    "feeNone": "Bei MD01 (kein gültiges Mandat) liegt der Fehler beim Verein: Eine Bankgebühr wird nicht weiterberechnet.",
+    "feeMember": "Wer trägt die Gebühr?",
+    "feeMemberOne": "Die Gebühr trägt {{name}}.",
+    "feeMemberFirst": "Wähle, wer die Gebühr trägt.",
+    "feeMemberPick": "Mitglied, das die Gebühr trägt",
+    "feeMemberNoPayer": "Das Mandat hat keine Zahler mehr. Wähle ein Mitglied, für das diese Lastschrift eingezogen wurde.",
+    "send": "Buchen",
+    "done": "Die Rücklastschrift ist gebucht; die Posten sind wieder offen.",
+    "doneFee": "Die Rücklastschrift ist gebucht; die Posten sind wieder offen. Die Bankgebühr steht als eigener Posten in der Sollliste.",
+    "returnedLine": "Zurückgebucht am {{day}} ({{code}} – {{text}})",
+    "feeType": "Bankgebühr Rücklastschrift",
+    "help": "Hilfe zur Rücklastschrift"
   }
 }

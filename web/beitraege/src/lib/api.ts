@@ -24,6 +24,7 @@ import type {
   Creditor,
   CreditorInput,
   Collection,
+  CollectionItem,
   CollectionPreview,
   Mandate,
   MandateChange,
@@ -31,6 +32,7 @@ import type {
   Prenotice,
   PrintLang,
   RestoreStatus,
+  ReturnInput,
 } from '@/types';
 import { signIn } from './session';
 
@@ -114,9 +116,12 @@ export async function requestBlob(path: string, body: unknown): Promise<Blob> {
   }
 }
 
-const q = (params: Record<string, string | number | undefined>) => {
+const q = (params: Record<string, string | number | readonly string[] | undefined>) => {
   const s = new URLSearchParams();
-  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') s.set(k, String(v));
+  for (const [k, v] of Object.entries(params)) {
+    if (Array.isArray(v)) for (const x of v) s.append(k, x);
+    else if (v !== undefined && v !== '') s.set(k, String(v));
+  }
   return s.toString();
 };
 
@@ -174,8 +179,13 @@ export const api = {
   prenotices: (id: string) => request<Prenotice[]>('GET', `/api/mandates/${encodeURIComponent(id)}/prenotices`),
   mandateForm: (id: string, lang: PrintLang) => requestBlob(`/api/mandates/${encodeURIComponent(id)}/form`, { lang }),
   holderReport: (id: string, lang: PrintLang) => requestBlob(`/api/mandates/${encodeURIComponent(id)}/holder-report`, { lang }),
-  collectionPreview: (date: string) => request<CollectionPreview>('GET', date ? `/api/collections/preview?${q({ date })}` : '/api/collections/preview'),
-  createCollection: (c: { collection_date: string; creditor_confirmed_at?: string }) => request<Collection>('POST', '/api/collections', c),
+  /** recollect: the returned items to take again, each as recollect=<id>. */
+  collectionPreview: (date: string, recollect: readonly string[] = []) => {
+    const query = q({ date, recollect });
+    return request<CollectionPreview>('GET', query ? `/api/collections/preview?${query}` : '/api/collections/preview');
+  },
+  createCollection: (c: { collection_date: string; creditor_confirmed_at?: string; recollect_item_ids?: string[] }) =>
+    request<Collection>('POST', '/api/collections', c),
   collections: () => request<Collection[]>('GET', '/api/collections'),
   collection: (id: string) => request<Collection>('GET', `/api/collections/${encodeURIComponent(id)}`),
   collectionFile: (id: string) => requestBlob(`/api/collections/${encodeURIComponent(id)}/file`, { confirm: true }),
@@ -184,5 +194,7 @@ export const api = {
   /** REJECTED only with the bank statement checked: nothing was debited. */
   rejectCollection: (id: string) =>
     request<Collection>('POST', `/api/collections/${encodeURIComponent(id)}/state`, { to: 'REJECTED', statement_checked: true }),
+  returnItem: (id: string, r: ReturnInput) =>
+    request<{ item: CollectionItem; fee_charge_id: string | null }>('POST', `/api/collection-items/${encodeURIComponent(id)}/return`, r),
   restoreAck: (restoredAt: string) => request<RestoreStatus>('POST', '/api/collections/restore-ack', { restored_at: restoredAt }),
 };

@@ -25,7 +25,7 @@ export const keys = {
   prenotices: (id: string) => ['mandates', id, 'prenotices'] as const,
   collections: ['collections'] as const,
   collection: (id: string) => ['collections', id] as const,
-  collectionPreview: (date: string) => ['collection-preview', date] as const,
+  collectionPreview: (date: string, recollect: readonly string[]) => ['collection-preview', date, recollect] as const,
 };
 
 /** Retries only what may pass on its own: a server error, or no answer while online. */
@@ -152,13 +152,19 @@ export function useCollection(id: string) {
   return useQuery({ queryKey: keys.collection(id), queryFn: () => api.collection(id), gcTime: 0 });
 }
 
-/** The preview of a collection on date ('' the earliest day); never older than the page. */
-export function useCollectionPreview(date: string, enabled: boolean) {
+/**
+ * The preview of a collection on date ('' the earliest day) with the
+ * returned items recollect taken again; never older than the page. While
+ * only the ticked items change, the last preview of the same day stays
+ * (isPlaceholderData), so the boxes keep their place and focus.
+ */
+export function useCollectionPreview(date: string, recollect: readonly string[], enabled: boolean) {
   return useQuery({
-    queryKey: keys.collectionPreview(date),
-    queryFn: () => api.collectionPreview(date),
+    queryKey: keys.collectionPreview(date, recollect),
+    queryFn: () => api.collectionPreview(date, recollect),
     gcTime: 0,
     staleTime: 0,
     enabled,
+    placeholderData: (previous, query) => (query?.queryKey[1] === date ? previous : undefined),
   });
 }

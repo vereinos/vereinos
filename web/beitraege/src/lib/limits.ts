@@ -105,3 +105,14 @@ export function revokeBounds(signedOn: string, today: string): DayBounds {
 export function collectionBounds(earliest: string, today: string): DayBounds {
   return { min: earliest, max: addYears(today, 1) };
 }
+
+// Returns (store.ReturnInput.Validate, store.MaxReturnFeeCents).
+
+/** The bank fee of a return, in cents: 0,01 € to 50,00 € (store.MaxReturnFeeCents, Prüfpunkt R8). */
+export const MaxReturnFeeCents = 5000;
+export const RETURN_FEE = { min: 1, max: MaxReturnFeeCents } as const;
+
+/** The day of a return: from the day of the collection to today; whether it lies within 13 months only the server says (return_too_late). */
+export function returnBounds(collected: string, today: string): DayBounds {
+  return { min: collected, max: today };
+}

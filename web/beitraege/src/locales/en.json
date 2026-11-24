@@ -86,6 +86,15 @@
     "fileChanged": "The file would differ today from the one created, because a mandate or the creditor changed. Discard this collection and create a new one.",
     "restoreUnconfirmed": "The data were restored from a backup. Collections wait until someone confirms the runs since then: see the banner above.",
     "notDue": "A collection can be noted as booked only from its collection day on. Try again on that day.",
+    "collectionNotBooked": "A return can only be recorded for a booked collection. The page has been reloaded.",
+    "alreadyReturned": "A return is already booked for this direct debit. The page has been reloaded.",
+    "returnTooLate": "The return lies more than 13 months after the collection day. The club no longer takes it this late; clear it up with the bank.",
+    "feeNotConfirmed": "Tick “Fee as on the bank statement, not a flat rate” before you book a bank fee.",
+    "feeNotAllowed": "With MD01 (no valid mandate) no bank fee is allowed. Book the return without a fee.",
+    "recollectInvalid": "The selection has changed: a ticked item can no longer be collected again. The preview has been reloaded; tick the items again.",
+    "invalidReturnedOn": "The day of the return must lie between the collection day and today.",
+    "invalidFeeCents": "The bank fee must be between €0.01 and €50.00.",
+    "invalidFeeMember": "This member had no charge in this direct debit. Choose a member it was collected for.",
     "invalidStatementChecked": "Tick “Bank statement checked” before you note the collection as rejected.",
     "invalidMandate": "The club does not accept the mandate like this. Check account holder, IBAN, day of signature and the members.",
     "invalidRevoke": "The day of the revocation must lie between the signature and today.",
@@ -327,7 +336,8 @@
     "amount": "Amount",
     "created": "Created on",
     "payments": "Payments",
-    "paymentLine": "{{method}}, {{day}}"
+    "paymentLine": "{{method}}, {{day}}",
+    "paymentReturnLine": "{{method}}, {{day}} ({{code}} – {{text}})"
   },
   "pay": {
     "open": "Record payment",
@@ -481,7 +491,21 @@
   "collect": {
     "toCreditor": "Enter the creditor",
     "toPrefix": "Set the prefix",
-    "askSetup": "Ask someone with the right “Set up membership fees” to do this, usually the treasurer."
+    "askSetup": "Ask someone with the right “Set up membership fees” to do this, usually the treasurer.",
+    "offline": "You are offline. Nothing can be saved without a network.",
+    "recollectTitle": "Collect returned items again",
+    "recollectText": "These direct debits came back and may be collected once more. Tick only what the club wants to collect again; everything else stays open.",
+    "recollectLine": "{{reference}}, {{amount}}, {{code}} – {{text}}, returned on {{day}}",
+    "prenoticeTitle": "Check the pre-notification",
+    "prenoticeText": "These notes do not block creating the collection. Every account holder should have been told the amount and day of the direct debit beforehand.",
+    "prenoticeLabel": "Note",
+    "prenotice": {
+      "missing": "No pre-notification.",
+      "date": "No pre-notification for this collection day.",
+      "amount": "The pre-notification names another amount.",
+      "iban_changed": "The pre-notification is older than the change of the IBAN.",
+      "too_late": "The pre-notification came later than the period from the setup allows."
+    }
   },
   "memberList": { "none": "No member chosen yet.", "add": "Member to add", "addButton": "Add", "removeLabel": "Remove {{name}}" },
   "mandates": {
@@ -503,7 +527,7 @@
     "endedOn": "ended on {{day}}",
     "expiresOn": "valid until {{day}}",
     "amendPending": "The next collection reports the change to the bank.",
-    "status": { "ACTIVE": "active", "REVOKED": "revoked", "EXPIRED": "expired" },
+    "status": { "ACTIVE": "active", "REVOKED": "revoked", "EXPIRED": "expired", "INVALID": "invalid (not authorised/account closed)" },
     "col": {
       "reference": "Reference",
       "holder": "Account holder",
@@ -636,7 +660,9 @@
       "mandate_expired": "The mandate has expired (36 months without a collection).",
       "in_collection": "Already part of another collection.",
       "credit": "The payer's credit covers the amount.",
-      "limit": "This collection is full; the charge goes into the next one."
+      "limit": "This collection is full; the charge goes into the next one.",
+      "returned": "The last direct debit came back. It is collected again only if you tick it under “Collect returned items again”.",
+      "return_fee": "Bank fee of a return: it is never collected by direct debit."
     },
     "nothing": "Nothing to collect on this day.",
     "create": "Create collection …",
@@ -678,20 +704,69 @@
     "book": "Note as booked",
     "bookFrom": "Possible from {{day}}",
     "bookTitle": "Note as booked?",
-    "bookText_one": "Did the bank debit the collection of {{day}} ({{count}} direct debit, {{total}})? Then a payment “direct debit” is recorded for each charge. Afterwards the collection can no longer be rejected.",
-    "bookText_other": "Did the bank debit the collection of {{day}} ({{count}} direct debits, {{total}})? Then a payment “direct debit” is recorded for each charge. Afterwards the collection can no longer be rejected.",
+    "bookText_one": "Did the bank debit the collection of {{day}} ({{count}} direct debit, {{total}})? Then: a payment “direct debit” is recorded for each charge. Rejecting is no longer possible afterwards.",
+    "bookText_other": "Did the bank debit the collection of {{day}} ({{count}} direct debits, {{total}})? Then: a payment “direct debit” is recorded for each charge. Rejecting is no longer possible afterwards.",
     "bookConfirm": "Booked",
     "bookDone": "The collection is noted as booked; a payment “direct debit” is recorded for each charge.",
     "booked": "Booked",
     "bookedDiffers": "The booked amount differs from the total. This should not happen: hand the collection to the auditors to clear it up.",
     "reject": "Rejected by the bank",
     "rejectTitle": "Rejected by the bank?",
-    "rejectText_one": "The bank did not execute the collection of {{day}} ({{count}} direct debit, {{total}})? Then no payment is recorded, and the charges are open again for the next collection. This cannot be undone.",
-    "rejectText_other": "The bank did not execute the collection of {{day}} ({{count}} direct debits, {{total}})? Then no payment is recorded, and the charges are open again for the next collection. This cannot be undone.",
+    "rejectText_one": "Did the bank not execute the collection of {{day}} ({{count}} direct debit, {{total}})? Then: no payment is recorded. The charges are open again for the next collection. This cannot be undone.",
+    "rejectText_other": "Did the bank not execute the collection of {{day}} ({{count}} direct debits, {{total}})? Then: no payment is recorded. The charges are open again for the next collection. This cannot be undone.",
     "rejectChecked": "Bank statement checked: nothing debited",
     "rejectConfirm": "Reject",
     "rejectDone": "The collection is noted as rejected; its charges are open again.",
     "rejectedHint": "The bank rejected this collection. Its charges are open again and go into the next collection.",
-    "closeLocked": "Booking and rejecting wait until the restore is confirmed in the banner above."
+    "closeLocked": "Booking and rejecting wait until the restore is confirmed in the banner above.",
+    "bookedHint": "If a direct debit came back, record it below at its line with “Record return”."
+  },
+  "returns": {
+    "open": "Record return",
+    "openLabel": "Record return for {{reference}}",
+    "title": "Record return",
+    "intro": "Direct debit {{reference}} ({{iban}}) of {{amount}} from the collection of {{day}}. A payment “return” is recorded for each charge; the charges are open again afterwards.",
+    "day": "Day of the return",
+    "reasonLabel": "Reason given by the bank",
+    "reasonChoose": "Choose a reason",
+    "reasonMissing": "Choose the reason the bank gives.",
+    "option": "{{code}} – {{text}} ({{effect}})",
+    "reason": {
+      "AM04": "insufficient funds",
+      "MS02": "refused by the payer",
+      "SL01": "blocked by the payer's bank",
+      "AC06": "account blocked",
+      "MD06": "refund requested by the payer",
+      "OTHER": "other reason",
+      "MD01": "no valid mandate",
+      "AC04": "account closed"
+    },
+    "effect": {
+      "recollect": "can be collected again",
+      "none": "no new collection",
+      "invalid": "mandate becomes invalid"
+    },
+    "effectText": {
+      "recollect": "In the next collection you can tick the charges and collect them again.",
+      "none": "The charges are not collected again. Settle the payment with the member, by bank transfer for example.",
+      "invalid": "The mandate ends as invalid on this day and cannot be taken up again. Further direct debits need a new mandate."
+    },
+    "feeTitle": "Bank fee (optional)",
+    "feeAmount": "Fee of the bank",
+    "feeHint": "Only enter the fee the bank actually charged the club for this return (as shown on the bank statement). A flat or handling fee may only be charged if the statutes or fee regulations provide for it.",
+    "feeActual": "Fee as on the bank statement, not a flat rate",
+    "feeActualFirst": "Tick “Fee as on the bank statement, not a flat rate” or leave the fee empty.",
+    "feeNone": "With MD01 (no valid mandate) the fault lies with the club: no bank fee is passed on.",
+    "feeMember": "Who pays the fee?",
+    "feeMemberOne": "{{name}} pays the fee.",
+    "feeMemberFirst": "Choose who pays the fee.",
+    "feeMemberPick": "Member who pays the fee",
+    "feeMemberNoPayer": "The mandate has no payers any more. Choose a member this direct debit was collected for.",
+    "send": "Book",
+    "done": "The return is booked; the charges are open again.",
+    "doneFee": "The return is booked; the charges are open again. The bank fee is a charge of its own in the list of charges.",
+    "returnedLine": "Returned on {{day}} ({{code}} – {{text}})",
+    "feeType": "Bank fee for a return",
+    "help": "Help on returns"
   }
 }

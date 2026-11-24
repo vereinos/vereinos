@@ -4,7 +4,7 @@ Lastschriften gehen erst mit Gläubiger und Kürzel der Mandatsreferenz, beides 
 
 ## Mandate {#mandate}
 
-Für eine Lastschrift braucht der Verein ein unterschriebenes **SEPA-Mandat** des Kontoinhabers. Unter **Mandate** im Menü siehst du alle aktiven Mandate (mit **Zeigen** auch die beendeten): Referenz, Kontoinhaber, die IBAN nur verdeckt, Status, Tag der Unterschrift, wie lange es ohne Einzug gültig bleibt (36 Monate nach dem letzten Einzug) und für wie viele Mitglieder es zahlt. Ansehen darf, wer Beiträge ansehen darf; anlegen, ändern, drucken und die volle IBAN sehen nur mit **Lastschriften und Mandate bearbeiten**.
+Für eine Lastschrift braucht der Verein ein unterschriebenes **SEPA-Mandat** des Kontoinhabers. Unter **Mandate** im Menü siehst du alle aktiven Mandate (mit **Zeigen** auch die beendeten): Referenz, Kontoinhaber, die IBAN nur verdeckt, Status, Tag der Unterschrift, wie lange es ohne Einzug gültig bleibt (36 Monate nach dem letzten Einzug) und für wie viele Mitglieder es zahlt.
 
 **Mandat anlegen:** Wähle, ob der Kontoinhaber ein Mitglied ist oder nicht (etwa ein Elternteil), trage seinen Namen ein, wie er auf dem Konto steht (höchstens 70 Zeichen), die **IBAN** (Leerzeichen sind egal, die Seite prüft die Prüfziffer), den Tag der **Unterschrift** (nicht in der Zukunft) und die 1 bis 20 Mitglieder, für die das Mandat zahlt. Steht die IBAN schon bei einem anderen Mandat, nennt die Seite dessen Referenz; nur mit **Trotzdem anlegen** entsteht ein zweites. Ohne **Kürzel der Mandatsreferenz** (siehe [Einrichtung](/hilfe/beitraege#einrichtung)) lässt sich kein Mandat anlegen.
 
@@ -34,6 +34,22 @@ Danach entsteht je Posten eine Zahlung „Lastschrift“ mit dem Ausführungstag
 ## Von der Bank zurückgewiesen {#zurueckweisen}
 
 Hat die Bank die Datei abgelehnt oder den Einzug nicht ausgeführt, prüfe zuerst den Kontoauszug: Es darf nichts abgebucht sein. Dann wählst du **Von der Bank zurückgewiesen**, setzt das Häkchen **Kontoauszug geprüft: nichts abgebucht** und bestätigst mit **Zurückweisen**. Es entsteht keine Zahlung, die Posten sind wieder offen und kommen in den nächsten Einzug. Das ist endgültig.
+
+## Rücklastschrift {#ruecklastschrift}
+
+Kommt eine Lastschrift eines gebuchten Einzugs zurück, wählst du auf der Seite des Einzugs an ihrer Zeile **Rücklastschrift erfassen**. Trage den Tag laut Kontoauszug ein (vom Ausführungstag bis heute, höchstens 13 Monate danach) und den **Grund**, den die Bank nennt. Je Posten entsteht eine Zahlung „Rücklastschrift“, die Posten sind wieder offen, und die Zeile zeigt „Zurückgebucht am …“ mit dem Grund.
+
+- **AM04** (Konto nicht gedeckt), **MS02** (Widerspruch), **SL01** (Sperre bei der Bank): Wiedereinzug möglich, siehe [unten](#wiedereinzug).
+- **AC06** (Konto gesperrt), **MD06** (Erstattung auf Wunsch), **anderer Grund**: kein Wiedereinzug; kläre die Zahlung mit dem Mitglied.
+- **MD01** (kein gültiges Mandat), **AC04** (Konto erloschen): Das Mandat wird ungültig und endet; weitere Lastschriften brauchen ein neues Mandat.
+
+Die **Bankgebühr** ist freiwillig. Trage nur ein, was die Bank dem Verein laut Kontoauszug tatsächlich belastet hat (0,01 € bis 50,00 €), und setze das Häkchen **Gebühr laut Kontoauszug, keine Pauschale**; eine Pauschale ist nur erlaubt, wenn Satzung oder Beitragsordnung sie vorsehen. Bei MD01 gibt es keine Gebühr. Zahlt das Mandat für mehrere Mitglieder, wählst du, wer sie trägt. Die Gebühr steht als eigener Posten „Bankgebühr Rücklastschrift“ in der Sollliste und wird nie per Lastschrift eingezogen.
+
+## Wiedereinzug und Vorabankündigung {#wiedereinzug}
+
+Zurückgebuchte Posten zieht der nächste Einzug nicht von selbst ein. Die Vorschau zeigt sie unter **Zurückgebuchte Posten wieder einziehen**; nur was du anhakst, kommt in den Einzug, und Zahl und Summe passen sich an. Hat sich die Auswahl inzwischen geändert, lädt die Vorschau neu, und du hakst noch einmal an.
+
+Fehlt einem Mandat die passende **Vorabankündigung** (keine, anderer Tag oder Betrag, älter als die Änderung der IBAN oder zu spät), nennt die Vorschau das mit einem Link zum Mandat. Das sperrt das Anlegen nicht; kündige die Lastschrift dem Kontoinhaber aber vorher an.
 
 ## Nach einer Wiederherstellung {#wiederherstellung}
 

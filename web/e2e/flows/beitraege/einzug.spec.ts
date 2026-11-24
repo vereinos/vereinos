@@ -23,7 +23,8 @@ import {
 // of the flows guthaben and zahlung), then takes its turn (collectTurn): confirms the
 // restore marker of scripts/browsercheck if it still locks (only the
 // first turn finds it), gives its member of the first four a mandate,
-// previews the earliest day with that mandate among the debits, creates
+// previews the earliest day with that mandate among the debits and a
+// note that its pre-notification is missing (which blocks nothing), creates
 // the collection, downloads the file, notes it as submitted and then as
 // rejected by the bank. Booking waits for the collection day, which lies
 // ahead here; vitest covers it.
@@ -66,6 +67,10 @@ test('Einzug', async ({ page, vos }, info) => {
     const preview = page.getByRole('region', { name: startsWith(t('collections.previewTitle', { day: '' })) });
     await expect(preview).toContainText(t('collections.debits'));
     await expect(preview).toContainText(`${reference} (`);
+    // The new mandate has no pre-notification yet: a note with a link to it, which blocks nothing.
+    await expect(preview.getByRole('heading', { level: 3, name: t('collect.prenoticeTitle') })).toBeVisible();
+    await expect(preview).toContainText(t('collect.prenoticeText'));
+    await expect(preview.getByRole('link', { name: reference, exact: true })).toHaveAttribute('href', /^\/mandate\?id=/);
     const box = preview.getByRole('checkbox', { name: t('collections.creditorChecked') });
     if ((await box.count()) > 0) {
       await expect(preview.getByRole('button', { name: t('collections.create'), exact: true })).toBeDisabled();

@@ -275,8 +275,8 @@ describe('closing a submitted run', () => {
     await click(button(app.container, BOOK));
     const text = plain(dialog(app.container).textContent ?? '');
     expect(text).toContain('Hat die Bank den Einzug zum 26.11.2026 (1 Lastschrift, 240,00 €) abgebucht?');
-    expect(text).toContain('je Posten eine Zahlung „Lastschrift“');
-    expect(text).toContain('Zurückweisen lässt sich der Einzug danach nicht mehr.');
+    expect(text).toContain('Folgen: Je Posten entsteht eine Zahlung „Lastschrift“.');
+    expect(text).toContain('Zurückweisen geht danach nicht mehr.');
     expect(dialog(app.container).querySelector('a[target="_blank"]')?.getAttribute('href')).toBe('https://verein.example/hilfe/beitraege-einzug#buchen');
     await click(button(dialog(app.container), 'Abbrechen'));
     expect(server.callsTo('POST', /state/)).toHaveLength(0);
@@ -332,8 +332,8 @@ describe('closing a submitted run', () => {
     await click(button(app.container, REJECT));
     const d = dialog(app.container);
     const text = plain(d.textContent ?? '');
-    expect(text).toContain('Die Bank hat den Einzug zum 26.11.2026 (1 Lastschrift, 240,00 €) nicht ausgeführt?');
-    expect(text).toContain('Dann entsteht keine Zahlung, und die Posten sind wieder offen');
+    expect(text).toContain('Hat die Bank den Einzug zum 26.11.2026 (1 Lastschrift, 240,00 €) nicht ausgeführt?');
+    expect(text).toContain('Folgen: Es entsteht keine Zahlung. Die Posten sind wieder offen');
     expect(text).toContain('Das lässt sich nicht rückgängig machen.');
     expect(d.querySelector('a[target="_blank"]')?.getAttribute('href')).toBe('https://verein.example/hilfe/beitraege-einzug#zurueckweisen');
     const box = d.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
@@ -483,5 +483,432 @@ describe('restore lock', () => {
     await click(button(dialog(app.container), 'Herunterladen'));
     await until(() => statusText(app.container).includes('Sieh dir das Banner oben an.'));
     expect(server.callsTo('POST', /file/)).toHaveLength(1);
+  });
+});
+
+describe('return of a booked item', () => {
+  const OPEN = 'Rücklastschrift erfassen für TSV-1';
+  const FEE_HINT =
+    'Nur die Gebühr eintragen, die die Bank dem Verein für diese Rücklastschrift tatsächlich belastet hat (laut Kontoauszug). Eine Pauschale oder Bearbeitungsgebühr darf nur verlangt werden, wenn Satzung oder Beitragsordnung sie vorsehen.';
+  const FEE_ACTUAL = 'Gebühr laut Kontoauszug, keine Pauschale';
+
+  /** coll-1 booked on 26.11.2026, today 03.12.2026; TSV-2 came back already. */
+  function booked(): FakeServer {
+    const server = collector();
+    const c = server.collections[0]!;
+    c.state = 'BOOKED';
+    c.booked_cents = 24000;
+    c.items!.push({ id: 'item-2', mandate_reference: 'TSV-2', iban: '••••4000', amount_cents: 1000, returned: { returned_on: '2026-11-30', reason: 'MS02' } });
+    server.today = '2026-12-03';
+    return server;
+  }
+
+  async function openReturn(server: FakeServer, language: 'de' | 'en' = 'de') {
+    const app = await renderApp({ path: '/collection?id=coll-1', language });
+    const name = language === 'de' ? OPEN : 'Record return for TSV-1';
+    await until(() => !!queryButton(app.container, name));
+    await click(button(app.container, name));
+    void server;
+    return { app, d: dialog(app.container) };
+  }
+
+  const returns = (server: FakeServer) => server.callsTo('POST', /\/return$/);
+
+  it('offers the step only at items not returned; a returned one names day, code and short text', async () => {
+    booked();
+    const app = await renderApp({ path: '/collection?id=coll-1' });
+    await until(() => !!queryButton(app.container, OPEN));
+    expect(queryButton(app.container, 'Rücklastschrift erfassen für TSV-2')).toBeUndefined();
+    expect(plain(app.text())).toContain('Zurückgebucht am 30.11.2026 (MS02 – Widerspruch des Zahlers)');
+    expect(app.text()).toContain('Kam eine Lastschrift zurück, erfasse das unten an ihrer Zeile');
+  });
+
+  for (const state of ['CREATED', 'SUBMITTED', 'REJECTED', 'DISCARDED'] as const) {
+    it(`offers no return for a run in ${state}`, async () => {
+      const server = booked();
+      server.collections[0]!.state = state;
+      const app = await renderApp({ path: '/collection?id=coll-1' });
+      await until(() => app.text().includes('9f86d081884c'));
+      expect(queryButton(app.container, OPEN)).toBeUndefined();
+    });
+  }
+
+  it('sends day and code once, without a fee, then the line shows the return; "Abbrechen" sends nothing', async () => {
+    const server = booked();
+    const { app, d } = await openReturn(server);
+    expect(document.activeElement).toBe(field(d, 'Tag der Rücklastschrift'));
+    expect(field(d, 'Tag der Rücklastschrift').value).toBe('2026-12-03');
+    await click(button(d, 'Abbrechen'));
+    expect(app.container.querySelector('dialog[open]')).toBeNull();
+    expect(returns(server)).toHaveLength(0);
+
+    await click(button(app.container, OPEN));
+    const d2 = dialog(app.container);
+    await type(field<HTMLSelectElement>(d2, 'Grund laut Bank'), 'AM04');
+    expect(d2.textContent).toContain('Beim nächsten Einzug kannst du die Posten anhaken');
+    const yes = button(d2, 'Buchen');
+    await act(async () => {
+      yes.click();
+      yes.click();
+    });
+    await until(() => statusText(app.container).includes('Die Rücklastschrift ist gebucht'));
+    expect(returns(server).map((c) => [c.path, c.body])).toEqual([['/api/collection-items/item-1/return', { returned_on: '2026-12-03', reason: 'AM04' }]]);
+    await until(() => plain(app.text()).includes('Zurückgebucht am 03.12.2026 (AM04 – Konto nicht gedeckt)'));
+    expect(queryButton(app.container, OPEN)).toBeUndefined();
+  });
+
+  it('refuses a day before the collection day or after today at the field', async () => {
+    const server = booked();
+    const { d } = await openReturn(server);
+    await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), 'AC06');
+    for (const day of ['2026-11-25', '2026-12-04']) {
+      await type(field(d, 'Tag der Rücklastschrift'), day);
+      await click(button(d, 'Buchen'));
+      expect(field(d, 'Tag der Rücklastschrift').getAttribute('aria-invalid')).toBe('true');
+      expect(plain(d.textContent ?? '')).toContain('Wähle einen Tag vom 26.11.2026 bis 03.12.2026.');
+    }
+    expect(returns(server)).toHaveLength(0);
+  });
+
+  it('needs a reason', async () => {
+    const server = booked();
+    const { d } = await openReturn(server);
+    await click(button(d, 'Buchen'));
+    expect(field<HTMLSelectElement>(d, 'Grund laut Bank').getAttribute('aria-invalid')).toBe('true');
+    expect(returns(server)).toHaveLength(0);
+  });
+
+  for (const code of ['MD01', 'AC04'] as const) {
+    it(`${code} warns that the mandate becomes invalid, with symbol and text`, async () => {
+      const server = booked();
+      const { d } = await openReturn(server);
+      await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), code);
+      const note = d.querySelector('[role="note"]');
+      expect(note?.textContent).toContain('Mandat wird ungültig');
+      expect(note?.querySelector('svg')).not.toBeNull();
+      expect(!!d.querySelector('fieldset')).toBe(code === 'AC04');
+    });
+  }
+
+  it('MD01 hides the fee, says why and never sends fee_cents', async () => {
+    const server = booked();
+    const { app, d } = await openReturn(server);
+    await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), 'MD06');
+    await type(field(d, 'Gebühr der Bank'), '3,50');
+    await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), 'MD01');
+    expect(() => field(d, 'Gebühr der Bank')).toThrow();
+    expect(d.textContent).toContain('Bei MD01 (kein gültiges Mandat) liegt der Fehler beim Verein');
+    await click(button(d, 'Buchen'));
+    await until(() => statusText(app.container).includes('Die Rücklastschrift ist gebucht'));
+    expect(returns(server).map((c) => c.body)).toEqual([{ returned_on: '2026-12-03', reason: 'MD01' }]);
+  });
+
+  for (const [language, hint, actual] of [
+    ['de', FEE_HINT, FEE_ACTUAL],
+    [
+      'en',
+      'Only enter the fee the bank actually charged the club for this return (as shown on the bank statement). A flat or handling fee may only be charged if the statutes or fee regulations provide for it.',
+      'Fee as on the bank statement, not a flat rate',
+    ],
+  ] as const) {
+    it(`shows the fee hint and the box of R8 word for word (${language})`, async () => {
+      const server = booked();
+      const { d } = await openReturn(server, language);
+      await type(field<HTMLSelectElement>(d, language === 'de' ? 'Grund laut Bank' : 'Reason given by the bank'), 'MD06');
+      expect(d.textContent).toContain(hint);
+      expect(d.querySelector('input[type="checkbox"]')?.closest('label')?.textContent).toBe(actual);
+    });
+  }
+
+  it('with an amount the box is needed, a payer of two must be chosen; then fee_cents, fee_actual and fee_member go out', async () => {
+    const server = booked();
+    const { app, d } = await openReturn(server);
+    await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), 'MD06');
+    await type(field(d, 'Gebühr der Bank'), '3,50');
+    const send = () => button(d, 'Buchen');
+    expect(send().hasAttribute('disabled')).toBe(true);
+    const reason = document.getElementById(send().getAttribute('aria-describedby') ?? '');
+    expect(reason?.textContent).toContain('Setze das Häkchen „Gebühr laut Kontoauszug, keine Pauschale“');
+    await click(field(d, FEE_ACTUAL));
+    expect(send().hasAttribute('disabled')).toBe(true);
+    expect(document.getElementById(send().getAttribute('aria-describedby') ?? '')?.textContent).toBe('Wähle, wer die Gebühr trägt.');
+    expect(d.querySelectorAll('input[type="radio"]')).toHaveLength(2);
+    await click(field(d, 'Bernd Birke'));
+    expect(send().hasAttribute('disabled')).toBe(false);
+
+    await type(field(d, 'Gebühr der Bank'), '50,01');
+    await click(send());
+    expect(field(d, 'Gebühr der Bank').getAttribute('aria-invalid')).toBe('true');
+    expect(plain(d.textContent ?? '')).toContain('Gib einen Betrag von 0,01 € bis 50,00 € ein');
+    expect(returns(server)).toHaveLength(0);
+
+    await type(field(d, 'Gebühr der Bank'), '3,50');
+    await click(send());
+    await until(() => statusText(app.container).includes('Die Bankgebühr steht als eigener Posten'));
+    expect(returns(server).map((c) => c.body)).toEqual([{ returned_on: '2026-12-03', reason: 'MD06', fee_cents: 350, fee_actual: true, fee_member: 'm-bernd' }]);
+  });
+
+  it('with one payer asks nobody and charges that payer', async () => {
+    const server = booked();
+    server.mandates[0]!.payers = ['m-anna'];
+    const { app, d } = await openReturn(server);
+    await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), 'AM04');
+    await type(field(d, 'Gebühr der Bank'), '4');
+    await click(field(d, FEE_ACTUAL));
+    await until(() => (d.textContent ?? '').includes('Die Gebühr trägt Anna Ahorn.'));
+    expect(d.querySelectorAll('input[type="radio"], select:not(:first-of-type)')).toHaveLength(0);
+    await click(button(d, 'Buchen'));
+    await until(() => returns(server).length === 1);
+    expect(returns(server)[0]!.body).toEqual({ returned_on: '2026-12-03', reason: 'AM04', fee_cents: 400, fee_actual: true, fee_member: 'm-anna' });
+    await until(() => statusText(app.container).includes('Die Rücklastschrift ist gebucht'));
+  });
+
+  it('a mandate without payers picks the member from the register', async () => {
+    const server = booked();
+    server.mandates[0]!.payers = [];
+    const { d } = await openReturn(server);
+    await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), 'AM04');
+    await type(field(d, 'Gebühr der Bank'), '4');
+    await click(field(d, FEE_ACTUAL));
+    await until(() => (d.textContent ?? '').includes('Das Mandat hat keine Zahler mehr.'));
+    expect(button(d, 'Buchen').hasAttribute('disabled')).toBe(true);
+    await type(field<HTMLSelectElement>(d, 'Mitglied, das die Gebühr trägt'), 'm-clara');
+    await click(button(d, 'Buchen'));
+    await until(() => returns(server).length === 1);
+    expect(returns(server)[0]!.body).toMatchObject({ fee_member: 'm-clara' });
+  });
+
+  it('400 invalid with a fee names the member', async () => {
+    const server = booked();
+    server.itemMembers.set('item-1', ['m-anna']);
+    const { d } = await openReturn(server);
+    await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), 'AM04');
+    await type(field(d, 'Gebühr der Bank'), '4');
+    await click(field(d, FEE_ACTUAL));
+    await click(field(d, 'Bernd Birke'));
+    await click(button(d, 'Buchen'));
+    await until(() => (d.textContent ?? '').includes('Dieses Mitglied hatte keinen Posten in dieser Lastschrift.'));
+  });
+
+  for (const [code, want] of [
+    ['already_returned', 'schon eine Rücklastschrift gebucht'],
+    ['return_too_late', 'mehr als 13 Monate nach dem Ausführungstag'],
+    ['collection_not_booked', 'nur bei einem gebuchten Einzug'],
+  ] as const) {
+    it(`409 ${code} has its own text, reloads the run and keeps the dialog open`, async () => {
+      const server = booked();
+      const { app, d } = await openReturn(server);
+      server.failNext('POST', /\/return$/, 409, code);
+      const loads = server.callsTo('GET', '/api/collections/coll-1').length;
+      await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), 'AC06');
+      await click(button(d, 'Buchen'));
+      await until(() => (d.textContent ?? '').includes(want));
+      await until(() => server.callsTo('GET', '/api/collections/coll-1').length > loads);
+      expect(app.container.querySelector('dialog[open]')).toBe(d);
+    });
+  }
+
+  for (const [code, want] of [
+    ['fee_not_confirmed', 'bevor du eine Bankgebühr buchst'],
+    ['fee_not_allowed', 'ist keine Bankgebühr erlaubt'],
+  ] as const) {
+    it(`400 ${code} has its own text`, async () => {
+      const server = booked();
+      const { d } = await openReturn(server);
+      server.failNext('POST', /\/return$/, 400, code);
+      await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), 'AC06');
+      await click(button(d, 'Buchen'));
+      await until(() => (d.textContent ?? '').includes(want));
+    });
+  }
+});
+
+describe('offline dialogs', () => {
+  afterEach(() => {
+    Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+  });
+
+  async function offline() {
+    await act(async () => {
+      Object.defineProperty(navigator, 'onLine', { value: false, configurable: true });
+      window.dispatchEvent(new Event('offline'));
+    });
+  }
+
+  it('the rejection says "Du bist offline" at its locked button', async () => {
+    const server = collector();
+    server.collections[0]!.state = 'SUBMITTED';
+    const app = await renderApp({ path: '/collection?id=coll-1' });
+    await until(() => !!queryButton(app.container, 'Von der Bank zurückgewiesen'));
+    await click(button(app.container, 'Von der Bank zurückgewiesen'));
+    await click(dialog(app.container).querySelector('input[type="checkbox"]'));
+    await offline();
+    const yes = button(dialog(app.container), 'Zurückweisen');
+    expect(yes.hasAttribute('disabled')).toBe(true);
+    expect(document.getElementById(yes.getAttribute('aria-describedby') ?? '')?.textContent).toContain('Du bist offline');
+  });
+
+  it('the return says "Du bist offline" at its locked button', async () => {
+    const server = collector();
+    server.collections[0]!.state = 'BOOKED';
+    server.today = '2026-12-03';
+    const app = await renderApp({ path: '/collection?id=coll-1' });
+    await until(() => !!queryButton(app.container, 'Rücklastschrift erfassen für TSV-1'));
+    await click(button(app.container, 'Rücklastschrift erfassen für TSV-1'));
+    await offline();
+    const yes = button(dialog(app.container), 'Buchen');
+    expect(yes.hasAttribute('disabled')).toBe(true);
+    expect(document.getElementById(yes.getAttribute('aria-describedby') ?? '')?.textContent).toContain('Du bist offline');
+  });
+});
+
+describe('details of B5-ii', () => {
+  it('without the day of today there is no "Ab <Tag> möglich"', async () => {
+    const server = collector();
+    server.collections[0]!.state = 'SUBMITTED';
+    server.today = '';
+    const app = await renderApp({ path: '/collection?id=coll-1' });
+    await until(() => !!queryButton(app.container, 'Als gebucht vermerken'));
+    expect(app.text()).not.toContain('möglich');
+  });
+
+  it('while a restore is unconfirmed both buttons are described by the hint', async () => {
+    const server = collector();
+    server.collections[0]!.state = 'SUBMITTED';
+    server.today = '2026-11-26';
+    server.settings.restore = { restored_at: RESTORED, acknowledged_at: null, locked: true };
+    const app = await renderApp({ path: '/collection?id=coll-1' });
+    await until(() => app.text().includes('Buchen und Zurückweisen ruhen'));
+    for (const name of ['Als gebucht vermerken', 'Von der Bank zurückgewiesen']) {
+      const ids = (button(app.container, name).getAttribute('aria-describedby') ?? '').split(' ');
+      expect(ids.map((id) => document.getElementById(id)?.textContent), name).toContain('Buchen und Zurückweisen ruhen, bis die Wiederherstellung im Banner oben bestätigt ist.');
+    }
+  });
+
+  for (const [state, hint] of [
+    ['REJECTED', 'Die Bank hat diesen Einzug zurückgewiesen.'],
+    ['BOOKED', 'Der gebuchte Betrag weicht von der Summe ab.'],
+  ] as const) {
+    it(`the hint of ${state} stands right under the state`, async () => {
+      const server = collector();
+      server.collections[0]!.state = state;
+      server.collections[0]!.booked_cents = 100;
+      const app = await renderApp({ path: '/collection?id=coll-1' });
+      await until(() => app.text().includes(hint));
+      const stateList = app.container.querySelector('section dl')!;
+      expect(stateList.textContent).toContain('Zustand');
+      expect(stateList.nextElementSibling?.textContent).toContain(hint);
+    });
+  }
+});
+
+describe('new collection with returns and pre-notifications', () => {
+  function withReturns(): FakeServer {
+    const server = collector();
+    server.collectionPreview!.recollect = [{ id: 'item-7', mandate_reference: 'TSV-7', amount_cents: 5000, reason: 'AM04', returned_on: '2026-11-20' }];
+    server.collectionPreview!.prenotice_warnings = [];
+    return server;
+  }
+  const box = (root: ParentNode) => {
+    const label = [...root.querySelectorAll('label')].find((l) => plain(l.textContent ?? '') === 'TSV-7, 50,00 €, AM04 – Konto nicht gedeckt, zurück am 20.11.2026');
+    if (!label) throw new Error('no box of TSV-7');
+    return label.querySelector('input')!;
+  };
+
+  it('without a tick nothing is recollected: no recollect= and no recollect_item_ids', async () => {
+    const server = withReturns();
+    const app = await renderApp({ path: '/collections/new' });
+    await until(() => app.text().includes('Zurückgebuchte Posten wieder einziehen'));
+    expect(box(app.container).checked).toBe(false);
+    await click(button(app.container, 'Einzug anlegen …'));
+    await click(button(dialog(app.container), 'Anlegen'));
+    await until(() => app.path().startsWith('/collection?id='));
+    expect(server.calls.filter((c) => c.path.includes('recollect'))).toEqual([]);
+    expect(server.callsTo('POST', '/api/collections').map((c) => c.body)).toEqual([{ collection_date: '2026-11-26' }]);
+  });
+
+  it('a tick loads the preview with recollect=<id>, count and sum follow, and creating sends exactly that id', async () => {
+    const server = withReturns();
+    const app = await renderApp({ path: '/collections/new' });
+    await until(() => app.text().includes('Zurückgebuchte Posten wieder einziehen'));
+    await click(box(app.container));
+    await until(() => plain(app.text()).includes('Lastschriften2Summe290,00 €'));
+    expect(server.callsTo('GET', '/api/collections/preview?recollect=item-7')).toHaveLength(1);
+    expect(box(app.container).checked).toBe(true);
+    await click(button(app.container, 'Einzug anlegen …'));
+    expect(plain(dialog(app.container).textContent ?? '')).toContain('2 Lastschriften, 290,00 €');
+    await click(button(dialog(app.container), 'Anlegen'));
+    await until(() => app.path().startsWith('/collection?id='));
+    expect(server.callsTo('POST', '/api/collections').map((c) => c.body)).toEqual([{ collection_date: '2026-11-26', recollect_item_ids: ['item-7'] }]);
+  });
+
+  it('409 recollect_invalid loads anew without ticks and says the selection changed', async () => {
+    const server = withReturns();
+    const app = await renderApp({ path: '/collections/new' });
+    await until(() => app.text().includes('Zurückgebuchte Posten wieder einziehen'));
+    await click(box(app.container));
+    await until(() => plain(app.text()).includes('Summe290,00 €'));
+    server.failNext('POST', /^\/api\/collections$/, 409, 'recollect_invalid');
+    await click(button(app.container, 'Einzug anlegen …'));
+    await click(button(dialog(app.container), 'Anlegen'));
+    await until(() => statusText(app.container).includes('Auswahl hat sich geändert'));
+    await until(() => plain(app.text()).includes('Summe240,00 €'));
+    expect(box(app.container).checked).toBe(false);
+  });
+
+  it('a preview that refuses the ticks clears them and says so', async () => {
+    const server = withReturns();
+    const app = await renderApp({ path: '/collections/new' });
+    await until(() => app.text().includes('Zurückgebuchte Posten wieder einziehen'));
+    server.failNext('GET', /recollect=item-7/, 409, 'recollect_invalid');
+    await click(box(app.container));
+    await until(() => statusText(app.container).includes('Auswahl hat sich geändert'));
+    await until(() => !!queryButton(app.container, 'Einzug anlegen …'));
+    expect(box(app.container).checked).toBe(false);
+  });
+
+  it('names every reason of a missing pre-notification with a link to the mandate; creating stays possible', async () => {
+    const server = withReturns();
+    const reasons = ['missing', 'date', 'amount', 'iban_changed', 'too_late'] as const;
+    server.collectionPreview!.prenotice_warnings = reasons.map((reason, i) => ({ mandate_id: `mandate-${i + 10}`, mandate_reference: `TSV-${i + 10}`, reason }));
+    const app = await renderApp({ path: '/collections/new' });
+    await until(() => app.text().includes('Vorabankündigung prüfen'));
+    const text = plain(app.text());
+    expect(text).toContain('Diese Hinweise sperren das Anlegen nicht.');
+    for (const [i, want] of [
+      'Keine Vorabankündigung.',
+      'Keine Vorabankündigung für diesen Ausführungstag.',
+      'Die Vorabankündigung nennt einen anderen Betrag.',
+      'Die Vorabankündigung ist älter als die Änderung der IBAN.',
+      'Die Vorabankündigung kam später als die Frist aus der Einrichtung erlaubt.',
+    ].entries()) {
+      const link = app.container.querySelector(`a[href="/mandate?id=mandate-${i + 10}"]`);
+      expect(link?.textContent).toBe(`TSV-${i + 10}`);
+      expect(link?.closest('li')?.textContent).toContain(want);
+      expect(link?.closest('li')?.querySelector('svg')).not.toBeNull();
+    }
+    expect(button(app.container, 'Einzug anlegen …').hasAttribute('disabled')).toBe(false);
+  });
+
+  it('without warnings or returns both sections are missing', async () => {
+    collector();
+    const app = await renderApp({ path: '/collections/new' });
+    await until(() => app.text().includes('Vorschau für den 26.11.2026'));
+    expect(app.text()).not.toContain('Vorabankündigung prüfen');
+    expect(app.text()).not.toContain('Zurückgebuchte Posten');
+  });
+
+  it('names the skip reasons of returns and the bank fee as such', async () => {
+    const server = collector();
+    server.collectionPreview!.skipped = [
+      { charge_id: 'c-1', member: 'm-anna', fee_type_id: 'ft-erw', period: '2026', open_cents: 12000, reason: 'returned' },
+      { charge_id: 'c-2', member: 'm-anna', fee_type_id: 'rf:item-1', period: '2026', open_cents: 350, reason: 'return_fee' },
+    ];
+    const app = await renderApp({ path: '/collections/new' });
+    await until(() => app.text().includes('Übersprungen'));
+    const text = plain(app.text());
+    expect(text).toContain('Die letzte Lastschrift kam zurück.');
+    expect(text).toContain('Anna Ahorn, Bankgebühr Rücklastschrift 2026: 3,50 € offen');
+    expect(text).toContain('Bankgebühr einer Rücklastschrift: Sie wird nie per Lastschrift eingezogen.');
   });
 });
