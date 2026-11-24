@@ -295,6 +295,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Beiträge B3b-2 Vorabankündigung/Kassenprüfung – cc28ec99 – Nutzerdaten (prenotices LIST, je Tag jüngste Zeile ersetzt ältere), Zugang (Liste mit beitraege.einziehen, Kassenprüfung mit .lesen), R2 freigegeben 2026-11-24, beitraege 2026.11.12
 - [ ] Beiträge B5-ii Oberfläche Buchen/Zurückweisen – 91d0a77f – Zugang (Knöpfe nur mit beitraege.einziehen, Server entscheidet), beitraege 2026.11.13; VM: Lauf zurückweisen, Buchen ab Ausführungstag
 - [ ] Beiträge B3b-1 Rücklastschrift/Wiedereinzug – 98a20bef – Modul-Migration 0008 (payments_return_once, Trigger return_reason), Bezahlung (RETURN-Gegenbuchung, Bankgebühr als Sollposten rf:, MD01/AC04 → Mandat INVALID), Zugang (beitraege.einziehen), R8 freigegeben 2026-11-24 (keine Gebühr bei MD01), beitraege 2026.11.14
+- [ ] Beiträge B5-iii Oberfläche Rücklastschrift/Wiedereinzug – 8fde27fa – Bezahlung (Rücklastschrift-Dialog, Gebühr nach R8), Zugang (nur mit beitraege.einziehen), beitraege 2026.11.15; VM: Rücklastschrift erst nach gebuchtem Lauf testbar
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -838,8 +839,11 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [x] Beiträge B5-i: Oberfläche Mandate (anlegen, ändern, widerrufen, Formular und Kontoinhaber-Auskunft drucken, Gläubiger) und Einzugslauf (Vorschau, Gläubiger-Bestätigung, Anlegen, Download, eingereicht/verworfen, Restore-Bestätigung) – nach B2b, B3a-1 (≤ 12 AK) (job beitraege-b5-i-mandate-ui-07e8)
 - [ ] Kleinkram B5-i (niedrig): Hilfeseite beitraege.md (85/90 Zeilen) mit B5-ii teilen (Mandate/Einzug eigene Seite); Spalte „Unterschrift“ erst ab 1024 px; setup_missing nennt Ansprechperson/Link; booked_cents anzeigen (mit B5-ii); Seitenumbruch der Druckseiten im echten Druck prüfen
 - [x] Beiträge B5-ii: Oberfläche Buchen/Zurückweisen von Läufen (Pflicht-Häkchen Kontoauszug, Restore-Sperre), booked_cents anzeigen, Hilfeseite beitraege.md teilen (Mandate/Einzug eigene Seite) – nach B3a-2 (≤ 12 AK) (job beitraege-b5-ii-buchen-ui-abf4)
-- [ ] Kleinkram B5-ii (niedrig): „Ab <Tag> möglich“ nur wenn /api/me geladen; Sperrgrund per aria-describedby an gesperrten Knöpfen; Zurückweisen offline mit Hinweis statt stumm gesperrt; doppelter Satz in beitraege-einzug.md; Dialogtexte straffen; Hinweise REJECTED/BOOKED sichtbarer; doppelte Absicherung im Dialog; Importreihenfolge mandates.tsx
-- [ ] Beiträge B5-iii: Oberfläche Rücklastschrift, Wiedereinzug-Häkchen, Vorabankündigungs-Liste und Kassenprüfung – nach B3b-1, B3b-2 (≤ 12 AK)
+- [x] Kleinkram B5-ii (niedrig): „Ab <Tag> möglich“ nur wenn /api/me geladen; Sperrgrund per aria-describedby an gesperrten Knöpfen; Zurückweisen offline mit Hinweis statt stumm gesperrt; doppelter Satz in beitraege-einzug.md; Dialogtexte straffen; Hinweise REJECTED/BOOKED sichtbarer; doppelte Absicherung im Dialog; Importreihenfolge mandates.tsx (job beitraege-b5-iii-ruecklastschrift-ui-a104)
+- [x] Beiträge B5-iii: Oberfläche Rücklastschrift, Wiedereinzug-Häkchen, Vorabankündigungs-Liste und Kassenprüfung – nach B3b-1, B3b-2 (≤ 12 AK) (job beitraege-b5-iii-ruecklastschrift-ui-a104)
+- [ ] Kleinkram B5-iii (niedrig): Rücklastschrift-Dialog nennt Unumkehrbarkeit; lange Grundcode-Optionen bei 360 px; Lade-/Fehlerhinweis wenn /api/mandates im Dialog fehlt; Kontext für 400 invalid vom Server (Feld) statt geraten; Wiedereinzug-Häkchen beim Tageswechsel zurücksetzen; Fehler zu Tag/Gebühr schon am Feld; sr-only-Präfix bei Warnungen; Sperrgrund-Position im Dialog bei 360 px
+- [ ] Beiträge B5-iv: Oberfläche Vorabankündigungs-Liste (Druck/CSV, auch mit Wiedereinzug) und Kassenprüfung (Ansicht, CSV) – nach B5-iii (≤ 12 AK)
+- [ ] Kleinkram B5-iii (Backend, niedrig): Einzugsposten liefern ihre Mitglieder (members) für die Gebühren-Auswahl statt Zahler des Mandats
 - [ ] Beiträge B6: Abrechnung je Abteilung (Soll/Ist/offen, CSV), DATEV optional nach Muster Imkerei 3e-iii – nach B3b (≤ 12 AK)
 - [ ] Beiträge B7: Vorabankündigung und Erinnerung per E-Mail – nach B3b, K4, K5; R9 (≤ 12 AK)
 - [ ] Beiträge B8: Zahlungsabgleich aus CAMT.053 und Bank-CSV (Vorschlag, Bestätigung durch Mensch) – nach B3b (≤ 12 AK)
