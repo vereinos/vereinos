@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/fakecore"
+	"codeberg.org/oerm/vereinos/sdk/vosconform"
 )
 
 // TestAddresses: 250 members are three requests of at most 100, each
@@ -109,5 +112,43 @@ func TestAddressesTooLarge(t *testing.T) {
 	c := New(Config{CoreURL: srv.URL, Client: &http.Client{Timeout: time.Second}})
 	if _, err := c.Addresses(context.Background(), []string{pseudo("a")}); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
+	}
+}
+
+// TestAddressesConform: the answer of the fake core, with ok and
+// unavailable, fits vos-address.v1, and so does what Addresses accepts.
+func TestAddressesConform(t *testing.T) {
+	_, core, _ := newClient(t)
+	de := "DE"
+	core.SetAddress(pseudo("a"), &fakecore.Address{Street: "Lindenallee 7", PostalCode: "09112", City: "Chemnitz", Country: &de})
+	core.SetAddress(pseudo("c"), &fakecore.Address{Street: "Weg 1", PostalCode: "09111", City: "Chemnitz"})
+	body := `{"members":["` + pseudo("a") + `","` + pseudo("b") + `","` + pseudo("c") + `"]}`
+	req, err := http.NewRequest(http.MethodPost, core.URL()+addressesPath, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.SetBasicAuth("spenden", "secret")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(resp.Body)
+	if err != nil || resp.StatusCode != http.StatusOK {
+		t.Fatalf("%d %v", resp.StatusCode, err)
+	}
+	if err := vosconform.Validate("vos-address.v1", raw); err != nil {
+		t.Fatalf("fake core answer: %v\n%s", err, raw)
+	}
+	found, err := decodeAddresses(raw, []string{pseudo("a"), pseudo("b"), pseudo("c")})
+	if err != nil || len(found) != 2 {
+		t.Fatalf("%v %v", found, err)
+	}
+	// An answer decodeAddresses refuses for an unknown field is refused by
+	// the contract too.
+	bad := `{"address_enabled":true,"extra":1,"addresses":[]}`
+	if vosconform.Validate("vos-address.v1", []byte(bad)) == nil {
+		t.Fatal("contract takes an unknown field")
 	}
 }
