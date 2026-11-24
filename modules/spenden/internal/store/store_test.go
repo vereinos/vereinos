@@ -1,0 +1,263 @@
+package store
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"codeberg.org/oerm/vereinos/modules/spenden/internal/datakey"
+)
+
+func key(t *testing.T, b byte) *datakey.Key {
+	t.Helper()
+	k, err := datakey.New(bytes.Repeat([]byte{b}, datakey.KeySize))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
+
+func open(t *testing.T, path string, opts Options) *Store {
+	t.Helper()
+	s, err := Open(context.Background(), path, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	return s
+}
+
+// schema returns the SQL of every table, index and trigger.
+func schema(t *testing.T, db *sql.DB) string {
+	t.Helper()
+	rows, err := db.Query(`SELECT type || ' ' || name || ' ' || coalesce(sql, '') FROM sqlite_schema ORDER BY type, name`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var b strings.Builder
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatal(err)
+		}
+		b.WriteString(line + "\n")
+	}
+	return b.String()
+}
+
+// TestSchema: an empty database gets the schema, a second start changes
+// nothing, every table is STRICT.
+func TestSchema(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "spenden.db")
+	s := open(t, path, Options{Key: key(t, 1)})
+	first := schema(t, s.db)
+	for _, want := range []string{"table settings", "table exemptions", "table audit", "trigger audit_immutable", "trigger audit_retained"} {
+		if !strings.Contains(first, want) {
+			t.Errorf("schema lacks %s", want)
+		}
+	}
+	rows, err := s.db.Query(`SELECT name, strict FROM pragma_table_list WHERE schema = 'main' AND name NOT LIKE 'sqlite_%'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for rows.Next() {
+		var name string
+		var strict int
+		if err := rows.Scan(&name, &strict); err != nil {
+			t.Fatal(err)
+		}
+		n++
+		if strict != 1 {
+			t.Errorf("table %s is not STRICT", name)
+		}
+	}
+	rows.Close()
+	if n != 4 {
+		t.Errorf("%d tables", n)
+	}
+	s.Close()
+	s2 := open(t, path, Options{Key: key(t, 1)})
+	if again := schema(t, s2.db); again != first {
+		t.Fatalf("second start changed the schema:\n%s\n%s", first, again)
+	}
+	var version int
+	if err := s2.db.QueryRow(`SELECT max(version) FROM schema_migrations`).Scan(&version); err != nil || version != 1 {
+		t.Fatalf("version %d %v", version, err)
+	}
+}
+
+func TestSchemaTooNew(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "spenden.db")
+	s := open(t, path, Options{})
+	if _, err := s.db.Exec(`INSERT INTO schema_migrations (version, name) VALUES (99, 'x')`); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if _, err := Open(context.Background(), path, Options{}); !errors.Is(err, ErrSchemaTooNew) {
+		t.Fatalf("%v", err)
+	}
+}
+
+// TestAuditRetained: UPDATE of a row fails, so does a DELETE before
+// AuditYears; the purge deletes older rows only.
+func TestAuditRetained(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "spenden.db"), Options{})
+	now := time.Now().UTC()
+	insert := func(id string, at time.Time) {
+		t.Helper()
+		if _, err := s.db.Exec(`INSERT INTO audit (id, at, sub, action, object_id) VALUES (?, ?, 'sub-x', 'SETTINGS_CHANGED', 'settings')`, id, formatTime(at)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert("young", now.AddDate(0, 0, -1))
+	insert("edge", now.AddDate(-2, 0, 2))
+	insert("old", now.AddDate(-2, 0, -2))
+	insert("older", now.AddDate(-5, 0, 0))
+	for _, q := range []string{
+		`UPDATE audit SET sub = NULL WHERE id = 'old'`,
+		`UPDATE audit SET detail = 'X' WHERE id = 'young'`,
+		`DELETE FROM audit WHERE id = 'young'`,
+		`DELETE FROM audit WHERE id = 'edge'`,
+	} {
+		if _, err := s.db.Exec(q); err == nil {
+			t.Errorf("%s: no error", q)
+		}
+	}
+	n, err := s.PurgeAudit(context.Background())
+	if err != nil || n != 2 {
+		t.Fatalf("purged %d %v", n, err)
+	}
+	var left int
+	if err := s.db.QueryRow(`SELECT count(*) FROM audit`).Scan(&left); err != nil || left != 2 {
+		t.Fatalf("left %d %v", left, err)
+	}
+	if n, err := s.PurgeAudit(context.Background()); err != nil || n != 0 {
+		t.Fatalf("second purge %d %v", n, err)
+	}
+}
+
+// TestKeyState: the state of the data key over starts (AK 4).
+func TestKeyState(t *testing.T) {
+	dir := t.TempDir()
+	bad := filepath.Join(dir, "bad")
+	if err := os.WriteFile(bad, []byte("short"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded := func(path string) *datakey.Key {
+		k, err := datakey.Load(path)
+		if err != nil && !errors.Is(err, datakey.ErrKey) {
+			t.Fatal(err)
+		}
+		return k
+	}
+	for _, tc := range []struct {
+		name   string
+		starts []*datakey.Key
+		want   KeyState
+		check  string // "" no check written, "1" the check of key 1
+	}{
+		{"no file", []*datakey.Key{loaded("")}, KeyUnavailable, ""},
+		{"ErrKey", []*datakey.Key{loaded(bad)}, KeyUnavailable, ""},
+		{"first start", []*datakey.Key{key(t, 1)}, KeyOK, "1"},
+		{"same key again", []*datakey.Key{key(t, 1), key(t, 1)}, KeyOK, "1"},
+		{"other key", []*datakey.Key{key(t, 1), key(t, 2)}, KeyChanged, "1"},
+		{"key gone", []*datakey.Key{key(t, 1), nil}, KeyUnavailable, "1"},
+		{"key comes later", []*datakey.Key{nil, key(t, 2)}, KeyOK, "2"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "spenden.db")
+			var s *Store
+			for _, k := range tc.starts {
+				if s != nil {
+					s.Close()
+				}
+				s = open(t, path, Options{Key: k})
+			}
+			if got := s.KeyState(); got != tc.want {
+				t.Fatalf("state %s, want %s", got, tc.want)
+			}
+			var check sql.NullString
+			err := s.db.QueryRow(`SELECT key_check FROM settings WHERE id = 1`).Scan(&check)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				t.Fatal(err)
+			}
+			want := ""
+			switch tc.check {
+			case "1":
+				want = key(t, 1).Check("spenden key check v1", "vereinos spenden key check v1")
+			case "2":
+				want = key(t, 2).Check("spenden key check v1", "vereinos spenden key check v1")
+			}
+			if check.String != want {
+				t.Fatalf("key_check %q, want %q", check.String, want)
+			}
+		})
+	}
+}
+
+// TestRestorePending: a marker newer than restore_ack, or unreadable, is
+// pending (AK 4).
+func TestRestorePending(t *testing.T) {
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "restored_at")
+	for _, tc := range []struct {
+		name    string
+		file    *string
+		ack     *string
+		pending bool
+	}{
+		{"no file configured", nil, nil, false},
+		{"empty", ptr(""), nil, false},
+		{"set, never confirmed", ptr("2026-10-01T03:00:00Z\n"), nil, true},
+		{"set, confirmed", ptr("2026-10-01T03:00:00Z"), ptr("2026-10-01T03:00:00Z"), false},
+		{"set, newer than confirmed", ptr("2026-10-02T03:00:00Z"), ptr("2026-10-01T03:00:00Z"), true},
+		{"unreadable", ptr("gestern"), ptr("2026-10-01T03:00:00Z"), true},
+		{"missing file", ptr("-"), nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := ""
+			if tc.file != nil {
+				path = marker
+				_ = os.Remove(marker)
+				if *tc.file != "-" {
+					if err := os.WriteFile(marker, []byte(*tc.file), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			s := open(t, filepath.Join(t.TempDir(), "spenden.db"), Options{RestoredAtFile: path, Key: key(t, 1)})
+			if tc.ack != nil {
+				if _, err := s.db.Exec(`UPDATE settings SET restore_ack = ? WHERE id = 1`, *tc.ack); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got, err := s.RestorePending(context.Background()); err != nil || got != tc.pending {
+				t.Fatalf("pending %v %v, want %v", got, err, tc.pending)
+			}
+		})
+	}
+}
+
+func ptr(s string) *string { return &s }
+
+func TestNoticeKey(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "spenden.db"), Options{})
+	ctx := context.Background()
+	if k, err := s.NoticeKey(ctx); err != nil || k != "" {
+		t.Fatalf("%q %v", k, err)
+	}
+	if err := s.SetNoticeKey(ctx, "spenden-exemption-expiring-2026-03-15"); err != nil {
+		t.Fatal(err)
+	}
+	if k, err := s.NoticeKey(ctx); err != nil || k != "spenden-exemption-expiring-2026-03-15" {
+		t.Fatalf("%q %v", k, err)
+	}
+}

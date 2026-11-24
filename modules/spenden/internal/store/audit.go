@@ -1,0 +1,110 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+
+	"codeberg.org/oerm/vereinos/modules/spenden/internal/retention"
+)
+
+// The actions of the audit log; later jobs add theirs here, the table
+// takes any [A-Z_]{1,32}.
+const (
+	// AuditExemptionChanged: a notice was entered (CREATED) or deleted
+	// (DELETED).
+	AuditExemptionChanged = "EXEMPTION_CHANGED"
+	// AuditSettingsChanged: the club data were saved for the first time
+	// (CREATED) or again (CHANGED).
+	AuditSettingsChanged = "SETTINGS_CHANGED"
+)
+
+// The details of the audit log.
+const (
+	detailCreated = "CREATED"
+	detailChanged = "CHANGED"
+	detailDeleted = "DELETED"
+)
+
+// settingsObject is the object_id of AuditSettingsChanged.
+const settingsObject = "settings"
+
+var auditActions = map[string]bool{AuditExemptionChanged: true, AuditSettingsChanged: true}
+
+// auditTrigger stops a DELETE of a row of the audit log younger than
+// retention.AuditYears by the clock of the database. SQLite's
+// '-2 years' from a 29 February is 1 March, as retention.AuditPurgeBefore.
+func auditTrigger() string {
+	return fmt.Sprintf(`CREATE TRIGGER audit_retained BEFORE DELETE ON audit
+WHEN date(OLD.at) >= date('now', '-%d years')
+BEGIN
+	SELECT RAISE(ABORT, 'audit is retained');
+END`, retention.AuditYears)
+}
+
+// ensureAuditTrigger writes auditTrigger unless it is there as it is: a
+// migration cannot read retention.AuditYears.
+func ensureAuditTrigger(ctx context.Context, db *sql.DB) error {
+	want := auditTrigger()
+	var have string
+	err := db.QueryRowContext(ctx, `SELECT sql FROM sqlite_schema WHERE type = 'trigger' AND name = 'audit_retained'`).Scan(&have)
+	if err == nil && have == want {
+		return nil
+	}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("store: audit trigger: %w", err)
+	}
+	return inTx(ctx, db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DROP TRIGGER IF EXISTS audit_retained`); err != nil {
+			return fmt.Errorf("store: audit trigger: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, want); err != nil {
+			return fmt.Errorf("store: audit trigger: %w", err)
+		}
+		return nil
+	})
+}
+
+// audit writes a row of the audit log in tx. If it fails, the caller's
+// transaction must fail with it.
+func (s *Store) audit(ctx context.Context, tx *sql.Tx, sub, action, objectID, detail string) error {
+	if !auditActions[action] {
+		return fmt.Errorf("store: unknown audit action %q", action)
+	}
+	var subject *string
+	if sub != "" {
+		subject = &sub
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO audit (id, at, sub, action, object_id, detail) VALUES (?, ?, ?, ?, ?, ?)`,
+		s.newID(), formatTime(s.now()), subject, action, objectID, detail)
+	if err != nil {
+		return fmt.Errorf("store: audit: %w", err)
+	}
+	return nil
+}
+
+// AuditEntry is a row of the audit log.
+type AuditEntry struct {
+	At       string  `json:"at"`
+	Action   string  `json:"action"`
+	ObjectID string  `json:"object_id"`
+	Detail   *string `json:"detail"`
+}
+
+// PurgeAudit deletes the rows of the audit log past
+// retention.AuditRetainUntil, by the earlier of the clock of the store
+// and that of the database (the trigger counts by the latter).
+func (s *Store) PurgeAudit(ctx context.Context) (int, error) {
+	before := retention.AuditPurgeBefore(s.Today()).Format(time.DateOnly)
+	res, err := s.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM audit WHERE date(at) < min(?, date('now', '-%d years'))`, retention.AuditYears), before)
+	if err != nil {
+		return 0, fmt.Errorf("store: purge audit: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("store: purge audit: %w", err)
+	}
+	return int(n), nil
+}
