@@ -356,10 +356,11 @@ func TestMandateForm(t *testing.T) {
 	if strings.Contains(ownBody, "Art. 14") || !strings.Contains(ownBody, "Vorname2 Nachname") || strings.Contains(ownBody, "Vorname0") {
 		t.Errorf("form of a member holder:\n%s", ownBody)
 	}
-	// One prenotice per printed due day, with its amount; one IBAN_SHOWN
-	// FORM per print.
+	// One prenotice per due day, with its amount: printed three times
+	// the same day, the latest replaces the others; one IBAN_SHOWN FORM
+	// per print.
 	pn := decodeBody[[]store.Prenotice](t, e.do(e.signIn("sub-reader", RightRead), "GET", "/api/mandates/"+family.ID+"/prenotices", nil))
-	if len(pn) != 3*7 || pn[0].DueOn != "2027-07-15" || pn[0].AmountCents != 3100 || pn[0].Source != "FORM" {
+	if len(pn) != 7 || pn[0].DueOn != "2027-07-15" || pn[0].AmountCents != 3100 || pn[0].Source != "FORM" {
 		t.Fatalf("prenotices %+v", pn)
 	}
 	if n := e.auditCount(store.AuditIBANShown, "FORM"); n != 4 {

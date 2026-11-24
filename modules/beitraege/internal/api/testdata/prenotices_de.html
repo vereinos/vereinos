@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>Vorabankündigung der SEPA-Lastschriften</title>
+<style>:root { color-scheme: light dark; }
+body {
+  margin: 0 auto;
+  padding: 1rem;
+  max-width: 48rem;
+  font: 0.95rem/1.4 system-ui, sans-serif;
+  background: Canvas;
+  color: CanvasText;
+}
+h1 { font-size: 1.4rem; margin: 0 0 0.5rem; }
+h2 { font-size: 1.1rem; margin: 1.25rem 0 0.5rem; }
+p { margin: 0.4rem 0; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 0.25rem 1rem; margin: 0.5rem 0; }
+dt { font-weight: 600; }
+dd { margin: 0; overflow-wrap: anywhere; }
+.address { white-space: pre-line; }
+.iban { font-family: ui-monospace, monospace; letter-spacing: 0.05em; }
+table { width: 100%; border-collapse: collapse; }
+th, td { border: 1px solid GrayText; padding: 0.25rem 0.4rem; text-align: left; vertical-align: top; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+td.none { font-style: italic; }
+.draft { display: inline-block; margin-right: 0.5rem; padding: 0.1rem 0.5rem; border: 2px solid currentColor; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; }
+.draft-note { margin: 0.5rem 0; }
+.small { font-size: 0.85rem; }
+.qa { grid-template-columns: 1fr; gap: 0.1rem; }
+.qa dd { margin-bottom: 0.4rem; }
+.fields { margin-top: 1.5rem; }
+.field { margin: 1.25rem 0 0; border-bottom: 1px solid CanvasText; min-height: 2rem; }
+.field span { font-size: 0.8rem; }
+.notice { font-size: 0.85rem; margin-top: 1.25rem; }
+.hint { margin: 0 0 1rem; padding: 0.5rem 0.75rem; border: 1px solid GrayText; border-radius: 4px; }
+footer { margin-top: 1rem; font-size: 0.8rem; }
+@page { size: A4; margin: 15mm; }
+@media print {
+  :root { color-scheme: light; }
+  * { background: transparent !important; color: black !important; }
+  body { max-width: none; padding: 0; font-size: 10pt; }
+  th, td { border-color: black; }
+  .hint { display: none; }
+  tr { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<div class="hint" role="note"><p>Zum Drucken oder Speichern als PDF wählen Sie im Menü des Browsers „Drucken“ (am Computer Strg&#43;P, auf dem Handy im Browsermenü über „Teilen“ oder „Drucken“). Dieser Hinweis steht nicht auf dem Ausdruck.</p></div>
+<header>
+<h1>Vorabankündigung der SEPA-Lastschriften</h1>
+</header>
+<main>
+<p>Diese Liste nennt je Mandat, welchen Betrag der Verein an welchem Tag abbucht. Teilen Sie das jedem Kontoinhaber vor dem Einzug mit, etwa per Serienbrief aus der CSV-Datei. Mit dem Erzeugen speichert das Modul je Mandat einen Nachweis der Ankündigung.</p>
+<dl>
+<dt>Zahlungsempfänger (Gläubiger)</dt><dd>TSV Beispielstadt e. V.</dd>
+<dt>Gläubiger-Identifikationsnummer</dt><dd>DE98ZZZ09999999999</dd>
+<dt>Ausführungsdatum</dt><dd>03.03.2027</dd>
+<dt>Anzahl der Mandate</dt><dd>3</dd>
+<dt>Summe</dt><dd>480,00 €</dd>
+</dl>
+<table aria-label="Vorabankündigung der SEPA-Lastschriften">
+<thead><tr><th scope="col">Mandatsreferenz</th><th scope="col">Kontoinhaber</th><th scope="col">IBAN</th><th scope="col" class="num">Betrag</th><th scope="col">Ausführungsdatum</th></tr></thead>
+<tbody>
+<tr><td>VFL-1</td><td>Hildegard Kontoinhaberin</td><td class="iban">DE89 •••• 3000</td><td class="num">240,00 €</td><td>03.03.2027</td></tr>
+<tr><td>VFL-2</td><td>Hildegard Kontoinhaberin</td><td class="iban">AT61 •••• 3201</td><td class="num">120,00 €</td><td>03.03.2027</td></tr>
+<tr><td>VFL-3</td><td>Hildegard Kontoinhaberin</td><td class="iban">DE89 •••• 3000</td><td class="num">120,00 €</td><td>03.03.2027</td></tr>
+</tbody>
+</table>
+</main>
+<footer><p>Erstellt am 01.03.2027</p></footer>
+</body>
+</html>

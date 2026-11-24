@@ -78,7 +78,7 @@ func roleCases() []roleCase {
 			mustStatus(e.t, e.do(admin, "PUT", "/api/payers/"+cleo, map[string]any{"method": "DEBIT"}), 200)
 			return "/api/payers/" + cleo, nil
 		}, 204},
-	}, append(append(append(append(chargeRoleCases(), historyRoleCases()...), mandateRoleCases()...), setupRoleCases()...), collectionRoleCases()...)...)
+	}, append(append(append(append(chargeRoleCases(), historyRoleCases()...), mandateRoleCases()...), setupRoleCases()...), append(collectionRoleCases(), prenoticeRoleCases()...)...)...)
 }
 
 // TestRoles goes over every route of /api: 401 without a session, 403
@@ -107,7 +107,8 @@ func TestRoles(t *testing.T) {
 				need = RightSetup
 			case strings.HasPrefix(tc.pattern, "/api/mandates") && tc.method != "GET":
 				need = RightCollect
-			case strings.HasPrefix(tc.pattern, "/api/collections") && (tc.method != "GET" || strings.HasSuffix(tc.pattern, "/preview")):
+			case strings.HasPrefix(tc.pattern, "/api/collections") && (tc.method != "GET" || strings.HasSuffix(tc.pattern, "/preview")),
+				strings.HasPrefix(tc.pattern, "/api/prenotices"):
 				need = RightCollect
 			case tc.method != "GET":
 				need = RightManage
