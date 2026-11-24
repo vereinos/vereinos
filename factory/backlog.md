@@ -297,6 +297,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Beiträge B3b-1 Rücklastschrift/Wiedereinzug – 98a20bef – Modul-Migration 0008 (payments_return_once, Trigger return_reason), Bezahlung (RETURN-Gegenbuchung, Bankgebühr als Sollposten rf:, MD01/AC04 → Mandat INVALID), Zugang (beitraege.einziehen), R8 freigegeben 2026-11-24 (keine Gebühr bei MD01), beitraege 2026.11.14
 - [ ] Beiträge B5-iii Oberfläche Rücklastschrift/Wiedereinzug – 8fde27fa – Bezahlung (Rücklastschrift-Dialog, Gebühr nach R8), Zugang (nur mit beitraege.einziehen), beitraege 2026.11.15; VM: Rücklastschrift erst nach gebuchtem Lauf testbar
 - [ ] Beiträge B5-iv Liste/Kassenprüfung – 07679dd2 – Zugang (Liste mit beitraege.einziehen, /audit mit .lesen), Nutzerdaten (prenotices LIST mit Wiedereinzug), beitraege 2026.11.16; VM: Vorabankündigung drucken/CSV, Kassenprüfung ansehen
+- [ ] SDK X1a vosdatakey – a3515937 – Deployment (beitraege-Image mit sdk/vosdatakey in Dockerfile/dockerignore), Nutzerdaten (Verschlüsselung der IBAN jetzt über sdk, Testvektor bitgleich), beitraege 2026.11.17
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -851,7 +852,8 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [ ] Beiträge B8: Zahlungsabgleich aus CAMT.053 und Bank-CSV (Vorschlag, Bestätigung durch Mensch) – nach B3b (≤ 12 AK)
 
 ### Spenden und Ehrenamt (Konzept docs/konzept-spenden.md, freigegeben 2026-11-24)
-- [~] SDK X1a: sdk/vosdatakey generisch (Load, Derive, Seal/Open mit AD, HMAC, Check) aus beitraege/internal/crypt, beitraege nutzt es ohne Verhaltensänderung, Testvektor altes Chiffrat öffnet sich (docs/konzept-spenden.md; ≤ 12 AK) (job sdk-x1a-vosdatakey-3450)
+- [x] SDK X1a: sdk/vosdatakey generisch (Load, Derive, Seal/Open mit AD, HMAC, Check) aus beitraege/internal/crypt, beitraege nutzt es ohne Verhaltensänderung, Testvektor altes Chiffrat öffnet sich (docs/konzept-spenden.md; ≤ 12 AK) (job sdk-x1a-vosdatakey-3450)
+- [ ] Kleinkram X1a (niedrig): toter panic in crypt.seal; Key.HMAC leitet je Aufruf neu ab (bei Schleifen in spenden Sub zwischenspeichern); Fehlertexte jetzt „vosdatakey: …“
 - [~] Spenden S1a: Modul-Gerüst modules/spenden, Manifest mit Rechten, Rollen, data_key, Benachrichtigungen, settings, Bescheide mit Fristregel § 63 Abs. 5 AO und Tabellentests, Pflicht-Endpunkte, vos-records.v2 – nach X1a; Mensch-Prüfpunkte R3, R13 (≤ 12 AK) (job spenden-s1a-geruest-66ea)
 - [ ] Spenden S1b: Spender Mitglied/extern (Anschrift verschlüsselt, match_hmac), Geldspenden mit Gegenleistungs- und Pflichtzahlungs-Frage, Storno, Erase/Export/Records, Fristlauf – nach S1a; Mensch-Prüfpunkt R11 (≤ 12 AK)
 - [ ] Spenden S1c: Import Geldspenden aus CSV für den Altbestand (Vorschau, Fehlerliste, Zuordnung, ohne KI) – nach S1b (≤ 12 AK)
