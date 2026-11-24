@@ -655,6 +655,60 @@ var Core = &Doc{
 			ThirdCountryTransfers: []Transfer{},
 		},
 		{
+			ID:      "module_member_address",
+			Storage: "memory",
+			Purpose: Text{
+				De: "Zuwendungsbestätigungen und andere Belege über Module: Ein Modul mit „Anschriften von Mitgliedern lesen“ (core.register.address) und eigener Zustimmung der Administration liest die Anschrift einzelner Mitglieder, wenn es einen Beleg ausstellt.",
+				En: "Donation receipts and other documents through the modules: a module with \"read the postal address of members\" (core.register.address) and its own consent of the administration reads the address of single members when it issues a document.",
+			},
+			DataCategories: Text{
+				De: "Je angefragtem Mitglied Straße, PLZ, Ort und Land, gefragt über das Pseudonym beim Modul, höchstens 100 je Abruf. Keine Liste aller Anschriften. Nicht: Name, E-Mail, Telefon, Geburtsdatum, Kennungen im Kern.",
+				En: "Per member asked for street, postal code, city and country, asked by the pseudonym at the module, at most 100 per call. No list of all addresses. Not: name, e-mail, phone, date of birth, identifiers in the core.",
+			},
+			DataSubjects: Text{De: "Mitglieder des Vereins, für die ein Modul einen Beleg ausstellt.", En: "Members of the club for whom a module issues a document."},
+			LegalBasis: Text{
+				De: "Art. 6 Abs. 1 lit. c DSGVO i. V. m. § 10b EStG, § 50 EStDV (das amtliche Muster der Zuwendungsbestätigung verlangt die Anschrift).",
+				En: "Art. 6(1)(c) GDPR in conjunction with § 10b EStG, § 50 EStDV (the official form of the donation receipt asks for the address).",
+			},
+			Retention: Text{
+				De: "Im Kern nicht gespeichert, bei jedem Abruf neu gelesen. Jeder Abruf steht mit Anzahl, aber ohne Inhalt im Prüfprotokoll. Was ein Modul davon speichert (nur im Beleg), steht in seinem Beitrag.",
+				En: "Not stored in the core, read anew on every call. Every call is in the audit log with counts but without content. What a module stores of it (only in the document) is in its part.",
+			},
+			RetentionDays: days(0),
+			Recipients: Text{
+				De: "Nur installierte Module mit der Berechtigung „Anschriften von Mitgliedern lesen“ (core.register.address) und Zustimmung der Administration beim Installieren oder Aktualisieren.",
+				En: "Only installed modules with the permission \"read the postal address of members\" (core.register.address) and the consent of the administration on install or update.",
+			},
+			RecipientCategories:   []string{CategoryInternal},
+			ThirdCountryTransfers: []Transfer{},
+		},
+		{
+			// Not part of the access report: the audit log, which the
+			// report shows, names the same account for the same consent.
+			ID:      "module_address_consents",
+			Storage: "module_address_consents",
+			Purpose: Text{
+				De: "Anschriften nur an Module geben, denen eine Person in der Administration das ausdrücklich erlaubt hat, und das nachweisen.",
+				En: "Giving addresses only to modules a person in the administration explicitly allowed it, and proving that.",
+			},
+			DataCategories: Text{
+				De: "Modul, Zeitpunkt und Konto der Person, die zugestimmt hat.",
+				En: "Module, time and account of the person who agreed.",
+			},
+			DataSubjects: Text{De: "Personen mit dem Recht, Module zu installieren und zu entfernen (core.modules.manage), die einem Modul Anschriften erlauben.", En: "Persons with the right to install and remove modules (core.modules.manage) who allow a module addresses."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. f DSGVO (Nachvollziehbarkeit, wer Modulen Anschriften erlaubt hat).", En: "Art. 6(1)(f) GDPR (traceability of who allowed modules addresses)."},
+			Retention: Text{
+				De: "Solange das Modul installiert ist und die Berechtigung hat; die Zeile geht mit dem Entfernen des Moduls oder einem Update ohne die Berechtigung. Der Eintrag module.address_consented bleibt so lange wie das Prüfprotokoll.",
+				En: "As long as the module is installed and has the permission; the row goes when the module is removed or an update drops the permission. The entry module.address_consented stays as long as the audit log.",
+			},
+			Recipients: Text{
+				De: "Keine. Module und Supervisor sehen das Konto nicht.",
+				En: "None. Modules and the supervisor do not see the account.",
+			},
+			RecipientCategories:   []string{},
+			ThirdCountryTransfers: []Transfer{},
+		},
+		{
 			ID:      "role_directory",
 			Storage: "memory",
 			Purpose: Text{
@@ -978,7 +1032,11 @@ var (
 			Text{De: "Telefonnummer.", En: "Phone number."}, memberFieldRecipients),
 		memberField("member_address",
 			Text{De: "Postanschrift: Einladungen und Schreiben des Vereins per Brief.", En: "Postal address: invitations and letters of the club by post."},
-			Text{De: "Straße und Hausnummer, Postleitzahl, Ort, Land (soweit eingeschaltet).", En: "Street and house number, postal code, city, country (as far as turned on)."}, memberFieldRecipients),
+			Text{De: "Straße und Hausnummer, Postleitzahl, Ort, Land (soweit eingeschaltet).", En: "Street and house number, postal code, city, country (as far as turned on)."},
+			Text{
+				De: "Berechtigte Personen im Verein (core.members.read). Module nur mit „Anschriften von Mitgliedern lesen“ (core.register.address) und Zustimmung der Administration, je Mitglied für einen Beleg (Eintrag module_member_address).",
+				En: "Authorised persons in the club (core.members.read). Modules only with \"read the postal address of members\" (core.register.address) and the consent of the administration, per member for a document (record module_member_address).",
+			}),
 		memberField("member_birth_date",
 			Text{De: "Geburtsdatum: Zuordnung zu Jugend- und Altersgruppen, Ehrungen.", En: "Date of birth: assignment to youth and age groups, honours."},
 			Text{De: "Geburtsdatum.", En: "Date of birth."},

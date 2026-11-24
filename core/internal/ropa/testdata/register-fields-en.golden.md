@@ -47,7 +47,7 @@
 | Data subjects | Members of the club. |
 | Data categories | Street and house number, postal code, city, country (as far as turned on). |
 | Legal basis | Art. 6(1)(b) GDPR (membership under the statutes). |
-| Recipients | None. Only authorised persons in the club can see it (core.members.read); modules do not receive it. |
+| Recipients | Authorised persons in the club (core.members.read). Modules only with "read the postal address of members" (core.register.address) and the consent of the administration, per member for a document (record module_member_address). |
 | Retention | Like the member: until leaving, then as many full calendar years after the year of leaving as the club has set; on request at once. If the club turns the field off, it is erased for every member at once. Backups hold it up to 14 days longer. |
 | Categories of recipients | Authorised persons in the club |
 | Transfers to third countries | None |

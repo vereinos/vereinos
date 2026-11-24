@@ -606,3 +606,82 @@ describe.each(['de', 'en'] as const)('update translations in %s', (language) => 
     expect(missing).toEqual([]);
   });
 });
+
+describe('the tick for postal addresses in the update dialog', () => {
+  const ADDRESS = 'core.register.address';
+  const withAddress = (over: Record<string, unknown> = {}) =>
+    plain({
+      permissions: ['core.members.read', 'core.ai.use', 'core.register.read', ADDRESS],
+      consent: ['permissions'],
+      ...over,
+    });
+
+  it('waits for the tick, then sends address_consent', async () => {
+    const bodies: unknown[] = [];
+    setup(
+      routes({
+        [CATALOG]: [() => jsonResponse({ modules: [withAddress()] })],
+        [UPDATE]: [
+          (init) => {
+            bodies.push(JSON.parse(String(init?.body)));
+            return jsonResponse({ job: job() }, 202);
+          },
+        ],
+      }),
+    );
+    await open();
+    const dialog = await openUpdate();
+    const box = dialog.querySelector<HTMLElement>('[data-address-consent]')!;
+    expect(norm(box.textContent)).toContain('Anschriften von Mitgliedern lesen: Straße, PLZ, Ort und Land einzelner Mitglieder');
+    expect(norm(box.textContent)).toContain('Ich erlaube diesem Modul, Anschriften von Mitgliedern zu lesen.');
+    // The box says it; the list of new rights does not repeat it.
+    const gains = [...dialog.querySelectorAll('[data-permissions="gains"] li')].map((li) => norm(li.textContent));
+    expect(gains).toEqual(['Mitgliederregister lesen: Namen, Ein-/Austritt und Mitgliedsnummer aller Mitglieder']);
+    const submit = dialog.querySelector<HTMLButtonElement>('[data-update-submit]')!;
+    expect(submit.getAttribute('aria-disabled')).toBe('true');
+    expect(submit.getAttribute('aria-describedby')).toBe(box.id);
+    await click(submit);
+    await flush();
+    expect(bodies).toEqual([]);
+
+    await click(box.querySelector('input[type="checkbox"]'));
+    expect(submit.hasAttribute('aria-disabled')).toBe(false);
+    await click(submit);
+    await flush();
+    expect(bodies).toEqual([
+      { version: '2026.11.0', manifest_sha256: SHA, publisher: 'vereinos', consent: ['permissions'], address_consent: true },
+    ]);
+  });
+
+  it('asks nothing when the module may read addresses already', async () => {
+    const bodies: unknown[] = [];
+    setup(
+      routes({
+        [CATALOG]: [() => jsonResponse({ modules: [withAddress({ address_consented: true })] })],
+        [UPDATE]: [
+          (init) => {
+            bodies.push(JSON.parse(String(init?.body)));
+            return jsonResponse({ job: job() }, 202);
+          },
+        ],
+      }),
+    );
+    await open();
+    const dialog = await openUpdate();
+    expect(dialog.querySelector('[data-address-consent]')).toBeNull();
+    await click(dialog.querySelector('[data-update-submit]'));
+    await flush();
+    expect(bodies).toEqual([{ version: '2026.11.0', manifest_sha256: SHA, publisher: 'vereinos', consent: ['permissions'] }]);
+  });
+
+  it('has the texts in English', async () => {
+    setup(routes({ [CATALOG]: [() => jsonResponse({ modules: [withAddress()] })] }));
+    await renderApp({ path: PATH, settings: { scheme: 'system', language: 'en' } });
+    await flush();
+    await flush();
+    const dialog = await openUpdate();
+    const box = dialog.querySelector<HTMLElement>('[data-address-consent]')!;
+    expect(norm(box.textContent)).toContain('Read postal addresses of members: street, postal code, city and country');
+    expect(norm(box.textContent)).toContain('I allow this module to read postal addresses of members.');
+  });
+});

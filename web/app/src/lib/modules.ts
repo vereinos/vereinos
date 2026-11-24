@@ -250,7 +250,11 @@ export const MODULE_PERMISSIONS = [
   'core.departments.read',
   'core.memberships.read',
   'core.register.read',
+  'core.register.address',
 ] as const;
+
+/** The permission to read postal addresses of members: install and update need the tick of the person. */
+export const ADDRESS_PERMISSION = 'core.register.address';
 
 /** i18n key of a permission's text, or null for one this UI does not know. */
 export function permissionLabelKey(p: string): string | null {
@@ -300,6 +304,8 @@ export interface CatalogModule {
   updateAvailable: boolean;
   /** What that version changes that needs consent ("permissions", "egress", …); empty unless installed. */
   consent: string[];
+  /** The module may read postal addresses already; false from an older core. */
+  addressConsented: boolean;
   /** Image name of the catalog version, without tag or digest; shown as text only. */
   image: string;
   /** Path of the module's own surface; '' without one. */
@@ -509,7 +515,8 @@ function toCatalogModule(v: unknown): CatalogModule {
     !m.unsupported.every((u) => u === 'database' || u === 'ingress') ||
     (previous === null) === m.installed ||
     (m.guest_rights !== undefined && !isStrings(m.guest_rights)) ||
-    (m.guest_right_names !== undefined && !isNamesByKey(m.guest_right_names))
+    (m.guest_right_names !== undefined && !isNamesByKey(m.guest_right_names)) ||
+    (m.address_consented !== undefined && typeof m.address_consented !== 'boolean')
   ) {
     invalid();
   }
@@ -529,6 +536,7 @@ function toCatalogModule(v: unknown): CatalogModule {
     installedVersion: m.installed_version,
     updateAvailable: m.update_available,
     consent: m.consent,
+    addressConsented: m.address_consented === true,
     image: m.image,
     ingressPath: m.ingress_path,
     unsupported: m.unsupported,
@@ -598,6 +606,15 @@ export async function getJobs(signal?: AbortSignal): Promise<ModuleJob[]> {
   return toJobs(await apiCall('GET', JOBS, undefined, signal));
 }
 
+/**
+ * Whether install or update to entry e needs the tick that the module
+ * may read postal addresses: the version asks for it and the module has
+ * no consent yet.
+ */
+export function needsAddressConsent(e: Pick<CatalogModule, 'permissions' | 'addressConsented'>): boolean {
+  return e.permissions.includes(ADDRESS_PERMISSION) && !e.addressConsented;
+}
+
 /** What binds install and update to the catalog entry the page showed. */
 export type CatalogBinding = Pick<CatalogModule, 'id' | 'version' | 'manifestSha256' | 'publisher'>;
 
@@ -607,25 +624,43 @@ const bindingOf = (e: CatalogBinding) => ({
   publisher: e.publisher,
 });
 
+const addressOf = (addressConsent: boolean) => (addressConsent ? { address_consent: true } : {});
+
 /**
  * Starts installing a module of the catalog in the version, with the
  * manifest and from the publisher the page showed; 409 busy, 404
  * not_in_catalog, 409 catalog_differs when the catalog has changed since.
+ * addressConsent is the tick that the module may read postal addresses;
+ * without it a version that asks for them gets 409 consent_required.
  */
-export async function installModule(entry: CatalogBinding): Promise<ModuleJob> {
-  return jobOf(await apiCall('POST', `${BASE}/${encodeURIComponent(entry.id)}/install`, bindingOf(entry)));
+export async function installModule(entry: CatalogBinding, addressConsent = false): Promise<ModuleJob> {
+  return jobOf(
+    await apiCall('POST', `${BASE}/${encodeURIComponent(entry.id)}/install`, {
+      ...bindingOf(entry),
+      ...addressOf(addressConsent),
+    }),
+  );
 }
 
 /**
  * Starts updating module id to the catalog version the page showed.
  * consent is exactly what the page showed as changing; the supervisor
  * compares it with its own list. 409 busy, catalog_differs, not_newer,
- * not_installed or update_unsupported; the supervisor ends the job with
+ * not_installed, update_unsupported or consent_required (addressConsent,
+ * as for installModule); the supervisor ends the job with
  * consent_required if the consent no longer matches.
  */
-export async function updateModule(entry: CatalogBinding, consent: readonly string[]): Promise<ModuleJob> {
+export async function updateModule(
+  entry: CatalogBinding,
+  consent: readonly string[],
+  addressConsent = false,
+): Promise<ModuleJob> {
   return jobOf(
-    await apiCall('POST', `${BASE}/${encodeURIComponent(entry.id)}/update`, { ...bindingOf(entry), consent }),
+    await apiCall('POST', `${BASE}/${encodeURIComponent(entry.id)}/update`, {
+      ...bindingOf(entry),
+      consent,
+      ...addressOf(addressConsent),
+    }),
   );
 }
 

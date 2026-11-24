@@ -28,6 +28,7 @@ Die Variable setzt der Supervisor in jedes Modul mit `ingress`, unabhängig von 
 | `GET /api/v1/module/departments` | [Abteilungen und Beitragsarten](#abteilungen-und-beitragsarten) (nur hier, nicht über die öffentliche Adresse) |
 | `GET /api/v1/module/memberships` | [Zugehörigkeiten](#zugehörigkeiten) (nur hier) |
 | `GET /api/v1/module/register` | [Mitgliederregister](#mitgliederregister) (nur hier) |
+| `POST /api/v1/module/addresses` | [Anschrift](#anschrift) einzelner Mitglieder (nur hier) |
 
 Alles andere ergibt `404` mit `{"error":"not_found"}`: `/oidc/authorize` (dorthin geht der Browser über die öffentliche Adresse), die Verwaltung, die übrige API des Kerns und `/vos/*`.
 
@@ -188,6 +189,48 @@ Authorization: Basic <client_id:client_secret>
 - Schema: [contracts/vos-register.v1.json](contracts/vos-register.v1.json).
 
 **Für beide gilt:** Die Berechtigung erteilt die Administration bei der Installation; der Dialog zeigt „Abteilungszugehörigkeiten der Mitglieder lesen …“ bzw. „Mitgliederregister lesen: Namen, Ein-/Austritt und Mitgliedsnummer aller Mitglieder“. ETag je Seite und `Cache-Control: private, no-cache` wie beim Mitgliederverzeichnis; `401 invalid_client`, `403 forbidden` ohne die Berechtigung, `400 invalid_request` bei einem anderen Query-Parameter oder einem doppelten, `405` mit `Allow: GET, HEAD`. Einzelne Abrufe kommen nicht ins Prüfprotokoll.
+
+## Anschrift
+
+> **Nur mit eigener Zustimmung:** `core.register.address` geht nur zusammen mit `core.register.read` (sonst lehnt `vos module validate` das Manifest ab: `permissions: core.register.address needs core.register.read`). Das Recht im Manifest reicht nicht: Die Administration setzt im Installations- oder Update-Dialog ein eigenes Häkchen „Ich erlaube diesem Modul, Anschriften von Mitgliedern zu lesen.“ Ohne gespeicherte Zustimmung antwortet der Endpunkt `403`. Wird das Modul umgezogen oder über die CLI eingerichtet, entsteht keine Zustimmung; das Modul fällt dann auf die Eingabe von Hand zurück. Zweck, Empfänger und Frist: [Rückweg der Mitgliederdaten](../docs/datenschutz/rueckweg-mitglieder.md#anschrift-für-belege).
+
+Mit `core.register.address` holt ein Modul die Anschrift **einzelner** Mitglieder, deren Pseudonym es aus dem [Mitgliederregister](#mitgliederregister) kennt, etwa für eine Zuwendungsbestätigung. Eine Liste aller Anschriften gibt es nicht.
+
+```
+POST http://core:8080/api/v1/module/addresses
+Authorization: Basic <client_id:client_secret>
+Content-Type: application/json
+
+{"members": ["Qm3…", "Xy9…"]}
+```
+
+```json
+{"address_enabled": true,
+ "addresses": [
+  {"member": "Qm3…", "status": "ok", "address": {"street": "Hauptstr. 1", "postal_code": "09111", "city": "Chemnitz", "country": "DE"}},
+  {"member": "Xy9…", "status": "unavailable", "address": null}]}
+```
+
+- **Anfrage:** `members` mit 1–100 Pseudonymen dieses Moduls (`^[A-Za-z0-9_-]{43}$`), jedes nur einmal; sonst kein Feld. Body höchstens 8 KiB.
+- **Antwort `200`** mit `Cache-Control: no-store`: je Pseudonym ein Eintrag, in der Reihenfolge der Anfrage.
+- **`address_enabled`** ist `true`, wenn Straße, PLZ und Ort im Kern alle eingeschaltet sind – eine Angabe über den Verein, nicht über eine Person.
+- **`status: "ok"`:** Straße, PLZ und Ort sind eingeschaltet und gefüllt. `street` hat 1–100 Zeichen, `postal_code` 1–10, `city` 1–100; `country` ist ein ISO-3166-1-alpha-2-Code oder `null`, wenn das Feld aus oder leer ist.
+- **`status: "unavailable"`** mit `address: null`: ein Feld ist aus oder leer, das Mitglied ist gelöscht, oder das Pseudonym gehört zu keinem Mitglied (auch das eines anderen Moduls). Einen Grund nennt die Antwort bewusst nicht; der Kern löst die Pseudonyme in konstanter Zeit auf.
+- **Speichern:** Der Kern speichert nichts. Das Modul darf Anschriften nicht zwischenspeichern, sondern legt sie nur im Beleg ab, und nennt den Zweck unter `/vos/records`.
+- **Prüfprotokoll:** Jeder Abruf mit `200` steht als `module.addresses_read` darin (Akteur und Ziel das Modul, Details `requested` und `delivered`), ohne Pseudonyme oder Inhalte.
+- Schema: [contracts/vos-address.v1.json](contracts/vos-address.v1.json); neue Felder bekommen `vos-address.v2`.
+
+| Status | Body | Wann |
+| --- | --- | --- |
+| `400` | `{"error":"invalid_body"}` | kein JSON, unbekanntes Feld, Text nach dem Objekt |
+| `400` | `{"error":"invalid","fields":{"members":"required"\|"too_many"\|"invalid"\|"duplicate"}}` | leer, mehr als 100, Muster verletzt, doppelt |
+| `401` | `{"error":"invalid_client"}` | Anmeldung fehlt oder ist falsch (mit `WWW-Authenticate`) |
+| `403` | `{"error":"forbidden","rights":["core.register.address"]}` | Recht nicht im Manifest **oder** keine Zustimmung gespeichert |
+| `404` | `{"error":"not_found"}` | nicht über den Rückweg |
+| `405` | – mit `Allow: POST` | andere Methode, auch `GET` und `HEAD` |
+| `413` / `415` / `429` | `too_large` / `unsupported_media_type` / `rate_limited` | Body über 8 KiB / nicht JSON / allgemeine Grenze des Rückwegs |
+
+Einen Go-Client im `sdk` gibt es nicht; jedes Modul baut seinen Kern-Client selbst (wie `modules/*/internal/coredir`) und prüft die Antwort in Tests mit `vosconform.Validate("vos-address.v1", …)`.
 
 ## Anmeldung mit Discovery
 

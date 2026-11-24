@@ -84,7 +84,8 @@
           "core.helpers.read",
           "core.departments.read",
           "core.memberships.read",
-          "core.register.read"
+          "core.register.read",
+          "core.register.address"
         ]
       }
     },

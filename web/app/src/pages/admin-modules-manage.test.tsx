@@ -1364,3 +1364,101 @@ describe.each(['de', 'en'] as const)('module management translations in %s', (la
     expect(missing).toEqual([]);
   });
 });
+
+describe('a module that reads postal addresses', () => {
+  const addressCatalog = (over: Record<string, unknown> = {}) => ({
+    modules: [
+      {
+        ...CATALOG_BODY.modules[0],
+        permissions: ['core.register.read', 'core.register.address'],
+        ...over,
+      },
+    ],
+  });
+
+  async function addDialog(catalog: unknown, posted: unknown[], language: 'de' | 'en' = 'de') {
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse(catalog)],
+      'POST /api/v1/modules/kasse/install': [
+        (init) => {
+          posted.push(JSON.parse(String(init?.body)));
+          return jsonResponse({ job: job() }, 202);
+        },
+      ],
+    });
+    await open(language);
+    await click(main().querySelector('[data-add]'));
+    await flush();
+    return openDialog()!.querySelector<HTMLElement>('[data-catalog="kasse"]')!;
+  }
+
+  it('installs only after the tick of its own, and sends it', async () => {
+    const posted: unknown[] = [];
+    const entry = await addDialog(addressCatalog(), posted);
+    const box = entry.querySelector<HTMLElement>('[data-address-consent]')!;
+    expect(norm(box.querySelector('p')?.textContent)).toBe(
+      'Anschriften von Mitgliedern lesen: Straße, PLZ, Ort und Land einzelner Mitglieder, wenn das Modul einen Beleg ausstellt (etwa eine Zuwendungsbestätigung). Jeder Abruf wird mit Anzahl im Prüfprotokoll vermerkt.',
+    );
+    expect(norm(box.querySelector('label')?.textContent)).toBe('Ich erlaube diesem Modul, Anschriften von Mitgliedern zu lesen.');
+    // Below the list of rights, which does not repeat it.
+    const list = entry.querySelector('[data-permissions]')!;
+    expect([...list.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+      'Mitgliederregister lesen: Namen, Ein-/Austritt und Mitgliedsnummer aller Mitglieder',
+    ]);
+    expect(list.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const install = button(entry, 'Installieren')!;
+    expect(install.getAttribute('aria-disabled')).toBe('true');
+    expect(install.getAttribute('aria-describedby')?.split(' ')).toContain(box.id);
+    await click(install);
+    await flush();
+    expect(posted).toEqual([]);
+
+    const check = box.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    expect(check.checked).toBe(false);
+    await click(check);
+    expect(install.hasAttribute('aria-disabled')).toBe(false);
+    await click(install);
+    await flush();
+    expect(posted).toEqual([{ ...KASSE_BINDING, address_consent: true }]);
+  });
+
+  it('asks nothing when the module may read addresses already, or does not want to', async () => {
+    let posted: unknown[] = [];
+    let entry = await addDialog(addressCatalog({ address_consented: true }), posted);
+    expect(entry.querySelector('[data-address-consent]')).toBeNull();
+    await click(button(entry, 'Installieren')!);
+    await flush();
+    expect(posted).toEqual([KASSE_BINDING]);
+
+    unmountAll();
+    posted = [];
+    entry = await addDialog(CATALOG_BODY, posted);
+    expect(entry.querySelector('[data-address-consent]')).toBeNull();
+  });
+
+  it('has the texts in English', async () => {
+    const entry = await addDialog(addressCatalog(), [], 'en');
+    const box = entry.querySelector('[data-address-consent]')!;
+    expect(norm(box.querySelector('p')?.textContent)).toBe(
+      'Read postal addresses of members: street, postal code, city and country of single members when the module issues a document (such as a donation receipt). Every call is recorded with its count in the audit log.',
+    );
+    expect(norm(box.querySelector('label')?.textContent)).toBe('I allow this module to read postal addresses of members.');
+  });
+
+  it('explains consent_required', async () => {
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse(CATALOG_BODY)],
+      'POST /api/v1/modules/kasse/install': [() => jsonResponse({ error: 'consent_required' }, 409)],
+    });
+    await open();
+    await click(main().querySelector('[data-add]'));
+    await flush();
+    await click(button(openDialog()!, 'Installieren')!);
+    await flush();
+    expect(openDialog()?.querySelector('[data-install-error]')?.textContent).toContain('braucht dafür deine Zustimmung');
+  });
+});

@@ -62,6 +62,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/addressdir"
 	"codeberg.org/oerm/vereinos/core/internal/ai"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
@@ -1263,10 +1264,11 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	// confirms them and the modules or the transport API runs them.
 	c.terminal.SetRunner(confirmedRunner(modulesAPI, transportAPI))
 	moduleTilesAPI := newTiles(c, deskAPI)
+	addressAPI := newAddressDir(c)
 	moduleCountersAPI := newCounters(c, topbarAPI)
 	back = newBackHandler(backRoutes{oidc: oidcAPI, notify: moduleNotifyAPI, tiles: moduleTilesAPI, calendar: moduleCalendarAPI, inbox: moduleInboxAPI,
 		counters: moduleCountersAPI, members: newMemberDir(c), roles: newRoleDir(c), helpers: newHelperDir(c),
-		structure: newStructDir(c), mail: newModmailAPI(c)})
+		structure: newStructDir(c), addresses: addressAPI, mail: newModmailAPI(c)})
 	// The ingress wraps the core handler, so the security headers of the
 	// core UI never land on module answers. RotateCookies lets a device
 	// session hand out its new token with any answer of the core.
@@ -1282,6 +1284,9 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(ai.Prefix, aiAPI),
 		server.WithAPI(setupdomain.Prefix, domainAPI),
 		server.WithAPI(modules.Prefix, modulesAPI),
+		// Only to answer 404 instead of the 405 of the UI to a POST: the
+		// handler serves modules over the back channel alone.
+		server.WithAPI(addressdir.Path, addressAPI),
 		server.WithAPI(transport.Prefix, transportAPI),
 		server.WithAPI(backupstatus.Prefix, backupAPI),
 		server.WithAPI(dataexport.Prefix, exportsAPI),

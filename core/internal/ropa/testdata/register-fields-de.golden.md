@@ -47,7 +47,7 @@
 | Betroffene | Mitglieder des Vereins. |
 | Datenarten | Straße und Hausnummer, Postleitzahl, Ort, Land (soweit eingeschaltet). |
 | Rechtsgrundlage | Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft nach der Satzung). |
-| Empfänger | Keine. Einsicht nur für berechtigte Personen im Verein (core.members.read); Module erhalten die Angabe nicht. |
+| Empfänger | Berechtigte Personen im Verein (core.members.read). Module nur mit „Anschriften von Mitgliedern lesen“ (core.register.address) und Zustimmung der Administration, je Mitglied für einen Beleg (Eintrag module_member_address). |
 | Frist | Wie das Mitglied: bis zum Austritt, danach so viele volle Kalenderjahre nach dem Austrittsjahr, wie der Verein eingestellt hat; auf Antrag sofort. Schaltet der Verein die Angabe aus, wird sie bei allen Mitgliedern sofort gelöscht. Sicherungen enthalten sie bis zu 14 Tage länger. |
 | Empfängerkategorien | Berechtigte Personen im Verein |
 | Drittlandübermittlung | Keine |

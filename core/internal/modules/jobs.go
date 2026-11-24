@@ -275,7 +275,9 @@ type Update struct {
 // (ConsentKinds); the supervisor runs it only if that is exactly what it
 // changes. DataKey, only for install and update of a module with
 // "data_key": true, is the module's key derived from core.key; it is
-// never stored or logged.
+// never stored or logged. AddressConsent, only for install and update,
+// is the tick of the person that the module may read postal addresses
+// (core.register.address); it stays in the core.
 type JobRequest struct {
 	Action         string
 	Module         string
@@ -289,6 +291,7 @@ type JobRequest struct {
 	Publisher      string
 	Consent        []string
 	DataKey        []byte
+	AddressConsent bool
 }
 
 // SignIn is what the supervisor hands a module so that it can sign

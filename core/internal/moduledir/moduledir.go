@@ -1,5 +1,5 @@
 // Package moduledir holds what the directories for modules share
-// (packages memberdir, roledir, helperdir and structdir): the checks
+// (packages memberdir, roledir, helperdir, structdir and addressdir): the checks
 // before a module may read, and the answer with ETag. It writes no log
 // line that names a subject, a name, an account or a role ID.
 package moduledir
@@ -32,13 +32,39 @@ type Clients interface {
 }
 
 // Authorize checks a request to a directory in this order: back channel
-// (404, so others do not see the endpoint), method (405), client secret
-// (401, or 500 when the check fails), the permission perm (403) and the
-// query (400): without params no query at all, with params each of them
-// at most once and nothing else. It returns the client of the module, or
-// false when it has written the answer already. name ("memberdir",
-// "roledir") starts the log messages.
+// (404, so others do not see the endpoint), method GET or HEAD (405),
+// client secret (401, or 500 when the check fails), the permission perm
+// (403) and the query (400): without params no query at all, with params
+// each of them at most once and nothing else. It returns the client of
+// the module, or false when it has written the answer already. name
+// ("memberdir", "roledir") starts the log messages.
 func Authorize(w http.ResponseWriter, r *http.Request, clients Clients, log *slog.Logger, name, perm string, params ...string) (oidc.Client, bool) {
+	ctx := r.Context()
+	c, ok := Authenticate(w, r, clients, log, name, http.MethodGet, http.MethodHead)
+	if !ok {
+		return oidc.Client{}, false
+	}
+	if c.Manifest == nil || !slices.Contains(c.Manifest.Permissions, perm) {
+		log.WarnContext(ctx, name+": refused", "module", c.ID, "reason", "no_permission")
+		WriteError(w, http.StatusForbidden, "forbidden")
+		return oidc.Client{}, false
+	}
+	// A later parameter such as "since" must not be ignored silently by
+	// an older core.
+	if !queryAllowed(r.URL, params) {
+		log.WarnContext(ctx, name+": refused", "module", c.ID, "reason", "query")
+		WriteError(w, http.StatusBadRequest, "invalid_request")
+		return oidc.Client{}, false
+	}
+	return c, true
+}
+
+// Authenticate does the first checks of Authorize: back channel (404),
+// one of the methods allow (405 with an Allow header) and the client
+// secret (401, or 500 when the check fails). It returns the client of the
+// module, or false when it has written the answer already. Permissions
+// are the caller's to check.
+func Authenticate(w http.ResponseWriter, r *http.Request, clients Clients, log *slog.Logger, name string, allow ...string) (oidc.Client, bool) {
 	ctx := r.Context()
 	mod, ok := oidc.ModuleFrom(ctx)
 	if !ok {
@@ -46,9 +72,9 @@ func Authorize(w http.ResponseWriter, r *http.Request, clients Clients, log *slo
 		WriteError(w, http.StatusNotFound, "not_found")
 		return oidc.Client{}, false
 	}
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+	if !slices.Contains(allow, r.Method) {
 		log.WarnContext(ctx, name+": refused", "module", mod, "reason", "method")
-		w.Header().Set("Allow", "GET, HEAD")
+		w.Header().Set("Allow", strings.Join(allow, ", "))
 		WriteError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 		return oidc.Client{}, false
 	}
@@ -67,18 +93,6 @@ func Authorize(w http.ResponseWriter, r *http.Request, clients Clients, log *slo
 		log.WarnContext(ctx, name+": refused", "module", mod, "client", clientForLog(id), "reason", "invalid_client")
 		w.Header().Set("WWW-Authenticate", `Basic realm="vereinos"`)
 		WriteError(w, http.StatusUnauthorized, "invalid_client")
-		return oidc.Client{}, false
-	}
-	if c.Manifest == nil || !slices.Contains(c.Manifest.Permissions, perm) {
-		log.WarnContext(ctx, name+": refused", "module", c.ID, "reason", "no_permission")
-		WriteError(w, http.StatusForbidden, "forbidden")
-		return oidc.Client{}, false
-	}
-	// A later parameter such as "since" must not be ignored silently by
-	// an older core.
-	if !queryAllowed(r.URL, params) {
-		log.WarnContext(ctx, name+": refused", "module", c.ID, "reason", "query")
-		WriteError(w, http.StatusBadRequest, "invalid_request")
 		return oidc.Client{}, false
 	}
 	return c, true

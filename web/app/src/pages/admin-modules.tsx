@@ -300,8 +300,8 @@ export function AdminModulesPage() {
   }, []);
 
   const install = useCallback(
-    async (m: CatalogModule, roles: RoleHintChoice[]) => {
-      const job = await withReauth(() => installModule(m));
+    async (m: CatalogModule, roles: RoleHintChoice[], addressConsent: boolean) => {
+      const job = await withReauth(() => installModule(m, addressConsent));
       rolesWith(job, m.id, m.name, roles);
       setOutcome(null);
       setRunning({ job, name: m.name });
@@ -412,10 +412,10 @@ export function AdminModulesPage() {
   // has changed since, it is read again before the dialog says so, and the
   // dialog then shows the new details.
   const update = useCallback(
-    async (m: ModuleInfo, entry: CatalogModule, roles: RoleHintChoice[]) => {
+    async (m: ModuleInfo, entry: CatalogModule, roles: RoleHintChoice[], addressConsent: boolean) => {
       let job: ModuleJob;
       try {
-        job = await withReauth(() => updateModule(entry, entry.consent));
+        job = await withReauth(() => updateModule(entry, entry.consent, addressConsent));
       } catch (err) {
         if (err instanceof ApiError && err.code === 'catalog_differs') {
           await getCatalog().then(setCatalog, () => undefined);
@@ -640,7 +640,9 @@ export function AdminModulesPage() {
           setDismissals((n) => n + 1);
           setUpdating(null);
         }}
-        onUpdate={(entry, roles) => (updating ? update(updating, entry, roles) : Promise.resolve())}
+        onUpdate={(entry, roles, addressConsent) =>
+          updating ? update(updating, entry, roles, addressConsent) : Promise.resolve()
+        }
         // The button left the card for its menu: the focus goes there.
         returnFocus={() => {
           const id = putAsideID.current;

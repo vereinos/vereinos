@@ -258,5 +258,8 @@ func (h *Handler) applyUpdate(ctx context.Context, u pendingUpdate) {
 		return
 	}
 	h.log.InfoContext(ctx, "modules api: took over the manifest of an updated module", "module", u.module, "version", u.version, "manifest_sha256", u.sha)
+	if !needsAddress(m) {
+		h.dropAddressConsent(ctx, u.module)
+	}
 	h.dropUpdate(ctx, u.module)
 }
