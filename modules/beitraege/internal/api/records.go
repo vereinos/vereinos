@@ -225,12 +225,12 @@ var processing = []record{
 		},
 		Retention: retainMandates, Recipients: collectors, RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Vorabankündigung: welche Beträge an welchen Tagen über ein Mandat eingezogen werden, wie sie dem Kontoinhaber angekündigt wurden (Fälligkeitsplan im Mandatsformular)",
-			En: "Pre-notification: which amounts are collected through a mandate on which days, as announced to the account holder (plan of due days on the mandate form)",
+			De: "Vorabankündigung: welche Beträge an welchen Tagen über ein Mandat eingezogen werden, wie sie dem Kontoinhaber angekündigt wurden (Fälligkeitsplan im Mandatsformular, Quelle FORM; Liste zum Einzugstag für den Serienbrief, Quelle LIST), und ob ein Einzugslauf angekündigt ist (Prüfung in der Vorschau)",
+			En: "Pre-notification: which amounts are collected through a mandate on which days, as announced to the account holder (plan of due days on the mandate form, source FORM; list for the day of a collection for a serial letter, source LIST), and whether a collection was announced (check in the preview)",
 		},
 		Subjects: i18n{
-			De: "Kontoinhaber von Mandaten, auch ohne Mitgliedschaft; Konten, die das Formular drucken",
-			En: "Account holders of mandates, also without membership; accounts that print the form",
+			De: "Kontoinhaber von Mandaten, auch ohne Mitgliedschaft; Konten, die Formular oder Liste drucken",
+			En: "Account holders of mandates, also without membership; accounts that print the form or the list",
 		},
 		Categories: i18n{
 			De: "Mandat, Betrag, Fälligkeit, Art (Formular, Liste, E-Mail), Zeitpunkt, pseudonyme Kennung des Kontos, das gedruckt hat (created_by_sub); keine Namen, keine IBAN",

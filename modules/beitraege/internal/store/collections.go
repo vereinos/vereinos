@@ -83,6 +83,9 @@ type CollectionPreview struct {
 	// needs creditor_confirmed_at = ChangedAt.
 	CreditorChange *CreditorChange `json:"creditor_change"`
 	RestoreLocked  bool            `json:"restore_locked"`
+	// PrenoticeWarnings are the mandates of Items without a fitting
+	// pre-notification; they block nothing.
+	PrenoticeWarnings []PrenoticeWarning `json:"prenotice_warnings"`
 }
 
 // PreviewItem is the transaction of one mandate.
@@ -476,6 +479,9 @@ func (s *Store) PreviewCollection(ctx context.Context, date string) (CollectionP
 		return CollectionPreview{}, err
 	}
 	out.RestoreLocked = s.readMarker().locked(ack)
+	if out.PrenoticeWarnings, err = s.prenoticeWarnings(ctx, s.db, sel, d); err != nil {
+		return CollectionPreview{}, err
+	}
 	return out, nil
 }
 
