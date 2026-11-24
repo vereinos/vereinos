@@ -332,6 +332,15 @@ func TestNumbering(t *testing.T) {
 	if err != nil || next[2026] != 4 || next[2027] != 21 || len(next) != 2 {
 		t.Fatalf("next %v %v", next, err)
 	}
+	// A deleted last receipt of 2026 breaks 2026, not 2027.
+	c.dropRetention()
+	c.deleteReceipt("2026-0003")
+	if res, err := c.VerifyChain(ctx, 2026); err != nil || res.State != ChainBroken || res.BrokenAt != "2026-0003" {
+		t.Fatalf("chain 2026 %+v %v", res, err)
+	}
+	if res, err := c.VerifyChain(ctx, 2027); err != nil || res.State != ChainComplete {
+		t.Fatalf("chain 2027 %+v %v", res, err)
+	}
 }
 
 // dropRetention removes the triggers against an early DELETE, as an
@@ -469,6 +478,10 @@ func TestRestore(t *testing.T) {
 	}
 	if locked, err := c.RestoreLocked(ctx); err != nil || locked {
 		t.Fatalf("locked after ack %v %v", locked, err)
+	}
+	// The same restore a second time: no floors without a restore.
+	if err := c.AckRestore(ctx, "2026-03-01T02:00:00Z", map[int]int{2026: 20}, "sub-k"); !errors.Is(err, ErrRestoreNotPending) {
+		t.Fatalf("second ack: %v", err)
 	}
 	if r := c.mustIssue(id); r.Number != "2026-0007" {
 		t.Fatalf("number %s", r.Number)

@@ -43,7 +43,8 @@ func nextNumbers(ctx context.Context, q querier) (map[int]int, error) {
 // time of the marker now; next must name exactly those years, each at
 // least MAX(seq)+1 and at most MaxSeq (ErrInvalid otherwise). It writes a
 // row of number_floors per year, settings.restore_ack and RESTORE_ACK in
-// one transaction.
+// one transaction. Without a restore waiting for confirmation it is
+// ErrRestoreNotPending.
 func (s *Store) AckRestore(ctx context.Context, restoredAt string, next map[int]int, sub string) error {
 	at, err := time.Parse(time.RFC3339, restoredAt)
 	if err != nil {
@@ -53,6 +54,13 @@ func (s *Store) AckRestore(ctx context.Context, restoredAt string, next map[int]
 		m := s.readMarker()
 		if !m.set || !m.at.Equal(at) {
 			return invalid("restored_at")
+		}
+		locked, err := s.restoreLocked(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if !locked {
+			return ErrRestoreNotPending
 		}
 		from, to := exemption.Today(m.at).Year(), s.Today().Year()
 		if from > to || len(next) != to-from+1 {

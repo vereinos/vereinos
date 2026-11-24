@@ -271,6 +271,24 @@ func TestPreviewReceipt(t *testing.T) {
 	}
 	wantError(t, e.do(kasse, "POST", "/api/receipts/preview", map[string]any{"donation_id": id, "recipient": manualAddress}),
 		http.StatusConflict, "donation_receipted")
+	// The full address of an external donor in a preview is logged as
+	// ADDRESS_SHOWN; still no receipt and no number.
+	d := e.donor(kasse, external("Erika Extern", "Weg 1", "09111", "Chemnitz"))
+	w = e.do(kasse, "POST", "/api/donations", donation(d.ID, false))
+	mustStatus(t, w, http.StatusCreated)
+	receipts, next := e.query(`SELECT count(*) FROM receipts`), e.do(kasse, "GET", "/api/settings", nil).Body.String()
+	w = e.do(kasse, "POST", "/api/receipts/preview", map[string]any{"donation_id": decodeBody[store.Donation](t, w).ID})
+	mustStatus(t, w, http.StatusOK)
+	if !strings.Contains(w.Body.String(), "Weg 1") {
+		t.Fatalf("preview %s", w.Body.String())
+	}
+	if n := e.query(`SELECT count(*) FROM audit WHERE action = 'ADDRESS_SHOWN' AND object_id = ? AND sub = 'sub-kasse'`, d.ID); n != int64(1) {
+		t.Fatalf("ADDRESS_SHOWN %v", n)
+	}
+	if e.query(`SELECT count(*) FROM receipts`) != receipts || !strings.Contains(next, `"next_numbers":{"2026":2}`) ||
+		!strings.Contains(e.do(kasse, "GET", "/api/settings", nil).Body.String(), `"next_numbers":{"2026":2}`) {
+		t.Fatal("preview of an external donor saved a receipt or took a number")
+	}
 }
 
 // TestRestoreAck: wrong time, a missing year or a number below MAX+1 are
@@ -324,6 +342,10 @@ func TestRestoreAck(t *testing.T) {
 	}
 	if e.query(`SELECT count(*) FROM number_floors`) != int64(2) || e.query(`SELECT count(*) FROM audit WHERE action = 'RESTORE_ACK'`) != int64(1) {
 		t.Fatal("floors or audit")
+	}
+	wantError(t, ack("2025-12-30T23:30:00Z", map[string]int{"2025": 1, "2026": 9}, true), http.StatusConflict, "restore_not_pending")
+	if e.query(`SELECT count(*) FROM number_floors`) != int64(2) {
+		t.Fatal("floor without a restore")
 	}
 	if res, err := e.store.VerifyChain(context.Background(), 2026); err != nil || res.State != store.ChainComplete || len(res.Gaps) != 1 {
 		t.Fatalf("chain %+v %v", res, err)

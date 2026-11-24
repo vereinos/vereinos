@@ -20,6 +20,9 @@ var (
 	// after the last confirmation: numbers issued since may be missing, so
 	// receipts wait for AckRestore.
 	ErrRestoreUnconfirmed = errors.New("store: restore unconfirmed")
+	// ErrRestoreNotPending means AckRestore found no restore waiting for
+	// confirmation: floors without a real restore would leave gaps.
+	ErrRestoreNotPending = errors.New("store: no restore pending")
 	// ErrBackupUnconfirmed means the setup has not confirmed a backup of
 	// the core with core.key (E13).
 	ErrBackupUnconfirmed = errors.New("store: backup unconfirmed")
@@ -222,7 +225,9 @@ func donationReceipted(ctx context.Context, q querier, id string) (bool, error) 
 // exemption.ErrExemptionExpired, ErrExemptionIncomplete, ErrNotFound,
 // ErrDonorBlocked, ErrNotReceiptable, ErrDonationReceipted. donorID ""
 // is the donor of the donations; they must all be of one donor
-// (ErrInvalid). It writes nothing.
+// (ErrInvalid). It writes nothing. IssueReceipt runs every check again
+// in its transaction: a caller that needs no answer before the number
+// (the mass run of S2b) calls IssueReceipt alone.
 func (s *Store) PrepareReceipt(ctx context.Context, kind ReceiptKind, donorID string, donationIDs []string) (ReceiptDraft, error) {
 	return s.prepare(ctx, s.db, kind, donorID, donationIDs)
 }
@@ -664,26 +669,28 @@ func (s *Store) VerifyChain(ctx context.Context, year int) (ChainResult, error) 
 // year (by the day in Europe/Berlin) whose receipt is gone: so a deleted
 // last receipt shows too, as long as its audit row is kept.
 func (s *Store) missingIssued(ctx context.Context, year int) (bool, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT at FROM audit a WHERE action = ?
-		AND NOT EXISTS (SELECT 1 FROM receipts r WHERE r.id = a.object_id)`, AuditReceiptIssued)
-	if err != nil {
+	// audit.at is UTC of fixed width: the bounds of the year in Berlin
+	// compare as text.
+	from, to := formatTime(berlinYearStart(year)), formatTime(berlinYearStart(year+1))
+	var one int
+	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM audit a WHERE action = ? AND at >= ? AND at < ?
+		AND NOT EXISTS (SELECT 1 FROM receipts r WHERE r.id = a.object_id) LIMIT 1`, AuditReceiptIssued, from, to).Scan(&one)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return false, nil
+	case err != nil:
 		return false, fmt.Errorf("store: verify chain: %w", err)
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var at string
-		if err := rows.Scan(&at); err != nil {
-			return false, fmt.Errorf("store: verify chain: %w", err)
-		}
-		t, err := time.Parse(time.RFC3339Nano, at)
-		if err != nil {
-			return false, fmt.Errorf("store: verify chain: %w", err)
-		}
-		if exemption.Today(t).Year() == year {
-			return true, nil
-		}
+	return true, nil
+}
+
+// berlinYearStart is midnight of January 1st of year in Europe/Berlin.
+func berlinYearStart(year int) time.Time {
+	loc, err := time.LoadLocation(exemption.Zone)
+	if err != nil {
+		panic("store: " + err.Error()) // time/tzdata is linked in by package exemption
 	}
-	return false, rows.Err()
+	return time.Date(year, time.January, 1, 0, 0, 0, 0, loc)
 }
 
 // PurgeReceipts deletes the receipts past retain_until with their items
@@ -712,9 +719,18 @@ func (s *Store) PurgeReceipts(ctx context.Context) (receipts, floors int, err er
 	return receipts, floors, nil
 }
 
+// AddressShown writes ADDRESS_SHOWN for the donor id by sub: the preview
+// of a receipt showed its full address.
+func (s *Store) AddressShown(ctx context.Context, id, sub string) error {
+	return inTx(ctx, s.db, func(tx *sql.Tx) error {
+		return s.audit(ctx, tx, sub, AuditAddressShown, id, "")
+	})
+}
+
 // DonorRecipient is name and full address of an external donor for a
 // receipt: ErrNotFound, ErrIsMember, ErrAddressMissing, or an error of
-// the key. It writes nothing: the address goes only into the sealed copy.
+// the key. It writes nothing: the caller logs a preview (AddressShown),
+// IssueReceipt its receipt.
 func (s *Store) DonorRecipient(ctx context.Context, id string) (Recipient, error) {
 	r, err := readDonor(ctx, s.db, id)
 	switch {

@@ -81,6 +81,7 @@ type Store interface {
 	IssueReceipt(ctx context.Context, in store.IssueInput, render func(store.Numbered) ([]byte, error), sub string) (store.Receipt, []byte, error)
 	Receipts(ctx context.Context, f store.ReceiptFilter) ([]store.Receipt, error)
 	DonorRecipient(ctx context.Context, id string) (store.Recipient, error)
+	AddressShown(ctx context.Context, id, sub string) error
 }
 
 // Directory asks the core for its roles and its register
@@ -351,6 +352,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "is_cancellation")
 	case errors.Is(err, errUnconfirmed):
 		apiError(w, http.StatusBadRequest, "unconfirmed")
+	case errors.Is(err, store.ErrRestoreNotPending):
+		apiError(w, http.StatusConflict, "restore_not_pending")
 	case errors.Is(err, store.ErrRestoreUnconfirmed):
 		apiError(w, http.StatusConflict, "restore_unconfirmed")
 	case errors.Is(err, store.ErrBackupUnconfirmed):

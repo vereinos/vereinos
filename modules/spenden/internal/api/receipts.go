@@ -123,9 +123,11 @@ func writeReceipt(w http.ResponseWriter, status int, page, footer []byte) {
 }
 
 // previewReceipt is POST /api/receipts/preview: the page with the note of
-// a preview instead of number and check value. It saves nothing.
-func (s *server) previewReceipt(w http.ResponseWriter, r *http.Request, _ *session.Session) {
-	draft, rec, _, err := s.receiptRequest(r, false)
+// a preview instead of number and check value. It saves no receipt and
+// takes no number; the full address of an external donor it shows is
+// logged as ADDRESS_SHOWN, as by GET /api/donors/{id}/address.
+func (s *server) previewReceipt(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	draft, rec, source, err := s.receiptRequest(r, false)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -134,6 +136,12 @@ func (s *server) previewReceipt(w http.ResponseWriter, r *http.Request, _ *sessi
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if source == store.AddressDonor {
+		if err := s.Store.AddressShown(r.Context(), draft.Donor.ID, sess.Sub); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	writeReceipt(w, http.StatusOK, page, printout.Footer("", "", printout.Preview))
 }
