@@ -34,7 +34,11 @@ func (e *env) setUp() (*http.Cookie, store.Exemption) {
 // the settings; its rows of the audit log stay after the erasure.
 func TestConformance(t *testing.T) {
 	e := newEnv(t, "2026-11-24")
-	e.setUp()
+	kasse, _ := e.setUp()
+	e.core.SetMembers(1000, memberA)
+	mem := e.donor(kasse, map[string]any{"member": memberA})
+	mustStatus(t, e.do(kasse, "POST", "/api/donations", donation(mem.ID, true)), http.StatusCreated)
+	e.donor(kasse, external("Erika", "Weg 1", "09111", "Chemnitz"))
 	call := func(method, target string) *http.Response { return e.vosCall(method, target).Result() }
 	raw := func(method, target, authorization string) *http.Response {
 		r := httptest.NewRequest(method, target, nil)
@@ -45,8 +49,9 @@ func TestConformance(t *testing.T) {
 	}
 	conformtest.Run(t, call, conformtest.Options{
 		ModuleID: moduleID, Subject: "sub-kasse", UnknownSubject: "never-seen",
+		MemberSubject: memberA, UnknownMemberSubject: memberB,
 		Retained:         []string{"audit"},
-		RetainedData:     map[string][]string{"audit": {"audit"}},
+		RetainedData:     map[string][]string{"audit": {"audit"}, "donations": {"donations"}, "donors": {"donor"}},
 		RequireRecordsV2: true, Raw: raw, Issuer: issuer, Kid: e.core.Key().Kid,
 	})
 }
@@ -64,6 +69,8 @@ type exportDoc[T any] struct {
 func TestAccountExportErase(t *testing.T) {
 	e := newEnv(t, "2026-11-24")
 	kasse, ex := e.setUp()
+	donor := e.donor(kasse, external("Erika Extern", "Weg 1", "09111", "Chemnitz"))
+	gift := decodeBody[store.Donation](t, e.do(kasse, "POST", "/api/donations", donation(donor.ID, false)))
 	w := e.vosCall("GET", "/vos/export?subject=sub-kasse")
 	mustStatus(t, w, http.StatusOK)
 	if err := vosconform.Validate(vosconform.Export, w.Body.Bytes()); err != nil {
@@ -71,10 +78,12 @@ func TestAccountExportErase(t *testing.T) {
 	}
 	doc := decodeBody[exportDoc[store.AccountExport]](t, w)
 	if doc.SubjectKind != "account" || len(doc.Data.ExemptionsCreated) != 1 || doc.Data.ExemptionsCreated[0] != (store.ExemptionRef{ID: ex.ID, Kind: "FREISTELLUNG", IssuedOn: "2021-03-15"}) ||
-		doc.Data.SettingsUpdatedAt == nil || len(doc.Data.Audit) != 2 {
+		doc.Data.SettingsUpdatedAt == nil || len(doc.Data.Audit) != 4 ||
+		len(doc.Data.DonorsCreated) != 1 || doc.Data.DonorsCreated[0] != (store.EntryRef{ID: donor.ID, CreatedOn: "2026-11-24"}) ||
+		len(doc.Data.DonationsCreated) != 1 || doc.Data.DonationsCreated[0] != (store.EntryRef{ID: gift.ID, CreatedOn: "2026-11-24"}) {
 		t.Fatalf("export %s", w.Body.String())
 	}
-	for _, s := range []string{"Förderung", "Finanzamt", "Erika", "214/123"} {
+	for _, s := range []string{"Förderung", "Finanzamt", "Erika", "214/123", "5000", "09111"} {
 		if strings.Contains(w.Body.String(), s) {
 			t.Errorf("export holds %q", s)
 		}
@@ -91,11 +100,17 @@ func TestAccountExportErase(t *testing.T) {
 	if n := e.query(`SELECT count(*) FROM settings WHERE updated_by_sub IS NOT NULL`); n != int64(0) {
 		t.Fatal("updated_by_sub left")
 	}
-	if n := e.query(`SELECT count(*) FROM audit WHERE sub = 'sub-kasse'`); n != int64(2) {
+	for _, table := range []string{"donors", "donations"} {
+		if n := e.query(`SELECT count(*) FROM ` + table + ` WHERE created_by_sub IS NOT NULL`); n != int64(0) {
+			t.Fatalf("%s.created_by_sub left", table)
+		}
+	}
+	if n := e.query(`SELECT count(*) FROM audit WHERE sub = 'sub-kasse'`); n != int64(4) {
 		t.Fatalf("audit rows %v", n)
 	}
 	after := decodeBody[exportDoc[store.AccountExport]](t, e.vosCall("GET", "/vos/export?subject=sub-kasse"))
-	if len(after.Data.ExemptionsCreated) != 0 || after.Data.SettingsUpdatedAt != nil || len(after.Data.Audit) != 2 {
+	if len(after.Data.ExemptionsCreated) != 0 || len(after.Data.DonorsCreated) != 0 || len(after.Data.DonationsCreated) != 0 ||
+		after.Data.SettingsUpdatedAt != nil || len(after.Data.Audit) != 4 {
 		t.Fatalf("after erase %+v", after.Data)
 	}
 	// An account without audit rows retains nothing.
@@ -105,8 +120,8 @@ func TestAccountExportErase(t *testing.T) {
 	}
 }
 
-// TestMember: members have no data yet; export is empty, erase has
-// nothing to do.
+// TestMember: a member the module does not know has an empty export of
+// the same form and nothing to erase.
 func TestMember(t *testing.T) {
 	e := newEnv(t, "2026-11-24")
 	e.setUp()
@@ -115,7 +130,7 @@ func TestMember(t *testing.T) {
 	if err := vosconform.Validate(vosconform.Export, w.Body.Bytes()); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(w.Body.String(), `"subject_kind":"member","data":{}`) {
+	if !strings.Contains(w.Body.String(), `"subject_kind":"member","data":{"donor":null,"donations":[]}`) {
 		t.Fatalf("export %s", w.Body.String())
 	}
 	w = e.vosCall("POST", "/vos/erase?subject=sub-kasse&subject_kind=member")
@@ -221,7 +236,7 @@ func TestRecordsDocumented(t *testing.T) {
 			t.Errorf("docs/datenschutz/spenden.md does not name `%s`", r.ID)
 		}
 	}
-	for _, table := range []string{"settings", "exemptions", "audit", "donors", "donations", "receipts", "simple_proofs"} {
+	for _, table := range []string{"settings", "exemptions", "audit", "donors", "donations", "receipts", "simple_proofs", "memory"} {
 		if !storages[table] {
 			t.Errorf("/vos/records names no record in %s", table)
 		}

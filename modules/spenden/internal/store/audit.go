@@ -19,19 +19,31 @@ const (
 	// AuditSettingsChanged: the club data were saved for the first time
 	// (CREATED) or again (CHANGED).
 	AuditSettingsChanged = "SETTINGS_CHANGED"
+	// AuditDonorChanged: a donor was entered (CREATED), changed (CHANGED),
+	// deleted (DELETED) or blocked after an erasure (BLOCKED).
+	AuditDonorChanged = "DONOR_CHANGED"
+	// AuditDonationChanged: a donation was entered (CREATED) or cancelled
+	// (CANCELLED); the object is the donation entered or cancelled.
+	AuditDonationChanged = "DONATION_CHANGED"
+	// AuditAddressShown: the full address of an external donor was shown;
+	// no detail.
+	AuditAddressShown = "ADDRESS_SHOWN"
 )
 
 // The details of the audit log.
 const (
-	detailCreated = "CREATED"
-	detailChanged = "CHANGED"
-	detailDeleted = "DELETED"
+	detailCreated   = "CREATED"
+	detailChanged   = "CHANGED"
+	detailDeleted   = "DELETED"
+	detailBlocked   = "BLOCKED"
+	detailCancelled = "CANCELLED"
 )
 
 // settingsObject is the object_id of AuditSettingsChanged.
 const settingsObject = "settings"
 
-var auditActions = map[string]bool{AuditExemptionChanged: true, AuditSettingsChanged: true}
+var auditActions = map[string]bool{AuditExemptionChanged: true, AuditSettingsChanged: true,
+	AuditDonorChanged: true, AuditDonationChanged: true, AuditAddressShown: true}
 
 // auditTrigger stops a DELETE of a row of the audit log younger than
 // retention.AuditYears by the clock of the database. SQLite's
@@ -67,18 +79,14 @@ func ensureAuditTrigger(ctx context.Context, db *sql.DB) error {
 	})
 }
 
-// audit writes a row of the audit log in tx. If it fails, the caller's
+// audit writes a row of the audit log in tx; detail "" is none. If it fails, the caller's
 // transaction must fail with it.
 func (s *Store) audit(ctx context.Context, tx *sql.Tx, sub, action, objectID, detail string) error {
 	if !auditActions[action] {
 		return fmt.Errorf("store: unknown audit action %q", action)
 	}
-	var subject *string
-	if sub != "" {
-		subject = &sub
-	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO audit (id, at, sub, action, object_id, detail) VALUES (?, ?, ?, ?, ?, ?)`,
-		s.newID(), formatTime(s.now()), subject, action, objectID, detail)
+		s.newID(), formatTime(s.now()), nullable(sub), action, objectID, nullable(detail))
 	if err != nil {
 		return fmt.Errorf("store: audit: %w", err)
 	}

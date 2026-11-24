@@ -19,8 +19,8 @@ const DefaultNotifyRole = "vorstand"
 // rolePattern is the form of a role ID of the core (sdk/kern-erreichen.md).
 var rolePattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,31}$`)
 
-// Address is the address of the club.
-type Address struct {
+// ClubAddress is the address of the club.
+type ClubAddress struct {
 	Street   string `json:"street"`
 	Postcode string `json:"postcode"`
 	City     string `json:"city"`
@@ -29,25 +29,25 @@ type Address struct {
 // Settings are the club data as GET /api/settings shows them; fields not
 // saved yet are nil.
 type Settings struct {
-	ClubName    *string  `json:"club_name"`
-	ClubAddress *Address `json:"club_address"`
-	TaxOffice   *string  `json:"tax_office"`
-	TaxNumber   *string  `json:"tax_number"`
-	SignerName  *string  `json:"signer_name"`
-	NotifyRole  string   `json:"notify_role"`
-	UpdatedAt   *string  `json:"updated_at"`
+	ClubName    *string      `json:"club_name"`
+	ClubAddress *ClubAddress `json:"club_address"`
+	TaxOffice   *string      `json:"tax_office"`
+	TaxNumber   *string      `json:"tax_number"`
+	SignerName  *string      `json:"signer_name"`
+	NotifyRole  string       `json:"notify_role"`
+	UpdatedAt   *string      `json:"updated_at"`
 }
 
 // SettingsInput is a PUT /api/settings. Nil pointers are fields left out;
 // club_name, club_address and tax_office are required, notify_role nil is
 // the default role.
 type SettingsInput struct {
-	ClubName    *string  `json:"club_name"`
-	ClubAddress *Address `json:"club_address"`
-	TaxOffice   *string  `json:"tax_office"`
-	TaxNumber   *string  `json:"tax_number"`
-	SignerName  *string  `json:"signer_name"`
-	NotifyRole  *string  `json:"notify_role"`
+	ClubName    *string      `json:"club_name"`
+	ClubAddress *ClubAddress `json:"club_address"`
+	TaxOffice   *string      `json:"tax_office"`
+	TaxNumber   *string      `json:"tax_number"`
+	SignerName  *string      `json:"signer_name"`
+	NotifyRole  *string      `json:"notify_role"`
 }
 
 // text trims s and checks it: valid UTF-8, no control characters, no
@@ -87,7 +87,7 @@ func (in SettingsInput) Validate() (SettingsInput, error) {
 	if in.ClubAddress == nil {
 		return out, invalid("club_address")
 	}
-	var a Address
+	var a ClubAddress
 	for _, f := range []struct {
 		name     string
 		from     string
@@ -139,7 +139,7 @@ func readSettings(ctx context.Context, q querier) (Settings, error) {
 		return Settings{}, fmt.Errorf("store: settings: %w", err)
 	}
 	if address.Valid {
-		var a Address
+		var a ClubAddress
 		if err := json.Unmarshal([]byte(address.String), &a); err != nil {
 			return Settings{}, fmt.Errorf("store: settings address: %w", err)
 		}

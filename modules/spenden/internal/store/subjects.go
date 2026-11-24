@@ -5,6 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
+
+	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
 )
 
 // ExemptionRef is a notice an account entered, as /vos/export shows it:
@@ -15,13 +18,47 @@ type ExemptionRef struct {
 	IssuedOn string `json:"issued_on"`
 }
 
+// EntryRef is a donor or donation an account entered, as /vos/export
+// shows it: ID and the day of entry (Europe/Berlin), no contents.
+type EntryRef struct {
+	ID        string `json:"id"`
+	CreatedOn string `json:"created_on"`
+}
+
 // AccountExport is what the module holds about an account
-// (/vos/export): the notices it entered, when it last saved the club data
-// (if it was the last to do so) and its rows of the audit log.
+// (/vos/export): the notices, donors and donations it entered, when it
+// last saved the club data (if it was the last to do so) and its rows of
+// the audit log.
 type AccountExport struct {
 	ExemptionsCreated []ExemptionRef `json:"exemptions_created"`
+	DonorsCreated     []EntryRef     `json:"donors_created"`
+	DonationsCreated  []EntryRef     `json:"donations_created"`
 	SettingsUpdatedAt *string        `json:"settings_updated_at"`
 	Audit             []AuditEntry   `json:"audit"`
+}
+
+// entryRefs reads ID and created_at of the rows of table entered by sub.
+func entryRefs(ctx context.Context, q querier, table, sub string) ([]EntryRef, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, created_at FROM `+table+` WHERE created_by_sub = ? ORDER BY created_at, id`, sub)
+	if err != nil {
+		return nil, fmt.Errorf("store: export %s: %w", table, err)
+	}
+	defer rows.Close()
+	out := []EntryRef{}
+	for rows.Next() {
+		var r EntryRef
+		var at string
+		if err := rows.Scan(&r.ID, &at); err != nil {
+			return nil, fmt.Errorf("store: export %s: %w", table, err)
+		}
+		t, err := time.Parse(time.RFC3339Nano, at)
+		if err != nil {
+			return nil, fmt.Errorf("store: export %s: %w", table, err)
+		}
+		r.CreatedOn = exemption.Today(t).Format(time.DateOnly)
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 // ExportAccount returns the data of the account sub; an unknown sub gets
@@ -44,6 +81,12 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 		rows.Close()
 		if err := rows.Err(); err != nil {
 			return fmt.Errorf("store: export exemptions: %w", err)
+		}
+		if out.DonorsCreated, err = entryRefs(ctx, tx, "donors", sub); err != nil {
+			return err
+		}
+		if out.DonationsCreated, err = entryRefs(ctx, tx, "donations", sub); err != nil {
+			return err
 		}
 		err = tx.QueryRowContext(ctx, `SELECT updated_at FROM settings WHERE id = 1 AND updated_by_sub = ?`, sub).Scan(&out.SettingsUpdatedAt)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -69,13 +112,15 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 	return out, nil
 }
 
-// EraseAccount clears sub as created_by_sub of notices and updated_by_sub
-// of the settings and returns the rows changed. Its rows of the audit log
+// EraseAccount clears sub as created_by_sub of notices, donors and
+// donations and as updated_by_sub of the settings and returns the rows changed. Its rows of the audit log
 // stay until retention.AuditYears (audit true when there are any).
 func (s *Store) EraseAccount(ctx context.Context, sub string) (rows int64, audit bool, err error) {
 	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
 		for _, q := range []string{
 			`UPDATE exemptions SET created_by_sub = NULL WHERE created_by_sub = ?`,
+			`UPDATE donors SET created_by_sub = NULL WHERE created_by_sub = ?`,
+			`UPDATE donations SET created_by_sub = NULL WHERE created_by_sub = ?`,
 			`UPDATE settings SET updated_by_sub = NULL WHERE updated_by_sub = ?`,
 		} {
 			res, err := tx.ExecContext(ctx, q, sub)
@@ -102,4 +147,107 @@ func (s *Store) EraseAccount(ctx context.Context, sub string) (rows int64, audit
 		return 0, false, err
 	}
 	return rows, audit, nil
+}
+
+// MemberDonor is the donor row of a member as /vos/export shows it.
+type MemberDonor struct {
+	ID          string  `json:"id"`
+	Member      string  `json:"member"`
+	BlockedAt   *string `json:"blocked_at"`
+	CreatedAt   string  `json:"created_at"`
+	RetainUntil string  `json:"retain_until"`
+}
+
+// MemberExport is what the module holds about a member (/vos/export with
+// subject_kind=member): the donor row and the donations, without the
+// account that entered them. Donor is nil and Donations empty for a
+// member the module does not know.
+type MemberExport struct {
+	Donor     *MemberDonor `json:"donor"`
+	Donations []Donation   `json:"donations"`
+}
+
+// ExportMember returns the data of the member pseudonym member.
+func (s *Store) ExportMember(ctx context.Context, member string) (MemberExport, error) {
+	out := MemberExport{Donations: []Donation{}}
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		var d MemberDonor
+		err := tx.QueryRowContext(ctx, `SELECT id, member, blocked_at, created_at, retain_until FROM donors WHERE member = ?`, member).
+			Scan(&d.ID, &d.Member, &d.BlockedAt, &d.CreatedAt, &d.RetainUntil)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			return nil
+		case err != nil:
+			return fmt.Errorf("store: export member: %w", err)
+		}
+		out.Donor = &d
+		rows, err := tx.QueryContext(ctx, `SELECT `+donationColumns+` FROM donations WHERE donor_id = ? ORDER BY received_on, created_at, cancels_id IS NOT NULL, id`, d.ID)
+		if err != nil {
+			return fmt.Errorf("store: export member: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			dn, err := scanDonation(rows)
+			if err != nil {
+				return fmt.Errorf("store: export member: %w", err)
+			}
+			out.Donations = append(out.Donations, dn)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return MemberExport{}, err
+	}
+	return out, nil
+}
+
+// MemberErased is what EraseMember did.
+type MemberErased struct {
+	// Deleted: the donor had no donations and is gone.
+	Deleted bool
+	// Blocked: the donor has donations within their period and is blocked
+	// (Art. 18 GDPR) until the daily run deletes both (Art. 17(3)(b)).
+	Blocked bool
+}
+
+// EraseMember erases the member pseudonym member: a donor without
+// donations is deleted, one with donations blocked (DONOR_CHANGED,
+// BLOCKED, the first time). It is idempotent.
+func (s *Store) EraseMember(ctx context.Context, member string) (MemberErased, error) {
+	var out MemberErased
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		var id string
+		var blocked *string
+		err := tx.QueryRowContext(ctx, `SELECT id, blocked_at FROM donors WHERE member = ?`, member).Scan(&id, &blocked)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			return nil
+		case err != nil:
+			return fmt.Errorf("store: erase member: %w", err)
+		}
+		var one int
+		err = tx.QueryRowContext(ctx, `SELECT 1 FROM donations WHERE donor_id = ? LIMIT 1`, id).Scan(&one)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			if _, err := tx.ExecContext(ctx, `DELETE FROM donors WHERE id = ?`, id); err != nil {
+				return fmt.Errorf("store: erase member: %w", err)
+			}
+			out.Deleted = true
+			return s.audit(ctx, tx, "", AuditDonorChanged, id, detailDeleted)
+		case err != nil:
+			return fmt.Errorf("store: erase member: %w", err)
+		}
+		out.Blocked = true
+		if blocked != nil {
+			return nil
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE donors SET blocked_at = ? WHERE id = ?`, formatTime(s.now()), id); err != nil {
+			return fmt.Errorf("store: erase member: %w", err)
+		}
+		return s.audit(ctx, tx, "", AuditDonorChanged, id, detailBlocked)
+	})
+	if err != nil {
+		return MemberErased{}, err
+	}
+	return out, nil
 }

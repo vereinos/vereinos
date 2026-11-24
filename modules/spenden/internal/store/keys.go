@@ -20,8 +20,25 @@ const KeyCheckInfo = "spenden key check v1"
 // keyCheckText is what the key check signs.
 const keyCheckText = "vereinos spenden key check v1"
 
+// The purposes (HKDF info) of the data key besides the key check.
+const (
+	// AddressKeyInfo seals the addresses of external donors.
+	AddressKeyInfo = "spenden donor address enc v1"
+	// MatchKeyInfo signs NormalizeMatch for donors.match_hmac.
+	MatchKeyInfo = "spenden donor match v1"
+)
+
+var (
+	// ErrKeyUnavailable means the module has no data key.
+	ErrKeyUnavailable = errors.New("store: data key unavailable")
+	// ErrKeyChanged means the data key differs from the one of the first
+	// start, or a sealed value does not open with it.
+	ErrKeyChanged = errors.New("store: data key changed")
+)
+
 // KeyState says whether the data key is the one the module started with.
-// S1a seals nothing yet; S2a locks receipts on anything but KeyOK.
+// Only KeyOK seals, opens and signs: external donors need it, S2a locks
+// receipts on anything else.
 type KeyState string
 
 const (
@@ -36,6 +53,19 @@ const (
 
 // KeyState returns the state of the data key at the start.
 func (s *Store) KeyState() KeyState { return s.keyState }
+
+// CheckKey is ErrKeyUnavailable or ErrKeyChanged unless the state of the
+// data key is KeyOK.
+func (s *Store) CheckKey() error {
+	switch s.keyState {
+	case KeyOK:
+		return nil
+	case KeyUnavailable:
+		return ErrKeyUnavailable
+	default:
+		return ErrKeyChanged
+	}
+}
 
 // initKey sets the state of the data key at the start: without a key
 // KeyUnavailable; without a key check yet it writes the check of key

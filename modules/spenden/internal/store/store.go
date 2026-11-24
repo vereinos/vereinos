@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
@@ -40,6 +41,15 @@ var (
 // invalid is ErrInvalid naming the field, for tests and nothing else: the
 // API answers only the code.
 func invalid(field string) error { return fmt.Errorf("%w: %s", ErrInvalid, field) }
+
+// rowsAffected returns the rows of res.
+func rowsAffected(res sql.Result, err error) (int, error) {
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
+}
 
 // pragmas run on every new connection; fixed here, never built from input.
 var pragmas = []string{
@@ -82,6 +92,12 @@ type Store struct {
 	// restoredAtFile is read afresh for every answer that shows it.
 	restoredAtFile string
 	keyState       KeyState
+	// key is nil unless keyState is KeyOK; addressKey seals the addresses
+	// of external donors.
+	key        *vosdatakey.Key
+	addressKey *vosdatakey.Sub
+	// opened counts the addresses opened, for tests.
+	opened atomic.Int64
 }
 
 // Open opens or creates the database at path, migrates it to the current
@@ -110,6 +126,10 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 	if s.keyState, err = initKey(ctx, db, opts.Key); err != nil {
 		_ = db.Close()
 		return nil, err
+	}
+	if s.keyState == KeyOK {
+		s.key = opts.Key
+		s.addressKey = opts.Key.Derive(AddressKeyInfo)
 	}
 	return s, nil
 }
