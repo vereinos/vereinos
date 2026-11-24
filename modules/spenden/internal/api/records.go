@@ -42,8 +42,8 @@ var toms = []i18n{
 		En: "The module runs without internet access (egress: false) and reaches only the core over the back channel.",
 	},
 	{
-		De: "Doppel der Zuwendungsbestätigungen und Anschriften externer Spender werden mit AES-256-GCM verschlüsselt; der Schlüssel ist aus dem Datenschlüssel des Kerns abgeleitet (aus core.key) und liegt nicht im Volume oder Backup des Moduls. Beim Start prüft das Modul, ob der Datenschlüssel derselbe ist wie beim ersten Start. Gegen einen übernommenen Server schützt das nicht.",
-		En: "Copies of donation receipts and addresses of external donors are encrypted with AES-256-GCM; the key is derived from the data key of the core (from core.key) and lies neither in the volume nor in the backup of the module. At the start the module checks that the data key is the one of its first start. It does not protect against a server taken over.",
+		De: "Beim Start prüft das Modul, ob der Datenschlüssel des Kerns (aus core.key) derselbe ist wie beim ersten Start. Sobald es Anschriften externer Spender (ab S1b) und Doppel der Zuwendungsbestätigungen (ab S2a) erhebt, verschlüsselt es sie mit AES-256-GCM; der Schlüssel ist aus dem Datenschlüssel abgeleitet und liegt nicht im Volume oder Backup des Moduls. Gegen einen übernommenen Server schützt das nicht.",
+		En: "At the start the module checks that the data key of the core (from core.key) is the one of its first start. Once it collects addresses of external donors (from S1b) and copies of donation receipts (from S2a), it encrypts them with AES-256-GCM; the key is derived from the data key and lies neither in the volume nor in the backup of the module. It does not protect against a server taken over.",
 	},
 	{
 		De: "Das Modul speichert keine Steuer-ID, keine E-Mail-Adressen und keine Namen von Mitgliedern. Das Rollenverzeichnis des Kerns liest es nur, um die Rolle für Benachrichtigungen zu prüfen, und behält nichts davon.",

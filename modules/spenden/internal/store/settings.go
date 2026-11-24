@@ -50,16 +50,19 @@ type SettingsInput struct {
 	NotifyRole  *string  `json:"notify_role"`
 }
 
-// text trims s and checks it: valid UTF-8, no control characters, between
-// lo and hi characters.
+// text trims s and checks it: valid UTF-8, no control characters, no
+// format characters (Cf: bidi overrides, zero-width characters, which
+// would change how a receipt reads), between lo and hi characters.
 func text(s string, lo, hi int) (string, bool) {
 	s = strings.TrimSpace(s)
 	n := utf8.RuneCountInString(s)
-	if !utf8.ValidString(s) || n < lo || n > hi || strings.IndexFunc(s, unicode.IsControl) >= 0 {
+	if !utf8.ValidString(s) || n < lo || n > hi || strings.IndexFunc(s, unsafeRune) >= 0 {
 		return "", false
 	}
 	return s, true
 }
+
+func unsafeRune(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }
 
 // optText is text for a field that may be nil.
 func optText(p *string, lo, hi int) (*string, bool) {

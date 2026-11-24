@@ -73,6 +73,11 @@ func TestStatus(t *testing.T) {
 		{"b: leap last day", []Notice{leap}, "2029-02-28", Expiring, "2029-02-28", "2028-08-28", "f-leap"},
 		{"b: leap day after", []Notice{leap}, "2029-03-01", Expired, "2029-02-28", "2028-08-28", "f-leap"},
 		{"b: leap before warning", []Notice{leap}, "2028-08-27", OK, "2029-02-28", "2028-08-28", "f-leap"},
+		// R3-e: a last day on the 31st warns from the end of a shorter
+		// month (2026-08-31 - 6 months = 2026-02-28).
+		{"e: warning at month end, day before", []Notice{notice("f-aug", Freistellung, "2021-08-31")}, "2026-02-27", OK, "2026-08-31", "2026-02-28", "f-aug"},
+		{"e: warning at month end", []Notice{notice("f-aug", Freistellung, "2021-08-31")}, "2026-02-28", Expiring, "2026-08-31", "2026-02-28", "f-aug"},
+		{"e: warning at month end, day after", []Notice{notice("f-aug", Freistellung, "2021-08-31")}, "2026-03-01", Expiring, "2026-08-31", "2026-02-28", "f-aug"},
 		// R3-c: only a Feststellung, until December 31st of the third year.
 		{"c: before warning", []Notice{g2023}, "2026-06-29", OK, "2026-12-31", "2026-06-30", "g-2023"},
 		{"c: warning", []Notice{g2023}, "2026-06-30", Expiring, "2026-12-31", "2026-06-30", "g-2023"},
@@ -129,6 +134,18 @@ func TestToday(t *testing.T) {
 		{"2026-03-15T23:00:00Z", "2026-03-16"},
 		{"2026-07-15T21:59:59Z", "2026-07-15"},
 		{"2026-07-15T22:00:00Z", "2026-07-16"},
+		// New year in Berlin.
+		{"2025-12-31T22:59:59Z", "2025-12-31"},
+		{"2025-12-31T23:00:00Z", "2026-01-01"},
+		// Clocks change: summer time starts 2026-03-29, ends 2026-10-25.
+		{"2026-03-28T22:59:59Z", "2026-03-28"},
+		{"2026-03-28T23:00:00Z", "2026-03-29"},
+		{"2026-03-29T21:59:59Z", "2026-03-29"},
+		{"2026-03-29T22:00:00Z", "2026-03-30"},
+		{"2026-10-24T21:59:59Z", "2026-10-24"},
+		{"2026-10-24T22:00:00Z", "2026-10-25"},
+		{"2026-10-25T22:59:59Z", "2026-10-25"},
+		{"2026-10-25T23:00:00Z", "2026-10-26"},
 	} {
 		now, _ := time.Parse(time.RFC3339, tc.now)
 		if got := date(Today(now)); got != tc.want {

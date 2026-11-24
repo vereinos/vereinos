@@ -73,6 +73,8 @@ func TestExemptionInvalid(t *testing.T) {
 		{"office empty", "office", ""},
 		{"office too long", "office", strings.Repeat("x", 101)},
 		{"office control", "office", "Amt\tSüd"},
+		{"office bidi override", "office", "Amt \u202eSüd"},
+		{"purpose zero width joiner", "purposes", []string{"Sport\u200d"}},
 		{"issued_on tomorrow", "issued_on", "2026-11-25"},
 		{"issued_on not a day", "issued_on", "2026-02-30"},
 		{"issued_on form", "issued_on", "15.03.2021"},
