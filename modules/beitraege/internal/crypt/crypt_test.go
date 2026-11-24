@@ -2,11 +2,14 @@ package crypt
 
 import (
 	"bytes"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"codeberg.org/oerm/vereinos/sdk/vosdatakey"
 )
 
 func testKey(b byte) []byte { return bytes.Repeat([]byte{b}, KeySize) }
@@ -100,7 +103,15 @@ func TestDerivedKeys(t *testing.T) {
 		t.Fatal("hmac")
 	}
 	// The derived keys differ from each other and from the data key.
-	keys := [][]byte{testKey(1), k.ibanHMAC, k.keyCheck, k.sepaIDs}
+	dk, err := vosdatakey.New(testKey(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	infos := []string{infoIBANEnc, infoIBANHMAC, infoKeyCheck, infoSEPAIDs}
+	keys := [][]byte{testKey(1)}
+	for _, info := range infos {
+		keys = append(keys, dk.Derive(info).Bytes())
+	}
 	for i := range keys {
 		for j := range i {
 			if bytes.Equal(keys[i], keys[j]) {
@@ -112,8 +123,6 @@ func TestDerivedKeys(t *testing.T) {
 	if k.Check() == k.IBANHMAC(checkText) {
 		t.Error("key check and IBAN HMAC share a key")
 	}
-	// The cipher key is neither of the HMAC keys: a value sealed with an
-	// AEAD made from them does not open.
 	if !bytes.Equal(k.SEPAIDKey(), enc.SEPAIDKey()) || bytes.Equal(k.SEPAIDKey(), other.SEPAIDKey()) || len(k.SEPAIDKey()) != 32 {
 		t.Error("SEPA ID key")
 	}
@@ -121,15 +130,41 @@ func TestDerivedKeys(t *testing.T) {
 	if !bytes.Equal(k.SEPAIDKey(), enc.SEPAIDKey()) {
 		t.Error("SEPAIDKey hands out its own slice")
 	}
-	for _, raw := range [][]byte{k.ibanHMAC, k.keyCheck, k.sepaIDs} {
-		aead, err := newAEAD(raw)
+	// The cipher key is none of the other keys: a value sealed with an
+	// AEAD made from them does not open.
+	for _, info := range infos[1:] {
+		fake, err := dk.Derive(info).Seal([]byte("x"), additionalData("m"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		fake := &Keys{aead: aead}
-		if _, err := k.Open("m", fake.Seal("m", "x")); !errors.Is(err, ErrOpen) {
-			t.Error("cipher key equals an HMAC key")
+		if _, err := k.Open("m", fake); !errors.Is(err, ErrOpen) {
+			t.Errorf("cipher key equals the key of %q", info)
 		}
+	}
+	if _, err := k.Open("m", mustSeal(t, dk.Derive(infoIBANEnc), "x", additionalData("m"))); err != nil {
+		t.Errorf("the cipher key is not the key of %q: %v", infoIBANEnc, err)
+	}
+	if k.IBANHMAC("DE89") != hex.EncodeToString(dk.HMAC(infoIBANHMAC, []byte("DE89"))) || k.Check() != dk.Check(infoKeyCheck, checkText) {
+		t.Error("HMAC keys differ from their infos")
+	}
+}
+
+func mustSeal(t *testing.T, s *vosdatakey.Sub, plain string, ad []byte) []byte {
+	t.Helper()
+	sealed, err := s.Seal([]byte(plain), ad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sealed
+}
+
+// TestErrors: the errors are those of sdk/vosdatakey.
+func TestErrors(t *testing.T) {
+	if _, err := New(nil); !errors.Is(err, vosdatakey.ErrKey) {
+		t.Errorf("New: %v", err)
+	}
+	if _, err := mustNew(t, testKey(1)).Open("m", nil); !errors.Is(err, vosdatakey.ErrOpen) {
+		t.Errorf("Open: %v", err)
 	}
 }
 
@@ -164,5 +199,46 @@ func TestLoad(t *testing.T) {
 		if strings.Contains(err.Error(), "secret-key-text") || strings.Contains(err.Error(), string(testKey(7))) {
 			t.Errorf("%s: the error shows the key: %v", name, err)
 		}
+	}
+}
+
+// The test vector, recorded with the package before it used
+// sdk/vosdatakey (key testKey(1)): the format and the derived keys must
+// never change, or stored IBANs and settings.key_check break. The same
+// vector is in sdk/vosdatakey.
+const (
+	vectorIBAN     = "DE89370400440532013000"
+	vectorSealed   = "5ac871dfc4ddf90438cdacae847ea2b6ac01a0a4aab7c615d3c3282366e29a8a80d76bcb4b26eeb55d0d512c0a4816c44779"
+	vectorCreditor = "c688dae564da09debc1ef62d7292b44b04e7b1c7220864b54dad88a90db95f2f60dd1690f70c647fcc42562bfb41c573a9a7"
+	vectorCheck    = "00354ae2bdcf82b4f5f264c6212d5a9532e08a45e655849640d48bbd7dc9ea04"
+	vectorIBANHMAC = "635895d17c5003839780793e0c3b6a26f4deb73c4a61b1a87b89d133c264c4e1"
+	vectorSEPAKey  = "0cbef9c65d8c6ad5f317b414006f72da9be7a13f34d4c2d2910cb6b573ffe55e"
+)
+
+func unhex(t *testing.T, s string) []byte {
+	t.Helper()
+	b, err := hex.DecodeString(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestVector(t *testing.T) {
+	k := mustNew(t, testKey(1))
+	if got, err := k.Open("m-1", unhex(t, vectorSealed)); err != nil || got != vectorIBAN {
+		t.Errorf("Open = %q, %v", got, err)
+	}
+	if got, err := k.OpenCreditor(unhex(t, vectorCreditor)); err != nil || got != vectorIBAN {
+		t.Errorf("OpenCreditor = %q, %v", got, err)
+	}
+	if got := k.Check(); got != vectorCheck {
+		t.Errorf("Check = %s", got)
+	}
+	if got := k.IBANHMAC(vectorIBAN); got != vectorIBANHMAC {
+		t.Errorf("IBANHMAC = %s", got)
+	}
+	if got := hex.EncodeToString(k.SEPAIDKey()); got != vectorSEPAKey {
+		t.Errorf("SEPAIDKey = %s", got)
 	}
 }
