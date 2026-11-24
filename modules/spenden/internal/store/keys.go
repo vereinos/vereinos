@@ -26,6 +26,8 @@ const (
 	AddressKeyInfo = "spenden donor address enc v1"
 	// MatchKeyInfo signs NormalizeMatch for donors.match_hmac.
 	MatchKeyInfo = "spenden donor match v1"
+	// ReceiptKeyInfo seals the copies of receipts and their recipients.
+	ReceiptKeyInfo = "spenden receipt enc v1"
 )
 
 var (
@@ -146,14 +148,29 @@ func (m marker) pending(ack *string) bool {
 	return err != nil || m.at.After(confirmed)
 }
 
-// RestorePending reports whether the data were restored from a backup
-// after the last confirmation (settings.restore_ack). S2a locks receipts
-// on it and adds the confirmation.
-func (s *Store) RestorePending(ctx context.Context) (bool, error) {
+// RestoreLocked reports whether the data were restored from a backup
+// after the last confirmation (settings.restore_ack, AckRestore): receipts
+// wait for it, entering donations does not.
+func (s *Store) RestoreLocked(ctx context.Context) (bool, error) {
+	return s.restoreLocked(ctx, s.db)
+}
+
+func (s *Store) restoreLocked(ctx context.Context, q querier) (bool, error) {
 	var ack *string
-	err := s.db.QueryRowContext(ctx, `SELECT restore_ack FROM settings WHERE id = 1`).Scan(&ack)
+	err := q.QueryRowContext(ctx, `SELECT restore_ack FROM settings WHERE id = 1`).Scan(&ack)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, fmt.Errorf("store: restore ack: %w", err)
 	}
 	return s.readMarker().pending(ack), nil
+}
+
+// RestoredAt is the time of the data after the last restore (the marker),
+// nil without one or when it is unreadable.
+func (s *Store) RestoredAt() *string {
+	m := s.readMarker()
+	if !m.set {
+		return nil
+	}
+	at := m.at.Format(time.RFC3339Nano)
+	return &at
 }
