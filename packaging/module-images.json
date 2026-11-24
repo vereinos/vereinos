@@ -1,1 +1,5 @@
-{}
+{
+  "beitraege": {"version": "2026.11.17", "digest": "sha256:bc3caf5789e398b4c838f64c08a8b09c4076846ee50da8ec4802b1146ddce9fe"},
+  "chat": {"version": "2026.11.9", "digest": "sha256:ea5a758eef49081ba5a0d1951a567f8ee98f0e48f1f40d3891041321217c1dae"},
+  "imkerei": {"version": "2026.11.20", "digest": "sha256:2d98cf6f00ce36d51a3a47f36fc34d48ed2dfaa5153df3e84732b449d79daa52"}
+}
