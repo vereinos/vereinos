@@ -62,7 +62,7 @@ func (e *env) noticeKey() string {
 func TestNotification(t *testing.T) {
 	e := newEnv(t, "2025-09-14")
 	ctx := context.Background()
-	if _, err := e.store.PutSettings(ctx, store.SettingsInput{ClubName: ptr("SV Grün-Weiß"), ClubAddress: &store.Address{Street: "Weg 1", Postcode: "09111", City: "Chemnitz"},
+	if _, err := e.store.PutSettings(ctx, store.SettingsInput{ClubName: ptr("SV Grün-Weiß"), ClubAddress: &store.ClubAddress{Street: "Weg 1", Postcode: "09111", City: "Chemnitz"},
 		TaxOffice: ptr("Chemnitz-Süd"), TaxNumber: ptr("214/123/45678"), SignerName: ptr("Erika Muster"), NotifyRole: ptr("kassenwart")}, "sub-admin"); err != nil {
 		t.Fatal(err)
 	}
@@ -171,3 +171,32 @@ func TestLoop(t *testing.T) {
 }
 
 func ptr(s string) *string { return &s }
+
+// TestPurgeDonations: the run deletes donations and donors past their
+// period and logs counts only (AK 10).
+func TestPurgeDonations(t *testing.T) {
+	e := newEnv(t, "2016-03-01")
+	no := false
+	member := "memberA" + strings.Repeat("_", 36)
+	if _, err := e.store.AddDonations(context.Background(), []store.NewDonation{{Donor: store.DonorInput{Member: member},
+		ReceivedOn: time.Date(2015, 6, 30, 0, 0, 0, 0, time.UTC), AmountCents: 7654321, Method: "CASH", Consideration: &no,
+		MemberObligation: &no, Source: store.SourceManual}}, "sub-k"); err != nil {
+		t.Fatal(err)
+	}
+	e.setNow("2023-12-31")
+	e.run()
+	if strings.Contains(e.logs.String(), "donations purged") {
+		t.Fatalf("purged on the last day:\n%s", e.logs.String())
+	}
+	e.setNow("2024-01-01")
+	e.run()
+	logs := e.logs.String()
+	if !strings.Contains(logs, `"msg":"spenden: donations purged","donations":1,"donors":1`) {
+		t.Fatalf("log:\n%s", logs)
+	}
+	for _, secret := range []string{member, "memberA", "7654321", "sub-k"} {
+		if strings.Contains(logs, secret) {
+			t.Errorf("log holds %q", secret)
+		}
+	}
+}

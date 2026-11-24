@@ -42,12 +42,12 @@ var toms = []i18n{
 		En: "The module runs without internet access (egress: false) and reaches only the core over the back channel.",
 	},
 	{
-		De: "Beim Start prüft das Modul, ob der Datenschlüssel des Kerns (aus core.key) derselbe ist wie beim ersten Start. Sobald es Anschriften externer Spender (ab S1b) und Doppel der Zuwendungsbestätigungen (ab S2a) erhebt, verschlüsselt es sie mit AES-256-GCM; der Schlüssel ist aus dem Datenschlüssel abgeleitet und liegt nicht im Volume oder Backup des Moduls. Gegen einen übernommenen Server schützt das nicht.",
-		En: "At the start the module checks that the data key of the core (from core.key) is the one of its first start. Once it collects addresses of external donors (from S1b) and copies of donation receipts (from S2a), it encrypts them with AES-256-GCM; the key is derived from the data key and lies neither in the volume nor in the backup of the module. It does not protect against a server taken over.",
+		De: "Beim Start prüft das Modul, ob der Datenschlüssel des Kerns (aus core.key) derselbe ist wie beim ersten Start. Anschriften externer Spender verschlüsselt es ab der Erfassung mit AES-256-GCM, gebunden an ihre Zeile; Doppel der Zuwendungsbestätigungen kommen ab S2a dazu. Der Schlüssel ist aus dem Datenschlüssel abgeleitet und liegt nicht im Volume oder Backup des Moduls; ohne ihn lassen sich weder Anschriften öffnen noch der Prüfwert für den Dubletten-Hinweis nachrechnen. Gegen einen übernommenen Server schützt das nicht.",
+		En: "At the start the module checks that the data key of the core (from core.key) is the one of its first start. It encrypts addresses of external donors from their entry with AES-256-GCM, bound to their row; copies of donation receipts follow from S2a. The key is derived from the data key and lies neither in the volume nor in the backup of the module; without it neither can addresses be opened nor the check value of the duplicate hint be recomputed. It does not protect against a server taken over.",
 	},
 	{
-		De: "Das Modul speichert keine Steuer-ID, keine E-Mail-Adressen und keine Namen von Mitgliedern. Das Rollenverzeichnis des Kerns liest es nur, um die Rolle für Benachrichtigungen zu prüfen, und behält nichts davon.",
-		En: "The module stores no tax ID, no e-mail addresses and no names of members. It reads the role directory of the core only to check the role for notifications and keeps nothing of it.",
+		De: "Das Modul speichert keine Steuer-ID, keine E-Mail-Adressen, keine Geburtsdaten und keine Namen von Mitgliedern, von Mitgliedern nur das Pseudonym. Das Rollenverzeichnis des Kerns liest es nur, um die Rolle für Benachrichtigungen zu prüfen, und behält nichts davon. Namen und Mitgliedsnummern aus dem Mitgliederregister hält es höchstens 15 Minuten im Arbeitsspeicher.",
+		En: "The module stores no tax ID, no e-mail addresses, no dates of birth and no names of members, of members only the pseudonym. It reads the role directory of the core only to check the role for notifications and keeps nothing of it. It keeps names and member numbers from the member register in memory for at most 15 minutes.",
 	},
 	{
 		De: "Das Prüfprotokoll enthält keine Inhalte (keine Namen, Anschriften, Beträge); die Datenbank verhindert jede Änderung daran und ein Löschen vor Ablauf der Frist.",
@@ -59,6 +59,14 @@ var (
 	accounts = i18n{
 		De: "Konten mit dem Recht spenden.einrichten (Kassenwartin, Vorstand)",
 		En: "Accounts with the right spenden.einrichten (treasurer, board)",
+	}
+	managers = i18n{
+		De: "Konten mit dem Recht spenden.verwalten (Kassenwartin)",
+		En: "Accounts with the right spenden.verwalten (treasurer)",
+	}
+	staff = i18n{
+		De: "Konten mit den Rechten spenden.einrichten, spenden.verwalten oder spenden.bestaetigen (Kassenwartin, Vorstand)",
+		En: "Accounts with the rights spenden.einrichten, spenden.verwalten or spenden.bestaetigen (treasurer, board)",
 	}
 	readers = i18n{
 		De: "Konten mit dem Recht spenden.lesen im Verein (Kassenwartin, Vorstand, Kassenprüfung); Auskunft über /vos/export",
@@ -136,15 +144,15 @@ var processing = []record{
 		},
 	},
 	{
-		ID: "audit", Storage: "audit", Subjects: accounts, LegalBasis: legitimateInterest, Recipients: readers,
+		ID: "audit", Storage: "audit", Subjects: staff, LegalBasis: legitimateInterest, Recipients: readers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Prüfprotokoll: wer wann Bescheide eingetragen oder gelöscht und wer die Vereinsdaten gespeichert hat (Kassenprüfung)",
-			En: "Audit log: who entered or deleted notices and who saved the club data, and when (audit of the books)",
+			De: "Prüfprotokoll: wer wann Bescheide, Spender und Zuwendungen eingetragen, geändert, storniert oder gelöscht, die volle Anschrift eines Spenders angesehen und die Vereinsdaten gespeichert hat (Kassenprüfung)",
+			En: "Audit log: who entered, changed, cancelled or deleted notices, donors and donations, viewed the full address of a donor and saved the club data, and when (audit of the books)",
 		},
 		Categories: i18n{
-			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Bescheids, Art der Änderung; keine Inhalte",
-			En: "Time, pseudonymous identifier of the account (sub), action, identifier of the notice, kind of change; no contents",
+			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Bescheids, Spenders oder der Zuwendung, Art der Änderung; keine Inhalte",
+			En: "Time, pseudonymous identifier of the account (sub), action, identifier of the notice, donor or donation, kind of change; no contents",
 		},
 		Retention: i18n{
 			De: fmt.Sprintf("%d Jahre nach dem Eintrag, taggenau; die Datenbank verhindert jede Änderung und ein früheres Löschen. Löscht der Kern das Konto, bleibt sub bis dahin (Prüfpunkt R13)", retention.AuditYears),
@@ -168,33 +176,76 @@ var processing = []record{
 	{
 		ID: "donors", Storage: "donors", Subjects: donors, LegalBasis: legalObligation, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: []struct{}{},
-		Purpose: announced(i18n{
+		Purpose: i18n{
 			De: "Spender erfassen, um Zuwendungen zuzuordnen und zu bestätigen",
 			En: "Entering donors to assign and confirm donations",
-		}),
+		},
 		Categories: i18n{
-			De: "Mitglieder: Pseudonym; Externe: Name, Anschrift (verschlüsselt), Prüfwert für den Dubletten-Hinweis",
-			En: "Members: pseudonym; external donors: name, address (encrypted), check value for the duplicate hint",
+			De: "Mitglieder: nur Pseudonym; Externe: Name im Klartext, Anschrift (Straße, Postleitzahl, Ort, Land) verschlüsselt, Prüfwert für den Dubletten-Hinweis; Sperrvermerk",
+			En: "Members: pseudonym only; external donors: name in plain text, address (street, postcode, city, country) encrypted, check value for the duplicate hint; restriction mark",
 		},
 		Retention: i18n{
-			De: fmt.Sprintf("Externe ohne Zuwendung %d Jahr ab Erfassung, taggenau; mit Zuwendungen bis zum spätesten Fristende ihrer Zuwendungen (Prüfpunkt R13)", retention.DonorYears),
-			En: fmt.Sprintf("External donors without donations %d year from entry, to the day; with donations until the latest end of the periods of their donations (Prüfpunkt R13)", retention.DonorYears),
+			De: fmt.Sprintf("Spender ohne Zuwendung %d Jahr ab Erfassung, taggenau; mit Zuwendungen bis zum spätesten Fristende ihrer Zuwendungen (Prüfpunkt R13). Löscht der Kern ein Mitglied mit Zuwendungen, wird es bis dahin gesperrt (Art. 18 DSGVO, Art. 17 Abs. 3 lit. b DSGVO)", retention.DonorYears),
+			En: fmt.Sprintf("Donors without donations %d year from entry, to the day; with donations until the latest end of the periods of their donations (Prüfpunkt R13). If the core erases a member with donations, it is restricted until then (Art. 18 GDPR, Art. 17(3)(b) GDPR)", retention.DonorYears),
 		},
 	},
 	{
 		ID: "donations", Storage: "donations", Subjects: donors, LegalBasis: legalObligation, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: []struct{}{},
-		Purpose: announced(i18n{
+		Purpose: i18n{
 			De: "Aufzeichnung der Zuwendungen (§ 50 Abs. 7 EStDV)",
 			En: "Records of donations (§ 50 Abs. 7 EStDV)",
-		}),
+		},
 		Categories: i18n{
-			De: "Spender, Tag des Eingangs, Betrag oder Wert, Art, Zweckbindung",
-			En: "Donor, day received, amount or value, kind, earmark",
+			De: "Spender, Tag des Eingangs, Betrag, Zahlungsweg, Zweckbindung, Antworten zu Gegenleistung und Pflichtzahlung, Storno mit Grund",
+			En: "Donor, day received, amount, payment method, earmark, answers on consideration and obligatory payment, cancellation with reason",
 		},
 		Retention: i18n{
 			De: fmt.Sprintf("Bis zum 31.12. des Jahres, das %d Jahre nach dem Eingang liegt; eine bestätigte Zuwendung so lange wie das Doppel ihrer Bestätigung, wenn das länger ist (Prüfpunkt R13)", retention.DonationYears),
 			En: fmt.Sprintf("Until December 31st of the year %d years after receipt; a confirmed donation as long as the copy of its receipt if that is longer (Prüfpunkt R13)", retention.DonationYears),
+		},
+	},
+	{
+		ID: "donors_created_by", Storage: "donors", Subjects: managers, LegalBasis: legitimateInterest, Recipients: readers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		Purpose: i18n{
+			De: "Nachvollziehen, welches Konto einen Spender erfasst hat",
+			En: "Tracing which account entered a donor",
+		},
+		Categories: i18n{De: "Pseudonyme Kennung des Kontos (sub)", En: "Pseudonymous identifier of the account (sub)"},
+		Retention: i18n{
+			De: "So lange wie der Spender, oder bis der Kern das Konto löscht (/vos/erase, Art. 17 DSGVO)",
+			En: "As long as the donor, or until the core erases the account (/vos/erase, Art. 17 GDPR)",
+		},
+	},
+	{
+		ID: "donations_created_by", Storage: "donations", Subjects: managers, LegalBasis: legitimateInterest, Recipients: readers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		Purpose: i18n{
+			De: "Nachvollziehen, welches Konto eine Zuwendung oder ein Storno erfasst hat",
+			En: "Tracing which account entered a donation or a cancellation",
+		},
+		Categories: i18n{De: "Pseudonyme Kennung des Kontos (sub)", En: "Pseudonymous identifier of the account (sub)"},
+		Retention: i18n{
+			De: "So lange wie die Zuwendung, oder bis der Kern das Konto löscht (/vos/erase, Art. 17 DSGVO)",
+			En: "As long as the donation, or until the core erases the account (/vos/erase, Art. 17 GDPR)",
+		},
+	},
+	{
+		ID: "member_register", Storage: "memory", Subjects: i18n{De: "Mitglieder des Vereins", En: "Members of the club"},
+		LegalBasis: legitimateInterest, Recipients: managers, RetentionDays: days(0),
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		Purpose: i18n{
+			De: "Prüfen, ob ein Pseudonym zu einem Mitglied gehört, und Namen und Mitgliedsnummer zur Auswahl als Spender anzeigen",
+			En: "Checking that a pseudonym belongs to a member, and showing names and member number for choosing a donor",
+		},
+		Categories: i18n{
+			De: "Pseudonym, Vor- und Familienname, Mitgliedsnummer; Ein- und Austritt und das Konto werden beim Lesen verworfen",
+			En: "Pseudonym, given and family name, member number; joining, leaving and the account are dropped while reading",
+		},
+		Retention: i18n{
+			De: "Nur im Arbeitsspeicher, höchstens 15 Minuten nach der letzten Antwort des Kerns; nie in der Datenbank oder im Log",
+			En: "In memory only, at most 15 minutes after the last answer of the core; never in the database or the log",
 		},
 	},
 	{

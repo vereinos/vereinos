@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"codeberg.org/oerm/vereinos/modules/spenden/internal/coredir"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/session"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
@@ -21,8 +22,6 @@ import (
 )
 
 // The rights of the module (provides.rights in module.json).
-// spenden.verwalten and spenden.bestaetigen have no route before S1b and
-// S2a.
 const (
 	RightRead    = "spenden.lesen"
 	RightManage  = "spenden.verwalten"
@@ -50,11 +49,28 @@ type Store interface {
 	ExemptionStatus(ctx context.Context) (exemption.Result, error)
 	ExportAccount(ctx context.Context, sub string) (store.AccountExport, error)
 	EraseAccount(ctx context.Context, sub string) (int64, bool, error)
+	ExportMember(ctx context.Context, member string) (store.MemberExport, error)
+	EraseMember(ctx context.Context, member string) (store.MemberErased, error)
+
+	Donors(ctx context.Context) ([]store.Donor, error)
+	Donor(ctx context.Context, id string) (store.Donor, error)
+	EnsureMemberDonor(ctx context.Context, member, sub string) (store.Donor, bool, error)
+	CreateExternalDonor(ctx context.Context, name string, a *store.Address, sub string) (store.Donor, []string, error)
+	UpdateExternalDonor(ctx context.Context, id, name string, a *store.Address, sub string) (store.Donor, error)
+	DeleteDonor(ctx context.Context, id, sub string) error
+	ShowAddress(ctx context.Context, id, sub string) (store.DonorAddress, error)
+	Donations(ctx context.Context, f store.DonationFilter) ([]store.Donation, error)
+	AddDonations(ctx context.Context, in []store.NewDonation, sub string) ([]store.Donation, error)
+	CancelDonation(ctx context.Context, id, reason, sub string) (store.Donation, error)
 }
 
-// Directory checks role IDs against the core (*coredir.Client).
+// Directory asks the core for its roles and its register
+// (*coredir.Client).
 type Directory interface {
 	RoleKnown(ctx context.Context, id string) (bool, error)
+	Members(ctx context.Context) ([]coredir.Member, error)
+	MemberKnown(ctx context.Context, member string) (bool, error)
+	ForgetMember(member string)
 }
 
 // Config wires the handler.
@@ -63,8 +79,8 @@ type Config struct {
 	// Sessions is nil when sign-in is not configured; /login and /api/*
 	// then answer 503.
 	Sessions *session.Manager
-	// Directory is nil when sign-in is not configured; a notify_role then
-	// answers 503 core_unavailable.
+	// Directory is nil when sign-in is not configured; a notify_role and
+	// the register then answer 503 core_unavailable.
 	Directory Directory
 	// Calls guards /vos/*.
 	Calls    vosauth.CallGuard
@@ -116,7 +132,8 @@ type route struct {
 }
 
 // routes are every route of /api: reading needs spenden.lesen, the club
-// data and the notices spenden.einrichten.
+// data and the notices spenden.einrichten, entering donors and donations
+// spenden.verwalten, the full address of a donor spenden.bestaetigen.
 func (s *server) routes() []route {
 	return []route{
 		{"GET /api/settings", RightRead, s.getSettings},
@@ -125,6 +142,16 @@ func (s *server) routes() []route {
 		{"GET /api/exemptions/status", RightRead, s.exemptionStatus},
 		{"POST /api/exemptions", RightSetup, s.createExemption},
 		{"DELETE /api/exemptions/{id}", RightSetup, s.deleteExemption},
+		{"GET /api/members", RightManage, s.listMembers},
+		{"GET /api/donors", RightRead, s.listDonors},
+		{"GET /api/donors/{id}", RightRead, s.getDonor},
+		{"POST /api/donors", RightManage, s.createDonor},
+		{"PUT /api/donors/{id}", RightManage, s.updateDonor},
+		{"DELETE /api/donors/{id}", RightManage, s.deleteDonor},
+		{"GET /api/donors/{id}/address", RightConfirm, s.donorAddress},
+		{"GET /api/donations", RightRead, s.listDonations},
+		{"POST /api/donations", RightManage, s.createDonation},
+		{"POST /api/donations/{id}/cancel", RightManage, s.cancelDonation},
 	}
 }
 
@@ -240,6 +267,9 @@ var errCoreUnavailable = errors.New("core unavailable")
 // errUnknownRole means notify_role is no role of the club.
 var errUnknownRole = errors.New("unknown role")
 
+// errUnknownMember means a pseudonym is not in the register of the core.
+var errUnknownMember = errors.New("unknown member")
+
 // decode reads exactly one JSON value into v; unknown fields are an
 // error.
 func decode(r *http.Request, v any) error {
@@ -267,10 +297,28 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusRequestEntityTooLarge, "too_large")
 	case errors.Is(err, store.ErrInvalid):
 		apiError(w, http.StatusBadRequest, "invalid")
+	case errors.Is(err, store.ErrQuestionUnanswered):
+		apiError(w, http.StatusBadRequest, "question_unanswered")
 	case errors.Is(err, store.ErrNotFound):
 		apiError(w, http.StatusNotFound, "not_found")
+	case errors.Is(err, store.ErrDonorBlocked):
+		apiError(w, http.StatusConflict, "donor_blocked")
+	case errors.Is(err, store.ErrIsMember):
+		apiError(w, http.StatusConflict, "is_member")
+	case errors.Is(err, store.ErrInUse):
+		apiError(w, http.StatusConflict, "in_use")
+	case errors.Is(err, store.ErrAlreadyCancelled):
+		apiError(w, http.StatusConflict, "already_cancelled")
+	case errors.Is(err, store.ErrIsCancellation):
+		apiError(w, http.StatusConflict, "is_cancellation")
+	case errors.Is(err, store.ErrKeyUnavailable):
+		apiError(w, http.StatusServiceUnavailable, "key_unavailable")
+	case errors.Is(err, store.ErrKeyChanged):
+		apiError(w, http.StatusConflict, "key_changed")
 	case errors.Is(err, errUnknownRole):
 		apiError(w, http.StatusUnprocessableEntity, "unknown_role")
+	case errors.Is(err, errUnknownMember):
+		apiError(w, http.StatusUnprocessableEntity, "unknown_member")
 	case errors.Is(err, errCoreUnavailable):
 		s.log.WarnContext(r.Context(), "core unavailable", "route", r.Pattern)
 		apiError(w, http.StatusServiceUnavailable, "core_unavailable")

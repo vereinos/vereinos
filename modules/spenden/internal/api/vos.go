@@ -9,9 +9,8 @@ import (
 // The endpoints /vos/* for the core. They run behind vosauth.CallGuard:
 // nothing here is reached without a valid call token. Export, erase,
 // records and their errors have the forms of sdk/contracts (vos-*.v1,
-// records vos-records.v2; sdk/pflicht-endpunkte.md). Members without an
-// account come with donors (S1b); until then subject_kind=member has no
-// data.
+// records vos-records.v2; sdk/pflicht-endpunkte.md). A member
+// (subject_kind=member, the pseudonym) is a donor with donations.
 
 const (
 	// maxSubjectLen bounds the subject of export and erase.
@@ -72,26 +71,26 @@ func (s *server) vosFail(w http.ResponseWriter, r *http.Request, err error) {
 	apiError(w, http.StatusInternalServerError, "internal")
 }
 
-// memberExport is the export of a member: nothing yet (S1b adds donors and
-// donations).
-type memberExport struct{}
-
 // export is GET /vos/export?subject=[&subject_kind=member]. An account
-// gets the notices it entered (ID, kind, day), when it last saved the
-// club data and its rows of the audit log. An unknown subject gets the
-// same form, empty.
+// gets the notices, donors and donations it entered (IDs and days), when
+// it last saved the club data and its rows of the audit log. A member gets
+// its donor row and donations without the accounts that entered them. An
+// unknown subject gets the same form, empty.
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)
 	if !ok {
 		return
 	}
-	var data any = memberExport{}
+	var data any
+	var err error
 	if kind == kindAccount {
-		var err error
-		if data, err = s.Store.ExportAccount(r.Context(), sub); err != nil {
-			s.vosFail(w, r, err)
-			return
-		}
+		data, err = s.Store.ExportAccount(r.Context(), sub)
+	} else {
+		data, err = s.Store.ExportMember(r.Context(), sub)
+	}
+	if err != nil {
+		s.vosFail(w, r, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, struct {
 		Contract    string `json:"contract"`
@@ -103,8 +102,10 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 
 // erase is POST /vos/erase?subject=[&subject_kind=member]. An account is
 // cleared as created_by_sub and updated_by_sub, its sessions end, its rows
-// of the audit log stay (retained names audit). A member has nothing to
-// erase yet. It is idempotent.
+// of the audit log stay (retained names audit). A member without
+// donations loses its donor row; with donations it is blocked and both
+// stay until their period ends (retained names donations and donors). It
+// is idempotent.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)
 	if !ok {
@@ -126,7 +127,20 @@ func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 		}
 		s.log.InfoContext(r.Context(), "erased", "subject_kind", kind, "rows", n, "audit_kept", audit)
 	} else {
-		s.log.InfoContext(r.Context(), "erased", "subject_kind", kind, "rows", 0)
+		// The cache first: an erased member must not be entered again from
+		// a cached confirmation of the register.
+		if s.Directory != nil {
+			s.Directory.ForgetMember(sub)
+		}
+		e, err := s.Store.EraseMember(r.Context(), sub)
+		if err != nil {
+			s.vosFail(w, r, err)
+			return
+		}
+		if e.Blocked {
+			retained = []string{"donations", "donors"}
+		}
+		s.log.InfoContext(r.Context(), "erased", "subject_kind", kind, "deleted", e.Deleted, "blocked", e.Blocked)
 	}
 	writeJSON(w, http.StatusOK, struct {
 		Contract    string   `json:"contract"`
