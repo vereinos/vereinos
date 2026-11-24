@@ -26,8 +26,9 @@ import {
 // previews the earliest day with that mandate among the debits and a
 // note that its pre-notification is missing (which blocks nothing), creates
 // the collection, downloads the file, notes it as submitted and then as
-// rejected by the bank. Booking waits for the collection day, which lies
-// ahead here; vitest covers it.
+// rejected by the bank; the audit page then names the new mandate.
+// Booking waits for the collection day, which lies ahead here; vitest
+// covers it.
 test('Einzug', async ({ page, vos }, info) => {
   test.setTimeout(COLLECT_TIMEOUT);
   const n = slot(info);
@@ -126,5 +127,19 @@ test('Einzug', async ({ page, vos }, info) => {
     await expect(page.getByText(t('collections.state.REJECTED'), { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: t('collection.reject'), exact: true })).toHaveCount(0);
     await vos.check('Einzug zurückgewiesen');
+
+    // The audit page names the new mandate; since yesterday, as other turns may have left a collection after it.
+    await openMenuEntry(page, 'nav.collections');
+    await page.getByRole('link', { name: t('audit.title'), exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: t('audit.title') })).toBeVisible();
+    await expectHelp(page, 'kassenpruefung', 'beitraege-einzug');
+    await page.getByLabel(t('audit.sinceLabel'), { exact: true }).fill(day(-1));
+    const created = page
+      .locator('tr, li')
+      .filter({ has: page.getByRole('link', { name: reference, exact: true }) })
+      .filter({ hasText: t('audit.detail.CREATED') });
+    await expect(created.first()).toBeVisible();
+    await expect(created.first().getByRole('link', { name: reference, exact: true })).toHaveAttribute('href', /^\/mandate\?id=/);
+    await vos.check('Kassenprüfung');
   });
 });

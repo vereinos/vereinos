@@ -27,9 +27,7 @@ If the creditor details changed since the last collection, the preview shows the
 
 ## Note as booked {#buchen}
 
-Once the bank has debited the submitted collection and the credit shows on the bank statement, choose **Note as booked** on the page of the collection. This works only from the collection day on; until then the button is off and names the day. The question names collection day, number of direct debits and total.
-
-Then a payment “direct debit” dated on the collection day is recorded for each charge; the charges are paid. The head shows **Booked** with the booked amount. If it differs from the total, the page says so; this should not happen, so hand the collection to the auditors to clear it up. A booked collection can no longer be rejected.
+Once the bank has debited the submitted collection and the credit shows on the bank statement, choose **Note as booked** on the page of the collection. This works only from the collection day on; until then the button is off and names the day. The question names collection day, number of direct debits and total. Then a payment “direct debit” dated on the collection day is recorded for each charge; the charges are paid. The head shows **Booked** with the booked amount. If it differs from the total, the page says so; this should not happen, so hand the collection to the auditors to clear it up. A booked collection can no longer be rejected.
 
 ## Rejected by the bank {#zurueckweisen}
 
@@ -51,6 +49,12 @@ The next collection does not take returned charges by itself. The preview lists 
 
 If a mandate lacks a fitting **pre-notification** (none, another day or amount, older than the change of the IBAN, or too late), the preview says so with a link to the mandate. This does not block creating the collection; still tell the account holder about the direct debit beforehand.
 
+For this, the section **Pre-notification** stands below the notes: **Print list** opens the list per mandate (account holder, masked IBAN, amount, collection day, creditor ID) in a new window, **Download CSV** gives it as a file for a serial letter, both in German or English. Tick recollections first, or they are missing from the list. With every list the module records “list created on” with amount and day at the mandate as proof, and the notes of the preview reload. Delete the CSV file after the serial letter.
+
 ## After a restore {#wiederherstellung}
 
 After a restore from a backup, collections wait: a banner names the time of the data. Check on the bank statement which direct debits ran since then and confirm this with the tick box; only then new collections, files and notes work again, **Note as booked** and **Rejected by the bank** too.
+
+## Audit {#kassenpruefung}
+
+Under **Collection → Audit** everyone who may see the fees sees which mandates and creditor data were created or changed since the last collection (neither discarded nor rejected): time, kind, mandate reference (“deleted” for a deleted mandate), the change and a shortened ID of who made it; without IBAN and names. With **Since** you choose another day, **Reset** goes back to the last collection; if there is none, the page shows the whole audit log of the last two years. **Download CSV** gives the same as a file for the audit records.

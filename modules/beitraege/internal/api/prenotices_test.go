@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -141,6 +142,73 @@ func TestPrenoticeListInvalid(t *testing.T) {
 	none := newEnv(t)
 	admin := none.signIn("sub-kasse", allRights...)
 	wantError(t, none.do(admin, "POST", "/api/prenotices/list", map[string]any{"format": "html", "lang": "de"}), http.StatusConflict, "creditor_missing")
+}
+
+// TestPrenoticeListRecollect: a returned item is on the list only when
+// its ID is in recollect_item_ids, with its amount in the line and the
+// LIST row; a wrong ID writes nothing.
+func TestPrenoticeListRecollect(t *testing.T) {
+	e, kasse, _, c := bookedEnv(t)
+	vfl1 := c.Items[0]
+	mustStatus(t, e.do(kasse, "POST", returnTarget(vfl1.ID), map[string]any{"returned_on": "2027-03-08", "reason": "AM04"}), http.StatusCreated)
+	day := e.collectionPreview(kasse, "").CollectionDate
+	tooMany := make([]string, store.MaxRecollect+1)
+	for i := range tooMany {
+		tooMany[i] = "x" + strconv.Itoa(i)
+	}
+	listRows := func() int {
+		var n int
+		if err := e.db.QueryRow(`SELECT count(*) FROM prenotices WHERE source = 'LIST'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for _, tc := range []struct {
+		name   string
+		ids    any
+		status int
+		code   string
+		line   string
+	}{
+		{"unknown", []string{"nope"}, http.StatusConflict, "recollect_invalid", ""},
+		{"not returned", []string{c.Items[1].ID}, http.StatusConflict, "recollect_invalid", ""},
+		{"twice", []string{vfl1.ID, vfl1.ID}, http.StatusBadRequest, "invalid", ""},
+		{"too many", tooMany, http.StatusBadRequest, "invalid", ""},
+		{"without", nil, http.StatusOK, "", ""},
+		{"ticked", []string{vfl1.ID}, http.StatusOK, "", "VFL-1;Hildegard Kontoinhaberin;DE89 •••• 3000;240,00;" + day},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e.exec(`DELETE FROM prenotices`)
+			body := map[string]any{"collection_date": day, "format": "csv", "lang": "de"}
+			if tc.ids != nil {
+				body["recollect_item_ids"] = tc.ids
+			}
+			w := e.do(kasse, "POST", "/api/prenotices/list", body)
+			if tc.code != "" {
+				wantError(t, w, tc.status, tc.code)
+				if n := listRows(); n != 0 {
+					t.Fatalf("%d rows written", n)
+				}
+				return
+			}
+			mustStatus(t, w, tc.status)
+			lines := strings.Split(strings.TrimPrefix(w.Body.String(), "\uFEFF"), "\r\n")
+			if tc.line == "" {
+				if len(lines) != 2 || listRows() != 0 {
+					t.Fatalf("without recollect: %q", lines)
+				}
+				return
+			}
+			if len(lines) != 3 || !strings.HasPrefix(lines[1], tc.line) {
+				t.Fatalf("lines %q, want %q", lines, tc.line)
+			}
+			var cents int64
+			if err := e.db.QueryRow(`SELECT p.amount_cents FROM prenotices p JOIN mandates m ON m.id = p.mandate_id
+				WHERE m.reference = 'VFL-1' AND p.source = 'LIST' AND p.due_on = ?`, day).Scan(&cents); err != nil || cents != vfl1.AmountCents || listRows() != 1 {
+				t.Fatalf("LIST row %d %v", cents, err)
+			}
+		})
+	}
 }
 
 // TestPreviewPrenoticeWarnings: the preview lists the mandates without a

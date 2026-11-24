@@ -1,4 +1,5 @@
 import type {
+  AuditReport,
   ChargeHistory,
   FeeRate,
   FeeRateInput,
@@ -108,12 +109,57 @@ export interface OpenItemQuery {
  * the body as Blob, never parsed, never cached by the query client.
  */
 export async function requestBlob(path: string, body: unknown): Promise<Blob> {
-  const resp = await send('POST', path, body, '*/*');
+  return (await fileOf(await send('POST', path, body, '*/*'))).blob;
+}
+
+/** A file from the server with the name its Content-Disposition gives (null without). */
+export interface Download {
+  blob: Blob;
+  name: string | null;
+}
+
+/** A GET whose answer is a file to save; handled as requestBlob. */
+export async function getBlob(path: string): Promise<Download> {
+  return fileOf(await send('GET', path, undefined, '*/*'));
+}
+
+/** A POST whose answer is a file to save, with its name. */
+export async function requestFile(path: string, body: unknown): Promise<Download> {
+  return fileOf(await send('POST', path, body, '*/*'));
+}
+
+async function fileOf(resp: Response): Promise<Download> {
+  let blob: Blob;
   try {
-    return await resp.blob();
+    blob = await resp.blob();
   } catch {
     throw new ApiError(0);
   }
+  return { blob, name: dispositionName(resp.headers.get('Content-Disposition')) };
+}
+
+/**
+ * The file name of a Content-Disposition as Go's mime.FormatMediaType
+ * writes it (filename=token, filename="…" or filename*=utf-8''…),
+ * without any path; null without one.
+ */
+export function dispositionName(header: string | null): string | null {
+  if (!header) return null;
+  let name: string | null = null;
+  const ext = /filename\*\s*=\s*utf-8''([^;]+)/i.exec(header);
+  if (ext) {
+    try {
+      name = decodeURIComponent(ext[1]!.trim());
+    } catch {
+      name = null;
+    }
+  }
+  if (name === null) {
+    const plain = /filename\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^;\s]+))/i.exec(header);
+    if (plain) name = plain[1] !== undefined ? plain[1].replace(/\\(.)/g, '$1') : plain[2]!;
+  }
+  const base = name?.split(/[\\/]/).pop()?.trim() ?? '';
+  return base === '' || base === '.' || base === '..' ? null : base;
 }
 
 const q = (params: Record<string, string | number | readonly string[] | undefined>) => {
@@ -196,5 +242,14 @@ export const api = {
     request<Collection>('POST', `/api/collections/${encodeURIComponent(id)}/state`, { to: 'REJECTED', statement_checked: true }),
   returnItem: (id: string, r: ReturnInput) =>
     request<{ item: CollectionItem; fee_charge_id: string | null }>('POST', `/api/collection-items/${encodeURIComponent(id)}/return`, r),
+  /** The list of pre-notifications of the collection on collection_date; recollect_item_ids only when ticked. */
+  prenoticeList: (l: { collection_date: string; format: 'html' | 'csv'; lang: PrintLang; recollect_item_ids?: string[] }) =>
+    requestFile('/api/prenotices/list', l),
+  /** since: RFC 3339; without, since the latest collection. */
+  auditReport: (since?: string) => {
+    const query = q({ since });
+    return request<AuditReport>('GET', query ? `/api/audit-report?${query}` : '/api/audit-report');
+  },
+  auditReportCSV: (since: string | undefined, lang: PrintLang) => getBlob(`/api/audit-report/csv?${q({ since, lang })}`),
   restoreAck: (restoredAt: string) => request<RestoreStatus>('POST', '/api/collections/restore-ack', { restored_at: restoredAt }),
 };

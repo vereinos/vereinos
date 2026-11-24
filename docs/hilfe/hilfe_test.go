@@ -22,7 +22,7 @@ var required = map[string][]string{
 	"am-computer":              {"gesperrt", "handy", "trotzdem", "protokoll", "grenzen"},
 	"angemeldet-bleiben":       {"einschalten", "eigene-geraete", "fristen", "geraete", "daten"},
 	"beitraege":                {"einrichtung", "sollstellung", "saetze", "ermaessigungen", "zahler"},
-	"beitraege-einzug":         {"mandate", "einzug", "buchen", "zurueckweisen", "ruecklastschrift", "wiedereinzug", "wiederherstellung"},
+	"beitraege-einzug":         {"mandate", "einzug", "buchen", "zurueckweisen", "ruecklastschrift", "wiedereinzug", "wiederherstellung", "kassenpruefung"},
 	"backup":                   {"schluessel", "aufbewahren", "zeitplan", "jetzt-sichern", "stand", "wiederherstellen"},
 	"domain":                   {"dns", "warten", "zertifikat", "pausiert"},
 	"e-mail":                   {"verschluesselung", "anbieter", "test", "fehler"},

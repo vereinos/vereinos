@@ -489,6 +489,15 @@
     }
   },
   "collect": {
+    "prenoticeListTitle": "Pre-notification",
+    "prenoticeListText": "The list names account holder, amount and collection day of this preview for each mandate, to print or as CSV for a serial letter. With the list the module records “list created on” for each mandate as proof of the pre-notification.",
+    "prenoticeListTextRecollect_one": "The list names account holder, amount and collection day of this preview for each mandate, with the ticked recollection. With the list the module records “list created on” for each mandate as proof of the pre-notification.",
+    "prenoticeListTextRecollect_other": "The list names account holder, amount and collection day of this preview for each mandate, with the {{count}} ticked recollections. With the list the module records “list created on” for each mandate as proof of the pre-notification.",
+    "prenoticeListLang": "Language of the list",
+    "prenoticeListPrint": "Print list",
+    "prenoticeListCSV": "Download CSV",
+    "prenoticeListDone": "The list is created and recorded as pre-notification for each mandate. The notes above are reloaded.",
+    "prenoticeListWait": "The preview with the ticked items is still loading.",
     "toCreditor": "Enter the creditor",
     "toPrefix": "Set the prefix",
     "askSetup": "Ask someone with the right “Set up membership fees” to do this, usually the treasurer.",
@@ -722,6 +731,10 @@
     "bookedHint": "If a direct debit came back, record it below at its line with “Record return”."
   },
   "returns": {
+    "irreversible": "A booked return cannot be undone.",
+    "mandatesError": "The payers of the mandate could not be loaded.",
+    "mandatesFirst": "With a bank fee, booking works once the payers of the mandate are loaded.",
+    "warning": "Warning",
     "open": "Record return",
     "openLabel": "Record return for {{reference}}",
     "title": "Record return",
@@ -768,5 +781,37 @@
     "returnedLine": "Returned on {{day}} ({{code}} – {{text}})",
     "feeType": "Bank fee for a return",
     "help": "Help on returns"
+  },
+  "audit": {
+    "title": "Audit",
+    "intro": "Which mandates and creditor data were created or changed since the last collection, without IBAN and names.",
+    "since": "Since {{at}}",
+    "all": "Whole audit log (2 years)",
+    "count": "{{created}} created, {{changed}} changed",
+    "empty": "No changes since {{at}}.",
+    "emptyAll": "No changes in the audit log.",
+    "sinceLabel": "Since (optional)",
+    "sinceHint": "Without a day: since the last collection neither discarded nor rejected.",
+    "reset": "Reset",
+    "csvTitle": "For the audit file",
+    "csvLang": "Language of the CSV file",
+    "csv": "Download CSV",
+    "deleted": "deleted",
+    "system": "System",
+    "kind": { "mandate": "Mandate", "creditor": "Creditor" },
+    "col": { "at": "Time", "kind": "Kind", "reference": "Mandate reference", "detail": "Change", "sub": "By (ID)" },
+    "detail": {
+      "CREATED": "created",
+      "DELETED": "deleted",
+      "PAYERS": "payers changed",
+      "ENDED": "ended",
+      "REVOKED": "revoked",
+      "EXPIRED": "expired",
+      "INVALID": "invalid (return)",
+      "NAME": "account holder changed",
+      "IBAN": "IBAN changed",
+      "CREDITOR": "creditor ID or club account changed",
+      "CHANGED": "changed"
+    }
   }
 }

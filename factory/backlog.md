@@ -296,6 +296,8 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Beiträge B5-ii Oberfläche Buchen/Zurückweisen – 91d0a77f – Zugang (Knöpfe nur mit beitraege.einziehen, Server entscheidet), beitraege 2026.11.13; VM: Lauf zurückweisen, Buchen ab Ausführungstag
 - [ ] Beiträge B3b-1 Rücklastschrift/Wiedereinzug – 98a20bef – Modul-Migration 0008 (payments_return_once, Trigger return_reason), Bezahlung (RETURN-Gegenbuchung, Bankgebühr als Sollposten rf:, MD01/AC04 → Mandat INVALID), Zugang (beitraege.einziehen), R8 freigegeben 2026-11-24 (keine Gebühr bei MD01), beitraege 2026.11.14
 - [ ] Beiträge B5-iii Oberfläche Rücklastschrift/Wiedereinzug – 8fde27fa – Bezahlung (Rücklastschrift-Dialog, Gebühr nach R8), Zugang (nur mit beitraege.einziehen), beitraege 2026.11.15; VM: Rücklastschrift erst nach gebuchtem Lauf testbar
+- [ ] Beiträge B5-iv Liste/Kassenprüfung – 07679dd2 – Zugang (Liste mit beitraege.einziehen, /audit mit .lesen), Nutzerdaten (prenotices LIST mit Wiedereinzug), beitraege 2026.11.16; VM: Vorabankündigung drucken/CSV, Kassenprüfung ansehen
+- [ ] SDK X1a vosdatakey – a3515937 – Deployment (beitraege-Image mit sdk/vosdatakey in Dockerfile/dockerignore), Nutzerdaten (Verschlüsselung der IBAN jetzt über sdk, Testvektor bitgleich), beitraege 2026.11.17
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -842,15 +844,17 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [x] Kleinkram B5-ii (niedrig): „Ab <Tag> möglich“ nur wenn /api/me geladen; Sperrgrund per aria-describedby an gesperrten Knöpfen; Zurückweisen offline mit Hinweis statt stumm gesperrt; doppelter Satz in beitraege-einzug.md; Dialogtexte straffen; Hinweise REJECTED/BOOKED sichtbarer; doppelte Absicherung im Dialog; Importreihenfolge mandates.tsx (job beitraege-b5-iii-ruecklastschrift-ui-a104)
 - [x] Beiträge B5-iii: Oberfläche Rücklastschrift, Wiedereinzug-Häkchen, Vorabankündigungs-Liste und Kassenprüfung – nach B3b-1, B3b-2 (≤ 12 AK) (job beitraege-b5-iii-ruecklastschrift-ui-a104)
 - [ ] Kleinkram B5-iii (niedrig): Rücklastschrift-Dialog nennt Unumkehrbarkeit; lange Grundcode-Optionen bei 360 px; Lade-/Fehlerhinweis wenn /api/mandates im Dialog fehlt; Kontext für 400 invalid vom Server (Feld) statt geraten; Wiedereinzug-Häkchen beim Tageswechsel zurücksetzen; Fehler zu Tag/Gebühr schon am Feld; sr-only-Präfix bei Warnungen; Sperrgrund-Position im Dialog bei 360 px
-- [ ] Beiträge B5-iv: Oberfläche Vorabankündigungs-Liste (Druck/CSV, auch mit Wiedereinzug) und Kassenprüfung (Ansicht, CSV) – nach B5-iii (≤ 12 AK)
+- [x] Beiträge B5-iv: Oberfläche Vorabankündigungs-Liste (Druck/CSV, auch mit Wiedereinzug) und Kassenprüfung (Ansicht, CSV) – nach B5-iii (≤ 12 AK) (job beitraege-b5-iv-liste-pruefung-ui-2e89)
+- [ ] Kleinkram B5-iv (niedrig): Spalte „Von (Kennung)“ verständlicher; Fokus nach Druck; h2 je Karte in audit.tsx am Handy; doppelte Leerzeile vor ## Kassenprüfung; „Erneut versuchen“ statt „Noch einmal versuchen“; break-words für rohe detail-Werte; justify-end am Referenz-Link; aria-describedby an „Zurücksetzen“; CSV-Knopf nach fehlgeschlagenem Bericht; Doc-Kommentar prenotices.go; Index als key in audit.tsx
 - [ ] Kleinkram B5-iii (Backend, niedrig): Einzugsposten liefern ihre Mitglieder (members) für die Gebühren-Auswahl statt Zahler des Mandats
 - [ ] Beiträge B6: Abrechnung je Abteilung (Soll/Ist/offen, CSV), DATEV optional nach Muster Imkerei 3e-iii – nach B3b (≤ 12 AK)
 - [ ] Beiträge B7: Vorabankündigung und Erinnerung per E-Mail – nach B3b, K4, K5; R9 (≤ 12 AK)
 - [ ] Beiträge B8: Zahlungsabgleich aus CAMT.053 und Bank-CSV (Vorschlag, Bestätigung durch Mensch) – nach B3b (≤ 12 AK)
 
 ### Spenden und Ehrenamt (Konzept docs/konzept-spenden.md, freigegeben 2026-11-24)
-- [ ] SDK X1a: sdk/vosdatakey generisch (Load, Derive, Seal/Open mit AD, HMAC, Check) aus beitraege/internal/crypt, beitraege nutzt es ohne Verhaltensänderung, Testvektor altes Chiffrat öffnet sich (docs/konzept-spenden.md; ≤ 12 AK)
-- [ ] Spenden S1a: Modul-Gerüst modules/spenden, Manifest mit Rechten, Rollen, data_key, Benachrichtigungen, settings, Bescheide mit Fristregel § 63 Abs. 5 AO und Tabellentests, Pflicht-Endpunkte, vos-records.v2 – nach X1a; Mensch-Prüfpunkte R3, R13 (≤ 12 AK)
+- [x] SDK X1a: sdk/vosdatakey generisch (Load, Derive, Seal/Open mit AD, HMAC, Check) aus beitraege/internal/crypt, beitraege nutzt es ohne Verhaltensänderung, Testvektor altes Chiffrat öffnet sich (docs/konzept-spenden.md; ≤ 12 AK) (job sdk-x1a-vosdatakey-3450)
+- [ ] Kleinkram X1a (niedrig): toter panic in crypt.seal; Key.HMAC leitet je Aufruf neu ab (bei Schleifen in spenden Sub zwischenspeichern); Fehlertexte jetzt „vosdatakey: …“
+- [~] Spenden S1a: Modul-Gerüst modules/spenden, Manifest mit Rechten, Rollen, data_key, Benachrichtigungen, settings, Bescheide mit Fristregel § 63 Abs. 5 AO und Tabellentests, Pflicht-Endpunkte, vos-records.v2 – nach X1a; Mensch-Prüfpunkte R3, R13 (≤ 12 AK) (job spenden-s1a-geruest-66ea)
 - [ ] Spenden S1b: Spender Mitglied/extern (Anschrift verschlüsselt, match_hmac), Geldspenden mit Gegenleistungs- und Pflichtzahlungs-Frage, Storno, Erase/Export/Records, Fristlauf – nach S1a; Mensch-Prüfpunkt R11 (≤ 12 AK)
 - [ ] Spenden S1c: Import Geldspenden aus CSV für den Altbestand (Vorschau, Fehlerliste, Zuordnung, ohne KI) – nach S1b (≤ 12 AK)
 - [ ] Spenden S2a: Einzelbestätigung Geld nach Muster, Nummernkreis, Doppel verschlüsselt mit Hash-Kette und Fußzeile außerhalb des Hashs, Betrag in Worten, Anschrift von Hand, Restore-Sperre mit „nächste Nummer ab“, Häkchen Kern-Backup – nach S1b; Mensch-Prüfpunkte R8, R14 (≤ 12 AK)

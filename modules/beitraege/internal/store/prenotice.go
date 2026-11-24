@@ -55,11 +55,12 @@ type PrenoticeListing struct {
 }
 
 // PrenoticeListFor selects the mandates of a collection on date ("" the
-// earliest day) as PreviewCollection does and calls render in one
+// earliest day) as PreviewCollection does, with the returned items
+// recollect taken again, and calls render in one
 // transaction with one prenotices row (LIST, due_on the day of the
 // collection) per mandate: if render fails, nothing stays. Without a
 // creditor ID it is ErrCreditorMissing. No IBAN is opened.
-func (s *Store) PrenoticeListFor(ctx context.Context, date, sub string, render func(PrenoticeListing) error) error {
+func (s *Store) PrenoticeListFor(ctx context.Context, date, sub string, render func(PrenoticeListing) error, recollect ...string) error {
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {
 		c, err := creditor(ctx, tx)
 		if err != nil {
@@ -72,7 +73,7 @@ func (s *Store) PrenoticeListFor(ctx context.Context, date, sub string, render f
 		if err != nil {
 			return err
 		}
-		sel, err := selectCharges(ctx, tx, d, nil)
+		sel, err := selectCharges(ctx, tx, d, recollect)
 		if err != nil {
 			return err
 		}
