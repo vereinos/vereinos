@@ -1,0 +1,34 @@
+{
+  "id": "spenden",
+  "version": "2026.11.1",
+  "name": { "de": "Spenden", "en": "Donations" },
+  "image": "codeberg.org/oerm/vereinos-spenden",
+  "ingress": { "port": 8080, "path": "/" },
+  "permissions": ["core.roles.read", "core.notifications.send"],
+  "provides": {
+    "rights": ["spenden.lesen", "spenden.verwalten", "spenden.bestaetigen", "spenden.einrichten"],
+    "right_names": {
+      "spenden.lesen": { "de": "Spenden, Bescheide und Auswertungen ansehen", "en": "View donations, exemption notices and reports" },
+      "spenden.verwalten": { "de": "Spender und Zuwendungen erfassen", "en": "Enter donors and donations" },
+      "spenden.bestaetigen": { "de": "Zuwendungsbestätigungen ausstellen", "en": "Issue donation receipts" },
+      "spenden.einrichten": { "de": "Spenden einrichten: Vereinsdaten und Bescheide", "en": "Set up donations: club data and exemption notices" }
+    },
+    "right_requires": {
+      "spenden.verwalten": ["spenden.lesen"],
+      "spenden.bestaetigen": ["spenden.lesen"],
+      "spenden.einrichten": ["spenden.lesen"]
+    },
+    "role_hints": [
+      { "role": "kassenwart", "name": { "de": "Kassenwart", "en": "Treasurer" }, "rights": ["spenden.lesen", "spenden.verwalten", "spenden.bestaetigen", "spenden.einrichten"] },
+      { "role": "vorstand", "name": { "de": "Vorstand", "en": "Board" }, "rights": ["spenden.lesen", "spenden.einrichten"] },
+      { "role": "spenden-lesen", "name": { "de": "Spenden ansehen", "en": "View donations" }, "rights": ["spenden.lesen"] }
+    ],
+    "notifications": [
+      { "kind": "spenden.exemption", "name": { "de": "Freistellungsbescheid läuft ab", "en": "Tax exemption notice expires" } }
+    ]
+  },
+  "database": "sqlite",
+  "data_key": true,
+  "resources": { "memory_mb": 64, "cpu": 0.5 },
+  "egress": false
+}

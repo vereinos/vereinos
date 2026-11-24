@@ -1,0 +1,19 @@
+# Allowlist: only what the image build needs (Dockerfile).
+*
+!go.mod
+!go.sum
+!LICENSE
+!sdk/vosauth
+!sdk/vosdatakey
+!packaging/notices
+!packaging/sbom
+!modules/spenden
+sdk/**/testdata
+sdk/**/*_test.go
+# Test keys and fake core: only tests use them (sdk/vosauth/vosauthtest/guard_test.go).
+sdk/vosauth/vosauthtest
+modules/spenden/internal/fakecore
+packaging/notices/*_test.go
+packaging/sbom/*_test.go
+modules/spenden/**/*_test.go
+modules/spenden/**/testdata
