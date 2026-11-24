@@ -38,7 +38,7 @@ Beim Start und dann alle 24 Stunden:
 
 ## Datenschlüssel
 
-`data_key: true`: Das Modul liest `VOS_DATA_KEY_FILE` ([Datenschlüssel](../../sdk/datenschluessel.md)) und schreibt beim ersten Start mit Schlüssel einen Prüfwert (`settings.key_check`, HKDF-Zweck `spenden key check v1`). Danach ist der Zustand `ok`, `key_unavailable` (keine gültige Datei) oder `key_changed` (anderer `core.key`). S1a verschlüsselt noch nichts; die Sperren kommen mit S2a. Bis `sdk/vosdatakey` (Job X1a) auf `main` ist, steht dieselbe Schnittstelle (`Load`, `New`, `Check`) in `internal/datakey`.
+`data_key: true`: Das Modul liest `VOS_DATA_KEY_FILE` ([Datenschlüssel](../../sdk/datenschluessel.md)) und schreibt beim ersten Start mit Schlüssel einen Prüfwert (`settings.key_check`, HKDF-Zweck `spenden key check v1`). Danach ist der Zustand `ok`, `key_unavailable` (keine gültige Datei) oder `key_changed` (anderer `core.key`). S1a verschlüsselt noch nichts; die Sperren kommen mit S2a. Das Paket dafür ist `sdk/vosdatakey`.
 
 ## Pflicht-Endpunkte
 

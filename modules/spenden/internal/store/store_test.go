@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/datakey"
+	"codeberg.org/oerm/vereinos/sdk/vosdatakey"
 )
 
-func key(t *testing.T, b byte) *datakey.Key {
+func key(t *testing.T, b byte) *vosdatakey.Key {
 	t.Helper()
-	k, err := datakey.New(bytes.Repeat([]byte{b}, datakey.KeySize))
+	k, err := vosdatakey.New(bytes.Repeat([]byte{b}, vosdatakey.KeySize))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,26 +151,26 @@ func TestKeyState(t *testing.T) {
 	if err := os.WriteFile(bad, []byte("short"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	loaded := func(path string) *datakey.Key {
-		k, err := datakey.Load(path)
-		if err != nil && !errors.Is(err, datakey.ErrKey) {
+	loaded := func(path string) *vosdatakey.Key {
+		k, err := vosdatakey.Load(path)
+		if err != nil && !errors.Is(err, vosdatakey.ErrKey) {
 			t.Fatal(err)
 		}
 		return k
 	}
 	for _, tc := range []struct {
 		name   string
-		starts []*datakey.Key
+		starts []*vosdatakey.Key
 		want   KeyState
 		check  string // "" no check written, "1" the check of key 1
 	}{
-		{"no file", []*datakey.Key{loaded("")}, KeyUnavailable, ""},
-		{"ErrKey", []*datakey.Key{loaded(bad)}, KeyUnavailable, ""},
-		{"first start", []*datakey.Key{key(t, 1)}, KeyOK, "1"},
-		{"same key again", []*datakey.Key{key(t, 1), key(t, 1)}, KeyOK, "1"},
-		{"other key", []*datakey.Key{key(t, 1), key(t, 2)}, KeyChanged, "1"},
-		{"key gone", []*datakey.Key{key(t, 1), nil}, KeyUnavailable, "1"},
-		{"key comes later", []*datakey.Key{nil, key(t, 2)}, KeyOK, "2"},
+		{"no file", []*vosdatakey.Key{loaded("")}, KeyUnavailable, ""},
+		{"ErrKey", []*vosdatakey.Key{loaded(bad)}, KeyUnavailable, ""},
+		{"first start", []*vosdatakey.Key{key(t, 1)}, KeyOK, "1"},
+		{"same key again", []*vosdatakey.Key{key(t, 1), key(t, 1)}, KeyOK, "1"},
+		{"other key", []*vosdatakey.Key{key(t, 1), key(t, 2)}, KeyChanged, "1"},
+		{"key gone", []*vosdatakey.Key{key(t, 1), nil}, KeyUnavailable, "1"},
+		{"key comes later", []*vosdatakey.Key{nil, key(t, 2)}, KeyOK, "2"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			path := filepath.Join(t.TempDir(), "spenden.db")
@@ -200,6 +200,21 @@ func TestKeyState(t *testing.T) {
 				t.Fatalf("key_check %q, want %q", check.String, want)
 			}
 		})
+	}
+}
+
+// keyCheckVector is the key check of the data key 32 × 0x01, written by
+// the first start before the switch to sdk/vosdatakey; it must stay.
+const keyCheckVector = "c1f88d1dd58bef5973e72d8c5dc93e4ffc4253b8be83e194dd2c1fc3e80f42b6"
+
+func TestKeyCheckVector(t *testing.T) {
+	if got := key(t, 1).Check(KeyCheckInfo, keyCheckText); got != keyCheckVector {
+		t.Fatalf("key check %s", got)
+	}
+	s := open(t, filepath.Join(t.TempDir(), "spenden.db"), Options{Key: key(t, 1)})
+	var check string
+	if err := s.db.QueryRow(`SELECT key_check FROM settings WHERE id = 1`).Scan(&check); err != nil || check != keyCheckVector {
+		t.Fatalf("key_check %q %v", check, err)
 	}
 }
 

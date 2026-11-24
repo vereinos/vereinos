@@ -21,8 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/datakey"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
+	"codeberg.org/oerm/vereinos/sdk/vosdatakey"
 
 	_ "modernc.org/sqlite" // registers the cgo-free "sqlite" driver
 )
@@ -68,7 +68,7 @@ type Options struct {
 	Now func() time.Time
 	// Key is the data key of the core (VOS_DATA_KEY_FILE); nil when it is
 	// missing or invalid (KeyUnavailable).
-	Key *datakey.Key
+	Key *vosdatakey.Key
 	// RestoredAtFile is the restore marker of the supervisor
 	// (VOS_RESTORED_AT_FILE); "" when there is none (development).
 	RestoredAtFile string

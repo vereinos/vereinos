@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/datakey"
+	"codeberg.org/oerm/vereinos/sdk/vosdatakey"
 )
 
 // KeyCheckInfo is the purpose of the key check (HKDF info); every module
@@ -40,7 +40,7 @@ func (s *Store) KeyState() KeyState { return s.keyState }
 // initKey sets the state of the data key at the start: without a key
 // KeyUnavailable; without a key check yet it writes the check of key
 // (KeyOK); a check that differs is KeyChanged.
-func initKey(ctx context.Context, db *sql.DB, key *datakey.Key) (KeyState, error) {
+func initKey(ctx context.Context, db *sql.DB, key *vosdatakey.Key) (KeyState, error) {
 	if key == nil {
 		return KeyUnavailable, nil
 	}

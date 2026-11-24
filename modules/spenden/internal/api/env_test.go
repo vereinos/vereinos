@@ -17,11 +17,11 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/coredir"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/datakey"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/fakecore"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/session"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	"codeberg.org/oerm/vereinos/sdk/vosdatakey"
 )
 
 const (
@@ -64,9 +64,9 @@ type env struct {
 }
 
 // dataKey is the data key 32 × b.
-func dataKey(t *testing.T, b byte) *datakey.Key {
+func dataKey(t *testing.T, b byte) *vosdatakey.Key {
 	t.Helper()
-	k, err := datakey.New(bytes.Repeat([]byte{b}, datakey.KeySize))
+	k, err := vosdatakey.New(bytes.Repeat([]byte{b}, vosdatakey.KeySize))
 	if err != nil {
 		t.Fatal(err)
 	}

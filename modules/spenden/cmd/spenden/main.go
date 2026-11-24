@@ -20,11 +20,11 @@ import (
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/api"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/coredir"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/daily"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/datakey"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/notify"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/session"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	"codeberg.org/oerm/vereinos/sdk/vosdatakey"
 )
 
 // config is the environment of the module (docs/supervisor.md).
@@ -113,7 +113,7 @@ func run(log *slog.Logger) error {
 
 	// Without a valid data key the module runs on (key_unavailable); the
 	// error names no key material.
-	key, err := datakey.Load(cfg.dataKeyFile)
+	key, err := vosdatakey.Load(cfg.dataKeyFile)
 	if err != nil {
 		log.Warn("spenden: no data key", "err", err)
 		key = nil

@@ -14,9 +14,10 @@ FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27@sha256:f20d83a83e18
 WORKDIR /src
 ENV CGO_ENABLED=0 GOFLAGS=-buildvcs=false
 COPY go.mod go.sum ./
-# The shared token checks of the SDK; tests and test data stay out
+# The shared token checks and data key of the SDK; tests and test data stay out
 # (Dockerfile.dockerignore).
 COPY sdk/vosauth ./sdk/vosauth
+COPY sdk/vosdatakey ./sdk/vosdatakey
 COPY modules/spenden ./modules/spenden
 ARG TARGETARCH
 RUN GOOS=linux GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -buildid=" -o /out/spenden ./modules/spenden/cmd/spenden
