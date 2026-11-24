@@ -232,6 +232,22 @@ var processing = []record{
 		},
 	},
 	{
+		ID: "imports", Storage: "imports", Subjects: managers, LegalBasis: legitimateInterest, Recipients: readers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		Purpose: i18n{
+			De: "Doppelimport verhindern: dieselbe CSV-Datei nicht zweimal übernehmen; nachvollziehen, welches Konto wann Zuwendungen importiert hat",
+			En: "Preventing a double import: not taking the same CSV file twice; tracing which account imported donations and when",
+		},
+		Categories: i18n{
+			De: "Prüfsumme (SHA-256) der Datei, Anzahl der Zeilen, pseudonyme Kennung des Kontos (sub), Zeitpunkt; die Datei selbst wird nicht gespeichert",
+			En: "Checksum (SHA-256) of the file, number of rows, pseudonymous identifier of the account (sub), time; the file itself is not stored",
+		},
+		Retention: i18n{
+			De: "Solange Zuwendungen des Imports bestehen; die Kennung des Kontos bis der Kern das Konto löscht (/vos/erase, Art. 17 DSGVO)",
+			En: "As long as donations of the import exist; the identifier of the account until the core erases the account (/vos/erase, Art. 17 GDPR)",
+		},
+	},
+	{
 		ID: "member_register", Storage: "memory", Subjects: i18n{De: "Mitglieder des Vereins", En: "Members of the club"},
 		LegalBasis: legitimateInterest, Recipients: managers, RetentionDays: days(0),
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},

@@ -1,0 +1,7 @@
+Mitgliedsnummer;Name;Straße;PLZ;Ort;Land;Datum;Betrag;Zahlart;Zweck;Gegenleistung;Pflichtzahlung
+M-1001;;;;;;15.01.2026;50,00;Überweisung;;nein;nein
+M-1002;;;;;;2026-02-01;120;Lastschrift;Jugendabteilung;nein;
+;Erika Musterfrau;Beispielweg 1;09111;Chemnitz;;03.03.2026;1.250,00 €;Überweisung;;nein;
+;Erika Musterfrau;Beispielweg 1;09111;Chemnitz;;3.9.2026;75;bar;;;
+;Max Beispiel;;;;;10.10.2026;20;bar;Sommerfest;;
+;Fiktiv GmbH;Musterstraße 5;1010;Wien;AT;11.11.2026;500;Überweisung;;ja;

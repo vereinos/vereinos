@@ -59,7 +59,7 @@ func TestSchema(t *testing.T) {
 	s := open(t, path, Options{Key: key(t, 1)})
 	first := schema(t, s.db)
 	for _, want := range []string{"table settings", "table exemptions", "table audit", "trigger audit_immutable", "trigger audit_retained",
-		"table donors", "table donations", "trigger donations_immutable", "trigger donations_retained", "trigger donations_cancellation", "trigger donors_in_use"} {
+		"table donors", "table donations", "trigger donations_immutable", "trigger donations_retained", "trigger donations_cancellation", "trigger donors_in_use", "table imports"} {
 		if !strings.Contains(first, want) {
 			t.Errorf("schema lacks %s", want)
 		}
@@ -81,7 +81,7 @@ func TestSchema(t *testing.T) {
 		}
 	}
 	rows.Close()
-	if n != 6 {
+	if n != 7 {
 		t.Errorf("%d tables", n)
 	}
 	s.Close()
@@ -90,7 +90,7 @@ func TestSchema(t *testing.T) {
 		t.Fatalf("second start changed the schema:\n%s\n%s", first, again)
 	}
 	var version int
-	if err := s2.db.QueryRow(`SELECT max(version) FROM schema_migrations`).Scan(&version); err != nil || version != 2 {
+	if err := s2.db.QueryRow(`SELECT max(version) FROM schema_migrations`).Scan(&version); err != nil || version != 3 {
 		t.Fatalf("version %d %v", version, err)
 	}
 }

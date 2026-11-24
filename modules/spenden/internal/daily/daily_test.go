@@ -200,3 +200,30 @@ func TestPurgeDonations(t *testing.T) {
 		}
 	}
 }
+
+// TestPurgeImports: an import stays while a donation names it and goes
+// with the last one (S1c, AK 12).
+func TestPurgeImports(t *testing.T) {
+	e := newEnv(t, "2016-03-01")
+	no := false
+	ctx := context.Background()
+	digest := strings.Repeat("ab", 32)
+	if _, err := e.store.ImportDonations(ctx, store.Import{FileSHA256: digest}, []store.NewDonation{{Donor: store.DonorInput{Member: "memberA" + strings.Repeat("_", 36)},
+		ReceivedOn: time.Date(2015, 6, 30, 0, 0, 0, 0, time.UTC), AmountCents: 100, Method: "CASH", Consideration: &no,
+		MemberObligation: &no}}, "sub-k"); err != nil {
+		t.Fatal(err)
+	}
+	e.setNow("2023-12-31")
+	e.run()
+	if err := e.store.FindImport(ctx, digest); err == nil {
+		t.Fatal("import purged while its donation is kept")
+	}
+	e.setNow("2024-01-01")
+	e.run()
+	if err := e.store.FindImport(ctx, digest); err != nil {
+		t.Fatalf("import kept: %v", err)
+	}
+	if !strings.Contains(e.logs.String(), `"msg":"spenden: imports purged","imports":1`) || strings.Contains(e.logs.String(), digest) {
+		t.Fatalf("log:\n%s", e.logs.String())
+	}
+}

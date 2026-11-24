@@ -236,7 +236,7 @@ func TestRecordsDocumented(t *testing.T) {
 			t.Errorf("docs/datenschutz/spenden.md does not name `%s`", r.ID)
 		}
 	}
-	for _, table := range []string{"settings", "exemptions", "audit", "donors", "donations", "receipts", "simple_proofs", "memory"} {
+	for _, table := range []string{"settings", "exemptions", "audit", "donors", "donations", "imports", "receipts", "simple_proofs", "memory"} {
 		if !storages[table] {
 			t.Errorf("/vos/records names no record in %s", table)
 		}

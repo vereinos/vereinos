@@ -26,13 +26,14 @@ type EntryRef struct {
 }
 
 // AccountExport is what the module holds about an account
-// (/vos/export): the notices, donors and donations it entered, when it
-// last saved the club data (if it was the last to do so) and its rows of
-// the audit log.
+// (/vos/export): the notices, donors, donations and imports it entered,
+// when it last saved the club data (if it was the last to do so) and its
+// rows of the audit log.
 type AccountExport struct {
 	ExemptionsCreated []ExemptionRef `json:"exemptions_created"`
 	DonorsCreated     []EntryRef     `json:"donors_created"`
 	DonationsCreated  []EntryRef     `json:"donations_created"`
+	ImportsCreated    []EntryRef     `json:"imports_created"`
 	SettingsUpdatedAt *string        `json:"settings_updated_at"`
 	Audit             []AuditEntry   `json:"audit"`
 }
@@ -88,6 +89,9 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 		if out.DonationsCreated, err = entryRefs(ctx, tx, "donations", sub); err != nil {
 			return err
 		}
+		if out.ImportsCreated, err = entryRefs(ctx, tx, "imports", sub); err != nil {
+			return err
+		}
 		err = tx.QueryRowContext(ctx, `SELECT updated_at FROM settings WHERE id = 1 AND updated_by_sub = ?`, sub).Scan(&out.SettingsUpdatedAt)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("store: export settings: %w", err)
@@ -112,8 +116,8 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 	return out, nil
 }
 
-// EraseAccount clears sub as created_by_sub of notices, donors and
-// donations and as updated_by_sub of the settings and returns the rows changed. Its rows of the audit log
+// EraseAccount clears sub as created_by_sub of notices, donors,
+// donations and imports and as updated_by_sub of the settings and returns the rows changed. Its rows of the audit log
 // stay until retention.AuditYears (audit true when there are any).
 func (s *Store) EraseAccount(ctx context.Context, sub string) (rows int64, audit bool, err error) {
 	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
@@ -121,6 +125,7 @@ func (s *Store) EraseAccount(ctx context.Context, sub string) (rows int64, audit
 			`UPDATE exemptions SET created_by_sub = NULL WHERE created_by_sub = ?`,
 			`UPDATE donors SET created_by_sub = NULL WHERE created_by_sub = ?`,
 			`UPDATE donations SET created_by_sub = NULL WHERE created_by_sub = ?`,
+			`UPDATE imports SET created_by_sub = NULL WHERE created_by_sub = ?`,
 			`UPDATE settings SET updated_by_sub = NULL WHERE updated_by_sub = ?`,
 		} {
 			res, err := tx.ExecContext(ctx, q, sub)

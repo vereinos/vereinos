@@ -32,6 +32,9 @@ const (
 const (
 	// MaxBody bounds the body of a request to /api.
 	MaxBody = 64 << 10
+	// MaxImportBody bounds the body of the routes of the import: a file of
+	// importcsv.MaxBytes in base64 with room to spare.
+	MaxImportBody = 3 << 19
 	// coreCheckLimit bounds the check of notify_role at the core.
 	coreCheckLimit = 10 * time.Second
 )
@@ -62,6 +65,13 @@ type Store interface {
 	Donations(ctx context.Context, f store.DonationFilter) ([]store.Donation, error)
 	AddDonations(ctx context.Context, in []store.NewDonation, sub string) ([]store.Donation, error)
 	CancelDonation(ctx context.Context, id, reason, sub string) (store.Donation, error)
+
+	CheckKey() error
+	Today() time.Time
+	FindExternalDonors(ctx context.Context, name, postcode string) ([]string, error)
+	ImportState(ctx context.Context, from time.Time) (store.ImportState, error)
+	FindImport(ctx context.Context, digest string) error
+	ImportDonations(ctx context.Context, imp store.Import, in []store.NewDonation, sub string) (store.ImportResult, error)
 }
 
 // Directory asks the core for its roles and its register
@@ -108,7 +118,7 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("GET /callback", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Callback }))
 	mux.HandleFunc("POST /logout", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Logout }))
 	for _, rt := range s.routes() {
-		mux.HandleFunc(rt.pattern, s.api(rt.right, rt.handler))
+		mux.HandleFunc(rt.pattern, s.api(rt))
 	}
 
 	// The token is checked before any routing below /vos/, so wrong
@@ -124,34 +134,38 @@ func New(cfg Config) http.Handler {
 	return s.logged(mux)
 }
 
-// route is a route of /api with the right it needs.
+// route is a route of /api with the right it needs; maxBody 0 is
+// MaxBody.
 type route struct {
 	pattern string
 	right   string
 	handler func(http.ResponseWriter, *http.Request, *session.Session)
+	maxBody int64
 }
 
 // routes are every route of /api: reading needs spenden.lesen, the club
-// data and the notices spenden.einrichten, entering donors and donations
-// spenden.verwalten, the full address of a donor spenden.bestaetigen.
+// data and the notices spenden.einrichten, entering and importing donors
+// and donations spenden.verwalten, the full address of a donor spenden.bestaetigen.
 func (s *server) routes() []route {
 	return []route{
-		{"GET /api/settings", RightRead, s.getSettings},
-		{"PUT /api/settings", RightSetup, s.putSettings},
-		{"GET /api/exemptions", RightRead, s.listExemptions},
-		{"GET /api/exemptions/status", RightRead, s.exemptionStatus},
-		{"POST /api/exemptions", RightSetup, s.createExemption},
-		{"DELETE /api/exemptions/{id}", RightSetup, s.deleteExemption},
-		{"GET /api/members", RightManage, s.listMembers},
-		{"GET /api/donors", RightRead, s.listDonors},
-		{"GET /api/donors/{id}", RightRead, s.getDonor},
-		{"POST /api/donors", RightManage, s.createDonor},
-		{"PUT /api/donors/{id}", RightManage, s.updateDonor},
-		{"DELETE /api/donors/{id}", RightManage, s.deleteDonor},
-		{"GET /api/donors/{id}/address", RightConfirm, s.donorAddress},
-		{"GET /api/donations", RightRead, s.listDonations},
-		{"POST /api/donations", RightManage, s.createDonation},
-		{"POST /api/donations/{id}/cancel", RightManage, s.cancelDonation},
+		{"GET /api/settings", RightRead, s.getSettings, 0},
+		{"PUT /api/settings", RightSetup, s.putSettings, 0},
+		{"GET /api/exemptions", RightRead, s.listExemptions, 0},
+		{"GET /api/exemptions/status", RightRead, s.exemptionStatus, 0},
+		{"POST /api/exemptions", RightSetup, s.createExemption, 0},
+		{"DELETE /api/exemptions/{id}", RightSetup, s.deleteExemption, 0},
+		{"GET /api/members", RightManage, s.listMembers, 0},
+		{"GET /api/donors", RightRead, s.listDonors, 0},
+		{"GET /api/donors/{id}", RightRead, s.getDonor, 0},
+		{"POST /api/donors", RightManage, s.createDonor, 0},
+		{"PUT /api/donors/{id}", RightManage, s.updateDonor, 0},
+		{"DELETE /api/donors/{id}", RightManage, s.deleteDonor, 0},
+		{"GET /api/donors/{id}/address", RightConfirm, s.donorAddress, 0},
+		{"GET /api/donations", RightRead, s.listDonations, 0},
+		{"POST /api/donations", RightManage, s.createDonation, 0},
+		{"POST /api/donations/{id}/cancel", RightManage, s.cancelDonation, 0},
+		{"POST /api/imports/preview", RightManage, s.previewImport, MaxImportBody},
+		{"POST /api/imports", RightManage, s.importDonations, MaxImportBody},
 	}
 }
 
@@ -216,8 +230,12 @@ func (s *server) signIn(h func(*session.Manager) http.HandlerFunc) http.HandlerF
 
 // api wraps a handler of /api: sign-in configured (503), session (401),
 // Origin of writing requests (403, CSRF), right (403), JSON body for POST
-// and PUT (415) of at most MaxBody (413 when read).
-func (s *server) api(right string, h func(http.ResponseWriter, *http.Request, *session.Session)) http.HandlerFunc {
+// and PUT (415) of at most rt.maxBody (413 when read).
+func (s *server) api(rt route) http.HandlerFunc {
+	right, h, limit := rt.right, rt.handler, rt.maxBody
+	if limit == 0 {
+		limit = MaxBody
+	}
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.Sessions == nil {
 			apiError(w, http.StatusServiceUnavailable, "not_configured")
@@ -237,7 +255,7 @@ func (s *server) api(right string, h func(http.ResponseWriter, *http.Request, *s
 			return
 		}
 		if r.Method == http.MethodPost || r.Method == http.MethodPut {
-			r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			if t, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || t != "application/json" {
 				apiError(w, http.StatusUnsupportedMediaType, "unsupported_media_type")
 				return

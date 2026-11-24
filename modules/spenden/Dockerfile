@@ -28,7 +28,7 @@ COPY packaging/notices ./packaging/notices
 RUN go run ./packaging/notices -platforms linux/$TARGETARCH go ./modules/spenden/cmd/spenden >/out/LICENSE-3RD-PARTY
 # CycloneDX SBOM of the program (packaging/sbom), in the image like the
 # licence texts. Version and time come from the build, e.g.
-#   --build-arg VERSION=2026.11.2 --build-arg SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+#   --build-arg VERSION=2026.11.3 --build-arg SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
 # scripts/release takes the last commit on the paths in Dockerfile.inputs.
 ARG VERSION=dev
 ARG SOURCE_DATE_EPOCH=0
