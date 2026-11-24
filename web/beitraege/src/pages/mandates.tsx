@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
+import { cn } from '@vereinos/ui/lib/utils';
 import { Input } from '@vereinos/ui/components/input';
 import { Select } from '@vereinos/ui/components/select';
 import { keys, useMandates, useMe, useMembers } from '@/api/hooks';
@@ -45,7 +46,7 @@ export function MandatesPage() {
     <PageHeader
       title={t('mandates.title')}
       subtitle={t('mandates.intro')}
-      help="/hilfe/beitraege#mandate"
+      help="/hilfe/beitraege-einzug#mandate"
       actions={may.collect && <Button onClick={() => setCreating(true)}>{t('mandates.create')}</Button>}
     />
   );
@@ -92,6 +93,9 @@ function RefLink({ m }: { m: Mandate }) {
   );
 }
 
+/** The day of signature only from 1024 px: between 840 and 1023 px the table would overflow; the page of the mandate names it. */
+const SIGNED_COLUMN = 'hidden lg:table-cell';
+
 function MandateTable({ mandates, lang }: { mandates: Mandate[]; lang: string }) {
   const { t } = useTranslation();
   const th = 'p-2 text-start';
@@ -113,7 +117,7 @@ function MandateTable({ mandates, lang }: { mandates: Mandate[]; lang: string })
             <th scope="col" className={th}>
               {t('mandates.col.status')}
             </th>
-            <th scope="col" className={th}>
+            <th scope="col" className={cn(th, SIGNED_COLUMN)}>
               {t('mandates.col.signed')}
             </th>
             <th scope="col" className={th}>
@@ -138,7 +142,7 @@ function MandateTable({ mandates, lang }: { mandates: Mandate[]; lang: string })
               <td className="p-2">
                 <MandateStatusBadge status={m.status} />
               </td>
-              <td className="p-2">{formatDay(m.signed_on, lang)}</td>
+              <td className={cn('p-2', SIGNED_COLUMN)}>{formatDay(m.signed_on, lang)}</td>
               <td className="p-2">{endText(m, t, lang)}</td>
               <td className="p-2 text-end tabular-nums">{m.payers.length}</td>
             </tr>

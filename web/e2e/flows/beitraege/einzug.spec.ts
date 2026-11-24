@@ -24,7 +24,9 @@ import {
 // restore marker of scripts/browsercheck if it still locks (only the
 // first turn finds it), gives its member of the first four a mandate,
 // previews the earliest day with that mandate among the debits, creates
-// the collection, downloads the file and notes it as submitted.
+// the collection, downloads the file, notes it as submitted and then as
+// rejected by the bank. Booking waits for the collection day, which lies
+// ahead here; vitest covers it.
 test('Einzug', async ({ page, vos }, info) => {
   test.setTimeout(COLLECT_TIMEOUT);
   const n = slot(info);
@@ -38,7 +40,7 @@ test('Einzug', async ({ page, vos }, info) => {
     await ensureDebitSetup(page);
     await openMenuEntry(page, 'nav.collections');
     await expect(page.getByRole('heading', { level: 1, name: t('collections.title') })).toBeVisible();
-    await expectHelp(page, 'einzug');
+    await expectHelp(page, 'einzug', 'beitraege-einzug');
     const banner = page.getByRole('region', { name: t('restore.title') });
     if (await restoreLocked(page)) {
       await expect(banner).toBeVisible();
@@ -98,6 +100,26 @@ test('Einzug', async ({ page, vos }, info) => {
     await expect(submit).toBeHidden();
     await expect(page.getByRole('status').filter({ hasText: t('collection.submittedDone') })).toBeVisible();
     await expect(page.getByRole('button', { name: t('collection.download'), exact: true })).toHaveCount(0);
+    const book = page.getByRole('button', { name: t('collection.book'), exact: true });
+    await expect(book).toBeDisabled();
+    await expect(book).toHaveAccessibleDescription(new RegExp(`^${t('collection.bookFrom', { day: '.+' })}$`));
     await vos.check('Einzug eingereicht');
+
+    // Rejected by the bank: only with the box.
+    await page.getByRole('button', { name: t('collection.reject'), exact: true }).click();
+    const reject = page.getByRole('dialog', { name: t('collection.rejectTitle') });
+    const checked = reject.getByRole('checkbox', { name: t('collection.rejectChecked') });
+    await expect(checked).toBeFocused();
+    const send = reject.getByRole('button', { name: t('collection.rejectConfirm'), exact: true });
+    await expect(send).toBeDisabled();
+    await vos.check('Zurückweisen, Rückfrage');
+    await checked.check();
+    await send.click();
+    await expect(reject).toBeHidden();
+    await expect(page.getByRole('status').filter({ hasText: t('collection.rejectDone') })).toBeVisible();
+    await expect(page.getByText(t('collection.rejectedHint'), { exact: true })).toBeVisible();
+    await expect(page.getByText(t('collections.state.REJECTED'), { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: t('collection.reject'), exact: true })).toHaveCount(0);
+    await vos.check('Einzug zurückgewiesen');
   });
 });

@@ -9,10 +9,11 @@ const INVALID: Record<string, string> = {
   mandate: 'error.invalidMandate',
   revoke: 'error.invalidRevoke',
   collectionDate: 'error.invalidCollectionDate',
+  statement_checked: 'error.invalidStatementChecked',
 };
 
 /** Forms of the direct debit: a refusal names the right beitraege.einziehen. */
-const COLLECT = new Set(['mandate', 'revoke', 'collect', 'collectionDate']);
+const COLLECT = new Set(['mandate', 'revoke', 'collect', 'collectionDate', 'statement_checked']);
 
 /**
  * The i18n key of a failed call: a text of its own for every code the
@@ -60,6 +61,7 @@ export function errorKey(error: unknown, context?: string): string {
     invalid_transition: 'error.invalidTransition',
     file_changed: 'error.fileChanged',
     restore_unconfirmed: 'error.restoreUnconfirmed',
+    not_due: 'error.notDue',
   };
   if (specific[code]) return specific[code];
   if (error.status === 422) return 'error.unprocessable';

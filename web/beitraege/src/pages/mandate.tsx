@@ -52,7 +52,7 @@ function MandateView({ id }: { id: string }) {
   const [printing, setPrinting] = useState(false);
 
   const crumbs = [{ label: t('mandates.title'), to: '/mandates' }, { label: mandate.data?.reference ?? t('mandate.title') }];
-  const header = <PageHeader title={mandate.data ? t('mandate.titleRef', { reference: mandate.data.reference }) : t('mandate.title')} crumbs={crumbs} help="/hilfe/beitraege#mandate" />;
+  const header = <PageHeader title={mandate.data ? t('mandate.titleRef', { reference: mandate.data.reference }) : t('mandate.title')} crumbs={crumbs} help="/hilfe/beitraege-einzug#mandate" />;
 
   if (mandate.isError && statusOf(mandate.error) === 404) {
     return (
@@ -410,7 +410,7 @@ function ChangeDialog({
     <ActionDialog
       title={t('mandate.changeTitle', { reference: mandate.reference })}
       next={t('action.next')}
-      help="/hilfe/beitraege#mandate"
+      help="/hilfe/beitraege-einzug#mandate"
       busy={busy}
       error={error}
       errorContext="mandate"

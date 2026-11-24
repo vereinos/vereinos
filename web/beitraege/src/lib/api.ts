@@ -179,7 +179,10 @@ export const api = {
   collections: () => request<Collection[]>('GET', '/api/collections'),
   collection: (id: string) => request<Collection>('GET', `/api/collections/${encodeURIComponent(id)}`),
   collectionFile: (id: string) => requestBlob(`/api/collections/${encodeURIComponent(id)}/file`, { confirm: true }),
-  collectionState: (id: string, to: 'SUBMITTED' | 'DISCARDED') =>
+  collectionState: (id: string, to: 'SUBMITTED' | 'DISCARDED' | 'BOOKED') =>
     request<Collection>('POST', `/api/collections/${encodeURIComponent(id)}/state`, { to }),
+  /** REJECTED only with the bank statement checked: nothing was debited. */
+  rejectCollection: (id: string) =>
+    request<Collection>('POST', `/api/collections/${encodeURIComponent(id)}/state`, { to: 'REJECTED', statement_checked: true }),
   restoreAck: (restoredAt: string) => request<RestoreStatus>('POST', '/api/collections/restore-ack', { restored_at: restoredAt }),
 };

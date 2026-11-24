@@ -85,6 +85,8 @@
     "invalidTransition": "This collection is in another state meanwhile. The page has been reloaded; check its state.",
     "fileChanged": "The file would differ today from the one created, because a mandate or the creditor changed. Discard this collection and create a new one.",
     "restoreUnconfirmed": "The data were restored from a backup. Collections wait until someone confirms the runs since then: see the banner above.",
+    "notDue": "A collection can be noted as booked only from its collection day on. Try again on that day.",
+    "invalidStatementChecked": "Tick “Bank statement checked” before you note the collection as rejected.",
     "invalidMandate": "The club does not accept the mandate like this. Check account holder, IBAN, day of signature and the members.",
     "invalidRevoke": "The day of the revocation must lie between the signature and today.",
     "invalidCollectionDate": "No collection is possible on this day: it must be a bank business day between the earliest day and one year after today.",
@@ -479,7 +481,7 @@
   "collect": {
     "toCreditor": "Enter the creditor",
     "toPrefix": "Set the prefix",
-    "askSetup": "Ask someone with the right “Set up membership fees” to do this."
+    "askSetup": "Ask someone with the right “Set up membership fees” to do this, usually the treasurer."
   },
   "memberList": { "none": "No member chosen yet.", "add": "Member to add", "addButton": "Add", "removeLabel": "Remove {{name}}" },
   "mandates": {
@@ -595,11 +597,12 @@
     "dialogTitle": "Confirm the restore",
     "dialogText": "Compare the direct debits on the bank statement with the collections here. If a submitted collection is missing, do not create it again but sort it out with the bank.",
     "checked": "Runs since {{at}} checked against the bank statement",
-    "send": "Confirm"
+    "send": "Confirm",
+    "help": "Help on restores"
   },
   "collections": {
     "title": "Collection",
-    "intro": "Direct debit runs: preview, file for the bank and the note “submitted”.",
+    "intro": "Direct debit runs: preview, file for the bank and the notes “submitted”, “booked” or “rejected”.",
     "new": "New collection",
     "count_one": "{{count}} collection",
     "count_other": "{{count}} collections",
@@ -671,6 +674,24 @@
     "discardedDone": "The collection has been discarded; its charges are open again.",
     "items": "Direct debits",
     "noItems": "No direct debits.",
-    "itemLine": "{{reference}} ({{iban}})"
+    "itemLine": "{{reference}} ({{iban}})",
+    "book": "Note as booked",
+    "bookFrom": "Possible from {{day}}",
+    "bookTitle": "Note as booked?",
+    "bookText_one": "Did the bank debit the collection of {{day}} ({{count}} direct debit, {{total}})? Then a payment “direct debit” is recorded for each charge. Afterwards the collection can no longer be rejected.",
+    "bookText_other": "Did the bank debit the collection of {{day}} ({{count}} direct debits, {{total}})? Then a payment “direct debit” is recorded for each charge. Afterwards the collection can no longer be rejected.",
+    "bookConfirm": "Booked",
+    "bookDone": "The collection is noted as booked; a payment “direct debit” is recorded for each charge.",
+    "booked": "Booked",
+    "bookedDiffers": "The booked amount differs from the total. This should not happen: hand the collection to the auditors to clear it up.",
+    "reject": "Rejected by the bank",
+    "rejectTitle": "Rejected by the bank?",
+    "rejectText_one": "The bank did not execute the collection of {{day}} ({{count}} direct debit, {{total}})? Then no payment is recorded, and the charges are open again for the next collection. This cannot be undone.",
+    "rejectText_other": "The bank did not execute the collection of {{day}} ({{count}} direct debits, {{total}})? Then no payment is recorded, and the charges are open again for the next collection. This cannot be undone.",
+    "rejectChecked": "Bank statement checked: nothing debited",
+    "rejectConfirm": "Reject",
+    "rejectDone": "The collection is noted as rejected; its charges are open again.",
+    "rejectedHint": "The bank rejected this collection. Its charges are open again and go into the next collection.",
+    "closeLocked": "Booking and rejecting wait until the restore is confirmed in the banner above."
   }
 }

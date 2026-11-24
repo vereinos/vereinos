@@ -111,7 +111,7 @@ function NewCollection() {
       title={t('collections.newTitle')}
       crumbs={[{ label: t('collections.title'), to: '/collections' }, { label: t('collections.newTitle') }]}
       subtitle={t('collections.newIntro')}
-      help="/hilfe/beitraege#einzug"
+      help="/hilfe/beitraege-einzug#einzug"
     />
   );
 
