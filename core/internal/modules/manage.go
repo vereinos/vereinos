@@ -153,6 +153,10 @@ type catalogJSON struct {
 	InstalledVersion string   `json:"installed_version"`
 	UpdateAvailable  bool     `json:"update_available"`
 	Consent          []string `json:"consent"`
+	// AddressConsented: the module may read postal addresses
+	// (core.register.address) already; without, install and update of a
+	// version with the permission need "address_consent": true.
+	AddressConsented bool `json:"address_consented"`
 	// Image, IngressPath, Unsupported and Previous let the administration
 	// compare the installed version with the offered one.
 	Image       string               `json:"image"`
@@ -193,13 +197,19 @@ func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, p access.Princ
 		return
 	}
 	view := h.loadRoleView(r.Context(), p)
+	consented, err := h.addressConsents(r.Context())
+	if err != nil {
+		h.log.ErrorContext(r.Context(), "modules api: reading the address consents failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+		return
+	}
 	out := make([]catalogJSON, 0, len(mods))
 	for _, m := range mods {
 		c := catalogJSON{ID: m.ID, Name: m.Name, Version: m.Version, Database: m.Database, Egress: m.Egress,
 			Ingress: m.Ingress, Resources: catalogResources{MemoryMB: m.MemoryMB, CPU: m.CPU}, Permissions: m.Permissions, Installed: m.Installed,
 			Publisher: m.Publisher, ManifestSHA256: m.ManifestSHA256, InstalledVersion: m.InstalledVersion, UpdateAvailable: m.UpdateAvailable, Consent: nonNil(m.Consent),
 			Image: m.Image, IngressPath: m.IngressPath, Unsupported: nonNil(m.Unsupported), RoleHints: []roleHintJSON{},
-			GuestRights: nonNil(m.GuestRights), GuestRightNames: m.GuestRightNames}
+			GuestRights: nonNil(m.GuestRights), GuestRightNames: m.GuestRightNames, AddressConsented: consented[m.ID]}
 		if c.GuestRightNames == nil {
 			c.GuestRightNames = map[string]map[string]string{}
 		}
@@ -297,6 +307,10 @@ func (h *Handler) recordEnd(r *http.Request, j Job) {
 	if (j.Action == ActionInstall || j.Action == ActionUpdate) && j.State == JobSucceeded && h.opts.Succeeded != nil {
 		h.opts.Succeeded(j.Action, j.Module)
 	}
+	// An update settles its consent with its manifest (settleLocked).
+	if j.Action == ActionInstall {
+		h.settleAddressConsent(r.Context(), j.Module, j.ID, j.State == JobSucceeded)
+	}
 	if j.Action == ActionInstall && j.State == JobFailed && !p.superseded && h.opts.Provisioner != nil {
 		h.cleanUpFailedInstall(context.WithoutCancel(r.Context()), j, p)
 	}
@@ -366,7 +380,10 @@ func (h *Handler) update(w http.ResponseWriter, r *http.Request, p access.Princi
 // showed and the publisher the person saw. An
 // update may add "consent": what the administration agreed it changes
 // (ConsentKinds, each once); consent to another database is refused with
-// 409 update_unsupported, since no update can change it.
+// 409 update_unsupported, since no update can change it. Both may add
+// "address_consent": true, the tick that the module may read postal
+// addresses; a version with core.register.address needs it unless the
+// module has the consent already (409 consent_required).
 func (h *Handler) boundJob(w http.ResponseWriter, r *http.Request, p access.Principal, action string) {
 	id := r.PathValue("id")
 	if !manifest.ValidID(id) {
@@ -382,6 +399,7 @@ func (h *Handler) boundJob(w http.ResponseWriter, r *http.Request, p access.Prin
 		ManifestSHA256 string    `json:"manifest_sha256"`
 		Publisher      string    `json:"publisher"`
 		Consent        *[]string `json:"consent"`
+		AddressConsent bool      `json:"address_consent"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
@@ -403,7 +421,7 @@ func (h *Handler) boundJob(w http.ResponseWriter, r *http.Request, p access.Prin
 		return
 	}
 	h.start(w, r, p, JobRequest{Action: action, Module: id, Version: in.Version, ManifestSHA256: in.ManifestSHA256,
-		Publisher: in.Publisher, Consent: consent})
+		Publisher: in.Publisher, Consent: consent, AddressConsent: in.AddressConsent})
 }
 
 // checkConsent checks the consent of an update request: ConsentKinds,
@@ -556,6 +574,9 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 		details["version"], details["manifest_sha256"], details["publisher"] = in.Version, in.ManifestSHA256, in.Publisher
 		details["consent"] = consentChanges(in.Consent)
 	}
+	if in.AddressConsent {
+		details["address_consent"] = "true"
+	}
 	if rq.via == ViaTerminal {
 		details["terminal"] = rq.terminal
 	}
@@ -566,6 +587,9 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 	}
 	prov := h.opts.Provisioner
 	var m *manifest.Manifest
+	// newAddressConsent: the person ticked the box for a module without
+	// consent; stored once the job runs.
+	newAddressConsent := false
 	if in.Action == ActionInstall || in.Action == ActionUpdate {
 		// The manifest the page showed, and no other: what Prepare and
 		// Register set up, and an update applies once it succeeded,
@@ -580,6 +604,18 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 			h.log.WarnContext(ctx, "modules api: the catalog differs from the request; the job was not started", "module", in.Module,
 				"action", in.Action, "version", in.Version, "manifest_sha256", in.ManifestSHA256)
 			return startedJob{}, http.StatusConflict, "catalog_differs"
+		}
+		if needsAddress(m) {
+			has, err := h.addressConsented(ctx, in.Module)
+			if err != nil {
+				h.log.ErrorContext(ctx, "modules api: reading the address consent failed; the job was not started", "module", in.Module, "err", err)
+				return startedJob{}, http.StatusInternalServerError, "internal"
+			}
+			if !has && !in.AddressConsent {
+				h.log.WarnContext(ctx, "modules api: the module reads postal addresses and has no consent; the job was not started", "module", in.Module, "action", in.Action)
+				return startedJob{}, http.StatusConflict, "consent_required"
+			}
+			newAddressConsent = !has
 		}
 		if m.DataKey && h.opts.DataKey != nil {
 			if in.DataKey, err = h.opts.DataKey(m.ID); err != nil {
@@ -667,6 +703,19 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 		if err := prov.Unregister(dctx, actor, in.Module, nil); err != nil {
 			h.log.ErrorContext(dctx, "modules api: removing sign-in and address of a module failed", "module", in.Module, "err", err)
 		}
+	}
+	switch {
+	case newAddressConsent && signInFailed:
+		// Without a sign-in the module is not set up: no consent for it.
+	case newAddressConsent:
+		// After the job started: a consent that fails to be stored leaves
+		// the module without addresses (403), never the other way round.
+		if err := h.storeAddressConsent(dctx, actor, in.Module, j.ID, map[string]string{"job": j.ID, "version": in.Version, "manifest_sha256": in.ManifestSHA256}); err != nil {
+			h.log.ErrorContext(dctx, "modules api: storing the address consent failed; the module reads no addresses until it gets one", "module", in.Module, "err", err)
+		}
+	case in.Action == ActionRemove, in.Action == ActionInstall && !needsAddress(m):
+		// An update drops it once its manifest is taken over (applyUpdate).
+		h.dropAddressConsent(dctx, in.Module)
 	}
 	h.pending.add(pendingJob{id: j.ID, module: j.Module, all: j.All, action: j.Action, requestedBy: rq.p.ID,
 		rekeyed: in.SignIn != nil && !signInFailed, added: time.Now()})

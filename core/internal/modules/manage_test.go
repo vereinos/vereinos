@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
 
 func do(t *testing.T, h http.Handler, who, method, path, body string) *httptest.ResponseRecorder {
@@ -120,11 +121,15 @@ func TestManageCatalog(t *testing.T) {
 		Image: "codeberg.org/oerm/vereinos-imkerei", IngressPath: "/app",
 		Previous: &CatalogPrevious{Version: "2026.9.0", Image: "codeberg.org/oerm/vereinos-imkerei", IngressPath: "/"}},
 		{ID: "kasse", Name: map[string]string{"en": "Till"}, Version: "2026.10.0", MemoryMB: 128, CPU: 0.5, Image: "codeberg.org/oerm/vereinos-kasse"}}}
-	h := newTestHandler(t, Options{Supervisor: sup})
+	st := storetest.New(t)
+	if _, err := st.DB().Exec(`INSERT INTO module_address_consents (module_id, granted_at, granted_by) VALUES ('imkerei', '2026-11-24T08:00:00Z', 'admin')`); err != nil {
+		t.Fatal(err)
+	}
+	h := newTestHandler(t, Options{Supervisor: sup, Store: st})
 	rec := do(t, h, "admin", http.MethodGet, CatalogPath, "")
-	want := `{"modules":[{"id":"imkerei","name":{"de":"Imkerei","en":"Beekeeping"},"version":"2026.10.0","database":"postgres","egress":true,"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read"],"installed":true,"publisher":"acme","manifest_sha256":"` + testSHA + `","installed_version":"2026.9.0","update_available":true,"consent":["permissions"],` +
+	want := `{"modules":[{"id":"imkerei","name":{"de":"Imkerei","en":"Beekeeping"},"version":"2026.10.0","database":"postgres","egress":true,"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read"],"installed":true,"publisher":"acme","manifest_sha256":"` + testSHA + `","installed_version":"2026.9.0","update_available":true,"consent":["permissions"],"address_consented":true,` +
 		`"image":"codeberg.org/oerm/vereinos-imkerei","ingress_path":"/app","unsupported":[],"previous":{"version":"2026.9.0","image":"codeberg.org/oerm/vereinos-imkerei","egress":false,"ingress_path":"/","permissions":[],"guest_rights":[]},"role_hints":[],"guest_rights":[],"guest_right_names":{}},` +
-		`{"id":"kasse","name":{"en":"Till"},"version":"2026.10.0","database":"","egress":false,"ingress":false,"resources":{"memory_mb":128,"cpu":0.5},"permissions":null,"installed":false,"publisher":"","manifest_sha256":"","installed_version":"","update_available":false,"consent":[],` +
+		`{"id":"kasse","name":{"en":"Till"},"version":"2026.10.0","database":"","egress":false,"ingress":false,"resources":{"memory_mb":128,"cpu":0.5},"permissions":null,"installed":false,"publisher":"","manifest_sha256":"","installed_version":"","update_available":false,"consent":[],"address_consented":false,` +
 		`"image":"codeberg.org/oerm/vereinos-kasse","ingress_path":"","unsupported":[],"previous":null,"role_hints":[],"guest_rights":[],"guest_right_names":{}}]}`
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
 		t.Fatalf("%d %s", rec.Code, rec.Body)

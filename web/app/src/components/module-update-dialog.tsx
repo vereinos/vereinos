@@ -2,9 +2,12 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Globe, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { cn } from '@vereinos/ui/lib/utils';
 import { helpHref } from '@/lib/help';
 import {
+  ADDRESS_PERMISSION,
   moduleName,
+  needsAddressConsent,
   newGuestRights,
   permissionLabelKey,
   roleHintChoices,
@@ -15,6 +18,7 @@ import {
 import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
+import { AddressConsentBox, AddressConsentWaiting } from './module-address-consent';
 import { useManageErrorText } from './module-dialogs';
 import { GuestRightList } from './module-guest-rights';
 import { PublisherInfo, ThirdPartyWarning } from './module-publisher';
@@ -28,7 +32,9 @@ import { wrapButtonClass } from './wrap-button';
  * no update can do (another database, a surface that comes or goes) is
  * explained instead, without a button to start it; "Not now" still puts
  * that version aside. The roles the version suggests can be chosen below
- * the changes; the page takes them over once the update succeeded.
+ * the changes; the page takes them over once the update succeeded. A
+ * version that wants to read postal addresses, which the module may not
+ * yet, has a box with a tick of its own; "Update" waits for it.
  * onUpdate starts the job
  * (with the confirmation of the session) and throws on failure; the dialog
  * then shows the error below its buttons. A cancelled confirmation keeps
@@ -53,7 +59,7 @@ export function ModuleUpdateDialog({
   onLater: () => void;
   /** Closes the dialog and puts this version aside on this device. */
   onNotNow: () => void;
-  onUpdate: (entry: CatalogModule, roles: RoleHintChoice[]) => Promise<void>;
+  onUpdate: (entry: CatalogModule, roles: RoleHintChoice[], addressConsent: boolean) => Promise<void>;
   /** Where the focus goes after "Not now", whose button leaves the card. */
   returnFocus?: () => void;
   /** State of the key file of the backups from the overview; undefined if unknown. */
@@ -64,14 +70,17 @@ export function ModuleUpdateDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notNow, setNotNow] = useState(false);
+  const [addressConsent, setAddressConsent] = useState(false);
   const inFlight = useRef(false);
   const errorRef = useRef<HTMLDivElement>(null);
   const errorId = useId();
+  const addressId = useId();
 
   const id = m?.id ?? '';
   useEffect(() => {
     setError('');
     setNotNow(false);
+    setAddressConsent(false);
   }, [id]);
 
   useEffect(() => {
@@ -83,14 +92,16 @@ export function ModuleUpdateDialog({
   const unsupported = offered?.unsupported ?? [];
   const hints = offered?.roleHints ?? [];
   const [selected, setSelected] = useRoleHintSelection(hints);
+  const askAddress = offered !== undefined && unsupported.length === 0 && needsAddressConsent(offered);
+  const waiting = askAddress && !addressConsent;
 
   async function submit() {
-    if (!offered || unsupported.length > 0 || inFlight.current) return;
+    if (!offered || unsupported.length > 0 || waiting || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     setError('');
     try {
-      await onUpdate(offered, roleHintChoices(hints, selected));
+      await onUpdate(offered, roleHintChoices(hints, selected), askAddress && addressConsent);
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -149,7 +160,8 @@ export function ModuleUpdateDialog({
             </section>
           ) : (
             <>
-              <Changes entry={offered} />
+              <Changes entry={offered} hide={askAddress ? ADDRESS_PERMISSION : undefined} />
+              {askAddress && <AddressConsentBox checked={addressConsent} onChange={setAddressConsent} isNew={!offered.previous?.permissions.includes(ADDRESS_PERMISSION)} />}
               <RoleHintsSection hints={hints} selected={selected} onChange={setSelected} />
             </>
           )}
@@ -181,9 +193,9 @@ export function ModuleUpdateDialog({
         )}
         {offered && unsupported.length === 0 ? (
           <Button
-            className={wrapButtonClass}
-            aria-disabled={busy || undefined}
-            aria-describedby={error ? errorId : undefined}
+            className={cn(wrapButtonClass, waiting && 'opacity-38')}
+            aria-disabled={busy || waiting || undefined}
+            aria-describedby={[waiting && addressId, error && errorId].filter(Boolean).join(' ') || undefined}
             onClick={() => void submit()}
             data-update-submit=""
           >
@@ -199,6 +211,11 @@ export function ModuleUpdateDialog({
           </Button>
         )}
       </div>
+      {waiting && (
+        <div className="flex justify-end">
+          <AddressConsentWaiting id={addressId} />
+        </div>
+      )}
       <div
         ref={errorRef}
         id={errorId}
@@ -214,8 +231,11 @@ export function ModuleUpdateDialog({
   );
 }
 
-/** What the update changes that needs consent, one entry per kind. */
-function Changes({ entry: e }: { entry: CatalogModule }) {
+/**
+ * What the update changes that needs consent, one entry per kind. hide is
+ * a permission a box of its own explains.
+ */
+function Changes({ entry: e, hide }: { entry: CatalogModule; hide?: string }) {
   const { t } = useTranslation();
   const before = e.previous;
   if (e.consent.length === 0 || !before) {
@@ -225,12 +245,14 @@ function Changes({ entry: e }: { entry: CatalogModule }) {
       </p>
     );
   }
-  const gains = e.permissions.filter((p) => !before.permissions.includes(p));
+  const gains = e.permissions.filter((p) => !before.permissions.includes(p) && p !== hide);
   const losses = before.permissions.filter((p) => !e.permissions.includes(p));
   const items: { kind: string; node: ReactNode }[] = [];
   for (const kind of e.consent) {
     switch (kind) {
       case 'permissions':
+        // Only the permission of the box: it says it there.
+        if (gains.length === 0 && losses.length === 0) break;
         items.push({
           kind,
           node: (
@@ -301,6 +323,8 @@ function Changes({ entry: e }: { entry: CatalogModule }) {
         break;
     }
   }
+  // The box below says the only change.
+  if (items.length === 0) return null;
   return (
     <section className="flex flex-col gap-2" data-changes="">
       <h3 className="text-title-small text-on-surface-variant">{t('modules.update.changes')}</h3>

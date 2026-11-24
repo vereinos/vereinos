@@ -11,6 +11,7 @@ import {
   installModule,
   JOB_CODES,
   MODULE_PERMISSIONS,
+  needsAddressConsent,
   permissionLabelKey,
   startModule,
   stopModule,
@@ -293,5 +294,46 @@ describe('permissionLabelKey', () => {
       expect(de.modules.permissions[key], p).toBeTruthy();
       expect(en.modules.permissions[key], p).toBeTruthy();
     }
+  });
+});
+
+describe('postal addresses for modules', () => {
+  it('reads address_consented, false from an older core, and refuses another type', () => {
+    expect(toCatalog({ modules: [ENTRY] })[0]?.addressConsented).toBe(false);
+    expect(toCatalog({ modules: [{ ...ENTRY, address_consented: true }] })[0]?.addressConsented).toBe(true);
+    expect(() => toCatalog({ modules: [{ ...ENTRY, address_consented: 'yes' }] })).toThrow();
+  });
+
+  it('needs the tick only for a version with the permission and without consent', () => {
+    const perms = ['core.register.read', 'core.register.address'];
+    expect(needsAddressConsent({ permissions: perms, addressConsented: false })).toBe(true);
+    expect(needsAddressConsent({ permissions: perms, addressConsented: true })).toBe(false);
+    expect(needsAddressConsent({ permissions: ['core.register.read'], addressConsented: false })).toBe(false);
+  });
+
+  it('names the permission in de and en', () => {
+    expect(permissionLabelKey('core.register.address')).toBe('modules.permissions.core_register_address');
+    expect(de.modules.permissions.core_register_address).toContain('Jeder Abruf wird mit Anzahl im Prüfprotokoll festgehalten.');
+    expect(en.modules.permissions.core_register_address).toContain('Every call is recorded with its count in the audit log.');
+  });
+
+  it('sends address_consent only when ticked', async () => {
+    const bodies: unknown[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_: string, init?: RequestInit) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return jsonResponse({ job: { ...JOB, action: 'install' } }, 202);
+      }),
+    );
+    const entry = { id: 'kasse', version: '2026.10.1', manifestSha256: 'a'.repeat(64), publisher: 'vereinos' };
+    await installModule(entry);
+    await installModule(entry, true);
+    await updateModule(entry, ['permissions'], true);
+    expect(bodies).toEqual([
+      { version: '2026.10.1', manifest_sha256: 'a'.repeat(64), publisher: 'vereinos' },
+      { version: '2026.10.1', manifest_sha256: 'a'.repeat(64), publisher: 'vereinos', address_consent: true },
+      { version: '2026.10.1', manifest_sha256: 'a'.repeat(64), publisher: 'vereinos', consent: ['permissions'], address_consent: true },
+    ]);
   });
 });

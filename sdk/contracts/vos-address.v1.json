@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-address.v1.json",
+  "title": "VereinOS postal addresses of members for modules (vos-address.v1)",
+  "description": "Answer 200 of POST <VOS_CORE_URL>/api/v1/module/addresses (sdk/kern-erreichen.md, \"Anschrift\") to {\"members\": [<pseudonym>, …]} with 1–100 pseudonyms: one entry per pseudonym in the order of the request. \"ok\" has street, postal code, city and country (null when off or empty); \"unavailable\" has address null and gives no reason (a field off or empty, an erased member, a pseudonym of no member or of another module). Only for a module with core.register.address and the consent of the administration. Unknown properties are refused; a new field gets vos-address.v2 beside this one.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["address_enabled", "addresses"],
+  "properties": {
+    "address_enabled": { "type": "boolean", "description": "Street, postal code and city are all switched on in the core: a statement about the club, not about a person." },
+    "addresses": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 100,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["member", "status", "address"],
+        "properties": {
+          "member": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$", "description": "The pseudonym as the module asked for it." },
+          "status": { "enum": ["ok", "unavailable"] },
+          "address": {
+            "type": ["object", "null"],
+            "description": "Set exactly for status ok.",
+            "additionalProperties": false,
+            "required": ["street", "postal_code", "city", "country"],
+            "properties": {
+              "street": { "type": "string", "minLength": 1, "maxLength": 100, "description": "Street with house number." },
+              "postal_code": { "type": "string", "minLength": 1, "maxLength": 10 },
+              "city": { "type": "string", "minLength": 1, "maxLength": 100 },
+              "country": { "type": ["string", "null"], "pattern": "^[A-Z]{2}$", "description": "ISO 3166-1 alpha-2; null when the field is off or empty." }
+            }
+          }
+        }
+      }
+    }
+  }
+}

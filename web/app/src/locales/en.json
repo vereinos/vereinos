@@ -2143,6 +2143,9 @@
       "egress": "Needs the internet",
       "permissions": "May in VereinOS:",
       "noPermissions": "Needs no rights in VereinOS.",
+      "addressConsent": "I allow this module to read postal addresses of members.",
+      "addressConsentNeeded": "Please set the tick first.",
+      "addressHelp": "Help: addresses for documents",
       "help": "Help: Install a module"
     },
     "roleHints": {
@@ -2255,7 +2258,8 @@
       "generic": "That did not work. Try again.",
       "not_newer": "This version is installed already. Reload the page to see the current state.",
       "not_installed": "The module is no longer installed. Reload the page.",
-      "update_unsupported": "The new version needs another database. An update cannot do that; the installed version stays as it is."
+      "update_unsupported": "The new version needs another database. An update cannot do that; the installed version stays as it is.",
+      "consent_required": "This module wants to read postal addresses of members. Without your consent it keeps running, just without addresses. You can agree with the tick at “Set up” or with the next update."
     },
     "actions": {
       "label": "Actions for {{name}}",
@@ -2301,10 +2305,12 @@
       "core_helpers_read": "See the helpers of its users: who works with whom, guests included",
       "core_departments_read": "Read departments and fee types (no personal data)",
       "core_memberships_read": "Read the department memberships of members: who is in which department, with fee type, joining and leaving",
-      "core_register_read": "Read the member register: names, joining/leaving and membership number of all members"
+      "core_register_read": "Read the member register: names, joining/leaving and membership number of all members",
+      "core_register_address": "Read postal addresses of members: street, postal code, city and country of single members when the module issues a document (such as a donation receipt). Every call is recorded with its count in the audit log."
     },
     "update": {
       "available": "Version {{version}} available",
+      "addressNew": "New in this version:",
       "action": "Update to {{version}}",
       "title": "Update {{name}}",
       "versions": "Version {{from}} → {{to}}",
