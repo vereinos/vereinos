@@ -401,7 +401,8 @@ func countryOf(a *Address) string {
 // CancelDonation enters the cancellation of the donation id by sub for
 // reason: a row with the negated amount and the period of the original,
 // and DONATION_CHANGED (CANCELLED) for the original. ErrNotFound,
-// ErrIsCancellation, ErrAlreadyCancelled.
+// ErrIsCancellation, ErrAlreadyCancelled, ErrDonationReceipted while a
+// valid receipt names it.
 func (s *Store) CancelDonation(ctx context.Context, id, reason, sub string) (Donation, error) {
 	if !slices.Contains(cancelReasons, reason) {
 		return Donation{}, invalid("reason")
@@ -416,6 +417,11 @@ func (s *Store) CancelDonation(ctx context.Context, id, reason, sub string) (Don
 			return ErrIsCancellation
 		case orig.Cancelled:
 			return ErrAlreadyCancelled
+		}
+		if receipted, err := donationReceipted(ctx, tx, id); err != nil {
+			return err
+		} else if receipted {
+			return ErrDonationReceipted
 		}
 		cid := s.newID()
 		_, err = tx.ExecContext(ctx, `INSERT INTO donations (id, donor_id, kind, received_on, amount_cents, method, earmark, consideration,

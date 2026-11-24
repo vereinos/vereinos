@@ -45,7 +45,11 @@ type Store interface {
 	Settings(ctx context.Context) (store.Settings, error)
 	PutSettings(ctx context.Context, in store.SettingsInput, sub string) (store.Settings, error)
 	KeyState() store.KeyState
-	RestorePending(ctx context.Context) (bool, error)
+	RestoreLocked(ctx context.Context) (bool, error)
+	RestoredAt() *string
+	NextNumbers(ctx context.Context) (map[int]int, error)
+	ConfirmBackup(ctx context.Context, sub string) (store.Settings, error)
+	AckRestore(ctx context.Context, restoredAt string, next map[int]int, sub string) error
 	Exemptions(ctx context.Context) ([]store.Exemption, error)
 	CreateExemption(ctx context.Context, in store.ExemptionInput, sub string) (store.Exemption, error)
 	DeleteExemption(ctx context.Context, id, sub string) error
@@ -72,6 +76,11 @@ type Store interface {
 	ImportState(ctx context.Context, from time.Time) (store.ImportState, error)
 	FindImport(ctx context.Context, digest string) error
 	ImportDonations(ctx context.Context, imp store.Import, in []store.NewDonation, sub string) (store.ImportResult, error)
+
+	PrepareReceipt(ctx context.Context, kind store.ReceiptKind, donorID string, donationIDs []string) (store.ReceiptDraft, error)
+	IssueReceipt(ctx context.Context, in store.IssueInput, render func(store.Numbered) ([]byte, error), sub string) (store.Receipt, []byte, error)
+	Receipts(ctx context.Context, f store.ReceiptFilter) ([]store.Receipt, error)
+	DonorRecipient(ctx context.Context, id string) (store.Recipient, error)
 }
 
 // Directory asks the core for its roles and its register
@@ -144,12 +153,15 @@ type route struct {
 }
 
 // routes are every route of /api: reading needs spenden.lesen, the club
-// data and the notices spenden.einrichten, entering and importing donors
-// and donations spenden.verwalten, the full address of a donor spenden.bestaetigen.
+// data, the notices and the confirmation of the backup
+// spenden.einrichten, entering and importing donors and donations
+// spenden.verwalten, the full address of a donor, receipts and the
+// numbers after a restore spenden.bestaetigen.
 func (s *server) routes() []route {
 	return []route{
 		{"GET /api/settings", RightRead, s.getSettings, 0},
 		{"PUT /api/settings", RightSetup, s.putSettings, 0},
+		{"POST /api/settings/backup-confirmed", RightSetup, s.confirmBackup, 0},
 		{"GET /api/exemptions", RightRead, s.listExemptions, 0},
 		{"GET /api/exemptions/status", RightRead, s.exemptionStatus, 0},
 		{"POST /api/exemptions", RightSetup, s.createExemption, 0},
@@ -166,6 +178,10 @@ func (s *server) routes() []route {
 		{"POST /api/donations/{id}/cancel", RightManage, s.cancelDonation, 0},
 		{"POST /api/imports/preview", RightManage, s.previewImport, MaxImportBody},
 		{"POST /api/imports", RightManage, s.importDonations, MaxImportBody},
+		{"GET /api/receipts", RightRead, s.listReceipts, 0},
+		{"POST /api/receipts/preview", RightConfirm, s.previewReceipt, 0},
+		{"POST /api/receipts", RightConfirm, s.issueReceipt, 0},
+		{"POST /api/receipts/restore-ack", RightConfirm, s.restoreAck, 0},
 	}
 }
 
@@ -288,6 +304,10 @@ var errUnknownRole = errors.New("unknown role")
 // errUnknownMember means a pseudonym is not in the register of the core.
 var errUnknownMember = errors.New("unknown member")
 
+// errUnconfirmed means a confirmation the route needs (confirm,
+// liability_ack) is not true.
+var errUnconfirmed = errors.New("unconfirmed")
+
 // decode reads exactly one JSON value into v; unknown fields are an
 // error.
 func decode(r *http.Request, v any) error {
@@ -329,6 +349,24 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "already_cancelled")
 	case errors.Is(err, store.ErrIsCancellation):
 		apiError(w, http.StatusConflict, "is_cancellation")
+	case errors.Is(err, errUnconfirmed):
+		apiError(w, http.StatusBadRequest, "unconfirmed")
+	case errors.Is(err, store.ErrRestoreUnconfirmed):
+		apiError(w, http.StatusConflict, "restore_unconfirmed")
+	case errors.Is(err, store.ErrBackupUnconfirmed):
+		apiError(w, http.StatusConflict, "backup_unconfirmed")
+	case errors.Is(err, store.ErrSettingsIncomplete):
+		apiError(w, http.StatusConflict, "settings_incomplete")
+	case errors.Is(err, exemption.ErrExemptionExpired):
+		apiError(w, http.StatusConflict, "exemption_expired")
+	case errors.Is(err, store.ErrExemptionIncomplete):
+		apiError(w, http.StatusConflict, "exemption_incomplete")
+	case errors.Is(err, store.ErrNotReceiptable):
+		apiError(w, http.StatusConflict, "not_receiptable")
+	case errors.Is(err, store.ErrDonationReceipted):
+		apiError(w, http.StatusConflict, "donation_receipted")
+	case errors.Is(err, store.ErrAddressMissing):
+		apiError(w, http.StatusConflict, "address_missing")
 	case errors.Is(err, store.ErrBusy):
 		apiError(w, http.StatusServiceUnavailable, "busy")
 	case errors.Is(err, store.ErrKeyUnavailable):

@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
@@ -11,19 +12,58 @@ import (
 )
 
 // settingsView is GET /api/settings: the club data, the state of the
-// data key and whether a restore waits for confirmation.
+// data key, whether a restore waits for confirmation, the time of the
+// data after the last restore and the next number of every year.
 type settingsView struct {
 	store.Settings
 	KeyState       store.KeyState `json:"key_state"`
 	RestorePending bool           `json:"restore_pending"`
+	RestoredAt     *string        `json:"restored_at"`
+	NextNumbers    map[string]int `json:"next_numbers"`
 }
 
 func (s *server) settingsView(ctx context.Context, st store.Settings) (settingsView, error) {
-	pending, err := s.Store.RestorePending(ctx)
+	pending, err := s.Store.RestoreLocked(ctx)
 	if err != nil {
 		return settingsView{}, err
 	}
-	return settingsView{Settings: st, KeyState: s.Store.KeyState(), RestorePending: pending}, nil
+	next, err := s.Store.NextNumbers(ctx)
+	if err != nil {
+		return settingsView{}, err
+	}
+	view := settingsView{Settings: st, KeyState: s.Store.KeyState(), RestorePending: pending, RestoredAt: s.Store.RestoredAt(),
+		NextNumbers: make(map[string]int, len(next))}
+	for year, n := range next {
+		view.NextNumbers[strconv.Itoa(year)] = n
+	}
+	return view, nil
+}
+
+// confirmBackup is POST /api/settings/backup-confirmed {confirm: true}:
+// a backup of the core with core.key is set up.
+func (s *server) confirmBackup(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	var in struct {
+		Confirm bool `json:"confirm"`
+	}
+	if err := decode(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !in.Confirm {
+		s.fail(w, r, errUnconfirmed)
+		return
+	}
+	st, err := s.Store.ConfirmBackup(r.Context(), sess.Sub)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	view, err := s.settingsView(r.Context(), st)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
 }
 
 func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *session.Session) {

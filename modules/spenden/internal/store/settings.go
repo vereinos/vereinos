@@ -35,7 +35,13 @@ type Settings struct {
 	TaxNumber   *string      `json:"tax_number"`
 	SignerName  *string      `json:"signer_name"`
 	NotifyRole  string       `json:"notify_role"`
-	UpdatedAt   *string      `json:"updated_at"`
+	// FeeClause: receipts carry the sentence that the donation is no
+	// membership fee; nil is not answered yet.
+	FeeClause *bool `json:"fee_clause"`
+	// BackupConfirmedAt is when the setup confirmed a backup of the core
+	// with core.key (E13); nil never.
+	BackupConfirmedAt *string `json:"backup_confirmed_at"`
+	UpdatedAt         *string `json:"updated_at"`
 }
 
 // SettingsInput is a PUT /api/settings. Nil pointers are fields left out;
@@ -48,6 +54,7 @@ type SettingsInput struct {
 	TaxNumber   *string      `json:"tax_number"`
 	SignerName  *string      `json:"signer_name"`
 	NotifyRole  *string      `json:"notify_role"`
+	FeeClause   *bool        `json:"fee_clause"`
 }
 
 // text trims s and checks it: valid UTF-8, no control characters, no
@@ -119,6 +126,7 @@ func (in SettingsInput) Validate() (SettingsInput, error) {
 		return out, invalid("notify_role")
 	}
 	out.NotifyRole = in.NotifyRole
+	out.FeeClause = in.FeeClause
 	return out, nil
 }
 
@@ -130,8 +138,9 @@ func (s *Store) Settings(ctx context.Context) (Settings, error) {
 func readSettings(ctx context.Context, q querier) (Settings, error) {
 	out := Settings{NotifyRole: DefaultNotifyRole}
 	var address, role sql.NullString
-	err := q.QueryRowContext(ctx, `SELECT club_name, club_address, tax_office, tax_number, signer_name, notify_role, updated_at
-		FROM settings WHERE id = 1`).Scan(&out.ClubName, &address, &out.TaxOffice, &out.TaxNumber, &out.SignerName, &role, &out.UpdatedAt)
+	err := q.QueryRowContext(ctx, `SELECT club_name, club_address, tax_office, tax_number, signer_name, notify_role, fee_clause,
+		backup_confirmed_at, updated_at FROM settings WHERE id = 1`).Scan(&out.ClubName, &address, &out.TaxOffice, &out.TaxNumber,
+		&out.SignerName, &role, &out.FeeClause, &out.BackupConfirmedAt, &out.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, nil
 	}
@@ -176,8 +185,8 @@ func (s *Store) PutSettings(ctx context.Context, in SettingsInput, sub string) (
 			by = &sub
 		}
 		_, err := tx.ExecContext(ctx, `UPDATE settings SET club_name = ?, club_address = ?, tax_office = ?, tax_number = ?, signer_name = ?,
-			notify_role = ?, updated_by_sub = ?, updated_at = ? WHERE id = 1`,
-			in.ClubName, string(address), in.TaxOffice, in.TaxNumber, in.SignerName, in.NotifyRole, by, formatTime(s.now()))
+			notify_role = ?, fee_clause = ?, updated_by_sub = ?, updated_at = ? WHERE id = 1`,
+			in.ClubName, string(address), in.TaxOffice, in.TaxNumber, in.SignerName, in.NotifyRole, in.FeeClause, by, formatTime(s.now()))
 		if err != nil {
 			return fmt.Errorf("store: put settings: %w", err)
 		}
@@ -188,6 +197,29 @@ func (s *Store) PutSettings(ctx context.Context, in SettingsInput, sub string) (
 		if err := s.audit(ctx, tx, sub, AuditSettingsChanged, settingsObject, detail); err != nil {
 			return err
 		}
+		out, err = readSettings(ctx, tx)
+		return err
+	})
+	return out, err
+}
+
+// ConfirmBackup records, by sub, that a backup of the core with core.key
+// is set up (backup_confirmed_at) and writes SETTINGS_CHANGED
+// (BACKUP_CONFIRMED). Receipts wait for it: without core.key their
+// copies are lost (E13).
+func (s *Store) ConfirmBackup(ctx context.Context, sub string) (Settings, error) {
+	var out Settings
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		if err := ensureSettings(ctx, tx); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE settings SET backup_confirmed_at = ? WHERE id = 1`, formatTime(s.now())); err != nil {
+			return fmt.Errorf("store: confirm backup: %w", err)
+		}
+		if err := s.audit(ctx, tx, sub, AuditSettingsChanged, settingsObject, detailBackupConfirmed); err != nil {
+			return err
+		}
+		var err error
 		out, err = readSettings(ctx, tx)
 		return err
 	})

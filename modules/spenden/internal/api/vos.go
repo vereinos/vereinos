@@ -104,8 +104,8 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 // cleared as created_by_sub and updated_by_sub, its sessions end, its rows
 // of the audit log stay (retained names audit). A member without
 // donations loses its donor row; with donations it is blocked and both
-// stay until their period ends (retained names donations and donors). It
-// is idempotent.
+// stay until their period ends (retained names donations and donors, and
+// receipts when there are copies). It is idempotent.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)
 	if !ok {
@@ -139,6 +139,9 @@ func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 		}
 		if e.Blocked {
 			retained = []string{"donations", "donors"}
+		}
+		if e.Receipts {
+			retained = append(retained, "receipts")
 		}
 		s.log.InfoContext(r.Context(), "erased", "subject_kind", kind, "deleted", e.Deleted, "blocked", e.Blocked)
 	}

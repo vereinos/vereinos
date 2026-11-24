@@ -42,8 +42,12 @@ var toms = []i18n{
 		En: "The module runs without internet access (egress: false) and reaches only the core over the back channel.",
 	},
 	{
-		De: "Beim Start prüft das Modul, ob der Datenschlüssel des Kerns (aus core.key) derselbe ist wie beim ersten Start. Anschriften externer Spender verschlüsselt es ab der Erfassung mit AES-256-GCM, gebunden an ihre Zeile; Doppel der Zuwendungsbestätigungen kommen ab S2a dazu. Der Schlüssel ist aus dem Datenschlüssel abgeleitet und liegt nicht im Volume oder Backup des Moduls; ohne ihn lassen sich weder Anschriften öffnen noch der Prüfwert für den Dubletten-Hinweis nachrechnen. Gegen einen übernommenen Server schützt das nicht.",
-		En: "At the start the module checks that the data key of the core (from core.key) is the one of its first start. It encrypts addresses of external donors from their entry with AES-256-GCM, bound to their row; copies of donation receipts follow from S2a. The key is derived from the data key and lies neither in the volume nor in the backup of the module; without it neither can addresses be opened nor the check value of the duplicate hint be recomputed. It does not protect against a server taken over.",
+		De: "Beim Start prüft das Modul, ob der Datenschlüssel des Kerns (aus core.key) derselbe ist wie beim ersten Start. Anschriften externer Spender und die Doppel der Zuwendungsbestätigungen samt Name und Anschrift des Empfängers verschlüsselt es mit AES-256-GCM, gebunden an ihre Zeile. Die Schlüssel sind aus dem Datenschlüssel abgeleitet und liegen nicht im Volume oder Backup des Moduls; ohne sie lassen sich weder Anschriften noch Doppel öffnen noch der Prüfwert für den Dubletten-Hinweis nachrechnen. Bestätigungen stellt das Modul deshalb erst aus, wenn die Einrichtung ein Kern-Backup mit core.key bestätigt hat. Gegen einen übernommenen Server schützt das nicht.",
+		En: "At the start the module checks that the data key of the core (from core.key) is the one of its first start. It encrypts addresses of external donors and the copies of donation receipts with name and address of the recipient with AES-256-GCM, bound to their row. The keys are derived from the data key and lie neither in the volume nor in the backup of the module; without them neither addresses nor copies can be opened nor the check value of the duplicate hint be recomputed. The module therefore issues receipts only once the setup has confirmed a backup of the core with core.key. It does not protect against a server taken over.",
+	},
+	{
+		De: "Jedes Doppel trägt den SHA-256 seines Inhalts und den der vorigen Bestätigung desselben Jahres (Hash-Kette); die Datenbank verhindert jede Änderung und ein Löschen vor Ablauf der Frist. Eine fehlende oder veränderte Bestätigung fällt bei der Prüfung der Kette auf.",
+		En: "Every copy carries the SHA-256 of its content and that of the receipt before it in the same year (hash chain); the database refuses any change and a deletion before the end of the period. A missing or changed receipt shows when the chain is checked.",
 	},
 	{
 		De: "Das Modul speichert keine Steuer-ID, keine E-Mail-Adressen, keine Geburtsdaten und keine Namen von Mitgliedern, von Mitgliedern nur das Pseudonym. Das Rollenverzeichnis des Kerns liest es nur, um die Rolle für Benachrichtigungen zu prüfen, und behält nichts davon. Namen und Mitgliedsnummern aus dem Mitgliederregister hält es höchstens 15 Minuten im Arbeitsspeicher.",
@@ -147,12 +151,12 @@ var processing = []record{
 		ID: "audit", Storage: "audit", Subjects: staff, LegalBasis: legitimateInterest, Recipients: readers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Prüfprotokoll: wer wann Bescheide, Spender und Zuwendungen eingetragen, geändert, storniert oder gelöscht, die volle Anschrift eines Spenders angesehen und die Vereinsdaten gespeichert hat (Kassenprüfung)",
-			En: "Audit log: who entered, changed, cancelled or deleted notices, donors and donations, viewed the full address of a donor and saved the club data, and when (audit of the books)",
+			De: "Prüfprotokoll: wer wann Bescheide, Spender und Zuwendungen eingetragen, geändert, storniert oder gelöscht, die volle Anschrift eines Spenders angesehen, Bestätigungen ausgestellt, Nummern nach einer Wiederherstellung bestätigt und die Vereinsdaten gespeichert hat (Kassenprüfung)",
+			En: "Audit log: who entered, changed, cancelled or deleted notices, donors and donations, viewed the full address of a donor, issued receipts, confirmed the numbers after a restore and saved the club data, and when (audit of the books)",
 		},
 		Categories: i18n{
-			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Bescheids, Spenders oder der Zuwendung, Art der Änderung; keine Inhalte",
-			En: "Time, pseudonymous identifier of the account (sub), action, identifier of the notice, donor or donation, kind of change; no contents",
+			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Bescheids, Spenders, der Zuwendung oder Bestätigung, Art der Änderung; keine Inhalte",
+			En: "Time, pseudonymous identifier of the account (sub), action, identifier of the notice, donor, donation or receipt, kind of change; no contents",
 		},
 		Retention: i18n{
 			De: fmt.Sprintf("%d Jahre nach dem Eintrag, taggenau; die Datenbank verhindert jede Änderung und ein früheres Löschen. Löscht der Kern das Konto, bleibt sub bis dahin (Prüfpunkt R13)", retention.AuditYears),
@@ -267,17 +271,30 @@ var processing = []record{
 	{
 		ID: "receipts", Storage: "receipts", Subjects: donors, LegalBasis: legalObligation, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: []struct{}{},
-		Purpose: announced(i18n{
+		Purpose: i18n{
 			De: "Doppel der ausgestellten Zuwendungsbestätigungen aufbewahren (§ 50 Abs. 7 EStDV)",
 			En: "Keeping copies of the donation receipts issued (§ 50 Abs. 7 EStDV)",
-		}),
+		},
 		Categories: i18n{
-			De: "Nummer, Name und Anschrift des Spenders, Beträge, Tage, Bescheid (verschlüsselt)",
-			En: "Number, name and address of the donor, amounts, days, notice (encrypted)",
+			De: "Doppel: die ausgestellte Seite mit Name und Anschrift des Empfängers, Betrag, Tag der Zuwendung und Bescheid (verschlüsselt); Nummer, Spender, Betrag, Tag der Ausstellung, Zuwendungen der Bestätigung, Herkunft der Anschrift und Hash-Kette im Klartext",
+			En: "Copy: the page issued with name and address of the recipient, amount, day of the donation and notice (encrypted); number, donor, amount, day of issue, donations of the receipt, source of the address and hash chain in plain text",
 		},
 		Retention: i18n{
 			De: fmt.Sprintf("Bis zum 31.12. des Jahres, das %d Jahre nach der Ausstellung liegt, auch nach Löschung des Spenders (Art. 17 Abs. 3 lit. b DSGVO; Entscheidung E3, Prüfpunkt R13)", retention.ReceiptYears),
 			En: fmt.Sprintf("Until December 31st of the year %d years after issue, also after the erasure of the donor (Art. 17(3)(b) GDPR; decision E3, Prüfpunkt R13)", retention.ReceiptYears),
+		},
+	},
+	{
+		ID: "receipts_issued_by", Storage: "receipts", Subjects: i18n{De: "Konten mit dem Recht spenden.bestaetigen (Kassenwartin)", En: "Accounts with the right spenden.bestaetigen (treasurer)"},
+		LegalBasis: legitimateInterest, Recipients: readers, RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		Purpose: i18n{
+			De: "Nachvollziehen, welches Konto eine Bestätigung ausgestellt und nach einer Wiederherstellung die nächsten Nummern festgelegt hat (number_floors)",
+			En: "Tracing which account issued a receipt and set the next numbers after a restore (number_floors)",
+		},
+		Categories: i18n{De: "Pseudonyme Kennung des Kontos (sub), Zeitpunkt", En: "Pseudonymous identifier of the account (sub), time"},
+		Retention: i18n{
+			De: "So lange wie die Bestätigung bzw. die Nummern ihres Jahres, oder bis der Kern das Konto löscht (/vos/erase, Art. 17 DSGVO)",
+			En: "As long as the receipt or the numbers of its year, or until the core erases the account (/vos/erase, Art. 17 GDPR)",
 		},
 	},
 	{

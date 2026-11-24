@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -73,7 +74,11 @@ func (in ExemptionInput) validate(today time.Time) (ExemptionInput, error) {
 // Exemptions returns every notice, newest first (issued_on, then
 // created_at).
 func (s *Store) Exemptions(ctx context.Context) ([]Exemption, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, kind, office, issued_on, period_to, purposes, created_at FROM exemptions
+	return readExemptions(ctx, s.db)
+}
+
+func readExemptions(ctx context.Context, q querier) ([]Exemption, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, kind, office, issued_on, period_to, purposes, created_at FROM exemptions
 		ORDER BY issued_on DESC, created_at DESC, id DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("store: exemptions: %w", err)
@@ -129,10 +134,18 @@ func (s *Store) CreateExemption(ctx context.Context, in ExemptionInput, sub stri
 }
 
 // DeleteExemption deletes a notice entered by mistake and writes
-// EXEMPTION_CHANGED (DELETED); ErrNotFound if there is none. From S2a a
-// notice a receipt rests on cannot be deleted.
+// EXEMPTION_CHANGED (DELETED); ErrNotFound if there is none, ErrInUse
+// while a receipt rests on it.
 func (s *Store) DeleteExemption(ctx context.Context, id, sub string) error {
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {
+		var one int
+		err := tx.QueryRowContext(ctx, `SELECT 1 FROM receipts WHERE exemption_id = ? LIMIT 1`, id).Scan(&one)
+		switch {
+		case err == nil:
+			return ErrInUse
+		case !errors.Is(err, sql.ErrNoRows):
+			return fmt.Errorf("store: delete exemption: %w", err)
+		}
 		res, err := tx.ExecContext(ctx, `DELETE FROM exemptions WHERE id = ?`, id)
 		if err != nil {
 			return fmt.Errorf("store: delete exemption: %w", err)
@@ -154,17 +167,26 @@ func (s *Store) ExemptionStatus(ctx context.Context) (exemption.Result, error) {
 	if err != nil {
 		return exemption.Result{}, err
 	}
+	notices, err := asNotices(list)
+	if err != nil {
+		return exemption.Result{}, err
+	}
+	return exemption.Status(notices, s.Today()), nil
+}
+
+// asNotices are the notices of list as package exemption needs them.
+func asNotices(list []Exemption) ([]exemption.Notice, error) {
 	notices := make([]exemption.Notice, 0, len(list))
 	for _, e := range list {
 		issued, err := time.Parse(time.DateOnly, e.IssuedOn)
 		if err != nil {
-			return exemption.Result{}, fmt.Errorf("store: exemption %s: %w", e.ID, err)
+			return nil, fmt.Errorf("store: exemption %s: %w", e.ID, err)
 		}
 		created, err := time.Parse(time.RFC3339Nano, e.CreatedAt)
 		if err != nil {
-			return exemption.Result{}, fmt.Errorf("store: exemption %s: %w", e.ID, err)
+			return nil, fmt.Errorf("store: exemption %s: %w", e.ID, err)
 		}
 		notices = append(notices, exemption.Notice{ID: e.ID, Kind: e.Kind, IssuedOn: issued, CreatedAt: created})
 	}
-	return exemption.Status(notices, s.Today()), nil
+	return notices, nil
 }
