@@ -36,6 +36,7 @@ import {
 } from '@/components/module-dialogs';
 import { PublisherInfo } from '@/components/module-publisher';
 import { ModuleUpdateDialog } from '@/components/module-update-dialog';
+import { AddressConsentBox, AddressConsentWaiting } from '@/components/module-address-consent';
 import { RoleHintsDialog, RoleHintsOutcome, type RoleHintsResult } from '@/components/module-role-hints';
 import { PageHeading } from '@/components/page-heading';
 import { useReauth } from '@/components/reauth-dialog';
@@ -54,6 +55,7 @@ import {
   getJobs,
   getModules,
   installModule,
+  needsAddressConsent,
   JOB_POLL_MS,
   moduleName,
   openRoleHints,
@@ -300,8 +302,8 @@ export function AdminModulesPage() {
   }, []);
 
   const install = useCallback(
-    async (m: CatalogModule, roles: RoleHintChoice[]) => {
-      const job = await withReauth(() => installModule(m));
+    async (m: CatalogModule, roles: RoleHintChoice[], addressConsent: boolean) => {
+      const job = await withReauth(() => installModule(m, addressConsent));
       rolesWith(job, m.id, m.name, roles);
       setOutcome(null);
       setRunning({ job, name: m.name });
@@ -349,9 +351,9 @@ export function AdminModulesPage() {
   // the card says so (the error comes from useManageErrorText), and "Set
   // up" waits until then, so a second click does not send the old entry.
   const setUp = useCallback(
-    async (m: ModuleInfo, entry: CatalogModule) => {
+    async (m: ModuleInfo, entry: CatalogModule, addressConsent: boolean) => {
       try {
-        const job = await withReauth(() => installModule(entry));
+        const job = await withReauth(() => installModule(entry, addressConsent));
         setOutcome(null);
         setRunning({ job, name: m.name });
       } catch (err) {
@@ -412,10 +414,10 @@ export function AdminModulesPage() {
   // has changed since, it is read again before the dialog says so, and the
   // dialog then shows the new details.
   const update = useCallback(
-    async (m: ModuleInfo, entry: CatalogModule, roles: RoleHintChoice[]) => {
+    async (m: ModuleInfo, entry: CatalogModule, roles: RoleHintChoice[], addressConsent: boolean) => {
       let job: ModuleJob;
       try {
-        job = await withReauth(() => updateModule(entry, entry.consent));
+        job = await withReauth(() => updateModule(entry, entry.consent, addressConsent));
       } catch (err) {
         if (err instanceof ApiError && err.code === 'catalog_differs') {
           await getCatalog().then(setCatalog, () => undefined);
@@ -589,7 +591,12 @@ export function AdminModulesPage() {
                       onRemove={canAct && m.managed && !running ? () => setRemoving(m) : undefined}
                       // Put aside with "Not now": the update waits in the menu.
                       menuUpdate={putAside && !running && m.update === '' ? { version: offer, onClick: openUpdate } : undefined}
-                      onSetUp={canAct && m.managed && !running && entry?.ingress === true ? () => setUp(m, entry) : undefined}
+                      onSetUp={
+                        canAct && m.managed && !running && entry?.ingress === true
+                          ? (addressConsent) => setUp(m, entry, addressConsent)
+                          : undefined
+                      }
+                      askAddress={entry !== undefined && needsAddressConsent(entry)}
                       actions={
                         canAct && m.managed ? (
                           <ModuleActions
@@ -640,7 +647,9 @@ export function AdminModulesPage() {
           setDismissals((n) => n + 1);
           setUpdating(null);
         }}
-        onUpdate={(entry, roles) => (updating ? update(updating, entry, roles) : Promise.resolve())}
+        onUpdate={(entry, roles, addressConsent) =>
+          updating ? update(updating, entry, roles, addressConsent) : Promise.resolve()
+        }
         // The button left the card for its menu: the focus goes there.
         returnFocus={() => {
           const id = putAsideID.current;
@@ -780,6 +789,7 @@ function ModuleCard({
   onRemove,
   menuUpdate,
   onSetUp,
+  askAddress = false,
   actions,
 }: {
   module: ModuleInfo;
@@ -792,8 +802,10 @@ function ModuleCard({
   onRemove?: () => void;
   /** An update put aside with "Not now", offered in the menu (only with onRemove). */
   menuUpdate?: { version: string; onClick: () => void };
-  /** Set when the account may set up the sign-in of the module now. */
-  onSetUp?: () => Promise<void>;
+  /** Set when the account may set up the sign-in of the module now; with the tick for addresses. */
+  onSetUp?: (addressConsent: boolean) => Promise<void>;
+  /** "Set up" installs a version that wants postal addresses without consent: it needs the tick. */
+  askAddress?: boolean;
   /** Start, stop and back up; set when the account may manage the module. */
   actions?: ReactNode;
 }) {
@@ -845,7 +857,7 @@ function ModuleCard({
         <p className="text-body-medium text-on-surface-variant">{t('modules.unmanaged')}</p>
       )}
 
-      {!m.signIn && <SignInMissing titleId={titleId} noSurface={noSurface} onSetUp={onSetUp} />}
+      {!m.signIn && <SignInMissing titleId={titleId} noSurface={noSurface} onSetUp={onSetUp} askAddress={askAddress} />}
 
       {actions}
 
@@ -1076,16 +1088,20 @@ function ModuleActions({
 /**
  * A module the core has not set up for sign-in (installed elsewhere, or
  * storing it failed): with the right "Set up", which installs it again.
- * A module without a surface gets the help on setting up its sign-in.
+ * A module that wants postal addresses without consent (a move, the CLI)
+ * shows the box with the tick, and "Set up" waits for it. A module
+ * without a surface gets the help on setting up its sign-in.
  */
 function SignInMissing({
   titleId,
   noSurface,
   onSetUp,
+  askAddress,
 }: {
   titleId: string;
   noSurface: boolean;
-  onSetUp?: () => Promise<void>;
+  onSetUp?: (addressConsent: boolean) => Promise<void>;
+  askAddress: boolean;
 }) {
   const { t } = useTranslation();
   const errorText = useManageErrorText();
@@ -1094,6 +1110,9 @@ function SignInMissing({
   const errorId = useId();
   const errorRef = useRef<HTMLDivElement>(null);
   const canSetUp = onSetUp !== undefined;
+  const [addressConsent, setAddressConsent] = useState(false);
+  const waitingId = useId();
+  const waiting = askAddress && !addressConsent;
 
   // Reading the catalog again can take "Set up" away (the entry left it or
   // lost its surface) before the error arrives; the error then takes the focus.
@@ -1102,11 +1121,11 @@ function SignInMissing({
   }, [error, canSetUp]);
 
   async function setUp() {
-    if (!onSetUp || pending) return;
+    if (!onSetUp || pending || waiting) return;
     setPending(true);
     setError('');
     try {
-      await onSetUp();
+      await onSetUp(askAddress && addressConsent);
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -1123,12 +1142,13 @@ function SignInMissing({
       {onSetUp ? (
         <>
           <p className="text-body-medium text-on-surface-variant">{t('modules.setUpHint')}</p>
+          {askAddress && <AddressConsentBox checked={addressConsent} onChange={setAddressConsent} />}
           <Button
             variant="outline"
-            className={wrapButtonClass}
+            className={cn(wrapButtonClass, waiting && 'opacity-38')}
             onClick={setUp}
-            aria-disabled={pending || undefined}
-            aria-describedby={error ? `${titleId} ${errorId}` : titleId}
+            aria-disabled={pending || waiting || undefined}
+            aria-describedby={[titleId, waiting && waitingId, error && errorId].filter(Boolean).join(' ')}
             data-set-up=""
           >
             {pending ? (
@@ -1140,6 +1160,7 @@ function SignInMissing({
               </>
             )}
           </Button>
+          {waiting && <AddressConsentWaiting id={waitingId} />}
         </>
       ) : noSurface ? (
         <HelpLink href={helpHref('module', 'anmeldung')}>{t('modules.signInHelp')}</HelpLink>

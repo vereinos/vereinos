@@ -404,3 +404,63 @@ func mailRecord(t *testing.T, d *Doc) Record {
 	t.Fatalf("record %s missing", MailModuleID)
 	return Record{}
 }
+
+// The postal address for modules (docs/datenschutz/rueckweg-mitglieder.md):
+// purpose, legal basis, recipients and "not stored" in de and en; the
+// consent rows have a record of their own. The ID is not member_address,
+// which the optional field of the member form has; that one names the
+// modules as recipients now.
+func TestMemberAddress(t *testing.T) {
+	var r, consents *Record
+	for i := range Core.Records {
+		switch Core.Records[i].ID {
+		case "module_member_address":
+			r = &Core.Records[i]
+		case "module_address_consents":
+			consents = &Core.Records[i]
+		}
+	}
+	if r == nil || consents == nil {
+		t.Fatal("record missing")
+	}
+	for _, c := range []struct {
+		lang string
+		want map[string][]string
+	}{
+		{"de", map[string][]string{
+			"purpose":    {"Zuwendungsbestätigungen und andere Belege über Module"},
+			"legal":      {"Art. 6 Abs. 1 lit. c DSGVO", "§ 10b EStG", "§ 50 EStDV"},
+			"recipients": {"core.register.address", "Zustimmung"},
+			"retention":  {"nicht gespeichert", "Prüfprotokoll"},
+			"data":       {"Straße, PLZ, Ort und Land", "höchstens 100"},
+		}},
+		{"en", map[string][]string{
+			"purpose":    {"Donation receipts and other documents through the modules"},
+			"legal":      {"Art. 6(1)(c) GDPR", "§ 10b EStG", "§ 50 EStDV"},
+			"recipients": {"core.register.address", "consent"},
+			"retention":  {"Not stored", "audit log"},
+			"data":       {"street, postal code, city and country", "at most 100"},
+		}},
+	} {
+		got := map[string]string{"purpose": r.Purpose.In(c.lang), "legal": r.LegalBasis.In(c.lang), "recipients": r.Recipients.In(c.lang),
+			"retention": r.Retention.In(c.lang), "data": r.DataCategories.In(c.lang)}
+		for field, words := range c.want {
+			for _, w := range words {
+				if !strings.Contains(got[field], w) {
+					t.Errorf("%s %s: %q missing in %q", c.lang, field, w, got[field])
+				}
+			}
+		}
+	}
+	if r.Storage != "memory" || r.RetentionDays == nil || *r.RetentionDays != 0 || !slices.Equal(r.RecipientCategories, []string{CategoryInternal}) {
+		t.Errorf("storage %q, days %v, categories %v", r.Storage, r.RetentionDays, r.RecipientCategories)
+	}
+	for _, f := range MemberFields([]string{"street"}) {
+		if !strings.Contains(f.Recipients.De, "core.register.address") || !strings.Contains(f.Recipients.En, "core.register.address") {
+			t.Errorf("field record %s: recipients %+v", f.ID, f.Recipients)
+		}
+	}
+	if consents.Storage != "module_address_consents" || len(consents.RecipientCategories) != 0 {
+		t.Errorf("consents: storage %q, categories %v", consents.Storage, consents.RecipientCategories)
+	}
+}

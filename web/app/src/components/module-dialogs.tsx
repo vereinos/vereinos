@@ -6,8 +6,10 @@ import { cn } from '@vereinos/ui/lib/utils';
 import { ApiError } from '@/lib/auth';
 import { helpHref } from '@/lib/help';
 import {
+  ADDRESS_PERMISSION,
   getCatalog,
   moduleName,
+  needsAddressConsent,
   permissionLabelKey,
   roleHintChoices,
   type CatalogModule,
@@ -18,6 +20,7 @@ import { useApiError } from '@/lib/use-api-error';
 import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
+import { AddressConsentBox, AddressConsentWaiting } from './module-address-consent';
 import { GuestRightsSection } from './module-guest-rights';
 import { PublisherInfo, ThirdPartyWarning } from './module-publisher';
 import { RoleHintsSection, useRoleHintSelection } from './module-role-hints';
@@ -36,6 +39,7 @@ const MANAGE_ERRORS = [
   'not_newer',
   'not_installed',
   'update_unsupported',
+  'consent_required',
 ];
 
 /**
@@ -61,9 +65,11 @@ type CatalogLoad = { state: 'loading' } | { state: 'error' } | { state: 'ready';
  * "Add module": the modules of the catalog that are not installed, with
  * who publishes each, what each needs, the roles it suggests, and
  * "Install". A module not from VereinOS has a warning above its rights.
- * onInstall starts the job (with the confirmation dialog) with the
- * suggested roles chosen; the page then shows its progress and takes them
- * over once the module is installed.
+ * A module that wants to read postal addresses has a box with a tick of
+ * its own below them; "Install" waits for it. onInstall starts the job
+ * (with the confirmation dialog) with the suggested roles chosen and the
+ * tick; the page then shows its progress and takes the roles over once
+ * the module is installed.
  */
 export function AddModuleDialog({
   open,
@@ -72,7 +78,7 @@ export function AddModuleDialog({
 }: {
   open: boolean;
   onClose: () => void;
-  onInstall: (m: CatalogModule, roles: RoleHintChoice[]) => Promise<void>;
+  onInstall: (m: CatalogModule, roles: RoleHintChoice[], addressConsent: boolean) => Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
   const errorText = useManageErrorText();
@@ -103,14 +109,14 @@ export function AddModuleDialog({
     };
   }, [open]);
 
-  async function install(m: CatalogModule, roles: RoleHintChoice[]) {
+  async function install(m: CatalogModule, roles: RoleHintChoice[], addressConsent: boolean) {
     if (inFlight.current) return;
     inFlight.current = true;
     setPending(m.id);
     setError('');
     setErrorFor(null);
     try {
-      await onInstall(m, roles);
+      await onInstall(m, roles, addressConsent);
     } catch (err) {
       setError(errorText(err));
       setErrorFor(m.id);
@@ -175,7 +181,7 @@ export function AddModuleDialog({
                 busy={pending !== null}
                 checking={pending === m.id}
                 errorId={errorFor === m.id ? errorId : undefined}
-                onInstall={(roles) => void install(m, roles)}
+                onInstall={(roles, addressConsent) => void install(m, roles, addressConsent)}
               />
             </li>
           ))}
@@ -215,11 +221,17 @@ function CatalogEntry({
   checking: boolean;
   /** The element with the error of this entry's last install. */
   errorId?: string;
-  onInstall: (roles: RoleHintChoice[]) => void;
+  onInstall: (roles: RoleHintChoice[], addressConsent: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
+  const addressId = useId();
   const [selected, setSelected] = useRoleHintSelection(m.roleHints);
+  const askAddress = needsAddressConsent(m);
+  const [addressConsent, setAddressConsent] = useState(false);
+  // The box shows the text of this permission instead of the list.
+  const permissions = askAddress ? m.permissions.filter((p) => p !== ADDRESS_PERMISSION) : m.permissions;
+  const waiting = askAddress && !addressConsent;
   const lang = i18n.language;
   const cores = new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }).format(m.cpu);
   const memory = new Intl.NumberFormat(lang, { maximumFractionDigits: 0 }).format(m.memoryMB);
@@ -252,24 +264,27 @@ function CatalogEntry({
       ) : (
         <div className="flex flex-col gap-1">
           <p className="text-label-large text-on-surface-variant">{t('modules.addDialog.permissions')}</p>
-          <ul className="list-disc ps-5 text-body-medium" data-permissions="">
-            {m.permissions.map((p) => {
+          <ul className="list-disc ps-5 text-body-medium empty:hidden" data-permissions="">
+            {permissions.map((p) => {
               const key = permissionLabelKey(p);
               return <li key={p} className="wrap-anywhere">{key ? t(key) : <code>{p}</code>}</li>;
             })}
           </ul>
         </div>
       )}
+      {askAddress && <AddressConsentBox checked={addressConsent} onChange={setAddressConsent} />}
       <GuestRightsSection rights={m.guestRights} names={m.guestRightNames} />
       <RoleHintsSection hints={m.roleHints} selected={selected} onChange={setSelected} />
       <Button
-        className={cn('self-start', busy && !checking && 'opacity-38')}
-        aria-disabled={busy || undefined}
-        aria-describedby={errorId ? `${titleId} ${errorId}` : titleId}
-        onClick={() => onInstall(roleHintChoices(m.roleHints, selected))}
+        className={cn('self-start', ((busy && !checking) || waiting) && 'opacity-38')}
+        aria-disabled={busy || waiting || undefined}
+        aria-describedby={[titleId, waiting && addressId, errorId].filter(Boolean).join(' ')}
+        onClick={() => !waiting && onInstall(roleHintChoices(m.roleHints, selected), askAddress && addressConsent)}
+        data-install=""
       >
         {checking ? <Checking /> : t('modules.addDialog.install')}
       </Button>
+      {waiting && <AddressConsentWaiting id={addressId} />}
     </article>
   );
 }

@@ -33,6 +33,7 @@ var CorePermissions = map[string]bool{
 	DepartmentsRead:         true,
 	MembershipsRead:         true,
 	RegisterRead:            true,
+	RegisterAddress:         true,
 }
 
 // MembersRead lets a module read the member directory over the back
@@ -56,6 +57,13 @@ const (
 	MembershipsRead = "core.memberships.read"
 	RegisterRead    = "core.register.read"
 )
+
+// RegisterAddress lets a module read the postal address of single members
+// by pseudonym over the back channel (POST /api/v1/module/addresses,
+// sdk/kern-erreichen.md), once the administration agreed to it on install
+// or update. It needs RegisterRead, so the module knows the pseudonyms
+// and gets erasure and access report of members.
+const RegisterAddress = "core.register.address"
 
 // MailSend lets a module send mail to a member by pseudonym through the
 // mailbox of the club (POST /api/v1/module/mail, sdk/mail.md).
@@ -525,6 +533,9 @@ func (m *Manifest) Validate() error {
 		if !CorePermissions[p] {
 			fail("permissions: unknown core permission %q", p)
 		}
+	}
+	if granted[RegisterAddress] && !granted[RegisterRead] {
+		fail("permissions: %s needs %s", RegisterAddress, RegisterRead)
 	}
 	seen := make(map[string]bool, len(m.Provides.Rights))
 	for _, r := range m.Provides.Rights {
