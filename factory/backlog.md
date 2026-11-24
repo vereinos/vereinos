@@ -299,6 +299,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Beiträge B5-iv Liste/Kassenprüfung – 07679dd2 – Zugang (Liste mit beitraege.einziehen, /audit mit .lesen), Nutzerdaten (prenotices LIST mit Wiedereinzug), beitraege 2026.11.16; VM: Vorabankündigung drucken/CSV, Kassenprüfung ansehen
 - [ ] SDK X1a vosdatakey – a3515937 – Deployment (beitraege-Image mit sdk/vosdatakey in Dockerfile/dockerignore), Nutzerdaten (Verschlüsselung der IBAN jetzt über sdk, Testvektor bitgleich), beitraege 2026.11.17
 - [ ] Spenden S1a Modul-Gerüst – f0a42fd2 – neues Modul spenden 2026.11.1 (unreleased), Modul-Migration 0001 (settings, exemptions, audit mit Trigger 2 J.), Zugang (Rechte spenden.*, nur core.roles.read/notifications.send), Deployment (Image, packaging/unreleased-modules), R3/R13 freigegeben 2026-11-24
+- [ ] Spenden S1b Spender/Zuwendungen – 8f07c538 – Modul-Migration 0002 (donors, donations, Storno-/Unveränderlichkeits-/Fristtrigger), Nutzerdaten (externe Spender: Name Klartext, Anschrift verschlüsselt, match_hmac), Zugang (neues Recht core.register.read, ADDRESS_SHOWN), R11 freigegeben 2026-11-24, spenden 2026.11.2
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -857,8 +858,9 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [ ] Kleinkram X1a (niedrig): toter panic in crypt.seal; Key.HMAC leitet je Aufruf neu ab (bei Schleifen in spenden Sub zwischenspeichern); Fehlertexte jetzt „vosdatakey: …“
 - [x] Spenden S1a: Modul-Gerüst modules/spenden, Manifest mit Rechten, Rollen, data_key, Benachrichtigungen, settings, Bescheide mit Fristregel § 63 Abs. 5 AO und Tabellentests, Pflicht-Endpunkte, vos-records.v2 – nach X1a; Mensch-Prüfpunkte R3, R13 (≤ 12 AK) (job spenden-s1a-geruest-66ea)
 - [ ] Kleinkram S1a (niedrig): Cf-Verbot sperrt ZWNJ/ZWJ (Namen in persischer/indischer Schrift) – dokumentieren oder ZWJ/ZWNJ zulassen; Cf-Tests für club_address.*/tax_office; Benachrichtigungs-Wiederholung erst nach 24 h
-- [ ] Spenden S1b: Spender Mitglied/extern (Anschrift verschlüsselt, match_hmac), Geldspenden mit Gegenleistungs- und Pflichtzahlungs-Frage, Storno, Erase/Export/Records, Fristlauf – nach S1a; Mensch-Prüfpunkt R11 (≤ 12 AK)
-- [ ] Spenden S1c: Import Geldspenden aus CSV für den Altbestand (Vorschau, Fehlerliste, Zuordnung, ohne KI) – nach S1b (≤ 12 AK)
+- [x] Spenden S1b: Spender Mitglied/extern (Anschrift verschlüsselt, match_hmac), Geldspenden mit Gegenleistungs- und Pflichtzahlungs-Frage, Storno, Erase/Export/Records, Fristlauf – nach S1a; Mensch-Prüfpunkt R11 (≤ 12 AK) (job spenden-s1b-erfassen-a25a)
+- [ ] Kleinkram S1b (niedrig): Test „Kern antwortet bei zweiter Registerprüfung nicht“; S1c: Test mit 5 000 Zeilen, RowError.Index auf Dateizeile abbilden
+- [~] Spenden S1c: Import Geldspenden aus CSV für den Altbestand (Vorschau, Fehlerliste, Zuordnung, ohne KI) – nach S1b (≤ 12 AK) (job spenden-s1c-import-7ee4)
 - [ ] Spenden S2a: Einzelbestätigung Geld nach Muster, Nummernkreis, Doppel verschlüsselt mit Hash-Kette und Fußzeile außerhalb des Hashs, Betrag in Worten, Anschrift von Hand, Restore-Sperre mit „nächste Nummer ab“, Häkchen Kern-Backup – nach S1b; Mensch-Prüfpunkte R8, R14 (≤ 12 AK)
 - [ ] Kern K-A: Anschrift für Module – Recht core.register.address mit eigener Zustimmung, Vertrag vos-address.v1 (POST mit bis zu 100 Pseudonymen, unavailable bei Feld aus/leer), kein Listen-Abruf, Prüfprotokoll zählt Abrufe ohne Inhalte – nach K4; Mensch-Prüfpunkt R15 (≤ 12 AK)
 - [ ] Spenden S2b: Sammelbestätigung mit Massenlauf (Anschrift über K-A, sonst Nachtragsliste), Erklärungssatz und Anlage, Widerruf/Ersatz mit receipt_items.active, Zweitschrift, vereinfachter Nachweis nur Überweisung/Lastschrift mit gegenseitigem Ausschluss, Nummernliste – nach S2a, K-A; Mensch-Prüfpunkt R9 (≤ 12 AK)
