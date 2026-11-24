@@ -429,3 +429,26 @@ export interface Collection {
   booked_cents?: number;
   items?: CollectionItem[];
 }
+
+/** The details of the audit log the report names (store.detail*); others are shown as they come. */
+export const AUDIT_DETAILS = ['CREATED', 'DELETED', 'PAYERS', 'ENDED', 'REVOKED', 'EXPIRED', 'INVALID', 'NAME', 'IBAN', 'CREDITOR', 'CHANGED'] as const;
+
+/** A change of a mandate or of the creditor data (GET /api/audit-report); no IBAN, no names. */
+export interface AuditReportEntry {
+  at: string;
+  /** The pseudonymous ID of who changed it; null for changes of the system. */
+  sub: string | null;
+  action: 'MANDATE_CHANGED' | 'CREDITOR_CHANGED';
+  mandate_id: string | null;
+  /** null for a mandate that is gone, and for the creditor. */
+  mandate_reference: string | null;
+  detail: string | null;
+}
+
+/** GET /api/audit-report: the changes since `since` (null: everything the audit log keeps). */
+export interface AuditReport {
+  since: string | null;
+  entries: AuditReportEntry[];
+  created: number;
+  changed: number;
+}

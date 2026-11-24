@@ -912,3 +912,217 @@ describe('new collection with returns and pre-notifications', () => {
     expect(text).toContain('Bankgebühr einer Rücklastschrift: Sie wird nie per Lastschrift eingezogen.');
   });
 });
+
+describe('list of pre-notifications', () => {
+  let opened: { opener: unknown; closed: boolean; location: { href: string }; document: { readyState: string }; close: () => void } | null;
+  let urls: string[];
+  let revoked: string[];
+  let clicked: { href: string; download: string }[];
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    urls = [];
+    revoked = [];
+    clicked = [];
+    opened = { opener: window, closed: false, location: { href: 'about:blank' }, document: { readyState: 'complete' }, close: vi.fn() };
+    vi.stubGlobal('open', vi.fn(() => opened));
+    URL.createObjectURL = vi.fn(() => {
+      const u = `blob:https://beitraege.example/${urls.length}`;
+      urls.push(u);
+      return u;
+    });
+    URL.revokeObjectURL = vi.fn((u: string) => void revoked.push(u));
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push({ href: this.href, download: this.download });
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function withReturn(): FakeServer {
+    const server = collector();
+    server.collectionPreview!.recollect = [{ id: 'item-7', mandate_reference: 'TSV-7', amount_cents: 5000, reason: 'AM04', returned_on: '2026-11-20' }];
+    server.collectionPreview!.prenotice_warnings = [{ mandate_id: 'mandate-1', mandate_reference: 'TSV-1', reason: 'missing' }];
+    return server;
+  }
+  const lists = (server: FakeServer) => server.callsTo('POST', '/api/prenotices/list').map((c) => c.body);
+  const box = (root: ParentNode) => {
+    const label = [...root.querySelectorAll('label')].find((l) => (l.textContent ?? '').startsWith('TSV-7,'));
+    if (!label) throw new Error('no box of TSV-7');
+    return label.querySelector('input')!;
+  };
+  async function open(language: 'de' | 'en' = 'de') {
+    const app = await renderApp({ path: '/collections/new', language });
+    await until(() => !!queryButton(app.container, language === 'de' ? 'Liste drucken' : 'Print list'));
+    return app;
+  }
+
+  it('prints: the window opens before the call, without opener; one call with day and language; the URL is freed; the preview reloads', async () => {
+    const server = withReturn();
+    const app = await open();
+    expect(app.text()).toContain('Vorabankündigung prüfen');
+    const previews = server.callsTo('GET', /\/api\/collections\/preview/).length;
+    const print = button(app.container, 'Liste drucken');
+    await act(async () => {
+      print.click();
+      print.click();
+    });
+    await until(() => urls.length === 1);
+    expect(window.open).toHaveBeenCalledTimes(1);
+    expect(window.open).toHaveBeenCalledWith('', '_blank');
+    expect(opened!.opener).toBeNull();
+    expect(lists(server)).toEqual([{ collection_date: '2026-11-26', format: 'html', lang: 'de' }]);
+    expect(opened!.location.href).toBe(urls[0]);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(revoked).toEqual([urls[0]]);
+    await until(() => !app.text().includes('Vorabankündigung prüfen'));
+    expect(server.callsTo('GET', /\/api\/collections\/preview/).length).toBeGreaterThan(previews);
+    expect(statusText(app.container)).toContain('Die Liste ist erzeugt');
+  });
+
+  it('a blocked window sends nothing and says so', async () => {
+    const server = withReturn();
+    vi.stubGlobal('open', vi.fn(() => null));
+    const app = await open();
+    await click(button(app.container, 'Liste drucken'));
+    await until(() => statusText(app.container).includes('Pop-ups'));
+    expect(lists(server)).toEqual([]);
+    expect(urls).toEqual([]);
+  });
+
+  it('CSV: one call for a double click, saved under the name of the server in the language chosen, URL freed', async () => {
+    const server = withReturn();
+    const app = await open();
+    await type(field<HTMLSelectElement>(app.container, 'Sprache der Liste'), 'en');
+    const csv = button(app.container, 'CSV herunterladen');
+    await act(async () => {
+      csv.click();
+      csv.click();
+    });
+    await until(() => clicked.length === 1);
+    expect(lists(server)).toEqual([{ collection_date: '2026-11-26', format: 'csv', lang: 'en' }]);
+    expect(clicked[0]).toEqual({ href: urls[0], download: 'prenotice-2026-11-26.csv' });
+    await until(() => revoked.length === 1);
+    expect(document.querySelector('a[download]')).toBeNull();
+  });
+
+  it('the language defaults to the language of the UI', async () => {
+    const server = withReturn();
+    const app = await open('en');
+    expect(field<HTMLSelectElement>(app.container, 'Language of the list').value).toBe('en');
+    await click(button(app.container, 'Download CSV'));
+    await until(() => clicked.length === 1);
+    expect(clicked[0]!.download).toBe('prenotice-2026-11-26.csv');
+    expect(lists(server)).toEqual([{ collection_date: '2026-11-26', format: 'csv', lang: 'en' }]);
+  });
+
+  it('sends exactly the ticked items; 409 recollect_invalid clears the ticks and says so', async () => {
+    const server = withReturn();
+    const app = await open();
+    await click(box(app.container));
+    await until(() => plain(app.text()).includes('Summe290,00 €'));
+    await click(button(app.container, 'CSV herunterladen'));
+    await until(() => clicked.length === 1);
+    expect(lists(server)).toEqual([{ collection_date: '2026-11-26', format: 'csv', lang: 'de', recollect_item_ids: ['item-7'] }]);
+
+    server.failNext('POST', /^\/api\/prenotices\/list$/, 409, 'recollect_invalid');
+    await click(button(app.container, 'CSV herunterladen'));
+    await until(() => statusText(app.container).includes('Auswahl hat sich geändert'));
+    await until(() => plain(app.text()).includes('Summe240,00 €'));
+    expect(box(app.container).checked).toBe(false);
+    expect(clicked).toHaveLength(1);
+  });
+
+  it('409 creditor_missing names the creditor', async () => {
+    const server = withReturn();
+    server.failNext('POST', /^\/api\/prenotices\/list$/, 409, 'creditor_missing');
+    const app = await open();
+    await click(button(app.container, 'CSV herunterladen'));
+    await until(() => statusText(app.container).includes('Es fehlen noch die Angaben zum Gläubiger'));
+    expect(clicked).toEqual([]);
+  });
+
+  it('shows without warnings too, but not for an empty preview or a bad day', async () => {
+    const server = collector();
+    const app = await open();
+    expect(app.text()).not.toContain('Vorabankündigung prüfen');
+
+    server.collectionPreview = { ...server.collectionPreview!, nb_of_txs: 0, ctrl_sum_cents: 0, items: [] };
+    const empty = await renderApp({ path: '/collections/new' });
+    await until(() => empty.text().includes('Vorschau für den 26.11.2026'));
+    expect(queryButton(empty.container, 'Liste drucken')).toBeUndefined();
+    expect(empty.text()).not.toContain('Sprache der Liste');
+  });
+
+  it('a new day clears the ticks', async () => {
+    const server = withReturn();
+    const app = await open();
+    await click(box(app.container));
+    await until(() => plain(app.text()).includes('Summe290,00 €'));
+    await type(field(app.container, 'Ausführungstag'), '2026-11-27');
+    await until(() => server.callsTo('GET', '/api/collections/preview?date=2026-11-27').length === 1);
+    await until(() => plain(app.text()).includes('Summe240,00 €'));
+    expect(box(app.container).checked).toBe(false);
+    expect(server.calls.filter((c) => c.path.includes('2026-11-27') && c.path.includes('recollect'))).toEqual([]);
+  });
+});
+
+describe('details of B5-iii', () => {
+  /** coll-1 booked on 26.11.2026, today 03.12.2026. */
+  function booked(): FakeServer {
+    const server = collector();
+    const c = server.collections[0]!;
+    c.state = 'BOOKED';
+    c.booked_cents = 24000;
+    server.today = '2026-12-03';
+    return server;
+  }
+  async function openReturn(before = () => {}) {
+    const app = await renderApp({ path: '/collection?id=coll-1' });
+    await until(() => !!queryButton(app.container, 'Rücklastschrift erfassen für TSV-1'));
+    before();
+    await click(button(app.container, 'Rücklastschrift erfassen für TSV-1'));
+    return { app, d: dialog(app.container) };
+  }
+
+  it('the return dialog says it cannot be undone; MD01 has the prefix "Warnung:"', async () => {
+    booked();
+    const { d } = await openReturn();
+    expect(d.textContent).toContain('Eine gebuchte Rücklastschrift lässt sich nicht rückgängig machen.');
+    await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), 'MD01');
+    expect(d.querySelector('[role="note"] .sr-only')?.textContent).toBe('Warnung: ');
+  });
+
+  it('while the mandates load the payers show loading and "Buchen" with a fee is off', async () => {
+    const server = booked();
+    let release = () => {};
+    const { d } = await openReturn(() => {
+      server.hold = new Promise<void>((r) => (release = r));
+    });
+    await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), 'AM04');
+    await type(field(d, 'Gebühr der Bank'), '4');
+    await click(field(d, 'Gebühr laut Kontoauszug, keine Pauschale'));
+    expect(d.textContent).toContain('Wird geladen');
+    const send = button(d, 'Buchen');
+    expect(send.hasAttribute('disabled')).toBe(true);
+    expect(document.getElementById(send.getAttribute('aria-describedby') ?? '')?.textContent).toContain('wenn die Zahler des Mandats geladen sind');
+    server.hold = null;
+    release();
+    await until(() => d.querySelectorAll('input[type="radio"]').length === 2);
+  });
+
+  it('a failed load of the mandates offers a retry and keeps "Buchen" with a fee off', async () => {
+    const server = booked();
+    server.failNext('GET', /^\/api\/mandates$/, 500);
+    const { d } = await openReturn();
+    await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), 'AM04');
+    await type(field(d, 'Gebühr der Bank'), '4');
+    await click(field(d, 'Gebühr laut Kontoauszug, keine Pauschale'));
+    await until(() => (d.textContent ?? '').includes('Die Zahler des Mandats ließen sich nicht laden.'));
+    expect(button(d, 'Buchen').hasAttribute('disabled')).toBe(true);
+    await click(button(d, 'Noch einmal versuchen'));
+    await until(() => d.querySelectorAll('input[type="radio"]').length === 2);
+    expect(server.callsTo('GET', '/api/mandates')).toHaveLength(2);
+  });
+});

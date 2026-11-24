@@ -22,3 +22,12 @@ export function formatTime(at: string, lang: string): string {
   if (Number.isNaN(d.getTime())) return at;
   return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(d);
 }
+
+/** The start of a calendar day in the time zone of the browser as RFC 3339 with its offset, e.g. "2027-03-01T00:00:00+01:00". */
+export function localMidnight(day: string): string {
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number];
+  const offset = -new Date(y, m - 1, d).getTimezoneOffset();
+  const pad = (n: number) => String(Math.floor(n)).padStart(2, '0');
+  const sign = offset < 0 ? '-' : '+';
+  return `${day}T00:00:00${sign}${pad(Math.abs(offset) / 60)}:${pad(Math.abs(offset) % 60)}`;
+}

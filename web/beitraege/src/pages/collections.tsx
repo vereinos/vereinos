@@ -42,11 +42,16 @@ export function CollectionsPage() {
         subtitle={t('collections.intro')}
         help="/hilfe/beitraege-einzug#einzug"
         actions={
-          may.collect && (
-            <Button asChild>
-              <Link to="/collections/new">{t('collections.new')}</Link>
+          <>
+            <Button asChild variant="outline">
+              <Link to="/audit">{t('audit.title')}</Link>
             </Button>
-          )
+            {may.collect && (
+              <Button asChild>
+                <Link to="/collections/new">{t('collections.new')}</Link>
+              </Button>
+            )}
+          </>
         }
       />
       <RestoreBanner />
