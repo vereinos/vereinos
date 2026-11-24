@@ -96,7 +96,7 @@ func TestMigrationFromS1a(t *testing.T) {
 	if err := s.db.QueryRow(`SELECT count(*) FROM pragma_table_list WHERE name IN ('donors', 'donations') AND strict = 1`).Scan(&strict); err != nil || strict != 2 {
 		t.Fatalf("strict tables %d %v", strict, err)
 	}
-	if err := s.db.QueryRow(`SELECT max(version) FROM schema_migrations`).Scan(&version); err != nil || version != 2 {
+	if err := s.db.QueryRow(`SELECT max(version) FROM schema_migrations`).Scan(&version); err != nil || version != 3 {
 		t.Fatalf("version %d %v", version, err)
 	}
 	if err := s.db.QueryRow(`SELECT count(*) FROM exemptions`).Scan(&exemptions); err != nil || exemptions != 1 {

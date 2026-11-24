@@ -28,6 +28,9 @@ const (
 	// AuditAddressShown: the full address of an external donor was shown;
 	// no detail.
 	AuditAddressShown = "ADDRESS_SHOWN"
+	// AuditDonationsImported: a CSV file was imported; the object is the
+	// import, no detail. Each donation and donor has its own row besides.
+	AuditDonationsImported = "DONATIONS_IMPORTED"
 )
 
 // The details of the audit log.
@@ -43,7 +46,7 @@ const (
 const settingsObject = "settings"
 
 var auditActions = map[string]bool{AuditExemptionChanged: true, AuditSettingsChanged: true,
-	AuditDonorChanged: true, AuditDonationChanged: true, AuditAddressShown: true}
+	AuditDonorChanged: true, AuditDonationChanged: true, AuditAddressShown: true, AuditDonationsImported: true}
 
 // auditTrigger stops a DELETE of a row of the audit log younger than
 // retention.AuditYears by the clock of the database. SQLite's

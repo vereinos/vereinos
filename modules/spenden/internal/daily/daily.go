@@ -1,8 +1,9 @@
 // Package daily is the daily run of the module: at the start and every
 // Every after it checks the notices of the tax office and notifies the
 // role settings.notify_role once per state and last valid day, deletes
-// donations and donors past their period and purges the audit log. The
-// log gets counts and status codes only.
+// donations and donors past their period and the imports no donation
+// names any longer, and purges the audit log. The log gets counts and
+// status codes only.
 package daily
 
 import (
@@ -29,6 +30,7 @@ type Store interface {
 	SetNoticeKey(ctx context.Context, key string) error
 	PurgeAudit(ctx context.Context) (int, error)
 	PurgeDonations(ctx context.Context) (donations, donors int, err error)
+	PurgeImports(ctx context.Context) (int, error)
 }
 
 // Notifier sends a notification and returns the status of the core
@@ -60,6 +62,13 @@ func Run(ctx context.Context, st Store, n Notifier, log *slog.Logger) {
 		log.Error("spenden: purging donations failed", "err", err)
 	case donations > 0 || donors > 0:
 		log.Info("spenden: donations purged", "donations", donations, "donors", donors)
+	}
+	imports, err := st.PurgeImports(ctx)
+	switch {
+	case err != nil && ctx.Err() == nil:
+		log.Error("spenden: purging imports failed", "err", err)
+	case imports > 0:
+		log.Info("spenden: imports purged", "imports", imports)
 	}
 	purged, err := st.PurgeAudit(ctx)
 	switch {
