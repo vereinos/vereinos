@@ -13,19 +13,20 @@ import (
 // prenoticeStore is what the list of pre-notifications and the report
 // for the auditors need (*store.Store).
 type prenoticeStore interface {
-	PrenoticeListFor(ctx context.Context, date, sub string, render func(store.PrenoticeListing) error) error
+	PrenoticeListFor(ctx context.Context, date, sub string, render func(store.PrenoticeListing) error, recollect ...string) error
 	AuditReportSince(ctx context.Context, since string) (store.AuditReport, error)
 }
 
 // prenoticeList is POST /api/prenotices/list {collection_date?, format,
-// lang}: one line per mandate of the collection on that day as a page to
+// lang, recollect_item_ids?}: one line per mandate of the collection on that day as a page to
 // print (html) or for a serial letter (csv), each written to prenotices
 // (LIST) in the same step. The log holds the number of lines only.
 func (s *server) prenoticeList(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	var in struct {
-		CollectionDate *string `json:"collection_date"`
-		Format         string  `json:"format"`
-		Lang           string  `json:"lang"`
+		CollectionDate   *string  `json:"collection_date"`
+		Format           string   `json:"format"`
+		Lang             string   `json:"lang"`
+		RecollectItemIDs []string `json:"recollect_item_ids"`
 	}
 	if err := decode(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -55,7 +56,7 @@ func (s *server) prenoticeList(w http.ResponseWriter, r *http.Request, sess *ses
 			out, err = printout.PrenoticeList(in.Lang, l)
 		}
 		return err
-	})
+	}, in.RecollectItemIDs...)
 	if err != nil {
 		s.fail(w, r, err)
 		return

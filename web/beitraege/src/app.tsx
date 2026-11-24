@@ -7,6 +7,7 @@ import { ErrorView, Loading, NoAccessPage, NotFoundPage, statusOf } from '@/comp
 import { permissionsOf } from '@/lib/rights';
 import { signIn } from '@/lib/session';
 import { useTitle } from '@/lib/title';
+import { AuditPage } from '@/pages/audit';
 import { ChargeRunPage } from '@/pages/charge-run';
 import { ChargesPage } from '@/pages/charges';
 import { CollectionPage } from '@/pages/collection';
@@ -60,6 +61,7 @@ export function App() {
         <Route path="/collections" element={<CollectionsPage />} />
         <Route path="/collections/new" element={<CollectionNewPage />} />
         <Route path="/collection" element={<CollectionPage />} />
+        <Route path="/audit" element={<AuditPage />} />
         <Route path="/einrichten" element={<SetupPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

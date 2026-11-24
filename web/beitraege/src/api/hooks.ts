@@ -26,6 +26,7 @@ export const keys = {
   collections: ['collections'] as const,
   collection: (id: string) => ['collections', id] as const,
   collectionPreview: (date: string, recollect: readonly string[]) => ['collection-preview', date, recollect] as const,
+  auditReport: (since: string) => ['audit-report', since] as const,
 };
 
 /** Retries only what may pass on its own: a server error, or no answer while online. */
@@ -166,5 +167,13 @@ export function useCollectionPreview(date: string, recollect: readonly string[],
     staleTime: 0,
     enabled,
     placeholderData: (previous, query) => (query?.queryKey[1] === date ? previous : undefined),
+  });
+}
+
+/** The report for the auditors since since (RFC 3339; "" the default of the server). */
+export function useAuditReport(since: string) {
+  return useQuery({
+    queryKey: keys.auditReport(since),
+    queryFn: () => api.auditReport(since || undefined),
   });
 }

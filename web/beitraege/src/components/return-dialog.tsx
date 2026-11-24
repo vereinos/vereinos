@@ -18,6 +18,7 @@ import { Field } from './field';
 import { MemberPicker } from './member-picker';
 import { Modal } from './modal';
 import { HelpLink } from './page';
+import { Loading } from './states';
 
 const HELP = '/hilfe/beitraege-einzug#ruecklastschrift';
 
@@ -30,8 +31,9 @@ export function returnReasonText(t: (key: string) => string, code: string): { co
  * "Rücklastschrift erfassen" for one item of a booked collection: the day
  * (collection day to today), the reason code with what follows, and
  * optionally the bank fee as R8 has it: only with the box, never with
- * MD01, owed by a payer of the mandate. It sends once; a 409 reloads the
- * collection (onConflict) and the dialog stays open with its text.
+ * MD01, owed by a payer of the mandate. With a fee it waits for the
+ * mandates (who pays). It sends once; a 409 reloads the collection
+ * (onConflict) and the dialog stays open with its text.
  */
 export function ReturnDialog({
   item,
@@ -76,7 +78,15 @@ export function ReturnDialog({
   const nameOfMember = (m: string) => (members.data ? (nameOf(members.byId, m) ?? t('member.deleted')) : m);
 
   // Why "Buchen" is off, in the order to fix it; the first is shown and described.
-  const blocked = !online ? t('collect.offline') : withFee && !actual ? t('returns.feeActualFirst') : withFee && !member ? t('returns.feeMemberFirst') : null;
+  const blocked = !online
+    ? t('collect.offline')
+    : withFee && !actual
+      ? t('returns.feeActualFirst')
+      : withFee && !mandates.data
+        ? t('returns.mandatesFirst')
+        : withFee && !member
+          ? t('returns.feeMemberFirst')
+          : null;
 
   const send = async (e: FormEvent) => {
     e.preventDefault();
@@ -129,6 +139,7 @@ export function ReturnDialog({
             day: formatDay(collectionDate, lang),
           })}
         </p>
+        <p className="text-body-medium">{t('returns.irreversible')}</p>
         <Field label={t('returns.day')} hint={t('form.dayHint', range)} error={errors.day}>
           <Input type="date" value={day} min={bounds.min} max={bounds.max} onChange={(e) => setDay(e.target.value)} data-autofocus />
         </Field>
@@ -146,6 +157,7 @@ export function ReturnDialog({
           <div role="note" className="bg-error-container text-on-error-container flex items-start gap-3 rounded-medium p-3">
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
             <p className="text-body-medium">
+              <span className="sr-only">{t('returns.warning')}: </span>
               <strong className="text-title-small block">{t('returns.effect.invalid')}</strong>
               {t('returns.effectText.invalid')}
             </p>
@@ -165,6 +177,15 @@ export function ReturnDialog({
               <input type="checkbox" className="accent-primary mt-1 size-5 shrink-0" checked={actual} onChange={(e) => setActual(e.target.checked)} />
               <span>{t('returns.feeActual')}</span>
             </label>
+            {withFee && mandates.isPending && <Loading />}
+            {withFee && !mandates.data && mandates.isError && (
+              <div role="alert" className="flex flex-col items-start gap-2">
+                <p className="text-body-medium">{t('returns.mandatesError')}</p>
+                <Button type="button" variant="outline" onClick={() => void mandates.refetch()}>
+                  {t('action.retry')}
+                </Button>
+              </div>
+            )}
             {withFee && payers.length === 1 && <p className="text-body-medium">{t('returns.feeMemberOne', { name: nameOfMember(payers[0]!) })}</p>}
             {withFee && payers.length > 1 && (
               <fieldset className="flex flex-col">

@@ -496,6 +496,15 @@
     }
   },
   "collect": {
+    "prenoticeListTitle": "Vorabankündigung",
+    "prenoticeListText": "Die Liste nennt je Mandat Kontoinhaber, Betrag und Ausführungstag dieser Vorschau, zum Drucken oder als CSV für einen Serienbrief. Mit der Liste vermerkt das Modul je Mandat „Liste erzeugt am“ als Nachweis der Vorabankündigung.",
+    "prenoticeListTextRecollect_one": "Die Liste nennt je Mandat Kontoinhaber, Betrag und Ausführungstag dieser Vorschau, mit dem angehakten Wiedereinzug. Mit der Liste vermerkt das Modul je Mandat „Liste erzeugt am“ als Nachweis der Vorabankündigung.",
+    "prenoticeListTextRecollect_other": "Die Liste nennt je Mandat Kontoinhaber, Betrag und Ausführungstag dieser Vorschau, mit den {{count}} angehakten Wiedereinzügen. Mit der Liste vermerkt das Modul je Mandat „Liste erzeugt am“ als Nachweis der Vorabankündigung.",
+    "prenoticeListLang": "Sprache der Liste",
+    "prenoticeListPrint": "Liste drucken",
+    "prenoticeListCSV": "CSV herunterladen",
+    "prenoticeListDone": "Die Liste ist erzeugt und je Mandat als Vorabankündigung vermerkt. Die Hinweise oben sind neu geladen.",
+    "prenoticeListWait": "Die Vorschau mit den angehakten Posten wird noch geladen.",
     "toCreditor": "Gläubiger eintragen",
     "toPrefix": "Kürzel festlegen",
     "askSetup": "Bitte jemanden mit dem Recht „Beiträge einrichten“, das nachzuholen, meist die Kassenwartin oder den Kassenwart.",
@@ -740,6 +749,10 @@
     "bookedHint": "Kam eine Lastschrift zurück, erfasse das unten an ihrer Zeile mit „Rücklastschrift erfassen“."
   },
   "returns": {
+    "irreversible": "Eine gebuchte Rücklastschrift lässt sich nicht rückgängig machen.",
+    "mandatesError": "Die Zahler des Mandats ließen sich nicht laden.",
+    "mandatesFirst": "Mit Bankgebühr geht Buchen erst, wenn die Zahler des Mandats geladen sind.",
+    "warning": "Warnung",
     "open": "Rücklastschrift erfassen",
     "openLabel": "Rücklastschrift erfassen für {{reference}}",
     "title": "Rücklastschrift erfassen",
@@ -786,5 +799,37 @@
     "returnedLine": "Zurückgebucht am {{day}} ({{code}} – {{text}})",
     "feeType": "Bankgebühr Rücklastschrift",
     "help": "Hilfe zur Rücklastschrift"
+  },
+  "audit": {
+    "title": "Kassenprüfung",
+    "intro": "Welche Mandate und Gläubigerdaten seit dem letzten Einzug angelegt oder geändert wurden, ohne IBAN und Namen.",
+    "since": "Seit {{at}}",
+    "all": "Gesamtes Prüfprotokoll (2 Jahre)",
+    "count": "{{created}} angelegt, {{changed}} geändert",
+    "empty": "Keine Änderungen seit {{at}}.",
+    "emptyAll": "Keine Änderungen im Prüfprotokoll.",
+    "sinceLabel": "Seit (optional)",
+    "sinceHint": "Ohne Tag: seit dem letzten Einzug, der nicht verworfen oder zurückgewiesen wurde.",
+    "reset": "Zurücksetzen",
+    "csvTitle": "Für die Prüfakte",
+    "csvLang": "Sprache der CSV-Datei",
+    "csv": "CSV herunterladen",
+    "deleted": "gelöscht",
+    "system": "System",
+    "kind": { "mandate": "Mandat", "creditor": "Gläubiger" },
+    "col": { "at": "Zeit", "kind": "Art", "reference": "Mandatsreferenz", "detail": "Änderung", "sub": "Von (Kennung)" },
+    "detail": {
+      "CREATED": "angelegt",
+      "DELETED": "gelöscht",
+      "PAYERS": "Zahler geändert",
+      "ENDED": "beendet",
+      "REVOKED": "widerrufen",
+      "EXPIRED": "verfallen",
+      "INVALID": "ungültig (Rücklastschrift)",
+      "NAME": "Kontoinhaber geändert",
+      "IBAN": "IBAN geändert",
+      "CREDITOR": "Gläubiger-ID oder Vereinskonto geändert",
+      "CHANGED": "geändert"
+    }
   }
 }

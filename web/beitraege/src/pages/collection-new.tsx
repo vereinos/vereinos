@@ -1,10 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { TriangleAlert } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
+import { Select } from '@vereinos/ui/components/select';
 import { keys, useCollectionPreview, useFeeTypes, useMe, useMembers } from '@/api/hooks';
 import { PageMessage, RestoreBanner } from '@/components/collect';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -13,13 +14,15 @@ import { HelpLink, PageHeader } from '@/components/page';
 import { returnReasonText } from '@/components/return-dialog';
 import { ErrorView, Loading, NoAccessPage } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
+import { openPrintout, saveFile } from '@/lib/files';
 import { formatDay, formatTime } from '@/lib/format';
 import { collectionBounds, inDays } from '@/lib/limits';
 import { nameOf } from '@/lib/members';
 import { formatCents } from '@/lib/money';
+import { useOnline } from '@/lib/online';
 import { periodLabel } from '@/lib/period';
 import { usePermissions } from '@/lib/rights';
-import type { CollectionPreview, RecollectItem } from '@/types';
+import { type CollectionPreview, PRINT_LANGS, type PrintLang, type RecollectItem } from '@/types';
 
 /** How many skipped charges the preview lists before "and n more". */
 const SKIPPED_SHOWN = 50;
@@ -31,7 +34,9 @@ const SKIPPED_SHOWN = 50;
  * with exactly that change confirmed (409 creditor_unconfirmed loads the
  * preview anew with the box empty). Returned items are collected again
  * only when ticked; each change loads the preview with them, so count and
- * sum fit (409 recollect_invalid clears the ticks and says so).
+ * sum fit (409 recollect_invalid clears the ticks and says so). The list
+ * of pre-notifications (print or CSV) takes the day of the preview and
+ * exactly the ticked items.
  */
 export function CollectionNewPage() {
   const may = usePermissions();
@@ -93,6 +98,8 @@ function NewCollection() {
     setError(null);
     if (bounds && inDays(day, bounds)) {
       setDateProblem(undefined);
+      // Ticks belong to the preview of one day.
+      if (day !== queried) setRecollect([]);
       setQueried(day);
     } else {
       setDateProblem(range ? t('form.dayRange', range) : t('form.dayInvalid'));
@@ -216,6 +223,16 @@ function NewCollection() {
             </div>
           )}
 
+          {pv.nb_of_txs > 0 && (
+            <PrenoticeList
+              day={pv.collection_date}
+              loading={preview.isPlaceholderData}
+              recollect={recollect}
+              onDone={() => void preview.refetch()}
+              onRecollectInvalid={() => setRecollect([])}
+            />
+          )}
+
           {pv.items.length > 0 && (
             <div className="flex flex-col gap-2">
               <h3 className="text-title-medium">{t('collections.debits')}</h3>
@@ -302,5 +319,96 @@ function RecollectBox({ item, checked, disabled, onChange }: { item: RecollectIt
         })}
       </span>
     </label>
+  );
+}
+
+/**
+ * "Vorabankündigung": the list of the debits of the preview to print or
+ * as CSV for a serial letter, in the language chosen. The server writes
+ * a pre-notification per mandate, so the preview is loaded again after.
+ * Neither file is kept: the page goes to its window, the CSV to the
+ * download, and each object URL is revoked.
+ */
+function PrenoticeList({
+  day,
+  loading,
+  recollect,
+  onDone,
+  onRecollectInvalid,
+}: {
+  day: string;
+  /** The preview of the ticks is still loading. */
+  loading: boolean;
+  recollect: readonly string[];
+  onDone: () => void;
+  onRecollectInvalid: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const online = useOnline();
+  const id = useId();
+  const [lang, setLang] = useState<PrintLang>(i18n.language === 'en' ? 'en' : 'de');
+  const [busy, setBusy] = useState(false);
+  const sending = useRef(false);
+  const [message, setMessage] = useState<{ error?: unknown; text?: string } | null>(null);
+
+  const send = async (format: 'html' | 'csv') => {
+    if (sending.current || !online || loading) return;
+    sending.current = true;
+    setBusy(true);
+    setMessage(null);
+    const body = { collection_date: day, format, lang, ...(recollect.length > 0 ? { recollect_item_ids: [...recollect] } : {}) };
+    try {
+      if (format === 'html') {
+        await openPrintout(async () => (await api.prenoticeList(body)).blob);
+      } else {
+        const file = await api.prenoticeList(body);
+        saveFile(file.blob, file.name ?? `${lang === 'de' ? 'vorabankuendigung' : 'prenotice'}-${day}.csv`);
+      }
+      setMessage({ text: t('collect.prenoticeListDone') });
+      onDone();
+    } catch (e) {
+      setMessage({ error: e });
+      if (e instanceof ApiError && e.code === 'recollect_invalid') onRecollectInvalid();
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  };
+
+  const blockedId = `${id}-blocked`;
+  const blocked = !online ? t('collect.offline') : loading ? t('collect.prenoticeListWait') : null;
+  const describedBy = blocked ? blockedId : undefined;
+  return (
+    <section aria-labelledby={`${id}-title`} className="border-outline-variant flex flex-col gap-3 rounded-medium border p-3">
+      <h3 id={`${id}-title`} className="text-title-medium">
+        {t('collect.prenoticeListTitle')}
+      </h3>
+      <p className="text-body-medium text-on-surface-variant">
+        {recollect.length > 0 ? t('collect.prenoticeListTextRecollect', { count: recollect.length }) : t('collect.prenoticeListText')}
+      </p>
+      <Field label={t('collect.prenoticeListLang')} className="sm:max-w-xs">
+        <Select value={lang} onChange={(e) => setLang(e.target.value as PrintLang)}>
+          {PRINT_LANGS.map((l) => (
+            <option key={l} value={l}>
+              {t(`mandate.lang.${l}`)}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        <Button variant="outline" className="w-full sm:w-auto" disabled={busy || blocked !== null} aria-describedby={describedBy} onClick={() => void send('html')}>
+          {t('collect.prenoticeListPrint')}
+        </Button>
+        <Button variant="outline" className="w-full sm:w-auto" disabled={busy || blocked !== null} aria-describedby={describedBy} onClick={() => void send('csv')}>
+          {t('collect.prenoticeListCSV')}
+        </Button>
+      </div>
+      {blocked && (
+        <p id={blockedId} className="text-body-small text-on-surface-variant">
+          {blocked}
+        </p>
+      )}
+      <PageMessage error={message?.error} text={message?.text} />
+    </section>
   );
 }
