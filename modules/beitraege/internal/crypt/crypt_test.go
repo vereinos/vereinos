@@ -2,6 +2,7 @@ package crypt
 
 import (
 	"bytes"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -164,5 +165,46 @@ func TestLoad(t *testing.T) {
 		if strings.Contains(err.Error(), "secret-key-text") || strings.Contains(err.Error(), string(testKey(7))) {
 			t.Errorf("%s: the error shows the key: %v", name, err)
 		}
+	}
+}
+
+// The test vector, recorded with the package before it used
+// sdk/vosdatakey (key testKey(1)): the format and the derived keys must
+// never change, or stored IBANs and settings.key_check break. The same
+// vector is in sdk/vosdatakey.
+const (
+	vectorIBAN     = "DE89370400440532013000"
+	vectorSealed   = "5ac871dfc4ddf90438cdacae847ea2b6ac01a0a4aab7c615d3c3282366e29a8a80d76bcb4b26eeb55d0d512c0a4816c44779"
+	vectorCreditor = "c688dae564da09debc1ef62d7292b44b04e7b1c7220864b54dad88a90db95f2f60dd1690f70c647fcc42562bfb41c573a9a7"
+	vectorCheck    = "00354ae2bdcf82b4f5f264c6212d5a9532e08a45e655849640d48bbd7dc9ea04"
+	vectorIBANHMAC = "635895d17c5003839780793e0c3b6a26f4deb73c4a61b1a87b89d133c264c4e1"
+	vectorSEPAKey  = "0cbef9c65d8c6ad5f317b414006f72da9be7a13f34d4c2d2910cb6b573ffe55e"
+)
+
+func unhex(t *testing.T, s string) []byte {
+	t.Helper()
+	b, err := hex.DecodeString(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+func TestVector(t *testing.T) {
+	k := mustNew(t, testKey(1))
+	if got, err := k.Open("m-1", unhex(t, vectorSealed)); err != nil || got != vectorIBAN {
+		t.Errorf("Open = %q, %v", got, err)
+	}
+	if got, err := k.OpenCreditor(unhex(t, vectorCreditor)); err != nil || got != vectorIBAN {
+		t.Errorf("OpenCreditor = %q, %v", got, err)
+	}
+	if got := k.Check(); got != vectorCheck {
+		t.Errorf("Check = %s", got)
+	}
+	if got := k.IBANHMAC(vectorIBAN); got != vectorIBANHMAC {
+		t.Errorf("IBANHMAC = %s", got)
+	}
+	if got := hex.EncodeToString(k.SEPAIDKey()); got != vectorSEPAKey {
+		t.Errorf("SEPAIDKey = %s", got)
 	}
 }
