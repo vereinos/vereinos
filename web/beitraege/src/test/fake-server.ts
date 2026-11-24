@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import type {
+  AuditReport,
   Collection,
   CollectionPreview,
   FeeRate,
@@ -27,7 +28,7 @@ export interface Call {
 }
 
 /** An answer: JSON body, or raw text with its content type (pages to print, the file for the bank). */
-type Answer = { status: number; body?: unknown; raw?: string; type?: string };
+type Answer = { status: number; body?: unknown; raw?: string; type?: string; disposition?: string };
 
 /** Made-up members, as in the test core: no real names. */
 export const MEMBERS: Member[] = [
@@ -83,6 +84,10 @@ export class FakeServer {
   itemMembers = new Map<string, string[]>();
   /** What booking sums up as DEBIT payments; null: the control sum, as it should be. */
   bookedCents: number | null = null;
+  /** GET /api/audit-report without since; with since the same entries, since set to it. */
+  auditReport: AuditReport = { since: null, entries: [], created: 0, changed: 0 };
+  /** The bodies of POST /api/prenotices/list that got a list. */
+  prenoticeLists: unknown[] = [];
   /** While set, every call waits for it: to see the page while a call runs. */
   hold: Promise<void> | null = null;
   calls: Call[] = [];
@@ -149,7 +154,11 @@ export class FakeServer {
     const i = this.failures.findIndex((f) => f.method === method && f.path.test(input));
     const answer = i >= 0 ? this.failures.splice(i, 1)[0]!.answer : this.answer(method, input, body);
     if (answer.status === 204) return new Response(null, { status: 204 });
-    if (answer.raw !== undefined) return new Response(answer.raw, { status: answer.status, headers: { 'Content-Type': answer.type ?? 'text/plain' } });
+    if (answer.raw !== undefined) {
+      const headers: Record<string, string> = { 'Content-Type': answer.type ?? 'text/plain' };
+      if (answer.disposition) headers['Content-Disposition'] = answer.disposition;
+      return new Response(answer.raw, { status: answer.status, headers });
+    }
     return new Response(answer.body === undefined ? '' : JSON.stringify(answer.body), {
       status: answer.status,
       headers: answer.body === undefined ? {} : { 'Content-Type': 'application/json' },
@@ -320,9 +329,34 @@ export class FakeServer {
     }
     if (route === 'POST /api/charge-runs') return ok({ created: body.expect.count, total_cents: body.expect.total_cents });
     if (method === 'POST' && /^\/api\/collection-items\/[^/]+\/return$/.test(path)) return this.returnItem(decodeURIComponent(path.split('/')[3]!), body);
+    if (route === 'POST /api/prenotices/list') return this.prenoticeList(body);
+    if (route === 'GET /api/audit-report') {
+      const since = url.searchParams.get('since');
+      return ok({ ...structuredClone(this.auditReport), ...(since ? { since } : {}) });
+    }
+    if (route === 'GET /api/audit-report/csv') {
+      if (!['de', 'en'].includes(url.searchParams.get('lang') ?? '')) return ok({ error: 'invalid' }, 400);
+      const name = url.searchParams.get('lang') === 'de' ? 'kassenpruefung-2026-11-23.csv' : 'audit-report-2026-11-23.csv';
+      return { status: 200, raw: '\uFEFFat;sub\r\n', type: 'text/csv; charset=utf-8', disposition: `attachment; filename=${name}` };
+    }
     const collecting = path.startsWith('/api/mandates') || path.startsWith('/api/collections');
     if (collecting) return this.collect(method, path, url, body);
     return ok({ error: 'not_found' }, 404);
+  }
+
+  /** POST /api/prenotices/list (B3b-2): a page or CSV; afterwards the preview has no warnings left. */
+  private prenoticeList(body: any): Answer {
+    const fail = (status: number, error: string): Answer => ({ status, body: { error } });
+    if (!this.rights.includes(RIGHT_COLLECT)) return fail(403, 'forbidden');
+    if (!['html', 'csv'].includes(body?.format) || !['de', 'en'].includes(body?.lang)) return fail(400, 'invalid');
+    if (this.settings.creditor === null) return fail(409, 'creditor_missing');
+    if (!this.collectionPreview || this.badDays.includes(body.collection_date)) return fail(400, 'invalid');
+    if (!this.withRecollect(this.collectionPreview, body.recollect_item_ids ?? [])) return fail(409, 'recollect_invalid');
+    this.prenoticeLists.push(body);
+    this.collectionPreview.prenotice_warnings = [];
+    if (body.format === 'html') return { status: 200, raw: `<!doctype html><title>prenotice ${body.lang}</title>`, type: 'text/html; charset=utf-8' };
+    const name = `${body.lang === 'de' ? 'vorabankuendigung' : 'prenotice'}-${body.collection_date}.csv`;
+    return { status: 200, raw: '\uFEFFTSV-1;Anna Ahorn\r\n', type: 'text/csv; charset=utf-8', disposition: `attachment; filename=${name}` };
   }
 
   /** POST /api/collection-items/{id}/return (B3b-1), in the order of the server's checks. */

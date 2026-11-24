@@ -8,7 +8,7 @@ import { RIGHT_COLLECT, RIGHT_MANAGE, RIGHT_READ } from './types';
 // Every control that changes something or starts the charge run.
 const CHANGING = /anlegen|ändern|löschen|entfernen|bearbeiten|zuordnen|sollstellung|speichern/i;
 const PAGES = ['/', '/rates', '/reductions', '/payers'];
-const ALL_PAGES = [...PAGES, '/mandates', '/mandate?id=mandate-1', '/collections', '/collections/new', '/collection?id=coll-1'];
+const ALL_PAGES = [...PAGES, '/mandates', '/mandate?id=mandate-1', '/collections', '/collections/new', '/collection?id=coll-1', '/audit'];
 
 /** A second run, submitted to the bank: the steps of booking and rejecting. */
 function addSubmitted(server: FakeServer) {
@@ -152,6 +152,31 @@ describe('rights', () => {
       await until(() => other.text().includes('Lastschriften'));
       expect(controls(other.container).filter((c) => /erfassen/i.test(c)), id).toEqual([]);
     }
+  });
+
+  it('with beitraege.lesen alone the audit page and its link are there, without a step of the direct debit', async () => {
+    const server = new FakeServer();
+    server.rights = [RIGHT_READ];
+    fillCollect(server);
+    const list = await renderApp({ path: '/collections' });
+    await until(() => list.text().includes('26.11.2026'));
+    expect(list.container.querySelector('a[href="/audit"]')?.textContent).toBe('Kassenprüfung');
+    const audit = await renderApp({ path: '/audit' });
+    await until(() => audit.text().includes('Gesamtes Prüfprotokoll'));
+    expect(audit.text()).not.toContain('Liste drucken');
+    expect(server.calls.filter((c) => c.method !== 'GET')).toEqual([]);
+  });
+
+  it('the list of pre-notifications is there only with beitraege.einziehen', async () => {
+    const server = new FakeServer();
+    server.rights = [RIGHT_READ, RIGHT_MANAGE];
+    fillCollect(server);
+    const without = await renderApp({ path: '/collections/new' });
+    await until(() => without.text().includes('Kein Zugriff'));
+    expect(queryButton(without.container, 'Liste drucken')).toBeUndefined();
+    server.rights = [RIGHT_READ, RIGHT_COLLECT];
+    const app = await renderApp({ path: '/collections/new' });
+    await until(() => !!queryButton(app.container, 'Liste drucken') && !!queryButton(app.container, 'CSV herunterladen'));
   });
 
   it('without beitraege.lesen there is a page "Kein Zugriff" and nothing else is loaded', async () => {

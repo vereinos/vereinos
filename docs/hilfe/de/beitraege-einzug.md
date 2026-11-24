@@ -27,9 +27,7 @@ Haben sich die Angaben zum Gläubiger seit dem letzten Einzug geändert, zeigt d
 
 ## Als gebucht vermerken {#buchen}
 
-Hat die Bank den eingereichten Einzug abgebucht und steht die Gutschrift auf dem Kontoauszug, vermerkst du auf der Seite des Einzugs **Als gebucht vermerken**. Das geht erst ab dem Ausführungstag; bis dahin ist der Knopf gesperrt und nennt den Tag. Die Rückfrage nennt Ausführungstag, Zahl der Lastschriften und Summe.
-
-Danach entsteht je Posten eine Zahlung „Lastschrift“ mit dem Ausführungstag; die Posten sind damit bezahlt. Oben steht **Gebucht** mit dem gebuchten Betrag. Weicht er von der Summe ab, nennt die Seite das; das sollte nicht vorkommen, gib den Einzug dann der Kassenprüfung zur Klärung. Ein gebuchter Einzug lässt sich nicht mehr zurückweisen.
+Hat die Bank den eingereichten Einzug abgebucht und steht die Gutschrift auf dem Kontoauszug, vermerkst du auf der Seite des Einzugs **Als gebucht vermerken**. Das geht erst ab dem Ausführungstag; bis dahin ist der Knopf gesperrt und nennt den Tag. Die Rückfrage nennt Ausführungstag, Zahl der Lastschriften und Summe. Danach entsteht je Posten eine Zahlung „Lastschrift“ mit dem Ausführungstag; die Posten sind damit bezahlt. Oben steht **Gebucht** mit dem gebuchten Betrag. Weicht er von der Summe ab, nennt die Seite das; das sollte nicht vorkommen, gib den Einzug dann der Kassenprüfung zur Klärung. Ein gebuchter Einzug lässt sich nicht mehr zurückweisen.
 
 ## Von der Bank zurückgewiesen {#zurueckweisen}
 
@@ -51,6 +49,12 @@ Zurückgebuchte Posten zieht der nächste Einzug nicht von selbst ein. Die Vorsc
 
 Fehlt einem Mandat die passende **Vorabankündigung** (keine, anderer Tag oder Betrag, älter als die Änderung der IBAN oder zu spät), nennt die Vorschau das mit einem Link zum Mandat. Das sperrt das Anlegen nicht; kündige die Lastschrift dem Kontoinhaber aber vorher an.
 
+Dafür steht unter den Hinweisen der Abschnitt **Vorabankündigung**: **Liste drucken** öffnet die Liste je Mandat (Kontoinhaber, verdeckte IBAN, Betrag, Ausführungstag, Gläubiger-ID) in einem neuen Fenster, **CSV herunterladen** gibt sie als Datei für einen Serienbrief, beides auf Deutsch oder Englisch. Hake Wiedereinzüge vorher an, sonst fehlen sie in der Liste. Mit jeder Liste vermerkt das Modul beim Mandat „Liste erzeugt am“ mit Betrag und Tag als Nachweis, und die Hinweise der Vorschau laden neu. Lösche die CSV-Datei nach dem Serienbrief.
+
 ## Nach einer Wiederherstellung {#wiederherstellung}
 
 Nach einer Wiederherstellung aus einem Backup ruhen Einzüge: Ein Banner nennt den Stand der Daten. Prüfe auf dem Kontoauszug, welche Lastschriften seitdem gelaufen sind, und bestätige das mit dem Häkchen; erst dann gehen neue Einzüge, Dateien und Vermerke wieder, auch **Als gebucht vermerken** und **Von der Bank zurückgewiesen**.
+
+## Kassenprüfung {#kassenpruefung}
+
+Unter **Einzug → Kassenprüfung** sehen alle, die Beiträge ansehen dürfen, welche Mandate und Gläubigerdaten seit dem letzten Einzug (nicht verworfen oder zurückgewiesen) angelegt oder geändert wurden: Zeit, Art, Mandatsreferenz (bei gelöschten Mandaten „gelöscht“), die Änderung und eine gekürzte Kennung, wer sie gemacht hat; ohne IBAN und Namen. Mit **Seit** wählst du einen anderen Tag, **Zurücksetzen** nimmt wieder den letzten Einzug; gibt es keinen, zeigt die Seite das ganze Prüfprotokoll der letzten zwei Jahre. **CSV herunterladen** gibt dasselbe als Datei für die Prüfakte.
