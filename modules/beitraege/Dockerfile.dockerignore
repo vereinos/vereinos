@@ -4,6 +4,7 @@
 !go.sum
 !LICENSE
 !sdk/vosauth
+!sdk/vosdatakey
 !packaging/notices
 !packaging/sbom
 !modules/beitraege

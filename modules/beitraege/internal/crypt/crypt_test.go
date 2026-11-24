@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"codeberg.org/oerm/vereinos/sdk/vosdatakey"
 )
 
 func testKey(b byte) []byte { return bytes.Repeat([]byte{b}, KeySize) }
@@ -101,7 +103,15 @@ func TestDerivedKeys(t *testing.T) {
 		t.Fatal("hmac")
 	}
 	// The derived keys differ from each other and from the data key.
-	keys := [][]byte{testKey(1), k.ibanHMAC, k.keyCheck, k.sepaIDs}
+	dk, err := vosdatakey.New(testKey(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	infos := []string{infoIBANEnc, infoIBANHMAC, infoKeyCheck, infoSEPAIDs}
+	keys := [][]byte{testKey(1)}
+	for _, info := range infos {
+		keys = append(keys, dk.Derive(info).Bytes())
+	}
 	for i := range keys {
 		for j := range i {
 			if bytes.Equal(keys[i], keys[j]) {
@@ -113,8 +123,6 @@ func TestDerivedKeys(t *testing.T) {
 	if k.Check() == k.IBANHMAC(checkText) {
 		t.Error("key check and IBAN HMAC share a key")
 	}
-	// The cipher key is neither of the HMAC keys: a value sealed with an
-	// AEAD made from them does not open.
 	if !bytes.Equal(k.SEPAIDKey(), enc.SEPAIDKey()) || bytes.Equal(k.SEPAIDKey(), other.SEPAIDKey()) || len(k.SEPAIDKey()) != 32 {
 		t.Error("SEPA ID key")
 	}
@@ -122,15 +130,41 @@ func TestDerivedKeys(t *testing.T) {
 	if !bytes.Equal(k.SEPAIDKey(), enc.SEPAIDKey()) {
 		t.Error("SEPAIDKey hands out its own slice")
 	}
-	for _, raw := range [][]byte{k.ibanHMAC, k.keyCheck, k.sepaIDs} {
-		aead, err := newAEAD(raw)
+	// The cipher key is none of the other keys: a value sealed with an
+	// AEAD made from them does not open.
+	for _, info := range infos[1:] {
+		fake, err := dk.Derive(info).Seal([]byte("x"), additionalData("m"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		fake := &Keys{aead: aead}
-		if _, err := k.Open("m", fake.Seal("m", "x")); !errors.Is(err, ErrOpen) {
-			t.Error("cipher key equals an HMAC key")
+		if _, err := k.Open("m", fake); !errors.Is(err, ErrOpen) {
+			t.Errorf("cipher key equals the key of %q", info)
 		}
+	}
+	if _, err := k.Open("m", mustSeal(t, dk.Derive(infoIBANEnc), "x", additionalData("m"))); err != nil {
+		t.Errorf("the cipher key is not the key of %q: %v", infoIBANEnc, err)
+	}
+	if k.IBANHMAC("DE89") != hex.EncodeToString(dk.HMAC(infoIBANHMAC, []byte("DE89"))) || k.Check() != dk.Check(infoKeyCheck, checkText) {
+		t.Error("HMAC keys differ from their infos")
+	}
+}
+
+func mustSeal(t *testing.T, s *vosdatakey.Sub, plain string, ad []byte) []byte {
+	t.Helper()
+	sealed, err := s.Seal([]byte(plain), ad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sealed
+}
+
+// TestErrors: the errors are those of sdk/vosdatakey.
+func TestErrors(t *testing.T) {
+	if _, err := New(nil); !errors.Is(err, vosdatakey.ErrKey) {
+		t.Errorf("New: %v", err)
+	}
+	if _, err := mustNew(t, testKey(1)).Open("m", nil); !errors.Is(err, vosdatakey.ErrOpen) {
+		t.Errorf("Open: %v", err)
 	}
 }
 

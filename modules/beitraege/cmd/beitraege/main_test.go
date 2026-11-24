@@ -75,9 +75,9 @@ func TestReadSecret(t *testing.T) {
 }
 
 // TestImports: the module uses the standard library, modernc.org/sqlite,
-// its own packages and sdk/vosauth only; its tests may use the rest of
-// sdk/ (the conformance checks). No new dependency, no core package, no
-// other module.
+// its own packages, sdk/vosauth and sdk/vosdatakey only; its tests may use
+// the rest of sdk/ (the conformance checks). No new dependency, no core
+// package, no other module.
 func TestImports(t *testing.T) {
 	const own = "codeberg.org/oerm/vereinos/modules/beitraege/"
 	root := filepath.Join("..", "..")
@@ -100,7 +100,7 @@ func TestImports(t *testing.T) {
 			first, _, _ := strings.Cut(p, "/")
 			switch {
 			case strings.HasPrefix(p, own):
-			case p == "codeberg.org/oerm/vereinos/sdk/vosauth":
+			case p == "codeberg.org/oerm/vereinos/sdk/vosauth", p == "codeberg.org/oerm/vereinos/sdk/vosdatakey":
 			case test && strings.HasPrefix(p, "codeberg.org/oerm/vereinos/sdk/"):
 			case p == "modernc.org/sqlite":
 			case !strings.Contains(first, "."):
