@@ -307,6 +307,10 @@ func (h *Handler) recordEnd(r *http.Request, j Job) {
 	if (j.Action == ActionInstall || j.Action == ActionUpdate) && j.State == JobSucceeded && h.opts.Succeeded != nil {
 		h.opts.Succeeded(j.Action, j.Module)
 	}
+	// An update settles its consent with its manifest (settleLocked).
+	if j.Action == ActionInstall {
+		h.settleAddressConsent(r.Context(), j.Module, j.ID, j.State == JobSucceeded)
+	}
 	if j.Action == ActionInstall && j.State == JobFailed && !p.superseded && h.opts.Provisioner != nil {
 		h.cleanUpFailedInstall(context.WithoutCancel(r.Context()), j, p)
 	}
@@ -701,10 +705,12 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 		}
 	}
 	switch {
+	case newAddressConsent && signInFailed:
+		// Without a sign-in the module is not set up: no consent for it.
 	case newAddressConsent:
 		// After the job started: a consent that fails to be stored leaves
 		// the module without addresses (403), never the other way round.
-		if err := h.storeAddressConsent(dctx, actor, in.Module, map[string]string{"job": j.ID, "version": in.Version, "manifest_sha256": in.ManifestSHA256}); err != nil {
+		if err := h.storeAddressConsent(dctx, actor, in.Module, j.ID, map[string]string{"job": j.ID, "version": in.Version, "manifest_sha256": in.ManifestSHA256}); err != nil {
 			h.log.ErrorContext(dctx, "modules api: storing the address consent failed; the module reads no addresses until it gets one", "module", in.Module, "err", err)
 		}
 	case in.Action == ActionRemove, in.Action == ActionInstall && !needsAddress(m):

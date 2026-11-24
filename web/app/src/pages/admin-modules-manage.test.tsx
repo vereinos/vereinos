@@ -1399,7 +1399,7 @@ describe('a module that reads postal addresses', () => {
     const entry = await addDialog(addressCatalog(), posted);
     const box = entry.querySelector<HTMLElement>('[data-address-consent]')!;
     expect(norm(box.querySelector('p')?.textContent)).toBe(
-      'Anschriften von Mitgliedern lesen: Straße, PLZ, Ort und Land einzelner Mitglieder, wenn das Modul einen Beleg ausstellt (etwa eine Zuwendungsbestätigung). Jeder Abruf wird mit Anzahl im Prüfprotokoll vermerkt.',
+      'Anschriften von Mitgliedern lesen: Straße, PLZ, Ort und Land einzelner Mitglieder, wenn das Modul einen Beleg ausstellt (etwa eine Zuwendungsbestätigung). Jeder Abruf wird mit Anzahl im Prüfprotokoll festgehalten.',
     );
     expect(norm(box.querySelector('label')?.textContent)).toBe('Ich erlaube diesem Modul, Anschriften von Mitgliedern zu lesen.');
     // Below the list of rights, which does not repeat it.
@@ -1410,7 +1410,10 @@ describe('a module that reads postal addresses', () => {
     expect(list.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const install = button(entry, 'Installieren')!;
     expect(install.getAttribute('aria-disabled')).toBe('true');
-    expect(install.getAttribute('aria-describedby')?.split(' ')).toContain(box.id);
+    const waiting = entry.querySelector<HTMLElement>('[data-address-consent-waiting]')!;
+    expect(waiting.textContent).toBe('Bitte zuerst das Häkchen setzen.');
+    expect(install.getAttribute('aria-describedby')?.split(' ')).toContain(waiting.id);
+    expect(box.querySelector('a')?.getAttribute('href')).toBe('/hilfe/module#installieren');
     await click(install);
     await flush();
     expect(posted).toEqual([]);
@@ -1419,6 +1422,7 @@ describe('a module that reads postal addresses', () => {
     expect(check.checked).toBe(false);
     await click(check);
     expect(install.hasAttribute('aria-disabled')).toBe(false);
+    expect(entry.querySelector('[data-address-consent-waiting]')).toBeNull();
     await click(install);
     await flush();
     expect(posted).toEqual([{ ...KASSE_BINDING, address_consent: true }]);
@@ -1447,6 +1451,57 @@ describe('a module that reads postal addresses', () => {
     expect(norm(box.querySelector('label')?.textContent)).toBe('I allow this module to read postal addresses of members.');
   });
 
+  it('"Set up" shows the tick for a module without consent and sends it', async () => {
+    const bodies: unknown[] = [];
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, KASSE_NEW] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse(addressCatalog())],
+      'POST /api/v1/modules/kasse/install': [
+        (init) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          return jsonResponse({ job: job() }, 202);
+        },
+      ],
+    });
+    await open();
+    const kasse = card('kasse')!;
+    const box = kasse.querySelector<HTMLElement>('[data-address-consent]')!;
+    expect(box).not.toBeNull();
+    const setUp = kasse.querySelector<HTMLButtonElement>('[data-set-up]')!;
+    expect(setUp.getAttribute('aria-disabled')).toBe('true');
+    const waiting = kasse.querySelector<HTMLElement>('[data-address-consent-waiting]')!;
+    expect(setUp.getAttribute('aria-describedby')?.split(' ')).toContain(waiting.id);
+    await click(setUp);
+    await flush();
+    expect(bodies).toEqual([]);
+    await click(box.querySelector('input[type="checkbox"]'));
+    expect(setUp.hasAttribute('aria-disabled')).toBe(false);
+    await click(setUp);
+    await flush();
+    expect(bodies).toEqual([{ ...KASSE_BINDING, address_consent: true }]);
+  });
+
+  it('"Set up" asks nothing when the module has the consent', async () => {
+    const bodies: unknown[] = [];
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, KASSE_NEW] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse(addressCatalog({ address_consented: true }))],
+      'POST /api/v1/modules/kasse/install': [
+        (init) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          return jsonResponse({ job: job() }, 202);
+        },
+      ],
+    });
+    await open();
+    expect(card('kasse')!.querySelector('[data-address-consent]')).toBeNull();
+    await click(card('kasse')!.querySelector('[data-set-up]'));
+    await flush();
+    expect(bodies).toEqual([KASSE_BINDING]);
+  });
+
   it('explains consent_required', async () => {
     setup({
       [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [] })],
@@ -1459,6 +1514,8 @@ describe('a module that reads postal addresses', () => {
     await flush();
     await click(button(openDialog()!, 'Installieren')!);
     await flush();
-    expect(openDialog()?.querySelector('[data-install-error]')?.textContent).toContain('braucht dafür deine Zustimmung');
+    const text = openDialog()?.querySelector('[data-install-error]')?.textContent;
+    expect(text).toContain('Ohne deine Zustimmung läuft es weiter, nur ohne Anschriften.');
+    expect(text).not.toContain('Entfernen');
   });
 });

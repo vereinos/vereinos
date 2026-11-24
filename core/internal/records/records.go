@@ -692,14 +692,14 @@ var Core = &Doc{
 				En: "Giving addresses only to modules a person in the administration explicitly allowed it, and proving that.",
 			},
 			DataCategories: Text{
-				De: "Modul, Zeitpunkt und Konto der Person, die zugestimmt hat.",
-				En: "Module, time and account of the person who agreed.",
+				De: "Modul, Zeitpunkt und Konto der Person, die zugestimmt hat; bis er gelungen ist, der Auftrag, mit dem die Zustimmung kam.",
+				En: "Module, time and account of the person who agreed; until it succeeded, the job the consent came with.",
 			},
 			DataSubjects: Text{De: "Personen mit dem Recht, Module zu installieren und zu entfernen (core.modules.manage), die einem Modul Anschriften erlauben.", En: "Persons with the right to install and remove modules (core.modules.manage) who allow a module addresses."},
 			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. f DSGVO (Nachvollziehbarkeit, wer Modulen Anschriften erlaubt hat).", En: "Art. 6(1)(f) GDPR (traceability of who allowed modules addresses)."},
 			Retention: Text{
-				De: "Solange das Modul installiert ist und die Berechtigung hat; die Zeile geht mit dem Entfernen des Moduls oder einem Update ohne die Berechtigung. Der Eintrag module.address_consented bleibt so lange wie das Prüfprotokoll.",
-				En: "As long as the module is installed and has the permission; the row goes when the module is removed or an update drops the permission. The entry module.address_consented stays as long as the audit log.",
+				De: "Solange das Modul installiert ist und die Berechtigung hat; die Zeile geht mit dem Entfernen des Moduls, einem Update ohne die Berechtigung oder wenn der Auftrag scheitert, mit dem sie kam. Der Eintrag module.address_consented bleibt so lange wie das Prüfprotokoll.",
+				En: "As long as the module is installed and has the permission; the row goes when the module is removed, an update drops the permission or the job it came with fails. The entry module.address_consented stays as long as the audit log.",
 			},
 			Recipients: Text{
 				De: "Keine. Module und Supervisor sehen das Konto nicht.",

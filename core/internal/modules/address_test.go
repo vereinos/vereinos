@@ -68,6 +68,9 @@ func TestAddressConsentOnJobs(t *testing.T) {
 		{"install with tick", "install", install, "2026.10.0", `,"address_consent":true`, false, false, http.StatusAccepted, "", "a", 1},
 		{"install with false", "install", install, "2026.10.0", `,"address_consent":false`, false, false, http.StatusConflict, "consent_required", "", 0},
 		{"install again with consent", "install", install, "2026.10.0", "", false, true, http.StatusAccepted, "", "earlier", 0},
+		// "Set up" of an installed module after a move or the CLI.
+		{"set up without tick", "install", install, "2026.10.0", "", true, false, http.StatusConflict, "consent_required", "", 0},
+		{"set up with tick", "install", install, "2026.10.0", `,"address_consent":true`, true, false, http.StatusAccepted, "", "a", 1},
 		{"tick again changes nothing", "install", install, "2026.10.0", `,"address_consent":true`, false, true, http.StatusAccepted, "", "earlier", 0},
 		{"update without tick", "update", update, "2026.11.0", `,"consent":["permissions"]`, true, false, http.StatusConflict, "consent_required", "", 0},
 		{"update with tick", "update", update, "2026.11.0", `,"consent":["permissions"],"address_consent":true`, true, false, http.StatusAccepted, "", "a", 1},
@@ -176,5 +179,67 @@ func TestAddressConsentAuditFails(t *testing.T) {
 	}
 	if ok, err := e.h.addressConsented(context.Background(), "imkerei"); ok || err != nil {
 		t.Fatalf("%v %v", ok, err)
+	}
+}
+
+func (e *updateEnv) consentJob(t *testing.T) (bool, *string) {
+	t.Helper()
+	var job *string
+	err := e.st.DB().QueryRow(`SELECT job_id FROM module_address_consents WHERE module_id = 'imkerei'`).Scan(&job)
+	if err != nil {
+		return false, nil
+	}
+	return true, job
+}
+
+// A consent holds only for a version that arrived: it goes with a failed
+// sign-in, a failed install and a failed update, and a consent from
+// before stays when an update fails.
+func TestAddressConsentFollowsJob(t *testing.T) {
+	install := addressManifest("2026.10.0", withAddress)
+	update := addressManifest("2026.11.0", withAddress)
+	for _, tc := range []struct {
+		name           string
+		action         string
+		granted        bool
+		regErr         error
+		state          string // "" leaves the job running
+		wantRow, wantJ bool
+	}{
+		{"sign-in fails", "install", false, errors.New("disk full"), "", false, false},
+		{"install runs", "install", false, nil, "", true, true},
+		{"install succeeds", "install", false, nil, JobSucceeded, true, false},
+		{"install fails", "install", false, nil, JobFailed, false, false},
+		{"update succeeds", "update", false, nil, JobSucceeded, true, false},
+		{"update fails", "update", false, nil, JobFailed, false, false},
+		{"update fails, consent from before", "update", true, nil, JobFailed, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newUpdateEnv(t)
+			raw, version, extra := install, "2026.10.0", `,"address_consent":true`
+			if tc.action == "update" {
+				raw, version, extra = update, "2026.11.0", `,"consent":["permissions"],"address_consent":true`
+			} else {
+				e.sup.mods = nil
+				e.prov.signIn = &SignIn{ModuleURL: "https://imkerei-k7m2qx9a.verein.example", Issuer: "https://verein.example", ClientSecret: strings.Repeat("s", 43)}
+				e.prov.regErr = tc.regErr
+			}
+			e.sup.manifests = map[string]string{"imkerei": raw}
+			if tc.granted {
+				e.grant(t)
+			}
+			rec := do(t, e.h, "admin", http.MethodPost, Prefix+"/imkerei/"+tc.action, bindBody(version, raw, extra))
+			if rec.Code != http.StatusAccepted {
+				t.Fatalf("%d %s", rec.Code, rec.Body)
+			}
+			if tc.state != "" {
+				e.sup.finish(e.sup.jobs[0].ID, tc.state, "")
+				do(t, e.h, "admin", http.MethodGet, JobsPath, "")
+			}
+			has, job := e.consentJob(t)
+			if has != tc.wantRow || (job != nil) != tc.wantJ {
+				t.Fatalf("row %v, job %v", has, job)
+			}
+		})
 	}
 }

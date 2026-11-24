@@ -59,12 +59,13 @@ func (h *Handler) addressConsents(ctx context.Context) (map[string]bool, error) 
 	return out, nil
 }
 
-// storeAddressConsent stores the consent of the person by for module and
-// records module.address_consented. Without the entry the row goes
-// again: no consent that the audit log does not show.
-func (h *Handler) storeAddressConsent(ctx context.Context, by audit.Actor, module string, details map[string]string) error {
-	res, err := h.opts.Store.DB().ExecContext(ctx, `INSERT INTO module_address_consents (module_id, granted_at, granted_by) VALUES (?, ?, ?)
-		ON CONFLICT (module_id) DO NOTHING`, module, h.opts.Now().UTC().Format(time.RFC3339), by.ID)
+// storeAddressConsent stores the consent of the person by for module,
+// tied to job until it succeeded, and records module.address_consented.
+// Without the entry the row goes again: no consent that the audit log
+// does not show.
+func (h *Handler) storeAddressConsent(ctx context.Context, by audit.Actor, module, job string, details map[string]string) error {
+	res, err := h.opts.Store.DB().ExecContext(ctx, `INSERT INTO module_address_consents (module_id, granted_at, granted_by, job_id) VALUES (?, ?, ?, ?)
+		ON CONFLICT (module_id) DO NOTHING`, module, h.opts.Now().UTC().Format(time.RFC3339), by.ID, job)
 	if err != nil {
 		return fmt.Errorf("modules: store address consent: %w", err)
 	}
@@ -76,6 +77,21 @@ func (h *Handler) storeAddressConsent(ctx context.Context, by audit.Actor, modul
 		return fmt.Errorf("modules: record address consent: %w", err)
 	}
 	return nil
+}
+
+// settleAddressConsent ends the tie of a consent of module to job: it
+// stays when the job succeeded and goes when it failed.
+func (h *Handler) settleAddressConsent(ctx context.Context, module, job string, succeeded bool) {
+	if job == "" {
+		return
+	}
+	q := `DELETE FROM module_address_consents WHERE module_id = ? AND job_id = ?`
+	if succeeded {
+		q = `UPDATE module_address_consents SET job_id = NULL WHERE module_id = ? AND job_id = ?`
+	}
+	if _, err := h.opts.Store.DB().ExecContext(context.WithoutCancel(ctx), q, module, job); err != nil {
+		h.log.ErrorContext(ctx, "modules api: settling the address consent of a job failed", "module", module, "job", job, "err", err)
+	}
 }
 
 // dropAddressConsent deletes the consent of module, logging a failure.

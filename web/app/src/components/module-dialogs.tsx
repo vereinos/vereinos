@@ -20,7 +20,7 @@ import { useApiError } from '@/lib/use-api-error';
 import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
-import { AddressConsentBox } from './module-address-consent';
+import { AddressConsentBox, AddressConsentWaiting } from './module-address-consent';
 import { GuestRightsSection } from './module-guest-rights';
 import { PublisherInfo, ThirdPartyWarning } from './module-publisher';
 import { RoleHintsSection, useRoleHintSelection } from './module-role-hints';
@@ -272,7 +272,7 @@ function CatalogEntry({
           </ul>
         </div>
       )}
-      {askAddress && <AddressConsentBox id={addressId} checked={addressConsent} onChange={setAddressConsent} />}
+      {askAddress && <AddressConsentBox checked={addressConsent} onChange={setAddressConsent} />}
       <GuestRightsSection rights={m.guestRights} names={m.guestRightNames} />
       <RoleHintsSection hints={m.roleHints} selected={selected} onChange={setSelected} />
       <Button
@@ -284,6 +284,7 @@ function CatalogEntry({
       >
         {checking ? <Checking /> : t('modules.addDialog.install')}
       </Button>
+      {waiting && <AddressConsentWaiting id={addressId} />}
     </article>
   );
 }

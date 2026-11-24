@@ -192,7 +192,7 @@ Authorization: Basic <client_id:client_secret>
 
 ## Anschrift
 
-> **Nur mit eigener Zustimmung:** `core.register.address` geht nur zusammen mit `core.register.read` (sonst lehnt `vos module validate` das Manifest ab: `permissions: core.register.address needs core.register.read`). Das Recht im Manifest reicht nicht: Die Administration setzt im Installations- oder Update-Dialog ein eigenes Häkchen „Ich erlaube diesem Modul, Anschriften von Mitgliedern zu lesen.“ Ohne gespeicherte Zustimmung antwortet der Endpunkt `403`. Wird das Modul umgezogen oder über die CLI eingerichtet, entsteht keine Zustimmung; das Modul fällt dann auf die Eingabe von Hand zurück. Zweck, Empfänger und Frist: [Rückweg der Mitgliederdaten](../docs/datenschutz/rueckweg-mitglieder.md#anschrift-für-belege).
+> **Nur mit eigener Zustimmung:** `core.register.address` geht nur zusammen mit `core.register.read` (sonst lehnt `vos module validate` das Manifest ab: `permissions: core.register.address needs core.register.read`). Das Recht im Manifest reicht nicht: Die Administration setzt im Installations- oder Update-Dialog oder bei „Einrichten“ ein eigenes Häkchen „Ich erlaube diesem Modul, Anschriften von Mitgliedern zu lesen.“ Ohne gespeicherte Zustimmung antwortet der Endpunkt `403`. Wird das Modul umgezogen oder über die CLI eingerichtet, entsteht keine Zustimmung; das Modul fällt dann auf die Eingabe von Hand zurück. Zweck, Empfänger und Frist: [Rückweg der Mitgliederdaten](../docs/datenschutz/rueckweg-mitglieder.md#anschrift-für-belege).
 
 Mit `core.register.address` holt ein Modul die Anschrift **einzelner** Mitglieder, deren Pseudonym es aus dem [Mitgliederregister](#mitgliederregister) kennt, etwa für eine Zuwendungsbestätigung. Eine Liste aller Anschriften gibt es nicht.
 

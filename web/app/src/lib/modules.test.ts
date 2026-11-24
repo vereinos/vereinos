@@ -313,7 +313,7 @@ describe('postal addresses for modules', () => {
 
   it('names the permission in de and en', () => {
     expect(permissionLabelKey('core.register.address')).toBe('modules.permissions.core_register_address');
-    expect(de.modules.permissions.core_register_address).toContain('Jeder Abruf wird mit Anzahl im Prüfprotokoll vermerkt.');
+    expect(de.modules.permissions.core_register_address).toContain('Jeder Abruf wird mit Anzahl im Prüfprotokoll festgehalten.');
     expect(en.modules.permissions.core_register_address).toContain('Every call is recorded with its count in the audit log.');
   });
 

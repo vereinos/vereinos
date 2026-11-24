@@ -2144,6 +2144,8 @@
       "permissions": "May in VereinOS:",
       "noPermissions": "Needs no rights in VereinOS.",
       "addressConsent": "I allow this module to read postal addresses of members.",
+      "addressConsentNeeded": "Please set the tick first.",
+      "addressHelp": "Help: addresses for documents",
       "help": "Help: Install a module"
     },
     "roleHints": {
@@ -2257,7 +2259,7 @@
       "not_newer": "This version is installed already. Reload the page to see the current state.",
       "not_installed": "The module is no longer installed. Reload the page.",
       "update_unsupported": "The new version needs another database. An update cannot do that; the installed version stays as it is.",
-      "consent_required": "This module wants to read postal addresses of members and needs your consent for that. You give it with the next update of the module or, after removing it, when installing it from the catalog."
+      "consent_required": "This module wants to read postal addresses of members. Without your consent it keeps running, just without addresses. You can agree with the tick at “Set up” or with the next update."
     },
     "actions": {
       "label": "Actions for {{name}}",
@@ -2308,6 +2310,7 @@
     },
     "update": {
       "available": "Version {{version}} available",
+      "addressNew": "New in this version:",
       "action": "Update to {{version}}",
       "title": "Update {{name}}",
       "versions": "Version {{from}} → {{to}}",

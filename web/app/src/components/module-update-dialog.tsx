@@ -18,7 +18,7 @@ import {
 import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
-import { AddressConsentBox } from './module-address-consent';
+import { AddressConsentBox, AddressConsentWaiting } from './module-address-consent';
 import { useManageErrorText } from './module-dialogs';
 import { GuestRightList } from './module-guest-rights';
 import { PublisherInfo, ThirdPartyWarning } from './module-publisher';
@@ -161,7 +161,7 @@ export function ModuleUpdateDialog({
           ) : (
             <>
               <Changes entry={offered} hide={askAddress ? ADDRESS_PERMISSION : undefined} />
-              {askAddress && <AddressConsentBox id={addressId} checked={addressConsent} onChange={setAddressConsent} />}
+              {askAddress && <AddressConsentBox checked={addressConsent} onChange={setAddressConsent} isNew={!offered.previous?.permissions.includes(ADDRESS_PERMISSION)} />}
               <RoleHintsSection hints={hints} selected={selected} onChange={setSelected} />
             </>
           )}
@@ -211,6 +211,11 @@ export function ModuleUpdateDialog({
           </Button>
         )}
       </div>
+      {waiting && (
+        <div className="flex justify-end">
+          <AddressConsentWaiting id={addressId} />
+        </div>
+      )}
       <div
         ref={errorRef}
         id={errorId}

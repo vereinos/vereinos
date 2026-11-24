@@ -639,7 +639,10 @@ describe('the tick for postal addresses in the update dialog', () => {
     expect(gains).toEqual(['Mitgliederregister lesen: Namen, Ein-/Austritt und Mitgliedsnummer aller Mitglieder']);
     const submit = dialog.querySelector<HTMLButtonElement>('[data-update-submit]')!;
     expect(submit.getAttribute('aria-disabled')).toBe('true');
-    expect(submit.getAttribute('aria-describedby')).toBe(box.id);
+    const waiting = dialog.querySelector<HTMLElement>('[data-address-consent-waiting]')!;
+    expect(waiting.textContent).toBe('Bitte zuerst das Häkchen setzen.');
+    expect(submit.getAttribute('aria-describedby')).toBe(waiting.id);
+    expect(box.querySelector('p')?.textContent).toBe('Neu in dieser Version:');
     await click(submit);
     await flush();
     expect(bodies).toEqual([]);

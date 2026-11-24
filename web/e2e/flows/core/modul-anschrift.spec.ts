@@ -96,3 +96,32 @@ test('Anschriften beim Update', async ({ page, vos }) => {
   await box.scrollIntoViewIfNeeded();
   await vos.check('Update mit Häkchen');
 });
+
+test('Anschriften beim Einrichten', async ({ page, vos }) => {
+  // After a move: installed, without sign-in and without consent.
+  const entry = {
+    ...catalogEntry(true),
+    version: '2026.11.8',
+    update_available: false,
+    consent: [],
+    previous: { version: '2026.11.8', image: IMAGE, egress: false, ingress_path: '/', permissions: catalogEntry(true).permissions, guest_rights: [] },
+  };
+  await page.route('**/api/v1/modules', (route) =>
+    route.fulfill({ json: { supervisor: 'ok', modules: [{ ...spenden, sign_in: false }] } }),
+  );
+  await page.route('**/api/v1/modules/catalog', (route) => route.fulfill({ json: { modules: [entry] } }));
+  await page.route('**/api/v1/modules/jobs', (route) => route.fulfill({ json: { jobs: [] } }));
+  await page.goto('/verwaltung/module');
+  await desktopView(page, 'modules', { played: true });
+  const card = page.getByRole('article', { name: 'Spenden' });
+  const box = card.locator('[data-address-consent]');
+  await expect(box.getByText(t('modules.permissions.core_register_address'))).toBeVisible();
+  const setUp = card.locator('[data-set-up]');
+  await expect(setUp).toHaveAttribute('aria-disabled', 'true');
+  await expect(card.getByText(t('modules.addDialog.addressConsentNeeded'))).toBeVisible();
+  await box.scrollIntoViewIfNeeded();
+  await vos.check('Einrichten ohne Häkchen');
+  await box.getByRole('checkbox', { name: t('modules.addDialog.addressConsent') }).check();
+  await expect(setUp).not.toHaveAttribute('aria-disabled');
+  await vos.check('Einrichten mit Häkchen');
+});
