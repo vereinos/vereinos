@@ -1,34 +1,47 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useSearchParams } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
-import { keys, useCollection } from '@/api/hooks';
+import { keys, useCollection, useMe, useSettings } from '@/api/hooks';
 import { CollectionStateBadge, PageMessage, RestoreBanner } from '@/components/collect';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { PageHeader } from '@/components/page';
+import { Modal } from '@/components/modal';
+import { HelpLink, PageHeader } from '@/components/page';
 import { Empty, ErrorView, Loading, NotFoundPage, statusOf } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
 import { saveFile } from '@/lib/files';
 import { formatDay, formatTime } from '@/lib/format';
 import { formatCents } from '@/lib/money';
+import { useOnline } from '@/lib/online';
 import { usePermissions } from '@/lib/rights';
 import type { Collection } from '@/types';
 
-type Step = 'file' | 'SUBMITTED' | 'DISCARDED';
+type Step = 'file' | 'SUBMITTED' | 'DISCARDED' | 'BOOKED' | 'REJECTED';
 
 /** The name of the file for the bank: no personal data, only the day. */
 export function fileName(c: Collection): string {
   return `lastschrift-${c.collection_date}.xml`;
 }
 
-/** /collection?id=: one collection with its debits; while CREATED and with beitraege.einziehen the file and the next state. */
+/**
+ * /collection?id=: one collection with its debits. With beitraege.einziehen,
+ * while CREATED the file and "submitted" or "discarded"; while SUBMITTED
+ * "booked" (from the collection day on) or "rejected by the bank".
+ */
 export function CollectionPage() {
   const [params] = useSearchParams();
   const id = params.get('id') ?? '';
   if (!id) return <NotFoundPage />;
   return <CollectionView key={id} id={id} />;
 }
+
+const DONE: Record<'SUBMITTED' | 'DISCARDED' | 'BOOKED' | 'REJECTED', string> = {
+  SUBMITTED: 'collection.submittedDone',
+  DISCARDED: 'collection.discardedDone',
+  BOOKED: 'collection.bookDone',
+  REJECTED: 'collection.rejectDone',
+};
 
 function CollectionView({ id }: { id: string }) {
   const { t, i18n } = useTranslation();
@@ -37,10 +50,12 @@ function CollectionView({ id }: { id: string }) {
   const qc = useQueryClient();
   const location = useLocation();
   const collection = useCollection(id);
+  const me = useMe();
+  const settings = useSettings();
   const [step, setStep] = useState<Step | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
-  const [message, setMessage] = useState<{ text?: string; error?: unknown } | null>(
+  const [message, setMessage] = useState<{ text?: string; error?: unknown; context?: string } | null>(
     (location.state as { created?: boolean } | null)?.created ? { text: t('collections.created') } : null,
   );
 
@@ -48,7 +63,7 @@ function CollectionView({ id }: { id: string }) {
     <PageHeader
       title={collection.data ? t('collection.titleDay', { day: formatDay(collection.data.collection_date, lang) }) : t('collection.title')}
       crumbs={[{ label: t('collections.title'), to: '/collections' }, { label: t('collection.title') }]}
-      help="/hilfe/beitraege#einzug"
+      help="/hilfe/beitraege-einzug#einzug"
     />
   );
   if (collection.isError && statusOf(collection.error) === 404) {
@@ -80,8 +95,8 @@ function CollectionView({ id }: { id: string }) {
   const day = formatDay(c.collection_date, lang);
   const total = formatCents(c.ctrl_sum_cents, lang);
   const reload = () => Promise.all([qc.invalidateQueries({ queryKey: keys.collection(id) }), qc.invalidateQueries({ queryKey: keys.collections })]);
-  const failed = (e: unknown) => {
-    setMessage({ error: e });
+  const failed = (e: unknown, context?: string) => {
+    setMessage({ error: e, context });
     if (e instanceof ApiError && (e.code === 'invalid_transition' || e.code === 'invalid_state')) void reload();
     if (e instanceof ApiError && e.code === 'restore_unconfirmed') void qc.invalidateQueries({ queryKey: keys.settings });
   };
@@ -97,12 +112,13 @@ function CollectionView({ id }: { id: string }) {
         saveFile(file, fileName(c));
         setMessage({ text: t('collection.downloaded', { name: fileName(c), hash: c.file_sha256_prefix, compare: t('collections.compareHash') }) });
       } else {
-        await api.collectionState(id, s);
-        setMessage({ text: t(s === 'SUBMITTED' ? 'collection.submittedDone' : 'collection.discardedDone') });
+        if (s === 'REJECTED') await api.rejectCollection(id);
+        else await api.collectionState(id, s);
+        setMessage({ text: t(DONE[s]) });
         await reload();
       }
     } catch (e) {
-      failed(e);
+      failed(e, s === 'REJECTED' ? 'statement_checked' : undefined);
     } finally {
       sending.current = false;
       setBusy(false);
@@ -110,7 +126,7 @@ function CollectionView({ id }: { id: string }) {
     }
   };
 
-  const questions: Record<Step, { title: string; text: string; confirm: string; tone: 'default' | 'destructive' }> = {
+  const questions: Record<Exclude<Step, 'REJECTED'>, { title: string; text: string; confirm: string; tone: 'default' | 'destructive' }> = {
     file: {
       title: t('collection.fileTitle'),
       text: t('collection.fileText', { day, count: c.nb_of_txs, total }),
@@ -129,15 +145,26 @@ function CollectionView({ id }: { id: string }) {
       confirm: t('collection.discardConfirm'),
       tone: 'destructive',
     },
+    BOOKED: {
+      title: t('collection.bookTitle'),
+      text: t('collection.bookText', { day, count: c.nb_of_txs, total }),
+      confirm: t('collection.bookConfirm'),
+      tone: 'default',
+    },
   };
-  const q = step ? questions[step] : null;
+  const q = step && step !== 'REJECTED' ? questions[step] : null;
   const actionable = may.collect && c.state === 'CREATED';
+  const closable = may.collect && c.state === 'SUBMITTED';
+  const today = me.data?.today ?? '';
+  const due = today !== '' && c.collection_date <= today;
+  const locked = settings.data?.restore?.locked ?? false;
+  const booked = c.state === 'BOOKED' ? (c.booked_cents ?? 0) : null;
 
   return (
     <div className="flex flex-col gap-4">
       {header}
       <RestoreBanner />
-      {message && <PageMessage error={message.error} text={message.text} />}
+      {message && <PageMessage error={message.error} text={message.text} context={message.context} />}
       <section aria-label={t('collection.details')} className="bg-surface-container-low border-outline-variant rounded-medium border p-4">
         <dl className="text-body-medium grid grid-cols-2 gap-x-4 gap-y-1 sm:max-w-xl">
           <dt className="text-on-surface-variant">{t('collections.col.state')}</dt>
@@ -150,6 +177,12 @@ function CollectionView({ id }: { id: string }) {
           <dd className="text-end tabular-nums">{c.nb_of_txs}</dd>
           <dt className="text-on-surface-variant">{t('collections.col.total')}</dt>
           <dd className="text-title-medium text-end tabular-nums">{total}</dd>
+          {booked !== null && (
+            <>
+              <dt className="text-on-surface-variant">{t('collection.booked')}</dt>
+              <dd className="text-title-medium text-end tabular-nums">{formatCents(booked, lang)}</dd>
+            </>
+          )}
           <dt className="text-on-surface-variant">{t('collections.col.account')}</dt>
           <dd className="text-end font-mono">{c.creditor_iban}</dd>
           <dt className="text-on-surface-variant">{t('collection.createdAt')}</dt>
@@ -158,6 +191,8 @@ function CollectionView({ id }: { id: string }) {
           <dd className="text-end font-mono break-all">{c.file_sha256_prefix}</dd>
         </dl>
         <p className="text-body-small text-on-surface-variant mt-2">{t('collections.compareHash')}</p>
+        {booked !== null && booked !== c.ctrl_sum_cents && <p className="text-body-medium text-error mt-2">{t('collection.bookedDiffers')}</p>}
+        {c.state === 'REJECTED' && <p className="text-body-medium mt-2">{t('collection.rejectedHint')}</p>}
       </section>
 
       {actionable && (
@@ -171,6 +206,27 @@ function CollectionView({ id }: { id: string }) {
           <Button variant="outline" className="text-error border-error hover:bg-error/8 w-full sm:w-auto" disabled={busy} onClick={() => setStep('DISCARDED')}>
             {t('collection.discard')}
           </Button>
+        </div>
+      )}
+
+      {closable && (
+        <div className="flex flex-col gap-2">
+          {locked && <p className="text-body-medium text-on-surface-variant">{t('collection.closeLocked')}</p>}
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start">
+            <div className="flex flex-col gap-1">
+              <Button className="w-full sm:w-auto" disabled={busy || locked || !due} aria-describedby={!due ? 'collection-book-from' : undefined} onClick={() => setStep('BOOKED')}>
+                {t('collection.book')}
+              </Button>
+              {!due && (
+                <p id="collection-book-from" className="text-body-small text-on-surface-variant">
+                  {t('collection.bookFrom', { day })}
+                </p>
+              )}
+            </div>
+            <Button variant="outline" className="text-error border-error hover:bg-error/8 w-full sm:w-auto" disabled={busy || locked} onClick={() => setStep('REJECTED')}>
+              {t('collection.reject')}
+            </Button>
+          </div>
         </div>
       )}
 
@@ -202,8 +258,52 @@ function CollectionView({ id }: { id: string }) {
           busy={busy}
           onConfirm={() => void run(step)}
           onCancel={() => setStep(null)}
-        />
+        >
+          {step === 'BOOKED' && (
+            <p className="mb-4">
+              <HelpLink href="/hilfe/beitraege-einzug#buchen" className="-ms-3" />
+            </p>
+          )}
+        </ConfirmDialog>
+      )}
+      {step === 'REJECTED' && (
+        <RejectDialog text={t('collection.rejectText', { day, count: c.nb_of_txs, total })} busy={busy} onConfirm={() => void run('REJECTED')} onCancel={() => setStep(null)} />
       )}
     </div>
+  );
+}
+
+/** "Von der Bank zurückgewiesen": only with the box that the bank statement shows nothing debited. */
+function RejectDialog({ text, busy, onConfirm, onCancel }: { text: string; busy: boolean; onConfirm: () => void; onCancel: () => void }) {
+  const { t } = useTranslation();
+  const online = useOnline();
+  const id = useId();
+  const [checked, setChecked] = useState(false);
+  return (
+    <Modal open labelledBy={`${id}-title`} describedBy={`${id}-text`} onClose={onCancel}>
+      <div className="flex flex-col gap-4">
+        <h2 id={`${id}-title`} className="text-headline-small">
+          {t('collection.rejectTitle')}
+        </h2>
+        <p id={`${id}-text`} className="text-body-medium text-on-surface-variant">
+          {text}
+        </p>
+        <label className="text-body-large flex min-h-12 items-start gap-3">
+          <input type="checkbox" className="accent-primary mt-1 size-5 shrink-0" checked={checked} onChange={(e) => setChecked(e.target.checked)} data-autofocus />
+          <span>{t('collection.rejectChecked')}</span>
+        </label>
+        <p>
+          <HelpLink href="/hilfe/beitraege-einzug#zurueckweisen" className="-ms-3" />
+        </p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onCancel}>
+            {t('action.cancel')}
+          </Button>
+          <Button type="button" variant="destructive" onClick={() => checked && onConfirm()} disabled={!checked || busy || !online}>
+            {t('collection.rejectConfirm')}
+          </Button>
+        </div>
+      </div>
+    </Modal>
   );
 }

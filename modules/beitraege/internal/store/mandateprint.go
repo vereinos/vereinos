@@ -75,7 +75,8 @@ type HolderReport struct {
 // MandatePrintForm reads the mandate form of the active mandate id
 // (ErrMandateEnded otherwise; ErrCreditorMissing without a creditor ID),
 // computes its plan from snap and calls render in one transaction with
-// one prenotices row (FORM) per due day and IBAN_SHOWN FORM by sub: if
+// one prenotices row (FORM) per due day, replacing one of the same day
+// (writePrenotice), and IBAN_SHOWN FORM by sub: if
 // render or the audit log fails, nothing stays.
 func (s *Store) MandatePrintForm(ctx context.Context, id string, snap Snapshot, sub string, render func(MandateForm) error) error {
 	if err := s.CheckKey(KeyForIBAN); err != nil {
@@ -114,12 +115,10 @@ func (s *Store) MandatePrintForm(ctx context.Context, id string, snap Snapshot, 
 		if f.Plan, err = mandatePlan(ctx, tx, f.Members, snap, today); err != nil {
 			return err
 		}
-		at := formatTime(s.now())
+		at := s.now()
 		for _, l := range f.Plan {
-			_, err := tx.ExecContext(ctx, `INSERT INTO prenotices (id, mandate_id, created_at, created_by_sub, amount_cents, due_on, source)
-				VALUES (?, ?, ?, ?, ?, ?, ?)`, s.newID(), id, at, sub, l.AmountCents, l.DueOn, PrenoticeForm)
-			if err != nil {
-				return fmt.Errorf("store: prenotice: %w", err)
+			if err := s.writePrenotice(ctx, tx, id, sub, l.AmountCents, l.DueOn, PrenoticeForm, at); err != nil {
+				return err
 			}
 		}
 		if err := s.audit(ctx, tx, &sub, AuditIBANShown, id, detailForm); err != nil {

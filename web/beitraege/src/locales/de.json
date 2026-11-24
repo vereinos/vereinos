@@ -85,6 +85,8 @@
     "invalidTransition": "Dieser Einzug ist inzwischen in einem anderen Zustand. Die Seite ist neu geladen; prüfe den Zustand.",
     "fileChanged": "Die Datei würde heute anders aussehen als beim Anlegen, weil sich ein Mandat oder der Gläubiger geändert hat. Verwirf diesen Einzug und lege einen neuen an.",
     "restoreUnconfirmed": "Die Daten wurden aus einem Backup zurückgespielt. Bis jemand die Läufe seit damals bestätigt hat, ruhen Einzüge: Sieh dir das Banner oben an.",
+    "notDue": "Als gebucht vermerken geht erst ab dem Ausführungstag des Einzugs. Versuche es an diesem Tag noch einmal.",
+    "invalidStatementChecked": "Setze das Häkchen „Kontoauszug geprüft“, bevor du den Einzug als zurückgewiesen vermerkst.",
     "invalidMandate": "Der Verein nimmt das Mandat so nicht an. Prüfe Kontoinhaber, IBAN, Tag der Unterschrift und die Mitglieder.",
     "invalidRevoke": "Der Tag des Widerrufs muss zwischen der Unterschrift und heute liegen.",
     "invalidCollectionDate": "An diesem Tag geht kein Einzug: Er muss ein Bankarbeitstag zwischen dem frühesten Tag und einem Jahr nach heute sein.",
@@ -486,7 +488,7 @@
   "collect": {
     "toCreditor": "Gläubiger eintragen",
     "toPrefix": "Kürzel festlegen",
-    "askSetup": "Bitte jemanden mit dem Recht „Beiträge einrichten“, das nachzuholen."
+    "askSetup": "Bitte jemanden mit dem Recht „Beiträge einrichten“, das nachzuholen, meist die Kassenwartin oder den Kassenwart."
   },
   "memberList": {
     "none": "Noch kein Mitglied gewählt.",
@@ -607,11 +609,12 @@
     "dialogTitle": "Wiederherstellung bestätigen",
     "dialogText": "Vergleiche die Lastschriften auf dem Kontoauszug mit den Einzügen hier. Fehlt ein eingereichter Einzug, lege ihn nicht noch einmal an, sondern kläre ihn mit der Bank.",
     "checked": "Läufe seit {{at}} mit dem Kontoauszug geprüft",
-    "send": "Bestätigen"
+    "send": "Bestätigen",
+    "help": "Hilfe zur Wiederherstellung"
   },
   "collections": {
     "title": "Einzug",
-    "intro": "Lastschrift-Läufe: Vorschau, Datei für die Bank und der Vermerk „eingereicht“.",
+    "intro": "Lastschrift-Läufe: Vorschau, Datei für die Bank und die Vermerke „eingereicht“, „gebucht“ oder „zurückgewiesen“.",
     "new": "Neuer Einzug",
     "count_one": "{{count}} Einzug",
     "count_other": "{{count}} Einzüge",
@@ -689,6 +692,24 @@
     "discardedDone": "Der Einzug ist verworfen; die Posten sind wieder offen.",
     "items": "Lastschriften",
     "noItems": "Keine Lastschriften.",
-    "itemLine": "{{reference}} ({{iban}})"
+    "itemLine": "{{reference}} ({{iban}})",
+    "book": "Als gebucht vermerken",
+    "bookFrom": "Ab {{day}} möglich",
+    "bookTitle": "Als gebucht vermerken?",
+    "bookText_one": "Hat die Bank den Einzug zum {{day}} ({{count}} Lastschrift, {{total}}) abgebucht? Dann entsteht je Posten eine Zahlung „Lastschrift“. Zurückweisen lässt sich der Einzug danach nicht mehr.",
+    "bookText_other": "Hat die Bank den Einzug zum {{day}} ({{count}} Lastschriften, {{total}}) abgebucht? Dann entsteht je Posten eine Zahlung „Lastschrift“. Zurückweisen lässt sich der Einzug danach nicht mehr.",
+    "bookConfirm": "Gebucht",
+    "bookDone": "Der Einzug ist als gebucht vermerkt; je Posten ist eine Zahlung „Lastschrift“ eingetragen.",
+    "booked": "Gebucht",
+    "bookedDiffers": "Der gebuchte Betrag weicht von der Summe ab. Das sollte nicht vorkommen: Gib den Einzug der Kassenprüfung zur Klärung.",
+    "reject": "Von der Bank zurückgewiesen",
+    "rejectTitle": "Von der Bank zurückgewiesen?",
+    "rejectText_one": "Die Bank hat den Einzug zum {{day}} ({{count}} Lastschrift, {{total}}) nicht ausgeführt? Dann entsteht keine Zahlung, und die Posten sind wieder offen für den nächsten Einzug. Das lässt sich nicht rückgängig machen.",
+    "rejectText_other": "Die Bank hat den Einzug zum {{day}} ({{count}} Lastschriften, {{total}}) nicht ausgeführt? Dann entsteht keine Zahlung, und die Posten sind wieder offen für den nächsten Einzug. Das lässt sich nicht rückgängig machen.",
+    "rejectChecked": "Kontoauszug geprüft: nichts abgebucht",
+    "rejectConfirm": "Zurückweisen",
+    "rejectDone": "Der Einzug ist als zurückgewiesen vermerkt; die Posten sind wieder offen.",
+    "rejectedHint": "Die Bank hat diesen Einzug zurückgewiesen. Die Posten sind wieder offen und kommen in den nächsten Einzug.",
+    "closeLocked": "Buchen und Zurückweisen ruhen, bis die Wiederherstellung im Banner oben bestätigt ist."
   }
 }

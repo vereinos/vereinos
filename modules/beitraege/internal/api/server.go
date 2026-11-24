@@ -39,6 +39,7 @@ const MaxBody = 64 << 10
 type Store interface {
 	historyStore
 	collectionStore
+	prenoticeStore
 	Ping(ctx context.Context) error
 	Settings(ctx context.Context) (store.Settings, error)
 	PutSettings(ctx context.Context, in store.Settings) error
@@ -183,8 +184,9 @@ type route struct {
 // setup wizard (reading its state too) need beitraege.einrichten; writing
 // mandates, showing an IBAN, the pages to print and collections with
 // their files and states need beitraege.einziehen, except reading
-// collections (beitraege.lesen); returns of collection items need
-// beitraege.einziehen. The preview of a charge run writes
+// collections and the report for the auditors (beitraege.lesen); the
+// list of pre-notifications writes prenotices and needs
+// beitraege.einziehen, as do returns of collection items. The preview of a charge run writes
 // nothing but reads every membership from the core and is the first step
 // of the run, so it needs beitraege.verwalten.
 func (s *server) routes() []route {
@@ -242,6 +244,9 @@ func (s *server) routes() []route {
 		{"POST /api/collections/{id}/state", RightCollect, s.collectionState},
 		{"POST /api/collections/restore-ack", RightCollect, s.restoreAck},
 		{"POST /api/collection-items/{id}/return", RightCollect, s.returnItem},
+		{"POST /api/prenotices/list", RightCollect, s.prenoticeList},
+		{"GET /api/audit-report", RightRead, s.auditReport},
+		{"GET /api/audit-report/csv", RightRead, s.auditReportCSV},
 	}
 }
 

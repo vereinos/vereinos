@@ -10,6 +10,11 @@ const CHANGING = /anlegen|ändern|löschen|entfernen|bearbeiten|zuordnen|sollste
 const PAGES = ['/', '/rates', '/reductions', '/payers'];
 const ALL_PAGES = [...PAGES, '/mandates', '/mandate?id=mandate-1', '/collections', '/collections/new', '/collection?id=coll-1'];
 
+/** A second run, submitted to the bank: the steps of booking and rejecting. */
+function addSubmitted(server: FakeServer) {
+  server.collections.push({ ...structuredClone(server.collections[0]!), id: 'coll-2', state: 'SUBMITTED', file_sha256_prefix: '5e884898da28' });
+}
+
 describe('rights', () => {
   for (const wide of [false, true]) {
     it(`with beitraege.lesen alone no page offers a change (${wide ? 'tables' : 'cards'})`, async () => {
@@ -54,12 +59,13 @@ describe('rights', () => {
   });
 
   // Every control of the direct debit that writes, shows a full IBAN or prints.
-  const COLLECTING = /anlegen|ändern|widerrufen|anzeigen|drucken|auskunft|herunterladen|eingereicht|verwerfen|bestätigen|neuer einzug/i;
+  const COLLECTING = /anlegen|ändern|widerrufen|anzeigen|drucken|auskunft|herunterladen|eingereicht|verwerfen|bestätigen|neuer einzug|vermerken|zurückgewiesen/i;
   const COLLECT_PAGES: [string, string][] = [
     ['/mandates?status=all', 'TSV-0'],
     ['/mandate?id=mandate-1', 'Vorabankündigungen'],
     ['/collections', '26.11.2026'],
     ['/collection?id=coll-1', '9f86d081884c'],
+    ['/collection?id=coll-2', '5e884898da28'],
   ];
 
   for (const wide of [false, true]) {
@@ -68,6 +74,7 @@ describe('rights', () => {
       const server = new FakeServer();
       server.rights = [RIGHT_READ, RIGHT_MANAGE];
       fillCollect(server);
+      addSubmitted(server);
       server.settings.restore = { restored_at: '2026-11-20T03:00:00Z', acknowledged_at: null, locked: true };
       for (const [path, shown] of COLLECT_PAGES) {
         const app = await renderApp({ path });
@@ -96,12 +103,14 @@ describe('rights', () => {
     const server = new FakeServer();
     server.rights = [RIGHT_READ, RIGHT_COLLECT];
     fillCollect(server);
+    addSubmitted(server);
     server.settings.restore = { restored_at: '2026-11-20T03:00:00Z', acknowledged_at: null, locked: true };
     const want: Record<string, string[]> = {
       '/mandates': ['Mandat anlegen'],
       '/mandate?id=mandate-1': ['IBAN anzeigen', 'Ändern', 'Zahler ändern', 'Widerrufen', 'Formular drucken', 'Auskunft für Kontoinhaber'],
       '/collections': ['Neuer Einzug', 'Bestätigen'],
       '/collection?id=coll-1': ['Datei herunterladen', 'Bei der Bank eingereicht', 'Verwerfen', 'Bestätigen'],
+      '/collection?id=coll-2': ['Als gebucht vermerken', 'Von der Bank zurückgewiesen', 'Bestätigen'],
     };
     for (const [path, names] of Object.entries(want)) {
       const app = await renderApp({ path });

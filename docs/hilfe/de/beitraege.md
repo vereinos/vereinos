@@ -1,6 +1,6 @@
 # Beiträge
 
-Mit dem Modul Beiträge führt die Kasse die Mitgliedsbeiträge des Vereins: welche Beiträge gelten, wer eine Ermäßigung hat, wer für wen zahlt und was jedes Mitglied je Zeitraum schuldet. Ansehen darf, wer das Recht **Beiträge und Auswertungen ansehen** hat; ändern und die Sollstellung anlegen nur mit **Beitragssätze, Ermäßigungen und Zahler pflegen**. Die Beiträge brauchen Netz.
+Mit dem Modul Beiträge führt die Kasse die Mitgliedsbeiträge des Vereins: welche Beiträge gelten, wer eine Ermäßigung hat, wer für wen zahlt und was jedes Mitglied je Zeitraum schuldet. Ansehen darf, wer das Recht **Beiträge und Auswertungen ansehen** hat; ändern und die Sollstellung anlegen nur mit **Beitragssätze, Ermäßigungen und Zahler pflegen**. Die Beiträge brauchen Netz. Mandate und Einzug per Lastschrift erklärt die Seite [Lastschrift: Mandate und Einzug](/hilfe/beitraege-einzug).
 
 ## Einrichtung {#einrichtung}
 
@@ -39,9 +39,7 @@ Hat jemand anderes den Posten inzwischen storniert oder korrigiert, sagt das der
 
 ## Guthaben {#guthaben}
 
-Ist mehr gezahlt als geschuldet, zum Beispiel nach einem Storno, ist der Saldo negativ: ein **Guthaben**. **Verrechnen** bucht Guthaben auf einen offenen Posten desselben Mitglieds, etwa auf den Beitrag des nächsten Jahres; der Betrag ist mit dem kleineren Wert aus Guthaben und offenem Betrag vorausgefüllt, und die Verrechnung trägt immer das Datum von heute. **Erstatten** zahlt Guthaben aus, höchstens so viel, wie da ist, mit dem Tag der Auszahlung (vom 01.01.2000 bis ein Jahr nach heute).
-
-Ist alles storniert, bucht das Modul das Guthaben an der neuesten Fassung, die kein Storno ist. Auch Verrechnung und Erstattung lassen sich danach nicht ändern.
+Ist mehr gezahlt als geschuldet, zum Beispiel nach einem Storno, ist der Saldo negativ: ein **Guthaben**. **Verrechnen** bucht Guthaben auf einen offenen Posten desselben Mitglieds, etwa auf den Beitrag des nächsten Jahres; der Betrag ist mit dem kleineren Wert aus Guthaben und offenem Betrag vorausgefüllt, und die Verrechnung trägt immer das Datum von heute. **Erstatten** zahlt Guthaben aus, höchstens so viel, wie da ist, mit dem Tag der Auszahlung (vom 01.01.2000 bis ein Jahr nach heute). Ist alles storniert, bucht das Modul das Guthaben an der neuesten Fassung, die kein Storno ist. Auch Verrechnung und Erstattung lassen sich danach nicht ändern.
 
 ## Beitragssätze {#saetze}
 
@@ -58,28 +56,3 @@ Mit **Ermäßigung zuordnen** suchst du das Mitglied nach Namen oder Nummer und 
 ## Zahler {#zahler}
 
 Unter **Zahler** steht für jedes Mitglied, wer seinen Beitrag zahlt und wie: per **Überweisung** oder **Lastschrift**. Mit **Ändern** wählst du „zahlt selbst“ oder ein anderes Mitglied, zum Beispiel ein Elternteil für die Kinder. Ketten gibt es nicht: Wer für andere zahlt, hat selbst keinen Zahler. **Eintrag entfernen** löscht die Zeile; die Vorschau der Sollstellung weist dann auf das Mitglied ohne Zahler hin.
-
-## Mandate {#mandate}
-
-Für eine Lastschrift braucht der Verein ein unterschriebenes **SEPA-Mandat** des Kontoinhabers. Unter **Mandate** im Menü siehst du alle aktiven Mandate (mit **Zeigen** auch die beendeten): Referenz, Kontoinhaber, die IBAN nur verdeckt, Status, Tag der Unterschrift, wie lange es ohne Einzug gültig bleibt (36 Monate nach dem letzten Einzug) und für wie viele Mitglieder es zahlt. Ansehen darf, wer Beiträge ansehen darf; anlegen, ändern, drucken und die volle IBAN sehen nur mit **Lastschriften und Mandate bearbeiten**.
-
-**Mandat anlegen:** Wähle, ob der Kontoinhaber ein Mitglied ist oder nicht (etwa ein Elternteil), trage seinen Namen ein, wie er auf dem Konto steht (höchstens 70 Zeichen), die **IBAN** (Leerzeichen sind egal, die Seite prüft die Prüfziffer), den Tag der **Unterschrift** (nicht in der Zukunft) und die 1 bis 20 Mitglieder, für die das Mandat zahlt. Steht die IBAN schon bei einem anderen Mandat, nennt die Seite dessen Referenz; nur mit **Trotzdem anlegen** entsteht ein zweites. Ohne **Kürzel der Mandatsreferenz** (siehe [Einrichtung](#einrichtung)) lässt sich kein Mandat anlegen.
-
-Auf der Seite des Mandats stehen die Zahler mit Namen und die **Vorabankündigungen**. **Ändern**, **Zahler ändern** und **Widerrufen** fragen vorher mit einer Zusammenfassung nach.
-
-- **Formular drucken** öffnet das Mandatsformular mit der Ankündigung der Fälligkeiten in einem neuen Fenster, **Auskunft für Kontoinhaber** zeigt, was das Modul über den Kontoinhaber speichert; beides auf Deutsch oder Englisch und mit voller IBAN. Erlaube dafür Pop-ups für die Seite. Ohne eingetragenen Gläubiger gibt es kein Formular; die Seite verlinkt dann den Schritt der Einrichtung.
-- **IBAN anzeigen** zeigt die volle IBAN erst nach einer Rückfrage, nur im Dialog, und jeder Abruf wird mit deinem Konto protokolliert.
-- **Ändern** nimmt einen neuen Namen oder eine neue IBAN; die Bank erfährt die Änderung mit dem nächsten Einzug.
-- **Zahler ändern** legt fest, für wen das Mandat zahlt; ohne Mitglied endet es.
-- **Widerrufen** trägt den Tag ein, an dem der Kontoinhaber widerrufen hat (zwischen Unterschrift und heute). Ein beendetes Mandat lässt sich nicht wieder aufnehmen.
-
-## Einzug {#einzug}
-
-Unter **Einzug** stehen die Lastschrift-Läufe mit Ausführungstag, Zustand, Zahl der Lastschriften, Summe und dem verdeckten Vereinskonto. **Neuer Einzug** geht wie die Sollstellung in zwei Schritten:
-
-1. **Vorschau:** Vorgegeben ist der früheste mögliche Ausführungstag (Vorlauf aus der Einrichtung, nur Bankarbeitstage); einen späteren Tag bis ein Jahr nach heute kannst du wählen. Die Vorschau nennt Zahl und Summe, das Vereinskonto, die Lastschriften je Mandat und die übersprungenen Posten mit Namen und Grund: kein Zahler, Lastschrift ohne Mandat, Mandat beendet oder abgelaufen, schon in einem anderen Einzug, durch Guthaben gedeckt oder der Einzug ist voll.
-2. **Einzug anlegen …** fragt noch einmal nach („Einzug zum 01.12.2026 anlegen: 12 Lastschriften, 1.440,00 €“). Danach stecken die Posten im Einzug und lassen sich nicht stornieren oder korrigieren, bis der Einzug verworfen ist.
-
-Haben sich die Angaben zum Gläubiger seit dem letzten Einzug geändert, zeigt die Vorschau das neue Konto; setze erst nach der Prüfung das Häkchen **Gläubiger-Änderung geprüft**. Auf der Seite des Einzugs lädst du mit **Datei herunterladen** die Datei für die Bank (`lastschrift-<Tag>.xml`, mit vollen IBANs, der Abruf wird protokolliert). Lade sie im Online-Banking hoch und lösche sie danach. Neben dem Einzug steht der Anfang der **Prüfsumme**: Vergleiche sie mit der Upload-Bestätigung deiner Bank. Dann vermerkst du **Bei der Bank eingereicht**; danach gibt es keine Datei mehr. **Verwerfen** gibt die Posten wieder frei, eine heruntergeladene Datei darfst du dann nicht mehr hochladen. Meldet die Seite, dass sich die Datei geändert hat (ein Mandat oder der Gläubiger wurde geändert), verwirf den Einzug und lege einen neuen an.
-
-**Nach einer Wiederherstellung** aus einem Backup ruhen Einzüge: Ein Banner nennt den Stand der Daten. Prüfe auf dem Kontoauszug, welche Lastschriften seitdem gelaufen sind, und bestätige das mit dem Häkchen; erst dann gehen neue Einzüge, Dateien und Vermerke wieder.

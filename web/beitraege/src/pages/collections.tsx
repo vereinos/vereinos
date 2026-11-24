@@ -40,7 +40,7 @@ export function CollectionsPage() {
       <PageHeader
         title={t('collections.title')}
         subtitle={t('collections.intro')}
-        help="/hilfe/beitraege#einzug"
+        help="/hilfe/beitraege-einzug#einzug"
         actions={
           may.collect && (
             <Button asChild>

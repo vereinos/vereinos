@@ -61,6 +61,28 @@ describe('mandates list', () => {
     });
   }
 
+  it('shows the day of signature in the table only from 1024 px, in the cards always', async () => {
+    setWide(true);
+    collector();
+    let app = await renderApp({ path: '/mandates' });
+    await until(() => app.text().includes('TSV-1'));
+    const head = [...app.container.querySelectorAll('th')].find((e) => e.textContent === 'Unterschrieben')!;
+    expect(head.className.split(' ')).toEqual(expect.arrayContaining(['hidden', 'lg:table-cell']));
+    const column = [...head.parentElement!.children].indexOf(head);
+    const cell = app.container.querySelector('tbody tr')!.children[column]!;
+    expect(cell.textContent).toBe('01.10.2026');
+    expect(cell.className.split(' ')).toEqual(expect.arrayContaining(['hidden', 'lg:table-cell']));
+    expect([...app.container.querySelectorAll('th, td')].filter((e) => e.className.includes('hidden'))).toHaveLength(2);
+
+    setWide(false);
+    app = await renderApp({ path: '/mandates' });
+    await until(() => app.container.querySelector('dl') !== null);
+    const term = [...app.container.querySelectorAll('dt')].find((e) => e.textContent === 'Unterschrieben')!;
+    expect(term).toBeDefined();
+    expect(term.className).not.toContain('hidden');
+    expect(term.nextElementSibling!.className).not.toContain('hidden');
+  });
+
   it('says that the prefix is missing, with the way to step 4 of the wizard', async () => {
     const server = collector();
     server.rights.push(RIGHT_SETUP);
@@ -68,6 +90,17 @@ describe('mandates list', () => {
     const app = await renderApp({ path: '/mandates' });
     await until(() => app.text().includes('Kürzel der Mandatsreferenz'));
     expect(app.container.querySelector('a[href="/einrichten?step=4"]')?.textContent).toBe('Kürzel festlegen');
+    expect(app.container.querySelector('a[href$="/hilfe/beitraege#einrichtung"]')).toBeNull();
+  });
+
+  it('without beitraege.einrichten names the role and links the help on the setup instead of the wizard', async () => {
+    const server = collector();
+    server.settings.mandate_prefix = null;
+    const app = await renderApp({ path: '/mandates' });
+    await until(() => app.text().includes('Kürzel der Mandatsreferenz'));
+    await until(() => app.container.querySelector('a[href="https://verein.example/hilfe/beitraege#einrichtung"]') !== null);
+    expect(plain(app.text())).toContain('Bitte jemanden mit dem Recht „Beiträge einrichten“, das nachzuholen, meist die Kassenwartin oder den Kassenwart.');
+    expect(app.container.querySelector('a[href^="/einrichten"]')).toBeNull();
   });
 });
 
@@ -348,7 +381,10 @@ describe('pages to print', () => {
     await click(button(app.container, 'Formular drucken'));
     await until(() => app.text().includes('Angaben zum Gläubiger'));
     expect(app.text()).toContain('Bitte jemanden mit dem Recht „Beiträge einrichten“');
+    expect(app.text()).toContain('meist die Kassenwartin oder den Kassenwart');
     expect(app.container.querySelector('a[href^="/einrichten"]')).toBeNull();
+    const status = app.container.querySelector('[role="status"]')!;
+    expect(status.querySelector('a[href="https://verein.example/hilfe/beitraege#einrichtung"]')?.getAttribute('target')).toBe('_blank');
   });
 
   it('says so when the browser blocks the window, and asks the server nothing', async () => {

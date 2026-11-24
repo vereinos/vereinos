@@ -86,6 +86,9 @@ type CollectionPreview struct {
 	// Recollect are the returned items the collection may take again,
 	// by returned_on and reference.
 	Recollect []RecollectItem `json:"recollect"`
+	// PrenoticeWarnings are the mandates of Items without a fitting
+	// pre-notification; they block nothing.
+	PrenoticeWarnings []PrenoticeWarning `json:"prenotice_warnings"`
 }
 
 // PreviewItem is the transaction of one mandate.
@@ -496,6 +499,9 @@ func (s *Store) PreviewCollection(ctx context.Context, date string, recollect ..
 		return CollectionPreview{}, err
 	}
 	out.RestoreLocked = s.readMarker().locked(ack)
+	if out.PrenoticeWarnings, err = s.prenoticeWarnings(ctx, s.db, sel, d); err != nil {
+		return CollectionPreview{}, err
+	}
 	return out, nil
 }
 
