@@ -1,9 +1,11 @@
-// Package printout renders the donation receipt to print (Bestätigung
-// über Geldzuwendungen, official form of BMF 07.11.2013), always in
-// German. The page has one inline style allowed by its hash, no script
-// and no form; every value is escaped by html/template. The browser makes
-// the PDF. The stored copy is the page without footer; Footer completes
-// it when it is served.
+// Package printout renders the pages to print, always in German: the
+// donation receipt (Bestätigung über Geldzuwendungen) and the collective
+// receipt (Sammelbestätigung) after the official forms of BMF 07.11.2013,
+// the simplified proof (§ 50 Abs. 4 EStDV), several receipts on one page
+// and the list of numbers. A page has inline styles allowed by their
+// hashes, no script and no form; every value is escaped by html/template.
+// The browser makes the PDF. The stored copy is the page without footer;
+// Footer completes it when it is served.
 package printout
 
 import (
@@ -26,14 +28,24 @@ import (
 //go:embed receipt.css
 var css string
 
-// StyleSource is the CSP source of the one inline style, 'sha256-…'.
-var StyleSource = func() string {
-	sum := sha256.Sum256([]byte(css))
-	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
-}()
+// sheetsCSS is the second style of the pages of S2b: page breaks before
+// the annex and between receipts printed together.
+//
+//go:embed sheets.css
+var sheetsCSS string
 
-// CSP is the Content-Security-Policy of the pages.
-var CSP = "default-src 'none'; style-src " + StyleSource
+// styleSource is the CSP source of an inline style, 'sha256-…'.
+func styleSource(style string) string {
+	sum := sha256.Sum256([]byte(style))
+	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+}
+
+// StyleSource is the CSP source of the style of every page.
+var StyleSource = styleSource(css)
+
+// CSP is the Content-Security-Policy of the pages: their two styles and
+// nothing else.
+var CSP = "default-src 'none'; style-src " + StyleSource + " " + styleSource(sheetsCSS)
 
 // FooterKind is the line under a page.
 type FooterKind int
@@ -43,29 +55,39 @@ const (
 	Original FooterKind = iota
 	// Preview: no number, no receipt.
 	Preview
-	// Duplicate: a second copy of an issued receipt (S2b).
+	// Duplicate: a second copy of an issued receipt or proof.
 	Duplicate
 )
 
 // prefixLen is how much of html_sha256 the footer shows.
 const prefixLen = 12
 
-// Footer is the end of a page: the line with number and the first 12
-// characters of sha256 (or the note of a preview) and the closing tags.
+// Footer is the end of a page: FooterLine and the closing tags.
 func Footer(number, sha256 string, kind FooterKind) []byte {
+	return append(FooterLine(number, sha256, kind), "</body>\n</html>\n"...)
+}
+
+// FooterLine is the line under a page with number and the first 12
+// characters of sha256, or the note of a preview. A simplified proof has
+// no number: number "" leaves it out.
+func FooterLine(number, sha256 string, kind FooterKind) []byte {
 	if len(sha256) > prefixLen {
 		sha256 = sha256[:prefixLen]
 	}
-	var line string
+	parts := []string{}
 	switch kind {
 	case Preview:
-		line = "Vorschau – keine Zuwendungsbestätigung"
+		parts = append(parts, "Vorschau – keine Zuwendungsbestätigung")
 	case Duplicate:
-		line = "Zweitschrift · Nr. " + number + " · Prüfwert " + sha256
-	default:
-		line = "Nr. " + number + " · Prüfwert " + sha256
+		parts = append(parts, "Zweitschrift")
 	}
-	return []byte("<footer><p>" + html.EscapeString(line) + "</p></footer>\n</body>\n</html>\n")
+	if kind != Preview {
+		if number != "" {
+			parts = append(parts, "Nr. "+number)
+		}
+		parts = append(parts, "Prüfwert "+sha256)
+	}
+	return []byte("<footer><p>" + html.EscapeString(strings.Join(parts, " · ")) + "</p></footer>\n")
 }
 
 // receiptPage is what the template shows; every field is plain text.
@@ -81,6 +103,8 @@ type receiptPage struct {
 	Purposes                           string
 	FeeClause                          bool
 	Place, Date, Signer                string
+	Nonce                              string
+	ReplacesNumber, ReplacesDay        string
 }
 
 // MoneyReceipt renders the receipt of a single money donation, without
@@ -90,39 +114,46 @@ func MoneyReceipt(n store.Numbered) ([]byte, error) {
 	if d.Kind != store.SingleMoney || len(d.Donations) != 1 {
 		return nil, errors.New("printout: not a single money donation")
 	}
-	if n.ReplacesNumber != "" {
-		return nil, errors.New("printout: replacement receipts come with S2b")
+	p, err := page(n)
+	if err != nil {
+		return nil, err
 	}
+	if p.Day, err = day(d.Donations[0].ReceivedOn); err != nil {
+		return nil, err
+	}
+	return execute(receiptTemplate, p)
+}
+
+// page fills what every receipt shows from n.
+func page(n store.Numbered) (receiptPage, error) {
+	d := n.Draft
 	st := d.Settings
 	if st.ClubName == nil || st.ClubAddress == nil || st.TaxNumber == nil || st.FeeClause == nil {
-		return nil, errors.New("printout: settings incomplete")
+		return receiptPage{}, errors.New("printout: settings incomplete")
 	}
 	e := d.Exemption
 	free := e.Kind == exemption.Freistellung || e.Kind == exemption.AnlageKSt
 	if free && e.PeriodTo == nil {
-		return nil, errors.New("printout: exemption without period_to")
+		return receiptPage{}, errors.New("printout: exemption without period_to")
 	}
 	amount, err := words.Euro(d.TotalCents)
 	if err != nil {
-		return nil, fmt.Errorf("printout: %w", err)
-	}
-	received, err := day(d.Donations[0].ReceivedOn)
-	if err != nil {
-		return nil, err
+		return receiptPage{}, fmt.Errorf("printout: %w", err)
 	}
 	noticeDay, err := day(e.IssuedOn)
 	if err != nil {
-		return nil, err
+		return receiptPage{}, err
 	}
 	a := n.Recipient.Address
 	p := receiptPage{
 		ClubName: *st.ClubName, ClubStreet: st.ClubAddress.Street, ClubPostcode: st.ClubAddress.Postcode, ClubCity: st.ClubAddress.City,
 		Name: n.Recipient.Name, Street: a.Street, Postcode: a.Postcode, City: a.City,
-		Amount: Money(d.TotalCents), Words: amount, Day: received,
+		Amount: Money(d.TotalCents), Words: amount,
 		Freistellung: free, Office: e.Office, TaxNumber: *st.TaxNumber, NoticeDay: noticeDay,
 		Purposes:  join(e.Purposes),
 		FeeClause: *st.FeeClause,
 		Place:     st.ClubAddress.City, Date: n.IssuedOn.Format("02.01.2006"),
+		Nonce: n.Nonce,
 	}
 	if a.Country != nil && *a.Country != "DE" {
 		p.Country = *a.Country
@@ -133,8 +164,19 @@ func MoneyReceipt(n store.Numbered) ([]byte, error) {
 	if st.SignerName != nil {
 		p.Signer = *st.SignerName
 	}
+	if n.ReplacesNumber != "" {
+		if p.ReplacesDay, err = day(n.ReplacesIssuedOn); err != nil {
+			return receiptPage{}, err
+		}
+		p.ReplacesNumber = n.ReplacesNumber
+	}
+	return p, nil
+}
+
+// execute runs t on data.
+func execute(t *template.Template, data any) ([]byte, error) {
 	var buf bytes.Buffer
-	if err := receiptTemplate.Execute(&buf, p); err != nil {
+	if err := t.Execute(&buf, data); err != nil {
 		return nil, fmt.Errorf("printout: %w", err)
 	}
 	return buf.Bytes(), nil
@@ -183,7 +225,8 @@ var receiptTemplate = template.Must(template.New("receipt").Parse(`<!doctype htm
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<title>Bestätigung über Geldzuwendungen</title>
+{{if .Nonce}}<meta name="vos-nonce" content="{{.Nonce}}">
+{{end}}<title>Bestätigung über Geldzuwendungen</title>
 <style>` + css + `</style>
 </head>
 <body>
@@ -210,5 +253,6 @@ var receiptTemplate = template.Must(template.New("receipt").Parse(`<!doctype htm
 {{if .Signer}}<p>{{.Signer}}</p>
 {{end}}</div>
 <p class="notice">Hinweis: Wer vorsätzlich oder grob fahrlässig eine unrichtige Zuwendungsbestätigung erstellt oder veranlasst, dass Zuwendungen nicht zu den in der Zuwendungsbestätigung angegebenen steuerbegünstigten Zwecken verwendet werden, haftet für die entgangene Steuer (§ 10b Abs. 4 EStG, § 9 Abs. 3 KStG, § 9 Nr. 5 GewStG). Diese Bestätigung wird nicht als Nachweis für die steuerliche Berücksichtigung der Zuwendung anerkannt, wenn das Datum des Freistellungsbescheides länger als 5 Jahre bzw. das Datum der Feststellung der Einhaltung der satzungsmäßigen Voraussetzungen nach § 60a Abs. 1 AO länger als 3 Jahre seit Ausstellung des Bescheides zurückliegt (§ 63 Abs. 5 AO).</p>
-</main>
+{{if .ReplacesNumber}}<p class="notice">Diese Bestätigung ersetzt die Bestätigung Nr. {{.ReplacesNumber}} vom {{.ReplacesDay}}, die hiermit ungültig ist.</p>
+{{end}}</main>
 `))

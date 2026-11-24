@@ -162,15 +162,15 @@ func TestMoneyReceiptEscapes(t *testing.T) {
 
 func TestMoneyReceiptRefuses(t *testing.T) {
 	for name, change := range map[string]func(*store.Numbered){
-		"collective":     func(n *store.Numbered) { n.Draft.Kind = store.Collective },
-		"two donations":  func(n *store.Numbered) { n.Draft.Donations = append(n.Draft.Donations, n.Draft.Donations[0]) },
-		"replacement":    func(n *store.Numbered) { n.ReplacesNumber = "2026-0001" },
-		"no tax number":  func(n *store.Numbered) { n.Draft.Settings.TaxNumber = nil },
-		"no fee answer":  func(n *store.Numbered) { n.Draft.Settings.FeeClause = nil },
-		"no period":      func(n *store.Numbered) { n.Draft.Exemption.PeriodTo = nil },
-		"no amount":      func(n *store.Numbered) { n.Draft.TotalCents = 0 },
-		"bad day":        func(n *store.Numbered) { n.Draft.Donations[0].ReceivedOn = "05.03.2026" },
-		"bad notice day": func(n *store.Numbered) { n.Draft.Exemption.IssuedOn = "" },
+		"collective":      func(n *store.Numbered) { n.Draft.Kind = store.Collective },
+		"two donations":   func(n *store.Numbered) { n.Draft.Donations = append(n.Draft.Donations, n.Draft.Donations[0]) },
+		"replaced no day": func(n *store.Numbered) { n.ReplacesNumber = "2026-0001" },
+		"no tax number":   func(n *store.Numbered) { n.Draft.Settings.TaxNumber = nil },
+		"no fee answer":   func(n *store.Numbered) { n.Draft.Settings.FeeClause = nil },
+		"no period":       func(n *store.Numbered) { n.Draft.Exemption.PeriodTo = nil },
+		"no amount":       func(n *store.Numbered) { n.Draft.TotalCents = 0 },
+		"bad day":         func(n *store.Numbered) { n.Draft.Donations[0].ReceivedOn = "05.03.2026" },
+		"bad notice day":  func(n *store.Numbered) { n.Draft.Exemption.IssuedOn = "" },
 	} {
 		n := numbered(exemption.Freistellung, true, "Hilde")
 		change(&n)
@@ -234,7 +234,7 @@ func TestCSP(t *testing.T) {
 		t.Fatalf("%d styles", len(m))
 	}
 	sum := sha256.Sum256(m[0][1])
-	if CSP != "default-src 'none'; style-src 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'" {
+	if !strings.HasPrefix(CSP, "default-src 'none'; style-src 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"' ") {
 		t.Fatalf("CSP %s", CSP)
 	}
 	if bytes.Contains(page, []byte("<script")) || bytes.Contains(page, []byte("<form")) || bytes.Contains(page, []byte(" style=")) {

@@ -135,7 +135,7 @@ func TestMember(t *testing.T) {
 	if err := vosconform.Validate(vosconform.Export, w.Body.Bytes()); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(w.Body.String(), `"subject_kind":"member","data":{"donor":null,"donations":[],"receipts":[]}`) {
+	if !strings.Contains(w.Body.String(), `"subject_kind":"member","data":{"donor":null,"donations":[],"receipts":[],"simple_proofs":[]}`) {
 		t.Fatalf("export %s", w.Body.String())
 	}
 	w = e.vosCall("POST", "/vos/erase?subject=sub-kasse&subject_kind=member")

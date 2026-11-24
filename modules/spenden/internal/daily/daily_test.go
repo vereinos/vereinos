@@ -230,8 +230,8 @@ func TestPurgeImports(t *testing.T) {
 }
 
 // TestPurgeReceipts: after its period the run deletes a receipt with its
-// item before the donation and the donor, without a trigger stopping it
-// (S2a, AK 10).
+// item and print and a simplified proof before the donations and the
+// donor, without a trigger stopping it (S2a AK 10, S2b AK 12).
 func TestPurgeReceipts(t *testing.T) {
 	ctx := context.Background()
 	e := &env{t: t}
@@ -259,16 +259,20 @@ func TestPurgeReceipts(t *testing.T) {
 		Purposes: []string{"des Sports"}}, "sub-k"); err != nil {
 		t.Fatal(err)
 	}
-	added, err := st.AddDonations(ctx, []store.NewDonation{{Donor: store.DonorInput{Member: "memberA" + strings.Repeat("_", 36)},
-		ReceivedOn: time.Date(2015, 6, 30, 0, 0, 0, 0, time.UTC), AmountCents: 100, Method: "CASH", Consideration: &no,
-		MemberObligation: &no, Source: store.SourceManual}}, "sub-k")
+	gift := store.NewDonation{Donor: store.DonorInput{Member: "memberA" + strings.Repeat("_", 36)},
+		ReceivedOn: time.Date(2015, 6, 30, 0, 0, 0, 0, time.UTC), AmountCents: 100, Method: "TRANSFER", Consideration: &no,
+		MemberObligation: &no, Source: store.SourceManual}
+	added, err := st.AddDonations(ctx, []store.NewDonation{gift, gift}, "sub-k")
 	if err != nil {
 		t.Fatal(err)
 	}
 	r, _, err := st.IssueReceipt(ctx, store.IssueInput{Kind: store.SingleMoney, DonationIDs: []string{added[0].ID},
 		Recipient: store.Recipient{Name: "Hilde", Address: store.Address{Street: "Weg 1", Postcode: "09111", City: "Chemnitz"}},
-		Source:    store.AddressManual}, func(store.Numbered) ([]byte, error) { return []byte("<p>x</p>"), nil }, "sub-k")
+		Source:    store.AddressManual, Printed: true}, func(store.Numbered) ([]byte, error) { return []byte("<p>x</p>"), nil }, "sub-k")
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.IssueProof(ctx, added[1].ID, "Hilde", func(store.ProofPage) ([]byte, error) { return []byte("<p>y</p>"), nil }, "sub-k"); err != nil {
 		t.Fatal(err)
 	}
 	e.setNow("2025-12-31")
@@ -279,7 +283,8 @@ func TestPurgeReceipts(t *testing.T) {
 	e.setNow("2026-01-01")
 	Run(ctx, st, nil, e.log)
 	logs := e.logs.String()
-	for _, want := range []string{`"msg":"spenden: receipts purged","receipts":1,"number_floors":0`, `"msg":"spenden: donations purged","donations":1,"donors":1`} {
+	for _, want := range []string{`"msg":"spenden: receipts purged","receipts":1,"number_floors":0`,
+		`"msg":"spenden: simplified proofs purged","simple_proofs":1`, `"msg":"spenden: donations purged","donations":2,"donors":1`} {
 		if !strings.Contains(logs, want) {
 			t.Errorf("log lacks %s:\n%s", want, logs)
 		}

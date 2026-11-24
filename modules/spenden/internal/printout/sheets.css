@@ -1,0 +1,4 @@
+h2 { font-size: 1.1rem; margin: 1rem 0 0.25rem; }
+.annex, .sheet + .sheet { break-before: page; }
+.sheet + .sheet { margin-top: 2rem; }
+td.total { font-weight: bold; }

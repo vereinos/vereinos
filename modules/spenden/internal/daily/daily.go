@@ -1,7 +1,8 @@
 // Package daily is the daily run of the module: at the start and every
 // Every after it checks the notices of the tax office and notifies the
 // role settings.notify_role once per state and last valid day, deletes
-// receipts (with their items and number floors), donations and donors
+// receipts (with their items, prints and number floors), simplified
+// proofs, donations and donors
 // past their period and the imports no donation names any longer, and
 // purges the audit log. The log gets counts and
 // status codes only.
@@ -31,6 +32,7 @@ type Store interface {
 	SetNoticeKey(ctx context.Context, key string) error
 	PurgeAudit(ctx context.Context) (int, error)
 	PurgeReceipts(ctx context.Context) (receipts, floors int, err error)
+	PurgeSimpleProofs(ctx context.Context) (int, error)
 	PurgeDonations(ctx context.Context) (donations, donors int, err error)
 	PurgeImports(ctx context.Context) (int, error)
 }
@@ -58,13 +60,20 @@ func Run(ctx context.Context, st Store, n Notifier, log *slog.Logger) {
 	if err := checkExemption(ctx, st, n, log); err != nil && ctx.Err() == nil {
 		log.Error("spenden: checking the exemption notices failed", "err", err)
 	}
-	// Receipts first: their items name the donations.
+	// Receipts and proofs first: they name the donations.
 	receipts, floors, err := st.PurgeReceipts(ctx)
 	switch {
 	case err != nil && ctx.Err() == nil:
 		log.Error("spenden: purging receipts failed", "err", err)
 	case receipts > 0 || floors > 0:
 		log.Info("spenden: receipts purged", "receipts", receipts, "number_floors", floors)
+	}
+	proofs, err := st.PurgeSimpleProofs(ctx)
+	switch {
+	case err != nil && ctx.Err() == nil:
+		log.Error("spenden: purging simplified proofs failed", "err", err)
+	case proofs > 0:
+		log.Info("spenden: simplified proofs purged", "simple_proofs", proofs)
 	}
 	donations, donors, err := st.PurgeDonations(ctx)
 	switch {

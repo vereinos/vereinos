@@ -1,8 +1,8 @@
 // Package fakecore is a stand-in for the VereinOS core in tests of the
 // module Spenden: an httptest server with its own ES256 keys
 // (sdk/vosauth/vosauthtest) that serves the JWKS, the token endpoint, the
-// role directory, the member register and the notification endpoint, and
-// signs ID and call
+// role directory, the member register, the addresses of members
+// (vos-address.v1) and the notification endpoint, and signs ID and call
 // tokens like the core does. Only tests import it;
 // sdk/vosauth/vosauthtest/guard_test.go keeps it out of every program.
 package fakecore
@@ -13,8 +13,11 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
+	"slices"
 	"strconv"
 	"sync"
 	"testing"
@@ -70,6 +73,20 @@ type Core struct {
 	registerStatus, fetches int
 	// rawNotifications are the bodies as sent.
 	rawNotifications []string
+	// addresses are the addresses of members with status ok; every other
+	// pseudonym is unavailable. addressStatus, if set, is the answer of
+	// the endpoint; addressRequests are the members of each request.
+	addresses       map[string]Address
+	addressStatus   int
+	addressRequests [][]string
+}
+
+// Address is an address of vos-address.v1.
+type Address struct {
+	Street     string  `json:"street"`
+	PostalCode string  `json:"postal_code"`
+	City       string  `json:"city"`
+	Country    *string `json:"country"`
 }
 
 // New starts a fake core for module moduleID whose client secret is
@@ -88,6 +105,7 @@ func New(t testing.TB, issuer, moduleID, secret string) *Core {
 	mux.HandleFunc("GET /api/v1/module/roles", c.rolesHandler)
 	mux.HandleFunc("POST /api/v1/module/notifications", c.notify)
 	mux.HandleFunc("GET /api/v1/module/register", c.register)
+	mux.HandleFunc("POST /api/v1/module/addresses", c.addressesHandler)
 	c.Server = httptest.NewServer(mux)
 	t.Cleanup(c.Server.Close)
 	return c
@@ -127,6 +145,35 @@ func (c *Core) SetRegisterStatus(status int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.registerStatus = status
+}
+
+// SetAddress gives member the address a (status ok); nil makes it
+// unavailable.
+func (c *Core) SetAddress(member string, a *Address) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.addresses == nil {
+		c.addresses = map[string]Address{}
+	}
+	if a == nil {
+		delete(c.addresses, member)
+		return
+	}
+	c.addresses[member] = *a
+}
+
+// SetAddressStatus makes the address endpoint answer status; 0 is normal.
+func (c *Core) SetAddressStatus(status int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.addressStatus = status
+}
+
+// AddressRequests returns the members of every request for addresses.
+func (c *Core) AddressRequests() [][]string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.addressRequests)
 }
 
 // RegisterFetches returns how often the register was asked for.
@@ -294,6 +341,71 @@ func (c *Core) register(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(body)
+}
+
+var pseudonymPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
+
+// addressesHandler answers like the core (vos-address.v1): 1–100 unique
+// pseudonyms, an entry per pseudonym in their order.
+func (c *Core) addressesHandler(w http.ResponseWriter, r *http.Request) {
+	if !c.client(r) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
+		return
+	}
+	var in struct {
+		Members []string `json:"members"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_body"})
+		return
+	}
+	field := ""
+	switch {
+	case len(in.Members) == 0:
+		field = "required"
+	case len(in.Members) > 100:
+		field = "too_many"
+	case len(slices.Compact(slices.Sorted(slices.Values(in.Members)))) != len(in.Members):
+		field = "duplicate"
+	}
+	for _, m := range in.Members {
+		if !pseudonymPattern.MatchString(m) {
+			field = "invalid"
+		}
+	}
+	if field != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid", "fields": map[string]string{"members": field}})
+		return
+	}
+	c.mu.Lock()
+	c.addressRequests = append(c.addressRequests, in.Members)
+	status, known := c.addressStatus, maps.Clone(c.addresses)
+	c.mu.Unlock()
+	if status == http.StatusForbidden {
+		writeJSON(w, status, map[string]any{"error": "forbidden", "rights": []string{"core.register.address"}})
+		return
+	}
+	if status != 0 {
+		writeJSON(w, status, map[string]string{"error": "internal"})
+		return
+	}
+	type entry struct {
+		Member  string   `json:"member"`
+		Status  string   `json:"status"`
+		Address *Address `json:"address"`
+	}
+	entries := make([]entry, 0, len(in.Members))
+	for _, m := range in.Members {
+		e := entry{Member: m, Status: "unavailable"}
+		if a, ok := known[m]; ok {
+			e.Status, e.Address = "ok", &a
+		}
+		entries = append(entries, e)
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"address_enabled": true, "addresses": entries})
 }
 
 func (c *Core) notify(w http.ResponseWriter, r *http.Request) {
