@@ -59,7 +59,7 @@ describe('rights', () => {
   });
 
   // Every control of the direct debit that writes, shows a full IBAN or prints.
-  const COLLECTING = /anlegen|ändern|widerrufen|anzeigen|drucken|auskunft|herunterladen|eingereicht|verwerfen|bestätigen|neuer einzug|vermerken|zurückgewiesen/i;
+  const COLLECTING = /anlegen|ändern|widerrufen|anzeigen|drucken|auskunft|herunterladen|eingereicht|verwerfen|bestätigen|neuer einzug|vermerken|zurückgewiesen|erfassen/i;
   const COLLECT_PAGES: [string, string][] = [
     ['/mandates?status=all', 'TSV-0'],
     ['/mandate?id=mandate-1', 'Vorabankündigungen'],
@@ -115,6 +115,42 @@ describe('rights', () => {
     for (const [path, names] of Object.entries(want)) {
       const app = await renderApp({ path });
       await until(() => names.every((n) => queryButton(app.container, n) !== undefined));
+    }
+  });
+
+  /** A third run, booked, with one item returned and one not. */
+  function addBooked(server: FakeServer) {
+    server.collections.push({
+      ...structuredClone(server.collections[0]!),
+      id: 'coll-3',
+      state: 'BOOKED',
+      booked_cents: 24000,
+      file_sha256_prefix: 'b5a2c96250a6',
+      items: [
+        { id: 'item-3', mandate_reference: 'TSV-1', iban: '••••3000', amount_cents: 12000, returned: { returned_on: '2026-11-30', reason: 'AM04' } },
+        { id: 'item-4', mandate_reference: 'TSV-2', iban: '••••4000', amount_cents: 12000 },
+      ],
+    });
+  }
+
+  it('a return is recorded only with beitraege.einziehen, only at a booked item not returned; beitraege.lesen sees the return', async () => {
+    const server = new FakeServer();
+    server.rights = [RIGHT_READ];
+    fillCollect(server);
+    addBooked(server);
+    addSubmitted(server);
+    const read = await renderApp({ path: '/collection?id=coll-3' });
+    await until(() => read.text().includes('Zurückgebucht am 30.11.2026 (AM04 – Konto nicht gedeckt)'));
+    expect(controls(read.container).filter((c) => /erfassen/i.test(c))).toEqual([]);
+
+    server.rights = [RIGHT_READ, RIGHT_COLLECT];
+    const collect = await renderApp({ path: '/collection?id=coll-3' });
+    await until(() => !!queryButton(collect.container, 'Rücklastschrift erfassen für TSV-2'));
+    expect(queryButton(collect.container, 'Rücklastschrift erfassen für TSV-1')).toBeUndefined();
+    for (const id of ['coll-1', 'coll-2']) {
+      const other = await renderApp({ path: `/collection?id=${id}` });
+      await until(() => other.text().includes('Lastschriften'));
+      expect(controls(other.container).filter((c) => /erfassen/i.test(c)), id).toEqual([]);
     }
   });
 

@@ -10,10 +10,13 @@ const INVALID: Record<string, string> = {
   revoke: 'error.invalidRevoke',
   collectionDate: 'error.invalidCollectionDate',
   statement_checked: 'error.invalidStatementChecked',
+  returned_on: 'error.invalidReturnedOn',
+  fee_cents: 'error.invalidFeeCents',
+  fee_member: 'error.invalidFeeMember',
 };
 
 /** Forms of the direct debit: a refusal names the right beitraege.einziehen. */
-const COLLECT = new Set(['mandate', 'revoke', 'collect', 'collectionDate', 'statement_checked']);
+const COLLECT = new Set(['mandate', 'revoke', 'collect', 'collectionDate', 'statement_checked', 'returned_on', 'fee_cents', 'fee_member']);
 
 /**
  * The i18n key of a failed call: a text of its own for every code the
@@ -62,6 +65,12 @@ export function errorKey(error: unknown, context?: string): string {
     file_changed: 'error.fileChanged',
     restore_unconfirmed: 'error.restoreUnconfirmed',
     not_due: 'error.notDue',
+    collection_not_booked: 'error.collectionNotBooked',
+    already_returned: 'error.alreadyReturned',
+    return_too_late: 'error.returnTooLate',
+    fee_not_confirmed: 'error.feeNotConfirmed',
+    fee_not_allowed: 'error.feeNotAllowed',
+    recollect_invalid: 'error.recollectInvalid',
   };
   if (specific[code]) return specific[code];
   if (error.status === 422) return 'error.unprocessable';

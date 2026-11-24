@@ -95,6 +95,8 @@ export interface OpenItem {
   paid_cents: number;
   balance_cents: number;
   current_charge_id: string | null;
+  /** return_fee for the bank fee of a return; missing in answers of older modules. */
+  kind?: ChargeKind;
 }
 
 export interface OpenItemPage {
@@ -127,6 +129,31 @@ export interface RunResult {
   total_cents: number;
 }
 
+/** The kinds of a charge: a fee, or the bank fee of a return (store.KindReturnFee). */
+export const CHARGE_KINDS = ['fee', 'return_fee'] as const;
+export type ChargeKind = (typeof CHARGE_KINDS)[number];
+
+/** The reason codes of a return (store.returnReasons). */
+export const RETURN_REASONS = ['AM04', 'MS02', 'SL01', 'AC06', 'MD06', 'OTHER', 'MD01', 'AC04'] as const;
+export type ReturnReason = (typeof RETURN_REASONS)[number];
+
+/** What a return means for the item and the mandate: collect again, nothing, or the mandate becomes INVALID. */
+export type ReturnEffect = 'recollect' | 'none' | 'invalid';
+
+export const RETURN_EFFECTS: Record<ReturnReason, ReturnEffect> = {
+  AM04: 'recollect',
+  MS02: 'recollect',
+  SL01: 'recollect',
+  AC06: 'none',
+  MD06: 'none',
+  OTHER: 'none',
+  MD01: 'invalid',
+  AC04: 'invalid',
+};
+
+/** Reasons that allow no bank fee: an unauthorised debit is the club's fault (Prüfpunkt R8). */
+export const NO_FEE_REASONS: readonly string[] = ['MD01'];
+
 /** Methods of a payment by hand (POST /api/payments). */
 export const MANUAL_METHODS = ['TRANSFER', 'CASH', 'OTHER'] as const;
 export type ManualMethod = (typeof MANUAL_METHODS)[number];
@@ -149,6 +176,8 @@ export interface HistoryPayment {
   amount_cents: number;
   paid_on: string;
   method: PaymentMethod;
+  /** The reason code of the bank of a RETURN. */
+  return_reason?: string;
   note: string | null;
   created_at: string;
 }
@@ -168,6 +197,7 @@ export interface HistoryCharge {
   cancels_charge_id: string | null;
   /** A cancellation of this charge exists. */
   cancelled: boolean;
+  kind?: ChargeKind;
   created_at: string;
   payments: HistoryPayment[];
 }
@@ -239,7 +269,8 @@ export interface SetupInfo {
   steps: { settings: boolean; rates: boolean; creditor: boolean; prefix: boolean };
 }
 
-export const MANDATE_STATUSES = ['ACTIVE', 'REVOKED', 'EXPIRED'] as const;
+/** INVALID: ended by a return MD01 or AC04. */
+export const MANDATE_STATUSES = ['ACTIVE', 'REVOKED', 'EXPIRED', 'INVALID'] as const;
 export type MandateStatus = (typeof MANDATE_STATUSES)[number];
 
 /** A SEPA mandate as the API shows it: the IBAN only masked ("DE89 •••• 3000"). */
@@ -293,7 +324,7 @@ export const PRINT_LANGS = ['de', 'en'] as const;
 export type PrintLang = (typeof PRINT_LANGS)[number];
 
 /** Why the preview of a collection skips a charge (store.Skip*). */
-export const SKIP_REASONS = ['no_payer', 'no_mandate', 'mandate_ended', 'mandate_expired', 'in_collection', 'credit', 'limit'] as const;
+export const SKIP_REASONS = ['no_payer', 'no_mandate', 'mandate_ended', 'mandate_expired', 'in_collection', 'credit', 'limit', 'returned', 'return_fee'] as const;
 export type SkipReason = (typeof SKIP_REASONS)[number];
 
 export interface PreviewItem {
@@ -331,6 +362,29 @@ export interface CollectionPreview {
   skipped: SkippedCharge[];
   creditor_change: CreditorChange | null;
   restore_locked: boolean;
+  /** Returned items the collection may take again, if ticked; missing in answers of older modules. */
+  recollect?: RecollectItem[];
+  /** Mandates of the debits without a fitting pre-notification; they block nothing. */
+  prenotice_warnings?: PrenoticeWarning[];
+}
+
+/** A returned item the next collection may take again (store.RecollectItem). */
+export interface RecollectItem {
+  id: string;
+  mandate_reference: string;
+  amount_cents: number;
+  reason: string;
+  returned_on: string;
+}
+
+/** Why a pre-notification does not fit (store.Prenotice*): the first that applies. */
+export const PRENOTICE_REASONS = ['missing', 'date', 'amount', 'iban_changed', 'too_late'] as const;
+export type PrenoticeReason = (typeof PRENOTICE_REASONS)[number];
+
+export interface PrenoticeWarning {
+  mandate_id: string;
+  mandate_reference: string;
+  reason: PrenoticeReason;
 }
 
 export const COLLECTION_STATES = ['CREATED', 'SUBMITTED', 'BOOKED', 'DISCARDED', 'REJECTED'] as const;
@@ -341,6 +395,22 @@ export interface CollectionItem {
   mandate_reference: string;
   iban: string;
   amount_cents: number;
+  /** The return of the item, if booked. */
+  returned?: ItemReturn;
+}
+
+export interface ItemReturn {
+  returned_on: string;
+  reason: string;
+}
+
+/** POST /api/collection-items/{id}/return; the fee only with fee_actual and never with MD01. */
+export interface ReturnInput {
+  returned_on: string;
+  reason: ReturnReason;
+  fee_cents?: number;
+  fee_member?: string;
+  fee_actual?: boolean;
 }
 
 /** A collection (Lastschrift-Lauf); items only in GET /api/collections/{id}. */

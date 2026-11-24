@@ -4,7 +4,7 @@ Direct debits need the creditor and the prefix of the mandate references, both i
 
 ## Mandates {#mandate}
 
-A direct debit needs a signed **SEPA mandate** of the account holder. Under **Mandates** in the menu you see every active mandate (with **Show** the ended ones too): reference, account holder, the IBAN masked only, status, day of signature, how long it stays valid without a collection (36 months after the last collection) and for how many members it pays. Everyone who may view fees may look; creating, changing, printing and seeing the full IBAN need **Handle direct debits and mandates**.
+A direct debit needs a signed **SEPA mandate** of the account holder. Under **Mandates** in the menu you see every active mandate (with **Show** the ended ones too): reference, account holder, the IBAN masked only, status, day of signature, how long it stays valid without a collection (36 months after the last collection) and for how many members it pays.
 
 **Create mandate:** choose whether the account holder is a member or not (a parent, say), enter the name as on the account (at most 70 characters), the **IBAN** (spaces do not matter, the page checks the check digits), the day of the **signature** (not in the future) and the 1 to 20 members the mandate pays for. If the IBAN is on another mandate already, the page names its reference; only **Create anyway** creates a second one. Without the **prefix of the mandate references** (see [Setup](/hilfe/beitraege#einrichtung)) no mandate can be created.
 
@@ -34,6 +34,22 @@ Then a payment “direct debit” dated on the collection day is recorded for ea
 ## Rejected by the bank {#zurueckweisen}
 
 If the bank refused the file or did not execute the collection, check the bank statement first: nothing may have been debited. Then choose **Rejected by the bank**, tick **Bank statement checked: nothing debited** and confirm with **Reject**. No payment is recorded, the charges are open again and go into the next collection. This is final.
+
+## Return {#ruecklastschrift}
+
+If a direct debit of a booked collection comes back, choose **Record return** at its line on the page of the collection. Enter the day as on the bank statement (from the collection day to today, at most 13 months after it) and the **reason** the bank gives. A payment “return” is recorded for each charge, the charges are open again, and the line shows “Returned on …” with the reason.
+
+- **AM04** (insufficient funds), **MS02** (refused by the payer), **SL01** (blocked by the payer's bank): can be collected again, see [below](#wiedereinzug).
+- **AC06** (account blocked), **MD06** (refund requested), **other reason**: no new collection; settle the payment with the member.
+- **MD01** (no valid mandate), **AC04** (account closed): the mandate becomes invalid and ends; further direct debits need a new mandate.
+
+The **bank fee** is optional. Enter only what the bank actually charged the club as shown on the bank statement (€0.01 to €50.00) and tick **Fee as on the bank statement, not a flat rate**; a flat fee is only allowed if the statutes or fee regulations provide for it. With MD01 there is no fee. If the mandate pays for several members, choose who pays it. The fee is a charge of its own, “Bank fee for a return”, in the list of charges and is never collected by direct debit.
+
+## Collecting again and pre-notification {#wiedereinzug}
+
+The next collection does not take returned charges by itself. The preview lists them under **Collect returned items again**; only what you tick goes into the collection, and count and total follow. If the selection has changed in the meantime, the preview reloads and you tick again.
+
+If a mandate lacks a fitting **pre-notification** (none, another day or amount, older than the change of the IBAN, or too late), the preview says so with a link to the mandate. This does not block creating the collection; still tell the account holder about the direct debit beforehand.
 
 ## After a restore {#wiederherstellung}
 

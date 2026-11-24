@@ -1,5 +1,6 @@
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
+import { fillCollect } from './test/data';
 import { charge, FakeServer } from './test/fake-server';
 import { button, click, controls, field, queryButton, renderApp, submit, type, until } from './test/helpers';
 import { RIGHT_READ } from './types';
@@ -411,5 +412,49 @@ describe('rights on the item page', () => {
     const app = await renderApp({ path: ANNA_2027 });
     await until(() => app.text().includes('Kein Zugriff'));
     expect(server.callsTo('GET', /^\/api\/charge-history/)).toHaveLength(0);
+  });
+});
+
+describe('returns on items', () => {
+  /** Anna's 2026 came back (AM04) after the debit; the bank fee of 3,50 € is a charge of its own. */
+  function returned(server: FakeServer) {
+    const c = charge('c-1', 'm-anna', '2026', 12000);
+    c.payments.push(
+      { id: 'p-1', charge_id: 'c-1', amount_cents: 12000, paid_on: '2026-11-26', method: 'DEBIT', note: null, created_at: '2026-11-26T08:00:00.000Z' },
+      { id: 'p-2', charge_id: 'c-1', amount_cents: -12000, paid_on: '2026-12-03', method: 'RETURN', return_reason: 'AM04', note: null, created_at: '2026-12-03T08:00:00.000Z' },
+    );
+    server.charges = [c, charge('c-fee', 'm-anna', '2026', 350, { fee_type_id: 'rf:item-1', kind: 'return_fee', due_on: '2026-12-03' })];
+  }
+
+  it('a payment RETURN names code and short text', async () => {
+    const server = new FakeServer();
+    returned(server);
+    const app = await openItem('/item?member=m-anna&fee_type=ft-erw&period=2026');
+    const text = plain(app.text());
+    expect(text).toContain('Lastschrift, 26.11.2026120,00 €');
+    expect(text).toContain('Rücklastschrift, 03.12.2026 (AM04 – Konto nicht gedeckt)-120,00 €');
+  });
+
+  it('the bank fee of a return is called so on /item and in the Sollliste', async () => {
+    const server = new FakeServer();
+    returned(server);
+    const app = await openItem('/item?member=m-anna&fee_type=rf%3Aitem-1&period=2026');
+    expect(plain(app.text())).toContain('Bankgebühr Rücklastschrift · Hauptverein · 2026');
+    expect(app.text()).not.toContain('unbekannte Beitragsart');
+
+    const list = await renderApp({ path: '/?period=2026' });
+    await until(() => list.text().includes('3,50'));
+    expect(list.text()).toContain('Bankgebühr Rücklastschrift');
+    expect(list.text()).not.toContain('unbekannte Beitragsart');
+  });
+
+  it('a mandate made invalid by a return shows its status', async () => {
+    const server = new FakeServer();
+    fillCollect(server);
+    Object.assign(server.mandates[0]!, { status: 'INVALID', ended_on: '2026-12-03', expires_on: null });
+    for (const path of ['/mandates?status=all', '/mandate?id=mandate-1']) {
+      const app = await renderApp({ path });
+      await until(() => app.text().includes('ungültig (nicht autorisiert/Konto erloschen)'));
+    }
   });
 });

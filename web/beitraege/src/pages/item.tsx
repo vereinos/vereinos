@@ -7,6 +7,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { useChargeHistory, useFeeTypes, useMe, useMembers } from '@/api/hooks';
 import { CancelDialog, CorrectDialog, OffsetDialog, PaymentDialog, RefundDialog, type Target } from '@/components/booking-dialogs';
 import { PageHeader } from '@/components/page';
+import { returnReasonText } from '@/components/return-dialog';
 import { Empty, ErrorView, Loading, NotFoundPage, statusOf } from '@/components/states';
 import { formatDay } from '@/lib/format';
 import { departmentsOf } from '@/lib/lookup';
@@ -71,7 +72,10 @@ function Item({ itemKey }: { itemKey: ItemKey }) {
 
   const name = members.data ? nameOf(members.byId, itemKey.member) : null;
   const who = name ?? t('member.deleted');
-  const feeType = feeTypes.data?.find((f) => f.id === itemKey.feeType)?.name ?? t('charges.unknownFeeType');
+  const feeType =
+    history.data?.item.kind === 'return_fee'
+      ? t('returns.feeType')
+      : (feeTypes.data?.find((f) => f.id === itemKey.feeType)?.name ?? t('charges.unknownFeeType'));
   const period = periodLabel(itemKey.period, t, lang);
   const back = `/?period=${itemKey.period.slice(0, 4)}`;
 
@@ -275,7 +279,11 @@ function ChargeCard({
           {c.payments.map((p) => (
             <li key={p.id} className="flex flex-col gap-0.5">
               <p className="text-body-medium flex flex-wrap justify-between gap-2">
-                <span>{t('item.paymentLine', { method: t(`method.${p.method}`), day: formatDay(p.paid_on, lang) })}</span>
+                <span>
+                  {p.method === 'RETURN' && p.return_reason
+                    ? t('item.paymentReturnLine', { method: t(`method.${p.method}`), day: formatDay(p.paid_on, lang), ...returnReasonText(t, p.return_reason) })
+                    : t('item.paymentLine', { method: t(`method.${p.method}`), day: formatDay(p.paid_on, lang) })}
+                </span>
                 <span className="tabular-nums">{formatCents(p.amount_cents, lang)}</span>
               </p>
               {p.note && <p className="text-body-small text-on-surface-variant break-words">{p.note}</p>}

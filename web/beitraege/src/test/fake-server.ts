@@ -79,6 +79,8 @@ export class FakeServer {
   collectionPreview: CollectionPreview | null = null;
   badDays: string[] = [];
   collections: Collection[] = [];
+  /** The members whose charges an item collected (collection_item_charges); a fee_member outside answers 400 invalid. */
+  itemMembers = new Map<string, string[]>();
   /** What booking sums up as DEBIT payments; null: the control sum, as it should be. */
   bookedCents: number | null = null;
   /** While set, every call waits for it: to see the page while a call runs. */
@@ -317,9 +319,52 @@ export class FakeServer {
       return pv ? ok({ ...pv, period: body.period }) : ok({ error: 'invalid' }, 400);
     }
     if (route === 'POST /api/charge-runs') return ok({ created: body.expect.count, total_cents: body.expect.total_cents });
+    if (method === 'POST' && /^\/api\/collection-items\/[^/]+\/return$/.test(path)) return this.returnItem(decodeURIComponent(path.split('/')[3]!), body);
     const collecting = path.startsWith('/api/mandates') || path.startsWith('/api/collections');
     if (collecting) return this.collect(method, path, url, body);
     return ok({ error: 'not_found' }, 404);
+  }
+
+  /** POST /api/collection-items/{id}/return (B3b-1), in the order of the server's checks. */
+  private returnItem(id: string, body: any): Answer {
+    const fail = (status: number, error: string): Answer => ({ status, body: { error } });
+    if (!this.rights.includes(RIGHT_COLLECT)) return fail(403, 'forbidden');
+    const c = this.collections.find((x) => (x.items ?? []).some((it) => it.id === id));
+    const it = c?.items?.find((x) => x.id === id);
+    if (!c || !it) return fail(404, 'not_found');
+    if (!['AC04', 'AC06', 'AM04', 'MD01', 'MD06', 'MS02', 'SL01', 'OTHER'].includes(body?.reason)) return fail(400, 'invalid');
+    if (typeof body.returned_on !== 'string' || body.returned_on > this.today) return fail(400, 'invalid');
+    if (body.fee_cents === undefined) {
+      if (body.fee_member !== undefined) return fail(400, 'invalid');
+    } else {
+      if (body.reason === 'MD01') return fail(400, 'fee_not_allowed');
+      if (body.fee_cents < 1 || body.fee_cents > 5000) return fail(400, 'invalid');
+      if (body.fee_actual !== true) return fail(400, 'fee_not_confirmed');
+    }
+    if (c.state !== 'BOOKED') return fail(409, 'collection_not_booked');
+    if (it.returned) return fail(409, 'already_returned');
+    if (body.returned_on < c.collection_date) return fail(400, 'invalid');
+    const members = this.itemMembers.get(id);
+    if (body.fee_cents !== undefined && members && !members.includes(body.fee_member)) return fail(400, 'invalid');
+    it.returned = { returned_on: body.returned_on, reason: body.reason };
+    if (body.reason === 'MD01' || body.reason === 'AC04') {
+      const m = this.mandates.find((x) => x.reference === it.mandate_reference);
+      if (m && m.status === 'ACTIVE') {
+        m.status = 'INVALID';
+        m.ended_on = body.returned_on;
+        m.expires_on = null;
+      }
+    }
+    return { status: 201, body: { item: structuredClone(it), fee_charge_id: body.fee_cents === undefined ? null : newId('fee') } };
+  }
+
+  /** The preview with the returned items ids taken again; null when one is not offered (409 recollect_invalid). */
+  private withRecollect(pv: CollectionPreview, ids: string[]): CollectionPreview | null {
+    const offered = pv.recollect ?? [];
+    const taken = ids.map((id) => offered.find((r) => r.id === id));
+    if (taken.some((r) => !r)) return null;
+    const extra = taken.reduce((sum, r) => sum + r!.amount_cents, 0);
+    return { ...structuredClone(pv), nb_of_txs: pv.nb_of_txs + taken.length, ctrl_sum_cents: pv.ctrl_sum_cents + extra };
   }
 
   private locked(): boolean {
@@ -361,8 +406,9 @@ export class FakeServer {
     if (path === '/api/collections/preview' && method === 'GET') {
       const date = url.searchParams.get('date') ?? '';
       if (this.badDays.includes(date) || !this.collectionPreview) return fail(400, 'invalid');
-      const pv = this.collectionPreview;
-      return ok({ ...structuredClone(pv), collection_date: date || pv.earliest_date, restore_locked: this.locked() });
+      const pv = this.withRecollect(this.collectionPreview, url.searchParams.getAll('recollect'));
+      if (!pv) return fail(409, 'recollect_invalid');
+      return ok({ ...pv, collection_date: date || pv.earliest_date, restore_locked: this.locked() });
     }
     if (route === 'POST /api/collections/restore-ack') {
       const r = this.settings.restore;
@@ -374,7 +420,8 @@ export class FakeServer {
     if (route === 'POST /api/collections') {
       if (this.locked()) return fail(409, 'restore_unconfirmed');
       if (this.settings.creditor === null) return fail(409, 'creditor_missing');
-      const pv = this.collectionPreview!;
+      const pv = this.withRecollect(this.collectionPreview!, body.recollect_item_ids ?? []);
+      if (!pv) return fail(409, 'recollect_invalid');
       if (pv.creditor_change && body.creditor_confirmed_at !== pv.creditor_change.changed_at) return fail(409, 'creditor_unconfirmed');
       const c: Collection = {
         id: newId('new-coll'),
@@ -484,6 +531,7 @@ export function itemOf(charges: HistoryCharge[]): OpenItem {
     paid_cents: paid,
     balance_cents: charged - paid,
     current_charge_id: cur.cancelled ? null : cur.id,
+    kind: first.kind ?? 'fee',
   };
 }
 

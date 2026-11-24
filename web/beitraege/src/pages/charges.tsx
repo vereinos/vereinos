@@ -170,7 +170,7 @@ export function ChargesPage() {
     const rows: Row[] = all.map((it: OpenItem) => {
       const ft = feeTypeById.get(it.fee_type_id);
       const name = nameOf(members.byId, it.member);
-      const feeTypeName = ft?.name ?? t('charges.unknownFeeType');
+      const feeTypeName = it.kind === 'return_fee' ? t('returns.feeType') : (ft?.name ?? t('charges.unknownFeeType'));
       const periodText = periodLabel(it.period, t, lang);
       return {
         key: `${it.member} ${it.fee_type_id} ${it.period}`,

@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
@@ -8,7 +9,8 @@ import { keys, useCollectionPreview, useFeeTypes, useMe, useMembers } from '@/ap
 import { PageMessage, RestoreBanner } from '@/components/collect';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Field } from '@/components/field';
-import { PageHeader } from '@/components/page';
+import { HelpLink, PageHeader } from '@/components/page';
+import { returnReasonText } from '@/components/return-dialog';
 import { ErrorView, Loading, NoAccessPage } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
 import { formatDay, formatTime } from '@/lib/format';
@@ -17,7 +19,7 @@ import { nameOf } from '@/lib/members';
 import { formatCents } from '@/lib/money';
 import { periodLabel } from '@/lib/period';
 import { usePermissions } from '@/lib/rights';
-import type { CollectionPreview } from '@/types';
+import type { CollectionPreview, RecollectItem } from '@/types';
 
 /** How many skipped charges the preview lists before "and n more". */
 const SKIPPED_SHOWN = 50;
@@ -27,7 +29,9 @@ const SKIPPED_SHOWN = 50;
  * by default), then a confirmation naming day, count and sum. A changed
  * creditor must be checked first; the server takes the collection only
  * with exactly that change confirmed (409 creditor_unconfirmed loads the
- * preview anew with the box empty).
+ * preview anew with the box empty). Returned items are collected again
+ * only when ticked; each change loads the preview with them, so count and
+ * sum fit (409 recollect_invalid clears the ticks and says so).
  */
 export function CollectionNewPage() {
   const may = usePermissions();
@@ -51,7 +55,8 @@ function NewCollection() {
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [error, setError] = useState<unknown>(null);
-  const preview = useCollectionPreview(queried, true);
+  const [recollect, setRecollect] = useState<string[]>([]);
+  const preview = useCollectionPreview(queried, recollect, true);
   const feeTypeNames = useMemo(() => new Map((feeTypes.data ?? []).map((f) => [f.id, f.name])), [feeTypes.data]);
   const [earliest, setEarliest] = useState('');
 
@@ -63,12 +68,25 @@ function NewCollection() {
     setConfirmed(false);
   }, [preview.data, preview.dataUpdatedAt]);
 
+  // A ticked item no longer allowed (another day, a change elsewhere): start again without ticks.
+  const recollectGone = preview.isError && preview.error instanceof ApiError && preview.error.code === 'recollect_invalid';
+  useEffect(() => {
+    if (!recollectGone) return;
+    setError(preview.error);
+    setRecollect([]);
+  }, [recollectGone, preview.error]);
+
   const today = me.data?.today ?? '';
   const bounds = earliest && today ? collectionBounds(earliest, today) : null;
   const range = bounds ? { min: formatDay(bounds.min, lang), max: formatDay(bounds.max, lang) } : null;
   const badDay = preview.isError && preview.error instanceof ApiError && preview.error.code === 'invalid' && queried !== '';
   const fieldError = dateProblem ?? (badDay ? t('error.invalidCollectionDate') : undefined);
   const pv: CollectionPreview | undefined = preview.isError ? undefined : preview.data;
+
+  const tick = (id: string, on: boolean) => {
+    setError(null);
+    setRecollect((r) => (on ? [...r, id] : r.filter((x) => x !== id)));
+  };
 
   const choose = (day: string) => {
     setTyped(day);
@@ -90,6 +108,7 @@ function NewCollection() {
       const c = await api.createCollection({
         collection_date: p.collection_date,
         ...(p.creditor_change ? { creditor_confirmed_at: p.creditor_change.changed_at } : {}),
+        ...(recollect.length > 0 ? { recollect_item_ids: recollect } : {}),
       });
       await qc.invalidateQueries({ queryKey: keys.collections });
       void navigate(`/collection?id=${encodeURIComponent(c.id)}`, { state: { created: true } });
@@ -103,6 +122,10 @@ function NewCollection() {
         void preview.refetch();
         void qc.invalidateQueries({ queryKey: keys.settings });
       }
+      if (e instanceof ApiError && e.code === 'recollect_invalid') {
+        setRecollect([]);
+        void preview.refetch();
+      }
     }
   };
 
@@ -115,8 +138,10 @@ function NewCollection() {
     />
   );
 
-  const failed = !badDay && preview.isError ? preview.error : members.isError ? members.error : null;
-  const blocked = !pv || pv.nb_of_txs === 0 || (pv.creditor_change !== null && !confirmed) || pv.restore_locked || busy;
+  const failed = !badDay && !recollectGone && preview.isError ? preview.error : members.isError ? members.error : null;
+  const blocked = !pv || preview.isPlaceholderData || pv.nb_of_txs === 0 || (pv.creditor_change !== null && !confirmed) || pv.restore_locked || busy;
+  const returned = pv?.recollect ?? [];
+  const warnings = pv?.prenotice_warnings ?? [];
 
   return (
     <div className="flex flex-col gap-4">
@@ -129,7 +154,7 @@ function NewCollection() {
       {failed ? (
         <ErrorView error={failed} retry={() => void Promise.all([preview.refetch(), members.refetch()])} />
       ) : !pv || !members.data ? (
-        badDay ? null : <Loading />
+        badDay || recollectGone ? null : <Loading />
       ) : (
         <section aria-labelledby="collection-preview" className="bg-surface-container-low border-outline-variant flex flex-col gap-4 rounded-medium border p-4">
           <h2 id="collection-preview" className="text-title-large">
@@ -157,6 +182,40 @@ function NewCollection() {
             </div>
           )}
 
+          {returned.length > 0 && (
+            <fieldset className="border-outline-variant flex flex-col gap-2 rounded-medium border p-3">
+              <legend className="text-title-medium px-1">{t('collect.recollectTitle')}</legend>
+              <p className="text-body-medium text-on-surface-variant">{t('collect.recollectText')}</p>
+              {returned.map((r) => (
+                <RecollectBox key={r.id} item={r} checked={recollect.includes(r.id)} disabled={busy} onChange={(on) => tick(r.id, on)} />
+              ))}
+              <HelpLink href="/hilfe/beitraege-einzug#wiedereinzug" className="-ms-3" />
+            </fieldset>
+          )}
+
+          {warnings.length > 0 && (
+            <div className="border-outline flex flex-col gap-2 rounded-medium border p-3">
+              <h3 className="text-title-medium">{t('collect.prenoticeTitle')}</h3>
+              <p className="text-body-medium">{t('collect.prenoticeText')}</p>
+              <ul className="flex flex-col gap-2">
+                {warnings.map((w) => (
+                  <li key={w.mandate_id} className="text-body-medium flex items-start gap-2">
+                    <TriangleAlert aria-hidden="true" className="text-on-surface-variant mt-0.5 size-5 shrink-0" />
+                    <span>
+                      <span className="sr-only">{t('collect.prenoticeLabel')}: </span>
+                      <Link to={`/mandate?id=${encodeURIComponent(w.mandate_id)}`} className="text-primary underline underline-offset-4">
+                        {w.mandate_reference}
+                      </Link>
+                      {': '}
+                      {t(`collect.prenotice.${w.reason}`)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <HelpLink href="/hilfe/beitraege-einzug#wiedereinzug" className="-ms-3" />
+            </div>
+          )}
+
           {pv.items.length > 0 && (
             <div className="flex flex-col gap-2">
               <h3 className="text-title-medium">{t('collections.debits')}</h3>
@@ -180,7 +239,7 @@ function NewCollection() {
                     <span className="text-body-medium">
                       {t('collections.skippedLine', {
                         name: nameOf(members.byId, s.member) ?? t('member.deleted'),
-                        feeType: feeTypeNames.get(s.fee_type_id) ?? t('charges.unknownFeeType'),
+                        feeType: s.reason === 'return_fee' ? t('returns.feeType') : (feeTypeNames.get(s.fee_type_id) ?? t('charges.unknownFeeType')),
                         period: periodLabel(s.period, t, lang),
                         amount: formatCents(s.open_cents, lang),
                       })}
@@ -224,5 +283,24 @@ function NewCollection() {
         />
       )}
     </div>
+  );
+}
+
+/** One returned item to tick for collecting it again: reference, amount, code with short text and the day it came back. */
+function RecollectBox({ item, checked, disabled, onChange }: { item: RecollectItem; checked: boolean; disabled: boolean; onChange: (on: boolean) => void }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  return (
+    <label className="text-body-large flex min-h-12 items-start gap-3">
+      <input type="checkbox" className="accent-primary mt-1 size-5 shrink-0" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        {t('collect.recollectLine', {
+          reference: item.mandate_reference,
+          amount: formatCents(item.amount_cents, lang),
+          day: formatDay(item.returned_on, lang),
+          ...returnReasonText(t, item.reason),
+        })}
+      </span>
+    </label>
   );
 }
