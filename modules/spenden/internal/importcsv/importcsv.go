@@ -334,11 +334,15 @@ func isCountry(s string) bool {
 	return len(s) == 2 && s[0] >= 'A' && s[0] <= 'Z' && s[1] >= 'A' && s[1] <= 'Z'
 }
 
-// Text checks a text cell: one that starts, after spaces, with = + - @,
-// tab or CR is a formula; control and format characters (such as bidi
-// controls) are invalid. It returns the cell trimmed, "" when empty.
+// Text checks a text cell: one that starts, after spaces, with tab or CR,
+// or after any white space (Unicode, as the trimming below) with = + - @,
+// is a formula; control and format characters (such as bidi controls)
+// are invalid. It returns the cell trimmed, "" when empty.
 func Text(s string, max int) (string, string) {
-	if t := strings.TrimLeft(s, " "); t != "" && strings.ContainsRune("=+-@\t\r", rune(t[0])) {
+	if t := strings.TrimLeft(s, " "); t != "" && (t[0] == '\t' || t[0] == '\r') {
+		return "", CodeFormula
+	}
+	if t := strings.TrimLeftFunc(s, unicode.IsSpace); t != "" && strings.ContainsRune("=+-@", rune(t[0])) {
 		return "", CodeFormula
 	}
 	s = strings.TrimSpace(s)

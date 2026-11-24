@@ -63,7 +63,7 @@ Zwei Aufrufe, beide mit `spenden.verwalten`; die Datei geht als Base64 im JSON (
 
 - `POST /api/imports/preview`: speichert nichts. Antwort `200` mit `digest` (SHA-256 der Datei), `rows`, `members`, `existing_externals`, `new_externals` (je verschiedene Spender), `unanswered` (`{"consideration": n, "member_obligation": n}`: Zeilen ohne eigene Antwort), `items` je Zeile `{line, donor_kind (member|external), donor_match (member|existing|new|null), donor_id, received_on, amount_cents, method}`, `errors` (`[{line, field, code}]`, höchstens 100) mit `error_count` und `warnings` (`[{line, code}]`). Namen, Anschriften und Zweck-Texte stehen nicht in der Antwort.
 - `POST /api/imports`: `{"file", "digest", "answers": {"consideration": bool, "member_obligation": bool}}`. Das Modul rechnet alles neu und speichert alles oder nichts: `201 {"import_id", "donations", "donors_created"}`. `digest` passt nicht zur Datei: `409 preview_stale`; dieselbe Datei schon übernommen: `409 already_imported` mit `import_id` und `created_at`; mindestens ein Zeilenfehler: `422 import_invalid` mit `errors` und `error_count`; eine benötigte Antwort fehlt: `400 question_unanswered`.
-- Beide: Ein Fehler der Datei als Ganzes ergibt `422 {"error": "invalid_file", "code": "<code>", "line": n}` (`line` nur, wenn es eine gibt). Kern nicht erreichbar `503 core_unavailable` (nur bei Mitgliedsnummern), Datenschlüssel `503 key_unavailable` / `409 key_changed` (nur bei Externen).
+- Beide: Ein Fehler der Datei als Ganzes ergibt `422 {"error": "invalid_file", "code": "<code>", "line": n}` (`line` nur, wenn es eine gibt). Kern nicht erreichbar `503 core_unavailable` (nur bei Mitgliedsnummern), Datenschlüssel `503 key_unavailable` / `409 key_changed` (nur bei Externen). Hält eine andere Übernahme die Datenbank länger als 5 s gesperrt, kommt `503 busy`; eine erneute Anfrage ergibt dann das Ergebnis (bei derselben Datei `409 already_imported`).
 
 **Datei:** UTF-8 mit oder ohne BOM, sonst Windows-1252 (Excel); Trennzeichen `;`, `,` oder Tab (erkannt an der Kopfzeile); leere Zeilen fallen weg; `line` ist die Zeile der Datei, die Kopfzeile ist Zeile 1. Höchstens 1 MiB, 5 000 Datenzeilen, 30 Spalten, 200 Zeichen je Zelle. Beispiel: [`testdata/import-beispiel.csv`](testdata/import-beispiel.csv) (erfundene Daten).
 
@@ -83,7 +83,7 @@ Zwei Aufrufe, beide mit `spenden.verwalten`; die Datei geht als Base64 im JSON (
 
 Unbekannte Spalten, doppelte Spalten (`Name` und `name`) und Inhalt in Spalten ohne Kopf lehnt das Modul ab, statt sie still zu übernehmen.
 
-**Zuordnung:** Mit Mitgliedsnummer sucht das Modul das Mitglied im Register (einmal je Aufruf) und speichert nur das Pseudonym, nie die Nummer. Ohne sie ist der Name Pflicht: Externe mit gleichem Prüfwert aus Name und PLZ (`NormalizeMatch`, ohne Entschlüsseln) – keiner: neuer Spender, einer: dieser Spender (die Anschrift der Datei wird dann nicht übernommen), mehrere: Fehler, geraten wird nicht. Zeilen desselben neuen Externen (gleicher Prüfwert) ergeben einen Spender. Das Prüfprotokoll bekommt `DONATIONS_IMPORTED` mit der Import-ID und je Zuwendung und neuem Spender die Einträge wie bei der Erfassung von Hand.
+**Zuordnung:** Mit Mitgliedsnummer sucht das Modul das Mitglied im Register (einmal je Aufruf) und speichert nur das Pseudonym, nie die Nummer. Ohne sie ist der Name Pflicht: Externe mit gleichem Prüfwert aus Name und PLZ (`NormalizeMatch`, ohne Entschlüsseln) – keiner: neuer Spender, einer: dieser Spender (seine gespeicherte Anschrift bleibt; enthält die Zeile eine Anschrift, gibt es den Hinweis `address_ignored`), mehrere: Fehler, geraten wird nicht. Zeilen desselben neuen Externen (gleicher Prüfwert) ergeben einen Spender. Das Prüfprotokoll bekommt `DONATIONS_IMPORTED` mit der Import-ID und je Zuwendung und neuem Spender die Einträge wie bei der Erfassung von Hand.
 
 **Codes** (Quelle für die Texte der Oberfläche in S4a):
 
@@ -102,7 +102,7 @@ Unbekannte Spalten, doppelte Spalten (`Name` und `name`) und Inhalt in Spalten o
 | `required` | Zeile | Pflichtangabe fehlt. / Required value missing. |
 | `invalid` | Zeile | Ungültiger Wert. / Invalid value. |
 | `too_long` | Zeile | Zu lang. / Too long. |
-| `formula` | Zeile | Die Zelle beginnt mit = + - @ (Formel) – bitte als Text eingeben. / The cell starts with = + - @ (formula) – please enter it as text. |
+| `formula` | Zeile | Die Zelle beginnt (auch nach Leerzeichen) mit = + - @, Tab oder Wagenrücklauf (Formel) – bitte ohne diese Zeichen am Anfang eingeben. / The cell starts (also after spaces) with = + - @, tab or carriage return (formula) – please enter it without these characters at the start. |
 | `invalid_amount` | Zeile | Betrag nicht lesbar, nicht positiv oder mit mehr als 2 Nachkommastellen. / Amount not readable, not positive or with more than 2 decimals. |
 | `ambiguous_amount` | Zeile | Betrag mehrdeutig (1.234): bitte 1234 oder 1,234 schreiben. / Amount ambiguous (1.234): please write 1234 or 1,234. |
 | `in_future` | Zeile | Datum liegt in der Zukunft. / Date is in the future. |
@@ -115,6 +115,7 @@ Unbekannte Spalten, doppelte Spalten (`Name` und `name`) und Inhalt in Spalten o
 | `donor_blocked` | Zeile | Der Spender ist gesperrt (Mitglied gelöscht); nichts Neues erfassen. / The donor is blocked (member erased); enter nothing new. |
 | `member_obligation_external` | Zeile | Pflichtzahlung gibt es nur bei Mitgliedern – Spalte leer lassen. / Obligatory payment applies to members only – leave the cell empty. |
 | `name_ignored` | Hinweis | Mitglied: Name und Anschrift der Zeile werden ignoriert. / Member: name and address of the row are ignored. |
+| `address_ignored` | Hinweis | Vorhandener Spender: Die Anschrift der Zeile wird nicht übernommen und nicht verglichen; ändern über die Spenderdaten. / Existing donor: the address of the row is neither taken nor compared; change it in the donor's data. |
 | `no_address` | Hinweis | Neuer Spender ohne Anschrift – für eine Bestätigung später nachtragen. / New donor without address – add it later for a receipt. |
 | `possible_duplicate` | Hinweis | Gleicher Spender, Tag und Betrag gibt es schon (oder weiter oben in der Datei). / Same donor, day and amount exist already (or earlier in the file). |
 

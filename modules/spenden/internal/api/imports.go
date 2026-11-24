@@ -27,6 +27,7 @@ const (
 	codeTooOld                   = "too_old"
 
 	warnNameIgnored       = "name_ignored"
+	warnAddressIgnored    = "address_ignored"
 	warnNoAddress         = "no_address"
 	warnPossibleDuplicate = "possible_duplicate"
 )
@@ -240,6 +241,10 @@ func (s *server) plan(ctx context.Context, rows []importcsv.Row) (*importPlan, e
 					}
 				case 1:
 					l.match, l.donorID, key = matchExisting, hits[0], "d:"+hits[0]
+					if addr != nil {
+						// Not compared: that would open the stored address.
+						warn(warnAddressIgnored)
+					}
 					if state.Blocked[l.donorID] {
 						fail(importcsv.FieldName, codeDonorBlocked)
 					}

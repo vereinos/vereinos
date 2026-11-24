@@ -270,7 +270,7 @@ func TestImportMatch(t *testing.T) {
 	if p.ErrorCount != 7 || len(p.Errors) != 7 {
 		t.Errorf("errors %+v", p.Errors)
 	}
-	if !hasWarning(p.Warnings, 2, "name_ignored") || !hasWarning(p.Warnings, 8, "no_address") || len(p.Warnings) != 5 {
+	if !hasWarning(p.Warnings, 2, "name_ignored") || !hasWarning(p.Warnings, 8, "no_address") || !hasWarning(p.Warnings, 5, "address_ignored") || len(p.Warnings) != 6 {
 		t.Errorf("warnings %+v", p.Warnings)
 	}
 	w := e.previewFile(kasse, file)
@@ -680,4 +680,23 @@ func TestImportLogs(t *testing.T) {
 			t.Errorf("log holds %q", secret)
 		}
 	}
+}
+
+// busyStore fails ImportDonations as a database locked by another writer.
+type busyStore struct {
+	Store
+}
+
+func (busyStore) ImportDonations(context.Context, store.Import, []store.NewDonation, string) (store.ImportResult, error) {
+	return store.ImportResult{}, fmt.Errorf("%w: database is locked", store.ErrBusy)
+}
+
+// TestImportBusy: a database locked past busy_timeout is 503 busy, not
+// 500.
+func TestImportBusy(t *testing.T) {
+	e := newEnv(t, "2026-11-24")
+	kasse := e.signIn("sub-kasse", allRights...)
+	e.cfg.Store = busyStore{e.store}
+	e.handler = New(e.cfg)
+	wantError(t, e.importFile(kasse, csvFile(";A;;;;01.02.2026;5;bar;;nein;"), nil), http.StatusServiceUnavailable, "busy")
 }

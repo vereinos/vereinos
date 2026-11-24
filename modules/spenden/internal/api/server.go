@@ -329,6 +329,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "already_cancelled")
 	case errors.Is(err, store.ErrIsCancellation):
 		apiError(w, http.StatusConflict, "is_cancellation")
+	case errors.Is(err, store.ErrBusy):
+		apiError(w, http.StatusServiceUnavailable, "busy")
 	case errors.Is(err, store.ErrKeyUnavailable):
 		apiError(w, http.StatusServiceUnavailable, "key_unavailable")
 	case errors.Is(err, store.ErrKeyChanged):

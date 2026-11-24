@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"io/fs"
 	"path/filepath"
@@ -140,5 +141,32 @@ func TestMigrationFromS1b(t *testing.T) {
 	}
 	if err := s.db.QueryRow(`SELECT count(*) FROM donors`).Scan(&donors); err != nil || donors != 1 {
 		t.Fatalf("donors %d %v", donors, err)
+	}
+}
+
+// TestBusy: the error of the driver for a database locked by another
+// writer is what busy looks for.
+func TestBusy(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "spenden.db")
+	open(t, path, Options{})
+	dsn := path + "?_pragma=busy_timeout(0)&_txlock=immediate"
+	first, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.Close()
+	second, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer second.Close()
+	tx, err := first.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	_, err = second.Begin()
+	if !busy(err) || busy(errors.New("other")) || busy(nil) {
+		t.Fatalf("busy(%v) is false", err)
 	}
 }

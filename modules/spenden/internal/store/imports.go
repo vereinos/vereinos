@@ -6,12 +6,21 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 )
 
 // ErrAlreadyImported means a file with the same SHA-256 was imported
 // before; errors.As gives the *AlreadyImportedError.
 var ErrAlreadyImported = errors.New("store: already imported")
+
+// ErrBusy means another writer held the database past busy_timeout, such
+// as a long import of the same file at the same time; asking again later
+// helps.
+var ErrBusy = errors.New("store: busy")
+
+// busy reports whether err is SQLITE_BUSY of the driver.
+func busy(err error) bool { return err != nil && strings.Contains(err.Error(), "SQLITE_BUSY") }
 
 // AlreadyImportedError names the import of the same file.
 type AlreadyImportedError struct {
@@ -100,6 +109,9 @@ func (s *Store) ImportDonations(ctx context.Context, imp Import, in []NewDonatio
 		out.Donations, out.DonorsCreated = len(added), after-before
 		return nil
 	})
+	if busy(err) {
+		return ImportResult{}, fmt.Errorf("%w: %w", ErrBusy, err)
+	}
 	if err != nil {
 		return ImportResult{}, err
 	}
