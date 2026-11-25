@@ -20,6 +20,8 @@ const (
 	AuditCostCenterChanged = "COST_CENTER_CHANGED"
 	// AuditTemplateApplied: object_id is the template, detail CREATED.
 	AuditTemplateApplied = "TEMPLATE_APPLIED"
+	AuditEntryBooked     = "ENTRY_BOOKED"
+	AuditEntryReversed   = "ENTRY_REVERSED"
 )
 
 // The details of audit_log: no texts, amounts or names.
@@ -28,6 +30,10 @@ const (
 	DetailUpdated     = "UPDATED"
 	DetailDeactivated = "DEACTIVATED"
 	DetailReactivated = "REACTIVATED"
+	// The source of a booked entry, and a reversal.
+	DetailManual   = "MANUAL"
+	DetailImport   = "IMPORT"
+	DetailReversed = "REVERSED"
 )
 
 // settingsObject is the object_id of AuditSettingsChanged.
@@ -35,8 +41,9 @@ const settingsObject = "settings"
 
 var (
 	auditActions = map[string]bool{AuditSettingsChanged: true, AuditYearOpened: true, AuditAccountChanged: true, AuditOpeningSet: true,
-		AuditCategoryChanged: true, AuditCostCenterChanged: true, AuditTemplateApplied: true}
-	auditDetails = map[string]bool{DetailCreated: true, DetailUpdated: true, DetailDeactivated: true, DetailReactivated: true}
+		AuditCategoryChanged: true, AuditCostCenterChanged: true, AuditTemplateApplied: true, AuditEntryBooked: true, AuditEntryReversed: true}
+	auditDetails = map[string]bool{DetailCreated: true, DetailUpdated: true, DetailDeactivated: true, DetailReactivated: true,
+		DetailManual: true, DetailImport: true, DetailReversed: true}
 )
 
 // auditTrigger stops a DELETE of a row of audit_log younger than

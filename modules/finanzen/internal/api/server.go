@@ -19,9 +19,9 @@ import (
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
 )
 
-// The rights of the module (provides.rights in module.json). Only lesen
-// and einrichten have routes in F1a; the others come with booking (F1b),
-// closing (F4a) and the audit (F4b).
+// The rights of the module (provides.rights in module.json). bestaetigen,
+// abschliessen and pruefen have no routes yet; they come with approvals
+// (F1b-ii), closing (F4a) and the audit (F4b).
 const (
 	RightRead    = "finanzen.lesen"
 	RightBook    = "finanzen.buchen"
@@ -60,8 +60,14 @@ type Store interface {
 	CostCenters(ctx context.Context, all bool) ([]store.CostCenter, error)
 	CreateCostCenter(ctx context.Context, in store.CostCenterInput, sub string) (store.CostCenter, error)
 	PatchCostCenter(ctx context.Context, id string, p store.CostCenterPatch, sub string) (store.CostCenter, error)
+	BookEntries(ctx context.Context, in []store.NewEntry, src store.Source, sub string) ([]store.Entry, error)
+	ReverseEntry(ctx context.Context, id, bookedOn, reason, sub string) ([]store.Entry, error)
+	Entries(ctx context.Context, accountID string, year, after, limit int) ([]store.Entry, bool, error)
+	Entry(ctx context.Context, id string) (store.Entry, error)
+	VerifyChain(ctx context.Context, year int) (store.ChainResult, error)
 	ExportAccount(ctx context.Context, sub string) (store.AccountExport, error)
 	EraseAccount(ctx context.Context, sub string) (int64, bool, error)
+	EntriesBookedBy(ctx context.Context, sub string) (bool, error)
 }
 
 // Directory checks role and department IDs against the core
@@ -129,8 +135,8 @@ type route struct {
 	handler func(http.ResponseWriter, *http.Request, *session.Session)
 }
 
-// routes are every route of /api: reading needs finanzen.lesen, every
-// change finanzen.einrichten.
+// routes are every route of /api: reading needs finanzen.lesen, booking
+// finanzen.buchen, every other change finanzen.einrichten.
 func (s *server) routes() []route {
 	return []route{
 		{"GET /api/settings", RightRead, s.getSettings},
@@ -148,6 +154,11 @@ func (s *server) routes() []route {
 		{"GET /api/cost-centers", RightRead, s.listCostCenters},
 		{"POST /api/cost-centers", RightSetup, s.createCostCenter},
 		{"PATCH /api/cost-centers/{id}", RightSetup, s.patchCostCenter},
+		{"GET /api/entries", RightRead, s.listEntries},
+		{"POST /api/entries", RightBook, s.bookEntry},
+		{"GET /api/entries/{id}", RightRead, s.getEntry},
+		{"POST /api/entries/{id}/reverse", RightBook, s.reverseEntry},
+		{"GET /api/years/{year}/chain", RightRead, s.verifyChain},
 	}
 }
 
@@ -317,6 +328,28 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "too_many_cost_centers")
 	case errors.Is(err, errUnknownDepartment):
 		apiError(w, http.StatusUnprocessableEntity, "unknown_department")
+	case errors.Is(err, store.ErrUnknownAccount):
+		apiError(w, http.StatusUnprocessableEntity, "unknown_account")
+	case errors.Is(err, store.ErrAccountInactive):
+		apiError(w, http.StatusConflict, "account_inactive")
+	case errors.Is(err, store.ErrYearNotOpen):
+		apiError(w, http.StatusUnprocessableEntity, "year_not_open")
+	case errors.Is(err, store.ErrYearClosed):
+		apiError(w, http.StatusConflict, "year_closed")
+	case errors.Is(err, store.ErrIsReversal):
+		apiError(w, http.StatusConflict, "is_reversal")
+	case errors.Is(err, store.ErrAlreadyReversed):
+		apiError(w, http.StatusConflict, "already_reversed")
+	case errors.Is(err, store.ErrUnknownCategory):
+		apiError(w, http.StatusUnprocessableEntity, "unknown_category")
+	case errors.Is(err, store.ErrCategoryInactive):
+		apiError(w, http.StatusUnprocessableEntity, "category_inactive")
+	case errors.Is(err, store.ErrCategoryDirection):
+		apiError(w, http.StatusUnprocessableEntity, "category_direction")
+	case errors.Is(err, store.ErrUnknownCostCenter):
+		apiError(w, http.StatusUnprocessableEntity, "unknown_cost_center")
+	case errors.Is(err, store.ErrCostCenterInactive):
+		apiError(w, http.StatusUnprocessableEntity, "cost_center_inactive")
 	case errors.Is(err, errUnknownRole):
 		apiError(w, http.StatusUnprocessableEntity, "unknown_role")
 	case errors.Is(err, errCoreUnavailable):

@@ -1,0 +1,560 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"math"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
+)
+
+// The kinds of a booking request (NewEntry.Kind).
+const (
+	BookIn       = "IN"
+	BookOut      = "OUT"
+	BookTransfer = "TRANSFER"
+)
+
+// The kinds of an entry. TAKINGS comes with the daily count (F3a).
+const (
+	KindIn          = "IN"
+	KindOut         = "OUT"
+	KindTransferOut = "TRANSFER_OUT"
+	KindTransferIn  = "TRANSFER_IN"
+	KindTakings     = "TAKINGS"
+)
+
+// The sources of an entry that F1b-i writes; LEDGER, BANK and COUNT come
+// with F8, F7a and F3a.
+const (
+	SourceManual = "MANUAL"
+	SourceImport = "IMPORT"
+)
+
+const (
+	// MaxLines bounds the lines of an income or expense.
+	MaxLines = 20
+	// MaxEntryCents bounds the amount of an entry and of each line.
+	MaxEntryCents = 100_000_000_000
+	// MaxBatch bounds the entries of one BookEntries.
+	MaxBatch = 5000
+	// MaxEntryText bounds text and reason in characters.
+	MaxEntryText = 140
+	// MaxListLimit bounds a page of Entries.
+	MaxListLimit = 500
+)
+
+var (
+	// ErrUnknownAccount means the account of a booking does not exist.
+	ErrUnknownAccount = errors.New("store: unknown account")
+	// ErrAccountInactive means the account of a booking is deactivated.
+	ErrAccountInactive = errors.New("store: account inactive")
+	// ErrYearNotOpen means the year of booked_on is no fiscal year.
+	ErrYearNotOpen = errors.New("store: year not open")
+	// ErrYearClosed means the fiscal year is closed.
+	ErrYearClosed = errors.New("store: year closed")
+	// ErrIsReversal means the entry to reverse is a reversal itself.
+	ErrIsReversal = errors.New("store: entry is a reversal")
+	// ErrAlreadyReversed means the entry has a reversal already.
+	ErrAlreadyReversed = errors.New("store: entry already reversed")
+)
+
+// NewLine is a line of an income or expense to book.
+type NewLine struct {
+	Area         string
+	CategoryID   string
+	CostCenterID *string
+	AmountCents  int64
+}
+
+// NewEntry is a booking: an income or expense with lines, or a transfer
+// of AmountCents from AccountID to ToAccountID without lines.
+type NewEntry struct {
+	Kind        string // IN|OUT|TRANSFER
+	AccountID   string
+	ToAccountID *string
+	BookedOn    string
+	Text        string
+	AmountCents int64 // TRANSFER only
+	Lines       []NewLine
+}
+
+// Source says where a batch of bookings comes from.
+type Source struct {
+	Kind     string // MANUAL|IMPORT
+	ImportID string // UUID, IMPORT only
+}
+
+// EntryError is the error of the booking at Index of a BookEntries.
+type EntryError struct {
+	Index int
+	Err   error
+}
+
+func (e *EntryError) Error() string { return fmt.Sprintf("entry %d: %v", e.Index, e.Err) }
+
+func (e *EntryError) Unwrap() error { return e.Err }
+
+// Line is a line of an entry.
+type Line struct {
+	LineNo       int     `json:"line_no"`
+	Area         string  `json:"area"`
+	CategoryID   string  `json:"category_id"`
+	CostCenterID *string `json:"cost_center_id"`
+	AmountCents  int64   `json:"amount_cents"`
+}
+
+// Entry is a booked entry. created_by_sub is not shown.
+type Entry struct {
+	ID             string  `json:"id"`
+	AccountID      string  `json:"account_id"`
+	Year           int     `json:"year"`
+	Number         int     `json:"number"`
+	DocNo          string  `json:"doc_no"`
+	ChainSeq       int     `json:"chain_seq"`
+	BookedOn       string  `json:"booked_on"`
+	Kind           string  `json:"kind"`
+	AmountCents    int64   `json:"amount_cents"`
+	Text           string  `json:"text"`
+	TransferPairID *string `json:"transfer_pair_id"`
+	ReversesID     *string `json:"reverses_id"`
+	ReversedByID   *string `json:"reversed_by_id"`
+	Source         string  `json:"source"`
+	ImportID       *string `json:"import_id"`
+	LedgerRef      *string `json:"ledger_ref"`
+	LineKey        *string `json:"line_key"`
+	CreatedAt      string  `json:"created_at"`
+	PrevHash       string  `json:"prev_hash"`
+	Hash           string  `json:"hash"`
+	RetainUntil    string  `json:"retain_until"`
+	Lines          []Line  `json:"lines"`
+}
+
+var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
+// parseDay parses an ISO day, nothing else.
+func parseDay(v string) (time.Time, bool) {
+	d, err := time.Parse(time.DateOnly, v)
+	return d, err == nil && d.Format(time.DateOnly) == v
+}
+
+// checkAccount checks that the account id exists and is active.
+func checkAccount(ctx context.Context, q querier, id string) (Account, error) {
+	a, err := readAccount(ctx, q, id)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return Account{}, ErrUnknownAccount
+	case err != nil:
+		return Account{}, err
+	case !a.Active:
+		return Account{}, ErrAccountInactive
+	}
+	return a, nil
+}
+
+// checkYear checks that year is an open fiscal year.
+func checkYear(ctx context.Context, q querier, year int) error {
+	state, err := yearState(ctx, q, year)
+	switch {
+	case errors.Is(err, ErrYearNotFound):
+		return ErrYearNotOpen
+	case err != nil:
+		return err
+	case state != YearOpen:
+		return ErrYearClosed
+	}
+	return nil
+}
+
+// checkBooking checks e (text already trimmed) in the transaction q
+// against the day today: first its form (ErrInvalid), then accounts,
+// year, categories and cost centres.
+func checkBooking(ctx context.Context, q querier, e NewEntry, today time.Time) error {
+	if e.Kind != BookIn && e.Kind != BookOut && e.Kind != BookTransfer {
+		return invalid("kind")
+	}
+	day, ok := parseDay(e.BookedOn)
+	if !ok || day.After(today) {
+		return invalid("booked_on")
+	}
+	if _, ok := text(e.Text, 1, MaxEntryText); !ok {
+		return invalid("text")
+	}
+	if e.Kind == BookTransfer {
+		if len(e.Lines) > 0 {
+			return invalid("lines")
+		}
+		if e.AmountCents < 1 || e.AmountCents > MaxEntryCents {
+			return invalid("amount_cents")
+		}
+		if e.ToAccountID == nil || *e.ToAccountID == e.AccountID {
+			return invalid("to_account_id")
+		}
+	} else {
+		if e.ToAccountID != nil {
+			return invalid("to_account_id")
+		}
+		if e.AmountCents != 0 {
+			return invalid("amount_cents")
+		}
+		if _, err := linesTotal(e.Lines); err != nil {
+			return err
+		}
+	}
+	if _, err := checkAccount(ctx, q, e.AccountID); err != nil {
+		return err
+	}
+	if e.ToAccountID != nil {
+		if _, err := checkAccount(ctx, q, *e.ToAccountID); err != nil {
+			return err
+		}
+	}
+	if err := checkYear(ctx, q, day.Year()); err != nil {
+		return err
+	}
+	for _, l := range e.Lines {
+		if _, err := checkCategory(ctx, q, l.CategoryID, e.Kind); err != nil {
+			return err
+		}
+		if l.CostCenterID != nil {
+			if _, err := checkCostCenter(ctx, q, *l.CostCenterID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// linesTotal checks the form of the lines of an income or expense and
+// returns their sum.
+func linesTotal(lines []NewLine) (int64, error) {
+	if len(lines) < 1 || len(lines) > MaxLines {
+		return 0, invalid("lines")
+	}
+	var total int64
+	for _, l := range lines {
+		if !slices.Contains(Areas, l.Area) {
+			return 0, invalid("area")
+		}
+		if l.CategoryID == "" {
+			return 0, invalid("category_id")
+		}
+		if l.CostCenterID != nil && *l.CostCenterID == "" {
+			return 0, invalid("cost_center_id")
+		}
+		if l.AmountCents < 1 || l.AmountCents > MaxEntryCents || total > math.MaxInt64-l.AmountCents {
+			return 0, invalid("amount_cents")
+		}
+		total += l.AmountCents
+	}
+	if total > MaxEntryCents {
+		return 0, invalid("amount_cents")
+	}
+	return total, nil
+}
+
+// nextNumber is the next number of the account in year: MAX+1, without
+// gaps, in the immediate transaction of the booking.
+func nextNumber(ctx context.Context, q querier, accountID string, year int) (int, error) {
+	var n int
+	if err := q.QueryRowContext(ctx, `SELECT coalesce(max(number), 0) + 1 FROM entries WHERE account_id = ? AND year = ?`, accountID, year).Scan(&n); err != nil {
+		return 0, fmt.Errorf("store: next number: %w", err)
+	}
+	return n, nil
+}
+
+// insertEntry gives e its number, document number, place in the chain,
+// times and hash, and writes it with its lines as sub.
+func (s *Store) insertEntry(ctx context.Context, tx *sql.Tx, e *Entry, sub string) error {
+	var code string
+	if err := tx.QueryRowContext(ctx, `SELECT code FROM accounts WHERE id = ?`, e.AccountID).Scan(&code); err != nil {
+		return fmt.Errorf("store: insert entry: %w", err)
+	}
+	day, _ := parseDay(e.BookedOn)
+	e.Year = day.Year()
+	n, err := nextNumber(ctx, tx, e.AccountID, e.Year)
+	if err != nil {
+		return err
+	}
+	seq, prev, err := chainTail(ctx, tx, e.Year)
+	if err != nil {
+		return err
+	}
+	e.ID = s.newID()
+	e.Number = n
+	e.DocNo = fmt.Sprintf("%s-%04d-%04d", code, e.Year, n)
+	e.ChainSeq = seq + 1
+	e.PrevHash = prev
+	e.CreatedAt = formatTime(s.now())
+	e.RetainUntil = retention.RecordRetainUntil(e.Year).Format(time.DateOnly)
+	if e.Lines == nil {
+		e.Lines = []Line{}
+	}
+	e.Hash = entryHash(*e)
+	_, err = tx.ExecContext(ctx, `INSERT INTO entries (id, account_id, year, number, doc_no, chain_seq, booked_on, kind, amount_cents, text,
+			transfer_pair_id, reverses_id, source, import_id, ledger_ref, line_key, created_by_sub, created_at, prev_hash, hash, retain_until)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		e.ID, e.AccountID, e.Year, e.Number, e.DocNo, e.ChainSeq, e.BookedOn, e.Kind, e.AmountCents, e.Text,
+		e.TransferPairID, e.ReversesID, e.Source, e.ImportID, e.LedgerRef, e.LineKey, nullable(sub), e.CreatedAt, e.PrevHash, e.Hash, e.RetainUntil)
+	if err != nil {
+		return fmt.Errorf("store: insert entry: %w", err)
+	}
+	for _, l := range e.Lines {
+		_, err := tx.ExecContext(ctx, `INSERT INTO entry_lines (entry_id, line_no, area, category_id, cost_center_id, amount_cents) VALUES (?, ?, ?, ?, ?, ?)`,
+			e.ID, l.LineNo, l.Area, l.CategoryID, l.CostCenterID, l.AmountCents)
+		if err != nil {
+			return fmt.Errorf("store: insert entry line: %w", err)
+		}
+	}
+	return nil
+}
+
+// BookEntries books in as sub, all or nothing in one immediate
+// transaction: at most MaxBatch bookings, a TRANSFER gives two entries
+// (TRANSFER_OUT, TRANSFER_IN). It returns the entries in order. The error
+// of a booking is an *EntryError with its index in in. Each entry writes
+// ENTRY_BOOKED with the kind of src as detail.
+func (s *Store) BookEntries(ctx context.Context, in []NewEntry, src Source, sub string) ([]Entry, error) {
+	if len(in) < 1 || len(in) > MaxBatch {
+		return nil, invalid("entries")
+	}
+	var importID *string
+	detail := DetailManual
+	switch {
+	case src.Kind == SourceManual && src.ImportID == "":
+	case src.Kind == SourceImport && uuidPattern.MatchString(src.ImportID):
+		importID, detail = &src.ImportID, DetailImport
+	default:
+		return nil, invalid("source")
+	}
+	today := s.Today()
+	var out []Entry
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		for i, ne := range in {
+			ne.Text = strings.TrimSpace(ne.Text)
+			if err := checkBooking(ctx, tx, ne, today); err != nil {
+				return &EntryError{Index: i, Err: err}
+			}
+			var entries []Entry
+			base := Entry{BookedOn: ne.BookedOn, Text: ne.Text, Source: src.Kind, ImportID: importID}
+			if ne.Kind == BookTransfer {
+				pair := s.newID()
+				from, to := base, base
+				from.Kind, from.AccountID, from.AmountCents, from.TransferPairID = KindTransferOut, ne.AccountID, ne.AmountCents, &pair
+				to.Kind, to.AccountID, to.AmountCents, to.TransferPairID = KindTransferIn, *ne.ToAccountID, ne.AmountCents, &pair
+				entries = []Entry{from, to}
+			} else {
+				e := base
+				e.Kind, e.AccountID = ne.Kind, ne.AccountID
+				e.AmountCents, _ = linesTotal(ne.Lines)
+				for j, l := range ne.Lines {
+					e.Lines = append(e.Lines, Line{LineNo: j + 1, Area: l.Area, CategoryID: l.CategoryID, CostCenterID: l.CostCenterID, AmountCents: l.AmountCents})
+				}
+				entries = []Entry{e}
+			}
+			for k := range entries {
+				if err := s.insertEntry(ctx, tx, &entries[k], sub); err != nil {
+					return &EntryError{Index: i, Err: err}
+				}
+				if err := s.audit(ctx, tx, sub, AuditEntryBooked, entries[k].ID, detail); err != nil {
+					return err
+				}
+			}
+			out = append(out, entries...)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// counterKind is the kind of the reversal of kind.
+func counterKind(kind string) string {
+	switch kind {
+	case KindIn:
+		return KindOut
+	case KindTransferOut:
+		return KindTransferIn
+	case KindTransferIn:
+		return KindTransferOut
+	default: // OUT, and TAKINGS (an income)
+		return KindIn
+	}
+}
+
+// ReverseEntry reverses the entry id on bookedOn with reason as its text,
+// as sub: the reversal has the counter kind, reverses_id and the lines of
+// the original, copied without checking direction or active state. A
+// half of a transfer reverses the pair (a new pair). bookedOn lies in
+// the year of the original, not before it and not after today; the
+// account may be inactive by now. It writes
+// ENTRY_REVERSED for each reversal and returns them.
+func (s *Store) ReverseEntry(ctx context.Context, id, bookedOn, reason, sub string) ([]Entry, error) {
+	reason, ok := text(reason, 1, MaxEntryText)
+	if !ok {
+		return nil, invalid("reason")
+	}
+	day, ok := parseDay(bookedOn)
+	if !ok {
+		return nil, invalid("booked_on")
+	}
+	today := s.Today()
+	var out []Entry
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		orig, err := readEntry(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if orig.ReversesID != nil {
+			return ErrIsReversal
+		}
+		originals := []Entry{orig}
+		if orig.TransferPairID != nil {
+			list, err := queryEntries(ctx, tx, `WHERE e.transfer_pair_id = ? AND e.id <> ?`, *orig.TransferPairID, orig.ID)
+			if err != nil {
+				return err
+			}
+			originals = append(originals, list...)
+		}
+		for _, o := range originals {
+			if o.ReversedByID != nil {
+				return ErrAlreadyReversed
+			}
+		}
+		if err := checkYear(ctx, tx, orig.Year); err != nil {
+			return err
+		}
+		if err := checkYear(ctx, tx, day.Year()); err != nil {
+			return err
+		}
+		if day.Year() != orig.Year || bookedOn < orig.BookedOn || day.After(today) {
+			return invalid("booked_on")
+		}
+		var pair *string
+		if orig.TransferPairID != nil {
+			p := s.newID()
+			pair = &p
+		}
+		// The reversal of a pair books its TRANSFER_OUT first, as a transfer.
+		slices.SortFunc(originals, func(a, b Entry) int {
+			return strings.Compare(counterKind(b.Kind), counterKind(a.Kind))
+		})
+		for _, o := range originals {
+			r := Entry{
+				AccountID: o.AccountID, BookedOn: bookedOn, Kind: counterKind(o.Kind), AmountCents: o.AmountCents, Text: reason,
+				TransferPairID: pair, ReversesID: &o.ID, Source: SourceManual, Lines: o.Lines,
+			}
+			if err := s.insertEntry(ctx, tx, &r, sub); err != nil {
+				return err
+			}
+			if err := s.audit(ctx, tx, sub, AuditEntryReversed, r.ID, DetailReversed); err != nil {
+				return err
+			}
+			out = append(out, r)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+const entryColumns = `e.id, e.account_id, e.year, e.number, e.doc_no, e.chain_seq, e.booked_on, e.kind, e.amount_cents, e.text,
+	e.transfer_pair_id, e.reverses_id, r.id, e.source, e.import_id, e.ledger_ref, e.line_key, e.created_at, e.prev_hash, e.hash, e.retain_until`
+
+// queryEntries returns the entries matching where (on alias e) in its
+// order, each with its lines and the id of its reversal.
+func queryEntries(ctx context.Context, q querier, where string, args ...any) ([]Entry, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+entryColumns+` FROM entries e LEFT JOIN entries r ON r.reverses_id = e.id `+where, args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: entries: %w", err)
+	}
+	out := []Entry{}
+	for rows.Next() {
+		var e Entry
+		if err := rows.Scan(&e.ID, &e.AccountID, &e.Year, &e.Number, &e.DocNo, &e.ChainSeq, &e.BookedOn, &e.Kind, &e.AmountCents, &e.Text,
+			&e.TransferPairID, &e.ReversesID, &e.ReversedByID, &e.Source, &e.ImportID, &e.LedgerRef, &e.LineKey, &e.CreatedAt,
+			&e.PrevHash, &e.Hash, &e.RetainUntil); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("store: entries: %w", err)
+		}
+		e.Lines = []Line{}
+		out = append(out, e)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("store: entries: %w", err)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: entries: %w", err)
+	}
+	for i := range out {
+		if out[i].Lines, err = readLines(ctx, q, out[i].ID); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func readLines(ctx context.Context, q querier, entryID string) ([]Line, error) {
+	rows, err := q.QueryContext(ctx, `SELECT line_no, area, category_id, cost_center_id, amount_cents FROM entry_lines WHERE entry_id = ? ORDER BY line_no`, entryID)
+	if err != nil {
+		return nil, fmt.Errorf("store: entry lines: %w", err)
+	}
+	defer rows.Close()
+	out := []Line{}
+	for rows.Next() {
+		var l Line
+		if err := rows.Scan(&l.LineNo, &l.Area, &l.CategoryID, &l.CostCenterID, &l.AmountCents); err != nil {
+			return nil, fmt.Errorf("store: entry lines: %w", err)
+		}
+		out = append(out, l)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: entry lines: %w", err)
+	}
+	return out, nil
+}
+
+func readEntry(ctx context.Context, q querier, id string) (Entry, error) {
+	list, err := queryEntries(ctx, q, `WHERE e.id = ?`, id)
+	if err != nil {
+		return Entry{}, err
+	}
+	if len(list) == 0 {
+		return Entry{}, ErrNotFound
+	}
+	return list[0], nil
+}
+
+// Entry returns the entry id.
+func (s *Store) Entry(ctx context.Context, id string) (Entry, error) {
+	return readEntry(ctx, s.db, id)
+}
+
+// Entries returns at most limit entries of the account in year with a
+// number above after, by number; more tells whether there are further
+// ones.
+func (s *Store) Entries(ctx context.Context, accountID string, year, after, limit int) (list []Entry, more bool, err error) {
+	if limit < 1 || limit > MaxListLimit || after < 0 {
+		return nil, false, invalid("limit")
+	}
+	// Entries never change, so lines read after their entries still fit.
+	list, err = queryEntries(ctx, s.db, `WHERE e.account_id = ? AND e.year = ? AND e.number > ? ORDER BY e.number LIMIT ?`,
+		accountID, year, after, limit+1)
+	if err != nil {
+		return nil, false, err
+	}
+	if len(list) > limit {
+		list, more = list[:limit], true
+	}
+	return list, more, nil
+}
