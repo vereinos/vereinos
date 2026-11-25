@@ -1,0 +1,140 @@
+import { Plus } from 'lucide-react';
+import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useSearchParams } from 'react-router';
+import { Button } from '@vereinos/ui/components/button';
+import { Select } from '@vereinos/ui/components/select';
+import { useDonations, useExemptionStatus, useMe, useSettings } from '@/api/hooks';
+import { StatusBanners } from '@/components/banners';
+import { CancelDialog } from '@/components/cancel-dialog';
+import { DonationDialog } from '@/components/donation-dialog';
+import { DonationList } from '@/components/donation-list';
+import { DonorCreateDialog } from '@/components/donor-dialog';
+import { DonorPicker } from '@/components/donor-picker';
+import { Field } from '@/components/field';
+import { Message } from '@/components/message';
+import { PageHeader } from '@/components/page';
+import { Empty, ErrorView, Loading } from '@/components/states';
+import { useNamedDonors } from '@/lib/named-donors';
+import { usePermissions } from '@/lib/rights';
+import { setupIncomplete } from '@/lib/setup';
+import type { Donation } from '@/types';
+
+/** The years the list offers: this one and eight back (the retention period). */
+export function donationYears(today: string): number[] {
+  const y = Number(today.slice(0, 4));
+  return Array.from({ length: 9 }, (_, i) => y - i);
+}
+
+/** The donations of a year, filtered by donor; with spenden.verwalten entering and cancelling. */
+export function DonationsPage() {
+  const { t } = useTranslation();
+  const may = usePermissions();
+  const today = useMe().data?.today ?? '';
+  const [params, setParams] = useSearchParams();
+  const years = donationYears(today);
+  const year = years.includes(Number(params.get('year'))) ? Number(params.get('year')) : years[0]!;
+  const donorFilter = params.get('donor') ?? '';
+  const { named, byId } = useNamedDonors();
+  const donations = useDonations(year, donorFilter || undefined);
+  const settings = useSettings();
+  const status = useExemptionStatus();
+  const [entering, setEntering] = useState(false);
+  const [newDonor, setNewDonor] = useState(false);
+  const [preselect, setPreselect] = useState<string | undefined>();
+  const [cancelling, setCancelling] = useState<Donation | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const setParam = (k: string, v: string) => {
+    const next = new URLSearchParams(params);
+    if (v) next.set(k, v);
+    else next.delete(k);
+    setParams(next, { replace: true });
+  };
+  const incomplete = setupIncomplete(settings.data, status.data);
+
+  return (
+    <section className="flex flex-col gap-4">
+      <PageHeader
+        title={t('donations.title')}
+        help="/hilfe/spenden#zuwendungen"
+        actions={
+          may.manage && (
+            <Button
+              onClick={() => {
+                setPreselect(donorFilter || undefined);
+                setEntering(true);
+              }}
+            >
+              <Plus aria-hidden="true" />
+              {t('donations.enter')}
+            </Button>
+          )
+        }
+      />
+      <StatusBanners exemption />
+      <Message text={message} />
+      <div className="grid gap-3 sm:grid-cols-[12rem_minmax(0,1fr)]">
+        <Field label={t('donations.year')}>
+          <Select value={String(year)} onChange={(e) => setParam('year', e.target.value)}>
+            {years.map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <DonorPicker label={t('donations.donorFilter')} donors={named} value={donorFilter} onChange={(v) => setParam('donor', v)} none={t('donations.allDonors')} />
+      </div>
+      {donations.isPending ? (
+        <Loading />
+      ) : donations.isError ? (
+        <ErrorView error={donations.error} retry={() => void donations.refetch()} />
+      ) : donations.data.length === 0 ? (
+        incomplete ? (
+          <Empty title={t('donations.setupTitle')} text={t('donations.setupText')}>
+            <Button asChild variant="outline">
+              <Link to="/settings">{t('donations.toSettings')}</Link>
+            </Button>
+          </Empty>
+        ) : (
+          <Empty title={t('donations.empty', { year })} text={may.manage ? t('donations.emptyManage') : undefined} />
+        )
+      ) : (
+        <DonationList donations={donations.data} donors={byId} showDonor onCancel={may.manage ? setCancelling : undefined} />
+      )}
+      {may.manage && (
+        <>
+          <DonationDialog
+            open={entering}
+            donors={named}
+            initialDonor={preselect}
+            onClose={() => setEntering(false)}
+            onNewDonor={() => {
+              setEntering(false);
+              setNewDonor(true);
+            }}
+            onDone={(d) => {
+              setEntering(false);
+              setMessage(d.notice ? t(`notice.${d.notice}`) : t('donations.entered'));
+              if (d.received_on.slice(0, 4) !== String(year)) setParam('year', d.received_on.slice(0, 4));
+            }}
+          />
+          <DonorCreateDialog
+            open={newDonor}
+            onClose={() => {
+              setNewDonor(false);
+              setEntering(true);
+            }}
+            onCreated={(r) => {
+              setNewDonor(false);
+              setPreselect(r.donor.id);
+              setEntering(true);
+            }}
+          />
+          <CancelDialog donation={cancelling} onClose={() => setCancelling(null)} onDone={setMessage} />
+        </>
+      )}
+    </section>
+  );
+}

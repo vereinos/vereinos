@@ -1,0 +1,440 @@
+{
+  "app": {
+    "name": "Donations"
+  },
+  "nav": {
+    "donations": "Donations",
+    "donors": "Donors",
+    "import": "Import",
+    "settings": "Settings",
+    "skip": "Skip to content",
+    "breadcrumbs": "Breadcrumbs",
+    "toDonations": "To the donations"
+  },
+  "session": {
+    "redirecting": "Taking you to sign-in …",
+    "blockedTitle": "Sign-in needed",
+    "blocked": "Signing in did not work just now. Please sign in by hand.",
+    "signIn": "Sign in"
+  },
+  "state": {
+    "loading": "Loading …"
+  },
+  "noAccess": {
+    "title": "No access",
+    "text": "You may not view donations. If you need to, ask the treasurer or the board for the right “View donations, exemption notices and reports”."
+  },
+  "notFound": {
+    "title": "Page not found",
+    "text": "Donations have no such page."
+  },
+  "offline": {
+    "banner": "No network. Donations need a connection to the club: without one nothing can be loaded or saved."
+  },
+  "help": {
+    "link": "Help"
+  },
+  "member": {
+    "search": "Find member",
+    "choose": "Please choose",
+    "withNumber": "{{name}} (no. {{number}})"
+  },
+  "action": {
+    "cancel": "Cancel",
+    "save": "Save",
+    "retry": "Try again",
+    "close": "Close"
+  },
+  "answer": {
+    "yes": "Yes",
+    "no": "No"
+  },
+  "question": {
+    "consideration": "Does the giver receive anything in return (e.g. advertising, logo, banner, admission, goods)?",
+    "member_obligation": "Is the payment connected to admission, a levy, a fee or any other payment the club expects?",
+    "fee_clause": "Should the receipts state that the donation is not a membership fee?"
+  },
+  "notice": {
+    "sponsoring": "Sponsoring or a service for payment – there is no donation receipt for it. Please pass it on to the accounts.",
+    "member_obligation": "No voluntary donation – there is no donation receipt for it."
+  },
+  "method": {
+    "TRANSFER": "Transfer",
+    "DEBIT": "Direct debit",
+    "CASH": "Cash",
+    "BANK_DEPOSIT": "Cash paid in at a bank",
+    "OTHER": "Other"
+  },
+  "cancelReason": {
+    "ENTRY_ERROR": "Entry error",
+    "RETURNED": "Paid back",
+    "OTHER": "Other reason"
+  },
+  "exemptionKind": {
+    "FREISTELLUNG": "Exemption notice",
+    "ANLAGE_KST": "Annex to the corporation tax notice",
+    "FESTSTELLUNG_60A": "Assessment under § 60a AO"
+  },
+  "banner": {
+    "key": {
+      "key_unavailable": "The data key of the core is missing – receipts are locked. Please ask the administrators. Until then external donors cannot be entered, changed or shown with their address.",
+      "key_changed": "The data key of the core has changed – receipts are locked. Please restore the old core.key. Until then external donors cannot be entered, changed or shown with their address."
+    },
+    "restorePending": "The data were restored from a backup. The numbers of the receipts are confirmed with the next stage of the surface; entering goes on.",
+    "exemption": {
+      "missing": "No notice of the tax office entered yet – without one there are no donation receipts.",
+      "expiring": "The notice of the tax office expires: receipts are possible only until {{date}}. Please enter a new one in time.",
+      "expired": "No valid notice – receipts were possible only until {{date}}. No receipts until a new one is entered.",
+      "link": "To the notices"
+    }
+  },
+  "donations": {
+    "title": "Donations",
+    "year": "Year",
+    "donorFilter": "Donor",
+    "allDonors": "all donors",
+    "enter": "Enter donation",
+    "entered": "Donation entered.",
+    "empty": "No donations in {{year}}.",
+    "emptyManage": "“Enter donation” adds one; old records come in under “Import”.",
+    "setupTitle": "Setup incomplete",
+    "setupText": "Before there are donation receipts, the module needs the club data, the question on membership fees, the confirmation of the core backup and a notice of the tax office. Entering works already.",
+    "toSettings": "To the settings",
+    "col": {
+      "day": "Day",
+      "donor": "Donor",
+      "amount": "Amount",
+      "method": "Method",
+      "earmark": "Purpose",
+      "state": "State",
+      "source": "Source",
+      "actions": "Actions"
+    },
+    "state": {
+      "receiptable": "receiptable",
+      "notReceiptable": "not receiptable",
+      "cancelled": "cancelled",
+      "cancellation": "Cancellation: {{reason}}",
+      "notice": {
+        "sponsoring": "Sponsoring – no receipt",
+        "member_obligation": "Obligatory payment – no receipt"
+      }
+    },
+    "source": {
+      "MANUAL": "by hand",
+      "IMPORT": "Import"
+    },
+    "cancel": "Cancel donation",
+    "cancelLabel": "Cancel the donation of {{date}} of {{amount}}",
+    "cancelTitle": "Cancel donation",
+    "cancelText": "Donation of {{date}} of {{amount}}. The cancellation stays in the list beside the original and cannot be undone.",
+    "cancelReason": "Reason",
+    "cancelReasonMissing": "Please choose a reason.",
+    "cancelSubmit": "Cancel donation",
+    "cancelled": "Donation cancelled."
+  },
+  "donation": {
+    "title": "Enter donation",
+    "submit": "Enter",
+    "newDonor": "Enter new donor",
+    "final": "The answers cannot be changed later. A correction is a cancellation and a new entry.",
+    "form": {
+      "donor": "Donor",
+      "donorMissing": "Please choose a donor.",
+      "day": "Day received",
+      "dayInvalid": "Please give a day from {{min}} to {{max}}.",
+      "amount": "Amount in euros",
+      "amountHint": "To the cent at most (e.g. 12.50).",
+      "amountInvalid": "Please give an amount from €0.01, with at most two decimals.",
+      "method": "Method",
+      "methodChoose": "Please choose",
+      "methodMissing": "Please choose the method.",
+      "earmark": "Purpose (free text)",
+      "earmarkHint": "At most 100 characters, e.g. “Youth work”.",
+      "earmarkInvalid": "At most 100 characters, no control characters.",
+      "unanswered": "Please answer yes or no."
+    }
+  },
+  "donors": {
+    "title": "Donors",
+    "create": "Enter donor",
+    "createTitle": "Enter donor",
+    "createSubmit": "Enter",
+    "created": "Donor entered.",
+    "exists": "This member is a donor already.",
+    "changed": "Donor changed.",
+    "editTitle": "Change donor",
+    "editAddressHint": "The street is stored hidden. Please enter the full address again; left empty, the stored address is removed.",
+    "blocked": "deleted donor",
+    "member": "Member",
+    "kind": {
+      "member": "Member",
+      "external": "External"
+    },
+    "search": "Find donor",
+    "searchList": "Search by name or place",
+    "choose": "Please choose",
+    "withPlace": "{{name}} ({{place}})",
+    "noMatch": "No donor matches the search.",
+    "empty": "No donors yet.",
+    "emptyManage": "“Enter donor” adds a member or an external donor.",
+    "count_one": "{{count}} donation",
+    "count_other": "{{count}} donations",
+    "duplicates_one": "There is a donor with this name and postcode already. Please check whether it is the same person:",
+    "duplicates_other": "There are {{count}} donors with this name and postcode already. Please check whether it is the same person:",
+    "duplicateLink": "Existing donor {{n}}",
+    "newLink": "Donor just entered",
+    "col": {
+      "name": "Name",
+      "kind": "Kind",
+      "place": "Postcode and place",
+      "count": "Donations"
+    },
+    "form": {
+      "kind": "Kind of donor",
+      "member": "Choose member",
+      "memberMissing": "Please choose a member.",
+      "name": "Name",
+      "nameInvalid": "Please give a name of at most 100 characters.",
+      "address": "Address",
+      "addressHint": "Complete or not at all: street, postcode and place. Without one, add it later for a receipt.",
+      "street": "Street and number",
+      "streetInvalid": "Please give the street (at most 100 characters).",
+      "postcode": "Postcode",
+      "postcodeInvalid": "Please give the postcode (at most 10 characters).",
+      "city": "Place",
+      "cityInvalid": "Please give the place (at most 100 characters).",
+      "country": "Country",
+      "countryHint": "Two letters, e.g. DE or AT.",
+      "countryInvalid": "Please give the country in two letters, e.g. AT."
+    }
+  },
+  "donor": {
+    "showAddress": "Show address",
+    "edit": "Change",
+    "delete": "Delete",
+    "addressTitle": "Show address",
+    "addressLogged": "Viewing the full address is noted in the audit log. The address stands only in this window and goes when it closes.",
+    "addressConfirm": "Show",
+    "noAddress": "no address stored",
+    "since": "Entered on",
+    "donations": "Donations",
+    "noDonations": "Nothing is entered for this donor.",
+    "blockedText": "The member was erased in the club; nothing new is entered for this donor.",
+    "deleteTitle": "Delete donor",
+    "deleteText": "Delete {{name}}? This works only without donations.",
+    "deleted": "Donor deleted."
+  },
+  "settings": {
+    "title": "Settings",
+    "club": {
+      "title": "Club data",
+      "name": "Name of the club",
+      "street": "Street and number",
+      "postcode": "Postcode",
+      "city": "Place",
+      "taxOffice": "Tax office",
+      "taxOfficeHint": "Without the word “Finanzamt”, e.g. “Chemnitz-Süd”.",
+      "taxNumber": "Tax number",
+      "signer": "Who signs the receipts",
+      "role": "Role for notes on the notice",
+      "roleHint": "The ID of a role of the club; left empty it stays vorstand.",
+      "required": "Please fill in.",
+      "tooLong": "Too long.",
+      "saved": "Club data saved.",
+      "updated": "Last saved: {{at}}"
+    },
+    "backup": {
+      "title": "Core backup",
+      "label": "Backup of the core with core.key set up",
+      "hint": "Without core.key the copies of the receipts are lost.",
+      "open": "Not confirmed yet.",
+      "confirmed": "Backup of the core with core.key confirmed on {{at}}."
+    }
+  },
+  "exemptions": {
+    "title": "Notices",
+    "create": "Enter notice",
+    "createTitle": "Enter notice",
+    "createSubmit": "Enter",
+    "created": "Notice entered.",
+    "deleted": "Notice deleted.",
+    "empty": "No notice yet.",
+    "emptyText": "Enter the latest exemption notice or the assessment under § 60a AO.",
+    "validUntil": "Receipts are possible until {{date}}.",
+    "basis": "The term rests on this notice.",
+    "line": "Tax office {{office}} of {{date}}",
+    "period": "last assessment period {{year}}",
+    "purposes": "Purposes: {{purposes}}",
+    "delete": "Delete",
+    "deleteLabel": "Delete {{kind}} of {{date}}",
+    "deleteTitle": "Delete notice",
+    "deleteText": "Delete {{kind}} of {{date}}? This is meant for entry errors.",
+    "form": {
+      "kind": "Kind",
+      "kindChoose": "Please choose",
+      "kindMissing": "Please choose the kind.",
+      "office": "Tax office",
+      "officeInvalid": "Please give the tax office (at most 100 characters).",
+      "issued": "Date of the notice",
+      "issuedInvalid": "Please give a date up to {{max}}, not in the future.",
+      "period": "Last assessment period",
+      "periodHint": "A year, not after the year of the notice; free for an assessment under § 60a AO.",
+      "periodInvalid": "Please give a year, not after the year of the notice.",
+      "purposes": "Purposes",
+      "purposesHint": "One purpose per line, as it stands after “Förderung” (e.g. “des Sports”).",
+      "purposesInvalid": "Please give {{min}} to {{most}} purposes, each of at most 200 characters."
+    }
+  },
+  "import": {
+    "title": "Import",
+    "subtitle": "Take donations from a CSV file: the preview first, then take it.",
+    "columns": "Expected columns",
+    "columnsHelp": "Help on the columns",
+    "columnsText": "The header in German or English, in any order. The module refuses other columns.",
+    "col": {
+      "de": "Column (German)",
+      "en": "Column (English)",
+      "required": "Required"
+    },
+    "required": {
+      "yes": "yes",
+      "no": "no",
+      "external": "for externals"
+    },
+    "preview": "Show preview",
+    "previewTitle": "Preview",
+    "count": {
+      "rows": "Rows",
+      "members": "Members",
+      "existing": "Existing externals",
+      "new": "New externals",
+      "errors": "Errors",
+      "warnings": "Hints"
+    },
+    "errorsTitle_one": "{{count}} error – please correct it in the file",
+    "errorsTitle_other": "{{count}} errors – please correct them in the file",
+    "errorLine": "Row {{line}}, {{field}}: {{text}}",
+    "moreErrors_one": "… and {{count}} more",
+    "moreErrors_other": "… and {{count}} more",
+    "warningsTitle": "Hints",
+    "warningLine": "Row {{line}}: {{text}}",
+    "rowsTitle": "Rows",
+    "item": {
+      "line": "Row",
+      "lineN": "Row {{line}}",
+      "kind": "Kind",
+      "match": "Match",
+      "day": "Day",
+      "amount": "Amount",
+      "method": "Method"
+    },
+    "match": {
+      "member": "Member",
+      "existing": "existing donor",
+      "new": "new donor",
+      "none": "–"
+    },
+    "questionsTitle": "Questions on the import",
+    "questionsText": "These answers hold for the rows without their own. An answer in the row takes precedence.",
+    "question": "{{question}} … for all rows without their own answer",
+    "fixFirst": "Taking it works only once the file has no errors.",
+    "answerFirst": "Please answer the questions first.",
+    "take_one": "Take {{count}} row",
+    "take_other": "Take {{count}} rows",
+    "done": "Taken: {{donations}} donations, {{donors}} new donors.",
+    "file": {
+      "label": "CSV file",
+      "hint": "At most 1 MiB. The file stays only in this window; only its checksum is stored.",
+      "file_too_large": "The file is larger than 1 MiB.",
+      "empty_file": "The file is empty.",
+      "no_rows": "The file has a header only.",
+      "invalid_csv": "The file is no readable CSV (check the quotes).",
+      "too_many_rows": "More than 5,000 rows – please split the file.",
+      "too_many_columns": "More than 30 columns.",
+      "cell_too_long": "A cell has more than 200 characters.",
+      "unknown_column": "Unknown column or content without a column header.",
+      "duplicate_column": "A column appears twice.",
+      "missing_column": "One of the columns date, amount or method is missing."
+    },
+    "row": {
+      "required": "Required value missing.",
+      "invalid": "Invalid value.",
+      "too_long": "Too long.",
+      "formula": "The cell starts (also after spaces) with = + - @, tab or carriage return (formula) – please enter it without these characters at the start.",
+      "invalid_amount": "Amount not readable, not positive or with more than 2 decimals.",
+      "ambiguous_amount": "Amount ambiguous (1.234): please write 1234 or 1,234.",
+      "in_future": "Date is in the future.",
+      "too_old": "Date is before the retention period (8 years).",
+      "unknown_member_number": "Member number not in the member register.",
+      "ambiguous_member_number": "Member number used more than once in the register.",
+      "ambiguous_donor": "Several donors with this name and postcode – please resolve the duplicates first.",
+      "incomplete_address": "Address incomplete: give street, postcode and city or leave all empty.",
+      "address_conflict": "The same new donor has another address in an earlier row.",
+      "donor_blocked": "The donor is blocked (member erased); enter nothing new.",
+      "member_obligation_external": "Obligatory payment applies to members only – leave the cell empty."
+    },
+    "warning": {
+      "name_ignored": "Member: name and address of the row are ignored.",
+      "address_ignored": "Existing donor: the address of the row is neither taken nor compared; change it in the donor's data.",
+      "no_address": "New donor without address – add it later for a receipt.",
+      "possible_duplicate": "Same donor, day and amount exist already (or earlier in the file)."
+    },
+    "field": {
+      "member_number": "Member number",
+      "name": "Name",
+      "street": "Street",
+      "postcode": "Postcode",
+      "city": "Place",
+      "country": "Country",
+      "date": "Date",
+      "amount": "Amount",
+      "method": "Method",
+      "earmark": "Purpose",
+      "consideration": "Something in return",
+      "member_obligation": "Obligatory payment",
+      "address": "Address"
+    }
+  },
+  "error": {
+    "title": "Loading did not work",
+    "load": "The data could not be loaded just now. Try again in a moment.",
+    "offline": "No connection. Check the network and try again.",
+    "save": "That did not work. Try again in a moment.",
+    "forbidden": "You lack the right for this.",
+    "gone": "This entry is gone. Reload the page.",
+    "conflict": "Someone else just changed this. Reload the page and try again.",
+    "unprocessable": "The club no longer knows one of the chosen entries. Reload the page and choose again.",
+    "coreUnavailable": "The core is not answering – please try again shortly.",
+    "code": {
+      "invalid": "Invalid value.",
+      "invalid_import": "The file could not be sent (invalid value).",
+      "question_unanswered": "Please answer every question with yes or no.",
+      "not_found": "Donation not found.",
+      "not_found_donor": "Donor not found.",
+      "not_found_exemption": "Notice not found.",
+      "donor_blocked": "The donor is blocked (member erased).",
+      "is_member": "A member as donor cannot be changed here; name and address come from the club.",
+      "in_use": "Still in use.",
+      "in_use_donor": "The donor has donations and cannot be deleted.",
+      "in_use_exemption": "A receipt rests on this notice; it cannot be deleted.",
+      "already_cancelled": "This donation is cancelled already.",
+      "is_cancellation": "A cancellation cannot be cancelled.",
+      "donation_receipted": "This donation already has a valid receipt.",
+      "already_proven": "This donation already has a simplified proof; it can be neither receipted nor cancelled.",
+      "key_unavailable": "The data key of the core is missing – receipts are locked. Please ask the administrators.",
+      "key_changed": "The data key of the core has changed – receipts are locked. Please restore the old core.key.",
+      "unknown_member": "The member is no longer in the register.",
+      "unknown_role": "The club has no such role. Please give the ID of a role or leave it empty.",
+      "core_unavailable": "The core is not answering – please try again shortly.",
+      "busy": "The database is busy – please try again shortly.",
+      "unconfirmed": "Please confirm.",
+      "too_large": "The file is too large.",
+      "preview_stale": "The file no longer matches the preview – the preview was made anew.",
+      "already_imported": "This file has been taken already (import {{id}} on {{at}}).",
+      "import_invalid": "The file has errors in rows – nothing was taken.",
+      "invalid_file": "The file cannot be taken: {{reason}}",
+      "invalid_file_line": "The file cannot be taken: {{reason}} (row {{line}})"
+    }
+  }
+}

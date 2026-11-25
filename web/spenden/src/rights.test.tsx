@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest';
+import { FakeServer } from './test/fake-server';
+import { fill } from './test/data';
+import { controls, renderApp, until } from './test/helpers';
+import { setWide } from './test/setup';
+import { RIGHT_CONFIRM, RIGHT_MANAGE, RIGHT_READ, RIGHT_SETUP } from './types';
+
+// Every control that writes something or shows a full address.
+const CHANGING = /anlegen|erfassen|ändern|löschen|stornieren|import|übernehmen|speichern|eintragen|anzeigen|vorschau/i;
+const PAGES: [string, string][] = [
+  ['/', 'Erika Muster'],
+  ['/donors', 'Erika Muster'],
+  ['/donor?id=donor-erika', 'Jugendarbeit'],
+  ['/donor?id=donor-anna', '50,00'],
+  ['/settings', 'Chemnitz-Süd'],
+];
+
+/** The names of the buttons and links of the page, outside the menu. */
+function names(root: HTMLElement): string[] {
+  return [...root.querySelectorAll('button, a')]
+    .filter((e) => !e.closest('vos-nav'))
+    .flatMap((e) => [e.textContent ?? '', e.getAttribute('aria-label') ?? ''])
+    .map((n) => n.replace(/\s/g, ' '));
+}
+
+describe('rights', () => {
+  for (const wide of [false, true]) {
+    it(`with spenden.lesen alone no page offers a change and the register is never asked (${wide ? 'tables' : 'cards'})`, async () => {
+      setWide(wide);
+      const server = new FakeServer();
+      server.rights = [RIGHT_READ];
+      fill(server);
+      for (const [path, shown] of PAGES) {
+        const app = await renderApp({ path });
+        await until(() => app.text().includes(shown));
+        expect([...controls(app.container), ...names(app.container)].filter((c) => CHANGING.test(c)), path).toEqual([]);
+        expect(app.container.querySelectorAll('input[type="checkbox"], input[type="file"], dialog[open]'), path).toHaveLength(0);
+        expect(app.container.querySelectorAll('input:not([type="search"]):not([readonly]):not([type="radio"])'), path).toHaveLength(0);
+      }
+      const settings = await renderApp({ path: '/settings' });
+      await until(() => settings.text().includes('Chemnitz-Süd'));
+      expect([...settings.container.querySelectorAll<HTMLInputElement>('input[type="radio"]')].every((r) => r.disabled)).toBe(true);
+      // Members appear as "Mitglied": the names need spenden.verwalten.
+      const list = await renderApp({ path: '/donors' });
+      await until(() => list.text().includes('Erika Muster'));
+      expect(list.text()).toContain('Mitglied');
+      expect(list.text()).not.toContain('Anna Ahorn');
+      expect(server.callsTo('GET', '/api/members')).toEqual([]);
+      expect(server.calls.filter((c) => c.method !== 'GET')).toEqual([]);
+    });
+  }
+
+  it('with spenden.lesen alone the import is no access and not in the menu', async () => {
+    const server = new FakeServer();
+    server.rights = [RIGHT_READ];
+    const app = await renderApp({ path: '/import' });
+    await until(() => app.text().includes('Kein Zugriff'));
+    expect([...app.container.querySelectorAll('vos-nav a')].map((a) => a.textContent)).toEqual(['Zuwendungen', 'Spender', 'Einstellungen']);
+  });
+
+  it('each further right shows exactly its buttons', async () => {
+    const want: { right: string; pages: Record<string, string[]> }[] = [
+      {
+        right: RIGHT_MANAGE,
+        pages: {
+          '/': ['Stornieren', 'Zuwendung erfassen', 'Zuwendung vom 01.02.2026 über 50,00 € stornieren', 'Zuwendung vom 15.03.2026 über 120,00 € stornieren'],
+          '/donors': ['Spender anlegen'],
+          '/donor?id=donor-erika': ['Stornieren', 'Zuwendung erfassen', 'Zuwendung vom 15.03.2026 über 120,00 € stornieren', 'Ändern'],
+          '/settings': [],
+        },
+      },
+      { right: RIGHT_CONFIRM, pages: { '/': [], '/donors': [], '/donor?id=donor-erika': ['Anschrift anzeigen'], '/donor?id=donor-anna': [], '/settings': [] } },
+      {
+        right: RIGHT_SETUP,
+        pages: { '/': [], '/donors': [], '/donor?id=donor-erika': [], '/settings': ['Bescheid eintragen', 'Freistellungsbescheid vom 01.03.2025 löschen', 'Löschen', 'Speichern'] },
+      },
+    ];
+    for (const { right, pages } of want) {
+      const server = new FakeServer();
+      server.rights = [RIGHT_READ, right];
+      fill(server);
+      for (const [path, buttons] of Object.entries(pages)) {
+        const app = await renderApp({ path });
+        await until(() => app.text().includes(path === '/settings' ? 'Chemnitz-Süd' : 'Erika') || app.text().includes('50,00'));
+        await until(() => buttons.every((b) => names(app.container).includes(b)));
+        const changing = [...new Set(names(app.container).filter((c) => CHANGING.test(c)))].sort();
+        expect(changing, `${right} ${path}`).toEqual([...buttons].sort());
+      }
+      if (right !== RIGHT_MANAGE) expect(server.callsTo('GET', '/api/members'), right).toEqual([]);
+    }
+  });
+
+  it('without spenden.lesen there is "Kein Zugriff" and nothing else is loaded', async () => {
+    const server = new FakeServer();
+    server.rights = [];
+    for (const path of ['/', '/donors', '/donor?id=x', '/import', '/settings']) {
+      const app = await renderApp({ path });
+      await until(() => app.text().includes('Kein Zugriff'));
+      expect(app.container.querySelector('vos-nav')).toBeNull();
+    }
+    expect(server.calls.map((c) => c.path).filter((p) => p !== '/api/me')).toEqual([]);
+  });
+});

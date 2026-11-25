@@ -1,0 +1,57 @@
+# Donations
+
+With the module Donations the treasurer records money donations to the club, so that there can be donation receipts later: club data and the notice of the tax office, donors, donations with the mandatory questions and the import of old records. Viewing needs the right **View donations, exemption notices and reports**; entering and importing donors and donations needs **Enter donors and donations**, club data and notices **Set up donations: club data and exemption notices**. The full address of external donors is shown only to those who may **Issue donation receipts**. Receipts themselves come with the next stage. Donations need a network.
+
+## Settings {#einstellungen}
+
+Under **Settings** are the **club data** as they appear on the receipts: name and address of the club, the **tax office** without the word "Finanzamt" (e.g. "Chemnitz-Süd"), the **tax number** and who signs. **Role for notes on the notice** is the ID of a role of the club that learns when the notice is about to expire; left empty it stays `vorstand`. If there is no such role, the field says so. The question **"Should the receipts state that the donation is not a membership fee?"** has no answer at first; without one there will be no receipt. **Save** always saves every field.
+
+Below is the box **Backup of the core with core.key set up**. Tick it only once the backup of the core including `core.key` really runs: without `core.key` the copies of the receipts are lost. Afterwards the page shows the date of the confirmation.
+
+While any of this is open, the page **Donations** leads to the settings when its list is empty. Entering works anyway. If the data key of the core is not in order, a note at the top says so: external donors then cannot be entered, changed or shown with their address. If the data were restored from a backup, a note says so; you confirm the numbers of the receipts with the next stage.
+
+## Notices {#bescheide}
+
+Under **Notices** you enter the notice of the tax office that shows the club as tax-privileged: **kind** (exemption notice, annex to the corporation tax notice or assessment under § 60a AO), **tax office**, **date of the notice** (not in the future), **last assessment period** (a year, free for the assessment) and the **purposes**, one per line as it stands after "Förderung" ("des Sports"), at most 20. **Delete** asks first and is meant for entry errors; a notice a receipt rests on cannot be deleted.
+
+The notice decides until when the club may issue receipts (§ 63(5) AO). If there is no notice, it expires within the next six months or it has expired, a note with the date stands at the top of **Donations** and **Settings**. It goes with a new notice.
+
+## Donors {#spender}
+
+**Donors** lists every donor with kind, name, postcode and place and the number of donations; the search finds names and places. **Members** appear with their name from the club if you may enter donors, otherwise as "Member". Erased members are called "deleted donor"; nothing new is entered for them.
+
+**Enter donor** takes a **member** (search by name or number); if it is a donor already, that donor opens. An **external** donor gets a name and, if known, a complete address (street, postcode, place; country DE by default) or none at all. If there are donors with the same name and postcode, the page shows links to them: check whether it is the same person. Externals have **Change**; the street is stored hidden, so you enter the full address again. **Delete** works only without donations.
+
+**Show address** (only with the right to issue receipts) first says that viewing is noted in the audit log. Only after **Show** does the page fetch the full address; it stands only in this window and is gone after closing. Lists show postcode and place only.
+
+## Donations {#zuwendungen}
+
+**Donations** shows the money donations of a year (chosen at the top, eight years back), if you like only those of one donor: day, donor, amount, method, purpose, whether the donation is **receiptable** or why not, cancellations and where it comes from (by hand or import).
+
+**Enter donation** asks for the donor (or **Enter new donor**), the **day received** (up to today, at most eight years back), the **amount in euros** (to the cent), the **method** (transfer, direct debit, cash, cash paid in at a bank or other) and a free **purpose**. Then the mandatory questions, without a default:
+
+- "Does the giver receive anything in return (e.g. advertising, logo, banner, admission, goods)?" – "Yes" means sponsoring or a service for payment: no donation receipt, please pass it on to the accounts. Something partly in return counts as "Yes" too.
+- Only for members: "Is the payment connected to admission, a levy, a fee or any other payment the club expects?" – "Yes" means: no voluntary donation, no receipt.
+
+The answers cannot be changed later. **Cancel donation** asks for the reason (entry error, paid back, other reason) and adds a cancellation; original and cancellation stay in the list. A correction is a cancellation and a new entry. A donation with a receipt or a simplified proof cannot be cancelled.
+
+## Import {#import}
+
+Under **Import** you take old records from a CSV file (at most 1 MiB, 5,000 rows), in two steps: choose the file and **Show preview**, then take it. The file stays in the window only; the module stores only its checksum. The preview names rows, members, existing and new externals, per row kind, match, day, amount and method, plus errors with row, column and reason, and hints. With errors nothing goes: correct the file and choose it again.
+
+If rows have no answer of their own to the mandatory questions, the page asks once **"… for all rows without their own answer"**; the question on obligatory payments only if there are rows of members. **Take** saves everything or nothing. If the file changed since the preview, the page makes a new preview. The same file goes only once.
+
+## Columns of the import file {#import-spalten}
+
+The first row names the columns in German or English, in any order and case; separator `;`, `,` or tab; UTF-8 or the encoding of Excel. There is no mapping of your own; the module refuses other columns.
+
+- **Mitgliedsnummer** / `member_number`: set means member; name and address of the row do not count then.
+- **Name** / `name`: required for externals.
+- **Straße** / `street`, **PLZ** / `postcode`, **Ort** / `city`: all three or none; **Land** / `country` in two letters, empty is DE.
+- **Datum** / `date` (required): `DD.MM.YYYY` or `YYYY-MM-DD`, not in the future, at most eight years back.
+- **Betrag** / `amount` (required): e.g. `1234.56` or `1,234.56`; `1.234` is ambiguous.
+- **Zahlart** / `method` (required): transfer, debit, cash, other or bank deposit.
+- **Zweck** / `earmark`: free, up to 100 characters.
+- **Gegenleistung** / `consideration`, **Pflichtzahlung** / `member_obligation`: yes, no or empty; obligatory payment for members only.
+
+Cells must not start with `=`, `+`, `-` or `@` (formulas).

@@ -1,0 +1,97 @@
+import { onlineManager, QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMemo } from 'react';
+import { api, ApiError } from '@/lib/api';
+import { signedIn } from '@/lib/session';
+import type { Member } from '@/types';
+
+// Everything stays in the query cache of the page, nothing on the device
+// (no persister): names and amounts are personal data. The full address
+// of a donor never goes into the cache (see the dialog "Anschrift anzeigen").
+export const keys = {
+  me: ['me'] as const,
+  settings: ['settings'] as const,
+  exemptions: ['exemptions'] as const,
+  exemptionStatus: ['exemptions', 'status'] as const,
+  members: ['members'] as const,
+  donors: ['donors'] as const,
+  donor: (id: string) => ['donors', id] as const,
+  donations: ['donations'] as const,
+  donationsOf: (year: number | null, donorId?: string) => ['donations', year, donorId ?? null] as const,
+};
+
+/** Retries only what may pass on its own: a server error, or no answer while online. */
+export function retry(count: number, error: unknown): boolean {
+  if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false;
+  if (error instanceof ApiError && error.status === 0 && !navigator.onLine) return false;
+  return count < 2;
+}
+
+export function createQueryClient(options: { retry?: boolean } = {}): QueryClient {
+  onlineManager.setOnline(navigator.onLine);
+  return new QueryClient({
+    defaultOptions: {
+      queries: { retry: options.retry === false ? false : retry, networkMode: 'always', refetchOnReconnect: true, staleTime: 10_000 },
+      mutations: { retry: false, networkMode: 'always' },
+    },
+  });
+}
+
+export function useMe() {
+  return useQuery({
+    queryKey: keys.me,
+    queryFn: async () => {
+      const me = await api.me();
+      signedIn();
+      return me;
+    },
+    staleTime: 60_000,
+  });
+}
+
+export function useSettings() {
+  return useQuery({ queryKey: keys.settings, queryFn: api.settings });
+}
+
+export function useExemptions() {
+  return useQuery({ queryKey: keys.exemptions, queryFn: api.exemptions });
+}
+
+export function useExemptionStatus() {
+  return useQuery({ queryKey: keys.exemptionStatus, queryFn: api.exemptionStatus });
+}
+
+/**
+ * The register, live from the core, only with spenden.verwalten (enabled);
+ * gcTime 0: the names leave the cache with the last page that shows them.
+ */
+export function useMembers(enabled: boolean) {
+  const query = useQuery({ queryKey: keys.members, queryFn: api.members, gcTime: 0, enabled });
+  const byId = useMemo(() => new Map<string, Member>((query.data ?? []).map((m) => [m.member, m])), [query.data]);
+  return { ...query, byId };
+}
+
+// Donors hold names of externals, donations amounts: gcTime 0, they leave
+// the cache with the page.
+
+export function useDonors() {
+  return useQuery({ queryKey: keys.donors, queryFn: api.donors, gcTime: 0 });
+}
+
+export function useDonor(id: string) {
+  return useQuery({ queryKey: keys.donor(id), queryFn: () => api.donor(id), gcTime: 0 });
+}
+
+export function useDonations(year: number | null, donorId?: string) {
+  return useQuery({ queryKey: keys.donationsOf(year, donorId), queryFn: () => api.donations(year, donorId), gcTime: 0 });
+}
+
+/** A change that loads the given lists again once it worked. */
+export function useChange<V, R>(fn: (v: V) => Promise<R>, refresh: readonly (readonly unknown[])[]) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: async () => {
+      await Promise.all(refresh.map((key) => qc.invalidateQueries({ queryKey: key })));
+    },
+  });
+}

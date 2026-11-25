@@ -1,6 +1,6 @@
-// Package api is the HTTP surface of the module: the sign-in routes, the
-// REST API under /api and the endpoints /vos/* for the core. The module
-// has no web UI yet (S4a).
+// Package api is the HTTP surface of the module: the web UI (package
+// webui), the sign-in routes, the REST API under /api and the endpoints
+// /vos/* for the core.
 package api
 
 import (
@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/session"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
+	"codeberg.org/oerm/vereinos/modules/spenden/internal/webui"
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
 )
 
@@ -116,6 +118,13 @@ type Config struct {
 	// Directory is nil when sign-in is not configured; a notify_role and
 	// the register then answer 503 core_unavailable.
 	Directory Directory
+	// CorePublicURL is the public address of the core (VOS_OIDC_ISSUER);
+	// GET /api/me hands it to the UI as coreUrl for the top bar, and its
+	// origin goes into the CSP of the UI.
+	CorePublicURL string
+	// UI serves every path no route claims; nil is the embedded build
+	// (webui.Handler).
+	UI http.Handler
 	// Calls guards /vos/*.
 	Calls    vosauth.CallGuard
 	ModuleID string
@@ -136,8 +145,13 @@ func New(cfg Config) http.Handler {
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
+	if s.UI == nil {
+		s.UI = webui.Handler(webui.CSP(origin(s.CorePublicURL)))
+	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { apiError(w, http.StatusNotFound, "not_found") })
+	// The shell, its assets and the app routes; the paths of the server
+	// answer 404 there.
+	mux.Handle("/", s.UI)
 	mux.HandleFunc("GET /login", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Login }))
 	mux.HandleFunc("GET /callback", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Callback }))
 	mux.HandleFunc("POST /logout", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Logout }))
@@ -176,6 +190,7 @@ type route struct {
 // spenden.lesen.
 func (s *server) routes() []route {
 	return []route{
+		{"GET /api/me", RightRead, s.me, 0},
 		{"GET /api/settings", RightRead, s.getSettings, 0},
 		{"PUT /api/settings", RightSetup, s.putSettings, 0},
 		{"POST /api/settings/backup-confirmed", RightSetup, s.confirmBackup, 0},
@@ -212,6 +227,30 @@ func (s *server) routes() []route {
 		{"POST /api/simple-proofs/{id}/print", RightConfirm, s.reprintProof, 0},
 		{"GET /api/simple-proofs", RightRead, s.listProofs, 0},
 	}
+}
+
+// origin is scheme://host of a URL, or "" when there is none.
+func origin(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// me is GET /api/me: the rights of the session, where the UI loads the
+// top bar from and today in the time zone of the club. No name, no
+// subject.
+func (s *server) me(w http.ResponseWriter, _ *http.Request, sess *session.Session) {
+	rights := sess.Rights
+	if rights == nil {
+		rights = []string{}
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Rights  []string `json:"rights"`
+		CoreURL string   `json:"coreUrl"`
+		Today   string   `json:"today"`
+	}{rights, s.CorePublicURL, s.Store.Today().Format(time.DateOnly)})
 }
 
 // statusWriter remembers the status of the answer for the log.

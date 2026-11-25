@@ -1,0 +1,440 @@
+{
+  "app": {
+    "name": "Spenden"
+  },
+  "nav": {
+    "donations": "Zuwendungen",
+    "donors": "Spender",
+    "import": "Import",
+    "settings": "Einstellungen",
+    "skip": "Zum Inhalt springen",
+    "breadcrumbs": "Brotkrumen",
+    "toDonations": "Zu den Zuwendungen"
+  },
+  "session": {
+    "redirecting": "Du wirst zur Anmeldung weitergeleitet …",
+    "blockedTitle": "Anmeldung nötig",
+    "blocked": "Die Anmeldung hat gerade nicht geklappt. Melde dich bitte von Hand an.",
+    "signIn": "Anmelden"
+  },
+  "state": {
+    "loading": "Wird geladen …"
+  },
+  "noAccess": {
+    "title": "Kein Zugriff",
+    "text": "Du darfst die Spenden nicht ansehen. Wenn du das brauchst, frag die Kassenwartin, den Kassenwart oder den Vorstand nach dem Recht „Spenden, Bescheide und Auswertungen ansehen“."
+  },
+  "notFound": {
+    "title": "Seite nicht gefunden",
+    "text": "Diese Seite gibt es bei den Spenden nicht."
+  },
+  "offline": {
+    "banner": "Kein Netz. Die Spenden brauchen eine Verbindung zum Verein: Ohne Netz lässt sich nichts laden oder speichern."
+  },
+  "help": {
+    "link": "Hilfe"
+  },
+  "member": {
+    "search": "Mitglied suchen",
+    "choose": "Bitte wählen",
+    "withNumber": "{{name}} (Nr. {{number}})"
+  },
+  "action": {
+    "cancel": "Abbrechen",
+    "save": "Speichern",
+    "retry": "Noch einmal versuchen",
+    "close": "Schließen"
+  },
+  "answer": {
+    "yes": "Ja",
+    "no": "Nein"
+  },
+  "question": {
+    "consideration": "Erhält der Geber für die Zahlung eine Gegenleistung (z. B. Werbung, Logo, Banner, Eintritt, Ware)?",
+    "member_obligation": "Steht die Zahlung im Zusammenhang mit Aufnahme, Umlage, Beitrag oder einer anderen vom Verein erwarteten Zahlung?",
+    "fee_clause": "Soll auf den Bestätigungen stehen, dass es sich nicht um einen Mitgliedsbeitrag handelt?"
+  },
+  "notice": {
+    "sponsoring": "Sponsoring oder Leistung gegen Entgelt – dafür gibt es keine Zuwendungsbestätigung. Bitte an die Buchhaltung geben.",
+    "member_obligation": "Keine freiwillige Zuwendung – dafür gibt es keine Zuwendungsbestätigung."
+  },
+  "method": {
+    "TRANSFER": "Überweisung",
+    "DEBIT": "Lastschrift",
+    "CASH": "bar",
+    "BANK_DEPOSIT": "Bareinzahlung bei der Bank",
+    "OTHER": "sonstige"
+  },
+  "cancelReason": {
+    "ENTRY_ERROR": "Erfassungsfehler",
+    "RETURNED": "zurückgezahlt",
+    "OTHER": "anderer Grund"
+  },
+  "exemptionKind": {
+    "FREISTELLUNG": "Freistellungsbescheid",
+    "ANLAGE_KST": "Anlage zum Körperschaftsteuerbescheid",
+    "FESTSTELLUNG_60A": "Feststellung nach § 60a AO"
+  },
+  "banner": {
+    "key": {
+      "key_unavailable": "Der Datenschlüssel des Kerns fehlt – Bestätigungen sind gesperrt. Bitte die Administration fragen. Externe Spender lassen sich so lange nicht anlegen, ändern oder mit Anschrift anzeigen.",
+      "key_changed": "Der Datenschlüssel des Kerns hat sich geändert – Bestätigungen sind gesperrt. Bitte den alten core.key zurückholen. Externe Spender lassen sich so lange nicht anlegen, ändern oder mit Anschrift anzeigen."
+    },
+    "restorePending": "Die Daten wurden aus einem Backup wiederhergestellt. Die Nummern der Bestätigungen werden mit dem nächsten Ausbau der Oberfläche bestätigt; Erfassen geht weiter.",
+    "exemption": {
+      "missing": "Noch kein Bescheid des Finanzamts eingetragen – ohne ihn gibt es keine Zuwendungsbestätigungen.",
+      "expiring": "Der Bescheid des Finanzamts läuft ab: Bestätigungen gehen nur bis {{date}}. Bitte rechtzeitig einen neuen eintragen.",
+      "expired": "Kein gültiger Bescheid – Bestätigungen gingen nur bis {{date}}. Bis ein neuer eingetragen ist, gibt es keine Bestätigungen.",
+      "link": "Zu den Bescheiden"
+    }
+  },
+  "donations": {
+    "title": "Zuwendungen",
+    "year": "Jahr",
+    "donorFilter": "Spender",
+    "allDonors": "alle Spender",
+    "enter": "Zuwendung erfassen",
+    "entered": "Zuwendung erfasst.",
+    "empty": "Keine Zuwendungen in {{year}}.",
+    "emptyManage": "Mit „Zuwendung erfassen“ trägst du eine ein, alte Bestände holst du unter „Import“.",
+    "setupTitle": "Einrichtung unvollständig",
+    "setupText": "Bevor es Zuwendungsbestätigungen gibt, braucht das Modul die Vereinsdaten, die Frage zum Mitgliedsbeitrag, die Bestätigung des Kern-Backups und einen Bescheid des Finanzamts. Erfassen geht schon jetzt.",
+    "toSettings": "Zu den Einstellungen",
+    "col": {
+      "day": "Tag",
+      "donor": "Spender",
+      "amount": "Betrag",
+      "method": "Zahlart",
+      "earmark": "Zweck",
+      "state": "Stand",
+      "source": "Quelle",
+      "actions": "Aktionen"
+    },
+    "state": {
+      "receiptable": "bestätigungsfähig",
+      "notReceiptable": "nicht bestätigungsfähig",
+      "cancelled": "storniert",
+      "cancellation": "Storno: {{reason}}",
+      "notice": {
+        "sponsoring": "Sponsoring – keine Bestätigung",
+        "member_obligation": "Pflichtzahlung – keine Bestätigung"
+      }
+    },
+    "source": {
+      "MANUAL": "von Hand",
+      "IMPORT": "Import"
+    },
+    "cancel": "Stornieren",
+    "cancelLabel": "Zuwendung vom {{date}} über {{amount}} stornieren",
+    "cancelTitle": "Zuwendung stornieren",
+    "cancelText": "Zuwendung vom {{date}} über {{amount}}. Das Storno bleibt mit dem Original in der Liste und lässt sich nicht zurücknehmen.",
+    "cancelReason": "Grund",
+    "cancelReasonMissing": "Bitte einen Grund wählen.",
+    "cancelSubmit": "Stornieren",
+    "cancelled": "Zuwendung storniert."
+  },
+  "donation": {
+    "title": "Zuwendung erfassen",
+    "submit": "Erfassen",
+    "newDonor": "Neuen Spender anlegen",
+    "final": "Die Antworten lassen sich später nicht ändern. Eine Korrektur geht über Storno und neue Erfassung.",
+    "form": {
+      "donor": "Spender",
+      "donorMissing": "Bitte einen Spender wählen.",
+      "day": "Eingangstag",
+      "dayInvalid": "Bitte einen Tag vom {{min}} bis {{max}} angeben.",
+      "amount": "Betrag in Euro",
+      "amountHint": "Mit Komma, höchstens auf den Cent (z. B. 12,50).",
+      "amountInvalid": "Bitte einen Betrag ab 0,01 € angeben, höchstens zwei Nachkommastellen.",
+      "method": "Zahlart",
+      "methodChoose": "Bitte wählen",
+      "methodMissing": "Bitte die Zahlart wählen.",
+      "earmark": "Zweck (frei)",
+      "earmarkHint": "Höchstens 100 Zeichen, z. B. „Jugendarbeit“.",
+      "earmarkInvalid": "Höchstens 100 Zeichen, ohne Steuerzeichen.",
+      "unanswered": "Bitte mit Ja oder Nein beantworten."
+    }
+  },
+  "donors": {
+    "title": "Spender",
+    "create": "Spender anlegen",
+    "createTitle": "Spender anlegen",
+    "createSubmit": "Anlegen",
+    "created": "Spender angelegt.",
+    "exists": "Dieses Mitglied ist schon Spender.",
+    "changed": "Spender geändert.",
+    "editTitle": "Spender ändern",
+    "editAddressHint": "Die Straße ist verdeckt gespeichert. Gib die Anschrift bitte vollständig neu ein; leer gelassen wird die gespeicherte Anschrift entfernt.",
+    "blocked": "gelöschter Spender",
+    "member": "Mitglied",
+    "kind": {
+      "member": "Mitglied",
+      "external": "Extern"
+    },
+    "search": "Spender suchen",
+    "searchList": "Suche nach Name oder Ort",
+    "choose": "Bitte wählen",
+    "withPlace": "{{name}} ({{place}})",
+    "noMatch": "Kein Spender passt zur Suche.",
+    "empty": "Noch keine Spender.",
+    "emptyManage": "Mit „Spender anlegen“ trägst du ein Mitglied oder einen externen Spender ein.",
+    "count_one": "{{count}} Zuwendung",
+    "count_other": "{{count}} Zuwendungen",
+    "duplicates_one": "Es gibt schon einen Spender mit diesem Namen und dieser Postleitzahl. Bitte prüfen, ob es dieselbe Person ist:",
+    "duplicates_other": "Es gibt schon {{count}} Spender mit diesem Namen und dieser Postleitzahl. Bitte prüfen, ob es dieselbe Person ist:",
+    "duplicateLink": "Vorhandener Spender {{n}}",
+    "newLink": "Neu angelegter Spender",
+    "col": {
+      "name": "Name",
+      "kind": "Art",
+      "place": "PLZ und Ort",
+      "count": "Zuwendungen"
+    },
+    "form": {
+      "kind": "Art des Spenders",
+      "member": "Mitglied wählen",
+      "memberMissing": "Bitte ein Mitglied wählen.",
+      "name": "Name",
+      "nameInvalid": "Bitte einen Namen mit höchstens 100 Zeichen angeben.",
+      "address": "Anschrift",
+      "addressHint": "Vollständig oder gar nicht: Straße, Postleitzahl und Ort. Ohne Anschrift später für eine Bestätigung nachtragen.",
+      "street": "Straße und Hausnummer",
+      "streetInvalid": "Bitte die Straße angeben (höchstens 100 Zeichen).",
+      "postcode": "Postleitzahl",
+      "postcodeInvalid": "Bitte die Postleitzahl angeben (höchstens 10 Zeichen).",
+      "city": "Ort",
+      "cityInvalid": "Bitte den Ort angeben (höchstens 100 Zeichen).",
+      "country": "Land",
+      "countryHint": "Zwei Buchstaben, z. B. DE oder AT.",
+      "countryInvalid": "Bitte das Land mit zwei Buchstaben angeben, z. B. AT."
+    }
+  },
+  "donor": {
+    "showAddress": "Anschrift anzeigen",
+    "edit": "Ändern",
+    "delete": "Löschen",
+    "addressTitle": "Anschrift anzeigen",
+    "addressLogged": "Der Abruf der vollen Anschrift wird im Prüfprotokoll vermerkt. Die Anschrift steht nur in diesem Fenster und verschwindet beim Schließen.",
+    "addressConfirm": "Anzeigen",
+    "noAddress": "keine Anschrift gespeichert",
+    "since": "Erfasst am",
+    "donations": "Zuwendungen",
+    "noDonations": "Für diesen Spender ist nichts erfasst.",
+    "blockedText": "Das Mitglied wurde im Verein gelöscht; für diesen Spender wird nichts Neues erfasst.",
+    "deleteTitle": "Spender löschen",
+    "deleteText": "{{name}} löschen? Das geht nur ohne Zuwendungen.",
+    "deleted": "Spender gelöscht."
+  },
+  "settings": {
+    "title": "Einstellungen",
+    "club": {
+      "title": "Vereinsdaten",
+      "name": "Name des Vereins",
+      "street": "Straße und Hausnummer",
+      "postcode": "Postleitzahl",
+      "city": "Ort",
+      "taxOffice": "Finanzamt",
+      "taxOfficeHint": "Ohne das Wort „Finanzamt“, z. B. „Chemnitz-Süd“.",
+      "taxNumber": "Steuernummer",
+      "signer": "Wer unterschreibt die Bestätigungen",
+      "role": "Rolle für Hinweise zum Bescheid",
+      "roleHint": "Kennung einer Rolle im Verein; leer bleibt es bei vorstand.",
+      "required": "Bitte ausfüllen.",
+      "tooLong": "Zu lang.",
+      "saved": "Vereinsdaten gespeichert.",
+      "updated": "Zuletzt gespeichert: {{at}}"
+    },
+    "backup": {
+      "title": "Kern-Backup",
+      "label": "Kern-Backup mit core.key eingerichtet",
+      "hint": "Ohne core.key sind die Doppel der Bestätigungen verloren.",
+      "open": "Noch nicht bestätigt.",
+      "confirmed": "Kern-Backup mit core.key bestätigt am {{at}}."
+    }
+  },
+  "exemptions": {
+    "title": "Bescheide",
+    "create": "Bescheid eintragen",
+    "createTitle": "Bescheid eintragen",
+    "createSubmit": "Eintragen",
+    "created": "Bescheid eingetragen.",
+    "deleted": "Bescheid gelöscht.",
+    "empty": "Noch kein Bescheid.",
+    "emptyText": "Trage den letzten Freistellungsbescheid oder die Feststellung nach § 60a AO ein.",
+    "validUntil": "Bestätigungen gehen bis {{date}}.",
+    "basis": "Die Frist beruht auf diesem Bescheid.",
+    "line": "Finanzamt {{office}} vom {{date}}",
+    "period": "letzter Veranlagungszeitraum {{year}}",
+    "purposes": "Zwecke: {{purposes}}",
+    "delete": "Löschen",
+    "deleteLabel": "{{kind}} vom {{date}} löschen",
+    "deleteTitle": "Bescheid löschen",
+    "deleteText": "{{kind}} vom {{date}} löschen? Das ist für Erfassungsfehler gedacht.",
+    "form": {
+      "kind": "Art",
+      "kindChoose": "Bitte wählen",
+      "kindMissing": "Bitte die Art wählen.",
+      "office": "Finanzamt",
+      "officeInvalid": "Bitte das Finanzamt angeben (höchstens 100 Zeichen).",
+      "issued": "Datum des Bescheids",
+      "issuedInvalid": "Bitte ein Datum bis {{max}} angeben, nicht in der Zukunft.",
+      "period": "Letzter Veranlagungszeitraum",
+      "periodHint": "Ein Jahr, nicht nach dem Jahr des Bescheids; bei der Feststellung nach § 60a AO frei.",
+      "periodInvalid": "Bitte ein Jahr angeben, nicht nach dem Jahr des Bescheids.",
+      "purposes": "Zwecke",
+      "purposesHint": "Ein Zweck je Zeile, so wie er nach „Förderung“ steht (z. B. „des Sports“).",
+      "purposesInvalid": "Bitte {{min}} bis {{most}} Zwecke angeben, je höchstens 200 Zeichen."
+    }
+  },
+  "import": {
+    "title": "Import",
+    "subtitle": "Zuwendungen aus einer CSV-Datei übernehmen: erst die Vorschau, dann übernehmen.",
+    "columns": "Erwartete Spalten",
+    "columnsHelp": "Hilfe zu den Spalten",
+    "columnsText": "Die Kopfzeile auf Deutsch oder Englisch, Reihenfolge frei. Andere Spalten lehnt das Modul ab.",
+    "col": {
+      "de": "Spalte (Deutsch)",
+      "en": "Spalte (Englisch)",
+      "required": "Pflicht"
+    },
+    "required": {
+      "yes": "ja",
+      "no": "nein",
+      "external": "bei Externen"
+    },
+    "preview": "Vorschau anzeigen",
+    "previewTitle": "Vorschau",
+    "count": {
+      "rows": "Zeilen",
+      "members": "Mitglieder",
+      "existing": "vorhandene Externe",
+      "new": "neue Externe",
+      "errors": "Fehler",
+      "warnings": "Hinweise"
+    },
+    "errorsTitle_one": "{{count}} Fehler – bitte in der Datei korrigieren",
+    "errorsTitle_other": "{{count}} Fehler – bitte in der Datei korrigieren",
+    "errorLine": "Zeile {{line}}, {{field}}: {{text}}",
+    "moreErrors_one": "… und {{count}} weiterer",
+    "moreErrors_other": "… und {{count}} weitere",
+    "warningsTitle": "Hinweise",
+    "warningLine": "Zeile {{line}}: {{text}}",
+    "rowsTitle": "Zeilen",
+    "item": {
+      "line": "Zeile",
+      "lineN": "Zeile {{line}}",
+      "kind": "Art",
+      "match": "Zuordnung",
+      "day": "Tag",
+      "amount": "Betrag",
+      "method": "Zahlart"
+    },
+    "match": {
+      "member": "Mitglied",
+      "existing": "vorhandener Spender",
+      "new": "neuer Spender",
+      "none": "–"
+    },
+    "questionsTitle": "Fragen zum Import",
+    "questionsText": "Für die Zeilen ohne eigene Angabe gelten diese Antworten. Eine Antwort in der Zeile hat Vorrang.",
+    "question": "{{question}} … für alle Zeilen ohne eigene Angabe",
+    "fixFirst": "Übernehmen geht erst, wenn die Datei keine Fehler mehr hat.",
+    "answerFirst": "Bitte zuerst die Fragen beantworten.",
+    "take_one": "{{count}} Zeile übernehmen",
+    "take_other": "{{count}} Zeilen übernehmen",
+    "done": "Übernommen: {{donations}} Zuwendungen, {{donors}} neue Spender.",
+    "file": {
+      "label": "CSV-Datei",
+      "hint": "Höchstens 1 MiB. Die Datei bleibt nur in diesem Fenster; gespeichert wird nur ihre Prüfsumme.",
+      "file_too_large": "Die Datei ist größer als 1 MiB.",
+      "empty_file": "Die Datei ist leer.",
+      "no_rows": "Die Datei hat nur eine Kopfzeile.",
+      "invalid_csv": "Die Datei ist kein lesbares CSV (Anführungszeichen prüfen).",
+      "too_many_rows": "Mehr als 5 000 Zeilen – bitte aufteilen.",
+      "too_many_columns": "Mehr als 30 Spalten.",
+      "cell_too_long": "Eine Zelle hat mehr als 200 Zeichen.",
+      "unknown_column": "Unbekannte Spalte oder Inhalt ohne Spaltenkopf.",
+      "duplicate_column": "Eine Spalte steht doppelt.",
+      "missing_column": "Es fehlt eine der Spalten Datum, Betrag oder Zahlart."
+    },
+    "row": {
+      "required": "Pflichtangabe fehlt.",
+      "invalid": "Ungültiger Wert.",
+      "too_long": "Zu lang.",
+      "formula": "Die Zelle beginnt (auch nach Leerzeichen) mit = + - @, Tab oder Wagenrücklauf (Formel) – bitte ohne diese Zeichen am Anfang eingeben.",
+      "invalid_amount": "Betrag nicht lesbar, nicht positiv oder mit mehr als 2 Nachkommastellen.",
+      "ambiguous_amount": "Betrag mehrdeutig (1.234): bitte 1234 oder 1,234 schreiben.",
+      "in_future": "Datum liegt in der Zukunft.",
+      "too_old": "Datum liegt vor der Aufbewahrungsfrist (8 Jahre).",
+      "unknown_member_number": "Mitgliedsnummer nicht im Mitgliederregister.",
+      "ambiguous_member_number": "Mitgliedsnummer im Register mehrfach vergeben.",
+      "ambiguous_donor": "Mehrere Spender mit diesem Namen und dieser PLZ – bitte zuerst Dubletten bereinigen.",
+      "incomplete_address": "Anschrift unvollständig: Straße, PLZ und Ort angeben oder alle leer lassen.",
+      "address_conflict": "Derselbe neue Spender steht mit anderer Anschrift in einer früheren Zeile.",
+      "donor_blocked": "Der Spender ist gesperrt (Mitglied gelöscht); nichts Neues erfassen.",
+      "member_obligation_external": "Pflichtzahlung gibt es nur bei Mitgliedern – Spalte leer lassen."
+    },
+    "warning": {
+      "name_ignored": "Mitglied: Name und Anschrift der Zeile werden ignoriert.",
+      "address_ignored": "Vorhandener Spender: Die Anschrift der Zeile wird nicht übernommen und nicht verglichen; ändern über die Spenderdaten.",
+      "no_address": "Neuer Spender ohne Anschrift – für eine Bestätigung später nachtragen.",
+      "possible_duplicate": "Gleicher Spender, Tag und Betrag gibt es schon (oder weiter oben in der Datei)."
+    },
+    "field": {
+      "member_number": "Mitgliedsnummer",
+      "name": "Name",
+      "street": "Straße",
+      "postcode": "PLZ",
+      "city": "Ort",
+      "country": "Land",
+      "date": "Datum",
+      "amount": "Betrag",
+      "method": "Zahlart",
+      "earmark": "Zweck",
+      "consideration": "Gegenleistung",
+      "member_obligation": "Pflichtzahlung",
+      "address": "Anschrift"
+    }
+  },
+  "error": {
+    "title": "Laden hat nicht geklappt",
+    "load": "Die Daten ließen sich gerade nicht laden. Versuche es gleich noch einmal.",
+    "offline": "Keine Verbindung. Prüfe das Netz und versuche es noch einmal.",
+    "save": "Das hat nicht geklappt. Versuche es gleich noch einmal.",
+    "forbidden": "Dafür fehlt dir das Recht.",
+    "gone": "Den Eintrag gibt es nicht mehr. Lade die Seite neu.",
+    "conflict": "Jemand anderes hat das gerade geändert. Lade die Seite neu und versuche es noch einmal.",
+    "unprocessable": "Der Verein kennt einen der gewählten Einträge nicht mehr. Lade die Seite neu und wähle noch einmal.",
+    "coreUnavailable": "Der Kern antwortet gerade nicht – bitte gleich noch einmal.",
+    "code": {
+      "invalid": "Ungültige Angabe.",
+      "invalid_import": "Die Datei ließ sich nicht senden (ungültige Angabe).",
+      "question_unanswered": "Bitte jede Frage mit Ja oder Nein beantworten.",
+      "not_found": "Zuwendung nicht gefunden.",
+      "not_found_donor": "Spender nicht gefunden.",
+      "not_found_exemption": "Bescheid nicht gefunden.",
+      "donor_blocked": "Der Spender ist gesperrt (Mitglied gelöscht).",
+      "is_member": "Ein Mitglied als Spender lässt sich hier nicht ändern; Name und Anschrift kommen aus dem Verein.",
+      "in_use": "Wird noch verwendet.",
+      "in_use_donor": "Der Spender hat Zuwendungen und lässt sich nicht löschen.",
+      "in_use_exemption": "Eine Bestätigung beruht auf diesem Bescheid; er lässt sich nicht löschen.",
+      "already_cancelled": "Diese Zuwendung ist schon storniert.",
+      "is_cancellation": "Ein Storno lässt sich nicht stornieren.",
+      "donation_receipted": "Für diese Zuwendung gibt es schon eine gültige Bestätigung.",
+      "already_proven": "Für diese Zuwendung gibt es schon einen vereinfachten Nachweis; sie lässt sich weder bestätigen noch stornieren.",
+      "key_unavailable": "Der Datenschlüssel des Kerns fehlt – Bestätigungen sind gesperrt. Bitte die Administration fragen.",
+      "key_changed": "Der Datenschlüssel des Kerns hat sich geändert – Bestätigungen sind gesperrt. Bitte den alten core.key zurückholen.",
+      "unknown_member": "Das Mitglied steht nicht mehr im Mitgliederverzeichnis.",
+      "unknown_role": "Diese Rolle gibt es im Verein nicht. Bitte die Kennung einer Rolle angeben oder leer lassen.",
+      "core_unavailable": "Der Kern antwortet gerade nicht – bitte gleich noch einmal.",
+      "busy": "Die Datenbank ist gerade belegt – bitte gleich noch einmal.",
+      "unconfirmed": "Bitte bestätigen.",
+      "too_large": "Die Datei ist zu groß.",
+      "preview_stale": "Die Datei passt nicht mehr zur Vorschau – die Vorschau wurde neu erstellt.",
+      "already_imported": "Diese Datei ist schon übernommen (Import {{id}} am {{at}}).",
+      "import_invalid": "Die Datei hat Fehler in Zeilen – nichts wurde übernommen.",
+      "invalid_file": "Die Datei lässt sich nicht übernehmen: {{reason}}",
+      "invalid_file_line": "Die Datei lässt sich nicht übernehmen: {{reason}} (Zeile {{line}})"
+    }
+  }
+}

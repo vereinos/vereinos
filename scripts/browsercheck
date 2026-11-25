@@ -25,11 +25,11 @@ help() {
 	cat <<'EOF'
 Browserprüfung einer Modul-Oberfläche (docs/browserpruefung.md). Braucht nur Docker.
 
-Aufruf: scripts/browsercheck [--module imkerei|chat|beitraege] [--flow <ablauf>] [--out <ordner>]
+Aufruf: scripts/browsercheck [--module imkerei|chat|beitraege|spenden] [--flow <ablauf>] [--out <ordner>]
         scripts/browsercheck --core [--flow <ablauf>] [--out <ordner>]
         scripts/browsercheck --selftest | --break-secret | --help
 
-  --module <id>    Modul, dessen Abläufe laufen: imkerei (Standard), chat oder beitraege
+  --module <id>    Modul, dessen Abläufe laufen: imkerei (Standard), chat, beitraege oder spenden
   --core           statt eines Moduls die Kern-Seiten, am echten vos-core
   --flow <ablauf>  nur dieser Ablauf, z. B. planung, imkerei/planung, chat/grundablauf oder core/mitglieder
   --out <ordner>   Ergebnisordner (sonst .cache/browsercheck/<zeit>/)
@@ -107,6 +107,13 @@ if [ "$core_mode" = 0 ]; then
 		rights="beitraege.lesen,beitraege.verwalten,beitraege.einziehen,beitraege.einrichten"
 		probe_args="-members-optional"
 		[ "$break_secret" = 0 ] || wrong "--break-secret geht nur mit der Imkerei: die Beiträge rufen das Register beim Start nicht ab, ein falsches Secret fiele erst in den Abläufen auf (docs/browserpruefung.md)"
+		;;
+	# The donations as the fees: the register only when a page needs it,
+	# every right, so the flows see every button.
+	spenden)
+		rights="spenden.lesen,spenden.verwalten,spenden.bestaetigen,spenden.einrichten"
+		probe_args="-members-optional"
+		[ "$break_secret" = 0 ] || wrong "--break-secret geht nur mit der Imkerei: die Spenden rufen das Register beim Start nicht ab, ein falsches Secret fiele erst in den Abläufen auf (docs/browserpruefung.md)"
 		;;
 	*) wrong "Für das Modul $module gibt es keine Abläufe" ;;
 	esac
@@ -373,6 +380,12 @@ else
 		(umask 022 && head -c 32 /dev/urandom >"$secrets/data_key" && date -u +%Y-%m-%dT%H:%M:%SZ >"$secrets/restored_at")
 		set -- -v "$secretshost/data_key:/run/secrets/data_key:ro" -v "$secretshost/restored_at:/run/secrets/restored_at:ro" \
 			-e VOS_DATA_KEY_FILE=/run/secrets/data_key -e VOS_RESTORED_AT_FILE=/run/secrets/restored_at
+	fi
+	# The donations encrypt the addresses of externals with a data key, fresh
+	# as for the fees; without a restore marker (its confirmation comes with S4b).
+	if [ "$module" = spenden ]; then
+		(umask 022 && head -c 32 /dev/urandom >"$secrets/data_key")
+		set -- -v "$secretshost/data_key:/run/secrets/data_key:ro" -e VOS_DATA_KEY_FILE=/run/secrets/data_key
 	fi
 	docker run -d --rm --name "$mod" --network "container:$core" --user 65532:65532 \
 		--read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --init \

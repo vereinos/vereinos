@@ -173,7 +173,7 @@ func TestVosErrors(t *testing.T) {
 	if w := e.serve(httptest.NewRequest("GET", "/vos/health", nil)); w.Code != http.StatusUnauthorized {
 		t.Fatalf("health without token: %d", w.Code)
 	}
-	wantError(t, e.serve(httptest.NewRequest("GET", "/", nil)), http.StatusNotFound, "not_found")
+	wantError(t, e.serve(httptest.NewRequest("GET", "/api/unknown", nil)), http.StatusNotFound, "not_found")
 }
 
 // TestLogs: writing, the daily run, export and erasure leave no subject,

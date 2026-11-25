@@ -1,8 +1,16 @@
 # Modul Spenden
 
-Zuwendungsbestätigungen für den Verein nach dem [Konzept](../../docs/konzept-spenden.md). Stand: **S2b**, noch ohne Oberfläche – Vereinsdaten, Bescheide des Finanzamts mit der Fristregel nach § 63 Abs. 5 AO, Benachrichtigung vor Ablauf, Spender (Mitglieder als Pseudonym, Externe mit verschlüsselter Anschrift), Geldspenden mit den Pflichtfragen R11, Storno, Fristlauf, CSV-Import des Altbestands, Einzel- und Sammelbestätigung über Geldzuwendungen (Nummernkreis, verschlüsseltes Doppel, Hash-Kette, Druckseite), Massenlauf zum Jahresende mit Anschriften aus dem Kern (K-A), Druck mit Zweitschrift, Widerruf und Ersatz, vereinfachter Nachweis bis 300 €, Nummernliste für die Kassenprüfung und die Pflicht-Endpunkte. Die Oberfläche kommt mit S4a/S4b. Datenschutz: [Verarbeitungsverzeichnis](../../docs/datenschutz/spenden.md).
+Zuwendungsbestätigungen für den Verein nach dem [Konzept](../../docs/konzept-spenden.md). Stand: **S4a** – Vereinsdaten, Bescheide des Finanzamts mit der Fristregel nach § 63 Abs. 5 AO, Benachrichtigung vor Ablauf, Spender (Mitglieder als Pseudonym, Externe mit verschlüsselter Anschrift), Geldspenden mit den Pflichtfragen R11, Storno, Fristlauf, CSV-Import des Altbestands, Einzel- und Sammelbestätigung über Geldzuwendungen (Nummernkreis, verschlüsseltes Doppel, Hash-Kette, Druckseite), Massenlauf zum Jahresende mit Anschriften aus dem Kern (K-A), Druck mit Zweitschrift, Widerruf und Ersatz, vereinfachter Nachweis bis 300 €, Nummernliste für die Kassenprüfung und die Pflicht-Endpunkte. Die Oberfläche (S4a) bedient Einstellungen, Bescheide, Spender, Zuwendungen und den Import; die Bestätigungen kommen mit S4b. Datenschutz: [Verarbeitungsverzeichnis](../../docs/datenschutz/spenden.md).
 
 Noch nicht freigegeben: `spenden` steht in `packaging/unreleased-modules`, kommt also nicht in den Katalog und bekommt bei `scripts/release` kein Image.
+
+## Oberfläche
+
+`web/spenden` (Vite/React, `@vereinos/ui`, de/en), gebaut nach `internal/webui/static` (nicht in Git) und vom Modul unter `/` ausgeliefert: die Shell `index.html` ohne Daten mit `Cache-Control: no-store` und eigener CSP (Vorgabe des Ingress plus der Kern für Leiste und Menü, ohne `unsafe-inline`), `assets/*` unveränderlich; ohne Build `404 ui_not_built`. Die Pfade `/api`, `/vos`, `/login`, `/callback` und `/logout` liefern nie die Shell. Der Service Worker hält nur die Shell, nie eine Antwort unter `/api`. `GET /api/me` (`spenden.lesen`) nennt `rights`, `coreUrl` (öffentliche Adresse des Kerns) und `today` (Europe/Berlin), keinen Namen.
+
+Seiten: `/` **Zuwendungen** (Jahr und Spender als Filter, Erfassen mit den Fragen R11 ohne Vorgabe, Storno mit Grund; Fristbanner), `/donors` **Spender** (Suche im Browser, Anlegen von Mitgliedern und Externen mit Dubletten-Hinweis), `/donor?id=` **Spender-Detail** (Zuwendungen, Ändern und Löschen, „Anschrift anzeigen“ erst nach dem Hinweis auf das Prüfprotokoll und nur im Dialog), `/import` **Import** (Spaltentabelle, Vorschau, Fragen „… für alle Zeilen ohne eigene Angabe“, Übernehmen; die Datei bleibt nur im Arbeitsspeicher der Seite) und `/settings` **Einstellungen** (Vereinsdaten – `PUT` sendet immer alle Felder –, Kern-Backup, Bescheide). Mit nur `spenden.lesen` ist alles nur zum Lesen; Namen von Mitgliedern lädt die Seite nur mit `spenden.verwalten` live aus `GET /api/members`, sonst steht dort „Mitglied“. Hilfe: [docs/hilfe/de/spenden.md](../../docs/hilfe/de/spenden.md).
+
+Entwicklung der Oberfläche: Modul auf `127.0.0.1:8080` starten (oder `VOS_SPENDEN_DEV_SERVER`), dann `cd web && pnpm --filter @vereinos/spenden dev` (Vite auf Port 5177, `/api`, `/login`, `/callback` und `/logout` gehen ans Modul). Browserprüfung: `./scripts/browsercheck --module spenden` (Abläufe unter `web/e2e/flows/spenden/`).
 
 ## Rechte
 
@@ -161,7 +169,7 @@ Zwei Aufrufe, beide mit `spenden.verwalten`; die Datei geht als Base64 im JSON (
 
 **Datei:** UTF-8 mit oder ohne BOM, sonst Windows-1252 (Excel); Trennzeichen `;`, `,` oder Tab (erkannt an der Kopfzeile); leere Zeilen fallen weg; `line` ist die Zeile der Datei, die Kopfzeile ist Zeile 1. Höchstens 1 MiB, 5 000 Datenzeilen, 30 Spalten, 200 Zeichen je Zelle. Beispiel: [`testdata/import-beispiel.csv`](testdata/import-beispiel.csv) (erfundene Daten).
 
-**Spalten** (Kopfzeile de oder en, Groß- und Kleinschreibung egal; Reihenfolge frei; eine Zuordnung von Spalten kommt mit S4a):
+**Spalten** (Kopfzeile de oder en, Groß- und Kleinschreibung egal; Reihenfolge frei; eine eigene Zuordnung von Spalten gibt es nicht, sie ist für später vorgemerkt):
 
 | Spalte (de / en) | Pflicht | Format |
 | --- | --- | --- |

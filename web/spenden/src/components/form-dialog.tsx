@@ -1,0 +1,63 @@
+import { type FormEvent, type ReactNode, useId } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button } from '@vereinos/ui/components/button';
+import { useOnline } from '@/lib/online';
+import { Modal } from './modal';
+import { ChangeError } from './states';
+
+/**
+ * A form in a modal dialog: title, fields, the error of the last try
+ * (it stays open then) and "Abbrechen"/"Speichern". extra goes left of
+ * the buttons (e.g. "Entfernen").
+ */
+export function FormDialog({
+  open,
+  title,
+  submit,
+  busy,
+  error,
+  errorContext,
+  onSubmit,
+  onClose,
+  extra,
+  children,
+}: {
+  open: boolean;
+  title: string;
+  submit: string;
+  busy: boolean;
+  error: unknown;
+  errorContext?: string;
+  onSubmit: () => void;
+  onClose: () => void;
+  extra?: ReactNode;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const online = useOnline();
+  const id = useId();
+  const send = (e: FormEvent) => {
+    e.preventDefault();
+    if (!busy) onSubmit();
+  };
+  return (
+    <Modal open={open} labelledBy={`${id}-title`} onClose={onClose}>
+      <form noValidate onSubmit={send} className="flex flex-col gap-4">
+        <h2 id={`${id}-title`} className="text-headline-small">
+          {title}
+        </h2>
+        {children}
+        <ChangeError error={error} context={errorContext} />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {extra && <div className="me-auto">{extra}</div>}
+          <Button type="button" variant="ghost" onClick={onClose}>
+            {t('action.cancel')}
+          </Button>
+          <Button type="submit" disabled={busy || !online}>
+            {submit}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
