@@ -37,6 +37,21 @@ const (
 	// AuditRestoreAck: the numbers after a restore were confirmed; the
 	// object is settings, the old and new numbers are in number_floors.
 	AuditRestoreAck = "RESTORE_ACK"
+	// AuditAddressReadCore: one request read addresses of members from
+	// the core (K-A); the object is core, the detail how many members it
+	// asked for. Which members, and their addresses, are not kept.
+	AuditAddressReadCore = "ADDRESS_READ_CORE"
+	// AuditReceiptPrinted and AuditReceiptReprinted: the page of a receipt
+	// went out as original or as second copy; the object is the receipt.
+	AuditReceiptPrinted   = "RECEIPT_PRINTED"
+	AuditReceiptReprinted = "RECEIPT_REPRINTED"
+	// AuditReceiptRevoked: a receipt was revoked; the reason is not in the
+	// log.
+	AuditReceiptRevoked = "RECEIPT_REVOKED"
+	// AuditProofIssued and AuditProofReprinted: a simplified proof was
+	// issued or printed again; the object is the proof.
+	AuditProofIssued    = "SIMPLE_PROOF_ISSUED"
+	AuditProofReprinted = "SIMPLE_PROOF_REPRINTED"
 )
 
 // The details of the audit log.
@@ -55,7 +70,8 @@ const settingsObject = "settings"
 
 var auditActions = map[string]bool{AuditExemptionChanged: true, AuditSettingsChanged: true,
 	AuditDonorChanged: true, AuditDonationChanged: true, AuditAddressShown: true, AuditDonationsImported: true,
-	AuditReceiptIssued: true, AuditRestoreAck: true}
+	AuditReceiptIssued: true, AuditRestoreAck: true, AuditAddressReadCore: true, AuditReceiptPrinted: true, AuditReceiptReprinted: true,
+	AuditReceiptRevoked: true, AuditProofIssued: true, AuditProofReprinted: true}
 
 // auditTrigger stops a DELETE of a row of the audit log younger than
 // retention.AuditYears by the clock of the database. SQLite's

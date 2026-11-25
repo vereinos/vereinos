@@ -92,19 +92,9 @@ var (
 		De: "Spenderinnen und Spender (Mitglieder und Externe)",
 		En: "Donors (members and external)",
 	}
-	// later marks a record of data the module does not hold yet.
-	later = i18n{
-		De: " (noch nicht erhoben; kommt mit einer späteren Version des Moduls)",
-		En: " (not collected yet; comes with a later version of the module)",
-	}
 )
 
 func days(n int) *int { return &n }
-
-// announced appends the note of later to a purpose.
-func announced(purpose i18n) i18n {
-	return i18n{De: purpose.De + later.De, En: purpose.En + later.En}
-}
 
 var processing = []record{
 	{
@@ -151,12 +141,12 @@ var processing = []record{
 		ID: "audit", Storage: "audit", Subjects: staff, LegalBasis: legitimateInterest, Recipients: readers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Prüfprotokoll: wer wann Bescheide, Spender und Zuwendungen eingetragen, geändert, storniert oder gelöscht, die volle Anschrift eines Spenders angesehen, Bestätigungen ausgestellt, Nummern nach einer Wiederherstellung bestätigt und die Vereinsdaten gespeichert hat (Kassenprüfung)",
-			En: "Audit log: who entered, changed, cancelled or deleted notices, donors and donations, viewed the full address of a donor, issued receipts, confirmed the numbers after a restore and saved the club data, and when (audit of the books)",
+			De: "Prüfprotokoll: wer wann Bescheide, Spender und Zuwendungen eingetragen, geändert, storniert oder gelöscht, die volle Anschrift eines Spenders angesehen, Anschriften von Mitgliedern beim Kern abgerufen, Bestätigungen und vereinfachte Nachweise ausgestellt, gedruckt oder widerrufen, Nummern nach einer Wiederherstellung bestätigt und die Vereinsdaten gespeichert hat (Kassenprüfung)",
+			En: "Audit log: who entered, changed, cancelled or deleted notices, donors and donations, viewed the full address of a donor, read addresses of members from the core, issued, printed or revoked receipts and simplified proofs, confirmed the numbers after a restore and saved the club data, and when (audit of the books)",
 		},
 		Categories: i18n{
-			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Bescheids, Spenders, der Zuwendung oder Bestätigung, Art der Änderung; keine Inhalte",
-			En: "Time, pseudonymous identifier of the account (sub), action, identifier of the notice, donor, donation or receipt, kind of change; no contents",
+			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Bescheids, Spenders, der Zuwendung, Bestätigung oder des Nachweises, Art der Änderung, bei Abrufen von Anschriften deren Anzahl; keine Inhalte",
+			En: "Time, pseudonymous identifier of the account (sub), action, identifier of the notice, donor, donation, receipt or proof, kind of change, for reads of addresses their number; no contents",
 		},
 		Retention: i18n{
 			De: fmt.Sprintf("%d Jahre nach dem Eintrag, taggenau; die Datenbank verhindert jede Änderung und ein früheres Löschen. Löscht der Kern das Konto, bleibt sub bis dahin (Prüfpunkt R13)", retention.AuditYears),
@@ -276,8 +266,8 @@ var processing = []record{
 			En: "Keeping copies of the donation receipts issued (§ 50 Abs. 7 EStDV)",
 		},
 		Categories: i18n{
-			De: "Doppel: die ausgestellte Seite mit Name und Anschrift des Empfängers, Betrag, Tag der Zuwendung und Bescheid (verschlüsselt); Nummer, Spender, Betrag, Tag der Ausstellung, Zuwendungen der Bestätigung, Herkunft der Anschrift und Hash-Kette im Klartext",
-			En: "Copy: the page issued with name and address of the recipient, amount, day of the donation and notice (encrypted); number, donor, amount, day of issue, donations of the receipt, source of the address and hash chain in plain text",
+			De: "Doppel: die ausgestellte Seite mit Name und Anschrift des Empfängers, Betrag, Tag der Zuwendungen und Bescheid (verschlüsselt); Nummer, Art, Spender, Betrag, Tag der Ausstellung, Zuwendungen der Bestätigung, Herkunft der Anschrift, Widerruf mit Grund, Ersatzbezug, Zeitpunkte der Ausgabe (receipt_prints) und Hash-Kette im Klartext",
+			En: "Copy: the page issued with name and address of the recipient, amount, days of the donations and notice (encrypted); number, kind, donor, amount, day of issue, donations of the receipt, source of the address, revocation with reason, replacement, times of output (receipt_prints) and hash chain in plain text",
 		},
 		Retention: i18n{
 			De: fmt.Sprintf("Bis zum 31.12. des Jahres, das %d Jahre nach der Ausstellung liegt, auch nach Löschung des Spenders (Art. 17 Abs. 3 lit. b DSGVO; Entscheidung E3, Prüfpunkt R13)", retention.ReceiptYears),
@@ -300,17 +290,34 @@ var processing = []record{
 	{
 		ID: "simple_proofs", Storage: "simple_proofs", Subjects: donors, LegalBasis: legalObligation, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: []struct{}{},
-		Purpose: announced(i18n{
-			De: "Doppel des vereinfachten Zuwendungsnachweises bis 300 € aufbewahren (§ 50 Abs. 4 EStDV)",
-			En: "Keeping copies of the simplified proof of donation up to 300 € (§ 50 Abs. 4 EStDV)",
-		}),
+		Purpose: i18n{
+			De: "Vereinfachter Nachweis: Doppel des Belegs zum vereinfachten Zuwendungsnachweis bis 300 € aufbewahren (§ 50 Abs. 4 EStDV)",
+			En: "Simplified proof: keeping copies of the receipt of the simplified proof of donation up to 300 € (§ 50 Abs. 4 EStDV)",
+		},
 		Categories: i18n{
-			De: "Name des Spenders, Betrag, Tag, Zweck (verschlüsselt)",
-			En: "Name of the donor, amount, day, purpose (encrypted)",
+			De: "Doppel: Name des Spenders, Betrag, Tag der Zuwendung und Bescheid (verschlüsselt); Zuwendung, Tag der Ausstellung und Prüfwert im Klartext; pseudonyme Kennung des ausstellenden Kontos (sub)",
+			En: "Copy: name of the donor, amount, day of the donation and notice (encrypted); donation, day of issue and check value in plain text; pseudonymous identifier of the issuing account (sub)",
 		},
 		Retention: i18n{
-			De: fmt.Sprintf("Bis zum 31.12. des Jahres, das %d Jahre nach der Ausstellung liegt (Entscheidung E3, Prüfpunkt R13)", retention.ReceiptYears),
-			En: fmt.Sprintf("Until December 31st of the year %d years after issue (decision E3, Prüfpunkt R13)", retention.ReceiptYears),
+			De: fmt.Sprintf("Bis zum 31.12. des Jahres, das %d Jahre nach der Ausstellung liegt, auch nach Löschung des Spenders (Art. 17 Abs. 3 lit. b DSGVO; Entscheidung E3, Prüfpunkt R13); die Kennung des Kontos bis der Kern das Konto löscht", retention.ReceiptYears),
+			En: fmt.Sprintf("Until December 31st of the year %d years after issue, also after the erasure of the donor (Art. 17(3)(b) GDPR; decision E3, Prüfpunkt R13); the identifier of the account until the core erases the account", retention.ReceiptYears),
+		},
+	},
+	{
+		ID: "member_address", Storage: "memory", Subjects: i18n{De: "Mitglieder des Vereins, die gespendet haben", En: "Members of the club who donated"},
+		LegalBasis: legalObligation, Recipients: i18n{De: "Konten mit dem Recht spenden.bestaetigen (Kassenwartin)", En: "Accounts with the right spenden.bestaetigen (treasurer)"},
+		RetentionDays: days(0), RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		Purpose: i18n{
+			De: "Anschrift eines Mitglieds aus dem Kern (core.register.address) für seine Zuwendungsbestätigung",
+			En: "Address of a member from the core (core.register.address) for its donation receipt",
+		},
+		Categories: i18n{
+			De: "Straße, Postleitzahl, Ort, Land; abgerufen nur beim Ausstellen und in der Vorschau, in Blöcken von höchstens 100 Mitgliedern",
+			En: "Street, postcode, city, country; read only when issuing and in the preview, in batches of at most 100 members",
+		},
+		Retention: i18n{
+			De: "Nur für die Dauer der Anfrage; danach nur im verschlüsselten Doppel der Bestätigung (siehe receipts), nie am Spender, in einem Zwischenspeicher oder im Log",
+			En: "Only for the duration of the request; afterwards only in the encrypted copy of the receipt (see receipts), never at the donor, in a cache or in the log",
 		},
 	},
 }

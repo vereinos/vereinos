@@ -1,10 +1,10 @@
 {
   "id": "spenden",
-  "version": "2026.11.4",
+  "version": "2026.11.5",
   "name": { "de": "Spenden", "en": "Donations" },
   "image": "codeberg.org/oerm/vereinos-spenden",
   "ingress": { "port": 8080, "path": "/" },
-  "permissions": ["core.roles.read", "core.register.read", "core.notifications.send"],
+  "permissions": ["core.roles.read", "core.register.read", "core.register.address", "core.notifications.send"],
   "provides": {
     "rights": ["spenden.lesen", "spenden.verwalten", "spenden.bestaetigen", "spenden.einrichten"],
     "right_names": {

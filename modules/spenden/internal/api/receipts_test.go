@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -66,6 +67,11 @@ func footerless(t *testing.T, body string) string {
 	}
 	return body[:i]
 }
+
+var nonceLine = regexp.MustCompile(`<meta name="vos-nonce" content="[0-9a-f]{32}">\n`)
+
+// withoutNonce is a page without its nonce: the preview has none.
+func withoutNonce(page string) string { return nonceLine.ReplaceAllString(page, "") }
 
 // TestIssueReceipt: a member with an address by hand gets 2026-0001 with
 // footer; the copy is sealed and opens to the page without footer (AK 2,
@@ -250,7 +256,8 @@ func TestReceiptKeyLocks(t *testing.T) {
 func TestPreviewReceipt(t *testing.T) {
 	e := newEnv(t, "2026-11-24")
 	kasse, id := e.readyForReceipts()
-	audit := e.query(`SELECT count(*) FROM audit`)
+	const auditRows = `SELECT count(*) FROM audit WHERE action != 'ADDRESS_READ_CORE'`
+	audit := e.query(auditRows)
 	w := e.do(kasse, "POST", "/api/receipts/preview", map[string]any{"donation_id": id, "recipient": manualAddress})
 	mustStatus(t, w, http.StatusOK)
 	preview := w.Body.String()
@@ -258,7 +265,7 @@ func TestPreviewReceipt(t *testing.T) {
 		w.Header().Get("X-Receipt-Number") != "" || w.Header().Get("Content-Security-Policy") != printout.CSP {
 		t.Fatalf("preview %v %s", w.Header(), preview)
 	}
-	if e.query(`SELECT count(*) FROM receipts`) != int64(0) || e.query(`SELECT count(*) FROM audit`) != audit {
+	if e.query(`SELECT count(*) FROM receipts`) != int64(0) || e.query(auditRows) != audit {
 		t.Fatal("preview saved something")
 	}
 	if !strings.Contains(e.do(kasse, "GET", "/api/settings", nil).Body.String(), `"next_numbers":{}`) {
@@ -266,7 +273,7 @@ func TestPreviewReceipt(t *testing.T) {
 	}
 	w = e.do(kasse, "POST", "/api/receipts", issueBody(id))
 	mustStatus(t, w, http.StatusCreated)
-	if footerless(t, w.Body.String()) != footerless(t, preview) {
+	if withoutNonce(footerless(t, w.Body.String())) != footerless(t, preview) {
 		t.Fatal("preview and receipt differ")
 	}
 	wantError(t, e.do(kasse, "POST", "/api/receipts/preview", map[string]any{"donation_id": id, "recipient": manualAddress}),

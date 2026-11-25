@@ -42,7 +42,9 @@ const (
 )
 
 var (
-	methods       = []string{"TRANSFER", "DEBIT", "CASH", "OTHER"}
+	// BANK_DEPOSIT is cash the donor paid in at a bank to the club's
+	// account (S2b): it comes with a bank statement like a transfer.
+	methods       = []string{"TRANSFER", "DEBIT", "CASH", "OTHER", "BANK_DEPOSIT"}
 	cancelReasons = []string{"ENTRY_ERROR", "RETURNED", "OTHER"}
 )
 
@@ -402,7 +404,8 @@ func countryOf(a *Address) string {
 // reason: a row with the negated amount and the period of the original,
 // and DONATION_CHANGED (CANCELLED) for the original. ErrNotFound,
 // ErrIsCancellation, ErrAlreadyCancelled, ErrDonationReceipted while a
-// valid receipt names it.
+// valid receipt names it, ErrAlreadyProven when a simplified proof does:
+// there is no way to take a proof back.
 func (s *Store) CancelDonation(ctx context.Context, id, reason, sub string) (Donation, error) {
 	if !slices.Contains(cancelReasons, reason) {
 		return Donation{}, invalid("reason")
@@ -422,6 +425,11 @@ func (s *Store) CancelDonation(ctx context.Context, id, reason, sub string) (Don
 			return err
 		} else if receipted {
 			return ErrDonationReceipted
+		}
+		if proven, err := donationProven(ctx, tx, id); err != nil {
+			return err
+		} else if proven {
+			return ErrAlreadyProven
 		}
 		cid := s.newID()
 		_, err = tx.ExecContext(ctx, `INSERT INTO donations (id, donor_id, kind, received_on, amount_cents, method, earmark, consideration,

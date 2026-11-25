@@ -61,7 +61,9 @@ func TestSchema(t *testing.T) {
 	for _, want := range []string{"table settings", "table exemptions", "table audit", "trigger audit_immutable", "trigger audit_retained",
 		"table donors", "table donations", "trigger donations_immutable", "trigger donations_retained", "trigger donations_cancellation", "trigger donors_in_use", "table imports",
 		"table receipts", "table receipt_items", "table number_floors", "trigger receipts_immutable", "trigger receipts_retained",
-		"trigger receipt_items_immutable", "trigger receipt_items_retained", "trigger number_floors_immutable", "trigger number_floors_retained"} {
+		"trigger receipt_items_immutable", "trigger receipt_items_retained", "trigger number_floors_immutable", "trigger number_floors_retained",
+		"table receipt_prints", "table simple_proofs", "index receipts_replaces_id", "trigger receipt_prints_immutable", "trigger receipt_prints_retained",
+		"trigger simple_proofs_immutable", "trigger simple_proofs_retained", "trigger simple_proofs_receipted", "trigger receipt_items_proven"} {
 		if !strings.Contains(first, want) {
 			t.Errorf("schema lacks %s", want)
 		}
@@ -83,7 +85,7 @@ func TestSchema(t *testing.T) {
 		}
 	}
 	rows.Close()
-	if n != 10 {
+	if n != 12 {
 		t.Errorf("%d tables", n)
 	}
 	s.Close()
@@ -92,7 +94,7 @@ func TestSchema(t *testing.T) {
 		t.Fatalf("second start changed the schema:\n%s\n%s", first, again)
 	}
 	var version int
-	if err := s2.db.QueryRow(`SELECT max(version) FROM schema_migrations`).Scan(&version); err != nil || version != 4 {
+	if err := s2.db.QueryRow(`SELECT max(version) FROM schema_migrations`).Scan(&version); err != nil || version != 5 {
 		t.Fatalf("version %d %v", version, err)
 	}
 }

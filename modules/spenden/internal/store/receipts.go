@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -9,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
@@ -43,6 +45,23 @@ var (
 	// ErrCopyMismatch means a copy opened but does not match its
 	// html_sha256.
 	ErrCopyMismatch = errors.New("store: copy does not match its hash")
+	// ErrNothingToReceipt means a donor has no receiptable donation in
+	// the year that is neither receipted nor proven.
+	ErrNothingToReceipt = errors.New("store: nothing to receipt")
+	// ErrAlreadyProven means a simplified proof names the donation.
+	ErrAlreadyProven = errors.New("store: donation has a simplified proof")
+	// ErrReplaceInvalid means replaces_id names no revoked receipt of the
+	// same donor.
+	ErrReplaceInvalid = errors.New("store: replacement invalid")
+	// ErrAlreadyReplaced means another receipt replaces the revoked one.
+	ErrAlreadyReplaced = errors.New("store: already replaced")
+	// ErrAlreadyRevoked means the receipt is revoked already.
+	ErrAlreadyRevoked = errors.New("store: already revoked")
+	// ErrRevoked means a revoked receipt is not printed again.
+	ErrRevoked = errors.New("store: receipt revoked")
+	// ErrPageTooLarge means the page would exceed MaxPageBytes, as a
+	// collective receipt over some 400 donations does.
+	ErrPageTooLarge = errors.New("store: page too large")
 )
 
 // The bounds of a receipt.
@@ -71,7 +90,7 @@ const (
 // ReceiptKind is the form of a receipt.
 type ReceiptKind string
 
-// The kinds of receipt; S2a issues SingleMoney only.
+// The kinds of receipt; SingleInKind comes with S3.
 const (
 	SingleMoney  ReceiptKind = "SINGLE_MONEY"
 	Collective   ReceiptKind = "COLLECTIVE"
@@ -107,23 +126,34 @@ type ReceiptDraft struct {
 }
 
 // IssueInput is a receipt to issue. ReplacesID names a revoked receipt
-// this one replaces (S2b).
+// of the same donor this one replaces. Without DonationIDs the receipt
+// takes every receiptable donation of DonorID received in Year, read in
+// the transaction of the number; Kind "" is then SingleMoney for one
+// donation and Collective for more. Printed says the page goes out with
+// the answer (receipt_prints); a run prints later.
 type IssueInput struct {
 	Kind        ReceiptKind
 	DonorID     string
 	DonationIDs []string
+	Year        int
 	Recipient   Recipient
 	Source      AddressSource
 	ReplacesID  string
+	Printed     bool
 }
 
 // Numbered is what the page of a receipt is rendered from.
+// ReplacesNumber and ReplacesIssuedOn (ISO day) name the revoked receipt
+// it replaces. Nonce is random per receipt, so that its html_sha256
+// cannot confirm a guess of name and address; a preview has none.
 type Numbered struct {
-	Draft          ReceiptDraft
-	Number         string
-	IssuedOn       time.Time
-	Recipient      Recipient
-	ReplacesNumber string
+	Draft            ReceiptDraft
+	Number           string
+	IssuedOn         time.Time
+	Recipient        Recipient
+	ReplacesNumber   string
+	ReplacesIssuedOn string
+	Nonce            string
 }
 
 // Receipt is a receipt as GET /api/receipts shows it: no content, no
@@ -223,22 +253,133 @@ func donationReceipted(ctx context.Context, q querier, id string) (bool, error) 
 // needs except the restore and the data key, in this order:
 // ErrBackupUnconfirmed, ErrSettingsIncomplete,
 // exemption.ErrExemptionExpired, ErrExemptionIncomplete, ErrNotFound,
-// ErrDonorBlocked, ErrNotReceiptable, ErrDonationReceipted. donorID ""
-// is the donor of the donations; they must all be of one donor
-// (ErrInvalid). It writes nothing. IssueReceipt runs every check again
-// in its transaction: a caller that needs no answer before the number
-// (the mass run of S2b) calls IssueReceipt alone.
+// ErrDonorBlocked, ErrNotReceiptable, ErrDonationReceipted,
+// ErrAlreadyProven. donorID "" is the donor of the donations; they must
+// all be of one donor and, for a collective receipt, of one year
+// (ErrInvalid). It writes nothing. IssueReceipt runs every check again in
+// its transaction: a caller that needs no answer before the number (the
+// mass run) calls IssueReceipt alone.
 func (s *Store) PrepareReceipt(ctx context.Context, kind ReceiptKind, donorID string, donationIDs []string) (ReceiptDraft, error) {
-	return s.prepare(ctx, s.db, kind, donorID, donationIDs)
+	return s.prepare(ctx, s.db, selection{kind: kind, donorID: donorID, ids: donationIDs})
 }
 
-func (s *Store) prepare(ctx context.Context, q querier, kind ReceiptKind, donorID string, ids []string) (ReceiptDraft, error) {
-	switch kind {
-	case SingleMoney:
+// PrepareCollective is PrepareReceipt of a collective receipt over every
+// receiptable donation of donorID received in year that no valid receipt
+// and no simplified proof names: ErrNotFound for an unknown donor,
+// ErrDonorBlocked, ErrNothingToReceipt without such a donation.
+func (s *Store) PrepareCollective(ctx context.Context, donorID string, year int) (ReceiptDraft, error) {
+	return s.prepare(ctx, s.db, selection{kind: Collective, donorID: donorID, year: year})
+}
+
+// CheckIssuer runs the checks of the club before any receipt:
+// ErrBackupUnconfirmed, ErrSettingsIncomplete,
+// exemption.ErrExemptionExpired, ErrExemptionIncomplete.
+func (s *Store) CheckIssuer(ctx context.Context) error {
+	_, _, err := s.issuer(ctx, s.db)
+	return err
+}
+
+// selection is what a receipt covers: ids, or without them every open
+// donation of donorID in year (kind "" chooses by their number).
+type selection struct {
+	kind    ReceiptKind
+	donorID string
+	ids     []string
+	year    int
+}
+
+// issuer returns the settings and the notice a receipt rests on.
+func (s *Store) issuer(ctx context.Context, q querier) (Settings, Exemption, error) {
+	st, err := readSettings(ctx, q)
+	if err != nil {
+		return Settings{}, Exemption{}, err
+	}
+	if st.BackupConfirmedAt == nil {
+		return Settings{}, Exemption{}, ErrBackupUnconfirmed
+	}
+	if st.ClubName == nil || st.ClubAddress == nil || st.TaxOffice == nil || st.TaxNumber == nil || st.FeeClause == nil {
+		return Settings{}, Exemption{}, ErrSettingsIncomplete
+	}
+	list, err := readExemptions(ctx, q)
+	if err != nil {
+		return Settings{}, Exemption{}, err
+	}
+	notices, err := asNotices(list)
+	if err != nil {
+		return Settings{}, Exemption{}, err
+	}
+	today := s.Today()
+	if err := exemption.Allow(notices, today); err != nil {
+		return Settings{}, Exemption{}, err
+	}
+	basisID := exemption.Status(notices, today).BasisID
+	i := slices.IndexFunc(list, func(e Exemption) bool { return e.ID == basisID })
+	if i < 0 {
+		return Settings{}, Exemption{}, fmt.Errorf("store: exemption %s missing", basisID)
+	}
+	basis := list[i]
+	if basis.Kind != exemption.Feststellung60a && basis.PeriodTo == nil {
+		return Settings{}, Exemption{}, ErrExemptionIncomplete
+	}
+	return st, basis, nil
+}
+
+// openDonation is the condition on a donation d received between the
+// two parameters that a receipt or simplified proof may name it: money,
+// receiptable, not in a valid receipt, without a proof.
+const openDonation = `d.kind = 'MONEY' AND d.cancels_id IS NULL AND d.consideration = 0
+	AND (d.member_obligation IS NULL OR d.member_obligation = 0) AND d.received_on BETWEEN ? AND ?
+	AND NOT EXISTS (SELECT 1 FROM donations c WHERE c.cancels_id = d.id)
+	AND NOT EXISTS (SELECT 1 FROM receipt_items i WHERE i.donation_id = d.id AND i.active = 1)
+	AND NOT EXISTS (SELECT 1 FROM simple_proofs p WHERE p.donation_id = d.id)`
+
+// openDonations returns the IDs of the receiptable donations of donor
+// received in year that no valid receipt and no simplified proof names,
+// by day received.
+func openDonations(ctx context.Context, q querier, donor string, year int) ([]string, error) {
+	y := fmt.Sprintf("%04d", year)
+	rows, err := q.QueryContext(ctx, `SELECT d.id FROM donations d WHERE d.donor_id = ? AND `+openDonation+`
+		ORDER BY d.received_on, d.created_at, d.id`, donor, y+"-01-01", y+"-12-31")
+	if err != nil {
+		return nil, fmt.Errorf("store: open donations: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("store: open donations: %w", err)
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// donationProven reports whether a simplified proof names the donation.
+func donationProven(ctx context.Context, q querier, id string) (bool, error) {
+	var one int
+	err := q.QueryRowContext(ctx, `SELECT 1 FROM simple_proofs WHERE donation_id = ?`, id).Scan(&one)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return false, nil
+	case err != nil:
+		return false, fmt.Errorf("store: simple proofs: %w", err)
+	}
+	return true, nil
+}
+
+func (s *Store) prepare(ctx context.Context, q querier, sel selection) (ReceiptDraft, error) {
+	kind, donorID, ids := sel.kind, sel.donorID, sel.ids
+	byYear := len(ids) == 0 && sel.year != 0
+	switch {
+	case byYear && (donorID == "" || sel.year < minYear):
+		return ReceiptDraft{}, invalid("year")
+	case byYear && (kind == "" || kind == Collective):
+	case kind == SingleMoney:
 		if len(ids) != 1 {
 			return ReceiptDraft{}, invalid("donation_ids")
 		}
-	case Collective:
+	case kind == Collective:
 		if len(ids) == 0 || len(ids) > MaxDonations {
 			return ReceiptDraft{}, invalid("donation_ids")
 		}
@@ -248,36 +389,31 @@ func (s *Store) prepare(ctx context.Context, q querier, kind ReceiptKind, donorI
 	if len(slices.Compact(slices.Sorted(slices.Values(ids)))) != len(ids) {
 		return ReceiptDraft{}, invalid("donation_ids")
 	}
-	st, err := readSettings(ctx, q)
+	st, basis, err := s.issuer(ctx, q)
 	if err != nil {
 		return ReceiptDraft{}, err
 	}
-	if st.BackupConfirmedAt == nil {
-		return ReceiptDraft{}, ErrBackupUnconfirmed
-	}
-	if st.ClubName == nil || st.ClubAddress == nil || st.TaxOffice == nil || st.TaxNumber == nil || st.FeeClause == nil {
-		return ReceiptDraft{}, ErrSettingsIncomplete
-	}
-	list, err := readExemptions(ctx, q)
-	if err != nil {
-		return ReceiptDraft{}, err
-	}
-	notices, err := asNotices(list)
-	if err != nil {
-		return ReceiptDraft{}, err
-	}
-	today := s.Today()
-	if err := exemption.Allow(notices, today); err != nil {
-		return ReceiptDraft{}, err
-	}
-	basisID := exemption.Status(notices, today).BasisID
-	i := slices.IndexFunc(list, func(e Exemption) bool { return e.ID == basisID })
-	if i < 0 {
-		return ReceiptDraft{}, fmt.Errorf("store: exemption %s missing", basisID)
-	}
-	basis := list[i]
-	if basis.Kind != exemption.Feststellung60a && basis.PeriodTo == nil {
-		return ReceiptDraft{}, ErrExemptionIncomplete
+	if byYear {
+		donor, err := readDonor(ctx, q, donorID)
+		if err != nil {
+			return ReceiptDraft{}, err
+		}
+		if donor.blockedAt != nil {
+			return ReceiptDraft{}, ErrDonorBlocked
+		}
+		if ids, err = openDonations(ctx, q, donorID, sel.year); err != nil {
+			return ReceiptDraft{}, err
+		}
+		switch {
+		case len(ids) == 0:
+			return ReceiptDraft{}, ErrNothingToReceipt
+		case len(ids) > MaxDonations:
+			return ReceiptDraft{}, invalid("donation_ids")
+		case kind == "" && len(ids) == 1:
+			kind = SingleMoney
+		case kind == "":
+			kind = Collective
+		}
 	}
 	donations := make([]Donation, 0, len(ids))
 	for _, id := range ids {
@@ -305,6 +441,9 @@ func (s *Store) prepare(ctx context.Context, q querier, kind ReceiptKind, donorI
 		if !d.Receiptable {
 			return ReceiptDraft{}, ErrNotReceiptable
 		}
+		if kind == Collective && d.ReceivedOn[:4] != donations[0].ReceivedOn[:4] {
+			return ReceiptDraft{}, invalid("donation_ids")
+		}
 		total += d.AmountCents
 	}
 	for _, d := range donations {
@@ -315,8 +454,46 @@ func (s *Store) prepare(ctx context.Context, q querier, kind ReceiptKind, donorI
 		if receipted {
 			return ReceiptDraft{}, ErrDonationReceipted
 		}
+		proven, err := donationProven(ctx, q, d.ID)
+		if err != nil {
+			return ReceiptDraft{}, err
+		}
+		if proven {
+			return ReceiptDraft{}, ErrAlreadyProven
+		}
 	}
+	slices.SortStableFunc(donations, func(a, b Donation) int { return strings.Compare(a.ReceivedOn, b.ReceivedOn) })
 	return ReceiptDraft{Kind: kind, Donor: s.view(donor), Donations: donations, Exemption: basis, Settings: st, TotalCents: total}, nil
+}
+
+// CheckReplacement returns number and day of issue of the receipt id a
+// new receipt of donorID would replace: ErrReplaceInvalid unless it is a
+// revoked receipt of that donor, ErrAlreadyReplaced when another receipt
+// replaces it already.
+func (s *Store) CheckReplacement(ctx context.Context, donorID, id string) (number, issuedOn string, err error) {
+	return replacement(ctx, s.db, donorID, id)
+}
+
+func replacement(ctx context.Context, q querier, donorID, id string) (number, issuedOn string, err error) {
+	var donor, state string
+	err = q.QueryRowContext(ctx, `SELECT donor_id, state, number, issued_on FROM receipts WHERE id = ?`, id).Scan(&donor, &state, &number, &issuedOn)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return "", "", ErrReplaceInvalid
+	case err != nil:
+		return "", "", fmt.Errorf("store: replaced receipt: %w", err)
+	case donor != donorID || state != ReceiptRevoked:
+		return "", "", ErrReplaceInvalid
+	}
+	var one int
+	err = q.QueryRowContext(ctx, `SELECT 1 FROM receipts WHERE replaces_id = ?`, id).Scan(&one)
+	switch {
+	case err == nil:
+		return "", "", ErrAlreadyReplaced
+	case !errors.Is(err, sql.ErrNoRows):
+		return "", "", fmt.Errorf("store: replaced receipt: %w", err)
+	}
+	return number, issuedOn, nil
 }
 
 // nextSeq is the next number of year: max(MAX(seq)+1, MAX(floor)).
@@ -344,11 +521,19 @@ func prevSHA(ctx context.Context, q querier, year, seq int) (string, error) {
 	return sum, nil
 }
 
+// newNonce is 128 random bits in hex.
+func newNonce() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails
+	return hex.EncodeToString(b[:])
+}
+
 // IssueReceipt issues a receipt by sub in one transaction: the checks of
-// PrepareReceipt, the restore and the data key again, the number, the
-// page from render, the sealed copy and recipient, the chain, the items,
-// the periods of donations and donor and RECEIPT_ISSUED. If render fails,
-// nothing is saved. It returns the receipt and the page without footer.
+// PrepareReceipt, the restore and the data key again, the replacement,
+// the number, the page from render, the sealed copy and recipient, the
+// chain, the items, the periods of donations and donor, the print when
+// in.Printed and RECEIPT_ISSUED. If render fails, nothing is saved. It
+// returns the receipt and the page without footer.
 func (s *Store) IssueReceipt(ctx context.Context, in IssueInput, render func(Numbered) ([]byte, error), sub string) (Receipt, []byte, error) {
 	rec, err := validRecipient(in.Recipient)
 	if err != nil {
@@ -379,9 +564,17 @@ func (s *Store) IssueReceipt(ctx context.Context, in IssueInput, render func(Num
 		if err := s.CheckKey(); err != nil {
 			return err
 		}
-		draft, err := s.prepare(ctx, tx, in.Kind, in.DonorID, in.DonationIDs)
+		draft, err := s.prepare(ctx, tx, selection{kind: in.Kind, donorID: in.DonorID, ids: in.DonationIDs, year: in.Year})
 		if err != nil {
 			return err
+		}
+		var replaces *string
+		var replacesNumber, replacesDay string
+		if in.ReplacesID != "" {
+			if replacesNumber, replacesDay, err = replacement(ctx, tx, draft.Donor.ID, in.ReplacesID); err != nil {
+				return err
+			}
+			replaces = &in.ReplacesID
 		}
 		issued := s.Today()
 		year := issued.Year()
@@ -396,24 +589,17 @@ func (s *Store) IssueReceipt(ctx context.Context, in IssueInput, render func(Num
 		if err != nil {
 			return err
 		}
-		var replaces *string
-		var replacesNumber string
-		if in.ReplacesID != "" {
-			if err := tx.QueryRowContext(ctx, `SELECT number FROM receipts WHERE id = ?`, in.ReplacesID).Scan(&replacesNumber); err != nil {
-				if errors.Is(err, sql.ErrNoRows) {
-					return ErrNotFound
-				}
-				return fmt.Errorf("store: replaced receipt: %w", err)
-			}
-			replaces = &in.ReplacesID
-		}
 		number := ReceiptNumber(year, seq)
-		page, err = render(Numbered{Draft: draft, Number: number, IssuedOn: issued, Recipient: rec, ReplacesNumber: replacesNumber})
+		page, err = render(Numbered{Draft: draft, Number: number, IssuedOn: issued, Recipient: rec, ReplacesNumber: replacesNumber,
+			ReplacesIssuedOn: replacesDay, Nonce: newNonce()})
 		if err != nil {
 			return fmt.Errorf("store: render receipt: %w", err)
 		}
-		if len(page) == 0 || len(page) > MaxPageBytes {
-			return fmt.Errorf("store: page of %d bytes", len(page))
+		if len(page) == 0 {
+			return errors.New("store: empty page")
+		}
+		if len(page) > MaxPageBytes {
+			return ErrPageTooLarge
 		}
 		digest := sha256.Sum256(page)
 		sum := hex.EncodeToString(digest[:])
@@ -428,11 +614,12 @@ func (s *Store) IssueReceipt(ctx context.Context, in IssueInput, render func(Num
 		}
 		day := issued.Format(time.DateOnly)
 		until := retention.ReceiptRetainUntil(issued).Format(time.DateOnly)
+		now := formatTime(s.now())
 		_, err = tx.ExecContext(ctx, `INSERT INTO receipts (id, year, seq, number, kind, donor_id, total_cents, issued_on, exemption_id,
 			html_enc, html_sha256, prev_sha256, recipient_enc, address_source, state, replaces_id, issued_by_sub, created_at, retain_until)
 			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			id, year, seq, number, string(draft.Kind), draft.Donor.ID, draft.TotalCents, day, draft.Exemption.ID,
-			htmlEnc, sum, prev, recipientEnc, string(in.Source), ReceiptIssued, replaces, nullable(sub), formatTime(s.now()), until)
+			htmlEnc, sum, prev, recipientEnc, string(in.Source), ReceiptIssued, replaces, nullable(sub), now, until)
 		if err != nil {
 			return fmt.Errorf("store: insert receipt: %w", err)
 		}
@@ -440,17 +627,17 @@ func (s *Store) IssueReceipt(ctx context.Context, in IssueInput, render func(Num
 			if _, err := tx.ExecContext(ctx, `INSERT INTO receipt_items (receipt_id, donation_id, active) VALUES (?, ?, 1)`, id, d.ID); err != nil {
 				return fmt.Errorf("store: receipt item: %w", err)
 			}
-			received, err := time.Parse(time.DateOnly, d.ReceivedOn)
-			if err != nil {
-				return fmt.Errorf("store: donation %s: %w", d.ID, err)
-			}
-			keep := retention.ReceiptedDonationRetainUntil(received, issued).Format(time.DateOnly)
-			if _, err := tx.ExecContext(ctx, `UPDATE donations SET retain_until = ? WHERE id = ? AND retain_until < ?`, keep, d.ID, keep); err != nil {
-				return fmt.Errorf("store: donation retention: %w", err)
+			if err := keepDonation(ctx, tx, d, issued); err != nil {
+				return err
 			}
 		}
 		if err := setDonorRetention(ctx, tx, draft.Donor.ID); err != nil {
 			return err
+		}
+		if in.Printed {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO receipt_prints (receipt_id, printed_at) VALUES (?, ?)`, id, now); err != nil {
+				return fmt.Errorf("store: receipt print: %w", err)
+			}
 		}
 		if err := s.audit(ctx, tx, sub, AuditReceiptIssued, id, string(draft.Kind)); err != nil {
 			return err
@@ -467,6 +654,20 @@ func (s *Store) IssueReceipt(ctx context.Context, in IssueInput, render func(Num
 		return Receipt{}, nil, err
 	}
 	return out, page, nil
+}
+
+// keepDonation extends the period of the donation d to that of a receipt
+// or simplified proof issued on issued.
+func keepDonation(ctx context.Context, tx *sql.Tx, d Donation, issued time.Time) error {
+	received, err := time.Parse(time.DateOnly, d.ReceivedOn)
+	if err != nil {
+		return fmt.Errorf("store: donation %s: %w", d.ID, err)
+	}
+	keep := retention.ReceiptedDonationRetainUntil(received, issued).Format(time.DateOnly)
+	if _, err := tx.ExecContext(ctx, `UPDATE donations SET retain_until = ? WHERE id = ? AND retain_until < ?`, keep, d.ID, keep); err != nil {
+		return fmt.Errorf("store: donation retention: %w", err)
+	}
+	return nil
 }
 
 const receiptColumns = `id, year, seq, number, kind, donor_id, total_cents, issued_on, exemption_id, html_sha256, address_source, state,
@@ -562,8 +763,26 @@ func (s *Store) OpenReceipt(ctx context.Context, id string) (Receipt, []byte, Re
 // floorRange is the range [lo, hi) of numbers a row of number_floors
 // skipped.
 type floorRange struct {
-	lo, hi     int
-	restoredAt string
+	lo, hi            int
+	restoredAt, setAt string
+}
+
+// readFloors returns the rows of number_floors of year.
+func readFloors(ctx context.Context, q querier, year int) ([]floorRange, error) {
+	rows, err := q.QueryContext(ctx, `SELECT prev_next, floor, restored_at, set_at FROM number_floors WHERE year = ? ORDER BY floor`, year)
+	if err != nil {
+		return nil, fmt.Errorf("store: number floors: %w", err)
+	}
+	defer rows.Close()
+	var out []floorRange
+	for rows.Next() {
+		var r floorRange
+		if err := rows.Scan(&r.lo, &r.hi, &r.restoredAt, &r.setAt); err != nil {
+			return nil, fmt.Errorf("store: number floors: %w", err)
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 // uncovered returns the first number of [from, to) no range covers, or
@@ -595,24 +814,9 @@ func uncovered(from, to int, ranges []floorRange) (int, string) {
 // ok, every copy matches its html_sha256. The first break wins.
 func (s *Store) VerifyChain(ctx context.Context, year int) (ChainResult, error) {
 	out := ChainResult{State: ChainComplete, Gaps: []Gap{}, CopiesChecked: s.keyState == KeyOK}
-	var ranges []floorRange
-	err := func() error {
-		rows, err := s.db.QueryContext(ctx, `SELECT prev_next, floor, restored_at FROM number_floors WHERE year = ?`, year)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var r floorRange
-			if err := rows.Scan(&r.lo, &r.hi, &r.restoredAt); err != nil {
-				return err
-			}
-			ranges = append(ranges, r)
-		}
-		return rows.Err()
-	}()
+	ranges, err := readFloors(ctx, s.db, year)
 	if err != nil {
-		return ChainResult{}, fmt.Errorf("store: verify chain: %w", err)
+		return ChainResult{}, err
 	}
 	broken := func(number string) {
 		if out.State == ChainComplete {
@@ -694,7 +898,7 @@ func berlinYearStart(year int) time.Time {
 }
 
 // PurgeReceipts deletes the receipts past retain_until with their items
-// and the rows of number_floors past theirs, by the earlier of the day of
+// and prints and the rows of number_floors past theirs, by the earlier of the day of
 // the store and that of the database (as PurgeDonations). The daily run
 // calls it before PurgeDonations.
 func (s *Store) PurgeReceipts(ctx context.Context) (receipts, floors int, err error) {
@@ -703,6 +907,10 @@ func (s *Store) PurgeReceipts(ctx context.Context) (receipts, floors int, err er
 		if _, err := tx.ExecContext(ctx, `DELETE FROM receipt_items WHERE receipt_id IN
 			(SELECT id FROM receipts WHERE retain_until < min(?, date('now')))`, cut); err != nil {
 			return fmt.Errorf("store: purge receipt items: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM receipt_prints WHERE receipt_id IN
+			(SELECT id FROM receipts WHERE retain_until < min(?, date('now')))`, cut); err != nil {
+			return fmt.Errorf("store: purge receipt prints: %w", err)
 		}
 		var err error
 		if receipts, err = rowsAffected(tx.ExecContext(ctx, `DELETE FROM receipts WHERE retain_until < min(?, date('now'))`, cut)); err != nil {

@@ -27,7 +27,8 @@ type EntryRef struct {
 
 // AccountExport is what the module holds about an account
 // (/vos/export): the notices, donors, donations and imports it entered,
-// the receipts it issued, the numbers it set after a restore, when it
+// the receipts and simplified proofs it issued, the numbers it set after
+// a restore, when it
 // last saved the club data (if it was the last to do so) and its rows of
 // the audit log.
 type AccountExport struct {
@@ -36,6 +37,7 @@ type AccountExport struct {
 	DonationsCreated  []EntryRef     `json:"donations_created"`
 	ImportsCreated    []EntryRef     `json:"imports_created"`
 	ReceiptsIssued    []EntryRef     `json:"receipts_issued"`
+	ProofsIssued      []EntryRef     `json:"simple_proofs_issued"`
 	NumberFloorsSet   []EntryRef     `json:"number_floors_set"`
 	SettingsUpdatedAt *string        `json:"settings_updated_at"`
 	Audit             []AuditEntry   `json:"audit"`
@@ -104,6 +106,9 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 		if out.ReceiptsIssued, err = entryRefsBy(ctx, tx, "receipts", "issued_by_sub", "created_at", sub); err != nil {
 			return err
 		}
+		if out.ProofsIssued, err = entryRefsBy(ctx, tx, "simple_proofs", "issued_by_sub", "created_at", sub); err != nil {
+			return err
+		}
 		if out.NumberFloorsSet, err = entryRefsBy(ctx, tx, "number_floors", "set_by_sub", "set_at", sub); err != nil {
 			return err
 		}
@@ -132,7 +137,8 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 }
 
 // EraseAccount clears sub as created_by_sub of notices, donors,
-// donations and imports, as issued_by_sub of receipts, set_by_sub of
+// donations and imports, as issued_by_sub of receipts and simplified
+// proofs, set_by_sub of
 // number_floors and updated_by_sub of the settings and returns the rows
 // changed. Its rows of the audit log
 // stay until retention.AuditYears (audit true when there are any).
@@ -144,6 +150,7 @@ func (s *Store) EraseAccount(ctx context.Context, sub string) (rows int64, audit
 			`UPDATE donations SET created_by_sub = NULL WHERE created_by_sub = ?`,
 			`UPDATE imports SET created_by_sub = NULL WHERE created_by_sub = ?`,
 			`UPDATE receipts SET issued_by_sub = NULL WHERE issued_by_sub = ?`,
+			`UPDATE simple_proofs SET issued_by_sub = NULL WHERE issued_by_sub = ?`,
 			`UPDATE number_floors SET set_by_sub = NULL WHERE set_by_sub = ?`,
 			`UPDATE settings SET updated_by_sub = NULL WHERE updated_by_sub = ?`,
 		} {
@@ -195,19 +202,29 @@ type MemberReceipt struct {
 	HTML       *string `json:"html"`
 }
 
+// MemberProof is a simplified proof as /vos/export shows it to the
+// member: the copy as issued (without footer), nil as in MemberReceipt.
+type MemberProof struct {
+	ID         string  `json:"id"`
+	DonationID string  `json:"donation_id"`
+	IssuedOn   string  `json:"issued_on"`
+	HTML       *string `json:"html"`
+}
+
 // MemberExport is what the module holds about a member (/vos/export with
-// subject_kind=member): the donor row, the donations and the receipts,
-// without the account that entered them. Donor is nil and the lists
-// empty for a member the module does not know.
+// subject_kind=member): the donor row, the donations, the receipts and
+// the simplified proofs, without the account that entered them. Donor is
+// nil and the lists empty for a member the module does not know.
 type MemberExport struct {
-	Donor     *MemberDonor    `json:"donor"`
-	Donations []Donation      `json:"donations"`
-	Receipts  []MemberReceipt `json:"receipts"`
+	Donor        *MemberDonor    `json:"donor"`
+	Donations    []Donation      `json:"donations"`
+	Receipts     []MemberReceipt `json:"receipts"`
+	SimpleProofs []MemberProof   `json:"simple_proofs"`
 }
 
 // ExportMember returns the data of the member pseudonym member.
 func (s *Store) ExportMember(ctx context.Context, member string) (MemberExport, error) {
-	out := MemberExport{Donations: []Donation{}, Receipts: []MemberReceipt{}}
+	out := MemberExport{Donations: []Donation{}, Receipts: []MemberReceipt{}, SimpleProofs: []MemberProof{}}
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		var d MemberDonor
 		err := tx.QueryRowContext(ctx, `SELECT id, member, blocked_at, created_at, retain_until FROM donors WHERE member = ?`, member).
@@ -240,7 +257,6 @@ func (s *Store) ExportMember(ctx context.Context, member string) (MemberExport, 
 		if err != nil {
 			return fmt.Errorf("store: export member: %w", err)
 		}
-		defer rows.Close()
 		for rows.Next() {
 			var r MemberReceipt
 			var sum string
@@ -253,6 +269,29 @@ func (s *Store) ExportMember(ctx context.Context, member string) (MemberExport, 
 				r.HTML = &html
 			}
 			out.Receipts = append(out.Receipts, r)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return fmt.Errorf("store: export member: %w", err)
+		}
+		rows, err = tx.QueryContext(ctx, `SELECT p.id, p.donation_id, p.issued_on, p.html_sha256, p.html_enc FROM simple_proofs p
+			JOIN donations d ON d.id = p.donation_id WHERE d.donor_id = ? ORDER BY p.issued_on, p.id`, d.ID)
+		if err != nil {
+			return fmt.Errorf("store: export member: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var p MemberProof
+			var sum string
+			var sealed []byte
+			if err := rows.Scan(&p.ID, &p.DonationID, &p.IssuedOn, &sum, &sealed); err != nil {
+				return fmt.Errorf("store: export member: %w", err)
+			}
+			if page, err := s.openProof(p.ID, sealed, sum); err == nil {
+				html := string(page)
+				p.HTML = &html
+			}
+			out.SimpleProofs = append(out.SimpleProofs, p)
 		}
 		return rows.Err()
 	})
@@ -272,6 +311,8 @@ type MemberErased struct {
 	// Receipts: copies of receipts for the donor stay until their period
 	// ends.
 	Receipts bool
+	// SimpleProofs: copies of simplified proofs likewise.
+	SimpleProofs bool
 }
 
 // EraseMember erases the member pseudonym member: a donor without
@@ -306,6 +347,13 @@ func (s *Store) EraseMember(ctx context.Context, member string) (MemberErased, e
 		switch {
 		case err == nil:
 			out.Receipts = true
+		case !errors.Is(err, sql.ErrNoRows):
+			return fmt.Errorf("store: erase member: %w", err)
+		}
+		err = tx.QueryRowContext(ctx, `SELECT 1 FROM simple_proofs p JOIN donations d ON d.id = p.donation_id WHERE d.donor_id = ? LIMIT 1`, id).Scan(&one)
+		switch {
+		case err == nil:
+			out.SimpleProofs = true
 		case !errors.Is(err, sql.ErrNoRows):
 			return fmt.Errorf("store: erase member: %w", err)
 		}

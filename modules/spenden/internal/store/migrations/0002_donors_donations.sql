@@ -38,7 +38,7 @@ CREATE TABLE donations (
 	kind TEXT NOT NULL CHECK (kind IN ('MONEY', 'IN_KIND', 'WAIVER')),
 	received_on TEXT NOT NULL CHECK (received_on GLOB '[0-9][0-9][0-9][0-9]-[01][0-9]-[0-3][0-9]' AND date(received_on) = received_on),
 	amount_cents INTEGER NOT NULL,
-	method TEXT NOT NULL CHECK (method IN ('TRANSFER', 'DEBIT', 'CASH', 'OTHER')),
+	method TEXT NOT NULL CHECK (method IN ('TRANSFER', 'DEBIT', 'CASH', 'OTHER', 'BANK_DEPOSIT')),
 	earmark TEXT CHECK (earmark IS NULL OR length(earmark) BETWEEN 1 AND 100),
 	consideration INTEGER NOT NULL CHECK (consideration IN (0, 1)),
 	member_obligation INTEGER CHECK (member_obligation IS NULL OR member_obligation IN (0, 1)),

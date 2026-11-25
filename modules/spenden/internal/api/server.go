@@ -82,15 +82,29 @@ type Store interface {
 	Receipts(ctx context.Context, f store.ReceiptFilter) ([]store.Receipt, error)
 	DonorRecipient(ctx context.Context, id string) (store.Recipient, error)
 	AddressShown(ctx context.Context, id, sub string) error
+
+	PrepareCollective(ctx context.Context, donorID string, year int) (store.ReceiptDraft, error)
+	CheckIssuer(ctx context.Context) error
+	CheckReplacement(ctx context.Context, donorID, id string) (number, issuedOn string, err error)
+	RevokeReceipt(ctx context.Context, id, reason, sub string) (store.Receipt, error)
+	PrintReceipts(ctx context.Context, ids []string, sub string) ([]store.Printed, error)
+	AddressesRead(ctx context.Context, counts []int, sub string) error
+	Numbers(ctx context.Context, year int) (store.NumberList, error)
+	RunDonors(ctx context.Context, year int) ([]store.RunDonor, error)
+	PrepareProof(ctx context.Context, donationID string) (store.ReceiptDraft, error)
+	IssueProof(ctx context.Context, donationID, name string, render func(store.ProofPage) ([]byte, error), sub string) (store.SimpleProof, []byte, error)
+	ReprintProof(ctx context.Context, id, sub string) (store.SimpleProof, []byte, error)
+	SimpleProofs(ctx context.Context, year int) ([]store.SimpleProof, error)
 }
 
-// Directory asks the core for its roles and its register
-// (*coredir.Client).
+// Directory asks the core for its roles, its register and the addresses
+// of members (*coredir.Client).
 type Directory interface {
 	RoleKnown(ctx context.Context, id string) (bool, error)
 	Members(ctx context.Context) ([]coredir.Member, error)
 	MemberKnown(ctx context.Context, member string) (bool, error)
 	ForgetMember(member string)
+	Addresses(ctx context.Context, members []string) (coredir.Addresses, error)
 }
 
 // Config wires the handler.
@@ -156,8 +170,10 @@ type route struct {
 // routes are every route of /api: reading needs spenden.lesen, the club
 // data, the notices and the confirmation of the backup
 // spenden.einrichten, entering and importing donors and donations
-// spenden.verwalten, the full address of a donor, receipts and the
-// numbers after a restore spenden.bestaetigen.
+// spenden.verwalten, the full address of a donor, receipts, their runs,
+// prints and revocations, simplified proofs and the numbers after a
+// restore spenden.bestaetigen; the lists of proofs and numbers
+// spenden.lesen.
 func (s *server) routes() []route {
 	return []route{
 		{"GET /api/settings", RightRead, s.getSettings, 0},
@@ -183,6 +199,18 @@ func (s *server) routes() []route {
 		{"POST /api/receipts/preview", RightConfirm, s.previewReceipt, 0},
 		{"POST /api/receipts", RightConfirm, s.issueReceipt, 0},
 		{"POST /api/receipts/restore-ack", RightConfirm, s.restoreAck, 0},
+		{"POST /api/receipts/collective/preview", RightConfirm, s.previewCollective, 0},
+		{"POST /api/receipts/collective", RightConfirm, s.issueCollective, 0},
+		{"POST /api/receipts/runs/preview", RightConfirm, s.previewRun, 0},
+		{"POST /api/receipts/runs", RightConfirm, s.run, 0},
+		{"POST /api/receipts/print", RightConfirm, s.printReceipts, 0},
+		{"POST /api/receipts/{id}/revoke", RightConfirm, s.revokeReceipt, 0},
+		{"GET /api/receipts/numbers", RightRead, s.numbers, 0},
+		{"GET /api/receipts/numbers/print", RightRead, s.printNumbers, 0},
+		{"POST /api/simple-proofs/preview", RightConfirm, s.previewProof, 0},
+		{"POST /api/simple-proofs", RightConfirm, s.issueProof, 0},
+		{"POST /api/simple-proofs/{id}/print", RightConfirm, s.reprintProof, 0},
+		{"GET /api/simple-proofs", RightRead, s.listProofs, 0},
 	}
 }
 
@@ -331,60 +359,67 @@ func decode(r *http.Request, v any) error {
 // fail answers err of the store or of decode with its code; anything else
 // is logged without values and answers 500.
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
-	switch {
-	case errors.Is(err, errTooLarge):
-		apiError(w, http.StatusRequestEntityTooLarge, "too_large")
-	case errors.Is(err, store.ErrInvalid):
-		apiError(w, http.StatusBadRequest, "invalid")
-	case errors.Is(err, store.ErrQuestionUnanswered):
-		apiError(w, http.StatusBadRequest, "question_unanswered")
-	case errors.Is(err, store.ErrNotFound):
-		apiError(w, http.StatusNotFound, "not_found")
-	case errors.Is(err, store.ErrDonorBlocked):
-		apiError(w, http.StatusConflict, "donor_blocked")
-	case errors.Is(err, store.ErrIsMember):
-		apiError(w, http.StatusConflict, "is_member")
-	case errors.Is(err, store.ErrInUse):
-		apiError(w, http.StatusConflict, "in_use")
-	case errors.Is(err, store.ErrAlreadyCancelled):
-		apiError(w, http.StatusConflict, "already_cancelled")
-	case errors.Is(err, store.ErrIsCancellation):
-		apiError(w, http.StatusConflict, "is_cancellation")
-	case errors.Is(err, errUnconfirmed):
-		apiError(w, http.StatusBadRequest, "unconfirmed")
-	case errors.Is(err, store.ErrRestoreNotPending):
-		apiError(w, http.StatusConflict, "restore_not_pending")
-	case errors.Is(err, store.ErrRestoreUnconfirmed):
-		apiError(w, http.StatusConflict, "restore_unconfirmed")
-	case errors.Is(err, store.ErrBackupUnconfirmed):
-		apiError(w, http.StatusConflict, "backup_unconfirmed")
-	case errors.Is(err, store.ErrSettingsIncomplete):
-		apiError(w, http.StatusConflict, "settings_incomplete")
-	case errors.Is(err, exemption.ErrExemptionExpired):
-		apiError(w, http.StatusConflict, "exemption_expired")
-	case errors.Is(err, store.ErrExemptionIncomplete):
-		apiError(w, http.StatusConflict, "exemption_incomplete")
-	case errors.Is(err, store.ErrNotReceiptable):
-		apiError(w, http.StatusConflict, "not_receiptable")
-	case errors.Is(err, store.ErrDonationReceipted):
-		apiError(w, http.StatusConflict, "donation_receipted")
-	case errors.Is(err, store.ErrAddressMissing):
-		apiError(w, http.StatusConflict, "address_missing")
-	case errors.Is(err, store.ErrBusy):
-		apiError(w, http.StatusServiceUnavailable, "busy")
-	case errors.Is(err, store.ErrKeyUnavailable):
-		apiError(w, http.StatusServiceUnavailable, "key_unavailable")
-	case errors.Is(err, store.ErrKeyChanged):
-		apiError(w, http.StatusConflict, "key_changed")
-	case errors.Is(err, errUnknownRole):
-		apiError(w, http.StatusUnprocessableEntity, "unknown_role")
-	case errors.Is(err, errUnknownMember):
-		apiError(w, http.StatusUnprocessableEntity, "unknown_member")
-	case errors.Is(err, errCoreUnavailable):
+	status, code := errorCode(err)
+	switch code {
+	case "core_unavailable":
 		s.log.WarnContext(r.Context(), "core unavailable", "route", r.Pattern)
-		apiError(w, http.StatusServiceUnavailable, "core_unavailable")
-	default:
+	case "internal":
 		s.log.ErrorContext(r.Context(), "request failed", "route", r.Pattern, "err", err)
-		apiError(w, http.StatusInternalServerError, "internal")
 	}
+	apiError(w, status, code)
+}
+
+// codes are the answers to the errors of the store, of decode and of the
+// core, in the order they are tried.
+var codes = []struct {
+	err    error
+	status int
+	code   string
+}{
+	{errTooLarge, http.StatusRequestEntityTooLarge, "too_large"},
+	{store.ErrInvalid, http.StatusBadRequest, "invalid"},
+	{store.ErrQuestionUnanswered, http.StatusBadRequest, "question_unanswered"},
+	{store.ErrNotFound, http.StatusNotFound, "not_found"},
+	{store.ErrDonorBlocked, http.StatusConflict, "donor_blocked"},
+	{store.ErrIsMember, http.StatusConflict, "is_member"},
+	{store.ErrInUse, http.StatusConflict, "in_use"},
+	{store.ErrAlreadyCancelled, http.StatusConflict, "already_cancelled"},
+	{store.ErrIsCancellation, http.StatusConflict, "is_cancellation"},
+	{errUnconfirmed, http.StatusBadRequest, "unconfirmed"},
+	{store.ErrRestoreNotPending, http.StatusConflict, "restore_not_pending"},
+	{store.ErrRestoreUnconfirmed, http.StatusConflict, "restore_unconfirmed"},
+	{store.ErrBackupUnconfirmed, http.StatusConflict, "backup_unconfirmed"},
+	{store.ErrSettingsIncomplete, http.StatusConflict, "settings_incomplete"},
+	{exemption.ErrExemptionExpired, http.StatusConflict, "exemption_expired"},
+	{store.ErrExemptionIncomplete, http.StatusConflict, "exemption_incomplete"},
+	{store.ErrNotReceiptable, http.StatusConflict, "not_receiptable"},
+	{store.ErrDonationReceipted, http.StatusConflict, "donation_receipted"},
+	{store.ErrAlreadyProven, http.StatusConflict, "already_proven"},
+	{store.ErrNothingToReceipt, http.StatusConflict, "nothing_to_receipt"},
+	{store.ErrReplaceInvalid, http.StatusConflict, "replace_invalid"},
+	{store.ErrAlreadyReplaced, http.StatusConflict, "already_replaced"},
+	{store.ErrAlreadyRevoked, http.StatusConflict, "already_revoked"},
+	{store.ErrRevoked, http.StatusConflict, "revoked"},
+	{store.ErrMethodNotAllowed, http.StatusConflict, "method_not_allowed"},
+	{store.ErrOverLimit, http.StatusConflict, "over_limit"},
+	{store.ErrPageTooLarge, http.StatusConflict, "too_many_donations"},
+	{store.ErrAddressMissing, http.StatusConflict, "address_missing"},
+	{store.ErrBusy, http.StatusServiceUnavailable, "busy"},
+	{store.ErrKeyUnavailable, http.StatusServiceUnavailable, "key_unavailable"},
+	{store.ErrKeyChanged, http.StatusConflict, "key_changed"},
+	{store.ErrCopyMismatch, http.StatusConflict, "copy_mismatch"},
+	{errUnknownRole, http.StatusUnprocessableEntity, "unknown_role"},
+	{errUnknownMember, http.StatusUnprocessableEntity, "unknown_member"},
+	{errCoreUnavailable, http.StatusServiceUnavailable, "core_unavailable"},
+}
+
+// errorCode is the status and code of err; 500 internal for anything
+// unknown.
+func errorCode(err error) (int, string) {
+	for _, c := range codes {
+		if errors.Is(err, c.err) {
+			return c.status, c.code
+		}
+	}
+	return http.StatusInternalServerError, "internal"
 }

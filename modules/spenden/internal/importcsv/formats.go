@@ -145,10 +145,11 @@ var methods = map[string]string{
 	"lastschrift": "DEBIT", "debit": "DEBIT",
 	"bar": "CASH", "cash": "CASH",
 	"sonstige": "OTHER", "other": "OTHER",
+	"bareinzahlung": "BANK_DEPOSIT", "bank deposit": "BANK_DEPOSIT", "bank_deposit": "BANK_DEPOSIT",
 }
 
 // ParseMethod reads the method of payment in German or English as the
-// value of the store (TRANSFER, DEBIT, CASH, OTHER).
+// value of the store (TRANSFER, DEBIT, CASH, OTHER, BANK_DEPOSIT).
 func ParseMethod(s string) (string, string) {
 	s = strings.ToLower(strings.TrimSpace(s))
 	if s == "" {
