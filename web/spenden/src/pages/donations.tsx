@@ -1,7 +1,8 @@
 import { Plus } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useSearchParams } from 'react-router';
+import type { TFunction } from 'i18next';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { Select } from '@vereinos/ui/components/select';
@@ -23,13 +24,19 @@ import { formatDay } from '@/lib/format';
 import { formatCents } from '@/lib/money';
 import { useNamedDonors } from '@/lib/named-donors';
 import { usePermissions } from '@/lib/rights';
-import { setupIncomplete } from '@/lib/setup';
+import { setupIncomplete, type SetupClosed } from '@/lib/setup';
 import type { Donation } from '@/types';
 
 /** The years the list offers: this one and eight back (the retention period). */
 export function donationYears(today: string): number[] {
   const y = Number(today.slice(0, 4));
   return Array.from({ length: 9 }, (_, i) => y - i);
+}
+
+/** What the setup wizard left behind when it closed: the state and, after "Fertig", what is still missing. */
+export function closedMessage(t: TFunction, lang: string, closed: SetupClosed): string {
+  const missing = new Intl.ListFormat(lang, { type: 'conjunction' }).format(closed.missing.map((m) => t(`setup.closed.part.${m}`)));
+  return t(closed.setup === 'done' && closed.missing.length > 0 ? 'setup.closed.doneMissing' : `setup.closed.${closed.setup}`, { missing });
 }
 
 /** The donations of a year, filtered by donor; with spenden.verwalten entering and cancelling, with spenden.bestaetigen issuing receipts. */
@@ -49,7 +56,11 @@ export function DonationsPage() {
   const [newDonor, setNewDonor] = useState(false);
   const [preselect, setPreselect] = useState<string | undefined>();
   const [cancelling, setCancelling] = useState<Donation | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const location = useLocation();
+  const [message, setMessage] = useState<string | null>(() => {
+    const closed = location.state as Partial<SetupClosed> | null;
+    return closed?.setup && closed.missing ? closedMessage(t, i18n.language, closed as SetupClosed) : null;
+  });
   const [issuing, setIssuing] = useState<IssueTarget | null>(null);
   const [proving, setProving] = useState<ProofTarget | null>(null);
   const [reprinting, setReprinting] = useState<ReprintTarget | null>(null);
@@ -115,7 +126,7 @@ export function DonationsPage() {
         incomplete ? (
           <Empty title={t('donations.setupTitle')} text={t('donations.setupText')}>
             <Button asChild variant="outline">
-              <Link to="/settings">{t('donations.toSettings')}</Link>
+              {may.setup ? <Link to="/setup">{t('donations.toSetup')}</Link> : <Link to="/settings">{t('donations.toSettings')}</Link>}
             </Button>
           </Empty>
         ) : (
@@ -127,8 +138,8 @@ export function DonationsPage() {
             <Alert role="status">
               <AlertDescription>
                 {t('donations.setupOpen')}{' '}
-                <Link to="/settings" className="font-medium underline underline-offset-4">
-                  {t('donations.toSettings')}
+                <Link to={may.setup ? '/setup' : '/settings'} className="font-medium underline underline-offset-4">
+                  {t(may.setup ? 'donations.toSetup' : 'donations.toSettings')}
                 </Link>
               </AlertDescription>
             </Alert>

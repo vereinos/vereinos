@@ -2,13 +2,15 @@
 
 With the module Donations the treasurer records money donations to the club, so that there can be donation receipts later: club data and the notice of the tax office, donors, donations with the mandatory questions and the import of old records. Viewing needs the right **View donations, exemption notices and reports**; entering and importing donors and donations needs **Enter donors and donations**, club data and notices **Set up donations: club data and exemption notices**. The full address of external donors is shown only to those who may **Issue donation receipts**. Issuing, printing and revoking receipts: [Donation receipts](/hilfe/spenden-bestaetigungen). Donations need a network.
 
+## Setup {#einrichtung}
+
+Before the first donation receipt the module needs four things: the [club data](#einstellungen) including the tax number, the answer to the [question on membership fees](#mitgliedsbeitrag), the confirmation of the backup and a valid [notice](#bescheide). Whoever may **Set up donations** finds a wizard for this under **Setup** in the menu (or **Setup wizard** on the settings) that leads through everything step by step; a card under Administration → Modules shows how far it is. **Later** keeps the state, **Not now** hides the card, **Finish** works even if something is missing: the page **Donations** then says what. You can still change everything under **Settings**. While anything is open, the page **Donations** leads to the setup when its list is empty (without the right, to the settings). Entering works anyway.
+
 ## Settings {#einstellungen}
 
 Under **Settings** are the **club data** as they appear on the receipts: name and address of the club, the **tax office** without the word "Finanzamt" (e.g. "Chemnitz-Süd"), the **tax number** and who signs. **Role for notes on the notice** is normally left empty: then the module reminds the board (role `vorstand`) before the notice expires; the field shows nothing then, even with `vorstand` stored. If another role is to get the reminder, enter its ID; if there is no such role, the field says so. The [question on membership fees](#mitgliedsbeitrag) has no answer at first. **Save** always saves every field.
 
-Below is the box **The backup of the core (with the key file) is set up**. It means the backup of the server with the key file `core.key` of the core. Tick it only once the administrators confirm that this backup runs: without `core.key` the copies of the receipts can no longer be read. The tick cannot be taken back; afterwards the page shows the date of the confirmation.
-
-While any of this is open, the page **Donations** leads to the settings when its list is empty. Entering works anyway. If the data key of the core is not in order, a note at the top says so: external donors then cannot be entered, changed or shown with their address. If the data were restored from a backup, a note says so; how to confirm the numbers is described under [After a restore](/hilfe/spenden-bestaetigungen#wiederherstellung).
+Below is the box **The backup of VereinOS (with the key file) is set up**. It means the backup of the server with the key file of this VereinOS installation (for the administrators: `core.key`). Tick it only once the administrators confirm that this backup runs: without the key file the copies of the receipts can no longer be read. The tick cannot be taken back; afterwards the page shows the date of the confirmation. If the key of this VereinOS installation is missing or has changed, a note at the top says so: external donors then cannot be entered, changed or shown with their address. If the data were restored from a backup, a note says so; how to confirm the numbers is described under [After a restore](/hilfe/spenden-bestaetigungen#wiederherstellung).
 
 ## Question on membership fees {#mitgliedsbeitrag}
 
@@ -18,9 +20,7 @@ While any of this is open, the page **Donations** leads to the settings when its
 
 Under **Notices** you enter the notice of the tax office that shows the club as tax-privileged: **kind** (exemption notice, annex to the corporation tax notice or assessment under § 60a AO), **tax office**, **date of the notice** (not in the future), **last assessment period** (a year, free for the assessment) and the **purposes**, one per line as it stands after "Förderung" ("des Sports"), at most 20. **Delete** asks first and is meant for entry errors; a notice a receipt rests on cannot be deleted.
 
-The **exemption notice** (Freistellungsbescheid) frees the club from corporation tax; the **annex to the corporation tax notice** exists when the club is assessed. New clubs get the **assessment under § 60a AO** before there is an exemption notice. The **last assessment period** stands in the notice at "für die Jahre … bis …": it is the last year.
-
-The notice decides until when the club may issue receipts (§ 63(5) AO). If there is no notice, it expires within the next six months or it has expired, a note with the date stands at the top of **Donations** and **Settings**. It goes with a new notice.
+The **exemption notice** (Freistellungsbescheid) frees the club from corporation tax; the **annex to the corporation tax notice** exists when the club is assessed. New clubs get the **assessment under § 60a AO** before there is an exemption notice. The **last assessment period** stands in the notice at "für die Jahre … bis …": it is the last year. The notice decides until when the club may issue receipts (§ 63(5) AO). If there is no notice, it expires within the next six months or it has expired, a note with the date stands at the top of **Donations** and **Settings**. It goes with a new notice.
 
 ## Donors {#spender}
 

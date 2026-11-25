@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { Address, Donation, Donor, Exemption, ExemptionStatus, ImportPreview, Member, NumberList, Receipt, RunNote, Settings, SimpleProof } from '@/types';
+import type { Address, Donation, Donor, Exemption, ExemptionStatus, ImportPreview, Member, NumberList, Receipt, RunNote, Settings, SetupInfo, SetupState, SimpleProof } from '@/types';
 import { RIGHT_CONFIRM, RIGHT_MANAGE, RIGHT_READ, RIGHT_SETUP } from '@/types';
 
 /** A request the app sent. */
@@ -72,6 +72,8 @@ export class FakeServer {
   stopNext: string | null = null;
   /** The list of numbers to answer; null derives it from the receipts. */
   numberList: NumberList | null = null;
+  /** The state of the setup wizard; its steps come from the data, as on the server. */
+  setupState: SetupState = 'open';
   /** While set, every call waits for it: to see the page while a call runs. */
   hold: Promise<void> | null = null;
   calls: Call[] = [];
@@ -127,6 +129,20 @@ export class FakeServer {
     return donation;
   }
 
+  /** GET /api/setup as the server computes it. */
+  setupInfo(): SetupInfo {
+    const s = this.settings;
+    return {
+      state: this.setupState,
+      steps: {
+        club: !!(s.club_name && s.club_address && s.tax_office && s.tax_number),
+        fee: s.fee_clause !== null,
+        backup: s.backup_confirmed_at !== null,
+        exemption: this.status.state !== 'missing' && this.status.state !== 'expired',
+      },
+    };
+  }
+
   private count() {
     for (const d of this.donors) d.donation_count = this.donations.filter((x) => x.donor_id === d.id && x.cancels_id === null).length;
   }
@@ -171,6 +187,13 @@ export class FakeServer {
       if (body?.confirm !== true) return no(400, 'unconfirmed');
       this.settings.backup_confirmed_at = '2026-11-24T10:00:00Z';
       return ok(structuredClone(this.settings));
+    }
+    if (route === 'GET /api/setup') return has(RIGHT_SETUP) ? ok(this.setupInfo()) : no(403, 'forbidden');
+    if (route === 'PUT /api/setup') {
+      if (!has(RIGHT_SETUP)) return no(403, 'forbidden');
+      if (!['later', 'dismissed', 'done'].includes(body?.state) || Object.keys(body).length !== 1) return no(400, 'invalid');
+      this.setupState = body.state;
+      return ok(this.setupInfo());
     }
     if (route === 'GET /api/exemptions') return ok(this.exemptions);
     if (route === 'GET /api/exemptions/status') return ok(this.status);

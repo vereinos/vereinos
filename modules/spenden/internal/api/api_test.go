@@ -31,6 +31,8 @@ func TestRights(t *testing.T) {
 		{"GET", "/api/exemptions/status", RightRead, nil, 200},
 		{"POST", "/api/exemptions", RightSetup, func() any { return validExemption() }, 201},
 		{"DELETE", "/api/exemptions/" + created.ID, RightSetup, nil, 204},
+		{"GET", "/api/setup", RightSetup, nil, 200},
+		{"PUT", "/api/setup", RightSetup, func() any { return map[string]any{"state": "later"} }, 200},
 	} {
 		t.Run(tc.method+" "+tc.target, func(t *testing.T) {
 			body := func() any {

@@ -106,9 +106,24 @@ describe('error texts', () => {
 
   it('the texts of the README for the data key and the core', () => {
     const t = createI18n('de').t;
-    expect(t('error.code.key_unavailable')).toBe('Der Datenschlüssel des Kerns fehlt – Bestätigungen sind gesperrt. Bitte die Administration fragen.');
+    expect(t('error.code.key_unavailable')).toBe('Der Schlüssel dieser VereinOS-Installation fehlt – Bestätigungen sind gesperrt. Bitte die Administration fragen.');
     expect(t('error.code.core_unavailable')).toBe('Der Kern antwortet gerade nicht – bitte gleich noch einmal.');
-    expect(t('banner.key.key_changed')).toContain('core.key');
+    expect(t('banner.key.key_changed')).toContain('Schlüsseldatei');
+  });
+
+  // S4b-iii: the texts of the key and the backup speak of the key of this VereinOS installation and its key file, never of the core.
+  it.each(['de', 'en'] as const)('the key and backup texts in %s name neither the core nor core.key', (lng) => {
+    const locale = (lng === 'de' ? de : en) as Record<string, any>;
+    const texts = [
+      locale.error.code.key_unavailable,
+      locale.error.code.key_changed,
+      locale.error.code.backup_unconfirmed,
+      ...Object.values(locale.banner.key),
+      locale.donations.setupText,
+      ...Object.values(locale.settings.backup),
+    ] as string[];
+    expect(texts.length).toBeGreaterThan(8);
+    for (const text of texts) expect(text).not.toMatch(/\bKern|\bcore\b|core\.key/i);
   });
 });
 

@@ -151,10 +151,33 @@ describe('rights', () => {
     }
   });
 
+  it.each([
+    [RIGHT_READ, false],
+    [RIGHT_MANAGE, false],
+    [RIGHT_CONFIRM, false],
+    [RIGHT_SETUP, true],
+  ])('with %s the setup wizard is in the menu, on /settings and at /setup: %s', async (right, shown) => {
+    const server = new FakeServer();
+    server.rights = [RIGHT_READ, right];
+    fill(server);
+    const settings = await renderApp({ path: '/settings' });
+    await until(() => settings.text().includes('Chemnitz-Süd'));
+    expect([...settings.container.querySelectorAll('vos-nav a')].some((a) => a.textContent === 'Einrichtung')).toBe(shown);
+    expect(names(settings.container).includes('Einrichtungs-Assistent')).toBe(shown);
+    const page = await renderApp({ path: '/setup' });
+    if (shown) {
+      await until(() => page.container.querySelector('h1')?.textContent === 'Vereinsdaten');
+    } else {
+      await until(() => page.text().includes('Kein Zugriff'));
+      expect(page.text()).toContain('nur mit dem Recht „Spenden einrichten“');
+      expect(server.callsTo('GET', '/api/setup')).toEqual([]);
+    }
+  });
+
   it('without spenden.lesen there is "Kein Zugriff" and nothing else is loaded', async () => {
     const server = new FakeServer();
     server.rights = [];
-    for (const path of ['/', '/donors', '/donor?id=x', '/import', '/receipts', '/run', '/numbers', '/settings']) {
+    for (const path of ['/', '/donors', '/donor?id=x', '/import', '/receipts', '/run', '/numbers', '/settings', '/setup']) {
       const app = await renderApp({ path });
       await until(() => app.text().includes('Kein Zugriff'));
       expect(app.container.querySelector('vos-nav')).toBeNull();

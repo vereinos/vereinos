@@ -10,7 +10,8 @@
     "skip": "Skip to content",
     "breadcrumbs": "Breadcrumbs",
     "toDonations": "To the donations",
-    "receipts": "Receipts"
+    "receipts": "Receipts",
+    "setup": "Setup"
   },
   "session": {
     "redirecting": "Taking you to sign-in …",
@@ -44,7 +45,9 @@
     "cancel": "Cancel",
     "save": "Save",
     "retry": "Try again",
-    "close": "Close"
+    "close": "Close",
+    "back": "Back",
+    "next": "Next"
   },
   "answer": {
     "yes": "Yes",
@@ -80,8 +83,8 @@
   },
   "banner": {
     "key": {
-      "key_unavailable": "The data key of the core is missing – receipts are locked. Please ask the administrators. Until then external donors cannot be entered, changed or shown with their address.",
-      "key_changed": "The data key of the core has changed – receipts are locked. Please restore the old core.key. Until then external donors cannot be entered, changed or shown with their address."
+      "key_unavailable": "The key of this VereinOS installation is missing – receipts are locked. Please ask the administrators. Until then external donors cannot be added, changed or shown with their address.",
+      "key_changed": "The key of this VereinOS installation has changed, for instance after a move without the key file – receipts are locked. Please ask the administrators; they need to bring back the old key file. Until then external donors cannot be added, changed or shown with their address."
     },
     "exemption": {
       "missing": "No notice of the tax office entered yet – without one there are no donation receipts.",
@@ -100,7 +103,7 @@
     "empty": "No donations in {{year}}.",
     "emptyManage": "“Enter donation” adds one; old records come in under “Import”.",
     "setupTitle": "Setup incomplete",
-    "setupText": "Before there are donation receipts, the module needs the club data, the question on membership fees, the confirmation of the core backup and a notice of the tax office. Entering works already.",
+    "setupText": "Before there are donation receipts, the module needs the club data, the question on membership fees, the confirmation of the backup of VereinOS including the key file and a notice of the tax office. Entering works already.",
     "toSettings": "To the settings",
     "col": {
       "day": "Day",
@@ -142,7 +145,8 @@
     "prove": "Simplified proof",
     "proveLabel": "Simplified proof for the donation of {{date}} for {{amount}}",
     "reprintProof": "Duplicate",
-    "reprintProofLabel": "Duplicate of the proof for the donation of {{date}} for {{amount}}"
+    "reprintProofLabel": "Duplicate of the proof for the donation of {{date}} for {{amount}}",
+    "toSetup": "To the setup"
   },
   "donation": {
     "title": "Enter donation",
@@ -264,12 +268,13 @@
       "feeClauseHelp": "Help on this question"
     },
     "backup": {
-      "title": "Core backup",
-      "label": "The backup of the core (with the key file) is set up",
+      "title": "Backup",
+      "label": "The backup of VereinOS (with the key file) is set up",
       "hint": "Without the key file from the backup the copies of the receipts are lost. If in doubt, ask the administrators who look after the server. The tick cannot be taken back.",
       "open": "Not confirmed yet.",
-      "confirmed": "Backup of the core with the key file confirmed on {{at}}."
-    }
+      "confirmed": "Backup of VereinOS with the key file confirmed on {{at}}."
+    },
+    "wizard": "Setup wizard"
   },
   "exemptions": {
     "title": "Notices",
@@ -443,8 +448,8 @@
       "is_cancellation": "A cancellation cannot be cancelled.",
       "donation_receipted": "This donation already has a valid receipt.",
       "already_proven": "This donation already has a simplified proof; it can be neither receipted nor cancelled.",
-      "key_unavailable": "The data key of the core is missing – receipts are locked. Please ask the administrators.",
-      "key_changed": "The data key of the core has changed – receipts are locked. Please restore the old core.key.",
+      "key_unavailable": "The key of this VereinOS installation is missing – receipts are locked. Please ask the administrators.",
+      "key_changed": "The key of this VereinOS installation has changed – receipts are locked. Please ask the administrators; they need to bring back the old key file.",
       "unknown_member": "The member is no longer in the register.",
       "unknown_role": "The club has no such role. Please give the ID of a role or leave it empty.",
       "core_unavailable": "The core is not answering – please try again shortly.",
@@ -459,7 +464,7 @@
       "unconfirmed_issue": "Please confirm and tick the notice on liability.",
       "not_found_receipt": "Receipt not found.",
       "restore_unconfirmed": "The data were restored from a backup. Please first enter the highest numbers on paper for each year.",
-      "backup_unconfirmed": "Please first confirm that a backup of the core with core.key is set up.",
+      "backup_unconfirmed": "Please first confirm that the backup of VereinOS including the key file is set up.",
       "settings_incomplete": "Club data incomplete: fill in name, address, tax office, tax number and the question on membership fees.",
       "exemption_expired": "No valid notice – no receipts until a new one is entered.",
       "exemption_incomplete": "The notice lacks the last assessment period (the last year for which the tax office checked the club).",
@@ -698,5 +703,63 @@
     "gapExplained": "Gap after a restore (next number from {{next}}, set on {{at}})",
     "gapUnexplained": "Gap without explanation",
     "done": "The list of numbers is open in a new window to print."
+  },
+  "setup": {
+    "step": "Step {{step}} of {{steps}}",
+    "hint": "Continue at any time under Donations → Setup or Administration → Modules.",
+    "later": "Later",
+    "notNow": "Not now",
+    "finish": "Finish",
+    "noAccess": "Setting up donations needs the right “Set up donations”. If you need it, ask the board.",
+    "club": {
+      "title": "Club data",
+      "intro": "These details appear on every donation receipt. Every receipt needs name, address, tax office and tax number; you can change them later under “Settings”.",
+      "refused": "The club does not accept the club data like this. Please check the details, for instance for invisible special characters from a copied template."
+    },
+    "fee": {
+      "title": "Membership fee",
+      "intro": "One question for the text of the receipts. You can also answer it later; until then there are no receipts."
+    },
+    "backup": {
+      "title": "Backup",
+      "intro": "The copies of the receipts are encrypted. If the key file is lost, so are they. That is why VereinOS including the key file must be backed up regularly before the first receipt is made."
+    },
+    "exemption": {
+      "title": "Notice of the tax office",
+      "intro": "Receipts are only possible on the strength of a valid notice on the club’s charitable status. Enter the latest one; changing and deleting works under “Settings”.",
+      "done": "A valid notice is entered.",
+      "missing": "No valid notice entered yet."
+    },
+    "summary": {
+      "title": "Summary",
+      "complete": "Everything is set up. “Finish” completes the setup.",
+      "incomplete": "A few steps are still missing. Entering donors and donations works already, receipts only once everything is set up. You can still choose “Finish” and continue later.",
+      "done": {
+        "club": "complete",
+        "fee": "answered",
+        "backup": "confirmed",
+        "exemption": "a valid notice is entered"
+      },
+      "missing": {
+        "club": "incomplete: name, address, tax office and tax number are still missing",
+        "fee": "not answered yet",
+        "backup": "not confirmed yet",
+        "exemption": "no valid notice yet"
+      },
+      "go": "Go to step",
+      "goLabel": "Go to step {{step}}"
+    },
+    "closed": {
+      "later": "The setup is remembered. You can continue at any time under “Setup”.",
+      "dismissed": "The setup is hidden. You still find it under “Setup” in the menu.",
+      "done": "The setup is complete. You can change everything at any time under “Settings”.",
+      "doneMissing": "The setup is marked as finished. Still missing: {{missing}}. Until then there are no receipts; you can continue at any time under “Setup”.",
+      "part": {
+        "club": "club data",
+        "fee": "the question on membership fees",
+        "backup": "the backup",
+        "exemption": "a valid notice"
+      }
+    }
   }
 }

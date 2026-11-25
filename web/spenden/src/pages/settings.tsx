@@ -1,6 +1,7 @@
 import { Plus } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { type Dispatch, type ReactNode, type SetStateAction, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Select } from '@vereinos/ui/components/select';
@@ -23,7 +24,7 @@ import { EXEMPTION_KINDS, type Exemption, type ExemptionInput, type ExemptionKin
 /** The default role of the notifications; the field shows it as placeholder. */
 export const DEFAULT_ROLE = 'vorstand';
 
-interface ClubDraft {
+export interface ClubDraft {
   club_name: string;
   street: string;
   postcode: string;
@@ -35,7 +36,7 @@ interface ClubDraft {
   fee_clause: boolean | null;
 }
 
-function draftOf(s: Settings): ClubDraft {
+export function draftOf(s: Settings): ClubDraft {
   return {
     club_name: s.club_name ?? '',
     street: s.club_address?.street ?? '',
@@ -63,7 +64,7 @@ export function settingsInput(d: ClubDraft): SettingsInput {
   };
 }
 
-function clubProblems(d: ClubDraft): Record<string, string> {
+export function clubProblems(d: ClubDraft): Record<string, string> {
   const p: Record<string, string> = {};
   if (!validText(d.club_name, LIMITS.clubName)) p.club_name = 'settings.club.required';
   if (!validText(d.street, LIMITS.addressPart)) p.street = 'settings.club.required';
@@ -78,11 +79,22 @@ function clubProblems(d: ClubDraft): Record<string, string> {
 
 export function SettingsPage() {
   const { t } = useTranslation();
+  const may = usePermissions();
   const settings = useSettings();
   const [message, setMessage] = useState<string | null>(null);
   return (
     <section className="flex flex-col gap-6">
-      <PageHeader title={t('settings.title')} help="/hilfe/spenden#einstellungen" />
+      <PageHeader
+        title={t('settings.title')}
+        help="/hilfe/spenden#einstellungen"
+        actions={
+          may.setup && (
+            <Button asChild variant="outline">
+              <Link to="/setup">{t('settings.wizard')}</Link>
+            </Button>
+          )
+        }
+      />
       <StatusBanners exemption />
       <Message text={message} />
       {settings.isPending ? (
@@ -106,9 +118,8 @@ function ClubForm({ settings, onSaved }: { settings: Settings; onSaved: (m: stri
   const formRef = useRef<HTMLFormElement>(null);
   const [draft, setDraft] = useState<ClubDraft>(() => draftOf(settings));
   const [problems, setProblems] = useState<Record<string, string>>({});
-  const save = useChange((s: SettingsInput) => api.putSettings(s), [keys.settings]);
+  const save = useChange((s: SettingsInput) => api.putSettings(s), [keys.settings, keys.setup]);
   const readOnly = !may.setup;
-  const set = (k: keyof ClubDraft) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft((d) => ({ ...d, [k]: e.target.value }));
   const roleUnknown = save.error instanceof ApiError && save.error.code === 'unknown_role';
   const err = (k: string) => (problems[k] ? t(problems[k], { max: 0 }) : k === 'notify_role' && roleUnknown ? t('error.code.unknown_role') : undefined);
   const submit = (e: React.FormEvent) => {
@@ -127,34 +138,18 @@ function ClubForm({ settings, onSaved }: { settings: Settings; onSaved: (m: stri
       },
     });
   };
-  const input = (k: keyof ClubDraft, label: string, max: number, extra: { hint?: string; placeholder?: string } = {}) => (
-    <Field label={label} hint={extra.hint} error={err(k)}>
-      <Input value={String(draft[k] ?? '')} onChange={set(k)} readOnly={readOnly} maxLength={max} placeholder={extra.placeholder} autoComplete="off" />
-    </Field>
-  );
   return (
     <form ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-4" aria-labelledby="einstellungen">
       <h2 id="einstellungen" className="text-title-large">
         {t('settings.club.title')}
       </h2>
-      {input('club_name', t('settings.club.name'), LIMITS.clubName)}
-      {input('street', t('settings.club.street'), LIMITS.addressPart)}
-      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3">
-        {input('postcode', t('settings.club.postcode'), LIMITS.addressPart)}
-        {input('city', t('settings.club.city'), LIMITS.addressPart)}
-      </div>
-      {input('tax_office', t('settings.club.taxOffice'), LIMITS.taxOffice, { hint: t('settings.club.taxOfficeHint') })}
-      {input('tax_number', t('settings.club.taxNumber'), LIMITS.taxNumber)}
-      {input('signer_name', t('settings.club.signer'), LIMITS.signer)}
-      <YesNo
-        question={t('question.fee_clause')}
-        hint={t('settings.club.feeClauseHint')}
-        value={draft.fee_clause}
-        onChange={(v) => setDraft((d) => ({ ...d, fee_clause: v }))}
-        disabled={readOnly}
+      <ClubFields
+        draft={draft}
+        setDraft={setDraft}
+        error={err}
+        readOnly={readOnly}
+        fee={<FeeClause value={draft.fee_clause} onChange={(v) => setDraft((d) => ({ ...d, fee_clause: v }))} disabled={readOnly} />}
       />
-      <HelpLink href="/hilfe/spenden#mitgliedsbeitrag" label={t('settings.club.feeClauseHelp')} className="self-start" />
-      {input('notify_role', t('settings.club.role'), LIMITS.role, { hint: t('settings.club.roleHint'), placeholder: DEFAULT_ROLE })}
       {!roleUnknown && <ChangeError error={save.error} />}
       {settings.updated_at && <p className="text-body-small text-on-surface-variant">{t('settings.club.updated', { at: formatTime(settings.updated_at, i18n.language) })}</p>}
       {!readOnly && (
@@ -166,31 +161,123 @@ function ClubForm({ settings, onSaved }: { settings: Settings; onSaved: (m: stri
   );
 }
 
+/**
+ * The fields of the club data, shared by /settings and the setup wizard;
+ * fee is put between the signer and the role (the question on membership
+ * fees on /settings).
+ */
+export function ClubFields({
+  draft,
+  setDraft,
+  error,
+  readOnly,
+  fee,
+}: {
+  draft: ClubDraft;
+  setDraft: Dispatch<SetStateAction<ClubDraft>>;
+  error: (k: keyof ClubDraft) => string | undefined;
+  readOnly: boolean;
+  fee?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const set = (k: keyof ClubDraft) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft((d) => ({ ...d, [k]: e.target.value }));
+  const input = (k: keyof ClubDraft, label: string, max: number, extra: { hint?: string; placeholder?: string } = {}) => (
+    <Field label={label} hint={extra.hint} error={error(k)}>
+      <Input value={String(draft[k] ?? '')} onChange={set(k)} readOnly={readOnly} maxLength={max} placeholder={extra.placeholder} autoComplete="off" />
+    </Field>
+  );
+  return (
+    <>
+      {input('club_name', t('settings.club.name'), LIMITS.clubName)}
+      {input('street', t('settings.club.street'), LIMITS.addressPart)}
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3">
+        {input('postcode', t('settings.club.postcode'), LIMITS.addressPart)}
+        {input('city', t('settings.club.city'), LIMITS.addressPart)}
+      </div>
+      {input('tax_office', t('settings.club.taxOffice'), LIMITS.taxOffice, { hint: t('settings.club.taxOfficeHint') })}
+      {input('tax_number', t('settings.club.taxNumber'), LIMITS.taxNumber)}
+      {input('signer_name', t('settings.club.signer'), LIMITS.signer)}
+      {fee}
+      {input('notify_role', t('settings.club.role'), LIMITS.role, { hint: t('settings.club.roleHint'), placeholder: DEFAULT_ROLE })}
+    </>
+  );
+}
+
+/** The question on membership fees (fee_clause) with its hint and help, shared by /settings and the setup wizard. */
+export function FeeClause({ value, onChange, disabled }: { value: boolean | null; onChange: (v: boolean) => void; disabled: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <>
+      <YesNo question={t('question.fee_clause')} hint={t('settings.club.feeClauseHint')} value={value} onChange={onChange} disabled={disabled} />
+      <HelpLink href="/hilfe/spenden#mitgliedsbeitrag" label={t('settings.club.feeClauseHelp')} className="self-start" />
+    </>
+  );
+}
+
 function Backup({ settings }: { settings: Settings }) {
-  const { t, i18n } = useTranslation();
   const may = usePermissions();
-  const confirm = useChange(() => api.confirmBackup(), [keys.settings]);
+  const confirm = useChange(() => api.confirmBackup(), [keys.settings, keys.setup]);
+  return (
+    <BackupBox
+      settings={settings}
+      canConfirm={may.setup}
+      busy={confirm.isPending}
+      error={confirm.error}
+      onConfirm={() => confirm.mutateAsync(undefined).then(
+        () => true,
+        () => false,
+      )}
+    />
+  );
+}
+
+/**
+ * The box of the backup: confirmed with its time, or the tick (only with
+ * canConfirm) and its hint; shared by /settings and the setup wizard,
+ * which has the title as heading of its own (heading false).
+ */
+export function BackupBox({
+  settings,
+  canConfirm,
+  busy,
+  error,
+  onConfirm,
+  heading = true,
+}: {
+  settings: Settings;
+  canConfirm: boolean;
+  busy: boolean;
+  error: unknown;
+  /** Sends the confirmation; false when it failed, which clears the tick. */
+  onConfirm(): Promise<boolean>;
+  heading?: boolean;
+}) {
+  const { t, i18n } = useTranslation();
   const [ticked, setTicked] = useState(false);
   return (
-    <section className="flex flex-col gap-2" aria-labelledby="backup">
-      <h2 id="backup" className="text-title-large">
-        {t('settings.backup.title')}
-      </h2>
+    <section className="flex flex-col gap-2" aria-labelledby={heading ? 'backup' : undefined} aria-label={heading ? undefined : t('settings.backup.title')}>
+      {heading && (
+        <h2 id="backup" className="text-title-large">
+          {t('settings.backup.title')}
+        </h2>
+      )}
       {settings.backup_confirmed_at ? (
         <p className="text-body-large">{t('settings.backup.confirmed', { at: formatTime(settings.backup_confirmed_at, i18n.language) })}</p>
       ) : (
         <>
-          {may.setup ? (
+          {canConfirm ? (
             <label className="text-body-large flex min-h-12 items-center gap-3">
               <input
                 type="checkbox"
-                className="accent-primary size-5"
+                className="accent-primary size-5 shrink-0"
                 checked={ticked}
-                disabled={confirm.isPending}
+                disabled={busy}
                 onChange={(e) => {
                   if (!e.target.checked) return;
                   setTicked(true);
-                  confirm.mutate(undefined, { onError: () => setTicked(false) });
+                  void onConfirm().then((ok) => {
+                    if (!ok) setTicked(false);
+                  });
                 }}
               />
               {t('settings.backup.label')}
@@ -199,7 +286,7 @@ function Backup({ settings }: { settings: Settings }) {
             <p className="text-body-large">{t('settings.backup.open')}</p>
           )}
           <p className="text-body-medium text-on-surface-variant">{t('settings.backup.hint')}</p>
-          <ChangeError error={confirm.error} />
+          <ChangeError error={error} />
         </>
       )}
     </section>
@@ -224,7 +311,12 @@ export function purposesOf(text: string): string[] {
     .filter(Boolean);
 }
 
-function Exemptions({ onMessage }: { onMessage: (m: string) => void }) {
+/**
+ * The notices of the tax office: list, "Bescheid eintragen" and, with
+ * canDelete, deleting; shared by /settings and the setup wizard (which
+ * only enters).
+ */
+export function Exemptions({ onMessage, canDelete = true }: { onMessage: (m: string) => void; canDelete?: boolean }) {
   const { t, i18n } = useTranslation();
   const may = usePermissions();
   const today = useMe().data?.today ?? '';
@@ -235,8 +327,8 @@ function Exemptions({ onMessage }: { onMessage: (m: string) => void }) {
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [deleting, setDeleting] = useState<Exemption | null>(null);
   const formRef = useRef<HTMLDivElement>(null);
-  const create = useChange((e: ExemptionInput) => api.createExemption(e), [keys.exemptions]);
-  const remove = useChange((id: string) => api.deleteExemption(id), [keys.exemptions]);
+  const create = useChange((e: ExemptionInput) => api.createExemption(e), [keys.exemptions, keys.setup]);
+  const remove = useChange((id: string) => api.deleteExemption(id), [keys.exemptions, keys.setup]);
   const lang = i18n.language;
   const bounds = issuedBounds(today || '1900-01-01');
 
@@ -311,7 +403,7 @@ function Exemptions({ onMessage }: { onMessage: (m: string) => void }) {
               </span>
               <span className="text-body-medium text-on-surface-variant break-words">{t('exemptions.purposes', { purposes: e.purposes.join(', ') })}</span>
               {e.id === s?.basis_id && <span className="text-body-small text-on-surface-variant">{t('exemptions.basis')}</span>}
-              {may.setup && (
+              {may.setup && canDelete && (
                 <Button
                   variant="outline"
                   className="self-start"

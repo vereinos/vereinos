@@ -22,3 +22,25 @@ export function issueLock(s: Settings | undefined, e: ExemptionStatus | undefine
   if (e.state === 'expired') return 'exemption_expired';
   return null;
 }
+
+/** The steps of the setup wizard, from 1; the last is the summary. */
+export const SETUP_STEPS = ['club', 'fee', 'backup', 'exemption', 'summary'] as const;
+export type SetupStep = (typeof SETUP_STEPS)[number];
+/** The steps the summary checks (the keys of SetupInfo.steps), with the number of each. */
+export const SETUP_PARTS = [
+  ['club', 1],
+  ['fee', 2],
+  ['backup', 3],
+  ['exemption', 4],
+] as const;
+export type SetupPart = (typeof SETUP_PARTS)[number][0];
+
+export type SetupClosing = 'later' | 'dismissed' | 'done';
+/** What the page of donations learns from the wizard when it closes (location.state). */
+export type SetupClosed = { setup: SetupClosing; missing: SetupPart[] };
+
+/** The step of ?step=n; anything else is the first. */
+export function stepOf(param: string | null): number {
+  const n = Number(param);
+  return Number.isInteger(n) && n >= 1 && n <= SETUP_STEPS.length ? n : 1;
+}

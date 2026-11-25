@@ -23,6 +23,8 @@ import type {
   RunResult,
   Settings,
   SettingsInput,
+  SetupInfo,
+  SetupState,
   SimpleProof,
 } from '@/types';
 import { signIn } from './session';
@@ -161,6 +163,8 @@ export const api = {
   settings: () => request<Settings>('GET', '/api/settings'),
   putSettings: (s: SettingsInput) => request<Settings>('PUT', '/api/settings', s),
   confirmBackup: () => request<Settings>('POST', '/api/settings/backup-confirmed', { confirm: true }),
+  setup: () => request<SetupInfo>('GET', '/api/setup'),
+  putSetup: (state: Exclude<SetupState, 'open'>) => request<SetupInfo>('PUT', '/api/setup', { state }),
   exemptions: () => request<Exemption[]>('GET', '/api/exemptions'),
   exemptionStatus: () => request<ExemptionStatus>('GET', '/api/exemptions/status'),
   createExemption: (e: ExemptionInput) => request<Exemption>('POST', '/api/exemptions', e),

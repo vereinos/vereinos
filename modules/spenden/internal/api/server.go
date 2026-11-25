@@ -98,6 +98,9 @@ type Store interface {
 	IssueProof(ctx context.Context, donationID, name string, render func(store.ProofPage) ([]byte, error), sub string) (store.SimpleProof, []byte, error)
 	ReprintProof(ctx context.Context, id, sub string) (store.SimpleProof, []byte, error)
 	SimpleProofs(ctx context.Context, year int) ([]store.SimpleProof, error)
+
+	Setup(ctx context.Context) (store.Setup, error)
+	PutSetupState(ctx context.Context, state string) (store.Setup, error)
 }
 
 // Directory asks the core for its roles, its register and the addresses
@@ -168,6 +171,7 @@ func New(cfg Config) http.Handler {
 	vos.HandleFunc("/vos/export", vosMethod(http.MethodGet, s.export))
 	vos.HandleFunc("/vos/erase", vosMethod(http.MethodPost, s.erase))
 	vos.HandleFunc("/vos/records", vosMethod(http.MethodGet, s.records))
+	vos.HandleFunc("/vos/setup", vosMethod(http.MethodGet, s.vosSetup))
 	vos.HandleFunc("/vos/", func(w http.ResponseWriter, _ *http.Request) { apiError(w, http.StatusNotFound, "not_found") })
 	mux.Handle("/vos/", s.Calls.Wrap(vos))
 	return s.logged(mux)
@@ -183,8 +187,8 @@ type route struct {
 }
 
 // routes are every route of /api: reading needs spenden.lesen, the club
-// data, the notices and the confirmation of the backup
-// spenden.einrichten, entering and importing donors and donations
+// data, the notices, the confirmation of the backup and the setup wizard
+// (reading its state too) spenden.einrichten, entering and importing donors and donations
 // spenden.verwalten, the full address of a donor, receipts, their runs,
 // prints and revocations, simplified proofs and the numbers after a
 // restore spenden.bestaetigen; the lists of proofs and numbers
@@ -199,6 +203,8 @@ func (s *server) routes() []route {
 		{"GET /api/exemptions/status", RightRead, s.exemptionStatus, 0},
 		{"POST /api/exemptions", RightSetup, s.createExemption, 0},
 		{"DELETE /api/exemptions/{id}", RightSetup, s.deleteExemption, 0},
+		{"GET /api/setup", RightSetup, s.getSetup, 0},
+		{"PUT /api/setup", RightSetup, s.putSetup, 0},
 		{"GET /api/members", RightManage, s.listMembers, 0},
 		{"GET /api/donors", RightRead, s.listDonors, 0},
 		{"GET /api/donors/{id}", RightRead, s.getDonor, 0},
