@@ -36,6 +36,12 @@ const (
 	// the day it was saved; a draft of a cash box only until the end of
 	// that day.
 	DraftDays = 10
+	// LateCashDays, LateBankDays: an entry booked more than this many
+	// days after its day (by the day it was written, Europe/Berlin) is
+	// late (Nachbuchung): cash at once, bank within ten days (GoBD
+	// Rz. 47 ff., Prüfpunkt R4-g).
+	LateCashDays = 1
+	LateBankDays = 10
 )
 
 // Zone is the time zone of "today".
@@ -110,6 +116,26 @@ func ApprovalRetainUntil(requestedOn time.Time) time.Time {
 // ignored on decidedOn.
 func IgnoredRetainUntil(decidedOn time.Time) time.Time {
 	return AddMonths(day(decidedOn), 12*IgnoredYears)
+}
+
+// Late reports whether an entry of bookedOn written on writtenOn is
+// late: more than LateCashDays (cash) or LateBankDays days after it.
+func Late(bookedOn, writtenOn time.Time, cash bool) bool {
+	limit := LateBankDays
+	if cash {
+		limit = LateCashDays
+	}
+	return day(writtenOn).After(day(bookedOn).AddDate(0, 0, limit))
+}
+
+// AuditPurgeBefore is the first day whose rows of audit_log are still
+// kept on today: rows of earlier days are past AuditRetainUntil.
+func AuditPurgeBefore(today time.Time) time.Time {
+	d := AddMonths(today, -12*AuditYears)
+	if Expired(AuditRetainUntil(d), today) {
+		d = d.AddDate(0, 0, 1)
+	}
+	return d
 }
 
 // DraftRetainUntil is the last day of a draft saved on savedOn: the same

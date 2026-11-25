@@ -1,10 +1,10 @@
 {
   "id": "finanzen",
-  "version": "2026.11.3",
+  "version": "2026.11.4",
   "name": { "de": "Vereinskasse", "en": "Club treasury" },
   "image": "codeberg.org/oerm/vereinos-finanzen",
   "ingress": { "port": 8080, "path": "/" },
-  "permissions": ["core.departments.read", "core.roles.read"],
+  "permissions": ["core.departments.read", "core.roles.read", "core.notifications.send"],
   "provides": {
     "rights": ["finanzen.lesen", "finanzen.buchen", "finanzen.bestaetigen", "finanzen.abschliessen", "finanzen.pruefen", "finanzen.einrichten"],
     "right_names": {
@@ -26,6 +26,9 @@
       { "role": "kassenwart", "name": { "de": "Kassenwart", "en": "Treasurer" }, "rights": ["finanzen.lesen", "finanzen.buchen", "finanzen.abschliessen", "finanzen.einrichten"] },
       { "role": "kassenpruefer", "name": { "de": "Kassenprüfer", "en": "Auditor" }, "rights": ["finanzen.lesen", "finanzen.pruefen"] },
       { "role": "vorstand", "name": { "de": "Vorstand", "en": "Board" }, "rights": ["finanzen.lesen", "finanzen.bestaetigen"] }
+    ],
+    "notifications": [
+      { "kind": "finanzen.anchor", "name": { "de": "Monatsanker der Kasse", "en": "Monthly anchor of the books" } }
     ]
   },
   "database": "sqlite",
