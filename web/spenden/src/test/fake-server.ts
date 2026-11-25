@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { Address, Donation, Donor, Exemption, ExemptionStatus, ImportPreview, Member, Receipt, Settings } from '@/types';
+import type { Address, Donation, Donor, Exemption, ExemptionStatus, ImportPreview, Member, NumberList, Receipt, RunNote, Settings, SimpleProof } from '@/types';
 import { RIGHT_CONFIRM, RIGHT_MANAGE, RIGHT_READ, RIGHT_SETUP } from '@/types';
 
 /** A request the app sent. */
@@ -64,6 +64,14 @@ export class FakeServer {
   roles = ['vorstand', 'kasse'];
   /** The answers of POST /api/imports/preview in order; the last one repeats. */
   previews: ImportPreview[] = [];
+  /** Simplified proofs as the server keeps them (without page). */
+  proofs: SimpleProof[] = [];
+  /** How many receipts one call of a run issues at most (the server: 500). */
+  runBatch = 500;
+  /** Set: the next call of a run stops after its part with this code. */
+  stopNext: string | null = null;
+  /** The list of numbers to answer; null derives it from the receipts. */
+  numberList: NumberList | null = null;
   /** While set, every call waits for it: to see the page while a call runs. */
   hold: Promise<void> | null = null;
   calls: Call[] = [];
@@ -263,6 +271,7 @@ export class FakeServer {
       return ok(c, 201);
     }
     if (path.startsWith('/api/receipts')) return this.receipt(method, path, url, body);
+    if (path.startsWith('/api/simple-proofs')) return this.proof(method, path, url, body);
     if (route === 'POST /api/imports/preview') {
       if (!has(RIGHT_MANAGE)) return no(403, 'forbidden');
       const p = this.previews.shift() ?? this.lastPreview;
@@ -303,6 +312,177 @@ export class FakeServer {
   /** The donations of each receipt. */
   private items = new Map<string, string[]>();
 
+  /** A new receipt with the next number of this year over donations. */
+  private issue(donor: Donor, donations: Donation[], kind: Receipt['kind'], source: Receipt['address_source'], replaces?: Receipt): Receipt {
+    const year = this.today.slice(0, 4);
+    const seq = Math.max(this.settings.next_numbers[year] ?? 1, this.receipts.filter((r) => r.number.startsWith(year)).length + 1);
+    this.settings.next_numbers = { ...this.settings.next_numbers, [year]: seq + 1 };
+    const r = this.addReceipt(
+      {
+        id: newId('rec'),
+        number: `${year}-${String(seq).padStart(4, '0')}`,
+        donor_id: donor.id,
+        kind,
+        total_cents: donations.reduce((n, d) => n + d.amount_cents, 0),
+        issued_on: this.today,
+        address_source: source,
+        replaces_id: replaces?.id ?? null,
+      },
+      donations.map((d) => d.id),
+    );
+    if (replaces) replaces.replaced_by = r.id;
+    return r;
+  }
+
+  /** The code of the first lock a run, a receipt or a proof meets before its subject. */
+  private lock(): Answer | null {
+    const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
+    if (this.settings.restore_pending) return no(409, 'restore_unconfirmed');
+    if (this.settings.key_state !== 'ok') return no(this.settings.key_state === 'key_changed' ? 409 : 503, this.settings.key_state);
+    if (this.status.state === 'expired') return no(409, 'exemption_expired');
+    return null;
+  }
+
+  /** The donors with open donations in year, by id, each with its donations and what stands in the way. */
+  private runDonors(year: number) {
+    const open = this.donations.filter((d) => d.received_on.startsWith(String(year)) && d.receiptable && !d.covered && d.cancels_id === null);
+    return [...new Set(open.map((d) => d.donor_id))].sort().map((id) => {
+      const donor = this.donors.find((d) => d.id === id)!;
+      const donations = open.filter((d) => d.donor_id === id);
+      let state: 'blocked' | 'unknown' | 'missing' | Receipt['address_source'];
+      let name = donor.name ?? '';
+      if (donor.blocked) state = 'blocked';
+      else if (donor.kind === 'external') state = this.addresses.get(id) ? 'DONOR' : 'missing';
+      else {
+        const m = this.members.find((x) => x.member === donor.member);
+        if (!m) state = 'unknown';
+        else {
+          name = `${m.given_name} ${m.family_name}`;
+          state = this.coreAddresses.has(m.member) ? 'CORE' : 'missing';
+        }
+      }
+      return { donor, donations, state, name, kind: (donations.length === 1 ? 'SINGLE_MONEY' : 'COLLECTIVE') as Receipt['kind'] };
+    });
+  }
+
+  private runPreview(body: any): Answer {
+    const locked = this.lock();
+    if (locked) return locked;
+    const list = this.runDonors(body.year);
+    const out = {
+      year: body.year,
+      donors: list.length,
+      donations: list.reduce((n, d) => n + d.donations.length, 0),
+      total_cents: list.reduce((n, d) => n + d.donations.reduce((m, x) => m + x.amount_cents, 0), 0),
+      ready: [] as unknown[],
+      missing: [] as unknown[],
+      skipped: [] as RunNote[],
+    };
+    for (const d of list) {
+      if (d.state === 'blocked') out.skipped.push({ donor_id: d.donor.id, code: 'donor_blocked' });
+      else if (d.state === 'unknown') out.skipped.push({ donor_id: d.donor.id, code: 'unknown_member' });
+      else if (d.state === 'missing') out.missing.push({ donor_id: d.donor.id, name: d.name });
+      else out.ready.push({ donor_id: d.donor.id, kind: d.kind, address_source: d.state });
+    }
+    return { status: 200, body: out };
+  }
+
+  private run(body: any): Answer {
+    if (body?.confirm !== true || body?.liability_ack !== true) return { status: 400, body: { error: 'unconfirmed' } };
+    const manual = (body.manual ?? {}) as Record<string, Address>;
+    for (const a of Object.values(manual)) if (!a.street || !a.postcode || !a.city) return { status: 400, body: { error: 'invalid' } };
+    const locked = this.lock();
+    if (locked) return locked;
+    const list = this.runDonors(body.year);
+    const out = { year: body.year, issued: [] as unknown[], skipped: [] as RunNote[], warnings: [] as RunNote[], remaining: 0, stopped: undefined as string | undefined };
+    let examined = 0;
+    for (const d of list) {
+      if (out.issued.length >= this.runBatch) break;
+      examined++;
+      if (d.state === 'blocked') {
+        out.skipped.push({ donor_id: d.donor.id, code: 'donor_blocked' });
+        continue;
+      }
+      if (d.state === 'unknown') {
+        out.skipped.push({ donor_id: d.donor.id, code: 'unknown_member' });
+        continue;
+      }
+      if (d.state === 'missing' && (!manual[d.donor.id] || d.donor.kind === 'external')) {
+        out.skipped.push({ donor_id: d.donor.id, code: 'address_missing' });
+        continue;
+      }
+      if (manual[d.donor.id] && (d.state === 'CORE' || d.donor.kind === 'external')) out.warnings.push({ donor_id: d.donor.id, code: 'address_ignored' });
+      const r = this.issue(d.donor, d.donations, d.kind, d.state === 'missing' ? 'MANUAL' : d.state);
+      out.issued.push({ id: r.id, number: r.number, donor_id: r.donor_id, kind: r.kind });
+    }
+    out.remaining = list.length - examined;
+    if (this.stopNext) {
+      out.stopped = this.stopNext;
+      this.stopNext = null;
+    }
+    return { status: 200, body: out };
+  }
+
+  /** The list of numbers of year: numberList if set, else the receipts of the year without gaps. */
+  private numbers(year: number): NumberList {
+    if (this.numberList) return structuredClone(this.numberList);
+    const rows = this.receipts
+      .filter((r) => r.number.startsWith(String(year)))
+      .sort((a, b) => a.number.localeCompare(b.number))
+      .map((r) => ({
+        receipt: {
+          number: r.number,
+          issued_on: r.issued_on,
+          kind: r.kind,
+          state: r.state,
+          total_cents: r.total_cents,
+          replaces: this.receipts.find((x) => x.id === r.replaces_id)?.number ?? null,
+          replaced_by: this.receipts.find((x) => x.id === r.replaced_by)?.number ?? null,
+        },
+      }));
+    return { year, chain: { state: 'complete', broken_at: '', copies_checked: true }, rows };
+  }
+
+  /** Adds a simplified proof as the server would store it and marks its donation covered. */
+  addProof(p: Partial<SimpleProof> & { id: string; donation_id: string }): SimpleProof {
+    const d = this.donations.find((x) => x.id === p.donation_id)!;
+    const proof: SimpleProof = { donor_id: d.donor_id, issued_on: this.today, sha256_prefix: 'abcdef123456', ...p };
+    this.proofs.push(proof);
+    d.covered = { kind: 'proof', id: proof.id };
+    return proof;
+  }
+
+  private proof(method: string, path: string, url: URL, body: any): Answer {
+    const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
+    const seg = path.split('/').map(decodeURIComponent);
+    if (method === 'GET' && path === '/api/simple-proofs') {
+      const year = url.searchParams.get('year') ?? '';
+      return { status: 200, body: this.proofs.filter((p) => p.issued_on.startsWith(year)) };
+    }
+    if (!this.rights.includes(RIGHT_CONFIRM)) return no(403, 'forbidden');
+    if (method === 'POST' && seg[3] && seg[4] === 'print') {
+      if (body?.confirm !== true) return no(400, 'unconfirmed');
+      const p = this.proofs.find((x) => x.id === seg[3]);
+      if (!p) return no(404, 'not_found');
+      return { status: 200, html: `<p>Zweitschrift · Prüfwert ${p.sha256_prefix}</p>` };
+    }
+    const preview = path === '/api/simple-proofs/preview';
+    if (method !== 'POST' || (!preview && path !== '/api/simple-proofs')) return no(404, 'not_found');
+    if (!preview && body?.confirm !== true) return no(400, 'unconfirmed');
+    const locked = this.lock();
+    if (locked) return locked;
+    const d = this.donations.find((x) => x.id === body.donation_id);
+    if (!d) return no(404, 'not_found');
+    if (this.donors.find((x) => x.id === d.donor_id)?.blocked) return no(409, 'donor_blocked');
+    if (!['TRANSFER', 'DEBIT', 'BANK_DEPOSIT'].includes(d.method)) return no(409, 'method_not_allowed');
+    if (d.amount_cents > 30000) return no(409, 'over_limit');
+    if (!d.receiptable) return no(409, 'not_receiptable');
+    if (d.covered) return no(409, d.covered.kind === 'receipt' ? 'donation_receipted' : 'already_proven');
+    if (preview) return { status: 200, html: '<p>Vereinfachter Nachweis – Vorschau</p>' };
+    const p = this.addProof({ id: newId('proof'), donation_id: d.id });
+    return { status: 201, html: `<p>Vereinfachter Nachweis · Prüfwert ${p.sha256_prefix}</p>`, headers: { 'X-Proof-Id': p.id } };
+  }
+
   private receipt(method: string, path: string, url: URL, body: any): Answer {
     const ok = (b: unknown, status = 200): Answer => ({ status, body: b });
     const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
@@ -317,7 +497,14 @@ export class FakeServer {
           .sort((a, b) => a.number.localeCompare(b.number)),
       );
     }
+    if (method === 'GET' && path === '/api/receipts/numbers') return ok(this.numbers(Number(url.searchParams.get('year'))));
+    if (method === 'GET' && path === '/api/receipts/numbers/print') {
+      const list = this.numbers(Number(url.searchParams.get('year')));
+      return { status: 200, html: `<p>Nummernliste ${list.year}: ${list.rows.length} Zeilen</p>` };
+    }
     if (!confirm) return no(403, 'forbidden');
+    if (method === 'POST' && path === '/api/receipts/runs/preview') return this.runPreview(body);
+    if (method === 'POST' && path === '/api/receipts/runs') return this.run(body);
     if (method === 'POST' && path === '/api/receipts/restore-ack') {
       if (body?.confirm !== true) return no(400, 'unconfirmed');
       if (!this.settings.restore_pending) return no(409, 'restore_not_pending');
@@ -356,9 +543,8 @@ export class FakeServer {
       return no(404, 'not_found');
     }
     if (!preview && (body?.confirm !== true || body?.liability_ack !== true)) return no(400, 'unconfirmed');
-    if (this.settings.restore_pending) return no(409, 'restore_unconfirmed');
-    if (this.settings.key_state !== 'ok') return no(this.settings.key_state === 'key_changed' ? 409 : 503, this.settings.key_state);
-    if (this.status.state === 'expired') return no(409, 'exemption_expired');
+    const locked = this.lock();
+    if (locked) return locked;
     let donor: Donor | undefined;
     let donations: Donation[];
     if (collective) {
@@ -383,6 +569,7 @@ export class FakeServer {
     }
     const hints: string[] = [];
     let source: Receipt['address_source'];
+    if (donations.some((d) => d.covered?.kind === 'proof')) return no(409, 'already_proven');
     if (donor.kind === 'external') {
       if (body.recipient !== undefined) return no(400, 'invalid');
       if (!this.addresses.get(donor.id)) return no(409, 'address_missing');
@@ -395,23 +582,7 @@ export class FakeServer {
       source = 'MANUAL';
     }
     if (preview) return { status: 200, html: `<p>Vorschau – keine Zuwendungsbestätigung</p>` };
-    const year = this.today.slice(0, 4);
-    const seq = Math.max(this.settings.next_numbers[year] ?? 1, this.receipts.filter((r) => r.number.startsWith(year)).length + 1);
-    this.settings.next_numbers = { ...this.settings.next_numbers, [year]: seq + 1 };
-    const r = this.addReceipt(
-      {
-        id: newId('rec'),
-        number: `${year}-${String(seq).padStart(4, '0')}`,
-        donor_id: donor.id,
-        kind: collective ? 'COLLECTIVE' : 'SINGLE_MONEY',
-        total_cents: donations.reduce((n, d) => n + d.amount_cents, 0),
-        issued_on: this.today,
-        address_source: source,
-        replaces_id: replaces?.id ?? null,
-      },
-      donations.map((d) => d.id),
-    );
-    if (replaces) replaces.replaced_by = r.id;
+    const r = this.issue(donor, donations, collective ? 'COLLECTIVE' : 'SINGLE_MONEY', source, replaces);
     this.printed.add(r.id);
     return {
       status: 201,

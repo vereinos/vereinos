@@ -1,7 +1,7 @@
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, type Vos } from '../../src/check.ts';
 import { VIEWS, withLock } from '../../src/core.ts';
-import { texts } from '../../src/i18n.ts';
+import { day, texts } from '../../src/i18n.ts';
 
 /** Texts of the surface and of the top bar. */
 export const t = texts('spenden');
@@ -173,4 +173,39 @@ export async function giveAs(page: Page, m: RegisterMember, donations: [string, 
   );
   if ('error' in out) throw new Error(`giveAs: ${out.error}`);
   return out.donor!;
+}
+
+/**
+ * The receipts page with what receipts need (ensureReceiptSetup); confirms
+ * the numbers after the restore marker of scripts/browsercheck in the
+ * dialog, in turns, so whichever flow comes first does it.
+ */
+export async function confirmRestore(page: Page, vos: Vos): Promise<void> {
+  const year = Number(day().slice(0, 4));
+  await restoreTurn(async () => {
+    await ensureReceiptSetup(page);
+    await openMenuEntry(page, 'nav.receipts');
+    await expect(page.getByRole('heading', { level: 1, name: t('receipts.title') })).toBeVisible();
+    await expectHelp(page.locator('header'), 'ausstellen', t('help.link'), 'spenden-bestaetigungen');
+    const banner = page.getByRole('region', { name: t('restore.title') });
+    if (await restorePending(page)) {
+      await expect(banner).toBeVisible();
+      await expect(page.getByText(t('lock.restore'), { exact: true })).toBeVisible();
+      await vos.check('Bestätigungen, Wiederherstellung');
+      await banner.getByRole('button', { name: t('restore.confirm'), exact: true }).click();
+      const ack = page.getByRole('dialog', { name: t('restore.dialogTitle') });
+      const field = ack.getByLabel(t('restore.field', { year }), { exact: true });
+      // Empty at first: the number comes from the paper; sending it empty stops at the field.
+      await expect(field).toHaveValue('');
+      await ack.getByRole('button', { name: t('restore.send'), exact: true }).click();
+      await expect(field).toHaveAttribute('aria-invalid', 'true');
+      await expect(field).toBeFocused();
+      await field.fill('0');
+      await vos.check('Nummern bestätigen');
+      await ack.getByRole('button', { name: t('restore.send'), exact: true }).click();
+      await expect(ack).toBeHidden();
+      await expect(status(page, t('restore.done'))).toBeVisible();
+    }
+    await expect(banner).toHaveCount(0);
+  });
 }

@@ -101,7 +101,8 @@ function RestoreDialog({
   const formRef = useRef<HTMLFormElement>(null);
   const years = restoreYears(restoredAt, today);
   const least = (y: number) => Math.max(0, (nextNumbers[String(y)] ?? 1) - 1);
-  const [values, setValues] = useState<Record<number, string>>(() => Object.fromEntries(years.map((y) => [y, String(least(y))])));
+  // Empty at first: the number has to come from the paper, not from a guess of the UI.
+  const [values, setValues] = useState<Record<number, string>>({});
   const [problems, setProblems] = useState<Record<number, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -153,6 +154,7 @@ function RestoreDialog({
                 }}
                 className="max-w-32"
                 autoComplete="off"
+                required
               />
             </Field>
           ))}

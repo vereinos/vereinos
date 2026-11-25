@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Select } from '@vereinos/ui/components/select';
+import { openPrintout } from '@vereinos/ui/lib/printout';
 import { keys, useCollectionPreview, useFeeTypes, useMe, useMembers } from '@/api/hooks';
 import { PageMessage, RestoreBanner } from '@/components/collect';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -14,7 +15,7 @@ import { HelpLink, PageHeader } from '@/components/page';
 import { returnReasonText } from '@/components/return-dialog';
 import { ErrorView, Loading, NoAccessPage } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
-import { openPrintout, saveFile } from '@/lib/files';
+import { saveFile } from '@/lib/files';
 import { formatDay, formatTime } from '@/lib/format';
 import { collectionBounds, inDays } from '@/lib/limits';
 import { nameOf } from '@/lib/members';
@@ -359,7 +360,7 @@ function PrenoticeList({
     const body = { collection_date: day, format, lang, ...(recollect.length > 0 ? { recollect_item_ids: [...recollect] } : {}) };
     try {
       if (format === 'html') {
-        await openPrintout(async () => (await api.prenoticeList(body)).blob);
+        await openPrintout(() => api.prenoticeList(body));
       } else {
         const file = await api.prenoticeList(body);
         saveFile(file.blob, file.name ?? `${lang === 'de' ? 'vorabankuendigung' : 'prenotice'}-${day}.csv`);

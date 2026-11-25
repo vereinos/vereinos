@@ -29,4 +29,20 @@ Danach steht bei der widerrufenen Bestätigung **Ersatz ausstellen**: Wähle ein
 
 Wurden die Daten aus einer Sicherung (Backup) zurückgespielt, kennt das Modul Bestätigungen nicht, die nach dem Backup ausgestellt wurden – auf Papier gibt es sie aber vielleicht. Damit keine Nummer doppelt vergeben wird, steht auf jeder Seite ein Hinweis, und Ausstellen und Widerrufen sind gesperrt.
 
-Mit **Nummern bestätigen** trägst du je Jahr die **höchste Nummer auf Papier** ein, nur die laufende Nummer (aus 2026-0007 die 7), 0 wenn es keine gibt. Kleiner als die schon gespeicherten Bestätigungen geht nicht. Neue Bestätigungen bekommen danach die nächste Nummer; die Lücke steht in der Nummernliste. Ohne das Recht zum Ausstellen siehst du nur den Hinweis und bittest die Kasse.
+Mit **Nummern bestätigen** trägst du je Jahr die **höchste Nummer auf Papier** ein, nur die laufende Nummer (aus 2026-0007 die 7), 0 wenn es keine gibt. Kleiner als die schon gespeicherten Bestätigungen geht nicht. Neue Bestätigungen bekommen danach die nächste Nummer; die Lücke steht in der [Nummernliste](#nummernliste). Ohne das Recht zum Ausstellen siehst du nur den Hinweis und bittest die Kasse.
+
+## Jahreslauf {#jahreslauf}
+
+Zum Jahresende stellt der **Jahreslauf** allen Spendern mit offenen Zuwendungen eines Jahres auf einmal ihre Bestätigung aus: bei einer Zuwendung eine Einzel-, bei mehreren eine Sammelbestätigung. Du startest ihn unter **Bestätigungen** mit **Jahreslauf**; vorgewählt ist das Vorjahr.
+
+1. **Vorschau**: Sie stellt nichts aus und zeigt, wie viele Spender bereit sind, wem die Anschrift fehlt und wer übersprungen wird (etwa gelöschte Mitglieder). Fehlt bei einem Mitglied die Anschrift, klapp seinen Eintrag auf und trag sie ein; leer gelassen wird es übersprungen. Die Anschrift gilt nur für diesen Lauf und ist weg, sobald du die Seite verlässt.
+2. **Ausstellen**: dieselben zwei Häkchen wie beim einzelnen Ausstellen. Bei vielen Spendern läuft es in Teilen; mit **Anhalten** hörst du nach dem laufenden Teil auf, mit **Fortsetzen** geht es weiter. Ausgestelltes bleibt immer.
+3. **Ergebnis**: Drucke die Bestätigungen in Blöcken zu 50, je Knopf ein Fenster. Übersprungene stehen mit Grund darunter; du kannst sie später einzeln ausstellen.
+
+## Vereinfachter Nachweis {#nachweis}
+
+Für eine Zuwendung bis 300 € per Überweisung, Lastschrift oder Bareinzahlung bei der Bank genügt dem Finanzamt der Kontoauszug des Spenders mit einem Beleg des Vereins. Diesen **vereinfachten Nachweis** stellst du bei der Zuwendung aus, wie eine Bestätigung in zwei Schritten (Vorschau, dann Häkchen und **Ausstellen**). Er hat keine Nummer und keine Anschrift; die Zuwendung zeigt danach „vereinfachter Nachweis“ und bekommt keine Bestätigung mehr. **Zweitschrift** druckt ihn erneut. Unter **Bestätigungen** stehen die Nachweise des Jahres.
+
+## Nummernliste {#nummernliste}
+
+Die **Nummernliste** (unter **Bestätigungen**) zeigt für die Kassenprüfung jede Nummer eines Jahres mit Tag, Art, Zustand, Betrag und Ersatz, dazu Lücken – ohne Namen und Widerrufsgründe. Oben steht, ob die **Kette** vollständig ist: Jede Bestätigung trägt einen Prüfwert, der auf den vorigen aufbaut, so fällt eine fehlende oder geänderte auf. Ist die Kette unterbrochen, nenn der Administration die Nummer und leg die Unterlagen auf Papier daneben. Eine Lücke nach einer Wiederherstellung ist erklärt und in Ordnung. **Drucken** öffnet die Liste zum Drucken.

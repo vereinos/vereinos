@@ -17,9 +17,13 @@ import type {
   IssuedPage,
   IssueInput,
   Member,
+  NumberList,
   Receipt,
+  RunPreview,
+  RunResult,
   Settings,
   SettingsInput,
+  SimpleProof,
 } from '@/types';
 import { signIn } from './session';
 
@@ -101,12 +105,13 @@ export async function request<T>(method: string, path: string, body?: unknown): 
 }
 
 /**
- * A POST whose answer is a page to print (a receipt): the body as Blob,
- * never parsed, never in the query cache, with the receipt's headers
- * X-Receipt-Id, X-Receipt-Number and X-Receipt-Hints (comma-separated).
+ * A call whose answer is a page to print (a receipt, a proof, the list of
+ * numbers): the body as Blob, never parsed, never in the query cache, with
+ * the headers X-Receipt-Id (or X-Proof-Id), X-Receipt-Number and
+ * X-Receipt-Hints (comma-separated). A POST unless method says GET.
  */
-export async function requestBlob(path: string, body: unknown): Promise<IssuedPage> {
-  const resp = await send('POST', path, body, 'text/html');
+export async function requestBlob(path: string, body: unknown, method: 'POST' | 'GET' = 'POST'): Promise<IssuedPage> {
+  const resp = await send(method, path, method === 'GET' ? undefined : body, 'text/html');
   let blob: Blob;
   try {
     blob = await resp.blob();
@@ -117,7 +122,7 @@ export async function requestBlob(path: string, body: unknown): Promise<IssuedPa
     .split(',')
     .map((h) => h.trim())
     .filter(Boolean);
-  return { blob, id: resp.headers.get('X-Receipt-Id'), number: resp.headers.get('X-Receipt-Number'), hints };
+  return { blob, id: resp.headers.get('X-Receipt-Id') ?? resp.headers.get('X-Proof-Id'), number: resp.headers.get('X-Receipt-Number'), hints };
 }
 
 /** The answer of a revocation. */
@@ -195,6 +200,20 @@ export const api = {
   printReceipts: (ids: readonly string[]) => requestBlob('/api/receipts/print', { ids, confirm: true }),
   /** The reason is only sent, never shown. */
   revokeReceipt: (rid: string, reason: string) => request<Revoked>('POST', `/api/receipts/${id(rid)}/revoke`, { reason, confirm: true }),
+  /** Who a run of a year would reach; the names of missing[] stay in the state of the page. */
+  runPreview: (year: number) => request<RunPreview>('POST', '/api/receipts/runs/preview', { year }),
+  /** One part of a run: at most 500 donors; manual only for donors whose address was entered by hand. */
+  run: (year: number, manual: Record<string, Address>) =>
+    request<RunResult>('POST', '/api/receipts/runs', { year, confirm: true, liability_ack: true, manual }),
+  /** The simplified proof of a donation without number; saves nothing. */
+  previewProof: (donationId: string) => requestBlob('/api/simple-proofs/preview', { donation_id: donationId }),
+  /** Issues the simplified proof; its id comes as X-Proof-Id. */
+  issueProof: (donationId: string) => requestBlob('/api/simple-proofs', { donation_id: donationId, confirm: true }),
+  /** The duplicate ("Zweitschrift") of a simplified proof. */
+  printProof: (pid: string) => requestBlob(`/api/simple-proofs/${id(pid)}/print`, { confirm: true }),
+  proofs: (year: number) => request<SimpleProof[]>('GET', `/api/simple-proofs?year=${year}`),
+  numbers: (year: number) => request<NumberList>('GET', `/api/receipts/numbers?year=${year}`),
+  printNumbers: (year: number) => requestBlob(`/api/receipts/numbers/print?year=${year}`, undefined, 'GET'),
   restoreAck: (restoredAt: string, nextNumbers: Record<string, number>) =>
     request<Settings>('POST', '/api/receipts/restore-ack', { restored_at: restoredAt, next_numbers: nextNumbers, confirm: true }),
 };

@@ -21,7 +21,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
 ];
 
 /** Pages below an entry of the menu, by the `to` of that entry. */
-const BELOW: Record<string, string> = { '/donor': '/donors' };
+const BELOW: Record<string, string> = { '/donor': '/donors', '/run': '/receipts', '/numbers': '/receipts' };
 
 /** The `to` of the entry a path belongs to; null for paths outside the menu. */
 export function activeItem(pathname: string): string | null {

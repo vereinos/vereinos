@@ -20,6 +20,10 @@ export const keys = {
   donationsOf: (year: number | null, donorId?: string) => ['donations', year, donorId ?? null] as const,
   receipts: ['receipts'] as const,
   receiptsOf: (year: number | null, donorId?: string) => ['receipts', year, donorId ?? null] as const,
+  proofs: ['proofs'] as const,
+  proofsOf: (year: number) => ['proofs', year] as const,
+  numbers: ['numbers'] as const,
+  numbersOf: (year: number) => ['numbers', year] as const,
 };
 
 /** Retries only what may pass on its own: a server error, or no answer while online. */
@@ -106,4 +110,12 @@ export function useChange<V, R>(fn: (v: V) => Promise<R>, refresh: readonly (rea
       await Promise.all(refresh.map((key) => qc.invalidateQueries({ queryKey: key })));
     },
   });
+}
+
+export function useProofs(year: number) {
+  return useQuery({ queryKey: keys.proofsOf(year), queryFn: () => api.proofs(year), gcTime: 0 });
+}
+
+export function useNumbers(year: number) {
+  return useQuery({ queryKey: keys.numbersOf(year), queryFn: () => api.numbers(year), gcTime: 0 });
 }

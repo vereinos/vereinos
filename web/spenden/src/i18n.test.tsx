@@ -83,6 +83,27 @@ describe('error texts', () => {
     expect(errorKey(new ApiError(500))).toBe('error.save');
   });
 
+  // The codes a run (S2b, runs.go skipCodes) notes per donor or stops with: each with a text of the README table, never the generic one.
+  it.each([
+    'address_missing',
+    'donor_blocked',
+    'unknown_member',
+    'nothing_to_receipt',
+    'not_found',
+    'not_receiptable',
+    'donation_receipted',
+    'already_proven',
+    'too_many_donations',
+    'invalid',
+    'busy',
+    'core_unavailable',
+    'key_unavailable',
+    'key_changed',
+    'restore_unconfirmed',
+  ])('run code %s has its own text', (code) => {
+    expect(errorKey(new ApiError(409, code), 'issue')).toMatch(/^error\.code\./);
+  });
+
   it('the texts of the README for the data key and the core', () => {
     const t = createI18n('de').t;
     expect(t('error.code.key_unavailable')).toBe('Der Datenschlüssel des Kerns fehlt – Bestätigungen sind gesperrt. Bitte die Administration fragen.');
