@@ -4,13 +4,16 @@ import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
 import { formatDay } from '@/lib/format';
 import { formatCents } from '@/lib/money';
+import { isOpen } from '@/lib/receipts';
 import { useWide } from '@/lib/wide';
 import type { Donation } from '@/types';
 import type { NamedDonor } from './donor-picker';
 
-/** The state of a donation in words: a cancellation, cancelled, the notice, or receiptable. */
+/** The state of a donation in words: a cancellation, cancelled, the notice, its receipt or proof, or receiptable. */
 function StateBadge({ d }: { d: Donation }) {
   const { t } = useTranslation();
+  if (d.covered?.kind === 'receipt') return <Badge variant="default">{t('donations.state.receipted', { number: d.covered.number })}</Badge>;
+  if (d.covered?.kind === 'proof') return <Badge variant="default">{t('donations.state.proven')}</Badge>;
   if (d.cancels_id !== null) {
     return <Badge variant="outline">{t('donations.state.cancellation', { reason: t(`cancelReason.${d.cancel_reason ?? 'OTHER'}`) })}</Badge>;
   }
@@ -23,29 +26,48 @@ function StateBadge({ d }: { d: Donation }) {
 /**
  * Donations and cancellations by day: cards below 840 px, a table from
  * there. With onCancel every donation that is neither cancelled nor a
- * cancellation has "Stornieren".
+ * cancellation nor in a receipt or proof has "Stornieren"; with onIssue
+ * every open receiptable one "Bestätigung ausstellen" (off while
+ * issueLockId names the note that says why).
  */
 export function DonationList({
   donations,
   donors,
   showDonor,
   onCancel,
+  onIssue,
+  issueLockId,
 }: {
   donations: readonly Donation[];
   donors: ReadonlyMap<string, NamedDonor>;
   showDonor: boolean;
   onCancel?: (d: Donation) => void;
+  onIssue?: (d: Donation) => void;
+  issueLockId?: string;
 }) {
   const { t, i18n } = useTranslation();
   const wide = useWide();
   const lang = i18n.language;
   const name = (d: Donation) => donors.get(d.donor_id)?.name ?? t('donors.member');
+  const label = (d: Donation) => ({ date: formatDay(d.received_on, lang), amount: formatCents(d.amount_cents, lang) });
+  const issue = (d: Donation) =>
+    onIssue && isOpen(d) && donors.get(d.donor_id)?.donor.blocked !== true ? (
+      <Button
+        variant="outline"
+        onClick={() => onIssue(d)}
+        disabled={issueLockId !== undefined}
+        aria-describedby={issueLockId}
+        aria-label={t('donations.issueLabel', label(d))}
+      >
+        {t('donations.issue')}
+      </Button>
+    ) : null;
   const cancel = (d: Donation) =>
-    onCancel && !d.cancelled && d.cancels_id === null ? (
+    onCancel && !d.cancelled && d.cancels_id === null && d.covered === null ? (
       <Button
         variant="outline"
         onClick={() => onCancel(d)}
-        aria-label={t('donations.cancelLabel', { date: formatDay(d.received_on, lang), amount: formatCents(d.amount_cents, lang) })}
+        aria-label={t('donations.cancelLabel', label(d))}
       >
         {t('donations.cancel')}
       </Button>
@@ -56,6 +78,13 @@ export function DonationList({
     </Link>
   );
   const source = (d: Donation) => t(`donations.source.${d.source}`);
+  const actions = onCancel !== undefined || onIssue !== undefined;
+  const steps = (d: Donation) => (
+    <div className="flex flex-wrap gap-2">
+      {issue(d)}
+      {cancel(d)}
+    </div>
+  );
 
   if (wide) {
     return (
@@ -70,7 +99,7 @@ export function DonationList({
               <th scope="col" className="p-2 text-start">{t('donations.col.earmark')}</th>
               <th scope="col" className="p-2 text-start">{t('donations.col.state')}</th>
               <th scope="col" className="p-2 text-start">{t('donations.col.source')}</th>
-              {onCancel && <th scope="col" className="p-2 text-start"><span className="sr-only">{t('donations.col.actions')}</span></th>}
+              {actions && <th scope="col" className="p-2 text-start"><span className="sr-only">{t('donations.col.actions')}</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -83,7 +112,7 @@ export function DonationList({
                 <td className="p-2 break-words">{d.earmark ?? ''}</td>
                 <td className="p-2"><StateBadge d={d} /></td>
                 <td className="p-2">{source(d)}</td>
-                {onCancel && <td className="p-2">{cancel(d)}</td>}
+                {actions && <td className="p-2">{steps(d)}</td>}
               </tr>
             ))}
           </tbody>
@@ -106,7 +135,7 @@ export function DonationList({
             {d.earmark && <span className="break-words">{d.earmark}</span>}
           </div>
           <StateBadge d={d} />
-          {cancel(d)}
+          {actions && steps(d)}
         </li>
       ))}
     </ul>

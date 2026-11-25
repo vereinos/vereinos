@@ -9,7 +9,8 @@
     "settings": "Einstellungen",
     "skip": "Zum Inhalt springen",
     "breadcrumbs": "Brotkrumen",
-    "toDonations": "Zu den Zuwendungen"
+    "toDonations": "Zu den Zuwendungen",
+    "receipts": "Bestätigungen"
   },
   "session": {
     "redirecting": "Du wirst zur Anmeldung weitergeleitet …",
@@ -82,7 +83,6 @@
       "key_unavailable": "Der Datenschlüssel des Kerns fehlt – Bestätigungen sind gesperrt. Bitte die Administration fragen. Externe Spender lassen sich so lange nicht anlegen, ändern oder mit Anschrift anzeigen.",
       "key_changed": "Der Datenschlüssel des Kerns hat sich geändert – Bestätigungen sind gesperrt. Bitte den alten core.key zurückholen. Externe Spender lassen sich so lange nicht anlegen, ändern oder mit Anschrift anzeigen."
     },
-    "restorePending": "Die Daten wurden aus einem Backup wiederhergestellt. Die Nummern der Bestätigungen werden mit dem nächsten Ausbau der Oberfläche bestätigt; Erfassen geht weiter.",
     "exemption": {
       "missing": "Noch kein Bescheid des Finanzamts eingetragen – ohne ihn gibt es keine Zuwendungsbestätigungen.",
       "expiring": "Der Bescheid des Finanzamts läuft ab: Bestätigungen gehen nur bis {{date}}. Bitte rechtzeitig einen neuen eintragen.",
@@ -120,7 +120,9 @@
       "notice": {
         "sponsoring": "Sponsoring – keine Bestätigung",
         "member_obligation": "Pflichtzahlung – keine Bestätigung"
-      }
+      },
+      "receipted": "Bestätigt Nr. {{number}}",
+      "proven": "vereinfachter Nachweis"
     },
     "source": {
       "MANUAL": "von Hand",
@@ -134,7 +136,9 @@
     "cancelReasonMissing": "Bitte einen Grund wählen.",
     "cancelSubmit": "Stornieren",
     "cancelled": "Zuwendung storniert. Für eine Korrektur jetzt neu erfassen.",
-    "setupOpen": "Die Einrichtung ist noch unvollständig; ohne sie gibt es später keine Bestätigungen."
+    "setupOpen": "Die Einrichtung ist noch unvollständig; ohne sie gibt es später keine Bestätigungen.",
+    "issue": "Bestätigung ausstellen",
+    "issueLabel": "Bestätigung ausstellen für die Zuwendung vom {{date}} über {{amount}}"
   },
   "donation": {
     "title": "Zuwendung erfassen",
@@ -226,7 +230,13 @@
     "blockedText": "Das Mitglied wurde im Verein gelöscht; für diesen Spender wird nichts Neues erfasst.",
     "deleteTitle": "Spender löschen",
     "deleteText": "{{name}} löschen? Das geht nur ohne Zuwendungen.",
-    "deleted": "Spender gelöscht."
+    "deleted": "Spender gelöscht.",
+    "receipts": "Bestätigungen",
+    "collective": "Sammelbestätigung",
+    "collectiveNone": "Keine offenen bestätigungsfähigen Zuwendungen.",
+    "collectiveYear": "Jahr",
+    "collectiveIssue": "Sammelbestätigung ausstellen",
+    "noReceipts": "Noch keine Bestätigungen."
   },
   "settings": {
     "title": "Einstellungen",
@@ -441,7 +451,148 @@
       "already_imported": "Diese Datei ist schon übernommen (Import {{id}} am {{at}}).",
       "import_invalid": "Die Datei hat Fehler in Zeilen – nichts wurde übernommen.",
       "invalid_file": "Die Datei lässt sich nicht übernehmen: {{reason}}",
-      "invalid_file_line": "Die Datei lässt sich nicht übernehmen: {{reason}} (Zeile {{line}})"
+      "invalid_file_line": "Die Datei lässt sich nicht übernehmen: {{reason}} (Zeile {{line}})",
+      "unconfirmed_issue": "Bitte bestätigen und den Hinweis zur Haftung abhaken.",
+      "not_found_receipt": "Bestätigung nicht gefunden.",
+      "restore_unconfirmed": "Die Daten wurden aus einem Backup wiederhergestellt. Bitte zuerst die höchsten Nummern auf Papier je Jahr eintragen.",
+      "backup_unconfirmed": "Bitte zuerst bestätigen, dass ein Kern-Backup mit core.key eingerichtet ist.",
+      "settings_incomplete": "Vereinsdaten unvollständig: Name, Anschrift, Finanzamt, Steuernummer und die Frage zum Mitgliedsbeitrag ausfüllen.",
+      "exemption_expired": "Kein gültiger Bescheid – bis ein neuer eingetragen ist, gibt es keine Bestätigungen.",
+      "exemption_incomplete": "Beim Bescheid fehlt der letzte Veranlagungszeitraum.",
+      "not_receiptable": "Für diese Zuwendung gibt es keine Bestätigung (storniert, Gegenleistung oder Pflichtzahlung).",
+      "address_missing": "Anschrift fehlt – bitte eintragen.",
+      "restore_not_pending": "Diese Wiederherstellung ist schon bestätigt.",
+      "nothing_to_receipt": "Für diesen Spender gibt es in dem Jahr nichts mehr zu bestätigen.",
+      "replace_invalid": "Ersetzt werden kann nur eine widerrufene Bestätigung desselben Spenders.",
+      "already_replaced": "Diese Bestätigung ist schon ersetzt.",
+      "already_revoked": "Diese Bestätigung ist schon widerrufen.",
+      "revoked": "Eine widerrufene Bestätigung wird nicht mehr gedruckt.",
+      "method_not_allowed": "Den vereinfachten Nachweis gibt es nur bei Überweisung, Lastschrift oder Bareinzahlung bei der Bank.",
+      "too_many_donations": "Die Bestätigung wird zu lang (mehrere hundert Zuwendungen) – bitte auf mehrere Bestätigungen aufteilen.",
+      "over_limit": "Den vereinfachten Nachweis gibt es nur bis 300 € je Zuwendung.",
+      "copy_mismatch": "Das Doppel passt nicht zu seinem Prüfwert – bitte die Administration fragen."
+    },
+    "popupBlocked": "Der Browser hat das neue Fenster blockiert. Bitte Pop-ups für diese Seite erlauben und noch einmal versuchen – es wurde nichts ausgestellt oder gedruckt."
+  },
+  "lock": {
+    "restore": "Ausstellen und Widerrufen sind gesperrt, bis die Nummern nach der Wiederherstellung bestätigt sind (Hinweis oben). Drucken geht.",
+    "key_unavailable": "Der Datenschlüssel des Kerns fehlt – Bestätigungen sind gesperrt. Bitte die Administration fragen.",
+    "key_changed": "Der Datenschlüssel des Kerns hat sich geändert – Bestätigungen sind gesperrt. Bitte den alten core.key zurückholen.",
+    "setup": "Ausstellen ist gesperrt: Die Einrichtung ist unvollständig (Vereinsdaten, Frage zum Mitgliedsbeitrag, Kern-Backup oder Bescheid).",
+    "exemption_expired": "Kein gültiger Bescheid – bis ein neuer eingetragen ist, gibt es keine Bestätigungen."
+  },
+  "restore": {
+    "title": "Daten aus einem Backup wiederhergestellt",
+    "text": "Die Daten wurden am {{at}} aus einem Backup zurückgespielt. Danach ausgestellte Nummern stehen vielleicht nur auf Papier. Bis die höchsten Nummern je Jahr bestätigt sind, lassen sich keine Bestätigungen ausstellen oder widerrufen; Erfassen und Drucken gehen weiter.",
+    "unreadable": "Die Daten wurden aus einem Backup zurückgespielt, der Zeitpunkt ist nicht lesbar. Bitte die Administration fragen.",
+    "confirm": "Nummern bestätigen",
+    "askConfirm": "Bitte jemanden mit dem Recht „Zuwendungsbestätigungen ausstellen“ bitten, die Nummern zu bestätigen.",
+    "help": "Was heißt das?",
+    "done": "Nummern bestätigt – Bestätigungen gehen wieder.",
+    "dialogTitle": "Nummern nach der Wiederherstellung",
+    "dialogText": "Sieh in den Unterlagen auf Papier nach, welche Nummer je Jahr die höchste ist, und trag sie ein (0, wenn es in dem Jahr keine gibt). Neue Bestätigungen bekommen danach die nächste Nummer.",
+    "highest": "Höchste Nummer auf Papier je Jahr",
+    "field": "Höchste Nummer auf Papier {{year}}",
+    "fieldHint": "Nur die laufende Nummer (aus 2026-0007 die 7), mindestens {{least}}.",
+    "fieldInvalid": "Bitte eine ganze Zahl ab {{least}} eintragen – kleiner geht nicht, so weit ist die Datenbank schon.",
+    "send": "Bestätigen"
+  },
+  "hint": {
+    "address_ignored": "Der Kern kennt die Anschrift; die eingegebene wurde nicht verwendet.",
+    "reclaim_original": "Bitte das Original der widerrufenen Bestätigung vom Spender zurückfordern."
+  },
+  "issue": {
+    "titleSingle": "Bestätigung ausstellen",
+    "titleCollective": "Sammelbestätigung ausstellen",
+    "titleReplace": "Ersatz für Nr. {{number}} ausstellen",
+    "single": "Zuwendung vom {{date}} über {{amount}}",
+    "collective": "Alle offenen Zuwendungen {{year}}",
+    "stepChoose": "Was soll die neue Bestätigung umfassen?",
+    "stepPreview": "Schritt 1 von 2: Vorschau prüfen",
+    "stepIssue": "Schritt 2 von 2: Ausstellen",
+    "next": "Weiter",
+    "submit": "Ausstellen",
+    "preview": "Vorschau öffnen",
+    "previewAgain": "Vorschau noch einmal",
+    "donor": "Spender",
+    "what": "Umfang",
+    "address": {
+      "label": "Anschrift von Hand",
+      "title": "Anschrift für die Bestätigung",
+      "hint": "Der Verein kennt die Anschrift dieses Mitglieds nicht. Sie gilt nur für diese Bestätigung und wird nicht beim Spender gespeichert.",
+      "required": "Bitte Straße, Postleitzahl und Ort eintragen."
+    },
+    "nothingOpen": "Für diesen Spender ist keine Zuwendung offen. Erst wenn eine Zuwendung wieder frei ist, lässt sich ein Ersatz ausstellen.",
+    "mode": "Art der Bestätigung",
+    "mode_single": "Einzelbestätigung über eine Zuwendung",
+    "mode_collective": "Sammelbestätigung über ein Jahr",
+    "donation": "Zuwendung",
+    "year": "Jahr",
+    "choiceMissing": "Bitte auswählen.",
+    "previewText": "Die Vorschau öffnet sich in einem neuen Fenster, ohne Nummer. Prüfe Name, Anschrift, Betrag und Datum; danach geht es hier weiter.",
+    "issueText": "Beim Ausstellen vergibt das Modul die Nummer; die Bestätigung öffnet sich in einem neuen Fenster zum Drucken und lässt sich danach nur noch widerrufen.",
+    "liability": "Wer vorsätzlich oder grob fahrlässig eine unrichtige Bestätigung ausstellt oder Zuwendungen zweckwidrig verwendet, haftet für die entgangene Steuer (§ 10b Abs. 4 EStG, pauschal 30 % der Zuwendung).",
+    "checked": "Ich habe die Vorschau geprüft.",
+    "boxMissing": "Bitte abhaken.",
+    "externalAddress": "Bei externen Spendern kommt die Anschrift aus den Spenderdaten: Bitte beim Spender unter „Ändern“ eintragen.",
+    "done": "Bestätigung Nr. {{number}} ausgestellt."
+  },
+  "print": {
+    "title_one": "Bestätigung drucken",
+    "title_other": "{{count}} Bestätigungen drucken",
+    "text": "Nr. {{numbers}}. Bestätigungen, die schon gedruckt wurden, erscheinen als „Zweitschrift“.",
+    "confirm": "Drucken",
+    "done_one": "Die Bestätigung ist im neuen Fenster zum Drucken geöffnet.",
+    "done_other": "{{count}} Bestätigungen sind im neuen Fenster zum Drucken geöffnet."
+  },
+  "revoke": {
+    "title": "Nr. {{number}} widerrufen",
+    "submit": "Widerrufen",
+    "text": "Die Bestätigung wird ungültig, ihre Nummer bleibt. Die Zuwendungen lassen sich danach neu bestätigen, etwa mit „Ersatz ausstellen“.",
+    "reason": "Grund des Widerrufs",
+    "reasonHint": "{{count}} von {{max}} Zeichen. Der Grund wird nur gespeichert und nirgends angezeigt.",
+    "reasonInvalid": "Bitte einen Grund mit 1 bis {{max}} Zeichen angeben.",
+    "box": "Bestätigung Nr. {{number}} wird ungültig; das Original fordere ich vom Spender zurück.",
+    "done": "Bestätigung Nr. {{number}} widerrufen."
+  },
+  "receiptState": {
+    "ISSUED": "gültig",
+    "REVOKED": "widerrufen",
+    "REPLACED": "widerrufen und ersetzt"
+  },
+  "receiptKind": {
+    "SINGLE_MONEY": "Einzelbestätigung",
+    "COLLECTIVE": "Sammelbestätigung",
+    "SINGLE_IN_KIND": "Sachspende"
+  },
+  "addressSource": {
+    "MANUAL": "Anschrift von Hand",
+    "DONOR": "Anschrift aus den Spenderdaten",
+    "CORE": "Anschrift aus dem Mitgliederverzeichnis"
+  },
+  "receipts": {
+    "title": "Bestätigungen",
+    "empty": "Keine Bestätigungen in {{year}}.",
+    "emptyConfirm": "Bestätigungen stellst du bei den Zuwendungen oder beim Spender aus.",
+    "picked": "{{count}} von höchstens {{max}} zum Drucken gewählt",
+    "printPicked": "Auswahl drucken",
+    "pick": "Nr. {{number}} zum Drucken wählen",
+    "print": "Drucken",
+    "printLabel": "Nr. {{number}} drucken",
+    "revoke": "Widerrufen",
+    "revokeLabel": "Nr. {{number}} widerrufen",
+    "replace": "Ersatz ausstellen",
+    "replaceLabel": "Ersatz ausstellen für Nr. {{number}}",
+    "col": {
+      "pick": "Auswahl",
+      "number": "Nummer",
+      "kind": "Art",
+      "donor": "Spender",
+      "day": "Ausgestellt",
+      "amount": "Betrag",
+      "state": "Zustand",
+      "source": "Anschrift",
+      "actions": "Aktionen"
     }
   }
 }

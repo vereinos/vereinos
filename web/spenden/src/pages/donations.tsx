@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
@@ -13,6 +13,8 @@ import { DonationList } from '@/components/donation-list';
 import { DonorCreateDialog } from '@/components/donor-dialog';
 import { DonorPicker } from '@/components/donor-picker';
 import { Field } from '@/components/field';
+import { IssueDialog, type IssueTarget } from '@/components/issue-dialog';
+import { LockNote, useIssueLock } from '@/components/issue-lock';
 import { Message } from '@/components/message';
 import { PageHeader } from '@/components/page';
 import { Empty, ErrorView, Loading } from '@/components/states';
@@ -27,7 +29,7 @@ export function donationYears(today: string): number[] {
   return Array.from({ length: 9 }, (_, i) => y - i);
 }
 
-/** The donations of a year, filtered by donor; with spenden.verwalten entering and cancelling. */
+/** The donations of a year, filtered by donor; with spenden.verwalten entering and cancelling, with spenden.bestaetigen issuing receipts. */
 export function DonationsPage() {
   const { t } = useTranslation();
   const may = usePermissions();
@@ -45,6 +47,9 @@ export function DonationsPage() {
   const [preselect, setPreselect] = useState<string | undefined>();
   const [cancelling, setCancelling] = useState<Donation | null>(null);
   const [message, setMessage] = useState<string | null>(null);
+  const [issuing, setIssuing] = useState<IssueTarget | null>(null);
+  const lock = useIssueLock();
+  const lockId = useId();
 
   const setParam = (k: string, v: string) => {
     const next = new URLSearchParams(params);
@@ -53,6 +58,10 @@ export function DonationsPage() {
     setParams(next, { replace: true });
   };
   const incomplete = setupIncomplete(settings.data, status.data);
+  const issue = (d: Donation) => {
+    const n = byId.get(d.donor_id);
+    if (n) setIssuing({ kind: 'single', donation: d, donor: n.donor, name: n.name });
+  };
 
   return (
     <section className="flex flex-col gap-4">
@@ -103,7 +112,7 @@ export function DonationsPage() {
         )
       ) : (
         <>
-          {incomplete && (
+          {incomplete && !(may.confirm && lock) && (
             <Alert role="status">
               <AlertDescription>
                 {t('donations.setupOpen')}{' '}
@@ -113,8 +122,26 @@ export function DonationsPage() {
               </AlertDescription>
             </Alert>
           )}
-          <DonationList donations={donations.data} donors={byId} showDonor onCancel={may.manage ? setCancelling : undefined} />
+          {may.confirm && lock && <LockNote id={lockId} lock={lock} />}
+          <DonationList
+            donations={donations.data}
+            donors={byId}
+            showDonor
+            onCancel={may.manage ? setCancelling : undefined}
+            onIssue={may.confirm ? issue : undefined}
+            issueLockId={lock ? lockId : undefined}
+          />
         </>
+      )}
+      {may.confirm && (
+        <IssueDialog
+          target={issuing}
+          onClose={() => setIssuing(null)}
+          onDone={(m) => {
+            setIssuing(null);
+            setMessage(m);
+          }}
+        />
       )}
       {may.manage && (
         <>

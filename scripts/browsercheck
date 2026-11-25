@@ -381,11 +381,13 @@ else
 		set -- -v "$secretshost/data_key:/run/secrets/data_key:ro" -v "$secretshost/restored_at:/run/secrets/restored_at:ro" \
 			-e VOS_DATA_KEY_FILE=/run/secrets/data_key -e VOS_RESTORED_AT_FILE=/run/secrets/restored_at
 	fi
-	# The donations encrypt the addresses of externals with a data key, fresh
-	# as for the fees; without a restore marker (its confirmation comes with S4b).
+	# The donations encrypt the addresses of externals with a data key and
+	# lock receipts after a restore, as the fees: a fresh key and a restore
+	# marker of now. The flow bestaetigung confirms the numbers first.
 	if [ "$module" = spenden ]; then
-		(umask 022 && head -c 32 /dev/urandom >"$secrets/data_key")
-		set -- -v "$secretshost/data_key:/run/secrets/data_key:ro" -e VOS_DATA_KEY_FILE=/run/secrets/data_key
+		(umask 022 && head -c 32 /dev/urandom >"$secrets/data_key" && date -u +%Y-%m-%dT%H:%M:%SZ >"$secrets/restored_at")
+		set -- -v "$secretshost/data_key:/run/secrets/data_key:ro" -v "$secretshost/restored_at:/run/secrets/restored_at:ro" \
+			-e VOS_DATA_KEY_FILE=/run/secrets/data_key -e VOS_RESTORED_AT_FILE=/run/secrets/restored_at
 	fi
 	docker run -d --rm --name "$mod" --network "container:$core" --user 65532:65532 \
 		--read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --init \

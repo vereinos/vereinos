@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { FakeServer } from './test/fake-server';
-import { fill } from './test/data';
+import { fill, fillReceipts } from './test/data';
 import { controls, renderApp, until } from './test/helpers';
 import { setWide } from './test/setup';
 import { RIGHT_CONFIRM, RIGHT_MANAGE, RIGHT_READ, RIGHT_SETUP } from './types';
 
 // Every control that writes something or shows a full address.
-const CHANGING = /anlegen|erfassen|ändern|löschen|stornieren|import|übernehmen|speichern|eintragen|anzeigen|vorschau/i;
+const CHANGING = /anlegen|erfassen|ändern|löschen|stornieren|import|übernehmen|speichern|eintragen|anzeigen|vorschau|ausstellen|drucken|widerruf|bestätigen/i;
 const PAGES: [string, string][] = [
   ['/', 'Erika Muster'],
   ['/donors', 'Erika Muster'],
   ['/donor?id=donor-erika', 'Jugendarbeit'],
   ['/donor?id=donor-anna', '50,00'],
   ['/settings', 'Chemnitz-Süd'],
+  ['/receipts', '2026-0002'],
 ];
 
 /** The names of the buttons and links of the page, outside the menu. */
@@ -30,6 +31,9 @@ describe('rights', () => {
       const server = new FakeServer();
       server.rights = [RIGHT_READ];
       fill(server);
+      fillReceipts(server);
+      server.settings.restore_pending = true;
+      server.settings.restored_at = '2026-11-20T10:00:00Z';
       for (const [path, shown] of PAGES) {
         const app = await renderApp({ path });
         await until(() => app.text().includes(shown));
@@ -55,33 +59,75 @@ describe('rights', () => {
     server.rights = [RIGHT_READ];
     const app = await renderApp({ path: '/import' });
     await until(() => app.text().includes('Kein Zugriff'));
-    expect([...app.container.querySelectorAll('vos-nav a')].map((a) => a.textContent)).toEqual(['Zuwendungen', 'Spender', 'Einstellungen']);
+    expect([...app.container.querySelectorAll('vos-nav a')].map((a) => a.textContent)).toEqual(['Zuwendungen', 'Spender', 'Bestätigungen', 'Einstellungen']);
   });
 
   it('each further right shows exactly its buttons', async () => {
+    const issue = (day: string, amount: string) => [`Bestätigung ausstellen für die Zuwendung vom ${day} über ${amount} €`];
     const want: { right: string; pages: Record<string, string[]> }[] = [
       {
         right: RIGHT_MANAGE,
         pages: {
-          '/': ['Stornieren', 'Zuwendung erfassen', 'Zuwendung vom 01.02.2026 über 50,00 € stornieren', 'Zuwendung vom 15.03.2026 über 120,00 € stornieren'],
+          // 01.05.2026 is in 2026-0001: no cancellation.
+          '/': [
+            'Stornieren',
+            'Zuwendung erfassen',
+            'Zuwendung vom 01.02.2026 über 50,00 € stornieren',
+            'Zuwendung vom 01.06.2026 über 20,00 € stornieren',
+            'Zuwendung vom 15.03.2026 über 120,00 € stornieren',
+          ],
           '/donors': ['Spender anlegen'],
           '/donor?id=donor-erika': ['Stornieren', 'Zuwendung erfassen', 'Zuwendung vom 15.03.2026 über 120,00 € stornieren', 'Ändern'],
+          '/receipts': [],
           '/settings': [],
         },
       },
-      { right: RIGHT_CONFIRM, pages: { '/': [], '/donors': [], '/donor?id=donor-erika': ['Anschrift anzeigen'], '/donor?id=donor-anna': [], '/settings': [] } },
+      {
+        right: RIGHT_CONFIRM,
+        pages: {
+          '/': ['Bestätigung ausstellen', ...issue('01.02.2026', '50,00'), ...issue('01.06.2026', '20,00'), ...issue('15.03.2026', '120,00')],
+          '/donors': [],
+          '/donor?id=donor-erika': [
+            'Anschrift anzeigen',
+            'Bestätigung ausstellen',
+            ...issue('15.03.2026', '120,00'),
+            'Drucken',
+            'Nr. 2026-0001 drucken',
+            'Nr. 2026-0001 widerrufen',
+            'Sammelbestätigung ausstellen',
+            'Widerrufen',
+          ],
+          '/donor?id=donor-anna': [
+            'Bestätigung ausstellen',
+            ...issue('01.02.2026', '50,00'),
+            ...issue('01.06.2026', '20,00'),
+            'Ersatz ausstellen',
+            'Ersatz ausstellen für Nr. 2026-0002',
+            'Sammelbestätigung ausstellen',
+          ],
+          '/receipts': ['Auswahl drucken', 'Drucken', 'Ersatz ausstellen', 'Ersatz ausstellen für Nr. 2026-0002', 'Nr. 2026-0001 drucken', 'Nr. 2026-0001 widerrufen', 'Widerrufen'],
+          '/settings': [],
+        },
+      },
       {
         right: RIGHT_SETUP,
-        pages: { '/': [], '/donors': [], '/donor?id=donor-erika': [], '/settings': ['Bescheid eintragen', 'Freistellungsbescheid vom 01.03.2025 löschen', 'Löschen', 'Speichern'] },
+        pages: {
+          '/': [],
+          '/donors': [],
+          '/donor?id=donor-erika': [],
+          '/receipts': [],
+          '/settings': ['Bescheid eintragen', 'Freistellungsbescheid vom 01.03.2025 löschen', 'Löschen', 'Speichern'],
+        },
       },
     ];
     for (const { right, pages } of want) {
       const server = new FakeServer();
       server.rights = [RIGHT_READ, right];
       fill(server);
+      fillReceipts(server);
       for (const [path, buttons] of Object.entries(pages)) {
         const app = await renderApp({ path });
-        await until(() => app.text().includes(path === '/settings' ? 'Chemnitz-Süd' : 'Erika') || app.text().includes('50,00'));
+        await until(() => app.text().includes(path === '/settings' ? 'Chemnitz-Süd' : path === '/receipts' ? '2026-0002' : 'Erika') || app.text().includes('50,00'));
         await until(() => buttons.every((b) => names(app.container).includes(b)));
         const changing = [...new Set(names(app.container).filter((c) => CHANGING.test(c)))].sort();
         expect(changing, `${right} ${path}`).toEqual([...buttons].sort());
@@ -93,7 +139,7 @@ describe('rights', () => {
   it('without spenden.lesen there is "Kein Zugriff" and nothing else is loaded', async () => {
     const server = new FakeServer();
     server.rights = [];
-    for (const path of ['/', '/donors', '/donor?id=x', '/import', '/settings']) {
+    for (const path of ['/', '/donors', '/donor?id=x', '/import', '/receipts', '/settings']) {
       const app = await renderApp({ path });
       await until(() => app.text().includes('Kein Zugriff'));
       expect(app.container.querySelector('vos-nav')).toBeNull();

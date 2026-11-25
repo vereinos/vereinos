@@ -3,8 +3,19 @@ import de from './locales/de.json';
 import en from './locales/en.json';
 import { createI18n, detectLanguage, followTopbarLanguage } from './i18n';
 import { ApiError } from './lib/api';
-import { ERROR_CODES, errorKey } from './lib/errors';
-import { CANCEL_REASONS, EXEMPTION_KINDS, EXEMPTION_STATES, IMPORT_COLUMNS, KEY_STATES, METHODS, NOTICES } from './types';
+import { ERROR_CODES, errorKey, RECEIPT_HINTS, RECEIPT_TABLE_CODES } from './lib/errors';
+import {
+  ADDRESS_SOURCES,
+  CANCEL_REASONS,
+  EXEMPTION_KINDS,
+  EXEMPTION_STATES,
+  IMPORT_COLUMNS,
+  KEY_STATES,
+  METHODS,
+  NOTICES,
+  RECEIPT_KINDS,
+  RECEIPT_STATES,
+} from './types';
 
 function keys(obj: object, prefix = ''): string[] {
   return Object.entries(obj).flatMap(([k, v]) => (typeof v === 'object' && v !== null ? keys(v, `${prefix}${k}.`) : [`${prefix}${k}`]));
@@ -120,4 +131,62 @@ describe('sources', () => {
     }
     );
   }
+});
+
+// The table "Codes" and "Hinweise" of the receipts in the README are the
+// source of the texts (S4b): every code and hint has its text, word for
+// word (backticks of the README aside).
+import readme from '../../../modules/spenden/README.md?raw';
+
+/** The rows `code` | de / en of the table after heading in the README. */
+function readmeTable(heading: string): Map<string, [string, string]> {
+  const start = readme.indexOf(heading);
+  const rows = new Map<string, [string, string]>();
+  for (const line of readme.slice(start).split('\n').slice(1)) {
+    const m = /^\| `([a-z_]+)` \| (.+) \/ (.+) \|$/.exec(line);
+    if (m) rows.set(m[1]!, [m[2]!.replaceAll('`', ''), m[3]!.replaceAll('`', '')]);
+    else if (rows.size > 0 && !line.startsWith('|')) break;
+  }
+  return rows;
+}
+
+describe('texts of the receipts (README)', () => {
+  const codes = readmeTable('**Codes** (Quelle für die Texte der Oberfläche in S4b');
+  const hints = readmeTable('**Hinweise** (`X-Receipt-Hints`');
+
+  it('the lists of the UI are the tables of the README', () => {
+    expect([...codes.keys()].sort()).toEqual([...RECEIPT_TABLE_CODES].sort());
+    expect([...hints.keys()].sort()).toEqual([...RECEIPT_HINTS].sort());
+  });
+
+  it.each(RECEIPT_TABLE_CODES)('%s says the README word for word in de and en', (code) => {
+    const [deText, enText] = codes.get(code)!;
+    expect(createI18n('de').t(errorKey(new ApiError(409, code), 'issue'))).toBe(deText);
+    expect(createI18n('en').t(errorKey(new ApiError(409, code), 'issue'))).toBe(enText);
+  });
+
+  it.each(RECEIPT_HINTS)('hint %s says the README word for word in de and en', (hint) => {
+    const [deText, enText] = hints.get(hint)!;
+    expect(createI18n('de').t(`hint.${hint}`)).toBe(deText);
+    expect(createI18n('en').t(`hint.${hint}`)).toBe(enText);
+  });
+
+  it('name every kind, state and source of a receipt and the liability notice R14 word for word', () => {
+    for (const lng of ['de', 'en'] as const) {
+      const i18n = createI18n(lng);
+      for (const key of [
+        ...RECEIPT_KINDS.map((k) => `receiptKind.${k}`),
+        ...RECEIPT_STATES.map((s) => `receiptState.${s}`),
+        ...ADDRESS_SOURCES.map((s) => `addressSource.${s}`),
+      ]) {
+        expect(i18n.exists(key), `${lng} ${key}`).toBe(true);
+      }
+    }
+    const r14 = /- Haftungshinweis R14[^„]*„([^“]+)“ \/ „([^“]+)“/.exec(readme)!;
+    expect(createI18n('de').t('issue.liability')).toBe(r14[1]);
+    expect(createI18n('en').t('issue.liability')).toBe(r14[2]);
+    const field = /- Restore-Dialog[^„]*„([^“]+)“ \/ „([^“]+)“/.exec(readme)!;
+    expect(createI18n('de').t('restore.highest')).toBe(field[1]);
+    expect(createI18n('en').t('restore.highest')).toBe(field[2]);
+  });
 });

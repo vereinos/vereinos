@@ -1,10 +1,11 @@
 import { Plus } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
-import { keys, useChange, useDonations, useDonor } from '@/api/hooks';
+import { Select } from '@vereinos/ui/components/select';
+import { keys, useChange, useDonations, useDonor, useReceipts } from '@/api/hooks';
 import { AddressDialog } from '@/components/address-dialog';
 import { StatusBanners } from '@/components/banners';
 import { CancelDialog } from '@/components/cancel-dialog';
@@ -12,17 +13,22 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DonationDialog } from '@/components/donation-dialog';
 import { DonationList } from '@/components/donation-list';
 import { DonorEditDialog } from '@/components/donor-dialog';
+import { Field } from '@/components/field';
+import { IssueDialog, type IssueTarget } from '@/components/issue-dialog';
+import { LockNote, useIssueLock } from '@/components/issue-lock';
 import { Message } from '@/components/message';
 import { PageHeader } from '@/components/page';
+import { ReceiptList, useReceiptDialogs } from '@/components/receipt-list';
 import { ChangeError, Empty, ErrorView, Loading, NotFoundPage, statusOf } from '@/components/states';
 import { api } from '@/lib/api';
 import { donorName, placeOf } from '@/lib/donors';
 import { formatDay } from '@/lib/format';
 import { useNamedDonors } from '@/lib/named-donors';
+import { openYears } from '@/lib/receipts';
 import { usePermissions } from '@/lib/rights';
 import type { Donation, Donor } from '@/types';
 
-/** One donor: head, the donations of every year and, by right, the steps. */
+/** One donor: head, the donations of every year, its receipts and, by right, the steps. */
 export function DonorPage() {
   const [params] = useSearchParams();
   const id = params.get('id') ?? '';
@@ -47,9 +53,18 @@ function DonorView({ donor }: { donor: Donor }) {
   const [entering, setEntering] = useState(false);
   const [cancelling, setCancelling] = useState<Donation | null>(null);
   const remove = useChange(() => api.deleteDonor(donor.id), [keys.donors]);
+  const receipts = useReceipts(null, donor.id);
+  const [issuing, setIssuing] = useState<IssueTarget | null>(null);
+  const [collectiveYear, setCollectiveYear] = useState('');
+  const lock = useIssueLock();
+  const lockId = useId();
+  const receiptDialogs = useReceiptDialogs(byId, setMessage);
   const name = donorName(donor, members.byId, t);
   const external = donor.kind === 'external';
   const place = placeOf(donor);
+  const years = openYears(donations.data ?? []);
+  const year = years.includes(Number(collectiveYear)) ? collectiveYear : String(years[0] ?? '');
+  const mayIssue = may.confirm && !donor.blocked;
 
   return (
     <section className="flex flex-col gap-4">
@@ -112,7 +127,83 @@ function DonorView({ donor }: { donor: Donor }) {
       ) : donations.data.length === 0 ? (
         <Empty title={t('donor.noDonations')} />
       ) : (
-        <DonationList donations={donations.data} donors={byId} showDonor={false} onCancel={may.manage ? setCancelling : undefined} />
+        <DonationList
+          donations={donations.data}
+          donors={byId}
+          showDonor={false}
+          onCancel={may.manage ? setCancelling : undefined}
+          onIssue={mayIssue ? (d) => setIssuing({ kind: 'single', donation: d, donor, name }) : undefined}
+          issueLockId={lock ? lockId : undefined}
+        />
+      )}
+      <h2 className="text-title-large">{t('donor.receipts')}</h2>
+      {mayIssue && lock && <LockNote id={lockId} lock={lock} />}
+      {mayIssue && donations.isSuccess && (
+        <section aria-labelledby={`${lockId}-collective`} className="flex flex-col gap-2">
+          <h3 id={`${lockId}-collective`} className="text-title-medium">
+            {t('donor.collective')}
+          </h3>
+          {years.length === 0 ? (
+            <p className="text-body-medium text-on-surface-variant">{t('donor.collectiveNone')}</p>
+          ) : (
+            <div className="flex flex-wrap items-end gap-3">
+              <Field label={t('donor.collectiveYear')} className="w-40">
+                <Select value={year} onChange={(e) => setCollectiveYear(e.target.value)}>
+                  {years.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Button
+                variant="outline"
+                disabled={lock !== null}
+                aria-describedby={lock ? lockId : undefined}
+                onClick={() => setIssuing({ kind: 'collective', donor, name, year: Number(year) })}
+              >
+                {t('donor.collectiveIssue')}
+              </Button>
+            </div>
+          )}
+        </section>
+      )}
+      {receipts.isPending ? (
+        <Loading />
+      ) : receipts.isError ? (
+        <ErrorView error={receipts.error} retry={() => void receipts.refetch()} />
+      ) : receipts.data.length === 0 ? (
+        <Empty title={t('donor.noReceipts')} />
+      ) : (
+        <ReceiptList
+          receipts={receipts.data}
+          donors={byId}
+          showDonor={false}
+          actions={
+            may.confirm
+              ? {
+                  onPrint: (r) => receiptDialogs.open.print([r]),
+                  onRevoke: receiptDialogs.open.revoke,
+                  onReplace: receiptDialogs.open.replace,
+                  issueLockId: lock ? lockId : undefined,
+                  revokeLockId: lock === 'restore' ? lockId : undefined,
+                }
+              : undefined
+          }
+        />
+      )}
+      {may.confirm && (
+        <>
+          {receiptDialogs.dialogs}
+          <IssueDialog
+            target={issuing}
+            onClose={() => setIssuing(null)}
+            onDone={(m) => {
+              setIssuing(null);
+              setMessage(m);
+            }}
+          />
+        </>
       )}
       {may.confirm && external && <AddressDialog donorId={donor.id} open={address} onClose={() => setAddress(false)} />}
       {may.manage && (
