@@ -5,3 +5,4 @@
 # manifests and runs their tests. One module ID per line; "#" starts a
 # comment (packaging/pins_test.go checks the file).
 spenden
+finanzen
