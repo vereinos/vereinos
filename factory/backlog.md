@@ -308,6 +308,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Finanzen F1a Modul-Gerüst – 965da8f0 – neues Modul finanzen 2026.11.1 (unreleased), Modul-Migration 0001 (settings, years, accounts, openings, audit_log 10 J.), Zugang (Rechte finanzen.*, nur core.roles.read), Deployment (Image, packaging/unreleased-modules), R1 freigegeben 2026-11-25
 - [ ] Spenden S4a Oberfläche – 25485549 – Zugang (GET /api/me, webui mit CSP, Rechte nur ausgeblendet), Nutzerdaten (Anschrift nur im Dialogzustand, Mutation-Cache gcTime 0), Deployment (Dockerfile mit Web-Stufe, scripts/browsercheck spenden mit Datenschlüssel, Lockfile neuer Importer), spenden 2026.11.6; VM: Spender/Spende/Import/Einstellungen durchspielen
 - [ ] Finanzen F1a-ii Kategorien/Kostenstellen – 750400b1 – Modul-Migration 0002 (categories, cost_centers, Trigger), Zugang (core.departments.read, nur IDs), R5 freigegeben 2026-11-25, finanzen 2026.11.2
+- [ ] Spenden S4b-i Oberfläche Bestätigungen – d59d65bb – Zugang (Shell-CSP um Style-Hashes der Druckseiten, GET /api/receipts mit replaces_id/replaced_by, covered an Zuwendungen), Deployment (browsercheck spenden mit Restore-Markierung, vite server.fs.allow), spenden 2026.11.7; VM: Bestätigung ausstellen/drucken/widerrufen/ersetzen
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -879,7 +880,8 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [ ] Spenden S3: Sachspende aus Privatvermögen (Wertermittlung, Besitz < 1 Jahr, Hinweis Zeit/Nutzung, Betriebsvermögen nur Hinweis), Bestätigung nach Sachmuster – nach S2a; Mensch-Prüfpunkt R7 (≤ 12 AK)
 - [x] Spenden S4a: Oberfläche web/spenden – Spender, Zuwendungen, Import, Bescheide; Browserprüfung – nach S1c (≤ 12 AK) (job spenden-s4a-oberflaeche-cb05)
 - [ ] Kleinkram S4a (niedrig): Importfehlertexte kürzen (README zuerst); „Kern“ → „Server“ im Backup-Häkchen; Hinweis „Beispielwerte ersetzen“ neben dem Vorlagen-Download; Go-Test für vorlage-spenden.csv; Einrückung in import.tsx/donors.tsx/donor-dialog.tsx; Wettlauftest robuster
-- [~] Spenden S4b: Oberfläche Bestätigungen (Einzeln, Sammellauf, Widerruf, Restore-Bestätigung), Sachspenden, Auswertungen, Einrichtungs-Assistent – nach S4a, S2b, S3, V2 (≤ 12 AK) (job spenden-s4b-bestaetigungen-ui-5b73)
+- [x] Spenden S4b: Oberfläche Bestätigungen (Einzeln, Sammellauf, Widerruf, Restore-Bestätigung), Sachspenden, Auswertungen, Einrichtungs-Assistent – nach S4a, S2b, S3, V2 (≤ 12 AK) (job spenden-s4b-bestaetigungen-ui-5b73)
+- [ ] Kleinkram S4b-i (niedrig): „Kern“, „Kern-Backup“, core.key in error.code.key_*, banner.key.*, setupText und Backup-Karte (README und Oberfläche gemeinsam, mit S4b-ii); Restore-Felder nicht mit Mindestwert vorbelegen; openPrintout als gemeinsames Paket statt Kopie
 - [ ] Spenden S4b-ii: Oberfläche Massenlauf mit Nachtragsliste, vereinfachter Nachweis, Nummernliste, Einrichtungs-Assistent (vos-setup.v1, Backend GET /vos/setup, /api/setup, provides.setup); danach spenden aus packaging/unreleased-modules entfernen (Release-Notes) – nach S4b-i (≤ 12 AK)
 - [ ] Spenden S5: Mail „Bestätigung liegt bereit“ über core.mail.send an Mitglieder (Text, kein Anhang), nur mit Abholweg „Meine Spenden“ – nach S4b, K5 (≤ 12 AK)
 - [ ] SDK X1b: sdk/vossepa (IBAN-Prüfung, Transliteration, Betragsformat, Bankarbeitstage) aus beitraege, Golden-Files unverändert – nach X1a (≤ 12 AK)

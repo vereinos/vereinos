@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"codeberg.org/oerm/vereinos/modules/spenden/internal/printout"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/webui"
 )
 
@@ -32,6 +33,18 @@ func TestMe(t *testing.T) {
 	}
 }
 
+// TestUICSP: the shell allows both styles of the receipts by the same
+// hashes as the pages themselves, and nothing inline besides.
+func TestUICSP(t *testing.T) {
+	csp := uiCSP("https://verein.example/")
+	if !strings.Contains(csp, "; style-src 'self' "+strings.Join(printout.StyleSources, " ")+";") || strings.Contains(csp, "unsafe") {
+		t.Fatalf("CSP %q", csp)
+	}
+	if !strings.HasSuffix(printout.CSP, "style-src "+strings.Join(printout.StyleSources, " ")) || len(printout.StyleSources) != 2 {
+		t.Fatalf("printout.CSP %q does not use StyleSources %q", printout.CSP, printout.StyleSources)
+	}
+}
+
 // TestUIShell: with a build the module serves the shell with its CSP on
 // / and the app routes, never on the paths of the server; without one
 // 404 ui_not_built.
@@ -41,7 +54,7 @@ func TestUIShell(t *testing.T) {
 		"assets/a.js": {Data: []byte(`1`)},
 	}
 	h := New(Config{ModuleID: moduleID, CorePublicURL: "https://verein.example/", UI: webui.New(files, webui.CSP(origin("https://verein.example/")))})
-	for _, target := range []string{"/", "/donors", "/donor?id=d-1", "/import", "/settings"} {
+	for _, target := range []string{"/", "/donors", "/donor?id=d-1", "/import", "/receipts", "/settings"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", target, nil))
 		csp := w.Header().Get("Content-Security-Policy")

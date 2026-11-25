@@ -29,3 +29,17 @@ export function fill(server: FakeServer) {
   server.addDonation({ id: 'don-1', donor_id: 'donor-anna', received_on: '2026-02-01', amount_cents: 5000, member_obligation: false });
   server.addDonation({ id: 'don-2', donor_id: 'donor-erika', received_on: '2026-03-15', amount_cents: 12000, method: 'CASH', earmark: 'Jugendarbeit' });
 }
+
+/**
+ * Adds receipts to fill: Erika's donation of 01.05.2026 (30,00 €) is in
+ * 2026-0001 (valid); 2026-0002 of Anna (20,00 € of 01.06.2026) is revoked,
+ * not replaced, its donation open again.
+ */
+export function fillReceipts(server: FakeServer) {
+  server.addDonation({ id: 'don-3', donor_id: 'donor-erika', received_on: '2026-05-01', amount_cents: 3000 });
+  server.addDonation({ id: 'don-4', donor_id: 'donor-anna', received_on: '2026-06-01', amount_cents: 2000, member_obligation: false });
+  server.addReceipt({ id: 'rec-1', number: '2026-0001', donor_id: 'donor-erika', total_cents: 3000, issued_on: '2026-05-02' }, ['don-3']);
+  server.addReceipt({ id: 'rec-2', number: '2026-0002', donor_id: 'donor-anna', total_cents: 2000, issued_on: '2026-06-02', state: 'REVOKED', address_source: 'MANUAL' }, ['don-4']);
+  server.printed.add('rec-1');
+  server.settings.next_numbers = { '2026': 3 };
+}

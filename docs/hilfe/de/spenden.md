@@ -1,6 +1,6 @@
 # Spenden
 
-Mit dem Modul Spenden erfasst die Kasse Geldspenden an den Verein, damit es später Zuwendungsbestätigungen gibt: Vereinsdaten und Bescheid des Finanzamts, Spender, Zuwendungen mit den Pflichtfragen und den Import alter Bestände. Ansehen darf, wer das Recht **Spenden, Bescheide und Auswertungen ansehen** hat; Spender und Zuwendungen erfassen und importieren nur mit **Spender und Zuwendungen erfassen**, Vereinsdaten und Bescheide nur mit **Spenden einrichten**. Die volle Anschrift externer Spender sieht nur, wer **Zuwendungsbestätigungen ausstellen** darf. Bestätigungen selbst kommen mit dem nächsten Ausbau. Die Spenden brauchen Netz.
+Mit dem Modul Spenden erfasst die Kasse Geldspenden an den Verein, damit es später Zuwendungsbestätigungen gibt: Vereinsdaten und Bescheid des Finanzamts, Spender, Zuwendungen mit den Pflichtfragen und den Import alter Bestände. Ansehen darf, wer das Recht **Spenden, Bescheide und Auswertungen ansehen** hat; Spender und Zuwendungen erfassen und importieren nur mit **Spender und Zuwendungen erfassen**, Vereinsdaten und Bescheide nur mit **Spenden einrichten**. Die volle Anschrift externer Spender sieht nur, wer **Zuwendungsbestätigungen ausstellen** darf. Bestätigungen ausstellen, drucken und widerrufen: [Zuwendungsbestätigungen](/hilfe/spenden-bestaetigungen). Die Spenden brauchen Netz.
 
 ## Einstellungen {#einstellungen}
 
@@ -8,7 +8,7 @@ Unter **Einstellungen** stehen die **Vereinsdaten**, wie sie auf den Bestätigun
 
 Darunter steht das Häkchen **Die Sicherung des Kerns (samt Schlüsseldatei) ist eingerichtet**. Gemeint ist die Sicherung des Servers mit der Schlüsseldatei `core.key` des Kerns. Setz das Häkchen erst, wenn die Administration bestätigt, dass diese Sicherung läuft: Ohne `core.key` lassen sich die Doppel der Bestätigungen nicht mehr lesen. Das Häkchen lässt sich nicht zurücknehmen; danach zeigt die Seite das Datum der Bestätigung.
 
-Ist etwas davon offen, führt die Seite **Zuwendungen** bei leerer Liste zu den Einstellungen. Erfassen geht trotzdem. Ist der Datenschlüssel des Kerns nicht in Ordnung, sagt das ein Hinweis oben: Externe Spender lassen sich dann nicht anlegen, ändern oder mit Anschrift anzeigen. Wurden die Daten aus einem Backup zurückgespielt, steht ein Hinweis da; die Nummern der Bestätigungen bestätigst du mit dem nächsten Ausbau.
+Ist etwas davon offen, führt die Seite **Zuwendungen** bei leerer Liste zu den Einstellungen. Erfassen geht trotzdem. Ist der Datenschlüssel des Kerns nicht in Ordnung, sagt das ein Hinweis oben: Externe Spender lassen sich dann nicht anlegen, ändern oder mit Anschrift anzeigen. Wurden die Daten aus einem Backup zurückgespielt, steht ein Hinweis da; wie du die Nummern bestätigst, steht unter [Nach einer Wiederherstellung](/hilfe/spenden-bestaetigungen#wiederherstellung).
 
 ## Frage zum Mitgliedsbeitrag {#mitgliedsbeitrag}
 

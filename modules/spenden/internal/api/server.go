@@ -17,6 +17,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/coredir"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
+	"codeberg.org/oerm/vereinos/modules/spenden/internal/printout"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/session"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/webui"
@@ -146,7 +147,7 @@ func New(cfg Config) http.Handler {
 		s.log = slog.New(slog.DiscardHandler)
 	}
 	if s.UI == nil {
-		s.UI = webui.Handler(webui.CSP(origin(s.CorePublicURL)))
+		s.UI = webui.Handler(uiCSP(s.CorePublicURL))
 	}
 	mux := http.NewServeMux()
 	// The shell, its assets and the app routes; the paths of the server
@@ -227,6 +228,12 @@ func (s *server) routes() []route {
 		{"POST /api/simple-proofs/{id}/print", RightConfirm, s.reprintProof, 0},
 		{"GET /api/simple-proofs", RightRead, s.listProofs, 0},
 	}
+}
+
+// uiCSP is the policy of the shell with the styles of the receipts,
+// which the UI opens as blob: URL (they keep the policy of the shell).
+func uiCSP(corePublicURL string) string {
+	return webui.CSP(origin(corePublicURL), printout.StyleSources...)
 }
 
 // origin is scheme://host of a URL, or "" when there is none.

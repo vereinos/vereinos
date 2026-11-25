@@ -164,13 +164,14 @@ describe('notices', () => {
 });
 
 describe('banners of the data key and the restore', () => {
-  it('say that externals are locked, and that the restore comes with S4b', async () => {
+  it('say that externals are locked, and that the numbers wait after a restore', async () => {
     const server = new FakeServer();
     fill(server);
     server.settings.key_state = 'key_changed';
     server.settings.restore_pending = true;
+    server.settings.restored_at = '2026-11-20T10:00:00Z';
     const app = await renderApp({ path: '/donors' });
     await until(() => app.text().includes(de('banner.key.key_changed')));
-    expect(app.text()).toContain(de('banner.restorePending'));
+    expect(app.text()).toContain(de('restore.title'));
   });
 });

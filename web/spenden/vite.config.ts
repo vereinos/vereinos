@@ -79,6 +79,10 @@ export default defineConfig({
   server: {
     port: 5177,
     proxy: { '/api': spenden, '/login': spenden, '/callback': spenden, '/logout': spenden },
+    // The workspace (the default) and the folder of the module (open source
+    // anyway) for its README, whose tables of codes the tests compare with
+    // the texts (i18n.test.tsx); a single file is not enough for "?raw".
+    fs: { allow: ['..', fileURLToPath(new URL('../../modules/spenden', import.meta.url))] },
   },
   build: {
     outDir,

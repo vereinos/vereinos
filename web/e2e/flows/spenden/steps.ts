@@ -1,6 +1,6 @@
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, type Vos } from '../../src/check.ts';
-import { VIEWS } from '../../src/core.ts';
+import { VIEWS, withLock } from '../../src/core.ts';
 import { texts } from '../../src/i18n.ts';
 
 /** Texts of the surface and of the top bar. */
@@ -46,7 +46,7 @@ export function menu(page: Page): Locator {
   return page.getByRole('navigation', { name: t('app.name') });
 }
 
-/** Opens an entry of the module menu (four entries: all in the bar). */
+/** Opens an entry of the module menu (five entries: all in the bar). */
 export async function openMenuEntry(page: Page, key: string): Promise<void> {
   const entry = menu(page).getByRole('link', { name: t(key), exact: true });
   await entry.click();
@@ -62,11 +62,11 @@ export async function signIn(page: Page, vos: Vos): Promise<void> {
   await vos.check('Angemeldet, Zuwendungen mit Leiste');
 }
 
-/** The help link of the page points at its section of /hilfe/spenden. */
-export async function expectHelp(scope: Page | Locator, section: string, name = t('help.link')): Promise<void> {
-  const help = scope.getByRole('link', { name, exact: true });
-  await expect(help).toHaveAttribute('href', new RegExp(`/hilfe/spenden#${section}$`));
-  await expect(help).toHaveAttribute('target', '_blank');
+/** The help link of the page points at its section of /hilfe/<help> (spenden by default). */
+export async function expectHelp(scope: Page | Locator, section: string, name = t('help.link'), help = 'spenden'): Promise<void> {
+  const link = scope.getByRole('link', { name, exact: true });
+  await expect(link).toHaveAttribute('href', new RegExp(`/hilfe/${help}#${section}$`));
+  await expect(link).toHaveAttribute('target', '_blank');
 }
 
 /** Picks member in the dialog "Spender anlegen". */
@@ -84,4 +84,93 @@ export function status(page: Page, text: string): Locator {
 /** Answers a question of R11 with yes or no. */
 export async function answer(scope: Locator, question: string, yes: boolean): Promise<void> {
   await scope.getByRole('group', { name: question }).getByRole('radio', { name: t(yes ? 'answer.yes' : 'answer.no'), exact: true }).check();
+}
+
+/**
+ * The restore marker of scripts/browsercheck locks receipts until the
+ * numbers are confirmed; the four projects of the flow bestaetigung take
+ * turns, so only the first finds it and confirms it in the dialog.
+ */
+export function restoreTurn<T>(fn: () => Promise<T>): Promise<T> {
+  return withLock('spenden-restore', fn);
+}
+
+/** Whether the restore still waits for its numbers (GET /api/settings). */
+export async function restorePending(page: Page): Promise<boolean> {
+  return page.evaluate(async () => ((await (await fetch('/api/settings')).json()) as { restore_pending: boolean }).restore_pending);
+}
+
+/**
+ * What receipts need, written from the page as the settings would (same
+ * origin, JSON), only where missing: the club data of the flow
+ * einrichtung, the backup box and a notice of the tax office. Throws with
+ * the status of a failed call.
+ */
+export async function ensureReceiptSetup(page: Page): Promise<void> {
+  const failed = await page.evaluate(async () => {
+    const json = { 'Content-Type': 'application/json' };
+    const settings = (await (await fetch('/api/settings')).json()) as { tax_number: string | null; fee_clause: boolean | null; backup_confirmed_at: string | null };
+    if (settings.tax_number === null || settings.fee_clause === null) {
+      const r = await fetch('/api/settings', {
+        method: 'PUT',
+        headers: json,
+        body: JSON.stringify({
+          club_name: 'TSV Musterstadt e. V.',
+          club_address: { street: 'Sportweg 1', postcode: '09111', city: 'Chemnitz' },
+          tax_office: 'Chemnitz-Süd',
+          tax_number: '215/123/45678',
+          signer_name: 'Kassenwartin Muster',
+          notify_role: null,
+          fee_clause: true,
+        }),
+      });
+      if (!r.ok) return `settings ${r.status}`;
+    }
+    if (settings.backup_confirmed_at === null) {
+      const r = await fetch('/api/settings/backup-confirmed', { method: 'POST', headers: json, body: JSON.stringify({ confirm: true }) });
+      if (!r.ok) return `backup ${r.status}`;
+    }
+    const status = (await (await fetch('/api/exemptions/status')).json()) as { state: string };
+    if (status.state === 'missing' || status.state === 'expired') {
+      const year = new Date().getFullYear();
+      const r = await fetch('/api/exemptions', {
+        method: 'POST',
+        headers: json,
+        body: JSON.stringify({ kind: 'FREISTELLUNG', office: 'Chemnitz-Süd', issued_on: `${year - 1}-03-01`, period_to: year - 3, purposes: ['des Sports'] }),
+      });
+      if (!r.ok) return `exemption ${r.status}`;
+    }
+    return '';
+  });
+  if (failed) throw new Error(`setup of the receipts failed: ${failed}`);
+}
+
+/**
+ * A donor for member m with donations (day, cents), entered through the
+ * API as the dialogs would; returns the ID of the donor.
+ */
+export async function giveAs(page: Page, m: RegisterMember, donations: [string, number][]): Promise<string> {
+  const out = await page.evaluate(
+    async ({ number, donations }) => {
+      const json = { 'Content-Type': 'application/json' };
+      const members = (await (await fetch('/api/members')).json()) as { member: string; member_number: string | null }[];
+      const member = members.find((x) => x.member_number === number)?.member;
+      if (!member) return { error: 'member not in the register' };
+      const d = await fetch('/api/donors', { method: 'POST', headers: json, body: JSON.stringify({ member }) });
+      if (!d.ok) return { error: `donor ${d.status}` };
+      const donor = ((await d.json()) as { id: string }).id;
+      for (const [day, cents] of donations) {
+        const r = await fetch('/api/donations', {
+          method: 'POST',
+          headers: json,
+          body: JSON.stringify({ donor_id: donor, received_on: day, amount_cents: cents, method: 'TRANSFER', earmark: null, consideration: false, member_obligation: false }),
+        });
+        if (!r.ok) return { error: `donation ${r.status}` };
+      }
+      return { donor };
+    },
+    { number: m.number, donations },
+  );
+  if ('error' in out) throw new Error(`giveAs: ${out.error}`);
+  return out.donor!;
 }

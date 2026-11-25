@@ -114,9 +114,15 @@ func TestCSP(t *testing.T) {
 			"default-src 'self'; script-src 'self' http://localhost:8399; connect-src 'self' http://localhost:8399; img-src 'self'; frame-ancestors 'none'"},
 		{"no core", "",
 			"default-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'"},
+		{"styles", "https://verein.example",
+			"default-src 'self'; script-src 'self' https://verein.example; connect-src 'self' https://verein.example; style-src 'self' 'sha256-a' 'sha256-b'; img-src 'self'; frame-ancestors 'none'"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			csp := CSP(tc.core)
+			var styles []string
+			if tc.name == "styles" {
+				styles = []string{"'sha256-a'", "'sha256-b'"}
+			}
+			csp := CSP(tc.core, styles...)
 			if csp != tc.want {
 				t.Fatalf("CSP = %q\nwant  %q", csp, tc.want)
 			}

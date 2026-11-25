@@ -9,7 +9,8 @@
     "settings": "Settings",
     "skip": "Skip to content",
     "breadcrumbs": "Breadcrumbs",
-    "toDonations": "To the donations"
+    "toDonations": "To the donations",
+    "receipts": "Receipts"
   },
   "session": {
     "redirecting": "Taking you to sign-in …",
@@ -82,7 +83,6 @@
       "key_unavailable": "The data key of the core is missing – receipts are locked. Please ask the administrators. Until then external donors cannot be entered, changed or shown with their address.",
       "key_changed": "The data key of the core has changed – receipts are locked. Please restore the old core.key. Until then external donors cannot be entered, changed or shown with their address."
     },
-    "restorePending": "The data were restored from a backup. The numbers of the receipts are confirmed with the next stage of the surface; entering goes on.",
     "exemption": {
       "missing": "No notice of the tax office entered yet – without one there are no donation receipts.",
       "expiring": "The notice of the tax office expires: receipts are possible only until {{date}}. Please enter a new one in time.",
@@ -120,7 +120,9 @@
       "notice": {
         "sponsoring": "Sponsoring – no receipt",
         "member_obligation": "Obligatory payment – no receipt"
-      }
+      },
+      "receipted": "Receipted no. {{number}}",
+      "proven": "simplified proof"
     },
     "source": {
       "MANUAL": "by hand",
@@ -134,7 +136,9 @@
     "cancelReasonMissing": "Please choose a reason.",
     "cancelSubmit": "Cancel donation",
     "cancelled": "Donation cancelled. For a correction, enter it anew now.",
-    "setupOpen": "The setup is still incomplete; without it there will be no receipts later."
+    "setupOpen": "The setup is still incomplete; without it there will be no receipts later.",
+    "issue": "Issue receipt",
+    "issueLabel": "Issue receipt for the donation of {{date}} for {{amount}}"
   },
   "donation": {
     "title": "Enter donation",
@@ -226,7 +230,13 @@
     "blockedText": "The member was erased in the club; nothing new is entered for this donor.",
     "deleteTitle": "Delete donor",
     "deleteText": "Delete {{name}}? This works only without donations.",
-    "deleted": "Donor deleted."
+    "deleted": "Donor deleted.",
+    "receipts": "Receipts",
+    "collective": "Collective receipt",
+    "collectiveNone": "No open receiptable donations.",
+    "collectiveYear": "Year",
+    "collectiveIssue": "Issue collective receipt",
+    "noReceipts": "No receipts yet."
   },
   "settings": {
     "title": "Settings",
@@ -441,7 +451,150 @@
       "already_imported": "This file has been taken already (import {{id}} on {{at}}).",
       "import_invalid": "The file has errors in rows – nothing was taken.",
       "invalid_file": "The file cannot be taken: {{reason}}",
-      "invalid_file_line": "The file cannot be taken: {{reason}} (row {{line}})"
+      "invalid_file_line": "The file cannot be taken: {{reason}} (row {{line}})",
+      "unconfirmed_issue": "Please confirm and tick the notice on liability.",
+      "not_found_receipt": "Receipt not found.",
+      "restore_unconfirmed": "The data were restored from a backup. Please first enter the highest numbers on paper for each year.",
+      "backup_unconfirmed": "Please first confirm that a backup of the core with core.key is set up.",
+      "settings_incomplete": "Club data incomplete: fill in name, address, tax office, tax number and the question on membership fees.",
+      "exemption_expired": "No valid notice – no receipts until a new one is entered.",
+      "exemption_incomplete": "The notice lacks the last assessment period (the last year for which the tax office checked the club).",
+      "not_receiptable": "This donation gets no receipt (cancelled, something in return or an obligatory payment).",
+      "address_missing": "Address missing – please enter it.",
+      "restore_not_pending": "This restore is confirmed already.",
+      "nothing_to_receipt": "There is nothing left to receipt for this donor in that year.",
+      "replace_invalid": "Only a revoked receipt of the same donor can be replaced.",
+      "already_replaced": "This receipt has been replaced already.",
+      "already_revoked": "This receipt is revoked already.",
+      "revoked": "A revoked receipt is not printed any more.",
+      "method_not_allowed": "The simplified proof is only for transfers, direct debits and cash paid in at a bank.",
+      "too_many_donations": "The receipt would be too long (several hundred donations) – please split it into several receipts.",
+      "over_limit": "The simplified proof is only for up to 300 € per donation.",
+      "copy_mismatch": "The copy does not match its check value – please ask the administrators."
+    },
+    "popupBlocked": "The browser blocked the new window. Please allow pop-ups for this page and try again – nothing was issued or printed."
+  },
+  "lock": {
+    "restore": "Issuing and revoking are locked until the numbers are confirmed after the restore (notice above). Printing works.",
+    "key_unavailable": "Issuing is locked: the key of this VereinOS installation is missing; without it receipts cannot be filed safely. Please ask the administrators.",
+    "key_changed": "Issuing is locked: the key of this VereinOS installation has changed, for instance after a move without the key file. Please ask the administrators; they need to bring back the old key file.",
+    "setup": "Issuing is locked until the setup is complete: club data, the question on membership fees, the confirmation that the server including its key file is backed up regularly, and a valid notice of the tax office on the club's charitable status.",
+    "exemption_expired": "Issuing is locked: the notice of the tax office on the club's charitable status has expired. No receipts until a new one is entered."
+  },
+  "restore": {
+    "title": "Data restored from a backup",
+    "text": "The data were restored from a backup on {{at}}. Numbers issued since may only exist on paper. Until the highest numbers per year are confirmed, no receipts can be issued or revoked; entering and printing go on.",
+    "unreadable": "The data were restored from a backup; the time cannot be read. Please ask the administrators.",
+    "confirm": "Confirm numbers",
+    "askConfirm": "Please ask someone with the right “Issue donation receipts” to confirm the numbers.",
+    "help": "What does this mean?",
+    "done": "Numbers confirmed – receipts work again.",
+    "dialogTitle": "Numbers after the restore",
+    "dialogText": "Look up the highest number per year in the papers and enter it (0 if there is none in that year). New receipts then get the next number.",
+    "highest": "Highest number on paper per year",
+    "field": "Highest number on paper {{year}}",
+    "fieldHint": "Only the serial number (7 of 2026-0007), at least {{least}}.",
+    "fieldInvalid": "Please enter a whole number from {{least}} – the stored receipts are that far already.",
+    "send": "Confirm"
+  },
+  "hint": {
+    "address_ignored": "The club already has the address on file; the one you entered was not used.",
+    "reclaim_original": "Please ask the donor to return the original of the revoked receipt."
+  },
+  "issue": {
+    "titleSingle": "Issue receipt",
+    "titleCollective": "Issue collective receipt",
+    "titleReplace": "Issue replacement for no. {{number}}",
+    "single": "Donation of {{date}} for {{amount}}",
+    "collective": "All open donations of {{year}}",
+    "stepChoose": "What should the new receipt cover?",
+    "stepPreview": "Step 1 of 2: check the preview",
+    "stepIssue": "Step 2 of 2: issue",
+    "next": "Next",
+    "submit": "Issue",
+    "preview": "Open preview",
+    "previewAgain": "Preview again",
+    "donor": "Donor",
+    "what": "Covers",
+    "address": {
+      "label": "Address by hand",
+      "title": "Address for the receipt",
+      "hint": "The club does not know the address of this member. It is used for this receipt only and not stored with the donor; cancelling discards it.",
+      "required": "Please enter street, postcode and city.",
+      "change": "Change address"
+    },
+    "nothingOpen": "No donation of this donor is open. A replacement can be issued once a donation is free again.",
+    "mode": "Kind of receipt",
+    "mode_single": "Single receipt for one donation",
+    "mode_collective": "Collective receipt for a year",
+    "donation": "Donation",
+    "year": "Year",
+    "choiceMissing": "Please choose.",
+    "previewText": "The preview opens in a new window, without a number. Check name, address, amount and date; then continue here.",
+    "issueText": "Issuing gives the number; the receipt opens in a new window to print and can afterwards only be revoked.",
+    "liability": "Anyone who intentionally or through gross negligence issues an incorrect receipt or uses donations for other purposes is liable for the tax lost (§ 10b(4) EStG, a flat 30 % of the donation).",
+    "checked": "I have checked the preview.",
+    "boxMissing": "Please tick.",
+    "externalAddress": "For external donors the address comes from the donor's data: please enter it at the donor under “Change”.",
+    "done": "Receipt no. {{number}} issued.",
+    "liabilityPlain": "Please check name, address, amount and date carefully: the club is liable for a wrong receipt and, if in doubt, so is the person who issues it. In legal terms:"
+  },
+  "print": {
+    "title_one": "Print receipt",
+    "title_other": "Print {{count}} receipts",
+    "text": "No. {{numbers}}. Receipts printed before appear as “Zweitschrift” (duplicate): a copy marked as such, as the donor has the original already.",
+    "confirm": "Print",
+    "done_one": "The receipt is open to print in the new window.",
+    "done_other": "{{count}} receipts are open to print in the new window."
+  },
+  "revoke": {
+    "title": "Revoke no. {{number}}",
+    "submit": "Revoke",
+    "text": "The receipt becomes invalid; its number stays. The donations can then be receipted again, for instance with “Issue replacement”.",
+    "reason": "Reason for the revocation",
+    "reasonHint": "{{count}} of {{max}} characters. Only for your records, for instance the audit; it does not appear on the receipt.",
+    "reasonInvalid": "Please give a reason of 1 to {{max}} characters.",
+    "box": "Receipt no. {{number}} becomes invalid; I will ask the donor to return the original.",
+    "done": "Receipt no. {{number}} revoked."
+  },
+  "receiptState": {
+    "ISSUED": "valid",
+    "REVOKED": "revoked",
+    "REPLACED": "revoked and replaced"
+  },
+  "receiptKind": {
+    "SINGLE_MONEY": "Single receipt",
+    "COLLECTIVE": "Collective receipt",
+    "SINGLE_IN_KIND": "Donation in kind"
+  },
+  "addressSource": {
+    "MANUAL": "Address by hand",
+    "DONOR": "Address from the donor's data",
+    "CORE": "Address from the member register"
+  },
+  "receipts": {
+    "title": "Receipts",
+    "empty": "No receipts in {{year}}.",
+    "emptyConfirm": "You issue receipts at the donations or at the donor.",
+    "picked": "{{count}} of at most {{max}} chosen to print",
+    "printPicked": "Print selection",
+    "pick": "Choose no. {{number}} to print",
+    "print": "Print",
+    "printLabel": "Print: no. {{number}}",
+    "revoke": "Revoke",
+    "revokeLabel": "Revoke: no. {{number}}",
+    "replace": "Issue replacement",
+    "replaceLabel": "Issue replacement for no. {{number}}",
+    "col": {
+      "pick": "Selection",
+      "number": "Number",
+      "kind": "Kind",
+      "donor": "Donor",
+      "day": "Issued",
+      "amount": "Amount",
+      "state": "State",
+      "source": "Address",
+      "actions": "Actions"
     }
   }
 }

@@ -102,6 +102,23 @@ type Donation struct {
 	ImportID         *string `json:"import_id"`
 	CreatedAt        string  `json:"created_at"`
 	RetainUntil      string  `json:"retain_until"`
+	// Covered names the valid receipt or the simplified proof the
+	// donation is in; nil if there is neither.
+	Covered *Coverage `json:"covered"`
+}
+
+// Coverage kinds.
+const (
+	CoveredReceipt = "receipt"
+	CoveredProof   = "proof"
+)
+
+// Coverage is what covers a donation: a valid receipt (Number set) or a
+// simplified proof.
+type Coverage struct {
+	Kind   string `json:"kind"`
+	ID     string `json:"id"`
+	Number string `json:"number,omitempty"`
 }
 
 // finish sets Receiptable and Notice.
@@ -122,12 +139,25 @@ func (d *Donation) finish() {
 }
 
 const donationColumns = `id, donor_id, kind, received_on, amount_cents, method, earmark, consideration, member_obligation,
-	cancels_id, cancel_reason, EXISTS (SELECT 1 FROM donations c WHERE c.cancels_id = donations.id), source, import_id, created_at, retain_until`
+	cancels_id, cancel_reason, EXISTS (SELECT 1 FROM donations c WHERE c.cancels_id = donations.id), source, import_id, created_at, retain_until,
+	(SELECT r.id FROM receipt_items i JOIN receipts r ON r.id = i.receipt_id
+		WHERE i.donation_id = donations.id AND i.active = 1 AND r.state = 'ISSUED'),
+	(SELECT r.number FROM receipt_items i JOIN receipts r ON r.id = i.receipt_id
+		WHERE i.donation_id = donations.id AND i.active = 1 AND r.state = 'ISSUED'),
+	(SELECT p.id FROM simple_proofs p WHERE p.donation_id = donations.id)`
 
 func scanDonation(sc interface{ Scan(...any) error }) (Donation, error) {
 	var d Donation
+	var receiptID, receiptNumber, proofID *string
 	err := sc.Scan(&d.ID, &d.DonorID, &d.Kind, &d.ReceivedOn, &d.AmountCents, &d.Method, &d.Earmark, &d.Consideration, &d.MemberObligation,
-		&d.CancelsID, &d.CancelReason, &d.Cancelled, &d.Source, &d.ImportID, &d.CreatedAt, &d.RetainUntil)
+		&d.CancelsID, &d.CancelReason, &d.Cancelled, &d.Source, &d.ImportID, &d.CreatedAt, &d.RetainUntil,
+		&receiptID, &receiptNumber, &proofID)
+	switch {
+	case receiptID != nil && receiptNumber != nil:
+		d.Covered = &Coverage{Kind: CoveredReceipt, ID: *receiptID, Number: *receiptNumber}
+	case proofID != nil:
+		d.Covered = &Coverage{Kind: CoveredProof, ID: *proofID}
+	}
 	d.finish()
 	return d, err
 }

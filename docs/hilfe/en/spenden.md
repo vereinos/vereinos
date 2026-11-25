@@ -1,6 +1,6 @@
 # Donations
 
-With the module Donations the treasurer records money donations to the club, so that there can be donation receipts later: club data and the notice of the tax office, donors, donations with the mandatory questions and the import of old records. Viewing needs the right **View donations, exemption notices and reports**; entering and importing donors and donations needs **Enter donors and donations**, club data and notices **Set up donations: club data and exemption notices**. The full address of external donors is shown only to those who may **Issue donation receipts**. Receipts themselves come with the next stage. Donations need a network.
+With the module Donations the treasurer records money donations to the club, so that there can be donation receipts later: club data and the notice of the tax office, donors, donations with the mandatory questions and the import of old records. Viewing needs the right **View donations, exemption notices and reports**; entering and importing donors and donations needs **Enter donors and donations**, club data and notices **Set up donations: club data and exemption notices**. The full address of external donors is shown only to those who may **Issue donation receipts**. Issuing, printing and revoking receipts: [Donation receipts](/hilfe/spenden-bestaetigungen). Donations need a network.
 
 ## Settings {#einstellungen}
 
@@ -8,7 +8,7 @@ Under **Settings** are the **club data** as they appear on the receipts: name an
 
 Below is the box **The backup of the core (with the key file) is set up**. It means the backup of the server with the key file `core.key` of the core. Tick it only once the administrators confirm that this backup runs: without `core.key` the copies of the receipts can no longer be read. The tick cannot be taken back; afterwards the page shows the date of the confirmation.
 
-While any of this is open, the page **Donations** leads to the settings when its list is empty. Entering works anyway. If the data key of the core is not in order, a note at the top says so: external donors then cannot be entered, changed or shown with their address. If the data were restored from a backup, a note says so; you confirm the numbers of the receipts with the next stage.
+While any of this is open, the page **Donations** leads to the settings when its list is empty. Entering works anyway. If the data key of the core is not in order, a note at the top says so: external donors then cannot be entered, changed or shown with their address. If the data were restored from a backup, a note says so; how to confirm the numbers is described under [After a restore](/hilfe/spenden-bestaetigungen#wiederherstellung).
 
 ## Question on membership fees {#mitgliedsbeitrag}
 
