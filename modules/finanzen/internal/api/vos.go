@@ -75,8 +75,8 @@ func (s *server) vosFail(w http.ResponseWriter, r *http.Request, err error) {
 type memberExport struct{}
 
 // export is GET /vos/export?subject=[&subject_kind=member]. An account
-// gets its *_by_sub references (no amounts, no names) and its rows of
-// audit_log. An unknown subject gets the same form, empty.
+// gets its *_by_sub references (no amounts, no names), the entries it
+// booked (id, doc_no) and its rows of audit_log. An unknown subject gets the same form, empty.
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)
 	if !ok {
@@ -100,7 +100,8 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 
 // erase is POST /vos/erase?subject=[&subject_kind=member]. An account is
 // cleared in every *_by_sub column, its sessions end, its rows of
-// audit_log stay (retained names audit_log). A member has nothing to
+// audit_log and its entries stay (retained names audit_log and entries;
+// both are records of the club, lit. c and f). A member has nothing to
 // erase. It is idempotent.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)
@@ -118,8 +119,16 @@ func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 			s.vosFail(w, r, err)
 			return
 		}
+		booked, err := s.Store.EntriesBookedBy(r.Context(), sub)
+		if err != nil {
+			s.vosFail(w, r, err)
+			return
+		}
 		if audit {
-			retained = []string{recordAuditLog}
+			retained = append(retained, recordAuditLog)
+		}
+		if booked {
+			retained = append(retained, recordEntries)
 		}
 		s.log.InfoContext(r.Context(), "erased", "subject_kind", kind, "rows", n, "audit_kept", audit)
 	} else {

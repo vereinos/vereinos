@@ -1,0 +1,87 @@
+# Verfahrensdokumentation Vereinskasse (Modul `finanzen`)
+
+Grundfassung nach den GoBD (BMF-Schreiben vom 28.11.2019, Rz. 151 ff.; Änderungen 2024/2025) für das Kassenbuch eines gemeinnützigen Vereins in VereinOS. Stand: **F1b-i** (Buchen über die API, Storno, Hash-Kette; noch ohne Oberfläche). Jeder weitere Job des Moduls ergänzt diese Datei und trägt sich im [Änderungsverzeichnis](#änderungsverzeichnis) ein.
+
+Der Verein passt die mit **[Verein]** markierten Stellen an seine Satzung und seine Abläufe an. Stellen mit **[Annahme]** sind fachliche Annahmen der Entwickler und nicht geprüft; ein Mensch hakt sie als Prüfpunkte R2, R4 und R14 im [Verarbeitungsverzeichnis](datenschutz/finanzen.md#prüfpunkte-r2-r4-r14) ab. Diese Datei ersetzt keine Steuerberatung.
+
+## 1. Zweck und Geltung
+
+Das Modul `finanzen` („Vereinskasse“) führt die ordnungsmäßigen Aufzeichnungen über Einnahmen und Ausgaben des Vereins nach § 63 Abs. 3 AO als Einnahmen-Überschuss-Rechnung, getrennt nach den vier Bereichen. **[Annahme]** Eine Buchführungspflicht nach § 141 AO besteht erst über dessen Grenzen; dann reicht das Modul nicht aus (Prüfpunkt R1).
+
+Die Dokumentation gilt für alle Geschäftsjahre, die im Modul eröffnet sind. Für Jahre, die aus einem anderen Kassenbuch importiert werden (ab F1c), bleibt das alte Kassenbuch die Grundaufzeichnung.
+
+Beschrieben werden: wer bucht (Abschnitt 2), wie gebucht wird (3, 4), wie die Aufzeichnungen gegen Änderung geschützt sind (5), wann zu buchen ist (6), wie lange aufbewahrt wird (7), wo die Belege liegen (8) und wie gesichert wird (9).
+
+## 2. System und Rollen
+
+**System:** VereinOS mit dem Modul `finanzen` (Version siehe `modules/finanzen/module.json`), betrieben vom Verein auf eigenem Server. Das Modul läuft als eigener Container ohne Internetzugang und speichert in einer SQLite-Datenbank (`finanzen.db`). Anmeldung und Rechte kommen vom Kern von VereinOS. Quelltext: [modules/finanzen](../modules/finanzen/README.md), Datenmodell: [Konzept, Abschnitt 4](konzept-finanzen.md#4-datenmodell-finanzen-sqlite).
+
+**Rollen und Rechte:**
+
+| Recht | Darf | Typische Rolle |
+| --- | --- | --- |
+| `finanzen.lesen` | Kassenbuch, Konten, Hash-Kette ansehen | Vorstand, Kassenprüfung |
+| `finanzen.buchen` | buchen und stornieren | Kassenwart |
+| `finanzen.einrichten` | Geschäftsjahre, Konten, Kategorien, Kostenstellen einrichten | Kassenwart |
+| `finanzen.abschliessen` | ab F4a: Jahr abschließen | Kassenwart |
+| `finanzen.pruefen` | ab F4b: Kasse prüfen, Prüfvermerk | Kassenprüfung |
+
+**[Verein]** Der Vorstand weist die Rollen in VereinOS zu und hält fest, wer Kassenwart und wer Kassenprüfer ist (Satzung, Wahlprotokoll). Jede Buchung trägt die pseudonyme Kennung des buchenden Kontos; das Prüfprotokoll (`audit_log`) hält fest, wer wann gebucht, storniert oder eingerichtet hat.
+
+## 3. Buchen und Belegnummern
+
+Gebucht wird je **Konto** (Girokonto `BANK`, Barkasse `CASH`) und **Geschäftsjahr** (Kalenderjahr). Arten:
+
+- **Einnahme** (`IN`) und **Ausgabe** (`OUT`) mit 1–20 **Positionen**. Jede Position hat Bereich, Kategorie, optional Kostenstelle und Betrag; der Betrag der Buchung ist die Summe der Positionen.
+- **Umbuchung** zwischen zwei eigenen Konten (Bareinzahlung, Wechselgeld): zwei Buchungen `TRANSFER_OUT` und `TRANSFER_IN` mit gemeinsamer Paar-Kennung, ohne Positionen und ohne Bereich; sie zählen nicht in der Überschussrechnung.
+- **Storno** (Abschnitt 5).
+
+Pflicht sind Konto, Tag (`booked_on`), Text (1–140 Zeichen) und bei Einnahmen und Ausgaben die Positionen. Der Tag darf nicht in der Zukunft liegen (heute nach Europe/Berlin) und muss in einem eröffneten, offenen Geschäftsjahr liegen. Konto, Kategorie und Kostenstelle müssen aktiv sein, die Kategorie muss zur Richtung passen.
+
+**Buchungstext:** so knapp wie möglich. Namen von Personen nur, wenn sie für die Nachvollziehbarkeit nötig sind; für Mitgliedsbeiträge und Spenden genügt die Belegnummer, Einzelheiten stehen in den Modulen Beiträge und Spenden.
+
+**Belegnummer:** Jede Buchung erhält beim Speichern die nächste Nummer ihres Kontos im Jahr, lückenlos ab 1, in derselben Transaktion vergeben: `<Kürzel>-<Jahr>-<Nummer>`, z. B. `K1-2026-0001`. Auch Storno und jede Hälfte einer Umbuchung erhalten eine eigene Nummer. Nummern werden nie wiederverwendet. **[Verein]** Der Papierbeleg wird mit dieser Nummer beschriftet und nach Nummern abgelegt.
+
+## 4. Bereiche
+
+Jede Position einer Einnahme oder Ausgabe gehört zu genau einem der vier Bereiche eines gemeinnützigen Vereins: ideeller Bereich (`IDEELL`), Vermögensverwaltung (`VV`), Zweckbetrieb (`ZB`), wirtschaftlicher Geschäftsbetrieb (`WGB`). Der Bereich ist **Pflicht** (Entscheidung E8) und wird vom Server nie vorbelegt; Kategorie und Konto schlagen ihn in der Oberfläche nur vor. Gemischte Vorgänge werden in Positionen aufgeteilt. **[Annahme]** Die Pflicht gilt auch unterhalb der Besteuerungsgrenze des § 64 Abs. 3 AO (Prüfpunkt R5).
+
+## 5. Unveränderbarkeit
+
+- **Kein Ändern, kein Löschen:** Die Datenbank bricht jedes `UPDATE` auf Buchungen und Positionen ab (Trigger `entries_immutable`, `entry_lines_immutable`) und jedes `DELETE` vor Ablauf der Aufbewahrungsfrist (`entries_retained`, `entry_lines_retained`). Die Oberfläche und die API bieten weder Ändern noch Löschen an.
+- **Storno:** Eine falsche Buchung wird durch eine Gegenbuchung mit eigener Belegnummer, Tag und Grund korrigiert (Einnahme ↔ Ausgabe, Umbuchung als Gegen-Paar; die Positionen werden unverändert übernommen). Das Original bleibt sichtbar und zeigt auf seine Stornobuchung. Ein Storno kann nicht storniert werden, eine Buchung nur einmal. Das Storno liegt im Jahr des Originals, nicht vor ihm und nicht in der Zukunft. Danach wird bei Bedarf richtig neu gebucht.
+- **Abgeschlossene Jahre:** In ein Jahr mit Status `CLOSED` wird nicht gebucht und nicht storniert (`409 year_closed`, zusätzlich ein Trigger in der Datenbank). Korrekturen gehen dann als neue Buchung in das offene Jahr. Abschließen kommt mit F4a.
+- **Hash-Kette:** Alle Buchungen eines Jahres bilden in der Reihenfolge ihrer Speicherung eine Kette. Jede Buchung speichert den Hash der vorigen (`prev_hash`, die erste einen festen Startwert je Jahr) und ihren eigenen Hash (SHA-256) über alle Felder samt Positionen, ohne die Kennung des buchenden Kontos und das Fristende. `GET /api/years/{year}/chain` prüft die Kette und meldet `complete` oder `broken` mit der Stelle, den Kettenkopf (`head`), die Anzahl und Lücken in den Belegnummern je Konto.
+- **Ehrliche Grenze:** Wer Schreibzugriff auf die Datei `finanzen.db` hat (Administrator des Servers), kann Trigger entfernen und die ganze Kette neu berechnen. Das schützt die Kette allein nicht. Gegenmittel sind ein **Anker außerhalb der Datei** – der Kettenkopf geht ab F1b-ii monatlich als Benachrichtigung an den Vorstand und steht auf jedem Druck der Jahresübersicht und im Prüfvermerk – und die **Backups** (Abschnitt 9), mit denen sich ein früherer Stand vergleichen lässt. **[Verein]** Der Vorstand notiert den Kettenkopf zu jeder Vorstandssitzung im Protokoll, bis der Monatsanker kommt.
+
+## 6. Zeitgerechtigkeit
+
+**[Annahme]** Nach den GoBD (Rz. 46 ff.) gilt: Bargeschäfte täglich aufzeichnen, unbare Vorgänge binnen 10 Tagen, spätestens bis zum Ende des Folgemonats (Prüfpunkt R4-e).
+
+**[Verein]** Der Kassenwart bucht die Barkasse am Tag des Vorgangs, das Girokonto mindestens wöchentlich anhand der Kontoauszüge.
+
+Durchsetzung im Modul ab **F1b-ii**: Entwürfe einer Barkasse verfallen am Ende des Tages, sonst nach 10 Tagen; Buchungen, deren Speicherzeit mehr als 10 Tage (bar: 1 Tag) nach dem Buchungstag liegt, werden als Nachbuchung markiert und erscheinen auf der Prüfseite. In F1b-i hält das Modul Buchungstag und Speicherzeit (`created_at`) fest, sodass späte Buchungen schon jetzt erkennbar sind.
+
+## 7. Aufbewahrung
+
+**[Annahme]** Das Kassenbuch ist eine Aufzeichnung im Sinne des § 147 Abs. 1 AO und wird **10 Jahre** aufbewahrt, gerechnet ab dem Ende des Geschäftsjahres (Entscheidung E4, Prüfpunkt R2-a): eine Buchung von 2026 bis zum 31.12.2036 (`retain_until`). Die verkürzte Frist von 8 Jahren für Buchungsbelege (BEG IV) betrifft die Papierbelege beim Verein, weil VereinOS keine Belegdateien speichert (Entscheidung E12).
+
+Vor Ablauf der Frist kann keine Buchung gelöscht werden (Trigger). Gelöscht wird erst im Fristlauf (ab F1b-ii). Das Prüfprotokoll `audit_log` wird 10 Jahre ab Eintrag aufbewahrt. Die Fristen stehen als Konstanten in `modules/finanzen/internal/retention`.
+
+## 8. Belege, Kontoauszüge und E-Rechnungen
+
+- **Papierbelege** (Quittungen, Rechnungen, Zählprotokolle) bleiben beim Verein. **[Verein]** Sie werden mit der Belegnummer beschriftet, nach Konto, Jahr und Nummer abgelegt und beim Kassenwart verwahrt.
+- **[Annahme]** Der **Kontoauszug** ist Buchungsbeleg und bleibt beim Verein (Papier oder PDF der Bank). VereinOS ersetzt ihn nicht; der Kontoabgleich (ab F7a) liest ihn nur ein (Prüfpunkt R14-a).
+- **[Annahme]** **Elektronisch empfangene Rechnungen** (E-Rechnungen, seit 2025) werden im Ursprungsformat (z. B. XRechnung, ZUGFeRD) außerhalb von VereinOS unveränderbar und revisionssicher abgelegt, etwa im Dokumentenarchiv des Vereins. Der Buchungstext bzw. die Belegnummer verweist darauf, und der Dateiname der Rechnung enthält die Belegnummer (Prüfpunkt R14-a).
+
+## 9. Datensicherung
+
+Die Datenbank des Moduls liegt im Volume des Moduls und wird mit der Datensicherung von VereinOS gesichert ([Backup](datenschutz/backup.md)). **[Verein]** Der Verein prüft, dass die Datensicherung läuft und Sicherungen an einem zweiten Ort liegen, und hält mindestens eine Sicherung je Jahresende 10 Jahre vor.
+
+Wird ein Backup zurückgespielt, können Buchungen seit der Sicherung fehlen. Ab F1b-ii sperrt das Modul dann das Buchen, bis jemand mit `finanzen.abschliessen` die Buchungen seit der Sicherung mit Kontoauszügen und Papierbelegen abgeglichen und die nächste Belegnummer je Konto bestätigt hat; Lücken in den Nummern erscheinen im Prüfbericht.
+
+## Änderungsverzeichnis
+
+| Datum | Version | Job | Änderung |
+| --- | --- | --- | --- |
+| 2026-11-25 | 2026.11.3 | F1b-i | Grundfassung: Buchen mit Belegnummer, Storno, Hash-Kette, Aufbewahrung, Belege |

@@ -15,6 +15,10 @@ import (
 // retained.
 const recordAuditLog = "audit_log"
 
+// recordEntries is the record of entries with their lines; /vos/erase
+// names it in retained.
+const recordEntries = "entries"
+
 // i18n is a text in German and English.
 type i18n struct {
 	De string `json:"de"`
@@ -157,8 +161,8 @@ var processing = []record{
 		ID: recordAuditLog, Storage: "audit_log", Subjects: bookkeepers, LegalBasis: legitimateInterest, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
 		Purpose: i18n{
-			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien und Kostenstellen geändert hat (Kassenprüfung, Teil der Verfahrensdokumentation)",
-			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories and cost centres, and when (audit of the books, part of the process documentation)",
+			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien und Kostenstellen geändert und wer gebucht oder storniert hat (Kassenprüfung, Teil der Verfahrensdokumentation)",
+			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories and cost centres, and who booked or reversed entries, and when (audit of the books, part of the process documentation)",
 		},
 		Categories: i18n{
 			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Objekts, Art der Änderung; keine Texte, Beträge oder Namen",
@@ -199,15 +203,15 @@ var processing = []record{
 		Retention: i18n{De: "Nur für die Dauer der Anfrage", En: "Only for the duration of the request"},
 	},
 	{
-		ID: "entries", Storage: "entries", Subjects: people, LegalBasis: legalObligation, Recipients: readersAndOffice,
+		ID: recordEntries, Storage: "entries", Subjects: people, LegalBasis: legalObligation, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
-		Purpose: announced(i18n{
-			De: "Kassenbuch: Aufzeichnung der Einnahmen und Ausgaben je Bereich als Einnahmen-Überschuss-Rechnung",
-			En: "Cash book: records of income and expenses per tax area as a cash-basis accounting",
-		}),
+		Purpose: i18n{
+			De: "Kassenbuch: Aufzeichnung der Einnahmen und Ausgaben je Bereich als Einnahmen-Überschuss-Rechnung, mit Positionen (entry_lines), Belegnummer, Storno und Hash-Kette",
+			En: "Cash book: records of income and expenses per tax area as a cash-basis accounting, with lines (entry_lines), document number, reversals and hash chain",
+		},
 		Categories: i18n{
-			De: "Betrag, Tag, Buchungstext (kann Namen enthalten), Kategorie, Bereich, Belegnummer, buchendes Konto (sub)",
-			En: "Amount, day, booking text (may contain names), category, tax area, document number, booking account (sub)",
+			De: "Betrag, Tag, Buchungstext (kann Namen enthalten), Positionen mit Bereich, Kategorie und Kostenstelle, Belegnummer, buchendes Konto (sub); löscht der Kern das Konto, bleibt sub als Teil der Aufzeichnung",
+			En: "Amount, day, booking text (may contain names), lines with tax area, category and cost centre, document number, booking account (sub); if the core erases the account, sub stays as part of the record",
 		},
 		Retention: recordPeriod,
 	},

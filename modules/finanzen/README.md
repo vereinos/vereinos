@@ -1,6 +1,6 @@
 # Modul Vereinskasse (`finanzen`)
 
-Das Kassenbuch des Vereins nach dem [Konzept](../../docs/konzept-finanzen.md). Stand: **F1a-ii**, noch ohne Oberfläche – Einstellungen, Geschäftsjahre, Konten (Girokonto, Barkasse mit Modus) mit Vorgabe-Bereich und Anfangsbestand zum 1.1., Kategorien mit Vorlagen, Kostenstellen, die Fristen aller späteren Daten und die Pflicht-Endpunkte. Buchungen kommen mit F1b-i, die Oberfläche mit F2a. Datenschutz: [Verarbeitungsverzeichnis](../../docs/datenschutz/finanzen.md).
+Das Kassenbuch des Vereins nach dem [Konzept](../../docs/konzept-finanzen.md). Stand: **F1b-i**, noch ohne Oberfläche – Einstellungen, Geschäftsjahre, Konten (Girokonto, Barkasse mit Modus) mit Vorgabe-Bereich und Anfangsbestand zum 1.1., Kategorien und Kostenstellen (F1a-ii), Buchen über die API mit lückenloser Belegnummer, Storno und Hash-Kette, die Fristen aller späteren Daten und die Pflicht-Endpunkte. Entwürfe, Nachbuchungen und Restore-Sperre kommen mit F1b-ii, der Import mit F1c, die Oberfläche mit F2a. Das Verfahren beschreibt die [Verfahrensdokumentation](../../docs/finanzen-verfahren.md). Datenschutz: [Verarbeitungsverzeichnis](../../docs/datenschutz/finanzen.md).
 
 Noch nicht freigegeben: `finanzen` steht in `packaging/unreleased-modules`, kommt also nicht in den Katalog und bekommt bei `scripts/release` kein Image.
 
@@ -12,8 +12,8 @@ Das Modul zeichnet Einnahmen und Ausgaben als **Einnahmen-Überschuss-Rechnung**
 
 | Recht | Darf | Rollenvorschlag |
 | --- | --- | --- |
-| `finanzen.lesen` | Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien und Kostenstellen ansehen | Kassenwart, Kassenprüfer, Vorstand |
-| `finanzen.buchen` | ab F1b-i: buchen, stornieren, zählen | Kassenwart |
+| `finanzen.lesen` | Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien, Kostenstellen, Buchungen und die Hash-Kette ansehen | Kassenwart, Kassenprüfer, Vorstand |
+| `finanzen.buchen` | buchen und stornieren; ab F3a zählen | Kassenwart |
 | `finanzen.bestaetigen` | ab F1b-ii: Freigaben als zweite Person bestätigen | Vorstand |
 | `finanzen.abschliessen` | ab F4a: Jahresabschluss, Haushalt, Restore bestätigen | Kassenwart |
 | `finanzen.pruefen` | ab F4b: Prüfseite, Prüfvermerk | Kassenprüfer |
@@ -32,11 +32,11 @@ JSON, Fehler als `{"error":"<code>"}`, Body höchstens 64 KiB (`413 too_large`),
 - `GET /api/accounts?year=2026` (`finanzen.lesen`): `{"year", "accounts"}`, die Konten nach Kürzel mit `id`, `code`, `name`, `kind`, `cash_mode`, `default_area`, `iban_last4`, `active`, `created_at` und `opening_cents` (Anfangsbestand in Cent zum 1.1. des Jahres, `null` ohne). Ohne `year` sind `year` und alle `opening_cents` `null`; ein Jahr, das kein Geschäftsjahr ist, ergibt `404 year_not_found`.
 - `POST /api/accounts` (`finanzen.einrichten`): `code` (`^[A-Z][A-Z0-9]{0,4}$`, Präfix der Belegnummer), `name` (1–60 Zeichen, ohne Steuer- und Formatzeichen), `kind` (`BANK` oder `CASH`), `cash_mode` (bei `CASH` Pflicht: `LEDGER` Einzelaufzeichnung oder `OPEN_TILL` offene Ladenkasse; bei `BANK` nicht erlaubt), `default_area` (frei: `IDEELL`, `VV`, `ZB`, `WGB`; nur ein Vorschlag für Buchungen), `iban_last4` (frei, vier Ziffern, nur bei `BANK`). Doppeltes Kürzel `409 code_exists`, ab dem 51. Konto `409 too_many_accounts`. Antwort `201`, schreibt `ACCOUNT_CHANGED`/`CREATED`.
 - `PATCH /api/accounts/{id}` (`finanzen.einrichten`): ändert nur `name`, `default_area`, `cash_mode`, `iban_last4` und `active`; `null` leert ein freies Feld. `code` und `kind` sind unveränderlich (`400 invalid`), Konten werden nie gelöscht, nur deaktiviert. Schreibt `ACCOUNT_CHANGED` mit `UPDATED`, `DEACTIVATED` oder `REACTIVATED`; ändert sich nichts, schreibt es nichts.
-- `PUT /api/accounts/{id}/opening/{year}` (`finanzen.einrichten`) `{"amount_cents": 123456}`: Anfangsbestand zum 1.1. eines offenen Jahres, also der Bestand laut Kontoauszug bzw. Zählung vom 31.12. Eine Barkasse darf nicht negativ sein, ein Girokonto schon; |Betrag| ≤ 100.000.000.000 Cent (sonst `400 invalid`). Unbekanntes oder nicht offenes Jahr `404 year_not_found`, unbekanntes Konto `404 not_found`. Idempotent; jede Änderung schreibt `OPENING_SET`. Ab F1b-i ist der Anfangsbestand gesperrt, sobald das Jahr Buchungen hat.
+- `PUT /api/accounts/{id}/opening/{year}` (`finanzen.einrichten`) `{"amount_cents": 123456}`: Anfangsbestand zum 1.1. eines offenen Jahres, also der Bestand laut Kontoauszug bzw. Zählung vom 31.12. Eine Barkasse darf nicht negativ sein, ein Girokonto schon; |Betrag| ≤ 100.000.000.000 Cent (sonst `400 invalid`). Unbekanntes oder nicht offenes Jahr `404 year_not_found`, unbekanntes Konto `404 not_found`. Idempotent; jede Änderung schreibt `OPENING_SET`. Eine Sperre des Anfangsbestands, sobald das Jahr Buchungen hat, kommt mit einem späteren Job.
 
 ### Kategorien
 
-Kategorien sind die Einnahme- und Ausgabearten des Vereins. Jede hat einen festen Schlüssel (`key`, auch `category_hint` in `vos-ledger.v1`) und eine feste Richtung (`IN`, `OUT` oder `BOTH`), einen Vorgabe-Bereich (nur ein Vorschlag; der Bereich steht ab F1b-i je Position) und zwei Merkmale für Einnahmen: `taxable_turnover` (zählt für die Grenze des § 19 UStG) und `sport_event` (sportliche Veranstaltung, § 67a AO). Die Annahmen der Vorlagen prüft ein Mensch ([Prüfpunkt R5](../../docs/datenschutz/finanzen.md#prüfpunkt-r5)). Kategorien werden nie gelöscht, nur deaktiviert.
+Kategorien sind die Einnahme- und Ausgabearten des Vereins. Jede hat einen festen Schlüssel (`key`, auch `category_hint` in `vos-ledger.v1`) und eine feste Richtung (`IN`, `OUT` oder `BOTH`), einen Vorgabe-Bereich (nur ein Vorschlag; der Bereich steht je Position einer Buchung) und zwei Merkmale für Einnahmen: `taxable_turnover` (zählt für die Grenze des § 19 UStG) und `sport_event` (sportliche Veranstaltung, § 67a AO). Die Annahmen der Vorlagen prüft ein Mensch ([Prüfpunkt R5](../../docs/datenschutz/finanzen.md#prüfpunkt-r5)). Kategorien werden nie gelöscht, nur deaktiviert.
 
 - `GET /api/categories` (`finanzen.lesen`): nach Richtung (`IN`, `OUT`, `BOTH`), dann nach `name_de`; nur aktive, mit `?active=all` alle. Felder: `id`, `key`, `name_de`, `name_en`, `direction`, `default_area`, `taxable_turnover`, `sport_event`, `chart_account`, `active`, `created_at`.
 - `POST /api/categories/template` (`finanzen.einrichten`) `{"template": "SPORT"}`: Vorlage `SPORT` (20 Kategorien), `CULTURE` (20), `SUPPORT` (Förderverein, 12) oder `EMPTY` (keine). Legt die Schlüssel der Vorlage an, die noch fehlen; vorhandene Kategorien bleiben, wie sie sind, auch umbenannte oder deaktivierte, gelöscht wird nichts. Mehrere Vorlagen nacheinander ergänzen sich. Setzt `template` in den Einstellungen. Antwort `200 {"template", "created"}`; idempotent. Schreibt `TEMPLATE_APPLIED`/`CREATED` (Objekt ist die Vorlage), wenn es etwas anlegt oder die Vorlage wechselt.
@@ -53,7 +53,23 @@ Eine Kostenstelle ist eine Abteilung des Vereins (`department_id`, Kennung aus d
 
 Nur eine **neue** Abteilung prüft das Modul im Kern (`GET /api/v1/module/departments`, behält nur die Kennungen und verwirft Namen und Beitragsarten): unbekannt `422 unknown_department`, Kern nicht erreichbar `503 core_unavailable`. Vorhaben ohne Abteilung fragen den Kern nie.
 
-Das Prüfprotokoll `audit_log` enthält nur Zeitpunkt, Konto (`sub`), Aktion, Objekt und Art der Änderung – keine Texte, Beträge oder Namen.
+### Buchungen (Stand F1b-i)
+
+Jede Buchung gehört zu einem Konto und dem Geschäftsjahr ihres Tages und ist **unveränderlich**: Die Datenbank bricht jedes Ändern und jedes Löschen vor dem Fristende ab, Korrekturen gehen nur per Storno. Die **Belegnummer** `<Kürzel>-<Jahr>-<Nummer>` (z. B. `K1-2026-0001`) zählt je Konto und Jahr lückenlos ab 1, auch für Storno und Umbuchung; der Papierbeleg trägt dieselbe Nummer. **Buchungstexte** können Namen enthalten und werden 10 Jahre aufbewahrt: Namen nur aufnehmen, wenn sie nötig sind – für Mitglieder genügt die Belegnummer.
+
+- `POST /api/entries` (`finanzen.buchen`): `kind` (`IN` Einnahme, `OUT` Ausgabe, `TRANSFER` Umbuchung), `account_id`, `booked_on` (ISO-Tag, nicht in der Zukunft nach Europe/Berlin), `text` (1–140 Zeichen, ohne Steuer- und Formatzeichen), bei `IN`/`OUT` `lines` (1–20 Positionen mit `area` (Pflicht, keine Vorbelegung), `category_id`, frei `cost_center_id`, `amount_cents` > 0; der Betrag der Buchung ist die Summe, höchstens 100.000.000.000 Cent), bei `TRANSFER` `to_account_id` (ein anderes Konto) und `amount_cents`, ohne Positionen. Antwort `201 {"entries":[…]}`; eine Umbuchung ergibt zwei Buchungen `TRANSFER_OUT` und `TRANSFER_IN` mit je eigener Belegnummer und gemeinsamer `transfer_pair_id`. Fehler: Form `400 invalid` (auch `TAKINGS`, das mit F3a kommt), Konto unbekannt `422 unknown_account`, deaktiviert `409 account_inactive`, Jahr des Tages nicht eröffnet `422 year_not_open`, abgeschlossen `409 year_closed`, Kategorie bzw. Kostenstelle `422` mit `unknown_category`, `category_inactive`, `category_direction`, `unknown_cost_center`, `cost_center_inactive`.
+- `POST /api/entries/{id}/reverse` (`finanzen.buchen`) `{"booked_on", "reason"}`: Storno mit eigener Belegnummer, Gegenart (`IN` ↔ `OUT`), `reverses_id` und denselben Positionen (ohne erneute Prüfung von Richtung und Aktiv-Stand); `reason` (1–140) wird der Text. Die Hälfte einer Umbuchung storniert das Paar. Der Tag liegt im Jahr des Originals, nicht davor und nicht in der Zukunft (`400 invalid`). Ein Storno `409 is_reversal`, schon storniert `409 already_reversed`, Jahr abgeschlossen `409 year_closed`. Antwort `201 {"entries":[…]}`.
+- `GET /api/entries?account_id=&year=[&after=<number>][&limit=]` (`finanzen.lesen`): `{"entries", "more"}`, nach Nummer, höchstens `limit` (Vorgabe 100, höchstens 500); `more` sagt, dass nach der letzten Nummer weitere folgen. `account_id` und `year` sind Pflicht.
+- `GET /api/entries/{id}` (`finanzen.lesen`): eine Buchung.
+- `GET /api/years/{year}/chain` (`finanzen.lesen`): prüft die Hash-Kette des Jahres: `state` (`complete` oder `broken`), `broken_at` (Stelle in der Kette, `chain_seq`), `head` (Hash der letzten Buchung), `count` und `gaps` (fehlende Belegnummern je Konto).
+
+Eine Buchung zeigt `id`, `account_id`, `year`, `number`, `doc_no`, `chain_seq`, `booked_on`, `kind`, `amount_cents`, `text`, `transfer_pair_id`, `reverses_id`, `reversed_by_id`, `source` (`MANUAL`; `IMPORT` ab F1c), `import_id`, `ledger_ref`, `line_key`, `created_at`, `prev_hash`, `hash`, `retain_until` (31.12. des Geschäftsjahres + 10 Jahre) und `lines`. Das buchende Konto (`created_by_sub`) steht in der Datenbank, nicht in der Antwort.
+
+**Hash-Kette:** je Geschäftsjahr in der Reihenfolge `chain_seq`; der Start ist SHA-256 von `vereinos finanzen entry chain v1 <Jahr>`, jeder `hash` SHA-256 von `prev_hash`, Zeilenumbruch und dem JSON (`encoding/json`) der Felder `v`, `id`, `year`, `chain_seq`, `account_id`, `number`, `doc_no`, `booked_on`, `kind`, `amount_cents`, `text`, `transfer_pair_id`, `reverses_id`, `source`, `import_id`, `ledger_ref`, `line_key`, `created_at` und `lines` (`line_no`, `area`, `category_id`, `cost_center_id`, `amount_cents`). `created_by_sub` und `retain_until` stehen nicht darin. Wer Schreibzugriff auf die Datei hat, kann die Kette neu berechnen; dagegen helfen der Monatsanker (F1b-ii) und Backups.
+
+### Prüfprotokoll
+
+Das Prüfprotokoll `audit_log` enthält nur Zeitpunkt, Konto (`sub`), Aktion, Objekt und Art der Änderung – keine Texte, Beträge, Belegnummern oder Namen. Je Buchung schreibt das Modul `ENTRY_BOOKED` (`MANUAL` bzw. `IMPORT`), je Stornobuchung `ENTRY_REVERSED` (`REVERSED`), Objekt ist die Kennung der Buchung.
 
 ## Fristen
 
@@ -65,7 +81,7 @@ Alle Fristen stehen als Konstanten in `internal/retention` und gelten ab Erhebun
 
 ## Pflicht-Endpunkte
 
-`/vos/health`, `/vos/export`, `/vos/erase`, `/vos/records` (`vos-records.v2`) hinter dem Aufruf-Token des Kerns. Für ein Konto nennt die Auskunft seine `*_by_sub`-Bezüge (ohne Beträge und Namen; Kategorien mit Kennung und Schlüssel, Kostenstellen nur mit Kennung) und seine Zeilen in `audit_log`; die Löschung leert die `*_by_sub`-Spalten, `audit_log` bleibt bis zum Ende der Frist (`retained: ["audit_log"]`). Mitglieder (`subject_kind=member`) haben keine Daten.
+`/vos/health`, `/vos/export`, `/vos/erase`, `/vos/records` (`vos-records.v2`) hinter dem Aufruf-Token des Kerns. Für ein Konto nennt die Auskunft seine `*_by_sub`-Bezüge (ohne Beträge und Namen; Kategorien mit Kennung und Schlüssel, Kostenstellen nur mit Kennung), seine Buchungen (`id`, `doc_no`) und seine Zeilen in `audit_log`; die Löschung leert die `*_by_sub`-Spalten außerhalb der Buchungen, `audit_log` und Buchungen bleiben bis zum Ende der Frist (`retained: ["audit_log", "entries"]`, Buchungen als Aufzeichnung nach § 147 AO, lit. c). Mitglieder (`subject_kind=member`) haben keine Daten.
 
 ## Betrieb
 
