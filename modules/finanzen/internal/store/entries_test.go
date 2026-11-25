@@ -137,7 +137,7 @@ func TestMigrateToEntries(t *testing.T) {
 	s := open(t, path, Options{Now: func() time.Time { return today }})
 	in, _, _, _ := seedCatalog(t, s)
 	f := fixture{s: s, bank: accountID, in: in}
-	if n := f.count(t, `SELECT max(version) FROM schema_migrations`); n != 3 {
+	if n := f.count(t, `SELECT max(version) FROM schema_migrations`); n != 4 {
 		t.Fatalf("version %d", n)
 	}
 	if n := f.count(t, `SELECT count(*) FROM accounts WHERE id = ? AND code = 'B'`, accountID); n != 1 {

@@ -1,6 +1,7 @@
 // Command finanzen is the club treasury of VereinOS (Vereinskasse):
-// settings, fiscal years, accounts with their opening balances and, in
-// later steps, the cash book, signed in over the core.
+// settings, fiscal years, accounts with their opening balances, the cash
+// book with drafts and a daily purge and anchor run, signed in over the
+// core.
 package main
 
 import (
@@ -19,6 +20,8 @@ import (
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/api"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/coredir"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/daily"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/notify"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
@@ -132,6 +135,7 @@ func run(log *slog.Logger) error {
 
 	client := coreClient()
 	apiCfg := api.Config{Store: st, ModuleID: cfg.moduleID, Version: cfg.version, Logger: log}
+	var sender *notify.Sender
 	if cfg.coreURL != "" && cfg.issuer != "" {
 		keys := vosauth.NewCache(cfg.coreURL+"/oidc/jwks", client, nil, func(err error) {
 			log.Warn("finanzen: loading the JWKS of the core failed", "err", err)
@@ -147,12 +151,13 @@ func run(log *slog.Logger) error {
 				ClientID: cfg.clientID, ClientSecret: secret, Keys: keys, Client: client, Logger: log,
 			})
 			apiCfg.Directory = coredir.New(coredir.Config{CoreURL: cfg.coreURL, ClientID: cfg.clientID, ClientSecret: secret, Client: client})
+			sender = notify.New(notify.Config{CoreURL: cfg.coreURL, ClientID: cfg.clientID, ClientSecret: secret, Client: client})
 		}
 	} else {
 		log.Warn("finanzen: VOS_CORE_URL or VOS_OIDC_ISSUER missing, /vos/* refuses every call")
 	}
 	if apiCfg.Sessions == nil {
-		log.Warn("finanzen: sign-in is not configured, /login and /api answer 503")
+		log.Warn("finanzen: sign-in is not configured, /login and /api answer 503 and no monthly anchor is sent")
 	}
 
 	srv := &http.Server{
@@ -170,6 +175,14 @@ func run(log *slog.Logger) error {
 	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
+	tick := time.NewTicker(daily.Every)
+	defer tick.Stop()
+	// A nil *notify.Sender must not become a non-nil interface.
+	var notifier daily.Notifier
+	if sender != nil {
+		notifier = sender
+	}
+	go daily.Loop(ctx, st, notifier, log, tick.C)
 	log.Info("finanzen: listening", "addr", ln.Addr().String(), "version", cfg.version)
 
 	select {

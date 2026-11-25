@@ -15,6 +15,9 @@ import (
 // retained.
 const recordAuditLog = "audit_log"
 
+// recordDrafts is the record of drafts.
+const recordDrafts = "drafts"
+
 // recordEntries is the record of entries with their lines; /vos/erase
 // names it in retained.
 const recordEntries = "entries"
@@ -58,6 +61,14 @@ var toms = []i18n{
 		En: "At the start the module checks that the data key of the core (from core.key) is the one of its first start. Once it collects fields of bank statements (from F7a), it encrypts them with a key derived from it that lies neither in the volume nor in the backup of the module. It does not protect against a server taken over.",
 	},
 	{
+		De: "Einmal im Monat schickt das Modul der Benachrichtigungsrolle je Geschäftsjahr die Anzahl der Buchungen und den Kopf der Hash-Kette (Monatsanker, ohne Personen). So liegt ein Stand der Kette außerhalb der Datenbank; der Kern bewahrt die Benachrichtigung 90 Tage auf.",
+		En: "Once a month the module sends the notification role, per fiscal year, the number of entries and the head of the hash chain (monthly anchor, without persons). So a state of the chain lies outside the database; the core keeps the notification for 90 days.",
+	},
+	{
+		De: "Nach dem Zurückspielen eines Backups sperrt das Modul das Buchen, bis ein Konto mit finanzen.abschliessen die nächsten Belegnummern bestätigt; ein täglicher Fristlauf löscht Daten erst nach ihrer Frist.",
+		En: "After a backup was restored the module locks booking until an account with finanzen.abschliessen confirms the next document numbers; a daily run deletes data only after their period.",
+	},
+	{
 		De: "Das Modul speichert keine Namen, keine vollständige IBAN und keine Mitgliedsdaten. Das Rollenverzeichnis des Kerns liest es nur, um die Rolle für Benachrichtigungen zu prüfen, die Abteilungen nur, um die Abteilung einer Kostenstelle zu prüfen; es behält davon nur die Kennung der gewählten Abteilung.",
 		En: "The module stores no names, no full IBAN and no member data. It reads the role directory of the core only to check the role for notifications and the departments only to check the department of a cost centre; of them it keeps only the identifier of the chosen department.",
 	},
@@ -91,6 +102,18 @@ var (
 	legitimateInterest = i18n{
 		De: "Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse des Vereins an nachvollziehbarer Kassenführung)",
 		En: "Art. 6(1)(f) GDPR (legitimate interest of the club in traceable bookkeeping)",
+	}
+	closers = i18n{
+		De: "Konten mit dem Recht finanzen.abschliessen (Kassenwart)",
+		En: "Accounts with the right finanzen.abschliessen (treasurer)",
+	}
+	drafters = i18n{
+		De: "Konten mit dem Recht finanzen.buchen (Kassenwart)",
+		En: "Accounts with the right finanzen.buchen (treasurer)",
+	}
+	draftBasis = i18n{
+		De: "Art. 6 Abs. 1 lit. c DSGVO (zeitgerechte Aufzeichnung, § 146 Abs. 1 AO) und lit. f DSGVO (berechtigtes Interesse an vollständiger Erfassung)",
+		En: "Art. 6(1)(c) GDPR (timely records, § 146(1) AO) and (f) GDPR (legitimate interest in complete records)",
 	}
 	pseudonym = i18n{De: "Pseudonyme Kennung des Kontos (sub), Zeitpunkt", En: "Pseudonymous identifier of the account (sub), time"}
 	// later marks a record of data the module does not hold yet.
@@ -161,8 +184,8 @@ var processing = []record{
 		ID: recordAuditLog, Storage: "audit_log", Subjects: bookkeepers, LegalBasis: legitimateInterest, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
 		Purpose: i18n{
-			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien und Kostenstellen geändert und wer gebucht oder storniert hat (Kassenprüfung, Teil der Verfahrensdokumentation)",
-			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories and cost centres, and who booked or reversed entries, and when (audit of the books, part of the process documentation)",
+			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien und Kostenstellen geändert, wer gebucht oder storniert und wer eine Wiederherstellung bestätigt hat; dazu Fristlauf und Monatsanker (Kassenprüfung, Teil der Verfahrensdokumentation)",
+			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories and cost centres, who booked or reversed entries and who confirmed a restore, and when; also the purge run and the monthly anchor (audit of the books, part of the process documentation)",
 		},
 		Categories: i18n{
 			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Objekts, Art der Änderung; keine Texte, Beträge oder Namen",
@@ -270,13 +293,28 @@ var processing = []record{
 		},
 	},
 	{
-		ID: "drafts", Storage: "drafts", Subjects: people, LegalBasis: legitimateInterest, Recipients: bookkeepers,
+		ID: recordDrafts, Storage: "drafts", Subjects: people, LegalBasis: draftBasis, Recipients: drafters,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
-		Purpose:    announced(i18n{De: "Entwürfe von Buchungen", En: "Drafts of entries"}),
-		Categories: i18n{De: "Wie Buchungen, erstellendes Konto (sub)", En: "As entries, creating account (sub)"},
-		Retention: i18n{
-			De: fmt.Sprintf("Barkasse bis zum Ende des Tages, sonst %d Tage nach dem Speichern", retention.DraftDays),
-			En: fmt.Sprintf("Cash box until the end of the day, otherwise %d days after saving", retention.DraftDays),
+		Purpose: i18n{
+			De: "Entwürfe: Erfassung vor dem Buchen, damit Buchungen zeitgerecht und vollständig entstehen",
+			En: "Drafts: entering before booking, so that entries are made in time and complete",
 		},
+		Categories: i18n{
+			De: "Wie Buchungen (Buchungstext kann Namen enthalten, Beträge), erstellendes Konto (sub), Zeitpunkte",
+			En: "As entries (the booking text may contain names, amounts), creating account (sub), times",
+		},
+		Retention: i18n{
+			De: fmt.Sprintf("Barkasse bis zum Ende des Tages, sonst %d Tage nach dem Speichern; gelöscht beim Buchen, von Hand, im täglichen Fristlauf oder wenn der Kern das Konto löscht (/vos/erase)", retention.DraftDays),
+			En: fmt.Sprintf("Cash box until the end of the day, otherwise %d days after saving; deleted on booking, by hand, by the daily purge run or when the core erases the account (/vos/erase)", retention.DraftDays),
+		},
+	},
+	{
+		ID: "number_floors", Storage: "number_floors", Subjects: closers, LegalBasis: legitimateInterest, Recipients: readersAndOffice,
+		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none, Categories: pseudonym,
+		Purpose: i18n{
+			De: "Untergrenzen der Belegnummern nach einer Wiederherstellung: nachvollziehen, welches Konto die nächsten Nummern bestätigt hat, und Lücken erklären",
+			En: "Lower bounds of the document numbers after a restore: tracing which account confirmed the next numbers, and explaining gaps",
+		},
+		Retention: erased(recordPeriod),
 	},
 }

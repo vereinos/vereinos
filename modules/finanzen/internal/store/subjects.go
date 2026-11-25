@@ -41,6 +41,21 @@ type EntryRef struct {
 	DocNo string `json:"doc_no"`
 }
 
+// DraftRef is a draft an account of the core saved: no payload.
+type DraftRef struct {
+	ID        string `json:"id"`
+	CreatedAt string `json:"created_at"`
+}
+
+// FloorRef is a lower bound of numbers an account of the core set when it
+// confirmed a restore.
+type FloorRef struct {
+	AccountID string `json:"account_id"`
+	Year      int    `json:"year"`
+	Floor     int    `json:"floor"`
+	SetAt     string `json:"set_at"`
+}
+
 // AccountExport is what the module holds about an account of the core
 // (/vos/export): its *_by_sub references and its rows of audit_log.
 type AccountExport struct {
@@ -51,6 +66,8 @@ type AccountExport struct {
 	CategoriesCreated  []CategoryRef   `json:"categories_created"`
 	CostCentersCreated []CostCenterRef `json:"cost_centers_created"`
 	EntriesBooked      []EntryRef      `json:"entries_booked"`
+	Drafts             []DraftRef      `json:"drafts"`
+	NumberFloorsSet    []FloorRef      `json:"number_floors_set"`
 	AuditLog           []AuditEntry    `json:"audit_log"`
 }
 
@@ -78,7 +95,8 @@ func collect[T any](ctx context.Context, tx *sql.Tx, out *[]T, q string, scan fu
 // the same form, empty.
 func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, error) {
 	out := AccountExport{YearsOpened: []int{}, AccountsCreated: []AccountRef{}, OpeningsSet: []OpeningRef{},
-		CategoriesCreated: []CategoryRef{}, CostCentersCreated: []CostCenterRef{}, EntriesBooked: []EntryRef{}, AuditLog: []AuditEntry{}}
+		CategoriesCreated: []CategoryRef{}, CostCentersCreated: []CostCenterRef{}, EntriesBooked: []EntryRef{},
+		Drafts: []DraftRef{}, NumberFloorsSet: []FloorRef{}, AuditLog: []AuditEntry{}}
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, `SELECT updated_at FROM settings WHERE id = 1 AND updated_by_sub = ?`, sub).Scan(&out.SettingsUpdatedAt)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -108,6 +126,17 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 			func(r *sql.Rows) (e EntryRef, err error) { err = r.Scan(&e.ID, &e.DocNo); return }, sub); err != nil {
 			return err
 		}
+		if err := collect(ctx, tx, &out.Drafts, `SELECT id, created_at FROM drafts WHERE created_by_sub = ? ORDER BY created_at, id`,
+			func(r *sql.Rows) (d DraftRef, err error) { err = r.Scan(&d.ID, &d.CreatedAt); return }, sub); err != nil {
+			return err
+		}
+		if err := collect(ctx, tx, &out.NumberFloorsSet, `SELECT account_id, year, floor, set_at FROM number_floors WHERE set_by_sub = ? ORDER BY set_at, year, account_id`,
+			func(r *sql.Rows) (f FloorRef, err error) {
+				err = r.Scan(&f.AccountID, &f.Year, &f.Floor, &f.SetAt)
+				return
+			}, sub); err != nil {
+			return err
+		}
 		return collect(ctx, tx, &out.AuditLog, `SELECT at, action, object_id, detail FROM audit_log WHERE sub = ? ORDER BY at, id`,
 			func(r *sql.Rows) (a AuditEntry, err error) {
 				err = r.Scan(&a.At, &a.Action, &a.ObjectID, &a.Detail)
@@ -121,7 +150,7 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 }
 
 // EraseAccount clears sub in every *_by_sub column outside audit_log and
-// entries and returns the rows changed. Entries keep created_by_sub as
+// entries, deletes the drafts of sub and returns the rows changed. Entries keep created_by_sub as
 // part of the record (lit. c); EntriesBookedBy tells whether there are
 // any. Its rows of audit_log stay until
 // retention.AuditYears (audit true when there are any).
@@ -134,6 +163,8 @@ func (s *Store) EraseAccount(ctx context.Context, sub string) (rows int64, audit
 			`UPDATE opening_balances SET set_by_sub = NULL WHERE set_by_sub = ?`,
 			`UPDATE categories SET created_by_sub = NULL WHERE created_by_sub = ?`,
 			`UPDATE cost_centers SET created_by_sub = NULL WHERE created_by_sub = ?`,
+			`UPDATE number_floors SET set_by_sub = NULL WHERE set_by_sub = ?`,
+			`DELETE FROM drafts WHERE created_by_sub = ?`,
 		} {
 			res, err := tx.ExecContext(ctx, q, sub)
 			if err != nil {

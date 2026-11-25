@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/hmac"
 	"database/sql"
-	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -114,13 +113,8 @@ func (m marker) pending(ack *string) bool {
 }
 
 // RestorePending reports whether the data were restored from a backup
-// after the last confirmation (settings.restore_ack). F1b-ii locks
-// booking on it and adds the confirmation.
+// after the last confirmation (settings.restore_ack): booking waits for
+// AckRestore then.
 func (s *Store) RestorePending(ctx context.Context) (bool, error) {
-	var ack *string
-	err := s.db.QueryRowContext(ctx, `SELECT restore_ack FROM settings WHERE id = 1`).Scan(&ack)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return false, fmt.Errorf("store: restore ack: %w", err)
-	}
-	return s.readMarker().pending(ack), nil
+	return s.restorePending(ctx, s.db)
 }

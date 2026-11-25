@@ -31,29 +31,50 @@ type entryInput struct {
 	Lines       []lineInput `json:"lines"`
 }
 
-// entriesView is the answer of booking and reversing.
-type entriesView struct {
-	Entries []store.Entry `json:"entries"`
+// bookInput is POST /api/entries: a booking, from the draft draft_id
+// when it is set.
+type bookInput struct {
+	entryInput
+	DraftID *string `json:"draft_id"`
 }
 
-func (s *server) bookEntry(w http.ResponseWriter, r *http.Request, sess *session.Session) {
-	var in entryInput
-	if err := decode(r, &in); err != nil {
-		s.fail(w, r, err)
-		return
-	}
+// newEntry turns in into a booking, or ErrInvalid.
+func (in entryInput) newEntry() (store.NewEntry, error) {
 	ne := store.NewEntry{Kind: in.Kind, AccountID: in.AccountID, ToAccountID: in.ToAccountID, BookedOn: in.BookedOn, Text: in.Text}
 	if in.AmountCents != nil {
 		if in.Kind != store.BookTransfer {
-			s.fail(w, r, store.ErrInvalid)
-			return
+			return store.NewEntry{}, store.ErrInvalid
 		}
 		ne.AmountCents = *in.AmountCents
 	}
 	for _, l := range in.Lines {
 		ne.Lines = append(ne.Lines, store.NewLine(l))
 	}
-	list, err := s.Store.BookEntries(r.Context(), []store.NewEntry{ne}, store.Source{Kind: store.SourceManual}, sess.Sub)
+	return ne, nil
+}
+
+// entriesView is the answer of booking and reversing.
+type entriesView struct {
+	Entries []store.Entry `json:"entries"`
+}
+
+func (s *server) bookEntry(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	var in bookInput
+	if err := decode(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	ne, err := in.newEntry()
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var list []store.Entry
+	if in.DraftID != nil {
+		list, err = s.Store.BookDraft(r.Context(), *in.DraftID, ne, sess.Sub)
+	} else {
+		list, err = s.Store.BookEntries(r.Context(), []store.NewEntry{ne}, store.Source{Kind: store.SourceManual}, sess.Sub)
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return

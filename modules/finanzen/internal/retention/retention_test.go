@@ -28,6 +28,8 @@ func TestConstants(t *testing.T) {
 		{"BankFieldsMonths", BankFieldsMonths, 12},
 		{"ApprovalYears", ApprovalYears, 1},
 		{"IgnoredYears", IgnoredYears, 1},
+		{"LateCashDays", LateCashDays, 1},
+		{"LateBankDays", LateBankDays, 10},
 		{"DraftDays", DraftDays, 10},
 	} {
 		if tc.got != tc.want {
@@ -101,6 +103,40 @@ func TestToday(t *testing.T) {
 	} {
 		if got := Today(tc.now).Format(time.DateOnly); got != tc.want {
 			t.Errorf("%s: %s, want %s", tc.now, got, tc.want)
+		}
+	}
+}
+
+func TestLate(t *testing.T) {
+	for _, tc := range []struct {
+		booked, written string
+		cash, want      bool
+	}{
+		{"2026-03-01", "2026-03-11", false, false},
+		{"2026-03-01", "2026-03-12", false, true},
+		{"2026-03-01", "2026-03-02", true, false},
+		{"2026-03-01", "2026-03-03", true, true},
+		{"2026-03-01", "2026-03-01", true, false},
+	} {
+		if got := Late(d(tc.booked), d(tc.written), tc.cash); got != tc.want {
+			t.Errorf("%+v: %v", tc, got)
+		}
+	}
+}
+
+func TestAuditPurgeBefore(t *testing.T) {
+	for _, tc := range []struct{ today, want string }{
+		{"2036-01-02", "2026-01-02"},
+		{"2038-02-28", "2028-02-28"},
+		{"2038-03-01", "2028-03-01"},
+	} {
+		got := AuditPurgeBefore(d(tc.today))
+		if got.Format(time.DateOnly) != tc.want {
+			t.Errorf("%s: %s", tc.today, got.Format(time.DateOnly))
+		}
+		// The day before is past its period, the day itself is not.
+		if !Expired(AuditRetainUntil(got.AddDate(0, 0, -1)), d(tc.today)) || Expired(AuditRetainUntil(got), d(tc.today)) {
+			t.Errorf("%s: boundary", tc.today)
 		}
 	}
 }
