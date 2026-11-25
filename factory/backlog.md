@@ -310,7 +310,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Finanzen F1a-ii Kategorien/Kostenstellen – 750400b1 – Modul-Migration 0002 (categories, cost_centers, Trigger), Zugang (core.departments.read, nur IDs), R5 freigegeben 2026-11-25, finanzen 2026.11.2
 - [ ] Spenden S4b-i Oberfläche Bestätigungen – d59d65bb – Zugang (Shell-CSP um Style-Hashes der Druckseiten, GET /api/receipts mit replaces_id/replaced_by, covered an Zuwendungen), Deployment (browsercheck spenden mit Restore-Markierung, vite server.fs.allow), spenden 2026.11.7; VM: Bestätigung ausstellen/drucken/widerrufen/ersetzen
 - [ ] Finanzen F1b-i Buchen – 413295d4 – Modul-Migration 0003 (entries, entry_lines, Unveränderlichkeits-Trigger), Bezahlung/Buchhaltung (Belegnummern, Hash-Kette, Storno), Nutzerdaten (created_by_sub bleibt als Teil der Aufzeichnung), R2/R4/R14 freigegeben 2026-11-25, finanzen 2026.11.3
-- [ ] - [ ] Finanzen F1b-ii – c41fd726 – Modul-Migration 0004 (Trigger), Löschwege (Fristlauf, /vos/erase)
+- [ ] Finanzen F1b-ii – c41fd726 – Modul-Migration 0004 (Trigger), Löschwege (Fristlauf, /vos/erase)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
