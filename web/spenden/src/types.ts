@@ -151,7 +151,11 @@ export interface Donation {
   import_id: string | null;
   created_at: string;
   retain_until: string;
+  /** The valid receipt or the simplified proof the donation is in; null if neither. */
+  covered: Coverage | null;
 }
+
+export type Coverage = { kind: 'receipt'; id: string; number: string } | { kind: 'proof'; id: string };
 
 export interface DonationInput {
   donor_id: string;
@@ -259,3 +263,51 @@ export const IMPORT_COLUMNS = [
   { de: 'Gegenleistung', en: 'consideration', key: 'consideration' },
   { de: 'Pflichtzahlung', en: 'member_obligation', key: 'member_obligation' },
 ] as const;
+
+export const RECEIPT_KINDS = ['SINGLE_MONEY', 'COLLECTIVE', 'SINGLE_IN_KIND'] as const;
+export type ReceiptKind = (typeof RECEIPT_KINDS)[number];
+
+export const RECEIPT_STATES = ['ISSUED', 'REVOKED'] as const;
+export type ReceiptState = (typeof RECEIPT_STATES)[number];
+
+export const ADDRESS_SOURCES = ['MANUAL', 'DONOR', 'CORE'] as const;
+export type AddressSource = (typeof ADDRESS_SOURCES)[number];
+
+/** A receipt as GET /api/receipts lists it: without content, name or address. */
+export interface Receipt {
+  id: string;
+  number: string;
+  kind: ReceiptKind;
+  donor_id: string;
+  total_cents: number;
+  issued_on: string;
+  state: ReceiptState;
+  address_source: AddressSource;
+  sha256_prefix: string;
+  replaces_id: string | null;
+  replaced_by: string | null;
+}
+
+/** The most receipts one print takes (POST /api/receipts/print). */
+export const MAX_PRINT = 50;
+
+/** The longest reason of a revocation. */
+export const MAX_REVOKE_REASON = 200;
+
+/** What a receipt is about: one donation or the open donations of a donor in a year. */
+export type ReceiptSubject = { donation_id: string } | { donor_id: string; year: number };
+
+/** The body of a preview or an issue; recipient only for a member without an address from the core. */
+export interface IssueInput {
+  subject: ReceiptSubject;
+  recipient?: Address;
+  replaces_id?: string;
+}
+
+/** The page of an issued receipt with the headers of the server. */
+export interface IssuedPage {
+  blob: Blob;
+  id: string | null;
+  number: string | null;
+  hints: string[];
+}

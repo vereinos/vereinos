@@ -11,6 +11,7 @@ import { DonationsPage } from '@/pages/donations';
 import { DonorPage } from '@/pages/donor';
 import { DonorsPage } from '@/pages/donors';
 import { ImportPage } from '@/pages/import';
+import { ReceiptsPage } from '@/pages/receipts';
 import { SettingsPage } from '@/pages/settings';
 
 /** After a 401 that came right after a sign-in: no loop, sign in by hand. */
@@ -45,6 +46,7 @@ export function App() {
         <Route path="/" element={<DonationsPage />} />
         <Route path="/donors" element={<DonorsPage />} />
         <Route path="/donor" element={<DonorPage />} />
+        <Route path="/receipts" element={<ReceiptsPage />} />
         <Route path="/import" element={<ImportPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<NotFoundPage />} />

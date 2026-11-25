@@ -169,11 +169,14 @@ type Receipt struct {
 	AddressSource AddressSource `json:"address_source"`
 	SHA256Prefix  string        `json:"sha256_prefix"`
 	// SHA256 is html_sha256 in full, for the footer.
-	SHA256      string  `json:"-"`
-	Year        int     `json:"-"`
-	Seq         int     `json:"-"`
-	ExemptionID string  `json:"-"`
-	ReplacesID  *string `json:"-"`
+	SHA256      string `json:"-"`
+	Year        int    `json:"-"`
+	Seq         int    `json:"-"`
+	ExemptionID string `json:"-"`
+	// ReplacesID is the revoked receipt this one replaces, ReplacedBy the
+	// receipt that replaces this one; both nil if there is none.
+	ReplacesID  *string `json:"replaces_id"`
+	ReplacedBy  *string `json:"replaced_by"`
 	RetainUntil string  `json:"-"`
 }
 
@@ -671,12 +674,12 @@ func keepDonation(ctx context.Context, tx *sql.Tx, d Donation, issued time.Time)
 }
 
 const receiptColumns = `id, year, seq, number, kind, donor_id, total_cents, issued_on, exemption_id, html_sha256, address_source, state,
-	replaces_id, retain_until`
+	replaces_id, retain_until, (SELECT n.id FROM receipts n WHERE n.replaces_id = receipts.id ORDER BY n.year, n.seq LIMIT 1)`
 
 func scanReceipt(sc interface{ Scan(...any) error }, extra ...any) (Receipt, error) {
 	var r Receipt
 	err := sc.Scan(append([]any{&r.ID, &r.Year, &r.Seq, &r.Number, &r.Kind, &r.DonorID, &r.TotalCents, &r.IssuedOn, &r.ExemptionID,
-		&r.SHA256, &r.AddressSource, &r.State, &r.ReplacesID, &r.RetainUntil}, extra...)...)
+		&r.SHA256, &r.AddressSource, &r.State, &r.ReplacesID, &r.RetainUntil, &r.ReplacedBy}, extra...)...)
 	if len(r.SHA256) >= 12 {
 		r.SHA256Prefix = r.SHA256[:12]
 	}

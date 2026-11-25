@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { Address, Donation, Donor, Exemption, ExemptionStatus, ImportPreview, Member, Settings } from '@/types';
+import type { Address, Donation, Donor, Exemption, ExemptionStatus, ImportPreview, Member, Receipt, Settings } from '@/types';
 import { RIGHT_CONFIRM, RIGHT_MANAGE, RIGHT_READ, RIGHT_SETUP } from '@/types';
 
 /** A request the app sent. */
@@ -9,7 +9,7 @@ export interface Call {
   body: unknown;
 }
 
-type Answer = { status: number; body?: unknown };
+type Answer = { status: number; body?: unknown; html?: string; headers?: Record<string, string> };
 
 /** Made-up members, as in the test core: no real names. */
 export const MEMBERS: Member[] = [
@@ -54,6 +54,12 @@ export class FakeServer {
   /** The full addresses of externals, only the server knows them. */
   addresses = new Map<string, Address | null>();
   donations: Donation[] = [];
+  /** Receipts as the server keeps them (without page and recipient). */
+  receipts: Receipt[] = [];
+  /** The IDs of receipts printed at least once. */
+  printed = new Set<string>();
+  /** Members (pseudonyms) whose address the core knows (K-A). */
+  coreAddresses = new Set<string>();
   /** Roles of the club for notify_role. */
   roles = ['vorstand', 'kasse'];
   /** The answers of POST /api/imports/preview in order; the last one repeats. */
@@ -105,6 +111,7 @@ export class FakeServer {
       import_id: null,
       created_at: '2026-03-01T10:00:00Z',
       retain_until: '2036-12-31',
+      covered: null,
       ...d,
     };
     this.donations.push(donation);
@@ -124,6 +131,9 @@ export class FakeServer {
     const i = this.failures.findIndex((f) => f.method === method && f.path.test(input));
     const answer = i >= 0 ? this.failures.splice(i, 1)[0]!.answer : this.answer(method, input, body);
     if (answer.status === 204) return new Response(null, { status: 204 });
+    if (answer.html !== undefined) {
+      return new Response(answer.html, { status: answer.status, headers: { 'Content-Type': 'text/html; charset=utf-8', ...answer.headers } });
+    }
     return new Response(answer.body === undefined ? '' : JSON.stringify(answer.body), {
       status: answer.status,
       headers: answer.body === undefined ? {} : { 'Content-Type': 'application/json' },
@@ -252,6 +262,7 @@ export class FakeServer {
       const c = this.addDonation({ ...d, id: newId('don'), amount_cents: -d.amount_cents, cancels_id: d.id, cancel_reason: body.reason, cancelled: false, receiptable: false, notice: null });
       return ok(c, 201);
     }
+    if (path.startsWith('/api/receipts')) return this.receipt(method, path, url, body);
     if (route === 'POST /api/imports/preview') {
       if (!has(RIGHT_MANAGE)) return no(403, 'forbidden');
       const p = this.previews.shift() ?? this.lastPreview;
@@ -267,6 +278,147 @@ export class FakeServer {
   }
 
   private lastPreview: ImportPreview | undefined;
+
+  /** Adds a receipt as the server would store it and marks its donations covered. */
+  addReceipt(r: Partial<Receipt> & { id: string; number: string; donor_id: string }, donationIds: string[] = []): Receipt {
+    const receipt: Receipt = {
+      kind: 'SINGLE_MONEY',
+      total_cents: 5000,
+      issued_on: `${this.today.slice(0, 4)}-03-10`,
+      state: 'ISSUED',
+      address_source: 'DONOR',
+      sha256_prefix: '1a2b3c4d5e6f',
+      replaces_id: null,
+      replaced_by: null,
+      ...r,
+    };
+    this.receipts.push(receipt);
+    this.items.set(receipt.id, donationIds);
+    if (receipt.state === 'ISSUED') {
+      for (const d of this.donations) if (donationIds.includes(d.id)) d.covered = { kind: 'receipt', id: receipt.id, number: receipt.number };
+    }
+    return receipt;
+  }
+
+  /** The donations of each receipt. */
+  private items = new Map<string, string[]>();
+
+  private receipt(method: string, path: string, url: URL, body: any): Answer {
+    const ok = (b: unknown, status = 200): Answer => ({ status, body: b });
+    const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
+    const confirm = this.rights.includes(RIGHT_CONFIRM);
+    const seg = path.split('/').map(decodeURIComponent);
+    if (method === 'GET' && path === '/api/receipts') {
+      const year = url.searchParams.get('year');
+      const donor = url.searchParams.get('donor_id');
+      return ok(
+        this.receipts
+          .filter((r) => (!year || r.issued_on.startsWith(year)) && (!donor || r.donor_id === donor))
+          .sort((a, b) => a.number.localeCompare(b.number)),
+      );
+    }
+    if (!confirm) return no(403, 'forbidden');
+    if (method === 'POST' && path === '/api/receipts/restore-ack') {
+      if (body?.confirm !== true) return no(400, 'unconfirmed');
+      if (!this.settings.restore_pending) return no(409, 'restore_not_pending');
+      if (body.restored_at !== this.settings.restored_at) return no(400, 'invalid');
+      for (const [y, n] of Object.entries(body.next_numbers as Record<string, number>)) {
+        if (n < (this.settings.next_numbers[y] ?? 1)) return no(400, 'invalid');
+      }
+      this.settings = { ...this.settings, restore_pending: false, restored_at: null, next_numbers: { ...this.settings.next_numbers, ...body.next_numbers } };
+      return ok(structuredClone(this.settings));
+    }
+    if (method === 'POST' && path === '/api/receipts/print') {
+      if (body?.confirm !== true) return no(400, 'unconfirmed');
+      const ids = body.ids as string[];
+      if (!Array.isArray(ids) || ids.length < 1 || ids.length > 50 || new Set(ids).size !== ids.length) return no(400, 'invalid');
+      const list = ids.map((id) => this.receipts.find((r) => r.id === id));
+      if (list.some((r) => !r)) return no(404, 'not_found');
+      if (list.some((r) => r!.state === 'REVOKED')) return no(409, 'revoked');
+      const html = list.map((r) => `<p>${this.printed.has(r!.id) ? 'Zweitschrift' : 'Original'} ${r!.number}</p>`).join('');
+      for (const r of list) this.printed.add(r!.id);
+      return { status: 200, html };
+    }
+    if (method === 'POST' && seg[2] === 'receipts' && seg[4] === 'revoke') {
+      const r = this.receipts.find((x) => x.id === seg[3]);
+      if (!r) return no(404, 'not_found');
+      if (body?.confirm !== true) return no(400, 'unconfirmed');
+      if (typeof body.reason !== 'string' || body.reason.trim().length < 1 || body.reason.length > 200) return no(400, 'invalid');
+      if (this.settings.restore_pending) return no(409, 'restore_unconfirmed');
+      if (r.state === 'REVOKED') return no(409, 'already_revoked');
+      r.state = 'REVOKED';
+      for (const d of this.donations) if (d.covered?.kind === 'receipt' && d.covered.id === r.id) d.covered = null;
+      return ok({ receipt: r, hints: ['reclaim_original'] });
+    }
+    const collective = path.startsWith('/api/receipts/collective');
+    const preview = path.endsWith('/preview');
+    if (method !== 'POST' || ![`/api/receipts`, `/api/receipts/preview`, `/api/receipts/collective`, `/api/receipts/collective/preview`].includes(path)) {
+      return no(404, 'not_found');
+    }
+    if (!preview && (body?.confirm !== true || body?.liability_ack !== true)) return no(400, 'unconfirmed');
+    if (this.settings.restore_pending) return no(409, 'restore_unconfirmed');
+    if (this.settings.key_state !== 'ok') return no(this.settings.key_state === 'key_changed' ? 409 : 503, this.settings.key_state);
+    if (this.status.state === 'expired') return no(409, 'exemption_expired');
+    let donor: Donor | undefined;
+    let donations: Donation[];
+    if (collective) {
+      donor = this.donors.find((d) => d.id === body.donor_id);
+      if (!donor) return no(404, 'not_found');
+      donations = this.donations.filter((d) => d.donor_id === donor!.id && d.received_on.startsWith(String(body.year)) && d.receiptable && !d.covered);
+      if (donations.length === 0) return no(409, 'nothing_to_receipt');
+    } else {
+      const d = this.donations.find((x) => x.id === body.donation_id);
+      if (!d) return no(404, 'not_found');
+      donor = this.donors.find((x) => x.id === d.donor_id)!;
+      if (!d.receiptable) return no(409, 'not_receiptable');
+      if (d.covered) return no(409, d.covered.kind === 'receipt' ? 'donation_receipted' : 'already_proven');
+      donations = [d];
+    }
+    if (donor.blocked) return no(409, 'donor_blocked');
+    let replaces: Receipt | undefined;
+    if (body.replaces_id !== undefined) {
+      replaces = this.receipts.find((r) => r.id === body.replaces_id);
+      if (!replaces || replaces.state !== 'REVOKED' || replaces.donor_id !== donor.id) return no(409, 'replace_invalid');
+      if (replaces.replaced_by) return no(409, 'already_replaced');
+    }
+    const hints: string[] = [];
+    let source: Receipt['address_source'];
+    if (donor.kind === 'external') {
+      if (body.recipient !== undefined) return no(400, 'invalid');
+      if (!this.addresses.get(donor.id)) return no(409, 'address_missing');
+      source = 'DONOR';
+    } else if (this.coreAddresses.has(donor.member ?? '')) {
+      source = 'CORE';
+      if (body.recipient !== undefined) hints.push('address_ignored');
+    } else {
+      if (!body.recipient) return no(409, 'address_missing');
+      source = 'MANUAL';
+    }
+    if (preview) return { status: 200, html: `<p>Vorschau – keine Zuwendungsbestätigung</p>` };
+    const year = this.today.slice(0, 4);
+    const seq = Math.max(this.settings.next_numbers[year] ?? 1, this.receipts.filter((r) => r.number.startsWith(year)).length + 1);
+    this.settings.next_numbers = { ...this.settings.next_numbers, [year]: seq + 1 };
+    const r = this.addReceipt(
+      {
+        id: newId('rec'),
+        number: `${year}-${String(seq).padStart(4, '0')}`,
+        donor_id: donor.id,
+        kind: collective ? 'COLLECTIVE' : 'SINGLE_MONEY',
+        total_cents: donations.reduce((n, d) => n + d.amount_cents, 0),
+        issued_on: this.today,
+        address_source: source,
+        replaces_id: replaces?.id ?? null,
+      },
+      donations.map((d) => d.id),
+    );
+    if (replaces) replaces.replaced_by = r.id;
+    this.printed.add(r.id);
+    return {
+      status: 201,
+      html: `<p>Nr. ${r.number}</p>`,
+      headers: { 'X-Receipt-Id': r.id, 'X-Receipt-Number': r.number, 'X-Address-Source': source, ...(hints.length ? { 'X-Receipt-Hints': hints.join(',') } : {}) },
+    };
+  }
 }
 
 /** A clean preview of two rows: a member and a new external, both without their own answers. */

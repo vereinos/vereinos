@@ -481,9 +481,10 @@ func TestBrowsercheckBeitraege(t *testing.T) {
 	}
 }
 
-// --module spenden: every right of the module, a fresh data key that is
-// deleted at the end, but no restore marker; the probe does not wait for
-// the register, and --break-secret is refused before Docker.
+// --module spenden: every right of the module, a fresh data key and a
+// restore marker of now (the flow bestaetigung confirms it), both deleted
+// at the end; the probe does not wait for the register, and
+// --break-secret is refused before Docker.
 func TestBrowsercheckSpenden(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("needs sh")
@@ -506,13 +507,16 @@ func TestBrowsercheckSpenden(t *testing.T) {
 	if !strings.Contains(core, "-rights spenden.lesen,spenden.verwalten,spenden.bestaetigen,spenden.einrichten -selftest-socket") {
 		t.Errorf("test core not started with the four rights: %q", core)
 	}
-	if !strings.Contains(module, ":/run/secrets/data_key:ro") || !strings.Contains(module, "VOS_DATA_KEY_FILE=/run/secrets/data_key") {
-		t.Errorf("spenden container without data key: %q", module)
+	for _, want := range []string{":/run/secrets/data_key:ro", ":/run/secrets/restored_at:ro",
+		"VOS_DATA_KEY_FILE=/run/secrets/data_key", "VOS_RESTORED_AT_FILE=/run/secrets/restored_at"} {
+		if !strings.Contains(module, want) {
+			t.Errorf("spenden container lacks %q: %q", want, module)
+		}
 	}
-	if strings.Contains(module, "restored_at") || r.restored != "" {
-		t.Errorf("spenden container with a restore marker: %q", module)
+	if at, err := time.Parse(time.RFC3339, r.restored); err != nil || time.Since(at) > time.Hour || at.Location() != time.UTC {
+		t.Errorf("restore marker %q: %v", r.restored, err)
 	}
-	if r.key != "32" || len(r.paths) != 1 {
+	if r.key != "32" || len(r.paths) != 2 {
 		t.Errorf("data key of %q bytes, paths %q", r.key, r.paths)
 	}
 	for _, p := range r.paths {

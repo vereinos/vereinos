@@ -1,13 +1,14 @@
-import { KeyRound, ShieldAlert, TriangleAlert } from 'lucide-react';
+import { KeyRound, TriangleAlert } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { useExemptionStatus, useSettings } from '@/api/hooks';
 import { formatDay } from '@/lib/format';
+import { RestoreBanner } from './restore-banner';
 
 /**
  * What locks parts of the module: the data key (externals cannot be
- * entered), a restore waiting for confirmation (with S4b) and, with
+ * entered), a restore waiting for its numbers (RestoreBanner) and, with
  * exemption, the term of the notice of the tax office.
  */
 export function StatusBanners({ exemption = false }: { exemption?: boolean }) {
@@ -24,12 +25,7 @@ export function StatusBanners({ exemption = false }: { exemption?: boolean }) {
           <AlertDescription>{t(`banner.key.${s.key_state}`)}</AlertDescription>
         </Alert>
       )}
-      {s?.restore_pending && (
-        <Alert role="status">
-          <ShieldAlert aria-hidden="true" />
-          <AlertDescription>{t('banner.restorePending')}</AlertDescription>
-        </Alert>
-      )}
+      <RestoreBanner />
       {exemption && e && e.state !== 'ok' && (
         <Alert variant={e.state === 'expiring' ? 'default' : 'destructive'} role="status">
           <TriangleAlert aria-hidden="true" />

@@ -123,6 +123,12 @@ func TestIssueReceipt(t *testing.T) {
 		t.Fatalf("list %s", list)
 	}
 	wantError(t, e.do(kasse, "GET", "/api/receipts?year=26", nil), http.StatusBadRequest, "invalid")
+	// The donation names its receipt, so the UI need not guess.
+	w = e.do(kasse, "GET", "/api/donations?year=2026", nil)
+	mustStatus(t, w, http.StatusOK)
+	if want := `"covered":{"kind":"receipt","id":"` + r.ID + `","number":"2026-0001"}`; !strings.Contains(w.Body.String(), want) {
+		t.Fatalf("donations %s", w.Body)
+	}
 	// Consequences: no cancellation, no deletion of the notice (AK 10).
 	wantError(t, e.do(kasse, "POST", "/api/donations/"+id+"/cancel", map[string]any{"reason": "ENTRY_ERROR"}), http.StatusConflict, "donation_receipted")
 	wantError(t, e.do(kasse, "DELETE", "/api/exemptions/"+r.ExemptionID, nil), http.StatusConflict, "in_use")

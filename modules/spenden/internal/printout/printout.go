@@ -43,9 +43,13 @@ func styleSource(style string) string {
 // StyleSource is the CSP source of the style of every page.
 var StyleSource = styleSource(css)
 
+// StyleSources are the CSP sources of both styles of the pages, for the
+// policy of the UI that opens them as blob: URL.
+var StyleSources = []string{StyleSource, styleSource(sheetsCSS)}
+
 // CSP is the Content-Security-Policy of the pages: their two styles and
 // nothing else.
-var CSP = "default-src 'none'; style-src " + StyleSource + " " + styleSource(sheetsCSS)
+var CSP = "default-src 'none'; style-src " + strings.Join(StyleSources, " ")
 
 // FooterKind is the line under a page.
 type FooterKind int

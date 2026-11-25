@@ -286,6 +286,15 @@ func TestRevokeAndReplace(t *testing.T) {
 	if _, _, err := c.CheckReplacement(ctx, first.DonorID, first.ID); !errors.Is(err, ErrAlreadyReplaced) {
 		t.Fatalf("second: %v", err)
 	}
+	// The list names both ends of the replacement.
+	list, err := c.Receipts(ctx, ReceiptFilter{DonorID: first.DonorID})
+	if err != nil || len(list) != 2 {
+		t.Fatalf("%+v %v", list, err)
+	}
+	if old, repl := list[0], list[1]; old.ReplacedBy == nil || *old.ReplacedBy != repl.ID || repl.ReplacesID == nil || *repl.ReplacesID != old.ID ||
+		repl.ReplacedBy != nil || old.ReplacesID != nil {
+		t.Fatalf("replacement: %+v %+v", old, repl)
+	}
 	// A revoked receipt frees its donation for a cancellation too.
 	if _, err := c.CancelDonation(ctx, c.mustIssue(c.give(pseudo("m3"), 10)).ID, "ENTRY_ERROR", "sub-k"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("cancel a receipt id: %v", err)
@@ -689,5 +698,50 @@ func TestPageTooLarge(t *testing.T) {
 	}
 	if c.count(`SELECT count(*) FROM receipts`) != 0 {
 		t.Fatal("saved")
+	}
+}
+
+// TestDonationCovered: Donations names the valid receipt or the proof a
+// donation is in; a revocation frees it again.
+func TestDonationCovered(t *testing.T) {
+	c := receiptStore(t, "2026-03-10")
+	ctx := context.Background()
+	open := c.give(pseudo("m1"), 1000)
+	receipted := c.give(pseudo("m2"), 2000)
+	issued := c.mustIssue(receipted)
+	revoked := c.give(pseudo("m3"), 3000)
+	gone := c.mustIssue(revoked)
+	if _, err := c.RevokeReceipt(ctx, gone.ID, "Betrag falsch", "sub-k"); err != nil {
+		t.Fatal(err)
+	}
+	proven := c.give(pseudo("m4"), 4000)
+	proof, _, err := c.IssueProof(ctx, proven, "Hilde", renderProof, "sub-k")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := c.Donations(ctx, DonationFilter{Year: 2026})
+	if err != nil {
+		t.Fatal(err)
+	}
+	byID := map[string]Donation{}
+	for _, d := range list {
+		byID[d.ID] = d
+	}
+	for _, tc := range []struct {
+		name string
+		id   string
+		want *Coverage
+	}{
+		{"open", open, nil},
+		{"receipted", receipted, &Coverage{Kind: CoveredReceipt, ID: issued.ID, Number: issued.Number}},
+		{"revoked", revoked, nil},
+		{"proven", proven, &Coverage{Kind: CoveredProof, ID: proof.ID}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := byID[tc.id].Covered
+			if (got == nil) != (tc.want == nil) || (got != nil && *got != *tc.want) {
+				t.Fatalf("covered %+v, want %+v", got, tc.want)
+			}
+		})
 	}
 }

@@ -14,7 +14,10 @@ import type {
   ImportPreview,
   ImportResult,
   Me,
+  IssuedPage,
+  IssueInput,
   Member,
+  Receipt,
   Settings,
   SettingsInput,
 } from '@/types';
@@ -67,17 +70,13 @@ async function failure(resp: Response): Promise<ApiError> {
   }
 }
 
-/**
- * The one fetch of the UI, same origin, so writes carry the Origin of the
- * module the server checks. A 401 starts the sign-in.
- */
-export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function send(method: string, path: string, body: unknown, accept: string): Promise<Response> {
   let resp: Response;
   try {
     resp = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers: body === undefined ? { Accept: accept } : { Accept: accept, 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -88,9 +87,56 @@ export async function request<T>(method: string, path: string, body?: unknown): 
     throw new ApiError(401, 'unauthorized');
   }
   if (!resp.ok) throw await failure(resp);
+  return resp;
+}
+
+/**
+ * The one fetch of the UI, same origin, so writes carry the Origin of the
+ * module the server checks. A 401 starts the sign-in.
+ */
+export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const resp = await send(method, path, body, 'application/json');
   if (resp.status === 204 || !(resp.headers.get('Content-Type') ?? '').includes('json')) return undefined as T;
   return (await resp.json()) as T;
 }
+
+/**
+ * A POST whose answer is a page to print (a receipt): the body as Blob,
+ * never parsed, never in the query cache, with the receipt's headers
+ * X-Receipt-Id, X-Receipt-Number and X-Receipt-Hints (comma-separated).
+ */
+export async function requestBlob(path: string, body: unknown): Promise<IssuedPage> {
+  const resp = await send('POST', path, body, 'text/html');
+  let blob: Blob;
+  try {
+    blob = await resp.blob();
+  } catch {
+    throw new ApiError(0);
+  }
+  const hints = (resp.headers.get('X-Receipt-Hints') ?? '')
+    .split(',')
+    .map((h) => h.trim())
+    .filter(Boolean);
+  return { blob, id: resp.headers.get('X-Receipt-Id'), number: resp.headers.get('X-Receipt-Number'), hints };
+}
+
+/** The answer of a revocation. */
+export interface Revoked {
+  receipt: Receipt;
+  hints: string[];
+}
+
+/** The body of a preview or an issue for the server: the subject flat, recipient and replaces_id only if set. */
+function issueBody(input: IssueInput, confirm: boolean): Record<string, unknown> {
+  return {
+    ...input.subject,
+    ...(input.recipient ? { recipient: input.recipient } : {}),
+    ...(input.replaces_id ? { replaces_id: input.replaces_id } : {}),
+    ...(confirm ? { confirm: true, liability_ack: true } : {}),
+  };
+}
+
+const receiptPath = (input: IssueInput) => ('donation_id' in input.subject ? '/api/receipts' : '/api/receipts/collective');
 
 /** A created donor and whether it was new (201) or there already (200, a member). */
 export interface DonorCreated {
@@ -99,22 +145,7 @@ export interface DonorCreated {
 }
 
 async function createDonor(body: { member: string } | { name: string; address: Address | null }): Promise<DonorCreated> {
-  let resp: Response;
-  try {
-    resp = await fetch('/api/donors', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    throw new ApiError(0);
-  }
-  if (resp.status === 401) {
-    signIn();
-    throw new ApiError(401, 'unauthorized');
-  }
-  if (!resp.ok) throw await failure(resp);
+  const resp = await send('POST', '/api/donors', body, 'application/json');
   return { donor: (await resp.json()) as CreatedDonor, created: resp.status === 201 };
 }
 
@@ -149,4 +180,21 @@ export const api = {
   cancelDonation: (did: string, reason: CancelReason) => request<Donation>('POST', `/api/donations/${id(did)}/cancel`, { reason }),
   previewImport: (file: string) => request<ImportPreview>('POST', '/api/imports/preview', { file }),
   runImport: (file: string, digest: string, answers: ImportAnswers) => request<ImportResult>('POST', '/api/imports', { file, digest, answers }),
+  /** The receipts of a year, of a donor, or both. */
+  receipts: (year: number | null, donorId?: string) => {
+    const q = new URLSearchParams();
+    if (year !== null) q.set('year', String(year));
+    if (donorId) q.set('donor_id', donorId);
+    return request<Receipt[]>('GET', `/api/receipts?${q}`);
+  },
+  /** The page without a number; saves nothing. */
+  previewReceipt: (input: IssueInput) => requestBlob(`${receiptPath(input)}/preview`, issueBody(input, false)),
+  /** Issues the receipt; only after both boxes (confirm, liability_ack). */
+  issueReceipt: (input: IssueInput) => requestBlob(receiptPath(input), issueBody(input, true)),
+  /** Prints valid receipts; one printed before comes as duplicate ("Zweitschrift"). */
+  printReceipts: (ids: readonly string[]) => requestBlob('/api/receipts/print', { ids, confirm: true }),
+  /** The reason is only sent, never shown. */
+  revokeReceipt: (rid: string, reason: string) => request<Revoked>('POST', `/api/receipts/${id(rid)}/revoke`, { reason, confirm: true }),
+  restoreAck: (restoredAt: string, nextNumbers: Record<string, number>) =>
+    request<Settings>('POST', '/api/receipts/restore-ack', { restored_at: restoredAt, next_numbers: nextNumbers, confirm: true }),
 };

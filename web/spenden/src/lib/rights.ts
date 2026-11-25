@@ -8,7 +8,7 @@ export interface Permissions {
   read: boolean;
   /** May enter donors and donations, cancel and import, see the register (spenden.verwalten). */
   manage: boolean;
-  /** May see the full address of an external donor (spenden.bestaetigen). */
+  /** May see the full address of an external donor, preview, issue, print and revoke receipts, confirm the numbers after a restore (spenden.bestaetigen). */
   confirm: boolean;
   /** May save the club data, enter and delete notices, confirm the backup (spenden.einrichten). */
   setup: boolean;

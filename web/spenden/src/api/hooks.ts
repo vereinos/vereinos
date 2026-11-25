@@ -6,7 +6,8 @@ import type { Member } from '@/types';
 
 // Everything stays in the query cache of the page, nothing on the device
 // (no persister): names and amounts are personal data. The full address
-// of a donor never goes into the cache (see the dialog "Anschrift anzeigen").
+// of a donor never goes into the cache (see the dialog "Anschrift anzeigen"),
+// nor does a page of a receipt (a Blob straight into its window).
 export const keys = {
   me: ['me'] as const,
   settings: ['settings'] as const,
@@ -17,6 +18,8 @@ export const keys = {
   donor: (id: string) => ['donors', id] as const,
   donations: ['donations'] as const,
   donationsOf: (year: number | null, donorId?: string) => ['donations', year, donorId ?? null] as const,
+  receipts: ['receipts'] as const,
+  receiptsOf: (year: number | null, donorId?: string) => ['receipts', year, donorId ?? null] as const,
 };
 
 /** Retries only what may pass on its own: a server error, or no answer while online. */
@@ -83,6 +86,10 @@ export function useDonor(id: string) {
 
 export function useDonations(year: number | null, donorId?: string) {
   return useQuery({ queryKey: keys.donationsOf(year, donorId), queryFn: () => api.donations(year, donorId), gcTime: 0 });
+}
+
+export function useReceipts(year: number | null, donorId?: string) {
+  return useQuery({ queryKey: keys.receiptsOf(year, donorId), queryFn: () => api.receipts(year, donorId), gcTime: 0 });
 }
 
 /**
