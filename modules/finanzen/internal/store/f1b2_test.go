@@ -349,6 +349,23 @@ func TestCashNegativeBatch(t *testing.T) {
 	if _, err := f.s.BookEntries(ctx, batch, Source{Kind: SourceManual}, "sub-kasse"); err != nil {
 		t.Fatal(err)
 	}
+
+	// A batch over the turn of the year checks each year of the cash box:
+	// 2027 has no opening balance, so its expense goes below 0.
+	g, c := clockFixture(t, noon("2026-12-31"), Options{})
+	g.opening(t, g.cash, 2026, 5000)
+	c.set(noon("2027-01-10"))
+	if _, err := g.s.OpenYear(ctx, 2027, "sub-setup"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = g.s.BookEntries(ctx, []NewEntry{g.income(g.cash, "2026-12-30", 100), g.expense(g.cash, "2027-01-05", 300)},
+		Source{Kind: SourceManual}, "sub-kasse")
+	if !errors.As(err, &ee) || ee.Index != 1 || !errors.As(err, &cn) || cn.Day != "2027-01-05" {
+		t.Fatalf("turn of the year: %v", err)
+	}
+	if n := g.count(t, `SELECT count(*) FROM entries`) + g.count(t, `SELECT count(*) FROM audit_log WHERE action = 'ENTRY_BOOKED'`); n != 0 {
+		t.Fatalf("turn of the year: %d rows", n)
+	}
 }
 
 // TestCashParallel: 20 expenses at once on a cash box holding 10 of them

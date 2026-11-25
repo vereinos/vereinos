@@ -236,6 +236,8 @@ func (s *Store) BookDraft(ctx context.Context, draftID string, in NewEntry, sub 
 		if _, err := s.readDraft(ctx, tx, draftID); err != nil {
 			return err
 		}
+		// in is not compared with the draft (account, payload): the draft
+		// is only a template, what is booked is in, checked as any entry.
 		var err error
 		if out, err = s.book(ctx, tx, []NewEntry{in}, Source{Kind: SourceManual}, sub); err != nil {
 			return err

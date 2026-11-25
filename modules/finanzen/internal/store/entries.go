@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -388,8 +389,10 @@ func (s *Store) book(ctx context.Context, tx *sql.Tx, in []NewEntry, src Source,
 	}
 	today := s.Today()
 	var out []Entry
-	// touched holds, per account, the inputs that book on it in order.
-	touched := map[string][]int{}
+	// touched holds, per account and year, the inputs that book on it in
+	// order: checkCash checks one year of one account at a time.
+	type cashKey struct{ account, year string }
+	touched := map[cashKey][]int{}
 	for i, ne := range in {
 		ne.Text = strings.TrimSpace(ne.Text)
 		if err := checkBooking(ctx, tx, ne, today); err != nil {
@@ -419,7 +422,8 @@ func (s *Store) book(ctx context.Context, tx *sql.Tx, in []NewEntry, src Source,
 			if err := s.audit(ctx, tx, sub, AuditEntryBooked, entries[k].ID, detail); err != nil {
 				return nil, err
 			}
-			touched[entries[k].AccountID] = append(touched[entries[k].AccountID], i)
+			key := cashKey{entries[k].AccountID, ne.BookedOn[:4]}
+			touched[key] = append(touched[key], i)
 		}
 		out = append(out, entries...)
 	}
@@ -427,13 +431,16 @@ func (s *Store) book(ctx context.Context, tx *sql.Tx, in []NewEntry, src Source,
 	// within a batch does not matter, only the balance of each day.
 	first := -1
 	var firstErr error
-	for _, account := range slices.Sorted(maps.Keys(touched)) {
-		inputs := touched[account]
+	keys := slices.SortedFunc(maps.Keys(touched), func(a, b cashKey) int {
+		return cmp.Or(cmp.Compare(a.account, b.account), cmp.Compare(a.year, b.year))
+	})
+	for _, key := range keys {
+		inputs := touched[key]
 		from := in[inputs[0]].BookedOn
 		for _, i := range inputs {
 			from = min(from, in[i].BookedOn)
 		}
-		cn, err := checkCash(ctx, tx, account, from)
+		cn, err := checkCash(ctx, tx, key.account, from)
 		if err != nil {
 			return nil, err
 		}
