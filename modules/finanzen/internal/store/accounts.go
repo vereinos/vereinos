@@ -1,0 +1,377 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+)
+
+// The kinds of account and the modes of a cash box (R1-c).
+const (
+	KindBank = "BANK"
+	KindCash = "CASH"
+	// CashLedger: every movement is recorded (Einzelaufzeichnung).
+	CashLedger = "LEDGER"
+	// CashOpenTill: open till, takings from the daily count (F3a).
+	CashOpenTill = "OPEN_TILL"
+)
+
+// Areas are the four tax areas of a non-profit club (R1-b): ideeller
+// Bereich, Vermögensverwaltung, Zweckbetrieb, wirtschaftlicher
+// Geschäftsbetrieb.
+var Areas = []string{"IDEELL", "VV", "ZB", "WGB"}
+
+const (
+	// MaxAccounts bounds the accounts of a club (R1-c).
+	MaxAccounts = 50
+	// MaxOpeningCents bounds the absolute opening balance (R1-d).
+	MaxOpeningCents = 100_000_000_000
+	// OpeningManual is the source of an opening balance entered by hand;
+	// CARRIED (F4a) and IMPORT come later.
+	OpeningManual = "MANUAL"
+)
+
+// codePattern is the code of an account, the prefix of its document
+// numbers.
+var codePattern = regexp.MustCompile(`^[A-Z][A-Z0-9]{0,4}$`)
+
+var ibanLast4Pattern = regexp.MustCompile(`^[0-9]{4}$`)
+
+var (
+	// ErrCodeExists means another account has the code.
+	ErrCodeExists = errors.New("store: code exists")
+	// ErrTooManyAccounts means the club has MaxAccounts accounts.
+	ErrTooManyAccounts = errors.New("store: too many accounts")
+)
+
+// Account is an account of the club. Its name, the last four digits of
+// the IBAN and the balances belong to the club, not to a person.
+type Account struct {
+	ID          string  `json:"id"`
+	Code        string  `json:"code"`
+	Name        string  `json:"name"`
+	Kind        string  `json:"kind"`
+	CashMode    *string `json:"cash_mode"`
+	DefaultArea *string `json:"default_area"`
+	IBANLast4   *string `json:"iban_last4"`
+	Active      bool    `json:"active"`
+	CreatedAt   string  `json:"created_at"`
+}
+
+// AccountWithOpening is an account with its opening balance in a year,
+// nil when none is set.
+type AccountWithOpening struct {
+	Account
+	OpeningCents *int64 `json:"opening_cents"`
+}
+
+// AccountInput is a POST /api/accounts.
+type AccountInput struct {
+	Code        string  `json:"code"`
+	Name        string  `json:"name"`
+	Kind        string  `json:"kind"`
+	CashMode    *string `json:"cash_mode"`
+	DefaultArea *string `json:"default_area"`
+	IBANLast4   *string `json:"iban_last4"`
+}
+
+// Opt is a field of a PATCH: Set when the field is in the body, Value
+// nil when it is null.
+type Opt[T any] struct {
+	Set   bool
+	Value *T
+}
+
+// UnmarshalJSON is only called for a field in the body, null included.
+func (o *Opt[T]) UnmarshalJSON(b []byte) error {
+	o.Set = true
+	return json.Unmarshal(b, &o.Value)
+}
+
+// AccountPatch is a PATCH /api/accounts/{id}: only these fields may
+// change, code and kind never (R1-c).
+type AccountPatch struct {
+	Name        Opt[string] `json:"name"`
+	DefaultArea Opt[string] `json:"default_area"`
+	CashMode    Opt[string] `json:"cash_mode"`
+	IBANLast4   Opt[string] `json:"iban_last4"`
+	Active      Opt[bool]   `json:"active"`
+}
+
+func validArea(p *string) bool { return p == nil || slices.Contains(Areas, *p) }
+
+func validCashMode(kind string, p *string) bool {
+	if kind == KindBank {
+		return p == nil
+	}
+	return p != nil && (*p == CashLedger || *p == CashOpenTill)
+}
+
+func validIBANLast4(kind string, p *string) bool {
+	return p == nil || (kind == KindBank && ibanLast4Pattern.MatchString(*p))
+}
+
+// validate checks in and returns it with the name trimmed.
+func (in AccountInput) validate() (AccountInput, error) {
+	if !codePattern.MatchString(in.Code) {
+		return in, invalid("code")
+	}
+	name, ok := text(in.Name, 1, 60)
+	if !ok {
+		return in, invalid("name")
+	}
+	in.Name = name
+	if in.Kind != KindBank && in.Kind != KindCash {
+		return in, invalid("kind")
+	}
+	if !validCashMode(in.Kind, in.CashMode) {
+		return in, invalid("cash_mode")
+	}
+	if !validArea(in.DefaultArea) {
+		return in, invalid("default_area")
+	}
+	if !validIBANLast4(in.Kind, in.IBANLast4) {
+		return in, invalid("iban_last4")
+	}
+	return in, nil
+}
+
+const accountColumns = `id, code, name, kind, cash_mode, default_area, iban_last4, active, created_at`
+
+func scanAccount(row interface{ Scan(...any) error }, extra ...any) (Account, error) {
+	var a Account
+	err := row.Scan(append([]any{&a.ID, &a.Code, &a.Name, &a.Kind, &a.CashMode, &a.DefaultArea, &a.IBANLast4, &a.Active, &a.CreatedAt}, extra...)...)
+	return a, err
+}
+
+func readAccount(ctx context.Context, q querier, id string) (Account, error) {
+	a, err := scanAccount(q.QueryRowContext(ctx, `SELECT `+accountColumns+` FROM accounts WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return Account{}, ErrNotFound
+	}
+	if err != nil {
+		return Account{}, fmt.Errorf("store: account: %w", err)
+	}
+	return a, nil
+}
+
+// Accounts returns every account by code with its opening balance in
+// year; year 0 gives no balances. A year that is no fiscal year is
+// ErrYearNotFound.
+func (s *Store) Accounts(ctx context.Context, year int) ([]AccountWithOpening, error) {
+	out := []AccountWithOpening{}
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		if year != 0 {
+			if _, err := yearState(ctx, tx, year); err != nil {
+				return err
+			}
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT a.id, a.code, a.name, a.kind, a.cash_mode, a.default_area, a.iban_last4, a.active, a.created_at, o.amount_cents
+			FROM accounts a LEFT JOIN opening_balances o ON o.account_id = a.id AND o.year = ? ORDER BY a.code`, year)
+		if err != nil {
+			return fmt.Errorf("store: accounts: %w", err)
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var opening *int64
+			a, err := scanAccount(rows, &opening)
+			if err != nil {
+				return fmt.Errorf("store: accounts: %w", err)
+			}
+			out = append(out, AccountWithOpening{Account: a, OpeningCents: opening})
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// CreateAccount creates an active account as sub and writes
+// ACCOUNT_CHANGED/CREATED.
+func (s *Store) CreateAccount(ctx context.Context, in AccountInput, sub string) (Account, error) {
+	in, err := in.validate()
+	if err != nil {
+		return Account{}, err
+	}
+	id := s.newID()
+	var out Account
+	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
+		var n, taken int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE code = ?) FROM accounts`, in.Code).Scan(&n, &taken); err != nil {
+			return fmt.Errorf("store: create account: %w", err)
+		}
+		switch {
+		case taken > 0:
+			return ErrCodeExists
+		case n >= MaxAccounts:
+			return ErrTooManyAccounts
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO accounts (id, code, name, kind, cash_mode, default_area, iban_last4, active, created_by_sub, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+			id, in.Code, in.Name, in.Kind, in.CashMode, in.DefaultArea, in.IBANLast4, nullable(sub), formatTime(s.now()))
+		if err != nil {
+			return fmt.Errorf("store: create account: %w", err)
+		}
+		if err := s.audit(ctx, tx, sub, AuditAccountChanged, id, DetailCreated); err != nil {
+			return err
+		}
+		out, err = readAccount(ctx, tx, id)
+		return err
+	})
+	return out, err
+}
+
+// PatchAccount changes the fields set in p as sub. A change of name,
+// area, mode or IBAN digits writes ACCOUNT_CHANGED/UPDATED, a change of
+// active DEACTIVATED or REACTIVATED; a patch that changes nothing writes
+// nothing.
+func (s *Store) PatchAccount(ctx context.Context, id string, p AccountPatch, sub string) (Account, error) {
+	if !p.Name.Set && !p.DefaultArea.Set && !p.CashMode.Set && !p.IBANLast4.Set && !p.Active.Set {
+		return Account{}, invalid("patch")
+	}
+	var out Account
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		before, err := readAccount(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		after := before
+		if p.Name.Set {
+			if p.Name.Value == nil {
+				return invalid("name")
+			}
+			name, ok := text(*p.Name.Value, 1, 60)
+			if !ok {
+				return invalid("name")
+			}
+			after.Name = name
+		}
+		if p.DefaultArea.Set {
+			if !validArea(p.DefaultArea.Value) {
+				return invalid("default_area")
+			}
+			after.DefaultArea = p.DefaultArea.Value
+		}
+		if p.CashMode.Set {
+			if !validCashMode(before.Kind, p.CashMode.Value) {
+				return invalid("cash_mode")
+			}
+			after.CashMode = p.CashMode.Value
+		}
+		if p.IBANLast4.Set {
+			if !validIBANLast4(before.Kind, p.IBANLast4.Value) {
+				return invalid("iban_last4")
+			}
+			after.IBANLast4 = p.IBANLast4.Value
+		}
+		if p.Active.Set {
+			if p.Active.Value == nil {
+				return invalid("active")
+			}
+			after.Active = *p.Active.Value
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE accounts SET name = ?, default_area = ?, cash_mode = ?, iban_last4 = ?, active = ? WHERE id = ?`,
+			after.Name, after.DefaultArea, after.CashMode, after.IBANLast4, after.Active, id)
+		if err != nil {
+			return fmt.Errorf("store: patch account: %w", err)
+		}
+		if after.Name != before.Name || !sameText(after.DefaultArea, before.DefaultArea) ||
+			!sameText(after.CashMode, before.CashMode) || !sameText(after.IBANLast4, before.IBANLast4) {
+			if err := s.audit(ctx, tx, sub, AuditAccountChanged, id, DetailUpdated); err != nil {
+				return err
+			}
+		}
+		if after.Active != before.Active {
+			detail := DetailReactivated
+			if !after.Active {
+				detail = DetailDeactivated
+			}
+			if err := s.audit(ctx, tx, sub, AuditAccountChanged, id, detail); err != nil {
+				return err
+			}
+		}
+		out = after
+		return nil
+	})
+	return out, err
+}
+
+func sameText(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
+}
+
+// Opening is the opening balance of an account in a year.
+type Opening struct {
+	AccountID   string `json:"account_id"`
+	Year        int    `json:"year"`
+	AmountCents int64  `json:"amount_cents"`
+	Source      string `json:"source"`
+	SetAt       string `json:"set_at"`
+}
+
+// SetOpening sets the balance of the account id on January 1st of the
+// open year as sub (R1-d): a cash box never below 0, |amount| at most
+// MaxOpeningCents. A change writes OPENING_SET; the same amount again
+// changes nothing.
+func (s *Store) SetOpening(ctx context.Context, id string, year int, amount int64, sub string) (Opening, error) {
+	if amount < -MaxOpeningCents || amount > MaxOpeningCents {
+		return Opening{}, invalid("amount_cents")
+	}
+	out := Opening{AccountID: id, Year: year, AmountCents: amount, Source: OpeningManual}
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		a, err := readAccount(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if a.Kind == KindCash && amount < 0 {
+			return invalid("amount_cents")
+		}
+		state, err := yearState(ctx, tx, year)
+		if err != nil {
+			return err
+		}
+		if state != YearOpen {
+			return ErrYearNotFound
+		}
+		var have int64
+		var source, setAt string
+		err = tx.QueryRowContext(ctx, `SELECT amount_cents, source, set_at FROM opening_balances WHERE account_id = ? AND year = ?`, id, year).
+			Scan(&have, &source, &setAt)
+		switch {
+		case err == nil && have == amount && source == OpeningManual:
+			out.SetAt = setAt
+			return nil
+		case err != nil && !errors.Is(err, sql.ErrNoRows):
+			return fmt.Errorf("store: opening: %w", err)
+		}
+		detail := DetailUpdated
+		if errors.Is(err, sql.ErrNoRows) {
+			detail = DetailCreated
+		}
+		out.SetAt = formatTime(s.now())
+		_, err = tx.ExecContext(ctx, `INSERT INTO opening_balances (account_id, year, amount_cents, source, set_by_sub, set_at) VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT (account_id, year) DO UPDATE SET amount_cents = excluded.amount_cents, source = excluded.source,
+				set_by_sub = excluded.set_by_sub, set_at = excluded.set_at`,
+			id, year, amount, OpeningManual, nullable(sub), out.SetAt)
+		if err != nil {
+			return fmt.Errorf("store: opening: %w", err)
+		}
+		return s.audit(ctx, tx, sub, AuditOpeningSet, openingObject(id, year), detail)
+	})
+	if err != nil {
+		return Opening{}, err
+	}
+	return out, nil
+}
+
+// openingObject is the object_id of OPENING_SET: account and year.
+func openingObject(id string, year int) string { return fmt.Sprintf("%s:%d", id, year) }

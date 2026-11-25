@@ -1,0 +1,296 @@
+// Package api is the HTTP surface of the module: the sign-in routes, the
+// REST API under /api and the endpoints /vos/* for the core. The module
+// has no web UI yet (F2a).
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"mime"
+	"net/http"
+	"strings"
+	"time"
+
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"codeberg.org/oerm/vereinos/sdk/vosauth"
+)
+
+// The rights of the module (provides.rights in module.json). Only lesen
+// and einrichten have routes in F1a; the others come with booking (F1b),
+// closing (F4a) and the audit (F4b).
+const (
+	RightRead    = "finanzen.lesen"
+	RightBook    = "finanzen.buchen"
+	RightConfirm = "finanzen.bestaetigen"
+	RightClose   = "finanzen.abschliessen"
+	RightAudit   = "finanzen.pruefen"
+	RightSetup   = "finanzen.einrichten"
+)
+
+const (
+	// MaxBody bounds the body of a request to /api.
+	MaxBody = 64 << 10
+	// coreCheckLimit bounds the check of notify_role at the core.
+	coreCheckLimit = 10 * time.Second
+)
+
+// Store is what the handlers need from the database (*store.Store).
+type Store interface {
+	Ping(ctx context.Context) error
+	Settings(ctx context.Context) (store.Settings, error)
+	PutSettings(ctx context.Context, in store.SettingsInput, sub string) (store.Settings, error)
+	KeyState() store.KeyState
+	RestorePending(ctx context.Context) (bool, error)
+	Years(ctx context.Context) ([]store.Year, error)
+	OpenYear(ctx context.Context, year int, sub string) (store.Year, error)
+	Accounts(ctx context.Context, year int) ([]store.AccountWithOpening, error)
+	CreateAccount(ctx context.Context, in store.AccountInput, sub string) (store.Account, error)
+	PatchAccount(ctx context.Context, id string, p store.AccountPatch, sub string) (store.Account, error)
+	SetOpening(ctx context.Context, id string, year int, amount int64, sub string) (store.Opening, error)
+	ExportAccount(ctx context.Context, sub string) (store.AccountExport, error)
+	EraseAccount(ctx context.Context, sub string) (int64, bool, error)
+}
+
+// Directory checks role IDs against the core (*coredir.Client).
+type Directory interface {
+	RoleKnown(ctx context.Context, id string) (bool, error)
+}
+
+// Config wires the handler.
+type Config struct {
+	Store Store
+	// Sessions is nil when sign-in is not configured; /login and /api/*
+	// then answer 503.
+	Sessions *session.Manager
+	// Directory is nil when sign-in is not configured; a notify_role then
+	// answers 503 core_unavailable.
+	Directory Directory
+	// Calls guards /vos/*.
+	Calls    vosauth.CallGuard
+	ModuleID string
+	Version  string
+	// Logger gets one line per request: method, route pattern, status and
+	// duration, nothing else.
+	Logger *slog.Logger
+}
+
+type server struct {
+	Config
+	log *slog.Logger
+}
+
+// New returns the handler of the module.
+func New(cfg Config) http.Handler {
+	s := &server{Config: cfg, log: cfg.Logger}
+	if s.log == nil {
+		s.log = slog.New(slog.DiscardHandler)
+	}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { apiError(w, http.StatusNotFound, "not_found") })
+	mux.HandleFunc("GET /login", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Login }))
+	mux.HandleFunc("GET /callback", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Callback }))
+	mux.HandleFunc("POST /logout", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Logout }))
+	for _, rt := range s.routes() {
+		mux.HandleFunc(rt.pattern, s.api(rt.right, rt.handler))
+	}
+
+	// The token is checked before any routing below /vos/, so wrong
+	// methods and unknown paths without a valid token get the same 401 as
+	// everything else; with one, the answers of vos-error.v1.
+	vos := http.NewServeMux()
+	vos.HandleFunc("/vos/health", vosMethod(http.MethodGet, s.health))
+	vos.HandleFunc("/vos/export", vosMethod(http.MethodGet, s.export))
+	vos.HandleFunc("/vos/erase", vosMethod(http.MethodPost, s.erase))
+	vos.HandleFunc("/vos/records", vosMethod(http.MethodGet, s.records))
+	vos.HandleFunc("/vos/", func(w http.ResponseWriter, _ *http.Request) { apiError(w, http.StatusNotFound, "not_found") })
+	mux.Handle("/vos/", s.Calls.Wrap(vos))
+	return s.logged(mux)
+}
+
+// route is a route of /api with the right it needs.
+type route struct {
+	pattern string
+	right   string
+	handler func(http.ResponseWriter, *http.Request, *session.Session)
+}
+
+// routes are every route of /api: reading needs finanzen.lesen, every
+// change finanzen.einrichten.
+func (s *server) routes() []route {
+	return []route{
+		{"GET /api/settings", RightRead, s.getSettings},
+		{"PUT /api/settings", RightSetup, s.putSettings},
+		{"GET /api/years", RightRead, s.listYears},
+		{"POST /api/years", RightSetup, s.openYear},
+		{"GET /api/accounts", RightRead, s.listAccounts},
+		{"POST /api/accounts", RightSetup, s.createAccount},
+		{"PATCH /api/accounts/{id}", RightSetup, s.patchAccount},
+		{"PUT /api/accounts/{id}/opening/{year}", RightSetup, s.putOpening},
+	}
+}
+
+// statusWriter remembers the status of the answer for the log.
+type statusWriter struct {
+	http.ResponseWriter
+	status int
+}
+
+func (w *statusWriter) WriteHeader(status int) {
+	if w.status == 0 {
+		w.status = status
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *statusWriter) Write(b []byte) (int, error) {
+	if w.status == 0 {
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+// logged sets the common headers and logs method, route pattern (never
+// the path or query: the query of /vos/* holds a subject), status and
+// duration.
+func (s *server) logged(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		h := w.Header()
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Cache-Control", "no-store")
+		h.Set("Referrer-Policy", "same-origin")
+		sw := &statusWriter{ResponseWriter: w}
+		next.ServeHTTP(sw, r)
+		if sw.status == 0 {
+			sw.status = http.StatusOK
+		}
+		route := r.Pattern
+		if _, p, ok := strings.Cut(route, " "); ok {
+			route = p
+		}
+		if route == "" {
+			route = "(none)"
+		}
+		s.log.InfoContext(r.Context(), "request", "method", r.Method, "route", route, "status", sw.status,
+			"duration_ms", time.Since(start).Milliseconds())
+	})
+}
+
+// signIn routes to a handler of the session manager, or answers 503 when
+// sign-in is not configured.
+func (s *server) signIn(h func(*session.Manager) http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.Sessions == nil {
+			apiError(w, http.StatusServiceUnavailable, "not_configured")
+			return
+		}
+		h(s.Sessions)(w, r)
+	}
+}
+
+// api wraps a handler of /api: sign-in configured (503), session (401),
+// Origin of writing requests (403, CSRF), right (403), JSON body for POST,
+// PUT and PATCH (415) of at most MaxBody (413 when read).
+func (s *server) api(right string, h func(http.ResponseWriter, *http.Request, *session.Session)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.Sessions == nil {
+			apiError(w, http.StatusServiceUnavailable, "not_configured")
+			return
+		}
+		sess, ok := s.Sessions.Lookup(r)
+		if !ok {
+			apiError(w, http.StatusUnauthorized, "unauthorized")
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && !s.Sessions.SameOrigin(r) {
+			apiError(w, http.StatusForbidden, "forbidden")
+			return
+		}
+		if !sess.Has(right) {
+			apiError(w, http.StatusForbidden, "forbidden")
+			return
+		}
+		if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch {
+			r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
+			if t, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || t != "application/json" {
+				apiError(w, http.StatusUnsupportedMediaType, "unsupported_media_type")
+				return
+			}
+		}
+		h(w, r, sess)
+	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// apiError answers {"error":"<code>"}, never a reason in words.
+func apiError(w http.ResponseWriter, status int, code string) {
+	writeJSON(w, status, map[string]string{"error": code})
+}
+
+// errTooLarge marks a body over MaxBody.
+var errTooLarge = errors.New("body too large")
+
+// errCoreUnavailable means the core did not answer a check.
+var errCoreUnavailable = errors.New("core unavailable")
+
+// errUnknownRole means notify_role is no role of the club.
+var errUnknownRole = errors.New("unknown role")
+
+// decode reads exactly one JSON value into v; unknown fields are an
+// error.
+func decode(r *http.Request, v any) error {
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	err := dec.Decode(v)
+	if err == nil {
+		if _, err = dec.Token(); errors.Is(err, io.EOF) {
+			return nil
+		}
+		err = errors.New("more than one JSON value")
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return errTooLarge
+	}
+	return store.ErrInvalid
+}
+
+// fail answers err of the store or of decode with its code; anything else
+// is logged without values and answers 500.
+func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, errTooLarge):
+		apiError(w, http.StatusRequestEntityTooLarge, "too_large")
+	case errors.Is(err, store.ErrInvalid):
+		apiError(w, http.StatusBadRequest, "invalid")
+	case errors.Is(err, store.ErrNotFound):
+		apiError(w, http.StatusNotFound, "not_found")
+	case errors.Is(err, store.ErrYearNotFound):
+		apiError(w, http.StatusNotFound, "year_not_found")
+	case errors.Is(err, store.ErrYearExists):
+		apiError(w, http.StatusConflict, "year_exists")
+	case errors.Is(err, store.ErrYearNotNext):
+		apiError(w, http.StatusConflict, "year_not_next")
+	case errors.Is(err, store.ErrCodeExists):
+		apiError(w, http.StatusConflict, "code_exists")
+	case errors.Is(err, store.ErrTooManyAccounts):
+		apiError(w, http.StatusConflict, "too_many_accounts")
+	case errors.Is(err, errUnknownRole):
+		apiError(w, http.StatusUnprocessableEntity, "unknown_role")
+	case errors.Is(err, errCoreUnavailable):
+		s.log.WarnContext(r.Context(), "core unavailable", "route", r.Pattern)
+		apiError(w, http.StatusServiceUnavailable, "core_unavailable")
+	default:
+		s.log.ErrorContext(r.Context(), "request failed", "route", r.Pattern, "err", err)
+		apiError(w, http.StatusInternalServerError, "internal")
+	}
+}

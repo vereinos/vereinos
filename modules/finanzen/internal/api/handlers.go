@@ -1,0 +1,205 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"regexp"
+	"strconv"
+
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+)
+
+// settingsView is GET /api/settings: the settings, the state of the data
+// key and whether a restore waits for confirmation.
+type settingsView struct {
+	store.Settings
+	KeyState       store.KeyState `json:"key_state"`
+	RestorePending bool           `json:"restore_pending"`
+}
+
+func (s *server) writeSettings(w http.ResponseWriter, r *http.Request, st store.Settings) {
+	pending, err := s.Store.RestorePending(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, settingsView{Settings: st, KeyState: s.Store.KeyState(), RestorePending: pending})
+}
+
+func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+	st, err := s.Store.Settings(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.writeSettings(w, r, st)
+}
+
+// putSettings saves the settings. A notify_role must be a role of the
+// club (422 unknown_role); the core is asked only then.
+func (s *server) putSettings(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	var in store.SettingsInput
+	if err := decode(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := in.Validate(); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if in.NotifyRole != nil {
+		if err := s.checkRole(r.Context(), *in.NotifyRole); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	st, err := s.Store.PutSettings(r.Context(), in, sess.Sub)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.writeSettings(w, r, st)
+}
+
+func (s *server) checkRole(ctx context.Context, role string) error {
+	if s.Directory == nil {
+		return errCoreUnavailable
+	}
+	ctx, cancel := context.WithTimeout(ctx, coreCheckLimit)
+	defer cancel()
+	known, err := s.Directory.RoleKnown(ctx, role)
+	switch {
+	case err != nil:
+		return errCoreUnavailable
+	case !known:
+		return errUnknownRole
+	}
+	return nil
+}
+
+func (s *server) listYears(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+	years, err := s.Store.Years(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, years)
+}
+
+func (s *server) openYear(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	var in struct {
+		Year *int `json:"year"`
+	}
+	if err := decode(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if in.Year == nil {
+		s.fail(w, r, store.ErrInvalid)
+		return
+	}
+	y, err := s.Store.OpenYear(r.Context(), *in.Year, sess.Sub)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, y)
+}
+
+// yearPattern is a year in a path or query: four digits, no sign.
+var yearPattern = regexp.MustCompile(`^[0-9]{4}$`)
+
+func parseYear(v string) (int, bool) {
+	if !yearPattern.MatchString(v) {
+		return 0, false
+	}
+	y, err := strconv.Atoi(v)
+	return y, err == nil
+}
+
+// accountsView is GET /api/accounts: year is null without ?year=, and so
+// is every opening_cents then.
+type accountsView struct {
+	Year     *int                       `json:"year"`
+	Accounts []store.AccountWithOpening `json:"accounts"`
+}
+
+func (s *server) listAccounts(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+	var view accountsView
+	year := 0
+	if values, ok := r.URL.Query()["year"]; ok {
+		y, valid := 0, len(values) == 1
+		if valid {
+			y, valid = parseYear(values[0])
+		}
+		if !valid {
+			s.fail(w, r, store.ErrInvalid)
+			return
+		}
+		year, view.Year = y, &y
+	}
+	list, err := s.Store.Accounts(r.Context(), year)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	view.Accounts = list
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (s *server) createAccount(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	var in store.AccountInput
+	if err := decode(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	a, err := s.Store.CreateAccount(r.Context(), in, sess.Sub)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, a)
+}
+
+// patchAccount changes name, default_area, cash_mode, iban_last4 or
+// active; code, kind and any other field are unknown to the decoder and
+// answer 400 invalid.
+func (s *server) patchAccount(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	var p store.AccountPatch
+	if err := decode(r, &p); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	a, err := s.Store.PatchAccount(r.Context(), r.PathValue("id"), p, sess.Sub)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, a)
+}
+
+func (s *server) putOpening(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	year, ok := parseYear(r.PathValue("year"))
+	if !ok {
+		s.fail(w, r, store.ErrYearNotFound)
+		return
+	}
+	var in struct {
+		AmountCents *int64 `json:"amount_cents"`
+	}
+	if err := decode(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if in.AmountCents == nil {
+		s.fail(w, r, store.ErrInvalid)
+		return
+	}
+	o, err := s.Store.SetOpening(r.Context(), r.PathValue("id"), year, *in.AmountCents, sess.Sub)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, o)
+}

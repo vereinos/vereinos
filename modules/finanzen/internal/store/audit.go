@@ -1,0 +1,100 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
+)
+
+// The actions of audit_log; later jobs add theirs here.
+const (
+	AuditSettingsChanged = "SETTINGS_CHANGED"
+	AuditYearOpened      = "YEAR_OPENED"
+	AuditAccountChanged  = "ACCOUNT_CHANGED"
+	AuditOpeningSet      = "OPENING_SET"
+)
+
+// The details of audit_log: no texts, amounts or names.
+const (
+	DetailCreated     = "CREATED"
+	DetailUpdated     = "UPDATED"
+	DetailDeactivated = "DEACTIVATED"
+	DetailReactivated = "REACTIVATED"
+)
+
+// settingsObject is the object_id of AuditSettingsChanged.
+const settingsObject = "settings"
+
+var (
+	auditActions = map[string]bool{AuditSettingsChanged: true, AuditYearOpened: true, AuditAccountChanged: true, AuditOpeningSet: true}
+	auditDetails = map[string]bool{DetailCreated: true, DetailUpdated: true, DetailDeactivated: true, DetailReactivated: true}
+)
+
+// auditTrigger stops a DELETE of a row of audit_log younger than
+// retention.AuditYears by the clock of the database. SQLite's
+// '-10 years' from a 29 February is 1 March, as AddMonths of
+// retention.AuditRetainUntil gives 28 February: the row of 2018-02-28 may
+// go on 2028-02-29, not earlier.
+func auditTrigger() string {
+	return fmt.Sprintf(`CREATE TRIGGER audit_log_retained BEFORE DELETE ON audit_log
+WHEN date(OLD.at) >= date('now', '-%d years')
+BEGIN
+	SELECT RAISE(ABORT, 'audit_log is retained');
+END`, retention.AuditYears)
+}
+
+// ensureAuditTrigger writes auditTrigger unless it is there as it is: a
+// migration cannot read retention.AuditYears.
+func ensureAuditTrigger(ctx context.Context, db *sql.DB) error {
+	want := auditTrigger()
+	var have string
+	err := db.QueryRowContext(ctx, `SELECT sql FROM sqlite_schema WHERE type = 'trigger' AND name = 'audit_log_retained'`).Scan(&have)
+	if err == nil && have == want {
+		return nil
+	}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("store: audit trigger: %w", err)
+	}
+	return inTx(ctx, db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DROP TRIGGER IF EXISTS audit_log_retained`); err != nil {
+			return fmt.Errorf("store: audit trigger: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, want); err != nil {
+			return fmt.Errorf("store: audit trigger: %w", err)
+		}
+		return nil
+	})
+}
+
+// audit writes a row of audit_log in tx. If it fails, the caller's
+// transaction must fail with it.
+func (s *Store) audit(ctx context.Context, tx *sql.Tx, sub, action, objectID, detail string) error {
+	if !auditActions[action] || !auditDetails[detail] {
+		return fmt.Errorf("store: unknown audit action %q or detail %q", action, detail)
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO audit_log (id, at, sub, action, object_id, detail) VALUES (?, ?, ?, ?, ?, ?)`,
+		s.newID(), formatTime(s.now()), nullable(sub), action, objectID, detail)
+	if err != nil {
+		return fmt.Errorf("store: audit: %w", err)
+	}
+	return nil
+}
+
+// nullable is nil for "" (no subject, e.g. a call of the core).
+func nullable(sub string) *string {
+	if sub == "" {
+		return nil
+	}
+	return &sub
+}
+
+// AuditEntry is a row of audit_log as /vos/export shows it.
+type AuditEntry struct {
+	At       string `json:"at"`
+	Action   string `json:"action"`
+	ObjectID string `json:"object_id"`
+	Detail   string `json:"detail"`
+}
