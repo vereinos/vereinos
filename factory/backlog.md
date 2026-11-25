@@ -305,6 +305,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Spenden S2a Einzelbestätigung – 4047faab – Modul-Migration 0004 (receipts, receipt_items, number_floors, Trigger), Nutzerdaten (Doppel verschlüsselt, Anschrift, ADDRESS_SHOWN), Deployment (docs/backup.md: core.key nötig für Doppel), R8/R14 freigegeben 2026-11-24 (Mustertext wie gezeigt, Zweckbindung nicht gedruckt, keine § 60a-Sperre), spenden 2026.11.4
 - [ ] Kern K-A Anschrift für Module – 3dc11f60 – Migration 0053 (module_address_consents mit job_id, Trigger), Zugang und Rechte (core.register.address nur mit core.register.read + gespeicherter Zustimmung, Rückweg mit Basic-Anmeldung, neuer Vertrag vos-address.v1), Nutzerdaten (Anschriften an Module, Prüfprotokoll mit Anzahl), Oberfläche (Zustimmung bei Install/Update/Einrichten), R15 freigegeben 2026-11-24
 - [ ] Spenden S2b Sammelbestätigung – 5c1d4468 – Modul-Migrationen 0002 (geändert vor Erstveröffentlichung: BANK_DEPOSIT) und 0005 (simple_proofs, receipt_prints, audit neu aufgebaut, Trigger), Zugang (core.register.address, ADDRESS_READ_CORE), Nutzerdaten (Anschriften aus dem Kern, Doppel mit Nonce), R9 freigegeben 2026-11-24 (Kalenderjahr, Bareinzahlung zählt), spenden 2026.11.5
+- [ ] Finanzen F1a Modul-Gerüst – 965da8f0 – neues Modul finanzen 2026.11.1 (unreleased), Modul-Migration 0001 (settings, years, accounts, openings, audit_log 10 J.), Zugang (Rechte finanzen.*, nur core.roles.read), Deployment (Image, packaging/unreleased-modules), R1 freigegeben 2026-11-25
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -874,7 +875,7 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [x] Spenden S2b: Sammelbestätigung mit Massenlauf (Anschrift über K-A, sonst Nachtragsliste), Erklärungssatz und Anlage, Widerruf/Ersatz mit receipt_items.active, Zweitschrift, vereinfachter Nachweis nur Überweisung/Lastschrift mit gegenseitigem Ausschluss, Nummernliste – nach S2a, K-A; Mensch-Prüfpunkt R9 (≤ 12 AK) (job spenden-s2b-sammelbestaetigung-436b)
 - [ ] Kleinkram S2b (niedrig): Vorschau ohne Nonce; runLimit als Paketvariable; angebrochene Blöcke lesen bis 99 Anschriften mehr; beim ersten Release prüfen, dass spenden mit geänderter 0002 erstmals erscheint
 - [ ] Spenden S3: Sachspende aus Privatvermögen (Wertermittlung, Besitz < 1 Jahr, Hinweis Zeit/Nutzung, Betriebsvermögen nur Hinweis), Bestätigung nach Sachmuster – nach S2a; Mensch-Prüfpunkt R7 (≤ 12 AK)
-- [ ] Spenden S4a: Oberfläche web/spenden – Spender, Zuwendungen, Import, Bescheide; Browserprüfung – nach S1c (≤ 12 AK)
+- [~] Spenden S4a: Oberfläche web/spenden – Spender, Zuwendungen, Import, Bescheide; Browserprüfung – nach S1c (≤ 12 AK) (job spenden-s4a-oberflaeche-cb05)
 - [ ] Spenden S4b: Oberfläche Bestätigungen (Einzeln, Sammellauf, Widerruf, Restore-Bestätigung), Sachspenden, Auswertungen, Einrichtungs-Assistent – nach S4a, S2b, S3, V2 (≤ 12 AK)
 - [ ] Spenden S5: Mail „Bestätigung liegt bereit“ über core.mail.send an Mitglieder (Text, kein Anhang), nur mit Abholweg „Meine Spenden“ – nach S4b, K5 (≤ 12 AK)
 - [ ] SDK X1b: sdk/vossepa (IBAN-Prüfung, Transliteration, Betragsformat, Bankarbeitstage) aus beitraege, Golden-Files unverändert – nach X1a (≤ 12 AK)
@@ -893,7 +894,8 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 
 ### Paket Finanzen (Konzept docs/konzept-finanzen.md, freigegeben 2026-11-24)
 
-- [ ] Finanzen F1a (Etappe 1): Modul-Gerüst modules/finanzen, Manifest ohne group/ledger mit Berechtigungen core.departments.read, core.members.read, core.roles.read, core.notifications.send, Rechte finanzen.*, Rollenvorschläge kassenwart/kassenpruefer/vorstand, data_key, Pflicht-Endpunkte, vos-records.v2, settings, Geschäftsjahre, Konten mit Anfangsbestand, Modus und Vorgabe-Bereich – Mensch-Prüfpunkt R1 (≤ 12 AK)
+- [x] Finanzen F1a (Etappe 1): Modul-Gerüst modules/finanzen, Manifest ohne group/ledger mit Berechtigungen core.departments.read, core.members.read, core.roles.read, core.notifications.send, Rechte finanzen.*, Rollenvorschläge kassenwart/kassenpruefer/vorstand, data_key, Pflicht-Endpunkte, vos-records.v2, settings, Geschäftsjahre, Konten mit Anfangsbestand, Modus und Vorgabe-Bereich – Mensch-Prüfpunkt R1 (≤ 12 AK) (job finanzen-f1a-geruest-3bdc)
+- [ ] Kleinkram F1a (niedrig): session/coredir/fakecore in drei Modulen kopiert – gemeinsames sdk-Paket (z. B. sdk/vosession) als eigener Job; SetOpening: Jahresprüfung vor Betragsprüfung (404 statt 400)
 - [ ] Finanzen F1a-ii (Etappe 1): Kategorien mit Vorlagen (Sport ≤ 20, Kultur, Förderverein, leer), Vorgabe-Bereich, taxable_turnover, sport_event, Kostenstellen – nach F1a; Mensch-Prüfpunkt R5 (≤ 12 AK)
 - [ ] Finanzen F1b-i (Etappe 1): Buchen – Einnahme/Ausgabe/Umbuchung, Positionen mit Pflicht-Bereich, Belegnummern lückenlos je Konto und Jahr, Unveränderlichkeits-Trigger, Hash-Kette je Jahr, Storno, year_closed; Grundfassung docs/finanzen-verfahren.md – nach F1a-ii; Mensch-Prüfpunkte R2, R4, R14 (≤ 12 AK)
 - [ ] Finanzen F1b-ii (Etappe 1): Entwürfe mit Fristen, late/Nachbuchung, cash_negative auch rückdatiert, Restore-Sperre mit „nächste Belegnummer ab“, Fristlauf, Monatsanker der Kette – nach F1b-i (≤ 12 AK)

@@ -1,0 +1,35 @@
+{
+  "id": "finanzen",
+  "version": "2026.11.1",
+  "name": { "de": "Vereinskasse", "en": "Club treasury" },
+  "image": "codeberg.org/oerm/vereinos-finanzen",
+  "ingress": { "port": 8080, "path": "/" },
+  "permissions": ["core.roles.read"],
+  "provides": {
+    "rights": ["finanzen.lesen", "finanzen.buchen", "finanzen.bestaetigen", "finanzen.abschliessen", "finanzen.pruefen", "finanzen.einrichten"],
+    "right_names": {
+      "finanzen.lesen": { "de": "Kassenbuch, Konten und Auswertungen ansehen", "en": "View the cash book, accounts and reports" },
+      "finanzen.buchen": { "de": "Buchen, stornieren und Kassen zählen", "en": "Book, reverse and count cash" },
+      "finanzen.bestaetigen": { "de": "Freigaben als zweite Person bestätigen", "en": "Confirm approvals as the second person" },
+      "finanzen.abschliessen": { "de": "Geschäftsjahr abschließen und Haushalt beschließen", "en": "Close the fiscal year and adopt the budget" },
+      "finanzen.pruefen": { "de": "Kasse prüfen und den Prüfvermerk unterschreiben", "en": "Audit the books and sign the audit note" },
+      "finanzen.einrichten": { "de": "Kasse einrichten: Einstellungen, Geschäftsjahre, Konten", "en": "Set up the treasury: settings, fiscal years, accounts" }
+    },
+    "right_requires": {
+      "finanzen.buchen": ["finanzen.lesen"],
+      "finanzen.bestaetigen": ["finanzen.lesen"],
+      "finanzen.abschliessen": ["finanzen.lesen"],
+      "finanzen.pruefen": ["finanzen.lesen"],
+      "finanzen.einrichten": ["finanzen.lesen"]
+    },
+    "role_hints": [
+      { "role": "kassenwart", "name": { "de": "Kassenwart", "en": "Treasurer" }, "rights": ["finanzen.lesen", "finanzen.buchen", "finanzen.abschliessen", "finanzen.einrichten"] },
+      { "role": "kassenpruefer", "name": { "de": "Kassenprüfer", "en": "Auditor" }, "rights": ["finanzen.lesen", "finanzen.pruefen"] },
+      { "role": "vorstand", "name": { "de": "Vorstand", "en": "Board" }, "rights": ["finanzen.lesen", "finanzen.bestaetigen"] }
+    ]
+  },
+  "database": "sqlite",
+  "data_key": true,
+  "resources": { "memory_mb": 64, "cpu": 0.5 },
+  "egress": false
+}

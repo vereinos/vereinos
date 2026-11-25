@@ -1,0 +1,251 @@
+package api
+
+import (
+	"fmt"
+
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
+)
+
+// The contribution of the module to the record of processing activities
+// (Art. 30 GDPR), in vos-records.v2. docs/datenschutz/finanzen.md says the
+// same in German; a test keeps both in step. Periods come from package
+// retention, so a change after Prüfpunkt R1 is one constant there.
+
+// recordAuditLog is the record of audit_log; /vos/erase names it in
+// retained.
+const recordAuditLog = "audit_log"
+
+// i18n is a text in German and English.
+type i18n struct {
+	De string `json:"de"`
+	En string `json:"en"`
+}
+
+// record is one processing of personal data.
+type record struct {
+	ID string `json:"id"`
+	// Storage is a table of the database or "memory".
+	Storage    string `json:"storage"`
+	Purpose    i18n   `json:"purpose"`
+	Categories i18n   `json:"data_categories"`
+	Subjects   i18n   `json:"data_subjects"`
+	LegalBasis i18n   `json:"legal_basis"`
+	Retention  i18n   `json:"retention"`
+	// RetentionDays is the fixed period, 0 for less than a day; nil when
+	// the end depends on an event or on the calendar.
+	RetentionDays         *int       `json:"retention_days"`
+	Recipients            i18n       `json:"recipients"`
+	RecipientCategories   []string   `json:"recipient_categories"`
+	ThirdCountryTransfers []struct{} `json:"third_country_transfers"`
+}
+
+// toms are the measures of the module on top of the core's.
+var toms = []i18n{
+	{
+		De: "Das Modul läuft ohne Internetzugang (egress: false) und erreicht nur den Kern über den Rückweg.",
+		En: "The module runs without internet access (egress: false) and reaches only the core over the back channel.",
+	},
+	{
+		De: "Das Prüfprotokoll (audit_log) enthält keine Texte, Beträge und Namen; die Datenbank verhindert jede Änderung daran und ein Löschen vor Ablauf der Frist (Trigger).",
+		En: "The audit log (audit_log) holds no texts, amounts or names; the database refuses any change to it and a deletion before the end of its period (triggers).",
+	},
+	{
+		De: "Beim Start prüft das Modul, ob der Datenschlüssel des Kerns (aus core.key) derselbe ist wie beim ersten Start. Sobald es Felder aus Kontoauszügen erhebt (ab F7a), verschlüsselt es sie mit einem daraus abgeleiteten Schlüssel, der nicht im Volume oder Backup des Moduls liegt. Gegen einen übernommenen Server schützt das nicht.",
+		En: "At the start the module checks that the data key of the core (from core.key) is the one of its first start. Once it collects fields of bank statements (from F7a), it encrypts them with a key derived from it that lies neither in the volume nor in the backup of the module. It does not protect against a server taken over.",
+	},
+	{
+		De: "Das Modul speichert keine Namen, keine vollständige IBAN und keine Mitgliedsdaten. Das Rollenverzeichnis des Kerns liest es nur, um die Rolle für Benachrichtigungen zu prüfen, und behält nichts davon.",
+		En: "The module stores no names, no full IBAN and no member data. It reads the role directory of the core only to check the role for notifications and keeps nothing of it.",
+	},
+}
+
+var (
+	setupAccounts = i18n{
+		De: "Konten mit dem Recht finanzen.einrichten (Kassenwart)",
+		En: "Accounts with the right finanzen.einrichten (treasurer)",
+	}
+	bookkeepers = i18n{
+		De: "Konten mit den Rechten finanzen.buchen, finanzen.bestaetigen, finanzen.abschliessen oder finanzen.pruefen (Kassenwart, Vorstand, Kassenprüfung)",
+		En: "Accounts with the rights finanzen.buchen, finanzen.bestaetigen, finanzen.abschliessen or finanzen.pruefen (treasurer, board, auditors)",
+	}
+	people = i18n{
+		De: "Personen, die in Buchungstexten oder Kontoauszügen genannt sind (Mitglieder, Lieferanten, Spender)",
+		En: "People named in booking texts or bank statements (members, suppliers, donors)",
+	}
+	readers = i18n{
+		De: "Konten mit dem Recht finanzen.lesen im Verein (Kassenwart, Vorstand, Kassenprüfung); Auskunft über /vos/export",
+		En: "Accounts with the right finanzen.lesen in the club (treasurer, board, auditors); access requests through /vos/export",
+	}
+	readersAndOffice = i18n{
+		De: readers.De + "; das Finanzamt auf Anforderung; die Mitgliederversammlung erhält nur den Kassenbericht ohne Personen",
+		En: readers.En + "; the tax office on request; the general meeting gets only the treasurer's report without persons",
+	}
+	legalObligation = i18n{
+		De: "Art. 6 Abs. 1 lit. c DSGVO mit § 63 Abs. 3 und § 147 AO (Aufzeichnung und Aufbewahrung)",
+		En: "Art. 6(1)(c) GDPR with § 63(3) and § 147 AO (records and keeping them)",
+	}
+	legitimateInterest = i18n{
+		De: "Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse des Vereins an nachvollziehbarer Kassenführung)",
+		En: "Art. 6(1)(f) GDPR (legitimate interest of the club in traceable bookkeeping)",
+	}
+	pseudonym = i18n{De: "Pseudonyme Kennung des Kontos (sub), Zeitpunkt", En: "Pseudonymous identifier of the account (sub), time"}
+	// later marks a record of data the module does not hold yet.
+	later = i18n{
+		De: " (noch nicht erhoben; kommt mit einer späteren Version des Moduls)",
+		En: " (not collected yet; comes with a later version of the module)",
+	}
+	recordPeriod = i18n{
+		De: fmt.Sprintf("Bis zum 31.12. des Jahres, das %d Jahre nach dem Geschäftsjahr liegt (Entscheidung E4, Prüfpunkt R1-f)", retention.RecordYears),
+		En: fmt.Sprintf("Until December 31st of the year %d years after the fiscal year (decision E4, Prüfpunkt R1-f)", retention.RecordYears),
+	}
+	none = []struct{}{}
+)
+
+func days(n int) *int { return &n }
+
+// announced appends the note of later to a purpose.
+func announced(purpose i18n) i18n {
+	return i18n{De: purpose.De + later.De, En: purpose.En + later.En}
+}
+
+// erased is the period of a *_by_sub column.
+func erased(until i18n) i18n {
+	return i18n{
+		De: until.De + " oder der Kern das Konto löscht (/vos/erase, Art. 17 DSGVO; das Feld wird geleert)",
+		En: until.En + " or the core erases the account (/vos/erase, Art. 17 GDPR; the field is cleared)",
+	}
+}
+
+var processing = []record{
+	{
+		ID: "settings_updated_by", Storage: "settings", Subjects: setupAccounts, LegalBasis: legitimateInterest, Recipients: readers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
+		Purpose:   i18n{De: "Nachvollziehen, welches Konto die Einstellungen zuletzt gespeichert hat", En: "Tracing which account saved the settings last"},
+		Retention: erased(i18n{De: "Bis ein anderes Konto die Einstellungen speichert", En: "Until another account saves the settings"}),
+	},
+	{
+		ID: "fiscal_years_opened_by", Storage: "fiscal_years", Subjects: setupAccounts, LegalBasis: legitimateInterest, Recipients: readers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
+		Purpose:   i18n{De: "Nachvollziehen, welches Konto ein Geschäftsjahr eröffnet hat", En: "Tracing which account opened a fiscal year"},
+		Retention: erased(i18n{De: "So lange wie das Geschäftsjahr", En: "As long as the fiscal year"}),
+	},
+	{
+		ID: "accounts_created_by", Storage: "accounts", Subjects: setupAccounts, LegalBasis: legitimateInterest, Recipients: readers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
+		Purpose:   i18n{De: "Nachvollziehen, welches Konto ein Kassen- oder Bankkonto angelegt hat", En: "Tracing which account created a cash box or bank account"},
+		Retention: erased(i18n{De: "So lange wie das Kassen- oder Bankkonto", En: "As long as the cash box or bank account"}),
+	},
+	{
+		ID: "opening_balances_set_by", Storage: "opening_balances", Subjects: setupAccounts, LegalBasis: legitimateInterest, Recipients: readers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
+		Purpose:   i18n{De: "Nachvollziehen, welches Konto einen Anfangsbestand gesetzt hat", En: "Tracing which account set an opening balance"},
+		Retention: erased(i18n{De: "Bis ein anderes Konto den Anfangsbestand setzt", En: "Until another account sets the opening balance"}),
+	},
+	{
+		ID: recordAuditLog, Storage: "audit_log", Subjects: bookkeepers, LegalBasis: legitimateInterest, Recipients: readersAndOffice,
+		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
+		Purpose: i18n{
+			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten und Anfangsbestände geändert hat (Kassenprüfung, Teil der Verfahrensdokumentation)",
+			En: "Audit log: who changed settings, fiscal years, accounts and opening balances, and when (audit of the books, part of the process documentation)",
+		},
+		Categories: i18n{
+			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Objekts, Art der Änderung; keine Texte, Beträge oder Namen",
+			En: "Time, pseudonymous identifier of the account (sub), action, identifier of the object, kind of change; no texts, amounts or names",
+		},
+		Retention: i18n{
+			De: fmt.Sprintf("%d Jahre nach dem Eintrag, taggenau; die Datenbank verhindert jede Änderung und ein früheres Löschen. Löscht der Kern das Konto, bleibt sub bis dahin (Prüfpunkt R1-f)", retention.AuditYears),
+			En: fmt.Sprintf("%d years after the entry, to the day; the database refuses any change and an earlier deletion. If the core erases the account, sub stays until then (Prüfpunkt R1-f)", retention.AuditYears),
+		},
+	},
+	{
+		ID: "role_directory", Storage: "memory", Subjects: i18n{De: "Inhaber von Rollen im Verein", En: "Holders of roles in the club"},
+		LegalBasis: legitimateInterest, Recipients: i18n{De: "Niemand", En: "Nobody"}, RetentionDays: days(0),
+		RecipientCategories: []string{}, ThirdCountryTransfers: none,
+		Purpose: i18n{
+			De: "Prüfen, ob die Rolle für Benachrichtigungen im Verein besteht, beim Speichern der Einstellungen",
+			En: "Checking that the role for notifications exists in the club when the settings are saved",
+		},
+		Categories: i18n{
+			De: "Kennungen der Rollen; Namen und pseudonyme Kennungen der Inhaber kommen mit der Antwort des Kerns und werden sofort verworfen",
+			En: "Identifiers of the roles; names and pseudonymous identifiers of the holders come with the answer of the core and are dropped at once",
+		},
+		Retention: i18n{De: "Nur für die Dauer der Anfrage", En: "Only for the duration of the request"},
+	},
+	{
+		ID: "entries", Storage: "entries", Subjects: people, LegalBasis: legalObligation, Recipients: readersAndOffice,
+		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
+		Purpose: announced(i18n{
+			De: "Kassenbuch: Aufzeichnung der Einnahmen und Ausgaben je Bereich als Einnahmen-Überschuss-Rechnung",
+			En: "Cash book: records of income and expenses per tax area as a cash-basis accounting",
+		}),
+		Categories: i18n{
+			De: "Betrag, Tag, Buchungstext (kann Namen enthalten), Kategorie, Bereich, Belegnummer, buchendes Konto (sub)",
+			En: "Amount, day, booking text (may contain names), category, tax area, document number, booking account (sub)",
+		},
+		Retention: recordPeriod,
+	},
+	{
+		ID: "cash_counts", Storage: "cash_counts", Subjects: bookkeepers, LegalBasis: legalObligation, Recipients: readersAndOffice,
+		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
+		Purpose:    announced(i18n{De: "Kassenzählung mit Zählprotokoll", En: "Cash count with its count record"}),
+		Categories: i18n{De: "Stückelung, Beträge, zählendes Konto und Zeuge (sub)", En: "Denominations, amounts, counting account and witness (sub)"},
+		Retention:  recordPeriod,
+	},
+	{
+		ID: "audits", Storage: "audits", Subjects: i18n{De: "Kassenprüferinnen und Kassenprüfer", En: "Auditors of the books"},
+		LegalBasis: legitimateInterest, Recipients: readersAndOffice,
+		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
+		Purpose: announced(i18n{
+			De: "Jahresabschluss und Prüfvermerk als Nachweis gegenüber der Mitgliederversammlung",
+			En: "Closing of the year and audit note as proof to the general meeting",
+		}),
+		Categories: i18n{De: "Namen der Prüfer, Unterschriften (sub, Zeitpunkt), Ergebnis", En: "Names of the auditors, signatures (sub, time), result"},
+		Retention:  recordPeriod,
+	},
+	{
+		ID: "ledger_inbox", Storage: "ledger_inbox", Subjects: people, LegalBasis: legalObligation, Recipients: readers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
+		Purpose: announced(i18n{
+			De: "Buchungsvorschläge der Nebenbücher (Beiträge, Spenden, Ehrenamt) prüfen und buchen",
+			En: "Checking and booking the proposals of the subsidiary ledgers (fees, donations, volunteering)",
+		}),
+		Categories: i18n{De: "Einzelposten mit pseudonymer Kennung, Betrag, Tag, Entscheidung (sub)", En: "Items with a pseudonymous identifier, amount, day, decision (sub)"},
+		Retention: i18n{
+			De: fmt.Sprintf("Wie die Buchung; ein ignorierter Eintrag %d Jahr nach der Entscheidung, taggenau", retention.IgnoredYears),
+			En: fmt.Sprintf("As the entry; an ignored one %d year after the decision, to the day", retention.IgnoredYears),
+		},
+	},
+	{
+		ID: "bank_lines", Storage: "bank_lines", Subjects: people, LegalBasis: legalObligation, Recipients: bookkeepers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
+		Purpose: announced(i18n{De: "Kontoabgleich mit dem Kontoauszug", En: "Reconciliation with the bank statement"}),
+		Categories: i18n{
+			De: "Name des Gegenübers, Ende der IBAN, Verwendungszweck (verschlüsselt); Betrag und Tag",
+			En: "Name of the counterparty, end of the IBAN, purpose (encrypted); amount and day",
+		},
+		Retention: i18n{
+			De: fmt.Sprintf("Name, IBAN-Ende und Verwendungszweck %d Tage nach Erledigung, spätestens %d Monate nach dem Import geleert; Betrag und Tag wie die Buchung", retention.BankFieldsDays, retention.BankFieldsMonths),
+			En: fmt.Sprintf("Name, end of the IBAN and purpose cleared %d days after settling, at the latest %d months after the import; amount and day as the entry", retention.BankFieldsDays, retention.BankFieldsMonths),
+		},
+	},
+	{
+		ID: "approvals", Storage: "approvals", Subjects: bookkeepers, LegalBasis: legitimateInterest, Recipients: readers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
+		Purpose:    announced(i18n{De: "Freigaben nach dem Vier-Augen-Prinzip", En: "Approvals by the four-eyes principle"}),
+		Categories: i18n{De: "Anfragendes und bestätigendes Konto (sub), Zeitpunkte, Aktion", En: "Requesting and confirming account (sub), times, action"},
+		Retention: i18n{
+			De: fmt.Sprintf("%d Jahr nach der Anfrage, taggenau", retention.ApprovalYears),
+			En: fmt.Sprintf("%d year after the request, to the day", retention.ApprovalYears),
+		},
+	},
+	{
+		ID: "drafts", Storage: "drafts", Subjects: people, LegalBasis: legitimateInterest, Recipients: bookkeepers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
+		Purpose:    announced(i18n{De: "Entwürfe von Buchungen", En: "Drafts of entries"}),
+		Categories: i18n{De: "Wie Buchungen, erstellendes Konto (sub)", En: "As entries, creating account (sub)"},
+		Retention: i18n{
+			De: fmt.Sprintf("Barkasse bis zum Ende des Tages, sonst %d Tage nach dem Speichern", retention.DraftDays),
+			En: fmt.Sprintf("Cash box until the end of the day, otherwise %d days after saving", retention.DraftDays),
+		},
+	},
+}
