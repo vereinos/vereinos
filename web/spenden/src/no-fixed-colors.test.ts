@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+
+// Acceptance rule: colours only come from the M3 tokens in @vereinos/ui
+// (as web/chat/src/no-fixed-colors.test.ts).
+const sources = import.meta.glob(['./**/*.{ts,tsx,css}', '!./**/*.test.{ts,tsx}'], {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
+const PALETTE =
+  /\b(?:bg|text|border|ring|outline|fill|stroke|from|via|to|shadow|accent|decoration|divide|caret|placeholder)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|black|white)(?:-\d{2,3})?\b/;
+
+describe('spenden sources', () => {
+  it('found files to check', () => {
+    expect(Object.keys(sources).length).toBeGreaterThan(10);
+  });
+
+  for (const [file, content] of Object.entries(sources)) {
+    it(`${file} uses no fixed colours`, () => {
+      expect(content).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(content).not.toMatch(/\b(?:rgba?|hsla?|oklch|oklab|hwb)\(/);
+      expect(content).not.toMatch(PALETTE);
+    });
+  }
+
+  it('never set HTML from strings', () => {
+    for (const [file, content] of Object.entries(sources)) {
+      if (file.startsWith('./test/')) continue;
+      expect(content, file).not.toMatch(/dangerouslySetInnerHTML|innerHTML\s*=|insertAdjacentHTML|outerHTML\s*=/);
+    }
+  });
+
+  // session.ts keeps a time stamp of the last sign-in, nothing else: the
+  // module keeps no data on the device (no names, no amounts).
+  it('keep no API data in the browser', () => {
+    const allowed = ['./lib/session.ts'];
+    for (const [file, content] of Object.entries(sources)) {
+      if (file.startsWith('./test/') || allowed.includes(file)) continue;
+      expect(content, file).not.toMatch(/localStorage|sessionStorage|indexedDB|persistQueryClient|caches\./);
+    }
+  });
+});

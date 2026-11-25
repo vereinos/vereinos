@@ -1,0 +1,60 @@
+import { expect, test } from '../../src/check.ts';
+import { day, startsWith } from '../../src/i18n.ts';
+import { answer, expectHelp, openMenuEntry, signIn, status, t } from './steps.ts';
+
+// The settings: club data (every project writes the same values), the
+// backup box (the first project ticks it, the others see the date), a
+// notice of the tax office per project; then the banner "missing" is gone.
+test('Einrichtung', async ({ page, vos }) => {
+  await signIn(page, vos);
+  await openMenuEntry(page, 'nav.settings');
+  await expect(page.getByRole('heading', { level: 1, name: t('settings.title') })).toBeVisible();
+  await expectHelp(page.locator('header'), 'einstellungen');
+  await vos.check('Einstellungen');
+
+  const club = page.locator('form', { has: page.getByRole('heading', { name: t('settings.club.title') }) });
+  await club.getByLabel(t('settings.club.name'), { exact: true }).fill('TSV Musterstadt e. V.');
+  await club.getByLabel(t('settings.club.street'), { exact: true }).fill('Sportweg 1');
+  await club.getByLabel(t('settings.club.postcode'), { exact: true }).fill('09111');
+  await club.getByLabel(t('settings.club.city'), { exact: true }).fill('Chemnitz');
+  await club.getByLabel(t('settings.club.taxOffice'), { exact: true }).fill('Chemnitz-Süd');
+  await club.getByLabel(t('settings.club.taxNumber'), { exact: true }).fill('215/123/45678');
+  await club.getByLabel(t('settings.club.signer'), { exact: true }).fill('Kassenwartin Muster');
+  await expect(club.getByLabel(t('settings.club.role'), { exact: true })).toHaveAttribute('placeholder', 'vorstand');
+  await answer(club, t('question.fee_clause'), true);
+  await vos.check('Vereinsdaten ausgefüllt');
+  await club.getByRole('button', { name: t('action.save'), exact: true }).click();
+  await expect(status(page, t('settings.club.saved'))).toBeVisible();
+
+  // The backup: ticked here or by another project meanwhile.
+  const box = page.getByRole('checkbox', { name: t('settings.backup.label') });
+  if (await box.isVisible()) {
+    await expect(page.getByText(t('settings.backup.hint'), { exact: true })).toBeVisible();
+    await box.click();
+  }
+  await expect(page.getByText(startsWith(t('settings.backup.confirmed', { at: '§' }).split('§')[0]!))).toBeVisible();
+  await vos.check('Kern-Backup bestätigt');
+
+  await page.getByRole('button', { name: t('exemptions.create'), exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: t('exemptions.createTitle') });
+  await dialog.getByLabel(t('exemptions.form.kind'), { exact: true }).selectOption('FREISTELLUNG');
+  await dialog.getByLabel(t('exemptions.form.office'), { exact: true }).fill('Chemnitz-Süd');
+  await dialog.getByLabel(t('exemptions.form.issued'), { exact: true }).fill(day(1));
+  await dialog.getByLabel(t('exemptions.form.period'), { exact: true }).fill(String(Number(day().slice(0, 4)) - 2));
+  await dialog.getByLabel(t('exemptions.form.purposes'), { exact: true }).fill('des Sports\nder Jugendhilfe');
+  await dialog.getByRole('button', { name: t('exemptions.createSubmit'), exact: true }).click();
+  // A day in the future stays at its field.
+  await expect(dialog.getByLabel(t('exemptions.form.issued'), { exact: true })).toHaveAttribute('aria-invalid', 'true');
+  await vos.check('Bescheid, Datum in der Zukunft');
+  await dialog.getByLabel(t('exemptions.form.issued'), { exact: true }).fill(day(-30));
+  await dialog.getByRole('button', { name: t('exemptions.createSubmit'), exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(status(page, t('exemptions.created'))).toBeVisible();
+  await expect(page.getByText(t('banner.exemption.missing'), { exact: true })).toHaveCount(0);
+  await expect(page.getByText(startsWith(t('exemptions.validUntil', { date: '§' }).split('§')[0]!))).toBeVisible();
+  await vos.check('Bescheid eingetragen, Frist');
+
+  await openMenuEntry(page, 'nav.donations');
+  await expect(page.getByText(t('banner.exemption.missing'), { exact: true })).toHaveCount(0);
+  await vos.check('Zuwendungen ohne Fristbanner');
+});

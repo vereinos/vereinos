@@ -1,0 +1,10 @@
+{
+  "name": "Spenden",
+  "short_name": "Spenden",
+  "description": "Spender, Zuwendungen, Bescheide und Import",
+  "lang": "de",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

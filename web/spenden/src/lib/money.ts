@@ -1,0 +1,32 @@
+/** The largest amount of a donation, in cents (POST /api/donations: 1 to 999 999 999). */
+export const MAX_CENTS = 999_999_999;
+
+const EURO = /^(\d{1,9})(?:[.,](\d{1,2}))?$/;
+
+/**
+ * Euros as typed ("12,5", "12.50", "12 €") in whole cents, without
+ * floating point: "12,5" is 1250, "0,005" is null (more than cents), so is
+ * anything above MAX_CENTS or not a number.
+ */
+export function parseEuro(text: string): number | null {
+  const m = EURO.exec(text.replace(/\s|€/g, ''));
+  if (!m) return null;
+  const cents = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
+  return cents <= MAX_CENTS ? cents : null;
+}
+
+/** The decimal separator of lang ("," in German). */
+function separator(lang: string): string {
+  return new Intl.NumberFormat(lang).formatToParts(1.5).find((p) => p.type === 'decimal')?.value ?? ',';
+}
+
+/** Cents as the text of a field: "12,50" in German, "12.50" in English, no grouping. */
+export function centsText(cents: number, lang: string): string {
+  const abs = Math.abs(cents);
+  return `${cents < 0 ? '-' : ''}${Math.trunc(abs / 100)}${separator(lang)}${String(abs % 100).padStart(2, '0')}`;
+}
+
+/** Cents as an amount in euros in the language of the page ("24.680,00 €"). */
+export function formatCents(cents: number, lang: string): string {
+  return new Intl.NumberFormat(lang, { style: 'currency', currency: 'EUR' }).format(cents / 100);
+}

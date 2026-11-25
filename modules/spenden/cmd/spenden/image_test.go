@@ -19,10 +19,11 @@ import (
 
 // TestImage builds the image, checks size and user, runs it read-only as
 // 65532 with a fresh volume on the host network (so it reaches a fake core
-// on 127.0.0.1) and calls /vos/health with a call token; licence texts and
-// SBOM name modernc.org/sqlite. It needs Docker (host networking, Linux)
-// and runs only with VOS_SPENDEN_IMAGE_TEST=1 and without -short: every
-// ./scripts/check would build an image otherwise.
+// on 127.0.0.1), calls /vos/health with a call token and / for the shell
+// of the UI; licence texts and SBOM name the npm packages too. It needs Docker
+// (host networking, Linux) and runs only with VOS_SPENDEN_IMAGE_TEST=1
+// and without -short: every ./scripts/check would build an image
+// otherwise.
 func TestImage(t *testing.T) {
 	if testing.Short() || os.Getenv("VOS_SPENDEN_IMAGE_TEST") != "1" {
 		t.Skip("set VOS_SPENDEN_IMAGE_TEST=1 to build the image")
@@ -94,14 +95,26 @@ func TestImage(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"status":"ok"`) {
 		t.Fatalf("/vos/health: %d %s\n%s", resp.StatusCode, body, docker("logs", name))
 	}
+	// The image carries the UI: / is the shell with its CSP, never cached.
+	resp, err = http.Get("http://" + addr + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `<div id="root">`) || resp.Header.Get("Cache-Control") != "no-store" ||
+		!strings.HasPrefix(resp.Header.Get("Content-Security-Policy"), "default-src 'self'; script-src 'self' "+core.Issuer+";") {
+		t.Fatalf("/: %d %v %s", resp.StatusCode, resp.Header, body)
+	}
+	// Licence texts and SBOM name the npm packages of the UI too.
 	files := docker("create", name+":test")
 	t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", files).Run() })
 	dir := t.TempDir()
-	for _, file := range []string{"LICENSE-3RD-PARTY", "sbom.cdx.json"} {
+	for file, want := range map[string]string{"LICENSE-3RD-PARTY": "react-dom", "sbom.cdx.json": "pkg:npm/react-dom@"} {
 		docker("cp", files+":/"+file, filepath.Join(dir, file))
 		data, err := os.ReadFile(filepath.Join(dir, file))
-		if err != nil || !strings.Contains(string(data), "modernc.org/sqlite") {
-			t.Errorf("%s lacks modernc.org/sqlite: %v", file, err)
+		if err != nil || !strings.Contains(string(data), want) || !strings.Contains(string(data), "modernc.org/sqlite") {
+			t.Errorf("%s lacks %q or modernc.org/sqlite: %v", file, want, err)
 		}
 	}
 }

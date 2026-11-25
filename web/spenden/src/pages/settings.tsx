@@ -1,0 +1,386 @@
+import { Plus } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button } from '@vereinos/ui/components/button';
+import { Input } from '@vereinos/ui/components/input';
+import { Select } from '@vereinos/ui/components/select';
+import { Textarea } from '@vereinos/ui/components/textarea';
+import { keys, useChange, useExemptions, useExemptionStatus, useMe, useSettings } from '@/api/hooks';
+import { StatusBanners } from '@/components/banners';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { Field } from '@/components/field';
+import { FormDialog } from '@/components/form-dialog';
+import { Message } from '@/components/message';
+import { HelpLink, PageHeader } from '@/components/page';
+import { ChangeError, Empty, ErrorView, Loading } from '@/components/states';
+import { focusFirstError, YesNo } from '@/components/yes-no';
+import { api, ApiError } from '@/lib/api';
+import { formatDay, formatTime } from '@/lib/format';
+import { inDays, issuedBounds, LIMITS, PURPOSES, validPeriodTo, validText } from '@/lib/limits';
+import { usePermissions } from '@/lib/rights';
+import { EXEMPTION_KINDS, type Exemption, type ExemptionInput, type ExemptionKind, type Settings, type SettingsInput } from '@/types';
+
+/** The default role of the notifications; the field shows it as placeholder. */
+export const DEFAULT_ROLE = 'vorstand';
+
+interface ClubDraft {
+  club_name: string;
+  street: string;
+  postcode: string;
+  city: string;
+  tax_office: string;
+  tax_number: string;
+  signer_name: string;
+  notify_role: string;
+  fee_clause: boolean | null;
+}
+
+function draftOf(s: Settings): ClubDraft {
+  return {
+    club_name: s.club_name ?? '',
+    street: s.club_address?.street ?? '',
+    postcode: s.club_address?.postcode ?? '',
+    city: s.club_address?.city ?? '',
+    tax_office: s.tax_office ?? '',
+    tax_number: s.tax_number ?? '',
+    signer_name: s.signer_name ?? '',
+    notify_role: s.notify_role === DEFAULT_ROLE ? '' : s.notify_role,
+    fee_clause: s.fee_clause,
+  };
+}
+
+/** The body of PUT /api/settings: always every field, so fee_clause never falls back to unanswered. */
+export function settingsInput(d: ClubDraft): SettingsInput {
+  const opt = (s: string) => (s.trim() === '' ? null : s.trim());
+  return {
+    club_name: d.club_name.trim(),
+    club_address: { street: d.street.trim(), postcode: d.postcode.trim(), city: d.city.trim() },
+    tax_office: d.tax_office.trim(),
+    tax_number: opt(d.tax_number),
+    signer_name: opt(d.signer_name),
+    notify_role: opt(d.notify_role),
+    fee_clause: d.fee_clause,
+  };
+}
+
+function clubProblems(d: ClubDraft): Record<string, string> {
+  const p: Record<string, string> = {};
+  if (!validText(d.club_name, LIMITS.clubName)) p.club_name = 'settings.club.required';
+  if (!validText(d.street, LIMITS.addressPart)) p.street = 'settings.club.required';
+  if (!validText(d.postcode, LIMITS.addressPart)) p.postcode = 'settings.club.required';
+  if (!validText(d.city, LIMITS.addressPart)) p.city = 'settings.club.required';
+  if (!validText(d.tax_office, LIMITS.taxOffice)) p.tax_office = 'settings.club.required';
+  if (!validText(d.tax_number, LIMITS.taxNumber, 0)) p.tax_number = 'settings.club.tooLong';
+  if (!validText(d.signer_name, LIMITS.signer, 0)) p.signer_name = 'settings.club.tooLong';
+  if (!validText(d.notify_role, LIMITS.role, 0)) p.notify_role = 'settings.club.tooLong';
+  return p;
+}
+
+export function SettingsPage() {
+  const { t } = useTranslation();
+  const settings = useSettings();
+  const [message, setMessage] = useState<string | null>(null);
+  return (
+    <section className="flex flex-col gap-6">
+      <PageHeader title={t('settings.title')} help="/hilfe/spenden#einstellungen" />
+      <StatusBanners exemption />
+      <Message text={message} />
+      {settings.isPending ? (
+        <Loading />
+      ) : settings.isError ? (
+        <ErrorView error={settings.error} retry={() => void settings.refetch()} />
+      ) : (
+        <>
+          <ClubForm key={settings.data.updated_at ?? 'new'} settings={settings.data} onSaved={setMessage} />
+          <Backup settings={settings.data} />
+        </>
+      )}
+      <Exemptions onMessage={setMessage} />
+    </section>
+  );
+}
+
+function ClubForm({ settings, onSaved }: { settings: Settings; onSaved: (m: string) => void }) {
+  const { t, i18n } = useTranslation();
+  const may = usePermissions();
+  const formRef = useRef<HTMLFormElement>(null);
+  const [draft, setDraft] = useState<ClubDraft>(() => draftOf(settings));
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const save = useChange((s: SettingsInput) => api.putSettings(s), [keys.settings]);
+  const readOnly = !may.setup;
+  const set = (k: keyof ClubDraft) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft((d) => ({ ...d, [k]: e.target.value }));
+  const roleUnknown = save.error instanceof ApiError && save.error.code === 'unknown_role';
+  const err = (k: string) => (problems[k] ? t(problems[k], { max: 0 }) : k === 'notify_role' && roleUnknown ? t('error.code.unknown_role') : undefined);
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (readOnly || save.isPending) return;
+    const p = clubProblems(draft);
+    setProblems(p);
+    if (Object.keys(p).length > 0) {
+      focusFirstError(formRef.current);
+      return;
+    }
+    save.mutate(settingsInput(draft), {
+      onSuccess: () => onSaved(t('settings.club.saved')),
+      onError: (error) => {
+        if (error instanceof ApiError && error.code === 'unknown_role') focusFirstError(formRef.current);
+      },
+    });
+  };
+  const input = (k: keyof ClubDraft, label: string, max: number, extra: { hint?: string; placeholder?: string } = {}) => (
+    <Field label={label} hint={extra.hint} error={err(k)}>
+      <Input value={String(draft[k] ?? '')} onChange={set(k)} readOnly={readOnly} maxLength={max} placeholder={extra.placeholder} autoComplete="off" />
+    </Field>
+  );
+  return (
+    <form ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-4" aria-labelledby="einstellungen">
+      <h2 id="einstellungen" className="text-title-large">
+        {t('settings.club.title')}
+      </h2>
+      {input('club_name', t('settings.club.name'), LIMITS.clubName)}
+      {input('street', t('settings.club.street'), LIMITS.addressPart)}
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3">
+        {input('postcode', t('settings.club.postcode'), LIMITS.addressPart)}
+        {input('city', t('settings.club.city'), LIMITS.addressPart)}
+      </div>
+      {input('tax_office', t('settings.club.taxOffice'), LIMITS.taxOffice, { hint: t('settings.club.taxOfficeHint') })}
+      {input('tax_number', t('settings.club.taxNumber'), LIMITS.taxNumber)}
+      {input('signer_name', t('settings.club.signer'), LIMITS.signer)}
+      <YesNo
+        question={t('question.fee_clause')}
+        hint={t('settings.club.feeClauseHint')}
+        value={draft.fee_clause}
+        onChange={(v) => setDraft((d) => ({ ...d, fee_clause: v }))}
+        disabled={readOnly}
+      />
+      <HelpLink href="/hilfe/spenden#mitgliedsbeitrag" label={t('settings.club.feeClauseHelp')} className="self-start" />
+      {input('notify_role', t('settings.club.role'), LIMITS.role, { hint: t('settings.club.roleHint'), placeholder: DEFAULT_ROLE })}
+      {!roleUnknown && <ChangeError error={save.error} />}
+      {settings.updated_at && <p className="text-body-small text-on-surface-variant">{t('settings.club.updated', { at: formatTime(settings.updated_at, i18n.language) })}</p>}
+      {!readOnly && (
+        <Button type="submit" className="self-start" disabled={save.isPending}>
+          {t('action.save')}
+        </Button>
+      )}
+    </form>
+  );
+}
+
+function Backup({ settings }: { settings: Settings }) {
+  const { t, i18n } = useTranslation();
+  const may = usePermissions();
+  const confirm = useChange(() => api.confirmBackup(), [keys.settings]);
+  const [ticked, setTicked] = useState(false);
+  return (
+    <section className="flex flex-col gap-2" aria-labelledby="backup">
+      <h2 id="backup" className="text-title-large">
+        {t('settings.backup.title')}
+      </h2>
+      {settings.backup_confirmed_at ? (
+        <p className="text-body-large">{t('settings.backup.confirmed', { at: formatTime(settings.backup_confirmed_at, i18n.language) })}</p>
+      ) : (
+        <>
+          {may.setup ? (
+            <label className="text-body-large flex min-h-12 items-center gap-3">
+              <input
+                type="checkbox"
+                className="accent-primary size-5"
+                checked={ticked}
+                disabled={confirm.isPending}
+                onChange={(e) => {
+                  if (!e.target.checked) return;
+                  setTicked(true);
+                  confirm.mutate(undefined, { onError: () => setTicked(false) });
+                }}
+              />
+              {t('settings.backup.label')}
+            </label>
+          ) : (
+            <p className="text-body-large">{t('settings.backup.open')}</p>
+          )}
+          <p className="text-body-medium text-on-surface-variant">{t('settings.backup.hint')}</p>
+          <ChangeError error={confirm.error} />
+        </>
+      )}
+    </section>
+  );
+}
+
+interface ExemptionDraft {
+  kind: ExemptionKind | '';
+  office: string;
+  issued_on: string;
+  period_to: string;
+  purposes: string;
+}
+
+const EMPTY_EXEMPTION: ExemptionDraft = { kind: '', office: '', issued_on: '', period_to: '', purposes: '' };
+
+/** The purposes of the field, one per line, without empty lines. */
+export function purposesOf(text: string): string[] {
+  return text
+    .split('\n')
+    .map((p) => p.trim())
+    .filter(Boolean);
+}
+
+function Exemptions({ onMessage }: { onMessage: (m: string) => void }) {
+  const { t, i18n } = useTranslation();
+  const may = usePermissions();
+  const today = useMe().data?.today ?? '';
+  const list = useExemptions();
+  const status = useExemptionStatus();
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState<ExemptionDraft>(EMPTY_EXEMPTION);
+  const [problems, setProblems] = useState<Record<string, string>>({});
+  const [deleting, setDeleting] = useState<Exemption | null>(null);
+  const formRef = useRef<HTMLDivElement>(null);
+  const create = useChange((e: ExemptionInput) => api.createExemption(e), [keys.exemptions]);
+  const remove = useChange((id: string) => api.deleteExemption(id), [keys.exemptions]);
+  const lang = i18n.language;
+  const bounds = issuedBounds(today || '1900-01-01');
+
+  const close = () => {
+    setOpen(false);
+    setDraft(EMPTY_EXEMPTION);
+    setProblems({});
+    create.reset();
+  };
+  const submit = () => {
+    const p: Record<string, string> = {};
+    if (!draft.kind) p.kind = 'exemptions.form.kindMissing';
+    if (!validText(draft.office, LIMITS.office)) p.office = 'exemptions.form.officeInvalid';
+    if (!inDays(draft.issued_on, bounds)) p.issued_on = 'exemptions.form.issuedInvalid';
+    const period = draft.period_to.trim() === '' ? null : Number(draft.period_to);
+    if (period === null ? draft.kind !== 'FESTSTELLUNG_60A' : !inDays(draft.issued_on, bounds) || !validPeriodTo(period, draft.issued_on)) {
+      p.period_to = 'exemptions.form.periodInvalid';
+    }
+    const purposes = purposesOf(draft.purposes);
+    if (purposes.length < PURPOSES.min || purposes.length > PURPOSES.max || purposes.some((x) => !validText(x, LIMITS.purpose))) {
+      p.purposes = 'exemptions.form.purposesInvalid';
+    }
+    setProblems(p);
+    if (Object.keys(p).length > 0 || !draft.kind) {
+      focusFirstError(formRef.current);
+      return;
+    }
+    create.mutate(
+      { kind: draft.kind, office: draft.office.trim(), issued_on: draft.issued_on, period_to: period, purposes },
+      {
+        onSuccess: () => {
+          close();
+          onMessage(t('exemptions.created'));
+        },
+      },
+    );
+  };
+  const err = (k: string) => (problems[k] ? t(problems[k], { max: formatDay(bounds.max, lang), min: PURPOSES.min, most: PURPOSES.max }) : undefined);
+  const s = status.data;
+
+  return (
+    <section className="flex flex-col gap-3" aria-labelledby="bescheide">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="bescheide" className="text-title-large">
+          {t('exemptions.title')}
+        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <HelpLink href="/hilfe/spenden#bescheide" />
+          {may.setup && (
+            <Button onClick={() => setOpen(true)}>
+              <Plus aria-hidden="true" />
+              {t('exemptions.create')}
+            </Button>
+          )}
+        </div>
+      </div>
+      {s?.state === 'ok' && s.valid_until && <p className="text-body-large">{t('exemptions.validUntil', { date: formatDay(s.valid_until, lang) })}</p>}
+      {list.isPending ? (
+        <Loading />
+      ) : list.isError ? (
+        <ErrorView error={list.error} retry={() => void list.refetch()} />
+      ) : list.data.length === 0 ? (
+        <Empty title={t('exemptions.empty')} text={t('exemptions.emptyText')} />
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {list.data.map((e) => (
+            <li key={e.id} className="bg-surface-container-low border-outline-variant flex flex-col gap-1 rounded-medium border p-4">
+              <span className="text-title-medium">{t(`exemptionKind.${e.kind}`)}</span>
+              <span className="text-body-medium">
+                {t('exemptions.line', { office: e.office, date: formatDay(e.issued_on, lang) })}
+                {e.period_to !== null && ` · ${t('exemptions.period', { year: e.period_to })}`}
+              </span>
+              <span className="text-body-medium text-on-surface-variant break-words">{t('exemptions.purposes', { purposes: e.purposes.join(', ') })}</span>
+              {e.id === s?.basis_id && <span className="text-body-small text-on-surface-variant">{t('exemptions.basis')}</span>}
+              {may.setup && (
+                <Button
+                  variant="outline"
+                  className="self-start"
+                  onClick={() => setDeleting(e)}
+                  aria-label={t('exemptions.deleteLabel', { kind: t(`exemptionKind.${e.kind}`), date: formatDay(e.issued_on, lang) })}
+                >
+                  {t('exemptions.delete')}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {may.setup && (
+        <>
+          <FormDialog open={open} title={t('exemptions.createTitle')} submit={t('exemptions.createSubmit')} busy={create.isPending} error={create.error} onSubmit={submit} onClose={close}>
+            <div ref={formRef} className="flex flex-col gap-4">
+              <Field label={t('exemptions.form.kind')} error={err('kind')}>
+                <Select value={draft.kind} onChange={(e) => setDraft((d) => ({ ...d, kind: e.target.value as ExemptionKind | '' }))}>
+                  <option value="">{t('exemptions.form.kindChoose')}</option>
+                  {EXEMPTION_KINDS.map((k) => (
+                    <option key={k} value={k}>
+                      {t(`exemptionKind.${k}`)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label={t('exemptions.form.office')} hint={t('settings.club.taxOfficeHint')} error={err('office')}>
+                <Input value={draft.office} onChange={(e) => setDraft((d) => ({ ...d, office: e.target.value }))} maxLength={LIMITS.office} autoComplete="off" />
+              </Field>
+              <Field label={t('exemptions.form.issued')} error={err('issued_on')}>
+                <Input type="date" value={draft.issued_on} max={bounds.max} onChange={(e) => setDraft((d) => ({ ...d, issued_on: e.target.value }))} />
+              </Field>
+              <Field label={t('exemptions.form.period')} hint={t('exemptions.form.periodHint')} error={err('period_to')}>
+                <Input inputMode="numeric" value={draft.period_to} onChange={(e) => setDraft((d) => ({ ...d, period_to: e.target.value }))} maxLength={4} autoComplete="off" />
+              </Field>
+              <Field label={t('exemptions.form.purposes')} hint={t('exemptions.form.purposesHint')} error={err('purposes')}>
+                <Textarea rows={4} value={draft.purposes} onChange={(e) => setDraft((d) => ({ ...d, purposes: e.target.value }))} />
+              </Field>
+            </div>
+          </FormDialog>
+          <ConfirmDialog
+            open={deleting !== null}
+            title={t('exemptions.deleteTitle')}
+            text={deleting ? t('exemptions.deleteText', { kind: t(`exemptionKind.${deleting.kind}`), date: formatDay(deleting.issued_on, lang) }) : ''}
+            confirm={t('exemptions.delete')}
+            busy={remove.isPending}
+            onCancel={() => {
+              remove.reset();
+              setDeleting(null);
+            }}
+            onConfirm={() =>
+              deleting &&
+              remove.mutate(deleting.id, {
+                onSuccess: () => {
+                  setDeleting(null);
+                  onMessage(t('exemptions.deleted'));
+                },
+              })
+            }
+          >
+            {remove.error !== null && (
+              <div className="mb-4">
+                <ChangeError error={remove.error} context="exemption" />
+              </div>
+            )}
+          </ConfirmDialog>
+        </>
+      )}
+    </section>
+  );
+}

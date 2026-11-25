@@ -19,6 +19,9 @@ dist/
 /modules/beitraege/internal/webui/static/*
 !/modules/beitraege/internal/webui/static/.gitkeep
 
+/modules/spenden/internal/webui/static/*
+!/modules/spenden/internal/webui/static/.gitkeep
+
 # Software factory: local state per developer
 /.worktrees/
 /factory/jobs/
