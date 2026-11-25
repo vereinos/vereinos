@@ -1,10 +1,10 @@
 # Verarbeitungsverzeichnis: Vereinskasse (Modul `finanzen`)
 
-**Zweck:** das Kassenbuch des Vereins als Einnahmen-Überschuss-Rechnung führen (§ 63 Abs. 3 AO): Konten, Geschäftsjahre, Anfangsbestände, später Buchungen, Kassenzählungen, Kontoabgleich, Jahresabschluss und Kassenprüfung. Siehe [Konzept](../konzept-finanzen.md) und [Modul Vereinskasse](../../modules/finanzen/README.md). Stand: **F1a** (Gerüst, Einstellungen, Geschäftsjahre, Konten mit Anfangsbestand, Pflicht-Endpunkte; ohne Oberfläche). Kategorien kommen mit F1a-ii, Buchungen mit F1b-i.
+**Zweck:** das Kassenbuch des Vereins als Einnahmen-Überschuss-Rechnung führen (§ 63 Abs. 3 AO): Konten, Geschäftsjahre, Anfangsbestände, später Buchungen, Kassenzählungen, Kontoabgleich, Jahresabschluss und Kassenprüfung. Siehe [Konzept](../konzept-finanzen.md) und [Modul Vereinskasse](../../modules/finanzen/README.md). Stand: **F1a-ii** (Gerüst, Einstellungen, Geschäftsjahre, Konten mit Anfangsbestand, Kategorien mit Vorlagen, Kostenstellen, Pflicht-Endpunkte; ohne Oberfläche). Buchungen kommen mit F1b-i.
 
-**Betroffene:** in F1a nur Konten, die Einstellungen speichern, Geschäftsjahre eröffnen, Konten anlegen oder ändern und Anfangsbestände setzen (Kassenwart). Ab F1b-i auch Personen, die in Buchungstexten genannt sind.
+**Betroffene:** bis F1a-ii nur Konten, die Einstellungen speichern, Geschäftsjahre eröffnen, Konten, Kategorien oder Kostenstellen anlegen oder ändern und Anfangsbestände setzen (Kassenwart). Ab F1b-i auch Personen, die in Buchungstexten genannt sind.
 
-**Datenarten:** Konten (Kürzel, Name, Art, Kassenmodus, Vorgabe-Bereich), die letzten vier Ziffern der IBAN, Geschäftsjahre und Bestände gehören dem Verein und haben keinen Personenbezug. Personenbezogen sind in F1a nur die pseudonymen Kennungen der Konten (`sub`) in `updated_by_sub`, `opened_by_sub`, `created_by_sub`, `set_by_sub` und `audit_log` (Art. 6 Abs. 1 lit. f DSGVO, Nachvollziehbarkeit). Das Modul speichert **keine Namen, keine vollständige IBAN und keine Mitgliedsdaten**. Das Rollenverzeichnis des Kerns (`core.roles.read`) liest es nur, um beim Speichern die Rolle für Benachrichtigungen zu prüfen; es behält und loggt nichts davon.
+**Datenarten:** Konten (Kürzel, Name, Art, Kassenmodus, Vorgabe-Bereich), die letzten vier Ziffern der IBAN, Geschäftsjahre, Bestände, Kategorien (Schlüssel, Namen, Richtung, Vorgabe-Bereich, Merkmale, Sachkonto) und Kostenstellen (Name eines Vorhabens, Kennung einer Abteilung des Kerns) gehören dem Verein und haben keinen Personenbezug. Kostenstellen benennen Vorhaben, keine Personen. Personenbezogen sind bis F1a-ii nur die pseudonymen Kennungen der Konten (`sub`) in `updated_by_sub`, `opened_by_sub`, `created_by_sub`, `set_by_sub` und `audit_log` (Art. 6 Abs. 1 lit. f DSGVO, Nachvollziehbarkeit). Das Modul speichert **keine Namen, keine vollständige IBAN und keine Mitgliedsdaten**. Das Rollenverzeichnis des Kerns (`core.roles.read`) liest es nur, um beim Speichern die Rolle für Benachrichtigungen zu prüfen; die Abteilungen (`core.departments.read`) nur, wenn eine Kostenstelle eine neue Abteilung bekommt. Es behält davon nur die Kennung der gewählten Abteilung und loggt nichts davon.
 
 | Eintrag in `/vos/records` | Daten | Zweck, Rechtsgrundlage | Frist | Empfänger |
 | --- | --- | --- | --- | --- |
@@ -12,8 +12,11 @@
 | `fiscal_years_opened_by` | pseudonyme Kennung des Kontos, das ein Geschäftsjahr eröffnet hat, Zeitpunkt | Nachvollziehbarkeit; Art. 6 Abs. 1 lit. f DSGVO | so lange wie das Geschäftsjahr oder bis der Kern das Konto löscht (das Feld wird geleert) | Konten mit `finanzen.lesen` |
 | `accounts_created_by` | pseudonyme Kennung des Kontos, das ein Kassen- oder Bankkonto angelegt hat, Zeitpunkt | Nachvollziehbarkeit; Art. 6 Abs. 1 lit. f DSGVO | so lange wie das Kassen- oder Bankkonto oder bis der Kern das Konto löscht (das Feld wird geleert) | Konten mit `finanzen.lesen` |
 | `opening_balances_set_by` | pseudonyme Kennung des Kontos, das einen Anfangsbestand gesetzt hat, Zeitpunkt | Nachvollziehbarkeit; Art. 6 Abs. 1 lit. f DSGVO | bis ein anderes Konto den Anfangsbestand setzt oder der Kern das Konto löscht (das Feld wird geleert) | Konten mit `finanzen.lesen` |
-| `audit_log` | Prüfprotokoll: Zeitpunkt, pseudonyme Kennung des Kontos (`sub`), Aktion (`SETTINGS_CHANGED`, `YEAR_OPENED`, `ACCOUNT_CHANGED`, `OPENING_SET`), Kennung des Objekts, Art der Änderung (`CREATED`, `UPDATED`, `DEACTIVATED`, `REACTIVATED`) – **keine Texte, Beträge oder Namen** | Kassenprüfung, Teil der Verfahrensdokumentation; Art. 6 Abs. 1 lit. f DSGVO | **10 Jahre** (`audit_log`) nach dem Eintrag, taggenau; die Datenbank verhindert jede Änderung und ein früheres Löschen (Trigger). Löscht der Kern das Konto, bleibt `sub` bis dahin (`retained` nennt `audit_log`) | Konten mit `finanzen.lesen`; das Finanzamt auf Anforderung |
+| `categories_created_by` | pseudonyme Kennung des Kontos, das eine Kategorie angelegt hat (auch über eine Vorlage), Zeitpunkt | Nachvollziehbarkeit; Art. 6 Abs. 1 lit. f DSGVO | so lange wie die Kategorie (Kategorien werden nie gelöscht, nur deaktiviert; Frist wie das Kassenbuch) oder bis der Kern das Konto löscht (das Feld wird geleert) | Konten mit `finanzen.lesen` |
+| `cost_centers_created_by` | pseudonyme Kennung des Kontos, das eine Kostenstelle angelegt hat, Zeitpunkt | Nachvollziehbarkeit; Art. 6 Abs. 1 lit. f DSGVO | so lange wie die Kostenstelle (nie gelöscht, nur deaktiviert) oder bis der Kern das Konto löscht (das Feld wird geleert) | Konten mit `finanzen.lesen` |
+| `audit_log` | Prüfprotokoll: Zeitpunkt, pseudonyme Kennung des Kontos (`sub`), Aktion (`SETTINGS_CHANGED`, `YEAR_OPENED`, `ACCOUNT_CHANGED`, `OPENING_SET`, `CATEGORY_CHANGED`, `COST_CENTER_CHANGED`, `TEMPLATE_APPLIED`), Kennung des Objekts (bei `TEMPLATE_APPLIED` die Vorlage), Art der Änderung (`CREATED`, `UPDATED`, `DEACTIVATED`, `REACTIVATED`) – **keine Texte, Beträge oder Namen** | Kassenprüfung, Teil der Verfahrensdokumentation; Art. 6 Abs. 1 lit. f DSGVO | **10 Jahre** (`audit_log`) nach dem Eintrag, taggenau; die Datenbank verhindert jede Änderung und ein früheres Löschen (Trigger). Löscht der Kern das Konto, bleibt `sub` bis dahin (`retained` nennt `audit_log`) | Konten mit `finanzen.lesen`; das Finanzamt auf Anforderung |
 | `role_directory` | Kennungen der Rollen des Vereins; Namen und Kennungen der Inhaber kommen mit der Antwort des Kerns und werden sofort verworfen | Prüfen, ob `notify_role` eine Rolle des Vereins ist; Art. 6 Abs. 1 lit. f DSGVO | **nur im Arbeitsspeicher**, nur während der Anfrage | niemand |
+| `department_directory` | Kennungen der Abteilungen des Vereins; Namen, Schlüssel und Beitragsarten kommen mit der Antwort des Kerns und werden sofort verworfen (keine Personendaten) | Prüfen, ob die Abteilung einer Kostenstelle besteht, nur beim Speichern einer neuen Abteilung; Art. 6 Abs. 1 lit. f DSGVO | **nur im Arbeitsspeicher**, nur während der Anfrage; gespeichert bleibt nur die Kennung der gewählten Abteilung in `cost_centers` | niemand |
 | `entries` | ab F1b-i: Buchungen mit Betrag, Tag, Buchungstext (kann Namen enthalten), Kategorie, Bereich, Belegnummer, buchendem Konto | Aufzeichnungspflicht (§ 63 Abs. 3, § 147 AO); Art. 6 Abs. 1 lit. c DSGVO | bis 31.12. des Geschäftsjahres + **10 Jahre** ab Ende des Geschäftsjahres (Buchung 2026 → 31.12.2036; Entscheidung E4) | Konten mit `finanzen.lesen`; das Finanzamt auf Anforderung; die Mitgliederversammlung erhält nur den Kassenbericht ohne Personen |
 | `cash_counts` | ab F3a: Kassenzählung mit Stückelung, zählendem Konto und Zeuge | Kassenführung; Art. 6 Abs. 1 lit. c DSGVO | wie `entries` | wie `entries` |
 | `audits` | ab F4a/F4b: Jahresabschluss und Prüfvermerk mit Namen und Unterschriften der Prüfer | Nachweis gegenüber der Mitgliederversammlung; Art. 6 Abs. 1 lit. f DSGVO | wie `entries` | wie `entries` |
@@ -26,9 +29,9 @@
 
 **Maßnahmen:** Das Modul läuft ohne Internetzugang (`egress: false`), read-only und ohne Root-Rechte. Das Prüfprotokoll `audit_log` ist per Trigger unveränderlich und vor Ablauf der Frist nicht löschbar; Konten und Geschäftsjahre werden nie gelöscht. Mit `data_key: true` schreibt das Modul beim ersten Start mit Schlüssel einen Prüfwert (`key_check`) und meldet in `GET /api/settings`, ob der Datenschlüssel des Kerns ([sdk/datenschluessel.md](../../sdk/datenschluessel.md)) derselbe ist (`key_state`: `ok`, `key_unavailable`, `key_changed`) und ob die Daten nach der letzten Bestätigung aus einem Backup zurückgespielt wurden (`restore_pending`). F1a verschlüsselt noch nichts; Kontoauszugsfelder werden ab F7a verschlüsselt, die Restore-Sperre kommt mit F1b-ii.
 
-**Auskunft und Löschung:** `/vos/export` nennt einem Konto, wann es die Einstellungen zuletzt gespeichert hat, die Geschäftsjahre, die es eröffnet hat, die Konten, die es angelegt hat (Kennung, Kürzel), die Anfangsbestände, die es gesetzt hat (ohne Betrag), und seine Zeilen in `audit_log`. `/vos/erase` leert alle `*_by_sub`-Spalten außerhalb von `audit_log`; `audit_log.sub` bleibt bis zum Ende der Frist. Mitglieder (`subject_kind=member`) haben keine Daten im Modul.
+**Auskunft und Löschung:** `/vos/export` nennt einem Konto, wann es die Einstellungen zuletzt gespeichert hat, die Geschäftsjahre, die es eröffnet hat, die Konten, die es angelegt hat (Kennung, Kürzel), die Anfangsbestände, die es gesetzt hat (ohne Betrag), die Kategorien (Kennung, Schlüssel) und Kostenstellen (Kennung), die es angelegt hat, und seine Zeilen in `audit_log`. `/vos/erase` leert alle `*_by_sub`-Spalten außerhalb von `audit_log`; `audit_log.sub` bleibt bis zum Ende der Frist. Mitglieder (`subject_kind=member`) haben keine Daten im Modul.
 
-**Logs:** nur Methode, Routenmuster, Status, Dauer und Anzahlen – keine Kennungen, Rollennamen, Kontonamen, Beträge oder IBAN-Ziffern.
+**Logs:** nur Methode, Routenmuster, Status, Dauer und Anzahlen – keine Kennungen, Rollennamen, Kontonamen, Namen oder Schlüssel von Kategorien, Kostenstellen oder Abteilungen, Beträge oder IBAN-Ziffern.
 
 ## Prüfpunkt R1
 
@@ -40,3 +43,45 @@ Ein Mensch hakt ihn vor dem Merge von F1a ab (Konzept, Abschnitt 8). Die Tabelle
 - [ ] **R1-d:** Der Anfangsbestand gilt je Konto und offenem Jahr zum 1.1. (Bestand laut Kontoauszug bzw. Zählung vom 31.12.). Eine Barkasse darf nicht negativ sein, ein Girokonto schon. |Betrag| ≤ 100.000.000.000 Cent. Jede Änderung schreibt `OPENING_SET`; derselbe Betrag noch einmal ändert nichts.
 - [ ] **R1-e:** Aufgezeichnet wird als Einnahmen-Überschuss-Rechnung, ohne Bilanz und ohne USt-Felder (Kleinunternehmer, `small_business` Vorgabe ja). Die README nennt § 63 Abs. 3 AO und den Hinweis auf § 141 AO.
 - [ ] **R1-f:** Die Aufbewahrung beträgt einheitlich 10 Jahre ab Jahresende (E4): Buchungen, Zählungen, Abschluss und Prüfvermerk bis 31.12. des Geschäftsjahres + **10 Jahre** ab Ende des Geschäftsjahres; `audit_log` **10 Jahre** ab Eintrag, taggenau (2028-02-29 → 2038-02-28). Die Werte stehen nur als Konstante in `internal/retention`; `retain_until` ist inklusiv, der Fristlauf (F1b-ii) löscht erst, wenn `retain_until` < heute.
+
+## Prüfpunkt R5
+
+Ein Mensch hakt ihn vor dem Merge von F1a-ii ab. Es sind fachliche Annahmen, nicht geprüft. Die Tabelle ist der Katalog in `modules/finanzen/internal/store/templates.go`; `TestCatalog` vergleicht beide Zeile für Zeile. Die englischen Namen legt der Katalog fest.
+
+Spalten: R = Richtung, U = `taxable_turnover` (Umsatz für § 19 UStG, ohne steuerfreie Umsätze nach § 4 Nr. 12, 22), S = `sport_event` (§ 67a AO), Vorlagen Sp (`SPORT`), Ku (`CULTURE`), Fö (`SUPPORT`).
+
+| key | Name | R | Bereich | U | S | Sp | Ku | Fö |
+|---|---|---|---|---|---|---|---|---|
+| membership_fees | Mitgliedsbeiträge, Aufnahmegebühren | IN | IDEELL | | | x | x | x |
+| donations | Spenden | IN | IDEELL | | | x | x | x |
+| grants | Zuschüsse (Stadt, Land, Verbände) | IN | IDEELL | | | x | x | |
+| interest | Zinsen | IN | VV | | | x | x | x |
+| rental_income | Vermietung, Verpachtung | IN | VV | | | x | x | |
+| sponsoring_passive | Sponsoring ohne Werbeleistung (Namensnennung) | IN | VV | x | | x | | x |
+| advertising | Werbung (Bande, Trikot, Programmheft) | IN | WGB | x | | x | x | |
+| sport_admission | Eintritt Sportveranstaltungen | IN | ZB | x | x | x | | |
+| entry_fees | Startgelder, Teilnehmergebühren | IN | ZB | | x | x | | |
+| course_fees | Sportkurse (auch Nichtmitglieder) | IN | ZB | | x | x | | |
+| music_lessons | Unterricht, Kurse | IN | ZB | | | | x | |
+| event_admission | Eintritt Konzerte, Aufführungen | IN | ZB | x | | | x | |
+| performance_fees | Auftritte bei fremden Veranstaltungen | IN | WGB | x | | | x | |
+| bar_sales | Theke, Speisen, Getränke | IN | WGB | x | | x | x | |
+| festival_income | Feste, Basare (Eintritt, Verkauf) | IN | WGB | x | | x | x | x |
+| trainer_fees | Übungsleiter, Trainer, Dirigent | OUT | IDEELL | | | x | x | |
+| equipment | Sportbetrieb bzw. Noten, Instrumente, Geräte | OUT | IDEELL | | | x | x | |
+| association_fees | Verbandsbeiträge | OUT | IDEELL | | | x | x | |
+| event_costs | Veranstaltungskosten (Saalmiete, GEMA) | OUT | ZB | | | | x | |
+| forwarding | Weiterleitung an die geförderte Einrichtung (§ 58 Nr. 1 AO) | OUT | IDEELL | | | | | x |
+| projects | Projekte, Anschaffungen für den Förderzweck | OUT | IDEELL | | | | | x |
+| purchases | Einkauf Theke und Feste | OUT | WGB | | | x | x | x |
+| insurance | Versicherungen | OUT | IDEELL | | | x | x | x |
+| bank_fees | Kontoführung, Bankgebühren | OUT | IDEELL | | | x | x | x |
+| other_expenses | Verwaltung, Sonstiges | OUT | IDEELL | | | x | x | x |
+| cash_difference | Kassendifferenz | BOTH | IDEELL | | | x | x | x |
+
+Summe: Sport 20, Kultur 20, Förderverein 12 Kategorien; Leer (`EMPTY`) 0.
+
+- [ ] **R5-a:** Vorgabe-Bereiche: Sponsoring passiv VV, Werbung WGB, Eintritt Sport ZB, Theke und Feste WGB, Auftritte WGB, Vermietung VV.
+- [ ] **R5-b:** `sport_event` nur für Eintritt, Startgelder und Sportkurse; Speisen, Getränke und Werbung nicht (§ 67a Abs. 1 S. 2 AO).
+- [ ] **R5-c:** `taxable_turnover` wie in Spalte U: ohne Beiträge, Spenden, Zuschüsse, Zinsen, Vermietung (§ 4 Nr. 12 UStG) und Teilnehmergebühren und Kurse (§ 4 Nr. 22 UStG). Endgültig prüft R10 in F1d.
+- [ ] **R5-d:** Der Bereich bleibt je Position Pflicht, auch unter der Grenze des § 64 Abs. 3 S. 2 AO (E8). Der Vorgabe-Bereich ist nur ein Vorschlag.

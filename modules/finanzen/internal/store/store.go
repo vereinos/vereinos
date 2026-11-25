@@ -1,7 +1,7 @@
 // Package store keeps the data of the module in SQLite
 // (modernc.org/sqlite, without cgo): the settings, the fiscal years, the
-// accounts with their opening balances and the audit log
-// (docs/konzept-finanzen.md, section 4).
+// accounts with their opening balances, the categories, the cost centres
+// and the audit log (docs/konzept-finanzen.md, section 4).
 package store
 
 import (

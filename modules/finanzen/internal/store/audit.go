@@ -15,6 +15,11 @@ const (
 	AuditYearOpened      = "YEAR_OPENED"
 	AuditAccountChanged  = "ACCOUNT_CHANGED"
 	AuditOpeningSet      = "OPENING_SET"
+	// AuditCategoryChanged, AuditCostCenterChanged: object_id is the id.
+	AuditCategoryChanged   = "CATEGORY_CHANGED"
+	AuditCostCenterChanged = "COST_CENTER_CHANGED"
+	// AuditTemplateApplied: object_id is the template, detail CREATED.
+	AuditTemplateApplied = "TEMPLATE_APPLIED"
 )
 
 // The details of audit_log: no texts, amounts or names.
@@ -29,7 +34,8 @@ const (
 const settingsObject = "settings"
 
 var (
-	auditActions = map[string]bool{AuditSettingsChanged: true, AuditYearOpened: true, AuditAccountChanged: true, AuditOpeningSet: true}
+	auditActions = map[string]bool{AuditSettingsChanged: true, AuditYearOpened: true, AuditAccountChanged: true, AuditOpeningSet: true,
+		AuditCategoryChanged: true, AuditCostCenterChanged: true, AuditTemplateApplied: true}
 	auditDetails = map[string]bool{DetailCreated: true, DetailUpdated: true, DetailDeactivated: true, DetailReactivated: true}
 )
 

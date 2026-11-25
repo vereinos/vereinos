@@ -54,8 +54,8 @@ var toms = []i18n{
 		En: "At the start the module checks that the data key of the core (from core.key) is the one of its first start. Once it collects fields of bank statements (from F7a), it encrypts them with a key derived from it that lies neither in the volume nor in the backup of the module. It does not protect against a server taken over.",
 	},
 	{
-		De: "Das Modul speichert keine Namen, keine vollständige IBAN und keine Mitgliedsdaten. Das Rollenverzeichnis des Kerns liest es nur, um die Rolle für Benachrichtigungen zu prüfen, und behält nichts davon.",
-		En: "The module stores no names, no full IBAN and no member data. It reads the role directory of the core only to check the role for notifications and keeps nothing of it.",
+		De: "Das Modul speichert keine Namen, keine vollständige IBAN und keine Mitgliedsdaten. Das Rollenverzeichnis des Kerns liest es nur, um die Rolle für Benachrichtigungen zu prüfen, die Abteilungen nur, um die Abteilung einer Kostenstelle zu prüfen; es behält davon nur die Kennung der gewählten Abteilung.",
+		En: "The module stores no names, no full IBAN and no member data. It reads the role directory of the core only to check the role for notifications and the departments only to check the department of a cost centre; of them it keeps only the identifier of the chosen department.",
 	},
 }
 
@@ -142,11 +142,23 @@ var processing = []record{
 		Retention: erased(i18n{De: "Bis ein anderes Konto den Anfangsbestand setzt", En: "Until another account sets the opening balance"}),
 	},
 	{
+		ID: "categories_created_by", Storage: "categories", Subjects: setupAccounts, LegalBasis: legitimateInterest, Recipients: readers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
+		Purpose:   i18n{De: "Nachvollziehen, welches Konto eine Kategorie angelegt hat (auch über eine Vorlage)", En: "Tracing which account created a category (also through a template)"},
+		Retention: erased(i18n{De: "So lange wie die Kategorie", En: "As long as the category"}),
+	},
+	{
+		ID: "cost_centers_created_by", Storage: "cost_centers", Subjects: setupAccounts, LegalBasis: legitimateInterest, Recipients: readers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
+		Purpose:   i18n{De: "Nachvollziehen, welches Konto eine Kostenstelle angelegt hat", En: "Tracing which account created a cost centre"},
+		Retention: erased(i18n{De: "So lange wie die Kostenstelle", En: "As long as the cost centre"}),
+	},
+	{
 		ID: recordAuditLog, Storage: "audit_log", Subjects: bookkeepers, LegalBasis: legitimateInterest, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
 		Purpose: i18n{
-			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten und Anfangsbestände geändert hat (Kassenprüfung, Teil der Verfahrensdokumentation)",
-			En: "Audit log: who changed settings, fiscal years, accounts and opening balances, and when (audit of the books, part of the process documentation)",
+			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien und Kostenstellen geändert hat (Kassenprüfung, Teil der Verfahrensdokumentation)",
+			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories and cost centres, and when (audit of the books, part of the process documentation)",
 		},
 		Categories: i18n{
 			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Objekts, Art der Änderung; keine Texte, Beträge oder Namen",
@@ -168,6 +180,21 @@ var processing = []record{
 		Categories: i18n{
 			De: "Kennungen der Rollen; Namen und pseudonyme Kennungen der Inhaber kommen mit der Antwort des Kerns und werden sofort verworfen",
 			En: "Identifiers of the roles; names and pseudonymous identifiers of the holders come with the answer of the core and are dropped at once",
+		},
+		Retention: i18n{De: "Nur für die Dauer der Anfrage", En: "Only for the duration of the request"},
+	},
+	{
+		ID: "department_directory", Storage: "memory",
+		Subjects:   i18n{De: "Keine Personen: Abteilungen des Vereins", En: "No persons: departments of the club"},
+		LegalBasis: legitimateInterest, Recipients: i18n{De: "Niemand", En: "Nobody"}, RetentionDays: days(0),
+		RecipientCategories: []string{}, ThirdCountryTransfers: none,
+		Purpose: i18n{
+			De: "Prüfen, ob die Abteilung einer Kostenstelle im Verein besteht, beim Speichern einer Kostenstelle mit neuer Abteilung",
+			En: "Checking that the department of a cost centre exists in the club when a cost centre with a new department is saved",
+		},
+		Categories: i18n{
+			De: "Kennungen der Abteilungen; Namen, Schlüssel und Beitragsarten kommen mit der Antwort des Kerns und werden sofort verworfen",
+			En: "Identifiers of the departments; names, keys and fee types come with the answer of the core and are dropped at once",
 		},
 		Retention: i18n{De: "Nur für die Dauer der Anfrage", En: "Only for the duration of the request"},
 	},

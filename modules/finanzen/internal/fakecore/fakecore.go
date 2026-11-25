@@ -1,7 +1,7 @@
 // Package fakecore is a stand-in for the VereinOS core in tests of the
 // module Finanzen: an httptest server with its own ES256 keys
 // (sdk/vosauth/vosauthtest) that serves the JWKS, the token endpoint and
-// the role directory, and signs ID and call tokens like the core does. Only tests import it;
+// the role directory and the departments, and signs ID and call tokens like the core does. Only tests import it;
 // sdk/vosauth/vosauthtest/guard_test.go keeps it out of every program.
 package fakecore
 
@@ -42,15 +42,21 @@ type Core struct {
 	roles []string
 	// rolesStatus, if set, is the answer of the role directory.
 	rolesStatus int
+	departments []string
+	// departmentsStatus, if set, is the answer of the departments.
+	departmentsStatus int
+	departmentCalls   int
 }
 
 // New starts a fake core for module moduleID whose client secret is
-// secret, with the roles vorstand and kassenwart. Its issuer is the public
+// secret, with the roles vorstand and kassenwart and the departments
+// dep-fussball and dep-chor. Its issuer is the public
 // address issuer, distinct from the URL of the server like in production.
 func New(t testing.TB, issuer, moduleID, secret string) *Core {
 	t.Helper()
 	c := &Core{t: t, Issuer: issuer, ModuleID: moduleID, Secret: secret, key: vosauthtest.NewKey(t, "k-1"),
-		codes: map[string]code{}, roles: []string{"kassenwart", "vorstand"}}
+		codes: map[string]code{}, roles: []string{"kassenwart", "vorstand"},
+		departments: []string{"dep-chor", "dep-fussball"}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /oidc/jwks", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -58,6 +64,7 @@ func New(t testing.TB, issuer, moduleID, secret string) *Core {
 	})
 	mux.HandleFunc("POST /oidc/token", c.token)
 	mux.HandleFunc("GET /api/v1/module/roles", c.rolesHandler)
+	mux.HandleFunc("GET /api/v1/module/departments", c.departmentsHandler)
 	c.Server = httptest.NewServer(mux)
 	t.Cleanup(c.Server.Close)
 	return c
@@ -81,6 +88,20 @@ func (c *Core) SetRolesStatus(status int) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.rolesStatus = status
+}
+
+// SetDepartmentsStatus makes the departments answer status; 0 is normal.
+func (c *Core) SetDepartmentsStatus(status int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.departmentsStatus = status
+}
+
+// DepartmentCalls is the number of requests to the departments so far.
+func (c *Core) DepartmentCalls() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.departmentCalls
 }
 
 // IDToken signs an ID token for sub with rights and nonce, issued at now.
@@ -158,6 +179,42 @@ func (c *Core) rolesHandler(w http.ResponseWriter, r *http.Request) {
 		roles = append(roles, role{ID: id, Name: "Rolle " + id, Members: []string{"holder-of-" + id}})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"roles": roles})
+}
+
+type department struct {
+	ID       string  `json:"id"`
+	ParentID *string `json:"parent_id"`
+	Key      string  `json:"key"`
+	Name     string  `json:"name"`
+}
+
+type feeType struct {
+	ID           string `json:"id"`
+	DepartmentID string `json:"department_id"`
+	Key          string `json:"key"`
+	Name         string `json:"name"`
+}
+
+func (c *Core) departmentsHandler(w http.ResponseWriter, r *http.Request) {
+	c.mu.Lock()
+	c.departmentCalls++
+	status, ids := c.departmentsStatus, c.departments
+	c.mu.Unlock()
+	switch {
+	case status != 0:
+		writeJSON(w, status, map[string]string{"error": "internal"})
+		return
+	case !c.client(r):
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
+		return
+	}
+	deps := make([]department, 0, len(ids))
+	fees := make([]feeType, 0, len(ids))
+	for _, id := range ids {
+		deps = append(deps, department{ID: id, Key: id[len("dep-"):], Name: "Abteilung " + id})
+		fees = append(fees, feeType{ID: "fee-" + id, DepartmentID: id, Key: "erwachsene", Name: "Erwachsene"})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"departments": deps, "fee_types": fees})
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

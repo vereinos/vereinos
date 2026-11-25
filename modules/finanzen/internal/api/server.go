@@ -34,7 +34,8 @@ const (
 const (
 	// MaxBody bounds the body of a request to /api.
 	MaxBody = 64 << 10
-	// coreCheckLimit bounds the check of notify_role at the core.
+	// coreCheckLimit bounds the check of notify_role or a department at
+	// the core.
 	coreCheckLimit = 10 * time.Second
 )
 
@@ -51,13 +52,23 @@ type Store interface {
 	CreateAccount(ctx context.Context, in store.AccountInput, sub string) (store.Account, error)
 	PatchAccount(ctx context.Context, id string, p store.AccountPatch, sub string) (store.Account, error)
 	SetOpening(ctx context.Context, id string, year int, amount int64, sub string) (store.Opening, error)
+	Categories(ctx context.Context, all bool) ([]store.Category, error)
+	CreateCategory(ctx context.Context, in store.CategoryInput, sub string) (store.Category, error)
+	PatchCategory(ctx context.Context, id string, p store.CategoryPatch, sub string) (store.Category, error)
+	ApplyTemplate(ctx context.Context, template, sub string) (store.TemplateResult, error)
+	CostCenter(ctx context.Context, id string) (store.CostCenter, error)
+	CostCenters(ctx context.Context, all bool) ([]store.CostCenter, error)
+	CreateCostCenter(ctx context.Context, in store.CostCenterInput, sub string) (store.CostCenter, error)
+	PatchCostCenter(ctx context.Context, id string, p store.CostCenterPatch, sub string) (store.CostCenter, error)
 	ExportAccount(ctx context.Context, sub string) (store.AccountExport, error)
 	EraseAccount(ctx context.Context, sub string) (int64, bool, error)
 }
 
-// Directory checks role IDs against the core (*coredir.Client).
+// Directory checks role and department IDs against the core
+// (*coredir.Client).
 type Directory interface {
 	RoleKnown(ctx context.Context, id string) (bool, error)
+	DepartmentIDs(ctx context.Context) ([]string, error)
 }
 
 // Config wires the handler.
@@ -66,8 +77,8 @@ type Config struct {
 	// Sessions is nil when sign-in is not configured; /login and /api/*
 	// then answer 503.
 	Sessions *session.Manager
-	// Directory is nil when sign-in is not configured; a notify_role then
-	// answers 503 core_unavailable.
+	// Directory is nil when sign-in is not configured; a notify_role or a
+	// department then answers 503 core_unavailable.
 	Directory Directory
 	// Calls guards /vos/*.
 	Calls    vosauth.CallGuard
@@ -130,6 +141,13 @@ func (s *server) routes() []route {
 		{"POST /api/accounts", RightSetup, s.createAccount},
 		{"PATCH /api/accounts/{id}", RightSetup, s.patchAccount},
 		{"PUT /api/accounts/{id}/opening/{year}", RightSetup, s.putOpening},
+		{"GET /api/categories", RightRead, s.listCategories},
+		{"POST /api/categories", RightSetup, s.createCategory},
+		{"POST /api/categories/template", RightSetup, s.applyTemplate},
+		{"PATCH /api/categories/{id}", RightSetup, s.patchCategory},
+		{"GET /api/cost-centers", RightRead, s.listCostCenters},
+		{"POST /api/cost-centers", RightSetup, s.createCostCenter},
+		{"PATCH /api/cost-centers/{id}", RightSetup, s.patchCostCenter},
 	}
 }
 
@@ -245,6 +263,9 @@ var errCoreUnavailable = errors.New("core unavailable")
 // errUnknownRole means notify_role is no role of the club.
 var errUnknownRole = errors.New("unknown role")
 
+// errUnknownDepartment means department_id is no department of the club.
+var errUnknownDepartment = errors.New("unknown department")
+
 // decode reads exactly one JSON value into v; unknown fields are an
 // error.
 func decode(r *http.Request, v any) error {
@@ -284,6 +305,18 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "code_exists")
 	case errors.Is(err, store.ErrTooManyAccounts):
 		apiError(w, http.StatusConflict, "too_many_accounts")
+	case errors.Is(err, store.ErrKeyExists):
+		apiError(w, http.StatusConflict, "key_exists")
+	case errors.Is(err, store.ErrTooManyCategories):
+		apiError(w, http.StatusConflict, "too_many_categories")
+	case errors.Is(err, store.ErrNameExists):
+		apiError(w, http.StatusConflict, "name_exists")
+	case errors.Is(err, store.ErrDepartmentTaken):
+		apiError(w, http.StatusConflict, "department_taken")
+	case errors.Is(err, store.ErrTooManyCostCenters):
+		apiError(w, http.StatusConflict, "too_many_cost_centers")
+	case errors.Is(err, errUnknownDepartment):
+		apiError(w, http.StatusUnprocessableEntity, "unknown_department")
 	case errors.Is(err, errUnknownRole):
 		apiError(w, http.StatusUnprocessableEntity, "unknown_role")
 	case errors.Is(err, errCoreUnavailable):

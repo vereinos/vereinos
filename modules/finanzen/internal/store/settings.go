@@ -22,9 +22,12 @@ type Settings struct {
 	NotifyRole string `json:"notify_role"`
 	// SmallBusiness: the club is a small business (§ 19 UStG), so the
 	// books have no VAT fields (R1-e).
-	SmallBusiness bool    `json:"small_business"`
-	CreatedAt     string  `json:"created_at"`
-	UpdatedAt     *string `json:"updated_at"`
+	SmallBusiness bool `json:"small_business"`
+	// Template is the template of categories applied last, nil before
+	// the first.
+	Template  *string `json:"template"`
+	CreatedAt string  `json:"created_at"`
+	UpdatedAt *string `json:"updated_at"`
 }
 
 // SettingsInput is a PUT /api/settings: small_business is required,
@@ -68,8 +71,8 @@ func (s *Store) Settings(ctx context.Context) (Settings, error) {
 func readSettings(ctx context.Context, q querier) (Settings, error) {
 	var out Settings
 	var role sql.NullString
-	err := q.QueryRowContext(ctx, `SELECT notify_role, small_business, created_at, updated_at FROM settings WHERE id = 1`).
-		Scan(&role, &out.SmallBusiness, &out.CreatedAt, &out.UpdatedAt)
+	err := q.QueryRowContext(ctx, `SELECT notify_role, small_business, template, created_at, updated_at FROM settings WHERE id = 1`).
+		Scan(&role, &out.SmallBusiness, &out.Template, &out.CreatedAt, &out.UpdatedAt)
 	if err != nil {
 		return Settings{}, fmt.Errorf("store: settings: %w", err)
 	}
