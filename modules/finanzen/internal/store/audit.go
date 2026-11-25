@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
 )
@@ -22,6 +23,12 @@ const (
 	AuditTemplateApplied = "TEMPLATE_APPLIED"
 	AuditEntryBooked     = "ENTRY_BOOKED"
 	AuditEntryReversed   = "ENTRY_REVERSED"
+	// AuditRestoreAck: object settings, detail CONFIRMED.
+	AuditRestoreAck = "RESTORE_ACK"
+	// AuditRecordsPurged: object the year, detail DELETED.
+	AuditRecordsPurged = "RECORDS_PURGED"
+	// AuditAnchorSent: object the month YYYY-MM, detail SENT.
+	AuditAnchorSent = "ANCHOR_SENT"
 )
 
 // The details of audit_log: no texts, amounts or names.
@@ -34,6 +41,10 @@ const (
 	DetailManual   = "MANUAL"
 	DetailImport   = "IMPORT"
 	DetailReversed = "REVERSED"
+	// Restore, purge run and monthly anchor.
+	DetailConfirmed = "CONFIRMED"
+	DetailDeleted   = "DELETED"
+	DetailSent      = "SENT"
 )
 
 // settingsObject is the object_id of AuditSettingsChanged.
@@ -41,9 +52,11 @@ const settingsObject = "settings"
 
 var (
 	auditActions = map[string]bool{AuditSettingsChanged: true, AuditYearOpened: true, AuditAccountChanged: true, AuditOpeningSet: true,
-		AuditCategoryChanged: true, AuditCostCenterChanged: true, AuditTemplateApplied: true, AuditEntryBooked: true, AuditEntryReversed: true}
+		AuditCategoryChanged: true, AuditCostCenterChanged: true, AuditTemplateApplied: true, AuditEntryBooked: true, AuditEntryReversed: true,
+		AuditRestoreAck: true, AuditRecordsPurged: true, AuditAnchorSent: true}
 	auditDetails = map[string]bool{DetailCreated: true, DetailUpdated: true, DetailDeactivated: true, DetailReactivated: true,
-		DetailManual: true, DetailImport: true, DetailReversed: true}
+		DetailManual: true, DetailImport: true, DetailReversed: true,
+		DetailConfirmed: true, DetailDeleted: true, DetailSent: true}
 )
 
 // auditTrigger stops a DELETE of a row of audit_log younger than
@@ -110,4 +123,24 @@ type AuditEntry struct {
 	Action   string `json:"action"`
 	ObjectID string `json:"object_id"`
 	Detail   string `json:"detail"`
+}
+
+// PurgeAudit deletes the rows of audit_log past
+// retention.AuditRetainUntil, by the earlier of the day of the store and
+// that of the database (the trigger counts by the latter).
+func (s *Store) PurgeAudit(ctx context.Context) (int, error) {
+	before := retention.AuditPurgeBefore(s.Today()).Format(time.DateOnly)
+	return rowsAffected(s.db.ExecContext(ctx, fmt.Sprintf(`DELETE FROM audit_log WHERE date(at) < min(?, date('now', '-%d years'))`, retention.AuditYears), before))
+}
+
+// rowsAffected is the count of an Exec.
+func rowsAffected(res sql.Result, err error) (int, error) {
+	if err != nil {
+		return 0, fmt.Errorf("store: delete: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return 0, fmt.Errorf("store: delete: %w", err)
+	}
+	return int(n), nil
 }

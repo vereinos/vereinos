@@ -1,7 +1,8 @@
 // Package fakecore is a stand-in for the VereinOS core in tests of the
 // module Finanzen: an httptest server with its own ES256 keys
-// (sdk/vosauth/vosauthtest) that serves the JWKS, the token endpoint and
-// the role directory and the departments, and signs ID and call tokens like the core does. Only tests import it;
+// (sdk/vosauth/vosauthtest) that serves the JWKS, the token endpoint, the
+// role directory, the departments and the notification endpoint, and
+// signs ID and call tokens like the core does. Only tests import it;
 // sdk/vosauth/vosauthtest/guard_test.go keeps it out of every program.
 package fakecore
 
@@ -46,6 +47,60 @@ type Core struct {
 	// departmentsStatus, if set, is the answer of the departments.
 	departmentsStatus int
 	departmentCalls   int
+	// notifyStatus, if set, is the answer of the notification endpoint.
+	notifyStatus  int
+	notifications []Notification
+}
+
+// Notification is a notification the module sent (notification.v1).
+type Notification struct {
+	To struct {
+		Role    string `json:"role"`
+		Subject string `json:"subject"`
+	} `json:"to"`
+	Kind       string            `json:"kind"`
+	Importance string            `json:"importance"`
+	Title      map[string]string `json:"title"`
+	Text       map[string]string `json:"text"`
+	URL        string            `json:"url"`
+	Key        string            `json:"key"`
+}
+
+// SetNotifyStatus makes the notification endpoint answer status; 0 is
+// 202.
+func (c *Core) SetNotifyStatus(status int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.notifyStatus = status
+}
+
+// Notifications returns the notifications received so far, also those
+// answered with an error.
+func (c *Core) Notifications() []Notification {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return append([]Notification(nil), c.notifications...)
+}
+
+func (c *Core) notify(w http.ResponseWriter, r *http.Request) {
+	if !c.client(r) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
+		return
+	}
+	var n Notification
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&n); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_body"})
+		return
+	}
+	c.mu.Lock()
+	c.notifications = append(c.notifications, n)
+	status := c.notifyStatus
+	c.mu.Unlock()
+	if status != 0 {
+		writeJSON(w, status, map[string]string{"error": "internal"})
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]string{})
 }
 
 // New starts a fake core for module moduleID whose client secret is
@@ -65,6 +120,7 @@ func New(t testing.TB, issuer, moduleID, secret string) *Core {
 	mux.HandleFunc("POST /oidc/token", c.token)
 	mux.HandleFunc("GET /api/v1/module/roles", c.rolesHandler)
 	mux.HandleFunc("GET /api/v1/module/departments", c.departmentsHandler)
+	mux.HandleFunc("POST /api/v1/module/notifications", c.notify)
 	c.Server = httptest.NewServer(mux)
 	t.Cleanup(c.Server.Close)
 	return c

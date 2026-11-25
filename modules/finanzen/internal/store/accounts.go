@@ -46,6 +46,9 @@ var (
 	ErrCodeExists = errors.New("store: code exists")
 	// ErrTooManyAccounts means the club has MaxAccounts accounts.
 	ErrTooManyAccounts = errors.New("store: too many accounts")
+	// ErrOpeningLocked means the account has entries in the year: the
+	// check of the cash box (checkCash) counts from its opening balance.
+	ErrOpeningLocked = errors.New("store: opening balance locked")
 )
 
 // Account is an account of the club. Its name, the last four digits of
@@ -321,7 +324,8 @@ type Opening struct {
 // SetOpening sets the balance of the account id on January 1st of the
 // open year as sub (R1-d): a cash box never below 0, |amount| at most
 // MaxOpeningCents. A change writes OPENING_SET; the same amount again
-// changes nothing.
+// changes nothing. Once the account has entries in the year, a change is
+// ErrOpeningLocked.
 func (s *Store) SetOpening(ctx context.Context, id string, year int, amount int64, sub string) (Opening, error) {
 	if amount < -MaxOpeningCents || amount > MaxOpeningCents {
 		return Opening{}, invalid("amount_cents")
@@ -352,6 +356,13 @@ func (s *Store) SetOpening(ctx context.Context, id string, year int, amount int6
 			return nil
 		case err != nil && !errors.Is(err, sql.ErrNoRows):
 			return fmt.Errorf("store: opening: %w", err)
+		}
+		var booked int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM entries WHERE account_id = ? AND year = ? LIMIT 1)`, id, year).Scan(&booked); err != nil {
+			return fmt.Errorf("store: opening: %w", err)
+		}
+		if booked > 0 {
+			return ErrOpeningLocked
 		}
 		detail := DetailUpdated
 		if errors.Is(err, sql.ErrNoRows) {

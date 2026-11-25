@@ -95,11 +95,13 @@ func chainTail(ctx context.Context, q querier, year int) (seq int, hash string, 
 }
 
 // NumberGap is a range of numbers of an account in the year that no entry
-// has.
+// has. AfterRestore: rows of number_floors explain every number of it
+// (the numbers were skipped when a restore was confirmed).
 type NumberGap struct {
-	AccountID string `json:"account_id"`
-	From      int    `json:"from"`
-	To        int    `json:"to"`
+	AccountID    string `json:"account_id"`
+	From         int    `json:"from"`
+	To           int    `json:"to"`
+	AfterRestore bool   `json:"after_restore"`
 }
 
 // ChainResult is VerifyChain of a year. BrokenAt is the chain_seq where
@@ -118,7 +120,8 @@ type ChainResult struct {
 // sequence runs from 1 without gaps, every prev_hash is the hash of the
 // entry before (the first: ChainStart), and every hash matches the entry
 // with its lines. The first break wins. Gaps lists, per account, the
-// numbers no entry has. A year that is no fiscal year is
+// numbers no entry has; a gap number_floors explains is AfterRestore and
+// does not break the chain either. A year that is no fiscal year is
 // ErrYearNotFound.
 func (s *Store) VerifyChain(ctx context.Context, year int) (ChainResult, error) {
 	out := ChainResult{Year: year, State: ChainComplete, Head: ChainStart(year), Gaps: []NumberGap{}}
@@ -127,6 +130,10 @@ func (s *Store) VerifyChain(ctx context.Context, year int) (ChainResult, error) 
 			return err
 		}
 		entries, err := queryEntries(ctx, tx, `WHERE e.year = ? ORDER BY e.chain_seq`, year)
+		if err != nil {
+			return err
+		}
+		floors, err := readFloors(ctx, tx, year)
 		if err != nil {
 			return err
 		}
@@ -159,7 +166,7 @@ func (s *Store) VerifyChain(ctx context.Context, year int) (ChainResult, error) 
 			expect := 1
 			for _, n := range ns {
 				if n > expect {
-					out.Gaps = append(out.Gaps, NumberGap{AccountID: a, From: expect, To: n - 1})
+					out.Gaps = append(out.Gaps, NumberGap{AccountID: a, From: expect, To: n - 1, AfterRestore: covered(expect, n-1, floors[a])})
 				}
 				expect = n + 1
 			}

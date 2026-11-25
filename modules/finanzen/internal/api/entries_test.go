@@ -58,6 +58,9 @@ func (e *env) setActive(cookie *http.Cookie, target string, active bool) {
 	mustStatus(e.t, e.do(cookie, "PATCH", target, map[string]any{"active": active}), http.StatusOK)
 }
 
+// cashOpening is the opening balance of the cash box of newBooks.
+const cashOpening = 10_000_000
+
 // books is a set-up for booking: year 2026 open, the cash box K1 and the
 // bank account B1, the catalog and a session with every right.
 type books struct {
@@ -74,6 +77,9 @@ func newBooks(t *testing.T) books {
 	e.openYears(b.kasse, 2026, 2026)
 	b.cash = e.createAccount(b.kasse, map[string]any{"code": "K1", "name": "Barkasse", "kind": "CASH", "cash_mode": "LEDGER"})
 	b.bank = e.createAccount(b.kasse, map[string]any{"code": "B1", "name": "Girokonto", "kind": "BANK"})
+	// Enough cash for every expense of these tests: the cash box never
+	// ends a day below 0 (F1b-ii).
+	mustStatus(t, e.do(b.kasse, "PUT", "/api/accounts/"+b.cash.ID+"/opening/2026", map[string]any{"amount_cents": cashOpening}), http.StatusOK)
 	b.cat = e.seedCatalog(b.kasse)
 	return b
 }

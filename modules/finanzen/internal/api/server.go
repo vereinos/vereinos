@@ -19,9 +19,10 @@ import (
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
 )
 
-// The rights of the module (provides.rights in module.json). bestaetigen,
-// abschliessen and pruefen have no routes yet; they come with approvals
-// (F1b-ii), closing (F4a) and the audit (F4b).
+// The rights of the module (provides.rights in module.json). bestaetigen
+// and pruefen have no routes yet; they come with approvals (F4d) and the
+// audit (F4b). abschliessen confirms a restore so far, closing comes with
+// F4a.
 const (
 	RightRead    = "finanzen.lesen"
 	RightBook    = "finanzen.buchen"
@@ -68,6 +69,14 @@ type Store interface {
 	ExportAccount(ctx context.Context, sub string) (store.AccountExport, error)
 	EraseAccount(ctx context.Context, sub string) (int64, bool, error)
 	EntriesBookedBy(ctx context.Context, sub string) (bool, error)
+	BookDraft(ctx context.Context, draftID string, in store.NewEntry, sub string) ([]store.Entry, error)
+	CreateDraft(ctx context.Context, accountID string, payload json.RawMessage, sub string) (store.Draft, error)
+	UpdateDraft(ctx context.Context, id, accountID string, payload json.RawMessage) (store.Draft, error)
+	Drafts(ctx context.Context) ([]store.Draft, error)
+	Draft(ctx context.Context, id string) (store.Draft, error)
+	DeleteDraft(ctx context.Context, id string) error
+	RestoreStatus(ctx context.Context) (store.RestoreStatus, error)
+	AckRestore(ctx context.Context, restoredAt string, next []store.NextNumber, sub string) error
 }
 
 // Directory checks role and department IDs against the core
@@ -136,7 +145,8 @@ type route struct {
 }
 
 // routes are every route of /api: reading needs finanzen.lesen, booking
-// finanzen.buchen, every other change finanzen.einrichten.
+// and drafts finanzen.buchen, confirming a restore
+// finanzen.abschliessen, every other change finanzen.einrichten.
 func (s *server) routes() []route {
 	return []route{
 		{"GET /api/settings", RightRead, s.getSettings},
@@ -159,6 +169,13 @@ func (s *server) routes() []route {
 		{"GET /api/entries/{id}", RightRead, s.getEntry},
 		{"POST /api/entries/{id}/reverse", RightBook, s.reverseEntry},
 		{"GET /api/years/{year}/chain", RightRead, s.verifyChain},
+		{"GET /api/drafts", RightBook, s.listDrafts},
+		{"POST /api/drafts", RightBook, s.createDraft},
+		{"GET /api/drafts/{id}", RightBook, s.getDraft},
+		{"PUT /api/drafts/{id}", RightBook, s.updateDraft},
+		{"DELETE /api/drafts/{id}", RightBook, s.deleteDraft},
+		{"GET /api/restore", RightRead, s.getRestore},
+		{"POST /api/restore/ack", RightClose, s.ackRestore},
 	}
 }
 
@@ -277,6 +294,9 @@ var errUnknownRole = errors.New("unknown role")
 // errUnknownDepartment means department_id is no department of the club.
 var errUnknownDepartment = errors.New("unknown department")
 
+// errUnconfirmed means a confirmation lacks confirm: true.
+var errUnconfirmed = errors.New("unconfirmed")
+
 // decode reads exactly one JSON value into v; unknown fields are an
 // error.
 func decode(r *http.Request, v any) error {
@@ -299,7 +319,22 @@ func decode(r *http.Request, v any) error {
 // fail answers err of the store or of decode with its code; anything else
 // is logged without values and answers 500.
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
+	var cash *store.CashNegativeError
 	switch {
+	case errors.As(err, &cash):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "cash_negative", "day": cash.Day})
+	case errors.Is(err, store.ErrRestoreUnconfirmed):
+		apiError(w, http.StatusConflict, "restore_unconfirmed")
+	case errors.Is(err, store.ErrRestoreNotPending):
+		apiError(w, http.StatusConflict, "restore_not_pending")
+	case errors.Is(err, errUnconfirmed):
+		apiError(w, http.StatusBadRequest, "unconfirmed")
+	case errors.Is(err, store.ErrDraftNotFound):
+		apiError(w, http.StatusNotFound, "draft_not_found")
+	case errors.Is(err, store.ErrTooManyDrafts):
+		apiError(w, http.StatusConflict, "too_many_drafts")
+	case errors.Is(err, store.ErrOpeningLocked):
+		apiError(w, http.StatusConflict, "opening_locked")
 	case errors.Is(err, errTooLarge):
 		apiError(w, http.StatusRequestEntityTooLarge, "too_large")
 	case errors.Is(err, store.ErrInvalid):

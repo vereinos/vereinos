@@ -1,0 +1,96 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"strconv"
+	"time"
+)
+
+// PurgeResult counts what PurgeRecords deleted.
+type PurgeResult struct {
+	Years   int
+	Entries int
+	Lines   int
+	Floors  int
+}
+
+// PurgeRecords deletes the entries with their lines and the rows of
+// number_floors past retain_until, by the earlier of the day of the store
+// and that of the database (the triggers count by the latter), each year
+// whole in its own transaction, lines first. A year that lost rows gets
+// RECORDS_PURGED; fiscal_years stays.
+func (s *Store) PurgeRecords(ctx context.Context) (PurgeResult, error) {
+	var out PurgeResult
+	cut := s.Today().Format(time.DateOnly)
+	rows, err := s.db.QueryContext(ctx, `SELECT year FROM entries WHERE retain_until < min(?1, date('now'))
+		UNION SELECT year FROM number_floors WHERE retain_until < min(?1, date('now')) ORDER BY 1`, cut)
+	if err != nil {
+		return out, fmt.Errorf("store: purge records: %w", err)
+	}
+	var years []int
+	for rows.Next() {
+		var y int
+		if err := rows.Scan(&y); err != nil {
+			rows.Close()
+			return out, fmt.Errorf("store: purge records: %w", err)
+		}
+		years = append(years, y)
+	}
+	if err := rows.Close(); err != nil {
+		return out, fmt.Errorf("store: purge records: %w", err)
+	}
+	for _, year := range years {
+		err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+			lines, err := rowsAffected(tx.ExecContext(ctx, `DELETE FROM entry_lines WHERE entry_id IN
+				(SELECT id FROM entries WHERE year = ?1 AND retain_until < min(?2, date('now')))`, year, cut))
+			if err != nil {
+				return err
+			}
+			entries, err := rowsAffected(tx.ExecContext(ctx, `DELETE FROM entries WHERE year = ?1 AND retain_until < min(?2, date('now'))`, year, cut))
+			if err != nil {
+				return err
+			}
+			floors, err := rowsAffected(tx.ExecContext(ctx, `DELETE FROM number_floors WHERE year = ?1 AND retain_until < min(?2, date('now'))`, year, cut))
+			if err != nil {
+				return err
+			}
+			if err := s.audit(ctx, tx, "", AuditRecordsPurged, strconv.Itoa(year), DetailDeleted); err != nil {
+				return err
+			}
+			out.Years++
+			out.Entries += entries
+			out.Lines += lines
+			out.Floors += floors
+			return nil
+		})
+		if err != nil {
+			return out, err
+		}
+	}
+	return out, nil
+}
+
+// AnchorMonth is the month (YYYY-MM) anchored last, "" before the first.
+func (s *Store) AnchorMonth(ctx context.Context) (string, error) {
+	var m sql.NullString
+	if err := s.db.QueryRowContext(ctx, `SELECT anchor_month FROM settings WHERE id = 1`).Scan(&m); err != nil {
+		return "", fmt.Errorf("store: anchor month: %w", err)
+	}
+	return m.String, nil
+}
+
+// SetAnchorMonth remembers month as anchored; sent writes ANCHOR_SENT
+// (the core took the notification) in the same transaction.
+func (s *Store) SetAnchorMonth(ctx context.Context, month string, sent bool) error {
+	return inTx(ctx, s.db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `UPDATE settings SET anchor_month = ? WHERE id = 1`, month); err != nil {
+			return fmt.Errorf("store: anchor month: %w", err)
+		}
+		if !sent {
+			return nil
+		}
+		return s.audit(ctx, tx, "", AuditAnchorSent, month, DetailSent)
+	})
+}
