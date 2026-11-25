@@ -239,7 +239,7 @@ func TestRecordsDocumented(t *testing.T) {
 	for id := range rows {
 		t.Errorf("docs/datenschutz/finanzen.md has a row `%s` that /vos/records lacks", id)
 	}
-	for _, table := range []string{"settings", "fiscal_years", "accounts", "opening_balances", "audit_log", "memory"} {
+	for _, table := range []string{"settings", "fiscal_years", "accounts", "opening_balances", "categories", "cost_centers", "audit_log", "memory"} {
 		if !storages[table] {
 			t.Errorf("/vos/records names no record in %s", table)
 		}
@@ -264,7 +264,7 @@ func TestRecordsDocumented(t *testing.T) {
 	for _, want := range []string{"## Prüfpunkt R1", fmt.Sprintf("**%d Jahre** (`audit_log`)", retention.AuditYears),
 		fmt.Sprintf("**%d Jahre** ab Ende des Geschäftsjahres", retention.RecordYears),
 		fmt.Sprintf("**%d Tage**", retention.BankFieldsDays), fmt.Sprintf("**%d Monate**", retention.BankFieldsMonths),
-		fmt.Sprintf("**%d Tage** nach dem Speichern", retention.DraftDays), "`internal/retention`", "Finanzamt", "Mitgliederversammlung"} {
+		fmt.Sprintf("**%d Tage** nach dem Speichern", retention.DraftDays), "`internal/retention`", "Finanzamt", "Mitgliederversammlung", "## Prüfpunkt R5", "R5-d"} {
 		if !strings.Contains(string(text), want) {
 			t.Errorf("docs/datenschutz/finanzen.md lacks %q", want)
 		}
@@ -273,7 +273,8 @@ func TestRecordsDocumented(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"noch ohne Oberfläche", "§ 63 Abs. 3 AO", "Buchführungspflicht nach § 141 AO erst über dessen Grenzen – Steuerberatung fragen"} {
+	for _, want := range []string{"noch ohne Oberfläche", "§ 63 Abs. 3 AO", "Buchführungspflicht nach § 141 AO erst über dessen Grenzen – Steuerberatung fragen",
+		"Vorhaben, keine Personen", "core.departments.read", "#prüfpunkt-r5"} {
 		if !strings.Contains(string(readme), want) {
 			t.Errorf("README lacks %q", want)
 		}

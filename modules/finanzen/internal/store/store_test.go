@@ -60,7 +60,8 @@ func TestSchema(t *testing.T) {
 	s := open(t, path, Options{Key: key(t, 1)})
 	first := schema(t, s.db)
 	for _, want := range []string{"table settings", "table fiscal_years", "table accounts", "table opening_balances", "table audit_log",
-		"trigger audit_log_immutable", "trigger audit_log_retained", "trigger accounts_fixed", "trigger accounts_kept", "trigger fiscal_years_kept"} {
+		"trigger audit_log_immutable", "trigger audit_log_retained", "trigger accounts_fixed", "trigger accounts_kept", "trigger fiscal_years_kept",
+		"table categories", "table cost_centers", "trigger categories_fixed", "trigger categories_kept", "trigger cost_centers_fixed", "trigger cost_centers_kept"} {
 		if !strings.Contains(first, want) {
 			t.Errorf("schema lacks %s", want)
 		}
@@ -82,8 +83,8 @@ func TestSchema(t *testing.T) {
 		}
 	}
 	rows.Close()
-	if n != 6 {
-		t.Errorf("%d tables, want 6 with schema_migrations", n)
+	if n != 8 {
+		t.Errorf("%d tables, want 8 with schema_migrations", n)
 	}
 	var created string
 	if err := s.db.QueryRow(`SELECT created_at FROM settings WHERE id = 1`).Scan(&created); err != nil || created == "" {
@@ -95,7 +96,7 @@ func TestSchema(t *testing.T) {
 		t.Fatalf("second start changed the schema:\n%s\n%s", first, again)
 	}
 	var version, settings int
-	if err := s2.db.QueryRow(`SELECT max(version), (SELECT count(*) FROM settings) FROM schema_migrations`).Scan(&version, &settings); err != nil || version != 1 || settings != 1 {
+	if err := s2.db.QueryRow(`SELECT max(version), (SELECT count(*) FROM settings) FROM schema_migrations`).Scan(&version, &settings); err != nil || version != 2 || settings != 1 {
 		t.Fatalf("version %d, settings rows %d, %v", version, settings, err)
 	}
 	var again string

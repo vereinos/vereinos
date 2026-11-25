@@ -1,10 +1,11 @@
-// Package coredir reads the role directory of the core over the back
-// channel (GET /api/v1/module/roles with core.roles.read,
-// sdk/kern-erreichen.md#rollenverzeichnis) with HTTP Basic of the
-// module's client. The module needs it only to check settings.notify_role
-// when the settings are saved, so it asks afresh each time and keeps
-// nothing: names and holders of the roles are dropped while decoding and
-// never stored or logged.
+// Package coredir reads the role directory (GET /api/v1/module/roles with
+// core.roles.read, sdk/kern-erreichen.md#rollenverzeichnis) and the
+// departments (GET /api/v1/module/departments with core.departments.read)
+// of the core over the back channel with HTTP Basic of the module's
+// client. The module needs them only to check settings.notify_role and
+// the department of a cost centre when they are saved, so it asks afresh
+// each time and keeps nothing but IDs: names, holders and fee types are
+// dropped while decoding and never stored or logged.
 package coredir
 
 import (
@@ -34,7 +35,7 @@ type Config struct {
 	Client *http.Client
 }
 
-// Client asks the core for its roles.
+// Client asks the core for its roles and departments.
 type Client struct {
 	cfg Config
 }
@@ -42,11 +43,11 @@ type Client struct {
 // New returns a client.
 func New(cfg Config) *Client { return &Client{cfg: cfg} }
 
-// RoleKnown reports whether the club has a role with the ID id.
-func (c *Client) RoleKnown(ctx context.Context, id string) (bool, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.cfg.CoreURL+"/api/v1/module/roles", nil)
+// get decodes the answer 200 of path into v.
+func (c *Client) get(ctx context.Context, path string, v any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.cfg.CoreURL+path, nil)
 	if err != nil {
-		return false, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	req.Header.Set("Accept", "application/json")
 	// Like at the token endpoint: id and secret form-encoded before Basic.
@@ -54,19 +55,30 @@ func (c *Client) RoleKnown(ctx context.Context, id string) (bool, error) {
 	resp, err := c.cfg.Client.Do(req)
 	if err != nil {
 		// The error holds the URL of the core only, no data.
-		return false, fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return false, fmt.Errorf("%w: status %d", ErrUnavailable, resp.StatusCode)
+		return fmt.Errorf("%w: status %d", ErrUnavailable, resp.StatusCode)
 	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(v); err != nil {
+		return fmt.Errorf("%w: answer does not fit the contract", ErrUnavailable)
+	}
+	return nil
+}
+
+// RoleKnown reports whether the club has a role with the ID id.
+func (c *Client) RoleKnown(ctx context.Context, id string) (bool, error) {
 	var doc struct {
 		Roles *[]struct {
 			ID string `json:"id"`
 		} `json:"roles"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(&doc); err != nil || doc.Roles == nil {
+	if err := c.get(ctx, "/api/v1/module/roles", &doc); err != nil {
+		return false, err
+	}
+	if doc.Roles == nil {
 		return false, fmt.Errorf("%w: answer does not fit vos-roles", ErrUnavailable)
 	}
 	for _, r := range *doc.Roles {
@@ -75,4 +87,25 @@ func (c *Client) RoleKnown(ctx context.Context, id string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// DepartmentIDs returns the IDs of the departments of the club
+// (vos-departments.v1).
+func (c *Client) DepartmentIDs(ctx context.Context) ([]string, error) {
+	var doc struct {
+		Departments *[]struct {
+			ID string `json:"id"`
+		} `json:"departments"`
+	}
+	if err := c.get(ctx, "/api/v1/module/departments", &doc); err != nil {
+		return nil, err
+	}
+	if doc.Departments == nil {
+		return nil, fmt.Errorf("%w: answer does not fit vos-departments", ErrUnavailable)
+	}
+	ids := make([]string, 0, len(*doc.Departments))
+	for _, d := range *doc.Departments {
+		ids = append(ids, d.ID)
+	}
+	return ids, nil
 }
