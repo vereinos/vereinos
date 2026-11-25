@@ -85,11 +85,16 @@ export function useDonations(year: number | null, donorId?: string) {
   return useQuery({ queryKey: keys.donationsOf(year, donorId), queryFn: () => api.donations(year, donorId), gcTime: 0 });
 }
 
-/** A change that loads the given lists again once it worked. */
-export function useChange<V, R>(fn: (v: V) => Promise<R>, refresh: readonly (readonly unknown[])[]) {
+/**
+ * A change that loads the given lists again once it worked. forget: the
+ * mutation leaves the cache as soon as nothing watches it (gcTime 0), for
+ * variables that hold a full address.
+ */
+export function useChange<V, R>(fn: (v: V) => Promise<R>, refresh: readonly (readonly unknown[])[], { forget = false }: { forget?: boolean } = {}) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
+    ...(forget ? { gcTime: 0 } : {}),
     onSuccess: async () => {
       await Promise.all(refresh.map((key) => qc.invalidateQueries({ queryKey: key })));
     },

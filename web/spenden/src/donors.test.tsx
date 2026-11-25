@@ -61,6 +61,8 @@ describe('donors', () => {
     expect(links).toContainEqual(['Vorhandener Spender 1', '/donor?id=donor-erika']);
     expect(links.find((l) => l[0] === 'Neu angelegter Spender')?.[1]).toMatch(/^\/donor\?id=donor-\d+$/);
     expect(server.callsTo('POST', '/api/donors')[0]!.body).toEqual({ name: 'Erika Muster', address: { street: 'Neuer Weg 2', postcode: '09111', city: 'Chemnitz', country: null } });
+    // The address typed in does not stay in the mutation cache.
+    await until(() => !JSON.stringify(app.client.getMutationCache().getAll().map((m) => m.state.variables)).includes('Neuer Weg 2'));
   });
 
   it('sends no incomplete address; an empty one is no address', async () => {
@@ -133,6 +135,7 @@ describe('donors', () => {
     await type(field(d, 'Straße und Hausnummer'), 'Neuer Weg 3');
     await submit(d, 'Speichern');
     await until(() => app.text().includes('Spender geändert.'));
+    await until(() => !JSON.stringify(app.client.getMutationCache().getAll().map((m) => m.state.variables)).includes('Neuer Weg 3'));
     expect(server.callsTo('PUT', '/api/donors/donor-erika')[0]!.body).toEqual({ name: 'Erika Muster', address: { street: 'Neuer Weg 3', postcode: '09111', city: 'Chemnitz', country: null } });
     expect(queryButton(app.container, 'Löschen')).toBeUndefined();
 

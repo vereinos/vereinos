@@ -52,7 +52,9 @@
   "question": {
     "consideration": "Does the giver receive anything in return (e.g. advertising, logo, banner, admission, goods)?",
     "member_obligation": "Is the payment connected to admission, a levy, a fee or any other payment the club expects?",
-    "fee_clause": "Should the receipts state that the donation is not a membership fee?"
+    "fee_clause": "Should the receipts state that the donation is not a membership fee?",
+    "considerationHint": "Something partly in return (e.g. a logo, admission) is “Yes” too. With “Yes” the payment gets no donation receipt.",
+    "member_obligationHint": "With “Yes” it is no voluntary donation, and there is no donation receipt."
   },
   "notice": {
     "sponsoring": "Sponsoring or a service for payment – there is no donation receipt for it. Please pass it on to the accounts.",
@@ -127,11 +129,12 @@
     "cancel": "Cancel donation",
     "cancelLabel": "Cancel the donation of {{date}} of {{amount}}",
     "cancelTitle": "Cancel donation",
-    "cancelText": "Donation of {{date}} of {{amount}}. The cancellation stays in the list beside the original and cannot be undone.",
+    "cancelText": "Donation of {{date}} of {{amount}}. The cancellation stays in the list beside the original and cannot be undone. For a correction, enter it anew afterwards.",
     "cancelReason": "Reason",
     "cancelReasonMissing": "Please choose a reason.",
     "cancelSubmit": "Cancel donation",
-    "cancelled": "Donation cancelled."
+    "cancelled": "Donation cancelled. For a correction, enter it anew now.",
+    "setupOpen": "The setup is still incomplete; without it there will be no receipts later."
   },
   "donation": {
     "title": "Enter donation",
@@ -238,18 +241,20 @@
       "taxNumber": "Tax number",
       "signer": "Who signs the receipts",
       "role": "Role for notes on the notice",
-      "roleHint": "The ID of a role of the club; left empty it stays vorstand.",
+      "roleHint": "Normally leave it empty – then the reminder before the notice expires goes to the board. Otherwise the ID of a role of the club.",
       "required": "Please fill in.",
       "tooLong": "Too long.",
       "saved": "Club data saved.",
-      "updated": "Last saved: {{at}}"
+      "updated": "Last saved: {{at}}",
+      "feeClauseHint": "“Yes” puts the sentence that the donation is not a membership fee on every receipt. That is usual where membership fees of the club are not deductible, as for sports clubs. If in doubt, ask the tax adviser or the tax office. Without an answer there are no receipts.",
+      "feeClauseHelp": "Help on this question"
     },
     "backup": {
       "title": "Core backup",
-      "label": "Backup of the core with core.key set up",
-      "hint": "Without core.key the copies of the receipts are lost.",
+      "label": "The backup of the core (with the key file) is set up",
+      "hint": "Without the key file from the backup the copies of the receipts are lost. If in doubt, ask the administrators who look after the server. The tick cannot be taken back.",
       "open": "Not confirmed yet.",
-      "confirmed": "Backup of the core with core.key confirmed on {{at}}."
+      "confirmed": "Backup of the core with the key file confirmed on {{at}}."
     }
   },
   "exemptions": {
@@ -279,7 +284,7 @@
       "issued": "Date of the notice",
       "issuedInvalid": "Please give a date up to {{max}}, not in the future.",
       "period": "Last assessment period",
-      "periodHint": "A year, not after the year of the notice; free for an assessment under § 60a AO.",
+      "periodHint": "Stands on the notice as “für die Jahre … bis …”: the last year. Free for an assessment under § 60a AO.",
       "periodInvalid": "Please give a year, not after the year of the notice.",
       "purposes": "Purposes",
       "purposesHint": "One purpose per line, as it stands after “Förderung” (e.g. “des Sports”).",
@@ -394,7 +399,9 @@
       "consideration": "Something in return",
       "member_obligation": "Obligatory payment",
       "address": "Address"
-    }
+    },
+    "template": "Download template (CSV)",
+    "excel": "In Excel: “Save as” → “CSV UTF-8 (comma delimited)”. The first row names the columns."
   },
   "error": {
     "title": "Loading did not work",
@@ -415,7 +422,7 @@
       "not_found_exemption": "Notice not found.",
       "donor_blocked": "The donor is blocked (member erased).",
       "is_member": "A member as donor cannot be changed here; name and address come from the club.",
-      "in_use": "Still in use.",
+      "in_use": "Still in use, so it cannot be deleted.",
       "in_use_donor": "The donor has donations and cannot be deleted.",
       "in_use_exemption": "A receipt rests on this notice; it cannot be deleted.",
       "already_cancelled": "This donation is cancelled already.",

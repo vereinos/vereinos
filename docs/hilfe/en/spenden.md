@@ -4,15 +4,21 @@ With the module Donations the treasurer records money donations to the club, so 
 
 ## Settings {#einstellungen}
 
-Under **Settings** are the **club data** as they appear on the receipts: name and address of the club, the **tax office** without the word "Finanzamt" (e.g. "Chemnitz-Süd"), the **tax number** and who signs. **Role for notes on the notice** is the ID of a role of the club that learns when the notice is about to expire; left empty it stays `vorstand`. If there is no such role, the field says so. The question **"Should the receipts state that the donation is not a membership fee?"** has no answer at first; without one there will be no receipt. **Save** always saves every field.
+Under **Settings** are the **club data** as they appear on the receipts: name and address of the club, the **tax office** without the word "Finanzamt" (e.g. "Chemnitz-Süd"), the **tax number** and who signs. **Role for notes on the notice** is normally left empty: then the module reminds the board (role `vorstand`) before the notice expires; the field shows nothing then, even with `vorstand` stored. If another role is to get the reminder, enter its ID; if there is no such role, the field says so. The [question on membership fees](#mitgliedsbeitrag) has no answer at first. **Save** always saves every field.
 
-Below is the box **Backup of the core with core.key set up**. Tick it only once the backup of the core including `core.key` really runs: without `core.key` the copies of the receipts are lost. Afterwards the page shows the date of the confirmation.
+Below is the box **The backup of the core (with the key file) is set up**. It means the backup of the server with the key file `core.key` of the core. Tick it only once the administrators confirm that this backup runs: without `core.key` the copies of the receipts can no longer be read. The tick cannot be taken back; afterwards the page shows the date of the confirmation.
 
 While any of this is open, the page **Donations** leads to the settings when its list is empty. Entering works anyway. If the data key of the core is not in order, a note at the top says so: external donors then cannot be entered, changed or shown with their address. If the data were restored from a backup, a note says so; you confirm the numbers of the receipts with the next stage.
+
+## Question on membership fees {#mitgliedsbeitrag}
+
+"Should the receipts state that the donation is not a membership fee?" – With **Yes** every receipt carries the sentence that the donation is not a membership fee whose deduction is excluded. Clubs need it whose membership fees are not tax-deductible, such as sports, culture and leisure clubs. With **No** the sentence is left out, for instance when the fees are deductible too. If in doubt, ask the tax adviser or the tax office. Without an answer there are no receipts.
 
 ## Notices {#bescheide}
 
 Under **Notices** you enter the notice of the tax office that shows the club as tax-privileged: **kind** (exemption notice, annex to the corporation tax notice or assessment under § 60a AO), **tax office**, **date of the notice** (not in the future), **last assessment period** (a year, free for the assessment) and the **purposes**, one per line as it stands after "Förderung" ("des Sports"), at most 20. **Delete** asks first and is meant for entry errors; a notice a receipt rests on cannot be deleted.
+
+The **exemption notice** (Freistellungsbescheid) frees the club from corporation tax; the **annex to the corporation tax notice** exists when the club is assessed. New clubs get the **assessment under § 60a AO** before there is an exemption notice. The **last assessment period** stands in the notice at "für die Jahre … bis …": it is the last year.
 
 The notice decides until when the club may issue receipts (§ 63(5) AO). If there is no notice, it expires within the next six months or it has expired, a note with the date stands at the top of **Donations** and **Settings**. It goes with a new notice.
 
@@ -43,7 +49,7 @@ If rows have no answer of their own to the mandatory questions, the page asks on
 
 ## Columns of the import file {#import-spalten}
 
-The first row names the columns in German or English, in any order and case; separator `;`, `,` or tab; UTF-8 or the encoding of Excel. There is no mapping of your own; the module refuses other columns.
+The easiest way is the **template** on the page Import (made-up example rows, please replace them), saved in Excel with "Save as" → "CSV UTF-8 (comma delimited)". The first row names the columns in German or English, in any order and case; separator `;`, `,` or tab; UTF-8 or the encoding of Excel. There is no mapping of your own; the module refuses other columns.
 
 - **Mitgliedsnummer** / `member_number`: set means member; name and address of the row do not count then.
 - **Name** / `name`: required for externals.
@@ -51,7 +57,4 @@ The first row names the columns in German or English, in any order and case; sep
 - **Datum** / `date` (required): `DD.MM.YYYY` or `YYYY-MM-DD`, not in the future, at most eight years back.
 - **Betrag** / `amount` (required): e.g. `1234.56` or `1,234.56`; `1.234` is ambiguous.
 - **Zahlart** / `method` (required): transfer, debit, cash, other or bank deposit.
-- **Zweck** / `earmark`: free, up to 100 characters.
-- **Gegenleistung** / `consideration`, **Pflichtzahlung** / `member_obligation`: yes, no or empty; obligatory payment for members only.
-
-Cells must not start with `=`, `+`, `-` or `@` (formulas).
+- **Zweck** / `earmark`: free, up to 100 characters; **Gegenleistung** / `consideration`, **Pflichtzahlung** / `member_obligation`: yes, no or empty; obligatory payment for members only. Cells must not start with `=`, `+`, `-` or `@` (formulas).

@@ -137,9 +137,9 @@ export function DonationDialog({
         <Field label={t('donation.form.earmark')} hint={t('donation.form.earmarkHint')} error={err('earmark')}>
           <Input value={draft.earmark} onChange={(e) => set('earmark', e.target.value)} autoComplete="off" maxLength={LIMITS.earmark} />
         </Field>
-        <YesNo question={t('question.consideration')} value={draft.consideration} onChange={(v) => set('consideration', v)} error={err('consideration')} />
+        <YesNo question={t('question.consideration')} hint={t('question.considerationHint')} value={draft.consideration} onChange={(v) => set('consideration', v)} error={err('consideration')} />
         {isMember && (
-          <YesNo question={t('question.member_obligation')} value={draft.obligation} onChange={(v) => set('obligation', v)} error={err('obligation')} />
+          <YesNo question={t('question.member_obligation')} hint={t('question.member_obligationHint')} value={draft.obligation} onChange={(v) => set('obligation', v)} error={err('obligation')} />
         )}
         <p className="text-body-small text-on-surface-variant">{t('donation.final')}</p>
       </div>

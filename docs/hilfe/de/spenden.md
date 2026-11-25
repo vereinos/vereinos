@@ -4,15 +4,21 @@ Mit dem Modul Spenden erfasst die Kasse Geldspenden an den Verein, damit es spä
 
 ## Einstellungen {#einstellungen}
 
-Unter **Einstellungen** stehen die **Vereinsdaten**, wie sie auf den Bestätigungen stehen: Name und Anschrift des Vereins, das **Finanzamt** ohne das Wort „Finanzamt“ (etwa „Chemnitz-Süd“), die **Steuernummer** und wer unterschreibt. **Rolle für Hinweise zum Bescheid** ist die Kennung einer Rolle des Vereins, die erfährt, wenn der Bescheid bald abläuft; leer bleibt es bei `vorstand`. Gibt es die Rolle nicht, sagt das das Feld. Die Frage **„Soll auf den Bestätigungen stehen, dass es sich nicht um einen Mitgliedsbeitrag handelt?“** ist am Anfang nicht beantwortet; ohne Antwort gibt es später keine Bestätigung. **Speichern** speichert immer alle Felder.
+Unter **Einstellungen** stehen die **Vereinsdaten**, wie sie auf den Bestätigungen stehen: Name und Anschrift des Vereins, das **Finanzamt** ohne das Wort „Finanzamt“ (etwa „Chemnitz-Süd“), die **Steuernummer** und wer unterschreibt. **Rolle für Hinweise zum Bescheid** lässt du normalerweise leer: Dann erinnert das Modul den Vorstand (Rolle `vorstand`), bevor der Bescheid abläuft; das Feld zeigt dann nichts, auch wenn `vorstand` gespeichert ist. Soll eine andere Rolle die Erinnerung bekommen, trag ihre Kennung ein; gibt es die Rolle nicht, sagt das das Feld. Die [Frage zum Mitgliedsbeitrag](#mitgliedsbeitrag) ist am Anfang nicht beantwortet. **Speichern** speichert immer alle Felder.
 
-Darunter steht das Häkchen **Kern-Backup mit core.key eingerichtet**. Setz es erst, wenn die Sicherung des Kerns samt `core.key` wirklich läuft: Ohne `core.key` sind die Doppel der Bestätigungen verloren. Danach zeigt die Seite das Datum der Bestätigung.
+Darunter steht das Häkchen **Die Sicherung des Kerns (samt Schlüsseldatei) ist eingerichtet**. Gemeint ist die Sicherung des Servers mit der Schlüsseldatei `core.key` des Kerns. Setz das Häkchen erst, wenn die Administration bestätigt, dass diese Sicherung läuft: Ohne `core.key` lassen sich die Doppel der Bestätigungen nicht mehr lesen. Das Häkchen lässt sich nicht zurücknehmen; danach zeigt die Seite das Datum der Bestätigung.
 
 Ist etwas davon offen, führt die Seite **Zuwendungen** bei leerer Liste zu den Einstellungen. Erfassen geht trotzdem. Ist der Datenschlüssel des Kerns nicht in Ordnung, sagt das ein Hinweis oben: Externe Spender lassen sich dann nicht anlegen, ändern oder mit Anschrift anzeigen. Wurden die Daten aus einem Backup zurückgespielt, steht ein Hinweis da; die Nummern der Bestätigungen bestätigst du mit dem nächsten Ausbau.
+
+## Frage zum Mitgliedsbeitrag {#mitgliedsbeitrag}
+
+„Soll auf den Bestätigungen stehen, dass es sich nicht um einen Mitgliedsbeitrag handelt?“ – Mit **Ja** steht auf jeder Bestätigung der Satz, dass es sich nicht um einen Mitgliedsbeitrag handelt, dessen Abzug ausgeschlossen ist. Das brauchen Vereine, deren Mitgliedsbeiträge steuerlich nicht abziehbar sind, etwa Sport-, Kultur- und Freizeitvereine. Mit **Nein** fehlt der Satz, etwa wenn auch die Beiträge abziehbar sind. Im Zweifel frag die Steuerberatung oder das Finanzamt. Ohne Antwort gibt es keine Bestätigungen.
 
 ## Bescheide {#bescheide}
 
 Unter **Bescheide** trägst du den Bescheid des Finanzamts ein, der den Verein als steuerbegünstigt ausweist: **Art** (Freistellungsbescheid, Anlage zum Körperschaftsteuerbescheid oder Feststellung nach § 60a AO), **Finanzamt**, **Datum des Bescheids** (nicht in der Zukunft), **letzter Veranlagungszeitraum** (ein Jahr, bei der Feststellung frei) und die **Zwecke**, ein Zweck je Zeile und so, wie er nach „Förderung“ steht („des Sports“), höchstens 20. **Löschen** fragt nach und ist für Erfassungsfehler gedacht; ein Bescheid, auf dem eine Bestätigung beruht, lässt sich nicht löschen.
+
+Der **Freistellungsbescheid** ist der Bescheid zur Körperschaftsteuer, der den Verein von ihr freistellt; die **Anlage zum Körperschaftsteuerbescheid** gibt es, wenn der Verein veranlagt wird. Die **Feststellung nach § 60a AO** bekommen neue Vereine, bevor es einen Freistellungsbescheid gibt. Den **letzten Veranlagungszeitraum** findest du im Bescheid bei „für die Jahre … bis …“: Es ist das letzte Jahr.
 
 Aus dem Bescheid ergibt sich, bis wann der Verein Bestätigungen ausstellen darf (§ 63 Abs. 5 AO). Fehlt ein Bescheid, läuft er in den nächsten sechs Monaten ab oder ist er abgelaufen, steht oben auf **Zuwendungen** und **Einstellungen** ein Hinweis mit dem Datum. Mit einem neuen Bescheid verschwindet er.
 
@@ -43,7 +49,7 @@ Haben Zeilen keine eigene Antwort auf die Pflichtfragen, fragt die Seite einmal 
 
 ## Spalten der Importdatei {#import-spalten}
 
-Die erste Zeile nennt die Spalten auf Deutsch oder Englisch, Reihenfolge und Groß- und Kleinschreibung egal; Trennzeichen `;`, `,` oder Tab; UTF-8 oder die Kodierung von Excel. Eine eigene Zuordnung von Spalten gibt es nicht, andere Spalten lehnt das Modul ab.
+Am einfachsten nimmst du die **Vorlage** von der Seite Import (erfundene Beispielzeilen, bitte ersetzen) und speicherst sie in Excel mit „Speichern unter“ → „CSV UTF-8 (durch Trennzeichen getrennt)“. Die erste Zeile nennt die Spalten auf Deutsch oder Englisch, Reihenfolge und Groß- und Kleinschreibung egal; Trennzeichen `;`, `,` oder Tab; UTF-8 oder die Kodierung von Excel. Eine eigene Zuordnung von Spalten gibt es nicht, andere Spalten lehnt das Modul ab.
 
 - **Mitgliedsnummer** / `member_number`: gesetzt heißt Mitglied; Name und Anschrift der Zeile zählen dann nicht.
 - **Name** / `name`: Pflicht bei Externen.
@@ -51,7 +57,4 @@ Die erste Zeile nennt die Spalten auf Deutsch oder Englisch, Reihenfolge und Gro
 - **Datum** / `date` (Pflicht): `TT.MM.JJJJ` oder `JJJJ-MM-TT`, nicht in der Zukunft, höchstens acht Jahre zurück.
 - **Betrag** / `amount` (Pflicht): etwa `1234,56` oder `1.234,56`; `1.234` ist mehrdeutig.
 - **Zahlart** / `method` (Pflicht): Überweisung, Lastschrift, bar, sonstige oder Bareinzahlung.
-- **Zweck** / `earmark`: frei, bis 100 Zeichen.
-- **Gegenleistung** / `consideration`, **Pflichtzahlung** / `member_obligation`: ja, nein oder leer; Pflichtzahlung nur bei Mitgliedern.
-
-Zellen dürfen nicht mit `=`, `+`, `-` oder `@` beginnen (Formeln).
+- **Zweck** / `earmark`: frei, bis 100 Zeichen; **Gegenleistung** / `consideration`, **Pflichtzahlung** / `member_obligation`: ja, nein oder leer; Pflichtzahlung nur bei Mitgliedern. Zellen dürfen nicht mit `=`, `+`, `-` oder `@` beginnen (Formeln).

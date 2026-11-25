@@ -30,6 +30,9 @@ describe('entering a donation (R11)', () => {
     expect(question(d, Q_CONS).querySelectorAll('input:checked')).toHaveLength(0);
     expect(() => question(d, Q_OBL)).toThrow();
     expect(d.textContent).toContain(de('donation.final'));
+    // What "Ja" means stands at the question before anything is saved.
+    expect(question(d, Q_CONS).textContent).toContain('Auch eine teilweise Gegenleistung');
+    expect(question(d, Q_CONS).textContent).toContain('keine Zuwendungsbestätigung');
     await submit(d, 'Erfassen');
     expect(server.callsTo('POST', '/api/donations')).toHaveLength(0);
     const cons = question(d, Q_CONS);
@@ -54,6 +57,7 @@ describe('entering a donation (R11)', () => {
       const { app, d } = await openEntry();
       await fillDonation(d, 'donor-anna');
       expect(question(d, Q_OBL).querySelectorAll('input:checked')).toHaveLength(0);
+      expect(question(d, Q_OBL).textContent).toContain(de('question.member_obligationHint'));
       await answer(d, Q_CONS, cons);
       await submit(d, 'Erfassen');
       expect(server.callsTo('POST', '/api/donations')).toHaveLength(0);
@@ -122,7 +126,7 @@ describe('cancelling a donation', () => {
       await submit(d, 'Stornieren');
       server.hold = null;
       release();
-      await until(() => app.text().includes('Zuwendung storniert.'));
+      await until(() => app.text().includes('Zuwendung storniert. Für eine Korrektur jetzt neu erfassen.'));
       expect(server.callsTo('POST', '/api/donations/don-2/cancel')).toHaveLength(1);
       expect(server.callsTo('POST', '/api/donations/don-2/cancel')[0]!.body).toEqual({ reason: 'ENTRY_ERROR' });
       await until(() => app.text().includes('storniert') && app.text().includes('Storno: Erfassungsfehler'));

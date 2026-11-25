@@ -44,8 +44,9 @@ describe('locales', () => {
     expect(t('notice.sponsoring')).toBe('Sponsoring oder Leistung gegen Entgelt – dafür gibt es keine Zuwendungsbestätigung. Bitte an die Buchhaltung geben.');
     expect(t('notice.member_obligation')).toBe('Keine freiwillige Zuwendung – dafür gibt es keine Zuwendungsbestätigung.');
     expect(t('question.fee_clause')).toBe('Soll auf den Bestätigungen stehen, dass es sich nicht um einen Mitgliedsbeitrag handelt?');
-    expect(t('settings.backup.label')).toBe('Kern-Backup mit core.key eingerichtet');
-    expect(t('settings.backup.hint')).toBe('Ohne core.key sind die Doppel der Bestätigungen verloren.');
+    // The box of the backup in plain words (review ux-1): core.key only in the help.
+    expect(t('settings.backup.label')).not.toContain('core.key');
+    expect(t('settings.backup.hint')).toContain('Administration');
     expect(t('import.question', { question: 'Frage?' })).toBe('Frage? … für alle Zeilen ohne eigene Angabe');
     const e = createI18n('en').t;
     expect(e('question.consideration')).toBe('Does the giver receive anything in return (e.g. advertising, logo, banner, admission, goods)?');

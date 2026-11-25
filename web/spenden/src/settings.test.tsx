@@ -42,6 +42,10 @@ describe('club data', () => {
     const app = await settingsPage();
     const q = question(app.container, de('question.fee_clause'));
     expect(q.querySelectorAll('input:checked')).toHaveLength(0);
+    // What "Ja" means stands at the question, with the help beside it.
+    expect(q.textContent).toContain(de('settings.club.feeClauseHint'));
+    expect(app.container.querySelector('a[href="https://verein.example/hilfe/spenden#mitgliedsbeitrag"]')?.textContent).toBe(de('settings.club.feeClauseHelp'));
+    expect(app.text()).toContain('Normalerweise leer lassen');
     await click(button(app.container, 'Speichern'));
     expect(server.callsTo('PUT', '/api/settings')).toHaveLength(0);
     expect(field(app.container, 'Name des Vereins').getAttribute('aria-invalid')).toBe('true');
@@ -79,7 +83,7 @@ describe('club data', () => {
     const box = app.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     expect(box.checked).toBe(false);
     await click(box);
-    await until(() => app.text().includes('Kern-Backup mit core.key bestätigt am 24.11.2026'));
+    await until(() => app.text().includes('Sicherung des Kerns samt Schlüsseldatei bestätigt am 24.11.2026'));
     expect(server.callsTo('POST', '/api/settings/backup-confirmed')[0]!.body).toEqual({ confirm: true });
     expect(app.container.querySelector('input[type="checkbox"]')).toBeNull();
   });

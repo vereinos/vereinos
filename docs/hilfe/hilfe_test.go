@@ -40,7 +40,7 @@ var required = map[string][]string{
 	"module":                   {"verbinden", "zustaende", "verbrauch", "anmeldung", "installieren", "nach-dem-installieren", "entfernen"},
 	"module-anbieter":          {"herausgeber", "nicht-von-vereinos", "vertrauen", "wechsel"},
 	"rollen":                   {"anlegen", "rechte", "ausweitung", "loeschen"},
-	"spenden":                  {"einstellungen", "bescheide", "spender", "zuwendungen", "import", "import-spalten"},
+	"spenden":                  {"einstellungen", "mitgliedsbeitrag", "bescheide", "spender", "zuwendungen", "import", "import-spalten"},
 	"supervisor":               {"pruefen", "von-hand"},
 	"system":                   {"ampel", "benachrichtigungen", "backup", "zertifikate", "speicher", "module", "fehlerliste"},
 	"transport":                {"vorbereiten", "plan", "freigeben", "fortschritt", "fehler", "kern-update"},

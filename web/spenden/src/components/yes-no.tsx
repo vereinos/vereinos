@@ -9,10 +9,13 @@ export function YesNo({
   question,
   value,
   onChange,
+  hint,
   error,
   disabled,
 }: {
   question: string;
+  /** What an answer means, shown under the question before anything is saved. */
+  hint?: string;
   value: boolean | null;
   onChange: (v: boolean) => void;
   error?: string;
@@ -24,7 +27,7 @@ export function YesNo({
     <fieldset
       className="flex flex-col gap-1"
       aria-invalid={error ? true : undefined}
-      aria-describedby={error ? `${id}-error` : undefined}
+      aria-describedby={[hint ? `${id}-hint` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined}
       data-invalid={error ? '' : undefined}
     >
       <legend className="text-body-large mb-1">{question}</legend>
@@ -43,6 +46,11 @@ export function YesNo({
           </label>
         ))}
       </div>
+      {hint && (
+        <p id={`${id}-hint`} className="text-body-small text-on-surface-variant">
+          {hint}
+        </p>
+      )}
       {error && (
         <p id={`${id}-error`} className="text-body-small text-error">
           {error}

@@ -87,6 +87,7 @@ export function DonorsPage() {
       ) : shown.length === 0 ? (
         <Empty title={t('donors.noMatch')} />
       ) : wide ? (
+        <div className="overflow-x-auto">
         <table className="text-body-medium w-full border-collapse">
           <thead>
             <tr className="text-label-large text-on-surface-variant border-outline-variant border-b">
@@ -99,24 +100,25 @@ export function DonorsPage() {
           <tbody>
             {shown.map((n) => (
               <tr key={n.donor.id} className="border-outline-variant border-b">
-                <td className="p-2">
+                <td className="p-2 break-words">
                   <span className="flex flex-wrap items-center gap-2">
                     {name(n)}
                     {blocked(n)}
                   </span>
                 </td>
                 <td className="p-2">{kind(n.donor.kind)}</td>
-                <td className="p-2">{placeOf(n.donor)}</td>
+                <td className="p-2 break-words">{placeOf(n.donor)}</td>
                 <td className="p-2 text-end tabular-nums">{n.donor.donation_count}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        </div>
       ) : (
         <ul className="flex flex-col gap-3">
           {shown.map((n) => (
             <li key={n.donor.id} className="bg-surface-container-low border-outline-variant flex flex-col gap-1 rounded-medium border p-4">
-              <span className="text-title-medium flex flex-wrap items-center gap-2">
+              <span className="text-title-medium flex flex-wrap items-center gap-2 break-words">
                 {name(n)}
                 {blocked(n)}
               </span>

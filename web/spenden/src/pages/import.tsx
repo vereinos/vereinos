@@ -64,17 +64,22 @@ function Importer() {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const clear = () => {
+  // Counts the choices of a file (and every clear): a slow read of an
+  // older one must not bring it back.
+  const choice = useRef(0);
+  const clear = (keepInput = false) => {
+    choice.current++;
     setFile(null);
     setPreview(null);
     setAnswers(NO_ANSWERS);
     setRowErrors(null);
     setError(null);
-    if (inputRef.current) inputRef.current.value = '';
+    if (!keepInput && inputRef.current) inputRef.current.value = '';
   };
 
   const choose = async (f: File | undefined) => {
-    clear();
+    clear(true);
+    const mine = choice.current;
     setMessage(null);
     if (!f) return;
     if (f.size > MAX_IMPORT_BYTES) {
@@ -82,7 +87,8 @@ function Importer() {
       if (inputRef.current) inputRef.current.value = '';
       return;
     }
-    setFile({ name: f.name, data: await base64Of(f) });
+    const data = await base64Of(f);
+    if (mine === choice.current) setFile({ name: f.name, data });
   };
 
   const runPreview = async (data: string) => {
@@ -152,6 +158,15 @@ function Importer() {
           <HelpLink href="/hilfe/spenden#import-spalten" label={t('import.columnsHelp')} />
         </div>
         <p className="text-body-medium text-on-surface-variant">{t('import.columnsText')}</p>
+        <p className="text-body-medium text-on-surface-variant">{t('import.excel')}</p>
+        <a
+          href="/vorlage-spenden.csv"
+          download
+          className="text-primary text-label-large inline-flex min-h-12 items-center self-start underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          {t('import.template')}
+        </a>
+        {wide ? (
         <div className="overflow-x-auto">
           <table className="text-body-medium w-full border-collapse">
             <thead>
@@ -172,6 +187,18 @@ function Importer() {
             </tbody>
           </table>
         </div>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {IMPORT_COLUMNS.map((c) => (
+              <li key={c.key} className="bg-surface-container-low border-outline-variant text-body-medium flex flex-col rounded-medium border p-3">
+                <span className="text-title-small break-words">{`${c.de} / ${c.en}`}</span>
+                <span className="text-on-surface-variant">
+                  {`${t('import.col.required')}: ${t(REQUIRED.has(c.key) ? 'import.required.yes' : c.key === 'name' ? 'import.required.external' : 'import.required.no')}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <div className="flex flex-col gap-2">
@@ -182,7 +209,7 @@ function Importer() {
           type="file"
           accept=".csv,text/csv"
           aria-describedby="import-file-hint"
-          className="text-body-large file:bg-secondary-container file:text-on-secondary-container min-h-12 file:me-3 file:min-h-12 file:rounded-full file:border-0 file:px-4"
+          className="text-body-large focus-visible:outline-ring rounded-small focus-visible:outline-3 focus-visible:outline-offset-2 file:bg-secondary-container file:text-on-secondary-container min-h-12 file:me-3 file:min-h-12 file:rounded-full file:border-0 file:px-4"
           onChange={(e) => void choose(e.target.files?.[0])}
           disabled={busy}
         />
@@ -198,7 +225,10 @@ function Importer() {
           </Button>
         )}
         {(file || preview || error) && (
-          <Button variant="ghost" onClick={() => { clear(); setMessage(null); }} disabled={busy}>
+          <Button variant="ghost" onClick={() => {
+              clear();
+              setMessage(null);
+            }} disabled={busy}>
             {t('action.cancel')}
           </Button>
         )}
@@ -264,6 +294,7 @@ function Importer() {
             {t('import.rowsTitle')}
           </h2>
           {wide ? (
+            <div className="overflow-x-auto">
             <table className="text-body-medium w-full border-collapse">
               <thead>
                 <tr className="text-label-large text-on-surface-variant border-outline-variant border-b">
@@ -288,6 +319,7 @@ function Importer() {
                 ))}
               </tbody>
             </table>
+            </div>
           ) : (
             <ul className="flex flex-col gap-2">
               {preview.items.map((it) => (
@@ -320,6 +352,7 @@ function Importer() {
           {need.consideration && (
             <YesNo
               question={t('import.question', { question: t('question.consideration') })}
+              hint={t('question.considerationHint')}
               value={answers.consideration}
               onChange={(v) => setAnswers((a) => ({ ...a, consideration: v }))}
             />
@@ -327,6 +360,7 @@ function Importer() {
           {need.member_obligation && (
             <YesNo
               question={t('import.question', { question: t('question.member_obligation') })}
+              hint={t('question.member_obligationHint')}
               value={answers.member_obligation}
               onChange={(v) => setAnswers((a) => ({ ...a, member_obligation: v }))}
             />

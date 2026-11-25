@@ -64,6 +64,7 @@ export function DonorCreateDialog({ open, onClose, onCreated }: { open: boolean;
     (v: { member: string } | { name: string; address: AddressFields }) =>
       'member' in v ? api.createMemberDonor(v.member) : api.createExternalDonor(v.name.trim(), addressOf(v.address).address),
     [keys.donors],
+    { forget: true },
   );
   const reset = () => {
     setKind('member');
@@ -168,7 +169,7 @@ export function DonorEditDialog({ donor, onClose, onDone }: { donor: Donor | nul
   }
   const update = useChange((v: { id: string; name: string; address: AddressFields }) => api.updateDonor(v.id, v.name.trim(), addressOf(v.address).address), [
     keys.donors,
-  ]);
+  ], { forget: true });
   const close = () => {
     setOpenedFor(null);
     update.reset();

@@ -135,6 +135,29 @@ describe('import', () => {
     await until(() => broken.text().includes('Die Datei lässt sich nicht übernehmen: Unbekannte Spalte oder Inhalt ohne Spaltenkopf. (Zeile 1)'));
   });
 
+  it('offers a template and keeps only the latest file chosen', async () => {
+    const server = new FakeServer();
+    server.previews = [preview()];
+    const app = await renderApp({ path: '/import' });
+    await until(() => app.container.querySelector('input[type="file"]') !== null);
+    const template = app.container.querySelector('a[href="/vorlage-spenden.csv"]');
+    expect(template?.hasAttribute('download')).toBe(true);
+    // The first file reads slowly; the second one is chosen meanwhile and wins.
+    let release!: () => void;
+    const slow = new File([CSV], 'alt.csv');
+    const late = new Promise<void>((r) => (release = r));
+    const buffer = slow.arrayBuffer.bind(slow);
+    Object.defineProperty(slow, 'arrayBuffer', { value: async () => (await late, buffer()) });
+    const first = choose(app, slow);
+    await first;
+    await choose(app, new File(['Datum;Betrag;Zahlart\n'], 'neu.csv'));
+    release();
+    await flush();
+    await click(await eventually(() => button(app.container, 'Vorschau anzeigen')));
+    await until(() => server.callsTo('POST', '/api/imports/preview').length === 1);
+    expect(server.callsTo('POST', '/api/imports/preview')[0]!.body).toEqual({ file: btoa('Datum;Betrag;Zahlart\n') });
+  });
+
   it('"Abbrechen" forgets the file and the preview', async () => {
     const server = new FakeServer();
     server.previews = [preview()];

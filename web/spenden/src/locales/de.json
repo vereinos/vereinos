@@ -52,7 +52,9 @@
   "question": {
     "consideration": "Erhält der Geber für die Zahlung eine Gegenleistung (z. B. Werbung, Logo, Banner, Eintritt, Ware)?",
     "member_obligation": "Steht die Zahlung im Zusammenhang mit Aufnahme, Umlage, Beitrag oder einer anderen vom Verein erwarteten Zahlung?",
-    "fee_clause": "Soll auf den Bestätigungen stehen, dass es sich nicht um einen Mitgliedsbeitrag handelt?"
+    "fee_clause": "Soll auf den Bestätigungen stehen, dass es sich nicht um einen Mitgliedsbeitrag handelt?",
+    "considerationHint": "Auch eine teilweise Gegenleistung (z. B. Logo, Eintritt) ist „Ja“. Bei „Ja“ gibt es für die Zahlung keine Zuwendungsbestätigung.",
+    "member_obligationHint": "Bei „Ja“ ist es keine freiwillige Zuwendung, und es gibt keine Zuwendungsbestätigung."
   },
   "notice": {
     "sponsoring": "Sponsoring oder Leistung gegen Entgelt – dafür gibt es keine Zuwendungsbestätigung. Bitte an die Buchhaltung geben.",
@@ -127,11 +129,12 @@
     "cancel": "Stornieren",
     "cancelLabel": "Zuwendung vom {{date}} über {{amount}} stornieren",
     "cancelTitle": "Zuwendung stornieren",
-    "cancelText": "Zuwendung vom {{date}} über {{amount}}. Das Storno bleibt mit dem Original in der Liste und lässt sich nicht zurücknehmen.",
+    "cancelText": "Zuwendung vom {{date}} über {{amount}}. Das Storno bleibt mit dem Original in der Liste und lässt sich nicht zurücknehmen. Für eine Korrektur danach neu erfassen.",
     "cancelReason": "Grund",
     "cancelReasonMissing": "Bitte einen Grund wählen.",
     "cancelSubmit": "Stornieren",
-    "cancelled": "Zuwendung storniert."
+    "cancelled": "Zuwendung storniert. Für eine Korrektur jetzt neu erfassen.",
+    "setupOpen": "Die Einrichtung ist noch unvollständig; ohne sie gibt es später keine Bestätigungen."
   },
   "donation": {
     "title": "Zuwendung erfassen",
@@ -238,18 +241,20 @@
       "taxNumber": "Steuernummer",
       "signer": "Wer unterschreibt die Bestätigungen",
       "role": "Rolle für Hinweise zum Bescheid",
-      "roleHint": "Kennung einer Rolle im Verein; leer bleibt es bei vorstand.",
+      "roleHint": "Normalerweise leer lassen – dann geht die Erinnerung vor Ablauf des Bescheids an den Vorstand. Sonst die Kennung einer Rolle des Vereins.",
       "required": "Bitte ausfüllen.",
       "tooLong": "Zu lang.",
       "saved": "Vereinsdaten gespeichert.",
-      "updated": "Zuletzt gespeichert: {{at}}"
+      "updated": "Zuletzt gespeichert: {{at}}",
+      "feeClauseHint": "„Ja“ setzt auf jede Bestätigung den Satz, dass es sich nicht um einen Mitgliedsbeitrag handelt. Das ist üblich, wenn Mitgliedsbeiträge des Vereins nicht abziehbar sind, etwa bei Sportvereinen. Im Zweifel bei der Steuerberatung oder dem Finanzamt nachfragen. Ohne Antwort gibt es keine Bestätigungen.",
+      "feeClauseHelp": "Hilfe zu dieser Frage"
     },
     "backup": {
       "title": "Kern-Backup",
-      "label": "Kern-Backup mit core.key eingerichtet",
-      "hint": "Ohne core.key sind die Doppel der Bestätigungen verloren.",
+      "label": "Die Sicherung des Kerns (samt Schlüsseldatei) ist eingerichtet",
+      "hint": "Ohne die Schlüsseldatei aus der Sicherung sind die Doppel der Bestätigungen verloren. Im Zweifel die Administration fragen, die den Server betreut. Das Häkchen lässt sich nicht zurücknehmen.",
       "open": "Noch nicht bestätigt.",
-      "confirmed": "Kern-Backup mit core.key bestätigt am {{at}}."
+      "confirmed": "Sicherung des Kerns samt Schlüsseldatei bestätigt am {{at}}."
     }
   },
   "exemptions": {
@@ -279,7 +284,7 @@
       "issued": "Datum des Bescheids",
       "issuedInvalid": "Bitte ein Datum bis {{max}} angeben, nicht in der Zukunft.",
       "period": "Letzter Veranlagungszeitraum",
-      "periodHint": "Ein Jahr, nicht nach dem Jahr des Bescheids; bei der Feststellung nach § 60a AO frei.",
+      "periodHint": "Steht auf dem Bescheid als „für die Jahre … bis …“: das letzte Jahr. Bei der Feststellung nach § 60a AO frei.",
       "periodInvalid": "Bitte ein Jahr angeben, nicht nach dem Jahr des Bescheids.",
       "purposes": "Zwecke",
       "purposesHint": "Ein Zweck je Zeile, so wie er nach „Förderung“ steht (z. B. „des Sports“).",
@@ -394,7 +399,9 @@
       "consideration": "Gegenleistung",
       "member_obligation": "Pflichtzahlung",
       "address": "Anschrift"
-    }
+    },
+    "template": "Vorlage herunterladen (CSV)",
+    "excel": "In Excel: „Speichern unter“ → „CSV UTF-8 (durch Trennzeichen getrennt)“. Die erste Zeile nennt die Spalten."
   },
   "error": {
     "title": "Laden hat nicht geklappt",
@@ -415,7 +422,7 @@
       "not_found_exemption": "Bescheid nicht gefunden.",
       "donor_blocked": "Der Spender ist gesperrt (Mitglied gelöscht).",
       "is_member": "Ein Mitglied als Spender lässt sich hier nicht ändern; Name und Anschrift kommen aus dem Verein.",
-      "in_use": "Wird noch verwendet.",
+      "in_use": "Wird noch verwendet und lässt sich nicht löschen.",
       "in_use_donor": "Der Spender hat Zuwendungen und lässt sich nicht löschen.",
       "in_use_exemption": "Eine Bestätigung beruht auf diesem Bescheid; er lässt sich nicht löschen.",
       "already_cancelled": "Diese Zuwendung ist schon storniert.",

@@ -146,13 +146,15 @@ function ClubForm({ settings, onSaved }: { settings: Settings; onSaved: (m: stri
       {input('tax_office', t('settings.club.taxOffice'), LIMITS.taxOffice, { hint: t('settings.club.taxOfficeHint') })}
       {input('tax_number', t('settings.club.taxNumber'), LIMITS.taxNumber)}
       {input('signer_name', t('settings.club.signer'), LIMITS.signer)}
-      {input('notify_role', t('settings.club.role'), LIMITS.role, { hint: t('settings.club.roleHint'), placeholder: DEFAULT_ROLE })}
       <YesNo
         question={t('question.fee_clause')}
+        hint={t('settings.club.feeClauseHint')}
         value={draft.fee_clause}
         onChange={(v) => setDraft((d) => ({ ...d, fee_clause: v }))}
         disabled={readOnly}
       />
+      <HelpLink href="/hilfe/spenden#mitgliedsbeitrag" label={t('settings.club.feeClauseHelp')} className="self-start" />
+      {input('notify_role', t('settings.club.role'), LIMITS.role, { hint: t('settings.club.roleHint'), placeholder: DEFAULT_ROLE })}
       {!roleUnknown && <ChangeError error={save.error} />}
       {settings.updated_at && <p className="text-body-small text-on-surface-variant">{t('settings.club.updated', { at: formatTime(settings.updated_at, i18n.language) })}</p>}
       {!readOnly && (

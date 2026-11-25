@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
+import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { Select } from '@vereinos/ui/components/select';
 import { useDonations, useExemptionStatus, useMe, useSettings } from '@/api/hooks';
@@ -101,7 +102,19 @@ export function DonationsPage() {
           <Empty title={t('donations.empty', { year })} text={may.manage ? t('donations.emptyManage') : undefined} />
         )
       ) : (
-        <DonationList donations={donations.data} donors={byId} showDonor onCancel={may.manage ? setCancelling : undefined} />
+        <>
+          {incomplete && (
+            <Alert role="status">
+              <AlertDescription>
+                {t('donations.setupOpen')}{' '}
+                <Link to="/settings" className="font-medium underline underline-offset-4">
+                  {t('donations.toSettings')}
+                </Link>
+              </AlertDescription>
+            </Alert>
+          )}
+          <DonationList donations={donations.data} donors={byId} showDonor onCancel={may.manage ? setCancelling : undefined} />
+        </>
       )}
       {may.manage && (
         <>
