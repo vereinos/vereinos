@@ -75,6 +75,18 @@ func TestMigrationFromS2a(t *testing.T) {
 	if err := s.AddressesRead(ctx, []int{100, 50}, "sub-k"); err != nil {
 		t.Fatal(err)
 	}
+	// BANK_DEPOSIT is a method now, nothing else is.
+	for method, ok := range map[string]bool{"BANK_DEPOSIT": true, "CHEQUE": false} {
+		_, err := s.db.Exec(`INSERT INTO donations (id, donor_id, kind, received_on, amount_cents, method, consideration, member_obligation, source,
+			created_at, retain_until) VALUES (?, ?, 'MONEY', '2026-03-02', 100, ?, 0, 0, 'MANUAL', 'x', '2034-12-31')`, NewUUID(), donID, method)
+		if (err == nil) != ok {
+			t.Errorf("%s: %v", method, err)
+		}
+	}
+	var check string
+	if err := s.db.QueryRow(`PRAGMA integrity_check`).Scan(&check); err != nil || check != "ok" {
+		t.Fatalf("integrity %s %v", check, err)
+	}
 	for _, q := range []string{`UPDATE audit SET sub = 'x'`, `DELETE FROM audit`} {
 		if _, err := s.db.Exec(q); err == nil {
 			t.Errorf("%s: audit not protected", q)
@@ -122,6 +134,10 @@ func TestS2bTriggers(t *testing.T) {
 		{"proof of a receipted donation", `INSERT INTO simple_proofs (id, donation_id, issued_on, html_enc, html_sha256, created_at, retain_until)
 			SELECT '` + NewUUID() + `', donation_id, '2026-03-10', zeroblob(40), '` + strings.Repeat("0", 64) + `', 'x', '2036-12-31'
 			FROM receipt_items WHERE receipt_id = '` + second.ID + `'`, false},
+		{"cancellation of a proven donation", `INSERT INTO donations (id, donor_id, kind, received_on, amount_cents, method, consideration,
+			member_obligation, cancels_id, cancel_reason, source, created_at, retain_until)
+			SELECT '` + NewUUID() + `', donor_id, kind, received_on, -amount_cents, method, consideration, member_obligation, id, 'RETURNED', 'MANUAL', 'x',
+			retain_until FROM donations WHERE id = '` + proven + `'`, false},
 		{"proof clear sub", `UPDATE simple_proofs SET issued_by_sub = NULL`, true},
 		{"proof longer period", `UPDATE simple_proofs SET retain_until = '2040-12-31'`, true},
 	} {
@@ -376,6 +392,7 @@ func TestCheckProof(t *testing.T) {
 	}{
 		{"transfer at the limit", func(*Donation) {}, nil},
 		{"debit", func(d *Donation) { d.Method = "DEBIT" }, nil},
+		{"cash paid in at a bank", func(d *Donation) { d.Method = "BANK_DEPOSIT" }, nil},
 		{"cash", func(d *Donation) { d.Method = "CASH" }, ErrMethodNotAllowed},
 		{"other", func(d *Donation) { d.Method = "OTHER" }, ErrMethodNotAllowed},
 		{"no method", func(d *Donation) { d.Method = "" }, ErrMethodNotAllowed},
@@ -418,6 +435,12 @@ func TestSimpleProof(t *testing.T) {
 	}
 	if _, _, err := c.IssueProof(ctx, d, "Hilde", renderProof, "sub-k"); !errors.Is(err, ErrAlreadyProven) {
 		t.Fatalf("second proof: %v", err)
+	}
+	if _, err := c.CancelDonation(ctx, d, "RETURNED", "sub-k"); !errors.Is(err, ErrAlreadyProven) {
+		t.Fatalf("cancel a proven donation: %v", err)
+	}
+	if n := c.count(`SELECT count(*) FROM donations WHERE cancels_id = ?`, d); n != 0 {
+		t.Fatal("cancellation written")
 	}
 	if _, err := c.PrepareCollective(ctx, p.DonorID, 2026); !errors.Is(err, ErrNothingToReceipt) {
 		t.Fatalf("collective: %v", err)
@@ -652,4 +675,19 @@ func (c *clockStore) dbText() string {
 		}
 	}
 	return text
+}
+
+// TestPageTooLarge: a page over MaxPageBytes is its own error and saves
+// nothing.
+func TestPageTooLarge(t *testing.T) {
+	c := receiptStore(t, "2026-03-10")
+	d := c.give(pseudo("m1"), 100)
+	big := func(Numbered) ([]byte, error) { return make([]byte, MaxPageBytes+1), nil }
+	if _, _, err := c.IssueReceipt(context.Background(), IssueInput{Kind: SingleMoney, DonationIDs: []string{d}, Recipient: testRecipient,
+		Source: AddressManual}, big, "sub-k"); !errors.Is(err, ErrPageTooLarge) {
+		t.Fatalf("%v", err)
+	}
+	if c.count(`SELECT count(*) FROM receipts`) != 0 {
+		t.Fatal("saved")
+	}
 }

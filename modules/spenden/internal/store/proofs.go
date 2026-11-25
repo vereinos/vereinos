@@ -18,8 +18,9 @@ import (
 const SimpleProofLimitCents = 30000
 
 var (
-	// ErrMethodNotAllowed means a simplified proof needs a transfer or a
-	// direct debit: the bank statement is the other half of it.
+	// ErrMethodNotAllowed means a simplified proof needs a transfer, a
+	// direct debit or cash paid in at a bank: the bank statement is the
+	// other half of it.
 	ErrMethodNotAllowed = errors.New("store: payment method not allowed")
 	// ErrOverLimit means the donation is above SimpleProofLimitCents.
 	ErrOverLimit = errors.New("store: over the limit of the simplified proof")
@@ -50,12 +51,13 @@ type ProofPage struct {
 func proofHTMLAD(id string) []byte { return []byte("simple_proofs.html:" + id) }
 
 // CheckProof is the rule of the simplified proof for one donation, in this
-// order: ErrMethodNotAllowed unless paid by TRANSFER or DEBIT,
+// order: ErrMethodNotAllowed unless paid by TRANSFER, DEBIT or
+// BANK_DEPOSIT (cash paid in at a bank; Prüfpunkt R9-e),
 // ErrOverLimit above SimpleProofLimitCents, ErrNotReceiptable unless
 // receiptable.
 func CheckProof(d Donation) error {
 	switch {
-	case d.Method != "TRANSFER" && d.Method != "DEBIT":
+	case d.Method != "TRANSFER" && d.Method != "DEBIT" && d.Method != "BANK_DEPOSIT":
 		return ErrMethodNotAllowed
 	case d.AmountCents > SimpleProofLimitCents:
 		return ErrOverLimit
@@ -137,8 +139,11 @@ func (s *Store) IssueProof(ctx context.Context, donationID, name string, render 
 		if err != nil {
 			return fmt.Errorf("store: render proof: %w", err)
 		}
-		if len(page) == 0 || len(page) > MaxPageBytes {
-			return fmt.Errorf("store: page of %d bytes", len(page))
+		if len(page) == 0 {
+			return errors.New("store: empty page")
+		}
+		if len(page) > MaxPageBytes {
+			return ErrPageTooLarge
 		}
 		digest := sha256.Sum256(page)
 		sum := hex.EncodeToString(digest[:])

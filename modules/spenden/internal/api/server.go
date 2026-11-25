@@ -402,6 +402,7 @@ var codes = []struct {
 	{store.ErrRevoked, http.StatusConflict, "revoked"},
 	{store.ErrMethodNotAllowed, http.StatusConflict, "method_not_allowed"},
 	{store.ErrOverLimit, http.StatusConflict, "over_limit"},
+	{store.ErrPageTooLarge, http.StatusConflict, "too_many_donations"},
 	{store.ErrAddressMissing, http.StatusConflict, "address_missing"},
 	{store.ErrBusy, http.StatusServiceUnavailable, "busy"},
 	{store.ErrKeyUnavailable, http.StatusServiceUnavailable, "key_unavailable"},

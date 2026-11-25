@@ -129,7 +129,7 @@ func TestCollectiveReceiptAPI(t *testing.T) {
 	body := map[string]any{"donor_id": a, "year": 2026, "recipient": manualAddress}
 	w := e.do(kasse, "POST", "/api/receipts/collective/preview", body)
 	mustStatus(t, w, http.StatusOK)
-	for _, want := range []string{"Sammelbestätigung über Geldzuwendungen", "60,00 €", "sechzig Euro", "01.02.2026 – 01.11.2026", "Vorschau"} {
+	for _, want := range []string{"Sammelbestätigung über Geldzuwendungen", "60,00 €", "sechzig Euro", "01.01.2026 – 31.12.2026", "Vorschau"} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("preview lacks %q", want)
 		}
@@ -457,6 +457,9 @@ func TestProofAPI(t *testing.T) {
 	}
 	wantError(t, e.do(kasse, "GET", "/api/simple-proofs?year=x", nil), http.StatusBadRequest, "invalid")
 	wantError(t, e.do(kasse, "POST", "/api/receipts", issueBody(id)), http.StatusConflict, "already_proven")
+	wantError(t, e.do(kasse, "POST", "/api/donations/"+id+"/cancel", map[string]any{"reason": "RETURNED"}), http.StatusConflict, "already_proven")
+	deposit := e.give(kasse, a, true, "2026-04-02", 5000, "BANK_DEPOSIT")
+	mustStatus(t, e.do(kasse, "POST", "/api/simple-proofs", map[string]any{"donation_id": deposit, "confirm": true}), http.StatusCreated)
 	wantError(t, e.do(kasse, "POST", "/api/simple-proofs", map[string]any{"donation_id": id, "confirm": true}), http.StatusConflict, "already_proven")
 	for _, tc := range []struct {
 		cents  int64
@@ -476,7 +479,7 @@ func TestProofAPI(t *testing.T) {
 	wantError(t, e.do(kasse, "POST", "/api/simple-proofs/"+store.NewUUID()+"/print", map[string]any{"confirm": true}), http.StatusNotFound, "not_found")
 	// Member export and erasure.
 	exp := decodeBody[exportDoc[store.MemberExport]](t, e.vosCall("GET", "/vos/export?subject="+memberA+"&subject_kind=member"))
-	if len(exp.Data.SimpleProofs) != 1 || exp.Data.SimpleProofs[0].HTML == nil || !strings.Contains(*exp.Data.SimpleProofs[0].HTML, "Vorname0 Nachname0") {
+	if len(exp.Data.SimpleProofs) != 2 || exp.Data.SimpleProofs[0].HTML == nil || !strings.Contains(*exp.Data.SimpleProofs[0].HTML, "Vorname0 Nachname0") {
 		t.Fatalf("export %+v", exp.Data.SimpleProofs)
 	}
 	w = e.vosCall("POST", "/vos/erase?subject="+memberA+"&subject_kind=member")
@@ -484,7 +487,7 @@ func TestProofAPI(t *testing.T) {
 		t.Fatalf("erase %s", w.Body.String())
 	}
 	acc := decodeBody[exportDoc[store.AccountExport]](t, e.vosCall("GET", "/vos/export?subject=sub-kasse"))
-	if len(acc.Data.ProofsIssued) != 1 {
+	if len(acc.Data.ProofsIssued) != 2 {
 		t.Fatalf("account %+v", acc.Data)
 	}
 }
@@ -567,5 +570,35 @@ func TestS2bRights(t *testing.T) {
 				wantError(t, e.doOrigin(e.signIn("sub-right", allRights...), "https://evil.example", tc.method, tc.target, tc.body), http.StatusForbidden, "forbidden")
 			}
 		})
+	}
+}
+
+// TestRunSkipsMissing: donors without an address do not keep later ones
+// out of a run that is cut at its limit.
+func TestRunSkipsMissing(t *testing.T) {
+	old := runLimit
+	runLimit = 1
+	t.Cleanup(func() { runLimit = old })
+	e := newEnv(t, "2026-12-10")
+	kasse := e.readyClub()
+	for _, m := range []string{memberA, memberB, memberC} {
+		e.give(kasse, e.donor(kasse, map[string]any{"member": m}).ID, true, "2026-03-01", 1000, "TRANSFER")
+	}
+	e.core.SetAddress(memberB, coreAddress)
+	e.core.SetAddress(memberC, coreAddress)
+	type result struct {
+		Issued    []struct{ Number string } `json:"issued"`
+		Remaining int                       `json:"remaining"`
+	}
+	run := func() result {
+		w := e.do(kasse, "POST", "/api/receipts/runs", map[string]any{"year": 2026, "confirm": true, "liability_ack": true})
+		mustStatus(t, w, http.StatusOK)
+		return decodeBody[result](t, w)
+	}
+	first := run()
+	second := run()
+	third := run()
+	if len(first.Issued) != 1 || len(second.Issued) != 1 || len(third.Issued) != 0 || third.Remaining != 0 {
+		t.Fatalf("%+v %+v %+v", first, second, third)
 	}
 }

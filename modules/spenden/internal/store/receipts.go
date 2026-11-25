@@ -59,6 +59,9 @@ var (
 	ErrAlreadyRevoked = errors.New("store: already revoked")
 	// ErrRevoked means a revoked receipt is not printed again.
 	ErrRevoked = errors.New("store: receipt revoked")
+	// ErrPageTooLarge means the page would exceed MaxPageBytes, as a
+	// collective receipt over some 400 donations does.
+	ErrPageTooLarge = errors.New("store: page too large")
 )
 
 // The bounds of a receipt.
@@ -592,8 +595,11 @@ func (s *Store) IssueReceipt(ctx context.Context, in IssueInput, render func(Num
 		if err != nil {
 			return fmt.Errorf("store: render receipt: %w", err)
 		}
-		if len(page) == 0 || len(page) > MaxPageBytes {
-			return fmt.Errorf("store: page of %d bytes", len(page))
+		if len(page) == 0 {
+			return errors.New("store: empty page")
+		}
+		if len(page) > MaxPageBytes {
+			return ErrPageTooLarge
 		}
 		digest := sha256.Sum256(page)
 		sum := hex.EncodeToString(digest[:])

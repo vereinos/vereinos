@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"codeberg.org/oerm/vereinos/modules/spenden/internal/coredir"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/session"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
 )
@@ -20,8 +21,9 @@ type runDonor struct {
 	// from; source "" means none.
 	address store.Address
 	source  store.AddressSource
-	// skip is the code of a donor the run leaves out.
-	skip string
+	// skip is the code of a donor the run leaves out; warning a hint for
+	// it (address_ignored).
+	skip, warning string
 }
 
 // kind is the receipt a run issues for d: one donation alone, more
@@ -53,10 +55,9 @@ func (s *server) runCheck(ctx context.Context) error {
 // register and the core (one read per 100 members, ADDRESS_READ_CORE),
 // external donors by whether they have an address. manual is the address
 // by hand per donor ID; for an external donor or a member the core has an
-// address for it is ignored, which warn reports. Addresses of external
-// donors are not opened here.
-func (s *server) runDonors(ctx context.Context, list []store.RunDonor, manual map[string]store.Address, sub string,
-	warn func(donorID, code string)) ([]runDonor, error) {
+// address for it is ignored with the warning address_ignored. Addresses
+// of external donors are not opened here.
+func (s *server) runDonors(ctx context.Context, list []store.RunDonor, manual map[string]store.Address, sub string) ([]runDonor, error) {
 	var members []string
 	for _, d := range list {
 		if d.Member != nil && !d.Blocked {
@@ -84,7 +85,7 @@ func (s *server) runDonors(ctx context.Context, list []store.RunDonor, manual ma
 		case d.Member == nil:
 			r.name = *d.Name
 			if byHand {
-				warn(d.DonorID, hintAddressIgnored)
+				r.warning = hintAddressIgnored
 			}
 			if d.HasAddress {
 				r.source = store.AddressDonor
@@ -99,7 +100,7 @@ func (s *server) runDonors(ctx context.Context, list []store.RunDonor, manual ma
 			if a, ok := found[*d.Member]; ok {
 				r.address, r.source = a, store.AddressCore
 				if byHand {
-					warn(d.DonorID, hintAddressIgnored)
+					r.warning = hintAddressIgnored
 				}
 			} else if byHand {
 				r.address, r.source = hand, store.AddressManual
@@ -144,7 +145,7 @@ func (s *server) previewRun(w http.ResponseWriter, r *http.Request, sess *sessio
 		s.fail(w, r, err)
 		return
 	}
-	donors, err := s.runDonors(ctx, list, nil, sess.Sub, func(string, string) {})
+	donors, err := s.runDonors(ctx, list, nil, sess.Sub)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -185,7 +186,7 @@ func (s *server) previewRun(w http.ResponseWriter, r *http.Request, sess *sessio
 // skipCodes are the errors of one donor a run notes and goes on after;
 // any other error stops it.
 var skipCodes = []string{"invalid", "not_found", "donor_blocked", "not_receiptable", "donation_receipted", "already_proven",
-	"nothing_to_receipt", "address_missing", "is_member"}
+	"nothing_to_receipt", "address_missing", "is_member", "too_many_donations"}
 
 // run is POST /api/receipts/runs {year, confirm, liability_ack, manual}:
 // a receipt for each of at most store.MaxRunDonors donors with open
@@ -230,8 +231,6 @@ func (s *server) run(w http.ResponseWriter, r *http.Request, sess *session.Sessi
 		s.fail(w, r, err)
 		return
 	}
-	remaining := max(0, len(list)-store.MaxRunDonors)
-	list = list[:len(list)-remaining]
 	type issued struct {
 		ID      string            `json:"id"`
 		Number  string            `json:"number"`
@@ -245,15 +244,17 @@ func (s *server) run(w http.ResponseWriter, r *http.Request, sess *session.Sessi
 		Warnings  []runNote `json:"warnings"`
 		Remaining int       `json:"remaining"`
 		Stopped   string    `json:"stopped,omitempty"`
-	}{Year: in.Year, Issued: []issued{}, Skipped: []runNote{}, Warnings: []runNote{}, Remaining: remaining}
-	donors, err := s.runDonors(ctx, list, in.Manual, sess.Sub, func(id, code string) {
-		out.Warnings = append(out.Warnings, runNote{DonorID: id, Code: code})
-	})
+	}{Year: in.Year, Issued: []issued{}, Skipped: []runNote{}, Warnings: []runNote{}}
+	donors, examined, err := s.runSelect(ctx, list, in.Manual, sess.Sub)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	out.Remaining = len(list) - examined
 	for _, d := range donors {
+		if d.warning != "" {
+			out.Warnings = append(out.Warnings, runNote{DonorID: d.DonorID, Code: d.warning})
+		}
 		if d.skip != "" {
 			out.Skipped = append(out.Skipped, runNote{DonorID: d.DonorID, Code: d.skip})
 			continue
@@ -278,9 +279,39 @@ func (s *server) run(w http.ResponseWriter, r *http.Request, sess *session.Sessi
 		out.Issued = append(out.Issued, issued{ID: rc.ID, Number: rc.Number, DonorID: rc.DonorID, Kind: rc.Kind})
 	}
 	slices.SortFunc(out.Issued, func(a, b issued) int { return strings.Compare(a.Number, b.Number) })
-	s.log.InfoContext(ctx, "receipt run", "issued", len(out.Issued), "skipped", len(out.Skipped), "remaining", remaining,
+	s.log.InfoContext(ctx, "receipt run", "issued", len(out.Issued), "skipped", len(out.Skipped), "remaining", out.Remaining,
 		"stopped", out.Stopped != "", "duration_ms", time.Since(start).Milliseconds())
 	writeJSON(w, http.StatusOK, out)
+}
+
+// runLimit is store.MaxRunDonors; tests lower it.
+var runLimit = store.MaxRunDonors
+
+// runSelect resolves list in batches of coredir.MaxAddressBatch until
+// store.MaxRunDonors donors can be issued, so donors without an address
+// do not keep later ones out of a run. It returns the donors resolved, up
+// to the last one issued, and how many of list they are.
+func (s *server) runSelect(ctx context.Context, list []store.RunDonor, manual map[string]store.Address, sub string) ([]runDonor, int, error) {
+	var out []runDonor
+	issuable, examined := 0, 0
+	for examined < len(list) {
+		end := min(examined+coredir.MaxAddressBatch, len(list))
+		batch, err := s.runDonors(ctx, list[examined:end], manual, sub)
+		if err != nil {
+			return nil, 0, err
+		}
+		for _, d := range batch {
+			if d.skip == "" {
+				if issuable == runLimit {
+					return out, examined, nil
+				}
+				issuable++
+			}
+			out = append(out, d)
+			examined++
+		}
+	}
+	return out, examined, nil
 }
 
 // runSkip notes err of a donor in skipped and reports true when the run

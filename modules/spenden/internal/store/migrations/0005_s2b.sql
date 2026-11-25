@@ -1,5 +1,7 @@
 -- S2b: collective receipts, prints, revocation with replacement and the
 -- simplified proof (§ 50 Abs. 4 EStDV; docs/konzept-spenden.md, section 6).
+-- donations.method also takes BANK_DEPOSIT; store.allowBankDeposit adds
+-- it to the CHECK in the transaction of this migration.
 
 -- The detail of the audit log may hold digits: ADDRESS_READ_CORE names
 -- how many addresses one request to the core asked for. SQLite cannot
@@ -89,6 +91,13 @@ CREATE TRIGGER simple_proofs_receipted BEFORE INSERT ON simple_proofs
 WHEN EXISTS (SELECT 1 FROM receipt_items WHERE donation_id = NEW.donation_id AND active = 1)
 BEGIN
 	SELECT RAISE(ABORT, 'donation is receipted');
+END;
+
+-- A proven donation is not cancelled: a proof cannot be taken back.
+CREATE TRIGGER donations_proven BEFORE INSERT ON donations
+WHEN NEW.cancels_id IS NOT NULL AND EXISTS (SELECT 1 FROM simple_proofs WHERE donation_id = NEW.cancels_id)
+BEGIN
+	SELECT RAISE(ABORT, 'donation has a simple proof');
 END;
 
 CREATE TRIGGER receipt_items_proven BEFORE INSERT ON receipt_items

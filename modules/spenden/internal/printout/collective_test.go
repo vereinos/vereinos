@@ -42,7 +42,7 @@ func mustertextR9(freistellung, fee, replaces bool) []string {
 		"Zeitraum der Sammelbestätigung",
 		"1.322,00 €",
 		"eintausenddreihundertzweiundzwanzig Euro",
-		"15.01.2026 – 30.11.2026",
+		"01.01.2026 – 31.12.2026",
 	}
 	if freistellung {
 		lines = append(lines, "Wir sind wegen Förderung des Sports und der Jugendhilfe nach dem Freistellungsbescheid bzw. nach der Anlage zum Körperschaftsteuerbescheid des Finanzamtes Chemnitz-Süd StNr. 214/123/45678 vom 15.03.2025 für den letzten Veranlagungszeitraum 2023 nach § 5 Abs. 1 Nr. 9 des Körperschaftsteuergesetzes von der Körperschaftsteuer und nach § 3 Nr. 6 des Gewerbesteuergesetzes von der Gewerbesteuer befreit.")
@@ -154,6 +154,7 @@ func TestCollectiveRefuses(t *testing.T) {
 		"no donations":  func(n *store.Numbered) { n.Draft.Donations = nil },
 		"in kind":       func(n *store.Numbered) { n.Draft.Donations[1].Kind = "IN_KIND" },
 		"not by day":    func(n *store.Numbered) { n.Draft.Donations[0].ReceivedOn = "2026-12-01" },
+		"two years":     func(n *store.Numbered) { n.Draft.Donations[0].ReceivedOn = "2025-12-01" },
 		"total":         func(n *store.Numbered) { n.Draft.TotalCents++ },
 		"no fee answer": func(n *store.Numbered) { n.Draft.Settings.FeeClause = nil },
 		"bad replaced":  func(n *store.Numbered) { n.ReplacesNumber = "2026-0001" },

@@ -16,8 +16,8 @@ type annexRow struct {
 	Day, Amount string
 }
 
-// collectivePage is receiptPage with the period, the number and the
-// annex.
+// collectivePage is receiptPage with the period (the calendar year), the
+// number and the annex.
 type collectivePage struct {
 	receiptPage
 	Number   string
@@ -57,7 +57,13 @@ func CollectiveReceipt(n store.Numbered) ([]byte, error) {
 	if sum != d.TotalCents {
 		return nil, errors.New("printout: total differs from the donations")
 	}
-	c.From, c.To = c.Rows[0].Day, c.Rows[len(c.Rows)-1].Day
+	// The period is the calendar year of the donations (Prüfpunkt R9-a,
+	// decision of 2026-11-24), all of one year.
+	year := d.Donations[0].ReceivedOn[:4]
+	if d.Donations[len(d.Donations)-1].ReceivedOn[:4] != year {
+		return nil, errors.New("printout: donations of more than one year")
+	}
+	c.From, c.To = "01.01."+year, "31.12."+year
 	return execute(collectiveTemplate, c)
 }
 

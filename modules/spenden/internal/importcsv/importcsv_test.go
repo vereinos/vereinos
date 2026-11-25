@@ -177,7 +177,8 @@ func TestAmount(t *testing.T) {
 // TestMethodYesNo (AK 3).
 func TestMethodYesNo(t *testing.T) {
 	for in, want := range map[string]string{"Überweisung": "TRANSFER", "transfer": "TRANSFER", "Lastschrift": "DEBIT", "DEBIT": "DEBIT",
-		"bar": "CASH", "Cash": "CASH", "sonstige": "OTHER", "other": "OTHER", "Scheck": "!invalid", "": "!required"} {
+		"bar": "CASH", "Cash": "CASH", "sonstige": "OTHER", "other": "OTHER",
+		"Bareinzahlung": "BANK_DEPOSIT", "bank deposit": "BANK_DEPOSIT", "Scheck": "!invalid", "": "!required"} {
 		got, code := ParseMethod(in)
 		if (code == "" && got != want) || (code != "" && "!"+code != want) {
 			t.Errorf("%q: %q %q, want %q", in, got, code, want)
