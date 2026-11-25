@@ -150,6 +150,8 @@ describe('issuing a single receipt', () => {
     await until(() => d.textContent!.includes('Schritt 2 von 2'));
     expect(document.activeElement?.tagName).toBe('H2');
     expect(d.textContent).toContain(de('issue.liability'));
+    // A sentence in plain words first; the box keeps the wording of R14.
+    expect(d.textContent).toContain(`${de('issue.liabilityPlain')}${de('issue.liability')}`);
     expect(de('issue.liability')).toBe(
       'Wer vorsätzlich oder grob fahrlässig eine unrichtige Bestätigung ausstellt oder Zuwendungen zweckwidrig verwendet, haftet für die entgangene Steuer (§ 10b Abs. 4 EStG, pauschal 30 % der Zuwendung).',
     );
@@ -203,6 +205,11 @@ describe('the address by hand', () => {
     await until(() => d.textContent!.includes('Schritt 2 von 2'));
     const recipient = { street: 'Am Hang 3', postcode: '09113', city: 'Chemnitz', country: null };
     expect(server.callsTo('POST', '/api/receipts/preview')[1]!.body).toEqual({ donation_id: 'don-1', recipient });
+    // Back to the address: what was typed is still there.
+    await click(button(d, 'Anschrift ändern'));
+    expect(field(d, 'Straße und Hausnummer').value).toBe('Am Hang 3');
+    await submit(d, 'Vorschau öffnen');
+    await until(() => d.textContent!.includes('Schritt 2 von 2'));
     for (const b of d.querySelectorAll('input[type="checkbox"]')) await click(b);
     await submit(d, 'Ausstellen');
     await until(() => app.text().includes('ausgestellt.'));
@@ -277,12 +284,12 @@ describe('printing', () => {
     const app = await renderApp({ path: '/receipts' });
     await until(() => app.text().includes('2026-0002'));
     expect(app.container.querySelector('input[aria-label="Nr. 2026-0002 zum Drucken wählen"]')).toBeNull();
-    expect(queryButton(app.container, 'Nr. 2026-0002 drucken')).toBeUndefined();
+    expect(queryButton(app.container, 'Drucken: Nr. 2026-0002')).toBeUndefined();
     expect(button(app.container, 'Auswahl drucken').hasAttribute('disabled')).toBe(true);
     await click(app.container.querySelector('input[aria-label="Nr. 2026-0001 zum Drucken wählen"]'));
     await click(button(app.container, 'Auswahl drucken'));
     const d = openDialog();
-    expect(d.textContent).toContain('Nr. 2026-0001. Bestätigungen, die schon gedruckt wurden, erscheinen als „Zweitschrift“.');
+    expect(d.textContent).toContain('Nr. 2026-0001. Bestätigungen, die schon gedruckt wurden, erscheinen als „Zweitschrift“: eine als Kopie gekennzeichnete Ausfertigung');
     await click(button(d, 'Drucken'));
     await until(() => urls.length === 1);
     expect(callsAtOpen).toEqual([0]);
@@ -290,7 +297,7 @@ describe('printing', () => {
     expect(await blobs[0]!.text()).toContain('Zweitschrift 2026-0001');
     await until(() => app.text().includes('Die Bestätigung ist im neuen Fenster zum Drucken geöffnet.'));
 
-    await click(button(app.container, 'Nr. 2026-0001 drucken'));
+    await click(button(app.container, 'Drucken: Nr. 2026-0001'));
     await click(button(openDialog(), 'Drucken'));
     await until(() => server.callsTo('POST', '/api/receipts/print').length === 2);
   });
@@ -319,7 +326,7 @@ describe('revoking and replacing', () => {
     setUp();
     server.coreAddresses.add('m-anna');
     const app = await renderApp({ path: '/receipts' });
-    await click(await eventually(() => button(app.container, 'Nr. 2026-0001 widerrufen')));
+    await click(await eventually(() => button(app.container, 'Widerrufen: Nr. 2026-0001')));
     const d = openDialog();
     await submit(d, 'Widerrufen');
     expect(server.callsTo('POST', /revoke$/)).toEqual([]);
@@ -390,11 +397,11 @@ describe('the restore', () => {
     await until(() => app.text().includes('2026-0002'));
     expect(app.text()).toContain(de('restore.title'));
     expect(app.text()).toContain(de('lock.restore'));
-    expect(button(app.container, 'Nr. 2026-0001 widerrufen').hasAttribute('disabled')).toBe(true);
+    expect(button(app.container, 'Widerrufen: Nr. 2026-0001').hasAttribute('disabled')).toBe(true);
     expect(button(app.container, 'Ersatz ausstellen für Nr. 2026-0002').hasAttribute('disabled')).toBe(true);
-    expect(button(app.container, 'Nr. 2026-0001 drucken').hasAttribute('disabled')).toBe(false);
+    expect(button(app.container, 'Drucken: Nr. 2026-0001').hasAttribute('disabled')).toBe(false);
     const note = app.container.querySelector('[role="status"][id]')!;
-    expect(button(app.container, 'Nr. 2026-0001 widerrufen').getAttribute('aria-describedby')).toBe(note.id);
+    expect(button(app.container, 'Widerrufen: Nr. 2026-0001').getAttribute('aria-describedby')).toBe(note.id);
 
     await click(button(app.container, 'Nummern bestätigen'));
     const d = openDialog();
@@ -413,7 +420,7 @@ describe('the restore', () => {
       { restored_at: '2025-06-01T10:00:00Z', next_numbers: { '2025': 5, '2026': 8 }, confirm: true },
     ]);
     expect(app.text()).not.toContain(de('restore.title'));
-    await until(() => !button(app.container, 'Nr. 2026-0001 widerrufen').hasAttribute('disabled'));
+    await until(() => !button(app.container, 'Widerrufen: Nr. 2026-0001').hasAttribute('disabled'));
   });
 
   it('shows the banner on every page; without spenden.bestaetigen only the text', async () => {
@@ -470,7 +477,7 @@ describe('locks ahead of the server', () => {
     expect(note.querySelector('a[href="/settings"]')).not.toBeNull();
     const receipts = await renderApp({ path: '/receipts' });
     await until(() => receipts.text().includes('2026-0001'));
-    expect(button(receipts.container, 'Nr. 2026-0001 drucken').hasAttribute('disabled')).toBe(false);
-    expect(button(receipts.container, 'Nr. 2026-0001 widerrufen').hasAttribute('disabled')).toBe(false);
+    expect(button(receipts.container, 'Drucken: Nr. 2026-0001').hasAttribute('disabled')).toBe(false);
+    expect(button(receipts.container, 'Widerrufen: Nr. 2026-0001').hasAttribute('disabled')).toBe(false);
   });
 });

@@ -458,7 +458,7 @@
       "backup_unconfirmed": "Please first confirm that a backup of the core with core.key is set up.",
       "settings_incomplete": "Club data incomplete: fill in name, address, tax office, tax number and the question on membership fees.",
       "exemption_expired": "No valid notice – no receipts until a new one is entered.",
-      "exemption_incomplete": "The notice lacks the last assessment period.",
+      "exemption_incomplete": "The notice lacks the last assessment period (the last year for which the tax office checked the club).",
       "not_receiptable": "This donation gets no receipt (cancelled, something in return or an obligatory payment).",
       "address_missing": "Address missing – please enter it.",
       "restore_not_pending": "This restore is confirmed already.",
@@ -476,10 +476,10 @@
   },
   "lock": {
     "restore": "Issuing and revoking are locked until the numbers are confirmed after the restore (notice above). Printing works.",
-    "key_unavailable": "The data key of the core is missing – receipts are locked. Please ask the administrators.",
-    "key_changed": "The data key of the core has changed – receipts are locked. Please restore the old core.key.",
-    "setup": "Issuing is locked: the setup is incomplete (club data, the question on membership fees, the core backup or the notice).",
-    "exemption_expired": "No valid notice – no receipts until a new one is entered."
+    "key_unavailable": "Issuing is locked: the key of this VereinOS installation is missing; without it receipts cannot be filed safely. Please ask the administrators.",
+    "key_changed": "Issuing is locked: the key of this VereinOS installation has changed, for instance after a move without the key file. Please ask the administrators; they need to bring back the old key file.",
+    "setup": "Issuing is locked until the setup is complete: club data, the question on membership fees, the confirmation that the server including its key file is backed up regularly, and a valid notice of the tax office on the club's charitable status.",
+    "exemption_expired": "Issuing is locked: the notice of the tax office on the club's charitable status has expired. No receipts until a new one is entered."
   },
   "restore": {
     "title": "Data restored from a backup",
@@ -494,11 +494,11 @@
     "highest": "Highest number on paper per year",
     "field": "Highest number on paper {{year}}",
     "fieldHint": "Only the serial number (7 of 2026-0007), at least {{least}}.",
-    "fieldInvalid": "Please enter a whole number from {{least}} – the database is that far already.",
+    "fieldInvalid": "Please enter a whole number from {{least}} – the stored receipts are that far already.",
     "send": "Confirm"
   },
   "hint": {
-    "address_ignored": "The core knows the address; the one entered was not used.",
+    "address_ignored": "The club already has the address on file; the one you entered was not used.",
     "reclaim_original": "Please ask the donor to return the original of the revoked receipt."
   },
   "issue": {
@@ -519,8 +519,9 @@
     "address": {
       "label": "Address by hand",
       "title": "Address for the receipt",
-      "hint": "The club does not know the address of this member. It is used for this receipt only and not stored with the donor.",
-      "required": "Please enter street, postcode and city."
+      "hint": "The club does not know the address of this member. It is used for this receipt only and not stored with the donor; cancelling discards it.",
+      "required": "Please enter street, postcode and city.",
+      "change": "Change address"
     },
     "nothingOpen": "No donation of this donor is open. A replacement can be issued once a donation is free again.",
     "mode": "Kind of receipt",
@@ -535,12 +536,13 @@
     "checked": "I have checked the preview.",
     "boxMissing": "Please tick.",
     "externalAddress": "For external donors the address comes from the donor's data: please enter it at the donor under “Change”.",
-    "done": "Receipt no. {{number}} issued."
+    "done": "Receipt no. {{number}} issued.",
+    "liabilityPlain": "Please check name, address, amount and date carefully: the club is liable for a wrong receipt and, if in doubt, so is the person who issues it. In legal terms:"
   },
   "print": {
     "title_one": "Print receipt",
     "title_other": "Print {{count}} receipts",
-    "text": "No. {{numbers}}. Receipts printed before appear as “Zweitschrift” (duplicate).",
+    "text": "No. {{numbers}}. Receipts printed before appear as “Zweitschrift” (duplicate): a copy marked as such, as the donor has the original already.",
     "confirm": "Print",
     "done_one": "The receipt is open to print in the new window.",
     "done_other": "{{count}} receipts are open to print in the new window."
@@ -550,7 +552,7 @@
     "submit": "Revoke",
     "text": "The receipt becomes invalid; its number stays. The donations can then be receipted again, for instance with “Issue replacement”.",
     "reason": "Reason for the revocation",
-    "reasonHint": "{{count}} of {{max}} characters. The reason is only stored and shown nowhere.",
+    "reasonHint": "{{count}} of {{max}} characters. Only for your records, for instance the audit; it does not appear on the receipt.",
     "reasonInvalid": "Please give a reason of 1 to {{max}} characters.",
     "box": "Receipt no. {{number}} becomes invalid; I will ask the donor to return the original.",
     "done": "Receipt no. {{number}} revoked."
@@ -578,9 +580,9 @@
     "printPicked": "Print selection",
     "pick": "Choose no. {{number}} to print",
     "print": "Print",
-    "printLabel": "Print no. {{number}}",
+    "printLabel": "Print: no. {{number}}",
     "revoke": "Revoke",
-    "revokeLabel": "Revoke no. {{number}}",
+    "revokeLabel": "Revoke: no. {{number}}",
     "replace": "Issue replacement",
     "replaceLabel": "Issue replacement for no. {{number}}",
     "col": {

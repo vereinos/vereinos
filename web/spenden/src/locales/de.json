@@ -458,7 +458,7 @@
       "backup_unconfirmed": "Bitte zuerst bestätigen, dass ein Kern-Backup mit core.key eingerichtet ist.",
       "settings_incomplete": "Vereinsdaten unvollständig: Name, Anschrift, Finanzamt, Steuernummer und die Frage zum Mitgliedsbeitrag ausfüllen.",
       "exemption_expired": "Kein gültiger Bescheid – bis ein neuer eingetragen ist, gibt es keine Bestätigungen.",
-      "exemption_incomplete": "Beim Bescheid fehlt der letzte Veranlagungszeitraum.",
+      "exemption_incomplete": "Beim Bescheid fehlt der letzte Veranlagungszeitraum (das letzte Jahr, für das das Finanzamt den Verein geprüft hat).",
       "not_receiptable": "Für diese Zuwendung gibt es keine Bestätigung (storniert, Gegenleistung oder Pflichtzahlung).",
       "address_missing": "Anschrift fehlt – bitte eintragen.",
       "restore_not_pending": "Diese Wiederherstellung ist schon bestätigt.",
@@ -476,15 +476,15 @@
   },
   "lock": {
     "restore": "Ausstellen und Widerrufen sind gesperrt, bis die Nummern nach der Wiederherstellung bestätigt sind (Hinweis oben). Drucken geht.",
-    "key_unavailable": "Der Datenschlüssel des Kerns fehlt – Bestätigungen sind gesperrt. Bitte die Administration fragen.",
-    "key_changed": "Der Datenschlüssel des Kerns hat sich geändert – Bestätigungen sind gesperrt. Bitte den alten core.key zurückholen.",
-    "setup": "Ausstellen ist gesperrt: Die Einrichtung ist unvollständig (Vereinsdaten, Frage zum Mitgliedsbeitrag, Kern-Backup oder Bescheid).",
-    "exemption_expired": "Kein gültiger Bescheid – bis ein neuer eingetragen ist, gibt es keine Bestätigungen."
+    "key_unavailable": "Ausstellen ist gesperrt: Der Schlüssel dieser VereinOS-Installation fehlt; ohne ihn lassen sich Bestätigungen nicht sicher ablegen. Bitte die Administration fragen.",
+    "key_changed": "Ausstellen ist gesperrt: Der Schlüssel dieser VereinOS-Installation hat sich geändert, etwa nach einem Umzug ohne die Schlüsseldatei. Bitte die Administration fragen; sie muss die alte Schlüsseldatei zurückholen.",
+    "setup": "Ausstellen ist gesperrt, bis die Einrichtung vollständig ist: Vereinsdaten, die Frage zum Mitgliedsbeitrag, die Bestätigung, dass der Server samt Schlüsseldatei regelmäßig gesichert wird, und ein gültiger Bescheid des Finanzamts über die Gemeinnützigkeit.",
+    "exemption_expired": "Ausstellen ist gesperrt: Der Bescheid des Finanzamts über die Gemeinnützigkeit ist abgelaufen. Bis ein neuer eingetragen ist, gibt es keine Bestätigungen."
   },
   "restore": {
-    "title": "Daten aus einem Backup wiederhergestellt",
-    "text": "Die Daten wurden am {{at}} aus einem Backup zurückgespielt. Danach ausgestellte Nummern stehen vielleicht nur auf Papier. Bis die höchsten Nummern je Jahr bestätigt sind, lassen sich keine Bestätigungen ausstellen oder widerrufen; Erfassen und Drucken gehen weiter.",
-    "unreadable": "Die Daten wurden aus einem Backup zurückgespielt, der Zeitpunkt ist nicht lesbar. Bitte die Administration fragen.",
+    "title": "Daten aus einer Sicherung wiederhergestellt",
+    "text": "Die Daten wurden am {{at}} aus einer Sicherung (Backup) zurückgespielt. Danach ausgestellte Nummern stehen vielleicht nur auf Papier. Bis die höchsten Nummern je Jahr bestätigt sind, lassen sich keine Bestätigungen ausstellen oder widerrufen; Erfassen und Drucken gehen weiter.",
+    "unreadable": "Die Daten wurden aus einer Sicherung (Backup) zurückgespielt, der Zeitpunkt ist nicht lesbar. Bitte die Administration fragen.",
     "confirm": "Nummern bestätigen",
     "askConfirm": "Bitte jemanden mit dem Recht „Zuwendungsbestätigungen ausstellen“ bitten, die Nummern zu bestätigen.",
     "help": "Was heißt das?",
@@ -494,11 +494,11 @@
     "highest": "Höchste Nummer auf Papier je Jahr",
     "field": "Höchste Nummer auf Papier {{year}}",
     "fieldHint": "Nur die laufende Nummer (aus 2026-0007 die 7), mindestens {{least}}.",
-    "fieldInvalid": "Bitte eine ganze Zahl ab {{least}} eintragen – kleiner geht nicht, so weit ist die Datenbank schon.",
+    "fieldInvalid": "Bitte eine ganze Zahl ab {{least}} eintragen – kleiner geht nicht, so weit sind die gespeicherten Bestätigungen schon.",
     "send": "Bestätigen"
   },
   "hint": {
-    "address_ignored": "Der Kern kennt die Anschrift; die eingegebene wurde nicht verwendet.",
+    "address_ignored": "Die Anschrift ist im Verein schon hinterlegt; die von dir eingegebene wurde nicht verwendet.",
     "reclaim_original": "Bitte das Original der widerrufenen Bestätigung vom Spender zurückfordern."
   },
   "issue": {
@@ -519,8 +519,9 @@
     "address": {
       "label": "Anschrift von Hand",
       "title": "Anschrift für die Bestätigung",
-      "hint": "Der Verein kennt die Anschrift dieses Mitglieds nicht. Sie gilt nur für diese Bestätigung und wird nicht beim Spender gespeichert.",
-      "required": "Bitte Straße, Postleitzahl und Ort eintragen."
+      "hint": "Der Verein kennt die Anschrift dieses Mitglieds nicht. Sie gilt nur für diese Bestätigung und wird nicht beim Spender gespeichert; beim Abbrechen ist sie weg.",
+      "required": "Bitte Straße, Postleitzahl und Ort eintragen.",
+      "change": "Anschrift ändern"
     },
     "nothingOpen": "Für diesen Spender ist keine Zuwendung offen. Erst wenn eine Zuwendung wieder frei ist, lässt sich ein Ersatz ausstellen.",
     "mode": "Art der Bestätigung",
@@ -535,12 +536,13 @@
     "checked": "Ich habe die Vorschau geprüft.",
     "boxMissing": "Bitte abhaken.",
     "externalAddress": "Bei externen Spendern kommt die Anschrift aus den Spenderdaten: Bitte beim Spender unter „Ändern“ eintragen.",
-    "done": "Bestätigung Nr. {{number}} ausgestellt."
+    "done": "Bestätigung Nr. {{number}} ausgestellt.",
+    "liabilityPlain": "Bitte Name, Anschrift, Betrag und Datum genau prüfen: Für eine falsche Bestätigung haftet der Verein, im Zweifel auch, wer sie ausstellt, persönlich. Rechtlich heißt das:"
   },
   "print": {
     "title_one": "Bestätigung drucken",
     "title_other": "{{count}} Bestätigungen drucken",
-    "text": "Nr. {{numbers}}. Bestätigungen, die schon gedruckt wurden, erscheinen als „Zweitschrift“.",
+    "text": "Nr. {{numbers}}. Bestätigungen, die schon gedruckt wurden, erscheinen als „Zweitschrift“: eine als Kopie gekennzeichnete Ausfertigung, das Original hat der Spender schon.",
     "confirm": "Drucken",
     "done_one": "Die Bestätigung ist im neuen Fenster zum Drucken geöffnet.",
     "done_other": "{{count}} Bestätigungen sind im neuen Fenster zum Drucken geöffnet."
@@ -550,7 +552,7 @@
     "submit": "Widerrufen",
     "text": "Die Bestätigung wird ungültig, ihre Nummer bleibt. Die Zuwendungen lassen sich danach neu bestätigen, etwa mit „Ersatz ausstellen“.",
     "reason": "Grund des Widerrufs",
-    "reasonHint": "{{count}} von {{max}} Zeichen. Der Grund wird nur gespeichert und nirgends angezeigt.",
+    "reasonHint": "{{count}} von {{max}} Zeichen. Nur für eure Unterlagen, etwa die Kassenprüfung; steht nicht auf der Bestätigung.",
     "reasonInvalid": "Bitte einen Grund mit 1 bis {{max}} Zeichen angeben.",
     "box": "Bestätigung Nr. {{number}} wird ungültig; das Original fordere ich vom Spender zurück.",
     "done": "Bestätigung Nr. {{number}} widerrufen."
@@ -578,9 +580,9 @@
     "printPicked": "Auswahl drucken",
     "pick": "Nr. {{number}} zum Drucken wählen",
     "print": "Drucken",
-    "printLabel": "Nr. {{number}} drucken",
+    "printLabel": "Drucken: Nr. {{number}}",
     "revoke": "Widerrufen",
-    "revokeLabel": "Nr. {{number}} widerrufen",
+    "revokeLabel": "Widerrufen: Nr. {{number}}",
     "replace": "Ersatz ausstellen",
     "replaceLabel": "Ersatz ausstellen für Nr. {{number}}",
     "col": {

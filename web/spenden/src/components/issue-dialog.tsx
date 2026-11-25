@@ -288,6 +288,7 @@ function IssueSteps({ target, onClose, onDone }: { target: IssueTarget; onClose:
         {step === 'issue' && (
           <div className="flex flex-col gap-2">
             <p className="text-body-medium text-on-surface-variant">{t('issue.issueText')}</p>
+            <p className="text-body-large">{t('issue.liabilityPlain')}</p>
             {(
               [
                 ['liability', liability, setLiability, t('issue.liability')],
@@ -325,6 +326,11 @@ function IssueSteps({ target, onClose, onDone }: { target: IssueTarget; onClose:
           <Button type="button" variant="ghost" onClick={onClose}>
             {t('action.cancel')}
           </Button>
+          {recipient && (step === 'preview' || step === 'issue') && (
+            <Button type="button" variant="outline" onClick={() => setStep('address')} disabled={busy}>
+              {t('issue.address.change')}
+            </Button>
+          )}
           {step === 'issue' && (
             <Button type="button" variant="outline" onClick={() => void preview(recipient)} disabled={busy || !online}>
               {t('issue.previewAgain')}

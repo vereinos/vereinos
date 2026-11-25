@@ -30,7 +30,8 @@ export function restoreYears(restoredAt: string, today: string): number[] {
 }
 
 /**
- * After a restore from a backup (restore_pending): a banner on every page.
+ * After a restore from a backup (restore_pending): a banner on every page;
+ * the dialog opens only once today is known, so it always has its years.
  * With spenden.bestaetigen it opens the dialog to enter the highest number
  * on paper per year; until then issuing and revoking are locked, printing
  * is not.
@@ -41,6 +42,7 @@ export function RestoreBanner() {
   const settings = useSettings();
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState(false);
+  const today = useMe().data?.today;
   const s = settings.data;
   if (!s?.restore_pending) return done ? <Message text={t('restore.done')} /> : null;
   const at = s.restored_at;
@@ -53,7 +55,8 @@ export function RestoreBanner() {
         {at ? t('restore.text', { at: formatTime(at, i18n.language) }) : t('restore.unreadable')}
       </p>
       {may.confirm ? (
-        at && (
+        at &&
+        today && (
           <Button variant="outline" onClick={() => setOpen(true)}>
             {t('restore.confirm')}
           </Button>
@@ -62,9 +65,10 @@ export function RestoreBanner() {
         <p className="text-body-medium">{t('restore.askConfirm')}</p>
       )}
       <HelpLink href="/hilfe/spenden-bestaetigungen#wiederherstellung" label={t('restore.help')} className="text-on-error-container -ms-3" />
-      {open && at && (
+      {open && at && today && (
         <RestoreDialog
           restoredAt={at}
+          today={today}
           nextNumbers={s.next_numbers}
           onClose={() => setOpen(false)}
           onDone={() => {
@@ -79,11 +83,13 @@ export function RestoreBanner() {
 
 function RestoreDialog({
   restoredAt,
+  today,
   nextNumbers,
   onClose,
   onDone,
 }: {
   restoredAt: string;
+  today: string;
   nextNumbers: Record<string, number>;
   onClose: () => void;
   onDone: () => void;
@@ -93,7 +99,6 @@ function RestoreDialog({
   const qc = useQueryClient();
   const id = useId();
   const formRef = useRef<HTMLFormElement>(null);
-  const today = useMe().data?.today ?? '';
   const years = restoreYears(restoredAt, today);
   const least = (y: number) => Math.max(0, (nextNumbers[String(y)] ?? 1) - 1);
   const [values, setValues] = useState<Record<number, string>>(() => Object.fromEntries(years.map((y) => [y, String(least(y))])));

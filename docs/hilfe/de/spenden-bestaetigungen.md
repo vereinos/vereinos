@@ -1,8 +1,8 @@
 # Zuwendungsbestätigungen
 
-Bestätigungen über Geldspenden stellt aus, wer das Recht **Zuwendungsbestätigungen ausstellen** hat. Die Liste unter **Bestätigungen** sieht jeder, der die Spenden ansehen darf: Nummer, Art, Spender, Tag, Betrag, Zustand und woher die Anschrift kam. Mitglieder stehen dort mit Namen nur für die, die Spender erfassen dürfen, sonst als „Mitglied“. Wie du Spender und Zuwendungen erfasst, steht unter [Spenden](/hilfe/spenden).
+Eine **Zuwendungsbestätigung** (kurz: Bestätigung, früher „Spendenquittung“) braucht der Spender für die Steuererklärung. Bestätigungen über Geldspenden stellt aus, wer das Recht **Zuwendungsbestätigungen ausstellen** hat. Die Liste unter **Bestätigungen** sieht jeder, der die Spenden ansehen darf: Nummer, Art, Spender, Tag, Betrag, Zustand und woher die Anschrift kam. Mitglieder stehen dort mit Namen nur für die, die Spender erfassen dürfen, sonst als „Mitglied“. Wie du Spender und Zuwendungen erfasst, steht unter [Spenden](/hilfe/spenden).
 
-Vorher braucht das Modul die Vereinsdaten, die Frage zum Mitgliedsbeitrag, die Bestätigung des Kern-Backups und einen gültigen Bescheid (siehe [Einstellungen](/hilfe/spenden#einstellungen)). Fehlt etwas davon, sind die Knöpfe zum Ausstellen aus, und ein Hinweis führt zu den Einstellungen.
+Vorher braucht das Modul die Vereinsdaten, die Antwort auf die Frage, ob auf den Bestätigungen „kein Mitgliedsbeitrag“ stehen soll, die Bestätigung, dass der Server samt Schlüsseldatei `core.key` regelmäßig gesichert wird (ohne diese Datei lassen sich die gespeicherten Bestätigungen nicht mehr öffnen), und einen gültigen **Bescheid** – das Schreiben des Finanzamts, dass der Verein gemeinnützig ist. Darin steht auch der **Veranlagungszeitraum**: die Jahre, für die das Finanzamt den Verein geprüft hat (siehe [Einstellungen](/hilfe/spenden#einstellungen)). Fehlt etwas davon, sind die Knöpfe zum Ausstellen aus, und ein Hinweis führt zu den Einstellungen.
 
 ## Ausstellen {#ausstellen}
 
@@ -10,23 +10,23 @@ Eine **Einzelbestätigung** stellst du bei der Zuwendung aus: auf **Zuwendungen*
 
 Ausstellen geht in zwei Schritten:
 
-1. **Vorschau öffnen**: Die Bestätigung öffnet sich in einem neuen Fenster, noch ohne Nummer. Prüfe Name, Anschrift, Betrag und Datum. Blockiert der Browser das Fenster, erlaube Pop-ups für die Seite; ohne Fenster fragt die Seite den Server gar nicht erst.
+1. **Vorschau öffnen**: Die Bestätigung öffnet sich in einem neuen Fenster, noch ohne Nummer. Prüfe Name, Anschrift, Betrag und Datum. Blockiert der Browser das Fenster, erlaube Pop-ups für diese Seite; es wird dann nichts ausgestellt.
 2. **Ausstellen**: Hake den Hinweis zur Haftung (§ 10b Abs. 4 EStG) und „Ich habe die Vorschau geprüft“ ab. Dann vergibt das Modul die Nummer, und die Bestätigung öffnet sich zum Drucken. Die Zuwendung zeigt danach „Bestätigt Nr. …“.
 
-Die Anschrift eines **Mitglieds** fragt das Modul beim Verein ab. Kennt der Verein sie nicht, erscheint ein Formular: Trag die Anschrift von Hand ein (Land vorgegeben DE), dann läuft die Vorschau noch einmal. Sie gilt nur für diese eine Bestätigung und wird nicht gespeichert. Kennt der Verein sie doch, nimmt das Modul seine und sagt das. Bei **externen** Spendern kommt die Anschrift immer aus den Spenderdaten; fehlt sie, trag sie beim Spender unter **Ändern** ein.
+Die Anschrift eines **Mitglieds** fragt das Modul beim Verein ab. Kennt der Verein sie nicht, erscheint ein Formular: Trag die Anschrift von Hand ein (Land vorgegeben DE), dann läuft die Vorschau noch einmal. Sie gilt nur für diese eine Bestätigung und wird nicht gespeichert. Ist sie im Verein doch hinterlegt, nimmt das Modul diese und sagt das. Bei **externen** Spendern kommt die Anschrift immer aus den Spenderdaten; fehlt sie, trag sie beim Spender unter **Ändern** ein.
 
 ## Druck und Zweitschrift {#zweitschrift}
 
-Unter **Bestätigungen** druckst du eine gültige Bestätigung mit **Drucken** erneut, oder du wählst bis zu 50 aus und nimmst **Auswahl drucken**. Wurde eine schon gedruckt, steht auf ihr „Zweitschrift“. Widerrufene lassen sich nicht drucken und nicht auswählen. Drucken geht auch, während nach einer Wiederherstellung die Nummern noch offen sind.
+Unter **Bestätigungen** druckst du eine gültige Bestätigung mit **Drucken** erneut, oder du wählst bis zu 50 aus und nimmst **Auswahl drucken**. Wurde eine schon gedruckt, steht auf ihr „Zweitschrift“: Das ist eine als Kopie gekennzeichnete Ausfertigung, denn das Original hat der Spender schon. Widerrufene lassen sich nicht drucken und nicht auswählen. Drucken geht auch, während nach einer Wiederherstellung die Nummern noch offen sind.
 
 ## Widerruf und Ersatz {#widerruf}
 
-War eine Bestätigung falsch, nimm **Widerrufen**: Gib einen Grund an (bis 200 Zeichen; er wird nur gespeichert, nirgends angezeigt) und hake ab, dass sie ungültig wird. Die Nummer bleibt, die Zuwendungen sind wieder frei. Fordere das Original vom Spender zurück.
+War eine Bestätigung falsch, nimm **Widerrufen**: Gib einen Grund an (bis 200 Zeichen; nur für eure Unterlagen, etwa die Kassenprüfung, er steht nicht auf der Bestätigung) und hake ab, dass sie ungültig wird. Die Nummer bleibt, die Zuwendungen sind wieder frei. Fordere das Original vom Spender zurück.
 
 Danach steht bei der widerrufenen Bestätigung **Ersatz ausstellen**: Wähle eine offene Zuwendung desselben Spenders (Einzelbestätigung) oder ein Jahr (Sammelbestätigung); dann geht es weiter wie beim Ausstellen. Die neue Bestätigung nennt die alte. Eine schon ersetzte Bestätigung bekommt keinen zweiten Ersatz.
 
 ## Nach einer Wiederherstellung {#wiederherstellung}
 
-Wurden die Daten aus einem Backup zurückgespielt, kennt das Modul Bestätigungen nicht, die nach dem Backup ausgestellt wurden – auf Papier gibt es sie aber vielleicht. Damit keine Nummer doppelt vergeben wird, steht auf jeder Seite ein Hinweis, und Ausstellen und Widerrufen sind gesperrt.
+Wurden die Daten aus einer Sicherung (Backup) zurückgespielt, kennt das Modul Bestätigungen nicht, die nach dem Backup ausgestellt wurden – auf Papier gibt es sie aber vielleicht. Damit keine Nummer doppelt vergeben wird, steht auf jeder Seite ein Hinweis, und Ausstellen und Widerrufen sind gesperrt.
 
-Mit **Nummern bestätigen** trägst du je Jahr die **höchste Nummer auf Papier** ein, nur die laufende Nummer (aus 2026-0007 die 7), 0 wenn es keine gibt. Kleiner als der Stand der Datenbank geht nicht. Neue Bestätigungen bekommen danach die nächste Nummer; die Lücke steht in der Nummernliste. Ohne das Recht zum Ausstellen siehst du nur den Hinweis und bittest die Kasse.
+Mit **Nummern bestätigen** trägst du je Jahr die **höchste Nummer auf Papier** ein, nur die laufende Nummer (aus 2026-0007 die 7), 0 wenn es keine gibt. Kleiner als die schon gespeicherten Bestätigungen geht nicht. Neue Bestätigungen bekommen danach die nächste Nummer; die Lücke steht in der Nummernliste. Ohne das Recht zum Ausstellen siehst du nur den Hinweis und bittest die Kasse.

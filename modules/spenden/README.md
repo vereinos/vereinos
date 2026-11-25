@@ -108,7 +108,7 @@ Sperren: wie beim Ausstellen bis `404 not_found` → `409 donor_blocked` → `40
 | `backup_unconfirmed` | Bitte zuerst bestätigen, dass ein Kern-Backup mit `core.key` eingerichtet ist. / Please first confirm that a backup of the core with `core.key` is set up. |
 | `settings_incomplete` | Vereinsdaten unvollständig: Name, Anschrift, Finanzamt, Steuernummer und die Frage zum Mitgliedsbeitrag ausfüllen. / Club data incomplete: fill in name, address, tax office, tax number and the question on membership fees. |
 | `exemption_expired` | Kein gültiger Bescheid – bis ein neuer eingetragen ist, gibt es keine Bestätigungen. / No valid notice – no receipts until a new one is entered. |
-| `exemption_incomplete` | Beim Bescheid fehlt der letzte Veranlagungszeitraum. / The notice lacks the last assessment period. |
+| `exemption_incomplete` | Beim Bescheid fehlt der letzte Veranlagungszeitraum (das letzte Jahr, für das das Finanzamt den Verein geprüft hat). / The notice lacks the last assessment period (the last year for which the tax office checked the club). |
 | `not_found` | Zuwendung nicht gefunden. / Donation not found. |
 | `donor_blocked` | Der Spender ist gesperrt (Mitglied gelöscht). / The donor is blocked (member erased). |
 | `not_receiptable` | Für diese Zuwendung gibt es keine Bestätigung (storniert, Gegenleistung oder Pflichtzahlung). / This donation gets no receipt (cancelled, something in return or an obligatory payment). |
@@ -134,12 +134,12 @@ Sperren: wie beim Ausstellen bis `404 not_found` → `409 donor_blocked` → `40
 
 | Hinweis | Text (de / en) |
 | --- | --- |
-| `address_ignored` | Der Kern kennt die Anschrift; die eingegebene wurde nicht verwendet. / The core knows the address; the one entered was not used. |
+| `address_ignored` | Die Anschrift ist im Verein schon hinterlegt; die von dir eingegebene wurde nicht verwendet. / The club already has the address on file; the one you entered was not used. |
 | `reclaim_original` | Bitte das Original der widerrufenen Bestätigung vom Spender zurückfordern. / Please ask the donor to return the original of the revoked receipt. |
 
 **Texte der Oberfläche (S4b):**
 
-- Haftungshinweis R14, als Pflicht-Häkchen `liability_ack` vor jedem Ausstellen: „Wer vorsätzlich oder grob fahrlässig eine unrichtige Bestätigung ausstellt oder Zuwendungen zweckwidrig verwendet, haftet für die entgangene Steuer (§ 10b Abs. 4 EStG, pauschal 30 % der Zuwendung).“ / „Anyone who intentionally or through gross negligence issues an incorrect receipt or uses donations for other purposes is liable for the tax lost (§ 10b(4) EStG, a flat 30 % of the donation).“
+- Haftungshinweis R14, als Pflicht-Häkchen `liability_ack` vor jedem Ausstellen, davor in der Oberfläche ein Satz in Alltagssprache (`issue.liabilityPlain`, Review ux-1), dann wörtlich: „Wer vorsätzlich oder grob fahrlässig eine unrichtige Bestätigung ausstellt oder Zuwendungen zweckwidrig verwendet, haftet für die entgangene Steuer (§ 10b Abs. 4 EStG, pauschal 30 % der Zuwendung).“ / „Anyone who intentionally or through gross negligence issues an incorrect receipt or uses donations for other purposes is liable for the tax lost (§ 10b(4) EStG, a flat 30 % of the donation).“
 - Häkchen in der Einrichtung (`POST /api/settings/backup-confirmed`): „Die Sicherung des Kerns (samt Schlüsseldatei) ist eingerichtet“ / „The backup of the core (with the key file) is set up“, mit dem Hinweis, dass ohne die Schlüsseldatei die Doppel verloren sind und im Zweifel die Administration hilft (S4a, nach Review ux-1 ohne den Fachbegriff `core.key`, den die Hilfe erklärt).
 - Restore-Dialog (`POST /api/receipts/restore-ack`), je Jahr ein Feld: „Höchste Nummer auf Papier je Jahr“ / „Highest number on paper per year“; das Modul schickt diesen Wert plus eins als `next_numbers`.
 - Frage `fee_clause`: „Soll auf den Bestätigungen stehen, dass es sich nicht um einen Mitgliedsbeitrag handelt?“ / „Should the receipts state that the donation is not a membership fee?“
