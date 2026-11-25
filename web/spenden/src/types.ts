@@ -37,6 +37,16 @@ export interface Settings {
   next_numbers: Record<string, number>;
 }
 
+/** The states of the setup wizard (vos-setup.v1); open is what a new module has. */
+export const SETUP_STATES = ['open', 'later', 'dismissed', 'done'] as const;
+export type SetupState = (typeof SETUP_STATES)[number];
+
+/** GET /api/setup: the state of the wizard and each step done or not, read from the data. */
+export interface SetupInfo {
+  state: SetupState;
+  steps: { club: boolean; fee: boolean; backup: boolean; exemption: boolean };
+}
+
 /** PUT /api/settings: always every field, or fee_clause would fall back to unanswered. */
 export interface SettingsInput {
   club_name: string;

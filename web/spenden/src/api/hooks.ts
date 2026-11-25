@@ -11,6 +11,7 @@ import type { Member } from '@/types';
 export const keys = {
   me: ['me'] as const,
   settings: ['settings'] as const,
+  setup: ['setup'] as const,
   exemptions: ['exemptions'] as const,
   exemptionStatus: ['exemptions', 'status'] as const,
   members: ['members'] as const,
@@ -57,6 +58,11 @@ export function useMe() {
 
 export function useSettings() {
   return useQuery({ queryKey: keys.settings, queryFn: api.settings });
+}
+
+/** The state of the setup wizard; only the page /setup asks, with spenden.einrichten. */
+export function useSetup() {
+  return useQuery({ queryKey: keys.setup, queryFn: api.setup });
 }
 
 export function useExemptions() {

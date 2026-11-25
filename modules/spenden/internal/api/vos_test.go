@@ -161,7 +161,7 @@ func TestVosErrors(t *testing.T) {
 		{"POST", "/vos/erase?subject=a&subject_kind=account&subject_kind=member", 400, "invalid"},
 		{"POST", "/vos/export?subject=a", 405, "method_not_allowed"},
 		{"GET", "/vos/erase?subject=a", 405, "method_not_allowed"},
-		{"GET", "/vos/setup", 404, "not_found"},
+		{"POST", "/vos/setup", 405, "method_not_allowed"},
 		{"GET", "/vos/unknown", 404, "not_found"},
 	} {
 		wantError(t, e.vosCall(tc.method, tc.target), tc.status, tc.code)

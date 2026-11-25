@@ -15,6 +15,7 @@ import { NumbersPage } from '@/pages/numbers';
 import { ReceiptsPage } from '@/pages/receipts';
 import { RunPage } from '@/pages/run';
 import { SettingsPage } from '@/pages/settings';
+import { SetupPage } from '@/pages/setup';
 
 /** After a 401 that came right after a sign-in: no loop, sign in by hand. */
 function SignInBlocked() {
@@ -53,6 +54,7 @@ export function App() {
         <Route path="/numbers" element={<NumbersPage />} />
         <Route path="/import" element={<ImportPage />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/setup" element={<SetupPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     );

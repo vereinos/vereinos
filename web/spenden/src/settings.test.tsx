@@ -83,7 +83,7 @@ describe('club data', () => {
     const box = app.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     expect(box.checked).toBe(false);
     await click(box);
-    await until(() => app.text().includes('Sicherung des Kerns samt Schlüsseldatei bestätigt am 24.11.2026'));
+    await until(() => app.text().includes('Sicherung von VereinOS samt Schlüsseldatei bestätigt am 24.11.2026'));
     expect(server.callsTo('POST', '/api/settings/backup-confirmed')[0]!.body).toEqual({ confirm: true });
     expect(app.container.querySelector('input[type="checkbox"]')).toBeNull();
   });

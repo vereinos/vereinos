@@ -62,7 +62,7 @@ func TestMigrationFromS2a(t *testing.T) {
 	s := open(t, path, Options{Key: key(t, 1)})
 	var version, prints, audit int
 	var at string
-	if err := s.db.QueryRow(`SELECT max(version) FROM schema_migrations`).Scan(&version); err != nil || version != 5 {
+	if err := s.db.QueryRow(`SELECT max(version) FROM schema_migrations`).Scan(&version); err != nil || version != 6 {
 		t.Fatalf("version %d %v", version, err)
 	}
 	if err := s.db.QueryRow(`SELECT count(*), max(printed_at) FROM receipt_prints WHERE receipt_id = ?`, rcID).Scan(&prints, &at); err != nil ||

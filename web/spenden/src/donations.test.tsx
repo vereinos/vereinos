@@ -4,6 +4,7 @@ import { fill } from './test/data';
 import { FakeServer } from './test/fake-server';
 import { answer, button, click, eventually, field, openDialog, plain, question, queryButton, renderApp, submit, type, until } from './test/helpers';
 import { setWide } from './test/setup';
+import { RIGHT_MANAGE, RIGHT_READ } from './types';
 
 const de = createI18n('de').t;
 const Q_CONS = de('question.consideration');
@@ -173,11 +174,16 @@ describe('the list', () => {
     expect(queryButton(app.container, 'Zuwendung erfassen')).toBeDefined();
   });
 
-  it('leads to the settings while the setup is incomplete', async () => {
-    new FakeServer();
+  it('leads to the setup wizard while the setup is incomplete, without spenden.einrichten to the settings', async () => {
+    const server = new FakeServer();
     const app = await renderApp({ path: '/' });
     await until(() => app.text().includes('Einrichtung unvollständig'));
-    expect(app.container.querySelector('main a[href="/settings"]')?.textContent).toBe('Zu den Einstellungen');
+    expect(app.container.querySelector('main a[href="/setup"]')?.textContent).toBe('Zur Einrichtung');
     expect(app.text()).toContain(de('banner.exemption.missing'));
+    server.rights = [RIGHT_READ, RIGHT_MANAGE];
+    const reader = await renderApp({ path: '/' });
+    await until(() => reader.text().includes('Einrichtung unvollständig'));
+    expect(reader.container.querySelector('main a[href="/settings"]')?.textContent).toBe('Zu den Einstellungen');
+    expect(reader.container.querySelector('main a[href="/setup"]')).toBeNull();
   });
 });

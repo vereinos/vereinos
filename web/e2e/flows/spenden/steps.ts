@@ -46,11 +46,25 @@ export function menu(page: Page): Locator {
   return page.getByRole('navigation', { name: t('app.name') });
 }
 
-/** Opens an entry of the module menu (five entries: all in the bar). */
+/**
+ * Opens an entry of the module menu. <vos-nav> shows four entries and puts
+ * the rest under "Mehr" (sdk/nav.md; with spenden.einrichten there are
+ * six): such an entry is reached through "Mehr" and checked by the
+ * address, the others by aria-current.
+ */
 export async function openMenuEntry(page: Page, key: string): Promise<void> {
-  const entry = menu(page).getByRole('link', { name: t(key), exact: true });
+  const inBar = menu(page).getByRole('link', { name: t(key), exact: true });
+  const shown = await inBar.isVisible();
+  let entry = inBar;
+  if (!shown) {
+    await menu(page).getByRole('button', { name: bar('navMore') }).click();
+    entry = page.getByRole('dialog', { name: bar('navMore') }).getByRole('link', { name: t(key), exact: true });
+  }
+  await expect(entry).toBeVisible();
+  const href = (await entry.getAttribute('href')) ?? '';
   await entry.click();
-  await expect(entry).toHaveAttribute('aria-current', 'page');
+  if (shown) await expect(inBar).toHaveAttribute('aria-current', 'page');
+  else await expect(page).toHaveURL(new RegExp(`${href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
 }
 
 /** Signs the test person in and checks the donations with the top bar, where the flows begin. */

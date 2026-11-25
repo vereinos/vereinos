@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { day, startsWith } from '../../src/i18n.ts';
 import { answer, expectHelp, openMenuEntry, signIn, status, t } from './steps.ts';
@@ -5,11 +6,26 @@ import { answer, expectHelp, openMenuEntry, signIn, status, t } from './steps.ts
 // The settings: club data (every project writes the same values), the
 // backup box (the first project ticks it, the others see the date), a
 // notice of the tax office per project; then the banner "missing" is gone.
+// Then the setup wizard (S4b-iii) from the menu through all five steps:
+// everything is done by then, so "Weiter" saves the same club data again
+// and "Fertig" leads to the donations with the message of a complete setup.
+
+async function atStep(page: Page, step: number, key: string): Promise<void> {
+  const heading = page.getByRole('heading', { level: 1, name: t(`setup.${key}.title`) });
+  await expect(heading).toBeVisible();
+  await expect(page.getByText(t('setup.step', { step, steps: 5 }), { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: t('setup.later'), exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: t('setup.notNow'), exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/setup(\\?step=${step})?$`));
+  if (step > 1) await expect(heading).toBeFocused();
+}
+
 test('Einrichtung', async ({ page, vos }) => {
   await signIn(page, vos);
   await openMenuEntry(page, 'nav.settings');
   await expect(page.getByRole('heading', { level: 1, name: t('settings.title') })).toBeVisible();
   await expectHelp(page.locator('header'), 'einstellungen');
+  await expect(page.getByRole('link', { name: t('settings.wizard'), exact: true })).toHaveAttribute('href', '/setup');
   await vos.check('Einstellungen');
 
   const club = page.locator('form', { has: page.getByRole('heading', { name: t('settings.club.title') }) });
@@ -33,7 +49,7 @@ test('Einrichtung', async ({ page, vos }) => {
     await box.click();
   }
   await expect(page.getByText(startsWith(t('settings.backup.confirmed', { at: '§' }).split('§')[0]!))).toBeVisible();
-  await vos.check('Kern-Backup bestätigt');
+  await vos.check('Sicherung bestätigt');
 
   await page.getByRole('button', { name: t('exemptions.create'), exact: true }).click();
   const dialog = page.getByRole('dialog', { name: t('exemptions.createTitle') });
@@ -57,4 +73,31 @@ test('Einrichtung', async ({ page, vos }) => {
   await openMenuEntry(page, 'nav.donations');
   await expect(page.getByText(t('banner.exemption.missing'), { exact: true })).toHaveCount(0);
   await vos.check('Zuwendungen ohne Fristbanner');
+
+  await openMenuEntry(page, 'nav.setup');
+  await atStep(page, 1, 'club');
+  await expect(page.getByLabel(t('settings.club.name'), { exact: true })).toHaveValue('TSV Musterstadt e. V.');
+  await vos.check('Einrichtung, Vereinsdaten');
+  await page.getByRole('button', { name: t('action.next'), exact: true }).click();
+  await atStep(page, 2, 'fee');
+  await expect(page.getByRole('group', { name: t('question.fee_clause') }).getByRole('radio', { name: t('answer.yes') })).toBeChecked();
+  await vos.check('Einrichtung, Mitgliedsbeitrag');
+  await page.getByRole('button', { name: t('action.next'), exact: true }).click();
+  await atStep(page, 3, 'backup');
+  await expect(page.getByText(startsWith(t('settings.backup.confirmed', { at: '§' }).split('§')[0]!))).toBeVisible();
+  await vos.check('Einrichtung, Sicherung');
+  await page.getByRole('button', { name: t('action.next'), exact: true }).click();
+  await atStep(page, 4, 'exemption');
+  await expect(page.getByText(t('setup.exemption.done'), { exact: true })).toBeVisible();
+  await expect(page.getByText(t('issue.liability'), { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: t('exemptions.create'), exact: true })).toBeVisible();
+  await vos.check('Einrichtung, Bescheid');
+  await page.getByRole('button', { name: t('action.next'), exact: true }).click();
+  await atStep(page, 5, 'summary');
+  await expect(page.getByText(t('setup.summary.complete'), { exact: true })).toBeVisible();
+  await vos.check('Einrichtung, Zusammenfassung');
+  await page.getByRole('button', { name: t('setup.finish'), exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(status(page, t('setup.closed.done'))).toBeVisible();
+  await vos.check('Einrichtung abgeschlossen');
 });

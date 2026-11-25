@@ -10,7 +10,8 @@
     "skip": "Zum Inhalt springen",
     "breadcrumbs": "Brotkrumen",
     "toDonations": "Zu den Zuwendungen",
-    "receipts": "Bestätigungen"
+    "receipts": "Bestätigungen",
+    "setup": "Einrichtung"
   },
   "session": {
     "redirecting": "Du wirst zur Anmeldung weitergeleitet …",
@@ -44,7 +45,9 @@
     "cancel": "Abbrechen",
     "save": "Speichern",
     "retry": "Noch einmal versuchen",
-    "close": "Schließen"
+    "close": "Schließen",
+    "back": "Zurück",
+    "next": "Weiter"
   },
   "answer": {
     "yes": "Ja",
@@ -80,8 +83,8 @@
   },
   "banner": {
     "key": {
-      "key_unavailable": "Der Datenschlüssel des Kerns fehlt – Bestätigungen sind gesperrt. Bitte die Administration fragen. Externe Spender lassen sich so lange nicht anlegen, ändern oder mit Anschrift anzeigen.",
-      "key_changed": "Der Datenschlüssel des Kerns hat sich geändert – Bestätigungen sind gesperrt. Bitte den alten core.key zurückholen. Externe Spender lassen sich so lange nicht anlegen, ändern oder mit Anschrift anzeigen."
+      "key_unavailable": "Der Schlüssel dieser VereinOS-Installation fehlt – Bestätigungen sind gesperrt. Bitte die Administration fragen. Externe Spender lassen sich so lange nicht anlegen, ändern oder mit Anschrift anzeigen.",
+      "key_changed": "Der Schlüssel dieser VereinOS-Installation hat sich geändert, etwa nach einem Umzug ohne die Schlüsseldatei – Bestätigungen sind gesperrt. Bitte die Administration fragen; sie muss die alte Schlüsseldatei zurückholen. Externe Spender lassen sich so lange nicht anlegen, ändern oder mit Anschrift anzeigen."
     },
     "exemption": {
       "missing": "Noch kein Bescheid des Finanzamts eingetragen – ohne ihn gibt es keine Zuwendungsbestätigungen.",
@@ -100,7 +103,7 @@
     "empty": "Keine Zuwendungen in {{year}}.",
     "emptyManage": "Mit „Zuwendung erfassen“ trägst du eine ein, alte Bestände holst du unter „Import“.",
     "setupTitle": "Einrichtung unvollständig",
-    "setupText": "Bevor es Zuwendungsbestätigungen gibt, braucht das Modul die Vereinsdaten, die Frage zum Mitgliedsbeitrag, die Bestätigung des Kern-Backups und einen Bescheid des Finanzamts. Erfassen geht schon jetzt.",
+    "setupText": "Bevor es Zuwendungsbestätigungen gibt, braucht das Modul die Vereinsdaten, die Frage zum Mitgliedsbeitrag, die Bestätigung der Sicherung von VereinOS samt Schlüsseldatei und einen Bescheid des Finanzamts. Erfassen geht schon jetzt.",
     "toSettings": "Zu den Einstellungen",
     "col": {
       "day": "Tag",
@@ -142,7 +145,8 @@
     "prove": "Vereinfachter Nachweis",
     "proveLabel": "Vereinfachter Nachweis für die Zuwendung vom {{date}} über {{amount}}",
     "reprintProof": "Zweitschrift",
-    "reprintProofLabel": "Zweitschrift des Nachweises für die Zuwendung vom {{date}} über {{amount}}"
+    "reprintProofLabel": "Zweitschrift des Nachweises für die Zuwendung vom {{date}} über {{amount}}",
+    "toSetup": "Zur Einrichtung"
   },
   "donation": {
     "title": "Zuwendung erfassen",
@@ -264,12 +268,13 @@
       "feeClauseHelp": "Hilfe zu dieser Frage"
     },
     "backup": {
-      "title": "Kern-Backup",
-      "label": "Die Sicherung des Kerns (samt Schlüsseldatei) ist eingerichtet",
+      "title": "Sicherung",
+      "label": "Die Sicherung von VereinOS (samt Schlüsseldatei) ist eingerichtet",
       "hint": "Ohne die Schlüsseldatei aus der Sicherung sind die Doppel der Bestätigungen verloren. Im Zweifel die Administration fragen, die den Server betreut. Das Häkchen lässt sich nicht zurücknehmen.",
       "open": "Noch nicht bestätigt.",
-      "confirmed": "Sicherung des Kerns samt Schlüsseldatei bestätigt am {{at}}."
-    }
+      "confirmed": "Sicherung von VereinOS samt Schlüsseldatei bestätigt am {{at}}."
+    },
+    "wizard": "Einrichtungs-Assistent"
   },
   "exemptions": {
     "title": "Bescheide",
@@ -443,8 +448,8 @@
       "is_cancellation": "Ein Storno lässt sich nicht stornieren.",
       "donation_receipted": "Für diese Zuwendung gibt es schon eine gültige Bestätigung.",
       "already_proven": "Für diese Zuwendung gibt es schon einen vereinfachten Nachweis; sie lässt sich weder bestätigen noch stornieren.",
-      "key_unavailable": "Der Datenschlüssel des Kerns fehlt – Bestätigungen sind gesperrt. Bitte die Administration fragen.",
-      "key_changed": "Der Datenschlüssel des Kerns hat sich geändert – Bestätigungen sind gesperrt. Bitte den alten core.key zurückholen.",
+      "key_unavailable": "Der Schlüssel dieser VereinOS-Installation fehlt – Bestätigungen sind gesperrt. Bitte die Administration fragen.",
+      "key_changed": "Der Schlüssel dieser VereinOS-Installation hat sich geändert – Bestätigungen sind gesperrt. Bitte die Administration fragen; sie muss die alte Schlüsseldatei zurückholen.",
       "unknown_member": "Das Mitglied steht nicht mehr im Mitgliederverzeichnis.",
       "unknown_role": "Diese Rolle gibt es im Verein nicht. Bitte die Kennung einer Rolle angeben oder leer lassen.",
       "core_unavailable": "Der Kern antwortet gerade nicht – bitte gleich noch einmal.",
@@ -459,7 +464,7 @@
       "unconfirmed_issue": "Bitte bestätigen und den Hinweis zur Haftung abhaken.",
       "not_found_receipt": "Bestätigung nicht gefunden.",
       "restore_unconfirmed": "Die Daten wurden aus einem Backup wiederhergestellt. Bitte zuerst die höchsten Nummern auf Papier je Jahr eintragen.",
-      "backup_unconfirmed": "Bitte zuerst bestätigen, dass ein Kern-Backup mit core.key eingerichtet ist.",
+      "backup_unconfirmed": "Bitte zuerst bestätigen, dass die Sicherung von VereinOS samt Schlüsseldatei eingerichtet ist.",
       "settings_incomplete": "Vereinsdaten unvollständig: Name, Anschrift, Finanzamt, Steuernummer und die Frage zum Mitgliedsbeitrag ausfüllen.",
       "exemption_expired": "Kein gültiger Bescheid – bis ein neuer eingetragen ist, gibt es keine Bestätigungen.",
       "exemption_incomplete": "Beim Bescheid fehlt der letzte Veranlagungszeitraum (das letzte Jahr, für das das Finanzamt den Verein geprüft hat).",
@@ -698,5 +703,63 @@
     "gapExplained": "Lücke nach Wiederherstellung (nächste Nummer ab {{next}}, gesetzt am {{at}})",
     "gapUnexplained": "Lücke ohne Erklärung",
     "done": "Die Nummernliste ist im neuen Fenster zum Drucken geöffnet."
+  },
+  "setup": {
+    "step": "Schritt {{step}} von {{steps}}",
+    "hint": "Jederzeit fortsetzen unter Spenden → Einrichtung oder Verwaltung → Module.",
+    "later": "Später",
+    "notNow": "Jetzt nicht",
+    "finish": "Fertig",
+    "noAccess": "Die Einrichtung der Spenden ist nur mit dem Recht „Spenden einrichten“ möglich. Wenn du das brauchst, frag den Vorstand.",
+    "club": {
+      "title": "Vereinsdaten",
+      "intro": "Diese Angaben stehen auf jeder Zuwendungsbestätigung. Name, Anschrift, Finanzamt und Steuernummer braucht jede Bestätigung; ändern kannst du sie später unter „Einstellungen“.",
+      "refused": "Der Verein nimmt die Vereinsdaten so nicht an. Bitte die Angaben prüfen, etwa auf unsichtbare Sonderzeichen aus einer kopierten Vorlage."
+    },
+    "fee": {
+      "title": "Mitgliedsbeitrag",
+      "intro": "Eine Frage für den Text der Bestätigungen. Du kannst sie auch später beantworten; bis dahin gibt es keine Bestätigungen."
+    },
+    "backup": {
+      "title": "Sicherung",
+      "intro": "Die Doppel der Bestätigungen sind verschlüsselt. Geht die Schlüsseldatei verloren, sind sie es auch. Deshalb muss VereinOS samt Schlüsseldatei regelmäßig gesichert werden, bevor die erste Bestätigung entsteht."
+    },
+    "exemption": {
+      "title": "Bescheid des Finanzamts",
+      "intro": "Bestätigungen gibt es nur auf Grund eines gültigen Bescheids über die Gemeinnützigkeit. Trag den neuesten ein; ändern und löschen geht unter „Einstellungen“.",
+      "done": "Ein gültiger Bescheid ist eingetragen.",
+      "missing": "Noch kein gültiger Bescheid eingetragen."
+    },
+    "summary": {
+      "title": "Zusammenfassung",
+      "complete": "Alles ist eingerichtet. Mit „Fertig“ schließt du die Einrichtung ab.",
+      "incomplete": "Ein paar Schritte fehlen noch. Spender und Zuwendungen erfassen geht schon, Bestätigungen erst, wenn alles eingerichtet ist. Du kannst trotzdem „Fertig“ wählen und später weitermachen.",
+      "done": {
+        "club": "vollständig",
+        "fee": "beantwortet",
+        "backup": "bestätigt",
+        "exemption": "ein gültiger Bescheid ist eingetragen"
+      },
+      "missing": {
+        "club": "unvollständig: Name, Anschrift, Finanzamt und Steuernummer fehlen noch",
+        "fee": "noch nicht beantwortet",
+        "backup": "noch nicht bestätigt",
+        "exemption": "noch kein gültiger Bescheid"
+      },
+      "go": "Zum Schritt",
+      "goLabel": "Zum Schritt {{step}}"
+    },
+    "closed": {
+      "later": "Die Einrichtung ist gemerkt. Du kannst jederzeit unter „Einrichtung“ weitermachen.",
+      "dismissed": "Die Einrichtung ist ausgeblendet. Du findest sie weiter unter „Einrichtung“ im Menü.",
+      "done": "Die Einrichtung ist abgeschlossen. Ändern kannst du alles jederzeit unter „Einstellungen“.",
+      "doneMissing": "Die Einrichtung ist als fertig gemerkt. Es fehlt noch: {{missing}}. Bis dahin gibt es keine Bestätigungen; weitermachen kannst du jederzeit unter „Einrichtung“.",
+      "part": {
+        "club": "Vereinsdaten",
+        "fee": "die Frage zum Mitgliedsbeitrag",
+        "backup": "die Sicherung",
+        "exemption": "ein gültiger Bescheid"
+      }
+    }
   }
 }
