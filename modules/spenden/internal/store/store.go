@@ -226,11 +226,6 @@ func migrate(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 			if _, err := tx.ExecContext(ctx, string(body)); err != nil {
 				return err
 			}
-			if step := migrationSteps[i+1]; step != nil {
-				if err := step(ctx, tx); err != nil {
-					return err
-				}
-			}
 			_, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version, name) VALUES (?, ?)`, i+1, path.Base(names[i]))
 			return err
 		})
@@ -239,39 +234,6 @@ func migrate(ctx context.Context, db *sql.DB, fsys fs.FS) error {
 		}
 	}
 	return nil
-}
-
-// migrationSteps run after the SQL of their migration, in its
-// transaction: what SQL alone cannot write.
-var migrationSteps = map[int]func(context.Context, *sql.Tx) error{5: allowBankDeposit}
-
-// allowBankDeposit adds BANK_DEPOSIT to the CHECK of donations.method.
-// SQLite cannot change a CHECK, and copying donations breaks the foreign
-// keys inside a transaction; widening an IN list keeps every row valid,
-// so the definition is changed in sqlite_schema with a new schema_version
-// (the procedure of https://sqlite.org/lang_altertable.html, section
-// "Making Other Kinds Of Table Schema Changes").
-func allowBankDeposit(ctx context.Context, tx *sql.Tx) error {
-	const from, to = `method IN ('TRANSFER', 'DEBIT', 'CASH', 'OTHER')`, `method IN ('TRANSFER', 'DEBIT', 'CASH', 'OTHER', 'BANK_DEPOSIT')`
-	var version int
-	if err := tx.QueryRowContext(ctx, `PRAGMA schema_version`).Scan(&version); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `PRAGMA writable_schema = ON`); err != nil {
-		return err
-	}
-	n, err := rowsAffected(tx.ExecContext(ctx, `UPDATE sqlite_schema SET sql = replace(sql, ?, ?)
-		WHERE type = 'table' AND name = 'donations' AND instr(sql, ?) > 0`, from, to, from))
-	if err == nil && n != 1 {
-		err = errors.New("donations.method has another CHECK than expected")
-	}
-	if err == nil {
-		_, err = tx.ExecContext(ctx, fmt.Sprintf(`PRAGMA schema_version = %d`, version+1))
-	}
-	if _, offErr := tx.ExecContext(ctx, `PRAGMA writable_schema = OFF`); err == nil {
-		err = offErr
-	}
-	return err
 }
 
 func inTx(ctx context.Context, db *sql.DB, fn func(*sql.Tx) error) error {

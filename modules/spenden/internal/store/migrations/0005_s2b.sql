@@ -1,7 +1,5 @@
 -- S2b: collective receipts, prints, revocation with replacement and the
 -- simplified proof (§ 50 Abs. 4 EStDV; docs/konzept-spenden.md, section 6).
--- donations.method also takes BANK_DEPOSIT; store.allowBankDeposit adds
--- it to the CHECK in the transaction of this migration.
 
 -- The detail of the audit log may hold digits: ADDRESS_READ_CORE names
 -- how many addresses one request to the core asked for. SQLite cannot

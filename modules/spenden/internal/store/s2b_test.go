@@ -75,7 +75,7 @@ func TestMigrationFromS2a(t *testing.T) {
 	if err := s.AddressesRead(ctx, []int{100, 50}, "sub-k"); err != nil {
 		t.Fatal(err)
 	}
-	// BANK_DEPOSIT is a method now, nothing else is.
+	// The CHECK of the method takes BANK_DEPOSIT, nothing unknown.
 	for method, ok := range map[string]bool{"BANK_DEPOSIT": true, "CHEQUE": false} {
 		_, err := s.db.Exec(`INSERT INTO donations (id, donor_id, kind, received_on, amount_cents, method, consideration, member_obligation, source,
 			created_at, retain_until) VALUES (?, ?, 'MONEY', '2026-03-02', 100, ?, 0, 0, 'MANUAL', 'x', '2034-12-31')`, NewUUID(), donID, method)
