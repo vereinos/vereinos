@@ -4,7 +4,7 @@ import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
 import { formatDay } from '@/lib/format';
 import { formatCents } from '@/lib/money';
-import { isOpen } from '@/lib/receipts';
+import { canProve, isOpen } from '@/lib/receipts';
 import { useWide } from '@/lib/wide';
 import type { Donation } from '@/types';
 import type { NamedDonor } from './donor-picker';
@@ -27,8 +27,10 @@ function StateBadge({ d }: { d: Donation }) {
  * Donations and cancellations by day: cards below 840 px, a table from
  * there. With onCancel every donation that is neither cancelled nor a
  * cancellation nor in a receipt or proof has "Stornieren"; with onIssue
- * every open receiptable one "Bestätigung ausstellen" (off while
- * issueLockId names the note that says why).
+ * every open receiptable one "Bestätigung ausstellen", with onProve the
+ * ones a simplified proof takes also "Vereinfachter Nachweis" (both off
+ * while issueLockId names the note that says why); with onReprintProof
+ * a donation in a proof has "Zweitschrift" (never off).
  */
 export function DonationList({
   donations,
@@ -36,6 +38,8 @@ export function DonationList({
   showDonor,
   onCancel,
   onIssue,
+  onProve,
+  onReprintProof,
   issueLockId,
 }: {
   donations: readonly Donation[];
@@ -43,6 +47,8 @@ export function DonationList({
   showDonor: boolean;
   onCancel?: (d: Donation) => void;
   onIssue?: (d: Donation) => void;
+  onProve?: (d: Donation) => void;
+  onReprintProof?: (d: Donation) => void;
   issueLockId?: string;
 }) {
   const { t, i18n } = useTranslation();
@@ -62,6 +68,24 @@ export function DonationList({
         {t('donations.issue')}
       </Button>
     ) : null;
+  const prove = (d: Donation) =>
+    onProve && canProve(d) && donors.get(d.donor_id)?.donor.blocked !== true ? (
+      <Button
+        variant="outline"
+        onClick={() => onProve(d)}
+        disabled={issueLockId !== undefined}
+        aria-describedby={issueLockId}
+        aria-label={t('donations.proveLabel', label(d))}
+      >
+        {t('donations.prove')}
+      </Button>
+    ) : null;
+  const reprint = (d: Donation) =>
+    onReprintProof && d.covered?.kind === 'proof' ? (
+      <Button variant="outline" onClick={() => onReprintProof(d)} aria-label={t('donations.reprintProofLabel', label(d))}>
+        {t('donations.reprintProof')}
+      </Button>
+    ) : null;
   const cancel = (d: Donation) =>
     onCancel && !d.cancelled && d.cancels_id === null && d.covered === null ? (
       <Button
@@ -78,10 +102,12 @@ export function DonationList({
     </Link>
   );
   const source = (d: Donation) => t(`donations.source.${d.source}`);
-  const actions = onCancel !== undefined || onIssue !== undefined;
+  const actions = onCancel !== undefined || onIssue !== undefined || onProve !== undefined || onReprintProof !== undefined;
   const steps = (d: Donation) => (
     <div className="flex flex-wrap gap-2">
       {issue(d)}
+      {prove(d)}
+      {reprint(d)}
       {cancel(d)}
     </div>
   );

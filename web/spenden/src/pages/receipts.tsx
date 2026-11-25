@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { Select } from '@vereinos/ui/components/select';
 import { useMe, useReceipts } from '@/api/hooks';
@@ -9,6 +9,7 @@ import { Field } from '@/components/field';
 import { LockNote, useIssueLock } from '@/components/issue-lock';
 import { Message } from '@/components/message';
 import { PageHeader } from '@/components/page';
+import { ProofSection } from '@/components/proof-list';
 import { ReceiptList, useReceiptDialogs } from '@/components/receipt-list';
 import { Empty, ErrorView, Loading } from '@/components/states';
 import { useNamedDonors } from '@/lib/named-donors';
@@ -17,8 +18,10 @@ import { MAX_PRINT } from '@/types';
 import { donationYears } from './donations';
 
 /**
- * The receipts of a year. With spenden.bestaetigen: print one or up to
- * 50 together, revoke, issue a replacement; issuing a receipt starts at
+ * The receipts and simplified proofs of a year, with the ways to the list
+ * of numbers and (spenden.bestaetigen) the year-end run. With
+ * spenden.bestaetigen: print one or up to 50 together, revoke, issue a
+ * replacement, print a proof again; issuing a single receipt starts at
  * the donations or the donor.
  */
 export function ReceiptsPage() {
@@ -48,7 +51,22 @@ export function ReceiptsPage() {
 
   return (
     <section className="flex flex-col gap-4">
-      <PageHeader title={t('receipts.title')} help="/hilfe/spenden-bestaetigungen#ausstellen" />
+      <PageHeader
+        title={t('receipts.title')}
+        help="/hilfe/spenden-bestaetigungen#ausstellen"
+        actions={
+          <>
+            {may.confirm && (
+              <Button asChild>
+                <Link to={`/run?year=${Number(today.slice(0, 4)) - 1}`}>{t('receipts.run')}</Link>
+              </Button>
+            )}
+            <Button asChild variant="outline">
+              <Link to={`/numbers?year=${year}`}>{t('receipts.numbers')}</Link>
+            </Button>
+          </>
+        }
+      />
       <StatusBanners exemption />
       <Message text={message} />
       {may.confirm && lock && <LockNote id={lockId} lock={lock} />}
@@ -104,6 +122,7 @@ export function ReceiptsPage() {
           />
         </>
       )}
+      <ProofSection year={year} donors={byId} reprint={may.confirm} onMessage={setMessage} />
       {may.confirm && dialogs}
     </section>
   );

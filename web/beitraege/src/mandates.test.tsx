@@ -387,6 +387,22 @@ describe('pages to print', () => {
     expect(status.querySelector('a[href="https://verein.example/hilfe/beitraege#einrichtung"]')?.getAttribute('target')).toBe('_blank');
   });
 
+  it('a window the user closed while the page loaded is no error and no "pop-up blocked"', async () => {
+    const server = collector();
+    const app = await renderApp({ path: '/mandate?id=mandate-1' });
+    await until(() => !!queryButton(app.container, 'Formular drucken'));
+    server.hold = new Promise<void>((resolve) => {
+      opened!.closed = true;
+      resolve();
+    });
+    await click(button(app.container, 'Formular drucken'));
+    await until(() => server.callsTo('POST', '/api/mandates/mandate-1/form').length === 1);
+    await until(() => !button(app.container, 'Formular drucken').hasAttribute('disabled'));
+    expect(urls).toEqual([]);
+    expect(app.text()).not.toContain('Pop-ups');
+    expect(app.container.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('says so when the browser blocks the window, and asks the server nothing', async () => {
     const server = collector();
     vi.stubGlobal('open', vi.fn(() => null));

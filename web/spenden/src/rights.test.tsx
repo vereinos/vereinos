@@ -6,7 +6,7 @@ import { setWide } from './test/setup';
 import { RIGHT_CONFIRM, RIGHT_MANAGE, RIGHT_READ, RIGHT_SETUP } from './types';
 
 // Every control that writes something or shows a full address.
-const CHANGING = /anlegen|erfassen|ändern|löschen|stornieren|import|übernehmen|speichern|eintragen|anzeigen|vorschau|ausstellen|drucken|widerruf|bestätigen/i;
+const CHANGING = /anlegen|erfassen|ändern|löschen|stornieren|import|übernehmen|speichern|eintragen|anzeigen|vorschau|ausstellen|drucken|widerruf|bestätigen|jahreslauf|nachweis|zweitschrift/i;
 const PAGES: [string, string][] = [
   ['/', 'Erika Muster'],
   ['/donors', 'Erika Muster'],
@@ -14,6 +14,7 @@ const PAGES: [string, string][] = [
   ['/donor?id=donor-anna', '50,00'],
   ['/settings', 'Chemnitz-Süd'],
   ['/receipts', '2026-0002'],
+  ['/numbers?year=2026', '2026-0002'],
 ];
 
 /** The names of the buttons and links of the page, outside the menu. */
@@ -37,7 +38,9 @@ describe('rights', () => {
       for (const [path, shown] of PAGES) {
         const app = await renderApp({ path });
         await until(() => app.text().includes(shown));
-        expect([...controls(app.container), ...names(app.container)].filter((c) => CHANGING.test(c)), path).toEqual([]);
+        // The list of numbers is for the audit of the books: printing it only reads.
+        const allowed = path.startsWith('/numbers') ? ['Drucken'] : [];
+        expect([...new Set([...controls(app.container), ...names(app.container)].filter((c) => CHANGING.test(c)))], path).toEqual(allowed);
         expect(app.container.querySelectorAll('input[type="checkbox"], input[type="file"], dialog[open]'), path).toHaveLength(0);
         expect(app.container.querySelectorAll('input:not([type="search"]):not([readonly]):not([type="radio"])'), path).toHaveLength(0);
       }
@@ -64,6 +67,7 @@ describe('rights', () => {
 
   it('each further right shows exactly its buttons', async () => {
     const issue = (day: string, amount: string) => [`Bestätigung ausstellen für die Zuwendung vom ${day} über ${amount} €`];
+    const prove = (day: string, amount: string) => [`Vereinfachter Nachweis für die Zuwendung vom ${day} über ${amount} €`];
     const want: { right: string; pages: Record<string, string[]> }[] = [
       {
         right: RIGHT_MANAGE,
@@ -85,7 +89,15 @@ describe('rights', () => {
       {
         right: RIGHT_CONFIRM,
         pages: {
-          '/': ['Bestätigung ausstellen', ...issue('01.02.2026', '50,00'), ...issue('01.06.2026', '20,00'), ...issue('15.03.2026', '120,00')],
+          '/': [
+            'Bestätigung ausstellen',
+            ...issue('01.02.2026', '50,00'),
+            ...issue('01.06.2026', '20,00'),
+            ...issue('15.03.2026', '120,00'),
+            'Vereinfachter Nachweis',
+            ...prove('01.02.2026', '50,00'),
+            ...prove('01.06.2026', '20,00'),
+          ],
           '/donors': [],
           '/donor?id=donor-erika': [
             'Anschrift anzeigen',
@@ -101,11 +113,14 @@ describe('rights', () => {
             'Bestätigung ausstellen',
             ...issue('01.02.2026', '50,00'),
             ...issue('01.06.2026', '20,00'),
+            'Vereinfachter Nachweis',
+            ...prove('01.02.2026', '50,00'),
+            ...prove('01.06.2026', '20,00'),
             'Ersatz ausstellen',
             'Ersatz ausstellen für Nr. 2026-0002',
             'Sammelbestätigung ausstellen',
           ],
-          '/receipts': ['Auswahl drucken', 'Drucken', 'Ersatz ausstellen', 'Ersatz ausstellen für Nr. 2026-0002', 'Drucken: Nr. 2026-0001', 'Widerrufen: Nr. 2026-0001', 'Widerrufen'],
+          '/receipts': ['Jahreslauf', 'Auswahl drucken', 'Drucken', 'Ersatz ausstellen', 'Ersatz ausstellen für Nr. 2026-0002', 'Drucken: Nr. 2026-0001', 'Widerrufen: Nr. 2026-0001', 'Widerrufen'],
           '/settings': [],
         },
       },
@@ -139,7 +154,7 @@ describe('rights', () => {
   it('without spenden.lesen there is "Kein Zugriff" and nothing else is loaded', async () => {
     const server = new FakeServer();
     server.rights = [];
-    for (const path of ['/', '/donors', '/donor?id=x', '/import', '/receipts', '/settings']) {
+    for (const path of ['/', '/donors', '/donor?id=x', '/import', '/receipts', '/run', '/numbers', '/settings']) {
       const app = await renderApp({ path });
       await until(() => app.text().includes('Kein Zugriff'));
       expect(app.container.querySelector('vos-nav')).toBeNull();

@@ -29,4 +29,20 @@ Then the revoked receipt offers **Issue replacement**: choose an open donation o
 
 If the data were restored from a backup, the module does not know receipts issued after the backup – but they may exist on paper. So that no number is given twice, every page shows a notice, and issuing and revoking are locked.
 
-With **Confirm numbers** you enter the **highest number on paper** per year, only the serial number (7 of 2026-0007), 0 if there is none. Less than the receipts stored already is not possible. New receipts then get the next number; the gap shows in the list of numbers. Without the right to issue you only see the notice and ask the treasurer.
+With **Confirm numbers** you enter the **highest number on paper** per year, only the serial number (7 of 2026-0007), 0 if there is none. Less than the receipts stored already is not possible. New receipts then get the next number; the gap shows in the [list of numbers](#nummernliste). Without the right to issue you only see the notice and ask the treasurer.
+
+## Year-end run {#jahreslauf}
+
+At the end of the year the **year-end run** issues a receipt to every donor with open donations in a year at once: a single receipt for one donation, a collective receipt for more. You start it under **Receipts** with **Year-end run**; the year before is chosen.
+
+1. **Preview**: it issues nothing and shows how many donors are ready, whose address is missing and who is skipped (such as erased members). If a member's address is missing, open the entry and enter it; left empty, the member is skipped. The address is only for this run and is gone as soon as you leave the page.
+2. **Issue**: the same two boxes as for a single receipt. With many donors it runs in parts; **Stop** ends after the current part, **Continue** carries on. What was issued always stays.
+3. **Result**: print the receipts in blocks of 50, one window per button. The skipped are listed with the reason; you can issue them one by one later.
+
+## Simplified proof {#nachweis}
+
+For a donation of up to 300 € by transfer, direct debit or cash paid in at a bank, the tax office accepts the donor's bank statement with a document of the club. You issue this **simplified proof** at the donation, in two steps like a receipt (preview, then the box and **Issue**). It has no number and no address; the donation then shows "simplified proof" and gets no receipt any more. **Duplicate** prints it again. Under **Receipts** you find the proofs of the year.
+
+## List of numbers {#nummernliste}
+
+The **list of numbers** (under **Receipts**) shows every number of a year for the audit of the books, with day, kind, state, amount and replacement, plus gaps – without names or reasons of revocations. On top it says whether the **chain** is complete: every receipt carries a check value built on the one before, so a missing or changed one shows. If the chain is broken, tell the administrators the number and compare with the papers. A gap after a restore is explained and fine. **Print** opens the list to print.

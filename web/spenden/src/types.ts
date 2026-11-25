@@ -311,3 +311,84 @@ export interface IssuedPage {
   number: string | null;
   hints: string[];
 }
+
+/** The simplified proof (§ 50 Abs. 4 EStDV): up to this amount per donation. */
+export const SIMPLE_PROOF_LIMIT_CENTS = 30000;
+
+/** The methods a simplified proof takes; cash to the club's till does not count. */
+export const SIMPLE_PROOF_METHODS: readonly Method[] = ['TRANSFER', 'DEBIT', 'BANK_DEPOSIT'];
+
+/** A simplified proof as GET /api/simple-proofs lists it: without content or name. */
+export interface SimpleProof {
+  id: string;
+  donation_id: string;
+  donor_id: string;
+  issued_on: string;
+  sha256_prefix: string;
+}
+
+/** A donor and a code in the answer of a run (skipped, warnings). */
+export interface RunNote {
+  donor_id: string;
+  code: string;
+}
+
+/** POST /api/receipts/runs/preview: who gets which receipt, who lacks an address (by name, never an address). */
+export interface RunPreview {
+  year: number;
+  donors: number;
+  donations: number;
+  total_cents: number;
+  ready: { donor_id: string; kind: ReceiptKind; address_source: AddressSource }[];
+  missing: { donor_id: string; name: string }[];
+  skipped: RunNote[];
+}
+
+/** A receipt issued by a run. */
+export interface RunIssued {
+  id: string;
+  number: string;
+  donor_id: string;
+  kind: ReceiptKind;
+}
+
+/** POST /api/receipts/runs: one part of a run. */
+export interface RunResult {
+  year: number;
+  issued: RunIssued[];
+  skipped: RunNote[];
+  warnings: RunNote[];
+  /** Donors not examined yet: a further call takes them. */
+  remaining: number;
+  /** The code of an error outside a donor that stopped the run. */
+  stopped?: string;
+}
+
+/** The most calls one start of a run makes by itself. */
+export const MAX_RUN_CALLS = 20;
+
+/** A receipt in the list of numbers: no donor, no name, no reason of a revocation. */
+export interface NumberReceipt {
+  number: string;
+  issued_on: string;
+  kind: ReceiptKind;
+  state: ReceiptState;
+  total_cents: number;
+  replaces: string | null;
+  replaced_by: string | null;
+}
+
+/** Numbers without receipt; explained by a restore (next number set then, and when). */
+export interface NumberGap {
+  from: string;
+  to: string;
+  explained: boolean;
+  next: string | null;
+  set_at: string | null;
+}
+
+export interface NumberList {
+  year: number;
+  chain: { state: 'complete' | 'broken'; broken_at: string; copies_checked: boolean };
+  rows: { receipt?: NumberReceipt; gap?: NumberGap }[];
+}

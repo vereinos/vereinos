@@ -406,14 +406,24 @@ describe('the restore', () => {
     await click(button(app.container, 'Nummern bestätigen'));
     const d = openDialog();
     expect([...d.querySelectorAll('label')].map((l) => l.textContent)).toEqual(['Höchste Nummer auf Papier 2025', 'Höchste Nummer auf Papier 2026']);
-    expect(field(d, 'Höchste Nummer auf Papier 2025').value).toBe('4');
-    await type(field(d, 'Höchste Nummer auf Papier 2025'), '3');
+    // Empty at first, the least value only as hint: the number comes from the paper.
+    expect(field(d, 'Höchste Nummer auf Papier 2025').value).toBe('');
+    expect(field(d, 'Höchste Nummer auf Papier 2026').value).toBe('');
+    expect(d.textContent).toContain('mindestens 4');
     await submit(d, 'Bestätigen');
     expect(server.callsTo('POST', '/api/receipts/restore-ack')).toEqual([]);
     expect(field(d, 'Höchste Nummer auf Papier 2025').getAttribute('aria-invalid')).toBe('true');
+    expect(field(d, 'Höchste Nummer auf Papier 2026').getAttribute('aria-invalid')).toBe('true');
+    await until(() => document.activeElement === field(d, 'Höchste Nummer auf Papier 2025'));
+    await type(field(d, 'Höchste Nummer auf Papier 2025'), '3');
+    await type(field(d, 'Höchste Nummer auf Papier 2026'), '7');
+    await submit(d, 'Bestätigen');
+    expect(server.callsTo('POST', '/api/receipts/restore-ack')).toEqual([]);
+    expect(field(d, 'Höchste Nummer auf Papier 2025').getAttribute('aria-invalid')).toBe('true');
+    expect(field(d, 'Höchste Nummer auf Papier 2026').getAttribute('aria-invalid')).toBeNull();
+    await until(() => document.activeElement === field(d, 'Höchste Nummer auf Papier 2025'));
     expect(d.textContent).toContain('ab 4');
     await type(field(d, 'Höchste Nummer auf Papier 2025'), '4');
-    await type(field(d, 'Höchste Nummer auf Papier 2026'), '7');
     await submit(d, 'Bestätigen');
     await until(() => app.text().includes(de('restore.done')));
     expect(server.callsTo('POST', '/api/receipts/restore-ack').map((c) => c.body)).toEqual([

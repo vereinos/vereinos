@@ -18,11 +18,13 @@ import { IssueDialog, type IssueTarget } from '@/components/issue-dialog';
 import { LockNote, useIssueLock } from '@/components/issue-lock';
 import { Message } from '@/components/message';
 import { PageHeader } from '@/components/page';
+import { ProofDialog, ProofReprintDialog, type ProofTarget, type ReprintTarget } from '@/components/proof-dialog';
 import { ReceiptList, useReceiptDialogs } from '@/components/receipt-list';
 import { ChangeError, Empty, ErrorView, Loading, NotFoundPage, statusOf } from '@/components/states';
 import { api } from '@/lib/api';
 import { donorName, placeOf } from '@/lib/donors';
 import { formatDay } from '@/lib/format';
+import { formatCents } from '@/lib/money';
 import { useNamedDonors } from '@/lib/named-donors';
 import { openYears } from '@/lib/receipts';
 import { usePermissions } from '@/lib/rights';
@@ -55,6 +57,8 @@ function DonorView({ donor }: { donor: Donor }) {
   const remove = useChange(() => api.deleteDonor(donor.id), [keys.donors]);
   const receipts = useReceipts(null, donor.id);
   const [issuing, setIssuing] = useState<IssueTarget | null>(null);
+  const [proving, setProving] = useState<ProofTarget | null>(null);
+  const [reprinting, setReprinting] = useState<ReprintTarget | null>(null);
   const [collectiveYear, setCollectiveYear] = useState('');
   const lock = useIssueLock();
   const lockId = useId();
@@ -133,6 +137,17 @@ function DonorView({ donor }: { donor: Donor }) {
           showDonor={false}
           onCancel={may.manage ? setCancelling : undefined}
           onIssue={mayIssue ? (d) => setIssuing({ kind: 'single', donation: d, donor, name }) : undefined}
+          onProve={mayIssue ? (d) => setProving({ donation: d, name }) : undefined}
+          onReprintProof={
+            may.confirm
+              ? (d) => {
+                  if (d.covered?.kind === 'proof') {
+                    const amount = formatCents(d.amount_cents, i18n.language);
+                    setReprinting({ id: d.covered.id, what: t('issue.single', { date: formatDay(d.received_on, i18n.language), amount }) });
+                  }
+                }
+              : undefined
+          }
           issueLockId={lock ? lockId : undefined}
         />
       )}
@@ -200,6 +215,22 @@ function DonorView({ donor }: { donor: Donor }) {
             onClose={() => setIssuing(null)}
             onDone={(m) => {
               setIssuing(null);
+              setMessage(m);
+            }}
+          />
+          <ProofDialog
+            target={proving}
+            onClose={() => setProving(null)}
+            onDone={(m) => {
+              setProving(null);
+              setMessage(m);
+            }}
+          />
+          <ProofReprintDialog
+            target={reprinting}
+            onClose={() => setReprinting(null)}
+            onDone={(m) => {
+              setReprinting(null);
               setMessage(m);
             }}
           />

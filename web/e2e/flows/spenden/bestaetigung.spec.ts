@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { day } from '../../src/i18n.ts';
-import { ensureReceiptSetup, expectHelp, giveAs, member, menu, openMenuEntry, plain, restorePending, restoreTurn, signIn, slot, status, t } from './steps.ts';
+import { confirmRestore, giveAs, member, menu, openMenuEntry, plain, signIn, slot, status, t } from './steps.ts';
 
 /** Clicks and returns the window the click opens (a page of a receipt as blob: URL). */
 async function popupOf(page: Page, click: () => Promise<void>): Promise<Page> {
@@ -61,27 +61,7 @@ test('Bestätigung', async ({ page, vos }, info) => {
   await signIn(page, vos);
   await expect(menu(page).getByRole('link', { name: t('nav.receipts'), exact: true })).toBeVisible();
 
-  await restoreTurn(async () => {
-    await ensureReceiptSetup(page);
-    await openMenuEntry(page, 'nav.receipts');
-    await expect(page.getByRole('heading', { level: 1, name: t('receipts.title') })).toBeVisible();
-    await expectHelp(page.locator('header'), 'ausstellen', t('help.link'), 'spenden-bestaetigungen');
-    const banner = page.getByRole('region', { name: t('restore.title') });
-    if (await restorePending(page)) {
-      await expect(banner).toBeVisible();
-      await expect(page.getByText(t('lock.restore'), { exact: true })).toBeVisible();
-      await vos.check('Bestätigungen, Wiederherstellung');
-      await banner.getByRole('button', { name: t('restore.confirm'), exact: true }).click();
-      const ack = page.getByRole('dialog', { name: t('restore.dialogTitle') });
-      const field = ack.getByLabel(t('restore.field', { year }), { exact: true });
-      await expect(field).toHaveValue('0');
-      await vos.check('Nummern bestätigen');
-      await ack.getByRole('button', { name: t('restore.send'), exact: true }).click();
-      await expect(ack).toBeHidden();
-      await expect(status(page, t('restore.done'))).toBeVisible();
-    }
-    await expect(banner).toHaveCount(0);
-  });
+  await confirmRestore(page, vos);
 
   const donor = await giveAs(page, m, [
     [day(), cents],

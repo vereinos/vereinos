@@ -5,6 +5,7 @@ import { useLocation, useSearchParams } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Select } from '@vereinos/ui/components/select';
+import { openPrintout } from '@vereinos/ui/lib/printout';
 import { keys, useMandate, useMe, useMembers, usePrenotices } from '@/api/hooks';
 import { ActionDialog } from '@/components/action-dialog';
 import { DialogError, MandateStatusBadge, PageMessage } from '@/components/collect';
@@ -14,7 +15,6 @@ import { Modal } from '@/components/modal';
 import { PageHeader } from '@/components/page';
 import { Empty, ErrorView, Loading, NotFoundPage, statusOf } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
-import { openPrintout } from '@/lib/files';
 import { formatDay, formatTime } from '@/lib/format';
 import { HOLDER_NAME_MAX, inDays, MANDATE_MEMBERS, revokeBounds, validHolderName } from '@/lib/limits';
 import { nameOf } from '@/lib/members';
@@ -104,7 +104,7 @@ function MandateView({ id }: { id: string }) {
     setPrinting(true);
     setMessage(null);
     try {
-      await openPrintout(() => (kind === 'form' ? api.mandateForm(id, printLang) : api.holderReport(id, printLang)));
+      await openPrintout(async () => ({ blob: await (kind === 'form' ? api.mandateForm(id, printLang) : api.holderReport(id, printLang)) }));
       if (kind === 'form') void qc.invalidateQueries({ queryKey: keys.prenotices(id) });
     } catch (e) {
       setMessage({ error: e });

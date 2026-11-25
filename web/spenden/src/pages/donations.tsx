@@ -17,7 +17,10 @@ import { IssueDialog, type IssueTarget } from '@/components/issue-dialog';
 import { LockNote, useIssueLock } from '@/components/issue-lock';
 import { Message } from '@/components/message';
 import { PageHeader } from '@/components/page';
+import { ProofDialog, ProofReprintDialog, type ProofTarget, type ReprintTarget } from '@/components/proof-dialog';
 import { Empty, ErrorView, Loading } from '@/components/states';
+import { formatDay } from '@/lib/format';
+import { formatCents } from '@/lib/money';
 import { useNamedDonors } from '@/lib/named-donors';
 import { usePermissions } from '@/lib/rights';
 import { setupIncomplete } from '@/lib/setup';
@@ -31,7 +34,7 @@ export function donationYears(today: string): number[] {
 
 /** The donations of a year, filtered by donor; with spenden.verwalten entering and cancelling, with spenden.bestaetigen issuing receipts. */
 export function DonationsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const may = usePermissions();
   const today = useMe().data?.today ?? '';
   const [params, setParams] = useSearchParams();
@@ -48,6 +51,8 @@ export function DonationsPage() {
   const [cancelling, setCancelling] = useState<Donation | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [issuing, setIssuing] = useState<IssueTarget | null>(null);
+  const [proving, setProving] = useState<ProofTarget | null>(null);
+  const [reprinting, setReprinting] = useState<ReprintTarget | null>(null);
   const lock = useIssueLock();
   const lockId = useId();
 
@@ -61,6 +66,12 @@ export function DonationsPage() {
   const issue = (d: Donation) => {
     const n = byId.get(d.donor_id);
     if (n) setIssuing({ kind: 'single', donation: d, donor: n.donor, name: n.name });
+  };
+  const prove = (d: Donation) => setProving({ donation: d, name: byId.get(d.donor_id)?.name ?? t('donors.member') });
+  const reprint = (d: Donation) => {
+    if (d.covered?.kind === 'proof') {
+      setReprinting({ id: d.covered.id, what: t('issue.single', { date: formatDay(d.received_on, i18n.language), amount: formatCents(d.amount_cents, i18n.language) }) });
+    }
   };
 
   return (
@@ -129,19 +140,39 @@ export function DonationsPage() {
             showDonor
             onCancel={may.manage ? setCancelling : undefined}
             onIssue={may.confirm ? issue : undefined}
+            onProve={may.confirm ? prove : undefined}
+            onReprintProof={may.confirm ? reprint : undefined}
             issueLockId={lock ? lockId : undefined}
           />
         </>
       )}
       {may.confirm && (
-        <IssueDialog
-          target={issuing}
-          onClose={() => setIssuing(null)}
-          onDone={(m) => {
-            setIssuing(null);
-            setMessage(m);
-          }}
-        />
+        <>
+          <IssueDialog
+            target={issuing}
+            onClose={() => setIssuing(null)}
+            onDone={(m) => {
+              setIssuing(null);
+              setMessage(m);
+            }}
+          />
+          <ProofDialog
+            target={proving}
+            onClose={() => setProving(null)}
+            onDone={(m) => {
+              setProving(null);
+              setMessage(m);
+            }}
+          />
+          <ProofReprintDialog
+            target={reprinting}
+            onClose={() => setReprinting(null)}
+            onDone={(m) => {
+              setReprinting(null);
+              setMessage(m);
+            }}
+          />
+        </>
       )}
       {may.manage && (
         <>
