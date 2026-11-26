@@ -24,7 +24,8 @@
     "title": "Kein Zugriff",
     "text": "Dir fehlt das Recht, das Kassenbuch anzusehen. Frag den Vorstand oder die Kasse.",
     "book": "Buchen darf nur, wer das Recht zum Buchen hat. Frag den Vorstand oder die Kasse.",
-    "setup": "Einrichten darf nur, wer das Recht „Kasse einrichten“ hat. Frag den Vorstand oder die Kasse."
+    "setup": "Einrichten darf nur, wer das Recht „Kasse einrichten“ hat. Frag den Vorstand oder die Kasse.",
+    "count": "Zählen darf nur, wer das Recht zum Buchen hat. Frag den Vorstand oder die Kasse."
   },
   "session": {
     "redirecting": "Du wirst zur Anmeldung weitergeleitet …",
@@ -93,7 +94,12 @@
       "unknown_department": "Diese Abteilung gibt es im Verein nicht (mehr). Bitte lade die Seite neu.",
       "too_many_cost_centers": "Es gibt schon 200 Kostenstellen; mehr nimmt die Kasse nicht.",
       "unknown_role": "Diese Rolle gibt es im Verein nicht. Bitte den Namen einer Rolle eintragen, wie er unter Rollen steht, z. B. vorstand.",
-      "core_unavailable": "VereinOS antwortet gerade nicht. Gespeichert ist nichts – bitte gleich noch einmal."
+      "core_unavailable": "VereinOS antwortet gerade nicht. Gespeichert ist nichts – bitte gleich noch einmal.",
+      "not_cash": "Gezählt werden nur Barkassen, kein Girokonto.",
+      "takings_negative": "In der Kasse ist weniger als laut Kassenbuch. Bei einer offenen Ladenkasse fehlt dann meist eine Ausgabe oder Entnahme: erst buchen, dann noch einmal zählen.",
+      "count_order": "An diesem Tag lässt sich nicht mehr zählen: Die Kasse ist schon an einem späteren Tag gezählt.",
+      "count_changed": "Inzwischen wurde auf der Kasse gebucht. Laut Kassenbuch sind es jetzt {{amount}}. Deine Stückelung bleibt – prüf die Differenz und speichere noch einmal.",
+      "day_counted": "Die Kasse ist ab einem späteren Tag schon gezählt. Vor diesem Tag wird auf ihr nichts mehr gebucht oder storniert – bitte einen Tag ab der letzten Zählung wählen."
     }
   },
   "banner": {
@@ -160,10 +166,12 @@
     },
     "source": {
       "MANUAL": "von Hand",
-      "IMPORT": "Import"
+      "IMPORT": "Import",
+      "COUNT": "Zählung"
     },
     "setUp": "Kasse einrichten",
-    "setUpOther": "Einrichten darf nur, wer das Recht „Kasse einrichten“ hat. Frag den Vorstand oder die Kasse."
+    "setUpOther": "Einrichten darf nur, wer das Recht „Kasse einrichten“ hat. Frag den Vorstand oder die Kasse.",
+    "count": "Kasse zählen"
   },
   "drafts": {
     "title": "Offene Entwürfe",
@@ -679,5 +687,72 @@
     "reportBroken": "Die Buchungskette ist unterbrochen: Den Bericht erst nach der Prüfung der Kasse weitergeben.",
     "printHint": "Die Übersicht mit den Ampeln, für Kassenwart und Vorstand, nicht für die Versammlung.",
     "csvHint": "Die Zahlen der Übersicht als Tabelle, etwa für Excel oder LibreOffice Calc."
+  },
+  "count": {
+    "title": "Kasse zählen",
+    "account": "Barkasse",
+    "mode": "Geführt als: {{mode}}",
+    "lastCounted": "Zuletzt gezählt am {{day}}.",
+    "neverCounted": "Diese Kasse wurde noch nie gezählt.",
+    "day": "Tag der Zählung",
+    "dayHint": "Gezählt wird der Bestand am Ende dieses Tages, ab der letzten Zählung bis heute.",
+    "dayBeforeLast": "Der Tag liegt vor der letzten Zählung. Bitte einen späteren Tag wählen.",
+    "pieces": "Stückelung",
+    "start": "Trag je Schein und Münze die Stückzahl ein; leere Felder zählen als 0. Mit „Weiter“ auf der Tastatur geht es zur nächsten Zeile.",
+    "piecesSuffix": " – Stück",
+    "piecesInvalid": "Bitte nur ganze Stück eingeben, 0 bis {{max}}.",
+    "result": "Ergebnis",
+    "counted": "Gezählt",
+    "book": "Laut Kassenbuch",
+    "diff": "Differenz",
+    "surplus": "{{amount}} Überschuss",
+    "shortfall": "{{amount}} Fehlbetrag",
+    "even": "{{amount}} – stimmt",
+    "derivation": {
+      "title": "Wie kommt „Laut Kassenbuch“ zustande?",
+      "opening": "Anfangsbestand am 1.1.{{year}}",
+      "in": "Einnahmen",
+      "takings": "Tageslosungen",
+      "out": "Ausgaben",
+      "transferIn": "Umbuchungen herein",
+      "transferOut": "Umbuchungen hinaus",
+      "book": "Laut Kassenbuch am {{day}}"
+    },
+    "takingsTitle": "Tageslosung: {{amount}}",
+    "takingsHint": "Der Überschuss wird als Tageslosung vom {{day}} gebucht.",
+    "takingsHelp": "Was ist die Tageslosung?",
+    "differenceTitle": "Kassendifferenz: {{diff}}",
+    "differenceHintIn": "Der Überschuss wird als Einnahme „Kassendifferenz“ gebucht.",
+    "differenceHintOut": "Der Fehlbetrag wird als Ausgabe „Kassendifferenz“ gebucht.",
+    "differenceHelp": "Was tun bei einer Differenz?",
+    "reason": "Begründung",
+    "reasonHint": "Was ist vermutlich passiert? Keine Namen nennen.",
+    "reasonMissing": "Bitte kurz begründen, woher die Differenz kommt.",
+    "reasonLong": "Höchstens {{max}} Zeichen.",
+    "negative": "In der Kasse fehlen {{amount}} gegenüber dem Kassenbuch. Ausgaben oder Entnahmen noch nicht gebucht? Erst buchen, dann speichern.",
+    "toBook": "Zum Buchen",
+    "locked": "Zählen ist gesperrt, bis nach der Wiederherstellung die nächsten Belegnummern bestätigt sind.",
+    "offline": "Ohne Verbindung lässt sich nicht speichern. Die Stückelung bleibt hier stehen.",
+    "save": "Speichern",
+    "doneTitle": "Gezählt",
+    "doneSummary": "{{code}} · {{name}} am {{day}}",
+    "number": "Belegnummer der Buchung:",
+    "noEntry": "Kein Beleg: Es wurde nichts gebucht, die Zählung ist gespeichert.",
+    "printReport": "Kassenbericht drucken",
+    "printRecord": "Zählprotokoll drucken",
+    "print": "Drucken",
+    "printAgain": "Zählung vom {{day}} drucken",
+    "printed": "Der Bericht ist in einem neuen Fenster offen.",
+    "popupBlocked": "Der Browser hat das Fenster zum Drucken blockiert. Bitte Pop-ups für diese Seite erlauben und noch einmal tippen.",
+    "reportHelp": "Was steht im Bericht?",
+    "finish": "Fertig",
+    "listTitle": "Zählungen {{year}}",
+    "listEmpty": "In diesem Jahr gibt es noch keine Zählung.",
+    "listDay": "Tag",
+    "listNumber": "Beleg",
+    "listNoNumber": "keiner",
+    "noTillTitle": "Es gibt keine aktive Barkasse",
+    "noTillText": "Gezählt werden Barkassen. Eine Theke legst du unter „Einrichten“ als Barkasse mit „offene Ladenkasse“ an.",
+    "noTillHelp": "Wie lege ich eine Barkasse an?"
   }
 }

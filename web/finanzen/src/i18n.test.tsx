@@ -228,5 +228,6 @@ describe('sources', () => {
     for (const section of ['geschaeftsjahr', 'einstellungen', 'konten', 'anfangsbestand', 'kategorien', 'kostenstellen', 'assistent']) {
       expect(all).toContain(`/hilfe/finanzen-einrichten#${section}`);
     }
+    for (const section of ['zaehlen', 'tageslosung', 'differenz', 'bericht']) expect(all).toContain(`/hilfe/finanzen-zaehlen#${section}`);
   });
 });

@@ -10,6 +10,7 @@ import { useTitle } from '@/lib/title';
 import { AccountsPage } from '@/pages/accounts';
 import { BookPage } from '@/pages/book';
 import { CategoriesPage } from '@/pages/categories';
+import { CountPage } from '@/pages/count';
 import { LedgerPage } from '@/pages/ledger';
 import { OverviewPage } from '@/pages/overview';
 import { SettingsPage } from '@/pages/settings';
@@ -47,6 +48,7 @@ export function App() {
       <Routes>
         <Route path="/" element={<LedgerPage />} />
         <Route path="/book" element={<BookPage />} />
+        <Route path="/count" element={<CountPage />} />
         <Route path="/overview" element={<OverviewPage />} />
         <Route
           path="/settings"
