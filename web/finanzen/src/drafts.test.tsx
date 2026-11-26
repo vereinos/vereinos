@@ -59,7 +59,7 @@ describe('drafts', () => {
     expect(field(app.container, 'Betrag in Euro').value).toBe('45,50');
     expect(field(app.container, 'Tag').value).toBe('2026-11-20');
     expect(field<HTMLSelectElement>(app.container, 'Kategorie').value).toBe('cat-rent');
-    expect(field<HTMLSelectElement>(app.container, 'Kostenstelle (frei)').value).toBe('cc-fest');
+    expect(field<HTMLSelectElement>(app.container, 'Kostenstelle (optional)').value).toBe('cc-fest');
     // IDEELL differs from what the category suggests (ZB): it was chosen by hand and stays.
     expect(chip(app.container).value).toBe('IDEELL');
     await book(app.container, 'Entwurf buchen');

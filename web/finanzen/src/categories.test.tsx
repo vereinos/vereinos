@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { categoryErrors } from './components/category-dialog';
 import { errorOf } from './test/book';
 import { FakeServer } from './test/fake-server';
 import { button, click, field, openDialog, plain, queryButton, renderApp, submit, type, until } from './test/helpers';
@@ -18,6 +19,17 @@ async function openCategories(language: 'de' | 'en' = 'de') {
 }
 
 const ccPosts = (s: FakeServer) => s.callsTo('POST', '/api/cost-centers');
+
+describe('coming from the setup wizard', () => {
+  it('?from=setup leads back to step 3 of the wizard, otherwise no such link', async () => {
+    server();
+    let app = await openCategories();
+    expect(queryButton(app.container, 'Zurück zum Assistenten')).toBeUndefined();
+    app = await renderApp({ path: '/categories?from=setup' });
+    await until(() => app.text().includes('Sommerfest'));
+    expect(button(app.container, 'Zurück zum Assistenten').getAttribute('href')).toBe('/setup?step=3');
+  });
+});
 
 describe('template', () => {
   it('without one: the four, then "<n> angelegt" and "Weitere Vorlage ergänzen"', async () => {
@@ -87,11 +99,11 @@ describe('categories', () => {
     await type(field(dialog, 'Schlüssel'), 'Kursgebuehren');
     expect(field(dialog, 'Schlüssel').value).toBe('kursgebuehren');
     await type(field(dialog, 'Name'), '  Kursgebühren  ');
-    await type(field(dialog, 'Sachkonto (frei)'), '12');
+    await type(field(dialog, 'Sachkonto (optional)'), '12');
     await type(field<HTMLSelectElement>(dialog, 'Vorschlag für den Bereich'), 'ZB');
     await submit(dialog, 'Anlegen');
-    expect(errorOf(field(dialog, 'Sachkonto (frei)'))).toBe('Bitte 4 bis 8 Ziffern, oder das Feld leer lassen.');
-    await type(field(dialog, 'Sachkonto (frei)'), '');
+    expect(errorOf(field(dialog, 'Sachkonto (optional)'))).toBe('Bitte 4 bis 8 Ziffern, oder das Feld leer lassen.');
+    await type(field(dialog, 'Sachkonto (optional)'), '');
     await submit(dialog, 'Anlegen');
     await until(() => status(app.container).includes('Kategorie Kursgebühren angelegt.'));
     expect(s.callsTo('POST', '/api/categories').map((c) => c.body)).toEqual([
@@ -108,11 +120,11 @@ describe('categories', () => {
     const dialog = openDialog();
     await type(field(dialog, 'Schlüssel'), 'turnier');
     await type(field(dialog, 'Name'), 'Turnier');
-    await type(field(dialog, 'Name auf Englisch (frei)'), 'Tournament');
+    await type(field(dialog, 'Name auf Englisch (optional)'), 'Tournament');
     await choose(dialog, 'Richtung', 'Einnahme');
     await click(checkbox(dialog, 'Sportliche Veranstaltung (§ 67a AO)'));
     await type(field<HTMLSelectElement>(dialog, 'Vorschlag für den Bereich'), 'ZB');
-    await type(field(dialog, 'Sachkonto (frei)'), '8400');
+    await type(field(dialog, 'Sachkonto (optional)'), '8400');
     await submit(dialog, 'Anlegen');
     await until(() => s.callsTo('POST', '/api/categories').length === 1);
     expect(s.callsTo('POST', '/api/categories')[0]!.body).toEqual({
@@ -137,7 +149,7 @@ describe('categories', () => {
     expect(dialog.querySelectorAll('input[type="radio"]')).toHaveLength(0);
     expect(dialog.textContent).toContain('bar');
     expect(checkbox(dialog, 'Zählt zum Umsatz für die Grenze der Kleinunternehmer (§ 19 UStG)').checked).toBe(true);
-    await type(field(dialog, 'Name auf Englisch (frei)'), '');
+    await type(field(dialog, 'Name auf Englisch (optional)'), '');
     await click(checkbox(dialog, 'Zählt zum Umsatz für die Grenze der Kleinunternehmer (§ 19 UStG)'));
     await submit(dialog, 'Speichern');
     await until(() => status(app.container).includes('Kategorie Getränkeverkauf gespeichert.'));
@@ -271,5 +283,15 @@ describe('cost centres', () => {
     const links = [...app.container.querySelectorAll('a')].map((a) => a.getAttribute('href'));
     expect(links).toContain('https://verein.example/hilfe/finanzen-einrichten#kategorien');
     expect(links).toContain('https://verein.example/hilfe/finanzen-einrichten#kostenstellen');
+  });
+});
+
+describe('the checks of a category', () => {
+  it('an area that is none of the four stands at the field', () => {
+    const draft = { key: 'fees', nameDe: 'Beiträge', nameEn: '', direction: 'IN' as const, taxable: false, sport: false, chart: '' };
+    for (const area of ['', 'XX', 'ideell']) {
+      expect(categoryErrors({ ...draft, area: area as never }, true), area).toEqual({ area: 'form.areaMissing' });
+    }
+    expect(categoryErrors({ ...draft, area: 'IDEELL' }, true)).toEqual({});
   });
 });

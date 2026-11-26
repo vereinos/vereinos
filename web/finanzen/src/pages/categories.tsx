@@ -1,6 +1,7 @@
-import { Plus } from 'lucide-react';
+import { ArrowLeft, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link, useSearchParams } from 'react-router';
 import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
 import { useCategories, useCostCenters, useDepartments, useSettings } from '@/api/hooks';
@@ -21,11 +22,13 @@ type Open = { kind: 'category'; category?: Category } | { kind: 'costCenter'; co
 /**
  * Kategorien und Kostenstellen (/categories, finanzen.einrichten): the
  * template, the categories by direction (deactivated ones on request)
- * and the cost centres; creating and changing in dialogs.
+ * and the cost centres; creating and changing in dialogs. Coming from
+ * the setup wizard (?from=setup) a link leads back to its step 3.
  */
 export function CategoriesPage() {
   const { t } = useTranslation();
   const settings = useSettings();
+  const [params] = useSearchParams();
   const [open, setOpen] = useState<Open>(null);
   const [message, setMessage] = useState<string | null>(null);
   const focus = useReturnFocus();
@@ -45,7 +48,20 @@ export function CategoriesPage() {
   };
   return (
     <>
-      <PageHeader title={t('categories.title')} help="/hilfe/finanzen-einrichten#kategorien" />
+      <PageHeader
+        title={t('categories.title')}
+        help="/hilfe/finanzen-einrichten#kategorien"
+        actions={
+          params.get('from') === 'setup' && (
+            <Button asChild variant="outline">
+              <Link to="/setup?step=3">
+                <ArrowLeft aria-hidden="true" />
+                {t('categories.backToWizard')}
+              </Link>
+            </Button>
+          )
+        }
+      />
       <StatusBanners />
       <Message text={message} />
       {settings.isPending ? (
@@ -126,19 +142,26 @@ function Categories({ onOpen }: { onOpen: (c: Category | undefined, from: HTMLEl
   );
 }
 
-function CostCenters({ onOpen }: { onOpen: (c: CostCenter | undefined, from: HTMLElement) => void }) {
+/**
+ * The cost centres with "Kostenstelle anlegen"; onOpen opens the dialog.
+ * Inside the setup wizard (heading false) the part it is folded into
+ * names them.
+ */
+export function CostCenters({ onOpen, heading = true }: { onOpen: (c: CostCenter | undefined, from: HTMLElement) => void; heading?: boolean }) {
   const { t } = useTranslation();
   const costCenters = useCostCenters();
   const departments = useDepartments(true);
   const names = new Map((departments.data ?? []).map((d) => [d.id, d.name]));
   return (
-    <section aria-labelledby="cost-centers-title" className="flex flex-col gap-3">
+    <section aria-labelledby={heading ? 'cost-centers-title' : undefined} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="cost-centers-title" className="text-title-large">
-          {t('costCenters.title')}
-        </h2>
+        {heading && (
+          <h2 id="cost-centers-title" className="text-title-large">
+            {t('costCenters.title')}
+          </h2>
+        )}
         <div className="flex flex-wrap items-center gap-2">
-          <HelpLink href="/hilfe/finanzen-einrichten#kostenstellen" />
+          <HelpLink href="/hilfe/finanzen-einrichten#kostenstellen" className={heading ? undefined : '-ms-3'} />
           <Button onClick={(e) => onOpen(undefined, e.currentTarget)}>
             <Plus aria-hidden="true" />
             {t('costCenters.create')}

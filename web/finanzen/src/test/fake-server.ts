@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { Account, Category, CostCenter, Department, Draft, Entry, EntryInput, Restore, Settings, Year } from '@/types';
+import type { Account, Category, CostCenter, Department, Draft, Entry, EntryInput, Restore, Settings, SetupInfo, SetupState, Year } from '@/types';
 import { RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ, RIGHT_SETUP } from '@/types';
 
 /** A request the app sent. */
@@ -27,6 +27,7 @@ export function bank(extra: Partial<Account> = {}): Account {
     active: true,
     created_at: '2026-01-02T10:00:00Z',
     opening_cents: 100000,
+    opening_locked: false,
     ...extra,
   };
 }
@@ -96,6 +97,8 @@ export class FakeServer {
   /** While set, every call waits for it: to see the page while a call runs. */
   hold: Promise<void> | null = null;
   calls: Call[] = [];
+  /** The state of the setup wizard; its steps come from the data, as on the server. */
+  setupState: SetupState = 'open';
   private failures: { method: string; path: RegExp; answer: Answer }[] = [];
 
   constructor() {
@@ -121,6 +124,24 @@ export class FakeServer {
         { account_id: 'acc-bank', code: 'K1', year: 2026, next: 4 },
         { account_id: 'acc-cash', code: 'B1', year: 2026, next: 1 },
       ],
+    };
+  }
+
+  /** GET /api/setup as the server computes it. */
+  setupInfo(): SetupInfo {
+    const open = this.years.filter((y) => y.state === 'OPEN').map((y) => y.year);
+    const year = open.length > 0 ? Math.max(...open) : null;
+    const active = this.accounts.filter((a) => a.active);
+    const booked = (a: Account) => this.entries.some((e) => e.account_id === a.id && e.year === year);
+    return {
+      state: this.setupState,
+      steps: {
+        fiscal_year: year !== null,
+        accounts: year !== null && active.length > 0 && active.every((a) => a.opening_cents !== null || booked(a)),
+        categories: this.categories.some((c) => c.active),
+        settings: this.settings.updated_at !== null,
+      },
+      year,
     };
   }
 
@@ -190,6 +211,7 @@ export class FakeServer {
     const book = this.rights.includes(RIGHT_BOOK);
     const setup = this.rights.includes(RIGHT_SETUP);
     const setupRoute =
+      path === '/api/setup' ||
       route === 'PUT /api/settings' ||
       route === 'POST /api/years' ||
       route === 'GET /api/departments' ||
@@ -205,7 +227,11 @@ export class FakeServer {
     if (route === 'GET /api/accounts') {
       const year = url.searchParams.get('year');
       if (year && !this.years.some((y) => String(y.year) === year)) return no(404, 'year_not_found');
-      return ok({ year: year ? Number(year) : null, accounts: this.accounts.map((a) => ({ ...a, opening_cents: year ? a.opening_cents : null })) });
+      const booked = (a: Account) => !!year && this.entries.some((e) => e.account_id === a.id && e.year === Number(year));
+      return ok({
+        year: year ? Number(year) : null,
+        accounts: this.accounts.map((a) => ({ ...a, opening_cents: year ? a.opening_cents : null, opening_locked: booked(a) })),
+      });
     }
     if (route === 'GET /api/categories') return ok(this.categories);
     if (route === 'GET /api/cost-centers') return ok(this.costCenters);
@@ -302,6 +328,12 @@ export class FakeServer {
     const ok = (b: unknown, status = 200): Answer => ({ status, body: structuredClone(b) });
     const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
     const year = Number(this.today.slice(0, 4));
+    if (route === 'GET /api/setup') return ok(this.setupInfo());
+    if (route === 'PUT /api/setup') {
+      if (!['later', 'dismissed', 'done'].includes(body?.state) || Object.keys(body).length !== 1) return no(400, 'invalid');
+      this.setupState = body.state;
+      return ok(this.setupInfo());
+    }
     if (route === 'PUT /api/settings') {
       if (typeof body.small_business !== 'boolean') return no(400, 'invalid');
       if (body.notify_role !== null) {
@@ -328,7 +360,7 @@ export class FakeServer {
     if (route === 'POST /api/accounts') {
       if (this.accounts.some((a) => a.code === body.code)) return no(409, 'code_exists');
       if (this.accounts.length >= 50) return no(409, 'too_many_accounts');
-      const a: Account = { id: newId('acc'), active: true, created_at: '2026-11-25T10:00:00Z', opening_cents: null, ...body };
+      const a: Account = { id: newId('acc'), active: true, created_at: '2026-11-25T10:00:00Z', opening_cents: null, opening_locked: false, ...body };
       this.accounts.push(a);
       return ok(a, 201);
     }

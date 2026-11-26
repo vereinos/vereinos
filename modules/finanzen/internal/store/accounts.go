@@ -66,10 +66,12 @@ type Account struct {
 }
 
 // AccountWithOpening is an account with its opening balance in a year,
-// nil when none is set.
+// nil when none is set. OpeningLocked: the account has entries in the
+// year, so its opening balance can no longer change (ErrOpeningLocked).
 type AccountWithOpening struct {
 	Account
-	OpeningCents *int64 `json:"opening_cents"`
+	OpeningCents  *int64 `json:"opening_cents"`
+	OpeningLocked bool   `json:"opening_locked"`
 }
 
 // AccountInput is a POST /api/accounts.
@@ -163,7 +165,8 @@ func readAccount(ctx context.Context, q querier, id string) (Account, error) {
 }
 
 // Accounts returns every account by code with its opening balance in
-// year; year 0 gives no balances. A year that is no fiscal year is
+// year and whether it is booked there; year 0 gives no balances and no
+// lock. A year that is no fiscal year is
 // ErrYearNotFound.
 func (s *Store) Accounts(ctx context.Context, year int) ([]AccountWithOpening, error) {
 	out := []AccountWithOpening{}
@@ -173,19 +176,21 @@ func (s *Store) Accounts(ctx context.Context, year int) ([]AccountWithOpening, e
 				return err
 			}
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT a.id, a.code, a.name, a.kind, a.cash_mode, a.default_area, a.iban_last4, a.active, a.created_at, o.amount_cents
-			FROM accounts a LEFT JOIN opening_balances o ON o.account_id = a.id AND o.year = ? ORDER BY a.code`, year)
+		rows, err := tx.QueryContext(ctx, `SELECT a.id, a.code, a.name, a.kind, a.cash_mode, a.default_area, a.iban_last4, a.active, a.created_at, o.amount_cents,
+				EXISTS (SELECT 1 FROM entries e WHERE e.account_id = a.id AND e.year = ?)
+			FROM accounts a LEFT JOIN opening_balances o ON o.account_id = a.id AND o.year = ? ORDER BY a.code`, year, year)
 		if err != nil {
 			return fmt.Errorf("store: accounts: %w", err)
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var opening *int64
-			a, err := scanAccount(rows, &opening)
+			var locked bool
+			a, err := scanAccount(rows, &opening, &locked)
 			if err != nil {
 				return fmt.Errorf("store: accounts: %w", err)
 			}
-			out = append(out, AccountWithOpening{Account: a, OpeningCents: opening})
+			out = append(out, AccountWithOpening{Account: a, OpeningCents: opening, OpeningLocked: locked})
 		}
 		return rows.Err()
 	})

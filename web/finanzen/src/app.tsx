@@ -12,6 +12,7 @@ import { BookPage } from '@/pages/book';
 import { CategoriesPage } from '@/pages/categories';
 import { LedgerPage } from '@/pages/ledger';
 import { SettingsPage } from '@/pages/settings';
+import { SetupPage } from '@/pages/setup';
 import { SetupOnly } from '@/pages/setup-page';
 
 /** After a 401 that came right after a sign-in: no loop, sign in by hand. */
@@ -66,6 +67,14 @@ export function App() {
           element={
             <SetupOnly>
               <CategoriesPage />
+            </SetupOnly>
+          }
+        />
+        <Route
+          path="/setup"
+          element={
+            <SetupOnly>
+              <SetupPage />
             </SetupOnly>
           }
         />

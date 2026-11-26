@@ -49,6 +49,18 @@ describe('locales', () => {
     }
   });
 
+  it('call optional fields "(optional)", never "(frei)"', () => {
+    for (const [lng, locale, word] of [
+      ['de', de, '(optional)'],
+      ['en', en, '(optional)'],
+    ] as const) {
+      for (const text of [locale.categories.form.nameEn, locale.categories.form.chart, locale.accounts.form.iban, locale.form.costCenter]) {
+        expect(text, lng).toContain(word);
+      }
+      expect(JSON.stringify(locale), lng).not.toContain('(frei)');
+    }
+  });
+
   it('have the text of every check of the setup', () => {
     const keys = Object.values(setupSources).flatMap((src) => [...src.matchAll(/'((?:accounts|categories|costCenters|settings|form)\.form\.[a-zA-Z]+|form\.[a-zA-Z]+)'/g)].map((m) => m[1]!));
     expect(keys.length).toBeGreaterThan(10);
@@ -178,7 +190,7 @@ describe('sources', () => {
     for (const section of ['kassenbuch', 'buchen', 'bereich', 'storno', 'entwuerfe', 'wiederherstellung', 'einrichten']) {
       expect(all).toContain(`/hilfe/finanzen#${section}`);
     }
-    for (const section of ['geschaeftsjahr', 'einstellungen', 'konten', 'anfangsbestand', 'kategorien', 'kostenstellen']) {
+    for (const section of ['geschaeftsjahr', 'einstellungen', 'konten', 'anfangsbestand', 'kategorien', 'kostenstellen', 'assistent']) {
       expect(all).toContain(`/hilfe/finanzen-einrichten#${section}`);
     }
   });

@@ -60,3 +60,30 @@ export function parseOpening(text: string, kind: AccountKind): { cents: number }
 export function yearOf(day: string): number {
   return Number(day.slice(0, 4));
 }
+
+/** The steps of the setup wizard, from 1; the last is the summary. */
+export const SETUP_STEPS = ['fiscal_year', 'accounts', 'categories', 'settings', 'summary'] as const;
+export type SetupStep = (typeof SETUP_STEPS)[number];
+/** The steps the summary checks (the keys of SetupInfo.steps), with the number of each. */
+export const SETUP_PARTS = [
+  ['fiscal_year', 1],
+  ['accounts', 2],
+  ['categories', 3],
+  ['settings', 4],
+] as const;
+export type SetupPart = (typeof SETUP_PARTS)[number][0];
+
+export type SetupClosing = 'later' | 'dismissed' | 'done';
+/** What the cash book learns from the wizard when it closes (location.state). */
+export type SetupClosed = { setup: SetupClosing; missing: SetupPart[] };
+
+/** The step of ?step=n; anything else is the first. */
+export function stepOf(param: string | null): number {
+  const n = Number(param);
+  return Number.isInteger(n) && n >= 1 && n <= SETUP_STEPS.length ? n : 1;
+}
+
+/** Where the wizard starts without ?step: at the first open step, with every step done at the summary. */
+export function firstOpenStep(steps: Record<SetupPart, boolean>): number {
+  return SETUP_PARTS.find(([key]) => !steps[key])?.[1] ?? SETUP_STEPS.length;
+}

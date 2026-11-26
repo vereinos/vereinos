@@ -19,6 +19,8 @@ import type {
   Restore,
   Settings,
   SettingsInput,
+  SetupInfo,
+  SetupState,
   Template,
   Year,
 } from '@/types';
@@ -109,6 +111,8 @@ export const api = {
   ackRestore: (restoredAt: string, next: Pick<NextNumber, 'account_id' | 'year' | 'next'>[]) =>
     request<Restore>('POST', '/api/restore/ack', { restored_at: restoredAt, confirm: true, next_numbers: next }),
   putSettings: (body: SettingsInput) => request<Settings>('PUT', '/api/settings', body),
+  setup: () => request<SetupInfo>('GET', '/api/setup'),
+  putSetup: (state: Exclude<SetupState, 'open'>) => request<SetupInfo>('PUT', '/api/setup', { state }),
   openYear: (year: number) => request<Year>('POST', '/api/years', { year }),
   createAccount: (body: AccountInput) => request<Account>('POST', '/api/accounts', body),
   patchAccount: (aid: string, patch: AccountPatch) => request<Account>('PATCH', `/api/accounts/${id(aid)}`, patch),

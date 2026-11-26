@@ -53,56 +53,109 @@ export async function expectHelp(scope: Page | Locator, section: string, name = 
   await expect(link).toHaveAttribute('target', '_blank');
 }
 
+/** The setup wizard shows step of 5 with the title of key, "Später" and "Jetzt nicht", the step in the address and, after a change of step, the focus on its heading. */
+export async function atStep(page: Page, step: number, key: string, focused = step > 1): Promise<void> {
+  const heading = page.getByRole('heading', { level: 1, name: t(`setup.${key}.title`), exact: true });
+  await expect(heading).toBeVisible();
+  await expect(page.getByText(t('setup.step', { step, steps: 5 }), { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: t('setup.later'), exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: t('setup.notNow'), exact: true })).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/setup(\\?step=${step})?$`));
+  if (focused) await expect(heading).toBeFocused();
+}
+
+/** "Weiter" of the wizard, then the next step. */
+export async function nextStep(page: Page, step: number, key: string): Promise<void> {
+  await page.getByRole('button', { name: t('action.next'), exact: true }).click();
+  await atStep(page, step, key);
+}
+
+/** The progress of the setup as GET /api/setup has it (reading only). */
+async function setupState(page: Page): Promise<{ state: string; steps: Record<string, boolean>; codes: string[] }> {
+  return page.evaluate(async () => {
+    const setup = (await (await fetch('/api/setup')).json()) as { state: string; steps: Record<string, boolean> };
+    const accounts = (await (await fetch('/api/accounts')).json()) as { accounts: { code: string }[] };
+    return { ...setup, codes: accounts.accounts.map((a) => a.code) };
+  });
+}
+
 /**
- * What the flows need, written from the page as the setup would (same
- * origin, JSON), only where missing and in turns: the fiscal year of
- * today, the template SPORT, the accounts and their opening balances.
- * The setup wizard takes this over with F2a-iii; the pages of the setup
- * are checked by the flow einrichtung. Throws with the status of a
- * failed call.
+ * What the flows need, set up through the setup wizard as a person
+ * would, in turns and only the steps still open: the fiscal year of
+ * today, the template SPORT, the accounts K1 and B1 with their opening
+ * balances, the settings; then "Fertig". The steps of the wizard
+ * themselves are checked by the flow einrichtung.
  */
-export async function ensureSetup(page: Page): Promise<void> {
+export async function setupByWizard(page: Page): Promise<void> {
   const year = Number(day().slice(0, 4));
   await withLock('finanzen-setup', async () => {
-    const failed = await page.evaluate(
-      async ({ year, bank, cash }) => {
-        const json = { 'Content-Type': 'application/json' };
-        const send = async (method: string, path: string, body: unknown) => {
-          const r = await fetch(path, { method, headers: json, body: JSON.stringify(body) });
-          return r.ok ? '' : `${method} ${path} ${r.status}`;
-        };
-        const years = (await (await fetch('/api/years')).json()) as { year: number }[];
-        if (!years.some((y) => y.year === year)) {
-          const e = await send('POST', '/api/years', { year });
-          if (e) return e;
+    const before = await setupState(page);
+    const missing = [BANK, CASH].filter((a) => !before.codes.includes(a.code));
+    const open = {
+      fiscal_year: !before.steps.fiscal_year,
+      accounts: !before.steps.accounts || missing.length > 0,
+      categories: !before.steps.categories,
+      settings: !before.steps.settings,
+    };
+    if (!Object.values(open).some(Boolean) && before.state === 'done') return;
+
+    if (open.fiscal_year) {
+      await page.goto('/setup?step=1');
+      await atStep(page, 1, 'fiscal_year', false);
+      await page.getByRole('button', { name: t('settings.years.openFirst'), exact: true }).click();
+      await page.getByRole('dialog').getByRole('button', { name: t('settings.years.confirm', { year }), exact: true }).click();
+      await expect(page.getByText(t('setup.fiscal_year.done', { year }), { exact: true })).toBeVisible();
+    }
+    if (open.accounts) {
+      await page.goto('/setup?step=2');
+      await atStep(page, 2, 'accounts', false);
+      for (const a of missing) {
+        await page.getByRole('button', { name: t('accounts.create'), exact: true }).click();
+        const dialog = page.getByRole('dialog', { name: t('accounts.form.createTitle') });
+        await dialog.getByLabel(t('accounts.form.code'), { exact: true }).fill(a.code);
+        await dialog.getByLabel(t('accounts.form.name'), { exact: true }).fill(a.name);
+        if (a === BANK) {
+          await dialog.getByRole('radio', { name: t('accounts.kind.BANK'), exact: true }).check();
+          await dialog.getByLabel(t('accounts.form.area'), { exact: true }).selectOption('IDEELL');
+        } else {
+          await dialog.getByRole('radio', { name: t('accounts.kind.CASH'), exact: true }).check();
+          await dialog.getByRole('radio', { name: t('accounts.cashMode.LEDGER'), exact: true }).check();
         }
-        const settings = (await (await fetch('/api/settings')).json()) as { template: string | null };
-        if (settings.template === null) {
-          const e = await send('POST', '/api/categories/template', { template: 'SPORT' });
-          if (e) return e;
-        }
-        type Account = { id: string; code: string; opening_cents: number | null };
-        const list = async () => ((await (await fetch(`/api/accounts?year=${year}`)).json()) as { accounts: Account[] }).accounts;
-        let accounts = await list();
-        if (!accounts.some((a) => a.code === bank.code)) {
-          const e = await send('POST', '/api/accounts', { ...bank, kind: 'BANK', default_area: 'IDEELL' });
-          if (e) return e;
-        }
-        if (!accounts.some((a) => a.code === cash.code)) {
-          const e = await send('POST', '/api/accounts', { ...cash, kind: 'CASH', cash_mode: 'LEDGER' });
-          if (e) return e;
-        }
-        accounts = await list();
-        for (const a of accounts) {
-          if (a.opening_cents !== null) continue;
-          const e = await send('PUT', `/api/accounts/${a.id}/opening/${year}`, { amount_cents: a.code === bank.code ? 100000 : 5000 });
-          if (e) return e;
-        }
-        return '';
-      },
-      { year, bank: BANK, cash: CASH },
-    );
-    if (failed) throw new Error(`setup of the treasury failed: ${failed}`);
+        await dialog.getByRole('button', { name: t('accounts.form.create'), exact: true }).click();
+        await expect(dialog).toBeHidden();
+      }
+      for (const [a, amount] of [
+        [BANK, '1000,00'],
+        [CASH, '50,00'],
+      ] as const) {
+        const set = page.getByRole('button', { name: t('accounts.openingLabel', { code: a.code, year }), exact: true });
+        const row = page.locator('main li, main tr').filter({ has: set });
+        if ((await set.count()) === 0 || (await row.filter({ hasText: t('accounts.openingUnset') }).count()) === 0) continue;
+        await set.click();
+        const dialog = page.getByRole('dialog', { name: t('accounts.form.openingTitle', { code: a.code, year }) });
+        await dialog.getByLabel(t('form.amount'), { exact: true }).fill(amount);
+        await dialog.getByRole('button', { name: t('action.save'), exact: true }).click();
+        await expect(dialog).toBeHidden();
+        await expect(row.filter({ hasText: t('accounts.openingUnset') })).toHaveCount(0);
+      }
+    }
+    if (open.categories) {
+      await page.goto('/setup?step=3');
+      await atStep(page, 3, 'categories', false);
+      await page.getByRole('radio', { name: t('categories.template.name.SPORT'), exact: true }).check();
+      await page.getByRole('button', { name: t('categories.template.submit'), exact: true }).click();
+      await expect(page.getByText(t('categories.template.applied', { name: t('categories.template.name.SPORT') }), { exact: true })).toBeVisible();
+    }
+    if (open.settings) {
+      await page.goto('/setup?step=4');
+      await atStep(page, 4, 'settings', false);
+      await nextStep(page, 5, 'summary');
+    } else {
+      await page.goto('/setup?step=5');
+      await atStep(page, 5, 'summary', false);
+    }
+    await page.getByRole('button', { name: t('setup.finish'), exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: t('ledger.title') })).toBeVisible();
   });
 }
 
@@ -158,13 +211,13 @@ export async function confirmRestore(page: Page, vos: Vos): Promise<void> {
   });
 }
 
-/** Signs the test person in, sets the treasury up where needed and confirms the restore: the cash book, where the flows begin. */
+/** Signs the test person in, sets the treasury up through the wizard where needed and confirms the restore: the cash book, where the flows begin. */
 export async function signIn(page: Page, vos: Vos): Promise<void> {
   await page.goto('/login');
   await expect(page.getByRole('heading', { level: 1, name: t('ledger.title') })).toBeVisible();
   await expect(page.getByRole('button', { name: bar('apps') })).toBeVisible();
   await expect(menu(page)).toBeVisible();
-  await ensureSetup(page);
+  await setupByWizard(page);
   await confirmRestore(page, vos);
 }
 

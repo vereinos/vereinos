@@ -2,6 +2,10 @@
 
 Unter **Einrichten** im Menü der [Vereinskasse](/hilfe/finanzen) bereitest du die Kasse vor – nur mit dem Recht **Kasse einrichten**. Die Reihenfolge: ein **Geschäftsjahr**, die **Konten** mit Anfangsbestand, die **Kategorien** und, wenn du willst, **Kostenstellen**. Gelöscht wird dabei nie etwas; was nicht mehr gebraucht wird, deaktivierst du nach einer Rückfrage.
 
+## Assistent {#assistent}
+
+Der **Einrichtungs-Assistent** führt in fünf Schritten durch alles: Geschäftsjahr, Konten mit Anfangsbestand, Kategorien (Kostenstellen sind freiwillig), Einstellungen und eine Zusammenfassung, die zeigt, was noch fehlt. Du erreichst ihn unter **Einrichten** mit „Einrichtungs-Assistent“, im leeren Kassenbuch mit „Kasse einrichten“ und über die Karte in VereinOS. Er beginnt beim ersten Schritt, der noch fehlt, und ist alles erledigt bei der Zusammenfassung. „Später“ merkt dir den Stand, „Jetzt nicht“ blendet die Karte aus, „Fertig“ schließt ab – auch wenn noch ein Schritt fehlt. Ist ein Konto im Jahr schon gebucht, steht dort „gebucht, Anfangsbestand bleibt“.
+
 ## Geschäftsjahr {#geschaeftsjahr}
 
 Ein Geschäftsjahr ist ein Kalenderjahr; gebucht wird nur in eröffneten Jahren. Beim ersten wählst du das Jahr, ab dem die Kasse hier geführt wird (2000 bis heute), danach kommt immer das nächste dazu, höchstens bis zum kommenden Jahr. Weil ein Jahr nie gelöscht wird, fragt die Kasse vorher nach.
@@ -24,4 +28,4 @@ Kategorien sind die Einnahme- und Ausgabearten. Am einfachsten startest du mit e
 
 ## Kostenstellen {#kostenstellen}
 
-Eine Kostenstelle ist eine **Abteilung** des Vereins oder ein **Vorhaben** wie das Sommerfest; beim Buchen ist sie frei. Die Abteilungen kommen aus VereinOS, jede hat höchstens eine Kostenstelle. Antwortet VereinOS gerade nicht, bleibt nur „keine (Vorhaben)“ – speichern geht trotzdem. Namen nennen Vorhaben, keine Personen.
+Eine Kostenstelle ist eine **Abteilung** des Vereins oder ein **Vorhaben** wie das Sommerfest; beim Buchen ist sie optional. Die Abteilungen kommen aus VereinOS, jede hat höchstens eine Kostenstelle. Antwortet VereinOS gerade nicht, bleibt nur „keine (Vorhaben)“ – speichern geht trotzdem. Namen nennen Vorhaben, keine Personen.

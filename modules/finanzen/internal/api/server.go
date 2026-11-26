@@ -81,6 +81,8 @@ type Store interface {
 	DeleteDraft(ctx context.Context, id string) error
 	RestoreStatus(ctx context.Context) (store.RestoreStatus, error)
 	AckRestore(ctx context.Context, restoredAt string, next []store.NextNumber, sub string) error
+	Setup(ctx context.Context) (store.Setup, error)
+	PutSetupState(ctx context.Context, state string) (store.Setup, error)
 }
 
 // Directory checks role and department IDs against the core and lists
@@ -149,6 +151,7 @@ func New(cfg Config) http.Handler {
 	vos.HandleFunc("/vos/export", vosMethod(http.MethodGet, s.export))
 	vos.HandleFunc("/vos/erase", vosMethod(http.MethodPost, s.erase))
 	vos.HandleFunc("/vos/records", vosMethod(http.MethodGet, s.records))
+	vos.HandleFunc("/vos/setup", vosMethod(http.MethodGet, s.vosSetup))
 	vos.HandleFunc("/vos/", func(w http.ResponseWriter, _ *http.Request) { apiError(w, http.StatusNotFound, "not_found") })
 	mux.Handle("/vos/", s.Calls.Wrap(vos))
 	return s.logged(mux)
@@ -163,8 +166,8 @@ type route struct {
 
 // routes are every route of /api: reading needs finanzen.lesen, booking
 // and drafts finanzen.buchen, confirming a restore
-// finanzen.abschliessen, every other change and the departments of the
-// core finanzen.einrichten.
+// finanzen.abschliessen, every other change, the departments of the
+// core and the setup wizard (reading its state too) finanzen.einrichten.
 func (s *server) routes() []route {
 	return []route{
 		{"GET /api/me", RightRead, s.me},
@@ -200,6 +203,8 @@ func (s *server) routes() []route {
 		{"DELETE /api/drafts/{id}", RightBook, s.deleteDraft},
 		{"GET /api/restore", RightRead, s.getRestore},
 		{"POST /api/restore/ack", RightClose, s.ackRestore},
+		{"GET /api/setup", RightSetup, s.getSetup},
+		{"PUT /api/setup", RightSetup, s.putSetup},
 	}
 }
 
