@@ -246,17 +246,4 @@ var receiptTemplate = template.Must(template.New("receipt").Parse(`<!doctype htm
 <tr><td class="amount">{{.Amount}}</td><td>{{.Words}}</td><td class="amount">{{.Day}}</td></tr>
 </table>
 <p>Es handelt sich um den Verzicht auf Erstattung von Aufwendungen Ja ☐ Nein ☒</p>
-{{if .Freistellung}}<p>Wir sind wegen Förderung {{.Purposes}} nach dem Freistellungsbescheid bzw. nach der Anlage zum Körperschaftsteuerbescheid des Finanzamtes {{.Office}} StNr. {{.TaxNumber}} vom {{.NoticeDay}} für den letzten Veranlagungszeitraum {{.PeriodTo}} nach § 5 Abs. 1 Nr. 9 des Körperschaftsteuergesetzes von der Körperschaftsteuer und nach § 3 Nr. 6 des Gewerbesteuergesetzes von der Gewerbesteuer befreit.</p>
-{{else}}<p>Die Einhaltung der satzungsmäßigen Voraussetzungen nach den §§ 51, 59, 60 und 61 AO wurde vom Finanzamt {{.Office}} StNr. {{.TaxNumber}} mit Bescheid vom {{.NoticeDay}} nach § 60a AO gesondert festgestellt. Wir fördern nach unserer Satzung {{.Purposes}}.</p>
-{{end}}<p>Es wird bestätigt, dass die Zuwendung nur zur Förderung {{.Purposes}} verwendet wird.</p>
-{{if .FeeClause}}<p>Es wird bestätigt, dass es sich nicht um einen Mitgliedsbeitrag handelt, dessen Abzug nach § 10b Abs. 1 des Einkommensteuergesetzes ausgeschlossen ist.</p>
-{{end}}<div class="signature">
-<p>{{.Place}}, {{.Date}}</p>
-<div class="line"></div>
-<p class="small">(Ort, Datum und Unterschrift des Zuwendungsempfängers)</p>
-{{if .Signer}}<p>{{.Signer}}</p>
-{{end}}</div>
-<p class="notice">Hinweis: Wer vorsätzlich oder grob fahrlässig eine unrichtige Zuwendungsbestätigung erstellt oder veranlasst, dass Zuwendungen nicht zu den in der Zuwendungsbestätigung angegebenen steuerbegünstigten Zwecken verwendet werden, haftet für die entgangene Steuer (§ 10b Abs. 4 EStG, § 9 Abs. 3 KStG, § 9 Nr. 5 GewStG). Diese Bestätigung wird nicht als Nachweis für die steuerliche Berücksichtigung der Zuwendung anerkannt, wenn das Datum des Freistellungsbescheides länger als 5 Jahre bzw. das Datum der Feststellung der Einhaltung der satzungsmäßigen Voraussetzungen nach § 60a Abs. 1 AO länger als 3 Jahre seit Ausstellung des Bescheides zurückliegt (§ 63 Abs. 5 AO).</p>
-{{if .ReplacesNumber}}<p class="notice">Diese Bestätigung ersetzt die Bestätigung Nr. {{.ReplacesNumber}} vom {{.ReplacesDay}}, die hiermit ungültig ist.</p>
-{{end}}</main>
-`))
+` + noticeBlock + usageLine + feeClause + closing))

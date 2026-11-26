@@ -96,6 +96,7 @@ type Store struct {
 	key        *vosdatakey.Key
 	addressKey *vosdatakey.Sub
 	receiptKey *vosdatakey.Sub
+	inKindKey  *vosdatakey.Sub
 }
 
 // Open opens or creates the database at path, migrates it to the current
@@ -129,6 +130,7 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 		s.key = opts.Key
 		s.addressKey = opts.Key.Derive(AddressKeyInfo)
 		s.receiptKey = opts.Key.Derive(ReceiptKeyInfo)
+		s.inKindKey = opts.Key.Derive(InKindKeyInfo)
 	}
 	return s, nil
 }

@@ -24,7 +24,8 @@ var (
 
 // The values of donations.
 const (
-	KindMoney = "MONEY"
+	KindMoney  = "MONEY"
+	KindInKind = "IN_KIND"
 
 	SourceManual = "MANUAL"
 	SourceImport = "IMPORT"
@@ -34,6 +35,12 @@ const (
 	// NoticeMemberObligation: the payment is one the club expects of the
 	// member (R11-d).
 	NoticeMemberObligation = "member_obligation"
+	// NoticeInKindBusinessAssets: the gift in kind comes from business
+	// assets; its value is that of the withdrawal, not supported yet (E7).
+	NoticeInKindBusinessAssets = "in_kind_business_assets"
+	// NoticeInKindValuationMissing: no documents of the valuation are at
+	// hand (R7-e).
+	NoticeInKindValuationMissing = "in_kind_valuation_missing"
 
 	// MaxAmountCents bounds the amount of a donation.
 	MaxAmountCents = 999_999_999
@@ -81,8 +88,11 @@ func (e *RowError) Error() string {
 func (e *RowError) Unwrap() error { return e.Err }
 
 // Donation is a donation as the API shows it. Receiptable and Notice are
-// computed: a receipt goes for money that is not cancelled, without
-// anything in return and not a payment the club expects of a member.
+// computed: a receipt goes for money or a gift in kind that is not
+// cancelled, without anything in return and not a payment the club
+// expects of a member; a gift in kind besides from private assets and
+// with documents of its value. InKind is the details of a gift in kind,
+// opened; nil for money, a cancellation or without the data key.
 type Donation struct {
 	ID               string  `json:"id"`
 	DonorID          string  `json:"donor_id"`
@@ -105,6 +115,10 @@ type Donation struct {
 	// Covered names the valid receipt or the simplified proof the
 	// donation is in; nil if there is neither.
 	Covered *Coverage `json:"covered"`
+	InKind  *InKind   `json:"in_kind"`
+	// facts are the answers of a gift in kind as stored, nil for any
+	// other row.
+	facts *inKindFacts
 }
 
 // Coverage kinds.
@@ -123,7 +137,8 @@ type Coverage struct {
 
 // finish sets Receiptable and Notice.
 func (d *Donation) finish() {
-	d.Receiptable = d.Kind == KindMoney && d.CancelsID == nil && !d.Cancelled && !d.Consideration &&
+	inKindOK := d.Kind == KindInKind && d.facts != nil && !d.facts.businessAssets && d.facts.valuationPresent
+	d.Receiptable = (d.Kind == KindMoney || inKindOK) && d.CancelsID == nil && !d.Cancelled && !d.Consideration &&
 		(d.MemberObligation == nil || !*d.MemberObligation)
 	var n string
 	switch {
@@ -131,6 +146,10 @@ func (d *Donation) finish() {
 		n = NoticeSponsoring
 	case d.MemberObligation != nil && *d.MemberObligation:
 		n = NoticeMemberObligation
+	case d.facts != nil && d.facts.businessAssets:
+		n = NoticeInKindBusinessAssets
+	case d.facts != nil && !d.facts.valuationPresent:
+		n = NoticeInKindValuationMissing
 	default:
 		d.Notice = nil
 		return
@@ -144,14 +163,16 @@ const donationColumns = `id, donor_id, kind, received_on, amount_cents, method, 
 		WHERE i.donation_id = donations.id AND i.active = 1 AND r.state = 'ISSUED'),
 	(SELECT r.number FROM receipt_items i JOIN receipts r ON r.id = i.receipt_id
 		WHERE i.donation_id = donations.id AND i.active = 1 AND r.state = 'ISSUED'),
-	(SELECT p.id FROM simple_proofs p WHERE p.donation_id = donations.id)`
+	(SELECT p.id FROM simple_proofs p WHERE p.donation_id = donations.id), ` + inKindColumns
 
 func scanDonation(sc interface{ Scan(...any) error }) (Donation, error) {
 	var d Donation
 	var receiptID, receiptNumber, proofID *string
+	var k inKindScan
 	err := sc.Scan(&d.ID, &d.DonorID, &d.Kind, &d.ReceivedOn, &d.AmountCents, &d.Method, &d.Earmark, &d.Consideration, &d.MemberObligation,
 		&d.CancelsID, &d.CancelReason, &d.Cancelled, &d.Source, &d.ImportID, &d.CreatedAt, &d.RetainUntil,
-		&receiptID, &receiptNumber, &proofID)
+		&receiptID, &receiptNumber, &proofID, &k.sealed, &k.businessAssets, &k.heldUnderYear, &k.purchasePrice, &k.basis, &k.valuationPresent)
+	d.facts = k.facts()
 	switch {
 	case receiptID != nil && receiptNumber != nil:
 		d.Covered = &Coverage{Kind: CoveredReceipt, ID: *receiptID, Number: *receiptNumber}
@@ -204,6 +225,7 @@ func (s *Store) Donations(ctx context.Context, f DonationFilter) ([]Donation, er
 		if err != nil {
 			return nil, fmt.Errorf("store: donations: %w", err)
 		}
+		s.revealInKind(&d)
 		out = append(out, d)
 	}
 	if err := rows.Err(); err != nil {
@@ -316,38 +338,8 @@ func (s *Store) addDonationsTx(ctx context.Context, tx *sql.Tx, in []NewDonation
 	var touched []string
 	out := make([]Donation, 0, len(in))
 	for i, d := range in {
-		fail := func(field string, err error) ([]Donation, error) {
-			return nil, &RowError{Index: i, Field: field, Err: err}
-		}
-		row, field := validateDonation(d, today)
-		if field != "" {
-			return fail(field, ErrInvalid)
-		}
-		donorID, isMember, field, err := s.resolveDonor(ctx, tx, d.Donor, groups, sub)
+		id, donorID, err := s.insertDonation(ctx, tx, i, d, KindMoney, today, now, groups, sub)
 		if err != nil {
-			if field != "" {
-				return fail(field, err)
-			}
-			return nil, err
-		}
-		switch {
-		case !isMember && d.MemberObligation != nil:
-			return fail("member_obligation", ErrInvalid)
-		case d.Consideration == nil:
-			return fail("consideration", ErrQuestionUnanswered)
-		case isMember && d.MemberObligation == nil:
-			return fail("member_obligation", ErrQuestionUnanswered)
-		}
-		id := s.newID()
-		until := retention.DonationRetainUntil(row.receivedOn).Format(time.DateOnly)
-		_, err = tx.ExecContext(ctx, `INSERT INTO donations (id, donor_id, kind, received_on, amount_cents, method, earmark, consideration,
-			member_obligation, source, import_id, created_by_sub, created_at, retain_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, donorID, KindMoney, row.receivedOn.Format(time.DateOnly), d.AmountCents, d.Method, row.earmark, *d.Consideration,
-			d.MemberObligation, d.Source, d.ImportID, nullable(sub), now, until)
-		if err != nil {
-			return nil, fmt.Errorf("store: add donation %d: %w", i, err)
-		}
-		if err := s.audit(ctx, tx, sub, AuditDonationChanged, id, detailCreated); err != nil {
 			return nil, err
 		}
 		if !slices.Contains(touched, donorID) {
@@ -365,6 +357,48 @@ func (s *Store) addDonationsTx(ctx context.Context, tx *sql.Tx, in []NewDonation
 		}
 	}
 	return out, nil
+}
+
+// insertDonation checks and enters row i of kind and writes
+// DONATION_CHANGED (CREATED); it returns the IDs of donation and donor.
+// The caller sets the period of the donor.
+func (s *Store) insertDonation(ctx context.Context, tx *sql.Tx, i int, d NewDonation, kind string, today time.Time, now string,
+	groups map[string]group, sub string) (id, donorID string, err error) {
+	fail := func(field string, err error) (string, string, error) {
+		return "", "", &RowError{Index: i, Field: field, Err: err}
+	}
+	row, field := validateDonation(d, today)
+	if field != "" {
+		return fail(field, ErrInvalid)
+	}
+	donorID, isMember, field, err := s.resolveDonor(ctx, tx, d.Donor, groups, sub)
+	if err != nil {
+		if field != "" {
+			return fail(field, err)
+		}
+		return "", "", err
+	}
+	switch {
+	case !isMember && d.MemberObligation != nil:
+		return fail("member_obligation", ErrInvalid)
+	case d.Consideration == nil:
+		return fail("consideration", ErrQuestionUnanswered)
+	case isMember && d.MemberObligation == nil:
+		return fail("member_obligation", ErrQuestionUnanswered)
+	}
+	id = s.newID()
+	until := retention.DonationRetainUntil(row.receivedOn).Format(time.DateOnly)
+	_, err = tx.ExecContext(ctx, `INSERT INTO donations (id, donor_id, kind, received_on, amount_cents, method, earmark, consideration,
+		member_obligation, source, import_id, created_by_sub, created_at, retain_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		id, donorID, kind, row.receivedOn.Format(time.DateOnly), d.AmountCents, d.Method, row.earmark, *d.Consideration,
+		d.MemberObligation, d.Source, d.ImportID, nullable(sub), now, until)
+	if err != nil {
+		return "", "", fmt.Errorf("store: add donation %d: %w", i, err)
+	}
+	if err := s.audit(ctx, tx, sub, AuditDonationChanged, id, detailCreated); err != nil {
+		return "", "", err
+	}
+	return id, donorID, nil
 }
 
 // resolveDonor finds or creates the donor of in. An error with a field is
@@ -482,20 +516,22 @@ func (s *Store) CancelDonation(ctx context.Context, id, reason, sub string) (Don
 }
 
 // PurgeDonations deletes the donations past retain_until, an original
-// together with its cancellation, and then the donors without donations
-// past theirs. It counts by the earlier of the day of the store
+// together with its cancellation and the details of a gift in kind, and
+// then the donors without donations past theirs. It counts by the earlier of the day of the store
 // (Europe/Berlin) and that of the database (UTC), which the trigger
 // donations_retained counts by: in the first hours of a day in Berlin it
 // deletes a day later, never too early, and the trigger never stops it.
 func (s *Store) PurgeDonations(ctx context.Context) (donations, donors int, err error) {
 	cut := s.Today().Format(time.DateOnly)
+	const expired = `WITH cut (day) AS (SELECT min(?, date('now'))) SELECT d.id FROM donations d, cut
+		LEFT JOIN donations p ON p.id = d.cancels_id OR p.cancels_id = d.id
+		WHERE d.retain_until < cut.day AND (p.id IS NULL OR p.retain_until < cut.day)`
 	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM in_kind_details WHERE donation_id IN (`+expired+`)`, cut); err != nil {
+			return fmt.Errorf("store: purge in kind details: %w", err)
+		}
 		var err error
-		donations, err = rowsAffected(tx.ExecContext(ctx, `WITH cut (day) AS (SELECT min(?, date('now')))
-			DELETE FROM donations WHERE id IN (
-				SELECT d.id FROM donations d, cut
-				LEFT JOIN donations p ON p.id = d.cancels_id OR p.cancels_id = d.id
-				WHERE d.retain_until < cut.day AND (p.id IS NULL OR p.retain_until < cut.day))`, cut))
+		donations, err = rowsAffected(tx.ExecContext(ctx, `DELETE FROM donations WHERE id IN (`+expired+`)`, cut))
 		if err != nil {
 			return fmt.Errorf("store: purge donations: %w", err)
 		}
