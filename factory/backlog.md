@@ -969,7 +969,7 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [ ] Finanzen F4a-iii: Ausweg bei Übernahme-Konflikt (R4-m/R4-w) – „Übertragskorrektur“ als Buchung am 1.1. des Folgejahrs mit Pflicht-Grund und neuer Zählung danach; Mensch-Prüfpunkt – nach F4a-ii (≤ 12 AK)
 - [x] Finanzen F4b: Kassenprüfung – Prüfseite (Kette, Lücken, Stornos, Differenzen, Nachbuchungen, Wiederöffnungen, Stichproben), Prüfvermerk mit audit_drafts/audit_signatures, auditor_is_bookkeeper, Prüfbericht-Druck – nach F4a; Mensch-Prüfpunkt R13 (≤ 12 AK) (job finanzen-f4b-kassenpruefung-8b52)
 - [ ] Kleinkram F4b (niedrig): Zeuge der Zählung fehlt (witness immer false, kommt mit F3a-ii); nach /vos/erase erkennt die Prüfer-Regel Handlungen nur noch über Buchungen/Zählungen/Abschluss/Prüfprotokoll; Abschnitt imports der Prüfseite leer bis F1c; TestAuditorConflictOpening: CARRIED-Fall über echten Abschluss statt eingefügter Logzeile; CSV der Prüfseite, englischer Prüfbericht (Später)
-- [ ] Finanzen F4c: Oberfläche Abschluss und Kassenprüfung – nach F4a, F4b (≤ 12 AK)
+- [~] Finanzen F4c: Oberfläche Abschluss und Kassenprüfung – nach F4a, F4b (≤ 12 AK) (job finanzen-f4c-abschluss-ui-bce6)
 - [ ] Finanzen F4d: Vier-Augen optional – approvals für Storno, Differenz, Abschluss, Kontoänderung mit payload_sha256, Ablauf 7 Tage, same_person; Oberfläche „Freigaben“ – nach F4a (≤ 12 AK)
 - [ ] Finanzen F5: Haushaltsplan mit Versionen und Beschluss, Soll-Ist in Übersicht und Kassenbericht (Backend und Oberfläche) – nach F2b (≤ 12 AK)
 - [ ] Finanzen F6 (niedrig): Rücklagen-Liste § 62 AO mit Beschluss und Hinweis auf Höchstgrenzen und Nachholung – nach F2b; Mensch-Prüfpunkt R8 (≤ 12 AK)
