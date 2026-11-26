@@ -177,7 +177,7 @@ func TestMigrateToAudits(t *testing.T) {
 
 	s := open(t, path, Options{Now: func() time.Time { return today }})
 	f := fixture{s: s}
-	if n := f.count(t, `SELECT max(version) FROM schema_migrations`); n != latestVersion(t) || n != 9 {
+	if n := f.count(t, `SELECT max(version) FROM schema_migrations`); n != latestVersion(t) || n < 9 {
 		t.Fatalf("version %d", n)
 	}
 	draft := func(id string, year int, state string) string {

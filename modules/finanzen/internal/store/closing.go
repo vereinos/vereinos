@@ -165,12 +165,16 @@ type YearClosing struct {
 }
 
 // YearChecklist is GET /api/years/{year}/closing: the checklist with its
-// preview, its hash and the closings of the year so far, oldest first.
+// preview, its hash, the closings of the year so far and the requests to
+// reopen it, both oldest first, and why no request can be made now
+// (ReopenBlocked, a Blocked* key; nil when one can).
 type YearChecklist struct {
 	ClosingCheck
 	State           string        `json:"state"`
 	ChecklistSHA256 string        `json:"checklist_sha256"`
 	Closings        []YearClosing `json:"closings"`
+	Reopenings      []Reopening   `json:"reopenings"`
+	ReopenBlocked   *string       `json:"reopen_blocked"`
 }
 
 // BankStatement is the balance of a bank account on its statement of
@@ -204,7 +208,16 @@ func (s *Store) YearChecklist(ctx context.Context, year int) (YearChecklist, err
 		if err != nil {
 			return err
 		}
-		out = YearChecklist{ClosingCheck: c, State: state, ChecklistSHA256: c.digest(), Closings: closings}
+		reopenings, err := yearReopenings(ctx, tx, year)
+		if err != nil {
+			return err
+		}
+		blocked, err := reopenBlocked(ctx, tx, year, reopenings)
+		if err != nil {
+			return err
+		}
+		out = YearChecklist{ClosingCheck: c, State: state, ChecklistSHA256: c.digest(), Closings: closings, Reopenings: reopenings,
+			ReopenBlocked: blocked}
 		return nil
 	})
 	if err != nil {
@@ -440,7 +453,8 @@ func sortedSet(ids []string) []string {
 // It closes the year, writes the row of year_closings, opens year + 1
 // when it is missing (YEAR_OPENED), carries the closing balance of every
 // account of the closing, 0 included, into the opening balances of
-// year + 1 as CARRIED (OPENING_SET/CARRIED each)
+// year + 1 as CARRIED (OPENING_SET/CARRIED each; a balance carried
+// already with that value, as after a reopening, stays as it is)
 // and writes YEAR_CLOSED/CLOSED. It checks no right and no confirmation:
 // the caller does (the API, later an approval of F4d).
 //
@@ -495,6 +509,9 @@ func (s *Store) CloseYear(ctx context.Context, year int, in CloseInput, sub stri
 			}
 		}
 		for _, cr := range c.Carry {
+			if cr.CurrentCents != nil && *cr.CurrentCents == cr.CarriedCents && cr.CurrentSource != nil && *cr.CurrentSource == OpeningCarried {
+				continue
+			}
 			_, err := tx.ExecContext(ctx, `INSERT INTO opening_balances (account_id, year, amount_cents, source, set_by_sub, set_at) VALUES (?, ?, ?, ?, ?, ?)
 				ON CONFLICT (account_id, year) DO UPDATE SET amount_cents = excluded.amount_cents, source = excluded.source,
 					set_by_sub = excluded.set_by_sub, set_at = excluded.set_at`,

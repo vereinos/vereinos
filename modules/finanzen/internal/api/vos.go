@@ -78,7 +78,8 @@ type memberExport struct{}
 // gets its *_by_sub references (no amounts, no names), the entries it
 // booked (id, doc_no), the cash counts it saved (id, account, day), the
 // years it closed (year, time), its signatures of audits (year, time,
-// name), the audit drafts it opened and its rows of audit_log. An unknown subject gets the same form, empty.
+// name), the audit drafts it opened, the requests to reopen a year it
+// made (with its reason) or decided (without) and its rows of audit_log. An unknown subject gets the same form, empty.
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)
 	if !ok {
@@ -105,7 +106,10 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 // its sessions end, its rows of audit_log, its entries, its cash counts,
 // its closings and its signatures of audits stay (retained names
 // audit_log, entries, cash_counts, year_closings, audit_signatures and
-// audits; all are records of the club, lit. c and f). A member has nothing to
+// audits; all are records of the club, lit. c and f). Its open requests
+// to reopen a year are withdrawn, its sub leaves every request that did
+// not take effect; confirmed ones keep it (retained names
+// year_reopenings). A member has nothing to
 // erase. It is idempotent.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)
@@ -143,6 +147,11 @@ func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 			s.vosFail(w, r, err)
 			return
 		}
+		reopened, err := s.Store.ReopeningsBy(r.Context(), sub)
+		if err != nil {
+			s.vosFail(w, r, err)
+			return
+		}
 		if audit {
 			retained = append(retained, recordAuditLog)
 		}
@@ -157,6 +166,9 @@ func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 		}
 		if signed {
 			retained = append(retained, recordAuditSignatures, recordAudits)
+		}
+		if reopened {
+			retained = append(retained, recordYearReopenings)
 		}
 		s.log.InfoContext(r.Context(), "erased", "subject_kind", kind, "rows", n, "audit_kept", audit)
 	} else {

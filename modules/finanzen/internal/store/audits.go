@@ -157,10 +157,22 @@ type AuditLate struct {
 }
 
 // AuditReopenings are the closings after the first: Count of them and
-// when each was made. Requests to reopen come with F4a-ii.
+// when each was made; Requests are the confirmed requests to reopen the
+// year, oldest first (F4a-ii). Requests is left out of the JSON while
+// empty, so that facts_sha256 of a year never reopened stays what it was
+// before F4a-ii (open drafts keep their snapshot).
 type AuditReopenings struct {
-	Count    int      `json:"count"`
-	ClosedAt []string `json:"closed_at"`
+	Count    int              `json:"count"`
+	ClosedAt []string         `json:"closed_at"`
+	Requests []AuditReopening `json:"requests,omitempty"`
+}
+
+// AuditReopening is a confirmed request to reopen, with its reason,
+// without sub.
+type AuditReopening struct {
+	RequestedAt string `json:"requested_at"`
+	Reason      string `json:"reason"`
+	ConfirmedAt string `json:"confirmed_at"`
 }
 
 // AuditChange is a row of audit_log without sub.
@@ -400,6 +412,19 @@ func (s *Store) auditFacts(ctx context.Context, tx *sql.Tx, year int) (AuditFact
 		}
 	}
 
+	err = each(ctx, tx, `SELECT requested_at, reason, decided_at FROM year_reopenings WHERE year = ? AND state = ? ORDER BY requested_at, id`,
+		func(r *sql.Rows) error {
+			var v AuditReopening
+			if err := r.Scan(&v.RequestedAt, &v.Reason, &v.ConfirmedAt); err != nil {
+				return err
+			}
+			out.Reopenings.Requests = append(out.Reopenings.Requests, v)
+			return nil
+		}, year, ReopenConfirmed)
+	if err != nil {
+		return AuditFacts{}, err
+	}
+
 	out.Reversals.Items = []AuditReversal{}
 	err = each(ctx, tx, `SELECT e.doc_no, e.account_id, e.booked_on, e.amount_cents, o.doc_no, e.text
 		FROM entries e JOIN entries o ON o.id = e.reverses_id WHERE e.year = ? ORDER BY e.chain_seq`, func(r *sql.Rows) error {
@@ -566,8 +591,8 @@ func numbered(from, n int) string {
 	return strings.Join(parts, ", ")
 }
 
-// Audited reports whether year has an audit note; F4a-ii refuses to
-// reopen it then.
+// Audited reports whether year has an audit note. Reopening checks the
+// same inside its own transaction (reopenBlock).
 func (s *Store) Audited(ctx context.Context, year int) (bool, error) {
 	var found bool
 	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM audits WHERE year = ?)`, year).Scan(&found); err != nil {

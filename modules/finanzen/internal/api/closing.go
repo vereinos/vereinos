@@ -8,8 +8,9 @@ import (
 )
 
 // getClosing is GET /api/years/{year}/closing: checklist, preview,
-// checklist_sha256 and the closings so far.
-func (s *server) getClosing(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
+// checklist_sha256, the closings so far, the requests to reopen (mine for
+// the session's own) and reopen_blocked.
+func (s *server) getClosing(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	year, ok := parseYear(r.PathValue("year"))
 	if !ok {
 		s.fail(w, r, store.ErrYearNotFound)
@@ -19,6 +20,9 @@ func (s *server) getClosing(w http.ResponseWriter, r *http.Request, _ *session.S
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	for i := range c.Reopenings {
+		c.Reopenings[i].Mine = c.Reopenings[i].RequestedBy(sess.Sub)
 	}
 	writeJSON(w, http.StatusOK, c)
 }

@@ -23,7 +23,8 @@ import (
 )
 
 // The rights of the module (provides.rights in module.json). bestaetigen
-// has no routes yet; they come with approvals (F4d). pruefen opens the
+// confirms or declines a request to reopen a year (F4a-ii); approvals
+// follow with F4d. pruefen opens the
 // audit page and the drafts of the audit note (F4b). abschliessen confirms a restore and closes a fiscal year
 // (F4a). teilkasse works without lesen: it opens the routes the table of
 // routes marks as partial, on the accounts of the session's roles only.
@@ -106,6 +107,10 @@ type Store interface {
 	AuditDraftReport(ctx context.Context, id string) (store.AuditReport, error)
 	YearAuditReport(ctx context.Context, year int) (store.AuditReport, error)
 	AuditsBy(ctx context.Context, sub string) (bool, error)
+	RequestReopen(ctx context.Context, year int, reason, closingID, sub string) (store.Reopening, error)
+	ConfirmReopen(ctx context.Context, id, sub string) (store.Reopening, error)
+	CancelReopen(ctx context.Context, id, sub string) (store.Reopening, error)
+	ReopeningsBy(ctx context.Context, sub string) (bool, error)
 }
 
 // Directory checks role and department IDs against the core, lists the
@@ -217,17 +222,35 @@ const (
 type handlerFunc func(w http.ResponseWriter, r *http.Request, sess *session.Session, sc scope)
 
 // route is a route of /api with the right it needs and what it does for
-// a sub cash box.
+// a sub cash box. anyRight, when not empty, replaces right: any one of
+// its rights opens the route. A route with neither opens to nobody.
 type route struct {
-	pattern string
-	right   string
-	partial partialAccess
-	handler handlerFunc
+	pattern  string
+	right    string
+	anyRight []string
+	partial  partialAccess
+	handler  handlerFunc
+}
+
+// allows reports whether sess holds the right of rt, fail-closed: an
+// empty right never matches.
+func (rt route) allows(sess *session.Session) bool {
+	rights := rt.anyRight
+	if len(rights) == 0 {
+		rights = []string{rt.right}
+	}
+	for _, r := range rights {
+		if r != "" && sess.Has(r) {
+			return true
+		}
+	}
+	return false
 }
 
 // routes are every route of /api: reading needs finanzen.lesen, booking,
 // drafts and counting cash (preview included) finanzen.buchen, confirming a restore
-// and closing a year finanzen.abschliessen, the audit page and the drafts
+// and closing a year finanzen.abschliessen (requesting to reopen it too;
+// confirming or declining that request abschliessen or bestaetigen), the audit page and the drafts
 // of the audit note finanzen.pruefen (its report finanzen.lesen), every other change, the departments of the
 // core, the sub cash boxes and the setup wizard (reading its state too)
 // finanzen.einrichten. partial is the table of F3b; every route not
@@ -269,6 +292,9 @@ func (s *server) routes() []route {
 		{pattern: "GET /api/years/{year}/report", right: RightRead, handler: s.getReport},
 		{pattern: "GET /api/years/{year}/closing", right: RightRead, handler: s.getClosing},
 		{pattern: "POST /api/years/{year}/close", right: RightClose, handler: s.closeYear},
+		{pattern: "POST /api/years/{year}/reopenings", right: RightClose, handler: s.requestReopen},
+		{pattern: "POST /api/reopenings/{id}/confirm", anyRight: []string{RightClose, RightConfirm}, handler: s.confirmReopen},
+		{pattern: "POST /api/reopenings/{id}/cancel", anyRight: []string{RightClose, RightConfirm}, handler: s.cancelReopen},
 		{pattern: "GET /api/years/{year}/audit", right: RightAudit, handler: s.getAudit},
 		{pattern: "POST /api/years/{year}/audit/drafts", right: RightAudit, handler: s.createAuditDraft},
 		{pattern: "GET /api/years/{year}/audit/report", right: RightRead, handler: s.getAuditReport},
@@ -367,7 +393,7 @@ func (s *server) api(rt route) http.HandlerFunc {
 			apiError(w, http.StatusForbidden, "forbidden")
 			return
 		}
-		whole := sess.Has(rt.right)
+		whole := rt.allows(sess)
 		if !whole && (rt.partial == partialDeny || !sess.Has(RightSubCash)) {
 			apiError(w, http.StatusForbidden, "forbidden")
 			return
@@ -449,6 +475,18 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, store.ErrYearOpen):
 		apiError(w, http.StatusConflict, "year_open")
+	case errors.Is(err, store.ErrSamePerson):
+		apiError(w, http.StatusForbidden, "same_person")
+	case errors.Is(err, store.ErrNextYearClosed):
+		apiError(w, http.StatusConflict, "next_year_closed")
+	case errors.Is(err, store.ErrReopeningPending):
+		apiError(w, http.StatusConflict, "reopening_pending")
+	case errors.Is(err, store.ErrClosingChanged):
+		apiError(w, http.StatusConflict, "closing_changed")
+	case errors.Is(err, store.ErrReopeningClosed):
+		apiError(w, http.StatusConflict, "reopening_closed")
+	case errors.Is(err, store.ErrExpired):
+		apiError(w, http.StatusConflict, "expired")
 	case errors.Is(err, store.ErrAudited):
 		apiError(w, http.StatusConflict, "audited")
 	case errors.Is(err, store.ErrDraftOpen):
