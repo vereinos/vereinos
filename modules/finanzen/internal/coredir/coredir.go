@@ -4,10 +4,11 @@
 // of the core over the back channel with HTTP Basic of the module's
 // client. The module needs them to check settings.notify_role, the roles
 // of a sub cash box and the department of a cost centre when they are
-// saved, and to offer the departments by name when a cost centre is
-// edited; for these it asks afresh each time and keeps nothing but IDs:
-// keys and fee types are dropped while decoding, department names live
-// only in the answer to the UI. To find the sub cash boxes of a session
+// saved, and to offer the departments and roles by name when a cost
+// centre or a sub cash box is edited; for these it asks afresh each time
+// and keeps nothing but IDs: keys, fee types and role holders are
+// dropped while decoding, department and role names live only in the
+// answer to the UI. To find the sub cash boxes of a session
 // (RolesOf) it keeps role ID → holders in memory for at most MaxAge and
 // revalidates with If-None-Match; role names are dropped. Nothing is
 // stored or logged.
@@ -231,6 +232,28 @@ func (c *Client) RoleKnown(ctx context.Context, id string) (bool, error) {
 		}
 	}
 	return false, nil
+}
+
+// Role is a role of the club as the UI offers it: ID and name, never its
+// holders.
+type Role struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Roles returns the roles of the club (vos-roles.v1) in the order of the
+// core; the holders are dropped while decoding.
+func (c *Client) Roles(ctx context.Context) ([]Role, error) {
+	var doc struct {
+		Roles *[]Role `json:"roles"`
+	}
+	if err := c.get(ctx, rolesPath, &doc); err != nil {
+		return nil, err
+	}
+	if doc.Roles == nil {
+		return nil, fmt.Errorf("%w: answer does not fit vos-roles", ErrUnavailable)
+	}
+	return *doc.Roles, nil
 }
 
 // Department is a department of the club as the UI offers it: ID and

@@ -4,6 +4,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { useMe } from '@/api/hooks';
 import { Layout } from '@/components/layout';
 import { ErrorView, Loading, NoAccessPage, NotFoundPage, statusOf } from '@/components/states';
+import { NotForSubCash, SubCashNone, SubCashUnavailable } from '@/components/sub-cash';
 import { permissionsOf } from '@/lib/rights';
 import { signIn } from '@/lib/session';
 import { useTitle } from '@/lib/title';
@@ -34,6 +35,7 @@ function SignInBlocked() {
 
 export function App() {
   const me = useMe();
+  const may = permissionsOf(me.data?.rights ?? []);
   let body;
   let nav = false;
   if (me.isPending) body = <Loading />;
@@ -41,7 +43,10 @@ export function App() {
     // api.ts started the redirect already, unless it would loop.
     body = signIn() === 'blocked' ? <SignInBlocked /> : <ErrorView error={me.error} />;
   } else if (me.isError) body = <ErrorView error={me.error} retry={() => void me.refetch()} />;
-  else if (!permissionsOf(me.data.rights).read) body = <NoAccessPage />;
+  else if (!may.access) body = <NoAccessPage />;
+  // Fail closed: without sub_cash the cash boxes are unknown, never all.
+  else if (may.subCash && !me.data.sub_cash) body = <SubCashUnavailable retry={() => void me.refetch()} busy={me.isFetching} />;
+  else if (may.subCash && me.data.sub_cash?.account_ids.length === 0) body = <SubCashNone retry={() => void me.refetch()} busy={me.isFetching} />;
   else {
     nav = true;
     body = (
@@ -49,7 +54,14 @@ export function App() {
         <Route path="/" element={<LedgerPage />} />
         <Route path="/book" element={<BookPage />} />
         <Route path="/count" element={<CountPage />} />
-        <Route path="/overview" element={<OverviewPage />} />
+        <Route
+          path="/overview"
+          element={
+            <NotForSubCash>
+              <OverviewPage />
+            </NotForSubCash>
+          }
+        />
         <Route
           path="/settings"
           element={

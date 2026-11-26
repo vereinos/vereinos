@@ -2,7 +2,7 @@ import { ApiError } from './api';
 
 /**
  * Codes the server answers on the routes the UI uses (booking, reversal,
- * drafts, the list, the restore, the setup, the count; modules/finanzen/README.md),
+ * drafts, the list, the restore, the setup, the count, the sub cash boxes; modules/finanzen/README.md),
  * each with a text of its own under error.code.<code>.
  */
 export const ERROR_CODES = [
@@ -39,6 +39,7 @@ export const ERROR_CODES = [
   'unknown_department',
   'too_many_cost_centers',
   'unknown_role',
+  'too_many_roles',
   'core_unavailable',
   'not_cash',
   'takings_negative',
@@ -51,12 +52,13 @@ export const ERROR_CODES = [
 const BY_CONTEXT: Record<string, readonly string[]> = {
   invalid: ['reverse', 'restore', 'year'],
   not_found: ['entry'],
+  unknown_role: ['subCash'],
 };
 
 /**
  * The i18n key of a failed call: a text of its own for every code the
  * server answers, by status otherwise. context names the form for codes
- * that mean something else there ("reverse", "restore", "year", "entry").
+ * that mean something else there ("reverse", "restore", "year", "entry", "subCash").
  */
 export function errorKey(error: unknown, context?: string): string {
   if (!(error instanceof ApiError)) return 'error.save';

@@ -597,3 +597,73 @@ func TestSubCashLogs(t *testing.T) {
 		t.Error("no line for the failing core")
 	}
 }
+
+// TestRoles: GET /api/roles needs finanzen.einrichten (403 also with
+// finanzen.teilkasse); it hands on exactly id and name of each role of
+// the core, never its holders; a failing core is 503 core_unavailable,
+// and neither the audit log nor the log names a role or holder (AK 1).
+func TestRoles(t *testing.T) {
+	e := newEnv(t, "2026-11-25")
+	e.core.SetRoles("abteilungskasse", "kassenwart")
+	e.core.SetMembers("abteilungskasse", "sub-kai")
+	type role struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	tests := []struct {
+		name   string
+		cookie *http.Cookie
+		status int // of the roles at the core, 0 is normal
+		want   int
+		code   string
+	}{
+		{"no session", nil, 0, http.StatusUnauthorized, "unauthorized"},
+		{"read only", e.signIn("sub-read", RightRead), 0, http.StatusForbidden, "forbidden"},
+		{"sub cash box", e.signIn("sub-kai", RightSubCash), 0, http.StatusForbidden, "forbidden"},
+		{"read and sub cash box", e.signIn("sub-kai2", RightRead, RightBook, RightSubCash), 0, http.StatusForbidden, "forbidden"},
+		{"setup", e.signIn("sub-setup", RightRead, RightSetup), 0, http.StatusOK, ""},
+		{"core fails", e.signIn("sub-setup2", RightRead, RightSetup), http.StatusInternalServerError, http.StatusServiceUnavailable, "core_unavailable"},
+		{"core refuses", e.signIn("sub-setup3", RightRead, RightSetup), http.StatusForbidden, http.StatusServiceUnavailable, "core_unavailable"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e.core.SetRolesStatus(tt.status)
+			defer e.core.SetRolesStatus(0)
+			w := e.do(tt.cookie, "GET", "/api/roles", nil)
+			if tt.want != http.StatusOK {
+				wantError(t, w, tt.want, tt.code)
+				return
+			}
+			mustStatus(t, w, http.StatusOK)
+			if strings.Contains(w.Body.String(), "members") || strings.Contains(w.Body.String(), "sub-kai") {
+				t.Fatalf("holders in the answer: %s", w.Body.String())
+			}
+			var raw map[string][]map[string]any
+			if err := json.Unmarshal(w.Body.Bytes(), &raw); err != nil || len(raw) != 1 {
+				t.Fatalf("%s: %v", w.Body.String(), err)
+			}
+			for _, r := range raw["roles"] {
+				if len(r) != 2 {
+					t.Fatalf("more than id and name: %v", r)
+				}
+			}
+			got := decodeBody[struct{ Roles []role }](t, w).Roles
+			want := []role{{"abteilungskasse", "Rolle abteilungskasse"}, {"kassenwart", "Rolle kassenwart"}}
+			if !slices.Equal(got, want) {
+				t.Fatalf("%v", got)
+			}
+		})
+	}
+	if n := e.query(`SELECT count(*) FROM audit_log`); n != int64(0) {
+		t.Fatalf("listing the roles wrote %v audit lines", n)
+	}
+	logs := e.logs.String()
+	for _, s := range []string{"Rolle ", "abteilungskasse", "sub-kai\""} {
+		if strings.Contains(logs, s) {
+			t.Errorf("log names %q: %s", s, logs)
+		}
+	}
+	if !strings.Contains(logs, `"route":"/api/roles"`) {
+		t.Errorf("no request line: %s", logs)
+	}
+}

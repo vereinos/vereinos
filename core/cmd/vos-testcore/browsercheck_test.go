@@ -565,6 +565,9 @@ func TestBrowsercheckFinanzen(t *testing.T) {
 	if !strings.Contains(core, "-rights finanzen.lesen,finanzen.buchen,finanzen.bestaetigen,finanzen.abschliessen,finanzen.pruefen,finanzen.einrichten -selftest-socket") {
 		t.Errorf("test core not started with the six rights: %q", core)
 	}
+	if !strings.Contains(core, "-group /group -partial-rights finanzen.teilkasse") {
+		t.Errorf("test core not started with Kai's sub cash box: %q", core)
+	}
 	for _, want := range []string{":/run/secrets/data_key:ro", ":/run/secrets/restored_at:ro",
 		"VOS_DATA_KEY_FILE=/run/secrets/data_key", "VOS_RESTORED_AT_FILE=/run/secrets/restored_at"} {
 		if !strings.Contains(module, want) {

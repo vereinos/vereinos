@@ -21,8 +21,8 @@ declare module 'react' {
 /**
  * The shared module menu of VereinOS (sdk/nav.md): a bar at the bottom on
  * phones, a rail on the left from 600 px. As in web/imkerei; every entry
- * needs the right to read, which the app has checked before; an entry
- * with needs also that permission.
+ * needs access, which the app has checked before; an entry with needs
+ * also that permission.
  */
 export function AppNav({ coreURL }: { coreURL: string }) {
   const { t, i18n } = useTranslation();
