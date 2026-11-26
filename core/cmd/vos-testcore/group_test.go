@@ -138,7 +138,9 @@ func TestGroupFixtures(t *testing.T) {
 }
 
 // With the treasury under test, the module keeps its host and takes over
-// the pages of its fixture; there is no second "finanzen".
+// the pages of its fixture; there is no second "finanzen". Below the
+// fixture's ingress path its host serves the test page, everything else
+// stays with the module.
 func TestGroupFixturesWithTheAnchorUnderTest(t *testing.T) {
 	h := groupCore(t, "finanzen", []string{"finanzen.lesen"})
 	a := topbarFrom(t, h, "http://finanzen-test2345.localhost:8399")
@@ -151,6 +153,40 @@ func TestGroupFixturesWithTheAnchorUnderTest(t *testing.T) {
 	}
 	if got := pageURLs(a); len(got) != 3 || !strings.HasPrefix(got[0], "finanzen Kassenbuch list http://finanzen-test2345.localhost:8399/group/") {
 		t.Fatalf("pages = %v", got)
+	}
+
+	for _, tc := range []struct {
+		url, title string // title "": the module answers
+		status     int
+	}{
+		{"http://finanzen-test2345.localhost:8399/group/", "Gruppentest", 200},
+		{"http://finanzen-test2345.localhost:8399/group/bericht", "Kassenbericht", 200},
+		{"http://finanzen-test2345.localhost:8399/group/fehlt", "", 404},
+		{"http://FINANZEN-test2345.localhost:8399/group/bericht", "Kassenbericht", 200},
+		{"http://gruppentest-test2345.localhost:8399/group/notizen", "Notizen", 200},
+		{"http://finanzen-test2345.localhost:8399/", "", 200},
+		{"http://finanzen-test2345.localhost:8399/groupe", "", 200},
+	} {
+		resp := do(t, h, http.MethodGet, tc.url, nil, nil)
+		raw, _ := io.ReadAll(resp.Body)
+		body := string(raw)
+		if resp.StatusCode != tc.status {
+			t.Errorf("%s: %d, want %d", tc.url, resp.StatusCode, tc.status)
+		}
+		page := strings.Contains(body, "Prüfseite der Menügruppe")
+		if tc.title != "" && (!page || !strings.Contains(body, `<h1 id="title">`+tc.title+"</h1>")) {
+			t.Errorf("%s: no test page %q: %.80s", tc.url, tc.title, body)
+		}
+		if tc.status == 200 && tc.title == "" && (page || !strings.Contains(body, "<title>Imkerei</title>")) {
+			t.Errorf("%s: not the module: %.80s", tc.url, body)
+		}
+		if page && !strings.Contains(body, `<link rel="stylesheet" href="/group/nav.css">`) {
+			t.Errorf("%s: style sheet outside /group/", tc.url)
+		}
+	}
+	// The style sheet of the test page comes from below /group/ too.
+	if resp := do(t, h, http.MethodGet, "http://finanzen-test2345.localhost:8399/group/nav.css", nil, nil); resp.StatusCode != 200 || !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/css") {
+		t.Errorf("nav.css on the anchor host: %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
 }
 
