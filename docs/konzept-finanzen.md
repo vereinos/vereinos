@@ -52,7 +52,7 @@ Für den Kassenwart ist das ein Bereich **„Finanzen“**: Kasse, Beiträge, Sp
 | Datenschlüssel, Restore-Markierung | Kern leitet ab, Supervisor legt ab (`data_key: true`) | wie `beitraege` (V3a): `restored_at` für die Restore-Sperre; verschlüsselt werden Kontoauszugsfelder |
 | Benachrichtigungen | Kern, `core.notifications.send` an die Rolle aus den Einstellungen | Hinweis, kein Sicherheitsmerkmal |
 
-**Berechtigungen von `finanzen`** (Zustimmungsdialog, F1a): `core.departments.read`, `core.members.read`, `core.roles.read`, `core.notifications.send`; ab F9 zusätzlich `core.ledger.read`.
+**Berechtigungen von `finanzen`** (Zustimmungsdialog, F1a): `core.departments.read`, `core.members.read`, `core.roles.read`, `core.notifications.send`; ab F8 zusätzlich `core.ledger.read`. F9 meldet nur die Menügruppe an: Ein Recht ohne Code, der es nutzt, widerspräche der Datensparsamkeit, und der Zustimmungsdialog beschriebe eine Funktion, die es noch nicht gibt. Kommen F9 und F8 in dasselbe Release, stimmt die Administration einmal zu.
 
 ### 3.2 Paket und Menügruppe: was der Kern braucht
 
@@ -296,8 +296,8 @@ Jeder Job trägt im Backlog „≤ 12 AK“. Die **Verfahrensdokumentation** `do
 | **K-F2a** | Supervisor: `packages.json` und signierte `vereinos-packages.json`, Pakete in `GET /v1/catalog` | K-F1 |
 | **K-F2b** | Kern: ein Zustimmungsdialog für ein Paket, Aufträge nacheinander, Fortschritt, „Rest erneut versuchen“, Prüfprotokoll mit Paket-Kennung | K-F2a |
 | **K-F2c** | Kern: Karte „Finanzen einrichten“ auf dem Schreibtisch, Benachrichtigungsarten unter „Finanzen“ | K-F2b |
-| **F9** | `finanzen` meldet `provides.group` und `core.ledger.read` an (Mindest-Kernversion im Release-Hinweis) | K-F1, K-F3 |
-| **F8** | Eingangskorb: Quellen mit Stichtag, Cursor/`epoch`, Vorschläge, Revisionen, Konflikte, Doppelbuchungs-Warnung, Abstimmung über IDs in der Prüfseite; Oberfläche | F9, F4b |
+| **F9** | `finanzen` meldet `provides.group` an (Seite „Kassenbuch“, Mindest-Kernversion im Release-Hinweis); `core.ledger.read` erst mit F8 | K-F1 |
+| **F8** | `core.ledger.read` im Manifest von `finanzen`; Eingangskorb: Quellen mit Stichtag, Cursor/`epoch`, Vorschläge, Revisionen, Konflikte, Doppelbuchungs-Warnung, Abstimmung über IDs in der Prüfseite; Oberfläche | F9, F4b |
 | **B9 / S7 / EA7** | Quellen: Feed-Tabelle, `GET /vos/ledger` und `/ids` nach Tabelle 3.3, `provides.ledger`, Rollenvorschläge `kassenpruefer`/`vorstand`, `provides.group` – je ein Job, eine Zustimmung | K-F3, K-F1; EA7 nach EA2; R9 |
 | **X2** | `sdk/voscamt`: CAMT.053 und CSV-Profile, `LineKey`, Golden-Files, Grenzen | – |
 | **B8** | `beitraege`: Zahlungsabgleich mit eigenem Upload über `sdk/voscamt`, Vorschlag und Bestätigung, Zahlung mit `line_key`; Feed-Eintrag je Bankzeile | X2, B9 |
