@@ -16,6 +16,7 @@ import { Field } from '@/components/field';
 import { Message } from '@/components/message';
 import { HelpLink, PageHeader } from '@/components/page';
 import { LOCK_NOTE_ID, useRestoreLocked } from '@/components/restore-banner';
+import { NoOwnCashBox } from '@/components/sub-cash';
 import { ChangeError, Empty, ErrorView, Loading, NoAccessPage } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
 import {
@@ -61,7 +62,7 @@ function focusFirstError(form: HTMLElement | null) {
 export function BookPage() {
   const { t } = useTranslation();
   const may = usePermissions();
-  if (!may.book) return <NoAccessPage text={t(may.scoped ? 'subCash.noOwnBook' : 'noAccess.book')} />;
+  if (!may.book) return may.scoped ? <NoOwnCashBox text={t('subCash.noOwnBook')} /> : <NoAccessPage text={t('noAccess.book')} />;
   return <BookForms />;
 }
 
@@ -114,6 +115,7 @@ function BookForms() {
     } else if (draft.isError) {
       applied.current = draftId;
       setDraftError(draft.error);
+      setForeignTo(false);
       if (draft.error instanceof ApiError && draft.error.code === 'draft_not_found') forget(draftId);
       setForm((f) => f ?? (active[0] ? emptyForm(active[0].id, today) : null));
     }

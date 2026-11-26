@@ -26,8 +26,10 @@ If it says “Your cash boxes cannot be loaded right now”, VereinOS is not ans
 
 ## With “View the cash book” {#mit-lesen}
 
-If besides **Keep assigned cash boxes only** you also have the right **View the cash book** (for example as the treasurer of a department on the board), you see the cash book of the whole club: every account with its entries and closing balance, and the **overview** and the year-end closing to read. Below the title it says “You can book on your own cash boxes only.”
+You may read everything, but book on your own cash boxes only.
 
-Booking, reversing, counting and drafts are there on the cash boxes assigned to you only. Choose your cash box at the top of the cash book; there you find **Book** and **Count the cash**. Every other account says “You do not keep this cash box – you can only read here.” Under **Book** only your cash boxes are offered as account and target; a draft with a foreign target opens with the target empty.
+This applies if besides **Keep assigned cash boxes only** you also have the right **View the cash book** (for example as the treasurer of a department on the board). Then you see the cash book of the whole club: every account with its entries and closing balance, and the **overview** and the year-end closing. You can only read the year-end closing; the treasurer closes the year. Auditing the books needs a right of its own. Below the title it says “You can book on your own cash boxes only.”
 
-You can reverse a **transfer** only if you keep both cash boxes. If the other half is on a cash box you do not keep, the dialog says so; nothing is reversed, and the treasurer helps. If your cash boxes cannot be loaded right now, you keep reading; booking works again after **Try again**.
+Booking, reversing, counting and drafts are there on the cash boxes assigned to you only. Without a choice the cash book opens your first cash box; in the choice at the top your cash boxes are marked “yours”. There you find **Book** and **Count the cash**. Every other account says “You do not keep this cash box – you can only read here.” above the entries; if you keep exactly one cash box, **To my cash box** takes you there. Under **Book** only your cash boxes are offered as account and target; a draft with a foreign target opens with the target empty.
+
+Reversing a **transfer** also reverses its other half – for that you must keep both cash boxes. If the other half is on a cash box you do not keep, the dialog says so; nothing is reversed, and the treasurer helps. If your cash boxes cannot be loaded right now, you keep reading; booking works again after **Try again**.

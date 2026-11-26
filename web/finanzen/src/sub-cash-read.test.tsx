@@ -88,6 +88,9 @@ describe('the cash book with finanzen.lesen and a sub cash box', () => {
       await until(() => page.text().includes('Kein Zugriff'));
       expect(page.text()).toContain(text);
       expect(page.container.querySelector('main form')).toBeNull();
+      const before = server.callsTo('GET', '/api/me').length;
+      await click(button(page.container, 'Erneut versuchen'));
+      await until(() => server.callsTo('GET', '/api/me').length === before + 1);
     }
     expect(server.calls.filter((c) => c.method !== 'GET')).toEqual([]);
     expect(server.callsTo('GET', /\/count\?/)).toEqual([]);
@@ -95,7 +98,7 @@ describe('the cash book with finanzen.lesen and a sub cash box', () => {
 
   it('keeps the overview and the closing to read, the audit closed', async () => {
     const app = await renderApp();
-    await until(() => app.text().includes('Beitrag Verein'));
+    await until(() => app.text().includes('Kuchenverkauf'));
     await menu(app.container, 'Übersicht');
     await until(() => server.callsTo('GET', '/api/years/2026/overview').length > 0);
     expect(app.text()).not.toContain('Kein Zugriff');
@@ -185,6 +188,52 @@ describe('counting with finanzen.lesen and a sub cash box', () => {
     expect(server.counts).toHaveLength(1);
     expect(server.counts[0]!.account_id).toBe('acc-till');
     expect(server.calls.filter((c) => /acc-cash|acc-bank/.test(c.path))).toEqual([]);
+  });
+});
+
+describe('the own cash boxes in the cash book', () => {
+  const chip = (root: HTMLElement, code: string) =>
+    [...root.querySelectorAll<HTMLButtonElement>('[aria-labelledby="ledger-account"] button')].find((b) => b.textContent!.startsWith(code))!;
+
+  it('opens the first own cash box without ?account= and marks the own chips', async () => {
+    const app = await renderApp();
+    await until(() => app.text().includes('Kuchenverkauf'));
+    expect(chip(app.container, 'B1').getAttribute('aria-pressed')).toBe('true');
+    expect(chip(app.container, 'B1').textContent).toBe(`B1 · Barkasse, ${de.subCash.ownMark}`);
+    expect(chip(app.container, 'K1').textContent).toBe('K1 · Girokonto');
+    expect(queryButton(app.container, 'Buchen')).toBeDefined();
+  });
+
+  it('on a foreign account: the note above the entries as status, "Zu meiner Kasse" leads back', async () => {
+    const app = await renderApp({ path: '/?account=acc-bank' });
+    await until(() => app.text().includes('Beitrag Verein'));
+    const note = [...app.container.querySelectorAll('[role="status"]')].find((e) => e.textContent!.includes(de.subCash.readOnly))!;
+    expect(note.querySelector('a[href$="/hilfe/finanzen-teilkasse#mit-lesen"]')).not.toBeNull();
+    expect(note.compareDocumentPosition(app.container.querySelector('#entries-title')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await click(button(app.container, de.subCash.toOwn));
+    await until(() => app.text().includes('Kuchenverkauf'));
+    expect(chip(app.container, 'B1').getAttribute('aria-pressed')).toBe('true');
+    expect(app.text()).not.toContain(de.subCash.readOnly);
+  });
+
+  it('with two own cash boxes: no "Zu meiner Kasse", both marked', async () => {
+    server.addTill();
+    server.subCash = ['acc-cash', 'acc-till'];
+    const app = await renderApp({ path: '/?account=acc-bank' });
+    await until(() => app.text().includes(de.subCash.readOnly));
+    expect(queryButton(app.container, de.subCash.toOwn)).toBeUndefined();
+    expect(chip(app.container, 'T1').textContent).toBe(`T1 · Theke, ${de.subCash.ownMark}`);
+  });
+
+  it.each([
+    ['lesen + buchen + teilkasse', [RIGHT_READ, RIGHT_BOOK, RIGHT_SUB_CASH]],
+    ['teilkasse alone', [RIGHT_SUB_CASH]],
+  ])('%s: no mark at the chips', async (_, rights) => {
+    server.rights = rights;
+    const app = await renderApp({ path: '/?account=acc-cash' });
+    await until(() => app.text().includes('Kuchenverkauf'));
+    expect(chip(app.container, 'B1').textContent).toBe('B1 · Barkasse');
+    expect(queryButton(app.container, de.subCash.toOwn)).toBeUndefined();
   });
 });
 

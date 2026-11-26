@@ -287,7 +287,7 @@
     "done": "Reversed: {{numbers}}",
     "help": "How do I reverse correctly?",
     "dayLastOfYear": "The year {{year}} is over; the reversal is booked on the last day of the year.",
-    "pairScoped": "You can reverse a transfer only if you keep both cash boxes."
+    "pairScoped": "Reversing a transfer also reverses its other half – for that you must keep both cash boxes."
   },
   "restore": {
     "title": "Data restored from a backup",
@@ -854,7 +854,10 @@
     "readOnlyHelp": "Help: what you can read here and where you can book",
     "mixedUnavailable": "Your cash boxes cannot be loaded right now – booking will work again shortly. You can keep reading.",
     "noOwnBook": "You can book only on cash boxes assigned to you. None is assigned to you right now, or your cash boxes cannot be loaded. Ask the treasurer or try again shortly.",
-    "noOwnCount": "You can count only cash boxes assigned to you. None is assigned to you right now, or your cash boxes cannot be loaded. Ask the treasurer or try again shortly."
+    "noOwnCount": "You can count only cash boxes assigned to you. None is assigned to you right now, or your cash boxes cannot be loaded. Ask the treasurer or try again shortly.",
+    "ownMark": "yours",
+    "toOwn": "To my cash box",
+    "retrying": "Loading …"
   },
   "closing": {
     "title": "Year-end closing",

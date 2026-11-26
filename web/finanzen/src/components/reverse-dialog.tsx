@@ -23,8 +23,10 @@ function defaultDay(e: Entry, today: string): string {
  * Reverses an entry with a day (in the year of the original, not before
  * it, not after today) and a reason. Half of a transfer reverses the
  * pair, which the dialog says. The request goes out once. Booking through
- * a sub cash box, the UI does not know the account of the other half: the
- * dialog says both must be own, and 404 says the other half is not.
+ * a sub cash box, the UI does not know the account of the other half (an
+ * entry does not name it, and the cash book keeps only the entries of the
+ * account it shows): the dialog says why both must be own, and 404 says
+ * the other half is not.
  */
 export function ReverseDialog({
   entry,

@@ -16,6 +16,7 @@ import { Field } from '@/components/field';
 import { Message } from '@/components/message';
 import { HelpLink, PageHeader } from '@/components/page';
 import { LOCK_NOTE_ID, useRestoreLocked } from '@/components/restore-banner';
+import { NoOwnCashBox } from '@/components/sub-cash';
 import { ChangeError, Empty, ErrorView, Loading, NoAccessPage } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
 import {
@@ -94,7 +95,7 @@ const diffColour = (diff: number) => (diff > 0 ? 'text-primary' : diff < 0 ? 'te
 export function CountPage() {
   const { t } = useTranslation();
   const may = usePermissions();
-  if (!may.book) return <NoAccessPage text={t(may.scoped ? 'subCash.noOwnCount' : 'noAccess.count')} />;
+  if (!may.book) return may.scoped ? <NoOwnCashBox text={t('subCash.noOwnCount')} /> : <NoAccessPage text={t('noAccess.count')} />;
   return <Counting />;
 }
 

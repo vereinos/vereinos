@@ -1,3 +1,4 @@
+import { Eye, PenLine } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -42,8 +43,9 @@ export function closedMessage(t: TFunction, lang: string, closed: SetupClosed): 
  * balance after each, on an account the session may book on the open
  * drafts of the account and "Stornieren" at every entry that can be
  * reversed. Reading club-wide with a sub cash box, the other accounts
- * say why they are read only. The address holds only the account ID and
- * the year.
+ * say why they are read only, the own ones are marked, and without an
+ * account in the address the first own one is shown. The address holds
+ * only the account ID and the year.
  */
 export function LedgerPage() {
   const { t, i18n } = useTranslation();
@@ -61,7 +63,8 @@ export function LedgerPage() {
   const year = pickYear(yearList, askedYear, today);
   const accounts = useAccounts(year, year !== null);
   const active = (accounts.data?.accounts ?? []).filter((a) => a.active);
-  const account = active.find((a) => a.id === params.get('account')) ?? active[0] ?? null;
+  const firstOwn = may.scoped ? active.find((a) => may.mayBook(a.id)) : undefined;
+  const account = active.find((a) => a.id === params.get('account')) ?? firstOwn ?? active[0] ?? null;
   const entries = useEntries(account?.id ?? null, year);
   // Only for the closing balance: while it loads or fails, the line is
   // missing, nothing else. Closed to a sub cash box: never asked then.
@@ -88,6 +91,9 @@ export function LedgerPage() {
   };
 
   const own = account !== null && may.mayBook(account.id);
+  // Only where some accounts are read only: there the own ones stand out.
+  const markOwn = mixed && !ownUnknown;
+  const ownBoxes = markOwn ? active.filter((a) => may.mayBook(a.id)) : [];
   const header = (
     <PageHeader
       title={t('ledger.title')}
@@ -153,10 +159,10 @@ export function LedgerPage() {
       {header}
       <StatusBanners />
       {ownUnknown && (
-        <Alert role="alert" variant="destructive" className="flex-col">
+        <Alert role="status" className="flex-col">
           <AlertDescription>{t('subCash.mixedUnavailable')}</AlertDescription>
-          <Button variant="outline" onClick={() => void me.refetch()} disabled={me.isFetching}>
-            {t('subCash.retry')}
+          <Button variant="outline" onClick={() => void me.refetch()} disabled={me.isFetching} aria-busy={me.isFetching}>
+            {me.isFetching ? t('subCash.retrying') : t('subCash.retry')}
           </Button>
         </Alert>
       )}
@@ -167,27 +173,33 @@ export function LedgerPage() {
             {t('ledger.account')}
           </span>
           <div className="flex flex-wrap gap-2">
-            {active.map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                aria-pressed={a.id === account.id}
-                onClick={() => choose(a.id, year)}
-                className={cn(
-                  'text-label-large border-outline inline-flex min-h-12 items-center rounded-small border px-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring',
-                  a.id === account.id ? 'bg-secondary-container text-on-secondary-container border-transparent' : 'text-on-surface-variant',
-                )}
-              >
-                {t('ledger.accountChip', { code: a.code, name: a.name })}
-              </button>
-            ))}
+            {active.map((a) => {
+              const mark = markOwn && may.mayBook(a.id);
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  aria-pressed={a.id === account.id}
+                  onClick={() => choose(a.id, year)}
+                  className={cn(
+                    'text-label-large border-outline inline-flex min-h-12 items-center rounded-small border px-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                    a.id === account.id ? 'bg-secondary-container text-on-secondary-container border-transparent' : 'text-on-surface-variant',
+                  )}
+                >
+                  {t('ledger.accountChip', { code: a.code, name: a.name })}
+                  {mark && (
+                    <>
+                      <span className="sr-only">, </span>
+                      <span className="text-label-medium ms-2 inline-flex items-center gap-1">
+                        <PenLine aria-hidden="true" className="size-4" />
+                        {t('subCash.ownMark')}
+                      </span>
+                    </>
+                  )}
+                </button>
+              );
+            })}
           </div>
-          {may.scoped && !own && !ownUnknown && (
-            <p className="text-body-medium text-on-surface-variant flex items-center gap-1">
-              <span className="min-w-0">{t('subCash.readOnly')}</span>
-              <HelpLink href="/hilfe/finanzen-teilkasse#mit-lesen" label={t('subCash.readOnlyHelp')} iconOnly className="shrink-0" />
-            </p>
-          )}
         </div>
         <div className="flex flex-col gap-1.5">
           <label htmlFor="ledger-year" className="text-label-large">
@@ -212,6 +224,26 @@ export function LedgerPage() {
           </p>
         )}
       </div>
+      {may.scoped && !ownUnknown && (
+        <div role="status">
+          {!own && (
+            <Alert className="flex-col">
+              <div className="flex items-start gap-3">
+                <Eye aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+                <p className="text-body-medium">
+                  <span>{t('subCash.readOnly')}</span>
+                  <HelpLink href="/hilfe/finanzen-teilkasse#mit-lesen" label={t('subCash.readOnlyHelp')} iconOnly className="-my-3 align-middle" />
+                </p>
+              </div>
+              {ownBoxes.length === 1 && (
+                <Button variant="outline" className="self-start" onClick={() => choose(ownBoxes[0]!.id, year)}>
+                  {t('subCash.toOwn')}
+                </Button>
+              )}
+            </Alert>
+          )}
+        </div>
+      )}
       {own && <DraftList drafts={accountDrafts} onMessage={setMessage} lockId={locked ? LOCK_NOTE_ID : undefined} />}
       <section aria-labelledby="entries-title" className="flex flex-col gap-3">
         <h2 id="entries-title" className="text-title-large">

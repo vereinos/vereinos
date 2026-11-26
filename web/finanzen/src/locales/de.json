@@ -287,7 +287,7 @@
     "done": "Storniert: {{numbers}}",
     "help": "Wie storniere ich richtig?",
     "dayLastOfYear": "Das Jahr {{year}} ist vorbei; das Storno wird auf den letzten Tag des Jahres gebucht.",
-    "pairScoped": "Eine Umbuchung kannst du nur stornieren, wenn du beide Kassen führst."
+    "pairScoped": "Bei einer Umbuchung wird auch die Gegenbuchung storniert – dafür musst du beide Kassen führen."
   },
   "restore": {
     "title": "Daten aus einer Sicherung zurückgespielt",
@@ -854,7 +854,10 @@
     "readOnlyHelp": "Hilfe: Was du hier lesen und wo du buchen kannst",
     "mixedUnavailable": "Deine Kassen lassen sich gerade nicht laden – Buchen geht gleich wieder. Lesen kannst du weiter.",
     "noOwnBook": "Buchen geht nur auf Kassen, die dir zugeordnet sind. Gerade ist dir keine zugeordnet, oder deine Kassen lassen sich nicht laden. Frag den Kassenwart oder versuch es gleich noch einmal.",
-    "noOwnCount": "Zählen geht nur bei Kassen, die dir zugeordnet sind. Gerade ist dir keine zugeordnet, oder deine Kassen lassen sich nicht laden. Frag den Kassenwart oder versuch es gleich noch einmal."
+    "noOwnCount": "Zählen geht nur bei Kassen, die dir zugeordnet sind. Gerade ist dir keine zugeordnet, oder deine Kassen lassen sich nicht laden. Frag den Kassenwart oder versuch es gleich noch einmal.",
+    "ownMark": "deine",
+    "toOwn": "Zu meiner Kasse",
+    "retrying": "Wird geladen …"
   },
   "closing": {
     "title": "Jahresabschluss",

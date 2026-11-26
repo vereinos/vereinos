@@ -9,6 +9,8 @@ import { accountLabel, BANK, bookIt, expectHelp, input, kind, menu, openMenuEntr
 // as in teilkasse.spec.ts.
 const PERSON_COOKIE = 'vos_testcore_person';
 
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 function coreHost(info: TestInfo): string {
   return new URL(String(info.project.use.baseURL)).hostname.split('.').slice(1).join('.');
 }
@@ -48,7 +50,9 @@ async function assignBox(page: Page, vos: Vos, box: { code: string; name: string
 // "Buchen", with the note that she does not keep it; on her cash box
 // L<slot> (not S<slot>: the flow teilkasse creates that one at the same
 // time, and two creations of one code clash) she books an income, and the target of a transfer never offers
-// K1; the overview stays open to her.
+// K1; the overview stays open to her. Without an account in the address
+// the cash book opens one of her cash boxes (up to four L<n>: the
+// projects share the role), each chip of hers marked "deine".
 test('Teilkasse mit Kassenbuch ansehen', async ({ page, context, vos }, info) => {
   test.setTimeout(180_000);
   const n = slot(info);
@@ -61,16 +65,22 @@ test('Teilkasse mit Kassenbuch ansehen', async ({ page, context, vos }, info) =>
   await expect(page.getByText(t('subCash.mixedNote'), { exact: true })).toBeVisible();
   await expectHelp(page.locator('header'), 'mit-lesen', t('help.link'), 'finanzen-teilkasse');
   await expect(menu(page).getByRole('link', { name: t('nav.overview'), exact: true })).toBeVisible();
+  const ownChip = page.getByRole('button', { name: new RegExp(`^${escapeRegExp(accountLabel(box))}\\s*,\\s*${t('subCash.ownMark')}$`) });
+  await expect(ownChip).toContainText(t('subCash.ownMark'));
+  await expect(page.locator('[aria-pressed="true"]')).toContainText(t('subCash.ownMark'));
+  await expect(page.getByText(t('subCash.readOnly'), { exact: true })).toHaveCount(0);
+  await expect(page.locator('main').getByRole('link', { name: t('ledger.book'), exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: accountLabel(BANK), exact: true }).click();
   await expect(page.getByRole('button', { name: accountLabel(BANK), exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: accountLabel(BANK), exact: true })).not.toContainText(t('subCash.ownMark'));
   await expect(page.getByText(t('subCash.readOnly'), { exact: true })).toBeVisible();
   await expectHelp(page.locator('main'), 'mit-lesen', t('subCash.readOnlyHelp'), 'finanzen-teilkasse');
   await expect(page.locator('main').getByRole('link', { name: t('ledger.book'), exact: true })).toHaveCount(0);
   await expect(page.locator('main').getByRole('button', { name: /stornieren$/ })).toHaveCount(0);
   await vos.check('Lea: K1 nur lesen');
 
-  await page.getByRole('button', { name: accountLabel(box), exact: true }).click();
+  await ownChip.click();
   await expect(page.getByText(t('subCash.readOnly'), { exact: true })).toHaveCount(0);
   await page.locator('main').getByRole('link', { name: t('ledger.book'), exact: true }).click();
   await expect(input(page, 'form.account')).toHaveValue(/.+/);
