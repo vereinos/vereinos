@@ -1,6 +1,7 @@
-import { Plus } from 'lucide-react';
+import { ArrowLeft, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link, useSearchParams } from 'react-router';
 import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
 import { useCategories, useCostCenters, useDepartments, useSettings } from '@/api/hooks';
@@ -21,11 +22,13 @@ type Open = { kind: 'category'; category?: Category } | { kind: 'costCenter'; co
 /**
  * Kategorien und Kostenstellen (/categories, finanzen.einrichten): the
  * template, the categories by direction (deactivated ones on request)
- * and the cost centres; creating and changing in dialogs.
+ * and the cost centres; creating and changing in dialogs. Coming from
+ * the setup wizard (?from=setup) a link leads back to its step 3.
  */
 export function CategoriesPage() {
   const { t } = useTranslation();
   const settings = useSettings();
+  const [params] = useSearchParams();
   const [open, setOpen] = useState<Open>(null);
   const [message, setMessage] = useState<string | null>(null);
   const focus = useReturnFocus();
@@ -45,7 +48,20 @@ export function CategoriesPage() {
   };
   return (
     <>
-      <PageHeader title={t('categories.title')} help="/hilfe/finanzen-einrichten#kategorien" />
+      <PageHeader
+        title={t('categories.title')}
+        help="/hilfe/finanzen-einrichten#kategorien"
+        actions={
+          params.get('from') === 'setup' && (
+            <Button asChild variant="outline">
+              <Link to="/setup?step=3">
+                <ArrowLeft aria-hidden="true" />
+                {t('categories.backToWizard')}
+              </Link>
+            </Button>
+          )
+        }
+      />
       <StatusBanners />
       <Message text={message} />
       {settings.isPending ? (
@@ -145,7 +161,7 @@ export function CostCenters({ onOpen, heading = true }: { onOpen: (c: CostCenter
           </h2>
         )}
         <div className="flex flex-wrap items-center gap-2">
-          <HelpLink href="/hilfe/finanzen-einrichten#kostenstellen" />
+          <HelpLink href="/hilfe/finanzen-einrichten#kostenstellen" className={heading ? undefined : '-ms-3'} />
           <Button onClick={(e) => onOpen(undefined, e.currentTarget)}>
             <Plus aria-hidden="true" />
             {t('costCenters.create')}

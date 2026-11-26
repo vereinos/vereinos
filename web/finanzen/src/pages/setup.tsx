@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Check, CircleDashed, Plus } from 'lucide-react';
+import { Check, ChevronDown, CircleDashed, Plus } from 'lucide-react';
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router';
@@ -18,7 +18,7 @@ import { TemplatePicker } from '@/components/template-picker';
 import { YearCard } from '@/components/year-card';
 import { api } from '@/lib/api';
 import { useReturnFocus } from '@/lib/return-focus';
-import { SETUP_PARTS, SETUP_STEPS, type SetupClosed, type SetupClosing, type SetupStep, stepOf } from '@/lib/setup';
+import { SETUP_PARTS, SETUP_STEPS, type SetupClosed, type SetupClosing, type SetupStep, firstOpenStep, stepOf } from '@/lib/setup';
 import { useTitle } from '@/lib/title';
 import { CostCenters } from '@/pages/categories';
 import type { CostCenter, Settings, SetupInfo } from '@/types';
@@ -45,6 +45,8 @@ export function SetupPage() {
 /**
  * The wizard in five steps (fiscal year, accounts with their opening
  * balances, categories, settings, summary); the step stands in ?step=n.
+ * Without it the wizard resumes at the first open step, or at the
+ * summary with every step done; it keeps that start while steps get done.
  * The steps save through their own controls and dialogs, the settings
  * with "Weiter". "Später", "Jetzt nicht" and "Fertig" set the state of
  * the wizard and lead to the cash book.
@@ -54,7 +56,9 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
-  const step = stepOf(params.get('step'));
+  const param = params.get('step');
+  const [start] = useState(() => firstOpenStep(setup.steps));
+  const step = param === null ? start : stepOf(param);
   const name = SETUP_STEPS[step - 1]!;
   const [closing, setClosing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -123,16 +127,16 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
       onLater={() => void close('later')}
       onNotNow={() => void close('dismissed')}
     >
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col items-start gap-1" data-setup-intro="">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-col items-start" data-setup-intro="">
           <p className="text-body-large">{t(`setup.${name}.intro`)}</p>
-          <HelpLink href={HELP[name]} className="-ms-3" />
+          <HelpLink href={HELP[name]} className="-ms-3 -mb-2" />
         </div>
         <Message text={message} />
         {name === 'fiscal_year' && (
           <>
             <Done done={setup.steps.fiscal_year} text={t(setup.steps.fiscal_year ? 'setup.fiscal_year.done' : 'setup.fiscal_year.missing', { year: setup.year })} />
-            <YearCard onDone={changed} />
+            <YearCard wizard onDone={changed} />
           </>
         )}
         {name === 'accounts' && <AccountsStep setup={setup} onDone={changed} onGo={go} />}
@@ -242,11 +246,12 @@ function CategoriesStep({ settings, onDone }: { settings: Settings; onDone: (mes
         <Done done={active > 0} text={t('setup.categories.count', { count: active })} />
       )}
       <Button asChild variant="outline" className="self-start">
-        <Link to="/categories">{t('setup.categories.toList')}</Link>
+        <Link to="/categories?from=setup">{t('setup.categories.toList')}</Link>
       </Button>
-      <details className="border-outline-variant rounded-medium border">
-        <summary className="text-title-medium flex min-h-12 cursor-pointer items-center px-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring">
-          {t('setup.categories.costCenters')}
+      <details className="group border-outline-variant rounded-medium border">
+        <summary className="text-title-medium flex min-h-12 cursor-pointer items-center justify-between gap-2 px-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          <span>{t('setup.categories.costCenters')}</span>
+          <ChevronDown aria-hidden="true" className="text-on-surface-variant size-5 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
         </summary>
         <div className="flex flex-col gap-3 px-4 pb-4">
           <CostCenters
@@ -301,6 +306,7 @@ function SummaryStep({ setup, busy, onGo }: { setup: SetupInfo; busy: boolean; o
           </li>
         ))}
       </ul>
+      <p className="text-body-medium text-on-surface-variant">{t('setup.summary.later')}</p>
     </>
   );
 }

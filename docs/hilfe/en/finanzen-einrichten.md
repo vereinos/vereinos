@@ -4,7 +4,7 @@ Under **Set up** in the menu of the [club treasury](/hilfe/finanzen) you prepare
 
 ## Wizard {#assistent}
 
-The **setup wizard** takes you through everything in five steps: fiscal year, accounts with their opening balance, categories (cost centres are optional), settings and a summary of what is still missing. You reach it under **Set up** with “Setup wizard”, in the empty cash book with “Set up the treasury” and through the card in VereinOS. “Later” keeps your progress, “Not now” hides the card, “Finish” completes it – even if a step is still missing. If an account already has entries in the year, it says “booked, opening balance stays”.
+The **setup wizard** takes you through everything in five steps: fiscal year, accounts with their opening balance, categories (cost centres are optional), settings and a summary of what is still missing. You reach it under **Set up** with “Setup wizard”, in the empty cash book with “Set up the treasury” and through the card in VereinOS. It starts at the first step still missing, or at the summary once everything is done. “Later” keeps your progress, “Not now” hides the card, “Finish” completes it – even if a step is still missing. If an account already has entries in the year, it says “booked, opening balance stays”.
 
 ## Fiscal year {#geschaeftsjahr}
 

@@ -388,10 +388,12 @@
     "reactivateTitle": "Konto {{code}} wieder aktivieren?",
     "reactivateText": "Auf dem Konto lässt sich danach wieder buchen.",
     "overdrawn": "{{amount}} (überzogen)",
-    "openingLocked": "gebucht, Anfangsbestand bleibt"
+    "openingLocked": "gebucht, Anfangsbestand bleibt",
+    "openingLockedLabel": "{{code}} ist {{year}} schon gebucht, der Anfangsbestand bleibt."
   },
   "categories": {
     "title": "Kategorien und Kostenstellen",
+    "backToWizard": "Zurück zum Assistenten",
     "create": "Kategorie anlegen",
     "editLabel": "Kategorie {{name}} ändern",
     "template": {
@@ -514,13 +516,13 @@
     "finish": "Fertig",
     "fiscal_year": {
       "title": "Geschäftsjahr",
-      "intro": "Gebucht wird nur in einem eröffneten Geschäftsjahr. Eröffne das Jahr, ab dem die Kasse hier geführt wird – meist das laufende.",
+      "intro": "Gebucht wird nur in einem eröffneten Geschäftsjahr; ein Geschäftsjahr ist ein Kalenderjahr. Eröffne das Jahr, ab dem die Kasse hier geführt wird – meist das laufende.",
       "done": "Das Geschäftsjahr {{year}} ist eröffnet.",
       "missing": "Noch ist kein Geschäftsjahr eröffnet."
     },
     "accounts": {
       "title": "Konten und Anfangsbestände",
-      "intro": "Leg jedes Konto des Vereins an, z. B. das Girokonto und die Barkasse, und trag bei jedem den Bestand am 1. Januar ein. Ist er 0, trag 0 ein.",
+      "intro": "Leg jedes Konto des Vereins an, z. B. das Girokonto und die Barkasse, und trag bei jedem den Anfangsbestand ein: den Stand am 1. Januar des Geschäftsjahrs, laut Kontoauszug bzw. Zählung vom 31. Dezember. Daraus rechnet die Kasse die Bestände und prüft, dass die Barkasse nie ins Minus geht. Das gilt auch, wenn du mitten im Jahr mit VereinOS beginnst; was seitdem geschah, buchst du nach. Ist der Bestand 0, trag 0 ein.",
       "done": "Jedes aktive Konto hat einen Anfangsbestand für {{year}}.",
       "missing": "Noch fehlt ein Konto oder bei einem Konto der Anfangsbestand für {{year}}.",
       "noYear": "Noch kein Geschäftsjahr",
@@ -529,7 +531,7 @@
     },
     "categories": {
       "title": "Kategorien",
-      "intro": "Kategorien sind die Arten von Einnahmen und Ausgaben. Eine Vorlage legt die üblichen für deinen Verein an; ändern kannst du sie später.",
+      "intro": "Kategorien sind die Arten von Einnahmen und Ausgaben. Jede gehört zu einem Bereich, z. B. dem ideellen Bereich oder dem wirtschaftlichen Geschäftsbetrieb; das ist für die Steuer wichtig. Eine Vorlage legt die üblichen Kategorien für deinen Verein an und setzt den Bereich gleich mit; ändern kannst du alles später.",
       "count_one": "{{count}} Kategorie ist aktiv.",
       "count_other": "{{count}} Kategorien sind aktiv.",
       "toList": "Kategorien einzeln ansehen und ändern",
@@ -557,10 +559,11 @@
         "settings": "noch nicht gespeichert"
       },
       "go": "Zum Schritt",
-      "goLabel": "Zum Schritt {{step}}"
+      "goLabel": "Zum Schritt {{step}}",
+      "later": "Alles lässt sich auch danach unter „Einrichten“ einzeln ändern."
     },
     "closed": {
-      "later": "Die Einrichtung ist gemerkt. Du kannst jederzeit unter „Einrichten“ weitermachen.",
+      "later": "Gespeichert: Du kannst jederzeit unter „Einrichten“ weitermachen.",
       "dismissed": "Die Einrichtung ist ausgeblendet. Du findest den Assistenten weiter unter „Einrichten“.",
       "done": "Die Einrichtung ist abgeschlossen. Ändern kannst du alles jederzeit unter „Einrichten“.",
       "doneMissing": "Die Einrichtung ist als fertig gemerkt. Es fehlt noch: {{missing}}. Weitermachen kannst du jederzeit unter „Einrichten“.",

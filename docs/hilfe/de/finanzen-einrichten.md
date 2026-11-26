@@ -4,7 +4,7 @@ Unter **Einrichten** im Menü der [Vereinskasse](/hilfe/finanzen) bereitest du d
 
 ## Assistent {#assistent}
 
-Der **Einrichtungs-Assistent** führt in fünf Schritten durch alles: Geschäftsjahr, Konten mit Anfangsbestand, Kategorien (Kostenstellen sind freiwillig), Einstellungen und eine Zusammenfassung, die zeigt, was noch fehlt. Du erreichst ihn unter **Einrichten** mit „Einrichtungs-Assistent“, im leeren Kassenbuch mit „Kasse einrichten“ und über die Karte in VereinOS. „Später“ merkt dir den Stand, „Jetzt nicht“ blendet die Karte aus, „Fertig“ schließt ab – auch wenn noch ein Schritt fehlt. Ist ein Konto im Jahr schon gebucht, steht dort „gebucht, Anfangsbestand bleibt“.
+Der **Einrichtungs-Assistent** führt in fünf Schritten durch alles: Geschäftsjahr, Konten mit Anfangsbestand, Kategorien (Kostenstellen sind freiwillig), Einstellungen und eine Zusammenfassung, die zeigt, was noch fehlt. Du erreichst ihn unter **Einrichten** mit „Einrichtungs-Assistent“, im leeren Kassenbuch mit „Kasse einrichten“ und über die Karte in VereinOS. Er beginnt beim ersten Schritt, der noch fehlt, und ist alles erledigt bei der Zusammenfassung. „Später“ merkt dir den Stand, „Jetzt nicht“ blendet die Karte aus, „Fertig“ schließt ab – auch wenn noch ein Schritt fehlt. Ist ein Konto im Jahr schon gebucht, steht dort „gebucht, Anfangsbestand bleibt“.
 
 ## Geschäftsjahr {#geschaeftsjahr}
 

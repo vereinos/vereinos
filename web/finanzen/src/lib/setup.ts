@@ -82,3 +82,8 @@ export function stepOf(param: string | null): number {
   const n = Number(param);
   return Number.isInteger(n) && n >= 1 && n <= SETUP_STEPS.length ? n : 1;
 }
+
+/** Where the wizard starts without ?step: at the first open step, with every step done at the summary. */
+export function firstOpenStep(steps: Record<SetupPart, boolean>): number {
+  return SETUP_PARTS.find(([key]) => !steps[key])?.[1] ?? SETUP_STEPS.length;
+}

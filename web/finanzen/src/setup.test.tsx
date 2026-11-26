@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stepOf } from './lib/setup';
+import { firstOpenStep, stepOf } from './lib/setup';
 import { errorOf } from './test/book';
 import { FakeServer } from './test/fake-server';
 import { button, click, field, openDialog, plain, queryButton, renderApp, submit, type, until } from './test/helpers';
@@ -52,6 +52,47 @@ describe('setup wizard', () => {
     expect([null, '0', '6', 'x', '2.5', '3'].map(stepOf)).toEqual([1, 1, 1, 1, 1, 3]);
   });
 
+  it('without ?step starts at the first open step, with every step done at the summary', () => {
+    const all = { fiscal_year: true, accounts: true, categories: true, settings: true };
+    expect(firstOpenStep({ ...all, fiscal_year: false, accounts: false })).toBe(1);
+    expect(firstOpenStep({ ...all, accounts: false })).toBe(2);
+    expect(firstOpenStep({ ...all, categories: false, settings: false })).toBe(3);
+    expect(firstOpenStep({ ...all, settings: false })).toBe(4);
+    expect(firstOpenStep(all)).toBe(5);
+  });
+
+  const allDone = () => {
+    const server = setupServer();
+    server.settings.updated_at = '2026-11-25T10:00:00Z';
+  };
+  it.each([
+    ['a new treasury', emptyServer, 1],
+    ['year, accounts and categories done', setupServer, 4],
+    ['every step done', allDone, 5],
+  ] as const)('/setup resumes for %s at step %i', async (_, prepare, step) => {
+    prepare();
+    const app = await renderApp({ path: '/setup' });
+    await until(() => h1(app.container).textContent === TITLES[step - 1]);
+    expect(app.text()).toContain(`Schritt ${step} von 5`);
+  });
+
+  it('an explicit ?step stays, even with every step done', async () => {
+    const server = setupServer();
+    server.settings.updated_at = '2026-11-25T10:00:00Z';
+    const app = await open(1);
+    expect(app.path()).toBe('/setup?step=1');
+  });
+
+  it('without ?step the start stays while a step gets done', async () => {
+    emptyServer();
+    const app = await renderApp({ path: '/setup' });
+    await until(() => h1(app.container)?.textContent === TITLES[0]);
+    await click(button(app.container, 'Geschäftsjahr eröffnen'));
+    await click(button(openDialog(), 'Jahr 2026 eröffnen'));
+    await until(() => app.text().includes('Das Geschäftsjahr 2026 ist eröffnet.'));
+    expect(h1(app.container).textContent).toBe(TITLES[0]);
+  });
+
   it('"Weiter" and "Zurück" put the step into the address and the focus on the heading', async () => {
     setupServer();
     const app = await open(1);
@@ -66,7 +107,7 @@ describe('setup wizard', () => {
   });
 
   it.each([
-    ['Später', 'later', 'Die Einrichtung ist gemerkt.'],
+    ['Später', 'later', 'Gespeichert: Du kannst jederzeit unter „Einrichten“ weitermachen.'],
     ['Jetzt nicht', 'dismissed', 'Die Einrichtung ist ausgeblendet.'],
     ['Fertig', 'done', 'Die Einrichtung ist als fertig gemerkt. Es fehlt noch: die Einstellungen.'],
   ])('"%s" sends %s and goes to the cash book with a message', async (label, state, message) => {
@@ -94,7 +135,7 @@ describe('setup wizard', () => {
     const app = await open(1);
     await click(button(app.container, 'Später'));
     await until(() => app.path() === '/');
-    await until(() => status(app.container).includes('Die Einrichtung ist gemerkt.'));
+    await until(() => status(app.container).includes('Gespeichert: Du kannst jederzeit unter „Einrichten“ weitermachen.'));
     expect(app.text()).toContain('Die Kasse ist noch nicht eingerichtet');
   });
 
@@ -147,6 +188,9 @@ describe('setup wizard steps', () => {
     await until(() => app.text().includes('Das Geschäftsjahr 2026 ist eröffnet.'));
     expect(server.callsTo('POST', '/api/years').map((c) => c.body)).toEqual([{ year: 2026 }]);
     expect(status(app.container)).toContain('Geschäftsjahr 2026 eröffnet.');
+    // The intro and help of the step stand above: no second visible heading, no next year to open.
+    expect(app.container.querySelector('#years-title')!.className).toBe('sr-only');
+    expect(queryButton(app.container, 'Jahr 2027 eröffnen')).toBeUndefined();
   });
 
   it('step 2 without an open year points back to step 1', async () => {
@@ -193,6 +237,8 @@ describe('setup wizard steps', () => {
     server.addEntry({ account_id: 'acc-bank', text: 'Beitrag' });
     const app = await open(2);
     await until(() => app.text().includes('gebucht, Anfangsbestand bleibt'));
+    // For a screen reader the note names the account.
+    expect([...app.container.querySelectorAll('.sr-only')].map((e) => e.textContent)).toContain('K1 ist 2026 schon gebucht, der Anfangsbestand bleibt.');
     expect(queryButton(app.container, 'Anfangsbestand von K1 für 2026 setzen')).toBeUndefined();
     expect(app.text()).toContain('Jedes aktive Konto hat einen Anfangsbestand für 2026.');
   });
@@ -205,10 +251,14 @@ describe('setup wizard steps', () => {
     await submit(app.container, 'Vorlage anwenden');
     await until(() => app.text().includes('3 Kategorien sind aktiv.'));
     expect(server.callsTo('POST', '/api/categories/template').map((c) => c.body)).toEqual([{ template: 'SPORT' }]);
-    expect(button(app.container, 'Kategorien einzeln ansehen und ändern').getAttribute('href')).toBe('/categories');
+    expect(button(app.container, 'Kategorien einzeln ansehen und ändern').getAttribute('href')).toBe('/categories?from=setup');
+    expect(app.text()).toContain('Jede gehört zu einem Bereich');
     const details = app.container.querySelector('details')!;
     expect(details.open).toBe(false);
-    expect(details.querySelector('summary')!.textContent).toBe('Kostenstellen (optional)');
+    const summary = details.querySelector('summary')!;
+    expect(summary.textContent).toBe('Kostenstellen (optional)');
+    // Folded or not shows by a chevron (turned when open), not only by the text.
+    expect(summary.querySelector('svg[aria-hidden="true"]')!.getAttribute('class')).toContain('group-open:rotate-180');
     await click(details.querySelector('summary'));
     expect(details.open).toBe(true);
     await until(() => details.textContent!.includes('Sommerfest'));
@@ -242,6 +292,7 @@ describe('setup wizard steps', () => {
     emptyServer();
     const app = await open(5);
     await until(() => app.text().includes('Ein paar Schritte fehlen noch.'));
+    expect(app.text()).toContain('Alles lässt sich auch danach unter „Einrichten“ einzeln ändern.');
     for (const text of ['noch kein Geschäftsjahr eröffnet', 'ein Konto oder ein Anfangsbestand fehlt noch', 'noch keine Kategorie', 'noch nicht gespeichert']) {
       expect(app.text()).toContain(text);
     }

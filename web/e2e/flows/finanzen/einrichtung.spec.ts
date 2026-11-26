@@ -131,6 +131,10 @@ test('Einrichtung', async ({ page, vos }, info) => {
   // The setup wizard, every step.
   await openMenuEntry(page, 'nav.setup');
   await page.getByRole('link', { name: t('settings.wizard'), exact: true }).click();
+  // Without ?step the wizard resumes at the first open step (here mostly the summary); then step by step from 1.
+  await expect(page).toHaveURL(/\/setup$/);
+  await expect(page.locator('[data-setup-wizard]')).toBeVisible();
+  await page.goto('/setup?step=1');
   await atStep(page, 1, 'fiscal_year', false);
   const intro = page.locator('[data-setup-intro]');
   await expect(menu(page).getByRole('link', { name: t('nav.setup'), exact: true })).toHaveAttribute('aria-current', 'page');
@@ -152,7 +156,7 @@ test('Einrichtung', async ({ page, vos }, info) => {
 
   await nextStep(page, 3, 'categories');
   await expectHelp(intro, 'kategorien', t('help.link'), SETUP_HELP);
-  await expect(page.getByRole('link', { name: t('setup.categories.toList'), exact: true })).toHaveAttribute('href', '/categories');
+  await expect(page.getByRole('link', { name: t('setup.categories.toList'), exact: true })).toHaveAttribute('href', '/categories?from=setup');
   await page.getByText(t('setup.categories.costCenters'), { exact: true }).click();
   await expect(page.getByText(costCenter, { exact: true })).toBeVisible();
   await vos.check('Assistent, Kategorien mit Kostenstellen');

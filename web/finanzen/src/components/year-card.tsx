@@ -17,8 +17,11 @@ import { focusFirstError } from './yes-no';
  * The fiscal years: the list, and opening the first (a year from 2000 to
  * this one) or the next (only up to next year), after a question, since
  * a year is never deleted. onDone gets the message of a year opened.
+ * In the setup wizard (wizard) its intro and help stand above: the
+ * heading is for screen readers only, and the next year is offered only
+ * while no year is open.
  */
-export function YearCard({ onDone }: { onDone: (message: string) => void }) {
+export function YearCard({ onDone, wizard = false }: { onDone: (message: string) => void; wizard?: boolean }) {
   const { t, i18n } = useTranslation();
   const today = useMe().data?.today ?? '';
   const current = today ? yearOf(today) : new Date().getFullYear();
@@ -66,15 +69,24 @@ export function YearCard({ onDone }: { onDone: (message: string) => void }) {
   const list = years.data ?? [];
   const last = list.length > 0 ? Math.max(...list.map((y) => y.year)) : null;
   const next = last === null ? null : last + 1;
+  const offerNext = !wizard || !list.some((y) => y.state === 'OPEN');
   return (
     <section aria-labelledby="years-title" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="years-title" ref={heading} tabIndex={-1} className="text-title-large outline-none">
+      {wizard ? (
+        <h2 id="years-title" ref={heading} tabIndex={-1} className="sr-only">
           {t('settings.years.title')}
         </h2>
-        <HelpLink href="/hilfe/finanzen-einrichten#geschaeftsjahr" />
-      </div>
-      <p className="text-body-medium text-on-surface-variant">{t('settings.years.text')}</p>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="years-title" ref={heading} tabIndex={-1} className="text-title-large outline-none">
+              {t('settings.years.title')}
+            </h2>
+            <HelpLink href="/hilfe/finanzen-einrichten#geschaeftsjahr" />
+          </div>
+          <p className="text-body-medium text-on-surface-variant">{t('settings.years.text')}</p>
+        </>
+      )}
       {years.isPending ? (
         <Loading />
       ) : years.isError ? (
@@ -101,7 +113,7 @@ export function YearCard({ onDone }: { onDone: (message: string) => void }) {
                   </li>
                 ))}
               </ul>
-              {next !== null && next <= current + 1 ? (
+              {!offerNext ? null : next !== null && next <= current + 1 ? (
                 <Button variant="outline" className="self-start" onClick={(e) => ask(next, e.currentTarget)}>
                   {t('settings.years.openNext', { year: next })}
                 </Button>

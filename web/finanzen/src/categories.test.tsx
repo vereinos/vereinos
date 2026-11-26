@@ -20,6 +20,17 @@ async function openCategories(language: 'de' | 'en' = 'de') {
 
 const ccPosts = (s: FakeServer) => s.callsTo('POST', '/api/cost-centers');
 
+describe('coming from the setup wizard', () => {
+  it('?from=setup leads back to step 3 of the wizard, otherwise no such link', async () => {
+    server();
+    let app = await openCategories();
+    expect(queryButton(app.container, 'Zurück zum Assistenten')).toBeUndefined();
+    app = await renderApp({ path: '/categories?from=setup' });
+    await until(() => app.text().includes('Sommerfest'));
+    expect(button(app.container, 'Zurück zum Assistenten').getAttribute('href')).toBe('/setup?step=3');
+  });
+});
+
 describe('template', () => {
   it('without one: the four, then "<n> angelegt" and "Weitere Vorlage ergänzen"', async () => {
     const s = server();

@@ -50,7 +50,10 @@ export function AccountList({
       </Button>
       {year !== null &&
         (a.opening_locked ? (
-          <span className="text-body-medium text-on-surface-variant">{t('accounts.openingLocked')}</span>
+          <span className="text-body-medium text-on-surface-variant">
+            <span aria-hidden="true">{t('accounts.openingLocked')}</span>
+            <span className="sr-only">{t('accounts.openingLockedLabel', { code: a.code, year })}</span>
+          </span>
         ) : (
           <Button
             variant="outline"

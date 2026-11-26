@@ -388,10 +388,12 @@
     "reactivateTitle": "Reactivate account {{code}}?",
     "reactivateText": "Entries can be booked on the account again afterwards.",
     "overdrawn": "{{amount}} (overdrawn)",
-    "openingLocked": "booked, opening balance stays"
+    "openingLocked": "booked, opening balance stays",
+    "openingLockedLabel": "{{code}} already has entries in {{year}}, the opening balance stays."
   },
   "categories": {
     "title": "Categories and cost centres",
+    "backToWizard": "Back to the wizard",
     "create": "New category",
     "editLabel": "Edit category {{name}}",
     "template": {
@@ -514,13 +516,13 @@
     "finish": "Finish",
     "fiscal_year": {
       "title": "Fiscal year",
-      "intro": "Entries go only into an open fiscal year. Open the year from which the treasury is kept here – usually the current one.",
+      "intro": "Entries go only into an open fiscal year; a fiscal year is a calendar year. Open the year from which the treasury is kept here – usually the current one.",
       "done": "The fiscal year {{year}} is open.",
       "missing": "No fiscal year is open yet."
     },
     "accounts": {
       "title": "Accounts and opening balances",
-      "intro": "Add every account of the club, such as the bank account and the cash box, and enter the balance of each on 1 January. If it is 0, enter 0.",
+      "intro": "Add every account of the club, such as the bank account and the cash box, and enter the opening balance of each: the balance on 1 January of the fiscal year, as on the bank statement or the count of 31 December. From it the treasury works out the balances and checks that the cash box never goes below zero. This holds even if you start with VereinOS in the middle of the year; you then enter what happened since. If the balance is 0, enter 0.",
       "done": "Every active account has an opening balance for {{year}}.",
       "missing": "An account, or the opening balance of an account for {{year}}, is still missing.",
       "noYear": "No fiscal year yet",
@@ -529,7 +531,7 @@
     },
     "categories": {
       "title": "Categories",
-      "intro": "Categories are the kinds of income and expenses. A template adds the usual ones for your club; you can change them later.",
+      "intro": "Categories are the kinds of income and expenses. Each belongs to an area, such as the non-profit area or the commercial operation; this matters for taxes. A template adds the usual categories for your club and sets their area too; you can change everything later.",
       "count_one": "{{count}} category is active.",
       "count_other": "{{count}} categories are active.",
       "toList": "View and change single categories",
@@ -557,10 +559,11 @@
         "settings": "not saved yet"
       },
       "go": "Go to step",
-      "goLabel": "Go to step {{step}}"
+      "goLabel": "Go to step {{step}}",
+      "later": "You can still change each part on its own under “Set up” afterwards."
     },
     "closed": {
-      "later": "The setup is noted. You can continue at any time under “Set up”.",
+      "later": "Saved: you can continue at any time under “Set up”.",
       "dismissed": "The setup is hidden. You still find the wizard under “Set up”.",
       "done": "The setup is complete. You can change everything at any time under “Set up”.",
       "doneMissing": "The setup is marked as finished. Still missing: {{missing}}. You can continue at any time under “Set up”.",

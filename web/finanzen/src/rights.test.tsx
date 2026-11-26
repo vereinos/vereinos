@@ -105,7 +105,7 @@ describe('rights', () => {
       ['/settings', 'Rolle für Benachrichtigungen'],
       ['/accounts', 'Konto anlegen'],
       ['/categories', 'Kostenstelle anlegen'],
-      ['/setup', 'Schritt 1 von 5'],
+      ['/setup', 'Schritt 4 von 5'],
       ['/setup?step=4', 'Rolle für Benachrichtigungen'],
     ] as const) {
       const page = await renderApp({ path });
