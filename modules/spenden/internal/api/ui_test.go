@@ -12,12 +12,12 @@ import (
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/webui"
 )
 
-// TestMe: without a session 401, without spenden.lesen 403, else exactly
-// rights, coreUrl and today; no name or subject.
+// TestMe: without a session 401; with a session, whatever its rights,
+// exactly rights, coreUrl, today and self; no name or subject. The
+// member cases are in TestMineRoutes.
 func TestMe(t *testing.T) {
 	e := newEnv(t, "2026-11-24")
 	wantError(t, e.do(nil, "GET", "/api/me", nil), http.StatusUnauthorized, "unauthorized")
-	wantError(t, e.do(e.signIn("sub-none", RightManage), "GET", "/api/me", nil), http.StatusForbidden, "forbidden")
 	w := e.do(e.signIn("sub-reader", RightRead, RightConfirm), "GET", "/api/me", nil)
 	mustStatus(t, w, http.StatusOK)
 	got := decodeBody[map[string]any](t, w)
@@ -25,11 +25,16 @@ func TestMe(t *testing.T) {
 	for _, r := range got["rights"].([]any) {
 		rights = append(rights, r.(string))
 	}
-	if len(got) != 3 || got["coreUrl"] != issuer || got["today"] != "2026-11-24" || !slices.Equal(rights, []string{RightRead, RightConfirm}) {
+	if len(got) != 4 || got["coreUrl"] != issuer || got["today"] != "2026-11-24" || got["self"] != false || !slices.Equal(rights, []string{RightRead, RightConfirm}) {
 		t.Fatalf("%v", got)
 	}
 	if strings.Contains(w.Body.String(), "sub-reader") {
 		t.Fatalf("me holds the subject: %s", w.Body.String())
+	}
+	w = e.do(e.signIn("sub-none", RightManage), "GET", "/api/me", nil)
+	mustStatus(t, w, http.StatusOK)
+	if got := decodeBody[map[string]any](t, w); len(got["rights"].([]any)) != 1 || got["self"] != false {
+		t.Fatalf("%v", got)
 	}
 }
 

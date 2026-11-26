@@ -35,6 +35,9 @@ const (
 	// AuditScopeChanged: object the account whose sub cash roles changed,
 	// detail UPDATED (F3b); the roles are not in the log.
 	AuditScopeChanged = "SCOPE_CHANGED"
+	// AuditYearClosed: object the year, detail CLOSED (F4a). The opening
+	// balances it carries write OPENING_SET with detail CARRIED.
+	AuditYearClosed = "YEAR_CLOSED"
 )
 
 // The details of audit_log: no texts, amounts or names.
@@ -57,6 +60,9 @@ const (
 	DetailConfirmed = "CONFIRMED"
 	DetailDeleted   = "DELETED"
 	DetailSent      = "SENT"
+	// The closing of a year and the opening balances it carries.
+	DetailClosed  = "CLOSED"
+	DetailCarried = "CARRIED"
 )
 
 // settingsObject is the object_id of AuditSettingsChanged.
@@ -65,11 +71,12 @@ const settingsObject = "settings"
 var (
 	auditActions = map[string]bool{AuditSettingsChanged: true, AuditYearOpened: true, AuditAccountChanged: true, AuditOpeningSet: true,
 		AuditCategoryChanged: true, AuditCostCenterChanged: true, AuditTemplateApplied: true, AuditEntryBooked: true, AuditEntryReversed: true,
-		AuditRestoreAck: true, AuditRecordsPurged: true, AuditAnchorSent: true, AuditCountSaved: true, AuditScopeChanged: true}
+		AuditRestoreAck: true, AuditRecordsPurged: true, AuditAnchorSent: true, AuditCountSaved: true, AuditScopeChanged: true,
+		AuditYearClosed: true}
 	auditDetails = map[string]bool{DetailCreated: true, DetailUpdated: true, DetailDeactivated: true, DetailReactivated: true,
 		DetailManual: true, DetailImport: true, DetailReversed: true, DetailCount: true,
 		DetailTakings: true, DetailDifference: true, DetailNoEntry: true,
-		DetailConfirmed: true, DetailDeleted: true, DetailSent: true}
+		DetailConfirmed: true, DetailDeleted: true, DetailSent: true, DetailClosed: true, DetailCarried: true}
 )
 
 // auditTrigger stops a DELETE of a row of audit_log younger than

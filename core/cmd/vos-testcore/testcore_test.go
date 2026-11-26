@@ -1006,6 +1006,7 @@ func TestPersonCookie(t *testing.T) {
 		{"unknown", "bernd", anna, false, `["imkerei.staende.lesen","imkerei.staende.schreiben"]`},
 		{"wrong case", "Tom", anna, false, `["imkerei.staende.lesen","imkerei.staende.schreiben"]`},
 		{"a subject", tom.Sub, anna, false, `["imkerei.staende.lesen","imkerei.staende.schreiben"]`},
+		{"ida", "ida", ida, false, `[]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			withCookie := func(r *http.Request) {
@@ -1055,7 +1056,12 @@ func TestPersonCookie(t *testing.T) {
 				t.Errorf("topbar account.guest = %v (present %v), want %v", got, ok, tc.guest)
 			}
 			// A guest of a host who holds the module sees it, as in the core.
-			if len(bar.Modules) != 1 || bar.Modules[0].ID != "imkerei" {
+			// Ida holds no right: the core shows her no module.
+			if tc.want == ida {
+				if len(bar.Modules) != 0 {
+					t.Errorf("topbar modules of Ida %+v", bar.Modules)
+				}
+			} else if len(bar.Modules) != 1 || bar.Modules[0].ID != "imkerei" {
 				t.Errorf("topbar modules %+v", bar.Modules)
 			}
 		})
@@ -1109,8 +1115,11 @@ func TestBackChannel(t *testing.T) {
 	}
 	known := map[string]bool{}
 	for _, m := range reg.Members {
-		if len(m.Member) != 43 || strings.ContainsAny(m.Member, "+/=") || m.MemberNumber == nil || m.Sub != nil {
+		if len(m.Member) != 43 || strings.ContainsAny(m.Member, "+/=") || m.MemberNumber == nil || (m.Sub != nil) != (*m.MemberNumber == "1001") {
 			t.Fatalf("member %+v", m)
+		}
+		if m.Sub != nil && *m.Sub != ida.Sub {
+			t.Fatalf("account of member 1001 %q", *m.Sub)
 		}
 		known[m.Member] = true
 	}

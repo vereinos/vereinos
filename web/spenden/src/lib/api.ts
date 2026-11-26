@@ -55,6 +55,8 @@ export interface ErrorDetail {
   /** already_imported: the import and when it was taken. */
   importId?: string;
   createdAt?: string;
+  /** The field a 400 of a donation names (amount_cents, in_kind.age, …). */
+  field?: string;
 }
 
 async function failure(resp: Response): Promise<ApiError> {
@@ -70,6 +72,7 @@ async function failure(resp: Response): Promise<ApiError> {
       errorCount: num(body.error_count),
       importId: str(body.import_id),
       createdAt: str(body.created_at),
+      field: str(body.field),
     });
   } catch {
     return new ApiError(resp.status);
@@ -137,6 +140,7 @@ export interface Revoked {
 function issueBody(input: IssueInput, confirm: boolean): Record<string, unknown> {
   return {
     ...input.subject,
+    ...(input.kind ? { kind: input.kind } : {}),
     ...(input.recipient ? { recipient: input.recipient } : {}),
     ...(input.replaces_id ? { replaces_id: input.replaces_id } : {}),
     ...(confirm ? { confirm: true, liability_ack: true } : {}),

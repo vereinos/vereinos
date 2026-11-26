@@ -1,6 +1,6 @@
 # Spenden
 
-Mit dem Modul Spenden erfasst die Kasse Geldspenden an den Verein, damit es später Zuwendungsbestätigungen gibt: Vereinsdaten und Bescheid des Finanzamts, Spender, Zuwendungen mit den Pflichtfragen und den Import alter Bestände. Ansehen darf, wer das Recht **Spenden, Bescheide und Auswertungen ansehen** hat; Spender und Zuwendungen erfassen und importieren nur mit **Spender und Zuwendungen erfassen**, Vereinsdaten und Bescheide nur mit **Spenden einrichten**. Die volle Anschrift externer Spender sieht nur, wer **Zuwendungsbestätigungen ausstellen** darf. Bestätigungen ausstellen, drucken und widerrufen: [Zuwendungsbestätigungen](/hilfe/spenden-bestaetigungen). Die Spenden brauchen Netz.
+Mit dem Modul Spenden erfasst die Kasse Geldspenden an den Verein, damit es später Zuwendungsbestätigungen gibt: Vereinsdaten und Bescheid des Finanzamts, Spender, Zuwendungen mit den Pflichtfragen und den Import alter Bestände. Ansehen darf, wer das Recht **Spenden, Bescheide und Auswertungen ansehen** hat; Spender und Zuwendungen erfassen und importieren nur mit **Spender und Zuwendungen erfassen**, Vereinsdaten und Bescheide nur mit **Spenden einrichten**. Die volle Anschrift externer Spender sieht nur, wer **Zuwendungsbestätigungen ausstellen** darf. Bestätigungen ausstellen, drucken und widerrufen: [Zuwendungsbestätigungen](/hilfe/spenden-bestaetigungen). Die Spenden brauchen Netz. Was ein Mitglied selbst sieht: [Meine Spenden](/hilfe/spenden-bestaetigungen#meine-spenden).
 
 ## Einrichtung {#einrichtung}
 
@@ -32,9 +32,9 @@ Unter **Spender** stehen alle Spender mit Art, Name, Postleitzahl und Ort und de
 
 ## Zuwendungen {#zuwendungen}
 
-**Zuwendungen** zeigt die Geldspenden eines Jahres (oben wählen, acht Jahre zurück), wenn du willst nur die eines Spenders: Tag, Spender, Betrag, Zahlart, Zweck, ob die Zuwendung **bestätigungsfähig** ist oder warum nicht, Stornos und woher sie kommt (von Hand oder Import).
+**Zuwendungen** zeigt die Zuwendungen eines Jahres (Geld und Sachen) (oben wählen, acht Jahre zurück), wenn du willst nur die eines Spenders: Tag, Spender, Betrag, Zahlart, Zweck, ob die Zuwendung **bestätigungsfähig** ist oder warum nicht, Stornos und woher sie kommt (von Hand oder Import).
 
-**Zuwendung erfassen** fragt nach Spender (oder **Neuen Spender anlegen**), **Eingangstag** (bis heute, höchstens acht Jahre zurück), **Betrag in Euro** (höchstens auf den Cent), **Zahlart** (Überweisung, Lastschrift, bar, Bareinzahlung bei der Bank oder sonstige) und einem freien **Zweck**. Dazu kommen die Pflichtfragen, ohne Vorgabe:
+**Zuwendung erfassen** fragt zuerst nach der **Art der Zuwendung**: **Geld** oder **Sache** (siehe [Sachspende](/hilfe/spenden-sachspende)). Bei Geld folgen Spender (oder **Neuen Spender anlegen**), **Eingangstag** (bis heute, höchstens acht Jahre zurück), **Betrag in Euro** (höchstens auf den Cent), **Zahlart** (Überweisung, Lastschrift, bar, Bareinzahlung bei der Bank oder sonstige) und ein freier **Zweck**. Dazu kommen die Pflichtfragen, ohne Vorgabe:
 
 - „Erhält der Geber für die Zahlung eine Gegenleistung (z. B. Werbung, Logo, Banner, Eintritt, Ware)?“ – „Ja“ heißt Sponsoring oder Leistung gegen Entgelt: keine Zuwendungsbestätigung, bitte an die Buchhaltung geben. Auch eine teilweise Gegenleistung zählt als „Ja“.
 - Nur bei Mitgliedern: „Steht die Zahlung im Zusammenhang mit Aufnahme, Umlage, Beitrag oder einer anderen vom Verein erwarteten Zahlung?“ – „Ja“ heißt: keine freiwillige Zuwendung, keine Bestätigung.

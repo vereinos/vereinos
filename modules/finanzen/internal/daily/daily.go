@@ -74,7 +74,7 @@ func Run(ctx context.Context, st Store, n Notifier, log *slog.Logger) {
 	case err != nil && ctx.Err() == nil:
 		log.Error("finanzen: purging records failed", "err", err)
 	case res.Years > 0:
-		log.Info("finanzen: records purged", "years", res.Years, "entries", res.Entries, "lines", res.Lines, "number_floors", res.Floors, "cash_counts", res.Counts)
+		log.Info("finanzen: records purged", "years", res.Years, "entries", res.Entries, "lines", res.Lines, "number_floors", res.Floors, "cash_counts", res.Counts, "year_closings", res.Closings)
 	}
 	rows, err := st.PurgeAudit(ctx)
 	switch {

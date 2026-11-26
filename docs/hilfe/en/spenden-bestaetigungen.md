@@ -1,12 +1,12 @@
 # Donation receipts
 
-A **donation receipt** (short: receipt) is what the donor needs for the tax return. Receipts for money donations are issued by those with the right **Issue donation receipts**. The list under **Receipts** is shown to everyone who may view the donations: number, kind, donor, day, amount, state and where the address came from. Members appear with their names only for those who may enter donors, otherwise as “Member”. How to enter donors and donations is described under [Donations](/hilfe/spenden).
+A **donation receipt** (short: receipt) is what the donor needs for the tax return. Receipts for money donations and gifts in kind are issued by those with the right **Issue donation receipts**. The list under **Receipts** is shown to everyone who may view the donations: number, kind, donor, day, amount, state and where the address came from. Members appear with their names only for those who may enter donors, otherwise as “Member”. How to enter donors and donations is described under [Donations](/hilfe/spenden).
 
 First the module needs the club data, the answer whether the receipts should state “not a membership fee”, the confirmation that the server including the key file `core.key` is backed up regularly (without that file the stored receipts cannot be opened any more), and a valid **notice** – the letter of the tax office that the club is charitable. It also names the **assessment period**: the years for which the tax office checked the club (see [Settings](/hilfe/spenden#einstellungen)). If something is missing, the buttons to issue are off and a note leads to the settings.
 
 ## Issuing {#ausstellen}
 
-A **single receipt** is issued at the donation: on **Donations** or at the donor with **Issue receipt**. The **collective receipt** takes all open donations of a donor in one year; you find it at the donor under **Receipts** with the choice of year.
+A **single receipt** is issued at the donation: on **Donations** or at the donor with **Issue receipt**. The **collective receipt** takes all open donations of a donor in one year; you find it at the donor under **Receipts** with the choice of year. A gift in kind always gets a **receipt for a gift in kind** of its own, never a collective receipt (see [Gifts in kind](/hilfe/spenden-sachspende#bestaetigung)).
 
 Issuing takes two steps:
 
@@ -46,3 +46,11 @@ For a donation of up to 300 € by transfer, direct debit or cash paid in at a b
 ## List of numbers {#nummernliste}
 
 The **list of numbers** (under **Receipts**) shows every number of a year for the audit of the books, with day, kind, state, amount and replacement, plus gaps – without names or reasons of revocations. On top it says whether the **chain** is complete: every receipt carries a check value built on the one before, so a missing or changed one shows. If the chain is broken, tell the administrators the number and compare with the papers. A gap after a restore is explained and fine. **Print** opens the list to print.
+
+## My donations {#meine-spenden}
+
+This is how you find your donation receipt for the tax return: under **Meine Spenden** (My donations) you see what the club has recorded as your donations – your donations (day, amount, purpose, for a gift in kind its description, and whether there is a donation receipt or a simplified proof for them) and your donation receipts with number, day, amount and state. Only you see your details here. If nothing is shown or something is missing, ask your club's treasurer.
+
+**Abschrift ansehen** (View copy) opens a valid donation receipt as it was issued, with the footer "Abschrift für deine Unterlagen – keine Zuwendungsbestätigung" (copy for your records – not a donation receipt). This works for a donation receipt for a gift in kind as well. The copy is **not a donation receipt** for the tax office, as it carries no signature: the tax office only accepts the signed original, which you get from your club's treasurer. A donation receipt marked "invalid" was withdrawn and has no copy; if it says "replaced by no. …", use the new one. Every view of a copy is recorded in the audit log for security; it does not count as a print, so the treasurer's original stays the original.
+
+For the treasurer: the page needs no right in the module. The module recognises a member by their account; without a right it is so far only reachable by a link (the address of the module with `/mine`), with a right it is in the menu.

@@ -385,20 +385,21 @@ func TestSaveCountRefused(t *testing.T) {
 	if _, err := f.s.SaveCount(ctx, f.till, in, "sub-kasse"); !errors.As(err, &changed) || changed.BookCents != 5_000 {
 		t.Fatalf("%v", err)
 	}
-	if _, err := f.s.db.Exec(`UPDATE fiscal_years SET state = 'CLOSED' WHERE year = 2026`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.s.SaveCount(ctx, f.till, good(), "sub-kasse"); !errors.Is(err, ErrYearClosed) {
-		t.Fatalf("closed: %v", err)
-	}
-	if _, err := f.s.db.Exec(`UPDATE fiscal_years SET state = 'OPEN' WHERE year = 2026`); err != nil {
-		t.Fatal(err)
-	}
 	if err := os.WriteFile(marker, []byte("2026-11-20T03:00:00Z\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.s.SaveCount(ctx, f.till, good(), "sub-kasse"); !errors.Is(err, ErrRestoreUnconfirmed) {
 		t.Fatalf("restore: %v", err)
+	}
+	if err := os.WriteFile(marker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A closed year stays closed (fiscal_years_state), so this comes last.
+	if _, err := f.s.db.Exec(`UPDATE fiscal_years SET state = 'CLOSED' WHERE year = 2026`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.SaveCount(ctx, f.till, good(), "sub-kasse"); !errors.Is(err, ErrYearClosed) {
+		t.Fatalf("closed: %v", err)
 	}
 }
 

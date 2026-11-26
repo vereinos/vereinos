@@ -63,6 +63,13 @@ type CountRef struct {
 	CountedOn string `json:"counted_on"`
 }
 
+// ClosingRef is a closing of a fiscal year an account of the core made:
+// no balances.
+type ClosingRef struct {
+	Year     int    `json:"year"`
+	ClosedAt string `json:"closed_at"`
+}
+
 // AccountExport is what the module holds about an account of the core
 // (/vos/export): its *_by_sub references and its rows of audit_log.
 type AccountExport struct {
@@ -76,6 +83,7 @@ type AccountExport struct {
 	Drafts             []DraftRef      `json:"drafts"`
 	NumberFloorsSet    []FloorRef      `json:"number_floors_set"`
 	CashCounts         []CountRef      `json:"cash_counts"`
+	YearClosings       []ClosingRef    `json:"year_closings"`
 	AuditLog           []AuditEntry    `json:"audit_log"`
 }
 
@@ -104,7 +112,7 @@ func collect[T any](ctx context.Context, tx *sql.Tx, out *[]T, q string, scan fu
 func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, error) {
 	out := AccountExport{YearsOpened: []int{}, AccountsCreated: []AccountRef{}, OpeningsSet: []OpeningRef{},
 		CategoriesCreated: []CategoryRef{}, CostCentersCreated: []CostCenterRef{}, EntriesBooked: []EntryRef{},
-		Drafts: []DraftRef{}, NumberFloorsSet: []FloorRef{}, CashCounts: []CountRef{}, AuditLog: []AuditEntry{}}
+		Drafts: []DraftRef{}, NumberFloorsSet: []FloorRef{}, CashCounts: []CountRef{}, YearClosings: []ClosingRef{}, AuditLog: []AuditEntry{}}
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, `SELECT updated_at FROM settings WHERE id = 1 AND updated_by_sub = ?`, sub).Scan(&out.SettingsUpdatedAt)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -152,6 +160,13 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 			}, sub); err != nil {
 			return err
 		}
+		if err := collect(ctx, tx, &out.YearClosings, `SELECT year, closed_at FROM year_closings WHERE closed_by_sub = ? ORDER BY closed_at, id`,
+			func(r *sql.Rows) (c ClosingRef, err error) {
+				err = r.Scan(&c.Year, &c.ClosedAt)
+				return
+			}, sub); err != nil {
+			return err
+		}
 		return collect(ctx, tx, &out.AuditLog, `SELECT at, action, object_id, detail FROM audit_log WHERE sub = ? ORDER BY at, id`,
 			func(r *sql.Rows) (a AuditEntry, err error) {
 				err = r.Scan(&a.At, &a.Action, &a.ObjectID, &a.Detail)
@@ -165,9 +180,10 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 }
 
 // EraseAccount clears sub in every *_by_sub column outside audit_log,
-// entries and cash_counts, deletes the drafts of sub and returns the rows
-// changed. Entries and counts keep their sub as part of the record
-// (lit. c); EntriesBookedBy and CountsBy tell whether there are any. Its rows of audit_log stay until
+// entries, cash_counts and year_closings, deletes the drafts of sub and
+// returns the rows changed. Entries, counts and closings keep their sub
+// as part of the record (lit. c); EntriesBookedBy, CountsBy and
+// ClosingsBy tell whether there are any. Its rows of audit_log stay until
 // retention.AuditYears (audit true when there are any).
 func (s *Store) EraseAccount(ctx context.Context, sub string) (rows int64, audit bool, err error) {
 	err = inTx(ctx, s.db, func(tx *sql.Tx) error {

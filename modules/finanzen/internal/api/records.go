@@ -29,6 +29,10 @@ const recordSubCash = "sub_cash_roles"
 // retained.
 const recordCashCounts = "cash_counts"
 
+// recordYearClosings is the record of year_closings; /vos/erase names it
+// in retained.
+const recordYearClosings = "year_closings"
+
 // i18n is a text in German and English.
 type i18n struct {
 	De string `json:"de"`
@@ -277,12 +281,25 @@ var processing = []record{
 		Retention: recordPeriod,
 	},
 	{
+		ID: recordYearClosings, Storage: "year_closings", Subjects: closers, LegalBasis: legalObligation, Recipients: readersAndOffice,
+		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
+		Purpose: i18n{
+			De: "Jahresabschluss: Nachweis der Kassenführung, welches Konto ein Geschäftsjahr wann abgeschlossen hat, mit Kettenkopf, Anzahl der Buchungen und Zählungen, Endbeständen und Bankbestätigungen",
+			En: "Closing of the year: proof of the bookkeeping, which account closed a fiscal year when, with the head of the chain, the number of entries and counts, closing balances and bank confirmations",
+		},
+		Categories: i18n{
+			De: "Pseudonyme Kennung des abschließenden Kontos (sub), Zeitpunkt; Beträge des Vereins ohne Personen; löscht der Kern das Konto, bleibt sub als Teil der Aufzeichnung",
+			En: "Pseudonymous identifier of the closing account (sub), time; amounts of the club without persons; if the core erases the account, sub stays as part of the record",
+		},
+		Retention: recordPeriod,
+	},
+	{
 		ID: "audits", Storage: "audits", Subjects: i18n{De: "Kassenprüferinnen und Kassenprüfer", En: "Auditors of the books"},
 		LegalBasis: legitimateInterest, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
 		Purpose: announced(i18n{
-			De: "Jahresabschluss und Prüfvermerk als Nachweis gegenüber der Mitgliederversammlung",
-			En: "Closing of the year and audit note as proof to the general meeting",
+			De: "Prüfvermerk als Nachweis gegenüber der Mitgliederversammlung",
+			En: "Audit note as proof to the general meeting",
 		}),
 		Categories: i18n{De: "Namen der Prüfer, Unterschriften (sub, Zeitpunkt), Ergebnis", En: "Names of the auditors, signatures (sub, time), result"},
 		Retention:  recordPeriod,

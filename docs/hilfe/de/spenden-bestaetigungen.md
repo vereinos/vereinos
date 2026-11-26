@@ -1,12 +1,12 @@
 # Zuwendungsbestätigungen
 
-Eine **Zuwendungsbestätigung** (kurz: Bestätigung, früher „Spendenquittung“) braucht der Spender für die Steuererklärung. Bestätigungen über Geldspenden stellt aus, wer das Recht **Zuwendungsbestätigungen ausstellen** hat. Die Liste unter **Bestätigungen** sieht jeder, der die Spenden ansehen darf: Nummer, Art, Spender, Tag, Betrag, Zustand und woher die Anschrift kam. Mitglieder stehen dort mit Namen nur für die, die Spender erfassen dürfen, sonst als „Mitglied“. Wie du Spender und Zuwendungen erfasst, steht unter [Spenden](/hilfe/spenden).
+Eine **Zuwendungsbestätigung** (kurz: Bestätigung, früher „Spendenquittung“) braucht der Spender für die Steuererklärung. Bestätigungen über Geld- und Sachspenden stellt aus, wer das Recht **Zuwendungsbestätigungen ausstellen** hat. Die Liste unter **Bestätigungen** sieht jeder, der die Spenden ansehen darf: Nummer, Art, Spender, Tag, Betrag, Zustand und woher die Anschrift kam. Mitglieder stehen dort mit Namen nur für die, die Spender erfassen dürfen, sonst als „Mitglied“. Wie du Spender und Zuwendungen erfasst, steht unter [Spenden](/hilfe/spenden).
 
 Vorher braucht das Modul die Vereinsdaten, die Antwort auf die Frage, ob auf den Bestätigungen „kein Mitgliedsbeitrag“ stehen soll, die Bestätigung, dass der Server samt Schlüsseldatei `core.key` regelmäßig gesichert wird (ohne diese Datei lassen sich die gespeicherten Bestätigungen nicht mehr öffnen), und einen gültigen **Bescheid** – das Schreiben des Finanzamts, dass der Verein gemeinnützig ist. Darin steht auch der **Veranlagungszeitraum**: die Jahre, für die das Finanzamt den Verein geprüft hat (siehe [Einstellungen](/hilfe/spenden#einstellungen)). Fehlt etwas davon, sind die Knöpfe zum Ausstellen aus, und ein Hinweis führt zu den Einstellungen.
 
 ## Ausstellen {#ausstellen}
 
-Eine **Einzelbestätigung** stellst du bei der Zuwendung aus: auf **Zuwendungen** oder beim Spender mit **Bestätigung ausstellen**. Die **Sammelbestätigung** nimmt alle offenen Zuwendungen eines Spenders in einem Jahr; du findest sie beim Spender unter **Bestätigungen** mit der Jahresauswahl.
+Eine **Einzelbestätigung** stellst du bei der Zuwendung aus: auf **Zuwendungen** oder beim Spender mit **Bestätigung ausstellen**. Die **Sammelbestätigung** nimmt alle offenen Zuwendungen eines Spenders in einem Jahr; du findest sie beim Spender unter **Bestätigungen** mit der Jahresauswahl. Eine Sachspende bekommt immer eine eigene **Bestätigung über Sachzuwendung**, nie eine Sammelbestätigung (siehe [Sachspende](/hilfe/spenden-sachspende#bestaetigung)).
 
 Ausstellen geht in zwei Schritten:
 
@@ -46,3 +46,11 @@ Für eine Zuwendung bis 300 € per Überweisung, Lastschrift oder Bareinzahlung
 ## Nummernliste {#nummernliste}
 
 Die **Nummernliste** (unter **Bestätigungen**) zeigt für die Kassenprüfung jede Nummer eines Jahres mit Tag, Art, Zustand, Betrag und Ersatz, dazu Lücken – ohne Namen und Widerrufsgründe. Oben steht, ob die **Kette** vollständig ist: Jede Bestätigung trägt einen Prüfwert, der auf den vorigen aufbaut, so fällt eine fehlende oder geänderte auf. Ist die Kette unterbrochen, nenn der Administration die Nummer und leg die Unterlagen auf Papier daneben. Eine Lücke nach einer Wiederherstellung ist erklärt und in Ordnung. **Drucken** öffnet die Liste zum Drucken.
+
+## Meine Spenden {#meine-spenden}
+
+So findest du deine Zuwendungsbestätigung für die Steuererklärung: Unter **Meine Spenden** siehst du, was der Verein von dir als Spende erfasst hat – deine Zuwendungen (Tag, Betrag, Zweck, bei einer Sachspende ihre Bezeichnung, und ob es dafür eine Zuwendungsbestätigung oder einen vereinfachten Nachweis gibt) und deine Zuwendungsbestätigungen mit Nummer, Tag, Betrag und Stand. Nur du siehst hier deine Angaben. Steht dort nichts oder fehlt etwas, frag bei der Kasse deines Vereins nach.
+
+**Abschrift ansehen** öffnet eine gültige Bestätigung so, wie sie ausgestellt wurde, mit der Fußzeile „Abschrift für deine Unterlagen – keine Zuwendungsbestätigung“. Das gilt auch für eine Bestätigung über eine Sachspende. Die Abschrift ist **keine Zuwendungsbestätigung** für das Finanzamt, denn sie trägt keine Unterschrift: Fürs Finanzamt zählt nur das unterschriebene Original, und das bekommst du von der Kasse deines Vereins (Kassenwartin oder Kassenwart). Eine Bestätigung, die als „ungültig“ markiert ist, wurde zurückgezogen und hat keine Abschrift; steht dort „ersetzt durch Nr. …“, verwende die neue. Jedes Ansehen einer Abschrift wird aus Sicherheitsgründen protokolliert; es zählt nicht als Druck, das Original der Kasse bleibt also das Original.
+
+Für die Kasse: Die Seite braucht kein Recht im Modul. Das Modul erkennt ein Mitglied an seinem Konto; bisher ist sie ohne Recht nur über einen Link erreichbar (Adresse des Moduls mit `/mine`), mit Recht steht sie im Menü.

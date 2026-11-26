@@ -20,6 +20,7 @@ export const RECEIPT_CODES = [
   'already_revoked',
   'revoked',
   'method_not_allowed',
+  'not_money',
   'too_many_donations',
   'over_limit',
   'copy_mismatch',
@@ -48,6 +49,7 @@ export const RECEIPT_TABLE_CODES = [
   'already_revoked',
   'revoked',
   'method_not_allowed',
+  'not_money',
   'too_many_donations',
   'over_limit',
   'copy_mismatch',
@@ -67,6 +69,7 @@ export const RECEIPT_HINTS = ['address_ignored', 'reclaim_original'] as const;
 export const ERROR_CODES = [
   'invalid',
   'question_unanswered',
+  'value_above_cost',
   'not_found',
   'donor_blocked',
   'is_member',

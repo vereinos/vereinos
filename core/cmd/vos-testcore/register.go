@@ -83,7 +83,8 @@ func pseudonym(i int) string {
 	return base64.RawURLEncoding.EncodeToString(sum[:32])
 }
 
-// register is the register sorted by pseudonym, and memberships the
+// register is the register sorted by pseudonym (only the first member,
+// Ida, has an account), and memberships the
 // memberships sorted by member, department, start: the first twelve pay
 // "Erwachsene" since 2015, the last four "Jugend"; the fifth to eighth
 // play tennis since 2018 (a fee type without a rate in the flows).
@@ -94,7 +95,11 @@ func register() ([]RegisterMember, []Membership) {
 	for i, n := range memberNames {
 		number := fmt.Sprintf("%d", 1001+i)
 		p := pseudonym(i)
-		members = append(members, RegisterMember{Member: p, GivenName: n[0], FamilyName: n[1], JoinedOn: "2015-01-01", MemberNumber: &number})
+		m := RegisterMember{Member: p, GivenName: n[0], FamilyName: n[1], JoinedOn: "2015-01-01", MemberNumber: &number}
+		if i == 0 {
+			m.Sub = &ida.Sub
+		}
+		members = append(members, m)
 		fee := "ft-erw"
 		if i >= 12 {
 			fee = "ft-jug"

@@ -30,9 +30,11 @@ const (
 	MaxAccounts = 50
 	// MaxOpeningCents bounds the absolute opening balance (R1-d).
 	MaxOpeningCents = 100_000_000_000
-	// OpeningManual is the source of an opening balance entered by hand;
-	// CARRIED (F4a) and IMPORT come later.
-	OpeningManual = "MANUAL"
+	// OpeningManual is the source of an opening balance entered by hand,
+	// OpeningCarried of one the closing of the year before carried (F4a);
+	// IMPORT comes later.
+	OpeningManual  = "MANUAL"
+	OpeningCarried = "CARRIED"
 )
 
 // codePattern is the code of an account, the prefix of its document
@@ -50,6 +52,9 @@ var (
 	// year: the
 	// check of the cash box (checkCash) counts from its opening balance.
 	ErrOpeningLocked = errors.New("store: opening balance locked")
+	// ErrOpeningCarried means the closing of the year before carried the
+	// opening balance: it is no longer changed by hand (R4-l).
+	ErrOpeningCarried = errors.New("store: opening balance carried")
 )
 
 // Account is an account of the club. Its name, the last four digits of
@@ -68,8 +73,9 @@ type Account struct {
 
 // AccountWithOpening is an account with its opening balance in a year,
 // nil when none is set. OpeningLocked: the account has entries in the
-// year or was counted there, so its opening balance can no longer change
-// (ErrOpeningLocked).
+// year or was counted there (ErrOpeningLocked), or its opening balance
+// was carried by the closing of the year before (ErrOpeningCarried), so
+// it can no longer change by hand.
 type AccountWithOpening struct {
 	Account
 	OpeningCents  *int64 `json:"opening_cents"`
@@ -167,8 +173,8 @@ func readAccount(ctx context.Context, q querier, id string) (Account, error) {
 }
 
 // Accounts returns every account by code with its opening balance in
-// year and whether it is booked there; year 0 gives no balances and no
-// lock. A year that is no fiscal year is
+// year and whether it is locked there (OpeningLocked); year 0 gives no
+// balances and no lock. A year that is no fiscal year is
 // ErrYearNotFound.
 func (s *Store) Accounts(ctx context.Context, year int) ([]AccountWithOpening, error) {
 	out := []AccountWithOpening{}
@@ -181,7 +187,8 @@ func (s *Store) Accounts(ctx context.Context, year int) ([]AccountWithOpening, e
 		rows, err := tx.QueryContext(ctx, `SELECT a.id, a.code, a.name, a.kind, a.cash_mode, a.default_area, a.iban_last4, a.active, a.created_at, o.amount_cents,
 				EXISTS (SELECT 1 FROM entries e WHERE e.account_id = a.id AND e.year = ?1)
 				OR EXISTS (SELECT 1 FROM cash_counts c WHERE c.account_id = a.id AND c.year = ?1)
-			FROM accounts a LEFT JOIN opening_balances o ON o.account_id = a.id AND o.year = ?1 ORDER BY a.code`, year)
+				OR coalesce(o.source = ?2, 0)
+			FROM accounts a LEFT JOIN opening_balances o ON o.account_id = a.id AND o.year = ?1 ORDER BY a.code`, year, OpeningCarried)
 		if err != nil {
 			return fmt.Errorf("store: accounts: %w", err)
 		}
@@ -334,7 +341,8 @@ type Opening struct {
 // MaxOpeningCents. A change writes OPENING_SET; the same amount again
 // changes nothing. Once the account has entries or counts in the year (a
 // count and its report rest on the balance), a change is
-// ErrOpeningLocked.
+// ErrOpeningLocked; in a closed year it is ErrYearClosed, on a carried
+// balance ErrOpeningCarried.
 func (s *Store) SetOpening(ctx context.Context, id string, year int, amount int64, sub string) (Opening, error) {
 	if amount < -MaxOpeningCents || amount > MaxOpeningCents {
 		return Opening{}, invalid("amount_cents")
@@ -353,13 +361,15 @@ func (s *Store) SetOpening(ctx context.Context, id string, year int, amount int6
 			return err
 		}
 		if state != YearOpen {
-			return ErrYearNotFound
+			return ErrYearClosed
 		}
 		var have int64
 		var source, setAt string
 		err = tx.QueryRowContext(ctx, `SELECT amount_cents, source, set_at FROM opening_balances WHERE account_id = ? AND year = ?`, id, year).
 			Scan(&have, &source, &setAt)
 		switch {
+		case err == nil && source == OpeningCarried:
+			return ErrOpeningCarried
 		case err == nil && have == amount && source == OpeningManual:
 			out.SetAt = setAt
 			return nil
