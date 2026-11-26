@@ -11,6 +11,7 @@ import { AccountsPage } from '@/pages/accounts';
 import { BookPage } from '@/pages/book';
 import { CategoriesPage } from '@/pages/categories';
 import { LedgerPage } from '@/pages/ledger';
+import { OverviewPage } from '@/pages/overview';
 import { SettingsPage } from '@/pages/settings';
 import { SetupPage } from '@/pages/setup';
 import { SetupOnly } from '@/pages/setup-page';
@@ -46,6 +47,7 @@ export function App() {
       <Routes>
         <Route path="/" element={<LedgerPage />} />
         <Route path="/book" element={<BookPage />} />
+        <Route path="/overview" element={<OverviewPage />} />
         <Route
           path="/settings"
           element={

@@ -6,6 +6,7 @@
     "skip": "Skip to content",
     "ledger": "Cash book",
     "book": "Book",
+    "overview": "Overview",
     "toLedger": "To the cash book",
     "setup": "Set up"
   },
@@ -120,6 +121,7 @@
     "year": "Year",
     "opening": "Opening balance on 1 Jan {{year}}: {{amount}}",
     "openingUnset": "Opening balance on 1 Jan {{year}}: not set",
+    "closing": "Closing balance (as of {{day}}): {{amount}}",
     "emptyTitle": "The treasury is not set up yet",
     "emptyText": "Before anything can be booked, the treasury needs a fiscal year and at least one active account. You create both under “Set up”: first the year, then the accounts.",
     "emptyHelp": "How is the treasury set up?",
@@ -127,6 +129,9 @@
     "noEntries": "There is no entry on this account in this year yet.",
     "noEntriesBook": "Use “Book” to enter the first one.",
     "more": "Load more",
+    "balanceNote": "“Balance after” is the running balance in the order of the receipt numbers, not by booking day – so it is no balance of a day as the audit counts it.",
+    "balanceNoOpening": "The opening balance is not set: “Balance after” counts from €0.00.",
+    "balanceHelp": "How is the balance worked out?",
     "reverse": "Reverse",
     "reverseLabel": "Reverse entry {{number}}",
     "unknownCategory": "unknown category",
@@ -135,6 +140,7 @@
       "day": "Day",
       "kind": "Kind",
       "amount": "Amount",
+      "balance": "Balance after",
       "text": "Text and lines",
       "marks": "Notes",
       "actions": "Actions"
@@ -573,6 +579,93 @@
         "categories": "categories",
         "settings": "the settings"
       }
+    }
+  },
+  "overview": {
+    "title": "Annual overview",
+    "year": "Year",
+    "stateTitle": "State",
+    "stateLine": "Year {{year}} · {{state}} · as of {{day}}",
+    "yearState": {
+      "OPEN": "open",
+      "CLOSED": "closed"
+    },
+    "chainIntact_one": "{{count}} entry · chain intact",
+    "chainIntact_other": "{{count}} entries · chain intact",
+    "chainBroken": "Chain broken from entry {{n}}",
+    "report": "Cash report (draft)",
+    "print": "Print working state",
+    "csv": "Download CSV",
+    "reportHelp": "What is in the cash report?",
+    "printed": "The page to print is open in a new window.",
+    "csvDone": "Downloaded as {{name}}.",
+    "popupBlocked": "The browser blocked the new window. Please allow pop-ups for this page and try again.",
+    "noEntries": "No entries.",
+    "sums": {
+      "in": "Income",
+      "out": "Expenses",
+      "surplus": "Surplus"
+    },
+    "lights": {
+      "title": "Lights for tax limits",
+      "basis": "Basis",
+      "limit": "Limit",
+      "share": "Share",
+      "shareValue": "{{share}}%",
+      "law": "Legal basis",
+      "limitsYear": "Limits from"
+    },
+    "light": {
+      "name": {
+        "wgb": "Commercial business operations",
+        "sport_events": "Sports events",
+        "small_business_prior": "Small business, turnover of the previous year",
+        "small_business_current": "Small business, turnover of the current year",
+        "timely_use": "Timely use of funds"
+      },
+      "state": {
+        "green": "Green",
+        "yellow": "Yellow",
+        "red": "Red",
+        "grey": "Grey",
+        "off": "does not apply"
+      },
+      "reason": {
+        "no_limits": "No limits are on file for {{year}}.",
+        "prior_year_missing": "The previous year is missing in the treasury.",
+        "next_year_no_small_business": "No small business from the following year on."
+      },
+      "red": {
+        "wgb": "Consult a tax adviser",
+        "sport_events": "becomes commercial business operations, check the option under § 67a (2) AO",
+        "small_business_prior": "Consult a tax adviser",
+        "small_business_current": "The small business rule ends at once, consult a tax adviser",
+        "timely_use": "Use the funds by the end of the second following year"
+      },
+      "yellow": "Yellow from 80% of the limit is a choice of the module, not a legal rule."
+    },
+    "areas": {
+      "title": "Income and expenses by area",
+      "categories_one": "{{count}} category",
+      "categories_other": "{{count}} categories",
+      "total": "Total",
+      "transfers": "Transfers between the accounts: {{amount}} (not in the cash-basis accounts)."
+    },
+    "costCenters": {
+      "title": "Cost centres",
+      "none": "without cost centre"
+    },
+    "accounts": {
+      "title": "Accounts",
+      "opening": "Opening balance",
+      "closing": "Closing balance",
+      "openingMissing": "No opening balance set for {{year}}; counted as €0.00."
+    },
+    "notes": {
+      "title": "Notes",
+      "no_tax_advice": "This overview replaces neither a tax return nor tax advice.",
+      "no_depreciation": "Purchases count in full in the year of payment; no depreciation, receivables or liabilities. Depreciation and low-value assets in commercial operations are for the tax adviser.",
+      "vat_not_in_module": "The module does not calculate VAT. If the small business rule ends, consult a tax adviser."
     }
   }
 }

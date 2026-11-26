@@ -9,6 +9,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/printout"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/webui"
 )
 
@@ -49,6 +50,24 @@ func TestMe(t *testing.T) {
 	}
 }
 
+// TestUICSP: the shell allows the style of the printouts by the same
+// hash as the pages themselves, nothing inline besides and no foreign
+// host.
+func TestUICSP(t *testing.T) {
+	csp := uiCSP("https://verein.example/path")
+	want := "default-src 'self'; script-src 'self' https://verein.example; connect-src 'self' https://verein.example; style-src 'self' " +
+		printout.StyleSource + "; img-src 'self'; frame-ancestors 'none'"
+	if csp != want || strings.Contains(csp, "unsafe") {
+		t.Fatalf("CSP %q, want %q", csp, want)
+	}
+	if printout.CSP != "default-src 'none'; style-src "+printout.StyleSource {
+		t.Fatalf("printout.CSP %q does not use StyleSource %q", printout.CSP, printout.StyleSource)
+	}
+	if got := uiCSP(""); strings.Contains(got, "https:") || !strings.Contains(got, "style-src 'self' "+printout.StyleSource+";") {
+		t.Fatalf("CSP without core %q", got)
+	}
+}
+
 // TestUIShell: with a build the module serves the shell with its CSP on
 // / and the app routes, never on the paths of the server; without one
 // 404 ui_not_built.
@@ -57,8 +76,8 @@ func TestUIShell(t *testing.T) {
 		"index.html":  {Data: []byte(`<!doctype html><div id="root"></div>`)},
 		"assets/a.js": {Data: []byte(`1`)},
 	}
-	h := New(Config{ModuleID: moduleID, CorePublicURL: "https://verein.example/", UI: webui.New(files, webui.CSP(origin("https://verein.example/")))})
-	for _, target := range []string{"/", "/?account=a-1&year=2026", "/book", "/book?draft=d-1", "/settings", "/accounts?year=2026", "/categories"} {
+	h := New(Config{ModuleID: moduleID, CorePublicURL: "https://verein.example/", UI: webui.New(files, uiCSP("https://verein.example/"))})
+	for _, target := range []string{"/", "/?account=a-1&year=2026", "/book", "/book?draft=d-1", "/settings", "/accounts?year=2026", "/categories", "/overview?year=2026"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", target, nil))
 		csp := w.Header().Get("Content-Security-Policy")

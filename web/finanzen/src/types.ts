@@ -244,3 +244,81 @@ export interface SetupInfo {
   steps: { fiscal_year: boolean; accounts: boolean; categories: boolean; settings: boolean };
   year: number | null;
 }
+
+/** The lights of the overview (package limits), in this order. */
+export const LIGHT_KEYS = ['wgb', 'sport_events', 'small_business_prior', 'small_business_current', 'timely_use'] as const;
+export type LightKey = (typeof LIGHT_KEYS)[number];
+export const LIGHT_STATES = ['green', 'yellow', 'red', 'grey', 'off'] as const;
+export type LightState = (typeof LIGHT_STATES)[number];
+export const LIGHT_REASONS = ['no_limits', 'prior_year_missing', 'next_year_no_small_business'] as const;
+export type LightReason = (typeof LIGHT_REASONS)[number];
+/** The notes of every overview. */
+export const OVERVIEW_NOTES = ['no_tax_advice', 'no_depreciation', 'vat_not_in_module'] as const;
+export type OverviewNote = (typeof OVERVIEW_NOTES)[number];
+
+/** A light to a tax limit: the state, why, the basis and, unless grey or off, the limit. */
+export interface Light {
+  key: LightKey;
+  state: LightState;
+  reason: LightReason | null;
+  basis_cents: number;
+  limit_cents: number | null;
+  law: string;
+  limits_year: number | null;
+}
+
+/** An account in the overview: opening (0 and opening_missing without one) plus income less expense is closing. */
+export interface AccountBalance {
+  id: string;
+  code: string;
+  name: string;
+  kind: AccountKind;
+  opening_cents: number;
+  opening_missing: boolean;
+  in_cents: number;
+  out_cents: number;
+  closing_cents: number;
+}
+
+export interface AreaSum {
+  area: Area;
+  in_cents: number;
+  out_cents: number;
+  surplus_cents: number;
+}
+
+export interface CategorySum {
+  area: Area;
+  category_id: string;
+  key: string;
+  name_de: string;
+  name_en: string | null;
+  in_cents: number;
+  out_cents: number;
+}
+
+/** A cost centre in the overview; id and name null are the lines without one (last). */
+export interface CostCenterSum {
+  cost_center_id: string | null;
+  name: string | null;
+  in_cents: number;
+  out_cents: number;
+}
+
+/** GET /api/years/{year}/overview (F1d). */
+export interface Overview {
+  year: number;
+  state: string;
+  /** Today in Europe/Berlin (YYYY-MM-DD). */
+  as_of: string;
+  chain: { head: string; count: number; broken_at: number | null };
+  accounts: AccountBalance[];
+  /** Always the four areas, in the order of AREAS. */
+  areas: AreaSum[];
+  categories: CategorySum[];
+  cost_centers: CostCenterSum[];
+  totals: { in_cents: number; out_cents: number; surplus_cents: number };
+  transfers_cents: number;
+  lights: Light[];
+  notes: OverviewNote[];
+}

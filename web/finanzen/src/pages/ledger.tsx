@@ -5,7 +5,7 @@ import { Link, useLocation, useSearchParams } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { Select } from '@vereinos/ui/components/select';
 import { cn } from '@vereinos/ui/lib/utils';
-import { useAccounts, useCategories, useCostCenters, useDrafts, useEntries, useMe, useYears } from '@/api/hooks';
+import { useAccounts, useCategories, useCostCenters, useDrafts, useEntries, useMe, useOverview, useYears } from '@/api/hooks';
 import { StatusBanners } from '@/components/banners';
 import { DraftList } from '@/components/draft-list';
 import { EntryList } from '@/components/entry-list';
@@ -14,6 +14,8 @@ import { HelpLink, PageHeader } from '@/components/page';
 import { LOCK_NOTE_ID, useRestoreLocked } from '@/components/restore-banner';
 import { ReverseDialog } from '@/components/reverse-dialog';
 import { Empty, ErrorView, Loading } from '@/components/states';
+import { runningBalances } from '@/lib/balance';
+import { formatDay } from '@/lib/format';
 import { formatCents } from '@/lib/money';
 import { usePermissions } from '@/lib/rights';
 import type { SetupClosed } from '@/lib/setup';
@@ -34,8 +36,9 @@ export function closedMessage(t: TFunction, lang: string, closed: SetupClosed): 
 }
 
 /**
- * The cash book (/): an account as chips and a year, the opening balance,
- * the entries page by page, with finanzen.buchen the open drafts of the
+ * The cash book (/): an account as chips and a year, the opening and the
+ * closing balance (from the overview), the entries page by page with the
+ * balance after each, with finanzen.buchen the open drafts of the
  * account and "Stornieren" at every entry that can be reversed. The
  * address holds only the account ID and the year.
  */
@@ -53,6 +56,8 @@ export function LedgerPage() {
   const active = (accounts.data?.accounts ?? []).filter((a) => a.active);
   const account = active.find((a) => a.id === params.get('account')) ?? active[0] ?? null;
   const entries = useEntries(account?.id ?? null, year);
+  // Only for the closing balance: while it loads or fails, the line is missing, nothing else.
+  const overview = useOverview(account ? year : null);
   const categories = useCategories();
   const costCenters = useCostCenters();
   const drafts = useDrafts(may.book);
@@ -124,6 +129,8 @@ export function LedgerPage() {
     );
   }
   const list = entries.data?.pages.flatMap((p) => p.entries) ?? [];
+  const balances = runningBalances(account.opening_cents ?? 0, list);
+  const closing = overview.data?.accounts.find((a) => a.id === account.id);
   const accountDrafts = (drafts.data ?? []).filter((d) => d.account_id === account.id);
   return (
     <>
@@ -169,6 +176,11 @@ export function LedgerPage() {
             ? t('ledger.openingUnset', { year })
             : t('ledger.opening', { year, amount: formatCents(account.opening_cents, lang) })}
         </p>
+        {closing && overview.data && (
+          <p className="text-body-large">
+            {t('ledger.closing', { day: formatDay(overview.data.as_of, lang), amount: formatCents(closing.closing_cents, lang) })}
+          </p>
+        )}
       </div>
       {may.book && <DraftList drafts={accountDrafts} onMessage={setMessage} lockId={locked ? LOCK_NOTE_ID : undefined} />}
       <section aria-labelledby="entries-title" className="flex flex-col gap-3">
@@ -183,8 +195,15 @@ export function LedgerPage() {
           <Empty title={t('ledger.noEntries')} text={may.book ? t('ledger.noEntriesBook') : undefined} />
         ) : (
           <>
+            <div id="balance-note" className="text-body-medium text-on-surface-variant flex flex-col gap-1">
+              <p>{t('ledger.balanceNote')}</p>
+              {account.opening_cents === null && <p>{t('ledger.balanceNoOpening')}</p>}
+              <HelpLink href="/hilfe/finanzen-auswertung#bestand" label={t('ledger.balanceHelp')} className="-ms-3 self-start" />
+            </div>
             <EntryList
               entries={list}
+              balances={balances}
+              balanceNoteId="balance-note"
               categories={catMap}
               costCenters={ccMap}
               onReverse={may.book ? setReversing : undefined}

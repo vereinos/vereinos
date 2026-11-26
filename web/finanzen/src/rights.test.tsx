@@ -39,7 +39,7 @@ describe('rights', () => {
       expect(app.text()).toContain('Bestätigen darf, wer das Recht');
       expect(server.callsTo('GET', /^\/api\/drafts/)).toEqual([]);
       expect(server.calls.filter((c) => c.method !== 'GET')).toEqual([]);
-      expect(menu(app.container)).toEqual(['Kassenbuch']);
+      expect(menu(app.container)).toEqual(['Kassenbuch', 'Übersicht']);
       const book = await renderApp({ path: '/book' });
       await until(() => book.text().includes('Kein Zugriff'));
       expect(book.container.querySelector('form')).toBeNull();
@@ -61,13 +61,13 @@ describe('rights', () => {
         rights: [RIGHT_READ, RIGHT_BOOK],
         has: ['Buchen', 'Stornieren', 'Fortsetzen', 'Verwerfen'],
         hasNot: ['Nächste Belegnummern bestätigen'],
-        menu: ['Kassenbuch', 'Buchen'],
+        menu: ['Kassenbuch', 'Buchen', 'Übersicht'],
       },
       {
         rights: [RIGHT_READ, RIGHT_CLOSE],
         has: ['Nächste Belegnummern bestätigen'],
         hasNot: ['Buchen', 'Stornieren', 'Fortsetzen', 'Verwerfen'],
-        menu: ['Kassenbuch'],
+        menu: ['Kassenbuch', 'Übersicht'],
       },
     ];
     for (const w of want) {
@@ -100,7 +100,7 @@ describe('rights', () => {
     server.settings.restore_pending = false;
     const app = await renderApp();
     await until(() => app.text().includes('Beitrag'));
-    expect(menu(app.container)).toEqual(['Kassenbuch', 'Einrichten']);
+    expect(menu(app.container)).toEqual(['Kassenbuch', 'Übersicht', 'Einrichten']);
     for (const [path, title] of [
       ['/settings', 'Rolle für Benachrichtigungen'],
       ['/accounts', 'Konto anlegen'],

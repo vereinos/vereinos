@@ -34,7 +34,7 @@ export function menu(page: Page): Locator {
   return page.getByRole('navigation', { name: t('app.name') });
 }
 
-/** Opens an entry of the module menu (three entries, all in the bar). */
+/** Opens an entry of the module menu (up to four entries, all in the bar). */
 export async function openMenuEntry(page: Page, key: string): Promise<void> {
   const entry = menu(page).getByRole('link', { name: t(key), exact: true });
   await entry.click();

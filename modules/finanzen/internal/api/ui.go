@@ -5,8 +5,16 @@ import (
 	"net/url"
 	"time"
 
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/printout"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/webui"
 )
+
+// uiCSP is the policy of the shell with the style of the printouts,
+// which the UI opens as blob: URL (they keep the policy of the shell).
+func uiCSP(corePublicURL string) string {
+	return webui.CSP(origin(corePublicURL), printout.StyleSource)
+}
 
 // origin is scheme://host of a URL, or "" when there is none.
 func origin(raw string) string {

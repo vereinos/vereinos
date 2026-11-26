@@ -16,6 +16,7 @@ import type {
   EntryPage,
   Me,
   NextNumber,
+  Overview,
   Restore,
   Settings,
   SettingsInput,
@@ -57,13 +58,13 @@ async function failure(resp: Response): Promise<ApiError> {
  * The one fetch of the UI, same origin, so writes carry the Origin of the
  * module the server checks; bodies go as JSON. A 401 starts the sign-in.
  */
-export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function send(method: string, path: string, body: unknown, accept: string): Promise<Response> {
   let resp: Response;
   try {
     resp = await fetch(path, {
       method,
       credentials: 'same-origin',
-      headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+      headers: body === undefined ? { Accept: accept } : { Accept: accept, 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -74,8 +75,34 @@ export async function request<T>(method: string, path: string, body?: unknown): 
     throw new ApiError(401, 'unauthorized');
   }
   if (!resp.ok) throw await failure(resp);
+  return resp;
+}
+
+export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const resp = await send(method, path, body, 'application/json');
   if (resp.status === 204 || !(resp.headers.get('Content-Type') ?? '').includes('json')) return undefined as T;
   return (await resp.json()) as T;
+}
+
+/** A file the server answered: a page to print or a CSV. */
+export interface FileAnswer {
+  blob: Blob;
+}
+
+/** A call of a year that answers text: a message, or a file. */
+export type YearJob<T> = (year: number) => Promise<T>;
+
+/**
+ * A GET whose answer is a file (a page to print, a CSV): the body as
+ * Blob, never parsed, never in the query cache.
+ */
+export async function getBlob(path: string, accept: string): Promise<FileAnswer> {
+  const resp = await send('GET', path, undefined, accept);
+  try {
+    return { blob: await resp.blob() };
+  } catch {
+    throw new ApiError(0);
+  }
 }
 
 /** The body of POST /api/entries: a complete booking, from a draft when draft_id is set. */
@@ -122,6 +149,12 @@ export const api = {
   patchCategory: (cid: string, patch: CategoryPatch) => request<Category>('PATCH', `/api/categories/${id(cid)}`, patch),
   createCostCenter: (body: CostCenterInput) => request<CostCenter>('POST', '/api/cost-centers', body),
   patchCostCenter: (cid: string, patch: CostCenterPatch) => request<CostCenter>('PATCH', `/api/cost-centers/${id(cid)}`, patch),
+  overview: (year: number) => request<Overview>('GET', `/api/years/${year}/overview`),
+  /** The cash report (draft) to print, HTML. */
+  report: (year: number) => getBlob(`/api/years/${year}/report`, 'text/html'),
+  /** The overview as working state to print, HTML. */
+  overviewPage: (year: number) => getBlob(`/api/years/${year}/overview.html`, 'text/html'),
+  overviewCSV: (year: number) => getBlob(`/api/years/${year}/overview.csv`, 'text/csv'),
   /** The departments of the core, only ID and name; 503 core_unavailable without the core. */
   departments: async () => (await request<{ departments: Department[] }>('GET', '/api/departments')).departments,
 };

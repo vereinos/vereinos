@@ -52,6 +52,8 @@ describe('reversal', () => {
     expect(text).toContain('Betrag falsch');
     expect(queryButton(app.container, `Buchung ${e.doc_no} stornieren`)).toBeUndefined();
     expect(queryButton(app.container, 'Buchung K1-2026-0002 stornieren')).toBeUndefined();
+    // The closing balance follows the reversal.
+    await until(() => server.callsTo('GET', '/api/years/2026/overview').length === 2);
   });
 
   it('a transfer says the pair is reversed', async () => {

@@ -41,7 +41,7 @@ export function ReverseDialog({
   const [errors, setErrors] = useState<{ day?: string; reason?: string }>({});
   const sent = useRef(false);
   const formRef = useRef<HTMLDivElement>(null);
-  const reverse = useChange((v: { day: string; reason: string }) => api.reverse(entry.id, v.day, v.reason), [keys.entries]);
+  const reverse = useChange((v: { day: string; reason: string }) => api.reverse(entry.id, v.day, v.reason), [keys.entries, keys.overview]);
   const yearOver = `${entry.year}-12-31` < today;
   const last = yearOver ? `${entry.year}-12-31` : today;
   const submit = () => {

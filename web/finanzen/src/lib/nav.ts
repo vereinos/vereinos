@@ -1,7 +1,7 @@
 import type { Permissions } from './rights';
 
 /** The symbols of <vos-nav> this app uses (sdk/nav.md). */
-export type NavIcon = 'list' | 'add' | 'settings';
+export type NavIcon = 'list' | 'add' | 'chart' | 'settings';
 
 export interface NavItem {
   to: string;
@@ -20,6 +20,7 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/', labelKey: 'nav.ledger', icon: 'list' },
   { to: '/book', labelKey: 'nav.book', icon: 'add', needs: 'book' },
+  { to: '/overview', labelKey: 'nav.overview', icon: 'chart' },
   { to: '/settings', labelKey: 'nav.setup', icon: 'settings', needs: 'setup', also: ['/accounts', '/categories', '/setup'] },
 ];
 

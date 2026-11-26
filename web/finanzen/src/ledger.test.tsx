@@ -151,3 +151,67 @@ describe('cash book', () => {
     expect(button(app.container, 'Hilfe').getAttribute('href')).toBe('https://verein.example/hilfe/finanzen#kassenbuch');
   });
 });
+
+/** The values of "Bestand danach" in order: the column of the table, or the line of each card. */
+function balancesShown(root: HTMLElement, wide: boolean): string[] {
+  if (wide) {
+    const col = [...root.querySelectorAll('thead th')].findIndex((th) => th.textContent === 'Bestand danach');
+    return [...root.querySelectorAll('tbody tr')].map((tr) => plain(tr.children[col]!.textContent ?? ''));
+  }
+  return [...root.querySelectorAll('ul > li')]
+    .map((li) => [...li.querySelectorAll('p')].find((p) => p.firstChild?.textContent === 'Bestand danach'))
+    .filter((p) => p !== undefined)
+    .map((p) => plain(p.lastChild!.textContent ?? ''));
+}
+
+describe('balance in the cash book', () => {
+  for (const wide of [false, true]) {
+    for (const tc of [
+      { name: 'every kind and a reversal', opening: 100000 as number | null, want: ['1.100,00 €', '1.050,00 €', '1.075,00 €', '1.065,00 €', '1.070,00 €', '1.120,00 €', '1.170,00 €'] },
+      { name: 'without an opening balance from 0', opening: null, want: ['100,00 €', '50,00 €', '75,00 €', '65,00 €', '70,00 €', '120,00 €', '170,00 €'] },
+    ]) {
+      it(`${tc.name}, over two pages (${wide ? 'table' : 'cards'}), ends at the closing balance`, async () => {
+        setWide(wide);
+        const server = new FakeServer();
+        server.pageSize = 4;
+        server.accounts[0]!.opening_cents = tc.opening;
+        server.addEntry({ account_id: 'acc-bank', kind: 'IN', amount_cents: 10000, text: 'Beitrag' });
+        const out = server.addEntry({ account_id: 'acc-bank', kind: 'OUT', amount_cents: 5000, text: 'Miete' });
+        server.addEntry({ account_id: 'acc-bank', kind: 'TRANSFER_IN', amount_cents: 2500, text: 'Aus der Kasse', lines: [] });
+        server.addEntry({ account_id: 'acc-bank', kind: 'TRANSFER_OUT', amount_cents: 1000, text: 'In die Kasse', lines: [] });
+        server.addEntry({ account_id: 'acc-bank', kind: 'TAKINGS', amount_cents: 500, text: 'Losung' });
+        const rev = server.addEntry({ account_id: 'acc-bank', kind: 'IN', amount_cents: 5000, text: 'Storno Miete', reverses_id: out.id, lines: out.lines });
+        out.reversed_by_id = rev.id;
+        // A later number with an earlier day: the running balance follows the number.
+        server.addEntry({ account_id: 'acc-bank', kind: 'IN', amount_cents: 5000, text: 'Nachtrag', booked_on: '2026-01-02' });
+        const app = await renderApp();
+        await until(() => app.text().includes('Beitrag'));
+        expect(balancesShown(app.container, wide)).toEqual(tc.want.slice(0, 4));
+        const note = app.container.querySelector('#balance-note');
+        expect(note?.textContent).toContain('in der Reihenfolge der Belegnummern, nicht nach Buchungstag');
+        expect(note?.textContent?.includes('rechnet ab 0,00 €')).toBe(tc.opening === null);
+        expect(app.container.querySelector(wide ? 'table' : 'ul')?.getAttribute('aria-describedby')).toBe('balance-note');
+        expect(note?.querySelector('a')?.getAttribute('href')).toBe('https://verein.example/hilfe/finanzen-auswertung#bestand');
+        await click(button(app.container, 'Weitere laden'));
+        await until(() => app.text().includes('Nachtrag'));
+        expect(balancesShown(app.container, wide)).toEqual(tc.want);
+        const closing = server.overviewOf(2026).accounts.find((a) => a.id === 'acc-bank')!.closing_cents;
+        expect(tc.want.at(-1)).toBe(plain(new Intl.NumberFormat('de', { style: 'currency', currency: 'EUR' }).format(closing / 100)));
+        expect(plain(app.text())).toContain(`Endbestand (Stand 25.11.2026): ${tc.want.at(-1)}`);
+      });
+    }
+  }
+
+  it('without the overview only the closing line is missing', async () => {
+    const server = new FakeServer();
+    server.addEntry({ account_id: 'acc-bank', text: 'Beitrag' });
+    server.failNext('GET', /\/overview$/, 500);
+    const app = await renderApp();
+    await until(() => app.text().includes('Beitrag'));
+    await until(() => server.callsTo('GET', '/api/years/2026/overview').length === 1);
+    expect(app.text()).not.toContain('Endbestand');
+    expect(app.text()).not.toContain('Laden fehlgeschlagen');
+    expect(plain(app.text())).toContain('Anfangsbestand am 1.1.2026: 1.000,00 €');
+    expect(balancesShown(app.container, false)).toEqual(['1.010,00 €']);
+  });
+});
