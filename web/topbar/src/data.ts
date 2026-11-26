@@ -8,7 +8,6 @@ import { isNavIcon, type NavIcon } from './nav-icons';
  */
 export const GROUPS_EVENT = 'vos-topbar-groups';
 
-
 export const COUNTER_KEYS = ['notifications', 'inbox', 'chat'] as const;
 export type CounterKey = (typeof COUNTER_KEYS)[number];
 
@@ -39,6 +38,13 @@ export interface GroupEntry {
   pages: GroupPage[];
 }
 
+/** A page of a module for every member (provides.self_service, sdk/topbar.md): shown under "For me". */
+export interface SelfServiceEntry {
+  module: string;
+  name: Record<string, string>;
+  url: string;
+}
+
 export interface TopbarData {
   displayName: string;
   /** The language the account chose in the core; missing while it chose none or sent an unknown code. */
@@ -47,6 +53,8 @@ export interface TopbarData {
   modules: ModuleEntry[];
   /** Menu groups: one tile instead of their modules; empty when the core sends none. */
   groups: GroupEntry[];
+  /** Pages for every member, under "For me"; empty when the core sends none. */
+  selfService: SelfServiceEntry[];
   /** The administration area of the core; only for accounts with an administration right. */
   admin?: { url: string };
   /** A guest account: the bar shows only its modules and the menu of a guest. */
@@ -103,6 +111,18 @@ function parseGroups(raw: unknown): GroupEntry[] {
   return out;
 }
 
+/** The pages for every member: an entry with an invalid address, module or without a German or English name is left out. */
+function parseSelfService(raw: unknown): SelfServiceEntry[] {
+  const out: SelfServiceEntry[] = [];
+  for (const e of Array.isArray(raw) ? raw : []) {
+    if (!isRecord(e) || typeof e.module !== 'string' || !ID.test(e.module)) continue;
+    const name = texts(e.name);
+    const url = safeUrl(e.url);
+    if (name && url) out.push({ module: e.module, name, url });
+  }
+  return out;
+}
+
 /**
  * Reads an answer of GET /api/v1/topbar. Entries that do not fit the
  * contract are left out, unknown counter keys ignored; undefined if the
@@ -139,6 +159,7 @@ export function parseTopbar(body: unknown): TopbarData | undefined {
     coreUrl: typeof body.coreUrl === 'string' ? body.coreUrl : '',
     modules,
     groups: parseGroups(body.groups),
+    selfService: parseSelfService(body.selfService),
     ...(adminUrl ? { admin: { url: adminUrl } } : {}),
     guest: body.account.guest === true,
     counters,

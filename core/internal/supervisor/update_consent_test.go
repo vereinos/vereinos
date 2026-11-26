@@ -25,6 +25,11 @@ func replaceIn(t *testing.T, raw []byte, old, new string) []byte {
 	return []byte(strings.Replace(string(raw), old, new, 1))
 }
 
+// addSelfService gives the manifest raw a page for every member.
+func addSelfService(t *testing.T, raw []byte) []byte {
+	return replaceIn(t, raw, `"imkerei.nachweise.drucken"]`, `"imkerei.nachweise.drucken"], "self_service": `+selfServiceJSON)
+}
+
 // updateWithConsent runs the work of an update job of imkerei in e for
 // the entry of the catalog with consent, as serve would.
 func updateWithConsent(t *testing.T, e *updateEnv, consent []string) error {
@@ -84,6 +89,16 @@ func TestUpdateConsent(t *testing.T) {
 				t.Fatalf("relay forwards to %s", to)
 			}
 		}},
+		// A page for every member (K-S1): added or changed only with the
+		// consent to provides.
+		{name: "self-service page without consent", installed: imkereiIngress, offered: addSelfService, code: CodeConsentRequired},
+		{name: "self-service page with consent", installed: imkereiIngress, offered: addSelfService, consent: []string{"provides"}},
+		{name: "self-service page changed without consent", installed: func(t *testing.T) []byte { return addSelfService(t, imkereiIngress(t)) }, offered: func(t *testing.T, raw []byte) []byte {
+			return replaceIn(t, raw, `"/mine"`, `"/meine"`)
+		}, code: CodeConsentRequired},
+		{name: "self-service page changed with consent", installed: func(t *testing.T) []byte { return addSelfService(t, imkereiIngress(t)) }, offered: func(t *testing.T, raw []byte) []byte {
+			return replaceIn(t, raw, `"/mine"`, `"/meine"`)
+		}, consent: []string{"provides"}},
 		{name: "database, with consent", installed: noDatabase, offered: func(t *testing.T, raw []byte) []byte {
 			return replaceIn(t, perms(t, raw), `"database": ""`, `"database": "sqlite"`)
 		}, consent: []string{"permissions"}, code: CodeUpdateUnsupported},

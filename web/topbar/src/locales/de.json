@@ -3,6 +3,7 @@
   "core": "Verein",
   "admin": "Verwaltung",
   "noApps": "Noch keine weiteren Apps",
+  "forMe": "Für mich",
   "notifications": "Benachrichtigungen",
   "notificationsUnread_one": "{{count}} ungelesene Benachrichtigung",
   "notificationsUnread_other": "{{count}} ungelesene Benachrichtigungen",

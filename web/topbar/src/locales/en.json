@@ -3,6 +3,7 @@
   "core": "Club",
   "admin": "Administration",
   "noApps": "No other apps yet",
+  "forMe": "For me",
   "notifications": "Notifications",
   "notificationsUnread_one": "{{count}} unread notification",
   "notificationsUnread_other": "{{count}} unread notifications",

@@ -44,6 +44,7 @@ const COLUMNS = 3;
 
 const APPS_ID = 'vos-topbar-apps';
 const APPS_TITLE_ID = 'vos-topbar-apps-title';
+const SELF_TITLE_ID = 'vos-topbar-self-title';
 const PROFILE_ID = 'vos-topbar-profile-menu';
 const PROFILE_TITLE_ID = 'vos-topbar-profile-title';
 
@@ -485,7 +486,22 @@ export class VosTopbar extends HTMLElement {
       el('h2', { id: APPS_TITLE_ID, class: 'panel-title' }, translate(lang, 'apps')),
       tiles,
     );
-    if (entries.length === 0 && !adminUrl) panel.append(el('p', { class: 'empty' }, translate(lang, 'noApps')));
+    // Pages for every member (provides.self_service): links only, below the
+    // apps; the page checks the member itself. The core sends none to a
+    // guest.
+    const own = guest ? [] : (this.data?.selfService ?? []);
+    const visible = new Set((this.data?.modules ?? []).map((m) => m.id));
+    if (entries.length === 0 && !adminUrl && own.length === 0) panel.append(el('p', { class: 'empty' }, translate(lang, 'noApps')));
+    if (own.length > 0) {
+      const list = el('ul', { class: 'tiles', role: 'list', 'aria-labelledby': SELF_TITLE_ID });
+      for (const e of own) {
+        const url = safeUrl(e.url);
+        // Marked only while the module has no tile of its own above.
+        if (url) list.append(el('li', {}, this.tile(url, localized(e.name, lang) || e.module, e.module === current && !visible.has(e.module), `self:${e.module}`)));
+      }
+      list.addEventListener('keydown', (e) => this.onTileKey(e));
+      panel.append(el('h3', { id: SELF_TITLE_ID, class: 'panel-title section-title' }, translate(lang, 'forMe')), list);
+    }
     panel.hidden = !this.appsOpen;
     panel.addEventListener('keydown', (e) => this.onSheetTab(e, panel));
     const scrim = el('div', { class: 'scrim', 'aria-hidden': 'true' });

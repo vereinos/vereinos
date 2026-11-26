@@ -1271,6 +1271,7 @@
     },
     "tiles": {
       "title": "Tiles",
+      "selfService": "For me",
       "customize": "Customize tiles",
       "empty": "No modules yet. Installed modules appear here as tiles.",
       "toHelp": "Learn more in the help",
@@ -2328,7 +2329,7 @@
       "egressOff": "May no longer connect to the internet.",
       "ingressPath": "Address of its own interface:",
       "ingressInternal": "The internal connection to its own interface changes.",
-      "provides": "Changes what it offers VereinOS (rights of its own, notifications, tiles, counters, exports).",
+      "provides": "Changes what it offers VereinOS (rights of its own, notifications, tiles, counters, exports, pages for all members).",
       "guestRights": "New guest rights:",
       "image": "The program comes from another source:",
       "nothing": "Rights and internet access stay the same.",

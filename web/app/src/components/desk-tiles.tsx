@@ -146,10 +146,14 @@ function TileWithData({ tile, data }: { tile: Tile; data: TileData }) {
   }
   return (
     <div className="flex min-h-24 flex-col gap-1 rounded-medium bg-surface-container p-4 text-on-surface">
-      <DeskLink href={data.url} className={nameLinkClass}>
-        <span>{tile.name}</span>
-      </DeskLink>
-      <p className="text-body-medium text-on-surface-variant wrap-anywhere">{title}</p>
+      {data.url ? (
+        <DeskLink href={data.url} className={nameLinkClass}>
+          <span>{tile.name}</span>
+        </DeskLink>
+      ) : (
+        <span className="inline-flex min-h-12 items-center text-title-medium wrap-anywhere">{tile.name}</span>
+      )}
+      {title && <p className="text-body-medium text-on-surface-variant wrap-anywhere">{title}</p>}
       <ul className="flex flex-col" aria-label={t('desk.tiles.rowsLabel', { name: tile.name })}>
         {data.rows.map((row, i) => (
           <li key={i} className="flex min-h-12 items-center">

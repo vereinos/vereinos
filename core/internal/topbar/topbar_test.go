@@ -82,6 +82,13 @@ func (fakeRights) GuestHosts(_ context.Context, id string) ([]string, error) {
 	return []string{}, nil
 }
 
+// HasMember: every account has a member except "admin" and those whose
+// ID starts with "nomember"; guests have one too, so tests show that being
+// a guest is what hides the self-service pages.
+func (fakeRights) HasMember(_ context.Context, id string) (bool, error) {
+	return id != "admin" && !strings.HasPrefix(id, "nomember"), nil
+}
+
 // helpedModules are testModules with confirmed guest rights in imkerei.
 func helpedModules() []Module {
 	mods := testModules()

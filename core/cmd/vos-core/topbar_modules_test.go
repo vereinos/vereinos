@@ -33,3 +33,13 @@ func TestTopbarModulesGroup(t *testing.T) {
 		t.Fatalf("topbarModules = %+v, %v", bar, err)
 	}
 }
+
+// The app grid gets provides.self_service of the stored manifest, for
+// "For me" in the top bar.
+func TestTopbarModulesSelfService(t *testing.T) {
+	self := &manifest.SelfService{Path: "/mine", Name: manifest.SelfServiceName{DE: "Meine Spenden", EN: "My donations"}}
+	bar, err := topbarModules([]ingress.Module{{ID: "spenden", Label: "spenden-k7m2qx9a", SelfService: self}}, "https://verein.example")
+	if err != nil || len(bar) != 1 || bar[0].SelfService != self {
+		t.Fatalf("topbarModules = %+v, %v", bar, err)
+	}
+}

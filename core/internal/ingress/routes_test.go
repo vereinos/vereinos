@@ -98,6 +98,8 @@ func TestSetListRemoveLoad(t *testing.T) {
 	imk.Provides.GuestRights = []string{"imkerei.helfen"}
 	group := &manifest.GroupProvides{ID: "finanzen", Pages: []manifest.GroupPage{{Path: "/kasse", Label: manifest.GroupLabel{DE: "Kasse", EN: "Cash"}, Icon: "list", Order: 1}}}
 	imk.Provides.Group = group
+	self := &manifest.SelfService{Path: "/mine", Name: manifest.SelfServiceName{DE: "Meine Völker", EN: "My colonies"}}
+	imk.Provides.SelfService = self
 	addClient(t, st, imk)
 	addClient(t, st, testManifest("kasse", nil))
 	now := time.Date(2026, 10, 24, 9, 0, 0, 0, time.UTC)
@@ -141,7 +143,7 @@ func TestSetListRemoveLoad(t *testing.T) {
 	}
 	mods, err := Load(ctx, st, quiet)
 	want := Module{ID: "imkerei", Label: label, Upstream: "unix:/run/vereinos/ingress/imkerei.sock", Path: "/app/",
-		Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, Rights: []string{"imkerei.voelker.lesen", "imkerei.helfen"}, GuestRights: []string{"imkerei.helfen"}, Group: group}
+		Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, Rights: []string{"imkerei.voelker.lesen", "imkerei.helfen"}, GuestRights: []string{"imkerei.helfen"}, Group: group, SelfService: self}
 	if err != nil || len(mods) != 1 || !reflect.DeepEqual(mods[0], want) {
 		t.Fatalf("load: %+v, %v", mods, err)
 	}

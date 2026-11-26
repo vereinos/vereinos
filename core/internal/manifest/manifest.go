@@ -206,6 +206,9 @@ type Provides struct {
 	// Group are pages of the module under a menu group of the core
 	// (group.go).
 	Group *GroupProvides `json:"group,omitempty"`
+	// SelfService is the one page of the module for every member with an
+	// account, shown under "For me" (selfservice.go).
+	SelfService *SelfService `json:"self_service,omitempty"`
 	// Ledger are the kinds of booking suggestions the module offers the
 	// cash book over the core (ledger.go).
 	Ledger *Ledger `json:"ledger,omitempty"`
@@ -422,8 +425,9 @@ func Parse(data []byte) (*Manifest, error) {
 // prerequisite of the module. Guest rights that break a rule are left out
 // as a whole and reported as "provides.guest_rights", so the module
 // counts as one without guest access (fail closed); so is an invalid
-// provides.setup, reported as "provides.setup", and an invalid
-// provides.group, reported as "provides.group". Every other rule
+// provides.setup, reported as "provides.setup", an invalid
+// provides.group, reported as "provides.group", and an invalid
+// provides.self_service, reported as "provides.self_service". Every other rule
 // applies as in Parse.
 func ParseInstalled(data []byte) (m *Manifest, ignored []string, err error) {
 	m, err = decode(data)
@@ -433,6 +437,7 @@ func ParseInstalled(data []byte) (m *Manifest, ignored []string, err error) {
 	ignored = append(m.dropInvalidLabels(), m.dropInvalidGuestRights()...)
 	ignored = append(ignored, m.dropInvalidSetup()...)
 	ignored = append(ignored, m.dropInvalidGroup()...)
+	ignored = append(ignored, m.dropInvalidSelfService()...)
 	if err := m.Validate(); err != nil {
 		return nil, nil, err
 	}
@@ -567,6 +572,7 @@ func (m *Manifest) Validate() error {
 	m.validateTools(fail)
 	m.validateSetup(fail)
 	m.validateGroup(fail)
+	m.validateSelfService(fail)
 	m.validateLedger(fail)
 	m.validateRoleHints(fail)
 	m.validateGuestRights(fail)
