@@ -426,7 +426,7 @@ func TestRestore(t *testing.T) {
 		if _, err := f.s.ReverseEntry(ctx, first.ID, "2026-11-02", "Falsch", "sub-kasse"); !errors.Is(err, ErrRestoreUnconfirmed) {
 			t.Errorf("%s: reverse %v", name, err)
 		}
-		if _, err := f.s.BookDraft(ctx, draft.ID, f.income(f.bank, "2026-11-02", 100), "sub-kasse"); !errors.Is(err, ErrRestoreUnconfirmed) {
+		if _, err := f.s.BookDraft(ctx, draft.ID, f.income(f.bank, "2026-11-02", 100), "sub-kasse", AnyAccount); !errors.Is(err, ErrRestoreUnconfirmed) {
 			t.Errorf("%s: book draft %v", name, err)
 		}
 	}
@@ -483,7 +483,7 @@ func TestRestore(t *testing.T) {
 	if err != nil || res.State != ChainComplete || len(res.Gaps) != 1 || res.Gaps[0] != (NumberGap{AccountID: f.bank, From: 2, To: 4, AfterRestore: true}) {
 		t.Fatalf("%+v %v", res, err)
 	}
-	if _, err := f.s.BookDraft(ctx, draft.ID, f.income(f.bank, "2026-11-02", 100), "sub-kasse"); err != nil {
+	if _, err := f.s.BookDraft(ctx, draft.ID, f.income(f.bank, "2026-11-02", 100), "sub-kasse", AnyAccount); err != nil {
 		t.Fatal(err)
 	}
 
@@ -540,19 +540,19 @@ func TestDraftPeriods(t *testing.T) {
 	if _, err := f.s.Draft(ctx, cash.ID); !errors.Is(err, ErrDraftNotFound) {
 		t.Fatalf("cash next day: %v", err)
 	}
-	if _, err := f.s.UpdateDraft(ctx, cash.ID, f.cash, payload); !errors.Is(err, ErrDraftNotFound) {
+	if _, err := f.s.UpdateDraft(ctx, cash.ID, f.cash, payload, AnyAccount); !errors.Is(err, ErrDraftNotFound) {
 		t.Fatalf("update expired: %v", err)
 	}
-	if err := f.s.DeleteDraft(ctx, cash.ID); !errors.Is(err, ErrDraftNotFound) {
+	if err := f.s.DeleteDraft(ctx, cash.ID, AnyAccount); !errors.Is(err, ErrDraftNotFound) {
 		t.Fatalf("delete expired: %v", err)
 	}
 	c.set(noon("2026-11-13"))
-	d, err := f.s.UpdateDraft(ctx, bank.ID, f.bank, json.RawMessage(`{"text":"Miete Dezember"}`))
+	d, err := f.s.UpdateDraft(ctx, bank.ID, f.bank, json.RawMessage(`{"text":"Miete Dezember"}`), AnyAccount)
 	if err != nil || !d.Reminder || d.ExpiresOn != "2026-11-20" || d.UpdatedAt == d.CreatedAt {
 		t.Fatalf("day 3: %+v %v", d, err)
 	}
 	// Moved to the cash box, the draft ends on the day it was created.
-	if _, err := f.s.UpdateDraft(ctx, bank.ID, f.cash, payload); err != nil {
+	if _, err := f.s.UpdateDraft(ctx, bank.ID, f.cash, payload, AnyAccount); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.s.Draft(ctx, bank.ID); !errors.Is(err, ErrDraftNotFound) {
@@ -586,21 +586,66 @@ func TestBookDraft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.BookDraft(ctx, d.ID, f.expense(f.cash, "2026-11-25", 100), "sub-kasse"); !errors.Is(err, ErrCashNegative) {
+	if _, err := f.s.BookDraft(ctx, d.ID, f.expense(f.cash, "2026-11-25", 100), "sub-kasse", AnyAccount); !errors.Is(err, ErrCashNegative) {
 		t.Fatalf("%v", err)
 	}
 	if _, err := f.s.Draft(ctx, d.ID); err != nil {
 		t.Fatalf("draft lost: %v", err)
 	}
-	out, err := f.s.BookDraft(ctx, d.ID, f.income(f.cash, "2026-11-25", 100), "sub-kasse")
+	out, err := f.s.BookDraft(ctx, d.ID, f.income(f.cash, "2026-11-25", 100), "sub-kasse", AnyAccount)
 	if err != nil || len(out) != 1 {
 		t.Fatalf("%+v %v", out, err)
 	}
 	if _, err := f.s.Draft(ctx, d.ID); !errors.Is(err, ErrDraftNotFound) {
 		t.Fatalf("draft kept: %v", err)
 	}
-	if _, err := f.s.BookDraft(ctx, d.ID, f.income(f.cash, "2026-11-25", 100), "sub-kasse"); !errors.Is(err, ErrDraftNotFound) {
+	if _, err := f.s.BookDraft(ctx, d.ID, f.income(f.cash, "2026-11-25", 100), "sub-kasse", AnyAccount); !errors.Is(err, ErrDraftNotFound) {
 		t.Fatalf("twice: %v", err)
+	}
+}
+
+// TestDraftWithin: UpdateDraft, DeleteDraft and BookDraft act only on a
+// draft on an account within takes, checked in their own transaction: a
+// draft moved to another account after the caller looked is
+// ErrDraftNotFound and stays as it is; nil takes no account.
+func TestDraftWithin(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	onCash := func(id string) bool { return id == f.cash }
+	d, err := f.s.CreateDraft(ctx, f.cash, json.RawMessage(`{"text":"Wechselgeld"}`), "sub-kasse")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.UpdateDraft(ctx, d.ID, f.cash, json.RawMessage(`{}`), nil); !errors.Is(err, ErrDraftNotFound) {
+		t.Fatalf("update with nil: %v", err)
+	}
+	// Moved to the bank account after a sub cash box of the cash box
+	// checked it.
+	if _, err := f.s.UpdateDraft(ctx, d.ID, f.bank, json.RawMessage(`{"text":"Bank"}`), AnyAccount); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.UpdateDraft(ctx, d.ID, f.cash, json.RawMessage(`{}`), onCash); !errors.Is(err, ErrDraftNotFound) {
+		t.Fatalf("update: %v", err)
+	}
+	if err := f.s.DeleteDraft(ctx, d.ID, onCash); !errors.Is(err, ErrDraftNotFound) {
+		t.Fatalf("delete: %v", err)
+	}
+	if _, err := f.s.BookDraft(ctx, d.ID, f.income(f.cash, "2026-11-25", 100), "sub-kasse", onCash); !errors.Is(err, ErrDraftNotFound) {
+		t.Fatalf("book: %v", err)
+	}
+	if n := f.count(t, `SELECT count(*) FROM entries`); n != 0 {
+		t.Fatalf("%d entries booked", n)
+	}
+	got, err := f.s.Draft(ctx, d.ID)
+	if err != nil || got.AccountID != f.bank || string(got.Payload) != `{"text":"Bank"}` {
+		t.Fatalf("draft changed: %+v %v", got, err)
+	}
+	// Back on the cash box it may.
+	if _, err := f.s.UpdateDraft(ctx, d.ID, f.cash, json.RawMessage(`{}`), AnyAccount); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.DeleteDraft(ctx, d.ID, onCash); err != nil {
+		t.Fatalf("delete own: %v", err)
 	}
 }
 

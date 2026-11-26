@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"time"
@@ -26,16 +27,35 @@ func origin(raw string) string {
 }
 
 // me is GET /api/me: the rights of the session, where the UI loads the
-// top bar from and today in Europe/Berlin. No name, no subject, no
-// account.
-func (s *server) me(w http.ResponseWriter, _ *http.Request, sess *session.Session) {
+// top bar from and today in Europe/Berlin. No name, no subject. With
+// finanzen.teilkasse also sub_cash, the accounts of its sub cash boxes;
+// when the core does not tell the roles, sub_cash is missing and the
+// answer stays 200.
+func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	rights := sess.Rights
 	if rights == nil {
 		rights = []string{}
 	}
-	writeJSON(w, http.StatusOK, struct {
+	type subCash struct {
+		AccountIDs []string `json:"account_ids"`
+	}
+	view := struct {
 		Rights  []string `json:"rights"`
 		CoreURL string   `json:"coreUrl"`
 		Today   string   `json:"today"`
-	}{rights, s.CorePublicURL, s.Store.Today().Format(time.DateOnly)})
+		SubCash *subCash `json:"sub_cash,omitempty"`
+	}{Rights: rights, CoreURL: s.CorePublicURL, Today: s.Store.Today().Format(time.DateOnly)}
+	if sess.Has(RightSubCash) {
+		sc, err := s.subCashScope(r.Context(), sess)
+		switch {
+		case errors.Is(err, errCoreUnavailable):
+			s.log.WarnContext(r.Context(), "core unavailable", "route", r.Pattern)
+		case err != nil:
+			s.fail(w, r, err)
+			return
+		default:
+			view.SubCash = &subCash{AccountIDs: sc.ids()}
+		}
+	}
+	writeJSON(w, http.StatusOK, view)
 }

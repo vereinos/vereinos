@@ -19,6 +19,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/coredir"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/fakecore"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/notify"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/webui"
@@ -57,6 +58,7 @@ type env struct {
 	t       *testing.T
 	core    *fakecore.Core
 	store   *store.Store
+	srv     *server
 	handler http.Handler
 	logs    *logBuffer
 	log     *slog.Logger
@@ -105,19 +107,23 @@ func newEnvAt(t *testing.T, path, today string, o store.Options) *env {
 	}}))
 	client := &http.Client{Timeout: 5 * time.Second}
 	keys := vosauth.NewCache(e.core.URL()+"/oidc/jwks", client, nil, nil)
-	e.handler = New(Config{
+	e.srv = newServer(Config{
 		Store: st,
 		Sessions: session.New(session.Config{
 			Issuer: issuer, CoreURL: e.core.URL(), ModuleURL: moduleURL, ClientID: moduleID, ClientSecret: secret,
 			Keys: keys, Client: client, Logger: e.log,
 		}),
-		Directory: coredir.New(coredir.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client}),
-		Calls:     vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: moduleID},
-		ModuleID:  moduleID, Version: "test", Logger: e.log,
+		// The cache of the role directory runs on the clock of the store.
+		Directory: coredir.New(coredir.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client,
+			Now: func() time.Time { return e.now }}),
+		Notifier: notify.New(notify.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client}),
+		Calls:    vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: moduleID},
+		ModuleID: moduleID, Version: "test", Logger: e.log,
 		CorePublicURL: issuer,
 		// Without a build, whatever lies in webui/static on this machine.
 		UI: webui.New(fstest.MapFS{".gitkeep": {}}, webui.CSP(issuer)),
 	})
+	e.handler = e.srv.handler()
 	return e
 }
 

@@ -111,18 +111,37 @@ func (s *Store) CreateDraft(ctx context.Context, accountID string, payload json.
 	return s.Draft(ctx, id)
 }
 
-// UpdateDraft changes account and payload of the open draft id. Its
-// period stays on the day it was created; only the kind of the account
-// may change it (a bank draft moved to a cash box after its first day
-// ends at once).
-func (s *Store) UpdateDraft(ctx context.Context, id, accountID string, payload json.RawMessage) (Draft, error) {
+// AnyAccount lets UpdateDraft, DeleteDraft and BookDraft act on a draft
+// on every account.
+func AnyAccount(string) bool { return true }
+
+// readDraftWithin reads the open draft id in q; one on an account within
+// does not take (nil takes none) is ErrDraftNotFound. Checked in the
+// transaction that changes the draft, a move to another account in
+// between cannot slip through.
+func (s *Store) readDraftWithin(ctx context.Context, q querier, id string, within func(accountID string) bool) (Draft, error) {
+	d, err := s.readDraft(ctx, q, id)
+	if err != nil {
+		return Draft{}, err
+	}
+	if within == nil || !within(d.AccountID) {
+		return Draft{}, ErrDraftNotFound
+	}
+	return d, nil
+}
+
+// UpdateDraft changes account and payload of the open draft id on an
+// account within takes. Its period stays on the day it was created; only
+// the kind of the account may change it (a bank draft moved to a cash
+// box after its first day ends at once).
+func (s *Store) UpdateDraft(ctx context.Context, id, accountID string, payload json.RawMessage, within func(accountID string) bool) (Draft, error) {
 	body, err := compactPayload(payload)
 	if err != nil {
 		return Draft{}, err
 	}
 	var d Draft
 	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
-		d, err = s.readDraft(ctx, tx, id)
+		d, err = s.readDraftWithin(ctx, tx, id, within)
 		if err != nil {
 			return err
 		}
@@ -212,28 +231,29 @@ func (s *Store) Draft(ctx context.Context, id string) (Draft, error) {
 	return s.readDraft(ctx, s.db, id)
 }
 
-// DeleteDraft deletes the open draft id.
-func (s *Store) DeleteDraft(ctx context.Context, id string) error {
-	n, err := rowsAffected(s.db.ExecContext(ctx, `DELETE FROM drafts WHERE id = ? AND retain_until >= ?`, id, s.Today().Format(time.DateOnly)))
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return ErrDraftNotFound
-	}
-	return nil
+// DeleteDraft deletes the open draft id on an account within takes.
+func (s *Store) DeleteDraft(ctx context.Context, id string, within func(accountID string) bool) error {
+	return inTx(ctx, s.db, func(tx *sql.Tx) error {
+		if _, err := s.readDraftWithin(ctx, tx, id, within); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM drafts WHERE id = ?`, id); err != nil {
+			return fmt.Errorf("store: delete draft: %w", err)
+		}
+		return nil
+	})
 }
 
-// BookDraft books in as sub and deletes the open draft draftID in the
-// same transaction (as BookEntries with a manual source); if the booking
-// fails, the draft stays.
-func (s *Store) BookDraft(ctx context.Context, draftID string, in NewEntry, sub string) ([]Entry, error) {
+// BookDraft books in as sub and deletes the open draft draftID on an
+// account within takes in the same transaction (as BookEntries with a
+// manual source); if the booking fails, the draft stays.
+func (s *Store) BookDraft(ctx context.Context, draftID string, in NewEntry, sub string, within func(accountID string) bool) ([]Entry, error) {
 	var out []Entry
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		if err := s.checkRestore(ctx, tx); err != nil {
 			return err
 		}
-		if _, err := s.readDraft(ctx, tx, draftID); err != nil {
+		if _, err := s.readDraftWithin(ctx, tx, draftID, within); err != nil {
 			return err
 		}
 		// in is not compared with the draft (account, payload): the draft

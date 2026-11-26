@@ -22,6 +22,9 @@ const recordDrafts = "drafts"
 // names it in retained.
 const recordEntries = "entries"
 
+// recordSubCash is the record of sub_cash_roles.
+const recordSubCash = "sub_cash_roles"
+
 // recordCashCounts is the record of cash_counts; /vos/erase names it in
 // retained.
 const recordCashCounts = "cash_counts"
@@ -73,8 +76,8 @@ var toms = []i18n{
 		En: "After a backup was restored the module locks booking until an account with finanzen.abschliessen confirms the next document numbers; a daily run deletes data only after their period.",
 	},
 	{
-		De: "Das Modul speichert keine Namen, keine vollständige IBAN und keine Mitgliedsdaten. Das Rollenverzeichnis des Kerns liest es nur, um die Rolle für Benachrichtigungen zu prüfen, die Abteilungen nur, um die Abteilung einer Kostenstelle zu prüfen und zur Auswahl anzubieten; es behält davon nur die Kennung der gewählten Abteilung.",
-		En: "The module stores no names, no full IBAN and no member data. It reads the role directory of the core only to check the role for notifications and the departments only to check and offer the department of a cost centre; of them it keeps only the identifier of the chosen department.",
+		De: "Das Modul speichert keine Namen, keine vollständige IBAN und keine Mitgliedsdaten. Das Rollenverzeichnis des Kerns liest es, um Rollen für Benachrichtigungen und Teilkassen zu prüfen und die Teilkassen einer Sitzung zu bestimmen (Inhaber höchstens 60 Sekunden im Arbeitsspeicher), die Abteilungen nur, um die Abteilung einer Kostenstelle zu prüfen und zur Auswahl anzubieten; es behält davon nur die Kennungen der gewählten Abteilung und der zugeordneten Rollen.",
+		En: "The module stores no names, no full IBAN and no member data. It reads the role directory of the core to check roles for notifications and sub cash boxes and to find the sub cash boxes of a session (holders at most 60 seconds in memory), the departments only to check and offer the department of a cost centre; of them it keeps only the identifiers of the chosen department and of the assigned roles.",
 	},
 }
 
@@ -188,8 +191,8 @@ var processing = []record{
 		ID: recordAuditLog, Storage: "audit_log", Subjects: bookkeepers, LegalBasis: legitimateInterest, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
 		Purpose: i18n{
-			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien und Kostenstellen geändert, wer gebucht, storniert oder eine Kasse gezählt und wer eine Wiederherstellung bestätigt hat; dazu Fristlauf und Monatsanker (Kassenprüfung, Teil der Verfahrensdokumentation)",
-			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories and cost centres, who booked or reversed entries or counted a cash box and who confirmed a restore, and when; also the purge run and the monthly anchor (audit of the books, part of the process documentation)",
+			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien, Kostenstellen und Teilkassen geändert, wer gebucht, storniert oder eine Kasse gezählt und wer eine Wiederherstellung bestätigt hat; dazu Fristlauf und Monatsanker (Kassenprüfung, Teil der Verfahrensdokumentation)",
+			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories, cost centres and sub cash boxes, who booked or reversed entries or counted a cash box and who confirmed a restore, and when; also the purge run and the monthly anchor (audit of the books, part of the process documentation)",
 		},
 		Categories: i18n{
 			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Objekts, Art der Änderung; keine Texte, Beträge oder Namen",
@@ -205,14 +208,32 @@ var processing = []record{
 		LegalBasis: legitimateInterest, Recipients: i18n{De: "Niemand", En: "Nobody"}, RetentionDays: days(0),
 		RecipientCategories: []string{}, ThirdCountryTransfers: none,
 		Purpose: i18n{
-			De: "Prüfen, ob die Rolle für Benachrichtigungen im Verein besteht, beim Speichern der Einstellungen",
-			En: "Checking that the role for notifications exists in the club when the settings are saved",
+			De: "Prüfen, ob die Rolle für Benachrichtigungen oder eine Rolle einer Teilkasse im Verein besteht, beim Speichern; bestimmen, welche Teilkassen eine Sitzung mit finanzen.teilkasse führen darf",
+			En: "Checking that the role for notifications or a role of a sub cash box exists in the club when it is saved; finding the sub cash boxes a session with finanzen.teilkasse may keep",
 		},
 		Categories: i18n{
-			De: "Kennungen der Rollen; Namen und pseudonyme Kennungen der Inhaber kommen mit der Antwort des Kerns und werden sofort verworfen",
-			En: "Identifiers of the roles; names and pseudonymous identifiers of the holders come with the answer of the core and are dropped at once",
+			De: "Kennungen der Rollen und pseudonyme Kennungen ihrer Inhaber (sub); die Namen der Rollen werden sofort verworfen",
+			En: "Identifiers of the roles and pseudonymous identifiers of their holders (sub); the names of the roles are dropped at once",
 		},
-		Retention: i18n{De: "Nur für die Dauer der Anfrage", En: "Only for the duration of the request"},
+		Retention: i18n{
+			De: "Nur im Arbeitsspeicher: beim Prüfen für die Dauer der Anfrage, für Teilkassen höchstens 60 Sekunden; nie in der Datenbank oder im Log",
+			En: "In memory only: for a check the duration of the request, for sub cash boxes at most 60 seconds; never in the database or the log",
+		},
+	},
+	{
+		ID: recordSubCash, Storage: "sub_cash_roles",
+		Subjects:   i18n{De: "Keine Personen: Konten und Rollen des Vereins", En: "No persons: accounts and roles of the club"},
+		LegalBasis: legitimateInterest, Recipients: setupAccounts,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
+		Purpose: i18n{
+			De: "Teilkassen-Zuordnung: welche Rollen des Kerns ein Konto mit finanzen.teilkasse führen dürfen (Rechteprüfung)",
+			En: "Sub cash assignment: which roles of the core may keep an account with finanzen.teilkasse (access control)",
+		},
+		Categories: i18n{
+			De: "Kennung des Kontos und Kennung der Rolle; keine Person, kein Inhaber",
+			En: "Identifier of the account and identifier of the role; no person, no holder",
+		},
+		Retention: i18n{De: "Bis die Zuordnung aufgehoben wird", En: "Until the assignment is removed"},
 	},
 	{
 		ID: "department_directory", Storage: "memory",

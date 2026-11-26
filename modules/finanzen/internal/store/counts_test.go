@@ -93,7 +93,7 @@ func TestMigrateToCounts(t *testing.T) {
 
 	s := open(t, path, Options{Now: func() time.Time { return today }})
 	f := fixture{s: s}
-	if n := f.count(t, `SELECT max(version) FROM schema_migrations`); n != 6 {
+	if n := f.count(t, `SELECT max(version) FROM schema_migrations`); n != latestVersion(t) {
 		t.Fatalf("version %d", n)
 	}
 	in, _, _, _ := seedCatalog(t, s)

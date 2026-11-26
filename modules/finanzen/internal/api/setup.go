@@ -33,7 +33,7 @@ func (s *server) vosSetup(w http.ResponseWriter, r *http.Request) {
 
 // getSetup is GET /api/setup: the state, each step done or not and the
 // latest open fiscal year.
-func (s *server) getSetup(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+func (s *server) getSetup(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
 	st, err := s.Store.Setup(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
@@ -44,7 +44,7 @@ func (s *server) getSetup(w http.ResponseWriter, r *http.Request, _ *session.Ses
 
 // putSetup is PUT /api/setup {state}: later, dismissed or done. Nothing
 // goes to the log beyond the request line, and no row to the audit log.
-func (s *server) putSetup(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+func (s *server) putSetup(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
 	var in struct {
 		State *string `json:"state"`
 	}

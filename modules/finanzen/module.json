@@ -1,20 +1,21 @@
 {
   "id": "finanzen",
-  "version": "2026.11.12",
+  "version": "2026.11.13",
   "name": { "de": "Vereinskasse", "en": "Club treasury" },
   "image": "codeberg.org/oerm/vereinos-finanzen",
   "ingress": { "port": 8080, "path": "/" },
   "permissions": ["core.departments.read", "core.roles.read", "core.notifications.send"],
   "provides": {
     "setup": { "path": "/setup", "right": "finanzen.einrichten" },
-    "rights": ["finanzen.lesen", "finanzen.buchen", "finanzen.bestaetigen", "finanzen.abschliessen", "finanzen.pruefen", "finanzen.einrichten"],
+    "rights": ["finanzen.lesen", "finanzen.buchen", "finanzen.bestaetigen", "finanzen.abschliessen", "finanzen.pruefen", "finanzen.einrichten", "finanzen.teilkasse"],
     "right_names": {
       "finanzen.lesen": { "de": "Kassenbuch, Konten und Auswertungen ansehen", "en": "View the cash book, accounts and reports" },
       "finanzen.buchen": { "de": "Buchen, stornieren und Kassen zählen", "en": "Book, reverse and count cash" },
       "finanzen.bestaetigen": { "de": "Freigaben als zweite Person bestätigen", "en": "Confirm approvals as the second person" },
       "finanzen.abschliessen": { "de": "Geschäftsjahr abschließen und Haushalt beschließen", "en": "Close the fiscal year and adopt the budget" },
       "finanzen.pruefen": { "de": "Kasse prüfen und den Prüfvermerk unterschreiben", "en": "Audit the books and sign the audit note" },
-      "finanzen.einrichten": { "de": "Kasse einrichten: Konten, Jahre, Kategorien, Kostenstellen", "en": "Set up the treasury: accounts, years, categories, cost centres" }
+      "finanzen.einrichten": { "de": "Kasse einrichten: Konten, Jahre, Kategorien, Kostenstellen", "en": "Set up the treasury: accounts, years, categories, cost centres" },
+      "finanzen.teilkasse": { "de": "Nur zugeordnete Kassen führen", "en": "Keep assigned cash boxes only" }
     },
     "right_requires": {
       "finanzen.buchen": ["finanzen.lesen"],
@@ -26,10 +27,12 @@
     "role_hints": [
       { "role": "kassenwart", "name": { "de": "Kassenwart", "en": "Treasurer" }, "rights": ["finanzen.lesen", "finanzen.buchen", "finanzen.abschliessen", "finanzen.einrichten"] },
       { "role": "kassenpruefer", "name": { "de": "Kassenprüfer", "en": "Auditor" }, "rights": ["finanzen.lesen", "finanzen.pruefen"] },
-      { "role": "vorstand", "name": { "de": "Vorstand", "en": "Board" }, "rights": ["finanzen.lesen", "finanzen.bestaetigen"] }
+      { "role": "vorstand", "name": { "de": "Vorstand", "en": "Board" }, "rights": ["finanzen.lesen", "finanzen.bestaetigen"] },
+      { "role": "abteilungskassierer", "name": { "de": "Abteilungskassierer", "en": "Department treasurer" }, "rights": ["finanzen.teilkasse"] }
     ],
     "notifications": [
-      { "kind": "finanzen.anchor", "name": { "de": "Monatsanker der Kasse", "en": "Monthly anchor of the books" } }
+      { "kind": "finanzen.anchor", "name": { "de": "Monatsanker der Kasse", "en": "Monthly anchor of the books" } },
+      { "kind": "finanzen.scope", "name": { "de": "Teilkasse geändert", "en": "Sub cash box changed" } }
     ]
   },
   "database": "sqlite",

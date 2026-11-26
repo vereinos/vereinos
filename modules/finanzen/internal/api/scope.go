@@ -1,0 +1,156 @@
+package api
+
+import (
+	"context"
+	"net/http"
+	"slices"
+
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/notify"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+)
+
+// ScopeKind is the kind of notification of provides.notifications sent
+// when the roles of a sub cash box change.
+const ScopeKind = "finanzen.scope"
+
+// scope is the set of accounts a request may see and change. The zero
+// value is no account: a scope that is missing never means every one.
+type scope struct {
+	all      bool
+	accounts map[string]bool
+}
+
+// everyAccount is the scope of a session with the right of the route.
+var everyAccount = scope{all: true}
+
+// has reports whether the account id is in the scope.
+func (sc scope) has(id string) bool { return sc.all || sc.accounts[id] }
+
+// ids are the accounts of a limited scope, sorted.
+func (sc scope) ids() []string {
+	out := make([]string, 0, len(sc.accounts))
+	for id := range sc.accounts {
+		out = append(out, id)
+	}
+	slices.Sort(out)
+	return out
+}
+
+// subCashScope returns the accounts of the sub cash boxes of sess: those
+// assigned to a role of the core whose holders include sess.Sub. Without
+// finanzen.teilkasse it is empty and asks nobody. If the core does not
+// tell the roles, it is errCoreUnavailable.
+func (s *server) subCashScope(ctx context.Context, sess *session.Session) (scope, error) {
+	if !sess.Has(RightSubCash) {
+		return scope{}, nil
+	}
+	if s.Directory == nil {
+		return scope{}, errCoreUnavailable
+	}
+	cctx, cancel := context.WithTimeout(ctx, coreCheckLimit)
+	defer cancel()
+	roles, err := s.Directory.RolesOf(cctx, sess.Sub)
+	if err != nil {
+		return scope{}, errCoreUnavailable
+	}
+	if len(roles) == 0 {
+		return scope{}, nil
+	}
+	list, err := s.Store.SubCashes(ctx)
+	if err != nil {
+		return scope{}, err
+	}
+	sc := scope{accounts: map[string]bool{}}
+	for _, a := range list {
+		for _, role := range a.RoleIDs {
+			if roles[role] {
+				sc.accounts[a.AccountID] = true
+			}
+		}
+	}
+	return sc, nil
+}
+
+// subCashView is GET /api/sub-cash.
+type subCashView struct {
+	Assignments []store.SubCash `json:"assignments"`
+}
+
+func (s *server) listSubCash(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
+	list, err := s.Store.SubCashes(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, subCashView{Assignments: list})
+}
+
+// putSubCash is PUT /api/accounts/{id}/sub-cash {"role_ids": […]}: it
+// replaces the roles of the account, each checked at the core, and tells
+// notify_role after the commit. A failed notification is logged without
+// values and changes nothing.
+func (s *server) putSubCash(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
+	var in struct {
+		RoleIDs []string `json:"role_ids"`
+	}
+	if err := decode(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if in.RoleIDs == nil {
+		s.fail(w, r, store.ErrInvalid)
+		return
+	}
+	if err := store.CheckRoleIDs(in.RoleIDs); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	for _, role := range in.RoleIDs {
+		if err := s.checkRole(r.Context(), role); err != nil {
+			s.fail(w, r, err)
+			return
+		}
+	}
+	acct, changed, err := s.Store.SetSubCash(r.Context(), r.PathValue("id"), in.RoleIDs, sess.Sub)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if changed {
+		s.notifyScope(r, acct)
+	}
+	writeJSON(w, http.StatusOK, store.SubCash{AccountID: acct.ID, RoleIDs: slices.Sorted(slices.Values(in.RoleIDs))})
+}
+
+// notifyScope tells notify_role that the roles of acct changed; the text
+// names the account only.
+func (s *server) notifyScope(r *http.Request, acct store.Account) {
+	if s.Notifier == nil {
+		return
+	}
+	ctx := r.Context()
+	st, err := s.Store.Settings(ctx)
+	if err != nil {
+		s.log.WarnContext(ctx, "scope notification failed", "route", r.Pattern)
+		return
+	}
+	n := notify.Notification{
+		Role: st.NotifyRole, Kind: ScopeKind, Importance: "normal",
+		Title: notify.Text{"de": "Teilkasse geändert", "en": "Sub cash box changed"},
+		Text: notify.Text{
+			"de": "Die Rollen, die die Kasse „" + acct.Name + "“ führen dürfen, wurden geändert.",
+			"en": "The roles that may keep the cash box “" + acct.Name + "” were changed.",
+		},
+		// A new key per change: an account changed twice in 7 days is
+		// told twice. No person in it.
+		Key: "finanzen-scope-" + acct.ID + "-" + store.NewUUID(),
+	}
+	status, err := s.Notifier.Send(ctx, n)
+	switch {
+	case err != nil:
+		s.log.WarnContext(ctx, "scope notification failed", "route", r.Pattern)
+	case status != http.StatusAccepted:
+		s.log.WarnContext(ctx, "scope notification refused", "route", r.Pattern, "status", status)
+	}
+}
