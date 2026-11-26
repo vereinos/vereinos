@@ -282,6 +282,18 @@
       "feeClauseHint": "“Yes” puts the sentence that the donation is not a membership fee on every receipt. That is usual where membership fees of the club are not deductible, as for sports clubs. If in doubt, ask the tax adviser or the tax office. Without an answer there are no receipts.",
       "feeClauseHelp": "Help on this question"
     },
+    "memberMail": {
+      "label": "Tell members by email when a receipt is issued",
+      "hint": "Members with an account get a short email without the amount, with a link to “My donations”. Applies to receipts issued from now on. External donors and members without an account get no email; the treasurer still hands out the signed original.",
+      "requires": "This needs the administrators to have set up email sending in VereinOS, otherwise no email goes out. Whether a single email went out is not shown here yet.",
+      "save": "The switch takes effect after “Save”.",
+      "help": "Help on the email",
+      "mailHelp": "Help on sending email",
+      "counts": "Emails so far: {{pending}} waiting · {{queued}} handed to VereinOS · {{skipped}} left out · {{failed}} failed",
+      "countsHint": "“Handed to VereinOS” means VereinOS took the email for sending. “Left out” means a member without an account or a withdrawn receipt. If any failed, the administrators can help.",
+      "on": "Members are told by email when a receipt is issued.",
+      "off": "Members are not told by email when a receipt is issued."
+    },
     "backup": {
       "title": "Backup",
       "label": "The backup of VereinOS (with the key file) is set up",
@@ -858,6 +870,7 @@
     "number": "No. {{number}}",
     "issuedOn": "issued on {{day}}",
     "copy": "View copy",
-    "copyLabel": "View copy: no. {{number}}"
+    "copyLabel": "View copy: no. {{number}}",
+    "unavailable": "VereinOS cannot check your details right now. Please try again shortly."
   }
 }

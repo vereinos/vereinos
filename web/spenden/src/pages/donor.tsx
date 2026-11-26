@@ -263,9 +263,13 @@ function DonorView({ donor }: { donor: Donor }) {
               setDeleting(false);
             }}
             onConfirm={() =>
-              remove.mutate(undefined, {
-                onSuccess: () => void navigate('/donors', { state: { message: t('donor.deleted') } }),
-              })
+              // Not mutate's own callbacks: loading the lists again turns this
+              // page into "not found" (unmounted) before the list is back.
+              // A failure stands in the dialog (remove.error).
+              void remove.mutateAsync(undefined).then(
+                () => void navigate('/donors', { state: { message: t('donor.deleted') } }),
+                () => undefined,
+              )
             }
           >
             {remove.error !== null && (

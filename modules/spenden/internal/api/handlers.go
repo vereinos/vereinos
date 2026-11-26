@@ -66,6 +66,17 @@ func (s *server) confirmBackup(w http.ResponseWriter, r *http.Request, sess *ses
 	writeJSON(w, http.StatusOK, view)
 }
 
+// mailCounts is GET /api/settings/mail: the mails "receipt ready" per
+// state, only counts.
+func (s *server) mailCounts(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+	c, err := s.Store.MailCounts(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
+}
+
 func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *session.Session) {
 	st, err := s.Store.Settings(r.Context())
 	if err != nil {

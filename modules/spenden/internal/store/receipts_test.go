@@ -110,7 +110,7 @@ func TestMigrationFromS1c(t *testing.T) {
 	s := open(t, path, Options{Key: key(t, 1)})
 	var version, strict, donors int
 	var club string
-	if err := s.db.QueryRow(`SELECT max(version) FROM schema_migrations`).Scan(&version); err != nil || version != 7 {
+	if err := s.db.QueryRow(`SELECT max(version) FROM schema_migrations`).Scan(&version); err != nil || version != schemaVersion {
 		t.Fatalf("version %d %v", version, err)
 	}
 	if err := s.db.QueryRow(`SELECT count(*) FROM pragma_table_list WHERE name IN ('receipts', 'receipt_items', 'number_floors') AND strict = 1`).Scan(&strict); err != nil || strict != 3 {

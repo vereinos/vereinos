@@ -5,7 +5,8 @@ import { FakeServer } from './test/fake-server';
 import { answer, button, click, eventually, field, openDialog, question, renderApp, submit, type, until } from './test/helpers';
 
 const de = createI18n('de').t;
-const KEYS = ['club_name', 'club_address', 'tax_office', 'tax_number', 'signer_name', 'notify_role', 'fee_clause'];
+const KEYS = ['club_name', 'club_address', 'tax_office', 'tax_number', 'signer_name', 'notify_role', 'fee_clause', 'member_mail'];
+const en = createI18n('en').t;
 
 async function settingsPage() {
   const app = await renderApp({ path: '/settings' });
@@ -34,7 +35,81 @@ describe('club data', () => {
       signer_name: 'Kassenwartin Muster',
       notify_role: null,
       fee_clause: true,
+      member_mail: false,
     });
+  });
+
+  it('the switch for the mail "receipt ready" is off, says what it does and is saved with the club data', async () => {
+    const server = new FakeServer();
+    fill(server);
+    const app = await settingsPage();
+    const toggle = app.container.querySelector<HTMLInputElement>('input[role="switch"]')!;
+    expect(toggle.checked).toBe(false);
+    expect(toggle.closest('label')?.textContent).toBe(de('settings.memberMail.label'));
+    const hint = document.getElementById(toggle.getAttribute('aria-describedby')!)?.textContent ?? '';
+    for (const key of ['settings.memberMail.hint', 'settings.memberMail.requires', 'settings.memberMail.save']) expect(hint).toContain(de(key));
+    expect(de('settings.memberMail.hint')).toContain('ohne Betrag');
+    expect(de('settings.memberMail.hint')).toContain('Mitglieder ohne Konto bekommen keine');
+    expect(de('settings.memberMail.requires')).toContain('E-Mail-Versand von VereinOS eingerichtet');
+    expect(app.container.querySelector('a[href="https://verein.example/hilfe/spenden-mail"]')?.textContent).toBe(de('settings.memberMail.help'));
+    expect(app.container.querySelector('a[href="https://verein.example/hilfe/e-mail"]')?.textContent).toBe(de('settings.memberMail.mailHelp'));
+    // No mail so far: no counts.
+    expect(app.text()).not.toContain('E-Mails bisher');
+    await click(toggle);
+    expect(server.callsTo('PUT', '/api/settings')).toHaveLength(0);
+    await click(button(app.container, 'Speichern'));
+    await until(() => server.callsTo('PUT', '/api/settings').length === 1);
+    expect(server.callsTo('PUT', '/api/settings')[0]!.body).toMatchObject({ member_mail: true });
+    await until(() => app.text().includes('Vereinsdaten gespeichert.'));
+    expect(app.container.querySelector<HTMLInputElement>('input[role="switch"]')!.checked).toBe(true);
+  });
+
+  it('says "saved" although the form is mounted anew with the fresh settings before the counts of the mails come back', async () => {
+    const server = new FakeServer();
+    fill(server);
+    const app = await settingsPage();
+    await until(() => server.callsTo('GET', '/api/settings/mail').length === 1);
+    const release = server.holdOnly('GET', /^\/api\/settings\/mail$/);
+    await click(button(app.container, 'Speichern'));
+    // The fresh settings (with updated_at) are shown, the counts still wait.
+    await until(() => app.text().includes('Zuletzt gespeichert'));
+    expect(server.callsTo('GET', '/api/settings/mail')).toHaveLength(2);
+    release();
+    await until(() => app.text().includes('Vereinsdaten gespeichert.'));
+  });
+
+  it('the switch has its texts in English; without spenden.einrichten it shows the state as text', async () => {
+    const server = new FakeServer();
+    fill(server);
+    const app = await renderApp({ path: '/settings', language: 'en' });
+    await eventually(() => app.container.querySelector<HTMLInputElement>('input[role="switch"]')!);
+    for (const key of ['settings.memberMail.label', 'settings.memberMail.hint', 'settings.memberMail.requires', 'settings.memberMail.save', 'settings.memberMail.help',
+      'settings.memberMail.mailHelp', 'settings.memberMail.counts', 'settings.memberMail.countsHint', 'settings.memberMail.on', 'settings.memberMail.off']) {
+      expect(en(key)).not.toBe(key);
+      expect(en(key)).not.toBe(de(key));
+    }
+    for (const key of ['settings.memberMail.label', 'settings.memberMail.hint', 'settings.memberMail.requires', 'settings.memberMail.help']) expect(app.text()).toContain(en(key));
+    const reader = new FakeServer();
+    fill(reader);
+    reader.settings.member_mail = true;
+    reader.rights = reader.rights.filter((r) => r !== 'spenden.einrichten');
+    const read = await settingsPage();
+    expect(read.container.querySelector('input[role="switch"]')).toBeNull();
+    expect(read.text()).toContain(de('settings.memberMail.on'));
+    expect(read.text()).toContain(de('settings.memberMail.requires'));
+    expect(read.text()).not.toContain(de('settings.memberMail.save'));
+    expect(reader.callsTo('GET', '/api/settings/mail')).toHaveLength(0);
+  });
+
+  it('shows how many mails wait, went to VereinOS, were left out or failed', async () => {
+    const server = new FakeServer();
+    fill(server);
+    server.settings.member_mail = true;
+    server.mailCounts = { pending: 3, queued: 12, skipped: 2, failed: 1 };
+    const app = await settingsPage();
+    await until(() => app.text().includes('E-Mails bisher'));
+    expect(app.text()).toContain('E-Mails bisher: 3 vorgemerkt · 12 an VereinOS übergeben · 2 entfallen · 1 fehlgeschlagen');
+    expect(app.text()).toContain(de('settings.memberMail.countsHint'));
   });
 
   it('asks the fee question without an answer while it is null, and refuses missing fields before sending', async () => {
@@ -80,12 +155,12 @@ describe('club data', () => {
     const server = new FakeServer();
     const app = await settingsPage();
     expect(app.text()).toContain(de('settings.backup.hint'));
-    const box = app.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    const box = app.container.querySelector<HTMLInputElement>('input[type="checkbox"]:not([role="switch"])')!;
     expect(box.checked).toBe(false);
     await click(box);
     await until(() => app.text().includes('Sicherung von VereinOS samt Schlüsseldatei bestätigt am 24.11.2026'));
     expect(server.callsTo('POST', '/api/settings/backup-confirmed')[0]!.body).toEqual({ confirm: true });
-    expect(app.container.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(app.container.querySelector('input[type="checkbox"]:not([role="switch"])')).toBeNull();
   });
 });
 

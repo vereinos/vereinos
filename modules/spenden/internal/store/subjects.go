@@ -193,13 +193,16 @@ type MemberDonor struct {
 // copy as issued (without footer), nil when the data key is not ok or the
 // copy does not open.
 type MemberReceipt struct {
-	ID         string  `json:"id"`
-	Number     string  `json:"number"`
-	Kind       string  `json:"kind"`
-	IssuedOn   string  `json:"issued_on"`
-	TotalCents int64   `json:"total_cents"`
-	State      string  `json:"state"`
-	HTML       *string `json:"html"`
+	ID         string `json:"id"`
+	Number     string `json:"number"`
+	Kind       string `json:"kind"`
+	IssuedOn   string `json:"issued_on"`
+	TotalCents int64  `json:"total_cents"`
+	State      string `json:"state"`
+	// MailState is the state of the mail "receipt ready" (receipt_mails),
+	// nil when none was due.
+	MailState *string `json:"mail_state"`
+	HTML      *string `json:"html"`
 }
 
 // MemberProof is a simplified proof as /vos/export shows it to the
@@ -294,8 +297,8 @@ func (s *Store) ExportMember(ctx context.Context, member string) (MemberExport, 
 		if err := rows.Err(); err != nil {
 			return fmt.Errorf("store: export member: %w", err)
 		}
-		rows, err = tx.QueryContext(ctx, `SELECT id, number, kind, issued_on, total_cents, state, html_sha256, html_enc FROM receipts
-			WHERE donor_id = ? ORDER BY year, seq`, d.ID)
+		rows, err = tx.QueryContext(ctx, `SELECT r.id, r.number, r.kind, r.issued_on, r.total_cents, r.state, m.state, r.html_sha256, r.html_enc FROM receipts r
+			LEFT JOIN receipt_mails m ON m.receipt_id = r.id WHERE r.donor_id = ? ORDER BY r.year, r.seq`, d.ID)
 		if err != nil {
 			return fmt.Errorf("store: export member: %w", err)
 		}
@@ -303,7 +306,7 @@ func (s *Store) ExportMember(ctx context.Context, member string) (MemberExport, 
 			var r MemberReceipt
 			var sum string
 			var sealed []byte
-			if err := rows.Scan(&r.ID, &r.Number, &r.Kind, &r.IssuedOn, &r.TotalCents, &r.State, &sum, &sealed); err != nil {
+			if err := rows.Scan(&r.ID, &r.Number, &r.Kind, &r.IssuedOn, &r.TotalCents, &r.State, &r.MailState, &sum, &sealed); err != nil {
 				return fmt.Errorf("store: export member: %w", err)
 			}
 			if page, err := s.openCopy(r.ID, sealed, sum); err == nil {
@@ -361,7 +364,8 @@ type MemberErased struct {
 
 // EraseMember erases the member pseudonym member: a donor without
 // donations is deleted, one with donations blocked (DONOR_CHANGED,
-// BLOCKED, the first time). It is idempotent.
+// BLOCKED, the first time) and the rows of receipt_mails of its receipts
+// deleted. It is idempotent.
 func (s *Store) EraseMember(ctx context.Context, member string) (MemberErased, error) {
 	var out MemberErased
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
@@ -387,6 +391,10 @@ func (s *Store) EraseMember(ctx context.Context, member string) (MemberErased, e
 			return fmt.Errorf("store: erase member: %w", err)
 		}
 		out.Blocked = true
+		// The mails of the receipts go at once: no mail after an erasure.
+		if _, err := tx.ExecContext(ctx, `DELETE FROM receipt_mails WHERE receipt_id IN (SELECT id FROM receipts WHERE donor_id = ?)`, id); err != nil {
+			return fmt.Errorf("store: erase member: %w", err)
+		}
 		err = tx.QueryRowContext(ctx, `SELECT 1 FROM receipts WHERE donor_id = ? LIMIT 1`, id).Scan(&one)
 		switch {
 		case err == nil:

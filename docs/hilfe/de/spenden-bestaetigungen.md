@@ -47,6 +47,10 @@ Für eine Zuwendung bis 300 € per Überweisung, Lastschrift oder Bareinzahlung
 
 Die **Nummernliste** (unter **Bestätigungen**) zeigt für die Kassenprüfung jede Nummer eines Jahres mit Tag, Art, Zustand, Betrag und Ersatz, dazu Lücken – ohne Namen und Widerrufsgründe. Oben steht, ob die **Kette** vollständig ist: Jede Bestätigung trägt einen Prüfwert, der auf den vorigen aufbaut, so fällt eine fehlende oder geänderte auf. Ist die Kette unterbrochen, nenn der Administration die Nummer und leg die Unterlagen auf Papier daneben. Eine Lücke nach einer Wiederherstellung ist erklärt und in Ordnung. **Drucken** öffnet die Liste zum Drucken.
 
+## E-Mail an Mitglieder {#mail}
+
+Auf Wunsch bekommen Mitglieder mit Konto eine kurze E-Mail, wenn ihre Bestätigung bereitliegt, ohne Betrag und mit Link auf [Meine Spenden](#meine-spenden). Wie du das einschaltest und was dabei gilt, steht unter [E-Mail an Mitglieder](/hilfe/spenden-mail).
+
 ## Meine Spenden {#meine-spenden}
 
 So findest du deine Zuwendungsbestätigung für die Steuererklärung: Unter **Meine Spenden** siehst du, was der Verein von dir als Spende erfasst hat – deine Zuwendungen (Tag, Betrag, Zweck, bei einer Sachspende ihre Bezeichnung, und ob es dafür eine Zuwendungsbestätigung oder einen vereinfachten Nachweis gibt) und deine Zuwendungsbestätigungen mit Nummer, Tag, Betrag und Stand. Nur du siehst hier deine Angaben. Steht dort nichts oder fehlt etwas, frag bei der Kasse deines Vereins nach.

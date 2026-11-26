@@ -11,6 +11,7 @@ import type { Member } from '@/types';
 export const keys = {
   me: ['me'] as const,
   settings: ['settings'] as const,
+  mailCounts: ['settings', 'mail'] as const,
   setup: ['setup'] as const,
   exemptions: ['exemptions'] as const,
   exemptionStatus: ['exemptions', 'status'] as const,
@@ -58,6 +59,11 @@ export function useMe() {
 
 export function useSettings() {
   return useQuery({ queryKey: keys.settings, queryFn: api.settings });
+}
+
+/** The mails "receipt ready" per state; only with spenden.einrichten. */
+export function useMailCounts() {
+  return useQuery({ queryKey: keys.mailCounts, queryFn: api.mailCounts });
 }
 
 /** The state of the setup wizard; only the page /setup asks, with spenden.einrichten. */
