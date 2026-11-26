@@ -124,57 +124,65 @@ type ChainResult struct {
 // does not break the chain either. A year that is no fiscal year is
 // ErrYearNotFound.
 func (s *Store) VerifyChain(ctx context.Context, year int) (ChainResult, error) {
-	out := ChainResult{Year: year, State: ChainComplete, Head: ChainStart(year), Gaps: []NumberGap{}}
+	var out ChainResult
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := yearState(ctx, tx, year); err != nil {
 			return err
 		}
-		entries, err := queryEntries(ctx, tx, `WHERE e.year = ? ORDER BY e.chain_seq`, year)
-		if err != nil {
-			return err
-		}
-		floors, err := readFloors(ctx, tx, year)
-		if err != nil {
-			return err
-		}
-		broken := func(seq int) {
-			if out.State == ChainComplete {
-				out.State, out.BrokenAt = ChainBroken, &seq
-			}
-		}
-		numbers := map[string][]int{}
-		var accounts []string
-		prev := out.Head
-		for i, e := range entries {
-			switch {
-			case e.ChainSeq != i+1:
-				broken(i + 1)
-			case e.PrevHash != prev || entryHash(e) != e.Hash:
-				broken(e.ChainSeq)
-			}
-			prev = e.Hash
-			if _, ok := numbers[e.AccountID]; !ok {
-				accounts = append(accounts, e.AccountID)
-			}
-			numbers[e.AccountID] = append(numbers[e.AccountID], e.Number)
-		}
-		out.Head, out.Count = prev, len(entries)
-		slices.Sort(accounts)
-		for _, a := range accounts {
-			ns := numbers[a]
-			slices.Sort(ns)
-			expect := 1
-			for _, n := range ns {
-				if n > expect {
-					out.Gaps = append(out.Gaps, NumberGap{AccountID: a, From: expect, To: n - 1, AfterRestore: covered(expect, n-1, floors[a])})
-				}
-				expect = n + 1
-			}
-		}
-		return nil
+		var err error
+		out, err = verifyChain(ctx, tx, year)
+		return err
 	})
 	if err != nil {
 		return ChainResult{}, err
+	}
+	return out, nil
+}
+
+// verifyChain is VerifyChain in the transaction tx of a known year.
+func verifyChain(ctx context.Context, tx *sql.Tx, year int) (ChainResult, error) {
+	out := ChainResult{Year: year, State: ChainComplete, Head: ChainStart(year), Gaps: []NumberGap{}}
+	entries, err := queryEntries(ctx, tx, `WHERE e.year = ? ORDER BY e.chain_seq`, year)
+	if err != nil {
+		return ChainResult{}, err
+	}
+	floors, err := readFloors(ctx, tx, year)
+	if err != nil {
+		return ChainResult{}, err
+	}
+	broken := func(seq int) {
+		if out.State == ChainComplete {
+			out.State, out.BrokenAt = ChainBroken, &seq
+		}
+	}
+	numbers := map[string][]int{}
+	var accounts []string
+	prev := out.Head
+	for i, e := range entries {
+		switch {
+		case e.ChainSeq != i+1:
+			broken(i + 1)
+		case e.PrevHash != prev || entryHash(e) != e.Hash:
+			broken(e.ChainSeq)
+		}
+		prev = e.Hash
+		if _, ok := numbers[e.AccountID]; !ok {
+			accounts = append(accounts, e.AccountID)
+		}
+		numbers[e.AccountID] = append(numbers[e.AccountID], e.Number)
+	}
+	out.Head, out.Count = prev, len(entries)
+	slices.Sort(accounts)
+	for _, a := range accounts {
+		ns := numbers[a]
+		slices.Sort(ns)
+		expect := 1
+		for _, n := range ns {
+			if n > expect {
+				out.Gaps = append(out.Gaps, NumberGap{AccountID: a, From: expect, To: n - 1, AfterRestore: covered(expect, n-1, floors[a])})
+			}
+			expect = n + 1
+		}
 	}
 	return out, nil
 }
