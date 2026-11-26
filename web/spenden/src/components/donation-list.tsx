@@ -102,6 +102,9 @@ export function DonationList({
     </Link>
   );
   const source = (d: Donation) => t(`donations.source.${d.source}`);
+  // A gift in kind says "Sache" with its description where money has its method.
+  const how = (d: Donation) =>
+    d.kind === 'IN_KIND' ? t('donations.inKind', { description: d.in_kind?.description ?? t('inKind.locked') }) : t(`method.${d.method}`);
   const actions = onCancel !== undefined || onIssue !== undefined || onProve !== undefined || onReprintProof !== undefined;
   const steps = (d: Donation) => (
     <div className="flex flex-wrap gap-2">
@@ -134,7 +137,9 @@ export function DonationList({
                 <td className="p-2 whitespace-nowrap">{formatDay(d.received_on, lang)}</td>
                 {showDonor && <td className="p-2">{donor(d)}</td>}
                 <td className="p-2 text-end whitespace-nowrap tabular-nums">{formatCents(d.amount_cents, lang)}</td>
-                <td className="p-2">{t(`method.${d.method}`)}</td>
+                <td className="max-w-64 p-2 break-words">
+                  <span className="line-clamp-2">{how(d)}</span>
+                </td>
                 <td className="p-2 break-words">{d.earmark ?? ''}</td>
                 <td className="p-2"><StateBadge d={d} /></td>
                 <td className="p-2">{source(d)}</td>
@@ -156,7 +161,7 @@ export function DonationList({
           </div>
           {showDonor && <div className="text-body-large">{donor(d)}</div>}
           <div className="text-body-medium text-on-surface-variant flex flex-wrap gap-x-3">
-            <span>{t(`method.${d.method}`)}</span>
+            <span className="line-clamp-2 min-w-0 break-words">{how(d)}</span>
             <span>{source(d)}</span>
             {d.earmark && <span className="break-words">{d.earmark}</span>}
           </div>

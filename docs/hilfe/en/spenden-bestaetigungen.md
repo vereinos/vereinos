@@ -1,12 +1,12 @@
 # Donation receipts
 
-A **donation receipt** (short: receipt) is what the donor needs for the tax return. Receipts for money donations are issued by those with the right **Issue donation receipts**. The list under **Receipts** is shown to everyone who may view the donations: number, kind, donor, day, amount, state and where the address came from. Members appear with their names only for those who may enter donors, otherwise as “Member”. How to enter donors and donations is described under [Donations](/hilfe/spenden).
+A **donation receipt** (short: receipt) is what the donor needs for the tax return. Receipts for money donations and gifts in kind are issued by those with the right **Issue donation receipts**. The list under **Receipts** is shown to everyone who may view the donations: number, kind, donor, day, amount, state and where the address came from. Members appear with their names only for those who may enter donors, otherwise as “Member”. How to enter donors and donations is described under [Donations](/hilfe/spenden).
 
 First the module needs the club data, the answer whether the receipts should state “not a membership fee”, the confirmation that the server including the key file `core.key` is backed up regularly (without that file the stored receipts cannot be opened any more), and a valid **notice** – the letter of the tax office that the club is charitable. It also names the **assessment period**: the years for which the tax office checked the club (see [Settings](/hilfe/spenden#einstellungen)). If something is missing, the buttons to issue are off and a note leads to the settings.
 
 ## Issuing {#ausstellen}
 
-A **single receipt** is issued at the donation: on **Donations** or at the donor with **Issue receipt**. The **collective receipt** takes all open donations of a donor in one year; you find it at the donor under **Receipts** with the choice of year.
+A **single receipt** is issued at the donation: on **Donations** or at the donor with **Issue receipt**. The **collective receipt** takes all open donations of a donor in one year; you find it at the donor under **Receipts** with the choice of year. A gift in kind always gets a **receipt for a gift in kind** of its own, never a collective receipt (see [Gifts in kind](/hilfe/spenden-sachspende#bestaetigung)).
 
 Issuing takes two steps:
 

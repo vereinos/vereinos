@@ -68,6 +68,10 @@ export const LIMITS = {
   purpose: 200,
   donorName: 100,
   earmark: 100,
+  inKindDescription: 300,
+  inKindAge: 50,
+  inKindCondition: 100,
+  valuationNote: 200,
 } as const;
 
 /** The fields of an address form; all empty means no address. */
