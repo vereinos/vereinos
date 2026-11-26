@@ -8,7 +8,12 @@ import {
   dayError,
   DENOMINATIONS,
   emptyCount,
+  forgetCount,
   invalidPieces,
+  keepCount,
+  keepDay,
+  keptCount,
+  keptDay,
   lineCategory,
   offeredCategories,
   parsePieces,
@@ -179,6 +184,27 @@ describe('countBody', () => {
       errors: {},
       body: { counted_on: '2026-11-25', denominations: { '5000': 1 }, book_cents: 5000 },
     },
+    ...['Wechsel\ngeld', 'Wechsel\tgeld', 'Wechsel\u200bgeld', 'Wechsel\u202egeld', '\u0007'].map((reason) => ({
+      name: `ledger, a reason with a control or format character ${JSON.stringify(reason)}`,
+      mode: 'LEDGER' as const,
+      pieces: { '5000': '1', '100': '3' },
+      reason,
+      errors: { reason: 'count.reasonInvalid' },
+    })),
+    {
+      name: 'ledger, 140 characters beyond the basic plane are not too long',
+      mode: 'LEDGER',
+      pieces: { '5000': '1', '100': '3' },
+      reason: '😀'.repeat(140),
+      errors: {},
+      body: {
+        counted_on: '2026-11-25',
+        denominations: { '5000': 1, '100': 3 },
+        book_cents: 5000,
+        lines: [{ area: 'IDEELL', category_id: 'cat-cash-diff', cost_center_id: null, amount_cents: 300 }],
+        reason: '😀'.repeat(140),
+      },
+    },
     { name: 'pieces that do not parse', mode: 'LEDGER', pieces: { '5000': '1.0' }, errors: { pieces: 'count.piecesInvalid' } },
   ];
   it.each(cases)('$name', ({ mode, pieces, reason, errors, body }) => {
@@ -215,5 +241,20 @@ describe('dayError', () => {
     ['', null, 'form.dayInvalid'],
   ])('%s after %s: %s', (day, last, want) => {
     expect(dayError(day, '2026-11-25', last)).toBe(want);
+  });
+});
+
+describe('the counts kept in memory', () => {
+  it('keeps the form by account and the day until saved', () => {
+    forgetCount();
+    const f = { ...emptyCount(), pieces: { '500': '2' } };
+    keepCount('acc-till', f);
+    keepDay('2026-11-24');
+    expect(keptCount('acc-till')).toBe(f);
+    expect(keptCount('acc-cash')).toBeUndefined();
+    expect(keptDay()).toBe('2026-11-24');
+    forgetCount('acc-till');
+    expect(keptCount('acc-till')).toBeUndefined();
+    expect(keptDay()).toBeNull();
   });
 });

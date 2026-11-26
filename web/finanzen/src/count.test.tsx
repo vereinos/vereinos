@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import de from './locales/de.json';
 import { errorOf } from './test/book';
+import { forgetCount } from './lib/count';
 import { FakeServer } from './test/fake-server';
-import { button, click, field, openDialog, plain, queryButton, renderApp, submit, type, until } from './test/helpers';
+import { button, click, field, openDialog, plain, queryButton, renderApp, submit, type, unmountAll, until } from './test/helpers';
 import { type Printing, stubPrinting } from './test/print';
 import { type Count, RIGHT_READ } from './types';
 
@@ -31,6 +32,7 @@ async function openCount(path = '/count?account=acc-till') {
 let server: FakeServer;
 let printing: Printing;
 beforeEach(() => {
+  forgetCount();
   server = new FakeServer();
   server.addTill();
   printing = stubPrinting(() => server);
@@ -129,7 +131,8 @@ describe('the preview', () => {
     const app = await openCount();
     // Nothing counted yet: no shortfall, "Speichern" waits for the pieces.
     expect(app.container.querySelector('#count-negative')).toBeNull();
-    expect(button(app.container, 'Speichern').getAttribute('aria-describedby')).toBe('count-start');
+    expect(button(app.container, 'Speichern').getAttribute('aria-describedby')).toBe('count-why');
+    expect(document.getElementById('count-why')!.textContent).toBe(de.count.why);
     expect((button(app.container, 'Speichern') as HTMLButtonElement).disabled).toBe(true);
     const calls = server.calls.length;
     await type(pieces(app.container, 5000), '2');
@@ -234,8 +237,37 @@ describe('an open till', () => {
     const hint = document.getElementById('count-negative')!;
     expect(plain(hint.textContent!)).toContain('In der Kasse fehlen 50,00 € gegenüber dem Kassenbuch. Ausgaben oder Entnahmen noch nicht gebucht?');
     expect(button(hint, 'Zum Buchen').getAttribute('href')).toBe('/book?account=acc-till');
+    expect(hint.textContent).toContain(de.count.negativeBack);
     await submit(app.container, 'Speichern');
     expect(posts(server)).toEqual([]);
+  });
+
+  it('keeps the pieces and the day while one books the missing expense', async () => {
+    const app = await openCount();
+    await type(field(app.container, 'Tag der Zählung'), '2026-11-24');
+    await until(() => previews(server).some((p) => p.includes('day=2026-11-24')));
+    await type(pieces(app.container, 2000), '2');
+    await type(pieces(app.container, 50), '3');
+    await until(() => !!document.getElementById('count-negative'));
+    await click(button(document.getElementById('count-negative')!, 'Zum Buchen'));
+    await until(() => app.path().startsWith('/book'));
+    // Back the way the hint names: cash book, cash box, "Kasse zählen".
+    unmountAll();
+    const back = await renderApp({ path: '/?account=acc-till' });
+    await until(() => !!queryButton(back.container, 'Kasse zählen'));
+    await click(button(back.container, 'Kasse zählen'));
+    await until(() => !!back.container.querySelector('#count-2000'));
+    expect(pieces(back.container, 2000).value).toBe('2');
+    expect(pieces(back.container, 50).value).toBe('3');
+    expect(field(back.container, 'Tag der Zählung').value).toBe('2026-11-24');
+  });
+
+  it('says before saving that the count is final and what it locks', async () => {
+    await openCount();
+    await until(() => !!document.getElementById('count-final'));
+    expect(plain(document.getElementById('count-final')!.textContent!)).toBe(
+      'Die Zählung wird unveränderlich gespeichert. Danach lässt sich auf dieser Kasse für Tage vor dem 25.11.2026 nichts mehr buchen oder stornieren; ab dem 25.11.2026 geht es weiter. Stimmt die Tageslosung nicht, storniere sie mit Datum 25.11.2026 und zähle den Tag neu.',
+    );
   });
 });
 
@@ -255,6 +287,11 @@ describe('a ledger', () => {
     expect(document.activeElement).toBe(field(app.container, 'Begründung'));
     expect(field(app.container, 'Begründung').getAttribute('aria-describedby')).toContain('hint');
     expect(app.text()).toContain('Keine Namen nennen.');
+    expect(posts(server)).toEqual([]);
+    await type(field(app.container, 'Begründung'), 'Wechsel\u200bgeld');
+    await submit(app.container, 'Speichern');
+    expect(errorOf(field(app.container, 'Begründung'))).toBe(de.count.reasonInvalid);
+    expect(field(app.container, 'Begründung').tagName).toBe('INPUT');
     expect(posts(server)).toEqual([]);
     await type(field(app.container, 'Begründung'), 'Wechselgeld');
     await type(category, 'cat-misc');
@@ -369,6 +406,16 @@ describe('saving', () => {
 });
 
 describe('after saving', () => {
+  it('forgets the pieces: the next count starts empty', async () => {
+    const app = await openCount();
+    await type(pieces(app.container, 10000), '1');
+    await submit(app.container, 'Speichern');
+    await until(() => app.text().includes(de.count.doneTitle));
+    unmountAll();
+    const next = await openCount();
+    expect(pieces(next.container, 10000).value).toBe('');
+  });
+
   it('shows the numbers, prints the daily report and the cash book shows the takings', async () => {
     const app = await openCount();
     await type(pieces(app.container, 5000), '3');

@@ -90,11 +90,16 @@ export function ChangeError({ error, context }: { error: unknown; context?: stri
   if (!error) return null;
   return (
     <Alert role="alert" variant="destructive">
-      <AlertDescription>{t(errorKey(error, context), errorValues(
+      <AlertDescription>
+        {t(
+          errorKey(error, context),
+          errorValues(
             error,
             (d) => formatDay(d, i18n.language),
             (c) => formatCents(c, i18n.language),
-          ))}</AlertDescription>
+          ),
+        )}
+      </AlertDescription>
     </Alert>
   );
 }

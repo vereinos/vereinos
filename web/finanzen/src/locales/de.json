@@ -98,7 +98,7 @@
       "not_cash": "Gezählt werden nur Barkassen, kein Girokonto.",
       "takings_negative": "In der Kasse ist weniger als laut Kassenbuch. Bei einer offenen Ladenkasse fehlt dann meist eine Ausgabe oder Entnahme: erst buchen, dann noch einmal zählen.",
       "count_order": "An diesem Tag lässt sich nicht mehr zählen: Die Kasse ist schon an einem späteren Tag gezählt.",
-      "count_changed": "Inzwischen wurde auf der Kasse gebucht. Laut Kassenbuch sind es jetzt {{amount}}. Deine Stückelung bleibt – prüf die Differenz und speichere noch einmal.",
+      "count_changed": "Inzwischen wurde auf der Kasse gebucht. Laut Kassenbuch sind es jetzt {{amount}}. Deine Stückelung bleibt – prüf die Differenz und speichere noch einmal. Liegt in der Kasse noch dasselbe Geld, passt das so.",
       "day_counted": "Die Kasse ist ab einem späteren Tag schon gezählt. Vor diesem Tag wird auf ihr nichts mehr gebucht oder storniert – bitte einen Tag ab der letzten Zählung wählen."
     }
   },
@@ -692,13 +692,17 @@
     "title": "Kasse zählen",
     "account": "Barkasse",
     "mode": "Geführt als: {{mode}}",
+    "modeHint": {
+      "OPEN_TILL": "Die Verkäufe werden nicht einzeln gebucht; die Einnahme des Tages ergibt sich aus der Zählung.",
+      "LEDGER": "Jede Einnahme und Ausgabe wird einzeln gebucht; die Zählung prüft, ob die Kasse stimmt."
+    },
     "lastCounted": "Zuletzt gezählt am {{day}}.",
     "neverCounted": "Diese Kasse wurde noch nie gezählt.",
     "day": "Tag der Zählung",
     "dayHint": "Gezählt wird der Bestand am Ende dieses Tages, ab der letzten Zählung bis heute.",
     "dayBeforeLast": "Der Tag liegt vor der letzten Zählung. Bitte einen späteren Tag wählen.",
     "pieces": "Stückelung",
-    "start": "Trag je Schein und Münze die Stückzahl ein; leere Felder zählen als 0. Mit „Weiter“ auf der Tastatur geht es zur nächsten Zeile.",
+    "start": "Trag je Schein und Münze die Stückzahl ein; leere Felder zählen als 0. Ist die Kasse leer, trag in einer Zeile 0 ein. Mit „Weiter“ auf der Tastatur geht es zur nächsten Zeile.",
     "piecesSuffix": " – Stück",
     "piecesInvalid": "Bitte nur ganze Stück eingeben, 0 bis {{max}}.",
     "result": "Ergebnis",
@@ -708,6 +712,7 @@
     "surplus": "{{amount}} Überschuss",
     "shortfall": "{{amount}} Fehlbetrag",
     "even": "{{amount}} – stimmt",
+    "announce": "Gezählt {{counted}}, Differenz {{diff}}",
     "derivation": {
       "title": "Wie kommt „Laut Kassenbuch“ zustande?",
       "opening": "Anfangsbestand am 1.1.{{year}}",
@@ -728,12 +733,17 @@
     "reason": "Begründung",
     "reasonHint": "Was ist vermutlich passiert? Keine Namen nennen.",
     "reasonMissing": "Bitte kurz begründen, woher die Differenz kommt.",
+    "reasonInvalid": "Bitte nur Text in einer Zeile, ohne Zeilenumbruch oder Steuerzeichen.",
     "reasonLong": "Höchstens {{max}} Zeichen.",
     "negative": "In der Kasse fehlen {{amount}} gegenüber dem Kassenbuch. Ausgaben oder Entnahmen noch nicht gebucht? Erst buchen, dann speichern.",
+    "negativeBack": "Deine Stückelung bleibt stehen, solange du die Seite nicht neu lädst: Nach dem Buchen kommst du über „Kassenbuch“ → „Kasse zählen“ zurück.",
     "toBook": "Zum Buchen",
     "locked": "Zählen ist gesperrt, bis nach der Wiederherstellung die nächsten Belegnummern bestätigt sind.",
     "offline": "Ohne Verbindung lässt sich nicht speichern. Die Stückelung bleibt hier stehen.",
     "save": "Speichern",
+    "final": "Die Zählung wird unveränderlich gespeichert.",
+    "finalTill": "Die Zählung wird unveränderlich gespeichert. Danach lässt sich auf dieser Kasse für Tage vor dem {{day}} nichts mehr buchen oder stornieren; ab dem {{day}} geht es weiter. Stimmt die Tageslosung nicht, storniere sie mit Datum {{day}} und zähle den Tag neu.",
+    "why": "„Speichern“ geht, sobald mindestens eine Zeile ausgefüllt ist – bei leerer Kasse eine 0.",
     "doneTitle": "Gezählt",
     "doneSummary": "{{code}} · {{name}} am {{day}}",
     "number": "Belegnummer der Buchung:",
@@ -752,7 +762,7 @@
     "listNumber": "Beleg",
     "listNoNumber": "keiner",
     "noTillTitle": "Es gibt keine aktive Barkasse",
-    "noTillText": "Gezählt werden Barkassen. Eine Theke legst du unter „Einrichten“ als Barkasse mit „offene Ladenkasse“ an.",
+    "noTillText": "Gezählt werden Barkassen: Kassenbuch öffnen, Barkasse wählen, „Kasse zählen“. Eine Theke legst du unter „Einrichten“ als Barkasse mit „offene Ladenkasse“ an.",
     "noTillHelp": "Wie lege ich eine Barkasse an?"
   }
 }

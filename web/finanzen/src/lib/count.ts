@@ -3,7 +3,7 @@ import { lineArea } from './booking';
 
 /** The 15 euro denominations in cents, highest first (store.Denominations). */
 export const DENOMINATIONS = [50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1] as const;
-/** The most pieces of one denomination a count takes. */
+/** The most pieces of one denomination a count takes; so a total stays below MAX_CENTS (1e6 × 888,88 €). */
 export const MAX_PIECES = 1_000_000;
 /** The longest reason of a cash difference. */
 export const MAX_REASON = 140;
@@ -105,6 +105,9 @@ export function hasCountErrors(e: CountErrors): boolean {
   return !!(e.pieces || e.category || e.area || e.reason || e.blocked);
 }
 
+// The server refuses control and format characters in a reason, line breaks too.
+const UNSAFE = /[\p{Cc}\p{Cf}]/u;
+
 /** Checks a count as the server would, before anything is sent. */
 export function validateCount(f: CountForm, preview: CountPreview, offered: readonly Category[], account: Account | undefined): CountErrors {
   const errors: CountErrors = {};
@@ -122,6 +125,7 @@ export function validateCount(f: CountForm, preview: CountPreview, offered: read
   if (rule.kind === 'difference') {
     const reason = f.reason.trim();
     if (!reason) errors.reason = 'count.reasonMissing';
+    else if (UNSAFE.test(reason)) errors.reason = 'count.reasonInvalid';
     else if ([...reason].length > MAX_REASON) errors.reason = 'count.reasonLong';
   }
   return errors;
@@ -159,4 +163,33 @@ export function dayError(day: string, today: string, lastCounted: string | null)
   if (day > today) return 'form.dayFuture';
   if (lastCounted && day < lastCounted) return 'count.dayBeforeLast';
   return undefined;
+}
+
+// Counts in progress, by account, while the app stays loaded: whoever books
+// a missing expense on the way comes back to the pieces. Memory only, so a
+// reload or another device starts afresh and nothing lands in the browser.
+const drafts = new Map<string, CountForm>();
+let draftDay: string | null = null;
+
+export function keptCount(account: string): CountForm | undefined {
+  return drafts.get(account);
+}
+
+export function keepCount(account: string, f: CountForm) {
+  drafts.set(account, f);
+}
+
+export function keptDay(): string | null {
+  return draftDay;
+}
+
+export function keepDay(day: string | null) {
+  draftDay = day;
+}
+
+/** Forgets the count of an account once saved, or every count (tests). */
+export function forgetCount(account?: string) {
+  if (account === undefined) drafts.clear();
+  else drafts.delete(account);
+  draftDay = null;
 }

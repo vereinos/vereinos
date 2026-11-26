@@ -1,13 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Printer } from 'lucide-react';
-import { type FormEvent, type KeyboardEvent, useMemo, useRef, useState } from 'react';
+import { type FormEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Select } from '@vereinos/ui/components/select';
-import { Textarea } from '@vereinos/ui/components/textarea';
 import { openPrintout, PopupBlockedError } from '@vereinos/ui/lib/printout';
 import { cn } from '@vereinos/ui/lib/utils';
 import { keys, useAccounts, useCategories, useCountPreview, useCounts, useMe } from '@/api/hooks';
@@ -29,8 +28,13 @@ import {
   dayError,
   DENOMINATIONS,
   emptyCount,
+  forgetCount,
   hasCountErrors,
   invalidPieces,
+  keepCount,
+  keepDay,
+  keptCount,
+  keptDay,
   lineCategory,
   MAX_PIECES,
   MAX_REASON,
@@ -48,7 +52,8 @@ import type { Account, Count, CountPreview } from '@/types';
 
 const OFFLINE_NOTE_ID = 'count-offline';
 const NEGATIVE_NOTE_ID = 'count-negative';
-const START_NOTE_ID = 'count-start';
+const WHY_NOTE_ID = 'count-why';
+const FINAL_NOTE_ID = 'count-final';
 
 /** A denomination as on the coin or note: "500 €", "0,50 €". */
 function denominationText(cents: number, lang: string): string {
@@ -64,6 +69,16 @@ function useDiffText() {
   };
 }
 
+/** The value once it has stood still for ms: a screen reader hears the sums after a pause, not at each digit. */
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const id = window.setTimeout(() => setSettled(value), ms);
+    return () => window.clearTimeout(id);
+  }, [value, ms]);
+  return settled;
+}
+
 const diffColour = (diff: number) => (diff > 0 ? 'text-primary' : diff < 0 ? 'text-error' : '');
 
 /**
@@ -72,7 +87,8 @@ const diffColour = (diff: number) => (diff > 0 ? 'text-primary' : diff < 0 ? 'te
  * of the day, with a bar of the sums that stays at the bottom. An open
  * till books the surplus as the takings of the day, a ledger a cash
  * difference with a reason; the server decides and keeps the count.
- * Nothing is kept on the way: whoever leaves the page, leaves it unsaved.
+ * The pieces stay in memory while the app is loaded (keptCount), so one
+ * can book a missing expense and come back; a reload starts afresh.
  */
 export function CountPage() {
   const { t } = useTranslation();
@@ -88,7 +104,11 @@ function Counting() {
   const accounts = useAccounts(null);
   const tills = useMemo(() => (accounts.data?.accounts ?? []).filter((a) => a.active && a.kind === 'CASH' && a.cash_mode !== null), [accounts.data]);
   const account = tills.find((a) => a.id === params.get('account')) ?? tills[0] ?? null;
-  const [day, setDay] = useState<string | null>(null);
+  const [day, setDayState] = useState<string | null>(keptDay);
+  const setDay = (d: string) => {
+    keepDay(d);
+    setDayState(d);
+  };
   const [saved, setSaved] = useState<Count | null>(null);
   const counted = day ?? today;
 
@@ -174,13 +194,14 @@ function CountSheet({
   const preview = useCountPreview(account.id, future ? null : day);
   const p = preview.data;
   const categories = useCategories();
-  const [form, setForm] = useState<CountForm>(emptyCount);
+  const [form, setForm] = useState<CountForm>(() => keptCount(account.id) ?? emptyCount());
   const [errors, setErrors] = useState<CountErrors>({});
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const formRef = useRef<HTMLFormElement>(null);
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
+  useEffect(() => keepCount(account.id, form), [account.id, form]);
 
   const dayErr = dayError(day, today, p?.last_counted_on ?? null);
   const total = countTotal(form.pieces);
@@ -194,6 +215,7 @@ function CountSheet({
   const touched = Object.values(form.pieces).some((v) => v.trim() !== '');
   // Pieces that do not parse count as 0; the field says so first, not a shortfall.
   const blocked = rule.kind === 'negative' && badPieces.length === 0;
+  const announce = useSettled(p && touched ? t('count.announce', { counted: formatCents(total, lang), diff: diffText(diff) }) : '', 1000);
 
   const change = (next: Partial<CountForm>, clear: (keyof CountErrors)[] = []) => {
     setForm((f) => ({ ...f, ...next }));
@@ -224,8 +246,9 @@ function CountSheet({
     void (async () => {
       try {
         const c = await api.saveCount(account.id, countBody(form, p, offered, account));
-        await Promise.all([keys.accounts, keys.entries, keys.overview, keys.counts].map((k) => qc.invalidateQueries({ queryKey: k })));
+        forgetCount(account.id);
         onSaved(c);
+        for (const k of [keys.accounts, keys.entries, keys.overview, keys.counts]) void qc.invalidateQueries({ queryKey: k });
       } catch (err) {
         setError(err);
         // The balance moved since the preview: load it again, the pieces stay.
@@ -237,13 +260,16 @@ function CountSheet({
     })();
   };
 
-  const why = [!touched ? START_NOTE_ID : '', locked ? LOCK_NOTE_ID : '', !online ? OFFLINE_NOTE_ID : '', touched && blocked ? NEGATIVE_NOTE_ID : ''].filter(Boolean).join(' ') || undefined;
+  const why = [!touched ? WHY_NOTE_ID : '', locked ? LOCK_NOTE_ID : '', !online ? OFFLINE_NOTE_ID : '', touched && blocked ? NEGATIVE_NOTE_ID : ''].filter(Boolean).join(' ') || undefined;
   const year = future ? Number(today.slice(0, 4)) : Number(day.slice(0, 4));
 
   return (
     <>
       <div className="flex flex-col gap-3">
-        <p className="text-body-large">{t('count.mode', { mode: t(`accounts.cashMode.${account.cash_mode ?? 'LEDGER'}`) })}</p>
+        <div className="flex flex-col gap-1">
+          <p className="text-body-large">{t('count.mode', { mode: t(`accounts.cashMode.${account.cash_mode ?? 'LEDGER'}`) })}</p>
+          <p className="text-body-medium text-on-surface-variant">{t(`count.modeHint.${account.cash_mode ?? 'LEDGER'}`)}</p>
+        </div>
         {p && (
           <p className="text-body-medium text-on-surface-variant">
             {p.last_counted_on ? t('count.lastCounted', { day: formatDay(p.last_counted_on, lang) }) : t('count.neverCounted')}
@@ -267,9 +293,7 @@ function CountSheet({
           <h2 id="count-pieces" className="text-title-large">
             {t('count.pieces')}
           </h2>
-          <p id={START_NOTE_ID} className="text-body-medium text-on-surface-variant">
-            {t('count.start')}
-          </p>
+          <p className="text-body-medium text-on-surface-variant">{t('count.start')}</p>
           <p id="count-pieces-error" aria-live="polite" className="text-body-small text-error empty:hidden">
             {badPieces.length > 0 ? t('count.piecesInvalid', { max: MAX_PIECES.toLocaleString(lang) }) : ''}
           </p>
@@ -312,7 +336,7 @@ function CountSheet({
         <div className="contents medium:sticky medium:top-4 medium:flex medium:min-w-0 medium:flex-col medium:gap-4">
           <section
             aria-labelledby="count-result"
-            className="bg-surface-container text-on-surface sticky bottom-[calc(var(--vos-nav-inset-bottom,0px)+0.5rem)] z-10 rounded-large p-3 shadow-md medium:static medium:shadow-none"
+            className="bg-surface-container text-on-surface border-outline-variant sticky bottom-[calc(var(--vos-nav-inset-bottom,0px)+0.5rem)] z-10 rounded-large border p-3 shadow-md medium:static medium:shadow-none"
           >
             <h2 id="count-result" className="sr-only">
               {t('count.result')}
@@ -323,11 +347,14 @@ function CountSheet({
               <dt>{t('count.book')}</dt>
               <dd className="text-title-medium text-end break-all tabular-nums">{p ? formatCents(p.book_cents, lang) : '–'}</dd>
               <dt>{t('count.diff')}</dt>
-              <dd aria-live="polite" aria-atomic="true" className={cn('text-title-medium text-end break-words tabular-nums', p && diffColour(diff))}>
+              <dd className={cn('text-title-medium text-end break-words tabular-nums', p && diffColour(diff))}>
                 {p ? diffText(diff) : '–'}
               </dd>
             </dl>
           </section>
+          <p aria-live="polite" aria-atomic="true" className="sr-only">
+            {announce}
+          </p>
           {future ? null : preview.isPending ? (
             <Loading />
           ) : preview.isError ? (
@@ -352,7 +379,7 @@ function CountSheet({
               </h2>
               <p className="text-body-medium text-on-surface-variant">{t(diff > 0 ? 'count.differenceHintIn' : 'count.differenceHintOut')}</p>
               <Field label={t('count.reason')} hint={t('count.reasonHint')} error={errors.reason ? t(errors.reason, { max: MAX_REASON }) : undefined}>
-                <Textarea rows={2} maxLength={MAX_REASON} value={form.reason} onChange={(e) => change({ reason: e.target.value }, ['reason'])} />
+                <Input enterKeyHint="done" autoComplete="off" value={form.reason} onChange={(e) => change({ reason: e.target.value }, ['reason'])} />
               </Field>
               <LineFields form={form} change={change} errors={errors} offered={offered} category={category} account={account} />
               <HelpLink href="/hilfe/finanzen-zaehlen#differenz" label={t('count.differenceHelp')} className="-ms-3 self-start" />
@@ -362,6 +389,7 @@ function CountSheet({
             <Alert id={NEGATIVE_NOTE_ID} role="alert" variant="destructive">
               <AlertDescription className="flex flex-col items-start gap-2">
                 <span>{t('count.negative', { amount: formatCents(-diff, lang) })}</span>
+                <span>{t('count.negativeBack')}</span>
                 <Button asChild variant="outline">
                   <Link to={`/book?account=${encodeURIComponent(account.id)}`}>{t('count.toBook')}</Link>
                 </Button>
@@ -379,6 +407,16 @@ function CountSheet({
             </p>
           )}
           <ChangeError error={error} />
+          {p && !dayErr && (
+            <p id={FINAL_NOTE_ID} className="text-body-medium text-on-surface-variant">
+              {t(p.mode === 'OPEN_TILL' ? 'count.finalTill' : 'count.final', { day: formatDay(p.day, lang) })}
+            </p>
+          )}
+          {!touched && (
+            <p id={WHY_NOTE_ID} className="text-body-medium text-on-surface-variant">
+              {t('count.why')}
+            </p>
+          )}
           <Button type="submit" className="self-start" disabled={busy || !online || locked || !ready || !touched || blocked} aria-describedby={why}>
             {t('count.save')}
           </Button>

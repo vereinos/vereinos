@@ -98,7 +98,7 @@
       "not_cash": "Only cash boxes are counted, not a bank account.",
       "takings_negative": "There is less in the till than the cash book says. With an open till an expense or withdrawal is usually missing: book it first, then count again.",
       "count_order": "This day can no longer be counted: the cash box was already counted on a later day.",
-      "count_changed": "Something was booked on the cash box in the meantime. The cash book now says {{amount}}. Your pieces stay – check the difference and save again.",
+      "count_changed": "Something was booked on the cash box in the meantime. The cash book now says {{amount}}. Your pieces stay – check the difference and save again. If the cash box still holds the same money, that is fine.",
       "day_counted": "The cash box has already been counted on a later day. Nothing is booked or reversed on it before that day any more – please choose a day from the last count on."
     }
   },
@@ -692,13 +692,17 @@
     "title": "Count the cash",
     "account": "Cash box",
     "mode": "Kept as: {{mode}}",
+    "modeHint": {
+      "OPEN_TILL": "Sales are not booked one by one; the takings of the day follow from the count.",
+      "LEDGER": "Every income and expense is booked one by one; the count checks that the cash box fits."
+    },
     "lastCounted": "Last counted on {{day}}.",
     "neverCounted": "This cash box has never been counted.",
     "day": "Day of the count",
     "dayHint": "The count is the balance at the end of this day, from the last count up to today.",
     "dayBeforeLast": "The day lies before the last count. Please choose a later day.",
     "pieces": "Pieces",
-    "start": "Enter the number of pieces per note and coin; empty fields count as 0. \"Next\" on the keyboard goes to the next row.",
+    "start": "Enter the number of pieces per note and coin; empty fields count as 0. If the cash box is empty, enter 0 in one row. \"Next\" on the keyboard goes to the next row.",
     "piecesSuffix": " – pieces",
     "piecesInvalid": "Please enter whole pieces only, 0 to {{max}}.",
     "result": "Result",
@@ -708,6 +712,7 @@
     "surplus": "{{amount}} surplus",
     "shortfall": "{{amount}} shortfall",
     "even": "{{amount}} – it fits",
+    "announce": "Counted {{counted}}, difference {{diff}}",
     "derivation": {
       "title": "How does the cash book get there?",
       "opening": "Opening balance on 1 Jan {{year}}",
@@ -728,12 +733,17 @@
     "reason": "Reason",
     "reasonHint": "What probably happened? Name no one.",
     "reasonMissing": "Please say briefly where the difference comes from.",
+    "reasonInvalid": "Please only text on one line, without line breaks or control characters.",
     "reasonLong": "At most {{max}} characters.",
     "negative": "The till holds {{amount}} less than the cash book. Expenses or withdrawals not booked yet? Book them first, then save.",
+    "negativeBack": "Your pieces stay as long as you do not reload the page: after booking, come back via \"Cash book\" → \"Count the cash\".",
     "toBook": "To booking",
     "locked": "Counting is locked until the next document numbers are confirmed after the restore.",
     "offline": "Without a connection nothing can be saved. Your pieces stay here.",
     "save": "Save",
+    "final": "The count is saved for good and cannot be changed.",
+    "finalTill": "The count is saved for good and cannot be changed. Afterwards nothing can be booked or reversed on this cash box for days before {{day}}; from {{day}} on it goes on. If the daily takings are wrong, reverse them dated {{day}} and count the day again.",
+    "why": "\"Save\" works once at least one row is filled in – a 0 for an empty cash box.",
     "doneTitle": "Counted",
     "doneSummary": "{{code}} · {{name}} on {{day}}",
     "number": "Document number of the entry:",
@@ -752,7 +762,7 @@
     "listNumber": "Document",
     "listNoNumber": "none",
     "noTillTitle": "There is no active cash box",
-    "noTillText": "Cash boxes are counted. Set up a bar under \"Set up\" as a cash box with \"open till\".",
+    "noTillText": "Cash boxes are counted: open the cash book, choose the cash box, \"Count the cash\". Set up a bar under \"Set up\" as a cash box with \"open till\".",
     "noTillHelp": "How do I set up a cash box?"
   }
 }

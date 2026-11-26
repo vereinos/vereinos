@@ -311,7 +311,7 @@ export class FakeServer {
       const year = url.searchParams.get('year');
       if (!year) return no(400, 'invalid');
       const list = this.counts.filter((c) => c.account_id === a.id && c.counted_on.startsWith(`${year}-`));
-      return ok({ counts: [...list].reverse().sort((x, y) => y.counted_on.localeCompare(x.counted_on)) });
+      return ok({ counts: [...list].sort((x, y) => y.counted_on.localeCompare(x.counted_on) || y.created_at.localeCompare(x.created_at)) });
     }
     if (!book) return no(403, 'forbidden');
     if (!a) return no(404, 'not_found');
@@ -373,7 +373,7 @@ export class FakeServer {
       diff_cents: diff,
       entry,
       reason: reason?.trim() ?? null,
-      created_at: '2026-11-25T20:00:00Z',
+      created_at: `2026-11-25T20:${String(this.counts.length).padStart(2, '0')}:00Z`,
       hash: 'cd'.repeat(32),
     };
     this.counts.push(c);
