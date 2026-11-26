@@ -16,7 +16,8 @@ func auditReport(draft bool) store.AuditReport {
 		Closing: &store.AuditClosing{ID: "c", ClosedAt: "2026-01-02T11:00:00.000000Z", ChainHead: strings.Repeat("ab", 32), EntryCount: 412, CountCount: 31, HeadMatches: true},
 		Chain: store.ChainResult{State: store.ChainComplete, CountsState: store.ChainComplete,
 			Gaps: []store.NumberGap{{AccountID: "b", From: 4, To: 9, AfterRestore: true}}},
-		Reopenings: store.AuditReopenings{ClosedAt: []string{}},
+		Reopenings: store.AuditReopenings{Count: 1, ClosedAt: []string{"2026-01-09T10:00:00.000000Z"}, Requests: []store.AuditReopening{
+			{RequestedAt: "2026-01-05T10:00:00.000000Z", Reason: "Beleg <geheim> fehlte", ConfirmedAt: "2026-01-06T10:00:00.000000Z"}}},
 	}
 	f.Reversals.Count = 3
 	f.Reversals.Items = []store.AuditReversal{{DocNo: "B1-2025-0002", Reason: "Grund <geheim>"}}
@@ -60,6 +61,7 @@ func TestAudit(t *testing.T) {
 			"Max Beispiel, bestätigt im eigenen Konto am 15.02.2026, 10:30 Uhr. Weitere Rechte im Modul beim Unterschreiben: buchen, bestaetigen.",
 			"Lücken in den Belegnummern</th><td class=\"num\">1 (davon nach Wiederherstellung: 1)", "Stornos</th><td class=\"num\">3",
 			"Importierte Buchungen</th><td class=\"num\">42", "B1-2025-0003, K1-2025-0010",
+			"Wiederabschlüsse</th><td class=\"num\">1", "Wiederöffnungen</th><td class=\"num\">1",
 		}, []string{"Entwurf", "Noch keine Unterschrift"}},
 		{"draft", "audit_draft.html", true, []string{"<title>Bericht der Kassenprüfung für das Geschäftsjahr 2025 – Entwurf</title>",
 			`<p class="draft">Entwurf</p>`, "Erika &lt;Muster&gt;"}, []string{"Max Beispiel"}},

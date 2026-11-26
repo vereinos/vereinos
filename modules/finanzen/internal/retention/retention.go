@@ -32,6 +32,14 @@ const (
 	// IgnoredYears: an entry of the ledger inbox that was ignored is kept
 	// from the day of that decision this many years, to the day.
 	IgnoredYears = 1
+	// ReopenYears: a request to reopen a fiscal year that did not take
+	// effect (declined, withdrawn, expired) is kept from the day of that
+	// decision this many years, to the day; a confirmed one as long as
+	// the closing (RecordRetainUntil, R4-v).
+	ReopenYears = 1
+	// ReopenDays: a request to reopen expires this many days after it was
+	// made, unless another account confirmed it (R4-q).
+	ReopenDays = 7
 	// DraftDays: a draft of a bank account is kept this many days after
 	// the day it was saved; a draft of a cash box only until the end of
 	// that day.
@@ -122,6 +130,12 @@ func ApprovalRetainUntil(requestedOn time.Time) time.Time {
 // ignored on decidedOn.
 func IgnoredRetainUntil(decidedOn time.Time) time.Time {
 	return AddMonths(day(decidedOn), 12*IgnoredYears)
+}
+
+// ReopenRetainUntil is the last day of a request to reopen that did not
+// take effect, decided on decidedOn.
+func ReopenRetainUntil(decidedOn time.Time) time.Time {
+	return AddMonths(day(decidedOn), 12*ReopenYears)
 }
 
 // Late reports whether an entry of bookedOn written on writtenOn is

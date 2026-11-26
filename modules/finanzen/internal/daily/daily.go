@@ -1,5 +1,5 @@
 // Package daily is the daily run of the module: at the start and every
-// Every after it deletes drafts, entries with their lines, number floors
+// Every after it lets requests to reopen a year expire, deletes drafts, entries with their lines, number floors
 // and rows of the audit log past their period, and once a month sends
 // the head of the hash chain of every year with entries to the role
 // settings.notify_role (the monthly anchor). The log gets counts and
@@ -40,6 +40,7 @@ type Store interface {
 	PurgeDrafts(ctx context.Context) (int, error)
 	PurgeRecords(ctx context.Context) (store.PurgeResult, error)
 	PurgeAudit(ctx context.Context) (int, error)
+	ExpireReopenings(ctx context.Context) (int, error)
 }
 
 // Notifier sends a notification and returns the status of the core
@@ -62,6 +63,13 @@ func Loop(ctx context.Context, st Store, n Notifier, log *slog.Logger, tick <-ch
 
 // Run is one daily run. n nil sends no anchor (sign-in not configured).
 func Run(ctx context.Context, st Store, n Notifier, log *slog.Logger) {
+	expired, err := st.ExpireReopenings(ctx)
+	switch {
+	case err != nil && ctx.Err() == nil:
+		log.Error("finanzen: expiring reopenings failed", "err", err)
+	case expired > 0:
+		log.Info("finanzen: reopenings expired", "reopenings", expired)
+	}
 	drafts, err := st.PurgeDrafts(ctx)
 	switch {
 	case err != nil && ctx.Err() == nil:
@@ -75,7 +83,7 @@ func Run(ctx context.Context, st Store, n Notifier, log *slog.Logger) {
 		log.Error("finanzen: purging records failed", "err", err)
 	case res.Years > 0:
 		log.Info("finanzen: records purged", "years", res.Years, "entries", res.Entries, "lines", res.Lines, "number_floors", res.Floors, "cash_counts", res.Counts, "year_closings", res.Closings,
-			"audits", res.Audits, "audit_drafts", res.AuditDrafts, "audit_signatures", res.AuditSignatures)
+			"audits", res.Audits, "audit_drafts", res.AuditDrafts, "audit_signatures", res.AuditSignatures, "year_reopenings", res.Reopenings)
 	}
 	rows, err := st.PurgeAudit(ctx)
 	switch {
