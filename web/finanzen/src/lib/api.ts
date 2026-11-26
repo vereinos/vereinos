@@ -3,6 +3,10 @@ import type {
   AccountInput,
   AccountList,
   AccountPatch,
+  AuditDraft,
+  AuditDraftInput,
+  AuditNote,
+  AuditPage,
   Category,
   Count,
   CountInput,
@@ -195,6 +199,18 @@ export const api = {
   confirmReopen: (rid: string) => request<Reopening>('POST', `/api/reopenings/${id(rid)}/confirm`, { confirm: true }),
   /** Withdraws the session's own request, declines another's. */
   cancelReopen: (rid: string) => request<Reopening>('POST', `/api/reopenings/${id(rid)}/cancel`, { confirm: true }),
+  /** The audit page of a year (finanzen.pruefen), for an open year too. */
+  audit: (year: number) => request<AuditPage>('GET', `/api/years/${year}/audit`),
+  /** Opens a draft of the audit note; the server draws the sample. */
+  createAuditDraft: (year: number, body: AuditDraftInput) => request<AuditDraft>('POST', `/api/years/${year}/audit/drafts`, body),
+  /** Signs a draft with the name the auditor typed; the last signature makes the note. */
+  signAuditDraft: (did: string, displayName: string) =>
+    request<{ draft: AuditDraft; audit: AuditNote | null }>('POST', `/api/audit-drafts/${id(did)}/sign`, { confirm: true, display_name: displayName }),
+  discardAuditDraft: (did: string) => request<AuditDraft>('POST', `/api/audit-drafts/${id(did)}/discard`, { confirm: true }),
+  /** A draft of the audit to print, marked "Entwurf", HTML. */
+  auditDraftReport: (did: string) => getBlob(`/api/audit-drafts/${id(did)}/report`, 'text/html'),
+  /** The report of the audit note to print, HTML. */
+  auditReport: (year: number) => getBlob(`/api/years/${year}/audit/report`, 'text/html'),
   /** The departments of the core, only ID and name; 503 core_unavailable without the core. */
   departments: async () => (await request<{ departments: Department[] }>('GET', '/api/departments')).departments,
 };

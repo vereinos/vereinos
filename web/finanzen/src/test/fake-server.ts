@@ -1,6 +1,9 @@
 import { vi } from 'vitest';
 import type {
   Account,
+  AuditDraft,
+  AuditNote,
+  AuditPage,
   Category,
   CheckItem,
   CostCenter,
@@ -24,7 +27,7 @@ import type {
   YearClosing,
 } from '@/types';
 import { adds } from '@/lib/balance';
-import { CHECK_KEYS, CLOSING_LOCKS, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
+import { AUDITOR_RIGHTS, CHECK_KEYS, CLOSING_LOCKS, RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
 
 /** A request the app sent. */
 export interface Call {
@@ -164,6 +167,16 @@ export class FakeServer {
   closings: YearClosing[] = [];
   /** The requests to reopen, oldest first; mine marks the session's own. */
   reopenings: Reopening[] = [];
+  /** Overrides parts of GET /api/years/{year}/audit (the facts). */
+  auditOverride: Record<number, Partial<AuditPage>> = {};
+  /** The session kept the books of the year (me.conflict): it may not create, sign or discard. */
+  auditConflict = false;
+  /** Raised to change facts_sha256: what a draft or the page saw is stale. */
+  factsRevision = 0;
+  /** The drafts of the audit, oldest first; signedByMe marks the session's signature. */
+  auditDrafts: (AuditDraft & { signedByMe?: boolean })[] = [];
+  /** The audit notes. */
+  audits: AuditNote[] = [];
   /** Changes the checklist hash once: the next close answers checklist_changed. */
   checklistRevision = 0;
   private failures: { method: string; path: RegExp; answer: Answer }[] = [];
@@ -261,7 +274,7 @@ export class FakeServer {
     const o = this.overviewOf(year);
     const bank = o.accounts.filter((a) => a.kind === 'BANK').map((a) => ({ account_id: a.id, closing_cents: a.closing_cents }));
     const reopenings = this.reopenings.filter((r) => r.year === year);
-    const blocked = state === 'OPEN' ? 'year_open' : reopenings.some((r) => r.state === 'PENDING') ? 'pending' : null;
+    const blocked = state === 'OPEN' ? 'year_open' : this.audits.some((a) => a.year === year) ? 'audited' : reopenings.some((r) => r.state === 'PENDING') ? 'pending' : null;
     return {
       year,
       state,
@@ -370,6 +383,140 @@ export class FakeServer {
       } else r.state = r.mine ? 'WITHDRAWN' : 'DECLINED';
       r.decided_at = '2027-01-07T10:00:00Z';
       return ok(r);
+    }
+    return null;
+  }
+
+  /** GET /api/years/{year}/audit as the server gives it: empty lists unless auditOverride says otherwise. */
+  auditOf(year: number): AuditPage {
+    const closing = this.closings.filter((c) => c.year === year).at(-1);
+    const empty = { items: [], count: 0, truncated: false };
+    const draft = this.auditDrafts.find((d) => d.year === year && d.state === 'OPEN') ?? null;
+    const page: AuditPage = {
+      year,
+      closing: closing
+        ? { id: closing.id, closed_at: closing.closed_at, chain_head: closing.chain_head, entry_count: closing.entry_count, count_count: closing.count_count, head_matches: true }
+        : null,
+      chain: { state: 'complete', broken_at: null, head: 'ab'.repeat(32), count: this.entries.filter((e) => e.year === year).length, gaps: [], counts_state: 'complete', counts_broken: [] },
+      reversals: empty,
+      differences: empty,
+      late: empty,
+      reopenings: { count: 0, closed_at: [] },
+      changes: empty,
+      imports: empty,
+      facts_sha256: `facts-${year}-${this.factsRevision}`,
+      draft: null,
+      audit: this.audits.find((a) => a.year === year) ?? null,
+      me: { conflict: this.auditConflict, held_rights: AUDITOR_RIGHTS.filter((r) => this.rights.includes(r)), signed: !!draft?.signedByMe },
+      ...structuredClone(this.auditOverride[year] ?? {}),
+    };
+    if (draft) {
+      const { signedByMe: _, ...shown } = draft;
+      page.draft = structuredClone(shown);
+    }
+    return page;
+  }
+
+  /** Adds an open draft of year as the server would, with a sample of two entries. */
+  addAuditDraft(d: Partial<AuditDraft> & { year: number }): AuditDraft {
+    const out: AuditDraft = {
+      id: newId('ad'),
+      closing_id: this.closings.filter((c) => c.year === d.year).at(-1)?.id ?? 'cl-x',
+      created_at: '2027-02-01T10:00:00Z',
+      audited_on: '2027-02-01',
+      result: 'CLEAN',
+      findings: null,
+      discharge: 'YES',
+      auditors_expected: 2,
+      snapshot_sha256: `facts-${d.year}-${this.factsRevision}`,
+      sample: [
+        { account_id: 'acc-bank', number: 1, doc_no: `K1-${d.year}-0001` },
+        { account_id: 'acc-cash', number: 1, doc_no: `B1-${d.year}-0001` },
+      ],
+      state: 'OPEN',
+      signatures: [],
+      ...d,
+    };
+    this.auditDrafts.push(out);
+    return out;
+  }
+
+  /** The routes of the audit (F4b): the page, drafts, signatures, discarding and the two pages to print. */
+  private auditAnswer(method: string, seg: string[], body: any): Answer | null {
+    const ok = (b: unknown, status = 200): Answer => ({ status, body: structuredClone(b) });
+    const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
+    const file = (text: string): Answer => ({ status: 200, file: { text, type: 'text/html; charset=utf-8' } });
+    const audit = this.rights.includes(RIGHT_AUDIT);
+    if (seg[2] === 'years' && seg[3] && seg[4] === 'audit') {
+      const year = Number(seg[3]);
+      if (!this.years.some((y) => y.year === year)) return no(404, 'year_not_found');
+      if (method === 'GET' && seg[5] === 'report') {
+        const note = this.audits.find((a) => a.year === year);
+        return note ? file(`<!doctype html><title>Bericht der Kassenprüfung ${year}</title>`) : no(404, 'not_found');
+      }
+      if (!audit) return no(403, 'forbidden');
+      const page = this.auditOf(year);
+      if (method === 'GET' && !seg[5]) return ok(page);
+      if (method === 'POST' && seg[5] === 'drafts') {
+        if (!body?.facts_sha256 || !body?.audited_on || !body?.result || !body?.discharge || body?.auditors_expected === undefined) return no(400, 'invalid');
+        if (body.confirm !== true) return no(400, 'unconfirmed');
+        if (this.years.find((y) => y.year === year)?.state !== 'CLOSED') return no(409, 'year_open');
+        if (page.audit) return no(409, 'audited');
+        if (page.draft) return no(409, 'draft_open');
+        if (this.auditConflict) return no(409, 'auditor_is_bookkeeper');
+        if (body.facts_sha256 !== page.facts_sha256) return no(409, 'facts_changed');
+        const findings = typeof body.findings === 'string' ? body.findings.trim() : null;
+        if (body.result === 'FINDINGS' ? !findings || [...findings].length > 2000 : findings) return no(400, 'invalid');
+        if (body.auditors_expected < 1 || body.auditors_expected > 3) return no(400, 'invalid');
+        const d = this.addAuditDraft({ year, audited_on: body.audited_on, result: body.result, findings, discharge: body.discharge, auditors_expected: body.auditors_expected });
+        return ok(d, 201);
+      }
+      return null;
+    }
+    if (method === 'GET' && seg[2] === 'audit-drafts' && seg[3] && seg[4] === 'report') {
+      if (!audit) return no(403, 'forbidden');
+      const d = this.auditDrafts.find((x) => x.id === seg[3]);
+      return d ? file(`<!doctype html><title>Bericht der Kassenprüfung ${d.year} – Entwurf</title>`) : no(404, 'not_found');
+    }
+    if (method === 'POST' && seg[2] === 'audit-drafts' && seg[3] && (seg[4] === 'sign' || seg[4] === 'discard')) {
+      if (!audit) return no(403, 'forbidden');
+      const d = this.auditDrafts.find((x) => x.id === seg[3]);
+      if (!d) return no(404, 'not_found');
+      const name = typeof body?.display_name === 'string' ? body.display_name.trim() : '';
+      if (seg[4] === 'sign' && (!name || [...name].length > 80)) return no(400, 'invalid');
+      if (body?.confirm !== true) return no(400, 'unconfirmed');
+      if (d.state !== 'OPEN') return no(409, 'draft_closed');
+      if (this.auditConflict) return no(409, 'auditor_is_bookkeeper');
+      if (seg[4] === 'discard') {
+        d.state = 'DISCARDED';
+        return ok(d);
+      }
+      if (d.signedByMe) return no(409, 'already_signed');
+      if (d.snapshot_sha256 !== `facts-${d.year}-${this.factsRevision}`) return no(409, 'facts_changed');
+      d.signatures = [...(d.signatures ?? []), { display_name: name, held_rights: AUDITOR_RIGHTS.filter((r) => this.rights.includes(r)), signed_at: '2027-02-02T10:00:00Z' }];
+      d.signedByMe = true;
+      let note: AuditNote | null = null;
+      if (d.signatures.length === d.auditors_expected) {
+        d.state = 'SIGNED';
+        const closing = this.closings.filter((c) => c.year === d.year).at(-1);
+        note = {
+          id: newId('au'),
+          year: d.year,
+          audit_draft_id: d.id,
+          audited_on: d.audited_on,
+          auditors: d.signatures,
+          result: d.result,
+          findings: d.findings,
+          discharge: d.discharge,
+          snapshot_sha256: d.snapshot_sha256,
+          chain_head: closing?.chain_head ?? 'ab'.repeat(32),
+          closing_id: d.closing_id,
+          created_at: '2027-02-02T10:00:00Z',
+        };
+        this.audits.push(note);
+      }
+      const { signedByMe: _, ...draft } = d;
+      return ok({ draft, audit: note });
     }
     return null;
   }
@@ -577,6 +724,8 @@ export class FakeServer {
     if (counting) return counting;
     const closing = this.closingAnswer(method, seg, body);
     if (closing) return closing;
+    const auditing = this.auditAnswer(method, seg, body);
+    if (auditing) return auditing;
     const book = this.rights.includes(RIGHT_BOOK) || sub;
     const setup = this.rights.includes(RIGHT_SETUP);
     const setupRoute =

@@ -22,7 +22,7 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/', labelKey: 'nav.ledger', icon: 'list', also: ['/count'] },
   { to: '/book', labelKey: 'nav.book', icon: 'add', needs: 'book' },
-  { to: '/overview', labelKey: 'nav.overview', icon: 'chart', needs: 'read', also: ['/closing'] },
+  { to: '/overview', labelKey: 'nav.overview', icon: 'chart', needs: 'read', also: ['/closing', '/audit'] },
   { to: '/settings', labelKey: 'nav.setup', icon: 'settings', needs: 'setup', also: ['/accounts', '/categories', '/setup'] },
 ];
 

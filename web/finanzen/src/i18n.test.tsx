@@ -7,6 +7,10 @@ import { ERROR_CODES, errorKey } from './lib/errors';
 import {
   ACCOUNT_KINDS,
   AREAS,
+  AUDIT_CHANGE_ACTIONS,
+  AUDIT_RESULTS,
+  AUDITOR_RIGHTS,
+  DISCHARGES,
   BOOK_KINDS,
   CASH_MODES,
   DIRECTIONS,
@@ -70,6 +74,23 @@ describe('locales', () => {
     }
     // The UI says its sentences itself: never the § 23a UStG of the page to print.
     expect(JSON.stringify(de.overview)).not.toContain('23a');
+  });
+
+  it('name every action, result, discharge and right of the audit', () => {
+    const all = [
+      ...AUDIT_CHANGE_ACTIONS.map((a) => `audit.action.${a}`),
+      ...AUDIT_RESULTS.flatMap((r) => [`audit.resultName.${r}`, `audit.resultChoice.${r}`]),
+      ...DISCHARGES.flatMap((d) => [`audit.dischargeName.${d}`, `audit.dischargeChoice.${d}`]),
+      ...AUDITOR_RIGHTS.map((r) => `audit.right.${r.replace('finanzen.', '')}`),
+      ...['CREATED', 'UPDATED', 'DEACTIVATED', 'REACTIVATED', 'CONFIRMED', 'CARRIED'].map((d) => `audit.detail.${d}`),
+    ];
+    for (const lng of ['de', 'en'] as const) {
+      const i18n = createI18n(lng, { fallbackLng: false });
+      for (const key of all) expect(i18n.exists(key), `${lng} ${key}`).toBe(true);
+    }
+    // The sentences of the discharge are the ones of the report (R13-g).
+    expect(de.audit.dischargeName.YES).toBe('Die Kassenprüfung empfiehlt der Mitgliederversammlung die Entlastung des Vorstands.');
+    expect(de.audit.dischargeName.NO).toBe('Die Kassenprüfung empfiehlt der Mitgliederversammlung die Entlastung des Vorstands nicht.');
   });
 
   it('write the areas out', () => {
@@ -233,5 +254,8 @@ describe('sources', () => {
     // closing.tsx builds the links from HELP.
     for (const section of ['abschluss', 'pruefliste', 'bankbestand', 'nachweis', 'wiederoeffnen']) expect(all).toContain(`\${HELP}#${section}`);
     expect(all).toContain("'/hilfe/finanzen-abschluss'");
+    // audit.tsx too, its own HELP.
+    for (const section of ['pruefseite', 'befangen', 'entwurf', 'stichprobe', 'unterschreiben', 'bericht']) expect(sources['./pages/audit.tsx']).toContain(`\${HELP}#${section}`);
+    expect(all).toContain("'/hilfe/finanzen-pruefung'");
   });
 });

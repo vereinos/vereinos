@@ -115,11 +115,15 @@
       "reopening_closed": "This request has been decided already. The page has been reloaded.",
       "expired": "The request has expired (after 7 days without a decision). You make a new one with “Request reopening”.",
       "same_person": "You cannot confirm your own request. A second person has to do that.",
-      "draft_open": "There is already an open audit draft for this year. Please reload the page.",
-      "draft_closed": "The audit draft has been finished or discarded already. Please reload the page.",
-      "facts_changed": "The audited data changed since the page was opened. Please reload the page and check again.",
-      "already_signed": "You have signed this audit draft already.",
-      "auditor_is_bookkeeper": "Whoever booked or closed in the year cannot audit it."
+      "draft_open": "Someone else has created an audit draft for this year in the meantime. The page has been reloaded – have a look at it.",
+      "draft_closed": "The audit draft has been discarded or fully signed in the meantime. The page has been reloaded.",
+      "facts_changed": "Since the page was opened or since the draft, something in the audited data has changed. The page has been reloaded – look at it again. A draft then has to be discarded and created anew.",
+      "already_signed": "You have already signed this audit draft. The page has been reloaded.",
+      "auditor_is_bookkeeper": "You cannot audit this year because you worked on the treasury yourself in it – for example booked, counted, changed accounts or closed it. Another person with the right “Audit the books” has to audit.",
+      "invalid_audit": "A value does not fit: the audit day lies between the day of the closing and today, the findings have 1 to 2000 characters, the name 1 to 80 characters, the number of auditors is 1 to 3.",
+      "year_open_audit": "The year has been reopened in the meantime. Auditing is only possible after the next closing. The page has been reloaded.",
+      "audited_audit": "The year has been audited in the meantime: the audit note is recorded. The page has been reloaded.",
+      "restore_unconfirmed_audit": "After a restore the cash audit is locked too until the next receipt numbers are confirmed. A person with the right “Close” does that in the cash book."
     }
   },
   "banner": {
@@ -724,7 +728,8 @@
     "printHint": "The overview with the lights, for treasurer and board, not for the meeting.",
     "csvHint": "The figures of the overview as a table, for example for Excel or LibreOffice Calc.",
     "closing": "Year-end closing",
-    "closingLabel": "Year-end closing {{year}}"
+    "closingLabel": "Year-end closing {{year}}",
+    "audit": "Cash audit {{year}}"
   },
   "count": {
     "title": "Count the cash",
@@ -1018,6 +1023,211 @@
         "pending": "There is already an open request for this year (see below). Only one per year is possible."
       },
       "toNext": "Open year-end closing {{next}}"
+    },
+    "audit": {
+      "title": "Cash audit",
+      "text": "{{year}} is closed. The auditors look at the year on the audit page and record their audit note there.",
+      "link": "To the cash audit"
+    }
+  },
+  "audit": {
+    "title": "Cash audit",
+    "titleYear": "Cash audit {{year}}",
+    "year": "Year",
+    "noRight": "Only people with the right “Audit the books” see the cash audit. You find the cash report and the year-end closing in the overview.",
+    "toOverview": "To the overview",
+    "intro": "This page is an aid: it gathers where you should look more closely. You check the receipts yourselves – against the cash book and the club's papers.",
+    "openYear": "{{year}} is not closed yet. The audit note is only possible after the year-end closing. You can already look at the page.",
+    "toClosing": "To the closing of {{year}}",
+    "conflict": {
+      "text": "You cannot audit {{year}} because you worked on the treasury yourself in this year – for example booked, counted, changed accounts or opening balances, or closed the year. Whoever keeps the books does not audit them. You can read and print everything. Another person with the right “Audit the books” has to audit.",
+      "help": "Why can't I audit?",
+      "noDraft": "Another person with the right “Audit the books” creates the audit draft.",
+      "noActions": "Only another person with the right “Audit the books” can sign or discard."
+    },
+    "facts": {
+      "title": "What stands out in {{year}}",
+      "help": "What is on the audit page?",
+      "text": "Tap a section to open it. The number says how many items it has.",
+      "heading": "{{title}} ({{count}})",
+      "none": "None",
+      "truncated": "Showing the first {{max}}.",
+      "closing": "Closing",
+      "closedAt": "Closed on",
+      "chainHead": "Chain head",
+      "chainHeadExplain": "The chain head is a check number over all entries of the year. If anything is changed afterwards, it no longer matches.",
+      "entries": "Entries",
+      "counts": "Counts",
+      "headMatches": "The chain head today is the same as at the closing.",
+      "headDiffers": "Warning: the chain head today differs from the one at the closing. The entries have been changed since the closing.",
+      "chain": "Chain and gaps",
+      "chainIntact_one": "{{count}} entry, unchanged (chain intact).",
+      "chainIntact_other": "{{count}} entries, all unchanged (chain intact).",
+      "chainBroken": "Warning: the chain of entries is broken from entry {{n}}. The stored entries no longer match their check numbers.",
+      "countsBroken": "Warning: the counts are no longer unchanged.",
+      "noGaps": "No gaps in the receipt numbers.",
+      "gap": "{{account}}: numbers {{from}} to {{to}} are missing",
+      "gapOne": "{{account}}: number {{from}} is missing",
+      "gapWarning": "Warning: gap in the receipt numbers – ask why.",
+      "afterRestore": "Explained: the gap arose after a restore.",
+      "reversals": "Reversals",
+      "docNo": "Receipt number",
+      "account": "Account",
+      "day": "Day",
+      "amount": "Amount",
+      "reverses": "Reverses",
+      "reason": "Reason",
+      "differences": "Cash differences",
+      "difference": "Difference",
+      "differenceEntry": "Booked as",
+      "noEntry": "not booked",
+      "noReason": "no reason given",
+      "late": "Late entries",
+      "bookedOn": "Booking day",
+      "writtenOn": "Entered on",
+      "writtenLater_one": "{{day}} ({{count}} day later)",
+      "writtenLater_other": "{{day}} ({{count}} days later)",
+      "reopenings": "Closings again",
+      "closedAgain": "Closed again on {{at}}",
+      "requestedAt": "Reopening requested on",
+      "confirmedAt": "Confirmed on",
+      "changes": "Changes",
+      "at": "Time",
+      "action": "What",
+      "object": "Concerns",
+      "detail": "Kind",
+      "imports": "Imports",
+      "importCount": "Imported entries",
+      "importSum": "Sum"
+    },
+    "action": {
+      "ACCOUNT_CHANGED": "Account changed",
+      "SCOPE_CHANGED": "Sub cash box assigned",
+      "OPENING_SET": "Opening balance set",
+      "RESTORE_ACK": "Restore confirmed",
+      "SETTINGS_CHANGED": "Settings changed"
+    },
+    "detail": {
+      "CREATED": "created",
+      "UPDATED": "changed",
+      "DEACTIVATED": "deactivated",
+      "REACTIVATED": "reactivated",
+      "CONFIRMED": "confirmed",
+      "CARRIED": "carried from the closing"
+    },
+    "change": {
+      "settings": "Settings of the treasury",
+      "opening": "{{account}}, year {{year}}"
+    },
+    "result": "Result",
+    "resultChoice": {
+      "CLEAN": "All fine – no objections",
+      "FINDINGS": "With findings"
+    },
+    "resultName": {
+      "CLEAN": "No objections",
+      "FINDINGS": "With findings"
+    },
+    "findings": "Findings",
+    "discharge": "Discharge of the board",
+    "dischargeChoice": {
+      "YES": "Recommend discharge",
+      "NO": "Do not recommend discharge",
+      "NONE": "No recommendation"
+    },
+    "dischargeName": {
+      "YES": "The cash audit recommends that the general meeting discharges the board.",
+      "NO": "The cash audit does not recommend that the general meeting discharges the board.",
+      "NONE": "The report has no sentence on the discharge."
+    },
+    "auditedOn": "Audit day",
+    "createdAt": "Created on",
+    "counter": "{{n}} / {{max}} characters",
+    "signedAt": "signed on {{at}}",
+    "heldRights": "Further rights in the treasury: {{rights}}",
+    "rightsNone": "none",
+    "right": {
+      "buchen": "Book",
+      "abschliessen": "Close",
+      "bestaetigen": "Confirm",
+      "einrichten": "Set up"
+    },
+    "printed": "The page to print is open in a new window.",
+    "popupBlocked": "The browser blocked the new window. Please allow pop-ups for this page and try again.",
+    "form": {
+      "dayHint": "At the earliest on the day of the closing ({{from}}), not in the future.",
+      "dayMissing": "Please enter the audit day.",
+      "dayEarly": "The audit day is before the closing. At the earliest: {{from}}.",
+      "dayFuture": "The audit day is in the future. At the latest: today, {{today}}.",
+      "resultMissing": "Please choose the result.",
+      "findingsHint": "Name people only if the finding needs it. The text stands in the audit report and is kept until {{keep}}.",
+      "findingsMissing": "Please describe the findings.",
+      "findingsLong": "At most {{max}} characters. Please shorten it.",
+      "dischargeMissing": "Please choose a recommendation on the discharge.",
+      "auditors": "Number of auditors",
+      "auditorsHint": "As in your statutes: 1 to 3. The audit note comes when all have signed.",
+      "auditorsRange": "Please enter a number from 1 to {{max}}."
+    },
+    "create": {
+      "title": "Create audit draft",
+      "explain": "An audit draft records your result and draws a sample of entries. It only counts once all auditors have signed.",
+      "button": "Create audit draft",
+      "confirmTitle": "Create the audit draft for {{year}}?",
+      "confirmText": "The sample is drawn at random now.",
+      "fixed": "Afterwards, result and text can only be changed by discarding the draft and creating a new one – then with a new sample.",
+      "kept": "Discarded drafts stay in the audit log.",
+      "confirm": "Create and draw the sample",
+      "done": "The audit draft is created. Now check the receipts of the sample, then sign."
+    },
+    "draft": {
+      "title": "Audit draft {{year}}",
+      "help": "What is an audit draft?",
+      "explain": "The audit draft records your result. It becomes the audit note once all auditors have signed.",
+      "signed": "{{n}} of {{m}} signed",
+      "stale": "Something has changed since the draft. Discard it and create it again; signing is no longer possible.",
+      "youSigned": "You have signed.",
+      "print": "Print draft"
+    },
+    "sample": {
+      "title_one": "Sample ({{count}} entry)",
+      "title_other": "Sample ({{count}} entries)",
+      "help": "What is the sample?",
+      "explain": "The sample is entries drawn at random. Look at their receipts and compare them with the cash book."
+    },
+    "sign": {
+      "button": "Sign",
+      "help": "What does signing mean?",
+      "title": "Sign the audit draft for {{year}}?",
+      "text": "With your signature you confirm the result, findings and recommendation of this draft.",
+      "final": "The signature cannot be taken back.",
+      "last": "This is the last missing signature: afterwards the audit note is recorded. {{year}} can then no longer be reopened, and the cash report carries the audit note.",
+      "more_one": "Afterwards {{count}} signature is still missing; only then is the audit note recorded.",
+      "more_other": "Afterwards {{count}} signatures are still missing; only then is the audit note recorded.",
+      "handwritten": "This signature does not replace a handwritten one if your statutes require one.",
+      "rights": "The report states that you also hold these rights: {{rights}}.",
+      "name": "Your name as it should appear in the audit report",
+      "nameHint": "This is how your name appears in the audit report; it is kept until {{keep}}.",
+      "nameMissing": "Please enter your name.",
+      "nameLong": "At most {{max}} characters.",
+      "confirm": "Sign bindingly",
+      "done": "You have signed.",
+      "doneLast": "You have signed. The audit note for {{year}} is recorded."
+    },
+    "discard": {
+      "button": "Discard",
+      "title": "Discard the audit draft for {{year}}?",
+      "text": "The draft then no longer counts.",
+      "signatures": "Its signatures stay stored.",
+      "again": "Afterwards you can create a new draft, with a new sample.",
+      "confirm": "Discard draft",
+      "done": "The audit draft is discarded. You can create a new one."
+    },
+    "note": {
+      "title": "Audit note {{year}}",
+      "help": "What is in the audit report?",
+      "explain": "Audit note means: the cash audit for {{year}} is recorded. It can no longer be changed, and the year can no longer be reopened.",
+      "auditors": "Auditors",
+      "print": "Print audit report"
     }
   }
 }

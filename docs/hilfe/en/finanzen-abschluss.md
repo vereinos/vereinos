@@ -39,7 +39,7 @@ For every current account with a balance or entries in the year you enter the ba
 
 For a closed year the page shows the **closing record**: the time, the chain head (a check number over all entries), the number of entries and counts, the check value of the counts (a control number over all counts) and, per account, the closing balance, for a current account also the confirmed bank statement. If the year was reopened and closed again, all closings are shown; the last one applies.
 
-**Print** prints the record without menu and buttons, for example for the files or the general meeting. The cash report of the year is under **To the cash report** in the overview (see [Cash report](/hilfe/finanzen-auswertung#bericht)).
+**Print** prints the record without menu and buttons, for example for the files or the general meeting. The cash report of the year is under **To the cash report** in the overview (see [Cash report](/hilfe/finanzen-auswertung#bericht)). After the closing the auditors look at the year: with the right **Audit the books** the section **Cash audit** below links to the audit page (see [Cash audit](/hilfe/finanzen-pruefung)).
 
 ## Reopening {#wiederoeffnen}
 

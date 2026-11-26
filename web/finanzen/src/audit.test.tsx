@@ -1,0 +1,646 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import de from './locales/de.json';
+import en from './locales/en.json';
+import { createI18n } from './i18n';
+import { ApiError } from './lib/api';
+import { errorKey } from './lib/errors';
+import { permissionsOf } from './lib/rights';
+import { auditYear, berlinDay, type DraftForm, draftErrors, nameError } from './pages/audit';
+import { FakeServer } from './test/fake-server';
+import { button, click, controls, field, openDialog, plain, queryButton, renderApp, submit, type, until } from './test/helpers';
+import { type Printing, stubPrinting } from './test/print';
+import { RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ, RIGHT_SUB_CASH } from './types';
+
+const t = createI18n('de').t;
+
+let server: FakeServer;
+let printing: Printing;
+beforeEach(() => {
+  server = new FakeServer();
+  server.rights = [RIGHT_READ, RIGHT_AUDIT];
+  server.today = '2027-02-10';
+  server.closeYear(2025);
+  printing = stubPrinting(() => server);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+const audits = (year = 2025) => server.callsTo('GET', `/api/years/${year}/audit`);
+const posts = () => server.callsTo('POST', '/api/years/2025/audit/drafts');
+
+async function open(path = '/audit?year=2025') {
+  const app = await renderApp({ path });
+  await until(() => app.text().includes(t('audit.facts.title', { year: 2025 })) || app.text().includes(t('audit.facts.title', { year: 2026 })));
+  return app;
+}
+
+/** The radio of an option by its label. */
+async function choose(root: ParentNode, label: string) {
+  const l = [...root.querySelectorAll('label')].find((e) => e.querySelector('input[type="radio"]') && e.textContent?.startsWith(label));
+  if (!l) throw new Error(`no option "${label}"`);
+  await click(l.querySelector('input'));
+}
+
+const section = (root: HTMLElement, id: string) => root.querySelector<HTMLElement>(`[data-section="${id}"]`)!;
+
+describe('pure rules', () => {
+  it('picks the asked year, else the youngest closed one, else the youngest', () => {
+    const years = [
+      { year: 2024, state: 'CLOSED' },
+      { year: 2025, state: 'CLOSED' },
+      { year: 2026, state: 'OPEN' },
+    ];
+    const cases: [readonly { year: number; state: string }[], number | null, number | null][] = [
+      [years, 2024, 2024],
+      [years, 2026, 2026],
+      [years, 1999, 2025],
+      [years, null, 2025],
+      [[{ year: 2026, state: 'OPEN' }, { year: 2027, state: 'OPEN' }], null, 2027],
+      [[], null, null],
+    ];
+    for (const [list, asked, want] of cases) expect(auditYear(list, asked)).toBe(want);
+  });
+
+  it('takes the day of a closing in Europe/Berlin', () => {
+    expect(berlinDay('2026-12-31T23:30:00Z')).toBe('2027-01-01');
+    expect(berlinDay('2027-01-05T10:00:00Z')).toBe('2027-01-05');
+  });
+
+  const good: DraftForm = { auditedOn: '2027-02-01', result: 'CLEAN', findings: '', discharge: 'YES', auditors: '2' };
+  it.each<[string, Partial<DraftForm>, Record<string, string>]>([
+    ['a clean draft', {}, {}],
+    ['the day of the closing', { auditedOn: '2027-01-05' }, {}],
+    ['today', { auditedOn: '2027-02-10' }, {}],
+    ['before the closing', { auditedOn: '2027-01-04' }, { auditedOn: 'audit.form.dayEarly' }],
+    ['in the future', { auditedOn: '2027-02-11' }, { auditedOn: 'audit.form.dayFuture' }],
+    ['no day', { auditedOn: '' }, { auditedOn: 'audit.form.dayMissing' }],
+    ['no result', { result: '' }, { result: 'audit.form.resultMissing' }],
+    ['findings without text', { result: 'FINDINGS', findings: '   ' }, { findings: 'audit.form.findingsMissing' }],
+    ['findings of 2000', { result: 'FINDINGS', findings: ` ${'ä'.repeat(2000)} ` }, {}],
+    ['findings of 2001', { result: 'FINDINGS', findings: 'x'.repeat(2001) }, { findings: 'audit.form.findingsLong' }],
+    ['a clean draft ignores old findings', { findings: 'x'.repeat(3000) }, {}],
+    ['no discharge', { discharge: '' }, { discharge: 'audit.form.dischargeMissing' }],
+    ['0 auditors', { auditors: '0' }, { auditors: 'audit.form.auditorsRange' }],
+    ['4 auditors', { auditors: '4' }, { auditors: 'audit.form.auditorsRange' }],
+    ['1.5 auditors', { auditors: '1.5' }, { auditors: 'audit.form.auditorsRange' }],
+    ['3 auditors', { auditors: '3' }, {}],
+  ])('%s', (_, patch, want) => {
+    expect(draftErrors({ ...good, ...patch }, '2027-02-10', '2027-01-05')).toEqual(want);
+  });
+
+  it('checks the name as the server counts it', () => {
+    expect(nameError('  ')).toBe('audit.sign.nameMissing');
+    expect(nameError(` ${'ä'.repeat(80)} `)).toBeNull();
+    expect(nameError('x'.repeat(81))).toBe('audit.sign.nameLong');
+  });
+
+  it('audit needs finanzen.pruefen and finanzen.lesen', () => {
+    expect(permissionsOf([RIGHT_READ, RIGHT_AUDIT]).audit).toBe(true);
+    expect(permissionsOf([RIGHT_AUDIT]).audit).toBe(false);
+    expect(permissionsOf([RIGHT_READ]).audit).toBe(false);
+  });
+});
+
+describe('links and access (AK 1, 2)', () => {
+  it('without finanzen.pruefen: no link on the overview or the closing, /audit says why and loads nothing', async () => {
+    server.rights = [RIGHT_READ, RIGHT_BOOK, RIGHT_CLOSE];
+    const overview = await renderApp({ path: '/overview?year=2025' });
+    await until(() => overview.container.querySelector('a[href="/closing?year=2025"]') !== null);
+    expect(overview.container.querySelector('a[href^="/audit"]')).toBeNull();
+    const closing = await renderApp({ path: '/closing?year=2025' });
+    await until(() => closing.text().includes(t('closing.proof.title', { year: 2025 })));
+    expect(closing.container.querySelector('a[href^="/audit"]')).toBeNull();
+    expect(closing.container.querySelector('#closing-audit')).toBeNull();
+    const page = await renderApp({ path: '/audit?year=2025' });
+    await until(() => page.text().includes(de.audit.noRight));
+    expect(page.container.querySelector('main a[href="/overview"]')).not.toBeNull();
+    expect(server.calls.filter((c) => c.path.includes('/audit'))).toEqual([]);
+  });
+
+  it('a sub cash box sees NotForSubCash and no call of the audit', async () => {
+    server.rights = [RIGHT_SUB_CASH, RIGHT_AUDIT];
+    server.subCash = ['acc-cash'];
+    const app = await renderApp({ path: '/audit?year=2025' });
+    await until(() => app.text().includes(de.subCash.noAccess));
+    expect(server.calls.filter((c) => c.path.includes('/audit'))).toEqual([]);
+  });
+
+  it('the overview leads to /audit?year=; the menu keeps "Übersicht"', async () => {
+    const app = await renderApp({ path: '/overview?year=2025' });
+    await until(() => app.container.querySelector('a[href="/audit?year=2025"]') !== null);
+    expect(app.container.querySelector('a[href="/audit?year=2025"]')!.textContent).toBe('Kassenprüfung 2025');
+    await click(app.container.querySelector('a[href="/audit?year=2025"]'));
+    await until(() => app.text().includes(t('audit.facts.title', { year: 2025 })));
+    expect(app.path()).toBe('/audit?year=2025');
+    const current = [...app.container.querySelectorAll('vos-nav a')].find((a) => a.getAttribute('aria-current') === 'page');
+    expect(current?.textContent).toBe('Übersicht');
+    expect(app.container.querySelector('h1')!.textContent).toBe('Kassenprüfung 2025');
+  });
+
+  it('the closing of a closed year has the section "Kassenprüfung"; an open one has none', async () => {
+    const app = await renderApp({ path: '/closing?year=2025' });
+    await until(() => app.text().includes(de.closing.audit.title));
+    expect(button(app.container, de.closing.audit.link).getAttribute('href')).toBe('/audit?year=2025');
+    const open2026 = await renderApp({ path: '/closing?year=2026' });
+    await until(() => open2026.text().includes(de.closing.checks.title));
+    expect(queryButton(open2026.container, de.closing.audit.link)).toBeUndefined();
+  });
+
+  it('without ?year the youngest closed year', async () => {
+    const app = await open('/audit');
+    expect(app.text()).toContain('Kassenprüfung 2025');
+    expect(audits(2025)).toHaveLength(1);
+    expect(audits(2026)).toHaveLength(0);
+  });
+
+  it('an open year: the hint with the link to its closing, no form', async () => {
+    const app = await open('/audit?year=2026');
+    expect(app.text()).toContain(t('audit.openYear', { year: 2026 }));
+    expect(app.container.querySelector('a[href="/closing?year=2026"]')).not.toBeNull();
+    expect(queryButton(app.container, de.audit.create.button)).toBeUndefined();
+    expect(app.container.querySelector('form')).toBeNull();
+    expect(app.container.querySelector('a[href$="/hilfe/finanzen-pruefung#pruefseite"]')).not.toBeNull();
+  });
+});
+
+describe('the facts (AK 3)', () => {
+  // One table over all eight sections: title with number, an item with "Code · Name", the hint of a cut list.
+  const cases: [string, string, () => void, (s: HTMLElement) => void][] = [
+    [
+      'closing',
+      'Abschluss (2)',
+      () => (server.auditOverride[2025] = { reopenings: { count: 1, closed_at: ['2027-01-20T10:00:00Z'] } }),
+      (s) => {
+        expect(s.textContent).toContain('ab'.repeat(32));
+        expect(s.textContent).toContain(de.audit.facts.headMatches);
+        expect(s.textContent).toContain(de.audit.facts.chainHeadExplain);
+      },
+    ],
+    [
+      'chain',
+      'Kette und Lücken (2)',
+      () =>
+        (server.auditOverride[2025] = {
+          chain: {
+            state: 'complete',
+            broken_at: null,
+            head: 'ab'.repeat(32),
+            count: 3,
+            counts_state: 'complete',
+            counts_broken: [],
+            gaps: [
+              { account_id: 'acc-bank', from: 4, to: 6, after_restore: false },
+              { account_id: 'acc-cash', from: 2, to: 2, after_restore: true },
+            ],
+          },
+        }),
+      (s) => {
+        expect(s.textContent).toContain('K1 · Girokonto: Nummern 4 bis 6 fehlen');
+        expect(s.textContent).toContain(de.audit.facts.gapWarning);
+        expect(s.textContent).toContain('B1 · Barkasse: Nummer 2 fehlt');
+        expect(s.textContent).toContain(de.audit.facts.afterRestore);
+      },
+    ],
+    [
+      'reversals',
+      'Stornos (1001)',
+      () =>
+        (server.auditOverride[2025] = {
+          reversals: { count: 1001, truncated: true, items: [{ doc_no: 'K1-2025-0009', account_id: 'acc-bank', booked_on: '2025-05-02', amount_cents: -1250, reverses_doc_no: 'K1-2025-0003', reason: 'Doppelt erfasst' }] },
+        }),
+      (s) => {
+        expect(s.textContent).toContain('K1 · Girokonto');
+        expect(s.textContent).toContain('Doppelt erfasst');
+        expect(s.textContent).toContain('K1-2025-0003');
+        expect(s.textContent).toContain(t('audit.facts.truncated', { max: 1000 }));
+      },
+    ],
+    [
+      'differences',
+      'Kassendifferenzen (1)',
+      () =>
+        (server.auditOverride[2025] = {
+          differences: { count: 1, truncated: false, items: [{ count_id: 'c1', account_id: 'acc-cash', counted_on: '2025-12-31', diff_cents: -300, reason: 'Wechselgeld', entry_doc_no: 'B1-2025-0007' }] },
+        }),
+      (s) => {
+        expect(s.textContent).toContain('B1 · Barkasse');
+        expect(plain(s.textContent!)).toContain('−3,00 €');
+        expect(s.textContent).toContain('B1-2025-0007');
+      },
+    ],
+    [
+      'late',
+      'Nachbuchungen (1)',
+      () =>
+        (server.auditOverride[2025] = {
+          late: { count: 1, truncated: false, items: [{ doc_no: 'K1-2025-0005', account_id: 'acc-bank', booked_on: '2025-03-01', written_on: '2025-03-20', days: 19 }] },
+        }),
+      (s) => {
+        expect(s.textContent).toContain('K1 · Girokonto');
+        expect(s.textContent).toContain('19 Tage später');
+      },
+    ],
+    [
+      'reopenings',
+      'Wiederabschlüsse (1)',
+      () =>
+        (server.auditOverride[2025] = {
+          reopenings: { count: 1, closed_at: ['2027-01-20T10:00:00Z'], requests: [{ requested_at: '2027-01-10T10:00:00Z', reason: 'Beleg vergessen', confirmed_at: '2027-01-11T10:00:00Z' }] },
+        }),
+      (s) => {
+        expect(s.textContent).toContain('Beleg vergessen');
+        expect(s.textContent).toContain('Erneut abgeschlossen am');
+      },
+    ],
+    [
+      'changes',
+      'Änderungen (3)',
+      () =>
+        (server.auditOverride[2025] = {
+          changes: {
+            count: 3,
+            truncated: false,
+            items: [
+              { at: '2025-02-01T10:00:00Z', action: 'ACCOUNT_CHANGED', object_id: 'acc-old', detail: 'DEACTIVATED' },
+              { at: '2025-02-02T10:00:00Z', action: 'OPENING_SET', object_id: 'acc-bank:2025', detail: 'CREATED' },
+              { at: '2025-02-03T10:00:00Z', action: 'SETTINGS_CHANGED', object_id: 'settings', detail: 'UPDATED' },
+            ],
+          },
+        }),
+      (s) => {
+        expect(s.textContent).toContain('Konto geändert');
+        expect(s.textContent).toContain('B9 · Alte Kasse');
+        expect(s.textContent).toContain('deaktiviert');
+        expect(s.textContent).toContain('K1 · Girokonto, Jahr 2025');
+        expect(s.textContent).toContain(de.audit.change.settings);
+        expect(s.textContent).not.toContain('ACCOUNT_CHANGED');
+      },
+    ],
+    [
+      'imports',
+      'Importe (1)',
+      () => (server.auditOverride[2025] = { imports: { count: 1, truncated: false, items: [{ account_id: 'acc-bank', count: 12, sum_cents: 45000 }] } }),
+      (s) => {
+        expect(s.textContent).toContain('K1 · Girokonto');
+        expect(plain(s.textContent!)).toContain('450,00 €');
+      },
+    ],
+  ];
+  it.each(cases)('%s: %s', async (id, heading, fill, check) => {
+    server.accounts.push({ ...server.accounts[1]!, id: 'acc-old', code: 'B9', name: 'Alte Kasse', active: false });
+    fill();
+    const app = await open();
+    const s = section(app.container, id);
+    expect(s.tagName).toBe('DETAILS');
+    expect(s.querySelector('summary h3')!.textContent).toBe(heading);
+    check(s);
+    // Every other list is empty: its number is 0 and it says "Keine".
+    for (const other of ['reversals', 'differences', 'late', 'changes', 'imports'].filter((x) => x !== id)) {
+      expect(section(app.container, other).querySelector('h3')!.textContent).toMatch(/\(0\)$/);
+      expect(section(app.container, other).textContent).toContain(de.audit.facts.none);
+    }
+  });
+
+  it('a changed chain head and a broken chain are warnings in words', async () => {
+    server.auditOverride[2025] = {
+      closing: { id: 'cl', closed_at: '2027-01-05T10:00:00Z', chain_head: 'ab'.repeat(32), entry_count: 3, count_count: 0, head_matches: false },
+      chain: { state: 'broken', broken_at: 2, head: 'cd'.repeat(32), count: 3, gaps: [], counts_state: 'broken', counts_broken: ['c1'] },
+    };
+    const app = await open();
+    expect(section(app.container, 'closing').textContent).toContain(de.audit.facts.headDiffers);
+    expect(de.audit.facts.headDiffers).toMatch(/^Achtung:/);
+    expect(section(app.container, 'chain').textContent).toContain(t('audit.facts.chainBroken', { n: 2 }));
+    expect(section(app.container, 'chain').textContent).toContain(de.audit.facts.countsBroken);
+    expect(app.text()).toContain(de.audit.intro);
+  });
+
+  it('never shows a sub', async () => {
+    const app = await open();
+    expect(app.text()).not.toMatch(/\bsub\b/);
+  });
+});
+
+describe('a person who kept the books (AK 4)', () => {
+  it('without a draft: the reason, what still works, who audits; no form', async () => {
+    server.auditConflict = true;
+    const app = await open();
+    const alert = app.container.querySelector('[data-conflict]')!;
+    expect(alert.textContent).toContain(t('audit.conflict.text', { year: 2025 }));
+    expect(de.audit.conflict.text).toContain('Lesen und drucken kannst du alles');
+    expect(de.audit.conflict.text).toContain('„Kasse prüfen“');
+    expect(alert.querySelector('a[href$="/hilfe/finanzen-pruefung#befangen"]')).not.toBeNull();
+    expect(queryButton(app.container, de.audit.create.button)).toBeUndefined();
+    expect(app.text()).toContain(de.audit.conflict.noDraft);
+  });
+
+  it('with a draft: no sign, no discard, but printing', async () => {
+    server.auditConflict = true;
+    server.addAuditDraft({ year: 2025 });
+    const app = await open();
+    await until(() => app.text().includes(t('audit.draft.title', { year: 2025 })));
+    expect(queryButton(app.container, de.audit.sign.button)).toBeUndefined();
+    expect(queryButton(app.container, de.audit.discard.button)).toBeUndefined();
+    expect(queryButton(app.container, de.audit.draft.print)).toBeDefined();
+    expect(app.text()).toContain(de.audit.conflict.noActions);
+  });
+});
+
+describe('creating a draft (AK 5)', () => {
+  const findings = (root: ParentNode) => field<HTMLTextAreaElement>(root, de.audit.findings);
+
+  it('checks before sending, then one POST after the dialog; the page shows draft, sample and a message', async () => {
+    const app = await open();
+    const form = app.container.querySelector('form')!;
+    expect(field(form, de.audit.auditedOn).value).toBe('2027-02-10');
+    expect(field(form, de.audit.form.auditors).value).toBe('2');
+    expect(form.textContent).toContain(de.audit.form.auditorsHint);
+    expect(form.textContent).toContain(de.audit.dischargeName.YES);
+    expect(form.textContent).toContain(de.audit.resultChoice.CLEAN);
+
+    await choose(form, de.audit.resultChoice.FINDINGS);
+    expect(form.textContent).toContain(t('audit.form.findingsHint', { keep: '31.12.2035' }));
+    expect(de.audit.form.findingsHint).toContain('Nenne Personen nur, wenn es für die Feststellung nötig ist.');
+    await type(findings(form), 'Beleg fehlt');
+    expect(form.textContent).toContain('11 / 2000 Zeichen');
+    await type(findings(form), '');
+    await type(field(form, de.audit.auditedOn), '2027-01-04');
+    await type(field(form, de.audit.form.auditors), '4');
+    await submit(form, de.audit.create.button);
+    expect(form.textContent).toContain(de.audit.form.findingsMissing);
+    expect(form.textContent).toContain(t('audit.form.dayEarly', { from: '05.01.2027' }));
+    expect(form.textContent).toContain(t('audit.form.auditorsRange', { max: 3 }));
+    expect(form.textContent).toContain(de.audit.form.dischargeMissing);
+    await type(field(form, de.audit.auditedOn), '2027-02-11');
+    await submit(form, de.audit.create.button);
+    expect(form.textContent).toContain(t('audit.form.dayFuture', { today: '10.02.2027' }));
+    expect(document.querySelector('dialog[open]')).toBeNull();
+
+    // CLEAN hides the findings and does not send them.
+    await type(findings(form), 'Beleg fehlt');
+    await choose(form, de.audit.resultChoice.CLEAN);
+    expect(form.querySelector('textarea')).toBeNull();
+    await type(field(form, de.audit.auditedOn), '2027-02-01');
+    await type(field(form, de.audit.form.auditors), '2');
+    await choose(form, de.audit.dischargeChoice.YES);
+    await submit(form, de.audit.create.button);
+    const dialog = openDialog();
+    const text = plain(dialog.textContent!);
+    expect(text).toContain('Prüfentwurf 2025 anlegen?');
+    expect(text).toContain(de.audit.create.confirmText);
+    expect(text).toContain(de.audit.create.fixed);
+    expect(text).toContain(de.audit.create.kept);
+    expect(posts()).toHaveLength(0);
+    await click(button(dialog, de.audit.create.confirm));
+    await until(() => app.text().includes(t('audit.draft.title', { year: 2025 })));
+    expect(posts()).toHaveLength(1);
+    expect(posts()[0]!.body).toEqual({ confirm: true, facts_sha256: 'facts-2025-0', audited_on: '2027-02-01', result: 'CLEAN', discharge: 'YES', auditors_expected: 2 });
+    expect(app.text()).toContain('K1-2025-0001');
+    expect(app.text()).toContain(t('audit.draft.signed', { n: 0, m: 2 }));
+    expect(app.container.querySelector('[role="status"]')!.textContent).toContain(de.audit.create.done);
+  });
+
+  it('sends the findings trimmed with FINDINGS', async () => {
+    const app = await open();
+    const form = app.container.querySelector('form')!;
+    await choose(form, de.audit.resultChoice.FINDINGS);
+    await type(findings(form), '  Zwei Belege fehlen.\nKasse stimmt.  ');
+    await choose(form, de.audit.dischargeChoice.NONE);
+    await submit(form, de.audit.create.button);
+    await click(button(openDialog(), de.audit.create.confirm));
+    await until(() => posts().length === 1);
+    expect(posts()[0]!.body).toMatchObject({ result: 'FINDINGS', findings: 'Zwei Belege fehlen.\nKasse stimmt.', discharge: 'NONE' });
+    await until(() => app.text().includes('Zwei Belege fehlen.'));
+    expect(JSON.stringify({ ...window.sessionStorage, ...window.localStorage })).not.toContain('Belege fehlen');
+  });
+
+  it('an error that is not stale stays in the dialog', async () => {
+    const app = await open();
+    const form = app.container.querySelector('form')!;
+    await choose(form, de.audit.resultChoice.CLEAN);
+    await choose(form, de.audit.dischargeChoice.YES);
+    await submit(form, de.audit.create.button);
+    server.failNext('POST', /\/audit\/drafts$/, 400, 'invalid');
+    await click(button(openDialog(), de.audit.create.confirm));
+    await until(() => openDialog().textContent!.includes(de.error.code.invalid_audit));
+  });
+});
+
+describe('the draft (AK 6, 7, 8)', () => {
+  it('shows "n von m unterschrieben" with name and time and the sample with links into the cash book', async () => {
+    server.addAuditDraft({ year: 2025, signatures: [{ display_name: 'Erika Muster', held_rights: [], signed_at: '2027-02-02T09:00:00Z' }] });
+    const app = await open();
+    await until(() => app.text().includes('1 von 2 unterschrieben'));
+    expect(app.text()).toContain('Erika Muster');
+    expect(app.text()).toContain('unterschrieben am');
+    const link = app.container.querySelector<HTMLAnchorElement>('a[href="/?year=2025&account=acc-bank"]')!;
+    expect(link.textContent).toBe('K1-2025-0001');
+    expect(link.closest('li')!.textContent).toContain('K1 · Girokonto');
+    expect(app.container.querySelector('a[href="/?year=2025&account=acc-cash"]')).not.toBeNull();
+    expect(app.container.querySelector('a[href$="/hilfe/finanzen-pruefung#stichprobe"]')).not.toBeNull();
+    expect(app.container.querySelector('a[href$="/hilfe/finanzen-pruefung#unterschreiben"]')).not.toBeNull();
+    expect(app.container.querySelector('a[href$="/hilfe/finanzen-pruefung#entwurf"]')).not.toBeNull();
+    expect(app.container.querySelector('form')).toBeNull();
+  });
+
+  it('locks signing with the reason beside it when the facts changed', async () => {
+    server.addAuditDraft({ year: 2025 });
+    server.factsRevision = 1;
+    const app = await open();
+    await until(() => app.text().includes(de.audit.draft.stale));
+    const b = button(app.container, de.audit.sign.button);
+    expect(b).toHaveProperty('disabled', true);
+    expect(document.getElementById(b.getAttribute('aria-describedby')!)!.textContent).toBe(de.audit.draft.stale);
+    expect(button(app.container, de.audit.discard.button)).toHaveProperty('disabled', false);
+  });
+
+  it('refuses an empty or long name, names the consequences and held rights, sends {confirm, display_name}', async () => {
+    server.rights = [RIGHT_READ, RIGHT_AUDIT, RIGHT_BOOK];
+    server.addAuditDraft({ year: 2025 });
+    const app = await open();
+    await until(() => app.text().includes(t('audit.draft.title', { year: 2025 })));
+    await click(button(app.container, de.audit.sign.button));
+    const dialog = openDialog();
+    const text = plain(dialog.textContent!);
+    expect(text).toContain('Prüfentwurf 2025 unterschreiben?');
+    expect(text).toContain(de.audit.sign.final);
+    expect(text).toContain(t('audit.sign.more', { count: 1 }));
+    expect(text).not.toContain(t('audit.sign.last', { year: 2025 }));
+    expect(text).toContain(de.audit.sign.handwritten);
+    expect(text).toContain(t('audit.sign.rights', { rights: 'Buchen' }));
+    expect(text).toContain(t('audit.sign.nameHint', { keep: '31.12.2035' }));
+    const name = field(dialog, de.audit.sign.name);
+    expect(name.value).toBe('');
+    expect(name.getAttribute('autocomplete')).toBe('off');
+    await click(button(dialog, de.audit.sign.confirm));
+    expect(dialog.textContent).toContain(de.audit.sign.nameMissing);
+    await type(name, 'x'.repeat(81));
+    await click(button(dialog, de.audit.sign.confirm));
+    expect(dialog.textContent).toContain(t('audit.sign.nameLong', { max: 80 }));
+    expect(server.callsTo('POST', /\/sign$/)).toHaveLength(0);
+    await type(name, '  Erika Muster ');
+    await click(button(dialog, de.audit.sign.confirm));
+    await until(() => server.callsTo('POST', /\/sign$/).length === 1);
+    expect(server.callsTo('POST', /\/sign$/)[0]!.body).toEqual({ confirm: true, display_name: 'Erika Muster' });
+    await until(() => app.text().includes(de.audit.draft.youSigned));
+    expect(queryButton(app.container, de.audit.sign.button)).toBeUndefined();
+    expect(JSON.stringify({ ...window.sessionStorage, ...window.localStorage })).not.toContain('Erika');
+  });
+
+  it('the last signature names note and lock, then the page shows the note card and a message', async () => {
+    server.addAuditDraft({ year: 2025, signatures: [{ display_name: 'Erika Muster', held_rights: [], signed_at: '2027-02-02T09:00:00Z' }] });
+    const app = await open();
+    await until(() => app.text().includes('1 von 2 unterschrieben'));
+    await click(button(app.container, de.audit.sign.button));
+    const dialog = openDialog();
+    expect(plain(dialog.textContent!)).toContain(t('audit.sign.last', { year: 2025 }));
+    expect(dialog.textContent).not.toContain(de.audit.sign.rights.split('{{')[0]);
+    await type(field(dialog, de.audit.sign.name), 'Max Prüfer');
+    await click(button(dialog, de.audit.sign.confirm));
+    await until(() => app.text().includes(t('audit.note.title', { year: 2025 })));
+    expect(app.container.querySelector('[role="status"]')!.textContent).toContain(t('audit.sign.doneLast', { year: 2025 }));
+    expect(app.text()).toContain('Max Prüfer');
+    expect(app.text()).toContain(de.audit.note.explain.split('{{')[0]);
+  });
+
+  it('discards after the dialog; the form is back and the message stays', async () => {
+    const d = server.addAuditDraft({ year: 2025 });
+    const app = await open();
+    await until(() => app.text().includes(t('audit.draft.title', { year: 2025 })));
+    await click(button(app.container, de.audit.discard.button));
+    const dialog = openDialog();
+    expect(dialog.textContent).toContain(de.audit.discard.signatures);
+    expect(dialog.textContent).toContain(de.audit.discard.again);
+    await click(button(dialog, de.audit.discard.confirm));
+    await until(() => !!app.container.querySelector('form'));
+    expect(server.callsTo('POST', `/api/audit-drafts/${d.id}/discard`)).toHaveLength(1);
+    expect(server.callsTo('POST', `/api/audit-drafts/${d.id}/discard`)[0]!.body).toEqual({ confirm: true });
+    expect(app.container.querySelector('[role="status"]')!.textContent).toContain(de.audit.discard.done);
+  });
+
+  it('a signed draft has no sign button but says so', async () => {
+    const d = server.addAuditDraft({ year: 2025, signatures: [{ display_name: 'Ich', held_rights: [], signed_at: '2027-02-02T09:00:00Z' }] });
+    server.auditDrafts.find((x) => x.id === d.id)!.signedByMe = true;
+    const app = await open();
+    await until(() => app.text().includes(de.audit.draft.youSigned));
+    expect(queryButton(app.container, de.audit.sign.button)).toBeUndefined();
+    expect(queryButton(app.container, de.audit.discard.button)).toBeDefined();
+  });
+});
+
+describe('printing and the note (AK 9)', () => {
+  it('"Entwurf drucken" opens the draft report', async () => {
+    const d = server.addAuditDraft({ year: 2025 });
+    const app = await open();
+    await until(() => app.text().includes(t('audit.draft.title', { year: 2025 })));
+    await click(button(app.container, de.audit.draft.print));
+    await until(() => printing.urls.length === 1);
+    expect(server.callsTo('GET', `/api/audit-drafts/${d.id}/report`)).toHaveLength(1);
+    expect(await printing.blobs[0]!.text()).toContain('Entwurf');
+    await until(() => app.text().includes(de.audit.printed));
+  });
+
+  it('the note card shows its facts and only "Prüfbericht drucken"', async () => {
+    server.audits.push({
+      id: 'au-1',
+      year: 2025,
+      audit_draft_id: 'ad-x',
+      audited_on: '2027-02-01',
+      auditors: [{ display_name: 'Erika Muster', held_rights: ['finanzen.einrichten'], signed_at: '2027-02-02T09:00:00Z' }],
+      result: 'FINDINGS',
+      findings: 'Ein Beleg fehlte.',
+      discharge: 'NO',
+      snapshot_sha256: 'x',
+      chain_head: 'ef'.repeat(32),
+      closing_id: 'cl',
+      created_at: '2027-02-02T09:00:00Z',
+    });
+    const app = await open();
+    await until(() => app.text().includes(t('audit.note.title', { year: 2025 })));
+    const card = app.container.querySelector<HTMLElement>('article[aria-labelledby="audit-note"]')!;
+    expect(card.textContent).toContain('Erika Muster');
+    expect(card.textContent).toContain(t('audit.heldRights', { rights: 'Einrichten' }));
+    expect(card.textContent).toContain('Ein Beleg fehlte.');
+    expect(card.textContent).toContain(de.audit.dischargeName.NO);
+    expect(card.textContent).toContain('ef'.repeat(32));
+    expect([...card.querySelectorAll('button')].map((b) => b.textContent)).toEqual([de.audit.note.print]);
+    expect(controls(app.container)).not.toContain(de.audit.create.button);
+    await click(button(card, de.audit.note.print));
+    await until(() => printing.urls.length === 1);
+    expect(server.callsTo('GET', '/api/years/2025/audit/report')).toHaveLength(1);
+  });
+
+  it('a blocked window says how to allow it', async () => {
+    server.addAuditDraft({ year: 2025 });
+    printing.blocked = true;
+    const app = await open();
+    await until(() => app.text().includes(t('audit.draft.title', { year: 2025 })));
+    await click(button(app.container, de.audit.draft.print));
+    await until(() => app.text().includes(de.audit.popupBlocked));
+  });
+});
+
+describe('refusals (AK 10)', () => {
+  const reload: [string, string][] = [
+    ['facts_changed', 'error.code.facts_changed'],
+    ['draft_open', 'error.code.draft_open'],
+    ['draft_closed', 'error.code.draft_closed'],
+    ['audited', 'error.code.audited_audit'],
+    ['year_open', 'error.code.year_open_audit'],
+    ['already_signed', 'error.code.already_signed'],
+  ];
+  it.each(reload)('%s on signing closes the dialog, loads anew and keeps its text', async (code, key) => {
+    const d = server.addAuditDraft({ year: 2025 });
+    const app = await open();
+    await until(() => app.text().includes(t('audit.draft.title', { year: 2025 })));
+    await click(button(app.container, de.audit.sign.button));
+    await type(field(openDialog(), de.audit.sign.name), 'Erika');
+    const before = audits().length;
+    // The draft is gone on the server: the page draws the form anew, the text stays above it.
+    server.auditDrafts.find((x) => x.id === d.id)!.state = 'DISCARDED';
+    server.failNext('POST', /\/sign$/, 409, code);
+    await click(button(openDialog(), de.audit.sign.confirm));
+    await until(() => audits().length > before);
+    await until(() => !!app.container.querySelector('form'));
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(app.container.querySelector('[role="alert"]')!.textContent).toBe(t(key));
+  });
+
+  it.each(['auditor_is_bookkeeper', 'restore_unconfirmed', 'invalid'])('%s stays in the dialog with its text', async (code) => {
+    server.addAuditDraft({ year: 2025 });
+    const app = await open();
+    await until(() => app.text().includes(t('audit.draft.title', { year: 2025 })));
+    await click(button(app.container, de.audit.discard.button));
+    server.failNext('POST', /\/discard$/, code === 'invalid' ? 400 : 409, code);
+    await click(button(openDialog(), de.audit.discard.confirm));
+    const want = t(errorKey(new ApiError(409, code), 'audit'));
+    await until(() => openDialog().textContent!.includes(want));
+  });
+
+  it.each([
+    ['facts_changed', ''],
+    ['draft_open', ''],
+    ['draft_closed', ''],
+    ['audited', '_audit'],
+    ['year_open', '_audit'],
+    ['already_signed', ''],
+    ['auditor_is_bookkeeper', ''],
+    ['restore_unconfirmed', '_audit'],
+    ['invalid', '_audit'],
+  ])('%s has a text of its own in de and en', (code, suffix) => {
+    expect(errorKey(new ApiError(409, code), 'audit')).toBe(`error.code.${code}${suffix}`);
+    for (const locale of [de, en]) {
+      const text = (locale.error.code as Record<string, string>)[`${code}${suffix}`];
+      expect(text).toBeTruthy();
+      expect(text).not.toBe(locale.error.conflict);
+    }
+  });
+
+  it('the texts of the human check point', () => {
+    expect(t('audit.conflict.text', { year: 2025 })).toBe(
+      'Du kannst 2025 nicht prüfen, weil du in diesem Jahr selbst an der Kasse mitgearbeitet hast – etwa gebucht, gezählt, Konten oder Anfangsbestände geändert oder das Jahr abgeschlossen. Wer die Bücher führt, prüft sie nicht selbst. Lesen und drucken kannst du alles. Prüfen muss eine andere Person mit dem Recht „Kasse prüfen“.',
+    );
+    expect(t('audit.sign.nameHint', { keep: '31.12.2035' })).toBe('So steht dein Name im Prüfbericht; er wird bis 31.12.2035 aufbewahrt.');
+    expect(de.audit.sign.confirm).toBe('Verbindlich unterschreiben');
+  });
+});
