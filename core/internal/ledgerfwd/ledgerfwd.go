@@ -8,9 +8,10 @@
 //	GET /api/v1/module/ledger/{module}?after=&limit=            vos-ledger.v1
 //	GET /api/v1/module/ledger/{module}/ids?year=&after=&limit=  vos-ledger-ids.v1
 //
-// The list calls no module. A page is fetched from GET /vos/ledger or
-// /vos/ledger/ids of the source with a fresh call token bound to the
-// normalized query, within Timeout and MaxLedgerAnswer, checked with
+// The list calls no module and also answers HEAD. A page takes GET only
+// (405 for HEAD, so no call and no audit entry without a body) and is
+// fetched from GET /vos/ledger or /vos/ledger/ids of the source with a
+// fresh call token bound to the normalized query, within Timeout and MaxLedgerAnswer, checked with
 // vosconform and passed on byte for byte. At most MaxParallel pages are
 // fetched at a time.
 //
@@ -272,7 +273,7 @@ func (h *handler) forward(w http.ResponseWriter, r *http.Request, module, endpoi
 	if endpoint == EndpointIDs {
 		params = append(params, "year")
 	}
-	c, ok := moduledir.Authorize(w, r, h.opts.Clients, h.log, "ledgerfwd", manifest.LedgerRead, params...)
+	c, ok := moduledir.AuthorizeGet(w, r, h.opts.Clients, h.log, "ledgerfwd", manifest.LedgerRead, params...)
 	if !ok {
 		return
 	}
@@ -348,9 +349,7 @@ func (h *handler) forward(w http.ResponseWriter, r *http.Request, module, endpoi
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Length", strconv.Itoa(len(resp.Body)))
 	w.WriteHeader(http.StatusOK)
-	if r.Method != http.MethodHead {
-		_, _ = w.Write(resp.Body)
-	}
+	_, _ = w.Write(resp.Body)
 	level := slog.LevelInfo
 	if count == 0 {
 		level = slog.LevelDebug

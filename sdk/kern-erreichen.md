@@ -257,7 +257,7 @@ Authorization: Basic <client_id:client_secret>
 | `401` | `{"error":"invalid_client"}` | Anmeldung fehlt oder ist falsch (mit `WWW-Authenticate`) |
 | `403` | `{"error":"forbidden"}` | `core.ledger.read` nicht im gespeicherten Manifest |
 | `404` | `{"error":"not_found"}` | nicht über den Rückweg; unbekanntes Modul oder eines ohne `provides.ledger` |
-| `405` | `{"error":"method_not_allowed"}` mit `Allow: GET, HEAD` | andere Methode |
+| `405` | `{"error":"method_not_allowed"}` mit `Allow: GET, HEAD` (Quellen) bzw. `Allow: GET` (Feed, IDs) | andere Methode; `HEAD` auf Feed oder IDs, damit kein Abruf an der Quelle und kein Eintrag im Prüfprotokoll ohne Body entsteht |
 | `429` | `{"error":"busy"}` mit `Retry-After: 1` | schon 4 Weiterleitungen gleichzeitig im Kern |
 | `502` | `{"error":"invalid_source_response"}` | Quelle antwortet nicht mit `200`, mit mehr als 256 KiB oder gegen den Vertrag |
 | `503` | `{"error":"source_unavailable"}` | Quelle nicht aktiv, gestört, zu langsam oder nicht erreichbar |

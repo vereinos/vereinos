@@ -60,8 +60,9 @@ func LedgerIDsTarget(year int, after int64, limit int) string {
 // GET /vos/ledger/ids of a module with provides.ledger through the checks
 // of the contract (sdk/pflicht-endpunkte.md, vos-ledger.v1 and
 // vos-ledger-ids.v1): the feed paged with a small limit up to head under
-// one epoch, after=head empty, the IDs of Year paged to the last short
-// page with exactly the (id, rev) of the entries of the feed in Year,
+// one epoch with (id, rev) unique across pages, after=head empty, the
+// IDs of Year paged to the last short page with exactly the (id, rev) of
+// the entries of the feed in Year,
 // 405 for POST, 400 invalid for wrong parameters and, with Raw, the
 // refusal of calls without a token and with a forged one. It changes
 // nothing.
@@ -156,6 +157,14 @@ func ledger(t reporter, call Call, opts LedgerOptions, forge func(method, target
 	if len(feed) == 0 {
 		t.Errorf("GET %s: the feed of the test data has no entries", LedgerPath)
 		return
+	}
+	seen := map[string]bool{}
+	for _, e := range feed {
+		k := fmt.Sprintf("%s rev %d", e.ID, e.Rev)
+		if seen[k] {
+			t.Errorf("GET %s: (id, rev) repeats across pages (%s)", LedgerPath, k)
+		}
+		seen[k] = true
 	}
 	if end, _, ok := feedPage(head, vosconform.MaxLedgerPage); ok && (len(end.Entries) != 0 || end.Epoch != epoch) {
 		t.Errorf("GET %s: %d entries or another epoch after head, want none and the same epoch", LedgerTarget(head, vosconform.MaxLedgerPage), len(end.Entries))

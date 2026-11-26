@@ -404,6 +404,34 @@ func TestForwardRefused(t *testing.T) {
 	}
 }
 
+// HEAD on a page is 405 before the source is called: no slot, no call,
+// no audit entry for a body nobody gets. The list still answers HEAD.
+func TestForwardHead(t *testing.T) {
+	f := newFixture(t, nil)
+	f.src.answer = func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write(feedBody("beitraege", 0, 3)) }
+	for _, target := range []string{Path + "/beitraege", Path + "/beitraege?after=0&limit=10", Path + "/beitraege/ids?year=2026"} {
+		r := httptest.NewRequest(http.MethodHead, target, nil)
+		r = r.WithContext(oidc.WithModule(r.Context(), "finanzen"))
+		r.SetBasicAuth("finanzen", secret)
+		w := httptest.NewRecorder()
+		f.h.ServeHTTP(w, r)
+		if w.Code != http.StatusMethodNotAllowed || w.Header().Get("Allow") != http.MethodGet {
+			t.Fatalf("HEAD %s: %d, Allow %q", target, w.Code, w.Header().Get("Allow"))
+		}
+	}
+	if n := f.caller.calls.Load(); n != 0 || len(f.src.requests()) != 0 || len(f.audit.all()) != 0 {
+		t.Fatalf("%d calls, requests %v, audit %+v", n, f.src.requests(), f.audit.all())
+	}
+	r := httptest.NewRequest(http.MethodHead, Path, nil)
+	r = r.WithContext(oidc.WithModule(r.Context(), "finanzen"))
+	r.SetBasicAuth("finanzen", secret)
+	w := httptest.NewRecorder()
+	f.h.ServeHTTP(w, r)
+	if w.Code != http.StatusOK || w.Body.Len() != 0 {
+		t.Fatalf("HEAD list: %d, body %q", w.Code, w.Body)
+	}
+}
+
 // A source that is late, inactive or disturbed is 503; one that answers
 // too much, another status or against the contract is 502. Neither its
 // body nor the query reach the answer or the log.

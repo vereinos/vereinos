@@ -81,6 +81,9 @@ func (m *ledgerModule) handler() http.Handler {
 		}
 		entries := []map[string]any{}
 		for _, e := range refEntries {
+			if m.broken == "repeat" && e.seq == 5 {
+				e.id, e.rev = refEntries[2].id, refEntries[2].rev
+			}
 			if e.seq > after && len(entries) < limit {
 				entries = append(entries, map[string]any{
 					"seq": e.seq, "id": e.id, "rev": e.rev, "kind": e.kind, "date": e.date, "direction": e.direction,
@@ -124,6 +127,7 @@ func TestLedger(t *testing.T) {
 		{"limit", "$.entries: more than limit entries"},
 		{"epoch", "the epoch changed between pages"},
 		{"ids", "misses an entry of the feed in 2026"},
+		{"repeat", "(id, rev) repeats across pages (00000000-0000-4000-8000-000000000003 rev 1)"},
 	} {
 		t.Run(tc.broken, func(t *testing.T) {
 			var r recorder
