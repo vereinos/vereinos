@@ -209,13 +209,18 @@ func TestSchemas(t *testing.T) {
 	}
 }
 
-// TestImports: the package is part of the contract; modules import it, so
-// it must not import the core or a module.
+// TestImports: the package and conformtest are part of the contract;
+// modules import them, so they must not import the core or a module.
 func TestImports(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no Go files: %v", err)
 	}
+	sub, err := filepath.Glob(filepath.Join("conformtest", "*.go"))
+	if err != nil || len(sub) == 0 {
+		t.Fatalf("no Go files in conformtest: %v", err)
+	}
+	files = append(files, sub...)
 	for _, f := range files {
 		parsed, err := parser.ParseFile(token.NewFileSet(), f, nil, parser.ImportsOnly)
 		if err != nil {
@@ -227,7 +232,7 @@ func TestImports(t *testing.T) {
 				t.Errorf("%s imports %s", f, path)
 			}
 			// The core links this package: testing belongs in conformtest.
-			if path == "testing" && !strings.HasSuffix(f, "_test.go") {
+			if path == "testing" && !strings.HasSuffix(f, "_test.go") && filepath.Dir(f) == "." {
 				t.Errorf("%s imports testing", f)
 			}
 		}

@@ -251,6 +251,7 @@ export const MODULE_PERMISSIONS = [
   'core.memberships.read',
   'core.register.read',
   'core.register.address',
+  'core.ledger.read',
 ] as const;
 
 /** The permission to read postal addresses of members: install and update need the tick of the person. */

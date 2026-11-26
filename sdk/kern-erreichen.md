@@ -29,6 +29,7 @@ Die Variable setzt der Supervisor in jedes Modul mit `ingress`, unabhängig von 
 | `GET /api/v1/module/memberships` | [Zugehörigkeiten](#zugehörigkeiten) (nur hier) |
 | `GET /api/v1/module/register` | [Mitgliederregister](#mitgliederregister) (nur hier) |
 | `POST /api/v1/module/addresses` | [Anschrift](#anschrift) einzelner Mitglieder (nur hier) |
+| `GET /api/v1/module/ledger…` | [Buchungsvorschläge](#buchungsvorschläge) anderer Module (nur hier) |
 
 Alles andere ergibt `404` mit `{"error":"not_found"}`: `/oidc/authorize` (dorthin geht der Browser über die öffentliche Adresse), die Verwaltung, die übrige API des Kerns und `/vos/*`.
 
@@ -231,6 +232,37 @@ Content-Type: application/json
 | `413` / `415` / `429` | `too_large` / `unsupported_media_type` / `rate_limited` | Body über 8 KiB / nicht JSON / allgemeine Grenze des Rückwegs |
 
 Einen Go-Client im `sdk` gibt es nicht; jedes Modul baut seinen Kern-Client selbst (wie `modules/*/internal/coredir`) und prüft die Antwort in Tests mit `vosconform.Validate("vos-address.v1", …)`.
+
+## Buchungsvorschläge
+
+Mit `core.ledger.read` holt ein Modul (die Kasse) die Buchungsvorschläge der Module mit `provides.ledger` (Beiträge, Spenden, Ehrenamt) ab. Module sprechen nie direkt miteinander: Der Kern prüft die Rechte beider Seiten, ruft die Quelle mit einem eigenen [Aufruf-Token](pflicht-endpunkte.md#das-aufruf-token) auf, prüft die Antwort und reicht sie unverändert weiter. Er speichert dabei nichts. Vertrag der Quelle: [Buchungsvorschläge](pflicht-endpunkte.md#buchungsvorschläge-optional).
+
+```
+GET http://core:8080/api/v1/module/ledger
+GET http://core:8080/api/v1/module/ledger/{module}?after=<seq>&limit=<1..200>
+GET http://core:8080/api/v1/module/ledger/{module}/ids?year=<2000..2100>&after=<seq>&limit=<1..2000>
+Authorization: Basic <client_id:client_secret>
+```
+
+- **Quellen** (`GET /api/v1/module/ledger`, [vos-ledger-sources.v1](contracts/vos-ledger-sources.v1.json)): jedes installierte Modul mit `provides.ledger` im gespeicherten Manifest, sortiert nach ID, mit Name, Arten (`kind`, `name`, `personal`) und `reachable`. `reachable` ist `false`, solange das Modul nicht aktiv ist oder der Kern es als gestört führt. Der Kern ruft dafür kein Modul auf; die Antwort hat ein `ETag`.
+- **Feed** (`…/ledger/{module}`, [vos-ledger.v1](contracts/vos-ledger.v1.json)): Einträge mit `seq > after`, aufsteigend, höchstens `limit`. Vorgaben `after=0`, `limit=200`.
+- **IDs eines Jahres** (`…/ledger/{module}/ids`, [vos-ledger-ids.v1](contracts/vos-ledger-ids.v1.json)): `seq`, `id` und `rev` aller Einträge mit `date` im Jahr `year` (Pflicht), seitenweise wie der Feed; eine Seite kürzer als `limit` ist die letzte. Vorgaben `after=0`, `limit=2000`. Für die Abstimmung in der Kassenprüfung.
+- **Weiterleitung:** Der Kern schickt der Quelle genau `GET /vos/ledger?after=N&limit=M` bzw. `GET /vos/ledger/ids?year=Y&after=N&limit=M` mit frischem Aufruf-Token (`aud` die Quelle, `vos_path` mit dieser Query), wartet höchstens 8 Sekunden, liest höchstens 256 KiB und prüft die Antwort mit `vosconform.ValidateLedger` bzw. `ValidateLedgerIDs`. Gelingt das, geht der Body Byte für Byte mit `200`, `Content-Type: application/json` und `Cache-Control: no-store` zurück.
+- **Epoche:** Ändert sich `epoch`, wurde die Quelle wiederhergestellt; die Kasse beginnt dann wieder bei `after=0` und gleicht über die IDs ab.
+- **Prüfprotokoll:** Ein Abruf mit Einträgen und jeder Fehler an der Quelle steht als `module.ledger_read` darin (Akteur das abrufende Modul, Ziel die Quelle, Details nur `endpoint` `feed`/`ids`, `outcome` `ok`/`invalid`/`unavailable` und `count`). Leere Abrufe (regelmäßiges Nachsehen) stehen nicht darin. Logs nennen Module, Status, Dauer und Anzahl, nie die Query oder Inhalte.
+
+| Status | Body | Wann |
+| --- | --- | --- |
+| `400` | `{"error":"invalid_request"}` | `after` nicht 0…2^53−1, `limit` außerhalb, `year` fehlt oder nicht 2000–2100, unbekannter oder doppelter Parameter |
+| `401` | `{"error":"invalid_client"}` | Anmeldung fehlt oder ist falsch (mit `WWW-Authenticate`) |
+| `403` | `{"error":"forbidden"}` | `core.ledger.read` nicht im gespeicherten Manifest |
+| `404` | `{"error":"not_found"}` | nicht über den Rückweg; unbekanntes Modul oder eines ohne `provides.ledger` |
+| `405` | `{"error":"method_not_allowed"}` mit `Allow: GET, HEAD` (Quellen) bzw. `Allow: GET` (Feed, IDs) | andere Methode; `HEAD` auf Feed oder IDs, damit kein Abruf an der Quelle und kein Eintrag im Prüfprotokoll ohne Body entsteht |
+| `429` | `{"error":"busy"}` mit `Retry-After: 1` | schon 4 Weiterleitungen gleichzeitig im Kern |
+| `502` | `{"error":"invalid_source_response"}` | Quelle antwortet nicht mit `200`, mit mehr als 256 KiB oder gegen den Vertrag |
+| `503` | `{"error":"source_unavailable"}` | Quelle nicht aktiv, gestört, zu langsam oder nicht erreichbar |
+
+Die Kasse vertraut den Vorschlägen nicht blind: Ein Mensch bestätigt jede Buchung. Wiederholungen nach `502`/`503` plant sie selbst; der Kern versucht es nicht erneut.
 
 ## Anmeldung mit Discovery
 

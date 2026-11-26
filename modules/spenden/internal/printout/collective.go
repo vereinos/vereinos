@@ -238,6 +238,28 @@ const noticeBlock = `{{if .Freistellung}}<p>Wir sind wegen Förderung {{.Purpose
 {{else}}<p>Die Einhaltung der satzungsmäßigen Voraussetzungen nach den §§ 51, 59, 60 und 61 AO wurde vom Finanzamt {{.Office}} StNr. {{.TaxNumber}} mit Bescheid vom {{.NoticeDay}} nach § 60a AO gesondert festgestellt. Wir fördern nach unserer Satzung {{.Purposes}}.</p>
 {{end}}`
 
+// usageLine and feeClause are the sentences on the use of the gift and on
+// membership fees (Prüfpunkt R8-d).
+const (
+	usageLine = `<p>Es wird bestätigt, dass die Zuwendung nur zur Förderung {{.Purposes}} verwendet wird.</p>
+`
+	feeClause = `{{if .FeeClause}}<p>Es wird bestätigt, dass es sich nicht um einen Mitgliedsbeitrag handelt, dessen Abzug nach § 10b Abs. 1 des Einkommensteuergesetzes ausgeschlossen ist.</p>
+{{end}}`
+)
+
+// closing is the end of every receipt: place, date, signature, the notice
+// on liability (Prüfpunkt R8-e) and the note of a replacement.
+const closing = `<div class="signature">
+<p>{{.Place}}, {{.Date}}</p>
+<div class="line"></div>
+<p class="small">(Ort, Datum und Unterschrift des Zuwendungsempfängers)</p>
+{{if .Signer}}<p>{{.Signer}}</p>
+{{end}}</div>
+<p class="notice">Hinweis: Wer vorsätzlich oder grob fahrlässig eine unrichtige Zuwendungsbestätigung erstellt oder veranlasst, dass Zuwendungen nicht zu den in der Zuwendungsbestätigung angegebenen steuerbegünstigten Zwecken verwendet werden, haftet für die entgangene Steuer (§ 10b Abs. 4 EStG, § 9 Abs. 3 KStG, § 9 Nr. 5 GewStG). Diese Bestätigung wird nicht als Nachweis für die steuerliche Berücksichtigung der Zuwendung anerkannt, wenn das Datum des Freistellungsbescheides länger als 5 Jahre bzw. das Datum der Feststellung der Einhaltung der satzungsmäßigen Voraussetzungen nach § 60a Abs. 1 AO länger als 3 Jahre seit Ausstellung des Bescheides zurückliegt (§ 63 Abs. 5 AO).</p>
+{{if .ReplacesNumber}}<p class="notice">Diese Bestätigung ersetzt die Bestätigung Nr. {{.ReplacesNumber}} vom {{.ReplacesDay}}, die hiermit ungültig ist.</p>
+{{end}}</main>
+`
+
 // collectiveTemplate follows the official form of the collective receipt
 // line by line (docs/datenschutz/spenden.md, Prüfpunkt R9): a change of
 // wording is a change here and of the golden files.
@@ -256,20 +278,9 @@ var collectiveTemplate = template.Must(template.New("collective").Parse(head + `
 <tr><th scope="col">Gesamtbetrag der Zuwendung – in Ziffern –</th><th scope="col">– in Buchstaben –</th><th scope="col">Zeitraum der Sammelbestätigung</th></tr>
 <tr><td class="amount">{{.Amount}}</td><td>{{.Words}}</td><td class="amount">{{.From}} – {{.To}}</td></tr>
 </table>
-` + noticeBlock + `<p>Es wird bestätigt, dass die Zuwendung nur zur Förderung {{.Purposes}} verwendet wird.</p>
-{{if .FeeClause}}<p>Es wird bestätigt, dass es sich nicht um einen Mitgliedsbeitrag handelt, dessen Abzug nach § 10b Abs. 1 des Einkommensteuergesetzes ausgeschlossen ist.</p>
-{{end}}<p>Es wird bestätigt, dass über die in der Gesamtsumme enthaltenen Zuwendungen keine weiteren Bestätigungen, weder formelle Zuwendungsbestätigungen noch Beitragsquittungen oder ähnliches ausgestellt wurden und werden.</p>
+` + noticeBlock + usageLine + feeClause + `<p>Es wird bestätigt, dass über die in der Gesamtsumme enthaltenen Zuwendungen keine weiteren Bestätigungen, weder formelle Zuwendungsbestätigungen noch Beitragsquittungen oder ähnliches ausgestellt wurden und werden.</p>
 <p>Ob es sich um den Verzicht auf Erstattung von Aufwendungen handelt, ist der Anlage zur Sammelbestätigung zu entnehmen.</p>
-<div class="signature">
-<p>{{.Place}}, {{.Date}}</p>
-<div class="line"></div>
-<p class="small">(Ort, Datum und Unterschrift des Zuwendungsempfängers)</p>
-{{if .Signer}}<p>{{.Signer}}</p>
-{{end}}</div>
-<p class="notice">Hinweis: Wer vorsätzlich oder grob fahrlässig eine unrichtige Zuwendungsbestätigung erstellt oder veranlasst, dass Zuwendungen nicht zu den in der Zuwendungsbestätigung angegebenen steuerbegünstigten Zwecken verwendet werden, haftet für die entgangene Steuer (§ 10b Abs. 4 EStG, § 9 Abs. 3 KStG, § 9 Nr. 5 GewStG). Diese Bestätigung wird nicht als Nachweis für die steuerliche Berücksichtigung der Zuwendung anerkannt, wenn das Datum des Freistellungsbescheides länger als 5 Jahre bzw. das Datum der Feststellung der Einhaltung der satzungsmäßigen Voraussetzungen nach § 60a Abs. 1 AO länger als 3 Jahre seit Ausstellung des Bescheides zurückliegt (§ 63 Abs. 5 AO).</p>
-{{if .ReplacesNumber}}<p class="notice">Diese Bestätigung ersetzt die Bestätigung Nr. {{.ReplacesNumber}} vom {{.ReplacesDay}}, die hiermit ungültig ist.</p>
-{{end}}</main>
-<section class="annex">
+` + closing + `<section class="annex">
 <h2>Anlage zur Sammelbestätigung</h2>
 <p>{{.Name}}{{if .Number}} · Nr. {{.Number}}{{end}}</p>
 <table>
