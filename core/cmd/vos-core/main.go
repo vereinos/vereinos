@@ -896,7 +896,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	snap, err := buildSnapshot(ingressProxy, ingressModules, nil, cfg.PublicURL)
+	snap, err := buildSnapshot(ingressProxy, ingressModules, nil, cfg.PublicURL, setupLog)
 	if err != nil {
 		return nil, err
 	}
@@ -985,7 +985,7 @@ func topbarModules(mods []ingress.Module, publicURL string) ([]topbar.Module, er
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, topbar.Module{ID: m.ID, Name: m.Name, URL: u, Rights: m.Rights, GuestRights: m.GuestRights})
+		out = append(out, topbar.Module{ID: m.ID, Name: m.Name, URL: u, Rights: m.Rights, GuestRights: m.GuestRights, Group: m.Group})
 	}
 	return out, nil
 }

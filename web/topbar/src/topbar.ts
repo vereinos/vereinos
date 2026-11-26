@@ -1,4 +1,4 @@
-import { badge, type CounterKey, initials, moduleName, parseTopbar, safeUrl, type TopbarData } from './data';
+import { badge, type CounterKey, GROUPS_EVENT, type GroupEntry, initials, localized, moduleName, parseTopbar, safeUrl, type TopbarData } from './data';
 import { TOPBAR_LANGUAGE_EVENT } from '@vereinos/ui/lib/languages';
 import { languageOf, type Language, plural, type PluralBase, translate } from './i18n';
 import { SHEET_BELOW, STYLES } from './styles';
@@ -12,6 +12,9 @@ export const PROFILE_EVENT = 'vos-topbar-profile';
  * follow; the bar itself keeps following lang and <html lang>.
  */
 export const LANGUAGE_EVENT = TOPBAR_LANGUAGE_EVENT;
+
+/** Event fired after every successful load with detail { groups }, for <vos-nav group> (sdk/nav.md). */
+export { GROUPS_EVENT };
 
 /** Least time between two loads when the tab becomes visible again. */
 export const REFRESH_MS = 60_000;
@@ -108,6 +111,8 @@ export class VosTopbar extends HTMLElement {
   private media: MediaQueryList | undefined;
   /** The account language last announced, so a page that does not follow is not asked again at every load. */
   private announced: string | undefined;
+  /** Whether the page was checked for the <vos-nav group> of its menu group. */
+  private groupMenuChecked = false;
 
   constructor() {
     super();
@@ -154,6 +159,11 @@ export class VosTopbar extends HTMLElement {
     if (name === 'core') void this.load();
   }
 
+  /** The menu groups of the last successful load; empty before it, without a session and when the core sends none. */
+  get groups(): GroupEntry[] {
+    return this.data?.groups ?? [];
+  }
+
   /** Moves the focus to the profile button, e.g. when the core closes its menu. */
   focusProfile() {
     this.root.querySelector<HTMLElement>('.profile-btn')?.focus();
@@ -196,7 +206,26 @@ export class VosTopbar extends HTMLElement {
     }
     if (this.state !== 'ready') this.appsOpen = this.profileOpen = false;
     this.render();
-    if (state === 'ready') this.announceLanguage(data?.language);
+    if (state === 'ready') {
+      this.announceLanguage(data?.language);
+      this.dispatchEvent(new CustomEvent(GROUPS_EVENT, { bubbles: true, composed: true, detail: { groups: this.groups } }));
+      this.checkGroupMenu();
+    }
+  }
+
+  /**
+   * A hint for developers: a module of a menu group without
+   * <vos-nav group> on its page is reachable only through the menus of
+   * the others (sdk/nav.md). Once per element, only IDs.
+   */
+  private checkGroupMenu() {
+    const current = this.current();
+    const group = current ? this.groups.find((g) => g.pages.some((p) => p.module === current)) : undefined;
+    if (!group || this.groupMenuChecked) return;
+    this.groupMenuChecked = true;
+    if (!document.querySelector(`vos-nav[group="${group.id}"]`)) {
+      console.warn(`vos-topbar: module "${current}" has pages in the menu group "${group.id}", but this page has no <vos-nav group="${group.id}"> (sdk/nav.md)`);
+    }
   }
 
   private announceLanguage(language: string | undefined) {
@@ -421,11 +450,26 @@ export class VosTopbar extends HTMLElement {
     // Right after the club: only for accounts with an administration right.
     const adminUrl = guest ? undefined : safeUrl(this.data?.admin?.url);
     if (adminUrl) tiles.append(el('li', {}, this.tile(adminUrl, translate(lang, 'admin'), adminArea, 'tile:admin')));
-    const mods = [...(this.data?.modules ?? [])].sort((a, b) => moduleName(a, lang).localeCompare(moduleName(b, lang), lang));
-    for (const m of mods) {
+    // A menu group is one tile in place of its modules, sorted by its name;
+    // with pages of only one module the account sees, that module keeps
+    // its own tile.
+    const groups = (this.data?.groups ?? []).filter((g) => new Set(g.pages.map((p) => p.module)).size > 1);
+    const grouped = new Set(groups.flatMap((g) => g.pages.map((p) => p.module)));
+    const entries: { name: string; url: string; current: boolean; focus: string }[] = [];
+    for (const m of this.data?.modules ?? []) {
       const url = safeUrl(m.url);
-      if (url) tiles.append(el('li', {}, this.tile(url, moduleName(m, lang), m.id === current, `tile:${m.id}`)));
+      if (url && !grouped.has(m.id)) entries.push({ name: moduleName(m, lang), url, current: m.id === current, focus: `tile:${m.id}` });
     }
+    for (const g of groups) {
+      entries.push({
+        name: localized(g.name, lang) || g.id,
+        url: g.url,
+        current: !!current && g.pages.some((p) => p.module === current),
+        focus: `group:${g.id}`,
+      });
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name, lang));
+    for (const e of entries) tiles.append(el('li', {}, this.tile(e.url, e.name, e.current, e.focus)));
     tiles.addEventListener('keydown', (e) => this.onTileKey(e));
     const panel = el(
       'div',
@@ -441,7 +485,7 @@ export class VosTopbar extends HTMLElement {
       el('h2', { id: APPS_TITLE_ID, class: 'panel-title' }, translate(lang, 'apps')),
       tiles,
     );
-    if (mods.length === 0 && !adminUrl) panel.append(el('p', { class: 'empty' }, translate(lang, 'noApps')));
+    if (entries.length === 0 && !adminUrl) panel.append(el('p', { class: 'empty' }, translate(lang, 'noApps')));
     panel.hidden = !this.appsOpen;
     panel.addEventListener('keydown', (e) => this.onSheetTab(e, panel));
     const scrim = el('div', { class: 'scrim', 'aria-hidden': 'true' });

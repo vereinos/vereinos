@@ -576,11 +576,11 @@ func TestHandlerAlwaysIdentifies(t *testing.T) {
 // With Current the app grid and the CORS origins follow the modules
 // installed or removed while the core runs.
 func TestCurrentModules(t *testing.T) {
-	all, err := NewModuleSet(testModules())
+	all, err := NewModuleSet(testModules(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	none, err := NewModuleSet(nil)
+	none, err := NewModuleSet(nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -604,7 +604,7 @@ func TestCurrentModules(t *testing.T) {
 	if r := decode(t, rec); len(r.Modules) != 3 || r.Modules[0].ID != "imkerei" || rec.Header().Get("Access-Control-Allow-Origin") == "" {
 		t.Fatalf("after: %+v %v", r.Modules, rec.Header())
 	}
-	if _, err := NewModuleSet([]Module{{ID: "x", URL: "javascript:alert(1)"}}); err == nil {
+	if _, err := NewModuleSet([]Module{{ID: "x", URL: "javascript:alert(1)"}}, nil); err == nil {
 		t.Fatal("NewModuleSet accepted an invalid address")
 	}
 }

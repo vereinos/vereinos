@@ -75,6 +75,19 @@ a { color: inherit; text-decoration: none; }
 }
 .nav[data-layout='bar'] .items { flex-direction: row; height: ${NAV_BAR_HEIGHT}px; }
 .nav[data-layout='rail'] .items { flex-direction: column; gap: 4px; }
+.nav[data-layout='rail'] { flex-direction: column; }
+/* The name of a menu group above the rail; the bar has no room for it. */
+.group-title {
+  flex: none;
+  padding: 0 4px 8px;
+  color: ${c('on-surface-variant')};
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  text-align: center;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
 .items > li { display: flex; min-width: 0; }
 .nav[data-layout='bar'] .items > li { flex: 1 1 0; }
 

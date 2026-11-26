@@ -66,8 +66,9 @@ input[type=text] { box-sizing: border-box; min-height: 48px; }
 `
 )
 
-// selftestHandler serves the page, its script and its style sheet, and
-// the menu test page (navPage) with its own.
+// selftestHandler serves the page, its script and its style sheet, the
+// menu test page (navPage) with its own and the test page of the menu
+// group (groupPage).
 func selftestHandler() http.Handler {
 	mux := http.NewServeMux()
 	file := func(typ, body string) http.HandlerFunc {
@@ -81,6 +82,7 @@ func selftestHandler() http.Handler {
 	mux.HandleFunc("GET /selftest.js", file("text/javascript; charset=utf-8", selftestScript))
 	mux.HandleFunc("GET /selftest.css", file("text/css; charset=utf-8", selftestStyle))
 	mux.HandleFunc("GET /nav/{rest...}", navPage)
+	mux.HandleFunc("GET /group/{rest...}", groupPage)
 	mux.HandleFunc("GET /nav.js", file("text/javascript; charset=utf-8", navScript))
 	mux.HandleFunc("GET /nav.css", file("text/css; charset=utf-8", navStyle))
 	return mux
