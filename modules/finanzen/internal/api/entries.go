@@ -60,7 +60,8 @@ type entriesView struct {
 }
 
 // bookEntry is POST /api/entries. A sub cash box books on its accounts
-// only (403; both of a transfer) and from its own drafts (404).
+// only (403; both of a transfer) and from its own drafts (404, checked
+// by the store in the transaction that books).
 func (s *server) bookEntry(w http.ResponseWriter, r *http.Request, sess *session.Session, sc scope) {
 	var in bookInput
 	if err := decode(r, &in); err != nil {
@@ -76,14 +77,9 @@ func (s *server) bookEntry(w http.ResponseWriter, r *http.Request, sess *session
 		apiError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	if in.DraftID != nil && !sc.all {
-		if _, ok := s.ownDraft(w, r, *in.DraftID, sc); !ok {
-			return
-		}
-	}
 	var list []store.Entry
 	if in.DraftID != nil {
-		list, err = s.Store.BookDraft(r.Context(), *in.DraftID, ne, sess.Sub)
+		list, err = s.Store.BookDraft(r.Context(), *in.DraftID, ne, sess.Sub, sc.has)
 	} else {
 		list, err = s.Store.BookEntries(r.Context(), []store.NewEntry{ne}, store.Source{Kind: store.SourceManual}, sess.Sub)
 	}

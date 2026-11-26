@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 	"os"
 	"slices"
@@ -326,6 +328,75 @@ func TestSubCashViews(t *testing.T) {
 	// Moving an own draft to B1 is 403.
 	d := b.draft(b.k3.ID)
 	wantError(t, b.do(b.teil, "PUT", "/api/drafts/"+d, map[string]any{"account_id": b.bank.ID, "payload": map[string]any{}}), http.StatusForbidden, "forbidden")
+}
+
+// movingStore moves the draft id to the account to just before the store
+// changes, deletes or books a draft, as a club-wide session could between
+// the check of a handler and the action.
+type movingStore struct {
+	Store
+	id, to string
+}
+
+func (m movingStore) move(ctx context.Context) {
+	d, err := m.Store.Draft(ctx, m.id)
+	if err == nil {
+		_, err = m.Store.UpdateDraft(ctx, m.id, m.to, d.Payload, store.AnyAccount)
+	}
+	if err != nil {
+		panic(err)
+	}
+}
+
+func (m movingStore) UpdateDraft(ctx context.Context, id, accountID string, payload json.RawMessage, within func(string) bool) (store.Draft, error) {
+	m.move(ctx)
+	return m.Store.UpdateDraft(ctx, id, accountID, payload, within)
+}
+
+func (m movingStore) DeleteDraft(ctx context.Context, id string, within func(string) bool) error {
+	m.move(ctx)
+	return m.Store.DeleteDraft(ctx, id, within)
+}
+
+func (m movingStore) BookDraft(ctx context.Context, id string, in store.NewEntry, sub string, within func(string) bool) ([]store.Entry, error) {
+	m.move(ctx)
+	return m.Store.BookDraft(ctx, id, in, sub, within)
+}
+
+// TestSubCashDraftMoved: a draft moved to B1 between the check of the
+// handler and the action is not changed, deleted or booked by a sub cash
+// box of K1 (404 draft_not_found); it stays on B1 as it was.
+func TestSubCashDraftMoved(t *testing.T) {
+	b := newSubCash(t)
+	in := b.income(b.cash.ID, "2026-11-24", 100)
+	for _, tc := range []struct {
+		name, method, path string
+		body               func(id string) any
+	}{
+		{"update", "PUT", "/api/drafts/", func(string) any {
+			return map[string]any{"account_id": b.cash.ID, "payload": map[string]any{"text": "zurück"}}
+		}},
+		{"delete", "DELETE", "/api/drafts/", func(string) any { return nil }},
+		{"book", "POST", "/api/entries", func(id string) any { in["draft_id"] = id; return in }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id := b.draft(b.cash.ID)
+			b.srv.Store = movingStore{Store: b.store, id: id, to: b.bank.ID}
+			defer func() { b.srv.Store = b.store }()
+			path := tc.path
+			if tc.method != "POST" {
+				path += id
+			}
+			wantError(t, b.do(b.teil, tc.method, path, tc.body(id)), http.StatusNotFound, "draft_not_found")
+			d, err := b.store.Draft(context.Background(), id)
+			if err != nil || d.AccountID != b.bank.ID || string(d.Payload) != `{"text":"Wechselgeld"}` {
+				t.Fatalf("draft %+v %v", d, err)
+			}
+		})
+	}
+	if n := len(decodeBody[entriesView](t, b.do(b.kasse, "GET", "/api/entries?account_id="+b.cash.ID+"&year=2026", nil)).Entries); n != 0 {
+		t.Fatalf("%d entries booked", n)
+	}
 }
 
 // TestSubCashBooking: a transfer with B1 is 403 either way, a reversal

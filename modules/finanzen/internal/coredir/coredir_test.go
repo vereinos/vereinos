@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"slices"
+	"sync"
 	"testing"
 	"time"
 
@@ -132,8 +134,111 @@ func TestRolesOf(t *testing.T) {
 			t.Fatalf("%d: %v", status, err)
 		}
 	}
+	// Within RetryAfter of a failure it does not ask again, not even a
+	// core that is back.
 	core.SetRolesStatus(0)
+	calls, _ := core.RoleCalls()
+	now = now.Add(RetryAfter - time.Second)
+	if _, err := c.RolesOf(ctx, "sub-b"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("within RetryAfter: %v", err)
+	}
+	if n, _ := core.RoleCalls(); n != calls {
+		t.Fatalf("asked within RetryAfter: %d", n-calls)
+	}
+	now = now.Add(time.Second)
 	if r := roles("sub-b"); !r["festkasse"] {
 		t.Fatalf("%v", r)
+	}
+}
+
+// TestRolesOfHanging: while a fetch hangs, other calls wait for it only as
+// long as their context lives and never get holders older than MaxAge;
+// after it fails they get ErrUnavailable at once for RetryAfter. A caller
+// that gives up does not start that pause.
+func TestRolesOfHanging(t *testing.T) {
+	release := make(chan struct{})
+	var mu sync.Mutex
+	hang, calls := false, 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		calls++
+		h := hang
+		mu.Unlock()
+		if h {
+			select {
+			case <-release:
+			case <-r.Context().Done():
+			}
+			w.WriteHeader(http.StatusGatewayTimeout)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"roles":[{"id":"festkasse","members":["sub-a"]}]}`))
+	}))
+	t.Cleanup(srv.Close)
+	var clock sync.Mutex
+	now := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+	c := New(Config{CoreURL: srv.URL, ClientID: "finanzen", ClientSecret: "secret", Client: &http.Client{Timeout: 5 * time.Second},
+		Now: func() time.Time { clock.Lock(); defer clock.Unlock(); return now }})
+	if r, err := c.RolesOf(context.Background(), "sub-a"); err != nil || !r["festkasse"] {
+		t.Fatalf("%v %v", r, err)
+	}
+	mu.Lock()
+	hang = true
+	mu.Unlock()
+	clock.Lock()
+	now = now.Add(MaxAge)
+	clock.Unlock()
+
+	// A caller that gives up neither waits on nor starts the pause.
+	short, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	if _, err := c.RolesOf(short, "sub-a"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("leader gave up: %v", err)
+	}
+	cancel()
+
+	first := make(chan error, 1)
+	go func() {
+		_, err := c.RolesOf(context.Background(), "sub-a")
+		first <- err
+	}()
+	for {
+		mu.Lock()
+		n := calls
+		mu.Unlock()
+		if n == 3 {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	short, cancel = context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if _, err := c.RolesOf(short, "sub-a"); !errors.Is(err, ErrUnavailable) || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("waiter: %v", err)
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("waiter took %v", d)
+	}
+	close(release)
+	if err := <-first; !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("hanging fetch: %v", err)
+	}
+	mu.Lock()
+	hang = false
+	mu.Unlock()
+	if _, err := c.RolesOf(context.Background(), "sub-a"); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("within RetryAfter: %v", err)
+	}
+	mu.Lock()
+	if calls != 3 {
+		t.Fatalf("%d calls", calls)
+	}
+	mu.Unlock()
+	clock.Lock()
+	now = now.Add(RetryAfter)
+	clock.Unlock()
+	if r, err := c.RolesOf(context.Background(), "sub-a"); err != nil || !r["festkasse"] {
+		t.Fatalf("after RetryAfter: %v %v", r, err)
 	}
 }

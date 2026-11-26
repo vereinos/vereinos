@@ -35,6 +35,11 @@ const maxBody = 4 << 20
 // MaxAge is the longest RolesOf answers from the holders it read before.
 const MaxAge = 60 * time.Second
 
+// RetryAfter is how long RolesOf answers ErrUnavailable at once after a
+// failed fetch, so a core that hangs costs one time limit, not one per
+// request.
+const RetryAfter = 3 * time.Second
+
 const rolesPath = "/api/v1/module/roles"
 
 // Config wires the client.
@@ -53,12 +58,15 @@ type Config struct {
 type Client struct {
 	cfg Config
 
-	// mu guards the holders of the roles; it is held during a fetch, so
-	// concurrent requests ask the core once.
+	// mu guards the fields below; it is not held during a fetch.
 	mu      sync.Mutex
 	holders map[string]map[string]bool
 	etag    string
 	checked time.Time
+	// failed is when the last fetch failed; zero after a good one.
+	failed time.Time
+	// fetching is closed when the running fetch ends; nil if none runs.
+	fetching chan struct{}
 }
 
 // New returns a client.
@@ -111,60 +119,97 @@ func (c *Client) fetch(ctx context.Context, path, etag string, v any) (notModifi
 // RolesOf returns the IDs of the roles sub holds. The holders come from
 // an answer of the core at most MaxAge old: past it the client asks
 // again (with If-None-Match), and if the core does not answer usably it
-// returns ErrUnavailable, never older holders. A role deleted at the
-// core is no longer in the answer.
+// returns ErrUnavailable, never older holders, and goes on doing so for
+// RetryAfter without asking. A role deleted at the core is no longer in
+// the answer. Concurrent calls share one fetch; a call waiting for it
+// ends with its ctx.
 func (c *Client) RolesOf(ctx context.Context, sub string) (map[string]bool, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	now := c.cfg.Now()
-	if c.holders == nil || now.Sub(c.checked) >= MaxAge || now.Before(c.checked) {
-		if err := c.refreshHolders(ctx, now); err != nil {
+	for {
+		c.mu.Lock()
+		now := c.cfg.Now()
+		if c.holders != nil && now.Sub(c.checked) < MaxAge && !now.Before(c.checked) {
+			out := map[string]bool{}
+			for role, subs := range c.holders {
+				if subs[sub] {
+					out[role] = true
+				}
+			}
+			c.mu.Unlock()
+			return out, nil
+		}
+		if !c.failed.IsZero() && now.Sub(c.failed) < RetryAfter && !now.Before(c.failed) {
+			c.mu.Unlock()
+			return nil, fmt.Errorf("%w: failed shortly before", ErrUnavailable)
+		}
+		if c.fetching != nil {
+			done := c.fetching
+			c.mu.Unlock()
+			select {
+			case <-done:
+				continue
+			case <-ctx.Done():
+				return nil, fmt.Errorf("%w: %w", ErrUnavailable, ctx.Err())
+			}
+		}
+		done := make(chan struct{})
+		c.fetching = done
+		etag := ""
+		if c.holders != nil {
+			etag = c.etag
+		}
+		c.mu.Unlock()
+		holders, newETag, err := c.fetchHolders(ctx, etag)
+		c.mu.Lock()
+		switch {
+		case err != nil:
+			c.holders, c.etag = nil, ""
+			// The caller giving up says nothing about the core.
+			if ctx.Err() == nil {
+				c.failed = c.cfg.Now()
+			}
+		default:
+			if holders != nil {
+				c.holders = holders
+			}
+			c.etag, c.checked, c.failed = newETag, now, time.Time{}
+		}
+		c.fetching = nil
+		close(done)
+		c.mu.Unlock()
+		if err != nil {
 			return nil, err
 		}
 	}
-	out := map[string]bool{}
-	for role, subs := range c.holders {
-		if subs[sub] {
-			out[role] = true
-		}
-	}
-	return out, nil
 }
 
-// refreshHolders reads the role directory into the cache; on an error
-// the cache is dropped.
-func (c *Client) refreshHolders(ctx context.Context, now time.Time) error {
+// fetchHolders reads the role directory: role ID → holders, or nil if
+// the core answered 304 to etag.
+func (c *Client) fetchHolders(ctx context.Context, etag string) (map[string]map[string]bool, string, error) {
 	var doc struct {
 		Roles *[]struct {
 			ID      string   `json:"id"`
 			Members []string `json:"members"`
 		} `json:"roles"`
 	}
-	etag := ""
-	if c.holders != nil {
-		etag = c.etag
-	}
 	notModified, newETag, err := c.fetch(ctx, rolesPath, etag, &doc)
-	if err == nil && !notModified && doc.Roles == nil {
-		err = fmt.Errorf("%w: answer does not fit vos-roles", ErrUnavailable)
-	}
 	if err != nil {
-		c.holders, c.etag = nil, ""
-		return err
+		return nil, "", err
 	}
-	if !notModified {
-		holders := make(map[string]map[string]bool, len(*doc.Roles))
-		for _, r := range *doc.Roles {
-			subs := make(map[string]bool, len(r.Members))
-			for _, m := range r.Members {
-				subs[m] = true
-			}
-			holders[r.ID] = subs
+	if notModified {
+		return nil, newETag, nil
+	}
+	if doc.Roles == nil {
+		return nil, "", fmt.Errorf("%w: answer does not fit vos-roles", ErrUnavailable)
+	}
+	holders := make(map[string]map[string]bool, len(*doc.Roles))
+	for _, r := range *doc.Roles {
+		subs := make(map[string]bool, len(r.Members))
+		for _, m := range r.Members {
+			subs[m] = true
 		}
-		c.holders = holders
+		holders[r.ID] = subs
 	}
-	c.etag, c.checked = newETag, now
-	return nil
+	return holders, newETag, nil
 }
 
 // RoleKnown reports whether the club has a role with the ID id.

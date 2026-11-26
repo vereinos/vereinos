@@ -56,7 +56,9 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request, sess *sessi
 }
 
 // updateDraft is PUT /api/drafts/{id}: a sub cash box changes only its
-// own drafts (404 otherwise) and keeps them on its accounts (403).
+// own drafts (404 otherwise) and keeps them on its accounts (403). The
+// look ahead answers 404 before a bad body; the store checks the account
+// again in the transaction that writes.
 func (s *server) updateDraft(w http.ResponseWriter, r *http.Request, _ *session.Session, sc scope) {
 	if !sc.all {
 		if _, ok := s.ownDraft(w, r, r.PathValue("id"), sc); !ok {
@@ -72,7 +74,7 @@ func (s *server) updateDraft(w http.ResponseWriter, r *http.Request, _ *session.
 		apiError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	d, err := s.Store.UpdateDraft(r.Context(), r.PathValue("id"), *in.AccountID, in.Payload)
+	d, err := s.Store.UpdateDraft(r.Context(), r.PathValue("id"), *in.AccountID, in.Payload, sc.has)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -118,13 +120,10 @@ func (s *server) ownDraft(w http.ResponseWriter, r *http.Request, id string, sc 
 	return d, true
 }
 
+// deleteDraft is DELETE /api/drafts/{id}; a draft on an account outside
+// sc does not exist (404), checked in the transaction that deletes.
 func (s *server) deleteDraft(w http.ResponseWriter, r *http.Request, _ *session.Session, sc scope) {
-	if !sc.all {
-		if _, ok := s.ownDraft(w, r, r.PathValue("id"), sc); !ok {
-			return
-		}
-	}
-	if err := s.Store.DeleteDraft(r.Context(), r.PathValue("id")); err != nil {
+	if err := s.Store.DeleteDraft(r.Context(), r.PathValue("id"), sc.has); err != nil {
 		s.fail(w, r, err)
 		return
 	}

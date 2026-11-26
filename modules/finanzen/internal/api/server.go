@@ -76,12 +76,12 @@ type Store interface {
 	ExportAccount(ctx context.Context, sub string) (store.AccountExport, error)
 	EraseAccount(ctx context.Context, sub string) (int64, bool, error)
 	EntriesBookedBy(ctx context.Context, sub string) (bool, error)
-	BookDraft(ctx context.Context, draftID string, in store.NewEntry, sub string) ([]store.Entry, error)
+	BookDraft(ctx context.Context, draftID string, in store.NewEntry, sub string, within func(accountID string) bool) ([]store.Entry, error)
 	CreateDraft(ctx context.Context, accountID string, payload json.RawMessage, sub string) (store.Draft, error)
-	UpdateDraft(ctx context.Context, id, accountID string, payload json.RawMessage) (store.Draft, error)
+	UpdateDraft(ctx context.Context, id, accountID string, payload json.RawMessage, within func(accountID string) bool) (store.Draft, error)
 	Drafts(ctx context.Context) ([]store.Draft, error)
 	Draft(ctx context.Context, id string) (store.Draft, error)
-	DeleteDraft(ctx context.Context, id string) error
+	DeleteDraft(ctx context.Context, id string, within func(accountID string) bool) error
 	RestoreStatus(ctx context.Context) (store.RestoreStatus, error)
 	AckRestore(ctx context.Context, restoredAt string, next []store.NextNumber, sub string) error
 	Setup(ctx context.Context) (store.Setup, error)
