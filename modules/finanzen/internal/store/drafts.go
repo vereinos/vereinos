@@ -64,6 +64,39 @@ func draftRetainUntil(createdAt, kind string) (string, error) {
 	return retention.DraftRetainUntil(retention.Today(at), kind == KindCash).Format(time.DateOnly), nil
 }
 
+// draftDay is payload.booked_on of a draft when it is an ISO day: the
+// day decides the fiscal year of a draft (F4a). An incomplete draft has
+// none.
+func draftDay(payload string) (time.Time, bool) {
+	var p struct {
+		BookedOn json.RawMessage `json:"booked_on"`
+	}
+	var day string
+	if json.Unmarshal([]byte(payload), &p) != nil || json.Unmarshal(p.BookedOn, &day) != nil {
+		return time.Time{}, false
+	}
+	return parseDay(day)
+}
+
+// checkDraftYear is ErrYearClosed for a draft whose day lies in a closed
+// fiscal year (R4-k).
+func checkDraftYear(ctx context.Context, q querier, payload string) error {
+	day, ok := draftDay(payload)
+	if !ok {
+		return nil
+	}
+	state, err := yearState(ctx, q, day.Year())
+	switch {
+	case errors.Is(err, ErrYearNotFound):
+		return nil
+	case err != nil:
+		return err
+	case state == YearClosed:
+		return ErrYearClosed
+	}
+	return nil
+}
+
 // accountKind returns the kind of the account id, or ErrUnknownAccount.
 func accountKind(ctx context.Context, q querier, id string) (string, error) {
 	a, err := readAccount(ctx, q, id)
@@ -74,7 +107,7 @@ func accountKind(ctx context.Context, q querier, id string) (string, error) {
 }
 
 // CreateDraft saves a draft on the account accountID as sub. No audit
-// row: a draft is no record.
+// row: a draft is no record. A day in a closed year is ErrYearClosed.
 func (s *Store) CreateDraft(ctx context.Context, accountID string, payload json.RawMessage, sub string) (Draft, error) {
 	body, err := compactPayload(payload)
 	if err != nil {
@@ -84,6 +117,9 @@ func (s *Store) CreateDraft(ctx context.Context, accountID string, payload json.
 	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
 		kind, err := accountKind(ctx, tx, accountID)
 		if err != nil {
+			return err
+		}
+		if err := checkDraftYear(ctx, tx, body); err != nil {
 			return err
 		}
 		var open int
@@ -133,7 +169,8 @@ func (s *Store) readDraftWithin(ctx context.Context, q querier, id string, withi
 // UpdateDraft changes account and payload of the open draft id on an
 // account within takes. Its period stays on the day it was created; only
 // the kind of the account may change it (a bank draft moved to a cash
-// box after its first day ends at once).
+// box after its first day ends at once). A day in a closed year is
+// ErrYearClosed.
 func (s *Store) UpdateDraft(ctx context.Context, id, accountID string, payload json.RawMessage, within func(accountID string) bool) (Draft, error) {
 	body, err := compactPayload(payload)
 	if err != nil {
@@ -147,6 +184,9 @@ func (s *Store) UpdateDraft(ctx context.Context, id, accountID string, payload j
 		}
 		kind, err := accountKind(ctx, tx, accountID)
 		if err != nil {
+			return err
+		}
+		if err := checkDraftYear(ctx, tx, body); err != nil {
 			return err
 		}
 		until, err := draftRetainUntil(d.CreatedAt, kind)

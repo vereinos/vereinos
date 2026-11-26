@@ -62,7 +62,7 @@ func TestMigrateToSubCash(t *testing.T) {
 
 			s := open(t, path, Options{Now: func() time.Time { return today }})
 			f := fixture{s: s}
-			if n := f.count(t, `SELECT max(version) FROM schema_migrations`); n != 7 || latestVersion(t) != 7 {
+			if n := f.count(t, `SELECT max(version) FROM schema_migrations`); n != latestVersion(t) {
 				t.Fatalf("version %d", n)
 			}
 			if _, changed, err := s.SetSubCash(ctx, acct, []string{"festkasse"}, "sub-setup"); err != nil || !changed {

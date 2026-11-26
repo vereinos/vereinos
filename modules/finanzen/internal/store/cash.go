@@ -26,10 +26,20 @@ func checkCash(ctx context.Context, q querier, account, from string) (*CashNegat
 	if kind != KindCash {
 		return nil, nil
 	}
+	day, err := firstNegativeDay(ctx, q, account, year, opening, from)
+	if err != nil || day == "" {
+		return nil, err
+	}
+	return &CashNegativeError{AccountID: account, Day: day}, nil
+}
+
+// firstNegativeDay is the first day from from on whose end the entries of
+// account in year (YYYY) put opening below 0, "" when there is none.
+func firstNegativeDay(ctx context.Context, q querier, account, year string, opening int64, from string) (string, error) {
 	rows, err := q.QueryContext(ctx, `SELECT booked_on, sum(CASE WHEN kind IN ('IN', 'TRANSFER_IN', 'TAKINGS') THEN amount_cents ELSE -amount_cents END)
 		FROM entries WHERE account_id = ? AND year = CAST(? AS INTEGER) GROUP BY booked_on ORDER BY booked_on`, account, year)
 	if err != nil {
-		return nil, fmt.Errorf("store: cash balance: %w", err)
+		return "", fmt.Errorf("store: cash balance: %w", err)
 	}
 	defer rows.Close()
 	balance := opening
@@ -37,17 +47,17 @@ func checkCash(ctx context.Context, q querier, account, from string) (*CashNegat
 		var day string
 		var delta int64
 		if err := rows.Scan(&day, &delta); err != nil {
-			return nil, fmt.Errorf("store: cash balance: %w", err)
+			return "", fmt.Errorf("store: cash balance: %w", err)
 		}
 		balance += delta
 		if balance < 0 && day >= from {
-			return &CashNegativeError{AccountID: account, Day: day}, nil
+			return day, nil
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("store: cash balance: %w", err)
+		return "", fmt.Errorf("store: cash balance: %w", err)
 	}
-	return nil, nil
+	return "", nil
 }
 
 // checkRestore is ErrRestoreUnconfirmed while a restore waits for its
