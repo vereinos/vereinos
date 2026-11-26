@@ -2,7 +2,7 @@
 
 Grundfassung nach den GoBD (BMF-Schreiben vom 28.11.2019, Rz. 151 ff.; Änderungen 2024/2025) für das Kassenbuch eines gemeinnützigen Vereins in VereinOS. Stand: **F1b-i** (Buchen über die API, Storno, Hash-Kette; noch ohne Oberfläche). Jeder weitere Job des Moduls ergänzt diese Datei und trägt sich im [Änderungsverzeichnis](#änderungsverzeichnis) ein.
 
-Der Verein passt die mit **[Verein]** markierten Stellen an seine Satzung und seine Abläufe an. Stellen mit **[Annahme]** sind fachliche Annahmen der Entwickler und nicht geprüft; ein Mensch hakt sie als Prüfpunkte R2, R4 und R14 im [Verarbeitungsverzeichnis](datenschutz/finanzen.md#prüfpunkte-r2-r4-r14) ab. Diese Datei ersetzt keine Steuerberatung.
+Der Verein passt die mit **[Verein]** markierten Stellen an seine Satzung und seine Abläufe an. Stellen mit **[Annahme]** sind fachliche Annahmen der Entwickler und nicht geprüft; ein Mensch hakt sie als Prüfpunkte R2, R3, R4 und R14 im [Verarbeitungsverzeichnis](datenschutz/finanzen.md#prüfpunkte-r2-r4-r14) ab. Diese Datei ersetzt keine Steuerberatung.
 
 ## 1. Zweck und Geltung
 
@@ -10,7 +10,7 @@ Das Modul `finanzen` („Vereinskasse“) führt die ordnungsmäßigen Aufzeichn
 
 Die Dokumentation gilt für alle Geschäftsjahre, die im Modul eröffnet sind. Für Jahre, die aus einem anderen Kassenbuch importiert werden (ab F1c), bleibt das alte Kassenbuch die Grundaufzeichnung.
 
-Beschrieben werden: wer bucht (Abschnitt 2), wie gebucht wird (3, 4), wie die Aufzeichnungen gegen Änderung geschützt sind (5), wann zu buchen ist (6), wie lange aufbewahrt wird (7), wo die Belege liegen (8), wie gesichert wird (9) und wie Jahresübersicht und Kassenbericht rechnen (10).
+Beschrieben werden: wer bucht (Abschnitt 2), wie gebucht wird (3, 4), wie die Aufzeichnungen gegen Änderung geschützt sind (5), wann zu buchen ist (6), wie lange aufbewahrt wird (7), wo die Belege liegen (8), wie gesichert wird (9), wie Jahresübersicht und Kassenbericht rechnen (10) und wie Barkassen gezählt werden (11).
 
 ## 2. System und Rollen
 
@@ -21,7 +21,7 @@ Beschrieben werden: wer bucht (Abschnitt 2), wie gebucht wird (3, 4), wie die Au
 | Recht | Darf | Typische Rolle |
 | --- | --- | --- |
 | `finanzen.lesen` | Kassenbuch, Konten, Hash-Kette, Jahresübersicht und Kassenbericht ansehen | Vorstand, Kassenprüfung |
-| `finanzen.buchen` | buchen und stornieren | Kassenwart |
+| `finanzen.buchen` | buchen, stornieren und Kassen zählen | Kassenwart |
 | `finanzen.einrichten` | Geschäftsjahre, Konten, Kategorien, Kostenstellen einrichten | Kassenwart |
 | `finanzen.abschliessen` | ab F4a: Jahr abschließen | Kassenwart |
 | `finanzen.pruefen` | ab F4b: Kasse prüfen, Prüfvermerk | Kassenprüfung |
@@ -116,6 +116,45 @@ Die beiden Kleinunternehmer-Ampeln sind aus, wenn in den Einstellungen `small_bu
 
 **CSV.** `GET /api/years/{year}/overview.csv` liefert dieselben Summen für eine Tabellenkalkulation (UTF-8 mit BOM, Semikolon, Dezimalkomma), je Konto zusätzlich Anfangs- und Endbestand (fehlt der Anfangsbestand, steht dort 0,00). Zellen, die wie eine Formel beginnen, bekommen ein vorangestelltes `'`.
 
+## 11. Barkassen zählen, Tageslosung
+
+Seit F3a zählt der Kassenwart jede Barkasse im Modul, mit Stückelung. Eine Barkasse hat einen von zwei Modi (Prüfpunkt R1-c):
+
+- **Einzelaufzeichnung (`LEDGER`):** Jede Bewegung wird einzeln gebucht. Die Zählung prüft den Bestand.
+- **Offene Ladenkasse (`OPEN_TILL`), z. B. die Theke:** Ausgaben, Einlagen und Entnahmen werden einzeln mit Belegnummer gebucht, die Einnahmen aus dem Verkauf nicht. **[Annahme]** Beim Verkauf an viele unbekannte Personen ist eine Einzelaufzeichnung nicht zumutbar; die Tageslosung wird summarisch und rückwärts aus dem gezählten Bestand ermittelt (AEAO zu § 146 AO, Prüfpunkt R3-a). **Einzelne Verkäufe werden im Modul nie erfasst.** **[Annahme]** Das Modul ist deshalb kein elektronisches Aufzeichnungssystem nach § 146a AO und KassenSichV: keine TSE, keine Belegausgabepflicht, keine Mitteilung nach § 146a Abs. 4 AO. Die Kassen-Nachschau (§ 146b AO) gilt trotzdem (R3-b).
+
+**Wann zählen.** **[Annahme]** Die Theke wird an jedem Tag mit Betrieb zum Geschäftsschluss gezählt, an Tagen ohne Betrieb nicht (§ 146 Abs. 1 S. 2 AO, R3-d). **[Verein]** Eine Barkasse mit Einzelaufzeichnung zählt der Kassenwart mindestens monatlich und zum 31.12. Das Modul erzwingt keine tägliche Zählung und erinnert noch nicht daran (kommt mit F3a-ii).
+
+**Ablauf.**
+
+1. Der Kassenwart öffnet die Zählung für Kasse und Tag. Das Modul zeigt den **Soll-Bestand** am Ende dieses Tages laut Kassenbuch: Anfangsbestand des Jahres plus alle Buchungen bis einschließlich des Tages, getrennt nach Einnahmen, Tageslosungen, Ausgaben und Umbuchungen hinein und hinaus. Ein Storno mindert die Seite seines Originals. Losungen und Stornos, die am selben Tag schon gebucht sind, stecken darin.
+2. Er zählt die Kasse nach Stückelung (500 € bis 1 Cent, je 0 bis 1.000.000 Stück). Das Modul rechnet den **Ist-Bestand** und die **Differenz** Ist − Soll.
+3. Er speichert. Die Zählung nennt den Soll, den sie gesehen hat; hat sich das Kassenbuch inzwischen geändert, lehnt das Modul ab (`409 count_changed`) und die Zählung wird neu geöffnet. Zwei gleichzeitige Zählungen derselben Kasse ergeben so nur eine Buchung.
+4. **Offene Ladenkasse:** Ist die Differenz positiv, bucht das Modul sie als eine Einnahme **Tageslosung** (`TAKINGS`, Text „Tageslosung TT.MM.JJJJ“) mit nächster Belegnummer, auf Bereich und Kategorie, die der Kassenwart wählt (Pflicht, E8; die Kategorie hat die Richtung Einnahme oder beide). Ist sie 0, wird nur gezählt. Ist sie negativ, wird nichts gespeichert (`409 takings_negative`): Dann fehlt eine Ausgabe oder Entnahme im Kassenbuch, oder es wurde falsch gezählt (R3-f).
+5. **Einzelaufzeichnung:** Eine Differenz braucht eine **Begründung** (1–140 Zeichen) und wird als Einnahme (Überschuss) bzw. Ausgabe (Fehlbetrag) „Kassendifferenz Zählung TT.MM.JJJJ“ gebucht, auf einen Bereich, den der Mensch wählt (Vorschlag der Vorlage: Kategorie „Kassendifferenz“, Bereich IDEELL; **[Annahme]** bei der Theke wäre es WGB, dort gibt es aber keine Differenz). Bis zum Vier-Augen-Prinzip (F4d) wirkt eine Differenz sofort. **[Verein]** Die Begründung nennt keine Namen von Personen.
+6. Die Buchung der Zählung geht den Weg jeder Buchung: Belegnummer, Hash-Kette, Nachbuchung (`late`), Barkasse nie negativ; Quelle `COUNT`. **[Annahme]** Die Buchungstexte sind fest deutsch, weil sie Aufzeichnung des Vereins sind und keine Texte der Oberfläche.
+
+**Regeln.** Gezählt werden nur aktive Barkassen (`409 not_cash`, `409 account_inactive`). Der Tag liegt nicht in der Zukunft, in einem offenen Geschäftsjahr (`409 year_closed`) und nicht vor der letzten Zählung der Kasse (`409 count_order`); mehrere Zählungen am selben Tag sind erlaubt. Die Restore-Sperre (Abschnitt 9) gilt auch für Zählungen. Sobald eine Kasse im Jahr gezählt ist, ist ihr Anfangsbestand gesperrt (`opening_locked`).
+
+**Gezählte Tage sind abgeschlossen (offene Ladenkasse, R3-g).** Nach einer Zählung am Tag D lehnt das Modul jede Buchung, jedes Buchen aus einem Entwurf und jedes Storno auf dieser Kasse mit einem Tag vor D ab (`409 day_counted`), auch als Hälfte einer Umbuchung. Der Tag D selbst bleibt offen. **Korrektur einer falschen Losung:** die Tageslosung am selben Tag stornieren und neu zählen; die neue Zählung sieht Losung und Storno und bucht die richtige Losung.
+
+**Kassenbericht Tag.** Zu jeder Zählung gibt es einen Ausdruck (`GET /api/accounts/{id}/counts/{count}/report`, Deutsch, Recht `finanzen.lesen`). Bei der offenen Ladenkasse ist es der **Kassenbericht Tag** im retrograden Schema (R3-c):
+
+| | |
+| --- | --- |
+| | gezählter Kassenbestand bei Geschäftsschluss |
+| + | Ausgaben des Tages, einzeln mit Belegnummer und Text |
+| + | Entnahmen (Umbuchungen aus der Kasse, z. B. Bareinzahlung auf das Girokonto) |
+| − | Einlagen (Umbuchungen in die Kasse, z. B. Wechselgeld) |
+| − | sonstige Einnahmen des Tages |
+| − | am Tag schon gebuchte Tageslosung (nach Storno) |
+| − | Anfangsbestand des Tages (Endbestand des Vortags laut Kassenbuch) |
+| = | Tageslosung |
+
+Gerechnet wird mit den Buchungen, die beim Speichern der Zählung vorlagen; was später am selben Tag gebucht wird, ändert den Bericht nicht. Bei der Einzelaufzeichnung ist es das **Zählprotokoll** mit Soll, Ist, Differenz, Begründung und Differenzbuchung. Beide enthalten die Stückelung, Kennung und Hash der Zählung, den festen Satz „Kein Kassensystem. Keine Einzelverkäufe erfassen.“ und eine Zeile „gezählt von / Datum“, die von Hand ausgefüllt wird; das Modul druckt keine Namen und keine Kennung eines Kontos. **[Verein]** Der Kassenwart druckt den Bericht, unterschreibt ihn und legt ihn mit den Barbelegen des Tages ab. **[Annahme]** Ein so erzeugter und unterschriebener Bericht genügt als Kassenbericht (R3-c); das Zählprotokoll mit Stückelung ist nicht Pflicht, wird aber gespeichert (R3-e).
+
+**Unveränderbarkeit und Aufbewahrung.** Eine Zählung wird nie geändert oder gelöscht (Trigger `cash_counts_immutable`, `cash_counts_retained`, `cash_counts_year_closed`); nur die Kennung des zählenden Kontos dürfte geleert werden, das Modul tut es aber auch bei einer Löschung des Kontos nicht, weil sie Teil der Aufzeichnung ist. Jede Zählung trägt einen SHA-256-Hash über ihre Felder. Aufbewahrt wird wie Buchungen bis 31.12. des Geschäftsjahres + 10 Jahre (E4, R3-e); der Fristlauf löscht Zählungen vor den Buchungen ihres Jahres. Das Prüfprotokoll hält jede Zählung fest (`COUNT_SAVED` mit `TAKINGS`, `DIFFERENCE` oder `NO_ENTRY`, ohne Beträge).
+
 ## Änderungsverzeichnis
 
 | Datum | Version | Job | Änderung |
@@ -124,3 +163,4 @@ Die beiden Kleinunternehmer-Ampeln sind aus, wenn in den Einstellungen `small_bu
 | 2026-11-25 | 2026.11.4 | F1b-ii | Zeitgerechtigkeit durchgesetzt (Entwürfe mit Frist, Nachbuchung, Barkasse nie negativ, Sperre des Anfangsbestands); Positionen nur mit der Buchung; Monatsanker; Restore-Sperre mit Nummern-Untergrenzen und Lücke nach Wiederherstellung; täglicher Fristlauf |
 | 2026-11-26 | 2026.11.5 | F1d | Jahresübersicht mit Einnahmen-Überschuss-Rechnung je Bereich, Kategorie und Kostenstelle, Bestände je Konto, Ampeln zu steuerlichen Grenzen, Kassenbericht als Entwurf und CSV (Abschnitt 10) |
 | 2026-11-26 | 2026.11.7 | F1d-ii | Jahresübersicht zum Drucken mit Kostenstellen und Ampeln; CSV mit Anfangs- und Endbestand je Konto (Abschnitt 10) |
+| 2026-11-26 | 2026.11.12 | F3a | Barkassen zählen mit Stückelung, Tageslosung der offenen Ladenkasse, Kassendifferenz mit Begründung, gezählte Tage gesperrt, Kassenbericht Tag und Zählprotokoll (Abschnitt 11) |

@@ -28,6 +28,8 @@ const (
 	MatchKeyInfo = "spenden donor match v1"
 	// ReceiptKeyInfo seals the copies of receipts and their recipients.
 	ReceiptKeyInfo = "spenden receipt enc v1"
+	// InKindKeyInfo seals the details of gifts in kind (S3).
+	InKindKeyInfo = "spenden in kind enc v1"
 )
 
 var (

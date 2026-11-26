@@ -71,6 +71,7 @@ type Store interface {
 	ShowAddress(ctx context.Context, id, sub string) (store.DonorAddress, error)
 	Donations(ctx context.Context, f store.DonationFilter) ([]store.Donation, error)
 	AddDonations(ctx context.Context, in []store.NewDonation, sub string) ([]store.Donation, error)
+	AddInKindDonation(ctx context.Context, in store.NewInKindDonation, sub string) (store.Donation, error)
 	CancelDonation(ctx context.Context, id, reason, sub string) (store.Donation, error)
 
 	CheckKey() error
@@ -418,6 +419,11 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case "internal":
 		s.log.ErrorContext(r.Context(), "request failed", "route", r.Pattern, "err", err)
 	}
+	var row *store.RowError
+	if status == http.StatusBadRequest && errors.As(err, &row) && row.Field != "" {
+		writeJSON(w, status, map[string]string{"error": code, "field": row.Field})
+		return
+	}
 	apiError(w, status, code)
 }
 
@@ -431,6 +437,7 @@ var codes = []struct {
 	{errTooLarge, http.StatusRequestEntityTooLarge, "too_large"},
 	{store.ErrInvalid, http.StatusBadRequest, "invalid"},
 	{store.ErrQuestionUnanswered, http.StatusBadRequest, "question_unanswered"},
+	{store.ErrValueAboveCost, http.StatusBadRequest, "value_above_cost"},
 	{store.ErrNotFound, http.StatusNotFound, "not_found"},
 	{store.ErrDonorBlocked, http.StatusConflict, "donor_blocked"},
 	{store.ErrIsMember, http.StatusConflict, "is_member"},
@@ -452,6 +459,7 @@ var codes = []struct {
 	{store.ErrAlreadyReplaced, http.StatusConflict, "already_replaced"},
 	{store.ErrAlreadyRevoked, http.StatusConflict, "already_revoked"},
 	{store.ErrRevoked, http.StatusConflict, "revoked"},
+	{store.ErrNotMoney, http.StatusConflict, "not_money"},
 	{store.ErrMethodNotAllowed, http.StatusConflict, "method_not_allowed"},
 	{store.ErrOverLimit, http.StatusConflict, "over_limit"},
 	{store.ErrPageTooLarge, http.StatusConflict, "too_many_donations"},

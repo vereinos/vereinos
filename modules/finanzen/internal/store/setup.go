@@ -84,7 +84,8 @@ func setupOf(ctx context.Context, q querier) (Setup, error) {
 		var missing bool
 		err := q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM accounts a WHERE a.active = 1
 				AND NOT EXISTS (SELECT 1 FROM opening_balances o WHERE o.account_id = a.id AND o.year = ?)
-				AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.account_id = a.id AND e.year = ?))`, y, y).Scan(&missing)
+				AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.account_id = a.id AND e.year = ?1)
+				AND NOT EXISTS (SELECT 1 FROM cash_counts c WHERE c.account_id = a.id AND c.year = ?1))`, y).Scan(&missing)
 		if err != nil {
 			return Setup{}, fmt.Errorf("store: setup: %w", err)
 		}

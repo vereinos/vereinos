@@ -202,15 +202,18 @@ func (s *server) listDonations(w http.ResponseWriter, r *http.Request, _ *sessio
 
 // donationInput is POST /api/donations. consideration and
 // member_obligation are the answers of Prüfpunkt R11; null or missing is
-// unanswered.
+// unanswered. kind is MONEY ("" too) or IN_KIND with in_kind; the method
+// of a gift in kind is OTHER (or missing) and amount_cents its value.
 type donationInput struct {
-	DonorID          string  `json:"donor_id"`
-	ReceivedOn       string  `json:"received_on"`
-	AmountCents      int64   `json:"amount_cents"`
-	Method           string  `json:"method"`
-	Earmark          *string `json:"earmark"`
-	Consideration    *bool   `json:"consideration"`
-	MemberObligation *bool   `json:"member_obligation"`
+	Kind             string             `json:"kind"`
+	InKind           *store.InKindInput `json:"in_kind"`
+	DonorID          string             `json:"donor_id"`
+	ReceivedOn       string             `json:"received_on"`
+	AmountCents      int64              `json:"amount_cents"`
+	Method           string             `json:"method"`
+	Earmark          *string            `json:"earmark"`
+	Consideration    *bool              `json:"consideration"`
+	MemberObligation *bool              `json:"member_obligation"`
 }
 
 func (s *server) createDonation(w http.ResponseWriter, r *http.Request, sess *session.Session) {
@@ -221,7 +224,20 @@ func (s *server) createDonation(w http.ResponseWriter, r *http.Request, sess *se
 	}
 	day, err := time.Parse(time.DateOnly, in.ReceivedOn)
 	if err != nil {
-		s.fail(w, r, store.ErrInvalid)
+		s.fail(w, r, &store.RowError{Field: "received_on", Err: store.ErrInvalid})
+		return
+	}
+	switch in.Kind {
+	case "", store.KindMoney:
+		if in.InKind != nil {
+			s.fail(w, r, &store.RowError{Field: "in_kind", Err: store.ErrInvalid})
+			return
+		}
+	case store.KindInKind:
+		s.createInKind(w, r, sess, in, day)
+		return
+	default:
+		s.fail(w, r, &store.RowError{Field: "kind", Err: store.ErrInvalid})
 		return
 	}
 	added, err := s.Store.AddDonations(r.Context(), []store.NewDonation{{
@@ -233,6 +249,27 @@ func (s *server) createDonation(w http.ResponseWriter, r *http.Request, sess *se
 		return
 	}
 	writeJSON(w, http.StatusCreated, added[0])
+}
+
+// createInKind enters a gift in kind (S3); its details are sealed, so it
+// needs the data key.
+func (s *server) createInKind(w http.ResponseWriter, r *http.Request, sess *session.Session, in donationInput, day time.Time) {
+	switch {
+	case in.InKind == nil:
+		s.fail(w, r, &store.RowError{Field: "in_kind", Err: store.ErrInvalid})
+		return
+	case in.Method != "" && in.Method != "OTHER":
+		s.fail(w, r, &store.RowError{Field: "method", Err: store.ErrInvalid})
+		return
+	}
+	d, err := s.Store.AddInKindDonation(r.Context(), store.NewInKindDonation{Donor: store.DonorInput{ID: in.DonorID}, ReceivedOn: day,
+		ValueCents: in.AmountCents, Earmark: in.Earmark, Consideration: in.Consideration, MemberObligation: in.MemberObligation,
+		Details: *in.InKind}, sess.Sub)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, d)
 }
 
 func (s *server) cancelDonation(w http.ResponseWriter, r *http.Request, sess *session.Session) {

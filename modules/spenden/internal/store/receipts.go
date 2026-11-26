@@ -36,7 +36,8 @@ var (
 	ErrExemptionIncomplete = errors.New("store: exemption incomplete")
 	// ErrNotReceiptable means a donation gets no receipt: cancelled, a
 	// cancellation, with something in return or a payment the club
-	// expects.
+	// expects, a gift in kind from business assets or without documents
+	// of its value.
 	ErrNotReceiptable = errors.New("store: donation not receiptable")
 	// ErrDonationReceipted means a valid receipt names the donation.
 	ErrDonationReceipted = errors.New("store: donation receipted")
@@ -90,7 +91,8 @@ const (
 // ReceiptKind is the form of a receipt.
 type ReceiptKind string
 
-// The kinds of receipt; SingleInKind comes with S3.
+// The kinds of receipt: SingleInKind names one gift in kind (S3), the
+// others only money.
 const (
 	SingleMoney  ReceiptKind = "SINGLE_MONEY"
 	Collective   ReceiptKind = "COLLECTIVE"
@@ -378,7 +380,7 @@ func (s *Store) prepare(ctx context.Context, q querier, sel selection) (ReceiptD
 	case byYear && (donorID == "" || sel.year < minYear):
 		return ReceiptDraft{}, invalid("year")
 	case byYear && (kind == "" || kind == Collective):
-	case kind == SingleMoney:
+	case kind == SingleMoney || kind == SingleInKind:
 		if len(ids) != 1 {
 			return ReceiptDraft{}, invalid("donation_ids")
 		}
@@ -427,7 +429,7 @@ func (s *Store) prepare(ctx context.Context, q querier, sel selection) (ReceiptD
 		if donorID == "" {
 			donorID = d.DonorID
 		}
-		if d.DonorID != donorID {
+		if d.DonorID != donorID || (d.Kind == KindInKind) != (kind == SingleInKind) {
 			return ReceiptDraft{}, invalid("donation_ids")
 		}
 		donations = append(donations, d)
@@ -463,6 +465,11 @@ func (s *Store) prepare(ctx context.Context, q querier, sel selection) (ReceiptD
 		}
 		if proven {
 			return ReceiptDraft{}, ErrAlreadyProven
+		}
+	}
+	for i := range donations {
+		if donations[i].InKind, err = s.openInKind(donations[i]); err != nil {
+			return ReceiptDraft{}, err
 		}
 	}
 	slices.SortStableFunc(donations, func(a, b Donation) int { return strings.Compare(a.ReceivedOn, b.ReceivedOn) })
