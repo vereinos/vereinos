@@ -16,9 +16,8 @@ import (
 // "finanzen" (the anchor, two pages) and "gruppentest" (one page), both
 // without rights, are served like modules through the self-test upstream,
 // so every page of the group is the test page below. When the module under
-// test is "finanzen" itself, it keeps its host; only the paths below the
-// fixture's ingress path (/group/) on that host go to the test page
-// (TestCore.groupProxy), so the flow runs unchanged for every module.
+// test is "finanzen" itself, its own manifest takes the fixture's place:
+// the group then has its real anchor page, and the flow checks that one.
 
 // loadGroupFixtures reads the manifests *.json of dir, sorted by name.
 func loadGroupFixtures(dir string) ([]*manifest.Manifest, error) {
@@ -62,7 +61,7 @@ var groupTemplate = template.Must(template.New("group").Parse(`<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>{{.Title}} – Prüfseite Menügruppe</title>
-<link rel="stylesheet" href="/group/nav.css">
+<link rel="stylesheet" href="/nav.css">
 <script src="{{.Core}}/sdk/topbar.v1.js" defer></script>
 <script src="{{.Core}}/sdk/nav.v1.js" defer></script>
 </head>

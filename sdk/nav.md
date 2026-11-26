@@ -59,7 +59,7 @@ Das Raster der Leiste zeigt für eine Gruppe nur eine Kachel und die Module dari
 - **Wer `provides.group` meldet, muss auf jeder Seite `<vos-nav group="…">` mit derselben Gruppen-ID einbauen.** Sonst gibt es von dieser Seite aus keinen Weg zu den anderen Modulen der Gruppe. Fehlt das Menü, schreibt die Leiste nach dem Laden einen Hinweis in die Entwicklerkonsole (`console.warn`, nur Modul- und Gruppen-ID). `vos module validate` kann das nicht prüfen, weil es die Oberfläche nicht sieht.
 - Pro Modul **1 bis 3 Seiten** anmelden (erlaubt sind 6). Mehrere Module mit vielen Seiten ergeben schnell mehr als 5 Ziele, und der Rest landet unter „Mehr“.
 
-Checkliste für die Module der Gruppe „Finanzen“ (F9 Finanzen, B9 Beiträge, S7 Spenden, EA7 Ehrenamt):
+Checkliste für die Module der Gruppe „Finanzen“ (B9 Beiträge, S7 Spenden, EA7 Ehrenamt). Umgesetzt ist sie in `finanzen` (F9): eine Seite „Kassenbuch“ an `/`, die Startseite bleibt eigenes Kind ([README](../modules/finanzen/README.md#menügruppe-und-kernversion)).
 
 - [ ] `provides.group` mit `"id": "finanzen"` und 1–3 Seiten im Manifest, `vos module validate` grün.
 - [ ] Jede Seite des Moduls hat `<vos-nav group="finanzen">` und die Leiste mit `current="<modul-id>"`.

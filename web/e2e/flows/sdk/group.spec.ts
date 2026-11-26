@@ -6,10 +6,15 @@ import { texts } from '../../src/i18n.ts';
 // the test core (core/cmd/vos-testcore/group.go): the modules "finanzen"
 // (anchor, two pages) and "gruppentest" (one page) of sdk/testdata/group.
 // The page runs on the host of "gruppentest"; its own link "Gruppentest" has the
-// address of the group page "Gruppentest" and gives way to it.
+// address of the group page "Gruppentest" and gives way to it. With the real
+// "finanzen" under test (--module finanzen), its manifest takes the place of
+// the fixture: one anchor page "Kassenbuch" at "/" of the module.
 const t = texts('topbar');
 const host = env.selftestURL.replace('//selftest-', '//gruppentest-');
-const anchor = env.selftestURL.replace('//selftest-', '//finanzen-');
+const realAnchor = env.module === 'finanzen';
+const anchor = realAnchor ? env.moduleURL : env.selftestURL.replace('//selftest-', '//finanzen-');
+const anchorPages = realAnchor ? { Kassenbuch: `${anchor}/` } : { Kassenbuch: `${anchor}/group/`, Kassenbericht: `${anchor}/group/bericht` };
+const labels = [...Object.keys(anchorPages), 'Gruppentest', 'Notizen'];
 
 test('Menügruppe', async ({ page, vos }, info) => {
   const phone = !!info.project.use.isMobile;
@@ -21,12 +26,12 @@ test('Menügruppe', async ({ page, vos }, info) => {
   await expect(nav.getByText('Finanzen', { exact: true })).toHaveCount(phone ? 0 : 1);
   const links = nav.getByRole('link');
   // The pages of the group first, the anchor first, then the own links.
-  await expect(links).toHaveText(['Kassenbuch', 'Kassenbericht', 'Gruppentest', 'Notizen']);
+  await expect(links).toHaveText(labels);
   const hrefs = await links.evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));
-  expect(hrefs).toEqual([`${anchor}/group/`, `${anchor}/group/bericht`, `${host}/group/`, `${host}/group/notizen`]);
+  expect(hrefs).toEqual([...Object.values(anchorPages), `${host}/group/`, `${host}/group/notizen`]);
   await expect(nav.getByRole('link', { name: 'Gruppentest' })).toHaveAttribute('aria-current', 'page');
   await expect(nav.locator('[aria-current]')).toHaveCount(1);
-  // Four entries: no "More" (only from six on).
+  // At most five entries: no "More" (only from six on).
   await expect(nav.getByRole('button', { name: t('navMore') })).toHaveCount(0);
 
   const viewport = page.viewportSize()!;
@@ -47,7 +52,7 @@ test('Menügruppe', async ({ page, vos }, info) => {
   const tile = grid.getByRole('link', { name: 'Finanzen', exact: true });
   await expect(tile).toHaveCount(1);
   await expect(tile).toHaveAttribute('aria-current', 'page');
-  await expect(tile).toHaveAttribute('href', `${anchor}/group/`);
+  await expect(tile).toHaveAttribute('href', anchorPages.Kassenbuch);
   await expect(grid.getByRole('link', { name: 'Gruppentest', exact: true })).toHaveCount(0);
   await expect(grid.locator(`a[href="${host}/"]`)).toHaveCount(0);
   await vos.check('Raster mit Gruppe');
@@ -58,17 +63,19 @@ test('Menügruppe', async ({ page, vos }, info) => {
   await nav.getByRole('link', { name: 'Notizen' }).click();
   await expect(page).toHaveURL(`${host}/group/notizen`);
   await expect(page.getByRole('heading', { level: 1, name: 'Notizen' })).toBeVisible();
-  await expect(links).toHaveText(['Kassenbuch', 'Kassenbericht', 'Gruppentest', 'Notizen']);
+  await expect(links).toHaveText(labels);
   await expect(nav.getByRole('link', { name: 'Notizen' })).toHaveAttribute('aria-current', 'page');
   await expect(nav.getByRole('link', { name: 'Gruppentest' })).not.toHaveAttribute('aria-current', 'page');
   await vos.check('Eigene Seite');
 
   // A page of the group on another host: no own link marks it, the menu
-  // finds it by its address.
+  // finds it by its address. The real "finanzen" has no such page; its
+  // menu is the flow finanzen/gruppe.
+  if (realAnchor) return;
   await nav.getByRole('link', { name: 'Kassenbericht' }).click();
   await expect(page).toHaveURL(`${anchor}/group/bericht`);
   await expect(page.getByRole('heading', { level: 1, name: 'Kassenbericht' })).toBeVisible();
-  await expect(links).toHaveText(['Kassenbuch', 'Kassenbericht', 'Gruppentest', 'Notizen']);
+  await expect(links).toHaveText(labels);
   await expect(nav.getByRole('link', { name: 'Kassenbericht' })).toHaveAttribute('aria-current', 'page');
   await expect(nav.locator('[aria-current]')).toHaveCount(1);
   await vos.check('Gruppenseite ohne eigenen Link');
