@@ -7,21 +7,43 @@
 # and <output>.sig; vos-supervisor catalog import takes both
 # (docs/supervisor-schnittstelle.md, "Signierter Katalog").
 #
+# The catalog must stay importable by the oldest supported core, the tag
+# v<floor> of packaging/catalog-floor, whose supervisor refuses the whole
+# catalog for one manifest it cannot read. So the script checks every
+# pinned manifest with "vos module validate" of that tag and leaves out
+# those it refuses (one line each on stderr), and after signing imports the
+# catalog into the supervisor of that tag, with the allowed_signers of the
+# tag, into a throwaway state directory. If that probe fails, it removes
+# <output> and <output>.sig. The sources of the tag go to
+# .cache/catalog-floor/<floor>/ (git archive); Go runs via scripts/go-run.
+#
 # Usage: scripts/catalog-sign <output> [key]
 #   key  private key file, default ~/.ssh/vereinos-release; a .pub file
 #        signs with the matching key in the ssh-agent.
 # ssh-keygen asks for the passphrase itself; this script never reads the
-# private key. For tests, VOS_CATALOG_ROOT replaces the repository (its
-# modules/ and packaging/module-images.json) and VOS_ALLOWED_SIGNERS
-# replaces packaging/allowed_signers.
+# private key.
 #
-# Exit codes: 0 signed and verified, 1 signing or verifying failed, the key
-# is not in allowed_signers or a pin does not fit its module, 2 wrong usage
-# or nothing to sign.
+# Only for tests: VOS_CATALOG_ROOT replaces the repository (its modules/,
+# packaging/module-images.json, packaging/unreleased-modules,
+# packaging/catalog-floor and the tag v<floor>), VOS_ALLOWED_SIGNERS
+# replaces packaging/allowed_signers (also that of the tag for the probe),
+# VOS_CATALOG_FLOOR_VALIDATE replaces "vos module validate" of the tag (it
+# gets "module validate <file>…" and answers like vos: "✓ <file>" on stdout,
+# "✗ <file>" and the error on stderr) and VOS_CATALOG_FLOOR_IMPORT replaces
+# vos-supervisor of the tag (it gets "catalog import <file> --signers <file>
+# --dir <dir>"). With any of these set, a key listed in the repository's
+# packaging/allowed_signers is refused, so a forgotten variable cannot skip
+# the checks for a real catalog.
+#
+# Exit codes: 0 signed and verified, 1 signing, verifying or the probe
+# failed, the key is not in allowed_signers, a pin does not fit its module
+# or names an unreleased one, or the tag v<floor> is missing, 2 wrong usage
+# or nothing to sign (also when every manifest was left out).
 set -eu
 
 NAMESPACE=vereinos-catalog
 PRINCIPAL=release@vereinos
+CATALOG_NAME=vereinos-catalog.json
 
 die() {
 	echo "catalog-sign: $*" >&2
@@ -40,6 +62,9 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 root=${VOS_CATALOG_ROOT:-$repo}
 signers=${VOS_ALLOWED_SIGNERS:-$repo/packaging/allowed_signers}
 pins=$root/packaging/module-images.json
+floor_file=$root/packaging/catalog-floor
+validate_cmd=${VOS_CATALOG_FLOOR_VALIDATE:-}
+import_cmd=${VOS_CATALOG_FLOOR_IMPORT:-}
 
 [ -f "$pins" ] || usage "$pins does not exist"
 [ -d "$(dirname "$out")" ] || usage "the directory of $out does not exist"
@@ -59,10 +84,22 @@ esac
 # "<principal> <options> <type> <base64> [comment]".
 read -r type blob _ <"$pub" || true
 [ -n "${blob:-}" ] || die "$pub is not a public key"
-if ! grep -v '^[[:space:]]*#' "$signers" |
-	awk -v p="$PRINCIPAL" -v n="$NAMESPACE" -v t="$type" -v b="$blob" '
-		$1 == p && index($2, n) { for (i = 3; i < NF; i++) if ($i == t && $(i + 1) == b) found = 1 }
-		END { exit !found }'; then
+
+# Whether the allowed_signers file $1 lists the key ($type $blob), for the
+# namespace $2 or, without $2, for any namespace.
+lists_key() {
+	grep -v '^[[:space:]]*#' "$1" |
+		awk -v p="$PRINCIPAL" -v n="${2:-}" -v t="$type" -v b="$blob" '
+			$1 == p && (n == "" || index($2, n)) { for (i = 3; i < NF; i++) if ($i == t && $(i + 1) == b) found = 1 }
+			END { exit !found }'
+}
+
+if [ -n "${VOS_CATALOG_ROOT:-}${VOS_ALLOWED_SIGNERS:-}$validate_cmd$import_cmd" ] &&
+	lists_key "$repo/packaging/allowed_signers"; then
+	usage "VOS_CATALOG_ROOT, VOS_ALLOWED_SIGNERS, VOS_CATALOG_FLOOR_VALIDATE and VOS_CATALOG_FLOOR_IMPORT are only for tests; unset them to sign with a release key"
+fi
+
+if ! lists_key "$signers" "$NAMESPACE"; then
 	fp=$(ssh-keygen -lf "$pub") || fp="(no fingerprint: $pub is not a public key)"
 	cat >&2 <<EOF
 catalog-sign: the key $pub is not in $signers for the namespace $NAMESPACE.
@@ -75,6 +112,23 @@ EOF
 	exit 1
 fi
 
+# The oldest core whose supervisor must take the catalog: one line YYYY.M.N
+# (packaging/pins_test.go checks the file in the repository).
+[ -f "$floor_file" ] || die "$floor_file does not exist; it names the oldest core version that must take the catalog"
+floor=$(cat "$floor_file")
+if [ "$(wc -l <"$floor_file" | tr -d ' ')" -ne 1 ] ||
+	! printf '%s\n' "$floor" | grep -Eqx '[0-9]{4}\.(1[0-2]|[1-9])\.(0|[1-9][0-9]*)'; then
+	die "$floor_file: not a single line YYYY.M.N"
+fi
+tag=v$floor
+
+# Whether packaging/unreleased-modules lists the module $1 (as in
+# packaging/write-catalog).
+unreleased() {
+	[ -f "$root/packaging/unreleased-modules" ] || return 1
+	sed 's/#.*//' "$root/packaging/unreleased-modules" | tr -d ' \t\r' | grep -qxF "$1"
+}
+
 # The version of a module.json: its single top-level line "version": "…",
 # (the form packaging/write-catalog reads, too).
 manifest_version() {
@@ -83,40 +137,116 @@ manifest_version() {
 	printf '%s\n' "$v"
 }
 
-tmp=$(mktemp "$out.XXXXXX")
-trap 'rm -f "$tmp"' EXIT
+# Work files live under .cache of this repository: scripts/go-run without
+# local Go mounts only the repository into its container.
+cache=$repo/.cache/catalog-floor
+mkdir -p "$cache"
+work=$(mktemp -d "$cache/run.XXXXXX")
+tmp=
+cleanup() {
+	rm -rf "$work"
+	[ -z "$tmp" ] || rm -f "$tmp"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+# Pinned modules: "<id> <version> <digest>" per line in $work/pins, each
+# manifest copied to $work/<id>.json.
 entry_re='^  "\([a-z][a-z0-9-]*\)": {"version": "\([0-9.]*\)", "digest": "\(sha256:[0-9a-f]\{64\}\)"},\{0,1\}$'
+: >"$work/pins"
+while IFS= read -r line || [ -n "$line" ]; do
+	case $line in
+	'{' | '}' | '{}') continue ;;
+	esac
+	entry=$(printf '%s\n' "$line" | sed -n "s/$entry_re/\1 \2 \3/p")
+	[ -n "$entry" ] || die "$pins: a line is not of the form   \"<id>\": {\"version\": \"…\", \"digest\": \"sha256:…\"},"
+	id=${entry%% *}
+	rest=${entry#* }
+	version=${rest%% *}
+	manifest=$root/modules/$id/module.json
+	[ -f "$manifest" ] || die "$pins: $id is not a module under modules/"
+	! unreleased "$id" || die "$pins: $id is pinned, but packaging/unreleased-modules says it is not released yet"
+	want=$(manifest_version "$manifest")
+	[ "$version" = "$want" ] || die "$pins: $id is pinned for version $version, but modules/$id/module.json has $want"
+	cp "$manifest" "$work/$id.json"
+	printf '%s\n' "$entry" >>"$work/pins"
+done <"$pins"
+[ -s "$work/pins" ] || usage "$pins pins no module; nothing to sign"
+
+# The sources of the tag in $cache/$floor, unless both commands of the tag
+# are replaced. .commit records the commit they come from.
+floor_dir=$cache/$floor
+if [ -z "$validate_cmd" ] || [ -z "$import_cmd" ]; then
+	commit=$(git -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" 2>/dev/null) ||
+		die "the tag $tag of packaging/catalog-floor is missing in $root; run git fetch --tags (a shallow clone has no tags)"
+	if [ "$(cat "$floor_dir/.commit" 2>/dev/null || true)" != "$commit" ]; then
+		echo "catalog-sign: extracting $tag to $floor_dir" >&2
+		rm -rf "$floor_dir"
+		mkdir "$work/src"
+		git -C "$root" archive "$commit" | tar -x -C "$work/src" || die "git archive $tag failed"
+		printf '%s\n' "$commit" >"$work/src/.commit"
+		mv "$work/src" "$floor_dir"
+	fi
+fi
+# Paths as the Go of scripts/go-run sees them: relative to the tag's
+# sources, inside the repository.
+rel=../$(basename "$work")
+
+# Check the manifests with vos module validate of the tag: those it
+# refuses are left out.
+set --
+while read -r id _; do
+	if [ -n "$validate_cmd" ]; then
+		set -- "$@" "$work/$id.json"
+	else
+		set -- "$@" "$rel/$id.json"
+	fi
+done <"$work/pins"
+if [ -n "$validate_cmd" ]; then
+	"$validate_cmd" module validate "$@" >"$work/validate.out" 2>"$work/validate.err" || true
+else
+	(cd "$repo" && ./scripts/go-run go -C ".cache/catalog-floor/$floor" run ./core/cmd/vos module validate "$@") \
+		>"$work/validate.out" 2>"$work/validate.err" || true
+fi
+: >"$work/kept"
+left=0
+for path in "$@"; do
+	id=$(basename "$path" .json)
+	entry=$(grep "^$id " "$work/pins")
+	if grep -qxF "✓ $path" "$work/validate.out"; then
+		printf '%s\n' "$entry" >>"$work/kept"
+	elif grep -qxF "✗ $path" "$work/validate.err"; then
+		reason=$(P="✗ $path" awk 'f { print; exit } $0 == ENVIRON["P"] { f = 1 }' "$work/validate.err")
+		version=${entry#* }
+		version=${version%% *}
+		echo "catalog-sign: left out $id $version: needs a core newer than $floor: ${reason:-refused}" >&2
+		left=$((left + 1))
+	else
+		cat "$work/validate.err" >&2
+		die "vos module validate of $tag did not check $id; nothing was signed"
+	fi
+done
+[ -s "$work/kept" ] || usage "the core $floor (packaging/catalog-floor) takes none of the pinned manifests; nothing to sign"
+
+tmp=$(mktemp "$out.XXXXXX")
 count=0
 {
 	printf '{"format":1,"publisher":"vereinos","issued":"%s","modules":[' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-	while IFS= read -r line || [ -n "$line" ]; do
-		case $line in
-		'{' | '}' | '{}') continue ;;
-		esac
-		entry=$(printf '%s\n' "$line" | sed -n "s/$entry_re/\1 \2 \3/p")
-		[ -n "$entry" ] || die "$pins: a line is not of the form   \"<id>\": {\"version\": \"…\", \"digest\": \"sha256:…\"},"
-		id=${entry%% *}
-		rest=${entry#* }
-		version=${rest%% *}
-		digest=${rest#* }
-		manifest=$root/modules/$id/module.json
-		[ -f "$manifest" ] || die "$pins: $id is not a module under modules/"
-		want=$(manifest_version "$manifest")
-		[ "$version" = "$want" ] || die "$pins: $id is pinned for version $version, but modules/$id/module.json has $want"
+	while read -r id version digest; do
 		[ "$count" -eq 0 ] || printf ','
 		printf '{"id":"%s","version":"%s","digest":"%s","manifest":' "$id" "$version" "$digest"
-		cat "$manifest"
+		cat "$work/$id.json"
 		printf '}'
 		count=$((count + 1))
-	done <"$pins"
+	done <"$work/kept"
 	printf ']}\n'
 } >"$tmp"
-[ "$count" -gt 0 ] || usage "$pins pins no module; nothing to sign"
 
 sig=$out.sig
 rm -f "$sig"
 chmod 0644 "$tmp"
 mv "$tmp" "$out"
+tmp=
 ssh-keygen -Y sign -f "$key" -n "$NAMESPACE" "$out" || {
 	rm -f "$sig"
 	die "signing failed (wrong passphrase, or the key is not in the ssh-agent?)"
@@ -125,4 +255,33 @@ if ! ssh-keygen -Y verify -f "$signers" -I "$PRINCIPAL" -n "$NAMESPACE" -s "$sig
 	rm -f "$sig"
 	die "the new signature does not verify against $signers; removed it"
 fi
-echo "✓ $out and $sig signed and verified; import them with vos-supervisor catalog import $(basename "$out")"
+
+probe=
+# Probe: the supervisor of the tag imports the catalog with its own
+# allowed_signers, as an installation on that version would.
+mkdir "$work/probe"
+cp "$out" "$work/probe/$CATALOG_NAME"
+cp "$sig" "$work/probe/$CATALOG_NAME.sig"
+if [ -n "$import_cmd" ]; then
+	set -- "$work/probe/$CATALOG_NAME" --signers "${VOS_ALLOWED_SIGNERS:-$floor_dir/packaging/allowed_signers}" --dir "$work/probe/state"
+	"$import_cmd" catalog import "$@" >"$work/import.out" 2>&1 || probe=failed
+else
+	probe_signers=packaging/allowed_signers
+	if [ -n "${VOS_ALLOWED_SIGNERS:-}" ]; then
+		cp "$VOS_ALLOWED_SIGNERS" "$work/probe/allowed_signers"
+		probe_signers=$rel/probe/allowed_signers
+	fi
+	(cd "$repo" && ./scripts/go-run go -C ".cache/catalog-floor/$floor" run ./core/cmd/vos-supervisor \
+		catalog import "$rel/probe/$CATALOG_NAME" --signers "$probe_signers" --dir "$rel/probe/state") \
+		>"$work/import.out" 2>&1 || probe=failed
+fi
+if [ "${probe:-}" = failed ]; then
+	cat "$work/import.out" >&2
+	rm -f "$out" "$sig"
+	die "the supervisor of $tag refuses the catalog; removed $out and $sig"
+fi
+
+if [ "$left" -gt 0 ]; then
+	echo "catalog-sign: $count of $((count + left)) pinned modules signed, $left left out (see above); installations on $floor or newer take the catalog" >&2
+fi
+echo "✓ $out and $sig signed, verified and imported by the supervisor of $tag; import them with vos-supervisor catalog import $(basename "$out")"
