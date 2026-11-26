@@ -13,6 +13,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
 )
 
 // auditFixture is 2025 kept by several subjects and closed on
@@ -177,7 +179,7 @@ func TestMigrateToAudits(t *testing.T) {
 
 	s := open(t, path, Options{Now: func() time.Time { return today }})
 	f := fixture{s: s}
-	if n := f.count(t, `SELECT max(version) FROM schema_migrations`); n != latestVersion(t) || n != 9 {
+	if n := f.count(t, `SELECT max(version) FROM schema_migrations`); n != latestVersion(t) || n < 9 {
 		t.Fatalf("version %d", n)
 	}
 	draft := func(id string, year int, state string) string {
@@ -281,8 +283,8 @@ func TestAuditFacts(t *testing.T) {
 	}
 
 	// A second closing (F4a-ii) and a manipulated chain.
-	f.exec(t, `INSERT INTO year_closings (id, year, closed_at, chain_head, entry_count, counts_sha256, count_count, balances, checklist_sha256, retain_until)
-		SELECT '`+NewUUID()+`', year, '2026-01-02T11:30:00.000000Z', chain_head, entry_count, counts_sha256, count_count, balances, checklist_sha256, retain_until
+	f.exec(t, `INSERT INTO year_closings (id, year, closed_at, chain_head, entry_count, counts_sha256, count_count, balances, checklist_sha256, retain_until, closing_no)
+		SELECT '`+NewUUID()+`', year, '2026-01-02T11:30:00.000000Z', chain_head, entry_count, counts_sha256, count_count, balances, checklist_sha256, retain_until, closing_no + 1
 		FROM year_closings`)
 	p2 := f.page(t)
 	if p2.Reopenings.Count != 1 || !slices.Equal(p2.Reopenings.ClosedAt, []string{"2026-01-02T11:30:00.000000Z"}) || p2.FactsSHA256 == p.FactsSHA256 {
@@ -561,8 +563,8 @@ func TestSignAudit(t *testing.T) {
 func TestSignFactsChanged(t *testing.T) {
 	f := newAuditFixture(t)
 	d := f.draft(t)
-	f.exec(t, `INSERT INTO year_closings (id, year, closed_at, chain_head, entry_count, counts_sha256, count_count, balances, checklist_sha256, retain_until)
-		SELECT '`+NewUUID()+`', year, '2026-01-02T11:30:00.000000Z', chain_head, entry_count, counts_sha256, count_count, balances, checklist_sha256, retain_until
+	f.exec(t, `INSERT INTO year_closings (id, year, closed_at, chain_head, entry_count, counts_sha256, count_count, balances, checklist_sha256, retain_until, closing_no)
+		SELECT '`+NewUUID()+`', year, '2026-01-02T11:30:00.000000Z', chain_head, entry_count, counts_sha256, count_count, balances, checklist_sha256, retain_until, closing_no + 1
 		FROM year_closings`)
 	if _, _, err := f.s.SignAuditDraft(context.Background(), d.ID, "Erika Muster", nil, "sub-pruefer"); !errors.Is(err, ErrFactsChanged) {
 		t.Fatal(err)
@@ -669,5 +671,26 @@ func TestAuditSubjects(t *testing.T) {
 	}
 	if by, err := f.s.AuditsBy(ctx, "sub-other"); err != nil || by {
 		t.Fatalf("%v %v", by, err)
+	}
+}
+
+// TestAuditWindow: the window ends at the latest closed_at of all
+// closings, also when a later closing has an earlier time (clock set
+// back); without a closing it has no end.
+func TestAuditWindow(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		closings []YearClosing
+		end      string
+	}{
+		{"none", nil, ""},
+		{"one", []YearClosing{{ClosedAt: "2026-01-05T10:00:00.000000Z"}}, "2026-01-05T10:00:00.000000Z"},
+		{"in order", []YearClosing{{ClosedAt: "2026-01-05T10:00:00.000000Z"}, {ClosedAt: "2026-01-09T10:00:00.000000Z"}}, "2026-01-09T10:00:00.000000Z"},
+		{"clock back", []YearClosing{{ClosedAt: "2026-01-05T10:00:00.000000Z"}, {ClosedAt: "2026-01-02T10:00:00.000000Z"}}, "2026-01-05T10:00:00.000000Z"},
+	} {
+		start, end := auditWindow(2025, tc.closings)
+		if start != formatTime(retention.YearStart(2025)) || end != tc.end {
+			t.Errorf("%s: %s %s", tc.name, start, end)
+		}
 	}
 }

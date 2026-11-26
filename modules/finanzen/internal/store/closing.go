@@ -165,12 +165,16 @@ type YearClosing struct {
 }
 
 // YearChecklist is GET /api/years/{year}/closing: the checklist with its
-// preview, its hash and the closings of the year so far, oldest first.
+// preview, its hash, the closings of the year so far and the requests to
+// reopen it, both oldest first, and why no request can be made now
+// (ReopenBlocked, a Blocked* key; nil when one can).
 type YearChecklist struct {
 	ClosingCheck
 	State           string        `json:"state"`
 	ChecklistSHA256 string        `json:"checklist_sha256"`
 	Closings        []YearClosing `json:"closings"`
+	Reopenings      []Reopening   `json:"reopenings"`
+	ReopenBlocked   *string       `json:"reopen_blocked"`
 }
 
 // BankStatement is the balance of a bank account on its statement of
@@ -188,12 +192,16 @@ type CloseInput struct {
 }
 
 // YearChecklist returns the checklist of year; a year that is no fiscal
-// year is ErrYearNotFound.
+// year is ErrYearNotFound. Due requests to reopen expire first, so the
+// answer never shows one as PENDING that the next request would expire.
 func (s *Store) YearChecklist(ctx context.Context, year int) (YearChecklist, error) {
 	var out YearChecklist
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		state, err := yearState(ctx, tx, year)
 		if err != nil {
+			return err
+		}
+		if _, err := s.expireDue(ctx, tx); err != nil {
 			return err
 		}
 		c, _, err := s.closingCheck(ctx, tx, year)
@@ -204,7 +212,16 @@ func (s *Store) YearChecklist(ctx context.Context, year int) (YearChecklist, err
 		if err != nil {
 			return err
 		}
-		out = YearChecklist{ClosingCheck: c, State: state, ChecklistSHA256: c.digest(), Closings: closings}
+		reopenings, err := yearReopenings(ctx, tx, year)
+		if err != nil {
+			return err
+		}
+		blocked, err := reopenBlocked(ctx, tx, year, reopenings)
+		if err != nil {
+			return err
+		}
+		out = YearChecklist{ClosingCheck: c, State: state, ChecklistSHA256: c.digest(), Closings: closings, Reopenings: reopenings,
+			ReopenBlocked: blocked}
 		return nil
 	})
 	if err != nil {
@@ -440,7 +457,8 @@ func sortedSet(ids []string) []string {
 // It closes the year, writes the row of year_closings, opens year + 1
 // when it is missing (YEAR_OPENED), carries the closing balance of every
 // account of the closing, 0 included, into the opening balances of
-// year + 1 as CARRIED (OPENING_SET/CARRIED each)
+// year + 1 as CARRIED (OPENING_SET/CARRIED each; a balance carried
+// already with that value, as after a reopening, stays as it is)
 // and writes YEAR_CLOSED/CLOSED. It checks no right and no confirmation:
 // the caller does (the API, later an approval of F4d).
 //
@@ -495,6 +513,9 @@ func (s *Store) CloseYear(ctx context.Context, year int, in CloseInput, sub stri
 			}
 		}
 		for _, cr := range c.Carry {
+			if cr.CurrentCents != nil && *cr.CurrentCents == cr.CarriedCents && cr.CurrentSource != nil && *cr.CurrentSource == OpeningCarried {
+				continue
+			}
 			_, err := tx.ExecContext(ctx, `INSERT INTO opening_balances (account_id, year, amount_cents, source, set_by_sub, set_at) VALUES (?, ?, ?, ?, ?, ?)
 				ON CONFLICT (account_id, year) DO UPDATE SET amount_cents = excluded.amount_cents, source = excluded.source,
 					set_by_sub = excluded.set_by_sub, set_at = excluded.set_at`,
@@ -514,7 +535,8 @@ func (s *Store) CloseYear(ctx context.Context, year int, in CloseInput, sub stri
 			return fmt.Errorf("store: close year: %w", err)
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO year_closings (id, year, closed_by_sub, closed_at, chain_head, entry_count, counts_sha256,
-				count_count, balances, checklist_sha256, retain_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				count_count, balances, checklist_sha256, retain_until, closing_no)
+				VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, (SELECT coalesce(max(closing_no), 0) + 1 FROM year_closings WHERE year = ?2))`,
 			out.ID, year, nullable(sub), out.ClosedAt, out.ChainHead, out.EntryCount, out.CountsSHA256, out.CountCount, string(balancesJSON),
 			digest, retention.RecordRetainUntil(year).Format(time.DateOnly))
 		if err != nil {
@@ -557,10 +579,11 @@ func matchBank(want []BankBalance, in []BankStatement) (map[string]int64, error)
 	return got, nil
 }
 
-// yearClosings returns the closings of year, oldest first.
+// yearClosings returns the closings of year in the order they were made
+// (closing_no), so the last one counts even if the clock went back.
 func yearClosings(ctx context.Context, q querier, year int) ([]YearClosing, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id, year, closed_at, chain_head, entry_count, counts_sha256, count_count, balances, checklist_sha256
-		FROM year_closings WHERE year = ? ORDER BY closed_at, id`, year)
+		FROM year_closings WHERE year = ? ORDER BY closing_no`, year)
 	if err != nil {
 		return nil, fmt.Errorf("store: year closings: %w", err)
 	}

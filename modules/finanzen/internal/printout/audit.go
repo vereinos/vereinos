@@ -151,6 +151,7 @@ func Audit(r store.AuditReport) ([]byte, error) {
 		{"Kassendifferenzen", fmt.Sprint(f.Differences.Count)},
 		{"Nachbuchungen", fmt.Sprint(f.Late.Count)},
 		{"Wiederabschlüsse", fmt.Sprint(f.Reopenings.Count)},
+		{"Wiederöffnungen", fmt.Sprint(len(f.Reopenings.Requests))},
 		{"Änderungen an Konten, Teilkassen, Anfangsbeständen und Einstellungen", fmt.Sprint(f.Changes.Count)},
 		{"Importierte Buchungen", fmt.Sprint(imported)},
 	}

@@ -157,10 +157,22 @@ type AuditLate struct {
 }
 
 // AuditReopenings are the closings after the first: Count of them and
-// when each was made. Requests to reopen come with F4a-ii.
+// when each was made; Requests are the confirmed requests to reopen the
+// year, oldest first (F4a-ii). Requests is left out of the JSON while
+// empty, so that facts_sha256 of a year never reopened stays what it was
+// before F4a-ii (open drafts keep their snapshot).
 type AuditReopenings struct {
-	Count    int      `json:"count"`
-	ClosedAt []string `json:"closed_at"`
+	Count    int              `json:"count"`
+	ClosedAt []string         `json:"closed_at"`
+	Requests []AuditReopening `json:"requests,omitempty"`
+}
+
+// AuditReopening is a confirmed request to reopen, with its reason,
+// without sub.
+type AuditReopening struct {
+	RequestedAt string `json:"requested_at"`
+	Reason      string `json:"reason"`
+	ConfirmedAt string `json:"confirmed_at"`
 }
 
 // AuditChange is a row of audit_log without sub.
@@ -368,11 +380,13 @@ func lastClosing(ctx context.Context, q querier, year int) (*YearClosing, error)
 // auditWindow is the part of audit_log the audit of year looks at: from
 // January 1st (Europe/Berlin) to before the last closing; end is "" (no
 // end) before the first closing. The closing's own rows come after its
-// closed_at and stay out.
-func auditWindow(year int, closing *YearClosing) (start, end string) {
+// closed_at and stay out. audit_log keeps wall-clock times, so the end is
+// the latest closed_at of all closings: with a clock set back before
+// closing again, the rows of the reopened year stay in.
+func auditWindow(year int, closings []YearClosing) (start, end string) {
 	start = formatTime(retention.YearStart(year))
-	if closing != nil {
-		end = closing.ClosedAt
+	for _, c := range closings {
+		end = max(end, c.ClosedAt)
 	}
 	return start, end
 }
@@ -398,6 +412,19 @@ func (s *Store) auditFacts(ctx context.Context, tx *sql.Tx, year int) (AuditFact
 			out.Reopenings.Count++
 			out.Reopenings.ClosedAt = append(out.Reopenings.ClosedAt, c.ClosedAt)
 		}
+	}
+
+	err = each(ctx, tx, `SELECT requested_at, reason, decided_at FROM year_reopenings WHERE year = ? AND state = ? ORDER BY requested_at, id`,
+		func(r *sql.Rows) error {
+			var v AuditReopening
+			if err := r.Scan(&v.RequestedAt, &v.Reason, &v.ConfirmedAt); err != nil {
+				return err
+			}
+			out.Reopenings.Requests = append(out.Reopenings.Requests, v)
+			return nil
+		}, year, ReopenConfirmed)
+	if err != nil {
+		return AuditFacts{}, err
 	}
 
 	out.Reversals.Items = []AuditReversal{}
@@ -453,7 +480,7 @@ func (s *Store) auditFacts(ctx context.Context, tx *sql.Tx, year int) (AuditFact
 		return AuditFacts{}, err
 	}
 
-	start, end := auditWindow(year, last)
+	start, end := auditWindow(year, closings)
 	out.Changes.Items = []AuditChange{}
 	err = each(ctx, tx, `SELECT at, action, object_id, detail FROM audit_log
 		WHERE at >= ? AND (? = '' OR at < ?) AND action IN (`+placeholders(len(changeActions))+`) ORDER BY at, id`,
@@ -537,11 +564,11 @@ func (s *Store) AuditorConflict(ctx context.Context, year int, sub string) (bool
 }
 
 func auditorConflict(ctx context.Context, q querier, year int, sub string) (bool, error) {
-	last, err := lastClosing(ctx, q, year)
+	closings, err := yearClosings(ctx, q, year)
 	if err != nil {
 		return false, err
 	}
-	start, end := auditWindow(year, last)
+	start, end := auditWindow(year, closings)
 	args := append([]any{year, sub, start, end, end, OpeningManual, AuditOpeningSet, DetailCarried}, anys(bookkeeperActions)...)
 	var conflict bool
 	err = q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM entries WHERE year = ?1 AND created_by_sub = ?2)
@@ -566,8 +593,8 @@ func numbered(from, n int) string {
 	return strings.Join(parts, ", ")
 }
 
-// Audited reports whether year has an audit note; F4a-ii refuses to
-// reopen it then.
+// Audited reports whether year has an audit note. Reopening checks the
+// same inside its own transaction (reopenBlock).
 func (s *Store) Audited(ctx context.Context, year int) (bool, error) {
 	var found bool
 	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM audits WHERE year = ?)`, year).Scan(&found); err != nil {
