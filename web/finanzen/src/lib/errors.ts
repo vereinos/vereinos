@@ -2,7 +2,7 @@ import { ApiError } from './api';
 
 /**
  * Codes the server answers on the routes the UI uses (booking, reversal,
- * drafts, the list, the restore, the setup; modules/finanzen/README.md),
+ * drafts, the list, the restore, the setup, the count; modules/finanzen/README.md),
  * each with a text of its own under error.code.<code>.
  */
 export const ERROR_CODES = [
@@ -40,6 +40,11 @@ export const ERROR_CODES = [
   'too_many_cost_centers',
   'unknown_role',
   'core_unavailable',
+  'not_cash',
+  'takings_negative',
+  'count_order',
+  'count_changed',
+  'day_counted',
 ] as const;
 
 /** Codes whose text depends on the form (context): error.code.<code>_<context> where there is one. */
@@ -69,7 +74,11 @@ export function errorKey(error: unknown, context?: string): string {
   return 'error.save';
 }
 
-/** What a text of errorKey fills in: the day of cash_negative. */
-export function errorValues(error: unknown, formatDay: (day: string) => string): Record<string, string> {
-  return error instanceof ApiError && error.day ? { day: formatDay(error.day) } : {};
+/** What a text of errorKey fills in: the day of cash_negative, the balance of count_changed. */
+export function errorValues(error: unknown, formatDay: (day: string) => string, formatMoney: (cents: number) => string): Record<string, string> {
+  if (!(error instanceof ApiError)) return {};
+  const values: Record<string, string> = {};
+  if (error.day) values.day = formatDay(error.day);
+  if (error.bookCents !== undefined) values.amount = formatMoney(error.bookCents);
+  return values;
 }

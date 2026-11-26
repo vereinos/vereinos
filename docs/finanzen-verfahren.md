@@ -195,3 +195,4 @@ Zu jedem Punkt nennt die Antwort die betroffenen Konten oder Kennungen (Zählung
 | 2026-11-26 | 2026.11.12 | F3a | Barkassen zählen mit Stückelung, Tageslosung der offenen Ladenkasse, Kassendifferenz mit Begründung, gezählte Tage gesperrt, Kassenbericht Tag und Zählprotokoll (Abschnitt 11) |
 | 2026-11-26 | 2026.11.13 | F3b | Teilkassen: Recht `finanzen.teilkasse`, Zuordnung Konto ↔ Rolle des Kerns, Buchen, Storno, Entwürfe und Zählen nur auf eigenen Konten, keine Jahresauswertungen |
 | 2026-11-26 | 2026.11.15 | F4a | Jahresabschluss mit Prüfliste, Vorschau, Bankbestätigung, Abschlussdatensatz und Sperre; Übernahme der Endbestände als `CARRIED`; Zählungen in der Kettenprüfung (Abschnitte 5 und 12) |
+| 2026-11-26 | 2026.11.16 | F3c-i | Oberfläche „Kasse zählen“: Stückelung mit laufender Summe, Tageslosung der offenen Ladenkasse, Kassendifferenz mit Begründung, Druck von Kassenbericht Tag und Zählprotokoll; keine Änderung an Daten oder Schnittstelle |

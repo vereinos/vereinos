@@ -236,6 +236,7 @@ func writeReceipt(w http.ResponseWriter, status int, page, footer []byte) {
 	h.Set("Content-Security-Policy", printout.CSP)
 	h.Set("Referrer-Policy", "no-referrer")
 	h.Set("Cache-Control", "no-store")
+	h.Set("Content-Length", strconv.Itoa(len(page)+len(footer)))
 	w.WriteHeader(status)
 	_, _ = w.Write(page)
 	_, _ = w.Write(footer)

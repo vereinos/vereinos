@@ -1,6 +1,6 @@
 # Spenden
 
-Mit dem Modul Spenden erfasst die Kasse Geldspenden an den Verein, damit es später Zuwendungsbestätigungen gibt: Vereinsdaten und Bescheid des Finanzamts, Spender, Zuwendungen mit den Pflichtfragen und den Import alter Bestände. Ansehen darf, wer das Recht **Spenden, Bescheide und Auswertungen ansehen** hat; Spender und Zuwendungen erfassen und importieren nur mit **Spender und Zuwendungen erfassen**, Vereinsdaten und Bescheide nur mit **Spenden einrichten**. Die volle Anschrift externer Spender sieht nur, wer **Zuwendungsbestätigungen ausstellen** darf. Bestätigungen ausstellen, drucken und widerrufen: [Zuwendungsbestätigungen](/hilfe/spenden-bestaetigungen). Die Spenden brauchen Netz.
+Mit dem Modul Spenden erfasst die Kasse Geldspenden an den Verein, damit es später Zuwendungsbestätigungen gibt: Vereinsdaten und Bescheid des Finanzamts, Spender, Zuwendungen mit den Pflichtfragen und den Import alter Bestände. Ansehen darf, wer das Recht **Spenden, Bescheide und Auswertungen ansehen** hat; Spender und Zuwendungen erfassen und importieren nur mit **Spender und Zuwendungen erfassen**, Vereinsdaten und Bescheide nur mit **Spenden einrichten**. Die volle Anschrift externer Spender sieht nur, wer **Zuwendungsbestätigungen ausstellen** darf. Bestätigungen ausstellen, drucken und widerrufen: [Zuwendungsbestätigungen](/hilfe/spenden-bestaetigungen). Die Spenden brauchen Netz. Was ein Mitglied selbst sieht: [Meine Spenden](/hilfe/spenden-bestaetigungen#meine-spenden).
 
 ## Einrichtung {#einrichtung}
 

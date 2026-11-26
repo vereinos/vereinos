@@ -819,5 +819,45 @@
     "COMPARISON": "Comparable prices",
     "APPRAISAL": "Appraisal",
     "OTHER": "Other"
+  },
+  "mine": {
+    "nav": "My donations",
+    "title": "My donations",
+    "intro": "Here you see what the club has recorded as your donations, and the donation receipts for them.",
+    "copyNote": "The copy is not a donation receipt. The tax office only accepts the signed original – you get it from your club's treasurer.",
+    "privacy": "Only you see your details here. Viewing a copy is recorded in the audit log for security.",
+    "empty": "No donations are recorded for you.",
+    "emptyNext": "Something missing? Ask your club's treasurer.",
+    "donations": "Your donations",
+    "receipts": "Your donation receipts",
+    "noDonations": "No donations recorded.",
+    "noReceipts": "No donation receipt issued yet.",
+    "offline": "A copy needs a connection to the club.",
+    "earmark": "Purpose: {{earmark}}",
+    "kind": {
+      "MONEY": "Money",
+      "IN_KIND": "Item",
+      "WAIVER": "Waiver of reimbursement"
+    },
+    "inKind": "Item: {{description}}",
+    "covered": {
+      "receipt": "Donation receipt no. {{number}}",
+      "proof": "Simplified proof: up to 300 €, your bank statement and the club's document are enough for the tax office.",
+      "none": "No donation receipt yet"
+    },
+    "receiptKind": {
+      "SINGLE_MONEY": "Single donation receipt",
+      "COLLECTIVE": "Collective donation receipt",
+      "SINGLE_IN_KIND": "Donation receipt for a gift in kind"
+    },
+    "state": {
+      "ISSUED": "valid",
+      "REVOKED": "invalid (withdrawn) – please ask the treasurer",
+      "REPLACED": "invalid, replaced by no. {{number}} – please use the new one"
+    },
+    "number": "No. {{number}}",
+    "issuedOn": "issued on {{day}}",
+    "copy": "View copy",
+    "copyLabel": "View copy: no. {{number}}"
   }
 }

@@ -4,6 +4,9 @@ import type {
   AccountList,
   AccountPatch,
   Category,
+  Count,
+  CountInput,
+  CountPreview,
   CategoryInput,
   CategoryPatch,
   CostCenter,
@@ -29,8 +32,8 @@ import { signIn } from './session';
 
 /**
  * A failed call: the HTTP status, 0 without an answer (no network), the
- * code of {"error":"<code>"} and, for cash_negative, the first day the
- * cash would be below zero. The UI picks its own text by status and code,
+ * code of {"error":"<code>"}, for cash_negative the first day the cash
+ * would be below zero and for count_changed the current balance. The UI picks its own text by status and code,
  * never the server's.
  */
 export class ApiError extends Error {
@@ -38,6 +41,7 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code?: string,
     readonly day?: string,
+    readonly bookCents?: number,
   ) {
     super(`HTTP ${status}${code ? ` ${code}` : ''}`);
   }
@@ -48,7 +52,8 @@ async function failure(resp: Response): Promise<ApiError> {
   try {
     const body = (await resp.json()) as Record<string, unknown>;
     const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
-    return new ApiError(resp.status, str(body.error), str(body.day));
+    const cents = typeof body.book_cents === 'number' && Number.isSafeInteger(body.book_cents) ? body.book_cents : undefined;
+    return new ApiError(resp.status, str(body.error), str(body.day), cents);
   } catch {
     return new ApiError(resp.status);
   }
@@ -155,6 +160,13 @@ export const api = {
   /** The overview as working state to print, HTML. */
   overviewPage: (year: number) => getBlob(`/api/years/${year}/overview.html`, 'text/html'),
   overviewCSV: (year: number) => getBlob(`/api/years/${year}/overview.csv`, 'text/csv'),
+  /** The balance of a cash box at the end of day, to count against. */
+  countPreview: (aid: string, day: string) => request<CountPreview>('GET', `/api/accounts/${id(aid)}/count?day=${encodeURIComponent(day)}`),
+  saveCount: (aid: string, body: CountInput) => request<Count>('POST', `/api/accounts/${id(aid)}/counts`, body),
+  /** The counts of an account in a year, newest first. */
+  counts: async (aid: string, year: number) => (await request<{ counts: Count[] | null }>('GET', `/api/accounts/${id(aid)}/counts?year=${year}`)).counts ?? [],
+  /** The daily report (open till) or the count record (ledger) to print, HTML. */
+  countReport: (aid: string, cid: string) => getBlob(`/api/accounts/${id(aid)}/counts/${id(cid)}/report`, 'text/html'),
   /** The departments of the core, only ID and name; 503 core_unavailable without the core. */
   departments: async () => (await request<{ departments: Department[] }>('GET', '/api/departments')).departments,
 };

@@ -61,7 +61,15 @@ const (
 	Preview
 	// Duplicate: a second copy of an issued receipt or proof.
 	Duplicate
+	// MemberCopy: the copy a member opens of their own receipt ("Meine
+	// Spenden"); it says that it is no receipt (Prüfpunkt R8: only the
+	// signed original is one).
+	MemberCopy
 )
+
+// memberCopyNote is the start of the footer of a MemberCopy: the only
+// place of its wording.
+const memberCopyNote = "Abschrift für deine Unterlagen – keine Zuwendungsbestätigung"
 
 // prefixLen is how much of html_sha256 the footer shows.
 const prefixLen = 12
@@ -84,6 +92,8 @@ func FooterLine(number, sha256 string, kind FooterKind) []byte {
 		parts = append(parts, "Vorschau – keine Zuwendungsbestätigung")
 	case Duplicate:
 		parts = append(parts, "Zweitschrift")
+	case MemberCopy:
+		parts = append(parts, memberCopyNote)
 	}
 	if kind != Preview {
 		if number != "" {

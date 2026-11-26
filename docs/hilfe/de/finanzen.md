@@ -13,7 +13,7 @@ Jede Buchung zeigt Belegnummer, Tag, Art (Einnahme, Ausgabe, Umbuchung hinaus od
 - **Storno von …**: die Gegenbuchung zu der genannten Belegnummer.
 - **von Hand** oder **Import**: woher die Buchung kommt.
 
-Am Handy stehen die Buchungen als Karten, am großen Bildschirm als Tabelle. Mit **Weitere laden** kommen ältere Seiten dazu. Gibt es noch kein Geschäftsjahr oder kein aktives Konto, steht dort „Die Kasse ist noch nicht eingerichtet“ – wer die Kasse einrichten darf, kommt von dort mit **Kasse einrichten** weiter (siehe [Vereinskasse einrichten](/hilfe/finanzen-einrichten)).
+Bei einer Barkasse steht der Knopf **Kasse zählen**: Kassenbuch öffnen, Barkasse wählen, Kasse zählen (siehe [Kasse zählen](/hilfe/finanzen-zaehlen)). Am Handy stehen die Buchungen als Karten, am großen Bildschirm als Tabelle. Mit **Weitere laden** kommen ältere Seiten dazu. Gibt es noch kein Geschäftsjahr oder kein aktives Konto, steht dort „Die Kasse ist noch nicht eingerichtet“ – wer die Kasse einrichten darf, kommt von dort mit **Kasse einrichten** weiter (siehe [Vereinskasse einrichten](/hilfe/finanzen-einrichten)).
 
 ## Einrichten {#einrichten}
 

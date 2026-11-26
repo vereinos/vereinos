@@ -13,7 +13,7 @@ Each entry shows its document number, day, kind (income, expense, transfer out o
 - **Reversal of …**: the counter-entry to the document number named.
 - **by hand** or **Import**: where the entry comes from.
 
-On a phone the entries are cards, on a large screen a table. **Load more** adds older pages. Without a fiscal year or an active account it says “The treasury is not set up yet” – whoever may set up the treasury goes on from there with **Set up the treasury** (see [Setting up the treasury](/hilfe/finanzen-einrichten)).
+A cash box has the button **Count the cash**: open the cash book, choose the cash box, count the cash (see [Counting the cash](/hilfe/finanzen-zaehlen)). On a phone the entries are cards, on a large screen a table. **Load more** adds older pages. Without a fiscal year or an active account it says “The treasury is not set up yet” – whoever may set up the treasury goes on from there with **Set up the treasury** (see [Setting up the treasury](/hilfe/finanzen-einrichten)).
 
 ## Set up {#einrichten}
 

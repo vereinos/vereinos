@@ -16,7 +16,7 @@ A fiscal year is a calendar year; entries go only into open years. For the first
 
 ## Accounts {#konten}
 
-An account is a **current account** or a **cash box**. The **code** (e.g. `K1`) comes before every document number and, like the kind, cannot be changed later. For a cash box you choose how it is kept: **single records** (every income on its own, the usual case) or **open till** (with many small cash sales the takings of a day follow from the count in the evening). For a current account the last four digits of the IBAN are enough to recognise it. The **area** is only a suggestion for booking. A deactivated account is no longer offered when booking; its entries stay.
+An account is a **current account** or a **cash box**. The **code** (e.g. `K1`) comes before every document number and, like the kind, cannot be changed later. For a cash box you choose how it is kept: **single records** (every income on its own, the usual case) or **open till** (with many small cash sales the takings of a day follow from the count in the evening). A **bar** is a cash box with an open till; how it is counted is under [Counting the cash](/hilfe/finanzen-zaehlen#tageslosung). For a current account the last four digits of the IBAN are enough to recognise it. The **area** is only a suggestion for booking. A deactivated account is no longer offered when booking; its entries stay.
 
 ## Opening balance {#anfangsbestand}
 
