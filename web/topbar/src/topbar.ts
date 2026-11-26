@@ -111,6 +111,8 @@ export class VosTopbar extends HTMLElement {
   private media: MediaQueryList | undefined;
   /** The account language last announced, so a page that does not follow is not asked again at every load. */
   private announced: string | undefined;
+  /** Whether the page was checked for the <vos-nav group> of its menu group. */
+  private groupMenuChecked = false;
 
   constructor() {
     super();
@@ -207,6 +209,22 @@ export class VosTopbar extends HTMLElement {
     if (state === 'ready') {
       this.announceLanguage(data?.language);
       this.dispatchEvent(new CustomEvent(GROUPS_EVENT, { bubbles: true, composed: true, detail: { groups: this.groups } }));
+      this.checkGroupMenu();
+    }
+  }
+
+  /**
+   * A hint for developers: a module of a menu group without
+   * <vos-nav group> on its page is reachable only through the menus of
+   * the others (sdk/nav.md). Once per element, only IDs.
+   */
+  private checkGroupMenu() {
+    const current = this.current();
+    const group = current ? this.groups.find((g) => g.pages.some((p) => p.module === current)) : undefined;
+    if (!group || this.groupMenuChecked) return;
+    this.groupMenuChecked = true;
+    if (!document.querySelector(`vos-nav[group="${group.id}"]`)) {
+      console.warn(`vos-topbar: module "${current}" has pages in the menu group "${group.id}", but this page has no <vos-nav group="${group.id}"> (sdk/nav.md)`);
     }
   }
 
@@ -432,8 +450,10 @@ export class VosTopbar extends HTMLElement {
     // Right after the club: only for accounts with an administration right.
     const adminUrl = guest ? undefined : safeUrl(this.data?.admin?.url);
     if (adminUrl) tiles.append(el('li', {}, this.tile(adminUrl, translate(lang, 'admin'), adminArea, 'tile:admin')));
-    // A menu group is one tile in place of its modules, sorted by its name.
-    const groups = this.data?.groups ?? [];
+    // A menu group is one tile in place of its modules, sorted by its name;
+    // with pages of only one module the account sees, that module keeps
+    // its own tile.
+    const groups = (this.data?.groups ?? []).filter((g) => new Set(g.pages.map((p) => p.module)).size > 1);
     const grouped = new Set(groups.flatMap((g) => g.pages.map((p) => p.module)));
     const entries: { name: string; url: string; current: boolean; focus: string }[] = [];
     for (const m of this.data?.modules ?? []) {

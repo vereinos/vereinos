@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import './nav-index';
 import { MESSAGES } from './i18n';
-import { groupEntries, INSET_BOTTOM, INSET_LEFT, NAVIGATE_EVENT, type VosNav } from './nav';
+import { currentPage, groupEntries, groupName, INSET_BOTTOM, INSET_LEFT, NAVIGATE_EVENT, type VosNav } from './nav';
 import { NAV_ICONS } from './nav-icons';
 import { NAV_STYLES } from './nav-styles';
 import { TARGET_SIZE } from './sizes';
@@ -578,6 +578,64 @@ describe('menu group', () => {
     for (const bad of [undefined, null, 'x', {}, [null], [{ id: 'finanzen', pages: 'x' }]]) {
       expect(groupEntries(bad, 'finanzen', 'de', https)).toEqual([]);
     }
+  });
+
+  it('marks the group page of the address itself when no child is current', async () => {
+    const path = window.location.pathname;
+    try {
+      window.history.replaceState(null, '', '/kasse/jahr/2026');
+      const nav = mount([{ href: '/einstellungen', text: 'Einstellungen' }], { group: 'finanzen' });
+      announce(GROUPS);
+      await settle();
+      expect(items(nav).map((a) => a.getAttribute('aria-current'))).toEqual(['page', null, null]);
+      // A current child of the module wins, even off the group pages.
+      const own = mount([{ href: '/einstellungen', text: 'Einstellungen', current: true }], { group: 'finanzen' });
+      announce(GROUPS);
+      await settle();
+      expect(items(own).map((a) => a.getAttribute('aria-current'))).toEqual([null, null, 'page']);
+    } finally {
+      window.history.replaceState(null, '', path);
+    }
+  });
+
+  it('finds the group page of an address: same origin, longest path, whole segments', () => {
+    const page = (href: string) => ({ href, label: href, icon: undefined, current: false });
+    const pages = [page('https://a.example/'), page('https://a.example/jahr'), page('https://b.example/jahr/x'), page('https://a.example/jahr/')];
+    const at = (origin: string, pathname: string) => currentPage(pages, { origin, pathname });
+    expect(at('https://a.example', '/')).toBe(0);
+    expect(at('https://a.example', '/jahrbuch')).toBe(0);
+    expect(at('https://a.example', '/jahr')).toBe(1);
+    expect(at('https://a.example', '/jahr/2026')).toBe(3);
+    expect(at('https://b.example', '/jahr/x/y')).toBe(2);
+    expect(at('https://b.example', '/jahr')).toBe(-1);
+    expect(at('https://c.example', '/')).toBe(-1);
+  });
+
+  it('names the menu after the group and shows the name in the rail only', async () => {
+    const nav = mount(OWN, { group: 'finanzen', label: 'Kasse' });
+    await settle();
+    expect($(nav, 'nav')!.getAttribute('aria-label')).toBe('Kasse');
+    expect($(nav, '.group-title')).toBeNull();
+    announce(GROUPS);
+    await settle();
+    expect($(nav, 'nav')!.getAttribute('aria-label')).toBe('Finanzen');
+    const title = $(nav, '.nav > .group-title')!;
+    expect(title.textContent).toBe('Finanzen');
+    expect(title.getAttribute('aria-hidden')).toBe('true');
+    expect(title.nextElementSibling?.classList.contains('items')).toBe(true);
+    nav.setAttribute('lang', 'en');
+    await settle();
+    expect($(nav, '.group-title')!.textContent).toBe('Finances');
+    // The bar at 360 px keeps all its room for the entries.
+    setWidth(360);
+    nav.remove();
+    document.body.append(nav);
+    await settle();
+    expect($(nav, 'nav')!.dataset.layout).toBe('bar');
+    expect($(nav, '.group-title')).toBeNull();
+    expect($(nav, 'nav')!.getAttribute('aria-label')).toBe('Finances');
+    expect(groupName(GROUPS, 'verein', 'de')).toBe('');
+    expect(groupName([{ id: 'finanzen', name: { de: '  ' } }], 'finanzen', 'de')).toBe('');
   });
 
   it('builds the links of the group without markup', async () => {

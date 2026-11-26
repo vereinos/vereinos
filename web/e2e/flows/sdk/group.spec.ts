@@ -14,8 +14,11 @@ const anchor = env.selftestURL.replace('//selftest-', '//finanzen-');
 test('Menügruppe', async ({ page, vos }, info) => {
   const phone = !!info.project.use.isMobile;
   await page.goto(`${host}/group/`);
-  const nav = page.getByRole('navigation', { name: t('navLabel') });
+  // The menu of a group is named after it; the rail shows the name, the
+  // bar keeps its room for the entries.
+  const nav = page.getByRole('navigation', { name: 'Finanzen', exact: true });
   await expect(nav).toBeVisible();
+  await expect(nav.getByText('Finanzen', { exact: true })).toHaveCount(phone ? 0 : 1);
   const links = nav.getByRole('link');
   // The pages of the group first, the anchor first, then the own links.
   await expect(links).toHaveText(['Kassenbuch', 'Kassenbericht', 'Gruppentest', 'Notizen']);
@@ -59,4 +62,14 @@ test('Menügruppe', async ({ page, vos }, info) => {
   await expect(nav.getByRole('link', { name: 'Notizen' })).toHaveAttribute('aria-current', 'page');
   await expect(nav.getByRole('link', { name: 'Gruppentest' })).not.toHaveAttribute('aria-current', 'page');
   await vos.check('Eigene Seite');
+
+  // A page of the group on another host: no own link marks it, the menu
+  // finds it by its address.
+  await nav.getByRole('link', { name: 'Kassenbericht' }).click();
+  await expect(page).toHaveURL(`${anchor}/group/bericht`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Kassenbericht' })).toBeVisible();
+  await expect(links).toHaveText(['Kassenbuch', 'Kassenbericht', 'Gruppentest', 'Notizen']);
+  await expect(nav.getByRole('link', { name: 'Kassenbericht' })).toHaveAttribute('aria-current', 'page');
+  await expect(nav.locator('[aria-current]')).toHaveCount(1);
+  await vos.check('Gruppenseite ohne eigenen Link');
 });

@@ -226,6 +226,7 @@ func New(cfg Config) (*TestCore, error) {
 			for _, f := range fixtures {
 				// The module under test is the fixture's namesake (finanzen):
 				// it keeps its host and takes over the pages of the fixture.
+				// bar[0] is the module under test, set up first above.
 				if f.ID == m.ID {
 					bar[0].Group = f.Provides.Group
 					continue

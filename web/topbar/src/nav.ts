@@ -126,6 +126,38 @@ export function mergeEntries(group: NavEntry[], own: NavEntry[]): NavEntry[] {
   return [...pages, ...rest];
 }
 
+/** The name of the group id in groups, labelled in lang; empty when the group is missing. */
+export function groupName(groups: unknown, id: string, lang: Language): string {
+  const group = Array.isArray(groups) ? groups.find((g) => isRecord(g) && g.id === id) : undefined;
+  if (!isRecord(group) || !isRecord(group.name)) return '';
+  const texts = group.name;
+  const raw = [texts[lang], texts.en, texts.de].find((t) => typeof t === 'string' && t.trim() !== '');
+  return typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+}
+
+/** Whether path lies at or below base, segment by segment ("/a" covers "/a/b", not "/ab"). */
+function covers(base: string, path: string): boolean {
+  if (base === path) return true;
+  return path.startsWith(base.endsWith('/') ? base : `${base}/`);
+}
+
+/**
+ * The index of the group page the window is on: same origin, the longest
+ * path that covers the window's path; -1 if none does.
+ */
+export function currentPage(pages: NavEntry[], loc: Pick<Location, 'origin' | 'pathname'> = window.location): number {
+  let best = -1;
+  let length = -1;
+  pages.forEach((p, i) => {
+    const u = new URL(p.href);
+    if (u.origin === loc.origin && covers(u.pathname, loc.pathname) && u.pathname.length > length) {
+      best = i;
+      length = u.pathname.length;
+    }
+  });
+  return best;
+}
+
 /** Whether the click is one the page may take over: left button, no modifier key. */
 function plainClick(e: MouseEvent): boolean {
   return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !e.defaultPrevented;
@@ -181,8 +213,10 @@ export class VosNav extends HTMLElement {
 
   connectedCallback() {
     // The bar may have loaded before this element was defined: its
-    // property groups holds what the event carried.
-    this.groups = (document.querySelector('vos-topbar') as { groups?: unknown } | null)?.groups;
+    // property groups holds what the event carried. Without it, keep what
+    // an earlier event brought.
+    const bar = document.querySelector('vos-topbar') as { groups?: unknown } | null;
+    if (bar && bar.groups !== undefined) this.groups = bar.groups;
     document.addEventListener(GROUPS_EVENT, this.onGroups);
     if (typeof MutationObserver === 'function') {
       // Attributes count only on the entries themselves; text and children
@@ -264,7 +298,15 @@ export class VosNav extends HTMLElement {
     const lang = languageOf(this);
     const group = this.getAttribute('group');
     const own = readEntries(this);
-    const entries = group ? mergeEntries(groupEntries(this.groups, group, lang), own) : own;
+    const pages = group ? groupEntries(this.groups, group, lang) : [];
+    const entries = pages.length > 0 ? mergeEntries(pages, own) : own;
+    // Without a current entry from the module, the group page of this
+    // address is current: a module of the group need not mark it itself.
+    if (pages.length > 0 && !entries.some((e) => e.current)) {
+      const i = currentPage(entries.slice(0, pages.length));
+      if (i >= 0) entries[i] = { ...entries[i]!, current: true };
+    }
+    const title = pages.length > 0 && group ? groupName(this.groups, group, lang) : '';
     const wide = this.wide();
     this.setInsets(entries.length > 0, wide);
     const focused = (this.root.activeElement as HTMLElement | null)?.dataset.focus;
@@ -284,8 +326,12 @@ export class VosNav extends HTMLElement {
     const items = el('ul', { class: 'items', role: 'list' });
     shown.forEach((e, i) => items.append(el('li', {}, this.link(e, 'item', `item:${i}`))));
     if (overflow) items.append(el('li', {}, this.moreButton(lang, rest.some((e) => e.current))));
-    const label = this.getAttribute('label')?.trim() || translate(lang, 'navLabel');
-    const nav = el('nav', { class: 'nav', 'aria-label': label, 'data-layout': wide ? 'rail' : 'bar', part: 'nav' }, items);
+    // The menu of a group is named after it; the rail shows the name above
+    // the entries, the bar has no room for it.
+    const label = title || this.getAttribute('label')?.trim() || translate(lang, 'navLabel');
+    const nav = el('nav', { class: 'nav', 'aria-label': label, 'data-layout': wide ? 'rail' : 'bar', part: 'nav' });
+    if (title && wide) nav.append(el('div', { class: 'group-title', 'aria-hidden': 'true' }, title));
+    nav.append(items);
 
     const parts: Node[] = [nav];
     if (overflow) parts.push(...this.morePanel(lang, rest, wide));

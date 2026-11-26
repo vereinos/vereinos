@@ -27,7 +27,7 @@ Attribute am Element, alle freiwillig:
 
 | Attribut | Wirkung |
 | --- | --- |
-| `label` | Zugänglicher Name des `<nav>`, etwa der Name der App. Ohne Attribut „Navigation der App“ (en: „App navigation“). |
+| `label` | Zugänglicher Name des `<nav>`, etwa der Name der App. Ohne Attribut „Navigation der App“ (en: „App navigation“). Zeigt das Menü eine Menügruppe, heißt es wie die Gruppe (etwa „Finanzen“). |
 | `lang` | Sprache der eigenen Texte (`de`, `en`). Ohne Attribut gilt `<html lang>`, sonst Deutsch. Die Beschriftungen der Links liefert das Modul in seiner Sprache. |
 | `group` | ID einer Menügruppe des Kerns, bisher nur `finanzen`. Das Menü zeigt dann die Seiten aller Module der Gruppe, die das Konto sieht, vor den eigenen Kindern (siehe [Menügruppe](#menügruppe)). |
 
@@ -47,7 +47,25 @@ Module mit eigenen Subdomains, die fachlich zusammengehören (Finanzen, Beiträg
 - Das Menü fragt nichts selbst ab. Es hört am `document` auf das Ereignis `vos-topbar-groups` der [Leiste](topbar.md) und liest beim Verbinden `document.querySelector('vos-topbar')?.groups`, falls die Leiste schon geladen hat. Ohne Leiste, vor ihrem ersten Laden, ohne Attribut `group` oder bei einer Gruppe, die nicht in den Daten steht, verhält es sich wie bisher.
 - Die Seiten der Gruppe stehen vor den eigenen Kindern, in der Reihenfolge des Kerns (Anker-Modul zuerst), mit Beschriftung in der Sprache des Menüs (`de`, sonst `en`). Sie zählen wie Kinder zu den höchstens 5 Zielen; darüber hinaus kommt „Mehr“.
 - Ein eigenes Kind mit derselben absoluten Adresse wie eine Gruppenseite fällt weg. Trägt es `aria-current="page"`, ist danach die Gruppenseite aktiv. So meldet ein Modul seine eigene Startseite einfach weiter als Kind und markiert sie wie gewohnt.
-- **Fremde Hosts:** Gruppenseiten dürfen auf anderen Modul-Hosts liegen, aber nur mit `https:` (`http:` nur, wenn die Seite selbst `http:` ist, etwa beim Testkern). Für eigene Kinder gilt weiter nur dieselbe Origin. Ein Klick auf eine Gruppenseite eines anderen Hosts löst kein `vos-nav-navigate` aus; der Browser folgt dem Link.
+- **Aktive Gruppenseite:** Markiert kein Kind des Moduls einen Eintrag mit `aria-current`, sucht das Menü selbst die Gruppenseite der aktuellen Adresse: dieselbe Origin wie die Seite und der längste Pfad, unter dem die Seite liegt, segmentweise (`/jahr` gilt für `/jahr` und `/jahr/2026`, nicht für `/jahrbuch`; `/` gilt für den ganzen Host). Ein Kind mit `aria-current` geht immer vor, auch wenn es keine Gruppenseite ist.
+- **Name der Gruppe:** Das `<nav>` heißt dann wie die Gruppe (Name vom Kern, de/en, etwa „Finanzen“/„Finances“). Ab 600 px steht der Name klein über den Einträgen der Rail; die Bar unter 600 px zeigt ihn nicht, damit alle Einträge ihren Platz behalten.
+- **Fremde Hosts:** Gruppenseiten dürfen auf anderen Modul-Hosts liegen, aber nur mit `https:` (`http:` nur, wenn die Seite selbst `http:` ist, etwa beim Testkern). Für eigene Kinder gilt weiter nur dieselbe Origin. Ein Klick auf eine Gruppenseite eines anderen Hosts löst kein `vos-nav-navigate` aus; der Browser folgt dem Link und lädt die Seite des anderen Moduls neu. Die Einträge sehen gleich aus, ein eigenes Zeichen dafür gibt es bewusst nicht.
+- Bis die Leiste geladen hat, zeigt das Menü nur die eigenen Kinder; danach kommen die Gruppenseiten davor. Der Abstand der Seite (Layout-Regel) steht schon mit dem ersten eigenen Kind, die Seite selbst springt also nicht, nur die Einträge im Menü ordnen sich einmal neu.
+
+### Pflicht für Module einer Gruppe
+
+Das Raster der Leiste zeigt für eine Gruppe nur eine Kachel und die Module darin nicht mehr einzeln. Ein Modul, das `provides.group` meldet, ist für Mitglieder also nur über die Gruppenkachel und das Gruppenmenü erreichbar. Deshalb gilt:
+
+- **Wer `provides.group` meldet, muss auf jeder Seite `<vos-nav group="…">` mit derselben Gruppen-ID einbauen.** Sonst gibt es von dieser Seite aus keinen Weg zu den anderen Modulen der Gruppe. Fehlt das Menü, schreibt die Leiste nach dem Laden einen Hinweis in die Entwicklerkonsole (`console.warn`, nur Modul- und Gruppen-ID). `vos module validate` kann das nicht prüfen, weil es die Oberfläche nicht sieht.
+- Pro Modul **1 bis 3 Seiten** anmelden (erlaubt sind 6). Mehrere Module mit vielen Seiten ergeben schnell mehr als 5 Ziele, und der Rest landet unter „Mehr“.
+
+Checkliste für die Module der Gruppe „Finanzen“ (F9 Finanzen, B9 Beiträge, S7 Spenden, EA7 Ehrenamt):
+
+- [ ] `provides.group` mit `"id": "finanzen"` und 1–3 Seiten im Manifest, `vos module validate` grün.
+- [ ] Jede Seite des Moduls hat `<vos-nav group="finanzen">` und die Leiste mit `current="<modul-id>"`.
+- [ ] Die eigene Startseite steht weiter als Kind im Menü (gleiche Adresse wie die Gruppenseite, sie fällt dann weg und gibt `aria-current` weiter); Seiten, die nur das Modul kennt (etwa Einstellungen), als weitere Kinder.
+- [ ] In der Entwicklerkonsole kein Hinweis `vos-topbar: … menu group …`.
+- [ ] Browserprüfung: Menü mit den Seiten der Gruppe, 360 px und Desktop.
 
 ## Darstellung
 

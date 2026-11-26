@@ -375,6 +375,37 @@ describe('menu groups', () => {
     expect(seen).toHaveLength(2);
   });
 
+  it('keeps the own tile of a module that is the only one of its group the account sees', async () => {
+    const group = GROUPED.groups[0]!;
+    const alone = { ...GROUPED, groups: [{ ...group, url: BEITRAEGE, pages: group.pages.filter((p) => p.module === 'beitraege') }] };
+    stubFetch(() => json(alone));
+    const bar = await mount({ core: CORE, current: 'beitraege' });
+    $(bar, '.grid-btn')!.click();
+    expect(names(bar)).toEqual(['Verein', 'Beiträge', 'Finanzen', 'Imkerei', 'Kasse']);
+    const marked = $$(bar, '.tile').filter((t) => t.hasAttribute('aria-current'));
+    expect(marked.map((t) => t.getAttribute('href'))).toEqual([BEITRAEGE]);
+    // The menu of the module still gets the group.
+    expect(bar.groups).toEqual(alone.groups);
+  });
+
+  it('warns developers once when a module of a group has no <vos-nav group>', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    stubFetch(() => json(GROUPED));
+    const bar = await mount({ core: CORE, current: 'beitraege' });
+    await bar.load();
+    expect(warn).toHaveBeenCalledTimes(1);
+    const text = String(warn.mock.calls[0]![0]);
+    expect(text).toContain('<vos-nav group="finanzen">');
+    expect(text).not.toContain(DATA.account.displayName);
+    warn.mockClear();
+    const nav = document.createElement('vos-nav');
+    nav.setAttribute('group', 'finanzen');
+    document.body.append(nav);
+    await mount({ core: CORE, current: 'beitraege' });
+    await mount({ core: CORE, current: 'imkerei' });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('fires the event with no groups too, but not without a session', async () => {
     const seen = collect();
     let answer = () => json(DATA);
