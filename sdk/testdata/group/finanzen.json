@@ -1,0 +1,16 @@
+{
+  "id": "finanzen",
+  "version": "2026.11.0",
+  "name": {"de": "Finanzen", "en": "Finances"},
+  "image": "codeberg.org/oerm/vereinos-finanzen",
+  "ingress": {"port": 8080, "path": "/group/"},
+  "permissions": [],
+  "provides": {
+    "rights": [],
+    "group": {"id": "finanzen", "pages": [
+      {"path": "/group/bericht", "label": {"de": "Kassenbericht", "en": "Cash report"}, "icon": "description", "order": 20},
+      {"path": "/group/", "label": {"de": "Kassenbuch", "en": "Cash book"}, "icon": "list", "order": 10}
+    ]}
+  },
+  "resources": {"memory_mb": 64, "cpu": 0.5}
+}

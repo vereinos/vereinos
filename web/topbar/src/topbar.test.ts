@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import './index';
 import { MESSAGES } from './i18n';
 import { BAR_HEIGHT, STYLES, TARGET_SIZE } from './styles';
-import { LANGUAGE_EVENT, PROFILE_EVENT, REFRESH_MS, type VosTopbar } from './topbar';
+import { GROUPS_EVENT, LANGUAGE_EVENT, PROFILE_EVENT, REFRESH_MS, type VosTopbar } from './topbar';
 
 const CORE = 'https://verein.example';
 
@@ -296,6 +296,127 @@ describe('app grid', () => {
     }
     // More specific than :host, so it wins although both are !important.
     expect(STYLES).toContain(':host([hidden]) { display: none !important; }');
+  });
+});
+
+describe('menu groups', () => {
+  const FINANZEN = 'https://finanzen-abcdefgh.verein.example/';
+  const BEITRAEGE = 'https://beitraege-abcdefgh.verein.example/';
+  const GROUPED = {
+    ...DATA,
+    modules: [
+      ...DATA.modules,
+      { id: 'finanzen', name: { de: 'Finanzen', en: 'Finances' }, url: FINANZEN },
+      { id: 'beitraege', name: { de: 'Beiträge', en: 'Fees' }, url: BEITRAEGE },
+    ],
+    groups: [
+      {
+        id: 'finanzen',
+        name: { de: 'Finanzen', en: 'Finances' },
+        url: FINANZEN,
+        pages: [
+          { module: 'finanzen', label: { de: 'Kassenbuch', en: 'Cash book' }, icon: 'list', url: FINANZEN },
+          { module: 'beitraege', label: { de: 'Beiträge', en: 'Fees' }, url: BEITRAEGE },
+        ],
+      },
+    ],
+  };
+  const names = (bar: VosTopbar) => $$(bar, '.tile').map((t) => t.querySelector('.tile-name')?.textContent);
+
+  function collect(): CustomEvent[] {
+    const seen: CustomEvent[] = [];
+    const listener = (e: Event) => seen.push(e as CustomEvent);
+    document.addEventListener(GROUPS_EVENT, listener);
+    onTestFinished(() => document.removeEventListener(GROUPS_EVENT, listener));
+    return seen;
+  }
+
+  it('shows the group as one tile in place of its modules, sorted by its name', async () => {
+    stubFetch(() => json(GROUPED));
+    const bar = await mount({ core: CORE, current: 'imkerei' });
+    $(bar, '.grid-btn')!.click();
+    expect(names(bar)).toEqual(['Verein', 'Finanzen', 'Imkerei', 'Kasse']);
+    const tile = $$(bar, '.tile')[1]!;
+    expect(tile.getAttribute('href')).toBe(FINANZEN);
+    expect(tile.querySelector('.tile-icon')?.textContent).toBe('F');
+    expect(tile.hasAttribute('aria-current')).toBe(false);
+    expect(bar.shadowRoot!.querySelector(`a[href="${BEITRAEGE}"]`)).toBeNull();
+  });
+
+  it('names the group in the language of the bar', async () => {
+    stubFetch(() => json(GROUPED));
+    const bar = await mount({ core: CORE, current: 'imkerei', lang: 'en' });
+    $(bar, '.grid-btn')!.click();
+    expect(names(bar)).toEqual(['Club', 'Beekeeping', 'Cash desk', 'Finances']);
+  });
+
+  it('marks the group tile when the current module belongs to it', async () => {
+    stubFetch(() => json(GROUPED));
+    const bar = await mount({ core: CORE, current: 'beitraege' });
+    $(bar, '.grid-btn')!.click();
+    const marked = $$(bar, '.tile').filter((t) => t.hasAttribute('aria-current'));
+    expect(marked.map((t) => t.querySelector('.tile-name')?.textContent)).toEqual(['Finanzen']);
+    expect(marked[0]!.getAttribute('aria-current')).toBe('page');
+    // The app name stays that of the module.
+    expect($(bar, '.app-name')?.textContent).toBe('Beiträge');
+  });
+
+  it('fires vos-topbar-groups once per load and keeps the groups in a property', async () => {
+    stubFetch(() => json(GROUPED));
+    const seen = collect();
+    const bar = await mount();
+    expect(seen).toHaveLength(1);
+    const e = seen[0]!;
+    expect(e.bubbles && e.composed).toBe(true);
+    expect(e.cancelable).toBe(false);
+    expect(e.detail.groups).toEqual(GROUPED.groups);
+    expect(bar.groups).toEqual(GROUPED.groups);
+    await bar.load();
+    expect(seen).toHaveLength(2);
+  });
+
+  it('keeps the own tile of a module that is the only one of its group the account sees', async () => {
+    const group = GROUPED.groups[0]!;
+    const alone = { ...GROUPED, groups: [{ ...group, url: BEITRAEGE, pages: group.pages.filter((p) => p.module === 'beitraege') }] };
+    stubFetch(() => json(alone));
+    const bar = await mount({ core: CORE, current: 'beitraege' });
+    $(bar, '.grid-btn')!.click();
+    expect(names(bar)).toEqual(['Verein', 'Beiträge', 'Finanzen', 'Imkerei', 'Kasse']);
+    const marked = $$(bar, '.tile').filter((t) => t.hasAttribute('aria-current'));
+    expect(marked.map((t) => t.getAttribute('href'))).toEqual([BEITRAEGE]);
+    // The menu of the module still gets the group.
+    expect(bar.groups).toEqual(alone.groups);
+  });
+
+  it('warns developers once when a module of a group has no <vos-nav group>', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    stubFetch(() => json(GROUPED));
+    const bar = await mount({ core: CORE, current: 'beitraege' });
+    await bar.load();
+    expect(warn).toHaveBeenCalledTimes(1);
+    const text = String(warn.mock.calls[0]![0]);
+    expect(text).toContain('<vos-nav group="finanzen">');
+    expect(text).not.toContain(DATA.account.displayName);
+    warn.mockClear();
+    const nav = document.createElement('vos-nav');
+    nav.setAttribute('group', 'finanzen');
+    document.body.append(nav);
+    await mount({ core: CORE, current: 'beitraege' });
+    await mount({ core: CORE, current: 'imkerei' });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('fires the event with no groups too, but not without a session', async () => {
+    const seen = collect();
+    let answer = () => json(DATA);
+    stubFetch(() => answer());
+    const bar = await mount();
+    expect(seen.map((e) => e.detail.groups)).toEqual([[]]);
+    expect(bar.groups).toEqual([]);
+    answer = () => json({ error: 'unauthenticated' }, 401);
+    await bar.load();
+    expect(seen).toHaveLength(1);
+    expect(bar.groups).toEqual([]);
   });
 });
 

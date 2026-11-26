@@ -400,6 +400,10 @@ func TestBrowsercheckChat(t *testing.T) {
 	if !strings.Contains(core, "-rights  -selftest-socket") {
 		t.Errorf("test core not started with empty -rights: %q", core)
 	}
+	// The menu group of the flow sdk/group, from the image (Dockerfile).
+	if !strings.Contains(core, "-selftest-socket /tmp/selftest.sock -group /group") {
+		t.Errorf("test core without the manifests of the menu group: %q", core)
+	}
 	if !strings.Contains(module, "--memory 96m") || !strings.Contains(module, "VOS_MODULE_ID=chat") {
 		t.Errorf("chat container: %q", module)
 	}

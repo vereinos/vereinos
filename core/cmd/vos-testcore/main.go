@@ -9,7 +9,7 @@
 //
 // Usage:
 //
-//	vos-testcore -manifest module.json -secret-file <file> [-rights a,b] [-selftest-socket <path>]
+//	vos-testcore -manifest module.json -secret-file <file> [-rights a,b] [-selftest-socket <path> [-group <dir>]]
 //	vos-testcore probe [-members-optional]    exit 0: module ready, 1: not yet, 3: set-up broken
 //
 // -rights may be empty only for a module without provides.rights.
@@ -73,6 +73,7 @@ func run(log *slog.Logger, args []string) error {
 	navJS := fs.String("nav", "/sdk/nav.v1.js", "the built module menu script (web/topbar)")
 	rights := fs.String("rights", "", "comma-separated rights of the test person, from provides.rights; empty only without provides.rights")
 	socket := fs.String("selftest-socket", "", "unix socket for the self-test page; empty: no self-test")
+	groupDir := fs.String("group", "", "directory of the manifests of the menu group (sdk/testdata/group), served with the self-test; empty: none")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -100,6 +101,7 @@ func run(log *slog.Logger, args []string) error {
 		}
 		defer closeSelftest()
 		cfg.SelftestUpstream = up
+		cfg.GroupDir = *groupDir
 	}
 	tc, err := New(cfg)
 	if err != nil {
