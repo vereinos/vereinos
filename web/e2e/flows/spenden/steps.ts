@@ -219,6 +219,10 @@ export async function confirmRestore(page: Page, vos: Vos): Promise<void> {
       await ack.getByRole('button', { name: t('restore.send'), exact: true }).click();
       await expect(ack).toBeHidden();
       await expect(status(page, t('restore.done'))).toBeVisible();
+    } else if (await banner.isVisible()) {
+      // Another project confirmed while this page still showed the settings of before.
+      await page.reload();
+      await expect(page.getByRole('heading', { level: 1, name: t('receipts.title') })).toBeVisible();
     }
     await expect(banner).toHaveCount(0);
   });

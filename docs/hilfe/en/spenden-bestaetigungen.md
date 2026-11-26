@@ -46,3 +46,9 @@ For a donation of up to 300 € by transfer, direct debit or cash paid in at a b
 ## List of numbers {#nummernliste}
 
 The **list of numbers** (under **Receipts**) shows every number of a year for the audit of the books, with day, kind, state, amount and replacement, plus gaps – without names or reasons of revocations. On top it says whether the **chain** is complete: every receipt carries a check value built on the one before, so a missing or changed one shows. If the chain is broken, tell the administrators the number and compare with the papers. A gap after a restore is explained and fine. **Print** opens the list to print.
+
+## My donations {#meine-spenden}
+
+Under **Meine Spenden** (My donations) every member with an account sees what the club has recorded as their donations: their own donations (day, amount, purpose and whether there is a receipt or a simplified proof for them, without cancellations) and their own receipts with number, day, amount and state. No right in the module is needed for this; the module recognises you by your account in the member register. Without a right the page is so far only reachable by a link (`…/mine`); with a right it is in the menu. If you are not recorded as a donor, the page is empty.
+
+**Abschrift ansehen** (View copy) opens a valid receipt as it was issued, with the footer "Abschrift für deine Unterlagen – keine Zuwendungsbestätigung" (copy for your records – not a donation receipt). The copy is **not a donation receipt** for the tax office, as it carries no signature: you get the signed original from the club. Revoked receipts have no copy. Every view is recorded in the audit log; it does not count as a print, so the treasurer's original stays the original.

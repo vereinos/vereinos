@@ -46,3 +46,9 @@ Für eine Zuwendung bis 300 € per Überweisung, Lastschrift oder Bareinzahlung
 ## Nummernliste {#nummernliste}
 
 Die **Nummernliste** (unter **Bestätigungen**) zeigt für die Kassenprüfung jede Nummer eines Jahres mit Tag, Art, Zustand, Betrag und Ersatz, dazu Lücken – ohne Namen und Widerrufsgründe. Oben steht, ob die **Kette** vollständig ist: Jede Bestätigung trägt einen Prüfwert, der auf den vorigen aufbaut, so fällt eine fehlende oder geänderte auf. Ist die Kette unterbrochen, nenn der Administration die Nummer und leg die Unterlagen auf Papier daneben. Eine Lücke nach einer Wiederherstellung ist erklärt und in Ordnung. **Drucken** öffnet die Liste zum Drucken.
+
+## Meine Spenden {#meine-spenden}
+
+Unter **Meine Spenden** sieht jedes Mitglied mit Konto, was der Verein von ihm als Spende erfasst hat: die eigenen Zuwendungen (Tag, Betrag, Zweck und ob es dafür eine Bestätigung oder einen vereinfachten Nachweis gibt, Stornos nicht) und die eigenen Bestätigungen mit Nummer, Tag, Betrag und Stand. Ein Recht im Modul braucht es dafür nicht; das Modul erkennt dich an deinem Konto im Mitgliederverzeichnis. Ohne Recht findest du die Seite bisher nur über einen Link (`…/mine`), mit Recht steht sie im Menü. Bist du nicht als Spender erfasst, ist die Seite leer.
+
+**Abschrift ansehen** öffnet eine gültige Bestätigung so, wie sie ausgestellt wurde, mit der Fußzeile „Abschrift für deine Unterlagen – keine Zuwendungsbestätigung“. Die Abschrift ist **keine Zuwendungsbestätigung** für das Finanzamt, denn sie trägt keine Unterschrift: Das unterschriebene Original bekommst du vom Verein. Widerrufene Bestätigungen haben keine Abschrift. Jeder Abruf steht im Prüfprotokoll; er zählt nicht als Druck, das Original der Kasse bleibt also das Original.

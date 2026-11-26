@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { Route, Routes } from 'react-router';
+import { Navigate, Route, Routes } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { useMe } from '@/api/hooks';
 import { Layout } from '@/components/layout';
@@ -11,6 +11,7 @@ import { DonationsPage } from '@/pages/donations';
 import { DonorPage } from '@/pages/donor';
 import { DonorsPage } from '@/pages/donors';
 import { ImportPage } from '@/pages/import';
+import { MinePage } from '@/pages/mine';
 import { NumbersPage } from '@/pages/numbers';
 import { ReceiptsPage } from '@/pages/receipts';
 import { RunPage } from '@/pages/run';
@@ -41,7 +42,15 @@ export function App() {
     // api.ts started the redirect already, unless it would loop.
     body = signIn() === 'blocked' ? <SignInBlocked /> : <ErrorView error={me.error} />;
   } else if (me.isError) body = <ErrorView error={me.error} retry={() => void me.refetch()} />;
-  else if (!permissionsOf(me.data.rights).read) body = <NoAccessPage />;
+  else if (!permissionsOf(me.data.rights).read && me.data.self) {
+    // A member without a right of the module: only their own donations.
+    body = (
+      <Routes>
+        <Route path="/mine" element={<MinePage />} />
+        <Route path="*" element={<Navigate to="/mine" replace />} />
+      </Routes>
+    );
+  } else if (!permissionsOf(me.data.rights).read) body = <NoAccessPage />;
   else {
     nav = true;
     body = (
@@ -55,6 +64,7 @@ export function App() {
         <Route path="/import" element={<ImportPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/setup" element={<SetupPage />} />
+        {me.data.self && <Route path="/mine" element={<MinePage />} />}
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     );

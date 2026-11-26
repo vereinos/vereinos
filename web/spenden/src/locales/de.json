@@ -761,5 +761,41 @@
         "exemption": "ein gültiger Bescheid"
       }
     }
+  },
+  "mine": {
+    "nav": "Meine Spenden",
+    "title": "Meine Spenden",
+    "intro": "Hier siehst du, was der Verein von dir als Spende erfasst hat, und die Bestätigungen dazu.",
+    "copyNote": "Die Abschrift ist keine Zuwendungsbestätigung. Das unterschriebene Original bekommst du vom Verein.",
+    "empty": "Für dich sind keine Spenden erfasst.",
+    "donations": "Deine Zuwendungen",
+    "receipts": "Deine Bestätigungen",
+    "noDonations": "Keine Zuwendungen erfasst.",
+    "noReceipts": "Noch keine Bestätigung ausgestellt.",
+    "earmark": "Zweck: {{earmark}}",
+    "kind": {
+      "MONEY": "Geldspende",
+      "IN_KIND": "Sachspende",
+      "WAIVER": "Verzicht auf Erstattung"
+    },
+    "covered": {
+      "receipt": "Bestätigt mit Nr. {{number}}",
+      "proof": "Vereinfachter Nachweis (Kontoauszug genügt)",
+      "none": "Noch ohne Bestätigung"
+    },
+    "receiptKind": {
+      "SINGLE_MONEY": "Einzelbestätigung",
+      "COLLECTIVE": "Sammelbestätigung",
+      "SINGLE_IN_KIND": "Bestätigung über eine Sachspende"
+    },
+    "state": {
+      "ISSUED": "gültig",
+      "REVOKED": "widerrufen",
+      "REPLACED": "widerrufen, ersetzt durch Nr. {{number}}"
+    },
+    "number": "Nr. {{number}}",
+    "issuedOn": "ausgestellt am {{day}}",
+    "copy": "Abschrift ansehen",
+    "copyLabel": "Abschrift ansehen: Nr. {{number}}"
   }
 }

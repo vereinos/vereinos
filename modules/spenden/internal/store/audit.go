@@ -52,6 +52,10 @@ const (
 	// issued or printed again; the object is the proof.
 	AuditProofIssued    = "SIMPLE_PROOF_ISSUED"
 	AuditProofReprinted = "SIMPLE_PROOF_REPRINTED"
+	// AuditReceiptSelfViewed: a member opened the copy of their own
+	// receipt ("Meine Spenden"); the object is the receipt, no detail. It
+	// is no print: receipt_prints stays as it is.
+	AuditReceiptSelfViewed = "RECEIPT_SELF_VIEWED"
 )
 
 // The details of the audit log.
@@ -71,7 +75,8 @@ const settingsObject = "settings"
 var auditActions = map[string]bool{AuditExemptionChanged: true, AuditSettingsChanged: true,
 	AuditDonorChanged: true, AuditDonationChanged: true, AuditAddressShown: true, AuditDonationsImported: true,
 	AuditReceiptIssued: true, AuditRestoreAck: true, AuditAddressReadCore: true, AuditReceiptPrinted: true, AuditReceiptReprinted: true,
-	AuditReceiptRevoked: true, AuditProofIssued: true, AuditProofReprinted: true}
+	AuditReceiptRevoked: true, AuditProofIssued: true, AuditProofReprinted: true,
+	AuditReceiptSelfViewed: true}
 
 // auditTrigger stops a DELETE of a row of the audit log younger than
 // retention.AuditYears by the clock of the database. SQLite's

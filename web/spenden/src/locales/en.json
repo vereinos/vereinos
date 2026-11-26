@@ -761,5 +761,41 @@
         "exemption": "a valid notice"
       }
     }
+  },
+  "mine": {
+    "nav": "My donations",
+    "title": "My donations",
+    "intro": "Here you see what the club has recorded as your donations, and the receipts for them.",
+    "copyNote": "The copy is not a donation receipt. You get the signed original from the club.",
+    "empty": "No donations are recorded for you.",
+    "donations": "Your donations",
+    "receipts": "Your receipts",
+    "noDonations": "No donations recorded.",
+    "noReceipts": "No receipt issued yet.",
+    "earmark": "Purpose: {{earmark}}",
+    "kind": {
+      "MONEY": "Money donation",
+      "IN_KIND": "Gift in kind",
+      "WAIVER": "Waiver of reimbursement"
+    },
+    "covered": {
+      "receipt": "Confirmed with no. {{number}}",
+      "proof": "Simplified proof (bank statement suffices)",
+      "none": "No receipt yet"
+    },
+    "receiptKind": {
+      "SINGLE_MONEY": "Single receipt",
+      "COLLECTIVE": "Collective receipt",
+      "SINGLE_IN_KIND": "Receipt for a gift in kind"
+    },
+    "state": {
+      "ISSUED": "valid",
+      "REVOKED": "revoked",
+      "REPLACED": "revoked, replaced by no. {{number}}"
+    },
+    "number": "No. {{number}}",
+    "issuedOn": "issued on {{day}}",
+    "copy": "View copy",
+    "copyLabel": "View copy: no. {{number}}"
   }
 }

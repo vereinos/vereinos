@@ -102,6 +102,11 @@ type Store interface {
 
 	Setup(ctx context.Context) (store.Setup, error)
 	PutSetupState(ctx context.Context, state string) (store.Setup, error)
+
+	HasMemberDonor(ctx context.Context, member string) (bool, error)
+	MyDonations(ctx context.Context, member string) ([]store.MyDonation, error)
+	MyReceipts(ctx context.Context, member string) ([]store.MyReceipt, error)
+	MemberCopy(ctx context.Context, member, id, sub string) (store.Receipt, []byte, error)
 }
 
 // Directory asks the core for its roles, its register and the addresses
@@ -110,6 +115,7 @@ type Directory interface {
 	RoleKnown(ctx context.Context, id string) (bool, error)
 	Members(ctx context.Context) ([]coredir.Member, error)
 	MemberKnown(ctx context.Context, member string) (bool, error)
+	MemberOfSub(ctx context.Context, sub string) (member string, ok bool, err error)
 	ForgetMember(member string)
 	Addresses(ctx context.Context, members []string) (coredir.Addresses, error)
 }
@@ -178,8 +184,8 @@ func New(cfg Config) http.Handler {
 	return s.logged(mux)
 }
 
-// route is a route of /api with the right it needs; maxBody 0 is
-// MaxBody.
+// route is a route of /api with the right it needs ("" is a session
+// alone); maxBody 0 is MaxBody.
 type route struct {
 	pattern string
 	right   string
@@ -193,10 +199,14 @@ type route struct {
 // spenden.verwalten, the full address of a donor, receipts, their runs,
 // prints and revocations, simplified proofs and the numbers after a
 // restore spenden.bestaetigen; the lists of proofs and numbers
-// spenden.lesen.
+// spenden.lesen. GET /api/me and the own data of a member ("Meine
+// Spenden", /api/my) need only a session: they find the member by the
+// subject of the session in the register of the core.
 func (s *server) routes() []route {
 	return []route{
-		{"GET /api/me", RightRead, s.me, 0},
+		{"GET /api/me", "", s.me, 0},
+		{"GET /api/my", "", s.my, 0},
+		{"POST /api/my/receipts/{id}/copy", "", s.myCopy, 0},
 		{"GET /api/settings", RightRead, s.getSettings, 0},
 		{"PUT /api/settings", RightSetup, s.putSettings, 0},
 		{"POST /api/settings/backup-confirmed", RightSetup, s.confirmBackup, 0},
@@ -253,18 +263,27 @@ func origin(raw string) string {
 }
 
 // me is GET /api/me: the rights of the session, where the UI loads the
-// top bar from and today in the time zone of the club. No name, no
-// subject.
-func (s *server) me(w http.ResponseWriter, _ *http.Request, sess *session.Session) {
+// top bar from, today in the time zone of the club and self: whether the
+// session belongs to a member who is a donor ("Meine Spenden"). No name,
+// no subject, no pseudonym. A session with a right of the module gets
+// self false when the core cannot tell; one without gets 503
+// core_unavailable, since self is all it could see.
+func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Session) {
 	rights := sess.Rights
 	if rights == nil {
 		rights = []string{}
+	}
+	self, err := s.self(r.Context(), sess)
+	if err != nil && len(rights) == 0 {
+		s.fail(w, r, err)
+		return
 	}
 	writeJSON(w, http.StatusOK, struct {
 		Rights  []string `json:"rights"`
 		CoreURL string   `json:"coreUrl"`
 		Today   string   `json:"today"`
-	}{rights, s.CorePublicURL, s.Store.Today().Format(time.DateOnly)})
+		Self    bool     `json:"self"`
+	}{rights, s.CorePublicURL, s.Store.Today().Format(time.DateOnly), self && err == nil})
 }
 
 // statusWriter remembers the status of the answer for the log.
@@ -327,7 +346,7 @@ func (s *server) signIn(h func(*session.Manager) http.HandlerFunc) http.HandlerF
 }
 
 // api wraps a handler of /api: sign-in configured (503), session (401),
-// Origin of writing requests (403, CSRF), right (403), JSON body for POST
+// Origin of writing requests (403, CSRF), right unless "" (403), JSON body for POST
 // and PUT (415) of at most rt.maxBody (413 when read).
 func (s *server) api(rt route) http.HandlerFunc {
 	right, h, limit := rt.right, rt.handler, rt.maxBody
@@ -348,7 +367,7 @@ func (s *server) api(rt route) http.HandlerFunc {
 			apiError(w, http.StatusForbidden, "forbidden")
 			return
 		}
-		if !sess.Has(right) {
+		if right != "" && !sess.Has(right) {
 			apiError(w, http.StatusForbidden, "forbidden")
 			return
 		}
