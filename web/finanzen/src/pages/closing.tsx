@@ -34,13 +34,15 @@ export const MAX_REASON = 140;
 const RELOAD = ['checklist_changed', 'checklist_failed', 'year_closed', 'closing_changed', 'reopening_closed', 'expired', 'reopening_pending', 'audited', 'next_year_closed'];
 
 /**
- * The year /closing shows without ?year=: the asked one if it is a fiscal
- * year, else the youngest still open, else the youngest; null without
- * years.
+ * The year /closing shows: the asked one if it is a fiscal year, else the
+ * oldest open one that is over before thisYear (the one to close next),
+ * else the youngest open, else the youngest; null without years.
  */
-export function closingYear(years: readonly { year: number; state: string }[], asked: number | null): number | null {
+export function closingYear(years: readonly { year: number; state: string }[], asked: number | null, thisYear: number): number | null {
   if (asked !== null && years.some((y) => y.year === asked)) return asked;
   const open = years.filter((y) => y.state === 'OPEN').map((y) => y.year);
+  const over = open.filter((y) => thisYear > y);
+  if (over.length > 0) return Math.min(...over);
   if (open.length > 0) return Math.max(...open);
   return years.length > 0 ? Math.max(...years.map((y) => y.year)) : null;
 }
@@ -78,7 +80,7 @@ export function ClosingPage() {
   const years = useYears();
   const list = useMemo(() => years.data ?? [], [years.data]);
   const asked = /^\d{4}$/.test(params.get('year') ?? '') ? Number(params.get('year')) : null;
-  const year = closingYear(list, asked);
+  const year = closingYear(list, asked, new Date().getFullYear());
   const [message, setMessage] = useState<string | null>(null);
 
   const header = <PageHeader title={year === null ? t('closing.title') : t('closing.titleYear', { year })} help={`${HELP}#abschluss`} />;
@@ -205,6 +207,7 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
   const allOk = c.checks.every((it) => it.ok);
   const missing = parsed.some((p) => p.cents === null && p.error === null);
   const invalid = parsed.some((p) => p.error !== null);
+  const bankOff = parsed.some((p) => p.cents !== null && p.cents !== p.b.closing_cents);
   const why = !allOk ? 'closing.close.whyChecks' : missing ? 'closing.close.whyBank' : invalid ? 'closing.close.whyBankInvalid' : !online ? 'closing.close.whyOffline' : null;
   const locks = new Intl.ListFormat(lang, { type: 'conjunction' }).format((c.locks ?? CLOSING_LOCKS).map((l) => t(`closing.lock.${l}`, { defaultValue: l })));
   const names: ErrorNames = { check: (k) => t(`closing.check.${k}.title`, { defaultValue: k, year: c.year, next: c.year + 1 }), account: name };
@@ -281,15 +284,17 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
                   <Row
                     label={t('closing.preview.current')}
                     value={
-                      k.current_cents === null
-                        ? t('closing.preview.unset')
-                        : t('closing.preview.currentValue', {
-                            amount: formatSigned(k.current_cents, lang),
-                            source: t(`closing.preview.source.${k.current_source}`, { defaultValue: k.current_source ?? '' }),
-                          })
+                      k.current_cents === null ? (
+                        t('closing.preview.unset')
+                      ) : (
+                        <>
+                          <span className="whitespace-nowrap">{formatSigned(k.current_cents, lang)}</span>{' '}
+                          {t('closing.preview.sourceNote', { source: t(`closing.preview.source.${k.current_source}`, { defaultValue: k.current_source ?? '' }) })}
+                        </>
+                      )
                     }
                   />
-                  <Row label={t('closing.preview.carried')} value={formatSigned(k.carried_cents, lang)} strong />
+                  <Row label={t('closing.preview.carried')} value={formatSigned(k.carried_cents, lang)} amount strong />
                   <Row label={t('closing.preview.conflict')} value={t(k.conflict ? 'closing.preview.conflictYes' : 'closing.preview.conflictNo')} />
                 </dl>
               </li>
@@ -357,7 +362,17 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
               {t(why)}
             </p>
           )}
-          <Button ref={closeButton} disabled={why !== null || busy} aria-describedby={why ? 'closing-why' : undefined} onClick={ask}>
+          {!why && bankOff && (
+            <p id="closing-off" className="text-body-medium text-error">
+              {t('closing.close.bankOff')}
+            </p>
+          )}
+          <Button
+            ref={closeButton}
+            disabled={why !== null || busy}
+            aria-describedby={why ? 'closing-why' : bankOff ? 'closing-off' : undefined}
+            onClick={ask}
+          >
             {t('closing.close.button', { year: c.year })}
           </Button>
         </div>
@@ -368,7 +383,7 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
         open={asking}
         title={t('closing.close.confirmTitle', { year: c.year })}
         text={t('closing.close.confirmText', { year: c.year })}
-        confirm={t('closing.close.confirm')}
+        confirm={t('closing.close.confirm', { year: c.year })}
         busy={busy}
         hold
         onCancel={cancel}
@@ -388,6 +403,7 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
 /** A point of the checklist: title, state as symbol and word, and when not met the accounts and what to do. */
 function CheckCard({ item, year, name }: { item: CheckItem; year: number; name: (id: string) => string }) {
   const { t, i18n } = useTranslation();
+  const [seen] = useState(() => formatTime(new Date().toISOString(), i18n.language));
   const accounts = item.accounts ?? [];
   const values = { year, prev: year - 1, next: year + 1, day: formatDay(`${year + 1}-01-01`, i18n.language) };
   const helpLink = <HelpLink href={`${HELP}#pruefliste`} label={t('closing.checks.whatToDo')} className="-ms-3 self-start" />;
@@ -449,6 +465,14 @@ function CheckCard({ item, year, name }: { item: CheckItem; year: number; name: 
             </ul>
           )}
           {item.key === 'carry_possible' && <p className="text-body-medium text-on-surface-variant">{t('closing.check.carry_possible.hint', values)}</p>}
+          {(item.key === 'chain_complete' || item.key === 'counts_intact') && (
+            <>
+              <p className="text-body-medium">{t('closing.checks.support')}</p>
+              <p data-report="" className="bg-surface-container border-outline-variant text-body-medium rounded-small border p-3 break-words select-all">
+                {t('closing.checks.report', { year, check: t(`closing.check.${item.key}.title`, values), at: seen })}
+              </p>
+            </>
+          )}
           {remedy && <div className="flex flex-col items-start gap-1">{remedy}</div>}
         </>
       )}
@@ -464,12 +488,12 @@ function ToLink({ to, children }: { to: string; children: ReactNode }) {
   );
 }
 
-/** A label and its value, the value at the end. */
-function Row({ label, value, strong, mono }: { label: string; value: string; strong?: boolean; mono?: boolean }) {
+/** A label and its value, the value at the end; only an amount never breaks. */
+function Row({ label, value, strong, mono, amount }: { label: string; value: ReactNode; strong?: boolean; mono?: boolean; amount?: boolean }) {
   return (
     <div className={cn('flex flex-wrap justify-between gap-x-3', strong && 'text-title-small')}>
       <dt className={strong ? undefined : 'text-on-surface-variant'}>{label}</dt>
-      <dd className={cn('ms-auto text-end tabular-nums', mono ? 'font-mono break-all' : 'whitespace-nowrap')}>{value}</dd>
+      <dd className={cn('ms-auto min-w-0 text-end tabular-nums', mono ? 'font-mono break-all' : amount ? 'whitespace-nowrap' : 'break-words')}>{value}</dd>
     </div>
   );
 }
@@ -490,6 +514,7 @@ function ClosedYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Ac
           {closings.map((cl, i) => (
             <ProofCard key={cl.id} closing={cl} n={i + 1} last={i === closings.length - 1} several={closings.length > 1} accounts={accounts} />
           ))}
+          <p className="text-body-medium text-on-surface-variant">{t('closing.proof.explain')}</p>
         </div>
         <div className="flex flex-col items-stretch gap-2 medium:flex-row medium:items-center print:hidden">
           <Button onClick={() => window.print()}>
@@ -528,9 +553,9 @@ function ProofCard({ closing: cl, n, last, several, accounts }: { closing: YearC
           <li key={b.account_id} className="border-outline-variant flex flex-col gap-1 border-t pt-2">
             <span className="text-body-large break-words">{name(b.account_id)}</span>
             <dl className="text-body-medium flex flex-col gap-1">
-              <Row label={t('closing.proof.closing')} value={formatSigned(b.closing_cents, lang)} />
+              <Row label={t('closing.proof.closing')} value={formatSigned(b.closing_cents, lang)} amount />
               {b.statement_cents !== undefined && b.statement_cents !== null && (
-                <Row label={t('closing.proof.statement')} value={formatSigned(b.statement_cents, lang)} />
+                <Row label={t('closing.proof.statement')} value={formatSigned(b.statement_cents, lang)} amount />
               )}
             </dl>
           </li>

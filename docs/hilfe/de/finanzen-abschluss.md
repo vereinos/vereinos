@@ -4,9 +4,9 @@ Nach dem 31. Dezember schließt du in der [Vereinskasse](/hilfe/finanzen) das Ge
 
 ## Abschluss {#abschluss}
 
-So kommst du hin: **Übersicht** öffnen, das Jahr wählen, **Jahresabschluss** tippen. Unter **Einrichten** steht der Link auch bei jedem Geschäftsjahr. Oben wählst du das Jahr; ohne Wahl zeigt die Seite das jüngste offene Jahr.
+So kommst du hin: **Übersicht** öffnen, das Jahr wählen, **Jahresabschluss** tippen. Unter **Einrichten** steht der Link auch bei jedem Geschäftsjahr. Oben wählst du das Jahr; ohne Wahl zeigt die Seite das älteste offene Jahr, das schon vorbei ist – also das, das als Nächstes abzuschließen ist. Ist noch keines vorbei, zeigt sie das jüngste offene Jahr.
 
-Für ein offenes Jahr siehst du drei Teile: die **Prüfliste**, was der Abschluss tut, und die **Bankbestände**. Erst wenn jeder Punkt der Prüfliste erfüllt ist und jeder Betrag vom Kontoauszug eingetragen ist, lässt sich **Jahr abschließen** tippen. Solange das nicht geht, steht der Grund neben dem Knopf.
+Für ein offenes Jahr siehst du drei Teile: die **Prüfliste**, was der Abschluss tut, und die **Bankbestände**. Erst wenn jeder Punkt der Prüfliste erfüllt ist und jeder Betrag vom Kontoauszug eingetragen ist, lässt sich **Jahr … abschließen** tippen. Solange das nicht geht, steht der Grund neben dem Knopf. Weicht ein Betrag vom Kontoauszug vom Buch ab, steht auch das neben dem Knopf.
 
 Vor dem Abschluss fragt die Kasse noch einmal nach und sagt, was danach gilt:
 
@@ -15,7 +15,7 @@ Vor dem Abschluss fragt die Kasse noch einmal nach und sagt, was danach gilt:
 - Fällt später ein Fehler auf, buchst du eine **Korrektur im offenen Jahr**.
 - Wiederöffnen geht nur mit einer **zweiten Person** und nicht mehr nach der Kassenprüfung.
 
-Erst **Abschließen** im Dialog schließt ab. Hat sich seit dem Öffnen der Seite etwas geändert, etwa eine neue Buchung, lädt die Seite die Prüfliste neu und sagt das; prüfe sie und schließe noch einmal ab.
+Erst **Jahr … abschließen** im Dialog schließt ab. Hat sich seit dem Öffnen der Seite etwas geändert, etwa eine neue Buchung, lädt die Seite die Prüfliste neu und sagt das; prüfe sie und schließe noch einmal ab.
 
 ## Prüfliste {#pruefliste}
 
@@ -24,20 +24,20 @@ Jeder Punkt steht mit **erfüllt** oder **nicht erfüllt** da, mit Zeichen und W
 - **Das Jahr ist vorbei** – abschließen geht erst ab dem 1. Januar des Folgejahres.
 - **Das Vorjahr ist abgeschlossen** – die Jahre werden der Reihe nach abgeschlossen. Der Link führt zum Abschluss des Vorjahres.
 - **Keine Wiederherstellung wartet** – nach einer Wiederherstellung bestätigst du zuerst die nächsten Belegnummern (siehe [Wiederherstellung](/hilfe/finanzen#wiederherstellung)).
-- **Die Buchungskette ist vollständig** und **Die Zählungen sind unverändert** – sind sie es nicht, wurde die Datei der Kasse außerhalb der Kasse verändert oder ist beschädigt. Das lässt sich in der Kasse nicht selbst beheben. Wende dich an die Person, die VereinOS betreut.
+- **Die Buchungskette ist vollständig** und **Die Zählungen sind unverändert** – sind sie es nicht, stimmen die gespeicherten Daten der Kasse nicht mehr mit ihren Kontrollnummern überein, etwa nach einem Fehler beim Wiederherstellen oder einem Schaden am Speicher. Das lässt sich in der Kasse nicht selbst beheben. Du kannst weiter buchen und zählen; nur abschließen geht erst, wenn das geklärt ist. Wende dich an die Person, die VereinOS in eurem Verein betreut (Administration), und gib ihr die Angaben aus dem Kasten unter dem Prüfpunkt weiter: das Jahr, den Prüfpunkt und den Zeitpunkt. Namen oder Inhalte von Buchungen braucht sie dafür nicht.
 - **Jede Barkasse ist am 31.12. gezählt** – jede Barkasse mit einem Bestand braucht eine Zählung am 31. Dezember, und die letzte Zählung des Tages muss den Bestand laut Buch ergeben. Der Link führt zum Zählen; wähle dort den 31. Dezember (siehe [Kasse zählen](/hilfe/finanzen-zaehlen#zaehlen)). Eine leere Barkasse braucht keine Zählung.
 - **Keine offenen Entwürfe aus dem Jahr** – buche oder verwirf die Entwürfe; der Link führt zum Kassenbuch des Kontos.
-- **Die Anfangsbestände lassen sich übernehmen** – nicht erfüllt, wenn der Anfangsbestand eines Kontos im Folgejahr vom Endbestand abweicht und das Konto im Folgejahr schon gezählt ist oder die Barkasse mit dem neuen Wert ins Minus fiele. Einen Ausweg gibt es in der Kasse noch nicht. Setze den Anfangsbestand des Folgejahres darum erst nach der Zählung am 31. Dezember.
+- **Die Anfangsbestände lassen sich übernehmen** – nicht erfüllt, wenn der Anfangsbestand eines Kontos im Folgejahr vom Endbestand abweicht und das Konto im Folgejahr schon gezählt ist oder die Barkasse mit dem neuen Wert ins Minus fiele. Abschließen geht dann noch nicht. Bis dahin bleibt das Jahr offen, und du kannst weiter buchen. Den Übertrag zu korrigieren wird erst mit einer späteren Version der Kasse möglich. Damit es nicht passiert, setze den Anfangsbestand eines neuen Jahres erst nach der Zählung am 31. Dezember (siehe [Anfangsbestand](/hilfe/finanzen-einrichten#anfangsbestand)).
 
 Darunter zeigt **Was der Abschluss tut** die Sperren und je Konto den bisherigen und den neuen Anfangsbestand des Folgejahres mit einem möglichen Konflikt.
 
 ## Bankbestände {#bankbestand}
 
-Für jedes Girokonto mit Bestand oder Buchungen im Jahr trägst du den Stand laut **Kontoauszug am 31. Dezember** ein. Die Kasse vergleicht ihn gleich mit dem Buch: Weicht er ab, steht am Feld „Weicht vom Buch ab“ mit dem Unterschied. Dann fehlt meist eine Buchung oder sie hat einen falschen Betrag – kläre das zuerst. Abschließen lässt sich nur, wenn jeder Betrag zum Buch passt; das entscheidet die Kasse beim Abschluss. Ein Girokonto darf im Minus stehen (`-12,50`).
+Für jedes Girokonto mit Bestand oder Buchungen im Jahr trägst du den Stand laut **Kontoauszug am 31. Dezember** ein. Die Kasse vergleicht ihn gleich mit dem Buch: Weicht er ab, steht am Feld „Weicht vom Buch ab“ mit dem Unterschied. Dann fehlt meist eine Buchung oder sie hat einen falschen Betrag – kläre das zuerst. Abschließen lässt sich nur, wenn jeder Betrag zum Buch passt; das entscheidet die Kasse beim Abschluss. Weicht ein Betrag ab, sagt das auch der Hinweis neben dem Knopf. Ein Girokonto darf im Minus stehen (`-12,50`).
 
 ## Abschlussnachweis {#nachweis}
 
-Für ein abgeschlossenes Jahr zeigt die Seite den **Abschlussnachweis**: Zeitpunkt, Kettenkopf (eine Kontrollnummer über alle Buchungen), Zahl der Buchungen und Zählungen, Prüfwert der Zählungen und je Konto den Endbestand, bei einem Girokonto auch den bestätigten Kontoauszug. Wurde das Jahr wiedergeöffnet und erneut abgeschlossen, stehen alle Abschlüsse da; es gilt der letzte.
+Für ein abgeschlossenes Jahr zeigt die Seite den **Abschlussnachweis**: Zeitpunkt, Kettenkopf (eine Kontrollnummer über alle Buchungen), Zahl der Buchungen und Zählungen, Prüfwert der Zählungen (eine Kontrollnummer über alle Zählungen) und je Konto den Endbestand, bei einem Girokonto auch den bestätigten Kontoauszug. Wurde das Jahr wiedergeöffnet und erneut abgeschlossen, stehen alle Abschlüsse da; es gilt der letzte.
 
 **Drucken** druckt den Nachweis ohne Menü und Knöpfe, zum Beispiel für die Ablage oder die Mitgliederversammlung. Den Kassenbericht des Jahres findest du über **Zum Kassenbericht** in der Übersicht (siehe [Kassenbericht](/hilfe/finanzen-auswertung#bericht)).
 

@@ -33,17 +33,23 @@ const closes = () => server.callsTo('POST', '/api/years/2025/close');
 const statement = (root: HTMLElement) => field(root, `${t('closing.bank.statement', { year: 2025 })}${t('closing.bank.statementOf', { account: 'K1 · Girokonto' })}`);
 
 describe('pure rules', () => {
-  it('picks the asked year, else the youngest open, else the youngest', () => {
+  it('picks the asked year, else the oldest open one that is over, else the youngest open, else the youngest', () => {
     const years = [
       { year: 2024, state: 'CLOSED' },
       { year: 2025, state: 'OPEN' },
       { year: 2026, state: 'OPEN' },
     ];
-    expect(closingYear(years, 2024)).toBe(2024);
-    expect(closingYear(years, 1999)).toBe(2026);
-    expect(closingYear(years, null)).toBe(2026);
-    expect(closingYear([{ year: 2024, state: 'CLOSED' }], null)).toBe(2024);
-    expect(closingYear([], null)).toBeNull();
+    const cases: [readonly { year: number; state: string }[], number | null, number, number | null][] = [
+      [years, 2024, 2026, 2024],
+      [years, 1999, 2026, 2025],
+      [years, null, 2026, 2025],
+      [years, null, 2027, 2025],
+      [years, null, 2025, 2026],
+      [[{ year: 2024, state: 'OPEN' }, ...years.slice(1)], null, 2026, 2024],
+      [[{ year: 2024, state: 'CLOSED' }], null, 2026, 2024],
+      [[], null, 2026, null],
+    ];
+    for (const [list, asked, now, want] of cases) expect(closingYear(list, asked, now)).toBe(want);
   });
 
   it('checks the reason as the server counts it', () => {
@@ -79,17 +85,26 @@ describe('an open year', () => {
     expect(app.container.querySelector('a[href$="/hilfe/finanzen-abschluss#bankbestand"]')).not.toBeNull();
   });
 
+  /** A broken chain or count: booking goes on, and the details to pass on name year, point and time, nothing else. */
+  const supported = (c: HTMLElement, key: string) => {
+    expect(c.querySelector('a[href$="/hilfe/finanzen-abschluss#pruefliste"]')).not.toBeNull();
+    expect(c.textContent).toContain(de.closing.checks.support);
+    const report = plain(c.querySelector('[data-report]')!.textContent!);
+    expect(report).toMatch(new RegExp(`^Jahresabschluss 2025, Prüfpunkt „${t(`closing.check.${key}.title`)}“ nicht erfüllt, gesehen am \\S`));
+    expect(report).not.toContain('Barkasse');
+  };
+
   // One table over all eight keys (AK 1): title, "nicht erfüllt", the accounts, what to do.
   const remedies: Record<string, (root: HTMLElement) => void> = {
     year_ended: (c) => expect(plain(c.textContent!)).toContain('Abschließen geht erst ab dem 01.01.2026.'),
     previous_closed: (c) => expect(c.querySelector('a[href="/closing?year=2024"]')).not.toBeNull(),
     restore_confirmed: (c) => expect(c.querySelector('a[href="/"]')).not.toBeNull(),
-    chain_complete: (c) => expect(c.querySelector('a[href$="/hilfe/finanzen-abschluss#pruefliste"]')).not.toBeNull(),
-    counts_intact: (c) => expect(c.querySelector('a[href$="/hilfe/finanzen-abschluss#pruefliste"]')).not.toBeNull(),
+    chain_complete: (c) => supported(c, 'chain_complete'),
+    counts_intact: (c) => supported(c, 'counts_intact'),
     cash_counted: (c) => expect(c.querySelector('a[href="/count?account=acc-cash"]')?.textContent).toBe('B1 · Barkasse zählen'),
     no_drafts: (c) => expect(c.querySelector('a[href="/?account=acc-cash&year=2025"]')).not.toBeNull(),
     carry_possible: (c) => {
-      expect(c.textContent).toContain(de.closing.check.carry_possible.hint);
+      expect(c.textContent).toContain(t('closing.check.carry_possible.hint', { year: 2025 }));
       expect(c.querySelector('a[href$="/hilfe/finanzen-abschluss#pruefliste"]')).not.toBeNull();
     },
   };
@@ -110,6 +125,21 @@ describe('an open year', () => {
     server.failing = { 2025: { cash_counted: ['acc-old'] } };
     const app = await open();
     expect(card(app.container, 'cash_counted').textContent).toContain('B9 · Alte Kasse');
+  });
+
+  it('lets a long source in the preview wrap, only the amounts stay whole', async () => {
+    server.closingOverride = {
+      2025: { carry: [{ account_id: 'acc-cash', current_cents: 5000, current_source: 'MANUAL', carried_cents: 4000, conflict: true }] },
+    };
+    const app = await open();
+    const item = app.container.querySelector('#closing-preview')!.closest('section')!.querySelector('li')!;
+    const dds = [...item.querySelectorAll('dd')];
+    expect(plain(dds[0]!.textContent!)).toBe('50,00 € (von Hand)');
+    expect(dds[0]!.className).toContain('break-words');
+    expect(plain(dds[0]!.querySelector('.whitespace-nowrap')!.textContent!)).toBe('50,00 €');
+    expect(dds[1]!.className).toContain('whitespace-nowrap');
+    expect(dds[2]!.className).toContain('break-words');
+    expect(dds[2]!.textContent).toBe(de.closing.preview.conflictYes);
   });
 
   it('has no close button without finanzen.abschliessen', async () => {
@@ -135,8 +165,10 @@ describe('an open year', () => {
     await type(statement(app.container), '999,00');
     await until(() => plain(app.text()).includes('Weicht vom Buch ab: Unterschied \u22121,00 €.'));
     expect(statement(app.container).getAttribute('aria-invalid')).toBe('true');
-    // The server decides: a difference does not lock the button.
-    expect(button(app.container, 'Jahr 2025 abschließen')).toHaveProperty('disabled', false);
+    // The server decides: a difference does not lock the button, but the note beside it says what will happen.
+    const off = button(app.container, 'Jahr 2025 abschließen');
+    expect(off).toHaveProperty('disabled', false);
+    expect(document.getElementById(off.getAttribute('aria-describedby')!)!.textContent).toBe(de.closing.close.bankOff);
     await type(statement(app.container), 'zehn');
     await until(() => button(app.container, 'Jahr 2025 abschließen').hasAttribute('disabled'));
     expect(app.text()).toContain(de.closing.close.whyBankInvalid);
@@ -158,7 +190,7 @@ describe('an open year', () => {
     expect(text).toContain(t('closing.close.correct', { year: 2025 }));
     expect(text).toContain(de.closing.close.reopen);
     expect(closes()).toHaveLength(0);
-    await click(button(dialog, 'Abschließen'));
+    await click(button(dialog, 'Jahr 2025 abschließen'));
     await until(() => app.text().includes(t('closing.proof.title', { year: 2025 })));
     expect(closes()).toHaveLength(1);
     expect(closes()[0]!.body).toEqual({ confirm: true, checklist_sha256: 'sha-2025-0', bank: [{ account_id: 'acc-bank', statement_cents: 100000 }] });
@@ -172,13 +204,13 @@ describe('an open year', () => {
     server.checklistRevision = 1;
     await click(button(app.container, 'Jahr 2025 abschließen'));
     const gets = server.callsTo('GET', '/api/years/2025/closing').length;
-    await click(button(openDialog(), 'Abschließen'));
+    await click(button(openDialog(), 'Jahr 2025 abschließen'));
     await until(() => app.text().includes(de.error.code.checklist_changed));
     await until(() => server.callsTo('GET', '/api/years/2025/closing').length > gets);
     expect(document.querySelector('dialog[open]')).toBeNull();
     // A second try sends the new hash.
     await click(button(app.container, 'Jahr 2025 abschließen'));
-    await click(button(openDialog(), 'Abschließen'));
+    await click(button(openDialog(), 'Jahr 2025 abschließen'));
     await until(() => closes().length === 2 && app.text().includes(t('closing.close.done', { year: 2025, next: 2026 })));
     expect(closes()[1]!.body.checklist_sha256).toBe('sha-2025-1');
   });
@@ -188,11 +220,11 @@ describe('an open year', () => {
     await type(statement(app.container), '1000');
     server.failNext('POST', /\/close$/, 409, 'checklist_failed', { keys: ['cash_counted', 'no_drafts'] });
     await click(button(app.container, 'Jahr 2025 abschließen'));
-    await click(button(openDialog(), 'Abschließen'));
+    await click(button(openDialog(), 'Jahr 2025 abschließen'));
     await until(() => plain(app.text()).includes('Nicht erfüllt: Jede Barkasse ist am 31.12. gezählt und Keine offenen Entwürfe aus dem Jahr.'));
     server.failNext('POST', /\/close$/, 409, 'bank_mismatch', { accounts: ['acc-bank'] });
     await click(button(app.container, 'Jahr 2025 abschließen'));
-    await click(button(openDialog(), 'Abschließen'));
+    await click(button(openDialog(), 'Jahr 2025 abschließen'));
     await until(() => plain(app.text()).includes('Der Kontoauszug passt nicht zum Buch bei: K1 · Girokonto.'));
   });
 });
@@ -210,7 +242,7 @@ describe('a closed year', () => {
     const proof = app.container.querySelector('[data-print-closing]')!;
     expect(proof.querySelectorAll('article')).toHaveLength(2);
     const text = plain(proof.textContent!);
-    for (const want of ['Abschluss 1 vom', 'Abschluss 2 vom', 'Kettenkopf', 'ab'.repeat(32), 'Buchungen', 'Zählungen', 'K1 · Girokonto', 'B1 · Barkasse', 'Bestätigter Kontoauszug', '1.000,00 €', de.closing.proof.valid, de.closing.proof.replaced]) {
+    for (const want of ['Abschluss 1 vom', 'Abschluss 2 vom', 'Kettenkopf', 'ab'.repeat(32), 'Buchungen', 'Zählungen', 'K1 · Girokonto', 'B1 · Barkasse', 'Bestätigter Kontoauszug', '1.000,00 €', de.closing.proof.valid, de.closing.proof.replaced, de.closing.proof.explain]) {
       expect(text, want).toContain(want);
     }
     expect(app.container.querySelector('a[href="/overview?year=2025"]')).not.toBeNull();
@@ -343,10 +375,11 @@ describe('links and access', () => {
     expect(settings.container.querySelector('a[href="/closing?year=2025"]')?.getAttribute('aria-label')).toBe('Jahresabschluss 2025');
   });
 
-  it('without ?year the youngest open year', async () => {
+  it('without ?year the oldest open year that is over', async () => {
+    // 2025 and 2026 are open; from 2026 on, 2025 is over and comes first.
     const app = await renderApp({ path: '/closing' });
-    await until(() => app.text().includes(t('closing.titleYear', { year: 2026 })));
-    expect(server.callsTo('GET', '/api/years/2026/closing')).toHaveLength(1);
+    await until(() => app.text().includes(t('closing.titleYear', { year: 2025 })));
+    expect(server.callsTo('GET', '/api/years/2025/closing')).toHaveLength(1);
   });
 
   it('a sub cash box sees neither link nor page', async () => {

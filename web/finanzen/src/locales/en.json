@@ -108,12 +108,12 @@
       "bank_mismatch": "The bank statement does not match the books for: {{accounts}}. Clear up the entries first, then enter the balance of 31 December.",
       "opening_carried": "This opening balance was carried over from the closing of the previous year and stays. If it is wrong, balance the difference with a correcting entry.",
       "year_open": "The year is open. Only a closed year can be reopened.",
-      "audited": "The year has been audited already (audit note). After that it cannot be reopened; you correct mistakes in the open year.",
-      "next_year_closed": "The following year is closed already. Only the latest closed year can be reopened – reopen the following year first.",
+      "audited": "The year has been audited already (the cash audit is recorded). After that it cannot be reopened; you correct mistakes in the open year.",
+      "next_year_closed": "The following year is closed already. Only the latest closed year can be reopened – reopen the following year first. The link to it is below.",
       "reopening_pending": "There is already an open request for this year. Only one per year is possible.",
-      "closing_changed": "The year has been closed again in the meantime. The page has been reloaded – please make the request again.",
+      "closing_changed": "The year has been closed again in the meantime. The page has been reloaded – if needed, make the request again with “Request reopening”.",
       "reopening_closed": "This request has been decided already. The page has been reloaded.",
-      "expired": "The request has expired (after 7 days without a decision). A new one can be made.",
+      "expired": "The request has expired (after 7 days without a decision). You make a new one with “Request reopening”.",
       "same_person": "You cannot confirm your own request. A second person has to do that.",
       "draft_open": "There is already an open audit draft for this year. Please reload the page.",
       "draft_closed": "The audit draft has been finished or discarded already. Please reload the page.",
@@ -847,7 +847,9 @@
       "ok": "met",
       "failed": "not met",
       "accounts": "Accounts concerned",
-      "whatToDo": "What to do? (help)"
+      "whatToDo": "What to do? (help)",
+      "support": "You can keep booking and counting; closing is only possible once this is cleared up. Contact the person who looks after VereinOS in your club (administration) and pass on these details – they do not need names or the contents of entries:",
+      "report": "Year-end closing {{year}}, check “{{check}}” not met, seen on {{at}}."
     },
     "check": {
       "year_ended": {
@@ -866,11 +868,11 @@
       },
       "chain_complete": {
         "title": "The chain of entries is complete",
-        "fail": "The chain of entries is broken or has gaps in the document numbers. This cannot be fixed in the treasury itself."
+        "fail": "The chain of entries is broken or has gaps in the document numbers. This can happen, for example, after a failed restore or damage to the storage, and it cannot be fixed in the treasury itself."
       },
       "counts_intact": {
         "title": "The counts are unchanged",
-        "fail": "At least one count no longer matches its check value. This cannot be fixed in the treasury itself."
+        "fail": "At least one count no longer matches its check value, a control number formed when counting. This can happen, for example, after a failed restore or damage to the storage, and it cannot be fixed in the treasury itself."
       },
       "cash_counted": {
         "title": "Every cash box was counted on 31 December",
@@ -886,7 +888,7 @@
       "carry_possible": {
         "title": "The opening balances {{next}} can be carried over",
         "fail": "For these accounts the opening balance {{next}} differs from the closing balance, and the account was counted in {{next}} already or the cash box would go below zero.",
-        "hint": "There is no way out in the treasury yet. Set the opening balance of the following year only after the count on 31 December."
+        "hint": "So closing is not possible yet. Until then the year {{year}} stays open, and you can keep booking. Correcting the carry-over will only be possible with a later version of the treasury. To keep it from happening again: set the opening balance of a new year only after the count on 31 December."
       }
     },
     "lock": {
@@ -904,7 +906,6 @@
       "carry": "The closing balances become the opening balances on 1 January {{next}}:",
       "carryNone": "No account belongs to the closing.",
       "current": "So far",
-      "currentValue": "{{amount}} ({{source}})",
       "unset": "not set",
       "source": {
         "MANUAL": "by hand",
@@ -913,7 +914,8 @@
       "carried": "New",
       "conflict": "Conflict",
       "conflictYes": "yes – blocks the closing",
-      "conflictNo": "no"
+      "conflictNo": "no",
+      "sourceNote": "({{source}})"
     },
     "bank": {
       "title": "Bank balances",
@@ -933,13 +935,14 @@
       "whyBankInvalid": "Locked: an amount of a bank statement is not valid.",
       "whyOffline": "Locked: closing needs a network connection.",
       "confirmTitle": "Close year {{year}}?",
-      "confirmText": "Afterwards the year {{year}} is fixed. Please read what that means:",
+      "confirmText": "Afterwards you can no longer book or change anything in {{year}}. Please read what that means in detail:",
       "locks": "The year {{year}} allows no more: {{locks}}.",
       "carry": "The closing balances of all accounts become the opening balances on 1 January {{next}} and can no longer be changed by hand.",
       "correct": "If a mistake in {{year}} turns up later, you correct it with a new entry in the open year.",
       "reopen": "Reopening needs the consent of a second person and is no longer possible after the audit.",
-      "confirm": "Close",
-      "done": "The year {{year}} is closed. The closing balances have been carried over as opening balances {{next}}."
+      "confirm": "Close year {{year}}",
+      "done": "The year {{year}} is closed. The closing balances have been carried over as opening balances {{next}}.",
+      "bankOff": "An amount from the bank statement differs from the books. The treasury will then refuse the closing – clear up the entry first."
     },
     "proof": {
       "title": "Closing record {{year}}",
@@ -957,7 +960,8 @@
       "closing": "Closing balance",
       "statement": "Confirmed bank statement",
       "print": "Print",
-      "report": "To the cash report (overview)"
+      "report": "To the cash report (overview)",
+      "explain": "The chain head and the check value are control numbers over all entries and counts of the year. If anything is changed afterwards, they no longer match."
     },
     "reopen": {
       "title": "Reopening",
@@ -1009,7 +1013,7 @@
       "declineDone": "Request declined. The year {{year}} stays closed.",
       "blocked": {
         "year_open": "The year is open.",
-        "audited": "The year has been audited (audit note). After that it cannot be reopened; you correct mistakes in the open year.",
+        "audited": "The year has been audited (the cash audit is recorded). After that it cannot be reopened; you correct mistakes in the open year.",
         "next_year_closed": "The following year {{next}} is closed already. Only the latest closed year can be reopened – reopen {{next}} first.",
         "pending": "There is already an open request for this year (see below). Only one per year is possible."
       },

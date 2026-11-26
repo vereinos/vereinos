@@ -108,12 +108,12 @@
       "bank_mismatch": "Der Kontoauszug passt nicht zum Buch bei: {{accounts}}. Kläre zuerst die Buchungen und trag dann den Stand vom 31.12. ein.",
       "opening_carried": "Dieser Anfangsbestand ist aus dem Abschluss des Vorjahres übernommen und bleibt. Stimmt er nicht, gleiche den Unterschied mit einer Korrekturbuchung aus.",
       "year_open": "Das Jahr ist offen. Wiederöffnen geht nur bei einem abgeschlossenen Jahr.",
-      "audited": "Das Jahr ist schon geprüft (Prüfvermerk). Danach lässt es sich nicht mehr wiederöffnen; Fehler korrigierst du im offenen Jahr.",
-      "next_year_closed": "Das Folgejahr ist schon abgeschlossen. Wiederöffnen geht nur beim jüngsten abgeschlossenen Jahr – öffne zuerst das Folgejahr wieder.",
+      "audited": "Das Jahr ist schon geprüft (die Kassenprüfung ist eingetragen). Danach lässt es sich nicht mehr wiederöffnen; Fehler korrigierst du im offenen Jahr.",
+      "next_year_closed": "Das Folgejahr ist schon abgeschlossen. Wiederöffnen geht nur beim jüngsten abgeschlossenen Jahr – öffne zuerst das Folgejahr wieder. Der Link dazu steht darunter.",
       "reopening_pending": "Für dieses Jahr gibt es schon einen offenen Antrag. Je Jahr geht nur einer.",
-      "closing_changed": "Das Jahr wurde inzwischen neu abgeschlossen. Die Seite ist neu geladen – bitte stelle den Antrag noch einmal.",
+      "closing_changed": "Das Jahr wurde inzwischen neu abgeschlossen. Die Seite ist neu geladen – stelle den Antrag bei Bedarf mit „Wiederöffnen beantragen“ noch einmal.",
       "reopening_closed": "Über diesen Antrag ist schon entschieden. Die Seite ist neu geladen.",
-      "expired": "Der Antrag ist abgelaufen (nach 7 Tagen ohne Entscheidung). Es lässt sich ein neuer stellen.",
+      "expired": "Der Antrag ist abgelaufen (nach 7 Tagen ohne Entscheidung). Einen neuen stellst du mit „Wiederöffnen beantragen“.",
       "same_person": "Den eigenen Antrag kannst du nicht bestätigen. Das muss eine zweite Person tun.",
       "draft_open": "Für dieses Jahr gibt es schon einen offenen Prüfentwurf. Bitte lade die Seite neu.",
       "draft_closed": "Der Prüfentwurf ist schon abgeschlossen oder verworfen. Bitte lade die Seite neu.",
@@ -847,7 +847,9 @@
       "ok": "erfüllt",
       "failed": "nicht erfüllt",
       "accounts": "Betroffene Konten",
-      "whatToDo": "Was tun? (Hilfe)"
+      "whatToDo": "Was tun? (Hilfe)",
+      "support": "Du kannst weiter buchen und zählen; abschließen geht erst, wenn das geklärt ist. Wende dich an die Person, die VereinOS in eurem Verein betreut (Administration), und gib ihr diese Angaben weiter – Namen oder Inhalte von Buchungen braucht sie nicht:",
+      "report": "Jahresabschluss {{year}}, Prüfpunkt „{{check}}“ nicht erfüllt, gesehen am {{at}}."
     },
     "check": {
       "year_ended": {
@@ -866,11 +868,11 @@
       },
       "chain_complete": {
         "title": "Die Buchungskette ist vollständig",
-        "fail": "Die Buchungskette ist unterbrochen oder hat Lücken in den Belegnummern. Das lässt sich in der Kasse nicht selbst beheben."
+        "fail": "Die Buchungskette ist unterbrochen oder hat Lücken in den Belegnummern. Das kann etwa nach einem Fehler beim Wiederherstellen oder einem Schaden am Speicher passieren und lässt sich in der Kasse nicht selbst beheben."
       },
       "counts_intact": {
         "title": "Die Zählungen sind unverändert",
-        "fail": "Mindestens eine Zählung passt nicht mehr zu ihrem Prüfwert. Das lässt sich in der Kasse nicht selbst beheben."
+        "fail": "Mindestens eine Zählung passt nicht mehr zu ihrem Prüfwert, einer Kontrollnummer, die beim Zählen gebildet wird. Das kann etwa nach einem Fehler beim Wiederherstellen oder einem Schaden am Speicher passieren und lässt sich in der Kasse nicht selbst beheben."
       },
       "cash_counted": {
         "title": "Jede Barkasse ist am 31.12. gezählt",
@@ -886,7 +888,7 @@
       "carry_possible": {
         "title": "Die Anfangsbestände {{next}} lassen sich übernehmen",
         "fail": "Bei diesen Konten weicht der Anfangsbestand {{next}} vom Endbestand ab, und das Konto ist {{next}} schon gezählt oder die Barkasse würde dadurch ins Minus fallen.",
-        "hint": "Einen Ausweg gibt es in der Kasse noch nicht. Setze den Anfangsbestand des Folgejahres erst nach der Zählung am 31.12."
+        "hint": "Abschließen geht deshalb noch nicht. Bis dahin bleibt das Jahr {{year}} offen, und du kannst weiter buchen. Den Übertrag zu korrigieren wird erst mit einer späteren Version der Kasse möglich. Damit es nicht wieder passiert: Setze den Anfangsbestand eines neuen Jahres erst nach der Zählung am 31.12."
       }
     },
     "lock": {
@@ -904,7 +906,6 @@
       "carry": "Die Endbestände werden die Anfangsbestände am 1.1.{{next}}:",
       "carryNone": "Kein Konto gehört zum Abschluss.",
       "current": "Bisher",
-      "currentValue": "{{amount}} ({{source}})",
       "unset": "nicht gesetzt",
       "source": {
         "MANUAL": "von Hand",
@@ -913,7 +914,8 @@
       "carried": "Neu",
       "conflict": "Konflikt",
       "conflictYes": "ja – sperrt den Abschluss",
-      "conflictNo": "nein"
+      "conflictNo": "nein",
+      "sourceNote": "({{source}})"
     },
     "bank": {
       "title": "Bankbestände",
@@ -933,13 +935,14 @@
       "whyBankInvalid": "Gesperrt: Ein Betrag vom Kontoauszug ist ungültig.",
       "whyOffline": "Gesperrt: Ohne Netz lässt sich nicht abschließen.",
       "confirmTitle": "Jahr {{year}} abschließen?",
-      "confirmText": "Danach ist das Jahr {{year}} fest. Bitte lies, was das heißt:",
+      "confirmText": "Danach kannst du im Jahr {{year}} nichts mehr buchen oder ändern. Bitte lies, was das genau heißt:",
       "locks": "Im Jahr {{year}} geht nicht mehr: {{locks}}.",
       "carry": "Die Endbestände aller Konten werden die Anfangsbestände am 1.1.{{next}} und lassen sich von Hand nicht mehr ändern.",
       "correct": "Fällt später ein Fehler im Jahr {{year}} auf, korrigierst du ihn mit einer neuen Buchung im offenen Jahr.",
       "reopen": "Wiederöffnen geht nur, wenn eine zweite Person zustimmt, und nicht mehr nach der Kassenprüfung.",
-      "confirm": "Abschließen",
-      "done": "Das Jahr {{year}} ist abgeschlossen. Die Endbestände sind als Anfangsbestände {{next}} übernommen."
+      "confirm": "Jahr {{year}} abschließen",
+      "done": "Das Jahr {{year}} ist abgeschlossen. Die Endbestände sind als Anfangsbestände {{next}} übernommen.",
+      "bankOff": "Ein Betrag vom Kontoauszug weicht vom Buch ab. Die Kasse lehnt den Abschluss dann ab – kläre zuerst die Buchung."
     },
     "proof": {
       "title": "Abschlussnachweis {{year}}",
@@ -957,7 +960,8 @@
       "closing": "Endbestand",
       "statement": "Bestätigter Kontoauszug",
       "print": "Drucken",
-      "report": "Zum Kassenbericht (Übersicht)"
+      "report": "Zum Kassenbericht (Übersicht)",
+      "explain": "Kettenkopf und Prüfwert sind Kontrollnummern über alle Buchungen und Zählungen des Jahres. Wird nachträglich etwas verändert, passen sie nicht mehr."
     },
     "reopen": {
       "title": "Wiederöffnen",
@@ -1009,7 +1013,7 @@
       "declineDone": "Antrag abgelehnt. Das Jahr {{year}} bleibt abgeschlossen.",
       "blocked": {
         "year_open": "Das Jahr ist offen.",
-        "audited": "Das Jahr ist geprüft (Prüfvermerk). Danach lässt es sich nicht mehr wiederöffnen; Fehler korrigierst du im offenen Jahr.",
+        "audited": "Das Jahr ist geprüft (die Kassenprüfung ist eingetragen). Danach lässt es sich nicht mehr wiederöffnen; Fehler korrigierst du im offenen Jahr.",
         "next_year_closed": "Das Folgejahr {{next}} ist schon abgeschlossen. Wiederöffnen geht nur beim jüngsten abgeschlossenen Jahr – öffne zuerst {{next}} wieder.",
         "pending": "Für dieses Jahr gibt es schon einen offenen Antrag (siehe unten). Je Jahr geht nur einer."
       },

@@ -4,9 +4,9 @@ After 31 December you close the fiscal year in the [club treasury](/hilfe/finanz
 
 ## Closing {#abschluss}
 
-How to get there: open **Overview**, choose the year, tap **Year-end closing**. Under **Set up** the link is also next to every fiscal year. At the top you choose the year; without a choice the page shows the latest open year.
+How to get there: open **Overview**, choose the year, tap **Year-end closing**. Under **Set up** the link is also next to every fiscal year. At the top you choose the year; without a choice the page shows the oldest open year that is already over – the one to close next. If none is over yet, it shows the latest open year.
 
-For an open year you see three parts: the **checklist**, what the closing does, and the **bank balances**. Only when every point of the checklist is met and every amount of a bank statement is entered can you tap **Close year**. As long as that is not possible, the reason stands next to the button.
+For an open year you see three parts: the **checklist**, what the closing does, and the **bank balances**. Only when every point of the checklist is met and every amount of a bank statement is entered can you tap **Close year …**. As long as that is not possible, the reason stands next to the button. If an amount of a bank statement differs from the books, that is said next to the button too.
 
 Before closing, the treasury asks once more and says what applies afterwards:
 
@@ -15,7 +15,7 @@ Before closing, the treasury asks once more and says what applies afterwards:
 - If a mistake turns up later, you book a **correction in the open year**.
 - Reopening needs a **second person** and is no longer possible after the audit.
 
-Only **Close** in the dialog closes the year. If something changed since the page was opened, such as a new entry, the page reloads the checklist and says so; check it and close again.
+Only **Close year …** in the dialog closes the year. If something changed since the page was opened, such as a new entry, the page reloads the checklist and says so; check it and close again.
 
 ## Checklist {#pruefliste}
 
@@ -24,20 +24,20 @@ Every point shows **met** or **not met**, with a symbol and a word. For a point 
 - **The year is over** – closing is possible from 1 January of the following year.
 - **The previous year is closed** – years are closed in order. The link leads to the closing of the previous year.
 - **No restore is waiting** – after a restore you first confirm the next document numbers (see [Restore](/hilfe/finanzen#wiederherstellung)).
-- **The chain of entries is complete** and **The counts are unchanged** – if not, the file of the treasury was changed outside the treasury or is damaged. This cannot be fixed in the treasury itself. Contact the person who looks after VereinOS.
+- **The chain of entries is complete** and **The counts are unchanged** – if not, the stored data of the treasury no longer match their control numbers, for example after a failed restore or damage to the storage. This cannot be fixed in the treasury itself. You can keep booking and counting; only closing has to wait until this is cleared up. Contact the person who looks after VereinOS in your club (administration) and pass on the details from the box below the check: the year, the check and the time. They do not need names or the contents of entries.
 - **Every cash box was counted on 31 December** – every cash box with a balance needs a count on 31 December, and the last count of that day must give the balance of the books. The link leads to counting; choose 31 December there (see [Counting the cash](/hilfe/finanzen-zaehlen#zaehlen)). An empty cash box needs no count.
 - **No open drafts from the year** – book or discard the drafts; the link leads to the cash book of the account.
-- **The opening balances can be carried over** – not met if the opening balance of an account in the following year differs from the closing balance and the account was counted in the following year already or the cash box would go below zero with the new value. There is no way out in the treasury yet. So set the opening balance of the following year only after the count on 31 December.
+- **The opening balances can be carried over** – not met if the opening balance of an account in the following year differs from the closing balance and the account was counted in the following year already or the cash box would go below zero with the new value. Closing is then not possible yet. Until then the year stays open, and you can keep booking. Correcting the carry-over will only be possible with a later version of the treasury. To keep it from happening, set the opening balance of a new year only after the count on 31 December (see [Opening balance](/hilfe/finanzen-einrichten#anfangsbestand)).
 
 Below, **What the closing does** shows the locks and, per account, the opening balance of the following year so far and the new one, with a possible conflict.
 
 ## Bank balances {#bankbestand}
 
-For every current account with a balance or entries in the year you enter the balance of the **bank statement on 31 December**. The treasury compares it with the books at once: if it differs, the field says “Differs from the books” with the difference. Usually an entry is missing or has a wrong amount – clear that up first. The year can only be closed when every amount matches the books; the treasury decides that when closing. A current account may be below zero (`-12.50`).
+For every current account with a balance or entries in the year you enter the balance of the **bank statement on 31 December**. The treasury compares it with the books at once: if it differs, the field says “Differs from the books” with the difference. Usually an entry is missing or has a wrong amount – clear that up first. The year can only be closed when every amount matches the books; the treasury decides that when closing. If an amount differs, the note next to the button says so too. A current account may be below zero (`-12.50`).
 
 ## Closing record {#nachweis}
 
-For a closed year the page shows the **closing record**: the time, the chain head (a check number over all entries), the number of entries and counts, the check value of the counts and, per account, the closing balance, for a current account also the confirmed bank statement. If the year was reopened and closed again, all closings are shown; the last one applies.
+For a closed year the page shows the **closing record**: the time, the chain head (a check number over all entries), the number of entries and counts, the check value of the counts (a control number over all counts) and, per account, the closing balance, for a current account also the confirmed bank statement. If the year was reopened and closed again, all closings are shown; the last one applies.
 
 **Print** prints the record without menu and buttons, for example for the files or the general meeting. The cash report of the year is under **To the cash report** in the overview (see [Cash report](/hilfe/finanzen-auswertung#bericht)).
 
