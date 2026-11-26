@@ -29,6 +29,9 @@ const (
 	AuditRecordsPurged = "RECORDS_PURGED"
 	// AuditAnchorSent: object the month YYYY-MM, detail SENT.
 	AuditAnchorSent = "ANCHOR_SENT"
+	// AuditCountSaved: object the count, detail TAKINGS, DIFFERENCE or
+	// NO_ENTRY (F3a).
+	AuditCountSaved = "COUNT_SAVED"
 )
 
 // The details of audit_log: no texts, amounts or names.
@@ -41,6 +44,12 @@ const (
 	DetailManual   = "MANUAL"
 	DetailImport   = "IMPORT"
 	DetailReversed = "REVERSED"
+	DetailCount    = "COUNT"
+	// What a count booked: takings (OPEN_TILL), a difference (LEDGER) or
+	// nothing.
+	DetailTakings    = "TAKINGS"
+	DetailDifference = "DIFFERENCE"
+	DetailNoEntry    = "NO_ENTRY"
 	// Restore, purge run and monthly anchor.
 	DetailConfirmed = "CONFIRMED"
 	DetailDeleted   = "DELETED"
@@ -53,9 +62,10 @@ const settingsObject = "settings"
 var (
 	auditActions = map[string]bool{AuditSettingsChanged: true, AuditYearOpened: true, AuditAccountChanged: true, AuditOpeningSet: true,
 		AuditCategoryChanged: true, AuditCostCenterChanged: true, AuditTemplateApplied: true, AuditEntryBooked: true, AuditEntryReversed: true,
-		AuditRestoreAck: true, AuditRecordsPurged: true, AuditAnchorSent: true}
+		AuditRestoreAck: true, AuditRecordsPurged: true, AuditAnchorSent: true, AuditCountSaved: true}
 	auditDetails = map[string]bool{DetailCreated: true, DetailUpdated: true, DetailDeactivated: true, DetailReactivated: true,
-		DetailManual: true, DetailImport: true, DetailReversed: true,
+		DetailManual: true, DetailImport: true, DetailReversed: true, DetailCount: true,
+		DetailTakings: true, DetailDifference: true, DetailNoEntry: true,
 		DetailConfirmed: true, DetailDeleted: true, DetailSent: true}
 )
 
