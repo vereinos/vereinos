@@ -246,6 +246,7 @@ func (s *Store) ExportMember(ctx context.Context, member string) (MemberExport, 
 				rows.Close()
 				return fmt.Errorf("store: export member: %w", err)
 			}
+			s.revealInKind(&dn)
 			out.Donations = append(out.Donations, dn)
 		}
 		rows.Close()
@@ -313,6 +314,8 @@ type MemberErased struct {
 	Receipts bool
 	// SimpleProofs: copies of simplified proofs likewise.
 	SimpleProofs bool
+	// InKind: details of gifts in kind stay with their donations.
+	InKind bool
 }
 
 // EraseMember erases the member pseudonym member: a donor without
@@ -354,6 +357,13 @@ func (s *Store) EraseMember(ctx context.Context, member string) (MemberErased, e
 		switch {
 		case err == nil:
 			out.SimpleProofs = true
+		case !errors.Is(err, sql.ErrNoRows):
+			return fmt.Errorf("store: erase member: %w", err)
+		}
+		err = tx.QueryRowContext(ctx, `SELECT 1 FROM in_kind_details k JOIN donations d ON d.id = k.donation_id WHERE d.donor_id = ? LIMIT 1`, id).Scan(&one)
+		switch {
+		case err == nil:
+			out.InKind = true
 		case !errors.Is(err, sql.ErrNoRows):
 			return fmt.Errorf("store: erase member: %w", err)
 		}

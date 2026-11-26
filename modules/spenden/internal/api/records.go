@@ -42,8 +42,8 @@ var toms = []i18n{
 		En: "The module runs without internet access (egress: false) and reaches only the core over the back channel.",
 	},
 	{
-		De: "Beim Start prüft das Modul, ob der Datenschlüssel des Kerns (aus core.key) derselbe ist wie beim ersten Start. Anschriften externer Spender und die Doppel der Zuwendungsbestätigungen samt Name und Anschrift des Empfängers verschlüsselt es mit AES-256-GCM, gebunden an ihre Zeile. Die Schlüssel sind aus dem Datenschlüssel abgeleitet und liegen nicht im Volume oder Backup des Moduls; ohne sie lassen sich weder Anschriften noch Doppel öffnen noch der Prüfwert für den Dubletten-Hinweis nachrechnen. Bestätigungen stellt das Modul deshalb erst aus, wenn die Einrichtung ein Kern-Backup mit core.key bestätigt hat. Gegen einen übernommenen Server schützt das nicht.",
-		En: "At the start the module checks that the data key of the core (from core.key) is the one of its first start. It encrypts addresses of external donors and the copies of donation receipts with name and address of the recipient with AES-256-GCM, bound to their row. The keys are derived from the data key and lie neither in the volume nor in the backup of the module; without them neither addresses nor copies can be opened nor the check value of the duplicate hint be recomputed. The module therefore issues receipts only once the setup has confirmed a backup of the core with core.key. It does not protect against a server taken over.",
+		De: "Beim Start prüft das Modul, ob der Datenschlüssel des Kerns (aus core.key) derselbe ist wie beim ersten Start. Anschriften externer Spender, die Angaben zu Sachspenden und die Doppel der Zuwendungsbestätigungen samt Name und Anschrift des Empfängers verschlüsselt es mit AES-256-GCM, gebunden an ihre Zeile. Die Schlüssel sind aus dem Datenschlüssel abgeleitet und liegen nicht im Volume oder Backup des Moduls; ohne sie lassen sich weder Anschriften noch Doppel öffnen noch der Prüfwert für den Dubletten-Hinweis nachrechnen. Bestätigungen stellt das Modul deshalb erst aus, wenn die Einrichtung ein Kern-Backup mit core.key bestätigt hat. Gegen einen übernommenen Server schützt das nicht.",
+		En: "At the start the module checks that the data key of the core (from core.key) is the one of its first start. It encrypts addresses of external donors, the details of gifts in kind and the copies of donation receipts with name and address of the recipient with AES-256-GCM, bound to their row. The keys are derived from the data key and lie neither in the volume nor in the backup of the module; without them neither addresses nor copies can be opened nor the check value of the duplicate hint be recomputed. The module therefore issues receipts only once the setup has confirmed a backup of the core with core.key. It does not protect against a server taken over.",
 	},
 	{
 		De: "Jedes Doppel trägt den SHA-256 seines Inhalts und den der vorigen Bestätigung desselben Jahres (Hash-Kette); die Datenbank verhindert jede Änderung und ein Löschen vor Ablauf der Frist. Eine fehlende oder veränderte Bestätigung fällt bei der Prüfung der Kette auf.",
@@ -197,6 +197,22 @@ var processing = []record{
 		Retention: i18n{
 			De: fmt.Sprintf("Bis zum 31.12. des Jahres, das %d Jahre nach dem Eingang liegt; eine bestätigte Zuwendung so lange wie das Doppel ihrer Bestätigung, wenn das länger ist (Prüfpunkt R13)", retention.DonationYears),
 			En: fmt.Sprintf("Until December 31st of the year %d years after receipt; a confirmed donation as long as the copy of its receipt if that is longer (Prüfpunkt R13)", retention.DonationYears),
+		},
+	},
+	{
+		ID: "in_kind_details", Storage: "in_kind_details", Subjects: donors, LegalBasis: legalObligation, Recipients: readersAndOffice,
+		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: []struct{}{},
+		Purpose: i18n{
+			De: "Aufzeichnung der Grundlagen für den Wert einer Sachspende (§ 50 Abs. 7 EStDV) und ihre Bestätigung nach dem Muster für Sachzuwendungen",
+			En: "Records of the basis of the value of a gift in kind (§ 50 Abs. 7 EStDV) and its receipt after the form for gifts in kind",
+		},
+		Categories: i18n{
+			De: "Bezeichnung, Alter, Zustand und Notiz zur Wertermittlung verschlüsselt (können Rückschlüsse auf die Person erlauben, etwa auf Gesundheit); Herkunft (Privat- oder Betriebsvermögen), Besitz unter einem Jahr, Kaufpreis, Grundlage der Wertermittlung, ob Unterlagen vorliegen, Bestätigung „keine Zeit oder Nutzung“ im Klartext",
+			En: "Description, age, condition and note on the valuation encrypted (may allow conclusions about the person, e.g. on health); origin (private or business assets), held for less than a year, purchase price, basis of the valuation, whether documents are at hand, confirmation \"no time or use\" in plain text",
+		},
+		Retention: i18n{
+			De: fmt.Sprintf("Wie ihre Zuwendung: bis zum 31.12. des Jahres, das %d Jahre nach dem Eingang liegt; bestätigt so lange wie das Doppel der Bestätigung, wenn das länger ist (Prüfpunkt R13)", retention.DonationYears),
+			En: fmt.Sprintf("As its donation: until December 31st of the year %d years after receipt; once confirmed as long as the copy of the receipt if that is longer (Prüfpunkt R13)", retention.DonationYears),
 		},
 	},
 	{

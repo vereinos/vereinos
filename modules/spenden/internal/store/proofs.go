@@ -22,6 +22,9 @@ var (
 	// direct debit or cash paid in at a bank: the bank statement is the
 	// other half of it.
 	ErrMethodNotAllowed = errors.New("store: payment method not allowed")
+	// ErrNotMoney means a simplified proof is only for money (§ 50 Abs. 4
+	// S. 1 Nr. 2 EStDV: paid through a bank).
+	ErrNotMoney = errors.New("store: not a money donation")
 	// ErrOverLimit means the donation is above SimpleProofLimitCents.
 	ErrOverLimit = errors.New("store: over the limit of the simplified proof")
 )
@@ -51,12 +54,14 @@ type ProofPage struct {
 func proofHTMLAD(id string) []byte { return []byte("simple_proofs.html:" + id) }
 
 // CheckProof is the rule of the simplified proof for one donation, in this
-// order: ErrMethodNotAllowed unless paid by TRANSFER, DEBIT or
-// BANK_DEPOSIT (cash paid in at a bank; Prüfpunkt R9-e),
+// order: ErrNotMoney for anything but money, ErrMethodNotAllowed unless
+// paid by TRANSFER, DEBIT or BANK_DEPOSIT (cash paid in at a bank; Prüfpunkt R9-e),
 // ErrOverLimit above SimpleProofLimitCents, ErrNotReceiptable unless
 // receiptable.
 func CheckProof(d Donation) error {
 	switch {
+	case d.Kind != KindMoney:
+		return ErrNotMoney
 	case d.Method != "TRANSFER" && d.Method != "DEBIT" && d.Method != "BANK_DEPOSIT":
 		return ErrMethodNotAllowed
 	case d.AmountCents > SimpleProofLimitCents:
