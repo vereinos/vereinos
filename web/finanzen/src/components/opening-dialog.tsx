@@ -25,7 +25,7 @@ export function OpeningDialog({ account, year, onClose, onDone }: { account: Acc
   const [error, setError] = useState<string | undefined>();
   const sent = useRef(false);
   const box = useRef<HTMLDivElement>(null);
-  const set = useChange((cents: number) => api.setOpening(account.id, year, cents), [keys.accounts]);
+  const set = useChange((cents: number) => api.setOpening(account.id, year, cents), [keys.accounts, keys.overview]);
   const submit = () => {
     if (sent.current) return;
     const parsed = parseOpening(amount, account.kind);

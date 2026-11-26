@@ -4,7 +4,21 @@ import en from './locales/en.json';
 import { createI18n, detectLanguage, followTopbarLanguage } from './i18n';
 import { ApiError } from './lib/api';
 import { ERROR_CODES, errorKey } from './lib/errors';
-import { ACCOUNT_KINDS, AREAS, BOOK_KINDS, CASH_MODES, DIRECTIONS, ENTRY_KINDS, KEY_STATES, SOURCES, TEMPLATES } from './types';
+import {
+  ACCOUNT_KINDS,
+  AREAS,
+  BOOK_KINDS,
+  CASH_MODES,
+  DIRECTIONS,
+  ENTRY_KINDS,
+  KEY_STATES,
+  LIGHT_KEYS,
+  LIGHT_REASONS,
+  LIGHT_STATES,
+  OVERVIEW_NOTES,
+  SOURCES,
+  TEMPLATES,
+} from './types';
 
 function keys(obj: object, prefix = ''): string[] {
   return Object.entries(obj).flatMap(([k, v]) => (typeof v === 'object' && v !== null ? keys(v, `${prefix}${k}.`) : [`${prefix}${k}`]));
@@ -35,6 +49,27 @@ describe('locales', () => {
       ];
       for (const key of all) expect(i18n.exists(key), `${lng} ${key}`).toBe(true);
     }
+  });
+
+  it('name every light, state, reason, red sentence and note of the overview', () => {
+    const all = [
+      ...LIGHT_KEYS.flatMap((k) => [`overview.light.name.${k}`, `overview.light.red.${k}`, `overview.lights.basisOf.${k}`]),
+      ...LIGHT_STATES.map((s) => `overview.light.state.${s}`),
+      ...LIGHT_REASONS.map((r) => `overview.light.reason.${r}`),
+      ...OVERVIEW_NOTES.map((n) => `overview.notes.${n}`),
+      'overview.light.yellow',
+      'overview.chainBroken',
+      'overview.chainBrokenAction',
+      'overview.reportBroken',
+      ...['report', 'print', 'csv'].map((k) => `overview.${k}Hint`),
+      'overview.popupBlocked',
+    ];
+    for (const lng of ['de', 'en'] as const) {
+      const i18n = createI18n(lng, { fallbackLng: false });
+      for (const key of all) expect(i18n.exists(key), `${lng} ${key}`).toBe(true);
+    }
+    // The UI says its sentences itself: never the § 23a UStG of the page to print.
+    expect(JSON.stringify(de.overview)).not.toContain('23a');
   });
 
   it('write the areas out', () => {

@@ -11,9 +11,10 @@ import { coreOrigin } from '@/lib/topbar';
  * The help page of the core for this page (docs/hilfe/<lang>/finanzen.md),
  * in a new tab. href is the path at the core,
  * "/hilfe/<page>#<section>";
- * docs/hilfe/hilfe_test.go checks that the section exists.
+ * docs/hilfe/hilfe_test.go checks that the section exists. With iconOnly
+ * only the icon shows and the label is for screen readers.
  */
-export function HelpLink({ href, label, className }: { href: string; label?: string; className?: string }) {
+export function HelpLink({ href, label, className, iconOnly }: { href: string; label?: string; className?: string; iconOnly?: boolean }) {
   const { t } = useTranslation();
   const me = useMe();
   const core = me.data ? coreOrigin(me.data.coreUrl) : null;
@@ -24,12 +25,13 @@ export function HelpLink({ href, label, className }: { href: string; label?: str
       target="_blank"
       rel="noopener noreferrer"
       className={cn(
-        'text-primary text-label-large inline-flex min-h-12 items-center gap-2 rounded-full px-3 underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        'text-primary text-label-large inline-flex min-h-12 items-center gap-2 rounded-full underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        iconOnly ? 'min-w-12 justify-center' : 'px-3',
         className,
       )}
     >
       <CircleHelp aria-hidden="true" className="size-5" />
-      {label ?? t('help.link')}
+      {iconOnly ? <span className="sr-only">{label ?? t('help.link')}</span> : (label ?? t('help.link'))}
     </a>
   );
 }

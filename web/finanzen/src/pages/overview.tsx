@@ -1,0 +1,409 @@
+import { Download, FileText, Printer } from 'lucide-react';
+import { type ReactNode, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useSearchParams } from 'react-router';
+import { Alert, AlertDescription, AlertTitle } from '@vereinos/ui/components/alert';
+import { Button } from '@vereinos/ui/components/button';
+import { Select } from '@vereinos/ui/components/select';
+import { openPrintout, PopupBlockedError } from '@vereinos/ui/lib/printout';
+import { cn } from '@vereinos/ui/lib/utils';
+import { useMe, useOverview, useYears } from '@/api/hooks';
+import { StatusBanners } from '@/components/banners';
+import { Message } from '@/components/message';
+import { HelpLink, PageHeader } from '@/components/page';
+import { ChangeError, Empty, ErrorView, Loading } from '@/components/states';
+import { api, type FileAnswer, type YearJob } from '@/lib/api';
+import { saveFile } from '@/lib/files';
+import { formatDay } from '@/lib/format';
+import { formatCents } from '@/lib/money';
+import { categoryName } from '@/lib/names';
+import { useOnline } from '@/lib/online';
+import { usePermissions } from '@/lib/rights';
+import { sharePercent } from '@/lib/share';
+import { AREAS, type CostCenterSum, type Light, type LightState, OVERVIEW_NOTES, type Overview } from '@/types';
+import { pickYear } from './ledger';
+
+const HELP = '/hilfe/finanzen-auswertung';
+
+/** The colour of a light from the M3 tokens; the word always stands beside it. */
+const LIGHT_COLOUR: Record<LightState, { dot: string; edge: string }> = {
+  red: { dot: 'bg-error', edge: 'border-s-error' },
+  yellow: { dot: 'bg-warning', edge: 'border-s-warning' },
+  green: { dot: 'bg-primary', edge: 'border-s-primary' },
+  grey: { dot: 'bg-outline', edge: 'border-s-outline' },
+  off: { dot: 'bg-outline', edge: 'border-s-outline' },
+};
+
+/** The cost centres with the lines without one last, else in the order of the server. */
+function costCentersLast(list: readonly CostCenterSum[]): CostCenterSum[] {
+  return [...list.filter((c) => c.name !== null), ...list.filter((c) => c.name === null)];
+}
+
+/**
+ * The overview of a fiscal year (/overview?year=…, finanzen.lesen): state
+ * and chain, the lights to the tax limits, the four areas with their
+ * categories, the cost centres, the accounts and the notes; the cash
+ * report and the working state to print, the CSV to download. Only
+ * reading; no entries, no booking texts.
+ */
+export function OverviewPage() {
+  const { t } = useTranslation();
+  const may = usePermissions();
+  const today = useMe().data?.today ?? '';
+  const online = useOnline();
+  const [params, setParams] = useSearchParams();
+  const years = useYears();
+  const yearList = useMemo(() => (years.data ?? []).map((y) => y.year), [years.data]);
+  const askedYear = params.get('year') ? Number(params.get('year')) : null;
+  const year = pickYear(yearList, askedYear, today);
+  const overview = useOverview(year);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<unknown>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const run = async (job: YearJob<string>) => {
+    if (busy || year === null) return;
+    setBusy(true);
+    setFailure(null);
+    setMessage(null);
+    try {
+      setMessage(await job(year));
+    } catch (e) {
+      setFailure(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  // The window opens in the click, before the call (openPrintout).
+  const print = (load: YearJob<FileAnswer>) =>
+    run(async (y) => {
+      await openPrintout(() => load(y));
+      return t('overview.printed');
+    });
+  const csv = () =>
+    run(async (y) => {
+      const name = `finanzen-${y}.csv`;
+      saveFile((await api.overviewCSV(y)).blob, name);
+      return t('overview.csvDone', { name });
+    });
+
+  const header = <PageHeader title={t('overview.title')} help={`${HELP}#uebersicht`} />;
+  if (years.isPending) {
+    return (
+      <>
+        {header}
+        <Loading />
+      </>
+    );
+  }
+  if (years.isError) {
+    return (
+      <>
+        {header}
+        <ErrorView error={years.error} retry={() => void years.refetch()} />
+      </>
+    );
+  }
+  if (year === null) {
+    return (
+      <>
+        {header}
+        <StatusBanners />
+        <Empty title={t('ledger.emptyTitle')} text={t('ledger.emptyText')}>
+          {may.setup ? (
+            <Button asChild>
+              <Link to="/setup">{t('ledger.setUp')}</Link>
+            </Button>
+          ) : (
+            <p className="text-body-medium text-on-surface-variant">{t('ledger.setUpOther')}</p>
+          )}
+          <HelpLink href="/hilfe/finanzen#einrichten" label={t('ledger.emptyHelp')} className="-ms-3" />
+        </Empty>
+      </>
+    );
+  }
+  const offline = !online;
+  const broken = overview.data?.chain.broken_at != null;
+  return (
+    <>
+      {header}
+      <StatusBanners />
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor="overview-year" className="text-label-large">
+          {t('overview.year')}
+        </label>
+        <Select
+          id="overview-year"
+          className="max-w-40"
+          value={String(year)}
+          onChange={(e) => {
+            setMessage(null);
+            setFailure(null);
+            setParams(new URLSearchParams({ year: e.target.value }), { replace: true });
+          }}
+        >
+          {[...yearList].reverse().map((y) => (
+            <option key={y} value={y}>
+              {y}
+            </option>
+          ))}
+        </Select>
+      </div>
+      <div className="flex flex-col gap-3">
+        <Action icon={<FileText aria-hidden="true" />} label={t('overview.report')} hint={t('overview.reportHint')} id="overview-report-hint" disabled={busy || offline} onClick={() => void print(api.report)}>
+          {broken && <p className="text-body-medium text-error">{t('overview.reportBroken')}</p>}
+        </Action>
+        <Action icon={<Printer aria-hidden="true" />} label={t('overview.print')} hint={t('overview.printHint')} id="overview-print-hint" disabled={busy || offline} onClick={() => void print(api.overviewPage)} />
+        <Action icon={<Download aria-hidden="true" />} label={t('overview.csv')} hint={t('overview.csvHint')} id="overview-csv-hint" disabled={busy || offline} onClick={() => void csv()} />
+        <HelpLink href={`${HELP}#bericht`} label={t('overview.reportHelp')} className="-ms-3 self-start" />
+      </div>
+      <Message text={message} />
+      {failure instanceof PopupBlockedError ? (
+        <Alert role="alert" variant="destructive">
+          <AlertDescription>{t('overview.popupBlocked')}</AlertDescription>
+        </Alert>
+      ) : (
+        <ChangeError error={failure} />
+      )}
+      {overview.isPending ? (
+        <Loading />
+      ) : overview.isError ? (
+        <ErrorView error={overview.error} retry={() => void overview.refetch()} />
+      ) : (
+        <OverviewBody o={overview.data} />
+      )}
+    </>
+  );
+}
+
+function OverviewBody({ o }: { o: Overview }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const money = (cents: number) => formatCents(cents, lang);
+  const areaOf = (area: string) => o.areas.find((a) => a.area === area) ?? { area, in_cents: 0, out_cents: 0, surplus_cents: 0 };
+  const notes = o.notes.filter((n) => (OVERVIEW_NOTES as readonly string[]).includes(n));
+  return (
+    <div className="flex flex-col gap-6">
+      <section aria-labelledby="overview-state" className="flex flex-col gap-2">
+        <h2 id="overview-state" className="sr-only">
+          {t('overview.stateTitle')}
+        </h2>
+        <p className="text-body-large">
+          {t('overview.stateLine', { year: o.year, state: t(`overview.yearState.${o.state === 'CLOSED' ? 'CLOSED' : 'OPEN'}`), day: formatDay(o.as_of, lang) })}
+        </p>
+        {o.chain.broken_at !== null ? (
+          <Alert role="alert" variant="destructive">
+            <div className="flex flex-col gap-1">
+              <AlertTitle>{t('overview.chainBroken', { n: o.chain.broken_at })}</AlertTitle>
+              <AlertDescription>{t('overview.chainBrokenAction')}</AlertDescription>
+            </div>
+          </Alert>
+        ) : (
+          <p className="text-body-medium text-on-surface-variant">{t('overview.chainIntact', { count: o.chain.count })}</p>
+        )}
+        <HelpLink href={`${HELP}#uebersicht`} label={t('overview.chainHelp')} className="-ms-3 self-start" />
+      </section>
+
+      <Section id="overview-lights" title={t('overview.lights.title')} help={`${HELP}#ampeln`}>
+        <ul className="grid gap-3 md:grid-cols-2">
+          {o.lights.map((l) => (
+            <LightCard key={l.key} light={l} year={o.year} />
+          ))}
+        </ul>
+      </Section>
+
+      <Section id="overview-areas" title={t('overview.areas.title')}>
+        <ul className="grid gap-3 md:grid-cols-2">
+          {AREAS.map((area) => {
+            const a = areaOf(area);
+            const cats = o.categories.filter((c) => c.area === area);
+            return (
+              <li key={area} className="bg-surface-container-low border-outline-variant flex flex-col gap-2 rounded-medium border p-4">
+                <h3 className="text-title-medium">{t(`area.name.${area}`)}</h3>
+                <Sums inCents={a.in_cents} outCents={a.out_cents} surplus={a.surplus_cents} />
+                {cats.length > 0 ? (
+                  <details className="group">
+                    <summary className="text-label-large text-primary min-h-12 cursor-pointer content-center rounded-small focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                      {t('overview.areas.categories', { count: cats.length })}
+                    </summary>
+                    <ul className="flex flex-col gap-3 pt-2">
+                      {cats.map((c) => (
+                        <li key={c.category_id} className="border-outline-variant flex flex-col gap-1 border-t pt-2">
+                          <span className="text-body-large break-words">{categoryName(c, lang)}</span>
+                          <Sums inCents={c.in_cents} outCents={c.out_cents} />
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : (
+                  <p className="text-body-medium text-on-surface-variant">{t('overview.noEntries')}</p>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+        <div className="bg-surface-container border-outline-variant flex flex-col gap-2 rounded-medium border p-4">
+          <h3 className="text-title-medium">{t('overview.areas.total')}</h3>
+          <Sums inCents={o.totals.in_cents} outCents={o.totals.out_cents} surplus={o.totals.surplus_cents} />
+        </div>
+        <p className="text-body-medium">{t('overview.areas.transfers', { amount: money(o.transfers_cents) })}</p>
+      </Section>
+
+      <Section id="overview-cost-centers" title={t('overview.costCenters.title')}>
+        {o.cost_centers.length === 0 ? (
+          <p className="text-body-medium text-on-surface-variant">{t('overview.noEntries')}</p>
+        ) : (
+          <ul className="grid gap-3 md:grid-cols-2">
+            {costCentersLast(o.cost_centers).map((c) => (
+              <li key={c.cost_center_id ?? '-'} className="bg-surface-container-low border-outline-variant flex flex-col gap-2 rounded-medium border p-4">
+                <h3 className="text-title-medium break-words">{c.name ?? t('overview.costCenters.none')}</h3>
+                <Sums inCents={c.in_cents} outCents={c.out_cents} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+
+      <Section id="overview-accounts" title={t('overview.accounts.title')}>
+        <ul className="grid gap-3 md:grid-cols-2">
+          {o.accounts.map((a) => (
+            <li key={a.id} className="bg-surface-container-low border-outline-variant flex flex-col gap-2 rounded-medium border p-4">
+              <h3 className="text-title-medium break-words">{t('ledger.accountChip', { code: a.code, name: a.name })}</h3>
+              <dl className="text-body-medium flex flex-col gap-1">
+                <Row label={t('overview.accounts.opening')} value={money(a.opening_cents)} />
+                <Row label={t('overview.sums.in')} value={money(a.in_cents)} />
+                <Row label={t('overview.sums.out')} value={money(a.out_cents)} />
+                <Row label={t('overview.accounts.closing')} value={money(a.closing_cents)} strong />
+              </dl>
+              {a.opening_missing && <p className="text-body-medium text-on-surface-variant">{t('overview.accounts.openingMissing', { year: o.year })}</p>}
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      {notes.length > 0 && (
+        <Section id="overview-notes" title={t('overview.notes.title')}>
+          <ul className="text-body-medium flex list-disc flex-col gap-1 ps-5">
+            {notes.map((n) => (
+              <li key={n}>{t(`overview.notes.${n}`)}</li>
+            ))}
+          </ul>
+        </Section>
+      )}
+    </div>
+  );
+}
+
+/** A button with one line in plain words below it what it gives. */
+function Action({
+  icon,
+  label,
+  hint,
+  id,
+  disabled,
+  onClick,
+  children,
+}: {
+  icon: ReactNode;
+  label: string;
+  hint: string;
+  id: string;
+  disabled: boolean;
+  onClick: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <Button variant="outline" className="self-start" disabled={disabled} onClick={onClick} aria-describedby={id}>
+        {icon}
+        {label}
+      </Button>
+      <div id={id} className="flex flex-col gap-1">
+        <p className="text-body-medium text-on-surface-variant">{hint}</p>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function Section({ id, title, help, children }: { id: string; title: string; help?: string; children: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 id={id} className="text-title-large">
+          {title}
+        </h2>
+        {help && <HelpLink href={help} />}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** A label and its value, the value at the end (right in German and English); amounts never break, text values (wrap) may. */
+function Row({ label, value, strong, wrap }: { label: string; value: string; strong?: boolean; wrap?: boolean }) {
+  return (
+    <div className={cn('flex flex-wrap justify-between gap-x-3', strong && 'text-title-small')}>
+      <dt className={strong ? undefined : 'text-on-surface-variant'}>{label}</dt>
+      <dd className={cn('ms-auto text-end tabular-nums', !wrap && 'whitespace-nowrap')}>{value}</dd>
+    </div>
+  );
+}
+
+/** Income, expense and surplus (income less expense unless given). */
+function Sums({ inCents, outCents, surplus }: { inCents: number; outCents: number; surplus?: number }) {
+  const { t, i18n } = useTranslation();
+  const money = (cents: number) => formatCents(cents, i18n.language);
+  return (
+    <dl className="text-body-medium flex flex-col gap-1">
+      <Row label={t('overview.sums.in')} value={money(inCents)} />
+      <Row label={t('overview.sums.out')} value={money(outCents)} />
+      <Row label={t('overview.sums.surplus')} value={money(surplus ?? inCents - outCents)} strong />
+    </dl>
+  );
+}
+
+/**
+ * The notes of a light, as the page to print words them: the reason
+ * (no_limits with the year), the red sentence of the light, and for a
+ * yellow one without reason the sentence that 80 % is the choice of the
+ * module.
+ */
+export function lightNotes(l: Light, year: number, t: (key: string, values?: Record<string, unknown>) => string): string[] {
+  const out: string[] = [];
+  if (l.reason) out.push(t(`overview.light.reason.${l.reason}`, { year }));
+  if (l.state === 'red') out.push(t(`overview.light.red.${l.key}`));
+  if (l.state === 'yellow' && !l.reason) out.push(t('overview.light.yellow'));
+  return out;
+}
+
+function LightCard({ light: l, year }: { light: Light; year: number }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const colour = LIGHT_COLOUR[l.state] ?? LIGHT_COLOUR.grey;
+  const limited = l.state !== 'grey' && l.state !== 'off' && l.limit_cents !== null;
+  const share = limited ? sharePercent(l.basis_cents, l.limit_cents!) : null;
+  return (
+    <li className={cn('bg-surface-container-low border-outline-variant flex flex-col gap-2 rounded-medium border border-s-8 p-4', colour.edge)}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h3 className="text-title-medium break-words">{t(`overview.light.name.${l.key}`)}</h3>
+        <span className="text-label-large inline-flex items-center gap-2">
+          <span aria-hidden="true" className={cn('inline-block size-3 rounded-full', colour.dot)} />
+          {t(`overview.light.state.${l.state}`)}
+        </span>
+      </div>
+      <dl className="text-body-medium flex flex-col gap-1">
+        <Row label={t(`overview.lights.basisOf.${l.key}`)} value={formatCents(l.basis_cents, lang)} />
+        {limited && <Row label={t('overview.lights.limit')} value={formatCents(l.limit_cents!, lang)} />}
+        {share !== null && <Row label={t('overview.lights.share')} value={t('overview.lights.shareValue', { share: new Intl.NumberFormat(lang).format(share) })} />}
+        <Row label={t('overview.lights.law')} value={l.law} wrap />
+        {l.limits_year !== null && <Row label={t('overview.lights.limitsYear')} value={String(l.limits_year)} />}
+      </dl>
+      {lightNotes(l, year, t).map((note) => (
+        <p key={note} className="text-body-medium">
+          {note}
+        </p>
+      ))}
+    </li>
+  );
+}

@@ -17,6 +17,9 @@ export const keys = {
   costCenters: ['cost-centers'] as const,
   departments: ['departments'] as const,
   entries: ['entries'] as const,
+  // Sums of the year: no booking texts, no persons.
+  overview: ['overview'] as const,
+  overviewOf: (year: number) => ['overview', year] as const,
   entriesOf: (accountId: string, year: number) => ['entries', accountId, year] as const,
   drafts: ['drafts'] as const,
   // Not below drafts: refreshing the list must not load a draft just booked.
@@ -100,6 +103,11 @@ export function useEntries(accountId: string | null, year: number | null) {
     enabled: accountId !== null && year !== null,
     gcTime: 0,
   });
+}
+
+/** The overview of a fiscal year (sums, balances, lights); off without a year. */
+export function useOverview(year: number | null) {
+  return useQuery({ queryKey: keys.overviewOf(year ?? 0), queryFn: () => api.overview(year!), enabled: year !== null });
 }
 
 /** The open drafts, only with finanzen.buchen (enabled). */

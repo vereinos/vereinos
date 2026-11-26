@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
-import type { Account, Category, CostCenter, Department, Draft, Entry, EntryInput, Restore, Settings, SetupInfo, SetupState, Year } from '@/types';
+import type { Account, Category, CostCenter, Department, Draft, Entry, EntryInput, Light, Overview, Restore, Settings, SetupInfo, SetupState, Year } from '@/types';
+import { adds } from '@/lib/balance';
 import { RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ, RIGHT_SETUP } from '@/types';
 
 /** A request the app sent. */
@@ -9,7 +10,7 @@ export interface Call {
   body: any;
 }
 
-type Answer = { status: number; body?: unknown };
+type Answer = { status: number; body?: unknown; file?: { text: string; type: string } };
 
 let ids = 0;
 const newId = (prefix: string) => `${prefix}-${++ids}`;
@@ -54,6 +55,18 @@ const TEMPLATE_KEYS: Record<string, string[]> = {
   EMPTY: [],
 };
 
+/** The lights of a year without bookings (made up, as limits.Lights would give them). */
+export function quietLights(year: number): Light[] {
+  const light = (key: Light['key'], law: string, limit: number): Light => ({ key, state: 'green', reason: null, basis_cents: 0, limit_cents: limit, law, limits_year: year });
+  return [
+    light('wgb', '§ 64 Abs. 3 AO', 5_000_000),
+    light('sport_events', '§ 67a Abs. 1 S. 1 AO', 5_000_000),
+    { ...light('small_business_prior', '§ 19 Abs. 1 UStG', 2_500_000), state: 'grey', reason: 'prior_year_missing', limit_cents: null, limits_year: null },
+    light('small_business_current', '§ 19 Abs. 1 UStG', 10_000_000),
+    light('timely_use', '§ 55 Abs. 1 Nr. 5 S. 4 AO', 4_500_000),
+  ];
+}
+
 export const COST_CENTERS: CostCenter[] = [{ id: 'cc-fest', name: 'Sommerfest', department_id: null, active: true }];
 
 /**
@@ -97,6 +110,8 @@ export class FakeServer {
   /** While set, every call waits for it: to see the page while a call runs. */
   hold: Promise<void> | null = null;
   calls: Call[] = [];
+  /** Overrides parts of GET /api/years/{year}/overview; the balances of the accounts come from the entries. */
+  overview: Partial<Overview> = {};
   /** The state of the setup wizard; its steps come from the data, as on the server. */
   setupState: SetupState = 'open';
   private failures: { method: string; path: RegExp; answer: Answer }[] = [];
@@ -142,6 +157,44 @@ export class FakeServer {
         settings: this.settings.updated_at !== null,
       },
       year,
+    };
+  }
+
+  /** GET /api/years/{year}/overview: the balances from the entries as store/overview.go counts them, the rest from overview. */
+  overviewOf(year: number): Overview {
+    const accounts = this.accounts
+      .filter((a) => a.active || a.opening_cents !== null || this.entries.some((e) => e.account_id === a.id && e.year === year))
+      .map((a) => {
+        const mine = this.entries.filter((e) => e.account_id === a.id && e.year === year);
+        const inCents = mine.filter((e) => adds(e.kind)).reduce((s, e) => s + e.amount_cents, 0);
+        const outCents = mine.filter((e) => !adds(e.kind)).reduce((s, e) => s + e.amount_cents, 0);
+        const opening = a.opening_cents ?? 0;
+        return {
+          id: a.id,
+          code: a.code,
+          name: a.name,
+          kind: a.kind,
+          opening_cents: opening,
+          opening_missing: a.opening_cents === null,
+          in_cents: inCents,
+          out_cents: outCents,
+          closing_cents: opening + inCents - outCents,
+        };
+      });
+    return {
+      year,
+      state: this.years.find((y) => y.year === year)?.state ?? 'OPEN',
+      as_of: this.today,
+      chain: { head: 'ab'.repeat(32), count: this.entries.length, broken_at: null },
+      accounts,
+      areas: (['IDEELL', 'VV', 'ZB', 'WGB'] as const).map((area) => ({ area, in_cents: 0, out_cents: 0, surplus_cents: 0 })),
+      categories: [],
+      cost_centers: [],
+      totals: { in_cents: 0, out_cents: 0, surplus_cents: 0 },
+      transfers_cents: 0,
+      lights: quietLights(year),
+      notes: ['no_tax_advice', 'no_depreciation', 'vat_not_in_module'],
+      ...structuredClone(this.overview),
     };
   }
 
@@ -194,6 +247,7 @@ export class FakeServer {
     const i = this.failures.findIndex((f) => f.method === method && f.path.test(input));
     const answer = i >= 0 ? this.failures.splice(i, 1)[0]!.answer : this.answer(method, input, body);
     if (answer.status === 204) return new Response(null, { status: 204 });
+    if (answer.file) return new Response(answer.file.text, { status: answer.status, headers: { 'Content-Type': answer.file.type } });
     return new Response(answer.body === undefined ? '' : JSON.stringify(answer.body), {
       status: answer.status,
       headers: answer.body === undefined ? {} : { 'Content-Type': 'application/json' },
@@ -232,6 +286,15 @@ export class FakeServer {
         year: year ? Number(year) : null,
         accounts: this.accounts.map((a) => ({ ...a, opening_cents: year ? a.opening_cents : null, opening_locked: booked(a) })),
       });
+    }
+    if (method === 'GET' && seg[2] === 'years' && seg[3] && seg[4]) {
+      const year = Number(seg[3]);
+      if (!this.years.some((y) => y.year === year)) return no(404, 'year_not_found');
+      const file = (text: string, type: string): Answer => ({ status: 200, file: { text, type } });
+      if (seg[4] === 'overview') return ok(this.overviewOf(year));
+      if (seg[4] === 'report') return file(`<!doctype html><title>Kassenbericht ${year} – Entwurf</title>`, 'text/html; charset=utf-8');
+      if (seg[4] === 'overview.html') return file(`<!doctype html><title>Jahresübersicht ${year} – Arbeitsstand</title>`, 'text/html; charset=utf-8');
+      if (seg[4] === 'overview.csv') return file(`\uFEFFAbschnitt;Bereich\r\nSumme;${year}\r\n`, 'text/csv; charset=utf-8');
     }
     if (route === 'GET /api/categories') return ok(this.categories);
     if (route === 'GET /api/cost-centers') return ok(this.costCenters);

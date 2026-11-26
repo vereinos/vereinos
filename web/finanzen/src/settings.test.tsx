@@ -110,8 +110,11 @@ describe('settings', () => {
     expect(role.placeholder).toBe('vorstand');
     await answer(app.container, 'Ist der Verein Kleinunternehmer?', false);
     await type(role, '');
+    // The lights hang on the settings: a cached overview is stale after saving.
+    app.client.setQueryData(['overview', 2026], {});
     await submit(app.container, 'Speichern');
     await until(() => status(app.container).includes('Einstellungen gespeichert.'));
+    expect(app.client.getQueryState(['overview', 2026])?.isInvalidated).toBe(true);
     expect(s.callsTo('PUT', '/api/settings').map((c) => c.body)).toEqual([{ small_business: false, notify_role: null }]);
     await type(role, ' kassenwart ');
     await submit(app.container, 'Speichern');

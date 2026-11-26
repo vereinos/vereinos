@@ -130,7 +130,7 @@ func New(cfg Config) http.Handler {
 		s.log = slog.New(slog.DiscardHandler)
 	}
 	if s.UI == nil {
-		s.UI = webui.Handler(webui.CSP(origin(s.CorePublicURL)))
+		s.UI = webui.Handler(uiCSP(s.CorePublicURL))
 	}
 	mux := http.NewServeMux()
 	// The shell, its assets and the app routes; the paths of the server

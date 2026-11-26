@@ -264,7 +264,11 @@ function Editor({
     }
     void run(async () => {
       const answer = await api.book(bookBody(form, catMap, account, draftId ?? undefined));
-      await Promise.all([qc.invalidateQueries({ queryKey: keys.entries }), qc.invalidateQueries({ queryKey: keys.drafts })]);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: keys.entries }),
+        qc.invalidateQueries({ queryKey: keys.drafts }),
+        qc.invalidateQueries({ queryKey: keys.overview }),
+      ]);
       onBooked(answer.entries);
     });
   };

@@ -43,8 +43,8 @@ export function CostCenterDialog({ costCenter, onClose, onDone }: { costCenter?:
   const box = useRef<HTMLDivElement>(null);
   const departments = useDepartments(true);
   const others = useCostCenters();
-  const create = useChange((body: CostCenterInput) => api.createCostCenter(body), [keys.costCenters]);
-  const patch = useChange((p: CostCenterPatch) => api.patchCostCenter(costCenter!.id, p), [keys.costCenters]);
+  const create = useChange((body: CostCenterInput) => api.createCostCenter(body), [keys.costCenters, keys.overview]);
+  const patch = useChange((p: CostCenterPatch) => api.patchCostCenter(costCenter!.id, p), [keys.costCenters, keys.overview]);
   const change = isNew ? create : patch;
   const once = (run: (reset: () => void) => void) => {
     if (sent.current) return;
