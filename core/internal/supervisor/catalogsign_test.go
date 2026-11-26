@@ -106,11 +106,59 @@ func pinLine(id, version, digest string) string {
 	return `  "` + id + `": {"version": "` + version + `", "digest": "` + digest + `"}`
 }
 
-func noFile(t *testing.T, path string) {
+// sameFile fails unless path holds exactly want.
+func sameFile(t *testing.T, path, want string) {
 	t.Helper()
-	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("%s exists: %v", path, err)
+	data, err := os.ReadFile(path)
+	if err != nil || string(data) != want {
+		t.Fatalf("%s: %q, %v; want %q", path, data, err, want)
 	}
+}
+
+// onlyFiles fails unless dir holds exactly the files names.
+func onlyFiles(t *testing.T, dir string, names ...string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, e := range entries {
+		got = append(got, e.Name())
+	}
+	if strings.Join(got, " ") != strings.Join(names, " ") {
+		t.Fatalf("%s holds %v, want %v", dir, got, names)
+	}
+}
+
+// commitOf is the commit rev names in this repository; false without git
+// or without rev (a shallow clone has no tags).
+func commitOf(rev string) (string, bool) {
+	out, err := exec.Command("git", "rev-parse", "-q", "--verify", rev+"^{commit}").Output()
+	if err != nil {
+		return "", false
+	}
+	return strings.TrimSpace(string(out)), true
+}
+
+// tagRepo is a new git repository whose only ref is the tag tag at commit;
+// it borrows the objects of this repository instead of copying history.
+func tagRepo(t *testing.T, tag, commit string) string {
+	t.Helper()
+	common, err := exec.Command("git", "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	git := func(args ...string) {
+		if out, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	git("init", "-q")
+	writeTestFile(t, filepath.Join(root, ".git/objects/info/alternates"), []byte(filepath.Join(strings.TrimSpace(string(common)), "objects")+"\n"))
+	git("update-ref", "refs/tags/"+tag, commit)
+	return root
 }
 
 // TestCatalogSign runs scripts/catalog-sign with throwaway keys and checks
@@ -123,6 +171,8 @@ func TestCatalogSign(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	floorLine := string(readFixture(t, "../../../packaging", "catalog-floor"))
+	floor, floorCommit, _ := strings.Cut(strings.TrimSpace(floorLine), " ")
 	tmp := t.TempDir()
 	newKey := func(name string) (key, pub string) {
 		key = filepath.Join(tmp, name)
@@ -144,7 +194,7 @@ func TestCatalogSign(t *testing.T) {
 	releaseOnly := writeTmp("release-only", "release@vereinos namespaces=\"vereinos-release\" "+releasePub+"\n", 0o644)
 	// Stand-ins for the commands of the tag: the validator refuses the
 	// manifests named in $REFUSE like vos module validate of v2026.11.14
-	// refuses one with provides.self_service.
+	// refuses one with provides.self_service, or with $REASON.
 	validate := writeTmp("validate", `#!/bin/sh
 [ "$1 $2" = "module validate" ] || exit 2
 shift 2
@@ -152,15 +202,25 @@ code=0
 for f; do
 	case " $REFUSE " in
 	*" $(basename "$f" .json) "*)
-		printf '\342\234\227 %s\nmanifest: json: unknown field "self_service"\n' "$f" >&2
+		printf '\342\234\227 %s\n%s\n' "$f" "${REASON:-manifest: json: unknown field \"self_service\"}" >&2
 		code=1 ;;
 	*) printf '\342\234\223 %s\n' "$f" ;;
 	esac
 done
 exit $code
 `, 0o755)
+	// Validators gone wrong: one that checks nothing, and foreign code that
+	// changes what is to be signed and then answers as if all were well.
+	silent := writeTmp("silent", "#!/bin/sh\nexit 0\n", 0o755)
+	changesManifest := writeTmp("changes-manifest", "#!/bin/sh\nprintf ' ' >>\"$VOS_CATALOG_ROOT/modules/imkerei/module.json\"\nexec "+validate+" \"$@\"\n", 0o755)
+	changesPins := writeTmp("changes-pins", "#!/bin/sh\nsed 's/0123/4567/' \"$VOS_CATALOG_ROOT/packaging/module-images.json\" >\"$VOS_CATALOG_ROOT/x\"\nmv \"$VOS_CATALOG_ROOT/x\" \"$VOS_CATALOG_ROOT/packaging/module-images.json\"\nexec "+validate+" \"$@\"\n", 0o755)
 	importOK := writeTmp("import-ok", "#!/bin/sh\n[ \"$1 $2\" = \"catalog import\" ] && [ -f \"$3\" ] && [ -f \"$3.sig\" ]\n", 0o755)
 	importFail := writeTmp("import-fail", "#!/bin/sh\necho 'catalog import: entry 1: unknown core permission; nothing was changed' >&2\nexit 2\n", 0o755)
+	// $3 is <work>/probe/in/vereinos-catalog.json; the signed one is in
+	// <work>/sign.
+	importChanges := writeTmp("import-changes", "#!/bin/sh\nprintf ' ' >>\"${3%/probe/in/*}/sign/vereinos-catalog.json\"\n", 0o755)
+	// Ctrl-C or kill between signing and the end of the probe.
+	importKilled := writeTmp("import-killed", "#!/bin/sh\nkill -TERM $PPID\n", 0o755)
 	// The key of the repository's allowed_signers: only its public half,
 	// enough for the refusal of the test variables before any signing.
 	var realPub string
@@ -172,6 +232,17 @@ exit $code
 	if realPub == "" {
 		t.Fatal("no key in packaging/allowed_signers")
 	}
+	// A copy of the script in a repository whose allowed_signers lists the
+	// throwaway release key in a form the check before signing misses (a
+	// list of principals): only the signature itself shows the release key.
+	fake := t.TempDir()
+	for _, dir := range []string{"scripts", "packaging"} {
+		if err := os.MkdirAll(filepath.Join(fake, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeTestFile(t, filepath.Join(fake, "scripts/catalog-sign"), readFixture(t, filepath.Dir(script), "catalog-sign"))
+	writeTestFile(t, filepath.Join(fake, "packaging/allowed_signers"), []byte("other@example.org,release@vereinos "+releasePub+"\n"))
 
 	manifests := map[string][]byte{}
 	versions := map[string]string{}
@@ -182,9 +253,15 @@ exit $code
 	type repoFiles struct {
 		pins, floor, unreleased string
 		noFloor                 bool
+		// tagAt makes the root a git repository with the tag v<floor> at
+		// this commit.
+		tagAt string
 	}
 	repo := func(f repoFiles) string {
 		root := t.TempDir()
+		if f.tagAt != "" {
+			root = tagRepo(t, "v"+floor, f.tagAt)
+		}
 		for id, m := range manifests {
 			if err := os.MkdirAll(filepath.Join(root, "modules", id), 0o755); err != nil {
 				t.Fatal(err)
@@ -196,69 +273,112 @@ exit $code
 		}
 		writeTestFile(t, filepath.Join(root, "packaging/module-images.json"), []byte(f.pins))
 		if !f.noFloor {
-			floor := f.floor
-			if floor == "" {
-				floor = "2026.11.14\n"
-			}
-			writeTestFile(t, filepath.Join(root, "packaging/catalog-floor"), []byte(floor))
+			writeTestFile(t, filepath.Join(root, "packaging/catalog-floor"), []byte(cmp.Or(f.floor, floorLine)))
 		}
 		if f.unreleased != "" {
 			writeTestFile(t, filepath.Join(root, "packaging/unreleased-modules"), []byte(f.unreleased))
 		}
 		return root
 	}
+	// The tag moved to another commit than packaging/catalog-floor names.
+	var movedTo string
+	if c, ok := commitOf(floorCommit + "^"); ok {
+		movedTo = c
+	}
 	imkerei := pinLine("imkerei", versions["imkerei"], otherDigest)
 	chat := pinLine("chat", versions["chat"], testDigest)
 	pinned := "{\n" + imkerei + "\n}\n"
 	both := "{\n" + chat + ",\n" + imkerei + "\n}\n"
-	cases := []struct {
-		name     string
-		files    repoFiles
-		signers  string
-		key      string
-		refuse   string
-		importer string
+	type signCase struct {
+		name      string
+		files     repoFiles
+		signers   string
+		key       string
+		refuse    string
+		reason    string
+		validator string
+		importer  string
+		script    string
 		// noStandIns runs without VOS_CATALOG_FLOOR_*, so with the tag.
 		noStandIns bool
-		code       int
-		want       string
+		// old puts a catalog at the output before the run; a failed run
+		// must leave it as it was.
+		old  bool
+		code int
+		want string
 		// signed lists the modules in the signed catalog, by ID.
 		signed []string
-	}{
-		{name: "signed", files: repoFiles{pins: pinned}, code: 0, want: "signed, verified and imported by the supervisor of v2026.11.14", signed: []string{"imkerei"}},
-		{name: "all compatible", files: repoFiles{pins: both}, code: 0, want: "signed, verified", signed: []string{"chat", "imkerei"}},
+	}
+	cases := []signCase{
+		{name: "signed", files: repoFiles{pins: pinned}, code: 0, want: "signed, verified and imported by the supervisor of v" + floor + "; import them", signed: []string{"imkerei"}},
+		{name: "all compatible", files: repoFiles{pins: both}, old: true, code: 0, want: "signed, verified", signed: []string{"chat", "imkerei"}},
 		{name: "one left out", files: repoFiles{pins: both}, refuse: "chat", code: 0,
-			want: "catalog-sign: left out chat " + versions["chat"] + `: needs a core newer than 2026.11.14: manifest: json: unknown field "self_service"`, signed: []string{"imkerei"}},
+			want:   "catalog-sign: left out chat " + versions["chat"] + ": needs a core newer than " + floor + `: manifest: json: unknown field "self_service"`,
+			signed: []string{"imkerei"}},
+		{name: "left out on stdout", files: repoFiles{pins: both}, refuse: "chat", code: 0,
+			want:   "imported by the supervisor of v" + floor + "; left out: chat " + versions["chat"] + " (needs a core newer than " + floor + ")",
+			signed: []string{"imkerei"}},
+		{name: "refused for another reason", files: repoFiles{pins: both}, refuse: "chat", reason: "manifest: id: must be lower case", code: 0,
+			want:   "catalog-sign: left out chat " + versions["chat"] + ": refused by the core " + floor + ": manifest: id: must be lower case",
+			signed: []string{"imkerei"}},
 		{name: "all left out", files: repoFiles{pins: both}, refuse: "chat imkerei", code: 2, want: "takes none of the pinned manifests; nothing to sign"},
-		{name: "probe fails", files: repoFiles{pins: pinned}, importer: importFail, code: 1, want: "the supervisor of v2026.11.14 refuses the catalog; removed"},
+		{name: "checker checks nothing", files: repoFiles{pins: both}, validator: silent, old: true, code: 1, want: "did not check chat; nothing was signed"},
+		{name: "checker changes a manifest", files: repoFiles{pins: both}, validator: changesManifest, old: true, code: 1,
+			want: "the pins, a manifest or allowed_signers changed during the check by vos module validate of v" + floor + "; nothing was written"},
+		{name: "checker changes the pins", files: repoFiles{pins: both}, validator: changesPins, old: true, code: 1,
+			want: "changed during the check by vos module validate"},
+		{name: "probe fails", files: repoFiles{pins: pinned}, importer: importFail, old: true, code: 1, want: "the supervisor of v" + floor + " refuses the catalog; nothing was written"},
+		{name: "probe changes the catalog", files: repoFiles{pins: pinned}, importer: importChanges, old: true, code: 1, want: "the catalog or its signature changed during the probe; nothing was written"},
+		{name: "killed during the probe", files: repoFiles{pins: pinned}, importer: importKilled, old: true, code: 1},
 		{name: "unreleased pin", files: repoFiles{pins: both, unreleased: "# not yet\nchat\n"}, code: 1, want: "chat is pinned, but packaging/unreleased-modules says it is not released yet"},
 		{name: "key without catalog namespace", files: repoFiles{pins: pinned}, signers: releaseOnly, code: 1, want: "not in " + releaseOnly + " for the namespace vereinos-catalog"},
-		{name: "no pins", files: repoFiles{pins: "{}\n"}, code: 2, want: "nothing to sign"},
+		{name: "no pins", files: repoFiles{pins: "{}\n"}, code: 2, want: "pins no module; nothing to sign"},
 		{name: "pin for another version", files: repoFiles{pins: strings.Replace(pinned, versions["imkerei"], "2026.1.1", 1)}, code: 1, want: "is pinned for version 2026.1.1"},
 		{name: "no floor", files: repoFiles{pins: pinned, noFloor: true}, code: 1, want: "packaging/catalog-floor does not exist"},
-		{name: "floor of two lines", files: repoFiles{pins: pinned, floor: "2026.11.14\n2026.11.20\n"}, code: 1, want: "not a single line YYYY.M.N"},
-		{name: "floor not a version", files: repoFiles{pins: pinned, floor: "latest\n"}, code: 1, want: "not a single line YYYY.M.N"},
-		{name: "floor tag missing", files: repoFiles{pins: pinned}, noStandIns: true, code: 1, want: "the tag v2026.11.14 of packaging/catalog-floor is missing in"},
+		{name: "floor of two lines", files: repoFiles{pins: pinned, floor: floorLine + floorLine}, code: 1, want: `not a single line "YYYY.M.N <commit>"`},
+		{name: "floor not a version", files: repoFiles{pins: pinned, floor: "latest " + floorCommit + "\n"}, code: 1, want: `not a single line "YYYY.M.N <commit>"`},
+		{name: "floor without commit", files: repoFiles{pins: pinned, floor: floor + "\n"}, code: 1, want: `not a single line "YYYY.M.N <commit>"`},
+		{name: "floor tag missing", files: repoFiles{pins: pinned}, noStandIns: true, old: true, code: 1, want: "the tag v" + floor + " of packaging/catalog-floor is missing in"},
 		{name: "test variables with a release key", files: repoFiles{pins: pinned}, key: realPub, code: 2, want: "are only for tests; unset them"},
+		{name: "signed by a release key", files: repoFiles{pins: pinned}, script: filepath.Join(fake, "scripts/catalog-sign"), old: true, code: 2,
+			want: "the catalog was signed with a key of packaging/allowed_signers, but VOS_CATALOG_ROOT"},
+	}
+	if movedTo != "" {
+		cases = append(cases, signCase{name: "floor tag moved", files: repoFiles{pins: pinned, tagAt: movedTo}, noStandIns: true, old: true, code: 1,
+			want: "the tag v" + floor + " points to " + movedTo + ", but packaging/catalog-floor names " + floorCommit})
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			signers := cmp.Or(tc.signers, good)
-			out := filepath.Join(t.TempDir(), signedCatalogName)
-			env := []string{"VOS_CATALOG_ROOT=" + repo(tc.files), "VOS_ALLOWED_SIGNERS=" + signers, "REFUSE=" + tc.refuse}
-			if !tc.noStandIns {
-				env = append(env, "VOS_CATALOG_FLOOR_VALIDATE="+validate, "VOS_CATALOG_FLOOR_IMPORT="+cmp.Or(tc.importer, importOK))
+			dir := t.TempDir()
+			out := filepath.Join(dir, signedCatalogName)
+			if tc.old {
+				writeTestFile(t, out, []byte("old catalog"))
+				writeTestFile(t, out+".sig", []byte("old signature"))
 			}
-			r := runCatalogSign(t, script, out, cmp.Or(tc.key, release), env...)
+			work := t.TempDir()
+			env := []string{"VOS_CATALOG_ROOT=" + repo(tc.files), "VOS_ALLOWED_SIGNERS=" + signers, "REFUSE=" + tc.refuse, "REASON=" + tc.reason, "TMPDIR=" + work}
+			if !tc.noStandIns {
+				env = append(env, "VOS_CATALOG_FLOOR_VALIDATE="+cmp.Or(tc.validator, validate), "VOS_CATALOG_FLOOR_IMPORT="+cmp.Or(tc.importer, importOK))
+			}
+			r := runCatalogSign(t, cmp.Or(tc.script, script), out, cmp.Or(tc.key, release), env...)
 			if r.code != tc.code || !strings.Contains(r.output, tc.want) {
 				t.Fatalf("exit %d (want %d): %s", r.code, tc.code, r.output)
 			}
+			// The work directory is gone on every exit.
+			onlyFiles(t, work)
 			if tc.code != 0 {
-				noFile(t, out)
-				noFile(t, out+".sig")
+				if tc.old {
+					sameFile(t, out, "old catalog")
+					sameFile(t, out+".sig", "old signature")
+					onlyFiles(t, dir, signedCatalogName, signedCatalogName+".sig")
+				} else {
+					onlyFiles(t, dir)
+				}
 				return
 			}
-			raw := readFixture(t, filepath.Dir(out), signedCatalogName)
+			onlyFiles(t, dir, signedCatalogName, signedCatalogName+".sig")
+			raw := readFixture(t, dir, signedCatalogName)
 			entries := importCatalog(t, out, signers)
 			if len(entries) != len(tc.signed) {
 				t.Fatalf("entries %+v, want %v", entries, tc.signed)
@@ -279,27 +399,19 @@ exit $code
 
 	// The real core of packaging/catalog-floor: today's pins plus spenden,
 	// whose manifest v2026.11.14 cannot read. Runs where the repository has
-	// the tag (not in a shallow clone without tags).
+	// the tag (not in a shallow clone without tags) and Docker.
 	t.Run("floor tag", func(t *testing.T) {
-		floor := strings.TrimSpace(string(readFixture(t, "../../../packaging", "catalog-floor")))
-		commit, err := exec.Command("git", "rev-parse", "-q", "--verify", "refs/tags/v"+floor+"^{commit}").Output()
-		if err != nil {
+		commit, ok := commitOf("refs/tags/v" + floor)
+		if !ok {
 			t.Skip("no tag v" + floor + " in this clone (git fetch --tags)")
 		}
-		common, err := exec.Command("git", "rev-parse", "--path-format=absolute", "--git-common-dir").Output()
-		if err != nil {
-			t.Fatal(err)
-		}
-		root := t.TempDir()
-		git := func(args ...string) {
-			if out, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput(); err != nil {
-				t.Fatalf("git %v: %v\n%s", args, err, out)
+		if _, err := exec.LookPath("docker"); err != nil {
+			if os.Getenv("VOS_TEST_RELEASE_SIGN") != "" {
+				t.Fatal("no docker")
 			}
+			t.Skip("no docker")
 		}
-		// The tag without copying the history: borrow the objects.
-		git("init", "-q")
-		writeTestFile(t, filepath.Join(root, ".git/objects/info/alternates"), []byte(filepath.Join(strings.TrimSpace(string(common)), "objects")+"\n"))
-		git("update-ref", "refs/tags/v"+floor, strings.TrimSpace(string(commit)))
+		root := tagRepo(t, "v"+floor, commit)
 		spenden := readFixture(t, "../../../modules/spenden", "module.json")
 		spendenVersion := parseManifest(t, spenden).Version
 		pins := strings.TrimSuffix(string(readFixture(t, "../../../packaging", "module-images.json")), "\n}\n") +
@@ -311,7 +423,7 @@ exit $code
 			writeTestFile(t, filepath.Join(root, rel), data)
 		}
 		writeTmpIn("packaging/module-images.json", []byte(pins))
-		writeTmpIn("packaging/catalog-floor", []byte(floor+"\n"))
+		writeTmpIn("packaging/catalog-floor", []byte(floorLine))
 		writeTmpIn("modules/spenden/module.json", spenden)
 		pinned := []string{}
 		for _, line := range strings.Split(pins, "\n") {
@@ -324,15 +436,18 @@ exit $code
 			}
 		}
 		out := filepath.Join(t.TempDir(), signedCatalogName)
-		r := runCatalogSign(t, script, out, release, "VOS_CATALOG_ROOT="+root, "VOS_ALLOWED_SIGNERS="+good)
+		work := t.TempDir()
+		start := time.Now()
+		r := runCatalogSign(t, script, out, release, "VOS_CATALOG_ROOT="+root, "VOS_ALLOWED_SIGNERS="+good, "TMPDIR="+work)
 		if r.code != 0 || !strings.Contains(r.output, "left out spenden "+spendenVersion+": needs a core newer than "+floor+": ") ||
-			!strings.Contains(r.output, "imported by the supervisor of v"+floor) {
+			!strings.Contains(r.output, "imported by the supervisor of v"+floor+"; left out: spenden "+spendenVersion+" (needs a core newer than "+floor+")") {
 			t.Fatalf("exit %d: %s", r.code, r.output)
 		}
+		onlyFiles(t, work)
 		entries := importCatalog(t, out, good)
 		if _, ok := entries["spenden"]; ok || len(entries) != len(pinned)-1 {
 			t.Fatalf("entries %+v, pinned %v", entries, pinned)
 		}
-		t.Log(r.output)
+		t.Logf("%s in %v", r.output, time.Since(start).Round(10*time.Millisecond))
 	})
 }
