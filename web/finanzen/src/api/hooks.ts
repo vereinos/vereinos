@@ -22,6 +22,10 @@ export const keys = {
   overviewOf: (year: number) => ['overview', year] as const,
   entriesOf: (accountId: string, year: number) => ['entries', accountId, year] as const,
   drafts: ['drafts'] as const,
+  // Counts: sums, pieces and the reason of a difference (no names, the field says so).
+  counts: ['counts'] as const,
+  countsOf: (accountId: string, year: number) => ['counts', 'list', accountId, year] as const,
+  countPreview: (accountId: string, day: string) => ['counts', 'preview', accountId, day] as const,
   // Not below drafts: refreshing the list must not load a draft just booked.
   draft: (id: string) => ['draft', id] as const,
 };
@@ -113,6 +117,27 @@ export function useOverview(year: number | null) {
 /** The open drafts, only with finanzen.buchen (enabled). */
 export function useDrafts(enabled: boolean) {
   return useQuery({ queryKey: keys.drafts, queryFn: api.drafts, enabled, gcTime: 0 });
+}
+
+/** The balance of a cash box at the end of day to count against; off without both. */
+export function useCountPreview(accountId: string | null, day: string | null) {
+  return useQuery({
+    queryKey: keys.countPreview(accountId ?? '', day ?? ''),
+    queryFn: () => api.countPreview(accountId!, day!),
+    enabled: accountId !== null && day !== null,
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+/** The counts of a cash box in a year, newest first. */
+export function useCounts(accountId: string | null, year: number | null) {
+  return useQuery({
+    queryKey: keys.countsOf(accountId ?? '', year ?? 0),
+    queryFn: () => api.counts(accountId!, year!),
+    enabled: accountId !== null && year !== null,
+    gcTime: 0,
+  });
 }
 
 /** A change that loads the given lists again once it worked. */

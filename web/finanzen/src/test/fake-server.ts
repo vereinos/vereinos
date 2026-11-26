@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { Account, Category, CostCenter, Department, Draft, Entry, EntryInput, Light, Overview, Restore, Settings, SetupInfo, SetupState, Year } from '@/types';
+import type { Account, Category, CostCenter, Count, CountPreview, Department, Draft, Entry, EntryInput, Light, Overview, Restore, Settings, SetupInfo, SetupState, Year } from '@/types';
 import { adds } from '@/lib/balance';
 import { RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ, RIGHT_SETUP } from '@/types';
 
@@ -67,6 +67,15 @@ export function quietLights(year: number): Light[] {
   ];
 }
 
+/** The 15 denominations in cents (store.Denominations). */
+const DENOMS = [50000, 20000, 10000, 5000, 2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1];
+
+/** The categories a count suggests (from the templates, made up as there). */
+export const COUNT_CATEGORIES: Category[] = [
+  { id: 'cat-bar-sales', key: 'bar_sales', name_de: 'Theke, Speisen, Getränke', name_en: 'Bar, food, drinks', direction: 'IN', default_area: 'WGB', active: true, ...marks, taxable_turnover: true },
+  { id: 'cat-cash-diff', key: 'cash_difference', name_de: 'Kassendifferenz', name_en: 'Cash difference', direction: 'BOTH', default_area: 'IDEELL', active: true, ...marks },
+];
+
 export const COST_CENTERS: CostCenter[] = [{ id: 'cc-fest', name: 'Sommerfest', department_id: null, active: true }];
 
 /**
@@ -104,6 +113,8 @@ export class FakeServer {
   costCenters: CostCenter[] = structuredClone(COST_CENTERS);
   entries: Entry[] = [];
   drafts: Draft[] = [];
+  /** The counts of the cash boxes, in the order saved. */
+  counts: Count[] = [];
   restore: Restore = { restored_at: null, acknowledged_at: null, locked: false, next_numbers: [] };
   /** How many entries a page of GET /api/entries holds. */
   pageSize = 100;
@@ -239,6 +250,136 @@ export class FakeServer {
     return draft;
   }
 
+  /** The till as a cash box with an open till ("T1 · Theke"), the categories bar_sales and cash_difference. */
+  addTill(extra: Partial<Account> = {}): Account {
+    const till = cash({ id: 'acc-till', code: 'T1', name: 'Theke', cash_mode: 'OPEN_TILL', default_area: 'WGB', opening_cents: 10000, ...extra });
+    this.accounts.push(till);
+    for (const c of COUNT_CATEGORIES) if (!this.categories.some((x) => x.key === c.key)) this.categories.push(structuredClone(c));
+    return till;
+  }
+
+  /** GET /api/accounts/{id}/count as store.preview computes it: a reversal counts negative on the side of its original. */
+  previewOf(a: Account, day: string): CountPreview {
+    const year = Number(day.slice(0, 4));
+    const sides: Record<string, number> = { IN: 0, TAKINGS: 0, OUT: 0, TRANSFER_IN: 0, TRANSFER_OUT: 0 };
+    for (const e of this.entries.filter((x) => x.account_id === a.id && x.year === year && x.booked_on <= day)) {
+      const orig = e.reverses_id ? this.entries.find((o) => o.id === e.reverses_id) : undefined;
+      sides[orig?.kind ?? e.kind]! += orig ? -e.amount_cents : e.amount_cents;
+    }
+    const opening = a.opening_cents ?? 0;
+    const last = this.counts.filter((c) => c.account_id === a.id).map((c) => c.counted_on).sort().at(-1) ?? null;
+    return {
+      account_id: a.id,
+      mode: a.cash_mode!,
+      day,
+      opening_cents: opening,
+      in_cents: sides.IN!,
+      takings_cents: sides.TAKINGS!,
+      out_cents: sides.OUT!,
+      transfer_in_cents: sides.TRANSFER_IN!,
+      transfer_out_cents: sides.TRANSFER_OUT!,
+      book_cents: opening + sides.IN! + sides.TAKINGS! + sides.TRANSFER_IN! - sides.OUT! - sides.TRANSFER_OUT!,
+      last_counted_on: last,
+      denominations: [...DENOMS],
+    };
+  }
+
+  /** 409 day_counted: an open till counted after day. */
+  private dayCounted(accountId: string | undefined, day: string): boolean {
+    const a = this.accounts.find((x) => x.id === accountId);
+    return a?.cash_mode === 'OPEN_TILL' && this.counts.some((c) => c.account_id === a.id && c.counted_on > day);
+  }
+
+  /** The routes of the counts (F3a), with the checks of store.SaveCount the UI must show. */
+  private countAnswer(method: string, seg: string[], url: URL, body: any): Answer | null {
+    if (seg[2] !== 'accounts' || !seg[3] || (seg[4] !== 'count' && seg[4] !== 'counts')) return null;
+    const ok = (b: unknown, status = 200): Answer => ({ status, body: structuredClone(b) });
+    const no = (status: number, code: string, extra: Record<string, unknown> = {}): Answer => ({ status, body: { error: code, ...extra } });
+    const book = this.rights.includes(RIGHT_BOOK);
+    const a = this.accounts.find((x) => x.id === seg[3]);
+    if (seg[4] === 'counts' && method === 'GET') {
+      if (!a) return no(404, 'not_found');
+      if (seg[5]) {
+        const c = this.counts.find((x) => x.id === seg[5] && x.account_id === a.id);
+        if (!c) return no(404, 'not_found');
+        if (seg[6] === 'report') {
+          const title = c.mode === 'OPEN_TILL' ? 'Kassenbericht Tag' : 'Zählprotokoll';
+          return { status: 200, file: { text: `<!doctype html><title>${title} ${c.counted_on}</title>`, type: 'text/html; charset=utf-8' } };
+        }
+        return ok(c);
+      }
+      const year = url.searchParams.get('year');
+      if (!year) return no(400, 'invalid');
+      const list = this.counts.filter((c) => c.account_id === a.id && c.counted_on.startsWith(`${year}-`));
+      return ok({ counts: [...list].sort((x, y) => y.counted_on.localeCompare(x.counted_on) || y.created_at.localeCompare(x.created_at)) });
+    }
+    if (!book) return no(403, 'forbidden');
+    if (!a) return no(404, 'not_found');
+    if (a.kind !== 'CASH' || !a.cash_mode) return no(409, 'not_cash');
+    const day: string = seg[4] === 'count' ? (url.searchParams.get('day') ?? '') : body?.counted_on;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day ?? '') || day > this.today) return no(400, 'invalid');
+    const year = Number(day.slice(0, 4));
+    if (seg[4] === 'count' && method === 'GET') {
+      if (!this.years.some((y) => y.year === year)) return no(404, 'year_not_found');
+      return ok(this.previewOf(a, day));
+    }
+    if (seg[4] !== 'counts' || method !== 'POST') return null;
+    const denoms = body.denominations as Record<string, number>;
+    if (!denoms || Object.entries(denoms).some(([k, n]) => !DENOMS.includes(Number(k)) || !Number.isInteger(n) || n < 0 || n > 1_000_000)) return no(400, 'invalid');
+    if (this.restore.locked) return no(409, 'restore_unconfirmed');
+    if (!a.active) return no(409, 'account_inactive');
+    const y = this.years.find((x) => x.year === year);
+    if (!y) return no(422, 'year_not_open');
+    if (y.state === 'CLOSED') return no(409, 'year_closed');
+    const p = this.previewOf(a, day);
+    if (p.last_counted_on && day < p.last_counted_on) return no(409, 'count_order');
+    if (p.book_cents !== body.book_cents) return no(409, 'count_changed', { book_cents: p.book_cents });
+    const counted = Object.entries(denoms).reduce((sum, [k, n]) => sum + Number(k) * n, 0);
+    const diff = counted - p.book_cents;
+    const lines = (body.lines ?? []) as { area: string; category_id: string; cost_center_id: string | null; amount_cents: number }[];
+    const reason: string | undefined = body.reason;
+    let kind: Entry['kind'] | null = null;
+    if (a.cash_mode === 'OPEN_TILL') {
+      if (diff < 0) return no(409, 'takings_negative');
+      if (reason !== undefined) return no(400, 'invalid');
+      if (diff > 0) kind = 'TAKINGS';
+    } else if (diff !== 0) {
+      if (!reason?.trim() || [...reason.trim()].length > 140) return no(400, 'invalid');
+      kind = diff > 0 ? 'IN' : 'OUT';
+    } else if (reason !== undefined) return no(400, 'invalid');
+    if (kind === null && lines.length > 0) return no(400, 'invalid');
+    let entry: Count['entry'] = null;
+    if (kind !== null) {
+      if (lines.reduce((sum, l) => sum + l.amount_cents, 0) !== Math.abs(diff) || lines.some((l) => !l.area)) return no(400, 'invalid');
+      for (const l of lines) {
+        const c = this.categories.find((x) => x.id === l.category_id);
+        if (!c) return no(422, 'unknown_category');
+        if (!(c.direction === 'BOTH' || c.direction === (kind === 'OUT' ? 'OUT' : 'IN'))) return no(422, 'category_direction');
+      }
+      const [dd, mm, yy] = [day.slice(8), day.slice(5, 7), day.slice(0, 4)];
+      const text = `${kind === 'TAKINGS' ? 'Tageslosung' : 'Kassendifferenz Zählung'} ${dd}.${mm}.${yy}`;
+      const e = this.addEntry({ account_id: a.id, booked_on: day, kind, amount_cents: Math.abs(diff), text, source: 'COUNT', lines: lines.map((l, i) => ({ line_no: i + 1, ...l })) as Entry['lines'] });
+      entry = { id: e.id, doc_no: e.doc_no, kind: e.kind };
+    }
+    const full = Object.fromEntries(DENOMS.map((d) => [String(d), denoms[String(d)] ?? 0]));
+    const c: Count = {
+      id: newId('count'),
+      account_id: a.id,
+      counted_on: day,
+      mode: a.cash_mode,
+      denominations: full,
+      counted_cents: counted,
+      book_cents: p.book_cents,
+      diff_cents: diff,
+      entry,
+      reason: reason?.trim() ?? null,
+      created_at: `2026-11-25T20:${String(this.counts.length).padStart(2, '0')}:00Z`,
+      hash: 'cd'.repeat(32),
+    };
+    this.counts.push(c);
+    return ok(c, 201);
+  }
+
   private async fetch(input: string, init?: RequestInit): Promise<Response> {
     const method = init?.method ?? 'GET';
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
@@ -262,6 +403,8 @@ export class FakeServer {
     const route = `${method} ${path}`;
     const seg = path.split('/').map(decodeURIComponent);
     if (!this.rights.includes(RIGHT_READ)) return no(403, 'forbidden');
+    const counting = this.countAnswer(method, seg, url, body);
+    if (counting) return counting;
     const book = this.rights.includes(RIGHT_BOOK);
     const setup = this.rights.includes(RIGHT_SETUP);
     const setupRoute =
@@ -317,6 +460,7 @@ export class FakeServer {
     if (route === 'POST /api/entries') {
       if (!book) return no(403, 'forbidden');
       if (this.restore.locked) return no(409, 'restore_unconfirmed');
+      if (this.dayCounted(body.account_id, body.booked_on) || this.dayCounted(body.to_account_id, body.booked_on)) return no(409, 'day_counted');
       if (body.draft_id !== undefined) {
         if (!this.drafts.some((d) => d.id === body.draft_id)) return no(404, 'draft_not_found');
         this.drafts = this.drafts.filter((d) => d.id !== body.draft_id);
@@ -346,6 +490,7 @@ export class FakeServer {
       if (orig.reverses_id) return no(409, 'is_reversal');
       const originals = orig.transfer_pair_id ? this.entries.filter((e) => e.transfer_pair_id === orig.transfer_pair_id && e.reverses_id === null) : [orig];
       if (originals.some((o) => o.reversed_by_id)) return no(409, 'already_reversed');
+      if (originals.some((o) => this.dayCounted(o.account_id, body.booked_on))) return no(409, 'day_counted');
       const counter = { IN: 'OUT', OUT: 'IN', TRANSFER_OUT: 'TRANSFER_IN', TRANSFER_IN: 'TRANSFER_OUT', TAKINGS: 'OUT' } as const;
       const out = originals.map((o) => {
         const r = this.addEntry({

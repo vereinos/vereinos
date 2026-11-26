@@ -52,7 +52,7 @@ export function fits(c: Category, kind: BookKind): boolean {
  * The area of a line: the one chosen by hand, else the suggestion of its
  * category, else that of the account, else none.
  */
-export function lineArea(line: FormLine, categories: ReadonlyMap<string, Category>, account: Account | undefined): Area | '' {
+export function lineArea(line: Pick<FormLine, 'area' | 'categoryId'>, categories: ReadonlyMap<string, Category>, account: Account | undefined): Area | '' {
   return line.area ?? categories.get(line.categoryId)?.default_area ?? account?.default_area ?? '';
 }
 

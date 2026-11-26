@@ -18,7 +18,7 @@ export interface NavItem {
  * first; booking also finanzen.buchen, the setup finanzen.einrichten.
  */
 export const NAV_ITEMS: readonly NavItem[] = [
-  { to: '/', labelKey: 'nav.ledger', icon: 'list' },
+  { to: '/', labelKey: 'nav.ledger', icon: 'list', also: ['/count'] },
   { to: '/book', labelKey: 'nav.book', icon: 'add', needs: 'book' },
   { to: '/overview', labelKey: 'nav.overview', icon: 'chart' },
   { to: '/settings', labelKey: 'nav.setup', icon: 'settings', needs: 'setup', also: ['/accounts', '/categories', '/setup'] },

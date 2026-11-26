@@ -7,6 +7,7 @@ import { Skeleton } from '@vereinos/ui/components/skeleton';
 import { ApiError } from '@/lib/api';
 import { errorKey, errorValues } from '@/lib/errors';
 import { formatDay } from '@/lib/format';
+import { formatCents } from '@/lib/money';
 import { useTitle } from '@/lib/title';
 
 /** Loading placeholder with a polite announcement. */
@@ -89,7 +90,16 @@ export function ChangeError({ error, context }: { error: unknown; context?: stri
   if (!error) return null;
   return (
     <Alert role="alert" variant="destructive">
-      <AlertDescription>{t(errorKey(error, context), errorValues(error, (d) => formatDay(d, i18n.language)))}</AlertDescription>
+      <AlertDescription>
+        {t(
+          errorKey(error, context),
+          errorValues(
+            error,
+            (d) => formatDay(d, i18n.language),
+            (c) => formatCents(c, i18n.language),
+          ),
+        )}
+      </AlertDescription>
     </Alert>
   );
 }

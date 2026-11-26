@@ -86,9 +86,16 @@ export function LedgerPage() {
       actions={
         may.book &&
         account && (
-          <Button asChild>
-            <Link to={`/book?account=${encodeURIComponent(account.id)}`}>{t('ledger.book')}</Link>
-          </Button>
+          <>
+            {account.kind === 'CASH' && account.cash_mode !== null && (
+              <Button asChild variant="outline">
+                <Link to={`/count?account=${encodeURIComponent(account.id)}`}>{t('ledger.count')}</Link>
+              </Button>
+            )}
+            <Button asChild>
+              <Link to={`/book?account=${encodeURIComponent(account.id)}`}>{t('ledger.book')}</Link>
+            </Button>
+          </>
         )
       }
     />

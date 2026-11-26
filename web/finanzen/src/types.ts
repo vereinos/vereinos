@@ -156,7 +156,8 @@ export type BookKind = (typeof BOOK_KINDS)[number];
 export const ENTRY_KINDS = ['IN', 'OUT', 'TRANSFER_OUT', 'TRANSFER_IN', 'TAKINGS'] as const;
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 
-export const SOURCES = ['MANUAL', 'IMPORT'] as const;
+/** Where an entry comes from: by hand, an import, or the count of a cash box. */
+export const SOURCES = ['MANUAL', 'IMPORT', 'COUNT'] as const;
 
 export interface Line {
   line_no: number;
@@ -321,4 +322,55 @@ export interface Overview {
   transfers_cents: number;
   lights: Light[];
   notes: OverviewNote[];
+}
+
+/** GET /api/accounts/{id}/count?day=: the balance of a cash box at the end of day as the cash book has it. */
+export interface CountPreview {
+  account_id: string;
+  mode: CashMode;
+  day: string;
+  opening_cents: number;
+  in_cents: number;
+  takings_cents: number;
+  out_cents: number;
+  transfer_in_cents: number;
+  transfer_out_cents: number;
+  book_cents: number;
+  /** The newest day the account was counted on, null before the first count. */
+  last_counted_on: string | null;
+  denominations: number[];
+}
+
+/** The entry a count booked. */
+export interface CountEntry {
+  id: string;
+  doc_no: string;
+  kind: EntryKind;
+}
+
+/** A count of a cash box (GET /api/accounts/{id}/counts). */
+export interface Count {
+  id: string;
+  account_id: string;
+  counted_on: string;
+  mode: CashMode;
+  /** Pieces by denomination in cents ("50000": 2), all 15. */
+  denominations: Record<string, number>;
+  counted_cents: number;
+  book_cents: number;
+  diff_cents: number;
+  entry: CountEntry | null;
+  reason: string | null;
+  created_at: string;
+  hash: string;
+}
+
+/** The body of POST /api/accounts/{id}/counts. */
+export interface CountInput {
+  counted_on: string;
+  /** Only the denominations with pieces. */
+  denominations: Record<string, number>;
+  book_cents: number;
+  lines?: LineInput[];
+  reason?: string;
 }
