@@ -38,6 +38,10 @@ const recordYearClosings = "year_closings"
 // took effect.
 const recordYearReopenings = "year_reopenings"
 
+// recordCarryCorrections is the record of carry_corrections (F4a-iii);
+// /vos/erase names it in retained.
+const recordCarryCorrections = "carry_corrections"
+
 // recordAudits and recordAuditSignatures are the records of the audit
 // note (Prüfvermerk) and its signatures; /vos/erase names both in
 // retained when the subject signed.
@@ -321,6 +325,22 @@ var processing = []record{
 			En: "Pseudonymous identifier of the closing account (sub), time; amounts of the club without persons; if the core erases the account, sub stays as part of the record",
 		},
 		Retention: recordPeriod,
+	},
+	{
+		ID: recordCarryCorrections, Storage: "carry_corrections", Subjects: closers, LegalBasis: legalObligation, Recipients: readersAndOffice,
+		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
+		Purpose: i18n{
+			De: "Übertragskorrektur beim Jahresabschluss: Nachweis, warum und von wem der Anfangsbestand einer Kasse im Folgejahr mit einer gekennzeichneten Buchung am 1.1. an den Endbestand angeglichen wurde",
+			En: "Carry correction at the closing of a year: proof of why and by whom the opening balance of a cash box in the next year was aligned with the closing balance by a marked entry on January 1st",
+		},
+		Categories: i18n{
+			De: "Abgeschlossenes Jahr, Konto, Buchung, bisheriger Anfangsbestand und Übertrag, Grund (Freitext, kann Namen enthalten; die Oberfläche bittet, keine zu nennen), abschließendes Konto (sub), Zeitpunkt; löscht der Kern das Konto, bleibt sub als Teil der Aufzeichnung",
+			En: "Closed year, account, entry, former opening balance and carried balance, reason (free text, may contain names; the UI asks not to name any), closing account (sub), time; if the core erases the account, sub stays as part of the record",
+		},
+		Retention: i18n{
+			De: recordPeriod.De + ", gerechnet ab dem Folgejahr wie die Buchung",
+			En: recordPeriod.En + ", counted from the next year like the entry",
+		},
 	},
 	{
 		ID: recordYearReopenings, Storage: "year_reopenings", Subjects: reopeners, LegalBasis: reopenBasis, Recipients: readersAndOffice,

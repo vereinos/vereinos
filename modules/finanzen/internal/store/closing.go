@@ -97,13 +97,17 @@ type BankBalance struct {
 // year, CurrentCents and CurrentSource the opening balance now (nil
 // without one, compared as 0). Conflict: the values differ and the
 // account was counted in the next year already or, as a cash box, would
-// end a day of it below 0 (R4-m).
+// end a day of it below 0 (R4-m). DifferenceCents is current minus
+// carried; Correctable: the conflict can be resolved by a carry
+// correction of the closing (F4a-iii).
 type ClosingCarry struct {
-	AccountID     string  `json:"account_id"`
-	CurrentCents  *int64  `json:"current_cents"`
-	CurrentSource *string `json:"current_source"`
-	CarriedCents  int64   `json:"carried_cents"`
-	Conflict      bool    `json:"conflict"`
+	AccountID       string  `json:"account_id"`
+	CurrentCents    *int64  `json:"current_cents"`
+	CurrentSource   *string `json:"current_source"`
+	CarriedCents    int64   `json:"carried_cents"`
+	Conflict        bool    `json:"conflict"`
+	DifferenceCents int64   `json:"difference_cents"`
+	Correctable     bool    `json:"correctable"`
 }
 
 // ClosingCheck is the checklist and the preview of a closing, without a
@@ -162,6 +166,9 @@ type YearClosing struct {
 	CountCount      int              `json:"count_count"`
 	Balances        []ClosingBalance `json:"balances"`
 	ChecklistSHA256 string           `json:"checklist_sha256"`
+	// CarryCorrections are the corrections this closing booked in
+	// year + 1; only in the answer of CloseYear.
+	CarryCorrections []CarryCorrection `json:"carry_corrections,omitempty"`
 }
 
 // YearChecklist is GET /api/years/{year}/closing: the checklist with its
@@ -185,10 +192,12 @@ type BankStatement struct {
 }
 
 // CloseInput is what CloseYear needs: the hash of the checklist the
-// person saw and a statement for every account of its bank list.
+// person saw, a statement for every account of its bank list and a carry
+// correction for every account of a correctable conflict.
 type CloseInput struct {
 	ChecklistSHA256 string
 	Bank            []BankStatement
+	Corrections     []CarryCorrectionInput
 }
 
 // YearChecklist returns the checklist of year; a year that is no fiscal
@@ -423,17 +432,20 @@ func carries(ctx context.Context, tx *sql.Tx, year int, bals []AccountBalance) (
 			current = *r.CurrentCents
 		}
 		differs := current != r.CarriedCents
+		r.DifferenceCents = current - r.CarriedCents
 		switch {
 		case r.CarriedCents < -MaxOpeningCents || r.CarriedCents > MaxOpeningCents || (r.kind == KindCash && r.CarriedCents < 0):
 			r.Conflict = true
 		case differs && r.counted:
 			r.Conflict = true
+			r.Correctable = correctable(r.kind, current, r.CarriedCents)
 		case differs && r.kind == KindCash:
 			day, err := firstNegativeDay(ctx, tx, r.AccountID, strconv.Itoa(next), r.CarriedCents, "")
 			if err != nil {
 				return nil, false, err
 			}
 			r.Conflict = day != ""
+			r.Correctable = r.Conflict && correctable(r.kind, current, r.CarriedCents)
 		}
 		out = append(out, r.ClosingCarry)
 	}
@@ -459,15 +471,24 @@ func sortedSet(ids []string) []string {
 // account of the closing, 0 included, into the opening balances of
 // year + 1 as CARRIED (OPENING_SET/CARRIED each; a balance carried
 // already with that value, as after a reopening, stays as it is)
-// and writes YEAR_CLOSED/CLOSED. It checks no right and no confirmation:
-// the caller does (the API, later an approval of F4d).
+// and writes YEAR_CLOSED/CLOSED. A conflict of carry_possible does not
+// stop it when every conflict is correctable and has one correction in
+// in.Corrections: the closing then books each (bookCarryCorrection). It
+// checks no right and no confirmation: the caller does (the API, later an
+// approval of F4d).
 //
 // Errors: ErrYearNotFound, ErrYearClosed, ErrRestoreUnconfirmed,
 // *ChecklistFailedError, ErrChecklistChanged, *BankMismatchError,
-// ErrInvalid for an account twice in in.Bank.
+// ErrCategoryMissing, *CashNegativeError, ErrInvalid for an account
+// twice in in.Bank or a correction out of form, twice or without a
+// correctable conflict.
 func (s *Store) CloseYear(ctx context.Context, year int, in CloseInput, sub string) (YearClosing, error) {
+	corrections, err := checkCorrections(in.Corrections)
+	if err != nil {
+		return YearClosing{}, err
+	}
 	var out YearClosing
-	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
 		state, err := yearState(ctx, tx, year)
 		if err != nil {
 			return err
@@ -482,12 +503,21 @@ func (s *Store) CloseYear(ctx context.Context, year int, in CloseInput, sub stri
 		if err != nil {
 			return err
 		}
-		if failed := c.failed(); len(failed) > 0 {
+		failed := c.failed()
+		if carryCovered(c, corrections) {
+			failed = slices.DeleteFunc(failed, func(k string) bool { return k == CheckCarryPossible })
+		}
+		if len(failed) > 0 {
 			return &ChecklistFailedError{Keys: failed}
 		}
 		digest := c.digest()
 		if in.ChecklistSHA256 != digest {
 			return ErrChecklistChanged
+		}
+		for id := range corrections {
+			if !slices.ContainsFunc(c.Carry, func(cr ClosingCarry) bool { return cr.AccountID == id && cr.Conflict && cr.Correctable }) {
+				return invalid("corrections")
+			}
 		}
 		statements, err := matchBank(c.Bank, in.Bank)
 		if err != nil {
@@ -526,6 +556,17 @@ func (s *Store) CloseYear(ctx context.Context, year int, in CloseInput, sub stri
 			if err := s.audit(ctx, tx, sub, AuditOpeningSet, openingObject(cr.AccountID, next), DetailCarried); err != nil {
 				return err
 			}
+		}
+		for _, cr := range c.Carry {
+			corr, ok := corrections[cr.AccountID]
+			if !ok {
+				continue
+			}
+			cc, err := s.bookCarryCorrection(ctx, tx, year, out.ID, cr, corr, sub)
+			if err != nil {
+				return err
+			}
+			out.CarryCorrections = append(out.CarryCorrections, cc)
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE fiscal_years SET state = ? WHERE year = ?`, YearClosed, year); err != nil {
 			return fmt.Errorf("store: close year: %w", err)

@@ -433,13 +433,14 @@ function Items<T>({ list, render }: { list: AuditList<T>; render: (item: T) => R
   );
 }
 
-/** The facts of the year, read only (R13-a): eight folded sections. */
+/** The facts of the year, read only (R13-a): nine folded sections, the carry corrections (F4a-iii) among them. */
 function Facts({ a, name }: { a: AuditData; name: (id: string) => string }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const day = (d: string) => formatDay(d, lang);
   const time = (at: string) => formatTime(at, lang);
   const gaps = a.chain.gaps ?? [];
+  const carryDocs = new Set((a.carry_corrections ?? []).map((c) => c.doc_no));
   const broken = a.chain.broken_at !== null;
   const countsBroken = a.chain.counts_state === 'broken';
   const reopenings = a.reopenings.closed_at ?? [];
@@ -469,6 +470,9 @@ function Facts({ a, name }: { a: AuditData; name: (id: string) => string }) {
               <Row label={t('audit.facts.chainHead')} value={a.closing.chain_head} mono />
               <Row label={t('audit.facts.entries')} value={a.closing.entry_count.toLocaleString(lang)} />
               <Row label={t('audit.facts.counts')} value={a.closing.count_count.toLocaleString(lang)} />
+              {(a.closing.carry_doc_nos ?? []).length > 0 && (
+                <Row label={t('audit.facts.carryDocNos', { next: a.year + 1 })} value={(a.closing.carry_doc_nos ?? []).join(', ')} />
+              )}
             </dl>
             <p className="text-on-surface-variant">{t('audit.facts.chainHeadExplain')}</p>
             {a.closing.head_matches ? <p>{t('audit.facts.headMatches')}</p> : <Warning>{t('audit.facts.headDiffers')}</Warning>}
@@ -520,14 +524,37 @@ function Facts({ a, name }: { a: AuditData; name: (id: string) => string }) {
         ))}
       </FactSection>
 
+      <FactSection id="carry" title={t('audit.facts.carry')} count={(a.carry_corrections ?? []).length} explain={t('audit.facts.carryExplain')}>
+        {(a.carry_corrections ?? []).length > 0 ? (
+          <ul className="flex flex-col gap-2">
+            {(a.carry_corrections ?? []).map((c) => (
+              <li key={c.doc_no} className="border-outline-variant flex flex-col gap-1 border-t pt-2">
+                <dl className="flex flex-col gap-1">
+                  <Row label={t('audit.facts.docNo')} value={c.doc_no} />
+                  <Row label={t('audit.facts.account')} value={name(c.account_id)} />
+                  <Row label={t('audit.facts.carryClosing')} value={String(c.closed_year)} />
+                  <Row label={t('audit.facts.carryFrom')} value={formatSigned(c.from_cents, lang)} amount />
+                  <Row label={t('audit.facts.carryTo')} value={formatSigned(c.to_cents, lang)} amount />
+                  <Row label={t('audit.facts.amount')} value={formatSigned(c.amount_cents, lang)} amount />
+                  <Block label={t('audit.facts.reason')} value={c.reason} />
+                </dl>
+              </li>
+            ))}
+          </ul>
+        ) : undefined}
+      </FactSection>
+
       <FactSection id="late" title={t('audit.facts.late')} count={a.late.count} explain={t('audit.facts.lateExplain')} truncated={a.late.truncated}>
         {items(a.late, (l) => (
+          <>
           <dl className="flex flex-col gap-1">
             <Row label={t('audit.facts.docNo')} value={l.doc_no} />
             <Row label={t('audit.facts.account')} value={name(l.account_id)} />
             <Row label={t('audit.facts.bookedOn')} value={day(l.booked_on)} />
             <Row label={t('audit.facts.writtenOn')} value={t('audit.facts.writtenLater', { day: day(l.written_on), count: l.days })} />
           </dl>
+          {carryDocs.has(l.doc_no) && <p className="text-on-surface-variant">{t('audit.facts.lateCarry')}</p>}
+          </>
         ))}
       </FactSection>
 

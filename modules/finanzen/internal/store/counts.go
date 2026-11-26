@@ -564,7 +564,16 @@ func (s *Store) CountReportData(ctx context.Context, accountID, id string) (Coun
 		if err != nil {
 			return err
 		}
-		out.DayOpeningCents = before.balance(opening)
+		// A carry correction booked after the count changed the opening
+		// balance by its own amount (F4a-iii): the count saw the opening
+		// balance before it.
+		var shift int64
+		err = tx.QueryRowContext(ctx, `SELECT coalesce(sum(c.from_cents - c.to_cents), 0) FROM carry_corrections c
+			JOIN entries e ON e.id = c.entry_id WHERE e.account_id = ? AND e.year = ? AND e.chain_seq > ?`, accountID, c.Year, c.AfterSeq).Scan(&shift)
+		if err != nil {
+			return fmt.Errorf("store: count report: %w", err)
+		}
+		out.DayOpeningCents = before.balance(opening + shift)
 		rows, err := tx.QueryContext(ctx, `SELECT e.doc_no, e.text, coalesce(o.kind, e.kind),
 				CASE WHEN e.reverses_id IS NULL THEN e.amount_cents ELSE -e.amount_cents END
 			FROM entries e LEFT JOIN entries o ON o.id = e.reverses_id

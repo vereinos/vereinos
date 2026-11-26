@@ -104,9 +104,10 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 // erase is POST /vos/erase?subject=[&subject_kind=member]. An account is
 // cleared in every *_by_sub column (audit_drafts.created_by_sub too),
 // its sessions end, its rows of audit_log, its entries, its cash counts,
-// its closings and its signatures of audits stay (retained names
-// audit_log, entries, cash_counts, year_closings, audit_signatures and
-// audits; all are records of the club, lit. c and f). Its open requests
+// its closings, its carry corrections and its signatures of audits stay
+// (retained names audit_log, entries, cash_counts, year_closings,
+// carry_corrections, audit_signatures and audits; all are records of the
+// club, lit. c and f). Its open requests
 // to reopen a year are withdrawn, its sub leaves every request that did
 // not take effect; confirmed ones keep it (retained names
 // year_reopenings). A member has nothing to
@@ -152,6 +153,11 @@ func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 			s.vosFail(w, r, err)
 			return
 		}
+		corrected, err := s.Store.CarryCorrectionsBy(r.Context(), sub)
+		if err != nil {
+			s.vosFail(w, r, err)
+			return
+		}
 		if audit {
 			retained = append(retained, recordAuditLog)
 		}
@@ -169,6 +175,9 @@ func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 		}
 		if reopened {
 			retained = append(retained, recordYearReopenings)
+		}
+		if corrected {
+			retained = append(retained, recordCarryCorrections)
 		}
 		s.log.InfoContext(r.Context(), "erased", "subject_kind", kind, "rows", n, "audit_kept", audit)
 	} else {

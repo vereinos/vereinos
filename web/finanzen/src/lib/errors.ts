@@ -64,6 +64,8 @@ export const ERROR_CODES = [
   'facts_changed',
   'already_signed',
   'auditor_is_bookkeeper',
+  'category_missing',
+  'carry_correction',
 ] as const;
 
 /** Codes whose text depends on the form (context): error.code.<code>_<context> where there is one. */

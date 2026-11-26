@@ -9,13 +9,14 @@ import { openPrintout, PopupBlockedError } from '@vereinos/ui/lib/printout';
 import { cn } from '@vereinos/ui/lib/utils';
 import { useMe, useOverview, useYears } from '@/api/hooks';
 import { StatusBanners } from '@/components/banners';
+import { CARRY_HELP } from '@/components/carry-correction';
 import { Message } from '@/components/message';
 import { HelpLink, PageHeader } from '@/components/page';
 import { ChangeError, Empty, ErrorView, Loading } from '@/components/states';
 import { api, type FileAnswer, type YearJob } from '@/lib/api';
 import { saveFile } from '@/lib/files';
 import { formatDay } from '@/lib/format';
-import { formatCents } from '@/lib/money';
+import { formatCents, formatSigned } from '@/lib/money';
 import { categoryName } from '@/lib/names';
 import { useOnline } from '@/lib/online';
 import { usePermissions } from '@/lib/rights';
@@ -289,6 +290,26 @@ function OverviewBody({ o }: { o: Overview }) {
             </li>
           ))}
         </ul>
+        {(o.carry_corrections ?? []).length > 0 && (
+          <div data-carry-note="" className="bg-surface-container border-outline-variant flex flex-col gap-2 rounded-medium border p-4">
+            <p className="text-body-medium">{t('overview.carry.note')}</p>
+            <ul className="text-body-medium flex flex-col gap-1">
+              {(o.carry_corrections ?? []).map((c) => {
+                const a = o.accounts.find((x) => x.id === c.account_id);
+                return (
+                  <li key={c.entry_id} className="break-words">
+                    {t('overview.carry.item', {
+                      account: a ? t('ledger.accountChip', { code: a.code, name: a.name }) : c.account_id,
+                      docNo: c.doc_no,
+                      amount: formatSigned(c.amount_cents, lang),
+                    })}
+                  </li>
+                );
+              })}
+            </ul>
+            <HelpLink href={CARRY_HELP} label={t('overview.carry.help')} className="-ms-3 self-start" />
+          </div>
+        )}
       </Section>
 
       {notes.length > 0 && (

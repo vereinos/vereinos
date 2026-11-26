@@ -418,10 +418,11 @@ func TestCarryPreview(t *testing.T) {
 	c := f.checklist(t, 2025)
 	manual := OpeningManual
 	want := map[string]ClosingCarry{
-		f.bank: {AccountID: f.bank, CarriedCents: 30_000},
-		f.cash: {AccountID: f.cash, CurrentCents: ptr[int64](3_000), CurrentSource: &manual, CarriedCents: 4_000},
-		k3.ID:  {AccountID: k3.ID, CurrentCents: ptr[int64](1_000), CurrentSource: &manual, CarriedCents: 500, Conflict: true},
-		g.ID:   {AccountID: g.ID, CurrentCents: ptr[int64](250), CurrentSource: &manual, CarriedCents: 0},
+		f.bank: {AccountID: f.bank, CarriedCents: 30_000, DifferenceCents: -30_000},
+		f.cash: {AccountID: f.cash, CurrentCents: ptr[int64](3_000), CurrentSource: &manual, CarriedCents: 4_000, DifferenceCents: -1_000},
+		k3.ID: {AccountID: k3.ID, CurrentCents: ptr[int64](1_000), CurrentSource: &manual, CarriedCents: 500, Conflict: true,
+			DifferenceCents: 500, Correctable: true},
+		g.ID: {AccountID: g.ID, CurrentCents: ptr[int64](250), CurrentSource: &manual, CarriedCents: 0, DifferenceCents: 250},
 	}
 	if len(c.Carry) != len(want) {
 		t.Fatalf("%+v", c.Carry)

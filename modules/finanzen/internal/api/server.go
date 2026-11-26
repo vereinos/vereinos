@@ -99,6 +99,7 @@ type Store interface {
 	YearChecklist(ctx context.Context, year int) (store.YearChecklist, error)
 	CloseYear(ctx context.Context, year int, in store.CloseInput, sub string) (store.YearClosing, error)
 	ClosingsBy(ctx context.Context, sub string) (bool, error)
+	CarryCorrectionsBy(ctx context.Context, sub string) (bool, error)
 	AuditPage(ctx context.Context, year int) (store.AuditPage, error)
 	AuditorConflict(ctx context.Context, year int, sub string) (bool, error)
 	CreateAuditDraft(ctx context.Context, year int, in store.AuditDraftInput, sub string) (store.AuditDraft, error)
@@ -507,6 +508,10 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "bank_mismatch", "accounts": bank.Accounts})
 	case errors.Is(err, store.ErrChecklistChanged):
 		apiError(w, http.StatusConflict, "checklist_changed")
+	case errors.Is(err, store.ErrCategoryMissing):
+		apiError(w, http.StatusConflict, "category_missing")
+	case errors.Is(err, store.ErrCarryCorrection):
+		apiError(w, http.StatusConflict, "carry_correction")
 	case errors.Is(err, store.ErrOpeningCarried):
 		apiError(w, http.StatusConflict, "opening_carried")
 	case errors.As(err, &cash):

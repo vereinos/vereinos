@@ -155,6 +155,16 @@ func Audit(r store.AuditReport) ([]byte, error) {
 		{"Änderungen an Konten, Teilkassen, Anfangsbeständen und Einstellungen", fmt.Sprint(f.Changes.Count)},
 		{"Importierte Buchungen", fmt.Sprint(imported)},
 	}
+	if f.Closing != nil && len(f.Closing.CarryDocNos) > 0 {
+		p.Counts = append(p.Counts, auditCount{"Übertragskorrekturen des Abschlusses im Folgejahr", docNos(f.Closing.CarryDocNos)})
+	}
+	if len(f.CarryCorrections) > 0 {
+		var list []string
+		for _, c := range f.CarryCorrections {
+			list = append(list, c.DocNo)
+		}
+		p.Counts = append(p.Counts, auditCount{"Übertragskorrekturen am 1.1.", docNos(list)})
+	}
 	for _, s := range r.Sample {
 		p.Sample = append(p.Sample, s.DocNo)
 	}
@@ -175,6 +185,11 @@ func Audit(r store.AuditReport) ([]byte, error) {
 		return nil, fmt.Errorf("printout: %w", err)
 	}
 	return buf.Bytes(), nil
+}
+
+// docNos is the number of document numbers and the numbers, "2 (K-2026-0001, …)".
+func docNos(list []string) string {
+	return fmt.Sprintf("%d (%s)", len(list), strings.Join(list, ", "))
 }
 
 // dayOf is the day of an RFC 3339 time in Europe/Berlin as ISO day.

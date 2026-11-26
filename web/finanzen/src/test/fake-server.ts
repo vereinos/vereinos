@@ -27,7 +27,7 @@ import type {
   YearClosing,
 } from '@/types';
 import { adds } from '@/lib/balance';
-import { AUDITOR_RIGHTS, CHECK_KEYS, CLOSING_LOCKS, RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
+import { AREAS, AUDITOR_RIGHTS, CHECK_KEYS, CLOSING_LOCKS, RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
 
 /** A request the app sent. */
 export interface Call {
@@ -350,12 +350,31 @@ export class FakeServer {
         if (body.confirm !== true) return no(400, 'unconfirmed');
         if (c.state === 'CLOSED') return no(409, 'year_closed');
         if (body.checklist_sha256 !== c.checklist_sha256) return no(409, 'checklist_changed');
-        const failed = c.checks.filter((it) => !it.ok).map((it) => it.key);
+        // Carry corrections (F4a-iii): each one of a correctable conflict, once, with a reason of 1–140 characters.
+        const corr = (Array.isArray(body.corrections) ? body.corrections : []) as { account_id: string; area?: string; reason?: string }[];
+        const conflicts = (c.carry ?? []).filter((k) => k.conflict);
+        for (const x of corr) {
+          const reason = typeof x.reason === 'string' ? x.reason.trim() : '';
+          const twice = corr.filter((y) => y.account_id === x.account_id).length > 1;
+          if (!reason || [...reason].length > 140 || twice || (x.area !== undefined && !(AREAS as readonly string[]).includes(x.area))) return no(400, 'invalid');
+          if (!conflicts.some((k) => k.account_id === x.account_id && k.correctable)) return no(400, 'invalid');
+        }
+        const covered = conflicts.length > 0 && conflicts.every((k) => k.correctable && corr.some((x) => x.account_id === k.account_id));
+        const failed = c.checks.filter((it) => !it.ok && !(it.key === 'carry_possible' && covered)).map((it) => it.key);
         if (failed.length > 0) return no(409, 'checklist_failed', { keys: failed });
         const given = Object.fromEntries((body.bank as { account_id: string; statement_cents: number }[]).map((b) => [b.account_id, b.statement_cents]));
         const off = (c.bank ?? []).filter((b) => given[b.account_id] !== b.closing_cents).map((b) => b.account_id);
         if (off.length > 0) return no(409, 'bank_mismatch', { accounts: off });
-        return ok(this.closeYear(year, given));
+        if (corr.length > 0 && !this.categories.some((x) => x.key === 'cash_difference')) return no(409, 'category_missing');
+        const closed = this.closeYear(year, given);
+        if (corr.length === 0) return ok(closed);
+        const carry_corrections = corr.map((x, i) => ({
+          account_id: x.account_id,
+          entry_id: `carry-${i}`,
+          doc_no: `B1-${year + 1}-${String(i + 1).padStart(4, '0')}`,
+          amount_cents: conflicts.find((k) => k.account_id === x.account_id)?.difference_cents ?? 0,
+        }));
+        return ok({ ...closed, carry_corrections });
       }
       if (method === 'POST' && seg[4] === 'reopenings') {
         const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
@@ -825,6 +844,7 @@ export class FakeServer {
       const orig = this.entries.find((e) => e.id === seg[3]);
       if (!orig) return no(404, 'not_found');
       if (orig.reverses_id) return no(409, 'is_reversal');
+      if (orig.carry_correction) return no(409, 'carry_correction');
       const originals = orig.transfer_pair_id ? this.entries.filter((e) => e.transfer_pair_id === orig.transfer_pair_id && e.reverses_id === null) : [orig];
       if (originals.some((o) => o.reversed_by_id)) return no(409, 'already_reversed');
       if (originals.some((o) => this.dayCounted(o.account_id, body.booked_on))) return no(409, 'day_counted');

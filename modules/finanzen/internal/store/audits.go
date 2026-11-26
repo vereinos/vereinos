@@ -120,6 +120,23 @@ type AuditClosing struct {
 	EntryCount  int    `json:"entry_count"`
 	CountCount  int    `json:"count_count"`
 	HeadMatches bool   `json:"head_matches"`
+	// CarryDocNos are the entries of the carry corrections the closings
+	// of the year booked in year + 1 (F4a-iii); left out while empty, so
+	// that facts_sha256 of a year without one stays what it was.
+	CarryDocNos []string `json:"carry_doc_nos,omitempty"`
+}
+
+// AuditCarryCorrection is a carry correction on January 1st of the year
+// with its reason (F4a-iii): AmountCents with sign (an income positive),
+// FromCents and ToCents the opening balance before and after.
+type AuditCarryCorrection struct {
+	DocNo       string `json:"doc_no"`
+	AccountID   string `json:"account_id"`
+	ClosedYear  int    `json:"closed_year"`
+	AmountCents int64  `json:"amount_cents"`
+	FromCents   int64  `json:"from_cents"`
+	ToCents     int64  `json:"to_cents"`
+	Reason      string `json:"reason"`
 }
 
 // AuditReversal is a reversal of the year with its reason.
@@ -204,6 +221,8 @@ type AuditFacts struct {
 	Reopenings  AuditReopenings            `json:"reopenings"`
 	Changes     AuditList[AuditChange]     `json:"changes"`
 	Imports     AuditList[AuditImport]     `json:"imports"`
+	// CarryCorrections are left out while empty (see CarryDocNos).
+	CarryCorrections []AuditCarryCorrection `json:"carry_corrections,omitempty"`
 }
 
 // digest is facts_sha256: SHA-256 of the JSON of f.
@@ -423,6 +442,33 @@ func (s *Store) auditFacts(ctx context.Context, tx *sql.Tx, year int) (AuditFact
 			out.Reopenings.Requests = append(out.Reopenings.Requests, v)
 			return nil
 		}, year, ReopenConfirmed)
+	if err != nil {
+		return AuditFacts{}, err
+	}
+
+	if out.Closing != nil {
+		err = each(ctx, tx, `SELECT e.doc_no FROM carry_corrections c JOIN entries e ON e.id = c.entry_id WHERE c.year = ?
+			ORDER BY e.chain_seq`, func(r *sql.Rows) error {
+			var docNo string
+			if err := r.Scan(&docNo); err != nil {
+				return err
+			}
+			out.Closing.CarryDocNos = append(out.Closing.CarryDocNos, docNo)
+			return nil
+		}, year)
+		if err != nil {
+			return AuditFacts{}, err
+		}
+	}
+	err = each(ctx, tx, `SELECT e.doc_no, c.account_id, c.year, c.from_cents - c.to_cents, c.from_cents, c.to_cents, c.reason
+		FROM carry_corrections c JOIN entries e ON e.id = c.entry_id WHERE e.year = ? ORDER BY e.chain_seq`, func(r *sql.Rows) error {
+		var v AuditCarryCorrection
+		if err := r.Scan(&v.DocNo, &v.AccountID, &v.ClosedYear, &v.AmountCents, &v.FromCents, &v.ToCents, &v.Reason); err != nil {
+			return err
+		}
+		out.CarryCorrections = append(out.CarryCorrections, v)
+		return nil
+	}, year)
 	if err != nil {
 		return AuditFacts{}, err
 	}
