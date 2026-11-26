@@ -41,6 +41,14 @@ export interface Settings {
   next_numbers: Record<string, number>;
 }
 
+/** GET /api/settings/mail: the mails "receipt ready" per state. */
+export interface MailCounts {
+  pending: number;
+  queued: number;
+  skipped: number;
+  failed: number;
+}
+
 /** The states of the setup wizard (vos-setup.v1); open is what a new module has. */
 export const SETUP_STATES = ['open', 'later', 'dismissed', 'done'] as const;
 export type SetupState = (typeof SETUP_STATES)[number];

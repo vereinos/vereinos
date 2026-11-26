@@ -192,6 +192,14 @@ func TestMailRows(t *testing.T) {
 	if list, _ := c.PendingMails(ctx, 50); len(list) != 0 {
 		t.Fatalf("%+v", list)
 	}
+	c.mustIssue(c.give(pseudo("m3"), 5000))
+	e := c.mustIssue(c.give(pseudo("m4"), 5000))
+	if err := c.MailDone(ctx, e.ID, MailSkipped, MailNoAccount); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := c.MailCounts(ctx); err != nil || got != (MailCounts{Pending: 1, Queued: 1, Skipped: 1, Failed: 1}) {
+		t.Fatalf("counts %+v %v", got, err)
+	}
 	for _, q := range []string{
 		`UPDATE receipt_mails SET state = 'QUEUED', message_id = NULL WHERE receipt_id = '` + b.ID + `'`,
 		`UPDATE receipt_mails SET state = 'SKIPPED', code = NULL WHERE receipt_id = '` + b.ID + `'`,

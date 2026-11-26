@@ -111,3 +111,26 @@ func (s *Store) MailRetry(ctx context.Context, id string, attempts int, wait tim
 	}
 	return nil
 }
+
+// MailCounts are the rows of receipt_mails per state, nothing else: how
+// many wait (PENDING), went to the core (QUEUED), were left out
+// (SKIPPED) or failed (FAILED).
+type MailCounts struct {
+	Pending int `json:"pending"`
+	Queued  int `json:"queued"`
+	Skipped int `json:"skipped"`
+	Failed  int `json:"failed"`
+}
+
+// MailCounts counts the rows of receipt_mails by state.
+func (s *Store) MailCounts(ctx context.Context) (MailCounts, error) {
+	var c MailCounts
+	err := s.db.QueryRowContext(ctx, `SELECT
+		count(*) FILTER (WHERE state = ?), count(*) FILTER (WHERE state = ?),
+		count(*) FILTER (WHERE state = ?), count(*) FILTER (WHERE state = ?) FROM receipt_mails`,
+		MailPending, MailQueued, MailSkipped, MailFailed).Scan(&c.Pending, &c.Queued, &c.Skipped, &c.Failed)
+	if err != nil {
+		return MailCounts{}, fmt.Errorf("store: mail counts: %w", err)
+	}
+	return c, nil
+}

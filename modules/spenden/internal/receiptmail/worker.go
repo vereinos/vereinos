@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"runtime/debug"
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
@@ -75,16 +76,27 @@ type Counts struct {
 	Queued, Skipped, Failed, Retried int
 }
 
-// Loop runs Run at once and at every tick until ctx ends.
+// Loop runs Run at once and at every tick until ctx ends. A panic in a
+// tick is logged and the next tick runs, so a bug here never takes the
+// module down.
 func (w *Worker) Loop(ctx context.Context, tick <-chan time.Time) {
 	for {
-		w.Run(ctx)
+		w.safeRun(ctx)
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick:
 		}
 	}
+}
+
+func (w *Worker) safeRun(ctx context.Context) {
+	defer func() {
+		if r := recover(); r != nil {
+			w.Log.Error("spenden: receipt mail tick panicked", "stack", string(debug.Stack()))
+		}
+	}()
+	w.Run(ctx)
 }
 
 // Run is one tick: at most Batch pending mails that are due. A failure of
@@ -124,6 +136,9 @@ func (w *Worker) one(ctx context.Context, p store.PendingMail, c *Counts) bool {
 	lookup, cancel := context.WithTimeout(ctx, lookupLimit)
 	has, err := w.Directory.AccountOf(lookup, p.Member)
 	cancel()
+	if ctx.Err() != nil {
+		return false // shutting down: no try, nothing to log
+	}
 	if err != nil {
 		w.Log.Warn("spenden: receipt mail waits, the register of the core is unavailable")
 		w.retry(ctx, p, c)
@@ -134,6 +149,8 @@ func (w *Worker) one(ctx context.Context, p store.PendingMail, c *Counts) bool {
 	}
 	status, id, err := w.Mailer.Send(ctx, Mail{Member: p.Member, Kind: Kind, Key: Key(p.ReceiptID), Subject: Subject(), Text: Text(w.ModuleURL)})
 	switch {
+	case err != nil && ctx.Err() != nil:
+		return false // shutting down: the same key goes out on the next start
 	case err != nil:
 		w.Log.Warn("spenden: receipt mail not taken", "err", "network")
 		w.retry(ctx, p, c)

@@ -52,6 +52,7 @@ type Store interface {
 	RestoredAt() *string
 	NextNumbers(ctx context.Context) (map[int]int, error)
 	ConfirmBackup(ctx context.Context, sub string) (store.Settings, error)
+	MailCounts(ctx context.Context) (store.MailCounts, error)
 	AckRestore(ctx context.Context, restoredAt string, next map[int]int, sub string) error
 	Exemptions(ctx context.Context) ([]store.Exemption, error)
 	CreateExemption(ctx context.Context, in store.ExemptionInput, sub string) (store.Exemption, error)
@@ -194,7 +195,8 @@ type route struct {
 }
 
 // routes are every route of /api: reading needs spenden.lesen, the club
-// data, the notices, the confirmation of the backup and the setup wizard
+// data, the notices, the confirmation of the backup, the counts of the
+// member mails and the setup wizard
 // (reading its state too) spenden.einrichten, entering and importing donors and donations
 // spenden.verwalten, the full address of a donor, receipts, their runs,
 // prints and revocations, simplified proofs and the numbers after a
@@ -210,6 +212,7 @@ func (s *server) routes() []route {
 		{"GET /api/settings", RightRead, s.getSettings, 0},
 		{"PUT /api/settings", RightSetup, s.putSettings, 0},
 		{"POST /api/settings/backup-confirmed", RightSetup, s.confirmBackup, 0},
+		{"GET /api/settings/mail", RightSetup, s.mailCounts, 0},
 		{"GET /api/exemptions", RightRead, s.listExemptions, 0},
 		{"GET /api/exemptions/status", RightRead, s.exemptionStatus, 0},
 		{"POST /api/exemptions", RightSetup, s.createExemption, 0},

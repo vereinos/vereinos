@@ -435,3 +435,60 @@ func TestNewSender(t *testing.T) {
 		}
 	}
 }
+
+// cancelMailer stands for a core that is still sending when the module
+// shuts down: it ends ctx and fails like the cancelled request.
+type cancelMailer struct{ cancel context.CancelFunc }
+
+func (m cancelMailer) Send(ctx context.Context, _ Mail) (int, string, error) {
+	m.cancel()
+	return 0, "", ctx.Err()
+}
+
+// panicMailer panics on every mail.
+type panicMailer struct{}
+
+func (panicMailer) Send(context.Context, Mail) (int, string, error) { panic("boom") }
+
+// TestShutdown: a mail cut off by shutting down is no try and logs no
+// error; the next start sends it with the same key.
+func TestShutdown(t *testing.T) {
+	e := newEnv(t)
+	r := e.issue(withAccount)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	e.w.Mailer = cancelMailer{cancel}
+	if c := e.w.Run(ctx); c != (Counts{}) {
+		t.Fatalf("%+v", c)
+	}
+	if p, ok := e.pending(r); !ok || p.Attempts != 0 {
+		t.Fatalf("%+v %v", p, ok)
+	}
+	if logs := e.logs.String(); strings.Contains(logs, `"level":"ERROR"`) || strings.Contains(logs, `"level":"WARN"`) {
+		t.Fatalf("log: %s", logs)
+	}
+}
+
+// TestLoopRecovers: a panic in a tick is logged and the loop goes on.
+func TestLoopRecovers(t *testing.T) {
+	e := newEnv(t)
+	e.issue(withAccount)
+	e.w.Mailer = panicMailer{}
+	ctx, cancel := context.WithCancel(context.Background())
+	tick := make(chan time.Time)
+	done := make(chan struct{})
+	go func() {
+		e.w.Loop(ctx, tick)
+		close(done)
+	}()
+	// Each send waits until the loop is back in its select, so the run
+	// before it is over.
+	tick <- e.now
+	tick <- e.now
+	cancel()
+	<-done
+	if n := strings.Count(e.logs.String(), "tick panicked"); n < 2 {
+		t.Fatalf("%d panics logged: %s", n, e.logs.String())
+	}
+	e.noSecrets()
+}

@@ -52,7 +52,7 @@ export function MinePage() {
       {my.isPending ? (
         <Loading />
       ) : my.isError ? (
-        <ErrorView error={my.error} retry={() => void my.refetch()} />
+        <ErrorView error={my.error} retry={() => void my.refetch()} unavailable="mine.unavailable" />
       ) : my.data.donations.length === 0 && my.data.receipts.length === 0 ? (
         <Empty title={t('mine.empty')} text={t('mine.emptyNext')} />
       ) : (

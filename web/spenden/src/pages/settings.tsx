@@ -6,9 +6,10 @@ import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Select } from '@vereinos/ui/components/select';
 import { Textarea } from '@vereinos/ui/components/textarea';
-import { keys, useChange, useExemptions, useExemptionStatus, useMe, useSettings } from '@/api/hooks';
+import { keys, useChange, useExemptions, useExemptionStatus, useMailCounts, useMe, useSettings } from '@/api/hooks';
 import { StatusBanners } from '@/components/banners';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { Switch } from '@/components/switch';
 import { Field } from '@/components/field';
 import { FormDialog } from '@/components/form-dialog';
 import { Message } from '@/components/message';
@@ -218,7 +219,11 @@ export function FeeClause({ value, onChange, disabled }: { value: boolean | null
   );
 }
 
-/** The switch of the mail "receipt ready" (member_mail); saved with the club data. */
+/**
+ * The switch of the mail "receipt ready" (member_mail), saved with the
+ * club data; with spenden.einrichten also how many mails wait, went to
+ * VereinOS, were left out or failed (only counts).
+ */
 function MemberMail({ value, onChange, disabled }: { value: boolean; onChange: (v: boolean) => void; disabled: boolean }) {
   const { t } = useTranslation();
   const hintId = useId();
@@ -227,22 +232,32 @@ function MemberMail({ value, onChange, disabled }: { value: boolean; onChange: (
       {disabled ? (
         <p className="text-body-large">{t(value ? 'settings.memberMail.on' : 'settings.memberMail.off')}</p>
       ) : (
-        <label className="hover:bg-on-surface/8 flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-small">
-          <span className="text-body-large">{t('settings.memberMail.label')}</span>
-          <input
-            type="checkbox"
-            role="switch"
-            checked={value}
-            aria-describedby={hintId}
-            onChange={(e) => onChange(e.target.checked)}
-            className="accent-primary size-5 shrink-0"
-          />
-        </label>
+        <Switch checked={value} onChange={onChange} label={t('settings.memberMail.label')} describedBy={hintId} />
       )}
-      <p id={hintId} className="text-body-medium text-on-surface-variant">
-        {t('settings.memberMail.hint')}
-      </p>
-      <HelpLink href="/hilfe/spenden-bestaetigungen#mail" label={t('settings.memberMail.help')} className="self-start" />
+      <div id={hintId} className="text-body-medium text-on-surface-variant flex flex-col gap-1">
+        <p>{t('settings.memberMail.hint')}</p>
+        <p>{t('settings.memberMail.requires')}</p>
+        {!disabled && <p>{t('settings.memberMail.save')}</p>}
+      </div>
+      {!disabled && <MailCounts />}
+      <div className="flex flex-wrap gap-x-2">
+        <HelpLink href="/hilfe/spenden-mail" label={t('settings.memberMail.help')} />
+        <HelpLink href="/hilfe/e-mail" label={t('settings.memberMail.mailHelp')} />
+      </div>
+    </div>
+  );
+}
+
+/** The mails "receipt ready" so far per state; nothing while loading, failed or before the first. */
+function MailCounts() {
+  const { t } = useTranslation();
+  const counts = useMailCounts();
+  const c = counts.data;
+  if (!c || c.pending + c.queued + c.skipped + c.failed === 0) return null;
+  return (
+    <div className="text-body-medium flex flex-col gap-1">
+      <p>{t('settings.memberMail.counts', { ...c })}</p>
+      <p className="text-on-surface-variant">{t('settings.memberMail.countsHint')}</p>
     </div>
   );
 }

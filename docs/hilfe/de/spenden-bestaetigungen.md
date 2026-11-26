@@ -49,7 +49,7 @@ Die **Nummernliste** (unter **Bestätigungen**) zeigt für die Kassenprüfung je
 
 ## E-Mail an Mitglieder {#mail}
 
-Unter **Einstellungen** steht der Schalter **Mitglieder per E-Mail informieren, wenn eine Bestätigung ausgestellt ist**. Ab Werk ist er **aus**. Schaltest du ihn ein und speicherst, bekommt jedes Mitglied **mit Konto** kurz nach dem Ausstellen einer Bestätigung (einzeln oder im Jahreslauf) eine kurze E-Mail: „Deine Zuwendungsbestätigung liegt bereit“, mit Link auf [Meine Spenden](#meine-spenden). Die E-Mail nennt **keinen Betrag, keine Nummer und keinen Namen** und hat keinen Anhang; die Abschrift sieht das Mitglied erst nach der Anmeldung. Das unterschriebene Original gibt weiter die Kasse heraus. **Wer bekommt sie:** nur Mitglieder mit Konto bei VereinOS. Externe Spender und Mitglieder ohne Konto bekommen keine E-Mail. Die Adresse kennt nur VereinOS selbst, nicht das Modul. **Ab wann:** nur für Bestätigungen, die nach dem Einschalten ausgestellt werden; ältere bleiben ohne E-Mail. VereinOS verschickt im Takt des Vereinspostfachs, rechne mit Minuten, im Jahreslauf mit Stunden. **Widerruf:** Widerrufst du eine Bestätigung, bevor die E-Mail rausging, geht keine raus. Ist sie schon unterwegs, kommt sie noch an; der Link zeigt dann keine Abschrift mehr. **Widerspruch:** Die E-Mail ist eine Mitteilung zur Spende und hat keinen Abmeldelink. Möchte ein Mitglied sie nicht, wendet es sich an den Verein; der kann den Schalter ausschalten.
+Auf Wunsch bekommen Mitglieder mit Konto eine kurze E-Mail, wenn ihre Bestätigung bereitliegt, ohne Betrag und mit Link auf [Meine Spenden](#meine-spenden). Wie du das einschaltest und was dabei gilt, steht unter [E-Mail an Mitglieder](/hilfe/spenden-mail).
 
 ## Meine Spenden {#meine-spenden}
 

@@ -46,9 +46,15 @@ describe('club data', () => {
     const toggle = app.container.querySelector<HTMLInputElement>('input[role="switch"]')!;
     expect(toggle.checked).toBe(false);
     expect(toggle.closest('label')?.textContent).toBe(de('settings.memberMail.label'));
-    expect(document.getElementById(toggle.getAttribute('aria-describedby')!)?.textContent).toBe(de('settings.memberMail.hint'));
+    const hint = document.getElementById(toggle.getAttribute('aria-describedby')!)?.textContent ?? '';
+    for (const key of ['settings.memberMail.hint', 'settings.memberMail.requires', 'settings.memberMail.save']) expect(hint).toContain(de(key));
     expect(de('settings.memberMail.hint')).toContain('ohne Betrag');
-    expect(app.container.querySelector('a[href="https://verein.example/hilfe/spenden-bestaetigungen#mail"]')?.textContent).toBe(de('settings.memberMail.help'));
+    expect(de('settings.memberMail.hint')).toContain('Mitglieder ohne Konto bekommen keine');
+    expect(de('settings.memberMail.requires')).toContain('E-Mail-Versand von VereinOS eingerichtet');
+    expect(app.container.querySelector('a[href="https://verein.example/hilfe/spenden-mail"]')?.textContent).toBe(de('settings.memberMail.help'));
+    expect(app.container.querySelector('a[href="https://verein.example/hilfe/e-mail"]')?.textContent).toBe(de('settings.memberMail.mailHelp'));
+    // No mail so far: no counts.
+    expect(app.text()).not.toContain('E-Mails bisher');
     await click(toggle);
     expect(server.callsTo('PUT', '/api/settings')).toHaveLength(0);
     await click(button(app.container, 'Speichern'));
@@ -63,11 +69,12 @@ describe('club data', () => {
     fill(server);
     const app = await renderApp({ path: '/settings', language: 'en' });
     await eventually(() => app.container.querySelector<HTMLInputElement>('input[role="switch"]')!);
-    for (const key of ['settings.memberMail.label', 'settings.memberMail.hint', 'settings.memberMail.help', 'settings.memberMail.on', 'settings.memberMail.off']) {
+    for (const key of ['settings.memberMail.label', 'settings.memberMail.hint', 'settings.memberMail.requires', 'settings.memberMail.save', 'settings.memberMail.help',
+      'settings.memberMail.mailHelp', 'settings.memberMail.counts', 'settings.memberMail.countsHint', 'settings.memberMail.on', 'settings.memberMail.off']) {
       expect(en(key)).not.toBe(key);
       expect(en(key)).not.toBe(de(key));
     }
-    for (const key of ['settings.memberMail.label', 'settings.memberMail.hint', 'settings.memberMail.help']) expect(app.text()).toContain(en(key));
+    for (const key of ['settings.memberMail.label', 'settings.memberMail.hint', 'settings.memberMail.requires', 'settings.memberMail.help']) expect(app.text()).toContain(en(key));
     const reader = new FakeServer();
     fill(reader);
     reader.settings.member_mail = true;
@@ -75,6 +82,20 @@ describe('club data', () => {
     const read = await settingsPage();
     expect(read.container.querySelector('input[role="switch"]')).toBeNull();
     expect(read.text()).toContain(de('settings.memberMail.on'));
+    expect(read.text()).toContain(de('settings.memberMail.requires'));
+    expect(read.text()).not.toContain(de('settings.memberMail.save'));
+    expect(reader.callsTo('GET', '/api/settings/mail')).toHaveLength(0);
+  });
+
+  it('shows how many mails wait, went to VereinOS, were left out or failed', async () => {
+    const server = new FakeServer();
+    fill(server);
+    server.settings.member_mail = true;
+    server.mailCounts = { pending: 3, queued: 12, skipped: 2, failed: 1 };
+    const app = await settingsPage();
+    await until(() => app.text().includes('E-Mails bisher'));
+    expect(app.text()).toContain('E-Mails bisher: 3 vorgemerkt · 12 an VereinOS übergeben · 2 entfallen · 1 fehlgeschlagen');
+    expect(app.text()).toContain(de('settings.memberMail.countsHint'));
   });
 
   it('asks the fee question without an answer while it is null, and refuses missing fields before sending', async () => {

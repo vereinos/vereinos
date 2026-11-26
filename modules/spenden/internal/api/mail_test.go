@@ -74,6 +74,9 @@ func TestRunQueuesMails(t *testing.T) {
 	if n := e.query(`SELECT count(*) FROM receipt_mails`); n != int64(2) {
 		t.Fatalf("rows %v", n)
 	}
+	if got := decodeBody[store.MailCounts](t, e.do(kasse, "GET", "/api/settings/mail", nil)); got != (store.MailCounts{Pending: 2}) {
+		t.Fatalf("counts %+v", got)
+	}
 
 	w = e.vosCall("GET", "/vos/export?subject="+memberA+"&subject_kind=member")
 	mustStatus(t, w, http.StatusOK)

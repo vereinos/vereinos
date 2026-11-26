@@ -26,6 +26,7 @@ func TestRights(t *testing.T) {
 	}{
 		{"GET", "/api/settings", RightRead, nil, 200},
 		{"PUT", "/api/settings", RightSetup, func() any { return validSettings() }, 200},
+		{"GET", "/api/settings/mail", RightSetup, nil, 200},
 		{"GET", "/api/exemptions", RightRead, nil, 200},
 		{"GET", "/api/exemptions/status", RightRead, nil, 200},
 		{"POST", "/api/exemptions", RightSetup, func() any { return validExemption() }, 201},

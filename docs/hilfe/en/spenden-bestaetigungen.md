@@ -49,7 +49,7 @@ The **list of numbers** (under **Receipts**) shows every number of a year for th
 
 ## Email to members {#mail}
 
-Under **Settings** is the switch **Tell members by email when a receipt is issued**. It is **off** from the start. If you switch it on and save, every member **with an account** gets a short email soon after a receipt is issued (single or in the yearly run): "Your donation receipt is ready", with a link to [My donations](#meine-spenden). The email names **no amount, no number and no name** and has no attachment; the member sees the copy only after signing in. The signed original still comes from the treasurer. **Who gets it:** only members with an account at VereinOS. External donors and members without an account get no email. Only VereinOS itself knows the address, not the module. **From when:** only for receipts issued after switching it on; older ones get no email. VereinOS sends at the pace of the club's mailbox; expect minutes, for the yearly run hours. **Revocation:** if you revoke a receipt before the email went out, none goes out. If it is already on its way, it still arrives; the link then shows no copy any more. **Objection:** the email is a message about the donation and has no unsubscribe link. A member who does not want it turns to the club, which can switch it off.
+If the club wants, members with an account get a short email when their receipt is ready, without the amount and with a link to [My donations](#meine-spenden). How to switch it on and what applies is under [Email to members](/hilfe/spenden-mail).
 
 ## My donations {#meine-spenden}
 

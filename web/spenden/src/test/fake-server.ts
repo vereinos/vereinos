@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { Address, Donation, Donor, Exemption, InKind, ExemptionStatus, ImportPreview, Member, NumberList, Receipt, RunNote, Settings, SetupInfo, SetupState, SimpleProof } from '@/types';
+import type { Address, Donation, Donor, Exemption, InKind, ExemptionStatus, ImportPreview, MailCounts, Member, NumberList, Receipt, RunNote, Settings, SetupInfo, SetupState, SimpleProof } from '@/types';
 import { RIGHT_CONFIRM, RIGHT_MANAGE, RIGHT_READ, RIGHT_SETUP } from '@/types';
 import type { MyData } from '@/lib/mine';
 
@@ -105,6 +105,8 @@ export class FakeServer {
   hold: Promise<void> | null = null;
   /** "Meine Spenden" of the session: null when it belongs to no member who is a donor (self false). */
   mine: MyData | null = null;
+  /** GET /api/settings/mail. */
+  mailCounts: MailCounts = { pending: 0, queued: 0, skipped: 0, failed: 0 };
   calls: Call[] = [];
   private failures: { method: string; path: RegExp; answer: Answer }[] = [];
 
@@ -221,6 +223,7 @@ export class FakeServer {
       this.settings = { ...this.settings, ...body, notify_role: body.notify_role ?? 'vorstand', updated_at: '2026-11-24T10:00:00Z' };
       return ok(structuredClone(this.settings));
     }
+    if (route === 'GET /api/settings/mail') return has(RIGHT_SETUP) ? ok({ ...this.mailCounts }) : no(403, 'forbidden');
     if (route === 'POST /api/settings/backup-confirmed') {
       if (!has(RIGHT_SETUP)) return no(403, 'forbidden');
       if (body?.confirm !== true) return no(400, 'unconfirmed');

@@ -284,8 +284,13 @@
     },
     "memberMail": {
       "label": "Mitglieder per E-Mail informieren, wenn eine Bestätigung ausgestellt ist",
-      "hint": "Mitglieder mit Konto bekommen eine kurze E-Mail ohne Betrag mit Link auf „Meine Spenden“. Gilt für Bestätigungen, die ab jetzt ausgestellt werden.",
+      "hint": "Mitglieder mit Konto bekommen eine kurze E-Mail ohne Betrag mit Link auf „Meine Spenden“. Gilt für Bestätigungen, die ab jetzt ausgestellt werden. Externe Spender und Mitglieder ohne Konto bekommen keine E-Mail; das unterschriebene Original gibt weiter die Kasse heraus.",
+      "requires": "Setzt voraus, dass die Administration den E-Mail-Versand von VereinOS eingerichtet hat, sonst geht keine E-Mail hinaus. Ob eine einzelne E-Mail hinausging, zeigt VereinOS hier noch nicht.",
+      "save": "Der Schalter wirkt erst nach „Speichern“.",
       "help": "Hilfe zur E-Mail",
+      "mailHelp": "Hilfe zum E-Mail-Versand",
+      "counts": "E-Mails bisher: {{pending}} vorgemerkt · {{queued}} an VereinOS übergeben · {{skipped}} entfallen · {{failed}} fehlgeschlagen",
+      "countsHint": "„Übergeben“ heißt: VereinOS hat die E-Mail zum Versand angenommen. „Entfallen“ heißt: Mitglied ohne Konto oder Bestätigung widerrufen. Bei Fehlschlägen hilft die Administration.",
       "on": "Mitglieder werden per E-Mail informiert, wenn eine Bestätigung ausgestellt ist.",
       "off": "Mitglieder werden nicht per E-Mail informiert, wenn eine Bestätigung ausgestellt ist."
     },
@@ -865,6 +870,7 @@
     "number": "Nr. {{number}}",
     "issuedOn": "ausgestellt am {{day}}",
     "copy": "Abschrift ansehen",
-    "copyLabel": "Abschrift ansehen: Nr. {{number}}"
+    "copyLabel": "Abschrift ansehen: Nr. {{number}}",
+    "unavailable": "VereinOS kann deine Angaben gerade nicht prüfen. Versuch es gleich noch einmal."
   }
 }
