@@ -167,7 +167,7 @@ func TestVosErrors(t *testing.T) {
 	if w := e.serve(httptest.NewRequest("GET", "/vos/health", nil)); w.Code != http.StatusUnauthorized {
 		t.Fatalf("health without token: %d", w.Code)
 	}
-	wantError(t, e.serve(httptest.NewRequest("GET", "/", nil)), http.StatusNotFound, "not_found")
+	wantError(t, e.serve(httptest.NewRequest("GET", "/api/unknown", nil)), http.StatusNotFound, "not_found")
 }
 
 // TestLogs: writing, a refused role, export and erasure leave no subject,
@@ -273,7 +273,7 @@ func TestRecordsDocumented(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"noch ohne Oberfläche", "§ 63 Abs. 3 AO", "Buchführungspflicht nach § 141 AO erst über dessen Grenzen – Steuerberatung fragen",
+	for _, want := range []string{"## Oberfläche", "§ 63 Abs. 3 AO", "Buchführungspflicht nach § 141 AO erst über dessen Grenzen – Steuerberatung fragen",
 		"Vorhaben, keine Personen", "core.departments.read", "#prüfpunkt-r5"} {
 		if !strings.Contains(string(readme), want) {
 			t.Errorf("README lacks %q", want)

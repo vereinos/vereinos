@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import { FakeServer } from './test/fake-server';
+import { controls, renderApp, until } from './test/helpers';
+import { setWide } from './test/setup';
+import { RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ } from './types';
+
+// Every control that writes something.
+const CHANGING = /buchen|storn|entwurf|fortsetzen|verwerfen|bestätigen|speichern/i;
+
+/** The names of the buttons and links of the page, outside the menu. */
+function names(root: HTMLElement): string[] {
+  return [...root.querySelectorAll('button, a')]
+    .filter((e) => !e.closest('vos-nav'))
+    .flatMap((e) => [e.textContent ?? '', e.getAttribute('aria-label') ?? ''])
+    .filter(Boolean);
+}
+
+const menu = (root: HTMLElement) => [...root.querySelectorAll('vos-nav a')].map((a) => a.textContent);
+
+/** A cash book with an entry, a draft and a restore to confirm. */
+function setUp(rights: string[]) {
+  const server = new FakeServer();
+  server.rights = rights;
+  server.addEntry({ account_id: 'acc-bank', text: 'Beitrag' });
+  server.addDraft({ payload: { kind: 'IN', account_id: 'acc-bank', text: 'Entwurf A' } });
+  server.lock();
+  return server;
+}
+
+describe('rights', () => {
+  for (const wide of [false, true]) {
+    it(`with finanzen.lesen alone: no booking, reversal, drafts or confirmation (${wide ? 'table' : 'cards'})`, async () => {
+      setWide(wide);
+      const server = setUp([RIGHT_READ]);
+      const app = await renderApp();
+      await until(() => app.text().includes('Beitrag'));
+      expect([...new Set([...controls(app.container), ...names(app.container)].filter((c) => CHANGING.test(c)))]).toEqual([]);
+      expect(app.text()).not.toContain('Entwurf A');
+      expect(app.text()).toContain('Bestätigen darf, wer das Recht');
+      expect(server.callsTo('GET', /^\/api\/drafts/)).toEqual([]);
+      expect(server.calls.filter((c) => c.method !== 'GET')).toEqual([]);
+      expect(menu(app.container)).toEqual(['Kassenbuch']);
+      const book = await renderApp({ path: '/book' });
+      await until(() => book.text().includes('Kein Zugriff'));
+      expect(book.container.querySelector('form')).toBeNull();
+      expect(server.callsTo('GET', /^\/api\/drafts/)).toEqual([]);
+    });
+  }
+
+  it('without finanzen.lesen: no access', async () => {
+    const server = new FakeServer();
+    server.rights = [];
+    const app = await renderApp();
+    await until(() => app.text().includes('Kein Zugriff'));
+    expect(app.container.querySelector('vos-nav')).toBeNull();
+  });
+
+  it('finanzen.buchen and finanzen.abschliessen show exactly their buttons', async () => {
+    const want: { rights: string[]; has: string[]; hasNot: string[]; menu: string[] }[] = [
+      {
+        rights: [RIGHT_READ, RIGHT_BOOK],
+        has: ['Buchen', 'Stornieren', 'Fortsetzen', 'Verwerfen'],
+        hasNot: ['Nächste Belegnummern bestätigen'],
+        menu: ['Kassenbuch', 'Buchen'],
+      },
+      {
+        rights: [RIGHT_READ, RIGHT_CLOSE],
+        has: ['Nächste Belegnummern bestätigen'],
+        hasNot: ['Buchen', 'Stornieren', 'Fortsetzen', 'Verwerfen'],
+        menu: ['Kassenbuch'],
+      },
+    ];
+    for (const w of want) {
+      setUp(w.rights);
+      const app = await renderApp();
+      await until(() => app.text().includes('Beitrag'));
+      const shown = controls(app.container);
+      for (const c of w.has) expect(shown, `${w.rights} ${c}`).toContain(c);
+      for (const c of w.hasNot) expect(shown, `${w.rights} ${c}`).not.toContain(c);
+      expect(menu(app.container)).toEqual(w.menu);
+    }
+  });
+});

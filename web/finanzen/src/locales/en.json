@@ -1,0 +1,243 @@
+{
+  "app": {
+    "name": "Club treasury"
+  },
+  "nav": {
+    "skip": "Skip to content",
+    "ledger": "Cash book",
+    "book": "Book",
+    "toLedger": "To the cash book"
+  },
+  "offline": {
+    "banner": "No connection. Without a network nothing can be loaded or booked; the treasury keeps nothing on this device."
+  },
+  "state": {
+    "loading": "Loading …"
+  },
+  "notFound": {
+    "title": "Page not found",
+    "text": "This page does not exist in the club treasury."
+  },
+  "noAccess": {
+    "title": "No access",
+    "text": "You lack the right to view the cash book. Ask the board or the treasurer.",
+    "book": "Only those with the right to book may book. Ask the board or the treasurer."
+  },
+  "session": {
+    "redirecting": "Taking you to sign in …",
+    "blockedTitle": "Sign-in does not work",
+    "blocked": "Signing in has just failed once already. Please sign in again by hand; if that does not help, ask the administration.",
+    "signIn": "Sign in"
+  },
+  "help": {
+    "link": "Help"
+  },
+  "action": {
+    "cancel": "Cancel",
+    "retry": "Try again"
+  },
+  "error": {
+    "title": "Loading failed",
+    "load": "The data could not be loaded. Please try again.",
+    "offline": "No connection – please check the network and try again.",
+    "coreUnavailable": "VereinOS is not answering right now – please try again shortly.",
+    "save": "That did not work. Please try again.",
+    "forbidden": "You lack the right to do that.",
+    "gone": "This no longer exists. Please reload the page.",
+    "conflict": "This does not fit the current state. Please reload the page.",
+    "unprocessable": "An entry does not match the data of the treasury.",
+    "code": {
+      "invalid": "An entry is invalid. Please check the fields.",
+      "invalid_reverse": "The day must lie in the year of the entry, not before it and not in the future; the reason has 1 to 140 characters.",
+      "invalid_restore": "The numbers do not fit: per account and year at least the suggestion, at most 999999. Please reload the page if the list has changed.",
+      "not_found": "This no longer exists. Please reload the page.",
+      "not_found_entry": "This entry does not exist. Please reload the page.",
+      "too_large": "That is too much at once. Please shorten the text or the lines.",
+      "unconfirmed": "Please confirm with the tick box.",
+      "unknown_account": "The treasury does not know this account. Please reload the page.",
+      "account_inactive": "The account is deactivated. Nothing is booked on it any more.",
+      "year_not_found": "This fiscal year does not exist.",
+      "year_not_open": "No fiscal year has been opened for this year yet. Please choose a day in an open year or have the year opened.",
+      "year_closed": "The fiscal year is closed. Nothing more is booked or reversed in it.",
+      "unknown_category": "The treasury does not know this category. Please reload the page.",
+      "category_inactive": "The category is deactivated. Please choose another one.",
+      "category_direction": "The category does not fit the kind of booking (income or expense).",
+      "unknown_cost_center": "The treasury does not know this cost centre. Please reload the page.",
+      "cost_center_inactive": "The cost centre is deactivated. Please choose another one.",
+      "cash_negative": "The cash box would be below zero on {{day}}. A cash box may never fall below 0 – please check the amount or the day.",
+      "is_reversal": "A reversal cannot be reversed.",
+      "already_reversed": "This entry has already been reversed.",
+      "draft_not_found": "The draft has expired or was booked already.",
+      "too_many_drafts": "There are already 200 open drafts. Please book or discard some first.",
+      "restore_unconfirmed": "After a restore, booking is locked until the next document numbers are confirmed.",
+      "restore_not_pending": "The numbers have already been confirmed."
+    }
+  },
+  "banner": {
+    "key": {
+      "key_unavailable": "The key of this VereinOS installation is missing. The cash book carries on; please ask the administration.",
+      "key_changed": "The key file of this VereinOS installation differs from the one of the first start. The cash book carries on; please ask the administration to bring back the right key file from the backup."
+    }
+  },
+  "area": {
+    "chip": "Area:",
+    "choose": "please choose",
+    "name": {
+      "IDEELL": "non-profit area",
+      "VV": "asset management",
+      "ZB": "special-purpose operation",
+      "WGB": "commercial operation"
+    },
+    "help": "Which area?"
+  },
+  "ledger": {
+    "title": "Cash book",
+    "book": "Book",
+    "account": "Account",
+    "accountChip": "{{code}} · {{name}}",
+    "year": "Year",
+    "opening": "Opening balance on 1 Jan {{year}}: {{amount}}",
+    "openingUnset": "Opening balance on 1 Jan {{year}}: not set",
+    "emptyTitle": "The treasury is not set up yet",
+    "emptyText": "There is no fiscal year or no active account yet. Whoever has the right “Set up the treasury” may set it up.",
+    "entries": "Entries",
+    "noEntries": "There is no entry on this account in this year yet.",
+    "noEntriesBook": "Use “Book” to enter the first one.",
+    "more": "Load more",
+    "reverse": "Reverse",
+    "reverseLabel": "Reverse entry {{number}}",
+    "unknownCategory": "unknown category",
+    "col": {
+      "number": "Document",
+      "day": "Day",
+      "kind": "Kind",
+      "amount": "Amount",
+      "text": "Text and lines",
+      "marks": "Notes",
+      "actions": "Actions"
+    },
+    "kind": {
+      "IN": "Income",
+      "OUT": "Expense",
+      "TRANSFER_OUT": "Transfer out",
+      "TRANSFER_IN": "Transfer in",
+      "TAKINGS": "Daily takings"
+    },
+    "mark": {
+      "late": "Late entry",
+      "reversed": "reversed",
+      "reversal": "Reversal",
+      "reversalOf": "Reversal of {{number}}"
+    },
+    "source": {
+      "MANUAL": "by hand",
+      "IMPORT": "Import"
+    }
+  },
+  "drafts": {
+    "title": "Open drafts",
+    "noText": "(no text yet)",
+    "expires": "kept until {{date}}",
+    "reminder": "Please book soon",
+    "resume": "Continue",
+    "resumeLabel": "Continue draft “{{text}}”",
+    "discard": "Discard",
+    "discardLabel": "Discard draft “{{text}}”",
+    "discardTitle": "Discard the draft?",
+    "discardText": "The draft is deleted. It has not been booked; this cannot be undone.",
+    "discarded": "Draft discarded.",
+    "save": "Save as draft",
+    "saved": "Draft saved. It is kept until {{date}}."
+  },
+  "book": {
+    "title": "Book",
+    "submit": "Book",
+    "submitDraft": "Book the draft",
+    "locked": "Booking is locked until the next document numbers are confirmed after the restore. Saving as a draft still works.",
+    "done": "Booked",
+    "number": "Document number – please write it on the paper receipt:",
+    "numbersPair": "Document numbers – write one on the receipts of each account:",
+    "summary": "{{amount}} on {{date}}",
+    "next": "Next booking",
+    "toLedger": "To the cash book"
+  },
+  "form": {
+    "kind": "Kind",
+    "kindName": {
+      "IN": "Income",
+      "OUT": "Expense",
+      "TRANSFER": "Transfer"
+    },
+    "account": "Account",
+    "fromAccount": "From account",
+    "toAccount": "To account",
+    "toAccountChoose": "Choose the target account",
+    "day": "Day",
+    "amount": "Amount in euros",
+    "text": "Text",
+    "textHint": "For members the document number is enough; details are in fees, donations, volunteering.",
+    "category": "Category",
+    "categoryChoose": "Choose a category",
+    "costCenter": "Cost centre (optional)",
+    "costCenterNone": "none",
+    "split": "Split",
+    "unsplit": "Do not split",
+    "lines": "Lines",
+    "line": "Line {{n}}",
+    "lineSuffix": ", line {{n}}",
+    "removeLine": "Remove line {{n}}",
+    "addLine": "Add a line",
+    "linesFull": "At most {{max}} lines per booking.",
+    "total": "Total: {{amount}}",
+    "amountMissing": "Please enter an amount.",
+    "amountInvalid": "Please enter an amount in euros with at most two decimals, e.g. 12.50.",
+    "amountZero": "The amount must be more than 0.",
+    "dayInvalid": "Please enter a valid day.",
+    "dayFuture": "The day must not lie in the future.",
+    "textMissing": "Please enter a text, e.g. the number of the invoice.",
+    "textLong": "At most {{max}} characters.",
+    "categoryMissing": "Please choose a category.",
+    "areaMissing": "Please choose an area.",
+    "toAccountMissing": "Please choose the target account.",
+    "toAccountSame": "The target account must be another account.",
+    "tooManyLines": "At most {{max}} lines per booking.",
+    "totalTooLarge": "The total is too large (at most 1 billion euros)."
+  },
+  "reverse": {
+    "title": "Reverse entry {{number}}",
+    "text": "The reversal gets a document number of its own and cancels the entry of {{date}} over {{amount}}. The entry itself stays.",
+    "pair": "This is a transfer: the pair is reversed, both accounts get a reversal.",
+    "day": "Day of the reversal",
+    "reason": "Reason",
+    "reasonHint": "Becomes the text of the reversal, e.g. “amount entered wrongly”. Please without names.",
+    "reasonMissing": "Please give a reason.",
+    "reasonLong": "At most {{max}} characters.",
+    "dayYear": "The day must lie in {{year}}.",
+    "dayBefore": "The day must not lie before {{date}}.",
+    "submit": "Reverse",
+    "done": "Reversed: {{numbers}}",
+    "help": "How do I reverse correctly?"
+  },
+  "restore": {
+    "title": "Data restored from a backup",
+    "text": "The treasury is at the state of {{at}}. On paper there may already be higher document numbers; so booking is locked until the next numbers are confirmed.",
+    "unreadable": "The data was restored from a backup, but its date cannot be read. Booking stays locked; please ask the administration.",
+    "confirm": "Confirm the next document numbers",
+    "askClose": "Whoever has the right “Close the fiscal year” may confirm – usually the treasurer.",
+    "help": "What does this mean?",
+    "dialogTitle": "Confirm the next document numbers",
+    "dialogText": "Look through the paper receipts since the state of the backup: if a receipt already carries a higher number than the suggestion, enter the number after it. The next booking gets exactly this number.",
+    "col": {
+      "account": "Account",
+      "year": "Year",
+      "suggested": "Suggestion",
+      "next": "Next number"
+    },
+    "field": "Next number for {{code}} in {{year}}",
+    "fieldInvalid": "A whole number from {{least}} to {{most}}.",
+    "check": "I have checked the paper receipts: none of these numbers is already used on paper.",
+    "checkMissing": "Please confirm that you have checked the paper receipts.",
+    "send": "Confirm",
+    "done": "The numbers are confirmed; booking works again."
+  }
+}

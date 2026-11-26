@@ -25,6 +25,7 @@ func TestRights(t *testing.T) {
 		body           any
 		ok             int
 	}{
+		{"GET", "/api/me", RightRead, nil, 200},
 		{"GET", "/api/settings", RightRead, nil, 200},
 		{"PUT", "/api/settings", RightSetup, map[string]any{"small_business": true}, 200},
 		{"GET", "/api/years", RightRead, nil, 200},

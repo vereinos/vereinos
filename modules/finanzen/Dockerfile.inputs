@@ -13,6 +13,17 @@ sdk/vosdatakey
 packaging/notices
 packaging/sbom
 modules/finanzen
+web/package.json
+web/pnpm-lock.yaml
+web/pnpm-workspace.yaml
+web/.npmrc
+web/ui/package.json
+web/finanzen/package.json
+web/ui/src
+web/finanzen/index.html
+web/finanzen/vite.config.ts
+web/finanzen/public
+web/finanzen/src
 !sdk/**/testdata/**
 !sdk/**/*_test.go
 !sdk/vosauth/vosauthtest/**
@@ -21,3 +32,6 @@ modules/finanzen
 !modules/finanzen/**/testdata/**
 !modules/finanzen/**/*_test.go
 !modules/finanzen/internal/fakecore/**
+!web/**/*.test.ts
+!web/**/*.test.tsx
+!web/finanzen/src/test/**

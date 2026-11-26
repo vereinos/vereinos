@@ -25,11 +25,12 @@ help() {
 	cat <<'EOF'
 Browserprüfung einer Modul-Oberfläche (docs/browserpruefung.md). Braucht nur Docker.
 
-Aufruf: scripts/browsercheck [--module imkerei|chat|beitraege|spenden] [--flow <ablauf>] [--out <ordner>]
+Aufruf: scripts/browsercheck [--module imkerei|chat|beitraege|spenden|finanzen] [--flow <ablauf>] [--out <ordner>]
         scripts/browsercheck --core [--flow <ablauf>] [--out <ordner>]
         scripts/browsercheck --selftest | --break-secret | --help
 
-  --module <id>    Modul, dessen Abläufe laufen: imkerei (Standard), chat, beitraege oder spenden
+  --module <id>    Modul, dessen Abläufe laufen: imkerei (Standard), chat, beitraege, spenden
+                   oder finanzen
   --core           statt eines Moduls die Kern-Seiten, am echten vos-core
   --flow <ablauf>  nur dieser Ablauf, z. B. planung, imkerei/planung, chat/grundablauf oder core/mitglieder
   --out <ordner>   Ergebnisordner (sonst .cache/browsercheck/<zeit>/)
@@ -114,6 +115,13 @@ if [ "$core_mode" = 0 ]; then
 		rights="spenden.lesen,spenden.verwalten,spenden.bestaetigen,spenden.einrichten"
 		probe_args="-members-optional"
 		[ "$break_secret" = 0 ] || wrong "--break-secret geht nur mit der Imkerei: die Spenden rufen das Register beim Start nicht ab, ein falsches Secret fiele erst in den Abläufen auf (docs/browserpruefung.md)"
+		;;
+	# The treasury never asks for the register; all six rights, so the
+	# flows see every button.
+	finanzen)
+		rights="finanzen.lesen,finanzen.buchen,finanzen.bestaetigen,finanzen.abschliessen,finanzen.pruefen,finanzen.einrichten"
+		probe_args="-members-optional"
+		[ "$break_secret" = 0 ] || wrong "--break-secret geht nur mit der Imkerei: die Kasse ruft das Register nie ab, ein falsches Secret fiele erst in den Abläufen auf (docs/browserpruefung.md)"
 		;;
 	*) wrong "Für das Modul $module gibt es keine Abläufe" ;;
 	esac
@@ -384,7 +392,10 @@ else
 	# The donations encrypt the addresses of externals with a data key and
 	# lock receipts after a restore, as the fees: a fresh key and a restore
 	# marker of now. The flow bestaetigung confirms the numbers first.
-	if [ "$module" = spenden ]; then
+	# The treasury checks its data key and locks booking after a restore,
+	# as the donations: a fresh key and a restore marker of now. The flow
+	# wiederherstellung confirms the next numbers first.
+	if [ "$module" = spenden ] || [ "$module" = finanzen ]; then
 		(umask 022 && head -c 32 /dev/urandom >"$secrets/data_key" && date -u +%Y-%m-%dT%H:%M:%SZ >"$secrets/restored_at")
 		set -- -v "$secretshost/data_key:/run/secrets/data_key:ro" -v "$secretshost/restored_at:/run/secrets/restored_at:ro" \
 			-e VOS_DATA_KEY_FILE=/run/secrets/data_key -e VOS_RESTORED_AT_FILE=/run/secrets/restored_at

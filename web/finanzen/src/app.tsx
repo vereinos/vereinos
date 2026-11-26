@@ -1,0 +1,53 @@
+import { useTranslation } from 'react-i18next';
+import { Route, Routes } from 'react-router';
+import { Button } from '@vereinos/ui/components/button';
+import { useMe } from '@/api/hooks';
+import { Layout } from '@/components/layout';
+import { ErrorView, Loading, NoAccessPage, NotFoundPage, statusOf } from '@/components/states';
+import { permissionsOf } from '@/lib/rights';
+import { signIn } from '@/lib/session';
+import { useTitle } from '@/lib/title';
+import { BookPage } from '@/pages/book';
+import { LedgerPage } from '@/pages/ledger';
+
+/** After a 401 that came right after a sign-in: no loop, sign in by hand. */
+function SignInBlocked() {
+  const { t } = useTranslation();
+  useTitle(t('session.blockedTitle'));
+  return (
+    <section className="flex flex-col items-start gap-4">
+      <h1 className="text-headline-small">{t('session.blockedTitle')}</h1>
+      <p className="text-body-large text-on-surface-variant">{t('session.blocked')}</p>
+      <Button asChild>
+        <a href="/login">{t('session.signIn')}</a>
+      </Button>
+    </section>
+  );
+}
+
+export function App() {
+  const me = useMe();
+  let body;
+  let nav = false;
+  if (me.isPending) body = <Loading />;
+  else if (me.isError && statusOf(me.error) === 401) {
+    // api.ts started the redirect already, unless it would loop.
+    body = signIn() === 'blocked' ? <SignInBlocked /> : <ErrorView error={me.error} />;
+  } else if (me.isError) body = <ErrorView error={me.error} retry={() => void me.refetch()} />;
+  else if (!permissionsOf(me.data.rights).read) body = <NoAccessPage />;
+  else {
+    nav = true;
+    body = (
+      <Routes>
+        <Route path="/" element={<LedgerPage />} />
+        <Route path="/book" element={<BookPage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Routes>
+    );
+  }
+  return (
+    <Layout coreURL={me.data?.coreUrl ?? null} nav={nav}>
+      {body}
+    </Layout>
+  );
+}

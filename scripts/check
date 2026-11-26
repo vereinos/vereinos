@@ -35,7 +35,7 @@ for f in sdk/testdata/permissions/refused/*.json sdk/testdata/mail/refused/*.jso
   if $run go run ./core/cmd/vos module validate "$f" >/dev/null 2>&1; then echo "accepted, should be refused: $f"; exit 1; fi
 done
 echo "→ i18n"
-$run go run ./scripts/i18ncheck web/app/src/locales web/chat/src/locales web/imkerei/src/locales web/beitraege/src/locales web/spenden/src/locales web/topbar/src/locales core/internal/i18n/locales
+$run go run ./scripts/i18ncheck web/app/src/locales web/chat/src/locales web/imkerei/src/locales web/beitraege/src/locales web/spenden/src/locales web/finanzen/src/locales web/topbar/src/locales core/internal/i18n/locales
 # Shell scripts: local shellcheck, else the pinned image when Docker runs.
 scripts="scripts/check scripts/go-run scripts/release scripts/release-sign scripts/catalog-sign scripts/browsercheck scripts/xsdcheck-pain008 scripts/flaky-repeat packaging/build-deb packaging/write-catalog packaging/write-pins packaging/check-units packaging/install.sh packaging/maintscripts/preinst packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
 if command -v shellcheck >/dev/null 2>&1; then

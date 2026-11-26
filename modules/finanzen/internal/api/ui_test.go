@@ -1,0 +1,85 @@
+package api
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/webui"
+)
+
+// TestMe: without a session 401, without finanzen.lesen 403, else exactly
+// rights, coreUrl and today (Europe/Berlin); no name, subject or account.
+func TestMe(t *testing.T) {
+	e := newEnv(t, "2026-11-25")
+	wantError(t, e.do(nil, "GET", "/api/me", nil), http.StatusUnauthorized, "unauthorized")
+	wantError(t, e.do(e.signIn("sub-none", RightBook), "GET", "/api/me", nil), http.StatusForbidden, "forbidden")
+	for _, tc := range []struct {
+		name   string
+		rights []string
+	}{
+		{"reader", []string{RightRead}},
+		{"treasurer", []string{RightRead, RightBook, RightClose}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			w := e.do(e.signIn("sub-"+tc.name, tc.rights...), "GET", "/api/me", nil)
+			mustStatus(t, w, http.StatusOK)
+			got := decodeBody[map[string]any](t, w)
+			var rights []string
+			for _, r := range got["rights"].([]any) {
+				rights = append(rights, r.(string))
+			}
+			if len(got) != 3 || got["coreUrl"] != issuer || got["today"] != "2026-11-25" || !slices.Equal(rights, tc.rights) {
+				t.Fatalf("%v", got)
+			}
+			if strings.Contains(w.Body.String(), "sub-"+tc.name) {
+				t.Fatalf("me holds the subject: %s", w.Body.String())
+			}
+		})
+	}
+	// Late in the evening in UTC it is the next day in Berlin.
+	e.now = time.Date(2026, 12, 31, 23, 30, 0, 0, time.UTC)
+	got := decodeBody[map[string]any](t, e.do(e.signIn("sub-late", RightRead), "GET", "/api/me", nil))
+	if got["today"] != "2027-01-01" {
+		t.Fatalf("today %v, want the day in Berlin", got["today"])
+	}
+}
+
+// TestUIShell: with a build the module serves the shell with its CSP on
+// / and the app routes, never on the paths of the server; without one
+// 404 ui_not_built.
+func TestUIShell(t *testing.T) {
+	files := fstest.MapFS{
+		"index.html":  {Data: []byte(`<!doctype html><div id="root"></div>`)},
+		"assets/a.js": {Data: []byte(`1`)},
+	}
+	h := New(Config{ModuleID: moduleID, CorePublicURL: "https://verein.example/", UI: webui.New(files, webui.CSP(origin("https://verein.example/")))})
+	for _, target := range []string{"/", "/?account=a-1&year=2026", "/book", "/book?draft=d-1"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", target, nil))
+		csp := w.Header().Get("Content-Security-Policy")
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `id="root"`) || w.Header().Get("Cache-Control") != "no-store" ||
+			!strings.Contains(csp, "script-src 'self' https://verein.example;") || strings.Contains(csp, "unsafe") {
+			t.Fatalf("%s: %d %q %v", target, w.Code, w.Body.String(), w.Header())
+		}
+	}
+	for _, target := range []string{"/api/x", "/vos/x", "/login", "/callback", "/logout"} {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest("GET", target, nil))
+		if w.Code == http.StatusOK || strings.Contains(w.Body.String(), "root") {
+			t.Fatalf("%s: %d %s", target, w.Code, w.Body.String())
+		}
+	}
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequest("GET", "/assets/a.js", nil))
+	if w.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" {
+		t.Fatalf("asset: %v", w.Header())
+	}
+	e := newEnv(t, "2026-11-25")
+	wantError(t, e.serve(httptest.NewRequest("GET", "/", nil)), http.StatusNotFound, "ui_not_built")
+	wantError(t, e.serve(httptest.NewRequest("GET", "/api/unknown", nil)), http.StatusNotFound, "not_found")
+}

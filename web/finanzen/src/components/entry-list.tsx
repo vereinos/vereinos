@@ -1,0 +1,142 @@
+import { useTranslation } from 'react-i18next';
+import { Badge } from '@vereinos/ui/components/badge';
+import { Button } from '@vereinos/ui/components/button';
+import { formatDay } from '@/lib/format';
+import { formatCents } from '@/lib/money';
+import { categoryName } from '@/lib/names';
+import { useWide } from '@/lib/wide';
+import type { Category, CostCenter, Entry } from '@/types';
+
+/** Whether an entry adds to the account (income, transfer in, takings). */
+function adds(e: Entry): boolean {
+  return e.kind === 'IN' || e.kind === 'TRANSFER_IN' || e.kind === 'TAKINGS';
+}
+
+/** Whether an entry can be reversed: neither a reversal nor reversed already. */
+export function reversible(e: Entry): boolean {
+  return e.reverses_id === null && e.reversed_by_id === null;
+}
+
+/**
+ * The cash book of an account: cards below 840 px, a table from there.
+ * Each entry with its number, day, kind, amount, text, lines (area,
+ * category, cost centre), the marks late, reversed or reversal of, and
+ * its source. With onReverse every reversible entry has "Stornieren"
+ * (off while lockId names the note that says why).
+ */
+export function EntryList({
+  entries,
+  categories,
+  costCenters,
+  onReverse,
+  lockId,
+}: {
+  entries: readonly Entry[];
+  categories: ReadonlyMap<string, Category>;
+  costCenters: ReadonlyMap<string, CostCenter>;
+  onReverse?: (e: Entry) => void;
+  lockId?: string;
+}) {
+  const { t, i18n } = useTranslation();
+  const wide = useWide();
+  const lang = i18n.language;
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  const amount = (e: Entry) => formatCents(adds(e) ? e.amount_cents : -e.amount_cents, lang);
+  const marks = (e: Entry) => {
+    const original = e.reverses_id ? byId.get(e.reverses_id) : undefined;
+    return (
+      <div className="flex flex-wrap gap-1">
+        {e.reverses_id && (
+          <Badge variant="outline">{original ? t('ledger.mark.reversalOf', { number: original.doc_no }) : t('ledger.mark.reversal')}</Badge>
+        )}
+        {e.reversed_by_id && <Badge variant="destructive">{t('ledger.mark.reversed')}</Badge>}
+        {e.late && <Badge variant="tertiary">{t('ledger.mark.late')}</Badge>}
+        <Badge variant="secondary">{t(`ledger.source.${e.source}`)}</Badge>
+      </div>
+    );
+  };
+  const lines = (e: Entry) =>
+    e.lines.length > 0 && (
+      <ul className="text-body-small text-on-surface-variant flex flex-col gap-0.5">
+        {e.lines.map((l) => {
+          const c = categories.get(l.category_id);
+          const cc = l.cost_center_id ? costCenters.get(l.cost_center_id) : undefined;
+          const parts = [t(`area.name.${l.area}`), c ? categoryName(c, lang) : t('ledger.unknownCategory')];
+          if (cc) parts.push(cc.name);
+          if (e.lines.length > 1) parts.push(formatCents(l.amount_cents, lang));
+          return <li key={l.line_no}>{parts.join(' · ')}</li>;
+        })}
+      </ul>
+    );
+  const reverse = (e: Entry) =>
+    onReverse && reversible(e) ? (
+      <Button
+        variant="outline"
+        className="self-start"
+        onClick={() => onReverse(e)}
+        disabled={lockId !== undefined}
+        aria-describedby={lockId}
+        aria-label={t('ledger.reverseLabel', { number: e.doc_no })}
+      >
+        {t('ledger.reverse')}
+      </Button>
+    ) : null;
+
+  if (wide) {
+    return (
+      <div className="overflow-x-auto">
+        <table className="text-body-medium w-full border-collapse">
+          <thead>
+            <tr className="text-label-large text-on-surface-variant border-outline-variant border-b">
+              <th scope="col" className="p-2 text-start">{t('ledger.col.number')}</th>
+              <th scope="col" className="p-2 text-start">{t('ledger.col.day')}</th>
+              <th scope="col" className="p-2 text-start">{t('ledger.col.kind')}</th>
+              <th scope="col" className="p-2 text-end">{t('ledger.col.amount')}</th>
+              <th scope="col" className="p-2 text-start">{t('ledger.col.text')}</th>
+              <th scope="col" className="p-2 text-start">{t('ledger.col.marks')}</th>
+              {onReverse && <th scope="col" className="p-2 text-start"><span className="sr-only">{t('ledger.col.actions')}</span></th>}
+            </tr>
+          </thead>
+          <tbody>
+            {entries.map((e) => (
+              <tr key={e.id} className="border-outline-variant border-b align-top">
+                <td className="p-2 whitespace-nowrap tabular-nums">{e.doc_no}</td>
+                <td className="p-2 whitespace-nowrap">{formatDay(e.booked_on, lang)}</td>
+                <td className="p-2">{t(`ledger.kind.${e.kind}`)}</td>
+                <td className="p-2 text-end whitespace-nowrap tabular-nums">{amount(e)}</td>
+                <td className="p-2">
+                  <div className="flex flex-col gap-1">
+                    <span className="break-words">{e.text}</span>
+                    {lines(e)}
+                  </div>
+                </td>
+                <td className="p-2">{marks(e)}</td>
+                {onReverse && <td className="p-2">{reverse(e)}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+  return (
+    <ul className="flex flex-col gap-3">
+      {entries.map((e) => (
+        <li key={e.id} className="bg-surface-container-low border-outline-variant flex flex-col gap-2 rounded-medium border p-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <span className="text-title-medium tabular-nums">{e.doc_no}</span>
+            <span className="text-title-medium tabular-nums">{amount(e)}</span>
+          </div>
+          <div className="text-body-medium text-on-surface-variant flex flex-wrap gap-x-3">
+            <span>{formatDay(e.booked_on, lang)}</span>
+            <span>{t(`ledger.kind.${e.kind}`)}</span>
+          </div>
+          <p className="text-body-large break-words">{e.text}</p>
+          {lines(e)}
+          {marks(e)}
+          {reverse(e)}
+        </li>
+      ))}
+    </ul>
+  );
+}
