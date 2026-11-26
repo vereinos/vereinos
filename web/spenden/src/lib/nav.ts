@@ -1,17 +1,17 @@
 import type { Permissions } from './rights';
 
 /** The symbols of <vos-nav> this app uses (sdk/nav.md). */
-export type NavIcon = 'list' | 'people' | 'description' | 'inventory' | 'settings' | 'info';
+export type NavIcon = 'list' | 'people' | 'description' | 'inventory' | 'settings' | 'info' | 'home';
 
 export interface NavItem {
   to: string;
   labelKey: string;
   icon: NavIcon;
-  /** Shown only with this permission besides reading. */
-  needs?: Exclude<keyof Permissions, 'read'>;
+  /** Shown only with this permission besides reading; self: the session belongs to a member who is a donor. */
+  needs?: Exclude<keyof Permissions, 'read'> | 'self';
 }
 
-/** The menu: every page needs the right to read, which the app checks first; the import also spenden.verwalten, the setup wizard spenden.einrichten. */
+/** The menu: every page needs the right to read, which the app checks first; the import also spenden.verwalten, the setup wizard spenden.einrichten, "Meine Spenden" a member who is a donor. */
 export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/', labelKey: 'nav.donations', icon: 'list' },
   { to: '/donors', labelKey: 'nav.donors', icon: 'people' },
@@ -19,6 +19,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/import', labelKey: 'nav.import', icon: 'inventory', needs: 'manage' },
   { to: '/settings', labelKey: 'nav.settings', icon: 'settings' },
   { to: '/setup', labelKey: 'nav.setup', icon: 'info', needs: 'setup' },
+  { to: '/mine', labelKey: 'mine.nav', icon: 'home', needs: 'self' },
 ];
 
 /** Pages below an entry of the menu, by the `to` of that entry. */

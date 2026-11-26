@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -119,14 +120,91 @@ func TestExpire(t *testing.T) {
 }
 
 func TestDecodeMembers(t *testing.T) {
-	members, next, err := decodeMembers([]byte(`{"members":[{"member":"p","given_name":"A","family_name":"B","member_number":null,"joined_on":"2020-01-01","left_on":null,"sub":"s"}],"next":"5"}`))
-	if err != nil || next != "5" || len(members) != 1 || members[0] != (Member{Member: "p", GivenName: "A", FamilyName: "B"}) {
-		t.Fatalf("%+v %q %v", members, next, err)
+	members, subs, next, err := decodeMembers([]byte(`{"members":[{"member":"p","given_name":"A","family_name":"B","member_number":null,"joined_on":"2020-01-01","left_on":null,"sub":"s"}],"next":"5"}`))
+	if err != nil || next != "5" || len(members) != 1 || members[0] != (Member{Member: "p", GivenName: "A", FamilyName: "B"}) || len(subs) != 1 || subs["s"] != "p" {
+		t.Fatalf("%+v %v %q %v", members, subs, next, err)
 	}
 	for _, body := range []string{`[]`, `{}`, `{"members":[{"given_name":"A"}]}`, `not json`} {
-		if _, _, err := decodeMembers([]byte(body)); err == nil {
+		if _, _, _, err := decodeMembers([]byte(body)); err == nil {
 			t.Errorf("%s accepted", body)
 		}
+	}
+	_, subs, _, err = decodeMembers([]byte(`{"members":[{"member":"p","sub":"s"},{"member":"q","sub":"s"},{"member":"r","sub":null},{"member":"t","sub":""}],"next":null}`))
+	if err != nil || len(subs) != 1 || subs["s"] != "" {
+		t.Fatalf("account of two members: %v %v", subs, err)
+	}
+	// The same member twice is still that member, as across pages.
+	_, subs, _, err = decodeMembers([]byte(`{"members":[{"member":"p","sub":"s"},{"member":"p","sub":"s"}],"next":null}`))
+	if err != nil || subs["s"] != "p" {
+		t.Fatalf("one member twice: %v %v", subs, err)
+	}
+}
+
+// TestMemberOfSub: the member of an account over every page; none for an
+// unknown account, an empty one or one of two members (also across
+// pages); from the cache while fresh and during an outage up to StaleFor,
+// then ErrUnavailable; ForgetMember drops it.
+func TestMemberOfSub(t *testing.T) {
+	ctx := context.Background()
+	c, core, now := newClient(t)
+	// fakecore: member i has the account sub-member-<i>.
+	core.SetMembers(2, pseudo("a"), pseudo("b"), pseudo("c"))
+	for _, tc := range []struct {
+		sub, member string
+		ok          bool
+	}{
+		{"sub-member-0", pseudo("a"), true},
+		{"sub-member-2", pseudo("c"), true},
+		{"sub-member-9", "", false},
+		{"", "", false},
+		{pseudo("a"), "", false},
+	} {
+		m, ok, err := c.MemberOfSub(ctx, tc.sub)
+		if m != tc.member || ok != tc.ok || err != nil {
+			t.Errorf("%q: %q %v %v", tc.sub, m, ok, err)
+		}
+	}
+	if core.RegisterFetches() != 2 {
+		t.Fatalf("fresh cache asked the core: %d", core.RegisterFetches())
+	}
+	core.SetRegisterStatus(http.StatusBadGateway)
+	*now = now.Add(FreshFor)
+	if m, ok, err := c.MemberOfSub(ctx, "sub-member-1"); m != pseudo("b") || !ok || err != nil {
+		t.Fatalf("stale: %q %v %v", m, ok, err)
+	}
+	*now = now.Add(StaleFor)
+	if _, ok, err := c.MemberOfSub(ctx, "sub-member-1"); ok || !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("past StaleFor: %v %v", ok, err)
+	}
+	core.SetRegisterStatus(0)
+	if _, ok, _ := c.MemberOfSub(ctx, "sub-member-1"); !ok {
+		t.Fatal("after the outage")
+	}
+	c.ForgetMember("")
+	if c.subs != nil {
+		t.Fatal("ForgetMember kept the accounts")
+	}
+
+}
+
+// TestMemberOfSubAcrossPages: an account two pages name for different
+// members is none.
+func TestMemberOfSubAcrossPages(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("cursor") == "" {
+			_, _ = w.Write([]byte(`{"members":[{"member":"p","given_name":"A","family_name":"B","sub":"s"},{"member":"u","given_name":"A","family_name":"B","sub":"t"}],"next":"1"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"members":[{"member":"q","given_name":"A","family_name":"B","sub":"s"}],"next":null}`))
+	}))
+	t.Cleanup(srv.Close)
+	c := New(Config{CoreURL: srv.URL, Client: &http.Client{Timeout: 5 * time.Second}})
+	if m, ok, err := c.MemberOfSub(context.Background(), "s"); ok || m != "" || err != nil {
+		t.Fatalf("ambiguous: %q %v %v", m, ok, err)
+	}
+	if m, ok, err := c.MemberOfSub(context.Background(), "t"); !ok || m != "u" || err != nil {
+		t.Fatalf("%q %v %v", m, ok, err)
 	}
 }
 

@@ -59,6 +59,10 @@ var (
 	// The guests are no members: they show in the helper directory only.
 	tom  = Person{Sub: "sub-tom-G5h", Name: "Tom Gartenfreund"}
 	gina = Person{Sub: "sub-gina-R8c", Name: "Gina Gast"}
+	// Ida is member 1001 of the register (register.go) with an account
+	// but without a right of the module: her own data of a module, as
+	// "Meine Spenden" of modules/spenden.
+	ida = Person{Sub: "sub-ida-M4k", Name: "Ida Apfel"}
 )
 
 // Helper is a pair of the helper directory (vos-helpers.v1).
@@ -317,7 +321,7 @@ func (person) Identify(r *http.Request) (access.Principal, error) {
 
 func (person) Account(ctx context.Context, id string) (topbar.Account, error) {
 	var name string
-	for _, p := range []Person{anna, tom, gina} {
+	for _, p := range []Person{anna, tom, gina, ida} {
 		if p.Sub == id {
 			name = p.Name
 		}
@@ -331,7 +335,8 @@ func (person) Account(ctx context.Context, id string) (topbar.Account, error) {
 
 // PersonCookie names the test person for one browser context: "tom" or
 // "gina" sign in that guest (vos_guest, the guest rights of the module),
-// any other value or none Anna, as before. Like LanguageCookie only the
+// "ida" the member Ida without any right, any other value or none Anna,
+// as before. Like LanguageCookie only the
 // test core knows it, never vos-core; the guests are made up.
 const PersonCookie = "vos_testcore_person"
 
@@ -343,6 +348,9 @@ func cookiePerson(r *http.Request) (Person, bool) {
 	c, err := r.Cookie(PersonCookie)
 	if err != nil {
 		return anna, false
+	}
+	if c.Value == "ida" {
+		return ida, false
 	}
 	p, ok := guestCookies[c.Value]
 	if !ok {

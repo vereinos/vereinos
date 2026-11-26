@@ -141,8 +141,8 @@ var processing = []record{
 		ID: "audit", Storage: "audit", Subjects: staff, LegalBasis: legitimateInterest, Recipients: readers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Prüfprotokoll: wer wann Bescheide, Spender und Zuwendungen eingetragen, geändert, storniert oder gelöscht, die volle Anschrift eines Spenders angesehen, Anschriften von Mitgliedern beim Kern abgerufen, Bestätigungen und vereinfachte Nachweise ausgestellt, gedruckt oder widerrufen, Nummern nach einer Wiederherstellung bestätigt und die Vereinsdaten gespeichert hat (Kassenprüfung)",
-			En: "Audit log: who entered, changed, cancelled or deleted notices, donors and donations, viewed the full address of a donor, read addresses of members from the core, issued, printed or revoked receipts and simplified proofs, confirmed the numbers after a restore and saved the club data, and when (audit of the books)",
+			De: "Prüfprotokoll: wer wann Bescheide, Spender und Zuwendungen eingetragen, geändert, storniert oder gelöscht, die volle Anschrift eines Spenders angesehen, Anschriften von Mitgliedern beim Kern abgerufen, Bestätigungen und vereinfachte Nachweise ausgestellt, gedruckt oder widerrufen, Nummern nach einer Wiederherstellung bestätigt und die Vereinsdaten gespeichert hat (Kassenprüfung), und welches Mitglied wann die Abschrift einer eigenen Bestätigung abgerufen hat",
+			En: "Audit log: who entered, changed, cancelled or deleted notices, donors and donations, viewed the full address of a donor, read addresses of members from the core, issued, printed or revoked receipts and simplified proofs, confirmed the numbers after a restore and saved the club data, and when (audit of the books), and which member viewed the copy of their own receipt, and when",
 		},
 		Categories: i18n{
 			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Bescheids, Spenders, der Zuwendung, Bestätigung oder des Nachweises, Art der Änderung, bei Abrufen von Anschriften deren Anzahl; keine Inhalte",
@@ -262,12 +262,12 @@ var processing = []record{
 		LegalBasis: legitimateInterest, Recipients: managers, RetentionDays: days(0),
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Prüfen, ob ein Pseudonym zu einem Mitglied gehört, und Namen und Mitgliedsnummer zur Auswahl als Spender anzeigen",
-			En: "Checking that a pseudonym belongs to a member, and showing names and member number for choosing a donor",
+			De: "Prüfen, ob ein Pseudonym zu einem Mitglied gehört, Namen und Mitgliedsnummer zur Auswahl als Spender anzeigen und das Konto einer Sitzung seinem Mitglied zuordnen (Auskunft an das Mitglied über eigene Zuwendungen, „Meine Spenden“)",
+			En: "Checking that a pseudonym belongs to a member, showing names and member number for choosing a donor and matching the account of a session to its member (information to the member about their own donations, \"My donations\")",
 		},
 		Categories: i18n{
-			De: "Pseudonym, Vor- und Familienname, Mitgliedsnummer; Ein- und Austritt und das Konto werden beim Lesen verworfen",
-			En: "Pseudonym, given and family name, member number; joining, leaving and the account are dropped while reading",
+			De: "Pseudonym, Vor- und Familienname, Mitgliedsnummer, pseudonyme Kennung des Kontos (sub); Ein- und Austritt werden beim Lesen verworfen",
+			En: "Pseudonym, given and family name, member number, pseudonymous identifier of the account (sub); joining and leaving are dropped while reading",
 		},
 		Retention: i18n{
 			De: "Nur im Arbeitsspeicher, höchstens 15 Minuten nach der letzten Antwort des Kerns; nie in der Datenbank oder im Log",

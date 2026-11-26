@@ -149,6 +149,42 @@ func TestMoneyReceiptGolden(t *testing.T) {
 	}
 }
 
+// TestMemberCopyGolden: the copy of a member is the stored page unchanged
+// with the footer of a copy: never "Zweitschrift", no line of a preview
+// (S5-i AK 5).
+func TestMemberCopyGolden(t *testing.T) {
+	page, err := MoneyReceipt(numbered(exemption.Freistellung, true, "Hilde Spenderin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := append(bytes.Clone(page), Footer("2026-0007", "1a2b3c4d5e6f7a8b9c0d", MemberCopy)...)
+	golden := filepath.Join("testdata", "member-copy.html")
+	if *update {
+		if err := os.WriteFile(golden, full, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(full, want) {
+		t.Fatalf("page differs from %s (go test -run TestMemberCopyGolden -update):\n%s", golden, full)
+	}
+	if !bytes.HasPrefix(full, page) {
+		t.Fatal("the page before the footer changed")
+	}
+	text := visible(full)
+	if !strings.HasSuffix(text, "Abschrift für deine Unterlagen – keine Zuwendungsbestätigung · Nr. 2026-0007 · Prüfwert 1a2b3c4d5e6f") {
+		t.Fatalf("footer: %s", text)
+	}
+	for _, absent := range []string{"Zweitschrift", "Vorschau"} {
+		if strings.Contains(text, absent) {
+			t.Errorf("copy holds %q", absent)
+		}
+	}
+}
+
 // TestMoneyReceiptEscapes: a value with markup is text on the page.
 func TestMoneyReceiptEscapes(t *testing.T) {
 	page, err := MoneyReceipt(numbered(exemption.Freistellung, true, `<script>alert("x")</script>`))
@@ -205,6 +241,7 @@ func TestFooter(t *testing.T) {
 		{Original, "<footer><p>Nr. 2026-0007 · Prüfwert abababababab</p></footer>\n</body>\n</html>\n"},
 		{Duplicate, "<footer><p>Zweitschrift · Nr. 2026-0007 · Prüfwert abababababab</p></footer>\n</body>\n</html>\n"},
 		{Preview, "<footer><p>Vorschau – keine Zuwendungsbestätigung</p></footer>\n</body>\n</html>\n"},
+		{MemberCopy, "<footer><p>Abschrift für deine Unterlagen – keine Zuwendungsbestätigung · Nr. 2026-0007 · Prüfwert abababababab</p></footer>\n</body>\n</html>\n"},
 	} {
 		if got := string(Footer("2026-0007", sum, tc.kind)); got != tc.want {
 			t.Errorf("%d: %q", tc.kind, got)

@@ -10,6 +10,8 @@ export interface Me {
   coreUrl: string;
   /** Today in Europe/Berlin, YYYY-MM-DD. */
   today: string;
+  /** The session belongs to a member who is a donor: "Meine Spenden" (/mine). */
+  self: boolean;
 }
 
 export interface ClubAddress {

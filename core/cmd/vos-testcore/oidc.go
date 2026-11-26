@@ -182,8 +182,11 @@ func (tc *TestCore) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rights := tc.rights
-	if g.guest {
+	switch {
+	case g.guest:
 		rights = tc.guestRights
+	case g.person == ida:
+		rights = []string{}
 	}
 	claims := map[string]any{
 		"iss": PublicURL, "sub": g.person.Sub, "aud": tc.moduleID,

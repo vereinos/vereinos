@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import type { Address, Donation, Donor, Exemption, InKind, ExemptionStatus, ImportPreview, Member, NumberList, Receipt, RunNote, Settings, SetupInfo, SetupState, SimpleProof } from '@/types';
 import { RIGHT_CONFIRM, RIGHT_MANAGE, RIGHT_READ, RIGHT_SETUP } from '@/types';
+import type { MyData } from '@/lib/mine';
 
 /** A request the app sent. */
 export interface Call {
@@ -101,6 +102,8 @@ export class FakeServer {
   setupState: SetupState = 'open';
   /** While set, every call waits for it: to see the page while a call runs. */
   hold: Promise<void> | null = null;
+  /** "Meine Spenden" of the session: null when it belongs to no member who is a donor (self false). */
+  mine: MyData | null = null;
   calls: Call[] = [];
   private failures: { method: string; path: RegExp; answer: Answer }[] = [];
 
@@ -198,10 +201,18 @@ export class FakeServer {
     const at = (status: number, code: string, field: string): Answer => ({ status, body: { error: code, field } });
     const route = `${method} ${path}`;
     const has = (r: string) => this.rights.includes(RIGHT_READ) && this.rights.includes(r);
-    if (!this.rights.includes(RIGHT_READ)) return no(403, 'forbidden');
     const seg = path.split('/').map(decodeURIComponent);
+    // A session alone, like the server: the member is found by the session.
+    if (route === 'GET /api/me') return ok({ rights: this.rights, coreUrl: this.coreUrl, today: this.today, self: this.mine !== null });
+    if (route === 'GET /api/my') return ok(structuredClone(this.mine ?? { donations: [], receipts: [] }));
+    if (method === 'POST' && seg[2] === 'my' && seg[3] === 'receipts' && seg[5] === 'copy') {
+      const r = this.mine?.receipts.find((x) => x.id === seg[4] && x.state === 'ISSUED');
+      if (!r) return no(404, 'not_found');
+      if (this.settings.key_state !== 'ok') return no(this.settings.key_state === 'key_changed' ? 409 : 503, this.settings.key_state);
+      return { status: 200, html: `<p>Abschrift ${r.number}</p>` };
+    }
+    if (!this.rights.includes(RIGHT_READ)) return no(403, 'forbidden');
 
-    if (route === 'GET /api/me') return ok({ rights: this.rights, coreUrl: this.coreUrl, today: this.today });
     if (route === 'GET /api/settings') return ok(structuredClone(this.settings));
     if (route === 'PUT /api/settings') {
       if (!has(RIGHT_SETUP)) return no(403, 'forbidden');

@@ -1,6 +1,6 @@
 # Donations
 
-With the module Donations the treasurer records money donations to the club, so that there can be donation receipts later: club data and the notice of the tax office, donors, donations with the mandatory questions and the import of old records. Viewing needs the right **View donations, exemption notices and reports**; entering and importing donors and donations needs **Enter donors and donations**, club data and notices **Set up donations: club data and exemption notices**. The full address of external donors is shown only to those who may **Issue donation receipts**. Issuing, printing and revoking receipts: [Donation receipts](/hilfe/spenden-bestaetigungen). Donations need a network.
+With the module Donations the treasurer records money donations to the club, so that there can be donation receipts later: club data and the notice of the tax office, donors, donations with the mandatory questions and the import of old records. Viewing needs the right **View donations, exemption notices and reports**; entering and importing donors and donations needs **Enter donors and donations**, club data and notices **Set up donations: club data and exemption notices**. The full address of external donors is shown only to those who may **Issue donation receipts**. Issuing, printing and revoking receipts: [Donation receipts](/hilfe/spenden-bestaetigungen). Donations need a network. What a member sees of their own: [My donations](/hilfe/spenden-bestaetigungen#meine-spenden).
 
 ## Setup {#einrichtung}
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLocation, useNavigate } from 'react-router';
+import { useMe } from '@/api/hooks';
 import { activeItem, NAV_ITEMS } from '@/lib/nav';
 import { usePermissions } from '@/lib/rights';
 import { coreOrigin, loadNav } from '@/lib/topbar';
@@ -30,7 +31,7 @@ export function AppNav({ coreURL }: { coreURL: string }) {
   const navigate = useNavigate();
   const ref = useRef<HTMLElement>(null);
   const core = coreOrigin(coreURL);
-  const may = usePermissions();
+  const may = { ...usePermissions(), self: useMe().data?.self === true };
 
   useEffect(() => {
     if (core) loadNav(core);

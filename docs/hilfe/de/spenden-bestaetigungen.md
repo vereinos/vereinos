@@ -46,3 +46,11 @@ Für eine Zuwendung bis 300 € per Überweisung, Lastschrift oder Bareinzahlung
 ## Nummernliste {#nummernliste}
 
 Die **Nummernliste** (unter **Bestätigungen**) zeigt für die Kassenprüfung jede Nummer eines Jahres mit Tag, Art, Zustand, Betrag und Ersatz, dazu Lücken – ohne Namen und Widerrufsgründe. Oben steht, ob die **Kette** vollständig ist: Jede Bestätigung trägt einen Prüfwert, der auf den vorigen aufbaut, so fällt eine fehlende oder geänderte auf. Ist die Kette unterbrochen, nenn der Administration die Nummer und leg die Unterlagen auf Papier daneben. Eine Lücke nach einer Wiederherstellung ist erklärt und in Ordnung. **Drucken** öffnet die Liste zum Drucken.
+
+## Meine Spenden {#meine-spenden}
+
+So findest du deine Zuwendungsbestätigung für die Steuererklärung: Unter **Meine Spenden** siehst du, was der Verein von dir als Spende erfasst hat – deine Zuwendungen (Tag, Betrag, Zweck, bei einer Sachspende ihre Bezeichnung, und ob es dafür eine Zuwendungsbestätigung oder einen vereinfachten Nachweis gibt) und deine Zuwendungsbestätigungen mit Nummer, Tag, Betrag und Stand. Nur du siehst hier deine Angaben. Steht dort nichts oder fehlt etwas, frag bei der Kasse deines Vereins nach.
+
+**Abschrift ansehen** öffnet eine gültige Bestätigung so, wie sie ausgestellt wurde, mit der Fußzeile „Abschrift für deine Unterlagen – keine Zuwendungsbestätigung“. Das gilt auch für eine Bestätigung über eine Sachspende. Die Abschrift ist **keine Zuwendungsbestätigung** für das Finanzamt, denn sie trägt keine Unterschrift: Fürs Finanzamt zählt nur das unterschriebene Original, und das bekommst du von der Kasse deines Vereins (Kassenwartin oder Kassenwart). Eine Bestätigung, die als „ungültig“ markiert ist, wurde zurückgezogen und hat keine Abschrift; steht dort „ersetzt durch Nr. …“, verwende die neue. Jedes Ansehen einer Abschrift wird aus Sicherheitsgründen protokolliert; es zählt nicht als Druck, das Original der Kasse bleibt also das Original.
+
+Für die Kasse: Die Seite braucht kein Recht im Modul. Das Modul erkennt ein Mitglied an seinem Konto; bisher ist sie ohne Recht nur über einen Link erreichbar (Adresse des Moduls mit `/mine`), mit Recht steht sie im Menü.
