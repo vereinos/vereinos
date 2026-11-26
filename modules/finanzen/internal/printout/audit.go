@@ -1,0 +1,237 @@
+package printout
+
+import (
+	"bytes"
+	"fmt"
+	"html/template"
+	"strings"
+	"time"
+
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+)
+
+// The wording of the report of the audit (Prüfpunkt R13-g) and of the
+// note on the cash report (R13-h), in this one place.
+const (
+	// AuditTitle takes the year.
+	AuditTitle = "Bericht der Kassenprüfung für das Geschäftsjahr %d"
+	// AuditScope takes audited_on, the year, closed_at, the head, the
+	// number of entries and of counts.
+	AuditScope = "Die Unterzeichnenden haben am %s das Kassenbuch des Geschäftsjahres %d in VereinOS " +
+		"(Abschluss vom %s, Kettenkopf %s, %d Buchungen, %d Zählungen) und die zugehörigen Belege geprüft."
+	AuditClean       = "Die Prüfung hat keine Beanstandungen ergeben."
+	AuditFindings    = "Die Prüfung hat folgende Feststellungen ergeben:"
+	AuditDischargeY  = "Die Kassenprüfung empfiehlt der Mitgliederversammlung die Entlastung des Vorstands."
+	AuditDischargeN  = "Die Kassenprüfung empfiehlt der Mitgliederversammlung die Entlastung des Vorstands nicht."
+	AuditFooter      = "Umfang, Durchführung und Bericht der Kassenprüfung richten sich nach der Satzung des Vereins. Dieser Ausdruck ersetzt keine Steuer- oder Rechtsberatung."
+	AuditDraftMark   = "Entwurf"
+	AuditRightsNone  = "keine"
+	AuditRightsLabel = "Weitere Rechte im Modul beim Unterschreiben: "
+	// ReportAudited is the note on the cash report with an audit note;
+	// it takes audited_on and ReportAuditedClean or ReportAuditedFindings.
+	ReportAudited         = "Geprüft von der Kassenprüfung am %s; Ergebnis: %s."
+	ReportAuditedClean    = "ohne Beanstandungen"
+	ReportAuditedFindings = "mit Feststellungen (siehe Prüfbericht)"
+)
+
+// rightNames are the short German names of store.AuditorRights.
+var rightNames = map[string]string{
+	"finanzen.buchen":       "buchen",
+	"finanzen.abschliessen": "abschliessen",
+	"finanzen.bestaetigen":  "bestaetigen",
+	"finanzen.einrichten":   "einrichten",
+}
+
+// ReportAuditNote is the sentence of the cash report on the audit note a.
+func ReportAuditNote(a store.OverviewAudit) string {
+	result := ReportAuditedClean
+	if a.Result == store.AuditFindings {
+		result = ReportAuditedFindings
+	}
+	return fmt.Sprintf(ReportAudited, germanDay(a.AuditedOn), result)
+}
+
+// germanDay writes an ISO day as 02.01.2006; anything else as it is.
+func germanDay(day string) string {
+	d, err := time.Parse(time.DateOnly, day)
+	if err != nil {
+		return day
+	}
+	return d.Format("02.01.2006")
+}
+
+type auditCount struct {
+	Label string
+	Value string
+}
+
+type auditorRow struct {
+	Name, SignedAt, Rights string
+}
+
+type auditPage struct {
+	Draft     bool
+	Title     string
+	Scope     string
+	Counts    []auditCount
+	Sample    []string
+	Clean     bool
+	Result    string
+	Findings  []string
+	Discharge string
+	Auditors  []auditorRow
+	SignLines []struct{}
+	Footer    string
+	Mark      string
+}
+
+// signedAt writes an RFC 3339 time as day and minute in Europe/Berlin.
+func signedAt(at string) string {
+	t, err := time.Parse(time.RFC3339Nano, at)
+	if err != nil {
+		return at
+	}
+	return retention.Local(t).Format("02.01.2006, 15:04 Uhr")
+}
+
+// Audit renders the report of an audit (R13-g): the scope with the
+// closing and its head, the numbers of every section of the audit page,
+// the sample, the result with the findings, the discharge, the auditors
+// with time and rights and the lines to sign by hand. A draft is marked
+// as such. No sub, no booking text, no reason.
+func Audit(r store.AuditReport) ([]byte, error) {
+	f := r.Facts
+	p := auditPage{Draft: r.Draft, Title: fmt.Sprintf(AuditTitle, r.Year), Footer: AuditFooter, Mark: AuditDraftMark,
+		Clean: r.Result == store.AuditClean, Sample: []string{}}
+	p.Scope = fmt.Sprintf(AuditScope, germanDay(r.AuditedOn), r.Year, germanDay(dayOf(r.ClosedAt)), r.ChainHead, r.EntryCount, r.CountCount)
+	p.Result = AuditClean
+	if !p.Clean {
+		p.Result = AuditFindings
+		if r.Findings != nil {
+			p.Findings = strings.Split(*r.Findings, "\n")
+		}
+	}
+	switch r.Discharge {
+	case store.DischargeYes:
+		p.Discharge = AuditDischargeY
+	case store.DischargeNo:
+		p.Discharge = AuditDischargeN
+	}
+	yesNo := map[bool]string{true: "ja", false: "nein"}
+	chain := "vollständig"
+	if f.Chain.State != store.ChainComplete {
+		chain = "unterbrochen"
+	}
+	counts := "vollständig"
+	if f.Chain.CountsState != store.ChainComplete {
+		counts = "unterbrochen"
+	}
+	gaps, restored := 0, 0
+	for _, g := range f.Chain.Gaps {
+		gaps++
+		if g.AfterRestore {
+			restored++
+		}
+	}
+	imported := 0
+	for _, i := range f.Imports.Items {
+		imported += i.Count
+	}
+	headMatches := false
+	if f.Closing != nil {
+		headMatches = f.Closing.HeadMatches
+	}
+	p.Counts = []auditCount{
+		{"Buchungskette", chain},
+		{"Kettenkopf heute wie beim Abschluss", yesNo[headMatches]},
+		{"Zählungen unverändert", counts},
+		{"Lücken in den Belegnummern", fmt.Sprintf("%d (davon nach Wiederherstellung: %d)", gaps, restored)},
+		{"Stornos", fmt.Sprint(f.Reversals.Count)},
+		{"Kassendifferenzen", fmt.Sprint(f.Differences.Count)},
+		{"Nachbuchungen", fmt.Sprint(f.Late.Count)},
+		{"Wiederabschlüsse", fmt.Sprint(f.Reopenings.Count)},
+		{"Änderungen an Konten, Teilkassen, Anfangsbeständen und Einstellungen", fmt.Sprint(f.Changes.Count)},
+		{"Importierte Buchungen", fmt.Sprint(imported)},
+	}
+	for _, s := range r.Sample {
+		p.Sample = append(p.Sample, s.DocNo)
+	}
+	for _, a := range r.Auditors {
+		var names []string
+		for _, right := range a.HeldRights {
+			names = append(names, rightNames[right])
+		}
+		rights := AuditRightsNone
+		if len(names) > 0 {
+			rights = strings.Join(names, ", ")
+		}
+		p.Auditors = append(p.Auditors, auditorRow{Name: a.DisplayName, SignedAt: signedAt(a.SignedAt), Rights: AuditRightsLabel + rights + "."})
+	}
+	p.SignLines = make([]struct{}, max(r.AuditorsExpected, len(r.Auditors)))
+	var buf bytes.Buffer
+	if err := auditTemplate.Execute(&buf, p); err != nil {
+		return nil, fmt.Errorf("printout: %w", err)
+	}
+	return buf.Bytes(), nil
+}
+
+// dayOf is the day of an RFC 3339 time in Europe/Berlin as ISO day.
+func dayOf(at string) string {
+	t, err := time.Parse(time.RFC3339Nano, at)
+	if err != nil {
+		return at
+	}
+	return retention.Local(t).Format(time.DateOnly)
+}
+
+var auditTemplate = template.Must(template.New("audit").Parse(`<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<title>{{.Title}}{{if .Draft}} – {{.Mark}}{{end}}</title>
+<style>` + css + `</style>
+</head>
+<body>
+<header>
+{{if .Draft}}<p class="draft">{{.Mark}}</p>
+{{end}}<h1>{{.Title}}</h1>
+</header>
+<main>
+<section>
+<p>{{.Scope}}</p>
+</section>
+<section>
+<h2>Prüfseite</h2>
+<table>
+<tbody>
+{{range .Counts}}<tr><th scope="row">{{.Label}}</th><td class="num">{{.Value}}</td></tr>
+{{end}}</tbody>
+</table>
+</section>
+<section>
+<h2>Stichprobe</h2>
+<p>{{range $i, $d := .Sample}}{{if $i}}, {{end}}{{$d}}{{else}}keine Buchungen{{end}}</p>
+</section>
+<section>
+<h2>Ergebnis</h2>
+<p>{{.Result}}</p>
+{{range .Findings}}<p>{{.}}</p>
+{{end}}{{if .Discharge}}<p>{{.Discharge}}</p>
+{{end}}</section>
+<section>
+<h2>Unterschriften</h2>
+{{range .Auditors}}<p>{{.Name}}, bestätigt im eigenen Konto am {{.SignedAt}}. {{.Rights}}</p>
+{{else}}<p>Noch keine Unterschrift.</p>
+{{end}}{{range .SignLines}}<div class="sign"><p>Ort, Datum</p><p>Unterschrift</p></div>
+{{end}}</section>
+<section class="notes">
+<p>{{.Footer}}</p>
+</section>
+</main>
+</body>
+</html>
+`))

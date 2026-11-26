@@ -121,7 +121,7 @@ func TestMigrateToClosing(t *testing.T) {
 
 	s := open(t, path, Options{Now: func() time.Time { return today }})
 	f := fixture{s: s}
-	if n := f.count(t, `SELECT max(version) FROM schema_migrations`); n != latestVersion(t) || n != 8 {
+	if n := f.count(t, `SELECT max(version) FROM schema_migrations`); n != latestVersion(t) || n < 8 {
 		t.Fatalf("version %d", n)
 	}
 	hash := strings.Repeat("a", 64)

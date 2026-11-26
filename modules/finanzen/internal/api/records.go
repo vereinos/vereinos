@@ -33,6 +33,14 @@ const recordCashCounts = "cash_counts"
 // in retained.
 const recordYearClosings = "year_closings"
 
+// recordAudits and recordAuditSignatures are the records of the audit
+// note (Prüfvermerk) and its signatures; /vos/erase names both in
+// retained when the subject signed.
+const (
+	recordAudits          = "audits"
+	recordAuditSignatures = "audit_signatures"
+)
+
 // i18n is a text in German and English.
 type i18n struct {
 	De string `json:"de"`
@@ -118,6 +126,14 @@ var (
 		De: "Konten mit dem Recht finanzen.abschliessen (Kassenwart)",
 		En: "Accounts with the right finanzen.abschliessen (treasurer)",
 	}
+	auditors = i18n{
+		De: "Konten mit dem Recht finanzen.pruefen (Kassenprüfung)",
+		En: "Accounts with the right finanzen.pruefen (auditors)",
+	}
+	auditorsOnly = i18n{
+		De: "Konten mit dem Recht finanzen.pruefen (Kassenprüfung); Auskunft über /vos/export",
+		En: "Accounts with the right finanzen.pruefen (auditors); access requests through /vos/export",
+	}
 	bookers = i18n{
 		De: "Konten mit dem Recht finanzen.buchen (Kassenwart)",
 		En: "Accounts with the right finanzen.buchen (treasurer)",
@@ -195,8 +211,8 @@ var processing = []record{
 		ID: recordAuditLog, Storage: "audit_log", Subjects: bookkeepers, LegalBasis: legitimateInterest, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
 		Purpose: i18n{
-			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien, Kostenstellen und Teilkassen geändert, wer gebucht, storniert oder eine Kasse gezählt und wer eine Wiederherstellung bestätigt hat; dazu Fristlauf und Monatsanker (Kassenprüfung, Teil der Verfahrensdokumentation)",
-			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories, cost centres and sub cash boxes, who booked or reversed entries or counted a cash box and who confirmed a restore, and when; also the purge run and the monthly anchor (audit of the books, part of the process documentation)",
+			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien, Kostenstellen und Teilkassen geändert, wer gebucht, storniert oder eine Kasse gezählt wer eine Wiederherstellung bestätigt und wer einen Entwurf des Prüfvermerks angelegt, verworfen oder unterschrieben hat; dazu Fristlauf und Monatsanker (Kassenprüfung, Teil der Verfahrensdokumentation)",
+			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories, cost centres and sub cash boxes, who booked or reversed entries or counted a cash box who confirmed a restore and who opened, discarded or signed a draft of the audit note, and when; also the purge run and the monthly anchor (audit of the books, part of the process documentation)",
 		},
 		Categories: i18n{
 			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Objekts, Art der Änderung; keine Texte, Beträge oder Namen",
@@ -294,15 +310,43 @@ var processing = []record{
 		Retention: recordPeriod,
 	},
 	{
-		ID: "audits", Storage: "audits", Subjects: i18n{De: "Kassenprüferinnen und Kassenprüfer", En: "Auditors of the books"},
-		LegalBasis: legitimateInterest, Recipients: readersAndOffice,
+		ID: recordAudits, Storage: "audits", Subjects: auditors, LegalBasis: legitimateInterest, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
-		Purpose: announced(i18n{
-			De: "Prüfvermerk als Nachweis gegenüber der Mitgliederversammlung",
-			En: "Audit note as proof to the general meeting",
-		}),
-		Categories: i18n{De: "Namen der Prüfer, Unterschriften (sub, Zeitpunkt), Ergebnis", En: "Names of the auditors, signatures (sub, time), result"},
-		Retention:  recordPeriod,
+		Purpose: i18n{
+			De: "Prüfvermerk: Nachweis der Kassenprüfung gegenüber der Mitgliederversammlung, mit Abschluss, Kettenkopf, Ergebnis, Feststellungen und Empfehlung zur Entlastung",
+			En: "Audit note: proof of the audit of the books to the general meeting, with closing, chain head, result, findings and recommendation on discharge",
+		},
+		Categories: i18n{
+			De: "Namen der Prüfer, wie sie sie beim Unterschreiben eingegeben haben, Zeitpunkte, besessene Rechte im Modul; Feststellungen (Freitext, kann Namen enthalten); keine Kennung eines Kontos",
+			En: "Names of the auditors as they typed them when signing, times, rights held in the module; findings (free text, may contain names); no identifier of an account",
+		},
+		Retention: recordPeriod,
+	},
+	{
+		ID: recordAuditSignatures, Storage: "audit_signatures", Subjects: auditors, LegalBasis: legitimateInterest, Recipients: auditorsOnly,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
+		Purpose: i18n{
+			De: "Prüfvermerk: Unterschrift jedes Prüfers am Entwurf, damit jeder selbst unterschreibt und niemand zweimal",
+			En: "Audit note: the signature of every auditor on the draft, so that each signs in person and nobody twice",
+		},
+		Categories: i18n{
+			De: "Pseudonyme Kennung des Kontos (sub), eingegebener Name, Zeitpunkt, besessene Rechte im Modul; löscht der Kern das Konto, bleiben sub und Name als Teil des Nachweises",
+			En: "Pseudonymous identifier of the account (sub), typed name, time, rights held in the module; if the core erases the account, sub and name stay as part of the proof",
+		},
+		Retention: recordPeriod,
+	},
+	{
+		ID: "audit_drafts", Storage: "audit_drafts", Subjects: auditors, LegalBasis: legitimateInterest, Recipients: auditorsOnly,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
+		Purpose: i18n{
+			De: "Entwurf des Prüfvermerks: Stand der Prüfseite, Stichprobe und Ergebnis, bis alle Prüfer unterschrieben haben",
+			En: "Draft of the audit note: state of the audit page, sample and result, until every auditor has signed",
+		},
+		Categories: i18n{
+			De: "Pseudonyme Kennung des anlegenden Kontos (sub), Zeitpunkt; Feststellungen (Freitext, kann Namen enthalten); Stand der Prüfseite mit Begründungen von Stornos und Kassendifferenzen",
+			En: "Pseudonymous identifier of the creating account (sub), time; findings (free text, may contain names); state of the audit page with the reasons of reversals and cash differences",
+		},
+		Retention: erased(recordPeriod),
 	},
 	{
 		ID: "ledger_inbox", Storage: "ledger_inbox", Subjects: people, LegalBasis: legalObligation, Recipients: readers,

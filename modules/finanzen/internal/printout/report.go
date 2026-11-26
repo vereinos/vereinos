@@ -1,10 +1,13 @@
 // Package printout renders the cash report (Kassenbericht) of a fiscal
-// year as a page to print, always in German and always marked as draft,
+// year as a page to print, always in German and marked as draft until
+// the year has its audit note (then it carries a note on it instead),
 // the overview of the year as a page to print, marked as working state,
-// and as CSV, and the report of a cash count (DayReport). Every page
-// shares one inline style allowed by its hash, no script and no form;
-// every value is escaped by html/template. None holds persons; only the
-// report of a count lists the expenses of its day.
+// and as CSV, the report of a cash count (DayReport) and the report of
+// the audit (Audit). Every page shares one inline style allowed by its
+// hash, no script and no form; every value is escaped by html/template.
+// Only the report of the audit names persons (the auditors, as they
+// typed their names); only the report of a count lists the expenses of
+// its day.
 package printout
 
 import (
@@ -98,6 +101,9 @@ type reportPage struct {
 	Count           int
 	Head            string
 	Notes           []string
+	// Audited is the note on the audit (ReportAuditNote); "" keeps the
+	// report a draft (R13-h).
+	Audited string
 }
 
 // Report renders the cash report of o: balances per account, income and
@@ -112,6 +118,9 @@ func Report(o store.Overview) ([]byte, error) {
 	p := reportPage{Year: o.Year, PriorYear: o.Year - 1, HasPrior: o.Prior != nil, AsOf: asOf.Format("02.01.2006"),
 		Transfers: Money(o.TransfersCents), Chain: chainState(o.Chain), Count: o.Chain.Count, Head: o.Chain.Head,
 		Notes: []string{NoTaxAdvice, VATNote(o.Year), Depreciation}}
+	if o.Audit != nil {
+		p.Audited = ReportAuditNote(*o.Audit)
+	}
 	for _, a := range o.Accounts {
 		p.Accounts = append(p.Accounts, accountRow{Code: a.Code, Name: a.Name, Kind: kindNames[a.Kind], Opening: Money(a.OpeningCents),
 			OpeningMissing: a.OpeningMissing, In: Money(a.InCents), Out: Money(a.OutCents), Closing: Money(a.ClosingCents)})
@@ -224,15 +233,16 @@ var reportTemplate = template.Must(template.New("report").Parse(`<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
-<title>Kassenbericht {{.Year}} – Entwurf</title>
+<title>Kassenbericht {{.Year}}{{if not .Audited}} – Entwurf{{end}}</title>
 <style>` + css + `</style>
 </head>
 <body>
 <header>
-<p class="draft">Entwurf</p>
-<h1>Kassenbericht {{.Year}}</h1>
-<p>Stand: {{.AsOf}} · Einnahmen-Überschuss-Rechnung nach dem Zuflussprinzip, ohne Prüfvermerk</p>
-</header>
+{{if not .Audited}}<p class="draft">Entwurf</p>
+{{end}}<h1>Kassenbericht {{.Year}}</h1>
+<p>Stand: {{.AsOf}} · Einnahmen-Überschuss-Rechnung nach dem Zuflussprinzip{{if not .Audited}}, ohne Prüfvermerk{{end}}</p>
+{{if .Audited}}<p>{{.Audited}}</p>
+{{end}}</header>
 <main>
 <section>
 <h2>Bestände der Konten</h2>
