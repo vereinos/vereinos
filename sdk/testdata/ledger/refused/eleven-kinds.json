@@ -1,0 +1,29 @@
+{
+  "id": "beitraege",
+  "version": "2026.12.0",
+  "name": { "de": "Beiträge", "en": "Fees" },
+  "image": "codeberg.org/oerm/vereinos-beitraege",
+  "ingress": { "port": 8080, "path": "/" },
+  "permissions": [],
+  "provides": {
+    "rights": ["beitraege.lesen"],
+    "ledger": {
+      "kinds": [
+        { "kind": "fees.k0", "name": { "de": "Art 0", "en": "Kind 0" }, "personal": false },
+        { "kind": "fees.k1", "name": { "de": "Art 1", "en": "Kind 1" }, "personal": false },
+        { "kind": "fees.k2", "name": { "de": "Art 2", "en": "Kind 2" }, "personal": false },
+        { "kind": "fees.k3", "name": { "de": "Art 3", "en": "Kind 3" }, "personal": false },
+        { "kind": "fees.k4", "name": { "de": "Art 4", "en": "Kind 4" }, "personal": false },
+        { "kind": "fees.k5", "name": { "de": "Art 5", "en": "Kind 5" }, "personal": false },
+        { "kind": "fees.k6", "name": { "de": "Art 6", "en": "Kind 6" }, "personal": false },
+        { "kind": "fees.k7", "name": { "de": "Art 7", "en": "Kind 7" }, "personal": false },
+        { "kind": "fees.k8", "name": { "de": "Art 8", "en": "Kind 8" }, "personal": false },
+        { "kind": "fees.k9", "name": { "de": "Art 9", "en": "Kind 9" }, "personal": false },
+        { "kind": "fees.k10", "name": { "de": "Art 10", "en": "Kind 10" }, "personal": false }
+      ]
+    }
+  },
+  "database": "sqlite",
+  "resources": { "memory_mb": 64, "cpu": 0.5 },
+  "egress": false
+}

@@ -1,6 +1,7 @@
 // Package conformtest puts a module through every check of the contract
 // of its endpoints /vos/export, /vos/erase and /vos/records in a Go test
-// (sdk/pflicht-endpunkte.md). It is apart from vosconform, so the core,
+// (sdk/pflicht-endpunkte.md), and of the optional ones in ClubExport,
+// MCPTool, Setup and Ledger. It is apart from vosconform, so the core,
 // which validates answers with vosconform, does not link package testing.
 package conformtest
 

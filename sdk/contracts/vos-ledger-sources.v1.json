@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-ledger-sources.v1.json",
+  "title": "VereinOS sources of booking suggestions (vos-ledger-sources.v1)",
+  "description": "Answer 200 of GET <VOS_CORE_URL>/api/v1/module/ledger to a module with core.ledger.read (sdk/kern-erreichen.md, \"Buchungsvorschläge\"): every installed module with provides.ledger in its stored manifest, sorted by module. reachable is false while the module is not active or the core counts it as disturbed. The core calls no module for it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["sources"],
+  "properties": {
+    "sources": { "type": "array", "items": { "$ref": "#/$defs/source" } }
+  },
+  "$defs": {
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["module", "name", "reachable", "kinds"],
+      "properties": {
+        "module": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+        "name": { "$ref": "#/$defs/name" },
+        "reachable": { "type": "boolean" },
+        "kinds": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "name", "personal"],
+            "properties": {
+              "kind": { "type": "string", "maxLength": 64, "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)*$" },
+              "name": { "$ref": "#/$defs/name" },
+              "personal": { "type": "boolean", "description": "Entries of the kind are single items of a person (pseudonymous personal data)." }
+            }
+          }
+        }
+      }
+    },
+    "name": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["de", "en"],
+      "properties": {
+        "de": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "en": { "type": "string", "minLength": 1, "maxLength": 64 }
+      }
+    }
+  }
+}
