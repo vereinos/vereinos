@@ -225,9 +225,10 @@ describe('sources', () => {
     for (const section of ['kassenbuch', 'buchen', 'bereich', 'storno', 'entwuerfe', 'wiederherstellung', 'einrichten']) {
       expect(all).toContain(`/hilfe/finanzen#${section}`);
     }
-    for (const section of ['geschaeftsjahr', 'einstellungen', 'konten', 'anfangsbestand', 'kategorien', 'kostenstellen', 'assistent']) {
+    for (const section of ['geschaeftsjahr', 'einstellungen', 'konten', 'anfangsbestand', 'kategorien', 'kostenstellen', 'assistent', 'teilkassen']) {
       expect(all).toContain(`/hilfe/finanzen-einrichten#${section}`);
     }
     for (const section of ['zaehlen', 'tageslosung', 'differenz', 'bericht']) expect(all).toContain(`/hilfe/finanzen-zaehlen#${section}`);
+    for (const section of ['kassenbuch', 'was-fehlt', 'zuordnung']) expect(all).toContain(`/hilfe/finanzen-teilkasse#${section}`);
   });
 });

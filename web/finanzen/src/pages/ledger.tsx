@@ -56,8 +56,9 @@ export function LedgerPage() {
   const active = (accounts.data?.accounts ?? []).filter((a) => a.active);
   const account = active.find((a) => a.id === params.get('account')) ?? active[0] ?? null;
   const entries = useEntries(account?.id ?? null, year);
-  // Only for the closing balance: while it loads or fails, the line is missing, nothing else.
-  const overview = useOverview(account ? year : null);
+  // Only for the closing balance: while it loads or fails, the line is
+  // missing, nothing else. Closed to a sub cash box: never asked then.
+  const overview = useOverview(account && may.read ? year : null);
   const categories = useCategories();
   const costCenters = useCostCenters();
   const drafts = useDrafts(may.book);
@@ -82,7 +83,8 @@ export function LedgerPage() {
   const header = (
     <PageHeader
       title={t('ledger.title')}
-      help="/hilfe/finanzen#kassenbuch"
+      subtitle={may.subCash ? t('subCash.ledgerNote') : undefined}
+      help={may.subCash ? '/hilfe/finanzen-teilkasse#kassenbuch' : '/hilfe/finanzen#kassenbuch'}
       actions={
         may.book &&
         account && (

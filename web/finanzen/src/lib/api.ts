@@ -21,10 +21,12 @@ import type {
   NextNumber,
   Overview,
   Restore,
+  Role,
   Settings,
   SettingsInput,
   SetupInfo,
   SetupState,
+  SubCash,
   Template,
   Year,
 } from '@/types';
@@ -167,6 +169,12 @@ export const api = {
   counts: async (aid: string, year: number) => (await request<{ counts: Count[] | null }>('GET', `/api/accounts/${id(aid)}/counts?year=${year}`)).counts ?? [],
   /** The daily report (open till) or the count record (ledger) to print, HTML. */
   countReport: (aid: string, cid: string) => getBlob(`/api/accounts/${id(aid)}/counts/${id(cid)}/report`, 'text/html'),
+  /** The roles of the core, only ID and name; 503 core_unavailable without the core. */
+  roles: async () => (await request<{ roles: Role[] }>('GET', '/api/roles')).roles,
+  /** The accounts kept as sub cash boxes, each with its roles. */
+  subCash: async () => (await request<{ assignments: SubCash[] | null }>('GET', '/api/sub-cash')).assignments ?? [],
+  /** Replaces the roles of an account; an empty list ends the sub cash box. */
+  setSubCash: (aid: string, roleIds: string[]) => request<SubCash>('PUT', `/api/accounts/${id(aid)}/sub-cash`, { role_ids: roleIds }),
   /** The departments of the core, only ID and name; 503 core_unavailable without the core. */
   departments: async () => (await request<{ departments: Department[] }>('GET', '/api/departments')).departments,
 };

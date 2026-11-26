@@ -187,6 +187,11 @@ func (tc *TestCore) token(w http.ResponseWriter, r *http.Request) {
 		rights = tc.guestRights
 	case g.person == ida:
 		rights = []string{}
+	case g.person == kai:
+		rights = tc.partial
+	}
+	if rights == nil {
+		rights = []string{}
 	}
 	claims := map[string]any{
 		"iss": PublicURL, "sub": g.person.Sub, "aud": tc.moduleID,

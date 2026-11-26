@@ -64,6 +64,10 @@ var (
 	// but without a right of the module: her own data of a module, as
 	// "Meine Spenden" of modules/spenden.
 	ida = Person{Sub: "sub-ida-M4k", Name: "Ida Apfel"}
+	// Kai keeps the cash box of a department: the only holder of the role
+	// "abteilungskasse", with the rights of -partial-rights (the sub cash
+	// box of modules/finanzen). No member of the directory.
+	kai = Person{Sub: "sub-kai-T7p", Name: "Kai Kassierer"}
 )
 
 // Helper is a pair of the helper directory (vos-helpers.v1).
@@ -91,8 +95,10 @@ type Role struct {
 }
 
 // roles is the role directory, sorted by id like the one of the core,
-// holders sorted by sub: Anna holds "trainer", not "kasse".
+// holders sorted by sub: Anna holds "trainer", not "kasse"; Kai only
+// "abteilungskasse".
 var roles = []Role{
+	{ID: "abteilungskasse", Name: "Abteilungskasse", Members: []string{kai.Sub}},
 	{ID: "kasse", Name: "Kasse", Members: []string{clara.Sub}},
 	{ID: "trainer", Name: "Trainer", Members: []string{anna.Sub, bernd.Sub}},
 }
@@ -110,6 +116,9 @@ type Config struct {
 	// Empty only for a module without provides.rights (the chat: every
 	// account may use it).
 	Rights []string
+	// PartialRights are those of Kai (PersonCookie "kai"); each must be in
+	// provides.rights. Empty: Kai holds no right.
+	PartialRights []string
 	// Upstream is where the module listens; empty: 127.0.0.1:<ingress.port>.
 	Upstream string
 	// SelftestUpstream serves the self-test page (serveSelftest); empty
@@ -129,6 +138,7 @@ type TestCore struct {
 	upstream  string
 	secret    string
 	rights    []string
+	partial   []string
 	topbarJS  string
 	navJS     string
 	log       *slog.Logger
@@ -175,7 +185,7 @@ func New(cfg Config) (*TestCore, error) {
 	if len(cfg.Rights) == 0 && len(m.Provides.Rights) > 0 {
 		return nil, fmt.Errorf("the test person needs at least one right of %s (-rights)", m.ID)
 	}
-	for _, r := range cfg.Rights {
+	for _, r := range slices.Concat(cfg.Rights, cfg.PartialRights) {
 		if !slices.Contains(m.Provides.Rights, r) {
 			return nil, fmt.Errorf("right %q is not in provides.rights of %s", r, m.ID)
 		}
@@ -195,6 +205,7 @@ func New(cfg Config) (*TestCore, error) {
 		upstream:  cfg.Upstream,
 		secret:    cfg.Secret,
 		rights:    slices.Clone(cfg.Rights),
+		partial:   slices.Clone(cfg.PartialRights),
 		topbarJS:  cfg.TopbarJS,
 		navJS:     cfg.NavJS,
 		log:       cfg.Logger,
@@ -265,7 +276,7 @@ func New(cfg Config) (*TestCore, error) {
 		Modules:    bar,
 		Identifier: person{},
 		Accounts:   person{},
-		Rights:     personRights(tc.rights),
+		Rights:     personRights{rights: tc.rights, partial: tc.partial},
 		Logger:     tc.log,
 	})
 	if err != nil {
@@ -351,7 +362,7 @@ func (person) Identify(r *http.Request) (access.Principal, error) {
 
 func (person) Account(ctx context.Context, id string) (topbar.Account, error) {
 	var name string
-	for _, p := range []Person{anna, tom, gina, ida} {
+	for _, p := range []Person{anna, tom, gina, ida, kai} {
 		if p.Sub == id {
 			name = p.Name
 		}
@@ -365,8 +376,8 @@ func (person) Account(ctx context.Context, id string) (topbar.Account, error) {
 
 // PersonCookie names the test person for one browser context: "tom" or
 // "gina" sign in that guest (vos_guest, the guest rights of the module),
-// "ida" the member Ida without any right, any other value or none Anna,
-// as before. Like LanguageCookie only the
+// "ida" the member Ida without any right, "kai" Kai with the rights of
+// -partial-rights, any other value or none Anna, as before. Like LanguageCookie only the
 // test core knows it, never vos-core; the guests are made up.
 const PersonCookie = "vos_testcore_person"
 
@@ -379,8 +390,11 @@ func cookiePerson(r *http.Request) (Person, bool) {
 	if err != nil {
 		return anna, false
 	}
-	if c.Value == "ida" {
+	switch c.Value {
+	case "ida":
 		return ida, false
+	case "kai":
+		return kai, false
 	}
 	p, ok := guestCookies[c.Value]
 	if !ok {
@@ -418,13 +432,20 @@ func withLanguage(next http.Handler) http.Handler {
 	})
 }
 
-// personRights are the rights of the test person (-rights). Clara, the
-// host of Gina, holds them too, so that each guest has a host who holds
-// the module and sees it in the bar (access.GuestRights).
-type personRights []string
+// personRights are the rights of the test person (-rights) and of Kai
+// (-partial-rights). Clara, the host of Gina, holds those of Anna too, so
+// that each guest has a host who holds the module and sees it in the bar
+// (access.GuestRights).
+type personRights struct{ rights, partial []string }
 
 func (p personRights) HasRight(_ context.Context, id string, right access.Right) (bool, error) {
-	return (id == anna.Sub || id == clara.Sub) && slices.Contains(p, string(right)), nil
+	switch id {
+	case anna.Sub, clara.Sub:
+		return slices.Contains(p.rights, string(right)), nil
+	case kai.Sub:
+		return slices.Contains(p.partial, string(right)), nil
+	}
+	return false, nil
 }
 
 func (personRights) Guest(_ context.Context, id string) (bool, error) {

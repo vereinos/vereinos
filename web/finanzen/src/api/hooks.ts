@@ -16,6 +16,9 @@ export const keys = {
   categories: ['categories'] as const,
   costCenters: ['cost-centers'] as const,
   departments: ['departments'] as const,
+  // Names of the roles of the core: no holders (gcTime 0, never kept).
+  roles: ['roles'] as const,
+  subCash: ['sub-cash'] as const,
   entries: ['entries'] as const,
   // Sums of the year: no booking texts, no persons.
   overview: ['overview'] as const,
@@ -59,8 +62,9 @@ export function useMe() {
   });
 }
 
-export function useSettings() {
-  return useQuery({ queryKey: keys.settings, queryFn: api.settings });
+/** The settings, only with finanzen.lesen (enabled): a sub cash box alone may not read them. */
+export function useSettings(enabled = true) {
+  return useQuery({ queryKey: keys.settings, queryFn: api.settings, enabled });
 }
 
 /** The state of the setup wizard; only the page /setup asks, with finanzen.einrichten. */
@@ -95,6 +99,20 @@ export function useCostCenters() {
  */
 export function useDepartments(enabled: boolean) {
   return useQuery({ queryKey: keys.departments, queryFn: api.departments, enabled, retry: false, gcTime: 0 });
+}
+
+/**
+ * The roles of the core for the sub cash boxes, only with
+ * finanzen.einrichten (enabled). Not retried: without the core the
+ * dialog says so at once.
+ */
+export function useRoles(enabled: boolean) {
+  return useQuery({ queryKey: keys.roles, queryFn: api.roles, enabled, retry: false, gcTime: 0 });
+}
+
+/** Which roles keep which account as a sub cash box, only with finanzen.einrichten (enabled). */
+export function useSubCash(enabled: boolean) {
+  return useQuery({ queryKey: keys.subCash, queryFn: api.subCash, enabled });
 }
 
 /** The cash book of an account and year, page by page ("Weitere laden" sends the last number as after). */
