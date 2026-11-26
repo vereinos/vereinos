@@ -2,7 +2,7 @@ import { Download, FileText, Printer } from 'lucide-react';
 import { type ReactNode, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
-import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
+import { Alert, AlertDescription, AlertTitle } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { Select } from '@vereinos/ui/components/select';
 import { openPrintout, PopupBlockedError } from '@vereinos/ui/lib/printout';
@@ -123,6 +123,7 @@ export function OverviewPage() {
     );
   }
   const offline = !online;
+  const broken = overview.data?.chain.broken_at != null;
   return (
     <>
       {header}
@@ -148,20 +149,13 @@ export function OverviewPage() {
           ))}
         </Select>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="outline" disabled={busy || offline} onClick={() => void print(api.report)}>
-          <FileText aria-hidden="true" />
-          {t('overview.report')}
-        </Button>
-        <Button variant="outline" disabled={busy || offline} onClick={() => void print(api.overviewPage)}>
-          <Printer aria-hidden="true" />
-          {t('overview.print')}
-        </Button>
-        <Button variant="outline" disabled={busy || offline} onClick={() => void csv()}>
-          <Download aria-hidden="true" />
-          {t('overview.csv')}
-        </Button>
-        <HelpLink href={`${HELP}#bericht`} label={t('overview.reportHelp')} />
+      <div className="flex flex-col gap-3">
+        <Action icon={<FileText aria-hidden="true" />} label={t('overview.report')} hint={t('overview.reportHint')} id="overview-report-hint" disabled={busy || offline} onClick={() => void print(api.report)}>
+          {broken && <p className="text-body-medium text-error">{t('overview.reportBroken')}</p>}
+        </Action>
+        <Action icon={<Printer aria-hidden="true" />} label={t('overview.print')} hint={t('overview.printHint')} id="overview-print-hint" disabled={busy || offline} onClick={() => void print(api.overviewPage)} />
+        <Action icon={<Download aria-hidden="true" />} label={t('overview.csv')} hint={t('overview.csvHint')} id="overview-csv-hint" disabled={busy || offline} onClick={() => void csv()} />
+        <HelpLink href={`${HELP}#bericht`} label={t('overview.reportHelp')} className="-ms-3 self-start" />
       </div>
       <Message text={message} />
       {failure instanceof PopupBlockedError ? (
@@ -199,11 +193,15 @@ function OverviewBody({ o }: { o: Overview }) {
         </p>
         {o.chain.broken_at !== null ? (
           <Alert role="alert" variant="destructive">
-            <AlertDescription>{t('overview.chainBroken', { n: o.chain.broken_at })}</AlertDescription>
+            <div className="flex flex-col gap-1">
+              <AlertTitle>{t('overview.chainBroken', { n: o.chain.broken_at })}</AlertTitle>
+              <AlertDescription>{t('overview.chainBrokenAction')}</AlertDescription>
+            </div>
           </Alert>
         ) : (
           <p className="text-body-medium text-on-surface-variant">{t('overview.chainIntact', { count: o.chain.count })}</p>
         )}
+        <HelpLink href={`${HELP}#uebersicht`} label={t('overview.chainHelp')} className="-ms-3 self-start" />
       </section>
 
       <Section id="overview-lights" title={t('overview.lights.title')} help={`${HELP}#ampeln`}>
@@ -296,6 +294,38 @@ function OverviewBody({ o }: { o: Overview }) {
   );
 }
 
+/** A button with one line in plain words below it what it gives. */
+function Action({
+  icon,
+  label,
+  hint,
+  id,
+  disabled,
+  onClick,
+  children,
+}: {
+  icon: ReactNode;
+  label: string;
+  hint: string;
+  id: string;
+  disabled: boolean;
+  onClick: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <Button variant="outline" className="self-start" disabled={disabled} onClick={onClick} aria-describedby={id}>
+        {icon}
+        {label}
+      </Button>
+      <div id={id} className="flex flex-col gap-1">
+        <p className="text-body-medium text-on-surface-variant">{hint}</p>
+        {children}
+      </div>
+    </div>
+  );
+}
+
 function Section({ id, title, help, children }: { id: string; title: string; help?: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3">
@@ -310,12 +340,12 @@ function Section({ id, title, help, children }: { id: string; title: string; hel
   );
 }
 
-/** A label and its value, the value at the end (right in German and English). */
-function Row({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+/** A label and its value, the value at the end (right in German and English); amounts never break, text values (wrap) may. */
+function Row({ label, value, strong, wrap }: { label: string; value: string; strong?: boolean; wrap?: boolean }) {
   return (
     <div className={cn('flex flex-wrap justify-between gap-x-3', strong && 'text-title-small')}>
       <dt className={strong ? undefined : 'text-on-surface-variant'}>{label}</dt>
-      <dd className="ms-auto text-end tabular-nums">{value}</dd>
+      <dd className={cn('ms-auto text-end tabular-nums', !wrap && 'whitespace-nowrap')}>{value}</dd>
     </div>
   );
 }
@@ -363,10 +393,10 @@ function LightCard({ light: l, year }: { light: Light; year: number }) {
         </span>
       </div>
       <dl className="text-body-medium flex flex-col gap-1">
-        <Row label={t('overview.lights.basis')} value={formatCents(l.basis_cents, lang)} />
+        <Row label={t(`overview.lights.basisOf.${l.key}`)} value={formatCents(l.basis_cents, lang)} />
         {limited && <Row label={t('overview.lights.limit')} value={formatCents(l.limit_cents!, lang)} />}
         {share !== null && <Row label={t('overview.lights.share')} value={t('overview.lights.shareValue', { share: new Intl.NumberFormat(lang).format(share) })} />}
-        <Row label={t('overview.lights.law')} value={l.law} />
+        <Row label={t('overview.lights.law')} value={l.law} wrap />
         {l.limits_year !== null && <Row label={t('overview.lights.limitsYear')} value={String(l.limits_year)} />}
       </dl>
       {lightNotes(l, year, t).map((note) => (

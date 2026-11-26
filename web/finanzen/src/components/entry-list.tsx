@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
@@ -18,7 +19,8 @@ export function reversible(e: Entry): boolean {
  * Each entry with its number, day, kind, amount, text, lines (area,
  * category, cost centre), the marks late, reversed or reversal of, and
  * its source; with balances (one per entry) the balance after it,
- * described by the note balanceNoteId names. With onReverse every
+ * described by the note balanceNoteId names and with balanceHelp (a
+ * small help link) at its heading and at each card. With onReverse every
  * reversible entry has "Stornieren" (off while lockId names the note that
  * says why).
  */
@@ -28,12 +30,14 @@ export function EntryList({
   costCenters,
   balances,
   balanceNoteId,
+  balanceHelp,
   onReverse,
   lockId,
 }: {
   entries: readonly Entry[];
   balances?: readonly number[];
   balanceNoteId?: string;
+  balanceHelp?: ReactNode;
   categories: ReadonlyMap<string, Category>;
   costCenters: ReadonlyMap<string, CostCenter>;
   onReverse?: (e: Entry) => void;
@@ -95,7 +99,14 @@ export function EntryList({
               <th scope="col" className="p-2 text-start">{t('ledger.col.day')}</th>
               <th scope="col" className="p-2 text-start">{t('ledger.col.kind')}</th>
               <th scope="col" className="p-2 text-end">{t('ledger.col.amount')}</th>
-              {balances && <th scope="col" className="p-2 text-end">{t('ledger.col.balance')}</th>}
+              {balances && (
+                <th scope="col" className="p-2 text-end">
+                  <span className="inline-flex items-center justify-end gap-1 whitespace-nowrap">
+                    <span>{t('ledger.col.balance')}</span>
+                    {balanceHelp}
+                  </span>
+                </th>
+              )}
               <th scope="col" className="p-2 text-start">{t('ledger.col.text')}</th>
               <th scope="col" className="p-2 text-start">{t('ledger.col.marks')}</th>
               {onReverse && <th scope="col" className="p-2 text-start"><span className="sr-only">{t('ledger.col.actions')}</span></th>}
@@ -139,10 +150,13 @@ export function EntryList({
           <p className="text-body-large break-words">{e.text}</p>
           {lines(e)}
           {balances && (
-            <p className="text-body-medium flex flex-wrap justify-between gap-x-3">
-              <span className="text-on-surface-variant">{t('ledger.col.balance')}</span>
-              <span className="tabular-nums">{balance(i)}</span>
-            </p>
+            <div className="text-body-medium flex flex-wrap items-center justify-between gap-x-3">
+              <span className="text-on-surface-variant inline-flex items-center">
+                <span>{t('ledger.col.balance')}</span>
+                {balanceHelp}
+              </span>
+              <span className="tabular-nums whitespace-nowrap">{balance(i)}</span>
+            </div>
           )}
           {marks(e)}
           {reverse(e)}

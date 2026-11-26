@@ -155,13 +155,13 @@ describe('cash book', () => {
 /** The values of "Bestand danach" in order: the column of the table, or the line of each card. */
 function balancesShown(root: HTMLElement, wide: boolean): string[] {
   if (wide) {
-    const col = [...root.querySelectorAll('thead th')].findIndex((th) => th.textContent === 'Bestand danach');
+    const col = [...root.querySelectorAll('thead th')].findIndex((th) => th.textContent?.startsWith('Bestand danach'));
     return [...root.querySelectorAll('tbody tr')].map((tr) => plain(tr.children[col]!.textContent ?? ''));
   }
   return [...root.querySelectorAll('ul > li')]
-    .map((li) => [...li.querySelectorAll('p')].find((p) => p.firstChild?.textContent === 'Bestand danach'))
-    .filter((p) => p !== undefined)
-    .map((p) => plain(p.lastChild!.textContent ?? ''));
+    .map((li) => [...li.querySelectorAll('div')].find((d) => d.firstElementChild?.textContent?.startsWith('Bestand danach')))
+    .filter((d) => d !== undefined)
+    .map((d) => plain(d.lastElementChild!.textContent ?? ''));
 }
 
 describe('balance in the cash book', () => {
@@ -188,7 +188,14 @@ describe('balance in the cash book', () => {
         await until(() => app.text().includes('Beitrag'));
         expect(balancesShown(app.container, wide)).toEqual(tc.want.slice(0, 4));
         const note = app.container.querySelector('#balance-note');
-        expect(note?.textContent).toContain('in der Reihenfolge der Belegnummern, nicht nach Buchungstag');
+        expect(note?.textContent).toContain('in der Reihenfolge der Belegnummern');
+        // The help sits at the column (table) or at the line of every card, too.
+        const helps = [...app.container.querySelectorAll(wide ? 'thead a' : 'ul > li a')];
+        expect(helps.length).toBe(wide ? 1 : 4);
+        for (const a of helps) {
+          expect(a.getAttribute('href')).toBe('https://verein.example/hilfe/finanzen-auswertung#bestand');
+          expect(a.textContent).toBe('Wie wird der Bestand gerechnet?');
+        }
         expect(note?.textContent?.includes('rechnet ab 0,00 €')).toBe(tc.opening === null);
         expect(app.container.querySelector(wide ? 'table' : 'ul')?.getAttribute('aria-describedby')).toBe('balance-note');
         expect(note?.querySelector('a')?.getAttribute('href')).toBe('https://verein.example/hilfe/finanzen-auswertung#bestand');
@@ -197,7 +204,7 @@ describe('balance in the cash book', () => {
         expect(balancesShown(app.container, wide)).toEqual(tc.want);
         const closing = server.overviewOf(2026).accounts.find((a) => a.id === 'acc-bank')!.closing_cents;
         expect(tc.want.at(-1)).toBe(plain(new Intl.NumberFormat('de', { style: 'currency', currency: 'EUR' }).format(closing / 100)));
-        expect(plain(app.text())).toContain(`Endbestand (Stand 25.11.2026): ${tc.want.at(-1)}`);
+        expect(plain(app.text())).toContain(`Endbestand des Jahres über alle Buchungen (Stand 25.11.2026): ${tc.want.at(-1)}`);
       });
     }
   }

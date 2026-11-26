@@ -4,7 +4,9 @@ Under **Overview** in the menu of the [club treasury](/hilfe/finanzen) you see w
 
 ## Overview {#uebersicht}
 
-At the top you choose the **year**; the current one comes first. Below are the state of the year (open or closed), the date (today) and the **chain of entries**: every entry is chained to the one before. “Chain intact” means that no entry was changed afterwards. If it says “Chain broken from entry …”, something is wrong from that entry on – tell the board and have the treasury audited.
+At the top you choose the **year**; the current one comes first. Below are the state of the year (open or closed), the date (today) and the **chain of entries**: every entry is chained to the one before. “All unchanged (chain intact)” means that no entry was changed afterwards.
+
+If it says in red “Booking chain broken from entry …”, something is wrong from that entry on. Then: **change nothing**, **tell the board** and **have the treasury audited**. You can still open the cash report, but only pass it on after the audit.
 
 The sections:
 
@@ -18,7 +20,7 @@ The treasury counts by the day of payment (cash basis). A reversal takes its ent
 
 ## Lights {#ampeln}
 
-Each light is a card with its state as a word – **Green**, **Yellow**, **Red**, **Grey** or **does not apply** –, plus basis, limit, share (rounded down), legal basis and the year of the limits. The lights cover commercial business operations, sports events, the small business rule (previous and current year) and the timely use of funds.
+Each light is a card with its state as a word – **Green**, **Yellow**, **Red**, **Grey** or **does not apply** –, plus the basis, the limit, the share (rounded down), the legal basis and the year of the limits. The **basis** is the amount compared with the limit; the card names it: the income in commercial operations including VAT, the income from sports events, the taxable turnover of the previous year or of this year, or all income of the year. The lights cover commercial business operations, sports events, the small business rule (previous and current year) and the timely use of funds.
 
 - **Yellow** from 80% of the limit is a choice of the module, not a legal rule: it is meant to warn early.
 - **Red** means the limit is exceeded. What to do then is on the card, mostly: consult a tax adviser.
@@ -29,16 +31,16 @@ The lights are **no tax advice** and replace no tax return. They help to ask in 
 
 ## Cash report and working state {#bericht}
 
-**Cash report (draft)** opens the report for the general meeting in a new window to print or save as PDF: accounts with opening and closing balance, income and expenses by area and category, the previous year and the head of the chain of entries. It is always marked “draft”.
+**Cash report (draft)** opens the report for the general meeting in a new window to print or save as PDF: accounts with opening and closing balance, income and expenses by area and category, the previous year and the head of the chain of entries. It is always marked “draft”, even for a closed year: the treasury cannot yet record the **approval note of the auditors**. So only present the report to the meeting once the auditors have checked the treasury.
 
-**Print working state** opens the overview with the lights as a page to print. **Download CSV** saves the overview as the file `finanzen-<year>.csv` for a spreadsheet.
+**Print working state** opens the overview with the lights as a page to print – for treasurer and board, not for the meeting. **Download CSV** saves the overview as the file `finanzen-<year>.csv` for a spreadsheet.
 
 If the browser blocks the new window, the treasury says so. Then allow pop-ups for this page and try again. Report, page and file hold no booking texts and no names.
 
 ## Balance in the cash book {#bestand}
 
-In the [cash book](/hilfe/finanzen#kassenbuch), below the opening balance, is the **closing balance** of the account as of today. Each entry also shows **Balance after**: the opening balance plus all entries up to this one, in the **order of the receipt numbers**. Income, takings and transfers in add to it, expenses and transfers out take from it.
+In the [cash book](/hilfe/finanzen#kassenbuch), below the opening balance, is the **closing balance** of the account as of today. It holds for the whole year, including entries not loaded yet. Each entry also shows **Balance after**: the opening balance plus all entries up to this one, in the **order of the receipt numbers**. Income, takings and transfers in add to it, expenses and transfers out take from it.
 
-An entry added later carries a higher receipt number than entries of later days. “Balance after” is therefore **no balance of a day**: to count the cash box on a day, the booking day counts. Without an opening balance the sum starts at €0.00; add it under [Set up](/hilfe/finanzen-einrichten#konten).
+An entry added later carries a higher receipt number than entries of later days. So “Balance after” is **not the balance of a single day** and can differ from the cash counted on a day. That is not a mistake: to check the cash box for a day, go by the booking day. Without an opening balance the sum starts at €0.00; add it under [Set up](/hilfe/finanzen-einrichten#konten).
 
 After the last “Load more” the last “Balance after” equals the closing balance.

@@ -121,7 +121,7 @@
     "year": "Year",
     "opening": "Opening balance on 1 Jan {{year}}: {{amount}}",
     "openingUnset": "Opening balance on 1 Jan {{year}}: not set",
-    "closing": "Closing balance (as of {{day}}): {{amount}}",
+    "closing": "Closing balance of the year, all entries (as of {{day}}): {{amount}}",
     "emptyTitle": "The treasury is not set up yet",
     "emptyText": "Before anything can be booked, the treasury needs a fiscal year and at least one active account. You create both under “Set up”: first the year, then the accounts.",
     "emptyHelp": "How is the treasury set up?",
@@ -129,7 +129,7 @@
     "noEntries": "There is no entry on this account in this year yet.",
     "noEntriesBook": "Use “Book” to enter the first one.",
     "more": "Load more",
-    "balanceNote": "“Balance after” is the running balance in the order of the receipt numbers, not by booking day – so it is no balance of a day as the audit counts it.",
+    "balanceNote": "“Balance after”: the balance after this entry, in the order of the receipt numbers. If something was entered later, it can differ from the cash on hand on that day.",
     "balanceNoOpening": "The opening balance is not set: “Balance after” counts from €0.00.",
     "balanceHelp": "How is the balance worked out?",
     "reverse": "Reverse",
@@ -590,9 +590,9 @@
       "OPEN": "open",
       "CLOSED": "closed"
     },
-    "chainIntact_one": "{{count}} entry · chain intact",
-    "chainIntact_other": "{{count}} entries · chain intact",
-    "chainBroken": "Chain broken from entry {{n}}",
+    "chainIntact_one": "{{count}} entry, unchanged (chain intact)",
+    "chainIntact_other": "{{count}} entries, all unchanged (chain intact)",
+    "chainBroken": "Booking chain broken from entry {{n}}",
     "report": "Cash report (draft)",
     "print": "Print working state",
     "csv": "Download CSV",
@@ -608,12 +608,18 @@
     },
     "lights": {
       "title": "Lights for tax limits",
-      "basis": "Basis",
       "limit": "Limit",
       "share": "Share",
       "shareValue": "{{share}}%",
       "law": "Legal basis",
-      "limitsYear": "Limits from"
+      "limitsYear": "Limits of the year",
+      "basisOf": {
+        "wgb": "Income in commercial operations (incl. VAT)",
+        "sport_events": "Income from sports events",
+        "small_business_prior": "Taxable turnover of the previous year",
+        "small_business_current": "Taxable turnover of this year",
+        "timely_use": "All income of the year"
+      }
     },
     "light": {
       "name": {
@@ -666,6 +672,12 @@
       "no_tax_advice": "This overview replaces neither a tax return nor tax advice.",
       "no_depreciation": "Purchases count in full in the year of payment; no depreciation, receivables or liabilities. Depreciation and low-value assets in commercial operations are for the tax adviser.",
       "vat_not_in_module": "The module does not calculate VAT. If the small business rule ends, consult a tax adviser."
-    }
+    },
+    "chainBrokenAction": "Something is wrong from this entry on. Please change nothing, tell the board and have the treasury audited.",
+    "chainHelp": "What is the booking chain?",
+    "reportHint": "For the general meeting. A “draft” because the auditors’ approval note is still missing.",
+    "reportBroken": "The booking chain is broken: only pass the report on after the treasury has been audited.",
+    "printHint": "The overview with the lights, for treasurer and board, not for the meeting.",
+    "csvHint": "The figures of the overview as a table, for example for Excel or LibreOffice Calc."
   }
 }

@@ -23,7 +23,7 @@ export function TemplatePicker({ current, onDone }: { current: string | null; on
   const [error, setError] = useState<string | undefined>();
   const box = useRef<HTMLFormElement>(null);
   const more = useRef<HTMLButtonElement>(null);
-  const apply = useChange((tpl: Template) => api.applyTemplate(tpl), [keys.settings, keys.categories]);
+  const apply = useChange((tpl: Template) => api.applyTemplate(tpl), [keys.settings, keys.categories, keys.overview]);
   const name = (tpl: string) => t(`categories.template.name.${tpl}`, { defaultValue: tpl });
 
   const submit = (e: FormEvent) => {

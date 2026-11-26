@@ -42,7 +42,7 @@ export function SettingsForm({ settings, onDone, wizard }: { settings: Settings;
   const [smallBusiness, setSmallBusiness] = useState(settings.small_business);
   const [role, setRole] = useState(settings.notify_role === DEFAULT_ROLE ? '' : settings.notify_role);
   const [roleError, setRoleError] = useState<string | undefined>();
-  const save = useChange((body: SettingsInput) => api.putSettings(body), [keys.settings]);
+  const save = useChange((body: SettingsInput) => api.putSettings(body), [keys.settings, keys.overview]);
   const roleUnknown = save.error instanceof ApiError && save.error.code === 'unknown_role';
   const onBusy = wizard?.onBusy;
   useEffect(() => onBusy?.(save.isPending), [onBusy, save.isPending]);

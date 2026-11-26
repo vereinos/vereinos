@@ -445,7 +445,7 @@ func TestWording(t *testing.T) {
 		{"de/finanzen.md", []string{"Oberfläche dafür folgt", "F2a-ii"}, []string{"{#einrichten}", "Kasse einrichten"}},
 		{"en/finanzen.md", []string{"will follow", "F2a-ii"}, []string{"{#einrichten}", "Set up the treasury"}},
 		{"de/finanzen-auswertung.md", []string{"folgt", "F2b"}, []string{"**keine Steuerberatung**", "Gelb** ab 80 % der Grenze ist eine Wahl des Moduls", "Reihenfolge der Belegnummern", "**kein Tagesbestand**"}},
-		{"en/finanzen-auswertung.md", []string{"will follow", "F2b"}, []string{"**no tax advice**", "Yellow** from 80% of the limit is a choice of the module", "order of the receipt numbers", "**no balance of a day**"}},
+		{"en/finanzen-auswertung.md", []string{"will follow", "F2b"}, []string{"**no tax advice**", "Yellow** from 80% of the limit is a choice of the module", "order of the receipt numbers", "**not the balance of a single day**"}},
 	} {
 		b, err := content.ReadFile(tc.file)
 		if err != nil {

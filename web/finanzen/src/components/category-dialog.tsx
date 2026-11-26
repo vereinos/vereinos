@@ -101,8 +101,8 @@ export function CategoryDialog({ category, onClose, onDone }: { category?: Categ
   const [asking, setAsking] = useState(false);
   const sent = useRef(false);
   const box = useRef<HTMLDivElement>(null);
-  const create = useChange((body: CategoryInput) => api.createCategory(body), [keys.categories]);
-  const patch = useChange((p: CategoryPatch) => api.patchCategory(category!.id, p), [keys.categories]);
+  const create = useChange((body: CategoryInput) => api.createCategory(body), [keys.categories, keys.overview]);
+  const patch = useChange((p: CategoryPatch) => api.patchCategory(category!.id, p), [keys.categories, keys.overview]);
   const change = isNew ? create : patch;
   const label = category ? categoryName(category, i18n.language) : '';
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {

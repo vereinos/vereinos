@@ -53,12 +53,15 @@ describe('locales', () => {
 
   it('name every light, state, reason, red sentence and note of the overview', () => {
     const all = [
-      ...LIGHT_KEYS.flatMap((k) => [`overview.light.name.${k}`, `overview.light.red.${k}`]),
+      ...LIGHT_KEYS.flatMap((k) => [`overview.light.name.${k}`, `overview.light.red.${k}`, `overview.lights.basisOf.${k}`]),
       ...LIGHT_STATES.map((s) => `overview.light.state.${s}`),
       ...LIGHT_REASONS.map((r) => `overview.light.reason.${r}`),
       ...OVERVIEW_NOTES.map((n) => `overview.notes.${n}`),
       'overview.light.yellow',
       'overview.chainBroken',
+      'overview.chainBrokenAction',
+      'overview.reportBroken',
+      ...['report', 'print', 'csv'].map((k) => `overview.${k}Hint`),
       'overview.popupBlocked',
     ];
     for (const lng of ['de', 'en'] as const) {

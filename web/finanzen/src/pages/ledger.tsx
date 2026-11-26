@@ -204,6 +204,7 @@ export function LedgerPage() {
               entries={list}
               balances={balances}
               balanceNoteId="balance-note"
+              balanceHelp={<HelpLink href="/hilfe/finanzen-auswertung#bestand" label={t('ledger.balanceHelp')} iconOnly />}
               categories={catMap}
               costCenters={ccMap}
               onReverse={may.book ? setReversing : undefined}

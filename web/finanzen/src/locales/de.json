@@ -121,7 +121,7 @@
     "year": "Jahr",
     "opening": "Anfangsbestand am 1.1.{{year}}: {{amount}}",
     "openingUnset": "Anfangsbestand am 1.1.{{year}}: nicht gesetzt",
-    "closing": "Endbestand (Stand {{day}}): {{amount}}",
+    "closing": "Endbestand des Jahres über alle Buchungen (Stand {{day}}): {{amount}}",
     "emptyTitle": "Die Kasse ist noch nicht eingerichtet",
     "emptyText": "Bevor gebucht werden kann, braucht die Kasse ein Geschäftsjahr und mindestens ein aktives Konto. Beides legst du unter „Einrichten“ an: erst das Jahr, dann die Konten.",
     "emptyHelp": "Wie wird die Kasse eingerichtet?",
@@ -129,7 +129,7 @@
     "noEntries": "In diesem Jahr gibt es auf dem Konto noch keine Buchung.",
     "noEntriesBook": "Mit „Buchen“ trägst du die erste ein.",
     "more": "Weitere laden",
-    "balanceNote": "„Bestand danach“ ist der laufende Bestand in der Reihenfolge der Belegnummern, nicht nach Buchungstag – also kein Tagesbestand, wie ihn die Kassenprüfung zählt.",
+    "balanceNote": "„Bestand danach“: Stand nach dieser Buchung, in der Reihenfolge der Belegnummern. Wurde etwas nachgetragen, kann er vom Kassenstand an diesem Tag abweichen.",
     "balanceNoOpening": "Der Anfangsbestand ist nicht gesetzt: „Bestand danach“ rechnet ab 0,00 €.",
     "balanceHelp": "Wie wird der Bestand gerechnet?",
     "reverse": "Stornieren",
@@ -590,9 +590,9 @@
       "OPEN": "offen",
       "CLOSED": "abgeschlossen"
     },
-    "chainIntact_one": "{{count}} Buchung · Kette intakt",
-    "chainIntact_other": "{{count}} Buchungen · Kette intakt",
-    "chainBroken": "Kette unterbrochen ab Buchung {{n}}",
+    "chainIntact_one": "{{count}} Buchung, unverändert (Kette intakt)",
+    "chainIntact_other": "{{count}} Buchungen, alle unverändert (Kette intakt)",
+    "chainBroken": "Buchungskette unterbrochen ab Buchung {{n}}",
     "report": "Kassenbericht (Entwurf)",
     "print": "Arbeitsstand drucken",
     "csv": "CSV herunterladen",
@@ -608,12 +608,18 @@
     },
     "lights": {
       "title": "Ampeln zu steuerlichen Grenzen",
-      "basis": "Grundlage",
       "limit": "Grenze",
       "share": "Anteil",
       "shareValue": "{{share}} %",
       "law": "Rechtsgrundlage",
-      "limitsYear": "Grenzwerte aus"
+      "limitsYear": "Grenzwerte des Jahres",
+      "basisOf": {
+        "wgb": "Einnahmen im wirtschaftlichen Geschäftsbetrieb (mit USt)",
+        "sport_events": "Einnahmen aus sportlichen Veranstaltungen",
+        "small_business_prior": "Steuerbarer Umsatz im Vorjahr",
+        "small_business_current": "Steuerbarer Umsatz in diesem Jahr",
+        "timely_use": "Alle Einnahmen des Jahres"
+      }
     },
     "light": {
       "name": {
@@ -666,6 +672,12 @@
       "no_tax_advice": "Diese Übersicht ersetzt keine Steuererklärung und keine Steuerberatung.",
       "no_depreciation": "Anschaffungen zählen voll im Jahr der Zahlung; keine Abschreibungen, Forderungen oder Verbindlichkeiten. Abschreibung und geringwertige Wirtschaftsgüter im WGB klärt die Steuerberatung.",
       "vat_not_in_module": "Umsatzsteuer rechnet das Modul nicht. Entfällt die Kleinunternehmerregelung, Steuerberatung hinzuziehen."
-    }
+    },
+    "chainBrokenAction": "Ab dieser Buchung stimmt etwas nicht. Bitte nichts ändern, den Vorstand informieren und die Kasse prüfen lassen.",
+    "chainHelp": "Was ist die Buchungskette?",
+    "reportHint": "Für die Mitgliederversammlung. „Entwurf“, weil der Prüfvermerk der Kassenprüfung noch fehlt.",
+    "reportBroken": "Die Buchungskette ist unterbrochen: Den Bericht erst nach der Prüfung der Kasse weitergeben.",
+    "printHint": "Die Übersicht mit den Ampeln, für Kassenwart und Vorstand, nicht für die Versammlung.",
+    "csvHint": "Die Zahlen der Übersicht als Tabelle, etwa für Excel oder LibreOffice Calc."
   }
 }

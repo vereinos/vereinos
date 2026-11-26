@@ -80,6 +80,12 @@ describe('overview', () => {
       const money = (c: number) => plain(new Intl.NumberFormat(lang, { style: 'currency', currency: 'EUR' }).format(c / 100));
       expect(text).toContain(t('overview.stateLine', { year: 2026, state: t('overview.yearState.OPEN'), day: lang === 'de' ? '25.11.2026' : 'Nov 25, 2026' }));
       expect(text).toContain(plain(t('overview.chainIntact', { count: 0 })));
+      // Each action with one line in plain words, no warning while the chain is intact.
+      for (const k of ['report', 'print', 'csv']) {
+        const b = button(app.container, t(`overview.${k}`));
+        expect(document.getElementById(b.getAttribute('aria-describedby')!)?.textContent).toBe(t(`overview.${k}Hint`));
+      }
+      expect(text).not.toContain(t('overview.reportBroken'));
       // The four areas in their fixed order, then the total and the transfers.
       const areas = [...app.container.querySelectorAll('section[aria-labelledby="overview-areas"] h3')].map((h) => h.textContent);
       expect(areas).toEqual([...['IDEELL', 'VV', 'ZB', 'WGB'].map((a) => t(`area.name.${a}`)), t('overview.areas.total')]);
@@ -115,8 +121,15 @@ describe('overview', () => {
       if (!a) throw new Error('no alert');
       return a;
     });
-    expect(alert.textContent).toBe(de('overview.chainBroken', { n: 4 }));
+    expect(alert.textContent).toBe(de('overview.chainBroken', { n: 4 }) + de('overview.chainBrokenAction'));
     expect(app.text()).not.toContain('Kette intakt');
+    expect(button(app.container, de('overview.chainHelp')).getAttribute('href')).toBe('https://verein.example/hilfe/finanzen-auswertung#uebersicht');
+    // The cash report stays open, with a warning at its button.
+    const report = button(app.container, de('overview.report'));
+    expect(report.hasAttribute('disabled')).toBe(false);
+    const hint = document.getElementById(report.getAttribute('aria-describedby')!);
+    expect(hint?.textContent).toContain(de('overview.reportHint'));
+    expect(hint?.textContent).toContain(de('overview.reportBroken'));
     const cash = [...app.container.querySelectorAll('section[aria-labelledby="overview-accounts"] li')];
     expect(cash.map((li) => li.textContent?.includes(de('overview.accounts.openingMissing', { year: 2026 })))).toEqual([false, true]);
   });
@@ -307,7 +320,7 @@ describe('lights', () => {
       const text = plain(card.textContent ?? '');
       expect(text).toContain(c.word);
       expect(card.className).toMatch(c.l.state === 'red' ? /border-s-error/ : c.l.state === 'yellow' ? /border-s-warning/ : c.l.state === 'green' ? /border-s-primary/ : /border-s-outline/);
-      expect(text).toContain(`${de('overview.lights.basis')}`);
+      expect(text).toContain(de(`overview.lights.basisOf.${c.l.key}`));
       expect(text).toContain(c.l.law);
       expect(text.includes(de('overview.lights.limit'))).toBe(c.limit);
       if (c.share) expect(text).toContain(`${de('overview.lights.share')}${plain(c.share)}`);
