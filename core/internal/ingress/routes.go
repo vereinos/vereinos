@@ -117,6 +117,9 @@ type Module struct {
 	Name        map[string]string
 	Rights      []string
 	GuestRights []string
+	// Group is provides.group of the stored manifest, for the menu groups
+	// of the top bar, or nil.
+	Group *manifest.GroupProvides
 }
 
 // Set stores the upstream of a registered module whose manifest declares
@@ -289,7 +292,7 @@ func Load(ctx context.Context, st *store.Store, logger *slog.Logger) ([]Module, 
 			logger.WarnContext(ctx, "ingress: the stored upstream of a module is invalid; its surface is not served. Run `vos-core ingress set` again.", "module", id)
 			continue
 		}
-		out = append(out, Module{ID: id, Label: label, Upstream: upstream, Path: m.Ingress.Path, Name: m.Name, Rights: m.Provides.Rights, GuestRights: m.Provides.GuestRights})
+		out = append(out, Module{ID: id, Label: label, Upstream: upstream, Path: m.Ingress.Path, Name: m.Name, Rights: m.Provides.Rights, GuestRights: m.Provides.GuestRights, Group: m.Provides.Group})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("ingress: load: %w", err)

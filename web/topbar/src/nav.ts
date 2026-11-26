@@ -1,3 +1,4 @@
+import { GROUPS_EVENT } from './data';
 import { languageOf, type Language, translate } from './i18n';
 import { isNavIcon, navIcon, type NavIcon } from './nav-icons';
 import { NAV_BAR_INSET, NAV_RAIL_WIDTH, NAV_STYLES } from './nav-styles';
@@ -16,12 +17,14 @@ export const MAX_DESTINATIONS = 5;
 const MORE_ID = 'vos-nav-more';
 const MORE_TITLE_ID = 'vos-nav-more-title';
 
-/** One link of the module, read from a child <a>. */
+/** One link of the menu: read from a child <a>, or a page of the menu group. */
 export interface NavEntry {
   href: string;
   label: string;
   icon: NavIcon | undefined;
   current: boolean;
+  /** A page of the group on another host: the browser follows it, no vos-nav-navigate. */
+  foreign?: boolean;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(
@@ -64,6 +67,65 @@ export function readEntries(host: Element): NavEntry[] {
   return out;
 }
 
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** Where the menu is: protocol and origin of the page. */
+type Page = Pick<Location, 'protocol' | 'origin'>;
+
+/**
+ * An absolute address of a group page, else undefined: https, or http on a
+ * page that is http itself (the test core); other hosts allowed.
+ */
+export function groupHref(raw: unknown, page: Page = window.location): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  try {
+    const u = new URL(raw);
+    const ok = u.protocol === 'https:' || (u.protocol === 'http:' && page.protocol === 'http:');
+    return ok ? u.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The pages of the group id in groups (detail.groups of vos-topbar-groups,
+ * or the property groups of <vos-topbar>), labelled in lang. Anything that
+ * does not fit is left out.
+ */
+export function groupEntries(groups: unknown, id: string, lang: Language, page: Page = window.location): NavEntry[] {
+  const group = Array.isArray(groups) ? groups.find((g) => isRecord(g) && g.id === id) : undefined;
+  const out: NavEntry[] = [];
+  for (const p of isRecord(group) && Array.isArray(group.pages) ? group.pages : []) {
+    if (!isRecord(p) || !isRecord(p.label)) continue;
+    const href = groupHref(p.url, page);
+    const texts = p.label;
+    const raw = [texts[lang], texts.en, texts.de].find((t) => typeof t === 'string' && t.trim() !== '');
+    const label = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+    if (!href || !label || out.some((e) => e.href === href)) continue;
+    const icon = typeof p.icon === 'string' && isNavIcon(p.icon) ? p.icon : undefined;
+    out.push({ href, label, icon, current: false, foreign: new URL(href).origin !== page.origin });
+  }
+  return out;
+}
+
+/**
+ * The entries of the menu: the pages of the group first, then the own
+ * children. A child with the address of a group page gives way to it and
+ * hands on its aria-current.
+ */
+export function mergeEntries(group: NavEntry[], own: NavEntry[]): NavEntry[] {
+  const pages = group.map((e) => ({ ...e }));
+  const rest: NavEntry[] = [];
+  for (const e of own) {
+    const page = pages.find((p) => p.href === e.href);
+    if (!page) rest.push(e);
+    else if (e.current) page.current = true;
+  }
+  return [...pages, ...rest];
+}
+
 /** Whether the click is one the page may take over: left button, no modifier key. */
 function plainClick(e: MouseEvent): boolean {
   return e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey && !e.defaultPrevented;
@@ -97,7 +159,7 @@ function mediaQuery(): MediaQueryList | undefined {
  * It reads no data, sends nothing and stores nothing.
  */
 export class VosNav extends HTMLElement {
-  static observedAttributes = ['label', 'lang'];
+  static observedAttributes = ['label', 'lang', 'group'];
 
   private readonly root: ShadowRoot;
   private readonly content: HTMLElement;
@@ -106,6 +168,8 @@ export class VosNav extends HTMLElement {
   private childObserver: MutationObserver | undefined;
   private langObserver: MutationObserver | undefined;
   private media: MediaQueryList | undefined;
+  /** The menu groups of the top bar, as it last reported them. */
+  private groups: unknown;
 
   constructor() {
     super();
@@ -116,6 +180,10 @@ export class VosNav extends HTMLElement {
   }
 
   connectedCallback() {
+    // The bar may have loaded before this element was defined: its
+    // property groups holds what the event carried.
+    this.groups = (document.querySelector('vos-topbar') as { groups?: unknown } | null)?.groups;
+    document.addEventListener(GROUPS_EVENT, this.onGroups);
     if (typeof MutationObserver === 'function') {
       // Attributes count only on the entries themselves; text and children
       // anywhere below them still change a label.
@@ -138,6 +206,7 @@ export class VosNav extends HTMLElement {
   }
 
   disconnectedCallback() {
+    document.removeEventListener(GROUPS_EVENT, this.onGroups);
     this.listenToDocument(false);
     this.childObserver?.disconnect();
     this.langObserver?.disconnect();
@@ -153,6 +222,11 @@ export class VosNav extends HTMLElement {
   }
 
   private readonly onMedia = () => this.render();
+
+  private readonly onGroups = (e: Event) => {
+    this.groups = (e as CustomEvent<{ groups?: unknown } | null>).detail?.groups;
+    if (this.hasAttribute('group')) this.render();
+  };
 
   /** The document-wide listeners exist only while this element's "More" is open. */
   private listenToDocument(on: boolean) {
@@ -188,7 +262,9 @@ export class VosNav extends HTMLElement {
   private render() {
     if (!this.isConnected) return;
     const lang = languageOf(this);
-    const entries = readEntries(this);
+    const group = this.getAttribute('group');
+    const own = readEntries(this);
+    const entries = group ? mergeEntries(groupEntries(this.groups, group, lang), own) : own;
     const wide = this.wide();
     this.setInsets(entries.length > 0, wide);
     const focused = (this.root.activeElement as HTMLElement | null)?.dataset.focus;
@@ -240,7 +316,7 @@ export class VosNav extends HTMLElement {
       el('span', { class: 'indicator', 'aria-hidden': 'true' }, this.symbol(e)),
       el('span', { class: 'label' }, e.label),
     );
-    a.addEventListener('click', (ev) => this.onLinkClick(ev, e.href));
+    if (!e.foreign) a.addEventListener('click', (ev) => this.onLinkClick(ev, e.href));
     return a;
   }
 

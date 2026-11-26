@@ -42,8 +42,9 @@ func (s *moduleState) urls() map[string]string    { return s.load().urls }
 func (s *moduleState) store(next *moduleSnapshot) { s.cur.Store(next) }
 
 // buildSnapshot builds the snapshot of mods; modules of prev that did not
-// change keep transport and circuit breaker (ingress.Proxy.Build).
-func buildSnapshot(proxy *ingress.Proxy, mods []ingress.Module, prev *ingress.Routes, publicURL string) (*moduleSnapshot, error) {
+// change keep transport and circuit breaker (ingress.Proxy.Build). A menu
+// group the core does not know is reported on logger.
+func buildSnapshot(proxy *ingress.Proxy, mods []ingress.Module, prev *ingress.Routes, publicURL string, logger *slog.Logger) (*moduleSnapshot, error) {
 	routes, err := proxy.Build(mods, prev)
 	if err != nil {
 		return nil, err
@@ -52,7 +53,7 @@ func buildSnapshot(proxy *ingress.Proxy, mods []ingress.Module, prev *ingress.Ro
 	if err != nil {
 		return nil, err
 	}
-	set, err := topbar.NewModuleSet(bar)
+	set, err := topbar.NewModuleSet(bar, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +93,7 @@ func (c *core) reloadModules(ctx context.Context) error {
 		return fmt.Errorf("reload modules: %w", err)
 	}
 	prev := c.mods.load()
-	next, err := buildSnapshot(c.ingress, mods, prev.routes, c.publicURL)
+	next, err := buildSnapshot(c.ingress, mods, prev.routes, c.publicURL, logger)
 	if err != nil {
 		return fmt.Errorf("reload modules: %w", err)
 	}

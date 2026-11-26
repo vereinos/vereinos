@@ -1,6 +1,6 @@
 # Modul-Menü (`nav.v1`)
 
-Neben der [oberen Leiste](topbar.md) liefert der Kern ein zweites Web Component: `<vos-nav>`, ein leeres Menü, das ein Modul mit seinen eigenen Links füllt. Am Handy zeigt es die Links unten als Navigation Bar, ab 600 px Breite links als Navigation Rail (Material 3). So sieht die Navigation in allen Modulen gleich aus und ist auch am Handy groß genug. Das Element liest keine Daten und schickt nichts an den Kern.
+Neben der [oberen Leiste](topbar.md) liefert der Kern ein zweites Web Component: `<vos-nav>`, ein leeres Menü, das ein Modul mit seinen eigenen Links füllt. Am Handy zeigt es die Links unten als Navigation Bar, ab 600 px Breite links als Navigation Rail (Material 3). So sieht die Navigation in allen Modulen gleich aus und ist auch am Handy groß genug. Das Element ruft nichts ab und schickt nichts an den Kern; mit dem Attribut `group` übernimmt es die Seiten einer Menügruppe von der [Leiste](topbar.md).
 
 ## Einbinden
 
@@ -23,14 +23,31 @@ body { padding: 0 0 var(--vos-nav-inset-bottom, 0) var(--vos-nav-inset-left, 0);
 - Das Element beobachtet seine Kinder (`MutationObserver`: Kinder, `href`, `icon`, `aria-current` an den Links selbst, Text auch in tieferen Elementen). Eine Single-Page-App ändert also nur ihr DOM, etwa `aria-current` nach einem Seitenwechsel, und das Menü zeichnet sich neu. `display` des Elements steht mit `!important` und hält so gegen Seiten-Resets; `hidden` am Element blendet es trotzdem aus.
 - Die Kinder selbst bleiben unsichtbar im Light DOM; das Element zeichnet eigene Links in sein Shadow DOM. Markup der Kinder (Bilder, Attribute wie `onclick` oder `target`) übernimmt es nie.
 
-Attribute am Element, beide freiwillig:
+Attribute am Element, alle freiwillig:
 
 | Attribut | Wirkung |
 | --- | --- |
 | `label` | Zugänglicher Name des `<nav>`, etwa der Name der App. Ohne Attribut „Navigation der App“ (en: „App navigation“). |
 | `lang` | Sprache der eigenen Texte (`de`, `en`). Ohne Attribut gilt `<html lang>`, sonst Deutsch. Die Beschriftungen der Links liefert das Modul in seiner Sprache. |
+| `group` | ID einer Menügruppe des Kerns, bisher nur `finanzen`. Das Menü zeigt dann die Seiten aller Module der Gruppe, die das Konto sieht, vor den eigenen Kindern (siehe [Menügruppe](#menügruppe)). |
 
 `v1` in der Adresse ist die Version des Vertrags. Eine inkompatible Änderung kommt als `nav.v2.js` daneben; `nav.v1.js` bleibt.
+
+## Menügruppe
+
+Module mit eigenen Subdomains, die fachlich zusammengehören (Finanzen, Beiträge, Spenden, Ehrenamt), teilen sich ein Menü. Jedes meldet dazu im Manifest unter `provides.group` seine Seiten an (Regeln in [topbar.md](topbar.md#die-schnittstelle-get-apiv1topbar)); welche Gruppen es gibt und wer welche Seiten sieht, entscheidet der Kern.
+
+```html
+<vos-nav group="finanzen">
+  <a href="/" aria-current="page">Kassenbuch</a>
+  <a href="/einstellungen" icon="settings">Einstellungen</a>
+</vos-nav>
+```
+
+- Das Menü fragt nichts selbst ab. Es hört am `document` auf das Ereignis `vos-topbar-groups` der [Leiste](topbar.md) und liest beim Verbinden `document.querySelector('vos-topbar')?.groups`, falls die Leiste schon geladen hat. Ohne Leiste, vor ihrem ersten Laden, ohne Attribut `group` oder bei einer Gruppe, die nicht in den Daten steht, verhält es sich wie bisher.
+- Die Seiten der Gruppe stehen vor den eigenen Kindern, in der Reihenfolge des Kerns (Anker-Modul zuerst), mit Beschriftung in der Sprache des Menüs (`de`, sonst `en`). Sie zählen wie Kinder zu den höchstens 5 Zielen; darüber hinaus kommt „Mehr“.
+- Ein eigenes Kind mit derselben absoluten Adresse wie eine Gruppenseite fällt weg. Trägt es `aria-current="page"`, ist danach die Gruppenseite aktiv. So meldet ein Modul seine eigene Startseite einfach weiter als Kind und markiert sie wie gewohnt.
+- **Fremde Hosts:** Gruppenseiten dürfen auf anderen Modul-Hosts liegen, aber nur mit `https:` (`http:` nur, wenn die Seite selbst `http:` ist, etwa beim Testkern). Für eigene Kinder gilt weiter nur dieselbe Origin. Ein Klick auf eine Gruppenseite eines anderen Hosts löst kein `vos-nav-navigate` aus; der Browser folgt dem Link.
 
 ## Darstellung
 
@@ -54,7 +71,7 @@ Das Modul braucht genau eine Regel: `body { padding: 0 0 var(--vos-nav-inset-bot
 
 ## Navigation
 
-Ein Klick ohne Zusatztaste (linke Maustaste, weder Strg/Cmd noch Shift noch Alt) löst am Element das abbrechbare Ereignis `vos-nav-navigate` aus, mit `detail: { href }` (absolute Adresse). Es steigt auf (`bubbles`, `composed`), lässt sich also auch am `document` hören.
+Ein Klick ohne Zusatztaste (linke Maustaste, weder Strg/Cmd noch Shift noch Alt) auf einen Link derselben Origin löst am Element das abbrechbare Ereignis `vos-nav-navigate` aus, mit `detail: { href }` (absolute Adresse). Es steigt auf (`bubbles`, `composed`), lässt sich also auch am `document` hören.
 
 - Bricht es niemand ab, folgt der Browser dem Link wie gewohnt.
 - Eine Single-Page-App ruft `preventDefault()` auf, navigiert selbst und setzt danach `aria-current` am passenden Kind um; das Element tut das nicht selbst, ohne diesen Schritt bleibt der alte Eintrag aktiv:
@@ -88,10 +105,10 @@ Setzt das Modul eine **eigene** CSP, muss sie die Kern-Origin in `script-src` er
 
 ## Datenschutz und Sicherheit
 
-- Außer dem Laden des Skripts gibt es keine Anfrage an den Kern. Das Element liest keine Daten, sendet nichts und speichert nichts (kein Storage, keine Cookies). Es verarbeitet keine personenbezogenen Daten, deshalb gibt es keinen Eintrag im Verarbeitungsverzeichnis.
-- **Das Element ist keine Sicherheitsgrenze.** Rechte filtert das Modul selbst: Was es nicht als Kind setzt, erscheint nicht. Ein Link, den das Modul nicht zeigt, ist deshalb nicht geschützt; die Prüfung gehört auf den Server des Moduls.
-- Nur `http(s)`-Links derselben Origin wie die Seite erscheinen. Das Element baut seine Links mit `createElement` und `textContent`, nie mit `innerHTML`, und klont kein Markup der Kinder.
+- Außer dem Laden des Skripts gibt es keine Anfrage an den Kern. Das Element ruft keine Daten ab, sendet nichts und speichert nichts (kein Storage, keine Cookies); die Seiten einer Menügruppe bekommt es von der Leiste, die sie schon geladen und geprüft hat. Es verarbeitet keine personenbezogenen Daten, deshalb gibt es keinen Eintrag im Verarbeitungsverzeichnis.
+- **Das Element ist keine Sicherheitsgrenze.** Rechte filtert das Modul selbst: Was es nicht als Kind setzt, erscheint nicht. Gruppenseiten filtert der Kern nur nach der Sichtbarkeit des Moduls, nicht nach Rechten einzelner Seiten; jede Seite prüft ihre Rechte im Modul selbst. Ein Link, den das Modul nicht zeigt, ist deshalb nicht geschützt; die Prüfung gehört auf den Server des Moduls.
+- Von den Kindern erscheinen nur `http(s)`-Links derselben Origin wie die Seite. Fremde Hosts kommen nur aus den Gruppendaten des Kerns, die die Leiste geprüft hat (absolute `http(s)`-Adresse, bekanntes Symbol); das Menü prüft sie noch einmal (`https:`, `http:` nur auf einer `http:`-Seite). Das Element baut seine Links mit `createElement` und `textContent`, nie mit `innerHTML`, und klont kein Markup der Kinder.
 
 ## Prüfen
 
-Die Browserprüfung (`./scripts/browsercheck`, [docs/browserpruefung.md](../docs/browserpruefung.md)) prüft das Menü in jedem Lauf mit dem Ablauf `sdk/nav` auf einer Prüfseite des Testkerns, einzeln mit `--flow sdk/nav`.
+Die Browserprüfung (`./scripts/browsercheck`, [docs/browserpruefung.md](../docs/browserpruefung.md)) prüft das Menü in jedem Lauf mit dem Ablauf `sdk/nav` auf einer Prüfseite des Testkerns, einzeln mit `--flow sdk/nav`, und die Menügruppe mit dem Ablauf `sdk/group` (`--flow sdk/group`).

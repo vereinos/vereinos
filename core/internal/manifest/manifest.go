@@ -202,6 +202,9 @@ type Provides struct {
 	Tools []Tool `json:"tools,omitempty"`
 	// Setup is the setup wizard of the module (setup.go).
 	Setup *Setup `json:"setup,omitempty"`
+	// Group are pages of the module under a menu group of the core
+	// (group.go).
+	Group *GroupProvides `json:"group,omitempty"`
 	// RoleHints are roles the module suggests; the administration takes
 	// them over when it adds the module, never with assignments
 	// (sdk/pflicht-endpunkte.md, "Vorgeschlagene Rollen").
@@ -415,7 +418,8 @@ func Parse(data []byte) (*Manifest, error) {
 // prerequisite of the module. Guest rights that break a rule are left out
 // as a whole and reported as "provides.guest_rights", so the module
 // counts as one without guest access (fail closed); so is an invalid
-// provides.setup, reported as "provides.setup". Every other rule
+// provides.setup, reported as "provides.setup", and an invalid
+// provides.group, reported as "provides.group". Every other rule
 // applies as in Parse.
 func ParseInstalled(data []byte) (m *Manifest, ignored []string, err error) {
 	m, err = decode(data)
@@ -424,6 +428,7 @@ func ParseInstalled(data []byte) (m *Manifest, ignored []string, err error) {
 	}
 	ignored = append(m.dropInvalidLabels(), m.dropInvalidGuestRights()...)
 	ignored = append(ignored, m.dropInvalidSetup()...)
+	ignored = append(ignored, m.dropInvalidGroup()...)
 	if err := m.Validate(); err != nil {
 		return nil, nil, err
 	}
@@ -557,6 +562,7 @@ func (m *Manifest) Validate() error {
 	m.validateExports(fail)
 	m.validateTools(fail)
 	m.validateSetup(fail)
+	m.validateGroup(fail)
 	m.validateRoleHints(fail)
 	m.validateGuestRights(fail)
 	switch m.Database {

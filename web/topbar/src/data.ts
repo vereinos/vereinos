@@ -1,5 +1,12 @@
 /** Contract topbar.v1 (sdk/contracts/topbar.v1.json), as the bar uses it. */
 import { isLanguage, type Language } from '@vereinos/ui/lib/languages';
+import { isNavIcon, type NavIcon } from './nav-icons';
+
+/**
+ * Event the bar fires after every successful load, with detail { groups }
+ * (also empty); <vos-nav group> listens for it on the document.
+ */
+export const GROUPS_EVENT = 'vos-topbar-groups';
 
 
 export const COUNTER_KEYS = ['notifications', 'inbox', 'chat'] as const;
@@ -16,12 +23,30 @@ export interface ModuleEntry {
   url: string;
 }
 
+/** A page of a menu group: a page of one module, possibly on another host. */
+export interface GroupPage {
+  module: string;
+  label: Record<string, string>;
+  icon?: NavIcon;
+  url: string;
+}
+
+/** A menu group of the core (provides.group of the modules, sdk/topbar.md). */
+export interface GroupEntry {
+  id: string;
+  name: Record<string, string>;
+  url: string;
+  pages: GroupPage[];
+}
+
 export interface TopbarData {
   displayName: string;
   /** The language the account chose in the core; missing while it chose none or sent an unknown code. */
   language?: Language;
   coreUrl: string;
   modules: ModuleEntry[];
+  /** Menu groups: one tile instead of their modules; empty when the core sends none. */
+  groups: GroupEntry[];
   /** The administration area of the core; only for accounts with an administration right. */
   admin?: { url: string };
   /** A guest account: the bar shows only its modules and the menu of a guest. */
@@ -42,6 +67,40 @@ export function safeUrl(raw: unknown): string | undefined {
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+const ID = /^[a-z][a-z0-9-]{1,31}$/;
+
+/** The string values of a record; undefined unless one of them is a German or English text. */
+function texts(v: unknown): Record<string, string> | undefined {
+  if (!isRecord(v)) return undefined;
+  const out: Record<string, string> = {};
+  for (const [lang, value] of Object.entries(v)) {
+    if (typeof value === 'string') out[lang] = value;
+  }
+  return out.de?.trim() || out.en?.trim() ? out : undefined;
+}
+
+/** The menu groups of an answer: a page with an invalid address, label or symbol is left out, a group without a valid page as well. */
+function parseGroups(raw: unknown): GroupEntry[] {
+  const out: GroupEntry[] = [];
+  for (const g of Array.isArray(raw) ? raw : []) {
+    if (!isRecord(g) || typeof g.id !== 'string' || !ID.test(g.id)) continue;
+    const name = texts(g.name);
+    const url = safeUrl(g.url);
+    if (!name || !url) continue;
+    const pages: GroupPage[] = [];
+    for (const p of Array.isArray(g.pages) ? g.pages : []) {
+      if (!isRecord(p) || typeof p.module !== 'string' || !ID.test(p.module)) continue;
+      const label = texts(p.label);
+      const pageUrl = safeUrl(p.url);
+      if (!label || !pageUrl) continue;
+      if (p.icon !== undefined && !(typeof p.icon === 'string' && isNavIcon(p.icon))) continue;
+      pages.push({ module: p.module, label, ...(p.icon !== undefined ? { icon: p.icon as NavIcon } : {}), url: pageUrl });
+    }
+    if (pages.length > 0) out.push({ id: g.id, name, url, pages });
+  }
+  return out;
 }
 
 /**
@@ -79,6 +138,7 @@ export function parseTopbar(body: unknown): TopbarData | undefined {
     ...(isLanguage(language) ? { language } : {}),
     coreUrl: typeof body.coreUrl === 'string' ? body.coreUrl : '',
     modules,
+    groups: parseGroups(body.groups),
     ...(adminUrl ? { admin: { url: adminUrl } } : {}),
     guest: body.account.guest === true,
     counters,
@@ -87,7 +147,12 @@ export function parseTopbar(body: unknown): TopbarData | undefined {
 
 /** Name of a module in lang, else English, German, any, or the ID. */
 export function moduleName(m: ModuleEntry, lang: string): string {
-  return m.name[lang] || m.name.en || m.name.de || Object.values(m.name).find(Boolean) || m.id;
+  return localized(m.name, lang) || m.id;
+}
+
+/** Text of a name or label of the core in lang, else English, German or any. */
+export function localized(texts: Record<string, string>, lang: string): string {
+  return texts[lang] || texts.en || texts.de || Object.values(texts).find(Boolean) || '';
 }
 
 /** Badge text: the count, from 100 on "99+". */
