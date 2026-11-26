@@ -66,6 +66,7 @@ type Store interface {
 	Entries(ctx context.Context, accountID string, year, after, limit int) ([]store.Entry, bool, error)
 	Entry(ctx context.Context, id string) (store.Entry, error)
 	VerifyChain(ctx context.Context, year int) (store.ChainResult, error)
+	Overview(ctx context.Context, year int) (store.Overview, error)
 	ExportAccount(ctx context.Context, sub string) (store.AccountExport, error)
 	EraseAccount(ctx context.Context, sub string) (int64, bool, error)
 	EntriesBookedBy(ctx context.Context, sub string) (bool, error)
@@ -169,6 +170,9 @@ func (s *server) routes() []route {
 		{"GET /api/entries/{id}", RightRead, s.getEntry},
 		{"POST /api/entries/{id}/reverse", RightBook, s.reverseEntry},
 		{"GET /api/years/{year}/chain", RightRead, s.verifyChain},
+		{"GET /api/years/{year}/overview", RightRead, s.getOverview},
+		{"GET /api/years/{year}/overview.csv", RightRead, s.getOverviewCSV},
+		{"GET /api/years/{year}/report", RightRead, s.getReport},
 		{"GET /api/drafts", RightBook, s.listDrafts},
 		{"POST /api/drafts", RightBook, s.createDraft},
 		{"GET /api/drafts/{id}", RightBook, s.getDraft},

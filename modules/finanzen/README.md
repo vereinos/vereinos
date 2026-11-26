@@ -69,6 +69,16 @@ Eine Buchung zeigt `id`, `account_id`, `year`, `number`, `doc_no`, `chain_seq`, 
 
 **Hash-Kette:** je Geschäftsjahr in der Reihenfolge `chain_seq`; der Start ist SHA-256 von `vereinos finanzen entry chain v1 <Jahr>`, jeder `hash` SHA-256 von `prev_hash`, Zeilenumbruch und dem JSON (`encoding/json`) der Felder `v`, `id`, `year`, `chain_seq`, `account_id`, `number`, `doc_no`, `booked_on`, `kind`, `amount_cents`, `text`, `transfer_pair_id`, `reverses_id`, `source`, `import_id`, `ledger_ref`, `line_key`, `created_at` und `lines` (`line_no`, `area`, `category_id`, `cost_center_id`, `amount_cents`). `created_by_sub` und `retain_until` stehen nicht darin. Wer Schreibzugriff auf die Datei hat, kann die Kette neu berechnen; dagegen helfen der Monatsanker und Backups.
 
+### Jahresübersicht und Kassenbericht (F1d)
+
+Nur lesend, alle mit `finanzen.lesen`. Jahr 2000–9999 (sonst `400 invalid`), kein Geschäftsjahr `404 year_not_found`. Wie gerechnet wird (Zuflussprinzip, Stornos, Umbuchungen, Ampeln, Entwurf), steht in der [Verfahrensdokumentation, Abschnitt 10](../../docs/finanzen-verfahren.md#10-jahresübersicht-und-kassenbericht); die Grenzen je Jahr in `internal/limits`.
+
+- `GET /api/years/{year}/overview`: `year`, `state`, `as_of` (heute, Europe/Berlin), `chain` (`head`, `count`, `broken_at`), `accounts` (`id`, `code`, `name`, `kind`, `opening_cents`, `opening_missing`, `in_cents`, `out_cents`, `closing_cents`; aktive Konten und solche mit Anfangsbestand oder Buchungen im Jahr), `areas` (immer `IDEELL`, `VV`, `ZB`, `WGB` mit `in_cents`, `out_cents`, `surplus_cents`), `categories` (`area`, `category_id`, `key`, `name_de`, `name_en`, `in_cents`, `out_cents`), `cost_centers` (`cost_center_id`, `name`, `in_cents`, `out_cents`; ohne Kostenstelle `null`, zuletzt), `totals`, `transfers_cents`, `lights` (`key` `wgb`, `sport_events`, `small_business_prior`, `small_business_current`, `timely_use`; `state` `green`, `yellow`, `red`, `grey`, `off`; `reason` `no_limits`, `prior_year_missing`, `next_year_no_small_business` oder `null`; `basis_cents`, `limit_cents`, `law`, `limits_year`) und `notes` (`no_tax_advice`, `no_depreciation`, `vat_not_in_module`). Alle Beträge in Cent; passt eine Summe nicht in 64 Bit, `500 internal`.
+- `GET /api/years/{year}/report`: Kassenbericht als HTML zum Drucken, Deutsch, immer „Entwurf“; `Content-Security-Policy: default-src 'none'; style-src 'sha256-…'` (`printout.StyleSource`), `no-store`, `nosniff`, `Referrer-Policy: no-referrer`.
+- `GET /api/years/{year}/overview.csv`: `jahresuebersicht-<year>.csv` als `attachment`, UTF-8 mit BOM, `;`, CRLF, Dezimalkomma, Spalten `Abschnitt;Bereich;Schlüssel;Name;Einnahmen;Ausgaben;Überschuss`, Abschnitte `Konto`, `Bereich`, `Kategorie`, `Kostenstelle`, `Summe`; Formelschutz mit `'`. `Content-Security-Policy: default-src 'none'`, `no-store`.
+
+Bericht und CSV enthalten keine Einzelbuchungen, Buchungstexte, Belegnummern oder Personen; das Log der Routen nur Methode, Route, Status und Dauer.
+
 ### Entwürfe
 
 Ein Entwurf ist eine Buchung vor dem Buchen, keine Aufzeichnung: kein Prüfprotokoll, keine fachliche Prüfung, er darf unvollständig sein. Alle Routen brauchen `finanzen.buchen`.

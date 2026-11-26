@@ -1,0 +1,31 @@
+:root { color-scheme: light; }
+body {
+  margin: 0 auto;
+  padding: 1rem;
+  max-width: 60rem;
+  font: 0.95rem/1.4 system-ui, sans-serif;
+  background: Canvas;
+  color: CanvasText;
+}
+h1 { font-size: 1.4rem; margin: 0.25rem 0; }
+h2 { font-size: 1.1rem; margin: 1.5rem 0 0.4rem; }
+h3 { font-size: 1rem; margin: 1rem 0 0.3rem; }
+p { margin: 0.4rem 0; }
+.draft { display: inline-block; border: 2px solid CanvasText; padding: 0.1rem 0.6rem; font-weight: bold; letter-spacing: 0.1em; text-transform: uppercase; }
+table { width: 100%; border-collapse: collapse; margin: 0.4rem 0 0.8rem; }
+th, td { border-bottom: 1px solid GrayText; padding: 0.25rem 0.4rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+th { font-weight: 600; }
+.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+tr.sum td, tr.sum th { font-weight: 600; border-top: 1px solid CanvasText; }
+.prior { color: GrayText; }
+.head { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+.notes { margin-top: 1.5rem; font-size: 0.85rem; }
+.notes p { margin: 0.3rem 0; }
+@page { size: A4; margin: 15mm; }
+@media print {
+  * { background: transparent !important; color: black !important; }
+  body { max-width: none; padding: 0; font-size: 9.5pt; }
+  th, td { border-color: black; }
+  .draft { border-color: black; }
+  section { break-inside: avoid; }
+}
