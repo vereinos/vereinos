@@ -14,8 +14,10 @@
 **/node_modules
 **/*_test.go
 **/testdata
-# The manifests of the menu group (flow sdk/group).
+# The manifests of the menu group (flow sdk/group) and of "For me" (flow
+# sdk/selfservice).
 !sdk/testdata/group
+!sdk/testdata/selfservice
 core/internal/webui/static/*
 !core/internal/webui/static/.gitkeep
 web/**/*.test.ts

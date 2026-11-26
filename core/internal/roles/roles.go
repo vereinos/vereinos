@@ -417,6 +417,20 @@ func (s *Service) Guest(ctx context.Context, accountID string) (bool, error) {
 	return guest, nil
 }
 
+// HasMember reports whether the account is bound to a member
+// (access.SelfServiceViewer); false for an unknown account.
+func (s *Service) HasMember(ctx context.Context, accountID string) (bool, error) {
+	var member bool
+	err := s.st.DB().QueryRowContext(ctx, `SELECT member_id IS NOT NULL FROM accounts WHERE id = ?`, accountID).Scan(&member)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("roles: has member: %w", err)
+	}
+	return member, nil
+}
+
 // GuestHosts returns the account IDs of the active hosts of guestID
 // (access.ModuleViewer), sorted: the regular, unlocked accounts of the
 // members whose "My helpers" list it, while guestID is an unlocked guest.
@@ -447,7 +461,10 @@ func (s *Service) GuestHosts(ctx context.Context, guestID string) ([]string, err
 	return hosts, nil
 }
 
-var _ access.ModuleViewer = (*Service)(nil)
+var (
+	_ access.ModuleViewer      = (*Service)(nil)
+	_ access.SelfServiceViewer = (*Service)(nil)
+)
 
 var _ access.Scoper = (*Service)(nil)
 

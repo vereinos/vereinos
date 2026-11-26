@@ -385,6 +385,17 @@
                   "de": { "type": "string", "minLength": 1, "maxLength": 40 }, "en": { "type": "string", "minLength": 1, "maxLength": 40 } } },
                 "icon": { "enum": ["home","list","map","calendar","chart","people","chat","search","add","settings","inventory","drop","description","info","more"] },
                 "order": { "type": "integer", "minimum": 0, "maximum": 999 } } } } }
+        },
+        "self_service": {
+          "type": "object",
+          "description": "The one page of the module for every member with an account, such as \"My donations\" (sdk/pflicht-endpunkte.md, \"Selbstbedienung\"). The core shows a link to path below the address of the module under \"For me\" in the top bar and as a tile on the desk to accounts with a member that are no guests. It grants no right: the page checks the member itself. path has at most 128 characters, no // and no ..; name in de and en with 1–40 characters each and no control characters; the core checks that (vos module validate). Needs a core with K-S1.",
+          "additionalProperties": false,
+          "required": ["path", "name"],
+          "properties": {
+            "path": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^(/[A-Za-z0-9_-]+)*/?$" },
+            "name": { "type": "object", "additionalProperties": false, "required": ["de", "en"], "properties": {
+              "de": { "type": "string", "minLength": 1, "maxLength": 40 }, "en": { "type": "string", "minLength": 1, "maxLength": 40 } } }
+          }
         }
       }
     },

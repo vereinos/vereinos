@@ -112,6 +112,8 @@ func (failingRights) Guest(context.Context, string) (bool, error) { return false
 
 func (failingRights) GuestHosts(context.Context, string) ([]string, error) { return []string{}, nil }
 
+func (failingRights) HasMember(context.Context, string) (bool, error) { return false, nil }
+
 func TestAdminEntryRightsFail(t *testing.T) {
 	h, err := NewHandler(Options{
 		CoreURL: coreURL, AdminURL: adminURL, Identifier: fakeIdentifier{},

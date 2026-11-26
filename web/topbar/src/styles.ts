@@ -183,6 +183,7 @@ a { color: inherit; text-decoration: none; }
   background: color-mix(in srgb, ${c('scrim')} 32%, transparent);
 }
 .panel-title { margin: 0 0 8px; font-size: 1rem; line-height: 1.5rem; font-weight: 500; color: ${c('on-surface-variant')}; }
+.section-title { margin-top: 16px; font-size: 0.875rem; line-height: 1.25rem; }
 .tiles {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -10,8 +10,8 @@ const TOPBAR = '/api/v1/topbar';
 
 const module = (id: string, de: string) => ({ id, name: { de, en: de }, url: `https://${id}.verein.example/` });
 
-function topbar(modules: unknown[]) {
-  return { account: { displayName: 'Erika' }, coreUrl: 'https://verein.example', modules, counters: {} };
+function topbar(modules: unknown[], selfService: unknown[] = []) {
+  return { account: { displayName: 'Erika' }, coreUrl: 'https://verein.example', modules, selfService, counters: {} };
 }
 
 /** A desk API that keeps the tiles like the core, and a top bar with modules. */
@@ -20,6 +20,7 @@ function deskApi({
   modules = [] as unknown[],
   tiles = [] as { id: string; hidden: boolean }[],
   failPut = false,
+  selfService = [] as unknown[],
 } = {}) {
   const state = { tiles: [...tiles], puts: [] as unknown[] };
   const routes = {
@@ -31,7 +32,7 @@ function deskApi({
       state.tiles = body.tiles;
       return jsonResponse({ tiles: state.tiles });
     },
-    [`GET ${TOPBAR}`]: () => jsonResponse(topbar(modules)),
+    [`GET ${TOPBAR}`]: () => jsonResponse(topbar(modules, selfService)),
   };
   return { state, routes };
 }
@@ -287,6 +288,94 @@ describe('desk tiles', () => {
     const app = await renderApp({ settings: { scheme: 'system', language: 'en' } });
     await flush();
     expect(section(app.container, 'tiles')?.textContent).toContain('All tiles are hidden.');
+  });
+});
+
+describe('desk tile "For me"', () => {
+  const page = (module: string, de: string, en: string, path = '/mine') => ({ module, name: { de, en }, url: `https://${module}.verein.example${path}` });
+  const DONATIONS = page('spenden', 'Meine Spenden', 'My donations');
+  const FEES = page('beitraege', 'Meine Beiträge', 'My fees', '/');
+  const tileIds = (container: ParentNode) => [...(section(container, 'tiles')?.querySelectorAll<HTMLElement>('li[data-tile]') ?? [])].map((li) => li.dataset.tile);
+  const own = (container: ParentNode) => section(container, 'tiles')?.querySelector<HTMLElement>('li[data-tile="core.selfservice"]') ?? null;
+
+  it.each([
+    ['de', 'Für mich', 'Meine Spenden'],
+    ['en', 'For me', 'My donations'],
+  ] as const)('shows a row with a link for each page, the name without a link (%s)', async (language, name, first) => {
+    stubApi({ routes: deskApi({ modules: [module('imkerei', 'Imkerei')], selfService: [DONATIONS, FEES] }).routes });
+    const app = await renderApp({ settings: { scheme: 'system', language } });
+    await flush();
+    expect(tileIds(app.container)).toEqual(['imkerei', 'core.selfservice']);
+    const tile = own(app.container)!;
+    expect(tile.textContent).toContain(name);
+    const links = [...tile.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]);
+    expect(links).toEqual([
+      [first, DONATIONS.url],
+      [language === 'de' ? 'Meine Beiträge' : 'My fees', FEES.url],
+    ]);
+    expect(tile.querySelector('p')).toBeNull();
+  });
+
+  it('shows at most five rows', async () => {
+    const many = Array.from({ length: 7 }, (_, i) => page(`m${i}x`, `Seite ${i}`, `Page ${i}`));
+    stubApi({ routes: deskApi({ selfService: many }).routes });
+    const app = await renderApp();
+    await flush();
+    expect(own(app.container)!.querySelectorAll('ul li a')).toHaveLength(5);
+  });
+
+  it('is left out without pages, and a stored ID is ignored', async () => {
+    stubApi({ routes: deskApi({ modules: [module('imkerei', 'Imkerei')], tiles: [{ id: 'core.selfservice', hidden: false }] }).routes });
+    const app = await renderApp();
+    await flush();
+    expect(tileIds(app.container)).toEqual(['imkerei']);
+    expect(section(app.container, 'tiles')?.textContent).not.toContain('Für mich');
+  });
+
+  it('as the only tile, there is no empty state "no modules"', async () => {
+    stubApi({ routes: deskApi({ selfService: [DONATIONS] }).routes });
+    const app = await renderApp();
+    await flush();
+    expect(tileIds(app.container)).toEqual(['core.selfservice']);
+    expect(section(app.container, 'tiles')?.textContent).not.toContain('Noch keine Module');
+    expect(section(app.container, 'tiles')?.textContent).toContain('Kacheln anpassen');
+  });
+
+  it('can be hidden and moved, and PUT stores its ID', async () => {
+    const api = deskApi({ modules: [module('imkerei', 'Imkerei'), module('kasse', 'Kasse')], selfService: [DONATIONS] });
+    stubApi({ routes: api.routes });
+    const app = await renderApp();
+    await flush();
+    expect(tileIds(app.container)).toEqual(['imkerei', 'kasse', 'core.selfservice']);
+
+    await click(button(app.container, 'Kacheln anpassen'));
+    await click(button(dialog()!, '„Für mich“ nach oben'));
+    await click(button(dialog()!, '„Für mich“ nach oben'));
+    await click(button(dialog()!, 'Speichern'));
+    await flush();
+    expect(api.state.puts).toEqual([
+      {
+        tiles: [
+          { id: 'core.selfservice', hidden: false },
+          { id: 'imkerei', hidden: false },
+          { id: 'kasse', hidden: false },
+        ],
+      },
+    ]);
+    expect(tileIds(app.container)).toEqual(['core.selfservice', 'imkerei', 'kasse']);
+
+    await click(button(app.container, 'Kacheln anpassen'));
+    await click(dialog()!.querySelector<HTMLInputElement>('input[aria-label="„Für mich“ anzeigen"]'));
+    await click(button(dialog()!, 'Speichern'));
+    await flush();
+    expect(api.state.puts[1]).toEqual({
+      tiles: [
+        { id: 'core.selfservice', hidden: true },
+        { id: 'imkerei', hidden: false },
+        { id: 'kasse', hidden: false },
+      ],
+    });
+    expect(tileIds(app.container)).toEqual(['imkerei', 'kasse']);
   });
 });
 

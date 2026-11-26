@@ -261,6 +261,34 @@ func ModuleVisible(ctx context.Context, v ModuleViewer, accountID string, m Modu
 	return false, nil
 }
 
+// SelfServiceViewer is what SelfServiceVisible asks (roles.Service).
+type SelfServiceViewer interface {
+	// Guest reports whether the account is a guest; false for an unknown
+	// account.
+	Guest(ctx context.Context, accountID string) (bool, error)
+	// HasMember reports whether the account is bound to a member; false
+	// for an unknown account.
+	HasMember(ctx context.Context, accountID string) (bool, error)
+}
+
+// SelfServiceVisible reports whether the account sees the self-service
+// pages of the modules (provides.self_service): an account that is no
+// guest and has a member, whatever the status of the member and without
+// any right, since the page decides which data there are. It shows a link
+// and grants nothing. Any error gives false. It is the one place of this
+// rule.
+func SelfServiceVisible(ctx context.Context, v SelfServiceViewer, accountID string) (bool, error) {
+	guest, err := v.Guest(ctx, accountID)
+	if err != nil || guest {
+		return false, err
+	}
+	member, err := v.HasMember(ctx, accountID)
+	if err != nil {
+		return false, err
+	}
+	return member, nil
+}
+
 // GuestRights returns the effective guest rights of the account in module
 // m, sorted and never nil; empty for an account that is no guest. They are
 // computed at every call and never stored (docs/konzept-gastkonten.md, E3):

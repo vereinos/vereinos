@@ -126,8 +126,12 @@ type Config struct {
 	// GroupDir holds the manifests of the menu group (sdk/testdata/group,
 	// group.go), served through SelftestUpstream; empty leaves them out.
 	GroupDir string
-	Logger   *slog.Logger
-	Now      func() time.Time
+	// SelfServiceDir holds the manifests of "For me"
+	// (sdk/testdata/selfservice, selfservice.go), served through
+	// SelftestUpstream; empty leaves them out.
+	SelfServiceDir string
+	Logger         *slog.Logger
+	Now            func() time.Time
 }
 
 // TestCore is the core of the browser check. Build it with New.
@@ -221,8 +225,8 @@ func New(cfg Config) (*TestCore, error) {
 		tc.upstream = "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(m.Ingress.Port))
 	}
 	tc.members.Store(membersPending)
-	mods := []ingress.Module{{ID: m.ID, Label: label, Upstream: tc.upstream, Path: m.Ingress.Path, Name: m.Name, Rights: m.Provides.Rights, Group: m.Provides.Group}}
-	bar := []topbar.Module{{ID: m.ID, Name: m.Name, URL: moduleURL, Rights: m.Provides.Rights, GuestRights: m.Provides.GuestRights, Group: m.Provides.Group}}
+	mods := []ingress.Module{{ID: m.ID, Label: label, Upstream: tc.upstream, Path: m.Ingress.Path, Name: m.Name, Rights: m.Provides.Rights, Group: m.Provides.Group, SelfService: m.Provides.SelfService}}
+	bar := []topbar.Module{{ID: m.ID, Name: m.Name, URL: moduleURL, Rights: m.Provides.Rights, GuestRights: m.Provides.GuestRights, Group: m.Provides.Group, SelfService: m.Provides.SelfService}}
 	if cfg.SelftestUpstream != "" {
 		mods = append(mods, ingress.Module{ID: selftestID, Label: selftestID + addressSuffix, Upstream: cfg.SelftestUpstream, Path: "/"})
 		selftestURL, err := ingress.ModuleURL(PublicURL, selftestID+addressSuffix)
@@ -251,6 +255,24 @@ func New(cfg Config) (*TestCore, error) {
 				}
 				mods = append(mods, ingress.Module{ID: f.ID, Label: label, Upstream: cfg.SelftestUpstream, Path: f.Ingress.Path, Name: f.Name, Group: f.Provides.Group})
 				bar = append(bar, topbar.Module{ID: f.ID, Name: f.Name, URL: u, Group: f.Provides.Group})
+			}
+		}
+		if cfg.SelfServiceDir != "" {
+			fixtures, err := loadSelfServiceFixtures(cfg.SelfServiceDir)
+			if err != nil {
+				return nil, err
+			}
+			for _, f := range fixtures {
+				if f.ID == m.ID {
+					continue
+				}
+				label := f.ID + addressSuffix
+				u, err := ingress.ModuleURL(PublicURL, label)
+				if err != nil {
+					return nil, err
+				}
+				mods = append(mods, ingress.Module{ID: f.ID, Label: label, Upstream: cfg.SelftestUpstream, Path: f.Ingress.Path, Name: f.Name, Rights: f.Provides.Rights, SelfService: f.Provides.SelfService})
+				bar = append(bar, topbar.Module{ID: f.ID, Name: f.Name, URL: u, Rights: f.Provides.Rights, SelfService: f.Provides.SelfService})
 			}
 		}
 	}
@@ -418,6 +440,12 @@ func (p personRights) HasRight(_ context.Context, id string, right access.Right)
 
 func (personRights) Guest(_ context.Context, id string) (bool, error) {
 	return id == tom.Sub || id == gina.Sub, nil
+}
+
+// HasMember: Anna, Ida and Kai have a member, the guests Tom and Gina
+// none (access.SelfServiceVisible).
+func (personRights) HasMember(_ context.Context, id string) (bool, error) {
+	return id == anna.Sub || id == ida.Sub || id == kai.Sub, nil
 }
 
 // GuestHosts are the hosts of the guest in the helper directory.

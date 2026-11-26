@@ -1045,6 +1045,9 @@ func TestUpdateBackupFails(t *testing.T) {
 	}
 }
 
+// selfServiceJSON is a provides.self_service for the update tests.
+const selfServiceJSON = `{"path": "/mine", "name": {"de": "Meine Völker", "en": "My colonies"}}`
+
 func TestConsentChanges(t *testing.T) {
 	base := imkereiIngress(t)
 	cases := []struct {
@@ -1059,6 +1062,9 @@ func TestConsentChanges(t *testing.T) {
 		{"egress", `"egress": false`, `"egress": true`, []string{"egress"}},
 		{"ingress removed", ingressLine, "", []string{"ingress"}},
 		{"guest rights", `"imkerei.nachweise.drucken"]`, `"imkerei.nachweise.drucken"], "guest_rights": ["imkerei.staende.lesen"]`, []string{"provides"}},
+		// A page for every member makes the module visible to all members
+		// (K-S1): the administration agrees to it, and to every change.
+		{"self-service page added", `"imkerei.nachweise.drucken"]`, `"imkerei.nachweise.drucken"], "self_service": ` + selfServiceJSON, []string{"provides"}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1074,6 +1080,12 @@ func TestConsentChanges(t *testing.T) {
 				t.Fatalf("changes %q, want %q", got, tc.want)
 			}
 		})
+	}
+	// A changed page counts as well.
+	withPage := strings.Replace(string(base), `"imkerei.nachweise.drucken"]`, `"imkerei.nachweise.drucken"], "self_service": `+selfServiceJSON, 1)
+	renamed := strings.Replace(withPage, `"Meine Völker"`, `"Meine Bienen"`, 1)
+	if got := consentChanges(parseManifest(t, []byte(withPage)), parseManifest(t, []byte(renamed))); !slices.Equal(got, []string{"provides"}) {
+		t.Fatalf("changes of a renamed page %q, want provides", got)
 	}
 }
 

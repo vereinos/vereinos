@@ -369,7 +369,7 @@ else
 		--tmpfs /tmp:size=1m,mode=1777 \
 		-v "$secretshost/core:/run/secrets/oidc_client_secret:ro" -v "$manifesthost:/module.json:ro" \
 		"$image_core" -manifest /module.json -secret-file /run/secrets/oidc_client_secret \
-		-rights "$rights" -selftest-socket /tmp/selftest.sock -group /group -partial-rights "$partial_rights" >/dev/null 2>>"$out/build.log" ||
+		-rights "$rights" -selftest-socket /tmp/selftest.sock -group /group -partial-rights "$partial_rights" -selfservice /selfservice >/dev/null 2>>"$out/build.log" ||
 		setup_failed "Der Testkern ließ sich nicht starten (siehe build.log)."
 	docker logs -f "$core" >"$out/testcore.log" 2>&1 &
 	logpids="$logpids $!"

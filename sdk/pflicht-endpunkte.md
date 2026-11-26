@@ -331,6 +331,31 @@ GET /vos/ledger/ids?year=<2000..2100>&after=<seq>&limit=<1..2000>
 - Höchstens 256 KiB je Antwort, binnen 8 Sekunden. Nur `GET` (sonst `405` mit `Allow: GET`), falsche Parameter (`after` keine Zahl ab 0, `limit` außerhalb, `year` fehlt oder außerhalb) `400 {"error":"invalid"}`; das Token wird wie immer zuerst geprüft.
 - Die Einzelposten sind pseudonyme personenbezogene Daten: Zweck und Frist nennt das Modul unter `/vos/records`.
 
+### Selbstbedienung (optional)
+
+Manche Module haben eine Seite für jedes Mitglied, auch ohne Recht im Modul, etwa „Meine Spenden“ der Spenden. Damit Mitglieder sie finden, meldet das Modul **genau eine** solche Seite im Manifest unter `provides.self_service` an:
+
+```json
+"provides": {
+  "rights": ["spenden.lesen", "spenden.erfassen"],
+  "self_service": { "path": "/mine", "name": { "de": "Meine Spenden", "en": "My donations" } }
+}
+```
+
+- `path`: Pfad der Seite unter der Adresse des Moduls, wie bei `provides.setup`: beginnt mit `/`, höchstens 128 Zeichen aus Buchstaben, Ziffern, `/`, `_` und `-`, ohne `//` und `..`, also ohne Schema, Host, Punkt, Query und Fragment.
+- `name`: Name der Seite in `de` und `en`, je 1–40 Zeichen, ohne Steuer- und Formatzeichen.
+- Ein Objekt, keine Liste: höchstens eine Seite je Modul. `vos module validate` prüft das Feld. Ein installiertes Manifest mit ungültigem `self_service` bleibt gültig, der Kern lässt nur die Seite weg (Warnung mit `provides.self_service`).
+
+**Was das Feld tut:** Der Kern zeigt jedem Konto mit Mitglied, das kein Gast ist, einen Link auf die Seite: in der [Leiste](topbar.md) im Raster unter „Für mich“ und auf dem Schreibtisch in der Kachel „Für mich“ (`core.selfservice`, [Schreibtisch](../docs/schreibtisch.md#kacheln)). Das gilt nur, solange der Kern die Oberfläche des Moduls ausliefert. Den Link setzt der Kern selbst aus der Adresse des Moduls und `path` zusammen; die Leiste prüft ihn noch einmal.
+
+**Was es nicht tut:** Es gewährt kein Recht, kein Token und keine Daten. Das Modul erscheint dadurch nicht unter den Apps, und der Kern sagt dem Modul nicht, wer den Link sieht. Gäste und Konten ohne Mitglied (auch die Verwaltung) sehen den Link nicht.
+
+**Die Seite prüft selbst:** Wer die Seite öffnet, meldet sich wie sonst über OIDC an. Das Modul ordnet das `sub` der Sitzung über die Verzeichnisse des Kerns einem Mitglied zu (etwa das Register mit `core.register.read`, [Kern erreichen](kern-erreichen.md)) und zeigt nur dessen Daten. Ohne zugeordnetes Mitglied (auch bei einem Gast, Claim `vos_guest`) zeigt es nichts Persönliches. Welche Daten es gibt, entscheidet allein das Modul; der Status des Mitglieds spielt für den Link keine Rolle.
+
+**Zustimmung:** `provides` ändert sich bei einem Update nur mit Zustimmung. Eine neue oder geänderte Seite macht das Modul für alle Mitglieder sichtbar, deshalb sieht die Verwaltung das vorher im Vergleich („… Seiten für alle Mitglieder“).
+
+**Mindest-Kernversion:** das erste Release mit K-S1, also das erste nach 2026.11.14. Ein älterer Kern oder Supervisor lehnt ein Manifest mit `self_service` ab (`provides` kennt dort das Feld nicht): Installation und Update scheitern dann sauber, die alte Version läuft weiter. Ein Manifest-Feld für die Mindest-Kernversion gibt es noch nicht; das Modul nennt sie in README, Hilfe und Release-Hinweis.
+
 ### Mitglieder ohne Konto
 
 Ein Modul mit `core.memberships.read` oder `core.register.read` kennt Mitglieder auch ohne Konto, unter ihrem Pseudonym für dieses Modul ([Kern erreichen](kern-erreichen.md#zugehörigkeiten)). Für sie ruft der Kern Export, Dateien und Löschung mit einem zweiten Parameter auf:

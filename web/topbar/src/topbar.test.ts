@@ -420,6 +420,86 @@ describe('menu groups', () => {
   });
 });
 
+describe('for me', () => {
+  const SPENDEN = 'https://spenden-abcdefgh.verein.example/mine';
+  const OWN = {
+    ...DATA,
+    account: { displayName: 'Ida Apfel' },
+    modules: [],
+    selfService: [
+      { module: 'spenden', name: { de: 'Meine Spenden', en: 'My donations' }, url: SPENDEN },
+      { module: 'beitraege', name: { de: 'Meine Beiträge', en: 'My fees' }, url: 'https://beitraege-abcdefgh.verein.example/' },
+    ],
+  };
+  const section = (bar: VosTopbar) => {
+    const list = bar.shadowRoot!.querySelector<HTMLElement>('ul[aria-labelledby]');
+    const title = list ? bar.shadowRoot!.getElementById(list.getAttribute('aria-labelledby')!) : null;
+    return { list, title };
+  };
+
+  it.each([
+    ['de', 'Für mich', ['Meine Spenden', 'Meine Beiträge']],
+    ['en', 'For me', ['My donations', 'My fees']],
+  ] as const)('shows the pages for members below the apps (%s)', async (lang, heading, names) => {
+    stubFetch(() => json(OWN));
+    const bar = await mount({ core: CORE, current: 'imkerei', lang });
+    $(bar, '.grid-btn')!.click();
+    const { list, title } = section(bar);
+    expect(title?.tagName).toBe('H3');
+    expect(title?.textContent).toBe(heading);
+    const tiles = [...list!.querySelectorAll<HTMLAnchorElement>('a.tile')];
+    expect(tiles.map((t) => t.querySelector('.tile-name')?.textContent)).toEqual(names);
+    expect(tiles.map((t) => t.querySelector('.tile-icon')?.textContent)).toEqual(names.map((n) => n[0]));
+    expect(tiles[0]!.getAttribute('href')).toBe(SPENDEN);
+    // Below the apps: after the tile of the club, in the order of the core.
+    const all = $$(bar, '.tile');
+    expect(all[0]!.querySelector('.tile-name')?.textContent).toBe(lang === 'de' ? 'Verein' : 'Club');
+    expect(all.slice(1)).toEqual(tiles);
+    // With pages for members the grid is not empty.
+    expect($(bar, '.empty')).toBeNull();
+  });
+
+  it('has no heading without pages', async () => {
+    stubFetch(() => json(DATA));
+    const bar = await mount();
+    $(bar, '.grid-btn')!.click();
+    expect(section(bar).list).toBeNull();
+    expect(bar.shadowRoot!.innerHTML).not.toContain('Für mich');
+  });
+
+  it('marks the page of the current module only while the module has no tile', async () => {
+    stubFetch(() => json(OWN));
+    const bar = await mount({ core: CORE, current: 'spenden' });
+    $(bar, '.grid-btn')!.click();
+    expect($$(bar, '.tile[aria-current]').map((t) => t.getAttribute('href'))).toEqual([SPENDEN]);
+    bar.remove();
+    stubFetch(() => json({ ...OWN, modules: [{ id: 'spenden', name: { de: 'Spenden' }, url: 'https://spenden-abcdefgh.verein.example/' }] }));
+    const other = await mount({ core: CORE, current: 'spenden' });
+    $(other, '.grid-btn')!.click();
+    expect($$(other, '.tile[aria-current]').map((t) => t.getAttribute('href'))).toEqual(['https://spenden-abcdefgh.verein.example/']);
+  });
+
+  it('sets names as text, never as HTML', async () => {
+    stubFetch(() => json({ ...OWN, selfService: [{ module: 'spenden', name: { de: '<img src=x onerror=alert(1)>' }, url: SPENDEN }] }));
+    const bar = await mount();
+    $(bar, '.grid-btn')!.click();
+    expect(bar.shadowRoot!.querySelector('img')).toBeNull();
+    expect(section(bar).list?.textContent).toContain('<img src=x onerror=alert(1)>');
+  });
+
+  it('shows nothing to a guest, even if sent', async () => {
+    stubFetch(() => json({ ...OWN, account: { displayName: 'Tom', guest: true } }));
+    const bar = await mount();
+    $(bar, '.grid-btn')!.click();
+    expect(section(bar).list).toBeNull();
+  });
+
+  it('has the texts in German and English', () => {
+    expect(MESSAGES.de.forMe).toBe('Für mich');
+    expect(MESSAGES.en.forMe).toBe('For me');
+  });
+});
+
 describe('administration', () => {
   const ADMIN = { ...DATA, admin: { url: `${CORE}/verwaltung` } };
   const names = (bar: VosTopbar) => $$(bar, '.tile').map((t) => t.querySelector('.tile-name')?.textContent);

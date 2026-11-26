@@ -75,8 +75,9 @@ func TestTilesPerAccount(t *testing.T) {
 	if got := f.storedTiles(t, accountB); !slices.Equal(got, b) {
 		t.Fatalf("B = %v", got)
 	}
-	// Replaces the whole list; the order is the new position.
-	a = []Tile{{ID: "imkerei"}, {ID: "kasse", Hidden: true}}
+	// Replaces the whole list; the order is the new position. The tile
+	// "For me" of the core (core.selfservice) is stored like a module.
+	a = []Tile{{ID: "imkerei"}, {ID: "core.selfservice"}, {ID: "kasse", Hidden: true}}
 	f.do(t, "PUT", TilesPath, accountA, tilesBody(a...))
 	if got := f.storedTiles(t, accountA); !slices.Equal(got, a) {
 		t.Fatalf("A after second PUT = %v", got)
