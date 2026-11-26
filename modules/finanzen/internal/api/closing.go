@@ -35,11 +35,18 @@ type closeInput struct {
 		AccountID      string `json:"account_id"`
 		StatementCents *int64 `json:"statement_cents"`
 	} `json:"bank"`
+	Corrections []struct {
+		AccountID string  `json:"account_id"`
+		Area      string  `json:"area"`
+		Reason    *string `json:"reason"`
+	} `json:"corrections"`
 }
 
 // closeYear is POST /api/years/{year}/close: confirm true (400
 // unconfirmed otherwise), the checklist_sha256 of GET …/closing and the
-// statement of every bank account of its bank list. It answers the
+// statement of every bank account of its bank list; corrections (may be
+// left out) carries a carry correction for every account of a
+// correctable conflict of carry_possible (F4a-iii). It answers the
 // closing.
 func (s *server) closeYear(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	year, ok := parseYear(r.PathValue("year"))
@@ -67,6 +74,13 @@ func (s *server) closeYear(w http.ResponseWriter, r *http.Request, sess *session
 			return
 		}
 		ci.Bank = append(ci.Bank, store.BankStatement{AccountID: b.AccountID, StatementCents: *b.StatementCents})
+	}
+	for _, c := range in.Corrections {
+		if c.Reason == nil {
+			s.fail(w, r, store.ErrInvalid)
+			return
+		}
+		ci.Corrections = append(ci.Corrections, store.CarryCorrectionInput{AccountID: c.AccountID, Area: c.Area, Reason: *c.Reason})
 	}
 	c, err := s.Store.CloseYear(r.Context(), year, ci, sess.Sub)
 	if err != nil {

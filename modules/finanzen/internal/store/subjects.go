@@ -106,25 +106,33 @@ type ReopenDecisionRef struct {
 	State     string `json:"state"`
 }
 
+// CarryCorrectionRef is a carry correction an account of the core booked
+// with a closing: the closed year and when, no amounts, no reason.
+type CarryCorrectionRef struct {
+	Year      int    `json:"year"`
+	CreatedAt string `json:"created_at"`
+}
+
 // AccountExport is what the module holds about an account of the core
 // (/vos/export): its *_by_sub references and its rows of audit_log.
 type AccountExport struct {
-	SettingsUpdatedAt  *string             `json:"settings_updated_at"`
-	YearsOpened        []int               `json:"years_opened"`
-	AccountsCreated    []AccountRef        `json:"accounts_created"`
-	OpeningsSet        []OpeningRef        `json:"openings_set"`
-	CategoriesCreated  []CategoryRef       `json:"categories_created"`
-	CostCentersCreated []CostCenterRef     `json:"cost_centers_created"`
-	EntriesBooked      []EntryRef          `json:"entries_booked"`
-	Drafts             []DraftRef          `json:"drafts"`
-	NumberFloorsSet    []FloorRef          `json:"number_floors_set"`
-	CashCounts         []CountRef          `json:"cash_counts"`
-	YearClosings       []ClosingRef        `json:"year_closings"`
-	AuditSignatures    []AuditSignatureRef `json:"audit_signatures"`
-	AuditDrafts        []AuditDraftRef     `json:"audit_drafts"`
-	ReopenRequests     []ReopenRequestRef  `json:"reopen_requests"`
-	ReopenDecisions    []ReopenDecisionRef `json:"reopen_decisions"`
-	AuditLog           []AuditEntry        `json:"audit_log"`
+	SettingsUpdatedAt  *string              `json:"settings_updated_at"`
+	YearsOpened        []int                `json:"years_opened"`
+	AccountsCreated    []AccountRef         `json:"accounts_created"`
+	OpeningsSet        []OpeningRef         `json:"openings_set"`
+	CategoriesCreated  []CategoryRef        `json:"categories_created"`
+	CostCentersCreated []CostCenterRef      `json:"cost_centers_created"`
+	EntriesBooked      []EntryRef           `json:"entries_booked"`
+	Drafts             []DraftRef           `json:"drafts"`
+	NumberFloorsSet    []FloorRef           `json:"number_floors_set"`
+	CashCounts         []CountRef           `json:"cash_counts"`
+	YearClosings       []ClosingRef         `json:"year_closings"`
+	AuditSignatures    []AuditSignatureRef  `json:"audit_signatures"`
+	AuditDrafts        []AuditDraftRef      `json:"audit_drafts"`
+	ReopenRequests     []ReopenRequestRef   `json:"reopen_requests"`
+	ReopenDecisions    []ReopenDecisionRef  `json:"reopen_decisions"`
+	CarryCorrections   []CarryCorrectionRef `json:"carry_corrections"`
+	AuditLog           []AuditEntry         `json:"audit_log"`
 }
 
 // collect appends every row of q with args, scanned by scan, to out.
@@ -154,7 +162,7 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 		CategoriesCreated: []CategoryRef{}, CostCentersCreated: []CostCenterRef{}, EntriesBooked: []EntryRef{},
 		Drafts: []DraftRef{}, NumberFloorsSet: []FloorRef{}, CashCounts: []CountRef{}, YearClosings: []ClosingRef{},
 		AuditSignatures: []AuditSignatureRef{}, AuditDrafts: []AuditDraftRef{}, ReopenRequests: []ReopenRequestRef{},
-		ReopenDecisions: []ReopenDecisionRef{}, AuditLog: []AuditEntry{}}
+		ReopenDecisions: []ReopenDecisionRef{}, CarryCorrections: []CarryCorrectionRef{}, AuditLog: []AuditEntry{}}
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, `SELECT updated_at FROM settings WHERE id = 1 AND updated_by_sub = ?`, sub).Scan(&out.SettingsUpdatedAt)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -240,6 +248,14 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 			}, sub); err != nil {
 			return err
 		}
+		if err := collect(ctx, tx, &out.CarryCorrections, `SELECT year, created_at FROM carry_corrections WHERE created_by_sub = ?
+				ORDER BY created_at, id`,
+			func(r *sql.Rows) (v CarryCorrectionRef, err error) {
+				err = r.Scan(&v.Year, &v.CreatedAt)
+				return
+			}, sub); err != nil {
+			return err
+		}
 		return collect(ctx, tx, &out.AuditLog, `SELECT at, action, object_id, detail FROM audit_log WHERE sub = ? ORDER BY at, id`,
 			func(r *sql.Rows) (a AuditEntry, err error) {
 				err = r.Scan(&a.At, &a.Action, &a.ObjectID, &a.Detail)
@@ -253,14 +269,14 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 }
 
 // EraseAccount clears sub in every *_by_sub column outside audit_log,
-// entries, cash_counts and year_closings, audit_drafts.created_by_sub
+// entries, cash_counts, year_closings and carry_corrections, audit_drafts.created_by_sub
 // included, deletes the drafts of sub, withdraws its open requests to
 // reopen a year and clears it from every request that did not take
 // effect (eraseReopenings), and returns the rows changed.
-// Entries, counts and closings keep their sub as part of the record
-// (lit. c), the signatures of an audit its sub and name (lit. f);
+// Entries, counts, closings and carry corrections keep their sub as part
+// of the record (lit. c), the signatures of an audit its sub and name (lit. f);
 // confirmed requests to reopen keep both subs (lit. c and f);
-// EntriesBookedBy, CountsBy, ClosingsBy, AuditsBy and ReopeningsBy tell whether there
+// EntriesBookedBy, CountsBy, ClosingsBy, CarryCorrectionsBy, AuditsBy and ReopeningsBy tell whether there
 // are any. Its rows of audit_log stay until
 // retention.AuditYears (audit true when there are any).
 func (s *Store) EraseAccount(ctx context.Context, sub string) (rows int64, audit bool, err error) {
