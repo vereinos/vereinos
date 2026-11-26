@@ -18,6 +18,7 @@ describe('parseTopbar', () => {
       coreUrl: 'https://verein.example',
       modules: [{ id: 'imkerei', name: { de: 'Imkerei' }, url: 'https://imkerei-k7m2qx9a.verein.example/' }],
       groups: [],
+      selfService: [],
       guest: false,
       counters: { chat: { unread: 2, url: 'https://verein.example/chat' } },
     });
@@ -92,6 +93,35 @@ describe('parseTopbar', () => {
     const base = { account: { displayName: 'Erika' }, coreUrl: 'https://verein.example', modules: [], counters: {} };
     for (const groups of [undefined, null, {}, 'x', [null, 3]]) {
       expect(parseTopbar({ ...base, groups })?.groups).toEqual([]);
+    }
+  });
+
+  it('keeps valid pages for members and leaves out those that do not fit', () => {
+    const base = { account: { displayName: 'Ida' }, coreUrl: 'https://verein.example', modules: [], counters: {} };
+    const mine = { module: 'spenden', name: { de: 'Meine Spenden', en: 'My donations' }, url: 'https://spenden-abcdefgh.verein.example/mine' };
+    const onlyEn = { module: 'beitraege', name: { en: 'Payments' }, url: 'https://beitraege-abcdefgh.verein.example/' };
+    const d = parseTopbar({
+      ...base,
+      selfService: [
+        mine,
+        { ...mine, url: 'javascript:alert(1)' },
+        { ...mine, url: '/mine' },
+        { ...mine, name: {} },
+        { ...mine, name: { de: ' ', en: '' } },
+        { ...mine, name: { fr: 'Mes dons' } },
+        { ...mine, module: 'Böse' },
+        { url: mine.url, name: mine.name },
+        'x',
+        onlyEn,
+      ],
+    });
+    expect(d?.selfService).toEqual([mine, onlyEn]);
+  });
+
+  it('reads missing or broken pages for members as none', () => {
+    const base = { account: { displayName: 'Ida' }, coreUrl: 'https://verein.example', modules: [], counters: {} };
+    for (const selfService of [undefined, null, {}, 'x', [null, 3]]) {
+      expect(parseTopbar({ ...base, selfService })?.selfService).toEqual([]);
     }
   });
 

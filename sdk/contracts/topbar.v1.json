@@ -84,6 +84,23 @@
         }
       }
     },
+    "selfService": {
+      "type": "array",
+      "description": "Pages for every member, shown under \"For me\" (added in place, readers that do not know it ignore it): the page each served module reports under provides.self_service, sorted by the name of the module. Empty for guests and accounts without a member, also when the account sees the module in modules. The entry is only a link; the page checks the member itself (sdk/pflicht-endpunkte.md, \"Selbstbedienung\").",
+      "items": {
+        "type": "object",
+        "required": ["module", "name", "url"],
+        "properties": {
+          "module": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "ID of the module the page belongs to." },
+          "name": {
+            "type": "object",
+            "description": "Name of the page from the manifest, de and en.",
+            "additionalProperties": { "type": "string" }
+          },
+          "url": { "type": "string", "format": "uri", "pattern": "^https?://", "description": "Origin of the module host and the path of the page." }
+        }
+      }
+    },
     "admin": {
       "type": "object",
       "description": "The tile \"Verwaltung\" (administration area of the core). Only present when the account holds at least one administration right of the core, club-wide or (reading members) for some departments; it says nothing about which. Readers that do not know it ignore it.",

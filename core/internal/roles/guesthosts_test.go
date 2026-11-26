@@ -129,3 +129,26 @@ func TestGuestHoldsNoCoreRight(t *testing.T) {
 		t.Fatalf("GuestRights after the host lost the right = %v, %v", got, err)
 	}
 }
+
+// HasMember is true for an account bound to a member, locked or not, and
+// false for a guest, an account without member and an unknown account.
+func TestHasMember(t *testing.T) {
+	f := newFixture(t)
+	f.member(acct("m-erika"), acct("erika"), false)
+	f.member(acct("m-locked"), acct("locked"), true)
+	f.guest(acct("guest"), false)
+	f.exec(`INSERT INTO accounts (id, display_name, created_at) VALUES (?, 'Admin', ?)`, acct("admin"), guestTestTime)
+	for id, want := range map[string]bool{
+		acct("erika"): true, acct("locked"): true,
+		acct("guest"): false, acct("admin"): false, acct("nobody"): false,
+	} {
+		if got, err := f.svc.HasMember(f.ctx, id); err != nil || got != want {
+			t.Errorf("HasMember(%s) = %v, %v; want %v", id, got, err, want)
+		}
+	}
+	ctx, cancel := context.WithCancel(f.ctx)
+	cancel()
+	if got, err := f.svc.HasMember(ctx, acct("erika")); err == nil || got {
+		t.Errorf("HasMember with a cancelled context = %v, %v; want false and an error", got, err)
+	}
+}

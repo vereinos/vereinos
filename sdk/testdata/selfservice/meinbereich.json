@@ -1,0 +1,13 @@
+{
+  "id": "meinbereich",
+  "version": "2026.11.0",
+  "name": {"de": "Mein Bereich (Test)", "en": "My area (test)"},
+  "image": "codeberg.org/oerm/vereinos-meinbereich",
+  "ingress": {"port": 8080, "path": "/selfservice/"},
+  "permissions": [],
+  "provides": {
+    "rights": ["meinbereich.lesen"],
+    "self_service": {"path": "/selfservice/", "name": {"de": "Mein Bereich", "en": "My area"}}
+  },
+  "resources": {"memory_mb": 64, "cpu": 0.5}
+}

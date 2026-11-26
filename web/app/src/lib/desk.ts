@@ -1,7 +1,8 @@
 // The desk, the start page (/api/v1/desk, docs/schreibtisch.md): entries of
 // the sections from the sources of the core, and the tiles of the account.
-// Tiles are, for now, the modules the account may see (GET /api/v1/topbar).
-import { moduleName, parseTopbar, type ModuleEntry } from '@vereinos/topbar/data';
+// Tiles are, for now, the modules the account may see and the tile "For me"
+// with the pages for every member (both from GET /api/v1/topbar).
+import { moduleName, parseTopbar, type ModuleEntry, type SelfServiceEntry } from '@vereinos/topbar/data';
 import { apiCall } from './api';
 import { ApiError } from './auth';
 
@@ -176,11 +177,19 @@ export async function saveTiles(tiles: TileSetting[]): Promise<TileSetting[]> {
   return parseDesk({ sections: {}, tiles: isRecord(body) ? body.tiles : [] }).tiles;
 }
 
-/** The modules the account may see, in the order of the top bar. */
-export async function getModules(signal?: AbortSignal): Promise<ModuleEntry[]> {
+/** ID of the tile "For me": the pages of the modules for every member (provides.self_service). */
+export const SELF_SERVICE_TILE = 'core.selfservice';
+
+/** What the desk takes from the top bar: the modules the account may see and its pages for members, in the order of the bar. */
+export interface DeskModules {
+  modules: ModuleEntry[];
+  selfService: SelfServiceEntry[];
+}
+
+export async function getModules(signal?: AbortSignal): Promise<DeskModules> {
   const data = parseTopbar(await apiCall('GET', TOPBAR, undefined, signal));
   if (!data) throw new ApiError(200, 'invalid_response');
-  return data.modules;
+  return { modules: data.modules, selfService: data.selfService };
 }
 
 export interface Tile {
@@ -198,6 +207,7 @@ export interface Tile {
 /** What a tile with data shows; url is where the tile leads. */
 export type TileData =
   | { kind: 'count'; title: DeskText; count: number; url: string }
+  /** title and url may be empty: the tile "For me" has neither a line of text nor a link of its own. */
   | { kind: 'list'; title: DeskText; rows: DeskRow[]; url: string }
   | { kind: 'event'; title: DeskText; at: Date; url: string };
 
@@ -216,13 +226,21 @@ export function tileData(d: DeskItem): TileData | undefined {
   }
 }
 
+/** The tile "For me" named name: a list of at most MAX_ROWS pages for members; undefined without pages. */
+export function selfServiceTile(entries: SelfServiceEntry[], name: string): Tile | undefined {
+  const rows: DeskRow[] = entries.slice(0, MAX_ROWS).map((e) => ({ title: { byLang: e.name }, url: e.url }));
+  if (rows.length === 0) return undefined;
+  return { id: SELF_SERVICE_TILE, name, url: '', hidden: false, data: { kind: 'list', title: { byLang: {} }, rows, url: '' } };
+}
+
 /**
  * The tiles in the order of the account: stored ones first, as stored;
  * modules without a stored place visible at the end, in the order of the
- * bar. Stored IDs of modules that are gone are left out (and drop out on
- * the next save).
+ * bar, then the tile "For me" (self). Stored IDs of modules that are gone,
+ * and that of "For me" without pages, are left out (and drop out on the
+ * next save).
  */
-export function mergeTiles(modules: ModuleEntry[], settings: TileSetting[], data: DeskItem[], lang: string): Tile[] {
+export function mergeTiles(modules: ModuleEntry[], settings: TileSetting[], data: DeskItem[], lang: string, self?: Tile): Tile[] {
   const byId = new Map(modules.map((m) => [m.id, m]));
   const extra = new Map(data.map((d) => [d.id, d]));
   const out: Tile[] = [];
@@ -240,12 +258,18 @@ export function mergeTiles(modules: ModuleEntry[], settings: TileSetting[], data
     out.push(tile);
   };
   for (const s of settings) {
+    if (self && s.id === self.id && !seen.has(self.id)) {
+      seen.add(self.id);
+      out.push({ ...self, hidden: s.hidden });
+      continue;
+    }
     const m = byId.get(s.id);
     if (m && !seen.has(m.id)) add(m, s.hidden);
   }
   for (const m of modules) {
     if (!seen.has(m.id)) add(m, false);
   }
+  if (self && !seen.has(self.id)) out.push(self);
   return out;
 }
 

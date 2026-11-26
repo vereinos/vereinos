@@ -985,7 +985,7 @@ func topbarModules(mods []ingress.Module, publicURL string) ([]topbar.Module, er
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, topbar.Module{ID: m.ID, Name: m.Name, URL: u, Rights: m.Rights, GuestRights: m.GuestRights, Group: m.Group})
+		out = append(out, topbar.Module{ID: m.ID, Name: m.Name, URL: u, Rights: m.Rights, GuestRights: m.GuestRights, Group: m.Group, SelfService: m.SelfService})
 	}
 	return out, nil
 }

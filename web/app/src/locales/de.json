@@ -1271,6 +1271,7 @@
     },
     "tiles": {
       "title": "Kacheln",
+      "selfService": "Für mich",
       "customize": "Kacheln anpassen",
       "empty": "Noch keine Module. Installierte Module erscheinen hier als Kacheln.",
       "toHelp": "Mehr dazu in der Hilfe",
@@ -2328,7 +2329,7 @@
       "egressOff": "Darf nicht mehr ins Internet.",
       "ingressPath": "Adresse der eigenen Oberfläche:",
       "ingressInternal": "Die interne Verbindung zur eigenen Oberfläche ändert sich.",
-      "provides": "Ändert, was es VereinOS anbietet (eigene Rechte, Benachrichtigungen, Kacheln, Zähler, Exporte).",
+      "provides": "Ändert, was es VereinOS anbietet (eigene Rechte, Benachrichtigungen, Kacheln, Zähler, Exporte, Seiten für alle Mitglieder).",
       "guestRights": "Neue Gast-Rechte:",
       "image": "Das Programm kommt aus einer anderen Quelle:",
       "nothing": "Rechte und Internetzugang bleiben gleich.",

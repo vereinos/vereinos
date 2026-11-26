@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
-import type { ModuleEntry } from '@vereinos/topbar/data';
 import { DeskItems } from '@/components/desk-items';
 import { DeskTiles } from '@/components/desk-tiles';
 import { DeskWizards } from '@/components/desk-wizards';
@@ -10,7 +9,7 @@ import { HelperInviteReminder } from '@/components/helper-invite-reminder';
 import { SecondFactorReminder } from '@/components/second-factor-notice';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ACCOUNTS_PATH, listNotices, type Notice } from '@/lib/accounts';
-import { getDesk, getModules, mergeTiles, type Desk } from '@/lib/desk';
+import { getDesk, getModules, mergeTiles, selfServiceTile, type Desk, type DeskModules } from '@/lib/desk';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { fetchHealth, type Health } from '@/lib/health';
 import { RIGHT_ACCOUNTS_READ } from '@/lib/roles';
@@ -52,7 +51,7 @@ type DeskState = { state: 'loading' } | { state: 'ok'; desk: Desk } | { state: '
 function DeskSections() {
   const { t, i18n } = useTranslation();
   const [desk, setDesk] = useState<DeskState>({ state: 'loading' });
-  const [modules, setModules] = useState<ModuleEntry[] | null | undefined>(undefined);
+  const [modules, setModules] = useState<DeskModules | null | undefined>(undefined);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -97,7 +96,9 @@ function DeskSections() {
     );
   }
   const d = desk.desk;
-  const tiles = modules ? mergeTiles(modules, d.tiles, d.sections.tiles, i18n.language) : modules;
+  const tiles = modules
+    ? mergeTiles(modules.modules, d.tiles, d.sections.tiles, i18n.language, selfServiceTile(modules.selfService, t('desk.tiles.selfService')))
+    : modules;
   return (
     <div className="grid grid-cols-1 gap-6 medium:grid-cols-2">
       <DeskWizards items={d.sections.wizards} unavailable={d.unavailableSections.includes('wizards')} />

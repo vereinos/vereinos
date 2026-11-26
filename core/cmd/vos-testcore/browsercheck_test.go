@@ -404,6 +404,10 @@ func TestBrowsercheckChat(t *testing.T) {
 	if !strings.Contains(core, "-selftest-socket /tmp/selftest.sock -group /group") {
 		t.Errorf("test core without the manifests of the menu group: %q", core)
 	}
+	// "For me" of the flow sdk/selfservice, from the image (Dockerfile).
+	if !strings.Contains(core, " -selfservice /selfservice") {
+		t.Errorf("test core without the manifests of \"For me\": %q", core)
+	}
 	if !strings.Contains(module, "--memory 96m") || !strings.Contains(module, "VOS_MODULE_ID=chat") {
 		t.Errorf("chat container: %q", module)
 	}

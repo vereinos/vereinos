@@ -2,8 +2,9 @@
 // <vos-topbar> (sdk/topbar.md, contract sdk/contracts/topbar.v1.json):
 // display name and chosen language of the signed-in account, the module
 // surfaces the account
-// may see, the link to the administration area if the account holds an
-// administration right, and the counters of notifications, inbox and chat.
+// may see, the pages of the modules for every member ("For me"), the link
+// to the administration area if the account holds an administration right,
+// and the counters of notifications, inbox and chat.
 //
 // The bar runs on module hosts as well, so this endpoint, and only this
 // one, answers CORS requests with credentials from the origins of the
@@ -82,6 +83,10 @@ type Module struct {
 	// Group is provides.group of the stored manifest: pages of the module
 	// under a menu group of the core (package menugroup), or nil.
 	Group *manifest.GroupProvides
+	// SelfService is provides.self_service of the stored manifest: the page
+	// of the module for every member with an account, or nil. Who sees it
+	// decides access.SelfServiceVisible.
+	SelfService *manifest.SelfService
 }
 
 // Accounts tells display name and language of an account.
@@ -92,10 +97,11 @@ type Accounts interface {
 	Account(ctx context.Context, accountID string) (Account, error)
 }
 
-// Rights tells whether an account holds a right and whether it is a
-// guest (roles.Service).
+// Rights tells whether an account holds a right, whether it is a guest
+// and whether it has a member (roles.Service).
 type Rights interface {
 	access.ModuleViewer
+	HasMember(ctx context.Context, accountID string) (bool, error)
 }
 
 // Limits of the memory of the scoped administration check (Handler.admin).
@@ -208,12 +214,15 @@ func NewHandler(opts Options) (*Handler, error) {
 
 // ModuleSet is the app grid: the modules sorted by their German name
 // (English, then the ID if there is none) with the origins of their hosts,
-// the only ones that get CORS answers, and the menu groups whose anchor
-// module is served. It never changes.
+// the only ones that get CORS answers, the menu groups whose anchor
+// module is served and the self-service pages. It never changes.
 type ModuleSet struct {
 	modules []Module
 	origins map[string]bool
 	groups  []groupSet
+	// selfService are the pages of provides.self_service in the order of
+	// modules, with the origin of the module host and the path.
+	selfService []SelfServiceEntry
 }
 
 // groupSet is a menu group with the pages of its modules, in the order of
@@ -242,6 +251,14 @@ func NewModuleSet(mods []Module, log *slog.Logger) (*ModuleSet, error) {
 	}
 	slices.SortStableFunc(set.modules, func(a, b Module) int { return strings.Compare(sortName(a), sortName(b)) })
 	for _, m := range set.modules {
+		if m.SelfService != nil {
+			base, _ := origin(m.URL)
+			set.selfService = append(set.selfService, SelfServiceEntry{
+				Module: m.ID,
+				Name:   map[string]string{"de": m.SelfService.Name.DE, "en": m.SelfService.Name.EN},
+				URL:    base + m.SelfService.Path,
+			})
+		}
 		if m.Group != nil && !menugroup.Known(m.Group.ID) {
 			log.Warn("topbar: a module names an unknown menu group; its pages are shown under no group", "module", m.ID, "group", m.Group.ID)
 		}
@@ -398,6 +415,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	groups := set.visibleGroups(mods)
+	self := h.selfService(r.Context(), set, p.ID)
 	var admin *AdminEntry
 	counters := map[string]Count{}
 	// A guest has no administration, bell, chat or inbox
@@ -411,12 +429,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		counters = h.count(r.Context(), p.ID)
 	}
 	writeJSON(w, http.StatusOK, Response{
-		Account:  acc,
-		CoreURL:  h.coreURL,
-		Modules:  mods,
-		Groups:   groups,
-		Admin:    admin,
-		Counters: counters,
+		Account:     acc,
+		CoreURL:     h.coreURL,
+		Modules:     mods,
+		Groups:      groups,
+		SelfService: self,
+		Admin:       admin,
+		Counters:    counters,
 	})
 }
 
@@ -443,6 +462,10 @@ type Response struct {
 	// modules of Modules that belong to them. Older bars ignore the field
 	// and show those modules one by one.
 	Groups []GroupEntry `json:"groups"`
+	// SelfService are the pages for every member the account sees under
+	// "For me", sorted by the name of their module; empty for guests and
+	// accounts without a member. Older bars ignore the field.
+	SelfService []SelfServiceEntry `json:"selfService"`
 	// Admin is nil unless the account holds an administration right. A
 	// module learns only that, never which rights.
 	Admin    *AdminEntry      `json:"admin,omitempty"`
@@ -489,6 +512,32 @@ type GroupPage struct {
 	Label  map[string]string `json:"label"`
 	Icon   string            `json:"icon,omitempty"`
 	URL    string            `json:"url"`
+}
+
+// SelfServiceEntry is one page of provides.self_service: the origin of
+// the module host and the path of the page.
+type SelfServiceEntry struct {
+	Module string            `json:"module"`
+	Name   map[string]string `json:"name"`
+	URL    string            `json:"url"`
+}
+
+// selfService returns the self-service pages of set if the account sees
+// them (access.SelfServiceVisible), else an empty list. The account is
+// checked once and only if a served module has such a page; a failure
+// counts as no (fail closed: the rest of the bar still answers).
+func (h *Handler) selfService(ctx context.Context, set *ModuleSet, accountID string) []SelfServiceEntry {
+	if len(set.selfService) == 0 {
+		return []SelfServiceEntry{}
+	}
+	ok, err := access.SelfServiceVisible(ctx, h.rights, accountID)
+	if err != nil {
+		h.log.WarnContext(ctx, "topbar: self-service pages left out", "err", err)
+	}
+	if !ok {
+		return []SelfServiceEntry{}
+	}
+	return slices.Clone(set.selfService)
 }
 
 // visibleGroups returns the groups of set with the pages of the modules

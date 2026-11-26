@@ -9,7 +9,7 @@
 //
 // Usage:
 //
-//	vos-testcore -manifest module.json -secret-file <file> [-rights a,b] [-partial-rights c] [-selftest-socket <path> [-group <dir>]]
+//	vos-testcore -manifest module.json -secret-file <file> [-rights a,b] [-partial-rights c] [-selftest-socket <path> [-group <dir>] [-selfservice <dir>]]
 //	vos-testcore probe [-members-optional]    exit 0: module ready, 1: not yet, 3: set-up broken
 //
 // -rights may be empty only for a module without provides.rights.
@@ -75,6 +75,7 @@ func run(log *slog.Logger, args []string) error {
 	partialRights := fs.String("partial-rights", "", "comma-separated rights of Kai (cookie kai), from provides.rights; empty: none")
 	socket := fs.String("selftest-socket", "", "unix socket for the self-test page; empty: no self-test")
 	groupDir := fs.String("group", "", "directory of the manifests of the menu group (sdk/testdata/group), served with the self-test; empty: none")
+	selfServiceDir := fs.String("selfservice", "", "directory of the manifests of \"For me\" (sdk/testdata/selfservice), served with the self-test; empty: none")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -97,6 +98,7 @@ func run(log *slog.Logger, args []string) error {
 		defer closeSelftest()
 		cfg.SelftestUpstream = up
 		cfg.GroupDir = *groupDir
+		cfg.SelfServiceDir = *selfServiceDir
 	}
 	tc, err := New(cfg)
 	if err != nil {
