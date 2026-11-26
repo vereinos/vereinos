@@ -77,7 +77,8 @@ type memberExport struct{}
 // export is GET /vos/export?subject=[&subject_kind=member]. An account
 // gets its *_by_sub references (no amounts, no names), the entries it
 // booked (id, doc_no), the cash counts it saved (id, account, day), the
-// years it closed (year, time) and its rows of audit_log. An unknown subject gets the same form, empty.
+// years it closed (year, time), its signatures of audits (year, time,
+// name), the audit drafts it opened and its rows of audit_log. An unknown subject gets the same form, empty.
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)
 	if !ok {
@@ -100,10 +101,11 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 }
 
 // erase is POST /vos/erase?subject=[&subject_kind=member]. An account is
-// cleared in every *_by_sub column, its sessions end, its rows of
-// audit_log, its entries, its cash counts and its closings stay (retained
-// names audit_log, entries, cash_counts and year_closings; all are
-// records of the club, lit. c and f). A member has nothing to
+// cleared in every *_by_sub column (audit_drafts.created_by_sub too),
+// its sessions end, its rows of audit_log, its entries, its cash counts,
+// its closings and its signatures of audits stay (retained names
+// audit_log, entries, cash_counts, year_closings, audit_signatures and
+// audits; all are records of the club, lit. c and f). A member has nothing to
 // erase. It is idempotent.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)
@@ -136,6 +138,11 @@ func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 			s.vosFail(w, r, err)
 			return
 		}
+		signed, err := s.Store.AuditsBy(r.Context(), sub)
+		if err != nil {
+			s.vosFail(w, r, err)
+			return
+		}
 		if audit {
 			retained = append(retained, recordAuditLog)
 		}
@@ -147,6 +154,9 @@ func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 		}
 		if closed {
 			retained = append(retained, recordYearClosings)
+		}
+		if signed {
+			retained = append(retained, recordAuditSignatures, recordAudits)
 		}
 		s.log.InfoContext(r.Context(), "erased", "subject_kind", kind, "rows", n, "audit_kept", audit)
 	} else {

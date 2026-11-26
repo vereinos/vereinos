@@ -104,6 +104,14 @@ type Overview struct {
 	Prior *YearSums `json:"-"`
 	// Settings are the settings of the module the lights need.
 	Settings limits.Settings `json:"-"`
+	// Audit is the audit note of the year, nil without one (F4b).
+	Audit *OverviewAudit `json:"audit"`
+}
+
+// OverviewAudit is what the cash report says of the audit note.
+type OverviewAudit struct {
+	AuditedOn string `json:"audited_on"`
+	Result    string `json:"result"`
 }
 
 // Overview computes the overview of year in one transaction; a year that
@@ -120,6 +128,13 @@ func (s *Store) Overview(ctx context.Context, year int) (Overview, error) {
 			return err
 		}
 		out.Chain = OverviewChain{Head: chain.Head, Count: chain.Count, BrokenAt: chain.BrokenAt}
+		note, err := auditNote(ctx, tx, year)
+		if err != nil {
+			return err
+		}
+		if note != nil {
+			out.Audit = &OverviewAudit{AuditedOn: note.AuditedOn, Result: note.Result}
+		}
 		if out.Accounts, err = balances(ctx, tx, year); err != nil {
 			return err
 		}
