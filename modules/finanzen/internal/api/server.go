@@ -172,6 +172,7 @@ func (s *server) routes() []route {
 		{"GET /api/years/{year}/chain", RightRead, s.verifyChain},
 		{"GET /api/years/{year}/overview", RightRead, s.getOverview},
 		{"GET /api/years/{year}/overview.csv", RightRead, s.getOverviewCSV},
+		{"GET /api/years/{year}/overview.html", RightRead, s.getOverviewPage},
 		{"GET /api/years/{year}/report", RightRead, s.getReport},
 		{"GET /api/drafts", RightBook, s.listDrafts},
 		{"POST /api/drafts", RightBook, s.createDraft},

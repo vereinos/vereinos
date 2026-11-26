@@ -42,21 +42,43 @@ func (s *server) getOverview(w http.ResponseWriter, r *http.Request, _ *session.
 	if !ok {
 		return
 	}
+	writeJSON(w, http.StatusOK, overviewView{Overview: o, Lights: lightsOf(o), Notes: overviewNotes})
+}
+
+// lightsOf are the lights of o, the same for the JSON and the page to
+// print.
+func lightsOf(o store.Overview) []limits.Light {
 	var prior *limits.Sums
 	if o.Prior != nil {
 		prior = &o.Prior.Basis
 	}
-	writeJSON(w, http.StatusOK, overviewView{Overview: o, Lights: limits.Lights(o.Year, o.Basis, o.Settings, prior), Notes: overviewNotes})
+	return limits.Lights(o.Year, o.Basis, o.Settings, prior)
 }
 
-// getReport answers the cash report to print: no script, not cached, no
-// referrer.
+// getReport answers the cash report to print.
 func (s *server) getReport(w http.ResponseWriter, r *http.Request, _ *session.Session) {
 	o, ok := s.overview(w, r)
 	if !ok {
 		return
 	}
 	page, err := printout.Report(o)
+	s.writePage(w, r, page, err)
+}
+
+// getOverviewPage answers the overview of the year to print, headed like
+// the cash report.
+func (s *server) getOverviewPage(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+	o, ok := s.overview(w, r)
+	if !ok {
+		return
+	}
+	page, err := printout.OverviewPage(o, lightsOf(o))
+	s.writePage(w, r, page, err)
+}
+
+// writePage answers a page of printout: no script, not cached, no
+// referrer.
+func (s *server) writePage(w http.ResponseWriter, r *http.Request, page []byte, err error) {
 	if err != nil {
 		s.fail(w, r, err)
 		return

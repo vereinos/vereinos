@@ -142,8 +142,9 @@ func TestMoney(t *testing.T) {
 	}
 }
 
-// TestOverviewCSV: BOM, ";", CRLF, decimal comma, the formula guard
-// and the lines of every section (AK 11).
+// TestOverviewCSV: BOM, ";", CRLF, decimal comma, the formula guard,
+// the lines of every section and the balances only on accounts, a
+// missing opening one as 0,00 (F1d AK 11, F1d-ii AK 6).
 func TestOverviewCSV(t *testing.T) {
 	o := overview(false)
 	o.Accounts[0].Name = "=1+1"
@@ -152,12 +153,13 @@ func TestOverviewCSV(t *testing.T) {
 	o.Categories[1].NameDe = "@C"
 	o.CostCenters[0].Name = ptr("\tD")
 	o.Categories[2].NameDe = "Theke; Bar"
+	o.Accounts[1].ClosingCents = -12_345
 	file, err := OverviewCSV(o)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s := string(file)
-	if !strings.HasPrefix(s, "\uFEFFAbschnitt;Bereich;Schlüssel;Name;Einnahmen;Ausgaben;Überschuss\r\n") {
+	if !strings.HasPrefix(s, "\uFEFFAbschnitt;Bereich;Schlüssel;Name;Einnahmen;Ausgaben;Überschuss;Anfangsbestand;Endbestand\r\n") {
 		t.Fatalf("head %q", s[:80])
 	}
 	if strings.Count(s, "\r\n") != strings.Count(s, "\n") {
@@ -170,19 +172,24 @@ func TestOverviewCSV(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := [][]string{
-		{"Abschnitt", "Bereich", "Schlüssel", "Name", "Einnahmen", "Ausgaben", "Überschuss"},
-		{"Konto", "", "B1", "'=1+1", "6500,00", "1200,00", "5300,00"},
-		{"Konto", "", "K1", "' +A", "50,00", "50,00", "0,00"},
-		{"Bereich", "IDEELL", "", "Ideeller Bereich", "6000,00", "1250,00", "4750,00"},
-		{"Bereich", "VV", "", "Vermögensverwaltung", "0,00", "0,00", "0,00"},
-		{"Bereich", "ZB", "", "Zweckbetrieb", "0,00", "0,00", "0,00"},
-		{"Bereich", "WGB", "", "Wirtschaftlicher Geschäftsbetrieb", "550,00", "0,00", "550,00"},
-		{"Kategorie", "IDEELL", "beitraege", "'-B", "6000,00", "0,00", "6000,00"},
-		{"Kategorie", "IDEELL", "versicherung", "'@C", "0,00", "1250,00", "-1250,00"},
-		{"Kategorie", "WGB", "theke", "Theke; Bar", "550,00", "0,00", "550,00"},
-		{"Kostenstelle", "", "", "'\tD", "550,00", "0,00", "550,00"},
-		{"Kostenstelle", "", "", "ohne Kostenstelle", "6000,00", "1250,00", "4750,00"},
-		{"Summe", "", "", "Einnahmen-Überschuss-Rechnung", "6550,00", "1250,00", "5300,00"},
+		{"Abschnitt", "Bereich", "Schlüssel", "Name", "Einnahmen", "Ausgaben", "Überschuss", "Anfangsbestand", "Endbestand"},
+		{"Konto", "", "B1", "'=1+1", "6500,00", "1200,00", "5300,00", "10000,00", "15300,00"},
+		{"Konto", "", "K1", "' +A", "50,00", "50,00", "0,00", "0,00", "-123,45"},
+		{"Bereich", "IDEELL", "", "Ideeller Bereich", "6000,00", "1250,00", "4750,00", "", ""},
+		{"Bereich", "VV", "", "Vermögensverwaltung", "0,00", "0,00", "0,00", "", ""},
+		{"Bereich", "ZB", "", "Zweckbetrieb", "0,00", "0,00", "0,00", "", ""},
+		{"Bereich", "WGB", "", "Wirtschaftlicher Geschäftsbetrieb", "550,00", "0,00", "550,00", "", ""},
+		{"Kategorie", "IDEELL", "beitraege", "'-B", "6000,00", "0,00", "6000,00", "", ""},
+		{"Kategorie", "IDEELL", "versicherung", "'@C", "0,00", "1250,00", "-1250,00", "", ""},
+		{"Kategorie", "WGB", "theke", "Theke; Bar", "550,00", "0,00", "550,00", "", ""},
+		{"Kostenstelle", "", "", "'\tD", "550,00", "0,00", "550,00", "", ""},
+		{"Kostenstelle", "", "", "ohne Kostenstelle", "6000,00", "1250,00", "4750,00", "", ""},
+		{"Summe", "", "", "Einnahmen-Überschuss-Rechnung", "6550,00", "1250,00", "5300,00", "", ""},
+	}
+	for i, row := range rows {
+		if len(row) != 9 {
+			t.Errorf("row %d has %d columns", i, len(row))
+		}
 	}
 	if len(rows) != len(want) {
 		t.Fatalf("rows %q", rows)

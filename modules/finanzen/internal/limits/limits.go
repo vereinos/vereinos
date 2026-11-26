@@ -164,15 +164,18 @@ func Lights(year int, sums Sums, st Settings, prior *Sums) []Light {
 	}
 	c := light(SmallBusinessCurrent, LawSmallBusiness, sums.TaxableIn, !st.SmallBusiness, lim.SmallBusinessCurrent)
 	if c.State != Off && known {
-		// Yellow from 80 % of the limit of the prior year, red above the
-		// limit of the current year.
-		c.State = state(sums.TaxableIn, lim.SmallBusinessPrior)
-		if c.State == Red {
-			c.State = Yellow
-			c.Reason = ptr(ReasonNextYearNoSmallBusiness)
-		}
-		if sums.TaxableIn > lim.SmallBusinessCurrent {
-			c.State, c.Reason = Red, nil
+		// § 19 Abs. 1 UStG has two limits: above the current one the
+		// rule ends at once (red); above the one of the prior year it
+		// still holds this year but not the next (yellow with reason).
+		// Below both, the light warns from 80 % of the lower limit, since
+		// that one is reached first.
+		switch basis := sums.TaxableIn; {
+		case basis > lim.SmallBusinessCurrent:
+			c.State = Red
+		case basis > lim.SmallBusinessPrior:
+			c.State, c.Reason = Yellow, ptr(ReasonNextYearNoSmallBusiness)
+		default:
+			c.State = state(basis, lim.SmallBusinessPrior)
 		}
 	}
 	out = append(out, p, c, light(TimelyUse, LawTimelyUse, sums.In, false, lim.TimelyUse))

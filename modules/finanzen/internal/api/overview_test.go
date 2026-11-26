@@ -1,6 +1,8 @@
 package api
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"reflect"
@@ -8,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/limits"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/printout"
 )
 
@@ -162,7 +165,7 @@ func TestOverviewRoute(t *testing.T) {
 
 	reader := b.signIn("sub-leser", RightRead)
 	other := b.signIn("sub-other", RightBook)
-	for _, route := range []string{"overview", "report", "overview.csv"} {
+	for _, route := range []string{"overview", "report", "overview.csv", "overview.html"} {
 		mustStatus(t, b.do(reader, "GET", "/api/years/2026/"+route, nil), http.StatusOK)
 		wantError(t, b.do(other, "GET", "/api/years/2026/"+route, nil), http.StatusForbidden, "forbidden")
 		wantError(t, b.do(nil, "GET", "/api/years/2026/"+route, nil), http.StatusUnauthorized, "unauthorized")
@@ -211,7 +214,8 @@ func TestReportRoute(t *testing.T) {
 }
 
 // TestOverviewCSVRoute: headers and the lines of the sums agree with the
-// overview (AK 11).
+// overview, accounts with opening and closing balance (F1d AK 11, F1d-ii
+// AK 6).
 func TestOverviewCSVRoute(t *testing.T) {
 	b := newOverviewBooks(t)
 	w := b.do(b.kasse, "GET", "/api/years/2026/overview.csv", nil)
@@ -226,12 +230,13 @@ func TestOverviewCSVRoute(t *testing.T) {
 	file := w.Body.String()
 	// 7.345,91 + 40.000,00 income, 6.182,73 expense.
 	for _, line := range []string{
-		"\uFEFFAbschnitt;Bereich;Schlüssel;Name;Einnahmen;Ausgaben;Überschuss\r\n",
-		"Summe;;;Einnahmen-Überschuss-Rechnung;47345,91;6182,73;41163,18\r\n",
-		"Bereich;WGB;;Wirtschaftlicher Geschäftsbetrieb;40000,00;0,00;40000,00\r\n",
-		"Bereich;IDEELL;;Ideeller Bereich;7345,91;6182,73;1163,18\r\n",
-		"Kategorie;WGB;theke;<script>alert(1)</script>;40000,00;0,00;40000,00\r\n",
-		"Konto;;K1;Barkasse;47345,91;5554,44;41791,47\r\n",
+		"\uFEFFAbschnitt;Bereich;Schlüssel;Name;Einnahmen;Ausgaben;Überschuss;Anfangsbestand;Endbestand\r\n",
+		"Summe;;;Einnahmen-Überschuss-Rechnung;47345,91;6182,73;41163,18;;\r\n",
+		"Bereich;WGB;;Wirtschaftlicher Geschäftsbetrieb;40000,00;0,00;40000,00;;\r\n",
+		"Bereich;IDEELL;;Ideeller Bereich;7345,91;6182,73;1163,18;;\r\n",
+		"Kategorie;WGB;theke;<script>alert(1)</script>;40000,00;0,00;40000,00;;\r\n",
+		"Konto;;K1;Barkasse;47345,91;5554,44;41791,47;100000,00;141791,47\r\n",
+		"Konto;;B1;Girokonto;5554,44;6182,73;-628,29;0,00;-628,29\r\n",
 	} {
 		if !strings.Contains(file, line) {
 			t.Errorf("lacks %q in\n%s", line, file)
@@ -248,11 +253,11 @@ func TestOverviewCSVRoute(t *testing.T) {
 	}
 }
 
-// TestOverviewLogs: the log of the three routes holds no amounts, names
-// or heads of the chain (AK 12).
+// TestOverviewLogs: the log of the four routes holds no amounts, names
+// or heads of the chain (F1d AK 12, F1d-ii AK 8).
 func TestOverviewLogs(t *testing.T) {
 	b := newOverviewBooks(t)
-	for _, route := range []string{"overview", "report", "overview.csv"} {
+	for _, route := range []string{"overview", "report", "overview.csv", "overview.html"} {
 		mustStatus(t, b.do(b.kasse, "GET", "/api/years/2026/"+route, nil), http.StatusOK)
 	}
 	chain, err := b.store.VerifyChain(t.Context(), 2026)
@@ -266,9 +271,82 @@ func TestOverviewLogs(t *testing.T) {
 			t.Errorf("log holds %q", secret)
 		}
 	}
-	for _, route := range []string{"/api/years/{year}/overview", "/api/years/{year}/report", "/api/years/{year}/overview.csv"} {
+	for _, route := range []string{"/api/years/{year}/overview", "/api/years/{year}/report", "/api/years/{year}/overview.csv",
+		"/api/years/{year}/overview.html"} {
 		if !strings.Contains(logs, `"route":"`+route+`"`) {
 			t.Errorf("log lacks %s", route)
 		}
+	}
+}
+
+// TestOverviewPageRoute: headers and style hash, the page is the one of
+// the store's overview with the lights of the JSON, escaped names, no
+// entry texts or document numbers, and a broken chain (F1d-ii AK 1, 2,
+// 4, 5).
+func TestOverviewPageRoute(t *testing.T) {
+	b := newOverviewBooks(t)
+	w := b.do(b.kasse, "POST", "/api/cost-centers", map[string]any{"name": "<script>alert(2)</script>"})
+	mustStatus(t, w, http.StatusCreated)
+	cc := decodeBody[struct {
+		ID string `json:"id"`
+	}](t, w).ID
+	b.book(map[string]any{"kind": "OUT", "account_id": b.bank.ID, "booked_on": "2026-03-04", "text": "Hans Beispiel Auslage",
+		"lines": []map[string]any{{"area": "WGB", "category_id": b.cat.out, "cost_center_id": cc, "amount_cents": 12_345}}})
+
+	w = b.do(b.kasse, "GET", "/api/years/2026/overview.html", nil)
+	mustStatus(t, w, http.StatusOK)
+	h := w.Header()
+	for k, v := range map[string]string{"Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": printout.CSP,
+		"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"} {
+		if h.Get(k) != v {
+			t.Errorf("%s: %q", k, h.Get(k))
+		}
+	}
+	page := w.Body.String()
+	style := page[strings.Index(page, "<style>")+len("<style>") : strings.Index(page, "</style>")]
+	sum := sha256.Sum256([]byte(style))
+	if printout.CSP != "default-src 'none'; style-src 'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'" {
+		t.Fatal("style hash")
+	}
+
+	var view struct {
+		Lights []limits.Light `json:"lights"`
+	}
+	if err := json.Unmarshal(b.do(b.kasse, "GET", "/api/years/2026/overview", nil).Body.Bytes(), &view); err != nil {
+		t.Fatal(err)
+	}
+	o, err := b.store.Overview(t.Context(), 2026)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := printout.OverviewPage(o, view.Lights)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page != string(want) {
+		t.Fatalf("page differs from the overview with the lights of the JSON:\n%s", page)
+	}
+	if len(view.Lights) != 5 || !strings.Contains(page, `<td class="light light-yellow">Gelb</td><td class="num">40.000,00 €</td>`) {
+		t.Fatalf("lights %+v", view.Lights)
+	}
+
+	for _, want := range []string{"Arbeitsstand", "Ideeller Bereich", "Vermögensverwaltung", "Zweckbetrieb", "Wirtschaftlicher Geschäftsbetrieb",
+		"47.345,91 €", "6.306,18 €", "5.554,44 €", "&lt;script&gt;alert(2)&lt;/script&gt;", "Sommerfest", "ohne Kostenstelle", "Kette vollständig"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("lacks %q", want)
+		}
+	}
+	if strings.Index(page, "Sommerfest") > strings.Index(page, "ohne Kostenstelle") {
+		t.Error("ohne Kostenstelle not last")
+	}
+	for _, never := range []string{"<script>", "Mustermann", "Musterfrau", "Beispiel", "Spende", "Bareinzahlung", "K1-2026", "B1-2026", "alert(1)"} {
+		if strings.Contains(page, never) {
+			t.Errorf("holds %q", never)
+		}
+	}
+	b.exec(`DROP TRIGGER entries_immutable`)
+	b.exec(`UPDATE entries SET amount_cents = 1 WHERE chain_seq = 2`)
+	if page := b.do(b.kasse, "GET", "/api/years/2026/overview.html", nil).Body.String(); !strings.Contains(page, "Kette unterbrochen bei Nr. 2") {
+		t.Fatal("broken chain not shown")
 	}
 }

@@ -1,8 +1,9 @@
 // Package printout renders the cash report (Kassenbericht) of a fiscal
 // year as a page to print, always in German and always marked as draft,
-// and the overview of the year as CSV. The page has one inline style
-// allowed by its hash, no script and no form; every value is escaped by
-// html/template. Neither holds single entries, their texts or persons.
+// the overview of the year as a page to print, marked as working state,
+// and as CSV. Both pages share one inline style allowed by its hash, no
+// script and no form; every value is escaped by html/template. None
+// holds single entries, their texts or persons.
 package printout
 
 import (
@@ -24,14 +25,14 @@ import (
 //go:embed report.css
 var css string
 
-// StyleSource is the CSP source of the style of the report, 'sha256-…',
-// also for the policy of the UI that opens it as blob: URL.
+// StyleSource is the CSP source of the style of both pages, 'sha256-…',
+// also for the policy of the UI that opens them as blob: URL.
 var StyleSource = func() string {
 	sum := sha256.Sum256([]byte(css))
 	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
 }()
 
-// CSP is the Content-Security-Policy of the report: its style and
+// CSP is the Content-Security-Policy of both pages: their style and
 // nothing else.
 var CSP = "default-src 'none'; style-src " + StyleSource
 
@@ -108,12 +109,8 @@ func Report(o store.Overview) ([]byte, error) {
 	}
 	var c calc
 	p := reportPage{Year: o.Year, PriorYear: o.Year - 1, HasPrior: o.Prior != nil, AsOf: asOf.Format("02.01.2006"),
-		Transfers: Money(o.TransfersCents), Count: o.Chain.Count, Head: o.Chain.Head,
+		Transfers: Money(o.TransfersCents), Chain: chainState(o.Chain), Count: o.Chain.Count, Head: o.Chain.Head,
 		Notes: []string{NoTaxAdvice, VATNote(o.Year), Depreciation}}
-	p.Chain = "Kette vollständig"
-	if o.Chain.BrokenAt != nil {
-		p.Chain = "Kette unterbrochen bei Nr. " + strconv.Itoa(*o.Chain.BrokenAt)
-	}
 	for _, a := range o.Accounts {
 		p.Accounts = append(p.Accounts, accountRow{Code: a.Code, Name: a.Name, Kind: kindNames[a.Kind], Opening: Money(a.OpeningCents),
 			OpeningMissing: a.OpeningMissing, In: Money(a.InCents), Out: Money(a.OutCents), Closing: Money(a.ClosingCents)})
