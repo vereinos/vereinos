@@ -6,6 +6,7 @@ export const RIGHT_CLOSE = 'finanzen.abschliessen';
 export const RIGHT_CONFIRM = 'finanzen.bestaetigen';
 export const RIGHT_SETUP = 'finanzen.einrichten';
 export const RIGHT_SUB_CASH = 'finanzen.teilkasse';
+export const RIGHT_AUDIT = 'finanzen.pruefen';
 
 /** GET /api/me: no name, no subject, no account. */
 export interface Me {
@@ -499,4 +500,175 @@ export interface CloseInput {
   confirm: true;
   checklist_sha256: string;
   bank: { account_id: string; statement_cents: number }[];
+}
+
+/** A list of the audit page: at most 1000 items, count all of them, truncated when items lacks some. */
+export interface AuditList<T> {
+  items: T[] | null;
+  count: number;
+  truncated: boolean;
+}
+
+/** The last closing of the year; head_matches: the head of the chain today is the one of the closing. */
+export interface AuditClosing {
+  id: string;
+  closed_at: string;
+  chain_head: string;
+  entry_count: number;
+  count_count: number;
+  head_matches: boolean;
+}
+
+/** Numbers of an account no entry has; after_restore: a restore explains them. */
+export interface NumberGap {
+  account_id: string;
+  from: number;
+  to: number;
+  after_restore: boolean;
+}
+
+/** The check of the chain of a year (store.ChainResult). */
+export interface AuditChain {
+  state: string;
+  broken_at: number | null;
+  head: string;
+  count: number;
+  gaps: NumberGap[] | null;
+  counts_state: string;
+  counts_broken: string[] | null;
+}
+
+export interface AuditReversal {
+  doc_no: string;
+  account_id: string;
+  booked_on: string;
+  amount_cents: number;
+  reverses_doc_no: string;
+  reason: string;
+}
+
+/** A count of a ledger cash box with a difference (the witness comes with F3a-ii and is not shown). */
+export interface AuditDifference {
+  count_id: string;
+  account_id: string;
+  counted_on: string;
+  diff_cents: number;
+  reason: string | null;
+  entry_doc_no: string | null;
+}
+
+export interface AuditLate {
+  doc_no: string;
+  account_id: string;
+  booked_on: string;
+  written_on: string;
+  days: number;
+}
+
+/** The closings after the first and the confirmed requests to reopen, without a person. */
+export interface AuditReopenings {
+  count: number;
+  closed_at: string[] | null;
+  requests?: { requested_at: string; reason: string; confirmed_at: string }[];
+}
+
+/** A row of the audit log without a person. */
+export interface AuditChange {
+  at: string;
+  action: string;
+  object_id: string;
+  detail: string;
+}
+
+export interface AuditImport {
+  account_id: string;
+  count: number;
+  sum_cents: number;
+}
+
+/** An entry of the sample; doc_no is filled when it is shown. */
+export interface AuditSample {
+  account_id: string;
+  number: number;
+  doc_no?: string;
+}
+
+/** A signature: the name the auditor typed, the rights held besides finanzen.pruefen, the time; never a person ID. */
+export interface AuditSignature {
+  display_name: string;
+  held_rights: string[] | null;
+  signed_at: string;
+}
+
+/** The results, discharges of an audit. */
+export const AUDIT_RESULTS = ['CLEAN', 'FINDINGS'] as const;
+export type AuditResult = (typeof AUDIT_RESULTS)[number];
+export const DISCHARGES = ['YES', 'NO', 'NONE'] as const;
+export type Discharge = (typeof DISCHARGES)[number];
+
+/** The actions of the audit log the audit page lists as changes. */
+export const AUDIT_CHANGE_ACTIONS = ['ACCOUNT_CHANGED', 'SCOPE_CHANGED', 'OPENING_SET', 'RESTORE_ACK', 'SETTINGS_CHANGED'] as const;
+
+/** The rights of the module the report names besides finanzen.pruefen (store.AuditorRights). */
+export const AUDITOR_RIGHTS = ['finanzen.buchen', 'finanzen.abschliessen', 'finanzen.bestaetigen', 'finanzen.einrichten'] as const;
+
+/** A draft of the audit note with its sample and signatures, oldest first. */
+export interface AuditDraft {
+  id: string;
+  year: number;
+  closing_id: string;
+  created_at: string;
+  audited_on: string;
+  result: AuditResult;
+  findings: string | null;
+  discharge: Discharge;
+  auditors_expected: number;
+  snapshot_sha256: string;
+  sample: AuditSample[] | null;
+  state: string;
+  signatures: AuditSignature[] | null;
+}
+
+/** The audit note of a year: unchangeable, it locks reopening the year. */
+export interface AuditNote {
+  id: string;
+  year: number;
+  audit_draft_id: string;
+  audited_on: string;
+  auditors: AuditSignature[] | null;
+  result: AuditResult;
+  findings: string | null;
+  discharge: Discharge;
+  snapshot_sha256: string;
+  chain_head: string;
+  closing_id: string;
+  created_at: string;
+}
+
+/** GET /api/years/{year}/audit: the facts, their hash, the open draft, the note and the part of the session. */
+export interface AuditPage {
+  year: number;
+  closing: AuditClosing | null;
+  chain: AuditChain;
+  reversals: AuditList<AuditReversal>;
+  differences: AuditList<AuditDifference>;
+  late: AuditList<AuditLate>;
+  reopenings: AuditReopenings;
+  changes: AuditList<AuditChange>;
+  imports: AuditList<AuditImport>;
+  facts_sha256: string;
+  draft: AuditDraft | null;
+  audit: AuditNote | null;
+  me: { conflict: boolean; held_rights: string[] | null; signed: boolean };
+}
+
+/** The body of POST /api/years/{year}/audit/drafts; findings only with FINDINGS. */
+export interface AuditDraftInput {
+  confirm: true;
+  facts_sha256: string;
+  audited_on: string;
+  result: AuditResult;
+  findings?: string;
+  discharge: Discharge;
+  auditors_expected: number;
 }

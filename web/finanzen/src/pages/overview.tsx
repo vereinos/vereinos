@@ -161,6 +161,11 @@ export function OverviewPage() {
             {t('overview.closing')}
           </Link>
         </Button>
+        {may.audit && (
+          <Button asChild variant="outline" className="self-start">
+            <Link to={`/audit?year=${year}`}>{t('overview.audit', { year })}</Link>
+          </Button>
+        )}
       </div>
       <Message text={message} />
       {failure instanceof PopupBlockedError ? (

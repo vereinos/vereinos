@@ -115,11 +115,15 @@
       "reopening_closed": "Über diesen Antrag ist schon entschieden. Die Seite ist neu geladen.",
       "expired": "Der Antrag ist abgelaufen (nach 7 Tagen ohne Entscheidung). Einen neuen stellst du mit „Wiederöffnen beantragen“.",
       "same_person": "Den eigenen Antrag kannst du nicht bestätigen. Das muss eine zweite Person tun.",
-      "draft_open": "Für dieses Jahr gibt es schon einen offenen Prüfentwurf. Bitte lade die Seite neu.",
-      "draft_closed": "Der Prüfentwurf ist schon abgeschlossen oder verworfen. Bitte lade die Seite neu.",
-      "facts_changed": "Seit dem Öffnen hat sich an den geprüften Daten etwas geändert. Bitte lade die Seite neu und prüfe noch einmal.",
-      "already_signed": "Du hast diesen Prüfentwurf schon unterschrieben.",
-      "auditor_is_bookkeeper": "Wer im Jahr gebucht oder abgeschlossen hat, kann es nicht selbst prüfen."
+      "draft_open": "Inzwischen hat jemand anderes einen Prüfentwurf für dieses Jahr angelegt. Die Seite ist neu geladen – sieh ihn dir an.",
+      "draft_closed": "Der Prüfentwurf ist inzwischen verworfen oder fertig unterschrieben. Die Seite ist neu geladen.",
+      "facts_changed": "Seit dem Öffnen der Seite oder seit dem Entwurf hat sich an den geprüften Daten etwas geändert. Die Seite ist neu geladen – sieh sie dir noch einmal an. Ein Entwurf muss dann verworfen und neu angelegt werden.",
+      "already_signed": "Du hast diesen Prüfentwurf schon unterschrieben. Die Seite ist neu geladen.",
+      "auditor_is_bookkeeper": "Du kannst dieses Jahr nicht prüfen, weil du darin selbst an der Kasse mitgearbeitet hast – etwa gebucht, gezählt, Konten geändert oder abgeschlossen. Prüfen muss eine andere Person mit dem Recht „Kasse prüfen“.",
+      "invalid_audit": "Eine Angabe passt nicht: Der Prüfungstag liegt zwischen dem Tag des Abschlusses und heute, die Feststellungen haben 1 bis 2000 Zeichen, der Name 1 bis 80 Zeichen, die Zahl der Prüfer ist 1 bis 3.",
+      "year_open_audit": "Das Jahr ist inzwischen wieder offen. Prüfen geht erst nach dem nächsten Abschluss. Die Seite ist neu geladen.",
+      "audited_audit": "Das Jahr ist inzwischen geprüft: Der Prüfvermerk ist eingetragen. Die Seite ist neu geladen.",
+      "restore_unconfirmed_audit": "Nach einer Wiederherstellung ist auch die Kassenprüfung gesperrt, bis die nächsten Belegnummern bestätigt sind. Das macht eine Person mit dem Recht „Abschließen“ im Kassenbuch."
     }
   },
   "banner": {
@@ -724,7 +728,8 @@
     "printHint": "Die Übersicht mit den Ampeln, für Kassenwart und Vorstand, nicht für die Versammlung.",
     "csvHint": "Die Zahlen der Übersicht als Tabelle, etwa für Excel oder LibreOffice Calc.",
     "closing": "Jahresabschluss",
-    "closingLabel": "Jahresabschluss {{year}}"
+    "closingLabel": "Jahresabschluss {{year}}",
+    "audit": "Kassenprüfung {{year}}"
   },
   "count": {
     "title": "Kasse zählen",
@@ -1018,6 +1023,228 @@
         "pending": "Für dieses Jahr gibt es schon einen offenen Antrag (siehe unten). Je Jahr geht nur einer."
       },
       "toNext": "Jahresabschluss {{next}} öffnen"
+    },
+    "audit": {
+      "title": "Kassenprüfung",
+      "text": "{{year}} ist abgeschlossen. Die Kassenprüfer sehen sich das Jahr auf der Prüfseite an und tragen dort ihren Prüfvermerk ein.",
+      "link": "Zur Kassenprüfung"
+    }
+  },
+  "audit": {
+    "title": "Kassenprüfung",
+    "titleYear": "Kassenprüfung {{year}}",
+    "year": "Jahr",
+    "noRight": "Die Kassenprüfung sehen nur Personen mit dem Recht „Kasse prüfen“. Den Kassenbericht und den Jahresabschluss findest du in der Übersicht.",
+    "toOverview": "Zur Übersicht",
+    "intro": "Diese Seite ist eine Hilfe: Sie sammelt, wo ihr genauer hinschauen solltet. Die Belege prüft ihr selbst – mit dem Kassenbuch und den Papieren des Vereins.",
+    "steps": {
+      "title": "So läuft die Prüfung",
+      "one": "Zahlen und Abschnitte dieser Seite ansehen.",
+      "two": "Prüfentwurf anlegen – dabei zieht die Kasse die Stichprobe.",
+      "three": "Die Stichprobe gegen die Belege prüfen.",
+      "four": "Alle Prüfer unterschreiben."
+    },
+    "openYear": "{{year}} ist noch nicht abgeschlossen. Der Prüfvermerk ist erst nach dem Jahresabschluss möglich. Ansehen könnt ihr die Seite schon jetzt.",
+    "toClosing": "Zum Jahresabschluss {{year}}",
+    "conflict": {
+      "text": "Du hast {{year}} selbst an der Kasse mitgearbeitet, etwa gebucht oder gezählt – und wer die Bücher führt, prüft sie nicht selbst. Lesen und drucken kannst du alles; prüfen muss eine andere Person mit dem Recht „Kasse prüfen“.",
+      "short": "Du hast {{year}} selbst an der Kasse mitgearbeitet; prüfen wird dieses Jahr eine andere Person.",
+      "help": "Warum kann ich nicht prüfen?",
+      "noDraft": "Einen Prüfentwurf legt eine andere Person mit dem Recht „Kasse prüfen“ an.",
+      "noActions": "Unterschreiben und Verwerfen kann nur eine andere Person mit dem Recht „Kasse prüfen“."
+    },
+    "facts": {
+      "title": "Was im Jahr {{year}} auffällt",
+      "help": "Was steht auf der Prüfseite?",
+      "text": "Tippe auf einen Abschnitt, um ihn aufzuklappen. Die Zahl nennt, wie viele Einträge er hat.",
+      "heading": "{{title}} ({{count}})",
+      "headingWarn": "{{title}} – Achtung",
+      "headingWarnCount": "{{title}} ({{count}}) – Achtung",
+      "none": "Keine",
+      "truncated": "Gezeigt werden die ersten {{max}} von {{count}}. Die übrigen findet ihr im Kassenbuch, oder ihr fragt den Kassenwart.",
+      "closing": "Abschluss",
+      "closedAt": "Abgeschlossen am",
+      "chainHead": "Kettenkopf",
+      "chainHeadExplain": "Der Kettenkopf ist eine Kontrollnummer über alle Buchungen des Jahres. Wird nachträglich etwas verändert, passt er nicht mehr.",
+      "entries": "Buchungen",
+      "counts": "Zählungen",
+      "headMatches": "Der Kettenkopf heute ist derselbe wie beim Abschluss.",
+      "headDiffers": "Achtung: Der Kettenkopf heute ist ein anderer als beim Abschluss. Die Buchungen sind seit dem Abschluss verändert worden.",
+      "chain": "Kette und Lücken",
+      "chainExplain": "„Kette intakt“ heißt: Keine Buchung wurde nach dem Speichern verändert. Eine Lücke heißt: Eine Belegnummer fehlt.",
+      "chainIntact_one": "{{count}} Buchung, unverändert (Kette intakt).",
+      "chainIntact_other": "{{count}} Buchungen, alle unverändert (Kette intakt).",
+      "chainBroken": "Achtung: Die Buchungskette ist ab Buchung {{n}} unterbrochen. Die gespeicherten Buchungen passen nicht mehr zu ihren Kontrollnummern.",
+      "countsBroken": "Achtung: Die Zählungen sind nicht mehr unverändert.",
+      "noGaps": "Keine Lücken in den Belegnummern.",
+      "gap": "{{account}}: Nummern {{from}} bis {{to}} fehlen",
+      "gapOne": "{{account}}: Nummer {{from}} fehlt",
+      "gapWarning": "Achtung: Lücke in den Belegnummern – fragt nach, warum.",
+      "afterRestore": "Erklärt: Die Lücke ist nach einer Wiederherstellung entstanden, also nachdem eine Datensicherung zurückgespielt wurde.",
+      "reversals": "Stornos",
+      "reversalsExplain": "Ein Storno ist eine Buchung, die eine frühere aufhebt.",
+      "docNo": "Belegnummer",
+      "account": "Konto",
+      "day": "Tag",
+      "amount": "Betrag",
+      "reverses": "Storniert",
+      "reason": "Grund",
+      "differences": "Kassendifferenzen",
+      "differencesExplain": "Beim Zählen lag in einer Barkasse mehr oder weniger Geld als laut Kassenbuch.",
+      "difference": "Differenz",
+      "differenceEntry": "Gebucht als",
+      "noEntry": "nicht gebucht",
+      "noReason": "ohne Begründung",
+      "late": "Nachbuchungen",
+      "lateExplain": "Eine Nachbuchung wurde erst Tage nach ihrem Buchungstag erfasst.",
+      "bookedOn": "Buchungstag",
+      "writtenOn": "Erfasst am",
+      "writtenLater_one": "{{day}} ({{count}} Tag später)",
+      "writtenLater_other": "{{day}} ({{count}} Tage später)",
+      "reopenings": "Wiederabschlüsse",
+      "reopeningsExplain": "Ein Wiederabschluss: Das Jahr wurde nach dem Abschluss wieder geöffnet und erneut abgeschlossen.",
+      "closedAgain": "Erneut abgeschlossen am {{at}}",
+      "requestedAt": "Wiederöffnen beantragt am",
+      "confirmedAt": "Bestätigt am",
+      "changes": "Änderungen",
+      "changesExplain": "Änderungen an Konten, Teilkassen, Anfangsbeständen und Einstellungen bis zum Abschluss.",
+      "at": "Zeitpunkt",
+      "action": "Was",
+      "object": "Betrifft",
+      "detail": "Art",
+      "imports": "Importe",
+      "importsExplain": "Buchungen, die aus einer Datei übernommen statt einzeln eingegeben wurden, je Konto.",
+      "importCount": "Importierte Buchungen",
+      "importSum": "Summe"
+    },
+    "action": {
+      "ACCOUNT_CHANGED": "Konto geändert",
+      "SCOPE_CHANGED": "Teilkasse zugeordnet",
+      "OPENING_SET": "Anfangsbestand gesetzt",
+      "RESTORE_ACK": "Wiederherstellung bestätigt",
+      "SETTINGS_CHANGED": "Einstellungen geändert"
+    },
+    "detail": {
+      "CREATED": "angelegt",
+      "UPDATED": "geändert",
+      "DEACTIVATED": "deaktiviert",
+      "REACTIVATED": "wieder aktiviert",
+      "CONFIRMED": "bestätigt",
+      "CARRIED": "aus dem Abschluss übernommen"
+    },
+    "change": {
+      "settings": "Einstellungen der Kasse",
+      "opening": "{{account}}, Jahr {{year}}"
+    },
+    "result": "Ergebnis",
+    "resultChoice": {
+      "CLEAN": "Passt so – keine Beanstandungen",
+      "FINDINGS": "Mit Feststellungen"
+    },
+    "resultName": {
+      "CLEAN": "Keine Beanstandungen",
+      "FINDINGS": "Mit Feststellungen"
+    },
+    "findings": "Feststellungen",
+    "discharge": "Entlastung des Vorstands",
+    "dischargeChoice": {
+      "YES": "Entlastung empfehlen",
+      "NO": "Entlastung nicht empfehlen",
+      "NONE": "Keine Empfehlung"
+    },
+    "dischargeName": {
+      "YES": "Die Kassenprüfung empfiehlt der Mitgliederversammlung die Entlastung des Vorstands.",
+      "NO": "Die Kassenprüfung empfiehlt der Mitgliederversammlung die Entlastung des Vorstands nicht.",
+      "NONE": "Der Bericht enthält keinen Satz zur Entlastung."
+    },
+    "auditedOn": "Prüfungstag",
+    "createdAt": "Angelegt am",
+    "counter": "{{n}} / {{max}} Zeichen",
+    "signedAt": "unterschrieben am {{at}}",
+    "heldRights": "Weitere Rechte in der Kasse: {{rights}}",
+    "rightsNone": "keine",
+    "right": {
+      "buchen": "Buchen",
+      "abschliessen": "Abschließen",
+      "bestaetigen": "Bestätigen",
+      "einrichten": "Einrichten"
+    },
+    "printed": "Die Seite zum Drucken ist in einem neuen Fenster offen.",
+    "popupBlocked": "Der Browser hat das neue Fenster blockiert. Bitte Pop-ups für diese Seite erlauben und noch einmal versuchen.",
+    "form": {
+      "dayHint": "Frühestens am Tag des Abschlusses ({{from}}), nicht in der Zukunft.",
+      "dayMissing": "Bitte den Prüfungstag eintragen.",
+      "dayEarly": "Der Prüfungstag liegt vor dem Abschluss. Frühestens: {{from}}.",
+      "dayFuture": "Der Prüfungstag liegt in der Zukunft. Spätestens: heute, {{today}}.",
+      "resultMissing": "Bitte das Ergebnis wählen.",
+      "findingsHint": "Nenne Personen nur, wenn es für die Feststellung nötig ist. Der Text steht im Prüfbericht und wird bis {{keep}} aufbewahrt.",
+      "findingsMissing": "Bitte die Feststellungen beschreiben.",
+      "findingsLong": "Höchstens {{max}} Zeichen. Bitte kürzen.",
+      "dischargeMissing": "Bitte eine Empfehlung zur Entlastung wählen.",
+      "auditors": "Zahl der Prüfer",
+      "auditorsHint": "Wie in eurer Satzung: 1 bis 3. Der Prüfvermerk entsteht, wenn alle unterschrieben haben.",
+      "auditorsRange": "Bitte eine Zahl von 1 bis {{max}} eintragen."
+    },
+    "create": {
+      "title": "Prüfentwurf anlegen",
+      "explain": "Ein Prüfentwurf hält euer Ergebnis fest. Die Stichprobe zieht die Kasse erst beim Anlegen. Wählt das Ergebnis nach dem, was ihr bis jetzt gesehen habt; fällt in der Stichprobe noch etwas auf, verwerft ihr den Entwurf und legt ihn mit Feststellungen neu an. Er gilt erst, wenn alle Prüfer unterschrieben haben.",
+      "button": "Prüfentwurf anlegen",
+      "confirmTitle": "Prüfentwurf {{year}} anlegen?",
+      "confirmText": "Die Stichprobe wird jetzt zufällig gezogen.",
+      "fixed": "Ergebnis und Text lassen sich danach nur ändern, indem ihr den Entwurf verwerft und neu anlegt – dann mit einer neuen Stichprobe.",
+      "kept": "Verworfene Entwürfe bleiben im Prüfprotokoll.",
+      "confirm": "Anlegen und Stichprobe ziehen",
+      "done": "Der Prüfentwurf ist angelegt. Prüft jetzt die Belege der Stichprobe; passt alles, unterschreibt ihn."
+    },
+    "draft": {
+      "title": "Prüfentwurf {{year}}",
+      "help": "Was ist ein Prüfentwurf?",
+      "explain": "Der Prüfentwurf hält euer Ergebnis fest. Er wird zum Prüfvermerk, wenn alle Prüfer unterschrieben haben.",
+      "signed": "{{n}} von {{m}} unterschrieben",
+      "stale": "Seit dem Entwurf hat sich etwas geändert. Verwerft ihn und legt ihn neu an; unterschreiben geht nicht mehr.",
+      "youSigned": "Du hast unterschrieben.",
+      "print": "Entwurf drucken"
+    },
+    "sample": {
+      "title_one": "Stichprobe ({{count}} Buchung)",
+      "title_other": "Stichprobe ({{count}} Buchungen)",
+      "help": "Was ist die Stichprobe?",
+      "explain": "Die Stichprobe sind zufällig gezogene Buchungen. Seht euch ihre Belege an und vergleicht sie mit dem Kassenbuch. Fällt etwas auf, unterschreibt nicht: Klärt es mit dem Kassenwart; bleibt eine Feststellung, verwerft den Entwurf und legt ihn mit der Feststellung neu an – dabei zieht die Kasse eine neue Stichprobe."
+    },
+    "sign": {
+      "button": "Unterschreiben",
+      "help": "Was heißt unterschreiben?",
+      "title": "Prüfentwurf {{year}} unterschreiben?",
+      "text": "Mit deiner Unterschrift bestätigst du Ergebnis, Feststellungen und Empfehlung dieses Entwurfs.",
+      "final": "Die Unterschrift lässt sich nicht zurücknehmen.",
+      "last": "Es ist die letzte fehlende Unterschrift: Danach ist der Prüfvermerk eingetragen. {{year}} lässt sich dann nicht mehr wiederöffnen, und der Kassenbericht trägt den Prüfhinweis.",
+      "more_one": "Danach fehlt noch {{count}} Unterschrift; erst dann ist der Prüfvermerk eingetragen.",
+      "more_other": "Danach fehlen noch {{count}} Unterschriften; erst dann ist der Prüfvermerk eingetragen.",
+      "handwritten": "Die Unterschrift hier ersetzt keine handschriftliche, wenn eure Satzung eine verlangt.",
+      "rights": "Der Bericht nennt, dass du außerdem diese Rechte hast: {{rights}}.",
+      "name": "Dein Name, wie er im Prüfbericht stehen soll",
+      "nameHint": "So steht dein Name im Prüfbericht; er wird bis {{keep}} aufbewahrt.",
+      "nameMissing": "Bitte deinen Namen eintragen.",
+      "nameLong": "Höchstens {{max}} Zeichen.",
+      "confirm": "Verbindlich unterschreiben",
+      "done": "Du hast unterschrieben.",
+      "doneLast": "Du hast unterschrieben. Der Prüfvermerk {{year}} ist eingetragen."
+    },
+    "discard": {
+      "button": "Verwerfen",
+      "title": "Prüfentwurf {{year}} verwerfen?",
+      "text": "Der Entwurf gilt dann nicht mehr.",
+      "signatures": "Bisherige Unterschriften gelten nicht für einen neuen Entwurf: Alle Prüfer unterschreiben ihn neu. Die alten bleiben beim verworfenen Entwurf gespeichert.",
+      "again": "Danach könnt ihr einen neuen Entwurf anlegen; die Kasse zieht dabei eine neue Stichprobe.",
+      "confirm": "Entwurf verwerfen",
+      "done": "Der Prüfentwurf ist verworfen. Ihr könnt einen neuen anlegen."
+    },
+    "note": {
+      "title": "Prüfvermerk {{year}}",
+      "help": "Was steht im Prüfbericht?",
+      "explain": "Prüfvermerk heißt: Die Kassenprüfung für {{year}} ist eingetragen. Er lässt sich nicht mehr ändern, und das Jahr lässt sich nicht mehr wiederöffnen.",
+      "auditors": "Prüfer",
+      "print": "Prüfbericht drucken"
     }
   }
 }

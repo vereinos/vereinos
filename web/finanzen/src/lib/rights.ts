@@ -1,5 +1,5 @@
 import { useMe } from '@/api/hooks';
-import { RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
+import { RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
 
 // Only the server decides; the UI just hides what it would refuse.
 
@@ -20,6 +20,8 @@ export interface Permissions {
   close: boolean;
   /** May confirm or decline another account's request to reopen a year (finanzen.bestaetigen). */
   confirm: boolean;
+  /** May audit the books: the audit page, drafts, signatures and the report (finanzen.pruefen). */
+  audit: boolean;
   /** May set up the treasury: settings, years, accounts, categories, cost centres (finanzen.einrichten). */
   setup: boolean;
 }
@@ -35,6 +37,7 @@ export function permissionsOf(rights: readonly string[]): Permissions {
     book: (read && rights.includes(RIGHT_BOOK)) || subCash,
     close: read && rights.includes(RIGHT_CLOSE),
     confirm: read && rights.includes(RIGHT_CONFIRM),
+    audit: read && rights.includes(RIGHT_AUDIT),
     setup: read && rights.includes(RIGHT_SETUP),
   };
 }

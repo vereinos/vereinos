@@ -68,7 +68,10 @@ export const ERROR_CODES = [
 
 /** Codes whose text depends on the form (context): error.code.<code>_<context> where there is one. */
 const BY_CONTEXT: Record<string, readonly string[]> = {
-  invalid: ['reverse', 'restore', 'year', 'reopen'],
+  invalid: ['reverse', 'restore', 'year', 'reopen', 'audit'],
+  year_open: ['audit'],
+  audited: ['audit'],
+  restore_unconfirmed: ['audit'],
   not_found: ['entry'],
   unknown_role: ['subCash'],
 };
@@ -76,7 +79,7 @@ const BY_CONTEXT: Record<string, readonly string[]> = {
 /**
  * The i18n key of a failed call: a text of its own for every code the
  * server answers, by status otherwise. context names the form for codes
- * that mean something else there ("reverse", "restore", "year", "reopen", "entry", "subCash").
+ * that mean something else there ("reverse", "restore", "year", "reopen", "audit", "entry", "subCash").
  */
 export function errorKey(error: unknown, context?: string): string {
   if (!(error instanceof ApiError)) return 'error.save';

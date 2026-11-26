@@ -9,6 +9,7 @@ import { permissionsOf } from '@/lib/rights';
 import { signIn } from '@/lib/session';
 import { useTitle } from '@/lib/title';
 import { AccountsPage } from '@/pages/accounts';
+import { AuditPage } from '@/pages/audit';
 import { BookPage } from '@/pages/book';
 import { CategoriesPage } from '@/pages/categories';
 import { ClosingPage } from '@/pages/closing';
@@ -68,6 +69,14 @@ export function App() {
           element={
             <NotForSubCash>
               <ClosingPage />
+            </NotForSubCash>
+          }
+        />
+        <Route
+          path="/audit"
+          element={
+            <NotForSubCash>
+              <AuditPage />
             </NotForSubCash>
           }
         />

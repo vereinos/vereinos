@@ -26,6 +26,9 @@ export const keys = {
   // The checklist of a year: reasons to reopen may hold names (gcTime 0).
   closing: ['closing'] as const,
   closingOf: (year: number) => ['closing', year] as const,
+  // The audit page: findings and the names of the auditors (gcTime 0).
+  audit: ['audit'] as const,
+  auditOf: (year: number) => ['audit', year] as const,
   entriesOf: (accountId: string, year: number) => ['entries', accountId, year] as const,
   drafts: ['drafts'] as const,
   // Counts: sums, pieces and the reason of a difference (no names, the field says so).
@@ -138,6 +141,11 @@ export function useOverview(year: number | null) {
 /** The checklist, preview, closings and requests to reopen of a year; off without a year. Reasons may hold names: gone with the page. */
 export function useClosing(year: number | null) {
   return useQuery({ queryKey: keys.closingOf(year ?? 0), queryFn: () => api.closing(year!), enabled: year !== null, gcTime: 0, staleTime: 0 });
+}
+
+/** The audit page of a year; only the page of finanzen.pruefen asks. Findings and names: gone with the page. */
+export function useAudit(year: number) {
+  return useQuery({ queryKey: keys.auditOf(year), queryFn: () => api.audit(year), gcTime: 0, staleTime: 0 });
 }
 
 /** The open drafts, only with finanzen.buchen (enabled). */
