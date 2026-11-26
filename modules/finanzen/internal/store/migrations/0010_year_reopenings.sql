@@ -3,6 +3,33 @@
 -- reason; it takes effect only when another account confirms it (R4-q,
 -- R4-r). The request names the closing it reopens: the last one of the
 -- year when it was made.
+
+-- The closings of a year are numbered 1, 2, … in the order they were
+-- made; "the last closing" is the highest number, not the latest
+-- closed_at: a clock set back (no real-time clock before NTP) must not
+-- make an older closing the last one again. Up to F4a a year had one
+-- closing, so the rowid order of the existing rows is safe to number them.
+ALTER TABLE year_closings ADD COLUMN closing_no INTEGER CHECK (closing_no >= 1);
+UPDATE year_closings SET closing_no = (SELECT count(*) FROM year_closings c WHERE c.year = year_closings.year AND c.rowid <= year_closings.rowid);
+CREATE UNIQUE INDEX year_closings_no ON year_closings (year, closing_no);
+
+CREATE TRIGGER year_closings_no BEFORE INSERT ON year_closings
+WHEN NEW.closing_no IS NOT coalesce((SELECT max(closing_no) FROM year_closings WHERE year = NEW.year), 0) + 1
+BEGIN
+	SELECT RAISE(ABORT, 'year closings are numbered in order');
+END;
+
+DROP TRIGGER year_closings_immutable;
+CREATE TRIGGER year_closings_immutable BEFORE UPDATE ON year_closings
+WHEN NEW.id IS NOT OLD.id OR NEW.year IS NOT OLD.year OR NEW.closed_at IS NOT OLD.closed_at OR NEW.chain_head IS NOT OLD.chain_head
+	OR NEW.entry_count IS NOT OLD.entry_count OR NEW.counts_sha256 IS NOT OLD.counts_sha256 OR NEW.count_count IS NOT OLD.count_count
+	OR NEW.balances IS NOT OLD.balances OR NEW.checklist_sha256 IS NOT OLD.checklist_sha256 OR NEW.retain_until IS NOT OLD.retain_until
+	OR NEW.closing_no IS NOT OLD.closing_no
+	OR (NEW.closed_by_sub IS NOT OLD.closed_by_sub AND NEW.closed_by_sub IS NOT NULL)
+BEGIN
+	SELECT RAISE(ABORT, 'year closings are immutable');
+END;
+
 CREATE TABLE year_reopenings (
 	id TEXT PRIMARY KEY CHECK (length(id) = 36),
 	year INTEGER NOT NULL REFERENCES fiscal_years (year),
@@ -70,7 +97,7 @@ WHEN NEW.state IS NOT OLD.state AND NOT (OLD.state = 'OPEN' AND NEW.state = 'CLO
 		AND NOT EXISTS (SELECT 1 FROM audits WHERE year = OLD.year)
 		AND (SELECT state FROM fiscal_years WHERE year = OLD.year + 1) IS NOT 'CLOSED'
 		AND EXISTS (SELECT 1 FROM year_reopenings r WHERE r.year = OLD.year AND r.state = 'CONFIRMED'
-			AND r.closing_id = (SELECT c.id FROM year_closings c WHERE c.year = OLD.year ORDER BY c.closed_at DESC, c.id DESC LIMIT 1)))
+			AND r.closing_id = (SELECT c.id FROM year_closings c WHERE c.year = OLD.year ORDER BY c.closing_no DESC LIMIT 1)))
 BEGIN
 	SELECT RAISE(ABORT, 'a closed fiscal year stays closed');
 END;

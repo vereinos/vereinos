@@ -192,12 +192,16 @@ type CloseInput struct {
 }
 
 // YearChecklist returns the checklist of year; a year that is no fiscal
-// year is ErrYearNotFound.
+// year is ErrYearNotFound. Due requests to reopen expire first, so the
+// answer never shows one as PENDING that the next request would expire.
 func (s *Store) YearChecklist(ctx context.Context, year int) (YearChecklist, error) {
 	var out YearChecklist
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		state, err := yearState(ctx, tx, year)
 		if err != nil {
+			return err
+		}
+		if _, err := s.expireDue(ctx, tx); err != nil {
 			return err
 		}
 		c, _, err := s.closingCheck(ctx, tx, year)
@@ -531,7 +535,8 @@ func (s *Store) CloseYear(ctx context.Context, year int, in CloseInput, sub stri
 			return fmt.Errorf("store: close year: %w", err)
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO year_closings (id, year, closed_by_sub, closed_at, chain_head, entry_count, counts_sha256,
-				count_count, balances, checklist_sha256, retain_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				count_count, balances, checklist_sha256, retain_until, closing_no)
+				VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, (SELECT coalesce(max(closing_no), 0) + 1 FROM year_closings WHERE year = ?2))`,
 			out.ID, year, nullable(sub), out.ClosedAt, out.ChainHead, out.EntryCount, out.CountsSHA256, out.CountCount, string(balancesJSON),
 			digest, retention.RecordRetainUntil(year).Format(time.DateOnly))
 		if err != nil {
@@ -574,10 +579,11 @@ func matchBank(want []BankBalance, in []BankStatement) (map[string]int64, error)
 	return got, nil
 }
 
-// yearClosings returns the closings of year, oldest first.
+// yearClosings returns the closings of year in the order they were made
+// (closing_no), so the last one counts even if the clock went back.
 func yearClosings(ctx context.Context, q querier, year int) ([]YearClosing, error) {
 	rows, err := q.QueryContext(ctx, `SELECT id, year, closed_at, chain_head, entry_count, counts_sha256, count_count, balances, checklist_sha256
-		FROM year_closings WHERE year = ? ORDER BY closed_at, id`, year)
+		FROM year_closings WHERE year = ? ORDER BY closing_no`, year)
 	if err != nil {
 		return nil, fmt.Errorf("store: year closings: %w", err)
 	}

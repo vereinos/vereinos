@@ -255,8 +255,8 @@ func TestExpireReopenings(t *testing.T) {
 	hash := strings.Repeat("a", 64)
 	closing := store.NewUUID()
 	e.exec(`INSERT INTO fiscal_years (year, state, opened_at) VALUES (2025, 'CLOSED', '2025-01-01T00:00:00.000000Z')`)
-	e.exec(`INSERT INTO year_closings (id, year, closed_at, chain_head, entry_count, counts_sha256, count_count, balances, checklist_sha256, retain_until)
-		VALUES ('` + closing + `', 2025, '2026-01-02T10:00:00.000000Z', '` + hash + `', 0, '` + hash + `', 0, '[]', '` + hash + `', '2035-12-31')`)
+	e.exec(`INSERT INTO year_closings (id, year, closed_at, chain_head, entry_count, counts_sha256, count_count, balances, checklist_sha256, retain_until, closing_no)
+		VALUES ('` + closing + `', 2025, '2026-01-02T10:00:00.000000Z', '` + hash + `', 0, '` + hash + `', 0, '[]', '` + hash + `', '2035-12-31', 1)`)
 	ctx := context.Background()
 	r, err := e.store.RequestReopen(ctx, 2025, "Beleg von Hilde fehlt", closing, "sub-close")
 	if err != nil {

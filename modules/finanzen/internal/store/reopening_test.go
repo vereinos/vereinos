@@ -87,6 +87,9 @@ func TestMigrateToReopenings(t *testing.T) {
 	if n := f.count(t, `SELECT max(version) FROM schema_migrations`); n != latestVersion(t) || n < 10 {
 		t.Fatalf("version %d", n)
 	}
+	if got := f.str(t, `SELECT group_concat(id || ':' || closing_no, ',') FROM (SELECT id, closing_no FROM year_closings ORDER BY closing_no)`); got != first+":1,"+last+":2" {
+		t.Fatalf("numbered %s", got)
+	}
 	r1, r2 := NewUUID(), NewUUID()
 	request := func(id, closingID, state string) string {
 		return `INSERT INTO year_reopenings (id, year, closing_id, reason, requested_by_sub, requested_at, expires_at, state, retain_until)
@@ -134,7 +137,10 @@ func TestMigrateToReopenings(t *testing.T) {
 				VALUES ('` + NewUUID() + `', 2025, '` + r2 + `', '2026-01-10', '[]', 'CLEAN', 'YES', '` + hash + `', '` + hash + `', '` + last + `', 'x', '2035-12-31')`,
 		},
 		"next year closed": {`UPDATE fiscal_years SET state = 'CLOSED' WHERE year = 2026`},
-		"other closing":    {closing(NewUUID(), "2026-01-10T10:00:00.000000Z")},
+		// Made after the confirmation with the clock set back: still the
+		// last closing.
+		"other closing": {strings.Replace(strings.Replace(closing(NewUUID(), "2026-01-01T10:00:00.000000Z"),
+			"retain_until)", "retain_until, closing_no)", 1), "'2035-12-31')", "'2035-12-31', 3)", 1)},
 	} {
 		tx, err := s.db.Begin()
 		if err != nil {
@@ -155,6 +161,41 @@ func TestMigrateToReopenings(t *testing.T) {
 	}
 	if _, err := s.db.Exec(`UPDATE year_reopenings SET requested_by_sub = NULL, decided_by_sub = NULL`); err != nil {
 		t.Fatalf("clearing the subs: %v", err)
+	}
+}
+
+// TestReopenClockBack: closing again with the clock set back before the
+// first closing still makes the new closing the last one; the old
+// confirmed request reopens nothing, neither in Go nor by direct SQL.
+func TestReopenClockBack(t *testing.T) {
+	ctx := context.Background()
+	f := newClosingFixture(t)
+	f.clock.set(noon("2026-01-05"))
+	closed := f.closeYear(t, 2025, "sub-close")
+	r, err := f.s.RequestReopen(ctx, 2025, "Beleg fehlt", closed.ID, "sub-close")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.ConfirmReopen(ctx, r.ID, "sub-vorstand"); err != nil {
+		t.Fatal(err)
+	}
+	f.clock.set(noon("2026-01-02"))
+	second := f.closeYear(t, 2025, "sub-close")
+	if second.ClosedAt >= closed.ClosedAt {
+		t.Fatalf("clock not back: %s, %s", second.ClosedAt, closed.ClosedAt)
+	}
+	cl := f.checklist(t, 2025)
+	if n := len(cl.Closings); n != 2 || cl.Closings[1].ID != second.ID {
+		t.Fatalf("%+v", cl.Closings)
+	}
+	if _, err := f.s.RequestReopen(ctx, 2025, "Fehler", closed.ID, "sub-close"); !errors.Is(err, ErrClosingChanged) {
+		t.Fatalf("old closing: %v", err)
+	}
+	if _, err := f.s.db.Exec(`UPDATE fiscal_years SET state = 'OPEN' WHERE year = 2025`); err == nil {
+		t.Fatal("reopened by the old confirmed request")
+	}
+	if _, err := f.s.RequestReopen(ctx, 2025, "Fehler", second.ID, "sub-close"); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -331,9 +372,13 @@ func TestReopenExpiry(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.clock.set(noon("2026-01-20"))
-	for want := range []int{1, 0} {
-		if n, err := f.s.ExpireReopenings(ctx); err != nil || n != 1-want {
-			t.Fatalf("run %d: %d %v", want, n, err)
+	// The checklist lets the due request expire before it answers.
+	if cl := f.checklist(t, 2025); cl.ReopenBlocked != nil || cl.Reopenings[len(cl.Reopenings)-1].State != ReopenExpired {
+		t.Fatalf("%+v %v", cl.Reopenings, cl.ReopenBlocked)
+	}
+	for run := range 2 {
+		if n, err := f.s.ExpireReopenings(ctx); err != nil || n != 0 {
+			t.Fatalf("run %d: %d %v", run, n, err)
 		}
 	}
 	if st := f.str(t, `SELECT state FROM year_reopenings WHERE id = ?`, r2.ID); st != ReopenExpired {
@@ -402,6 +447,11 @@ func TestReopenNextYearClosed(t *testing.T) {
 	}
 	if _, err := f.s.ReopenYear(ctx, 2025, r.ID, "sub-vorstand"); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
+	}
+	for _, sub := range []string{"", "sub-close"} {
+		if _, err := f.s.ReopenYear(ctx, 2026, r.ID, sub); !errors.Is(err, ErrSamePerson) {
+			t.Fatalf("%q: %v", sub, err)
+		}
 	}
 	if _, err := f.s.ReopenYear(ctx, 2026, r.ID, "sub-vorstand"); err != nil {
 		t.Fatal(err)

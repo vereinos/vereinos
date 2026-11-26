@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -154,10 +155,8 @@ func reopenBlocked(ctx context.Context, q querier, year int, reopenings []Reopen
 	case err != nil:
 		return nil, err
 	}
-	for _, r := range reopenings {
-		if key == "" && r.State == ReopenPending {
-			key = BlockedPending
-		}
+	if key == "" && slices.ContainsFunc(reopenings, func(r Reopening) bool { return r.State == ReopenPending }) {
+		key = BlockedPending
 	}
 	if key == "" {
 		return nil, nil
@@ -335,16 +334,19 @@ func (s *Store) CancelReopen(ctx context.Context, id, sub string) (Reopening, er
 }
 
 // ReopenYear is the effect of a confirmed request without any check of
-// rights or of the person (for approvals, F4d): the request
-// reopeningID of year, PENDING and not expired, is confirmed by sub. The
-// CHECK of year_reopenings still refuses sub as the requesting account.
+// rights (for approvals, F4d): the request reopeningID of year, PENDING
+// and not expired, is confirmed by sub, which must be another account
+// than the requesting one, as in ConfirmReopen.
 //
 // Errors: ErrNotFound (also for a request of another year), ErrExpired,
-// ErrReopeningClosed and those of reopenYear.
+// ErrReopeningClosed, ErrSamePerson and those of reopenYear.
 func (s *Store) ReopenYear(ctx context.Context, year int, reopeningID, sub string) (Reopening, error) {
 	return s.onPending(ctx, reopeningID, func(tx *sql.Tx, r *Reopening) error {
 		if r.Year != year {
 			return ErrNotFound
+		}
+		if r.RequestedBy(sub) || sub == "" {
+			return ErrSamePerson
 		}
 		return s.reopenYear(ctx, tx, r, sub)
 	})

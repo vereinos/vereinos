@@ -380,11 +380,13 @@ func lastClosing(ctx context.Context, q querier, year int) (*YearClosing, error)
 // auditWindow is the part of audit_log the audit of year looks at: from
 // January 1st (Europe/Berlin) to before the last closing; end is "" (no
 // end) before the first closing. The closing's own rows come after its
-// closed_at and stay out.
-func auditWindow(year int, closing *YearClosing) (start, end string) {
+// closed_at and stay out. audit_log keeps wall-clock times, so the end is
+// the latest closed_at of all closings: with a clock set back before
+// closing again, the rows of the reopened year stay in.
+func auditWindow(year int, closings []YearClosing) (start, end string) {
 	start = formatTime(retention.YearStart(year))
-	if closing != nil {
-		end = closing.ClosedAt
+	for _, c := range closings {
+		end = max(end, c.ClosedAt)
 	}
 	return start, end
 }
@@ -478,7 +480,7 @@ func (s *Store) auditFacts(ctx context.Context, tx *sql.Tx, year int) (AuditFact
 		return AuditFacts{}, err
 	}
 
-	start, end := auditWindow(year, last)
+	start, end := auditWindow(year, closings)
 	out.Changes.Items = []AuditChange{}
 	err = each(ctx, tx, `SELECT at, action, object_id, detail FROM audit_log
 		WHERE at >= ? AND (? = '' OR at < ?) AND action IN (`+placeholders(len(changeActions))+`) ORDER BY at, id`,
@@ -562,11 +564,11 @@ func (s *Store) AuditorConflict(ctx context.Context, year int, sub string) (bool
 }
 
 func auditorConflict(ctx context.Context, q querier, year int, sub string) (bool, error) {
-	last, err := lastClosing(ctx, q, year)
+	closings, err := yearClosings(ctx, q, year)
 	if err != nil {
 		return false, err
 	}
-	start, end := auditWindow(year, last)
+	start, end := auditWindow(year, closings)
 	args := append([]any{year, sub, start, end, end, OpeningManual, AuditOpeningSet, DetailCarried}, anys(bookkeeperActions)...)
 	var conflict bool
 	err = q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM entries WHERE year = ?1 AND created_by_sub = ?2)
