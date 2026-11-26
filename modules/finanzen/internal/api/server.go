@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/coredir"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/notify"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/webui"
@@ -24,7 +25,8 @@ import (
 // The rights of the module (provides.rights in module.json). bestaetigen
 // and pruefen have no routes yet; they come with approvals (F4d) and the
 // audit (F4b). abschliessen confirms a restore so far, closing comes with
-// F4a.
+// F4a. teilkasse works without lesen: it opens the routes the table of
+// routes marks as partial, on the accounts of the session's roles only.
 const (
 	RightRead    = "finanzen.lesen"
 	RightBook    = "finanzen.buchen"
@@ -32,6 +34,7 @@ const (
 	RightClose   = "finanzen.abschliessen"
 	RightAudit   = "finanzen.pruefen"
 	RightSetup   = "finanzen.einrichten"
+	RightSubCash = "finanzen.teilkasse"
 )
 
 const (
@@ -73,12 +76,12 @@ type Store interface {
 	ExportAccount(ctx context.Context, sub string) (store.AccountExport, error)
 	EraseAccount(ctx context.Context, sub string) (int64, bool, error)
 	EntriesBookedBy(ctx context.Context, sub string) (bool, error)
-	BookDraft(ctx context.Context, draftID string, in store.NewEntry, sub string) ([]store.Entry, error)
+	BookDraft(ctx context.Context, draftID string, in store.NewEntry, sub string, within func(accountID string) bool) ([]store.Entry, error)
 	CreateDraft(ctx context.Context, accountID string, payload json.RawMessage, sub string) (store.Draft, error)
-	UpdateDraft(ctx context.Context, id, accountID string, payload json.RawMessage) (store.Draft, error)
+	UpdateDraft(ctx context.Context, id, accountID string, payload json.RawMessage, within func(accountID string) bool) (store.Draft, error)
 	Drafts(ctx context.Context) ([]store.Draft, error)
 	Draft(ctx context.Context, id string) (store.Draft, error)
-	DeleteDraft(ctx context.Context, id string) error
+	DeleteDraft(ctx context.Context, id string, within func(accountID string) bool) error
 	RestoreStatus(ctx context.Context) (store.RestoreStatus, error)
 	AckRestore(ctx context.Context, restoredAt string, next []store.NextNumber, sub string) error
 	Setup(ctx context.Context) (store.Setup, error)
@@ -89,12 +92,16 @@ type Store interface {
 	Count(ctx context.Context, accountID, id string) (store.Count, error)
 	CountReportData(ctx context.Context, accountID, id string) (store.CountReport, error)
 	CountsBy(ctx context.Context, sub string) (bool, error)
+	SubCashes(ctx context.Context) ([]store.SubCash, error)
+	SetSubCash(ctx context.Context, accountID string, roleIDs []string, sub string) (store.Account, bool, error)
+	EntryAccounts(ctx context.Context, id string) ([]string, error)
 }
 
-// Directory checks role and department IDs against the core and lists
-// the departments (*coredir.Client).
+// Directory checks role and department IDs against the core, lists the
+// departments and tells the roles of a subject (*coredir.Client).
 type Directory interface {
 	RoleKnown(ctx context.Context, id string) (bool, error)
+	RolesOf(ctx context.Context, sub string) (map[string]bool, error)
 	DepartmentIDs(ctx context.Context) ([]string, error)
 	Departments(ctx context.Context) ([]coredir.Department, error)
 }
@@ -105,9 +112,12 @@ type Config struct {
 	// Sessions is nil when sign-in is not configured; /login and /api/*
 	// then answer 503.
 	Sessions *session.Manager
-	// Directory is nil when sign-in is not configured; a notify_role or a
-	// department then answers 503 core_unavailable.
+	// Directory is nil when sign-in is not configured; a notify_role, a
+	// department or a sub cash box then answers 503 core_unavailable.
 	Directory Directory
+	// Notifier sends finanzen.scope when the roles of a sub cash box
+	// change; nil sends nothing.
+	Notifier Notifier
 	// CorePublicURL is the public address of the core (VOS_OIDC_ISSUER);
 	// GET /api/me hands it to the UI as coreUrl for the top bar, and its
 	// origin goes into the CSP of the UI.
@@ -124,13 +134,20 @@ type Config struct {
 	Logger *slog.Logger
 }
 
+// Notifier sends a notification to the core (*notify.Sender).
+type Notifier interface {
+	Send(ctx context.Context, n notify.Notification) (int, error)
+}
+
 type server struct {
 	Config
 	log *slog.Logger
 }
 
 // New returns the handler of the module.
-func New(cfg Config) http.Handler {
+func New(cfg Config) http.Handler { return newServer(cfg).handler() }
+
+func newServer(cfg Config) *server {
 	s := &server{Config: cfg, log: cfg.Logger}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
@@ -138,6 +155,10 @@ func New(cfg Config) http.Handler {
 	if s.UI == nil {
 		s.UI = webui.Handler(uiCSP(s.CorePublicURL))
 	}
+	return s
+}
+
+func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
 	// The shell, its assets and the app routes; the paths of the server
 	// answer 404 there.
@@ -146,7 +167,7 @@ func New(cfg Config) http.Handler {
 	mux.HandleFunc("GET /callback", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Callback }))
 	mux.HandleFunc("POST /logout", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Logout }))
 	for _, rt := range s.routes() {
-		mux.HandleFunc(rt.pattern, s.api(rt.right, rt.handler))
+		mux.HandleFunc(rt.pattern, s.api(rt))
 	}
 
 	// The token is checked before any routing below /vos/, so wrong
@@ -163,59 +184,86 @@ func New(cfg Config) http.Handler {
 	return s.logged(mux)
 }
 
-// route is a route of /api with the right it needs.
+// partialAccess says what a route does for a session that lacks its
+// right but has finanzen.teilkasse. The zero value denies: a route
+// without an entry stays closed to sub cash boxes.
+type partialAccess int
+
+const (
+	// partialDeny answers 403 forbidden.
+	partialDeny partialAccess = iota
+	// partialAllow serves the route as it is: it shows nothing of an
+	// account (fiscal years, categories, cost centres, /api/me).
+	partialAllow
+	// partialFiltered serves the route on the accounts of the session's
+	// roles (scope); 503 core_unavailable when they cannot be read.
+	partialFiltered
+)
+
+// handlerFunc is a handler of /api. sc is the accounts the request may
+// see and change: every account with the right of the route, those of the
+// sub cash box on a partialFiltered route, none otherwise.
+type handlerFunc func(w http.ResponseWriter, r *http.Request, sess *session.Session, sc scope)
+
+// route is a route of /api with the right it needs and what it does for
+// a sub cash box.
 type route struct {
 	pattern string
 	right   string
-	handler func(http.ResponseWriter, *http.Request, *session.Session)
+	partial partialAccess
+	handler handlerFunc
 }
 
 // routes are every route of /api: reading needs finanzen.lesen, booking,
 // drafts and counting cash (preview included) finanzen.buchen, confirming a restore
 // finanzen.abschliessen, every other change, the departments of the
-// core and the setup wizard (reading its state too) finanzen.einrichten.
+// core, the sub cash boxes and the setup wizard (reading its state too)
+// finanzen.einrichten. partial is the table of F3b; every route not
+// marked stays closed to finanzen.teilkasse alone.
 func (s *server) routes() []route {
 	return []route{
-		{"GET /api/me", RightRead, s.me},
-		{"GET /api/settings", RightRead, s.getSettings},
-		{"PUT /api/settings", RightSetup, s.putSettings},
-		{"GET /api/years", RightRead, s.listYears},
-		{"POST /api/years", RightSetup, s.openYear},
-		{"GET /api/accounts", RightRead, s.listAccounts},
-		{"POST /api/accounts", RightSetup, s.createAccount},
-		{"PATCH /api/accounts/{id}", RightSetup, s.patchAccount},
-		{"PUT /api/accounts/{id}/opening/{year}", RightSetup, s.putOpening},
-		{"GET /api/accounts/{id}/count", RightBook, s.getCountPreview},
-		{"POST /api/accounts/{id}/counts", RightBook, s.saveCount},
-		{"GET /api/accounts/{id}/counts", RightRead, s.listCounts},
-		{"GET /api/accounts/{id}/counts/{count}", RightRead, s.getCount},
-		{"GET /api/accounts/{id}/counts/{count}/report", RightRead, s.getCountReport},
-		{"GET /api/categories", RightRead, s.listCategories},
-		{"POST /api/categories", RightSetup, s.createCategory},
-		{"POST /api/categories/template", RightSetup, s.applyTemplate},
-		{"PATCH /api/categories/{id}", RightSetup, s.patchCategory},
-		{"GET /api/cost-centers", RightRead, s.listCostCenters},
-		{"POST /api/cost-centers", RightSetup, s.createCostCenter},
-		{"PATCH /api/cost-centers/{id}", RightSetup, s.patchCostCenter},
-		{"GET /api/departments", RightSetup, s.listDepartments},
-		{"GET /api/entries", RightRead, s.listEntries},
-		{"POST /api/entries", RightBook, s.bookEntry},
-		{"GET /api/entries/{id}", RightRead, s.getEntry},
-		{"POST /api/entries/{id}/reverse", RightBook, s.reverseEntry},
-		{"GET /api/years/{year}/chain", RightRead, s.verifyChain},
-		{"GET /api/years/{year}/overview", RightRead, s.getOverview},
-		{"GET /api/years/{year}/overview.csv", RightRead, s.getOverviewCSV},
-		{"GET /api/years/{year}/overview.html", RightRead, s.getOverviewPage},
-		{"GET /api/years/{year}/report", RightRead, s.getReport},
-		{"GET /api/drafts", RightBook, s.listDrafts},
-		{"POST /api/drafts", RightBook, s.createDraft},
-		{"GET /api/drafts/{id}", RightBook, s.getDraft},
-		{"PUT /api/drafts/{id}", RightBook, s.updateDraft},
-		{"DELETE /api/drafts/{id}", RightBook, s.deleteDraft},
-		{"GET /api/restore", RightRead, s.getRestore},
-		{"POST /api/restore/ack", RightClose, s.ackRestore},
-		{"GET /api/setup", RightSetup, s.getSetup},
-		{"PUT /api/setup", RightSetup, s.putSetup},
+		{pattern: "GET /api/me", right: RightRead, partial: partialAllow, handler: s.me},
+		{pattern: "GET /api/settings", right: RightRead, handler: s.getSettings},
+		{pattern: "PUT /api/settings", right: RightSetup, handler: s.putSettings},
+		{pattern: "GET /api/years", right: RightRead, partial: partialAllow, handler: s.listYears},
+		{pattern: "POST /api/years", right: RightSetup, handler: s.openYear},
+		{pattern: "GET /api/accounts", right: RightRead, partial: partialFiltered, handler: s.listAccounts},
+		{pattern: "POST /api/accounts", right: RightSetup, handler: s.createAccount},
+		{pattern: "PATCH /api/accounts/{id}", right: RightSetup, handler: s.patchAccount},
+		{pattern: "PUT /api/accounts/{id}/opening/{year}", right: RightSetup, handler: s.putOpening},
+		{pattern: "PUT /api/accounts/{id}/sub-cash", right: RightSetup, handler: s.putSubCash},
+		{pattern: "GET /api/accounts/{id}/count", right: RightBook, partial: partialFiltered, handler: s.getCountPreview},
+		{pattern: "POST /api/accounts/{id}/counts", right: RightBook, partial: partialFiltered, handler: s.saveCount},
+		{pattern: "GET /api/accounts/{id}/counts", right: RightRead, partial: partialFiltered, handler: s.listCounts},
+		{pattern: "GET /api/accounts/{id}/counts/{count}", right: RightRead, partial: partialFiltered, handler: s.getCount},
+		{pattern: "GET /api/accounts/{id}/counts/{count}/report", right: RightRead, partial: partialFiltered, handler: s.getCountReport},
+		{pattern: "GET /api/sub-cash", right: RightSetup, handler: s.listSubCash},
+		{pattern: "GET /api/categories", right: RightRead, partial: partialAllow, handler: s.listCategories},
+		{pattern: "POST /api/categories", right: RightSetup, handler: s.createCategory},
+		{pattern: "POST /api/categories/template", right: RightSetup, handler: s.applyTemplate},
+		{pattern: "PATCH /api/categories/{id}", right: RightSetup, handler: s.patchCategory},
+		{pattern: "GET /api/cost-centers", right: RightRead, partial: partialAllow, handler: s.listCostCenters},
+		{pattern: "POST /api/cost-centers", right: RightSetup, handler: s.createCostCenter},
+		{pattern: "PATCH /api/cost-centers/{id}", right: RightSetup, handler: s.patchCostCenter},
+		{pattern: "GET /api/departments", right: RightSetup, handler: s.listDepartments},
+		{pattern: "GET /api/entries", right: RightRead, partial: partialFiltered, handler: s.listEntries},
+		{pattern: "POST /api/entries", right: RightBook, partial: partialFiltered, handler: s.bookEntry},
+		{pattern: "GET /api/entries/{id}", right: RightRead, partial: partialFiltered, handler: s.getEntry},
+		{pattern: "POST /api/entries/{id}/reverse", right: RightBook, partial: partialFiltered, handler: s.reverseEntry},
+		{pattern: "GET /api/years/{year}/chain", right: RightRead, handler: s.verifyChain},
+		{pattern: "GET /api/years/{year}/overview", right: RightRead, handler: s.getOverview},
+		{pattern: "GET /api/years/{year}/overview.csv", right: RightRead, handler: s.getOverviewCSV},
+		{pattern: "GET /api/years/{year}/overview.html", right: RightRead, handler: s.getOverviewPage},
+		{pattern: "GET /api/years/{year}/report", right: RightRead, handler: s.getReport},
+		{pattern: "GET /api/drafts", right: RightBook, partial: partialFiltered, handler: s.listDrafts},
+		{pattern: "POST /api/drafts", right: RightBook, partial: partialFiltered, handler: s.createDraft},
+		{pattern: "GET /api/drafts/{id}", right: RightBook, partial: partialFiltered, handler: s.getDraft},
+		{pattern: "PUT /api/drafts/{id}", right: RightBook, partial: partialFiltered, handler: s.updateDraft},
+		{pattern: "DELETE /api/drafts/{id}", right: RightBook, partial: partialFiltered, handler: s.deleteDraft},
+		{pattern: "GET /api/restore", right: RightRead, partial: partialFiltered, handler: s.getRestore},
+		{pattern: "POST /api/restore/ack", right: RightClose, handler: s.ackRestore},
+		{pattern: "GET /api/setup", right: RightSetup, handler: s.getSetup},
+		{pattern: "PUT /api/setup", right: RightSetup, handler: s.putSetup},
 	}
 }
 
@@ -278,10 +326,13 @@ func (s *server) signIn(h func(*session.Manager) http.HandlerFunc) http.HandlerF
 	}
 }
 
-// api wraps a handler of /api: sign-in configured (503), session (401),
+// api wraps a route of /api: sign-in configured (503), session (401),
 // Origin of writing requests (403, CSRF), right (403), JSON body for POST,
-// PUT and PATCH (415) of at most MaxBody (413 when read).
-func (s *server) api(right string, h func(http.ResponseWriter, *http.Request, *session.Session)) http.HandlerFunc {
+// PUT and PATCH (415) of at most MaxBody (413 when read). Without the
+// right of the route, finanzen.teilkasse opens a partial route: a
+// filtered one with the scope of the session (503 core_unavailable when
+// the core does not tell it).
+func (s *server) api(rt route) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if s.Sessions == nil {
 			apiError(w, http.StatusServiceUnavailable, "not_configured")
@@ -296,7 +347,8 @@ func (s *server) api(right string, h func(http.ResponseWriter, *http.Request, *s
 			apiError(w, http.StatusForbidden, "forbidden")
 			return
 		}
-		if !sess.Has(right) {
+		whole := sess.Has(rt.right)
+		if !whole && (rt.partial == partialDeny || !sess.Has(RightSubCash)) {
 			apiError(w, http.StatusForbidden, "forbidden")
 			return
 		}
@@ -307,7 +359,18 @@ func (s *server) api(right string, h func(http.ResponseWriter, *http.Request, *s
 				return
 			}
 		}
-		h(w, r, sess)
+		var sc scope
+		switch {
+		case whole:
+			sc = everyAccount
+		case rt.partial == partialFiltered:
+			var err error
+			if sc, err = s.subCashScope(r.Context(), sess); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+		}
+		rt.handler(w, r, sess, sc)
 	}
 }
 
@@ -410,6 +473,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "name_exists")
 	case errors.Is(err, store.ErrDepartmentTaken):
 		apiError(w, http.StatusConflict, "department_taken")
+	case errors.Is(err, store.ErrTooManyRoles):
+		apiError(w, http.StatusConflict, "too_many_roles")
 	case errors.Is(err, store.ErrTooManyCostCenters):
 		apiError(w, http.StatusConflict, "too_many_cost_centers")
 	case errors.Is(err, errUnknownDepartment):

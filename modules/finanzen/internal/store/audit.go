@@ -32,6 +32,9 @@ const (
 	// AuditCountSaved: object the count, detail TAKINGS, DIFFERENCE or
 	// NO_ENTRY (F3a).
 	AuditCountSaved = "COUNT_SAVED"
+	// AuditScopeChanged: object the account whose sub cash roles changed,
+	// detail UPDATED (F3b); the roles are not in the log.
+	AuditScopeChanged = "SCOPE_CHANGED"
 )
 
 // The details of audit_log: no texts, amounts or names.
@@ -62,7 +65,7 @@ const settingsObject = "settings"
 var (
 	auditActions = map[string]bool{AuditSettingsChanged: true, AuditYearOpened: true, AuditAccountChanged: true, AuditOpeningSet: true,
 		AuditCategoryChanged: true, AuditCostCenterChanged: true, AuditTemplateApplied: true, AuditEntryBooked: true, AuditEntryReversed: true,
-		AuditRestoreAck: true, AuditRecordsPurged: true, AuditAnchorSent: true, AuditCountSaved: true}
+		AuditRestoreAck: true, AuditRecordsPurged: true, AuditAnchorSent: true, AuditCountSaved: true, AuditScopeChanged: true}
 	auditDetails = map[string]bool{DetailCreated: true, DetailUpdated: true, DetailDeactivated: true, DetailReactivated: true,
 		DetailManual: true, DetailImport: true, DetailReversed: true, DetailCount: true,
 		DetailTakings: true, DetailDifference: true, DetailNoEntry: true,

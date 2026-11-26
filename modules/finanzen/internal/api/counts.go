@@ -27,7 +27,10 @@ func oneQuery(r *http.Request, name string) (string, bool) {
 }
 
 // getCountPreview is GET /api/accounts/{id}/count?day=YYYY-MM-DD.
-func (s *server) getCountPreview(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+func (s *server) getCountPreview(w http.ResponseWriter, r *http.Request, _ *session.Session, sc scope) {
+	if !s.ownAccount(w, r, sc) {
+		return
+	}
 	day, ok := oneQuery(r, "day")
 	if !ok {
 		s.fail(w, r, store.ErrInvalid)
@@ -41,7 +44,10 @@ func (s *server) getCountPreview(w http.ResponseWriter, r *http.Request, _ *sess
 	writeJSON(w, http.StatusOK, p)
 }
 
-func (s *server) saveCount(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+func (s *server) saveCount(w http.ResponseWriter, r *http.Request, sess *session.Session, sc scope) {
+	if !s.ownAccount(w, r, sc) {
+		return
+	}
 	var in countInput
 	if err := decode(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -68,7 +74,10 @@ type countsView struct {
 	Counts []store.Count `json:"counts"`
 }
 
-func (s *server) listCounts(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+func (s *server) listCounts(w http.ResponseWriter, r *http.Request, _ *session.Session, sc scope) {
+	if !s.ownAccount(w, r, sc) {
+		return
+	}
 	v, ok := oneQuery(r, "year")
 	year, valid := parseYear(v)
 	if !ok || !valid {
@@ -83,7 +92,10 @@ func (s *server) listCounts(w http.ResponseWriter, r *http.Request, _ *session.S
 	writeJSON(w, http.StatusOK, countsView{Counts: list})
 }
 
-func (s *server) getCount(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+func (s *server) getCount(w http.ResponseWriter, r *http.Request, _ *session.Session, sc scope) {
+	if !s.ownAccount(w, r, sc) {
+		return
+	}
 	c, err := s.Store.Count(r.Context(), r.PathValue("id"), r.PathValue("count"))
 	if err != nil {
 		s.fail(w, r, err)
@@ -93,7 +105,10 @@ func (s *server) getCount(w http.ResponseWriter, r *http.Request, _ *session.Ses
 }
 
 // getCountReport answers the report of a count to print.
-func (s *server) getCountReport(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+func (s *server) getCountReport(w http.ResponseWriter, r *http.Request, _ *session.Session, sc scope) {
+	if !s.ownAccount(w, r, sc) {
+		return
+	}
 	data, err := s.Store.CountReportData(r.Context(), r.PathValue("id"), r.PathValue("count"))
 	if err != nil {
 		s.fail(w, r, err)
@@ -101,4 +116,14 @@ func (s *server) getCountReport(w http.ResponseWriter, r *http.Request, _ *sessi
 	}
 	page, err := printout.DayReport(data)
 	s.writePage(w, r, page, err)
+}
+
+// ownAccount answers 404 not_found for an account in the path outside
+// sc: for a sub cash box, another account does not exist.
+func (s *server) ownAccount(w http.ResponseWriter, r *http.Request, sc scope) bool {
+	if !sc.has(r.PathValue("id")) {
+		apiError(w, http.StatusNotFound, "not_found")
+		return false
+	}
+	return true
 }

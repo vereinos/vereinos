@@ -160,6 +160,10 @@ func run(log *slog.Logger) error {
 		log.Warn("finanzen: sign-in is not configured, /login and /api answer 503 and no monthly anchor is sent")
 	}
 
+	if sender != nil {
+		// Only then: a nil *notify.Sender must not become a non-nil interface.
+		apiCfg.Notifier = sender
+	}
 	srv := &http.Server{
 		Handler:           api.New(apiCfg),
 		ReadHeaderTimeout: 10 * time.Second,

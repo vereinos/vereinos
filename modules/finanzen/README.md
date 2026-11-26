@@ -38,9 +38,10 @@ Das Modul zeichnet Einnahmen und Ausgaben als **Einnahmen-Überschuss-Rechnung**
 | `finanzen.bestaetigen` | ab F4d: Freigaben als zweite Person bestätigen | Vorstand |
 | `finanzen.abschliessen` | Wiederherstellung bestätigen; ab F4a Jahresabschluss und Haushalt | Kassenwart |
 | `finanzen.pruefen` | ab F4b: Prüfseite, Prüfvermerk | Kassenprüfer |
-| `finanzen.einrichten` | Einstellungen speichern, Geschäftsjahre eröffnen, Konten anlegen und ändern, Anfangsbestände setzen, Kategorien und Kostenstellen anlegen und ändern, Vorlagen anwenden | Kassenwart |
+| `finanzen.einrichten` | Einstellungen speichern, Geschäftsjahre eröffnen, Konten anlegen und ändern, Anfangsbestände setzen, Kategorien und Kostenstellen anlegen und ändern, Vorlagen anwenden, Teilkassen zuordnen | Kassenwart |
+| `finanzen.teilkasse` | nur die zugeordneten Konten führen: darauf buchen, stornieren, Entwürfe speichern, zählen und deren Kassenbuch sehen; keine Jahresübersicht, keine Einstellungen (siehe „Teilkassen“) | Abteilungskassierer |
 
-Alle setzen `finanzen.lesen` voraus. Die Rechte kommen nur aus dem ID-Token des Kerns; Gast-Rechte gibt es nicht. `finanzen.teilkasse` kommt mit F3b. Das Modul braucht `core.roles.read` (Rolle für Benachrichtigungen prüfen), `core.departments.read` (Abteilung einer Kostenstelle prüfen und zur Auswahl anbieten) und `core.notifications.send` (Monatsanker, Art `finanzen.anchor`); weitere Kern-Berechtigungen kommen mit den Jobs, die sie nutzen.
+Alle außer `finanzen.teilkasse` setzen `finanzen.lesen` voraus. Die Rechte kommen nur aus dem ID-Token des Kerns; Gast-Rechte gibt es nicht. Das Modul braucht `core.roles.read` (Rolle für Benachrichtigungen und Rollen der Teilkassen prüfen, Teilkassen einer Sitzung bestimmen), `core.departments.read` (Abteilung einer Kostenstelle prüfen und zur Auswahl anbieten) und `core.notifications.send` (Monatsanker, Art `finanzen.anchor`; Änderung einer Teilkasse, Art `finanzen.scope`); weitere Kern-Berechtigungen kommen mit den Jobs, die sie nutzen.
 
 ## API
 
@@ -141,9 +142,37 @@ Spielt der Betreiber ein Backup zurück, schreibt der Supervisor eine Markierung
 
 Beim Start und alle 24 Stunden löscht das Modul abgelaufene Entwürfe, Kassenzählungen, Buchungen samt Positionen und Untergrenzen eines Jahres nach `retain_until` (ganzes Jahr in einer Transaktion, `RECORDS_PURGED` mit dem Jahr; das Geschäftsjahr bleibt) und Zeilen des Prüfprotokolls nach 10 Jahren. Einmal im Monat schickt es den **Monatsanker** an `notify_role`: eine Benachrichtigung `finanzen.anchor` mit Schlüssel `finanzen-anchor-<Monat>`, je Geschäftsjahr mit Buchungen eine Zeile `<Jahr>: <Anzahl> Buchungen, Kopf <Hash>`; bei unterbrochener Kette mit „Kette unterbrochen ab Nr. …“ und Wichtigkeit `high`. Erst wenn der Kern sie annimmt (`202`), merkt es den Monat und schreibt `ANCHOR_SENT`; sonst versucht es den nächsten Lauf. Passen nicht alle Jahre in die 300 Zeichen des Kerns, stehen unterbrochene Ketten und die neuesten Jahre vorn. Ohne Anmeldung beim Kern sendet es nichts. Das Log enthält nur Anzahlen.
 
+### Teilkassen (F3b)
+
+Ein Abteilungskassierer oder eine Festkasse führt nur „ihre“ Kasse. Rechte von Modulen haben im Kern keinen Geltungsbereich; die Zuordnung liegt deshalb im Modul: **Konto ↔ Rolle des Kerns** (Rollen-`id`, höchstens 8 je Konto, Migration `0007_sub_cash.sql`). Eine Sitzung mit `finanzen.teilkasse` führt die Konten, deren Rollen sie im Kern innehat; die Inhaber liest das Modul aus dem Rollenverzeichnis (`GET /api/v1/module/roles`) und hält sie höchstens 60 Sekunden im Arbeitsspeicher, danach fragt es mit `If-None-Match` neu. Ist der Kern nicht erreichbar oder antwortet `403`, antworten gefilterte Routen `503 core_unavailable` – nie mit älteren Daten; nach einem Fehlschlag fragt das Modul 3 Sekunden lang nicht erneut und antwortet sofort `503`, damit ein hängender Kern nicht jede Anfrage bis zum Zeitlimit aufhält. Eine im Kern gelöschte Rolle wirkt nicht. Personen speichert das Modul dafür nicht.
+
+**Welche Rollen zuordnen.** Das Modul sieht nur, wer eine Rolle innehat, nicht welche Rechte sie trägt (das Rollenverzeichnis nennt keine Rechte). Empfehlung: Ordne einem Konto nur Rollen zu, die selbst das Recht `finanzen.teilkasse` enthalten (etwa der Rollenvorschlag `abteilungskassierer`). Dann darf im Kern nur vergeben, wer dieses Recht selbst hat. Eine zugeordnete Rolle ohne eigene Rechte kann dagegen jede Person mit `core.roles.write` vergeben – wer im Kern Rollen verwaltet, erweitert so den Bereich einer Teilkasse um dieses Konto, auch ohne Finanzrechte. Außerdem bleibt die Zuordnung an der Rollen-Kennung hängen: Wird eine Rolle gelöscht und später mit derselben `id` neu angelegt, wirkt die alte Zuordnung wieder. Prüfe deshalb nach dem Löschen einer Rolle `GET /api/sub-cash` und hebe nicht mehr gewollte Zuordnungen auf.
+
+- `GET /api/sub-cash` (`finanzen.einrichten`): `{"assignments":[{"account_id","role_ids":[…]}]}`, nur Konten mit Rollen, sortiert.
+- `PUT /api/accounts/{id}/sub-cash` (`finanzen.einrichten`) `{"role_ids":[…]}`: ersetzt die Liste (leer hebt die Zuordnung auf). Rollen-Kennung falsch oder doppelt `400 invalid`, mehr als 8 `409 too_many_roles`, jede Rolle wird beim Kern geprüft (`422 unknown_role`, `503 core_unavailable`), unbekanntes Konto `404 not_found`. Antwort `200 {"account_id","role_ids"}`. Ändert sich etwas, schreibt es `SCOPE_CHANGED` (`UPDATED`, Objekt das Konto) und schickt nach dem Speichern nach bestem Bemühen `finanzen.scope` an `notify_role` (nur der Kontoname); scheitert das, bleibt die Zuordnung, das Log nennt nur Route und Status.
+
+**Routentabelle.** Jede Route in `internal/api/server.go` sagt, was sie für eine Sitzung **ohne** ihr Recht, aber mit `finanzen.teilkasse` tut. Der Nullwert sperrt: Eine Route ohne Eintrag antwortet `403`. Wer das Recht der Route hat, bekommt sie wie bisher vereinsweit (vereinsweite Rechte haben Vorrang); ohne `finanzen.teilkasse` fragt das Modul das Rollenverzeichnis nie. Fremde Objekte über ihre ID sind „gibt es nicht“ (`404`), fremde Konto-IDs in Query oder Body `403`.
+
+| Route | Teilkasse | Verhalten mit Bereich |
+| --- | --- | --- |
+| `GET /api/me` | ja | zusätzlich `sub_cash: {"account_ids":[…]}` bei jeder Sitzung mit dem Recht; fehlt bei Kernfehler (Antwort bleibt `200`) |
+| `GET /api/years`, `GET /api/categories`, `GET /api/cost-centers` | ja | unverändert (keine Beträge, nötig zum Buchen) |
+| `GET /api/accounts` | gefiltert | nur Konten im Bereich |
+| `GET /api/entries` | gefiltert | `account_id` außerhalb `403` |
+| `GET /api/entries/{id}` | gefiltert | Konto außerhalb `404 not_found` |
+| `POST /api/entries` | gefiltert | `account_id` und `to_account_id` im Bereich, sonst `403`; mit `draft_id` muss der Entwurf im Bereich liegen (`404 draft_not_found`, geprüft in derselben Transaktion wie die Buchung) |
+| `POST /api/entries/{id}/reverse` | gefiltert | Konto der Buchung, bei Umbuchung beide, im Bereich, sonst `404 not_found` |
+| `GET`/`POST /api/drafts`, `GET`/`PUT`/`DELETE /api/drafts/{id}` | gefiltert | Liste nur im Bereich; fremder Entwurf `404 draft_not_found` (bei `PUT` und `DELETE` in derselben Transaktion geprüft wie die Änderung); `account_id` außerhalb `403` |
+| `GET /api/restore` | gefiltert | `next_numbers` nur für Konten im Bereich |
+| `GET /api/accounts/{id}/count`, `POST /api/accounts/{id}/counts`, `GET /api/accounts/{id}/counts`, `GET …/counts/{count}`, `GET …/counts/{count}/report` | gefiltert | über `{id}`: Konto außerhalb `404 not_found`; der Kassenbericht Tag der eigenen Konten geht |
+| `GET /api/years/{year}/chain`, `…/overview`, `…/overview.csv`, `…/overview.html`, `…/report` | nein | `403` (ganzes Jahr), auch wenn alle Konten im Bereich liegen |
+| `GET /api/settings`, `GET /api/departments`, `GET`/`PUT /api/setup`, alle Änderungen an Einstellungen, Jahren, Konten, Anfangsbeständen, Kategorien, Vorlagen und Kostenstellen, `POST /api/restore/ack`, `GET /api/sub-cash`, `PUT /api/accounts/{id}/sub-cash` | nein | `403` |
+
+`/login`, `/callback`, `/logout` und `/vos/*` liegen außerhalb der Tabelle. Restore-Sperre, Jahresabschluss, Barkassen-Prüfung und gezählte Tage gelten für Teilkassen genauso. Eine Sitzung mit `finanzen.lesen` und `finanzen.teilkasse` liest vereinsweit und bucht nur im Bereich. `/vos/export` und `/vos/erase` ändern sich nicht, weil die Zuordnung keine Person nennt (Abweichung von Konzept 7, das eigene Teilkassen in der Auskunft vorsah).
+
 ### Prüfprotokoll
 
-Das Prüfprotokoll `audit_log` enthält nur Zeitpunkt, Konto (`sub`), Aktion, Objekt und Art der Änderung – keine Texte, Beträge, Belegnummern oder Namen. Je Buchung schreibt das Modul `ENTRY_BOOKED` (`MANUAL` bzw. `IMPORT`, aus einer Zählung `COUNT`), je Stornobuchung `ENTRY_REVERSED` (`REVERSED`), Objekt ist die Kennung der Buchung. Je Zählung `COUNT_SAVED` (Kennung der Zählung; `TAKINGS`, `DIFFERENCE` oder `NO_ENTRY`). Dazu `RESTORE_ACK` (`settings`, `CONFIRMED`), `RECORDS_PURGED` (Jahr, `DELETED`) und `ANCHOR_SENT` (Monat, `SENT`). Entwürfe stehen nicht darin.
+Das Prüfprotokoll `audit_log` enthält nur Zeitpunkt, Konto (`sub`), Aktion, Objekt und Art der Änderung – keine Texte, Beträge, Belegnummern oder Namen. Je Buchung schreibt das Modul `ENTRY_BOOKED` (`MANUAL` bzw. `IMPORT`, aus einer Zählung `COUNT`), je Stornobuchung `ENTRY_REVERSED` (`REVERSED`), Objekt ist die Kennung der Buchung. Je Zählung `COUNT_SAVED` (Kennung der Zählung; `TAKINGS`, `DIFFERENCE` oder `NO_ENTRY`). Je geänderter Teilkassen-Zuordnung `SCOPE_CHANGED` (Kennung des Kontos, `UPDATED`; ohne Rollen). Dazu `RESTORE_ACK` (`settings`, `CONFIRMED`), `RECORDS_PURGED` (Jahr, `DELETED`) und `ANCHOR_SENT` (Monat, `SENT`). Entwürfe stehen nicht darin.
 
 ## Fristen
 

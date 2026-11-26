@@ -164,3 +164,4 @@ Gerechnet wird mit den Buchungen, die beim Speichern der Zählung vorlagen; was 
 | 2026-11-26 | 2026.11.5 | F1d | Jahresübersicht mit Einnahmen-Überschuss-Rechnung je Bereich, Kategorie und Kostenstelle, Bestände je Konto, Ampeln zu steuerlichen Grenzen, Kassenbericht als Entwurf und CSV (Abschnitt 10) |
 | 2026-11-26 | 2026.11.7 | F1d-ii | Jahresübersicht zum Drucken mit Kostenstellen und Ampeln; CSV mit Anfangs- und Endbestand je Konto (Abschnitt 10) |
 | 2026-11-26 | 2026.11.12 | F3a | Barkassen zählen mit Stückelung, Tageslosung der offenen Ladenkasse, Kassendifferenz mit Begründung, gezählte Tage gesperrt, Kassenbericht Tag und Zählprotokoll (Abschnitt 11) |
+| 2026-11-26 | 2026.11.13 | F3b | Teilkassen: Recht `finanzen.teilkasse`, Zuordnung Konto ↔ Rolle des Kerns, Buchen, Storno, Entwürfe und Zählen nur auf eigenen Konten, keine Jahresauswertungen |

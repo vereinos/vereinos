@@ -41,9 +41,15 @@ type Core struct {
 	mu    sync.Mutex
 	codes map[string]code
 	roles []string
+	// members are the holders of a role; a role without an entry has the
+	// one holder holder-of-<id>.
+	members map[string][]string
 	// rolesStatus, if set, is the answer of the role directory.
 	rolesStatus int
-	departments []string
+	roleCalls   int
+	// roleNotModified counts the answers 304 of the role directory.
+	roleNotModified int
+	departments     []string
 	// departmentsStatus, if set, is the answer of the departments.
 	departmentsStatus int
 	departmentCalls   int
@@ -110,7 +116,7 @@ func (c *Core) notify(w http.ResponseWriter, r *http.Request) {
 func New(t testing.TB, issuer, moduleID, secret string) *Core {
 	t.Helper()
 	c := &Core{t: t, Issuer: issuer, ModuleID: moduleID, Secret: secret, key: vosauthtest.NewKey(t, "k-1"),
-		codes: map[string]code{}, roles: []string{"kassenwart", "vorstand"},
+		codes: map[string]code{}, roles: []string{"kassenwart", "vorstand"}, members: map[string][]string{},
 		departments: []string{"dep-chor", "dep-fussball"}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /oidc/jwks", func(w http.ResponseWriter, _ *http.Request) {
@@ -137,6 +143,21 @@ func (c *Core) SetRoles(ids ...string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.roles = ids
+}
+
+// SetMembers sets the holders (subs) of the role id.
+func (c *Core) SetMembers(id string, subs ...string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.members[id] = subs
+}
+
+// RoleCalls is the number of requests to the role directory so far and
+// how many of them were answered 304.
+func (c *Core) RoleCalls() (calls, notModified int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.roleCalls, c.roleNotModified
 }
 
 // SetRolesStatus makes the role directory answer status; 0 is normal.
@@ -220,21 +241,43 @@ type role struct {
 
 func (c *Core) rolesHandler(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
-	status, ids := c.rolesStatus, c.roles
-	c.mu.Unlock()
+	defer c.mu.Unlock()
+	c.roleCalls++
 	switch {
-	case status != 0:
-		writeJSON(w, status, map[string]string{"error": "internal"})
+	case c.rolesStatus != 0:
+		writeJSON(w, c.rolesStatus, map[string]string{"error": "internal"})
 		return
 	case !c.client(r):
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
 		return
 	}
-	roles := make([]role, 0, len(ids))
-	for _, id := range ids {
-		roles = append(roles, role{ID: id, Name: "Rolle " + id, Members: []string{"holder-of-" + id}})
+	roles := make([]role, 0, len(c.roles))
+	for _, id := range c.roles {
+		members, ok := c.members[id]
+		if !ok {
+			members = []string{"holder-of-" + id}
+		}
+		if members == nil {
+			members = []string{}
+		}
+		roles = append(roles, role{ID: id, Name: "Rolle " + id, Members: members})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"roles": roles})
+	body, err := json.Marshal(map[string]any{"roles": roles})
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
+		return
+	}
+	sum := sha256.Sum256(body)
+	etag := `"` + b64.EncodeToString(sum[:16]) + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "private, no-cache")
+	if r.Header.Get("If-None-Match") == etag {
+		c.roleNotModified++
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(body)
 }
 
 type department struct {

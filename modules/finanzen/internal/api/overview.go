@@ -37,7 +37,7 @@ func (s *server) overview(w http.ResponseWriter, r *http.Request) (store.Overvie
 	return o, true
 }
 
-func (s *server) getOverview(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+func (s *server) getOverview(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
 	o, ok := s.overview(w, r)
 	if !ok {
 		return
@@ -56,7 +56,7 @@ func lightsOf(o store.Overview) []limits.Light {
 }
 
 // getReport answers the cash report to print.
-func (s *server) getReport(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+func (s *server) getReport(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
 	o, ok := s.overview(w, r)
 	if !ok {
 		return
@@ -67,7 +67,7 @@ func (s *server) getReport(w http.ResponseWriter, r *http.Request, _ *session.Se
 
 // getOverviewPage answers the overview of the year to print, headed like
 // the cash report.
-func (s *server) getOverviewPage(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+func (s *server) getOverviewPage(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
 	o, ok := s.overview(w, r)
 	if !ok {
 		return
@@ -92,7 +92,7 @@ func (s *server) writePage(w http.ResponseWriter, r *http.Request, page []byte, 
 }
 
 // getOverviewCSV answers the overview as CSV file to download.
-func (s *server) getOverviewCSV(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+func (s *server) getOverviewCSV(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
 	o, ok := s.overview(w, r)
 	if !ok {
 		return
