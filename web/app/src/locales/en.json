@@ -2306,7 +2306,8 @@
       "core_departments_read": "Read departments and fee types (no personal data)",
       "core_memberships_read": "Read the department memberships of members: who is in which department, with fee type, joining and leaving",
       "core_register_read": "Read the member register: names, joining/leaving and membership number of all members",
-      "core_register_address": "Read postal addresses of members: street, postal code, city and country of single members when the module issues a document (such as a donation receipt). Every call is recorded with its count in the audit log."
+      "core_register_address": "Read postal addresses of members: street, postal code, city and country of single members when the module issues a document (such as a donation receipt). Every call is recorded with its count in the audit log.",
+      "core_ledger_read": "Fetch booking suggestions of other modules (such as fee collections and donations for the cash book), through the core and without names or bank details. Every fetch with entries is recorded with its count in the audit log."
     },
     "update": {
       "available": "Version {{version}} available",

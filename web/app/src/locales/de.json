@@ -2306,7 +2306,8 @@
       "core_departments_read": "Abteilungen und Beitragsarten lesen (keine Personendaten)",
       "core_memberships_read": "Abteilungszugehörigkeiten der Mitglieder lesen: wer in welcher Abteilung ist, mit Beitragsart, Ein- und Austritt",
       "core_register_read": "Mitgliederregister lesen: Namen, Ein-/Austritt und Mitgliedsnummer aller Mitglieder",
-      "core_register_address": "Anschriften von Mitgliedern lesen: Straße, PLZ, Ort und Land einzelner Mitglieder, wenn das Modul einen Beleg ausstellt (etwa eine Zuwendungsbestätigung). Jeder Abruf wird mit Anzahl im Prüfprotokoll festgehalten."
+      "core_register_address": "Anschriften von Mitgliedern lesen: Straße, PLZ, Ort und Land einzelner Mitglieder, wenn das Modul einen Beleg ausstellt (etwa eine Zuwendungsbestätigung). Jeder Abruf wird mit Anzahl im Prüfprotokoll festgehalten.",
+      "core_ledger_read": "Buchungsvorschläge anderer Module abholen (etwa Beitragseinzüge und Spenden für die Kasse), über den Kern und ohne Namen oder Kontodaten. Jeder Abruf mit Einträgen wird mit Anzahl im Prüfprotokoll festgehalten."
     },
     "update": {
       "available": "Version {{version}} verfügbar",
