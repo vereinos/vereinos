@@ -222,6 +222,14 @@ func TestYearChecklist(t *testing.T) {
 			f.clock.set(noon("2025-12-31"))
 			return nil, nil
 		}},
+		{name: "23:30 in Berlin is still the year", key: CheckYearEnded, mutate: func(t *testing.T, f closingFixture) ([]string, []string) {
+			f.clock.set(time.Date(2025, 12, 31, 22, 30, 0, 0, time.UTC))
+			return nil, nil
+		}},
+		{name: "23:30 UTC is January 1st in Berlin", mutate: func(t *testing.T, f closingFixture) ([]string, []string) {
+			f.clock.set(time.Date(2025, 12, 31, 23, 30, 0, 0, time.UTC))
+			return nil, nil
+		}},
 		{name: "previous year open", key: CheckPreviousClosed, mutate: func(t *testing.T, f closingFixture) ([]string, []string) {
 			f.exec(t, `INSERT INTO fiscal_years (year, state, opened_at) VALUES (2024, 'OPEN', '2024-01-01T00:00:00.000000Z')`)
 			return nil, nil
@@ -252,6 +260,24 @@ func TestYearChecklist(t *testing.T) {
 			f.opening(t, a.ID, 2025, 700)
 			return []string{a.ID}, nil
 		}},
+		{name: "last of two counts matches", mutate: func(t *testing.T, f closingFixture) ([]string, []string) {
+			f.clock.set(time.Date(2025, 12, 31, 14, 0, 0, 0, time.UTC))
+			f.book(t, f.expense(f.cash, "2025-12-31", 100))
+			f.countCash(t, f.cash, "2025-12-31", 3_900)
+			f.clock.set(noon("2026-01-02"))
+			return nil, nil
+		}},
+		{name: "empty cash box without a count", mutate: func(t *testing.T, f closingFixture) ([]string, []string) {
+			f.clock.set(noon("2025-12-31"))
+			a, err := f.s.CreateAccount(ctx, AccountInput{Code: "K2", Name: "Handkasse", Kind: KindCash, CashMode: ptr(CashLedger)}, "sub-setup")
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.opening(t, a.ID, 2025, 700)
+			f.book(t, f.expense(a.ID, "2025-12-20", 700))
+			f.clock.set(noon("2026-01-02"))
+			return nil, nil
+		}},
 		{name: "count differs from the book", key: CheckCashCounted, mutate: func(t *testing.T, f closingFixture) ([]string, []string) {
 			f.clock.set(noon("2025-12-31"))
 			f.book(t, f.expense(f.cash, "2025-12-31", 100))
@@ -275,6 +301,19 @@ func TestYearChecklist(t *testing.T) {
 			f.clock.set(noon("2025-12-31"))
 			d, err := f.s.CreateDraft(ctx, f.bank, json.RawMessage(`{"booked_on":"2026-01-05"}`), "sub-kasse")
 			if err != nil {
+				t.Fatal(err)
+			}
+			f.clock.set(noon("2026-01-02"))
+			return []string{f.bank}, []string{d.ID}
+		}},
+		{name: "draft without a day saved in the year", key: CheckNoDrafts, mutate: func(t *testing.T, f closingFixture) ([]string, []string) {
+			f.clock.set(time.Date(2025, 12, 31, 22, 59, 0, 0, time.UTC))
+			d, err := f.s.CreateDraft(ctx, f.bank, json.RawMessage(`{"text":"Kuchen"}`), "sub-kasse")
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.clock.set(time.Date(2025, 12, 31, 23, 1, 0, 0, time.UTC))
+			if _, err := f.s.CreateDraft(ctx, f.bank, json.RawMessage(`{"text":"Kaffee"}`), "sub-kasse"); err != nil {
 				t.Fatal(err)
 			}
 			f.clock.set(noon("2026-01-02"))
@@ -316,7 +355,7 @@ func TestYearChecklist(t *testing.T) {
 					t.Errorf("%s: %v %v, want %v %v", it.Key, it.Accounts, it.IDs, wantAccounts, wantIDs)
 				}
 			}
-			if tc.key == "" {
+			if tc.mutate == nil {
 				if len(c.Bank) != 1 || c.Bank[0] != (BankBalance{AccountID: f.bank, ClosingCents: 30_000}) {
 					t.Errorf("bank %+v", c.Bank)
 				}
@@ -359,6 +398,12 @@ func TestCarryPreview(t *testing.T) {
 	if _, err := f.s.OpenYear(ctx, 2026, "sub-setup"); err != nil {
 		t.Fatal(err)
 	}
+	// H is created after 2025: the closing leaves its opening balance.
+	h, err := f.s.CreateAccount(ctx, AccountInput{Code: "H", Name: "Festkonto", Kind: KindBank}, "sub-setup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.opening(t, h.ID, 2026, 900)
 	f.opening(t, f.cash, 2026, 3_000)
 	f.opening(t, k3.ID, 2026, 1_000)
 	f.opening(t, g.ID, 2026, 250)
@@ -400,6 +445,100 @@ func TestCarryPreview(t *testing.T) {
 	for _, cr := range f2.checklist(t, 2025).Carry {
 		if cr.Conflict {
 			t.Errorf("%+v", cr)
+		}
+	}
+}
+
+// TestCarryZero: the closing carries a balance of 0 as well, so no
+// opening balance of 2026 of an account in the closing can be set by
+// hand afterwards, also of a deactivated one; an account created after
+// 2025 or deactivated without anything in 2025 stays free (R4-l). The
+// wizard sees the carried balances as set.
+func TestCarryZero(t *testing.T) {
+	ctx := context.Background()
+	f := newClosingFixture(t)
+	f.clock.set(noon("2025-12-31"))
+	create := func(code, kind string) string {
+		t.Helper()
+		in := AccountInput{Code: code, Name: "Konto " + code, Kind: kind}
+		if kind == KindCash {
+			in.CashMode = ptr(CashLedger)
+		}
+		a, err := f.s.CreateAccount(ctx, in, "sub-setup")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.ID
+	}
+	deactivate := func(id string) {
+		t.Helper()
+		if _, err := f.s.PatchAccount(ctx, id, AccountPatch{Active: Opt[bool]{Set: true, Value: ptr(false)}}, "sub-setup"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	empty, unset, gone, unused := create("K2", KindCash), create("K3", KindCash), create("D", KindBank), create("E", KindBank)
+	f.opening(t, empty, 2025, 700)
+	f.book(t, f.expense(empty, "2025-12-20", 700))
+	f.opening(t, gone, 2025, 0)
+	deactivate(gone)
+	deactivate(unused)
+	f.clock.set(noon("2026-01-02"))
+
+	c := f.checklist(t, 2025)
+	carried := map[string]int64{}
+	for _, cr := range c.Carry {
+		if cr.Conflict || cr.CurrentCents != nil {
+			t.Errorf("%+v", cr)
+		}
+		carried[cr.AccountID] = cr.CarriedCents
+	}
+	want := map[string]int64{f.bank: 30_000, f.cash: 4_000, empty: 0, unset: 0, gone: 0}
+	if fmt.Sprint(carried) != fmt.Sprint(want) {
+		t.Fatalf("carry %v, want %v", carried, want)
+	}
+	got, err := f.s.CloseYear(ctx, 2025, CloseInput{ChecklistSHA256: c.ChecklistSHA256, Bank: []BankStatement{{f.bank, 30_000}}}, "sub-close")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := map[string]int64{}
+	for _, b := range got.Balances {
+		closed[b.AccountID] = b.ClosingCents
+	}
+	if fmt.Sprint(closed) != fmt.Sprint(want) {
+		t.Fatalf("balances %v, want %v", closed, want)
+	}
+	if n := f.count(t, `SELECT count(*) FROM opening_balances WHERE year = 2026 AND source = 'CARRIED'`); n != len(want) {
+		t.Fatalf("carried %d", n)
+	}
+
+	later := create("L", KindBank)
+	for _, id := range []string{empty, unset, gone} {
+		if _, err := f.s.SetOpening(ctx, id, 2026, 50_000, "sub-setup"); !errors.Is(err, ErrOpeningCarried) {
+			t.Errorf("%s: %v", id, err)
+		}
+	}
+	setup, err := f.s.Setup(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if setup.Steps.Accounts {
+		t.Error("L has no opening balance yet")
+	}
+	for _, id := range []string{later, unused} {
+		if _, err := f.s.SetOpening(ctx, id, 2026, 500, "sub-setup"); err != nil {
+			t.Errorf("%s: %v", id, err)
+		}
+	}
+	if setup, err = f.s.Setup(ctx); err != nil || !setup.Steps.Accounts {
+		t.Fatalf("%+v %v", setup, err)
+	}
+	accounts, err := f.s.Accounts(ctx, 2026)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range accounts {
+		if want := a.ID != later && a.ID != unused; a.OpeningLocked != want {
+			t.Errorf("%s: locked %v", a.Code, a.OpeningLocked)
 		}
 	}
 }

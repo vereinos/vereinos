@@ -73,8 +73,9 @@ type Account struct {
 
 // AccountWithOpening is an account with its opening balance in a year,
 // nil when none is set. OpeningLocked: the account has entries in the
-// year or was counted there, so its opening balance can no longer change
-// (ErrOpeningLocked).
+// year or was counted there (ErrOpeningLocked), or its opening balance
+// was carried by the closing of the year before (ErrOpeningCarried), so
+// it can no longer change by hand.
 type AccountWithOpening struct {
 	Account
 	OpeningCents  *int64 `json:"opening_cents"`
@@ -172,8 +173,8 @@ func readAccount(ctx context.Context, q querier, id string) (Account, error) {
 }
 
 // Accounts returns every account by code with its opening balance in
-// year and whether it is booked there; year 0 gives no balances and no
-// lock. A year that is no fiscal year is
+// year and whether it is locked there (OpeningLocked); year 0 gives no
+// balances and no lock. A year that is no fiscal year is
 // ErrYearNotFound.
 func (s *Store) Accounts(ctx context.Context, year int) ([]AccountWithOpening, error) {
 	out := []AccountWithOpening{}
@@ -186,7 +187,8 @@ func (s *Store) Accounts(ctx context.Context, year int) ([]AccountWithOpening, e
 		rows, err := tx.QueryContext(ctx, `SELECT a.id, a.code, a.name, a.kind, a.cash_mode, a.default_area, a.iban_last4, a.active, a.created_at, o.amount_cents,
 				EXISTS (SELECT 1 FROM entries e WHERE e.account_id = a.id AND e.year = ?1)
 				OR EXISTS (SELECT 1 FROM cash_counts c WHERE c.account_id = a.id AND c.year = ?1)
-			FROM accounts a LEFT JOIN opening_balances o ON o.account_id = a.id AND o.year = ?1 ORDER BY a.code`, year)
+				OR coalesce(o.source = ?2, 0)
+			FROM accounts a LEFT JOIN opening_balances o ON o.account_id = a.id AND o.year = ?1 ORDER BY a.code`, year, OpeningCarried)
 		if err != nil {
 			return fmt.Errorf("store: accounts: %w", err)
 		}

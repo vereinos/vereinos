@@ -95,9 +95,9 @@ type BankBalance struct {
 // ClosingCarry is what the closing does to the opening balance of the
 // next year of an account: CarriedCents is the closing balance of the
 // year, CurrentCents and CurrentSource the opening balance now (nil
-// without one). Conflict: the values differ and the account was counted
-// in the next year already or, as a cash box, would end a day of it
-// below 0 (R4-m).
+// without one, compared as 0). Conflict: the values differ and the
+// account was counted in the next year already or, as a cash box, would
+// end a day of it below 0 (R4-m).
 type ClosingCarry struct {
 	AccountID     string  `json:"account_id"`
 	CurrentCents  *int64  `json:"current_cents"`
@@ -196,7 +196,7 @@ func (s *Store) YearChecklist(ctx context.Context, year int) (YearChecklist, err
 		if err != nil {
 			return err
 		}
-		c, err := s.closingCheck(ctx, tx, year)
+		c, _, err := s.closingCheck(ctx, tx, year)
 		if err != nil {
 			return err
 		}
@@ -213,16 +213,20 @@ func (s *Store) YearChecklist(ctx context.Context, year int) (YearChecklist, err
 	return out, nil
 }
 
-// closingCheck computes the checklist of the known year in tx.
-func (s *Store) closingCheck(ctx context.Context, tx *sql.Tx, year int) (ClosingCheck, error) {
+// closingCheck computes the checklist of the known year in tx with the
+// balances of the accounts of the closing (closedAccounts).
+func (s *Store) closingCheck(ctx context.Context, tx *sql.Tx, year int) (ClosingCheck, []AccountBalance, error) {
 	today := s.Today()
 	chain, err := verifyChain(ctx, tx, year, today)
 	if err != nil {
-		return ClosingCheck{}, err
+		return ClosingCheck{}, nil, err
 	}
 	bals, err := balances(ctx, tx, year)
 	if err != nil {
-		return ClosingCheck{}, err
+		return ClosingCheck{}, nil, err
+	}
+	if bals, err = closedAccounts(ctx, tx, year, bals); err != nil {
+		return ClosingCheck{}, nil, err
 	}
 	out := ClosingCheck{Year: year, Bank: []BankBalance{}, Locks: ClosingLocks, ChainHead: chain.Head, EntryCount: chain.Count,
 		CountCount: chain.CountCount, CountsSHA256: chain.CountsSHA256}
@@ -237,12 +241,12 @@ func (s *Store) closingCheck(ctx context.Context, tx *sql.Tx, year int) (Closing
 	out.Checks = append(out.Checks, flag(CheckYearEnded, today.Year() > year))
 	prev, err := yearState(ctx, tx, year-1)
 	if err != nil && !errors.Is(err, ErrYearNotFound) {
-		return ClosingCheck{}, err
+		return ClosingCheck{}, nil, err
 	}
 	out.Checks = append(out.Checks, flag(CheckPreviousClosed, prev == "" || prev == YearClosed))
 	pending, err := s.restorePending(ctx, tx)
 	if err != nil {
-		return ClosingCheck{}, err
+		return ClosingCheck{}, nil, err
 	}
 	out.Checks = append(out.Checks, flag(CheckRestoreConfirmed, !pending))
 
@@ -272,7 +276,7 @@ func (s *Store) closingCheck(ctx context.Context, tx *sql.Tx, year int) (Closing
 		case errors.Is(err, sql.ErrNoRows):
 			uncounted = append(uncounted, b.ID)
 		case err != nil:
-			return ClosingCheck{}, fmt.Errorf("store: closing count: %w", err)
+			return ClosingCheck{}, nil, fmt.Errorf("store: closing count: %w", err)
 		case counted != b.ClosingCents:
 			uncounted = append(uncounted, b.ID)
 		}
@@ -281,14 +285,14 @@ func (s *Store) closingCheck(ctx context.Context, tx *sql.Tx, year int) (Closing
 
 	drafts, err := s.queryDrafts(ctx, tx, "")
 	if err != nil {
-		return ClosingCheck{}, err
+		return ClosingCheck{}, nil, err
 	}
 	var draftAccounts, draftIDs []string
 	for _, d := range drafts {
 		day, dated := draftDay(string(d.Payload))
 		at, err := time.Parse(timeLayout, d.CreatedAt)
 		if err != nil {
-			return ClosingCheck{}, fmt.Errorf("store: draft created_at: %w", err)
+			return ClosingCheck{}, nil, fmt.Errorf("store: draft created_at: %w", err)
 		}
 		if (dated && day.Year() == year) || retention.Today(at).Year() <= year {
 			draftAccounts, draftIDs = append(draftAccounts, d.AccountID), append(draftIDs, d.ID)
@@ -297,7 +301,7 @@ func (s *Store) closingCheck(ctx context.Context, tx *sql.Tx, year int) (Closing
 	out.Checks = append(out.Checks, item(CheckNoDrafts, draftAccounts, draftIDs))
 
 	if out.Carry, out.NextYearCreated, err = carries(ctx, tx, year, bals); err != nil {
-		return ClosingCheck{}, err
+		return ClosingCheck{}, nil, err
 	}
 	var conflicts []string
 	for _, c := range out.Carry {
@@ -312,12 +316,51 @@ func (s *Store) closingCheck(ctx context.Context, tx *sql.Tx, year int) (Closing
 			out.Bank = append(out.Bank, BankBalance{AccountID: b.ID, ClosingCents: b.ClosingCents})
 		}
 	}
+	return out, bals, nil
+}
+
+// closedAccounts keeps the balances of the accounts a closing of year
+// carries (R4-l): those created up to December 31st (Europe/Berlin) and
+// those with an opening balance or entries in year. Deactivated accounts
+// are in bals only with an opening balance or entries, so they stay in
+// as well, with a balance of 0 too: their opening balance of year + 1 is
+// locked like any other. Only an account created after the year is left
+// free for its opening balance.
+func closedAccounts(ctx context.Context, tx *sql.Tx, year int, bals []AccountBalance) ([]AccountBalance, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT id, created_at FROM accounts`)
+	if err != nil {
+		return nil, fmt.Errorf("store: closed accounts: %w", err)
+	}
+	defer rows.Close()
+	later := map[string]bool{}
+	for rows.Next() {
+		var id, created string
+		if err := rows.Scan(&id, &created); err != nil {
+			return nil, fmt.Errorf("store: closed accounts: %w", err)
+		}
+		at, err := time.Parse(timeLayout, created)
+		if err != nil {
+			return nil, fmt.Errorf("store: account created_at: %w", err)
+		}
+		later[id] = retention.Today(at).Year() > year
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: closed accounts: %w", err)
+	}
+	out := []AccountBalance{}
+	for _, b := range bals {
+		if !later[b.ID] || !b.OpeningMissing || b.InCents != 0 || b.OutCents != 0 {
+			out = append(out, b)
+		}
+	}
 	return out, nil
 }
 
-// carries is the carry of every account with a closing balance other
-// than 0 in year or an opening balance in year + 1, by code, and whether
-// year + 1 is no fiscal year yet.
+// carries is the carry of every account of bals (closedAccounts), by
+// code, also with a closing balance of 0, so that no opening balance of
+// year + 1 of an account in the closing stays changeable by hand; and
+// whether year + 1 is no fiscal year yet. A missing opening balance
+// counts as 0 when it is compared.
 func carries(ctx context.Context, tx *sql.Tx, year int, bals []AccountBalance) ([]ClosingCarry, bool, error) {
 	closing := map[string]int64{}
 	for _, b := range bals {
@@ -347,8 +390,9 @@ func carries(ctx context.Context, tx *sql.Tx, year int, bals []AccountBalance) (
 			rows.Close()
 			return nil, false, fmt.Errorf("store: carry: %w", err)
 		}
-		r.CarriedCents = closing[r.AccountID]
-		if r.CarriedCents != 0 || r.CurrentCents != nil {
+		carried, ok := closing[r.AccountID]
+		if ok {
+			r.CarriedCents = carried
 			list = append(list, r)
 		}
 	}
@@ -357,7 +401,11 @@ func carries(ctx context.Context, tx *sql.Tx, year int, bals []AccountBalance) (
 	}
 	out := []ClosingCarry{}
 	for _, r := range list {
-		differs := r.CurrentCents == nil || *r.CurrentCents != r.CarriedCents
+		var current int64
+		if r.CurrentCents != nil {
+			current = *r.CurrentCents
+		}
+		differs := current != r.CarriedCents
 		switch {
 		case r.CarriedCents < -MaxOpeningCents || r.CarriedCents > MaxOpeningCents || (r.kind == KindCash && r.CarriedCents < 0):
 			r.Conflict = true
@@ -390,8 +438,9 @@ func sortedSet(ids []string) []string {
 // of the checklist all OK and unchanged since the person saw it
 // (in.ChecklistSHA256), every bank balance confirmed as the book has it.
 // It closes the year, writes the row of year_closings, opens year + 1
-// when it is missing (YEAR_OPENED), carries the closing balances into
-// the opening balances of year + 1 as CARRIED (OPENING_SET/CARRIED each)
+// when it is missing (YEAR_OPENED), carries the closing balance of every
+// account of the closing, 0 included, into the opening balances of
+// year + 1 as CARRIED (OPENING_SET/CARRIED each)
 // and writes YEAR_CLOSED/CLOSED. It checks no right and no confirmation:
 // the caller does (the API, later an approval of F4d).
 //
@@ -411,7 +460,7 @@ func (s *Store) CloseYear(ctx context.Context, year int, in CloseInput, sub stri
 		if err := s.checkRestore(ctx, tx); err != nil {
 			return err
 		}
-		c, err := s.closingCheck(ctx, tx, year)
+		c, bals, err := s.closingCheck(ctx, tx, year)
 		if err != nil {
 			return err
 		}
@@ -423,10 +472,6 @@ func (s *Store) CloseYear(ctx context.Context, year int, in CloseInput, sub stri
 			return ErrChecklistChanged
 		}
 		statements, err := matchBank(c.Bank, in.Bank)
-		if err != nil {
-			return err
-		}
-		bals, err := balances(ctx, tx, year)
 		if err != nil {
 			return err
 		}

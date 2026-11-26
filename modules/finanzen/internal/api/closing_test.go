@@ -178,6 +178,40 @@ func TestCloseFlow(t *testing.T) {
 	}
 }
 
+// TestCloseLocksZeroBalance: a cash box that is empty on December 31st
+// (no count needed) gets a CARRIED 0 as well, so its opening balance of
+// 2026 cannot be set by hand afterwards; an account created after the
+// year stays free (R4-l, review security round 1).
+func TestCloseLocksZeroBalance(t *testing.T) {
+	b := newClosingBooks(t)
+	b.setToday("2025-12-31")
+	empty := b.createAccount(b.kasse, map[string]any{"code": "K2", "name": "Handkasse", "kind": "CASH", "cash_mode": "LEDGER"})
+	b.setToday("2026-01-02")
+	c := b.checklist()
+	for _, it := range c.Checks {
+		if !it.OK {
+			t.Fatalf("%+v", c.Checks)
+		}
+	}
+	mustStatus(t, b.do(b.kasse, "POST", "/api/years/2025/close", b.closeBody(c.ChecklistSHA256, 30_000)), http.StatusOK)
+	later := b.createAccount(b.kasse, map[string]any{"code": "K3", "name": "Kasse Sommerfest", "kind": "CASH", "cash_mode": "LEDGER"})
+
+	wantError(t, b.do(b.kasse, "PUT", "/api/accounts/"+empty.ID+"/opening/2026", map[string]any{"amount_cents": 50_000}),
+		http.StatusConflict, "opening_carried")
+	if n := b.query(`SELECT count(*) FROM opening_balances WHERE year = 2026 AND source = 'CARRIED' AND amount_cents = 0 AND account_id = ?`, empty.ID); n != int64(1) {
+		t.Fatalf("carried %v", n)
+	}
+	mustStatus(t, b.do(b.kasse, "PUT", "/api/accounts/"+later.ID+"/opening/2026", map[string]any{"amount_cents": 2_000}), http.StatusOK)
+
+	w := b.do(b.kasse, "GET", "/api/accounts?year=2026", nil)
+	mustStatus(t, w, http.StatusOK)
+	for _, a := range decodeBody[accountsBody](t, w).Accounts {
+		if want := a.ID != later.ID; a.OpeningLocked != want || a.OpeningCents == nil {
+			t.Errorf("%s: locked %v, opening %v", a.Code, a.OpeningLocked, a.OpeningCents)
+		}
+	}
+}
+
 // TestCloseRefusedChecklist: a red list and an open restore refuse the
 // closing (AK 6); the keys name what is missing.
 func TestCloseRefusedChecklist(t *testing.T) {
