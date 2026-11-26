@@ -21,6 +21,7 @@ describe('reversal', () => {
     const day = field(dialog, 'Tag des Stornos');
     expect(day.value).toBe('2026-11-25');
     expect(day.min).toBe('2026-03-01');
+    expect(day.getAttribute('aria-describedby')).toBeNull();
     await submit(dialog, 'Stornieren');
     expect(reversals(server)).toEqual([]);
     expect(errorOf(field(dialog, 'Grund'))).toBe('Bitte einen Grund angeben.');
@@ -69,7 +70,10 @@ describe('reversal', () => {
     const app = await renderApp({ path: '/?account=acc-bank&year=2025' });
     await until(() => app.text().includes('Alt'));
     await click(button(app.container, `Buchung ${e.doc_no} stornieren`));
-    expect(field(openDialog(), 'Tag des Stornos').value).toBe('2025-12-31');
+    const day = field(openDialog(), 'Tag des Stornos');
+    expect(day.value).toBe('2025-12-31');
+    const hint = document.getElementById(day.getAttribute('aria-describedby')!.split(' ')[0]!)!;
+    expect(hint.textContent).toBe('Das Jahr 2025 ist vorbei; das Storno wird auf den letzten Tag des Jahres gebucht.');
   });
 
   it.each([

@@ -31,9 +31,10 @@ export function useForgetDraft() {
  * The open drafts of an account: with the day they are kept until and the
  * reminder, "Fortsetzen" (/book?draft=<id>) and "Verwerfen" after a
  * question. A draft that is gone (draft_not_found) says so and leaves the
- * list.
+ * list. While lockId names the note of a restore lock, "Fortsetzen" points
+ * at it: the draft opens, but booking it waits.
  */
-export function DraftList({ drafts, onMessage }: { drafts: readonly Draft[]; onMessage: (text: string) => void }) {
+export function DraftList({ drafts, onMessage, lockId }: { drafts: readonly Draft[]; onMessage: (text: string) => void; lockId?: string }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const forget = useForgetDraft();
@@ -82,7 +83,7 @@ export function DraftList({ drafts, onMessage }: { drafts: readonly Draft[]; onM
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button asChild variant="outline">
-                  <Link to={`/book?draft=${encodeURIComponent(d.id)}`} aria-label={t('drafts.resumeLabel', { text })}>
+                  <Link to={`/book?draft=${encodeURIComponent(d.id)}`} aria-label={t('drafts.resumeLabel', { text })} aria-describedby={lockId}>
                     {t('drafts.resume')}
                   </Link>
                 </Button>

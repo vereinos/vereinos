@@ -13,7 +13,7 @@ Each entry shows its document number, day, kind (income, expense, transfer out o
 - **Reversal of …**: the counter-entry to the document number named.
 - **by hand** or **Import**: where the entry comes from.
 
-On a phone the entries are cards, on a large screen a table. **Load more** adds older pages. Without a fiscal year or an active account it says “The treasury is not set up yet”.
+On a phone the entries are cards, on a large screen a table. **Load more** adds older pages. Without a fiscal year or an active account it says “The treasury is not set up yet”. In this version the administration still sets up accounts, year and categories; a screen for it will follow.
 
 ## Booking {#buchen}
 
@@ -39,7 +39,7 @@ The chip **Area:** is always shown on the form. The treasury suggests the area o
 
 ## Reversal {#storno}
 
-An entry cannot be changed or deleted. If it is wrong, use **Reverse**: give the day of the reversal (in the year of the entry, not before it and not in the future) and a **reason**, which becomes the text of the reversal – please without names. The reversal gets a document number of its own, and the entry then shows “reversed”. Then book it again correctly.
+An entry cannot be changed or deleted. If it is wrong, use **Reverse**: give the day of the reversal (in the year of the entry, not before it and not in the future; if the year is over, 31 December is filled in) and a **reason**, which becomes the text of the reversal – please without names. The reversal gets a document number of its own, and the entry then shows “reversed”. Then book it again correctly.
 
 If the entry is part of a **transfer**, the whole pair is reversed: both accounts get a reversal. A reversal itself and an entry reversed already have no button.
 

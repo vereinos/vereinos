@@ -9,7 +9,7 @@ import { StatusBanners } from '@/components/banners';
 import { DraftList } from '@/components/draft-list';
 import { EntryList } from '@/components/entry-list';
 import { Message } from '@/components/message';
-import { PageHeader } from '@/components/page';
+import { HelpLink, PageHeader } from '@/components/page';
 import { LOCK_NOTE_ID, useRestoreLocked } from '@/components/restore-banner';
 import { ReverseDialog } from '@/components/reverse-dialog';
 import { Empty, ErrorView, Loading } from '@/components/states';
@@ -97,7 +97,9 @@ export function LedgerPage() {
       <>
         {header}
         <StatusBanners />
-        <Empty title={t('ledger.emptyTitle')} text={t('ledger.emptyText')} />
+        <Empty title={t('ledger.emptyTitle')} text={t('ledger.emptyText')}>
+          <HelpLink href="/hilfe/finanzen#kassenbuch" label={t('ledger.emptyHelp')} className="-ms-3" />
+        </Empty>
       </>
     );
   }
@@ -148,7 +150,7 @@ export function LedgerPage() {
             : t('ledger.opening', { year, amount: formatCents(account.opening_cents, lang) })}
         </p>
       </div>
-      {may.book && <DraftList drafts={accountDrafts} onMessage={setMessage} />}
+      {may.book && <DraftList drafts={accountDrafts} onMessage={setMessage} lockId={locked ? LOCK_NOTE_ID : undefined} />}
       <section aria-labelledby="entries-title" className="flex flex-col gap-3">
         <h2 id="entries-title" className="text-title-large">
           {t('ledger.entries')}

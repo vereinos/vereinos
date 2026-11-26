@@ -7,7 +7,9 @@ import { type Area, AREAS } from '@/types';
 /**
  * The area of a line as a chip that is always shown ("Bereich: ideeller
  * Bereich ▾"): a native <select>, so keyboard, screen reader and the
- * picker of the phone work. Empty until a suggestion or a choice fills it;
+ * picker of the phone work. The select lies invisible over the chip and
+ * the chip shows its value as text, so a long area name wraps at 360 px
+ * instead of being cut off. Empty until a suggestion or a choice fills it;
  * then the error stands at the chip. suffix names the line when there are
  * several (only for screen readers, the card shows it).
  */
@@ -28,22 +30,25 @@ export function AreaChip({
     <div className="flex min-w-0 flex-col gap-1">
       <div
         className={cn(
-          'border-outline text-on-surface relative inline-flex min-h-12 w-fit max-w-full items-center gap-1 rounded-small border ps-3 pe-9 focus-within:outline-2 focus-within:outline-primary',
+          'border-outline text-on-surface relative flex min-h-12 w-full flex-wrap items-center gap-x-1 rounded-small border py-2 ps-3 pe-9 focus-within:outline-2 focus-within:outline-primary sm:w-fit sm:max-w-full',
           value ? 'bg-secondary-container text-on-secondary-container border-transparent' : '',
           error ? 'border-error' : '',
         )}
       >
-        <label htmlFor={id} className="text-label-large shrink-0">
+        <label htmlFor={id} className="text-label-large">
           {t('area.chip')}
           {suffix && <span className="sr-only">{suffix}</span>}
         </label>
+        <span aria-hidden="true" className="text-label-large min-w-0 break-words">
+          {value ? t(`area.name.${value}`) : t('area.choose')}
+        </span>
         <select
           id={id}
           value={value}
           onChange={(e) => onChange(e.target.value as Area)}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
-          className="text-label-large min-h-12 min-w-0 cursor-pointer appearance-none truncate bg-transparent outline-none"
+          className="text-label-large absolute -inset-px cursor-pointer appearance-none opacity-0"
         >
           <option value="" disabled>
             {t('area.choose')}
@@ -54,7 +59,7 @@ export function AreaChip({
             </option>
           ))}
         </select>
-        <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-2 size-5" />
+        <ChevronDown aria-hidden="true" className="pointer-events-none absolute end-2 top-1/2 size-5 -translate-y-1/2" />
       </div>
       {error && (
         <p id={`${id}-error`} className="text-body-small text-error">

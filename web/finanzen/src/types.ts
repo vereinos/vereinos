@@ -112,7 +112,7 @@ export interface EntryPage {
 
 /** A line of the body of POST /api/entries. */
 export interface LineInput {
-  area: Area | '';
+  area?: Area;
   category_id: string;
   cost_center_id: string | null;
   amount_cents?: number;

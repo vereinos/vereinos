@@ -42,7 +42,8 @@ export function ReverseDialog({
   const sent = useRef(false);
   const formRef = useRef<HTMLDivElement>(null);
   const reverse = useChange((v: { day: string; reason: string }) => api.reverse(entry.id, v.day, v.reason), [keys.entries]);
-  const last = `${entry.year}-12-31` < today ? `${entry.year}-12-31` : today;
+  const yearOver = `${entry.year}-12-31` < today;
+  const last = yearOver ? `${entry.year}-12-31` : today;
   const submit = () => {
     if (sent.current) return;
     const next: { day?: string; reason?: string } = {};
@@ -86,7 +87,7 @@ export function ReverseDialog({
         </p>
         {entry.transfer_pair_id && <p className="text-body-medium">{t('reverse.pair')}</p>}
         <HelpLink href="/hilfe/finanzen#storno" label={t('reverse.help')} className="-ms-3 self-start" />
-        <Field label={t('reverse.day')} error={errors.day}>
+        <Field label={t('reverse.day')} hint={yearOver ? t('reverse.dayLastOfYear', { year: entry.year }) : undefined} error={errors.day}>
           <Input
             type="date"
             value={day}

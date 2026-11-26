@@ -121,7 +121,7 @@ export function bookBody(f: BookForm, categories: ReadonlyMap<string, Category>,
   return {
     ...base,
     lines: lines.map((l) => ({
-      area: lineArea(l, categories, account),
+      area: lineArea(l, categories, account) as Area,
       category_id: l.categoryId,
       cost_center_id: l.costCenterId || null,
       amount_cents: parseEuro(l.amount)!,
@@ -143,7 +143,9 @@ export function draftPayload(f: BookForm, categories: ReadonlyMap<string, Catego
     return p;
   }
   p.lines = lines.map((l) => {
-    const line: LineInput = { area: lineArea(l, categories, account), category_id: l.categoryId, cost_center_id: l.costCenterId || null };
+    const line: LineInput = { category_id: l.categoryId, cost_center_id: l.costCenterId || null };
+    const area = lineArea(l, categories, account);
+    if (area) line.area = area;
     const cents = parseEuro(l.amount);
     if (cents !== null) line.amount_cents = cents;
     return line;

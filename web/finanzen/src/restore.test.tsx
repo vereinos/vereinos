@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fillSimple, openBook } from './test/book';
 import { FakeServer } from './test/fake-server';
 import { button, click, field, openDialog, queryButton, renderApp, submit, type, until } from './test/helpers';
+import { setWide } from './test/setup';
 import { RIGHT_BOOK, RIGHT_READ } from './types';
 
 const acks = (s: FakeServer) => s.callsTo('POST', '/api/restore/ack');
@@ -11,10 +12,16 @@ describe('restore', () => {
     const server = new FakeServer();
     server.lock();
     const e = server.addEntry({ account_id: 'acc-bank', text: 'Beitrag' });
+    server.addDraft({ payload: { kind: 'IN', account_id: 'acc-bank', text: 'Offen' } });
     const app = await renderApp();
-    await until(() => app.text().includes('Beitrag'));
+    await until(() => app.text().includes('Beitrag') && app.text().includes('Offen'));
     expect(app.text()).toContain('Daten aus einer Sicherung zurückgespielt');
-    expect(button(app.container, `Buchung ${e.doc_no} stornieren`).hasAttribute('disabled')).toBe(true);
+    const reverse = button(app.container, `Buchung ${e.doc_no} stornieren`);
+    expect(reverse.hasAttribute('disabled')).toBe(true);
+    // The reason of the lock is heard at the locked button and at "Fortsetzen".
+    const note = document.getElementById(reverse.getAttribute('aria-describedby')!)!;
+    expect(note.textContent).toContain('deshalb ist das Buchen gesperrt');
+    expect(button(app.container, 'Entwurf „Offen“ fortsetzen').getAttribute('aria-describedby')).toBe(note.id);
     const page = await openBook();
     await until(() => page.text().includes('Daten aus einer Sicherung zurückgespielt'));
     await fillSimple(page.container);
@@ -32,6 +39,10 @@ describe('restore', () => {
     await until(() => app.text().includes('Daten aus einer Sicherung zurückgespielt'));
     await click(button(app.container, 'Nächste Belegnummern bestätigen'));
     const dialog = openDialog();
+    expect(dialog.textContent).toContain('ändere nur, was du auf Papier höher gefunden hast');
+    // At 360 px every pair is a card with a visible label, no table.
+    expect(dialog.querySelector('table')).toBeNull();
+    expect(dialog.querySelectorAll('li')).toHaveLength(2);
     const k1 = field(dialog, 'Nächste Nummer für K1 im Jahr 2026');
     const b1 = field(dialog, 'Nächste Nummer für B1 im Jahr 2026');
     expect([k1.value, b1.value]).toEqual(['4', '1']);
@@ -65,13 +76,24 @@ describe('restore', () => {
     expect(button(page.container, 'Buchen').hasAttribute('disabled')).toBe(false);
   });
 
+  it('a wide window shows the pairs as a table', async () => {
+    new FakeServer().lock();
+    setWide(true);
+    const app = await renderApp();
+    await until(() => app.text().includes('Daten aus einer Sicherung zurückgespielt'));
+    await click(button(app.container, 'Nächste Belegnummern bestätigen'));
+    const dialog = openDialog();
+    expect(dialog.querySelectorAll('tbody tr')).toHaveLength(2);
+    expect(field(dialog, 'Nächste Nummer für K1 im Jahr 2026').value).toBe('4');
+  });
+
   it('without finanzen.abschliessen only the hint who may confirm', async () => {
     const server = new FakeServer();
     server.rights = [RIGHT_READ, RIGHT_BOOK];
     server.lock();
     const app = await renderApp();
     await until(() => app.text().includes('Daten aus einer Sicherung zurückgespielt'));
-    expect(app.text()).toContain('Bestätigen darf, wer das Recht „Geschäftsjahr abschließen“ hat');
+    expect(app.text()).toContain('Bestätigen darf, wer das Recht „Geschäftsjahr abschließen“ hat – meist die Rolle „Kassenwart“.');
     expect(queryButton(app.container, 'Nächste Belegnummern bestätigen')).toBeUndefined();
     expect(button(app.container, 'Was heißt das?').getAttribute('href')).toBe('https://verein.example/hilfe/finanzen#wiederherstellung');
   });

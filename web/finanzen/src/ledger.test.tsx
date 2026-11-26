@@ -107,6 +107,8 @@ describe('cash book', () => {
     await until(() => app.text().includes('Die Kasse ist noch nicht eingerichtet'));
     expect(entriesCalls(server)).toEqual([]);
     expect(queryButton(app.container, 'Buchen')).toBeUndefined();
+    expect(app.text()).toContain('Die Einrichtung (Konten, Jahr, Kategorien) übernimmt vorerst die Administration');
+    expect(button(app.container, 'Wie wird die Kasse eingerichtet?').getAttribute('href')).toBe('https://verein.example/hilfe/finanzen#kassenbuch');
   });
 
   it('without an active account the cash is not set up', async () => {
@@ -115,6 +117,7 @@ describe('cash book', () => {
     const app = await renderApp();
     await until(() => app.text().includes('Die Kasse ist noch nicht eingerichtet'));
     expect(entriesCalls(server)).toEqual([]);
+    expect(queryButton(app.container, 'Buchen')).toBeUndefined();
   });
 
   it('links its help section', async () => {

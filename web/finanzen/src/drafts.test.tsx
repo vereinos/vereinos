@@ -24,6 +24,18 @@ describe('drafts', () => {
     expect(server.drafts[0]!.payload.text).toBe('Rechnung 4');
   });
 
+  it('a draft without an area leaves the field out', async () => {
+    const server = new FakeServer();
+    const app = await openBook('/book?account=acc-cash');
+    expect(chip(app.container).value).toBe('');
+    await click(button(app.container, 'Als Entwurf speichern'));
+    await until(() => server.callsTo('POST', '/api/drafts').length === 1);
+    expect(server.callsTo('POST', '/api/drafts')[0]!.body).toMatchObject({
+      payload: { kind: 'IN', account_id: 'acc-cash', lines: [{ category_id: '', cost_center_id: null }] },
+    });
+    expect((server.callsTo('POST', '/api/drafts')[0]!.body as { payload: { lines: object[] } }).payload.lines[0]).not.toHaveProperty('area');
+  });
+
   it('the cash book lists the drafts of the account with expiry and reminder; "Fortsetzen" fills the form and booking sends draft_id', async () => {
     const server = new FakeServer();
     const d = server.addDraft({
