@@ -83,6 +83,12 @@ type Store interface {
 	AckRestore(ctx context.Context, restoredAt string, next []store.NextNumber, sub string) error
 	Setup(ctx context.Context) (store.Setup, error)
 	PutSetupState(ctx context.Context, state string) (store.Setup, error)
+	CountPreview(ctx context.Context, accountID, day string) (store.CountPreview, error)
+	SaveCount(ctx context.Context, accountID string, in store.CountInput, sub string) (store.Count, error)
+	Counts(ctx context.Context, accountID string, year int) ([]store.Count, error)
+	Count(ctx context.Context, accountID, id string) (store.Count, error)
+	CountReportData(ctx context.Context, accountID, id string) (store.CountReport, error)
+	CountsBy(ctx context.Context, sub string) (bool, error)
 }
 
 // Directory checks role and department IDs against the core and lists
@@ -164,8 +170,8 @@ type route struct {
 	handler func(http.ResponseWriter, *http.Request, *session.Session)
 }
 
-// routes are every route of /api: reading needs finanzen.lesen, booking
-// and drafts finanzen.buchen, confirming a restore
+// routes are every route of /api: reading needs finanzen.lesen, booking,
+// drafts and counting cash (preview included) finanzen.buchen, confirming a restore
 // finanzen.abschliessen, every other change, the departments of the
 // core and the setup wizard (reading its state too) finanzen.einrichten.
 func (s *server) routes() []route {
@@ -179,6 +185,11 @@ func (s *server) routes() []route {
 		{"POST /api/accounts", RightSetup, s.createAccount},
 		{"PATCH /api/accounts/{id}", RightSetup, s.patchAccount},
 		{"PUT /api/accounts/{id}/opening/{year}", RightSetup, s.putOpening},
+		{"GET /api/accounts/{id}/count", RightBook, s.getCountPreview},
+		{"POST /api/accounts/{id}/counts", RightBook, s.saveCount},
+		{"GET /api/accounts/{id}/counts", RightRead, s.listCounts},
+		{"GET /api/accounts/{id}/counts/{count}", RightRead, s.getCount},
+		{"GET /api/accounts/{id}/counts/{count}/report", RightRead, s.getCountReport},
 		{"GET /api/categories", RightRead, s.listCategories},
 		{"POST /api/categories", RightSetup, s.createCategory},
 		{"POST /api/categories/template", RightSetup, s.applyTemplate},
@@ -349,9 +360,20 @@ func decode(r *http.Request, v any) error {
 // is logged without values and answers 500.
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var cash *store.CashNegativeError
+	var changed *store.CountChangedError
 	switch {
 	case errors.As(err, &cash):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "cash_negative", "day": cash.Day})
+	case errors.As(err, &changed):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "count_changed", "book_cents": changed.BookCents})
+	case errors.Is(err, store.ErrNotCash):
+		apiError(w, http.StatusConflict, "not_cash")
+	case errors.Is(err, store.ErrTakingsNegative):
+		apiError(w, http.StatusConflict, "takings_negative")
+	case errors.Is(err, store.ErrCountOrder):
+		apiError(w, http.StatusConflict, "count_order")
+	case errors.Is(err, store.ErrDayCounted):
+		apiError(w, http.StatusConflict, "day_counted")
 	case errors.Is(err, store.ErrRestoreUnconfirmed):
 		apiError(w, http.StatusConflict, "restore_unconfirmed")
 	case errors.Is(err, store.ErrRestoreNotPending):

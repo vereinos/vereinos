@@ -1,9 +1,10 @@
 // Package printout renders the cash report (Kassenbericht) of a fiscal
 // year as a page to print, always in German and always marked as draft,
 // the overview of the year as a page to print, marked as working state,
-// and as CSV. Both pages share one inline style allowed by its hash, no
-// script and no form; every value is escaped by html/template. None
-// holds single entries, their texts or persons.
+// and as CSV, and the report of a cash count (DayReport). Every page
+// shares one inline style allowed by its hash, no script and no form;
+// every value is escaped by html/template. None holds persons; only the
+// report of a count lists the expenses of its day.
 package printout
 
 import (
@@ -25,14 +26,14 @@ import (
 //go:embed report.css
 var css string
 
-// StyleSource is the CSP source of the style of both pages, 'sha256-…',
+// StyleSource is the CSP source of the style of every page, 'sha256-…',
 // also for the policy of the UI that opens them as blob: URL.
 var StyleSource = func() string {
 	sum := sha256.Sum256([]byte(css))
 	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
 }()
 
-// CSP is the Content-Security-Policy of both pages: their style and
+// CSP is the Content-Security-Policy of every page: their style and
 // nothing else.
 var CSP = "default-src 'none'; style-src " + StyleSource
 

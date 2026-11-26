@@ -14,18 +14,21 @@ type PurgeResult struct {
 	Entries int
 	Lines   int
 	Floors  int
+	Counts  int
 }
 
-// PurgeRecords deletes the entries with their lines and the rows of
-// number_floors past retain_until, by the earlier of the day of the store
+// PurgeRecords deletes the cash counts, the entries with their lines and
+// the rows of number_floors past retain_until, by the earlier of the day of the store
 // and that of the database (the triggers count by the latter), each year
-// whole in its own transaction, lines first. A year that lost rows gets
+// whole in its own transaction, counts and lines first (both point to
+// entries). A year that lost rows gets
 // RECORDS_PURGED; fiscal_years stays.
 func (s *Store) PurgeRecords(ctx context.Context) (PurgeResult, error) {
 	var out PurgeResult
 	cut := s.Today().Format(time.DateOnly)
 	rows, err := s.db.QueryContext(ctx, `SELECT year FROM entries WHERE retain_until < min(?1, date('now'))
-		UNION SELECT year FROM number_floors WHERE retain_until < min(?1, date('now')) ORDER BY 1`, cut)
+		UNION SELECT year FROM number_floors WHERE retain_until < min(?1, date('now'))
+		UNION SELECT year FROM cash_counts WHERE retain_until < min(?1, date('now')) ORDER BY 1`, cut)
 	if err != nil {
 		return out, fmt.Errorf("store: purge records: %w", err)
 	}
@@ -43,6 +46,10 @@ func (s *Store) PurgeRecords(ctx context.Context) (PurgeResult, error) {
 	}
 	for _, year := range years {
 		err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+			counts, err := rowsAffected(tx.ExecContext(ctx, `DELETE FROM cash_counts WHERE year = ?1 AND retain_until < min(?2, date('now'))`, year, cut))
+			if err != nil {
+				return err
+			}
 			lines, err := rowsAffected(tx.ExecContext(ctx, `DELETE FROM entry_lines WHERE entry_id IN
 				(SELECT id FROM entries WHERE year = ?1 AND retain_until < min(?2, date('now')))`, year, cut))
 			if err != nil {
@@ -63,6 +70,7 @@ func (s *Store) PurgeRecords(ctx context.Context) (PurgeResult, error) {
 			out.Entries += entries
 			out.Lines += lines
 			out.Floors += floors
+			out.Counts += counts
 			return nil
 		})
 		if err != nil {

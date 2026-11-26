@@ -22,6 +22,10 @@ const recordDrafts = "drafts"
 // names it in retained.
 const recordEntries = "entries"
 
+// recordCashCounts is the record of cash_counts; /vos/erase names it in
+// retained.
+const recordCashCounts = "cash_counts"
+
 // i18n is a text in German and English.
 type i18n struct {
 	De string `json:"de"`
@@ -107,7 +111,7 @@ var (
 		De: "Konten mit dem Recht finanzen.abschliessen (Kassenwart)",
 		En: "Accounts with the right finanzen.abschliessen (treasurer)",
 	}
-	drafters = i18n{
+	bookers = i18n{
 		De: "Konten mit dem Recht finanzen.buchen (Kassenwart)",
 		En: "Accounts with the right finanzen.buchen (treasurer)",
 	}
@@ -184,8 +188,8 @@ var processing = []record{
 		ID: recordAuditLog, Storage: "audit_log", Subjects: bookkeepers, LegalBasis: legitimateInterest, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
 		Purpose: i18n{
-			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien und Kostenstellen geändert, wer gebucht oder storniert und wer eine Wiederherstellung bestätigt hat; dazu Fristlauf und Monatsanker (Kassenprüfung, Teil der Verfahrensdokumentation)",
-			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories and cost centres, who booked or reversed entries and who confirmed a restore, and when; also the purge run and the monthly anchor (audit of the books, part of the process documentation)",
+			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien und Kostenstellen geändert, wer gebucht, storniert oder eine Kasse gezählt und wer eine Wiederherstellung bestätigt hat; dazu Fristlauf und Monatsanker (Kassenprüfung, Teil der Verfahrensdokumentation)",
+			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories and cost centres, who booked or reversed entries or counted a cash box and who confirmed a restore, and when; also the purge run and the monthly anchor (audit of the books, part of the process documentation)",
 		},
 		Categories: i18n{
 			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Objekts, Art der Änderung; keine Texte, Beträge oder Namen",
@@ -239,11 +243,17 @@ var processing = []record{
 		Retention: recordPeriod,
 	},
 	{
-		ID: "cash_counts", Storage: "cash_counts", Subjects: bookkeepers, LegalBasis: legalObligation, Recipients: readersAndOffice,
+		ID: recordCashCounts, Storage: "cash_counts", Subjects: bookers, LegalBasis: legalObligation, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
-		Purpose:    announced(i18n{De: "Kassenzählung mit Zählprotokoll", En: "Cash count with its count record"}),
-		Categories: i18n{De: "Stückelung, Beträge, zählendes Konto und Zeuge (sub)", En: "Denominations, amounts, counting account and witness (sub)"},
-		Retention:  recordPeriod,
+		Purpose: i18n{
+			De: "Kassenzählung mit Zählprotokoll: Tageslosung der offenen Ladenkasse oder Kassendifferenz einer Barkasse mit Einzelaufzeichnung ermitteln und nachweisen (§ 146 Abs. 1 AO)",
+			En: "Cash count with its count record: working out and proving the takings of an open till or the difference of a cash box with single records (§ 146(1) AO)",
+		},
+		Categories: i18n{
+			De: "Tag, Stückelung, gezählter Betrag, Soll und Differenz, Begründung (Freitext, ohne Namen), Verweis auf die Buchung, zählendes Konto (sub); löscht der Kern das Konto, bleibt sub als Teil der Aufzeichnung",
+			En: "Day, denominations, counted amount, book balance and difference, reason (free text, without names), link to the entry, counting account (sub); if the core erases the account, sub stays as part of the record",
+		},
+		Retention: recordPeriod,
 	},
 	{
 		ID: "audits", Storage: "audits", Subjects: i18n{De: "Kassenprüferinnen und Kassenprüfer", En: "Auditors of the books"},
@@ -293,7 +303,7 @@ var processing = []record{
 		},
 	},
 	{
-		ID: recordDrafts, Storage: "drafts", Subjects: people, LegalBasis: draftBasis, Recipients: drafters,
+		ID: recordDrafts, Storage: "drafts", Subjects: people, LegalBasis: draftBasis, Recipients: bookers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
 		Purpose: i18n{
 			De: "Entwürfe: Erfassung vor dem Buchen, damit Buchungen zeitgerecht und vollständig entstehen",
