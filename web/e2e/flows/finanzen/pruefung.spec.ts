@@ -30,15 +30,17 @@ test('Kassenprüfung', async ({ page, vos }, info) => {
   await expect(page.getByRole('heading', { level: 1, name: t('audit.titleYear', { year }) })).toBeVisible();
   await expect(menu(page).getByRole('link', { name: t('nav.overview'), exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByText(t('audit.intro'), { exact: true })).toBeVisible();
+  await expect(page.locator('section[aria-labelledby="audit-steps"] ol li')).toHaveText(['one', 'two', 'three', 'four'].map((k) => t(`audit.steps.${k}`)));
 
   for (const id of SECTIONS) {
     const title = t(`audit.facts.${id}`);
     await expect(page.locator(`[data-section="${id}"] summary h3`)).toHaveText(new RegExp(`^${title} \\(\\d+\\)$`));
+    await expect(page.locator(`[data-section="${id}"] summary svg[aria-hidden="true"]`)).toHaveCount(1);
   }
   await expect(page.getByText(t('audit.openYear', { year }), { exact: true })).toBeVisible();
   await expect(page.locator(`main a[href="/closing?year=${year}"]`)).toHaveText(t('audit.toClosing', { year }));
   const conflict = page.locator('[data-conflict]');
-  await expect(conflict).toContainText(t('audit.conflict.text', { year }));
+  await expect(conflict).toContainText(t('audit.conflict.short', { year }));
   await expect(page.getByRole('button', { name: t('audit.create.button'), exact: true })).toHaveCount(0);
 
   await expectHelp(page.locator('header'), 'pruefseite', t('help.link'), 'finanzen-pruefung');

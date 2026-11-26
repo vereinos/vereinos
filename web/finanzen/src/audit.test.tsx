@@ -213,7 +213,7 @@ describe('the facts (AK 3)', () => {
         expect(s.textContent).toContain('K1 · Girokonto');
         expect(s.textContent).toContain('Doppelt erfasst');
         expect(s.textContent).toContain('K1-2025-0003');
-        expect(s.textContent).toContain(t('audit.facts.truncated', { max: 1000 }));
+        expect(s.textContent).toContain(t('audit.facts.truncated', { max: 1000, count: 1001 }));
       },
     ],
     [
@@ -294,6 +294,9 @@ describe('the facts (AK 3)', () => {
     const s = section(app.container, id);
     expect(s.tagName).toBe('DETAILS');
     expect(s.querySelector('summary h3')!.textContent).toBe(heading);
+    // Foldable at a glance: a chevron only for the eye; closed without a warning.
+    expect(s.querySelector('summary svg[aria-hidden="true"]')).not.toBeNull();
+    expect(s.hasAttribute('open')).toBe(false);
     check(s);
     // Every other list is empty: its number is 0 and it says "Keine".
     for (const other of ['reversals', 'differences', 'late', 'changes', 'imports'].filter((x) => x !== id)) {
@@ -313,6 +316,30 @@ describe('the facts (AK 3)', () => {
     expect(section(app.container, 'chain').textContent).toContain(t('audit.facts.chainBroken', { n: 2 }));
     expect(section(app.container, 'chain').textContent).toContain(de.audit.facts.countsBroken);
     expect(app.text()).toContain(de.audit.intro);
+    // Already in the folded title, in words; no "(0)" that sounds like all clear; open from the start.
+    expect(section(app.container, 'closing').querySelector('summary h3')!.textContent).toBe('Abschluss (1) – Achtung');
+    expect(section(app.container, 'chain').querySelector('summary h3')!.textContent).toBe('Kette und Lücken – Achtung');
+    expect(section(app.container, 'closing').hasAttribute('open')).toBe(true);
+    expect(section(app.container, 'chain').hasAttribute('open')).toBe(true);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['only the counts changed', { chain: { state: 'complete', broken_at: null, head: 'cd'.repeat(32), count: 3, gaps: [], counts_state: 'broken', counts_broken: ['c1'] } }],
+    ['only the chain broke', { chain: { state: 'broken', broken_at: 2, head: 'cd'.repeat(32), count: 3, gaps: [], counts_state: 'complete', counts_broken: [] } }],
+  ])('%s: the chain section warns in its title', async (_, override) => {
+    server.auditOverride[2025] = override;
+    const app = await open();
+    expect(section(app.container, 'chain').querySelector('summary h3')!.textContent).toBe('Kette und Lücken – Achtung');
+    expect(section(app.container, 'chain').hasAttribute('open')).toBe(true);
+    expect(section(app.container, 'closing').querySelector('summary h3')!.textContent).toBe('Abschluss (1)');
+  });
+
+  it('names the steps in the order they really run, the sample with the draft', async () => {
+    const app = await open();
+    const steps = [...app.container.querySelectorAll('section[aria-labelledby="audit-steps"] ol li')].map((li) => li.textContent);
+    expect(steps).toEqual([de.audit.steps.one, de.audit.steps.two, de.audit.steps.three, de.audit.steps.four]);
+    expect(de.audit.steps.two).toContain('Stichprobe');
+    expect(de.audit.create.explain).toContain('erst beim Anlegen');
   });
 
   it('never shows a sub', async () => {
@@ -322,11 +349,25 @@ describe('the facts (AK 3)', () => {
 });
 
 describe('a person who kept the books (AK 4)', () => {
+  it('in an open year: one line with the reason and the help, after the steps', async () => {
+    server.auditConflict = true;
+    const app = await open('/audit?year=2026');
+    const line = app.container.querySelector('[data-conflict]')!;
+    expect(line.tagName).toBe('P');
+    expect(line.textContent).toContain(t('audit.conflict.short', { year: 2026 }));
+    expect(line.querySelector('a[href$="/hilfe/finanzen-pruefung#befangen"]')).not.toBeNull();
+    expect(app.text()).not.toContain(t('audit.conflict.text', { year: 2026 }));
+    const steps = app.container.querySelector('section[aria-labelledby="audit-steps"]')!;
+    expect(steps.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('without a draft: the reason, what still works, who audits; no form', async () => {
     server.auditConflict = true;
     const app = await open();
     const alert = app.container.querySelector('[data-conflict]')!;
     expect(alert.textContent).toContain(t('audit.conflict.text', { year: 2025 }));
+    const steps = app.container.querySelector('section[aria-labelledby="audit-steps"]')!;
+    expect(steps.compareDocumentPosition(alert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(de.audit.conflict.text).toContain('Lesen und drucken kannst du alles');
     expect(de.audit.conflict.text).toContain('„Kasse prüfen“');
     expect(alert.querySelector('a[href$="/hilfe/finanzen-pruefung#befangen"]')).not.toBeNull();
@@ -617,6 +658,40 @@ describe('refusals (AK 10)', () => {
     await until(() => openDialog().textContent!.includes(want));
   });
 
+  it('auditor_is_bookkeeper on signing keeps the dialog with its text and loads anew', async () => {
+    server.addAuditDraft({ year: 2025 });
+    const app = await open();
+    await until(() => app.text().includes(t('audit.draft.title', { year: 2025 })));
+    await click(button(app.container, de.audit.sign.button));
+    await type(field(openDialog(), de.audit.sign.name), 'Erika');
+    const before = audits().length;
+    server.auditConflict = true;
+    await click(button(openDialog(), de.audit.sign.confirm));
+    const want = t('error.code.auditor_is_bookkeeper');
+    await until(() => audits().length > before);
+    await until(() => app.text().includes(de.audit.conflict.noActions));
+    expect(openDialog().textContent).toContain(want);
+    expect(field(openDialog(), de.audit.sign.name).value).toBe('Erika');
+    await click(button(openDialog(), de.action.cancel));
+    expect(queryButton(app.container, de.audit.sign.button)).toBeUndefined();
+    expect(app.container.querySelector('[role="alert"]')!.textContent).toBe(want);
+  });
+
+  it('auditor_is_bookkeeper on creating loads anew; the form goes, the text stays above', async () => {
+    const app = await open();
+    const form = app.container.querySelector('form')!;
+    await choose(form, de.audit.resultChoice.CLEAN);
+    await choose(form, de.audit.dischargeChoice.YES);
+    await submit(form, de.audit.create.button);
+    const before = audits().length;
+    server.auditConflict = true;
+    await click(button(openDialog(), de.audit.create.confirm));
+    await until(() => audits().length > before);
+    await until(() => app.text().includes(de.audit.conflict.noDraft));
+    expect(app.container.querySelector('form')).toBeNull();
+    expect(app.container.querySelector('[role="alert"]')!.textContent).toBe(t('error.code.auditor_is_bookkeeper'));
+  });
+
   it.each([
     ['facts_changed', ''],
     ['draft_open', ''],
@@ -638,8 +713,12 @@ describe('refusals (AK 10)', () => {
 
   it('the texts of the human check point', () => {
     expect(t('audit.conflict.text', { year: 2025 })).toBe(
-      'Du kannst 2025 nicht prüfen, weil du in diesem Jahr selbst an der Kasse mitgearbeitet hast – etwa gebucht, gezählt, Konten oder Anfangsbestände geändert oder das Jahr abgeschlossen. Wer die Bücher führt, prüft sie nicht selbst. Lesen und drucken kannst du alles. Prüfen muss eine andere Person mit dem Recht „Kasse prüfen“.',
+      'Du hast 2025 selbst an der Kasse mitgearbeitet, etwa gebucht oder gezählt – und wer die Bücher führt, prüft sie nicht selbst. Lesen und drucken kannst du alles; prüfen muss eine andere Person mit dem Recht „Kasse prüfen“.',
     );
+    expect(t('audit.conflict.short', { year: 2026 })).toBe('Du hast 2026 selbst an der Kasse mitgearbeitet; prüfen wird dieses Jahr eine andere Person.');
+    expect(de.audit.discard.signatures).toContain('Alle Prüfer unterschreiben ihn neu');
+    expect(de.audit.sample.explain).toContain('unterschreibt nicht');
+    expect(de.audit.sample.explain).toContain('neue Stichprobe');
     expect(t('audit.sign.nameHint', { keep: '31.12.2035' })).toBe('So steht dein Name im Prüfbericht; er wird bis 31.12.2035 aufbewahrt.');
     expect(de.audit.sign.confirm).toBe('Verbindlich unterschreiben');
   });

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { CircleAlert, FileText, Printer } from 'lucide-react';
+import { ChevronDown, CircleAlert, FileText, Printer } from 'lucide-react';
 import { type FormEvent, type ReactNode, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -33,6 +33,8 @@ export const MAX_FINDINGS = 2000;
 export const MAX_NAME = 80;
 /** The most auditors (store.MaxAuditors). */
 export const MAX_AUDITORS = 3;
+/** The most items of a list of the audit page (store.MaxAuditList). */
+export const MAX_LIST = 1000;
 
 /** Codes after which the page on the screen is no longer the server's: the dialog closes and it loads again. */
 const RELOAD = ['facts_changed', 'draft_open', 'draft_closed', 'audited', 'year_open', 'already_signed'];
@@ -243,7 +245,14 @@ function useSteps(onNotice: (n: Notice) => void): Steps {
         close();
         onNotice({ error: e });
         await refresh();
-      } else setError(e);
+      } else {
+        setError(e);
+        // The page still offers what the server now refuses: the dialog keeps the text, the page above says it too and draws anew.
+        if (e instanceof ApiError && e.code === 'auditor_is_bookkeeper') {
+          onNotice({ error: e });
+          await refresh();
+        }
+      }
     } finally {
       sending.current = false;
       setBusy(false);
@@ -282,16 +291,20 @@ function YearView({ year, closed, onNotice }: { year: number; closed: boolean; o
   return (
     <div className="flex flex-col gap-6">
       <p className="text-body-large">{t('audit.intro')}</p>
-      {a.me.conflict && <Conflict year={year} />}
+      <Steps />
+      {a.me.conflict && !open && <Conflict year={year} />}
       {open ? (
-        <Alert role="status">
-          <AlertDescription className="flex flex-col items-start gap-2">
-            <span>{t('audit.openYear', { year })}</span>
-            <Button asChild variant="outline">
-              <Link to={`/closing?year=${year}`}>{t('audit.toClosing', { year })}</Link>
-            </Button>
-          </AlertDescription>
-        </Alert>
+        <>
+          <Alert role="status">
+            <AlertDescription className="flex flex-col items-start gap-2">
+              <span>{t('audit.openYear', { year })}</span>
+              <Button asChild variant="outline">
+                <Link to={`/closing?year=${year}`}>{t('audit.toClosing', { year })}</Link>
+              </Button>
+            </AlertDescription>
+          </Alert>
+          {a.me.conflict && <Conflict year={year} short />}
+        </>
       ) : a.audit ? (
         <NoteCard note={a.audit} steps={steps} />
       ) : a.draft ? (
@@ -308,9 +321,37 @@ function accountName(accounts: readonly Account[], id: string, t: (key: string, 
   return a ? t('ledger.accountChip', { code: a.code, name: a.name }) : id;
 }
 
-/** Why the session may not audit the year, what still works and who does it. */
-function Conflict({ year }: { year: number }) {
+/** The order of the audit, as it really runs: the sample comes with the draft. */
+function Steps() {
   const { t } = useTranslation();
+  return (
+    <section aria-labelledby="audit-steps" className="flex flex-col gap-1">
+      <h2 id="audit-steps" className="text-title-medium">
+        {t('audit.steps.title')}
+      </h2>
+      <ol className="text-body-medium flex list-decimal flex-col gap-1 ps-6">
+        {(['one', 'two', 'three', 'four'] as const).map((k) => (
+          <li key={k}>{t(`audit.steps.${k}`)}</li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+/**
+ * Why the session may not audit the year, what still works and who does
+ * it; in an open year, where nobody audits yet, one line.
+ */
+function Conflict({ year, short }: { year: number; short?: boolean }) {
+  const { t } = useTranslation();
+  if (short) {
+    return (
+      <p data-conflict="" className="text-body-medium text-on-surface-variant flex flex-wrap items-center gap-x-1">
+        <span>{t('audit.conflict.short', { year })}</span>
+        <HelpLink href={`${HELP}#befangen`} label={t('audit.conflict.help')} className="-ms-3" />
+      </p>
+    );
+  }
   return (
     <Alert role="status" data-conflict="">
       <CircleAlert aria-hidden="true" />
@@ -352,16 +393,25 @@ function Warning({ children }: { children: ReactNode }) {
   );
 }
 
-/** A section of the facts, folded: its title with the number, its items or "Keine", the hint when the list is cut. */
-function FactSection({ id, title, count, truncated, children }: { id: string; title: string; count: number; truncated?: boolean; children?: ReactNode }) {
+/**
+ * A section of the facts, folded: its title with the number, a chevron
+ * that turns when it is open, what its word means, its items or "Keine",
+ * the hint when the list is cut. A warning says "Achtung" in the folded
+ * title, drops a number 0 that would sound like all clear and starts open.
+ */
+function FactSection({ id, title, count, explain, warn, truncated, children }: { id: string; title: string; count: number; explain?: string; warn?: boolean; truncated?: boolean; children?: ReactNode }) {
   const { t } = useTranslation();
+  const heading = warn ? t(count > 0 ? 'audit.facts.headingWarnCount' : 'audit.facts.headingWarn', { title, count }) : t('audit.facts.heading', { title, count });
   return (
-    <details data-section={id} className="bg-surface-container-low border-outline-variant group rounded-medium border">
-      <summary className="flex min-h-12 cursor-pointer items-center gap-3 rounded-medium p-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring">
-        <h3 className="text-title-medium min-w-0 flex-1 break-words">{t('audit.facts.heading', { title, count })}</h3>
+    <details data-section={id} open={warn || undefined} className="bg-surface-container-low border-outline-variant group rounded-medium border">
+      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-3 rounded-medium p-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+        {warn && <CircleAlert aria-hidden="true" className="text-error size-5 shrink-0" />}
+        <h3 className={cn('text-title-medium min-w-0 flex-1 break-words', warn && 'text-error')}>{heading}</h3>
+        <ChevronDown aria-hidden="true" className="text-on-surface-variant size-6 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
       </summary>
-      <div className="text-body-medium flex flex-col gap-3 px-4 pb-4">
-        {truncated && <p className="text-on-surface-variant">{t('audit.facts.truncated', { max: 1000 })}</p>}
+      <div className="text-body-medium border-outline-variant mx-4 flex flex-col gap-3 border-t pt-3 pb-4">
+        {explain && <p className="text-on-surface-variant">{explain}</p>}
+        {truncated && <p className="text-on-surface-variant">{t('audit.facts.truncated', { max: MAX_LIST, count })}</p>}
         {children ?? <p className="text-on-surface-variant">{t('audit.facts.none')}</p>}
       </div>
     </details>
@@ -411,7 +461,7 @@ function Facts({ a, name }: { a: AuditData; name: (id: string) => string }) {
       </div>
       <p className="text-body-medium text-on-surface-variant">{t('audit.facts.text')}</p>
 
-      <FactSection id="closing" title={t('audit.facts.closing')} count={a.closing ? 1 + a.reopenings.count : 0}>
+      <FactSection id="closing" title={t('audit.facts.closing')} count={a.closing ? 1 + a.reopenings.count : 0} warn={a.closing !== null && !a.closing.head_matches}>
         {a.closing ? (
           <>
             <dl className="flex flex-col gap-1">
@@ -426,7 +476,7 @@ function Facts({ a, name }: { a: AuditData; name: (id: string) => string }) {
         ) : undefined}
       </FactSection>
 
-      <FactSection id="chain" title={t('audit.facts.chain')} count={gaps.length}>
+      <FactSection id="chain" title={t('audit.facts.chain')} count={gaps.length} explain={t('audit.facts.chainExplain')} warn={broken || countsBroken}>
         <>
           {broken ? <Warning>{t('audit.facts.chainBroken', { n: a.chain.broken_at })}</Warning> : <p>{t('audit.facts.chainIntact', { count: a.chain.count })}</p>}
           {countsBroken && <Warning>{t('audit.facts.countsBroken')}</Warning>}
@@ -445,7 +495,7 @@ function Facts({ a, name }: { a: AuditData; name: (id: string) => string }) {
         </>
       </FactSection>
 
-      <FactSection id="reversals" title={t('audit.facts.reversals')} count={a.reversals.count} truncated={a.reversals.truncated}>
+      <FactSection id="reversals" title={t('audit.facts.reversals')} count={a.reversals.count} explain={t('audit.facts.reversalsExplain')} truncated={a.reversals.truncated}>
         {items(a.reversals, (r) => (
           <dl className="flex flex-col gap-1">
             <Row label={t('audit.facts.docNo')} value={r.doc_no} />
@@ -458,7 +508,7 @@ function Facts({ a, name }: { a: AuditData; name: (id: string) => string }) {
         ))}
       </FactSection>
 
-      <FactSection id="differences" title={t('audit.facts.differences')} count={a.differences.count} truncated={a.differences.truncated}>
+      <FactSection id="differences" title={t('audit.facts.differences')} count={a.differences.count} explain={t('audit.facts.differencesExplain')} truncated={a.differences.truncated}>
         {items(a.differences, (d) => (
           <dl className="flex flex-col gap-1">
             <Row label={t('audit.facts.account')} value={name(d.account_id)} />
@@ -470,7 +520,7 @@ function Facts({ a, name }: { a: AuditData; name: (id: string) => string }) {
         ))}
       </FactSection>
 
-      <FactSection id="late" title={t('audit.facts.late')} count={a.late.count} truncated={a.late.truncated}>
+      <FactSection id="late" title={t('audit.facts.late')} count={a.late.count} explain={t('audit.facts.lateExplain')} truncated={a.late.truncated}>
         {items(a.late, (l) => (
           <dl className="flex flex-col gap-1">
             <Row label={t('audit.facts.docNo')} value={l.doc_no} />
@@ -481,7 +531,7 @@ function Facts({ a, name }: { a: AuditData; name: (id: string) => string }) {
         ))}
       </FactSection>
 
-      <FactSection id="reopenings" title={t('audit.facts.reopenings')} count={a.reopenings.count}>
+      <FactSection id="reopenings" title={t('audit.facts.reopenings')} count={a.reopenings.count} explain={t('audit.facts.reopeningsExplain')}>
         {reopenings.length + requests.length > 0 ? (
           <>
             {reopenings.length > 0 && (
@@ -502,7 +552,7 @@ function Facts({ a, name }: { a: AuditData; name: (id: string) => string }) {
         ) : undefined}
       </FactSection>
 
-      <FactSection id="changes" title={t('audit.facts.changes')} count={a.changes.count} truncated={a.changes.truncated}>
+      <FactSection id="changes" title={t('audit.facts.changes')} count={a.changes.count} explain={t('audit.facts.changesExplain')} truncated={a.changes.truncated}>
         {items(a.changes, (c) => (
           <dl className="flex flex-col gap-1">
             <Row label={t('audit.facts.at')} value={time(c.at)} />
@@ -513,7 +563,7 @@ function Facts({ a, name }: { a: AuditData; name: (id: string) => string }) {
         ))}
       </FactSection>
 
-      <FactSection id="imports" title={t('audit.facts.imports')} count={a.imports.count} truncated={a.imports.truncated}>
+      <FactSection id="imports" title={t('audit.facts.imports')} count={a.imports.count} explain={t('audit.facts.importsExplain')} truncated={a.imports.truncated}>
         {items(a.imports, (im) => (
           <dl className="flex flex-col gap-1">
             <Row label={t('audit.facts.account')} value={name(im.account_id)} />
@@ -833,7 +883,7 @@ function CreateForm({ a, steps }: { a: AuditData; steps: Steps }) {
       <p className="text-body-medium text-on-surface-variant">{t('audit.create.explain')}</p>
       <form noValidate onSubmit={submit} className="bg-surface-container-low border-outline-variant flex flex-col gap-4 rounded-medium border p-4">
         <Field label={t('audit.auditedOn')} hint={from ? t('audit.form.dayHint', { from: formatDay(from, lang) }) : undefined} error={err('auditedOn')}>
-          <Input type="date" className="max-w-56" min={from || undefined} max={today || undefined} value={form.auditedOn} onChange={(e) => set({ auditedOn: e.target.value })} />
+          <Input type="date" className="w-full max-w-56" min={from || undefined} max={today || undefined} value={form.auditedOn} onChange={(e) => set({ auditedOn: e.target.value })} />
         </Field>
         <Choice<AuditResult>
           legend={t('audit.result')}
