@@ -35,6 +35,8 @@ func TestRights(t *testing.T) {
 		{"POST", "/api/accounts", RightSetup, map[string]any{"code": "Z", "name": "Tagesgeld", "kind": "BANK"}, 201},
 		{"PATCH", "/api/accounts/" + acc.ID, RightSetup, map[string]any{"name": "Girokonto"}, 200},
 		{"PUT", "/api/accounts/" + acc.ID + "/opening/2026", RightSetup, map[string]any{"amount_cents": 100}, 200},
+		{"GET", "/api/setup", RightSetup, nil, 200},
+		{"PUT", "/api/setup", RightSetup, map[string]any{"state": "later"}, 200},
 	} {
 		t.Run(tc.method+" "+tc.target, func(t *testing.T) {
 			wantError(t, e.do(nil, tc.method, tc.target, tc.body), http.StatusUnauthorized, "unauthorized")

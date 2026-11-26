@@ -124,10 +124,10 @@ describe('cash book', () => {
       const link = queryButton(app.container, 'Kasse einrichten');
       expect(app.text()).not.toMatch(/folgt/);
       if (may) {
-        expect(link?.getAttribute('href')).toBe('/settings');
+        expect(link?.getAttribute('href')).toBe('/setup');
         expect(app.text()).not.toContain('Frag den Vorstand oder die Kasse.');
         await click(link);
-        await until(() => app.path() === '/settings');
+        await until(() => app.path() === '/setup');
       } else {
         expect(link).toBeUndefined();
         expect(app.text()).toContain('Frag den Vorstand oder die Kasse.');

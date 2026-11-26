@@ -58,7 +58,7 @@ describe('accounts', () => {
     expect(field(dialog, 'Kürzel').value).toBe('B3');
     await type(field(dialog, 'Name'), 'Thekenkasse');
     await choose(dialog, 'Art', 'Barkasse');
-    expect(() => field(dialog, 'Letzte 4 Ziffern der IBAN (frei)')).toThrow();
+    expect(() => field(dialog, 'Letzte 4 Ziffern der IBAN (optional)')).toThrow();
     await submit(dialog, 'Anlegen');
     expect(dialog.textContent).toContain('Bitte wählen, wie die Barkasse geführt wird.');
     expect(dialog.textContent).toContain('offene Ladenkasse');
@@ -81,11 +81,11 @@ describe('accounts', () => {
     await choose(dialog, 'Wie wird die Barkasse geführt?', 'Einzelaufzeichnung');
     await choose(dialog, 'Art', 'Girokonto');
     for (const bad of ['123', '12a4', '12345']) {
-      await type(field(dialog, 'Letzte 4 Ziffern der IBAN (frei)'), bad);
+      await type(field(dialog, 'Letzte 4 Ziffern der IBAN (optional)'), bad);
       await submit(dialog, 'Anlegen');
-      expect(errorOf(field(dialog, 'Letzte 4 Ziffern der IBAN (frei)'))).toBe('Genau 4 Ziffern, oder das Feld leer lassen.');
+      expect(errorOf(field(dialog, 'Letzte 4 Ziffern der IBAN (optional)'))).toBe('Genau 4 Ziffern, oder das Feld leer lassen.');
     }
-    await type(field(dialog, 'Letzte 4 Ziffern der IBAN (frei)'), '0815');
+    await type(field(dialog, 'Letzte 4 Ziffern der IBAN (optional)'), '0815');
     await submit(dialog, 'Anlegen');
     await until(() => posts(s).length === 2);
     expect(posts(s)[1]!.body).toEqual({ code: 'K2', name: 'Tagesgeld', kind: 'BANK', cash_mode: null, default_area: 'IDEELL', iban_last4: '0815' });
@@ -149,7 +149,7 @@ describe('accounts', () => {
     await click(edit);
     const again = openDialog();
     await type(field(again, 'Name'), 'Girokonto Sparkasse');
-    await type(field(again, 'Letzte 4 Ziffern der IBAN (frei)'), '4711');
+    await type(field(again, 'Letzte 4 Ziffern der IBAN (optional)'), '4711');
     await submit(again, 'Speichern');
     await until(() => status(app.container).includes('Konto K1 gespeichert.'));
     expect(patches(s).map((c) => [c.path, c.body])).toEqual([['/api/accounts/acc-bank', { name: 'Girokonto Sparkasse', iban_last4: '4711' }]]);
@@ -268,8 +268,9 @@ describe('opening balance', () => {
 
   it('opening_locked shows its text and the list keeps the old amount', async () => {
     const s = server();
-    s.addEntry({ account_id: 'acc-bank', text: 'Beitrag' });
     const { app, dialog } = await openOpening('K1');
+    // Booked by someone else while the dialog is open.
+    s.addEntry({ account_id: 'acc-bank', text: 'Beitrag' });
     await type(field(dialog, 'Betrag in Euro'), '77,00');
     await submit(dialog, 'Speichern');
     await until(() => dialog.textContent!.includes('darum ist der Anfangsbestand gesperrt. Stimmt er nicht, gleiche den Unterschied mit einer Korrekturbuchung aus.'));
@@ -277,12 +278,38 @@ describe('opening balance', () => {
     expect(plain(app.text())).toContain('1.000,00 €');
     expect(plain(app.text())).not.toContain('77,00 €');
   });
+
+  for (const wide of [false, true]) {
+    it(`an account booked in the year opens no dialog and says why (${wide ? 'table' : 'cards'})`, async () => {
+      setWide(wide);
+      const s = server();
+      s.addEntry({ account_id: 'acc-bank', text: 'Beitrag' });
+      const app = await openAccounts();
+      await until(() => app.text().includes('gebucht, Anfangsbestand bleibt'));
+      expect(queryButton(app.container, 'Anfangsbestand von K1 für 2026 setzen')).toBeUndefined();
+      expect(queryButton(app.container, 'Anfangsbestand von B1 für 2026 setzen')).toBeDefined();
+      expect(plain(app.text())).toContain('1.000,00 €');
+      expect(document.querySelector('dialog[open]')).toBeNull();
+    });
+  }
+
+  it('the actions of the table stay in one line', async () => {
+    setWide(true);
+    server();
+    const app = await openAccounts();
+    const cells = [...app.container.querySelectorAll('td[data-account-actions]')];
+    expect(cells.length).toBe(2);
+    for (const c of cells) {
+      expect(c.className).toContain('whitespace-nowrap');
+      expect(c.firstElementChild!.className).toContain('flex-nowrap');
+    }
+  });
 });
 
 describe('the menu', () => {
-  it('marks "Einrichten" on /settings, /accounts and /categories', async () => {
+  it('marks "Einrichten" on /settings, /accounts, /categories and /setup', async () => {
     server();
-    for (const path of ['/settings', '/accounts', '/categories']) {
+    for (const path of ['/settings', '/accounts', '/categories', '/setup']) {
       const app = await renderApp({ path });
       await until(() => !!app.container.querySelector('vos-nav a[aria-current="page"]'));
       expect(app.container.querySelector('vos-nav a[aria-current="page"]')!.textContent).toBe('Einrichten');

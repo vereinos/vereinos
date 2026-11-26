@@ -40,7 +40,9 @@
     "save": "Speichern",
     "edit": "Ändern",
     "deactivate": "Deaktivieren",
-    "reactivate": "Wieder aktivieren"
+    "reactivate": "Wieder aktivieren",
+    "back": "Zurück",
+    "next": "Weiter"
   },
   "error": {
     "title": "Laden fehlgeschlagen",
@@ -201,7 +203,7 @@
     "textHint": "Für Mitglieder genügt die Belegnummer; Einzelheiten stehen in Beiträge, Spenden, Ehrenamt.",
     "category": "Kategorie",
     "categoryChoose": "Kategorie wählen",
-    "costCenter": "Kostenstelle (frei)",
+    "costCenter": "Kostenstelle (optional)",
     "costCenterNone": "keine",
     "split": "Aufteilen",
     "unsplit": "Nicht aufteilen",
@@ -306,7 +308,8 @@
       "roleHint": "Wer soll jeden Monat den Stand der Kasse bekommen? Trag den Namen der Rolle ein, wie er unter Rollen steht, z. B. vorstand. Leer bleibt es bei „{{role}}“.",
       "roleInvalid": "Bitte den Namen einer Rolle: Kleinbuchstaben, Ziffern und Bindestrich, 2 bis 32 Zeichen, z. B. vorstand.",
       "saved": "Einstellungen gespeichert."
-    }
+    },
+    "wizard": "Einrichtungs-Assistent"
   },
   "accounts": {
     "title": "Konten und Anfangsbestände",
@@ -362,7 +365,7 @@
       "kindMissing": "Bitte wählen: Girokonto oder Barkasse.",
       "cashMode": "Wie wird die Barkasse geführt?",
       "cashModeMissing": "Bitte wählen, wie die Barkasse geführt wird.",
-      "iban": "Letzte 4 Ziffern der IBAN (frei)",
+      "iban": "Letzte 4 Ziffern der IBAN (optional)",
       "ibanHint": "Nur zum Wiedererkennen. Die ganze IBAN braucht die Kasse nicht.",
       "ibanInvalid": "Genau 4 Ziffern, oder das Feld leer lassen.",
       "area": "Vorschlag für den Bereich",
@@ -384,7 +387,8 @@
     "deactivateText": "Auf dem Konto lässt sich danach nicht mehr buchen. Seine Buchungen bleiben stehen; du kannst es später wieder aktivieren.",
     "reactivateTitle": "Konto {{code}} wieder aktivieren?",
     "reactivateText": "Auf dem Konto lässt sich danach wieder buchen.",
-    "overdrawn": "{{amount}} (überzogen)"
+    "overdrawn": "{{amount}} (überzogen)",
+    "openingLocked": "gebucht, Anfangsbestand bleibt"
   },
   "categories": {
     "title": "Kategorien und Kostenstellen",
@@ -441,7 +445,7 @@
       "future": "Eine Änderung wirkt nur auf künftige Buchungen; was gebucht ist, bleibt, wie es ist.",
       "fixed": "Lässt sich nicht ändern.",
       "nameDe": "Name",
-      "nameEn": "Name auf Englisch (frei)",
+      "nameEn": "Name auf Englisch (optional)",
       "nameInvalid": "Bitte einen Namen mit 1 bis {{max}} Zeichen eingeben.",
       "nameEnInvalid": "Höchstens {{max}} Zeichen, oder das Feld leer lassen.",
       "key": "Schlüssel",
@@ -455,7 +459,7 @@
       "taxable": "Zählt zum Umsatz für die Grenze der Kleinunternehmer (§ 19 UStG)",
       "sport": "Sportliche Veranstaltung (§ 67a AO)",
       "marksHint": "Nur bei Einnahmen. Sie zählen für die Ampeln der Jahresübersicht; im Zweifel frag die Steuerberatung.",
-      "chart": "Sachkonto (frei)",
+      "chart": "Sachkonto (optional)",
       "chartHint": "4 bis 8 Ziffern, für einen späteren Export an die Steuerberatung.",
       "chartInvalid": "Bitte 4 bis 8 Ziffern, oder das Feld leer lassen."
     },
@@ -501,5 +505,71 @@
     "deactivateText": "Beim Buchen steht sie danach nicht mehr zur Wahl. Was gebucht ist, bleibt; du kannst sie später wieder aktivieren.",
     "reactivateTitle": "Kostenstelle {{name}} wieder aktivieren?",
     "reactivateText": "Beim Buchen steht sie danach wieder zur Wahl."
+  },
+  "setup": {
+    "step": "Schritt {{step}} von {{steps}}",
+    "hint": "Jederzeit fortsetzen unter Vereinskasse → Einrichten oder Verwaltung → Module.",
+    "later": "Später",
+    "notNow": "Jetzt nicht",
+    "finish": "Fertig",
+    "fiscal_year": {
+      "title": "Geschäftsjahr",
+      "intro": "Gebucht wird nur in einem eröffneten Geschäftsjahr. Eröffne das Jahr, ab dem die Kasse hier geführt wird – meist das laufende.",
+      "done": "Das Geschäftsjahr {{year}} ist eröffnet.",
+      "missing": "Noch ist kein Geschäftsjahr eröffnet."
+    },
+    "accounts": {
+      "title": "Konten und Anfangsbestände",
+      "intro": "Leg jedes Konto des Vereins an, z. B. das Girokonto und die Barkasse, und trag bei jedem den Bestand am 1. Januar ein. Ist er 0, trag 0 ein.",
+      "done": "Jedes aktive Konto hat einen Anfangsbestand für {{year}}.",
+      "missing": "Noch fehlt ein Konto oder bei einem Konto der Anfangsbestand für {{year}}.",
+      "noYear": "Noch kein Geschäftsjahr",
+      "noYearText": "Anfangsbestände gehören zu einem Geschäftsjahr. Eröffne zuerst das Jahr in Schritt 1.",
+      "toYear": "Zu Schritt 1: Geschäftsjahr"
+    },
+    "categories": {
+      "title": "Kategorien",
+      "intro": "Kategorien sind die Arten von Einnahmen und Ausgaben. Eine Vorlage legt die üblichen für deinen Verein an; ändern kannst du sie später.",
+      "count_one": "{{count}} Kategorie ist aktiv.",
+      "count_other": "{{count}} Kategorien sind aktiv.",
+      "toList": "Kategorien einzeln ansehen und ändern",
+      "costCenters": "Kostenstellen (optional)"
+    },
+    "settings": {
+      "title": "Einstellungen",
+      "intro": "Zwei Fragen zum Schluss. „Weiter“ speichert die Antworten; ändern kannst du sie jederzeit unter „Einrichten“."
+    },
+    "summary": {
+      "title": "Zusammenfassung",
+      "intro": "Hier siehst du, was eingerichtet ist und was noch fehlt.",
+      "complete": "Alles ist eingerichtet. Mit „Fertig“ schließt du die Einrichtung ab.",
+      "incomplete": "Ein paar Schritte fehlen noch. Du kannst trotzdem „Fertig“ wählen und später weitermachen.",
+      "done": {
+        "fiscal_year": "das Jahr {{year}} ist eröffnet",
+        "accounts": "jedes aktive Konto hat einen Anfangsbestand",
+        "categories": "mindestens eine Kategorie ist aktiv",
+        "settings": "gespeichert"
+      },
+      "missing": {
+        "fiscal_year": "noch kein Geschäftsjahr eröffnet",
+        "accounts": "ein Konto oder ein Anfangsbestand fehlt noch",
+        "categories": "noch keine Kategorie",
+        "settings": "noch nicht gespeichert"
+      },
+      "go": "Zum Schritt",
+      "goLabel": "Zum Schritt {{step}}"
+    },
+    "closed": {
+      "later": "Die Einrichtung ist gemerkt. Du kannst jederzeit unter „Einrichten“ weitermachen.",
+      "dismissed": "Die Einrichtung ist ausgeblendet. Du findest den Assistenten weiter unter „Einrichten“.",
+      "done": "Die Einrichtung ist abgeschlossen. Ändern kannst du alles jederzeit unter „Einrichten“.",
+      "doneMissing": "Die Einrichtung ist als fertig gemerkt. Es fehlt noch: {{missing}}. Weitermachen kannst du jederzeit unter „Einrichten“.",
+      "part": {
+        "fiscal_year": "ein Geschäftsjahr",
+        "accounts": "Konten mit Anfangsbestand",
+        "categories": "Kategorien",
+        "settings": "die Einstellungen"
+      }
+    }
   }
 }

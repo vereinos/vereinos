@@ -42,6 +42,7 @@ func TestHandler(t *testing.T) {
 		{"settings route", "GET", "/settings", built(), 200, "text/html", "no-store", `<div id="root">`},
 		{"accounts route", "GET", "/accounts?year=2026", built(), 200, "text/html", "no-store", `<div id="root">`},
 		{"categories route", "GET", "/categories", built(), 200, "text/html", "no-store", `<div id="root">`},
+		{"setup wizard with a step", "GET", "/setup?step=3", built(), 200, "text/html", "no-store", `<div id="root">`},
 		{"account and year in the query", "GET", "/?account=a-1&year=2026", built(), 200, "text/html", "no-store", `<div id="root">`},
 		{"service worker", "GET", "/sw.js", built(), 200, "javascript", "no-cache", "self"},
 		{"index by name", "GET", "/index.html", built(), 200, "text/html", "no-store", `<div id="root">`},

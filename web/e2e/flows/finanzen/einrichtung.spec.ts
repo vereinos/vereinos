@@ -1,12 +1,15 @@
 import { day, startsWith } from '../../src/i18n.ts';
 import { expect, test } from '../../src/check.ts';
-import { expectHelp, menu, openMenuEntry, plain, signIn, slot, status, t } from './steps.ts';
+import { atStep, BANK, expectHelp, menu, nextStep, openMenuEntry, plain, signIn, slot, status, t } from './steps.ts';
 
 // The setup on its pages: the fiscal years and the settings on /settings,
 // an account of its own per project (code from the slot) with an opening
 // balance below zero, a category created and deactivated, and a cost
 // centre without a department. All projects share one module, so each
-// takes its own code and names.
+// takes its own code and names. Then the setup wizard (F2a-iii) from the
+// button on /settings through all five steps: everything is set up by
+// then (setupByWizard), so "Weiter" saves the settings again and "Fertig"
+// leads to the cash book with its message.
 /** The help page of the setup. */
 const SETUP_HELP = 'finanzen-einrichten';
 
@@ -20,7 +23,7 @@ test('Einrichtung', async ({ page, vos }, info) => {
   await expectHelp(page.locator('header'), '', t('help.link'), SETUP_HELP);
   await expect(page.getByText(t('settings.subtitle'), { exact: true })).toBeVisible();
 
-  // The fiscal years: the year of today is open (ensureSetup).
+  // The fiscal years: the year of today is open (setupByWizard).
   const years = page.getByRole('region', { name: t('settings.years.title') });
   await expect(years.getByText(String(year), { exact: true })).toBeVisible();
   await expectHelp(years, 'geschaeftsjahr', t('help.link'), SETUP_HELP);
@@ -124,4 +127,50 @@ test('Einrichtung', async ({ page, vos }, info) => {
   await expect(status(page, t('costCenters.created', { name: costCenter }))).toBeVisible();
   await expect(page.getByText(costCenter, { exact: true })).toBeVisible();
   await vos.check('Kategorien und Kostenstellen');
+
+  // The setup wizard, every step.
+  await openMenuEntry(page, 'nav.setup');
+  await page.getByRole('link', { name: t('settings.wizard'), exact: true }).click();
+  await atStep(page, 1, 'fiscal_year', false);
+  const intro = page.locator('[data-setup-intro]');
+  await expect(menu(page).getByRole('link', { name: t('nav.setup'), exact: true })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByText(t('setup.hint'), { exact: true })).toBeVisible();
+  await expectHelp(intro, 'geschaeftsjahr', t('help.link'), SETUP_HELP);
+  await expect(page.getByText(t('setup.fiscal_year.done', { year }), { exact: true })).toBeVisible();
+  await vos.check('Assistent, Geschäftsjahr');
+
+  await nextStep(page, 2, 'accounts');
+  await expectHelp(intro, 'konten', t('help.link'), SETUP_HELP);
+  // The account of this project is not booked: its opening balance can still change.
+  await expect(page.getByRole('button', { name: t('accounts.openingLabel', { code, year }), exact: true })).toBeVisible();
+  // K1 is booked by the other flows by now (or soon): either its note or its button.
+  await expect(
+    page.getByRole('button', { name: t('accounts.openingLabel', { code: BANK.code, year }), exact: true }).or(page.getByText(t('accounts.openingLocked'), { exact: true }).first()),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: t('accounts.create'), exact: true })).toBeVisible();
+  await vos.check('Assistent, Konten');
+
+  await nextStep(page, 3, 'categories');
+  await expectHelp(intro, 'kategorien', t('help.link'), SETUP_HELP);
+  await expect(page.getByRole('link', { name: t('setup.categories.toList'), exact: true })).toHaveAttribute('href', '/categories');
+  await page.getByText(t('setup.categories.costCenters'), { exact: true }).click();
+  await expect(page.getByText(costCenter, { exact: true })).toBeVisible();
+  await vos.check('Assistent, Kategorien mit Kostenstellen');
+
+  await nextStep(page, 4, 'settings');
+  await expectHelp(intro, 'einstellungen', t('help.link'), SETUP_HELP);
+  await expect(page.getByLabel(t('settings.form.role'), { exact: true })).toHaveAttribute('placeholder', 'vorstand');
+  await vos.check('Assistent, Einstellungen');
+
+  // "Weiter" saves the settings.
+  await nextStep(page, 5, 'summary');
+  await expectHelp(intro, 'assistent', t('help.link'), SETUP_HELP);
+  await expect(page.getByRole('button', { name: t('setup.summary.goLabel', { step: t('setup.settings.title') }), exact: true })).toBeVisible();
+  await vos.check('Assistent, Zusammenfassung');
+  await page.getByRole('button', { name: t('setup.finish'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('ledger.title') })).toBeVisible();
+  // Another project may have an account of its own without an opening balance just now.
+  const missingPrefix = t('setup.closed.doneMissing', { missing: '§' }).split('§')[0]!;
+  await expect(status(page, t('setup.closed.done')).or(page.getByRole('status').filter({ hasText: startsWith(missingPrefix) }))).toBeVisible();
+  await vos.check('Kassenbuch nach dem Assistenten');
 });

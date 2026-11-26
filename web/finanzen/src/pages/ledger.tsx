@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useSearchParams } from 'react-router';
+import type { TFunction } from 'i18next';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { Select } from '@vereinos/ui/components/select';
 import { cn } from '@vereinos/ui/lib/utils';
@@ -15,6 +16,7 @@ import { ReverseDialog } from '@/components/reverse-dialog';
 import { Empty, ErrorView, Loading } from '@/components/states';
 import { formatCents } from '@/lib/money';
 import { usePermissions } from '@/lib/rights';
+import type { SetupClosed } from '@/lib/setup';
 import type { Entry } from '@/types';
 
 /** The year to show: the one asked for if it is a fiscal year, else the year of today, else the newest. */
@@ -23,6 +25,12 @@ export function pickYear(years: readonly number[], asked: number | null, today: 
   const current = Number(today.slice(0, 4));
   if (years.includes(current)) return current;
   return years.length > 0 ? Math.max(...years) : null;
+}
+
+/** What the setup wizard left behind when it closed: the state and, after "Fertig", what is still missing. */
+export function closedMessage(t: TFunction, lang: string, closed: SetupClosed): string {
+  const missing = new Intl.ListFormat(lang, { type: 'conjunction' }).format(closed.missing.map((m) => t(`setup.closed.part.${m}`)));
+  return t(closed.setup === 'done' && closed.missing.length > 0 ? 'setup.closed.doneMissing' : `setup.closed.${closed.setup}`, { missing });
 }
 
 /**
@@ -50,7 +58,11 @@ export function LedgerPage() {
   const drafts = useDrafts(may.book);
   const locked = useRestoreLocked();
   const [reversing, setReversing] = useState<Entry | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const location = useLocation();
+  const [message, setMessage] = useState<string | null>(() => {
+    const closed = location.state as Partial<SetupClosed> | null;
+    return closed?.setup && closed.missing ? closedMessage(t, lang, closed as SetupClosed) : null;
+  });
   const catMap = useMemo(() => new Map((categories.data ?? []).map((c) => [c.id, c])), [categories.data]);
   const ccMap = useMemo(() => new Map((costCenters.data ?? []).map((c) => [c.id, c])), [costCenters.data]);
 
@@ -97,10 +109,11 @@ export function LedgerPage() {
       <>
         {header}
         <StatusBanners />
+        <Message text={message} />
         <Empty title={t('ledger.emptyTitle')} text={t('ledger.emptyText')}>
           {may.setup ? (
             <Button asChild>
-              <Link to="/settings">{t('ledger.setUp')}</Link>
+              <Link to="/setup">{t('ledger.setUp')}</Link>
             </Button>
           ) : (
             <p className="text-body-medium text-on-surface-variant">{t('ledger.setUpOther')}</p>

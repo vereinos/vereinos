@@ -2,6 +2,10 @@
 
 Under **Set up** in the menu of the [club treasury](/hilfe/finanzen) you prepare the treasury – only with the right **set up the treasury**. The order: a **fiscal year**, the **accounts** with their opening balance, the **categories** and, if you like, **cost centres**. Nothing is ever deleted; what is no longer needed you deactivate after a question.
 
+## Wizard {#assistent}
+
+The **setup wizard** takes you through everything in five steps: fiscal year, accounts with their opening balance, categories (cost centres are optional), settings and a summary of what is still missing. You reach it under **Set up** with “Setup wizard”, in the empty cash book with “Set up the treasury” and through the card in VereinOS. “Later” keeps your progress, “Not now” hides the card, “Finish” completes it – even if a step is still missing. If an account already has entries in the year, it says “booked, opening balance stays”.
+
 ## Fiscal year {#geschaeftsjahr}
 
 A fiscal year is a calendar year; entries go only into open years. For the first you choose the year from which the treasury is kept here (2000 to today), after that always the next one is added, at most up to next year. Since a year is never deleted, the treasury asks first.

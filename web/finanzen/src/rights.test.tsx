@@ -81,10 +81,10 @@ describe('rights', () => {
     }
   });
 
-  it('finanzen.einrichten: the menu entry and the three pages, nothing without it', async () => {
+  it('finanzen.einrichten: the menu entry, the three pages and the wizard, nothing without it', async () => {
     for (const rights of [[RIGHT_READ], [RIGHT_READ, RIGHT_BOOK, RIGHT_CLOSE]]) {
       const server = setUp(rights);
-      for (const path of ['/settings', '/accounts', '/categories']) {
+      for (const path of ['/settings', '/accounts', '/categories', '/setup', '/setup?step=4']) {
         const app = await renderApp({ path });
         await until(() => app.text().includes('Kein Zugriff'));
         expect(app.text(), path).toContain('Einrichten darf nur, wer das Recht „Kasse einrichten“ hat.');
@@ -93,6 +93,7 @@ describe('rights', () => {
       }
       expect(server.calls.filter((c) => c.method !== 'GET')).toEqual([]);
       expect(server.callsTo('GET', '/api/departments')).toEqual([]);
+      expect(server.callsTo('GET', '/api/setup')).toEqual([]);
     }
     const server = setUp([RIGHT_READ, RIGHT_SETUP]);
     server.restore = { ...server.restore, locked: false };
@@ -104,11 +105,32 @@ describe('rights', () => {
       ['/settings', 'Rolle für Benachrichtigungen'],
       ['/accounts', 'Konto anlegen'],
       ['/categories', 'Kostenstelle anlegen'],
+      ['/setup', 'Schritt 1 von 5'],
+      ['/setup?step=4', 'Rolle für Benachrichtigungen'],
     ] as const) {
       const page = await renderApp({ path });
       await until(() => page.text().includes(title));
       expect(page.text()).not.toContain('Kein Zugriff');
     }
     expect(server.calls.filter((c) => c.method !== 'GET')).toEqual([]);
+  });
+
+  // The ways into the wizard: the button on /settings and the link of the empty cash book, only with finanzen.einrichten.
+  it.each([
+    ['with finanzen.einrichten', [RIGHT_READ, RIGHT_SETUP], true],
+    ['with finanzen.lesen alone', [RIGHT_READ], false],
+    ['with buchen and abschliessen', [RIGHT_READ, RIGHT_BOOK, RIGHT_CLOSE], false],
+  ] as const)('the ways into the wizard %s', async (_, rights, may) => {
+    const server = new FakeServer();
+    server.rights = [...rights];
+    server.years = [];
+    const ledger = await renderApp();
+    await until(() => ledger.text().includes('Die Kasse ist noch nicht eingerichtet'));
+    const link = ledger.container.querySelector('a[href="/setup"]');
+    expect(link === null, 'ledger').toBe(!may);
+    const settings = await renderApp({ path: '/settings' });
+    await until(() => settings.text().includes(may ? 'Rolle für Benachrichtigungen' : 'Kein Zugriff'));
+    const button = [...settings.container.querySelectorAll('main a')].find((a) => a.textContent === 'Einrichtungs-Assistent');
+    expect(button?.getAttribute('href') ?? null, 'settings').toBe(may ? '/setup' : null);
   });
 });

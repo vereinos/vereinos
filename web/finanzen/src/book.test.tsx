@@ -60,7 +60,7 @@ describe('area chip', () => {
     await type(field(app.container, 'Betrag in Euro, Position 2'), '5,25');
     await type(field<HTMLSelectElement>(app.container, 'Kategorie, Position 2'), 'cat-misc');
     await type(chip(app.container, ', Position 2'), 'IDEELL');
-    await type(field<HTMLSelectElement>(app.container, 'Kostenstelle (frei), Position 2'), 'cc-fest');
+    await type(field<HTMLSelectElement>(app.container, 'Kostenstelle (optional), Position 2'), 'cc-fest');
     expect(plain(app.text())).toContain('Summe: 25,25 €');
     await book(app.container);
     await until(() => posts(server).length === 1);

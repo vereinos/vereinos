@@ -126,17 +126,24 @@ function Categories({ onOpen }: { onOpen: (c: Category | undefined, from: HTMLEl
   );
 }
 
-function CostCenters({ onOpen }: { onOpen: (c: CostCenter | undefined, from: HTMLElement) => void }) {
+/**
+ * The cost centres with "Kostenstelle anlegen"; onOpen opens the dialog.
+ * Inside the setup wizard (heading false) the part it is folded into
+ * names them.
+ */
+export function CostCenters({ onOpen, heading = true }: { onOpen: (c: CostCenter | undefined, from: HTMLElement) => void; heading?: boolean }) {
   const { t } = useTranslation();
   const costCenters = useCostCenters();
   const departments = useDepartments(true);
   const names = new Map((departments.data ?? []).map((d) => [d.id, d.name]));
   return (
-    <section aria-labelledby="cost-centers-title" className="flex flex-col gap-3">
+    <section aria-labelledby={heading ? 'cost-centers-title' : undefined} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="cost-centers-title" className="text-title-large">
-          {t('costCenters.title')}
-        </h2>
+        {heading && (
+          <h2 id="cost-centers-title" className="text-title-large">
+            {t('costCenters.title')}
+          </h2>
+        )}
         <div className="flex flex-wrap items-center gap-2">
           <HelpLink href="/hilfe/finanzen-einrichten#kostenstellen" />
           <Button onClick={(e) => onOpen(undefined, e.currentTarget)}>

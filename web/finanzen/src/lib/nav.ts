@@ -20,7 +20,7 @@ export interface NavItem {
 export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/', labelKey: 'nav.ledger', icon: 'list' },
   { to: '/book', labelKey: 'nav.book', icon: 'add', needs: 'book' },
-  { to: '/settings', labelKey: 'nav.setup', icon: 'settings', needs: 'setup', also: ['/accounts', '/categories'] },
+  { to: '/settings', labelKey: 'nav.setup', icon: 'settings', needs: 'setup', also: ['/accounts', '/categories', '/setup'] },
 ];
 
 /** The `to` of the entry a path belongs to; null for paths outside the menu. */

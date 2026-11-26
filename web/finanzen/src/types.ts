@@ -71,6 +71,8 @@ export interface Account {
   created_at: string;
   /** Opening balance on 1 January of the year asked for, null without. */
   opening_cents: number | null;
+  /** The account has entries in the year asked for: its opening balance stays (always false without a year). */
+  opening_locked: boolean;
 }
 
 export interface AccountList {
@@ -230,4 +232,15 @@ export interface Restore {
   acknowledged_at: string | null;
   locked: boolean;
   next_numbers: NextNumber[];
+}
+
+/** The states of the setup wizard (vos-setup.v1); open is what a new module has. */
+export const SETUP_STATES = ['open', 'later', 'dismissed', 'done'] as const;
+export type SetupState = (typeof SETUP_STATES)[number];
+
+/** GET /api/setup: the state of the wizard, each step done or not (read from the data) and the latest open fiscal year. */
+export interface SetupInfo {
+  state: SetupState;
+  steps: { fiscal_year: boolean; accounts: boolean; categories: boolean; settings: boolean };
+  year: number | null;
 }

@@ -1,11 +1,12 @@
 {
   "id": "finanzen",
-  "version": "2026.11.9",
+  "version": "2026.11.10",
   "name": { "de": "Vereinskasse", "en": "Club treasury" },
   "image": "codeberg.org/oerm/vereinos-finanzen",
   "ingress": { "port": 8080, "path": "/" },
   "permissions": ["core.departments.read", "core.roles.read", "core.notifications.send"],
   "provides": {
+    "setup": { "path": "/setup", "right": "finanzen.einrichten" },
     "rights": ["finanzen.lesen", "finanzen.buchen", "finanzen.bestaetigen", "finanzen.abschliessen", "finanzen.pruefen", "finanzen.einrichten"],
     "right_names": {
       "finanzen.lesen": { "de": "Kassenbuch, Konten und Auswertungen ansehen", "en": "View the cash book, accounts and reports" },

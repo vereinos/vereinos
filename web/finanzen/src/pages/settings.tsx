@@ -2,6 +2,7 @@ import { Check, ChevronRight } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
+import { Button } from '@vereinos/ui/components/button';
 import { useAccounts, useCategories, useCostCenters, useSettings } from '@/api/hooks';
 import { StatusBanners } from '@/components/banners';
 import { Message } from '@/components/message';
@@ -26,7 +27,16 @@ export function SettingsPage() {
   const count = (n: number | undefined) => (n === undefined ? '…' : String(n));
   return (
     <>
-      <PageHeader title={t('settings.title')} subtitle={t('settings.subtitle')} help="/hilfe/finanzen-einrichten" />
+      <PageHeader
+        title={t('settings.title')}
+        subtitle={t('settings.subtitle')}
+        help="/hilfe/finanzen-einrichten"
+        actions={
+          <Button asChild variant="outline">
+            <Link to="/setup">{t('settings.wizard')}</Link>
+          </Button>
+        }
+      />
       <StatusBanners />
       <Message text={message} />
       <YearCard onDone={setMessage} />

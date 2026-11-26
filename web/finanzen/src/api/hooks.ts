@@ -8,6 +8,7 @@ import { signedIn } from '@/lib/session';
 export const keys = {
   me: ['me'] as const,
   settings: ['settings'] as const,
+  setup: ['setup'] as const,
   restore: ['restore'] as const,
   years: ['years'] as const,
   accounts: ['accounts'] as const,
@@ -53,6 +54,11 @@ export function useMe() {
 
 export function useSettings() {
   return useQuery({ queryKey: keys.settings, queryFn: api.settings });
+}
+
+/** The state of the setup wizard; only the page /setup asks, with finanzen.einrichten. */
+export function useSetup() {
+  return useQuery({ queryKey: keys.setup, queryFn: api.setup });
 }
 
 export function useRestore() {

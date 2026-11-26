@@ -52,7 +52,7 @@ export function categoryErrors(d: Draft, isNew: boolean): Errors {
   if (!validName(d.nameDe)) e.nameDe = 'categories.form.nameInvalid';
   if (!validName(d.nameEn, 0)) e.nameEn = 'categories.form.nameEnInvalid';
   if (isNew && !d.direction) e.direction = 'categories.form.directionMissing';
-  if (!d.area) e.area = 'form.areaMissing';
+  if (!isArea(d.area)) e.area = 'form.areaMissing';
   if (d.chart.trim() !== '' && !CHART_ACCOUNT.test(d.chart.trim())) e.chart = 'categories.form.chartInvalid';
   return e;
 }
@@ -124,7 +124,11 @@ export function CategoryDialog({ category, onClose, onDone }: { category?: Categ
       return;
     }
     if (isNew) {
-      if (!isArea(draft.area)) return;
+      if (!isArea(draft.area)) {
+        setErrors({ area: 'form.areaMissing' });
+        focusFirstError(box.current);
+        return;
+      }
       const body = categoryInput({ ...draft, direction: draft.direction as Direction, area: draft.area });
       once((reset) => create.mutate(body, { onSuccess: () => onDone(t('categories.created', { name: body.name_de })), onError: reset }));
       return;
