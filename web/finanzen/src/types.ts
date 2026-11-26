@@ -205,6 +205,24 @@ export interface Entry {
   source: (typeof SOURCES)[number];
   late: boolean;
   lines: Line[];
+  /** Marks the entry of a carry correction of the closing of closed_year (F4a-iii); null for any other. */
+  carry_correction?: EntryCarry | null;
+}
+
+/** A carry correction as GET /api/entries shows it: the opening balance before (from) and after (to). */
+export interface EntryCarry {
+  closed_year: number;
+  reason: string;
+  from_cents: number;
+  to_cents: number;
+}
+
+/** A carry correction in a closing and the overview: amount_cents with sign (an income positive). */
+export interface CarryCorrection {
+  account_id: string;
+  entry_id: string;
+  doc_no: string;
+  amount_cents: number;
 }
 
 export interface EntryPage {
@@ -344,6 +362,7 @@ export interface Overview {
   transfers_cents: number;
   lights: Light[];
   notes: OverviewNote[];
+  carry_corrections?: CarryCorrection[] | null;
 }
 
 /** GET /api/accounts/{id}/count?day=: the balance of a cash box at the end of day as the cash book has it. */
@@ -441,6 +460,10 @@ export interface ClosingCarry {
   current_source: string | null;
   carried_cents: number;
   conflict: boolean;
+  /** Current minus carried; the amount of a carry correction (F4a-iii). */
+  difference_cents?: number;
+  /** The conflict can be resolved by a carry correction of the closing. */
+  correctable?: boolean;
 }
 
 /** The closing balance of an account in a closing, with the confirmed statement of a bank account. */
@@ -461,6 +484,8 @@ export interface YearClosing {
   count_count: number;
   balances: ClosingBalance[] | null;
   checklist_sha256: string;
+  /** Only in the answer of POST …/close. */
+  carry_corrections?: CarryCorrection[];
 }
 
 /** A request to reopen a closed year; mine marks the session's own, the person is never shown. */
@@ -500,6 +525,7 @@ export interface CloseInput {
   confirm: true;
   checklist_sha256: string;
   bank: { account_id: string; statement_cents: number }[];
+  corrections?: { account_id: string; area: Area; reason: string }[];
 }
 
 /** A list of the audit page: at most 1000 items, count all of them, truncated when items lacks some. */
@@ -517,6 +543,19 @@ export interface AuditClosing {
   entry_count: number;
   count_count: number;
   head_matches: boolean;
+  /** The entries of the carry corrections the closings of the year booked in year + 1. */
+  carry_doc_nos?: string[];
+}
+
+/** A carry correction on January 1st of the year with its reason; amount_cents with sign. */
+export interface AuditCarryCorrection {
+  doc_no: string;
+  account_id: string;
+  closed_year: number;
+  amount_cents: number;
+  from_cents: number;
+  to_cents: number;
+  reason: string;
 }
 
 /** Numbers of an account no entry has; after_restore: a restore explains them. */
@@ -656,6 +695,7 @@ export interface AuditPage {
   reopenings: AuditReopenings;
   changes: AuditList<AuditChange>;
   imports: AuditList<AuditImport>;
+  carry_corrections?: AuditCarryCorrection[];
   facts_sha256: string;
   draft: AuditDraft | null;
   audit: AuditNote | null;

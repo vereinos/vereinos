@@ -123,7 +123,9 @@
       "invalid_audit": "Eine Angabe passt nicht: Der Prüfungstag liegt zwischen dem Tag des Abschlusses und heute, die Feststellungen haben 1 bis 2000 Zeichen, der Name 1 bis 80 Zeichen, die Zahl der Prüfer ist 1 bis 3.",
       "year_open_audit": "Das Jahr ist inzwischen wieder offen. Prüfen geht erst nach dem nächsten Abschluss. Die Seite ist neu geladen.",
       "audited_audit": "Das Jahr ist inzwischen geprüft: Der Prüfvermerk ist eingetragen. Die Seite ist neu geladen.",
-      "restore_unconfirmed_audit": "Nach einer Wiederherstellung ist auch die Kassenprüfung gesperrt, bis die nächsten Belegnummern bestätigt sind. Das macht eine Person mit dem Recht „Abschließen“ im Kassenbuch."
+      "restore_unconfirmed_audit": "Nach einer Wiederherstellung ist auch die Kassenprüfung gesperrt, bis die nächsten Belegnummern bestätigt sind. Das macht eine Person mit dem Recht „Abschließen“ im Kassenbuch.",
+      "category_missing": "Für die Übertragskorrektur fehlt die Kategorie „Kassendifferenz“ (Schlüssel cash_difference). Lege sie unter Einrichten bei den Kategorien an.",
+      "carry_correction": "Eine Übertragskorrektur lässt sich nicht stornieren. Rückgängig geht nur über Wiederöffnen des Vorjahres und einen neuen Abschluss."
     }
   },
   "banner": {
@@ -186,7 +188,8 @@
       "late": "Nachbuchung",
       "reversed": "storniert",
       "reversal": "Storno",
-      "reversalOf": "Storno von {{number}}"
+      "reversalOf": "Storno von {{number}}",
+      "carry": "Übertragskorrektur"
     },
     "source": {
       "MANUAL": "von Hand",
@@ -195,7 +198,8 @@
     },
     "setUp": "Kasse einrichten",
     "setUpOther": "Einrichten darf nur, wer das Recht „Kasse einrichten“ hat. Frag den Vorstand oder die Kasse.",
-    "count": "Kasse zählen"
+    "count": "Kasse zählen",
+    "carryReason": "Übertragskorrektur beim Abschluss {{year}}, nicht stornierbar. Grund: {{reason}}"
   },
   "drafts": {
     "title": "Offene Entwürfe",
@@ -729,7 +733,12 @@
     "csvHint": "Die Zahlen der Übersicht als Tabelle, etwa für Excel oder LibreOffice Calc.",
     "closing": "Jahresabschluss",
     "closingLabel": "Jahresabschluss {{year}}",
-    "audit": "Kassenprüfung {{year}}"
+    "audit": "Kassenprüfung {{year}}",
+    "carry": {
+      "note": "Enthält eine Übertragskorrektur am 1.1.: Der Anfangsbestand war von Hand anders gesetzt als der gezählte Endbestand des Vorjahres.",
+      "item": "{{account}}: {{docNo}}, {{amount}}",
+      "help": "Was ist eine Übertragskorrektur?"
+    }
   },
   "count": {
     "title": "Kasse zählen",
@@ -893,8 +902,42 @@
       "carry_possible": {
         "title": "Die Anfangsbestände {{next}} lassen sich übernehmen",
         "fail": "Bei diesen Konten weicht der Anfangsbestand {{next}} vom Endbestand ab, und das Konto ist {{next}} schon gezählt oder die Barkasse würde dadurch ins Minus fallen.",
-        "hint": "Abschließen geht deshalb noch nicht. Bis dahin bleibt das Jahr {{year}} offen, und du kannst weiter buchen. Den Übertrag zu korrigieren wird erst mit einer späteren Version der Kasse möglich. Damit es nicht wieder passiert: Setze den Anfangsbestand eines neuen Jahres erst nach der Zählung am 31.12."
+        "hint": "Abschließen geht deshalb noch nicht. Bis dahin bleibt das Jahr {{year}} offen, und du kannst weiter buchen. Bei einem negativen Endbestand gibt es keine Übertragskorrektur: Kläre zuerst die Buchungen im Jahr {{year}}. Damit es nicht wieder passiert: Setze den Anfangsbestand eines neuen Jahres erst nach der Zählung am 31.12.",
+        "hintCorrectable": "Der Punkt bleibt rot. Abschließen geht trotzdem, wenn du unten für jede Barkasse eine Übertragskorrektur vormerkst; der Abschluss bucht sie dann mit. Damit es nicht wieder passiert: Setze den Anfangsbestand eines neuen Jahres erst nach der Zählung am 31.12."
       }
+    },
+    "carry": {
+      "title": "Übertragskorrektur",
+      "help": "Was ist eine Übertragskorrektur?",
+      "text": "Bei diesen Konten steht der Anfangsbestand {{next}} schon fest, weicht aber vom Endbestand {{year}} ab. Der Abschluss übernimmt trotzdem den Endbestand und bucht die Differenz am 1.1.{{next}} als Übertragskorrektur. Jeder Tagesbestand und jede Zählung in {{next}} bleibt dadurch, wie sie ist.",
+      "categoryMissing": "Für die Übertragskorrektur fehlt die Kategorie „Kassendifferenz“ (Schlüssel cash_difference). Lege sie unter Einrichten bei den Kategorien an, dann geht es weiter.",
+      "current": "Anfangsbestand {{next}} jetzt",
+      "carried": "Übertrag (Endbestand {{year}})",
+      "difference": "Differenz",
+      "notCorrectable": "Hier geht keine Übertragskorrektur, weil der Endbestand {{year}} negativ oder zu groß ist. Kläre zuerst die Buchungen im Jahr {{year}}.",
+      "directionIn": "Die Korrektur bucht {{amount}} als Einnahme am 1.1.{{next}}.",
+      "directionOut": "Die Korrektur bucht {{amount}} als Ausgabe am 1.1.{{next}}.",
+      "noted": "Vorgemerkt, Bereich: {{area}}",
+      "notedReason": "Grund: {{reason}}",
+      "open": "Noch nicht vorgemerkt.",
+      "note": "Übertragskorrektur vormerken…",
+      "change": "Vormerkung ändern…",
+      "remove": "Vormerkung entfernen",
+      "dialogTitle": "Übertragskorrektur für {{account}}",
+      "dialogText": "Gebucht wird erst mit dem Abschluss von {{year}}. Bis dahin kannst du die Vormerkung ändern oder entfernen.",
+      "account": "Konto",
+      "areaHint": "Wähle den Bereich, in dem die Kasse ihre Kassendifferenzen bucht. Vorgabe ist der Bereich der Kategorie „Kassendifferenz“.",
+      "reason": "Warum wich der Anfangsbestand ab? (ohne Namen)",
+      "reasonHint": "Der Grund steht im Kassenbuch und auf der Prüfseite und wird 10 Jahre aufbewahrt. Nenne den Fehler, keine Personen.",
+      "reasonMissing": "Bitte nenne einen Grund.",
+      "reasonLong": "Höchstens {{max}} Zeichen.",
+      "confirm": "Ich buche die Übertragskorrektur über {{amount}} am 1.1.{{next}}.",
+      "confirmMissing": "Bitte bestätige die Buchung.",
+      "later": "Die Korrektur lässt sich nicht stornieren. Rückgängig geht nur, wenn das Jahr wiedergeöffnet und neu abgeschlossen wird.",
+      "save": "Vormerken",
+      "countTitle": "Kasse bald zählen",
+      "countText": "Die Übertragskorrektur ist am 1.1.{{next}} gebucht. Die Tagesbestände haben sich dadurch nicht geändert. Zähle die Kasse trotzdem bald, damit Buch und Kasse sicher zusammenpassen.",
+      "countLink": "{{account}} zählen"
     },
     "lock": {
       "entries": "buchen",
@@ -947,7 +990,11 @@
       "reopen": "Wiederöffnen geht nur, wenn eine zweite Person zustimmt, und nicht mehr nach der Kassenprüfung.",
       "confirm": "Jahr {{year}} abschließen",
       "done": "Das Jahr {{year}} ist abgeschlossen. Die Endbestände sind als Anfangsbestände {{next}} übernommen.",
-      "bankOff": "Ein Betrag vom Kontoauszug weicht vom Buch ab. Die Kasse lehnt den Abschluss dann ab – kläre zuerst die Buchung."
+      "bankOff": "Ein Betrag vom Kontoauszug weicht vom Buch ab. Die Kasse lehnt den Abschluss dann ab – kläre zuerst die Buchung.",
+      "whyCarry": "Gesperrt: Für jede Barkasse mit Konflikt fehlt noch eine Übertragskorrektur.",
+      "doneCarry": "Das Jahr {{year}} ist abgeschlossen. Die Endbestände sind als Anfangsbestände {{next}} übernommen, die Übertragskorrekturen sind am 1.1.{{next}} gebucht.",
+      "carryIn": "Übertragskorrektur {{account}}: Einnahme von {{amount}} am 1.1.{{next}}.",
+      "carryOut": "Übertragskorrektur {{account}}: Ausgabe von {{amount}} am 1.1.{{next}}."
     },
     "proof": {
       "title": "Abschlussnachweis {{year}}",
@@ -1115,7 +1162,13 @@
       "imports": "Importe",
       "importsExplain": "Buchungen, die aus einer Datei übernommen statt einzeln eingegeben wurden, je Konto.",
       "importCount": "Importierte Buchungen",
-      "importSum": "Summe"
+      "importSum": "Summe",
+      "carry": "Übertragskorrekturen am 1.1.",
+      "carryExplain": "Der Anfangsbestand einer Barkasse war von Hand anders gesetzt als der gezählte Endbestand des Vorjahres. Der Abschluss des Vorjahres hat die Differenz am 1.1. gebucht; die Tagesbestände blieben gleich.",
+      "carryClosing": "Abschluss des Jahres",
+      "carryFrom": "Anfangsbestand vorher",
+      "carryTo": "Anfangsbestand nachher",
+      "carryDocNos": "Übertragskorrekturen {{next}}"
     },
     "action": {
       "ACCOUNT_CHANGED": "Konto geändert",

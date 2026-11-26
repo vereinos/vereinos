@@ -8,8 +8,9 @@ import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Select } from '@vereinos/ui/components/select';
 import { cn } from '@vereinos/ui/lib/utils';
-import { keys, useAccounts, useClosing, useYears } from '@/api/hooks';
+import { keys, useAccounts, useCategories, useClosing, useYears } from '@/api/hooks';
 import { StatusBanners } from '@/components/banners';
+import { CarryCorrections, carryCovered, type NotedCorrection } from '@/components/carry-correction';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Field } from '@/components/field';
 import { FormDialog } from '@/components/form-dialog';
@@ -19,7 +20,7 @@ import { ChangeError, Empty, ErrorView, Loading } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
 import type { ErrorNames } from '@/lib/errors';
 import { formatDay, formatTime } from '@/lib/format';
-import { formatSigned } from '@/lib/money';
+import { formatCents, formatSigned } from '@/lib/money';
 import { useOnline } from '@/lib/online';
 import { useReturnFocus } from '@/lib/return-focus';
 import { usePermissions } from '@/lib/rights';
@@ -31,7 +32,7 @@ export const HELP = '/hilfe/finanzen-abschluss';
 export const MAX_REASON = 140;
 
 /** Codes after which the checklist on the screen is no longer the server's: it loads again. */
-const RELOAD = ['checklist_changed', 'checklist_failed', 'year_closed', 'closing_changed', 'reopening_closed', 'expired', 'reopening_pending', 'audited', 'next_year_closed'];
+const RELOAD = ['checklist_changed', 'checklist_failed', 'category_missing', 'year_closed', 'closing_changed', 'reopening_closed', 'expired', 'reopening_pending', 'audited', 'next_year_closed'];
 
 /**
  * The year /closing shows: the asked one if it is a fiscal year, else the
@@ -82,6 +83,12 @@ export function ClosingPage() {
   const asked = /^\d{4}$/.test(params.get('year') ?? '') ? Number(params.get('year')) : null;
   const year = closingYear(list, asked, new Date().getFullYear());
   const [message, setMessage] = useState<string | null>(null);
+  // The cash boxes a closing just corrected: "Kasse bald zählen" stays with the message.
+  const [toCount, setToCount] = useState<string[]>([]);
+  const onMessage = (m: string | null, count: string[] = []) => {
+    setMessage(m);
+    setToCount(count);
+  };
 
   const header = <PageHeader title={year === null ? t('closing.title') : t('closing.titleYear', { year })} help={`${HELP}#abschluss`} />;
   if (years.isPending) {
@@ -129,7 +136,7 @@ export function ClosingPage() {
           className="max-w-40"
           value={String(year)}
           onChange={(e) => {
-            setMessage(null);
+            onMessage(null);
             setParams(new URLSearchParams({ year: e.target.value }), { replace: true });
           }}
         >
@@ -142,13 +149,37 @@ export function ClosingPage() {
       </div>
       <div className="print:hidden">
         <Message text={message} />
+        {toCount.length > 0 && <CountSoon accounts={toCount} year={year} />}
       </div>
-      <YearView key={year} year={year} onMessage={setMessage} />
+      <YearView key={year} year={year} onMessage={onMessage} />
     </>
   );
 }
 
-function YearView({ year, onMessage }: { year: number; onMessage: (m: string | null) => void }) {
+/** What a part of the page says after a step: the text and the cash boxes to count soon. */
+type OnMessage = (m: string | null, count?: string[]) => void;
+
+/** "Kasse bald zählen" after a closing with a carry correction (R4-z): a hint, no duty. */
+function CountSoon({ accounts, year }: { accounts: string[]; year: number }) {
+  const { t } = useTranslation();
+  const list = useAccounts(null);
+  const name = useAccountName(list.data?.accounts ?? []);
+  return (
+    <Alert role="status" className="mt-3">
+      <AlertDescription className="flex flex-col items-start gap-2">
+        <span className="text-title-small">{t('closing.carry.countTitle')}</span>
+        <span>{t('closing.carry.countText', { next: year + 1 })}</span>
+        {accounts.map((id) => (
+          <ToLink key={id} to={`/count?account=${encodeURIComponent(id)}`}>
+            {t('closing.carry.countLink', { account: name(id) })}
+          </ToLink>
+        ))}
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+function YearView({ year, onMessage }: { year: number; onMessage: OnMessage }) {
   const closing = useClosing(year);
   const accounts = useAccounts(null);
   if (closing.isPending || accounts.isPending) return <Loading />;
@@ -182,7 +213,7 @@ function useRefresh() {
     Promise.all([keys.closing, keys.years, keys.accounts, keys.overview, keys.entries, keys.drafts, keys.counts].map((k) => qc.invalidateQueries({ queryKey: k })));
 }
 
-function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Account[]; onMessage: (m: string | null) => void }) {
+function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Account[]; onMessage: OnMessage }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const may = usePermissions();
@@ -196,7 +227,16 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [noted, setNoted] = useState<Record<string, NotedCorrection>>({});
+  const categories = useCategories();
   const sending = useRef(false);
+  const carry = c.carry ?? [];
+  // A noted correction of an account no longer in a correctable conflict is not sent.
+  const corrections = carry.filter((k) => k.conflict && k.correctable && noted[k.account_id]).map((k) => ({ account_id: k.account_id, ...noted[k.account_id]! }));
+  const covered = carryCovered(carry, noted);
+  const conflicts = carry.filter((k) => k.conflict);
+  const allCorrectable = conflicts.length > 0 && conflicts.every((k) => k.correctable);
+  const carryOpen = allCorrectable && !covered;
 
   const parsed = bank.map((b) => {
     const text = amounts[b.account_id] ?? '';
@@ -204,11 +244,12 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
     const p = parseOpening(text, 'BANK');
     return 'error' in p ? { b, cents: null, error: p.error } : { b, cents: p.cents, error: null };
   });
-  const allOk = c.checks.every((it) => it.ok);
+  const allOk = c.checks.every((it) => it.ok || (it.key === 'carry_possible' && covered));
+  const onlyCarry = c.checks.every((it) => it.ok || it.key === 'carry_possible');
   const missing = parsed.some((p) => p.cents === null && p.error === null);
   const invalid = parsed.some((p) => p.error !== null);
   const bankOff = parsed.some((p) => p.cents !== null && p.cents !== p.b.closing_cents);
-  const why = !allOk ? 'closing.close.whyChecks' : missing ? 'closing.close.whyBank' : invalid ? 'closing.close.whyBankInvalid' : !online ? 'closing.close.whyOffline' : null;
+  const why = !allOk ? (onlyCarry && carryOpen ? 'closing.close.whyCarry' : 'closing.close.whyChecks') : missing ? 'closing.close.whyBank' : invalid ? 'closing.close.whyBankInvalid' : !online ? 'closing.close.whyOffline' : null;
   const locks = new Intl.ListFormat(lang, { type: 'conjunction' }).format((c.locks ?? CLOSING_LOCKS).map((l) => t(`closing.lock.${l}`, { defaultValue: l })));
   const names: ErrorNames = { check: (k) => t(`closing.check.${k}.title`, { defaultValue: k, year: c.year, next: c.year + 1 }), account: name };
 
@@ -232,9 +273,13 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
         confirm: true,
         checklist_sha256: c.checklist_sha256,
         bank: parsed.map((p) => ({ account_id: p.b.account_id, statement_cents: p.cents ?? 0 })),
+        ...(corrections.length > 0 ? { corrections } : {}),
       });
       // The page above keeps the message while this part gives way to the closed year.
-      onMessage(t('closing.close.done', { year: c.year, next: c.year + 1 }));
+      onMessage(
+        t(corrections.length > 0 ? 'closing.close.doneCarry' : 'closing.close.done', { year: c.year, next: c.year + 1 }),
+        corrections.map((k) => k.account_id),
+      );
       setAsking(false);
       await refresh();
     } catch (e) {
@@ -261,10 +306,26 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
         <p className="text-body-medium text-on-surface-variant">{t('closing.checks.text')}</p>
         <ul className="flex flex-col gap-3">
           {c.checks.map((it) => (
-            <CheckCard key={it.key} item={it} year={c.year} name={name} />
+            <CheckCard key={it.key} item={it} year={c.year} name={name} correctable={allCorrectable} />
           ))}
         </ul>
       </Section>
+
+      <CarryCorrections
+        year={c.year}
+        carry={carry}
+        categories={categories.data}
+        noted={noted}
+        mayClose={may.close}
+        name={name}
+        onNote={(account, n) => {
+          setError(null);
+          setNoted((all) => {
+            const { [account]: _, ...rest } = all;
+            return n ? { ...rest, [account]: n } : rest;
+          });
+        }}
+      />
 
       <Section id="closing-preview" title={t('closing.preview.title')}>
         <p className="text-body-medium">{t('closing.preview.locks', { year: c.year, locks })}</p>
@@ -392,6 +453,18 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
         <ul className="text-body-medium mb-6 flex list-disc flex-col gap-2 ps-5">
           <li>{t('closing.close.locks', { year: c.year, locks })}</li>
           <li>{t('closing.close.carry', { next: c.year + 1 })}</li>
+          {corrections.map((k) => {
+            const diff = carry.find((x) => x.account_id === k.account_id)?.difference_cents ?? 0;
+            return (
+              <li key={k.account_id}>
+                {t(diff > 0 ? 'closing.close.carryIn' : 'closing.close.carryOut', {
+                  account: name(k.account_id),
+                  amount: formatCents(Math.abs(diff), lang),
+                  next: c.year + 1,
+                })}
+              </li>
+            );
+          })}
           <li>{t('closing.close.correct', { year: c.year })}</li>
           <li>{t('closing.close.reopen')}</li>
         </ul>
@@ -401,7 +474,7 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
 }
 
 /** A point of the checklist: title, state as symbol and word, and when not met the accounts and what to do. */
-function CheckCard({ item, year, name }: { item: CheckItem; year: number; name: (id: string) => string }) {
+function CheckCard({ item, year, name, correctable }: { item: CheckItem; year: number; name: (id: string) => string; correctable: boolean }) {
   const { t, i18n } = useTranslation();
   const [seen] = useState(() => formatTime(new Date().toISOString(), i18n.language));
   const accounts = item.accounts ?? [];
@@ -464,7 +537,9 @@ function CheckCard({ item, year, name }: { item: CheckItem; year: number; name: 
               ))}
             </ul>
           )}
-          {item.key === 'carry_possible' && <p className="text-body-medium text-on-surface-variant">{t('closing.check.carry_possible.hint', values)}</p>}
+          {item.key === 'carry_possible' && (
+            <p className="text-body-medium text-on-surface-variant">{t(correctable ? 'closing.check.carry_possible.hintCorrectable' : 'closing.check.carry_possible.hint', values)}</p>
+          )}
           {(item.key === 'chain_complete' || item.key === 'counts_intact') && (
             <>
               <p className="text-body-medium">{t('closing.checks.support')}</p>
@@ -498,7 +573,7 @@ function Row({ label, value, strong, mono, amount }: { label: string; value: Rea
   );
 }
 
-function ClosedYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Account[]; onMessage: (m: string | null) => void }) {
+function ClosedYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Account[]; onMessage: OnMessage }) {
   const { t } = useTranslation();
   const closings = c.closings ?? [];
   return (
@@ -587,7 +662,7 @@ type Call = { (): Promise<unknown> };
 type Decision = { kind: 'withdraw' | 'confirm' | 'decline'; reopening: Reopening };
 
 /** The requests to reopen a closed year: asking, the open one with what one may do, why none can be made, the earlier ones. */
-function Reopen({ c, onMessage }: { c: YearChecklist; onMessage: (m: string | null) => void }) {
+function Reopen({ c, onMessage }: { c: YearChecklist; onMessage: OnMessage }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const may = usePermissions();

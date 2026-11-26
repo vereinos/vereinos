@@ -27,7 +27,7 @@ var required = map[string][]string{
 	"domain":                   {"dns", "warten", "zertifikat", "pausiert"},
 	"e-mail":                   {"verschluesselung", "anbieter", "test", "fehler"},
 	"finanzen":                 {"kassenbuch", "einrichten", "buchen", "bereich", "storno", "entwuerfe", "wiederherstellung"},
-	"finanzen-abschluss":       {"abschluss", "pruefliste", "bankbestand", "nachweis", "wiederoeffnen", "uebernommen"},
+	"finanzen-abschluss":       {"abschluss", "pruefliste", "bankbestand", "nachweis", "wiederoeffnen", "uebernommen", "uebertragskorrektur"},
 	"finanzen-auswertung":      {"uebersicht", "ampeln", "bericht", "bestand"},
 	"finanzen-einrichten":      {"geschaeftsjahr", "einstellungen", "konten", "anfangsbestand", "kategorien", "kostenstellen", "teilkassen"},
 	"finanzen-pruefung":        {"pruefseite", "befangen", "entwurf", "stichprobe", "unterschreiben", "bericht"},

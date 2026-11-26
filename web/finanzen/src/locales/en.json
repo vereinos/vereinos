@@ -123,7 +123,9 @@
       "invalid_audit": "A value does not fit: the audit day lies between the day of the closing and today, the findings have 1 to 2000 characters, the name 1 to 80 characters, the number of auditors is 1 to 3.",
       "year_open_audit": "The year has been reopened in the meantime. Auditing is only possible after the next closing. The page has been reloaded.",
       "audited_audit": "The year has been audited in the meantime: the audit note is recorded. The page has been reloaded.",
-      "restore_unconfirmed_audit": "After a restore the cash audit is locked too until the next receipt numbers are confirmed. A person with the right “Close” does that in the cash book."
+      "restore_unconfirmed_audit": "After a restore the cash audit is locked too until the next receipt numbers are confirmed. A person with the right “Close” does that in the cash book.",
+      "category_missing": "The carry correction needs the category “Cash difference” (key cash_difference). Create it under Set up, categories.",
+      "carry_correction": "A carry correction cannot be reversed. It can only be undone by reopening the year before and closing it again."
     }
   },
   "banner": {
@@ -186,7 +188,8 @@
       "late": "Late entry",
       "reversed": "reversed",
       "reversal": "Reversal",
-      "reversalOf": "Reversal of {{number}}"
+      "reversalOf": "Reversal of {{number}}",
+      "carry": "Carry correction"
     },
     "source": {
       "MANUAL": "by hand",
@@ -195,7 +198,8 @@
     },
     "setUp": "Set up the treasury",
     "setUpOther": "Only whoever has the right “set up the treasury” may set it up. Ask the board or the treasurer.",
-    "count": "Count the cash"
+    "count": "Count the cash",
+    "carryReason": "Carry correction of the closing {{year}}, cannot be reversed. Reason: {{reason}}"
   },
   "drafts": {
     "title": "Open drafts",
@@ -729,7 +733,12 @@
     "csvHint": "The figures of the overview as a table, for example for Excel or LibreOffice Calc.",
     "closing": "Year-end closing",
     "closingLabel": "Year-end closing {{year}}",
-    "audit": "Cash audit {{year}}"
+    "audit": "Cash audit {{year}}",
+    "carry": {
+      "note": "Contains a carry correction on 1 January: the opening balance had been set by hand to another value than the counted closing balance of the year before.",
+      "item": "{{account}}: {{docNo}}, {{amount}}",
+      "help": "What is a carry correction?"
+    }
   },
   "count": {
     "title": "Count the cash",
@@ -893,8 +902,42 @@
       "carry_possible": {
         "title": "The opening balances {{next}} can be carried over",
         "fail": "For these accounts the opening balance {{next}} differs from the closing balance, and the account was counted in {{next}} already or the cash box would go below zero.",
-        "hint": "So closing is not possible yet. Until then the year {{year}} stays open, and you can keep booking. Correcting the carry-over will only be possible with a later version of the treasury. To keep it from happening again: set the opening balance of a new year only after the count on 31 December."
+        "hint": "So closing is not possible yet. Until then the year {{year}} stays open, and you can keep booking. A negative closing balance has no carry correction: first sort out the entries of {{year}}. To keep it from happening again: set the opening balance of a new year only after the count on 31 December.",
+        "hintCorrectable": "This point stays red. You can close all the same if you note a carry correction for each cash box below; the closing then books it. To keep it from happening again: set the opening balance of a new year only after the count on 31 December."
       }
+    },
+    "carry": {
+      "title": "Carry correction",
+      "help": "What is a carry correction?",
+      "text": "For these accounts the opening balance {{next}} is fixed already but differs from the closing balance {{year}}. The closing carries the closing balance all the same and books the difference on 1 January {{next}} as a carry correction. Every daily balance and every count in {{next}} stays as it is.",
+      "categoryMissing": "The carry correction needs the category “Cash difference” (key cash_difference). Create it under Set up, categories, then go on.",
+      "current": "Opening balance {{next}} now",
+      "carried": "Carry (closing balance {{year}})",
+      "difference": "Difference",
+      "notCorrectable": "No carry correction is possible here because the closing balance {{year}} is negative or too large. First sort out the entries of {{year}}.",
+      "directionIn": "The correction books {{amount}} as income on 1 January {{next}}.",
+      "directionOut": "The correction books {{amount}} as an expense on 1 January {{next}}.",
+      "noted": "Noted, area: {{area}}",
+      "notedReason": "Reason: {{reason}}",
+      "open": "Not noted yet.",
+      "note": "Note a carry correction…",
+      "change": "Change the note…",
+      "remove": "Remove the note",
+      "dialogTitle": "Carry correction for {{account}}",
+      "dialogText": "It is booked only with the closing of {{year}}. Until then you can change or remove the note.",
+      "account": "Account",
+      "areaHint": "Choose the area in which the cash box books its cash differences. The default is the area of the category “Cash difference”.",
+      "reason": "Why did the opening balance differ? (no names)",
+      "reasonHint": "The reason shows in the cash book and on the audit page and is kept for 10 years. Name the mistake, not persons.",
+      "reasonMissing": "Please give a reason.",
+      "reasonLong": "At most {{max}} characters.",
+      "confirm": "I book the carry correction of {{amount}} on 1 January {{next}}.",
+      "confirmMissing": "Please confirm the entry.",
+      "later": "The correction cannot be reversed. It can only be undone by reopening the year and closing it again.",
+      "save": "Note",
+      "countTitle": "Count the cash box soon",
+      "countText": "The carry correction is booked on 1 January {{next}}. The daily balances have not changed. Count the cash box soon all the same, so that book and cash surely match.",
+      "countLink": "Count {{account}}"
     },
     "lock": {
       "entries": "booking",
@@ -947,7 +990,11 @@
       "reopen": "Reopening needs the consent of a second person and is no longer possible after the audit.",
       "confirm": "Close year {{year}}",
       "done": "The year {{year}} is closed. The closing balances have been carried over as opening balances {{next}}.",
-      "bankOff": "An amount from the bank statement differs from the books. The treasury will then refuse the closing – clear up the entry first."
+      "bankOff": "An amount from the bank statement differs from the books. The treasury will then refuse the closing – clear up the entry first.",
+      "whyCarry": "Locked: a carry correction is still missing for a cash box in conflict.",
+      "doneCarry": "The year {{year}} is closed. The closing balances have been carried over as opening balances {{next}}, and the carry corrections are booked on 1 January {{next}}.",
+      "carryIn": "Carry correction {{account}}: income of {{amount}} on 1 January {{next}}.",
+      "carryOut": "Carry correction {{account}}: expense of {{amount}} on 1 January {{next}}."
     },
     "proof": {
       "title": "Closing record {{year}}",
@@ -1115,7 +1162,13 @@
       "imports": "Imports",
       "importsExplain": "Entries taken over from a file instead of typed in one by one, per account.",
       "importCount": "Imported entries",
-      "importSum": "Sum"
+      "importSum": "Sum",
+      "carry": "Carry corrections on 1 January",
+      "carryExplain": "The opening balance of a cash box had been set by hand to another value than the counted closing balance of the year before. The closing of that year booked the difference on 1 January; the daily balances stayed the same.",
+      "carryClosing": "Closing of the year",
+      "carryFrom": "Opening balance before",
+      "carryTo": "Opening balance after",
+      "carryDocNos": "Carry corrections {{next}}"
     },
     "action": {
       "ACCOUNT_CHANGED": "Account changed",

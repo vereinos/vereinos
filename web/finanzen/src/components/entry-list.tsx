@@ -9,16 +9,16 @@ import { categoryName } from '@/lib/names';
 import { useWide } from '@/lib/wide';
 import type { Category, CostCenter, Entry } from '@/types';
 
-/** Whether an entry can be reversed: neither a reversal nor reversed already. */
+/** Whether an entry can be reversed: neither a reversal nor reversed already nor a carry correction (409 carry_correction). */
 export function reversible(e: Entry): boolean {
-  return e.reverses_id === null && e.reversed_by_id === null;
+  return e.reverses_id === null && e.reversed_by_id === null && !e.carry_correction;
 }
 
 /**
  * The cash book of an account: cards below 840 px, a table from there.
  * Each entry with its number, day, kind, amount, text, lines (area,
- * category, cost centre), the marks late, reversed or reversal of, and
- * its source; with balances (one per entry) the balance after it,
+ * category, cost centre), the marks late, reversed, reversal of or
+ * carry correction (with its reason), and its source; with balances (one per entry) the balance after it,
  * described by the note balanceNoteId names and with balanceHelp (a
  * small help link) at its heading and at each card. With onReverse every
  * reversible entry has "Stornieren" (off while lockId names the note that
@@ -58,6 +58,7 @@ export function EntryList({
         )}
         {e.reversed_by_id && <Badge variant="destructive">{t('ledger.mark.reversed')}</Badge>}
         {e.late && <Badge variant="tertiary">{t('ledger.mark.late')}</Badge>}
+        {e.carry_correction && <Badge variant="tertiary">{t('ledger.mark.carry')}</Badge>}
         <Badge variant="secondary">{t(`ledger.source.${e.source}`)}</Badge>
       </div>
     );
@@ -74,6 +75,12 @@ export function EntryList({
           return <li key={l.line_no}>{parts.join(' · ')}</li>;
         })}
       </ul>
+    );
+  const carry = (e: Entry) =>
+    e.carry_correction && (
+      <p className="text-body-small text-on-surface-variant break-words">
+        {t('ledger.carryReason', { year: e.carry_correction.closed_year, reason: e.carry_correction.reason })}
+      </p>
     );
   const reverse = (e: Entry) =>
     onReverse && reversible(e) ? (
@@ -124,6 +131,7 @@ export function EntryList({
                   <div className="flex flex-col gap-1">
                     <span className="break-words">{e.text}</span>
                     {lines(e)}
+                    {carry(e)}
                   </div>
                 </td>
                 <td className="p-2">{marks(e)}</td>
@@ -149,6 +157,7 @@ export function EntryList({
           </div>
           <p className="text-body-large break-words">{e.text}</p>
           {lines(e)}
+          {carry(e)}
           {balances && (
             <div className="text-body-medium flex flex-wrap items-center justify-between gap-x-3">
               <span className="text-on-surface-variant inline-flex items-center">
