@@ -62,7 +62,9 @@
   },
   "notice": {
     "sponsoring": "Sponsoring oder Leistung gegen Entgelt – dafür gibt es keine Zuwendungsbestätigung. Bitte an die Buchhaltung geben.",
-    "member_obligation": "Keine freiwillige Zuwendung – dafür gibt es keine Zuwendungsbestätigung."
+    "member_obligation": "Keine freiwillige Zuwendung – dafür gibt es keine Zuwendungsbestätigung.",
+    "in_kind_business_assets": "Die Sache stammt aus einem Betriebsvermögen – dafür gibt es hier noch keine Bestätigung. Bitte Steuerberatung fragen; der Entnahmewert wird später unterstützt.",
+    "in_kind_valuation_missing": "Ohne Unterlagen zum Wert (Rechnung, Vergleichspreis, Gutachten) gibt es keine Bestätigung."
   },
   "method": {
     "TRANSFER": "Überweisung",
@@ -109,7 +111,7 @@
       "day": "Tag",
       "donor": "Spender",
       "amount": "Betrag",
-      "method": "Zahlart",
+      "method": "Zahlart oder Sache",
       "earmark": "Zweck",
       "state": "Stand",
       "source": "Quelle",
@@ -122,7 +124,9 @@
       "cancellation": "Storno: {{reason}}",
       "notice": {
         "sponsoring": "Sponsoring – keine Bestätigung",
-        "member_obligation": "Pflichtzahlung – keine Bestätigung"
+        "member_obligation": "Pflichtzahlung – keine Bestätigung",
+        "in_kind_business_assets": "Betriebsvermögen – keine Bestätigung",
+        "in_kind_valuation_missing": "Ohne Wertunterlagen – keine Bestätigung"
       },
       "receipted": "Bestätigt Nr. {{number}}",
       "proven": "vereinfachter Nachweis"
@@ -146,7 +150,8 @@
     "proveLabel": "Vereinfachter Nachweis für die Zuwendung vom {{date}} über {{amount}}",
     "reprintProof": "Zweitschrift",
     "reprintProofLabel": "Zweitschrift des Nachweises für die Zuwendung vom {{date}} über {{amount}}",
-    "toSetup": "Zur Einrichtung"
+    "toSetup": "Zur Einrichtung",
+    "inKind": "Sache: {{description}}"
   },
   "donation": {
     "title": "Zuwendung erfassen",
@@ -167,8 +172,18 @@
       "earmark": "Zweck (frei)",
       "earmarkHint": "Höchstens 100 Zeichen, z. B. „Jugendarbeit“.",
       "earmarkInvalid": "Höchstens 100 Zeichen, ohne Steuerzeichen.",
-      "unanswered": "Bitte mit Ja oder Nein beantworten."
-    }
+      "unanswered": "Bitte mit Ja oder Nein beantworten.",
+      "kind": "Art der Zuwendung",
+      "kindMissing": "Bitte Geld oder Sache wählen.",
+      "value": "Wert in Euro",
+      "valueHint": "Was die Sache heute wert ist, mit Komma (z. B. 80,00).",
+      "valueInvalid": "Bitte einen Wert ab 0,01 € angeben, höchstens zwei Nachkommastellen."
+    },
+    "kind": {
+      "MONEY": "Geld",
+      "IN_KIND": "Sache"
+    },
+    "finalInKind": "Die Angaben lassen sich später nicht ändern. Eine Korrektur geht über Storno und neue Erfassung."
   },
   "donors": {
     "title": "Spender",
@@ -479,7 +494,9 @@
       "method_not_allowed": "Den vereinfachten Nachweis gibt es nur bei Überweisung, Lastschrift oder Bareinzahlung bei der Bank.",
       "too_many_donations": "Die Bestätigung wird zu lang (mehrere hundert Zuwendungen) – bitte auf mehrere Bestätigungen aufteilen.",
       "over_limit": "Den vereinfachten Nachweis gibt es nur bis 300 € je Zuwendung.",
-      "copy_mismatch": "Das Doppel passt nicht zu seinem Prüfwert – bitte die Administration fragen."
+      "copy_mismatch": "Das Doppel passt nicht zu seinem Prüfwert – bitte die Administration fragen.",
+      "value_above_cost": "Weniger als ein Jahr im Besitz: Der Wert darf höchstens der Kaufpreis sein.",
+      "not_money": "Ein vereinfachter Nachweis geht nur für Geld, das über eine Bank gezahlt wurde."
     },
     "popupBlocked": "Der Browser hat das neue Fenster blockiert. Bitte Pop-ups für diese Seite erlauben und noch einmal versuchen – es wurde nichts ausgestellt oder gedruckt."
   },
@@ -546,7 +563,10 @@
     "boxMissing": "Bitte abhaken.",
     "externalAddress": "Bei externen Spendern kommt die Anschrift aus den Spenderdaten: Bitte beim Spender unter „Ändern“ eintragen.",
     "done": "Bestätigung Nr. {{number}} ausgestellt.",
-    "liabilityPlain": "Bitte Name, Anschrift, Betrag und Datum genau prüfen: Für eine falsche Bestätigung haftet der Verein, im Zweifel auch, wer sie ausstellt, persönlich. Rechtlich heißt das:"
+    "liabilityPlain": "Bitte Name, Anschrift, Betrag und Datum genau prüfen: Für eine falsche Bestätigung haftet der Verein, im Zweifel auch, wer sie ausstellt, persönlich. Rechtlich heißt das:",
+    "titleInKind": "Bestätigung über Sachzuwendung",
+    "titleReplaceInKind": "Ersatz für Nr. {{number}}: Bestätigung über Sachzuwendung",
+    "singleInKind": "Sache vom {{date}} im Wert von {{amount}}: {{description}}"
   },
   "print": {
     "title_one": "Bestätigung drucken",
@@ -761,5 +781,43 @@
         "exemption": "ein gültiger Bescheid"
       }
     }
+  },
+  "inKind": {
+    "business": "Stammt die Sache aus einem Betriebsvermögen?",
+    "businessHint": "Etwa aus der Firma, dem Laden oder dem Hof des Spenders.",
+    "businessNotice": "Das Modul erfasst diese Sache, stellt dafür aber keine Bestätigung aus. Bitte frag die Steuerberatung; den Entnahmewert unterstützt das Modul später.",
+    "notService": "Es ist eine Sache – keine Zeit und keine Nutzung",
+    "notServiceHint": "Zeit und Nutzungen (Arbeitsstunden, überlassene Räume, Fahrzeuge) sind keine Spende; Aufwandsspenden kommen später.",
+    "notServiceMissing": "Bitte bestätigen, dass es eine Sache ist.",
+    "description": "Bezeichnung der Sache",
+    "descriptionHint": "Was genau, z. B. „Rasenmäher mit Benzinmotor“. Höchstens 300 Zeichen.",
+    "descriptionInvalid": "Bitte die Sache bezeichnen, höchstens 300 Zeichen, ohne Steuerzeichen.",
+    "age": "Alter",
+    "ageHint": "Z. B. „2 Jahre“ oder „neu“.",
+    "ageInvalid": "Bitte das Alter angeben, höchstens 50 Zeichen.",
+    "condition": "Zustand",
+    "conditionHint": "Z. B. „gebraucht, voll funktionsfähig“.",
+    "conditionInvalid": "Bitte den Zustand angeben, höchstens 100 Zeichen.",
+    "underYear": "Weniger als ein Jahr im Besitz?",
+    "underYearHint": "Gezählt ab dem Tag, an dem der Spender die Sache gekauft oder bekommen hat.",
+    "underYearNotice": "Dann darf der Wert nicht über dem Kaufpreis liegen. Bitte trag den Kaufpreis ein.",
+    "price": "Kaufpreis in Euro",
+    "priceInvalid": "Bitte den Kaufpreis ab 0,01 € angeben, höchstens zwei Nachkommastellen.",
+    "basis": "Wertgrundlage",
+    "basisMissing": "Bitte die Wertgrundlage wählen.",
+    "note": "Notiz zur Wertermittlung",
+    "noteHint": "Wie der Wert ermittelt wurde, höchstens 200 Zeichen. Pflicht bei „Sonstiges“; steht nicht auf der Bestätigung.",
+    "noteInvalid": "Bei „Sonstiges“ bitte beschreiben, wie der Wert ermittelt wurde; höchstens 200 Zeichen, ohne Steuerzeichen.",
+    "documents": "Liegen Unterlagen zur Wertermittlung vor?",
+    "documentsHint": "Rechnung, Ausdruck der Vergleichspreise oder Gutachten; sie gehören zu den Unterlagen des Vereins.",
+    "documentsNotice": "Ohne Unterlagen keine Bestätigung: Das Modul erfasst die Sache, stellt dafür aber keine Bestätigung aus.",
+    "locked": "Angaben gesperrt",
+    "help": "Hilfe zur Sachspende"
+  },
+  "valuationBasis": {
+    "INVOICE": "Rechnung",
+    "COMPARISON": "Vergleichspreise",
+    "APPRAISAL": "Gutachten",
+    "OTHER": "Sonstiges"
   }
 }

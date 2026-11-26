@@ -62,7 +62,9 @@
   },
   "notice": {
     "sponsoring": "Sponsoring or a service for payment – there is no donation receipt for it. Please pass it on to the accounts.",
-    "member_obligation": "No voluntary donation – there is no donation receipt for it."
+    "member_obligation": "No voluntary donation – there is no donation receipt for it.",
+    "in_kind_business_assets": "The item comes from business assets – there is no receipt for it here yet. Please ask a tax adviser; the withdrawal value will be supported later.",
+    "in_kind_valuation_missing": "Without documents of the value (invoice, comparable price, appraisal) there is no receipt."
   },
   "method": {
     "TRANSFER": "Transfer",
@@ -109,7 +111,7 @@
       "day": "Day",
       "donor": "Donor",
       "amount": "Amount",
-      "method": "Method",
+      "method": "Method or item",
       "earmark": "Purpose",
       "state": "State",
       "source": "Source",
@@ -122,7 +124,9 @@
       "cancellation": "Cancellation: {{reason}}",
       "notice": {
         "sponsoring": "Sponsoring – no receipt",
-        "member_obligation": "Obligatory payment – no receipt"
+        "member_obligation": "Obligatory payment – no receipt",
+        "in_kind_business_assets": "Business assets – no receipt",
+        "in_kind_valuation_missing": "No documents of the value – no receipt"
       },
       "receipted": "Receipted no. {{number}}",
       "proven": "simplified proof"
@@ -146,7 +150,8 @@
     "proveLabel": "Simplified proof for the donation of {{date}} for {{amount}}",
     "reprintProof": "Duplicate",
     "reprintProofLabel": "Duplicate of the proof for the donation of {{date}} for {{amount}}",
-    "toSetup": "To the setup"
+    "toSetup": "To the setup",
+    "inKind": "Item: {{description}}"
   },
   "donation": {
     "title": "Enter donation",
@@ -167,8 +172,18 @@
       "earmark": "Purpose (free text)",
       "earmarkHint": "At most 100 characters, e.g. “Youth work”.",
       "earmarkInvalid": "At most 100 characters, no control characters.",
-      "unanswered": "Please answer yes or no."
-    }
+      "unanswered": "Please answer yes or no.",
+      "kind": "Kind of donation",
+      "kindMissing": "Please choose money or item.",
+      "value": "Value in euros",
+      "valueHint": "What the item is worth today, with a decimal point (e.g. 80.00).",
+      "valueInvalid": "Please enter a value from 0.01 €, at most two decimal places."
+    },
+    "kind": {
+      "MONEY": "Money",
+      "IN_KIND": "Item"
+    },
+    "finalInKind": "The details cannot be changed later. A correction is a cancellation and a new entry."
   },
   "donors": {
     "title": "Donors",
@@ -479,7 +494,9 @@
       "method_not_allowed": "The simplified proof is only for transfers, direct debits and cash paid in at a bank.",
       "too_many_donations": "The receipt would be too long (several hundred donations) – please split it into several receipts.",
       "over_limit": "The simplified proof is only for up to 300 € per donation.",
-      "copy_mismatch": "The copy does not match its check value – please ask the administrators."
+      "copy_mismatch": "The copy does not match its check value – please ask the administrators.",
+      "value_above_cost": "Held for less than a year: the value may be at most the purchase price.",
+      "not_money": "A simplified proof is only for money paid through a bank."
     },
     "popupBlocked": "The browser blocked the new window. Please allow pop-ups for this page and try again – nothing was issued or printed."
   },
@@ -546,7 +563,10 @@
     "boxMissing": "Please tick.",
     "externalAddress": "For external donors the address comes from the donor's data: please enter it at the donor under “Change”.",
     "done": "Receipt no. {{number}} issued.",
-    "liabilityPlain": "Please check name, address, amount and date carefully: the club is liable for a wrong receipt and, if in doubt, so is the person who issues it. In legal terms:"
+    "liabilityPlain": "Please check name, address, amount and date carefully: the club is liable for a wrong receipt and, if in doubt, so is the person who issues it. In legal terms:",
+    "titleInKind": "Receipt for a gift in kind",
+    "titleReplaceInKind": "Replacement for no. {{number}}: receipt for a gift in kind",
+    "singleInKind": "Item of {{date}} worth {{amount}}: {{description}}"
   },
   "print": {
     "title_one": "Print receipt",
@@ -761,5 +781,43 @@
         "exemption": "a valid notice"
       }
     }
+  },
+  "inKind": {
+    "business": "Does the item come from business assets?",
+    "businessHint": "For instance from the donor's company, shop or farm.",
+    "businessNotice": "The module records this item but issues no receipt for it. Please ask a tax adviser; the module will support the withdrawal value later.",
+    "notService": "It is an item – no time and no use",
+    "notServiceHint": "Time and use (working hours, rooms or vehicles lent) are no donation; donations of expenses will come later.",
+    "notServiceMissing": "Please confirm that it is an item.",
+    "description": "Description of the item",
+    "descriptionHint": "What exactly, e.g. “petrol lawn mower”. At most 300 characters.",
+    "descriptionInvalid": "Please describe the item, at most 300 characters, no control characters.",
+    "age": "Age",
+    "ageHint": "E.g. “2 years” or “new”.",
+    "ageInvalid": "Please enter the age, at most 50 characters.",
+    "condition": "Condition",
+    "conditionHint": "E.g. “used, fully working”.",
+    "conditionInvalid": "Please enter the condition, at most 100 characters.",
+    "underYear": "Held for less than a year?",
+    "underYearHint": "Counted from the day the donor bought or received the item.",
+    "underYearNotice": "Then the value may not be above the purchase price. Please enter the purchase price.",
+    "price": "Purchase price in euros",
+    "priceInvalid": "Please enter the purchase price from 0.01 €, at most two decimal places.",
+    "basis": "Basis of the value",
+    "basisMissing": "Please choose the basis of the value.",
+    "note": "Note on the valuation",
+    "noteHint": "How the value was found, at most 200 characters. Required for “Other”; not printed on the receipt.",
+    "noteInvalid": "For “Other” please describe how the value was found; at most 200 characters, no control characters.",
+    "documents": "Are there documents of the valuation?",
+    "documentsHint": "Invoice, printout of comparable prices or appraisal; they belong to the club's records.",
+    "documentsNotice": "No documents, no receipt: the module records the item but issues no receipt for it.",
+    "locked": "details locked",
+    "help": "Help on gifts in kind"
+  },
+  "valuationBasis": {
+    "INVOICE": "Invoice",
+    "COMPARISON": "Comparable prices",
+    "APPRAISAL": "Appraisal",
+    "OTHER": "Other"
   }
 }

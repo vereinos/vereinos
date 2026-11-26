@@ -7,6 +7,7 @@ import { ERROR_CODES, errorKey, RECEIPT_HINTS, RECEIPT_TABLE_CODES } from './lib
 import {
   ADDRESS_SOURCES,
   CANCEL_REASONS,
+  DONATION_KINDS,
   EXEMPTION_KINDS,
   EXEMPTION_STATES,
   IMPORT_COLUMNS,
@@ -15,6 +16,7 @@ import {
   NOTICES,
   RECEIPT_KINDS,
   RECEIPT_STATES,
+  VALUATION_BASES,
 } from './types';
 
 function keys(obj: object, prefix = ''): string[] {
@@ -38,6 +40,8 @@ describe('locales', () => {
         ...CANCEL_REASONS.map((r) => `cancelReason.${r}`),
         ...EXEMPTION_KINDS.map((k) => `exemptionKind.${k}`),
         ...NOTICES.flatMap((n) => [`notice.${n}`, `donations.state.notice.${n}`]),
+        ...DONATION_KINDS.map((k) => `donation.kind.${k}`),
+        ...VALUATION_BASES.map((b) => `valuationBasis.${b}`),
         ...IMPORT_COLUMNS.map((c) => `import.field.${c.key}`),
         ...KEY_STATES.filter((s) => s !== 'ok').map((s) => `banner.key.${s}`),
         ...EXEMPTION_STATES.filter((s) => s !== 'ok').map((s) => `banner.exemption.${s}`),
@@ -179,7 +183,7 @@ function readmeTable(heading: string): Map<string, [string, string]> {
   const start = readme.indexOf(heading);
   const rows = new Map<string, [string, string]>();
   for (const line of readme.slice(start).split('\n').slice(1)) {
-    const m = /^\| `([a-z_]+)` \| (.+) \/ (.+) \|$/.exec(line);
+    const m = /^\| `([a-z_]+)`(?: \(`notice`\))? \| (.+) \/ (.+) \|$/.exec(line);
     if (m) rows.set(m[1]!, [m[2]!.replaceAll('`', ''), m[3]!.replaceAll('`', '')]);
     else if (rows.size > 0 && !line.startsWith('|')) break;
   }
@@ -217,6 +221,13 @@ describe('texts of the receipts (README)', () => {
       ]) {
         expect(i18n.exists(key), `${lng} ${key}`).toBe(true);
       }
+    }
+    const inKind = readmeTable('**Codes der Sachspende**');
+    expect([...inKind.keys()].sort()).toEqual(['in_kind_business_assets', 'in_kind_valuation_missing', 'not_money', 'value_above_cost']);
+    for (const [code, [deText, enText]] of inKind) {
+      const key = code.startsWith('in_kind_') ? `notice.${code}` : errorKey(new ApiError(400, code));
+      expect(createI18n('de').t(key), code).toBe(deText);
+      expect(createI18n('en').t(key), code).toBe(enText);
     }
     const r14 = /- Haftungshinweis R14[^„]*„([^“]+)“ \/ „([^“]+)“/.exec(readme)!;
     expect(createI18n('de').t('issue.liability')).toBe(r14[1]);

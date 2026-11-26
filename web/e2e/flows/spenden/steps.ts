@@ -198,6 +198,9 @@ export async function confirmRestore(page: Page, vos: Vos): Promise<void> {
   const year = Number(day().slice(0, 4));
   await restoreTurn(async () => {
     await ensureReceiptSetup(page);
+    // Another project may have confirmed the numbers since this page read the settings.
+    await page.reload();
+    await expect(menu(page).getByRole('link', { name: t('nav.donations'), exact: true })).toBeVisible();
     await openMenuEntry(page, 'nav.receipts');
     await expect(page.getByRole('heading', { level: 1, name: t('receipts.title') })).toBeVisible();
     await expectHelp(page.locator('header'), 'ausstellen', t('help.link'), 'spenden-bestaetigungen');

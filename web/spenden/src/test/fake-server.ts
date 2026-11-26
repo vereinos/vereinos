@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { Address, Donation, Donor, Exemption, ExemptionStatus, ImportPreview, Member, NumberList, Receipt, RunNote, Settings, SetupInfo, SetupState, SimpleProof } from '@/types';
+import type { Address, Donation, Donor, Exemption, InKind, ExemptionStatus, ImportPreview, Member, NumberList, Receipt, RunNote, Settings, SetupInfo, SetupState, SimpleProof } from '@/types';
 import { RIGHT_CONFIRM, RIGHT_MANAGE, RIGHT_READ, RIGHT_SETUP } from '@/types';
 
 /** A request the app sent. */
@@ -17,6 +17,31 @@ export const MEMBERS: Member[] = [
   { member: 'm-bernd', given_name: 'Bernd', family_name: 'Birke', member_number: '2' },
   { member: 'm-clara', given_name: 'Clara', family_name: 'Ceder', member_number: null },
 ];
+
+/**
+ * The first rule a gift in kind breaks, in the order of the server
+ * (README "Sachspende", store.validateInKind): [status, code, field].
+ */
+function inKindProblem(k: any, value: number): [number, string, string] | null {
+  if (typeof k !== 'object' || k === null) return [400, 'invalid', 'in_kind'];
+  const text = (v: unknown, max: number) => typeof v === 'string' && v.trim().length >= 1 && [...v.trim()].length <= max;
+  if (!text(k.description, 300)) return [400, 'invalid', 'in_kind.description'];
+  if (!text(k.age, 50)) return [400, 'invalid', 'in_kind.age'];
+  if (!text(k.condition, 100)) return [400, 'invalid', 'in_kind.condition'];
+  if (typeof k.business_assets !== 'boolean') return [400, 'question_unanswered', 'in_kind.business_assets'];
+  if (typeof k.held_under_year !== 'boolean') return [400, 'question_unanswered', 'in_kind.held_under_year'];
+  const price = k.purchase_price_cents;
+  if (price != null && (!Number.isInteger(price) || price < 1 || price > 999_999_999)) return [400, 'invalid', 'in_kind.purchase_price_cents'];
+  if (k.held_under_year && price == null) return [400, 'invalid', 'in_kind.purchase_price_cents'];
+  if (!['INVOICE', 'COMPARISON', 'APPRAISAL', 'OTHER'].includes(k.valuation_basis)) return [400, 'invalid', 'in_kind.valuation_basis'];
+  if ((k.valuation_note != null && !text(k.valuation_note, 200)) || (k.valuation_basis === 'OTHER' && k.valuation_note == null)) {
+    return [400, 'invalid', 'in_kind.valuation_note'];
+  }
+  if (typeof k.valuation_present !== 'boolean') return [400, 'question_unanswered', 'in_kind.valuation_present'];
+  if (k.not_service !== true) return [400, 'invalid', 'in_kind.not_service'];
+  if (k.held_under_year && value > price) return [400, 'value_above_cost', 'amount_cents'];
+  return null;
+}
 
 let ids = 0;
 const newId = (prefix: string) => `${prefix}-${++ids}`;
@@ -121,6 +146,7 @@ export class FakeServer {
       import_id: null,
       created_at: '2026-03-01T10:00:00Z',
       retain_until: '2036-12-31',
+      in_kind: null,
       covered: null,
       ...d,
     };
@@ -169,6 +195,7 @@ export class FakeServer {
     const path = url.pathname;
     const ok = (b: unknown, status = 200): Answer => ({ status, body: b });
     const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
+    const at = (status: number, code: string, field: string): Answer => ({ status, body: { error: code, field } });
     const route = `${method} ${path}`;
     const has = (r: string) => this.rights.includes(RIGHT_READ) && this.rights.includes(r);
     if (!this.rights.includes(RIGHT_READ)) return no(403, 'forbidden');
@@ -266,19 +293,43 @@ export class FakeServer {
     }
     if (route === 'POST /api/donations') {
       if (!has(RIGHT_MANAGE)) return no(403, 'forbidden');
+      if (body.kind !== undefined && body.kind !== 'MONEY' && body.kind !== 'IN_KIND') return at(400, 'invalid', 'kind');
+      const inKind = body.kind === 'IN_KIND';
+      if (!inKind && body.in_kind !== undefined) return at(400, 'invalid', 'in_kind');
       const donor = this.donors.find((d) => d.id === body.donor_id);
       if (!donor) return no(404, 'not_found');
       if (donor.blocked) return no(409, 'donor_blocked');
       if (typeof body.consideration !== 'boolean') return no(400, 'question_unanswered');
       if (donor.kind === 'member' && typeof body.member_obligation !== 'boolean') return no(400, 'question_unanswered');
       if (donor.kind === 'external' && 'member_obligation' in body) return no(400, 'invalid');
-      const notice = body.consideration ? 'sponsoring' : body.member_obligation ? 'member_obligation' : null;
+      let details: InKind | null = null;
+      if (inKind) {
+        if (body.method !== undefined && body.method !== 'OTHER') return at(400, 'invalid', 'method');
+        const problem = inKindProblem(body.in_kind, body.amount_cents);
+        if (problem) return at(problem[0], problem[1], problem[2]);
+        if (this.settings.key_state !== 'ok') return no(this.settings.key_state === 'key_changed' ? 409 : 503, this.settings.key_state);
+        const k = body.in_kind;
+        details = { ...k, valuation_note: k.valuation_note ?? null, purchase_price_cents: k.purchase_price_cents ?? null };
+      }
+      const notice = body.consideration
+        ? 'sponsoring'
+        : body.member_obligation
+          ? 'member_obligation'
+          : details?.business_assets
+            ? 'in_kind_business_assets'
+            : details && !details.valuation_present
+              ? 'in_kind_valuation_missing'
+              : null;
+      const { in_kind: _in, ...rest } = body;
       const d = this.addDonation({
-        ...body,
+        ...rest,
         id: newId('don'),
+        kind: inKind ? 'IN_KIND' : 'MONEY',
+        method: inKind ? 'OTHER' : body.method,
         member_obligation: body.member_obligation ?? null,
         receiptable: notice === null,
         notice,
+        in_kind: details,
       });
       return ok(d, 201);
     }
@@ -290,7 +341,7 @@ export class FakeServer {
       if (d.cancelled) return no(409, 'already_cancelled');
       d.cancelled = true;
       d.receiptable = false;
-      const c = this.addDonation({ ...d, id: newId('don'), amount_cents: -d.amount_cents, cancels_id: d.id, cancel_reason: body.reason, cancelled: false, receiptable: false, notice: null });
+      const c = this.addDonation({ ...d, id: newId('don'), amount_cents: -d.amount_cents, cancels_id: d.id, cancel_reason: body.reason, cancelled: false, receiptable: false, notice: null, in_kind: null });
       return ok(c, 201);
     }
     if (path.startsWith('/api/receipts')) return this.receipt(method, path, url, body);
@@ -368,7 +419,7 @@ export class FakeServer {
 
   /** The donors with open donations in year, by id, each with its donations and what stands in the way. */
   private runDonors(year: number) {
-    const open = this.donations.filter((d) => d.received_on.startsWith(String(year)) && d.receiptable && !d.covered && d.cancels_id === null);
+    const open = this.donations.filter((d) => d.kind === 'MONEY' && d.received_on.startsWith(String(year)) && d.receiptable && !d.covered && d.cancels_id === null);
     return [...new Set(open.map((d) => d.donor_id))].sort().map((id) => {
       const donor = this.donors.find((d) => d.id === id)!;
       const donations = open.filter((d) => d.donor_id === id);
@@ -497,6 +548,7 @@ export class FakeServer {
     const d = this.donations.find((x) => x.id === body.donation_id);
     if (!d) return no(404, 'not_found');
     if (this.donors.find((x) => x.id === d.donor_id)?.blocked) return no(409, 'donor_blocked');
+    if (d.kind !== 'MONEY') return no(409, 'not_money');
     if (!['TRANSFER', 'DEBIT', 'BANK_DEPOSIT'].includes(d.method)) return no(409, 'method_not_allowed');
     if (d.amount_cents > 30000) return no(409, 'over_limit');
     if (!d.receiptable) return no(409, 'not_receiptable');
@@ -571,14 +623,16 @@ export class FakeServer {
     let donor: Donor | undefined;
     let donations: Donation[];
     if (collective) {
+      if (body.kind !== undefined) return no(400, 'invalid');
       donor = this.donors.find((d) => d.id === body.donor_id);
       if (!donor) return no(404, 'not_found');
-      donations = this.donations.filter((d) => d.donor_id === donor!.id && d.received_on.startsWith(String(body.year)) && d.receiptable && !d.covered);
+      donations = this.donations.filter((d) => d.kind === 'MONEY' && d.donor_id === donor!.id && d.received_on.startsWith(String(body.year)) && d.receiptable && !d.covered);
       if (donations.length === 0) return no(409, 'nothing_to_receipt');
     } else {
       const d = this.donations.find((x) => x.id === body.donation_id);
       if (!d) return no(404, 'not_found');
       donor = this.donors.find((x) => x.id === d.donor_id)!;
+      if ((body.kind ?? 'SINGLE_MONEY') !== (d.kind === 'IN_KIND' ? 'SINGLE_IN_KIND' : 'SINGLE_MONEY')) return no(400, 'invalid');
       if (!d.receiptable) return no(409, 'not_receiptable');
       if (d.covered) return no(409, d.covered.kind === 'receipt' ? 'donation_receipted' : 'already_proven');
       donations = [d];
@@ -605,7 +659,7 @@ export class FakeServer {
       source = 'MANUAL';
     }
     if (preview) return { status: 200, html: `<p>Vorschau – keine Zuwendungsbestätigung</p>` };
-    const r = this.issue(donor, donations, collective ? 'COLLECTIVE' : 'SINGLE_MONEY', source, replaces);
+    const r = this.issue(donor, donations, collective ? 'COLLECTIVE' : donations[0]!.kind === 'IN_KIND' ? 'SINGLE_IN_KIND' : 'SINGLE_MONEY', source, replaces);
     this.printed.add(r.id);
     return {
       status: 201,
