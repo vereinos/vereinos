@@ -263,7 +263,7 @@ func TestInKindVosAndLogs(t *testing.T) {
 	wantField(t, e.do(kasse, "POST", "/api/donations", merge(inKindBody(a), map[string]any{"amount_cents": 7654321})),
 		http.StatusBadRequest, "invalid", "received_on")
 	exp := decodeBody[exportDoc[store.MemberExport]](t, e.vosCall("GET", "/vos/export?subject="+memberA+"&subject_kind=member"))
-	if len(exp.Data.Donations) != 1 || exp.Data.Donations[0].InKind == nil || exp.Data.Donations[0].InKind.Condition != "gut, gebraucht" {
+	if len(exp.Data.Donations) != 1 || exp.Data.Donations[0].InKind == nil || *exp.Data.Donations[0].InKind.Condition != "gut, gebraucht" || exp.Data.Donations[0].InKind.DetailsUnavailable {
 		t.Fatalf("export %+v", exp.Data.Donations)
 	}
 	records := e.vosCall("GET", "/vos/records").Body.String()

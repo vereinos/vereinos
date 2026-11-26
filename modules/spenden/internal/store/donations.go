@@ -516,8 +516,8 @@ func (s *Store) CancelDonation(ctx context.Context, id, reason, sub string) (Don
 }
 
 // PurgeDonations deletes the donations past retain_until, an original
-// together with its cancellation and the details of a gift in kind, and then the donors without donations
-// past theirs. It counts by the earlier of the day of the store
+// together with its cancellation and the details of a gift in kind, and
+// then the donors without donations past theirs. It counts by the earlier of the day of the store
 // (Europe/Berlin) and that of the database (UTC), which the trigger
 // donations_retained counts by: in the first hours of a day in Berlin it
 // deletes a day later, never too early, and the trigger never stops it.

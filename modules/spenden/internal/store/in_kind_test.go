@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"io/fs"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
+	"codeberg.org/oerm/vereinos/sdk/vosdatakey"
 )
 
 func i64(v int64) *int64 { return &v }
@@ -415,6 +417,40 @@ func TestInKindExemptionExpired(t *testing.T) {
 	}
 }
 
+// TestInKindExportWithoutKey: without a usable data key the export of
+// the member still names the details stored in clear, sets the sealed
+// ones to nil and says so.
+func TestInKindExportWithoutKey(t *testing.T) {
+	ctx := context.Background()
+	c := openClock(t, "2026-11-26", key(t, 1))
+	m := pseudo("m1")
+	d := inKindDetails()
+	d.HeldUnderYear, d.ValuationBasis = yes(), ValuationComparison
+	c.giveInKind(m, 5000, d)
+	full := MemberInKind{Description: ptr("Pflegebett Marke Sonnenschein"), Age: ptr("3 Jahre"), Condition: ptr("gut, gebraucht"),
+		ValuationNote: ptr("Rechnung vom 12.03.2023"), HeldUnderYear: true, PurchasePriceCents: i64(80000),
+		ValuationBasis: ValuationComparison, ValuationPresent: true, NotService: true}
+	bare := full
+	bare.Description, bare.Age, bare.Condition, bare.ValuationNote, bare.DetailsUnavailable = nil, nil, nil, nil, true
+	c.Close()
+	for _, tc := range []struct {
+		name string
+		key  *vosdatakey.Key
+		want MemberInKind
+	}{
+		{"key", key(t, 1), full},
+		{"no key", nil, bare},
+		{"other key", key(t, 2), bare},
+	} {
+		s := open(t, c.path, Options{Key: tc.key, Now: func() time.Time { return c.now }})
+		exp, err := s.ExportMember(ctx, m)
+		if err != nil || len(exp.Donations) != 1 || exp.Donations[0].InKind == nil || !reflect.DeepEqual(*exp.Donations[0].InKind, tc.want) {
+			t.Fatalf("%s: %+v %v", tc.name, exp.Donations, err)
+		}
+		s.Close()
+	}
+}
+
 // TestInKindPurgeAndExport: the export of the member names the details,
 // erasure keeps them, the daily purge deletes them with their donation
 // (AK 11).
@@ -424,7 +460,7 @@ func TestInKindPurgeAndExport(t *testing.T) {
 	m := pseudo("m1")
 	g := c.giveInKind(m, 5000, inKindDetails())
 	exp, err := c.ExportMember(ctx, m)
-	if err != nil || len(exp.Donations) != 1 || exp.Donations[0].InKind == nil || exp.Donations[0].InKind.Description != "Pflegebett Marke Sonnenschein" {
+	if err != nil || len(exp.Donations) != 1 || exp.Donations[0].InKind == nil || *exp.Donations[0].InKind.Description != "Pflegebett Marke Sonnenschein" {
 		t.Fatalf("%+v %v", exp, err)
 	}
 	e, err := c.EraseMember(ctx, m)

@@ -211,20 +211,62 @@ type MemberProof struct {
 	HTML       *string `json:"html"`
 }
 
+// MemberInKind is the details of a gift in kind as /vos/export shows them
+// to the member. Without a usable data key the sealed fields are nil and
+// DetailsUnavailable is set; the rest is stored in clear and always shown.
+type MemberInKind struct {
+	Description        *string `json:"description"`
+	Age                *string `json:"age"`
+	Condition          *string `json:"condition"`
+	ValuationNote      *string `json:"valuation_note"`
+	BusinessAssets     bool    `json:"business_assets"`
+	HeldUnderYear      bool    `json:"held_under_year"`
+	PurchasePriceCents *int64  `json:"purchase_price_cents"`
+	ValuationBasis     string  `json:"valuation_basis"`
+	ValuationPresent   bool    `json:"valuation_present"`
+	NotService         bool    `json:"not_service"`
+	DetailsUnavailable bool    `json:"details_unavailable"`
+}
+
+// MemberDonation is a donation as /vos/export shows it to the member; its
+// in_kind replaces that of Donation.
+type MemberDonation struct {
+	Donation
+	InKind *MemberInKind `json:"in_kind"`
+}
+
+// memberDonation adds the details of a gift in kind to d.
+func (s *Store) memberDonation(d Donation) MemberDonation {
+	out := MemberDonation{Donation: d}
+	f := d.facts
+	if f == nil {
+		return out
+	}
+	k := &MemberInKind{BusinessAssets: f.businessAssets, HeldUnderYear: f.heldUnderYear, PurchasePriceCents: f.purchasePrice,
+		ValuationBasis: f.basis, ValuationPresent: f.valuationPresent, NotService: true}
+	if open, err := s.openInKind(d); err == nil && open != nil {
+		k.Description, k.Age, k.Condition, k.ValuationNote = &open.Description, &open.Age, &open.Condition, open.ValuationNote
+	} else {
+		k.DetailsUnavailable = true
+	}
+	out.InKind = k
+	return out
+}
+
 // MemberExport is what the module holds about a member (/vos/export with
 // subject_kind=member): the donor row, the donations, the receipts and
 // the simplified proofs, without the account that entered them. Donor is
 // nil and the lists empty for a member the module does not know.
 type MemberExport struct {
-	Donor        *MemberDonor    `json:"donor"`
-	Donations    []Donation      `json:"donations"`
-	Receipts     []MemberReceipt `json:"receipts"`
-	SimpleProofs []MemberProof   `json:"simple_proofs"`
+	Donor        *MemberDonor     `json:"donor"`
+	Donations    []MemberDonation `json:"donations"`
+	Receipts     []MemberReceipt  `json:"receipts"`
+	SimpleProofs []MemberProof    `json:"simple_proofs"`
 }
 
 // ExportMember returns the data of the member pseudonym member.
 func (s *Store) ExportMember(ctx context.Context, member string) (MemberExport, error) {
-	out := MemberExport{Donations: []Donation{}, Receipts: []MemberReceipt{}, SimpleProofs: []MemberProof{}}
+	out := MemberExport{Donations: []MemberDonation{}, Receipts: []MemberReceipt{}, SimpleProofs: []MemberProof{}}
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		var d MemberDonor
 		err := tx.QueryRowContext(ctx, `SELECT id, member, blocked_at, created_at, retain_until FROM donors WHERE member = ?`, member).
@@ -246,8 +288,7 @@ func (s *Store) ExportMember(ctx context.Context, member string) (MemberExport, 
 				rows.Close()
 				return fmt.Errorf("store: export member: %w", err)
 			}
-			s.revealInKind(&dn)
-			out.Donations = append(out.Donations, dn)
+			out.Donations = append(out.Donations, s.memberDonation(dn))
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
