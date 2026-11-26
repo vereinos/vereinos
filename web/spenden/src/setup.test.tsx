@@ -123,6 +123,7 @@ describe('setup wizard', () => {
         signer_name: null,
         notify_role: null,
         fee_clause: null,
+        member_mail: false,
       },
     ]);
     expect(app.path()).toBe('/setup?step=2');
@@ -191,6 +192,7 @@ describe('setup wizard', () => {
         signer_name: 'Kassenwartin Muster',
         notify_role: null,
         fee_clause: true,
+        member_mail: false,
       },
     ]);
   });

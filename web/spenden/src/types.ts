@@ -31,12 +31,22 @@ export interface Settings {
   signer_name: string | null;
   notify_role: string;
   fee_clause: boolean | null;
+  /** Members with an account get a mail when a receipt is issued; off from the start. */
+  member_mail: boolean;
   backup_confirmed_at: string | null;
   updated_at: string | null;
   key_state: KeyState;
   restore_pending: boolean;
   restored_at: string | null;
   next_numbers: Record<string, number>;
+}
+
+/** GET /api/settings/mail: the mails "receipt ready" per state. */
+export interface MailCounts {
+  pending: number;
+  queued: number;
+  skipped: number;
+  failed: number;
 }
 
 /** The states of the setup wizard (vos-setup.v1); open is what a new module has. */
@@ -58,6 +68,7 @@ export interface SettingsInput {
   signer_name: string | null;
   notify_role: string | null;
   fee_clause: boolean | null;
+  member_mail: boolean;
 }
 
 export const EXEMPTION_KINDS = ['FREISTELLUNG', 'ANLAGE_KST', 'FESTSTELLUNG_60A'] as const;

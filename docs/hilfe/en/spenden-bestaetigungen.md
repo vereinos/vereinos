@@ -47,6 +47,10 @@ For a donation of up to 300 € by transfer, direct debit or cash paid in at a b
 
 The **list of numbers** (under **Receipts**) shows every number of a year for the audit of the books, with day, kind, state, amount and replacement, plus gaps – without names or reasons of revocations. On top it says whether the **chain** is complete: every receipt carries a check value built on the one before, so a missing or changed one shows. If the chain is broken, tell the administrators the number and compare with the papers. A gap after a restore is explained and fine. **Print** opens the list to print.
 
+## Email to members {#mail}
+
+If the club wants, members with an account get a short email when their receipt is ready, without the amount and with a link to [My donations](#meine-spenden). How to switch it on and what applies is under [Email to members](/hilfe/spenden-mail).
+
 ## My donations {#meine-spenden}
 
 This is how you find your donation receipt for the tax return: under **Meine Spenden** (My donations) you see what the club has recorded as your donations – your donations (day, amount, purpose, for a gift in kind its description, and whether there is a donation receipt or a simplified proof for them) and your donation receipts with number, day, amount and state. Only you see your details here. If nothing is shown or something is missing, ask your club's treasurer.

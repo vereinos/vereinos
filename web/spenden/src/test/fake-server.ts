@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { Address, Donation, Donor, Exemption, InKind, ExemptionStatus, ImportPreview, Member, NumberList, Receipt, RunNote, Settings, SetupInfo, SetupState, SimpleProof } from '@/types';
+import type { Address, Donation, Donor, Exemption, InKind, ExemptionStatus, ImportPreview, MailCounts, Member, NumberList, Receipt, RunNote, Settings, SetupInfo, SetupState, SimpleProof } from '@/types';
 import { RIGHT_CONFIRM, RIGHT_MANAGE, RIGHT_READ, RIGHT_SETUP } from '@/types';
 import type { MyData } from '@/lib/mine';
 
@@ -55,6 +55,7 @@ export const EMPTY_SETTINGS: Settings = {
   signer_name: null,
   notify_role: 'vorstand',
   fee_clause: null,
+  member_mail: false,
   backup_confirmed_at: null,
   updated_at: null,
   key_state: 'ok',
@@ -102,8 +103,11 @@ export class FakeServer {
   setupState: SetupState = 'open';
   /** While set, every call waits for it: to see the page while a call runs. */
   hold: Promise<void> | null = null;
+  private gates: { method: string; path: RegExp; open: Promise<void> }[] = [];
   /** "Meine Spenden" of the session: null when it belongs to no member who is a donor (self false). */
   mine: MyData | null = null;
+  /** GET /api/settings/mail. */
+  mailCounts: MailCounts = { pending: 0, queued: 0, skipped: 0, failed: 0 };
   calls: Call[] = [];
   private failures: { method: string; path: RegExp; answer: Answer }[] = [];
 
@@ -113,6 +117,17 @@ export class FakeServer {
 
   failNext(method: string, path: RegExp, status: number, code?: string, extra: Record<string, unknown> = {}) {
     this.failures.push({ method, path, answer: { status, body: code ? { error: code, ...extra } : undefined } });
+  }
+
+  /** Holds every call that matches until the returned release: to answer one call after another. */
+  holdOnly(method: string, path: RegExp): () => void {
+    let release!: () => void;
+    const gate = { method, path, open: new Promise<void>((r) => (release = r)) };
+    this.gates.push(gate);
+    return () => {
+      this.gates = this.gates.filter((g) => g !== gate);
+      release();
+    };
   }
 
   callsTo(method: string, path: string | RegExp): Call[] {
@@ -181,6 +196,8 @@ export class FakeServer {
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
     this.calls.push({ method, path: input, body });
     if (this.hold) await this.hold;
+    const gate = this.gates.find((g) => g.method === method && g.path.test(input));
+    if (gate) await gate.open;
     const i = this.failures.findIndex((f) => f.method === method && f.path.test(input));
     const answer = i >= 0 ? this.failures.splice(i, 1)[0]!.answer : this.answer(method, input, body);
     if (answer.status === 204) return new Response(null, { status: 204 });
@@ -220,6 +237,7 @@ export class FakeServer {
       this.settings = { ...this.settings, ...body, notify_role: body.notify_role ?? 'vorstand', updated_at: '2026-11-24T10:00:00Z' };
       return ok(structuredClone(this.settings));
     }
+    if (route === 'GET /api/settings/mail') return has(RIGHT_SETUP) ? ok({ ...this.mailCounts }) : no(403, 'forbidden');
     if (route === 'POST /api/settings/backup-confirmed') {
       if (!has(RIGHT_SETUP)) return no(403, 'forbidden');
       if (body?.confirm !== true) return no(400, 'unconfirmed');

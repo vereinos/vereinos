@@ -1,14 +1,15 @@
 import { Plus } from 'lucide-react';
-import { type Dispatch, type ReactNode, type SetStateAction, useRef, useState } from 'react';
+import { type Dispatch, type ReactNode, type SetStateAction, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Select } from '@vereinos/ui/components/select';
 import { Textarea } from '@vereinos/ui/components/textarea';
-import { keys, useChange, useExemptions, useExemptionStatus, useMe, useSettings } from '@/api/hooks';
+import { keys, useChange, useExemptions, useExemptionStatus, useMailCounts, useMe, useSettings } from '@/api/hooks';
 import { StatusBanners } from '@/components/banners';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { Switch } from '@/components/switch';
 import { Field } from '@/components/field';
 import { FormDialog } from '@/components/form-dialog';
 import { Message } from '@/components/message';
@@ -34,6 +35,7 @@ export interface ClubDraft {
   signer_name: string;
   notify_role: string;
   fee_clause: boolean | null;
+  member_mail: boolean;
 }
 
 export function draftOf(s: Settings): ClubDraft {
@@ -47,6 +49,7 @@ export function draftOf(s: Settings): ClubDraft {
     signer_name: s.signer_name ?? '',
     notify_role: s.notify_role === DEFAULT_ROLE ? '' : s.notify_role,
     fee_clause: s.fee_clause,
+    member_mail: s.member_mail,
   };
 }
 
@@ -61,6 +64,7 @@ export function settingsInput(d: ClubDraft): SettingsInput {
     signer_name: opt(d.signer_name),
     notify_role: opt(d.notify_role),
     fee_clause: d.fee_clause,
+    member_mail: d.member_mail,
   };
 }
 
@@ -131,12 +135,15 @@ function ClubForm({ settings, onSaved }: { settings: Settings; onSaved: (m: stri
       focusFirstError(formRef.current);
       return;
     }
-    save.mutate(settingsInput(draft), {
-      onSuccess: () => onSaved(t('settings.club.saved')),
-      onError: (error) => {
+    // Not mutate's own callbacks: the fresh settings mount the form anew
+    // (key updated_at) before every list is loaded again, and an unmounted
+    // form would never hear of the success.
+    save.mutateAsync(settingsInput(draft)).then(
+      () => onSaved(t('settings.club.saved')),
+      (error: unknown) => {
         if (error instanceof ApiError && error.code === 'unknown_role') focusFirstError(formRef.current);
       },
-    });
+    );
   };
   return (
     <form ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-4" aria-labelledby="einstellungen">
@@ -150,6 +157,7 @@ function ClubForm({ settings, onSaved }: { settings: Settings; onSaved: (m: stri
         readOnly={readOnly}
         fee={<FeeClause value={draft.fee_clause} onChange={(v) => setDraft((d) => ({ ...d, fee_clause: v }))} disabled={readOnly} />}
       />
+      <MemberMail value={draft.member_mail} onChange={(v) => setDraft((d) => ({ ...d, member_mail: v }))} disabled={readOnly} />
       {!roleUnknown && <ChangeError error={save.error} />}
       {settings.updated_at && <p className="text-body-small text-on-surface-variant">{t('settings.club.updated', { at: formatTime(settings.updated_at, i18n.language) })}</p>}
       {!readOnly && (
@@ -211,6 +219,49 @@ export function FeeClause({ value, onChange, disabled }: { value: boolean | null
       <YesNo question={t('question.fee_clause')} hint={t('settings.club.feeClauseHint')} value={value} onChange={onChange} disabled={disabled} />
       <HelpLink href="/hilfe/spenden#mitgliedsbeitrag" label={t('settings.club.feeClauseHelp')} className="self-start" />
     </>
+  );
+}
+
+/**
+ * The switch of the mail "receipt ready" (member_mail), saved with the
+ * club data; with spenden.einrichten also how many mails wait, went to
+ * VereinOS, were left out or failed (only counts).
+ */
+function MemberMail({ value, onChange, disabled }: { value: boolean; onChange: (v: boolean) => void; disabled: boolean }) {
+  const { t } = useTranslation();
+  const hintId = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      {disabled ? (
+        <p className="text-body-large">{t(value ? 'settings.memberMail.on' : 'settings.memberMail.off')}</p>
+      ) : (
+        <Switch checked={value} onChange={onChange} label={t('settings.memberMail.label')} describedBy={hintId} />
+      )}
+      <div id={hintId} className="text-body-medium text-on-surface-variant flex flex-col gap-1">
+        <p>{t('settings.memberMail.hint')}</p>
+        <p>{t('settings.memberMail.requires')}</p>
+        {!disabled && <p>{t('settings.memberMail.save')}</p>}
+      </div>
+      {!disabled && <MailCounts />}
+      <div className="flex flex-wrap gap-x-2">
+        <HelpLink href="/hilfe/spenden-mail" label={t('settings.memberMail.help')} />
+        <HelpLink href="/hilfe/e-mail" label={t('settings.memberMail.mailHelp')} />
+      </div>
+    </div>
+  );
+}
+
+/** The mails "receipt ready" so far per state; nothing while loading, failed or before the first. */
+function MailCounts() {
+  const { t } = useTranslation();
+  const counts = useMailCounts();
+  const c = counts.data;
+  if (!c || c.pending + c.queued + c.skipped + c.failed === 0) return null;
+  return (
+    <div className="text-body-medium flex flex-col gap-1">
+      <p>{t('settings.memberMail.counts', { ...c })}</p>
+      <p className="text-on-surface-variant">{t('settings.memberMail.countsHint')}</p>
+    </div>
   );
 }
 

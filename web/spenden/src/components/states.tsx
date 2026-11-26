@@ -56,8 +56,12 @@ export function statusOf(error: unknown): number {
   return error instanceof ApiError ? error.status : 500;
 }
 
-/** A failed load: a message in the words of the UI, with retry. */
-export function ErrorView({ error, retry }: { error: unknown; retry?: () => void }) {
+/**
+ * A failed load: a message in the words of the UI, with retry.
+ * unavailable is the key of the text of a 503 where "the core" means
+ * nothing to the reader (members on /mine).
+ */
+export function ErrorView({ error, retry, unavailable }: { error: unknown; retry?: () => void; unavailable?: string }) {
   const { t } = useTranslation();
   const status = statusOf(error);
   if (status === 401) {
@@ -68,7 +72,7 @@ export function ErrorView({ error, retry }: { error: unknown; retry?: () => void
     );
   }
   if (status === 403) return <NoAccessPage />;
-  const text = status === 0 ? 'error.offline' : status === 503 ? 'error.coreUnavailable' : 'error.load';
+  const text = status === 0 ? 'error.offline' : status === 503 ? (unavailable ?? 'error.coreUnavailable') : 'error.load';
   return (
     <Alert role="alert" variant="destructive" className="flex-col">
       <AlertTitle>{t('error.title')}</AlertTitle>

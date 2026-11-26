@@ -72,6 +72,18 @@ describe('Meine Spenden', () => {
     expect(copyButtons(app.container)).toEqual(['Abschrift ansehen: Nr. 2026-0004', 'Abschrift ansehen: Nr. 2026-0003']);
   });
 
+  it('says without "Kern" when the register is unavailable and loads again on retry', async () => {
+    server.failNext('GET', /^\/api\/my$/, 503, 'core_unavailable');
+    const app = await renderApp({ path: '/mine' });
+    await until(() => app.text().includes(de.mine.unavailable));
+    expect(app.text()).not.toContain('Kern');
+    expect(de.mine.unavailable).not.toContain('Kern');
+    expect(en.mine.unavailable).not.toContain('core');
+    const retry = [...app.container.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent === de.action.retry)!;
+    await click(retry);
+    await until(() => app.text().includes('2026-0003'));
+  });
+
   it('opens the copy of a receipt for a gift in kind like one of money', async () => {
     const app = await renderApp({ path: '/mine' });
     await click(await eventually(() => app.container.querySelector<HTMLElement>('button[aria-label="Abschrift ansehen: Nr. 2026-0004"]')!));

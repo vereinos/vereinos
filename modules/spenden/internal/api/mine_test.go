@@ -334,8 +334,10 @@ func TestMyCopyKey(t *testing.T) {
 	}
 }
 
-// TestMineStale: during an outage of the core the cached register still
-// answers up to StaleFor, then 503 (S5-i AK 8).
+// TestMineStale: own data only with a fresh register. Once it is older
+// than FreshFor and the core is down, /api/my and the copy answer 503,
+// while GET /api/members still answers from the cache up to StaleFor
+// (S5-i AK 8 as changed by S5-ii AK 8).
 func TestMineStale(t *testing.T) {
 	e := newEnv(t, "2026-12-10")
 	m := e.mine()
@@ -343,18 +345,26 @@ func TestMineStale(t *testing.T) {
 	e.withDirectory(coredir.New(coredir.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret,
 		Client: &http.Client{Timeout: 5 * time.Second}, Now: func() time.Time { return now }}))
 	member := e.signIn(subA)
+	kasse := e.signIn("sub-kasse", allRights...)
 	mustStatus(t, e.do(member, "GET", "/api/my", nil), http.StatusOK)
 	e.core.SetRegisterStatus(http.StatusServiceUnavailable)
-	now = now.Add(coredir.FreshFor)
+	now = now.Add(coredir.FreshFor - time.Second)
 	w := e.do(member, "GET", "/api/my", nil)
 	mustStatus(t, w, http.StatusOK)
 	if got := decodeBody[myBody](t, w); len(got.Receipts) != 3 {
-		t.Fatalf("stale %s", w.Body.String())
+		t.Fatalf("fresh %s", w.Body.String())
 	}
-	mustStatus(t, e.copyOf(member, m.validA), http.StatusOK)
-	now = now.Add(coredir.StaleFor)
+	now = now.Add(time.Second)
 	wantError(t, e.do(member, "GET", "/api/my", nil), http.StatusServiceUnavailable, "core_unavailable")
 	wantError(t, e.copyOf(member, m.validA), http.StatusServiceUnavailable, "core_unavailable")
+	if n := e.query(`SELECT count(*) FROM audit WHERE action = 'RECEIPT_SELF_VIEWED'`); n != int64(0) {
+		t.Fatalf("copy given out: %v", n)
+	}
+	mustStatus(t, e.do(kasse, "GET", "/api/members", nil), http.StatusOK)
+	now = now.Add(coredir.StaleFor)
+	wantError(t, e.do(kasse, "GET", "/api/members", nil), http.StatusServiceUnavailable, "core_unavailable")
+	e.core.SetRegisterStatus(0)
+	mustStatus(t, e.do(member, "GET", "/api/my", nil), http.StatusOK)
 }
 
 // TestMineErased: a member erased by the core sees nothing, even while

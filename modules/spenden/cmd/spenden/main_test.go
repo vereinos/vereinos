@@ -4,11 +4,14 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestConfigFromEnv(t *testing.T) {
@@ -92,5 +95,27 @@ func TestImports(t *testing.T) {
 	}
 	if files < 10 {
 		t.Fatalf("only %d Go files found under %s", files, root)
+	}
+}
+
+// TestMailWorker: without module URL, core URL or secret the mails stay
+// PENDING (no worker).
+func TestMailWorker(t *testing.T) {
+	client := &http.Client{Timeout: time.Second}
+	full := config{coreURL: "http://core:8080", moduleURL: "https://spenden.verein.example", clientID: "spenden"}
+	for _, tc := range []struct {
+		name   string
+		cfg    config
+		secret string
+		want   bool
+	}{
+		{"complete", full, "s", true},
+		{"no module URL", config{coreURL: full.coreURL, clientID: full.clientID}, "s", false},
+		{"no core URL", config{moduleURL: full.moduleURL, clientID: full.clientID}, "s", false},
+		{"no secret", full, "", false},
+	} {
+		if got := mailWorker(tc.cfg, tc.secret, nil, nil, client, slog.Default()) != nil; got != tc.want {
+			t.Errorf("%s: %v", tc.name, got)
+		}
 	}
 }

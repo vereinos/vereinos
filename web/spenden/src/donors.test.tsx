@@ -148,6 +148,22 @@ describe('donors', () => {
   });
 });
 
+describe('deleting a donor', () => {
+  it('goes to the list although the page of the donor turns into "not found" before the list is loaded again', async () => {
+    const server = new FakeServer();
+    fill(server);
+    server.addDonor({ id: 'donor-empty', kind: 'external', name: 'Leer Mann' });
+    const app = await renderApp({ path: '/donor?id=donor-empty' });
+    await click(await eventually(() => button(app.container, 'Löschen')));
+    const release = server.holdOnly('GET', /^\/api\/donors$/);
+    await click(button(openDialog(), 'Löschen'));
+    await until(() => server.callsTo('GET', '/api/donors/donor-empty').length >= 2 && !app.text().includes('Leer Mann'));
+    release();
+    await until(() => app.path() === '/donors');
+    await until(() => app.text().includes('Spender gelöscht.'));
+  });
+});
+
 describe('showing the full address', () => {
   it('fetches it only after the confirmation; after closing it is neither in the DOM nor in the cache', async () => {
     const server = new FakeServer();

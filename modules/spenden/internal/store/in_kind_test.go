@@ -106,7 +106,7 @@ func TestMigration0007(t *testing.T) {
 	now := time.Date(2026, 11, 26, 11, 0, 0, 0, time.UTC)
 	s := open(t, path, Options{Key: key(t, 1), Now: func() time.Time { return now }})
 	var version int
-	if err := s.db.QueryRow(`SELECT max(version) FROM schema_migrations`).Scan(&version); err != nil || version != 7 {
+	if err := s.db.QueryRow(`SELECT max(version) FROM schema_migrations`).Scan(&version); err != nil || version != schemaVersion {
 		t.Fatalf("version %d %v", version, err)
 	}
 	for table, want := range map[string]int{"donors": 1, "donations": 2, "receipts": 1, "receipt_items": 1, "in_kind_details": 0} {
