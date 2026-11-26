@@ -246,3 +246,53 @@ func TestPurgeLogs(t *testing.T) {
 		t.Fatalf("second run: %s", e.logs.String())
 	}
 }
+
+// TestExpireReopenings: the run lets a request to reopen expire after 7
+// days with REOPEN_REQUEST/EXPIRED; a second run changes nothing; the
+// log holds the count, not the reason (AK 8).
+func TestExpireReopenings(t *testing.T) {
+	e := newEnv(t, "2026-01-02")
+	hash := strings.Repeat("a", 64)
+	closing := store.NewUUID()
+	e.exec(`INSERT INTO fiscal_years (year, state, opened_at) VALUES (2025, 'CLOSED', '2025-01-01T00:00:00.000000Z')`)
+	e.exec(`INSERT INTO year_closings (id, year, closed_at, chain_head, entry_count, counts_sha256, count_count, balances, checklist_sha256, retain_until, closing_no)
+		VALUES ('` + closing + `', 2025, '2026-01-02T10:00:00.000000Z', '` + hash + `', 0, '` + hash + `', 0, '[]', '` + hash + `', '2035-12-31', 1)`)
+	ctx := context.Background()
+	r, err := e.store.RequestReopen(ctx, 2025, "Beleg von Hilde fehlt", closing, "sub-close")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.setDay("2026-01-08")
+	e.run()
+	if n := e.count(`SELECT count(*) FROM year_reopenings WHERE state = 'EXPIRED'`); n != 0 {
+		t.Fatal("expired early")
+	}
+	e.setDay("2026-01-09")
+	for range 2 {
+		e.run()
+		if n := e.count(`SELECT count(*) FROM year_reopenings WHERE state = 'EXPIRED' AND id = '` + r.ID + `'`); n != 1 {
+			t.Fatal("not expired")
+		}
+		if n := e.count(`SELECT count(*) FROM audit_log WHERE action = 'REOPEN_REQUEST' AND detail = 'EXPIRED'`); n != 1 {
+			t.Fatalf("%d EXPIRED", n)
+		}
+	}
+	logs := e.logs.String()
+	if strings.Count(logs, "reopenings expired") != 1 || strings.Contains(logs, "Hilde") || strings.Contains(logs, "sub-close") {
+		t.Fatalf("log: %s", logs)
+	}
+}
+
+func (e *env) count(q string) int {
+	e.t.Helper()
+	db, err := sql.Open("sqlite", e.path)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer db.Close()
+	var n int
+	if err := db.QueryRow(q).Scan(&n); err != nil {
+		e.t.Fatal(err)
+	}
+	return n
+}

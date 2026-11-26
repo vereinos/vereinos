@@ -33,6 +33,11 @@ const recordCashCounts = "cash_counts"
 // in retained.
 const recordYearClosings = "year_closings"
 
+// recordYearReopenings is the record of year_reopenings; /vos/erase
+// names it in retained when the subject made or confirmed a request that
+// took effect.
+const recordYearReopenings = "year_reopenings"
+
 // recordAudits and recordAuditSignatures are the records of the audit
 // note (Prüfvermerk) and its signatures; /vos/erase names both in
 // retained when the subject signed.
@@ -126,6 +131,14 @@ var (
 		De: "Konten mit dem Recht finanzen.abschliessen (Kassenwart)",
 		En: "Accounts with the right finanzen.abschliessen (treasurer)",
 	}
+	reopeners = i18n{
+		De: "Konten mit den Rechten finanzen.abschliessen oder finanzen.bestaetigen (Kassenwart, Vorstand)",
+		En: "Accounts with the rights finanzen.abschliessen or finanzen.bestaetigen (treasurer, board)",
+	}
+	reopenBasis = i18n{
+		De: "Art. 6 Abs. 1 lit. c DSGVO (Nachweis von Änderungen an der Aufzeichnung, § 146 Abs. 4, § 147 AO) und lit. f DSGVO (berechtigtes Interesse an nachvollziehbarer Kassenführung)",
+		En: "Art. 6(1)(c) GDPR (proof of changes to the records, § 146(4), § 147 AO) and (f) GDPR (legitimate interest in traceable bookkeeping)",
+	}
 	auditors = i18n{
 		De: "Konten mit dem Recht finanzen.pruefen (Kassenprüfung)",
 		En: "Accounts with the right finanzen.pruefen (auditors)",
@@ -211,8 +224,8 @@ var processing = []record{
 		ID: recordAuditLog, Storage: "audit_log", Subjects: bookkeepers, LegalBasis: legitimateInterest, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
 		Purpose: i18n{
-			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien, Kostenstellen und Teilkassen geändert, wer gebucht, storniert oder eine Kasse gezählt wer eine Wiederherstellung bestätigt und wer einen Entwurf des Prüfvermerks angelegt, verworfen oder unterschrieben hat; dazu Fristlauf und Monatsanker (Kassenprüfung, Teil der Verfahrensdokumentation)",
-			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories, cost centres and sub cash boxes, who booked or reversed entries or counted a cash box who confirmed a restore and who opened, discarded or signed a draft of the audit note, and when; also the purge run and the monthly anchor (audit of the books, part of the process documentation)",
+			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien, Kostenstellen und Teilkassen geändert, wer gebucht, storniert oder eine Kasse gezählt wer eine Wiederherstellung bestätigt und wer einen Entwurf des Prüfvermerks angelegt, verworfen oder unterschrieben und wer das Wiederöffnen eines Jahres beantragt, bestätigt, abgelehnt oder zurückgezogen hat (ohne Grund); dazu Fristlauf und Monatsanker (Kassenprüfung, Teil der Verfahrensdokumentation)",
+			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories, cost centres and sub cash boxes, who booked or reversed entries or counted a cash box who confirmed a restore and who opened, discarded or signed a draft of the audit note and who requested, confirmed, declined or withdrew reopening a year (without the reason), and when; also the purge run and the monthly anchor (audit of the books, part of the process documentation)",
 		},
 		Categories: i18n{
 			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Objekts, Art der Änderung; keine Texte, Beträge oder Namen",
@@ -308,6 +321,22 @@ var processing = []record{
 			En: "Pseudonymous identifier of the closing account (sub), time; amounts of the club without persons; if the core erases the account, sub stays as part of the record",
 		},
 		Retention: recordPeriod,
+	},
+	{
+		ID: recordYearReopenings, Storage: "year_reopenings", Subjects: reopeners, LegalBasis: reopenBasis, Recipients: readersAndOffice,
+		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
+		Purpose: i18n{
+			De: "Wiederöffnen eines abgeschlossenen Geschäftsjahres: Nachweis, wer es mit welchem Grund beantragt und wer es als zweite Person bestätigt, abgelehnt oder zurückgezogen hat",
+			En: "Reopening a closed fiscal year: proof of who requested it with which reason and who confirmed, declined or withdrew it as the second person",
+		},
+		Categories: i18n{
+			De: "Pseudonyme Kennungen des beantragenden und des entscheidenden Kontos (sub), Zeitpunkte, Zustand, Grund (Freitext, kann Namen enthalten); löscht der Kern das Konto, bleibt sub nur bei bestätigten Anträgen",
+			En: "Pseudonymous identifiers of the requesting and the deciding account (sub), times, state, reason (free text, may contain names); if the core erases the account, sub stays only on confirmed requests",
+		},
+		Retention: i18n{
+			De: recordPeriod.De + fmt.Sprintf(" für bestätigte Anträge; abgelehnte, zurückgezogene und verfallene %d Jahr nach der Entscheidung, taggenau", retention.ReopenYears),
+			En: recordPeriod.En + fmt.Sprintf(" for confirmed requests; declined, withdrawn and expired ones %d year after the decision, to the day", retention.ReopenYears),
+		},
 	},
 	{
 		ID: recordAudits, Storage: "audits", Subjects: auditors, LegalBasis: legitimateInterest, Recipients: readersAndOffice,

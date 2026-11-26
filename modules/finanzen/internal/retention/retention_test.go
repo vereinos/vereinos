@@ -59,6 +59,8 @@ func TestRetainUntil(t *testing.T) {
 		{"approval 29 February", ApprovalRetainUntil(d("2028-02-29")), d("2029-02-28")},
 		{"ignored", IgnoredRetainUntil(d("2026-12-31")), d("2027-12-31")},
 		{"ignored 29 February", IgnoredRetainUntil(d("2028-02-29")), d("2029-02-28")},
+		{"reopening", ReopenRetainUntil(d("2026-01-09")), d("2027-01-09")},
+		{"reopening 29 February", ReopenRetainUntil(d("2028-02-29")), d("2029-02-28")},
 		{"draft of a cash box", DraftRetainUntil(d("2026-11-25"), true), d("2026-11-25")},
 		{"draft of a bank account", DraftRetainUntil(d("2026-11-25"), false), d("2026-12-05")},
 		{"draft over the new year", DraftRetainUntil(d("2026-12-28"), false), d("2027-01-07")},
