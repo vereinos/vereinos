@@ -1,0 +1,293 @@
+import { describe, expect, it } from 'vitest';
+import { errorOf } from './test/book';
+import { FakeServer } from './test/fake-server';
+import { button, click, field, openDialog, plain, queryButton, renderApp, submit, type, until } from './test/helpers';
+import { choose, settle, status } from './test/setup-ui';
+import { setWide } from './test/setup';
+import { RIGHT_SETUP } from './types';
+
+function server() {
+  const s = new FakeServer();
+  s.rights = [...s.rights, RIGHT_SETUP];
+  return s;
+}
+
+async function openAccounts(path = '/accounts') {
+  const app = await renderApp({ path });
+  await until(() => app.text().includes('K1 · Girokonto') || app.text().includes('Girokonto'));
+  return app;
+}
+
+const posts = (s: FakeServer) => s.callsTo('POST', '/api/accounts');
+const patches = (s: FakeServer) => s.callsTo('PATCH', /^\/api\/accounts\//);
+const openings = (s: FakeServer) => s.callsTo('PUT', /\/opening\//);
+
+describe('accounts', () => {
+  for (const wide of [false, true]) {
+    it(`lists code, name, kind, mode, area, IBAN digits, state and opening (${wide ? 'table' : 'cards'})`, async () => {
+      setWide(wide);
+      const s = server();
+      s.accounts[0]!.iban_last4 = '4711';
+      s.accounts.push({ ...s.accounts[1]!, id: 'acc-old', code: 'B2', name: 'Alte Kasse', cash_mode: 'OPEN_TILL', active: false, opening_cents: null });
+      const app = await openAccounts();
+      const text = plain(app.text());
+      for (const want of ['Girokonto', 'IBAN …4711', 'Barkasse', 'Einzelaufzeichnung', 'offene Ladenkasse', 'Bereich: ideeller Bereich', 'kein Vorschlag für den Bereich', 'aktiv', 'deaktiviert', '1.000,00 €', 'nicht gesetzt']) {
+        expect(text, want).toContain(want);
+      }
+      expect(app.container.querySelector(wide ? 'table' : 'ul li')).not.toBeNull();
+      expect(s.callsTo('GET', /^\/api\/accounts/).at(-1)!.path).toBe('/api/accounts?year=2026');
+      await type(field<HTMLSelectElement>(app.container, 'Jahr'), '2025');
+      await until(() => s.callsTo('GET', '/api/accounts?year=2025').length > 0);
+      expect(app.path()).toBe('/accounts?year=2025');
+    });
+  }
+
+  it('creating a cash box asks for its mode; a bank account sends none', async () => {
+    const s = server();
+    const app = await openAccounts();
+    const create = button(app.container, 'Konto anlegen');
+    await click(create);
+    let dialog = openDialog();
+    await submit(dialog, 'Anlegen');
+    await settle();
+    expect(errorOf(field(dialog, 'Kürzel'))).toContain('vorn ein Großbuchstabe');
+    expect(errorOf(field(dialog, 'Name'))).toBe('Bitte einen Namen mit 1 bis 60 Zeichen eingeben.');
+    expect(dialog.textContent).toContain('Bitte wählen: Girokonto oder Barkasse.');
+    expect(document.activeElement).toBe(field(dialog, 'Kürzel'));
+    await type(field(dialog, 'Kürzel'), 'b3');
+    expect(field(dialog, 'Kürzel').value).toBe('B3');
+    await type(field(dialog, 'Name'), 'Thekenkasse');
+    await choose(dialog, 'Art', 'Barkasse');
+    expect(() => field(dialog, 'Letzte 4 Ziffern der IBAN (frei)')).toThrow();
+    await submit(dialog, 'Anlegen');
+    expect(dialog.textContent).toContain('Bitte wählen, wie die Barkasse geführt wird.');
+    expect(dialog.textContent).toContain('offene Ladenkasse');
+    expect(dialog.textContent).toContain('Die Einnahmen eines Tages ergeben sich aus der Zählung am Abend');
+    expect(posts(s)).toEqual([]);
+    await choose(dialog, 'Wie wird die Barkasse geführt?', 'offene Ladenkasse');
+    await type(field<HTMLSelectElement>(dialog, 'Vorschlag für den Bereich'), 'WGB');
+    await submit(dialog, 'Anlegen');
+    await until(() => status(app.container).includes('Konto B3 angelegt.'));
+    expect(posts(s).map((c) => c.body)).toEqual([{ code: 'B3', name: 'Thekenkasse', kind: 'CASH', cash_mode: 'OPEN_TILL', default_area: 'WGB', iban_last4: null }]);
+    await until(() => app.text().includes('B3 · Thekenkasse'));
+    await settle();
+    expect(document.activeElement).toBe(create);
+
+    await click(button(app.container, 'Konto anlegen'));
+    dialog = openDialog();
+    await type(field(dialog, 'Kürzel'), 'K2');
+    await type(field(dialog, 'Name'), 'Tagesgeld');
+    await choose(dialog, 'Art', 'Barkasse');
+    await choose(dialog, 'Wie wird die Barkasse geführt?', 'Einzelaufzeichnung');
+    await choose(dialog, 'Art', 'Girokonto');
+    for (const bad of ['123', '12a4', '12345']) {
+      await type(field(dialog, 'Letzte 4 Ziffern der IBAN (frei)'), bad);
+      await submit(dialog, 'Anlegen');
+      expect(errorOf(field(dialog, 'Letzte 4 Ziffern der IBAN (frei)'))).toBe('Genau 4 Ziffern, oder das Feld leer lassen.');
+    }
+    await type(field(dialog, 'Letzte 4 Ziffern der IBAN (frei)'), '0815');
+    await submit(dialog, 'Anlegen');
+    await until(() => posts(s).length === 2);
+    expect(posts(s)[1]!.body).toEqual({ code: 'K2', name: 'Tagesgeld', kind: 'BANK', cash_mode: null, default_area: 'IDEELL', iban_last4: '0815' });
+  });
+
+  it('checks the code against ^[A-Z][A-Z0-9]{0,4}$', async () => {
+    const s = server();
+    const app = await openAccounts();
+    await click(button(app.container, 'Konto anlegen'));
+    const dialog = openDialog();
+    await type(field(dialog, 'Name'), 'Konto');
+    await choose(dialog, 'Art', 'Girokonto');
+    for (const code of ['1K', 'K-1', 'KÄ', 'K 1']) {
+      await type(field(dialog, 'Kürzel'), code);
+      await submit(dialog, 'Anlegen');
+      expect(errorOf(field(dialog, 'Kürzel')), code).toContain('vorn ein Großbuchstabe');
+    }
+    expect(posts(s)).toEqual([]);
+    // maxLength keeps a sixth character out of the field.
+    expect(field(dialog, 'Kürzel').maxLength).toBe(5);
+    await type(field(dialog, 'Kürzel'), 'KASSE');
+    await submit(dialog, 'Anlegen');
+    await until(() => posts(s).length === 1);
+    expect(posts(s)[0]!.body.code).toBe('KASSE');
+  });
+
+  for (const [code, text] of [
+    ['code_exists', 'Dieses Kürzel hat schon ein anderes Konto.'],
+    ['too_many_accounts', 'Es gibt schon 50 Konten'],
+  ] as const) {
+    it(`${code} shows its text and keeps the dialog`, async () => {
+      const s = server();
+      s.failNext('POST', /^\/api\/accounts$/, 409, code);
+      const app = await openAccounts();
+      await click(button(app.container, 'Konto anlegen'));
+      const dialog = openDialog();
+      await type(field(dialog, 'Kürzel'), 'K1');
+      await type(field(dialog, 'Name'), 'Zweites Girokonto');
+      await choose(dialog, 'Art', 'Girokonto');
+      await submit(dialog, 'Anlegen');
+      await until(() => dialog.textContent!.includes(text));
+      expect(openDialog()).toBe(dialog);
+    });
+  }
+
+  it('changing sends only what changed; code and kind are read only', async () => {
+    const s = server();
+    const app = await openAccounts();
+    const edit = button(app.container, 'Konto K1 ändern');
+    await click(edit);
+    const dialog = openDialog();
+    expect(dialog.textContent).toContain('Konto K1 ändern');
+    expect(() => field(dialog, 'Kürzel')).toThrow();
+    expect(dialog.textContent).toContain('Kürzel');
+    expect(dialog.textContent).toContain('Lässt sich nicht ändern.');
+    expect(dialog.querySelectorAll('input[type="radio"]')).toHaveLength(0);
+    // Nothing changed: nothing sent.
+    await submit(dialog, 'Speichern');
+    expect(patches(s)).toEqual([]);
+    expect(() => openDialog()).toThrow();
+    await click(edit);
+    const again = openDialog();
+    await type(field(again, 'Name'), 'Girokonto Sparkasse');
+    await type(field(again, 'Letzte 4 Ziffern der IBAN (frei)'), '4711');
+    await submit(again, 'Speichern');
+    await until(() => status(app.container).includes('Konto K1 gespeichert.'));
+    expect(patches(s).map((c) => [c.path, c.body])).toEqual([['/api/accounts/acc-bank', { name: 'Girokonto Sparkasse', iban_last4: '4711' }]]);
+    await settle();
+    expect(document.activeElement).toBe(button(app.container, 'Konto K1 ändern'));
+  });
+
+  it('deactivating asks first, reactivating too', async () => {
+    const s = server();
+    const app = await openAccounts();
+    await click(button(app.container, 'Konto B1 ändern'));
+    await click(button(openDialog(), 'Deaktivieren'));
+    const question = openDialog();
+    expect(question.textContent).toContain('Konto B1 deaktivieren?');
+    expect(question.textContent).toContain('Seine Buchungen bleiben stehen');
+    expect(patches(s)).toEqual([]);
+    await click(button(question, 'Deaktivieren'));
+    await until(() => status(app.container).includes('Konto B1 deaktiviert.'));
+    expect(patches(s).map((c) => c.body)).toEqual([{ active: false }]);
+    await click(button(app.container, 'Konto B1 ändern'));
+    await click(button(openDialog(), 'Wieder aktivieren'));
+    await click(button(openDialog(), 'Abbrechen'));
+    expect(patches(s)).toHaveLength(1);
+    await click(button(app.container, 'Konto B1 ändern'));
+    await click(button(openDialog(), 'Wieder aktivieren'));
+    await click(button(openDialog(), 'Wieder aktivieren'));
+    await until(() => patches(s).length === 2);
+    expect(patches(s)[1]!.body).toEqual({ active: true });
+  });
+
+  it('while a call runs the buttons of the dialog are off and it goes out once', async () => {
+    const s = server();
+    const app = await openAccounts();
+    await click(button(app.container, 'Konto anlegen'));
+    const dialog = openDialog();
+    await type(field(dialog, 'Kürzel'), 'K9');
+    await type(field(dialog, 'Name'), 'Sparbuch');
+    await choose(dialog, 'Art', 'Girokonto');
+    let release!: () => void;
+    s.hold = new Promise((r) => (release = r));
+    await submit(dialog, 'Anlegen');
+    expect((button(dialog, 'Anlegen') as HTMLButtonElement).disabled).toBe(true);
+    expect((button(dialog, 'Abbrechen') as HTMLButtonElement).disabled).toBe(true);
+    await submit(dialog, 'Anlegen');
+    s.hold = null;
+    release();
+    await until(() => status(app.container).includes('Konto K9 angelegt.'));
+    expect(posts(s)).toHaveLength(1);
+    expect(() => openDialog()).toThrow();
+  });
+
+  it('without a year: no opening balance, a way to the years', async () => {
+    const s = server();
+    s.years = [];
+    const app = await renderApp({ path: '/accounts' });
+    await until(() => app.text().includes('Noch kein Geschäftsjahr'));
+    expect(queryButton(app.container, 'Anfangsbestand von K1 für 2026 setzen')).toBeUndefined();
+    expect(button(app.container, 'Geschäftsjahr eröffnen').getAttribute('href')).toBe('/settings');
+    expect(s.callsTo('GET', /^\/api\/accounts/).at(-1)!.path).toBe('/api/accounts');
+  });
+});
+
+describe('opening balance', () => {
+  async function openOpening(code: string) {
+    const app = await openAccounts();
+    const trigger = button(app.container, `Anfangsbestand von ${code} für 2026 setzen`);
+    await click(trigger);
+    return { app, trigger, dialog: openDialog() };
+  }
+
+  it('a bank account may be below zero', async () => {
+    const s = server();
+    const { app, trigger, dialog } = await openOpening('K1');
+    const amount = field(dialog, 'Betrag in Euro');
+    expect(amount.value).toBe('1000,00');
+    // The decimal keypad of iOS has no minus: a bank account gets the full keyboard.
+    expect(amount.inputMode).toBe('text');
+    expect(amount.getAttribute('autocapitalize')).toBe('off');
+    expect(amount.getAttribute('spellcheck')).toBe('false');
+    expect(dialog.textContent).toContain('Bestand laut Kontoauszug bzw. Zählung vom 31.12.');
+    expect(button(dialog, 'Woher kommt der Anfangsbestand?').getAttribute('href')).toBe('https://verein.example/hilfe/finanzen-einrichten#anfangsbestand');
+    await type(amount, '-12,50');
+    await submit(dialog, 'Speichern');
+    await until(() => status(app.container).includes('Anfangsbestand von K1 am 1.1.2026'));
+    expect(openings(s).map((c) => [c.path, c.body])).toEqual([['/api/accounts/acc-bank/opening/2026', { amount_cents: -1250 }]]);
+    await until(() => plain(app.text()).includes('\u221212,50 € (überzogen)'));
+    expect(plain(app.text())).not.toContain('-12,50 €');
+    await settle();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('a cash box not; more than 100 000 000 000 cents neither', async () => {
+    const s = server();
+    const { dialog } = await openOpening('B1');
+    const amount = field(dialog, 'Betrag in Euro');
+    expect(amount.inputMode).toBe('decimal');
+    for (const [text, error] of [
+      ['-12,50', 'Eine Barkasse kann nicht im Minus stehen.'],
+      ['1000000000,01', 'Höchstens 1 Milliarde Euro.'],
+      ['99999999999999', 'Höchstens 1 Milliarde Euro.'],
+      ['12,505', 'Bitte einen Betrag in Euro mit höchstens zwei Nachkommastellen eingeben, z. B. 12,50.'],
+      ['', 'Bitte einen Betrag eingeben.'],
+    ] as const) {
+      await type(amount, text);
+      await submit(dialog, 'Speichern');
+      await settle();
+      expect(errorOf(amount), text).toBe(error);
+      expect(document.activeElement).toBe(amount);
+    }
+    expect(openings(s)).toEqual([]);
+    await type(amount, '1000000000');
+    await submit(dialog, 'Speichern');
+    await until(() => openings(s).length === 1);
+    expect(openings(s)[0]!.body).toEqual({ amount_cents: 100_000_000_000 });
+  });
+
+  it('opening_locked shows its text and the list keeps the old amount', async () => {
+    const s = server();
+    s.addEntry({ account_id: 'acc-bank', text: 'Beitrag' });
+    const { app, dialog } = await openOpening('K1');
+    await type(field(dialog, 'Betrag in Euro'), '77,00');
+    await submit(dialog, 'Speichern');
+    await until(() => dialog.textContent!.includes('darum ist der Anfangsbestand gesperrt. Stimmt er nicht, gleiche den Unterschied mit einer Korrekturbuchung aus.'));
+    await click(button(dialog, 'Abbrechen'));
+    expect(plain(app.text())).toContain('1.000,00 €');
+    expect(plain(app.text())).not.toContain('77,00 €');
+  });
+});
+
+describe('the menu', () => {
+  it('marks "Einrichten" on /settings, /accounts and /categories', async () => {
+    server();
+    for (const path of ['/settings', '/accounts', '/categories']) {
+      const app = await renderApp({ path });
+      await until(() => !!app.container.querySelector('vos-nav a[aria-current="page"]'));
+      expect(app.container.querySelector('vos-nav a[aria-current="page"]')!.textContent).toBe('Einrichten');
+      expect(app.container.querySelector('vos-nav a[aria-current="page"]')!.getAttribute('icon')).toBe('settings');
+    }
+  });
+});
+

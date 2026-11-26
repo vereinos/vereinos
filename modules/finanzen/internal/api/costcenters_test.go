@@ -1,8 +1,10 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -233,5 +235,69 @@ func TestCategoryExportErase(t *testing.T) {
 		if strings.Contains(logs, secret) {
 			t.Errorf("log holds %q", secret)
 		}
+	}
+}
+
+// TestDepartments: GET /api/departments needs a session (401) and
+// finanzen.einrichten (403); it hands on exactly id and name of each
+// department of the core, a failing core is 503 core_unavailable, and the
+// log names no department.
+func TestDepartments(t *testing.T) {
+	e := newEnv(t, "2026-11-25")
+	type dep struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	tests := []struct {
+		name   string
+		cookie *http.Cookie
+		status int // of the departments at the core, 0 is normal
+		want   int
+		code   string
+	}{
+		{"no session", nil, 0, http.StatusUnauthorized, "unauthorized"},
+		{"read only", e.signIn("sub-read", RightRead), 0, http.StatusForbidden, "forbidden"},
+		{"book and close", e.signIn("sub-book", RightRead, RightBook, RightClose), 0, http.StatusForbidden, "forbidden"},
+		{"setup", e.signIn("sub-setup", RightRead, RightSetup), 0, http.StatusOK, ""},
+		{"core fails", e.signIn("sub-setup2", RightRead, RightSetup), http.StatusInternalServerError, http.StatusServiceUnavailable, "core_unavailable"},
+		{"core refuses", e.signIn("sub-setup3", RightRead, RightSetup), http.StatusForbidden, http.StatusServiceUnavailable, "core_unavailable"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e.core.SetDepartmentsStatus(tt.status)
+			defer e.core.SetDepartmentsStatus(0)
+			w := e.do(tt.cookie, "GET", "/api/departments", nil)
+			if tt.want != http.StatusOK {
+				wantError(t, w, tt.want, tt.code)
+				return
+			}
+			mustStatus(t, w, http.StatusOK)
+			var raw map[string][]map[string]any
+			if err := json.Unmarshal(w.Body.Bytes(), &raw); err != nil || len(raw) != 1 {
+				t.Fatalf("%s: %v", w.Body.String(), err)
+			}
+			for _, d := range raw["departments"] {
+				if len(d) != 2 {
+					t.Fatalf("more than id and name: %v", d)
+				}
+			}
+			got := decodeBody[struct{ Departments []dep }](t, w).Departments
+			want := []dep{{"dep-chor", "Abteilung dep-chor"}, {"dep-fussball", "Abteilung dep-fussball"}}
+			if !slices.Equal(got, want) {
+				t.Fatalf("%v", got)
+			}
+		})
+	}
+	if n := e.query(`SELECT count(*) FROM audit_log`); n != int64(0) {
+		t.Fatalf("listing the departments wrote %v audit lines", n)
+	}
+	logs := e.logs.String()
+	for _, s := range []string{"Abteilung", "dep-chor", "dep-fussball", "Erwachsene"} {
+		if strings.Contains(logs, s) {
+			t.Errorf("log names %q: %s", s, logs)
+		}
+	}
+	if !strings.Contains(logs, `"route":"/api/departments"`) {
+		t.Errorf("no request line: %s", logs)
 	}
 }

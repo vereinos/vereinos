@@ -154,6 +154,24 @@ func (s *server) patchCostCenter(w http.ResponseWriter, r *http.Request, sess *s
 	writeJSON(w, http.StatusOK, c)
 }
 
+// listDepartments hands the UI the departments of the core with ID and
+// name, to pick the department of a cost centre. Nothing is kept or
+// logged; without the core 503 core_unavailable.
+func (s *server) listDepartments(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+	if s.Directory == nil {
+		s.fail(w, r, errCoreUnavailable)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), coreCheckLimit)
+	defer cancel()
+	deps, err := s.Directory.Departments(ctx)
+	if err != nil {
+		s.fail(w, r, errCoreUnavailable)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"departments": deps})
+}
+
 func (s *server) checkDepartment(ctx context.Context, id string) error {
 	if s.Directory == nil {
 		return errCoreUnavailable

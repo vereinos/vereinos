@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
-import type { Account, Category, CostCenter, Draft, Entry, EntryInput, Restore, Settings, Year } from '@/types';
-import { RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ } from '@/types';
+import type { Account, Category, CostCenter, Department, Draft, Entry, EntryInput, Restore, Settings, Year } from '@/types';
+import { RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ, RIGHT_SETUP } from '@/types';
 
 /** A request the app sent. */
 export interface Call {
@@ -35,13 +35,23 @@ export function cash(extra: Partial<Account> = {}): Account {
   return { ...bank(), id: 'acc-cash', code: 'B1', name: 'Barkasse', kind: 'CASH', cash_mode: 'LEDGER', default_area: null, opening_cents: 5000, ...extra };
 }
 
+const marks = { taxable_turnover: false, sport_event: false, chart_account: null };
+
 export const CATEGORIES: Category[] = [
-  { id: 'cat-fee', key: 'fees', name_de: 'Mitgliedsbeiträge', name_en: 'Membership fees', direction: 'IN', default_area: 'IDEELL', active: true },
-  { id: 'cat-bar', key: 'bar', name_de: 'Getränkeverkauf', name_en: 'Drinks sold', direction: 'IN', default_area: 'WGB', active: true },
-  { id: 'cat-rent', key: 'rent', name_de: 'Hallenmiete', name_en: null, direction: 'OUT', default_area: 'ZB', active: true },
-  { id: 'cat-misc', key: 'misc', name_de: 'Sonstiges', name_en: 'Other', direction: 'BOTH', default_area: 'VV', active: true },
-  { id: 'cat-old', key: 'old', name_de: 'Alte Kategorie', name_en: null, direction: 'IN', default_area: 'IDEELL', active: false },
+  { id: 'cat-fee', key: 'fees', name_de: 'Mitgliedsbeiträge', name_en: 'Membership fees', direction: 'IN', default_area: 'IDEELL', active: true, ...marks },
+  { id: 'cat-bar', key: 'bar', name_de: 'Getränkeverkauf', name_en: 'Drinks sold', direction: 'IN', default_area: 'WGB', active: true, ...marks, taxable_turnover: true },
+  { id: 'cat-rent', key: 'rent', name_de: 'Hallenmiete', name_en: null, direction: 'OUT', default_area: 'ZB', active: true, ...marks },
+  { id: 'cat-misc', key: 'misc', name_de: 'Sonstiges', name_en: 'Other', direction: 'BOTH', default_area: 'VV', active: true, ...marks },
+  { id: 'cat-old', key: 'old', name_de: 'Alte Kategorie', name_en: null, direction: 'IN', default_area: 'IDEELL', active: false, ...marks },
 ];
+
+/** The keys a template adds (a few of the real ones, made up). */
+const TEMPLATE_KEYS: Record<string, string[]> = {
+  SPORT: ['fees', 'donations', 'entry_fees'],
+  CULTURE: ['fees', 'donations', 'event_admission', 'music_lessons'],
+  SUPPORT: ['fees', 'donations', 'forwarding'],
+  EMPTY: [],
+};
 
 export const COST_CENTERS: CostCenter[] = [{ id: 'cc-fest', name: 'Sommerfest', department_id: null, active: true }];
 
@@ -54,7 +64,23 @@ export class FakeServer {
   rights: string[] = [RIGHT_READ, RIGHT_BOOK, RIGHT_CLOSE];
   coreUrl = 'https://verein.example';
   today = '2026-11-25';
-  settings: Settings = { key_state: 'ok', restore_pending: false };
+  settings: Settings = {
+    notify_role: 'vorstand',
+    small_business: true,
+    template: 'SPORT',
+    created_at: '2026-01-01T10:00:00Z',
+    updated_at: null,
+    key_state: 'ok',
+    restore_pending: false,
+  };
+  /** The roles of the club (notify_role). */
+  roles = ['vorstand', 'kassenwart'];
+  departments: Department[] = [
+    { id: 'dep-ball', name: 'Fußball' },
+    { id: 'dep-chor', name: 'Chor' },
+  ];
+  /** The core does not answer: notify_role and the departments get 503 core_unavailable. */
+  coreDown = false;
   years: Year[] = [
     { year: 2025, state: 'OPEN', opened_at: '2025-01-01T10:00:00Z' },
     { year: 2026, state: 'OPEN', opened_at: '2026-01-01T10:00:00Z' },
@@ -162,6 +188,16 @@ export class FakeServer {
     const seg = path.split('/').map(decodeURIComponent);
     if (!this.rights.includes(RIGHT_READ)) return no(403, 'forbidden');
     const book = this.rights.includes(RIGHT_BOOK);
+    const setup = this.rights.includes(RIGHT_SETUP);
+    const setupRoute =
+      route === 'PUT /api/settings' ||
+      route === 'POST /api/years' ||
+      route === 'GET /api/departments' ||
+      (method !== 'GET' && ['accounts', 'categories', 'cost-centers'].includes(seg[2] ?? ''));
+    if (setupRoute) {
+      if (!setup) return no(403, 'forbidden');
+      return this.setupAnswer(method, route, seg, body);
+    }
 
     if (route === 'GET /api/me') return ok({ rights: this.rights, coreUrl: this.coreUrl, today: this.today });
     if (route === 'GET /api/settings') return ok(structuredClone(this.settings));
@@ -257,6 +293,109 @@ export class FakeServer {
         this.drafts = this.drafts.filter((x) => x.id !== d.id);
         return { status: 204 };
       }
+    }
+    return no(404, 'not_found');
+  }
+
+  /** The routes of finanzen.einrichten, with the checks of the server that the UI must show. */
+  private setupAnswer(method: string, route: string, seg: string[], body: any): Answer {
+    const ok = (b: unknown, status = 200): Answer => ({ status, body: structuredClone(b) });
+    const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
+    const year = Number(this.today.slice(0, 4));
+    if (route === 'PUT /api/settings') {
+      if (typeof body.small_business !== 'boolean') return no(400, 'invalid');
+      if (body.notify_role !== null) {
+        if (this.coreDown) return no(503, 'core_unavailable');
+        if (!this.roles.includes(body.notify_role)) return no(422, 'unknown_role');
+      }
+      this.settings = { ...this.settings, small_business: body.small_business, notify_role: body.notify_role ?? 'vorstand', updated_at: '2026-11-25T10:00:00Z' };
+      return ok(this.settings);
+    }
+    if (route === 'GET /api/departments') {
+      if (this.coreDown) return no(503, 'core_unavailable');
+      return ok({ departments: this.departments });
+    }
+    if (route === 'POST /api/years') {
+      const y = body.year;
+      if (this.years.some((x) => x.year === y)) return no(409, 'year_exists');
+      const last = this.years.length ? Math.max(...this.years.map((x) => x.year)) : null;
+      if (last === null ? y < 2000 || y > year : y > year + 1) return no(400, 'invalid');
+      if (last !== null && y !== last + 1) return no(409, 'year_not_next');
+      const opened = { year: y, state: 'OPEN', opened_at: '2026-11-25T10:00:00Z' };
+      this.years.push(opened);
+      return ok(opened, 201);
+    }
+    if (route === 'POST /api/accounts') {
+      if (this.accounts.some((a) => a.code === body.code)) return no(409, 'code_exists');
+      if (this.accounts.length >= 50) return no(409, 'too_many_accounts');
+      const a: Account = { id: newId('acc'), active: true, created_at: '2026-11-25T10:00:00Z', opening_cents: null, ...body };
+      this.accounts.push(a);
+      return ok(a, 201);
+    }
+    if (method === 'PATCH' && seg[2] === 'accounts') {
+      const a = this.accounts.find((x) => x.id === seg[3]);
+      if (!a) return no(404, 'not_found');
+      if ('code' in body || 'kind' in body) return no(400, 'invalid');
+      Object.assign(a, body);
+      return ok(a);
+    }
+    if (method === 'PUT' && seg[2] === 'accounts' && seg[4] === 'opening') {
+      const a = this.accounts.find((x) => x.id === seg[3]);
+      if (!a) return no(404, 'not_found');
+      const y = Number(seg[5]);
+      if (!this.years.some((x) => x.year === y)) return no(404, 'year_not_found');
+      const cents = body.amount_cents;
+      if (!Number.isInteger(cents) || Math.abs(cents) > 100_000_000_000 || (a.kind === 'CASH' && cents < 0)) return no(400, 'invalid');
+      if (this.entries.some((e) => e.account_id === a.id && e.year === y)) return no(409, 'opening_locked');
+      a.opening_cents = cents;
+      return ok({ account_id: a.id, year: y, amount_cents: cents, source: 'MANUAL', set_at: '2026-11-25T10:00:00Z' });
+    }
+    if (route === 'POST /api/categories/template') {
+      const keys = TEMPLATE_KEYS[body.template];
+      if (!keys) return no(400, 'invalid');
+      let created = 0;
+      for (const key of keys) {
+        if (this.categories.some((c) => c.key === key)) continue;
+        this.categories.push({ id: newId('cat'), key, name_de: `Vorlage ${key}`, name_en: null, direction: 'IN', default_area: 'IDEELL', active: true, ...marks });
+        created++;
+      }
+      this.settings.template = body.template;
+      return ok({ template: body.template, created });
+    }
+    if (route === 'POST /api/categories') {
+      if (this.categories.some((c) => c.key === body.key)) return no(409, 'key_exists');
+      if (this.categories.length >= 200) return no(409, 'too_many_categories');
+      if (body.direction !== 'IN' && (body.taxable_turnover || body.sport_event)) return no(400, 'invalid');
+      const c: Category = { id: newId('cat'), active: true, ...body };
+      this.categories.push(c);
+      return ok(c, 201);
+    }
+    if (method === 'PATCH' && seg[2] === 'categories') {
+      const c = this.categories.find((x) => x.id === seg[3]);
+      if (!c) return no(404, 'not_found');
+      if ('key' in body || 'direction' in body) return no(400, 'invalid');
+      Object.assign(c, body);
+      return ok(c);
+    }
+    if (route === 'POST /api/cost-centers' || (method === 'PATCH' && seg[2] === 'cost-centers')) {
+      const have = method === 'PATCH' ? this.costCenters.find((x) => x.id === seg[3]) : undefined;
+      if (method === 'PATCH' && !have) return no(404, 'not_found');
+      const name: string | undefined = body.name;
+      if (name !== undefined && this.costCenters.some((c) => c !== have && c.name.toLowerCase() === name.toLowerCase())) return no(409, 'name_exists');
+      const dep: string | null | undefined = body.department_id;
+      if (dep && dep !== have?.department_id) {
+        if (this.coreDown) return no(503, 'core_unavailable');
+        if (!this.departments.some((d) => d.id === dep)) return no(422, 'unknown_department');
+        if (this.costCenters.some((c) => c !== have && c.department_id === dep)) return no(409, 'department_taken');
+      }
+      if (have) {
+        Object.assign(have, body);
+        return ok(have);
+      }
+      if (this.costCenters.length >= 200) return no(409, 'too_many_cost_centers');
+      const c: CostCenter = { id: newId('cc'), department_id: null, active: true, ...body };
+      this.costCenters.push(c);
+      return ok(c, 201);
     }
     return no(404, 'not_found');
   }

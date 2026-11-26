@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { centsText, MAX_CENTS, parseEuro } from './money';
+import { centsText, formatSigned, MAX_CENTS, parseEuro } from './money';
 
 describe('parseEuro', () => {
   it.each([
@@ -25,5 +25,16 @@ describe('centsText', () => {
     expect(centsText(1250, 'de')).toBe('12,50');
     expect(centsText(1250, 'en')).toBe('12.50');
     expect(centsText(5, 'de')).toBe('0,05');
+  });
+});
+
+describe('formatSigned', () => {
+  it.each([
+    [-1250, 'de', '\u221212,50 €'],
+    [1250, 'de', '12,50 €'],
+    [-1250, 'en', '\u2212€12.50'],
+    [0, 'de', '0,00 €'],
+  ])('%i in %s', (cents, lang, want) => {
+    expect(formatSigned(cents, lang).replace(/\s/g, ' ')).toBe(want);
   });
 });

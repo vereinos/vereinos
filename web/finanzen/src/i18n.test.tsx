@@ -4,7 +4,7 @@ import en from './locales/en.json';
 import { createI18n, detectLanguage, followTopbarLanguage } from './i18n';
 import { ApiError } from './lib/api';
 import { ERROR_CODES, errorKey } from './lib/errors';
-import { AREAS, BOOK_KINDS, ENTRY_KINDS, KEY_STATES, SOURCES } from './types';
+import { ACCOUNT_KINDS, AREAS, BOOK_KINDS, CASH_MODES, DIRECTIONS, ENTRY_KINDS, KEY_STATES, SOURCES, TEMPLATES } from './types';
 
 function keys(obj: object, prefix = ''): string[] {
   return Object.entries(obj).flatMap(([k, v]) => (typeof v === 'object' && v !== null ? keys(v, `${prefix}${k}.`) : [`${prefix}${k}`]));
@@ -28,6 +28,10 @@ describe('locales', () => {
         ...ENTRY_KINDS.map((k) => `ledger.kind.${k}`),
         ...SOURCES.map((s) => `ledger.source.${s}`),
         ...KEY_STATES.filter((s) => s !== 'ok').map((s) => `banner.key.${s}`),
+        ...ACCOUNT_KINDS.map((k) => `accounts.kind.${k}`),
+        ...CASH_MODES.flatMap((m) => [`accounts.cashMode.${m}`, `accounts.cashModeHint.${m}`]),
+        ...DIRECTIONS.flatMap((d) => [`categories.directionName.${d}`, `categories.list.direction.${d}`]),
+        ...TEMPLATES.flatMap((tpl) => [`categories.template.name.${tpl}`, `categories.template.hint.${tpl}`]),
       ];
       for (const key of all) expect(i18n.exists(key), `${lng} ${key}`).toBe(true);
     }
@@ -43,6 +47,39 @@ describe('locales', () => {
     for (const key of Object.keys(booking).filter((k) => k.startsWith('form.'))) {
       for (const lng of ['de', 'en'] as const) expect(createI18n(lng).exists(key), `${lng} ${key}`).toBe(true);
     }
+  });
+
+  it('have the text of every check of the setup', () => {
+    const keys = Object.values(setupSources).flatMap((src) => [...src.matchAll(/'((?:accounts|categories|costCenters|settings|form)\.form\.[a-zA-Z]+|form\.[a-zA-Z]+)'/g)].map((m) => m[1]!));
+    expect(keys.length).toBeGreaterThan(10);
+    for (const key of keys) {
+      for (const lng of ['de', 'en'] as const) expect(createI18n(lng).exists(key), `${lng} ${key}`).toBe(true);
+    }
+  });
+});
+
+// The checks of the setup hand back keys too.
+const setupSources = import.meta.glob(['./lib/setup.ts', './components/*-dialog.tsx', './components/settings-form.tsx', './components/template-picker.tsx', './components/year-card.tsx'], {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
+// Since F2a-ii the setup has its pages: nothing says one "follows" any more
+// (the help: TestWording in docs/hilfe/hilfe_test.go).
+
+describe('the setup is there', () => {
+  const FOLLOWS = /(Oberfläche|screen) (dafür|for it) (folgt|will follow)|kommen mit F2a|comes with F2a|F2a-ii(?!i)/i;
+  it.each([
+    ['de.json', JSON.stringify(de)],
+    ['en.json', JSON.stringify(en)],
+    ['README', readme],
+  ])('%s says no "folgt" of the setup and no F2a-ii', (_, text) => {
+    expect(text).not.toMatch(FOLLOWS);
+  });
+
+  it('the empty cash book says nothing follows', () => {
+    for (const locale of [de, en]) expect(locale.ledger.emptyText).not.toMatch(/folgt|follow/i);
   });
 });
 
@@ -138,8 +175,11 @@ describe('sources', () => {
 
   it('link every section of the help', () => {
     const all = Object.values(sources).join('\n');
-    for (const section of ['kassenbuch', 'buchen', 'bereich', 'storno', 'entwuerfe', 'wiederherstellung']) {
+    for (const section of ['kassenbuch', 'buchen', 'bereich', 'storno', 'entwuerfe', 'wiederherstellung', 'einrichten']) {
       expect(all).toContain(`/hilfe/finanzen#${section}`);
+    }
+    for (const section of ['geschaeftsjahr', 'einstellungen', 'konten', 'anfangsbestand', 'kategorien', 'kostenstellen']) {
+      expect(all).toContain(`/hilfe/finanzen-einrichten#${section}`);
     }
   });
 });

@@ -8,7 +8,8 @@ import { ChangeError } from './states';
 /**
  * A form in a modal dialog: title, fields, the error of the last try
  * (it stays open then) and "Abbrechen"/"Speichern". extra goes left of
- * the buttons (e.g. "Entfernen").
+ * the buttons (e.g. "Entfernen"). With hold every button is off while
+ * busy, and Escape waits too.
  */
 export function FormDialog({
   open,
@@ -20,6 +21,7 @@ export function FormDialog({
   onSubmit,
   onClose,
   extra,
+  hold = false,
   children,
 }: {
   open: boolean;
@@ -31,6 +33,7 @@ export function FormDialog({
   onSubmit: () => void;
   onClose: () => void;
   extra?: ReactNode;
+  hold?: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -40,8 +43,9 @@ export function FormDialog({
     e.preventDefault();
     if (!busy) onSubmit();
   };
+  const held = hold && busy;
   return (
-    <Modal open={open} labelledBy={`${id}-title`} onClose={onClose}>
+    <Modal open={open} labelledBy={`${id}-title`} onClose={() => !held && onClose()}>
       <form noValidate onSubmit={send} className="flex flex-col gap-4">
         <h2 id={`${id}-title`} className="text-headline-small">
           {title}
@@ -50,7 +54,7 @@ export function FormDialog({
         <ChangeError error={error} context={errorContext} />
         <div className="flex flex-wrap items-center justify-end gap-2">
           {extra && <div className="me-auto">{extra}</div>}
-          <Button type="button" variant="ghost" onClick={onClose}>
+          <Button type="button" variant="ghost" onClick={onClose} disabled={held}>
             {t('action.cancel')}
           </Button>
           <Button type="submit" disabled={busy || !online}>

@@ -26,7 +26,8 @@ var required = map[string][]string{
 	"backup":                   {"schluessel", "aufbewahren", "zeitplan", "jetzt-sichern", "stand", "wiederherstellen"},
 	"domain":                   {"dns", "warten", "zertifikat", "pausiert"},
 	"e-mail":                   {"verschluesselung", "anbieter", "test", "fehler"},
-	"finanzen":                 {"kassenbuch", "buchen", "bereich", "storno", "entwuerfe", "wiederherstellung"},
+	"finanzen":                 {"kassenbuch", "einrichten", "buchen", "bereich", "storno", "entwuerfe", "wiederherstellung"},
+	"finanzen-einrichten":      {"geschaeftsjahr", "einstellungen", "konten", "anfangsbestand", "kategorien", "kostenstellen"},
 	"gaeste":                   {"einladen", "teilen", "annehmen", "neuer-link", "zuruecksetzen", "messenger", "gastzugang", "datenschutz"},
 	"gruppen":                  {"einrichten", "von-hand", "regel", "filter", "datenschutz"},
 	"imkerei":                  {"aufgaben", "benachrichtigung"},
@@ -110,7 +111,7 @@ func TestPageAPI(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
 	}
-	want := []Summary{{"abteilungen", "Departments"}, {"am-computer", "Only on a computer"}, {"angemeldet-bleiben", "Staying signed in"}, {"backup", "Backups"}, {"backup-ausser-haus", "Off-site copy"}, {"beitraege", "Membership fees"}, {"beitraege-einzug", "Direct debit: mandates and collections"}, {"domain", "Domain and certificates"}, {"e-mail", "Email mailbox"}, {"finanzen", "Club treasury"}, {"gaeste", "Helpers and guests"}, {"gruppen", "Groups"}, {"imkerei", "Beekeeping"}, {"imkerei-varroa", "Counting varroa"}, {"imkerei-wanderung", "Moving hives and annual summary"}, {"kalender", "Calendar"}, {"kern-update", "Updating the core"}, {"ki", "Setting up the AI"}, {"ki-anwendungen", "Connecting AI applications"}, {"konfiguration", "Changing the configuration"}, {"mitglieder-angaben", "Member details"}, {"mitteilungen", "Alerts on the device"}, {"module", "Modules"}, {"module-anbieter", "Modules of other publishers"}, {"rollen", "Roles and rights"}, {"rundmail", "Club mail"}, {"spenden", "Donations"}, {"spenden-bestaetigungen", "Donation receipts"}, {"supervisor", "Connecting the supervisor"}, {"system", "System state"}, {"transport", "Transport"}, {"transport-struktur", "Transporting the club structure"}, {"verarbeitungsverzeichnis", "Record of processing activities"}}
+	want := []Summary{{"abteilungen", "Departments"}, {"am-computer", "Only on a computer"}, {"angemeldet-bleiben", "Staying signed in"}, {"backup", "Backups"}, {"backup-ausser-haus", "Off-site copy"}, {"beitraege", "Membership fees"}, {"beitraege-einzug", "Direct debit: mandates and collections"}, {"domain", "Domain and certificates"}, {"e-mail", "Email mailbox"}, {"finanzen", "Club treasury"}, {"finanzen-einrichten", "Setting up the treasury"}, {"gaeste", "Helpers and guests"}, {"gruppen", "Groups"}, {"imkerei", "Beekeeping"}, {"imkerei-varroa", "Counting varroa"}, {"imkerei-wanderung", "Moving hives and annual summary"}, {"kalender", "Calendar"}, {"kern-update", "Updating the core"}, {"ki", "Setting up the AI"}, {"ki-anwendungen", "Connecting AI applications"}, {"konfiguration", "Changing the configuration"}, {"mitglieder-angaben", "Member details"}, {"mitteilungen", "Alerts on the device"}, {"module", "Modules"}, {"module-anbieter", "Modules of other publishers"}, {"rollen", "Roles and rights"}, {"rundmail", "Club mail"}, {"spenden", "Donations"}, {"spenden-bestaetigungen", "Donation receipts"}, {"supervisor", "Connecting the supervisor"}, {"system", "System state"}, {"transport", "Transport"}, {"transport-struktur", "Transporting the club structure"}, {"verarbeitungsverzeichnis", "Record of processing activities"}}
 	if !slices.Equal(list.Pages, want) {
 		t.Errorf("list = %v, want %v", list.Pages, want)
 	}
@@ -440,6 +441,8 @@ func TestWording(t *testing.T) {
 		{"de/backup.md", []string{"Supervisor", "Journal"}, []string{"journalctl", "Modulverwaltung", "Protokoll"}},
 		{"de/backup-ausser-haus.md", []string{"the connection works"}, []string{"--password-stdin --replace"}},
 		{"en/backup-ausser-haus.md", []string{`"the connection works"`}, []string{"--password-stdin --replace"}},
+		{"de/finanzen.md", []string{"Oberfläche dafür folgt", "F2a-ii"}, []string{"{#einrichten}", "Kasse einrichten"}},
+		{"en/finanzen.md", []string{"will follow", "F2a-ii"}, []string{"{#einrichten}", "Set up the treasury"}},
 	} {
 		b, err := content.ReadFile(tc.file)
 		if err != nil {

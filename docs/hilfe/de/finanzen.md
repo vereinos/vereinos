@@ -1,6 +1,6 @@
 # Vereinskasse
 
-Die **Vereinskasse** ist das Kassenbuch des Vereins: Jede Einnahme und Ausgabe steht mit einer lückenlosen **Belegnummer** auf ihrem Konto, getrennt nach den vier Bereichen eines gemeinnützigen Vereins. Ansehen darf das Kassenbuch, wer das Recht **Kassenbuch ansehen** hat; buchen, stornieren und Entwürfe speichern, wer **buchen** darf. Konten, Geschäftsjahre und Kategorien richtet ein, wer die Kasse einrichten darf.
+Die **Vereinskasse** ist das Kassenbuch des Vereins: Jede Einnahme und Ausgabe steht mit einer lückenlosen **Belegnummer** auf ihrem Konto, getrennt nach den vier Bereichen eines gemeinnützigen Vereins. Ansehen darf das Kassenbuch, wer das Recht **Kassenbuch ansehen** hat; buchen, stornieren und Entwürfe speichern, wer **buchen** darf. Konten, Geschäftsjahre und Kategorien richtet ein, wer die Kasse einrichten darf (siehe [Vereinskasse einrichten](/hilfe/finanzen-einrichten)).
 
 ## Kassenbuch {#kassenbuch}
 
@@ -13,7 +13,11 @@ Jede Buchung zeigt Belegnummer, Tag, Art (Einnahme, Ausgabe, Umbuchung hinaus od
 - **Storno von …**: die Gegenbuchung zu der genannten Belegnummer.
 - **von Hand** oder **Import**: woher die Buchung kommt.
 
-Am Handy stehen die Buchungen als Karten, am großen Bildschirm als Tabelle. Mit **Weitere laden** kommen ältere Seiten dazu. Gibt es noch kein Geschäftsjahr oder kein aktives Konto, steht dort „Die Kasse ist noch nicht eingerichtet“. Konten, Jahr und Kategorien richtet in dieser Version noch die Administration ein; eine Oberfläche dafür folgt.
+Am Handy stehen die Buchungen als Karten, am großen Bildschirm als Tabelle. Mit **Weitere laden** kommen ältere Seiten dazu. Gibt es noch kein Geschäftsjahr oder kein aktives Konto, steht dort „Die Kasse ist noch nicht eingerichtet“ – wer die Kasse einrichten darf, kommt von dort mit **Kasse einrichten** weiter (siehe [Vereinskasse einrichten](/hilfe/finanzen-einrichten)).
+
+## Einrichten {#einrichten}
+
+Unter **Einrichten** im Menü (nur mit dem Recht **Kasse einrichten**) bereitest du die Kasse vor: Geschäftsjahr, Einstellungen, Konten mit Anfangsbestand, Kategorien und Kostenstellen. Wie das geht, steht unter [Vereinskasse einrichten](/hilfe/finanzen-einrichten).
 
 ## Buchen {#buchen}
 

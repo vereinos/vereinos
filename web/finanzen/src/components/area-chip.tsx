@@ -2,7 +2,7 @@ import { ChevronDown } from 'lucide-react';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@vereinos/ui/lib/utils';
-import { type Area, AREAS } from '@/types';
+import { type Area, AREAS, isArea } from '@/types';
 
 /**
  * The area of a line as a chip that is always shown ("Bereich: ideeller
@@ -45,7 +45,9 @@ export function AreaChip({
         <select
           id={id}
           value={value}
-          onChange={(e) => onChange(e.target.value as Area)}
+          onChange={(e) => {
+            if (isArea(e.target.value)) onChange(e.target.value);
+          }}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${id}-error` : undefined}
           className="text-label-large absolute -inset-px cursor-pointer appearance-none opacity-0"

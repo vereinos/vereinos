@@ -26,6 +26,11 @@ export function centsText(cents: number, lang: string): string {
   return `${cents < 0 ? '-' : ''}${Math.trunc(abs / 100)}${separator(lang)}${String(abs % 100).padStart(2, '0')}`;
 }
 
+/** Like formatCents, but with a true minus sign (U+2212), easier to see than a hyphen. */
+export function formatSigned(cents: number, lang: string): string {
+  return formatCents(cents, lang).replace('-', '\u2212');
+}
+
 /** Cents as an amount in euros in the language of the page ("24.680,00 €"). */
 export function formatCents(cents: number, lang: string): string {
   return new Intl.NumberFormat(lang, { style: 'currency', currency: 'EUR' }).format(cents / 100);

@@ -1,6 +1,6 @@
 # Club treasury
 
-The **club treasury** is the cash book of the club: every income and expense stands on its account with a gap-free **document number**, separated by the four areas of a non-profit club. Whoever has the right **view the cash book** may look at it; whoever may **book** books, reverses and saves drafts. Accounts, fiscal years and categories are set up by whoever may set up the treasury.
+The **club treasury** is the cash book of the club: every income and expense stands on its account with a gap-free **document number**, separated by the four areas of a non-profit club. Whoever has the right **view the cash book** may look at it; whoever may **book** books, reverses and saves drafts. Accounts, fiscal years and categories are set up by whoever may set up the treasury (see [Setting up the treasury](/hilfe/finanzen-einrichten)).
 
 ## Cash book {#kassenbuch}
 
@@ -13,7 +13,11 @@ Each entry shows its document number, day, kind (income, expense, transfer out o
 - **Reversal of …**: the counter-entry to the document number named.
 - **by hand** or **Import**: where the entry comes from.
 
-On a phone the entries are cards, on a large screen a table. **Load more** adds older pages. Without a fiscal year or an active account it says “The treasury is not set up yet”. In this version the administration still sets up accounts, year and categories; a screen for it will follow.
+On a phone the entries are cards, on a large screen a table. **Load more** adds older pages. Without a fiscal year or an active account it says “The treasury is not set up yet” – whoever may set up the treasury goes on from there with **Set up the treasury** (see [Setting up the treasury](/hilfe/finanzen-einrichten)).
+
+## Set up {#einrichten}
+
+Under **Set up** in the menu (only with the right **set up the treasury**) you prepare the treasury: fiscal year, settings, accounts with opening balance, categories and cost centres. How it works: [Setting up the treasury](/hilfe/finanzen-einrichten).
 
 ## Booking {#buchen}
 

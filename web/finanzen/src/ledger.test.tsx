@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cash, FakeServer } from './test/fake-server';
 import { button, click, field, plain, queryButton, renderApp, type, until } from './test/helpers';
 import { setWide } from './test/setup';
+import { RIGHT_SETUP } from './types';
 
 const entriesCalls = (s: FakeServer) => s.callsTo('GET', /^\/api\/entries\?/).map((c) => Object.fromEntries(new URL(c.path, 'https://x').searchParams));
 
@@ -107,9 +108,32 @@ describe('cash book', () => {
     await until(() => app.text().includes('Die Kasse ist noch nicht eingerichtet'));
     expect(entriesCalls(server)).toEqual([]);
     expect(queryButton(app.container, 'Buchen')).toBeUndefined();
-    expect(app.text()).toContain('Die Einrichtung (Konten, Jahr, Kategorien) übernimmt vorerst die Administration');
-    expect(button(app.container, 'Wie wird die Kasse eingerichtet?').getAttribute('href')).toBe('https://verein.example/hilfe/finanzen#kassenbuch');
+    expect(app.text()).toContain('Bevor gebucht werden kann, braucht die Kasse ein Geschäftsjahr und mindestens ein aktives Konto.');
+    expect(app.text()).toContain('erst das Jahr, dann die Konten');
+    expect(button(app.container, 'Wie wird die Kasse eingerichtet?').getAttribute('href')).toBe('https://verein.example/hilfe/finanzen#einrichten');
   });
+
+  // Without finanzen.einrichten the hint names who does it; with it a link leads there. Never "folgt".
+  for (const may of [false, true]) {
+    it(`the empty cash book ${may ? 'links the setup' : 'names who sets up'}`, async () => {
+      const server = new FakeServer();
+      server.years = [];
+      if (may) server.rights = [...server.rights, RIGHT_SETUP];
+      const app = await renderApp();
+      await until(() => app.text().includes('Die Kasse ist noch nicht eingerichtet'));
+      const link = queryButton(app.container, 'Kasse einrichten');
+      expect(app.text()).not.toMatch(/folgt/);
+      if (may) {
+        expect(link?.getAttribute('href')).toBe('/settings');
+        expect(app.text()).not.toContain('Frag den Vorstand oder die Kasse.');
+        await click(link);
+        await until(() => app.path() === '/settings');
+      } else {
+        expect(link).toBeUndefined();
+        expect(app.text()).toContain('Frag den Vorstand oder die Kasse.');
+      }
+    });
+  }
 
   it('without an active account the cash is not set up', async () => {
     const server = new FakeServer();

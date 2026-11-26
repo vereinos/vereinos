@@ -1,4 +1,4 @@
-import type { Account, Area, BookKind, Category, EntryInput, LineInput } from '@/types';
+import { type Account, type Area, type BookKind, type Category, type EntryInput, isArea, type LineInput } from '@/types';
 import type { BookBody } from './api';
 import { isDay } from './format';
 import { centsText, MAX_CENTS, parseEuro } from './money';
@@ -120,12 +120,12 @@ export function bookBody(f: BookForm, categories: ReadonlyMap<string, Category>,
   if (f.kind === 'TRANSFER') return { ...base, to_account_id: f.toAccountId, amount_cents: parseEuro(lines[0]!.amount)! };
   return {
     ...base,
-    lines: lines.map((l) => ({
-      area: lineArea(l, categories, account) as Area,
-      category_id: l.categoryId,
-      cost_center_id: l.costCenterId || null,
-      amount_cents: parseEuro(l.amount)!,
-    })),
+    lines: lines.map((l, i) => {
+      const area = lineArea(l, categories, account);
+      // validate() lets no line without an area through; sending one anyway would be refused.
+      if (!isArea(area)) throw new Error(`bookBody: line ${i + 1} has no area`);
+      return { area, category_id: l.categoryId, cost_center_id: l.costCenterId || null, amount_cents: parseEuro(l.amount)! };
+    }),
   };
 }
 

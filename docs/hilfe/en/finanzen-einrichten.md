@@ -1,0 +1,27 @@
+# Setting up the treasury
+
+Under **Set up** in the menu of the [club treasury](/hilfe/finanzen) you prepare the treasury – only with the right **set up the treasury**. The order: a **fiscal year**, the **accounts** with their opening balance, the **categories** and, if you like, **cost centres**. Nothing is ever deleted; what is no longer needed you deactivate after a question.
+
+## Fiscal year {#geschaeftsjahr}
+
+A fiscal year is a calendar year; entries go only into open years. For the first you choose the year from which the treasury is kept here (2000 to today), after that always the next one is added, at most up to next year. Since a year is never deleted, the treasury asks first.
+
+## Settings {#einstellungen}
+
+**Small business** (§ 19 UStG) means: the club shows no VAT. The treasury has no VAT fields; if in doubt, ask a tax adviser. The **role for notifications** gets the state of the books every month (monthly anchor); enter the identifier of a role from the role management, empty means `vorstand`.
+
+## Accounts {#konten}
+
+An account is a **current account** or a **cash box**. The **code** (e.g. `K1`) comes before every document number and, like the kind, cannot be changed later. For a cash box you choose how it is kept: **single records** (every income on its own, the usual case) or **open till** (with many small cash sales the takings of a day follow from the count in the evening). For a current account the last four digits of the IBAN are enough to recognise it. The **area** is only a suggestion for booking. A deactivated account is no longer offered when booking; its entries stay.
+
+## Opening balance {#anfangsbestand}
+
+The opening balance is the balance on 1 January, that is the balance of the bank statement or of the count on 31 December. A current account may be below zero (`-12.50`), a cash box not. If the account has entries in the year already, the opening balance is locked. If it is wrong then, you balance the difference with a correcting entry. On a phone the field of a current account shows the full keyboard so the minus can be reached.
+
+## Categories {#kategorien}
+
+Categories are the kinds of income and expense. The easiest start is a **template** (sports club, culture and music club, supporting association or empty). A template only adds what is missing; it overwrites and deletes nothing, a second one neither. Your own categories have a fixed **key** and a fixed **direction**; name, area and marks can be changed, which acts on future entries only. The marks **turnover** (§ 19 UStG) and **sports event** (§ 67a AO) exist for income only. The list shows deactivated categories only with “Show deactivated ones too”.
+
+## Cost centres {#kostenstellen}
+
+A cost centre is a **department** of the club or a **project** such as the summer party; it is optional when booking. The departments come from VereinOS, each has at most one cost centre. If VereinOS is not answering right now, only “none (project)” stays – saving still works. Names name projects, not persons.
