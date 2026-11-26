@@ -7,20 +7,22 @@ export interface NavItem {
   to: string;
   labelKey: string;
   icon: NavIcon;
-  /** Shown only with this permission besides reading. */
-  needs?: Exclude<keyof Permissions, 'read'>;
+  /** Shown only with this permission besides access. */
+  needs?: Extract<keyof Permissions, 'read' | 'book' | 'setup'>;
   /** Further paths on which the entry is the active one. */
   also?: readonly string[];
 }
 
 /**
- * The menu: every page needs the right to read, which the app checks
- * first; booking also finanzen.buchen, the setup finanzen.einrichten.
+ * The menu: every page needs access (finanzen.lesen or a sub cash box),
+ * which the app checks first; the overview finanzen.lesen (closed to a
+ * sub cash box), booking finanzen.buchen or a sub cash box, the setup
+ * finanzen.einrichten.
  */
 export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/', labelKey: 'nav.ledger', icon: 'list', also: ['/count'] },
   { to: '/book', labelKey: 'nav.book', icon: 'add', needs: 'book' },
-  { to: '/overview', labelKey: 'nav.overview', icon: 'chart' },
+  { to: '/overview', labelKey: 'nav.overview', icon: 'chart', needs: 'read' },
   { to: '/settings', labelKey: 'nav.setup', icon: 'settings', needs: 'setup', also: ['/accounts', '/categories', '/setup'] },
 ];
 

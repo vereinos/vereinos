@@ -4,13 +4,14 @@ import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { Select } from '@vereinos/ui/components/select';
-import { useAccounts, useMe, useYears } from '@/api/hooks';
+import { useAccounts, useMe, useRoles, useSubCash, useYears } from '@/api/hooks';
 import { AccountDialog } from '@/components/account-dialog';
 import { type AccountAction, AccountList } from '@/components/account-list';
 import { StatusBanners } from '@/components/banners';
 import { Message } from '@/components/message';
 import { OpeningDialog } from '@/components/opening-dialog';
-import { PageHeader } from '@/components/page';
+import { SubCashDialog } from '@/components/sub-cash-dialog';
+import { HelpLink, PageHeader } from '@/components/page';
 import { Empty, ErrorView, Loading } from '@/components/states';
 import { useReturnFocus } from '@/lib/return-focus';
 import { pickYear } from './ledger';
@@ -21,7 +22,9 @@ type Open = { kind: 'create' } | AccountAction | null;
  * Konten und Anfangsbestände (/accounts?year=<jahr>, finanzen.einrichten):
  * every account with its opening balance of the year, as cards and from
  * 840 px as a table; "Konto anlegen", "Ändern" and "Anfangsbestand" open
- * their dialogs. The address holds only the year.
+ * their dialogs. Each account names the roles of its sub cash box (names
+ * from GET /api/roles; without the core their IDs) and "Rollen zuordnen"
+ * opens the dialog. The address holds only the year.
  */
 export function AccountsPage() {
   const { t } = useTranslation();
@@ -31,6 +34,17 @@ export function AccountsPage() {
   const yearList = useMemo(() => (years.data ?? []).map((y) => y.year), [years.data]);
   const year = pickYear(yearList, params.get('year') ? Number(params.get('year')) : null, today);
   const accounts = useAccounts(year, !years.isPending);
+  const subCash = useSubCash(true);
+  const roles = useRoles(true);
+  const roleIds = useMemo(() => new Map((subCash.data ?? []).map((s) => [s.account_id, s.role_ids])), [subCash.data]);
+  const roleNames = useMemo(() => new Map((roles.data ?? []).map((r) => [r.id, r.name])), [roles.data]);
+  const subCashOf = (accountId: string) => roleIds.get(accountId) ?? [];
+  const subCashNames = (accountId: string): string | null => {
+    const ids = subCashOf(accountId);
+    if (ids.length === 0) return null;
+    // Without the core the IDs stand in; a role the core no longer knows says so.
+    return ids.map((r) => roleNames.get(r) ?? (roles.isSuccess ? t('accounts.roleGone', { id: r }) : r)).join(', ');
+  };
   const [open, setOpen] = useState<Open>(null);
   const [message, setMessage] = useState<string | null>(null);
   const focus = useReturnFocus();
@@ -62,7 +76,7 @@ export function AccountsPage() {
       }
     />
   );
-  if (years.isPending || accounts.isPending) {
+  if (years.isPending || accounts.isPending || subCash.isPending) {
     return (
       <>
         {header}
@@ -70,11 +84,14 @@ export function AccountsPage() {
       </>
     );
   }
-  if (years.isError || accounts.isError) {
+  if (years.isError || accounts.isError || subCash.isError) {
     return (
       <>
         {header}
-        <ErrorView error={years.error ?? accounts.error} retry={() => void (years.isError ? years.refetch() : accounts.refetch())} />
+        <ErrorView
+          error={years.error ?? accounts.error ?? subCash.error}
+          retry={() => void (years.isError ? years.refetch() : accounts.isError ? accounts.refetch() : subCash.refetch())}
+        />
       </>
     );
   }
@@ -112,9 +129,11 @@ export function AccountsPage() {
           </Select>
         </div>
       )}
-      <AccountList accounts={list} year={year} onOpen={(a, from) => show(a, from)} />
+      <HelpLink href="/hilfe/finanzen-einrichten#teilkassen" label={t('accounts.subCashHelp')} className="-ms-3 self-start" />
+      <AccountList accounts={list} year={year} onOpen={(a, from) => show(a, from)} subCash={(a) => subCashNames(a.id)} />
       {open?.kind === 'create' && <AccountDialog onClose={close} onDone={done} />}
       {open?.kind === 'edit' && <AccountDialog account={open.account} onClose={close} onDone={done} />}
+      {open?.kind === 'subCash' && <SubCashDialog account={open.account} assigned={subCashOf(open.account.id)} onClose={close} onDone={done} />}
       {open?.kind === 'opening' && <OpeningDialog account={open.account} year={open.year} onClose={close} onDone={done} />}
     </>
   );

@@ -1,0 +1,25 @@
+# Teilkasse führen
+
+Eine **Teilkasse** ist eine Kasse der [Vereinskasse](/hilfe/finanzen), die jemand anderes führt als der Kassenwart: die Kasse einer Abteilung, die Festkasse oder die Theke. Wer nur das Recht **Nur zugeordnete Kassen führen** hat, sieht und führt genau die Kassen, die der Kassenwart einer seiner Rollen zugeordnet hat – sonst nichts.
+
+## Kassenbuch {#kassenbuch}
+
+Nach der Anmeldung siehst du das **Kassenbuch** mit deinen Kassen oben als Auswahl. Wie im Kassenbuch des Vereins stehen dort Anfangsbestand, Buchungen und der Bestand nach jeder Buchung (siehe [Kassenbuch](/hilfe/finanzen#kassenbuch)). Den **Endbestand** zeigt nur die Übersicht; bei einer Teilkasse fehlt diese Zeile. Im Menü stehen nur **Kassenbuch** und **Buchen**.
+
+## Buchen und Storno {#buchen}
+
+Auf deinen Kassen buchst du Einnahmen und Ausgaben wie im [Kassenbuch des Vereins](/hilfe/finanzen#buchen): Art, Tag, Betrag, Text, Kategorie und Bereich. Entwürfe gehen auch; du siehst nur die Entwürfe deiner Kassen. Eine falsche Buchung **stornierst** du im Kassenbuch mit **Stornieren** (siehe [Storno](/hilfe/finanzen#storno)); gelöscht wird nichts. Umbuchen geht nur zwischen Kassen, die dir beide zugeordnet sind.
+
+## Zählen {#zaehlen}
+
+Ist deine Kasse eine Barkasse, zählst du sie im Kassenbuch mit **Kasse zählen**: Stückelung eintragen, die Kasse rechnet den Soll dagegen und bucht Tageslosung oder Differenz. Wie das geht, steht unter [Kasse zählen](/hilfe/finanzen-zaehlen#zaehlen).
+
+## Was fehlt und warum {#was-fehlt}
+
+Die **Übersicht** und das **Einrichten** zeigen Summen, Ampeln und Konten des ganzen Vereins. Dafür braucht es das Recht **Kassenbuch ansehen**; eine Teilkasse hat es nicht, damit sie nur ihre eigenen Kassen sieht. Rufst du diese Seiten auf, steht dort „Kein Zugriff“. Den Jahresabschluss und die Auswertung macht der Kassenwart.
+
+## Keine Kasse zugeordnet {#zuordnung}
+
+Steht da „Dir ist noch keine Kasse zugeordnet“, hat der Kassenwart deiner Rolle noch keine Kasse gegeben. Er macht das unter **Einrichten → Konten** mit **Rollen zuordnen** (siehe [Teilkassen einrichten](/hilfe/finanzen-einrichten#teilkassen)). Änderungen wirken spätestens nach einer Minute.
+
+Steht da „Deine Kassen fehlen gerade“, antwortet VereinOS nicht. Ohne Antwort zeigt die Kasse lieber keine als zu viele Kassen. Tippe nach einem Moment **Erneut versuchen**.

@@ -35,6 +35,28 @@ func TestRoleKnown(t *testing.T) {
 	}
 }
 
+// TestRoles: ID and name in the order of the core, never the holders; a
+// failing core or a body without roles is ErrUnavailable.
+func TestRoles(t *testing.T) {
+	core := fakecore.New(t, "https://verein.example", "finanzen", "secret")
+	core.SetMembers("kassenwart", "sub-anna")
+	c := New(Config{CoreURL: core.URL(), ClientID: "finanzen", ClientSecret: "secret", Client: &http.Client{Timeout: 5 * time.Second}})
+	roles, err := c.Roles(context.Background())
+	want := []Role{{"kassenwart", "Rolle kassenwart"}, {"vorstand", "Rolle vorstand"}}
+	if err != nil || !slices.Equal(roles, want) {
+		t.Fatalf("%v %v", roles, err)
+	}
+	core.SetRolesStatus(http.StatusBadGateway)
+	if _, err := c.Roles(context.Background()); !errors.Is(err, ErrUnavailable) {
+		t.Fatal(err)
+	}
+	core.SetRolesStatus(0)
+	deps := New(Config{CoreURL: core.URL() + "/api/v1/module/departments?", ClientID: "finanzen", ClientSecret: "secret", Client: &http.Client{Timeout: 5 * time.Second}})
+	if _, err := deps.Roles(context.Background()); !errors.Is(err, ErrUnavailable) {
+		t.Fatal(err)
+	}
+}
+
 // TestDepartments: ID and name in the order of the core, nothing else; a
 // failing core is ErrUnavailable.
 func TestDepartments(t *testing.T) {

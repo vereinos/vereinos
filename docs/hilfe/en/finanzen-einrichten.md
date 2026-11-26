@@ -29,3 +29,7 @@ Categories are the kinds of income and expense. The easiest start is a **templat
 ## Cost centres {#kostenstellen}
 
 A cost centre is a **department** of the club or a **project** such as the summer party; it is optional when booking. The departments come from VereinOS, each has at most one cost centre. If VereinOS is not answering right now, only “none (project)” stays – saving still works. Names name projects, not persons.
+
+## Sub cash boxes {#teilkassen}
+
+A **sub cash box** is kept by a department, the festival or the bar itself (see [Keeping a sub cash box](/hilfe/finanzen-teilkasse)). Under **Accounts** every account shows “Sub cash box: …” with the roles assigned. With **Assign roles** you choose up to eight roles from the role management; whoever holds one of them and has the right **Keep assigned cash boxes only** keeps this account: cash book, booking, reversal and counting, no overview and no setup. Deselecting all and saving ends the sub cash box. **Recommendation:** only assign roles that themselves contain this right, such as the suggested role “Department treasurer”. A role without rights of its own can be given by anyone who manages roles – even without rights in the treasury. A role deleted in the club shows as “no longer exists”; deselect it, otherwise the assignment takes effect again if a role with the same ID is created anew.

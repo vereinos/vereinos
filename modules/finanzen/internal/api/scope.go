@@ -86,6 +86,24 @@ func (s *server) listSubCash(w http.ResponseWriter, r *http.Request, _ *session.
 	writeJSON(w, http.StatusOK, subCashView{Assignments: list})
 }
 
+// listRoles hands the UI the roles of the core with ID and name, to
+// assign them to a sub cash box; never their holders. Nothing is kept or
+// logged; without the core 503 core_unavailable.
+func (s *server) listRoles(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
+	if s.Directory == nil {
+		s.fail(w, r, errCoreUnavailable)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), coreCheckLimit)
+	defer cancel()
+	roles, err := s.Directory.Roles(ctx)
+	if err != nil {
+		s.fail(w, r, errCoreUnavailable)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"roles": roles})
+}
+
 // putSubCash is PUT /api/accounts/{id}/sub-cash {"role_ids": […]}: it
 // replaces the roles of the account, each checked at the core, and tells
 // notify_role after the commit. A failed notification is logged without

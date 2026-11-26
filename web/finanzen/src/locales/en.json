@@ -50,7 +50,7 @@
     "title": "Loading failed",
     "load": "The data could not be loaded. Please try again.",
     "offline": "No connection – please check the network and try again.",
-    "coreUnavailable": "VereinOS is not answering right now – please try again shortly.",
+    "coreUnavailable": "VereinOS is not answering right now, so this cannot be loaded. Please try again shortly.",
     "save": "That did not work. Please try again.",
     "forbidden": "You lack the right to do that.",
     "gone": "This no longer exists. Please reload the page.",
@@ -99,7 +99,9 @@
       "takings_negative": "There is less in the till than the cash book says. With an open till an expense or withdrawal is usually missing: book it first, then count again.",
       "count_order": "This day can no longer be counted: the cash box was already counted on a later day.",
       "count_changed": "Something was booked on the cash box in the meantime. The cash book now says {{amount}}. Your pieces stay – check the difference and save again. If the cash box still holds the same money, that is fine.",
-      "day_counted": "The cash box has already been counted on a later day. Nothing is booked or reversed on it before that day any more – please choose a day from the last count on."
+      "day_counted": "The cash box has already been counted on a later day. Nothing is booked or reversed on it before that day any more – please choose a day from the last count on.",
+      "too_many_roles": "At most 8 roles per account. Please deselect some.",
+      "unknown_role_subCash": "One of the roles no longer exists in the club. Please deselect it and save again."
     }
   },
   "banner": {
@@ -362,7 +364,8 @@
       "details": "Kind and suggestion",
       "status": "Status",
       "opening": "Opening balance 1 Jan {{year}}",
-      "actions": "Actions"
+      "actions": "Actions",
+      "subCash": "Sub cash box"
     },
     "form": {
       "createTitle": "New account",
@@ -403,7 +406,14 @@
     "reactivateText": "Entries can be booked on the account again afterwards.",
     "overdrawn": "{{amount}} (overdrawn)",
     "openingLocked": "booked, opening balance stays",
-    "openingLockedLabel": "{{code}} already has entries in {{year}}, the opening balance stays."
+    "openingLockedLabel": "{{code}} already has entries in {{year}}, the opening balance stays.",
+    "subCash": "Sub cash box: {{roles}}",
+    "subCashNone": "Sub cash box: none",
+    "subCashAssign": "Assign roles",
+    "subCashAssignLabel": "Assign roles to {{code}}",
+    "subCashHelp": "Help on sub cash boxes",
+    "roleGone": "{{id}} (no longer exists)",
+    "subCashNoRoles": "none"
   },
   "categories": {
     "title": "Categories and cost centres",
@@ -764,5 +774,26 @@
     "noTillTitle": "There is no active cash box",
     "noTillText": "Cash boxes are counted: open the cash book, choose the cash box, \"Count the cash\". Set up a bar under \"Set up\" as a cash box with \"open till\".",
     "noTillHelp": "How do I set up a cash box?"
+  },
+  "subCashDialog": {
+    "title": "Sub cash box {{code}}: assign roles",
+    "intro": "Whoever holds a chosen role and has the right “Keep assigned cash boxes only” keeps this account: cash book, booking, reversal and counting – nothing else.",
+    "hint": "Only assign roles that themselves have the right “Keep assigned cash boxes only”.",
+    "help": "Which roles to assign?",
+    "roles": "Roles",
+    "max": "At most 8 roles. Deselect one to choose another.",
+    "gone": "{{id}} – no longer exists",
+    "noRoles": "The club has no roles yet. Whoever manages roles in the core creates them.",
+    "saved": "Roles of {{code}} saved."
+  },
+  "subCash": {
+    "ledgerNote": "You keep only the cash boxes assigned to you. The overview and the setup are for the treasurer.",
+    "noAccess": "As a sub cash box you keep only your cash boxes: cash book, booking, reversal and counting. The overview and the setup show the whole club; they need the right to view the cash book. Ask the treasurer or the board.",
+    "help": "Help on sub cash boxes",
+    "unavailableTitle": "Your cash boxes are missing right now",
+    "unavailable": "VereinOS is not answering right now – your cash boxes cannot be loaded. Please try again shortly.",
+    "retry": "Try again",
+    "noneTitle": "No cash box is assigned to you yet",
+    "noneText": "Ask the treasurer: they assign your cash box to a role you hold. Then you will see it here."
   }
 }

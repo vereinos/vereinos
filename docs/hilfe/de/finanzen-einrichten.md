@@ -29,3 +29,7 @@ Kategorien sind die Einnahme- und Ausgabearten. Am einfachsten startest du mit e
 ## Kostenstellen {#kostenstellen}
 
 Eine Kostenstelle ist eine **Abteilung** des Vereins oder ein **Vorhaben** wie das Sommerfest; beim Buchen ist sie optional. Die Abteilungen kommen aus VereinOS, jede hat höchstens eine Kostenstelle. Antwortet VereinOS gerade nicht, bleibt nur „keine (Vorhaben)“ – speichern geht trotzdem. Namen nennen Vorhaben, keine Personen.
+
+## Teilkassen {#teilkassen}
+
+Eine **Teilkasse** führt eine Abteilung, die Festkasse oder die Theke selbst (siehe [Teilkasse führen](/hilfe/finanzen-teilkasse)). Unter **Konten** steht bei jedem Konto „Teilkasse: …“ mit den zugeordneten Rollen. Mit **Rollen zuordnen** wählst du bis zu acht Rollen aus der Rollenverwaltung; wer eine davon innehat und das Recht **Nur zugeordnete Kassen führen** hat, führt dieses Konto: Kassenbuch, Buchen, Storno und Zählen, keine Übersicht und kein Einrichten. Alle abwählen und speichern hebt die Teilkasse auf. **Empfehlung:** Ordne nur Rollen zu, die selbst dieses Recht enthalten, etwa den Rollenvorschlag „Abteilungskassierer“. Eine Rolle ohne eigene Rechte kann jede Person vergeben, die Rollen verwaltet – auch ohne Finanzrechte. Eine im Verein gelöschte Rolle steht als „gibt es nicht mehr“ da; wähle sie ab, sonst wirkt die Zuordnung wieder, falls eine Rolle mit derselben Kennung neu entsteht.
