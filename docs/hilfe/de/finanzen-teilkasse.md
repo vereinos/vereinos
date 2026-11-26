@@ -16,10 +16,10 @@ Ist deine Kasse eine Barkasse, zählst du sie im Kassenbuch mit **Kasse zählen*
 
 ## Was fehlt und warum {#was-fehlt}
 
-Die **Übersicht** und das **Einrichten** zeigen Summen, Ampeln und Konten des ganzen Vereins. Dafür braucht es das Recht **Kassenbuch ansehen**; eine Teilkasse hat es nicht, damit sie nur ihre eigenen Kassen sieht. Rufst du diese Seiten auf, steht dort „Kein Zugriff“. Den Jahresabschluss und die Auswertung macht der Kassenwart.
+Die **Übersicht** und das **Einrichten** zeigen Summen, Ampeln und Konten des ganzen Vereins. Dafür braucht es das Recht **Kassenbuch ansehen**; eine Teilkasse hat es nicht, damit sie nur ihre eigenen Kassen sieht. Das ist so gewollt. Rufst du diese Seiten auf, steht dort „Kein Zugriff“ mit dem Knopf **Zum Kassenbuch**. Den Jahresabschluss und die Auswertung macht der Kassenwart.
 
 ## Keine Kasse zugeordnet {#zuordnung}
 
-Steht da „Dir ist noch keine Kasse zugeordnet“, hat der Kassenwart deiner Rolle noch keine Kasse gegeben. Er macht das unter **Einrichten → Konten** mit **Rollen zuordnen** (siehe [Teilkassen einrichten](/hilfe/finanzen-einrichten#teilkassen)). Änderungen wirken spätestens nach einer Minute.
+Steht da „Dir ist noch keine Kasse zugeordnet“, hat der Kassenwart deiner Rolle noch keine Kasse gegeben. Er macht das unter **Einrichten → Konten** mit **Rollen zuordnen** (siehe [Teilkassen einrichten](/hilfe/finanzen-einrichten#teilkassen)). Eine neue Zuordnung braucht bis zu einer Minute; tippe danach **Erneut prüfen**.
 
-Steht da „Deine Kassen fehlen gerade“, antwortet VereinOS nicht. Ohne Antwort zeigt die Kasse lieber keine als zu viele Kassen. Tippe nach einem Moment **Erneut versuchen**.
+Steht da „Deine Kassen lassen sich gerade nicht laden“, antwortet VereinOS nicht. Deine Buchungen sind nicht verloren. Ohne Antwort zeigt die Kasse lieber keine als zu viele Kassen. Tippe nach einem Moment **Erneut versuchen**.

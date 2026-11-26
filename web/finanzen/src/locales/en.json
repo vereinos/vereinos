@@ -413,7 +413,10 @@
     "subCashAssignLabel": "Assign roles to {{code}}",
     "subCashHelp": "Help on sub cash boxes",
     "roleGone": "{{id}} (no longer exists)",
-    "subCashNoRoles": "none"
+    "subCashNoRoles": "none",
+    "subCashUnknown": "Sub cash box: not loaded",
+    "subCashUnknownCell": "not loaded",
+    "subCashFailed": "The sub cash boxes could not be loaded. You can still edit accounts and opening balances."
   },
   "categories": {
     "title": "Categories and cost centres",
@@ -778,22 +781,31 @@
   "subCashDialog": {
     "title": "Sub cash box {{code}}: assign roles",
     "intro": "Whoever holds a chosen role and has the right “Keep assigned cash boxes only” keeps this account: cash book, booking, reversal and counting – nothing else.",
-    "hint": "Only assign roles that themselves have the right “Keep assigned cash boxes only”.",
+    "hint": "Only assign roles that themselves have the right “Keep assigned cash boxes only” – otherwise the person does not see the cash box.",
     "help": "Which roles to assign?",
     "roles": "Roles",
     "max": "At most 8 roles. Deselect one to choose another.",
     "gone": "{{id}} – no longer exists",
-    "noRoles": "The club has no roles yet. Whoever manages roles in the core creates them.",
-    "saved": "Roles of {{code}} saved."
+    "noRoles": "The club has no roles yet. Create one first, as in the steps above.",
+    "saved": "Roles of {{code}} saved. It may take up to a minute to take effect. Then check with the person whether they see the cash box.",
+    "stepsTitle": "How a person gets their cash box:",
+    "step1": "Create a role in the role management of VereinOS (Administration → Roles), such as “Football cash box”.",
+    "step2": "Give the role the right “Keep assigned cash boxes only” of the club treasury.",
+    "step3": "Give the role to the person who keeps the cash box under Administration → Accounts. Then choose the role here and save.",
+    "rolesLink": "Open role management",
+    "rolesHelp": "Help on roles",
+    "maxReached": "Limit reached",
+    "goneHint": "“No longer exists” means: the role was deleted in the club. Please deselect it."
   },
   "subCash": {
     "ledgerNote": "You keep only the cash boxes assigned to you. The overview and the setup are for the treasurer.",
-    "noAccess": "As a sub cash box you keep only your cash boxes: cash book, booking, reversal and counting. The overview and the setup show the whole club; they need the right to view the cash book. Ask the treasurer or the board.",
+    "noAccess": "As a sub cash box you keep only your cash boxes: cash book, booking, reversal and counting. The overview and the setup show the whole club. This is intended: a sub cash box sees only its own cash boxes.",
     "help": "Help on sub cash boxes",
-    "unavailableTitle": "Your cash boxes are missing right now",
-    "unavailable": "VereinOS is not answering right now – your cash boxes cannot be loaded. Please try again shortly.",
+    "unavailableTitle": "Your cash boxes cannot be loaded right now",
+    "unavailable": "VereinOS is not answering right now. Your entries are not lost. Please try again shortly.",
     "retry": "Try again",
     "noneTitle": "No cash box is assigned to you yet",
-    "noneText": "Ask the treasurer: they assign your cash box to a role you hold. Then you will see it here."
+    "noneText": "Ask the treasurer: they assign your cash box to a role you hold. A new assignment takes up to a minute to arrive here.",
+    "recheck": "Check again"
   }
 }

@@ -24,7 +24,8 @@ async function signInAsKai(context: BrowserContext, info: TestInfo): Promise<voi
 // finanzen.teilkasse only: the cash book offers the cash boxes of that
 // role (the four projects share the role, so up to four S<n>), never K1
 // or B1; the menu has no overview and no setup; a booking on his cash box
-// goes through; /overview says why it is closed.
+// goes through; /overview says why it is closed and leads back to the
+// cash book.
 test('Teilkasse', async ({ page, context, vos }, info) => {
   test.setTimeout(180_000);
   const n = slot(info);
@@ -48,12 +49,19 @@ test('Teilkasse', async ({ page, context, vos }, info) => {
   await page.getByRole('button', { name: t('accounts.subCashAssignLabel', { code: box.code }), exact: true }).click();
   const dialog = page.getByRole('dialog', { name: t('subCashDialog.title', { code: box.code }) });
   await expect(dialog.getByText(t('subCashDialog.hint'), { exact: true })).toBeVisible();
+  await expect(dialog.getByRole('listitem')).toHaveText([t('subCashDialog.step1'), t('subCashDialog.step2'), t('subCashDialog.step3')]);
+  await expect(dialog.getByRole('link', { name: t('subCashDialog.rolesLink'), exact: true })).toHaveAttribute('href', /\/verwaltung\/rollen$/);
   await expectHelp(dialog, 'teilkassen', t('subCashDialog.help'), 'finanzen-einrichten');
   const role = dialog.getByRole('checkbox', { name: 'Abteilungskasse', exact: true });
   await expect(role).toBeVisible();
+  await vos.check('Zuordnungsdialog offen');
+  // On a phone the dialog fills the screen and scrolls: "Speichern" stays reachable.
+  const save = dialog.getByRole('button', { name: t('action.save'), exact: true });
+  await save.scrollIntoViewIfNeeded();
+  await expect(save).toBeInViewport();
   await role.check();
   await vos.check('Rollen zuordnen');
-  await dialog.getByRole('button', { name: t('action.save'), exact: true }).click();
+  await save.click();
   await expect(dialog).toBeHidden();
   await expect(status(page, t('subCashDialog.saved', { code: box.code }))).toBeVisible();
   const row = page.locator('main li, main tr').filter({ has: page.getByRole('button', { name: t('accounts.subCashAssignLabel', { code: box.code }), exact: true }) });
@@ -84,5 +92,7 @@ test('Teilkasse', async ({ page, context, vos }, info) => {
   await expect(page.getByRole('heading', { level: 1, name: t('noAccess.title') })).toBeVisible();
   await expect(page.getByText(t('subCash.noAccess'), { exact: true })).toBeVisible();
   await expectHelp(page.locator('main'), 'was-fehlt', t('subCash.help'), 'finanzen-teilkasse');
-  await vos.check('Kai: Übersicht gesperrt');
+  await vos.check('Kai: Kein Zugriff');
+  await page.locator('main').getByRole('link', { name: t('nav.toLedger'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('ledger.title') })).toBeVisible();
 });

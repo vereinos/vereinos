@@ -16,19 +16,23 @@ export type AccountAction = { kind: 'edit'; account: Account } | { kind: 'openin
  * instead of "Anfangsbestand": the server would keep the old balance.
  * Shared by the page /accounts and the setup wizard. With subCash (only
  * the page) each account names the roles of its sub cash box and offers
- * "Rollen zuordnen".
+ * "Rollen zuordnen"; with subCashUnknown (GET /api/sub-cash failed) it
+ * says "nicht geladen" and offers nothing, since a save would replace
+ * roles nobody saw.
  */
 export function AccountList({
   accounts,
   year,
   onOpen,
   subCash,
+  subCashUnknown = false,
 }: {
   accounts: Account[];
   year: number | null;
   onOpen: (action: AccountAction, from: HTMLElement) => void;
   /** The names of the roles that keep an account as a sub cash box; null for none. */
   subCash?: (a: Account) => string | null;
+  subCashUnknown?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -47,7 +51,9 @@ export function AccountList({
       a.iban_last4 && t('accounts.iban', { last4: a.iban_last4 }),
       a.default_area ? t('accounts.area', { area: t(`area.name.${a.default_area}`) }) : t('accounts.noArea'),
     ].filter(Boolean) as string[];
-  const subCashLine = (roles: string | null) => (roles === null ? t('accounts.subCashNone') : t('accounts.subCash', { roles }));
+  const subCashLine = (roles: string | null) =>
+    subCashUnknown ? t('accounts.subCashUnknown') : roles === null ? t('accounts.subCashNone') : t('accounts.subCash', { roles });
+  const subCashCell = (roles: string | null) => (subCashUnknown ? t('accounts.subCashUnknownCell') : (roles ?? t('accounts.subCashNoRoles')));
   const status = (a: Account) => <Badge variant={a.active ? 'secondary' : 'outline'}>{t(a.active ? 'accounts.active' : 'accounts.inactive')}</Badge>;
   const actions = (a: Account, oneLine: boolean) => (
     <div className={oneLine ? 'flex flex-nowrap items-center gap-2' : 'flex flex-wrap items-center gap-2'}>
@@ -69,7 +75,7 @@ export function AccountList({
             {t('accounts.opening')}
           </Button>
         ))}
-      {subCash && (
+      {subCash && !subCashUnknown && (
         <Button
           variant="outline"
           aria-label={t('accounts.subCashAssignLabel', { code: a.code })}
@@ -103,7 +109,7 @@ export function AccountList({
                 <td className="p-2 break-words">{a.name}</td>
                 <td className="p-2">{details(a).join(' · ')}</td>
                 <td className="p-2">{status(a)}</td>
-                {subCash && <td className="p-2 break-words">{subCash(a) ?? t('accounts.subCashNoRoles')}</td>}
+                {subCash && <td className="p-2 break-words">{subCashCell(subCash(a))}</td>}
                 {year !== null && <td className="p-2 text-end whitespace-nowrap tabular-nums">{opening(a)}</td>}
                 <td className="p-2 whitespace-nowrap" data-account-actions="">
                   {actions(a, true)}

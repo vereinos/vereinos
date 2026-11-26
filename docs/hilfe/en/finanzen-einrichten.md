@@ -32,4 +32,17 @@ A cost centre is a **department** of the club or a **project** such as the summe
 
 ## Sub cash boxes {#teilkassen}
 
-A **sub cash box** is kept by a department, the festival or the bar itself (see [Keeping a sub cash box](/hilfe/finanzen-teilkasse)). Under **Accounts** every account shows “Sub cash box: …” with the roles assigned. With **Assign roles** you choose up to eight roles from the role management; whoever holds one of them and has the right **Keep assigned cash boxes only** keeps this account: cash book, booking, reversal and counting, no overview and no setup. Deselecting all and saving ends the sub cash box. **Recommendation:** only assign roles that themselves contain this right, such as the suggested role “Department treasurer”. A role without rights of its own can be given by anyone who manages roles – even without rights in the treasury. A role deleted in the club shows as “no longer exists”; deselect it, otherwise the assignment takes effect again if a role with the same ID is created anew.
+A **sub cash box** is kept by a department, the festival or the bar itself (see [Keeping a sub cash box](/hilfe/finanzen-teilkasse)). Under **Accounts** every account shows “Sub cash box: …” with the roles assigned.
+
+How a person gets their cash box:
+
+1. Create a role in the role management of VereinOS (**Administration → Roles**), such as “Football cash box” (see [Create a role](/hilfe/rollen#anlegen)). The suggested role “Department treasurer” already brings the right of step 2.
+2. Give the role the right **Keep assigned cash boxes only** of the club treasury.
+3. Give the role to the person who keeps the cash box under **Administration → Accounts**.
+4. Here under **Accounts**, tap **Assign roles** at the account, choose the role and save.
+
+The dialog **Assign roles** shows the way to the role management too. A new assignment takes effect within a minute. Then check with the person whether they see the cash box. Whoever holds the role keeps this account: cash book, booking, reversal and counting, no overview and no setup.
+
+**Important:** only assign roles that themselves contain the right **Keep assigned cash boxes only** – otherwise the person does not see the cash box. Besides, a role without rights of its own can be given by anyone who manages roles, even without rights in the treasury.
+
+An account takes at most eight roles; then the others say “Limit reached”. Deselecting all and saving ends the sub cash box. A role deleted in the club shows as “no longer exists”; deselect it, otherwise the assignment takes effect again if a role with the same ID is created anew.

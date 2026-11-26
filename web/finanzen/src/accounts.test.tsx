@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import de from './locales/de.json';
 import { errorOf } from './test/book';
 import { FakeServer } from './test/fake-server';
 import { button, click, field, openDialog, plain, queryButton, renderApp, submit, type, until } from './test/helpers';
@@ -318,7 +319,6 @@ describe('the menu', () => {
   });
 });
 
-
 describe('sub cash boxes', () => {
   const puts = (s: FakeServer) => s.callsTo('PUT', /\/sub-cash$/);
   const box = (dialog: HTMLElement, label: string) => field(dialog, label);
@@ -347,8 +347,18 @@ describe('sub cash boxes', () => {
     await click(button(app.container, 'Rollen zuordnen für B1'));
     const dialog = openDialog();
     await until(() => dialog.textContent!.includes('Abteilungskasse'));
-    expect(dialog.textContent).toContain('Ordne nur Rollen zu, die selbst das Recht „Nur zugeordnete Kassen führen“ haben.');
+    expect(dialog.textContent).toContain(
+      'Ordne nur Rollen zu, die selbst das Recht „Nur zugeordnete Kassen führen“ haben – sonst sieht die Person die Kasse nicht.',
+    );
     expect(dialog.querySelector('a[href$="/hilfe/finanzen-einrichten#teilkassen"]')).not.toBeNull();
+    // The way there in three steps, with the role management of the core.
+    expect([...dialog.querySelectorAll('ol li')].map((li) => li.textContent)).toEqual([de.subCashDialog.step1, de.subCashDialog.step2, de.subCashDialog.step3]);
+    const roles = dialog.querySelector<HTMLAnchorElement>('a[href="https://verein.example/verwaltung/rollen"]');
+    expect(roles?.textContent).toBe('Rollenverwaltung öffnen');
+    expect(roles?.target).toBe('_blank');
+    expect(dialog.querySelector('a[href="https://verein.example/hilfe/rollen#anlegen"]')).not.toBeNull();
+    expect(dialog.textContent).not.toContain('Kern');
+    expect(dialog.textContent).toContain(de.subCashDialog.goneHint);
     expect(box(dialog, 'weg – gibt es nicht mehr').checked).toBe(true);
     await click(box(dialog, 'weg – gibt es nicht mehr'));
     await click(box(dialog, 'Abteilungskasse'));
@@ -359,6 +369,8 @@ describe('sub cash boxes', () => {
     s.hold = null;
     release();
     await until(() => app.text().includes('Rollen für B1 gespeichert.'));
+    expect(app.text()).toContain('bis zu einer Minute');
+    expect(app.text()).toContain('Prüfe danach mit der Person, ob sie die Kasse sieht.');
     expect(puts(s)).toHaveLength(1);
     expect(puts(s)[0]!.path).toBe('/api/accounts/acc-cash/sub-cash');
     expect(puts(s)[0]!.body).toEqual({ role_ids: ['abteilungskasse'] });
@@ -376,8 +388,13 @@ describe('sub cash boxes', () => {
     expect(box(dialog, 'Rolle 9').disabled).toBe(true);
     expect(box(dialog, 'Rolle 10').disabled).toBe(true);
     expect(box(dialog, 'Rolle 8').disabled).toBe(false);
+    // The box says itself why it is off.
+    const note = document.getElementById(box(dialog, 'Rolle 9').getAttribute('aria-describedby')!);
+    expect(note?.textContent).toBe('Grenze erreicht');
+    expect(box(dialog, 'Rolle 8').getAttribute('aria-describedby')).toBeNull();
     await click(box(dialog, 'Rolle 8'));
     expect(box(dialog, 'Rolle 9').disabled).toBe(false);
+    expect(dialog.textContent).not.toContain('Grenze erreicht');
   });
 
   it.each([
@@ -396,6 +413,35 @@ describe('sub cash boxes', () => {
     await until(() => dialog.querySelector('[role="alert"]')?.textContent?.includes(text) ?? false);
     expect(openDialog()).toBe(dialog);
   });
+
+  it('without any role: the steps stand above and the empty list points to them', async () => {
+    const s = server();
+    s.roles = [];
+    const app = await openAccounts();
+    await click(button(app.container, 'Rollen zuordnen für K1'));
+    const dialog = openDialog();
+    await until(() => dialog.textContent!.includes(de.subCashDialog.noRoles));
+    expect(dialog.querySelectorAll('ol li')).toHaveLength(3);
+    expect(dialog.querySelector('a[href="https://verein.example/verwaltung/rollen"]')).not.toBeNull();
+  });
+
+  for (const wide of [false, true]) {
+    it(`if only GET /api/sub-cash fails, the accounts stay usable (${wide ? 'table' : 'cards'})`, async () => {
+      setWide(wide);
+      const s = server();
+      s.assignments = [{ account_id: 'acc-cash', role_ids: ['kassenwart'] }];
+      s.failNext('GET', /^\/api\/sub-cash$/, 500);
+      const app = await openAccounts();
+      await until(() => app.text().includes(de.accounts.subCashFailed));
+      expect(app.text()).toContain(wide ? de.accounts.subCashUnknownCell : de.accounts.subCashUnknown);
+      expect(queryButton(app.container, 'Rollen zuordnen für K1')).toBeUndefined();
+      expect(queryButton(app.container, 'Konto K1 ändern')).toBeDefined();
+      await click(button(app.container, 'Noch einmal'));
+      await until(() => app.text().includes(wide ? 'Kassenwart' : 'Teilkasse: Kassenwart'));
+      expect(app.text()).not.toContain(de.accounts.subCashFailed);
+      expect(queryButton(app.container, 'Rollen zuordnen für K1')).toBeDefined();
+    });
+  }
 
   it('without the core the dialog stays open with a message instead of the list', async () => {
     const s = server();

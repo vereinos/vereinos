@@ -413,7 +413,10 @@
     "subCashAssignLabel": "Rollen zuordnen für {{code}}",
     "subCashHelp": "Hilfe zu Teilkassen",
     "roleGone": "{{id}} (gibt es nicht mehr)",
-    "subCashNoRoles": "keine"
+    "subCashNoRoles": "keine",
+    "subCashUnknown": "Teilkasse: nicht geladen",
+    "subCashUnknownCell": "nicht geladen",
+    "subCashFailed": "Die Teilkassen ließen sich nicht laden. Konten und Anfangsbestände kannst du trotzdem bearbeiten."
   },
   "categories": {
     "title": "Kategorien und Kostenstellen",
@@ -778,22 +781,31 @@
   "subCashDialog": {
     "title": "Teilkasse {{code}}: Rollen zuordnen",
     "intro": "Wer eine gewählte Rolle innehat und das Recht „Nur zugeordnete Kassen führen“ hat, führt dieses Konto: Kassenbuch, Buchen, Storno und Zählen – nichts sonst.",
-    "hint": "Ordne nur Rollen zu, die selbst das Recht „Nur zugeordnete Kassen führen“ haben.",
+    "hint": "Ordne nur Rollen zu, die selbst das Recht „Nur zugeordnete Kassen führen“ haben – sonst sieht die Person die Kasse nicht.",
     "help": "Welche Rollen zuordnen?",
     "roles": "Rollen",
     "max": "Höchstens 8 Rollen. Weitere lassen sich erst wählen, wenn du eine abwählst.",
     "gone": "{{id}} – gibt es nicht mehr",
-    "noRoles": "Im Verein gibt es noch keine Rolle. Rollen legt an, wer im Kern Rollen verwaltet.",
-    "saved": "Rollen für {{code}} gespeichert."
+    "noRoles": "Im Verein gibt es noch keine Rolle. Lege zuerst eine an, wie in den Schritten oben.",
+    "saved": "Rollen für {{code}} gespeichert. Es kann bis zu einer Minute dauern, bis es wirkt. Prüfe danach mit der Person, ob sie die Kasse sieht.",
+    "stepsTitle": "So bekommt eine Person ihre Kasse:",
+    "step1": "In der Rollenverwaltung von VereinOS (Verwaltung → Rollen) eine Rolle anlegen, etwa „Abteilungskasse Fußball“.",
+    "step2": "Der Rolle bei der Vereinskasse das Recht „Nur zugeordnete Kassen führen“ geben.",
+    "step3": "Die Rolle unter Verwaltung → Konten der Person geben, die die Kasse führt. Dann hier die Rolle wählen und speichern.",
+    "rolesLink": "Rollenverwaltung öffnen",
+    "rolesHelp": "Hilfe zu Rollen",
+    "maxReached": "Grenze erreicht",
+    "goneHint": "„Gibt es nicht mehr“ heißt: Die Rolle wurde im Verein gelöscht. Bitte abwählen."
   },
   "subCash": {
     "ledgerNote": "Du führst nur die Kassen, die dir zugeordnet sind. Übersicht und Einrichten macht der Kassenwart.",
-    "noAccess": "Als Teilkasse führst du nur deine Kassen: Kassenbuch, Buchen, Storno und Zählen. Übersicht und Einrichten zeigen den ganzen Verein; dafür braucht es das Recht, das Kassenbuch anzusehen. Frag den Kassenwart oder den Vorstand.",
+    "noAccess": "Als Teilkasse führst du nur deine Kassen: Kassenbuch, Buchen, Storno und Zählen. Übersicht und Einrichten zeigen den ganzen Verein. Das ist so gewollt: Eine Teilkasse sieht nur ihre eigenen Kassen.",
     "help": "Hilfe zur Teilkasse",
-    "unavailableTitle": "Deine Kassen fehlen gerade",
-    "unavailable": "VereinOS antwortet gerade nicht – deine Kassen können gerade nicht geladen werden. Bitte gleich noch einmal versuchen.",
+    "unavailableTitle": "Deine Kassen lassen sich gerade nicht laden",
+    "unavailable": "VereinOS antwortet gerade nicht. Deine Buchungen sind nicht verloren. Bitte gleich noch einmal versuchen.",
     "retry": "Erneut versuchen",
     "noneTitle": "Dir ist noch keine Kasse zugeordnet",
-    "noneText": "Wende dich an den Kassenwart: Er ordnet deine Kasse einer Rolle zu, die du hast. Danach siehst du sie hier."
+    "noneText": "Wende dich an den Kassenwart: Er ordnet deine Kasse einer Rolle zu, die du hast. Eine neue Zuordnung braucht bis zu einer Minute, bis sie hier ankommt.",
+    "recheck": "Erneut prüfen"
   }
 }

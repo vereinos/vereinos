@@ -46,7 +46,7 @@ export function App() {
   else if (!may.access) body = <NoAccessPage />;
   // Fail closed: without sub_cash the cash boxes are unknown, never all.
   else if (may.subCash && !me.data.sub_cash) body = <SubCashUnavailable retry={() => void me.refetch()} busy={me.isFetching} />;
-  else if (may.subCash && me.data.sub_cash?.account_ids.length === 0) body = <SubCashNone />;
+  else if (may.subCash && me.data.sub_cash?.account_ids.length === 0) body = <SubCashNone retry={() => void me.refetch()} busy={me.isFetching} />;
   else {
     nav = true;
     body = (

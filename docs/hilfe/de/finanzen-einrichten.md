@@ -32,4 +32,17 @@ Eine Kostenstelle ist eine **Abteilung** des Vereins oder ein **Vorhaben** wie d
 
 ## Teilkassen {#teilkassen}
 
-Eine **Teilkasse** führt eine Abteilung, die Festkasse oder die Theke selbst (siehe [Teilkasse führen](/hilfe/finanzen-teilkasse)). Unter **Konten** steht bei jedem Konto „Teilkasse: …“ mit den zugeordneten Rollen. Mit **Rollen zuordnen** wählst du bis zu acht Rollen aus der Rollenverwaltung; wer eine davon innehat und das Recht **Nur zugeordnete Kassen führen** hat, führt dieses Konto: Kassenbuch, Buchen, Storno und Zählen, keine Übersicht und kein Einrichten. Alle abwählen und speichern hebt die Teilkasse auf. **Empfehlung:** Ordne nur Rollen zu, die selbst dieses Recht enthalten, etwa den Rollenvorschlag „Abteilungskassierer“. Eine Rolle ohne eigene Rechte kann jede Person vergeben, die Rollen verwaltet – auch ohne Finanzrechte. Eine im Verein gelöschte Rolle steht als „gibt es nicht mehr“ da; wähle sie ab, sonst wirkt die Zuordnung wieder, falls eine Rolle mit derselben Kennung neu entsteht.
+Eine **Teilkasse** führt eine Abteilung, die Festkasse oder die Theke selbst (siehe [Teilkasse führen](/hilfe/finanzen-teilkasse)). Unter **Konten** steht bei jedem Konto „Teilkasse: …“ mit den zugeordneten Rollen.
+
+So bekommt eine Person ihre Kasse:
+
+1. In der Rollenverwaltung von VereinOS (**Verwaltung → Rollen**) eine Rolle anlegen, etwa „Abteilungskasse Fußball“ (siehe [Rolle anlegen](/hilfe/rollen#anlegen)). Der Rollenvorschlag „Abteilungskassierer“ bringt das Recht aus Schritt 2 schon mit.
+2. Der Rolle bei der Vereinskasse das Recht **Nur zugeordnete Kassen führen** geben.
+3. Die Rolle unter **Verwaltung → Konten** der Person geben, die die Kasse führt.
+4. Hier unter **Konten** beim Konto **Rollen zuordnen** tippen, die Rolle wählen und speichern.
+
+Den Weg zur Rollenverwaltung zeigt auch der Dialog **Rollen zuordnen**. Eine neue Zuordnung wirkt spätestens nach einer Minute. Prüfe danach mit der Person, ob sie die Kasse sieht. Wer die Rolle hat, führt dieses Konto: Kassenbuch, Buchen, Storno und Zählen, keine Übersicht und kein Einrichten.
+
+**Wichtig:** Ordne nur Rollen zu, die selbst das Recht **Nur zugeordnete Kassen führen** enthalten – sonst sieht die Person die Kasse nicht. Eine Rolle ohne eigene Rechte kann außerdem jede Person vergeben, die Rollen verwaltet, auch ohne Finanzrechte.
+
+Je Konto gehen höchstens acht Rollen; dann steht an den übrigen „Grenze erreicht“. Alle abwählen und speichern hebt die Teilkasse auf. Eine im Verein gelöschte Rolle steht als „gibt es nicht mehr“ da; wähle sie ab, sonst wirkt die Zuordnung wieder, falls eine Rolle mit derselben Kennung neu entsteht.

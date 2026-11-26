@@ -16,10 +16,10 @@ If your cash box holds cash, you count it in the cash book with **Count the cash
 
 ## What is missing and why {#was-fehlt}
 
-The **overview** and the **setup** show sums, lights and accounts of the whole club. They need the right **View the cash book**; a sub cash box does not have it, so that it sees only its own cash boxes. On these pages it says “No access”. The treasurer closes the year and does the reports.
+The **overview** and the **setup** show sums, lights and accounts of the whole club. They need the right **View the cash book**; a sub cash box does not have it, so that it sees only its own cash boxes. This is intended. On these pages it says “No access” with the button **To the cash book**. The treasurer closes the year and does the reports.
 
 ## No cash box assigned {#zuordnung}
 
-If it says “No cash box is assigned to you yet”, the treasurer has not yet given your role a cash box. They do this under **Set up → Accounts** with **Assign roles** (see [Setting up sub cash boxes](/hilfe/finanzen-einrichten#teilkassen)). Changes take effect within a minute.
+If it says “No cash box is assigned to you yet”, the treasurer has not yet given your role a cash box. They do this under **Set up → Accounts** with **Assign roles** (see [Setting up sub cash boxes](/hilfe/finanzen-einrichten#teilkassen)). A new assignment takes up to a minute; then tap **Check again**.
 
-If it says “Your cash boxes are missing right now”, VereinOS is not answering. Without an answer the treasury rather shows no cash box than too many. Tap **Try again** after a moment.
+If it says “Your cash boxes cannot be loaded right now”, VereinOS is not answering. Your entries are not lost. Without an answer the treasury rather shows no cash box than too many. Tap **Try again** after a moment.

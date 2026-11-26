@@ -44,6 +44,8 @@ describe('a sub cash box alone', () => {
     expect(app.text()).toContain(de.subCash.noAccess);
     expect(app.container.querySelector('a[href$="/hilfe/finanzen-teilkasse#was-fehlt"]')).not.toBeNull();
     expect(closedCalls(server)).toEqual([]);
+    await click(app.container.querySelector<HTMLAnchorElement>('main a[href="/"]')!);
+    await until(() => app.text().includes('Kuchenverkauf'));
   });
 
   it('books on its account, reverses an entry of it and opens "Kasse zählen" for it', async () => {
@@ -84,13 +86,19 @@ describe('a sub cash box alone', () => {
     await until(() => app.text().includes('Kuchenverkauf'));
   });
 
-  it('without an account: who assigns one', async () => {
+  it('without an account: who assigns one, that it takes a minute, and "Erneut prüfen"', async () => {
     server.subCash = [];
     const app = await renderApp();
     await until(() => app.text().includes(de.subCash.noneTitle));
     expect(app.text()).toContain(de.subCash.noneText);
+    expect(de.subCash.noneText).toContain('bis zu einer Minute');
     expect(app.container.querySelector('a[href$="/hilfe/finanzen-teilkasse#zuordnung"]')).not.toBeNull();
     expect(server.callsTo('GET', /^\/api\/(accounts|entries)/)).toEqual([]);
+    const before = server.callsTo('GET', '/api/me').length;
+    server.subCash = ['acc-cash'];
+    await click(button(app.container, 'Erneut prüfen'));
+    await until(() => server.callsTo('GET', '/api/me').length === before + 1);
+    await until(() => app.text().includes('Kuchenverkauf'));
   });
 
   it('503 core_unavailable while loading entries says so, not "Gespeichert ist nichts"', async () => {

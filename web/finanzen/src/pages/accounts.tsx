@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
+import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { Select } from '@vereinos/ui/components/select';
 import { useAccounts, useMe, useRoles, useSubCash, useYears } from '@/api/hooks';
@@ -24,7 +25,8 @@ type Open = { kind: 'create' } | AccountAction | null;
  * 840 px as a table; "Konto anlegen", "Ändern" and "Anfangsbestand" open
  * their dialogs. Each account names the roles of its sub cash box (names
  * from GET /api/roles; without the core their IDs) and "Rollen zuordnen"
- * opens the dialog. The address holds only the year.
+ * opens the dialog; if only GET /api/sub-cash fails, the accounts stay
+ * usable and the line says so. The address holds only the year.
  */
 export function AccountsPage() {
   const { t } = useTranslation();
@@ -84,14 +86,11 @@ export function AccountsPage() {
       </>
     );
   }
-  if (years.isError || accounts.isError || subCash.isError) {
+  if (years.isError || accounts.isError) {
     return (
       <>
         {header}
-        <ErrorView
-          error={years.error ?? accounts.error ?? subCash.error}
-          retry={() => void (years.isError ? years.refetch() : accounts.isError ? accounts.refetch() : subCash.refetch())}
-        />
+        <ErrorView error={years.error ?? accounts.error} retry={() => void (years.isError ? years.refetch() : accounts.refetch())} />
       </>
     );
   }
@@ -130,7 +129,21 @@ export function AccountsPage() {
         </div>
       )}
       <HelpLink href="/hilfe/finanzen-einrichten#teilkassen" label={t('accounts.subCashHelp')} className="-ms-3 self-start" />
-      <AccountList accounts={list} year={year} onOpen={(a, from) => show(a, from)} subCash={(a) => subCashNames(a.id)} />
+      {subCash.isError && (
+        <Alert role="alert" variant="destructive" className="flex-col">
+          <AlertDescription>{t('accounts.subCashFailed')}</AlertDescription>
+          <Button variant="outline" onClick={() => void subCash.refetch()} disabled={subCash.isFetching}>
+            {t('action.retry')}
+          </Button>
+        </Alert>
+      )}
+      <AccountList
+        accounts={list}
+        year={year}
+        onOpen={(a, from) => show(a, from)}
+        subCash={(a) => subCashNames(a.id)}
+        subCashUnknown={subCash.isError}
+      />
       {open?.kind === 'create' && <AccountDialog onClose={close} onDone={done} />}
       {open?.kind === 'edit' && <AccountDialog account={open.account} onClose={close} onDone={done} />}
       {open?.kind === 'subCash' && <SubCashDialog account={open.account} assigned={subCashOf(open.account.id)} onClose={close} onDone={done} />}

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { usePermissions } from '@/lib/rights';
@@ -8,8 +9,8 @@ import { HelpLink } from './page';
 import { Empty, NoAccessPage } from './states';
 
 /**
- * A page closed to a sub cash box (overview, setup): it says why and who
- * helps, and nothing below loads, so no call reaches a route the server
+ * A page closed to a sub cash box (overview, setup): it says why, that
+ * this is intended, and leads back to the cash book; nothing below loads, so no call reaches a route the server
  * keeps closed to it.
  */
 export function NotForSubCash({ children }: { children: ReactNode }) {
@@ -18,6 +19,9 @@ export function NotForSubCash({ children }: { children: ReactNode }) {
   if (may.subCash) {
     return (
       <NoAccessPage text={t('subCash.noAccess')}>
+        <Button asChild variant="outline">
+          <Link to="/">{t('nav.toLedger')}</Link>
+        </Button>
         <HelpLink href="/hilfe/finanzen-teilkasse#was-fehlt" label={t('subCash.help')} className="-ms-3" />
       </NoAccessPage>
     );
@@ -46,14 +50,21 @@ export function SubCashUnavailable({ retry, busy }: { retry: () => void; busy: b
   );
 }
 
-/** A sub cash box without an account: who assigns one. */
-export function SubCashNone() {
+/**
+ * A sub cash box without an account: who assigns one, that a new
+ * assignment takes up to a minute, and "Erneut prüfen", which loads
+ * /api/me again.
+ */
+export function SubCashNone({ retry, busy }: { retry: () => void; busy: boolean }) {
   const { t } = useTranslation();
   useTitle(t('subCash.noneTitle'));
   return (
     <section className="flex flex-col gap-4">
       <h1 className="text-headline-small">{t('ledger.title')}</h1>
       <Empty title={t('subCash.noneTitle')} text={t('subCash.noneText')}>
+        <Button variant="outline" onClick={retry} disabled={busy}>
+          {t('subCash.recheck')}
+        </Button>
         <HelpLink href="/hilfe/finanzen-teilkasse#zuordnung" label={t('subCash.help')} className="-ms-3" />
       </Empty>
     </section>
