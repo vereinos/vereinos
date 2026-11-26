@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { Input } from '@vereinos/ui/components/input';
 import { keys, useChange } from '@/api/hooks';
 import { api } from '@/lib/api';
-import { centsText, formatCents } from '@/lib/money';
-import { parseOpening } from '@/lib/setup';
+import { centsText, formatSigned } from '@/lib/money';
+import { amountKeyboard, parseOpening } from '@/lib/setup';
 import type { Account } from '@/types';
 import { Field } from './field';
 import { FormDialog } from './form-dialog';
@@ -37,7 +37,7 @@ export function OpeningDialog({ account, year, onClose, onDone }: { account: Acc
     setError(undefined);
     sent.current = true;
     set.mutate(parsed.cents, {
-      onSuccess: () => onDone(t('accounts.openingSaved', { code: account.code, year, amount: formatCents(parsed.cents, lang) })),
+      onSuccess: () => onDone(t('accounts.openingSaved', { code: account.code, year, amount: formatSigned(parsed.cents, lang) })),
       onError: () => {
         sent.current = false;
       },
@@ -64,7 +64,7 @@ export function OpeningDialog({ account, year, onClose, onDone }: { account: Acc
         >
           <Input
             value={amount}
-            inputMode="decimal"
+            {...amountKeyboard(account.kind)}
             autoComplete="off"
             onChange={(e) => {
               setAmount(e.target.value);

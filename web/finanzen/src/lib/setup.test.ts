@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { CATEGORY_KEY, CHART_ACCOUNT, CODE, IBAN_LAST4, parseOpening, ROLE, validName } from './setup';
+import { amountKeyboard, CATEGORY_KEY, CHART_ACCOUNT, CODE, IBAN_LAST4, parseOpening, ROLE, validName } from './setup';
+
+describe('amountKeyboard', () => {
+  it('gives a bank account the full keyboard, since the decimal keypad of iOS has no minus', () => {
+    expect(amountKeyboard('BANK')).toEqual({ inputMode: 'text', autoCapitalize: 'off', spellCheck: false });
+    expect(amountKeyboard('CASH')).toEqual({ inputMode: 'decimal' });
+  });
+});
 
 describe('parseOpening', () => {
   it.each([

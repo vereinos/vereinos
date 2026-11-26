@@ -17,7 +17,8 @@ test('Einrichtung', async ({ page, vos }, info) => {
   await signIn(page, vos);
   await openMenuEntry(page, 'nav.setup');
   await expect(page.getByRole('heading', { level: 1, name: t('settings.title') })).toBeVisible();
-  await expectHelp(page.locator('header'), 'einrichten');
+  await expectHelp(page.locator('header'), '', t('help.link'), SETUP_HELP);
+  await expect(page.getByText(t('settings.subtitle'), { exact: true })).toBeVisible();
 
   // The fiscal years: the year of today is open (ensureSetup).
   const years = page.getByRole('region', { name: t('settings.years.title') });
@@ -65,13 +66,14 @@ test('Einrichtung', async ({ page, vos }, info) => {
   const openingDialog = page.getByRole('dialog', { name: t('accounts.form.openingTitle', { code, year }) });
   await expectHelp(openingDialog, 'anfangsbestand', t('accounts.form.openingHelp'), SETUP_HELP);
   const amount = openingDialog.getByLabel(t('form.amount'), { exact: true });
-  await expect(amount).toHaveAttribute('inputmode', 'decimal');
+  // A bank account: the full keyboard, since the decimal keypad of iOS has no minus.
+  await expect(amount).toHaveAttribute('inputmode', 'text');
   await amount.fill('-12,50');
   await vos.check('Anfangsbestand');
   await openingDialog.getByRole('button', { name: t('action.save'), exact: true }).click();
   await expect(openingDialog).toBeHidden();
   await expect(opening).toBeFocused();
-  await expect.poll(async () => plain((await page.locator('main').textContent()) ?? '')).toContain('-12,50 €');
+  await expect.poll(async () => plain((await page.locator('main').textContent()) ?? '')).toContain('\u221212,50 € (überzogen)');
   await vos.check('Konten mit Anfangsbestand');
 
   // A category of its own, then deactivated after a question.

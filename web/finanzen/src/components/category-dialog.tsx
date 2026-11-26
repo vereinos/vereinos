@@ -15,6 +15,7 @@ import { Field } from './field';
 import { FormDialog } from './form-dialog';
 import { ReadOnly } from './read-only';
 import { ChangeError } from './states';
+import { HelpLink } from './page';
 import { focusFirstError } from './yes-no';
 
 interface Draft {
@@ -123,7 +124,8 @@ export function CategoryDialog({ category, onClose, onDone }: { category?: Categ
       return;
     }
     if (isNew) {
-      const body = categoryInput({ ...draft, direction: draft.direction as Direction, area: draft.area as Area });
+      if (!isArea(draft.area)) return;
+      const body = categoryInput({ ...draft, direction: draft.direction as Direction, area: draft.area });
       once((reset) => create.mutate(body, { onSuccess: () => onDone(t('categories.created', { name: body.name_de })), onError: reset }));
       return;
     }
@@ -237,6 +239,7 @@ export function CategoryDialog({ category, onClose, onDone }: { category?: Categ
             ))}
           </Select>
         </Field>
+        <HelpLink href="/hilfe/finanzen#bereich" label={t('area.help')} className="-ms-3 -mt-2 self-start" />
         {income && (
           <fieldset className="flex flex-col gap-1" aria-describedby="category-marks-hint">
             <legend className="text-label-large mb-1">{t('categories.form.marks')}</legend>

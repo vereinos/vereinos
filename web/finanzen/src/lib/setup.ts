@@ -33,6 +33,14 @@ export function optional(text: string): string | null {
 }
 
 /**
+ * The keyboard of the amount: a bank account may be below zero, and the
+ * decimal keypad of iOS has no minus, so it gets the full keyboard.
+ */
+export function amountKeyboard(kind: AccountKind) {
+  return kind === 'BANK' ? ({ inputMode: 'text', autoCapitalize: 'off', spellCheck: false } as const) : ({ inputMode: 'decimal' } as const);
+}
+
+/**
  * An opening balance as typed: cents, or the i18n key of what is wrong.
  * A bank account may be below zero ("-12,50"), a cash box not; at most
  * MAX_CENTS either way (parseEuro). Zero is a balance too.

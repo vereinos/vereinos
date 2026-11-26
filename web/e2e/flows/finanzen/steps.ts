@@ -46,10 +46,10 @@ export function status(page: Page, text: string): Locator {
   return page.getByRole('status').filter({ hasText: text });
 }
 
-/** The help link of the scope points at its section of /hilfe/<help> (finanzen or finanzen-einrichten). */
+/** The help link of the scope points at its section of /hilfe/<help> (finanzen or finanzen-einrichten), or at the page itself without a section. */
 export async function expectHelp(scope: Page | Locator, section: string, name = t('help.link'), help = 'finanzen'): Promise<void> {
   const link = scope.getByRole('link', { name, exact: true });
-  await expect(link).toHaveAttribute('href', new RegExp(`/hilfe/${help}#${section}$`));
+  await expect(link).toHaveAttribute('href', new RegExp(`/hilfe/${help}${section ? `#${section}` : ''}$`));
   await expect(link).toHaveAttribute('target', '_blank');
 }
 

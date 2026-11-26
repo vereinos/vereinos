@@ -82,14 +82,14 @@
       "year_not_next": "Eröffnen lässt sich nur das Jahr direkt nach dem letzten. Bitte lade die Seite neu.",
       "code_exists": "Dieses Kürzel hat schon ein anderes Konto. Bitte ein anderes wählen.",
       "too_many_accounts": "Es gibt schon 50 Konten; mehr nimmt die Kasse nicht. Ein deaktiviertes Konto lässt sich wieder aktivieren.",
-      "opening_locked": "Im Jahr ist schon gebucht, der Anfangsbestand bleibt.",
+      "opening_locked": "Auf dem Konto ist in diesem Jahr schon gebucht, darum ist der Anfangsbestand gesperrt. Stimmt er nicht, gleiche den Unterschied mit einer Korrekturbuchung aus.",
       "key_exists": "Diesen Schlüssel hat schon eine Kategorie, vielleicht eine deaktivierte. Bitte einen anderen wählen.",
       "too_many_categories": "Es gibt schon 200 Kategorien (deaktivierte zählen mit); mehr nimmt die Kasse nicht.",
       "name_exists": "Diesen Namen hat schon eine Kostenstelle, vielleicht eine deaktivierte.",
       "department_taken": "Für diese Abteilung gibt es schon eine Kostenstelle.",
       "unknown_department": "Diese Abteilung gibt es im Verein nicht (mehr). Bitte lade die Seite neu.",
       "too_many_cost_centers": "Es gibt schon 200 Kostenstellen; mehr nimmt die Kasse nicht.",
-      "unknown_role": "Diese Rolle gibt es im Verein nicht. Bitte die Kennung einer Rolle aus der Rollenverwaltung eingeben, z. B. vorstand.",
+      "unknown_role": "Diese Rolle gibt es im Verein nicht. Bitte den Namen einer Rolle eintragen, wie er unter Rollen steht, z. B. vorstand.",
       "core_unavailable": "VereinOS antwortet gerade nicht. Gespeichert ist nichts – bitte gleich noch einmal."
     }
   },
@@ -119,7 +119,7 @@
     "opening": "Anfangsbestand am 1.1.{{year}}: {{amount}}",
     "openingUnset": "Anfangsbestand am 1.1.{{year}}: nicht gesetzt",
     "emptyTitle": "Die Kasse ist noch nicht eingerichtet",
-    "emptyText": "Es gibt noch kein Geschäftsjahr oder kein aktives Konto. Erst danach lässt sich buchen.",
+    "emptyText": "Bevor gebucht werden kann, braucht die Kasse ein Geschäftsjahr und mindestens ein aktives Konto. Beides legst du unter „Einrichten“ an: erst das Jahr, dann die Konten.",
     "emptyHelp": "Wie wird die Kasse eingerichtet?",
     "entries": "Buchungen",
     "noEntries": "In diesem Jahr gibt es auf dem Konto noch keine Buchung.",
@@ -155,7 +155,7 @@
       "IMPORT": "Import"
     },
     "setUp": "Kasse einrichten",
-    "setUpOther": "Das macht, wer die Kasse einrichten darf."
+    "setUpOther": "Einrichten darf nur, wer das Recht „Kasse einrichten“ hat. Frag den Vorstand oder die Kasse."
   },
   "drafts": {
     "title": "Offene Entwürfe",
@@ -270,16 +270,17 @@
   },
   "settings": {
     "title": "Einrichten",
-    "subtitle": "Geschäftsjahre, Einstellungen, Konten, Kategorien und Kostenstellen.",
+    "subtitle": "Die Reihenfolge: 1. Geschäftsjahr eröffnen, 2. Konten mit Anfangsbestand anlegen, 3. Kategorien wählen. Kostenstellen und Einstellungen kannst du jederzeit ergänzen.",
     "cards": {
       "label": "Bereiche der Einrichtung",
-      "accounts": "Konten und Anfangsbestände",
+      "accounts": "2. Konten und Anfangsbestände",
       "accountsCount": "Konten: {{accounts}}",
-      "categories": "Kategorien und Kostenstellen",
-      "categoriesCount": "Kategorien: {{categories}} · Kostenstellen: {{costCenters}}"
+      "categories": "3. Kategorien und Kostenstellen",
+      "categoriesCount": "Kategorien: {{categories}} · Kostenstellen: {{costCenters}}",
+      "done": "erledigt"
     },
     "years": {
-      "title": "Geschäftsjahre",
+      "title": "1. Geschäftsjahr",
       "text": "Ein Geschäftsjahr ist ein Kalenderjahr. Gebucht wird nur in eröffneten Jahren; ein Jahr wird nie gelöscht.",
       "none": "Noch ist kein Geschäftsjahr eröffnet.",
       "first": "Erstes Jahr",
@@ -293,17 +294,17 @@
         "OPEN": "offen"
       },
       "confirmTitle": "Geschäftsjahr {{year}} eröffnen?",
-      "confirmText": "Das Geschäftsjahr {{year}} wird eröffnet und nie wieder gelöscht. Danach lässt sich nur noch das Jahr danach eröffnen.",
-      "confirm": "Eröffnen",
+      "confirmText": "Das Geschäftsjahr {{year}} wird eröffnet und lässt sich nie wieder löschen. Als nächstes kannst du danach das Jahr {{next}} eröffnen.",
+      "confirm": "Jahr {{year}} eröffnen",
       "opened": "Geschäftsjahr {{year}} eröffnet."
     },
     "form": {
       "title": "Einstellungen",
       "smallBusiness": "Ist der Verein Kleinunternehmer?",
-      "smallBusinessHint": "Kleinunternehmer (§ 19 UStG) weisen keine Umsatzsteuer aus. Die Kasse kennt keine Umsatzsteuerfelder; im Zweifel frag die Steuerberatung.",
+      "smallBusinessHint": "Kleinunternehmer (§ 19 UStG) weisen keine Umsatzsteuer aus; das gilt für die meisten Vereine. Die Antwort wirkt nur auf die Ampel der Jahresübersicht, die die Umsatzgrenzen beobachtet – Umsatzsteuer rechnet die Kasse nie. Im Zweifel frag die Steuerberatung.",
       "role": "Rolle für Benachrichtigungen",
-      "roleHint": "Die Kennung einer Rolle aus der Rollenverwaltung; sie bekommt jeden Monat den Stand der Kasse (Monatsanker). Leer bleibt es bei „{{role}}“.",
-      "roleInvalid": "Bitte die Kennung einer Rolle: Kleinbuchstaben, Ziffern und Bindestrich, 2 bis 32 Zeichen, z. B. vorstand.",
+      "roleHint": "Wer soll jeden Monat den Stand der Kasse bekommen? Trag den Namen der Rolle ein, wie er unter Rollen steht, z. B. vorstand. Leer bleibt es bei „{{role}}“.",
+      "roleInvalid": "Bitte den Namen einer Rolle: Kleinbuchstaben, Ziffern und Bindestrich, 2 bis 32 Zeichen, z. B. vorstand.",
       "saved": "Einstellungen gespeichert."
     }
   },
@@ -365,9 +366,9 @@
       "ibanHint": "Nur zum Wiedererkennen. Die ganze IBAN braucht die Kasse nicht.",
       "ibanInvalid": "Genau 4 Ziffern, oder das Feld leer lassen.",
       "area": "Vorschlag für den Bereich",
-      "areaHint": "Steht beim Buchen vor, wenn die Kategorie keinen Bereich vorschlägt; dort lässt er sich ändern.",
+      "areaHint": "Steht beim Buchen vor, wenn die Kategorie keinen Bereich vorschlägt; dort lässt er sich ändern. Meist passt der ideelle Bereich, für die Theke der wirtschaftliche Geschäftsbetrieb.",
       "openingTitle": "Anfangsbestand {{code}} am 1.1.{{year}}",
-      "openingText": "Bestand laut Kontoauszug bzw. Zählung vom 31.12. des Vorjahres. Ist im Jahr schon gebucht, bleibt der Anfangsbestand, wie er ist.",
+      "openingText": "Bestand laut Kontoauszug bzw. Zählung vom 31.12. des Vorjahres. Ist im Jahr auf dem Konto schon gebucht, ist der Anfangsbestand gesperrt; einen Unterschied gleichst du dann mit einer Korrekturbuchung aus.",
       "openingHelp": "Woher kommt der Anfangsbestand?",
       "openingBankHint": "z. B. 1250,00; ein Girokonto darf im Minus stehen, z. B. -12,50.",
       "openingCashHint": "z. B. 150,00; eine Barkasse steht nie im Minus.",
@@ -382,7 +383,8 @@
     "deactivateTitle": "Konto {{code}} deaktivieren?",
     "deactivateText": "Auf dem Konto lässt sich danach nicht mehr buchen. Seine Buchungen bleiben stehen; du kannst es später wieder aktivieren.",
     "reactivateTitle": "Konto {{code}} wieder aktivieren?",
-    "reactivateText": "Auf dem Konto lässt sich danach wieder buchen."
+    "reactivateText": "Auf dem Konto lässt sich danach wieder buchen.",
+    "overdrawn": "{{amount}} (überzogen)"
   },
   "categories": {
     "title": "Kategorien und Kostenstellen",
@@ -398,9 +400,9 @@
         "EMPTY": "Leer"
       },
       "hint": {
-        "SPORT": "20 Kategorien von Mitgliedsbeiträgen über Startgelder und Sportkurse bis Theke und Übungsleiter.",
-        "CULTURE": "20 Kategorien von Mitgliedsbeiträgen über Konzerte und Unterricht bis Noten und GEMA.",
-        "SUPPORT": "12 Kategorien für einen Förderverein, mit der Weiterleitung an die geförderte Einrichtung.",
+        "SPORT": "Zum Beispiel Mitgliedsbeiträge, Spenden, Startgelder, Sportkurse, Theke und Übungsleiter.",
+        "CULTURE": "Zum Beispiel Mitgliedsbeiträge, Spenden, Konzerte, Unterricht, Noten und Musikrechte (GEMA).",
+        "SUPPORT": "Zum Beispiel Mitgliedsbeiträge, Spenden und das Geld, das an die geförderte Schule oder Einrichtung weitergeht.",
         "EMPTY": "Keine Kategorien: Du legst alle selbst an."
       },
       "keep": "Eine Vorlage legt nur an, was fehlt: Nichts wird überschrieben oder gelöscht, auch nichts Umbenanntes oder Deaktiviertes.",
@@ -448,7 +450,7 @@
       "direction": "Richtung",
       "directionMissing": "Bitte wählen: Einnahme, Ausgabe oder beides.",
       "area": "Vorschlag für den Bereich",
-      "areaHint": "Steht beim Buchen vor und lässt sich dort ändern.",
+      "areaHint": "Steht beim Buchen vor und lässt sich dort ändern. Beiträge und Spenden gehören meist in den ideellen Bereich, Verkäufe an der Theke in den wirtschaftlichen Geschäftsbetrieb.",
       "marks": "Merkmale der Einnahme",
       "taxable": "Zählt zum Umsatz für die Grenze der Kleinunternehmer (§ 19 UStG)",
       "sport": "Sportliche Veranstaltung (§ 67a AO)",
@@ -468,11 +470,11 @@
   },
   "costCenters": {
     "title": "Kostenstellen",
-    "text": "Eine Kostenstelle ist eine Abteilung des Vereins oder ein Vorhaben wie das Sommerfest. Beim Buchen ist sie frei.",
+    "text": "Eine Kostenstelle ist eine Abteilung des Vereins oder ein Vorhaben wie das Sommerfest. Beim Buchen kannst du sie angeben, musst es aber nicht.",
     "create": "Kostenstelle anlegen",
     "editLabel": "Kostenstelle {{name}} ändern",
     "empty": "Noch keine Kostenstelle",
-    "emptyText": "Kostenstellen sind frei; ohne sie geht alles auch.",
+    "emptyText": "Du brauchst sie nicht; ohne sie geht alles auch.",
     "none": "keine (Vorhaben)",
     "project": "Vorhaben",
     "departmentOf": "Abteilung {{name}}",

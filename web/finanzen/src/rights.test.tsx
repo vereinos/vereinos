@@ -101,7 +101,7 @@ describe('rights', () => {
     await until(() => app.text().includes('Beitrag'));
     expect(menu(app.container)).toEqual(['Kassenbuch', 'Einrichten']);
     for (const [path, title] of [
-      ['/settings', 'Geschäftsjahre'],
+      ['/settings', 'Rolle für Benachrichtigungen'],
       ['/accounts', 'Konto anlegen'],
       ['/categories', 'Kostenstelle anlegen'],
     ] as const) {

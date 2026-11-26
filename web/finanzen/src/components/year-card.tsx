@@ -115,8 +115,8 @@ export function YearCard({ onDone }: { onDone: (message: string) => void }) {
       <ConfirmDialog
         open={asking !== null}
         title={t('settings.years.confirmTitle', { year: asking })}
-        text={t('settings.years.confirmText', { year: asking })}
-        confirm={t('settings.years.confirm')}
+        text={t('settings.years.confirmText', { year: asking, next: (asking ?? 0) + 1 })}
+        confirm={t('settings.years.confirm', { year: asking })}
         tone="default"
         busy={open.isPending}
         hold

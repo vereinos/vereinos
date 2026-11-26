@@ -108,7 +108,8 @@ describe('cash book', () => {
     await until(() => app.text().includes('Die Kasse ist noch nicht eingerichtet'));
     expect(entriesCalls(server)).toEqual([]);
     expect(queryButton(app.container, 'Buchen')).toBeUndefined();
-    expect(app.text()).toContain('Es gibt noch kein Geschäftsjahr oder kein aktives Konto.');
+    expect(app.text()).toContain('Bevor gebucht werden kann, braucht die Kasse ein Geschäftsjahr und mindestens ein aktives Konto.');
+    expect(app.text()).toContain('erst das Jahr, dann die Konten');
     expect(button(app.container, 'Wie wird die Kasse eingerichtet?').getAttribute('href')).toBe('https://verein.example/hilfe/finanzen#einrichten');
   });
 
@@ -124,12 +125,12 @@ describe('cash book', () => {
       expect(app.text()).not.toMatch(/folgt/);
       if (may) {
         expect(link?.getAttribute('href')).toBe('/settings');
-        expect(app.text()).not.toContain('Das macht, wer die Kasse einrichten darf.');
+        expect(app.text()).not.toContain('Frag den Vorstand oder die Kasse.');
         await click(link);
         await until(() => app.path() === '/settings');
       } else {
         expect(link).toBeUndefined();
-        expect(app.text()).toContain('Das macht, wer die Kasse einrichten darf.');
+        expect(app.text()).toContain('Frag den Vorstand oder die Kasse.');
       }
     });
   }

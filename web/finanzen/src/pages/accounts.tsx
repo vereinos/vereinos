@@ -12,7 +12,7 @@ import { Message } from '@/components/message';
 import { OpeningDialog } from '@/components/opening-dialog';
 import { PageHeader } from '@/components/page';
 import { Empty, ErrorView, Loading } from '@/components/states';
-import { formatCents } from '@/lib/money';
+import { formatSigned } from '@/lib/money';
 import { useReturnFocus } from '@/lib/return-focus';
 import { useWide } from '@/lib/wide';
 import type { Account } from '@/types';
@@ -84,7 +84,11 @@ export function AccountsPage() {
     );
   }
   const list = accounts.data.accounts;
-  const opening = (a: Account) => (a.opening_cents === null ? t('accounts.openingUnset') : formatCents(a.opening_cents, lang));
+  const opening = (a: Account) => {
+    if (a.opening_cents === null) return t('accounts.openingUnset');
+    const amount = formatSigned(a.opening_cents, lang);
+    return a.opening_cents < 0 ? t('accounts.overdrawn', { amount }) : amount;
+  };
   const details = (a: Account) =>
     [
       t(`accounts.kind.${a.kind}`),

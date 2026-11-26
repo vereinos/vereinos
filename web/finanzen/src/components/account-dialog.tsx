@@ -13,6 +13,7 @@ import { Field } from './field';
 import { FormDialog } from './form-dialog';
 import { ReadOnly } from './read-only';
 import { ChangeError } from './states';
+import { HelpLink } from './page';
 import { focusFirstError } from './yes-no';
 
 interface Draft {
@@ -229,6 +230,7 @@ export function AccountDialog({ account, onClose, onDone }: { account?: Account;
             ))}
           </Select>
         </Field>
+        <HelpLink href="/hilfe/finanzen#bereich" label={t('area.help')} className="-ms-3 -mt-2 self-start" />
       </div>
     </FormDialog>
   );

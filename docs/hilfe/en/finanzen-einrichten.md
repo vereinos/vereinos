@@ -16,7 +16,7 @@ An account is a **current account** or a **cash box**. The **code** (e.g. `K1`) 
 
 ## Opening balance {#anfangsbestand}
 
-The opening balance is the balance on 1 January, that is the balance of the bank statement or of the count on 31 December. A current account may be below zero (`-12.50`), a cash box not. If the account has entries in the year already, the opening balance stays as it is.
+The opening balance is the balance on 1 January, that is the balance of the bank statement or of the count on 31 December. A current account may be below zero (`-12.50`), a cash box not. If the account has entries in the year already, the opening balance is locked. If it is wrong then, you balance the difference with a correcting entry. On a phone the field of a current account shows the full keyboard so the minus can be reached.
 
 ## Categories {#kategorien}
 

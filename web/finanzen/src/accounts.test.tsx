@@ -225,14 +225,18 @@ describe('opening balance', () => {
     const { app, trigger, dialog } = await openOpening('K1');
     const amount = field(dialog, 'Betrag in Euro');
     expect(amount.value).toBe('1000,00');
-    expect(amount.inputMode).toBe('decimal');
+    // The decimal keypad of iOS has no minus: a bank account gets the full keyboard.
+    expect(amount.inputMode).toBe('text');
+    expect(amount.getAttribute('autocapitalize')).toBe('off');
+    expect(amount.getAttribute('spellcheck')).toBe('false');
     expect(dialog.textContent).toContain('Bestand laut Kontoauszug bzw. Zählung vom 31.12.');
     expect(button(dialog, 'Woher kommt der Anfangsbestand?').getAttribute('href')).toBe('https://verein.example/hilfe/finanzen-einrichten#anfangsbestand');
     await type(amount, '-12,50');
     await submit(dialog, 'Speichern');
     await until(() => status(app.container).includes('Anfangsbestand von K1 am 1.1.2026'));
     expect(openings(s).map((c) => [c.path, c.body])).toEqual([['/api/accounts/acc-bank/opening/2026', { amount_cents: -1250 }]]);
-    await until(() => plain(app.text()).includes('-12,50 €'));
+    await until(() => plain(app.text()).includes('\u221212,50 € (überzogen)'));
+    expect(plain(app.text())).not.toContain('-12,50 €');
     await settle();
     expect(document.activeElement).toBe(trigger);
   });
@@ -241,6 +245,7 @@ describe('opening balance', () => {
     const s = server();
     const { dialog } = await openOpening('B1');
     const amount = field(dialog, 'Betrag in Euro');
+    expect(amount.inputMode).toBe('decimal');
     for (const [text, error] of [
       ['-12,50', 'Eine Barkasse kann nicht im Minus stehen.'],
       ['1000000000,01', 'Höchstens 1 Milliarde Euro.'],
@@ -267,7 +272,7 @@ describe('opening balance', () => {
     const { app, dialog } = await openOpening('K1');
     await type(field(dialog, 'Betrag in Euro'), '77,00');
     await submit(dialog, 'Speichern');
-    await until(() => dialog.textContent!.includes('Im Jahr ist schon gebucht, der Anfangsbestand bleibt.'));
+    await until(() => dialog.textContent!.includes('darum ist der Anfangsbestand gesperrt. Stimmt er nicht, gleiche den Unterschied mit einer Korrekturbuchung aus.'));
     await click(button(dialog, 'Abbrechen'));
     expect(plain(app.text())).toContain('1.000,00 €');
     expect(plain(app.text())).not.toContain('77,00 €');
