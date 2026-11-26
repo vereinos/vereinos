@@ -314,6 +314,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Spenden S4b-ii – 7f970943 – Paketierung (beitraege-Pin entfernt, beitraege 2026.11.18); VM-Abnahme AK 12: Jahreslauf mit ≥3 Spendern (einer ohne Anschrift), Druckbild Nachweis gegen R9-d, Nummernliste nach Widerruf
 - [ ] Spenden S4b-iii – 184a3018 – Modul-Migration 0006 (setup); VM: Assistent einmal durchspielen (Vorbedingung für „Spenden Freigabe“)
 - [ ] Finanzen F1d – b844cbb2 – Buchhaltung/Steuer (Grenzwerte in internal/limits; R6, R7, R10, R11, R12, R15 freigegeben 2026-11-26, Gelb ab 80 %), finanzen 2026.11.5
+- [ ] Finanzen F2a-i – 866f3abb – Zugang (webui mit CSP, GET /api/me, / geht an die Shell), Deployment (Dockerfile mit Web-Stufe, browsercheck finanzen, Lockfile neuer Importer finanzen → Images anderer Module bekommen neuen Zeitstempel), finanzen 2026.11.8; TestImage (VOS_FINANZEN_IMAGE_TEST=1) lief nicht – beim Release prüfen
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -922,8 +923,9 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [ ] Kleinkram F1d (niedrig): Zustandslogik small_business_current lesbarer; CSV Abschnitt Konto um Anfangs-/Endbestand ergänzen (mit F2b prüfen); Grenzwerte 2028 nachtragen, sobald beschlossen
 - [x] Finanzen F1d-ii: Druck der Jahresübersicht mit Kostenstellen und Ampeln – nach F1d (≤ 12 AK) (job finanzen-f1d-ii-druck-0b7c)
 - [ ] Kleinkram F1d-ii (niedrig): Anteil bei negativer Grundlage leer statt „-1 %“
-- [~] Finanzen F2a (Etappe 1): Oberfläche web/finanzen – Kassenbuch je Konto, Buchen am Handy mit Bereichs-Chip, Storno, Konten, Kategorien, Einrichtungs-Assistent; Browserprüfung – nach F1b-ii, V2 (≤ 12 AK) (job finanzen-f2a-oberflaeche-c7b5)
-- [ ] Finanzen F2a-ii (Etappe 1): Oberfläche Konten mit Anfangsbestand (opening_locked), Kategorien (Vorlage, anlegen, deaktivieren) und Kostenstellen, Einstellungen, Geschäftsjahr eröffnen, Einrichtungs-Assistent nach vos-setup.v1 mit Tabelle setup (Modul-Migration, nächste freie Nummer); danach API-Vorbereitungen in den Browser-Abläufen entfernen – nach F2a-i (≤ 12 AK)
+- [x] Finanzen F2a (Etappe 1): Oberfläche web/finanzen – Kassenbuch je Konto, Buchen am Handy mit Bereichs-Chip, Storno, Konten, Kategorien, Einrichtungs-Assistent; Browserprüfung – nach F1b-ii, V2 (≤ 12 AK) (job finanzen-f2a-oberflaeche-c7b5)
+- [ ] Kleinkram F2a-i (niedrig): Cast „as Area“ in bookBody mit Typ-Guard; Screenshot/Browserablauf für offenen Restore-Dialog bei 360 px
+- [ ] Finanzen F2a-ii (Etappe 1): Oberfläche Konten mit Anfangsbestand (opening_locked), Kategorien (Vorlage, anlegen, deaktivieren) und Kostenstellen, Einstellungen, Geschäftsjahr eröffnen, Einrichtungs-Assistent nach vos-setup.v1 mit Tabelle setup (Modul-Migration, nächste freie Nummer); danach API-Vorbereitungen in den Browser-Abläufen entfernen; den Satz „eine Oberfläche dafür folgt“ aus Locales (de/en), docs/hilfe/*/finanzen.md und README entfernen – nach F2a-i (≤ 12 AK)
 - [ ] Finanzen F2b (Etappe 1): Oberfläche Import, Jahresübersicht mit Ampeln, Kassenbericht; danach Release Etappe 1 „Jahresbericht 2026“ – nach F2a, F1c, F1d (≤ 12 AK)
 - [ ] Finanzen F3a: Theke als offene Ladenkasse mit Tageslosung aus Zählung und Kassenbericht Tag (keine Einzelverkäufe), Kassenzählung mit Differenzbuchung, Festkasse öffnen/schließen, Erinnerung – nach F1b-ii; Mensch-Prüfpunkt R3 (≤ 12 AK)
 - [ ] Finanzen F3b: Teilkassen – Recht finanzen.teilkasse, scopes fail-closed, Sichtbarkeit nur zugeordneter Konten, Tabellentests – nach F1b-ii (≤ 12 AK)
