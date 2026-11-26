@@ -317,6 +317,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Finanzen F2a-i – 866f3abb – Zugang (webui mit CSP, GET /api/me, / geht an die Shell), Deployment (Dockerfile mit Web-Stufe, browsercheck finanzen, Lockfile neuer Importer finanzen → Images anderer Module bekommen neuen Zeitstempel), finanzen 2026.11.8; TestImage (VOS_FINANZEN_IMAGE_TEST=1) lief nicht – beim Release prüfen
 - [ ] Finanzen F2a-ii – 8c6e9570 – Zugang (neue Route GET /api/departments mit finanzen.einrichten, Abteilungsnamen aus dem Kern an die Oberfläche; records/Datenschutz-Doku ergänzt), finanzen 2026.11.9
 - [ ] Finanzen F2a-iii – 1388cca0 – Modul-Migration 0005 (setup), Zugang (provides.setup, GET /vos/setup, GET/PUT /api/setup mit finanzen.einrichten), finanzen 2026.11.10
+- [ ] Finanzen F2b-i – dea6a91c – Zugang (Shell-CSP um Style-Hash der Druckseiten erweitert), finanzen 2026.11.11
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -931,7 +932,9 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [ ] Kleinkram F2a-ii (niedrig): Aktionsknöpfe der Kontentabelle (nowrap oder Menü); gemeinsame Listenkarten-Komponente (dreifach kopiert); „weiß ich nicht“ bei der Kleinunternehmer-Frage; „(frei)“ bei Name en, Sachkonto, IBAN → „optional“; category-dialog: stiller return bei !isArea
 - [x] Finanzen F2a-iii (Etappe 1): Einrichtungs-Assistent nach vos-setup.v1 (Route /setup, Tabelle setup in Modul-Migration 0005, „Später“/„Jetzt nicht“, Komponenten aus F2a-ii wiederverwenden); API-Vorbereitung aus web/e2e/flows/finanzen/steps.ts entfernen; GET /api/accounts meldet, ob der Anfangsbestand gesperrt ist – nach F2a-ii (≤ 12 AK) (job finanzen-f2a-iii-assistent-3897)
 - [ ] Kleinkram F2a-iii (niedrig): Intro Schritt 2 in kürzere Sätze, „bzw.“ ausschreiben; Safari-Marker an der summary ausblenden ([&::-webkit-details-marker]:hidden); Test gegen schreibende fetch-Aufrufe in web/e2e/flows/finanzen/steps.ts; useSetup ohne staleTime (Startschritt) als Kommentar festhalten
-- [ ] Finanzen F2b (Etappe 1): Oberfläche Import, Jahresübersicht mit Ampeln, Kassenbericht; danach Release Etappe 1 „Jahresbericht 2026“ – nach F2a, F1c, F1d (≤ 12 AK)
+- [x] Finanzen F2b-i (Etappe 1): Oberfläche Jahresübersicht mit Ampeln, Kassenbericht und Druck/CSV (Routen aus F1d, F1d-ii), laufender Bestand/Endbestand im Kassenbuch aus der Übersicht – nach F2a-iii (≤ 12 AK) (job finanzen-f2b-i-jahresuebersicht-ed20)
+- [ ] Kleinkram F2b-i (niedrig): Hilfe-Symbol „Bestand danach“ am Handy nur einmal über der Liste; Kennzeichen an Zeilen, deren Belegnummern-Reihenfolge vom Datum abweicht; Hinweis „als PDF speichern“ nach dem Druck am Handy; Satz, wenn alle Ampeln grau sind; Druck sagt noch „Grenzwerte aus“ (Oberfläche „Grenzwerte des Jahres“); § 23a-Hinweis in der Oberfläche (Betrag ins JSON); rot mit reason: Oberfläche zeigt beide Sätze; grau/aus optisch unterscheiden
+- [ ] Finanzen F2b-ii (Etappe 1): Oberfläche Import (F1c); danach Release Etappe 1 „Jahresbericht 2026“ – nach F2b-i, F1c (≤ 12 AK)
 - [ ] Finanzen F3a: Theke als offene Ladenkasse mit Tageslosung aus Zählung und Kassenbericht Tag (keine Einzelverkäufe), Kassenzählung mit Differenzbuchung, Festkasse öffnen/schließen, Erinnerung – nach F1b-ii; Mensch-Prüfpunkt R3 (≤ 12 AK)
 - [ ] Finanzen F3b: Teilkassen – Recht finanzen.teilkasse, scopes fail-closed, Sichtbarkeit nur zugeordneter Konten, Tabellentests – nach F1b-ii (≤ 12 AK)
 - [ ] Finanzen F3c: Oberfläche Zählung, Tageslosung, Festkasse, Teilkassen – nach F2a, F3a, F3b (≤ 12 AK)
