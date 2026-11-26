@@ -2,7 +2,7 @@
 
 ## Lücken melden
 
-Bitte **nicht** als öffentliches Issue. Stattdessen auf Codeberg ein **vertrauliches Issue** im Repository `oerm/vereinos` anlegen (Häkchen „Vertraulich“) oder eine E-Mail an die Betreuer (Adresse folgt mit dem ersten Release).
+Bitte **nicht** als öffentliches Issue. Stattdessen eine E-Mail an **vereinos@proton.me**.
 
 Hilfreich: betroffene Version, Schritte zum Nachstellen, mögliche Auswirkung. Wir bestätigen den Eingang innerhalb von 72 Stunden und melden uns mit einer Einschätzung und einem Zeitplan.
 

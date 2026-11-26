@@ -24,8 +24,8 @@ import (
 
 // The rights of the module (provides.rights in module.json). bestaetigen
 // and pruefen have no routes yet; they come with approvals (F4d) and the
-// audit (F4b). abschliessen confirms a restore so far, closing comes with
-// F4a. teilkasse works without lesen: it opens the routes the table of
+// audit (F4b). abschliessen confirms a restore and closes a fiscal year
+// (F4a). teilkasse works without lesen: it opens the routes the table of
 // routes marks as partial, on the accounts of the session's roles only.
 const (
 	RightRead    = "finanzen.lesen"
@@ -95,6 +95,9 @@ type Store interface {
 	SubCashes(ctx context.Context) ([]store.SubCash, error)
 	SetSubCash(ctx context.Context, accountID string, roleIDs []string, sub string) (store.Account, bool, error)
 	EntryAccounts(ctx context.Context, id string) ([]string, error)
+	YearChecklist(ctx context.Context, year int) (store.YearChecklist, error)
+	CloseYear(ctx context.Context, year int, in store.CloseInput, sub string) (store.YearClosing, error)
+	ClosingsBy(ctx context.Context, sub string) (bool, error)
 }
 
 // Directory checks role and department IDs against the core, lists the
@@ -216,7 +219,7 @@ type route struct {
 
 // routes are every route of /api: reading needs finanzen.lesen, booking,
 // drafts and counting cash (preview included) finanzen.buchen, confirming a restore
-// finanzen.abschliessen, every other change, the departments of the
+// and closing a year finanzen.abschliessen, every other change, the departments of the
 // core, the sub cash boxes and the setup wizard (reading its state too)
 // finanzen.einrichten. partial is the table of F3b; every route not
 // marked stays closed to finanzen.teilkasse alone.
@@ -255,6 +258,8 @@ func (s *server) routes() []route {
 		{pattern: "GET /api/years/{year}/overview.csv", right: RightRead, handler: s.getOverviewCSV},
 		{pattern: "GET /api/years/{year}/overview.html", right: RightRead, handler: s.getOverviewPage},
 		{pattern: "GET /api/years/{year}/report", right: RightRead, handler: s.getReport},
+		{pattern: "GET /api/years/{year}/closing", right: RightRead, handler: s.getClosing},
+		{pattern: "POST /api/years/{year}/close", right: RightClose, handler: s.closeYear},
 		{pattern: "GET /api/drafts", right: RightBook, partial: partialFiltered, handler: s.listDrafts},
 		{pattern: "POST /api/drafts", right: RightBook, partial: partialFiltered, handler: s.createDraft},
 		{pattern: "GET /api/drafts/{id}", right: RightBook, partial: partialFiltered, handler: s.getDraft},
@@ -424,7 +429,17 @@ func decode(r *http.Request, v any) error {
 func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var cash *store.CashNegativeError
 	var changed *store.CountChangedError
+	var failed *store.ChecklistFailedError
+	var bank *store.BankMismatchError
 	switch {
+	case errors.As(err, &failed):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "checklist_failed", "keys": failed.Keys})
+	case errors.As(err, &bank):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "bank_mismatch", "accounts": bank.Accounts})
+	case errors.Is(err, store.ErrChecklistChanged):
+		apiError(w, http.StatusConflict, "checklist_changed")
+	case errors.Is(err, store.ErrOpeningCarried):
+		apiError(w, http.StatusConflict, "opening_carried")
 	case errors.As(err, &cash):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "cash_negative", "day": cash.Day})
 	case errors.As(err, &changed):
