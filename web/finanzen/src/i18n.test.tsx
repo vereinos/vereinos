@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest';
+import de from './locales/de.json';
+import en from './locales/en.json';
+import { createI18n, detectLanguage, followTopbarLanguage } from './i18n';
+import { ApiError } from './lib/api';
+import { ERROR_CODES, errorKey } from './lib/errors';
+import { AREAS, BOOK_KINDS, ENTRY_KINDS, KEY_STATES, SOURCES } from './types';
+
+function keys(obj: object, prefix = ''): string[] {
+  return Object.entries(obj).flatMap(([k, v]) => (typeof v === 'object' && v !== null ? keys(v, `${prefix}${k}.`) : [`${prefix}${k}`]));
+}
+
+describe('locales', () => {
+  it('de and en have the same keys and no empty texts', () => {
+    expect(keys(de).sort()).toEqual(keys(en).sort());
+    for (const [name, locale] of Object.entries({ de, en })) {
+      const empty = keys(locale).filter((k) => !k.split('.').reduce<unknown>((o, p) => (o as Record<string, unknown>)[p], locale));
+      expect(empty, name).toEqual([]);
+    }
+  });
+
+  it('name every area, kind, source and key state', () => {
+    for (const lng of ['de', 'en'] as const) {
+      const i18n = createI18n(lng);
+      const all = [
+        ...AREAS.map((a) => `area.name.${a}`),
+        ...BOOK_KINDS.map((k) => `form.kindName.${k}`),
+        ...ENTRY_KINDS.map((k) => `ledger.kind.${k}`),
+        ...SOURCES.map((s) => `ledger.source.${s}`),
+        ...KEY_STATES.filter((s) => s !== 'ok').map((s) => `banner.key.${s}`),
+      ];
+      for (const key of all) expect(i18n.exists(key), `${lng} ${key}`).toBe(true);
+    }
+  });
+
+  it('write the areas out', () => {
+    const t = createI18n('de').t;
+    expect(AREAS.map((a) => t(`area.name.${a}`))).toEqual(['ideeller Bereich', 'Vermögensverwaltung', 'Zweckbetrieb', 'wirtschaftlicher Geschäftsbetrieb']);
+    expect(t('form.textHint')).toBe('Für Mitglieder genügt die Belegnummer; Einzelheiten stehen in Beiträge, Spenden, Ehrenamt.');
+  });
+
+  it('have the text of every check of the form', () => {
+    for (const key of Object.keys(booking).filter((k) => k.startsWith('form.'))) {
+      for (const lng of ['de', 'en'] as const) expect(createI18n(lng).exists(key), `${lng} ${key}`).toBe(true);
+    }
+  });
+});
+
+// The keys the checks of lib/booking.ts hand back.
+const booking = Object.fromEntries(
+  [...(Object.values(import.meta.glob('./lib/booking.ts', { query: '?raw', import: 'default', eager: true }))[0] as string).matchAll(/'(form\.[a-zA-Z]+)'/g)].map((m) => [m[1]!, true]),
+);
+
+// The README names the codes of every route; each code the UI knows is one of them.
+import readme from '../../../modules/finanzen/README.md?raw';
+
+describe('error texts', () => {
+  it.each(ERROR_CODES)('%s has a text of its own in de and en and is a code of the README', (code) => {
+    expect(readme).toMatch(new RegExp(`\`[^\`]*\\b${code}\\b[^\`]*\``));
+    for (const lng of ['de', 'en'] as const) {
+      const key = errorKey(new ApiError(409, code));
+      expect(key).toBe(`error.code.${code}`);
+      expect(createI18n(lng).exists(key), `${lng} ${key}`).toBe(true);
+    }
+  });
+
+  it('cash_negative names the day', () => {
+    const t = createI18n('de').t;
+    expect(t('error.code.cash_negative', { day: '20.11.2026' })).toContain('am 20.11.2026');
+  });
+
+  it('invalid and not_found name the form', () => {
+    expect(errorKey(new ApiError(400, 'invalid'), 'reverse')).toBe('error.code.invalid_reverse');
+    expect(errorKey(new ApiError(400, 'invalid'), 'restore')).toBe('error.code.invalid_restore');
+    expect(errorKey(new ApiError(404, 'not_found'), 'entry')).toBe('error.code.not_found_entry');
+    expect(errorKey(new ApiError(0))).toBe('error.offline');
+    expect(errorKey(new ApiError(500))).toBe('error.save');
+    expect(errorKey(new ApiError(409, 'what'))).toBe('error.conflict');
+  });
+
+  it.each(['de', 'en'] as const)('the key banners in %s name neither the core nor core.key', (lng) => {
+    const locale = lng === 'de' ? de : en;
+    for (const text of Object.values(locale.banner.key)) expect(text).not.toMatch(/\bKern|\bcore\b|core\.key/i);
+  });
+});
+
+describe('detectLanguage', () => {
+  it.each([
+    [['en-GB', 'de'], 'en'],
+    [['fr-FR', 'de-AT'], 'de'],
+    [['fr', 'pl'], 'en'],
+  ])('%j → %s', (preferred, want) => {
+    expect(detectLanguage(preferred)).toBe(want);
+  });
+
+  it('follows the language of the account from the top bar', async () => {
+    const i18n = createI18n('de');
+    const target = new EventTarget();
+    const stop = followTopbarLanguage(i18n, target);
+    target.dispatchEvent(new CustomEvent('vos-topbar-language', { detail: { language: 'en' } }));
+    await Promise.resolve();
+    expect(i18n.language).toBe('en');
+    stop();
+  });
+});
+
+// No text for people written straight into JSX: everything goes through t().
+const sources = import.meta.glob(['./**/*.{ts,tsx}', '!./**/*.test.{ts,tsx}', '!./test/**'], {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
+describe('sources', () => {
+  it('found the pages', () => {
+    expect(Object.keys(sources).length).toBeGreaterThan(10);
+  });
+
+  for (const [file, content] of Object.entries(sources)) {
+    if (!file.endsWith('.tsx')) continue;
+    it(`${file} has no fixed text in JSX`, () => {
+      const code = content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+      const texts = [...code.matchAll(/>([^<>{}();=[\]`'"]*[A-Za-zÄÖÜäöüß][^<>{}();=[\]`'"]*)</g)].map((m) => m[1]!.trim()).filter(Boolean);
+      expect(texts).toEqual([]);
+    });
+  }
+
+  // Booking texts may hold names: never in an address, never in the console.
+  it('put only IDs and the year into addresses and log nothing', () => {
+    const all = Object.entries(sources);
+    for (const [file, content] of all) {
+      expect(content, file).not.toMatch(/console\.(log|info|warn|error|debug)/);
+      for (const m of content.matchAll(/to=\{`([^`]*)`\}|setParams\(([^)]*)\)/g)) {
+        expect(m[0], file).not.toMatch(/text|amount|reason|name/i);
+      }
+    }
+  });
+
+  it('link every section of the help', () => {
+    const all = Object.values(sources).join('\n');
+    for (const section of ['kassenbuch', 'buchen', 'bereich', 'storno', 'entwuerfe', 'wiederherstellung']) {
+      expect(all).toContain(`/hilfe/finanzen#${section}`);
+    }
+  });
+});

@@ -1,6 +1,6 @@
-// Package api is the HTTP surface of the module: the sign-in routes, the
-// REST API under /api and the endpoints /vos/* for the core. The module
-// has no web UI yet (F2a).
+// Package api is the HTTP surface of the module: the web UI (package
+// webui), the sign-in routes, the REST API under /api and the endpoints
+// /vos/* for the core.
 package api
 
 import (
@@ -16,6 +16,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/webui"
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
 )
 
@@ -43,6 +44,7 @@ const (
 // Store is what the handlers need from the database (*store.Store).
 type Store interface {
 	Ping(ctx context.Context) error
+	Today() time.Time
 	Settings(ctx context.Context) (store.Settings, error)
 	PutSettings(ctx context.Context, in store.SettingsInput, sub string) (store.Settings, error)
 	KeyState() store.KeyState
@@ -96,6 +98,13 @@ type Config struct {
 	// Directory is nil when sign-in is not configured; a notify_role or a
 	// department then answers 503 core_unavailable.
 	Directory Directory
+	// CorePublicURL is the public address of the core (VOS_OIDC_ISSUER);
+	// GET /api/me hands it to the UI as coreUrl for the top bar, and its
+	// origin goes into the CSP of the UI.
+	CorePublicURL string
+	// UI serves every path no route claims; nil is the embedded build
+	// (webui.Handler).
+	UI http.Handler
 	// Calls guards /vos/*.
 	Calls    vosauth.CallGuard
 	ModuleID string
@@ -116,8 +125,13 @@ func New(cfg Config) http.Handler {
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
+	if s.UI == nil {
+		s.UI = webui.Handler(webui.CSP(origin(s.CorePublicURL)))
+	}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { apiError(w, http.StatusNotFound, "not_found") })
+	// The shell, its assets and the app routes; the paths of the server
+	// answer 404 there.
+	mux.Handle("/", s.UI)
 	mux.HandleFunc("GET /login", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Login }))
 	mux.HandleFunc("GET /callback", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Callback }))
 	mux.HandleFunc("POST /logout", s.signIn(func(m *session.Manager) http.HandlerFunc { return m.Logout }))
@@ -150,6 +164,7 @@ type route struct {
 // finanzen.abschliessen, every other change finanzen.einrichten.
 func (s *server) routes() []route {
 	return []route{
+		{"GET /api/me", RightRead, s.me},
 		{"GET /api/settings", RightRead, s.getSettings},
 		{"PUT /api/settings", RightSetup, s.putSettings},
 		{"GET /api/years", RightRead, s.listYears},

@@ -1,0 +1,194 @@
+import { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link, useSearchParams } from 'react-router';
+import { Button } from '@vereinos/ui/components/button';
+import { Select } from '@vereinos/ui/components/select';
+import { cn } from '@vereinos/ui/lib/utils';
+import { useAccounts, useCategories, useCostCenters, useDrafts, useEntries, useMe, useYears } from '@/api/hooks';
+import { StatusBanners } from '@/components/banners';
+import { DraftList } from '@/components/draft-list';
+import { EntryList } from '@/components/entry-list';
+import { Message } from '@/components/message';
+import { HelpLink, PageHeader } from '@/components/page';
+import { LOCK_NOTE_ID, useRestoreLocked } from '@/components/restore-banner';
+import { ReverseDialog } from '@/components/reverse-dialog';
+import { Empty, ErrorView, Loading } from '@/components/states';
+import { formatCents } from '@/lib/money';
+import { usePermissions } from '@/lib/rights';
+import type { Entry } from '@/types';
+
+/** The year to show: the one asked for if it is a fiscal year, else the year of today, else the newest. */
+export function pickYear(years: readonly number[], asked: number | null, today: string): number | null {
+  if (asked !== null && years.includes(asked)) return asked;
+  const current = Number(today.slice(0, 4));
+  if (years.includes(current)) return current;
+  return years.length > 0 ? Math.max(...years) : null;
+}
+
+/**
+ * The cash book (/): an account as chips and a year, the opening balance,
+ * the entries page by page, with finanzen.buchen the open drafts of the
+ * account and "Stornieren" at every entry that can be reversed. The
+ * address holds only the account ID and the year.
+ */
+export function LedgerPage() {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const may = usePermissions();
+  const today = useMe().data?.today ?? '';
+  const [params, setParams] = useSearchParams();
+  const years = useYears();
+  const yearList = useMemo(() => (years.data ?? []).map((y) => y.year), [years.data]);
+  const askedYear = params.get('year') ? Number(params.get('year')) : null;
+  const year = pickYear(yearList, askedYear, today);
+  const accounts = useAccounts(year, year !== null);
+  const active = (accounts.data?.accounts ?? []).filter((a) => a.active);
+  const account = active.find((a) => a.id === params.get('account')) ?? active[0] ?? null;
+  const entries = useEntries(account?.id ?? null, year);
+  const categories = useCategories();
+  const costCenters = useCostCenters();
+  const drafts = useDrafts(may.book);
+  const locked = useRestoreLocked();
+  const [reversing, setReversing] = useState<Entry | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const catMap = useMemo(() => new Map((categories.data ?? []).map((c) => [c.id, c])), [categories.data]);
+  const ccMap = useMemo(() => new Map((costCenters.data ?? []).map((c) => [c.id, c])), [costCenters.data]);
+
+  const choose = (accountId: string | null, y: number | null) => {
+    const next = new URLSearchParams();
+    if (accountId) next.set('account', accountId);
+    if (y !== null) next.set('year', String(y));
+    setMessage(null);
+    setParams(next, { replace: true });
+  };
+
+  const header = (
+    <PageHeader
+      title={t('ledger.title')}
+      help="/hilfe/finanzen#kassenbuch"
+      actions={
+        may.book &&
+        account && (
+          <Button asChild>
+            <Link to={`/book?account=${encodeURIComponent(account.id)}`}>{t('ledger.book')}</Link>
+          </Button>
+        )
+      }
+    />
+  );
+  if (years.isPending || (year !== null && accounts.isPending)) {
+    return (
+      <>
+        {header}
+        <Loading />
+      </>
+    );
+  }
+  if (years.isError || accounts.isError) {
+    return (
+      <>
+        {header}
+        <ErrorView error={years.error ?? accounts.error} retry={() => void (years.isError ? years.refetch() : accounts.refetch())} />
+      </>
+    );
+  }
+  if (year === null || !account) {
+    return (
+      <>
+        {header}
+        <StatusBanners />
+        <Empty title={t('ledger.emptyTitle')} text={t('ledger.emptyText')}>
+          <HelpLink href="/hilfe/finanzen#kassenbuch" label={t('ledger.emptyHelp')} className="-ms-3" />
+        </Empty>
+      </>
+    );
+  }
+  const list = entries.data?.pages.flatMap((p) => p.entries) ?? [];
+  const accountDrafts = (drafts.data ?? []).filter((d) => d.account_id === account.id);
+  return (
+    <>
+      {header}
+      <StatusBanners />
+      <Message text={message} />
+      <div className="flex flex-col gap-3">
+        <div role="group" aria-labelledby="ledger-account" className="flex flex-col gap-2">
+          <span id="ledger-account" className="text-label-large">
+            {t('ledger.account')}
+          </span>
+          <div className="flex flex-wrap gap-2">
+            {active.map((a) => (
+              <button
+                key={a.id}
+                type="button"
+                aria-pressed={a.id === account.id}
+                onClick={() => choose(a.id, year)}
+                className={cn(
+                  'text-label-large border-outline inline-flex min-h-12 items-center rounded-small border px-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring',
+                  a.id === account.id ? 'bg-secondary-container text-on-secondary-container border-transparent' : 'text-on-surface-variant',
+                )}
+              >
+                {t('ledger.accountChip', { code: a.code, name: a.name })}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="ledger-year" className="text-label-large">
+            {t('ledger.year')}
+          </label>
+          <Select id="ledger-year" className="max-w-40" value={String(year)} onChange={(e) => choose(account.id, Number(e.target.value))}>
+            {[...yearList].reverse().map((y) => (
+              <option key={y} value={y}>
+                {y}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <p className="text-body-large">
+          {account.opening_cents === null
+            ? t('ledger.openingUnset', { year })
+            : t('ledger.opening', { year, amount: formatCents(account.opening_cents, lang) })}
+        </p>
+      </div>
+      {may.book && <DraftList drafts={accountDrafts} onMessage={setMessage} lockId={locked ? LOCK_NOTE_ID : undefined} />}
+      <section aria-labelledby="entries-title" className="flex flex-col gap-3">
+        <h2 id="entries-title" className="text-title-large">
+          {t('ledger.entries')}
+        </h2>
+        {entries.isPending ? (
+          <Loading />
+        ) : entries.isError ? (
+          <ErrorView error={entries.error} retry={() => void entries.refetch()} />
+        ) : list.length === 0 ? (
+          <Empty title={t('ledger.noEntries')} text={may.book ? t('ledger.noEntriesBook') : undefined} />
+        ) : (
+          <>
+            <EntryList
+              entries={list}
+              categories={catMap}
+              costCenters={ccMap}
+              onReverse={may.book ? setReversing : undefined}
+              lockId={locked ? LOCK_NOTE_ID : undefined}
+            />
+            {entries.hasNextPage && (
+              <Button variant="outline" className="self-start" disabled={entries.isFetchingNextPage} onClick={() => void entries.fetchNextPage()}>
+                {t('ledger.more')}
+              </Button>
+            )}
+          </>
+        )}
+      </section>
+      {reversing && today && (
+        <ReverseDialog
+          entry={reversing}
+          today={today}
+          onClose={() => setReversing(null)}
+          onDone={(reversals) => {
+            setReversing(null);
+            setMessage(t('reverse.done', { numbers: reversals.map((r) => r.doc_no).join(', ') }));
+          }}
+        />
+      )}
+    </>
+  );
+}

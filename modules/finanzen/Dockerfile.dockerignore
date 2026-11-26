@@ -8,6 +8,15 @@
 !packaging/notices
 !packaging/sbom
 !modules/finanzen
+!web/package.json
+!web/pnpm-lock.yaml
+!web/pnpm-workspace.yaml
+!web/.npmrc
+!web/ui/package.json
+!web/finanzen/package.json
+!web/ui/src
+!web/finanzen
+**/node_modules
 sdk/**/testdata
 sdk/**/*_test.go
 # Test keys and fake core: only tests use them (sdk/vosauth/vosauthtest/guard_test.go).
@@ -17,3 +26,8 @@ packaging/notices/*_test.go
 packaging/sbom/*_test.go
 modules/finanzen/**/*_test.go
 modules/finanzen/**/testdata
+modules/finanzen/internal/webui/static/*
+!modules/finanzen/internal/webui/static/.gitkeep
+web/**/*.test.ts
+web/**/*.test.tsx
+web/finanzen/src/test

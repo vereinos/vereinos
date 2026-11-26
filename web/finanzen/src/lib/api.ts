@@ -1,0 +1,88 @@
+import type { AccountList, Category, CostCenter, Draft, Entry, EntryInput, EntryPage, Me, NextNumber, Restore, Settings, Year } from '@/types';
+import { signIn } from './session';
+
+/**
+ * A failed call: the HTTP status, 0 without an answer (no network), the
+ * code of {"error":"<code>"} and, for cash_negative, the first day the
+ * cash would be below zero. The UI picks its own text by status and code,
+ * never the server's.
+ */
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code?: string,
+    readonly day?: string,
+  ) {
+    super(`HTTP ${status}${code ? ` ${code}` : ''}`);
+  }
+}
+
+async function failure(resp: Response): Promise<ApiError> {
+  if (!(resp.headers.get('Content-Type') ?? '').includes('json')) return new ApiError(resp.status);
+  try {
+    const body = (await resp.json()) as Record<string, unknown>;
+    const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
+    return new ApiError(resp.status, str(body.error), str(body.day));
+  } catch {
+    return new ApiError(resp.status);
+  }
+}
+
+/**
+ * The one fetch of the UI, same origin, so writes carry the Origin of the
+ * module the server checks; bodies go as JSON. A 401 starts the sign-in.
+ */
+export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  let resp: Response;
+  try {
+    resp = await fetch(path, {
+      method,
+      credentials: 'same-origin',
+      headers: body === undefined ? { Accept: 'application/json' } : { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError(0);
+  }
+  if (resp.status === 401) {
+    signIn();
+    throw new ApiError(401, 'unauthorized');
+  }
+  if (!resp.ok) throw await failure(resp);
+  if (resp.status === 204 || !(resp.headers.get('Content-Type') ?? '').includes('json')) return undefined as T;
+  return (await resp.json()) as T;
+}
+
+/** The body of POST /api/entries: a complete booking, from a draft when draft_id is set. */
+export type BookBody = Required<Pick<EntryInput, 'kind' | 'account_id' | 'booked_on' | 'text'>> &
+  Pick<EntryInput, 'to_account_id' | 'amount_cents' | 'lines'> & { draft_id?: string };
+
+const id = (s: string) => encodeURIComponent(s);
+
+export const api = {
+  me: () => request<Me>('GET', '/api/me'),
+  settings: () => request<Settings>('GET', '/api/settings'),
+  years: () => request<Year[]>('GET', '/api/years'),
+  /** Every account; with a year also the opening balance of that year. */
+  accounts: (year: number | null) => request<AccountList>('GET', year === null ? '/api/accounts' : `/api/accounts?year=${year}`),
+  /** Every category, inactive ones too: old entries name them. */
+  categories: () => request<Category[]>('GET', '/api/categories?active=all'),
+  costCenters: () => request<CostCenter[]>('GET', '/api/cost-centers?active=all'),
+  /** A page of the cash book of an account and year, after the number after. */
+  entries: (accountId: string, year: number, after?: number) => {
+    const q = new URLSearchParams({ account_id: accountId, year: String(year) });
+    if (after !== undefined) q.set('after', String(after));
+    return request<EntryPage>('GET', `/api/entries?${q}`);
+  },
+  book: (body: BookBody) => request<{ entries: Entry[] }>('POST', '/api/entries', body),
+  reverse: (eid: string, bookedOn: string, reason: string) =>
+    request<{ entries: Entry[] }>('POST', `/api/entries/${id(eid)}/reverse`, { booked_on: bookedOn, reason }),
+  drafts: async () => (await request<{ drafts: Draft[] }>('GET', '/api/drafts')).drafts,
+  draft: (did: string) => request<Draft>('GET', `/api/drafts/${id(did)}`),
+  createDraft: (accountId: string, payload: EntryInput) => request<Draft>('POST', '/api/drafts', { account_id: accountId, payload }),
+  updateDraft: (did: string, accountId: string, payload: EntryInput) => request<Draft>('PUT', `/api/drafts/${id(did)}`, { account_id: accountId, payload }),
+  deleteDraft: (did: string) => request<void>('DELETE', `/api/drafts/${id(did)}`),
+  restore: () => request<Restore>('GET', '/api/restore'),
+  ackRestore: (restoredAt: string, next: Pick<NextNumber, 'account_id' | 'year' | 'next'>[]) =>
+    request<Restore>('POST', '/api/restore/ack', { restored_at: restoredAt, confirm: true, next_numbers: next }),
+};

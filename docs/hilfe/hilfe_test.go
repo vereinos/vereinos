@@ -26,6 +26,7 @@ var required = map[string][]string{
 	"backup":                   {"schluessel", "aufbewahren", "zeitplan", "jetzt-sichern", "stand", "wiederherstellen"},
 	"domain":                   {"dns", "warten", "zertifikat", "pausiert"},
 	"e-mail":                   {"verschluesselung", "anbieter", "test", "fehler"},
+	"finanzen":                 {"kassenbuch", "buchen", "bereich", "storno", "entwuerfe", "wiederherstellung"},
 	"gaeste":                   {"einladen", "teilen", "annehmen", "neuer-link", "zuruecksetzen", "messenger", "gastzugang", "datenschutz"},
 	"gruppen":                  {"einrichten", "von-hand", "regel", "filter", "datenschutz"},
 	"imkerei":                  {"aufgaben", "benachrichtigung"},
@@ -109,7 +110,7 @@ func TestPageAPI(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
 		t.Fatal(err)
 	}
-	want := []Summary{{"abteilungen", "Departments"}, {"am-computer", "Only on a computer"}, {"angemeldet-bleiben", "Staying signed in"}, {"backup", "Backups"}, {"backup-ausser-haus", "Off-site copy"}, {"beitraege", "Membership fees"}, {"beitraege-einzug", "Direct debit: mandates and collections"}, {"domain", "Domain and certificates"}, {"e-mail", "Email mailbox"}, {"gaeste", "Helpers and guests"}, {"gruppen", "Groups"}, {"imkerei", "Beekeeping"}, {"imkerei-varroa", "Counting varroa"}, {"imkerei-wanderung", "Moving hives and annual summary"}, {"kalender", "Calendar"}, {"kern-update", "Updating the core"}, {"ki", "Setting up the AI"}, {"ki-anwendungen", "Connecting AI applications"}, {"konfiguration", "Changing the configuration"}, {"mitglieder-angaben", "Member details"}, {"mitteilungen", "Alerts on the device"}, {"module", "Modules"}, {"module-anbieter", "Modules of other publishers"}, {"rollen", "Roles and rights"}, {"rundmail", "Club mail"}, {"spenden", "Donations"}, {"spenden-bestaetigungen", "Donation receipts"}, {"supervisor", "Connecting the supervisor"}, {"system", "System state"}, {"transport", "Transport"}, {"transport-struktur", "Transporting the club structure"}, {"verarbeitungsverzeichnis", "Record of processing activities"}}
+	want := []Summary{{"abteilungen", "Departments"}, {"am-computer", "Only on a computer"}, {"angemeldet-bleiben", "Staying signed in"}, {"backup", "Backups"}, {"backup-ausser-haus", "Off-site copy"}, {"beitraege", "Membership fees"}, {"beitraege-einzug", "Direct debit: mandates and collections"}, {"domain", "Domain and certificates"}, {"e-mail", "Email mailbox"}, {"finanzen", "Club treasury"}, {"gaeste", "Helpers and guests"}, {"gruppen", "Groups"}, {"imkerei", "Beekeeping"}, {"imkerei-varroa", "Counting varroa"}, {"imkerei-wanderung", "Moving hives and annual summary"}, {"kalender", "Calendar"}, {"kern-update", "Updating the core"}, {"ki", "Setting up the AI"}, {"ki-anwendungen", "Connecting AI applications"}, {"konfiguration", "Changing the configuration"}, {"mitglieder-angaben", "Member details"}, {"mitteilungen", "Alerts on the device"}, {"module", "Modules"}, {"module-anbieter", "Modules of other publishers"}, {"rollen", "Roles and rights"}, {"rundmail", "Club mail"}, {"spenden", "Donations"}, {"spenden-bestaetigungen", "Donation receipts"}, {"supervisor", "Connecting the supervisor"}, {"system", "System state"}, {"transport", "Transport"}, {"transport-struktur", "Transporting the club structure"}, {"verarbeitungsverzeichnis", "Record of processing activities"}}
 	if !slices.Equal(list.Pages, want) {
 		t.Errorf("list = %v, want %v", list.Pages, want)
 	}
@@ -380,8 +381,9 @@ func brokenLinks(links map[string][2]string) []string {
 func TestUILinks(t *testing.T) {
 	// The fewest links each UI has: the domain step of the core links five
 	// sections, every page of the fees its own (four sections), the
-	// donations all six; fewer means the patterns rotted.
-	for src, least := range map[string]int{"../../web/app/src": 5, "../../web/beitraege/src": 4, "../../web/spenden/src": 6} {
+	// donations all six, the treasury its six; fewer means the patterns
+	// rotted.
+	for src, least := range map[string]int{"../../web/app/src": 5, "../../web/beitraege/src": 4, "../../web/spenden/src": 6, "../../web/finanzen/src": 6} {
 		if _, err := os.Stat(src); err != nil {
 			t.Fatalf("UI sources not found: %v", err)
 		}

@@ -1,0 +1,104 @@
+import { onlineManager, QueryClient, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, ApiError } from '@/lib/api';
+import { signedIn } from '@/lib/session';
+
+// Everything stays in the query cache of the page, nothing on the device
+// (no persister). Booking texts may hold names: entries and drafts leave
+// the cache with the last page that shows them (gcTime 0).
+export const keys = {
+  me: ['me'] as const,
+  settings: ['settings'] as const,
+  restore: ['restore'] as const,
+  years: ['years'] as const,
+  accounts: ['accounts'] as const,
+  accountsOf: (year: number | null) => ['accounts', year] as const,
+  categories: ['categories'] as const,
+  costCenters: ['cost-centers'] as const,
+  entries: ['entries'] as const,
+  entriesOf: (accountId: string, year: number) => ['entries', accountId, year] as const,
+  drafts: ['drafts'] as const,
+  // Not below drafts: refreshing the list must not load a draft just booked.
+  draft: (id: string) => ['draft', id] as const,
+};
+
+/** Retries only what may pass on its own: a server error, or no answer while online. */
+export function retry(count: number, error: unknown): boolean {
+  if (error instanceof ApiError && error.status >= 400 && error.status < 500) return false;
+  if (error instanceof ApiError && error.status === 0 && !navigator.onLine) return false;
+  return count < 2;
+}
+
+export function createQueryClient(options: { retry?: boolean } = {}): QueryClient {
+  onlineManager.setOnline(navigator.onLine);
+  return new QueryClient({
+    defaultOptions: {
+      queries: { retry: options.retry === false ? false : retry, networkMode: 'always', refetchOnReconnect: true, staleTime: 10_000 },
+      mutations: { retry: false, networkMode: 'always' },
+    },
+  });
+}
+
+export function useMe() {
+  return useQuery({
+    queryKey: keys.me,
+    queryFn: async () => {
+      const me = await api.me();
+      signedIn();
+      return me;
+    },
+    staleTime: 60_000,
+  });
+}
+
+export function useSettings() {
+  return useQuery({ queryKey: keys.settings, queryFn: api.settings });
+}
+
+export function useRestore() {
+  return useQuery({ queryKey: keys.restore, queryFn: api.restore });
+}
+
+export function useYears() {
+  return useQuery({ queryKey: keys.years, queryFn: async () => (await api.years()) ?? [] });
+}
+
+export function useAccounts(year: number | null, enabled = true) {
+  return useQuery({ queryKey: keys.accountsOf(year), queryFn: () => api.accounts(year), enabled });
+}
+
+export function useCategories() {
+  return useQuery({ queryKey: keys.categories, queryFn: async () => (await api.categories()) ?? [] });
+}
+
+export function useCostCenters() {
+  return useQuery({ queryKey: keys.costCenters, queryFn: async () => (await api.costCenters()) ?? [] });
+}
+
+/** The cash book of an account and year, page by page ("Weitere laden" sends the last number as after). */
+export function useEntries(accountId: string | null, year: number | null) {
+  return useInfiniteQuery({
+    queryKey: keys.entriesOf(accountId ?? '', year ?? 0),
+    queryFn: ({ pageParam }) => api.entries(accountId!, year!, pageParam),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (last) => (last.more && last.entries.length > 0 ? last.entries[last.entries.length - 1]!.number : undefined),
+    enabled: accountId !== null && year !== null,
+    gcTime: 0,
+  });
+}
+
+/** The open drafts, only with finanzen.buchen (enabled). */
+export function useDrafts(enabled: boolean) {
+  return useQuery({ queryKey: keys.drafts, queryFn: api.drafts, enabled, gcTime: 0 });
+}
+
+/** A change that loads the given lists again once it worked. */
+export function useChange<V, R>(fn: (v: V) => Promise<R>, refresh: readonly (readonly unknown[])[]) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    gcTime: 0,
+    onSuccess: async () => {
+      await Promise.all(refresh.map((key) => qc.invalidateQueries({ queryKey: key })));
+    },
+  });
+}
