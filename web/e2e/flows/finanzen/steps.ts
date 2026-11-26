@@ -29,12 +29,22 @@ export function plain(s: string): string {
   return s.replace(/\s/g, ' ');
 }
 
-/** The module menu <vos-nav> (sdk/nav.md). */
+/**
+ * The name of the menu group "finanzen" in the core (core/internal/menugroup).
+ * The module is its anchor, so its menu is named after the group once the
+ * top bar has loaded.
+ */
+export const GROUP = 'Finanzen';
+
+/** The page of the fixture "gruppentest" in the group (sdk/testdata/group): the test core serves it with every module. */
+export const GROUP_TEST = 'Gruppentest';
+
+/** The module menu <vos-nav group="finanzen"> (sdk/nav.md), with the pages of the group. */
 export function menu(page: Page): Locator {
-  return page.getByRole('navigation', { name: t('app.name') });
+  return page.getByRole('navigation', { name: GROUP, exact: true });
 }
 
-/** Opens an entry of the module menu (up to four entries, all in the bar). */
+/** Opens an entry of the module menu (up to five entries with the group, all in the bar). */
 export async function openMenuEntry(page: Page, key: string): Promise<void> {
   const entry = menu(page).getByRole('link', { name: t(key), exact: true });
   await entry.click();

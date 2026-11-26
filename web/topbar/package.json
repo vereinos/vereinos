@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./data": "./src/data.ts"
+    "./data": "./src/data.ts",
+    "./nav": "./src/nav-index.ts"
   },
   "scripts": {
     "build": "vite build && vite build --mode nav",

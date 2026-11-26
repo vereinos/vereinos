@@ -1,6 +1,6 @@
 import type { BrowserContext, TestInfo } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
-import { accountLabel, BANK, bookIt, CASH, expectHelp, input, menu, openMenuEntry, signIn, slot, status, t } from './steps.ts';
+import { accountLabel, BANK, bookIt, CASH, expectHelp, GROUP_TEST, input, menu, openMenuEntry, signIn, slot, status, t } from './steps.ts';
 
 // The test person of a browser context (vos-testcore PersonCookie): "kai"
 // is Kai Kassierer with the rights of -partial-rights (finanzen.teilkasse)
@@ -75,7 +75,8 @@ test('Teilkasse', async ({ page, context, vos }, info) => {
   await expectHelp(page.locator('header'), 'kassenbuch', t('help.link'), 'finanzen-teilkasse');
   await expect(page.getByRole('button', { name: accountLabel(box), exact: true })).toBeVisible();
   for (const other of [BANK, CASH]) await expect(page.getByRole('button', { name: accountLabel(other), exact: true })).toHaveCount(0);
-  await expect(menu(page).getByRole('link')).toHaveText([t('nav.ledger'), t('nav.book')]);
+  // The group menu without locked entries: the pages of the group, then "Buchen".
+  await expect(menu(page).getByRole('link')).toHaveText([t('nav.ledger'), GROUP_TEST, t('nav.book')]);
   await vos.check('Kai: Kassenbuch der Teilkasse');
 
   await openMenuEntry(page, 'nav.book');

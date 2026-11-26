@@ -20,7 +20,6 @@ import (
 	"os"
 	"slices"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -154,12 +153,7 @@ type TestCore struct {
 
 	proxy  *ingress.Proxy
 	topbar *topbar.Handler
-	// groupProxy serves the pages of the group fixture on the host of the
-	// module under test when it is the fixture's namesake (group.go):
-	// requests below groupPath go to the self-test page, not the module.
-	groupProxy *ingress.Proxy
-	groupPath  string
-	client     *http.Client
+	client *http.Client
 
 	mu    sync.Mutex
 	codes map[string]grant
@@ -227,8 +221,8 @@ func New(cfg Config) (*TestCore, error) {
 		tc.upstream = "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(m.Ingress.Port))
 	}
 	tc.members.Store(membersPending)
-	mods := []ingress.Module{{ID: m.ID, Label: label, Upstream: tc.upstream, Path: m.Ingress.Path, Name: m.Name, Rights: m.Provides.Rights}}
-	bar := []topbar.Module{{ID: m.ID, Name: m.Name, URL: moduleURL, Rights: m.Provides.Rights, GuestRights: m.Provides.GuestRights}}
+	mods := []ingress.Module{{ID: m.ID, Label: label, Upstream: tc.upstream, Path: m.Ingress.Path, Name: m.Name, Rights: m.Provides.Rights, Group: m.Provides.Group}}
+	bar := []topbar.Module{{ID: m.ID, Name: m.Name, URL: moduleURL, Rights: m.Provides.Rights, GuestRights: m.Provides.GuestRights, Group: m.Provides.Group}}
 	if cfg.SelftestUpstream != "" {
 		mods = append(mods, ingress.Module{ID: selftestID, Label: selftestID + addressSuffix, Upstream: cfg.SelftestUpstream, Path: "/"})
 		selftestURL, err := ingress.ModuleURL(PublicURL, selftestID+addressSuffix)
@@ -245,16 +239,9 @@ func New(cfg Config) (*TestCore, error) {
 				return nil, err
 			}
 			for _, f := range fixtures {
-				// The module under test is the fixture's namesake (finanzen):
-				// it keeps its host and takes over the pages of the fixture.
-				// bar[0] is the module under test, set up first above.
+				// The module under test replaces its namesake (finanzen): its
+				// own manifest names its pages in the group (group.go).
 				if f.ID == m.ID {
-					bar[0].Group = f.Provides.Group
-					tc.groupPath = f.Ingress.Path
-					tc.groupProxy, err = ingress.New([]ingress.Module{{ID: m.ID, Label: label, Upstream: cfg.SelftestUpstream, Path: f.Ingress.Path, Name: m.Name, Group: f.Provides.Group}}, ingress.Options{PublicURL: PublicURL, Logger: tc.log})
-					if err != nil {
-						return nil, err
-					}
 					continue
 				}
 				label := f.ID + addressSuffix
@@ -286,12 +273,7 @@ func New(cfg Config) (*TestCore, error) {
 }
 
 // Close closes idle connections to the module.
-func (tc *TestCore) Close() {
-	tc.proxy.Close()
-	if tc.groupProxy != nil {
-		tc.groupProxy.Close()
-	}
-}
+func (tc *TestCore) Close() { tc.proxy.Close() }
 
 // Handler serves the module host through the real ingress, the tile host
 // (TileHost) with gray tiles, the geocoder (GeocoderHost) with one fixed
@@ -323,15 +305,7 @@ func (tc *TestCore) Handler() http.Handler {
 		mux.ServeHTTP(w, r)
 	})
 	modules := tc.proxy.Wrap(core)
-	var groupPages http.Handler
-	if tc.groupProxy != nil {
-		groupPages = tc.groupProxy.Wrap(core)
-	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if groupPages != nil && strings.HasPrefix(r.URL.Path, tc.groupPath) && tc.isModuleHost(r.Host) {
-			groupPages.ServeHTTP(w, r)
-			return
-		}
 		if isTileHost(r.Host) {
 			tiles(w, r)
 			return
@@ -342,12 +316,6 @@ func (tc *TestCore) Handler() http.Handler {
 		}
 		modules.ServeHTTP(w, r)
 	})
-}
-
-// isModuleHost reports whether host (with port) is the host of the module
-// under test.
-func (tc *TestCore) isModuleHost(host string) bool {
-	return strings.EqualFold(host, strings.TrimPrefix(tc.moduleURL, "http://"))
 }
 
 // The test person stands behind every request to the core: there is no
