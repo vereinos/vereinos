@@ -17,6 +17,7 @@ describe('parseTopbar', () => {
       displayName: 'Erika',
       coreUrl: 'https://verein.example',
       modules: [{ id: 'imkerei', name: { de: 'Imkerei' }, url: 'https://imkerei-k7m2qx9a.verein.example/' }],
+      groups: [],
       guest: false,
       counters: { chat: { unread: 2, url: 'https://verein.example/chat' } },
     });
@@ -44,6 +45,53 @@ describe('parseTopbar', () => {
     expect(parseTopbar({ ...base, admin: { url: 'https://verein.example/verwaltung' } })?.admin).toEqual({ url: 'https://verein.example/verwaltung' });
     for (const admin of [undefined, null, true, {}, { url: 3 }, { url: 'javascript:alert(1)' }, { url: '/verwaltung' }]) {
       expect(parseTopbar({ ...base, admin })).not.toHaveProperty('admin');
+    }
+  });
+
+  it('keeps valid menu groups and leaves out pages that do not fit', () => {
+    const base = { account: { displayName: 'Erika' }, coreUrl: 'https://verein.example', modules: [], counters: {} };
+    const kasse = { module: 'finanzen', label: { de: 'Kassenbuch', en: 'Cash book' }, icon: 'list', url: 'https://finanzen-abcdefgh.verein.example/' };
+    const fees = { module: 'beitraege', label: { de: 'Beiträge', en: 'Fees' }, url: 'https://beitraege-abcdefgh.verein.example/' };
+    const d = parseTopbar({
+      ...base,
+      groups: [
+        {
+          id: 'finanzen',
+          name: { de: 'Finanzen', en: 'Finances' },
+          url: 'https://finanzen-abcdefgh.verein.example/',
+          pages: [
+            kasse,
+            { ...kasse, url: 'javascript:alert(1)' },
+            { ...kasse, icon: 'rocket' },
+            { ...kasse, icon: 3 },
+            { ...kasse, url: '/relativ' },
+            { ...kasse, label: { de: 3 } },
+            { ...kasse, module: 'Böse' },
+            'x',
+            fees,
+          ],
+        },
+        // Without a valid page the group is left out.
+        { id: 'leer', name: { de: 'Leer' }, url: 'https://x.verein.example/', pages: [{ ...kasse, url: 'javascript:alert(1)' }] },
+        { id: 'ohne-url', name: { de: 'Ohne' }, url: 'javascript:alert(1)', pages: [kasse] },
+        { id: 'Groß', name: { de: 'Groß' }, url: 'https://x.verein.example/', pages: [kasse] },
+        { id: 'namenlos', name: {}, url: 'https://x.verein.example/', pages: [kasse] },
+      ],
+    });
+    expect(d?.groups).toEqual([
+      {
+        id: 'finanzen',
+        name: { de: 'Finanzen', en: 'Finances' },
+        url: 'https://finanzen-abcdefgh.verein.example/',
+        pages: [kasse, fees],
+      },
+    ]);
+  });
+
+  it('reads missing or broken groups as none', () => {
+    const base = { account: { displayName: 'Erika' }, coreUrl: 'https://verein.example', modules: [], counters: {} };
+    for (const groups of [undefined, null, {}, 'x', [null, 3]]) {
+      expect(parseTopbar({ ...base, groups })?.groups).toEqual([]);
     }
   });
 

@@ -35,6 +35,7 @@ FROM scratch
 COPY --from=build /out/vos-testcore /vos-testcore
 COPY --from=web /src/core/internal/webui/static/sdk/topbar.v1.js /sdk/topbar.v1.js
 COPY --from=web /src/core/internal/webui/static/sdk/nav.v1.js /sdk/nav.v1.js
+COPY sdk/testdata/group /group
 COPY LICENSE /LICENSE
 USER 65532:65532
 ENTRYPOINT ["/vos-testcore"]

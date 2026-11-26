@@ -110,8 +110,11 @@ type Config struct {
 	// SelftestUpstream serves the self-test page (serveSelftest); empty
 	// leaves the self-test module out.
 	SelftestUpstream string
-	Logger           *slog.Logger
-	Now              func() time.Time
+	// GroupDir holds the manifests of the menu group (sdk/testdata/group,
+	// group.go), served through SelftestUpstream; empty leaves them out.
+	GroupDir string
+	Logger   *slog.Logger
+	Now      func() time.Time
 }
 
 // TestCore is the core of the browser check. Build it with New.
@@ -215,6 +218,28 @@ func New(cfg Config) (*TestCore, error) {
 		// CORS answer of a module host. A right nobody holds keeps it out
 		// of the app grid of the flows.
 		bar = append(bar, topbar.Module{ID: selftestID, URL: selftestURL, Rights: []string{selftestHiddenRight}})
+		if cfg.GroupDir != "" {
+			fixtures, err := loadGroupFixtures(cfg.GroupDir)
+			if err != nil {
+				return nil, err
+			}
+			for _, f := range fixtures {
+				// The module under test is the fixture's namesake (finanzen):
+				// it keeps its host and takes over the pages of the fixture.
+				// bar[0] is the module under test, set up first above.
+				if f.ID == m.ID {
+					bar[0].Group = f.Provides.Group
+					continue
+				}
+				label := f.ID + addressSuffix
+				u, err := ingress.ModuleURL(PublicURL, label)
+				if err != nil {
+					return nil, err
+				}
+				mods = append(mods, ingress.Module{ID: f.ID, Label: label, Upstream: cfg.SelftestUpstream, Path: f.Ingress.Path, Name: f.Name, Group: f.Provides.Group})
+				bar = append(bar, topbar.Module{ID: f.ID, Name: f.Name, URL: u, Group: f.Provides.Group})
+			}
+		}
 	}
 	tc.proxy, err = ingress.New(mods, ingress.Options{PublicURL: PublicURL, Logger: tc.log})
 	if err != nil {

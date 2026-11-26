@@ -26,6 +26,8 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
+	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"codeberg.org/oerm/vereinos/core/internal/menugroup"
 )
 
 // Prefix is where the handler is mounted.
@@ -77,6 +79,9 @@ type Module struct {
 	// sees the module decides access.ModuleVisible.
 	Rights      []string
 	GuestRights []string
+	// Group is provides.group of the stored manifest: pages of the module
+	// under a menu group of the core (package menugroup), or nil.
+	Group *manifest.GroupProvides
 }
 
 // Accounts tells display name and language of an account.
@@ -192,7 +197,7 @@ func NewHandler(opts Options) (*Handler, error) {
 	}
 	h.modules = opts.Current
 	if h.modules == nil {
-		set, err := NewModuleSet(opts.Modules)
+		set, err := NewModuleSet(opts.Modules, h.log)
 		if err != nil {
 			return nil, err
 		}
@@ -203,14 +208,29 @@ func NewHandler(opts Options) (*Handler, error) {
 
 // ModuleSet is the app grid: the modules sorted by their German name
 // (English, then the ID if there is none) with the origins of their hosts,
-// the only ones that get CORS answers. It never changes.
+// the only ones that get CORS answers, and the menu groups whose anchor
+// module is served. It never changes.
 type ModuleSet struct {
 	modules []Module
 	origins map[string]bool
+	groups  []groupSet
 }
 
-// NewModuleSet checks the addresses of mods and sorts them.
-func NewModuleSet(mods []Module) (*ModuleSet, error) {
+// groupSet is a menu group with the pages of its modules, in the order of
+// the answer: the anchor first, then the other modules by name, the pages
+// of each module by order.
+type groupSet struct {
+	group menugroup.Group
+	pages []GroupPage
+}
+
+// NewModuleSet checks the addresses of mods and sorts them. A module that
+// names a menu group the core does not know is left out of every group,
+// with a warning on log (nil: slog.Default()).
+func NewModuleSet(mods []Module, log *slog.Logger) (*ModuleSet, error) {
+	if log == nil {
+		log = slog.Default()
+	}
 	set := &ModuleSet{origins: map[string]bool{}}
 	for _, m := range mods {
 		o, err := origin(m.URL)
@@ -221,6 +241,43 @@ func NewModuleSet(mods []Module) (*ModuleSet, error) {
 		set.modules = append(set.modules, m)
 	}
 	slices.SortStableFunc(set.modules, func(a, b Module) int { return strings.Compare(sortName(a), sortName(b)) })
+	for _, m := range set.modules {
+		if m.Group != nil && !menugroup.Known(m.Group.ID) {
+			log.Warn("topbar: a module names an unknown menu group; its pages are shown under no group", "module", m.ID, "group", m.Group.ID)
+		}
+	}
+	for _, g := range menugroup.All() {
+		if !slices.ContainsFunc(set.modules, func(m Module) bool { return m.ID == g.Anchor }) {
+			continue
+		}
+		members := slices.DeleteFunc(slices.Clone(set.modules), func(m Module) bool { return m.Group == nil || m.Group.ID != g.ID })
+		// Stable: the anchor moves to the front, the others keep the order
+		// by name.
+		slices.SortStableFunc(members, func(a, b Module) int {
+			switch {
+			case a.ID == g.Anchor && b.ID != g.Anchor:
+				return -1
+			case b.ID == g.Anchor && a.ID != g.Anchor:
+				return 1
+			}
+			return 0
+		})
+		gs := groupSet{group: g}
+		for _, m := range members {
+			base, _ := origin(m.URL)
+			ps := slices.Clone(m.Group.Pages)
+			slices.SortStableFunc(ps, func(a, b manifest.GroupPage) int { return a.Order - b.Order })
+			for _, p := range ps {
+				gs.pages = append(gs.pages, GroupPage{
+					Module: m.ID,
+					Label:  map[string]string{"de": p.Label.DE, "en": p.Label.EN},
+					Icon:   p.Icon,
+					URL:    base + p.Path,
+				})
+			}
+		}
+		set.groups = append(set.groups, gs)
+	}
 	return set, nil
 }
 
@@ -340,6 +397,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
+	groups := set.visibleGroups(mods)
 	var admin *AdminEntry
 	counters := map[string]Count{}
 	// A guest has no administration, bell, chat or inbox
@@ -356,6 +414,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		Account:  acc,
 		CoreURL:  h.coreURL,
 		Modules:  mods,
+		Groups:   groups,
 		Admin:    admin,
 		Counters: counters,
 	})
@@ -380,6 +439,10 @@ type Response struct {
 	Account Account       `json:"account"`
 	CoreURL string        `json:"coreUrl"`
 	Modules []ModuleEntry `json:"modules"`
+	// Groups are the menu groups the account sees, with the pages of the
+	// modules of Modules that belong to them. Older bars ignore the field
+	// and show those modules one by one.
+	Groups []GroupEntry `json:"groups"`
 	// Admin is nil unless the account holds an administration right. A
 	// module learns only that, never which rights.
 	Admin    *AdminEntry      `json:"admin,omitempty"`
@@ -407,6 +470,45 @@ type ModuleEntry struct {
 	ID   string            `json:"id"`
 	Name map[string]string `json:"name"`
 	URL  string            `json:"url"`
+}
+
+// GroupEntry is one menu group: a tile of the app grid and the pages
+// <vos-nav group> shows.
+type GroupEntry struct {
+	ID   string            `json:"id"`
+	Name map[string]string `json:"name"`
+	// URL is that of the first page.
+	URL   string      `json:"url"`
+	Pages []GroupPage `json:"pages"`
+}
+
+// GroupPage is one page of a menu group: the origin of the module host
+// and provides.group.pages[].path.
+type GroupPage struct {
+	Module string            `json:"module"`
+	Label  map[string]string `json:"label"`
+	Icon   string            `json:"icon,omitempty"`
+	URL    string            `json:"url"`
+}
+
+// visibleGroups returns the groups of set with the pages of the modules
+// in visible; a group without such a page is left out. Who sees a page
+// is decided per module, as for the app grid, not by rights of pages.
+func (set *ModuleSet) visibleGroups(visible []ModuleEntry) []GroupEntry {
+	out := []GroupEntry{}
+	for _, g := range set.groups {
+		var pages []GroupPage
+		for _, p := range g.pages {
+			if slices.ContainsFunc(visible, func(m ModuleEntry) bool { return m.ID == p.Module }) {
+				pages = append(pages, p)
+			}
+		}
+		if len(pages) == 0 {
+			continue
+		}
+		out = append(out, GroupEntry{ID: g.group.ID, Name: g.group.Name, URL: pages[0].URL, Pages: pages})
+	}
+	return out
 }
 
 // visible returns the modules of set accountID may see, in their order
