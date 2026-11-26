@@ -183,9 +183,9 @@ export function LedgerPage() {
             ))}
           </div>
           {may.scoped && !own && !ownUnknown && (
-            <p className="text-body-medium text-on-surface-variant flex flex-wrap items-center gap-x-1">
-              {t('subCash.readOnly')}
-              <HelpLink href="/hilfe/finanzen-teilkasse#mit-lesen" label={t('subCash.readOnlyHelp')} iconOnly />
+            <p className="text-body-medium text-on-surface-variant flex items-center gap-1">
+              <span className="min-w-0">{t('subCash.readOnly')}</span>
+              <HelpLink href="/hilfe/finanzen-teilkasse#mit-lesen" label={t('subCash.readOnlyHelp')} iconOnly className="shrink-0" />
             </p>
           )}
         </div>

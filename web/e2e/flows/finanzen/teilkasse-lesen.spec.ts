@@ -18,7 +18,7 @@ async function signInAsLea(context: BrowserContext, info: TestInfo): Promise<voi
   await context.addCookies([{ name: PERSON_COOKIE, value: 'lea', domain: coreHost(info), path: '/', sameSite: 'None', secure: true }]);
 }
 
-/** Anna makes sure the cash box S<slot> exists and belongs to the role "Abteilungskasse". */
+/** Anna makes sure the cash box L<slot> exists and belongs to the role "Abteilungskasse". */
 async function assignBox(page: Page, vos: Vos, box: { code: string; name: string }): Promise<void> {
   await signIn(page, vos);
   await page.goto('/accounts');
@@ -46,12 +46,13 @@ async function assignBox(page: Page, vos: Vos, box: { code: string; name: string
 
 // Lea reads the whole cash book: K1 with its entries but without
 // "Buchen", with the note that she does not keep it; on her cash box
-// S<slot> she books an income, and the target of a transfer never offers
+// L<slot> (not S<slot>: the flow teilkasse creates that one at the same
+// time, and two creations of one code clash) she books an income, and the target of a transfer never offers
 // K1; the overview stays open to her.
 test('Teilkasse mit Kassenbuch ansehen', async ({ page, context, vos }, info) => {
   test.setTimeout(180_000);
   const n = slot(info);
-  const box = { code: `S${n}`, name: `Abteilungskasse ${n}` };
+  const box = { code: `L${n}`, name: `Lesekasse ${n}` };
   await assignBox(page, vos, box);
 
   await signInAsLea(context, info);
