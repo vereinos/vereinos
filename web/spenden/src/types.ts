@@ -141,13 +141,36 @@ export type Method = (typeof METHODS)[number];
 export const CANCEL_REASONS = ['ENTRY_ERROR', 'RETURNED', 'OTHER'] as const;
 export type CancelReason = (typeof CANCEL_REASONS)[number];
 
-export const NOTICES = ['sponsoring', 'member_obligation'] as const;
+export const NOTICES = ['sponsoring', 'member_obligation', 'in_kind_business_assets', 'in_kind_valuation_missing'] as const;
 export type Notice = (typeof NOTICES)[number];
+
+export const DONATION_KINDS = ['MONEY', 'IN_KIND'] as const;
+export type DonationKind = (typeof DONATION_KINDS)[number];
+
+/** How the value of a gift in kind was found (README, "Sachspende"). */
+export const VALUATION_BASES = ['INVOICE', 'COMPARISON', 'APPRAISAL', 'OTHER'] as const;
+export type ValuationBasis = (typeof VALUATION_BASES)[number];
+
+/** The details of a gift in kind from private assets, as sent and as answered. */
+export interface InKind {
+  description: string;
+  age: string;
+  condition: string;
+  /** Required for OTHER; null or missing otherwise. */
+  valuation_note?: string | null;
+  business_assets: boolean;
+  held_under_year: boolean;
+  /** Required when held_under_year; null or missing otherwise. */
+  purchase_price_cents?: number | null;
+  valuation_basis: ValuationBasis;
+  valuation_present: boolean;
+  not_service: boolean;
+}
 
 export interface Donation {
   id: string;
   donor_id: string;
-  kind: string;
+  kind: DonationKind;
   received_on: string;
   amount_cents: number;
   method: Method;
@@ -163,13 +186,16 @@ export interface Donation {
   import_id: string | null;
   created_at: string;
   retain_until: string;
+  /** The details of a gift in kind; null for money, cancellations and without the data key. */
+  in_kind: InKind | null;
   /** The valid receipt or the simplified proof the donation is in; null if neither. */
   covered: Coverage | null;
 }
 
 export type Coverage = { kind: 'receipt'; id: string; number: string } | { kind: 'proof'; id: string };
 
-export interface DonationInput {
+/** POST /api/donations for money: without kind, as before gifts in kind. */
+export interface MoneyInput {
   donor_id: string;
   received_on: string;
   amount_cents: number;
@@ -178,6 +204,20 @@ export interface DonationInput {
   consideration: boolean;
   member_obligation?: boolean;
 }
+
+/** POST /api/donations for a gift in kind: amount_cents is its value, no method (the server stores OTHER). */
+export interface InKindInput {
+  kind: 'IN_KIND';
+  donor_id: string;
+  received_on: string;
+  amount_cents: number;
+  earmark: string | null;
+  consideration: boolean;
+  member_obligation?: boolean;
+  in_kind: InKind;
+}
+
+export type DonationInput = MoneyInput | InKindInput;
 
 export interface ImportItem {
   line: number;
@@ -312,6 +352,8 @@ export type ReceiptSubject = { donation_id: string } | { donor_id: string; year:
 /** The body of a preview or an issue; recipient only for a member without an address from the core. */
 export interface IssueInput {
   subject: ReceiptSubject;
+  /** SINGLE_IN_KIND for the receipt of a gift in kind; missing is money. */
+  kind?: 'SINGLE_IN_KIND';
   recipient?: Address;
   replaces_id?: string;
 }

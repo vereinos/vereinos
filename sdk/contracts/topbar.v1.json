@@ -45,6 +45,45 @@
         }
       }
     },
+    "groups": {
+      "type": "array",
+      "description": "Menu groups of the core (added in place, readers that do not know it ignore it and show the modules one by one): pages that modules report under provides.group. A group is present only while the core serves its anchor module (for \"finanzen\" the module finanzen) and the account sees at least one module of the group; its pages are those of the modules in modules that belong to it, the anchor first, then the other modules by name, each by order. The bar shows the group as one tile instead of its modules and hands the groups to <vos-nav group> (event vos-topbar-groups).",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "url", "pages"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+          "name": {
+            "type": "object",
+            "description": "Name of the group by language, set by the core (de, en).",
+            "additionalProperties": { "type": "string" }
+          },
+          "url": { "type": "string", "format": "uri", "pattern": "^https?://", "description": "Address of the first page." },
+          "pages": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": ["module", "label", "url"],
+              "properties": {
+                "module": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "ID of the module the page belongs to." },
+                "label": {
+                  "type": "object",
+                  "description": "Label of the page from the manifest, de and en.",
+                  "additionalProperties": { "type": "string" }
+                },
+                "icon": {
+                  "type": "string",
+                  "enum": ["home", "list", "map", "calendar", "chart", "people", "chat", "search", "add", "settings", "inventory", "drop", "description", "info", "more"],
+                  "description": "Symbol of <vos-nav> (sdk/nav.md); missing: the first letter of the label."
+                },
+                "url": { "type": "string", "format": "uri", "pattern": "^https?://", "description": "Origin of the module host and the path of the page." }
+              }
+            }
+          }
+        }
+      }
+    },
     "admin": {
       "type": "object",
       "description": "The tile \"Verwaltung\" (administration area of the core). Only present when the account holds at least one administration right of the core, club-wide or (reading members) for some departments; it says nothing about which. Readers that do not know it ignore it.",

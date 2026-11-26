@@ -17,9 +17,15 @@ async function openEntry(path = '/') {
 }
 
 async function fillDonation(d: HTMLElement, donor: string, amount = '12,5') {
+  await answerKind(d, 'Geld');
   await type(field<HTMLSelectElement>(d, 'Spender'), donor);
   await type(field(d, 'Betrag in Euro'), amount);
   await type(field<HTMLSelectElement>(d, 'Zahlart'), 'TRANSFER');
+}
+
+/** Picks the kind of the donation ("Geld" or "Sache"). */
+async function answerKind(d: HTMLElement, label: 'Geld' | 'Sache') {
+  await click([...question(d, de('donation.form.kind')).querySelectorAll('label')].find((l) => l.textContent?.trim() === label)?.querySelector('input'));
 }
 
 describe('entering a donation (R11)', () => {

@@ -83,7 +83,7 @@ Ein `400` aus der Prüfung einer Zuwendung nennt ab S3 zusätzlich das Feld: `{"
 
 ### Sachspende (S3-i)
 
-Sachspenden aus dem **Privatvermögen** (§ 10b Abs. 3 EStG, Prüfpunkt R7 im [Verarbeitungsverzeichnis](../../docs/datenschutz/spenden.md#prüfpunkt-r7)). Die Oberfläche folgt mit S3-ii.
+Sachspenden aus dem **Privatvermögen** (§ 10b Abs. 3 EStG, Prüfpunkt R7 im [Verarbeitungsverzeichnis](../../docs/datenschutz/spenden.md#prüfpunkt-r7)). Die Oberfläche (S3-ii) erfasst sie im Dialog „Zuwendung erfassen“ (Art der Zuwendung „Sache“) und stellt die Einzelbestätigung über den Ausstell-Dialog aus.
 
 - `POST /api/donations` (`spenden.verwalten`) mit `"kind": "IN_KIND"`: `donor_id`, `received_on`, `amount_cents` (der **Wert**, 1–999 999 999), `earmark`, `consideration`, `member_obligation` wie bei Geld; `method` fehlt oder ist `OTHER` (gespeichert wird immer `OTHER`, weil sich der CHECK aus 0002 nicht additiv erweitern lässt), und das Objekt `in_kind`:
   - `description` (1–300 Zeichen), `age` (1–50), `condition` (1–100), `valuation_note` (frei, 1–200; Pflicht bei `valuation_basis` `OTHER`) – **verschlüsselt** gespeichert (HKDF-Zweck `spenden in kind enc v1`, zusätzliche Daten `in_kind_details.details:<donation_id>`),
@@ -95,7 +95,7 @@ Sachspenden aus dem **Privatvermögen** (§ 10b Abs. 3 EStG, Prüfpunkt R7 im [V
 - **Nur Einzelbestätigung:** Sammelbestätigung, Massenlauf und CSV-Import bleiben Geld (der Massenlauf und die Sammelbestätigung eines Jahres zählen Sachspenden nicht mit; eine Sammelbestätigung über eine Sachspende ist `400 invalid`), der vereinfachte Nachweis ist für eine Sachspende `409 not_money` (die Datenbank verhindert ihn zusätzlich per Trigger).
 - Die Angaben haben die Frist ihrer Zuwendung und wachsen mit ihr (Trigger `in_kind_details_period`); die Datenbank verhindert jede Änderung und ein früheres Löschen. `/vos/export` eines Mitglieds nennt sie entschlüsselt (ohne nutzbaren Datenschlüssel nur die Klartext-Angaben: `description`, `age`, `condition` und `valuation_note` sind dann `null`, `details_unavailable` ist `true` – wie `html: null` bei den Doppeln), `/vos/erase` behält sie (`retained` nennt `in_kind_details`), der tägliche Lauf löscht sie vor ihrer Zuwendung.
 
-**Codes der Sachspende** (für die Texte der Oberfläche in S3-ii):
+**Codes der Sachspende** (Quelle für die Texte der Oberfläche in S3-ii; `web/spenden/src/i18n.test.tsx` vergleicht sie wörtlich):
 
 | Code | Text (de / en) |
 | --- | --- |
@@ -171,6 +171,7 @@ Sperren: wie beim Ausstellen bis `404 not_found` → `409 donor_blocked` → `40
 | `already_revoked` | Diese Bestätigung ist schon widerrufen. / This receipt is revoked already. |
 | `revoked` | Eine widerrufene Bestätigung wird nicht mehr gedruckt. / A revoked receipt is not printed any more. |
 | `method_not_allowed` | Den vereinfachten Nachweis gibt es nur bei Überweisung, Lastschrift oder Bareinzahlung bei der Bank. / The simplified proof is only for transfers, direct debits and cash paid in at a bank. |
+| `not_money` | Ein vereinfachter Nachweis geht nur für Geld, das über eine Bank gezahlt wurde. / A simplified proof is only for money paid through a bank. |
 | `too_many_donations` | Die Bestätigung wird zu lang (mehrere hundert Zuwendungen) – bitte auf mehrere Bestätigungen aufteilen. / The receipt would be too long (several hundred donations) – please split it into several receipts. |
 | `over_limit` | Den vereinfachten Nachweis gibt es nur bis 300 € je Zuwendung. / The simplified proof is only for up to 300 € per donation. |
 | `copy_mismatch` | Das Doppel passt nicht zu seinem Prüfwert – bitte die Administration fragen. / The copy does not match its check value – please ask the administrators. |

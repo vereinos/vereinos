@@ -1,12 +1,12 @@
 # Zuwendungsbestätigungen
 
-Eine **Zuwendungsbestätigung** (kurz: Bestätigung, früher „Spendenquittung“) braucht der Spender für die Steuererklärung. Bestätigungen über Geldspenden stellt aus, wer das Recht **Zuwendungsbestätigungen ausstellen** hat. Die Liste unter **Bestätigungen** sieht jeder, der die Spenden ansehen darf: Nummer, Art, Spender, Tag, Betrag, Zustand und woher die Anschrift kam. Mitglieder stehen dort mit Namen nur für die, die Spender erfassen dürfen, sonst als „Mitglied“. Wie du Spender und Zuwendungen erfasst, steht unter [Spenden](/hilfe/spenden).
+Eine **Zuwendungsbestätigung** (kurz: Bestätigung, früher „Spendenquittung“) braucht der Spender für die Steuererklärung. Bestätigungen über Geld- und Sachspenden stellt aus, wer das Recht **Zuwendungsbestätigungen ausstellen** hat. Die Liste unter **Bestätigungen** sieht jeder, der die Spenden ansehen darf: Nummer, Art, Spender, Tag, Betrag, Zustand und woher die Anschrift kam. Mitglieder stehen dort mit Namen nur für die, die Spender erfassen dürfen, sonst als „Mitglied“. Wie du Spender und Zuwendungen erfasst, steht unter [Spenden](/hilfe/spenden).
 
 Vorher braucht das Modul die Vereinsdaten, die Antwort auf die Frage, ob auf den Bestätigungen „kein Mitgliedsbeitrag“ stehen soll, die Bestätigung, dass der Server samt Schlüsseldatei `core.key` regelmäßig gesichert wird (ohne diese Datei lassen sich die gespeicherten Bestätigungen nicht mehr öffnen), und einen gültigen **Bescheid** – das Schreiben des Finanzamts, dass der Verein gemeinnützig ist. Darin steht auch der **Veranlagungszeitraum**: die Jahre, für die das Finanzamt den Verein geprüft hat (siehe [Einstellungen](/hilfe/spenden#einstellungen)). Fehlt etwas davon, sind die Knöpfe zum Ausstellen aus, und ein Hinweis führt zu den Einstellungen.
 
 ## Ausstellen {#ausstellen}
 
-Eine **Einzelbestätigung** stellst du bei der Zuwendung aus: auf **Zuwendungen** oder beim Spender mit **Bestätigung ausstellen**. Die **Sammelbestätigung** nimmt alle offenen Zuwendungen eines Spenders in einem Jahr; du findest sie beim Spender unter **Bestätigungen** mit der Jahresauswahl.
+Eine **Einzelbestätigung** stellst du bei der Zuwendung aus: auf **Zuwendungen** oder beim Spender mit **Bestätigung ausstellen**. Die **Sammelbestätigung** nimmt alle offenen Zuwendungen eines Spenders in einem Jahr; du findest sie beim Spender unter **Bestätigungen** mit der Jahresauswahl. Eine Sachspende bekommt immer eine eigene **Bestätigung über Sachzuwendung**, nie eine Sammelbestätigung (siehe [Sachspende](/hilfe/spenden-sachspende#bestaetigung)).
 
 Ausstellen geht in zwei Schritten:
 
