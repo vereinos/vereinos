@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
@@ -58,7 +59,9 @@ type entriesView struct {
 	Entries []store.Entry `json:"entries"`
 }
 
-func (s *server) bookEntry(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+// bookEntry is POST /api/entries. A sub cash box books on its accounts
+// only (403; both of a transfer) and from its own drafts (404).
+func (s *server) bookEntry(w http.ResponseWriter, r *http.Request, sess *session.Session, sc scope) {
 	var in bookInput
 	if err := decode(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -68,6 +71,15 @@ func (s *server) bookEntry(w http.ResponseWriter, r *http.Request, sess *session
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if !sc.has(in.AccountID) || (in.ToAccountID != nil && !sc.has(*in.ToAccountID)) {
+		apiError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if in.DraftID != nil && !sc.all {
+		if _, ok := s.ownDraft(w, r, *in.DraftID, sc); !ok {
+			return
+		}
 	}
 	var list []store.Entry
 	if in.DraftID != nil {
@@ -82,7 +94,21 @@ func (s *server) bookEntry(w http.ResponseWriter, r *http.Request, sess *session
 	writeJSON(w, http.StatusCreated, entriesView{Entries: list})
 }
 
-func (s *server) reverseEntry(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+// reverseEntry is POST /api/entries/{id}/reverse. For a sub cash box an
+// entry on another account, or a transfer with a half there, does not
+// exist (404).
+func (s *server) reverseEntry(w http.ResponseWriter, r *http.Request, sess *session.Session, sc scope) {
+	if !sc.all {
+		accounts, err := s.Store.EntryAccounts(r.Context(), r.PathValue("id"))
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		if slices.ContainsFunc(accounts, func(id string) bool { return !sc.has(id) }) {
+			apiError(w, http.StatusNotFound, "not_found")
+			return
+		}
+	}
 	var in struct {
 		BookedOn *string `json:"booked_on"`
 		Reason   *string `json:"reason"`
@@ -112,7 +138,7 @@ type listView struct {
 
 // listEntries is GET /api/entries?account_id=&year=[&after=][&limit=]:
 // account_id and year are required, each parameter at most once.
-func (s *server) listEntries(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+func (s *server) listEntries(w http.ResponseWriter, r *http.Request, _ *session.Session, sc scope) {
 	q := r.URL.Query()
 	one := func(name string, required bool) (string, bool) {
 		v, ok := q[name]
@@ -133,6 +159,10 @@ func (s *server) listEntries(w http.ResponseWriter, r *http.Request, _ *session.
 	limit, ok7 := number(limitText, defaultListLimit)
 	if !ok1 || !ok2 || !ok3 || !ok4 || !ok5 || !ok6 || !ok7 || account == "" {
 		s.fail(w, r, store.ErrInvalid)
+		return
+	}
+	if !sc.has(account) {
+		apiError(w, http.StatusForbidden, "forbidden")
 		return
 	}
 	list, more, err := s.Store.Entries(r.Context(), account, year, after, limit)
@@ -160,8 +190,11 @@ func number(v string, def int) (int, bool) {
 	return n, err == nil
 }
 
-func (s *server) getEntry(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+func (s *server) getEntry(w http.ResponseWriter, r *http.Request, _ *session.Session, sc scope) {
 	e, err := s.Store.Entry(r.Context(), r.PathValue("id"))
+	if err == nil && !sc.has(e.AccountID) {
+		err = store.ErrNotFound
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -169,7 +202,7 @@ func (s *server) getEntry(w http.ResponseWriter, r *http.Request, _ *session.Ses
 	writeJSON(w, http.StatusOK, e)
 }
 
-func (s *server) verifyChain(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+func (s *server) verifyChain(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
 	year, ok := parseYear(r.PathValue("year"))
 	if !ok {
 		s.fail(w, r, store.ErrYearNotFound)

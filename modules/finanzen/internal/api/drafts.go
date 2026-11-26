@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"slices"
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
@@ -36,10 +37,14 @@ func readDraft(r *http.Request) (draftInput, error) {
 	return in, nil
 }
 
-func (s *server) createDraft(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+func (s *server) createDraft(w http.ResponseWriter, r *http.Request, sess *session.Session, sc scope) {
 	in, err := readDraft(r)
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if !sc.has(*in.AccountID) {
+		apiError(w, http.StatusForbidden, "forbidden")
 		return
 	}
 	d, err := s.Store.CreateDraft(r.Context(), *in.AccountID, in.Payload, sess.Sub)
@@ -50,10 +55,21 @@ func (s *server) createDraft(w http.ResponseWriter, r *http.Request, sess *sessi
 	writeJSON(w, http.StatusCreated, d)
 }
 
-func (s *server) updateDraft(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+// updateDraft is PUT /api/drafts/{id}: a sub cash box changes only its
+// own drafts (404 otherwise) and keeps them on its accounts (403).
+func (s *server) updateDraft(w http.ResponseWriter, r *http.Request, _ *session.Session, sc scope) {
+	if !sc.all {
+		if _, ok := s.ownDraft(w, r, r.PathValue("id"), sc); !ok {
+			return
+		}
+	}
 	in, err := readDraft(r)
 	if err != nil {
 		s.fail(w, r, err)
+		return
+	}
+	if !sc.has(*in.AccountID) {
+		apiError(w, http.StatusForbidden, "forbidden")
 		return
 	}
 	d, err := s.Store.UpdateDraft(r.Context(), r.PathValue("id"), *in.AccountID, in.Payload)
@@ -69,25 +85,45 @@ type draftsView struct {
 	Drafts []store.Draft `json:"drafts"`
 }
 
-func (s *server) listDrafts(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+func (s *server) listDrafts(w http.ResponseWriter, r *http.Request, _ *session.Session, sc scope) {
 	list, err := s.Store.Drafts(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	list = slices.DeleteFunc(list, func(d store.Draft) bool { return !sc.has(d.AccountID) })
 	writeJSON(w, http.StatusOK, draftsView{Drafts: list})
 }
 
-func (s *server) getDraft(w http.ResponseWriter, r *http.Request, _ *session.Session) {
-	d, err := s.Store.Draft(r.Context(), r.PathValue("id"))
-	if err != nil {
-		s.fail(w, r, err)
+func (s *server) getDraft(w http.ResponseWriter, r *http.Request, _ *session.Session, sc scope) {
+	d, ok := s.ownDraft(w, r, r.PathValue("id"), sc)
+	if !ok {
 		return
 	}
 	writeJSON(w, http.StatusOK, d)
 }
 
-func (s *server) deleteDraft(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+// ownDraft reads the draft id; one on an account outside sc does not
+// exist (404 draft_not_found). It answers the error itself and returns
+// false then.
+func (s *server) ownDraft(w http.ResponseWriter, r *http.Request, id string, sc scope) (store.Draft, bool) {
+	d, err := s.Store.Draft(r.Context(), id)
+	if err == nil && !sc.has(d.AccountID) {
+		err = store.ErrDraftNotFound
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return store.Draft{}, false
+	}
+	return d, true
+}
+
+func (s *server) deleteDraft(w http.ResponseWriter, r *http.Request, _ *session.Session, sc scope) {
+	if !sc.all {
+		if _, ok := s.ownDraft(w, r, r.PathValue("id"), sc); !ok {
+			return
+		}
+	}
 	if err := s.Store.DeleteDraft(r.Context(), r.PathValue("id")); err != nil {
 		s.fail(w, r, err)
 		return
@@ -95,19 +131,20 @@ func (s *server) deleteDraft(w http.ResponseWriter, r *http.Request, _ *session.
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *server) getRestore(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+func (s *server) getRestore(w http.ResponseWriter, r *http.Request, _ *session.Session, sc scope) {
 	st, err := s.Store.RestoreStatus(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
+	st.NextNumbers = slices.DeleteFunc(st.NextNumbers, func(n store.NextNumber) bool { return !sc.has(n.AccountID) })
 	writeJSON(w, http.StatusOK, st)
 }
 
 // ackRestore is POST /api/restore/ack: restored_at must be the marker,
 // confirm true (400 unconfirmed otherwise) and next_numbers every pair of
 // GET /api/restore. It answers the new state.
-func (s *server) ackRestore(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+func (s *server) ackRestore(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	var in struct {
 		RestoredAt  *string `json:"restored_at"`
 		Confirm     bool    `json:"confirm"`
@@ -137,5 +174,5 @@ func (s *server) ackRestore(w http.ResponseWriter, r *http.Request, sess *sessio
 		s.fail(w, r, err)
 		return
 	}
-	s.getRestore(w, r, sess)
+	s.getRestore(w, r, sess, everyAccount)
 }

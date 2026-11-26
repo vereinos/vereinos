@@ -73,3 +73,67 @@ func TestDepartmentIDs(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestRolesOf: the holders are read once per MaxAge, then revalidated
+// with If-None-Match; a removed holder or a deleted role is gone after
+// MaxAge, and a failing core is ErrUnavailable even with holders in the
+// cache (AK 9).
+func TestRolesOf(t *testing.T) {
+	core := fakecore.New(t, "https://verein.example", "finanzen", "secret")
+	core.SetRoles("festkasse", "jugend", "vorstand")
+	core.SetMembers("festkasse", "sub-a", "sub-b")
+	core.SetMembers("jugend", "sub-a")
+	now := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+	c := New(Config{CoreURL: core.URL(), ClientID: "finanzen", ClientSecret: "secret", Client: &http.Client{Timeout: 5 * time.Second},
+		Now: func() time.Time { return now }})
+	ctx := context.Background()
+	roles := func(sub string) map[string]bool {
+		t.Helper()
+		r, err := c.RolesOf(ctx, sub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if r := roles("sub-a"); len(r) != 2 || !r["festkasse"] || !r["jugend"] {
+		t.Fatalf("%v", r)
+	}
+	if r := roles("sub-b"); len(r) != 1 || !r["festkasse"] {
+		t.Fatalf("%v", r)
+	}
+	if r := roles("holder-of-vorstand"); !r["vorstand"] {
+		t.Fatalf("%v", r)
+	}
+	if calls, _ := core.RoleCalls(); calls != 1 {
+		t.Fatalf("%d calls within MaxAge", calls)
+	}
+	now = now.Add(MaxAge)
+	roles("sub-a")
+	if calls, notModified := core.RoleCalls(); calls != 2 || notModified != 1 {
+		t.Fatalf("%d calls, %d not modified", calls, notModified)
+	}
+	core.SetMembers("festkasse", "sub-b")
+	core.SetRoles("festkasse", "vorstand")
+	if r := roles("sub-a"); len(r) != 2 {
+		t.Fatalf("cached: %v", r)
+	}
+	now = now.Add(MaxAge - time.Second)
+	if r := roles("sub-a"); len(r) != 2 {
+		t.Fatalf("cached: %v", r)
+	}
+	now = now.Add(time.Second)
+	if r := roles("sub-a"); len(r) != 0 {
+		t.Fatalf("after MaxAge: %v", r)
+	}
+	for _, status := range []int{http.StatusForbidden, http.StatusInternalServerError} {
+		core.SetRolesStatus(status)
+		now = now.Add(MaxAge)
+		if _, err := c.RolesOf(ctx, "sub-b"); !errors.Is(err, ErrUnavailable) {
+			t.Fatalf("%d: %v", status, err)
+		}
+	}
+	core.SetRolesStatus(0)
+	if r := roles("sub-b"); !r["festkasse"] {
+		t.Fatalf("%v", r)
+	}
+}

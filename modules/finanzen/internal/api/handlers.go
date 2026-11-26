@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
@@ -27,7 +28,7 @@ func (s *server) writeSettings(w http.ResponseWriter, r *http.Request, st store.
 	writeJSON(w, http.StatusOK, settingsView{Settings: st, KeyState: s.Store.KeyState(), RestorePending: pending})
 }
 
-func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
 	st, err := s.Store.Settings(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
@@ -38,7 +39,7 @@ func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *session.
 
 // putSettings saves the settings. A notify_role must be a role of the
 // club (422 unknown_role); the core is asked only then.
-func (s *server) putSettings(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+func (s *server) putSettings(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	var in store.SettingsInput
 	if err := decode(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -78,7 +79,7 @@ func (s *server) checkRole(ctx context.Context, role string) error {
 	return nil
 }
 
-func (s *server) listYears(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+func (s *server) listYears(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
 	years, err := s.Store.Years(r.Context())
 	if err != nil {
 		s.fail(w, r, err)
@@ -87,7 +88,7 @@ func (s *server) listYears(w http.ResponseWriter, r *http.Request, _ *session.Se
 	writeJSON(w, http.StatusOK, years)
 }
 
-func (s *server) openYear(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+func (s *server) openYear(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	var in struct {
 		Year *int `json:"year"`
 	}
@@ -125,7 +126,7 @@ type accountsView struct {
 	Accounts []store.AccountWithOpening `json:"accounts"`
 }
 
-func (s *server) listAccounts(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+func (s *server) listAccounts(w http.ResponseWriter, r *http.Request, _ *session.Session, sc scope) {
 	var view accountsView
 	year := 0
 	if values, ok := r.URL.Query()["year"]; ok {
@@ -144,11 +145,11 @@ func (s *server) listAccounts(w http.ResponseWriter, r *http.Request, _ *session
 		s.fail(w, r, err)
 		return
 	}
-	view.Accounts = list
+	view.Accounts = slices.DeleteFunc(list, func(a store.AccountWithOpening) bool { return !sc.has(a.ID) })
 	writeJSON(w, http.StatusOK, view)
 }
 
-func (s *server) createAccount(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+func (s *server) createAccount(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	var in store.AccountInput
 	if err := decode(r, &in); err != nil {
 		s.fail(w, r, err)
@@ -165,7 +166,7 @@ func (s *server) createAccount(w http.ResponseWriter, r *http.Request, sess *ses
 // patchAccount changes name, default_area, cash_mode, iban_last4 or
 // active; code, kind and any other field are unknown to the decoder and
 // answer 400 invalid.
-func (s *server) patchAccount(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+func (s *server) patchAccount(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	var p store.AccountPatch
 	if err := decode(r, &p); err != nil {
 		s.fail(w, r, err)
@@ -179,7 +180,7 @@ func (s *server) patchAccount(w http.ResponseWriter, r *http.Request, sess *sess
 	writeJSON(w, http.StatusOK, a)
 }
 
-func (s *server) putOpening(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+func (s *server) putOpening(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	year, ok := parseYear(r.PathValue("year"))
 	if !ok {
 		s.fail(w, r, store.ErrYearNotFound)

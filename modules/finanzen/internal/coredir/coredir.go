@@ -2,12 +2,15 @@
 // core.roles.read, sdk/kern-erreichen.md#rollenverzeichnis) and the
 // departments (GET /api/v1/module/departments with core.departments.read)
 // of the core over the back channel with HTTP Basic of the module's
-// client. The module needs them only to check settings.notify_role and
-// the department of a cost centre when they are saved, and to offer the
-// departments by name when a cost centre is edited, so it asks afresh
-// each time and keeps nothing but IDs: holders, keys and fee types are
-// dropped while decoding, department names live only in the answer to
-// the UI; nothing is stored or logged.
+// client. The module needs them to check settings.notify_role, the roles
+// of a sub cash box and the department of a cost centre when they are
+// saved, and to offer the departments by name when a cost centre is
+// edited; for these it asks afresh each time and keeps nothing but IDs:
+// keys and fee types are dropped while decoding, department names live
+// only in the answer to the UI. To find the sub cash boxes of a session
+// (RolesOf) it keeps role ID → holders in memory for at most MaxAge and
+// revalidates with If-None-Match; role names are dropped. Nothing is
+// stored or logged.
 package coredir
 
 import (
@@ -18,6 +21,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sync"
+	"time"
 )
 
 // ErrUnavailable means the core did not answer usably: no connection, a
@@ -27,6 +32,11 @@ var ErrUnavailable = errors.New("coredir: core unavailable")
 // maxBody bounds an answer of the core.
 const maxBody = 4 << 20
 
+// MaxAge is the longest RolesOf answers from the holders it read before.
+const MaxAge = 60 * time.Second
+
+const rolesPath = "/api/v1/module/roles"
+
 // Config wires the client.
 type Config struct {
 	// CoreURL is VOS_CORE_URL.
@@ -35,38 +45,125 @@ type Config struct {
 	ClientSecret string
 	// Client must have time limits.
 	Client *http.Client
+	// Now is the clock of the cache of RolesOf; nil is time.Now.
+	Now func() time.Time
 }
 
 // Client asks the core for its roles and departments.
 type Client struct {
 	cfg Config
+
+	// mu guards the holders of the roles; it is held during a fetch, so
+	// concurrent requests ask the core once.
+	mu      sync.Mutex
+	holders map[string]map[string]bool
+	etag    string
+	checked time.Time
 }
 
 // New returns a client.
-func New(cfg Config) *Client { return &Client{cfg: cfg} }
+func New(cfg Config) *Client {
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	return &Client{cfg: cfg}
+}
 
 // get decodes the answer 200 of path into v.
 func (c *Client) get(ctx context.Context, path string, v any) error {
+	_, _, err := c.fetch(ctx, path, "", v)
+	return err
+}
+
+// fetch decodes the answer 200 of path into v and returns its ETag. With
+// etag it sends If-None-Match; a 304 then returns notModified and leaves
+// v alone.
+func (c *Client) fetch(ctx context.Context, path, etag string, v any) (notModified bool, newETag string, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.cfg.CoreURL+path, nil)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return false, "", fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	req.Header.Set("Accept", "application/json")
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
 	// Like at the token endpoint: id and secret form-encoded before Basic.
 	req.SetBasicAuth(url.QueryEscape(c.cfg.ClientID), url.QueryEscape(c.cfg.ClientSecret))
 	resp, err := c.cfg.Client.Do(req)
 	if err != nil {
 		// The error holds the URL of the core only, no data.
-		return fmt.Errorf("%w: %w", ErrUnavailable, err)
+		return false, "", fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
+	switch {
+	case resp.StatusCode == http.StatusNotModified && etag != "":
+		return true, etag, nil
+	case resp.StatusCode != http.StatusOK:
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
-		return fmt.Errorf("%w: status %d", ErrUnavailable, resp.StatusCode)
+		return false, "", fmt.Errorf("%w: status %d", ErrUnavailable, resp.StatusCode)
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, maxBody)).Decode(v); err != nil {
-		return fmt.Errorf("%w: answer does not fit the contract", ErrUnavailable)
+		return false, "", fmt.Errorf("%w: answer does not fit the contract", ErrUnavailable)
 	}
+	return false, resp.Header.Get("ETag"), nil
+}
+
+// RolesOf returns the IDs of the roles sub holds. The holders come from
+// an answer of the core at most MaxAge old: past it the client asks
+// again (with If-None-Match), and if the core does not answer usably it
+// returns ErrUnavailable, never older holders. A role deleted at the
+// core is no longer in the answer.
+func (c *Client) RolesOf(ctx context.Context, sub string) (map[string]bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := c.cfg.Now()
+	if c.holders == nil || now.Sub(c.checked) >= MaxAge || now.Before(c.checked) {
+		if err := c.refreshHolders(ctx, now); err != nil {
+			return nil, err
+		}
+	}
+	out := map[string]bool{}
+	for role, subs := range c.holders {
+		if subs[sub] {
+			out[role] = true
+		}
+	}
+	return out, nil
+}
+
+// refreshHolders reads the role directory into the cache; on an error
+// the cache is dropped.
+func (c *Client) refreshHolders(ctx context.Context, now time.Time) error {
+	var doc struct {
+		Roles *[]struct {
+			ID      string   `json:"id"`
+			Members []string `json:"members"`
+		} `json:"roles"`
+	}
+	etag := ""
+	if c.holders != nil {
+		etag = c.etag
+	}
+	notModified, newETag, err := c.fetch(ctx, rolesPath, etag, &doc)
+	if err == nil && !notModified && doc.Roles == nil {
+		err = fmt.Errorf("%w: answer does not fit vos-roles", ErrUnavailable)
+	}
+	if err != nil {
+		c.holders, c.etag = nil, ""
+		return err
+	}
+	if !notModified {
+		holders := make(map[string]map[string]bool, len(*doc.Roles))
+		for _, r := range *doc.Roles {
+			subs := make(map[string]bool, len(r.Members))
+			for _, m := range r.Members {
+				subs[m] = true
+			}
+			holders[r.ID] = subs
+		}
+		c.holders = holders
+	}
+	c.etag, c.checked = newETag, now
 	return nil
 }
 
@@ -77,7 +174,7 @@ func (c *Client) RoleKnown(ctx context.Context, id string) (bool, error) {
 			ID string `json:"id"`
 		} `json:"roles"`
 	}
-	if err := c.get(ctx, "/api/v1/module/roles", &doc); err != nil {
+	if err := c.get(ctx, rolesPath, &doc); err != nil {
 		return false, err
 	}
 	if doc.Roles == nil {
