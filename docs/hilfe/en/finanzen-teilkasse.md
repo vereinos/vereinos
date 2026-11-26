@@ -23,3 +23,11 @@ The **overview** and the **setup** show sums, lights and accounts of the whole c
 If it says “No cash box is assigned to you yet”, the treasurer has not yet given your role a cash box. They do this under **Set up → Accounts** with **Assign roles** (see [Setting up sub cash boxes](/hilfe/finanzen-einrichten#teilkassen)). A new assignment takes up to a minute; then tap **Check again**.
 
 If it says “Your cash boxes cannot be loaded right now”, VereinOS is not answering. Your entries are not lost. Without an answer the treasury rather shows no cash box than too many. Tap **Try again** after a moment.
+
+## With “View the cash book” {#mit-lesen}
+
+If besides **Keep assigned cash boxes only** you also have the right **View the cash book** (for example as the treasurer of a department on the board), you see the cash book of the whole club: every account with its entries and closing balance, and the **overview** and the year-end closing to read. Below the title it says “You can book on your own cash boxes only.”
+
+Booking, reversing, counting and drafts are there on the cash boxes assigned to you only. Choose your cash box at the top of the cash book; there you find **Book** and **Count the cash**. Every other account says “You do not keep this cash box – you can only read here.” Under **Book** only your cash boxes are offered as account and target; a draft with a foreign target opens with the target empty.
+
+You can reverse a **transfer** only if you keep both cash boxes. If the other half is on a cash box you do not keep, the dialog says so; nothing is reversed, and the treasurer helps. If your cash boxes cannot be loaded right now, you keep reading; booking works again after **Try again**.

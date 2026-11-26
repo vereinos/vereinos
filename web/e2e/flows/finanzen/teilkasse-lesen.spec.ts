@@ -1,0 +1,93 @@
+import type { BrowserContext, Page, TestInfo } from '@playwright/test';
+import { expect, test, type Vos } from '../../src/check.ts';
+import { accountLabel, BANK, bookIt, expectHelp, input, kind, menu, openMenuEntry, signIn, slot, status, t } from './steps.ts';
+
+// The test person of a browser context (vos-testcore PersonCookie): "lea"
+// is Lea Lindner with the rights of -mixed-rights (finanzen.lesen and
+// finanzen.teilkasse, no finanzen.buchen), holder of the role
+// "abteilungskasse" beside Kai. The cookie needs SameSite=None and Secure,
+// as in teilkasse.spec.ts.
+const PERSON_COOKIE = 'vos_testcore_person';
+
+function coreHost(info: TestInfo): string {
+  return new URL(String(info.project.use.baseURL)).hostname.split('.').slice(1).join('.');
+}
+
+async function signInAsLea(context: BrowserContext, info: TestInfo): Promise<void> {
+  await context.clearCookies();
+  await context.addCookies([{ name: PERSON_COOKIE, value: 'lea', domain: coreHost(info), path: '/', sameSite: 'None', secure: true }]);
+}
+
+/** Anna makes sure the cash box S<slot> exists and belongs to the role "Abteilungskasse". */
+async function assignBox(page: Page, vos: Vos, box: { code: string; name: string }): Promise<void> {
+  await signIn(page, vos);
+  await page.goto('/accounts');
+  await expect(page.getByRole('heading', { level: 1, name: t('accounts.title') })).toBeVisible();
+  if ((await page.getByText(box.code, { exact: true }).count()) === 0) {
+    await page.getByRole('button', { name: t('accounts.create'), exact: true }).click();
+    const dialog = page.getByRole('dialog', { name: t('accounts.form.createTitle') });
+    await dialog.getByLabel(t('accounts.form.code'), { exact: true }).fill(box.code);
+    await dialog.getByLabel(t('accounts.form.name'), { exact: true }).fill(box.name);
+    await dialog.getByRole('radio', { name: t('accounts.kind.CASH'), exact: true }).check();
+    await dialog.getByRole('radio', { name: t('accounts.cashMode.LEDGER'), exact: true }).check();
+    await dialog.getByRole('button', { name: t('accounts.form.create'), exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(status(page, t('accounts.created', { code: box.code }))).toBeVisible();
+  }
+  await page.getByRole('button', { name: t('accounts.subCashAssignLabel', { code: box.code }), exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: t('subCashDialog.title', { code: box.code }) });
+  await dialog.getByRole('checkbox', { name: 'Abteilungskasse', exact: true }).check();
+  const save = dialog.getByRole('button', { name: t('action.save'), exact: true });
+  await save.scrollIntoViewIfNeeded();
+  await save.click();
+  await expect(dialog).toBeHidden();
+  await expect(status(page, t('subCashDialog.saved', { code: box.code }))).toBeVisible();
+}
+
+// Lea reads the whole cash book: K1 with its entries but without
+// "Buchen", with the note that she does not keep it; on her cash box
+// S<slot> she books an income, and the target of a transfer never offers
+// K1; the overview stays open to her.
+test('Teilkasse mit Kassenbuch ansehen', async ({ page, context, vos }, info) => {
+  test.setTimeout(180_000);
+  const n = slot(info);
+  const box = { code: `S${n}`, name: `Abteilungskasse ${n}` };
+  await assignBox(page, vos, box);
+
+  await signInAsLea(context, info);
+  await page.goto(`/login`);
+  await expect(page.getByRole('heading', { level: 1, name: t('ledger.title') })).toBeVisible();
+  await expect(page.getByText(t('subCash.mixedNote'), { exact: true })).toBeVisible();
+  await expectHelp(page.locator('header'), 'mit-lesen', t('help.link'), 'finanzen-teilkasse');
+  await expect(menu(page).getByRole('link', { name: t('nav.overview'), exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: accountLabel(BANK), exact: true }).click();
+  await expect(page.getByRole('button', { name: accountLabel(BANK), exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(t('subCash.readOnly'), { exact: true })).toBeVisible();
+  await expectHelp(page.locator('main'), 'mit-lesen', t('subCash.readOnlyHelp'), 'finanzen-teilkasse');
+  await expect(page.locator('main').getByRole('link', { name: t('ledger.book'), exact: true })).toHaveCount(0);
+  await expect(page.locator('main').getByRole('button', { name: /stornieren$/ })).toHaveCount(0);
+  await vos.check('Lea: K1 nur lesen');
+
+  await page.getByRole('button', { name: accountLabel(box), exact: true }).click();
+  await expect(page.getByText(t('subCash.readOnly'), { exact: true })).toHaveCount(0);
+  await page.locator('main').getByRole('link', { name: t('ledger.book'), exact: true }).click();
+  await expect(input(page, 'form.account')).toHaveValue(/.+/);
+  await expect(input(page, 'form.account').locator('option', { hasText: accountLabel(BANK) })).toHaveCount(0);
+  await kind(page, 'TRANSFER');
+  await expect(input(page, 'form.toAccount').locator('option', { hasText: accountLabel(BANK) })).toHaveCount(0);
+  await kind(page, 'IN');
+  await input(page, 'form.account').selectOption({ label: accountLabel(box) });
+  await input(page, 'form.category').selectOption({ label: 'Spenden' });
+  await input(page, 'form.amount').fill(`5${n},00`);
+  await input(page, 'form.text').fill(`Teilkasse lesend ${n}`);
+  await vos.check('Lea: Buchen auf der eigenen Kasse');
+  const [number] = await bookIt(page);
+  expect(number).toMatch(new RegExp(`^${box.code}-\\d{4}-\\d{4}$`));
+  await vos.check('Lea: gebucht');
+
+  await openMenuEntry(page, 'nav.overview');
+  await expect(page.getByRole('heading', { level: 1, name: t('overview.title') })).toBeVisible();
+  await expect(page.getByText(t('noAccess.title'), { exact: true })).toHaveCount(0);
+  await vos.check('Lea: Übersicht');
+});

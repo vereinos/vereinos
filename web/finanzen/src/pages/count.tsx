@@ -89,20 +89,28 @@ const diffColour = (diff: number) => (diff > 0 ? 'text-primary' : diff < 0 ? 'te
  * difference with a reason; the server decides and keeps the count.
  * The pieces stay in memory while the app is loaded (keptCount), so one
  * can book a missing expense and come back; a reload starts afresh.
+ * Only the cash boxes the session may book on are offered.
  */
 export function CountPage() {
   const { t } = useTranslation();
   const may = usePermissions();
-  if (!may.book) return <NoAccessPage text={t('noAccess.count')} />;
+  if (!may.book) return <NoAccessPage text={t(may.scoped ? 'subCash.noOwnCount' : 'noAccess.count')} />;
   return <Counting />;
 }
 
 function Counting() {
   const { t } = useTranslation();
   const today = useMe().data?.today ?? '';
+  const own = usePermissions().bookAccounts;
   const [params, setParams] = useSearchParams();
   const accounts = useAccounts(null);
-  const tills = useMemo(() => (accounts.data?.accounts ?? []).filter((a) => a.active && a.kind === 'CASH' && a.cash_mode !== null), [accounts.data]);
+  const tills = useMemo(
+    () =>
+      (accounts.data?.accounts ?? []).filter(
+        (a) => a.active && a.kind === 'CASH' && a.cash_mode !== null && (own === 'all' || own.includes(a.id)),
+      ),
+    [accounts.data, own],
+  );
   const account = tills.find((a) => a.id === params.get('account')) ?? tills[0] ?? null;
   const [day, setDayState] = useState<string | null>(keptDay);
   const setDay = (d: string) => {

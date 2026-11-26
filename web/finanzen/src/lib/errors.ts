@@ -74,14 +74,14 @@ const BY_CONTEXT: Record<string, readonly string[]> = {
   year_open: ['audit'],
   audited: ['audit'],
   restore_unconfirmed: ['audit'],
-  not_found: ['entry'],
+  not_found: ['entry', 'pair'],
   unknown_role: ['subCash'],
 };
 
 /**
  * The i18n key of a failed call: a text of its own for every code the
  * server answers, by status otherwise. context names the form for codes
- * that mean something else there ("reverse", "restore", "year", "reopen", "audit", "entry", "subCash").
+ * that mean something else there ("reverse", "restore", "year", "reopen", "audit", "entry", "subCash", "pair").
  */
 export function errorKey(error: unknown, context?: string): string {
   if (!(error instanceof ApiError)) return 'error.save';

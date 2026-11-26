@@ -125,7 +125,8 @@
       "audited_audit": "Das Jahr ist inzwischen geprüft: Der Prüfvermerk ist eingetragen. Die Seite ist neu geladen.",
       "restore_unconfirmed_audit": "Nach einer Wiederherstellung ist auch die Kassenprüfung gesperrt, bis die nächsten Belegnummern bestätigt sind. Das macht eine Person mit dem Recht „Abschließen“ im Kassenbuch.",
       "category_missing": "Für die Übertragskorrektur fehlt die Kategorie „Kassendifferenz“, oder sie passt nicht zur Richtung der Korrektur. Lege sie unter Einrichten bei den Kategorien an oder stelle sie auf „beides“. Fehlt dir das Recht Einrichten, bitte eine Person, die es hat.",
-      "carry_correction": "Eine Übertragskorrektur lässt sich weder löschen noch stornieren. Ersetzen lässt sie sich nur, wenn das Vorjahr wiedergeöffnet und neu abgeschlossen wird."
+      "carry_correction": "Eine Übertragskorrektur lässt sich weder löschen noch stornieren. Ersetzen lässt sie sich nur, wenn das Vorjahr wiedergeöffnet und neu abgeschlossen wird.",
+      "not_found_pair": "Die Gegenbuchung liegt auf einer Kasse, die du nicht führst – wende dich an den Kassenwart."
     }
   },
   "banner": {
@@ -226,7 +227,8 @@
     "numbersPair": "Belegnummern – je eine auf die Belege beider Konten schreiben:",
     "summary": "{{amount}} am {{date}}",
     "next": "Nächste Buchung",
-    "toLedger": "Zum Kassenbuch"
+    "toLedger": "Zum Kassenbuch",
+    "toForeign": "Das Gegenkonto des Entwurfs führst du nicht. Bitte wähle eine deiner Kassen."
   },
   "form": {
     "kind": "Art",
@@ -284,7 +286,8 @@
     "submit": "Stornieren",
     "done": "Storniert: {{numbers}}",
     "help": "Wie storniere ich richtig?",
-    "dayLastOfYear": "Das Jahr {{year}} ist vorbei; das Storno wird auf den letzten Tag des Jahres gebucht."
+    "dayLastOfYear": "Das Jahr {{year}} ist vorbei; das Storno wird auf den letzten Tag des Jahres gebucht.",
+    "pairScoped": "Eine Umbuchung kannst du nur stornieren, wenn du beide Kassen führst."
   },
   "restore": {
     "title": "Daten aus einer Sicherung zurückgespielt",
@@ -845,7 +848,13 @@
     "retry": "Erneut versuchen",
     "noneTitle": "Dir ist noch keine Kasse zugeordnet",
     "noneText": "Wende dich an den Kassenwart: Er ordnet deine Kasse einer Rolle zu, die du hast. Eine neue Zuordnung braucht bis zu einer Minute, bis sie hier ankommt.",
-    "recheck": "Erneut prüfen"
+    "recheck": "Erneut prüfen",
+    "mixedNote": "Buchen kannst du nur auf deinen Kassen.",
+    "readOnly": "Diese Kasse führst du nicht – hier kannst du nur lesen.",
+    "readOnlyHelp": "Hilfe: Was du hier lesen und wo du buchen kannst",
+    "mixedUnavailable": "Deine Kassen lassen sich gerade nicht laden – Buchen geht gleich wieder. Lesen kannst du weiter.",
+    "noOwnBook": "Buchen geht nur auf Kassen, die dir zugeordnet sind. Gerade ist dir keine zugeordnet, oder deine Kassen lassen sich nicht laden. Frag den Kassenwart oder versuch es gleich noch einmal.",
+    "noOwnCount": "Zählen geht nur bei Kassen, die dir zugeordnet sind. Gerade ist dir keine zugeordnet, oder deine Kassen lassen sich nicht laden. Frag den Kassenwart oder versuch es gleich noch einmal."
   },
   "closing": {
     "title": "Jahresabschluss",

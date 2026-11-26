@@ -16,8 +16,8 @@ export interface NavItem {
 /**
  * The menu: every page needs access (finanzen.lesen or a sub cash box),
  * which the app checks first; the overview finanzen.lesen (closed to a
- * sub cash box), booking finanzen.buchen or a sub cash box, the setup
- * finanzen.einrichten.
+ * sub cash box), booking finanzen.buchen or at least one own sub cash
+ * box (Permissions.book), the setup finanzen.einrichten.
  */
 export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/', labelKey: 'nav.ledger', icon: 'list', also: ['/count'] },

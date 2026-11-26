@@ -626,7 +626,7 @@ export class FakeServer {
     if (seg[2] !== 'accounts' || !seg[3] || (seg[4] !== 'count' && seg[4] !== 'counts')) return null;
     const ok = (b: unknown, status = 200): Answer => ({ status, body: structuredClone(b) });
     const no = (status: number, code: string, extra: Record<string, unknown> = {}): Answer => ({ status, body: { error: code, ...extra } });
-    const book = this.rights.includes(RIGHT_BOOK) || this.subCashOnly();
+    const book = this.mayBookSomewhere();
     const a = this.accounts.find((x) => x.id === seg[3]);
     if (seg[4] === 'counts' && method === 'GET') {
       if (!a) return no(404, 'not_found');
@@ -738,6 +738,10 @@ export class FakeServer {
     if (sub) {
       const closed = this.subCashClosed(method, route, seg, url, body);
       if (closed) return closed;
+    } else if (this.scoped()) {
+      // finanzen.lesen with a sub cash box: reads club-wide, writes on its accounts only.
+      const outside = this.outOfScope(method, route, seg, body);
+      if (outside) return outside;
     }
     const counting = this.countAnswer(method, seg, url, body);
     if (counting) return counting;
@@ -745,7 +749,7 @@ export class FakeServer {
     if (closing) return closing;
     const auditing = this.auditAnswer(method, seg, body);
     if (auditing) return auditing;
-    const book = this.rights.includes(RIGHT_BOOK) || sub;
+    const book = this.mayBookSomewhere();
     const setup = this.rights.includes(RIGHT_SETUP);
     const setupRoute =
       path === '/api/setup' ||
@@ -867,7 +871,7 @@ export class FakeServer {
     }
     if (path.startsWith('/api/drafts')) {
       if (!book) return no(403, 'forbidden');
-      if (route === 'GET /api/drafts') return ok({ drafts: this.drafts.filter((d) => !sub || this.inScope(d.account_id)) });
+      if (route === 'GET /api/drafts') return ok({ drafts: this.drafts.filter((d) => !this.scoped() || this.inScope(d.account_id)) });
       if (route === 'POST /api/drafts') {
         if (!body.account_id) return no(400, 'invalid');
         return ok(this.addDraft({ account_id: body.account_id, payload: body.payload }), 201);
@@ -893,6 +897,49 @@ export class FakeServer {
     return !this.rights.includes(RIGHT_READ) && this.rights.includes(RIGHT_SUB_CASH);
   }
 
+  /** Books through a sub cash box only: finanzen.teilkasse without finanzen.lesen and finanzen.buchen together. */
+  private scoped(): boolean {
+    return this.rights.includes(RIGHT_SUB_CASH) && !(this.rights.includes(RIGHT_READ) && this.rights.includes(RIGHT_BOOK));
+  }
+
+  /** The writing routes are open (finanzen.buchen or a sub cash box); the scope decides per account. */
+  private mayBookSomewhere(): boolean {
+    return this.rights.includes(RIGHT_BOOK) || this.rights.includes(RIGHT_SUB_CASH);
+  }
+
+  /** Both halves of a transfer, or the entry alone, are in the scope. */
+  private pairInScope(id: string | undefined): boolean {
+    const e = this.entries.find((x) => x.id === id);
+    const pair = e?.transfer_pair_id ? this.entries.filter((x) => x.transfer_pair_id === e.transfer_pair_id) : e ? [e] : [];
+    return pair.length > 0 && pair.every((x) => this.inScope(x.account_id));
+  }
+
+  /**
+   * The writing routes of F3b on accounts outside the scope: the count
+   * preview and saving a count 404, booking 403 (a draft of another
+   * account 404), reversing 404, the drafts 403 or 404. Null for an
+   * account in the scope, undefined for any other route.
+   */
+  private outOfScope(method: string, route: string, seg: string[], body: any): Answer | null | undefined {
+    const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
+    if (seg[2] === 'accounts' && seg[3] && ((method === 'GET' && seg[4] === 'count') || (method === 'POST' && seg[4] === 'counts' && !seg[5]))) {
+      return this.inScope(seg[3]) ? null : no(404, 'not_found');
+    }
+    if (route === 'POST /api/entries') {
+      if (!this.inScope(body?.account_id) || (body?.to_account_id && !this.inScope(body.to_account_id))) return no(403, 'forbidden');
+      if (body?.draft_id !== undefined && !this.inScope(this.drafts.find((d) => d.id === body.draft_id)?.account_id)) return no(404, 'draft_not_found');
+      return null;
+    }
+    if (method === 'POST' && seg[2] === 'entries' && seg[3] && seg[4] === 'reverse') return this.pairInScope(seg[3]) ? null : no(404, 'not_found');
+    if (route === 'POST /api/drafts') return this.inScope(body?.account_id) ? null : no(403, 'forbidden');
+    if (seg[2] === 'drafts' && seg[3] && ['GET', 'PUT', 'DELETE'].includes(method)) {
+      if (!this.inScope(this.drafts.find((d) => d.id === seg[3])?.account_id)) return no(404, 'draft_not_found');
+      if (method === 'PUT' && !this.inScope(body?.account_id)) return no(403, 'forbidden');
+      return null;
+    }
+    return undefined;
+  }
+
   private inScope(accountId: string | undefined | null): boolean {
     return !!accountId && (this.subCash ?? []).includes(accountId);
   }
@@ -905,26 +952,11 @@ export class FakeServer {
   private subCashClosed(method: string, route: string, seg: string[], url: URL, body: any): Answer | null {
     const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
     if (['GET /api/me', 'GET /api/years', 'GET /api/categories', 'GET /api/cost-centers', 'GET /api/accounts', 'GET /api/restore', 'GET /api/drafts'].includes(route)) return null;
-    if (seg[2] === 'accounts' && seg[3] && (seg[4] === 'count' || seg[4] === 'counts') && (method === 'GET' || (method === 'POST' && seg[4] === 'counts' && !seg[5]))) {
-      return this.inScope(seg[3]) ? null : no(404, 'not_found');
-    }
+    const writing = this.outOfScope(method, route, seg, body);
+    if (writing !== undefined) return writing;
+    if (seg[2] === 'accounts' && seg[3] && seg[4] === 'counts' && method === 'GET') return this.inScope(seg[3]) ? null : no(404, 'not_found');
     if (route === 'GET /api/entries') return this.inScope(url.searchParams.get('account_id')) ? null : no(403, 'forbidden');
-    if (route === 'POST /api/entries') {
-      if (!this.inScope(body?.account_id) || (body?.to_account_id && !this.inScope(body.to_account_id))) return no(403, 'forbidden');
-      if (body?.draft_id !== undefined && !this.inScope(this.drafts.find((d) => d.id === body.draft_id)?.account_id)) return no(404, 'draft_not_found');
-      return null;
-    }
-    if (seg[2] === 'entries' && seg[3] && ((method === 'GET' && !seg[4]) || (method === 'POST' && seg[4] === 'reverse'))) {
-      const e = this.entries.find((x) => x.id === seg[3]);
-      const pair = e?.transfer_pair_id ? this.entries.filter((x) => x.transfer_pair_id === e.transfer_pair_id) : e ? [e] : [];
-      return pair.length > 0 && pair.every((x) => this.inScope(x.account_id)) ? null : no(404, 'not_found');
-    }
-    if (route === 'POST /api/drafts') return this.inScope(body?.account_id) ? null : no(403, 'forbidden');
-    if (seg[2] === 'drafts' && seg[3] && ['GET', 'PUT', 'DELETE'].includes(method)) {
-      if (!this.inScope(this.drafts.find((d) => d.id === seg[3])?.account_id)) return no(404, 'draft_not_found');
-      if (method === 'PUT' && !this.inScope(body?.account_id)) return no(403, 'forbidden');
-      return null;
-    }
+    if (method === 'GET' && seg[2] === 'entries' && seg[3] && !seg[4]) return this.pairInScope(seg[3]) ? null : no(404, 'not_found');
     return no(403, 'forbidden');
   }
 

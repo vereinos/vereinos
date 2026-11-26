@@ -23,3 +23,11 @@ Die **Übersicht** und das **Einrichten** zeigen Summen, Ampeln und Konten des g
 Steht da „Dir ist noch keine Kasse zugeordnet“, hat der Kassenwart deiner Rolle noch keine Kasse gegeben. Er macht das unter **Einrichten → Konten** mit **Rollen zuordnen** (siehe [Teilkassen einrichten](/hilfe/finanzen-einrichten#teilkassen)). Eine neue Zuordnung braucht bis zu einer Minute; tippe danach **Erneut prüfen**.
 
 Steht da „Deine Kassen lassen sich gerade nicht laden“, antwortet VereinOS nicht. Deine Buchungen sind nicht verloren. Ohne Antwort zeigt die Kasse lieber keine als zu viele Kassen. Tippe nach einem Moment **Erneut versuchen**.
+
+## Mit „Kassenbuch ansehen“ {#mit-lesen}
+
+Hast du neben **Nur zugeordnete Kassen führen** auch das Recht **Kassenbuch ansehen** (zum Beispiel als Abteilungskassierer im Vorstand), siehst du das Kassenbuch des ganzen Vereins: alle Konten mit Buchungen und Endbestand, dazu die **Übersicht** und den Jahresabschluss zum Lesen. Unter dem Titel steht „Buchen kannst du nur auf deinen Kassen.“
+
+Buchen, Stornieren, Zählen und Entwürfe gibt es nur auf den Kassen, die dir zugeordnet sind. Wähle oben im Kassenbuch deine Kasse; dort stehen **Buchen** und **Kasse zählen**. Bei allen anderen Konten steht „Diese Kasse führst du nicht – hier kannst du nur lesen.“ Unter **Buchen** stehen als Konto und Gegenkonto nur deine Kassen; ein Entwurf mit einem fremden Gegenkonto öffnet mit leerem Gegenkonto.
+
+Eine **Umbuchung** stornierst du nur, wenn du beide Kassen führst. Liegt die Gegenbuchung auf einer fremden Kasse, sagt der Dialog das; storniert wird dann nichts, und der Kassenwart hilft weiter. Lassen sich deine Kassen gerade nicht laden, liest du weiter; Buchen geht nach **Erneut versuchen** wieder.
