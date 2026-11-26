@@ -2,7 +2,8 @@ import { ApiError } from './api';
 
 /**
  * Codes the server answers on the routes the UI uses (booking, reversal,
- * drafts, the list, the restore, the setup, the count, the sub cash boxes; modules/finanzen/README.md),
+ * drafts, the list, the restore, the setup, the count, the sub cash boxes,
+ * the closing, reopening and, for F4c-ii, the audit; modules/finanzen/README.md),
  * each with a text of its own under error.code.<code>.
  */
 export const ERROR_CODES = [
@@ -46,11 +47,28 @@ export const ERROR_CODES = [
   'count_order',
   'count_changed',
   'day_counted',
+  'checklist_failed',
+  'checklist_changed',
+  'bank_mismatch',
+  'opening_carried',
+  'year_open',
+  'audited',
+  'next_year_closed',
+  'reopening_pending',
+  'closing_changed',
+  'reopening_closed',
+  'expired',
+  'same_person',
+  'draft_open',
+  'draft_closed',
+  'facts_changed',
+  'already_signed',
+  'auditor_is_bookkeeper',
 ] as const;
 
 /** Codes whose text depends on the form (context): error.code.<code>_<context> where there is one. */
 const BY_CONTEXT: Record<string, readonly string[]> = {
-  invalid: ['reverse', 'restore', 'year'],
+  invalid: ['reverse', 'restore', 'year', 'reopen'],
   not_found: ['entry'],
   unknown_role: ['subCash'],
 };
@@ -58,7 +76,7 @@ const BY_CONTEXT: Record<string, readonly string[]> = {
 /**
  * The i18n key of a failed call: a text of its own for every code the
  * server answers, by status otherwise. context names the form for codes
- * that mean something else there ("reverse", "restore", "year", "entry", "subCash").
+ * that mean something else there ("reverse", "restore", "year", "reopen", "entry", "subCash").
  */
 export function errorKey(error: unknown, context?: string): string {
   if (!(error instanceof ApiError)) return 'error.save';
@@ -76,11 +94,30 @@ export function errorKey(error: unknown, context?: string): string {
   return 'error.save';
 }
 
-/** What a text of errorKey fills in: the day of cash_negative, the balance of count_changed. */
-export function errorValues(error: unknown, formatDay: (day: string) => string, formatMoney: (cents: number) => string): Record<string, string> {
+/** How a text names the points of a checklist and the accounts; without them the keys and IDs stand as they are. */
+export interface ErrorNames {
+  check?: (key: string) => string;
+  account?: (id: string) => string;
+}
+
+/**
+ * What a text of errorKey fills in: the day of cash_negative, the balance
+ * of count_changed, the points of checklist_failed and the accounts of
+ * bank_mismatch, each list joined in lang.
+ */
+export function errorValues(
+  error: unknown,
+  formatDay: (day: string) => string,
+  formatMoney: (cents: number) => string,
+  names: ErrorNames = {},
+  lang = 'de',
+): Record<string, string> {
   if (!(error instanceof ApiError)) return {};
   const values: Record<string, string> = {};
+  const list = (items: string[]) => new Intl.ListFormat(lang, { type: 'conjunction' }).format(items);
   if (error.day) values.day = formatDay(error.day);
   if (error.bookCents !== undefined) values.amount = formatMoney(error.bookCents);
+  if (error.keys) values.keys = list(error.keys.map(names.check ?? ((k) => k)));
+  if (error.accounts) values.accounts = list(error.accounts.map(names.account ?? ((a) => a)));
   return values;
 }

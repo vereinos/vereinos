@@ -8,6 +8,7 @@ import type {
   CountInput,
   CountPreview,
   CategoryInput,
+  CloseInput,
   CategoryPatch,
   CostCenter,
   CostCenterInput,
@@ -20,6 +21,7 @@ import type {
   Me,
   NextNumber,
   Overview,
+  Reopening,
   Restore,
   Role,
   Settings,
@@ -29,14 +31,17 @@ import type {
   SubCash,
   Template,
   Year,
+  YearChecklist,
+  YearClosing,
 } from '@/types';
 import { signIn } from './session';
 
 /**
  * A failed call: the HTTP status, 0 without an answer (no network), the
  * code of {"error":"<code>"}, for cash_negative the first day the cash
- * would be below zero and for count_changed the current balance. The UI picks its own text by status and code,
- * never the server's.
+ * would be below zero, for count_changed the current balance, for
+ * checklist_failed the keys not met and for bank_mismatch the accounts.
+ * The UI picks its own text by status and code, never the server's.
  */
 export class ApiError extends Error {
   constructor(
@@ -44,9 +49,16 @@ export class ApiError extends Error {
     readonly code?: string,
     readonly day?: string,
     readonly bookCents?: number,
+    readonly keys?: string[],
+    readonly accounts?: string[],
   ) {
     super(`HTTP ${status}${code ? ` ${code}` : ''}`);
   }
+}
+
+/** A list of strings of a body, undefined for anything else. */
+function strings(v: unknown): string[] | undefined {
+  return Array.isArray(v) && v.every((x) => typeof x === 'string') ? v : undefined;
 }
 
 async function failure(resp: Response): Promise<ApiError> {
@@ -55,7 +67,7 @@ async function failure(resp: Response): Promise<ApiError> {
     const body = (await resp.json()) as Record<string, unknown>;
     const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
     const cents = typeof body.book_cents === 'number' && Number.isSafeInteger(body.book_cents) ? body.book_cents : undefined;
-    return new ApiError(resp.status, str(body.error), str(body.day), cents);
+    return new ApiError(resp.status, str(body.error), str(body.day), cents, strings(body.keys), strings(body.accounts));
   } catch {
     return new ApiError(resp.status);
   }
@@ -175,6 +187,14 @@ export const api = {
   subCash: async () => (await request<{ assignments: SubCash[] | null }>('GET', '/api/sub-cash')).assignments ?? [],
   /** Replaces the roles of an account; an empty list ends the sub cash box. */
   setSubCash: (aid: string, roleIds: string[]) => request<SubCash>('PUT', `/api/accounts/${id(aid)}/sub-cash`, { role_ids: roleIds }),
+  /** The checklist, preview, closings and requests to reopen of a year. */
+  closing: (year: number) => request<YearChecklist>('GET', `/api/years/${year}/closing`),
+  closeYear: (year: number, body: CloseInput) => request<YearClosing>('POST', `/api/years/${year}/close`, body),
+  requestReopen: (year: number, reason: string, closingId: string) =>
+    request<Reopening>('POST', `/api/years/${year}/reopenings`, { confirm: true, reason, closing_id: closingId }),
+  confirmReopen: (rid: string) => request<Reopening>('POST', `/api/reopenings/${id(rid)}/confirm`, { confirm: true }),
+  /** Withdraws the session's own request, declines another's. */
+  cancelReopen: (rid: string) => request<Reopening>('POST', `/api/reopenings/${id(rid)}/cancel`, { confirm: true }),
   /** The departments of the core, only ID and name; 503 core_unavailable without the core. */
   departments: async () => (await request<{ departments: Department[] }>('GET', '/api/departments')).departments,
 };

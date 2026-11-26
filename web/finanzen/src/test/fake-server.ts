@@ -1,7 +1,30 @@
 import { vi } from 'vitest';
-import type { Account, Category, CostCenter, Count, CountPreview, Department, Draft, Entry, EntryInput, Light, Overview, Restore, Role, Settings, SetupInfo, SetupState, SubCash, Year } from '@/types';
+import type {
+  Account,
+  Category,
+  CheckItem,
+  CostCenter,
+  Count,
+  CountPreview,
+  Department,
+  Draft,
+  Entry,
+  EntryInput,
+  Light,
+  Overview,
+  Reopening,
+  Restore,
+  Role,
+  Settings,
+  SetupInfo,
+  SetupState,
+  SubCash,
+  Year,
+  YearChecklist,
+  YearClosing,
+} from '@/types';
 import { adds } from '@/lib/balance';
-import { RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
+import { CHECK_KEYS, CLOSING_LOCKS, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
 
 /** A request the app sent. */
 export interface Call {
@@ -29,6 +52,7 @@ export function bank(extra: Partial<Account> = {}): Account {
     created_at: '2026-01-02T10:00:00Z',
     opening_cents: 100000,
     opening_locked: false,
+    opening_carried: false,
     ...extra,
   };
 }
@@ -132,6 +156,16 @@ export class FakeServer {
   overview: Partial<Overview> = {};
   /** The state of the setup wizard; its steps come from the data, as on the server. */
   setupState: SetupState = 'open';
+  /** Overrides parts of GET /api/years/{year}/closing; checks named in failing are not met. */
+  closingOverride: Record<number, Partial<YearChecklist>> = {};
+  /** Points of the checklist not met, by year, with their accounts. */
+  failing: Record<number, Partial<Record<string, string[]>>> = {};
+  /** The closings of the years, oldest first. */
+  closings: YearClosing[] = [];
+  /** The requests to reopen, oldest first; mine marks the session's own. */
+  reopenings: Reopening[] = [];
+  /** Changes the checklist hash once: the next close answers checklist_changed. */
+  checklistRevision = 0;
   private failures: { method: string; path: RegExp; answer: Answer }[] = [];
 
   constructor() {
@@ -214,6 +248,130 @@ export class FakeServer {
       notes: ['no_tax_advice', 'no_depreciation', 'vat_not_in_module'],
       ...structuredClone(this.overview),
     };
+  }
+
+  /** GET /api/years/{year}/closing as store.YearChecklist gives it: every point met unless failing names it, the bank list from the bank accounts. */
+  checklistOf(year: number): YearChecklist {
+    const state = this.years.find((y) => y.year === year)?.state ?? 'OPEN';
+    const failing = this.failing[year] ?? {};
+    const checks: CheckItem[] = CHECK_KEYS.map((key) => {
+      const accounts = failing[key];
+      return { key, ok: accounts === undefined, accounts: accounts ?? [], ids: [] };
+    });
+    const o = this.overviewOf(year);
+    const bank = o.accounts.filter((a) => a.kind === 'BANK').map((a) => ({ account_id: a.id, closing_cents: a.closing_cents }));
+    const reopenings = this.reopenings.filter((r) => r.year === year);
+    const blocked = state === 'OPEN' ? 'year_open' : reopenings.some((r) => r.state === 'PENDING') ? 'pending' : null;
+    return {
+      year,
+      state,
+      checks,
+      bank,
+      locks: [...CLOSING_LOCKS],
+      carry: o.accounts.map((a) => ({ account_id: a.id, current_cents: null, current_source: null, carried_cents: a.closing_cents, conflict: false })),
+      next_year_created: !this.years.some((y) => y.year === year + 1),
+      chain_head: 'ab'.repeat(32),
+      entry_count: o.chain.count,
+      count_count: 0,
+      counts_sha256: 'cd'.repeat(32),
+      checklist_sha256: `sha-${year}-${this.checklistRevision}`,
+      closings: this.closings.filter((c) => c.year === year),
+      reopenings: structuredClone(reopenings),
+      reopen_blocked: blocked,
+      ...structuredClone(this.closingOverride[year] ?? {}),
+    };
+  }
+
+  /** Adds a request to reopen year (PENDING unless state says otherwise). */
+  addReopening(r: Partial<Reopening> & { year: number }): Reopening {
+    const closing = this.closings.filter((c) => c.year === r.year).at(-1);
+    const out: Reopening = {
+      id: newId('ro'),
+      closing_id: closing?.id ?? 'cl-x',
+      state: 'PENDING',
+      reason: 'Beleg vergessen',
+      requested_at: '2026-11-24T10:00:00Z',
+      expires_at: '2026-12-01T10:00:00Z',
+      decided_at: null,
+      mine: false,
+      ...r,
+    };
+    this.reopenings.push(out);
+    return out;
+  }
+
+  /** Closes year as the server would: CLOSED, a closing with the balances of the overview. */
+  closeYear(year: number, statements: Record<string, number> = {}): YearClosing {
+    const o = this.overviewOf(year);
+    const c: YearClosing = {
+      id: newId('cl'),
+      year,
+      closed_at: '2027-01-05T10:00:00Z',
+      chain_head: 'ab'.repeat(32),
+      entry_count: o.chain.count,
+      counts_sha256: 'cd'.repeat(32),
+      count_count: 0,
+      balances: o.accounts.map((a) => ({ account_id: a.id, closing_cents: a.closing_cents, ...(a.kind === 'BANK' ? { statement_cents: statements[a.id] ?? a.closing_cents } : {}) })),
+      checklist_sha256: `sha-${year}-${this.checklistRevision}`,
+    };
+    this.closings.push(c);
+    this.years = this.years.map((y) => (y.year === year ? { ...y, state: 'CLOSED' } : y));
+    if (!this.years.some((y) => y.year === year + 1)) this.years.push({ year: year + 1, state: 'OPEN', opened_at: '2027-01-05T10:00:00Z' });
+    return c;
+  }
+
+  /** The routes of the closing and of reopening (F4a, F4a-ii). */
+  private closingAnswer(method: string, seg: string[], body: any): Answer | null {
+    const ok = (b: unknown, status = 200): Answer => ({ status, body: structuredClone(b) });
+    const no = (status: number, code: string, extra: Record<string, unknown> = {}): Answer => ({ status, body: { error: code, ...extra } });
+    const close = this.rights.includes(RIGHT_CLOSE);
+    const confirm = this.rights.includes(RIGHT_CONFIRM);
+    if (seg[2] === 'years' && seg[3] && ['closing', 'close', 'reopenings'].includes(seg[4] ?? '')) {
+      const year = Number(seg[3]);
+      if (!this.years.some((y) => y.year === year)) return no(404, 'year_not_found');
+      const c = this.checklistOf(year);
+      if (method === 'GET' && seg[4] === 'closing') return ok(c);
+      if (!close) return no(403, 'forbidden');
+      if (method === 'POST' && seg[4] === 'close') {
+        if (!body?.checklist_sha256 || !Array.isArray(body.bank)) return no(400, 'invalid');
+        if (body.confirm !== true) return no(400, 'unconfirmed');
+        if (c.state === 'CLOSED') return no(409, 'year_closed');
+        if (body.checklist_sha256 !== c.checklist_sha256) return no(409, 'checklist_changed');
+        const failed = c.checks.filter((it) => !it.ok).map((it) => it.key);
+        if (failed.length > 0) return no(409, 'checklist_failed', { keys: failed });
+        const given = Object.fromEntries((body.bank as { account_id: string; statement_cents: number }[]).map((b) => [b.account_id, b.statement_cents]));
+        const off = (c.bank ?? []).filter((b) => given[b.account_id] !== b.closing_cents).map((b) => b.account_id);
+        if (off.length > 0) return no(409, 'bank_mismatch', { accounts: off });
+        return ok(this.closeYear(year, given));
+      }
+      if (method === 'POST' && seg[4] === 'reopenings') {
+        const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
+        if (!reason || [...reason].length > 140 || !body?.closing_id) return no(400, 'invalid');
+        if (body.confirm !== true) return no(400, 'unconfirmed');
+        if (c.state === 'OPEN') return no(409, 'year_open');
+        if (c.reopen_blocked === 'audited') return no(409, 'audited');
+        if (c.reopen_blocked === 'next_year_closed') return no(409, 'next_year_closed');
+        if (c.reopen_blocked === 'pending') return no(409, 'reopening_pending');
+        if (body.closing_id !== (c.closings ?? []).at(-1)?.id) return no(409, 'closing_changed');
+        return ok(this.addReopening({ year, reason, closing_id: body.closing_id, requested_at: '2027-01-06T10:00:00Z', expires_at: '2027-01-13T10:00:00Z', mine: true }), 201);
+      }
+      return null;
+    }
+    if (method === 'POST' && seg[2] === 'reopenings' && seg[3] && (seg[4] === 'confirm' || seg[4] === 'cancel')) {
+      if (!close && !confirm) return no(403, 'forbidden');
+      if (body?.confirm !== true) return no(400, 'unconfirmed');
+      const r = this.reopenings.find((x) => x.id === seg[3]);
+      if (!r) return no(404, 'not_found');
+      if (r.state !== 'PENDING') return no(409, 'reopening_closed');
+      if (seg[4] === 'confirm') {
+        if (r.mine) return no(403, 'same_person');
+        r.state = 'CONFIRMED';
+        this.years = this.years.map((y) => (y.year === r.year ? { ...y, state: 'OPEN' } : y));
+      } else r.state = r.mine ? 'WITHDRAWN' : 'DECLINED';
+      r.decided_at = '2027-01-07T10:00:00Z';
+      return ok(r);
+    }
+    return null;
   }
 
   /** Adds an entry as the server would store it, with the next number of its account and year. */
@@ -417,6 +575,8 @@ export class FakeServer {
     }
     const counting = this.countAnswer(method, seg, url, body);
     if (counting) return counting;
+    const closing = this.closingAnswer(method, seg, body);
+    if (closing) return closing;
     const book = this.rights.includes(RIGHT_BOOK) || sub;
     const setup = this.rights.includes(RIGHT_SETUP);
     const setupRoute =
@@ -447,7 +607,12 @@ export class FakeServer {
         year: year ? Number(year) : null,
         accounts: this.accounts
           .filter((a) => !sub || this.inScope(a.id))
-          .map((a) => ({ ...a, opening_cents: year ? a.opening_cents : null, opening_locked: booked(a) })),
+          .map((a) => ({
+            ...a,
+            opening_cents: year ? a.opening_cents : null,
+            opening_locked: booked(a) || (!!year && a.opening_carried),
+            opening_carried: !!year && a.opening_carried,
+          })),
       });
     }
     if (method === 'GET' && seg[2] === 'years' && seg[3] && seg[4]) {
@@ -650,7 +815,7 @@ export class FakeServer {
     if (route === 'POST /api/accounts') {
       if (this.accounts.some((a) => a.code === body.code)) return no(409, 'code_exists');
       if (this.accounts.length >= 50) return no(409, 'too_many_accounts');
-      const a: Account = { id: newId('acc'), active: true, created_at: '2026-11-25T10:00:00Z', opening_cents: null, opening_locked: false, ...body };
+      const a: Account = { id: newId('acc'), active: true, created_at: '2026-11-25T10:00:00Z', opening_cents: null, opening_locked: false, opening_carried: false, ...body };
       this.accounts.push(a);
       return ok(a, 201);
     }
@@ -668,6 +833,7 @@ export class FakeServer {
       if (!this.years.some((x) => x.year === y)) return no(404, 'year_not_found');
       const cents = body.amount_cents;
       if (!Number.isInteger(cents) || Math.abs(cents) > 100_000_000_000 || (a.kind === 'CASH' && cents < 0)) return no(400, 'invalid');
+      if (a.opening_carried) return no(409, 'opening_carried');
       if (this.entries.some((e) => e.account_id === a.id && e.year === y)) return no(409, 'opening_locked');
       a.opening_cents = cents;
       return ok({ account_id: a.id, year: y, amount_cents: cents, source: 'MANUAL', set_at: '2026-11-25T10:00:00Z' });

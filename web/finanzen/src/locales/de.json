@@ -68,7 +68,7 @@
       "account_inactive": "Das Konto ist stillgelegt. Auf ihm wird nicht mehr gebucht.",
       "year_not_found": "Dieses Geschäftsjahr gibt es nicht.",
       "year_not_open": "Für dieses Jahr ist noch kein Geschäftsjahr eröffnet. Bitte einen Tag in einem eröffneten Jahr wählen oder das Jahr eröffnen lassen.",
-      "year_closed": "Das Geschäftsjahr ist abgeschlossen. Darin wird nichts mehr gebucht oder storniert.",
+      "year_closed": "Das Geschäftsjahr ist abgeschlossen. Darin wird nichts mehr gebucht, storniert oder gezählt, keine Entwürfe mit einem Tag im Jahr gespeichert und kein Anfangsbestand geändert. Korrekturen buchst du im offenen Jahr.",
       "unknown_category": "Diese Kategorie kennt die Kasse nicht. Bitte lade die Seite neu.",
       "category_inactive": "Die Kategorie ist stillgelegt. Bitte eine andere wählen.",
       "category_direction": "Die Kategorie passt nicht zur Art der Buchung (Einnahme oder Ausgabe).",
@@ -101,7 +101,25 @@
       "count_changed": "Inzwischen wurde auf der Kasse gebucht. Laut Kassenbuch sind es jetzt {{amount}}. Deine Stückelung bleibt – prüf die Differenz und speichere noch einmal. Liegt in der Kasse noch dasselbe Geld, passt das so.",
       "day_counted": "Die Kasse ist ab einem späteren Tag schon gezählt. Vor diesem Tag wird auf ihr nichts mehr gebucht oder storniert – bitte einen Tag ab der letzten Zählung wählen.",
       "too_many_roles": "Höchstens 8 Rollen je Konto. Bitte wähle welche ab.",
-      "unknown_role_subCash": "Eine der Rollen gibt es im Verein nicht mehr. Bitte wähle sie ab und speichere erneut."
+      "unknown_role_subCash": "Eine der Rollen gibt es im Verein nicht mehr. Bitte wähle sie ab und speichere erneut.",
+      "invalid_reopen": "Der Grund fehlt oder ist länger als 140 Zeichen. Bitte kürze ihn.",
+      "checklist_failed": "Abschließen geht noch nicht. Nicht erfüllt: {{keys}}.",
+      "checklist_changed": "Seit dem Öffnen der Seite hat sich etwas geändert, etwa eine neue Buchung oder Zählung. Die Prüfliste ist neu geladen – bitte prüfe sie und schließe dann noch einmal ab.",
+      "bank_mismatch": "Der Kontoauszug passt nicht zum Buch bei: {{accounts}}. Kläre zuerst die Buchungen und trag dann den Stand vom 31.12. ein.",
+      "opening_carried": "Dieser Anfangsbestand ist aus dem Abschluss des Vorjahres übernommen und bleibt. Stimmt er nicht, gleiche den Unterschied mit einer Korrekturbuchung aus.",
+      "year_open": "Das Jahr ist offen. Wiederöffnen geht nur bei einem abgeschlossenen Jahr.",
+      "audited": "Das Jahr ist schon geprüft (die Kassenprüfung ist eingetragen). Danach lässt es sich nicht mehr wiederöffnen; Fehler korrigierst du im offenen Jahr.",
+      "next_year_closed": "Das Folgejahr ist schon abgeschlossen. Wiederöffnen geht nur beim jüngsten abgeschlossenen Jahr – öffne zuerst das Folgejahr wieder. Der Link dazu steht darunter.",
+      "reopening_pending": "Für dieses Jahr gibt es schon einen offenen Antrag. Je Jahr geht nur einer.",
+      "closing_changed": "Das Jahr wurde inzwischen neu abgeschlossen. Die Seite ist neu geladen – stelle den Antrag bei Bedarf mit „Wiederöffnen beantragen“ noch einmal.",
+      "reopening_closed": "Über diesen Antrag ist schon entschieden. Die Seite ist neu geladen.",
+      "expired": "Der Antrag ist abgelaufen (nach 7 Tagen ohne Entscheidung). Einen neuen stellst du mit „Wiederöffnen beantragen“.",
+      "same_person": "Den eigenen Antrag kannst du nicht bestätigen. Das muss eine zweite Person tun.",
+      "draft_open": "Für dieses Jahr gibt es schon einen offenen Prüfentwurf. Bitte lade die Seite neu.",
+      "draft_closed": "Der Prüfentwurf ist schon abgeschlossen oder verworfen. Bitte lade die Seite neu.",
+      "facts_changed": "Seit dem Öffnen hat sich an den geprüften Daten etwas geändert. Bitte lade die Seite neu und prüfe noch einmal.",
+      "already_signed": "Du hast diesen Prüfentwurf schon unterschrieben.",
+      "auditor_is_bookkeeper": "Wer im Jahr gebucht oder abgeschlossen hat, kann es nicht selbst prüfen."
     }
   },
   "banner": {
@@ -309,12 +327,15 @@
       "nextLater": "Das Jahr {{year}} lässt sich ab dem 1.1.{{from}} eröffnen.",
       "state": "{{state}} · eröffnet am {{at}}",
       "stateName": {
-        "OPEN": "offen"
+        "OPEN": "offen",
+        "CLOSED": "abgeschlossen"
       },
       "confirmTitle": "Geschäftsjahr {{year}} eröffnen?",
       "confirmText": "Das Geschäftsjahr {{year}} wird eröffnet und lässt sich nie wieder löschen. Als nächstes kannst du danach das Jahr {{next}} eröffnen.",
       "confirm": "Jahr {{year}} eröffnen",
-      "opened": "Geschäftsjahr {{year}} eröffnet."
+      "opened": "Geschäftsjahr {{year}} eröffnet.",
+      "closing": "Jahresabschluss",
+      "closingLabel": "Jahresabschluss {{year}}"
     },
     "form": {
       "title": "Einstellungen",
@@ -416,7 +437,9 @@
     "subCashNoRoles": "keine",
     "subCashUnknown": "Teilkasse: nicht geladen",
     "subCashUnknownCell": "nicht geladen",
-    "subCashFailed": "Die Teilkassen ließen sich nicht laden. Konten und Anfangsbestände kannst du trotzdem bearbeiten."
+    "subCashFailed": "Die Teilkassen ließen sich nicht laden. Konten und Anfangsbestände kannst du trotzdem bearbeiten.",
+    "openingCarried": "übernommen aus dem Abschluss {{prev}}, bleibt",
+    "openingCarriedLabel": "Der Anfangsbestand {{year}} von {{code}} ist aus dem Abschluss {{prev}} übernommen und bleibt."
   },
   "categories": {
     "title": "Kategorien und Kostenstellen",
@@ -699,7 +722,9 @@
     "reportHint": "Für die Mitgliederversammlung. „Entwurf“, weil der Prüfvermerk der Kassenprüfung noch fehlt.",
     "reportBroken": "Die Buchungskette ist unterbrochen: Den Bericht erst nach der Prüfung der Kasse weitergeben.",
     "printHint": "Die Übersicht mit den Ampeln, für Kassenwart und Vorstand, nicht für die Versammlung.",
-    "csvHint": "Die Zahlen der Übersicht als Tabelle, etwa für Excel oder LibreOffice Calc."
+    "csvHint": "Die Zahlen der Übersicht als Tabelle, etwa für Excel oder LibreOffice Calc.",
+    "closing": "Jahresabschluss",
+    "closingLabel": "Jahresabschluss {{year}}"
   },
   "count": {
     "title": "Kasse zählen",
@@ -807,5 +832,192 @@
     "noneTitle": "Dir ist noch keine Kasse zugeordnet",
     "noneText": "Wende dich an den Kassenwart: Er ordnet deine Kasse einer Rolle zu, die du hast. Eine neue Zuordnung braucht bis zu einer Minute, bis sie hier ankommt.",
     "recheck": "Erneut prüfen"
+  },
+  "closing": {
+    "title": "Jahresabschluss",
+    "titleYear": "Jahresabschluss {{year}}",
+    "year": "Geschäftsjahr",
+    "stateOpen": "Das Geschäftsjahr {{year}} ist offen.",
+    "stateClosed": "Das Geschäftsjahr {{year}} ist abgeschlossen.",
+    "reopenedNote": "Das Jahr wurde wiedergeöffnet. Der frühere Abschlussnachweis bleibt erhalten; nach der Korrektur schließt du es erneut ab.",
+    "checks": {
+      "title": "Prüfliste",
+      "text": "Abgeschlossen wird nur, wenn jeder Punkt erfüllt ist.",
+      "help": "Prüfliste in der Hilfe",
+      "ok": "erfüllt",
+      "failed": "nicht erfüllt",
+      "accounts": "Betroffene Konten",
+      "whatToDo": "Was tun? (Hilfe)",
+      "support": "Du kannst weiter buchen und zählen; abschließen geht erst, wenn das geklärt ist. Wende dich an die Person, die VereinOS in eurem Verein betreut (Administration), und gib ihr diese Angaben weiter – Namen oder Inhalte von Buchungen braucht sie nicht:",
+      "report": "Jahresabschluss {{year}}, Prüfpunkt „{{check}}“ nicht erfüllt, gesehen am {{at}}."
+    },
+    "check": {
+      "year_ended": {
+        "title": "Das Jahr ist vorbei",
+        "fail": "Abschließen geht erst ab dem {{day}}."
+      },
+      "previous_closed": {
+        "title": "Das Vorjahr ist abgeschlossen",
+        "fail": "Das Jahr {{prev}} ist noch offen. Schließe zuerst das Vorjahr ab.",
+        "action": "Jahresabschluss {{prev}} öffnen"
+      },
+      "restore_confirmed": {
+        "title": "Keine Wiederherstellung wartet",
+        "fail": "Nach einer Wiederherstellung sind die nächsten Belegnummern noch nicht bestätigt.",
+        "action": "Zum Kassenbuch: Belegnummern bestätigen"
+      },
+      "chain_complete": {
+        "title": "Die Buchungskette ist vollständig",
+        "fail": "Die Buchungskette ist unterbrochen oder hat Lücken in den Belegnummern. Das kann etwa nach einem Fehler beim Wiederherstellen oder einem Schaden am Speicher passieren und lässt sich in der Kasse nicht selbst beheben."
+      },
+      "counts_intact": {
+        "title": "Die Zählungen sind unverändert",
+        "fail": "Mindestens eine Zählung passt nicht mehr zu ihrem Prüfwert, einer Kontrollnummer, die beim Zählen gebildet wird. Das kann etwa nach einem Fehler beim Wiederherstellen oder einem Schaden am Speicher passieren und lässt sich in der Kasse nicht selbst beheben."
+      },
+      "cash_counted": {
+        "title": "Jede Barkasse ist am 31.12. gezählt",
+        "fail": "Diese Barkassen sind am 31.12.{{year}} nicht gezählt, oder die letzte Zählung des Tages ergibt nicht den Bestand laut Buch. Wähle beim Zählen den 31.12.{{year}}.",
+        "action": "{{account}} zählen"
+      },
+      "no_drafts": {
+        "title": "Keine offenen Entwürfe aus dem Jahr",
+        "fail": "Auf diesen Konten liegen noch Entwürfe aus {{year}}. Buche oder verwirf sie.",
+        "action": "Entwürfe von {{account}} ansehen",
+        "actionAll": "Zum Kassenbuch mit den Entwürfen"
+      },
+      "carry_possible": {
+        "title": "Die Anfangsbestände {{next}} lassen sich übernehmen",
+        "fail": "Bei diesen Konten weicht der Anfangsbestand {{next}} vom Endbestand ab, und das Konto ist {{next}} schon gezählt oder die Barkasse würde dadurch ins Minus fallen.",
+        "hint": "Abschließen geht deshalb noch nicht. Bis dahin bleibt das Jahr {{year}} offen, und du kannst weiter buchen. Den Übertrag zu korrigieren wird erst mit einer späteren Version der Kasse möglich. Damit es nicht wieder passiert: Setze den Anfangsbestand eines neuen Jahres erst nach der Zählung am 31.12."
+      }
+    },
+    "lock": {
+      "entries": "buchen",
+      "reversals": "stornieren",
+      "counts": "Kassen zählen",
+      "drafts": "Entwürfe mit einem Tag im Jahr speichern",
+      "openings": "Anfangsbestände ändern"
+    },
+    "preview": {
+      "title": "Was der Abschluss tut",
+      "locks": "Danach geht im Jahr {{year}} nicht mehr: {{locks}}.",
+      "nextCreated": "Das Geschäftsjahr {{next}} wird dabei eröffnet.",
+      "nextExists": "Das Geschäftsjahr {{next}} ist schon eröffnet.",
+      "carry": "Die Endbestände werden die Anfangsbestände am 1.1.{{next}}:",
+      "carryNone": "Kein Konto gehört zum Abschluss.",
+      "current": "Bisher",
+      "unset": "nicht gesetzt",
+      "source": {
+        "MANUAL": "von Hand",
+        "CARRIED": "übernommen"
+      },
+      "carried": "Neu",
+      "conflict": "Konflikt",
+      "conflictYes": "ja – sperrt den Abschluss",
+      "conflictNo": "nein",
+      "sourceNote": "({{source}})"
+    },
+    "bank": {
+      "title": "Bankbestände",
+      "text": "Trag je Girokonto den Stand laut Kontoauszug am 31.12.{{year}} ein. Die Kasse vergleicht ihn mit dem Buch; weicht er ab, kläre zuerst die Buchung.",
+      "help": "Bankbestände in der Hilfe",
+      "none": "Kein Girokonto braucht eine Bestätigung.",
+      "statement": "Kontoauszug am 31.12.{{year}}",
+      "statementOf": " von {{account}}",
+      "book": "Laut Buch: {{amount}}",
+      "mismatch": "Weicht vom Buch ab: Unterschied {{diff}}.",
+      "match": "Stimmt mit dem Buch überein."
+    },
+    "close": {
+      "button": "Jahr {{year}} abschließen",
+      "whyChecks": "Gesperrt: Noch ist nicht jeder Punkt der Prüfliste erfüllt.",
+      "whyBank": "Gesperrt: Es fehlt noch ein Betrag vom Kontoauszug.",
+      "whyBankInvalid": "Gesperrt: Ein Betrag vom Kontoauszug ist ungültig.",
+      "whyOffline": "Gesperrt: Ohne Netz lässt sich nicht abschließen.",
+      "confirmTitle": "Jahr {{year}} abschließen?",
+      "confirmText": "Danach kannst du im Jahr {{year}} nichts mehr buchen oder ändern. Bitte lies, was das genau heißt:",
+      "locks": "Im Jahr {{year}} geht nicht mehr: {{locks}}.",
+      "carry": "Die Endbestände aller Konten werden die Anfangsbestände am 1.1.{{next}} und lassen sich von Hand nicht mehr ändern.",
+      "correct": "Fällt später ein Fehler im Jahr {{year}} auf, korrigierst du ihn mit einer neuen Buchung im offenen Jahr.",
+      "reopen": "Wiederöffnen geht nur, wenn eine zweite Person zustimmt, und nicht mehr nach der Kassenprüfung.",
+      "confirm": "Jahr {{year}} abschließen",
+      "done": "Das Jahr {{year}} ist abgeschlossen. Die Endbestände sind als Anfangsbestände {{next}} übernommen.",
+      "bankOff": "Ein Betrag vom Kontoauszug weicht vom Buch ab. Die Kasse lehnt den Abschluss dann ab – kläre zuerst die Buchung."
+    },
+    "proof": {
+      "title": "Abschlussnachweis {{year}}",
+      "help": "Abschlussnachweis in der Hilfe",
+      "one": "Abschluss vom {{at}}",
+      "nth": "Abschluss {{n}} vom {{at}}",
+      "valid": "Dieser Abschluss gilt.",
+      "replaced": "Abgelöst durch einen späteren Abschluss.",
+      "closedAt": "Abgeschlossen am",
+      "chainHead": "Kettenkopf",
+      "entries": "Buchungen",
+      "counts": "Zählungen",
+      "countsHash": "Prüfwert der Zählungen",
+      "balances": "Endbestände am 31.12.{{year}}",
+      "closing": "Endbestand",
+      "statement": "Bestätigter Kontoauszug",
+      "print": "Drucken",
+      "report": "Zum Kassenbericht (Übersicht)",
+      "explain": "Kettenkopf und Prüfwert sind Kontrollnummern über alle Buchungen und Zählungen des Jahres. Wird nachträglich etwas verändert, passen sie nicht mehr."
+    },
+    "reopen": {
+      "title": "Wiederöffnen",
+      "help": "Wiederöffnen in der Hilfe",
+      "text": "Fällt vor der Kassenprüfung ein Fehler im abgeschlossenen Jahr auf, lässt es sich wiederöffnen. Das braucht einen Antrag mit Grund und die Zustimmung einer zweiten Person.",
+      "request": "Wiederöffnen beantragen",
+      "askTitle": "Wiederöffnen von {{year}} beantragen",
+      "askText": "Eine zweite Person mit dem Recht „Abschließen“ oder „Bestätigen“ muss zustimmen, sonst verfällt der Antrag nach 7 Tagen.",
+      "reason": "Grund",
+      "reasonHint": "Keine Namen nennen: Der Grund wird 10 Jahre aufbewahrt, wenn das Jahr wiedergeöffnet wird, sonst 1 Jahr.",
+      "reasonMissing": "Bitte nenne einen Grund.",
+      "reasonLong": "Höchstens {{max}} Zeichen.",
+      "counter": "{{n}} von {{max}} Zeichen",
+      "submit": "Antrag stellen",
+      "requested": "Antrag gestellt. Eine zweite Person muss ihn innerhalb von 7 Tagen bestätigen.",
+      "pendingTitle": "Offener Antrag",
+      "mine": "Das ist dein Antrag. Bestätigen muss eine andere Person.",
+      "othersDecide": "Über den Antrag entscheidet eine Person mit dem Recht „Abschließen“ oder „Bestätigen“.",
+      "state": "Zustand",
+      "requestedAt": "Beantragt am",
+      "expiresAt": "Läuft ab am",
+      "decidedAt": "Entschieden am",
+      "stateName": {
+        "PENDING": "offen",
+        "CONFIRMED": "bestätigt – Jahr wiedergeöffnet",
+        "DECLINED": "abgelehnt",
+        "WITHDRAWN": "zurückgezogen",
+        "EXPIRED": "verfallen"
+      },
+      "history": "Frühere Anträge",
+      "withdraw": "Zurückziehen",
+      "withdrawTitle": "Antrag zurückziehen?",
+      "withdrawText": "Der Antrag endet, das Jahr {{year}} bleibt abgeschlossen.",
+      "withdrawButton": "Zurückziehen",
+      "withdrawDone": "Antrag zurückgezogen. Das Jahr {{year}} bleibt abgeschlossen.",
+      "confirm": "Bestätigen",
+      "confirmTitle": "Wiederöffnen von {{year}} bestätigen?",
+      "confirmText": "Mit deiner Bestätigung ist das Jahr {{year}} wieder offen. Bitte lies, was das heißt:",
+      "confirmButton": "Wiederöffnen",
+      "confirmDone": "Das Jahr {{year}} ist wieder offen.",
+      "confirmOpen": "Im Jahr {{year}} lässt sich wieder buchen, stornieren und zählen, auch Entwürfe gehen wieder.",
+      "confirmProof": "Der bisherige Abschlussnachweis bleibt erhalten. Nach der Korrektur muss das Jahr erneut abgeschlossen werden.",
+      "confirmCarry": "Die übernommenen Anfangsbestände {{next}} bleiben bis zum neuen Abschluss stehen.",
+      "confirmAudit": "Ein offener Entwurf der Kassenprüfung für {{year}} wird verworfen.",
+      "decline": "Ablehnen",
+      "declineTitle": "Antrag ablehnen?",
+      "declineText": "Das Jahr {{year}} bleibt abgeschlossen. Ein neuer Antrag ist danach möglich.",
+      "declineButton": "Ablehnen",
+      "declineDone": "Antrag abgelehnt. Das Jahr {{year}} bleibt abgeschlossen.",
+      "blocked": {
+        "year_open": "Das Jahr ist offen.",
+        "audited": "Das Jahr ist geprüft (die Kassenprüfung ist eingetragen). Danach lässt es sich nicht mehr wiederöffnen; Fehler korrigierst du im offenen Jahr.",
+        "next_year_closed": "Das Folgejahr {{next}} ist schon abgeschlossen. Wiederöffnen geht nur beim jüngsten abgeschlossenen Jahr – öffne zuerst {{next}} wieder.",
+        "pending": "Für dieses Jahr gibt es schon einen offenen Antrag (siehe unten). Je Jahr geht nur einer."
+      },
+      "toNext": "Jahresabschluss {{next}} öffnen"
+    }
   }
 }

@@ -306,3 +306,52 @@ func TestClosingExportErase(t *testing.T) {
 		t.Fatalf("%v", n)
 	}
 }
+
+// TestOpeningCarriedField: GET /api/accounts?year= tells a carried
+// opening balance apart from one locked by entries and from a free one;
+// a sub cash box sees the field only for its own accounts (F4c-i AK 9).
+func TestOpeningCarriedField(t *testing.T) {
+	b := newClosingBooks(t)
+	c := b.checklist()
+	mustStatus(t, b.do(b.kasse, "POST", "/api/years/2025/close", b.closeBody(c.ChecklistSHA256, 30_000)), http.StatusOK)
+	manual := b.createAccount(b.kasse, map[string]any{"code": "K2", "name": "Handkasse", "kind": "CASH", "cash_mode": "LEDGER"})
+	mustStatus(t, b.do(b.kasse, "PUT", "/api/accounts/"+manual.ID+"/opening/2026", map[string]any{"amount_cents": 2_000}), http.StatusOK)
+	booked := b.createAccount(b.kasse, map[string]any{"code": "B2", "name": "Sparkonto", "kind": "BANK"})
+	mustStatus(t, b.do(b.kasse, "PUT", "/api/accounts/"+booked.ID+"/opening/2026", map[string]any{"amount_cents": 1_000}), http.StatusOK)
+	b.book(b.income(booked.ID, "2026-01-02", 500))
+
+	type flags struct{ locked, carried bool }
+	read := func(cookie *http.Cookie) map[string]flags {
+		w := b.do(cookie, "GET", "/api/accounts?year=2026", nil)
+		mustStatus(t, w, http.StatusOK)
+		out := map[string]flags{}
+		for _, a := range decodeBody[accountsBody](t, w).Accounts {
+			out[a.Code] = flags{a.OpeningLocked, a.OpeningCarried}
+		}
+		return out
+	}
+	got := read(b.kasse)
+	for _, tc := range []struct {
+		name, code string
+		want       flags
+	}{
+		{"manual", "K2", flags{false, false}},
+		{"booked", "B2", flags{true, false}},
+		{"carried cash", "K1", flags{true, true}},
+		{"carried bank", "B1", flags{true, true}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got[tc.code] != tc.want {
+				t.Errorf("%s: %+v, want %+v", tc.code, got[tc.code], tc.want)
+			}
+		})
+	}
+
+	b.core.SetRoles("festkasse", "kassenwart", "vorstand")
+	b.core.SetMembers("festkasse", "sub-teil")
+	mustStatus(t, b.do(b.kasse, "PUT", "/api/accounts/"+b.cash.ID+"/sub-cash", map[string]any{"role_ids": []string{"festkasse"}}), http.StatusOK)
+	teil := read(b.signIn("sub-teil", RightSubCash))
+	if len(teil) != 1 || teil["K1"] != (flags{true, true}) {
+		t.Fatalf("sub cash %+v", teil)
+	}
+}

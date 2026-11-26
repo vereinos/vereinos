@@ -1,5 +1,5 @@
 import { useMe } from '@/api/hooks';
-import { RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
+import { RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
 
 // Only the server decides; the UI just hides what it would refuse.
 
@@ -16,8 +16,10 @@ export interface Permissions {
   access: boolean;
   /** May book, reverse, count and keep drafts (finanzen.buchen, or a sub cash box on its accounts). */
   book: boolean;
-  /** May confirm the next numbers after a restore (finanzen.abschliessen). */
+  /** May confirm the next numbers after a restore, close a year and ask to reopen it (finanzen.abschliessen). */
   close: boolean;
+  /** May confirm or decline another account's request to reopen a year (finanzen.bestaetigen). */
+  confirm: boolean;
   /** May set up the treasury: settings, years, accounts, categories, cost centres (finanzen.einrichten). */
   setup: boolean;
 }
@@ -32,6 +34,7 @@ export function permissionsOf(rights: readonly string[]): Permissions {
     access: read || subCash,
     book: (read && rights.includes(RIGHT_BOOK)) || subCash,
     close: read && rights.includes(RIGHT_CLOSE),
+    confirm: read && rights.includes(RIGHT_CONFIRM),
     setup: read && rights.includes(RIGHT_SETUP),
   };
 }

@@ -13,7 +13,8 @@ export type AccountAction = { kind: 'edit'; account: Account } | { kind: 'openin
  * The accounts with their opening balance in year (none without a year),
  * as cards and from 840 px as a table; "Ändern" and "Anfangsbestand"
  * call onOpen. An account booked in the year (opening_locked) gets a note
- * instead of "Anfangsbestand": the server would keep the old balance.
+ * instead of "Anfangsbestand": the server would keep the old balance;
+ * one carried by the closing of the year before (opening_carried) says so.
  * Shared by the page /accounts and the setup wizard. With subCash (only
  * the page) each account names the roles of its sub cash box and offers
  * "Rollen zuordnen"; with subCashUnknown (GET /api/sub-cash failed) it
@@ -61,7 +62,12 @@ export function AccountList({
         {t('action.edit')}
       </Button>
       {year !== null &&
-        (a.opening_locked ? (
+        (a.opening_carried ? (
+          <span className="text-body-medium text-on-surface-variant">
+            <span aria-hidden="true">{t('accounts.openingCarried', { prev: year - 1 })}</span>
+            <span className="sr-only">{t('accounts.openingCarriedLabel', { code: a.code, year, prev: year - 1 })}</span>
+          </span>
+        ) : a.opening_locked ? (
           <span className="text-body-medium text-on-surface-variant">
             <span aria-hidden="true">{t('accounts.openingLocked')}</span>
             <span className="sr-only">{t('accounts.openingLockedLabel', { code: a.code, year })}</span>

@@ -3,6 +3,7 @@
 export const RIGHT_READ = 'finanzen.lesen';
 export const RIGHT_BOOK = 'finanzen.buchen';
 export const RIGHT_CLOSE = 'finanzen.abschliessen';
+export const RIGHT_CONFIRM = 'finanzen.bestaetigen';
 export const RIGHT_SETUP = 'finanzen.einrichten';
 export const RIGHT_SUB_CASH = 'finanzen.teilkasse';
 
@@ -77,8 +78,10 @@ export interface Account {
   created_at: string;
   /** Opening balance on 1 January of the year asked for, null without. */
   opening_cents: number | null;
-  /** The account has entries in the year asked for: its opening balance stays (always false without a year). */
+  /** The account has entries in the year asked for, or its opening balance was carried: it stays (always false without a year). */
   opening_locked: boolean;
+  /** The opening balance was carried by the closing of the year before (CARRIED); it stays as well. */
+  opening_carried: boolean;
 }
 
 export interface AccountList {
@@ -391,4 +394,109 @@ export interface CountInput {
   book_cents: number;
   lines?: LineInput[];
   reason?: string;
+}
+
+/** The keys of the checklist of a closing, in the order of the server (store/closing.go). */
+export const CHECK_KEYS = [
+  'year_ended',
+  'previous_closed',
+  'restore_confirmed',
+  'chain_complete',
+  'counts_intact',
+  'cash_counted',
+  'no_drafts',
+  'carry_possible',
+] as const;
+export type CheckKey = (typeof CHECK_KEYS)[number];
+
+/** What a closing locks in its year (ClosingLocks). */
+export const CLOSING_LOCKS = ['entries', 'reversals', 'counts', 'drafts', 'openings'] as const;
+
+/** The states of a request to reopen a year. */
+export const REOPEN_STATES = ['PENDING', 'CONFIRMED', 'DECLINED', 'WITHDRAWN', 'EXPIRED'] as const;
+export type ReopenState = (typeof REOPEN_STATES)[number];
+
+/** Why no request to reopen can be made now (reopen_blocked). */
+export const REOPEN_BLOCKS = ['year_open', 'audited', 'next_year_closed', 'pending'] as const;
+
+/** A point of the checklist with the accounts and other IDs (counts, drafts) it concerns. */
+export interface CheckItem {
+  key: string;
+  ok: boolean;
+  accounts: string[] | null;
+  ids: string[] | null;
+}
+
+/** A bank account whose closing balance is confirmed with the statement of 31 December. */
+export interface BankBalance {
+  account_id: string;
+  closing_cents: number;
+}
+
+/** What the closing does to the opening balance of the next year of an account. */
+export interface ClosingCarry {
+  account_id: string;
+  current_cents: number | null;
+  current_source: string | null;
+  carried_cents: number;
+  conflict: boolean;
+}
+
+/** The closing balance of an account in a closing, with the confirmed statement of a bank account. */
+export interface ClosingBalance {
+  account_id: string;
+  closing_cents: number;
+  statement_cents?: number;
+}
+
+/** A closing of a fiscal year; the person is never shown. */
+export interface YearClosing {
+  id: string;
+  year: number;
+  closed_at: string;
+  chain_head: string;
+  entry_count: number;
+  counts_sha256: string;
+  count_count: number;
+  balances: ClosingBalance[] | null;
+  checklist_sha256: string;
+}
+
+/** A request to reopen a closed year; mine marks the session's own, the person is never shown. */
+export interface Reopening {
+  id: string;
+  year: number;
+  closing_id: string;
+  state: ReopenState;
+  reason: string;
+  requested_at: string;
+  expires_at: string;
+  decided_at: string | null;
+  mine: boolean;
+}
+
+/** GET /api/years/{year}/closing. */
+export interface YearChecklist {
+  year: number;
+  state: string;
+  checks: CheckItem[];
+  bank: BankBalance[] | null;
+  locks: string[] | null;
+  carry: ClosingCarry[] | null;
+  next_year_created: boolean;
+  chain_head: string;
+  entry_count: number;
+  count_count: number;
+  counts_sha256: string;
+  checklist_sha256: string;
+  closings: YearClosing[] | null;
+  reopenings: Reopening[] | null;
+  reopen_blocked: string | null;
+}
+
+/** The body of POST /api/years/{year}/close. */
+export interface CloseInput {
+  confirm: true;
+  checklist_sha256: string;
+  bank: { account_id: string; statement_cents: number }[];
 }

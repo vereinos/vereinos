@@ -20,7 +20,7 @@ Ein Konto ist ein **Girokonto** oder eine **Barkasse**. Das **Kürzel** (z. B. `
 
 ## Anfangsbestand {#anfangsbestand}
 
-Der Anfangsbestand ist der Stand am 1. Januar, also der Bestand laut Kontoauszug bzw. Zählung vom 31. Dezember. Ein Girokonto darf im Minus stehen (`-12,50`), eine Barkasse nicht. Ist im Jahr auf dem Konto schon gebucht, ist der Anfangsbestand gesperrt. Stimmt er dann nicht, gleichst du den Unterschied mit einer Korrekturbuchung aus. Am Handy zeigt das Feld beim Girokonto die volle Tastatur, damit das Minus erreichbar ist.
+Der Anfangsbestand ist der Stand am 1. Januar, also der Bestand laut Kontoauszug bzw. Zählung vom 31. Dezember. Ein Girokonto darf im Minus stehen (`-12,50`), eine Barkasse nicht. Ist im Jahr auf dem Konto schon gebucht, ist der Anfangsbestand gesperrt. Stimmt er dann nicht, gleichst du den Unterschied mit einer Korrekturbuchung aus. Am Handy zeigt das Feld beim Girokonto die volle Tastatur, damit das Minus erreichbar ist. Nach dem [Jahresabschluss](/hilfe/finanzen-abschluss#uebernommen) des Vorjahres ist der Anfangsbestand von dort übernommen und bleibt; die Kontenseite sagt dann „übernommen aus dem Abschluss“. Setze den Anfangsbestand eines neuen Jahres deshalb erst nach der Zählung am 31. Dezember, oder lass ihn beim Abschluss übernehmen: Ist das neue Jahr schon gezählt und weicht der Anfangsbestand vom Endbestand ab, lässt sich das Vorjahr nicht abschließen.
 
 ## Kategorien {#kategorien}
 

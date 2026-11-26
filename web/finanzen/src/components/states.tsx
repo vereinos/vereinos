@@ -5,7 +5,7 @@ import { Alert, AlertDescription, AlertTitle } from '@vereinos/ui/components/ale
 import { Button } from '@vereinos/ui/components/button';
 import { Skeleton } from '@vereinos/ui/components/skeleton';
 import { ApiError } from '@/lib/api';
-import { errorKey, errorValues } from '@/lib/errors';
+import { errorKey, type ErrorNames, errorValues } from '@/lib/errors';
 import { formatDay } from '@/lib/format';
 import { formatCents } from '@/lib/money';
 import { useTitle } from '@/lib/title';
@@ -88,8 +88,12 @@ export function ErrorView({ error, retry }: { error: unknown; retry?: () => void
   );
 }
 
-/** Why a change failed, in the words of the UI (never the server's text), with the day of cash_negative. */
-export function ChangeError({ error, context }: { error: unknown; context?: string }) {
+/**
+ * Why a change failed, in the words of the UI (never the server's text),
+ * with the day of cash_negative; names words the points and accounts a
+ * refused closing names.
+ */
+export function ChangeError({ error, context, names }: { error: unknown; context?: string; names?: ErrorNames }) {
   const { t, i18n } = useTranslation();
   if (!error) return null;
   return (
@@ -101,6 +105,8 @@ export function ChangeError({ error, context }: { error: unknown; context?: stri
             error,
             (d) => formatDay(d, i18n.language),
             (c) => formatCents(c, i18n.language),
+            names,
+            i18n.language,
           ),
         )}
       </AlertDescription>

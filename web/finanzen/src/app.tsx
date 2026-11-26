@@ -11,6 +11,7 @@ import { useTitle } from '@/lib/title';
 import { AccountsPage } from '@/pages/accounts';
 import { BookPage } from '@/pages/book';
 import { CategoriesPage } from '@/pages/categories';
+import { ClosingPage } from '@/pages/closing';
 import { CountPage } from '@/pages/count';
 import { LedgerPage } from '@/pages/ledger';
 import { OverviewPage } from '@/pages/overview';
@@ -59,6 +60,14 @@ export function App() {
           element={
             <NotForSubCash>
               <OverviewPage />
+            </NotForSubCash>
+          }
+        />
+        <Route
+          path="/closing"
+          element={
+            <NotForSubCash>
+              <ClosingPage />
             </NotForSubCash>
           }
         />
