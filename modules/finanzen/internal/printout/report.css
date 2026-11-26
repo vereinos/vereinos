@@ -35,3 +35,6 @@ tr.sum td, tr.sum th { font-weight: 600; border-top: 1px solid CanvasText; }
 .light-red::before { background: #c62828; }
 .light-grey::before { background: GrayText; }
 .light-off::before { background: transparent; }
+.sign { display: flex; gap: 2rem; margin-top: 3rem; }
+.sign p { flex: 1; border-top: 1px solid CanvasText; padding-top: 0.2rem; }
+.fixed { font-weight: 600; }
