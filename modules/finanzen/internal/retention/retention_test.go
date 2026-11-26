@@ -140,3 +140,13 @@ func TestAuditPurgeBefore(t *testing.T) {
 		}
 	}
 }
+
+// TestYearStart: January 1st begins at 23:00 UTC of December 31st.
+func TestYearStart(t *testing.T) {
+	if got := YearStart(2026).UTC(); !got.Equal(time.Date(2025, 12, 31, 23, 0, 0, 0, time.UTC)) {
+		t.Fatal(got)
+	}
+	if got := Local(time.Date(2026, 6, 1, 10, 0, 0, 0, time.UTC)).Hour(); got != 12 {
+		t.Fatal(got)
+	}
+}

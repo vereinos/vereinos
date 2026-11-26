@@ -63,6 +63,12 @@ func Today(now time.Time) time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
+// Local is t in Europe/Berlin.
+func Local(t time.Time) time.Time { return t.In(berlin) }
+
+// YearStart is midnight of January 1st of year in Europe/Berlin.
+func YearStart(year int) time.Time { return time.Date(year, time.January, 1, 0, 0, 0, 0, berlin) }
+
 // Expired reports whether data kept until retainUntil may go on today:
 // retainUntil is the last day it is kept.
 func Expired(retainUntil, today time.Time) bool { return retainUntil.Before(today) }

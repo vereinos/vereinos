@@ -23,8 +23,8 @@ import (
 )
 
 // The rights of the module (provides.rights in module.json). bestaetigen
-// and pruefen have no routes yet; they come with approvals (F4d) and the
-// audit (F4b). abschliessen confirms a restore and closes a fiscal year
+// has no routes yet; they come with approvals (F4d). pruefen opens the
+// audit page and the drafts of the audit note (F4b). abschliessen confirms a restore and closes a fiscal year
 // (F4a). teilkasse works without lesen: it opens the routes the table of
 // routes marks as partial, on the accounts of the session's roles only.
 const (
@@ -98,6 +98,14 @@ type Store interface {
 	YearChecklist(ctx context.Context, year int) (store.YearChecklist, error)
 	CloseYear(ctx context.Context, year int, in store.CloseInput, sub string) (store.YearClosing, error)
 	ClosingsBy(ctx context.Context, sub string) (bool, error)
+	AuditPage(ctx context.Context, year int) (store.AuditPage, error)
+	AuditorConflict(ctx context.Context, year int, sub string) (bool, error)
+	CreateAuditDraft(ctx context.Context, year int, in store.AuditDraftInput, sub string) (store.AuditDraft, error)
+	SignAuditDraft(ctx context.Context, id, displayName string, held []string, sub string) (store.AuditDraft, *store.AuditNote, error)
+	DiscardAuditDraft(ctx context.Context, id, sub string) (store.AuditDraft, error)
+	AuditDraftReport(ctx context.Context, id string) (store.AuditReport, error)
+	YearAuditReport(ctx context.Context, year int) (store.AuditReport, error)
+	AuditsBy(ctx context.Context, sub string) (bool, error)
 }
 
 // Directory checks role and department IDs against the core, lists the
@@ -219,7 +227,8 @@ type route struct {
 
 // routes are every route of /api: reading needs finanzen.lesen, booking,
 // drafts and counting cash (preview included) finanzen.buchen, confirming a restore
-// and closing a year finanzen.abschliessen, every other change, the departments of the
+// and closing a year finanzen.abschliessen, the audit page and the drafts
+// of the audit note finanzen.pruefen (its report finanzen.lesen), every other change, the departments of the
 // core, the sub cash boxes and the setup wizard (reading its state too)
 // finanzen.einrichten. partial is the table of F3b; every route not
 // marked stays closed to finanzen.teilkasse alone.
@@ -260,6 +269,12 @@ func (s *server) routes() []route {
 		{pattern: "GET /api/years/{year}/report", right: RightRead, handler: s.getReport},
 		{pattern: "GET /api/years/{year}/closing", right: RightRead, handler: s.getClosing},
 		{pattern: "POST /api/years/{year}/close", right: RightClose, handler: s.closeYear},
+		{pattern: "GET /api/years/{year}/audit", right: RightAudit, handler: s.getAudit},
+		{pattern: "POST /api/years/{year}/audit/drafts", right: RightAudit, handler: s.createAuditDraft},
+		{pattern: "GET /api/years/{year}/audit/report", right: RightRead, handler: s.getAuditReport},
+		{pattern: "POST /api/audit-drafts/{id}/sign", right: RightAudit, handler: s.signAuditDraft},
+		{pattern: "POST /api/audit-drafts/{id}/discard", right: RightAudit, handler: s.discardAuditDraft},
+		{pattern: "GET /api/audit-drafts/{id}/report", right: RightAudit, handler: s.getAuditDraftReport},
 		{pattern: "GET /api/drafts", right: RightBook, partial: partialFiltered, handler: s.listDrafts},
 		{pattern: "POST /api/drafts", right: RightBook, partial: partialFiltered, handler: s.createDraft},
 		{pattern: "GET /api/drafts/{id}", right: RightBook, partial: partialFiltered, handler: s.getDraft},
@@ -432,6 +447,20 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var failed *store.ChecklistFailedError
 	var bank *store.BankMismatchError
 	switch {
+	case errors.Is(err, store.ErrYearOpen):
+		apiError(w, http.StatusConflict, "year_open")
+	case errors.Is(err, store.ErrAudited):
+		apiError(w, http.StatusConflict, "audited")
+	case errors.Is(err, store.ErrDraftOpen):
+		apiError(w, http.StatusConflict, "draft_open")
+	case errors.Is(err, store.ErrDraftClosed):
+		apiError(w, http.StatusConflict, "draft_closed")
+	case errors.Is(err, store.ErrFactsChanged):
+		apiError(w, http.StatusConflict, "facts_changed")
+	case errors.Is(err, store.ErrAlreadySigned):
+		apiError(w, http.StatusConflict, "already_signed")
+	case errors.Is(err, store.ErrAuditorIsBookkeeper):
+		apiError(w, http.StatusConflict, "auditor_is_bookkeeper")
 	case errors.As(err, &failed):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "checklist_failed", "keys": failed.Keys})
 	case errors.As(err, &bank):
