@@ -135,12 +135,15 @@ function ClubForm({ settings, onSaved }: { settings: Settings; onSaved: (m: stri
       focusFirstError(formRef.current);
       return;
     }
-    save.mutate(settingsInput(draft), {
-      onSuccess: () => onSaved(t('settings.club.saved')),
-      onError: (error) => {
+    // Not mutate's own callbacks: the fresh settings mount the form anew
+    // (key updated_at) before every list is loaded again, and an unmounted
+    // form would never hear of the success.
+    save.mutateAsync(settingsInput(draft)).then(
+      () => onSaved(t('settings.club.saved')),
+      (error: unknown) => {
         if (error instanceof ApiError && error.code === 'unknown_role') focusFirstError(formRef.current);
       },
-    });
+    );
   };
   return (
     <form ref={formRef} noValidate onSubmit={submit} className="flex flex-col gap-4" aria-labelledby="einstellungen">

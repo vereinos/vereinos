@@ -103,6 +103,7 @@ export class FakeServer {
   setupState: SetupState = 'open';
   /** While set, every call waits for it: to see the page while a call runs. */
   hold: Promise<void> | null = null;
+  private gates: { method: string; path: RegExp; open: Promise<void> }[] = [];
   /** "Meine Spenden" of the session: null when it belongs to no member who is a donor (self false). */
   mine: MyData | null = null;
   /** GET /api/settings/mail. */
@@ -116,6 +117,17 @@ export class FakeServer {
 
   failNext(method: string, path: RegExp, status: number, code?: string, extra: Record<string, unknown> = {}) {
     this.failures.push({ method, path, answer: { status, body: code ? { error: code, ...extra } : undefined } });
+  }
+
+  /** Holds every call that matches until the returned release: to answer one call after another. */
+  holdOnly(method: string, path: RegExp): () => void {
+    let release!: () => void;
+    const gate = { method, path, open: new Promise<void>((r) => (release = r)) };
+    this.gates.push(gate);
+    return () => {
+      this.gates = this.gates.filter((g) => g !== gate);
+      release();
+    };
   }
 
   callsTo(method: string, path: string | RegExp): Call[] {
@@ -184,6 +196,8 @@ export class FakeServer {
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
     this.calls.push({ method, path: input, body });
     if (this.hold) await this.hold;
+    const gate = this.gates.find((g) => g.method === method && g.path.test(input));
+    if (gate) await gate.open;
     const i = this.failures.findIndex((f) => f.method === method && f.path.test(input));
     const answer = i >= 0 ? this.failures.splice(i, 1)[0]!.answer : this.answer(method, input, body);
     if (answer.status === 204) return new Response(null, { status: 204 });

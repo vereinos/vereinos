@@ -64,6 +64,20 @@ describe('club data', () => {
     expect(app.container.querySelector<HTMLInputElement>('input[role="switch"]')!.checked).toBe(true);
   });
 
+  it('says "saved" although the form is mounted anew with the fresh settings before the counts of the mails come back', async () => {
+    const server = new FakeServer();
+    fill(server);
+    const app = await settingsPage();
+    await until(() => server.callsTo('GET', '/api/settings/mail').length === 1);
+    const release = server.holdOnly('GET', /^\/api\/settings\/mail$/);
+    await click(button(app.container, 'Speichern'));
+    // The fresh settings (with updated_at) are shown, the counts still wait.
+    await until(() => app.text().includes('Zuletzt gespeichert'));
+    expect(server.callsTo('GET', '/api/settings/mail')).toHaveLength(2);
+    release();
+    await until(() => app.text().includes('Vereinsdaten gespeichert.'));
+  });
+
   it('the switch has its texts in English; without spenden.einrichten it shows the state as text', async () => {
     const server = new FakeServer();
     fill(server);
