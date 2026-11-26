@@ -21,6 +21,9 @@ const (
 	BookIn       = "IN"
 	BookOut      = "OUT"
 	BookTransfer = "TRANSFER"
+	// BookTakings is the takings of a count (SaveCount), never a request
+	// of POST /api/entries.
+	BookTakings = "TAKINGS"
 )
 
 // The kinds of an entry. TAKINGS comes with the daily count (F3a).
@@ -32,11 +35,12 @@ const (
 	KindTakings     = "TAKINGS"
 )
 
-// The sources of an entry that F1b-i writes; LEDGER, BANK and COUNT come
-// with F8, F7a and F3a.
+// The sources of an entry; LEDGER and BANK come with F8 and F7a.
 const (
 	SourceManual = "MANUAL"
 	SourceImport = "IMPORT"
+	// SourceCount: the difference of a count (SaveCount).
+	SourceCount = "COUNT"
 )
 
 const (
@@ -74,6 +78,9 @@ var (
 	// ErrRestoreUnconfirmed means the data were restored from a backup
 	// and nobody has confirmed the next numbers yet (AckRestore).
 	ErrRestoreUnconfirmed = errors.New("store: restore unconfirmed")
+	// ErrDayCounted means a booking or reversal on an open till before the
+	// last day it was counted (F3a).
+	ErrDayCounted = errors.New("store: day counted")
 )
 
 // CashNegativeError is ErrCashNegative for the cash box AccountID, whose
@@ -98,7 +105,7 @@ type NewLine struct {
 // NewEntry is a booking: an income or expense with lines, or a transfer
 // of AmountCents from AccountID to ToAccountID without lines.
 type NewEntry struct {
-	Kind        string // IN|OUT|TRANSFER
+	Kind        string // IN|OUT|TRANSFER; TAKINGS from SaveCount only
 	AccountID   string
 	ToAccountID *string
 	BookedOn    string
@@ -109,7 +116,7 @@ type NewEntry struct {
 
 // Source says where a batch of bookings comes from.
 type Source struct {
-	Kind     string // MANUAL|IMPORT
+	Kind     string // MANUAL|IMPORT|COUNT
 	ImportID string // UUID, IMPORT only
 }
 
@@ -202,7 +209,7 @@ func checkYear(ctx context.Context, q querier, year int) error {
 // against the day today: first its form (ErrInvalid), then accounts,
 // year, categories and cost centres.
 func checkBooking(ctx context.Context, q querier, e NewEntry, today time.Time) error {
-	if e.Kind != BookIn && e.Kind != BookOut && e.Kind != BookTransfer {
+	if e.Kind != BookIn && e.Kind != BookOut && e.Kind != BookTransfer && e.Kind != BookTakings {
 		return invalid("kind")
 	}
 	day, ok := parseDay(e.BookedOn)
@@ -244,8 +251,12 @@ func checkBooking(ctx context.Context, q querier, e NewEntry, today time.Time) e
 	if err := checkYear(ctx, q, day.Year()); err != nil {
 		return err
 	}
+	dir := e.Kind
+	if dir == BookTakings {
+		dir = DirIn
+	}
 	for _, l := range e.Lines {
-		if _, err := checkCategory(ctx, q, l.CategoryID, e.Kind); err != nil {
+		if _, err := checkCategory(ctx, q, l.CategoryID, dir); err != nil {
 			return err
 		}
 		if l.CostCenterID != nil {
@@ -381,6 +392,8 @@ func (s *Store) book(ctx context.Context, tx *sql.Tx, in []NewEntry, src Source,
 	case src.Kind == SourceManual && src.ImportID == "":
 	case src.Kind == SourceImport && uuidPattern.MatchString(src.ImportID):
 		importID, detail = &src.ImportID, DetailImport
+	case src.Kind == SourceCount && src.ImportID == "":
+		detail = DetailCount
 	default:
 		return nil, invalid("source")
 	}
@@ -395,8 +408,19 @@ func (s *Store) book(ctx context.Context, tx *sql.Tx, in []NewEntry, src Source,
 	touched := map[cashKey][]int{}
 	for i, ne := range in {
 		ne.Text = strings.TrimSpace(ne.Text)
+		if ne.Kind == BookTakings && src.Kind != SourceCount {
+			return nil, &EntryError{Index: i, Err: invalid("kind")}
+		}
 		if err := checkBooking(ctx, tx, ne, today); err != nil {
 			return nil, &EntryError{Index: i, Err: err}
+		}
+		for _, account := range []*string{&ne.AccountID, ne.ToAccountID} {
+			if account == nil {
+				continue
+			}
+			if err := checkDayCounted(ctx, tx, *account, ne.BookedOn); err != nil {
+				return nil, &EntryError{Index: i, Err: err}
+			}
 		}
 		var entries []Entry
 		base := Entry{BookedOn: ne.BookedOn, Text: ne.Text, Source: src.Kind, ImportID: importID}
@@ -471,7 +495,9 @@ func counterKind(kind string) string {
 		return KindTransferIn
 	case KindTransferIn:
 		return KindTransferOut
-	default: // OUT, and TAKINGS (an income)
+	case KindTakings: // an income
+		return KindOut
+	default: // OUT
 		return KindIn
 	}
 }
@@ -526,6 +552,11 @@ func (s *Store) ReverseEntry(ctx context.Context, id, bookedOn, reason, sub stri
 		}
 		if day.Year() != orig.Year || bookedOn < orig.BookedOn || day.After(today) {
 			return invalid("booked_on")
+		}
+		for _, o := range originals {
+			if err := checkDayCounted(ctx, tx, o.AccountID, bookedOn); err != nil {
+				return err
+			}
 		}
 		var pair *string
 		if orig.TransferPairID != nil {

@@ -1,0 +1,54 @@
+{
+  "contract": "vos-ledger.v1",
+  "module": "beitraege",
+  "head": 3,
+  "entries": [
+    {
+      "seq": 1,
+      "id": "0b6f6c8e-3a52-4c1e-9d0a-5b7e2f1c9a01",
+      "rev": 1,
+      "kind": "fees.collection",
+      "date": "2026-03-02",
+      "direction": "IN",
+      "amount_cents": 184000,
+      "account_hint": "BANK",
+      "area_hint": "IDEELL",
+      "category_hint": "mitgliedsbeitraege",
+      "text": "Beitragseinzug März 2026 (46 Lastschriften)",
+      "count": 46,
+      "bank_ref": {
+        "msg_id": "VOS-2026-03-02-1",
+        "pmt_inf_id": "PMT-1"
+      },
+      "doc_ref": "B-2026-0003"
+    },
+    {
+      "seq": 2,
+      "id": "6d1c2a94-7f3e-4b8a-a2c5-0e9f8d7c6b02",
+      "rev": 1,
+      "kind": "fees.return",
+      "date": "2026-03-09",
+      "direction": "OUT",
+      "amount_cents": 4000,
+      "account_hint": "BANK",
+      "text": "Rücklastschrift Beitrag März 2026",
+      "count": 1,
+      "bank_ref": {
+        "end_to_end_id": "E2E-77",
+        "line_key": "Kq9_x-2"
+      }
+    },
+    {
+      "seq": 3,
+      "id": "6d1c2a94-7f3e-4b8a-a2c5-0e9f8d7c6b02",
+      "rev": 2,
+      "kind": "fees.return",
+      "date": "2026-03-10",
+      "direction": "OUT",
+      "amount_cents": 4000,
+      "account_hint": "CASH",
+      "text": "Rücklastschrift Beitrag März 2026, bar ausgeglichen",
+      "count": 1
+    }
+  ]
+}

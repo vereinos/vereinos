@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-ledger-ids.v1.json",
+  "title": "VereinOS entry IDs of a sub-ledger in a year (vos-ledger-ids.v1)",
+  "description": "Answer 200 of GET <module>/vos/ledger/ids?year=&after=&limit= of a module with provides.ledger, forwarded by the core: seq, id and rev of every entry of the feed whose date is in year, with seq > after, ascending by seq, at most limit; a page shorter than limit is the last. The cash book reconciles with it. At most 256 KiB (vosconform.ValidateLedgerIDs).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "module", "epoch", "year", "ids"],
+  "properties": {
+    "contract": { "const": "vos-ledger-ids.v1" },
+    "module": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$" },
+    "epoch": { "type": "string", "pattern": "^[A-Za-z0-9_-]{16,64}$", "description": "The epoch of the feed (vos-ledger.v1)." },
+    "year": { "type": "integer", "minimum": 2000, "maximum": 2100 },
+    "ids": { "type": "array", "maxItems": 2000, "items": { "$ref": "#/$defs/id" } }
+  },
+  "$defs": {
+    "id": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seq", "id", "rev"],
+      "properties": {
+        "seq": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "id": { "$ref": "#/$defs/uuid" },
+        "rev": { "type": "integer", "minimum": 1, "maximum": 1000 }
+      }
+    },
+    "uuid": { "type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" }
+  }
+}

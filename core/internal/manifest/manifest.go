@@ -34,6 +34,7 @@ var CorePermissions = map[string]bool{
 	MembershipsRead:         true,
 	RegisterRead:            true,
 	RegisterAddress:         true,
+	LedgerRead:              true,
 }
 
 // MembersRead lets a module read the member directory over the back
@@ -205,6 +206,9 @@ type Provides struct {
 	// Group are pages of the module under a menu group of the core
 	// (group.go).
 	Group *GroupProvides `json:"group,omitempty"`
+	// Ledger are the kinds of booking suggestions the module offers the
+	// cash book over the core (ledger.go).
+	Ledger *Ledger `json:"ledger,omitempty"`
 	// RoleHints are roles the module suggests; the administration takes
 	// them over when it adds the module, never with assignments
 	// (sdk/pflicht-endpunkte.md, "Vorgeschlagene Rollen").
@@ -563,6 +567,7 @@ func (m *Manifest) Validate() error {
 	m.validateTools(fail)
 	m.validateSetup(fail)
 	m.validateGroup(fail)
+	m.validateLedger(fail)
 	m.validateRoleHints(fail)
 	m.validateGuestRights(fail)
 	switch m.Database {

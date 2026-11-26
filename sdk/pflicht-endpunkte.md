@@ -303,6 +303,34 @@ Den Stand des Assistenten speichert **das Modul** in seiner Datenbank, für den 
 
 „Später“ speichert `later` (die Karte bleibt), „Jetzt nicht“ `dismissed` (keine Karte; in der Modulübersicht „Einstellungen vornehmen“), „Fertig“ `done`.
 
+### Buchungsvorschläge (optional)
+
+Ein Nebenbuch (Beiträge, Spenden, Ehrenamt) liefert der Kasse Buchungsvorschläge, ohne mit ihr zu sprechen: Die Kasse holt sie über den Kern ab ([Kern erreichen](kern-erreichen.md#buchungsvorschläge)), der Kern ruft dafür zwei Endpunkte der Quelle auf. Das Modul meldet seine Arten im Manifest an; ein Kern-Recht braucht es dafür nicht:
+
+```json
+"provides": {
+  "ledger": {
+    "kinds": [
+      { "kind": "fees.collection", "name": { "de": "Beitragseinzug", "en": "Fee collection" }, "personal": false },
+      { "kind": "fees.return", "name": { "de": "Rücklastschrift", "en": "Returned debit" }, "personal": true }
+    ]
+  }
+}
+```
+
+- `kinds`: 1–10 Arten, jede einmal; `kind` bis 64 Zeichen aus Teilen mit Kleinbuchstaben, Ziffern und `-`, getrennt durch Punkte, jeder Teil beginnt mit einem Buchstaben. `name` in `de` und `en` wie bei den Namen der Rechte (ohne Steuer- und Formatzeichen). `personal` ist Pflicht: `true`, wenn ein Eintrag der Art ein Einzelposten einer Person ist (etwa eine Rücklastschrift), `false` für Summen. `vos module validate` prüft das; `provides` ändert sich bei einem Update nur mit Zustimmung.
+
+```
+GET /vos/ledger?after=<seq>&limit=<1..200>
+GET /vos/ledger/ids?year=<2000..2100>&after=<seq>&limit=<1..2000>
+```
+
+- **Feed** ([vos-ledger.v1](contracts/vos-ledger.v1.json)): `epoch` (zufällig beim Anlegen des Feeds, neu nach einer bestätigten Wiederherstellung), `head` (höchste `seq`) und die Einträge mit `seq > after`, aufsteigend, höchstens `limit`. Ein Eintrag ändert sich nie: Korrekturen sind eine neue `rev` derselben `id` oder ein Eintrag mit `reverses`. `after ≥ head` ergibt eine leere Liste.
+- **Ohne direkte Identifikatoren:** keine Namen, IBAN, Mitgliedsnummern, Mandatsreferenzen oder freien Texte. `text` kommt aus festen Vorlagen der Quelle (1–140 Zeichen, ohne Steuer- und Formatzeichen), `date` ist ein echtes Datum, `bank_ref` nennt nur SEPA-Kennungen der Sammelbuchung und `voscamt.LineKey`.
+- **IDs eines Jahres** ([vos-ledger-ids.v1](contracts/vos-ledger-ids.v1.json)): `seq`, `id` und `rev` aller Einträge mit `date` in `year` und `seq > after`, aufsteigend, höchstens `limit`; eine Seite kürzer als `limit` ist die letzte. Gleiche `epoch` wie der Feed.
+- Höchstens 256 KiB je Antwort, binnen 8 Sekunden. Nur `GET` (sonst `405` mit `Allow: GET`), falsche Parameter (`after` keine Zahl ab 0, `limit` außerhalb, `year` fehlt oder außerhalb) `400 {"error":"invalid"}`; das Token wird wie immer zuerst geprüft.
+- Die Einzelposten sind pseudonyme personenbezogene Daten: Zweck und Frist nennt das Modul unter `/vos/records`.
+
 ### Mitglieder ohne Konto
 
 Ein Modul mit `core.memberships.read` oder `core.register.read` kennt Mitglieder auch ohne Konto, unter ihrem Pseudonym für dieses Modul ([Kern erreichen](kern-erreichen.md#zugehörigkeiten)). Für sie ruft der Kern Export, Dateien und Löschung mit einem zweiten Parameter auf:
@@ -355,6 +383,7 @@ Das Go-Paket `sdk/vosconform` (nur Standardbibliothek, von Modulen importierbar)
 - `vosconform.ValidateClubExport(body, module, kind, columns)` prüft eine Seite von `/vos/club-export/{kind}`: höchstens 4 MiB, Schema `vos-club-export.v1`, `module` und `kind` wie verlangt und `columns` Zellen je Zeile.
 - `vosconform.ValidateMCPTool(body, module, tool)` prüft eine Antwort von `/vos/mcp-tool/{name}`: höchstens 64 KiB, Schema `vos-mcp-tool.v1`, `module` und `tool` wie verlangt und bei `is_error` nur eine Meldung von 1–500 Zeichen.
 - `vosconform.ValidateSetup(body, module)` prüft eine Antwort von `/vos/setup`: höchstens 4 KiB, Schema `vos-setup.v1` (Konstante `vosconform.Setup`), `module` wie verlangt und `steps.done` höchstens `steps.total`.
+- `vosconform.ValidateLedger(body, module, kinds, after, limit)` prüft eine Seite von `/vos/ledger`: höchstens 256 KiB (`vosconform.MaxLedgerAnswer`), Schema `vos-ledger.v1` (Konstante `vosconform.Ledger`), `module` wie verlangt, höchstens `limit` Einträge, `seq` streng steigend mit `after < seq ≤ head`, `kind` aus `kinds`, `text` ohne Steuer- und Formatzeichen, `date` ein echtes Datum, `reverses` nicht der Eintrag selbst und jedes Paar `(id, rev)` einmal. `vosconform.ValidateLedgerIDs(body, module, year, after, limit)` prüft eine Seite von `/vos/ledger/ids` ebenso (`year` wie verlangt, ohne `head`, `kind`, `text` und `date`). Die Grenzen stehen in `MaxLedgerPage` (200) und `MaxLedgerIDsPage` (2000).
 - `conformtest.Run(t, call, opts)` aus dem Unterpaket `sdk/vosconform/conformtest` führt in einem Go-Test alle Prüfungen aus: Formen von Verzeichnis, Export und Löschung, gleiche Form für ein unbekanntes Subject, Fehler bei falschem Subject, falscher Methode und unbekanntem Pfad, zweifache Löschung mit gleicher Antwort, Export danach nur mit den Daten der `retained`-Einträge und die Dateien aus `files`. Das Verzeichnis prüft es gegen den Vertrag, den die Antwort nennt; mit `RequireRecordsV2: true` fällt ein Modul mit `vos-records.v1` durch. `call` schickt die Anfrage mit einem gültigen Aufruf-Token (signiert mit dem Test-Helfer des Moduls); `opts` nennt die Modul-ID, ein Subject mit Testdaten (es wird gelöscht), eines ohne und, falls etwas bleiben muss, die erwarteten `retained`-IDs mit den Schlüsseln in `data`, die danach noch Daten haben dürfen. Mit `Raw` (schickt Methode und Ziel mit genau dem übergebenen `Authorization`-Header, leer: keiner) prüft es vorher `GET /vos/health`, `/vos/records`, `/vos/export?subject=…` und `POST /vos/erase?subject=…` ohne Token und mit einem gefälschten: jeweils `401`, `WWW-Authenticate: Bearer` und genau `vosauth.RejectBody`; danach hat der Export des Subjects noch Daten, die abgelehnte Löschung hat also nichts gelöscht. Nennt `opts` dazu `Issuer` und `Kid` des Test-Kerns, unterscheidet sich das gefälschte Token nur in der Signatur. Ein Modul, das Mitglieder ohne Konto kennt, setzt `MemberSubject` (Pseudonym mit Testdaten, es wird gelöscht) und `UnknownMemberSubject` (eines ohne): Dann laufen Export, Dateien, gleiche Form, zweifache Löschung und Export danach auch mit `subject_kind=member`, jede Antwort muss `"subject_kind":"member"` zurückmelden, und ein unbekannter oder doppelter `subject_kind` muss `400 invalid` ergeben. Ein Modul, das den Parameter übergeht, fällt durch: Es findet unter dem Pseudonym keine Daten und meldet nichts zurück. Ohne die beiden Optionen läuft alles wie bisher; die Antworten für Konten dürfen dann nur nie `"subject_kind":"member"` enthalten. Es liegt in einem eigenen Paket, weil es `testing` braucht: So bindet der Kern, der mit `vosconform.Validate` Antworten prüft, `testing` nicht in sein Programm ein.
 
 ```go
@@ -376,6 +405,8 @@ Module mit `provides.exports` rufen je Art zusätzlich `conformtest.ClubExport(t
 Module mit `provides.tools` rufen je Werkzeug `conformtest.MCPTool(t, call, conformtest.MCPToolOptions{ModuleID, Tool, Input, Subject, UnknownSubject, Raw})` auf: eine gültige Antwort für das Subject mit `Input`, eine gültige Antwort ohne `is_error` für das unbekannte Subject, `400 invalid` für `input` ohne base64url, ohne JSON und ohne Objekt, `404 not_found` für ein unbekanntes Werkzeug, `400 subject_required` ohne Subject, `405` für `POST` und mit `Raw` `401` ohne Token. `conformtest.MCPToolTarget(name, subject, input)` baut das Ziel so, wie der Kern es schickt. Der Lauf ändert keine Daten.
 
 Module mit `provides.setup` rufen `conformtest.Setup(t, call, conformtest.SetupOptions{ModuleID, Raw})` auf: eine gültige Antwort auf `GET /vos/setup`, `405` für `POST` und mit `Raw` `401` ohne und mit gefälschtem Token (mit `Issuer`, `Kid` und `Now` wie bei `Options`). Der Lauf ändert nichts.
+
+Module mit `provides.ledger` rufen `conformtest.Ledger(t, call, conformtest.LedgerOptions{ModuleID, Kinds, Year, Raw, Issuer, Kid, Now})` auf: den Feed mit kleinem `limit` seitenweise bis `head` unter einer `epoch`, jede Seite mit `ValidateLedger`, `after=head` leer, die IDs von `Year` seitenweise bis zur kürzeren Seite mit genau den `(id, rev)` der Feed-Einträge dieses Jahres, `405` für `POST`, `400 invalid` für falsche Parameter und mit `Raw` `401` ohne und mit gefälschtem Token. `Year` muss mindestens einen Eintrag haben. `conformtest.LedgerTarget(after, limit)` und `conformtest.LedgerIDsTarget(year, after, limit)` bauen die Ziele so, wie der Kern sie schickt. Der Lauf ändert nichts.
 
 ## Ausprobieren
 

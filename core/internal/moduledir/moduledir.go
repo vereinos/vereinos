@@ -39,8 +39,19 @@ type Clients interface {
 // the module, or false when it has written the answer already. name
 // ("memberdir", "roledir") starts the log messages.
 func Authorize(w http.ResponseWriter, r *http.Request, clients Clients, log *slog.Logger, name, perm string, params ...string) (oidc.Client, bool) {
+	return authorize(w, r, clients, log, name, perm, []string{http.MethodGet, http.MethodHead}, params)
+}
+
+// AuthorizeGet is Authorize with GET only (405 for HEAD): for an endpoint
+// whose answer the core has to fetch from a module and record, where a
+// HEAD would cost a call and an audit entry for nothing.
+func AuthorizeGet(w http.ResponseWriter, r *http.Request, clients Clients, log *slog.Logger, name, perm string, params ...string) (oidc.Client, bool) {
+	return authorize(w, r, clients, log, name, perm, []string{http.MethodGet}, params)
+}
+
+func authorize(w http.ResponseWriter, r *http.Request, clients Clients, log *slog.Logger, name, perm string, methods, params []string) (oidc.Client, bool) {
 	ctx := r.Context()
-	c, ok := Authenticate(w, r, clients, log, name, http.MethodGet, http.MethodHead)
+	c, ok := Authenticate(w, r, clients, log, name, methods...)
 	if !ok {
 		return oidc.Client{}, false
 	}

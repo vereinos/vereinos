@@ -308,7 +308,7 @@ func TestMigration0005(t *testing.T) {
 
 	s := open(t, path, Options{Now: func() time.Time { return today }})
 	f := fixture{s: s}
-	if n := f.count(t, `SELECT max(version) FROM schema_migrations`); n != 5 {
+	if n := f.count(t, `SELECT max(version) FROM schema_migrations`); n != 6 {
 		t.Fatalf("version %d", n)
 	}
 	for table, want := range map[string]int{"accounts": 2, "opening_balances": 1, "entries": 2, "drafts": 1, "settings": 1, "setup": 0} {

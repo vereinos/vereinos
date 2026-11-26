@@ -1,0 +1,104 @@
+package api
+
+import (
+	"net/http"
+
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/printout"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+)
+
+// countInput is POST /api/accounts/{id}/counts.
+type countInput struct {
+	CountedOn     *string          `json:"counted_on"`
+	Denominations map[string]int64 `json:"denominations"`
+	BookCents     *int64           `json:"book_cents"`
+	Lines         []lineInput      `json:"lines"`
+	Reason        *string          `json:"reason"`
+}
+
+// oneQuery returns the query parameter name given exactly once.
+func oneQuery(r *http.Request, name string) (string, bool) {
+	v := r.URL.Query()[name]
+	if len(v) != 1 {
+		return "", false
+	}
+	return v[0], true
+}
+
+// getCountPreview is GET /api/accounts/{id}/count?day=YYYY-MM-DD.
+func (s *server) getCountPreview(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+	day, ok := oneQuery(r, "day")
+	if !ok {
+		s.fail(w, r, store.ErrInvalid)
+		return
+	}
+	p, err := s.Store.CountPreview(r.Context(), r.PathValue("id"), day)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, p)
+}
+
+func (s *server) saveCount(w http.ResponseWriter, r *http.Request, sess *session.Session) {
+	var in countInput
+	if err := decode(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if in.CountedOn == nil || in.BookCents == nil || in.Denominations == nil {
+		s.fail(w, r, store.ErrInvalid)
+		return
+	}
+	ci := store.CountInput{CountedOn: *in.CountedOn, Denominations: in.Denominations, BookCents: *in.BookCents, Reason: in.Reason}
+	for _, l := range in.Lines {
+		ci.Lines = append(ci.Lines, store.NewLine(l))
+	}
+	c, err := s.Store.SaveCount(r.Context(), r.PathValue("id"), ci, sess.Sub)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, c)
+}
+
+// countsView is GET /api/accounts/{id}/counts?year=.
+type countsView struct {
+	Counts []store.Count `json:"counts"`
+}
+
+func (s *server) listCounts(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+	v, ok := oneQuery(r, "year")
+	year, valid := parseYear(v)
+	if !ok || !valid {
+		s.fail(w, r, store.ErrInvalid)
+		return
+	}
+	list, err := s.Store.Counts(r.Context(), r.PathValue("id"), year)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, countsView{Counts: list})
+}
+
+func (s *server) getCount(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+	c, err := s.Store.Count(r.Context(), r.PathValue("id"), r.PathValue("count"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
+}
+
+// getCountReport answers the report of a count to print.
+func (s *server) getCountReport(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+	data, err := s.Store.CountReportData(r.Context(), r.PathValue("id"), r.PathValue("count"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	page, err := printout.DayReport(data)
+	s.writePage(w, r, page, err)
+}

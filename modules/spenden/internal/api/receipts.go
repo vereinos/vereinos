@@ -18,8 +18,9 @@ import (
 // recipient is the address of a member by hand; confirm and liability_ack
 // are the fresh confirmation and the notice on liability (R14), asked
 // before every receipt; replaces_id names a revoked receipt this one
-// replaces.
+// replaces. kind is SINGLE_MONEY ("" too) or SINGLE_IN_KIND.
 type receiptInput struct {
+	Kind         string         `json:"kind"`
 	DonationID   string         `json:"donation_id"`
 	Recipient    *store.Address `json:"recipient"`
 	Confirm      bool           `json:"confirm"`
@@ -173,8 +174,11 @@ func (p plan) numbered(today time.Time) store.Numbered {
 // renderReceipt renders n with the template of its kind, which a run
 // learns only in the transaction of the number.
 func renderReceipt(n store.Numbered) ([]byte, error) {
-	if n.Draft.Kind == store.Collective {
+	switch n.Draft.Kind {
+	case store.Collective:
 		return printout.CollectiveReceipt(n)
+	case store.SingleInKind:
+		return printout.InKindReceipt(n)
 	}
 	return printout.MoneyReceipt(n)
 }
@@ -290,11 +294,19 @@ func (s *server) singlePlan(r *http.Request, sess *session.Session, issue bool) 
 	if err := decode(r, &in); err != nil {
 		return plan{}, err
 	}
+	kind := store.ReceiptKind(in.Kind)
+	switch kind {
+	case "":
+		kind = store.SingleMoney
+	case store.SingleMoney, store.SingleInKind:
+	default:
+		return plan{}, store.ErrInvalid
+	}
 	if in.DonationID == "" {
 		return plan{}, store.ErrInvalid
 	}
 	return s.planReceipt(r.Context(), sess, in.Recipient, in.ReplacesID, issue, in.Confirm, in.LiabilityAck, func() (store.ReceiptDraft, error) {
-		return s.Store.PrepareReceipt(r.Context(), store.SingleMoney, "", []string{in.DonationID})
+		return s.Store.PrepareReceipt(r.Context(), kind, "", []string{in.DonationID})
 	})
 }
 

@@ -99,7 +99,8 @@ func labelPattern(t *testing.T) string {
 }
 
 // The pattern of the names is written once, under $defs, and every name
-// of provides.mail and provides.notifications refers to it.
+// of provides.mail, provides.notifications and provides.ledger refers to
+// it.
 func TestLabelPatternOnce(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "sdk", "module.schema.json"))
 	if err != nil {
@@ -109,8 +110,8 @@ func TestLabelPatternOnce(t *testing.T) {
 	if n := strings.Count(string(raw), `"pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD`); n != 1 {
 		t.Fatalf("the label pattern is written %d times", n)
 	}
-	if n := strings.Count(string(raw), `"$ref": "#/$defs/label"`); n != 4 {
-		t.Fatalf("%d references to $defs/label, want 4 (de and en of mail and notifications)", n)
+	if n := strings.Count(string(raw), `"$ref": "#/$defs/label"`); n != 6 {
+		t.Fatalf("%d references to $defs/label, want 6 (de and en of mail, notifications and ledger)", n)
 	}
 }
 

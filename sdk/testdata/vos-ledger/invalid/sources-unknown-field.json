@@ -1,0 +1,49 @@
+{
+  "sources": [
+    {
+      "module": "beitraege",
+      "name": {
+        "de": "Beiträge",
+        "en": "Fees"
+      },
+      "reachable": true,
+      "kinds": [
+        {
+          "kind": "fees.collection",
+          "name": {
+            "de": "Beitragseinzug",
+            "en": "Fee collection"
+          },
+          "personal": false
+        },
+        {
+          "kind": "fees.return",
+          "name": {
+            "de": "Rücklastschrift",
+            "en": "Returned debit"
+          },
+          "personal": true
+        }
+      ],
+      "upstream": "unix:/run/x"
+    },
+    {
+      "module": "spenden",
+      "name": {
+        "de": "Spenden",
+        "en": "Donations"
+      },
+      "reachable": false,
+      "kinds": [
+        {
+          "kind": "donations.in",
+          "name": {
+            "de": "Spende",
+            "en": "Donation"
+          },
+          "personal": true
+        }
+      ]
+    }
+  ]
+}

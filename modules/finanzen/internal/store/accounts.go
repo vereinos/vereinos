@@ -46,7 +46,8 @@ var (
 	ErrCodeExists = errors.New("store: code exists")
 	// ErrTooManyAccounts means the club has MaxAccounts accounts.
 	ErrTooManyAccounts = errors.New("store: too many accounts")
-	// ErrOpeningLocked means the account has entries in the year: the
+	// ErrOpeningLocked means the account has entries or counts in the
+	// year: the
 	// check of the cash box (checkCash) counts from its opening balance.
 	ErrOpeningLocked = errors.New("store: opening balance locked")
 )
@@ -67,7 +68,8 @@ type Account struct {
 
 // AccountWithOpening is an account with its opening balance in a year,
 // nil when none is set. OpeningLocked: the account has entries in the
-// year, so its opening balance can no longer change (ErrOpeningLocked).
+// year or was counted there, so its opening balance can no longer change
+// (ErrOpeningLocked).
 type AccountWithOpening struct {
 	Account
 	OpeningCents  *int64 `json:"opening_cents"`
@@ -177,8 +179,9 @@ func (s *Store) Accounts(ctx context.Context, year int) ([]AccountWithOpening, e
 			}
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT a.id, a.code, a.name, a.kind, a.cash_mode, a.default_area, a.iban_last4, a.active, a.created_at, o.amount_cents,
-				EXISTS (SELECT 1 FROM entries e WHERE e.account_id = a.id AND e.year = ?)
-			FROM accounts a LEFT JOIN opening_balances o ON o.account_id = a.id AND o.year = ? ORDER BY a.code`, year, year)
+				EXISTS (SELECT 1 FROM entries e WHERE e.account_id = a.id AND e.year = ?1)
+				OR EXISTS (SELECT 1 FROM cash_counts c WHERE c.account_id = a.id AND c.year = ?1)
+			FROM accounts a LEFT JOIN opening_balances o ON o.account_id = a.id AND o.year = ?1 ORDER BY a.code`, year)
 		if err != nil {
 			return fmt.Errorf("store: accounts: %w", err)
 		}
@@ -329,7 +332,8 @@ type Opening struct {
 // SetOpening sets the balance of the account id on January 1st of the
 // open year as sub (R1-d): a cash box never below 0, |amount| at most
 // MaxOpeningCents. A change writes OPENING_SET; the same amount again
-// changes nothing. Once the account has entries in the year, a change is
+// changes nothing. Once the account has entries or counts in the year (a
+// count and its report rest on the balance), a change is
 // ErrOpeningLocked.
 func (s *Store) SetOpening(ctx context.Context, id string, year int, amount int64, sub string) (Opening, error) {
 	if amount < -MaxOpeningCents || amount > MaxOpeningCents {
@@ -363,7 +367,8 @@ func (s *Store) SetOpening(ctx context.Context, id string, year int, amount int6
 			return fmt.Errorf("store: opening: %w", err)
 		}
 		var booked int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM entries WHERE account_id = ? AND year = ? LIMIT 1)`, id, year).Scan(&booked); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM entries WHERE account_id = ?1 AND year = ?2)
+			OR EXISTS (SELECT 1 FROM cash_counts WHERE account_id = ?1 AND year = ?2)`, id, year).Scan(&booked); err != nil {
 			return fmt.Errorf("store: opening: %w", err)
 		}
 		if booked > 0 {
