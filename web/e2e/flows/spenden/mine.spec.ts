@@ -1,7 +1,7 @@
 import type { BrowserContext, Page, TestInfo } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { day } from '../../src/i18n.ts';
-import { confirmRestore, giveAs, member, signIn, slot, t } from './steps.ts';
+import { bar, confirmRestore, giveAs, member, signIn, slot, t } from './steps.ts';
 
 // The test person of a browser context (vos-testcore PersonCookie): "ida"
 // is member 1001 of the register with an account and without any right of
@@ -46,7 +46,8 @@ async function issueFor(page: Page, donor: string, cents: number): Promise<strin
 // restore); then Ida, that member, signs in without any right of the
 // module: "/" leads to /mine, no menu, the hints on the copy and the audit log, her receipt
 // and donation; "Abschrift ansehen" opens the copy in a new window with
-// the footer of a copy, never "Zweitschrift". The four projects share
+// the footer of a copy, never "Zweitschrift". She also finds the page in
+// the app grid under "Für mich". The four projects share
 // Ida: each looks only for its own number and amount.
 test('Meine Spenden', async ({ page, context, vos }, info) => {
   test.setTimeout(180_000);
@@ -72,6 +73,23 @@ test('Meine Spenden', async ({ page, context, vos }, info) => {
   await expect(donations.getByText(t('mine.covered.receipt', { number }), { exact: true }).first()).toBeVisible();
   await expect(donations).toContainText(amount);
   await vos.check('Ida: Meine Spenden');
+
+  // "Für mich" (S5-iii, provides.self_service): the app grid of the bar
+  // links the page, marked as the open one; the module itself is no app
+  // for Ida.
+  await page.getByRole('button', { name: bar('apps') }).click();
+  const grid = page.getByRole('dialog', { name: bar('apps') });
+  await expect(grid).toBeVisible();
+  const forMe = grid.getByRole('list', { name: bar('forMe') });
+  const entry = forMe.getByRole('link', { name: t('mine.title'), exact: true });
+  await expect(entry).toHaveAttribute('href', `${new URL(page.url()).origin}/mine`);
+  await expect(entry).toHaveAttribute('aria-current', 'page');
+  await expect(grid.getByRole('link', { name: t('app.name'), exact: true })).toHaveCount(0);
+  await vos.check('Ida: Meine Spenden unter „Für mich“');
+  await entry.click();
+  await expect(page).toHaveURL(/\/mine$/);
+  await expect(page.getByRole('heading', { level: 1, name: t('mine.title') })).toBeVisible();
+  await expect(grid).toBeHidden();
 
   const popup = page.waitForEvent('popup');
   await receipts.getByRole('button', { name: t('mine.copyLabel', { number }), exact: true }).click();
