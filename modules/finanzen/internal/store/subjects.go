@@ -274,10 +274,10 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 // reopen a year and clears it from every request that did not take
 // effect (eraseReopenings), and returns the rows changed.
 // Entries, counts, closings and carry corrections keep their sub as part
-// of the record (lit. c), the signatures of an audit its sub and name (lit. f);
-// confirmed requests to reopen keep both subs (lit. c and f);
-// EntriesBookedBy, CountsBy, ClosingsBy, CarryCorrectionsBy, AuditsBy and ReopeningsBy tell whether there
-// are any. Its rows of audit_log stay until
+// of the record (lit. c), the signatures of an audit its sub and name
+// (lit. f); confirmed requests to reopen keep both subs (lit. c and f);
+// EntriesBookedBy, CountsBy, ClosingsBy, CarryCorrectionsBy, AuditsBy and
+// ReopeningsBy tell whether there are any. Its rows of audit_log stay until
 // retention.AuditYears (audit true when there are any).
 func (s *Store) EraseAccount(ctx context.Context, sub string) (rows int64, audit bool, err error) {
 	err = inTx(ctx, s.db, func(tx *sql.Tx) error {

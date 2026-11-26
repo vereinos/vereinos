@@ -124,8 +124,8 @@
       "year_open_audit": "The year has been reopened in the meantime. Auditing is only possible after the next closing. The page has been reloaded.",
       "audited_audit": "The year has been audited in the meantime: the audit note is recorded. The page has been reloaded.",
       "restore_unconfirmed_audit": "After a restore the cash audit is locked too until the next receipt numbers are confirmed. A person with the right “Close” does that in the cash book.",
-      "category_missing": "The carry correction needs the category “Cash difference” (key cash_difference). Create it under Set up, categories.",
-      "carry_correction": "A carry correction cannot be reversed. It can only be undone by reopening the year before and closing it again."
+      "category_missing": "The carry correction needs the category “Cash difference”, or it does not fit the direction of the correction. Create it under Set up, categories, or switch it to “Both”. If you lack the right Set up, ask a person who has it.",
+      "carry_correction": "A carry correction can be neither deleted nor reversed. It can only be replaced if the year before is reopened and closed again."
     }
   },
   "banner": {
@@ -902,21 +902,20 @@
       "carry_possible": {
         "title": "The opening balances {{next}} can be carried over",
         "fail": "For these accounts the opening balance {{next}} differs from the closing balance, and the account was counted in {{next}} already or the cash box would go below zero.",
-        "hint": "So closing is not possible yet. Until then the year {{year}} stays open, and you can keep booking. A negative closing balance has no carry correction: first sort out the entries of {{year}}. To keep it from happening again: set the opening balance of a new year only after the count on 31 December.",
+        "hint": "So closing is not possible yet. Until then the year {{year}} stays open, and you can keep booking. What to do for which cash box is said below under “Carry correction”. To keep it from happening again: set the opening balance of a new year only after the count on 31 December.",
         "hintCorrectable": "This point stays red. You can close all the same if you note a carry correction for each cash box below; the closing then books it. To keep it from happening again: set the opening balance of a new year only after the count on 31 December."
       }
     },
     "carry": {
       "title": "Carry correction",
       "help": "What is a carry correction?",
-      "text": "For these accounts the opening balance {{next}} is fixed already but differs from the closing balance {{year}}. The closing carries the closing balance all the same and books the difference on 1 January {{next}} as a carry correction. Every daily balance and every count in {{next}} stays as it is.",
-      "categoryMissing": "The carry correction needs the category “Cash difference” (key cash_difference). Create it under Set up, categories, then go on.",
+      "text": "For these cash boxes the opening balance {{next}} is fixed already but differs from the closing balance {{year}}. The closing sets the opening balance to the closing balance all the same and books the difference on 1 January {{next}} as a carry correction. The balances from 1 January on and the counts in {{next}} stay as they are.",
+      "categoryMissing": "The carry correction needs the category “Cash difference”. Create it under Set up, categories, then go on. If you lack the right Set up, ask a person who has it.",
       "current": "Opening balance {{next}} now",
       "carried": "Carry (closing balance {{year}})",
       "difference": "Difference",
-      "notCorrectable": "No carry correction is possible here because the closing balance {{year}} is negative or too large. First sort out the entries of {{year}}.",
-      "directionIn": "The correction books {{amount}} as income on 1 January {{next}}.",
-      "directionOut": "The correction books {{amount}} as an expense on 1 January {{next}}.",
+      "directionIn": "The closing sets the opening balance {{next}} to {{carried}} and books {{amount}} as income “Cash difference” on 1 January {{next}}. So the balance on 1 January stays the same.",
+      "directionOut": "The closing sets the opening balance {{next}} to {{carried}} and books {{amount}} as an expense “Cash difference” on 1 January {{next}}. So the balance on 1 January stays the same.",
       "noted": "Noted, area: {{area}}",
       "notedReason": "Reason: {{reason}}",
       "open": "Not noted yet.",
@@ -924,20 +923,26 @@
       "change": "Change the note…",
       "remove": "Remove the note",
       "dialogTitle": "Carry correction for {{account}}",
-      "dialogText": "It is booked only with the closing of {{year}}. Until then you can change or remove the note.",
-      "account": "Account",
-      "areaHint": "Choose the area in which the cash box books its cash differences. The default is the area of the category “Cash difference”.",
+      "dialogText": "It is booked only with the closing of {{year}}. Until then you can change or remove the note. It holds only while this page is open.",
+      "areaHint": "The default, the area of the category “Cash difference”, fits in most cases. Change it only if your club books cash differences in another area.",
       "reason": "Why did the opening balance differ? (no names)",
-      "reasonHint": "The reason shows in the cash book and on the audit page and is kept for 10 years. Name the mistake, not persons.",
+      "reasonHint": "For example “opening balance estimated before the count” or “change from the summer fair not counted”. If you do not know the cause, write honestly “cause can no longer be found”. No names: the reason shows in the cash book and on the audit page and is kept for 10 years.",
       "reasonMissing": "Please give a reason.",
       "reasonLong": "At most {{max}} characters.",
-      "confirm": "I book the carry correction of {{amount}} on 1 January {{next}}.",
+      "confirm": "I book the carry correction of {{amount}} on 1 January {{next}} and know that it is final.",
       "confirmMissing": "Please confirm the entry.",
-      "later": "The correction cannot be reversed. It can only be undone by reopening the year and closing it again.",
+      "later": "The entry can then be neither deleted nor reversed. It can only be replaced if the year {{year}} is reopened (that needs a request and a second person) and closed again.",
       "save": "Note",
       "countTitle": "Count the cash box soon",
       "countText": "The carry correction is booked on 1 January {{next}}. The daily balances have not changed. Count the cash box soon all the same, so that book and cash surely match.",
-      "countLink": "Count {{account}}"
+      "countLink": "Count {{account}}",
+      "keep": "A note holds only while this page is open. If you reload or leave the page, the note is gone. Nothing is booked before closing, so note and close the year {{year}} in one go.",
+      "onlyClose": "Only persons with the right Close may note a correction.",
+      "categoryDirection": "The category “Cash difference” does not fit this correction: it is set up for income only or for expenses only. Switch it to “Both” under Set up, categories, or ask a person with the right Set up to do so.",
+      "categoriesFailed": "The categories could not be loaded, so noting is not possible right now. Reload the page later.",
+      "notCorrectableNegative": "No carry correction is possible here: the closing balance {{year}} of this cash box is negative ({{amount}}), and a cash box cannot start the new year below zero. Check the entries {{year}} of this cash box in the cash book: if income is missing or an expense is too high, correct it in {{year}}. Then the closing works. If you are stuck, turn to the person who looks after VereinOS in your club.",
+      "notCorrectableLarge": "No carry correction is possible here: the closing balance {{year}} or the difference is larger than {{max}}, the largest amount of an entry. That is almost always a typing error. Check the entries {{year}} and the opening balance {{next}} of this cash box. If you are stuck, turn to the person who looks after VereinOS in your club.",
+      "removed": "Note removed."
     },
     "lock": {
       "entries": "booking",
@@ -1168,7 +1173,8 @@
       "carryClosing": "Closing of the year",
       "carryFrom": "Opening balance before",
       "carryTo": "Opening balance after",
-      "carryDocNos": "Carry corrections {{next}}"
+      "carryDocNos": "Carry corrections {{next}}",
+      "lateCarry": "This is a carry correction, see “Carry corrections on 1 January”."
     },
     "action": {
       "ACCOUNT_CHANGED": "Account changed",

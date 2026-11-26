@@ -415,6 +415,50 @@ func TestCarryCorrectionReopen(t *testing.T) {
 			t.Fatalf("%+v %v", res, err)
 		}
 	})
+	t.Run("three rounds with a count in between", func(t *testing.T) {
+		// Round 1 (+10.00), round 2 (+15.00), a count on 2026-01-02, round 3
+		// (+25.00, closing balance 0, so no count of 2025-12-31 is due): the
+		// count between the rounds still adds up and no day changes.
+		f := newClosingFixture(t)
+		conflictNegative(t, f)
+		before := f.dayBalances(t, f.cash)
+		closed, err := f.closeWith(t, CarryCorrectionInput{AccountID: f.cash, Reason: "erste"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		reopen(t, f, closed)
+		f.book(t, f.expense(f.cash, "2025-12-31", 1_500))
+		f.countCash(t, f.cash, "2025-12-31", 2_500)
+		if closed, err = f.closeWith(t, CarryCorrectionInput{AccountID: f.cash, Reason: "zweite"}); err != nil {
+			t.Fatal(err)
+		}
+		between := f.countCash(t, f.cash, "2026-01-02", 500)
+		reopen(t, f, closed)
+		f.book(t, f.expense(f.cash, "2025-12-31", 2_500))
+		cr := f.carryOf(t, f.cash)
+		if !cr.Conflict || !cr.Correctable || cr.DifferenceCents != 2_500 || cr.CarriedCents != 0 {
+			t.Fatalf("%+v", cr)
+		}
+		third, err := f.closeWith(t, CarryCorrectionInput{AccountID: f.cash, Reason: "Ursache nicht mehr feststellbar"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(third.CarryCorrections) != 1 || third.CarryCorrections[0].AmountCents != 2_500 {
+			t.Fatalf("%+v", third.CarryCorrections)
+		}
+		if n := f.count(t, `SELECT sum(to_cents - from_cents) FROM carry_corrections WHERE year = 2025`); n != -5_000 {
+			t.Fatalf("sum %d", n)
+		}
+		if after := f.dayBalances(t, f.cash); !slices.Equal(before, after) {
+			t.Fatalf("day balances %v, then %v", before, after)
+		}
+		if _, err := f.s.CountReportData(ctx, f.cash, between.ID); err != nil {
+			t.Fatal(err)
+		}
+		if res, err := f.s.VerifyChain(ctx, 2026); err != nil || res.State != ChainComplete || res.CountsState != ChainComplete {
+			t.Fatalf("%+v %v", res, err)
+		}
+	})
 	t.Run("same closing balance", func(t *testing.T) {
 		f := newClosingFixture(t)
 		conflictCounted(t, f)

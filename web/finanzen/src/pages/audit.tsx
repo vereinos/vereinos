@@ -440,6 +440,7 @@ function Facts({ a, name }: { a: AuditData; name: (id: string) => string }) {
   const day = (d: string) => formatDay(d, lang);
   const time = (at: string) => formatTime(at, lang);
   const gaps = a.chain.gaps ?? [];
+  const carryDocs = new Set((a.carry_corrections ?? []).map((c) => c.doc_no));
   const broken = a.chain.broken_at !== null;
   const countsBroken = a.chain.counts_state === 'broken';
   const reopenings = a.reopenings.closed_at ?? [];
@@ -545,12 +546,15 @@ function Facts({ a, name }: { a: AuditData; name: (id: string) => string }) {
 
       <FactSection id="late" title={t('audit.facts.late')} count={a.late.count} explain={t('audit.facts.lateExplain')} truncated={a.late.truncated}>
         {items(a.late, (l) => (
+          <>
           <dl className="flex flex-col gap-1">
             <Row label={t('audit.facts.docNo')} value={l.doc_no} />
             <Row label={t('audit.facts.account')} value={name(l.account_id)} />
             <Row label={t('audit.facts.bookedOn')} value={day(l.booked_on)} />
             <Row label={t('audit.facts.writtenOn')} value={t('audit.facts.writtenLater', { day: day(l.written_on), count: l.days })} />
           </dl>
+          {carryDocs.has(l.doc_no) && <p className="text-on-surface-variant">{t('audit.facts.lateCarry')}</p>}
+          </>
         ))}
       </FactSection>
 

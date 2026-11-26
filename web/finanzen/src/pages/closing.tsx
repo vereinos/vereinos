@@ -315,6 +315,7 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
         year={c.year}
         carry={carry}
         categories={categories.data}
+        categoriesFailed={categories.isError}
         noted={noted}
         mayClose={may.close}
         name={name}

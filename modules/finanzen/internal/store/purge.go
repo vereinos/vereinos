@@ -30,8 +30,9 @@ type PurgeResult struct {
 
 // PurgeRecords deletes the cash counts, the entries with their lines, the
 // rows of number_floors, the audit (note, signatures, drafts) and the
-// closings, the requests to reopen and the carry corrections whose entry lies in the year past retain_until, by the earlier of the day of
-// the store and that of the database (the triggers count by the latter),
+// closings, the requests to reopen and the carry corrections whose entry
+// lies in the year past retain_until, by the earlier of the day of the
+// store and that of the database (the triggers count by the latter),
 // each year whole in its own transaction, counts and lines first (both
 // point to entries), the requests to reopen and the audit before the
 // closings. A request that did not take effect goes one year after its
