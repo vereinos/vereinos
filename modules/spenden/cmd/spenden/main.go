@@ -21,6 +21,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/coredir"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/daily"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/notify"
+	"codeberg.org/oerm/vereinos/modules/spenden/internal/receiptmail"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/session"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
@@ -97,6 +98,16 @@ func coreClient() *http.Client {
 	}
 }
 
+// mailWorker is the worker of the mail "receipt ready", or nil without
+// module URL, core URL or secret: the rows then stay PENDING.
+func mailWorker(cfg config, secret string, st *store.Store, dir *coredir.Client, client *http.Client, log *slog.Logger) *receiptmail.Worker {
+	sender := receiptmail.New(receiptmail.Config{CoreURL: cfg.coreURL, ClientID: cfg.clientID, ClientSecret: secret, Client: client})
+	if sender == nil || cfg.moduleURL == "" {
+		return nil
+	}
+	return &receiptmail.Worker{Store: st, Directory: dir, Mailer: sender, ModuleURL: cfg.moduleURL, Log: log}
+}
+
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 	slog.SetDefault(log)
@@ -135,6 +146,7 @@ func run(log *slog.Logger) error {
 	client := coreClient()
 	apiCfg := api.Config{Store: st, ModuleID: cfg.moduleID, Version: cfg.version, Logger: log, CorePublicURL: cfg.issuer}
 	var sender *notify.Sender
+	var mails *receiptmail.Worker
 	if cfg.coreURL != "" && cfg.issuer != "" {
 		keys := vosauth.NewCache(cfg.coreURL+"/oidc/jwks", client, nil, func(err error) {
 			log.Warn("spenden: loading the JWKS of the core failed", "err", err)
@@ -149,14 +161,16 @@ func run(log *slog.Logger) error {
 				Issuer: cfg.issuer, CoreURL: cfg.coreURL, ModuleURL: cfg.moduleURL,
 				ClientID: cfg.clientID, ClientSecret: secret, Keys: keys, Client: client, Logger: log,
 			})
-			apiCfg.Directory = coredir.New(coredir.Config{CoreURL: cfg.coreURL, ClientID: cfg.clientID, ClientSecret: secret, Client: client})
+			dir := coredir.New(coredir.Config{CoreURL: cfg.coreURL, ClientID: cfg.clientID, ClientSecret: secret, Client: client})
+			apiCfg.Directory = dir
 			sender = notify.New(notify.Config{CoreURL: cfg.coreURL, ClientID: cfg.clientID, ClientSecret: secret, Client: client})
+			mails = mailWorker(cfg, secret, st, dir, client, log)
 		}
 	} else {
 		log.Warn("spenden: VOS_CORE_URL or VOS_OIDC_ISSUER missing, /vos/* refuses every call")
 	}
 	if apiCfg.Sessions == nil {
-		log.Warn("spenden: sign-in is not configured, /login and /api answer 503 and no notification is sent")
+		log.Warn("spenden: sign-in is not configured, /login and /api answer 503 and no notification or mail is sent")
 	}
 
 	srv := &http.Server{
@@ -182,6 +196,11 @@ func run(log *slog.Logger) error {
 		notifier = sender
 	}
 	go daily.Loop(ctx, st, notifier, log, tick.C)
+	if mails != nil {
+		mailTick := time.NewTicker(receiptmail.Every)
+		defer mailTick.Stop()
+		go mails.Loop(ctx, mailTick.C)
+	}
 	log.Info("spenden: listening", "addr", ln.Addr().String(), "version", cfg.version)
 
 	select {

@@ -55,6 +55,7 @@ export const EMPTY_SETTINGS: Settings = {
   signer_name: null,
   notify_role: 'vorstand',
   fee_clause: null,
+  member_mail: false,
   backup_confirmed_at: null,
   updated_at: null,
   key_state: 'ok',

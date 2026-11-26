@@ -542,7 +542,8 @@ func newNonce() string {
 // PrepareReceipt, the restore and the data key again, the replacement,
 // the number, the page from render, the sealed copy and recipient, the
 // chain, the items, the periods of donations and donor, the print when
-// in.Printed and RECEIPT_ISSUED. If render fails, nothing is saved. It
+// in.Printed, the mail of a member while member_mail is on and
+// RECEIPT_ISSUED. If render fails, nothing is saved. It
 // returns the receipt and the page without footer.
 func (s *Store) IssueReceipt(ctx context.Context, in IssueInput, render func(Numbered) ([]byte, error), sub string) (Receipt, []byte, error) {
 	rec, err := validRecipient(in.Recipient)
@@ -648,6 +649,9 @@ func (s *Store) IssueReceipt(ctx context.Context, in IssueInput, render func(Num
 			if _, err := tx.ExecContext(ctx, `INSERT INTO receipt_prints (receipt_id, printed_at) VALUES (?, ?)`, id, now); err != nil {
 				return fmt.Errorf("store: receipt print: %w", err)
 			}
+		}
+		if err := s.queueMail(ctx, tx, id, draft.Settings.MemberMail, draft.Donor.Member); err != nil {
+			return err
 		}
 		if err := s.audit(ctx, tx, sub, AuditReceiptIssued, id, string(draft.Kind)); err != nil {
 			return err

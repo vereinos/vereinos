@@ -1,10 +1,10 @@
 {
   "id": "spenden",
-  "version": "2026.11.12",
+  "version": "2026.11.13",
   "name": { "de": "Spenden", "en": "Donations" },
   "image": "codeberg.org/oerm/vereinos-spenden",
   "ingress": { "port": 8080, "path": "/" },
-  "permissions": ["core.roles.read", "core.register.read", "core.register.address", "core.notifications.send"],
+  "permissions": ["core.roles.read", "core.register.read", "core.register.address", "core.notifications.send", "core.mail.send"],
   "provides": {
     "setup": { "path": "/setup", "right": "spenden.einrichten" },
     "rights": ["spenden.lesen", "spenden.verwalten", "spenden.bestaetigen", "spenden.einrichten"],
@@ -26,6 +26,9 @@
     ],
     "notifications": [
       { "kind": "spenden.exemption", "name": { "de": "Freistellungsbescheid läuft ab", "en": "Tax exemption notice expires" } }
+    ],
+    "mail": [
+      { "kind": "spenden.receipt-ready", "name": { "de": "Zuwendungsbestätigung liegt bereit", "en": "Donation receipt ready" } }
     ]
   },
   "database": "sqlite",

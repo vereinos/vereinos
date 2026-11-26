@@ -2,7 +2,8 @@
 // module Spenden: an httptest server with its own ES256 keys
 // (sdk/vosauth/vosauthtest) that serves the JWKS, the token endpoint, the
 // role directory, the member register, the addresses of members
-// (vos-address.v1) and the notification endpoint, and signs ID and call
+// (vos-address.v1), the notification endpoint and the mail endpoint
+// (mail-message.v1), and signs ID and call
 // tokens like the core does. Only tests import it;
 // sdk/vosauth/vosauthtest/guard_test.go keeps it out of every program.
 package fakecore
@@ -49,6 +50,17 @@ type Notification struct {
 	Key        string            `json:"key"`
 }
 
+// Mail is a mail the module sent (mail-message.v1).
+type Mail struct {
+	To struct {
+		Member string `json:"member"`
+	} `json:"to"`
+	Subject map[string]string `json:"subject"`
+	Text    map[string]string `json:"text"`
+	Key     string            `json:"key"`
+	Kind    string            `json:"kind"`
+}
+
 // Core is the fake core.
 type Core struct {
 	t        testing.TB
@@ -79,6 +91,13 @@ type Core struct {
 	addresses       map[string]Address
 	addressStatus   int
 	addressRequests [][]string
+	// noAccount are members of the register without an account.
+	noAccount map[string]bool
+	// mails are the mails received, mailIDs the id per key; mailStatus,
+	// if set, is the answer of the mail endpoint.
+	mails      []Mail
+	mailIDs    map[string]string
+	mailStatus int
 }
 
 // Address is an address of vos-address.v1.
@@ -106,6 +125,7 @@ func New(t testing.TB, issuer, moduleID, secret string) *Core {
 	mux.HandleFunc("POST /api/v1/module/notifications", c.notify)
 	mux.HandleFunc("GET /api/v1/module/register", c.register)
 	mux.HandleFunc("POST /api/v1/module/addresses", c.addressesHandler)
+	mux.HandleFunc("POST /api/v1/module/mail", c.mail)
 	c.Server = httptest.NewServer(mux)
 	t.Cleanup(c.Server.Close)
 	return c
@@ -138,6 +158,43 @@ func (c *Core) SetMembers(pageSize int, pseudonyms ...string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.members, c.pageSize = pseudonyms, pageSize
+}
+
+// SetNoAccount makes members the only members of the register without
+// an account (sub null); every other has sub-member-<i>.
+func (c *Core) SetNoAccount(members ...string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.noAccount = map[string]bool{}
+	for _, m := range members {
+		c.noAccount[m] = true
+	}
+}
+
+// SetMailStatus makes the mail endpoint answer status; 0 is 202.
+func (c *Core) SetMailStatus(status int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.mailStatus = status
+}
+
+// Mails returns the mails received so far, also those answered with an
+// error.
+func (c *Core) Mails() []Mail {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return slices.Clone(c.mails)
+}
+
+// MailKeys counts the calls of the mail endpoint per key.
+func (c *Core) MailKeys() map[string]int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := map[string]int{}
+	for _, m := range c.mails {
+		out[m.Key]++
+	}
+	return out
 }
 
 // SetRegisterStatus makes the register answer status; 0 is normal.
@@ -298,7 +355,7 @@ type registerEntry struct {
 func (c *Core) register(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
 	c.fetches++
-	status, all, size := c.registerStatus, c.members, c.pageSize
+	status, all, size, noAccount := c.registerStatus, c.members, c.pageSize, maps.Clone(c.noAccount)
 	c.mu.Unlock()
 	switch {
 	case status != 0:
@@ -323,8 +380,11 @@ func (c *Core) register(w http.ResponseWriter, r *http.Request) {
 	for i, m := range all[start:end] {
 		n := strconv.Itoa(start + i)
 		number, sub := "M-4711-"+n, "sub-member-"+n
-		entries = append(entries, registerEntry{Member: m, GivenName: "Vorname" + n, FamilyName: "Nachname" + n, JoinedOn: "2020-01-01",
-			MemberNumber: &number, Sub: &sub})
+		e := registerEntry{Member: m, GivenName: "Vorname" + n, FamilyName: "Nachname" + n, JoinedOn: "2020-01-01", MemberNumber: &number, Sub: &sub}
+		if noAccount[m] {
+			e.Sub = nil
+		}
+		entries = append(entries, e)
 	}
 	var next *string
 	if end < len(all) {
@@ -429,6 +489,46 @@ func (c *Core) notify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusAccepted, map[string]string{})
+}
+
+// mail answers like the core (sdk/mail.md): unknown fields are refused,
+// the same key gives the same id.
+func (c *Core) mail(w http.ResponseWriter, r *http.Request) {
+	if !c.client(r) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
+		return
+	}
+	if r.Header.Get("Content-Type") != "application/json" {
+		writeJSON(w, http.StatusUnsupportedMediaType, map[string]string{"error": "unsupported_media_type"})
+		return
+	}
+	var m Mail
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&m); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_body"})
+		return
+	}
+	c.mu.Lock()
+	c.mails = append(c.mails, m)
+	status := c.mailStatus
+	if c.mailIDs == nil {
+		c.mailIDs = map[string]string{}
+	}
+	id, ok := c.mailIDs[m.Key]
+	if !ok && status == 0 {
+		id = fmt.Sprintf("00000000-0000-4000-8000-%012d", len(c.mailIDs)+1)
+		c.mailIDs[m.Key] = id
+	}
+	c.mu.Unlock()
+	switch {
+	case status == http.StatusForbidden:
+		writeJSON(w, status, map[string]any{"error": "forbidden", "rights": []string{"core.mail.send"}})
+	case status != 0:
+		writeJSON(w, status, map[string]string{"error": "internal"})
+	default:
+		writeJSON(w, http.StatusAccepted, map[string]string{"id": id})
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

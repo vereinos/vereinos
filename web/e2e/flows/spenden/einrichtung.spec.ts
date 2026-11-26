@@ -38,6 +38,10 @@ test('Einrichtung', async ({ page, vos }) => {
   await club.getByLabel(t('settings.club.signer'), { exact: true }).fill('Kassenwartin Muster');
   await expect(club.getByLabel(t('settings.club.role'), { exact: true })).toHaveAttribute('placeholder', 'vorstand');
   await answer(club, t('question.fee_clause'), true);
+  // S5-ii: the mail to members is off from the start and saved with the club data; no project switches it on.
+  await expect(club.getByRole('switch', { name: t('settings.memberMail.label') })).not.toBeChecked();
+  await expect(club.getByText(t('settings.memberMail.hint'), { exact: true })).toBeVisible();
+  await expect(club.getByRole('link', { name: t('settings.memberMail.help') })).toHaveAttribute('href', /\/hilfe\/spenden-bestaetigungen#mail$/);
   await vos.check('Vereinsdaten ausgefüllt');
   await club.getByRole('button', { name: t('action.save'), exact: true }).click();
   await expect(status(page, t('settings.club.saved'))).toBeVisible();

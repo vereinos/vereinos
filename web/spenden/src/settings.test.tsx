@@ -5,7 +5,8 @@ import { FakeServer } from './test/fake-server';
 import { answer, button, click, eventually, field, openDialog, question, renderApp, submit, type, until } from './test/helpers';
 
 const de = createI18n('de').t;
-const KEYS = ['club_name', 'club_address', 'tax_office', 'tax_number', 'signer_name', 'notify_role', 'fee_clause'];
+const KEYS = ['club_name', 'club_address', 'tax_office', 'tax_number', 'signer_name', 'notify_role', 'fee_clause', 'member_mail'];
+const en = createI18n('en').t;
 
 async function settingsPage() {
   const app = await renderApp({ path: '/settings' });
@@ -34,7 +35,46 @@ describe('club data', () => {
       signer_name: 'Kassenwartin Muster',
       notify_role: null,
       fee_clause: true,
+      member_mail: false,
     });
+  });
+
+  it('the switch for the mail "receipt ready" is off, says what it does and is saved with the club data', async () => {
+    const server = new FakeServer();
+    fill(server);
+    const app = await settingsPage();
+    const toggle = app.container.querySelector<HTMLInputElement>('input[role="switch"]')!;
+    expect(toggle.checked).toBe(false);
+    expect(toggle.closest('label')?.textContent).toBe(de('settings.memberMail.label'));
+    expect(document.getElementById(toggle.getAttribute('aria-describedby')!)?.textContent).toBe(de('settings.memberMail.hint'));
+    expect(de('settings.memberMail.hint')).toContain('ohne Betrag');
+    expect(app.container.querySelector('a[href="https://verein.example/hilfe/spenden-bestaetigungen#mail"]')?.textContent).toBe(de('settings.memberMail.help'));
+    await click(toggle);
+    expect(server.callsTo('PUT', '/api/settings')).toHaveLength(0);
+    await click(button(app.container, 'Speichern'));
+    await until(() => server.callsTo('PUT', '/api/settings').length === 1);
+    expect(server.callsTo('PUT', '/api/settings')[0]!.body).toMatchObject({ member_mail: true });
+    await until(() => app.text().includes('Vereinsdaten gespeichert.'));
+    expect(app.container.querySelector<HTMLInputElement>('input[role="switch"]')!.checked).toBe(true);
+  });
+
+  it('the switch has its texts in English; without spenden.einrichten it shows the state as text', async () => {
+    const server = new FakeServer();
+    fill(server);
+    const app = await renderApp({ path: '/settings', language: 'en' });
+    await eventually(() => app.container.querySelector<HTMLInputElement>('input[role="switch"]')!);
+    for (const key of ['settings.memberMail.label', 'settings.memberMail.hint', 'settings.memberMail.help', 'settings.memberMail.on', 'settings.memberMail.off']) {
+      expect(en(key)).not.toBe(key);
+      expect(en(key)).not.toBe(de(key));
+    }
+    for (const key of ['settings.memberMail.label', 'settings.memberMail.hint', 'settings.memberMail.help']) expect(app.text()).toContain(en(key));
+    const reader = new FakeServer();
+    fill(reader);
+    reader.settings.member_mail = true;
+    reader.rights = reader.rights.filter((r) => r !== 'spenden.einrichten');
+    const read = await settingsPage();
+    expect(read.container.querySelector('input[role="switch"]')).toBeNull();
+    expect(read.text()).toContain(de('settings.memberMail.on'));
   });
 
   it('asks the fee question without an answer while it is null, and refuses missing fields before sending', async () => {
@@ -80,12 +120,12 @@ describe('club data', () => {
     const server = new FakeServer();
     const app = await settingsPage();
     expect(app.text()).toContain(de('settings.backup.hint'));
-    const box = app.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    const box = app.container.querySelector<HTMLInputElement>('input[type="checkbox"]:not([role="switch"])')!;
     expect(box.checked).toBe(false);
     await click(box);
     await until(() => app.text().includes('Sicherung von VereinOS samt Schlüsseldatei bestätigt am 24.11.2026'));
     expect(server.callsTo('POST', '/api/settings/backup-confirmed')[0]!.body).toEqual({ confirm: true });
-    expect(app.container.querySelector('input[type="checkbox"]')).toBeNull();
+    expect(app.container.querySelector('input[type="checkbox"]:not([role="switch"])')).toBeNull();
   });
 });
 

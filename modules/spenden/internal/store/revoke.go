@@ -16,7 +16,8 @@ const MaxPrints = 50
 const coreObject = "core"
 
 // RevokeReceipt revokes the receipt id by sub for reason (1–200
-// characters): state REVOKED, its items inactive, RECEIPT_REVOKED. The
+// characters): state REVOKED, its items inactive, a PENDING mail
+// SKIPPED/revoked, RECEIPT_REVOKED. The
 // number stays; its donations may be receipted, proven or cancelled again.
 // ErrRestoreUnconfirmed while a restore waits, ErrNotFound,
 // ErrAlreadyRevoked.
@@ -48,6 +49,11 @@ func (s *Store) RevokeReceipt(ctx context.Context, id, reason, sub string) (Rece
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE receipt_items SET active = 0 WHERE receipt_id = ? AND active = 1`, id); err != nil {
 			return fmt.Errorf("store: revoke receipt items: %w", err)
+		}
+		// A mail the core took already is not called back (S5-ii).
+		if _, err := tx.ExecContext(ctx, `UPDATE receipt_mails SET state = ?, code = ?, updated_at = ? WHERE receipt_id = ? AND state = ?`,
+			MailSkipped, MailRevoked, formatTime(s.now()), id, MailPending); err != nil {
+			return fmt.Errorf("store: revoke receipt mail: %w", err)
 		}
 		if err := s.audit(ctx, tx, sub, AuditReceiptRevoked, id, string(r.Kind)); err != nil {
 			return err

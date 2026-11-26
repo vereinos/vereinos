@@ -282,6 +282,13 @@
       "feeClauseHint": "„Ja“ setzt auf jede Bestätigung den Satz, dass es sich nicht um einen Mitgliedsbeitrag handelt. Das ist üblich, wenn Mitgliedsbeiträge des Vereins nicht abziehbar sind, etwa bei Sportvereinen. Im Zweifel bei der Steuerberatung oder dem Finanzamt nachfragen. Ohne Antwort gibt es keine Bestätigungen.",
       "feeClauseHelp": "Hilfe zu dieser Frage"
     },
+    "memberMail": {
+      "label": "Mitglieder per E-Mail informieren, wenn eine Bestätigung ausgestellt ist",
+      "hint": "Mitglieder mit Konto bekommen eine kurze E-Mail ohne Betrag mit Link auf „Meine Spenden“. Gilt für Bestätigungen, die ab jetzt ausgestellt werden.",
+      "help": "Hilfe zur E-Mail",
+      "on": "Mitglieder werden per E-Mail informiert, wenn eine Bestätigung ausgestellt ist.",
+      "off": "Mitglieder werden nicht per E-Mail informiert, wenn eine Bestätigung ausgestellt ist."
+    },
     "backup": {
       "title": "Sicherung",
       "label": "Die Sicherung von VereinOS (samt Schlüsseldatei) ist eingerichtet",

@@ -282,6 +282,13 @@
       "feeClauseHint": "“Yes” puts the sentence that the donation is not a membership fee on every receipt. That is usual where membership fees of the club are not deductible, as for sports clubs. If in doubt, ask the tax adviser or the tax office. Without an answer there are no receipts.",
       "feeClauseHelp": "Help on this question"
     },
+    "memberMail": {
+      "label": "Tell members by email when a receipt is issued",
+      "hint": "Members with an account get a short email without the amount, with a link to “My donations”. Applies to receipts issued from now on.",
+      "help": "Help on the email",
+      "on": "Members are told by email when a receipt is issued.",
+      "off": "Members are not told by email when a receipt is issued."
+    },
     "backup": {
       "title": "Backup",
       "label": "The backup of VereinOS (with the key file) is set up",

@@ -120,30 +120,37 @@ func TestExpire(t *testing.T) {
 }
 
 func TestDecodeMembers(t *testing.T) {
-	members, subs, next, err := decodeMembers([]byte(`{"members":[{"member":"p","given_name":"A","family_name":"B","member_number":null,"joined_on":"2020-01-01","left_on":null,"sub":"s"}],"next":"5"}`))
-	if err != nil || next != "5" || len(members) != 1 || members[0] != (Member{Member: "p", GivenName: "A", FamilyName: "B"}) || len(subs) != 1 || subs["s"] != "p" {
-		t.Fatalf("%+v %v %q %v", members, subs, next, err)
+	p, err := decodeMembers([]byte(`{"members":[{"member":"p","given_name":"A","family_name":"B","member_number":null,"joined_on":"2020-01-01","left_on":null,"sub":"s"}],"next":"5"}`))
+	if err != nil || p.next != "5" || len(p.members) != 1 || p.members[0] != (Member{Member: "p", GivenName: "A", FamilyName: "B"}) || len(p.subs) != 1 ||
+		p.subs["s"] != "p" || !p.accounts["p"] {
+		t.Fatalf("%+v %v", p, err)
 	}
 	for _, body := range []string{`[]`, `{}`, `{"members":[{"given_name":"A"}]}`, `not json`} {
-		if _, _, _, err := decodeMembers([]byte(body)); err == nil {
+		if _, err := decodeMembers([]byte(body)); err == nil {
 			t.Errorf("%s accepted", body)
 		}
 	}
-	_, subs, _, err = decodeMembers([]byte(`{"members":[{"member":"p","sub":"s"},{"member":"q","sub":"s"},{"member":"r","sub":null},{"member":"t","sub":""}],"next":null}`))
-	if err != nil || len(subs) != 1 || subs["s"] != "" {
-		t.Fatalf("account of two members: %v %v", subs, err)
+	p, err = decodeMembers([]byte(`{"members":[{"member":"p","sub":"s"},{"member":"q","sub":"s"},{"member":"r","sub":null},{"member":"t","sub":""}],"next":null}`))
+	if err != nil || len(p.subs) != 1 || p.subs["s"] != "" {
+		t.Fatalf("account of two members: %v %v", p.subs, err)
+	}
+	// An account of two members still is an account of each; null and ""
+	// are none.
+	if !p.accounts["p"] || !p.accounts["q"] || p.accounts["r"] || p.accounts["t"] {
+		t.Fatalf("accounts %v", p.accounts)
 	}
 	// The same member twice is still that member, as across pages.
-	_, subs, _, err = decodeMembers([]byte(`{"members":[{"member":"p","sub":"s"},{"member":"p","sub":"s"}],"next":null}`))
-	if err != nil || subs["s"] != "p" {
-		t.Fatalf("one member twice: %v %v", subs, err)
+	p, err = decodeMembers([]byte(`{"members":[{"member":"p","sub":"s"},{"member":"p","sub":"s"}],"next":null}`))
+	if err != nil || p.subs["s"] != "p" {
+		t.Fatalf("one member twice: %v %v", p.subs, err)
 	}
 }
 
 // TestMemberOfSub: the member of an account over every page; none for an
 // unknown account, an empty one or one of two members (also across
-// pages); from the cache while fresh and during an outage up to StaleFor,
-// then ErrUnavailable; ForgetMember drops it.
+// pages); from the cache while fresh, ErrUnavailable as soon as it is
+// older than FreshFor and the core is down, while Members still answers
+// from it; ForgetMember drops it.
 func TestMemberOfSub(t *testing.T) {
 	ctx := context.Background()
 	c, core, now := newClient(t)
@@ -169,12 +176,11 @@ func TestMemberOfSub(t *testing.T) {
 	}
 	core.SetRegisterStatus(http.StatusBadGateway)
 	*now = now.Add(FreshFor)
-	if m, ok, err := c.MemberOfSub(ctx, "sub-member-1"); m != pseudo("b") || !ok || err != nil {
-		t.Fatalf("stale: %q %v %v", m, ok, err)
-	}
-	*now = now.Add(StaleFor)
 	if _, ok, err := c.MemberOfSub(ctx, "sub-member-1"); ok || !errors.Is(err, ErrUnavailable) {
-		t.Fatalf("past StaleFor: %v %v", ok, err)
+		t.Fatalf("older than FreshFor: %v %v", ok, err)
+	}
+	if list, err := c.Members(ctx); err != nil || len(list) != 3 {
+		t.Fatalf("Members within StaleFor: %v %v", list, err)
 	}
 	core.SetRegisterStatus(0)
 	if _, ok, _ := c.MemberOfSub(ctx, "sub-member-1"); !ok {
@@ -219,5 +225,44 @@ func TestRoleKnown(t *testing.T) {
 	core.SetRolesStatus(http.StatusInternalServerError)
 	if _, err := c.RoleKnown(context.Background(), "kassenwart"); !errors.Is(err, ErrUnavailable) {
 		t.Fatal(err)
+	}
+}
+
+// TestAccountOf: a member with an account, one without, one not in the
+// register; only from a fresh register, never bridging an outage.
+func TestAccountOf(t *testing.T) {
+	ctx := context.Background()
+	c, core, now := newClient(t)
+	core.SetMembers(2, pseudo("a"), pseudo("b"), pseudo("c"))
+	core.SetNoAccount(pseudo("b"))
+	for _, tc := range []struct {
+		member string
+		want   bool
+	}{
+		{pseudo("a"), true},
+		{pseudo("b"), false},
+		{pseudo("c"), true},
+		{pseudo("x"), false},
+	} {
+		if got, err := c.AccountOf(ctx, tc.member); got != tc.want || err != nil {
+			t.Errorf("%s: %v %v", tc.member, got, err)
+		}
+	}
+	if core.RegisterFetches() != 2 {
+		t.Fatalf("fresh cache asked the core: %d", core.RegisterFetches())
+	}
+	core.SetRegisterStatus(http.StatusServiceUnavailable)
+	*now = now.Add(FreshFor - time.Second)
+	if got, err := c.AccountOf(ctx, pseudo("a")); !got || err != nil {
+		t.Fatalf("fresh: %v %v", got, err)
+	}
+	*now = now.Add(time.Second)
+	if got, err := c.AccountOf(ctx, pseudo("a")); got || !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("older than FreshFor: %v %v", got, err)
+	}
+	core.SetRegisterStatus(0)
+	core.SetNoAccount(pseudo("a"))
+	if got, err := c.AccountOf(ctx, pseudo("a")); got || err != nil {
+		t.Fatalf("account gone: %v %v", got, err)
 	}
 }

@@ -141,8 +141,8 @@ var processing = []record{
 		ID: "audit", Storage: "audit", Subjects: staff, LegalBasis: legitimateInterest, Recipients: readers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Prüfprotokoll: wer wann Bescheide, Spender und Zuwendungen eingetragen, geändert, storniert oder gelöscht, die volle Anschrift eines Spenders angesehen, Anschriften von Mitgliedern beim Kern abgerufen, Bestätigungen und vereinfachte Nachweise ausgestellt, gedruckt oder widerrufen, Nummern nach einer Wiederherstellung bestätigt und die Vereinsdaten gespeichert hat (Kassenprüfung), und welches Mitglied wann die Abschrift einer eigenen Bestätigung abgerufen hat",
-			En: "Audit log: who entered, changed, cancelled or deleted notices, donors and donations, viewed the full address of a donor, read addresses of members from the core, issued, printed or revoked receipts and simplified proofs, confirmed the numbers after a restore and saved the club data, and when (audit of the books), and which member viewed the copy of their own receipt, and when",
+			De: "Prüfprotokoll: wer wann Bescheide, Spender und Zuwendungen eingetragen, geändert, storniert oder gelöscht, die volle Anschrift eines Spenders angesehen, Anschriften von Mitgliedern beim Kern abgerufen, Bestätigungen und vereinfachte Nachweise ausgestellt, gedruckt oder widerrufen, Nummern nach einer Wiederherstellung bestätigt und die Vereinsdaten gespeichert hat (Kassenprüfung), welches Mitglied wann die Abschrift einer eigenen Bestätigung abgerufen hat und wann der Kern den Hinweis „Bestätigung liegt bereit“ übernommen hat",
+			En: "Audit log: who entered, changed, cancelled or deleted notices, donors and donations, viewed the full address of a donor, read addresses of members from the core, issued, printed or revoked receipts and simplified proofs, confirmed the numbers after a restore and saved the club data, and when (audit of the books), which member viewed the copy of their own receipt, and when, and when the core took the notice \"receipt ready\"",
 		},
 		Categories: i18n{
 			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Bescheids, Spenders, der Zuwendung, Bestätigung oder des Nachweises, Art der Änderung, bei Abrufen von Anschriften deren Anzahl; keine Inhalte",
@@ -262,8 +262,8 @@ var processing = []record{
 		LegalBasis: legitimateInterest, Recipients: managers, RetentionDays: days(0),
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Prüfen, ob ein Pseudonym zu einem Mitglied gehört, Namen und Mitgliedsnummer zur Auswahl als Spender anzeigen und das Konto einer Sitzung seinem Mitglied zuordnen (Auskunft an das Mitglied über eigene Zuwendungen, „Meine Spenden“)",
-			En: "Checking that a pseudonym belongs to a member, showing names and member number for choosing a donor and matching the account of a session to its member (information to the member about their own donations, \"My donations\")",
+			De: "Prüfen, ob ein Pseudonym zu einem Mitglied gehört, Namen und Mitgliedsnummer zur Auswahl als Spender anzeigen, das Konto einer Sitzung seinem Mitglied zuordnen (Auskunft an das Mitglied über eigene Zuwendungen, „Meine Spenden“) und prüfen, ob ein Mitglied ein Konto hat (Hinweis per E-Mail)",
+			En: "Checking that a pseudonym belongs to a member, showing names and member number for choosing a donor, matching the account of a session to its member (information to the member about their own donations, \"My donations\") and checking that a member has an account (notice by mail)",
 		},
 		Categories: i18n{
 			De: "Pseudonym, Vor- und Familienname, Mitgliedsnummer, pseudonyme Kennung des Kontos (sub); Ein- und Austritt werden beim Lesen verworfen",
@@ -317,6 +317,30 @@ var processing = []record{
 		Retention: i18n{
 			De: fmt.Sprintf("Bis zum 31.12. des Jahres, das %d Jahre nach der Ausstellung liegt, auch nach Löschung des Spenders (Art. 17 Abs. 3 lit. b DSGVO; Entscheidung E3, Prüfpunkt R13); die Kennung des Kontos bis der Kern das Konto löscht", retention.ReceiptYears),
 			En: fmt.Sprintf("Until December 31st of the year %d years after issue, also after the erasure of the donor (Art. 17(3)(b) GDPR; decision E3, Prüfpunkt R13); the identifier of the account until the core erases the account", retention.ReceiptYears),
+		},
+	},
+	{
+		ID: "receipt_mails", Storage: "receipt_mails", Subjects: i18n{De: "Mitglieder des Vereins mit Konto, die gespendet haben", En: "Members of the club with an account who donated"},
+		LegalBasis: i18n{
+			De: "Art. 6 Abs. 1 lit. b DSGVO (Zuwendungsverhältnis, Bestätigung nach § 50 EStDV); der Verein schaltet den Hinweis ein",
+			En: "Art. 6(1)(b) GDPR (relationship of the donation, receipt under § 50 EStDV); the club switches the notice on",
+		},
+		Recipients: i18n{
+			De: "Der Kern (core.mail.send), der die Mail über das Postfach des Vereins an die Adresse des Kontos schickt; das Modul kennt die Adresse nicht",
+			En: "The core (core.mail.send), which sends the mail over the club's mailbox to the address of the account; the module does not know the address",
+		},
+		RecipientCategories: []string{"core"}, ThirdCountryTransfers: []struct{}{},
+		Purpose: i18n{
+			De: "Hinweis an das Mitglied, dass eine Bestätigung bereitliegt (E-Mail ohne Betrag, Nummer und Namen, mit Link auf „Meine Spenden“)",
+			En: "Telling the member that a receipt is ready (mail without amount, number and name, with a link to \"My donations\")",
+		},
+		Categories: i18n{
+			De: "Bezug auf die Bestätigung, Stand des Versands (wartet, übergeben, gescheitert, übersprungen) mit Grund, Kennung der Nachricht beim Kern, Anzahl der Versuche, Zeitpunkte; das Pseudonym nur beim Aufruf des Kerns, nie gespeichert oder im Log",
+			En: "Reference to the receipt, state of sending (waiting, handed over, failed, skipped) with reason, identifier of the message at the core, number of tries, times; the pseudonym only in the call of the core, never stored or logged",
+		},
+		Retention: i18n{
+			De: fmt.Sprintf("Wie die Bestätigung: bis zum 31.12. des Jahres, das %d Jahre nach der Ausstellung liegt; löscht der Kern das Mitglied, sofort", retention.ReceiptYears),
+			En: fmt.Sprintf("As the receipt: until December 31st of the year %d years after issue; at once if the core erases the member", retention.ReceiptYears),
 		},
 	},
 	{

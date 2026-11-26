@@ -38,6 +38,9 @@ type Settings struct {
 	// FeeClause: receipts carry the sentence that the donation is no
 	// membership fee; nil is not answered yet.
 	FeeClause *bool `json:"fee_clause"`
+	// MemberMail: members with an account get the mail "receipt ready"
+	// for receipts issued while it is on (S5-ii); off from the start.
+	MemberMail bool `json:"member_mail"`
 	// BackupConfirmedAt is when the setup confirmed a backup of the core
 	// with core.key (E13); nil never.
 	BackupConfirmedAt *string `json:"backup_confirmed_at"`
@@ -55,6 +58,8 @@ type SettingsInput struct {
 	SignerName  *string      `json:"signer_name"`
 	NotifyRole  *string      `json:"notify_role"`
 	FeeClause   *bool        `json:"fee_clause"`
+	// MemberMail nil keeps the saved value.
+	MemberMail *bool `json:"member_mail"`
 }
 
 // text trims s and checks it: valid UTF-8, no control characters, no
@@ -127,6 +132,7 @@ func (in SettingsInput) Validate() (SettingsInput, error) {
 	}
 	out.NotifyRole = in.NotifyRole
 	out.FeeClause = in.FeeClause
+	out.MemberMail = in.MemberMail
 	return out, nil
 }
 
@@ -139,8 +145,8 @@ func readSettings(ctx context.Context, q querier) (Settings, error) {
 	out := Settings{NotifyRole: DefaultNotifyRole}
 	var address, role sql.NullString
 	err := q.QueryRowContext(ctx, `SELECT club_name, club_address, tax_office, tax_number, signer_name, notify_role, fee_clause,
-		backup_confirmed_at, updated_at FROM settings WHERE id = 1`).Scan(&out.ClubName, &address, &out.TaxOffice, &out.TaxNumber,
-		&out.SignerName, &role, &out.FeeClause, &out.BackupConfirmedAt, &out.UpdatedAt)
+		member_mail, backup_confirmed_at, updated_at FROM settings WHERE id = 1`).Scan(&out.ClubName, &address, &out.TaxOffice, &out.TaxNumber,
+		&out.SignerName, &role, &out.FeeClause, &out.MemberMail, &out.BackupConfirmedAt, &out.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, nil
 	}
@@ -185,8 +191,8 @@ func (s *Store) PutSettings(ctx context.Context, in SettingsInput, sub string) (
 			by = &sub
 		}
 		_, err := tx.ExecContext(ctx, `UPDATE settings SET club_name = ?, club_address = ?, tax_office = ?, tax_number = ?, signer_name = ?,
-			notify_role = ?, fee_clause = ?, updated_by_sub = ?, updated_at = ? WHERE id = 1`,
-			in.ClubName, string(address), in.TaxOffice, in.TaxNumber, in.SignerName, in.NotifyRole, in.FeeClause, by, formatTime(s.now()))
+			notify_role = ?, fee_clause = ?, member_mail = coalesce(?, member_mail), updated_by_sub = ?, updated_at = ? WHERE id = 1`,
+			in.ClubName, string(address), in.TaxOffice, in.TaxNumber, in.SignerName, in.NotifyRole, in.FeeClause, in.MemberMail, by, formatTime(s.now()))
 		if err != nil {
 			return fmt.Errorf("store: put settings: %w", err)
 		}

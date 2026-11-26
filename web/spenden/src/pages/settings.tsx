@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import { type Dispatch, type ReactNode, type SetStateAction, useRef, useState } from 'react';
+import { type Dispatch, type ReactNode, type SetStateAction, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
@@ -34,6 +34,7 @@ export interface ClubDraft {
   signer_name: string;
   notify_role: string;
   fee_clause: boolean | null;
+  member_mail: boolean;
 }
 
 export function draftOf(s: Settings): ClubDraft {
@@ -47,6 +48,7 @@ export function draftOf(s: Settings): ClubDraft {
     signer_name: s.signer_name ?? '',
     notify_role: s.notify_role === DEFAULT_ROLE ? '' : s.notify_role,
     fee_clause: s.fee_clause,
+    member_mail: s.member_mail,
   };
 }
 
@@ -61,6 +63,7 @@ export function settingsInput(d: ClubDraft): SettingsInput {
     signer_name: opt(d.signer_name),
     notify_role: opt(d.notify_role),
     fee_clause: d.fee_clause,
+    member_mail: d.member_mail,
   };
 }
 
@@ -150,6 +153,7 @@ function ClubForm({ settings, onSaved }: { settings: Settings; onSaved: (m: stri
         readOnly={readOnly}
         fee={<FeeClause value={draft.fee_clause} onChange={(v) => setDraft((d) => ({ ...d, fee_clause: v }))} disabled={readOnly} />}
       />
+      <MemberMail value={draft.member_mail} onChange={(v) => setDraft((d) => ({ ...d, member_mail: v }))} disabled={readOnly} />
       {!roleUnknown && <ChangeError error={save.error} />}
       {settings.updated_at && <p className="text-body-small text-on-surface-variant">{t('settings.club.updated', { at: formatTime(settings.updated_at, i18n.language) })}</p>}
       {!readOnly && (
@@ -211,6 +215,35 @@ export function FeeClause({ value, onChange, disabled }: { value: boolean | null
       <YesNo question={t('question.fee_clause')} hint={t('settings.club.feeClauseHint')} value={value} onChange={onChange} disabled={disabled} />
       <HelpLink href="/hilfe/spenden#mitgliedsbeitrag" label={t('settings.club.feeClauseHelp')} className="self-start" />
     </>
+  );
+}
+
+/** The switch of the mail "receipt ready" (member_mail); saved with the club data. */
+function MemberMail({ value, onChange, disabled }: { value: boolean; onChange: (v: boolean) => void; disabled: boolean }) {
+  const { t } = useTranslation();
+  const hintId = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      {disabled ? (
+        <p className="text-body-large">{t(value ? 'settings.memberMail.on' : 'settings.memberMail.off')}</p>
+      ) : (
+        <label className="hover:bg-on-surface/8 flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-small">
+          <span className="text-body-large">{t('settings.memberMail.label')}</span>
+          <input
+            type="checkbox"
+            role="switch"
+            checked={value}
+            aria-describedby={hintId}
+            onChange={(e) => onChange(e.target.checked)}
+            className="accent-primary size-5 shrink-0"
+          />
+        </label>
+      )}
+      <p id={hintId} className="text-body-medium text-on-surface-variant">
+        {t('settings.memberMail.hint')}
+      </p>
+      <HelpLink href="/hilfe/spenden-bestaetigungen#mail" label={t('settings.memberMail.help')} className="self-start" />
+    </div>
   );
 }
 

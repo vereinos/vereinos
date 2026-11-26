@@ -12,10 +12,15 @@
 // choosing one (GET /api/members). Besides it keeps which account (sub)
 // belongs to which member, so that a member sees their own donations
 // ("Meine Spenden", MemberOfSub); an account named by more than one
-// member counts as none. Joining and leaving days are dropped while
-// decoding. Nothing of it is written to the database or the log, and the
-// cache is dropped at the latest StaleFor after the last usable answer of
-// the core.
+// member counts as none. Of every member it keeps whether it has an
+// account at all (AccountOf), for the mail "receipt ready". Joining and
+// leaving days are dropped while decoding. Nothing of it is written to
+// the database or the log, and the cache is dropped at the latest
+// StaleFor after the last usable answer of the core.
+//
+// MemberOfSub and AccountOf decide who sees or is sent personal data, so
+// they answer only from a register at most FreshFor old and never bridge
+// an outage; Members and MemberKnown do, up to StaleFor.
 package coredir
 
 import (
@@ -88,6 +93,8 @@ type page struct {
 	// subs maps the accounts of the page to their member; "" is an account
 	// of more than one member.
 	subs map[string]string
+	// accounts are the members of the page with an account.
+	accounts map[string]bool
 }
 
 // Client asks the core for its roles and caches its register. It is safe
@@ -100,8 +107,10 @@ type Client struct {
 	members map[string]Member
 	// subs maps an account to its member; "" is an account of more than
 	// one member.
-	subs  map[string]string
-	pages []page
+	subs map[string]string
+	// accounts are the members with an account.
+	accounts map[string]bool
+	pages    []page
 	// fetched is when the cache counts as fetched; ForgetMember resets it.
 	fetched time.Time
 	// ok is when the core last answered usably; it bounds StaleFor.
@@ -187,22 +196,46 @@ func (c *Client) MemberKnown(ctx context.Context, member string) (bool, error) {
 }
 
 // MemberOfSub returns the member whose account is sub, with ok false if
-// there is none or more than one. Like Members it answers from the cache
-// while it is fresh, else fetched again, and from the cache during an
-// outage of at most StaleFor; else ErrUnavailable.
+// there is none or more than one. It answers from the cache while it is
+// fresh, else from the register fetched again; if that fails,
+// ErrUnavailable, never the older cache.
 func (c *Client) MemberOfSub(ctx context.Context, sub string) (member string, ok bool, err error) {
 	if sub == "" {
 		return "", false, nil
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.members == nil || c.now().Sub(c.fetched) >= FreshFor {
-		if err := c.refresh(ctx); err != nil && !c.failed(err) {
-			return "", false, err
-		}
+	if err := c.fresh(ctx); err != nil {
+		return "", false, err
 	}
 	member = c.subs[sub]
 	return member, member != "", nil
+}
+
+// AccountOf reports whether member is in the register and has an
+// account; a member without one or no longer in the register is false.
+// Like MemberOfSub it answers only from a fresh register.
+func (c *Client) AccountOf(ctx context.Context, member string) (bool, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.fresh(ctx); err != nil {
+		return false, err
+	}
+	return c.accounts[member], nil
+}
+
+// fresh fetches the register unless the cache is at most FreshFor old;
+// c.mu is held. A failure keeps the cache for Members as failed says, but
+// is returned.
+func (c *Client) fresh(ctx context.Context) error {
+	if c.members != nil && c.now().Sub(c.fetched) < FreshFor {
+		return nil
+	}
+	if err := c.refresh(ctx); err != nil {
+		c.failed(err)
+		return err
+	}
+	return nil
 }
 
 // ForgetMember drops the cache, so the next check reads the register
@@ -217,7 +250,7 @@ func (c *Client) ForgetMember(string) {
 
 // clear drops the cache; c.mu is held.
 func (c *Client) clear() {
-	c.members, c.subs, c.pages, c.fetched, c.ok = nil, nil, nil, time.Time{}, time.Time{}
+	c.members, c.subs, c.accounts, c.pages, c.fetched, c.ok = nil, nil, nil, nil, time.Time{}, time.Time{}
 	if c.drop != nil {
 		c.drop.Stop()
 		c.drop = nil
@@ -241,6 +274,7 @@ func (c *Client) refresh(ctx context.Context) error {
 	var pages []page
 	members := map[string]Member{}
 	subs := map[string]string{}
+	accounts := map[string]bool{}
 	cursor := ""
 	for i := 0; ; i++ {
 		if i == maxPages {
@@ -264,12 +298,15 @@ func (c *Client) refresh(ctx context.Context) error {
 			}
 			subs[sub] = m
 		}
+		for m := range p.accounts {
+			accounts[m] = true
+		}
 		if p.next == "" {
 			break
 		}
 		cursor = p.next
 	}
-	c.pages, c.members, c.subs, c.fetched, c.ok = pages, members, subs, c.now(), c.now()
+	c.pages, c.members, c.subs, c.accounts, c.fetched, c.ok = pages, members, subs, accounts, c.now(), c.now()
 	c.gen++
 	gen := c.gen
 	if c.drop != nil {
@@ -301,11 +338,12 @@ func (c *Client) fetch(ctx context.Context, cursor string, old *page) (page, err
 	if notModified && old != nil {
 		return *old, nil
 	}
-	members, subs, next, err := decodeMembers(body)
+	p, err := decodeMembers(body)
 	if err != nil {
 		return page{}, fmt.Errorf("%w: %s: %w", ErrUnavailable, registerPath, err)
 	}
-	return page{cursor: cursor, etag: newTag, next: next, members: members, subs: subs}, nil
+	p.cursor, p.etag = cursor, newTag
+	return p, nil
 }
 
 // statusError is an answer of the core with an unexpected status.
@@ -392,10 +430,11 @@ func (c *Client) get(ctx context.Context, path, cursor, etag string) (body []byt
 }
 
 // decodeMembers reads a page of the register: its members, which account
-// belongs to which member ("" for an account of more than one) and the
-// cursor of the next page. Member has no field for the days of joining
-// and leaving or the account, so they never reach a caller of Members.
-func decodeMembers(body []byte) ([]Member, map[string]string, string, error) {
+// belongs to which member ("" for an account of more than one), which
+// members have an account and the cursor of the next page. Member has no
+// field for the days of joining and leaving or the account, so they never
+// reach a caller of Members.
+func decodeMembers(body []byte) (page, error) {
 	var doc struct {
 		Members *[]struct {
 			Member
@@ -404,30 +443,29 @@ func decodeMembers(body []byte) ([]Member, map[string]string, string, error) {
 		Next *string `json:"next"`
 	}
 	if err := json.Unmarshal(body, &doc); err != nil {
-		return nil, nil, "", errors.New("not JSON of vos-register.v1")
+		return page{}, errors.New("not JSON of vos-register.v1")
 	}
 	if doc.Members == nil {
-		return nil, nil, "", errors.New("no members")
+		return page{}, errors.New("no members")
 	}
-	members := make([]Member, 0, len(*doc.Members))
-	subs := map[string]string{}
+	p := page{members: make([]Member, 0, len(*doc.Members)), subs: map[string]string{}, accounts: map[string]bool{}}
 	for _, e := range *doc.Members {
 		if e.Member.Member == "" {
-			return nil, nil, "", errors.New("member without pseudonym")
+			return page{}, errors.New("member without pseudonym")
 		}
-		members = append(members, e.Member)
+		p.members = append(p.members, e.Member)
 		if e.Sub == nil || *e.Sub == "" {
 			continue
 		}
-		if have, seen := subs[*e.Sub]; seen && have != e.Member.Member {
-			subs[*e.Sub] = ""
+		p.accounts[e.Member.Member] = true
+		if have, seen := p.subs[*e.Sub]; seen && have != e.Member.Member {
+			p.subs[*e.Sub] = ""
 		} else {
-			subs[*e.Sub] = e.Member.Member
+			p.subs[*e.Sub] = e.Member.Member
 		}
 	}
-	next := ""
 	if doc.Next != nil {
-		next = *doc.Next
+		p.next = *doc.Next
 	}
-	return members, subs, next, nil
+	return p, nil
 }
