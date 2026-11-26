@@ -319,9 +319,24 @@ func TestCountExportErase(t *testing.T) {
 	if len(d.CashCounts) != 1 || d.CashCounts[0] != (store.CountRef{ID: c.ID, AccountID: till.ID, CountedOn: "2026-11-20"}) {
 		t.Fatalf("%s", w.Body.String())
 	}
-	if strings.Contains(w.Body.String(), "7777") {
-		t.Error("export holds the amount")
+	// No amount anywhere in the export: no key ends in _cents.
+	var walk func(v any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case map[string]any:
+			for k, x := range v {
+				if strings.HasSuffix(k, "_cents") || k == "denominations" {
+					t.Errorf("export holds %s", k)
+				}
+				walk(x)
+			}
+		case []any:
+			for _, x := range v {
+				walk(x)
+			}
+		}
 	}
+	walk(decodeBody[any](t, w))
 	w = b.vosCall("POST", "/vos/erase?subject=sub-kasse")
 	mustStatus(t, w, http.StatusOK)
 	if !strings.Contains(w.Body.String(), `"cash_counts"`) {

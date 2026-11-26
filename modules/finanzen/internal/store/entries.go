@@ -167,6 +167,9 @@ type Entry struct {
 	// booked_on, source and the kind of the account.
 	Late  bool   `json:"late"`
 	Lines []Line `json:"lines"`
+	// CarryCorrection marks the entry of a carry correction (F4a-iii), nil
+	// for any other; not in the hash chain.
+	CarryCorrection *EntryCarry `json:"carry_correction"`
 }
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
@@ -531,6 +534,9 @@ func (s *Store) ReverseEntry(ctx context.Context, id, bookedOn, reason, sub stri
 		if orig.ReversesID != nil {
 			return ErrIsReversal
 		}
+		if orig.CarryCorrection != nil {
+			return ErrCarryCorrection
+		}
 		originals := []Entry{orig}
 		if orig.TransferPairID != nil {
 			list, err := queryEntries(ctx, tx, `WHERE e.transfer_pair_id = ? AND e.id <> ?`, *orig.TransferPairID, orig.ID)
@@ -598,23 +604,30 @@ func (s *Store) ReverseEntry(ctx context.Context, id, bookedOn, reason, sub stri
 }
 
 const entryColumns = `e.id, e.account_id, e.year, e.number, e.doc_no, e.chain_seq, e.booked_on, e.kind, e.amount_cents, e.text,
-	e.transfer_pair_id, e.reverses_id, r.id, e.source, e.import_id, e.ledger_ref, e.line_key, e.created_at, e.prev_hash, e.hash, e.retain_until, e.late`
+	e.transfer_pair_id, e.reverses_id, r.id, e.source, e.import_id, e.ledger_ref, e.line_key, e.created_at, e.prev_hash, e.hash, e.retain_until, e.late,
+	cc.year, cc.reason, cc.from_cents, cc.to_cents`
 
 // queryEntries returns the entries matching where (on alias e) in its
 // order, each with its lines and the id of its reversal.
 func queryEntries(ctx context.Context, q querier, where string, args ...any) ([]Entry, error) {
-	rows, err := q.QueryContext(ctx, `SELECT `+entryColumns+` FROM entries e LEFT JOIN entries r ON r.reverses_id = e.id `+where, args...)
+	rows, err := q.QueryContext(ctx, `SELECT `+entryColumns+` FROM entries e LEFT JOIN entries r ON r.reverses_id = e.id
+		LEFT JOIN carry_corrections cc ON cc.entry_id = e.id `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: entries: %w", err)
 	}
 	out := []Entry{}
 	for rows.Next() {
 		var e Entry
+		var carryYear, carryFrom, carryTo *int64
+		var carryReason *string
 		if err := rows.Scan(&e.ID, &e.AccountID, &e.Year, &e.Number, &e.DocNo, &e.ChainSeq, &e.BookedOn, &e.Kind, &e.AmountCents, &e.Text,
 			&e.TransferPairID, &e.ReversesID, &e.ReversedByID, &e.Source, &e.ImportID, &e.LedgerRef, &e.LineKey, &e.CreatedAt,
-			&e.PrevHash, &e.Hash, &e.RetainUntil, &e.Late); err != nil {
+			&e.PrevHash, &e.Hash, &e.RetainUntil, &e.Late, &carryYear, &carryReason, &carryFrom, &carryTo); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("store: entries: %w", err)
+		}
+		if carryYear != nil && carryReason != nil && carryFrom != nil && carryTo != nil {
+			e.CarryCorrection = &EntryCarry{ClosedYear: int(*carryYear), Reason: *carryReason, FromCents: *carryFrom, ToCents: *carryTo}
 		}
 		e.Lines = []Line{}
 		out = append(out, e)

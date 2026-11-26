@@ -63,6 +63,9 @@ const (
 	DetailImport   = "IMPORT"
 	DetailReversed = "REVERSED"
 	DetailCount    = "COUNT"
+	// DetailCarryCorrection: the entry of a carry correction of a closing
+	// (F4a-iii); no amount, no reason.
+	DetailCarryCorrection = "CARRY_CORRECTION"
 	// What a count booked: takings (OPEN_TILL), a difference (LEDGER) or
 	// nothing.
 	DetailTakings    = "TAKINGS"
@@ -96,7 +99,7 @@ var (
 		AuditRestoreAck: true, AuditRecordsPurged: true, AuditAnchorSent: true, AuditCountSaved: true, AuditScopeChanged: true,
 		AuditYearClosed: true, AuditDraftChanged: true, AuditSigned: true, AuditReopenRequest: true, AuditYearReopened: true}
 	auditDetails = map[string]bool{DetailCreated: true, DetailUpdated: true, DetailDeactivated: true, DetailReactivated: true,
-		DetailManual: true, DetailImport: true, DetailReversed: true, DetailCount: true,
+		DetailManual: true, DetailImport: true, DetailReversed: true, DetailCount: true, DetailCarryCorrection: true,
 		DetailTakings: true, DetailDifference: true, DetailNoEntry: true,
 		DetailConfirmed: true, DetailDeleted: true, DetailSent: true, DetailClosed: true, DetailCarried: true,
 		DetailDiscarded: true, DetailSigned: true, DetailCompleted: true,

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/limits"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
 )
 
@@ -212,5 +213,32 @@ func TestCSVText(t *testing.T) {
 		if got := csvText(in); got != want {
 			t.Errorf("%q: %q", in, got)
 		}
+	}
+}
+
+// TestCarryNote: the cash report and the overview page name a carry
+// correction with account, document number and amount and the sentence
+// of R4-y; without one neither says anything of it (AK 8).
+func TestCarryNote(t *testing.T) {
+	o := overview(false)
+	lights := []limits.Light{}
+	for _, render := range []func(store.Overview) ([]byte, error){
+		Report, func(o store.Overview) ([]byte, error) { return OverviewPage(o, lights) },
+	} {
+		page, err := render(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(page), "Übertragskorrektur") {
+			t.Fatal("note without a correction")
+		}
+		with := o
+		with.CarryCorrections = []store.CarryCorrection{{AccountID: "k", EntryID: "e", DocNo: "K1-2026-0007", AmountCents: -1_000}}
+		page, err = render(with)
+		if err != nil {
+			t.Fatal(err)
+		}
+		inOrder(t, string(page), "<p>Enthält eine Übertragskorrektur am 1.1.: Der Anfangsbestand war von Hand anders gesetzt als der gezählte Endbestand des Vorjahres.</p>",
+			"<td>K1 Barkasse</td><td>K1-2026-0007</td><td class=\"num\">-10,00 €</td>")
 	}
 }

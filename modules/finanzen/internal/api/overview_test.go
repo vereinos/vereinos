@@ -93,7 +93,7 @@ func TestOverviewRoute(t *testing.T) {
 		v    any
 		want []string
 	}{
-		{"top", body, sorted("year", "state", "as_of", "chain", "accounts", "areas", "categories", "cost_centers", "totals", "transfers_cents", "lights", "notes", "audit")},
+		{"top", body, sorted("year", "state", "as_of", "chain", "accounts", "areas", "categories", "cost_centers", "totals", "transfers_cents", "lights", "notes", "audit", "carry_corrections")},
 		{"chain", body["chain"], sorted("head", "count", "broken_at")},
 		{"account", first("accounts"), sorted("id", "code", "name", "kind", "opening_cents", "opening_missing", "in_cents", "out_cents", "closing_cents")},
 		{"area", first("areas"), sorted("area", "in_cents", "out_cents", "surplus_cents")},

@@ -67,6 +67,8 @@ type overviewPage struct {
 	Count       int
 	Head        string
 	Notes       []string
+	Carry       []carryRow
+	CarryNote   string
 }
 
 // OverviewPage renders the overview of o to print, always in German and
@@ -86,6 +88,9 @@ func OverviewPage(o store.Overview, lights []limits.Light) ([]byte, error) {
 		p.Areas = append(p.Areas, sumRow{Name: AreaNames[a.Area], amounts: c.amounts(a.InCents, a.OutCents)})
 	}
 	p.Total = c.amounts(o.Totals.InCents, o.Totals.OutCents)
+	if p.Carry = carryRows(o); len(p.Carry) > 0 {
+		p.CarryNote = CarryNote
+	}
 	for _, cc := range o.CostCenters {
 		name := "ohne Kostenstelle"
 		if cc.Name != nil {
@@ -180,7 +185,14 @@ var overviewTemplate = template.Must(template.New("overview").Parse(`<!doctype h
 </tbody>
 </table>
 <p>Umbuchungen zwischen den Konten: {{.Transfers}} (nicht in der Einnahmen-Überschuss-Rechnung).</p>
-</section>
+{{if .Carry}}<p>{{.CarryNote}}</p>
+<table>
+<thead><tr><th scope="col">Konto</th><th scope="col">Beleg</th><th scope="col" class="num">Betrag</th></tr></thead>
+<tbody>
+{{range .Carry}}<tr><td>{{.Account}}</td><td>{{.DocNo}}</td><td class="num">{{.Amount}}</td></tr>
+{{end}}</tbody>
+</table>
+{{end}}</section>
 <section>
 <h2>Kostenstellen</h2>
 <table>

@@ -48,6 +48,28 @@ const (
 		"Abschreibung und geringwertige Wirtschaftsgüter im WGB klärt die Steuerberatung."
 )
 
+// CarryNote is the sentence of the overview and the cash report on a
+// carry correction on January 1st (Prüfpunkt R4-y).
+const CarryNote = "Enthält eine Übertragskorrektur am 1.1.: Der Anfangsbestand war von Hand anders gesetzt als der gezählte Endbestand des Vorjahres."
+
+// carryRow is a carry correction as a row: the account, the document
+// number and the amount with sign.
+type carryRow struct{ Account, DocNo, Amount string }
+
+// carryRows are the carry corrections of o as rows, the account by code
+// and name.
+func carryRows(o store.Overview) []carryRow {
+	names := map[string]string{}
+	for _, a := range o.Accounts {
+		names[a.ID] = a.Code + " " + a.Name
+	}
+	var out []carryRow
+	for _, c := range o.CarryCorrections {
+		out = append(out, carryRow{Account: names[c.AccountID], DocNo: c.DocNo, Amount: Money(c.AmountCents)})
+	}
+	return out
+}
+
 // VATNote is the note on VAT for year (R11): with the limit of § 23a
 // UStG of the year when limits.Table has one.
 func VATNote(year int) string {
@@ -104,6 +126,9 @@ type reportPage struct {
 	// Audited is the note on the audit (ReportAuditNote); "" keeps the
 	// report a draft (R13-h).
 	Audited string
+	// Carry are the carry corrections, CarryNote their sentence.
+	Carry     []carryRow
+	CarryNote string
 }
 
 // Report renders the cash report of o: balances per account, income and
@@ -120,6 +145,9 @@ func Report(o store.Overview) ([]byte, error) {
 		Notes: []string{NoTaxAdvice, VATNote(o.Year), Depreciation}}
 	if o.Audit != nil {
 		p.Audited = ReportAuditNote(*o.Audit)
+	}
+	if p.Carry = carryRows(o); len(p.Carry) > 0 {
+		p.CarryNote = CarryNote
 	}
 	for _, a := range o.Accounts {
 		p.Accounts = append(p.Accounts, accountRow{Code: a.Code, Name: a.Name, Kind: kindNames[a.Kind], Opening: Money(a.OpeningCents),
@@ -254,7 +282,14 @@ var reportTemplate = template.Must(template.New("report").Parse(`<!doctype html>
 {{end}}</tbody>
 </table>
 <p>Umbuchungen zwischen den Konten: {{.Transfers}} (nicht in der Einnahmen-Überschuss-Rechnung).</p>
-</section>
+{{if .Carry}}<p>{{.CarryNote}}</p>
+<table>
+<thead><tr><th scope="col">Konto</th><th scope="col">Beleg</th><th scope="col" class="num">Betrag</th></tr></thead>
+<tbody>
+{{range .Carry}}<tr><td>{{.Account}}</td><td>{{.DocNo}}</td><td class="num">{{.Amount}}</td></tr>
+{{end}}</tbody>
+</table>
+{{end}}</section>
 <section>
 <h2>Einnahmen und Ausgaben nach Bereichen</h2>
 {{range .Areas}}<h3>{{.Name}}</h3>

@@ -106,6 +106,9 @@ type Overview struct {
 	Settings limits.Settings `json:"-"`
 	// Audit is the audit note of the year, nil without one (F4b).
 	Audit *OverviewAudit `json:"audit"`
+	// CarryCorrections are the carry corrections on January 1st of the
+	// year (F4a-iii); they count in their category like any entry.
+	CarryCorrections []CarryCorrection `json:"carry_corrections"`
 }
 
 // OverviewAudit is what the cash report says of the audit note.
@@ -136,6 +139,9 @@ func (s *Store) Overview(ctx context.Context, year int) (Overview, error) {
 			out.Audit = &OverviewAudit{AuditedOn: note.AuditedOn, Result: note.Result}
 		}
 		if out.Accounts, err = balances(ctx, tx, year); err != nil {
+			return err
+		}
+		if out.CarryCorrections, err = carryCorrections(ctx, tx, year); err != nil {
 			return err
 		}
 		if out.YearSums, err = yearSums(ctx, tx, year); err != nil {
