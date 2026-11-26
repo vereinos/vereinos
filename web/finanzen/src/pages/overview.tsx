@@ -156,6 +156,11 @@ export function OverviewPage() {
         <Action icon={<Printer aria-hidden="true" />} label={t('overview.print')} hint={t('overview.printHint')} id="overview-print-hint" disabled={busy || offline} onClick={() => void print(api.overviewPage)} />
         <Action icon={<Download aria-hidden="true" />} label={t('overview.csv')} hint={t('overview.csvHint')} id="overview-csv-hint" disabled={busy || offline} onClick={() => void csv()} />
         <HelpLink href={`${HELP}#bericht`} label={t('overview.reportHelp')} className="-ms-3 self-start" />
+        <Button asChild variant="outline" className="self-start">
+          <Link to={`/closing?year=${year}`} aria-label={t('overview.closingLabel', { year })}>
+            {t('overview.closing')}
+          </Link>
+        </Button>
       </div>
       <Message text={message} />
       {failure instanceof PopupBlockedError ? (

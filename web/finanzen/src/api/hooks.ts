@@ -23,6 +23,9 @@ export const keys = {
   // Sums of the year: no booking texts, no persons.
   overview: ['overview'] as const,
   overviewOf: (year: number) => ['overview', year] as const,
+  // The checklist of a year: reasons to reopen may hold names (gcTime 0).
+  closing: ['closing'] as const,
+  closingOf: (year: number) => ['closing', year] as const,
   entriesOf: (accountId: string, year: number) => ['entries', accountId, year] as const,
   drafts: ['drafts'] as const,
   // Counts: sums, pieces and the reason of a difference (no names, the field says so).
@@ -130,6 +133,11 @@ export function useEntries(accountId: string | null, year: number | null) {
 /** The overview of a fiscal year (sums, balances, lights); off without a year. */
 export function useOverview(year: number | null) {
   return useQuery({ queryKey: keys.overviewOf(year ?? 0), queryFn: () => api.overview(year!), enabled: year !== null });
+}
+
+/** The checklist, preview, closings and requests to reopen of a year; off without a year. Reasons may hold names: gone with the page. */
+export function useClosing(year: number | null) {
+  return useQuery({ queryKey: keys.closingOf(year ?? 0), queryFn: () => api.closing(year!), enabled: year !== null, gcTime: 0, staleTime: 0 });
 }
 
 /** The open drafts, only with finanzen.buchen (enabled). */

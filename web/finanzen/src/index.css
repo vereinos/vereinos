@@ -8,3 +8,33 @@
 body {
   padding: 0 0 var(--vos-nav-inset-bottom, 0) var(--vos-nav-inset-left, 0);
 }
+
+/*
+ * The closing record (/closing) on paper: no top bar, no menu, no room
+ * left for the rail, dark on light in every theme; the buttons and the
+ * reopening carry print:hidden. Browsers leave out backgrounds, so the
+ * light text of the dark theme would vanish: Canvas and CanvasText take
+ * over. Unlayered, so it wins over the utilities.
+ */
+@media print {
+  :root:has([data-print-closing]) {
+    color-scheme: light;
+  }
+  body:has([data-print-closing]) :is(vos-nav, vos-topbar) {
+    display: none;
+  }
+  body:has([data-print-closing]) {
+    padding: 0;
+    background: Canvas;
+  }
+  body:has([data-print-closing]) #main,
+  body:has([data-print-closing]) #main * {
+    background: transparent;
+    color: CanvasText;
+    box-shadow: none;
+  }
+  body:has([data-print-closing]) #main {
+    max-width: none;
+    padding: 0;
+  }
+}

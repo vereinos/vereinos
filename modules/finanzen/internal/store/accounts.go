@@ -75,11 +75,13 @@ type Account struct {
 // nil when none is set. OpeningLocked: the account has entries in the
 // year or was counted there (ErrOpeningLocked), or its opening balance
 // was carried by the closing of the year before (ErrOpeningCarried), so
-// it can no longer change by hand.
+// it can no longer change by hand. OpeningCarried tells the last case
+// apart, so the UI can say why.
 type AccountWithOpening struct {
 	Account
-	OpeningCents  *int64 `json:"opening_cents"`
-	OpeningLocked bool   `json:"opening_locked"`
+	OpeningCents   *int64 `json:"opening_cents"`
+	OpeningLocked  bool   `json:"opening_locked"`
+	OpeningCarried bool   `json:"opening_carried"`
 }
 
 // AccountInput is a POST /api/accounts.
@@ -173,8 +175,8 @@ func readAccount(ctx context.Context, q querier, id string) (Account, error) {
 }
 
 // Accounts returns every account by code with its opening balance in
-// year and whether it is locked there (OpeningLocked); year 0 gives no
-// balances and no lock. A year that is no fiscal year is
+// year, whether it is locked there (OpeningLocked) and whether it was
+// carried (OpeningCarried); year 0 gives no balances and no lock. A year that is no fiscal year is
 // ErrYearNotFound.
 func (s *Store) Accounts(ctx context.Context, year int) ([]AccountWithOpening, error) {
 	out := []AccountWithOpening{}
@@ -187,7 +189,8 @@ func (s *Store) Accounts(ctx context.Context, year int) ([]AccountWithOpening, e
 		rows, err := tx.QueryContext(ctx, `SELECT a.id, a.code, a.name, a.kind, a.cash_mode, a.default_area, a.iban_last4, a.active, a.created_at, o.amount_cents,
 				EXISTS (SELECT 1 FROM entries e WHERE e.account_id = a.id AND e.year = ?1)
 				OR EXISTS (SELECT 1 FROM cash_counts c WHERE c.account_id = a.id AND c.year = ?1)
-				OR coalesce(o.source = ?2, 0)
+				OR coalesce(o.source = ?2, 0),
+				coalesce(o.source = ?2, 0)
 			FROM accounts a LEFT JOIN opening_balances o ON o.account_id = a.id AND o.year = ?1 ORDER BY a.code`, year, OpeningCarried)
 		if err != nil {
 			return fmt.Errorf("store: accounts: %w", err)
@@ -195,12 +198,12 @@ func (s *Store) Accounts(ctx context.Context, year int) ([]AccountWithOpening, e
 		defer rows.Close()
 		for rows.Next() {
 			var opening *int64
-			var locked bool
-			a, err := scanAccount(rows, &opening, &locked)
+			var locked, carried bool
+			a, err := scanAccount(rows, &opening, &locked, &carried)
 			if err != nil {
 				return fmt.Errorf("store: accounts: %w", err)
 			}
-			out = append(out, AccountWithOpening{Account: a, OpeningCents: opening, OpeningLocked: locked})
+			out = append(out, AccountWithOpening{Account: a, OpeningCents: opening, OpeningLocked: locked, OpeningCarried: carried})
 		}
 		return rows.Err()
 	})

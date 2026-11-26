@@ -230,5 +230,8 @@ describe('sources', () => {
     }
     for (const section of ['zaehlen', 'tageslosung', 'differenz', 'bericht']) expect(all).toContain(`/hilfe/finanzen-zaehlen#${section}`);
     for (const section of ['kassenbuch', 'was-fehlt', 'zuordnung']) expect(all).toContain(`/hilfe/finanzen-teilkasse#${section}`);
+    // closing.tsx builds the links from HELP.
+    for (const section of ['abschluss', 'pruefliste', 'bankbestand', 'nachweis', 'wiederoeffnen']) expect(all).toContain(`\${HELP}#${section}`);
+    expect(all).toContain("'/hilfe/finanzen-abschluss'");
   });
 });

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { keys, useChange, useMe, useYears } from '@/api/hooks';
@@ -19,7 +20,8 @@ import { focusFirstError } from './yes-no';
  * a year is never deleted. onDone gets the message of a year opened.
  * In the setup wizard (wizard) its intro and help stand above: the
  * heading is for screen readers only, and the next year is offered only
- * while no year is open.
+ * while no year is open. Outside the wizard each year leads to its
+ * closing (/closing?year=…); the wizard is not left from here.
  */
 export function YearCard({ onDone, wizard = false }: { onDone: (message: string) => void; wizard?: boolean }) {
   const { t, i18n } = useTranslation();
@@ -110,6 +112,15 @@ export function YearCard({ onDone, wizard = false }: { onDone: (message: string)
                     <span className="text-body-medium text-on-surface-variant">
                       {t('settings.years.state', { state: t(`settings.years.stateName.${y.state}`, { defaultValue: y.state }), at: formatTime(y.opened_at, i18n.language) })}
                     </span>
+                    {!wizard && (
+                      <Link
+                        to={`/closing?year=${y.year}`}
+                        aria-label={t('settings.years.closingLabel', { year: y.year })}
+                        className="text-primary text-label-large inline-flex min-h-12 items-center rounded-full px-3 underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      >
+                        {t('settings.years.closing')}
+                      </Link>
+                    )}
                   </li>
                 ))}
               </ul>
