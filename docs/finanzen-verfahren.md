@@ -112,7 +112,9 @@ Die beiden Kleinunternehmer-Ampeln sind aus, wenn in den Einstellungen `small_bu
 
 **Kassenbericht.** Für die Mitgliederversammlung erzeugt das Modul eine Seite zum Drucken (`GET /api/years/{year}/report`, Deutsch): Bestände je Konto, Einnahmen und Ausgaben je Bereich und Kategorie, Überschuss, eine Spalte des Vorjahres, wenn es im Modul ist, und den Kettenkopf. Sie trägt immer sichtbar **„Entwurf“**, auch für ein abgeschlossenes Jahr, weil es den Prüfvermerk der Kassenprüfung erst mit F4b gibt. Sie enthält keine Einzelbuchungen, Buchungstexte, Belegnummern oder Personen, und immer die Sätze „Diese Übersicht ersetzt keine Steuererklärung und keine Steuerberatung.“, den Hinweis zur Umsatzsteuer (das Modul rechnet keine; Durchschnittssatz nach § 23a UStG bis zur Grenze des Jahres, Prüfpunkt R11) und den Hinweis zu Anschaffungen (R12). **[Verein]** Der Kassenwart legt den Bericht erst nach der Kassenprüfung der Mitgliederversammlung vor.
 
-**CSV.** `GET /api/years/{year}/overview.csv` liefert dieselben Summen für eine Tabellenkalkulation (UTF-8 mit BOM, Semikolon, Dezimalkomma). Zellen, die wie eine Formel beginnen, bekommen ein vorangestelltes `'`.
+**Jahresübersicht zum Drucken.** Für die Vorstandssitzung gibt es die Übersicht auch als Seite zum Drucken (`GET /api/years/{year}/overview.html`, Deutsch): Einnahmen, Ausgaben und Überschuss je Bereich und je Kostenstelle, Umbuchungen, die Ampeln mit ihrem Zustand als Wort (lesbar auch schwarz-weiß), Grundlage, Grenze, Anteil, Rechtsgrundlage und Hinweis, dazu Kettenkopf und dieselben festen Hinweise wie im Kassenbericht. Sie heißt **„Arbeitsstand“**, ist kein Kassenbericht und hat keinen Prüfvermerk; Kategorien, Vorjahr und Einzelbuchungen stehen nicht darauf.
+
+**CSV.** `GET /api/years/{year}/overview.csv` liefert dieselben Summen für eine Tabellenkalkulation (UTF-8 mit BOM, Semikolon, Dezimalkomma), je Konto zusätzlich Anfangs- und Endbestand (fehlt der Anfangsbestand, steht dort 0,00). Zellen, die wie eine Formel beginnen, bekommen ein vorangestelltes `'`.
 
 ## Änderungsverzeichnis
 
@@ -121,3 +123,4 @@ Die beiden Kleinunternehmer-Ampeln sind aus, wenn in den Einstellungen `small_bu
 | 2026-11-25 | 2026.11.3 | F1b-i | Grundfassung: Buchen mit Belegnummer, Storno, Hash-Kette, Aufbewahrung, Belege |
 | 2026-11-25 | 2026.11.4 | F1b-ii | Zeitgerechtigkeit durchgesetzt (Entwürfe mit Frist, Nachbuchung, Barkasse nie negativ, Sperre des Anfangsbestands); Positionen nur mit der Buchung; Monatsanker; Restore-Sperre mit Nummern-Untergrenzen und Lücke nach Wiederherstellung; täglicher Fristlauf |
 | 2026-11-26 | 2026.11.5 | F1d | Jahresübersicht mit Einnahmen-Überschuss-Rechnung je Bereich, Kategorie und Kostenstelle, Bestände je Konto, Ampeln zu steuerlichen Grenzen, Kassenbericht als Entwurf und CSV (Abschnitt 10) |
+| 2026-11-26 | 2026.11.7 | F1d-ii | Jahresübersicht zum Drucken mit Kostenstellen und Ampeln; CSV mit Anfangs- und Endbestand je Konto (Abschnitt 10) |

@@ -26,16 +26,19 @@ func CSVName(year int) string {
 
 // OverviewCSV writes o as CSV for a spreadsheet: UTF-8 with BOM, ";",
 // CRLF, decimal comma without thousands separator. One line per account
-// (in and out of the account), area, category in its area, cost centre
-// and the total of the Einnahmen-Überschuss-Rechnung.
+// (in and out of the account; only these lines fill the last two
+// columns, opening and closing balance), area, category in its area,
+// cost centre and the total of the Einnahmen-Überschuss-Rechnung.
 func OverviewCSV(o store.Overview) ([]byte, error) {
 	var c calc
-	rows := [][]string{{"Abschnitt", "Bereich", "Schlüssel", "Name", "Einnahmen", "Ausgaben", "Überschuss"}}
-	line := func(section, area, key, name string, in, out int64) {
-		rows = append(rows, []string{section, csvText(area), csvText(key), csvText(name), csvAmount(in), csvAmount(out), csvAmount(c.surplus(in, out))})
+	rows := [][]string{{"Abschnitt", "Bereich", "Schlüssel", "Name", "Einnahmen", "Ausgaben", "Überschuss", "Anfangsbestand", "Endbestand"}}
+	line := func(section, area, key, name string, in, out int64) []string {
+		rows = append(rows, []string{section, csvText(area), csvText(key), csvText(name), csvAmount(in), csvAmount(out), csvAmount(c.surplus(in, out)), "", ""})
+		return rows[len(rows)-1]
 	}
 	for _, a := range o.Accounts {
-		line(sectionAccount, "", a.Code, a.Name, a.InCents, a.OutCents)
+		row := line(sectionAccount, "", a.Code, a.Name, a.InCents, a.OutCents)
+		row[7], row[8] = csvAmount(a.OpeningCents), csvAmount(a.ClosingCents)
 	}
 	for _, a := range o.Areas {
 		line(sectionArea, a.Area, "", AreaNames[a.Area], a.InCents, a.OutCents)
