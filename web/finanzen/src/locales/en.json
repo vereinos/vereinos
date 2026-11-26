@@ -6,7 +6,8 @@
     "skip": "Skip to content",
     "ledger": "Cash book",
     "book": "Book",
-    "toLedger": "To the cash book"
+    "toLedger": "To the cash book",
+    "setup": "Set up"
   },
   "offline": {
     "banner": "No connection. Without a network nothing can be loaded or booked; the treasury keeps nothing on this device."
@@ -21,7 +22,8 @@
   "noAccess": {
     "title": "No access",
     "text": "You lack the right to view the cash book. Ask the board or the treasurer.",
-    "book": "Only those with the right to book may book. Ask the board or the treasurer."
+    "book": "Only those with the right to book may book. Ask the board or the treasurer.",
+    "setup": "Only whoever has the right “set up the treasury” may set it up. Ask the board or the treasurer."
   },
   "session": {
     "redirecting": "Taking you to sign in …",
@@ -34,7 +36,11 @@
   },
   "action": {
     "cancel": "Cancel",
-    "retry": "Try again"
+    "retry": "Try again",
+    "save": "Save",
+    "edit": "Edit",
+    "deactivate": "Deactivate",
+    "reactivate": "Reactivate"
   },
   "error": {
     "title": "Loading failed",
@@ -70,7 +76,21 @@
       "draft_not_found": "The draft has expired or was booked already.",
       "too_many_drafts": "There are already 200 open drafts. Please book or discard some first.",
       "restore_unconfirmed": "After a restore, booking is locked until the next document numbers are confirmed.",
-      "restore_not_pending": "The numbers have already been confirmed."
+      "restore_not_pending": "The numbers have already been confirmed.",
+      "invalid_year": "The year does not fit: the first lies between 2000 and the current year, every further one is the next and at most next year.",
+      "year_exists": "This fiscal year is open already. Please reload the page.",
+      "year_not_next": "Only the year right after the last one can be opened. Please reload the page.",
+      "code_exists": "Another account has this code already. Please choose another.",
+      "too_many_accounts": "There are 50 accounts already; the treasury takes no more. A deactivated account can be reactivated.",
+      "opening_locked": "The year has entries already, the opening balance stays.",
+      "key_exists": "A category has this key already, maybe a deactivated one. Please choose another.",
+      "too_many_categories": "There are 200 categories already (deactivated ones count); the treasury takes no more.",
+      "name_exists": "A cost centre has this name already, maybe a deactivated one.",
+      "department_taken": "This department has a cost centre already.",
+      "unknown_department": "The club has no such department (any more). Please reload the page.",
+      "too_many_cost_centers": "There are 200 cost centres already; the treasury takes no more.",
+      "unknown_role": "The club has no such role. Please enter the identifier of a role from the role management, e.g. vorstand.",
+      "core_unavailable": "VereinOS is not answering right now. Nothing was saved – please try again shortly."
     }
   },
   "banner": {
@@ -99,7 +119,7 @@
     "opening": "Opening balance on 1 Jan {{year}}: {{amount}}",
     "openingUnset": "Opening balance on 1 Jan {{year}}: not set",
     "emptyTitle": "The treasury is not set up yet",
-    "emptyText": "There is no fiscal year or no active account yet. For now the administration does the setup (accounts, year, categories); a screen for it will follow.",
+    "emptyText": "There is no fiscal year or no active account yet. Only then can anything be booked.",
     "emptyHelp": "How is the treasury set up?",
     "entries": "Entries",
     "noEntries": "There is no entry on this account in this year yet.",
@@ -133,7 +153,9 @@
     "source": {
       "MANUAL": "by hand",
       "IMPORT": "Import"
-    }
+    },
+    "setUp": "Set up the treasury",
+    "setUpOther": "Whoever may set up the treasury does this."
   },
   "drafts": {
     "title": "Open drafts",
@@ -241,5 +263,241 @@
     "checkMissing": "Please confirm that you have checked the paper receipts.",
     "send": "Confirm",
     "done": "The numbers are confirmed; booking works again."
+  },
+  "answer": {
+    "yes": "Yes",
+    "no": "No"
+  },
+  "settings": {
+    "title": "Set up",
+    "subtitle": "Fiscal years, settings, accounts, categories and cost centres.",
+    "cards": {
+      "label": "Parts of the setup",
+      "accounts": "Accounts and opening balances",
+      "accountsCount": "Accounts: {{accounts}}",
+      "categories": "Categories and cost centres",
+      "categoriesCount": "Categories: {{categories}} · Cost centres: {{costCenters}}"
+    },
+    "years": {
+      "title": "Fiscal years",
+      "text": "A fiscal year is a calendar year. Entries go only into open years; a year is never deleted.",
+      "none": "No fiscal year is open yet.",
+      "first": "First year",
+      "firstHint": "The year from which the treasury is kept here: {{min}} to {{max}}.",
+      "firstInvalid": "Please enter a year from {{min}} to {{max}}.",
+      "openFirst": "Open fiscal year",
+      "openNext": "Open {{year}}",
+      "nextLater": "The year {{year}} can be opened from 1 January {{from}}.",
+      "state": "{{state}} · opened on {{at}}",
+      "stateName": {
+        "OPEN": "open"
+      },
+      "confirmTitle": "Open the fiscal year {{year}}?",
+      "confirmText": "The fiscal year {{year}} is opened and never deleted again. Afterwards only the year after it can be opened.",
+      "confirm": "Open",
+      "opened": "Fiscal year {{year}} opened."
+    },
+    "form": {
+      "title": "Settings",
+      "smallBusiness": "Is the club a small business?",
+      "smallBusinessHint": "Small businesses (§ 19 UStG) show no VAT. The treasury has no VAT fields; if in doubt, ask a tax adviser.",
+      "role": "Role for notifications",
+      "roleHint": "The identifier of a role from the role management; it gets the state of the books every month (monthly anchor). Empty means “{{role}}”.",
+      "roleInvalid": "Please enter the identifier of a role: lower-case letters, digits and hyphen, 2 to 32 characters, e.g. vorstand.",
+      "saved": "Settings saved."
+    }
+  },
+  "accounts": {
+    "title": "Accounts and opening balances",
+    "create": "New account",
+    "year": "Year",
+    "noYear": "No fiscal year yet",
+    "noYearText": "Opening balances belong to a fiscal year. Open a year first; creating accounts works already.",
+    "toYears": "Open a fiscal year",
+    "empty": "No account yet",
+    "emptyText": "“New account” creates the first, e.g. the current account and the cash box.",
+    "kind": {
+      "BANK": "Current account",
+      "CASH": "Cash box"
+    },
+    "cashMode": {
+      "LEDGER": "Single records",
+      "OPEN_TILL": "Open till"
+    },
+    "cashModeHint": {
+      "LEDGER": "Every income and expense is booked on its own – the usual case.",
+      "OPEN_TILL": "For many small cash sales (bar, cake): the takings of a day follow from the count in the evening; expenses are booked one by one."
+    },
+    "iban": "IBAN …{{last4}}",
+    "area": "Area: {{area}}",
+    "noArea": "no suggested area",
+    "active": "active",
+    "inactive": "deactivated",
+    "openingUnset": "not set",
+    "openingLine": "Opening balance on 1 Jan {{year}}: {{amount}}",
+    "opening": "Opening balance",
+    "openingLabel": "Set the opening balance of {{code}} for {{year}}",
+    "editLabel": "Edit account {{code}}",
+    "col": {
+      "code": "Code",
+      "name": "Name",
+      "details": "Kind and suggestion",
+      "status": "Status",
+      "opening": "Opening balance 1 Jan {{year}}",
+      "actions": "Actions"
+    },
+    "form": {
+      "createTitle": "New account",
+      "editTitle": "Edit account {{code}}",
+      "create": "Create",
+      "fixed": "Cannot be changed.",
+      "code": "Code",
+      "codeHint": "Comes before every document number (K1-2026-0001) and cannot be changed later: 1 to 5 characters, starting with a capital letter.",
+      "codeInvalid": "Please use 1 to 5 characters: a capital letter first, then capital letters or digits, e.g. K1.",
+      "name": "Name",
+      "nameHint": "e.g. Current account Sparkasse",
+      "nameInvalid": "Please enter a name of 1 to 60 characters.",
+      "kind": "Kind",
+      "kindMissing": "Please choose: current account or cash box.",
+      "cashMode": "How is the cash box kept?",
+      "cashModeMissing": "Please choose how the cash box is kept.",
+      "iban": "Last 4 digits of the IBAN (optional)",
+      "ibanHint": "Only to recognise the account. The treasury does not need the full IBAN.",
+      "ibanInvalid": "Exactly 4 digits, or leave the field empty.",
+      "area": "Suggested area",
+      "areaHint": "Comes first when booking if the category suggests no area; it can be changed there.",
+      "openingTitle": "Opening balance of {{code}} on 1 Jan {{year}}",
+      "openingText": "The balance of the bank statement or of the count on 31 December of the year before. If the year has entries already, the opening balance stays as it is.",
+      "openingHelp": "Where does the opening balance come from?",
+      "openingBankHint": "e.g. 1250.00; a current account may be below zero, e.g. -12.50.",
+      "openingCashHint": "e.g. 150.00; a cash box is never below zero.",
+      "openingNegativeCash": "A cash box cannot be below zero.",
+      "openingTooLarge": "At most 1 billion euros."
+    },
+    "created": "Account {{code}} created.",
+    "saved": "Account {{code}} saved.",
+    "deactivated": "Account {{code}} deactivated.",
+    "reactivated": "Account {{code}} is active again.",
+    "openingSaved": "Opening balance of {{code}} on 1 Jan {{year}}: {{amount}}.",
+    "deactivateTitle": "Deactivate account {{code}}?",
+    "deactivateText": "Nothing can be booked on the account afterwards. Its entries stay; you can reactivate it later.",
+    "reactivateTitle": "Reactivate account {{code}}?",
+    "reactivateText": "Entries can be booked on the account again afterwards."
+  },
+  "categories": {
+    "title": "Categories and cost centres",
+    "create": "New category",
+    "editLabel": "Edit category {{name}}",
+    "template": {
+      "title": "Template",
+      "choose": "Which template fits the club?",
+      "name": {
+        "SPORT": "Sports club",
+        "CULTURE": "Culture and music club",
+        "SUPPORT": "Supporting association",
+        "EMPTY": "Empty"
+      },
+      "hint": {
+        "SPORT": "20 categories from membership fees through entry fees and sports courses to the bar and coaches.",
+        "CULTURE": "20 categories from membership fees through concerts and lessons to sheet music and GEMA.",
+        "SUPPORT": "12 categories for a supporting association, with the forwarding to the supported body.",
+        "EMPTY": "No categories: you create all of them yourself."
+      },
+      "keep": "A template only adds what is missing: nothing is overwritten or deleted, not even renamed or deactivated categories.",
+      "applied": "Template applied: {{name}}",
+      "more": "Add another template",
+      "submit": "Apply template",
+      "missing": "Please choose a template.",
+      "done": "{{count}} categories created."
+    },
+    "list": {
+      "title": "Categories",
+      "showInactive": "Show deactivated ones too ({{count}})",
+      "direction": {
+        "IN": "Income",
+        "OUT": "Expenses",
+        "BOTH": "Income and expenses"
+      },
+      "empty": "No category yet",
+      "emptyText": "Choose a template above or create one with “New category”."
+    },
+    "directionName": {
+      "IN": "Income",
+      "OUT": "Expense",
+      "BOTH": "Both"
+    },
+    "mark": {
+      "taxable": "Turnover § 19 UStG",
+      "sport": "Sports event",
+      "chart": "Ledger account {{chart}}",
+      "inactive": "deactivated"
+    },
+    "form": {
+      "createTitle": "New category",
+      "editTitle": "Edit category {{name}}",
+      "create": "Create",
+      "future": "A change acts on future entries only; what is booked stays as it is.",
+      "fixed": "Cannot be changed.",
+      "nameDe": "Name (German)",
+      "nameEn": "Name in English (optional)",
+      "nameInvalid": "Please enter a name of 1 to {{max}} characters.",
+      "nameEnInvalid": "At most {{max}} characters, or leave the field empty.",
+      "key": "Key",
+      "keyHint": "A fixed identifier for reports and other modules: lower-case letters, digits and _, 2 to 40 characters, e.g. course_fees. Cannot be changed later.",
+      "keyInvalid": "Please use 2 to 40 characters: a lower-case letter first, then lower-case letters, digits or _.",
+      "direction": "Direction",
+      "directionMissing": "Please choose: income, expense or both.",
+      "area": "Suggested area",
+      "areaHint": "Comes first when booking and can be changed there.",
+      "marks": "Marks of the income",
+      "taxable": "Counts as turnover for the small business limit (§ 19 UStG)",
+      "sport": "Sports event (§ 67a AO)",
+      "marksHint": "Only for income. They count for the lights of the annual overview; if in doubt, ask a tax adviser.",
+      "chart": "Ledger account (optional)",
+      "chartHint": "4 to 8 digits, for a later export to the tax adviser.",
+      "chartInvalid": "Please enter 4 to 8 digits, or leave the field empty."
+    },
+    "created": "Category {{name}} created.",
+    "saved": "Category {{name}} saved.",
+    "deactivated": "Category {{name}} deactivated.",
+    "reactivated": "Category {{name}} is active again.",
+    "deactivateTitle": "Deactivate category {{name}}?",
+    "deactivateText": "It is no longer offered when booking. What is booked stays; you can reactivate it later.",
+    "reactivateTitle": "Reactivate category {{name}}?",
+    "reactivateText": "It is offered again when booking."
+  },
+  "costCenters": {
+    "title": "Cost centres",
+    "text": "A cost centre is a department of the club or a project such as the summer party. It is optional when booking.",
+    "create": "New cost centre",
+    "editLabel": "Edit cost centre {{name}}",
+    "empty": "No cost centre yet",
+    "emptyText": "Cost centres are optional; everything works without them too.",
+    "none": "none (project)",
+    "project": "Project",
+    "departmentOf": "Department {{name}}",
+    "departmentId": "Department with the identifier {{id}}",
+    "taken": "{{name}} (has a cost centre already)",
+    "inactive": "deactivated",
+    "form": {
+      "createTitle": "New cost centre",
+      "editTitle": "Edit cost centre {{name}}",
+      "create": "Create",
+      "name": "Name",
+      "nameHint": "e.g. Summer party or Football – projects, not persons.",
+      "nameInvalid": "Please enter a name of 1 to {{max}} characters.",
+      "department": "Department",
+      "departmentHint": "The departments come from VereinOS; each has at most one cost centre.",
+      "coreHint": "VereinOS is not answering right now, so the departments are missing. A cost centre without a department can still be saved.",
+      "active": "Active – offered when booking"
+    },
+    "created": "Cost centre {{name}} created.",
+    "saved": "Cost centre {{name}} saved.",
+    "deactivated": "Cost centre {{name}} deactivated.",
+    "reactivated": "Cost centre {{name}} is active again.",
+    "deactivateTitle": "Deactivate cost centre {{name}}?",
+    "deactivateText": "It is no longer offered when booking. What is booked stays; you can reactivate it later.",
+    "reactivateTitle": "Reactivate cost centre {{name}}?",
+    "reactivateText": "It is offered again when booking."
   }
 }

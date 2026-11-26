@@ -39,6 +39,9 @@ func TestHandler(t *testing.T) {
 		{"head on root", "HEAD", "/", built(), 200, "text/html", "no-store", ""},
 		{"book route", "GET", "/book", built(), 200, "text/html", "no-store", `<div id="root">`},
 		{"book from a draft", "GET", "/book?draft=d-1", built(), 200, "text/html", "no-store", `<div id="root">`},
+		{"settings route", "GET", "/settings", built(), 200, "text/html", "no-store", `<div id="root">`},
+		{"accounts route", "GET", "/accounts?year=2026", built(), 200, "text/html", "no-store", `<div id="root">`},
+		{"categories route", "GET", "/categories", built(), 200, "text/html", "no-store", `<div id="root">`},
 		{"account and year in the query", "GET", "/?account=a-1&year=2026", built(), 200, "text/html", "no-store", `<div id="root">`},
 		{"service worker", "GET", "/sw.js", built(), 200, "javascript", "no-cache", "self"},
 		{"index by name", "GET", "/index.html", built(), 200, "text/html", "no-store", `<div id="root">`},
@@ -122,7 +125,7 @@ func TestCSP(t *testing.T) {
 				t.Fatalf("CSP allows unsafe sources: %q", csp)
 			}
 			h := New(built(), csp)
-			for _, p := range []string{"/", "/index.html", "/book", "/book?draft=d-1"} {
+			for _, p := range []string{"/", "/index.html", "/book", "/book?draft=d-1", "/settings", "/accounts", "/categories"} {
 				rec := httptest.NewRecorder()
 				h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, p, nil))
 				if got := rec.Header().Get("Content-Security-Policy"); got != tc.want {

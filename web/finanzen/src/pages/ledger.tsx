@@ -98,7 +98,14 @@ export function LedgerPage() {
         {header}
         <StatusBanners />
         <Empty title={t('ledger.emptyTitle')} text={t('ledger.emptyText')}>
-          <HelpLink href="/hilfe/finanzen#kassenbuch" label={t('ledger.emptyHelp')} className="-ms-3" />
+          {may.setup ? (
+            <Button asChild>
+              <Link to="/settings">{t('ledger.setUp')}</Link>
+            </Button>
+          ) : (
+            <p className="text-body-medium text-on-surface-variant">{t('ledger.setUpOther')}</p>
+          )}
+          <HelpLink href="/hilfe/finanzen#einrichten" label={t('ledger.emptyHelp')} className="-ms-3" />
         </Empty>
       </>
     );

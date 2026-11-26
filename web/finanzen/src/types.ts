@@ -3,6 +3,7 @@
 export const RIGHT_READ = 'finanzen.lesen';
 export const RIGHT_BOOK = 'finanzen.buchen';
 export const RIGHT_CLOSE = 'finanzen.abschliessen';
+export const RIGHT_SETUP = 'finanzen.einrichten';
 
 /** GET /api/me: no name, no subject, no account. */
 export interface Me {
@@ -15,15 +16,36 @@ export interface Me {
 export const KEY_STATES = ['ok', 'key_unavailable', 'key_changed'] as const;
 export type KeyState = (typeof KEY_STATES)[number];
 
-/** GET /api/settings, the parts the UI reads. */
+/** The templates of categories (POST /api/categories/template). */
+export const TEMPLATES = ['SPORT', 'CULTURE', 'SUPPORT', 'EMPTY'] as const;
+export type Template = (typeof TEMPLATES)[number];
+
+/** GET /api/settings. */
 export interface Settings {
+  notify_role: string;
+  small_business: boolean;
+  /** The template of categories applied last, null before the first. */
+  template: string | null;
+  created_at: string;
+  updated_at: string | null;
   key_state: KeyState;
   restore_pending: boolean;
+}
+
+/** The body of PUT /api/settings; notify_role null is the default role. */
+export interface SettingsInput {
+  small_business: boolean;
+  notify_role: string | null;
 }
 
 /** The four areas of a club (§ 63 Abs. 3 AO), in the order of the form. */
 export const AREAS = ['IDEELL', 'VV', 'ZB', 'WGB'] as const;
 export type Area = (typeof AREAS)[number];
+
+/** Whether x is one of the four areas: '' and anything else are not. */
+export function isArea(x: unknown): x is Area {
+  return typeof x === 'string' && (AREAS as readonly string[]).includes(x);
+}
 
 export interface Year {
   year: number;
@@ -31,12 +53,18 @@ export interface Year {
   opened_at: string;
 }
 
+export const ACCOUNT_KINDS = ['BANK', 'CASH'] as const;
+export type AccountKind = (typeof ACCOUNT_KINDS)[number];
+/** How a cash box is kept: every sale on its own, or counted at the end of the day. */
+export const CASH_MODES = ['LEDGER', 'OPEN_TILL'] as const;
+export type CashMode = (typeof CASH_MODES)[number];
+
 export interface Account {
   id: string;
   code: string;
   name: string;
-  kind: 'BANK' | 'CASH';
-  cash_mode: 'LEDGER' | 'OPEN_TILL' | null;
+  kind: AccountKind;
+  cash_mode: CashMode | null;
   default_area: Area | null;
   iban_last4: string | null;
   active: boolean;
@@ -50,7 +78,21 @@ export interface AccountList {
   accounts: Account[];
 }
 
-export type Direction = 'IN' | 'OUT' | 'BOTH';
+/** The body of POST /api/accounts. */
+export interface AccountInput {
+  code: string;
+  name: string;
+  kind: AccountKind;
+  cash_mode: CashMode | null;
+  default_area: Area | null;
+  iban_last4: string | null;
+}
+
+/** The body of PATCH /api/accounts/{id}: only the fields that change. */
+export type AccountPatch = Partial<Pick<AccountInput, 'name' | 'cash_mode' | 'default_area' | 'iban_last4'> & { active: boolean }>;
+
+export const DIRECTIONS = ['IN', 'OUT', 'BOTH'] as const;
+export type Direction = (typeof DIRECTIONS)[number];
 
 export interface Category {
   id: string;
@@ -59,14 +101,49 @@ export interface Category {
   name_en: string | null;
   direction: Direction;
   default_area: Area;
+  /** Counts for the limit of § 19 UStG; only income. */
+  taxable_turnover: boolean;
+  /** A sports event (§ 67a AO); only income. */
+  sport_event: boolean;
+  chart_account: string | null;
   active: boolean;
 }
+
+/** The body of POST /api/categories. */
+export interface CategoryInput {
+  key: string;
+  name_de: string;
+  name_en: string | null;
+  direction: Direction;
+  default_area: Area;
+  taxable_turnover: boolean;
+  sport_event: boolean;
+  chart_account: string | null;
+}
+
+/** The body of PATCH /api/categories/{id}: only the fields that change; key and direction never. */
+export type CategoryPatch = Partial<Omit<CategoryInput, 'key' | 'direction'> & { active: boolean }>;
 
 export interface CostCenter {
   id: string;
   name: string;
   department_id: string | null;
   active: boolean;
+}
+
+/** The body of POST /api/cost-centers. */
+export interface CostCenterInput {
+  name: string;
+  department_id: string | null;
+  active: boolean;
+}
+
+export type CostCenterPatch = Partial<CostCenterInput>;
+
+/** A department of the club (GET /api/departments): only ID and name. */
+export interface Department {
+  id: string;
+  name: string;
 }
 
 /** What a booking is: income, expense or a transfer between two accounts. */

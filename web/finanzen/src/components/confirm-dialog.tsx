@@ -8,6 +8,7 @@ import { useOnline } from '@/lib/online';
  * (no library: those add <style> elements the CSP blocks). The focus
  * starts on "Abbrechen"; Escape cancels too. Without network the confirm
  * button is off. tone "default" is for a confirm that loses nothing.
+ * With hold both buttons are off while busy, and Escape waits too.
  */
 export function ConfirmDialog({
   open,
@@ -16,6 +17,7 @@ export function ConfirmDialog({
   confirm,
   busy = false,
   tone = 'destructive',
+  hold = false,
   onConfirm,
   onCancel,
   children,
@@ -26,6 +28,7 @@ export function ConfirmDialog({
   confirm: string;
   busy?: boolean;
   tone?: 'destructive' | 'default';
+  hold?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
   children?: ReactNode;
@@ -35,6 +38,7 @@ export function ConfirmDialog({
   const ref = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const id = useId();
+  const held = hold && busy;
 
   useEffect(() => {
     const dialog = ref.current;
@@ -56,7 +60,7 @@ export function ConfirmDialog({
       aria-describedby={`${id}-text`}
       onCancel={(e) => {
         e.preventDefault();
-        onCancel();
+        if (!held) onCancel();
       }}
       className="bg-surface-container-high text-on-surface backdrop:bg-scrim/32 m-auto w-[min(100%-2rem,28rem)] rounded-extra-large p-6"
     >
@@ -70,7 +74,7 @@ export function ConfirmDialog({
           </p>
           {children}
           <div className="flex flex-wrap justify-end gap-2">
-            <Button ref={cancelRef} type="button" variant="ghost" onClick={onCancel} autoFocus>
+            <Button ref={cancelRef} type="button" variant="ghost" onClick={onCancel} disabled={held} autoFocus>
               {t('action.cancel')}
             </Button>
             <Button type="button" variant={tone} onClick={onConfirm} disabled={busy || !online}>

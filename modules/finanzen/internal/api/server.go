@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/coredir"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/webui"
@@ -82,11 +83,12 @@ type Store interface {
 	AckRestore(ctx context.Context, restoredAt string, next []store.NextNumber, sub string) error
 }
 
-// Directory checks role and department IDs against the core
-// (*coredir.Client).
+// Directory checks role and department IDs against the core and lists
+// the departments (*coredir.Client).
 type Directory interface {
 	RoleKnown(ctx context.Context, id string) (bool, error)
 	DepartmentIDs(ctx context.Context) ([]string, error)
+	Departments(ctx context.Context) ([]coredir.Department, error)
 }
 
 // Config wires the handler.
@@ -161,7 +163,8 @@ type route struct {
 
 // routes are every route of /api: reading needs finanzen.lesen, booking
 // and drafts finanzen.buchen, confirming a restore
-// finanzen.abschliessen, every other change finanzen.einrichten.
+// finanzen.abschliessen, every other change and the departments of the
+// core finanzen.einrichten.
 func (s *server) routes() []route {
 	return []route{
 		{"GET /api/me", RightRead, s.me},
@@ -180,6 +183,7 @@ func (s *server) routes() []route {
 		{"GET /api/cost-centers", RightRead, s.listCostCenters},
 		{"POST /api/cost-centers", RightSetup, s.createCostCenter},
 		{"PATCH /api/cost-centers/{id}", RightSetup, s.patchCostCenter},
+		{"GET /api/departments", RightSetup, s.listDepartments},
 		{"GET /api/entries", RightRead, s.listEntries},
 		{"POST /api/entries", RightBook, s.bookEntry},
 		{"GET /api/entries/{id}", RightRead, s.getEntry},

@@ -6,7 +6,8 @@
     "skip": "Zum Inhalt springen",
     "ledger": "Kassenbuch",
     "book": "Buchen",
-    "toLedger": "Zum Kassenbuch"
+    "toLedger": "Zum Kassenbuch",
+    "setup": "Einrichten"
   },
   "offline": {
     "banner": "Keine Verbindung. Ohne Netz lässt sich nichts laden und nichts buchen; die Kasse speichert nichts auf diesem Gerät."
@@ -21,7 +22,8 @@
   "noAccess": {
     "title": "Kein Zugriff",
     "text": "Dir fehlt das Recht, das Kassenbuch anzusehen. Frag den Vorstand oder die Kasse.",
-    "book": "Buchen darf nur, wer das Recht zum Buchen hat. Frag den Vorstand oder die Kasse."
+    "book": "Buchen darf nur, wer das Recht zum Buchen hat. Frag den Vorstand oder die Kasse.",
+    "setup": "Einrichten darf nur, wer das Recht „Kasse einrichten“ hat. Frag den Vorstand oder die Kasse."
   },
   "session": {
     "redirecting": "Du wirst zur Anmeldung weitergeleitet …",
@@ -34,7 +36,11 @@
   },
   "action": {
     "cancel": "Abbrechen",
-    "retry": "Noch einmal"
+    "retry": "Noch einmal",
+    "save": "Speichern",
+    "edit": "Ändern",
+    "deactivate": "Deaktivieren",
+    "reactivate": "Wieder aktivieren"
   },
   "error": {
     "title": "Laden fehlgeschlagen",
@@ -70,7 +76,21 @@
       "draft_not_found": "Der Entwurf ist abgelaufen oder schon gebucht.",
       "too_many_drafts": "Es gibt schon 200 offene Entwürfe. Bitte erst welche buchen oder verwerfen.",
       "restore_unconfirmed": "Nach einer Wiederherstellung ist das Buchen gesperrt, bis die nächsten Belegnummern bestätigt sind.",
-      "restore_not_pending": "Die Nummern sind schon bestätigt."
+      "restore_not_pending": "Die Nummern sind schon bestätigt.",
+      "invalid_year": "Das Jahr passt nicht: Das erste liegt zwischen 2000 und dem laufenden Jahr, jedes weitere ist das nächste und höchstens das kommende Jahr.",
+      "year_exists": "Dieses Geschäftsjahr ist schon eröffnet. Bitte lade die Seite neu.",
+      "year_not_next": "Eröffnen lässt sich nur das Jahr direkt nach dem letzten. Bitte lade die Seite neu.",
+      "code_exists": "Dieses Kürzel hat schon ein anderes Konto. Bitte ein anderes wählen.",
+      "too_many_accounts": "Es gibt schon 50 Konten; mehr nimmt die Kasse nicht. Ein deaktiviertes Konto lässt sich wieder aktivieren.",
+      "opening_locked": "Im Jahr ist schon gebucht, der Anfangsbestand bleibt.",
+      "key_exists": "Diesen Schlüssel hat schon eine Kategorie, vielleicht eine deaktivierte. Bitte einen anderen wählen.",
+      "too_many_categories": "Es gibt schon 200 Kategorien (deaktivierte zählen mit); mehr nimmt die Kasse nicht.",
+      "name_exists": "Diesen Namen hat schon eine Kostenstelle, vielleicht eine deaktivierte.",
+      "department_taken": "Für diese Abteilung gibt es schon eine Kostenstelle.",
+      "unknown_department": "Diese Abteilung gibt es im Verein nicht (mehr). Bitte lade die Seite neu.",
+      "too_many_cost_centers": "Es gibt schon 200 Kostenstellen; mehr nimmt die Kasse nicht.",
+      "unknown_role": "Diese Rolle gibt es im Verein nicht. Bitte die Kennung einer Rolle aus der Rollenverwaltung eingeben, z. B. vorstand.",
+      "core_unavailable": "VereinOS antwortet gerade nicht. Gespeichert ist nichts – bitte gleich noch einmal."
     }
   },
   "banner": {
@@ -99,7 +119,7 @@
     "opening": "Anfangsbestand am 1.1.{{year}}: {{amount}}",
     "openingUnset": "Anfangsbestand am 1.1.{{year}}: nicht gesetzt",
     "emptyTitle": "Die Kasse ist noch nicht eingerichtet",
-    "emptyText": "Es gibt noch kein Geschäftsjahr oder kein aktives Konto. Die Einrichtung (Konten, Jahr, Kategorien) übernimmt vorerst die Administration; eine Oberfläche dafür folgt.",
+    "emptyText": "Es gibt noch kein Geschäftsjahr oder kein aktives Konto. Erst danach lässt sich buchen.",
     "emptyHelp": "Wie wird die Kasse eingerichtet?",
     "entries": "Buchungen",
     "noEntries": "In diesem Jahr gibt es auf dem Konto noch keine Buchung.",
@@ -133,7 +153,9 @@
     "source": {
       "MANUAL": "von Hand",
       "IMPORT": "Import"
-    }
+    },
+    "setUp": "Kasse einrichten",
+    "setUpOther": "Das macht, wer die Kasse einrichten darf."
   },
   "drafts": {
     "title": "Offene Entwürfe",
@@ -241,5 +263,241 @@
     "checkMissing": "Bitte bestätige, dass du die Papierbelege geprüft hast.",
     "send": "Bestätigen",
     "done": "Die Nummern sind bestätigt; Buchen geht wieder."
+  },
+  "answer": {
+    "yes": "Ja",
+    "no": "Nein"
+  },
+  "settings": {
+    "title": "Einrichten",
+    "subtitle": "Geschäftsjahre, Einstellungen, Konten, Kategorien und Kostenstellen.",
+    "cards": {
+      "label": "Bereiche der Einrichtung",
+      "accounts": "Konten und Anfangsbestände",
+      "accountsCount": "Konten: {{accounts}}",
+      "categories": "Kategorien und Kostenstellen",
+      "categoriesCount": "Kategorien: {{categories}} · Kostenstellen: {{costCenters}}"
+    },
+    "years": {
+      "title": "Geschäftsjahre",
+      "text": "Ein Geschäftsjahr ist ein Kalenderjahr. Gebucht wird nur in eröffneten Jahren; ein Jahr wird nie gelöscht.",
+      "none": "Noch ist kein Geschäftsjahr eröffnet.",
+      "first": "Erstes Jahr",
+      "firstHint": "Das Jahr, ab dem die Kasse hier geführt wird: {{min}} bis {{max}}.",
+      "firstInvalid": "Bitte ein Jahr von {{min}} bis {{max}} eingeben.",
+      "openFirst": "Geschäftsjahr eröffnen",
+      "openNext": "Jahr {{year}} eröffnen",
+      "nextLater": "Das Jahr {{year}} lässt sich ab dem 1.1.{{from}} eröffnen.",
+      "state": "{{state}} · eröffnet am {{at}}",
+      "stateName": {
+        "OPEN": "offen"
+      },
+      "confirmTitle": "Geschäftsjahr {{year}} eröffnen?",
+      "confirmText": "Das Geschäftsjahr {{year}} wird eröffnet und nie wieder gelöscht. Danach lässt sich nur noch das Jahr danach eröffnen.",
+      "confirm": "Eröffnen",
+      "opened": "Geschäftsjahr {{year}} eröffnet."
+    },
+    "form": {
+      "title": "Einstellungen",
+      "smallBusiness": "Ist der Verein Kleinunternehmer?",
+      "smallBusinessHint": "Kleinunternehmer (§ 19 UStG) weisen keine Umsatzsteuer aus. Die Kasse kennt keine Umsatzsteuerfelder; im Zweifel frag die Steuerberatung.",
+      "role": "Rolle für Benachrichtigungen",
+      "roleHint": "Die Kennung einer Rolle aus der Rollenverwaltung; sie bekommt jeden Monat den Stand der Kasse (Monatsanker). Leer bleibt es bei „{{role}}“.",
+      "roleInvalid": "Bitte die Kennung einer Rolle: Kleinbuchstaben, Ziffern und Bindestrich, 2 bis 32 Zeichen, z. B. vorstand.",
+      "saved": "Einstellungen gespeichert."
+    }
+  },
+  "accounts": {
+    "title": "Konten und Anfangsbestände",
+    "create": "Konto anlegen",
+    "year": "Jahr",
+    "noYear": "Noch kein Geschäftsjahr",
+    "noYearText": "Anfangsbestände gehören zu einem Geschäftsjahr. Eröffne erst ein Jahr; Konten anlegen geht schon.",
+    "toYears": "Geschäftsjahr eröffnen",
+    "empty": "Noch kein Konto",
+    "emptyText": "Mit „Konto anlegen“ legst du das erste an, z. B. das Girokonto und die Barkasse.",
+    "kind": {
+      "BANK": "Girokonto",
+      "CASH": "Barkasse"
+    },
+    "cashMode": {
+      "LEDGER": "Einzelaufzeichnung",
+      "OPEN_TILL": "offene Ladenkasse"
+    },
+    "cashModeHint": {
+      "LEDGER": "Jede Einnahme und Ausgabe wird einzeln gebucht – der Normalfall.",
+      "OPEN_TILL": "Bei vielen kleinen Barverkäufen (Theke, Kuchen): Die Einnahmen eines Tages ergeben sich aus der Zählung am Abend; Ausgaben werden einzeln gebucht."
+    },
+    "iban": "IBAN …{{last4}}",
+    "area": "Bereich: {{area}}",
+    "noArea": "kein Vorschlag für den Bereich",
+    "active": "aktiv",
+    "inactive": "deaktiviert",
+    "openingUnset": "nicht gesetzt",
+    "openingLine": "Anfangsbestand am 1.1.{{year}}: {{amount}}",
+    "opening": "Anfangsbestand",
+    "openingLabel": "Anfangsbestand von {{code}} für {{year}} setzen",
+    "editLabel": "Konto {{code}} ändern",
+    "col": {
+      "code": "Kürzel",
+      "name": "Name",
+      "details": "Art und Vorschlag",
+      "status": "Status",
+      "opening": "Anfangsbestand 1.1.{{year}}",
+      "actions": "Aktionen"
+    },
+    "form": {
+      "createTitle": "Konto anlegen",
+      "editTitle": "Konto {{code}} ändern",
+      "create": "Anlegen",
+      "fixed": "Lässt sich nicht ändern.",
+      "code": "Kürzel",
+      "codeHint": "Steht vor jeder Belegnummer (K1-2026-0001) und lässt sich später nicht ändern: 1 bis 5 Zeichen, vorn ein Großbuchstabe.",
+      "codeInvalid": "Bitte 1 bis 5 Zeichen: vorn ein Großbuchstabe, danach Großbuchstaben oder Ziffern, z. B. K1.",
+      "name": "Name",
+      "nameHint": "z. B. Girokonto Sparkasse",
+      "nameInvalid": "Bitte einen Namen mit 1 bis 60 Zeichen eingeben.",
+      "kind": "Art",
+      "kindMissing": "Bitte wählen: Girokonto oder Barkasse.",
+      "cashMode": "Wie wird die Barkasse geführt?",
+      "cashModeMissing": "Bitte wählen, wie die Barkasse geführt wird.",
+      "iban": "Letzte 4 Ziffern der IBAN (frei)",
+      "ibanHint": "Nur zum Wiedererkennen. Die ganze IBAN braucht die Kasse nicht.",
+      "ibanInvalid": "Genau 4 Ziffern, oder das Feld leer lassen.",
+      "area": "Vorschlag für den Bereich",
+      "areaHint": "Steht beim Buchen vor, wenn die Kategorie keinen Bereich vorschlägt; dort lässt er sich ändern.",
+      "openingTitle": "Anfangsbestand {{code}} am 1.1.{{year}}",
+      "openingText": "Bestand laut Kontoauszug bzw. Zählung vom 31.12. des Vorjahres. Ist im Jahr schon gebucht, bleibt der Anfangsbestand, wie er ist.",
+      "openingHelp": "Woher kommt der Anfangsbestand?",
+      "openingBankHint": "z. B. 1250,00; ein Girokonto darf im Minus stehen, z. B. -12,50.",
+      "openingCashHint": "z. B. 150,00; eine Barkasse steht nie im Minus.",
+      "openingNegativeCash": "Eine Barkasse kann nicht im Minus stehen.",
+      "openingTooLarge": "Höchstens 1 Milliarde Euro."
+    },
+    "created": "Konto {{code}} angelegt.",
+    "saved": "Konto {{code}} gespeichert.",
+    "deactivated": "Konto {{code}} deaktiviert.",
+    "reactivated": "Konto {{code}} ist wieder aktiv.",
+    "openingSaved": "Anfangsbestand von {{code}} am 1.1.{{year}}: {{amount}}.",
+    "deactivateTitle": "Konto {{code}} deaktivieren?",
+    "deactivateText": "Auf dem Konto lässt sich danach nicht mehr buchen. Seine Buchungen bleiben stehen; du kannst es später wieder aktivieren.",
+    "reactivateTitle": "Konto {{code}} wieder aktivieren?",
+    "reactivateText": "Auf dem Konto lässt sich danach wieder buchen."
+  },
+  "categories": {
+    "title": "Kategorien und Kostenstellen",
+    "create": "Kategorie anlegen",
+    "editLabel": "Kategorie {{name}} ändern",
+    "template": {
+      "title": "Vorlage",
+      "choose": "Welche Vorlage passt zum Verein?",
+      "name": {
+        "SPORT": "Sportverein",
+        "CULTURE": "Kultur- und Musikverein",
+        "SUPPORT": "Förderverein",
+        "EMPTY": "Leer"
+      },
+      "hint": {
+        "SPORT": "20 Kategorien von Mitgliedsbeiträgen über Startgelder und Sportkurse bis Theke und Übungsleiter.",
+        "CULTURE": "20 Kategorien von Mitgliedsbeiträgen über Konzerte und Unterricht bis Noten und GEMA.",
+        "SUPPORT": "12 Kategorien für einen Förderverein, mit der Weiterleitung an die geförderte Einrichtung.",
+        "EMPTY": "Keine Kategorien: Du legst alle selbst an."
+      },
+      "keep": "Eine Vorlage legt nur an, was fehlt: Nichts wird überschrieben oder gelöscht, auch nichts Umbenanntes oder Deaktiviertes.",
+      "applied": "Angewandte Vorlage: {{name}}",
+      "more": "Weitere Vorlage ergänzen",
+      "submit": "Vorlage anwenden",
+      "missing": "Bitte eine Vorlage wählen.",
+      "done": "{{count}} Kategorien angelegt."
+    },
+    "list": {
+      "title": "Kategorien",
+      "showInactive": "Auch deaktivierte zeigen ({{count}})",
+      "direction": {
+        "IN": "Einnahmen",
+        "OUT": "Ausgaben",
+        "BOTH": "Einnahmen und Ausgaben"
+      },
+      "empty": "Noch keine Kategorie",
+      "emptyText": "Wähle oben eine Vorlage oder lege mit „Kategorie anlegen“ eine an."
+    },
+    "directionName": {
+      "IN": "Einnahme",
+      "OUT": "Ausgabe",
+      "BOTH": "beides"
+    },
+    "mark": {
+      "taxable": "Umsatz § 19 UStG",
+      "sport": "Sportveranstaltung",
+      "chart": "Sachkonto {{chart}}",
+      "inactive": "deaktiviert"
+    },
+    "form": {
+      "createTitle": "Kategorie anlegen",
+      "editTitle": "Kategorie {{name}} ändern",
+      "create": "Anlegen",
+      "future": "Eine Änderung wirkt nur auf künftige Buchungen; was gebucht ist, bleibt, wie es ist.",
+      "fixed": "Lässt sich nicht ändern.",
+      "nameDe": "Name",
+      "nameEn": "Name auf Englisch (frei)",
+      "nameInvalid": "Bitte einen Namen mit 1 bis {{max}} Zeichen eingeben.",
+      "nameEnInvalid": "Höchstens {{max}} Zeichen, oder das Feld leer lassen.",
+      "key": "Schlüssel",
+      "keyHint": "Eine feste Kennung für Auswertungen und andere Module: Kleinbuchstaben, Ziffern und _, 2 bis 40 Zeichen, z. B. kursgebuehren. Lässt sich später nicht ändern.",
+      "keyInvalid": "Bitte 2 bis 40 Zeichen: vorn ein Kleinbuchstabe, danach Kleinbuchstaben, Ziffern oder _.",
+      "direction": "Richtung",
+      "directionMissing": "Bitte wählen: Einnahme, Ausgabe oder beides.",
+      "area": "Vorschlag für den Bereich",
+      "areaHint": "Steht beim Buchen vor und lässt sich dort ändern.",
+      "marks": "Merkmale der Einnahme",
+      "taxable": "Zählt zum Umsatz für die Grenze der Kleinunternehmer (§ 19 UStG)",
+      "sport": "Sportliche Veranstaltung (§ 67a AO)",
+      "marksHint": "Nur bei Einnahmen. Sie zählen für die Ampeln der Jahresübersicht; im Zweifel frag die Steuerberatung.",
+      "chart": "Sachkonto (frei)",
+      "chartHint": "4 bis 8 Ziffern, für einen späteren Export an die Steuerberatung.",
+      "chartInvalid": "Bitte 4 bis 8 Ziffern, oder das Feld leer lassen."
+    },
+    "created": "Kategorie {{name}} angelegt.",
+    "saved": "Kategorie {{name}} gespeichert.",
+    "deactivated": "Kategorie {{name}} deaktiviert.",
+    "reactivated": "Kategorie {{name}} ist wieder aktiv.",
+    "deactivateTitle": "Kategorie {{name}} deaktivieren?",
+    "deactivateText": "Beim Buchen steht sie danach nicht mehr zur Wahl. Was gebucht ist, bleibt; du kannst sie später wieder aktivieren.",
+    "reactivateTitle": "Kategorie {{name}} wieder aktivieren?",
+    "reactivateText": "Beim Buchen steht sie danach wieder zur Wahl."
+  },
+  "costCenters": {
+    "title": "Kostenstellen",
+    "text": "Eine Kostenstelle ist eine Abteilung des Vereins oder ein Vorhaben wie das Sommerfest. Beim Buchen ist sie frei.",
+    "create": "Kostenstelle anlegen",
+    "editLabel": "Kostenstelle {{name}} ändern",
+    "empty": "Noch keine Kostenstelle",
+    "emptyText": "Kostenstellen sind frei; ohne sie geht alles auch.",
+    "none": "keine (Vorhaben)",
+    "project": "Vorhaben",
+    "departmentOf": "Abteilung {{name}}",
+    "departmentId": "Abteilung mit der Kennung {{id}}",
+    "taken": "{{name}} (hat schon eine Kostenstelle)",
+    "inactive": "deaktiviert",
+    "form": {
+      "createTitle": "Kostenstelle anlegen",
+      "editTitle": "Kostenstelle {{name}} ändern",
+      "create": "Anlegen",
+      "name": "Name",
+      "nameHint": "z. B. Sommerfest oder Fußball – Vorhaben, keine Personen.",
+      "nameInvalid": "Bitte einen Namen mit 1 bis {{max}} Zeichen eingeben.",
+      "department": "Abteilung",
+      "departmentHint": "Die Abteilungen kommen aus VereinOS; jede hat höchstens eine Kostenstelle.",
+      "coreHint": "VereinOS antwortet gerade nicht, deshalb fehlen die Abteilungen. Eine Kostenstelle ohne Abteilung lässt sich trotzdem speichern.",
+      "active": "Aktiv – steht beim Buchen zur Wahl"
+    },
+    "created": "Kostenstelle {{name}} angelegt.",
+    "saved": "Kostenstelle {{name}} gespeichert.",
+    "deactivated": "Kostenstelle {{name}} deaktiviert.",
+    "reactivated": "Kostenstelle {{name}} ist wieder aktiv.",
+    "deactivateTitle": "Kostenstelle {{name}} deaktivieren?",
+    "deactivateText": "Beim Buchen steht sie danach nicht mehr zur Wahl. Was gebucht ist, bleibt; du kannst sie später wieder aktivieren.",
+    "reactivateTitle": "Kostenstelle {{name}} wieder aktivieren?",
+    "reactivateText": "Beim Buchen steht sie danach wieder zur Wahl."
   }
 }

@@ -33,6 +33,22 @@ func TestRoleKnown(t *testing.T) {
 	}
 }
 
+// TestDepartments: ID and name in the order of the core, nothing else; a
+// failing core is ErrUnavailable.
+func TestDepartments(t *testing.T) {
+	core := fakecore.New(t, "https://verein.example", "finanzen", "secret")
+	c := New(Config{CoreURL: core.URL(), ClientID: "finanzen", ClientSecret: "secret", Client: &http.Client{Timeout: 5 * time.Second}})
+	deps, err := c.Departments(context.Background())
+	want := []Department{{"dep-chor", "Abteilung dep-chor"}, {"dep-fussball", "Abteilung dep-fussball"}}
+	if err != nil || !slices.Equal(deps, want) {
+		t.Fatalf("%v %v", deps, err)
+	}
+	core.SetDepartmentsStatus(http.StatusBadGateway)
+	if _, err := c.Departments(context.Background()); !errors.Is(err, ErrUnavailable) {
+		t.Fatal(err)
+	}
+}
+
 // TestDepartmentIDs: only the IDs; a failing core or a wrong secret is
 // ErrUnavailable.
 func TestDepartmentIDs(t *testing.T) {

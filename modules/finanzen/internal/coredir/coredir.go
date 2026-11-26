@@ -3,9 +3,11 @@
 // departments (GET /api/v1/module/departments with core.departments.read)
 // of the core over the back channel with HTTP Basic of the module's
 // client. The module needs them only to check settings.notify_role and
-// the department of a cost centre when they are saved, so it asks afresh
-// each time and keeps nothing but IDs: names, holders and fee types are
-// dropped while decoding and never stored or logged.
+// the department of a cost centre when they are saved, and to offer the
+// departments by name when a cost centre is edited, so it asks afresh
+// each time and keeps nothing but IDs: holders, keys and fee types are
+// dropped while decoding, department names live only in the answer to
+// the UI; nothing is stored or logged.
 package coredir
 
 import (
@@ -89,13 +91,18 @@ func (c *Client) RoleKnown(ctx context.Context, id string) (bool, error) {
 	return false, nil
 }
 
-// DepartmentIDs returns the IDs of the departments of the club
-// (vos-departments.v1).
-func (c *Client) DepartmentIDs(ctx context.Context) ([]string, error) {
+// Department is a department of the club as the UI offers it: ID and
+// name, nothing else of vos-departments.v1.
+type Department struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Departments returns the departments of the club (vos-departments.v1)
+// in the order of the core; keys, parents and fee types are dropped.
+func (c *Client) Departments(ctx context.Context) ([]Department, error) {
 	var doc struct {
-		Departments *[]struct {
-			ID string `json:"id"`
-		} `json:"departments"`
+		Departments *[]Department `json:"departments"`
 	}
 	if err := c.get(ctx, "/api/v1/module/departments", &doc); err != nil {
 		return nil, err
@@ -103,8 +110,18 @@ func (c *Client) DepartmentIDs(ctx context.Context) ([]string, error) {
 	if doc.Departments == nil {
 		return nil, fmt.Errorf("%w: answer does not fit vos-departments", ErrUnavailable)
 	}
-	ids := make([]string, 0, len(*doc.Departments))
-	for _, d := range *doc.Departments {
+	return *doc.Departments, nil
+}
+
+// DepartmentIDs returns the IDs of the departments of the club
+// (vos-departments.v1).
+func (c *Client) DepartmentIDs(ctx context.Context) ([]string, error) {
+	deps, err := c.Departments(ctx)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, 0, len(deps))
+	for _, d := range deps {
 		ids = append(ids, d.ID)
 	}
 	return ids, nil

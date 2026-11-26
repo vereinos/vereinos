@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { FakeServer } from './test/fake-server';
 import { controls, renderApp, until } from './test/helpers';
 import { setWide } from './test/setup';
-import { RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ } from './types';
+import { RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ, RIGHT_SETUP } from './types';
 
 // Every control that writes something.
-const CHANGING = /buchen|storn|entwurf|fortsetzen|verwerfen|bestätigen|speichern/i;
+const CHANGING = /buchen|storn|entwurf|fortsetzen|verwerfen|bestätigen|speichern|anlegen|ändern|eröffnen|einrichten|vorlage|aktivieren|anfangsbestand/i;
 
 /** The names of the buttons and links of the page, outside the menu. */
 function names(root: HTMLElement): string[] {
@@ -79,5 +79,36 @@ describe('rights', () => {
       for (const c of w.hasNot) expect(shown, `${w.rights} ${c}`).not.toContain(c);
       expect(menu(app.container)).toEqual(w.menu);
     }
+  });
+
+  it('finanzen.einrichten: the menu entry and the three pages, nothing without it', async () => {
+    for (const rights of [[RIGHT_READ], [RIGHT_READ, RIGHT_BOOK, RIGHT_CLOSE]]) {
+      const server = setUp(rights);
+      for (const path of ['/settings', '/accounts', '/categories']) {
+        const app = await renderApp({ path });
+        await until(() => app.text().includes('Kein Zugriff'));
+        expect(app.text(), path).toContain('Einrichten darf nur, wer das Recht „Kasse einrichten“ hat.');
+        expect(menu(app.container)).not.toContain('Einrichten');
+        expect(app.container.querySelector('main form, dialog')).toBeNull();
+      }
+      expect(server.calls.filter((c) => c.method !== 'GET')).toEqual([]);
+      expect(server.callsTo('GET', '/api/departments')).toEqual([]);
+    }
+    const server = setUp([RIGHT_READ, RIGHT_SETUP]);
+    server.restore = { ...server.restore, locked: false };
+    server.settings.restore_pending = false;
+    const app = await renderApp();
+    await until(() => app.text().includes('Beitrag'));
+    expect(menu(app.container)).toEqual(['Kassenbuch', 'Einrichten']);
+    for (const [path, title] of [
+      ['/settings', 'Geschäftsjahre'],
+      ['/accounts', 'Konto anlegen'],
+      ['/categories', 'Kostenstelle anlegen'],
+    ] as const) {
+      const page = await renderApp({ path });
+      await until(() => page.text().includes(title));
+      expect(page.text()).not.toContain('Kein Zugriff');
+    }
+    expect(server.calls.filter((c) => c.method !== 'GET')).toEqual([]);
   });
 });

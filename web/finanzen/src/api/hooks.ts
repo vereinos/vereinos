@@ -14,6 +14,7 @@ export const keys = {
   accountsOf: (year: number | null) => ['accounts', year] as const,
   categories: ['categories'] as const,
   costCenters: ['cost-centers'] as const,
+  departments: ['departments'] as const,
   entries: ['entries'] as const,
   entriesOf: (accountId: string, year: number) => ['entries', accountId, year] as const,
   drafts: ['drafts'] as const,
@@ -72,6 +73,15 @@ export function useCategories() {
 
 export function useCostCenters() {
   return useQuery({ queryKey: keys.costCenters, queryFn: async () => (await api.costCenters()) ?? [] });
+}
+
+/**
+ * The departments of the core for the cost centres, only with
+ * finanzen.einrichten (enabled). Not retried: without the core the form
+ * says so at once and offers "keine".
+ */
+export function useDepartments(enabled: boolean) {
+  return useQuery({ queryKey: keys.departments, queryFn: api.departments, enabled, retry: false, gcTime: 0 });
 }
 
 /** The cash book of an account and year, page by page ("Weitere laden" sends the last number as after). */

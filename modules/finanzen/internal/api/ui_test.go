@@ -58,7 +58,7 @@ func TestUIShell(t *testing.T) {
 		"assets/a.js": {Data: []byte(`1`)},
 	}
 	h := New(Config{ModuleID: moduleID, CorePublicURL: "https://verein.example/", UI: webui.New(files, webui.CSP(origin("https://verein.example/")))})
-	for _, target := range []string{"/", "/?account=a-1&year=2026", "/book", "/book?draft=d-1"} {
+	for _, target := range []string{"/", "/?account=a-1&year=2026", "/book", "/book?draft=d-1", "/settings", "/accounts?year=2026", "/categories"} {
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, httptest.NewRequest("GET", target, nil))
 		csp := w.Header().Get("Content-Security-Policy")

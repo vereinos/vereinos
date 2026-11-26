@@ -34,7 +34,7 @@ export function menu(page: Page): Locator {
   return page.getByRole('navigation', { name: t('app.name') });
 }
 
-/** Opens an entry of the module menu (two entries, both in the bar). */
+/** Opens an entry of the module menu (three entries, all in the bar). */
 export async function openMenuEntry(page: Page, key: string): Promise<void> {
   const entry = menu(page).getByRole('link', { name: t(key), exact: true });
   await entry.click();
@@ -46,10 +46,10 @@ export function status(page: Page, text: string): Locator {
   return page.getByRole('status').filter({ hasText: text });
 }
 
-/** The help link of the scope points at its section of /hilfe/finanzen. */
-export async function expectHelp(scope: Page | Locator, section: string, name = t('help.link')): Promise<void> {
+/** The help link of the scope points at its section of /hilfe/<help> (finanzen or finanzen-einrichten). */
+export async function expectHelp(scope: Page | Locator, section: string, name = t('help.link'), help = 'finanzen'): Promise<void> {
   const link = scope.getByRole('link', { name, exact: true });
-  await expect(link).toHaveAttribute('href', new RegExp(`/hilfe/finanzen#${section}$`));
+  await expect(link).toHaveAttribute('href', new RegExp(`/hilfe/${help}#${section}$`));
   await expect(link).toHaveAttribute('target', '_blank');
 }
 
@@ -57,7 +57,9 @@ export async function expectHelp(scope: Page | Locator, section: string, name = 
  * What the flows need, written from the page as the setup would (same
  * origin, JSON), only where missing and in turns: the fiscal year of
  * today, the template SPORT, the accounts and their opening balances.
- * The setup UI comes with F2a-ii. Throws with the status of a failed call.
+ * The setup wizard takes this over with F2a-iii; the pages of the setup
+ * are checked by the flow einrichtung. Throws with the status of a
+ * failed call.
  */
 export async function ensureSetup(page: Page): Promise<void> {
   const year = Number(day().slice(0, 4));
@@ -127,6 +129,13 @@ export async function confirmRestore(page: Page, vos: Vos): Promise<void> {
       await vos.check('Kassenbuch, Wiederherstellung gesperrt');
       await banner.getByRole('button', { name: t('restore.confirm'), exact: true }).click();
       const dialog = page.getByRole('dialog', { name: t('restore.dialogTitle') });
+      await expect(dialog).toBeVisible();
+      await expect.poll(() => dialog.evaluate((d) => d.contains(document.activeElement))).toBe(true);
+      // Whichever project comes first confirms; the open dialog is checked at 360 px in any case.
+      const size = page.viewportSize();
+      if (size && size.width > 360) await page.setViewportSize({ width: 360, height: 780 });
+      await vos.check('Nummern bestätigen bei 360 px');
+      if (size && size.width > 360) await page.setViewportSize(size);
       const year = Number(day().slice(0, 4));
       const field = dialog.getByLabel(t('restore.field', { code: BANK.code, year }), { exact: true });
       const suggested = await field.inputValue();

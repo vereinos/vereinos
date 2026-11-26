@@ -69,8 +69,8 @@ var toms = []i18n{
 		En: "After a backup was restored the module locks booking until an account with finanzen.abschliessen confirms the next document numbers; a daily run deletes data only after their period.",
 	},
 	{
-		De: "Das Modul speichert keine Namen, keine vollständige IBAN und keine Mitgliedsdaten. Das Rollenverzeichnis des Kerns liest es nur, um die Rolle für Benachrichtigungen zu prüfen, die Abteilungen nur, um die Abteilung einer Kostenstelle zu prüfen; es behält davon nur die Kennung der gewählten Abteilung.",
-		En: "The module stores no names, no full IBAN and no member data. It reads the role directory of the core only to check the role for notifications and the departments only to check the department of a cost centre; of them it keeps only the identifier of the chosen department.",
+		De: "Das Modul speichert keine Namen, keine vollständige IBAN und keine Mitgliedsdaten. Das Rollenverzeichnis des Kerns liest es nur, um die Rolle für Benachrichtigungen zu prüfen, die Abteilungen nur, um die Abteilung einer Kostenstelle zu prüfen und zur Auswahl anzubieten; es behält davon nur die Kennung der gewählten Abteilung.",
+		En: "The module stores no names, no full IBAN and no member data. It reads the role directory of the core only to check the role for notifications and the departments only to check and offer the department of a cost centre; of them it keeps only the identifier of the chosen department.",
 	},
 }
 
@@ -216,12 +216,12 @@ var processing = []record{
 		LegalBasis: legitimateInterest, Recipients: i18n{De: "Niemand", En: "Nobody"}, RetentionDays: days(0),
 		RecipientCategories: []string{}, ThirdCountryTransfers: none,
 		Purpose: i18n{
-			De: "Prüfen, ob die Abteilung einer Kostenstelle im Verein besteht, beim Speichern einer Kostenstelle mit neuer Abteilung",
-			En: "Checking that the department of a cost centre exists in the club when a cost centre with a new department is saved",
+			De: "Prüfen, ob die Abteilung einer Kostenstelle im Verein besteht, beim Speichern einer Kostenstelle mit neuer Abteilung; die Abteilungen zur Auswahl anbieten, wenn jemand mit finanzen.einrichten eine Kostenstelle bearbeitet",
+			En: "Checking that the department of a cost centre exists in the club when a cost centre with a new department is saved; offering the departments to choose from when someone with finanzen.einrichten edits a cost centre",
 		},
 		Categories: i18n{
-			De: "Kennungen der Abteilungen; Namen, Schlüssel und Beitragsarten kommen mit der Antwort des Kerns und werden sofort verworfen",
-			En: "Identifiers of the departments; names, keys and fee types come with the answer of the core and are dropped at once",
+			De: "Kennungen und Namen der Abteilungen; die Namen gehen nur in der Antwort an die Oberfläche, Schlüssel und Beitragsarten werden sofort verworfen",
+			En: "Identifiers and names of the departments; the names only pass on in the answer to the UI, keys and fee types are dropped at once",
 		},
 		Retention: i18n{De: "Nur für die Dauer der Anfrage", En: "Only for the duration of the request"},
 	},

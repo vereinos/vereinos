@@ -7,8 +7,12 @@ import { ErrorView, Loading, NoAccessPage, NotFoundPage, statusOf } from '@/comp
 import { permissionsOf } from '@/lib/rights';
 import { signIn } from '@/lib/session';
 import { useTitle } from '@/lib/title';
+import { AccountsPage } from '@/pages/accounts';
 import { BookPage } from '@/pages/book';
+import { CategoriesPage } from '@/pages/categories';
 import { LedgerPage } from '@/pages/ledger';
+import { SettingsPage } from '@/pages/settings';
+import { SetupOnly } from '@/pages/setup-page';
 
 /** After a 401 that came right after a sign-in: no loop, sign in by hand. */
 function SignInBlocked() {
@@ -41,6 +45,30 @@ export function App() {
       <Routes>
         <Route path="/" element={<LedgerPage />} />
         <Route path="/book" element={<BookPage />} />
+        <Route
+          path="/settings"
+          element={
+            <SetupOnly>
+              <SettingsPage />
+            </SetupOnly>
+          }
+        />
+        <Route
+          path="/accounts"
+          element={
+            <SetupOnly>
+              <AccountsPage />
+            </SetupOnly>
+          }
+        />
+        <Route
+          path="/categories"
+          element={
+            <SetupOnly>
+              <CategoriesPage />
+            </SetupOnly>
+          }
+        />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     );

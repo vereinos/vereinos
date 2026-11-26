@@ -1,0 +1,27 @@
+# Vereinskasse einrichten
+
+Unter **Einrichten** im Menü der [Vereinskasse](/hilfe/finanzen) bereitest du die Kasse vor – nur mit dem Recht **Kasse einrichten**. Die Reihenfolge: ein **Geschäftsjahr**, die **Konten** mit Anfangsbestand, die **Kategorien** und, wenn du willst, **Kostenstellen**. Gelöscht wird dabei nie etwas; was nicht mehr gebraucht wird, deaktivierst du nach einer Rückfrage.
+
+## Geschäftsjahr {#geschaeftsjahr}
+
+Ein Geschäftsjahr ist ein Kalenderjahr; gebucht wird nur in eröffneten Jahren. Beim ersten wählst du das Jahr, ab dem die Kasse hier geführt wird (2000 bis heute), danach kommt immer das nächste dazu, höchstens bis zum kommenden Jahr. Weil ein Jahr nie gelöscht wird, fragt die Kasse vorher nach.
+
+## Einstellungen {#einstellungen}
+
+**Kleinunternehmer** (§ 19 UStG) heißt: Der Verein weist keine Umsatzsteuer aus. Die Kasse kennt keine Umsatzsteuerfelder; im Zweifel frag die Steuerberatung. Die **Rolle für Benachrichtigungen** bekommt jeden Monat den Stand der Kasse (Monatsanker); trag die Kennung einer Rolle aus der Rollenverwaltung ein, leer bleibt es bei `vorstand`.
+
+## Konten {#konten}
+
+Ein Konto ist ein **Girokonto** oder eine **Barkasse**. Das **Kürzel** (z. B. `K1`) steht vor jeder Belegnummer und lässt sich wie die Art später nicht ändern. Bei einer Barkasse wählst du, wie sie geführt wird: **Einzelaufzeichnung** (jede Einnahme einzeln, der Normalfall) oder **offene Ladenkasse** (bei vielen kleinen Barverkäufen ergeben sich die Einnahmen eines Tages aus der Zählung am Abend). Bei einem Girokonto genügen die letzten vier Ziffern der IBAN zum Wiedererkennen. Der **Bereich** ist nur ein Vorschlag fürs Buchen. Ein deaktiviertes Konto steht beim Buchen nicht mehr zur Wahl; seine Buchungen bleiben.
+
+## Anfangsbestand {#anfangsbestand}
+
+Der Anfangsbestand ist der Stand am 1. Januar, also der Bestand laut Kontoauszug bzw. Zählung vom 31. Dezember. Ein Girokonto darf im Minus stehen (`-12,50`), eine Barkasse nicht. Ist im Jahr auf dem Konto schon gebucht, bleibt der Anfangsbestand, wie er ist.
+
+## Kategorien {#kategorien}
+
+Kategorien sind die Einnahme- und Ausgabearten. Am einfachsten startest du mit einer **Vorlage** (Sportverein, Kultur- und Musikverein, Förderverein oder leer). Eine Vorlage legt nur an, was fehlt; sie überschreibt und löscht nichts, auch eine zweite nicht. Eigene Kategorien haben einen festen **Schlüssel** und eine feste **Richtung**; Name, Bereich und Merkmale lassen sich ändern, das wirkt nur auf künftige Buchungen. Die Merkmale **Umsatz** (§ 19 UStG) und **sportliche Veranstaltung** (§ 67a AO) gibt es nur bei Einnahmen. Deaktivierte Kategorien zeigt die Liste erst mit „Auch deaktivierte zeigen“.
+
+## Kostenstellen {#kostenstellen}
+
+Eine Kostenstelle ist eine **Abteilung** des Vereins oder ein **Vorhaben** wie das Sommerfest; beim Buchen ist sie frei. Die Abteilungen kommen aus VereinOS, jede hat höchstens eine Kostenstelle. Antwortet VereinOS gerade nicht, bleibt nur „keine (Vorhaben)“ – speichern geht trotzdem. Namen nennen Vorhaben, keine Personen.

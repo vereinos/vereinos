@@ -1,4 +1,27 @@
-import type { AccountList, Category, CostCenter, Draft, Entry, EntryInput, EntryPage, Me, NextNumber, Restore, Settings, Year } from '@/types';
+import type {
+  Account,
+  AccountInput,
+  AccountList,
+  AccountPatch,
+  Category,
+  CategoryInput,
+  CategoryPatch,
+  CostCenter,
+  CostCenterInput,
+  CostCenterPatch,
+  Department,
+  Draft,
+  Entry,
+  EntryInput,
+  EntryPage,
+  Me,
+  NextNumber,
+  Restore,
+  Settings,
+  SettingsInput,
+  Template,
+  Year,
+} from '@/types';
 import { signIn } from './session';
 
 /**
@@ -85,4 +108,16 @@ export const api = {
   restore: () => request<Restore>('GET', '/api/restore'),
   ackRestore: (restoredAt: string, next: Pick<NextNumber, 'account_id' | 'year' | 'next'>[]) =>
     request<Restore>('POST', '/api/restore/ack', { restored_at: restoredAt, confirm: true, next_numbers: next }),
+  putSettings: (body: SettingsInput) => request<Settings>('PUT', '/api/settings', body),
+  openYear: (year: number) => request<Year>('POST', '/api/years', { year }),
+  createAccount: (body: AccountInput) => request<Account>('POST', '/api/accounts', body),
+  patchAccount: (aid: string, patch: AccountPatch) => request<Account>('PATCH', `/api/accounts/${id(aid)}`, patch),
+  setOpening: (aid: string, year: number, cents: number) => request<unknown>('PUT', `/api/accounts/${id(aid)}/opening/${year}`, { amount_cents: cents }),
+  applyTemplate: (template: Template) => request<{ template: string; created: number }>('POST', '/api/categories/template', { template }),
+  createCategory: (body: CategoryInput) => request<Category>('POST', '/api/categories', body),
+  patchCategory: (cid: string, patch: CategoryPatch) => request<Category>('PATCH', `/api/categories/${id(cid)}`, patch),
+  createCostCenter: (body: CostCenterInput) => request<CostCenter>('POST', '/api/cost-centers', body),
+  patchCostCenter: (cid: string, patch: CostCenterPatch) => request<CostCenter>('PATCH', `/api/cost-centers/${id(cid)}`, patch),
+  /** The departments of the core, only ID and name; 503 core_unavailable without the core. */
+  departments: async () => (await request<{ departments: Department[] }>('GET', '/api/departments')).departments,
 };
