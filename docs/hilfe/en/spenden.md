@@ -32,9 +32,9 @@ The **exemption notice** (Freistellungsbescheid) frees the club from corporation
 
 ## Donations {#zuwendungen}
 
-**Donations** shows the money donations of a year (chosen at the top, eight years back), if you like only those of one donor: day, donor, amount, method, purpose, whether the donation is **receiptable** or why not, cancellations and where it comes from (by hand or import).
+**Donations** shows the donations of a year (money and items) (chosen at the top, eight years back), if you like only those of one donor: day, donor, amount, method, purpose, whether the donation is **receiptable** or why not, cancellations and where it comes from (by hand or import).
 
-**Enter donation** asks for the donor (or **Enter new donor**), the **day received** (up to today, at most eight years back), the **amount in euros** (to the cent), the **method** (transfer, direct debit, cash, cash paid in at a bank or other) and a free **purpose**. Then the mandatory questions, without a default:
+**Enter donation** first asks for the **kind of donation**: **money** or **item** (see [Gifts in kind](/hilfe/spenden-sachspende)). For money it asks for the donor (or **Enter new donor**), the **day received** (up to today, at most eight years back), the **amount in euros** (to the cent), the **method** (transfer, direct debit, cash, cash paid in at a bank or other) and a free **purpose**. Then the mandatory questions, without a default:
 
 - "Does the giver receive anything in return (e.g. advertising, logo, banner, admission, goods)?" – "Yes" means sponsoring or a service for payment: no donation receipt, please pass it on to the accounts. Something partly in return counts as "Yes" too.
 - Only for members: "Is the payment connected to admission, a levy, a fee or any other payment the club expects?" – "Yes" means: no voluntary donation, no receipt.

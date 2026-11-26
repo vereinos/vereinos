@@ -20,6 +20,9 @@ test('Zuwendung', async ({ page, vos }, info) => {
   dialog = page.getByRole('dialog', { name: t('donation.title') });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel(t('donation.form.donor'), { exact: true })).not.toHaveValue('');
+  const kind = dialog.getByRole('group', { name: t('donation.form.kind') });
+  await expect(kind.getByRole('radio', { checked: true })).toHaveCount(0);
+  await kind.getByRole('radio', { name: t('donation.kind.MONEY'), exact: true }).check();
 
   await dialog.getByLabel(t('donation.form.amount'), { exact: true }).fill(amount);
   await dialog.getByLabel(t('donation.form.method'), { exact: true }).selectOption('BANK_DEPOSIT');

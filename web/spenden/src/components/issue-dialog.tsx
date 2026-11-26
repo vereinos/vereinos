@@ -96,8 +96,12 @@ function IssueSteps({ target, onClose, onDone }: { target: IssueTarget; onClose:
     if (mode === 'single') return donationId ? { donation_id: donationId } : null;
     return year ? { donor_id: target.donor.id, year: Number(year) } : null;
   };
+  // The one donation of a single receipt (also as replacement); a gift in kind gets SINGLE_IN_KIND.
+  const single = target.kind === 'single' ? target.donation : target.kind === 'replace' && mode === 'single' ? open.find((x) => x.id === donationId) : undefined;
+  const inKind = single?.kind === 'IN_KIND';
   const input = (with_: Address | null = recipient): IssueInput => ({
     subject: subject()!,
+    ...(inKind ? { kind: 'SINGLE_IN_KIND' as const } : {}),
     ...(with_ && !external ? { recipient: with_ } : {}),
     ...(target.kind === 'replace' ? { replaces_id: target.receipt.id } : {}),
   });
@@ -170,15 +174,20 @@ function IssueSteps({ target, onClose, onDone }: { target: IssueTarget; onClose:
   };
 
   const title =
-    target.kind === 'single' ? t('issue.titleSingle') : target.kind === 'collective' ? t('issue.titleCollective') : t('issue.titleReplace', { number: target.receipt.number });
+    target.kind === 'single'
+      ? t(inKind ? 'issue.titleInKind' : 'issue.titleSingle')
+      : target.kind === 'collective'
+        ? t('issue.titleCollective')
+        : t(inKind && step !== 'choose' ? 'issue.titleReplaceInKind' : 'issue.titleReplace', { number: target.receipt.number });
+  const label = (d: Donation): string => {
+    const values = { date: formatDay(d.received_on, lang), amount: formatCents(d.amount_cents, lang) };
+    if (d.kind === 'IN_KIND') return t('issue.singleInKind', { ...values, description: d.in_kind?.description ?? t('inKind.locked') });
+    return t('issue.single', values);
+  };
   const what = (): string => {
-    if (target.kind === 'single') return t('issue.single', { date: formatDay(target.donation.received_on, lang), amount: formatCents(target.donation.amount_cents, lang) });
+    if (single) return label(single);
     if (target.kind === 'collective') return t('issue.collective', { year: target.year });
-    if (mode === 'single') {
-      const d = open.find((x) => x.id === donationId);
-      return d ? t('issue.single', { date: formatDay(d.received_on, lang), amount: formatCents(d.amount_cents, lang) }) : '';
-    }
-    return year ? t('issue.collective', { year }) : '';
+    return mode === 'collective' && year ? t('issue.collective', { year }) : '';
   };
   const stepLine = step === 'choose' ? t('issue.stepChoose') : step === 'issue' ? t('issue.stepIssue') : t('issue.stepPreview');
   const submitLabel = step === 'choose' ? t('issue.next') : step === 'issue' ? t('issue.submit') : t('issue.preview');
@@ -202,7 +211,7 @@ function IssueSteps({ target, onClose, onDone }: { target: IssueTarget; onClose:
           {step !== 'choose' && (
             <>
               <dt className="text-on-surface-variant">{t('issue.what')}</dt>
-              <dd>{what()}</dd>
+              <dd className="break-words">{what()}</dd>
             </>
           )}
           {recipient && step !== 'address' && (
@@ -242,7 +251,7 @@ function IssueSteps({ target, onClose, onDone }: { target: IssueTarget; onClose:
                     <option value="">{t('member.choose')}</option>
                     {open.map((d) => (
                       <option key={d.id} value={d.id}>
-                        {t('issue.single', { date: formatDay(d.received_on, lang), amount: formatCents(d.amount_cents, lang) })}
+                        {label(d)}
                       </option>
                     ))}
                   </Select>
