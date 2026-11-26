@@ -83,6 +83,9 @@ func selftestHandler() http.Handler {
 	mux.HandleFunc("GET /selftest.css", file("text/css; charset=utf-8", selftestStyle))
 	mux.HandleFunc("GET /nav/{rest...}", navPage)
 	mux.HandleFunc("GET /group/{rest...}", groupPage)
+	// Below /group/ as well: on the host of "finanzen" under test only
+	// that path reaches this page (TestCore.groupProxy).
+	mux.HandleFunc("GET /group/nav.css", file("text/css; charset=utf-8", navStyle))
 	mux.HandleFunc("GET /nav.js", file("text/javascript; charset=utf-8", navScript))
 	mux.HandleFunc("GET /nav.css", file("text/css; charset=utf-8", navStyle))
 	return mux
