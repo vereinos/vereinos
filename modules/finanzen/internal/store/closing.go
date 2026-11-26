@@ -1,0 +1,549 @@
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"time"
+
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
+)
+
+// The keys of the checklist of a closing (Prüfpunkt R4-j), in the order
+// of YearChecklist. They are keys of the UI (F4c), the module has no texts
+// for them. There is no override: every one must be OK.
+const (
+	// CheckYearEnded: today (Europe/Berlin) lies after December 31st.
+	CheckYearEnded = "year_ended"
+	// CheckPreviousClosed: the year before is closed or no fiscal year.
+	CheckPreviousClosed = "previous_closed"
+	// CheckRestoreConfirmed: no restore waits for its confirmation.
+	CheckRestoreConfirmed = "restore_confirmed"
+	// CheckChainComplete: the hash chain is complete, gaps in the numbers
+	// only after a restore.
+	CheckChainComplete = "chain_complete"
+	// CheckCountsIntact: every count matches its hash and its COUNT_SAVED.
+	CheckCountsIntact = "counts_intact"
+	// CheckCashCounted: every cash box with a closing balance other than
+	// 0 was counted on December 31st, the last count of that day giving
+	// the closing balance.
+	CheckCashCounted = "cash_counted"
+	// CheckNoDrafts: no open draft with a day in the year
+	// (payload.booked_on) or saved up to December 31st.
+	CheckNoDrafts = "no_drafts"
+	// CheckCarryPossible: no opening balance of the next year is in
+	// conflict with the closing balance (ClosingCarry.Conflict).
+	CheckCarryPossible = "carry_possible"
+)
+
+// ClosingLocks are the keys of what a closing locks in its year (R4-k):
+// booking, reversing, counting, drafts and opening balances.
+var ClosingLocks = []string{"entries", "reversals", "counts", "drafts", "openings"}
+
+var (
+	// ErrChecklistFailed means a key of the checklist is not OK
+	// (*ChecklistFailedError names them).
+	ErrChecklistFailed = errors.New("store: checklist failed")
+	// ErrChecklistChanged means the checklist is no longer the one
+	// confirmed (checklist_sha256).
+	ErrChecklistChanged = errors.New("store: checklist changed")
+	// ErrBankMismatch means a bank balance was not confirmed as the book
+	// has it (*BankMismatchError names the accounts).
+	ErrBankMismatch = errors.New("store: bank mismatch")
+)
+
+// ChecklistFailedError is ErrChecklistFailed with the keys not OK.
+type ChecklistFailedError struct{ Keys []string }
+
+func (e *ChecklistFailedError) Error() string { return "store: checklist failed" }
+
+// Is makes errors.Is(err, ErrChecklistFailed) true.
+func (e *ChecklistFailedError) Is(target error) bool { return target == ErrChecklistFailed }
+
+// BankMismatchError is ErrBankMismatch with the accounts: missing,
+// another amount than the book, or no bank account to confirm.
+type BankMismatchError struct{ Accounts []string }
+
+func (e *BankMismatchError) Error() string { return "store: bank mismatch" }
+
+// Is makes errors.Is(err, ErrBankMismatch) true.
+func (e *BankMismatchError) Is(target error) bool { return target == ErrBankMismatch }
+
+// CheckItem is a key of the checklist with the accounts and other IDs
+// (counts, drafts) it concerns, both sorted.
+type CheckItem struct {
+	Key      string   `json:"key"`
+	OK       bool     `json:"ok"`
+	Accounts []string `json:"accounts"`
+	IDs      []string `json:"ids"`
+}
+
+// BankBalance is a bank account whose closing balance must be confirmed
+// with the statement of December 31st: one with a closing balance other
+// than 0 or with entries in the year.
+type BankBalance struct {
+	AccountID    string `json:"account_id"`
+	ClosingCents int64  `json:"closing_cents"`
+}
+
+// ClosingCarry is what the closing does to the opening balance of the
+// next year of an account: CarriedCents is the closing balance of the
+// year, CurrentCents and CurrentSource the opening balance now (nil
+// without one). Conflict: the values differ and the account was counted
+// in the next year already or, as a cash box, would end a day of it
+// below 0 (R4-m).
+type ClosingCarry struct {
+	AccountID     string  `json:"account_id"`
+	CurrentCents  *int64  `json:"current_cents"`
+	CurrentSource *string `json:"current_source"`
+	CarriedCents  int64   `json:"carried_cents"`
+	Conflict      bool    `json:"conflict"`
+}
+
+// ClosingCheck is the checklist and the preview of a closing, without a
+// time: checklist_sha256 is SHA-256 of its JSON. NextYearCreated: the
+// next year is no fiscal year yet, the closing opens it.
+type ClosingCheck struct {
+	Year            int            `json:"year"`
+	Checks          []CheckItem    `json:"checks"`
+	Bank            []BankBalance  `json:"bank"`
+	Locks           []string       `json:"locks"`
+	Carry           []ClosingCarry `json:"carry"`
+	NextYearCreated bool           `json:"next_year_created"`
+	ChainHead       string         `json:"chain_head"`
+	EntryCount      int            `json:"entry_count"`
+	CountCount      int            `json:"count_count"`
+	CountsSHA256    string         `json:"counts_sha256"`
+}
+
+// failed returns the keys not OK.
+func (c ClosingCheck) failed() []string {
+	var out []string
+	for _, it := range c.Checks {
+		if !it.OK {
+			out = append(out, it.Key)
+		}
+	}
+	return out
+}
+
+// digest is checklist_sha256.
+func (c ClosingCheck) digest() string {
+	body, err := json.Marshal(c)
+	if err != nil {
+		panic("store: closing check: " + err.Error()) // strings, ints, bools only
+	}
+	sum := sha256.Sum256(body)
+	return hex.EncodeToString(sum[:])
+}
+
+// ClosingBalance is the closing balance of an account in a YearClosing,
+// with the confirmed statement for a bank account.
+type ClosingBalance struct {
+	AccountID      string `json:"account_id"`
+	ClosingCents   int64  `json:"closing_cents"`
+	StatementCents *int64 `json:"statement_cents,omitempty"`
+}
+
+// YearClosing is a closing of a fiscal year. closed_by_sub is not shown.
+type YearClosing struct {
+	ID              string           `json:"id"`
+	Year            int              `json:"year"`
+	ClosedAt        string           `json:"closed_at"`
+	ChainHead       string           `json:"chain_head"`
+	EntryCount      int              `json:"entry_count"`
+	CountsSHA256    string           `json:"counts_sha256"`
+	CountCount      int              `json:"count_count"`
+	Balances        []ClosingBalance `json:"balances"`
+	ChecklistSHA256 string           `json:"checklist_sha256"`
+}
+
+// YearChecklist is GET /api/years/{year}/closing: the checklist with its
+// preview, its hash and the closings of the year so far, oldest first.
+type YearChecklist struct {
+	ClosingCheck
+	State           string        `json:"state"`
+	ChecklistSHA256 string        `json:"checklist_sha256"`
+	Closings        []YearClosing `json:"closings"`
+}
+
+// BankStatement is the balance of a bank account on its statement of
+// December 31st, as the closing person confirms it.
+type BankStatement struct {
+	AccountID      string
+	StatementCents int64
+}
+
+// CloseInput is what CloseYear needs: the hash of the checklist the
+// person saw and a statement for every account of its bank list.
+type CloseInput struct {
+	ChecklistSHA256 string
+	Bank            []BankStatement
+}
+
+// YearChecklist returns the checklist of year; a year that is no fiscal
+// year is ErrYearNotFound.
+func (s *Store) YearChecklist(ctx context.Context, year int) (YearChecklist, error) {
+	var out YearChecklist
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		state, err := yearState(ctx, tx, year)
+		if err != nil {
+			return err
+		}
+		c, err := s.closingCheck(ctx, tx, year)
+		if err != nil {
+			return err
+		}
+		closings, err := yearClosings(ctx, tx, year)
+		if err != nil {
+			return err
+		}
+		out = YearChecklist{ClosingCheck: c, State: state, ChecklistSHA256: c.digest(), Closings: closings}
+		return nil
+	})
+	if err != nil {
+		return YearChecklist{}, err
+	}
+	return out, nil
+}
+
+// closingCheck computes the checklist of the known year in tx.
+func (s *Store) closingCheck(ctx context.Context, tx *sql.Tx, year int) (ClosingCheck, error) {
+	today := s.Today()
+	chain, err := verifyChain(ctx, tx, year, today)
+	if err != nil {
+		return ClosingCheck{}, err
+	}
+	bals, err := balances(ctx, tx, year)
+	if err != nil {
+		return ClosingCheck{}, err
+	}
+	out := ClosingCheck{Year: year, Bank: []BankBalance{}, Locks: ClosingLocks, ChainHead: chain.Head, EntryCount: chain.Count,
+		CountCount: chain.CountCount, CountsSHA256: chain.CountsSHA256}
+	item := func(key string, accounts, ids []string) CheckItem {
+		accounts, ids = sortedSet(accounts), sortedSet(ids)
+		return CheckItem{Key: key, OK: len(accounts) == 0 && len(ids) == 0, Accounts: accounts, IDs: ids}
+	}
+	flag := func(key string, ok bool) CheckItem {
+		return CheckItem{Key: key, OK: ok, Accounts: []string{}, IDs: []string{}}
+	}
+
+	out.Checks = append(out.Checks, flag(CheckYearEnded, today.Year() > year))
+	prev, err := yearState(ctx, tx, year-1)
+	if err != nil && !errors.Is(err, ErrYearNotFound) {
+		return ClosingCheck{}, err
+	}
+	out.Checks = append(out.Checks, flag(CheckPreviousClosed, prev == "" || prev == YearClosed))
+	pending, err := s.restorePending(ctx, tx)
+	if err != nil {
+		return ClosingCheck{}, err
+	}
+	out.Checks = append(out.Checks, flag(CheckRestoreConfirmed, !pending))
+
+	var gapAccounts []string
+	for _, g := range chain.Gaps {
+		if !g.AfterRestore {
+			gapAccounts = append(gapAccounts, g.AccountID)
+		}
+	}
+	chainItem := item(CheckChainComplete, gapAccounts, nil)
+	chainItem.OK = chainItem.OK && chain.State == ChainComplete
+	out.Checks = append(out.Checks, chainItem)
+	countsItem := item(CheckCountsIntact, nil, chain.CountsBroken)
+	countsItem.OK = countsItem.OK && chain.CountsState == ChainComplete
+	out.Checks = append(out.Checks, countsItem)
+
+	lastDay := fmt.Sprintf("%04d-12-31", year)
+	var uncounted []string
+	for _, b := range bals {
+		if b.Kind != KindCash || b.ClosingCents == 0 {
+			continue
+		}
+		var counted int64
+		err := tx.QueryRowContext(ctx, `SELECT counted_cents FROM cash_counts WHERE account_id = ? AND counted_on = ?
+			ORDER BY created_at DESC, rowid DESC LIMIT 1`, b.ID, lastDay).Scan(&counted)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			uncounted = append(uncounted, b.ID)
+		case err != nil:
+			return ClosingCheck{}, fmt.Errorf("store: closing count: %w", err)
+		case counted != b.ClosingCents:
+			uncounted = append(uncounted, b.ID)
+		}
+	}
+	out.Checks = append(out.Checks, item(CheckCashCounted, uncounted, nil))
+
+	drafts, err := s.queryDrafts(ctx, tx, "")
+	if err != nil {
+		return ClosingCheck{}, err
+	}
+	var draftAccounts, draftIDs []string
+	for _, d := range drafts {
+		day, dated := draftDay(string(d.Payload))
+		at, err := time.Parse(timeLayout, d.CreatedAt)
+		if err != nil {
+			return ClosingCheck{}, fmt.Errorf("store: draft created_at: %w", err)
+		}
+		if (dated && day.Year() == year) || retention.Today(at).Year() <= year {
+			draftAccounts, draftIDs = append(draftAccounts, d.AccountID), append(draftIDs, d.ID)
+		}
+	}
+	out.Checks = append(out.Checks, item(CheckNoDrafts, draftAccounts, draftIDs))
+
+	if out.Carry, out.NextYearCreated, err = carries(ctx, tx, year, bals); err != nil {
+		return ClosingCheck{}, err
+	}
+	var conflicts []string
+	for _, c := range out.Carry {
+		if c.Conflict {
+			conflicts = append(conflicts, c.AccountID)
+		}
+	}
+	out.Checks = append(out.Checks, item(CheckCarryPossible, conflicts, nil))
+
+	for _, b := range bals {
+		if b.Kind == KindBank && (b.ClosingCents != 0 || b.InCents != 0 || b.OutCents != 0) {
+			out.Bank = append(out.Bank, BankBalance{AccountID: b.ID, ClosingCents: b.ClosingCents})
+		}
+	}
+	return out, nil
+}
+
+// carries is the carry of every account with a closing balance other
+// than 0 in year or an opening balance in year + 1, by code, and whether
+// year + 1 is no fiscal year yet.
+func carries(ctx context.Context, tx *sql.Tx, year int, bals []AccountBalance) ([]ClosingCarry, bool, error) {
+	closing := map[string]int64{}
+	for _, b := range bals {
+		closing[b.ID] = b.ClosingCents
+	}
+	next := year + 1
+	_, err := yearState(ctx, tx, next)
+	missing := errors.Is(err, ErrYearNotFound)
+	if err != nil && !missing {
+		return nil, false, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT a.id, a.kind, o.amount_cents, o.source,
+			EXISTS (SELECT 1 FROM cash_counts c WHERE c.account_id = a.id AND c.year = ?1)
+		FROM accounts a LEFT JOIN opening_balances o ON o.account_id = a.id AND o.year = ?1 ORDER BY a.code`, next)
+	if err != nil {
+		return nil, false, fmt.Errorf("store: carry: %w", err)
+	}
+	type row struct {
+		ClosingCarry
+		kind    string
+		counted bool
+	}
+	var list []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.AccountID, &r.kind, &r.CurrentCents, &r.CurrentSource, &r.counted); err != nil {
+			rows.Close()
+			return nil, false, fmt.Errorf("store: carry: %w", err)
+		}
+		r.CarriedCents = closing[r.AccountID]
+		if r.CarriedCents != 0 || r.CurrentCents != nil {
+			list = append(list, r)
+		}
+	}
+	if err := rows.Close(); err != nil {
+		return nil, false, fmt.Errorf("store: carry: %w", err)
+	}
+	out := []ClosingCarry{}
+	for _, r := range list {
+		differs := r.CurrentCents == nil || *r.CurrentCents != r.CarriedCents
+		switch {
+		case r.CarriedCents < -MaxOpeningCents || r.CarriedCents > MaxOpeningCents || (r.kind == KindCash && r.CarriedCents < 0):
+			r.Conflict = true
+		case differs && r.counted:
+			r.Conflict = true
+		case differs && r.kind == KindCash:
+			day, err := firstNegativeDay(ctx, tx, r.AccountID, strconv.Itoa(next), r.CarriedCents, "")
+			if err != nil {
+				return nil, false, err
+			}
+			r.Conflict = day != ""
+		}
+		out = append(out, r.ClosingCarry)
+	}
+	return out, missing, nil
+}
+
+// sortedSet returns the IDs sorted without doubles, never nil.
+func sortedSet(ids []string) []string {
+	out := slices.Clone(ids)
+	slices.Sort(out)
+	out = slices.Compact(out)
+	if out == nil {
+		out = []string{}
+	}
+	return out
+}
+
+// CloseYear closes year as sub in one immediate transaction: the checks
+// of the checklist all OK and unchanged since the person saw it
+// (in.ChecklistSHA256), every bank balance confirmed as the book has it.
+// It closes the year, writes the row of year_closings, opens year + 1
+// when it is missing (YEAR_OPENED), carries the closing balances into
+// the opening balances of year + 1 as CARRIED (OPENING_SET/CARRIED each)
+// and writes YEAR_CLOSED/CLOSED. It checks no right and no confirmation:
+// the caller does (the API, later an approval of F4d).
+//
+// Errors: ErrYearNotFound, ErrYearClosed, ErrRestoreUnconfirmed,
+// *ChecklistFailedError, ErrChecklistChanged, *BankMismatchError,
+// ErrInvalid for an account twice in in.Bank.
+func (s *Store) CloseYear(ctx context.Context, year int, in CloseInput, sub string) (YearClosing, error) {
+	var out YearClosing
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		state, err := yearState(ctx, tx, year)
+		if err != nil {
+			return err
+		}
+		if state != YearOpen {
+			return ErrYearClosed
+		}
+		if err := s.checkRestore(ctx, tx); err != nil {
+			return err
+		}
+		c, err := s.closingCheck(ctx, tx, year)
+		if err != nil {
+			return err
+		}
+		if failed := c.failed(); len(failed) > 0 {
+			return &ChecklistFailedError{Keys: failed}
+		}
+		digest := c.digest()
+		if in.ChecklistSHA256 != digest {
+			return ErrChecklistChanged
+		}
+		statements, err := matchBank(c.Bank, in.Bank)
+		if err != nil {
+			return err
+		}
+		bals, err := balances(ctx, tx, year)
+		if err != nil {
+			return err
+		}
+		out = YearClosing{ID: s.newID(), Year: year, ClosedAt: formatTime(s.now()), ChainHead: c.ChainHead, EntryCount: c.EntryCount,
+			CountsSHA256: c.CountsSHA256, CountCount: c.CountCount, Balances: []ClosingBalance{}, ChecklistSHA256: digest}
+		for _, b := range bals {
+			cb := ClosingBalance{AccountID: b.ID, ClosingCents: b.ClosingCents}
+			if st, ok := statements[b.ID]; ok {
+				cb.StatementCents = &st
+			}
+			out.Balances = append(out.Balances, cb)
+		}
+		next := year + 1
+		if c.NextYearCreated {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO fiscal_years (year, state, opened_at, opened_by_sub) VALUES (?, ?, ?, ?)`,
+				next, YearOpen, out.ClosedAt, nullable(sub)); err != nil {
+				return fmt.Errorf("store: close year: %w", err)
+			}
+			if err := s.audit(ctx, tx, sub, AuditYearOpened, strconv.Itoa(next), DetailCreated); err != nil {
+				return err
+			}
+		}
+		for _, cr := range c.Carry {
+			_, err := tx.ExecContext(ctx, `INSERT INTO opening_balances (account_id, year, amount_cents, source, set_by_sub, set_at) VALUES (?, ?, ?, ?, ?, ?)
+				ON CONFLICT (account_id, year) DO UPDATE SET amount_cents = excluded.amount_cents, source = excluded.source,
+					set_by_sub = excluded.set_by_sub, set_at = excluded.set_at`,
+				cr.AccountID, next, cr.CarriedCents, OpeningCarried, nullable(sub), out.ClosedAt)
+			if err != nil {
+				return fmt.Errorf("store: carry: %w", err)
+			}
+			if err := s.audit(ctx, tx, sub, AuditOpeningSet, openingObject(cr.AccountID, next), DetailCarried); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE fiscal_years SET state = ? WHERE year = ?`, YearClosed, year); err != nil {
+			return fmt.Errorf("store: close year: %w", err)
+		}
+		balancesJSON, err := json.Marshal(out.Balances)
+		if err != nil {
+			return fmt.Errorf("store: close year: %w", err)
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO year_closings (id, year, closed_by_sub, closed_at, chain_head, entry_count, counts_sha256,
+				count_count, balances, checklist_sha256, retain_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			out.ID, year, nullable(sub), out.ClosedAt, out.ChainHead, out.EntryCount, out.CountsSHA256, out.CountCount, string(balancesJSON),
+			digest, retention.RecordRetainUntil(year).Format(time.DateOnly))
+		if err != nil {
+			return fmt.Errorf("store: close year: %w", err)
+		}
+		return s.audit(ctx, tx, sub, AuditYearClosed, strconv.Itoa(year), DetailClosed)
+	})
+	if err != nil {
+		return YearClosing{}, err
+	}
+	return out, nil
+}
+
+// matchBank checks the statements in against the bank list of the
+// checklist and returns them by account.
+func matchBank(want []BankBalance, in []BankStatement) (map[string]int64, error) {
+	got := map[string]int64{}
+	for _, st := range in {
+		if _, twice := got[st.AccountID]; twice {
+			return nil, invalid("bank")
+		}
+		got[st.AccountID] = st.StatementCents
+	}
+	var mismatch []string
+	required := map[string]bool{}
+	for _, b := range want {
+		required[b.AccountID] = true
+		if st, ok := got[b.AccountID]; !ok || st != b.ClosingCents {
+			mismatch = append(mismatch, b.AccountID)
+		}
+	}
+	for id := range got {
+		if !required[id] {
+			mismatch = append(mismatch, id)
+		}
+	}
+	if len(mismatch) > 0 {
+		return nil, &BankMismatchError{Accounts: sortedSet(mismatch)}
+	}
+	return got, nil
+}
+
+// yearClosings returns the closings of year, oldest first.
+func yearClosings(ctx context.Context, q querier, year int) ([]YearClosing, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, year, closed_at, chain_head, entry_count, counts_sha256, count_count, balances, checklist_sha256
+		FROM year_closings WHERE year = ? ORDER BY closed_at, id`, year)
+	if err != nil {
+		return nil, fmt.Errorf("store: year closings: %w", err)
+	}
+	defer rows.Close()
+	out := []YearClosing{}
+	for rows.Next() {
+		var c YearClosing
+		var bals string
+		if err := rows.Scan(&c.ID, &c.Year, &c.ClosedAt, &c.ChainHead, &c.EntryCount, &c.CountsSHA256, &c.CountCount, &bals, &c.ChecklistSHA256); err != nil {
+			return nil, fmt.Errorf("store: year closings: %w", err)
+		}
+		if err := json.Unmarshal([]byte(bals), &c.Balances); err != nil {
+			return nil, fmt.Errorf("store: year closings: %w", err)
+		}
+		out = append(out, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: year closings: %w", err)
+	}
+	return out, nil
+}
+
+// ClosingsBy reports whether sub closed a year whose closing is still
+// kept: /vos/erase names year_closings in retained then.
+func (s *Store) ClosingsBy(ctx context.Context, sub string) (bool, error) {
+	var found bool
+	if err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM year_closings WHERE closed_by_sub = ?)`, sub).Scan(&found); err != nil {
+		return false, fmt.Errorf("store: closings by: %w", err)
+	}
+	return found, nil
+}

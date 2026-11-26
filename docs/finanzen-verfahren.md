@@ -2,7 +2,7 @@
 
 Grundfassung nach den GoBD (BMF-Schreiben vom 28.11.2019, Rz. 151 ff.; Änderungen 2024/2025) für das Kassenbuch eines gemeinnützigen Vereins in VereinOS. Stand: **F1b-i** (Buchen über die API, Storno, Hash-Kette; noch ohne Oberfläche). Jeder weitere Job des Moduls ergänzt diese Datei und trägt sich im [Änderungsverzeichnis](#änderungsverzeichnis) ein.
 
-Der Verein passt die mit **[Verein]** markierten Stellen an seine Satzung und seine Abläufe an. Stellen mit **[Annahme]** sind fachliche Annahmen der Entwickler und nicht geprüft; ein Mensch hakt sie als Prüfpunkte R2, R3, R4 und R14 im [Verarbeitungsverzeichnis](datenschutz/finanzen.md#prüfpunkte-r2-r4-r14) ab. Diese Datei ersetzt keine Steuerberatung.
+Der Verein passt die mit **[Verein]** markierten Stellen an seine Satzung und seine Abläufe an. Stellen mit **[Annahme]** sind fachliche Annahmen der Entwickler und nicht geprüft; ein Mensch hakt sie als Prüfpunkte R2, R3, R4 (bis R4-r) und R14 im [Verarbeitungsverzeichnis](datenschutz/finanzen.md#prüfpunkte-r2-r4-r14) ab. Diese Datei ersetzt keine Steuerberatung.
 
 ## 1. Zweck und Geltung
 
@@ -10,7 +10,7 @@ Das Modul `finanzen` („Vereinskasse“) führt die ordnungsmäßigen Aufzeichn
 
 Die Dokumentation gilt für alle Geschäftsjahre, die im Modul eröffnet sind. Für Jahre, die aus einem anderen Kassenbuch importiert werden (ab F1c), bleibt das alte Kassenbuch die Grundaufzeichnung.
 
-Beschrieben werden: wer bucht (Abschnitt 2), wie gebucht wird (3, 4), wie die Aufzeichnungen gegen Änderung geschützt sind (5), wann zu buchen ist (6), wie lange aufbewahrt wird (7), wo die Belege liegen (8), wie gesichert wird (9), wie Jahresübersicht und Kassenbericht rechnen (10) und wie Barkassen gezählt werden (11).
+Beschrieben werden: wer bucht (Abschnitt 2), wie gebucht wird (3, 4), wie die Aufzeichnungen gegen Änderung geschützt sind (5), wann zu buchen ist (6), wie lange aufbewahrt wird (7), wo die Belege liegen (8), wie gesichert wird (9), wie Jahresübersicht und Kassenbericht rechnen (10), wie Barkassen gezählt werden (11) und wie ein Jahr abgeschlossen wird (12).
 
 ## 2. System und Rollen
 
@@ -23,7 +23,7 @@ Beschrieben werden: wer bucht (Abschnitt 2), wie gebucht wird (3, 4), wie die Au
 | `finanzen.lesen` | Kassenbuch, Konten, Hash-Kette, Jahresübersicht und Kassenbericht ansehen | Vorstand, Kassenprüfung |
 | `finanzen.buchen` | buchen, stornieren und Kassen zählen | Kassenwart |
 | `finanzen.einrichten` | Geschäftsjahre, Konten, Kategorien, Kostenstellen einrichten | Kassenwart |
-| `finanzen.abschliessen` | ab F4a: Jahr abschließen | Kassenwart |
+| `finanzen.abschliessen` | Jahr abschließen (Abschnitt 12), Wiederherstellung bestätigen | Kassenwart |
 | `finanzen.pruefen` | ab F4b: Kasse prüfen, Prüfvermerk | Kassenprüfung |
 
 **[Verein]** Der Vorstand weist die Rollen in VereinOS zu und hält fest, wer Kassenwart und wer Kassenprüfer ist (Satzung, Wahlprotokoll). Jede Buchung trägt die pseudonyme Kennung des buchenden Kontos; das Prüfprotokoll (`audit_log`) hält fest, wer wann gebucht, storniert oder eingerichtet hat.
@@ -50,8 +50,8 @@ Jede Position einer Einnahme oder Ausgabe gehört zu genau einem der vier Bereic
 
 - **Kein Ändern, kein Löschen:** Die Datenbank bricht jedes `UPDATE` auf Buchungen und Positionen ab (Trigger `entries_immutable`, `entry_lines_immutable`) und jedes `DELETE` vor Ablauf der Aufbewahrungsfrist (`entries_retained`, `entry_lines_retained`). Die Oberfläche und die API bieten weder Ändern noch Löschen an.
 - **Storno:** Eine falsche Buchung wird durch eine Gegenbuchung mit eigener Belegnummer, Tag und Grund korrigiert (Einnahme ↔ Ausgabe, Umbuchung als Gegen-Paar; die Positionen werden unverändert übernommen). Das Original bleibt sichtbar und zeigt auf seine Stornobuchung. Ein Storno kann nicht storniert werden, eine Buchung nur einmal. Das Storno liegt im Jahr des Originals, nicht vor ihm und nicht in der Zukunft. Danach wird bei Bedarf richtig neu gebucht.
-- **Abgeschlossene Jahre:** In ein Jahr mit Status `CLOSED` wird nicht gebucht und nicht storniert (`409 year_closed`, zusätzlich ein Trigger in der Datenbank). Korrekturen gehen dann als neue Buchung in das offene Jahr. Abschließen kommt mit F4a.
-- **Hash-Kette:** Alle Buchungen eines Jahres bilden in der Reihenfolge ihrer Speicherung eine Kette. Jede Buchung speichert den Hash der vorigen (`prev_hash`, die erste einen festen Startwert je Jahr) und ihren eigenen Hash (SHA-256) über alle Felder samt Positionen, ohne die Kennung des buchenden Kontos und das Fristende. `GET /api/years/{year}/chain` prüft die Kette und meldet `complete` oder `broken` mit der Stelle, den Kettenkopf (`head`), die Anzahl und Lücken in den Belegnummern je Konto.
+- **Abgeschlossene Jahre:** In ein Jahr mit Status `CLOSED` wird nicht gebucht und nicht storniert (`409 year_closed`, zusätzlich ein Trigger in der Datenbank). Korrekturen gehen dann als neue Buchung in das offene Jahr. Abschließen beschreibt Abschnitt 12.
+- **Hash-Kette:** Alle Buchungen eines Jahres bilden in der Reihenfolge ihrer Speicherung eine Kette. Jede Buchung speichert den Hash der vorigen (`prev_hash`, die erste einen festen Startwert je Jahr) und ihren eigenen Hash (SHA-256) über alle Felder samt Positionen, ohne die Kennung des buchenden Kontos und das Fristende. `GET /api/years/{year}/chain` prüft die Kette und meldet `complete` oder `broken` mit der Stelle, den Kettenkopf (`head`), die Anzahl und Lücken in den Belegnummern je Konto. Seit F4a rechnet sie auch den Hash jeder Zählung des Jahres nach und sucht ihre Zeile `COUNT_SAVED` im Prüfprotokoll (solange diese noch aufbewahrt werden muss): `counts_state` (`complete` oder `broken`), `counts_broken` (höchstens 20 Kennungen), `count_count` und `counts_sha256` (Hash über die Hashes der Zählungen in der Reihenfolge Tag, Zeitpunkt, Kennung). Der Zustand der Buchungskette (`state`) hängt davon nicht ab.
 - **Positionen nur mit der Buchung:** Eine Position kann nur zusammen mit ihrer Buchung entstehen. Die Datenbank bricht eine Position zu einer Umbuchung ab und jede Position, mit der die Summe der Positionen den Betrag der Buchung übersteigen würde (Trigger `entry_lines_with_entry`). Weil die Positionen einer gebuchten Buchung den Betrag schon ergeben, lässt sich nachträglich nichts anhängen.
 - **Monatsanker:** Einmal im Monat schickt das Modul der Benachrichtigungsrolle (Vorgabe Vorstand) für jedes Geschäftsjahr mit Buchungen die Anzahl und den Kettenkopf (`finanzen.anchor`, „Monatsanker der Kasse <Monat>“). Ist eine Kette unterbrochen, steht die Stelle darin und die Benachrichtigung ist wichtig. Der Anker enthält keine Personen. Er gilt erst als verschickt, wenn der Kern ihn angenommen hat (Prüfprotokoll `ANCHOR_SENT`); sonst versucht es der nächste tägliche Lauf. Passen nicht alle Jahre in den Text (300 Zeichen), stehen unterbrochene Ketten und die neuesten Jahre vorn.
 - **Ehrliche Grenze:** Wer Schreibzugriff auf die Datei `finanzen.db` hat (Administrator des Servers), kann Trigger entfernen und die ganze Kette neu berechnen. Das schützt die Kette allein nicht. Gegenmittel sind der **Monatsanker außerhalb der Datei** und die **Backups** (Abschnitt 9), mit denen sich ein früherer Stand vergleichen lässt. **[Annahme]** Der Anker hilft nur, wenn ihn jemand liest und aufbewahrt: Der Kern hält Benachrichtigungen nur 90 Tage, und den Vergleich mit dem aktuellen Kopf macht erst die Prüfseite (F4b). Eine Änderung vor dem ersten Anker eines Monats erkennt er nicht (Prüfpunkt R4-i). **[Verein]** Der Vorstand übernimmt den Kettenkopf aus dem Monatsanker in das Protokoll der nächsten Vorstandssitzung.
@@ -155,6 +155,35 @@ Gerechnet wird mit den Buchungen, die beim Speichern der Zählung vorlagen; was 
 
 **Unveränderbarkeit und Aufbewahrung.** Eine Zählung wird nie geändert oder gelöscht (Trigger `cash_counts_immutable`, `cash_counts_retained`, `cash_counts_year_closed`); nur die Kennung des zählenden Kontos dürfte geleert werden, das Modul tut es aber auch bei einer Löschung des Kontos nicht, weil sie Teil der Aufzeichnung ist. Jede Zählung trägt einen SHA-256-Hash über ihre Felder. Aufbewahrt wird wie Buchungen bis 31.12. des Geschäftsjahres + 10 Jahre (E4, R3-e); der Fristlauf löscht Zählungen vor den Buchungen ihres Jahres. Das Prüfprotokoll hält jede Zählung fest (`COUNT_SAVED` mit `TAKINGS`, `DIFFERENCE` oder `NO_ENTRY`, ohne Beträge).
 
+## 12. Jahresabschluss
+
+Seit F4a schließt eine Person mit `finanzen.abschliessen` ein Geschäftsjahr ab (Prüfpunkte R4-j bis R4-r). `GET /api/years/{year}/closing` (`finanzen.lesen`) zeigt die Prüfliste, die Vorschau, den Hash der Prüfliste (`checklist_sha256`) und die bisherigen Abschlüsse; `POST /api/years/{year}/close` schließt ab. Teilkassen (`finanzen.teilkasse`) haben auf beide keinen Zugriff.
+
+**Prüfliste.** Abgeschlossen wird nur, wenn jeder Punkt erfüllt ist; eine Übersteuerung gibt es nicht. Die Schlüssel stehen in `internal/store/closing.go` und sind zugleich Schlüssel der Oberfläche:
+
+| Schlüssel | erfüllt, wenn |
+| --- | --- |
+| `year_ended` | heute (Europe/Berlin) nach dem 31.12. des Jahres liegt |
+| `previous_closed` | das Vorjahr abgeschlossen ist oder im Modul nicht geführt wird |
+| `restore_confirmed` | keine Wiederherstellung auf ihre Bestätigung wartet (Abschnitt 9) |
+| `chain_complete` | die Hash-Kette vollständig ist; Lücken in den Belegnummern nur nach einer Wiederherstellung |
+| `counts_intact` | jede Zählung ihren Hash und ihre Zeile im Prüfprotokoll hat (Abschnitt 5) |
+| `cash_counted` | jede Barkasse mit Endbestand ≠ 0 am 31.12. gezählt wurde und die letzte Zählung des Tages den Endbestand laut Buch ergibt |
+| `no_drafts` | kein offener Entwurf einen Buchungstag im Jahr hat (`payload.booked_on`) oder bis 31.12. gespeichert wurde |
+| `carry_possible` | kein Anfangsbestand des Folgejahres im Konflikt steht (unten) |
+
+Zu jedem Punkt nennt die Antwort die betroffenen Konten oder Kennungen (Zählungen, Entwürfe). **[Annahme]** Ein bis 31.12. gespeicherter Entwurf gehört zum Jahr, auch ohne oder mit späterem Buchungstag. Dazu kommt die Liste `bank`: jedes Girokonto mit Endbestand ≠ 0 oder Buchungen im Jahr mit seinem Endbestand laut Buch. **[Verein]** Der Kassenwart vergleicht jeden Betrag mit dem Kontoauszug vom 31.12. und bestätigt ihn beim Abschluss; weicht er ab, ist zuerst die Buchung zu klären.
+
+**Vorschau.** Die Antwort zeigt, was der Abschluss sperrt (`locks`: Buchen, Storno, Zählen, Entwürfe, Anfangsbestände), was er je Konto in das Folgejahr überträgt (`carry`: bisheriger Anfangsbestand mit Quelle, übertragener Betrag, Konflikt), ob er das Folgejahr anlegt (`next_year_created`) und welchen Kettenkopf, welche Anzahlen und welchen Hash der Zählungen er festhält.
+
+**Abschluss.** `POST` verlangt `confirm: true`, den `checklist_sha256` der gezeigten Prüfliste und für jedes Konto der Liste `bank` den Betrag des Kontoauszugs. Hat sich seit der Anzeige etwas geändert (etwa eine neue Buchung), lehnt das Modul mit `409 checklist_changed` ab; die Prüfliste muss neu geladen werden. Weitere Ablehnungen: `400 unconfirmed`, `409 checklist_failed` (mit den Schlüsseln), `409 bank_mismatch` (mit den Konten), `409 year_closed`, `409 restore_unconfirmed`. In einer Transaktion setzt der Abschluss das Jahr auf `CLOSED`, schreibt den **Abschlussdatensatz** (`year_closings`: Kettenkopf, Anzahl der Buchungen und Zählungen, Hash über alle Zählungen, Endbestände je Konto mit den bestätigten Kontoauszügen, Hash der Prüfliste), legt das Folgejahr an, wenn es fehlt (`YEAR_OPENED`), übernimmt die Anfangsbestände und schreibt `YEAR_CLOSED` ins Prüfprotokoll, ohne Beträge. Bis zum Vier-Augen-Prinzip (F4d) schließt eine Person allein ab.
+
+**Übernahme der Bestände.** Für jedes Konto mit Endbestand ≠ 0 oder schon gesetztem Anfangsbestand im Folgejahr wird der Anfangsbestand des Folgejahres der Endbestand laut Buch, Quelle `CARRIED`, Prüfprotokoll `OPENING_SET` mit `CARRIED`. Er überschreibt einen von Hand gesetzten Wert, auch wenn im Folgejahr schon gebucht wurde; Kassenbuch, Zählvorschau und Jahresübersicht des Folgejahres rechnen danach mit ihm. Ein übernommener Anfangsbestand ist von Hand nicht mehr änderbar (`409 opening_carried`). **Konflikt:** Weicht der bisherige Wert ab und wurde das Konto im Folgejahr schon gezählt oder würde die Barkasse mit dem neuen Wert an einem Tag des Folgejahres negativ, bleibt der Abschluss gesperrt. Einen Ausweg im Modul gibt es noch nicht. **[Verein]** Den Anfangsbestand des Folgejahres erst nach der Zählung am 31.12. setzen.
+
+**Sperre.** Im abgeschlossenen Jahr gehen kein Buchen, kein Storno, keine Zählung, kein Entwurf mit Buchungstag im Jahr und keine Änderung der Anfangsbestände (`409 year_closed`); die Datenbank sperrt Buchungen, Zählungen und Anfangsbestände zusätzlich mit Triggern, und ein abgeschlossenes Jahr bleibt abgeschlossen (`fiscal_years_state`). Korrekturen gehen als neue Buchung im offenen Jahr mit dem Text „Korrektur zu <Belegnummer>“. Wiederöffnen mit Bestätigung durch ein zweites Konto folgt mit F4a-ii (R4-q, R4-r).
+
+**Aufbewahrung und Grenze.** Der Abschlussdatensatz ist unveränderlich (Trigger `year_closings_immutable`, nur die Kennung des Kontos dürfte geleert werden, das Modul tut es aber auch bei einer Löschung des Kontos nicht) und wird bis 31.12. des Jahres + 10 Jahre aufbewahrt; der Fristlauf löscht ihn mit den Buchungen seines Jahres. Er hält Kettenkopf und Zählungen in der Datei fest; gegen Schreibzugriff auf die Datei hilft weiterhin nur der Monatsanker (Abschnitt 5, R4-i).
+
 ## Änderungsverzeichnis
 
 | Datum | Version | Job | Änderung |
@@ -165,3 +194,4 @@ Gerechnet wird mit den Buchungen, die beim Speichern der Zählung vorlagen; was 
 | 2026-11-26 | 2026.11.7 | F1d-ii | Jahresübersicht zum Drucken mit Kostenstellen und Ampeln; CSV mit Anfangs- und Endbestand je Konto (Abschnitt 10) |
 | 2026-11-26 | 2026.11.12 | F3a | Barkassen zählen mit Stückelung, Tageslosung der offenen Ladenkasse, Kassendifferenz mit Begründung, gezählte Tage gesperrt, Kassenbericht Tag und Zählprotokoll (Abschnitt 11) |
 | 2026-11-26 | 2026.11.13 | F3b | Teilkassen: Recht `finanzen.teilkasse`, Zuordnung Konto ↔ Rolle des Kerns, Buchen, Storno, Entwürfe und Zählen nur auf eigenen Konten, keine Jahresauswertungen |
+| 2026-11-26 | 2026.11.15 | F4a | Jahresabschluss mit Prüfliste, Vorschau, Bankbestätigung, Abschlussdatensatz und Sperre; Übernahme der Endbestände als `CARRIED`; Zählungen in der Kettenprüfung (Abschnitte 5 und 12) |

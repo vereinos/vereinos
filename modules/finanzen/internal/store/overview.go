@@ -115,7 +115,7 @@ func (s *Store) Overview(ctx context.Context, year int) (Overview, error) {
 		if out.State, err = yearState(ctx, tx, year); err != nil {
 			return err
 		}
-		chain, err := verifyChain(ctx, tx, year)
+		chain, err := verifyChain(ctx, tx, year, s.Today())
 		if err != nil {
 			return err
 		}

@@ -30,9 +30,11 @@ const (
 	MaxAccounts = 50
 	// MaxOpeningCents bounds the absolute opening balance (R1-d).
 	MaxOpeningCents = 100_000_000_000
-	// OpeningManual is the source of an opening balance entered by hand;
-	// CARRIED (F4a) and IMPORT come later.
-	OpeningManual = "MANUAL"
+	// OpeningManual is the source of an opening balance entered by hand,
+	// OpeningCarried of one the closing of the year before carried (F4a);
+	// IMPORT comes later.
+	OpeningManual  = "MANUAL"
+	OpeningCarried = "CARRIED"
 )
 
 // codePattern is the code of an account, the prefix of its document
@@ -50,6 +52,9 @@ var (
 	// year: the
 	// check of the cash box (checkCash) counts from its opening balance.
 	ErrOpeningLocked = errors.New("store: opening balance locked")
+	// ErrOpeningCarried means the closing of the year before carried the
+	// opening balance: it is no longer changed by hand (R4-l).
+	ErrOpeningCarried = errors.New("store: opening balance carried")
 )
 
 // Account is an account of the club. Its name, the last four digits of
@@ -334,7 +339,8 @@ type Opening struct {
 // MaxOpeningCents. A change writes OPENING_SET; the same amount again
 // changes nothing. Once the account has entries or counts in the year (a
 // count and its report rest on the balance), a change is
-// ErrOpeningLocked.
+// ErrOpeningLocked; in a closed year it is ErrYearClosed, on a carried
+// balance ErrOpeningCarried.
 func (s *Store) SetOpening(ctx context.Context, id string, year int, amount int64, sub string) (Opening, error) {
 	if amount < -MaxOpeningCents || amount > MaxOpeningCents {
 		return Opening{}, invalid("amount_cents")
@@ -353,13 +359,15 @@ func (s *Store) SetOpening(ctx context.Context, id string, year int, amount int6
 			return err
 		}
 		if state != YearOpen {
-			return ErrYearNotFound
+			return ErrYearClosed
 		}
 		var have int64
 		var source, setAt string
 		err = tx.QueryRowContext(ctx, `SELECT amount_cents, source, set_at FROM opening_balances WHERE account_id = ? AND year = ?`, id, year).
 			Scan(&have, &source, &setAt)
 		switch {
+		case err == nil && source == OpeningCarried:
+			return ErrOpeningCarried
 		case err == nil && have == amount && source == OpeningManual:
 			out.SetAt = setAt
 			return nil

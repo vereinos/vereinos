@@ -9,6 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
+
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
 )
 
 // The states of ChainResult.
@@ -104,16 +107,26 @@ type NumberGap struct {
 	AfterRestore bool   `json:"after_restore"`
 }
 
+// MaxCountsBroken bounds ChainResult.CountsBroken.
+const MaxCountsBroken = 20
+
 // ChainResult is VerifyChain of a year. BrokenAt is the chain_seq where
 // the chain breaks (nil when complete), Head the hash of the last entry
-// (ChainStart without one), Count the number of entries.
+// (ChainStart without one), Count the number of entries. The counts of
+// the year have a state of their own: CountsBroken are the first
+// MaxCountsBroken counts whose hash or COUNT_SAVED row does not match,
+// CountsSHA256 is countsDigest over their hashes.
 type ChainResult struct {
-	Year     int         `json:"year"`
-	State    string      `json:"state"`
-	BrokenAt *int        `json:"broken_at"`
-	Head     string      `json:"head"`
-	Count    int         `json:"count"`
-	Gaps     []NumberGap `json:"gaps"`
+	Year         int         `json:"year"`
+	State        string      `json:"state"`
+	BrokenAt     *int        `json:"broken_at"`
+	Head         string      `json:"head"`
+	Count        int         `json:"count"`
+	Gaps         []NumberGap `json:"gaps"`
+	CountsState  string      `json:"counts_state"`
+	CountsBroken []string    `json:"counts_broken"`
+	CountCount   int         `json:"count_count"`
+	CountsSHA256 string      `json:"counts_sha256"`
 }
 
 // VerifyChain checks the entries of year in the order of chain_seq: the
@@ -130,7 +143,7 @@ func (s *Store) VerifyChain(ctx context.Context, year int) (ChainResult, error) 
 			return err
 		}
 		var err error
-		out, err = verifyChain(ctx, tx, year)
+		out, err = verifyChain(ctx, tx, year, s.Today())
 		return err
 	})
 	if err != nil {
@@ -139,8 +152,9 @@ func (s *Store) VerifyChain(ctx context.Context, year int) (ChainResult, error) 
 	return out, nil
 }
 
-// verifyChain is VerifyChain in the transaction tx of a known year.
-func verifyChain(ctx context.Context, tx *sql.Tx, year int) (ChainResult, error) {
+// verifyChain is VerifyChain in the transaction tx of a known year on
+// the day today.
+func verifyChain(ctx context.Context, tx *sql.Tx, year int, today time.Time) (ChainResult, error) {
 	out := ChainResult{Year: year, State: ChainComplete, Head: ChainStart(year), Gaps: []NumberGap{}}
 	entries, err := queryEntries(ctx, tx, `WHERE e.year = ? ORDER BY e.chain_seq`, year)
 	if err != nil {
@@ -184,5 +198,62 @@ func verifyChain(ctx context.Context, tx *sql.Tx, year int) (ChainResult, error)
 			expect = n + 1
 		}
 	}
+	if err := verifyCounts(ctx, tx, year, today, &out); err != nil {
+		return ChainResult{}, err
+	}
 	return out, nil
+}
+
+// verifyCounts recomputes the hash of every count of year and looks for
+// its COUNT_SAVED row, as long as that row may not be purged yet
+// (retention.AuditPurgeBefore). It fills the counts_* fields of out.
+func verifyCounts(ctx context.Context, tx *sql.Tx, year int, today time.Time, out *ChainResult) error {
+	keptFrom := retention.AuditPurgeBefore(today).Format(time.DateOnly)
+	rows, err := tx.QueryContext(ctx, `SELECT c.id, c.account_id, c.counted_on, c.mode, c.denominations, c.counted_cents, c.book_cents,
+			c.diff_cents, c.after_seq, c.entry_id, c.reason, c.created_at, c.hash,
+			EXISTS (SELECT 1 FROM audit_log l WHERE l.action = ? AND l.object_id = c.id)
+		FROM cash_counts c WHERE c.year = ? ORDER BY c.counted_on, c.created_at, c.id`, AuditCountSaved, year)
+	if err != nil {
+		return fmt.Errorf("store: verify counts: %w", err)
+	}
+	defer rows.Close()
+	out.CountsState, out.CountsBroken = ChainComplete, []string{}
+	var hashes []string
+	for rows.Next() {
+		c := Count{Year: year}
+		var denoms, stored string
+		var entryID *string
+		var audited bool
+		if err := rows.Scan(&c.ID, &c.AccountID, &c.CountedOn, &c.Mode, &denoms, &c.CountedCents, &c.BookCents, &c.DiffCents,
+			&c.AfterSeq, &entryID, &c.Reason, &c.CreatedAt, &stored, &audited); err != nil {
+			return fmt.Errorf("store: verify counts: %w", err)
+		}
+		if entryID != nil {
+			c.Entry = &CountEntry{ID: *entryID}
+		}
+		hashes = append(hashes, stored)
+		auditKept := len(c.CreatedAt) < 10 || c.CreatedAt[:10] >= keptFrom
+		if !json.Valid([]byte(denoms)) || countHash(c, denoms) != stored || (!audited && auditKept) {
+			out.CountsState = ChainBroken
+			if len(out.CountsBroken) < MaxCountsBroken {
+				out.CountsBroken = append(out.CountsBroken, c.ID)
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("store: verify counts: %w", err)
+	}
+	out.CountCount, out.CountsSHA256 = len(hashes), countsDigest(hashes)
+	return nil
+}
+
+// countsDigest is SHA-256 of a fixed prefix and every hash followed by
+// "\n", in the order of the counts.
+func countsDigest(hashes []string) string {
+	h := sha256.New()
+	h.Write([]byte("vereinos finanzen counts v1\n"))
+	for _, x := range hashes {
+		h.Write([]byte(x + "\n"))
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }
