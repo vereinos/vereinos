@@ -4,6 +4,7 @@ export const RIGHT_READ = 'finanzen.lesen';
 export const RIGHT_BOOK = 'finanzen.buchen';
 export const RIGHT_CLOSE = 'finanzen.abschliessen';
 export const RIGHT_SETUP = 'finanzen.einrichten';
+export const RIGHT_SUB_CASH = 'finanzen.teilkasse';
 
 /** GET /api/me: no name, no subject, no account. */
 export interface Me {
@@ -11,6 +12,11 @@ export interface Me {
   coreUrl: string;
   /** Today in Europe/Berlin (YYYY-MM-DD), as the server counts it. */
   today: string;
+  /**
+   * The accounts of the sub cash boxes of the session, with
+   * finanzen.teilkasse only; missing when the core did not tell the roles.
+   */
+  sub_cash?: { account_ids: string[] };
 }
 
 export const KEY_STATES = ['ok', 'key_unavailable', 'key_changed'] as const;
@@ -141,6 +147,18 @@ export interface CostCenterInput {
 }
 
 export type CostCenterPatch = Partial<CostCenterInput>;
+
+/** A role of the club (GET /api/roles): only ID and name, never its holders. */
+export interface Role {
+  id: string;
+  name: string;
+}
+
+/** The roles that keep an account as a sub cash box (GET /api/sub-cash, PUT /api/accounts/{id}/sub-cash). */
+export interface SubCash {
+  account_id: string;
+  role_ids: string[];
+}
 
 /** A department of the club (GET /api/departments): only ID and name. */
 export interface Department {

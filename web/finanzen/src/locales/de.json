@@ -50,7 +50,7 @@
     "title": "Laden fehlgeschlagen",
     "load": "Die Daten ließen sich nicht laden. Bitte noch einmal versuchen.",
     "offline": "Keine Verbindung – bitte prüfe das Netz und versuch es noch einmal.",
-    "coreUnavailable": "VereinOS antwortet gerade nicht – bitte gleich noch einmal.",
+    "coreUnavailable": "VereinOS antwortet gerade nicht, deshalb lässt sich das gerade nicht laden. Bitte gleich noch einmal versuchen.",
     "save": "Das hat nicht geklappt. Bitte noch einmal versuchen.",
     "forbidden": "Dafür fehlt dir das Recht.",
     "gone": "Das gibt es nicht mehr. Bitte lade die Seite neu.",
@@ -99,7 +99,9 @@
       "takings_negative": "In der Kasse ist weniger als laut Kassenbuch. Bei einer offenen Ladenkasse fehlt dann meist eine Ausgabe oder Entnahme: erst buchen, dann noch einmal zählen.",
       "count_order": "An diesem Tag lässt sich nicht mehr zählen: Die Kasse ist schon an einem späteren Tag gezählt.",
       "count_changed": "Inzwischen wurde auf der Kasse gebucht. Laut Kassenbuch sind es jetzt {{amount}}. Deine Stückelung bleibt – prüf die Differenz und speichere noch einmal. Liegt in der Kasse noch dasselbe Geld, passt das so.",
-      "day_counted": "Die Kasse ist ab einem späteren Tag schon gezählt. Vor diesem Tag wird auf ihr nichts mehr gebucht oder storniert – bitte einen Tag ab der letzten Zählung wählen."
+      "day_counted": "Die Kasse ist ab einem späteren Tag schon gezählt. Vor diesem Tag wird auf ihr nichts mehr gebucht oder storniert – bitte einen Tag ab der letzten Zählung wählen.",
+      "too_many_roles": "Höchstens 8 Rollen je Konto. Bitte wähle welche ab.",
+      "unknown_role_subCash": "Eine der Rollen gibt es im Verein nicht mehr. Bitte wähle sie ab und speichere erneut."
     }
   },
   "banner": {
@@ -362,7 +364,8 @@
       "details": "Art und Vorschlag",
       "status": "Status",
       "opening": "Anfangsbestand 1.1.{{year}}",
-      "actions": "Aktionen"
+      "actions": "Aktionen",
+      "subCash": "Teilkasse"
     },
     "form": {
       "createTitle": "Konto anlegen",
@@ -403,7 +406,17 @@
     "reactivateText": "Auf dem Konto lässt sich danach wieder buchen.",
     "overdrawn": "{{amount}} (überzogen)",
     "openingLocked": "gebucht, Anfangsbestand bleibt",
-    "openingLockedLabel": "{{code}} ist {{year}} schon gebucht, der Anfangsbestand bleibt."
+    "openingLockedLabel": "{{code}} ist {{year}} schon gebucht, der Anfangsbestand bleibt.",
+    "subCash": "Teilkasse: {{roles}}",
+    "subCashNone": "Teilkasse: keine",
+    "subCashAssign": "Rollen zuordnen",
+    "subCashAssignLabel": "Rollen zuordnen für {{code}}",
+    "subCashHelp": "Hilfe zu Teilkassen",
+    "roleGone": "{{id}} (gibt es nicht mehr)",
+    "subCashNoRoles": "keine",
+    "subCashUnknown": "Teilkasse: nicht geladen",
+    "subCashUnknownCell": "nicht geladen",
+    "subCashFailed": "Die Teilkassen ließen sich nicht laden. Konten und Anfangsbestände kannst du trotzdem bearbeiten."
   },
   "categories": {
     "title": "Kategorien und Kostenstellen",
@@ -764,5 +777,35 @@
     "noTillTitle": "Es gibt keine aktive Barkasse",
     "noTillText": "Gezählt werden Barkassen: Kassenbuch öffnen, Barkasse wählen, „Kasse zählen“. Eine Theke legst du unter „Einrichten“ als Barkasse mit „offene Ladenkasse“ an.",
     "noTillHelp": "Wie lege ich eine Barkasse an?"
+  },
+  "subCashDialog": {
+    "title": "Teilkasse {{code}}: Rollen zuordnen",
+    "intro": "Wer eine gewählte Rolle innehat und das Recht „Nur zugeordnete Kassen führen“ hat, führt dieses Konto: Kassenbuch, Buchen, Storno und Zählen – nichts sonst.",
+    "hint": "Ordne nur Rollen zu, die selbst das Recht „Nur zugeordnete Kassen führen“ haben – sonst sieht die Person die Kasse nicht.",
+    "help": "Welche Rollen zuordnen?",
+    "roles": "Rollen",
+    "max": "Höchstens 8 Rollen. Weitere lassen sich erst wählen, wenn du eine abwählst.",
+    "gone": "{{id}} – gibt es nicht mehr",
+    "noRoles": "Im Verein gibt es noch keine Rolle. Lege zuerst eine an, wie in den Schritten oben.",
+    "saved": "Rollen für {{code}} gespeichert. Es kann bis zu einer Minute dauern, bis es wirkt. Prüfe danach mit der Person, ob sie die Kasse sieht.",
+    "stepsTitle": "So bekommt eine Person ihre Kasse:",
+    "step1": "In der Rollenverwaltung von VereinOS (Verwaltung → Rollen) eine Rolle anlegen, etwa „Abteilungskasse Fußball“.",
+    "step2": "Der Rolle bei der Vereinskasse das Recht „Nur zugeordnete Kassen führen“ geben.",
+    "step3": "Die Rolle unter Verwaltung → Konten der Person geben, die die Kasse führt. Dann hier die Rolle wählen und speichern.",
+    "rolesLink": "Rollenverwaltung öffnen",
+    "rolesHelp": "Hilfe zu Rollen",
+    "maxReached": "Grenze erreicht",
+    "goneHint": "„Gibt es nicht mehr“ heißt: Die Rolle wurde im Verein gelöscht. Bitte abwählen."
+  },
+  "subCash": {
+    "ledgerNote": "Du führst nur die Kassen, die dir zugeordnet sind. Übersicht und Einrichten macht der Kassenwart.",
+    "noAccess": "Als Teilkasse führst du nur deine Kassen: Kassenbuch, Buchen, Storno und Zählen. Übersicht und Einrichten zeigen den ganzen Verein. Das ist so gewollt: Eine Teilkasse sieht nur ihre eigenen Kassen.",
+    "help": "Hilfe zur Teilkasse",
+    "unavailableTitle": "Deine Kassen lassen sich gerade nicht laden",
+    "unavailable": "VereinOS antwortet gerade nicht. Deine Buchungen sind nicht verloren. Bitte gleich noch einmal versuchen.",
+    "retry": "Erneut versuchen",
+    "noneTitle": "Dir ist noch keine Kasse zugeordnet",
+    "noneText": "Wende dich an den Kassenwart: Er ordnet deine Kasse einer Rolle zu, die du hast. Eine neue Zuordnung braucht bis zu einer Minute, bis sie hier ankommt.",
+    "recheck": "Erneut prüfen"
   }
 }

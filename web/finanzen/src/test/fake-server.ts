@@ -1,7 +1,7 @@
 import { vi } from 'vitest';
-import type { Account, Category, CostCenter, Count, CountPreview, Department, Draft, Entry, EntryInput, Light, Overview, Restore, Settings, SetupInfo, SetupState, Year } from '@/types';
+import type { Account, Category, CostCenter, Count, CountPreview, Department, Draft, Entry, EntryInput, Light, Overview, Restore, Role, Settings, SetupInfo, SetupState, SubCash, Year } from '@/types';
 import { adds } from '@/lib/balance';
-import { RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ, RIGHT_SETUP } from '@/types';
+import { RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
 
 /** A request the app sent. */
 export interface Call {
@@ -96,13 +96,20 @@ export class FakeServer {
     key_state: 'ok',
     restore_pending: false,
   };
-  /** The roles of the club (notify_role). */
-  roles = ['vorstand', 'kassenwart'];
+  /** The roles of the club (notify_role, GET /api/roles). */
+  roles: Role[] = [
+    { id: 'vorstand', name: 'Vorstand' },
+    { id: 'kassenwart', name: 'Kassenwart' },
+  ];
+  /** GET /api/me with finanzen.teilkasse: the accounts of the session's roles; null leaves sub_cash out, as when the core does not answer. */
+  subCash: string[] | null = [];
+  /** The roles of the sub cash boxes (GET /api/sub-cash). */
+  assignments: SubCash[] = [];
   departments: Department[] = [
     { id: 'dep-ball', name: 'Fußball' },
     { id: 'dep-chor', name: 'Chor' },
   ];
-  /** The core does not answer: notify_role and the departments get 503 core_unavailable. */
+  /** The core does not answer: notify_role, the departments and the roles get 503 core_unavailable. */
   coreDown = false;
   years: Year[] = [
     { year: 2025, state: 'OPEN', opened_at: '2025-01-01T10:00:00Z' },
@@ -295,7 +302,7 @@ export class FakeServer {
     if (seg[2] !== 'accounts' || !seg[3] || (seg[4] !== 'count' && seg[4] !== 'counts')) return null;
     const ok = (b: unknown, status = 200): Answer => ({ status, body: structuredClone(b) });
     const no = (status: number, code: string, extra: Record<string, unknown> = {}): Answer => ({ status, body: { error: code, ...extra } });
-    const book = this.rights.includes(RIGHT_BOOK);
+    const book = this.rights.includes(RIGHT_BOOK) || this.subCashOnly();
     const a = this.accounts.find((x) => x.id === seg[3]);
     if (seg[4] === 'counts' && method === 'GET') {
       if (!a) return no(404, 'not_found');
@@ -402,23 +409,34 @@ export class FakeServer {
     const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
     const route = `${method} ${path}`;
     const seg = path.split('/').map(decodeURIComponent);
-    if (!this.rights.includes(RIGHT_READ)) return no(403, 'forbidden');
+    const sub = this.subCashOnly();
+    if (!this.rights.includes(RIGHT_READ) && !sub) return no(403, 'forbidden');
+    if (sub) {
+      const closed = this.subCashClosed(method, route, seg, url, body);
+      if (closed) return closed;
+    }
     const counting = this.countAnswer(method, seg, url, body);
     if (counting) return counting;
-    const book = this.rights.includes(RIGHT_BOOK);
+    const book = this.rights.includes(RIGHT_BOOK) || sub;
     const setup = this.rights.includes(RIGHT_SETUP);
     const setupRoute =
       path === '/api/setup' ||
       route === 'PUT /api/settings' ||
       route === 'POST /api/years' ||
       route === 'GET /api/departments' ||
+      route === 'GET /api/roles' ||
+      route === 'GET /api/sub-cash' ||
       (method !== 'GET' && ['accounts', 'categories', 'cost-centers'].includes(seg[2] ?? ''));
     if (setupRoute) {
       if (!setup) return no(403, 'forbidden');
       return this.setupAnswer(method, route, seg, body);
     }
 
-    if (route === 'GET /api/me') return ok({ rights: this.rights, coreUrl: this.coreUrl, today: this.today });
+    if (route === 'GET /api/me') {
+      const me: Record<string, unknown> = { rights: this.rights, coreUrl: this.coreUrl, today: this.today };
+      if (this.rights.includes(RIGHT_SUB_CASH) && this.subCash !== null) me.sub_cash = { account_ids: [...this.subCash] };
+      return ok(me);
+    }
     if (route === 'GET /api/settings') return ok(structuredClone(this.settings));
     if (route === 'GET /api/years') return ok(this.years);
     if (route === 'GET /api/accounts') {
@@ -427,7 +445,9 @@ export class FakeServer {
       const booked = (a: Account) => !!year && this.entries.some((e) => e.account_id === a.id && e.year === Number(year));
       return ok({
         year: year ? Number(year) : null,
-        accounts: this.accounts.map((a) => ({ ...a, opening_cents: year ? a.opening_cents : null, opening_locked: booked(a) })),
+        accounts: this.accounts
+          .filter((a) => !sub || this.inScope(a.id))
+          .map((a) => ({ ...a, opening_cents: year ? a.opening_cents : null, opening_locked: booked(a) })),
       });
     }
     if (method === 'GET' && seg[2] === 'years' && seg[3] && seg[4]) {
@@ -441,7 +461,10 @@ export class FakeServer {
     }
     if (route === 'GET /api/categories') return ok(this.categories);
     if (route === 'GET /api/cost-centers') return ok(this.costCenters);
-    if (route === 'GET /api/restore') return ok(structuredClone(this.restore));
+    if (route === 'GET /api/restore') {
+      const r = structuredClone(this.restore);
+      return ok(sub ? { ...r, next_numbers: r.next_numbers.filter((n) => this.inScope(n.account_id)) } : r);
+    }
     if (route === 'POST /api/restore/ack') {
       if (!this.rights.includes(RIGHT_CLOSE)) return no(403, 'forbidden');
       if (!this.restore.locked) return no(409, 'restore_not_pending');
@@ -510,7 +533,7 @@ export class FakeServer {
     }
     if (path.startsWith('/api/drafts')) {
       if (!book) return no(403, 'forbidden');
-      if (route === 'GET /api/drafts') return ok({ drafts: this.drafts });
+      if (route === 'GET /api/drafts') return ok({ drafts: this.drafts.filter((d) => !sub || this.inScope(d.account_id)) });
       if (route === 'POST /api/drafts') {
         if (!body.account_id) return no(400, 'invalid');
         return ok(this.addDraft({ account_id: body.account_id, payload: body.payload }), 201);
@@ -531,6 +554,46 @@ export class FakeServer {
     return no(404, 'not_found');
   }
 
+  /** finanzen.teilkasse without finanzen.lesen. */
+  private subCashOnly(): boolean {
+    return !this.rights.includes(RIGHT_READ) && this.rights.includes(RIGHT_SUB_CASH);
+  }
+
+  private inScope(accountId: string | undefined | null): boolean {
+    return !!accountId && (this.subCash ?? []).includes(accountId);
+  }
+
+  /**
+   * The route table of F3b for a sub cash box alone: what it answers for a
+   * route closed to it or an account outside its scope, null to serve the
+   * route (lists are filtered there).
+   */
+  private subCashClosed(method: string, route: string, seg: string[], url: URL, body: any): Answer | null {
+    const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
+    if (['GET /api/me', 'GET /api/years', 'GET /api/categories', 'GET /api/cost-centers', 'GET /api/accounts', 'GET /api/restore', 'GET /api/drafts'].includes(route)) return null;
+    if (seg[2] === 'accounts' && seg[3] && (seg[4] === 'count' || seg[4] === 'counts') && (method === 'GET' || (method === 'POST' && seg[4] === 'counts' && !seg[5]))) {
+      return this.inScope(seg[3]) ? null : no(404, 'not_found');
+    }
+    if (route === 'GET /api/entries') return this.inScope(url.searchParams.get('account_id')) ? null : no(403, 'forbidden');
+    if (route === 'POST /api/entries') {
+      if (!this.inScope(body?.account_id) || (body?.to_account_id && !this.inScope(body.to_account_id))) return no(403, 'forbidden');
+      if (body?.draft_id !== undefined && !this.inScope(this.drafts.find((d) => d.id === body.draft_id)?.account_id)) return no(404, 'draft_not_found');
+      return null;
+    }
+    if (seg[2] === 'entries' && seg[3] && ((method === 'GET' && !seg[4]) || (method === 'POST' && seg[4] === 'reverse'))) {
+      const e = this.entries.find((x) => x.id === seg[3]);
+      const pair = e?.transfer_pair_id ? this.entries.filter((x) => x.transfer_pair_id === e.transfer_pair_id) : e ? [e] : [];
+      return pair.length > 0 && pair.every((x) => this.inScope(x.account_id)) ? null : no(404, 'not_found');
+    }
+    if (route === 'POST /api/drafts') return this.inScope(body?.account_id) ? null : no(403, 'forbidden');
+    if (seg[2] === 'drafts' && seg[3] && ['GET', 'PUT', 'DELETE'].includes(method)) {
+      if (!this.inScope(this.drafts.find((d) => d.id === seg[3])?.account_id)) return no(404, 'draft_not_found');
+      if (method === 'PUT' && !this.inScope(body?.account_id)) return no(403, 'forbidden');
+      return null;
+    }
+    return no(403, 'forbidden');
+  }
+
   /** The routes of finanzen.einrichten, with the checks of the server that the UI must show. */
   private setupAnswer(method: string, route: string, seg: string[], body: any): Answer {
     const ok = (b: unknown, status = 200): Answer => ({ status, body: structuredClone(b) });
@@ -546,10 +609,29 @@ export class FakeServer {
       if (typeof body.small_business !== 'boolean') return no(400, 'invalid');
       if (body.notify_role !== null) {
         if (this.coreDown) return no(503, 'core_unavailable');
-        if (!this.roles.includes(body.notify_role)) return no(422, 'unknown_role');
+        if (!this.roles.some((r) => r.id === body.notify_role)) return no(422, 'unknown_role');
       }
       this.settings = { ...this.settings, small_business: body.small_business, notify_role: body.notify_role ?? 'vorstand', updated_at: '2026-11-25T10:00:00Z' };
       return ok(this.settings);
+    }
+    if (route === 'GET /api/roles') {
+      if (this.coreDown) return no(503, 'core_unavailable');
+      return ok({ roles: this.roles });
+    }
+    if (route === 'GET /api/sub-cash') {
+      const list = this.assignments.filter((s) => s.role_ids.length > 0).sort((a, b) => a.account_id.localeCompare(b.account_id));
+      return ok({ assignments: list });
+    }
+    if (method === 'PUT' && seg[2] === 'accounts' && seg[4] === 'sub-cash') {
+      const ids = body?.role_ids;
+      if (!Array.isArray(ids) || new Set(ids).size !== ids.length) return no(400, 'invalid');
+      if (ids.length > 8) return no(409, 'too_many_roles');
+      if (ids.length > 0 && this.coreDown) return no(503, 'core_unavailable');
+      if (ids.some((r: string) => !this.roles.some((x) => x.id === r))) return no(422, 'unknown_role');
+      if (!this.accounts.some((a) => a.id === seg[3])) return no(404, 'not_found');
+      const sorted = [...ids].sort();
+      this.assignments = [...this.assignments.filter((s) => s.account_id !== seg[3]), { account_id: seg[3]!, role_ids: sorted }];
+      return ok({ account_id: seg[3], role_ids: sorted });
     }
     if (route === 'GET /api/departments') {
       if (this.coreDown) return no(503, 'core_unavailable');

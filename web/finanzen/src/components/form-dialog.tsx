@@ -22,6 +22,7 @@ export function FormDialog({
   onClose,
   extra,
   hold = false,
+  className,
   children,
 }: {
   open: boolean;
@@ -34,6 +35,8 @@ export function FormDialog({
   onClose: () => void;
   extra?: ReactNode;
   hold?: boolean;
+  /** Passed on to the modal, e.g. to fill a phone. */
+  className?: string;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -45,7 +48,7 @@ export function FormDialog({
   };
   const held = hold && busy;
   return (
-    <Modal open={open} labelledBy={`${id}-title`} onClose={() => !held && onClose()}>
+    <Modal open={open} labelledBy={`${id}-title`} onClose={() => !held && onClose()} className={className}>
       <form noValidate onSubmit={send} className="flex flex-col gap-4">
         <h2 id={`${id}-title`} className="text-headline-small">
           {title}

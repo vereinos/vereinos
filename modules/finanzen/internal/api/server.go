@@ -114,12 +114,13 @@ type Store interface {
 }
 
 // Directory checks role and department IDs against the core, lists the
-// departments and tells the roles of a subject (*coredir.Client).
+// departments and roles and tells the roles of a subject (*coredir.Client).
 type Directory interface {
 	RoleKnown(ctx context.Context, id string) (bool, error)
 	RolesOf(ctx context.Context, sub string) (map[string]bool, error)
 	DepartmentIDs(ctx context.Context) ([]string, error)
 	Departments(ctx context.Context) ([]coredir.Department, error)
+	Roles(ctx context.Context) ([]coredir.Role, error)
 }
 
 // Config wires the handler.
@@ -251,7 +252,7 @@ func (rt route) allows(sess *session.Session) bool {
 // drafts and counting cash (preview included) finanzen.buchen, confirming a restore
 // and closing a year finanzen.abschliessen (requesting to reopen it too;
 // confirming or declining that request abschliessen or bestaetigen), the audit page and the drafts
-// of the audit note finanzen.pruefen (its report finanzen.lesen), every other change, the departments of the
+// of the audit note finanzen.pruefen (its report finanzen.lesen), every other change, the departments and roles of the
 // core, the sub cash boxes and the setup wizard (reading its state too)
 // finanzen.einrichten. partial is the table of F3b; every route not
 // marked stays closed to finanzen.teilkasse alone.
@@ -281,6 +282,7 @@ func (s *server) routes() []route {
 		{pattern: "POST /api/cost-centers", right: RightSetup, handler: s.createCostCenter},
 		{pattern: "PATCH /api/cost-centers/{id}", right: RightSetup, handler: s.patchCostCenter},
 		{pattern: "GET /api/departments", right: RightSetup, handler: s.listDepartments},
+		{pattern: "GET /api/roles", right: RightSetup, handler: s.listRoles},
 		{pattern: "GET /api/entries", right: RightRead, partial: partialFiltered, handler: s.listEntries},
 		{pattern: "POST /api/entries", right: RightBook, partial: partialFiltered, handler: s.bookEntry},
 		{pattern: "GET /api/entries/{id}", right: RightRead, partial: partialFiltered, handler: s.getEntry},

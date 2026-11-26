@@ -64,6 +64,12 @@ func newFakeModule(t *testing.T) *fakeModule {
 
 func newCore(t *testing.T, mod *fakeModule, selftest string) *TestCore {
 	t.Helper()
+	return newCoreWith(t, mod, selftest, nil)
+}
+
+// newCoreWith is newCore with partial, the rights of Kai.
+func newCoreWith(t *testing.T, mod *fakeModule, selftest string, partial []string) *TestCore {
+	t.Helper()
 	dir := t.TempDir()
 	js := filepath.Join(dir, "topbar.v1.js")
 	nav := filepath.Join(dir, "nav.v1.js")
@@ -77,7 +83,7 @@ func newCore(t *testing.T, mod *fakeModule, selftest string) *TestCore {
 		ManifestPath: filepath.Join("..", "..", "..", "modules", "imkerei", "module.json"),
 		Secret:       testSecret, TopbarJS: js, NavJS: nav,
 		Rights:   []string{"imkerei.staende.lesen", "imkerei.staende.schreiben"},
-		Upstream: mod.srv.URL, SelftestUpstream: selftest, Logger: quiet,
+		Upstream: mod.srv.URL, SelftestUpstream: selftest, Logger: quiet, PartialRights: partial,
 	}
 	tc, err := New(cfg)
 	if err != nil {
@@ -158,11 +164,22 @@ func TestNewChecksRights(t *testing.T) {
 		{"right of the module", "imkerei", []string{"imkerei.staende.lesen"}, true},
 		{"no rights, module without provides.rights", "chat", nil, true},
 		{"a right, module without provides.rights", "chat", []string{"imkerei.staende.lesen"}, false},
+		{"partial right of the module", "finanzen", []string{"finanzen.lesen", "+finanzen.teilkasse"}, true},
+		{"partial right outside provides.rights", "finanzen", []string{"finanzen.lesen", "+imkerei.staende.lesen"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mod := newFakeModule(t)
+			// A right with + is one of Kai (-partial-rights).
+			var rights, partial []string
+			for _, r := range tc.rights {
+				if p, ok := strings.CutPrefix(r, "+"); ok {
+					partial = append(partial, p)
+				} else {
+					rights = append(rights, r)
+				}
+			}
 			core, err := New(Config{ManifestPath: filepath.Join("..", "..", "..", "modules", tc.module, "module.json"),
-				Secret: testSecret, Rights: tc.rights, Upstream: mod.srv.URL, Logger: quiet})
+				Secret: testSecret, Rights: rights, PartialRights: partial, Upstream: mod.srv.URL, Logger: quiet})
 			if (err == nil) != tc.ok {
 				t.Fatalf("New: %v, want ok=%v", err, tc.ok)
 			}
@@ -524,7 +541,7 @@ func TestRoleDirectory(t *testing.T) {
 			if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
 				t.Fatal(err)
 			}
-			want := []Role{{"kasse", "Kasse", []string{clara.Sub}}, {"trainer", "Trainer", []string{anna.Sub, bernd.Sub}}}
+			want := []Role{{"abteilungskasse", "Abteilungskasse", []string{kai.Sub}}, {"kasse", "Kasse", []string{clara.Sub}}, {"trainer", "Trainer", []string{anna.Sub, bernd.Sub}}}
 			if !slices.EqualFunc(body.Roles, want, func(a, b Role) bool {
 				return a.ID == b.ID && a.Name == b.Name && slices.Equal(a.Members, b.Members)
 			}) {
@@ -1007,6 +1024,7 @@ func TestPersonCookie(t *testing.T) {
 		{"wrong case", "Tom", anna, false, `["imkerei.staende.lesen","imkerei.staende.schreiben"]`},
 		{"a subject", tom.Sub, anna, false, `["imkerei.staende.lesen","imkerei.staende.schreiben"]`},
 		{"ida", "ida", ida, false, `[]`},
+		{"kai without partial rights", "kai", kai, false, `[]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			withCookie := func(r *http.Request) {
@@ -1056,8 +1074,8 @@ func TestPersonCookie(t *testing.T) {
 				t.Errorf("topbar account.guest = %v (present %v), want %v", got, ok, tc.guest)
 			}
 			// A guest of a host who holds the module sees it, as in the core.
-			// Ida holds no right: the core shows her no module.
-			if tc.want == ida {
+			// Ida holds no right, nor Kai here: the core shows them no module.
+			if tc.want == ida || tc.want == kai {
 				if len(bar.Modules) != 0 {
 					t.Errorf("topbar modules of Ida %+v", bar.Modules)
 				}
@@ -1137,5 +1155,71 @@ func TestBackChannel(t *testing.T) {
 		if !known[m.Member] || m.FeeTypeID == nil || !fees[*m.FeeTypeID] {
 			t.Fatalf("membership %+v", m)
 		}
+	}
+}
+
+// Kai (cookie kai) signs in with exactly the rights of -partial-rights,
+// sees the module in the bar with them, and holds the role
+// "abteilungskasse" in the role directory.
+func TestKai(t *testing.T) {
+	const verifier = "kai-verifier-of-the-test-0123456789-abcdefghijk"
+	core := newCoreWith(t, newFakeModule(t), "", []string{"imkerei.helfen"})
+	h := core.Handler()
+	withCookie := func(r *http.Request) { r.AddCookie(&http.Cookie{Name: PersonCookie, Value: "kai"}) }
+	code := codeFrom(t, do(t, h, http.MethodGet, authorizeURL(s256(verifier), "nonce-kai", moduleURL+"/callback"), nil, withCookie))
+	tr := redeem(t, h, code, verifier, moduleURL+"/callback", testSecret)
+	var out struct {
+		IDToken string `json:"id_token"`
+	}
+	if err := json.NewDecoder(tr.Body).Decode(&out); err != nil || tr.StatusCode != http.StatusOK {
+		t.Fatalf("token: %d %v", tr.StatusCode, err)
+	}
+	payload, _ := base64.RawURLEncoding.DecodeString(strings.Split(out.IDToken, ".")[1])
+	var c map[string]any
+	if err := json.Unmarshal(payload, &c); err != nil {
+		t.Fatal(err)
+	}
+	if rights, _ := json.Marshal(c["vos_rights"]); c["sub"] != kai.Sub || c["name"] != "Kai Kassierer" || string(rights) != `["imkerei.helfen"]` {
+		t.Fatalf("claims %v", c)
+	}
+	if _, ok := c["vos_guest"]; ok {
+		t.Fatal("Kai is no guest")
+	}
+	resp := do(t, h, http.MethodGet, "http://localhost:8399/api/v1/topbar", nil, func(r *http.Request) {
+		r.Header.Set("Origin", moduleURL)
+		withCookie(r)
+	})
+	var bar struct {
+		Account map[string]any
+		Modules []struct{ ID string }
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&bar); err != nil || bar.Account["displayName"] != kai.Name || len(bar.Modules) != 1 {
+		t.Fatalf("topbar %v %+v", err, bar)
+	}
+	dir := do(t, h, http.MethodGet, "http://127.0.0.1:8399/api/v1/module/roles", nil, func(r *http.Request) { r.SetBasicAuth("imkerei", testSecret) })
+	var body struct{ Roles []Role }
+	if err := json.NewDecoder(dir.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(body.Roles, func(r Role) bool { return r.ID == "abteilungskasse" })
+	if i < 0 || body.Roles[i].Name != "Abteilungskasse" || !slices.Equal(body.Roles[i].Members, []string{kai.Sub}) {
+		t.Fatalf("roles %+v", body.Roles)
+	}
+}
+
+// -partial-rights reaches Kai through run; a right outside provides.rights
+// stops the start.
+func TestRunPartialRights(t *testing.T) {
+	secret := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(secret, []byte(testSecret), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join("..", "..", "..", "modules", "finanzen", "module.json")
+	err := run(quiet, []string{"-manifest", manifest, "-secret-file", secret, "-rights", "finanzen.lesen", "-partial-rights", "finanzen.teilkasse,core.admin"})
+	if err == nil || !strings.Contains(err.Error(), `"core.admin" is not in provides.rights`) {
+		t.Fatalf("partial right outside provides.rights: %v, want refused", err)
+	}
+	if got := splitRights(" finanzen.teilkasse, ,finanzen.lesen"); !slices.Equal(got, []string{"finanzen.teilkasse", "finanzen.lesen"}) {
+		t.Fatalf("splitRights %v", got)
 	}
 }

@@ -9,7 +9,7 @@
 //
 // Usage:
 //
-//	vos-testcore -manifest module.json -secret-file <file> [-rights a,b] [-selftest-socket <path> [-group <dir>]]
+//	vos-testcore -manifest module.json -secret-file <file> [-rights a,b] [-partial-rights c] [-selftest-socket <path> [-group <dir>]]
 //	vos-testcore probe [-members-optional]    exit 0: module ready, 1: not yet, 3: set-up broken
 //
 // -rights may be empty only for a module without provides.rights.
@@ -72,6 +72,7 @@ func run(log *slog.Logger, args []string) error {
 	topbarJS := fs.String("topbar", "/sdk/topbar.v1.js", "the built top bar script (web/topbar)")
 	navJS := fs.String("nav", "/sdk/nav.v1.js", "the built module menu script (web/topbar)")
 	rights := fs.String("rights", "", "comma-separated rights of the test person, from provides.rights; empty only without provides.rights")
+	partialRights := fs.String("partial-rights", "", "comma-separated rights of Kai (cookie kai), from provides.rights; empty: none")
 	socket := fs.String("selftest-socket", "", "unix socket for the self-test page; empty: no self-test")
 	groupDir := fs.String("group", "", "directory of the manifests of the menu group (sdk/testdata/group), served with the self-test; empty: none")
 	if err := fs.Parse(args); err != nil {
@@ -84,13 +85,7 @@ func run(log *slog.Logger, args []string) error {
 	if err != nil {
 		return err
 	}
-	var rs []string
-	for r := range strings.SplitSeq(*rights, ",") {
-		if r = strings.TrimSpace(r); r != "" {
-			rs = append(rs, r)
-		}
-	}
-	cfg := Config{ManifestPath: *manifestPath, Secret: secret, TopbarJS: *topbarJS, NavJS: *navJS, Rights: rs, Logger: log}
+	cfg := Config{ManifestPath: *manifestPath, Secret: secret, TopbarJS: *topbarJS, NavJS: *navJS, Rights: splitRights(*rights), PartialRights: splitRights(*partialRights), Logger: log}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
@@ -182,4 +177,15 @@ func probe(out io.Writer, url string, membersOptional bool) int {
 		return 1
 	}
 	return st.exitCode(membersOptional)
+}
+
+// splitRights splits a comma-separated list of rights, dropping blanks.
+func splitRights(list string) []string {
+	var rs []string
+	for r := range strings.SplitSeq(list, ",") {
+		if r = strings.TrimSpace(r); r != "" {
+			rs = append(rs, r)
+		}
+	}
+	return rs
 }
