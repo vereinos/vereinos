@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -140,6 +141,16 @@ func TestMineOtherRoutes(t *testing.T) {
 	m := e.mine()
 	member := e.signIn(subA)
 	id := regexp.MustCompile(`\{[a-z_]+\}`)
+	var sessionOnly []string
+	for _, rt := range (&server{}).routes() {
+		if rt.right == "" {
+			sessionOnly = append(sessionOnly, rt.pattern)
+		}
+	}
+	// A typo or an empty constant must not make a route "session only".
+	if want := []string{"GET /api/me", "GET /api/my", "POST /api/my/receipts/{id}/copy"}; !slices.Equal(sessionOnly, want) {
+		t.Fatalf("routes without a right %q, want %q", sessionOnly, want)
+	}
 	for _, rt := range (&server{}).routes() {
 		method, path, _ := strings.Cut(rt.pattern, " ")
 		target := id.ReplaceAllString(path, m.validA)
@@ -177,7 +188,7 @@ func TestMyLists(t *testing.T) {
 		t.Fatalf("donations %s", w.Body.String())
 	}
 	first := got.Donations[0]
-	if len(first) != 6 || first["received_on"] != "2026-07-01" || first["kind"] != "MONEY" || first["amount_cents"] != float64(3000) ||
+	if len(first) != 7 || first["description"] != nil || first["received_on"] != "2026-07-01" || first["kind"] != "MONEY" || first["amount_cents"] != float64(3000) ||
 		first["earmark"] != nil {
 		t.Fatalf("donation %v", first)
 	}
@@ -362,5 +373,67 @@ func TestMineErased(t *testing.T) {
 	wantError(t, e.copyOf(member, m.validA), http.StatusNotFound, "not_found")
 	if got := decodeBody[map[string]any](t, e.do(member, "GET", "/api/me", nil)); got["self"] != false {
 		t.Fatalf("me %v", got)
+	}
+}
+
+// TestMyInKind: a gift in kind shows its description to its own member
+// only, without the details of the valuation; the copy of its receipt
+// works like one of money; without the data key the list stays, without
+// the description.
+func TestMyInKind(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "spenden.db")
+	e := newEnvAt(t, path, "2026-12-10", store.Options{Key: dataKey(t, 1)})
+	kasse := e.readyClub()
+	a := e.donor(kasse, map[string]any{"member": memberA}).ID
+	b := e.donor(kasse, map[string]any{"member": memberB}).ID
+	g := e.giveInKind(kasse, inKindBody(a))
+	other := e.giveInKind(kasse, merge(inKindBody(b), map[string]any{"in_kind": merge(inKindDetails(), map[string]any{"description": "Rasenmäher Nachbar"})}))
+	w := e.do(kasse, "POST", "/api/receipts", inKindIssue(g.ID))
+	mustStatus(t, w, http.StatusCreated)
+	receipt := w.Header().Get("X-Receipt-Id")
+	member := e.signIn(subA)
+
+	w = e.do(member, "GET", "/api/my", nil)
+	mustStatus(t, w, http.StatusOK)
+	got := decodeBody[myBody](t, w)
+	if len(got.Donations) != 1 || got.Donations[0]["kind"] != "IN_KIND" || got.Donations[0]["description"] != "Pflegebett Marke Sonnenschein" ||
+		got.Donations[0]["amount_cents"] != float64(432100) {
+		t.Fatalf("donations %s", w.Body.String())
+	}
+	if cov, _ := got.Donations[0]["covered"].(map[string]any); cov["number"] != "2026-0001" {
+		t.Fatalf("covered %v", got.Donations[0])
+	}
+	if len(got.Receipts) != 1 || got.Receipts[0]["kind"] != "SINGLE_IN_KIND" || got.Receipts[0]["state"] != "ISSUED" {
+		t.Fatalf("receipts %s", w.Body.String())
+	}
+	for _, absent := range []string{"Rasenmäher", other.ID, "3 Jahre", "gut, gebraucht", "Quellenstraße", "200000", "INVOICE"} {
+		if strings.Contains(w.Body.String(), absent) {
+			t.Errorf("my holds %q", absent)
+		}
+	}
+	if body := e.do(e.signIn(subB), "GET", "/api/my", nil).Body.String(); strings.Contains(body, "Pflegebett") || !strings.Contains(body, "Rasenmäher Nachbar") {
+		t.Fatalf("memberB %s", body)
+	}
+
+	w = e.copyOf(member, receipt)
+	mustStatus(t, w, http.StatusOK)
+	page := w.Body.String()
+	if !strings.Contains(page, "Bestätigung über Sachzuwendungen") || !strings.Contains(page, "Pflegebett Marke Sonnenschein") ||
+		!strings.Contains(page, "<footer><p>Abschrift für deine Unterlagen – keine Zuwendungsbestätigung · Nr. 2026-0001 · Prüfwert ") ||
+		strings.Contains(page, "Zweitschrift") {
+		t.Fatalf("copy %s", page)
+	}
+	if e.query(`SELECT count(*) FROM audit WHERE action = 'RECEIPT_SELF_VIEWED' AND object_id = ?`, receipt) != int64(1) {
+		t.Fatal("audit")
+	}
+	wantError(t, e.copyOf(e.signIn(subB), receipt), http.StatusNotFound, "not_found")
+	e.store.Close()
+
+	without := newEnvAt(t, path, "2026-12-10", store.Options{})
+	without.core.SetMembers(1000, memberA, memberB, memberC)
+	w = without.do(without.signIn(subA), "GET", "/api/my", nil)
+	mustStatus(t, w, http.StatusOK)
+	if got := decodeBody[myBody](t, w); len(got.Donations) != 1 || got.Donations[0]["kind"] != "IN_KIND" || got.Donations[0]["description"] != nil {
+		t.Fatalf("my without key %s", w.Body.String())
 	}
 }

@@ -823,23 +823,27 @@
   "mine": {
     "nav": "Meine Spenden",
     "title": "Meine Spenden",
-    "intro": "Hier siehst du, was der Verein von dir als Spende erfasst hat, und die Bestätigungen dazu.",
-    "copyNote": "Die Abschrift ist keine Zuwendungsbestätigung. Das unterschriebene Original bekommst du vom Verein.",
+    "intro": "Hier siehst du, was der Verein von dir als Spende erfasst hat, und die Zuwendungsbestätigungen dazu.",
+    "copyNote": "Die Abschrift ist keine Zuwendungsbestätigung. Fürs Finanzamt zählt nur das unterschriebene Original – das bekommst du von der Kasse deines Vereins (Kassenwartin oder Kassenwart).",
+    "privacy": "Nur du siehst hier deine Angaben. Wenn du eine Abschrift ansiehst, wird das aus Sicherheitsgründen protokolliert.",
     "empty": "Für dich sind keine Spenden erfasst.",
+    "emptyNext": "Fehlt etwas? Frag bei der Kasse deines Vereins nach.",
     "donations": "Deine Zuwendungen",
-    "receipts": "Deine Bestätigungen",
+    "receipts": "Deine Zuwendungsbestätigungen",
     "noDonations": "Keine Zuwendungen erfasst.",
-    "noReceipts": "Noch keine Bestätigung ausgestellt.",
+    "noReceipts": "Noch keine Zuwendungsbestätigung ausgestellt.",
+    "offline": "Für eine Abschrift brauchst du eine Verbindung zum Verein.",
     "earmark": "Zweck: {{earmark}}",
     "kind": {
-      "MONEY": "Geldspende",
-      "IN_KIND": "Sachspende",
+      "MONEY": "Geld",
+      "IN_KIND": "Sache",
       "WAIVER": "Verzicht auf Erstattung"
     },
+    "inKind": "Sache: {{description}}",
     "covered": {
-      "receipt": "Bestätigt mit Nr. {{number}}",
-      "proof": "Vereinfachter Nachweis (Kontoauszug genügt)",
-      "none": "Noch ohne Bestätigung"
+      "receipt": "Zuwendungsbestätigung Nr. {{number}}",
+      "proof": "Vereinfachter Nachweis: Bei bis zu 300 € genügen fürs Finanzamt dein Kontoauszug und der Beleg des Vereins.",
+      "none": "Noch ohne Zuwendungsbestätigung"
     },
     "receiptKind": {
       "SINGLE_MONEY": "Einzelbestätigung",
@@ -848,8 +852,8 @@
     },
     "state": {
       "ISSUED": "gültig",
-      "REVOKED": "widerrufen",
-      "REPLACED": "widerrufen, ersetzt durch Nr. {{number}}"
+      "REVOKED": "ungültig (zurückgezogen) – frag bei der Kasse nach",
+      "REPLACED": "ungültig, ersetzt durch Nr. {{number}} – bitte die neue verwenden"
     },
     "number": "Nr. {{number}}",
     "issuedOn": "ausgestellt am {{day}}",

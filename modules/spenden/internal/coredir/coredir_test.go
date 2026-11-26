@@ -133,6 +133,11 @@ func TestDecodeMembers(t *testing.T) {
 	if err != nil || len(subs) != 1 || subs["s"] != "" {
 		t.Fatalf("account of two members: %v %v", subs, err)
 	}
+	// The same member twice is still that member, as across pages.
+	_, subs, _, err = decodeMembers([]byte(`{"members":[{"member":"p","sub":"s"},{"member":"p","sub":"s"}],"next":null}`))
+	if err != nil || subs["s"] != "p" {
+		t.Fatalf("one member twice: %v %v", subs, err)
+	}
 }
 
 // TestMemberOfSub: the member of an account over every page; none for an

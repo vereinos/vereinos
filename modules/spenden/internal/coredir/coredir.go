@@ -419,7 +419,7 @@ func decodeMembers(body []byte) ([]Member, map[string]string, string, error) {
 		if e.Sub == nil || *e.Sub == "" {
 			continue
 		}
-		if _, seen := subs[*e.Sub]; seen {
+		if have, seen := subs[*e.Sub]; seen && have != e.Member.Member {
 			subs[*e.Sub] = ""
 		} else {
 			subs[*e.Sub] = e.Member.Member

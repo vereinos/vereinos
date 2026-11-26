@@ -8,6 +8,8 @@ export interface MyDonation {
   kind: 'MONEY' | 'IN_KIND' | 'WAIVER';
   amount_cents: number;
   earmark: string | null;
+  /** The description of a gift in kind; null for other kinds and while the data key does not open it. */
+  description: string | null;
   covered: null | { kind: 'receipt'; number: string } | { kind: 'proof' };
 }
 

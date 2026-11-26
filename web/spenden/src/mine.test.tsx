@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { act } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import de from './locales/de.json';
 import en from './locales/en.json';
 import type { MyData } from './lib/mine';
@@ -12,11 +13,14 @@ let printing: Printing;
 
 const DATA: MyData = {
   donations: [
-    { id: 'd-3', received_on: '2026-07-01', kind: 'MONEY', amount_cents: 3000, earmark: null, covered: { kind: 'receipt', number: '2026-0003' } },
-    { id: 'd-2', received_on: '2026-05-01', kind: 'MONEY', amount_cents: 2500, earmark: 'Jugendarbeit', covered: null },
-    { id: 'd-1', received_on: '2026-03-01', kind: 'MONEY', amount_cents: 1000, earmark: null, covered: { kind: 'proof' } },
+    { id: 'd-4', received_on: '2026-09-01', kind: 'IN_KIND', amount_cents: 15000, earmark: null, description: 'Rasenmäher', covered: { kind: 'receipt', number: '2026-0004' } },
+    { id: 'd-3', received_on: '2026-07-01', kind: 'MONEY', amount_cents: 3000, earmark: null, description: null, covered: { kind: 'receipt', number: '2026-0003' } },
+    { id: 'd-2', received_on: '2026-05-01', kind: 'MONEY', amount_cents: 2500, earmark: 'Jugendarbeit', description: null, covered: null },
+    { id: 'd-1', received_on: '2026-03-01', kind: 'MONEY', amount_cents: 1000, earmark: null, description: null, covered: { kind: 'proof' } },
   ],
   receipts: [
+    { id: 'r-4', number: '2026-0004', kind: 'SINGLE_IN_KIND', issued_on: '2026-12-11', total_cents: 15000, state: 'ISSUED', replaced_by_number: null },
+    { id: 'r-1', number: '2026-0001', kind: 'SINGLE_MONEY', issued_on: '2026-11-01', total_cents: 500, state: 'REVOKED', replaced_by_number: null },
     { id: 'r-3', number: '2026-0003', kind: 'SINGLE_MONEY', issued_on: '2026-12-10', total_cents: 3000, state: 'ISSUED', replaced_by_number: null },
     { id: 'r-2', number: '2026-0002', kind: 'SINGLE_MONEY', issued_on: '2026-12-01', total_cents: 3000, state: 'REVOKED', replaced_by_number: '2026-0003' },
   ],
@@ -52,14 +56,38 @@ describe('Meine Spenden', () => {
     const app = await renderApp({ path: '/mine' });
     await until(() => app.text().includes('2026-0003'));
     const text = app.text();
-    expect(text).toContain('Die Abschrift ist keine Zuwendungsbestätigung. Das unterschriebene Original bekommst du vom Verein.');
-    expect(text).toContain('widerrufen, ersetzt durch Nr. 2026-0003');
-    expect(text).toContain('Bestätigt mit Nr. 2026-0003');
-    expect(text).toContain('Noch ohne Bestätigung');
-    expect(text).toContain('Vereinfachter Nachweis');
+    expect(text).toContain(de.mine.copyNote);
+    expect(de.mine.copyNote).toContain('Kasse');
+    expect(text).toContain(de.mine.privacy);
+    expect(text).toContain('ungültig, ersetzt durch Nr. 2026-0003 – bitte die neue verwenden');
+    expect(text).toContain('ungültig (zurückgezogen) – frag bei der Kasse nach');
+    expect(text).not.toContain('widerrufen');
+    expect(text).toContain('Zuwendungsbestätigung Nr. 2026-0003');
+    expect(text).toContain('Noch ohne Zuwendungsbestätigung');
+    expect(text).toContain('Vereinfachter Nachweis: Bei bis zu 300 €');
     expect(text).toContain('Zweck: Jugendarbeit');
+    expect(text).toContain('Sache: Rasenmäher');
+    expect(text).toContain('Bestätigung über eine Sachspende');
     expect(text.indexOf('01.07.2026')).toBeLessThan(text.indexOf('01.05.2026'));
-    expect(copyButtons(app.container)).toEqual(['Abschrift ansehen: Nr. 2026-0003']);
+    expect(copyButtons(app.container)).toEqual(['Abschrift ansehen: Nr. 2026-0004', 'Abschrift ansehen: Nr. 2026-0003']);
+  });
+
+  it('opens the copy of a receipt for a gift in kind like one of money', async () => {
+    const app = await renderApp({ path: '/mine' });
+    await click(await eventually(() => app.container.querySelector<HTMLElement>('button[aria-label="Abschrift ansehen: Nr. 2026-0004"]')!));
+    await until(() => printing.blobs.length === 1);
+    expect(await printing.blobs[0]!.text()).toContain('Abschrift 2026-0004');
+    expect(server.calls.filter((c) => c.method !== 'GET').map((c) => c.path)).toEqual(['/api/my/receipts/r-4/copy']);
+  });
+
+  it('shows a gift in kind without description as "Sache" when the key does not open it', async () => {
+    const data = structuredClone(DATA);
+    data.donations[0]!.description = null;
+    setUp([], data);
+    const app = await renderApp({ path: '/mine' });
+    await until(() => app.text().includes('2026-0004'));
+    expect(app.text()).not.toContain('Sache:');
+    expect(app.text()).toContain('Sache');
   });
 
   it('opens the copy in a window and writes nothing else', async () => {
@@ -81,10 +109,26 @@ describe('Meine Spenden', () => {
     expect(app.container.querySelector('[role="alert"]')?.textContent).toContain('Bestätigung nicht gefunden.');
   });
 
+  it('offline says why the copy is off', async () => {
+    const app = await renderApp({ path: '/mine' });
+    await until(() => app.text().includes('2026-0003'));
+    expect(app.text()).not.toContain(de.mine.offline);
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    try {
+      await act(async () => window.dispatchEvent(new Event('offline')));
+      expect(app.text()).toContain(de.mine.offline);
+      const b = app.container.querySelector<HTMLButtonElement>('button[aria-label="Abschrift ansehen: Nr. 2026-0003"]')!;
+      expect(b.disabled).toBe(true);
+    } finally {
+      onLine.mockRestore();
+    }
+  });
+
   it('with nothing recorded says so', async () => {
     setUp([], { donations: [], receipts: [] });
     const app = await renderApp({ path: '/' });
     await until(() => app.text().includes('Für dich sind keine Spenden erfasst.'));
+    expect(app.text()).toContain('Fehlt etwas? Frag bei der Kasse deines Vereins nach.');
     expect(copyButtons(app.container)).toEqual([]);
   });
 

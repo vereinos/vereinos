@@ -43,7 +43,10 @@ export function MinePage() {
     <section className="flex flex-col gap-4">
       <PageHeader title={t('mine.title')} subtitle={t('mine.intro')} help="/hilfe/spenden-bestaetigungen#meine-spenden" />
       <Alert role="note">
-        <AlertDescription>{t('mine.copyNote')}</AlertDescription>
+        <AlertDescription>
+          <p>{t('mine.copyNote')}</p>
+          <p>{t('mine.privacy')}</p>
+        </AlertDescription>
       </Alert>
       <PrintError error={error} context="receipt" />
       {my.isPending ? (
@@ -51,7 +54,7 @@ export function MinePage() {
       ) : my.isError ? (
         <ErrorView error={my.error} retry={() => void my.refetch()} />
       ) : my.data.donations.length === 0 && my.data.receipts.length === 0 ? (
-        <Empty title={t('mine.empty')} />
+        <Empty title={t('mine.empty')} text={t('mine.emptyNext')} />
       ) : (
         <>
           <Receipts receipts={my.data.receipts} busy={busy} onOpen={(id) => void open(id)} />
@@ -73,6 +76,7 @@ function Receipts({ receipts, busy, onOpen }: { receipts: MyReceipt[]; busy: str
       <h2 id="mine-receipts" className="text-title-large">
         {t('mine.receipts')}
       </h2>
+      {!online && receipts.some((r) => r.state === 'ISSUED') && <p className="text-body-medium text-on-surface-variant">{t('mine.offline')}</p>}
       {receipts.length === 0 ? (
         <p className="text-body-medium text-on-surface-variant">{t('mine.noReceipts')}</p>
       ) : (
@@ -81,9 +85,9 @@ function Receipts({ receipts, busy, onOpen }: { receipts: MyReceipt[]; busy: str
             <li key={r.id} className={card}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-title-medium tabular-nums">{t('mine.number', { number: r.number })}</span>
-                <span className="text-title-medium tabular-nums">{formatCents(r.total_cents, lang)}</span>
+                <span className="text-title-medium ms-auto whitespace-nowrap tabular-nums">{formatCents(r.total_cents, lang)}</span>
               </div>
-              <div className="text-body-medium text-on-surface-variant flex flex-wrap gap-x-3">
+              <div className="text-body-medium text-on-surface-variant flex min-w-0 flex-wrap gap-x-3 gap-y-1 break-words">
                 <span>{t(`mine.receiptKind.${r.kind}`)}</span>
                 <span>{t('mine.issuedOn', { day: formatDay(r.issued_on, lang) })}</span>
                 <span>{state(r)}</span>
@@ -113,6 +117,8 @@ function Receipts({ receipts, busy, onOpen }: { receipts: MyReceipt[]; busy: str
 function Donations({ donations }: { donations: MyDonation[] }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
+  const kind = (d: MyDonation) =>
+    d.kind === 'IN_KIND' && d.description ? t('mine.inKind', { description: d.description }) : t(`mine.kind.${d.kind}`);
   const covered = (d: MyDonation) =>
     d.covered === null ? t('mine.covered.none') : d.covered.kind === 'receipt' ? t('mine.covered.receipt', { number: d.covered.number }) : t('mine.covered.proof');
   return (
@@ -128,10 +134,10 @@ function Donations({ donations }: { donations: MyDonation[] }) {
             <li key={d.id} className={card}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-title-medium">{formatDay(d.received_on, lang)}</span>
-                <span className="text-title-medium tabular-nums">{formatCents(d.amount_cents, lang)}</span>
+                <span className="text-title-medium ms-auto whitespace-nowrap tabular-nums">{formatCents(d.amount_cents, lang)}</span>
               </div>
-              <div className="text-body-medium text-on-surface-variant flex flex-wrap gap-x-3">
-                <span>{t(`mine.kind.${d.kind}`)}</span>
+              <div className="text-body-medium text-on-surface-variant flex min-w-0 flex-wrap gap-x-3 gap-y-1 break-words">
+                <span className="min-w-0 break-words">{kind(d)}</span>
                 <span>{covered(d)}</span>
               </div>
               {d.earmark && <div className="text-body-medium break-words">{t('mine.earmark', { earmark: d.earmark })}</div>}

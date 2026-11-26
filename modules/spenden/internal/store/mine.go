@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 )
@@ -15,12 +16,15 @@ type MyCoverage struct {
 }
 
 // MyDonation is a donation as its donor sees it ("Meine Spenden").
+// Description is that of a gift in kind, nil for other kinds and while
+// the data key does not open it.
 type MyDonation struct {
 	ID          string      `json:"id"`
 	ReceivedOn  string      `json:"received_on"`
 	Kind        string      `json:"kind"`
 	AmountCents int64       `json:"amount_cents"`
 	Earmark     *string     `json:"earmark"`
+	Description *string     `json:"description"`
 	Covered     *MyCoverage `json:"covered"`
 }
 
@@ -58,7 +62,8 @@ func (s *Store) HasMemberDonor(ctx context.Context, member string) (bool, error)
 
 // MyDonations returns the donations of the donor of member, newest
 // first, without cancellations and the donations they cancel; none
-// without such a donor.
+// without such a donor. It works without the data key, then without the
+// descriptions of gifts in kind.
 func (s *Store) MyDonations(ctx context.Context, member string) ([]MyDonation, error) {
 	out := []MyDonation{}
 	if !ValidMember(member) {
@@ -67,7 +72,8 @@ func (s *Store) MyDonations(ctx context.Context, member string) ([]MyDonation, e
 	rows, err := s.db.QueryContext(ctx, `SELECT d.id, d.received_on, d.kind, d.amount_cents, d.earmark,
 		(SELECT r.number FROM receipt_items i JOIN receipts r ON r.id = i.receipt_id
 			WHERE i.donation_id = d.id AND i.active = 1 AND r.state = 'ISSUED'),
-		EXISTS (SELECT 1 FROM simple_proofs p WHERE p.donation_id = d.id)
+		EXISTS (SELECT 1 FROM simple_proofs p WHERE p.donation_id = d.id),
+		(SELECT k.details_enc FROM in_kind_details k WHERE k.donation_id = d.id)
 		FROM donations d JOIN donors o ON o.id = d.donor_id
 		WHERE `+ownDonor+` AND d.cancels_id IS NULL AND NOT EXISTS (SELECT 1 FROM donations c WHERE c.cancels_id = d.id)
 		ORDER BY d.received_on DESC, d.created_at DESC, d.id`, member)
@@ -75,12 +81,17 @@ func (s *Store) MyDonations(ctx context.Context, member string) ([]MyDonation, e
 		return nil, fmt.Errorf("store: my donations: %w", err)
 	}
 	defer rows.Close()
+	keyOK := s.CheckKey() == nil
 	for rows.Next() {
 		var d MyDonation
 		var number *string
 		var proven bool
-		if err := rows.Scan(&d.ID, &d.ReceivedOn, &d.Kind, &d.AmountCents, &d.Earmark, &number, &proven); err != nil {
+		var sealed []byte
+		if err := rows.Scan(&d.ID, &d.ReceivedOn, &d.Kind, &d.AmountCents, &d.Earmark, &number, &proven, &sealed); err != nil {
 			return nil, fmt.Errorf("store: my donations: %w", err)
+		}
+		if sealed != nil && keyOK {
+			d.Description = s.inKindDescription(d.ID, sealed)
 		}
 		switch {
 		case number != nil:
@@ -94,6 +105,20 @@ func (s *Store) MyDonations(ctx context.Context, member string) ([]MyDonation, e
 		return nil, fmt.Errorf("store: my donations: %w", err)
 	}
 	return out, nil
+}
+
+// inKindDescription opens the description of the gift in kind id, nil
+// when it does not open.
+func (s *Store) inKindDescription(id string, sealed []byte) *string {
+	plain, err := s.inKindKey.Open(sealed, inKindAD(id))
+	if err != nil {
+		return nil
+	}
+	var t inKindText
+	if json.Unmarshal(plain, &t) != nil {
+		return nil
+	}
+	return &t.Description
 }
 
 // MyReceipts returns the receipts of the donor of member, valid and

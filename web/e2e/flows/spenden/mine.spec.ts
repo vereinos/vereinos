@@ -44,7 +44,7 @@ async function issueFor(page: Page, donor: string, cents: number): Promise<strin
 // "Meine Spenden" (S5-i): the treasurer Anna enters a donation of member
 // 1001 and issues a receipt (through the API, after the numbers of the
 // restore); then Ida, that member, signs in without any right of the
-// module: "/" leads to /mine, no menu, the hint on the copy, her receipt
+// module: "/" leads to /mine, no menu, the hints on the copy and the audit log, her receipt
 // and donation; "Abschrift ansehen" opens the copy in a new window with
 // the footer of a copy, never "Zweitschrift". The four projects share
 // Ida: each looks only for its own number and amount.
@@ -65,6 +65,7 @@ test('Meine Spenden', async ({ page, context, vos }, info) => {
   await expect(page).toHaveURL(/\/mine$/);
   await expect(page.getByRole('navigation', { name: t('app.name') })).toHaveCount(0);
   await expect(page.getByText(t('mine.copyNote'), { exact: true })).toBeVisible();
+  await expect(page.getByText(t('mine.privacy'), { exact: true })).toBeVisible();
   const receipts = page.getByRole('region', { name: t('mine.receipts') });
   await expect(receipts.getByText(t('mine.number', { number }), { exact: true })).toBeVisible();
   const donations = page.getByRole('region', { name: t('mine.donations') });
