@@ -152,22 +152,33 @@ describe('Meine Spenden', () => {
     expect(app.container.querySelector('vos-nav a[aria-current="page"]')?.textContent).toBe('Meine Spenden');
   });
 
-  it('with spenden.lesen without self there is no entry and no page', async () => {
+  it('with spenden.lesen without self /mine shows the empty state, the menu has no entry', async () => {
     setUp([RIGHT_READ], null);
     const app = await renderApp({ path: '/mine' });
-    await until(() => app.text().includes('Seite nicht gefunden') || app.text().includes('nicht gefunden'));
-    expect(navLabels(app.container)).not.toContain('Meine Spenden');
-    expect(server.callsTo('GET', '/api/my')).toEqual([]);
+    await until(() => app.text().includes(de.mine.empty));
+    expect(app.container.querySelector('h1')?.textContent).toBe(de.mine.title);
+    expect(app.text()).toContain(de.mine.emptyNext);
+    expect(app.text()).not.toContain('nicht gefunden');
+    expect(navLabels(app.container)).toEqual(['Zuwendungen', 'Spender', 'Bestätigungen', 'Einstellungen']);
+    expect(app.container.querySelector('vos-nav a[aria-current="page"]')).toBeNull();
   });
 
-  it('without spenden.lesen and without self there is "Kein Zugriff"', async () => {
+  it('without spenden.lesen and without self /mine shows the empty state, "/" stays "Kein Zugriff"', async () => {
     setUp([], null);
-    for (const path of ['/', '/mine']) {
+    const mine = await renderApp({ path: '/mine' });
+    await until(() => mine.text().includes(de.mine.empty));
+    expect(mine.path()).toBe('/mine');
+    expect(mine.container.querySelector('h1')?.textContent).toBe(de.mine.title);
+    expect(mine.text()).toContain(de.mine.emptyNext);
+    expect(mine.text()).not.toContain('Kein Zugriff');
+    expect(mine.container.querySelector('vos-nav')).toBeNull();
+    expect(copyButtons(mine.container)).toEqual([]);
+    for (const path of ['/', '/receipts']) {
       const app = await renderApp({ path });
       await until(() => app.text().includes('Kein Zugriff'));
+      expect(app.path(), path).toBe(path);
       expect(app.container.querySelector('vos-nav')).toBeNull();
     }
-    expect(server.callsTo('GET', '/api/my')).toEqual([]);
   });
 
   it('speaks English from mine.*', async () => {

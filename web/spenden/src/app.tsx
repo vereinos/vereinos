@@ -42,16 +42,18 @@ export function App() {
     // api.ts started the redirect already, unless it would loop.
     body = signIn() === 'blocked' ? <SignInBlocked /> : <ErrorView error={me.error} />;
   } else if (me.isError) body = <ErrorView error={me.error} retry={() => void me.refetch()} />;
-  else if (!permissionsOf(me.data.rights).read && me.data.self) {
-    // A member without a right of the module: only their own donations.
+  else if (!permissionsOf(me.data.rights).read) {
+    // Without a right of the module only /mine, the page "Für mich" links to
+    // for every member (provides.self_service); /api/my shows nobody else's
+    // donations. A donor is led there from everywhere, anyone else sees
+    // "Kein Zugriff" elsewhere.
     body = (
       <Routes>
         <Route path="/mine" element={<MinePage />} />
-        <Route path="*" element={<Navigate to="/mine" replace />} />
+        <Route path="*" element={me.data.self ? <Navigate to="/mine" replace /> : <NoAccessPage />} />
       </Routes>
     );
-  } else if (!permissionsOf(me.data.rights).read) body = <NoAccessPage />;
-  else {
+  } else {
     nav = true;
     body = (
       <Routes>
@@ -64,7 +66,7 @@ export function App() {
         <Route path="/import" element={<ImportPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/setup" element={<SetupPage />} />
-        {me.data.self && <Route path="/mine" element={<MinePage />} />}
+        <Route path="/mine" element={<MinePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     );
