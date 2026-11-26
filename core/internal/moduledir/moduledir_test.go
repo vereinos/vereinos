@@ -132,6 +132,35 @@ func TestAuthorizeParams(t *testing.T) {
 	}
 }
 
+// AuthorizeGet refuses HEAD with Allow: GET and otherwise checks as
+// Authorize does.
+func TestAuthorizeGet(t *testing.T) {
+	granted := fakeClients{perms: []string{manifest.MembersRead}}
+	for _, tc := range []struct {
+		method, target string
+		status         int
+	}{
+		{http.MethodGet, "/dir?cursor=a", 0},
+		{http.MethodHead, "/dir?cursor=a", 405},
+		{http.MethodPost, "/dir", 405},
+		{http.MethodGet, "/dir?since=1", 400},
+	} {
+		t.Run(tc.method+" "+tc.target, func(t *testing.T) {
+			r := httptest.NewRequest(tc.method, tc.target, nil)
+			r = r.WithContext(oidc.WithModule(r.Context(), "imkerei"))
+			r.SetBasicAuth("imkerei", "s3cret")
+			w := httptest.NewRecorder()
+			_, allowed := AuthorizeGet(w, r, granted, slog.New(slog.DiscardHandler), "dir", manifest.MembersRead, "cursor")
+			if allowed != (tc.status == 0) || (tc.status != 0 && w.Code != tc.status) {
+				t.Fatalf("allowed %v, status %d, want %d", allowed, w.Code, tc.status)
+			}
+			if tc.status == 405 && w.Header().Get("Allow") != http.MethodGet {
+				t.Fatalf("Allow %q", w.Header().Get("Allow"))
+			}
+		})
+	}
+}
+
 func TestWriteJSON(t *testing.T) {
 	body := []byte(`{"members":[]}` + "\n")
 	// SHA-256 of body, first 16 bytes, base64url without padding.

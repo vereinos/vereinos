@@ -1,0 +1,11 @@
+{
+  "contract": "vos-ledger-ids.v1",
+  "module": "beitraege",
+  "epoch": "Zq3vX9kLm2Np8RtY",
+  "year": 2026,
+  "ids": [
+    { "seq": 1, "id": "0b6f6c8e-3a52-4c1e-9d0a-5b7e2f1c9a01", "rev": 1 },
+    { "seq": 2, "id": "6d1c2a94-7f3e-4b8a-a2c5-0e9f8d7c6b02", "rev": 1 },
+    { "seq": 3, "id": "6d1c2a94-7f3e-4b8a-a2c5-0e9f8d7c6b02", "rev": 2 }
+  ]
+}

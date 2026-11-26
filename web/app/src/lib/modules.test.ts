@@ -297,6 +297,14 @@ describe('permissionLabelKey', () => {
   });
 });
 
+describe('booking suggestions for modules', () => {
+  it('names the permission to fetch them in de and en', () => {
+    expect(permissionLabelKey('core.ledger.read')).toBe('modules.permissions.core_ledger_read');
+    expect(de.modules.permissions.core_ledger_read).toContain('Prüfprotokoll');
+    expect(en.modules.permissions.core_ledger_read).toContain('audit log');
+  });
+});
+
 describe('postal addresses for modules', () => {
   it('reads address_consented, false from an older core, and refuses another type', () => {
     expect(toCatalog({ modules: [ENTRY] })[0]?.addressConsented).toBe(false);
