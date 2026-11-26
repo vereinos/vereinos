@@ -10,7 +10,7 @@ Das Modul `finanzen` („Vereinskasse“) führt die ordnungsmäßigen Aufzeichn
 
 Die Dokumentation gilt für alle Geschäftsjahre, die im Modul eröffnet sind. Für Jahre, die aus einem anderen Kassenbuch importiert werden (ab F1c), bleibt das alte Kassenbuch die Grundaufzeichnung.
 
-Beschrieben werden: wer bucht (Abschnitt 2), wie gebucht wird (3, 4), wie die Aufzeichnungen gegen Änderung geschützt sind (5), wann zu buchen ist (6), wie lange aufbewahrt wird (7), wo die Belege liegen (8) und wie gesichert wird (9).
+Beschrieben werden: wer bucht (Abschnitt 2), wie gebucht wird (3, 4), wie die Aufzeichnungen gegen Änderung geschützt sind (5), wann zu buchen ist (6), wie lange aufbewahrt wird (7), wo die Belege liegen (8), wie gesichert wird (9) und wie Jahresübersicht und Kassenbericht rechnen (10).
 
 ## 2. System und Rollen
 
@@ -20,7 +20,7 @@ Beschrieben werden: wer bucht (Abschnitt 2), wie gebucht wird (3, 4), wie die Au
 
 | Recht | Darf | Typische Rolle |
 | --- | --- | --- |
-| `finanzen.lesen` | Kassenbuch, Konten, Hash-Kette ansehen | Vorstand, Kassenprüfung |
+| `finanzen.lesen` | Kassenbuch, Konten, Hash-Kette, Jahresübersicht und Kassenbericht ansehen | Vorstand, Kassenprüfung |
 | `finanzen.buchen` | buchen und stornieren | Kassenwart |
 | `finanzen.einrichten` | Geschäftsjahre, Konten, Kategorien, Kostenstellen einrichten | Kassenwart |
 | `finanzen.abschliessen` | ab F4a: Jahr abschließen | Kassenwart |
@@ -86,9 +86,41 @@ Die Datenbank des Moduls liegt im Volume des Moduls und wird mit der Datensicher
 
 Wird ein Backup zurückgespielt, können Buchungen seit der Sicherung fehlen, deren Belegnummern schon auf Papier stehen. Das Modul sperrt dann Buchen, Storno und Buchen aus Entwürfen (**Restore-Sperre**, auch wenn die Markierung des Supervisors unlesbar ist), bis jemand mit `finanzen.abschliessen` die Buchungen seit der Sicherung mit Kontoauszügen und Papierbelegen abgeglichen und für jedes Konto und jedes Jahr seit der Sicherung die nächste Belegnummer bestätigt hat (höchste Nummer auf Papier + 1). Das Modul speichert diese **Untergrenzen** (`number_floors`, mit Zeitpunkt und bestätigendem Konto) und vergibt danach ab ihnen. Die übersprungenen Nummern erscheinen in der Kettenprüfung als **Lücke nach Wiederherstellung** (`after_restore`) und machen die Kette nicht ungültig. **[Verein]** Die fehlenden Buchungen werden danach mit neuen Nummern nachgebucht; der Papierbeleg bekommt die neue Nummer zusätzlich.
 
+## 10. Jahresübersicht und Kassenbericht
+
+Seit F1d rechnet das Modul die Zahlen des Jahres selbst; Excel braucht es dafür nicht mehr. Alles kommt aus den gespeicherten Buchungen, Anfangsbeständen, Kategorien und Kostenstellen; es entsteht kein neuer Datenbestand. Lesen dürfen alle mit `finanzen.lesen`.
+
+- **Zuflussprinzip:** Eine Buchung zählt im Jahr ihres Buchungstags (`booked_on`), nicht im Jahr der Rechnung oder Leistung. **[Annahme]** Anschaffungen zählen voll im Jahr der Zahlung; Abschreibungen, Forderungen und Verbindlichkeiten kennt das Modul nicht (Prüfpunkt R12).
+- **Einnahmen-Überschuss-Rechnung:** Es zählen nur Positionen von Einnahmen (`IN`), Tageslosungen (`TAKINGS`, ab F3a) und Ausgaben (`OUT`), je Bereich (immer alle vier), je Bereich und Kategorie und je Kostenstelle (Positionen ohne Kostenstelle gesammelt), dazu Summe und Überschuss.
+- **Stornos** mindern die Seite des Originals: Das Storno einer Einnahme mindert die Einnahmen (statt die Ausgaben zu erhöhen), das Storno einer Ausgabe die Ausgaben. Es zählt im Jahr seines eigenen Buchungstags, auch wenn das Original in einem anderen Jahr liegt (heute liegt ein Storno immer im Jahr des Originals; die Regel gilt auch für spätere Wege wie den Import). Eine Summe kann dann negativ werden.
+- **Umbuchungen** zwischen eigenen Konten zählen nicht in der Überschussrechnung; die Übersicht zeigt nur ihre Summe (ohne die stornierten).
+- **Bestände je Konto:** Anfangsbestand zum 1.1. (fehlt er, gilt 0 und die Übersicht sagt, dass er fehlt), plus Einnahmen, Tageslosungen und Umbuchungen hinein, minus Ausgaben und Umbuchungen hinaus, ergibt den Endbestand.
+- **Kettenkopf:** Die Übersicht zeigt Kopf und Anzahl der Hash-Kette des Jahres und, falls sie unterbrochen ist, die Stelle („Kette unterbrochen“).
+- **Rechnen:** Alle Summen in Cent als ganze Zahlen; passt eine Summe nicht mehr hinein, bricht das Modul mit einem Fehler ab, statt ein falsches Ergebnis zu zeigen.
+
+**Ampeln.** Die Übersicht warnt vor steuerlichen Grenzen. Grün heißt unter 80 % der Grenze, Gelb ab 80 % bis einschließlich der Grenze, Rot darüber. **[Annahme]** Die 80 % sind eine Wahl des Moduls, keine Rechtsvorschrift. Die Grenzen stehen je Jahr als Konstanten an einer Stelle im Code (`modules/finanzen/internal/limits`) mit ihrer Rechtsgrundlage; Grundlage ist das Steueränderungsgesetz 2025 (BGBl. I 2025 Nr. 363). Für ein Jahr ohne hinterlegte Grenzen ist jede Ampel grau („keine Grenzen hinterlegt“); neue Jahre kommen vor dem 1.1. per Folgekorrektur.
+
+| Ampel | Grundlage | Grenze 2025 / 2026 / 2027 | Rechtsgrundlage | Prüfpunkt |
+| --- | --- | --- | --- | --- |
+| `wgb` | Einnahmen einschließlich USt im Bereich WGB | 45.000 / 50.000 / 50.000 € | § 64 Abs. 3 AO | R6 |
+| `sport_events` | Einnahmen der Kategorien „sportliche Veranstaltung“ in allen Bereichen; aus, wenn die Vorlage nicht `SPORT` ist und das Jahr keine solche Position hat | 45.000 / 50.000 / 50.000 € | § 67a Abs. 1 S. 1 AO | R15 |
+| `small_business_prior` | Einnahmen der Kategorien „steuerbarer Umsatz“ im Vorjahr; grau, wenn das Vorjahr nicht im Modul ist | 25.000 € | § 19 Abs. 1 UStG | R10 |
+| `small_business_current` | dieselben Einnahmen im laufenden Jahr: Gelb schon über 25.000 € („ab Folgejahr kein Kleinunternehmer“), Rot über 100.000 € | 25.000 / 100.000 € | § 19 Abs. 1 UStG | R10 |
+| `timely_use` | alle Einnahmen der Überschussrechnung | 45.000 / 100.000 / 100.000 € | § 55 Abs. 1 Nr. 5 S. 4 AO | R7 |
+
+Die beiden Kleinunternehmer-Ampeln sind aus, wenn in den Einstellungen `small_business` nein ist. Eine Ampel, die nicht greift, ist aus, bevor sie mangels Grenzen grau wird. **[Annahme]** Die Werte für 2027 gelten als unverändert, der Einnahmenbegriff von `timely_use` als alle Einnahmen brutto, und die Vorlagen markieren steuerbaren Umsatz und sportliche Veranstaltungen richtig (Speisen, Getränke und Werbung sind keine sportliche Veranstaltung).
+
+**Kassenbericht.** Für die Mitgliederversammlung erzeugt das Modul eine Seite zum Drucken (`GET /api/years/{year}/report`, Deutsch): Bestände je Konto, Einnahmen und Ausgaben je Bereich und Kategorie, Überschuss, eine Spalte des Vorjahres, wenn es im Modul ist, und den Kettenkopf. Sie trägt immer sichtbar **„Entwurf“**, auch für ein abgeschlossenes Jahr, weil es den Prüfvermerk der Kassenprüfung erst mit F4b gibt. Sie enthält keine Einzelbuchungen, Buchungstexte, Belegnummern oder Personen, und immer die Sätze „Diese Übersicht ersetzt keine Steuererklärung und keine Steuerberatung.“, den Hinweis zur Umsatzsteuer (das Modul rechnet keine; Durchschnittssatz nach § 23a UStG bis zur Grenze des Jahres, Prüfpunkt R11) und den Hinweis zu Anschaffungen (R12). **[Verein]** Der Kassenwart legt den Bericht erst nach der Kassenprüfung der Mitgliederversammlung vor.
+
+**Jahresübersicht zum Drucken.** Für die Vorstandssitzung gibt es die Übersicht auch als Seite zum Drucken (`GET /api/years/{year}/overview.html`, Deutsch): Einnahmen, Ausgaben und Überschuss je Bereich und je Kostenstelle, Umbuchungen, die Ampeln mit ihrem Zustand als Wort (lesbar auch schwarz-weiß), Grundlage, Grenze, Anteil, Rechtsgrundlage und Hinweis, dazu Kettenkopf und dieselben festen Hinweise wie im Kassenbericht. Sie heißt **„Arbeitsstand“**, ist kein Kassenbericht und hat keinen Prüfvermerk; Kategorien, Vorjahr und Einzelbuchungen stehen nicht darauf.
+
+**CSV.** `GET /api/years/{year}/overview.csv` liefert dieselben Summen für eine Tabellenkalkulation (UTF-8 mit BOM, Semikolon, Dezimalkomma), je Konto zusätzlich Anfangs- und Endbestand (fehlt der Anfangsbestand, steht dort 0,00). Zellen, die wie eine Formel beginnen, bekommen ein vorangestelltes `'`.
+
 ## Änderungsverzeichnis
 
 | Datum | Version | Job | Änderung |
 | --- | --- | --- | --- |
 | 2026-11-25 | 2026.11.3 | F1b-i | Grundfassung: Buchen mit Belegnummer, Storno, Hash-Kette, Aufbewahrung, Belege |
 | 2026-11-25 | 2026.11.4 | F1b-ii | Zeitgerechtigkeit durchgesetzt (Entwürfe mit Frist, Nachbuchung, Barkasse nie negativ, Sperre des Anfangsbestands); Positionen nur mit der Buchung; Monatsanker; Restore-Sperre mit Nummern-Untergrenzen und Lücke nach Wiederherstellung; täglicher Fristlauf |
+| 2026-11-26 | 2026.11.5 | F1d | Jahresübersicht mit Einnahmen-Überschuss-Rechnung je Bereich, Kategorie und Kostenstelle, Bestände je Konto, Ampeln zu steuerlichen Grenzen, Kassenbericht als Entwurf und CSV (Abschnitt 10) |
+| 2026-11-26 | 2026.11.7 | F1d-ii | Jahresübersicht zum Drucken mit Kostenstellen und Ampeln; CSV mit Anfangs- und Endbestand je Konto (Abschnitt 10) |
