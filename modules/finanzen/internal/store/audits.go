@@ -133,8 +133,9 @@ type AuditReversal struct {
 }
 
 // AuditDifference is a count of a ledger cash box with a difference.
-// Witness: the count names a witness; the module records none yet, so it
-// is always false (concept: witness_sub).
+// Witness: the count names a witness; the module records none until
+// F3a-ii, so it is always false until then and F4c does not show it
+// (concept: witness_sub).
 type AuditDifference struct {
 	CountID    string  `json:"count_id"`
 	AccountID  string  `json:"account_id"`
@@ -517,7 +518,11 @@ func anys(ss []string) []any {
 // imports too), counted a cash box in it, closed it, or wrote a row of
 // ENTRY_*, COUNT_SAVED, ACCOUNT_CHANGED, OPENING_SET, SCOPE_CHANGED,
 // RESTORE_ACK or YEAR_CLOSED to audit_log from January 1st to before
-// the last closing. A witness of a count is no bookkeeper.
+// the last closing. Setting an opening balance of the year by hand bars
+// at any time, before January 1st too (OpenYear allows the next year):
+// opening_balances while set_by_sub is kept, audit_log after /vos/erase
+// cleared it. A carried balance is the closing of the year before and
+// bars no one. A witness of a count is no bookkeeper.
 func (s *Store) AuditorConflict(ctx context.Context, year int, sub string) (bool, error) {
 	var out bool
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
@@ -537,13 +542,15 @@ func auditorConflict(ctx context.Context, q querier, year int, sub string) (bool
 		return false, err
 	}
 	start, end := auditWindow(year, last)
-	args := append([]any{year, sub, start, end, end}, anys(bookkeeperActions)...)
+	args := append([]any{year, sub, start, end, end, OpeningManual, AuditOpeningSet, DetailCarried}, anys(bookkeeperActions)...)
 	var conflict bool
 	err = q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM entries WHERE year = ?1 AND created_by_sub = ?2)
 		OR EXISTS (SELECT 1 FROM cash_counts WHERE year = ?1 AND counted_by_sub = ?2)
 		OR EXISTS (SELECT 1 FROM year_closings WHERE year = ?1 AND closed_by_sub = ?2)
+		OR EXISTS (SELECT 1 FROM opening_balances WHERE year = ?1 AND set_by_sub = ?2 AND source = ?6)
+		OR EXISTS (SELECT 1 FROM audit_log WHERE sub = ?2 AND action = ?7 AND detail <> ?8 AND object_id LIKE '%:' || ?1)
 		OR EXISTS (SELECT 1 FROM audit_log WHERE sub = ?2 AND at >= ?3 AND (?4 = '' OR at < ?5)
-			AND (action GLOB 'ENTRY_*' OR action IN (`+numbered(6, len(bookkeeperActions))+`)))`, args...).Scan(&conflict)
+			AND (action GLOB 'ENTRY_*' OR action IN (`+numbered(9, len(bookkeeperActions))+`)))`, args...).Scan(&conflict)
 	if err != nil {
 		return false, fmt.Errorf("store: auditor conflict: %w", err)
 	}
@@ -905,7 +912,8 @@ func (s *Store) completeAudit(ctx context.Context, tx *sql.Tx, d *AuditDraft, fa
 
 // DiscardAuditDraft discards the open draft id as sub and writes
 // AUDIT_DRAFT/DISCARDED; its signatures stay. Errors: ErrNotFound,
-// ErrAudited (the year has its note), ErrDraftClosed.
+// ErrAudited (the year has its note), ErrDraftClosed,
+// ErrAuditorIsBookkeeper (the audited may not stop the audit, R13-c).
 func (s *Store) DiscardAuditDraft(ctx context.Context, id, sub string) (AuditDraft, error) {
 	var out AuditDraft
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
@@ -923,6 +931,11 @@ func (s *Store) DiscardAuditDraft(ctx context.Context, id, sub string) (AuditDra
 		}
 		if d.State != AuditDraftOpen {
 			return ErrDraftClosed
+		}
+		if conflict, err := auditorConflict(ctx, tx, d.Year, sub); err != nil {
+			return err
+		} else if conflict {
+			return ErrAuditorIsBookkeeper
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE audit_drafts SET state = ? WHERE id = ?`, AuditDraftDiscarded, d.ID); err != nil {
 			return fmt.Errorf("store: discard audit draft: %w", err)

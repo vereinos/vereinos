@@ -53,7 +53,9 @@ func TestAudit(t *testing.T) {
 			"<title>Bericht der Kassenprüfung für das Geschäftsjahr 2025</title>",
 			"Die Unterzeichnenden haben am 14.02.2026 das Kassenbuch des Geschäftsjahres 2025 in VereinOS (Abschluss vom 02.01.2026, Kettenkopf " +
 				strings.Repeat("ab", 32) + ", 412 Buchungen, 31 Zählungen) und die zugehörigen Belege geprüft.",
-			AuditFindings, "<p>Beleg B1-2025-0017 fehlt.</p>", "<p>Sonst &lt;in Ordnung&gt;.</p>", AuditDischargeY, AuditFooter,
+			"Die Prüfung hat folgende Feststellungen ergeben:", "<p>Beleg B1-2025-0017 fehlt.</p>", "<p>Sonst &lt;in Ordnung&gt;.</p>",
+			"Die Kassenprüfung empfiehlt der Mitgliederversammlung die Entlastung des Vorstands.",
+			"Umfang, Durchführung und Bericht der Kassenprüfung richten sich nach der Satzung des Vereins. Dieser Ausdruck ersetzt keine Steuer- oder Rechtsberatung.",
 			"Erika &lt;Muster&gt;, bestätigt im eigenen Konto am 14.02.2026, 18:05 Uhr. Weitere Rechte im Modul beim Unterschreiben: keine.",
 			"Max Beispiel, bestätigt im eigenen Konto am 15.02.2026, 10:30 Uhr. Weitere Rechte im Modul beim Unterschreiben: buchen, bestaetigen.",
 			"Lücken in den Belegnummern</th><td class=\"num\">1 (davon nach Wiederherstellung: 1)", "Stornos</th><td class=\"num\">3",
@@ -85,7 +87,9 @@ func TestAudit(t *testing.T) {
 	r := auditReport(false)
 	r.Result, r.Findings, r.Discharge = store.AuditClean, nil, store.DischargeNo
 	page, err := Audit(r)
-	if err != nil || !strings.Contains(string(page), AuditClean) || !strings.Contains(string(page), AuditDischargeN) || strings.Contains(string(page), AuditFindings) {
+	if err != nil || !strings.Contains(string(page), "Die Prüfung hat keine Beanstandungen ergeben.") ||
+		!strings.Contains(string(page), "Die Kassenprüfung empfiehlt der Mitgliederversammlung die Entlastung des Vorstands nicht.") ||
+		strings.Contains(string(page), "Feststellungen") {
 		t.Fatalf("%v", err)
 	}
 	r.Discharge = store.DischargeNone
@@ -103,6 +107,7 @@ func TestReportAudited(t *testing.T) {
 	if err != nil || !strings.Contains(string(page), `<p class="draft">Entwurf</p>`) || !strings.Contains(string(page), "ohne Prüfvermerk") {
 		t.Fatalf("%v", err)
 	}
+	golden(t, "report_draft.html", string(page))
 	for result, want := range map[string]string{
 		store.AuditClean:    "Geprüft von der Kassenprüfung am 14.02.2026; Ergebnis: ohne Beanstandungen.",
 		store.AuditFindings: "Geprüft von der Kassenprüfung am 14.02.2026; Ergebnis: mit Feststellungen (siehe Prüfbericht).",

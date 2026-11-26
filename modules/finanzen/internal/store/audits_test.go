@@ -349,6 +349,56 @@ func TestAuditorConflict(t *testing.T) {
 	}
 }
 
+// TestAuditorConflictOpening: whoever set an opening balance of the year
+// by hand may not audit it, even before January 1st and after
+// /vos/erase; a carried balance and another year bar no one (R13-c).
+func TestAuditorConflictOpening(t *testing.T) {
+	f, _ := clockFixture(t, noon("2025-12-20"), Options{})
+	ctx := context.Background()
+	if _, err := f.s.OpenYear(ctx, 2026, "sub-open"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.SetOpening(ctx, f.bank, 2026, 10_000, "sub-early"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.SetOpening(ctx, f.cash, 2026, 5_000, "sub-erased"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.s.EraseAccount(ctx, "sub-erased"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.SetOpening(ctx, f.bank, 2025, 1_000, "sub-2025"); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`INSERT INTO audit_log (id, at, sub, action, object_id, detail) VALUES ('` + NewUUID() + `', '2025-12-30T10:00:00Z', 'sub-carry', 'OPENING_SET', 'x:2026', 'CARRIED')`,
+	} {
+		if _, err := f.s.db.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := f.count(t, `SELECT count(*) FROM opening_balances WHERE set_by_sub = 'sub-erased'`); n != 0 {
+		t.Fatalf("erase kept %d", n)
+	}
+	for _, tc := range []struct {
+		sub  string
+		year int
+		want bool
+	}{
+		{"sub-early", 2026, true},
+		{"sub-erased", 2026, true},
+		{"sub-carry", 2026, false},
+		{"sub-open", 2026, false},
+		{"sub-2025", 2026, false},
+		{"sub-2025", 2025, true},
+	} {
+		got, err := f.s.AuditorConflict(ctx, tc.year, tc.sub)
+		if err != nil || got != tc.want {
+			t.Errorf("%s %d: %v %v, want %v", tc.sub, tc.year, got, err, tc.want)
+		}
+	}
+}
+
 // TestCreateAuditDraft: a draft on the closed year has its snapshot and
 // sample; the refusals change nothing (AK 3, 4).
 func TestCreateAuditDraft(t *testing.T) {
@@ -527,6 +577,12 @@ func TestDiscardAudit(t *testing.T) {
 	d := f.draft(t)
 	if _, _, err := f.s.SignAuditDraft(ctx, d.ID, "Erika Muster", nil, "sub-pruefer"); err != nil {
 		t.Fatal(err)
+	}
+	// The audited may not stop the audit (R13-c).
+	for _, sub := range []string{"sub-kasse", "sub-close", "sub-setup"} {
+		if _, err := f.s.DiscardAuditDraft(ctx, d.ID, sub); !errors.Is(err, ErrAuditorIsBookkeeper) {
+			t.Fatalf("%s: %v", sub, err)
+		}
 	}
 	got, err := f.s.DiscardAuditDraft(ctx, d.ID, "sub-pruefer-2")
 	if err != nil || got.State != AuditDraftDiscarded || len(got.Signatures) != 1 {

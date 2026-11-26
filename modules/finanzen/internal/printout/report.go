@@ -242,8 +242,7 @@ var reportTemplate = template.Must(template.New("report").Parse(`<!doctype html>
 {{end}}<h1>Kassenbericht {{.Year}}</h1>
 <p>Stand: {{.AsOf}} · Einnahmen-Überschuss-Rechnung nach dem Zuflussprinzip{{if not .Audited}}, ohne Prüfvermerk{{end}}</p>
 {{if .Audited}}<p>{{.Audited}}</p>
-{{end}}
-</header>
+{{end}}</header>
 <main>
 <section>
 <h2>Bestände der Konten</h2>

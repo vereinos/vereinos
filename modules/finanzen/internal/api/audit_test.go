@@ -155,8 +155,8 @@ func TestAuditFlow(t *testing.T) {
 	}
 }
 
-// TestAuditDiscard: discarding needs confirm, keeps the signature and
-// makes room for a new draft (AK 6).
+// TestAuditDiscard: discarding needs confirm and no bookkeeper (AK 4),
+// keeps the signature and makes room for a new draft (AK 6).
 func TestAuditDiscard(t *testing.T) {
 	b := newAuditBooks(t)
 	pruefer := b.signIn("sub-pruefer", RightRead, RightAudit)
@@ -166,6 +166,7 @@ func TestAuditDiscard(t *testing.T) {
 	mustStatus(t, b.do(pruefer, "POST", "/api/audit-drafts/"+draft.ID+"/sign", map[string]any{"confirm": true, "display_name": "Erika Muster"}), http.StatusOK)
 	discard := "/api/audit-drafts/" + draft.ID + "/discard"
 	wantError(t, b.do(pruefer, "POST", discard, map[string]any{}), http.StatusBadRequest, "unconfirmed")
+	wantError(t, b.do(b.kasse, "POST", discard, map[string]any{"confirm": true}), http.StatusConflict, "auditor_is_bookkeeper")
 	w = b.do(pruefer, "POST", discard, map[string]any{"confirm": true})
 	mustStatus(t, w, http.StatusOK)
 	if d := decodeBody[store.AuditDraft](t, w); d.State != "DISCARDED" || len(d.Signatures) != 1 {
