@@ -72,7 +72,7 @@ func TestAudit(t *testing.T) {
 		{"draft", "audit_draft.html", true, []string{"<title>Bericht der Kassenprüfung für das Geschäftsjahr 2025 – Entwurf</title>",
 			`<p class="draft">Entwurf</p>`, "Erika &lt;Muster&gt;", `Kettenkopf <span class="head">`, `<td class="val">`}, []string{"Max Beispiel"}},
 	} {
-		page, err := Audit(auditReport(tc.draft))
+		page, err := Audit(auditReport(tc.draft), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -94,14 +94,14 @@ func TestAudit(t *testing.T) {
 	}
 	r := auditReport(false)
 	r.Result, r.Findings, r.Discharge = store.AuditClean, nil, store.DischargeNo
-	page, err := Audit(r)
+	page, err := Audit(r, "")
 	if err != nil || !strings.Contains(string(page), "Die Prüfung hat keine Beanstandungen ergeben.") ||
 		!strings.Contains(string(page), "Die Kassenprüfung empfiehlt der Mitgliederversammlung die Entlastung des Vorstands nicht.") ||
 		strings.Contains(string(page), "Feststellungen") {
 		t.Fatalf("%v", err)
 	}
 	r.Discharge = store.DischargeNone
-	page, _ = Audit(r)
+	page, _ = Audit(r, "")
 	if strings.Contains(string(page), "Entlastung") {
 		t.Fatal("discharge NONE has a sentence")
 	}
@@ -111,7 +111,7 @@ func TestAudit(t *testing.T) {
 // of "Entwurf"; without one it stays a draft, also when closed (AK 8).
 func TestReportAudited(t *testing.T) {
 	o := overview(false)
-	page, err := Report(o)
+	page, err := Report(o, "")
 	if err != nil || !strings.Contains(string(page), `<p class="draft">Entwurf</p>`) || !strings.Contains(string(page), "ohne Prüfvermerk") {
 		t.Fatalf("%v", err)
 	}
@@ -121,7 +121,7 @@ func TestReportAudited(t *testing.T) {
 		store.AuditFindings: "Geprüft von der Kassenprüfung am 14.02.2026; Ergebnis: mit Feststellungen (siehe Prüfbericht).",
 	} {
 		o.Audit = &store.OverviewAudit{AuditedOn: "2026-02-14", Result: result}
-		page, err := Report(o)
+		page, err := Report(o, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -198,7 +198,7 @@ func TestAuditRightsSentence(t *testing.T) {
 	} {
 		r := auditReport(false)
 		r.Auditors[1].HeldRights = tc.held
-		page, err := Audit(r)
+		page, err := Audit(r, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -223,7 +223,7 @@ func TestAuditPlural(t *testing.T) {
 		for _, draft := range []bool{false, true} {
 			r := auditReport(draft)
 			r.EntryCount, r.CountCount = tc.entries, tc.counts
-			page, err := Audit(r)
+			page, err := Audit(r, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -238,7 +238,7 @@ func TestAuditPlural(t *testing.T) {
 	}{{1, "<p>1 Buchung · Kette vollständig</p>"}, {0, "<p>0 Buchungen · "}, {2, "<p>2 Buchungen · "}} {
 		o := overview(false)
 		o.Chain.Count = tc.count
-		for name, render := range map[string]func(store.Overview) ([]byte, error){"report": Report, "overview": func(o store.Overview) ([]byte, error) { return OverviewPage(o, nil) }} {
+		for name, render := range map[string]func(store.Overview) ([]byte, error){"report": func(o store.Overview) ([]byte, error) { return Report(o, "") }, "overview": func(o store.Overview) ([]byte, error) { return OverviewPage(o, nil, "") }} {
 			page, err := render(o)
 			if err != nil {
 				t.Fatal(err)
@@ -267,7 +267,7 @@ func TestAuditNarrow(t *testing.T) {
 		}
 	}
 	for _, draft := range []bool{false, true} {
-		page, err := Audit(auditReport(draft))
+		page, err := Audit(auditReport(draft), "")
 		if err != nil {
 			t.Fatal(err)
 		}

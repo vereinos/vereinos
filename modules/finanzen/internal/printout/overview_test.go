@@ -32,7 +32,7 @@ func inOrder(t *testing.T, s string, parts ...string) {
 func TestOverviewPage(t *testing.T) {
 	o := overview(true)
 	o.CostCenters[0].Name = ptr("<script>x</script>")
-	page, err := OverviewPage(o, limits.Lights(o.Year, o.Basis, o.Settings, nil))
+	page, err := OverviewPage(o, limits.Lights(o.Year, o.Basis, o.Settings, nil), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,19 +70,19 @@ func TestOverviewPage(t *testing.T) {
 	o = overview(false)
 	o.State, o.CostCenters = store.YearOpen, nil
 	o.Chain.BrokenAt = ptr(17)
-	page, err = OverviewPage(o, nil)
+	page, err = OverviewPage(o, nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	inOrder(t, string(page), "Jahr offen", "<h2>Kostenstellen</h2>", "Keine Buchungen.", "Kette unterbrochen bei Nr. 17")
 
 	o.Totals = store.Totals{InCents: math.MaxInt64, OutCents: -1}
-	if _, err := OverviewPage(o, nil); err == nil {
+	if _, err := OverviewPage(o, nil, ""); err == nil {
 		t.Fatal("overflow")
 	}
 	o = overview(false)
 	o.AsOf = "26.11.2026"
-	if _, err := OverviewPage(o, nil); err == nil {
+	if _, err := OverviewPage(o, nil, ""); err == nil {
 		t.Fatal("as of")
 	}
 }
@@ -144,7 +144,7 @@ func TestOverviewLights(t *testing.T) {
 	page, err := OverviewPage(o, []limits.Light{
 		{Key: limits.TimelyUse, State: limits.Red, BasisCents: 10_000_001, LimitCents: ptr(int64(10_000_000)), Law: limits.LawTimelyUse, LimitsYear: ptr(2026)},
 		{Key: limits.SportEvents, State: limits.Off, Law: limits.LawSportEvents},
-	})
+	}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

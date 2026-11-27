@@ -114,6 +114,7 @@ export class FakeServer {
   rights: string[] = [RIGHT_READ, RIGHT_BOOK, RIGHT_CLOSE];
   coreUrl = 'https://verein.example';
   today = '2026-11-25';
+  clubName = 'TSV Musterstadt e. V.';
   settings: Settings = {
     notify_role: 'vorstand',
     small_business: true,
@@ -812,7 +813,7 @@ export class FakeServer {
     }
 
     if (route === 'GET /api/me') {
-      const me: Record<string, unknown> = { rights: this.rights, coreUrl: this.coreUrl, today: this.today };
+      const me: Record<string, unknown> = { rights: this.rights, coreUrl: this.coreUrl, today: this.today, clubName: this.clubName };
       if (this.rights.includes(RIGHT_SUB_CASH) && this.subCash !== null) me.sub_cash = { account_ids: [...this.subCash] };
       return ok(me);
     }

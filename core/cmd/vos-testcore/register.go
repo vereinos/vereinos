@@ -140,6 +140,16 @@ func departmentsAnswer() any {
 	}{departments, feeTypes}
 }
 
+// ClubName is the name of the club the test core gives modules
+// (vos-club.v1), so the browser check sees it on the printouts.
+const ClubName = "Musterverein Testhausen e. V."
+
+func clubAnswer() any {
+	return struct {
+		Name string `json:"name"`
+	}{ClubName}
+}
+
 func registerAnswer() any {
 	members, _ := register()
 	return struct {

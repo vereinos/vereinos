@@ -117,13 +117,25 @@ type Store interface {
 }
 
 // Directory checks role and department IDs against the core, lists the
-// departments and roles and tells the roles of a subject (*coredir.Client).
+// departments and roles, tells the roles of a subject and the name of the
+// club (*coredir.Client).
 type Directory interface {
 	RoleKnown(ctx context.Context, id string) (bool, error)
 	RolesOf(ctx context.Context, sub string) (map[string]bool, error)
 	DepartmentIDs(ctx context.Context) ([]string, error)
 	Departments(ctx context.Context) ([]coredir.Department, error)
 	Roles(ctx context.Context) ([]coredir.Role, error)
+	// ClubName is "" when the core has no name or does not answer.
+	ClubName(ctx context.Context) string
+}
+
+// clubName is the name of the club for a printout or GET /api/me; ""
+// without a directory.
+func (s *server) clubName(ctx context.Context) string {
+	if s.Directory == nil {
+		return ""
+	}
+	return s.Directory.ClubName(ctx)
 }
 
 // Config wires the handler.

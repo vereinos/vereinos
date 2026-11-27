@@ -164,7 +164,7 @@ func (s *server) getAuditDraftReport(w http.ResponseWriter, r *http.Request, _ *
 		s.fail(w, r, err)
 		return
 	}
-	page, err := printout.Audit(rep)
+	page, err := printout.Audit(rep, s.clubName(r.Context()))
 	s.writePage(w, r, page, err)
 }
 
@@ -181,6 +181,6 @@ func (s *server) getAuditReport(w http.ResponseWriter, r *http.Request, _ *sessi
 		s.fail(w, r, err)
 		return
 	}
-	page, err := printout.Audit(rep)
+	page, err := printout.Audit(rep, s.clubName(r.Context()))
 	s.writePage(w, r, page, err)
 }

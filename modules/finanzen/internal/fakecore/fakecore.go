@@ -1,8 +1,8 @@
 // Package fakecore is a stand-in for the VereinOS core in tests of the
 // module Finanzen: an httptest server with its own ES256 keys
 // (sdk/vosauth/vosauthtest) that serves the JWKS, the token endpoint, the
-// role directory, the departments and the notification endpoint, and
-// signs ID and call tokens like the core does. Only tests import it;
+// role directory, the departments, the name of the club and the
+// notification endpoint, and signs ID and call tokens like the core does. Only tests import it;
 // sdk/vosauth/vosauthtest/guard_test.go keeps it out of every program.
 package fakecore
 
@@ -57,6 +57,117 @@ type Core struct {
 	notifyStatus  int
 	roleStatus    map[string]int
 	notifications []Notification
+	// clubName is the name of the club (vos-club.v1); clubOff answers 404
+	// like a core older than the route, clubStatus, if set, the status,
+	// clubBody, if set, the body.
+	clubName   string
+	clubOff    bool
+	clubStatus int
+	clubBody   string
+	clubCalls  int
+	// clubNotModified counts the answers 304 of the club route.
+	clubNotModified int
+	// clubHold, if set, makes the club route hang until it is closed.
+	clubHold chan struct{}
+}
+
+// ClubName is the name of the club the fake core gives by default.
+const ClubName = "Kassenverein Musterstadt e. V."
+
+// SetClubName sets the name of the club.
+func (c *Core) SetClubName(name string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.clubName = name
+}
+
+// SetClubRoute switches GET /api/v1/module/club off (404, an older core)
+// or on.
+func (c *Core) SetClubRoute(on bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.clubOff = !on
+}
+
+// SetClubAnswer makes the club route answer status (0 is 200) and, when
+// body is not "", body instead of the name.
+func (c *Core) SetClubAnswer(status int, body string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.clubStatus, c.clubBody = status, body
+}
+
+// ClubCalls is the number of requests to the club route so far and how
+// many of them were answered 304.
+func (c *Core) ClubCalls() (calls, notModified int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.clubCalls, c.clubNotModified
+}
+
+// HoldClub makes the club route hang like a core that takes the request
+// but does not answer, until release or the end of the request. The
+// request is counted at once.
+func (c *Core) HoldClub() (release func()) {
+	hold := make(chan struct{})
+	c.mu.Lock()
+	c.clubHold = hold
+	c.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			c.mu.Lock()
+			c.clubHold = nil
+			c.mu.Unlock()
+			close(hold)
+		})
+	}
+}
+
+func (c *Core) clubHandler(w http.ResponseWriter, r *http.Request) {
+	c.mu.Lock()
+	c.clubCalls++
+	hold := c.clubHold
+	c.mu.Unlock()
+	if hold != nil {
+		select {
+		case <-hold:
+		case <-r.Context().Done():
+			return
+		}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch {
+	case c.clubOff:
+		http.NotFound(w, r)
+		return
+	case !c.client(r):
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
+		return
+	case c.clubStatus != 0 && c.clubStatus != http.StatusOK:
+		writeJSON(w, c.clubStatus, map[string]string{"error": "internal"})
+		return
+	}
+	body := []byte(c.clubBody)
+	if c.clubBody == "" {
+		var err error
+		if body, err = json.Marshal(map[string]string{"name": c.clubName}); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
+			return
+		}
+	}
+	sum := sha256.Sum256(body)
+	etag := `"` + b64.EncodeToString(sum[:16]) + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "private, no-cache")
+	if r.Header.Get("If-None-Match") == etag {
+		c.clubNotModified++
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(body)
 }
 
 // Notification is a notification the module sent (notification.v1).
@@ -129,14 +240,14 @@ func (c *Core) notify(w http.ResponseWriter, r *http.Request) {
 }
 
 // New starts a fake core for module moduleID whose client secret is
-// secret, with the roles vorstand and kassenwart and the departments
-// dep-fussball and dep-chor. Its issuer is the public
+// secret, with the roles vorstand and kassenwart, the departments
+// dep-fussball and dep-chor and the club name ClubName. Its issuer is the public
 // address issuer, distinct from the URL of the server like in production.
 func New(t testing.TB, issuer, moduleID, secret string) *Core {
 	t.Helper()
 	c := &Core{t: t, Issuer: issuer, ModuleID: moduleID, Secret: secret, key: vosauthtest.NewKey(t, "k-1"),
 		codes: map[string]code{}, roles: []string{"kassenwart", "vorstand"}, members: map[string][]string{},
-		departments: []string{"dep-chor", "dep-fussball"}}
+		departments: []string{"dep-chor", "dep-fussball"}, clubName: ClubName}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /oidc/jwks", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -146,6 +257,7 @@ func New(t testing.TB, issuer, moduleID, secret string) *Core {
 	mux.HandleFunc("GET /api/v1/module/roles", c.rolesHandler)
 	mux.HandleFunc("GET /api/v1/module/departments", c.departmentsHandler)
 	mux.HandleFunc("POST /api/v1/module/notifications", c.notify)
+	mux.HandleFunc("GET /api/v1/module/club", c.clubHandler)
 	c.Server = httptest.NewServer(mux)
 	t.Cleanup(c.Server.Close)
 	return c
