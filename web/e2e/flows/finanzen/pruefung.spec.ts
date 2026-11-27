@@ -8,7 +8,8 @@ const SECTIONS = ['closing', 'chain', 'reversals', 'differences', 'late', 'reope
 // The audit of the running year, only reading: all four projects share
 // one database, and the year is neither over nor closed, so no draft, no
 // signature and no note come about here (vitest covers them with a fake
-// API; a closed year in the test core is in "Später" of the spec). Anna
+// API; the pass "Vorjahr", flows/finanzen-vorjahr, has a closed year, its
+// audit is in "Später" of F10-i). Anna
 // books an income on the bank account first, so that she certainly kept
 // the books of the year (me.conflict): the page says why she cannot
 // audit, offers no "Prüfentwurf anlegen" and still shows every section.

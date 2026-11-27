@@ -1,7 +1,7 @@
 import { defineConfig, devices, type Project } from '@playwright/test';
 import { SESSION, VIEWS } from './src/core.ts';
 import { baseURL, env } from './src/env.ts';
-import { GLOBAL_TIMEOUT_S } from './src/report.ts';
+import { GLOBAL_TIMEOUT_S, VORJAHR, VORJAHR_PROJECT } from './src/report.ts';
 
 // Run by scripts/browsercheck inside the runner image (web/e2e/Dockerfile),
 // in the network namespace of the test core, or with --core (mode core) of
@@ -12,9 +12,14 @@ const desktop = { viewport: { width: 1280, height: 800 } };
 // The flows of the shared SDK elements (flows/sdk, on the test pages of the
 // test core) are part of every module run; --flow picks one flow of either
 // kind. With --core only the core flows run (flows/core), after the set-up.
+// The second pass of the treasury (mode vorjahr) runs only its flows
+// (flows/finanzen-vorjahr), after its set-up, without the self-test.
 const core = env.mode === 'core';
-const flow = env.flow.includes('/') ? env.flow : env.flow ? `${env.module}/${env.flow}` : '';
-const testMatch = flow ? `${flow}.spec.ts` : core ? 'core/*.spec.ts' : [`${env.module}/*.spec.ts`, 'sdk/*.spec.ts'];
+const vorjahr = env.mode === 'vorjahr';
+const folder = vorjahr ? VORJAHR : env.module;
+const flow = env.flow.includes('/') ? env.flow : env.flow ? `${folder}/${env.flow}` : '';
+const testMatch = flow ? `${flow}.spec.ts` : core ? 'core/*.spec.ts' : vorjahr ? `${VORJAHR}/*.spec.ts` : [`${env.module}/*.spec.ts`, 'sdk/*.spec.ts'];
+const setupProject = core ? 'core-setup' : vorjahr ? VORJAHR_PROJECT : '';
 
 const views: Record<(typeof VIEWS)[number], Project['use']> = {
   'mobile-hell': { ...mobile, colorScheme: 'light' },
@@ -26,7 +31,7 @@ const flows: Project[] = VIEWS.map((name) => ({
   name,
   testMatch,
   use: { ...devices['Desktop Chrome'], ...views[name], baseURL: baseURL(), ...(core ? { storageState: SESSION } : {}) },
-  ...(core ? { dependencies: ['core-setup'] } : {}),
+  ...(setupProject ? { dependencies: [setupProject] } : {}),
 }));
 
 // The first start of the real core and its test data (flows/core/setup.ts).
@@ -34,6 +39,14 @@ const coreSetup: Project = {
   name: 'core-setup',
   testMatch: 'core/setup.ts',
   use: { ...devices['Desktop Chrome'], ...desktop, colorScheme: 'light', baseURL: env.coreURL },
+};
+
+// The closed and the past open year of the treasury, built through its
+// surface in a fresh database (flows/finanzen-vorjahr/setup.ts).
+const vorjahrSetup: Project = {
+  name: VORJAHR_PROJECT,
+  testMatch: `${VORJAHR}/setup.ts`,
+  use: { ...devices['Desktop Chrome'], ...desktop, colorScheme: 'light', baseURL: env.moduleURL },
 };
 
 const selftest: Project = {
@@ -65,5 +78,5 @@ export default defineConfig({
     actionTimeout: 10_000,
     navigationTimeout: 20_000,
   },
-  projects: env.mode === 'selftest' ? [selftest] : core ? [coreSetup, ...flows] : [selftest, ...flows],
+  projects: env.mode === 'selftest' ? [selftest] : core ? [coreSetup, ...flows] : vorjahr ? [vorjahrSetup, ...flows] : [selftest, ...flows],
 });

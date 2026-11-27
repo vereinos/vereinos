@@ -4,7 +4,8 @@ import { expectHelp, menu, openMenuEntry, signIn, t } from './steps.ts';
 
 // The closing of the running year, only reading: all four projects share
 // one database and the year is not over yet, so nothing is closed here
-// (closing and reopening are covered by vitest with a fake API). The page
+// (closing, its record, the print view and a request to reopen run in the
+// pass "Vorjahr" with a database of its own, flows/finanzen-vorjahr). The page
 // is reached from the overview, says "year_ended" is not met with the day
 // it will be, keeps "Jahr abschließen" locked with the reason beside it
 // and links every section of its help.

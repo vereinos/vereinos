@@ -604,3 +604,237 @@ func TestBrowsercheckFinanzen(t *testing.T) {
 		t.Errorf("--break-secret: exit %d with calls %q, want exit 2 before Docker", r.code, r.calls)
 	}
 }
+
+// stubDockerPasses plays Docker for the two passes of the treasury: as
+// stubDockerCore, but the runner (run without -d) writes a report into the
+// folder of its VOS_E2E_OUT with the exit code $STUB_CODE_<mode>, and in
+// the mode vorjahr the report of both passes to the top with
+// $STUB_CODE_TOP. The probe answers $STUB_PROBE_<n> at its n-th call (0
+// without one). A run with the data key notes its checksum in
+// $STUB_LOG.keysum.
+const stubDockerPasses = `#!/bin/sh
+echo "$*" >>"$STUB_LOG"
+case $1 in
+info | build | network | volume | stop | rm) exit 0 ;;
+exec)
+	n=$(($(cat "$STUB_LOG.probes" 2>/dev/null || echo 0) + 1))
+	echo "$n" >"$STUB_LOG.probes"
+	eval "rc=\${STUB_PROBE_$n:-0}"
+	exit "$rc" ;;
+run)
+	host="" mode="" dir="" top=""
+	prev=""
+	for a; do
+		case $prev in
+		-v) case $a in *:/out) host=${a%:/out} ;; esac ;;
+		-e) case $a in VOS_E2E_MODE=*) mode=${a#*=} ;; VOS_E2E_OUT=*) dir=${a#VOS_E2E_OUT=/out} ;; VOS_E2E_TOP=*) top=1 ;; esac ;;
+		esac
+		case $a in *:/run/secrets/data_key:ro) cksum <"${a%%:/run/secrets/*}" >>"$STUB_LOG.keysum" ;; esac
+		prev=$a
+	done
+	case " $* " in *" -d "*) echo 0123abcd; exit 0 ;; esac
+	[ -n "$host" ] || exit 1
+	mkdir -p "$host$dir"
+	eval "code=\${STUB_CODE_$mode:-0}"
+	echo "$code" >"$host$dir/exit-code"
+	echo "# stub $mode" >"$host$dir/report.md"
+	echo "{}" >"$host$dir/report.json"
+	if [ -n "$top" ]; then
+		echo "$STUB_CODE_TOP" >"$host/exit-code"
+		echo "# stub both" >"$host/report.md"
+	fi
+	exit 0 ;;
+logs) exit 0 ;;
+ps) case " $* " in *" -aq "*) exit 0 ;; esac; echo 0123abcd; exit 0 ;;
+*) exit 1 ;;
+esac
+`
+
+type passesRun struct {
+	calls   []string
+	keysums []string
+	code    int
+	out     string
+}
+
+func runBrowsercheckPasses(t *testing.T, env []string, args ...string) passesRun {
+	t.Helper()
+	root := checkout(t, "wt")
+	stub := t.TempDir()
+	if err := os.WriteFile(filepath.Join(stub, "docker"), []byte(stubDockerPasses), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(t.TempDir(), "out")
+	cmd := exec.Command("sh", append([]string{filepath.Join(root, "scripts", "browsercheck"), "--out", out}, args...)...)
+	cmd.Env = append(append(os.Environ(),
+		"PATH="+stub+string(os.PathListSeparator)+os.Getenv("PATH"),
+		"STUB_LOG="+filepath.Join(stub, "log"),
+	), env...)
+	err := cmd.Run()
+	r := passesRun{out: out}
+	if ee, ok := err.(*exec.ExitError); ok {
+		r.code = ee.ExitCode()
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	calls, _ := os.ReadFile(filepath.Join(stub, "log"))
+	r.calls = strings.Split(strings.TrimSpace(string(calls)), "\n")
+	sums, _ := os.ReadFile(filepath.Join(stub, "log.keysum"))
+	r.keysums = strings.Split(strings.TrimSpace(string(sums)), "\n")
+	return r
+}
+
+// The calls of one kind in the order of the run: module starts, removals
+// of the module, runners.
+func passCalls(calls []string) (modules, removals, runners []string) {
+	for _, c := range calls {
+		switch {
+		case strings.HasPrefix(c, "run -d") && strings.Contains(c, "/finanzen:"):
+			modules = append(modules, c)
+		case strings.HasPrefix(c, "rm -f ") && strings.HasSuffix(c, "-finanzen"):
+			removals = append(removals, c)
+		case strings.HasPrefix(c, "run --rm --name") && strings.Contains(c, "-runner "):
+			runners = append(runners, c)
+		}
+	}
+	return modules, removals, runners
+}
+
+// --module finanzen: after the flows the module starts anew with the same
+// flags, an empty /data and a new data key, then the runner of the pass
+// "Vorjahr"; the exit is the worse of both passes.
+func TestBrowsercheckFinanzenVorjahr(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs sh")
+	}
+	for _, tc := range []struct {
+		name                string
+		flows, vorjahr, top string
+		code                int
+	}{
+		{"both green", "0", "0", "0", 0},
+		{"second red", "0", "1", "1", 1},
+		{"first red, report of both says green", "1", "0", "0", 1},
+		{"second could not run", "1", "2", "2", 2},
+	} {
+		r := runBrowsercheckPasses(t, []string{"STUB_CODE_flows=" + tc.flows, "STUB_CODE_vorjahr=" + tc.vorjahr, "STUB_CODE_TOP=" + tc.top}, "--module", "finanzen")
+		if r.code != tc.code {
+			t.Errorf("%s: exit %d, want %d; calls %q", tc.name, r.code, tc.code, r.calls)
+		}
+		modules, removals, runners := passCalls(r.calls)
+		if len(modules) != 2 || len(removals) != 1 || len(runners) != 2 {
+			t.Fatalf("%s: %d module starts, %d removals, %d runners; calls %q", tc.name, len(modules), len(removals), len(runners), r.calls)
+		}
+		if modules[0] != modules[1] {
+			t.Errorf("%s: the module starts differ:\n%s\n%s", tc.name, modules[0], modules[1])
+		}
+		for _, want := range []string{"--read-only", "--cap-drop ALL", "--security-opt no-new-privileges", "--memory 64m", "--cpus 0.5",
+			"--tmpfs /data:size=64m,uid=65532,gid=65532,mode=0700", "VOS_MODULE_URL=http://finanzen-test2345.localhost:8399"} {
+			if !strings.Contains(modules[1], want) {
+				t.Errorf("%s: second start lacks %q: %q", tc.name, want, modules[1])
+			}
+		}
+		if len(r.keysums) != 2 || r.keysums[0] == r.keysums[1] {
+			t.Errorf("%s: data keys %q, want two different", tc.name, r.keysums)
+		}
+		// Removed between the starts, before the second runner.
+		order := []string{}
+		for _, c := range r.calls {
+			switch {
+			case c == modules[0] && len(order) == 0:
+				order = append(order, "start")
+			case c == removals[0]:
+				order = append(order, "rm")
+			case c == runners[0]:
+				order = append(order, "flows")
+			case c == runners[1]:
+				order = append(order, "vorjahr")
+			case c == modules[1] && len(order) > 0:
+				order = append(order, "start")
+			}
+		}
+		if got := strings.Join(order[:5], ","); got != "start,flows,rm,start,vorjahr" {
+			t.Errorf("%s: order %s", tc.name, got)
+		}
+		for _, want := range []string{"VOS_E2E_MODE=vorjahr", "VOS_E2E_OUT=/out/vorjahr", "VOS_E2E_TOP=/out", "VOS_E2E_FIRST=/out/report.json", "VOS_E2E_MODULE=finanzen"} {
+			if !strings.Contains(runners[1], want) {
+				t.Errorf("%s: second runner lacks %q: %q", tc.name, want, runners[1])
+			}
+		}
+		if !strings.Contains(runners[0], "VOS_E2E_MODE=flows") || strings.Contains(runners[0], "VOS_E2E_TOP") {
+			t.Errorf("%s: first runner %q", tc.name, runners[0])
+		}
+		if _, err := os.Stat(filepath.Join(r.out, "module-vorjahr.log")); err != nil {
+			t.Errorf("%s: module-vorjahr.log: %v", tc.name, err)
+		}
+	}
+}
+
+// --flow picks the pass: finanzen-vorjahr/<flow> only the second (one
+// start of the module, no first report), finanzen/<flow> only the first;
+// other modules have no pass "Vorjahr".
+func TestBrowsercheckFinanzenVorjahrFlow(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs sh")
+	}
+	codes := []string{"STUB_CODE_TOP=0"}
+	r := runBrowsercheckPasses(t, codes, "--module", "finanzen", "--flow", "finanzen-vorjahr/abschluss")
+	modules, removals, runners := passCalls(r.calls)
+	if r.code != 0 || len(modules) != 1 || len(removals) != 0 || len(runners) != 1 {
+		t.Fatalf("finanzen-vorjahr/abschluss: exit %d, %d starts, %d removals, %d runners; calls %q", r.code, len(modules), len(removals), len(runners), r.calls)
+	}
+	if !strings.Contains(runners[0], "VOS_E2E_MODE=vorjahr") || !strings.Contains(runners[0], "VOS_E2E_FLOW=finanzen-vorjahr/abschluss") || strings.Contains(runners[0], "VOS_E2E_FIRST") {
+		t.Errorf("runner %q", runners[0])
+	}
+	if _, err := os.Stat(filepath.Join(r.out, "module-vorjahr.log")); err != nil {
+		t.Errorf("module-vorjahr.log: %v", err)
+	}
+
+	r = runBrowsercheckPasses(t, codes, "--module", "finanzen", "--flow", "finanzen/zaehlen")
+	modules, _, runners = passCalls(r.calls)
+	if r.code != 0 || len(modules) != 1 || len(runners) != 1 || !strings.Contains(runners[0], "VOS_E2E_MODE=flows") || !strings.Contains(runners[0], "VOS_E2E_FLOW=finanzen/zaehlen") {
+		t.Errorf("finanzen/zaehlen: exit %d, starts %d, runners %q", r.code, len(modules), runners)
+	}
+
+	for _, args := range [][]string{
+		{"--module", "imkerei", "--flow", "finanzen-vorjahr/abschluss"},
+		{"--module", "finanzen", "--selftest", "--flow", "finanzen-vorjahr"},
+		{"--module", "finanzen", "--flow", "finanzen-vorjahr/a/b"},
+	} {
+		r := runBrowsercheckPasses(t, nil, args...)
+		if r.code != 2 || len(r.calls) > 1 || r.calls[0] != "" {
+			t.Errorf("%v: exit %d with calls %q, want exit 2 before Docker", args, r.code, r.calls)
+		}
+	}
+}
+
+// A module that does not come up again in the pass "Vorjahr" ends the
+// check with exit 2 and says so; the report of the first pass stays.
+func TestBrowsercheckFinanzenVorjahrHealth(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs sh")
+	}
+	r := runBrowsercheckPasses(t, []string{"STUB_CODE_flows=1", "STUB_PROBE_2=3"}, "--module", "finanzen")
+	_, _, runners := passCalls(r.calls)
+	if r.code != 2 || len(runners) != 1 {
+		t.Fatalf("exit %d with %d runners, want 2 after the first; calls %q", r.code, len(runners), r.calls)
+	}
+	report, _ := os.ReadFile(filepath.Join(r.out, "report.md"))
+	for _, want := range []string{"Durchgang Vorjahr: Das Modul finanzen meldet sich mit einem falschen Secret", "Erster Durchgang (Abläufe): Exit 1, Bericht report-ablaeufe.md", "module-vorjahr.log"} {
+		if !strings.Contains(string(report), want) {
+			t.Errorf("report.md lacks %q: %q", want, report)
+		}
+	}
+	if first, err := os.ReadFile(filepath.Join(r.out, "report-ablaeufe.md")); err != nil || !strings.Contains(string(first), "stub flows") {
+		t.Errorf("report-ablaeufe.md %q: %v", first, err)
+	}
+	removed := false
+	for _, c := range r.calls {
+		if strings.HasPrefix(c, "rm -f ") && strings.Contains(c, "-runner ") && strings.HasSuffix(c, "-core") {
+			removed = true
+		}
+	}
+	if !removed {
+		t.Errorf("cleanup did not remove the containers: %q", r.calls)
+	}
+}
