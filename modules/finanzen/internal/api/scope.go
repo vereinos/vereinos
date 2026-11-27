@@ -48,9 +48,7 @@ func (s *server) subCashScope(ctx context.Context, sess *session.Session) (scope
 	if s.Directory == nil {
 		return scope{}, errCoreUnavailable
 	}
-	cctx, cancel := context.WithTimeout(ctx, coreCheckLimit)
-	defer cancel()
-	roles, err := s.Directory.RolesOf(cctx, sess.Sub)
+	roles, err := s.Directory.RolesOf(ctx, sess.Sub)
 	if err != nil {
 		return scope{}, errCoreUnavailable
 	}
@@ -94,9 +92,7 @@ func (s *server) listRoles(w http.ResponseWriter, r *http.Request, _ *session.Se
 		s.fail(w, r, errCoreUnavailable)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), coreCheckLimit)
-	defer cancel()
-	roles, err := s.Directory.Roles(ctx)
+	roles, err := s.Directory.Roles(r.Context())
 	if err != nil {
 		s.fail(w, r, errCoreUnavailable)
 		return

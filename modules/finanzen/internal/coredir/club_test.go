@@ -270,3 +270,75 @@ func waitClubCalls(t *testing.T, core *fakecore.Core, n int) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+// TestClubNamePauseFromEnd: a fetch that fails at ClubTimeout starts the
+// pause RetryAfter at its end, while the clock ran on during it (AK 7).
+func TestClubNamePauseFromEnd(t *testing.T) {
+	core := fakecore.New(t, "https://verein.example", "finanzen", "secret")
+	release := core.HoldClub()
+	defer release()
+	clock := &clubClock{now: time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC)}
+	var logs bytes.Buffer
+	c := newClubClient(core.URL(), clock, &logs, 15*time.Second)
+	first := make(chan string, 1)
+	go func() { first <- c.ClubName(context.Background()) }()
+	waitClubCalls(t, core, 1)
+	clock.add(10 * time.Second)
+	if got := <-first; got != "" {
+		t.Fatalf("hanging core: %q", got)
+	}
+	release()
+	clock.add(RetryAfter - time.Second)
+	if got := c.ClubName(context.Background()); got != "" {
+		t.Fatalf("within RetryAfter from the end: %q", got)
+	}
+	if calls, _ := core.ClubCalls(); calls != 1 {
+		t.Fatalf("%d calls within RetryAfter from the end", calls)
+	}
+	clock.add(time.Second)
+	if got := c.ClubName(context.Background()); got != fakecore.ClubName {
+		t.Fatalf("after RetryAfter: %q", got)
+	}
+}
+
+// TestClubNameFetchingReset: every path of a fetch frees the next one, a
+// panic of the transport included (AK 7).
+func TestClubNameFetchingReset(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		prep func(*fakecore.Core, *Client) context.Context
+	}{
+		{"good", func(*fakecore.Core, *Client) context.Context { return context.Background() }},
+		{"failed", func(core *fakecore.Core, _ *Client) context.Context {
+			core.SetClubAnswer(http.StatusInternalServerError, "")
+			return context.Background()
+		}},
+		{"caller gave up", func(*fakecore.Core, *Client) context.Context {
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			return ctx
+		}},
+		{"panic", func(_ *fakecore.Core, c *Client) context.Context {
+			c.cfg.Client = &http.Client{Timeout: 15 * time.Second, Transport: &panicky{}}
+			return context.Background()
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			core := fakecore.New(t, "https://verein.example", "finanzen", "secret")
+			clock := &clubClock{now: time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC)}
+			var logs bytes.Buffer
+			c := newClubClient(core.URL(), clock, &logs, 15*time.Second)
+			ctx := tc.prep(core, c)
+			func() {
+				defer func() { _ = recover() }()
+				c.ClubName(ctx)
+			}()
+			c.club.mu.Lock()
+			fetching := c.club.fetching
+			c.club.mu.Unlock()
+			if fetching {
+				t.Fatal("fetching stayed set")
+			}
+		})
+	}
+}
