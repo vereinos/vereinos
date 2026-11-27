@@ -10,23 +10,29 @@ body {
 }
 
 /*
- * The closing record (/closing) on paper: no top bar, no menu, no room
- * left for the rail, dark on light in every theme; the buttons and the
+ * The closing record (/closing) on paper: no room left for the rail
+ * (the top bar and the menu hide themselves on paper, sdk/topbar.md),
+ * dark on light in every theme; the buttons, the help links and the
  * reopening carry print:hidden. Browsers leave out backgrounds, so the
  * light text of the dark theme would vanish: Canvas and CanvasText take
- * over. Unlayered, so it wins over the utilities.
+ * over, with a light colour scheme (!important beats the inline one of
+ * applyTheme) and without the surface of the layout around #main. A fixed
+ * margin keeps the text off the edge when the print dialog sets none; the
+ * heading stays with the first card, a card and the block of an account
+ * do not break in the middle. Unlayered, so it wins over the utilities.
  */
 @media print {
-  :root:has([data-print-closing]) {
-    color-scheme: light;
+  @page {
+    margin: 15mm;
   }
-  body:has([data-print-closing]) :is(vos-nav, vos-topbar) {
-    display: none;
+  :root:has([data-print-closing]) {
+    color-scheme: light !important;
   }
   body:has([data-print-closing]) {
     padding: 0;
     background: Canvas;
   }
+  body:has([data-print-closing]) :has(> #main),
   body:has([data-print-closing]) #main,
   body:has([data-print-closing]) #main * {
     background: transparent;
@@ -37,7 +43,11 @@ body {
     max-width: none;
     padding: 0;
   }
-  [data-print-closing] article {
+  section:has(> [data-print-closing]) > div:first-child,
+  [data-print-closing] :is(h3, h4) {
+    break-after: avoid;
+  }
+  [data-print-closing] :is(article, li) {
     break-inside: avoid;
   }
 }

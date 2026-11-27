@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { desktopView, onPhone } from '../../src/desktop.ts';
 import { startsWith, texts } from '../../src/i18n.ts';
+import { expectPaper } from './print.ts';
 
 // Administration → Backup (docs/backup.md, "Einrichten in der Verwaltung"
 // and "Status in der Verwaltung"). The core of --core has no recipients
@@ -78,6 +79,8 @@ test('Backup einrichten', async ({ page, vos }) => {
   const stored = await page.evaluate(() => JSON.stringify({ ...window.localStorage, ...window.sessionStorage }));
   expect(stored).not.toContain('AGE-SECRET');
   await vos.check('Assistent: Identität');
+  // On paper only the key sheet, dark on light (no screenshot: it shows the key).
+  await expectPaper(page, page.locator('body > [data-print-backup-key]'), () => expect(key).toBeHidden());
 
   // "Later" with an identity whose last 4 characters are not confirmed asks first.
   await key.getByRole('button', { name: t('backup.setup.later') }).click();

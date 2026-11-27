@@ -1,6 +1,7 @@
 import { expect, test } from '../../src/check.ts';
 import { DEPARTMENTS, GROUPS, MEMBERS } from '../../src/core.ts';
 import { texts } from '../../src/i18n.ts';
+import { expectPaper } from './print.ts';
 
 // The groups of the set-up with the tabs of "Struktur", the rule editor
 // with its preview, a group by hand from creating to deleting, the
@@ -143,14 +144,14 @@ test('Druckansicht', async ({ page, vos }) => {
   await expect(print).toBeVisible();
   await vos.check('Druckansicht');
 
-  // On paper: no navigation, no buttons, the list stays.
-  await page.emulateMedia({ media: 'print' });
-  await expect(page.locator('nav').first()).toBeHidden();
-  await expect(print).toBeHidden();
-  await expect(back).toBeHidden();
-  await expect(table.locator('tbody tr')).toHaveCount(2);
-  await expect(table).toBeVisible();
-  await page.emulateMedia({ media: null });
+  // On paper: no top bar, no navigation, no buttons, dark on light; the list stays.
+  await expectPaper(page, table, async () => {
+    await expect(print).toBeHidden();
+    await expect(back).toBeHidden();
+    await expect(table.locator('tbody tr')).toHaveCount(2);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await vos.check('Druckansicht auf Papier');
+  });
   await expect(print).toBeVisible();
 });
 

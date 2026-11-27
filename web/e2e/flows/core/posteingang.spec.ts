@@ -1,5 +1,6 @@
 import { expect, test } from '../../src/check.ts';
 import { texts } from '../../src/i18n.ts';
+import { expectPaper } from './print.ts';
 
 // Administration → Inbox → "Deliver document" (docs/postfach.md): the wizard
 // up to step 3 with "More options" open and the retention select. The flow
@@ -36,4 +37,14 @@ test('Postfach: Dokument zustellen', async ({ page, vos }) => {
 
   await page.getByRole('button', { name: w('notNow'), exact: true }).click();
   await expect(page).toHaveURL(/\/verwaltung\/postfach$/);
+});
+
+test('Postfach: Druckliste auf Papier', async ({ page, vos }) => {
+  await page.goto('/verwaltung/postfach/druckliste');
+  await expect(page.getByRole('heading', { level: 1, name: t('inboxAdmin.printList.title') })).toBeVisible();
+  await expectPaper(page, page.locator('[data-print-list]'), async () => {
+    await expect(page.getByText(t('inboxAdmin.printList.intro'), { exact: true })).toBeHidden();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await vos.check('Druckliste auf Papier');
+  });
 });

@@ -223,4 +223,9 @@ a { color: inherit; text-decoration: none; }
 .profile { inset-inline-end: 8px; width: min(320px, calc(100vw - 16px)); padding: 8px; }
 .profile-name { margin: 0; padding: 8px 12px; font-weight: 500; overflow-wrap: anywhere; }
 .menu-link { display: flex; align-items: center; padding: 0 12px; border-radius: 8px; }
+/* Paper needs no top bar: !important, because the display rule of :host
+   above is !important too and page rules cannot reach into the shadow root. */
+@media print {
+  :host { display: none !important; }
+}
 `;

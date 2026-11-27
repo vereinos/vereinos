@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { CircleCheck, CircleX, Printer } from 'lucide-react';
-import { type ReactNode, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
@@ -580,10 +581,11 @@ function ClosedYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Ac
   return (
     <div className="flex flex-col gap-6">
       <p className="text-body-large">{t('closing.stateClosed', { year: c.year })}</p>
+      <PrintedAt />
       <Section
         id="closing-proof"
         title={t('closing.proof.title', { year: c.year })}
-        help={<HelpLink href={`${HELP}#nachweis`} label={t('closing.proof.help')} className="print:hidden" />}
+        help={<HelpLink href={`${HELP}#nachweis`} label={t('closing.proof.help')} />}
         className="closing-proof"
       >
         <div data-print-closing="" className="flex flex-col gap-3">
@@ -620,6 +622,23 @@ function AuditLink({ year }: { year: number }) {
         <ToLink to={`/audit?year=${year}`}>{t('closing.audit.link')}</ToLink>
       </div>
     </Section>
+  );
+}
+
+/** "Printed on …", on paper only, with the time the browser prints at. */
+function PrintedAt() {
+  const { t, i18n } = useTranslation();
+  const [at, setAt] = useState(() => new Date());
+  useEffect(() => {
+    // Synchronously, so the sheet carries the new time before the browser lays it out.
+    const update = () => flushSync(() => setAt(new Date()));
+    window.addEventListener('beforeprint', update);
+    return () => window.removeEventListener('beforeprint', update);
+  }, []);
+  return (
+    <p data-printed-at="" className="text-body-medium hidden print:block">
+      {t('closing.proof.printedAt', { at: formatTime(at.toISOString(), i18n.language) })}
+    </p>
   );
 }
 
@@ -670,6 +689,7 @@ function Reopen({ c, onMessage }: { c: YearChecklist; onMessage: OnMessage }) {
   const refresh = useRefresh();
   const focus = useReturnFocus();
   const heading = useRef<HTMLHeadingElement>(null);
+  const reasonInput = useRef<HTMLInputElement>(null);
   const list = c.reopenings ?? [];
   const pending = list.find((r) => r.state === 'PENDING') ?? null;
   const earlier = list.filter((r) => r !== pending);
@@ -677,12 +697,24 @@ function Reopen({ c, onMessage }: { c: YearChecklist; onMessage: OnMessage }) {
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState('');
   const [reasonErr, setReasonErr] = useState<string | null>(null);
+  // Counts the rejected attempts: each one moves the focus back to the
+  // reason, after the dialog button has taken it with the click.
+  const [rejected, setRejected] = useState(0);
+  useEffect(() => {
+    if (rejected > 0) reasonInput.current?.focus();
+  }, [rejected]);
   const [decision, setDecision] = useState<Decision | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [pageError, setPageError] = useState<unknown>(null);
   const sending = useRef(false);
   const values = { year: c.year, next: c.year + 1 };
+
+  // Once confirmed, the year is open and this part is gone: the page heading.
+  const fallback = () => {
+    const page: HTMLElement | null = document.querySelector('#main h1');
+    return heading.current ?? page;
+  };
 
   const run = async (call: Call, done: string, close: () => void) => {
     if (sending.current) return;
@@ -694,15 +726,17 @@ function Reopen({ c, onMessage }: { c: YearChecklist; onMessage: OnMessage }) {
       await call();
       onMessage(done);
       close();
-      focus.restore(() => heading.current);
+      // Only once the page is drawn anew does it show whether the button is
+      // still there: withdrawn, declined or confirmed, it is gone.
       await refresh();
+      focus.restore(fallback);
     } catch (e) {
       if (e instanceof ApiError && RELOAD.includes(e.code ?? '')) {
         // What the dialog showed is gone: it closes, the page says why and loads anew.
         close();
         setPageError(e);
-        focus.restore(() => heading.current);
         await refresh();
+        focus.restore(fallback);
       } else setError(e);
     } finally {
       sending.current = false;
@@ -721,7 +755,11 @@ function Reopen({ c, onMessage }: { c: YearChecklist; onMessage: OnMessage }) {
   const submitAsk = () => {
     const err = reasonError(reason);
     setReasonErr(err);
-    if (err || !lastClosing) return;
+    if (err) {
+      setRejected((n) => n + 1);
+      return;
+    }
+    if (!lastClosing) return;
     void run(
       () => api.requestReopen(c.year, reason.trim(), lastClosing.id),
       t('closing.reopen.requested', { year: c.year }),
@@ -824,6 +862,7 @@ function Reopen({ c, onMessage }: { c: YearChecklist; onMessage: OnMessage }) {
         <p className="text-body-medium text-on-surface-variant">{t('closing.reopen.askText', values)}</p>
         <Field label={t('closing.reopen.reason')} hint={t('closing.reopen.reasonHint')} error={reasonErr ? t(reasonErr, { max: MAX_REASON }) : undefined}>
           <Input
+            ref={reasonInput}
             autoComplete="off"
             enterKeyHint="done"
             value={reason}

@@ -1,3 +1,4 @@
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import de from './locales/de.json';
 import en from './locales/en.json';
@@ -25,6 +26,24 @@ async function open(path = '/closing?year=2025') {
   const app = await renderApp({ path });
   await until(() => app.text().includes(de.closing.checks.title) || app.text().includes(t('closing.proof.title', { year: 2025 })) || app.text().includes(de.closing.reopen.title));
   return app;
+}
+
+/**
+ * Clicks el as a browser does (the focus goes to it) and then holds every
+ * later call, like a slow network the reload after a step: the page still
+ * shows what was there before. The returned function lets the calls go.
+ */
+async function clickThenHold(el: HTMLElement) {
+  let release!: () => void;
+  await act(async () => {
+    el.focus();
+    el.click();
+    server.hold = new Promise((r) => (release = r));
+  });
+  return () => {
+    server.hold = null;
+    release();
+  };
 }
 
 /** The card of a point of the checklist. */
@@ -253,14 +272,40 @@ describe('a closed year', () => {
     expect(print).toHaveBeenCalledTimes(1);
   });
 
+  it('carries the time of printing on paper only and no help link', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-03-01T08:00:00Z'));
+      const app = await open();
+      await until(() => app.container.querySelector('a[href*="/hilfe/"]') !== null);
+      for (const a of app.container.querySelectorAll('a[href*="/hilfe/"]')) expect(a.className, a.getAttribute('href')!).toContain('print:hidden');
+      const printed = app.container.querySelector('[data-printed-at]')!;
+      expect(printed.className).toContain('hidden print:block');
+      const at = (d: string) => t('closing.proof.printedAt', { at: new Intl.DateTimeFormat('de', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(d)) });
+      expect(plain(printed.textContent!)).toBe(plain(at('2026-03-01T08:00:00Z')));
+      vi.setSystemTime(new Date('2026-03-02T09:30:00Z'));
+      act(() => {
+        window.dispatchEvent(new Event('beforeprint'));
+      });
+      expect(plain(printed.textContent!)).toBe(plain(at('2026-03-02T09:30:00Z')));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('asks to reopen with the reason and the last closing; an empty or too long reason stays here', async () => {
     const app = await open();
     expect(app.container.querySelector('a[href$="/hilfe/finanzen-abschluss#wiederoeffnen"]')).not.toBeNull();
     await click(button(app.container, 'Wiederöffnen beantragen'));
     const dialog = openDialog();
     expect(dialog.textContent).toContain(de.closing.reopen.reasonHint);
+    // A click focuses the button in a browser; the focus then goes to the field that says what is wrong.
+    dialog.querySelector<HTMLElement>('button[type="submit"]')!.focus();
     await submit(dialog, 'Antrag stellen');
     expect(dialog.textContent).toContain(de.closing.reopen.reasonMissing);
+    // The focus goes to the field that says what is wrong.
+    await until(() => document.activeElement === field(dialog, 'Grund'));
+    expect(field(dialog, 'Grund').getAttribute('aria-invalid')).toBe('true');
     await type(field(dialog, 'Grund'), 'x'.repeat(141));
     expect(dialog.textContent).toContain('141 von 140 Zeichen');
     await submit(dialog, 'Antrag stellen');
@@ -279,11 +324,15 @@ describe('a closed year', () => {
     expect(queryButton(app.container, 'Bestätigen')).toBeUndefined();
     expect(queryButton(app.container, 'Wiederöffnen beantragen')).toBeUndefined();
     await click(button(app.container, 'Zurückziehen'));
-    await click(button(openDialog(), 'Zurückziehen'));
+    const go = await clickThenHold(button(openDialog(), 'Zurückziehen'));
     await until(() => app.text().includes(t('closing.reopen.withdrawDone', { year: 2025 })));
+    // The reload is still under way and the button still there: the focus waits for it.
+    go();
     expect(server.reopenings[0]!.state).toBe('WITHDRAWN');
     await until(() => app.text().includes(de.closing.reopen.history));
     expect(app.text()).toContain('zurückgezogen');
+    // The button is gone with the request: the focus goes to the heading, not to body.
+    await until(() => document.activeElement?.id === 'closing-reopen');
   });
 
   for (const right of [RIGHT_CLOSE, RIGHT_CONFIRM]) {
@@ -300,10 +349,14 @@ describe('a closed year', () => {
       for (const key of ['confirmOpen', 'confirmProof', 'confirmCarry', 'confirmAudit']) {
         expect(plain(dialog.textContent!)).toContain(t(`closing.reopen.${key}`, { year: 2025, next: 2026 }));
       }
-      await click(button(dialog, 'Wiederöffnen'));
+      const go = await clickThenHold(button(dialog, 'Wiederöffnen'));
       await until(() => app.text().includes(t('closing.reopen.confirmDone', { year: 2025 })));
+      go();
       expect(server.callsTo('POST', `/api/reopenings/${r.id}/confirm`)).toEqual([{ method: 'POST', path: `/api/reopenings/${r.id}/confirm`, body: { confirm: true } }]);
       await until(() => app.text().includes(de.closing.checks.title));
+      // The year is open and the part to reopen gone: the page heading takes the focus.
+      await until(() => document.activeElement?.tagName === 'H1');
+      expect(document.activeElement).not.toBe(document.body);
     });
   }
 
@@ -312,10 +365,12 @@ describe('a closed year', () => {
     const app = await open();
     await until(() => app.text().includes(de.closing.reopen.pendingTitle));
     await click(button(app.container, 'Ablehnen'));
-    await click(button(openDialog(), 'Ablehnen'));
+    const go = await clickThenHold(button(openDialog(), 'Ablehnen'));
     await until(() => app.text().includes(t('closing.reopen.declineDone', { year: 2025 })));
+    go();
     expect(server.callsTo('POST', `/api/reopenings/${r.id}/cancel`)).toHaveLength(1);
     expect(server.reopenings[0]!.state).toBe('DECLINED');
+    await until(() => document.activeElement?.id === 'closing-reopen');
   });
 
   it('a reader sees the request but no button', async () => {

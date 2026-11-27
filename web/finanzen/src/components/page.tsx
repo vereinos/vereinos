@@ -12,7 +12,8 @@ import { coreOrigin } from '@/lib/topbar';
  * in a new tab. href is the path at the core,
  * "/hilfe/<page>#<section>";
  * docs/hilfe/hilfe_test.go checks that the section exists. With iconOnly
- * only the icon shows and the label is for screen readers.
+ * only the icon shows and the label is for screen readers. A link is
+ * dead on paper, so it never prints.
  */
 export function HelpLink({
   href,
@@ -38,7 +39,7 @@ export function HelpLink({
       rel="noopener noreferrer"
       aria-label={ariaLabel}
       className={cn(
-        'text-primary text-label-large inline-flex min-h-12 items-center gap-2 rounded-full underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring',
+        'text-primary text-label-large inline-flex min-h-12 print:hidden items-center gap-2 rounded-full underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring',
         iconOnly ? 'min-w-12 justify-center' : 'px-3',
         className,
       )}

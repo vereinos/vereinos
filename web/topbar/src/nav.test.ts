@@ -4,6 +4,7 @@ import { MESSAGES } from './i18n';
 import { currentPage, groupEntries, groupName, INSET_BOTTOM, INSET_LEFT, NAVIGATE_EVENT, type VosNav } from './nav';
 import { NAV_ICONS } from './nav-icons';
 import { NAV_STYLES } from './nav-styles';
+import { printHostRules } from './test-print';
 import { TARGET_SIZE } from './sizes';
 
 const ORIGIN = window.location.origin;
@@ -653,6 +654,11 @@ describe('layout', () => {
     // jsdom ignores :host, so this checks the rule: being more specific than
     // :host, it wins although both are !important.
     expect(NAV_STYLES).toContain(':host([hidden]) { display: none !important; }');
+  });
+
+  it('hides itself on paper', () => {
+    const nav = mount(LINKS.slice(0, 3));
+    expect(printHostRules(nav.shadowRoot!)).toEqual(['display: none !important;']);
   });
 
   it('is a rail from 600 px on and sets the left inset', () => {
