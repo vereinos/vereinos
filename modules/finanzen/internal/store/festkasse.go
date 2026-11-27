@@ -108,7 +108,8 @@ func (s *Store) OpenFestkasse(ctx context.Context, in FestkasseInput, sub string
 // after day (ErrNotCounted, ErrCountStale), no later year has an opening
 // balance for it (ErrCountNewYear), and a cash box toID was not counted
 // after day (*TargetCountedError). Then the whole balance goes to toID
-// as a transfer on day (none at 0), and the account is deactivated
+// as a transfer on day (none at 0), its TRANSFER_OUT half is marked in
+// cash_box_closings for the audit page, and the account is deactivated
 // (ACCOUNT_CHANGED/DEACTIVATED). toID is an existing other account
 // (ErrInvalid otherwise). day may lie before today (R3-j, 2026-11-27):
 // the return is booked on the day of the count, as any entry written
@@ -195,6 +196,13 @@ func (s *Store) CloseCashBox(ctx context.Context, id, toID, day, sub string) (Ca
 				Text: CloseReturnText + " " + a.Name, AmountCents: p.BookCents}}, Source{Kind: SourceManual}, sub)
 			if err != nil {
 				return err
+			}
+			// book returns the TRANSFER_OUT half first; the trigger refuses
+			// any other entry.
+			ret := out.Entries[0]
+			if _, err := tx.ExecContext(ctx, `INSERT INTO cash_box_closings (entry_id, account_id, closed_on, created_at, retain_until)
+				VALUES (?, ?, ?, ?, ?)`, ret.ID, id, ret.BookedOn, ret.CreatedAt, ret.RetainUntil); err != nil {
+				return fmt.Errorf("store: close cash box: %w", err)
 			}
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET active = 0 WHERE id = ?`, id); err != nil {

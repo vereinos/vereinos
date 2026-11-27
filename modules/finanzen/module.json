@@ -1,6 +1,6 @@
 {
   "id": "finanzen",
-  "version": "2026.11.29",
+  "version": "2026.11.30",
   "name": { "de": "Vereinskasse", "en": "Club treasury" },
   "image": "codeberg.org/oerm/vereinos-finanzen",
   "ingress": { "port": 8080, "path": "/" },
