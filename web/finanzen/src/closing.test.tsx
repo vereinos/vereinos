@@ -248,6 +248,17 @@ describe('an open year', () => {
   });
 });
 
+describe('the printout of an open year', () => {
+  it('has neither the club line nor the line to sign', async () => {
+    server.clubName = 'TSV Musterstadt e. V.';
+    const app = await open();
+    // The button needs the rights from /api/me, which also brings the name of the club.
+    await until(() => queryButton(app.container, 'Jahr 2025 abschließen') !== null);
+    expect(app.container.querySelector('[data-print-club]')).toBeNull();
+    expect(app.container.querySelector('[data-print-sign]')).toBeNull();
+  });
+});
+
 describe('a closed year', () => {
   beforeEach(() => {
     server.closeYear(2025);
@@ -293,25 +304,44 @@ describe('a closed year', () => {
     }
   });
 
-  it('carries the name of the club above the time of printing, on paper only', async () => {
+  it('heads the sheet with the name of the club above the page heading, on paper only', async () => {
     server.clubName = 'TSV <Muster> & "Co"';
     const app = await open();
     await until(() => app.container.querySelector('[data-print-club]') !== null);
     const club = app.container.querySelector('[data-print-club]')!;
-    const printed = app.container.querySelector('[data-printed-at]')!;
+    const heading = app.container.querySelector('h1')!;
+    expect(heading.textContent).toBe(t('closing.titleYear', { year: 2025 }));
     expect(club.textContent).toBe('TSV <Muster> & "Co"');
     expect(club.children).toHaveLength(0);
     expect(club.classList.contains('break-words')).toBe(true);
-    expect(club.nextElementSibling).toBe(printed);
-    expect(club.parentElement!.className).toContain('hidden print:block');
+    expect(club.className).toContain('hidden');
+    expect(club.className).toContain('print:block');
+    expect(club.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(app.container.querySelectorAll('[data-print-club]')).toHaveLength(1);
   });
 
   it('prints no club line when the core gives no name', async () => {
     server.clubName = '';
     const app = await open();
-    await until(() => app.container.querySelector('[data-printed-at]') !== null);
+    // The proof needs the rights from /api/me: by then the name would be there.
+    await until(() => app.container.querySelector('[data-printed-at]') !== null && queryButton(app.container, 'Wiederöffnen beantragen') !== null);
     expect(app.container.querySelector('[data-print-club]')).toBeNull();
-    expect(app.container.querySelector('[data-printed-at]')!.previousElementSibling).toBeNull();
+  });
+
+  it('has one empty line to sign below the proof of every closing, on paper only', async () => {
+    server.closings.push({ ...server.closings[0]!, id: 'cl-2', closed_at: '2027-02-01T10:00:00Z', entry_count: 7 });
+    const app = await open();
+    const proof = app.container.querySelector('[data-print-closing]')!;
+    expect(proof.querySelectorAll('article')).toHaveLength(2);
+    const signs = app.container.querySelectorAll('[data-print-sign]');
+    expect(signs).toHaveLength(1);
+    const sign = signs[0]!;
+    expect(proof.contains(sign)).toBe(true);
+    expect(sign.classList.contains('hidden')).toBe(true);
+    expect(sign.classList.contains('print:flex')).toBe(true);
+    expect([...sign.children].map((p) => p.textContent)).toEqual([de.closing.proof.signPlace, de.closing.proof.sign]);
+    expect(sign.previousElementSibling!.textContent).toBe(de.closing.proof.explain);
+    expect(sign.nextElementSibling).toBeNull();
   });
 
   it('asks to reopen with the reason and the last closing; an empty or too long reason stays here', async () => {
