@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { FullConfig, FullResult, Reporter, Suite, TestCase, TestError, TestResult } from '@playwright/test/reporter';
 import { flowOf } from './flow.ts';
@@ -42,6 +42,8 @@ export interface Run {
   /** Trace of the first red test, relative to the output directory. */
   trace?: string;
   csp?: string;
+  /** Annotations of its tests ("type: description"), such as a known finding a flow measures. */
+  notes?: string[];
 }
 
 /** One test in one project as the reporter saw it, the input of mergeRuns. */
@@ -56,6 +58,8 @@ export interface TestRun {
   error?: string;
   /** Trace file of Playwright. */
   trace?: string;
+  /** Its annotations, "type: description". */
+  notes?: string[];
 }
 
 /** Same finding in two tests of a flow: one, but every failed step stays. */
@@ -99,6 +103,10 @@ export function mergeRuns(tests: TestRun[]): Run[] {
     addUnique(r.allowed, t.data?.allowed);
     for (const shot of t.data?.screenshots ?? []) if (!r.screenshots.includes(shot)) r.screenshots.push(shot);
     if (!r.csp && t.data?.csp) r.csp = t.data.csp;
+    for (const note of t.notes ?? []) {
+      r.notes ??= [];
+      if (!r.notes.includes(note)) r.notes.push(note);
+    }
     if (!r.trace && t.trace && (status === 'failed' || status === 'interrupted')) r.trace = t.trace;
   }
   return [...runs.values()].sort((a, b) => a.flow.localeCompare(b.flow) || a.project.localeCompare(b.project));
@@ -126,6 +134,16 @@ const KIND_TEXT: Record<string, string> = {
 /** Limit of the whole Playwright run (playwright.config.ts globalTimeout). */
 export const GLOBAL_TIMEOUT_S = 600;
 
+/** One pass of a check with two (the treasury and its pass "Vorjahr"). */
+export interface Part {
+  name: string;
+  result: Result;
+  duration_s: number;
+  error?: string;
+  /** Its own report, relative to the output directory; empty without one. */
+  report: string;
+}
+
 export interface Report {
   result: Result;
   duration_s: number;
@@ -135,10 +153,20 @@ export interface Report {
   csp: { module?: string };
   selftest?: { ok: boolean; expected: string[]; found: string[]; failed_test_detected: boolean; tests: TestOutcome[]; findings: Finding[] };
   runs: Run[];
+  /** Mode vorjahr: the set-up its flows depend on. */
+  setup?: Run;
+  /** The report of both passes: each of them. */
+  parts?: Part[];
 }
 
 /** The test file of the set-up of the core pages (project core-setup). */
 export const CORE_SETUP = 'core/setup';
+
+/** The flows of the second pass of the treasury (mode vorjahr), below flows/. */
+export const VORJAHR = 'finanzen-vorjahr';
+/** Its set-up (flows/finanzen-vorjahr/setup.ts) and the project of the set-up. */
+export const VORJAHR_SETUP = `${VORJAHR}/setup`;
+export const VORJAHR_PROJECT = `${VORJAHR}-setup`;
 
 /** What went wrong outside the runs of the flows. */
 export interface Outside {
@@ -185,10 +213,23 @@ export function summarize(
   }
   const errors = outside.errors ?? [];
   if (errors.length > 0) return fail(`Fehler außerhalb der Tests: ${plain(errors.join(' · '), 240)} ${ABORTED}`);
-  const interrupted = [...runs, ...(selftest ? [selftest] : [])].flatMap((r) => r.tests).filter((t) => t.status === 'interrupted');
+  const vorjahr = mode === 'vorjahr';
+  if (vorjahr && setup) report.setup = setup;
+  const beside = [...(selftest ? [selftest] : []), ...(vorjahr && setup ? [setup] : [])];
+  const interrupted = [...runs, ...beside].flatMap((r) => r.tests).filter((t) => t.status === 'interrupted');
   if (interrupted.length > 0) return fail(`${tests(interrupted.length)} abgebrochen. ${ABORTED}`);
+  // A set-up that failed is a finding of the module (it builds the years
+  // through the surface); the flows after it did not run.
+  if (vorjahr && !setup) return fail(`Der Aufbau des Vorjahrs (flows/${VORJAHR_SETUP}.ts) lief nicht.`);
+  if (vorjahr && setup && (setup.status !== 'passed' || setup.findings.length > 0)) {
+    const why = setup.findings.map((f) => f.detail).join(' ') || setup.status;
+    report.result = 'findings';
+    report.error = `Der Aufbau des Vorjahrs (flows/${VORJAHR_SETUP}.ts) ist gescheitert, die Abläufe danach liefen nicht: ${plain(why, 240)}`;
+    report.csp.module = [setup, ...runs].map((r) => r.csp).find(Boolean);
+    return report;
+  }
   if ((outside.notRun ?? 0) > 0) return fail(`${tests(outside.notRun ?? 0)} gemeldet, aber nie beendet. ${ABORTED}`);
-  if (mode === 'core') return flowsResult(report, runs);
+  if (mode === 'core' || vorjahr) return flowsResult(report, runs);
   if (!selftest) return fail('Der Selbsttest lief nicht.');
   // The step finding of the test that fails on purpose is not one of the kinds.
   const kinds = selftest.findings.filter((f) => f.kind !== 'step');
@@ -328,20 +369,33 @@ export function testLine(all: TestOutcome[]): string {
   return `Tests: ${parts.join(', ')}`;
 }
 
-/** report.md: German, findings first, at most MAX_LINES lines. */
-export function markdown(r: Report): string {
-  const head: Record<Result, string> = {
-    ok: 'grün (Exit 0)',
-    findings: 'Befunde (Exit 1)',
-    setup_failed: 'Aufbau gescheitert (Exit 2)',
-  };
-  const top = [`# Browserprüfung ${r.module}: ${head[r.result]}`, ''];
+const RESULT_TEXT: Record<Result, string> = {
+  ok: 'grün (Exit 0)',
+  findings: 'Befunde (Exit 1)',
+  setup_failed: 'Aufbau gescheitert (Exit 2)',
+};
+
+/** "Abläufe grün (Exit 0, 120 s) · Vorjahr Befunde (Exit 1, 90 s, vorjahr/report.md)". */
+export function partsLine(parts: readonly Part[]): string {
+  const one = (p: Part) => `${p.name} ${RESULT_TEXT[p.result].replace(')', `, ${p.duration_s} s${p.report ? `, ${p.report}` : ''})`)}`;
+  return `Durchgänge: ${parts.map(one).join(' · ')}`;
+}
+
+/** report.md: German, findings first, at most MAX_LINES lines; folder is the output directory as the caller named it. */
+export function markdown(r: Report, folder = env.outHost): string {
+  const top = [`# Browserprüfung ${r.module}: ${RESULT_TEXT[r.result]}`, ''];
   if (r.error) top.push(`**${r.error}**`, '');
 
   const tail: string[] = [''];
   const flows = r.runs.filter((x) => x.flow !== 'selftest');
+  const setup = r.setup ? [r.setup] : [];
   // With --selftest alone the line counts the tests of the self-test.
-  tail.push(testLine(flows.length === 0 && r.selftest ? r.selftest.tests : flows.flatMap((x) => x.tests)));
+  tail.push(testLine(flows.length === 0 && setup.length === 0 && r.selftest ? r.selftest.tests : [...setup, ...flows].flatMap((x) => x.tests)));
+  if (r.parts && r.parts.length > 0) tail.push(partsLine(r.parts));
+  if (r.setup) {
+    const green = r.setup.status === 'passed' && r.setup.findings.length === 0;
+    tail.push(`Aufbau Vorjahr (${r.setup.flow}, Projekt ${r.setup.project}): ${green ? 'grün' : `rot (${r.setup.findings.length})`}.`);
+  }
   if (r.selftest) {
     const missed = r.selftest.failed_test_detected ? '' : '; gescheiterter Test nicht erkannt';
     tail.push(
@@ -366,9 +420,11 @@ export function markdown(r: Report): string {
   if (kinds.length > 0) {
     tail.push(`Hinweise, kein Fehler: ${kinds.map(([k, n]) => `${k} ${n}`).join(', ')}; siehe hints in report.json.`);
   }
+  const notes = [...new Set([...setup, ...flows].flatMap((x) => x.notes ?? []).map((n) => n.split(': ')[0]))];
+  if (notes.length > 0) tail.push(`Notizen der Abläufe: ${notes.join(', ')}; Werte unter notes in report.json.`);
   const traces = flows.filter((x) => x.trace).length;
   if (traces > 0) tail.push(`Traces der roten Läufe: traces/…/trace.zip, ansehen unter https://trace.playwright.dev.`);
-  if (env.outHost) tail.push(`Ordner: ${env.outHost} (Pfade oben relativ dazu)`);
+  if (folder) tail.push(`Ordner: ${folder} (Pfade oben relativ dazu)`);
   tail.push(`Dauer: ${r.duration_s} s`);
 
   // The same finding in several runs is one line, with the first of them.
@@ -377,7 +433,7 @@ export function markdown(r: Report): string {
     r.result === 'findings' && flows.length === 0 && r.selftest
       ? [{ who: 'selftest', project: 'selftest', list: r.selftest.findings }]
       : [];
-  for (const x of flows) source.push({ who: `${x.flow} · ${x.project}`, project: x.project, list: x.findings });
+  for (const x of [...setup, ...flows]) source.push({ who: `${x.flow} · ${x.project}`, project: x.project, list: x.findings });
   const projects = new Set(flows.map((x) => x.project));
   for (const { who, project, list } of source) {
     for (const f of list) {
@@ -428,6 +484,59 @@ export function markdown(r: Report): string {
   return join(top, findings(room), table, tail).slice(0, MAX_LINES).join('\n') + '\n';
 }
 
+/** The worse of two results (by exit code). */
+function worse(a: Result, b: Result): Result {
+  return EXIT[a] >= EXIT[b] ? a : b;
+}
+
+/**
+ * The report of both passes of the treasury (pure, for the tests): the
+ * runs of the first pass (undefined when only the second ran) and of the
+ * second, whose files lie in dir below the output directory of the first
+ * (paths of screenshots and traces are moved there). The result is the
+ * worse of both; parts names each with its own.
+ */
+export function combine(first: Report | undefined, second: Report, dir: string, duration: number): Report {
+  const at = (p: string) => path.posix.join(dir, p);
+  const moveFinding = (f: Finding): Finding => (f.screenshot ? { ...f, screenshot: at(f.screenshot) } : f);
+  const move = (r: Run): Run => ({
+    ...r,
+    findings: r.findings.map(moveFinding),
+    hints: r.hints.map(moveFinding),
+    allowed: r.allowed.map(moveFinding),
+    screenshots: r.screenshots.map(at),
+    ...(r.trace ? { trace: at(r.trace) } : {}),
+  });
+  const part = (name: string, r: Report, report: string): Part => ({
+    name,
+    result: r.result,
+    duration_s: r.duration_s,
+    ...(r.error ? { error: r.error } : {}),
+    report,
+  });
+  const errors = [first?.error && `Abläufe: ${first.error}`, second.error && `Vorjahr: ${second.error}`].filter(Boolean);
+  return {
+    result: first ? worse(first.result, second.result) : second.result,
+    duration_s: duration,
+    module: second.module,
+    ...(errors.length > 0 ? { error: errors.join(' ') } : {}),
+    csp: first?.csp.module ? first.csp : second.csp,
+    ...(first?.selftest ? { selftest: first.selftest } : {}),
+    runs: [...(first?.runs ?? []), ...second.runs.map(move)],
+    ...(second.setup ? { setup: move(second.setup) } : {}),
+    parts: [...(first ? [part('Abläufe', first, '')] : []), part('Vorjahr', second, at('report.md'))],
+  };
+}
+
+/** The report of the first pass at file, or one that says it could not be read. */
+export function readFirst(file: string): Report {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8')) as Report;
+  } catch {
+    return { result: 'setup_failed', duration_s: 0, module: env.module, error: 'Der Bericht des ersten Durchgangs ließ sich nicht lesen.', csp: {}, runs: [] };
+  }
+}
+
 /** The parts of report.md in order, without two blank lines in a row. */
 function join(...parts: string[][]): string[] {
   return parts.flat().filter((l, i, a) => l !== '' || a[i - 1] !== '');
@@ -472,11 +581,12 @@ export default class VosReporter implements Reporter {
       data: att?.body ? (JSON.parse(redact(att.body.toString('utf8'), secrets)) as RunData) : undefined,
       error: message === undefined ? undefined : clean(message, secrets),
       trace: trace?.path,
+      notes: result.annotations.filter((a) => a.description).map((a) => redact(`${a.type}: ${a.description}`, secrets)),
     });
   }
 
   onEnd(result: FullResult): void {
-    const duration = Math.max(0, Math.round(Date.now() / 1000 - env.started));
+    const duration = Math.max(0, Math.round(Date.now() / 1000 - env.partStarted));
     const at = (k: string) => this.announced.get(k) ?? Number.MAX_SAFE_INTEGER;
     const ended = [...this.tests.keys()].sort((a, b) => at(a) - at(b));
     const notRun = [...this.announced.keys()].filter((k) => !this.tests.has(k)).length;
@@ -490,7 +600,7 @@ export default class VosReporter implements Reporter {
       run.trace = rel;
     }
     const selftest = merged.find((r) => r.flow === 'selftest');
-    const setup = merged.find((r) => r.flow === CORE_SETUP);
+    const setup = merged.find((r) => r.flow === CORE_SETUP || r.flow === VORJAHR_SETUP);
     const runs = merged.filter((r) => r !== selftest && r !== setup);
     const report = summarize(runs, selftest, env.mode, duration, result.status, setup, { errors: this.errors, notRun });
     const firstTrace = runs.find((r) => r.trace)?.trace;
@@ -499,6 +609,13 @@ export default class VosReporter implements Reporter {
     writeFileSync(path.join(env.out, 'report.json'), redact(JSON.stringify(report, null, 2) + '\n', secrets));
     writeFileSync(path.join(env.out, 'report.md'), redact(markdown(report), secrets));
     writeFileSync(path.join(env.out, 'exit-code'), `${EXIT[report.result]}\n`);
+    if (env.mode !== 'vorjahr' || !env.top) return;
+    // The report of both passes, where the caller looks first.
+    const total = Math.max(0, Math.round(Date.now() / 1000 - env.started));
+    const both = combine(env.first ? readFirst(env.first) : undefined, report, path.posix.relative(env.top, env.out), total);
+    writeFileSync(path.join(env.top, 'report.json'), redact(JSON.stringify(both, null, 2) + '\n', secrets));
+    writeFileSync(path.join(env.top, 'report.md'), redact(markdown(both, env.topHost), secrets));
+    writeFileSync(path.join(env.top, 'exit-code'), `${EXIT[both.result]}\n`);
   }
 
   printsToStdio(): boolean {

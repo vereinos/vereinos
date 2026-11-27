@@ -1,8 +1,12 @@
-/** What a run checks: "flows" (self-test and the flows of a module), "selftest" or "core" (the core pages). */
-export type Mode = 'selftest' | 'flows' | 'core';
+/**
+ * What a run checks: "flows" (self-test and the flows of a module),
+ * "selftest", "core" (the core pages) or "vorjahr" (the second pass of the
+ * treasury with a fresh module database, flows/finanzen-vorjahr).
+ */
+export type Mode = 'selftest' | 'flows' | 'core' | 'vorjahr';
 
 function mode(v: string | undefined): Mode {
-  return v === 'selftest' || v === 'core' ? v : 'flows';
+  return v === 'selftest' || v === 'core' || v === 'vorjahr' ? v : 'flows';
 }
 
 const m = mode(process.env.VOS_E2E_MODE);
@@ -29,6 +33,14 @@ export const env = {
   flow: process.env.VOS_E2E_FLOW ?? '',
   /** Start of scripts/browsercheck in seconds since the epoch. */
   started: Number(process.env.VOS_E2E_STARTED ?? '') || Math.floor(Date.now() / 1000),
+  /** Start of this pass (the second of the treasury), else of the whole check. */
+  partStarted: Number(process.env.VOS_E2E_PART_STARTED ?? '') || Number(process.env.VOS_E2E_STARTED ?? '') || Math.floor(Date.now() / 1000),
+  /** Mode vorjahr: the directory of the report of both passes; empty: none. */
+  top: process.env.VOS_E2E_TOP ?? '',
+  /** The same directory as the caller named it. */
+  topHost: process.env.VOS_E2E_TOP_HOST ?? '',
+  /** Mode vorjahr: report.json of the first pass of this check; empty when only the second runs. */
+  first: process.env.VOS_E2E_FIRST ?? '',
 };
 
 /** The origin the flows of this run start on: the core or the module. */

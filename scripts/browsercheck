@@ -11,7 +11,10 @@
 # Exit: 0 green, 1 findings, a failed or skipped test, 2 the check could not
 # run (Docker, build, start, health, time limit) or was cut short.
 # Result: <out>/report.json, report.md, screenshots/, traces/ (default
-# .cache/browsercheck/<time>/).
+# .cache/browsercheck/<time>/). With --module finanzen a second pass
+# "Vorjahr" follows on the same test core with a fresh module database
+# (flows/finanzen-vorjahr): its own result in <out>/vorjahr/, report.md and
+# the exit of <out> cover both passes.
 set -eu
 
 module=imkerei
@@ -32,7 +35,8 @@ Aufruf: scripts/browsercheck [--module imkerei|chat|beitraege|spenden|finanzen] 
   --module <id>    Modul, dessen Abläufe laufen: imkerei (Standard), chat, beitraege, spenden
                    oder finanzen
   --core           statt eines Moduls die Kern-Seiten, am echten vos-core
-  --flow <ablauf>  nur dieser Ablauf, z. B. planung, imkerei/planung, chat/grundablauf oder core/mitglieder
+  --flow <ablauf>  nur dieser Ablauf, z. B. planung, imkerei/planung, chat/grundablauf oder core/mitglieder;
+                   finanzen-vorjahr/<ablauf> (oder finanzen-vorjahr) nur den Durchgang Vorjahr der Kasse
   --out <ordner>   Ergebnisordner (sonst .cache/browsercheck/<zeit>/)
   --selftest       nur der Selbsttest; richtig ist Exit 1 mit csp, console, axe, overflow,
                    target und dem absichtlich gescheiterten Test
@@ -40,10 +44,14 @@ Aufruf: scripts/browsercheck [--module imkerei|chat|beitraege|spenden|finanzen] 
   -h, --help       diese Hilfe
 
 Jeder Ablauf läuft in 4 Projekten: mobile-hell, mobile-dunkel, desktop-hell, desktop-dunkel.
+Mit --module finanzen folgt ein zweiter Durchgang „Vorjahr“ mit frischer Modul-Datenbank
+(abgeschlossenes Vorvorjahr, offenes Vorjahr); Ergebnis in <ordner>/vorjahr/, report.md und
+Exit nennen beide Durchgänge.
 Jeder Test zählt: ein gescheiterter oder übersprungener Test macht seinen Ablauf nicht grün.
 Exit 0 grün, 1 Befunde oder gescheiterte/übersprungene Tests (report.md lesen),
 2 Prüfung lief nicht oder brach ab (Docker, Bau, Start, Zeitlimit, abgebrochene Tests).
-Ein warmer Lauf dauert 2-3 min, der erste deutlich länger: im Hintergrund starten.
+Ein warmer Lauf dauert 2-3 min (finanzen mit beiden Durchgängen gemessen 1,5 min),
+der erste deutlich länger: im Hintergrund starten.
 EOF
 }
 # wrong prints what was wrong and ends with exit 2, like any check that could not run.
@@ -76,6 +84,22 @@ if [ "$core_mode" = 1 ]; then
 	module=core
 	mode=core
 fi
+# The treasury runs a second pass "Vorjahr" after its flows (first: the
+# flows of the module run, vorjahr: the second pass runs; vflow: its flow).
+first=1
+vorjahr=0
+vflow=""
+case $flow in
+finanzen-vorjahr | finanzen-vorjahr/ | finanzen-vorjahr/*)
+	[ "$module" = finanzen ] && [ "$mode" = flows ] || wrong "Den Durchgang Vorjahr gibt es nur mit --module finanzen"
+	case $flow in finanzen-vorjahr/?*) vflow=$flow ;; esac
+	case $vflow in */*/*) wrong "Ungültiger Ablauf '$flow'" ;; esac
+	first=0
+	vorjahr=1
+	flow=""
+	;;
+'') [ "$module" != finanzen ] || [ "$mode" != flows ] || [ "$break_secret" = 1 ] || vorjahr=1 ;;
+esac
 
 cd "$(dirname "$0")/.."
 started=$(date +%s)
@@ -164,7 +188,11 @@ vol=""
 secrets=""
 logpids=""
 setup_code=""
-logs="build.log, testcore.log, module.log"
+# The log of the module: of the second pass, when only that one runs.
+modlog=module.log
+[ "$first" = 1 ] || modlog="module-vorjahr.log"
+logs="build.log, testcore.log, $modlog"
+[ "$first" = 0 ] || [ "$vorjahr" = 0 ] || logs="$logs, module-vorjahr.log"
 if [ "$core_mode" = 1 ]; then
 	image_core=$tag/core:$checkout
 	vol=$run-data
@@ -198,10 +226,26 @@ trap 'cleanup; exit 130' INT TERM HUP
 
 elapsed() { echo $(($(date +%s) - started)); }
 
+# part is the pass that runs: flows (or core, selftest) or, with the
+# treasury, vorjahr; code1 the exit of the first pass once it ended.
+part=flows
+code1=""
+
 # setup_failed writes the reports for a check that could not run, exit 2.
+# In the second pass the report of the first stays as report-ablaeufe.*.
 setup_failed() {
 	msg=$1
 	d=$(elapsed)
+	first_line=""
+	if [ "$part" = vorjahr ]; then
+		msg="Durchgang Vorjahr: $msg"
+		if [ -n "$code1" ]; then
+			for f in report.md report.json; do
+				[ ! -f "$out/$f" ] || mv "$out/$f" "$out/report-ablaeufe.${f#report.}"
+			done
+			first_line="Erster Durchgang (Abläufe): Exit $code1, Bericht report-ablaeufe.md."
+		fi
+	fi
 	esc=$(printf '%s' "$msg" | sed 's/\\/\\\\/g; s/"/\\"/g')
 	cat >"$out/report.json" <<EOF
 {
@@ -218,6 +262,7 @@ EOF
 		echo
 		echo "**$msg**"
 		echo
+		[ -z "$first_line" ] || { echo "$first_line"; echo; }
 		echo "Logs: $logs in diesem Ordner."
 		echo "Ordner: $out"
 		echo "Was tun: docs/browserpruefung.md, Abschnitt 'Fehler verstehen'."
@@ -390,90 +435,141 @@ else
 	# restore (sdk/datenschluessel.md): as from the supervisor, a fresh key
 	# of 32 random bytes and a restore marker of now, in the temp directory
 	# that goes at the end. The flows confirm the restore first.
-	set --
-	if [ "$module" = beitraege ]; then
-		(umask 022 && head -c 32 /dev/urandom >"$secrets/data_key" && date -u +%Y-%m-%dT%H:%M:%SZ >"$secrets/restored_at")
-		set -- -v "$secretshost/data_key:/run/secrets/data_key:ro" -v "$secretshost/restored_at:/run/secrets/restored_at:ro" \
-			-e VOS_DATA_KEY_FILE=/run/secrets/data_key -e VOS_RESTORED_AT_FILE=/run/secrets/restored_at
-	fi
 	# The donations encrypt the addresses of externals with a data key and
 	# lock receipts after a restore, as the fees: a fresh key and a restore
 	# marker of now. The flow bestaetigung confirms the numbers first.
 	# The treasury checks its data key and locks booking after a restore,
 	# as the donations: a fresh key and a restore marker of now. The flow
 	# wiederherstellung confirms the next numbers first.
-	if [ "$module" = spenden ] || [ "$module" = finanzen ]; then
-		(umask 022 && head -c 32 /dev/urandom >"$secrets/data_key" && date -u +%Y-%m-%dT%H:%M:%SZ >"$secrets/restored_at")
-		set -- -v "$secretshost/data_key:/run/secrets/data_key:ro" -v "$secretshost/restored_at:/run/secrets/restored_at:ro" \
-			-e VOS_DATA_KEY_FILE=/run/secrets/data_key -e VOS_RESTORED_AT_FILE=/run/secrets/restored_at
-	fi
-	docker run -d --rm --name "$mod" --network "container:$core" --user 65532:65532 \
-		--read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --init \
-		--memory "${memory:-64}m" --memory-swap "${memory:-64}m" --cpus "${cpus:-0.5}" \
-		--tmpfs /tmp:size=16m,noexec,nosuid,nodev --tmpfs /data:size=64m,uid=65532,gid=65532,mode=0700 \
-		-e VOS_MODULE_ID="$module" -e VOS_MODULE_VERSION=browsercheck -e VOS_MODULE_URL="$module_url" \
-		-e VOS_OIDC_ISSUER=http://localhost:8399 -e VOS_OIDC_CLIENT_ID="$module" \
-		-e VOS_OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret -e VOS_CORE_URL=http://127.0.0.1:8399 \
-		-e IMKEREI_MAP_TILES='http://tiles-test2345.localhost:8399/{z}/{x}/{y}.png' \
-		-e IMKEREI_GEOCODER='http://geocoder-test2345.localhost:8399' -e IMKEREI_MIN_FREE_MB=1 \
-		-v "$secretshost/module:/run/secrets/oidc_client_secret:ro" "$@" \
-		"$image_module" >/dev/null 2>>"$out/build.log" ||
-		setup_failed "Das Modul $module ließ sich nicht starten (siehe build.log)."
-	docker logs -f "$mod" >"$out/module.log" 2>&1 &
-	logpids="$logpids $!"
-
-	echo "→ warten auf /vos/health von $module (höchstens 60 s)"
-	ready=0
-	i=0
-	while [ $i -lt 60 ]; do
-		rc=0
-		# shellcheck disable=SC2086 # probe_args is empty or one flag
-		docker exec "$core" /vos-testcore probe $probe_args >"$out/probe.txt" 2>&1 || rc=$?
-		case $rc in
-		0) ready=1; break ;;
-		3) setup_failed "Das Modul $module meldet sich mit einem falschen Secret am Testkern an (Mitgliederverzeichnis: 401)." ;;
-		esac
-		[ -n "$(docker ps -q --filter "name=^$mod\$")" ] || setup_failed "Der Container des Moduls $module hat sich beendet (siehe module.log)."
-		[ -n "$(docker ps -q --filter "name=^$core\$")" ] || setup_failed "Der Testkern hat sich beendet (siehe testcore.log)."
-		i=$((i + 1))
-		sleep 1
-	done
-	[ "$ready" = 1 ] || setup_failed "Das Modul $module ist nach 60 s nicht bereit: $(tail -n 1 "$out/probe.txt")"
+	keyed=0
+	case $module in beitraege | spenden | finanzen) keyed=1 ;; esac
+	# start_module starts the module with its log in $1: every start with
+	# an empty /data and, for the modules with a key, a new key and marker.
+	start_module() {
+		log=$1
+		set --
+		if [ "$keyed" = 1 ]; then
+			(umask 022 && head -c 32 /dev/urandom >"$secrets/data_key" && date -u +%Y-%m-%dT%H:%M:%SZ >"$secrets/restored_at")
+			set -- -v "$secretshost/data_key:/run/secrets/data_key:ro" -v "$secretshost/restored_at:/run/secrets/restored_at:ro" \
+				-e VOS_DATA_KEY_FILE=/run/secrets/data_key -e VOS_RESTORED_AT_FILE=/run/secrets/restored_at
+		fi
+		docker run -d --rm --name "$mod" --network "container:$core" --user 65532:65532 \
+			--read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --init \
+			--memory "${memory:-64}m" --memory-swap "${memory:-64}m" --cpus "${cpus:-0.5}" \
+			--tmpfs /tmp:size=16m,noexec,nosuid,nodev --tmpfs /data:size=64m,uid=65532,gid=65532,mode=0700 \
+			-e VOS_MODULE_ID="$module" -e VOS_MODULE_VERSION=browsercheck -e VOS_MODULE_URL="$module_url" \
+			-e VOS_OIDC_ISSUER=http://localhost:8399 -e VOS_OIDC_CLIENT_ID="$module" \
+			-e VOS_OIDC_CLIENT_SECRET_FILE=/run/secrets/oidc_client_secret -e VOS_CORE_URL=http://127.0.0.1:8399 \
+			-e IMKEREI_MAP_TILES='http://tiles-test2345.localhost:8399/{z}/{x}/{y}.png' \
+			-e IMKEREI_GEOCODER='http://geocoder-test2345.localhost:8399' -e IMKEREI_MIN_FREE_MB=1 \
+			-v "$secretshost/module:/run/secrets/oidc_client_secret:ro" "$@" \
+			"$image_module" >/dev/null 2>>"$out/build.log" ||
+			setup_failed "Das Modul $module ließ sich nicht starten (siehe build.log)."
+		docker logs -f "$mod" >"$out/$log" 2>&1 &
+		logpids="$logpids $!"
+	}
+	# wait_module waits for /vos/health of the module, its log in $1.
+	wait_module() {
+		echo "→ warten auf /vos/health von $module (höchstens 60 s)"
+		ready=0
+		i=0
+		while [ $i -lt 60 ]; do
+			rc=0
+			# shellcheck disable=SC2086 # probe_args is empty or one flag
+			docker exec "$core" /vos-testcore probe $probe_args >"$out/probe.txt" 2>&1 || rc=$?
+			case $rc in
+			0) ready=1; break ;;
+			3) setup_failed "Das Modul $module meldet sich mit einem falschen Secret am Testkern an (Mitgliederverzeichnis: 401)." ;;
+			esac
+			[ -n "$(docker ps -q --filter "name=^$mod\$")" ] || setup_failed "Der Container des Moduls $module hat sich beendet (siehe $1)."
+			[ -n "$(docker ps -q --filter "name=^$core\$")" ] || setup_failed "Der Testkern hat sich beendet (siehe testcore.log)."
+			i=$((i + 1))
+			sleep 1
+		done
+		[ "$ready" = 1 ] || setup_failed "Das Modul $module ist nach 60 s nicht bereit: $(tail -n 1 "$out/probe.txt")"
+	}
+	start_module "$modlog"
+	wait_module "$modlog"
 	set -- -e VOS_E2E_MODULE="$module" -e VOS_E2E_MODULE_URL="$module_url" \
 		-e VOS_E2E_SELFTEST_URL=http://selftest-test2345.localhost:8399
 fi
 
-echo "→ Browser ($mode${flow:+, $flow})"
 # Not root: on Linux the caller (so the files are theirs), elsewhere the
 # user of the Playwright image (Docker Desktop mounts are writable for all).
 user="--user pwuser"
 case "$(uname -s)" in
 Linux* | Darwin*) user="--user $(id -u):$(id -g)" ;;
 esac
-rm -f "$out/exit-code" "$out/.timeout"
 # Playwright stops itself after 10 min (globalTimeout); if the container
 # still runs 5 min later, it goes. The watchdog writes nothing to our
 # stdout, so a caller reading it is not held open.
 limit=900
-(sleep "$limit" && : >"$out/.timeout" && docker rm -f "$runner") >/dev/null 2>&1 &
-watchdog=$!
-logpids="$logpids $watchdog"
-# Hardened like the test core and the module; Chromium runs without its
-# own sandbox (Playwright's default), the container is the sandbox.
-# "$@": the settings of the mode, set above.
-# shellcheck disable=SC2086
-docker run --rm --name "$runner" --network "container:$core" --shm-size 1g --init $user \
-	--cap-drop ALL --security-opt no-new-privileges \
-	-v "$outhost:/out" -e VOS_E2E_OUT=/out -e VOS_E2E_OUT_HOST="$out" "$@" \
-	-e VOS_E2E_MODE="$mode" -e VOS_E2E_FLOW="$flow" -e VOS_E2E_STARTED="$started" \
-	"$image_runner" || true
-kill "$watchdog" 2>/dev/null || true
-if [ -f "$out/.timeout" ]; then
-	rm -f "$out/.timeout" "$out/exit-code"
-	setup_failed "Der Runner lief länger als $limit s und wurde beendet (hängender Browser?). Siehe docs/browserpruefung.md, Abschnitt 'Fehler verstehen'."
+# run_runner runs the flows of mode $1 (flow $2) and leaves the exit code
+# of the pass in $3/exit-code; the rest: settings of the mode.
+run_runner() {
+	run_mode=$1
+	run_flow=$2
+	dir=$3
+	shift 3
+	echo "→ Browser ($run_mode${run_flow:+, $run_flow})"
+	rm -f "$dir/exit-code" "$out/.timeout"
+	(sleep "$limit" && : >"$out/.timeout" && docker rm -f "$runner") >/dev/null 2>&1 &
+	watchdog=$!
+	logpids="$logpids $watchdog"
+	# Hardened like the test core and the module; Chromium runs without its
+	# own sandbox (Playwright's default), the container is the sandbox.
+	# "$@": the settings of the mode, set above.
+	# shellcheck disable=SC2086
+	docker run --rm --name "$runner" --network "container:$core" --shm-size 1g --init $user \
+		--cap-drop ALL --security-opt no-new-privileges \
+		-v "$outhost:/out" "$@" \
+		-e VOS_E2E_MODE="$run_mode" -e VOS_E2E_FLOW="$run_flow" -e VOS_E2E_STARTED="$started" \
+		"$image_runner" || true
+	kill "$watchdog" 2>/dev/null || true
+	if [ -f "$out/.timeout" ]; then
+		rm -f "$out/.timeout" "$dir/exit-code"
+		setup_failed "Der Runner lief länger als $limit s und wurde beendet (hängender Browser?). Siehe docs/browserpruefung.md, Abschnitt 'Fehler verstehen'."
+	fi
+	[ -f "$dir/exit-code" ] || setup_failed "Der Runner hat keinen Bericht geschrieben (Playwright lief nicht)."
+}
+
+code=0
+if [ "$first" = 1 ]; then
+	run_runner "$mode" "$flow" "$out" -e VOS_E2E_OUT=/out -e VOS_E2E_OUT_HOST="$out" "$@"
+	code=$(cat "$out/exit-code")
+	code1=$code
 fi
-[ -f "$out/exit-code" ] || setup_failed "Der Runner hat keinen Bericht geschrieben (Playwright lief nicht)."
-code=$(cat "$out/exit-code")
+if [ "$vorjahr" = 1 ]; then
+	# The second pass of the treasury (docs/browserpruefung.md, "Vorjahr"):
+	# the same test core, the module anew with the same flags, an empty
+	# /data, a new data key and a new restore marker. Its runner writes
+	# its own report to vorjahr/ and the one of both passes to the top,
+	# from the report of the first pass (VOS_E2E_FIRST).
+	part=vorjahr
+	set -- "$@" -e VOS_E2E_TOP=/out -e VOS_E2E_TOP_HOST="$out"
+	if [ "$first" = 1 ]; then
+		echo "→ Durchgang Vorjahr: $module mit leerer Datenbank neu starten"
+		docker rm -f "$mod" >/dev/null 2>>"$out/build.log" ||
+			setup_failed "Der Container des Moduls $module ließ sich nicht entfernen (siehe build.log)."
+		i=0
+		while [ -n "$(docker ps -aq --filter "name=^$mod\$")" ]; do
+			[ $i -lt 20 ] || setup_failed "Der Name des Moduls $module ist nach 10 s nicht frei (docker rm -f $mod)."
+			i=$((i + 1))
+			sleep 0.5
+		done
+		start_module module-vorjahr.log
+		wait_module module-vorjahr.log
+		set -- "$@" -e VOS_E2E_FIRST=/out/report.json
+	fi
+	mkdir -p "$out/vorjahr"
+	rm -f "$out/exit-code"
+	run_runner vorjahr "$vflow" "$out/vorjahr" -e VOS_E2E_OUT=/out/vorjahr -e VOS_E2E_OUT_HOST="$out/vorjahr" \
+		-e VOS_E2E_PART_STARTED="$(date +%s)" "$@"
+	[ -f "$out/exit-code" ] || setup_failed "Der Runner hat den Bericht beider Durchgänge nicht geschrieben."
+	code=$(cat "$out/exit-code")
+	# The worse of both passes, even if the report of both said otherwise.
+	[ -z "$code1" ] || [ "$code1" -le "$code" ] || code=$code1
+fi
 echo
 cat "$out/report.md"
 echo "→ $out (exit $code)"

@@ -10,9 +10,13 @@ import { BLACKED_OUT, clean, passkeySecrets, redact } from './redact.ts';
 import {
   EXIT,
   MAX_LINES,
+  VORJAHR_PROJECT,
+  VORJAHR_SETUP,
+  combine,
   flowTable,
   markdown,
   mergeRuns,
+  partsLine,
   sameKey,
   summarize,
   where,
@@ -547,4 +551,103 @@ test('strip removes escape sequences and control characters but newline and tab'
   ];
   for (const c of cases) assert.equal(strip(c.in), c.out, c.name);
   assert.equal(plain('\u001b]0;x\u0007 ok '), 'ok');
+});
+
+const vorjahrSetup = () => run(VORJAHR_SETUP, VORJAHR_PROJECT);
+const vorjahrRuns = () => [run('finanzen-vorjahr/abschluss', 'mobile-hell'), run('finanzen-vorjahr/abschluss', 'desktop-hell')];
+
+test('vorjahr: green flows after a green set-up give exit 0, without self-test, the set-up named', () => {
+  const r = summarize(vorjahrRuns(), undefined, 'vorjahr', 40, 'passed', vorjahrSetup());
+  assert.equal(r.result, 'ok');
+  assert.equal(r.selftest, undefined);
+  assert.equal(r.setup?.flow, VORJAHR_SETUP);
+  const md = markdown(r);
+  assert.match(md, /Aufbau Vorjahr \(finanzen-vorjahr\/setup, Projekt finanzen-vorjahr-setup\): grün\./);
+  assert.match(md, /^Tests: 3 bestanden$/m);
+  assert.doesNotMatch(md, /Selbsttest/);
+});
+
+test('vorjahr: a failed set-up is a finding (exit 1) that names the set-up and lists its step', () => {
+  const failed = run(VORJAHR_SETUP, VORJAHR_PROJECT, [{ ...finding('step', 'Jahr 2024 abschließen: 409'), page: '/closing?year=2024' }]);
+  const r = summarize([], undefined, 'vorjahr', 1, 'failed', failed, { notRun: 8 });
+  assert.equal(r.result, 'findings');
+  assert.equal(EXIT[r.result], 1);
+  assert.match(r.error ?? '', /Aufbau des Vorjahrs .* gescheitert.*409/);
+  const md = markdown(r);
+  assert.match(md, /- \*\*Schritt\*\* finanzen-vorjahr\/setup · finanzen-vorjahr-setup/);
+  assert.match(md, /Aufbau Vorjahr .*: rot \(1\)\./);
+  assert.match(md, /^Tests: 0 bestanden, 1 gescheitert$/m);
+});
+
+test('vorjahr: a set-up that did not run or was cut short is a set-up failure', () => {
+  assert.equal(summarize(vorjahrRuns(), undefined, 'vorjahr', 1).result, 'setup_failed');
+  const cut = vorjahrSetup();
+  cut.status = 'interrupted';
+  cut.tests = [{ title: 'Vorjahr aufbauen', status: 'interrupted' }];
+  assert.equal(summarize([], undefined, 'vorjahr', 1, 'passed', cut).result, 'setup_failed');
+});
+
+test('combine: the worse result of both passes, the runs of both, the paths of the second below its folder', () => {
+  const first = summarize([run('finanzen/abschluss', 'mobile-hell')], selftestOK, 'flows', 120);
+  const red = run('finanzen-vorjahr/abschluss', 'desktop-hell', [finding('step', 'absichtlich gescheitert')]);
+  red.trace = 'traces/finanzen-vorjahr/abschluss/desktop-hell/trace.zip';
+  const second = summarize([red], undefined, 'vorjahr', 50, 'passed', vorjahrSetup());
+  const both = combine(first, second, 'vorjahr', 180);
+  assert.equal(both.result, 'findings');
+  assert.equal(EXIT[both.result], 1);
+  assert.equal(both.duration_s, 180);
+  assert.equal(both.selftest?.ok, true);
+  assert.deepEqual(both.runs.map((r) => r.flow), ['finanzen/abschluss', 'finanzen-vorjahr/abschluss']);
+  assert.equal(both.runs[0]?.screenshots[0], shot);
+  assert.equal(both.runs[1]?.screenshots[0], `vorjahr/${shot}`);
+  assert.equal(both.runs[1]?.findings[0]?.screenshot, `vorjahr/${shot}`);
+  assert.equal(both.runs[1]?.trace, 'vorjahr/traces/finanzen-vorjahr/abschluss/desktop-hell/trace.zip');
+  assert.equal(both.setup?.screenshots[0], `vorjahr/${shot}`);
+  assert.deepEqual(
+    both.parts?.map((p) => [p.name, p.result, p.duration_s, p.report]),
+    [
+      ['Abläufe', 'ok', 120, ''],
+      ['Vorjahr', 'findings', 50, 'vorjahr/report.md'],
+    ],
+  );
+  const md = markdown(both, '.cache/browsercheck/x');
+  assert.match(md, /^# Browserprüfung imkerei: Befunde \(Exit 1\)/);
+  assert.match(md, /\| finanzen-vorjahr\/abschluss \|/);
+  assert.match(md, /\| finanzen\/abschluss \|/);
+  assert.match(md, /→ vorjahr\/screenshots\//);
+  assert.match(md, /^Durchgänge: Abläufe grün \(Exit 0, 120 s\) · Vorjahr Befunde \(Exit 1, 50 s, vorjahr\/report\.md\)$/m);
+  assert.match(md, /^Tests: 2 bestanden, 1 gescheitert$/m);
+  assert.match(md, /^Ordner: \.cache\/browsercheck\/x /m);
+  assert.ok(md.trimEnd().split('\n').length <= MAX_LINES);
+});
+
+test('combine: a set-up failure of either pass wins, errors name their pass', () => {
+  const first = summarize([], selftestOK, 'flows', 1, 'timedout');
+  const second = summarize(vorjahrRuns(), undefined, 'vorjahr', 1, 'passed', vorjahrSetup());
+  const both = combine(first, second, 'vorjahr', 2);
+  assert.equal(both.result, 'setup_failed');
+  assert.match(both.error ?? '', /^Abläufe: Die Prüfung hat ihr Zeitlimit/);
+  assert.equal(combine(second, first, 'vorjahr', 2).result, 'setup_failed');
+  assert.match(combine(undefined, first, 'vorjahr', 2).error ?? '', /^Vorjahr: /);
+});
+
+test('combine: only the second pass ran', () => {
+  const second = summarize(vorjahrRuns(), undefined, 'vorjahr', 30, 'passed', vorjahrSetup());
+  const both = combine(undefined, second, 'vorjahr', 35);
+  assert.equal(both.result, 'ok');
+  assert.equal(both.selftest, undefined);
+  assert.deepEqual(both.parts?.map((p) => p.name), ['Vorjahr']);
+  assert.equal(partsLine(both.parts ?? []), 'Durchgänge: Vorjahr grün (Exit 0, 30 s, vorjahr/report.md)');
+});
+
+test('mergeRuns keeps the annotations of the tests once, report.md names them', () => {
+  const note = 'Druckansicht (Befund F10-i): {"bar":"block"}';
+  const [r] = mergeRuns([
+    { flow: 'finanzen-vorjahr/abschluss', project: 'mobile-hell', title: 'a', status: 'passed', notes: [note] },
+    { flow: 'finanzen-vorjahr/abschluss', project: 'mobile-hell', title: 'b', status: 'passed', notes: [note, 'Fokus (Befund F10-i): body'] },
+  ]);
+  assert.deepEqual(r?.notes, [note, 'Fokus (Befund F10-i): body']);
+  const md = markdown(summarize([r!], undefined, 'vorjahr', 1, 'passed', vorjahrSetup()));
+  assert.match(md, /^Notizen der Abläufe: Druckansicht \(Befund F10-i\), Fokus \(Befund F10-i\); Werte unter notes in report\.json\.$/m);
+  assert.equal(r?.status, 'passed');
 });
