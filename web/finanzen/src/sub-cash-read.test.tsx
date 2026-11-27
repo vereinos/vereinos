@@ -273,6 +273,7 @@ describe('reversing with a sub cash box', () => {
       const links = whyLinks(app.container);
       expect(links).toHaveLength(1);
       expect(links[0]!.textContent).toBe(de.ledger.reversePairWhy);
+      expect(links[0]!.getAttribute('aria-label')).toBe(`Warum? (Buchung ${foreign.doc_no})`);
       const row = links[0]!.closest(wide ? 'tr' : 'li')!;
       expect(row.textContent).toContain(foreign.doc_no);
 

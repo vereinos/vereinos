@@ -167,8 +167,9 @@
     "balanceHelp": "Wie wird der Bestand gerechnet?",
     "reverse": "Stornieren",
     "reverseLabel": "Buchung {{number}} stornieren",
-    "reversePairForeign": "Gegenbuchung auf einer Kasse, die du nicht führst – stornieren kann das der Kassenwart.",
+    "reversePairForeign": "Diese Umbuchung kann nur der Kassenwart stornieren.",
     "reversePairWhy": "Warum?",
+    "reversePairWhyLabel": "Warum? (Buchung {{number}})",
     "unknownCategory": "unbekannte Kategorie",
     "col": {
       "number": "Beleg",

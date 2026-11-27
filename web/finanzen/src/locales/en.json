@@ -167,8 +167,9 @@
     "balanceHelp": "How is the balance worked out?",
     "reverse": "Reverse",
     "reverseLabel": "Reverse entry {{number}}",
-    "reversePairForeign": "The counter entry is on a cash box you don't keep – the treasurer can reverse it.",
+    "reversePairForeign": "Only the treasurer can reverse this transfer.",
     "reversePairWhy": "Why?",
+    "reversePairWhyLabel": "Why? (entry {{number}})",
     "unknownCategory": "unknown category",
     "col": {
       "number": "Document",

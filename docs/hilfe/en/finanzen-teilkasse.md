@@ -38,6 +38,8 @@ You reverse a **transfer** only if both cash boxes are yours (see [Reversing a t
 
 A transfer has two halves: the entry on one cash box and the **counter entry** on the other. A reversal always reverses both, so that the cash boxes add up together.
 
-If both halves are on your cash boxes, the transfer has **Reverse** like any entry. If the counter entry is on a cash box you don't keep, for example the bank account of the club, it says instead of the button “The counter entry is on a cash box you don't keep – the treasurer can reverse it.” Otherwise you would book on a cash box that is not yours. Tell the treasurer which entry is wrong; they reverse it.
+If both halves are on your cash boxes, the transfer has **Reverse** like any entry. If the counter entry is on a cash box you don't keep, for example the bank account of the club, it says instead of the button “Only the treasurer can reverse this transfer.” That is not your fault, you did nothing wrong: a reversal would also have to book on the other cash box, and you don't keep it.
 
-If your role has just changed, the button may still show for a short while. Then the dialog says on reversing that the counter entry is on a cash box you don't keep, and nothing is reversed.
+If such a transfer is wrong, tell the treasurer. Give them the document number as the cash book shows it (for example L2-2026-0001) and what is wrong; they reverse it. Until then you need not do anything else.
+
+If your role has just changed, the button may still show for a short while. If you reverse then, a message tells you that the counter entry is on a cash box you don't keep; nothing is reversed.

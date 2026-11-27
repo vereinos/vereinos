@@ -55,7 +55,8 @@ async function assignBox(page: Page, vos: Vos, box: { code: string; name: string
 // projects share the role), each chip of hers marked "deine".
 // Transfers (F3c-iv): Anna also gives her U<slot> and books K1 → L<slot>;
 // Lea books L<slot> → U<slot>. On L<slot> the transfer with U<slot> has
-// "Stornieren", the one from K1 a note with "Warum?" instead.
+// "Stornieren", the one from K1 a note with "Warum?" instead (scrolled
+// into view, so the screenshot at 360 px shows its card).
 test('Teilkasse mit Kassenbuch ansehen', async ({ page, context, vos }, info) => {
   test.setTimeout(180_000);
   const n = slot(info);
@@ -71,7 +72,10 @@ test('Teilkasse mit Kassenbuch ansehen', async ({ page, context, vos }, info) =>
   await input(page, 'form.toAccount').selectOption({ label: accountLabel(box) });
   await input(page, 'form.amount').fill(`2${n},00`);
   await input(page, 'form.text').fill(fromBank);
-  expect(await bookIt(page)).toHaveLength(2);
+  const bankNumbers = await bookIt(page);
+  expect(bankNumbers).toHaveLength(2);
+  const fromBankNo = bankNumbers.find((no) => no.startsWith(`${box.code}-`))!;
+  expect(fromBankNo).toBeDefined();
 
   await signInAsLea(context, info);
   await page.goto(`/login`);
@@ -127,7 +131,8 @@ test('Teilkasse mit Kassenbuch ansehen', async ({ page, context, vos }, info) =>
   await expect(entry(toOther).getByText(t('ledger.reversePairForeign'), { exact: true })).toHaveCount(0);
   await expect(entry(fromBank).getByRole('button', { name: /stornieren$/ })).toHaveCount(0);
   await expect(entry(fromBank).getByText(t('ledger.reversePairForeign'), { exact: true })).toBeVisible();
-  await expectHelp(entry(fromBank), 'umbuchung', t('ledger.reversePairWhy'), 'finanzen-teilkasse');
+  await expectHelp(entry(fromBank), 'umbuchung', t('ledger.reversePairWhyLabel', { number: fromBankNo }), 'finanzen-teilkasse');
+  await entry(fromBank).scrollIntoViewIfNeeded();
   await vos.check('Lea: Umbuchungen auf der eigenen Kasse');
 
   await openMenuEntry(page, 'nav.overview');

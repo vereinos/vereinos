@@ -38,6 +38,8 @@ Eine **Umbuchung** stornierst du nur, wenn beide Kassen deine sind (siehe [Umbuc
 
 Eine Umbuchung hat zwei Hälften: die Buchung auf der einen Kasse und die **Gegenbuchung** auf der anderen. Ein Storno storniert immer beide, damit die Kassen zusammen stimmen.
 
-Liegen beide Hälften auf deinen Kassen, steht an der Umbuchung **Stornieren** wie bei jeder Buchung. Liegt die Gegenbuchung auf einer Kasse, die du nicht führst, zum Beispiel auf dem Girokonto des Vereins, steht dort statt des Knopfs „Gegenbuchung auf einer Kasse, die du nicht führst – stornieren kann das der Kassenwart.“ Du müsstest sonst auf einer fremden Kasse buchen. Sag dem Kassenwart Bescheid, welche Buchung falsch ist; er storniert sie.
+Liegen beide Hälften auf deinen Kassen, steht an der Umbuchung **Stornieren** wie bei jeder Buchung. Liegt die Gegenbuchung auf einer Kasse, die du nicht führst, zum Beispiel auf dem Girokonto des Vereins, steht dort statt des Knopfs „Diese Umbuchung kann nur der Kassenwart stornieren.“ Das liegt nicht an dir, du hast nichts falsch gemacht: Ein Storno müsste auch auf der anderen Kasse buchen, und die führst du nicht.
 
-Hat sich deine Rolle gerade geändert, kann der Knopf noch kurz zu sehen sein. Dann sagt der Dialog beim Stornieren, dass die Gegenbuchung auf einer Kasse liegt, die du nicht führst, und es wird nichts storniert.
+Ist so eine Umbuchung falsch, sag dem Kassenwart Bescheid. Nenn ihm die Belegnummer, wie sie im Kassenbuch steht (zum Beispiel L2-2026-0001), und was falsch ist; er storniert sie. Bis dahin musst du nichts weiter tun.
+
+Hat sich deine Rolle gerade geändert, kann der Knopf noch kurz zu sehen sein. Stornierst du dann, sagt dir eine Meldung, dass die Gegenbuchung auf einer Kasse liegt, die du nicht führst; storniert wird nichts.

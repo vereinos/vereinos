@@ -91,9 +91,14 @@ export function EntryList({
     if (!onReverse || !reversible(e)) return null;
     if (mayReverse && !mayReverse(e)) {
       return (
-        <p className="text-body-small text-on-surface-variant">
+        <p className="text-body-medium text-on-surface-variant">
           <span>{t('ledger.reversePairForeign')}</span>{' '}
-          <HelpLink href="/hilfe/finanzen-teilkasse#umbuchung" label={t('ledger.reversePairWhy')} className="-my-3 px-1 align-middle" />
+          <HelpLink
+            href="/hilfe/finanzen-teilkasse#umbuchung"
+            label={t('ledger.reversePairWhy')}
+            ariaLabel={t('ledger.reversePairWhyLabel', { number: e.doc_no })}
+            className="-my-3 px-1 align-middle"
+          />
         </p>
       );
     }
