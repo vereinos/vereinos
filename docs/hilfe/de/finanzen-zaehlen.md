@@ -39,3 +39,17 @@ Hat jemand in der Zwischenzeit auf der Kasse gebucht, sagt die Kasse das beim Sp
 Nach dem Speichern stehen Gezählt, Laut Kassenbuch, Differenz und – wenn gebucht wurde – die **Belegnummer** da. **Kassenbericht drucken** (offene Ladenkasse) bzw. **Zählprotokoll drucken** (Kasse mit Einzelbuchungen) öffnet die Seite zum Drucken in einem neuen Fenster: mit Stückelung, Rechnung, einer Kontrollnummer zum Vergleichen mit dem gespeicherten Stand und Zeile für die Unterschrift. Blockiert der Browser das Fenster, sagt die Kasse das; erlaube dann Pop-ups für diese Seite.
 
 Unter **Zählungen** stehen alle Zählungen des Jahres, die neueste zuerst, jede mit Tag, Gezählt, Differenz, Beleg und einem Knopf zum erneuten Drucken. **Fertig** führt ins Kassenbuch, wo die Tageslosung mit dem Vermerk „Zählung“ steht.
+
+## Festkasse {#festkasse}
+
+Wie du eine Kasse für ein Vereinsfest in einem Schritt öffnest, nach dem Fest zählst und schließt, steht unter [Festkasse](/hilfe/finanzen-festkasse).
+
+## Erinnerung {#erinnerung}
+
+Die Kasse erinnert an fällige Zählungen mit einer Benachrichtigung „Barkasse zählen“ in der Glocke:
+
+- bei einer Kasse mit Einzelbuchungen 31 Tage nach der letzten Zählung und danach alle 31 Tage,
+- bei Theke und Festkasse am Tag nach einem Tag, an dem gebucht, aber nicht gezählt wurde,
+- ab dem 27.12. einmal für jede Kasse mit Bestand, damit sie zum 31.12. gezählt wird.
+
+Die Erinnerung geht an die Rolle für Benachrichtigungen aus den Einstellungen und an die Rollen, die die Kasse als Teilkasse führen. Sie nennt Kürzel und Namen der Kasse, keine Beträge und keine Personen. Wer sie nicht möchte, schaltet „Barkasse zählen“ in den eigenen Einstellungen von VereinOS ab. Tage mit Thekenbetrieb ganz ohne Buchung erkennt die Kasse nicht. Wer in mehreren Rollen ist, die die Erinnerung bekommen, kann sie mehrfach bekommen. Eine Kasse, die nicht mehr gebraucht wird, deaktivierst du unter Einrichten → Konten; dann kommt für sie keine Erinnerung mehr.

@@ -554,6 +554,7 @@ function Facts({ a, name }: { a: AuditData; name: (id: string) => string }) {
             <Row label={t('audit.facts.writtenOn')} value={t('audit.facts.writtenLater', { day: day(l.written_on), count: l.days })} />
           </dl>
           {carryDocs.has(l.doc_no) && <p className="text-on-surface-variant">{t('audit.facts.lateCarry')}</p>}
+          {l.closing && <p className="text-on-surface-variant">{t('audit.facts.lateClosing')}</p>}
           </>
         ))}
       </FactSection>

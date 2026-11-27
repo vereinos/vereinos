@@ -55,6 +55,7 @@ type Core struct {
 	departmentCalls   int
 	// notifyStatus, if set, is the answer of the notification endpoint.
 	notifyStatus  int
+	roleStatus    map[string]int
 	notifications []Notification
 }
 
@@ -80,6 +81,21 @@ func (c *Core) SetNotifyStatus(status int) {
 	c.notifyStatus = status
 }
 
+// SetNotifyStatusFor makes the notification endpoint answer status for
+// notifications to role; 0 is 202, -1 removes it.
+func (c *Core) SetNotifyStatusFor(role string, status int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.roleStatus == nil {
+		c.roleStatus = map[string]int{}
+	}
+	if status < 0 {
+		delete(c.roleStatus, role)
+		return
+	}
+	c.roleStatus[role] = status
+}
+
 // Notifications returns the notifications received so far, also those
 // answered with an error.
 func (c *Core) Notifications() []Notification {
@@ -101,6 +117,9 @@ func (c *Core) notify(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
 	c.notifications = append(c.notifications, n)
 	status := c.notifyStatus
+	if st, ok := c.roleStatus[n.To.Role]; ok {
+		status = st
+	}
 	c.mu.Unlock()
 	if status != 0 {
 		writeJSON(w, status, map[string]string{"error": "internal"})

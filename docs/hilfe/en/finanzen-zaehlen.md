@@ -39,3 +39,17 @@ If someone booked on the box in the meantime, the treasury says so on saving and
 After saving you see Counted, Cash book, Difference and – if something was booked – the **document number**. **Print the daily report** (open till) or **Print the count record** (box with single entries) opens the page to print in a new window: with the denominations, the sum, a control number to compare with the saved state and a line for the signature. If the browser blocks the window, the treasury says so; allow pop-ups for this page then.
 
 Under **Counts** you find all counts of the year, newest first, each with day, counted, difference, document and a button to print again. **Done** leads to the cash book, where the daily takings show the mark “Count”.
+
+## Event cash box {#festkasse}
+
+How to open a cash box for a club event in one step, count it after the event and close it is under [Event cash box](/hilfe/finanzen-festkasse).
+
+## Reminder {#erinnerung}
+
+The treasury reminds of due counts with a notification “Count cash box” in the bell:
+
+- for a box with single entries 31 days after the last count and every 31 days after that,
+- for a bar or event cash box on the day after a day with entries but no count,
+- from December 27th once for every box with a balance, so that it is counted for December 31st.
+
+The reminder goes to the notification role of the settings and to the roles that keep the box as a sub cash box. It names code and name of the box, no amounts and no persons. Who does not want it turns “Count cash box” off in their own VereinOS settings. Days with a bar open but no entry at all are not noticed. Who holds several roles that get the reminder may get it more than once. A box no longer needed you deactivate under Set up → Accounts; then no reminder comes for it.

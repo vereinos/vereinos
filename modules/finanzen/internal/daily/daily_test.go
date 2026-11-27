@@ -110,7 +110,7 @@ func TestAnchor(t *testing.T) {
 	entries := e.book("2026-11-20")
 	e.setDay("2026-12-02")
 	e.run()
-	got := e.core.Notifications()
+	got := e.anchors()
 	if len(got) != 1 {
 		t.Fatalf("%d notifications", len(got))
 	}
@@ -129,7 +129,7 @@ func TestAnchor(t *testing.T) {
 	}
 	e.setDay("2026-12-31")
 	e.run()
-	if len(e.core.Notifications()) != 1 {
+	if len(e.anchors()) != 1 {
 		t.Fatal("sent twice in a month")
 	}
 	logs := e.logs.String()
@@ -151,13 +151,13 @@ func TestAnchorRetry(t *testing.T) {
 	e.setDay("2026-12-01")
 	e.core.SetNotifyStatus(http.StatusInternalServerError)
 	e.run()
-	if len(e.core.Notifications()) != 1 || e.anchorMonth() != "" {
-		t.Fatalf("%d %q", len(e.core.Notifications()), e.anchorMonth())
+	if len(e.anchors()) != 1 || e.anchorMonth() != "" {
+		t.Fatalf("%d %q", len(e.anchors()), e.anchorMonth())
 	}
 	e.core.SetNotifyStatus(0)
 	e.run()
-	if len(e.core.Notifications()) != 2 || e.anchorMonth() != "2026-11" {
-		t.Fatalf("%d %q", len(e.core.Notifications()), e.anchorMonth())
+	if len(e.anchors()) != 2 || e.anchorMonth() != "2026-11" {
+		t.Fatalf("%d %q", len(e.anchors()), e.anchorMonth())
 	}
 	var n int
 	db, err := sql.Open("sqlite", e.path)
@@ -179,7 +179,7 @@ func TestAnchorBroken(t *testing.T) {
 	e.exec(`UPDATE entries SET amount_cents = 1 WHERE chain_seq = 2`)
 	e.setDay("2026-12-01")
 	e.run()
-	got := e.core.Notifications()
+	got := e.anchors()
 	if len(got) != 1 || got[0].Importance != "high" || !strings.HasSuffix(got[0].Text["de"], "Kette unterbrochen ab Nr. 2") ||
 		!strings.HasSuffix(got[0].Text["en"], "chain broken from no. 2") {
 		t.Fatalf("%+v", got)
@@ -192,15 +192,15 @@ func TestAnchorQuiet(t *testing.T) {
 	e := newEnv(t, "2026-11-25")
 	e.setDay("2026-12-01")
 	e.run()
-	if len(e.core.Notifications()) != 0 || e.anchorMonth() != "2026-11" {
-		t.Fatalf("%d %q", len(e.core.Notifications()), e.anchorMonth())
+	if len(e.anchors()) != 0 || e.anchorMonth() != "2026-11" {
+		t.Fatalf("%d %q", len(e.anchors()), e.anchorMonth())
 	}
 	e = newEnv(t, "2026-11-25")
 	e.book("2026-11-20")
 	e.setDay("2026-12-01")
 	Run(context.Background(), e.store, nil, e.log)
-	if len(e.core.Notifications()) != 0 || e.anchorMonth() != "" {
-		t.Fatalf("without sender: %d %q", len(e.core.Notifications()), e.anchorMonth())
+	if len(e.anchors()) != 0 || e.anchorMonth() != "" {
+		t.Fatalf("without sender: %d %q", len(e.anchors()), e.anchorMonth())
 	}
 }
 
@@ -295,4 +295,15 @@ func (e *env) count(q string) int {
 		e.t.Fatal(err)
 	}
 	return n
+}
+
+// anchors are the notifications of the monthly anchor the core got.
+func (e *env) anchors() []fakecore.Notification {
+	var out []fakecore.Notification
+	for _, n := range e.core.Notifications() {
+		if n.Kind == Kind {
+			out = append(out, n)
+		}
+	}
+	return out
 }

@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react';
+import { Plus, Store } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -7,6 +7,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { Select } from '@vereinos/ui/components/select';
 import { useAccounts, useMe, useRoles, useSubCash, useYears } from '@/api/hooks';
 import { AccountDialog } from '@/components/account-dialog';
+import { FestkasseDialog } from '@/components/festkasse-dialog';
 import { type AccountAction, AccountList } from '@/components/account-list';
 import { StatusBanners } from '@/components/banners';
 import { Message } from '@/components/message';
@@ -15,9 +16,11 @@ import { SubCashDialog } from '@/components/sub-cash-dialog';
 import { HelpLink, PageHeader } from '@/components/page';
 import { Empty, ErrorView, Loading } from '@/components/states';
 import { useReturnFocus } from '@/lib/return-focus';
+import { usePermissions } from '@/lib/rights';
+import type { Account } from '@/types';
 import { pickYear } from './ledger';
 
-type Open = { kind: 'create' } | AccountAction | null;
+type Open = { kind: 'create' } | { kind: 'fest' } | AccountAction | null;
 
 /**
  * Konten und Anfangsbestände (/accounts?year=<jahr>, finanzen.einrichten):
@@ -26,7 +29,9 @@ type Open = { kind: 'create' } | AccountAction | null;
  * their dialogs. Each account names the roles of its sub cash box (names
  * from GET /api/roles; without the core their IDs) and "Rollen zuordnen"
  * opens the dialog; if only GET /api/sub-cash fails, the accounts stay
- * usable and the line says so. The address holds only the year.
+ * usable and the line says so. With finanzen.buchen too, "Festkasse
+ * öffnen" creates an open till with its change money; afterwards the
+ * page offers to assign it a sub cash box. The address holds only the year.
  */
 export function AccountsPage() {
   const { t } = useTranslation();
@@ -49,11 +54,15 @@ export function AccountsPage() {
   };
   const [open, setOpen] = useState<Open>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // The cash box just opened: the page offers its sub cash box until the next step.
+  const [opened, setOpened] = useState<Account | null>(null);
+  const may = usePermissions();
   const focus = useReturnFocus();
 
   const show = (o: Exclude<Open, null>, from: HTMLElement) => {
     focus.remember(from);
     setMessage(null);
+    setOpened(null);
     setOpen(o);
   };
   const close = () => {
@@ -71,10 +80,18 @@ export function AccountsPage() {
       title={t('accounts.title')}
       help="/hilfe/finanzen-einrichten#konten"
       actions={
-        <Button onClick={(e) => show({ kind: 'create' }, e.currentTarget)}>
-          <Plus aria-hidden="true" />
-          {t('accounts.create')}
-        </Button>
+        <>
+          {may.cashBox && (
+            <Button variant="outline" onClick={(e) => show({ kind: 'fest' }, e.currentTarget)}>
+              <Store aria-hidden="true" />
+              {t('festkasse.open')}
+            </Button>
+          )}
+          <Button onClick={(e) => show({ kind: 'create' }, e.currentTarget)}>
+            <Plus aria-hidden="true" />
+            {t('accounts.create')}
+          </Button>
+        </>
       }
     />
   );
@@ -99,7 +116,16 @@ export function AccountsPage() {
     <>
       {header}
       <StatusBanners />
+      {!may.cashBox && <p className="text-body-medium text-on-surface-variant">{t('festkasse.rightsNote')}</p>}
       <Message text={message} />
+      {opened && (
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-body-medium">{t('festkasse.whoKeeps')}</p>
+          <Button variant="outline" onClick={(e) => show({ kind: 'subCash', account: opened }, e.currentTarget)}>
+            {t('festkasse.assign')}
+          </Button>
+        </div>
+      )}
       {year === null ? (
         <Empty title={t('accounts.noYear')} text={t('accounts.noYearText')}>
           <Button asChild variant="outline">
@@ -145,6 +171,17 @@ export function AccountsPage() {
         subCashUnknown={subCash.isError}
       />
       {open?.kind === 'create' && <AccountDialog onClose={close} onDone={done} />}
+      {open?.kind === 'fest' && (
+        <FestkasseDialog
+          accounts={list}
+          today={today}
+          onClose={close}
+          onDone={(m, account) => {
+            done(m);
+            setOpened(account);
+          }}
+        />
+      )}
       {open?.kind === 'edit' && <AccountDialog account={open.account} onClose={close} onDone={done} />}
       {open?.kind === 'subCash' && <SubCashDialog account={open.account} assigned={subCashOf(open.account.id)} onClose={close} onDone={done} />}
       {open?.kind === 'opening' && <OpeningDialog account={open.account} year={open.year} onClose={close} onDone={done} />}

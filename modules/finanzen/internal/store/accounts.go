@@ -220,32 +220,38 @@ func (s *Store) CreateAccount(ctx context.Context, in AccountInput, sub string) 
 	if err != nil {
 		return Account{}, err
 	}
-	id := s.newID()
 	var out Account
 	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
-		var n, taken int
-		if err := tx.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE code = ?) FROM accounts`, in.Code).Scan(&n, &taken); err != nil {
-			return fmt.Errorf("store: create account: %w", err)
-		}
-		switch {
-		case taken > 0:
-			return ErrCodeExists
-		case n >= MaxAccounts:
-			return ErrTooManyAccounts
-		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO accounts (id, code, name, kind, cash_mode, default_area, iban_last4, active, created_by_sub, created_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
-			id, in.Code, in.Name, in.Kind, in.CashMode, in.DefaultArea, in.IBANLast4, nullable(sub), formatTime(s.now()))
-		if err != nil {
-			return fmt.Errorf("store: create account: %w", err)
-		}
-		if err := s.audit(ctx, tx, sub, AuditAccountChanged, id, DetailCreated); err != nil {
-			return err
-		}
-		out, err = readAccount(ctx, tx, id)
+		var err error
+		out, err = s.createAccount(ctx, tx, in, sub)
 		return err
 	})
 	return out, err
+}
+
+// createAccount is CreateAccount in tx for in already validated.
+func (s *Store) createAccount(ctx context.Context, tx *sql.Tx, in AccountInput, sub string) (Account, error) {
+	var n, taken int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*), count(*) FILTER (WHERE code = ?) FROM accounts`, in.Code).Scan(&n, &taken); err != nil {
+		return Account{}, fmt.Errorf("store: create account: %w", err)
+	}
+	switch {
+	case taken > 0:
+		return Account{}, ErrCodeExists
+	case n >= MaxAccounts:
+		return Account{}, ErrTooManyAccounts
+	}
+	id := s.newID()
+	_, err := tx.ExecContext(ctx, `INSERT INTO accounts (id, code, name, kind, cash_mode, default_area, iban_last4, active, created_by_sub, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+		id, in.Code, in.Name, in.Kind, in.CashMode, in.DefaultArea, in.IBANLast4, nullable(sub), formatTime(s.now()))
+	if err != nil {
+		return Account{}, fmt.Errorf("store: create account: %w", err)
+	}
+	if err := s.audit(ctx, tx, sub, AuditAccountChanged, id, DetailCreated); err != nil {
+		return Account{}, err
+	}
+	return readAccount(ctx, tx, id)
 }
 
 // PatchAccount changes the fields set in p as sub. A change of name,

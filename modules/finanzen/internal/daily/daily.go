@@ -1,9 +1,10 @@
 // Package daily is the daily run of the module: at the start and every
-// Every after it lets requests to reopen a year expire, deletes drafts, entries with their lines, number floors
-// and rows of the audit log past their period, and once a month sends
+// Every after it lets requests to reopen a year expire, deletes drafts, entries with their lines, number floors,
+// rows of the audit log and reminders to count past their period, once a month sends
 // the head of the hash chain of every year with entries to the role
-// settings.notify_role (the monthly anchor). The log gets counts and
-// status codes only: no text, amount, document number or hash.
+// settings.notify_role (the monthly anchor), and reminds the roles of a
+// cash box to count it (R3-h). The log gets counts and
+// status codes only: no text, amount, document number, hash or account.
 package daily
 
 import (
@@ -11,6 +12,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -24,6 +26,10 @@ const Every = 24 * time.Hour
 
 // Kind is the kind of notification of provides.notifications.
 const Kind = "finanzen.anchor"
+
+// CountKind is the kind of notification of a reminder to count a cash
+// box (F3a-ii).
+const CountKind = "finanzen.count"
 
 // maxText is the limit of the core for the text of a notification per
 // language (sdk/notifications.md).
@@ -41,6 +47,9 @@ type Store interface {
 	PurgeRecords(ctx context.Context) (store.PurgeResult, error)
 	PurgeAudit(ctx context.Context) (int, error)
 	ExpireReopenings(ctx context.Context) (int, error)
+	DueCountReminders(ctx context.Context) ([]store.CountReminder, error)
+	MarkCountReminder(ctx context.Context, accountID, occasion, dueOn string) error
+	PurgeCountReminders(ctx context.Context) (int, error)
 }
 
 // Notifier sends a notification and returns the status of the core
@@ -93,8 +102,18 @@ func Run(ctx context.Context, st Store, n Notifier, log *slog.Logger) {
 	case rows > 0:
 		log.Info("finanzen: audit log purged", "rows", rows)
 	}
+	reminders, err := st.PurgeCountReminders(ctx)
+	switch {
+	case err != nil && ctx.Err() == nil:
+		log.Error("finanzen: purging count reminders failed", "err", err)
+	case reminders > 0:
+		log.Info("finanzen: count reminders purged", "rows", reminders)
+	}
 	if err := anchor(ctx, st, n, log); err != nil && ctx.Err() == nil {
 		log.Error("finanzen: monthly anchor failed", "err", err)
+	}
+	if err := remind(ctx, st, n, log); err != nil && ctx.Err() == nil {
+		log.Error("finanzen: count reminders failed", "err", err)
 	}
 }
 
@@ -196,4 +215,106 @@ func fits(lines []string, line string) bool {
 		n += utf8.RuneCountInString(l) + 1
 	}
 	return n <= maxText
+}
+
+// CountKey is the key of a reminder to count for one role: account,
+// occasion, day and role, no person. The core forgets nothing it took
+// under a key for 7 days, and a key per role keeps the roles apart (the
+// core dedups by key alone).
+func CountKey(r store.CountReminder, role string) string {
+	return "finanzen-count-" + r.AccountID + "-" + strings.ToLower(r.Occasion) + "-" + r.DueOn + "-" + role
+}
+
+// recipients are notify_role and the roles of the sub cash box, each once.
+func recipients(notifyRole string, roles []string) []string {
+	out := []string{notifyRole}
+	for _, r := range roles {
+		if !slices.Contains(out, r) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// remind sends every reminder to count that is due to all its roles and
+// remembers it only after every role was taken (202); otherwise the next
+// run sends it again under the same keys.
+func remind(ctx context.Context, st Store, n Notifier, log *slog.Logger) error {
+	if n == nil {
+		return nil
+	}
+	due, err := st.DueCountReminders(ctx)
+	if err != nil || len(due) == 0 {
+		return err
+	}
+	settings, err := st.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	sent, failed := 0, 0
+	for i, r := range due {
+		taken, down := true, false
+		for _, role := range recipients(settings.NotifyRole, r.RoleIDs) {
+			status, err := n.Send(ctx, countNotification(r, role))
+			switch {
+			case err != nil:
+				if ctx.Err() != nil {
+					return ctx.Err()
+				}
+				log.Warn("finanzen: count reminder not sent", "err", "network")
+				taken, down = false, true
+			case status != http.StatusAccepted:
+				log.Warn("finanzen: count reminder not sent", "status", status)
+				taken = false
+			}
+			if !taken {
+				break
+			}
+		}
+		if down {
+			// Without an answer of the core the rest would wait for the
+			// time limit one by one; the next run sends them all.
+			failed += len(due) - i
+			break
+		}
+		if !taken {
+			failed++
+			continue
+		}
+		if err := st.MarkCountReminder(ctx, r.AccountID, r.Occasion, r.DueOn); err != nil {
+			return err
+		}
+		sent++
+	}
+	log.Info("finanzen: count reminders", "sent", sent, "failed", failed)
+	return nil
+}
+
+// countNotification is the reminder r for role: the title names code and
+// name of the account, the text the days or the day; no amount, no
+// person.
+func countNotification(r store.CountReminder, role string) notify.Notification {
+	box := r.Code + " " + r.Name
+	n := notify.Notification{Role: role, Kind: CountKind, Importance: "normal", Key: CountKey(r, role),
+		Title: notify.Text{"de": "Barkasse zählen: " + box, "en": "Count cash box: " + box},
+	}
+	day, _ := time.Parse(time.DateOnly, r.DueOn)
+	switch r.Occasion {
+	case store.ReminderLedger:
+		n.Text = notify.Text{
+			"de": fmt.Sprintf("Die Kasse wurde seit %d Tagen nicht gezählt. Bitte zählen und die Zählung in der Vereinskasse speichern.", r.Days),
+			"en": fmt.Sprintf("The cash box has not been counted for %d days. Please count it and save the count in the club treasury.", r.Days),
+		}
+	case store.ReminderTill:
+		n.Text = notify.Text{
+			"de": "Am " + day.Format("02.01.2006") + " wurde in der Kasse gebucht, aber nicht gezählt. Bitte die Zählung für diesen Tag in der Vereinskasse nachholen.",
+			"en": "There are entries in the cash box on " + r.DueOn + ", but no count. Please catch up the count for that day in the club treasury.",
+		}
+	default:
+		n.Text = notify.Text{
+			"de": "Bitte bis 31.12. zählen: Für den Jahresabschluss muss jede Kasse mit Bestand am " + day.Format("02.01.2006") + " gezählt sein.",
+			"en": "Please count by December 31st: for the closing of the year every cash box with a balance must be counted on " + r.DueOn + ".",
+		}
+	}
+	return n
 }

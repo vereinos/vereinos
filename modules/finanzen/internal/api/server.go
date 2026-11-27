@@ -94,6 +94,8 @@ type Store interface {
 	CountReportData(ctx context.Context, accountID, id string) (store.CountReport, error)
 	CountsBy(ctx context.Context, sub string) (bool, error)
 	SubCashes(ctx context.Context) ([]store.SubCash, error)
+	OpenFestkasse(ctx context.Context, in store.FestkasseInput, sub string) (store.CashBoxResult, error)
+	CloseCashBox(ctx context.Context, id, toID, day, sub string) (store.CashBoxResult, error)
 	SetSubCash(ctx context.Context, accountID string, roleIDs []string, sub string) (store.Account, bool, error)
 	EntryAccounts(ctx context.Context, id string) ([]string, error)
 	YearChecklist(ctx context.Context, year int) (store.YearChecklist, error)
@@ -225,18 +227,29 @@ type handlerFunc func(w http.ResponseWriter, r *http.Request, sess *session.Sess
 
 // route is a route of /api with the right it needs and what it does for
 // a sub cash box. anyRight, when not empty, replaces right: any one of
-// its rights opens the route. A route with neither opens to nobody.
+// its rights opens the route. allRights, when not empty, replaces both:
+// only every one of its rights together opens the route. A route with
+// none of them opens to nobody.
 type route struct {
-	pattern  string
-	right    string
-	anyRight []string
-	partial  partialAccess
-	handler  handlerFunc
+	pattern   string
+	right     string
+	anyRight  []string
+	allRights []string
+	partial   partialAccess
+	handler   handlerFunc
 }
 
 // allows reports whether sess holds the right of rt, fail-closed: an
 // empty right never matches.
 func (rt route) allows(sess *session.Session) bool {
+	if len(rt.allRights) > 0 {
+		for _, r := range rt.allRights {
+			if r == "" || !sess.Has(r) {
+				return false
+			}
+		}
+		return true
+	}
 	rights := rt.anyRight
 	if len(rights) == 0 {
 		rights = []string{rt.right}
@@ -255,7 +268,8 @@ func (rt route) allows(sess *session.Session) bool {
 // confirming or declining that request abschliessen or bestaetigen), the audit page and the drafts
 // of the audit note finanzen.pruefen (its report finanzen.lesen), every other change, the departments and roles of the
 // core, the sub cash boxes and the setup wizard (reading its state too)
-// finanzen.einrichten. partial is the table of F3b; every route not
+// finanzen.einrichten; opening and closing a cash box both
+// finanzen.einrichten and finanzen.buchen (R3-j). partial is the table of F3b; every route not
 // marked stays closed to finanzen.teilkasse alone.
 func (s *server) routes() []route {
 	return []route{
@@ -269,6 +283,8 @@ func (s *server) routes() []route {
 		{pattern: "PATCH /api/accounts/{id}", right: RightSetup, handler: s.patchAccount},
 		{pattern: "PUT /api/accounts/{id}/opening/{year}", right: RightSetup, handler: s.putOpening},
 		{pattern: "PUT /api/accounts/{id}/sub-cash", right: RightSetup, handler: s.putSubCash},
+		{pattern: "POST /api/festkassen", allRights: []string{RightSetup, RightBook}, handler: s.openFestkasse},
+		{pattern: "POST /api/accounts/{id}/close", allRights: []string{RightSetup, RightBook}, handler: s.closeCashBox},
 		{pattern: "GET /api/accounts/{id}/count", right: RightBook, partial: partialFiltered, handler: s.getCountPreview},
 		{pattern: "POST /api/accounts/{id}/counts", right: RightBook, partial: partialFiltered, handler: s.saveCount},
 		{pattern: "GET /api/accounts/{id}/counts", right: RightRead, partial: partialFiltered, handler: s.listCounts},
@@ -475,6 +491,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var changed *store.CountChangedError
 	var failed *store.ChecklistFailedError
 	var bank *store.BankMismatchError
+	var target *store.TargetCountedError
 	switch {
 	case errors.Is(err, store.ErrYearOpen):
 		apiError(w, http.StatusConflict, "year_open")
@@ -518,6 +535,14 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "cash_negative", "day": cash.Day})
 	case errors.As(err, &changed):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": "count_changed", "book_cents": changed.BookCents})
+	case errors.Is(err, store.ErrNotCounted):
+		apiError(w, http.StatusConflict, "not_counted")
+	case errors.Is(err, store.ErrCountStale):
+		apiError(w, http.StatusConflict, "count_stale")
+	case errors.Is(err, store.ErrCountNewYear):
+		apiError(w, http.StatusConflict, "count_new_year")
+	case errors.As(err, &target):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "target_counted", "day": target.Day})
 	case errors.Is(err, store.ErrNotCash):
 		apiError(w, http.StatusConflict, "not_cash")
 	case errors.Is(err, store.ErrTakingsNegative):
