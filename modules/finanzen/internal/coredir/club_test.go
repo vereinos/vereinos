@@ -64,8 +64,9 @@ func TestClubName(t *testing.T) {
 }
 
 // TestClubNameFailures: every failure is "" without a panic, the name
-// of before included; 404 is only debug, other failures warn once per
-// ClubWarnEvery; the name is never logged.
+// of before included; 404 is only debug and asks again after MaxAge,
+// other failures warn once per ClubWarnEvery and ask again after
+// RetryAfter; the name is never logged.
 func TestClubNameFailures(t *testing.T) {
 	long := strings.Repeat("ä", MaxClubNameLen+1)
 	for _, tc := range []struct {
@@ -73,14 +74,15 @@ func TestClubNameFailures(t *testing.T) {
 		set    func(*fakecore.Core)
 		level  string
 		reason string
+		pause  time.Duration
 	}{
-		{"404, older core", func(c *fakecore.Core) { c.SetClubRoute(false) }, "DEBUG", "has no club name"},
-		{"500", func(c *fakecore.Core) { c.SetClubAnswer(http.StatusInternalServerError, "") }, "WARN", "status 500"},
-		{"401", func(c *fakecore.Core) { c.SetClubAnswer(http.StatusUnauthorized, "") }, "WARN", "status 401"},
-		{"broken JSON", func(c *fakecore.Core) { c.SetClubAnswer(0, `{"name":`) }, "WARN", "does not fit"},
-		{"no name", func(c *fakecore.Core) { c.SetClubAnswer(0, `{"title":"TSV"}`) }, "WARN", "does not fit vos-club"},
-		{"name not a string", func(c *fakecore.Core) { c.SetClubAnswer(0, `{"name":7}`) }, "WARN", "does not fit"},
-		{"name too long", func(c *fakecore.Core) { c.SetClubAnswer(0, `{"name":"`+long+`"}`) }, "WARN", "does not fit vos-club"},
+		{"404, older core", func(c *fakecore.Core) { c.SetClubRoute(false) }, "DEBUG", "has no club name", MaxAge},
+		{"500", func(c *fakecore.Core) { c.SetClubAnswer(http.StatusInternalServerError, "") }, "WARN", "status 500", RetryAfter},
+		{"401", func(c *fakecore.Core) { c.SetClubAnswer(http.StatusUnauthorized, "") }, "WARN", "status 401", RetryAfter},
+		{"broken JSON", func(c *fakecore.Core) { c.SetClubAnswer(0, `{"name":`) }, "WARN", "does not fit", RetryAfter},
+		{"no name", func(c *fakecore.Core) { c.SetClubAnswer(0, `{"title":"TSV"}`) }, "WARN", "does not fit vos-club", RetryAfter},
+		{"name not a string", func(c *fakecore.Core) { c.SetClubAnswer(0, `{"name":7}`) }, "WARN", "does not fit", RetryAfter},
+		{"name too long", func(c *fakecore.Core) { c.SetClubAnswer(0, `{"name":"`+long+`"}`) }, "WARN", "does not fit vos-club", RetryAfter},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			core := fakecore.New(t, "https://verein.example", "finanzen", "secret")
@@ -96,16 +98,20 @@ func TestClubNameFailures(t *testing.T) {
 			if got := c.ClubName(ctx); got != "" {
 				t.Fatalf("ClubName = %q", got)
 			}
-			// Within RetryAfter it does not ask again.
+			// Within the pause it does not ask again, after it it does.
+			clock.add(tc.pause - time.Second)
 			if got := c.ClubName(ctx); got != "" {
 				t.Fatal(got)
 			}
 			if calls, _ := core.ClubCalls(); calls != 2 {
-				t.Fatalf("%d calls", calls)
+				t.Fatalf("%d calls within the pause", calls)
 			}
-			clock.add(RetryAfter)
+			clock.add(time.Second)
 			if got := c.ClubName(ctx); got != "" {
 				t.Fatal(got)
+			}
+			if calls, _ := core.ClubCalls(); calls != 3 {
+				t.Fatalf("%d calls after the pause", calls)
 			}
 			log := logs.String()
 			if strings.Count(log, "\n") != 1 && tc.level == "WARN" {

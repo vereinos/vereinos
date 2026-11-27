@@ -27,16 +27,18 @@ type clubCache struct {
 	checked time.Time
 	ok      bool
 	failed  time.Time
-	warned  time.Time
+	// pause is how long after failed it answers "" without asking.
+	pause  time.Duration
+	warned time.Time
 }
 
 // ClubName returns the name of the club (GET /api/v1/module/club,
 // vos-club.v1) for the printouts, at most MaxAge old and revalidated with
 // If-None-Match. Every failure is "": the page goes without a name. A
 // core older than the route (404) is no failure and only logged at debug
-// level; other failures warn at most once per ClubWarnEvery. After a
-// failure it answers "" for RetryAfter without asking. The name is never
-// logged.
+// level, and it asks again only after MaxAge; other failures warn at most
+// once per ClubWarnEvery and it answers "" for RetryAfter without asking.
+// The name is never logged.
 func (c *Client) ClubName(ctx context.Context) string {
 	cc := &c.club
 	cc.mu.Lock()
@@ -45,7 +47,7 @@ func (c *Client) ClubName(ctx context.Context) string {
 	if cc.ok && now.Sub(cc.checked) < MaxAge && !now.Before(cc.checked) {
 		return cc.name
 	}
-	if !cc.failed.IsZero() && now.Sub(cc.failed) < RetryAfter && !now.Before(cc.failed) {
+	if !cc.failed.IsZero() && now.Sub(cc.failed) < cc.pause && !now.Before(cc.failed) {
 		return ""
 	}
 	etag := ""
@@ -62,10 +64,12 @@ func (c *Client) ClubName(ctx context.Context) string {
 	if err != nil {
 		cc.ok, cc.name, cc.etag = false, "", ""
 		if ctx.Err() == nil {
-			cc.failed = now
+			cc.failed, cc.pause = now, RetryAfter
 		}
 		switch {
 		case errors.Is(err, errNotFound):
+			// A core older than the route will not get it within seconds.
+			cc.pause = MaxAge
 			c.cfg.Logger.DebugContext(ctx, "coredir: the core has no club name, printouts go without")
 		case cc.warned.IsZero() || now.Sub(cc.warned) >= ClubWarnEvery || now.Before(cc.warned):
 			cc.warned = now
