@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { closeTarget, festErrors, festInput, suggestCode } from './festkasse';
+import { closeIsLate, closeTarget, festErrors, festInput, suggestCode } from './festkasse';
 
 describe('suggestCode', () => {
   it.each([
@@ -54,5 +54,19 @@ describe('festErrors and festInput', () => {
       day: 'festkasse.dayInvalid',
     });
     expect(festErrors({ ...form, amount: '1,234' }, '2026-06-13')).toEqual({ amount: 'form.amountInvalid' });
+  });
+});
+
+describe('closeIsLate', () => {
+  it.each([
+    ['2026-11-21', '2026-11-21', false],
+    ['2026-11-21', '2026-11-22', false],
+    ['2026-11-21', '2026-11-23', true],
+    ['2026-12-31', '2027-01-01', false],
+    ['2026-12-31', '2027-01-02', true],
+    ['2026-02-28', '2026-03-02', true],
+    ['', '2026-11-23', false],
+  ])('counted %s, closed %s: %s', (counted, today, want) => {
+    expect(closeIsLate(counted, today)).toBe(want);
   });
 });

@@ -5,7 +5,7 @@ import { forgetCount } from './lib/count';
 import { FakeServer } from './test/fake-server';
 import { button, click, field, openDialog, plain, queryButton, renderApp, submit, type, until } from './test/helpers';
 import { settle } from './test/setup-ui';
-import { RIGHT_BOOK, RIGHT_READ, RIGHT_SETUP } from './types';
+import { RIGHT_AUDIT, RIGHT_BOOK, RIGHT_READ, RIGHT_SETUP } from './types';
 
 let server: FakeServer;
 beforeEach(() => {
@@ -121,23 +121,50 @@ describe('Kasse schließen', () => {
       await click(button(dialog, de.closeBox.confirm));
       await until(() => (dialog.textContent ?? '').includes(de.error.code[code]));
     }
-    server.failNext('POST', /\/close$/, 400, 'invalid');
+    server.failNext('POST', /\/close$/, 409, 'target_counted', { day: '2026-11-25' });
+    await click(button(dialog, de.closeBox.confirm));
+    await until(() => !!queryButton(dialog, de.closeBox.countAgain));
+        server.failNext('POST', /\/close$/, 400, 'invalid');
     await click(button(dialog, de.closeBox.confirm));
     await until(() => (dialog.textContent ?? '').includes(de.error.code.invalid_close));
     expect(openDialog()).toBe(dialog);
   });
+
+  it('starts a new count today from a refusal that needs one', async () => {
+    const app = await counted();
+    expect(app.text()).toContain(de.closeBox.section);
+    await click(button(app.container, de.closeBox.button));
+    const dialog = openDialog();
+    server.failNext('POST', /\/close$/, 409, 'count_new_year');
+    await click(button(dialog, de.closeBox.confirm));
+    await until(() => !!queryButton(dialog, de.closeBox.countAgain));
+    await click(button(dialog, de.closeBox.countAgain));
+    await until(() => !!app.container.querySelector('#count-50000'));
+    expect(app.text()).not.toContain(de.count.noEntry);
+  });
+
+  it('is marked on the audit page among the late entries', async () => {
+    server.rights = [RIGHT_READ, RIGHT_AUDIT];
+    const late = { doc_no: 'T1-2026-0003', account_id: 'acc-bank', booked_on: '2026-11-21', written_on: '2026-11-25', days: 4 };
+    server.auditOverride = { 2026: { late: { items: [{ ...late, closing: true }, { ...late, doc_no: 'B1-2026-0009' }], count: 2, truncated: false } } };
+    const app = await renderApp({ path: '/audit?year=2026' });
+    await until(() => app.container.querySelectorAll('[data-section="late"] li').length === 2);
+    const items = [...app.container.querySelectorAll<HTMLElement>('[data-section="late"] li')];
+    expect(items[0]!.textContent).toContain(de.audit.facts.lateClosing);
+    expect(items[1]!.textContent).not.toContain(de.audit.facts.lateClosing);
+  });
 });
 
 describe('Kasse schließen im Kassenbuch', () => {
-  function countTill(counted: number) {
+  function countTill(counted: number, day = '2026-11-24') {
     const till = server.addTill({ opening_cents: 0 });
-    server.addEntry({ account_id: 'acc-bank', booked_on: '2026-11-24', kind: 'TRANSFER_OUT', amount_cents: 2000, transfer_pair_id: 'p1', lines: [] });
-    server.addEntry({ account_id: till.id, booked_on: '2026-11-24', kind: 'TRANSFER_IN', amount_cents: 2000, transfer_pair_id: 'p1', lines: [] });
-    const takings = server.addEntry({ account_id: till.id, booked_on: '2026-11-24', kind: 'TAKINGS', amount_cents: counted - 2000, source: 'COUNT', lines: [] });
+    server.addEntry({ account_id: 'acc-bank', booked_on: day, kind: 'TRANSFER_OUT', amount_cents: 2000, transfer_pair_id: 'p1', lines: [] });
+    server.addEntry({ account_id: till.id, booked_on: day, kind: 'TRANSFER_IN', amount_cents: 2000, transfer_pair_id: 'p1', lines: [] });
+    const takings = server.addEntry({ account_id: till.id, booked_on: day, kind: 'TAKINGS', amount_cents: counted - 2000, source: 'COUNT', lines: [] });
     server.counts.push({
       id: 'count-1',
       account_id: till.id,
-      counted_on: '2026-11-24',
+      counted_on: day,
       mode: 'OPEN_TILL',
       denominations: {},
       counted_cents: counted,
@@ -145,7 +172,7 @@ describe('Kasse schließen im Kassenbuch', () => {
       diff_cents: counted - 2000,
       entry: { id: takings.id, doc_no: takings.doc_no, kind: 'TAKINGS' },
       reason: null,
-      created_at: '2026-11-24T20:00:00Z',
+      created_at: `${day}T20:00:00Z`,
       hash: 'ab'.repeat(32),
     });
     return till;
@@ -153,22 +180,33 @@ describe('Kasse schließen im Kassenbuch', () => {
 
   async function ledger() {
     const app = await renderApp({ path: '/?account=acc-till&year=2026' });
-    await until(() => app.text().includes(de.ledger.entries) && (app.text().includes(de.closeBox.needCount) || !!queryButton(app.container, de.closeBox.button)));
+    await until(() => app.text().includes(de.ledger.entries) && !!app.container.querySelector('details summary h2'));
     return app;
+  }
+
+  /** Opens the folded section "Kasse nicht mehr gebraucht?". */
+  async function unfold(app: Awaited<ReturnType<typeof renderApp>>) {
+    const details = [...app.container.querySelectorAll('details')].find((d) => d.querySelector('summary')?.textContent === de.closeBox.section)!;
+    expect(details.open).toBe(false);
+    await click(details.querySelector('summary')!);
+    expect(details.open).toBe(true);
   }
 
   it('closes on the last count a day later, says the counted balance goes back and moves to where it went', async () => {
     countTill(5000);
     const app = await ledger();
-    expect(plain(app.text())).toContain('Sie ist am 24.11.2026 gezählt');
+    await unfold(app);
+    expect(plain(app.text())).toContain(de.closeBox.intro);
+    expect(plain(app.text())).toContain('Sie ist zuletzt am 24.11.2026 gezählt');
     await click(button(app.container, de.closeBox.button));
     const dialog = openDialog();
-    expect(plain(dialog.textContent ?? '')).toContain('Das bucht den gezählten Bestand von 50,00 € am 24.11.2026 auf K1 · Girokonto zurück');
+    expect(plain(dialog.textContent ?? '')).toContain('Das bucht den gezählten Bestand von 50,00 € am 24.11.2026 (Tag der Zählung) auf K1 · Girokonto zurück');
+    expect(dialog.textContent).not.toContain(de.closeBox.lateNote);
     expect(plain(dialog.textContent ?? '')).toContain('Den Unterschied zum Kassenbuch hat die Zählung schon gebucht (Beleg T1-2026-0002).');
     await click(button(dialog, de.closeBox.confirm));
     await until(() => closes().length === 1);
     expect(closes()[0]!.body).toEqual({ to_account_id: 'acc-bank', day: '2026-11-24' });
-    await until(() => plain(app.text()).includes('Kasse T1 geschlossen: 50,00 € auf K1 · Girokonto zurückgebucht'));
+    await until(() => plain(app.text()).includes('Kasse T1 geschlossen: 50,00 € am 24.11.2026 (Tag der Zählung) auf K1 · Girokonto zurückgebucht'));
     expect(document.activeElement?.getAttribute('role')).toBe('status');
     await until(() => app.container.querySelector('[aria-pressed="true"]')?.textContent === 'K1 · Girokonto');
   });
@@ -197,6 +235,60 @@ describe('Kasse schließen im Kassenbuch', () => {
     await click(button(dialog, de.closeBox.confirm));
     await until(() => (dialog.textContent ?? '').includes(de.error.code.count_stale));
     expect(button(dialog, de.closeBox.toCount).getAttribute('href')).toBe('/count?account=acc-till');
+  });
+
+  it('says the return is a late entry when closed more than a day after the count', async () => {
+    countTill(5000, '2026-11-23');
+    const app = await ledger();
+    await unfold(app);
+    await click(button(app.container, de.closeBox.button));
+    const dialog = openDialog();
+    expect(plain(dialog.textContent ?? '')).toContain('am 23.11.2026 (Tag der Zählung) auf K1 · Girokonto zurück');
+    expect(dialog.textContent).toContain(de.closeBox.lateNote);
+    await click(button(dialog, de.closeBox.confirm));
+    await until(() => closes().length === 1);
+    expect(closes()[0]!.body).toEqual({ to_account_id: 'acc-bank', day: '2026-11-23' });
+  });
+
+  it('says to count again today, with a link, when the year of the count is closed', async () => {
+    countTill(5000, '2026-12-31');
+    server.today = '2027-01-05';
+    server.closeYear(2026);
+    const app = await ledger();
+    await unfold(app);
+    expect(queryButton(app.container, de.closeBox.button)).toBeUndefined();
+    expect(plain(app.text())).toContain('Sie ist zuletzt am 31.12.2026 gezählt, in einem inzwischen abgeschlossenen Jahr.');
+    expect(button(app.container, de.closeBox.toCount).getAttribute('href')).toBe('/count?account=acc-till');
+  });
+
+  it('closes into the old year while the new one is not opened yet', async () => {
+    countTill(5000, '2026-12-31');
+    server.today = '2027-01-04';
+    const app = await ledger();
+    await unfold(app);
+    await click(button(app.container, de.closeBox.button));
+    const dialog = openDialog();
+    expect(plain(dialog.textContent ?? '')).toContain('am 31.12.2026 (Tag der Zählung)');
+    expect(dialog.textContent).toContain(de.closeBox.lateNote);
+  });
+
+  it('gives each new refusal a text to follow and the way to the count', async () => {
+    countTill(5000);
+    const app = await ledger();
+    await unfold(app);
+    await click(button(app.container, de.closeBox.button));
+    const dialog = openDialog();
+    for (const [code, extra, want] of [
+      ['target_counted', { day: '2026-11-25' }, 'Die Zielkasse ist schon am 25.11.2026 gezählt, also nach dieser Zählung.'],
+      ['count_new_year', {}, de.error.code.count_new_year],
+      ['year_closed', {}, de.error.code.year_closed_close],
+    ] as const) {
+      server.failNext('POST', /\/close$/, 409, code, extra);
+      await click(button(dialog, de.closeBox.confirm));
+      await until(() => plain(dialog.textContent ?? '').includes(want));
+      expect(button(dialog, de.closeBox.toCount).getAttribute('href')).toBe('/count?account=acc-till');
+    }
+    expect(openDialog()).toBe(dialog);
   });
 
   it('is not there without finanzen.einrichten', async () => {

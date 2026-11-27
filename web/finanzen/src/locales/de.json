@@ -129,7 +129,10 @@
       "not_found_pair": "Die Gegenbuchung liegt auf einer Kasse, die du nicht führst – wende dich an den Kassenwart.",
       "not_counted": "Zum Schließen muss die Kasse gezählt sein. Zähle sie zuerst und schließe sie danach.",
       "count_stale": "Nach der letzten Zählung wurde auf der Kasse noch gebucht. Zähle sie noch einmal und schließe sie danach.",
-      "invalid_close": "Bitte ein anderes aktives Konto wählen, auf das der Bestand zurückgeht."
+      "invalid_close": "Bitte ein anderes aktives Konto wählen, auf das der Bestand zurückgeht.",
+      "count_new_year": "Die Kasse hat im neuen Jahr schon einen Anfangsbestand. Eine Rückbuchung in das Jahr der Zählung passt nicht mehr dazu. Zähle die Kasse heute noch einmal und schließe sie dann.",
+      "target_counted": "Die Zielkasse ist schon am {{day}} gezählt, also nach dieser Zählung. Wähle ein anderes Ziel oder zähle diese Kasse heute noch einmal und schließe sie dann.",
+      "year_closed_close": "Das Jahr der Zählung ist abgeschlossen, darin wird nichts mehr gebucht. Zähle die Kasse heute noch einmal und schließe sie dann."
     }
   },
   "banner": {
@@ -1191,7 +1194,8 @@
       "carryFrom": "Anfangsbestand vorher",
       "carryTo": "Anfangsbestand nachher",
       "carryDocNos": "Übertragskorrekturen {{next}}",
-      "lateCarry": "Das ist eine Übertragskorrektur, siehe „Übertragskorrekturen am 1.1.“."
+      "lateCarry": "Das ist eine Übertragskorrektur, siehe „Übertragskorrekturen am 1.1.“.",
+      "lateClosing": "Das ist die Rückbuchung beim Schließen einer Kasse, gebucht auf den Tag ihrer Zählung."
     },
     "action": {
       "ACCOUNT_CHANGED": "Konto geändert",
@@ -1352,20 +1356,27 @@
   },
   "closeBox": {
     "button": "Kasse schließen",
-    "hint": "Ist die Kasse fertig, etwa nach dem Fest? Nach dieser Zählung kannst du sie schließen.",
+    "section": "Kasse nicht mehr gebraucht?",
+    "intro": "Eine Kasse, die nicht mehr gebraucht wird, kannst du schließen. Dazu muss sie gezählt sein, und danach darf nichts mehr auf ihr gebucht werden.",
+    "hint": "Diese Zählung genügt dafür. Das geht auch später im Kassenbuch.",
+    "hintLedger": "Sie ist zuletzt am {{day}} gezählt, seitdem wurde auf ihr nichts gebucht.",
+    "needCount": "Diese Kasse ist noch nicht gezählt, oder seit der letzten Zählung wurde auf ihr gebucht. Zähle sie zuerst und schließe sie danach.",
+    "yearClosed": "Sie ist zuletzt am {{day}} gezählt, in einem inzwischen abgeschlossenen Jahr. Zähle sie heute noch einmal und schließe sie danach.",
     "title": "Kasse {{code}} schließen",
     "text": "Das bucht den gezählten Bestand von {{amount}} am {{day}} auf {{target}} zurück und deaktiviert die Kasse. Danach wird auf ihr nicht mehr gebucht oder gezählt; wieder aktivieren geht unter Einrichten → Konten.",
+    "textEarlier": "Das bucht den gezählten Bestand von {{amount}} am {{day}} (Tag der Zählung) auf {{target}} zurück und deaktiviert die Kasse. Danach wird auf ihr nicht mehr gebucht oder gezählt; wieder aktivieren geht unter Einrichten → Konten.",
     "textEmpty": "Die Kasse ist leer, es wird nichts gebucht. Sie wird deaktiviert; danach wird auf ihr nicht mehr gebucht oder gezählt. Wieder aktivieren geht unter Einrichten → Konten.",
+    "lateNote": "Weil die Rückbuchung erst heute erfasst wird, steht sie im Kassenbuch als Nachbuchung.",
     "target": "Zurück auf",
     "noTarget": "Es gibt kein anderes aktives Konto, auf das der Bestand zurückgehen kann.",
     "confirm": "Schließen",
     "closed": "Kasse {{code}} geschlossen: {{amount}} auf {{target}} zurückgebucht, die Kasse ist deaktiviert.",
+    "closedEarlier": "Kasse {{code}} geschlossen: {{amount}} am {{day}} (Tag der Zählung) auf {{target}} zurückgebucht, die Kasse ist deaktiviert.",
     "closedEmpty": "Kasse {{code}} geschlossen und deaktiviert.",
     "help": "Wie schließe ich eine Kasse?",
     "entryBooked": "Den Unterschied zum Kassenbuch hat die Zählung schon gebucht (Beleg {{docNo}}).",
-    "hintLedger": "Ist die Kasse fertig, etwa nach dem Fest? Sie ist am {{day}} gezählt, seitdem wurde auf ihr nichts gebucht. Du kannst sie jetzt schließen.",
-    "needCount": "Ist die Kasse fertig, etwa nach dem Fest? Zum Schließen muss sie gezählt sein, und nach der Zählung darf auf ihr nichts mehr gebucht werden. Zähle sie zuerst und schließe sie danach.",
     "toCount": "Zur Zählung",
+    "countAgain": "Heute neu zählen",
     "toLedger": "Zum Kassenbuch",
     "offline": "Ohne Verbindung lässt sich die Kasse nicht schließen."
   }

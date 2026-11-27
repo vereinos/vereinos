@@ -68,12 +68,15 @@ export const ERROR_CODES = [
   'carry_correction',
   'not_counted',
   'count_stale',
+  'count_new_year',
+  'target_counted',
 ] as const;
 
 /** Codes whose text depends on the form (context): error.code.<code>_<context> where there is one. */
 const BY_CONTEXT: Record<string, readonly string[]> = {
   invalid: ['reverse', 'restore', 'year', 'reopen', 'audit', 'close'],
   year_open: ['audit'],
+  year_closed: ['close'],
   audited: ['audit'],
   restore_unconfirmed: ['audit'],
   not_found: ['entry', 'pair'],
@@ -108,7 +111,8 @@ export interface ErrorNames {
 }
 
 /**
- * What a text of errorKey fills in: the day of cash_negative, the balance
+ * What a text of errorKey fills in: the day of cash_negative and
+ * target_counted, the balance
  * of count_changed, the points of checklist_failed and the accounts of
  * bank_mismatch, each list joined in lang.
  */

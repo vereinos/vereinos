@@ -24,7 +24,18 @@ var (
 	// last count or after the day of closing, or its balance is no longer
 	// the counted one.
 	ErrCountStale = errors.New("store: count stale")
+	// ErrCountNewYear means the cash box to close was counted in a year
+	// before a later year that already has an opening balance for it:
+	// the return into the year of the count would contradict it.
+	ErrCountNewYear = errors.New("store: count before a new year")
 )
+
+// TargetCountedError means the account a closed cash box gives its
+// balance to is a cash box counted on Day, a day after the count of the
+// closing: the return would change the balance of that count.
+type TargetCountedError struct{ Day string }
+
+func (e *TargetCountedError) Error() string { return "store: target counted on " + e.Day }
 
 // FestkasseInput is POST /api/festkassen: a cash box with open till and
 // its change money from FromAccountID on BookedOn (F3a-ii).
@@ -94,10 +105,14 @@ func (s *Store) OpenFestkasse(ctx context.Context, in FestkasseInput, sub string
 
 // CloseCashBox closes the active cash box id on day as sub, in one
 // transaction: its last count lies on day, no entry came after it or
-// after day (ErrNotCounted, ErrCountStale), the whole balance goes to
-// toID as a transfer on day (none at 0), and the account is deactivated
+// after day (ErrNotCounted, ErrCountStale), no later year has an opening
+// balance for it (ErrCountNewYear), and a cash box toID was not counted
+// after day (*TargetCountedError). Then the whole balance goes to toID
+// as a transfer on day (none at 0), and the account is deactivated
 // (ACCOUNT_CHANGED/DEACTIVATED). toID is an existing other account
-// (ErrInvalid otherwise).
+// (ErrInvalid otherwise). day may lie before today (R3-j, 2026-11-27):
+// the return is booked on the day of the count, as any entry written
+// later, so it may be late.
 func (s *Store) CloseCashBox(ctx context.Context, id, toID, day, sub string) (CashBoxResult, error) {
 	d, ok := parseDay(day)
 	if !ok || d.After(s.Today()) {
@@ -150,6 +165,23 @@ func (s *Store) CloseCashBox(ctx context.Context, id, toID, day, sub string) (Ca
 		}
 		if later {
 			return ErrCountStale
+		}
+		// A later year knows the box by its opening balance only: a carry
+		// or one set by hand would no longer match a return into the year
+		// of the count.
+		var opened bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM opening_balances WHERE account_id = ? AND year > ?)`, id, countYear).Scan(&opened); err != nil {
+			return fmt.Errorf("store: close cash box: %w", err)
+		}
+		if opened {
+			return ErrCountNewYear
+		}
+		var targetCounted *string
+		if err := tx.QueryRowContext(ctx, `SELECT max(counted_on) FROM cash_counts WHERE account_id = ? AND counted_on > ?`, toID, day).Scan(&targetCounted); err != nil {
+			return fmt.Errorf("store: close cash box: %w", err)
+		}
+		if targetCounted != nil {
+			return &TargetCountedError{Day: *targetCounted}
 		}
 		p, err := s.preview(ctx, tx, id, day)
 		if err != nil {

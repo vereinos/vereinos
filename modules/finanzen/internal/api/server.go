@@ -491,6 +491,7 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var changed *store.CountChangedError
 	var failed *store.ChecklistFailedError
 	var bank *store.BankMismatchError
+	var target *store.TargetCountedError
 	switch {
 	case errors.Is(err, store.ErrYearOpen):
 		apiError(w, http.StatusConflict, "year_open")
@@ -538,6 +539,10 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "not_counted")
 	case errors.Is(err, store.ErrCountStale):
 		apiError(w, http.StatusConflict, "count_stale")
+	case errors.Is(err, store.ErrCountNewYear):
+		apiError(w, http.StatusConflict, "count_new_year")
+	case errors.As(err, &target):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "target_counted", "day": target.Day})
 	case errors.Is(err, store.ErrNotCash):
 		apiError(w, http.StatusConflict, "not_cash")
 	case errors.Is(err, store.ErrTakingsNegative):

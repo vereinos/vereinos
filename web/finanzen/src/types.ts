@@ -621,6 +621,8 @@ export interface AuditLate {
   booked_on: string;
   written_on: string;
   days: number;
+  /** A half of the return of a cash box closed later than its count; missing otherwise. */
+  closing?: boolean;
 }
 
 /** The closings after the first and the confirmed requests to reopen, without a person. */

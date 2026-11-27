@@ -57,6 +57,9 @@ test('Festkasse öffnen, zählen, schließen', async ({ page, vos }, info) => {
   const chip = t('ledger.accountChip', { code, name });
   await page.getByRole('button', { name: chip, exact: true }).click();
   await expect.poll(() => mainText(page)).toContain(`${code}-${year}-0001`);
+  // Folded away in the cash book: the text shows once the question is opened.
+  await expect(page.getByText(t('closeBox.needCount'), { exact: true })).toBeHidden();
+  await page.getByText(t('closeBox.section'), { exact: true }).click();
   await expect(page.getByText(t('closeBox.needCount'), { exact: true })).toBeVisible();
   await page.getByRole('link', { name: t('ledger.count'), exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('count.title') })).toBeVisible();

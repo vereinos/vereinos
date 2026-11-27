@@ -129,7 +129,10 @@
       "not_found_pair": "The other half of the transfer is on a cash box you do not keep – please ask the treasurer.",
       "not_counted": "To close the box it must be counted. Count it first, then close it.",
       "count_stale": "Something was booked on the box after its last count. Count it again, then close it.",
-      "invalid_close": "Please choose another active account for the balance to go back to."
+      "invalid_close": "Please choose another active account for the balance to go back to.",
+      "count_new_year": "The box already has an opening balance in the new year. A return into the year of the count no longer fits it. Count the box again today, then close it.",
+      "target_counted": "The target cash box was already counted on {{day}}, after this count. Choose another target, or count this box again today and close it then.",
+      "year_closed_close": "The year of the count is closed; nothing more is booked in it. Count the box again today, then close it."
     }
   },
   "banner": {
@@ -1191,7 +1194,8 @@
       "carryFrom": "Opening balance before",
       "carryTo": "Opening balance after",
       "carryDocNos": "Carry corrections {{next}}",
-      "lateCarry": "This is a carry correction, see “Carry corrections on 1 January”."
+      "lateCarry": "This is a carry correction, see “Carry corrections on 1 January”.",
+      "lateClosing": "This is the return of a closed cash box, booked on the day of its count."
     },
     "action": {
       "ACCOUNT_CHANGED": "Account changed",
@@ -1352,20 +1356,27 @@
   },
   "closeBox": {
     "button": "Close cash box",
-    "hint": "Is the box done, say after the event? After this count you can close it.",
+    "section": "Cash box no longer needed?",
+    "intro": "You can close a cash box that is no longer needed. It must be counted for that, and nothing may be booked on it afterwards.",
+    "hint": "This count is enough for that. You can also do it later in the cash book.",
+    "hintLedger": "It was last counted on {{day}}, and nothing was booked on it since.",
+    "needCount": "This box is not counted yet, or something was booked on it since the last count. Count it first, then close it.",
+    "yearClosed": "It was last counted on {{day}}, in a year that is closed by now. Count it again today, then close it.",
     "title": "Close cash box {{code}}",
     "text": "This books the counted balance of {{amount}} back to {{target}} on {{day}} and deactivates the box. After that nobody books or counts on it; it can be reactivated under Set up → Accounts.",
+    "textEarlier": "This books the counted balance of {{amount}} back to {{target}} on {{day}} (the day of the count) and deactivates the box. After that nobody books or counts on it; it can be reactivated under Set up → Accounts.",
     "textEmpty": "The box is empty, nothing is booked. It is deactivated; after that nobody books or counts on it. It can be reactivated under Set up → Accounts.",
+    "lateNote": "As the return is entered only today, the cash book shows it as a late entry.",
     "target": "Back to",
     "noTarget": "There is no other active account the balance could go back to.",
     "confirm": "Close",
     "closed": "Cash box {{code}} closed: {{amount}} booked back to {{target}}, the box is deactivated.",
+    "closedEarlier": "Cash box {{code}} closed: {{amount}} booked back to {{target}} on {{day}} (the day of the count), the box is deactivated.",
     "closedEmpty": "Cash box {{code}} closed and deactivated.",
     "help": "How do I close a cash box?",
     "entryBooked": "The count has already booked the difference to the cash book (document {{docNo}}).",
-    "hintLedger": "Is the box done, say after the event? It was counted on {{day}} and nothing was booked on it since. You can close it now.",
-    "needCount": "Is the box done, say after the event? To close it, it must be counted, and nothing may be booked on it after the count. Count it first, then close it.",
     "toCount": "To the count",
+    "countAgain": "Count again today",
     "toLedger": "To the cash book",
     "offline": "Without a connection the box cannot be closed."
   }

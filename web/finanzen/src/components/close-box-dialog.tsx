@@ -1,11 +1,11 @@
-import { useId, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { type ReactNode, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
+import { useTranslation } from 'react-i18next';
 import { Select } from '@vereinos/ui/components/select';
-import { keys, useAccounts, useChange, useEntries } from '@/api/hooks';
+import { keys, useAccounts, useChange, useEntries, useMe } from '@/api/hooks';
 import { api, ApiError } from '@/lib/api';
-import { closeTarget } from '@/lib/festkasse';
+import { closeIsLate, closeTarget, RECOUNT_CODES } from '@/lib/festkasse';
 import { formatDay } from '@/lib/format';
 import { formatCents } from '@/lib/money';
 import type { Account, Count } from '@/types';
@@ -13,30 +13,37 @@ import { ConfirmDialog } from './confirm-dialog';
 import { HelpLink } from './page';
 import { ChangeError } from './states';
 
+/** How a page lets the box be counted again: "link" to the count page, or a function that starts a new count on the page itself. */
+export type Recount = 'link' | (() => void);
+
 /**
  * "Kasse schließen" after a count: asks where the counted balance goes
  * (the source of the last transfer in, else the first other active cash
  * box) and names what follows, then books it back on the day of the
- * count and deactivates the box in one call. onDone gets the message and
- * the account the balance went to. With countLink a refusal for want of
- * a fitting count links to the count page.
+ * count and deactivates the box in one call. A day of the count before
+ * today is named as such, and when the return will be a late entry, the
+ * dialog says so. onDone gets the message and the account the balance
+ * went to. A refusal whose way out is a new count offers recount.
  */
 export function CloseBoxDialog({
   account,
   count,
-  countLink = false,
+  recount,
   onClose,
   onDone,
 }: {
   account: Account;
   count: Count;
-  countLink?: boolean;
+  recount: Recount;
   onClose: () => void;
   onDone: (message: string, targetId: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const id = useId();
+  const today = useMe().data?.today ?? '';
+  const earlier = today !== '' && count.counted_on < today;
+  const late = earlier && closeIsLate(count.counted_on, today);
   const accounts = useAccounts(null);
   const entries = useEntries(account.id, Number(count.counted_on.slice(0, 4)));
   const others = (accounts.data?.accounts ?? []).filter((a) => a.active && a.id !== account.id);
@@ -50,6 +57,7 @@ export function CloseBoxDialog({
     [keys.accounts, keys.entries, keys.overview, keys.counts, keys.subCash],
   );
   const amount = formatCents(count.counted_cents, lang);
+  const day = formatDay(count.counted_on, lang);
   const targetName = targetAccount ? t('ledger.accountChip', { code: targetAccount.code, name: targetAccount.name }) : '…';
 
   const confirm = async () => {
@@ -59,7 +67,7 @@ export function CloseBoxDialog({
       await close.mutateAsync(targetAccount.id);
       onDone(
         count.counted_cents > 0
-          ? t('closeBox.closed', { code: account.code, amount, target: targetName })
+          ? t(earlier ? 'closeBox.closedEarlier' : 'closeBox.closed', { code: account.code, amount, target: targetName, day })
           : t('closeBox.closedEmpty', { code: account.code }),
         targetAccount.id,
       );
@@ -71,14 +79,13 @@ export function CloseBoxDialog({
   };
 
   const loading = accounts.isPending || entries.isPending;
-  const day = formatDay(count.counted_on, lang);
   const countEntry = count.entry;
-  const recount = close.error instanceof ApiError && (close.error.code === 'not_counted' || close.error.code === 'count_stale');
+  const again = close.error instanceof ApiError && RECOUNT_CODES.includes(close.error.code ?? '');
   return (
     <ConfirmDialog
       open
       title={t('closeBox.title', { code: account.code })}
-      text={count.counted_cents > 0 ? t('closeBox.text', { day, amount, target: targetName }) : t('closeBox.textEmpty')}
+      text={count.counted_cents > 0 ? t(earlier ? 'closeBox.textEarlier' : 'closeBox.text', { day, amount, target: targetName }) : t('closeBox.textEmpty')}
       confirm={t('closeBox.confirm')}
       busy={close.isPending || loading || !targetAccount}
       hold
@@ -86,6 +93,7 @@ export function CloseBoxDialog({
       onConfirm={() => void confirm()}
     >
       <div className="mb-4 flex flex-col gap-3">
+        {late && count.counted_cents > 0 && <p className="text-body-medium">{t('closeBox.lateNote')}</p>}
         {countEntry && <p className="text-body-medium">{t('closeBox.entryBooked', { docNo: countEntry.doc_no })}</p>}
         {!loading && others.length === 0 ? (
           <p className="text-body-medium text-error">{t('closeBox.noTarget')}</p>
@@ -105,12 +113,25 @@ export function CloseBoxDialog({
         )}
         <HelpLink href="/hilfe/finanzen-festkasse#schliessen" label={t('closeBox.help')} className="-ms-3 self-start" />
         <ChangeError error={close.error} context="close" />
-        {countLink && recount && (
-          <Button asChild variant="outline" className="self-start">
-            <Link to={`/count?account=${encodeURIComponent(account.id)}`}>{t('closeBox.toCount')}</Link>
-          </Button>
-        )}
+        {again && <RecountAction account={account} recount={recount} />}
       </div>
     </ConfirmDialog>
+  );
+}
+
+/** The way to count the box (again): a link to the count page, or a button that starts a new count on it. */
+export function RecountAction({ account, recount }: { account: Account; recount: Recount }): ReactNode {
+  const { t } = useTranslation();
+  if (recount === 'link') {
+    return (
+      <Button asChild variant="outline" className="self-start">
+        <Link to={`/count?account=${encodeURIComponent(account.id)}`}>{t('closeBox.toCount')}</Link>
+      </Button>
+    );
+  }
+  return (
+    <Button variant="outline" className="self-start" onClick={recount}>
+      {t('closeBox.countAgain')}
+    </Button>
   );
 }

@@ -4,10 +4,10 @@ Für ein Vereinsfest gibt es die **Festkasse**: eine Barkasse, in der die einzel
 
 ## In vier Schritten {#schritte}
 
-1. **Öffnen:** **Einrichten** → **Konten** → **Festkasse öffnen**. Gib einen Namen an (etwa „Sommerfest 2026“, ohne Namen von Personen), das vorgeschlagene **Kürzel** (`F1`, `F2`, …), woher das **Wechselgeld** kommt, den Betrag und den Tag. Die Kasse legt das Konto an und bucht das Wechselgeld um, beides zusammen oder gar nicht. Danach legst du über **Teilkasse zuordnen** fest, wer die Festkasse führt.
+1. **Öffnen:** **Einrichten** → **Konten** → **Festkasse öffnen**. Gib Name, Kürzel und Wechselgeld an (Herkunft, Betrag, Tag). Danach legst du über **Teilkasse zuordnen** fest, wer die Festkasse führt.
 2. **Fest:** Die Verkäufe werden nicht einzeln gebucht. Geht Geld für einen Einkauf aus der Kasse, buchst du es als Ausgabe.
 3. **Zählen:** Nach dem Fest **Kassenbuch** → Festkasse wählen → **Kasse zählen** (siehe [Zählen](/hilfe/finanzen-zaehlen#zaehlen)). Was mehr in der Kasse liegt als laut Kassenbuch, bucht die Zählung als **Tageslosung**.
-4. **Schließen:** Direkt nach dem Speichern der Zählung oder später unten im **Kassenbuch** der Festkasse tippst du **Kasse schließen**. Wie das geht, steht im nächsten Abschnitt.
+4. **Schließen:** Direkt nach dem Speichern der Zählung oder später unten im **Kassenbuch** der Festkasse unter **Kasse nicht mehr gebraucht?** tippst du **Kasse schließen**. Wie das geht, steht im nächsten Abschnitt.
 
 Unter „Weitere Angaben“ im Dialog steht der **Bereich**. Vorgeschlagen ist wirtschaftlicher Geschäftsbetrieb, denn der Verkauf von Speisen und Getränken auf einem Fest ist meist steuerlich wie ein Geschäft zu behandeln (siehe [Bereich](/hilfe/finanzen#bereich)).
 
@@ -15,7 +15,9 @@ Unter „Weitere Angaben“ im Dialog steht der **Bereich**. Vorgeschlagen ist w
 
 Du wählst, wohin der Bestand zurückgeht. Vorgeschlagen ist die Kasse oder das Konto, aus dem das Wechselgeld kam. Nach dem Bestätigen bucht die Kasse den ganzen **gezählten** Bestand am Tag der Zählung zurück und deaktiviert die Festkasse. Gab es beim Zählen einen Unterschied zum Kassenbuch, hat die Zählung ihn schon gebucht (Tageslosung oder Kassendifferenz); zurück geht deshalb genau das gezählte Geld.
 
-Schließen geht nur auf der letzten Zählung, und nach ihr darf auf der Kasse nichts mehr gebucht sein. Ist die Kasse noch nicht gezählt oder wurde danach gebucht, steht statt des Knopfs ein Hinweis mit **Zur Zählung**: zähle die Kasse noch einmal und schließe sie danach. Ohne Verbindung lässt sich nicht schließen.
+Schließen geht nur, wenn die letzte Zählung der Kasse noch gilt: Nach ihr darf auf der Kasse nichts mehr gebucht worden sein. Ist die Kasse noch nicht gezählt oder wurde danach gebucht, steht statt des Knopfs ein Hinweis mit **Zur Zählung**: zähle die Kasse noch einmal und schließe sie danach. Ohne Verbindung lässt sich nicht schließen.
+
+Du kannst die Kasse auch an einem späteren Tag schließen, etwa am Montag nach dem Fest, solange nach der Zählung nichts gebucht wurde. Die Rückbuchung trägt dann das Datum der Zählung. Weil sie später erfasst wird, steht sie im Kassenbuch als **Nachbuchung**. Ist das Jahr der Zählung schon abgeschlossen, ist die Kasse am Ziel schon später gezählt worden oder hat sie im neuen Jahr schon einen Anfangsbestand, zählst du die Kasse heute noch einmal und schließt sie dann.
 
 Schließen geht für jede Barkasse, etwa auch für die Kasse einer aufgelösten Abteilung.
 

@@ -21,6 +21,7 @@ export function Choice<T extends string>({
   error,
   hint,
   inline = false,
+  hideLegend = false,
 }: {
   legend: string;
   options: readonly Option<T>[];
@@ -30,6 +31,8 @@ export function Choice<T extends string>({
   hint?: string;
   /** Side by side, for short labels without hints. */
   inline?: boolean;
+  /** The legend for screen readers only, where a heading just above says the same. */
+  hideLegend?: boolean;
 }) {
   const id = useId();
   return (
@@ -38,7 +41,7 @@ export function Choice<T extends string>({
       aria-invalid={error ? true : undefined}
       aria-describedby={[hint ? `${id}-hint` : '', error ? `${id}-error` : ''].filter(Boolean).join(' ') || undefined}
     >
-      <legend className="text-label-large mb-1">{legend}</legend>
+      <legend className={hideLegend ? 'sr-only' : 'text-label-large mb-1'}>{legend}</legend>
       <div className={cn('flex', inline ? 'flex-wrap gap-x-6' : 'flex-col')}>
         {options.map((o) => (
           <label key={o.value} className="flex min-h-12 items-start gap-3 py-3">

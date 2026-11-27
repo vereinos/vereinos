@@ -141,7 +141,19 @@ function Counting() {
   }
   // The account of the count, also once it is closed and no longer among the tills.
   const savedAccount = saved && accounts.data.accounts.find((a) => a.id === saved.account_id);
-  if (saved && savedAccount) return <Counted count={saved} account={savedAccount} />;
+  if (saved && savedAccount) {
+    return (
+      <Counted
+        count={saved}
+        account={savedAccount}
+        onRecount={() => {
+          setDay(today);
+          setSaved(null);
+          setParams({ account: savedAccount.id }, { replace: true });
+        }}
+      />
+    );
+  }
   if (!account) {
     return (
       <>
@@ -540,12 +552,13 @@ function usePrint(account: Account) {
 /**
  * After 201: what was counted, the difference and the number of the
  * entry, the report to print; with finanzen.einrichten and
- * finanzen.buchen "Kasse schließen" (the count is the last one of the
- * day, so the box may close on it). Once closed, the message takes the
- * focus, as the button is gone, and links to the cash book of the
- * account the balance went to.
+ * finanzen.buchen "Kasse schließen" (the count is the last one, so the
+ * box may close on it). Once closed, the message stands at the top and
+ * takes the focus, as the button is gone, and links to the cash book of
+ * the account the balance went to. onRecount starts a new count of the
+ * box today, the way out of a refused closing.
  */
-function Counted({ count, account }: { count: Count; account: Account }) {
+function Counted({ count, account, onRecount }: { count: Count; account: Account; onRecount: () => void }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const diffText = useDiffText();
@@ -556,6 +569,13 @@ function Counted({ count, account }: { count: Count; account: Account }) {
   return (
     <>
       <PageHeader title={t('count.doneTitle')} help="/hilfe/finanzen-zaehlen#bericht" />
+      {closed && (
+        <Message text={closed.message} focus>
+          <Button asChild variant="outline">
+            <Link to={`/?account=${encodeURIComponent(closed.target)}&year=${count.counted_on.slice(0, 4)}`}>{t('closeBox.toLedger')}</Link>
+          </Button>
+        </Message>
+      )}
       <section aria-labelledby="counted-title" className="bg-primary-container text-on-primary-container flex max-w-xl flex-col gap-3 rounded-large p-4">
         <h2 id="counted-title" className="text-title-medium">
           {t('count.doneSummary', { code: account.code, name: account.name, day: formatDay(count.counted_on, lang) })}
@@ -588,15 +608,14 @@ function Counted({ count, account }: { count: Count; account: Account }) {
         <HelpLink href="/hilfe/finanzen-zaehlen#bericht" label={t('count.reportHelp')} className="-ms-3 self-start medium:ms-0" />
       </div>
       {feedback}
-      {closed && (
-        <Message text={closed.message} focus>
-          <Button asChild variant="outline">
-            <Link to={`/?account=${encodeURIComponent(closed.target)}&year=${count.counted_on.slice(0, 4)}`}>{t('closeBox.toLedger')}</Link>
-          </Button>
-        </Message>
-      )}
       {may.cashBox && closed === null && (
-        <CloseBoxSection account={account} count={count} hint={t('closeBox.hint')} countLink={false} onDone={(message, target) => setClosed({ message, target })} />
+        <CloseBoxSection
+          account={account}
+          state={{ kind: 'ready', count }}
+          hint={t('closeBox.hint')}
+          recount={onRecount}
+          onDone={(message, target) => setClosed({ message, target })}
+        />
       )}
     </>
   );

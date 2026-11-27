@@ -14,7 +14,9 @@ export function Message({ text, focus = false, children }: { text: string | null
     if (focus && text) box.current?.focus();
   }, [focus, text]);
   return (
-    <div ref={box} role="status" aria-live="polite" tabIndex={focus && text ? -1 : undefined} className="outline-none">
+    <div ref={box} role="status" aria-live="polite" tabIndex={focus && text ? -1 : undefined}
+      className="rounded-medium focus:outline-3 focus:outline-offset-2 focus:outline-ring"
+    >
       {text && (
         <Alert>
           <CircleCheck aria-hidden="true" />

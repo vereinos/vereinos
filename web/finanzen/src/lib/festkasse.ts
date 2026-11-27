@@ -70,3 +70,20 @@ export function closeTarget(
   if (last && others.some((a) => a.id === last.pair_account_id)) return last.pair_account_id;
   return (others.find((a) => a.kind === 'CASH') ?? others[0])?.id ?? null;
 }
+
+/** LateCashDays of the server (retention.go): a cash entry written more days after its day is late. */
+export const LATE_CASH_DAYS = 1;
+
+/**
+ * Whether the return of a cash box closed today on the day of its count
+ * is a late entry on the box: written more than LATE_CASH_DAYS after it.
+ */
+export function closeIsLate(countedOn: string, today: string): boolean {
+  const limit = new Date(`${countedOn}T00:00:00Z`);
+  if (Number.isNaN(limit.getTime())) return false;
+  limit.setUTCDate(limit.getUTCDate() + LATE_CASH_DAYS);
+  return today > limit.toISOString().slice(0, 10);
+}
+
+/** The codes of a refused closing whose way out is to count the box (again, today). */
+export const RECOUNT_CODES: readonly string[] = ['not_counted', 'count_stale', 'target_counted', 'count_new_year', 'year_closed'];

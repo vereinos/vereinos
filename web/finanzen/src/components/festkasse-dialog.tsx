@@ -107,6 +107,7 @@ export function FestkasseDialog({
           <div className="px-3 pb-3">
             <Choice
               legend={t('festkasse.area')}
+              hideLegend
               hint={t('festkasse.areaHint')}
               options={AREAS.map((a) => ({ value: a, label: t(`area.name.${a}`) }))}
               value={form.area}

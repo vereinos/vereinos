@@ -127,6 +127,21 @@ func TestFestkasseErrors(t *testing.T) {
 	if p := b.preview(box.ID, "2026-11-25"); p.BookCents != 2_100 {
 		t.Fatalf("changed: %+v", p)
 	}
+
+	// Closed two days after the count: a target counted in between, an
+	// opening of the box in a later year.
+	early := b.openFest("F3", 1_000, "2026-11-23").Account
+	till := b.openFest("F4", 1_000, "2026-11-23").Account
+	b.count(early.ID, "2026-11-23", 1_000)
+	b.count(till.ID, "2026-11-24", 1_000)
+	earlyAt := "/api/accounts/" + early.ID + "/close"
+	w = b.do(b.kasse, "POST", earlyAt, map[string]any{"to_account_id": till.ID, "day": "2026-11-23"})
+	if got := decodeBody[map[string]string](t, w); w.Code != http.StatusConflict || got["error"] != "target_counted" || got["day"] != "2026-11-24" {
+		t.Fatalf("%d %v", w.Code, got)
+	}
+	b.openYears(b.kasse, 2027, 2027)
+	mustStatus(t, b.do(b.kasse, "PUT", "/api/accounts/"+early.ID+"/opening/2027", map[string]any{"amount_cents": 1_000}), http.StatusOK)
+	wantError(t, b.do(b.kasse, "POST", earlyAt, map[string]any{"to_account_id": b.bank.ID, "day": "2026-11-23"}), http.StatusConflict, "count_new_year")
 }
 
 // TestCountRemindersRecords: /vos/records names count_reminders; the
