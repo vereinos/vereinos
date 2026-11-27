@@ -93,6 +93,8 @@ type auditScope struct {
 }
 
 type auditPage struct {
+	// Club is the name of the club from the core; "" leaves the line out.
+	Club      string
 	Draft     bool
 	Title     string
 	Scope     auditScope
@@ -121,10 +123,11 @@ func signedAt(at string) string {
 // closing and its head, the numbers of every section of the audit page,
 // the sample, the result with the findings, the discharge, the auditors
 // with time and rights and the lines to sign by hand. A draft is marked
-// as such. No sub, no booking text, no reason.
-func Audit(r store.AuditReport) ([]byte, error) {
+// as such. No sub, no booking text, no reason. club, the name of the
+// club, heads it unless it is "".
+func Audit(r store.AuditReport, club string) ([]byte, error) {
 	f := r.Facts
-	p := auditPage{Draft: r.Draft, Title: fmt.Sprintf(AuditTitle, r.Year), Footer: AuditFooter, Mark: AuditDraftMark,
+	p := auditPage{Club: club, Draft: r.Draft, Title: fmt.Sprintf(AuditTitle, r.Year), Footer: AuditFooter, Mark: AuditDraftMark,
 		Clean: r.Result == store.AuditClean, Sample: []string{}}
 	p.Scope = auditScope{AuditedOn: germanDay(r.AuditedOn), Year: r.Year, ClosedOn: germanDay(dayOf(r.ClosedAt)), Head: r.ChainHead,
 		Entries: plural(r.EntryCount, "Buchung", "Buchungen"), Counts: plural(r.CountCount, "Zählung", "Zählungen")}
@@ -236,7 +239,8 @@ var auditTemplate = template.Must(template.New("audit").Parse(`<!doctype html>
 </head>
 <body>
 <header>
-{{if .Draft}}<p class="draft">{{.Mark}}</p>
+{{if .Club}}<p class="club">{{.Club}}</p>
+{{end}}{{if .Draft}}<p class="draft">{{.Mark}}</p>
 {{end}}<h1>{{.Title}}</h1>
 </header>
 <main>

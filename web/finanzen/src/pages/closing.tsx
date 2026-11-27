@@ -9,7 +9,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Select } from '@vereinos/ui/components/select';
 import { cn } from '@vereinos/ui/lib/utils';
-import { keys, useAccounts, useCategories, useClosing, useYears } from '@/api/hooks';
+import { keys, useAccounts, useCategories, useClosing, useMe, useYears } from '@/api/hooks';
 import { StatusBanners } from '@/components/banners';
 import { CarryCorrections, carryCovered, type NotedCorrection } from '@/components/carry-correction';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -581,7 +581,10 @@ function ClosedYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Ac
   return (
     <div className="flex flex-col gap-6">
       <p className="text-body-large">{t('closing.stateClosed', { year: c.year })}</p>
-      <PrintedAt />
+      <div className="hidden print:block">
+        <ClubName />
+        <PrintedAt />
+      </div>
       <Section
         id="closing-proof"
         title={t('closing.proof.title', { year: c.year })}
@@ -622,6 +625,17 @@ function AuditLink({ year, audited }: { year: number; audited: boolean }) {
         <ToLink to={`/audit?year=${year}`}>{t('closing.audit.link')}</ToLink>
       </div>
     </Section>
+  );
+}
+
+/** The name of the club from the core, on paper only; nothing without one. */
+function ClubName() {
+  const name = useMe().data?.clubName;
+  if (!name) return null;
+  return (
+    <p data-print-club="" className="text-title-medium hidden break-words print:block">
+      {name}
+    </p>
   );
 }
 

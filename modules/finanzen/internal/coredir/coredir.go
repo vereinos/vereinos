@@ -10,8 +10,9 @@
 // dropped while decoding, department and role names live only in the
 // answer to the UI. To find the sub cash boxes of a session
 // (RolesOf) it keeps role ID → holders in memory for at most MaxAge and
-// revalidates with If-None-Match; role names are dropped. Nothing is
-// stored or logged.
+// revalidates with If-None-Match; role names are dropped. The name of the
+// club for the printouts (ClubName) lives in memory alone, as long. Nothing
+// is stored, and neither a name nor a holder is logged.
 package coredir
 
 import (
@@ -20,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"sync"
@@ -29,6 +31,9 @@ import (
 // ErrUnavailable means the core did not answer usably: no connection, a
 // status other than 200, or a body that does not fit the contract.
 var ErrUnavailable = errors.New("coredir: core unavailable")
+
+// errNotFound is the status 404: a core older than the route.
+var errNotFound = errors.New("status 404")
 
 // maxBody bounds an answer of the core.
 const maxBody = 4 << 20
@@ -51,11 +56,14 @@ type Config struct {
 	ClientSecret string
 	// Client must have time limits.
 	Client *http.Client
-	// Now is the clock of the cache of RolesOf; nil is time.Now.
+	// Now is the clock of the caches of RolesOf and ClubName; nil is
+	// time.Now.
 	Now func() time.Time
+	// Logger gets the warnings of ClubName; nil logs nothing.
+	Logger *slog.Logger
 }
 
-// Client asks the core for its roles and departments.
+// Client asks the core for its roles, departments and club name.
 type Client struct {
 	cfg Config
 
@@ -68,12 +76,17 @@ type Client struct {
 	failed time.Time
 	// fetching is closed when the running fetch ends; nil if none runs.
 	fetching chan struct{}
+
+	club clubCache
 }
 
 // New returns a client.
 func New(cfg Config) *Client {
 	if cfg.Now == nil {
 		cfg.Now = time.Now
+	}
+	if cfg.Logger == nil {
+		cfg.Logger = slog.New(slog.DiscardHandler)
 	}
 	return &Client{cfg: cfg}
 }
@@ -107,6 +120,9 @@ func (c *Client) fetch(ctx context.Context, path, etag string, v any) (notModifi
 	switch {
 	case resp.StatusCode == http.StatusNotModified && etag != "":
 		return true, etag, nil
+	case resp.StatusCode == http.StatusNotFound:
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return false, "", fmt.Errorf("%w: %w", ErrUnavailable, errNotFound)
 	case resp.StatusCode != http.StatusOK:
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
 		return false, "", fmt.Errorf("%w: status %d", ErrUnavailable, resp.StatusCode)

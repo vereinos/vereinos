@@ -27,6 +27,8 @@ type expenseRow struct{ DocNo, Text, Amount string }
 type denominationRow struct{ Value, Pieces, Sum string }
 
 type dayPage struct {
+	// Club is the name of the club from the core; "" leaves the line out.
+	Club                string
 	Title, Day, Account string
 	OpenTill            bool
 	Counted, DayOpening string
@@ -55,14 +57,14 @@ func denominationName(cents int64) string {
 // Kassenbericht Tag with the retrograde calculation of the takings, for a
 // ledger box the count record with book balance, count and difference.
 // Both have the denominations, the hash, a line to sign by hand and no
-// person.
-func DayReport(r store.CountReport) ([]byte, error) {
+// person. club, the name of the club, heads it unless it is "".
+func DayReport(r store.CountReport, club string) ([]byte, error) {
 	c := r.Count
 	day, err := time.Parse(time.DateOnly, c.CountedOn)
 	if err != nil {
 		return nil, fmt.Errorf("printout: day: %w", err)
 	}
-	p := dayPage{Title: CountTitle, Day: day.Format("02.01.2006"), Account: r.AccountCode + " " + r.AccountName,
+	p := dayPage{Club: club, Title: CountTitle, Day: day.Format("02.01.2006"), Account: r.AccountCode + " " + r.AccountName,
 		OpenTill: c.Mode == store.CashOpenTill, Counted: Money(c.CountedCents), DayOpening: Money(r.DayOpeningCents),
 		Withdrawals: Money(r.WithdrawalsCents), Deposits: Money(r.DepositsCents), OtherIncome: Money(r.OtherIncomeCents),
 		TakingsBefore: Money(r.TakingsBeforeCents), Diff: Money(c.DiffCents), Book: Money(c.BookCents),
@@ -102,7 +104,8 @@ var dayTemplate = template.Must(template.New("day").Parse(`<!doctype html>
 </head>
 <body>
 <header>
-<h1>{{.Title}} {{.Day}}</h1>
+{{if .Club}}<p class="club">{{.Club}}</p>
+{{end}}<h1>{{.Title}} {{.Day}}</h1>
 <p>Kasse: {{.Account}}</p>
 <p class="fixed">{{.NoTill}}</p>
 </header>

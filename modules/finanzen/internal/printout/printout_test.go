@@ -80,7 +80,7 @@ func TestReport(t *testing.T) {
 		{"without prior", overview(false), []string{"Entwurf", "Einnahmen 2026", "Keine Buchungen."}, []string{"2025", "<script>"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			page, err := Report(tc.o)
+			page, err := Report(tc.o, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -110,12 +110,12 @@ func TestReport(t *testing.T) {
 	}
 	o := overview(false)
 	o.Chain.BrokenAt = ptr(17)
-	page, err := Report(o)
+	page, err := Report(o, "")
 	if err != nil || !strings.Contains(string(page), "Kette unterbrochen bei Nr. 17") {
 		t.Fatalf("%v", err)
 	}
 	o.Totals = store.Totals{InCents: math.MaxInt64, OutCents: -1}
-	if _, err := Report(o); err == nil {
+	if _, err := Report(o, ""); err == nil {
 		t.Fatal("overflow")
 	}
 }
@@ -223,7 +223,7 @@ func TestCarryNote(t *testing.T) {
 	o := overview(false)
 	lights := []limits.Light{}
 	for _, render := range []func(store.Overview) ([]byte, error){
-		Report, func(o store.Overview) ([]byte, error) { return OverviewPage(o, lights) },
+		func(o store.Overview) ([]byte, error) { return Report(o, "") }, func(o store.Overview) ([]byte, error) { return OverviewPage(o, lights, "") },
 	} {
 		page, err := render(o)
 		if err != nil {

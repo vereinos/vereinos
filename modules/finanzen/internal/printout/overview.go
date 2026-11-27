@@ -55,6 +55,8 @@ type sumRow struct {
 }
 
 type overviewPage struct {
+	// Club is the name of the club from the core; "" leaves the line out.
+	Club        string
 	Year        int
 	AsOf, State string
 	Areas       []sumRow
@@ -74,14 +76,15 @@ type overviewPage struct {
 // OverviewPage renders the overview of o to print, always in German and
 // marked as working state: sums per area and cost centre and lights,
 // which the caller computes so that page and JSON agree. No categories,
-// no year before, no entries.
-func OverviewPage(o store.Overview, lights []limits.Light) ([]byte, error) {
+// no year before, no entries. club, the name of the club, heads it
+// unless it is "".
+func OverviewPage(o store.Overview, lights []limits.Light, club string) ([]byte, error) {
 	asOf, err := time.Parse(time.DateOnly, o.AsOf)
 	if err != nil {
 		return nil, fmt.Errorf("printout: as of: %w", err)
 	}
 	var c calc
-	p := overviewPage{Year: o.Year, AsOf: asOf.Format("02.01.2006"), State: yearStates[o.State],
+	p := overviewPage{Club: club, Year: o.Year, AsOf: asOf.Format("02.01.2006"), State: yearStates[o.State],
 		Transfers: Money(o.TransfersCents), Chain: chainState(o.Chain), Entries: plural(o.Chain.Count, "Buchung", "Buchungen"), Head: o.Chain.Head,
 		YellowNote: yellowNote, Notes: []string{NoTaxAdvice, VATNote(o.Year), Depreciation}}
 	for _, a := range o.Areas {
@@ -169,7 +172,8 @@ var overviewTemplate = template.Must(template.New("overview").Parse(`<!doctype h
 </head>
 <body>
 <header>
-<p class="draft">Arbeitsstand</p>
+{{if .Club}}<p class="club">{{.Club}}</p>
+{{end}}<p class="draft">Arbeitsstand</p>
 <h1>Jahresübersicht {{.Year}} – Arbeitsstand</h1>
 <p>kein Kassenbericht, ohne Prüfvermerk</p>
 <p>Stand: {{.AsOf}} · Jahr {{.State}}</p>

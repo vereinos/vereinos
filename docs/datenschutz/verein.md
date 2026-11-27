@@ -7,4 +7,4 @@
 - **Frist:** keine, solange die Installation besteht (Begründung in [Verein](../verein.md)).
 - **Logs** enthalten den Vereinsnamen nie.
 - **Browser:** Die Oberfläche merkt sich nur die Farbe im `localStorage` (`vereinos.club`).
-- **Module** erhalten diese Daten nicht.
+- **Module** erhalten nur den Namen, über den Rückweg mit `GET /api/v1/module/club` (`vos-club.v1`), ohne Berechtigung, weil er ohnehin öffentlich ist; Farbe und Assistent nicht ([Vereinsname für Module](../verein.md#vereinsname-für-module)). Sie halten ihn nur im Speicher und in der erzeugten Seite, nicht in ihrer Datenbank und nie im Log. Eine neue Datenart entsteht nicht.

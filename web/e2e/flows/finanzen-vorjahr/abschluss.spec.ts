@@ -204,6 +204,18 @@ test('Druckansicht mit Druckdatum', async ({ page }) => {
   await expect(printed).toBeHidden();
 });
 
+// The name of the club from the core (vos-testcore gives a fixed one) heads
+// the date of the printout on paper and is hidden on screen (K-S2).
+test('Druckansicht mit Vereinsname', async ({ page }) => {
+  await printView(page);
+  const club = page.locator('[data-print-club]');
+  await expect(club).toHaveText('Musterverein Testhausen e. V.');
+  const [name, printed] = await Promise.all([club.boundingBox(), page.locator('[data-printed-at]').boundingBox()]);
+  expect(name && printed && name.y + name.height <= printed.y, 'the name stands above the date').toBe(true);
+  await page.emulateMedia({ media: 'screen' });
+  await expect(club).toBeHidden();
+});
+
 // applyTheme sets color-scheme inline on the root element; on paper the
 // !important of index.css beats it, on screen the theme stays.
 test('Druckansicht hell', async ({ page }) => {

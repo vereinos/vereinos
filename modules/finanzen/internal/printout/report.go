@@ -112,6 +112,8 @@ type areaBlock struct {
 }
 
 type reportPage struct {
+	// Club is the name of the club from the core; "" leaves the line out.
+	Club            string
 	Year, PriorYear int
 	HasPrior        bool
 	AsOf            string
@@ -133,14 +135,15 @@ type reportPage struct {
 
 // Report renders the cash report of o: balances per account, income and
 // expense per area and category, the surplus, a column of the year
-// before when o.Prior is set, and the head of the hash chain.
-func Report(o store.Overview) ([]byte, error) {
+// before when o.Prior is set, and the head of the hash chain; club, the
+// name of the club, heads it unless it is "".
+func Report(o store.Overview, club string) ([]byte, error) {
 	asOf, err := time.Parse(time.DateOnly, o.AsOf)
 	if err != nil {
 		return nil, fmt.Errorf("printout: as of: %w", err)
 	}
 	var c calc
-	p := reportPage{Year: o.Year, PriorYear: o.Year - 1, HasPrior: o.Prior != nil, AsOf: asOf.Format("02.01.2006"),
+	p := reportPage{Club: club, Year: o.Year, PriorYear: o.Year - 1, HasPrior: o.Prior != nil, AsOf: asOf.Format("02.01.2006"),
 		Transfers: Money(o.TransfersCents), Chain: chainState(o.Chain), Entries: plural(o.Chain.Count, "Buchung", "Buchungen"), Head: o.Chain.Head,
 		Notes: []string{NoTaxAdvice, VATNote(o.Year), Depreciation}}
 	if o.Audit != nil {
@@ -266,7 +269,8 @@ var reportTemplate = template.Must(template.New("report").Parse(`<!doctype html>
 </head>
 <body>
 <header>
-{{if not .Audited}}<p class="draft">Entwurf</p>
+{{if .Club}}<p class="club">{{.Club}}</p>
+{{end}}{{if not .Audited}}<p class="draft">Entwurf</p>
 {{end}}<h1>Kassenbericht {{.Year}}</h1>
 <p>Stand: {{.AsOf}} · Einnahmen-Überschuss-Rechnung nach dem Zuflussprinzip{{if not .Audited}}, ohne Prüfvermerk{{end}}</p>
 {{if .Audited}}<p>{{.Audited}}</p>

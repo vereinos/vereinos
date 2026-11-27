@@ -52,7 +52,7 @@ func TestDayReport(t *testing.T) {
 			"Soll (Bestand laut Kassenbuch)</th><td class=\"num\">90,00 €", "Ist (gezählt)</th><td class=\"num\">142,00 €",
 			"Differenz</th><td class=\"num\">52,00 €", "Wechselgeld &lt;falsch&gt; herausgegeben", "K1-2026-0007 (Einnahme, 52,00 €)"}},
 	} {
-		page, err := DayReport(countReport(tc.mode))
+		page, err := DayReport(countReport(tc.mode), "")
 		if err != nil {
 			t.Fatal(err)
 		}

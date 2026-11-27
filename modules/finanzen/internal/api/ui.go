@@ -27,7 +27,9 @@ func origin(raw string) string {
 }
 
 // me is GET /api/me: the rights of the session, where the UI loads the
-// top bar from and today in Europe/Berlin. No name, no subject. With
+// top bar from, today in Europe/Berlin and clubName, the name of the club
+// for the printouts ("" when the core gives none). No name of a person,
+// no subject. With
 // finanzen.teilkasse also sub_cash, the accounts of its sub cash boxes;
 // when the core does not tell the roles, sub_cash is missing and the
 // answer stays 200.
@@ -40,11 +42,12 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Sessio
 		AccountIDs []string `json:"account_ids"`
 	}
 	view := struct {
-		Rights  []string `json:"rights"`
-		CoreURL string   `json:"coreUrl"`
-		Today   string   `json:"today"`
-		SubCash *subCash `json:"sub_cash,omitempty"`
-	}{Rights: rights, CoreURL: s.CorePublicURL, Today: s.Store.Today().Format(time.DateOnly)}
+		Rights   []string `json:"rights"`
+		CoreURL  string   `json:"coreUrl"`
+		Today    string   `json:"today"`
+		ClubName string   `json:"clubName"`
+		SubCash  *subCash `json:"sub_cash,omitempty"`
+	}{Rights: rights, CoreURL: s.CorePublicURL, Today: s.Store.Today().Format(time.DateOnly), ClubName: s.clubName(r.Context())}
 	if sess.Has(RightSubCash) {
 		sc, err := s.subCashScope(r.Context(), sess)
 		switch {

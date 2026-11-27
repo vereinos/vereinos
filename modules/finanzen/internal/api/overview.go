@@ -61,7 +61,7 @@ func (s *server) getReport(w http.ResponseWriter, r *http.Request, _ *session.Se
 	if !ok {
 		return
 	}
-	page, err := printout.Report(o)
+	page, err := printout.Report(o, s.clubName(r.Context()))
 	s.writePage(w, r, page, err)
 }
 
@@ -72,7 +72,7 @@ func (s *server) getOverviewPage(w http.ResponseWriter, r *http.Request, _ *sess
 	if !ok {
 		return
 	}
-	page, err := printout.OverviewPage(o, lightsOf(o))
+	page, err := printout.OverviewPage(o, lightsOf(o), s.clubName(r.Context()))
 	s.writePage(w, r, page, err)
 }
 

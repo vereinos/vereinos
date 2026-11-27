@@ -293,6 +293,27 @@ describe('a closed year', () => {
     }
   });
 
+  it('carries the name of the club above the time of printing, on paper only', async () => {
+    server.clubName = 'TSV <Muster> & "Co"';
+    const app = await open();
+    await until(() => app.container.querySelector('[data-print-club]') !== null);
+    const club = app.container.querySelector('[data-print-club]')!;
+    const printed = app.container.querySelector('[data-printed-at]')!;
+    expect(club.textContent).toBe('TSV <Muster> & "Co"');
+    expect(club.children).toHaveLength(0);
+    for (const c of ['hidden', 'print:block', 'break-words']) expect(club.classList.contains(c), c).toBe(true);
+    expect(club.nextElementSibling).toBe(printed);
+    expect(club.parentElement!.className).toContain('hidden print:block');
+  });
+
+  it('prints no club line when the core gives no name', async () => {
+    server.clubName = '';
+    const app = await open();
+    await until(() => app.container.querySelector('[data-printed-at]') !== null);
+    expect(app.container.querySelector('[data-print-club]')).toBeNull();
+    expect(app.container.querySelector('[data-printed-at]')!.previousElementSibling).toBeNull();
+  });
+
   it('asks to reopen with the reason and the last closing; an empty or too long reason stays here', async () => {
     const app = await open();
     expect(app.container.querySelector('a[href$="/hilfe/finanzen-abschluss#wiederoeffnen"]')).not.toBeNull();

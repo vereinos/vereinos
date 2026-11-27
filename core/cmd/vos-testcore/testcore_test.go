@@ -1113,7 +1113,7 @@ func TestBackChannel(t *testing.T) {
 	get := func(path, secret string) *http.Response {
 		return do(t, h, http.MethodGet, "http://127.0.0.1:8399/api/v1/module/"+path, nil, func(r *http.Request) { r.SetBasicAuth("imkerei", secret) })
 	}
-	for _, path := range []string{"departments", "register", "memberships"} {
+	for _, path := range []string{"departments", "register", "memberships", "club"} {
 		if resp := get(path, "wrong"); resp.StatusCode != http.StatusUnauthorized {
 			t.Fatalf("%s with a wrong secret: %d", path, resp.StatusCode)
 		}
@@ -1144,6 +1144,14 @@ func TestBackChannel(t *testing.T) {
 	}
 	if got := core.members.Load(); got != membersOK {
 		t.Fatalf("status %v", got)
+	}
+	club := get("club", testSecret)
+	body, _ := io.ReadAll(club.Body)
+	if club.StatusCode != http.StatusOK || club.Header.Get("ETag") == "" || string(body) != `{"name":"`+ClubName+`"}` {
+		t.Fatalf("club: %d %q", club.StatusCode, body)
+	}
+	if err := vosconform.Validate("vos-club.v1", body); err != nil {
+		t.Fatalf("club: %v", err)
 	}
 	if len(deps.Departments) != 2 || len(deps.FeeTypes) != 3 || len(reg.Members) != 16 || reg.Next != nil || mss.Next != nil {
 		t.Fatalf("departments %d, fee types %d, members %d", len(deps.Departments), len(deps.FeeTypes), len(reg.Members))

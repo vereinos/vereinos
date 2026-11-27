@@ -114,7 +114,7 @@ func (s *server) getCountReport(w http.ResponseWriter, r *http.Request, _ *sessi
 		s.fail(w, r, err)
 		return
 	}
-	page, err := printout.DayReport(data)
+	page, err := printout.DayReport(data, s.clubName(r.Context()))
 	s.writePage(w, r, page, err)
 }
 

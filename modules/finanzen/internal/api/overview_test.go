@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/fakecore"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/limits"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/printout"
 )
@@ -319,7 +320,7 @@ func TestOverviewPageRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := printout.OverviewPage(o, view.Lights)
+	want, err := printout.OverviewPage(o, view.Lights, fakecore.ClubName)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,12 +8,17 @@ export const RIGHT_SETUP = 'finanzen.einrichten';
 export const RIGHT_SUB_CASH = 'finanzen.teilkasse';
 export const RIGHT_AUDIT = 'finanzen.pruefen';
 
-/** GET /api/me: no name, no subject, no account. */
+/** GET /api/me: no name of a person, no subject, no account. */
 export interface Me {
   rights: string[];
   coreUrl: string;
   /** Today in Europe/Berlin (YYYY-MM-DD), as the server counts it. */
   today: string;
+  /**
+   * The name of the club for the printouts, "" when the core gives none
+   * (an older core, or it did not answer).
+   */
+  clubName: string;
   /**
    * The accounts of the sub cash boxes of the session, with
    * finanzen.teilkasse (alone or beside finanzen.lesen); missing when the

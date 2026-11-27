@@ -22,6 +22,7 @@ Die Variable setzt der Supervisor in jedes Modul mit `ingress`, unabhängig von 
 | `/api/v1/module/calendar/…` | [Termine](calendar.md) |
 | `/api/v1/module/inbox/…` | [Postfach](inbox.md) |
 | `/api/v1/module/mail/…` | [E-Mail an Mitglieder](mail.md) (nur hier) |
+| `GET /api/v1/module/club` | [Vereinsname](#vereinsname), ohne Berechtigung (nur hier) |
 | `GET /api/v1/module/members` | [Mitgliederverzeichnis](#mitgliederverzeichnis) (nur hier, nicht über die öffentliche Adresse) |
 | `GET /api/v1/module/roles` | [Rollenverzeichnis](#rollenverzeichnis) (nur hier, nicht über die öffentliche Adresse) |
 | `GET /api/v1/module/helpers` | [Helferverzeichnis](#helferverzeichnis) (nur hier, nicht über die öffentliche Adresse) |
@@ -36,6 +37,34 @@ Alles andere ergibt `404` mit `{"error":"not_found"}`: `/oidc/authorize` (dorthi
 ## Wer fragt
 
 Der Kern erkennt das Modul an der Verbindung, nicht an dem, was es schickt: Jedes Modul hat seinen eigenen Weg zum Kern. An den Modul-APIs und am Token-Endpunkt meldet sich das Modul wie gewohnt mit `client_id` und `client_secret` an (HTTP Basic); die Client-Daten eines anderen Moduls ergeben dort `401 invalid_client`, dessen Access-Token am UserInfo-Endpunkt `401 invalid_token`. Cookies und `X-Forwarded-*` entfernt der Kern, sie zählen nicht.
+
+## Vereinsname
+
+Ein Modul, das den Namen des Vereins zeigen oder drucken will (etwa die Kasse auf ihren Berichten), holt ihn beim Kern, statt ihn in seinen Einstellungen ein zweites Mal pflegen zu lassen:
+
+```
+GET http://core:8080/api/v1/module/club
+Authorization: Basic <client_id:client_secret>
+```
+
+```json
+{"name":"TSV Musterstadt e. V."}
+```
+
+- **Vertrag** [`vos-club.v1`](contracts/vos-club.v1.json): genau ein Feld `name`, ein String mit 0 bis 100 Zeichen, so wie die Administration ihn gesetzt hat (ohne Leerraum am Rand). Solange der Verein keinen Namen hat, ist er `""`. Weitere Felder gibt es nicht; ein neues käme als `vos-club.v2`.
+- **Keine Berechtigung.** Jedes installierte Modul mit gültigem Client bekommt den Namen, ohne Eintrag unter `permissions` und ohne Zustimmung bei der Installation. Der Name ist ohnehin öffentlich: `GET /api/v1/club` ohne Anmeldung, die Anmeldeseite, Einladungs- und Modul-Mails. Farbe, Gäste-Schalter, Anschrift oder Logo gibt die Route **nicht** heraus (eine Anschrift des Vereins führt der Kern nicht).
+- **ETag** wie beim [Mitgliederverzeichnis](#mitgliederverzeichnis): starkes `ETag`, `Cache-Control: private, no-cache`, `304` auf `If-None-Match`. Ein Modul hält den Namen höchstens eine Minute im Speicher und fragt danach mit `If-None-Match` neu.
+- **Älterer Kern.** Ein Kern vor dieser Route antwortet `404`. Das Modul zeigt dann keinen Namen und läuft ohne Fehler weiter; genauso, wenn der Kern nicht antwortet oder die Antwort nicht zum Vertrag passt. Eine Mindest-Kernversion braucht es dafür nicht.
+- **Datenschutz.** Der Name eines Vereins ist eine Organisationsangabe ([Der Verein](../docs/verein.md#vereinsname-für-module)). Ein Modul speichert ihn nicht dauerhaft (nicht in seiner Datenbank) und schreibt ihn nicht ins Log. Der Kern protokolliert einzelne Abrufe nicht und schreibt keinen Eintrag ins Prüfprotokoll; die Ratenbegrenzung des Rückwegs gilt.
+
+**Fehler** (Body `{"error":"…"}`):
+
+| Status | Wann |
+| --- | --- |
+| `401 invalid_client` | Basic-Auth fehlt, ist falsch oder gehört zu einem anderen Modul (mit `WWW-Authenticate`) |
+| `400 invalid_request` | ein Query-Parameter |
+| `404 not_found` | nicht über den Rückweg, oder ein älterer Kern |
+| `405` | andere Methode als `GET` oder `HEAD` (mit `Allow: GET, HEAD`) |
 
 ## Mitgliederverzeichnis
 

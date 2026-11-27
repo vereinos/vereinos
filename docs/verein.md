@@ -22,7 +22,16 @@ Der Schritt „Du im Verein“ (API-Schritt 2) kam ohne Migration dazu: Die Spal
 
 ## Recht
 
-`core.club.write` (siehe [Rollen und Rechte](rollen.md)) erlaubt, Name und Farbe zu ändern und den Stand des Assistenten zu lesen und zu setzen. Die Rolle `admin` hat es wie jedes Recht automatisch. Name und Farbe zu **lesen** braucht kein Recht und keine Anmeldung: Die Farbe gilt auch auf der Anmelde- und der Einrichtungsseite, und der Vereinsname ist kein Geheimnis. Module sehen diese Daten nicht; ein Vertrag dafür kommt später.
+`core.club.write` (siehe [Rollen und Rechte](rollen.md)) erlaubt, Name und Farbe zu ändern und den Stand des Assistenten zu lesen und zu setzen. Die Rolle `admin` hat es wie jedes Recht automatisch. Name und Farbe zu **lesen** braucht kein Recht und keine Anmeldung: Die Farbe gilt auch auf der Anmelde- und der Einrichtungsseite, und der Vereinsname ist kein Geheimnis. Module sehen davon nur den Namen (siehe [Vereinsname für Module](#vereinsname-für-module)), Farbe und Assistent nicht.
+
+## Vereinsname für Module
+
+Module holen den Namen über den Rückweg mit `GET /api/v1/module/club` (Vertrag `vos-club.v1`, nur `{"name": "…"}`, `""` solange keiner gesetzt ist; [Den Kern erreichen](../sdk/kern-erreichen.md#vereinsname)). Die erste Nutzerin ist die Vereinskasse: Sie druckt den Namen über Kassenbericht, Jahresübersicht, Prüfbericht, Zählprotokoll und Abschlussnachweis.
+
+- **Keine Berechtigung**, weil der Name ohnehin öffentlich ist (`GET /api/v1/club` ohne Anmeldung, Anmeldeseite, Einladungs- und Modul-Mails). Jedes installierte Modul mit gültigem Client bekommt ihn, ohne Zustimmungsdialog und ohne Mindest-Kernversion.
+- **Nur der Name.** Farbe, Gäste-Schalter und Stand des Assistenten gibt die Route nicht heraus. Eine Anschrift des Vereins führt der Kern nicht; die Anschrift der verantwortlichen Stelle im [Verarbeitungsverzeichnis](datenschutz/verzeichnis.md) bleibt im Datenschutz-Werkzeug.
+- **Datenschutz.** Der Name eines e. V. ist kein personenbezogenes Datum. Trägt ein Verein den Namen einer Person, ist er trotzdem schon heute ohne Anmeldung öffentlich; eine neue Offenlegung entsteht nicht. Der Kern speichert nichts Neues, protokolliert einzelne Abrufe nicht und schreibt den Namen nie ins Log. Module halten ihn nur im Speicher (die Kasse höchstens eine Minute) und in der erzeugten Seite, nicht in ihrer Datenbank.
+- **Rückwärtsverträglich.** Ein älteres Modul ändert nichts. Ein neues Modul an einem älteren Kern bekommt `404` und zeigt dann keinen Namen. Keine Migration.
 
 ## API
 
