@@ -36,7 +36,8 @@
     },
     "notifications": [
       { "kind": "finanzen.anchor", "name": { "de": "Monatsanker der Kasse", "en": "Monthly anchor of the books" } },
-      { "kind": "finanzen.scope", "name": { "de": "Teilkasse geändert", "en": "Sub cash box changed" } }
+      { "kind": "finanzen.scope", "name": { "de": "Teilkasse geändert", "en": "Sub cash box changed" } },
+      { "kind": "finanzen.count", "name": { "de": "Barkasse zählen", "en": "Count cash box" } }
     ]
   },
   "database": "sqlite",

@@ -540,6 +540,50 @@ export class FakeServer {
     return null;
   }
 
+  /** POST /api/festkassen and POST /api/accounts/{id}/close with the checks of the server the UI shows (F3a-ii); null for any other route. */
+  private cashBoxAnswer(method: string, seg: string[], body: any): Answer | null {
+    const opening = method === 'POST' && seg[2] === 'festkassen' && !seg[3];
+    const closing = method === 'POST' && seg[2] === 'accounts' && !!seg[3] && seg[4] === 'close';
+    if (!opening && !closing) return null;
+    const ok = (b: unknown, status = 200): Answer => ({ status, body: structuredClone(b) });
+    const no = (status: number, code: string, extra: Record<string, unknown> = {}): Answer => ({ status, body: { error: code, ...extra } });
+    if (![RIGHT_READ, RIGHT_SETUP, RIGHT_BOOK].every((r) => this.rights.includes(r))) return no(403, 'forbidden');
+    if (this.restore.locked) return no(409, 'restore_unconfirmed');
+    const transfer = (from: string, to: string, day: string, cents: number, text: string) => {
+      const pair = newId('pair');
+      const out = this.addEntry({ account_id: from, booked_on: day, kind: 'TRANSFER_OUT', amount_cents: cents, text, transfer_pair_id: pair, lines: [] });
+      const inn = this.addEntry({ account_id: to, booked_on: day, kind: 'TRANSFER_IN', amount_cents: cents, text, transfer_pair_id: pair, lines: [] });
+      return this.withPair([out, inn], true);
+    };
+    if (opening) {
+      if (this.accounts.some((a) => a.code === body.code)) return no(409, 'code_exists');
+      const from = this.accounts.find((a) => a.id === body.from_account_id);
+      if (body.amount_cents > 0) {
+        if (!from) return no(422, 'unknown_account');
+        if (!from.active) return no(409, 'account_inactive');
+        if (from.kind === 'CASH' && this.previewOf(from, body.booked_on).book_cents < body.amount_cents) return no(409, 'cash_negative', { day: body.booked_on });
+      }
+      const a = cash({ id: newId('acc'), code: body.code, name: body.name, cash_mode: 'OPEN_TILL', default_area: body.default_area, opening_cents: null });
+      this.accounts.push(a);
+      const entries = body.amount_cents > 0 ? transfer(from!.id, a.id, body.booked_on, body.amount_cents, `Wechselgeld ${a.name}`) : [];
+      return ok({ account: a, entries }, 201);
+    }
+    const a = this.accounts.find((x) => x.id === seg[3]);
+    if (!a) return no(404, 'not_found');
+    if (a.kind !== 'CASH') return no(409, 'not_cash');
+    if (!a.active) return no(409, 'account_inactive');
+    const to = this.accounts.find((x) => x.id === body.to_account_id);
+    if (!to || to.id === a.id) return no(400, 'invalid');
+    if (!to.active) return no(409, 'account_inactive');
+    const last = this.counts.filter((c) => c.account_id === a.id).sort((x, y) => x.counted_on.localeCompare(y.counted_on)).at(-1);
+    if (!last || last.counted_on !== body.day) return no(409, 'not_counted');
+    const balance = this.previewOf(a, body.day).book_cents;
+    if (balance !== last.counted_cents || this.entries.some((e) => e.account_id === a.id && e.booked_on > body.day)) return no(409, 'count_stale');
+    const entries = balance > 0 ? transfer(a.id, to.id, body.day, balance, `Kassenbestand bei Schließung ${a.name}`) : [];
+    a.active = false;
+    return ok({ account: a, entries });
+  }
+
   /** Adds an entry as the server would store it, with the next number of its account and year. */
   addEntry(e: Partial<Entry> & { account_id: string }): Entry {
     const year = Number((e.booked_on ?? '2026-03-01').slice(0, 4));
@@ -750,6 +794,8 @@ export class FakeServer {
     if (closing) return closing;
     const auditing = this.auditAnswer(method, seg, body);
     if (auditing) return auditing;
+    const cashBox = this.cashBoxAnswer(method, seg, body);
+    if (cashBox) return cashBox;
     const book = this.mayBookSomewhere();
     const setup = this.rights.includes(RIGHT_SETUP);
     const setupRoute =

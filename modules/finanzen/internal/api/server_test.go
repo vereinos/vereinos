@@ -9,10 +9,13 @@ import (
 
 // TestRouteAllows: the right of a route is fail-closed: a route without
 // right and without anyRight is closed to every session, an empty entry
-// of anyRight matches nothing, and anyRight replaces right.
+// of anyRight or allRights matches nothing, anyRight replaces right and
+// allRights replaces both.
 func TestRouteAllows(t *testing.T) {
 	all := &session.Session{Rights: append(append([]string{}, allRights...), RightSubCash, "")}
 	confirmOnly := &session.Session{Rights: []string{RightConfirm}}
+	setupBook := &session.Session{Rights: []string{RightSetup, RightBook}}
+	readBook := &session.Session{Rights: []string{RightRead, RightBook}}
 	for _, tc := range []struct {
 		name string
 		rt   route
@@ -26,6 +29,9 @@ func TestRouteAllows(t *testing.T) {
 		{"one of anyRight", route{anyRight: []string{RightClose, RightConfirm}}, confirmOnly, true},
 		{"anyRight replaces right", route{right: RightConfirm, anyRight: []string{RightClose}}, confirmOnly, false},
 		{"no rights", route{anyRight: []string{RightClose, RightConfirm}}, &session.Session{}, false},
+		{"empty allRights entry", route{allRights: []string{RightSetup, ""}}, all, false},
+		{"allRights replaces right", route{right: RightRead, allRights: []string{RightSetup, RightBook}}, readBook, false},
+		{"every one of allRights", route{allRights: []string{RightSetup, RightBook}}, setupBook, true},
 	} {
 		if got := tc.rt.allows(tc.sess); got != tc.want {
 			t.Errorf("%s: %v", tc.name, got)

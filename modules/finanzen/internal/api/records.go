@@ -25,6 +25,10 @@ const recordEntries = "entries"
 // recordSubCash is the record of sub_cash_roles.
 const recordSubCash = "sub_cash_roles"
 
+// recordCountReminders is the record of count_reminders (F3a-ii): no
+// person, listed so the period of the table is on record.
+const recordCountReminders = "count_reminders"
+
 // recordCashCounts is the record of cash_counts; /vos/erase names it in
 // retained.
 const recordCashCounts = "cash_counts"
@@ -271,6 +275,21 @@ var processing = []record{
 			En: "Identifier of the account and identifier of the role; no person, no holder",
 		},
 		Retention: i18n{De: "Bis die Zuordnung aufgehoben wird", En: "Until the assignment is removed"},
+	},
+	{
+		ID: recordCountReminders, Storage: "count_reminders",
+		Subjects:   i18n{De: "Keine Personen: Konten des Vereins", En: "No persons: accounts of the club"},
+		LegalBasis: legitimateInterest, Recipients: i18n{De: "Niemand; die Erinnerung selbst geht an die Benachrichtigungsrolle und die Rollen der Teilkasse", En: "Nobody; the reminder itself goes to the notification role and the roles of the sub cash box"},
+		RecipientCategories: []string{}, ThirdCountryTransfers: none,
+		Purpose: i18n{
+			De: "Kassenführung: sich merken, an welche Zählung der Kern schon erinnert hat, damit keine Erinnerung verloren geht oder doppelt kommt",
+			En: "Keeping the cash: remembering which count the core was told to remind of, so that no reminder is lost or sent twice",
+		},
+		Categories: i18n{
+			De: "Kennung des Kontos, Anlass, Tag und Zeitpunkt des Sendens; keine Personendaten, keine Beträge",
+			En: "Identifier of the account, occasion, day and time of sending; no personal data, no amounts",
+		},
+		Retention: i18n{De: "1 Jahr nach dem Senden (täglicher Fristlauf)", En: "1 year after sending (daily run)"},
 	},
 	{
 		ID: "department_directory", Storage: "memory",

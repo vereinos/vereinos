@@ -126,7 +126,13 @@
       "restore_unconfirmed_audit": "After a restore the cash audit is locked too until the next receipt numbers are confirmed. A person with the right “Close” does that in the cash book.",
       "category_missing": "The carry correction needs the category “Cash difference”, or it does not fit the direction of the correction. Create it under Set up, categories, or switch it to “Both”. If you lack the right Set up, ask a person who has it.",
       "carry_correction": "A carry correction can be neither deleted nor reversed. It can only be replaced if the year before is reopened and closed again.",
-      "not_found_pair": "The other half of the transfer is on a cash box you do not keep – please ask the treasurer."
+      "not_found_pair": "The other half of the transfer is on a cash box you do not keep – please ask the treasurer.",
+      "not_counted": "To close the box it must be counted. Count it first, then close it.",
+      "count_stale": "Something was booked on the box after its last count. Count it again, then close it.",
+      "invalid_close": "Please choose another active account for the balance to go back to.",
+      "count_new_year": "The box already has an opening balance in the new year. A return into the year of the count no longer fits it. Count the box again today, then close it.",
+      "target_counted": "The target cash box was already counted on {{day}}, after this count. Choose another target, or count this box again today and close it then.",
+      "year_closed_close": "The year of the count is closed; nothing more is booked in it. Count the box again today, then close it."
     }
   },
   "banner": {
@@ -1188,7 +1194,8 @@
       "carryFrom": "Opening balance before",
       "carryTo": "Opening balance after",
       "carryDocNos": "Carry corrections {{next}}",
-      "lateCarry": "This is a carry correction, see “Carry corrections on 1 January”."
+      "lateCarry": "This is a carry correction, see “Carry corrections on 1 January”.",
+      "lateClosing": "This is the return of a closed cash box, booked on the day of its count."
     },
     "action": {
       "ACCOUNT_CHANGED": "Account changed",
@@ -1319,5 +1326,58 @@
       "auditors": "Auditors",
       "print": "Print audit report"
     }
+  },
+  "festkasse": {
+    "open": "Open event cash box",
+    "title": "Open event cash box",
+    "intro": "Creates a cash box that is only counted at the end (open till) and transfers the change money right away. After the event you count the box and close it.",
+    "name": "Name",
+    "nameHint": "What the box is for, e.g. “Summer fete 2026”. Cash box names without names of persons.",
+    "codeHint": "A suggestion; it starts every document number of the box, e.g. F1-2026-0001.",
+    "area": "Area",
+    "areaHint": "A suggestion for the entries of the box. Selling food and drink at an event is usually a commercial operation.",
+    "from": "Change money from",
+    "fromHint": "The change money comes from this cash box or account.",
+    "fromChoose": "Please choose",
+    "fromMissing": "Please choose where the change money comes from.",
+    "amount": "Change money",
+    "amountHint": "Empty or 0: the box is created without change money.",
+    "day": "Day",
+    "dayHint": "Day of the transfer, not in the future.",
+    "dayInvalid": "Please choose a day up to today.",
+    "submit": "Open",
+    "opened": "Event cash box {{code}} opened.",
+    "openedWithChange": "Event cash box {{code}} opened, {{amount}} change money transferred (document {{docNo}}).",
+    "whoKeeps": "Who keeps the event cash box?",
+    "assign": "Assign a sub cash box",
+    "help": "What is an event cash box?",
+    "more": "More details (area: {{area}})",
+    "rightsNote": "Event cash boxes can be opened and closed by people with both rights Set up and Book."
+  },
+  "closeBox": {
+    "button": "Close cash box",
+    "section": "Cash box no longer needed?",
+    "intro": "You can close a cash box that is no longer needed. It must be counted for that, and nothing may be booked on it afterwards.",
+    "hint": "This count is enough for that. You can also do it later in the cash book.",
+    "hintLedger": "It was last counted on {{day}}, and nothing was booked on it since.",
+    "needCount": "This box is not counted yet, or something was booked on it since the last count. Count it first, then close it.",
+    "yearClosed": "It was last counted on {{day}}, in a year that is closed by now. Count it again today, then close it.",
+    "title": "Close cash box {{code}}",
+    "text": "This books the counted balance of {{amount}} back to {{target}} on {{day}} and deactivates the box. After that nobody books or counts on it; it can be reactivated under Set up → Accounts.",
+    "textEarlier": "This books the counted balance of {{amount}} back to {{target}} on {{day}} (the day of the count) and deactivates the box. After that nobody books or counts on it; it can be reactivated under Set up → Accounts.",
+    "textEmpty": "The box is empty, nothing is booked. It is deactivated; after that nobody books or counts on it. It can be reactivated under Set up → Accounts.",
+    "lateNote": "As the return is entered only today, the cash book shows it as a late entry.",
+    "target": "Back to",
+    "noTarget": "There is no other active account the balance could go back to.",
+    "confirm": "Close",
+    "closed": "Cash box {{code}} closed: {{amount}} booked back to {{target}}, the box is deactivated.",
+    "closedEarlier": "Cash box {{code}} closed: {{amount}} booked back to {{target}} on {{day}} (the day of the count), the box is deactivated.",
+    "closedEmpty": "Cash box {{code}} closed and deactivated.",
+    "help": "How do I close a cash box?",
+    "entryBooked": "The count has already booked the difference to the cash book (document {{docNo}}).",
+    "toCount": "To the count",
+    "countAgain": "Count again today",
+    "toLedger": "To the cash book",
+    "offline": "Without a connection the box cannot be closed."
   }
 }

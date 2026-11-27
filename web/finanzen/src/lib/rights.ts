@@ -40,6 +40,8 @@ export interface Permissions {
   audit: boolean;
   /** May set up the treasury: settings, years, accounts, categories, cost centres (finanzen.einrichten). */
   setup: boolean;
+  /** May open and close a cash box in one step: finanzen.einrichten and finanzen.buchen together (R3-j). */
+  cashBox: boolean;
 }
 
 /**
@@ -68,6 +70,7 @@ export function permissionsOf(rights: readonly string[], subCash?: Me['sub_cash'
     confirm: read && rights.includes(RIGHT_CONFIRM),
     audit: read && rights.includes(RIGHT_AUDIT),
     setup: read && rights.includes(RIGHT_SETUP),
+    cashBox: all && rights.includes(RIGHT_SETUP),
   };
 }
 

@@ -164,13 +164,17 @@ type AuditDifference struct {
 }
 
 // AuditLate is a late entry: booked on BookedOn, written on WrittenOn
-// (Europe/Berlin), Days later.
+// (Europe/Berlin), Days later. Closing marks a half of the return of a
+// cash box closed later than its count (CloseCashBox); it is left out of
+// the JSON while false, so that facts_sha256 of a year without one stays
+// what it was.
 type AuditLate struct {
 	DocNo     string `json:"doc_no"`
 	AccountID string `json:"account_id"`
 	BookedOn  string `json:"booked_on"`
 	WrittenOn string `json:"written_on"`
 	Days      int    `json:"days"`
+	Closing   bool   `json:"closing,omitempty"`
 }
 
 // AuditReopenings are the closings after the first: Count of them and
@@ -505,11 +509,16 @@ func (s *Store) auditFacts(ctx context.Context, tx *sql.Tx, year int) (AuditFact
 	}
 
 	out.Late.Items = []AuditLate{}
-	err = each(ctx, tx, `SELECT doc_no, account_id, booked_on, created_at FROM entries WHERE year = ? AND late = 1 ORDER BY chain_seq`,
+	// A return of a closing is the pair of a TRANSFER_OUT with its text
+	// from a cash box that is inactive now.
+	err = each(ctx, tx, `SELECT e.doc_no, e.account_id, e.booked_on, e.created_at, e.transfer_pair_id IS NOT NULL AND EXISTS (
+			SELECT 1 FROM entries o JOIN accounts b ON b.id = o.account_id WHERE o.transfer_pair_id = e.transfer_pair_id
+			AND o.kind = ?2 AND o.source = ?3 AND b.kind = ?4 AND b.active = 0 AND o.text = ?5 || ' ' || b.name)
+		FROM entries e WHERE e.year = ?1 AND e.late = 1 ORDER BY e.chain_seq`,
 		func(r *sql.Rows) error {
 			var v AuditLate
 			var created string
-			if err := r.Scan(&v.DocNo, &v.AccountID, &v.BookedOn, &created); err != nil {
+			if err := r.Scan(&v.DocNo, &v.AccountID, &v.BookedOn, &created, &v.Closing); err != nil {
 				return err
 			}
 			at, err := time.Parse(timeLayout, created)
@@ -521,7 +530,7 @@ func (s *Store) auditFacts(ctx context.Context, tx *sql.Tx, year int) (AuditFact
 			v.WrittenOn, v.Days = written.Format(time.DateOnly), int(written.Sub(booked).Hours()/24)
 			out.Late.add(v)
 			return nil
-		}, year)
+		}, year, KindTransferOut, SourceManual, KindCash, CloseReturnText)
 	if err != nil {
 		return AuditFacts{}, err
 	}

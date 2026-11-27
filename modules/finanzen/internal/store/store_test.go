@@ -95,8 +95,8 @@ func TestSchema(t *testing.T) {
 		}
 	}
 	rows.Close()
-	if n != 21 {
-		t.Errorf("%d tables, want 21 with schema_migrations", n)
+	if n != 22 {
+		t.Errorf("%d tables, want 22 with schema_migrations", n)
 	}
 	var created string
 	if err := s.db.QueryRow(`SELECT created_at FROM settings WHERE id = 1`).Scan(&created); err != nil || created == "" {

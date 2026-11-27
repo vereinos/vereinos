@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Me, RIGHT_BOOK, RIGHT_READ, RIGHT_SUB_CASH } from '@/types';
+import { type Me, RIGHT_BOOK, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
 import { permissionsOf } from './rights';
 
 type Case = [name: string, rights: string[], subCash: Me['sub_cash'], bookAccounts: 'all' | string[], book: boolean, scoped: boolean];
@@ -43,5 +43,14 @@ describe('permissionsOf', () => {
   ])('mayReverse, %s', (_, rights, subCash, account, pair, transfer, want) => {
     const may = permissionsOf(rights, subCash);
     expect(may.mayReverse({ account_id: account, transfer_pair_id: transfer ? 'p' : null, pair_account_id: pair })).toBe(want);
+  });
+
+  it.each<[string, string[], boolean]>([
+    ['einrichten + buchen', [RIGHT_READ, RIGHT_SETUP, RIGHT_BOOK], true],
+    ['einrichten alone', [RIGHT_READ, RIGHT_SETUP], false],
+    ['buchen alone', [RIGHT_READ, RIGHT_BOOK], false],
+    ['einrichten + teilkasse', [RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH], false],
+  ])('cashBox, %s', (_, rights, want) => {
+    expect(permissionsOf(rights, { account_ids: ['K1'] }).cashBox).toBe(want);
   });
 });

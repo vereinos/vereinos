@@ -12,6 +12,7 @@ import { StatusBanners } from '@/components/banners';
 import { DraftList } from '@/components/draft-list';
 import { EntryList } from '@/components/entry-list';
 import { Message } from '@/components/message';
+import { LedgerCloseBox } from '@/components/close-box';
 import { HelpLink, PageHeader } from '@/components/page';
 import { LOCK_NOTE_ID, useRestoreLocked } from '@/components/restore-banner';
 import { ReverseDialog } from '@/components/reverse-dialog';
@@ -74,6 +75,8 @@ export function LedgerPage() {
   const drafts = useDrafts(may.book);
   const locked = useRestoreLocked();
   const [reversing, setReversing] = useState<Entry | null>(null);
+  // A cash box just closed is gone from the chips: its message takes the focus.
+  const [focusMessage, setFocusMessage] = useState(false);
   const location = useLocation();
   const [message, setMessage] = useState<string | null>(() => {
     const closed = location.state as Partial<SetupClosed> | null;
@@ -87,6 +90,7 @@ export function LedgerPage() {
     if (accountId) next.set('account', accountId);
     if (y !== null) next.set('year', String(y));
     setMessage(null);
+    setFocusMessage(false);
     setParams(next, { replace: true });
   };
 
@@ -166,7 +170,7 @@ export function LedgerPage() {
           </Button>
         </Alert>
       )}
-      <Message text={message} />
+      <Message text={message} focus={focusMessage} />
       <div className="flex flex-col gap-3">
         <div role="group" aria-labelledby="ledger-account" className="flex flex-col gap-2">
           <span id="ledger-account" className="text-label-large">
@@ -281,6 +285,18 @@ export function LedgerPage() {
           </>
         )}
       </section>
+      {may.cashBox && today && account.kind === 'CASH' && account.cash_mode !== null && active.length > 1 && (
+        <LedgerCloseBox
+          key={account.id}
+          account={account}
+          today={today}
+          onDone={(m, target) => {
+            choose(target, year);
+            setMessage(m);
+            setFocusMessage(true);
+          }}
+        />
+      )}
       {reversing && today && (
         <ReverseDialog
           entry={reversing}
@@ -288,6 +304,7 @@ export function LedgerPage() {
           onClose={() => setReversing(null)}
           onDone={(reversals) => {
             setReversing(null);
+            setFocusMessage(false);
             setMessage(t('reverse.done', { numbers: reversals.map((r) => r.doc_no).join(', ') }));
           }}
         />
