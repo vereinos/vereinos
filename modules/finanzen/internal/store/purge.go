@@ -26,15 +26,18 @@ type PurgeResult struct {
 	// CarryCorrections are rows of carry_corrections, purged with their
 	// entries.
 	CarryCorrections int
+	// CashBoxClosings are rows of cash_box_closings, purged with their
+	// entries.
+	CashBoxClosings int
 }
 
 // PurgeRecords deletes the cash counts, the entries with their lines, the
 // rows of number_floors, the audit (note, signatures, drafts) and the
-// closings, the requests to reopen and the carry corrections whose entry
-// lies in the year past retain_until, by the earlier of the day of the
+// closings, the requests to reopen, the carry corrections and the marks
+// of cash box closings whose entry lies in the year past retain_until, by the earlier of the day of the
 // store and that of the database (the triggers count by the latter),
-// each year whole in its own transaction, counts and lines first (both
-// point to entries), the requests to reopen and the audit before the
+// each year whole in its own transaction, counts, marks and lines first
+// (all point to entries), the requests to reopen and the audit before the
 // closings. A request that did not take effect goes one year after its
 // decision, with a RECORDS_PURGED of its year. A year that lost rows gets
 // RECORDS_PURGED; fiscal_years stays.
@@ -70,6 +73,11 @@ func (s *Store) PurgeRecords(ctx context.Context) (PurgeResult, error) {
 				return err
 			}
 			carry, err := rowsAffected(tx.ExecContext(ctx, `DELETE FROM carry_corrections WHERE retain_until < min(?2, date('now'))
+				AND entry_id IN (SELECT id FROM entries WHERE year = ?1 AND retain_until < min(?2, date('now')))`, year, cut))
+			if err != nil {
+				return err
+			}
+			closed, err := rowsAffected(tx.ExecContext(ctx, `DELETE FROM cash_box_closings WHERE retain_until < min(?2, date('now'))
 				AND entry_id IN (SELECT id FROM entries WHERE year = ?1 AND retain_until < min(?2, date('now')))`, year, cut))
 			if err != nil {
 				return err
@@ -122,6 +130,7 @@ func (s *Store) PurgeRecords(ctx context.Context) (PurgeResult, error) {
 			out.AuditDrafts += drafts
 			out.Reopenings += reopenings
 			out.CarryCorrections += carry
+			out.CashBoxClosings += closed
 			return nil
 		})
 		if err != nil {

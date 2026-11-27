@@ -73,7 +73,8 @@ func TestSchema(t *testing.T) {
 		"trigger audit_drafts_retained", "trigger audit_signatures_open", "trigger audit_signatures_immutable", "trigger audit_signatures_retained",
 		"trigger audits_immutable", "trigger audits_retained",
 		"table carry_corrections", "trigger carry_corrections_insert", "trigger carry_corrections_immutable",
-		"trigger carry_corrections_retained", "trigger entries_no_reverse_carry"} {
+		"trigger carry_corrections_retained", "trigger entries_no_reverse_carry",
+		"table cash_box_closings", "trigger cash_box_closings_insert", "trigger cash_box_closings_immutable", "trigger cash_box_closings_retained"} {
 		if !strings.Contains(first, want) {
 			t.Errorf("schema lacks %s", want)
 		}
@@ -95,8 +96,8 @@ func TestSchema(t *testing.T) {
 		}
 	}
 	rows.Close()
-	if n != 22 {
-		t.Errorf("%d tables, want 22 with schema_migrations", n)
+	if n != 23 {
+		t.Errorf("%d tables, want 23 with schema_migrations", n)
 	}
 	var created string
 	if err := s.db.QueryRow(`SELECT created_at FROM settings WHERE id = 1`).Scan(&created); err != nil || created == "" {
