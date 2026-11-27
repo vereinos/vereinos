@@ -1,3 +1,4 @@
+import { ChevronDown } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '@vereinos/ui/components/input';
@@ -6,7 +7,8 @@ import { keys, useChange } from '@/api/hooks';
 import { api } from '@/lib/api';
 import { changeSources, type FestErrors, festErrors, type FestForm, festInput, suggestCode } from '@/lib/festkasse';
 import { formatCents } from '@/lib/money';
-import { type Account, AREAS, type CashBoxResult, isArea } from '@/types';
+import { type Account, AREAS, type CashBoxResult } from '@/types';
+import { Choice } from './choice';
 import { Field } from './field';
 import { FormDialog } from './form-dialog';
 import { HelpLink } from './page';
@@ -82,7 +84,7 @@ export function FestkasseDialog({
     >
       <div ref={box} className="flex flex-col gap-4">
         <p className="text-body-medium text-on-surface-variant">{t('festkasse.intro')}</p>
-        <HelpLink href="/hilfe/finanzen-zaehlen#festkasse" label={t('festkasse.help')} className="-ms-3 -mt-2 self-start" />
+        <HelpLink href="/hilfe/finanzen-festkasse#schritte" label={t('festkasse.help')} className="-ms-3 -mt-2 self-start" />
         <Field label={t('festkasse.name')} hint={t('festkasse.nameHint')} error={err('name')}>
           <Input value={form.name} maxLength={60} autoComplete="off" onChange={(e) => set('name', e.target.value)} />
         </Field>
@@ -97,15 +99,21 @@ export function FestkasseDialog({
             onChange={(e) => set('code', e.target.value.toUpperCase())}
           />
         </Field>
-        <Field label={t('festkasse.area')} hint={t('festkasse.areaHint')}>
-          <Select value={form.area} onChange={(e) => isArea(e.target.value) && set('area', e.target.value)}>
-            {AREAS.map((a) => (
-              <option key={a} value={a}>
-                {t(`area.name.${a}`)}
-              </option>
-            ))}
-          </Select>
-        </Field>
+        <details className="group border-outline-variant rounded-medium border">
+          <summary className="text-label-large flex min-h-12 cursor-pointer items-center justify-between gap-2 px-3 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <span>{t('festkasse.more', { area: t(`area.name.${form.area}`) })}</span>
+            <ChevronDown aria-hidden="true" className="text-on-surface-variant size-5 shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+          </summary>
+          <div className="px-3 pb-3">
+            <Choice
+              legend={t('festkasse.area')}
+              hint={t('festkasse.areaHint')}
+              options={AREAS.map((a) => ({ value: a, label: t(`area.name.${a}`) }))}
+              value={form.area}
+              onChange={(a) => set('area', a)}
+            />
+          </div>
+        </details>
         <Field label={t('festkasse.from')} hint={t('festkasse.fromHint')} error={err('from')}>
           <Select value={form.from} onChange={(e) => set('from', e.target.value)}>
             <option value="">{t('festkasse.fromChoose')}</option>

@@ -11,7 +11,7 @@ import { openPrintout, PopupBlockedError } from '@vereinos/ui/lib/printout';
 import { cn } from '@vereinos/ui/lib/utils';
 import { keys, useAccounts, useCategories, useCountPreview, useCounts, useMe } from '@/api/hooks';
 import { AreaChip } from '@/components/area-chip';
-import { CloseBoxDialog } from '@/components/close-box-dialog';
+import { CloseBoxSection } from '@/components/close-box';
 import { StatusBanners } from '@/components/banners';
 import { Field } from '@/components/field';
 import { Message } from '@/components/message';
@@ -139,6 +139,9 @@ function Counting() {
       </>
     );
   }
+  // The account of the count, also once it is closed and no longer among the tills.
+  const savedAccount = saved && accounts.data.accounts.find((a) => a.id === saved.account_id);
+  if (saved && savedAccount) return <Counted count={saved} account={savedAccount} />;
   if (!account) {
     return (
       <>
@@ -149,7 +152,6 @@ function Counting() {
       </>
     );
   }
-  if (saved) return <Counted count={saved} account={account} />;
   return (
     <>
       {header}
@@ -539,7 +541,9 @@ function usePrint(account: Account) {
  * After 201: what was counted, the difference and the number of the
  * entry, the report to print; with finanzen.einrichten and
  * finanzen.buchen "Kasse schließen" (the count is the last one of the
- * day, so the box may close on it).
+ * day, so the box may close on it). Once closed, the message takes the
+ * focus, as the button is gone, and links to the cash book of the
+ * account the balance went to.
  */
 function Counted({ count, account }: { count: Count; account: Account }) {
   const { t, i18n } = useTranslation();
@@ -548,9 +552,7 @@ function Counted({ count, account }: { count: Count; account: Account }) {
   const online = useOnline();
   const may = usePermissions();
   const { print, busy, feedback } = usePrint(account);
-  const [closing, setClosing] = useState(false);
-  const [closed, setClosed] = useState<string | null>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
+  const [closed, setClosed] = useState<{ message: string; target: string } | null>(null);
   return (
     <>
       <PageHeader title={t('count.doneTitle')} help="/hilfe/finanzen-zaehlen#bericht" />
@@ -586,31 +588,15 @@ function Counted({ count, account }: { count: Count; account: Account }) {
         <HelpLink href="/hilfe/finanzen-zaehlen#bericht" label={t('count.reportHelp')} className="-ms-3 self-start medium:ms-0" />
       </div>
       {feedback}
-      <Message text={closed} />
-      {may.cashBox && closed === null && (
-        <section aria-labelledby="close-box-title" className="flex max-w-xl flex-col items-start gap-2">
-          <h2 id="close-box-title" className="text-title-medium">
-            {t('closeBox.button')}
-          </h2>
-          <p className="text-body-medium text-on-surface-variant">{t('closeBox.hint')}</p>
-          <Button ref={closeButton} variant="outline" disabled={!online} onClick={() => setClosing(true)}>
-            {t('closeBox.button')}
+      {closed && (
+        <Message text={closed.message} focus>
+          <Button asChild variant="outline">
+            <Link to={`/?account=${encodeURIComponent(closed.target)}&year=${count.counted_on.slice(0, 4)}`}>{t('closeBox.toLedger')}</Link>
           </Button>
-        </section>
+        </Message>
       )}
-      {closing && (
-        <CloseBoxDialog
-          account={account}
-          count={count}
-          onClose={() => {
-            setClosing(false);
-            closeButton.current?.focus();
-          }}
-          onDone={(m) => {
-            setClosing(false);
-            setClosed(m);
-          }}
-        />
+      {may.cashBox && closed === null && (
+        <CloseBoxSection account={account} count={count} hint={t('closeBox.hint')} countLink={false} onDone={(message, target) => setClosed({ message, target })} />
       )}
     </>
   );

@@ -25,6 +25,8 @@ test('Festkasse öffnen, zählen, schließen', async ({ page, vos }, info) => {
   const name = `Sommerfest ${n}`;
   const change = 5000 + 100 * n;
   const counted = change + 3000;
+  // As formatDay writes the day of the count in German (2-digit day and month).
+  const dayLabel = day().split('-').reverse().join('.');
   await signIn(page, vos);
 
   await page.goto('/accounts');
@@ -33,10 +35,11 @@ test('Festkasse öffnen, zählen, schließen', async ({ page, vos }, info) => {
   const dialog = page.getByRole('dialog', { name: t('festkasse.title') });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel(t('accounts.form.code'), { exact: true })).toHaveValue(/^F\d+$/);
-  await expect(dialog.getByLabel(t('festkasse.area'), { exact: true })).toHaveValue('WGB');
+  await dialog.getByText(t('festkasse.more', { area: t('area.name.WGB') }), { exact: true }).click();
+  await expect(dialog.getByRole('radio', { name: t('area.name.WGB'), exact: true })).toBeChecked();
   await expect(dialog.getByLabel(t('festkasse.day'), { exact: true })).toHaveValue(day());
   await expect(dialog.getByLabel(t('festkasse.amount'), { exact: true })).toHaveAttribute('inputmode', 'decimal');
-  await expectHelp(dialog, 'festkasse', t('festkasse.help'), 'finanzen-zaehlen');
+  await expectHelp(dialog, 'schritte', t('festkasse.help'), 'finanzen-festkasse');
   await vos.check('Festkasse öffnen');
   await dialog.getByLabel(t('festkasse.name'), { exact: true }).fill(name);
   await dialog.getByLabel(t('accounts.form.code'), { exact: true }).fill(code);
@@ -54,6 +57,7 @@ test('Festkasse öffnen, zählen, schließen', async ({ page, vos }, info) => {
   const chip = t('ledger.accountChip', { code, name });
   await page.getByRole('button', { name: chip, exact: true }).click();
   await expect.poll(() => mainText(page)).toContain(`${code}-${year}-0001`);
+  await expect(page.getByText(t('closeBox.needCount'), { exact: true })).toBeVisible();
   await page.getByRole('link', { name: t('ledger.count'), exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('count.title') })).toBeVisible();
   await page.locator('#count-1000').fill(String(Math.trunc(counted / 1000)));
@@ -66,8 +70,8 @@ test('Festkasse öffnen, zählen, schließen', async ({ page, vos }, info) => {
   const confirm = page.getByRole('dialog', { name: t('closeBox.title', { code }) });
   await expect(confirm).toBeVisible();
   await expect(confirm.getByLabel(t('closeBox.target'), { exact: true }).locator('option:checked')).toHaveText(accountLabel(BANK));
-  await expect.poll(async () => plain((await confirm.textContent()) ?? '')).toContain(t('closeBox.text', { amount: euro(counted), target: accountLabel(BANK) }));
-  await expectHelp(confirm, 'festkasse', t('closeBox.help'), 'finanzen-zaehlen');
+  await expect.poll(async () => plain((await confirm.textContent()) ?? '')).toContain(t('closeBox.text', { day: dayLabel, amount: euro(counted), target: accountLabel(BANK) }));
+  await expectHelp(confirm, 'schliessen', t('closeBox.help'), 'finanzen-festkasse');
   await vos.check('Kasse schließen');
   await confirm.getByRole('button', { name: t('closeBox.confirm'), exact: true }).click();
   await expect(confirm).toBeHidden();
@@ -75,6 +79,9 @@ test('Festkasse öffnen, zählen, schließen', async ({ page, vos }, info) => {
     t('closeBox.closed', { code, amount: euro(counted), target: accountLabel(BANK) }),
   );
   await expect(page.getByRole('button', { name: t('closeBox.button'), exact: true })).toHaveCount(0);
+  await expect(page.getByRole('status').filter({ hasText: t('closeBox.closedEmpty', { code }).split(' und ')[0]! })).toBeFocused();
+  await expect(page.getByRole('link', { name: t('closeBox.toLedger'), exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: t('count.doneSummary', { code, name, day: dayLabel }), exact: true })).toBeVisible();
   await vos.check('Kasse geschlossen');
 
   await page.goto('/accounts');

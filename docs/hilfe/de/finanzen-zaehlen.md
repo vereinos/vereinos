@@ -42,9 +42,7 @@ Unter **Zählungen** stehen alle Zählungen des Jahres, die neueste zuerst, jede
 
 ## Festkasse {#festkasse}
 
-Für ein Vereinsfest öffnest du eine **Festkasse** in einem Schritt: **Einrichten** → **Konten** → **Festkasse öffnen**. Du gibst einen Namen (etwa „Sommerfest 2026“ – Kassennamen ohne Namen von Personen), das vorgeschlagene **Kürzel** (`F1`, `F2`, …), den Bereich (vorgeschlagen: wirtschaftlicher Geschäftsbetrieb), woher das **Wechselgeld** kommt, den Betrag und den Tag an. Die Kasse legt eine Barkasse mit offener Ladenkasse an und bucht das Wechselgeld als Umbuchung, beides zusammen oder gar nicht: Fehlt das Geld in der Quelle oder ist das Jahr abgeschlossen, entsteht auch kein Konto. Ohne Betrag entsteht nur die Kasse. Danach kannst du über **Teilkasse zuordnen** festlegen, wer die Festkasse führt; diese Personen buchen und zählen sie, öffnen und schließen sie aber nicht.
-
-Nach dem Fest wird die Kasse **gezählt**. Direkt danach zeigt die Seite **Kasse schließen**. Du wählst, wohin der Bestand zurückgeht (vorgeschlagen ist die Kasse oder das Konto, aus dem das Wechselgeld kam), und bestätigst: Die Kasse bucht den ganzen gezählten Bestand am Tag der Zählung zurück und deaktiviert die Festkasse. Geschlossen wird nur, wenn die letzte Zählung am Schließtag liegt und danach nichts mehr auf der Kasse gebucht wurde – sonst zählst du noch einmal. Öffnen und Schließen brauchen die Rechte **Einrichten** und **Buchen**. Schließen geht auch für jede andere Barkasse, etwa die einer aufgelösten Abteilung. Eine geschlossene Kasse kannst du unter Einrichten → Konten wieder aktivieren.
+Wie du eine Kasse für ein Vereinsfest in einem Schritt öffnest, nach dem Fest zählst und schließt, steht unter [Festkasse](/hilfe/finanzen-festkasse).
 
 ## Erinnerung {#erinnerung}
 
@@ -54,4 +52,4 @@ Die Kasse erinnert an fällige Zählungen mit einer Benachrichtigung „Barkasse
 - bei Theke und Festkasse am Tag nach einem Tag, an dem gebucht, aber nicht gezählt wurde,
 - ab dem 27.12. einmal für jede Kasse mit Bestand, damit sie zum 31.12. gezählt wird.
 
-Die Erinnerung geht an die Rolle für Benachrichtigungen aus den Einstellungen und an die Rollen, die die Kasse als Teilkasse führen. Sie nennt Kürzel und Namen der Kasse, keine Beträge und keine Personen. Wer sie nicht möchte, schaltet „Barkasse zählen“ in den eigenen Einstellungen von VereinOS ab. Tage mit Thekenbetrieb ganz ohne Buchung erkennt die Kasse nicht.
+Die Erinnerung geht an die Rolle für Benachrichtigungen aus den Einstellungen und an die Rollen, die die Kasse als Teilkasse führen. Sie nennt Kürzel und Namen der Kasse, keine Beträge und keine Personen. Wer sie nicht möchte, schaltet „Barkasse zählen“ in den eigenen Einstellungen von VereinOS ab. Tage mit Thekenbetrieb ganz ohne Buchung erkennt die Kasse nicht. Wer in mehreren Rollen ist, die die Erinnerung bekommen, kann sie mehrfach bekommen. Eine Kasse, die nicht mehr gebraucht wird, deaktivierst du unter Einrichten → Konten; dann kommt für sie keine Erinnerung mehr.

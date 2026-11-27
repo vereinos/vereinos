@@ -127,8 +127,8 @@
       "category_missing": "Für die Übertragskorrektur fehlt die Kategorie „Kassendifferenz“, oder sie passt nicht zur Richtung der Korrektur. Lege sie unter Einrichten bei den Kategorien an oder stelle sie auf „beides“. Fehlt dir das Recht Einrichten, bitte eine Person, die es hat.",
       "carry_correction": "Eine Übertragskorrektur lässt sich weder löschen noch stornieren. Ersetzen lässt sie sich nur, wenn das Vorjahr wiedergeöffnet und neu abgeschlossen wird.",
       "not_found_pair": "Die Gegenbuchung liegt auf einer Kasse, die du nicht führst – wende dich an den Kassenwart.",
-      "not_counted": "Schließen geht nur nach einer Zählung am selben Tag: Die letzte Zählung der Kasse muss am Schließtag liegen. Bitte zuerst zählen.",
-      "count_stale": "Nach der Zählung wurde auf der Kasse noch gebucht. Bitte die Kasse noch einmal zählen und dann schließen.",
+      "not_counted": "Zum Schließen muss die Kasse gezählt sein. Zähle sie zuerst und schließe sie danach.",
+      "count_stale": "Nach der letzten Zählung wurde auf der Kasse noch gebucht. Zähle sie noch einmal und schließe sie danach.",
       "invalid_close": "Bitte ein anderes aktives Konto wählen, auf das der Bestand zurückgeht."
     }
   },
@@ -1326,7 +1326,7 @@
   "festkasse": {
     "open": "Festkasse öffnen",
     "title": "Festkasse öffnen",
-    "intro": "Legt eine Barkasse als offene Ladenkasse an und bucht das Wechselgeld in einem Schritt um. Nach dem Fest zählst du die Kasse und schließt sie.",
+    "intro": "Legt eine Kasse an, in der am Ende nur gezählt wird (offene Ladenkasse), und bucht das Wechselgeld gleich um. Nach dem Fest zählst du die Kasse und schließt sie.",
     "name": "Name",
     "nameHint": "Wofür die Kasse ist, z. B. „Sommerfest 2026“. Kassennamen ohne Namen von Personen.",
     "codeHint": "Vorschlag; steht vor jeder Belegnummer der Kasse, z. B. F1-2026-0001.",
@@ -1346,19 +1346,27 @@
     "openedWithChange": "Festkasse {{code}} geöffnet, {{amount}} Wechselgeld umgebucht (Beleg {{docNo}}).",
     "whoKeeps": "Wer führt die Festkasse?",
     "assign": "Teilkasse zuordnen",
-    "help": "Was ist eine Festkasse?"
+    "help": "Was ist eine Festkasse?",
+    "more": "Weitere Angaben (Bereich: {{area}})",
+    "rightsNote": "Festkassen öffnen und schließen darf, wer die Rechte Einrichten und Buchen hat."
   },
   "closeBox": {
     "button": "Kasse schließen",
     "hint": "Ist die Kasse fertig, etwa nach dem Fest? Nach dieser Zählung kannst du sie schließen.",
     "title": "Kasse {{code}} schließen",
-    "text": "Das bucht {{amount}} auf {{target}} zurück und deaktiviert die Kasse. Danach wird auf ihr nicht mehr gebucht oder gezählt; wieder aktivieren geht unter Einrichten → Konten.",
+    "text": "Das bucht den gezählten Bestand von {{amount}} am {{day}} auf {{target}} zurück und deaktiviert die Kasse. Danach wird auf ihr nicht mehr gebucht oder gezählt; wieder aktivieren geht unter Einrichten → Konten.",
     "textEmpty": "Die Kasse ist leer, es wird nichts gebucht. Sie wird deaktiviert; danach wird auf ihr nicht mehr gebucht oder gezählt. Wieder aktivieren geht unter Einrichten → Konten.",
     "target": "Zurück auf",
     "noTarget": "Es gibt kein anderes aktives Konto, auf das der Bestand zurückgehen kann.",
     "confirm": "Schließen",
     "closed": "Kasse {{code}} geschlossen: {{amount}} auf {{target}} zurückgebucht, die Kasse ist deaktiviert.",
     "closedEmpty": "Kasse {{code}} geschlossen und deaktiviert.",
-    "help": "Wie schließe ich eine Kasse?"
+    "help": "Wie schließe ich eine Kasse?",
+    "entryBooked": "Den Unterschied zum Kassenbuch hat die Zählung schon gebucht (Beleg {{docNo}}).",
+    "hintLedger": "Ist die Kasse fertig, etwa nach dem Fest? Sie ist am {{day}} gezählt, seitdem wurde auf ihr nichts gebucht. Du kannst sie jetzt schließen.",
+    "needCount": "Ist die Kasse fertig, etwa nach dem Fest? Zum Schließen muss sie gezählt sein, und nach der Zählung darf auf ihr nichts mehr gebucht werden. Zähle sie zuerst und schließe sie danach.",
+    "toCount": "Zur Zählung",
+    "toLedger": "Zum Kassenbuch",
+    "offline": "Ohne Verbindung lässt sich die Kasse nicht schließen."
   }
 }

@@ -154,8 +154,8 @@ func TestCountReminderTill(t *testing.T) {
 	}
 	got := e.reminders()
 	if len(got) != 1 || got[0].Key != "finanzen-count-"+open+"-till-2026-06-13-vorstand" ||
-		got[0].Text["de"] != "Am 13.06.2026 wurde in der Kasse gebucht, aber nicht gezählt. Bitte die Zählung für diesen Tag nachholen." ||
-		got[0].Text["en"] != "There are entries in the cash box on 2026-06-13, but no count. Please catch up the count for that day." {
+		got[0].Text["de"] != "Am 13.06.2026 wurde in der Kasse gebucht, aber nicht gezählt. Bitte die Zählung für diesen Tag in der Vereinskasse nachholen." ||
+		got[0].Text["en"] != "There are entries in the cash box on 2026-06-13, but no count. Please catch up the count for that day in the club treasury." {
 		t.Fatalf("%+v", got)
 	}
 	// Counted later, then booked again: the next uncounted day.
@@ -199,7 +199,7 @@ func TestCountReminderYearEnd(t *testing.T) {
 			n = r
 		}
 	}
-	if n.Text["de"] != "Bis 31.12. zählen: Der Jahresabschluss braucht für jede Kasse mit Bestand eine Zählung am 31.12.2026." {
+	if n.Text["de"] != "Bitte bis 31.12. zählen: Für den Jahresabschluss muss jede Kasse mit Bestand am 31.12.2026 gezählt sein." {
 		t.Fatal(n.Text)
 	}
 
@@ -210,6 +210,34 @@ func TestCountReminderYearEnd(t *testing.T) {
 	e.run()
 	if got := yearEnd(); len(got) != 0 {
 		t.Fatal(got)
+	}
+}
+
+// TestCountReminderMidnight: the day of a run is the day in Berlin. At
+// 22:30 UTC on December 26th it is still the 26th there (no year-end
+// reminder), at 23:30 UTC it is December 27th (the reminder comes).
+func TestCountReminderMidnight(t *testing.T) {
+	e := newEnv(t, "2026-12-01")
+	k := e.box("K1", store.CashLedger, "2026-12-01")
+	want := "finanzen-count-" + k + "-year_end-2026-12-31-vorstand"
+	for _, tc := range []struct {
+		now  time.Time
+		want []string
+	}{
+		{time.Date(2026, 12, 26, 22, 30, 0, 0, time.UTC), nil},
+		{time.Date(2026, 12, 26, 23, 30, 0, 0, time.UTC), []string{want}},
+	} {
+		e.now = tc.now
+		e.run()
+		var got []string
+		for _, key := range keys(e.reminders()) {
+			if strings.Contains(key, "-year_end-") {
+				got = append(got, key)
+			}
+		}
+		if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+			t.Fatalf("%s: %v", tc.now, got)
+		}
 	}
 }
 

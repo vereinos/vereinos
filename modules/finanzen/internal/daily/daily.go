@@ -307,13 +307,13 @@ func countNotification(r store.CountReminder, role string) notify.Notification {
 		}
 	case store.ReminderTill:
 		n.Text = notify.Text{
-			"de": "Am " + day.Format("02.01.2006") + " wurde in der Kasse gebucht, aber nicht gezählt. Bitte die Zählung für diesen Tag nachholen.",
-			"en": "There are entries in the cash box on " + r.DueOn + ", but no count. Please catch up the count for that day.",
+			"de": "Am " + day.Format("02.01.2006") + " wurde in der Kasse gebucht, aber nicht gezählt. Bitte die Zählung für diesen Tag in der Vereinskasse nachholen.",
+			"en": "There are entries in the cash box on " + r.DueOn + ", but no count. Please catch up the count for that day in the club treasury.",
 		}
 	default:
 		n.Text = notify.Text{
-			"de": "Bis 31.12. zählen: Der Jahresabschluss braucht für jede Kasse mit Bestand eine Zählung am " + day.Format("02.01.2006") + ".",
-			"en": "Count by December 31st: the closing of the year needs a count on " + r.DueOn + " for every cash box with a balance.",
+			"de": "Bitte bis 31.12. zählen: Für den Jahresabschluss muss jede Kasse mit Bestand am " + day.Format("02.01.2006") + " gezählt sein.",
+			"en": "Please count by December 31st: for the closing of the year every cash box with a balance must be counted on " + r.DueOn + ".",
 		}
 	}
 	return n

@@ -42,9 +42,7 @@ Under **Counts** you find all counts of the year, newest first, each with day, c
 
 ## Event cash box {#festkasse}
 
-For a club event you open an **event cash box** in one step: **Set up** → **Accounts** → **Open event cash box**. You enter a name (e.g. “Summer fete 2026” – cash box names without names of persons), the suggested **code** (`F1`, `F2`, …), the area (suggested: commercial operation), where the **change money** comes from, the amount and the day. The treasury creates a cash box with an open till and books the change money as a transfer, both together or neither: if the source lacks the money or the year is closed, no account is created either. Without an amount only the box is created. Then **Assign a sub cash box** sets who keeps the event cash box; those persons book on it and count it, but do not open or close it.
-
-After the event the box is **counted**. Right after that the page shows **Close cash box**. You choose where the balance goes back to (suggested is the box or account the change money came from) and confirm: the treasury books the whole counted balance back on the day of the count and deactivates the event cash box. It closes only if the last count lies on the day of closing and nothing was booked on the box since – otherwise count again. Opening and closing need the rights **Set up** and **Book**. Closing works for any other cash box too, e.g. that of a dissolved department. You can reactivate a closed box under Set up → Accounts.
+How to open a cash box for a club event in one step, count it after the event and close it is under [Event cash box](/hilfe/finanzen-festkasse).
 
 ## Reminder {#erinnerung}
 
@@ -54,4 +52,4 @@ The treasury reminds of due counts with a notification “Count cash box” in t
 - for a bar or event cash box on the day after a day with entries but no count,
 - from December 27th once for every box with a balance, so that it is counted for December 31st.
 
-The reminder goes to the notification role of the settings and to the roles that keep the box as a sub cash box. It names code and name of the box, no amounts and no persons. Who does not want it turns “Count cash box” off in their own VereinOS settings. Days with a bar open but no entry at all are not noticed.
+The reminder goes to the notification role of the settings and to the roles that keep the box as a sub cash box. It names code and name of the box, no amounts and no persons. Who does not want it turns “Count cash box” off in their own VereinOS settings. Days with a bar open but no entry at all are not noticed. Who holds several roles that get the reminder may get it more than once. A box no longer needed you deactivate under Set up → Accounts; then no reminder comes for it.

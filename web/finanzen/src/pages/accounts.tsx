@@ -116,6 +116,7 @@ export function AccountsPage() {
     <>
       {header}
       <StatusBanners />
+      {!may.cashBox && <p className="text-body-medium text-on-surface-variant">{t('festkasse.rightsNote')}</p>}
       <Message text={message} />
       {opened && (
         <div className="flex flex-wrap items-center gap-2">
