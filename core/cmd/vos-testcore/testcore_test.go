@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/sha256"
@@ -76,6 +77,12 @@ func newCoreWith(t *testing.T, mod *fakeModule, selftest string, partial []strin
 // newCoreMixed is newCoreWith with mixed, the rights of Lea.
 func newCoreMixed(t *testing.T, mod *fakeModule, selftest string, partial, mixed []string) *TestCore {
 	t.Helper()
+	return newCoreFrom(t, mod, selftest, func(c *Config) { c.PartialRights, c.MixedRights = partial, mixed })
+}
+
+// newCoreFrom is newCore with the config changed by edit.
+func newCoreFrom(t *testing.T, mod *fakeModule, selftest string, edit func(*Config)) *TestCore {
+	t.Helper()
 	dir := t.TempDir()
 	js := filepath.Join(dir, "topbar.v1.js")
 	nav := filepath.Join(dir, "nav.v1.js")
@@ -89,8 +96,9 @@ func newCoreMixed(t *testing.T, mod *fakeModule, selftest string, partial, mixed
 		ManifestPath: filepath.Join("..", "..", "..", "modules", "imkerei", "module.json"),
 		Secret:       testSecret, TopbarJS: js, NavJS: nav,
 		Rights:   []string{"imkerei.staende.lesen", "imkerei.staende.schreiben"},
-		Upstream: mod.srv.URL, SelftestUpstream: selftest, Logger: quiet, PartialRights: partial, MixedRights: mixed,
+		Upstream: mod.srv.URL, SelftestUpstream: selftest, Logger: quiet,
 	}
+	edit(&cfg)
 	tc, err := New(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -1032,6 +1040,8 @@ func TestPersonCookie(t *testing.T) {
 		{"ida", "ida", ida, false, `[]`},
 		{"kai without partial rights", "kai", kai, false, `[]`},
 		{"lea without mixed rights", "lea", lea, false, `[]`},
+		{"ina without auditor rights", "ina", ina, false, `[]`},
+		{"ole without co-auditor rights", "ole", ole, false, `[]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			withCookie := func(r *http.Request) {
@@ -1081,8 +1091,8 @@ func TestPersonCookie(t *testing.T) {
 				t.Errorf("topbar account.guest = %v (present %v), want %v", got, ok, tc.guest)
 			}
 			// A guest of a host who holds the module sees it, as in the core.
-			// Ida holds no right, nor Kai or Lea here: the core shows them no module.
-			if tc.want == ida || tc.want == kai || tc.want == lea {
+			// Ida holds no right, nor Kai, Lea, Ina or Ole here: the core shows them no module.
+			if slices.Contains([]Person{ida, kai, lea, ina, ole}, tc.want) {
 				if len(bar.Modules) != 0 {
 					t.Errorf("topbar modules of Ida %+v", bar.Modules)
 				}
@@ -1298,5 +1308,94 @@ func TestRunMixedRights(t *testing.T) {
 	err := run(quiet, []string{"-manifest", manifest, "-secret-file", secret, "-rights", "finanzen.lesen", "-mixed-rights", "finanzen.lesen,core.admin"})
 	if err == nil || !strings.Contains(err.Error(), `"core.admin" is not in provides.rights`) {
 		t.Fatalf("mixed right outside provides.rights: %v, want refused", err)
+	}
+}
+
+// Ina (cookie ina) and Ole (cookie ole) sign in with exactly the rights of
+// -auditor-rights and -co-auditor-rights, in the ID token and in the top
+// bar; neither holds a role, is a member or touches Anna's rights.
+func TestAuditors(t *testing.T) {
+	h := newCoreFrom(t, newFakeModule(t), "", func(c *Config) {
+		c.AuditorRights = []string{"imkerei.staende.lesen"}
+		c.CoAuditorRights = []string{"imkerei.staende.lesen", "imkerei.helfen"}
+	}).Handler()
+	for _, tc := range []struct {
+		cookie string
+		want   Person
+		rights string
+	}{
+		{"ina", ina, `["imkerei.staende.lesen"]`},
+		{"ole", ole, `["imkerei.staende.lesen","imkerei.helfen"]`},
+		{"", anna, `["imkerei.staende.lesen","imkerei.staende.schreiben"]`},
+	} {
+		t.Run(tc.want.Name, func(t *testing.T) {
+			const verifier = "auditor-verifier-of-the-test-0123456789-abcdefg"
+			withCookie := func(r *http.Request) {
+				if tc.cookie != "" {
+					r.AddCookie(&http.Cookie{Name: PersonCookie, Value: tc.cookie})
+				}
+			}
+			code := codeFrom(t, do(t, h, http.MethodGet, authorizeURL(s256(verifier), "nonce-audit", moduleURL+"/callback"), nil, withCookie))
+			tr := redeem(t, h, code, verifier, moduleURL+"/callback", testSecret)
+			var out struct {
+				IDToken string `json:"id_token"`
+			}
+			if err := json.NewDecoder(tr.Body).Decode(&out); err != nil || tr.StatusCode != http.StatusOK {
+				t.Fatalf("token: %d %v", tr.StatusCode, err)
+			}
+			payload, _ := base64.RawURLEncoding.DecodeString(strings.Split(out.IDToken, ".")[1])
+			var c map[string]any
+			if err := json.Unmarshal(payload, &c); err != nil {
+				t.Fatal(err)
+			}
+			if rights, _ := json.Marshal(c["vos_rights"]); c["sub"] != tc.want.Sub || c["name"] != tc.want.Name || string(rights) != tc.rights {
+				t.Fatalf("claims %v", c)
+			}
+			if _, ok := c["vos_guest"]; ok {
+				t.Fatalf("%s is no guest", tc.want.Name)
+			}
+			resp := do(t, h, http.MethodGet, "http://localhost:8399/api/v1/topbar", nil, func(r *http.Request) {
+				r.Header.Set("Origin", moduleURL)
+				withCookie(r)
+			})
+			var bar struct {
+				Account map[string]any
+				Modules []struct{ ID string }
+			}
+			if err := json.NewDecoder(resp.Body).Decode(&bar); err != nil || bar.Account["displayName"] != tc.want.Name || len(bar.Modules) != 1 {
+				t.Fatalf("topbar %v %+v", err, bar)
+			}
+		})
+	}
+	for _, p := range []Person{ina, ole} {
+		if member, _ := (personRights{}).HasMember(context.Background(), p.Sub); member {
+			t.Errorf("%s has a member", p.Name)
+		}
+	}
+	dir := do(t, h, http.MethodGet, "http://127.0.0.1:8399/api/v1/module/roles", nil, func(r *http.Request) { r.SetBasicAuth("imkerei", testSecret) })
+	var body struct{ Roles []Role }
+	if err := json.NewDecoder(dir.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range body.Roles {
+		if slices.Contains(r.Members, ina.Sub) || slices.Contains(r.Members, ole.Sub) {
+			t.Errorf("role %s holds an auditor: %+v", r.ID, r.Members)
+		}
+	}
+}
+
+// -auditor-rights and -co-auditor-rights reach Ina and Ole through run; a
+// right outside provides.rights stops the start.
+func TestRunAuditorRights(t *testing.T) {
+	secret := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(secret, []byte(testSecret), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join("..", "..", "..", "modules", "finanzen", "module.json")
+	for _, flag := range []string{"-auditor-rights", "-co-auditor-rights"} {
+		err := run(quiet, []string{"-manifest", manifest, "-secret-file", secret, "-rights", "finanzen.lesen", flag, "finanzen.pruefen,core.admin"})
+		if err == nil || !strings.Contains(err.Error(), `"core.admin" is not in provides.rights`) {
+			t.Errorf("%s with a right outside provides.rights: %v, want refused", flag, err)
+		}
 	}
 }

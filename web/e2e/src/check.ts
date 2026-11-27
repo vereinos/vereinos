@@ -215,18 +215,7 @@ export class Vos {
       });
     });
     const page = this.page;
-    page.on('console', (msg) => {
-      if (msg.type() !== 'error') return;
-      // Chromium also logs every CSP violation; securitypolicyviolation
-      // reports it already, with the directive.
-      if (/Content Security Policy/.test(msg.text())) return;
-      if (this.disconnected(msg.text())) return;
-      const loc = msg.location();
-      if (this.expectedLoad(msg.text(), loc.url)) return;
-      const where = loc.url ? ` (${pathOf(loc.url)}:${loc.lineNumber})` : '';
-      this.note('console', page.url(), clean(msg.text(), runSecrets()) + where);
-    });
-    page.on('pageerror', (err) => this.note('pageerror', page.url(), clean(err.stack ?? err.message, runSecrets())));
+    this.listen(page);
     page.on('response', (resp) => {
       const req = resp.request();
       if (resp.status() >= 500 && !this.isExpected(resp.url(), resp.status())) {
@@ -243,6 +232,48 @@ export class Vos {
       if (err === 'net::ERR_BLOCKED_BY_CSP' || err === 'net::ERR_ABORTED' || this.disconnected(err)) return;
       this.note('http', page.url(), `${req.method()} ${pathOf(req.url())}: ${err}`);
     });
+  }
+
+  /** Console errors and uncaught errors of page; CSP violations come through the context (watch). */
+  private listen(page: Page): void {
+    page.on('console', (msg) => {
+      if (msg.type() !== 'error') return;
+      // Chromium also logs every CSP violation; securitypolicyviolation
+      // reports it already, with the directive.
+      if (/Content Security Policy/.test(msg.text())) return;
+      if (this.disconnected(msg.text())) return;
+      const loc = msg.location();
+      if (this.expectedLoad(msg.text(), loc.url)) return;
+      const where = loc.url ? ` (${pathOf(loc.url)}:${loc.lineNumber})` : '';
+      this.note('console', page.url(), clean(msg.text(), runSecrets()) + where);
+    });
+    page.on('pageerror', (err) => this.note('pageerror', page.url(), clean(err.stack ?? err.message, runSecrets())));
+  }
+
+  /**
+   * Watches a second window of the flow, such as a page to print in a
+   * pop-up: its console errors and uncaught errors are findings at the
+   * next check like those of the page. Its CSP violations come through the
+   * context already.
+   */
+  watchWindow(win: Page): void {
+    this.listen(win);
+  }
+
+  /**
+   * Checks a second window (watchWindow) as it is now: its screenshot in
+   * the folder of the test, with what the browser reported until then. No
+   * axe and no overflow: it is a page to print, not one of the surface.
+   */
+  async checkWindow(win: Page, name: string): Promise<void> {
+    this.lastStep = name;
+    const shot = this.shots.next(name);
+    await win.waitForLoadState('load');
+    await win.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
+    await win.screenshot({ path: path.join(env.out, shot), fullPage: !this.info.project.use.hasTouch });
+    this.data.screenshots.push(shot);
+    this.lastShot = shot;
+    this.flush(name, shot);
   }
 
   private baseOrigin(): string {

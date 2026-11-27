@@ -191,6 +191,10 @@ func (tc *TestCore) token(w http.ResponseWriter, r *http.Request) {
 		rights = tc.partial
 	case g.person == lea:
 		rights = tc.mixed
+	case g.person == ina:
+		rights = tc.auditor
+	case g.person == ole:
+		rights = tc.coAuditor
 	}
 	if rights == nil {
 		rights = []string{}
