@@ -20,7 +20,7 @@ if ! command -v go >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1 && [
   echo "→ test release-sign, catalog-sign (ssh-keygen of this system)"
   mkdir -p .cache
   $run go test -c -o .cache/packaging.test ./packaging
-  (cd packaging && VOS_TEST_RELEASE_SIGN=1 ../.cache/packaging.test -test.run '^(TestReleaseSign|TestInstallGuide)$')
+  (cd packaging && VOS_TEST_RELEASE_SIGN=1 ../.cache/packaging.test -test.run '^(TestReleaseSign|TestInstallGuide|TestCatalogFloor)$')
   $run go test -c -o .cache/supervisor.test ./core/internal/supervisor
   (cd core/internal/supervisor && VOS_TEST_RELEASE_SIGN=1 ../../../.cache/supervisor.test -test.run '^TestCatalogSign$')
   $run go test -c -o .cache/sshsig.test ./core/internal/sshsig
