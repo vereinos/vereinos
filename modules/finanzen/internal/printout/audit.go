@@ -15,11 +15,7 @@ import (
 // note on the cash report (R13-h), in this one place.
 const (
 	// AuditTitle takes the year.
-	AuditTitle = "Bericht der Kassenprüfung für das Geschäftsjahr %d"
-	// AuditScope takes audited_on, the year, closed_at, the head, the
-	// number of entries and of counts.
-	AuditScope = "Die Unterzeichnenden haben am %s das Kassenbuch des Geschäftsjahres %d in VereinOS " +
-		"(Abschluss vom %s, Kettenkopf %s, %d Buchungen, %d Zählungen) und die zugehörigen Belege geprüft."
+	AuditTitle       = "Bericht der Kassenprüfung für das Geschäftsjahr %d"
 	AuditClean       = "Die Prüfung hat keine Beanstandungen ergeben."
 	AuditFindings    = "Die Prüfung hat folgende Feststellungen ergeben:"
 	AuditDischargeY  = "Die Kassenprüfung empfiehlt der Mitgliederversammlung die Entlastung des Vorstands."
@@ -35,12 +31,29 @@ const (
 	ReportAuditedFindings = "mit Feststellungen (siehe Prüfbericht)"
 )
 
-// rightNames are the short German names of store.AuditorRights.
+// rightNames are the German names of store.AuditorRights, as the UI
+// writes them (audit.right in de.json, TestAuditRightNames).
 var rightNames = map[string]string{
-	"finanzen.buchen":       "buchen",
-	"finanzen.abschliessen": "abschliessen",
-	"finanzen.bestaetigen":  "bestaetigen",
-	"finanzen.einrichten":   "einrichten",
+	"finanzen.buchen":       "Buchen",
+	"finanzen.abschliessen": "Abschließen",
+	"finanzen.bestaetigen":  "Bestätigen",
+	"finanzen.einrichten":   "Einrichten",
+}
+
+// germanList joins words as Intl.ListFormat does in German: "A, B und C".
+func germanList(words []string) string {
+	if len(words) < 2 {
+		return strings.Join(words, "")
+	}
+	return strings.Join(words[:len(words)-1], ", ") + " und " + words[len(words)-1]
+}
+
+// plural writes n with the word in its number: "1 Buchung", "0 Buchungen".
+func plural(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return fmt.Sprintf("%d %s", n, many)
 }
 
 // ReportAuditNote is the sentence of the cash report on the audit note a.
@@ -70,10 +83,19 @@ type auditorRow struct {
 	Name, SignedAt, Rights string
 }
 
+// auditScope fills the sentence of the scope; the head stands apart so
+// that it may break on a narrow screen.
+type auditScope struct {
+	AuditedOn, ClosedOn string
+	Year                int
+	Head                string
+	Entries, Counts     string
+}
+
 type auditPage struct {
 	Draft     bool
 	Title     string
-	Scope     string
+	Scope     auditScope
 	Counts    []auditCount
 	Sample    []string
 	Clean     bool
@@ -104,7 +126,8 @@ func Audit(r store.AuditReport) ([]byte, error) {
 	f := r.Facts
 	p := auditPage{Draft: r.Draft, Title: fmt.Sprintf(AuditTitle, r.Year), Footer: AuditFooter, Mark: AuditDraftMark,
 		Clean: r.Result == store.AuditClean, Sample: []string{}}
-	p.Scope = fmt.Sprintf(AuditScope, germanDay(r.AuditedOn), r.Year, germanDay(dayOf(r.ClosedAt)), r.ChainHead, r.EntryCount, r.CountCount)
+	p.Scope = auditScope{AuditedOn: germanDay(r.AuditedOn), Year: r.Year, ClosedOn: germanDay(dayOf(r.ClosedAt)), Head: r.ChainHead,
+		Entries: plural(r.EntryCount, "Buchung", "Buchungen"), Counts: plural(r.CountCount, "Zählung", "Zählungen")}
 	p.Result = AuditClean
 	if !p.Clean {
 		p.Result = AuditFindings
@@ -175,7 +198,7 @@ func Audit(r store.AuditReport) ([]byte, error) {
 		}
 		rights := AuditRightsNone
 		if len(names) > 0 {
-			rights = strings.Join(names, ", ")
+			rights = germanList(names)
 		}
 		p.Auditors = append(p.Auditors, auditorRow{Name: a.DisplayName, SignedAt: signedAt(a.SignedAt), Rights: AuditRightsLabel + rights + "."})
 	}
@@ -218,13 +241,13 @@ var auditTemplate = template.Must(template.New("audit").Parse(`<!doctype html>
 </header>
 <main>
 <section>
-<p>{{.Scope}}</p>
+{{with .Scope}}<p>Die Unterzeichnenden haben am {{.AuditedOn}} das Kassenbuch des Geschäftsjahres {{.Year}} in VereinOS (Abschluss vom {{.ClosedOn}}, Kettenkopf <span class="head">{{.Head}}</span>, {{.Entries}}, {{.Counts}}) und die zugehörigen Belege geprüft.</p>{{end}}
 </section>
 <section>
 <h2>Prüfseite</h2>
-<table>
+<table class="facts">
 <tbody>
-{{range .Counts}}<tr><th scope="row">{{.Label}}</th><td class="num">{{.Value}}</td></tr>
+{{range .Counts}}<tr><th scope="row">{{.Label}}</th><td class="val">{{.Value}}</td></tr>
 {{end}}</tbody>
 </table>
 </section>

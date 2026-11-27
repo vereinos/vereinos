@@ -604,20 +604,20 @@ function ClosedYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Ac
           </Button>
         </div>
       </Section>
-      <AuditLink year={c.year} />
+      <AuditLink year={c.year} audited={c.reopen_blocked === 'audited'} />
       <Reopen c={c} onMessage={onMessage} />
     </div>
   );
 }
 
-/** The way to the audit of a closed year, with finanzen.pruefen only. */
-function AuditLink({ year }: { year: number }) {
+/** The way to the audit of a closed year, with finanzen.pruefen only; an audited year asks for no note. */
+function AuditLink({ year, audited }: { year: number; audited: boolean }) {
   const { t } = useTranslation();
   const may = usePermissions();
   if (!may.audit) return null;
   return (
     <Section id="closing-audit" title={t('closing.audit.title')} className="print:hidden">
-      <p className="text-body-medium text-on-surface-variant">{t('closing.audit.text', { year })}</p>
+      <p className="text-body-medium text-on-surface-variant">{t(audited ? 'closing.audit.textAudited' : 'closing.audit.text', { year })}</p>
       <div className="flex flex-col medium:items-start">
         <ToLink to={`/audit?year=${year}`}>{t('closing.audit.link')}</ToLink>
       </div>

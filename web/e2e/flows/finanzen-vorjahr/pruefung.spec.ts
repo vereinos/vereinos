@@ -296,38 +296,12 @@ test('Prüfvermerk Y-3', async ({ page, vos }) => {
   await vos.check(`Wiederöffnen ${year} gesperrt, Prüfvermerk`);
 });
 
-// Short tests of single points; the known bugs are marked with knownBug
-// only right before their one target expect, so a failing set-up (sign-in,
-// a draft that does not come, a time-out) stays red and is never taken for
-// the known bug (docs/browserpruefung.md, "Bekannte Fehler und test.fail").
-// Those on the year before last take the lock and leave the year without
-// draft, also when a step fails (cleanUp); Ina signs in before it. The
-// focus does not depend on the colour scheme: the tests tagged @fokus run
-// only in the light projects (grepInvert of the dark ones in
-// playwright.config.ts), which keeps the time under the lock short.
-
-const TICKET = 'bekannter Fehler, Finanzen F4c-iv';
-
-/** From here on the test is the known bug what (in the projects where when holds): only the expect after this may fail. */
-function knownBug(what: string, when = true): void {
-  test.fail(when, `${TICKET}: ${what}`);
-}
-
-/** Runs the target check of a known bug without throwing: its error, or undefined when it held. */
-async function attempt(check: () => Promise<unknown>): Promise<unknown> {
-  try {
-    await check();
-    return undefined;
-  } catch (err) {
-    return err;
-  }
-}
-
-/** Ends a known bug measured with attempt: marks it, then fails with the error of the target check (or passes: fixed). */
-function knownBugWas(what: string, err: unknown): void {
-  knownBug(what);
-  if (err !== undefined) throw err;
-}
+// Short tests of single points, each of one bug fixed earlier. Those on the year before last take the lock and
+// leave the year without draft, also when a step fails (cleanUp); Ina
+// signs in before it. The focus does not depend on the colour scheme: the
+// tests tagged @fokus run only in the light projects (grepInvert of the
+// dark ones in playwright.config.ts), which keeps the time under the lock
+// short.
 
 /** Ina on the audit page of the year before last, before the lock; returns the year. */
 async function inaAtYear(page: Page, info: TestInfo): Promise<number> {
@@ -408,6 +382,14 @@ async function cleanUp<T>(page: Page, info: TestInfo, year: number, body: () => 
 /** Whether the focus fell back to the body (lost) after a step. */
 const focusLost = (page: Page) => page.evaluate(() => document.activeElement === null || document.activeElement === document.body);
 
+/** After a step whose button is gone: the focus is not lost but on the message of the page, with text. */
+async function focusOnMessage(page: Page, text: string): Promise<void> {
+  await expect.poll(() => focusLost(page), { timeout: 2_000 }).toBe(false);
+  const focused = page.locator('[role="status"]:focus');
+  await expect(focused).toHaveCount(1);
+  await expect(focused).toContainText(text);
+}
+
 const FOCUS = { tag: '@fokus' };
 
 // "Prüfentwurf anlegen" with errors: the focus goes to the first field with an error.
@@ -420,7 +402,6 @@ test('Prüfentwurf: Fokus am ersten Feldfehler', FOCUS, async ({ page }, info) =
     await page.getByRole('button', { name: t('audit.create.button'), exact: true }).click();
     const dayField = page.getByLabel(t('audit.auditedOn'), { exact: true });
     await expect(dayField).toHaveAttribute('aria-invalid', 'true');
-    knownBug('nach „Prüfentwurf anlegen“ mit Fehlern steht der Fokus nicht am ersten Feld mit Fehler');
     await expect(dayField).toBeFocused({ timeout: 2_000 });
   });
 });
@@ -429,20 +410,19 @@ test('Prüfentwurf: Fokus am ersten Feldfehler', FOCUS, async ({ page }, info) =
 test('Prüfentwurf: Fokus nach dem Anlegen', FOCUS, async ({ page }, info) => {
   test.setTimeout(300_000);
   const year = await inaAtYear(page, info);
-  const err = await withLock('finanzen-vorjahr-y2', () =>
+  await withLock('finanzen-vorjahr-y2', () =>
     cleanUp(page, info, year, async () => {
       await createDraft(page, info, year);
-      return attempt(() => expect.poll(() => focusLost(page), { timeout: 2_000 }).toBe(false));
+      await focusOnMessage(page, t('audit.create.done'));
     }),
   );
-  knownBugWas('nach „Anlegen und Stichprobe ziehen“ fällt der Fokus auf die Seite (body) zurück', err);
 });
 
 // "Verbindlich unterschreiben" without a name: the focus goes to the field.
 test('Unterschreiben: Fokus am leeren Namen', FOCUS, async ({ page }, info) => {
   test.setTimeout(300_000);
   const year = await inaAtYear(page, info);
-  const err = await withLock('finanzen-vorjahr-y2', () =>
+  await withLock('finanzen-vorjahr-y2', () =>
     cleanUp(page, info, year, async () => {
       const card = await createDraft(page, info, year);
       await card.getByRole('button', { name: t('audit.sign.button'), exact: true }).click();
@@ -450,17 +430,16 @@ test('Unterschreiben: Fokus am leeren Namen', FOCUS, async ({ page }, info) => {
       await sign.getByRole('button', { name: t('audit.sign.confirm'), exact: true }).click();
       const name = sign.getByLabel(t('audit.sign.name'), { exact: true });
       await expect(name).toHaveAttribute('aria-invalid', 'true');
-      return attempt(() => expect(name).toBeFocused({ timeout: 2_000 }));
+      await expect(name).toBeFocused({ timeout: 2_000 });
     }),
   );
-  knownBugWas('„Verbindlich unterschreiben“ ohne Namen setzt den Fokus nicht ins Namensfeld', err);
 });
 
 // After her signature "Unterschreiben" is gone: the focus must not fall back to the body.
 test('Unterschreiben: Fokus nach der Unterschrift', FOCUS, async ({ page }, info) => {
   test.setTimeout(300_000);
   const year = await inaAtYear(page, info);
-  const err = await withLock('finanzen-vorjahr-y2', () =>
+  await withLock('finanzen-vorjahr-y2', () =>
     cleanUp(page, info, year, async () => {
       const card = await createDraft(page, info, year);
       await card.getByRole('button', { name: t('audit.sign.button'), exact: true }).click();
@@ -468,24 +447,22 @@ test('Unterschreiben: Fokus nach der Unterschrift', FOCUS, async ({ page }, info
       await sign.getByLabel(t('audit.sign.name'), { exact: true }).fill(INA.name);
       await sign.getByRole('button', { name: t('audit.sign.confirm'), exact: true }).click();
       await expect(card.getByText(t('audit.draft.youSigned'), { exact: true })).toBeVisible();
-      return attempt(() => expect.poll(() => focusLost(page), { timeout: 2_000 }).toBe(false));
+      await focusOnMessage(page, t('audit.sign.done'));
     }),
   );
-  knownBugWas('nach der Unterschrift (Knopf „Unterschreiben“ weg) fällt der Fokus auf die Seite (body) zurück', err);
 });
 
 // After "Entwurf verwerfen" the card is gone: the focus must not fall back to the body.
 test('Verwerfen: Fokus danach', FOCUS, async ({ page }, info) => {
   test.setTimeout(300_000);
   const year = await inaAtYear(page, info);
-  const err = await withLock('finanzen-vorjahr-y2', () =>
+  await withLock('finanzen-vorjahr-y2', () =>
     cleanUp(page, info, year, async () => {
       await createDraft(page, info, year);
       await discardDraft(page, year);
-      return attempt(() => expect.poll(() => focusLost(page), { timeout: 2_000 }).toBe(false));
+      await focusOnMessage(page, t('audit.discard.done'));
     }),
   );
-  knownBugWas('nach „Entwurf verwerfen“ fällt der Fokus auf die Seite (body) zurück', err);
 });
 
 /** The report of the audited year in its window, as Anna prints it. */
@@ -497,13 +474,12 @@ async function report(page: Page, vos: Parameters<typeof printWindow>[1], step: 
   return printWindow(page, vos, () => note.getByRole('button', { name: t('audit.note.print'), exact: true }).click(), step, inspect);
 }
 
-// The report names the rights in German words, with umlaut ("bestätigen", not "bestaetigen").
+// The report names the rights in the words of the UI ("Bestätigen", not "bestaetigen").
 test('Prüfbericht: Rechte in Worten', async ({ page, vos }) => {
   const text = await report(page, vos, 'Prüfbericht, Rechte');
   // Ole held a right when he signed: the report names one.
   expect(text).toMatch(/Weitere Rechte im Modul beim Unterschreiben: (?!keine\.)\S/);
-  knownBug('der Prüfbericht nennt die Rechte als „bestaetigen“ (ohne Umlaut, wie der Schlüssel)');
-  expect(text).toContain('Weitere Rechte im Modul beim Unterschreiben: bestätigen.');
+  expect(text).toContain(`Weitere Rechte im Modul beim Unterschreiben: ${t('audit.right.bestaetigen')}.`);
 });
 
 // One entry is "1 Buchung", not "1 Buchungen".
@@ -511,18 +487,16 @@ test('Prüfbericht: eine Buchung', async ({ page, vos }) => {
   const text = await report(page, vos, 'Prüfbericht, Zahl der Buchungen');
   // The audited year has exactly one entry (setup.ts): the report counts it.
   expect(text).toMatch(/\b1 Buchung/);
-  knownBug('der Prüfbericht schreibt „1 Buchungen“ statt „1 Buchung“');
   expect(text).not.toMatch(/\b1 Buchungen\b/);
 });
 
 // At 360 px the report fits the window: the chain head breaks.
-test('Prüfbericht ohne Überlauf', async ({ page, vos }, info) => {
+test('Prüfbericht ohne Überlauf', async ({ page, vos }) => {
   let size = { scroll: 0, width: 0 };
   await report(page, vos, 'Prüfbericht, Breite', async (win) => {
     size = await win.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: document.documentElement.clientWidth }));
   });
   expect(size.width).toBeGreaterThan(0);
-  knownBug('der Prüfbericht ist bei 360 px breiter als das Fenster (Kettenkopf bricht nicht um)', !!info.project.use.hasTouch);
   expect(size.scroll, `scrollWidth ${size.scroll} px > ${size.width} px`).toBeLessThanOrEqual(size.width);
 });
 
@@ -532,6 +506,6 @@ test('Abschluss Y-3: Kassenprüfung ohne Aufforderung', async ({ page }) => {
   const year = await auditedYear(page);
   await page.goto(`/closing?year=${year}`);
   await expect(page.getByText(t('closing.reopen.blocked.audited'), { exact: true })).toBeVisible();
-  knownBug('der Abschluss eines geprüften Jahres sagt weiter „… tragen dort ihren Prüfvermerk ein“');
-  await expect(page.getByText(t('closing.audit.text', { year }), { exact: true })).toHaveCount(0, { timeout: 2_000 });
+  await expect(page.getByText(t('closing.audit.textAudited', { year }), { exact: true })).toBeVisible();
+  await expect(page.getByText(t('closing.audit.text', { year }), { exact: true })).toHaveCount(0);
 });

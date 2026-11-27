@@ -22,14 +22,12 @@ import {
   stateOf,
   textOf,
 } from './years.ts';
-import { known } from './known.ts';
+import { knownBug } from './known.ts';
 
 // The carry correction in the pass "Vorjahr" (docs/browserpruefung.md):
 // the set-up (setup.ts) closed the year before last with a correction of
 // B1 (+30,00 € on January 1st of last year) and left last year ready to
 // close, B1 opened by hand above its carry in this year.
-
-const { knownBug } = known('Finanzen F4a-iv');
 
 /** The lock of last year: "Abschluss bereit" must not see the conflict this flow makes for a while. */
 const LOCK = 'finanzen-vorjahr-y1';
@@ -302,6 +300,6 @@ test('Kassenbericht Y-1 ohne Überlauf', async ({ page, vos }, info) => {
   });
   expect(text).toContain(t('overview.carry.note'));
   expect(size.width).toBeGreaterThan(0);
-  knownBug('der Kassenbericht ist bei 360 px breiter als das Fenster (Tabelle „Bestände der Konten“, Konto und Art Buchstabe für Buchstabe umbrochen)', !!info.project.use.hasTouch);
+  knownBug('Finanzen F4a-iv', 'der Kassenbericht ist bei 360 px breiter als das Fenster (Tabelle „Bestände der Konten“, Konto und Art Buchstabe für Buchstabe umbrochen)', !!info.project.use.hasTouch);
   expect(size.scroll, `scrollWidth ${size.scroll} px > ${size.width} px`).toBeLessThanOrEqual(size.width);
 });

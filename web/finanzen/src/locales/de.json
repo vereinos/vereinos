@@ -1100,6 +1100,7 @@
     "audit": {
       "title": "Kassenprüfung",
       "text": "{{year}} ist abgeschlossen. Die Kassenprüfer sehen sich das Jahr auf der Prüfseite an und tragen dort ihren Prüfvermerk ein.",
+      "textAudited": "{{year}} ist geprüft: Der Prüfvermerk ist eingetragen. Ihn und den Prüfbericht zum Drucken findest du auf der Prüfseite.",
       "link": "Zur Kassenprüfung"
     }
   },
