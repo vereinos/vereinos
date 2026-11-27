@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -98,6 +100,34 @@ func TestFestkasseFlow(t *testing.T) {
 	}
 	wantError(t, b.do(b.kasse, "POST", "/api/entries", b.income(box.ID, "2026-11-25", 100)), http.StatusConflict, "account_inactive")
 	wantError(t, b.do(b.kasse, "POST", "/api/accounts/"+box.ID+"/counts", b.countBody("2026-11-25", 0, 0, 0)), http.StatusConflict, "account_inactive")
+}
+
+// TestFestkasseClosingSubject: /vos/export and /vos/erase of the subject
+// that closed a cash box run; the mark in cash_box_closings holds no
+// personal data, so neither names it, and erase keeps it (F3a-iv AK 5).
+func TestFestkasseClosingSubject(t *testing.T) {
+	b := newBooks(t)
+	box := b.openFest("F1", 5_000, "2026-11-24").Account
+	b.count(box.ID, "2026-11-24", 12_000)
+	mustStatus(t, b.do(b.kasse, "POST", "/api/accounts/"+box.ID+"/close", map[string]any{"to_account_id": b.bank.ID, "day": "2026-11-24"}), http.StatusOK)
+	if n := b.query(`SELECT count(*) FROM cash_box_closings`); n != int64(1) {
+		t.Fatalf("%v marks", n)
+	}
+	w := b.vosCall("GET", "/vos/export?"+url.Values{"subject": {"sub-kasse"}}.Encode())
+	mustStatus(t, w, http.StatusOK)
+	if strings.Contains(w.Body.String(), "cash_box_closing") {
+		t.Fatalf("%s", w.Body.String())
+	}
+	w = b.vosCall("POST", "/vos/erase?"+url.Values{"subject": {"sub-kasse"}}.Encode())
+	mustStatus(t, w, http.StatusOK)
+	if erased := decodeBody[struct {
+		Retained []string `json:"retained"`
+	}](t, w); slices.Contains(erased.Retained, "cash_box_closings") || !slices.Contains(erased.Retained, "entries") {
+		t.Fatalf("%s", w.Body.String())
+	}
+	if n := b.query(`SELECT count(*) FROM cash_box_closings`); n != int64(1) {
+		t.Fatalf("%v marks", n)
+	}
 }
 
 // TestFestkasseErrors: each refusal answers its code (AK 1, 4).
