@@ -252,8 +252,8 @@ func remind(ctx context.Context, st Store, n Notifier, log *slog.Logger) error {
 		return err
 	}
 	sent, failed := 0, 0
-	for _, r := range due {
-		taken := true
+	for i, r := range due {
+		taken, down := true, false
 		for _, role := range recipients(settings.NotifyRole, r.RoleIDs) {
 			status, err := n.Send(ctx, countNotification(r, role))
 			switch {
@@ -262,7 +262,7 @@ func remind(ctx context.Context, st Store, n Notifier, log *slog.Logger) error {
 					return ctx.Err()
 				}
 				log.Warn("finanzen: count reminder not sent", "err", "network")
-				taken = false
+				taken, down = false, true
 			case status != http.StatusAccepted:
 				log.Warn("finanzen: count reminder not sent", "status", status)
 				taken = false
@@ -270,6 +270,12 @@ func remind(ctx context.Context, st Store, n Notifier, log *slog.Logger) error {
 			if !taken {
 				break
 			}
+		}
+		if down {
+			// Without an answer of the core the rest would wait for the
+			// time limit one by one; the next run sends them all.
+			failed += len(due) - i
+			break
 		}
 		if !taken {
 			failed++

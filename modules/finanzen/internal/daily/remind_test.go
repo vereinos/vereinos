@@ -5,8 +5,10 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/fakecore"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/notify"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
 )
 
@@ -310,5 +312,27 @@ func TestCountReminderPurge(t *testing.T) {
 	e.run()
 	if n := e.count(`SELECT count(*) FROM count_reminders WHERE due_on = '2026-06-13'`); n != 0 {
 		t.Fatal("not purged")
+	}
+}
+
+// TestCountReminderCoreDown: without an answer of the core the run stops
+// after the first call, remembers nothing, and the next run sends every
+// reminder.
+func TestCountReminderCoreDown(t *testing.T) {
+	e := newEnv(t, "2026-06-13")
+	e.box("F1", store.CashOpenTill, "2026-06-13")
+	e.box("F2", store.CashOpenTill, "2026-06-13")
+	e.setDay("2026-06-14")
+	down := notify.New(notify.Config{CoreURL: "http://127.0.0.1:1", ClientID: "finanzen", ClientSecret: "secret", Client: &http.Client{Timeout: time.Second}})
+	Run(context.Background(), e.store, down, e.log)
+	if n := e.count(`SELECT count(*) FROM count_reminders`); n != 0 {
+		t.Fatalf("%d rows without the core", n)
+	}
+	if !strings.Contains(e.logs.String(), `"msg":"finanzen: count reminders","sent":0,"failed":2`) || strings.Count(e.logs.String(), "count reminder not sent") != 1 {
+		t.Fatalf("log: %s", e.logs.String())
+	}
+	e.run()
+	if got := e.reminders(); len(got) != 2 || e.count(`SELECT count(*) FROM count_reminders`) != 2 {
+		t.Fatalf("%v", keys(got))
 	}
 }
