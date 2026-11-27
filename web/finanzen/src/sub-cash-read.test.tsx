@@ -1,9 +1,11 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import de from './locales/de.json';
+import en from './locales/en.json';
 import { forgetCount } from './lib/count';
 import { book, fillSimple, kindRadio } from './test/book';
 import { FakeServer } from './test/fake-server';
 import { button, click, controls, field, menu, openDialog, queryButton, renderApp, submit, type, until } from './test/helpers';
+import { setWide } from './test/setup';
 import { RIGHT_BOOK, RIGHT_READ, RIGHT_SUB_CASH } from './types';
 
 // finanzen.lesen with a sub cash box, without finanzen.buchen: the whole
@@ -238,38 +240,89 @@ describe('the own cash boxes in the cash book', () => {
 });
 
 describe('reversing with a sub cash box', () => {
+  const whyLinks = (root: HTMLElement) => root.querySelectorAll('a[href$="/hilfe/finanzen-teilkasse#umbuchung"]');
+
   /** A transfer from the bank (K1) into the own cash box (B1). */
   function transferIn() {
     server.addEntry({ account_id: 'acc-bank', kind: 'TRANSFER_OUT', text: 'Wechselgeld', transfer_pair_id: 'pair-x', lines: [], booked_on: '2026-11-21' });
     return server.addEntry({ account_id: 'acc-cash', kind: 'TRANSFER_IN', text: 'Wechselgeld', transfer_pair_id: 'pair-x', lines: [], booked_on: '2026-11-21' });
   }
 
-  it.each([
-    ['lesen + teilkasse', [RIGHT_READ, RIGHT_SUB_CASH]],
-    ['teilkasse alone', [RIGHT_SUB_CASH]],
-  ])('%s: a transfer with a foreign half says so in the dialog and after 404', async (_, rights) => {
-    server.rights = rights;
+  /** A transfer from the own till (T1) into the own cash box (B1). */
+  function transferOwn() {
+    server.addTill();
+    server.subCash = ['acc-cash', 'acc-till'];
+    server.addEntry({ account_id: 'acc-till', kind: 'TRANSFER_OUT', text: 'Abschöpfung', transfer_pair_id: 'pair-own', lines: [], booked_on: '2026-11-21' });
+    return server.addEntry({ account_id: 'acc-cash', kind: 'TRANSFER_IN', text: 'Abschöpfung', transfer_pair_id: 'pair-own', lines: [], booked_on: '2026-11-21' });
+  }
+
+  for (const wide of [false, true]) {
+    it.each([
+      ['lesen + teilkasse', [RIGHT_READ, RIGHT_SUB_CASH]],
+      ['teilkasse alone', [RIGHT_SUB_CASH]],
+    ])(`%s (${wide ? 'table' : 'cards'}): "Stornieren" for two own cash boxes, a note instead for a foreign half`, async (_, rights) => {
+      setWide(wide);
+      server.rights = rights;
+      const own = transferOwn();
+      const foreign = transferIn();
+      const app = await renderApp({ path: '/?account=acc-cash' });
+      await until(() => !!queryButton(app.container, `Buchung ${own.doc_no} stornieren`));
+      expect(app.container.querySelector(wide ? 'table' : 'ul li')).not.toBeNull();
+      expect(queryButton(app.container, `Buchung ${foreign.doc_no} stornieren`)).toBeUndefined();
+      expect(app.text()).toContain(de.ledger.reversePairForeign);
+      const links = whyLinks(app.container);
+      expect(links).toHaveLength(1);
+      expect(links[0]!.textContent).toBe(de.ledger.reversePairWhy);
+      expect(links[0]!.getAttribute('aria-label')).toBe(`Warum? (Buchung ${foreign.doc_no})`);
+      const row = links[0]!.closest(wide ? 'tr' : 'li')!;
+      expect(row.textContent).toContain(foreign.doc_no);
+
+      await click(button(app.container, `Buchung ${own.doc_no} stornieren`));
+      const dialog = openDialog();
+      expect(dialog.textContent).toContain(de.reverse.pair);
+      expect(dialog.textContent).not.toContain('beide Kassen');
+      await type(field(dialog, 'Grund'), 'Irrtum');
+      await submit(dialog, 'Stornieren');
+      await until(() => app.text().includes('Storniert:'));
+      expect(server.entries.filter((x) => x.reverses_id !== null).map((x) => x.account_id).sort()).toEqual(['acc-cash', 'acc-till']);
+    });
+  }
+
+  it('with finanzen.buchen: "Stornieren" at both, no note, no note in the dialog', async () => {
+    server.rights = [RIGHT_READ, RIGHT_BOOK];
+    const own = transferOwn();
     const e = transferIn();
     const app = await renderApp({ path: '/?account=acc-cash' });
     await until(() => !!queryButton(app.container, `Buchung ${e.doc_no} stornieren`));
+    expect(queryButton(app.container, `Buchung ${own.doc_no} stornieren`)).toBeDefined();
+    expect(app.text()).not.toContain(de.ledger.reversePairForeign);
+    expect(whyLinks(app.container)).toHaveLength(0);
     await click(button(app.container, `Buchung ${e.doc_no} stornieren`));
     const dialog = openDialog();
-    expect(dialog.textContent).toContain(de.reverse.pairScoped);
+    expect(dialog.textContent).toContain(de.reverse.pair);
+    expect(dialog.textContent).not.toContain('beide Kassen');
+  });
+
+  it.each([
+    ['lesen + teilkasse', [RIGHT_READ, RIGHT_SUB_CASH]],
+    ['teilkasse alone', [RIGHT_SUB_CASH]],
+  ])('%s: a 404 after a change of roles still says that the counter entry is foreign', async (_, rights) => {
+    server.rights = rights;
+    const own = transferOwn();
+    const app = await renderApp({ path: '/?account=acc-cash' });
+    await until(() => !!queryButton(app.container, `Buchung ${own.doc_no} stornieren`));
+    server.subCash = ['acc-cash'];
+    await click(button(app.container, `Buchung ${own.doc_no} stornieren`));
+    const dialog = openDialog();
     await type(field(dialog, 'Grund'), 'Irrtum');
     await submit(dialog, 'Stornieren');
     await until(() => dialog.textContent!.includes(de.error.code.not_found_pair));
     expect(server.entries.filter((x) => x.reverses_id !== null)).toEqual([]);
   });
 
-  it('with finanzen.buchen: no note in the dialog', async () => {
-    server.rights = [RIGHT_READ, RIGHT_BOOK];
-    const e = transferIn();
-    const app = await renderApp({ path: '/?account=acc-cash' });
-    await until(() => !!queryButton(app.container, `Buchung ${e.doc_no} stornieren`));
-    await click(button(app.container, `Buchung ${e.doc_no} stornieren`));
-    const dialog = openDialog();
-    expect(dialog.textContent).toContain(de.reverse.pair);
-    expect(dialog.textContent).not.toContain(de.reverse.pairScoped);
+  it('the note of F3c-iii in the dialog is gone in both languages', () => {
+    expect(Object.keys(de.reverse)).not.toContain('pairScoped');
+    expect(Object.keys(en.reverse)).not.toContain('pairScoped');
   });
 
   it('a reversal of an own entry still goes through', async () => {
@@ -277,7 +330,7 @@ describe('reversing with a sub cash box', () => {
     await until(() => !!queryButton(app.container, 'Buchung B1-2026-0001 stornieren'));
     await click(button(app.container, 'Buchung B1-2026-0001 stornieren'));
     const dialog = openDialog();
-    expect(dialog.textContent).not.toContain(de.reverse.pairScoped);
+    expect(dialog.textContent).not.toContain(de.reverse.pair);
     await type(field(dialog, 'Grund'), 'Doppelt');
     await submit(dialog, 'Stornieren');
     await until(() => app.text().includes('Storniert:'));

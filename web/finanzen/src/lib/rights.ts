@@ -1,5 +1,5 @@
 import { useMe } from '@/api/hooks';
-import { type Me, RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
+import { type Entry, type Me, RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
 
 // Only the server decides; the UI just hides what it would refuse.
 
@@ -26,6 +26,12 @@ export interface Permissions {
   book: boolean;
   /** May book, reverse, count and keep drafts on this account. */
   mayBook: (accountId: string) => boolean;
+  /**
+   * May reverse this entry: scoped, its account and for a transfer the
+   * account of the other half must be own ones; a missing
+   * pair_account_id counts as a foreign one (fail closed).
+   */
+  mayReverse: (e: Pick<Entry, 'account_id' | 'transfer_pair_id' | 'pair_account_id'>) => boolean;
   /** May confirm the next numbers after a restore, close a year and ask to reopen it (finanzen.abschliessen). */
   close: boolean;
   /** May confirm or decline another account's request to reopen a year (finanzen.bestaetigen). */
@@ -47,6 +53,7 @@ export function permissionsOf(rights: readonly string[], subCash?: Me['sub_cash'
   const all = read && rights.includes(RIGHT_BOOK);
   const scoped = !all && rights.includes(RIGHT_SUB_CASH);
   const bookAccounts: 'all' | readonly string[] = all ? 'all' : scoped ? (subCash?.account_ids ?? []) : [];
+  const mayBook = (id: string) => bookAccounts === 'all' || bookAccounts.includes(id);
   return {
     read,
     subCash: onlySubCash,
@@ -54,7 +61,9 @@ export function permissionsOf(rights: readonly string[], subCash?: Me['sub_cash'
     bookAccounts,
     scoped,
     book: bookAccounts === 'all' || bookAccounts.length > 0,
-    mayBook: (id) => bookAccounts === 'all' || bookAccounts.includes(id),
+    mayBook,
+    mayReverse: (e) =>
+      !scoped || (mayBook(e.account_id) && (e.transfer_pair_id === null || (e.pair_account_id != null && mayBook(e.pair_account_id)))),
     close: read && rights.includes(RIGHT_CLOSE),
     confirm: read && rights.includes(RIGHT_CONFIRM),
     audit: read && rights.includes(RIGHT_AUDIT),

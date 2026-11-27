@@ -59,6 +59,18 @@ type entriesView struct {
 	Entries []store.Entry `json:"entries"`
 }
 
+// inScope clears pair_account_id where the other half of a transfer lies
+// outside sc: a sub cash box never learns the ID of an account it does
+// not keep. Every answer with entries goes through it.
+func inScope(sc scope, list ...store.Entry) []store.Entry {
+	for i := range list {
+		if p := list[i].PairAccountID; p != nil && !sc.has(*p) {
+			list[i].PairAccountID = nil
+		}
+	}
+	return list
+}
+
 // bookEntry is POST /api/entries. A sub cash box books on its accounts
 // only (403; both of a transfer) and from its own drafts (404, checked
 // by the store in the transaction that books).
@@ -87,7 +99,7 @@ func (s *server) bookEntry(w http.ResponseWriter, r *http.Request, sess *session
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, entriesView{Entries: list})
+	writeJSON(w, http.StatusCreated, entriesView{Entries: inScope(sc, list...)})
 }
 
 // reverseEntry is POST /api/entries/{id}/reverse. For a sub cash box an
@@ -122,7 +134,7 @@ func (s *server) reverseEntry(w http.ResponseWriter, r *http.Request, sess *sess
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, entriesView{Entries: list})
+	writeJSON(w, http.StatusCreated, entriesView{Entries: inScope(sc, list...)})
 }
 
 // listView is GET /api/entries; more says a further page follows after
@@ -166,7 +178,7 @@ func (s *server) listEntries(w http.ResponseWriter, r *http.Request, _ *session.
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, listView{Entries: list, More: more})
+	writeJSON(w, http.StatusOK, listView{Entries: inScope(sc, list...), More: more})
 }
 
 // number parses a decimal of at most 9 digits; "" is def.
@@ -195,7 +207,7 @@ func (s *server) getEntry(w http.ResponseWriter, r *http.Request, _ *session.Ses
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, e)
+	writeJSON(w, http.StatusOK, inScope(sc, e)[0])
 }
 
 func (s *server) verifyChain(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {

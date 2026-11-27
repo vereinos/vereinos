@@ -53,11 +53,29 @@ async function assignBox(page: Page, vos: Vos, box: { code: string; name: string
 // K1; the overview stays open to her. Without an account in the address
 // the cash book opens one of her cash boxes (up to four L<n>: the
 // projects share the role), each chip of hers marked "deine".
+// Transfers (F3c-iv): Anna also gives her U<slot> and books K1 → L<slot>;
+// Lea books L<slot> → U<slot>. On L<slot> the transfer with U<slot> has
+// "Stornieren", the one from K1 a note with "Warum?" instead (scrolled
+// into view, so the screenshot at 360 px shows its card).
 test('Teilkasse mit Kassenbuch ansehen', async ({ page, context, vos }, info) => {
   test.setTimeout(180_000);
   const n = slot(info);
   const box = { code: `L${n}`, name: `Lesekasse ${n}` };
+  const other = { code: `U${n}`, name: `Umbuchkasse ${n}` };
   await assignBox(page, vos, box);
+  await assignBox(page, vos, other);
+  const fromBank = `Von der Bank ${n}`;
+  const toOther = `An die Umbuchkasse ${n}`;
+  await page.goto('/book');
+  await kind(page, 'TRANSFER');
+  await input(page, 'form.fromAccount').selectOption({ label: accountLabel(BANK) });
+  await input(page, 'form.toAccount').selectOption({ label: accountLabel(box) });
+  await input(page, 'form.amount').fill(`2${n},00`);
+  await input(page, 'form.text').fill(fromBank);
+  const bankNumbers = await bookIt(page);
+  expect(bankNumbers).toHaveLength(2);
+  const fromBankNo = bankNumbers.find((no) => no.startsWith(`${box.code}-`))!;
+  expect(fromBankNo).toBeDefined();
 
   await signInAsLea(context, info);
   await page.goto(`/login`);
@@ -96,6 +114,26 @@ test('Teilkasse mit Kassenbuch ansehen', async ({ page, context, vos }, info) =>
   const [number] = await bookIt(page);
   expect(number).toMatch(new RegExp(`^${box.code}-\\d{4}-\\d{4}$`));
   await vos.check('Lea: gebucht');
+
+  await page.getByRole('button', { name: t('book.next'), exact: true }).click();
+  await kind(page, 'TRANSFER');
+  await input(page, 'form.fromAccount').selectOption({ label: accountLabel(box) });
+  await input(page, 'form.toAccount').selectOption({ label: accountLabel(other) });
+  await input(page, 'form.amount').fill('1,00');
+  await input(page, 'form.text').fill(toOther);
+  expect(await bookIt(page)).toHaveLength(2);
+
+  await openMenuEntry(page, 'nav.ledger');
+  await ownChip.click();
+  await expect(ownChip).toHaveAttribute('aria-pressed', 'true');
+  const entry = (text: string) => page.locator('main').locator('tr, li').filter({ hasText: text }).last();
+  await expect(entry(toOther).getByRole('button', { name: /stornieren$/ })).toBeVisible();
+  await expect(entry(toOther).getByText(t('ledger.reversePairForeign'), { exact: true })).toHaveCount(0);
+  await expect(entry(fromBank).getByRole('button', { name: /stornieren$/ })).toHaveCount(0);
+  await expect(entry(fromBank).getByText(t('ledger.reversePairForeign'), { exact: true })).toBeVisible();
+  await expectHelp(entry(fromBank), 'umbuchung', t('ledger.reversePairWhyLabel', { number: fromBankNo }), 'finanzen-teilkasse');
+  await entry(fromBank).scrollIntoViewIfNeeded();
+  await vos.check('Lea: Umbuchungen auf der eigenen Kasse');
 
   await openMenuEntry(page, 'nav.overview');
   await expect(page.getByRole('heading', { level: 1, name: t('overview.title') })).toBeVisible();

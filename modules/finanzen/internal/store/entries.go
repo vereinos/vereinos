@@ -152,16 +152,20 @@ type Entry struct {
 	AmountCents    int64   `json:"amount_cents"`
 	Text           string  `json:"text"`
 	TransferPairID *string `json:"transfer_pair_id"`
-	ReversesID     *string `json:"reverses_id"`
-	ReversedByID   *string `json:"reversed_by_id"`
-	Source         string  `json:"source"`
-	ImportID       *string `json:"import_id"`
-	LedgerRef      *string `json:"ledger_ref"`
-	LineKey        *string `json:"line_key"`
-	CreatedAt      string  `json:"created_at"`
-	PrevHash       string  `json:"prev_hash"`
-	Hash           string  `json:"hash"`
-	RetainUntil    string  `json:"retain_until"`
+	// PairAccountID is the account of the other half of a transfer, nil
+	// for any other entry; not in the hash chain. The API clears it when
+	// the account lies outside the scope of the request.
+	PairAccountID *string `json:"pair_account_id"`
+	ReversesID    *string `json:"reverses_id"`
+	ReversedByID  *string `json:"reversed_by_id"`
+	Source        string  `json:"source"`
+	ImportID      *string `json:"import_id"`
+	LedgerRef     *string `json:"ledger_ref"`
+	LineKey       *string `json:"line_key"`
+	CreatedAt     string  `json:"created_at"`
+	PrevHash      string  `json:"prev_hash"`
+	Hash          string  `json:"hash"`
+	RetainUntil   string  `json:"retain_until"`
 	// Late: booked after the period of its account (Nachbuchung,
 	// retention.Late); not in the hash chain, it follows from created_at,
 	// booked_on, source and the kind of the account.
@@ -432,6 +436,7 @@ func (s *Store) book(ctx context.Context, tx *sql.Tx, in []NewEntry, src Source,
 			from, to := base, base
 			from.Kind, from.AccountID, from.AmountCents, from.TransferPairID = KindTransferOut, ne.AccountID, ne.AmountCents, &pair
 			to.Kind, to.AccountID, to.AmountCents, to.TransferPairID = KindTransferIn, *ne.ToAccountID, ne.AmountCents, &pair
+			from.PairAccountID, to.PairAccountID = &to.AccountID, &from.AccountID
 			entries = []Entry{from, to}
 		} else {
 			e := base
@@ -586,6 +591,10 @@ func (s *Store) ReverseEntry(ctx context.Context, id, bookedOn, reason, sub stri
 			}
 			out = append(out, r)
 		}
+		if pair != nil {
+			a, b := out[0].AccountID, out[1].AccountID
+			out[0].PairAccountID, out[1].PairAccountID = &b, &a
+		}
 		for _, r := range out {
 			cn, err := checkCash(ctx, tx, r.AccountID, bookedOn)
 			if err != nil {
@@ -604,13 +613,16 @@ func (s *Store) ReverseEntry(ctx context.Context, id, bookedOn, reason, sub stri
 }
 
 const entryColumns = `e.id, e.account_id, e.year, e.number, e.doc_no, e.chain_seq, e.booked_on, e.kind, e.amount_cents, e.text,
-	e.transfer_pair_id, e.reverses_id, r.id, e.source, e.import_id, e.ledger_ref, e.line_key, e.created_at, e.prev_hash, e.hash, e.retain_until, e.late,
+	e.transfer_pair_id, p.account_id, e.reverses_id, r.id, e.source, e.import_id, e.ledger_ref, e.line_key, e.created_at, e.prev_hash, e.hash, e.retain_until, e.late,
 	cc.year, cc.reason, cc.from_cents, cc.to_cents`
 
 // queryEntries returns the entries matching where (on alias e) in its
-// order, each with its lines and the id of its reversal.
+// order, each with its lines, the id of its reversal and the account of
+// the other half of a transfer (UNIQUE (transfer_pair_id, kind) indexes
+// the join; a pair has exactly two halves).
 func queryEntries(ctx context.Context, q querier, where string, args ...any) ([]Entry, error) {
 	rows, err := q.QueryContext(ctx, `SELECT `+entryColumns+` FROM entries e LEFT JOIN entries r ON r.reverses_id = e.id
+		LEFT JOIN entries p ON p.transfer_pair_id = e.transfer_pair_id AND p.id <> e.id
 		LEFT JOIN carry_corrections cc ON cc.entry_id = e.id `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: entries: %w", err)
@@ -621,7 +633,7 @@ func queryEntries(ctx context.Context, q querier, where string, args ...any) ([]
 		var carryYear, carryFrom, carryTo *int64
 		var carryReason *string
 		if err := rows.Scan(&e.ID, &e.AccountID, &e.Year, &e.Number, &e.DocNo, &e.ChainSeq, &e.BookedOn, &e.Kind, &e.AmountCents, &e.Text,
-			&e.TransferPairID, &e.ReversesID, &e.ReversedByID, &e.Source, &e.ImportID, &e.LedgerRef, &e.LineKey, &e.CreatedAt,
+			&e.TransferPairID, &e.PairAccountID, &e.ReversesID, &e.ReversedByID, &e.Source, &e.ImportID, &e.LedgerRef, &e.LineKey, &e.CreatedAt,
 			&e.PrevHash, &e.Hash, &e.RetainUntil, &e.Late, &carryYear, &carryReason, &carryFrom, &carryTo); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("store: entries: %w", err)

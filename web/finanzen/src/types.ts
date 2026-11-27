@@ -201,6 +201,8 @@ export interface Entry {
   amount_cents: number;
   text: string;
   transfer_pair_id: string | null;
+  /** The account of the other half of a transfer, if the session may see it; null otherwise, then never an own cash box (F3c-iv). */
+  pair_account_id: string | null;
   reverses_id: string | null;
   reversed_by_id: string | null;
   source: (typeof SOURCES)[number];

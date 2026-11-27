@@ -27,4 +27,21 @@ describe('permissionsOf', () => {
     const may = permissionsOf([RIGHT_READ, RIGHT_SUB_CASH], { account_ids: ['K1'] });
     expect(may).toMatchObject({ read: true, subCash: false, access: true, close: false, confirm: false, audit: false, setup: false });
   });
+
+  type Rev = [name: string, rights: string[], subCash: Me['sub_cash'], account: string, pair: string | null, transfer: boolean, want: boolean];
+  it.each<Rev>([
+    ['not scoped: entry on B1', [RIGHT_READ, RIGHT_BOOK], undefined, 'B1', null, false, true],
+    ['not scoped: transfer with an unknown half', [RIGHT_READ, RIGHT_BOOK], undefined, 'K1', null, true, true],
+    ['not scoped, with teilkasse: transfer K1↔B1', [RIGHT_READ, RIGHT_BOOK, RIGHT_SUB_CASH], { account_ids: ['K1'] }, 'K1', 'B1', true, true],
+    ['scoped: income on K1', [RIGHT_SUB_CASH], { account_ids: ['K1', 'K2'] }, 'K1', null, false, true],
+    ['scoped: transfer K1↔K2', [RIGHT_SUB_CASH], { account_ids: ['K1', 'K2'] }, 'K1', 'K2', true, true],
+    ['scoped: transfer K1↔B1', [RIGHT_READ, RIGHT_SUB_CASH], { account_ids: ['K1', 'K2'] }, 'K1', 'B1', true, false],
+    ['scoped: transfer with pair_account_id null', [RIGHT_SUB_CASH], { account_ids: ['K1', 'K2'] }, 'K1', null, true, false],
+    ['scoped: income on B1', [RIGHT_READ, RIGHT_SUB_CASH], { account_ids: ['K1', 'K2'] }, 'B1', null, false, false],
+    ['scoped without sub_cash: transfer K1↔K2', [RIGHT_SUB_CASH], undefined, 'K1', 'K2', true, false],
+    ['scoped without sub_cash: income on K1', [RIGHT_READ, RIGHT_SUB_CASH], undefined, 'K1', null, false, false],
+  ])('mayReverse, %s', (_, rights, subCash, account, pair, transfer, want) => {
+    const may = permissionsOf(rights, subCash);
+    expect(may.mayReverse({ account_id: account, transfer_pair_id: transfer ? 'p' : null, pair_account_id: pair })).toBe(want);
+  });
 });

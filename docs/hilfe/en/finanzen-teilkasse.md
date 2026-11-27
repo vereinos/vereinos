@@ -8,7 +8,7 @@ After signing in you see the **cash book** with your cash boxes to choose at the
 
 ## Booking and reversal {#buchen}
 
-On your cash boxes you book income and expenses as in the [cash book of the club](/hilfe/finanzen#buchen): kind, day, amount, text, category and area. Drafts work too; you see only the drafts of your cash boxes. You **reverse** a wrong entry in the cash book with **Reverse** (see [Reversal](/hilfe/finanzen#storno)); nothing is deleted. Transfers work only between cash boxes that are both assigned to you.
+On your cash boxes you book income and expenses as in the [cash book of the club](/hilfe/finanzen#buchen): kind, day, amount, text, category and area. Drafts work too; you see only the drafts of your cash boxes. You **reverse** a wrong entry in the cash book with **Reverse** (see [Reversal](/hilfe/finanzen#storno)); nothing is deleted. Transfers work only between cash boxes that are both assigned to you. When you can reverse a transfer is described under [Reversing a transfer](#umbuchung).
 
 ## Counting {#zaehlen}
 
@@ -32,4 +32,14 @@ This applies if besides **Keep assigned cash boxes only** you also have the righ
 
 Booking, reversing, counting and drafts are there on the cash boxes assigned to you only. Without a choice the cash book opens your first cash box; in the choice at the top your cash boxes are marked “yours”. There you find **Book** and **Count the cash**. Every other account says “You do not keep this cash box – you can only read here.” above the entries; if you keep exactly one cash box, **To my cash box** takes you there. Under **Book** only your cash boxes are offered as account and target; a draft with a foreign target opens with the target empty.
 
-Reversing a **transfer** also reverses its other half – for that you must keep both cash boxes. If the other half is on a cash box you do not keep, the dialog says so; nothing is reversed, and the treasurer helps. If your cash boxes cannot be loaded right now, you keep reading; booking works again after **Try again**.
+You reverse a **transfer** only if both cash boxes are yours (see [Reversing a transfer](#umbuchung)). If your cash boxes cannot be loaded right now, you keep reading; booking works again after **Try again**.
+
+## Reversing a transfer {#umbuchung}
+
+A transfer has two halves: the entry on one cash box and the **counter entry** on the other. A reversal always reverses both, so that the cash boxes add up together.
+
+If both halves are on your cash boxes, the transfer has **Reverse** like any entry. If the counter entry is on a cash box you don't keep, for example the bank account of the club, it says instead of the button “Only the treasurer can reverse this transfer.” That is not your fault, you did nothing wrong: a reversal would also have to book on the other cash box, and you don't keep it.
+
+If such a transfer is wrong, tell the treasurer. Give them the document number as the cash book shows it (for example L2-2026-0001) and what is wrong; they reverse it. Until then you need not do anything else.
+
+If your role has just changed, the button may still show for a short while. If you reverse then, a message tells you that the counter entry is on a cash box you don't keep; nothing is reversed.

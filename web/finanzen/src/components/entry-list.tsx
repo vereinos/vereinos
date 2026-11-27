@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
+import { HelpLink } from '@/components/page';
 import { adds } from '@/lib/balance';
 import { formatDay } from '@/lib/format';
 import { formatCents } from '@/lib/money';
@@ -22,7 +23,9 @@ export function reversible(e: Entry): boolean {
  * described by the note balanceNoteId names and with balanceHelp (a
  * small help link) at its heading and at each card. With onReverse every
  * reversible entry has "Stornieren" (off while lockId names the note that
- * says why).
+ * says why); where mayReverse says no (a transfer with its other half on
+ * a cash box the session does not keep), a short note with a help link
+ * stands there instead.
  */
 export function EntryList({
   entries,
@@ -32,6 +35,7 @@ export function EntryList({
   balanceNoteId,
   balanceHelp,
   onReverse,
+  mayReverse,
   lockId,
 }: {
   entries: readonly Entry[];
@@ -41,6 +45,7 @@ export function EntryList({
   categories: ReadonlyMap<string, Category>;
   costCenters: ReadonlyMap<string, CostCenter>;
   onReverse?: (e: Entry) => void;
+  mayReverse?: (e: Entry) => boolean;
   lockId?: string;
 }) {
   const { t, i18n } = useTranslation();
@@ -82,8 +87,22 @@ export function EntryList({
         {t('ledger.carryReason', { year: e.carry_correction.closed_year, reason: e.carry_correction.reason })}
       </p>
     );
-  const reverse = (e: Entry) =>
-    onReverse && reversible(e) ? (
+  const reverse = (e: Entry) => {
+    if (!onReverse || !reversible(e)) return null;
+    if (mayReverse && !mayReverse(e)) {
+      return (
+        <p className="text-body-medium text-on-surface-variant">
+          <span>{t('ledger.reversePairForeign')}</span>{' '}
+          <HelpLink
+            href="/hilfe/finanzen-teilkasse#umbuchung"
+            label={t('ledger.reversePairWhy')}
+            ariaLabel={t('ledger.reversePairWhyLabel', { number: e.doc_no })}
+            className="-my-3 px-1 align-middle"
+          />
+        </p>
+      );
+    }
+    return (
       <Button
         variant="outline"
         className="self-start"
@@ -94,7 +113,8 @@ export function EntryList({
       >
         {t('ledger.reverse')}
       </Button>
-    ) : null;
+    );
+  };
 
   if (wide) {
     return (

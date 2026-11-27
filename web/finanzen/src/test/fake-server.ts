@@ -555,6 +555,7 @@ export class FakeServer {
       amount_cents: 1000,
       text: 'Beleg',
       transfer_pair_id: null,
+      pair_account_id: null,
       reverses_id: null,
       reversed_by_id: null,
       source: 'MANUAL',
@@ -815,7 +816,7 @@ export class FakeServer {
       const year = Number(url.searchParams.get('year'));
       const after = Number(url.searchParams.get('after') ?? 0);
       const all = this.entries.filter((e) => e.account_id === account && e.year === year && e.number > after).sort((a, b) => a.number - b.number);
-      return ok({ entries: all.slice(0, this.pageSize), more: all.length > this.pageSize });
+      return ok({ entries: this.withPair(all.slice(0, this.pageSize), this.rights.includes(RIGHT_READ)), more: all.length > this.pageSize });
     }
     if (route === 'POST /api/entries') {
       if (!book) return no(403, 'forbidden');
@@ -829,7 +830,7 @@ export class FakeServer {
         const pair = newId('pair');
         const out = this.addEntry({ account_id: body.account_id, booked_on: body.booked_on, kind: 'TRANSFER_OUT', amount_cents: body.amount_cents, text: body.text, transfer_pair_id: pair, lines: [] });
         const inn = this.addEntry({ account_id: body.to_account_id, booked_on: body.booked_on, kind: 'TRANSFER_IN', amount_cents: body.amount_cents, text: body.text, transfer_pair_id: pair, lines: [] });
-        return ok({ entries: [out, inn] }, 201);
+        return ok({ entries: this.withPair([out, inn], !this.scoped()) }, 201);
       }
       const lines = (body.lines as any[]).map((l, i) => ({ line_no: i + 1, ...l }));
       const e = this.addEntry({
@@ -867,7 +868,7 @@ export class FakeServer {
         o.reversed_by_id = r.id;
         return r;
       });
-      return ok({ entries: out }, 201);
+      return ok({ entries: this.withPair(out, !this.scoped()) }, 201);
     }
     if (path.startsWith('/api/drafts')) {
       if (!book) return no(403, 'forbidden');
@@ -905,6 +906,19 @@ export class FakeServer {
   /** The writing routes are open (finanzen.buchen or a sub cash box); the scope decides per account. */
   private mayBookSomewhere(): boolean {
     return this.rights.includes(RIGHT_BOOK) || this.rights.includes(RIGHT_SUB_CASH);
+  }
+
+  /**
+   * The entries with pair_account_id as the server sets it: the account of
+   * the other half of a transfer when the route reads every account (all)
+   * or it is in the scope, else null.
+   */
+  private withPair(list: Entry[], all: boolean): Entry[] {
+    return list.map((e) => {
+      const other = e.transfer_pair_id ? this.entries.find((x) => x.transfer_pair_id === e.transfer_pair_id && x.id !== e.id) : undefined;
+      const pair = other && (all || this.inScope(other.account_id)) ? other.account_id : null;
+      return { ...e, pair_account_id: pair };
+    });
   }
 
   /** Both halves of a transfer, or the entry alone, are in the scope. */

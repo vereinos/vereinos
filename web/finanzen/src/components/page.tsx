@@ -14,7 +14,19 @@ import { coreOrigin } from '@/lib/topbar';
  * docs/hilfe/hilfe_test.go checks that the section exists. With iconOnly
  * only the icon shows and the label is for screen readers.
  */
-export function HelpLink({ href, label, className, iconOnly }: { href: string; label?: string; className?: string; iconOnly?: boolean }) {
+export function HelpLink({
+  href,
+  label,
+  ariaLabel,
+  className,
+  iconOnly,
+}: {
+  href: string;
+  label?: string;
+  ariaLabel?: string;
+  className?: string;
+  iconOnly?: boolean;
+}) {
   const { t } = useTranslation();
   const me = useMe();
   const core = me.data ? coreOrigin(me.data.coreUrl) : null;
@@ -24,6 +36,7 @@ export function HelpLink({ href, label, className, iconOnly }: { href: string; l
       href={`${core}${href}`}
       target="_blank"
       rel="noopener noreferrer"
+      aria-label={ariaLabel}
       className={cn(
         'text-primary text-label-large inline-flex min-h-12 items-center gap-2 rounded-full underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring',
         iconOnly ? 'min-w-12 justify-center' : 'px-3',
