@@ -1,6 +1,7 @@
 package printout
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -56,20 +57,20 @@ func TestAudit(t *testing.T) {
 		{"note", "audit_note.html", false, []string{
 			"<title>Bericht der Kassenprüfung für das Geschäftsjahr 2025</title>",
 			"Die Unterzeichnenden haben am 14.02.2026 das Kassenbuch des Geschäftsjahres 2025 in VereinOS (Abschluss vom 02.01.2026, Kettenkopf " +
-				strings.Repeat("ab", 32) + ", 412 Buchungen, 31 Zählungen) und die zugehörigen Belege geprüft.",
+				`<span class="head">` + strings.Repeat("ab", 32) + "</span>, 412 Buchungen, 31 Zählungen) und die zugehörigen Belege geprüft.",
 			"Die Prüfung hat folgende Feststellungen ergeben:", "<p>Beleg B1-2025-0017 fehlt.</p>", "<p>Sonst &lt;in Ordnung&gt;.</p>",
 			"Die Kassenprüfung empfiehlt der Mitgliederversammlung die Entlastung des Vorstands.",
 			"Umfang, Durchführung und Bericht der Kassenprüfung richten sich nach der Satzung des Vereins. Dieser Ausdruck ersetzt keine Steuer- oder Rechtsberatung.",
 			"Erika &lt;Muster&gt;, bestätigt im eigenen Konto am 14.02.2026, 18:05 Uhr. Weitere Rechte im Modul beim Unterschreiben: keine.",
-			"Max Beispiel, bestätigt im eigenen Konto am 15.02.2026, 10:30 Uhr. Weitere Rechte im Modul beim Unterschreiben: buchen, bestaetigen.",
-			"Lücken in den Belegnummern</th><td class=\"num\">1 (davon nach Wiederherstellung: 1)", "Stornos</th><td class=\"num\">3",
-			"Importierte Buchungen</th><td class=\"num\">42", "B1-2025-0003, K1-2025-0010",
-			"Wiederabschlüsse</th><td class=\"num\">1", "Wiederöffnungen</th><td class=\"num\">1",
-			"Übertragskorrekturen des Abschlusses im Folgejahr</th><td class=\"num\">1 (K1-2026-0007)",
-			"Übertragskorrekturen am 1.1.</th><td class=\"num\">1 (K1-2025-0001)",
-		}, []string{"Entwurf", "Noch keine Unterschrift"}},
+			"Max Beispiel, bestätigt im eigenen Konto am 15.02.2026, 10:30 Uhr. Weitere Rechte im Modul beim Unterschreiben: Buchen und Bestätigen.",
+			"Lücken in den Belegnummern</th><td class=\"val\">1 (davon nach Wiederherstellung: 1)", "Stornos</th><td class=\"val\">3",
+			"Importierte Buchungen</th><td class=\"val\">42", "B1-2025-0003, K1-2025-0010",
+			"Wiederabschlüsse</th><td class=\"val\">1", "Wiederöffnungen</th><td class=\"val\">1",
+			"Übertragskorrekturen des Abschlusses im Folgejahr</th><td class=\"val\">1 (K1-2026-0007)",
+			"Übertragskorrekturen am 1.1.</th><td class=\"val\">1 (K1-2025-0001)",
+		}, []string{"Entwurf", "Noch keine Unterschrift", `class="num"`}},
 		{"draft", "audit_draft.html", true, []string{"<title>Bericht der Kassenprüfung für das Geschäftsjahr 2025 – Entwurf</title>",
-			`<p class="draft">Entwurf</p>`, "Erika &lt;Muster&gt;"}, []string{"Max Beispiel"}},
+			`<p class="draft">Entwurf</p>`, "Erika &lt;Muster&gt;", `Kettenkopf <span class="head">`, `<td class="val">`}, []string{"Max Beispiel"}},
 	} {
 		page, err := Audit(auditReport(tc.draft))
 		if err != nil {
@@ -151,5 +152,128 @@ func golden(t *testing.T, name, page string) {
 	}
 	if string(want) != page {
 		t.Errorf("%s differs; go test -update writes it", path)
+	}
+}
+
+// TestAuditRightNames: the report names the rights in the words of the UI
+// (audit.right in web/finanzen/src/locales/de.json), every right of
+// store.AuditorRights and no other.
+func TestAuditRightNames(t *testing.T) {
+	raw, err := os.ReadFile("../../../../web/finanzen/src/locales/de.json")
+	if err != nil {
+		t.Fatalf("locales of the UI: %v", err)
+	}
+	var de struct {
+		Audit struct {
+			Right map[string]string `json:"right"`
+		} `json:"audit"`
+	}
+	if err := json.Unmarshal(raw, &de); err != nil {
+		t.Fatal(err)
+	}
+	if len(rightNames) != len(de.Audit.Right) || len(rightNames) != len(store.AuditorRights) {
+		t.Errorf("%d names, %d in the UI, %d rights", len(rightNames), len(de.Audit.Right), len(store.AuditorRights))
+	}
+	for _, right := range store.AuditorRights {
+		name, ok := rightNames[right]
+		if !ok {
+			t.Errorf("%s has no name", right)
+		}
+		if ui := de.Audit.Right[strings.TrimPrefix(right, "finanzen.")]; name != ui {
+			t.Errorf("%s: report %q, UI %q", right, name, ui)
+		}
+	}
+}
+
+// TestAuditRightsSentence: the rights joined as Intl.ListFormat (de) does, in their order.
+func TestAuditRightsSentence(t *testing.T) {
+	for _, tc := range []struct {
+		held []string
+		want string
+	}{
+		{nil, "keine."},
+		{[]string{"finanzen.bestaetigen"}, "Bestätigen."},
+		{[]string{"finanzen.abschliessen", "finanzen.bestaetigen"}, "Abschließen und Bestätigen."},
+		{[]string{"finanzen.buchen", "finanzen.abschliessen", "finanzen.einrichten"}, "Buchen, Abschließen und Einrichten."},
+	} {
+		r := auditReport(false)
+		r.Auditors[1].HeldRights = tc.held
+		page, err := Audit(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := "10:30 Uhr. " + AuditRightsLabel + tc.want + "</p>"; !strings.Contains(string(page), want) {
+			t.Errorf("%v: lacks %q", tc.held, want)
+		}
+	}
+}
+
+// TestAuditPlural: one entry and one count are singular, 0 and more plural,
+// in the report, its draft, the cash report and the overview.
+func TestAuditPlural(t *testing.T) {
+	for _, tc := range []struct {
+		entries, counts int
+		want            string
+	}{
+		{1, 1, "</span>, 1 Buchung, 1 Zählung) und"},
+		{0, 0, "</span>, 0 Buchungen, 0 Zählungen) und"},
+		{412, 31, "</span>, 412 Buchungen, 31 Zählungen) und"},
+		{2, 1, "</span>, 2 Buchungen, 1 Zählung) und"},
+	} {
+		for _, draft := range []bool{false, true} {
+			r := auditReport(draft)
+			r.EntryCount, r.CountCount = tc.entries, tc.counts
+			page, err := Audit(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(page), tc.want) {
+				t.Errorf("draft %v: lacks %q", draft, tc.want)
+			}
+		}
+	}
+	for _, tc := range []struct {
+		count int
+		want  string
+	}{{1, "<p>1 Buchung · Kette vollständig</p>"}, {0, "<p>0 Buchungen · "}, {2, "<p>2 Buchungen · "}} {
+		o := overview(false)
+		o.Chain.Count = tc.count
+		for name, render := range map[string]func(store.Overview) ([]byte, error){"report": Report, "overview": func(o store.Overview) ([]byte, error) { return OverviewPage(o, nil) }} {
+			page, err := render(o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(string(page), tc.want) {
+				t.Errorf("%s %d: lacks %q", name, tc.count, tc.want)
+			}
+		}
+	}
+}
+
+// TestAuditNarrow: the heads of the rows of the audit page break only
+// between words (with hyphens), its values between words and a word only
+// when it does not fit (anywhere would let the table squeeze them to
+// "Wiederherstel|lung"); the chain head anywhere. Every other table keeps
+// breaking anywhere: with whole words its heads would make the cash report
+// and the overview wider at 360 px.
+func TestAuditNarrow(t *testing.T) {
+	for _, want := range []string{
+		".facts th { overflow-wrap: normal; hyphens: auto; }",
+		".val { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }",
+		".head { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("report.css lacks %q", want)
+		}
+	}
+	for _, draft := range []bool{false, true} {
+		page, err := Audit(auditReport(draft))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(page), `<h2>Prüfseite</h2>
+<table class="facts">`) {
+			t.Errorf("draft %v: the table of the audit page is not .facts", draft)
+		}
 	}
 }

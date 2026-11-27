@@ -100,8 +100,12 @@ export function nameError(name: string): string | null {
   return null;
 }
 
-/** What the page says after the last step: a message, or a refusal in the words of the UI. */
-type Notice = { text: string } | { error: unknown } | null;
+/**
+ * What the page says after the last step: a message, or a refusal in the
+ * words of the UI. A message with focus takes the focus: the button of
+ * the step is gone afterwards.
+ */
+type Notice = { text: string; focus?: boolean } | { error: unknown } | null;
 
 /**
  * The audit of a fiscal year (/audit?year=…, finanzen.pruefen, closed to a
@@ -180,7 +184,7 @@ export function AuditPage() {
           ))}
         </Select>
       </div>
-      <Message text={notice && 'text' in notice ? notice.text : null} />
+      <Message text={notice && 'text' in notice ? notice.text : null} focus={!!notice && 'text' in notice && !!notice.focus} />
       {notice && 'error' in notice && <Refusal error={notice.error} />}
       <YearView key={year} year={year} closed={state === 'CLOSED'} onNotice={setNotice} />
     </>
@@ -209,10 +213,11 @@ function useRefresh() {
 /** A call of the server whose answer the page does not need, and one that gives a page to print. */
 type Call = { (): Promise<unknown> };
 type Load = { (): Promise<FileAnswer> };
+type Close = (restore?: boolean) => void;
 
 interface Steps {
-  /** Runs a call with the send lock; done is the message, close ends the dialog. */
-  run(call: Call, done: string, close: () => void): Promise<void>;
+  /** Runs a call with the send lock; done is the message, close ends the dialog (restore: the focus back to its trigger). */
+  run(call: Call, done: string, close: Close): Promise<void>;
   /** Opens the page to print a load gives. */
   print(load: Load): Promise<void>;
   busy: boolean;
@@ -229,7 +234,7 @@ function useSteps(onNotice: (n: Notice) => void): Steps {
   const [error, setError] = useState<unknown>(null);
   const sending = useRef(false);
 
-  const run = async (call: Call, done: string, close: () => void) => {
+  const run = async (call: Call, done: string, close: Close) => {
     if (sending.current) return;
     sending.current = true;
     setBusy(true);
@@ -237,9 +242,10 @@ function useSteps(onNotice: (n: Notice) => void): Steps {
     onNotice(null);
     try {
       await call();
-      onNotice({ text: done });
-      close();
+      // The button of the step is gone after the reload: the message takes the focus once the page is drawn anew.
+      close(false);
       await refresh();
+      onNotice({ text: done, focus: true });
     } catch (e) {
       if (e instanceof ApiError && RELOAD.includes(e.code ?? '')) {
         close();
@@ -651,6 +657,7 @@ function DraftCard({ a, draft, name, steps }: { a: AuditData; draft: AuditDraft;
   const [asking, setAsking] = useState<'sign' | 'discard' | null>(null);
   const [displayName, setDisplayName] = useState('');
   const [nameErr, setNameErr] = useState<string | null>(null);
+  const nameField = useRef<HTMLInputElement>(null);
   const signatures = draft.signatures ?? [];
   const sample = draft.sample ?? [];
   const stale = a.facts_sha256 !== draft.snapshot_sha256;
@@ -665,10 +672,10 @@ function DraftCard({ a, draft, name, steps }: { a: AuditData; draft: AuditDraft;
     setNameErr(null);
     setAsking(kind);
   };
-  const close = () => {
+  const close = (restore = true) => {
     setAsking(null);
     setDisplayName('');
-    focus.restore(() => heading.current);
+    if (restore) focus.restore(() => heading.current);
   };
   const cancel = () => {
     steps.clearError();
@@ -677,7 +684,10 @@ function DraftCard({ a, draft, name, steps }: { a: AuditData; draft: AuditDraft;
   const sign = () => {
     const err = nameError(displayName);
     setNameErr(err);
-    if (err) return;
+    if (err) {
+      window.setTimeout(() => nameField.current?.focus(), 0);
+      return;
+    }
     void steps.run(() => api.signAuditDraft(draft.id, displayName.trim()), t(last ? 'audit.sign.doneLast' : 'audit.sign.done', values), close);
   };
   const discard = () => void steps.run(() => api.discardAuditDraft(draft.id), t('audit.discard.done'), close);
@@ -773,6 +783,7 @@ function DraftCard({ a, draft, name, steps }: { a: AuditData; draft: AuditDraft;
         <div className="mb-4 flex flex-col gap-1">
           <Field label={t('audit.sign.name')} hint={t('audit.sign.nameHint', values)} error={nameErr ? t(nameErr, { max: MAX_NAME }) : undefined}>
             <Input
+              ref={nameField}
               autoComplete="off"
               enterKeyHint="done"
               value={displayName}
@@ -850,6 +861,18 @@ function NoteCard({ note, steps }: { note: AuditNote; steps: Steps }) {
   );
 }
 
+/**
+ * Moves the focus to the first field with an error once it is drawn; in a
+ * group of options (Choice) to the chosen option, else the first.
+ */
+function focusFirstError(form: HTMLElement) {
+  window.setTimeout(() => {
+    const bad = form.querySelector<HTMLElement>('[aria-invalid="true"]');
+    if (bad instanceof HTMLFieldSetElement) (bad.querySelector<HTMLElement>('input:checked') ?? bad.querySelector<HTMLElement>('input'))?.focus();
+    else bad?.focus();
+  }, 0);
+}
+
 function CreateForm({ a, steps }: { a: AuditData; steps: Steps }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -876,15 +899,18 @@ function CreateForm({ a, steps }: { a: AuditData; steps: Steps }) {
     e.preventDefault();
     const found = draftErrors(form, today, from);
     setErrors(found);
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0) {
+      focusFirstError(e.currentTarget);
+      return;
+    }
     const button = e.currentTarget.querySelector<HTMLElement>('button[type="submit"]');
     if (button) focus.remember(button);
     steps.clearError();
     setAsking(true);
   };
-  const close = () => {
+  const close = (restore = true) => {
     setAsking(false);
-    focus.restore(() => heading.current);
+    if (restore) focus.restore(() => heading.current);
   };
   const create = () => {
     const body = {
