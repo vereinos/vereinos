@@ -23,3 +23,13 @@ Die **Übersicht** und das **Einrichten** zeigen Summen, Ampeln und Konten des g
 Steht da „Dir ist noch keine Kasse zugeordnet“, hat der Kassenwart deiner Rolle noch keine Kasse gegeben. Er macht das unter **Einrichten → Konten** mit **Rollen zuordnen** (siehe [Teilkassen einrichten](/hilfe/finanzen-einrichten#teilkassen)). Eine neue Zuordnung braucht bis zu einer Minute; tippe danach **Erneut prüfen**.
 
 Steht da „Deine Kassen lassen sich gerade nicht laden“, antwortet VereinOS nicht. Deine Buchungen sind nicht verloren. Ohne Antwort zeigt die Kasse lieber keine als zu viele Kassen. Tippe nach einem Moment **Erneut versuchen**.
+
+## Mit „Kassenbuch ansehen“ {#mit-lesen}
+
+Du darfst alles lesen, aber nur auf deinen Kassen buchen.
+
+Das gilt, wenn du neben **Nur zugeordnete Kassen führen** auch das Recht **Kassenbuch ansehen** hast (zum Beispiel als Abteilungskassierer im Vorstand). Dann siehst du das Kassenbuch des ganzen Vereins: alle Konten mit Buchungen und Endbestand, dazu die **Übersicht** und den Jahresabschluss. Den Jahresabschluss kannst du nur lesen, abschließen kann ihn der Kassenwart. Für die Kassenprüfung braucht es ein eigenes Recht. Unter dem Titel steht „Buchen kannst du nur auf deinen Kassen.“
+
+Buchen, Stornieren, Zählen und Entwürfe gibt es nur auf den Kassen, die dir zugeordnet sind. Ohne Auswahl öffnet das Kassenbuch deine erste Kasse; in der Auswahl oben tragen deine Kassen den Zusatz „deine“. Dort stehen **Buchen** und **Kasse zählen**. Bei allen anderen Konten steht über den Buchungen „Diese Kasse führst du nicht – hier kannst du nur lesen.“; hast du genau eine Kasse, bringt dich **Zu meiner Kasse** dorthin. Unter **Buchen** stehen als Konto und Gegenkonto nur deine Kassen; ein Entwurf mit einem fremden Gegenkonto öffnet mit leerem Gegenkonto.
+
+Bei einer **Umbuchung** wird auch die Gegenbuchung storniert – dafür musst du beide Kassen führen. Liegt die Gegenbuchung auf einer fremden Kasse, sagt der Dialog das; storniert wird dann nichts, und der Kassenwart hilft weiter. Lassen sich deine Kassen gerade nicht laden, liest du weiter; Buchen geht nach **Erneut versuchen** wieder.

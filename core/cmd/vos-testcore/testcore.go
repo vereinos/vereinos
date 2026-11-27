@@ -67,6 +67,11 @@ var (
 	// "abteilungskasse", with the rights of -partial-rights (the sub cash
 	// box of modules/finanzen). No member of the directory.
 	kai = Person{Sub: "sub-kai-T7p", Name: "Kai Kassierer"}
+	// Lea keeps a cash box of a department too, but reads the whole
+	// cash book: the rights of -mixed-rights. She holds the role
+	// "abteilungskasse" beside Kai only when -mixed-rights is set. No
+	// member of the directory.
+	lea = Person{Sub: "sub-lea-W3n", Name: "Lea Lindner"}
 )
 
 // Helper is a pair of the helper directory (vos-helpers.v1).
@@ -95,7 +100,7 @@ type Role struct {
 
 // roles is the role directory, sorted by id like the one of the core,
 // holders sorted by sub: Anna holds "trainer", not "kasse"; Kai only
-// "abteilungskasse".
+// "abteilungskasse". rolesOf adds Lea there.
 var roles = []Role{
 	{ID: "abteilungskasse", Name: "Abteilungskasse", Members: []string{kai.Sub}},
 	{ID: "kasse", Name: "Kasse", Members: []string{clara.Sub}},
@@ -118,6 +123,9 @@ type Config struct {
 	// PartialRights are those of Kai (PersonCookie "kai"); each must be in
 	// provides.rights. Empty: Kai holds no right.
 	PartialRights []string
+	// MixedRights are those of Lea (PersonCookie "lea"); each must be in
+	// provides.rights. Empty: Lea holds no right and no role.
+	MixedRights []string
 	// Upstream is where the module listens; empty: 127.0.0.1:<ingress.port>.
 	Upstream string
 	// SelftestUpstream serves the self-test page (serveSelftest); empty
@@ -142,6 +150,7 @@ type TestCore struct {
 	secret    string
 	rights    []string
 	partial   []string
+	mixed     []string
 	topbarJS  string
 	navJS     string
 	log       *slog.Logger
@@ -183,7 +192,7 @@ func New(cfg Config) (*TestCore, error) {
 	if len(cfg.Rights) == 0 && len(m.Provides.Rights) > 0 {
 		return nil, fmt.Errorf("the test person needs at least one right of %s (-rights)", m.ID)
 	}
-	for _, r := range slices.Concat(cfg.Rights, cfg.PartialRights) {
+	for _, r := range slices.Concat(cfg.Rights, cfg.PartialRights, cfg.MixedRights) {
 		if !slices.Contains(m.Provides.Rights, r) {
 			return nil, fmt.Errorf("right %q is not in provides.rights of %s", r, m.ID)
 		}
@@ -204,6 +213,7 @@ func New(cfg Config) (*TestCore, error) {
 		secret:    cfg.Secret,
 		rights:    slices.Clone(cfg.Rights),
 		partial:   slices.Clone(cfg.PartialRights),
+		mixed:     slices.Clone(cfg.MixedRights),
 		topbarJS:  cfg.TopbarJS,
 		navJS:     cfg.NavJS,
 		log:       cfg.Logger,
@@ -285,7 +295,7 @@ func New(cfg Config) (*TestCore, error) {
 		Modules:    bar,
 		Identifier: person{},
 		Accounts:   person{},
-		Rights:     personRights{rights: tc.rights, partial: tc.partial},
+		Rights:     personRights{rights: tc.rights, partial: tc.partial, mixed: tc.mixed},
 		Logger:     tc.log,
 	})
 	if err != nil {
@@ -352,7 +362,7 @@ func (person) Identify(r *http.Request) (access.Principal, error) {
 
 func (person) Account(ctx context.Context, id string) (topbar.Account, error) {
 	var name string
-	for _, p := range []Person{anna, tom, gina, ida, kai} {
+	for _, p := range []Person{anna, tom, gina, ida, kai, lea} {
 		if p.Sub == id {
 			name = p.Name
 		}
@@ -367,7 +377,8 @@ func (person) Account(ctx context.Context, id string) (topbar.Account, error) {
 // PersonCookie names the test person for one browser context: "tom" or
 // "gina" sign in that guest (vos_guest, the guest rights of the module),
 // "ida" the member Ida without any right, "kai" Kai with the rights of
-// -partial-rights, any other value or none Anna, as before. Like LanguageCookie only the
+// -partial-rights, "lea" Lea with those of -mixed-rights, any other value
+// or none Anna, as before. Like LanguageCookie only the
 // test core knows it, never vos-core; the guests are made up.
 const PersonCookie = "vos_testcore_person"
 
@@ -385,6 +396,8 @@ func cookiePerson(r *http.Request) (Person, bool) {
 		return ida, false
 	case "kai":
 		return kai, false
+	case "lea":
+		return lea, false
 	}
 	p, ok := guestCookies[c.Value]
 	if !ok {
@@ -422,11 +435,11 @@ func withLanguage(next http.Handler) http.Handler {
 	})
 }
 
-// personRights are the rights of the test person (-rights) and of Kai
-// (-partial-rights). Clara, the host of Gina, holds those of Anna too, so
+// personRights are the rights of the test person (-rights), of Kai
+// (-partial-rights) and of Lea (-mixed-rights). Clara, the host of Gina, holds those of Anna too, so
 // that each guest has a host who holds the module and sees it in the bar
 // (access.GuestRights).
-type personRights struct{ rights, partial []string }
+type personRights struct{ rights, partial, mixed []string }
 
 func (p personRights) HasRight(_ context.Context, id string, right access.Right) (bool, error) {
 	switch id {
@@ -434,6 +447,8 @@ func (p personRights) HasRight(_ context.Context, id string, right access.Right)
 		return slices.Contains(p.rights, string(right)), nil
 	case kai.Sub:
 		return slices.Contains(p.partial, string(right)), nil
+	case lea.Sub:
+		return slices.Contains(p.mixed, string(right)), nil
 	}
 	return false, nil
 }
@@ -522,7 +537,23 @@ func (tc *TestCore) roleDirectory(w http.ResponseWriter, r *http.Request) {
 	}
 	writeTagged(w, r, struct {
 		Roles []Role `json:"roles"`
-	}{roles})
+	}{tc.rolesOf()})
+}
+
+// rolesOf is roles, with Lea beside Kai in "abteilungskasse" when she
+// holds a right (-mixed-rights).
+func (tc *TestCore) rolesOf() []Role {
+	if len(tc.mixed) == 0 {
+		return roles
+	}
+	out := make([]Role, len(roles))
+	for i, r := range roles {
+		out[i] = r
+		if r.ID == "abteilungskasse" {
+			out[i].Members = slices.Sorted(slices.Values(append(slices.Clone(r.Members), lea.Sub)))
+		}
+	}
+	return out
 }
 
 // helperDirectory is GET /api/v1/module/helpers (sdk/kern-erreichen.md)

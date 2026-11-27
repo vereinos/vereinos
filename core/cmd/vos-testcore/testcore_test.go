@@ -70,6 +70,12 @@ func newCore(t *testing.T, mod *fakeModule, selftest string) *TestCore {
 // newCoreWith is newCore with partial, the rights of Kai.
 func newCoreWith(t *testing.T, mod *fakeModule, selftest string, partial []string) *TestCore {
 	t.Helper()
+	return newCoreMixed(t, mod, selftest, partial, nil)
+}
+
+// newCoreMixed is newCoreWith with mixed, the rights of Lea.
+func newCoreMixed(t *testing.T, mod *fakeModule, selftest string, partial, mixed []string) *TestCore {
+	t.Helper()
 	dir := t.TempDir()
 	js := filepath.Join(dir, "topbar.v1.js")
 	nav := filepath.Join(dir, "nav.v1.js")
@@ -83,7 +89,7 @@ func newCoreWith(t *testing.T, mod *fakeModule, selftest string, partial []strin
 		ManifestPath: filepath.Join("..", "..", "..", "modules", "imkerei", "module.json"),
 		Secret:       testSecret, TopbarJS: js, NavJS: nav,
 		Rights:   []string{"imkerei.staende.lesen", "imkerei.staende.schreiben"},
-		Upstream: mod.srv.URL, SelftestUpstream: selftest, Logger: quiet, PartialRights: partial,
+		Upstream: mod.srv.URL, SelftestUpstream: selftest, Logger: quiet, PartialRights: partial, MixedRights: mixed,
 	}
 	tc, err := New(cfg)
 	if err != nil {
@@ -1025,6 +1031,7 @@ func TestPersonCookie(t *testing.T) {
 		{"a subject", tom.Sub, anna, false, `["imkerei.staende.lesen","imkerei.staende.schreiben"]`},
 		{"ida", "ida", ida, false, `[]`},
 		{"kai without partial rights", "kai", kai, false, `[]`},
+		{"lea without mixed rights", "lea", lea, false, `[]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			withCookie := func(r *http.Request) {
@@ -1074,8 +1081,8 @@ func TestPersonCookie(t *testing.T) {
 				t.Errorf("topbar account.guest = %v (present %v), want %v", got, ok, tc.guest)
 			}
 			// A guest of a host who holds the module sees it, as in the core.
-			// Ida holds no right, nor Kai here: the core shows them no module.
-			if tc.want == ida || tc.want == kai {
+			// Ida holds no right, nor Kai or Lea here: the core shows them no module.
+			if tc.want == ida || tc.want == kai || tc.want == lea {
 				if len(bar.Modules) != 0 {
 					t.Errorf("topbar modules of Ida %+v", bar.Modules)
 				}
@@ -1221,5 +1228,75 @@ func TestRunPartialRights(t *testing.T) {
 	}
 	if got := splitRights(" finanzen.teilkasse, ,finanzen.lesen"); !slices.Equal(got, []string{"finanzen.teilkasse", "finanzen.lesen"}) {
 		t.Fatalf("splitRights %v", got)
+	}
+}
+
+// Lea (cookie lea) signs in with exactly the rights of -mixed-rights and
+// holds "abteilungskasse" beside Kai; Kai keeps his own rights.
+func TestLea(t *testing.T) {
+	h := newCoreMixed(t, newFakeModule(t), "", []string{"imkerei.helfen"}, []string{"imkerei.staende.lesen", "imkerei.helfen"}).Handler()
+	for _, tc := range []struct {
+		cookie string
+		want   Person
+		rights string
+	}{
+		{"lea", lea, `["imkerei.staende.lesen","imkerei.helfen"]`},
+		{"kai", kai, `["imkerei.helfen"]`},
+	} {
+		const verifier = "lea-verifier-of-the-test-0123456789-abcdefghijk"
+		withCookie := func(r *http.Request) { r.AddCookie(&http.Cookie{Name: PersonCookie, Value: tc.cookie}) }
+		code := codeFrom(t, do(t, h, http.MethodGet, authorizeURL(s256(verifier), "nonce-lea", moduleURL+"/callback"), nil, withCookie))
+		tr := redeem(t, h, code, verifier, moduleURL+"/callback", testSecret)
+		var out struct {
+			IDToken string `json:"id_token"`
+		}
+		if err := json.NewDecoder(tr.Body).Decode(&out); err != nil || tr.StatusCode != http.StatusOK {
+			t.Fatalf("token: %d %v", tr.StatusCode, err)
+		}
+		payload, _ := base64.RawURLEncoding.DecodeString(strings.Split(out.IDToken, ".")[1])
+		var c map[string]any
+		if err := json.Unmarshal(payload, &c); err != nil {
+			t.Fatal(err)
+		}
+		if rights, _ := json.Marshal(c["vos_rights"]); c["sub"] != tc.want.Sub || c["name"] != tc.want.Name || string(rights) != tc.rights {
+			t.Fatalf("%s: claims %v", tc.cookie, c)
+		}
+		resp := do(t, h, http.MethodGet, "http://localhost:8399/api/v1/topbar", nil, func(r *http.Request) {
+			r.Header.Set("Origin", moduleURL)
+			withCookie(r)
+		})
+		var bar struct {
+			Account map[string]any
+			Modules []struct{ ID string }
+		}
+		if err := json.NewDecoder(resp.Body).Decode(&bar); err != nil || bar.Account["displayName"] != tc.want.Name || len(bar.Modules) != 1 {
+			t.Fatalf("%s: topbar %v %+v", tc.cookie, err, bar)
+		}
+	}
+	dir := do(t, h, http.MethodGet, "http://127.0.0.1:8399/api/v1/module/roles", nil, func(r *http.Request) { r.SetBasicAuth("imkerei", testSecret) })
+	var body struct{ Roles []Role }
+	if err := json.NewDecoder(dir.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(body.Roles, func(r Role) bool { return r.ID == "abteilungskasse" })
+	if i < 0 || !slices.Equal(body.Roles[i].Members, []string{kai.Sub, lea.Sub}) {
+		t.Fatalf("roles %+v", body.Roles)
+	}
+	if !slices.Equal(roles[0].Members, []string{kai.Sub}) {
+		t.Fatalf("the role directory itself changed: %+v", roles[0])
+	}
+}
+
+// -mixed-rights reaches Lea through run; a right outside provides.rights
+// stops the start.
+func TestRunMixedRights(t *testing.T) {
+	secret := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(secret, []byte(testSecret), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join("..", "..", "..", "modules", "finanzen", "module.json")
+	err := run(quiet, []string{"-manifest", manifest, "-secret-file", secret, "-rights", "finanzen.lesen", "-mixed-rights", "finanzen.lesen,core.admin"})
+	if err == nil || !strings.Contains(err.Error(), `"core.admin" is not in provides.rights`) {
+		t.Fatalf("mixed right outside provides.rights: %v, want refused", err)
 	}
 }

@@ -16,7 +16,8 @@ export interface Me {
   today: string;
   /**
    * The accounts of the sub cash boxes of the session, with
-   * finanzen.teilkasse only; missing when the core did not tell the roles.
+   * finanzen.teilkasse (alone or beside finanzen.lesen); missing when the
+   * core did not tell the roles.
    */
   sub_cash?: { account_ids: string[] };
 }

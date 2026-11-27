@@ -517,6 +517,10 @@ func TestBrowsercheckSpenden(t *testing.T) {
 	if !strings.Contains(core, "-rights spenden.lesen,spenden.verwalten,spenden.bestaetigen,spenden.einrichten -selftest-socket") {
 		t.Errorf("test core not started with the four rights: %q", core)
 	}
+	// Kai and Lea hold nothing outside the treasury.
+	if !strings.Contains(core, "-partial-rights  -mixed-rights  -selfservice") {
+		t.Errorf("test core not started without Kai's and Lea's rights: %q", core)
+	}
 	for _, want := range []string{":/run/secrets/data_key:ro", ":/run/secrets/restored_at:ro",
 		"VOS_DATA_KEY_FILE=/run/secrets/data_key", "VOS_RESTORED_AT_FILE=/run/secrets/restored_at"} {
 		if !strings.Contains(module, want) {
@@ -571,6 +575,9 @@ func TestBrowsercheckFinanzen(t *testing.T) {
 	}
 	if !strings.Contains(core, "-group /group -partial-rights finanzen.teilkasse") {
 		t.Errorf("test core not started with Kai's sub cash box: %q", core)
+	}
+	if !strings.Contains(core, "-mixed-rights finanzen.lesen,finanzen.teilkasse -selfservice") {
+		t.Errorf("test core not started with Lea's rights: %q", core)
 	}
 	for _, want := range []string{":/run/secrets/data_key:ro", ":/run/secrets/restored_at:ro",
 		"VOS_DATA_KEY_FILE=/run/secrets/data_key", "VOS_RESTORED_AT_FILE=/run/secrets/restored_at"} {

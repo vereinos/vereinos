@@ -95,6 +95,7 @@ if [ "$core_mode" = 0 ]; then
 	# wait for that call, and a wrong secret shows only in the flows.
 	probe_args=""
 	partial_rights=""
+	mixed_rights=""
 	case $module in
 	imkerei) rights="imkerei.staende.lesen,imkerei.staende.schreiben,imkerei.nachweise.drucken,imkerei.verkauf" ;;
 	chat)
@@ -123,6 +124,9 @@ if [ "$core_mode" = 0 ]; then
 		rights="finanzen.lesen,finanzen.buchen,finanzen.bestaetigen,finanzen.abschliessen,finanzen.pruefen,finanzen.einrichten"
 		# Kai (cookie kai) keeps a sub cash box: the flow teilkasse.
 		partial_rights="finanzen.teilkasse"
+		# Lea (cookie lea) reads the whole cash book and keeps a sub cash
+		# box beside it: the flow teilkasse-lesen.
+		mixed_rights="finanzen.lesen,finanzen.teilkasse"
 		probe_args="-members-optional"
 		[ "$break_secret" = 0 ] || wrong "--break-secret geht nur mit der Imkerei: die Kasse ruft das Register nie ab, ein falsches Secret fiele erst in den Abläufen auf (docs/browserpruefung.md)"
 		;;
@@ -369,7 +373,7 @@ else
 		--tmpfs /tmp:size=1m,mode=1777 \
 		-v "$secretshost/core:/run/secrets/oidc_client_secret:ro" -v "$manifesthost:/module.json:ro" \
 		"$image_core" -manifest /module.json -secret-file /run/secrets/oidc_client_secret \
-		-rights "$rights" -selftest-socket /tmp/selftest.sock -group /group -partial-rights "$partial_rights" -selfservice /selfservice >/dev/null 2>>"$out/build.log" ||
+		-rights "$rights" -selftest-socket /tmp/selftest.sock -group /group -partial-rights "$partial_rights" -mixed-rights "$mixed_rights" -selfservice /selfservice >/dev/null 2>>"$out/build.log" ||
 		setup_failed "Der Testkern ließ sich nicht starten (siehe build.log)."
 	docker logs -f "$core" >"$out/testcore.log" 2>&1 &
 	logpids="$logpids $!"

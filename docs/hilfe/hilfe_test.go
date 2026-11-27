@@ -31,7 +31,7 @@ var required = map[string][]string{
 	"finanzen-auswertung":          {"uebersicht", "ampeln", "bericht", "bestand"},
 	"finanzen-einrichten":          {"geschaeftsjahr", "einstellungen", "konten", "anfangsbestand", "kategorien", "kostenstellen", "teilkassen"},
 	"finanzen-pruefung":            {"pruefseite", "befangen", "entwurf", "stichprobe", "unterschreiben", "bericht"},
-	"finanzen-teilkasse":           {"kassenbuch", "buchen", "zaehlen", "was-fehlt", "zuordnung"},
+	"finanzen-teilkasse":           {"kassenbuch", "buchen", "zaehlen", "was-fehlt", "zuordnung", "mit-lesen"},
 	"finanzen-uebertragskorrektur": {"worum", "beispiel", "vormerken", "grund", "danach", "geht-nicht"},
 	"finanzen-zaehlen":             {"zaehlen", "tageslosung", "differenz", "bericht"},
 	"gaeste":                       {"einladen", "teilen", "annehmen", "neuer-link", "zuruecksetzen", "messenger", "gastzugang", "datenschutz"},

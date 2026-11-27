@@ -473,7 +473,9 @@ func TestSubCashExpiry(t *testing.T) {
 
 // TestSubCashWithRead: lesen + teilkasse reads every account as before
 // and books on its own only; buchen never asks the role directory
-// (AK 10).
+// (AK 10). The UI of F3c-iii relies on this contract: /api/me names the
+// own accounts, drafts, reversals and the count preview stay on them,
+// the list of counts is club-wide.
 func TestSubCashWithRead(t *testing.T) {
 	b := newSubCash(t)
 	both := b.signIn("sub-teil", RightRead, RightSubCash)
@@ -485,6 +487,40 @@ func TestSubCashWithRead(t *testing.T) {
 	mustStatus(t, b.do(both, "GET", "/api/years/2026/overview", nil), http.StatusOK)
 	mustStatus(t, b.do(both, "POST", "/api/entries", b.income(b.cash.ID, "2026-11-24", 100)), http.StatusCreated)
 	wantError(t, b.do(both, "POST", "/api/entries", b.income(b.bank.ID, "2026-11-24", 100)), http.StatusForbidden, "forbidden")
+
+	me := decodeBody[struct {
+		SubCash *struct {
+			AccountIDs []string `json:"account_ids"`
+		} `json:"sub_cash"`
+	}](t, b.do(both, "GET", "/api/me", nil))
+	own := slices.Sorted(slices.Values([]string{b.cash.ID, b.k3.ID}))
+	if me.SubCash == nil || !slices.Equal(me.SubCash.AccountIDs, own) {
+		t.Fatalf("me %+v, want %v", me.SubCash, own)
+	}
+	b.draft(b.cash.ID)
+	b.draft(b.bank.ID)
+	if drafts := decodeBody[draftsView](t, b.do(both, "GET", "/api/drafts", nil)).Drafts; len(drafts) != 1 || drafts[0].AccountID != b.cash.ID {
+		t.Fatalf("drafts %+v", drafts)
+	}
+	bankEntry := b.book(b.income(b.bank.ID, "2026-11-20", 1_000))[0]
+	wantError(t, b.do(both, "POST", "/api/entries/"+bankEntry.ID+"/reverse", map[string]any{"booked_on": "2026-11-25", "reason": "Irrtum"}),
+		http.StatusNotFound, "not_found")
+	mustStatus(t, b.do(both, "GET", "/api/entries/"+bankEntry.ID, nil), http.StatusOK)
+	wantError(t, b.do(both, "GET", "/api/accounts/"+b.bank.ID+"/count?day=2026-11-25", nil), http.StatusNotFound, "not_found")
+	// A cash box of the club outside the scope: its counts are read
+	// club-wide, its count preview is closed like the bank's.
+	k4 := b.createAccount(b.kasse, map[string]any{"code": "K4", "name": "Jugendkasse", "kind": "CASH", "cash_mode": "LEDGER"})
+	mustStatus(t, b.do(b.kasse, "PUT", "/api/accounts/"+k4.ID+"/opening/2026", map[string]any{"amount_cents": cashOpening}), http.StatusOK)
+	b.count(k4.ID, "2026-11-21", cashOpening)
+	w = b.do(both, "GET", "/api/accounts/"+k4.ID+"/counts?year=2026", nil)
+	mustStatus(t, w, http.StatusOK)
+	if n := len(decodeBody[struct {
+		Counts []store.Count `json:"counts"`
+	}](t, w).Counts); n != 1 {
+		t.Fatalf("%d counts of K4", n)
+	}
+	wantError(t, b.do(both, "GET", "/api/accounts/"+k4.ID+"/count?day=2026-11-25", nil), http.StatusNotFound, "not_found")
+	mustStatus(t, b.do(both, "GET", "/api/accounts/"+b.cash.ID+"/count?day=2026-11-25", nil), http.StatusOK)
 
 	booker := b.signIn("sub-buchen", RightRead, RightBook)
 	b.coreDown()
