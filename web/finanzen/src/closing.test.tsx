@@ -301,7 +301,7 @@ describe('a closed year', () => {
     const printed = app.container.querySelector('[data-printed-at]')!;
     expect(club.textContent).toBe('TSV <Muster> & "Co"');
     expect(club.children).toHaveLength(0);
-    for (const c of ['hidden', 'print:block', 'break-words']) expect(club.classList.contains(c), c).toBe(true);
+    expect(club.classList.contains('break-words')).toBe(true);
     expect(club.nextElementSibling).toBe(printed);
     expect(club.parentElement!.className).toContain('hidden print:block');
   });

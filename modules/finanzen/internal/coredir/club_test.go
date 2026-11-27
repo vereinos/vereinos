@@ -5,7 +5,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
@@ -134,28 +133,140 @@ func TestClubNameFailures(t *testing.T) {
 	}
 }
 
-// TestClubNameTimeout: a core that hangs costs one time limit and gives "".
+// TestClubNameTimeout: a core that hangs costs at most ClubTimeout, even
+// with the 15 s of the HTTP client in main.go, gives "" with a warning
+// and is not asked again within RetryAfter.
 func TestClubNameTimeout(t *testing.T) {
-	release := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-release:
-		case <-r.Context().Done():
-		}
-	}))
-	t.Cleanup(srv.Close)
-	t.Cleanup(func() { close(release) })
+	core := fakecore.New(t, "https://verein.example", "finanzen", "secret")
+	t.Cleanup(core.HoldClub())
 	clock := &clubClock{now: time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC)}
 	var logs bytes.Buffer
-	c := newClubClient(srv.URL, clock, &logs, 100*time.Millisecond)
+	c := newClubClient(core.URL(), clock, &logs, 15*time.Second)
 	start := time.Now()
 	if got := c.ClubName(context.Background()); got != "" {
 		t.Fatalf("ClubName = %q", got)
 	}
-	if d := time.Since(start); d > 5*time.Second {
-		t.Fatalf("took %v", d)
+	if d := time.Since(start); d < ClubTimeout || d > ClubTimeout+time.Second {
+		t.Fatalf("took %v, want about %v", d, ClubTimeout)
 	}
 	if !strings.Contains(logs.String(), "level=WARN") {
 		t.Fatalf("log: %s", &logs)
+	}
+	if got := c.ClubName(context.Background()); got != "" {
+		t.Fatal(got)
+	}
+	if calls, _ := core.ClubCalls(); calls != 1 {
+		t.Fatalf("%d calls within RetryAfter", calls)
+	}
+}
+
+// TestClubNameConcurrent: while one call asks the core, the others do not
+// wait and do not ask: they get "" at first, the name of before while it
+// is revalidated.
+func TestClubNameConcurrent(t *testing.T) {
+	core := fakecore.New(t, "https://verein.example", "finanzen", "secret")
+	clock := &clubClock{now: time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC)}
+	var logs bytes.Buffer
+	c := newClubClient(core.URL(), clock, &logs, 15*time.Second)
+	for _, tc := range []struct {
+		name   string
+		before func()
+		want   string
+		calls  int
+	}{
+		{"first fetch", func() {}, "", 1},
+		{"revalidation", func() { clock.add(MaxAge) }, fakecore.ClubName, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.before()
+			release := core.HoldClub()
+			defer release()
+			first := make(chan string)
+			go func() { first <- c.ClubName(context.Background()) }()
+			waitClubCalls(t, core, tc.calls)
+			const n = 20
+			got := make([]string, n)
+			var wg sync.WaitGroup
+			start := time.Now()
+			for i := range n {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					got[i] = c.ClubName(context.Background())
+				}()
+			}
+			wg.Wait()
+			if d := time.Since(start); d > time.Second {
+				t.Fatalf("the others waited %v", d)
+			}
+			for i, g := range got {
+				if g != tc.want {
+					t.Fatalf("call %d: %q, want %q", i, g, tc.want)
+				}
+			}
+			release()
+			if g := <-first; g != fakecore.ClubName {
+				t.Fatalf("first: %q", g)
+			}
+			if calls, _ := core.ClubCalls(); calls != tc.calls {
+				t.Fatalf("%d calls at the core, want %d", calls, tc.calls)
+			}
+		})
+	}
+	if logs.Len() != 0 {
+		t.Fatalf("log: %s", &logs)
+	}
+}
+
+// TestClubNameCanceled: a caller giving up ends its call at once and says
+// nothing about the core: no warning, no pause; the next call asks again
+// itself, the others did not wait for it.
+func TestClubNameCanceled(t *testing.T) {
+	core := fakecore.New(t, "https://verein.example", "finanzen", "secret")
+	release := core.HoldClub()
+	defer release()
+	clock := &clubClock{now: time.Date(2026, 11, 27, 9, 0, 0, 0, time.UTC)}
+	var logs bytes.Buffer
+	c := newClubClient(core.URL(), clock, &logs, 15*time.Second)
+	ctx, cancel := context.WithCancel(context.Background())
+	first := make(chan string)
+	start := time.Now()
+	go func() { first <- c.ClubName(ctx) }()
+	waitClubCalls(t, core, 1)
+	if got := c.ClubName(context.Background()); got != "" {
+		t.Fatalf("while asking: %q", got)
+	}
+	cancel()
+	if got := <-first; got != "" {
+		t.Fatalf("canceled: %q", got)
+	}
+	if d := time.Since(start); d >= ClubTimeout {
+		t.Fatalf("canceled call took %v", d)
+	}
+	release()
+	if got := c.ClubName(context.Background()); got != fakecore.ClubName {
+		t.Fatalf("after: %q", got)
+	}
+	if calls, _ := core.ClubCalls(); calls != 2 {
+		t.Fatalf("%d calls", calls)
+	}
+	if logs.Len() != 0 {
+		t.Fatalf("log: %s", &logs)
+	}
+}
+
+// waitClubCalls waits until the fake core counted n requests to the club
+// route.
+func waitClubCalls(t *testing.T, core *fakecore.Core, n int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if calls, _ := core.ClubCalls(); calls >= n {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the core got no request %d", n)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }

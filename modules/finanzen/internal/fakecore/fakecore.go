@@ -67,6 +67,8 @@ type Core struct {
 	clubCalls  int
 	// clubNotModified counts the answers 304 of the club route.
 	clubNotModified int
+	// clubHold, if set, makes the club route hang until it is closed.
+	clubHold chan struct{}
 }
 
 // ClubName is the name of the club the fake core gives by default.
@@ -103,10 +105,39 @@ func (c *Core) ClubCalls() (calls, notModified int) {
 	return c.clubCalls, c.clubNotModified
 }
 
+// HoldClub makes the club route hang like a core that takes the request
+// but does not answer, until release or the end of the request. The
+// request is counted at once.
+func (c *Core) HoldClub() (release func()) {
+	hold := make(chan struct{})
+	c.mu.Lock()
+	c.clubHold = hold
+	c.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			c.mu.Lock()
+			c.clubHold = nil
+			c.mu.Unlock()
+			close(hold)
+		})
+	}
+}
+
 func (c *Core) clubHandler(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.clubCalls++
+	hold := c.clubHold
+	c.mu.Unlock()
+	if hold != nil {
+		select {
+		case <-hold:
+		case <-r.Context().Done():
+			return
+		}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	switch {
 	case c.clubOff:
 		http.NotFound(w, r)

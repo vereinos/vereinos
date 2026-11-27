@@ -18,15 +18,22 @@ const MaxClubNameLen = 100
 // so a core that is down does not fill the log.
 const ClubWarnEvery = 10 * time.Minute
 
-// clubCache is the last name of the club the core gave.
+// ClubTimeout is the longest ClubName asks the core. The name only
+// decorates a printout, while GET /api/me and the printouts wait for it,
+// so it gets far less than the time limit of the HTTP client.
+const ClubTimeout = 2 * time.Second
+
+// clubCache is the last name of the club the core gave. mu guards it and
+// is not held during a fetch.
 type clubCache struct {
-	// mu is held during a fetch, so concurrent printouts share it.
 	mu      sync.Mutex
 	name    string
 	etag    string
 	checked time.Time
 	ok      bool
-	failed  time.Time
+	// fetching is set while one call asks the core.
+	fetching bool
+	failed   time.Time
 	// pause is how long after failed it answers "" without asking.
 	pause  time.Duration
 	warned time.Time
@@ -34,38 +41,59 @@ type clubCache struct {
 
 // ClubName returns the name of the club (GET /api/v1/module/club,
 // vos-club.v1) for the printouts, at most MaxAge old and revalidated with
-// If-None-Match. Every failure is "": the page goes without a name. A
-// core older than the route (404) is no failure and only logged at debug
-// level, and it asks again only after MaxAge; other failures warn at most
-// once per ClubWarnEvery and it answers "" for RetryAfter without asking.
-// The name is never logged.
+// If-None-Match. Every failure is "": the page goes without a name. It
+// asks the core for at most ClubTimeout and never more than once at a
+// time: while one call asks, the others get the name of before or ""
+// at once. A core older than the route (404) is no failure and only
+// logged at debug level, and it asks again only after MaxAge; other
+// failures warn at most once per ClubWarnEvery and it answers "" for
+// RetryAfter without asking. A caller that gives up (ctx) says nothing
+// about the core: no pause, no warning. The name is never logged.
 func (c *Client) ClubName(ctx context.Context) string {
 	cc := &c.club
 	cc.mu.Lock()
-	defer cc.mu.Unlock()
 	now := c.cfg.Now()
-	if cc.ok && now.Sub(cc.checked) < MaxAge && !now.Before(cc.checked) {
+	switch {
+	case cc.ok && now.Sub(cc.checked) < MaxAge && !now.Before(cc.checked):
+		defer cc.mu.Unlock()
 		return cc.name
-	}
-	if !cc.failed.IsZero() && now.Sub(cc.failed) < cc.pause && !now.Before(cc.failed) {
+	case !cc.failed.IsZero() && now.Sub(cc.failed) < cc.pause && !now.Before(cc.failed):
+		cc.mu.Unlock()
+		return ""
+	case cc.fetching:
+		defer cc.mu.Unlock()
+		if cc.ok {
+			return cc.name
+		}
 		return ""
 	}
+	cc.fetching = true
 	etag := ""
 	if cc.ok {
 		etag = cc.etag
 	}
+	cc.mu.Unlock()
+
+	fctx, cancel := context.WithTimeout(ctx, ClubTimeout)
+	defer cancel()
 	var doc struct {
 		Name *string `json:"name"`
 	}
-	notModified, newETag, err := c.fetch(ctx, clubPath, etag, &doc)
+	notModified, newETag, err := c.fetch(fctx, clubPath, etag, &doc)
 	if err == nil && !notModified {
 		err = checkClubName(doc.Name)
 	}
+
+	cc.mu.Lock()
+	defer cc.mu.Unlock()
+	cc.fetching = false
 	if err != nil {
-		cc.ok, cc.name, cc.etag = false, "", ""
-		if ctx.Err() == nil {
-			cc.failed, cc.pause = now, RetryAfter
+		if ctx.Err() != nil {
+			// The next call asks again; the name of before stays for it.
+			return ""
 		}
+		cc.ok, cc.name, cc.etag = false, "", ""
+		cc.failed, cc.pause = now, RetryAfter
 		switch {
 		case errors.Is(err, errNotFound):
 			// A core older than the route will not get it within seconds.
