@@ -60,6 +60,22 @@ export interface TestRun {
   trace?: string;
   /** The reason of test.fail, for a test expected to fail (a known bug). */
   fail?: string;
+  /** How many expect calls ran (steps of category expect); unknown if left out. */
+  expects?: number;
+}
+
+/** The error of a test that passed without running a single expect: it checked nothing. */
+export const NO_EXPECT = 'Test bestanden ohne ein einziges expect – er prüft nichts (frühes return?)';
+
+/** A step of a test as far as countExpects needs it (TestStep of Playwright). */
+export interface StepLike {
+  category: string;
+  steps: readonly StepLike[];
+}
+
+/** The expect calls among steps and their sub-steps. */
+export function countExpects(steps: readonly StepLike[]): number {
+  return steps.reduce((n, s) => n + (s.category === 'expect' ? 1 : 0) + countExpects(s.steps), 0);
 }
 
 /** Same finding in two tests of a flow: one, but every failed step stays. */
@@ -94,8 +110,10 @@ export function mergeRuns(tests: TestRun[]): Run[] {
     // keeps the run green; one that passed is fixed and the run turns red.
     const known = t.fail !== undefined && t.status === 'failed';
     const fixed = t.fail !== undefined && t.status === 'passed';
-    const status = fixed ? 'failed' : statusOf(t.status);
-    const error = fixed ? `${KNOWN_FIXED} (${t.fail})` : t.error ? plain(t.error) : undefined;
+    // A green test that ran no expect is silent green, never a pass.
+    const empty = !fixed && t.status === 'passed' && t.expects === 0;
+    const status = fixed || empty ? 'failed' : statusOf(t.status);
+    const error = fixed ? `${KNOWN_FIXED} (${t.fail})` : empty ? NO_EXPECT : t.error ? plain(t.error) : undefined;
     if (known && !KNOWN_REASON.test(t.fail ?? '')) {
       findings.push({ kind: 'step', page: '', step: t.title, detail: `test.fail ohne Ticket: „${t.fail}“, erwartet „bekannter Fehler, <Ticket>: <was>“.` });
     }
@@ -648,6 +666,7 @@ export default class VosReporter implements Reporter {
       data: att?.body ? (JSON.parse(redact(att.body.toString('utf8'), secrets)) as RunData) : undefined,
       error: message === undefined ? undefined : clean(message, secrets),
       trace: trace?.path,
+      expects: countExpects(result.steps),
       ...(test.expectedStatus === 'failed' ? { fail: redact(result.annotations.find((a) => a.type === 'fail')?.description ?? '', secrets) } : {}),
     });
   }

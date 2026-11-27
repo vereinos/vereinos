@@ -1,24 +1,26 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect } from '../../src/check.ts';
 import { accountLabel, BANK, menu, t } from '../finanzen/steps.ts';
 
 // The second pass of the treasury (docs/browserpruefung.md, "Vorjahr"):
-// a fresh module database in which the set-up (setup.ts) opens the year
-// before last, last year and this year through the surface, books once in
-// each of the past two and closes the year before last. What the set-up
-// and the flows share.
+// a fresh module database in which the set-up (setup.ts) opens the third
+// year back, the year before last, last year and this year through the
+// surface, books once in each of the past three, closes the first two and
+// has the first one audited by Ina and Ole. What the set-up and the flows
+// share.
 
-/** The opening balance of K1 in the closed year, as typed. */
-export const OPENING = '1000,00';
+/** The opening balance of K1 in the first year (the audited one), as typed. */
+export const OPENING = '990,00';
 
 /** The late entries of the set-up (made up, no names): an income on K1 in each past year. */
 export const ENTRIES = {
+  audited: { day: '09-10', amount: '10,00', text: 'Spende Vereinsfest' },
   closed: { day: '06-30', amount: '25,00', text: 'Spende Sommerfest' },
   open: { day: '03-15', amount: '15,00', text: 'Spende Frühjahrsputz' },
 };
 
-/** The bank balance of K1 on December 31st, as the statement says: of the closed year and of the open past one. */
-export const STATEMENT = { closed: '1025,00', open: '1040,00' };
+/** The bank balance of K1 on December 31st, as the statement says: of the audited, the closed and the open past year. */
+export const STATEMENT = { audited: '1000,00', closed: '1025,00', open: '1040,00' };
 
 /** The same as the closing record shows it. */
 export const STATEMENT_SHOWN = { closed: '1.025,00 €' };
@@ -119,4 +121,39 @@ export async function askToClose(page: Page, year: number, statement: string): P
  */
 export async function show(target: Locator): Promise<void> {
   await target.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+}
+
+/** The made-up auditors of the pass (vos-testcore -auditor-rights, -co-auditor-rights): cookie and name. */
+export const INA = { cookie: 'ina', name: 'Ina Innig' };
+export const OLE = { cookie: 'ole', name: 'Ole Ortmann' };
+
+/** The cookie of vos-testcore that names the person of a browser context. */
+const PERSON_COOKIE = 'vos_testcore_person';
+
+/**
+ * Signs in again as a person of the test core: Ina or Ole, or Anna
+ * without one. The cookies go first (the session of the module too), the
+ * person cookie needs SameSite=None and Secure as in
+ * flows/finanzen/teilkasse-lesen.spec.ts.
+ */
+export async function signInAs(page: Page, info: TestInfo, who?: { cookie: string }): Promise<void> {
+  const context = page.context();
+  await context.clearCookies();
+  if (who) {
+    const domain = new URL(String(info.project.use.baseURL)).hostname.split('.').slice(1).join('.');
+    await context.addCookies([{ name: PERSON_COOKIE, value: who.cookie, domain, path: '/', sameSite: 'None', secure: true }]);
+  }
+  await signIn(page);
+}
+
+/** The audit page of year as GET /api/years/{year}/audit has it: the open draft and the note. */
+export async function auditOf(page: Page, year: number): Promise<{ draft: { signatures: unknown[] | null } | null; audit: unknown }> {
+  return page.evaluate(async (y) => (await (await fetch(`/api/years/${y}/audit`)).json()) as { draft: { signatures: unknown[] | null } | null; audit: unknown }, year);
+}
+
+/** The audited year: the oldest closed one, before the one pastYears names. */
+export async function auditedYear(page: Page): Promise<number> {
+  const { closed } = await pastYears(page);
+  expect(await stateOf(page, closed - 1), `year before ${closed}`).toBe('CLOSED');
+  return closed - 1;
 }

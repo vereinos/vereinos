@@ -27,9 +27,14 @@ const views: Record<(typeof VIEWS)[number], Project['use']> = {
   'desktop-hell': { ...desktop, colorScheme: 'light' },
   'desktop-dunkel': { ...desktop, colorScheme: 'dark' },
 };
+// Tests tagged @fokus check only the focus, which does not depend on the
+// colour scheme: they run in the light projects only and do not exist in
+// the dark ones (no test that passes without checking anything).
+const LIGHT_ONLY = /@fokus/;
 const flows: Project[] = VIEWS.map((name) => ({
   name,
   testMatch,
+  ...(name.endsWith('-dunkel') ? { grepInvert: LIGHT_ONLY } : {}),
   use: { ...devices['Desktop Chrome'], ...views[name], baseURL: baseURL(), ...(core ? { storageState: SESSION } : {}) },
   ...(setupProject ? { dependencies: [setupProject] } : {}),
 }));

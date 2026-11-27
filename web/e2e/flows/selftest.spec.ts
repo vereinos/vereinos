@@ -45,3 +45,37 @@ test('Selbsttest: danach grün', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });
+
+// A second window (a page to print, src/printout.ts) is watched like the
+// page: a console error in it and a CSP violation of its own land as
+// findings at its check (vos.watchWindow, vos.checkWindow), with its
+// screenshot. Both are kinds of the self-test, so the set of kinds stays.
+test('Selbsttest: Fenster', async ({ page, vos }) => {
+  vos.expectFindings();
+  await page.goto('/');
+  await vos.check('Prüfseite');
+  const popup = page.waitForEvent('popup');
+  await page.evaluate(() => void window.open('/', '_blank'));
+  const win = await popup;
+  vos.watchWindow(win);
+  await win.waitForLoadState('load');
+  await win.evaluate(() => {
+    document.addEventListener('securitypolicyviolation', () => (document.body.dataset.blocked = 'ja'));
+    console.error('Selbsttest: Konsolenfehler im Fenster');
+    const img = document.createElement('img');
+    img.src = 'https://fenster.invalid/bild.png';
+    img.alt = '';
+    document.body.append(img);
+  });
+  await expect(win.locator('body')).toHaveAttribute('data-blocked', 'ja');
+  await vos.checkWindow(win, 'Fenster');
+  const inWindow = vos.data.findings.filter((f) => f.step === 'Fenster');
+  expect(inWindow).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ kind: 'console', detail: expect.stringContaining('Konsolenfehler im Fenster') }),
+      expect.objectContaining({ kind: 'csp', detail: expect.stringContaining('fenster.invalid') }),
+    ]),
+  );
+  expect(inWindow.every((f) => !!f.screenshot)).toBe(true);
+  await win.close();
+});
