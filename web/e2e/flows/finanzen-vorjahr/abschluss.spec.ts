@@ -153,8 +153,8 @@ test('Nachweis und Wiederöffnen', async ({ page, vos }, info) => {
 // The print view and the focus around a request to reopen, one test each
 // (docs/browserpruefung.md, "Vorjahr").
 
-/** The closing record of the closed year, as printed. */
-async function printView(page: Page): Promise<void> {
+/** The closing record of the closed year, as printed; gives the year. */
+async function printView(page: Page): Promise<number> {
   await signIn(page);
   const { closed } = await pastYears(page);
   await page.goto(`/closing?year=${closed}`);
@@ -162,6 +162,7 @@ async function printView(page: Page): Promise<void> {
   await page.emulateMedia({ media: 'print' });
   await expect(page.locator('[data-print-closing]')).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
+  return closed;
 }
 
 // The bar and the menu hide themselves on paper (@media print in their
@@ -209,15 +210,35 @@ test('Druckansicht mit Druckdatum', async ({ page }) => {
 });
 
 // The name of the club from the core (vos-testcore gives a fixed one) heads
-// the date of the printout on paper and is hidden on screen (K-S2).
+// the sheet above the page heading on paper and is hidden on screen (K-S2).
 test('Druckansicht mit Vereinsname', async ({ page }) => {
-  await printView(page);
+  const closed = await printView(page);
   const club = page.locator('[data-print-club]');
   await expect(club).toHaveText('Musterverein Testhausen e. V.');
-  const [name, printed] = await Promise.all([club.boundingBox(), page.locator('[data-printed-at]').boundingBox()]);
-  expect(name && printed && name.y + name.height <= printed.y, 'the name stands above the date').toBe(true);
+  const heading = page.getByRole('heading', { level: 1, name: t('closing.titleYear', { year: closed }), exact: true });
+  const [name, title] = await Promise.all([club.boundingBox(), heading.boundingBox()]);
+  expect(name && title && name.y + name.height <= title.y, 'the name stands above the heading').toBe(true);
   await page.emulateMedia({ media: 'screen' });
   await expect(club).toBeHidden();
+});
+
+// Room to sign by hand below the last sentence of the record, on paper only;
+// both fields fit beside each other at 360 px.
+test('Druckansicht mit Unterschriftszeile', async ({ page, vos }) => {
+  await printView(page);
+  const sign = page.locator('[data-print-sign]');
+  await expect(sign).toBeVisible();
+  await expect(sign.getByText(t('closing.proof.signPlace'), { exact: true })).toBeVisible();
+  await expect(sign.getByText(t('closing.proof.sign'), { exact: true })).toBeVisible();
+  const explain = page.locator('[data-print-closing]').getByText(t('closing.proof.explain'), { exact: true });
+  const [line, above] = await Promise.all([sign.boundingBox(), explain.boundingBox()]);
+  expect(line && above && above.y + above.height <= line.y, 'the line stands below the last sentence').toBe(true);
+  const width = await page.evaluate(() => document.documentElement.clientWidth);
+  expect(line && line.x >= 0 && line.x + line.width <= width, 'the line fits the sheet').toBe(true);
+  await sign.scrollIntoViewIfNeeded();
+  await vos.check('Druckansicht Unterschriftszeile');
+  await page.emulateMedia({ media: 'screen' });
+  await expect(sign).toBeHidden();
 });
 
 // applyTheme sets color-scheme inline on the root element; on paper the

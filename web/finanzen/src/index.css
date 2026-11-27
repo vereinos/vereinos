@@ -18,8 +18,8 @@ body {
  * over, with a light colour scheme (!important beats the inline one of
  * applyTheme) and without the surface of the layout around #main. A fixed
  * margin keeps the text off the edge when the print dialog sets none; the
- * heading stays with the first card, a card and the block of an account
- * do not break in the middle. Unlayered, so it wins over the utilities.
+ * heading stays with the first card, a card, the block of an account and
+ * the line to sign do not break in the middle. Unlayered, so it wins over the utilities.
  */
 @media print {
   @page {
@@ -47,7 +47,8 @@ body {
   [data-print-closing] :is(h3, h4) {
     break-after: avoid;
   }
-  [data-print-closing] :is(article, li) {
+  [data-print-closing] :is(article, li),
+  [data-print-sign] {
     break-inside: avoid;
   }
 }

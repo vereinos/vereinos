@@ -83,6 +83,8 @@ export function ClosingPage() {
   const list = useMemo(() => years.data ?? [], [years.data]);
   const asked = /^\d{4}$/.test(params.get('year') ?? '') ? Number(params.get('year')) : null;
   const year = closingYear(list, asked, new Date().getFullYear());
+  // The same query as YearView's: a closed year heads its printout with the name of the club.
+  const closed = useClosing(year).data?.state === 'CLOSED';
   const [message, setMessage] = useState<string | null>(null);
   // The cash boxes a closing just corrected: "Kasse bald zählen" stays with the message.
   const [toCount, setToCount] = useState<string[]>([]);
@@ -126,6 +128,7 @@ export function ClosingPage() {
   }
   return (
     <>
+      {closed && <ClubName />}
       {header}
       <StatusBanners />
       <div className="flex flex-col gap-1.5 print:hidden">
@@ -581,10 +584,7 @@ function ClosedYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Ac
   return (
     <div className="flex flex-col gap-6">
       <p className="text-body-large">{t('closing.stateClosed', { year: c.year })}</p>
-      <div className="hidden print:block">
-        <ClubName />
-        <PrintedAt />
-      </div>
+      <PrintedAt />
       <Section
         id="closing-proof"
         title={t('closing.proof.title', { year: c.year })}
@@ -596,6 +596,7 @@ function ClosedYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Ac
             <ProofCard key={cl.id} closing={cl} n={i + 1} last={i === closings.length - 1} several={closings.length > 1} accounts={accounts} />
           ))}
           <p className="text-body-medium text-on-surface-variant">{t('closing.proof.explain')}</p>
+          <SignLine />
         </div>
         <div className="flex flex-col items-stretch gap-2 medium:flex-row medium:items-center print:hidden">
           <Button onClick={() => window.print()}>
@@ -628,12 +629,12 @@ function AuditLink({ year, audited }: { year: number; audited: boolean }) {
   );
 }
 
-/** The name of the club from the core, on paper only; nothing without one. */
+/** The name of the club from the core, on paper only, at the top of the sheet; nothing without one. */
 function ClubName() {
   const name = useMe().data?.clubName;
   if (!name) return null;
   return (
-    <p data-print-club="" className="text-title-medium break-words">
+    <p data-print-club="" className="text-title-medium hidden break-words print:block">
       {name}
     </p>
   );
@@ -653,6 +654,20 @@ function PrintedAt() {
     <p data-printed-at="" className="text-body-medium hidden print:block">
       {t('closing.proof.printedAt', { at: formatTime(at.toISOString(), i18n.language) })}
     </p>
+  );
+}
+
+/** Room to sign the printout by hand, like .sign of the server printouts; no role, the club names it. */
+function SignLine() {
+  const { t } = useTranslation();
+  return (
+    <div data-print-sign="" className="mt-12 hidden gap-8 print:flex">
+      {[t('closing.proof.signPlace'), t('closing.proof.sign')].map((label) => (
+        <p key={label} className="text-body-medium min-w-0 flex-1 border-t border-current pt-1 break-words">
+          {label}
+        </p>
+      ))}
+    </div>
   );
 }
 
