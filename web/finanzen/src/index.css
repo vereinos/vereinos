@@ -14,11 +14,13 @@ body {
  * left for the rail, dark on light in every theme; the buttons and the
  * reopening carry print:hidden. Browsers leave out backgrounds, so the
  * light text of the dark theme would vanish: Canvas and CanvasText take
- * over. Unlayered, so it wins over the utilities.
+ * over, with a light colour scheme (!important beats the inline one of
+ * applyTheme) and without the surface of the layout around #main.
+ * Unlayered, so it wins over the utilities.
  */
 @media print {
   :root:has([data-print-closing]) {
-    color-scheme: light;
+    color-scheme: light !important;
   }
   body:has([data-print-closing]) :is(vos-nav, vos-topbar) {
     display: none;
@@ -27,6 +29,7 @@ body {
     padding: 0;
     background: Canvas;
   }
+  body:has([data-print-closing]) :has(> #main),
   body:has([data-print-closing]) #main,
   body:has([data-print-closing]) #main * {
     background: transparent;

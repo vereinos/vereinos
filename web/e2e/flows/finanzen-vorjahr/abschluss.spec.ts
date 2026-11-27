@@ -146,11 +146,8 @@ test('Nachweis und Wiederöffnen', async ({ page, vos }, info) => {
   });
 });
 
-// Known bugs (docs/browserpruefung.md, "Bekannte Fehler"), one test each so
-// that a fixed one is not hidden by one still open. test.fail keeps the run
-// green while the bug stands; once Finanzen F4c-iii fixes it, the test
-// passes, the run turns red and test.fail has to go.
-const F4C_III = 'bekannter Fehler, Finanzen F4c-iii';
+// The print view and the focus around a request to reopen, one test each
+// (docs/browserpruefung.md, "Vorjahr").
 
 /** The closing record of the closed year, as printed. */
 async function printView(page: Page): Promise<void> {
@@ -163,24 +160,21 @@ async function printView(page: Page): Promise<void> {
   await page.evaluate(() => window.scrollTo(0, 0));
 }
 
-// index.css hides the bar and the menu on paper, but both keep
-// display: block !important in their shadow roots. The host of the menu
-// has no box of its own (its rail or bar is fixed), so the check looks at
-// the nav inside.
-for (const [name, element, what] of [
-  ['Leiste', 'vos-topbar', 'die Leiste'],
-  ['Menü', 'vos-nav nav', 'das Menü'],
+// The bar and the menu hide themselves on paper (@media print in their
+// shadow roots). The host of the menu has no box of its own (its rail or
+// bar is fixed), so the check looks at the nav inside.
+for (const [name, element] of [
+  ['Leiste', 'vos-topbar'],
+  ['Menü', 'vos-nav nav'],
 ] as const) {
   test(`Druckansicht ohne ${name}`, async ({ page }) => {
-    test.fail(true, `${F4C_III}: Druckansicht zeigt ${what}`);
     await printView(page);
     await expect(page.locator(element)).toBeHidden({ timeout: 2_000 });
   });
 }
 
-// The body loses the room of the rail on paper while the rail stays.
+// Without the rail on paper, nothing lies on the record.
 test('Druckansicht ohne verdeckten Nachweis', async ({ page }) => {
-  test.fail(!test.info().project.use.isMobile, `${F4C_III}: Rail überdeckt den Nachweis in der Druckansicht`);
   await printView(page);
   const covered = await page.locator('[data-print-closing]').evaluate((el) => {
     const r = el.getBoundingClientRect();
@@ -190,12 +184,14 @@ test('Druckansicht ohne verdeckten Nachweis', async ({ page }) => {
   expect(covered, 'the top left corner of the record lies under another element').toBe(false);
 });
 
-// applyTheme sets color-scheme inline on the root element, which beats the
-// rule of index.css: white text on white paper in the dark theme.
+// applyTheme sets color-scheme inline on the root element; on paper the
+// !important of index.css beats it, on screen the theme stays.
 test('Druckansicht hell', async ({ page }) => {
-  test.fail(test.info().project.use.colorScheme === 'dark', `${F4C_III}: Druckansicht bleibt im dunklen Schema`);
+  const scheme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
   await printView(page);
-  expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('light');
+  expect(await scheme()).toBe('light');
+  await page.emulateMedia({ media: 'screen' });
+  expect(await scheme()).toBe(test.info().project.use.colorScheme === 'dark' ? 'dark' : 'light');
 });
 
 /** The section "Wiederöffnen" of the closed year; a pending request blocks the next one, hence the lock. */
@@ -208,9 +204,8 @@ async function reopenSection(page: Page): Promise<{ closed: number; reopen: Loca
   return { closed, reopen };
 }
 
-// submitAsk sets the error but moves no focus (Enter in the field keeps it there).
+// A click on "Antrag stellen" without a reason sends the focus to the field.
 test('Wiederöffnen: Fokus am Grund nach Klick ohne Grund', async ({ page }) => {
-  test.fail(true, `${F4C_III}: Fokus bleibt nach leerem Grund auf „Antrag stellen“`);
   await withLock('finanzen-vorjahr-y2', async () => {
     const { closed, reopen } = await reopenSection(page);
     await reopen.getByRole('button', { name: t('closing.reopen.request'), exact: true }).click();
@@ -223,11 +218,8 @@ test('Wiederöffnen: Fokus am Grund nach Klick ohne Grund', async ({ page }) => 
   });
 });
 
-// useReturnFocus.restore focuses "Zurückziehen" while it still stands; the
-// card goes with the reload and the focus with it, instead of falling back
-// to the heading.
+// "Zurückziehen" goes with the reload; the focus falls back to the heading.
 test('Wiederöffnen: Fokus nach dem Zurückziehen', async ({ page }, info) => {
-  test.fail(true, `${F4C_III}: Fokus geht nach dem Zurückziehen verloren`);
   await withLock('finanzen-vorjahr-y2', async () => {
     const { closed, reopen } = await reopenSection(page);
     const values = { year: closed, next: closed + 1 };

@@ -27,12 +27,13 @@
  * for the navigation rail, and dark on light in every theme. Browsers leave
  * out backgrounds when printing, so the light text of the dark theme would
  * vanish on paper: the system colours Canvas and CanvasText (with a light
- * colour scheme) take over, and the surfaces of the sections and entries
- * go. Unlayered, so it wins over the utilities.
+ * colour scheme, !important against the inline one of applyTheme) take
+ * over, and the surfaces of the sections and entries go. Unlayered, so it
+ * wins over the utilities.
  */
 @media print {
   :root:has([data-print-list], [data-print-records], [data-print-group]) {
-    color-scheme: light;
+    color-scheme: light !important;
   }
   body:has([data-print-list], [data-print-records], [data-print-group]) nav,
   body:has([data-print-list], [data-print-records], [data-print-group]) vos-topbar {
@@ -65,7 +66,7 @@
  */
 @media print {
   :root:has([data-print-backup-key]) {
-    color-scheme: light;
+    color-scheme: light !important;
   }
   body:has([data-print-backup-key]) > :not([data-print-backup-key]) {
     display: none !important;

@@ -670,6 +670,7 @@ function Reopen({ c, onMessage }: { c: YearChecklist; onMessage: OnMessage }) {
   const refresh = useRefresh();
   const focus = useReturnFocus();
   const heading = useRef<HTMLHeadingElement>(null);
+  const reasonInput = useRef<HTMLInputElement>(null);
   const list = c.reopenings ?? [];
   const pending = list.find((r) => r.state === 'PENDING') ?? null;
   const earlier = list.filter((r) => r !== pending);
@@ -684,6 +685,12 @@ function Reopen({ c, onMessage }: { c: YearChecklist; onMessage: OnMessage }) {
   const sending = useRef(false);
   const values = { year: c.year, next: c.year + 1 };
 
+  // Once confirmed, the year is open and this part is gone: the page heading.
+  const fallback = () => {
+    const page: HTMLElement | null = document.querySelector('#main h1');
+    return heading.current ?? page;
+  };
+
   const run = async (call: Call, done: string, close: () => void) => {
     if (sending.current) return;
     sending.current = true;
@@ -694,15 +701,17 @@ function Reopen({ c, onMessage }: { c: YearChecklist; onMessage: OnMessage }) {
       await call();
       onMessage(done);
       close();
-      focus.restore(() => heading.current);
+      // Only once the page is drawn anew does it show whether the button is
+      // still there: withdrawn, declined or confirmed, it is gone.
       await refresh();
+      focus.restore(fallback);
     } catch (e) {
       if (e instanceof ApiError && RELOAD.includes(e.code ?? '')) {
         // What the dialog showed is gone: it closes, the page says why and loads anew.
         close();
         setPageError(e);
-        focus.restore(() => heading.current);
         await refresh();
+        focus.restore(fallback);
       } else setError(e);
     } finally {
       sending.current = false;
@@ -721,7 +730,11 @@ function Reopen({ c, onMessage }: { c: YearChecklist; onMessage: OnMessage }) {
   const submitAsk = () => {
     const err = reasonError(reason);
     setReasonErr(err);
-    if (err || !lastClosing) return;
+    if (err) {
+      window.setTimeout(() => reasonInput.current?.focus(), 0);
+      return;
+    }
+    if (!lastClosing) return;
     void run(
       () => api.requestReopen(c.year, reason.trim(), lastClosing.id),
       t('closing.reopen.requested', { year: c.year }),
@@ -824,6 +837,7 @@ function Reopen({ c, onMessage }: { c: YearChecklist; onMessage: OnMessage }) {
         <p className="text-body-medium text-on-surface-variant">{t('closing.reopen.askText', values)}</p>
         <Field label={t('closing.reopen.reason')} hint={t('closing.reopen.reasonHint')} error={reasonErr ? t(reasonErr, { max: MAX_REASON }) : undefined}>
           <Input
+            ref={reasonInput}
             autoComplete="off"
             enterKeyHint="done"
             value={reason}

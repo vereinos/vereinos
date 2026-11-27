@@ -199,4 +199,9 @@ a { color: inherit; text-decoration: none; }
 }
 .row .indicator { width: 24px; height: 24px; background: transparent; }
 .row[aria-current='page'] { background: ${c('secondary-container')}; color: ${c('on-secondary-container')}; font-weight: 700; }
+/* Paper needs no navigation: !important, because the display rule of :host
+   above is !important too and page rules cannot reach into the shadow root. */
+@media print {
+  :host { display: none !important; }
+}
 `;

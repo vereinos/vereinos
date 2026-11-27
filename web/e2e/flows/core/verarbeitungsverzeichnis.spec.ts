@@ -1,5 +1,6 @@
 import { expect, test } from '../../src/check.ts';
 import { texts } from '../../src/i18n.ts';
+import { expectPaper } from './print.ts';
 
 // The record of processing activities: the processings of the core with the
 // details of vos-records.v2 and the measures (TOM). The flow neither prints
@@ -16,10 +17,8 @@ test('Verarbeitungsverzeichnis', async ({ page, vos }) => {
   const transfers = push.getByRole('term').filter({ hasText: new RegExp(`^${t('records.field.transfers')}$`) });
   await expect(transfers).toBeVisible();
   await expect(transfers.locator('xpath=following-sibling::dd[1]')).toHaveText(/\S/);
-  // The printout keeps the rows of v2.
-  await page.emulateMedia({ media: 'print' });
-  await expect(transfers).toBeVisible();
-  await page.emulateMedia({ media: null });
+  // The printout keeps the rows of v2, without bars, dark on light.
+  await expectPaper(page, page.locator('[data-print-records]'), () => expect(transfers).toBeVisible());
   await expect(page.getByRole('region', { name: t('records.toms.title'), exact: true })).toBeVisible();
   await vos.check('Verarbeitungsverzeichnis');
 });

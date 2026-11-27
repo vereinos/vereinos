@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import './index';
 import { MESSAGES } from './i18n';
 import { BAR_HEIGHT, STYLES, TARGET_SIZE } from './styles';
+import { printHostRules } from './test-print';
 import { GROUPS_EVENT, LANGUAGE_EVENT, PROFILE_EVENT, REFRESH_MS, type VosTopbar } from './topbar';
 
 const CORE = 'https://verein.example';
@@ -296,6 +297,11 @@ describe('app grid', () => {
     }
     // More specific than :host, so it wins although both are !important.
     expect(STYLES).toContain(':host([hidden]) { display: none !important; }');
+  });
+
+  it('hides itself on paper', async () => {
+    const bar = await mount();
+    expect(printHostRules(bar.shadowRoot!)).toEqual(['display: none !important;']);
   });
 });
 
