@@ -39,3 +39,19 @@ If someone booked on the box in the meantime, the treasury says so on saving and
 After saving you see Counted, Cash book, Difference and – if something was booked – the **document number**. **Print the daily report** (open till) or **Print the count record** (box with single entries) opens the page to print in a new window: with the denominations, the sum, a control number to compare with the saved state and a line for the signature. If the browser blocks the window, the treasury says so; allow pop-ups for this page then.
 
 Under **Counts** you find all counts of the year, newest first, each with day, counted, difference, document and a button to print again. **Done** leads to the cash book, where the daily takings show the mark “Count”.
+
+## Event cash box {#festkasse}
+
+For a club event you open an **event cash box** in one step: **Set up** → **Accounts** → **Open event cash box**. You enter a name (e.g. “Summer fete 2026” – cash box names without names of persons), the suggested **code** (`F1`, `F2`, …), the area (suggested: commercial operation), where the **change money** comes from, the amount and the day. The treasury creates a cash box with an open till and books the change money as a transfer, both together or neither: if the source lacks the money or the year is closed, no account is created either. Without an amount only the box is created. Then **Assign a sub cash box** sets who keeps the event cash box; those persons book on it and count it, but do not open or close it.
+
+After the event the box is **counted**. Right after that the page shows **Close cash box**. You choose where the balance goes back to (suggested is the box or account the change money came from) and confirm: the treasury books the whole counted balance back on the day of the count and deactivates the event cash box. It closes only if the last count lies on the day of closing and nothing was booked on the box since – otherwise count again. Opening and closing need the rights **Set up** and **Book**. Closing works for any other cash box too, e.g. that of a dissolved department. You can reactivate a closed box under Set up → Accounts.
+
+## Reminder {#erinnerung}
+
+The treasury reminds of due counts with a notification “Count cash box” in the bell:
+
+- for a box with single entries 31 days after the last count and every 31 days after that,
+- for a bar or event cash box on the day after a day with entries but no count,
+- from December 27th once for every box with a balance, so that it is counted for December 31st.
+
+The reminder goes to the notification role of the settings and to the roles that keep the box as a sub cash box. It names code and name of the box, no amounts and no persons. Who does not want it turns “Count cash box” off in their own VereinOS settings. Days with a bar open but no entry at all are not noticed.

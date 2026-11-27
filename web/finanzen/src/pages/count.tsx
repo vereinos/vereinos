@@ -11,6 +11,7 @@ import { openPrintout, PopupBlockedError } from '@vereinos/ui/lib/printout';
 import { cn } from '@vereinos/ui/lib/utils';
 import { keys, useAccounts, useCategories, useCountPreview, useCounts, useMe } from '@/api/hooks';
 import { AreaChip } from '@/components/area-chip';
+import { CloseBoxDialog } from '@/components/close-box-dialog';
 import { StatusBanners } from '@/components/banners';
 import { Field } from '@/components/field';
 import { Message } from '@/components/message';
@@ -534,13 +535,22 @@ function usePrint(account: Account) {
   return { print, busy, feedback };
 }
 
-/** After 201: what was counted, the difference and the number of the entry, the report to print. */
+/**
+ * After 201: what was counted, the difference and the number of the
+ * entry, the report to print; with finanzen.einrichten and
+ * finanzen.buchen "Kasse schließen" (the count is the last one of the
+ * day, so the box may close on it).
+ */
 function Counted({ count, account }: { count: Count; account: Account }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const diffText = useDiffText();
   const online = useOnline();
+  const may = usePermissions();
   const { print, busy, feedback } = usePrint(account);
+  const [closing, setClosing] = useState(false);
+  const [closed, setClosed] = useState<string | null>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
   return (
     <>
       <PageHeader title={t('count.doneTitle')} help="/hilfe/finanzen-zaehlen#bericht" />
@@ -576,6 +586,32 @@ function Counted({ count, account }: { count: Count; account: Account }) {
         <HelpLink href="/hilfe/finanzen-zaehlen#bericht" label={t('count.reportHelp')} className="-ms-3 self-start medium:ms-0" />
       </div>
       {feedback}
+      <Message text={closed} />
+      {may.cashBox && closed === null && (
+        <section aria-labelledby="close-box-title" className="flex max-w-xl flex-col items-start gap-2">
+          <h2 id="close-box-title" className="text-title-medium">
+            {t('closeBox.button')}
+          </h2>
+          <p className="text-body-medium text-on-surface-variant">{t('closeBox.hint')}</p>
+          <Button ref={closeButton} variant="outline" disabled={!online} onClick={() => setClosing(true)}>
+            {t('closeBox.button')}
+          </Button>
+        </section>
+      )}
+      {closing && (
+        <CloseBoxDialog
+          account={account}
+          count={count}
+          onClose={() => {
+            setClosing(false);
+            closeButton.current?.focus();
+          }}
+          onDone={(m) => {
+            setClosing(false);
+            setClosed(m);
+          }}
+        />
+      )}
     </>
   );
 }

@@ -101,6 +101,22 @@ export interface AccountInput {
   iban_last4: string | null;
 }
 
+/** The body of POST /api/festkassen: an open till and its change money from from_account_id (0: the account only). */
+export interface FestkasseInput {
+  code: string;
+  name: string;
+  default_area: Area;
+  from_account_id: string;
+  amount_cents: number;
+  booked_on: string;
+}
+
+/** The answer of opening or closing a cash box: the account and the entries of its transfer (none at 0). */
+export interface CashBoxResult {
+  account: Account;
+  entries: Entry[];
+}
+
 /** The body of PATCH /api/accounts/{id}: only the fields that change. */
 export type AccountPatch = Partial<Pick<AccountInput, 'name' | 'cash_mode' | 'default_area' | 'iban_last4'> & { active: boolean }>;
 

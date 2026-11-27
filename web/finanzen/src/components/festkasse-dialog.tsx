@@ -1,0 +1,128 @@
+import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Input } from '@vereinos/ui/components/input';
+import { Select } from '@vereinos/ui/components/select';
+import { keys, useChange } from '@/api/hooks';
+import { api } from '@/lib/api';
+import { changeSources, type FestErrors, festErrors, type FestForm, festInput, suggestCode } from '@/lib/festkasse';
+import { formatCents } from '@/lib/money';
+import { type Account, AREAS, type CashBoxResult, isArea } from '@/types';
+import { Field } from './field';
+import { FormDialog } from './form-dialog';
+import { HelpLink } from './page';
+import { focusFirstError } from './yes-no';
+
+/**
+ * "Festkasse öffnen": name, code (the first free F<n>), area (WGB), where
+ * the change money comes from, its amount and the day, in one call
+ * (POST /api/festkassen). The call goes out once; onDone gets the message
+ * and the new account, so the page can offer to assign a sub cash box.
+ */
+export function FestkasseDialog({
+  accounts,
+  today,
+  onClose,
+  onDone,
+}: {
+  accounts: readonly Account[];
+  today: string;
+  onClose: () => void;
+  onDone: (message: string, account: Account) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const sources = changeSources(accounts);
+  const [form, setForm] = useState<FestForm>(() => ({ name: '', code: suggestCode(accounts), area: 'WGB', from: sources[0]?.id ?? '', amount: '', day: today }));
+  const [errors, setErrors] = useState<FestErrors>({});
+  const sending = useRef(false);
+  const box = useRef<HTMLDivElement>(null);
+  const open = useChange((body: ReturnType<typeof festInput>) => api.openFestkasse(body), [keys.accounts, keys.entries, keys.overview, keys.counts]);
+  const set = <K extends keyof FestForm>(k: K, v: FestForm[K]) => {
+    setForm((f) => ({ ...f, [k]: v }));
+    setErrors((e) => ({ ...e, [k]: undefined }));
+  };
+  const err = (k: keyof FestForm) => (errors[k] ? t(errors[k]!) : undefined);
+
+  const submit = async () => {
+    if (sending.current) return;
+    const found = festErrors(form, today);
+    setErrors(found);
+    if (Object.keys(found).length > 0) {
+      focusFirstError(box.current);
+      return;
+    }
+    const body = festInput(form);
+    sending.current = true;
+    try {
+      const res: CashBoxResult = await open.mutateAsync(body);
+      const into = res.entries.find((e) => e.account_id === res.account.id);
+      onDone(
+        into
+          ? t('festkasse.openedWithChange', { code: res.account.code, amount: formatCents(body.amount_cents, lang), docNo: into.doc_no })
+          : t('festkasse.opened', { code: res.account.code }),
+        res.account,
+      );
+    } catch {
+      // The dialog shows open.error and stays open.
+    } finally {
+      sending.current = false;
+    }
+  };
+
+  return (
+    <FormDialog
+      open
+      title={t('festkasse.title')}
+      submit={t('festkasse.submit')}
+      busy={open.isPending}
+      error={open.error}
+      hold
+      onSubmit={() => void submit()}
+      onClose={onClose}
+    >
+      <div ref={box} className="flex flex-col gap-4">
+        <p className="text-body-medium text-on-surface-variant">{t('festkasse.intro')}</p>
+        <HelpLink href="/hilfe/finanzen-zaehlen#festkasse" label={t('festkasse.help')} className="-ms-3 -mt-2 self-start" />
+        <Field label={t('festkasse.name')} hint={t('festkasse.nameHint')} error={err('name')}>
+          <Input value={form.name} maxLength={60} autoComplete="off" onChange={(e) => set('name', e.target.value)} />
+        </Field>
+        <Field label={t('accounts.form.code')} hint={t('festkasse.codeHint')} error={err('code')}>
+          <Input
+            value={form.code}
+            maxLength={5}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            className="max-w-32"
+            onChange={(e) => set('code', e.target.value.toUpperCase())}
+          />
+        </Field>
+        <Field label={t('festkasse.area')} hint={t('festkasse.areaHint')}>
+          <Select value={form.area} onChange={(e) => isArea(e.target.value) && set('area', e.target.value)}>
+            {AREAS.map((a) => (
+              <option key={a} value={a}>
+                {t(`area.name.${a}`)}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label={t('festkasse.from')} hint={t('festkasse.fromHint')} error={err('from')}>
+          <Select value={form.from} onChange={(e) => set('from', e.target.value)}>
+            <option value="">{t('festkasse.fromChoose')}</option>
+            {sources.map((a) => (
+              <option key={a.id} value={a.id}>
+                {t('ledger.accountChip', { code: a.code, name: a.name })}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label={t('festkasse.amount')} hint={t('festkasse.amountHint')} error={err('amount')}>
+          <Input value={form.amount} inputMode="decimal" autoComplete="off" className="max-w-40" onChange={(e) => set('amount', e.target.value)} />
+        </Field>
+        <Field label={t('festkasse.day')} hint={t('festkasse.dayHint')} error={err('day')} className="max-w-60">
+          <Input type="date" max={today} value={form.day} onChange={(e) => set('day', e.target.value)} />
+        </Field>
+      </div>
+    </FormDialog>
+  );
+}
