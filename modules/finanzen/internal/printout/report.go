@@ -120,7 +120,7 @@ type reportPage struct {
 	Total, Prior    amounts
 	Transfers       string
 	Chain           string
-	Count           int
+	Entries         string
 	Head            string
 	Notes           []string
 	// Audited is the note on the audit (ReportAuditNote); "" keeps the
@@ -141,7 +141,7 @@ func Report(o store.Overview) ([]byte, error) {
 	}
 	var c calc
 	p := reportPage{Year: o.Year, PriorYear: o.Year - 1, HasPrior: o.Prior != nil, AsOf: asOf.Format("02.01.2006"),
-		Transfers: Money(o.TransfersCents), Chain: chainState(o.Chain), Count: o.Chain.Count, Head: o.Chain.Head,
+		Transfers: Money(o.TransfersCents), Chain: chainState(o.Chain), Entries: plural(o.Chain.Count, "Buchung", "Buchungen"), Head: o.Chain.Head,
 		Notes: []string{NoTaxAdvice, VATNote(o.Year), Depreciation}}
 	if o.Audit != nil {
 		p.Audited = ReportAuditNote(*o.Audit)
@@ -316,7 +316,7 @@ var reportTemplate = template.Must(template.New("report").Parse(`<!doctype html>
 </section>
 <section>
 <h2>Buchungskette</h2>
-<p>{{.Count}} Buchungen · {{.Chain}}</p>
+<p>{{.Entries}} · {{.Chain}}</p>
 <p>Kopf: <span class="head">{{.Head}}</span></p>
 </section>
 <section class="notes">

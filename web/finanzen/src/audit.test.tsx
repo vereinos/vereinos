@@ -1,3 +1,4 @@
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import de from './locales/de.json';
 import en from './locales/en.json';
@@ -9,7 +10,7 @@ import { auditYear, berlinDay, type DraftForm, draftErrors, nameError } from './
 import { FakeServer } from './test/fake-server';
 import { button, click, controls, field, openDialog, plain, queryButton, renderApp, submit, type, until } from './test/helpers';
 import { type Printing, stubPrinting } from './test/print';
-import { RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ, RIGHT_SUB_CASH } from './types';
+import { type AuditSignature, RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ, RIGHT_SUB_CASH } from './types';
 
 const t = createI18n('de').t;
 
@@ -145,6 +146,32 @@ describe('links and access (AK 1, 2)', () => {
     const open2026 = await renderApp({ path: '/closing?year=2026' });
     await until(() => open2026.text().includes(de.closing.checks.title));
     expect(queryButton(open2026.container, de.closing.audit.link)).toBeUndefined();
+  });
+
+  it('the closing of an audited year says where the note is, an unaudited one asks for it; without the right no section', async () => {
+    const text = (root: HTMLElement) => root.querySelector('#closing-audit')!.closest('section')!.textContent!;
+    const before = await renderApp({ path: '/closing?year=2025' });
+    await until(() => before.text().includes(de.closing.audit.title));
+    expect(text(before.container)).toContain(t('closing.audit.text', { year: 2025 }));
+    expect(text(before.container)).not.toContain(t('closing.audit.textAudited', { year: 2025 }));
+    server.audits.push({
+      id: 'au-1', year: 2025, audit_draft_id: 'ad-x', audited_on: '2027-02-01', auditors: [], result: 'CLEAN', findings: null,
+      discharge: 'YES', snapshot_sha256: 'x', chain_head: 'ef'.repeat(32), closing_id: 'cl', created_at: '2027-02-02T09:00:00Z',
+    });
+    const after = await renderApp({ path: '/closing?year=2025' });
+    await until(() => after.text().includes(de.closing.reopen.blocked.audited));
+    expect(text(after.container)).toContain(t('closing.audit.textAudited', { year: 2025 }));
+    expect(text(after.container)).not.toContain('tragen dort ihren Prüfvermerk ein');
+    expect(button(after.container, de.closing.audit.link).getAttribute('href')).toBe('/audit?year=2025');
+    server.rights = [RIGHT_READ, RIGHT_CLOSE];
+    const none = await renderApp({ path: '/closing?year=2025' });
+    await until(() => none.text().includes(de.closing.reopen.blocked.audited));
+    expect(none.container.querySelector('#closing-audit')).toBeNull();
+  });
+
+  it('the text of an audited year (human check point)', () => {
+    expect(t('closing.audit.textAudited', { year: 2025 })).toBe('2025 ist geprüft: Der Prüfvermerk ist eingetragen. Ihn und den Prüfbericht zum Drucken findest du auf der Prüfseite.');
+    expect(createI18n('en').t('closing.audit.textAudited', { year: 2025 })).toBe('2025 has been audited: the audit note is entered. You find it and the audit report to print on the audit page.');
   });
 
   it('without ?year the youngest closed year', async () => {
@@ -721,5 +748,133 @@ describe('refusals (AK 10)', () => {
     expect(de.audit.sample.explain).toContain('neue Stichprobe');
     expect(t('audit.sign.nameHint', { keep: '31.12.2035' })).toBe('So steht dein Name im Prüfbericht; er wird bis 31.12.2035 aufbewahrt.');
     expect(de.audit.sign.confirm).toBe('Verbindlich unterschreiben');
+  });
+});
+
+/**
+ * Clicks el as a browser does (the focus goes to it) and then holds every
+ * later call, like a slow network the reload after a step. The returned
+ * function lets the calls go.
+ */
+async function clickThenHold(el: HTMLElement) {
+  let release!: () => void;
+  await act(async () => {
+    el.focus();
+    el.click();
+    server.hold = new Promise((r) => (release = r));
+  });
+  return async () => {
+    await act(async () => {
+      server.hold = null;
+      release();
+    });
+  };
+}
+
+/** The status message of the page that holds the focus, with text. */
+const focusedStatus = (text: string) => {
+  const el = document.activeElement;
+  return el?.getAttribute('role') === 'status' && !!el.textContent?.includes(text);
+};
+
+describe('focus (F4c-iv)', () => {
+  it('"Prüfentwurf anlegen" with errors focuses the first field with an error, no dialog', async () => {
+    const app = await open();
+    const form = app.container.querySelector('form')!;
+    await type(field(form, de.audit.auditedOn), '2027-02-11');
+    await choose(form, de.audit.resultChoice.FINDINGS);
+    await choose(form, de.audit.dischargeChoice.YES);
+    button(form, de.audit.create.button).focus();
+    await submit(form, de.audit.create.button);
+    await until(() => document.activeElement === field(form, de.audit.auditedOn));
+    expect(field(form, de.audit.auditedOn).getAttribute('aria-invalid')).toBe('true');
+    expect(form.textContent).toContain(de.audit.form.findingsMissing);
+    expect(document.querySelector('dialog[open]')).toBeNull();
+  });
+
+  it('only the result missing: the focus goes to an option of "Ergebnis"', async () => {
+    const app = await open();
+    const form = app.container.querySelector('form')!;
+    await choose(form, de.audit.dischargeChoice.YES);
+    button(form, de.audit.create.button).focus();
+    await submit(form, de.audit.create.button);
+    const group = [...form.querySelectorAll('fieldset')].find((f) => f.querySelector('legend')?.textContent === de.audit.result)!;
+    expect(group.getAttribute('aria-invalid')).toBe('true');
+    await until(() => document.activeElement instanceof HTMLInputElement && group.contains(document.activeElement));
+    expect(document.activeElement).toBe(group.querySelector('input[type="radio"]'));
+    expect(document.querySelector('dialog[open]')).toBeNull();
+  });
+
+  it('"Verbindlich unterschreiben" without a name focuses the name field and sends nothing', async () => {
+    server.addAuditDraft({ year: 2025 });
+    const app = await open();
+    await until(() => app.text().includes(t('audit.draft.title', { year: 2025 })));
+    await click(button(app.container, de.audit.sign.button));
+    const dialog = openDialog();
+    const name = field(dialog, de.audit.sign.name);
+    button(dialog, de.audit.sign.confirm).focus();
+    await click(button(dialog, de.audit.sign.confirm));
+    await until(() => document.activeElement === name);
+    expect(name.getAttribute('aria-invalid')).toBe('true');
+    await type(name, 'x'.repeat(81));
+    button(dialog, de.audit.sign.confirm).focus();
+    await click(button(dialog, de.audit.sign.confirm));
+    await until(() => document.activeElement === name);
+    expect(server.callsTo('POST', /\/sign$/)).toHaveLength(0);
+  });
+
+  it('after creating the focus is on the message, once the page is drawn anew', async () => {
+    const app = await open();
+    const form = app.container.querySelector('form')!;
+    await choose(form, de.audit.resultChoice.CLEAN);
+    await choose(form, de.audit.dischargeChoice.YES);
+    await submit(form, de.audit.create.button);
+    const go = await clickThenHold(button(openDialog(), de.audit.create.confirm));
+    // The reload is held: no message yet, the focus waits for the page.
+    expect(app.text()).not.toContain(de.audit.create.done);
+    await go();
+    await until(() => focusedStatus(de.audit.create.done));
+    expect(app.text()).toContain(t('audit.draft.signed', { n: 0, m: 2 }));
+  });
+
+  it.each<[string, AuditSignature[], string]>([
+    ['a signature', [], t('audit.sign.done', { year: 2025, keep: '31.12.2035' })],
+    ['the last signature', [{ display_name: 'Erika Muster', held_rights: [], signed_at: '2027-02-02T09:00:00Z' }], t('audit.sign.doneLast', { year: 2025 })],
+  ])('after %s the focus is on the message', async (_, signatures, done) => {
+    server.addAuditDraft({ year: 2025, signatures });
+    const app = await open();
+    await until(() => app.text().includes(t('audit.draft.signed', { n: signatures.length, m: 2 })));
+    await click(button(app.container, de.audit.sign.button));
+    await type(field(openDialog(), de.audit.sign.name), 'Max Prüfer');
+    const go = await clickThenHold(button(openDialog(), de.audit.sign.confirm));
+    expect(app.text()).not.toContain(done);
+    await go();
+    await until(() => focusedStatus(done));
+    expect(queryButton(app.container, de.audit.sign.button)).toBeUndefined();
+  });
+
+  it('after discarding the focus is on the message', async () => {
+    server.addAuditDraft({ year: 2025 });
+    const app = await open();
+    await until(() => app.text().includes(t('audit.draft.title', { year: 2025 })));
+    await click(button(app.container, de.audit.discard.button));
+    const go = await clickThenHold(button(openDialog(), de.audit.discard.confirm));
+    await go();
+    await until(() => focusedStatus(de.audit.discard.done));
+    expect(app.container.querySelector('form')).not.toBeNull();
+  });
+
+  it('"Abbrechen" gives the focus back to the trigger', async () => {
+    server.addAuditDraft({ year: 2025 });
+    const app = await open();
+    await until(() => app.text().includes(t('audit.draft.title', { year: 2025 })));
+    for (const label of [de.audit.sign.button, de.audit.discard.button]) {
+      const trigger = button(app.container, label);
+      trigger.focus();
+      await click(trigger);
+      await click(button(openDialog(), de.action.cancel));
+      await until(() => document.activeElement === trigger);
+    }
+    expect(server.callsTo('POST', /audit-drafts/)).toHaveLength(0);
   });
 });

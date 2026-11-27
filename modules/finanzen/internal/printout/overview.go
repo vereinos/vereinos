@@ -64,7 +64,7 @@ type overviewPage struct {
 	Lights      []lightRow
 	YellowNote  string
 	Chain       string
-	Count       int
+	Entries     string
 	Head        string
 	Notes       []string
 	Carry       []carryRow
@@ -82,7 +82,7 @@ func OverviewPage(o store.Overview, lights []limits.Light) ([]byte, error) {
 	}
 	var c calc
 	p := overviewPage{Year: o.Year, AsOf: asOf.Format("02.01.2006"), State: yearStates[o.State],
-		Transfers: Money(o.TransfersCents), Chain: chainState(o.Chain), Count: o.Chain.Count, Head: o.Chain.Head,
+		Transfers: Money(o.TransfersCents), Chain: chainState(o.Chain), Entries: plural(o.Chain.Count, "Buchung", "Buchungen"), Head: o.Chain.Head,
 		YellowNote: yellowNote, Notes: []string{NoTaxAdvice, VATNote(o.Year), Depreciation}}
 	for _, a := range o.Areas {
 		p.Areas = append(p.Areas, sumRow{Name: AreaNames[a.Area], amounts: c.amounts(a.InCents, a.OutCents)})
@@ -215,7 +215,7 @@ var overviewTemplate = template.Must(template.New("overview").Parse(`<!doctype h
 </section>
 <section>
 <h2>Buchungskette</h2>
-<p>{{.Count}} Buchungen · {{.Chain}}</p>
+<p>{{.Entries}} · {{.Chain}}</p>
 <p>Kopf: <span class="head">{{.Head}}</span></p>
 </section>
 <section class="notes">

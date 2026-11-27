@@ -1100,6 +1100,7 @@
     "audit": {
       "title": "Cash audit",
       "text": "{{year}} is closed. The auditors look at the year on the audit page and record their audit note there.",
+      "textAudited": "{{year}} has been audited: the audit note is entered. You find it and the audit report to print on the audit page.",
       "link": "To the cash audit"
     }
   },
