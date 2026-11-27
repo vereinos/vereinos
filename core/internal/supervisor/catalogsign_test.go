@@ -397,6 +397,78 @@ exit $code
 		})
 	}
 
+	// A repository whose git settings change what git archive gives: a
+	// filter by .git/info/attributes (a command on this system) and a
+	// replaced blob. The sources must still be those of the commit, and the
+	// filter must never run. A stand-in for docker compares go.mod at the
+	// build and stops there.
+	t.Run("floor sources", func(t *testing.T) {
+		commit, ok := commitOf("refs/tags/v" + floor)
+		if !ok {
+			t.Skip("no tag v" + floor + " in this clone (git fetch --tags)")
+		}
+		wantMod, err := exec.Command("git", "cat-file", "blob", commit+":go.mod").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantFile := writeTmp("want-go.mod", string(wantMod), 0o644)
+		bin := t.TempDir()
+		writeTestFile(t, filepath.Join(bin, "docker"), []byte(`#!/bin/sh
+for a; do case $a in *:/src:ro) src=${a%:/src:ro} ;; esac; done
+if cmp -s "$src/go.mod" "$WANT_GOMOD"; then echo "docker stand-in: go.mod as committed" >&2; else echo "docker stand-in: go.mod differs" >&2; fi
+exit 3
+`))
+		if err := os.Chmod(filepath.Join(bin, "docker"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		poisons := []struct {
+			name   string
+			poison func(t *testing.T, git func(...string) string, root, marker string)
+		}{
+			{"filter", func(t *testing.T, git func(...string) string, root, marker string) {
+				writeTestFile(t, filepath.Join(root, ".git/info/attributes"), []byte("* filter=evil\n"))
+				git("config", "filter.evil.smudge", "touch '"+marker+"'; sed s/module/EVIL/")
+			}},
+			{"replace", func(t *testing.T, git func(...string) string, root, marker string) {
+				evil := writeTmp("evil-go.mod", "module EVIL\n", 0o644)
+				git("replace", git("rev-parse", commit+":go.mod"), git("hash-object", "-w", evil))
+			}},
+		}
+		for _, p := range poisons {
+			t.Run(p.name, func(t *testing.T) {
+				root := repo(repoFiles{pins: pinned, tagAt: commit})
+				git := func(args ...string) string {
+					out, err := exec.Command("git", append([]string{"-C", root}, args...)...).CombinedOutput()
+					if err != nil {
+						t.Fatalf("git %v: %v\n%s", args, err, out)
+					}
+					return strings.TrimSpace(string(out))
+				}
+				marker := filepath.Join(t.TempDir(), "filter-ran")
+				p.poison(t, git, root, marker)
+				// The poison works on plain git archive in the repository.
+				if out, err := exec.Command("sh", "-c", `git -C "$1" archive "$2" go.mod | tar -xO`, "sh", root, commit).Output(); err != nil || !strings.Contains(string(out), "EVIL") {
+					t.Fatalf("poison has no effect: %q, %v", out, err)
+				}
+				if err := os.Remove(marker); err != nil && p.name == "filter" {
+					t.Fatal(err)
+				}
+				work := t.TempDir()
+				r := runCatalogSign(t, script, filepath.Join(t.TempDir(), signedCatalogName), release,
+					"VOS_CATALOG_ROOT="+root, "VOS_ALLOWED_SIGNERS="+good, "VOS_CATALOG_FLOOR_IMPORT="+importOK,
+					"TMPDIR="+work, "WANT_GOMOD="+wantFile, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+				if r.code != 1 || !strings.Contains(r.output, "docker stand-in: go.mod as committed") ||
+					!strings.Contains(r.output, "building the programs of v"+floor+" failed") {
+					t.Fatalf("exit %d: %s", r.code, r.output)
+				}
+				if _, err := os.Stat(marker); err == nil {
+					t.Fatal("the filter of the repository ran")
+				}
+				onlyFiles(t, work)
+			})
+		}
+	})
+
 	// The real core of packaging/catalog-floor: today's pins plus spenden,
 	// whose manifest v2026.11.14 cannot read. Runs where the repository has
 	// the tag (not in a shallow clone without tags) and Docker.

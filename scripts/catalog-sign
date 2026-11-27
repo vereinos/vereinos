@@ -16,10 +16,12 @@
 # supervisor of that commit, with its allowed_signers, as a probe.
 #
 # That code runs while the release key is at hand, so it runs only in
-# Docker (the image of scripts/go-run): the build sees the sources read-only
-# and the Go cache, the two programs run without network, on a read-only
-# root, with read-only copies of their input and only a throwaway state
-# directory writable. Everything lives in a fresh directory under $TMPDIR
+# Docker (the image of scripts/go-run). Its sources come from a fresh
+# repository that fetches the tag, so no git setting of the checkout
+# (filters, attributes, replace refs) changes them or runs a command here.
+# The build sees the sources read-only and the Go cache, the two programs
+# run without network, on a read-only root, with read-only copies of their
+# input and only a throwaway state directory writable. Everything lives in a fresh directory under $TMPDIR
 # that the script removes on every exit. The script signs only what it
 # builds from the originals after the checks, compares the checksums of
 # the pins and manifests before and after, and of the signed files before
@@ -250,7 +252,7 @@ image=
 user=
 bin=
 if [ -z "$validate_cmd" ] || [ -z "$import_cmd" ]; then
-	commit=$(git -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" 2>/dev/null) ||
+	commit=$(git --no-replace-objects -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" 2>/dev/null) ||
 		die "the tag $tag of packaging/catalog-floor is missing in $root; run git fetch --tags (a shallow clone has no tags)"
 	[ "$commit" = "$floor_commit" ] ||
 		die "the tag $tag points to $commit, but packaging/catalog-floor names $floor_commit; nothing was signed (was the tag moved?)"
@@ -259,16 +261,40 @@ if [ -z "$validate_cmd" ] || [ -z "$import_cmd" ]; then
 	image=$(sed -n 's/^GO_IMAGE=//p' "$repo/scripts/go-run")
 	[ -n "$image" ] || die "no GO_IMAGE in scripts/go-run"
 	gocache=${VOS_GO_CACHE:-$HOME/.cache/vereinos/go}
-	mkdir -p "$gocache" "$work/src" "$work/bin"
-	git -C "$root" archive --format=tar -o "$work/src.tar" "$floor_commit" || die "git archive $floor_commit failed"
+	mkdir -p "$gocache" "$work/src" "$work/bin" "$work/home"
+	# The sources come from a fresh repository in $work that fetches the tag
+	# from $root: git checks every object against its hash on the way, and
+	# none of $root's or this user's git settings applies to the export
+	# (attributes, filters, replace refs, hooks, templates). A filter of
+	# $root runs on this system with plain git archive in $root.
+	: >"$work/home/gitconfig"
+	fresh_git() (
+		unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
+			GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_CONFIG_SYSTEM GIT_ATTR_SOURCE GIT_REPLACE_REF_BASE
+		HOME=$work/home XDG_CONFIG_HOME=$work/home GIT_CONFIG_GLOBAL=$work/home/gitconfig GIT_CONFIG_NOSYSTEM=1 \
+			GIT_ATTR_NOSYSTEM=1 GIT_NO_REPLACE_OBJECTS=1 GIT_TERMINAL_PROMPT=0
+		export HOME XDG_CONFIG_HOME GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM GIT_ATTR_NOSYSTEM GIT_NO_REPLACE_OBJECTS GIT_TERMINAL_PROMPT
+		exec git "$@"
+	)
+	fresh_git init -q --bare --template= "$work/git" >&2 || die "git init in $work failed"
+	fresh_git --git-dir="$work/git" fetch -q --depth=1 --no-tags "$root" "+refs/tags/$tag:refs/tags/$tag" >&2 ||
+		die "fetching the tag $tag from $root failed"
+	commit=$(fresh_git --git-dir="$work/git" rev-parse -q --verify "refs/tags/$tag^{commit}") || commit=
+	[ "$commit" = "$floor_commit" ] ||
+		die "the tag $tag fetched from $root points to ${commit:-nothing}, but packaging/catalog-floor names $floor_commit; nothing was signed"
+	fresh_git --git-dir="$work/git" archive --format=tar -o "$work/src.tar" "$floor_commit" || die "git archive $floor_commit failed"
 	tar -xf "$work/src.tar" -C "$work/src" || die "unpacking $tag failed"
-	rm -f "$work/src.tar"
+	rm -rf "$work/src.tar" "$work/git"
 	case "$(uname -s)" in
 	Linux* | Darwin*) user="-u $(id -u):$(id -g)" ;;
 	esac
 	echo "catalog-sign: building vos and vos-supervisor of $tag ($floor_commit)" >&2
 	# Only the Go toolchain of the image runs here (no cgo, no generate),
-	# with a fixed environment: nothing of this system's Go settings.
+	# with a fixed environment: nothing of this system's Go settings. The
+	# shared module cache is checked against go.sum first; the shared build
+	# cache is not (Go trusts its entries, and an own one costs about 7 s):
+	# a poisoned entry can only make the probe pass wrongly, so old servers
+	# refuse the catalog, it cannot sign anything.
 	# shellcheck disable=SC2086
 	MSYS_NO_PATHCONV=1 docker run --rm $user \
 		-v "$(hostpath "$work/src")":/src:ro -v "$(hostpath "$work/bin")":/out \
@@ -277,7 +303,7 @@ if [ -z "$validate_cmd" ] || [ -z "$import_cmd" ]; then
 		-e GOFLAGS="-mod=readonly -buildvcs=false" -e GOTOOLCHAIN=local -e GOWORK=off -e CGO_ENABLED=0 \
 		-e GOPROXY=https://proxy.golang.org -e GOSUMDB=sum.golang.org \
 		-e GONOSUMDB= -e GOPRIVATE= -e GONOPROXY= -e GOINSECURE= \
-		"$image" go build -o /out/ ./core/cmd/vos ./core/cmd/vos-supervisor >&2 ||
+		"$image" sh -c 'go mod verify && go build -o /out/ ./core/cmd/vos ./core/cmd/vos-supervisor' >&2 ||
 		die "building the programs of $tag failed; nothing was signed"
 	bin=$(hostpath "$work/bin")
 fi
@@ -403,9 +429,11 @@ now=$(checksums "$cat_file" "$sig_file") || now=missing
 [ "$now" = "$signed" ] || die "the catalog or its signature changed during the probe; nothing was written"
 
 # Into place: copies next to <output> (same file system, so mv renames),
-# checked once more, then .sig before .json without interruption. A lone
-# new .sig without its .json is plainly incomplete, while the .json is what
-# people pass on; and nothing can import either half without the other.
+# checked once more, then .sig before .json without interruption by
+# HUP/INT/TERM. A lone new .sig without its .json is plainly incomplete,
+# while the .json is what people pass on; and nothing can import either
+# half without the other. Not covered: SIGKILL or a power cut between the
+# two renames leaves the new .sig next to the old .json.
 new_out=$(mktemp "$out.XXXXXX")
 new_sig=$(mktemp "$out.sig.XXXXXX")
 cp "$cat_file" "$new_out"
