@@ -189,6 +189,8 @@ func (tc *TestCore) token(w http.ResponseWriter, r *http.Request) {
 		rights = []string{}
 	case g.person == kai:
 		rights = tc.partial
+	case g.person == lea:
+		rights = tc.mixed
 	}
 	if rights == nil {
 		rights = []string{}

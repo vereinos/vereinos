@@ -16,6 +16,7 @@ import { Field } from '@/components/field';
 import { Message } from '@/components/message';
 import { HelpLink, PageHeader } from '@/components/page';
 import { LOCK_NOTE_ID, useRestoreLocked } from '@/components/restore-banner';
+import { NoOwnCashBox } from '@/components/sub-cash';
 import { ChangeError, Empty, ErrorView, Loading, NoAccessPage } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
 import {
@@ -56,11 +57,12 @@ function focusFirstError(form: HTMLElement | null) {
  * has a target account and no area. "Als Entwurf speichern" keeps the
  * form on the server however incomplete (/book?draft=<id>); booking from
  * it sends draft_id. After 201 the numbers stand large for the paper.
+ * Account and target offer only the accounts the session may book on.
  */
 export function BookPage() {
   const { t } = useTranslation();
   const may = usePermissions();
-  if (!may.book) return <NoAccessPage text={t('noAccess.book')} />;
+  if (!may.book) return may.scoped ? <NoOwnCashBox text={t('subCash.noOwnBook')} /> : <NoAccessPage text={t('noAccess.book')} />;
   return <BookForms />;
 }
 
@@ -68,6 +70,7 @@ function BookForms() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const today = useMe().data?.today ?? '';
+  const may = usePermissions();
   const [params, setParams] = useSearchParams();
   const draftId = params.get('draft');
   const accounts = useAccounts(null);
@@ -76,11 +79,17 @@ function BookForms() {
   const draft = useQuery({ queryKey: keys.draft(draftId ?? ''), queryFn: () => api.draft(draftId!), enabled: draftId !== null, gcTime: 0 });
   const forget = useForgetDraft();
   const qc = useQueryClient();
-  const active = useMemo(() => (accounts.data?.accounts ?? []).filter((a) => a.active), [accounts.data]);
+  const own = may.bookAccounts;
+  const active = useMemo(
+    () => (accounts.data?.accounts ?? []).filter((a) => a.active && (own === 'all' || own.includes(a.id))),
+    [accounts.data, own],
+  );
   const catMap = useMemo(() => new Map((categories.data ?? []).map((c) => [c.id, c])), [categories.data]);
   const [form, setForm] = useState<BookForm | null>(null);
   const [booked, setBooked] = useState<Entry[] | null>(null);
   const [draftError, setDraftError] = useState<unknown>(null);
+  // The target of the draft is no own account: left empty, the field says why.
+  const [foreignTo, setForeignTo] = useState(false);
   // The draft whose content is in the form; a draft saved here is not loaded again.
   const applied = useRef<string | null>(null);
   const ready = accounts.isSuccess && categories.isSuccess && costCenters.isSuccess && today !== '';
@@ -98,15 +107,19 @@ function BookForms() {
       applied.current = draftId;
       const d = draft.data;
       const account = active.find((a) => a.id === d.account_id);
-      setForm(formOf(d.payload, d.account_id, today, lang, catMap, account));
+      const next = formOf(d.payload, d.account_id, today, lang, catMap, account);
+      const foreign = may.scoped && next.toAccountId !== '' && !active.some((a) => a.id === next.toAccountId);
+      setForm(foreign ? { ...next, toAccountId: '' } : next);
+      setForeignTo(foreign && next.kind === 'TRANSFER');
       setDraftError(null);
     } else if (draft.isError) {
       applied.current = draftId;
       setDraftError(draft.error);
+      setForeignTo(false);
       if (draft.error instanceof ApiError && draft.error.code === 'draft_not_found') forget(draftId);
       setForm((f) => f ?? (active[0] ? emptyForm(active[0].id, today) : null));
     }
-  }, [ready, draftId, draft.isSuccess, draft.isError, draft.data, draft.error, active, today, lang, catMap, forget]);
+  }, [ready, draftId, draft.isSuccess, draft.isError, draft.data, draft.error, active, today, lang, catMap, forget, may.scoped]);
 
   const header = <PageHeader title={t('book.title')} help={HELP} />;
   if (accounts.isError || categories.isError || costCenters.isError) {
@@ -161,6 +174,7 @@ function BookForms() {
         catMap={catMap}
         costCenters={(costCenters.data ?? []).filter((c) => c.active)}
         accounts={active}
+        foreignTo={foreignTo}
         today={today}
         onDraftSaved={(saved) => {
           const id = saved.id;
@@ -189,6 +203,7 @@ function Editor({
   catMap,
   costCenters,
   accounts,
+  foreignTo,
   today,
   onDraftSaved,
   onDraftGone,
@@ -201,6 +216,7 @@ function Editor({
   catMap: ReadonlyMap<string, Category>;
   costCenters: { id: string; name: string }[];
   accounts: Account[];
+  foreignTo: boolean;
   today: string;
   onDraftSaved: (saved: Draft) => void;
   onDraftGone: (id: string) => void;
@@ -367,7 +383,11 @@ function Editor({
         </Select>
       </Field>
       {transfer && (
-        <Field label={t('form.toAccount')} error={errors.toAccount ? t(errors.toAccount) : undefined}>
+        <Field
+          label={t('form.toAccount')}
+          hint={foreignTo && form.toAccountId === '' ? t('book.toForeign') : undefined}
+          error={errors.toAccount ? t(errors.toAccount) : undefined}
+        >
           <Select
             value={form.toAccountId}
             onChange={(e) => {

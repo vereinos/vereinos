@@ -125,7 +125,8 @@
       "audited_audit": "The year has been audited in the meantime: the audit note is recorded. The page has been reloaded.",
       "restore_unconfirmed_audit": "After a restore the cash audit is locked too until the next receipt numbers are confirmed. A person with the right “Close” does that in the cash book.",
       "category_missing": "The carry correction needs the category “Cash difference”, or it does not fit the direction of the correction. Create it under Set up, categories, or switch it to “Both”. If you lack the right Set up, ask a person who has it.",
-      "carry_correction": "A carry correction can be neither deleted nor reversed. It can only be replaced if the year before is reopened and closed again."
+      "carry_correction": "A carry correction can be neither deleted nor reversed. It can only be replaced if the year before is reopened and closed again.",
+      "not_found_pair": "The other half of the transfer is on a cash box you do not keep – please ask the treasurer."
     }
   },
   "banner": {
@@ -226,7 +227,8 @@
     "numbersPair": "Document numbers – write one on the receipts of each account:",
     "summary": "{{amount}} on {{date}}",
     "next": "Next booking",
-    "toLedger": "To the cash book"
+    "toLedger": "To the cash book",
+    "toForeign": "You do not keep the target account of the draft. Please choose one of your cash boxes."
   },
   "form": {
     "kind": "Kind",
@@ -284,7 +286,8 @@
     "submit": "Reverse",
     "done": "Reversed: {{numbers}}",
     "help": "How do I reverse correctly?",
-    "dayLastOfYear": "The year {{year}} is over; the reversal is booked on the last day of the year."
+    "dayLastOfYear": "The year {{year}} is over; the reversal is booked on the last day of the year.",
+    "pairScoped": "Reversing a transfer also reverses its other half – for that you must keep both cash boxes."
   },
   "restore": {
     "title": "Data restored from a backup",
@@ -845,7 +848,16 @@
     "retry": "Try again",
     "noneTitle": "No cash box is assigned to you yet",
     "noneText": "Ask the treasurer: they assign your cash box to a role you hold. A new assignment takes up to a minute to arrive here.",
-    "recheck": "Check again"
+    "recheck": "Check again",
+    "mixedNote": "You can book on your own cash boxes only.",
+    "readOnly": "You do not keep this cash box – you can only read here.",
+    "readOnlyHelp": "Help: what you can read here and where you can book",
+    "mixedUnavailable": "Your cash boxes cannot be loaded right now – booking will work again shortly. You can keep reading.",
+    "noOwnBook": "You can book only on cash boxes assigned to you. None is assigned to you right now, or your cash boxes cannot be loaded. Ask the treasurer or try again shortly.",
+    "noOwnCount": "You can count only cash boxes assigned to you. None is assigned to you right now, or your cash boxes cannot be loaded. Ask the treasurer or try again shortly.",
+    "ownMark": "yours",
+    "toOwn": "To my cash box",
+    "retrying": "Loading …"
   },
   "closing": {
     "title": "Year-end closing",

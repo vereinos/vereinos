@@ -2,9 +2,10 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Input } from '@vereinos/ui/components/input';
 import { keys, useChange } from '@/api/hooks';
-import { api } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import { formatDay, isDay } from '@/lib/format';
 import { formatCents } from '@/lib/money';
+import { usePermissions } from '@/lib/rights';
 import type { Entry } from '@/types';
 import { Field } from './field';
 import { FormDialog } from './form-dialog';
@@ -21,7 +22,11 @@ function defaultDay(e: Entry, today: string): string {
 /**
  * Reverses an entry with a day (in the year of the original, not before
  * it, not after today) and a reason. Half of a transfer reverses the
- * pair, which the dialog says. The request goes out once.
+ * pair, which the dialog says. The request goes out once. Booking through
+ * a sub cash box, the UI does not know the account of the other half (an
+ * entry does not name it, and the cash book keeps only the entries of the
+ * account it shows): the dialog says why both must be own, and 404 says
+ * the other half is not.
  */
 export function ReverseDialog({
   entry,
@@ -42,6 +47,7 @@ export function ReverseDialog({
   const sent = useRef(false);
   const formRef = useRef<HTMLDivElement>(null);
   const reverse = useChange((v: { day: string; reason: string }) => api.reverse(entry.id, v.day, v.reason), [keys.entries, keys.overview]);
+  const scopedPair = usePermissions().scoped && entry.transfer_pair_id !== null;
   const yearOver = `${entry.year}-12-31` < today;
   const last = yearOver ? `${entry.year}-12-31` : today;
   const submit = () => {
@@ -77,7 +83,7 @@ export function ReverseDialog({
       submit={t('reverse.submit')}
       busy={reverse.isPending}
       error={reverse.error}
-      errorContext="reverse"
+      errorContext={scopedPair && reverse.error instanceof ApiError && reverse.error.status === 404 ? 'pair' : 'reverse'}
       onSubmit={submit}
       onClose={onClose}
     >
@@ -86,6 +92,7 @@ export function ReverseDialog({
           {t('reverse.text', { date: formatDay(entry.booked_on, lang), amount: formatCents(entry.amount_cents, lang) })}
         </p>
         {entry.transfer_pair_id && <p className="text-body-medium">{t('reverse.pair')}</p>}
+        {scopedPair && <p className="text-body-medium">{t('reverse.pairScoped')}</p>}
         <HelpLink href="/hilfe/finanzen#storno" label={t('reverse.help')} className="-ms-3 self-start" />
         <Field label={t('reverse.day')} hint={yearOver ? t('reverse.dayLastOfYear', { year: entry.year }) : undefined} error={errors.day}>
           <Input

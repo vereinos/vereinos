@@ -9,7 +9,7 @@
 //
 // Usage:
 //
-//	vos-testcore -manifest module.json -secret-file <file> [-rights a,b] [-partial-rights c] [-selftest-socket <path> [-group <dir>] [-selfservice <dir>]]
+//	vos-testcore -manifest module.json -secret-file <file> [-rights a,b] [-partial-rights c] [-mixed-rights d] [-selftest-socket <path> [-group <dir>] [-selfservice <dir>]]
 //	vos-testcore probe [-members-optional]    exit 0: module ready, 1: not yet, 3: set-up broken
 //
 // -rights may be empty only for a module without provides.rights.
@@ -73,6 +73,7 @@ func run(log *slog.Logger, args []string) error {
 	navJS := fs.String("nav", "/sdk/nav.v1.js", "the built module menu script (web/topbar)")
 	rights := fs.String("rights", "", "comma-separated rights of the test person, from provides.rights; empty only without provides.rights")
 	partialRights := fs.String("partial-rights", "", "comma-separated rights of Kai (cookie kai), from provides.rights; empty: none")
+	mixedRights := fs.String("mixed-rights", "", "comma-separated rights of Lea (cookie lea), from provides.rights; empty: none")
 	socket := fs.String("selftest-socket", "", "unix socket for the self-test page; empty: no self-test")
 	groupDir := fs.String("group", "", "directory of the manifests of the menu group (sdk/testdata/group), served with the self-test; empty: none")
 	selfServiceDir := fs.String("selfservice", "", "directory of the manifests of \"For me\" (sdk/testdata/selfservice), served with the self-test; empty: none")
@@ -86,7 +87,7 @@ func run(log *slog.Logger, args []string) error {
 	if err != nil {
 		return err
 	}
-	cfg := Config{ManifestPath: *manifestPath, Secret: secret, TopbarJS: *topbarJS, NavJS: *navJS, Rights: splitRights(*rights), PartialRights: splitRights(*partialRights), Logger: log}
+	cfg := Config{ManifestPath: *manifestPath, Secret: secret, TopbarJS: *topbarJS, NavJS: *navJS, Rights: splitRights(*rights), PartialRights: splitRights(*partialRights), MixedRights: splitRights(*mixedRights), Logger: log}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()

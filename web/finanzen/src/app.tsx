@@ -37,7 +37,7 @@ function SignInBlocked() {
 
 export function App() {
   const me = useMe();
-  const may = permissionsOf(me.data?.rights ?? []);
+  const may = permissionsOf(me.data?.rights ?? [], me.data?.sub_cash);
   let body;
   let nav = false;
   if (me.isPending) body = <Loading />;

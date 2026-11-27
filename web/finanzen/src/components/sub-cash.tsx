@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
+import { useMe } from '@/api/hooks';
 import { usePermissions } from '@/lib/rights';
 import { useTitle } from '@/lib/title';
 import { HelpLink } from './page';
@@ -27,6 +28,22 @@ export function NotForSubCash({ children }: { children: ReactNode }) {
     );
   }
   return <>{children}</>;
+}
+
+/**
+ * Booking or counting with a sub cash box and no own one (none assigned,
+ * or /api/me came without sub_cash): says so, retry loads /api/me again.
+ */
+export function NoOwnCashBox({ text }: { text: string }) {
+  const { t } = useTranslation();
+  const me = useMe();
+  return (
+    <NoAccessPage text={text}>
+      <Button variant="outline" onClick={() => void me.refetch()} disabled={me.isFetching} aria-busy={me.isFetching}>
+        {me.isFetching ? t('subCash.retrying') : t('subCash.retry')}
+      </Button>
+    </NoAccessPage>
+  );
 }
 
 /**
