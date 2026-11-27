@@ -208,9 +208,14 @@ export class Vos {
       const where = r.source ? ` (${pathOf(r.source)}:${r.line})` : '';
       this.note('csp', src.page.url(), `${r.directive} blockiert ${r.blocked || 'inline'}${where}`);
     });
+    // On the window, not the document: a pop-up that loads a page of the
+    // same origin (window.open, the blob: of a page to print) keeps the
+    // window of its first about:blank, where alone this script ran; a
+    // listener on that first document would never hear the page. The
+    // binding is looked up at the violation, when it surely exists.
     await context.addInitScript(() => {
-      const report = (window as unknown as { __vosCsp: (r: unknown) => void }).__vosCsp;
-      document.addEventListener('securitypolicyviolation', (e) => {
+      window.addEventListener('securitypolicyviolation', (e) => {
+        const report = (window as unknown as { __vosCsp: (r: unknown) => Promise<void> }).__vosCsp;
         void report({ directive: e.effectiveDirective, blocked: e.blockedURI, source: e.sourceFile, line: e.lineNumber });
       });
     });

@@ -10,9 +10,11 @@ import { BLACKED_OUT, clean, passkeySecrets, redact } from './redact.ts';
 import {
   EXIT,
   MAX_LINES,
+  NO_EXPECT,
   VORJAHR_PROJECT,
   VORJAHR_SETUP,
   combine,
+  countExpects,
   flowTable,
   markdown,
   mergeRuns,
@@ -21,6 +23,7 @@ import {
   summarize,
   where,
   type Run,
+  type StepLike,
   type TestOutcome,
   type TestRun,
 } from './report.ts';
@@ -727,4 +730,24 @@ test('combine names the known bugs of both passes, report.md the traces of each 
   redFirst.trace = 'traces/finanzen/abschluss/mobile-hell/trace.zip';
   const md = markdown(combine(summarize([redFirst], selftestOK, 'flows', 1), summarize([red], undefined, 'vorjahr', 1, 'passed', vorjahrSetup()), 'vorjahr', 2));
   assert.match(md, /^Traces der roten Läufe: traces\/…\/trace\.zip, vorjahr\/traces\/…\/trace\.zip, ansehen unter https:\/\/trace\.playwright\.dev\.$/m);
+});
+
+test('countExpects counts the expect steps, nested ones too', () => {
+  const step = (category: string, steps: StepLike[] = []): StepLike => ({ category, steps });
+  assert.equal(countExpects([]), 0);
+  assert.equal(countExpects([step('pw:api'), step('test.step', [step('expect'), step('pw:api')]), step('expect')]), 2);
+});
+
+test('a green test that ran no expect is silent green: failed, exit 1, with its own step finding', () => {
+  const empty = flowsOf([testRun('a', 'passed', { expects: 0 })]);
+  assert.equal(EXIT[empty.result], 1);
+  assert.deepEqual(empty.runs[0]?.findings.map((f) => f.detail), [NO_EXPECT]);
+  assert.match(markdown(empty), /^Tests: 0 bestanden, 1 gescheitert$/m);
+  // One expect is enough; without the count (older data) nothing changes.
+  assert.equal(EXIT[flowsOf([testRun('a', 'passed', { expects: 1 })]).result], 0);
+  assert.equal(EXIT[flowsOf([testRun('a', 'passed')]).result], 0);
+  // A fixed known bug stays "fixed", a skipped test "skipped".
+  const fixed = mergeRuns([bugRun('mobile-hell', 'passed', { error: undefined, expects: 0 })]);
+  assert.match(fixed[0]?.findings[0]?.detail ?? '', /test\.fail entfernen/);
+  assert.equal(mergeRuns([testRun('a', 'skipped', { expects: 0 })])[0]?.status, 'skipped');
 });
