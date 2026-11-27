@@ -17,7 +17,7 @@ Du wählst, wohin der Bestand zurückgeht. Vorgeschlagen ist die Kasse oder das 
 
 Schließen geht nur, wenn die letzte Zählung der Kasse noch gilt: Nach ihr darf auf der Kasse nichts mehr gebucht worden sein. Ist die Kasse noch nicht gezählt oder wurde danach gebucht, steht statt des Knopfs ein Hinweis mit **Zur Zählung**: zähle die Kasse noch einmal und schließe sie danach. Ohne Verbindung lässt sich nicht schließen.
 
-Du kannst die Kasse auch an einem späteren Tag schließen, etwa am Montag nach dem Fest, solange nach der Zählung nichts gebucht wurde. Die Rückbuchung trägt dann das Datum der Zählung. Weil sie später erfasst wird, steht sie im Kassenbuch als **Nachbuchung**. Ist das Jahr der Zählung schon abgeschlossen, ist die Kasse am Ziel schon später gezählt worden oder hat sie im neuen Jahr schon einen Anfangsbestand, zählst du die Kasse heute noch einmal und schließt sie dann.
+Du kannst die Kasse auch an einem späteren Tag schließen, etwa am Montag nach dem Fest, solange nach der Zählung nichts gebucht wurde. Die Rückbuchung trägt dann das Datum der Zählung. Weil sie später erfasst wird, steht sie im Kassenbuch als **Nachbuchung**. Ist das Jahr der Zählung schon abgeschlossen, wurde die Zielkasse nach deiner Zählung gezählt oder hat die Kasse im neuen Jahr schon einen Anfangsbestand, zählst du die Kasse heute noch einmal und schließt sie dann.
 
 Schließen geht für jede Barkasse, etwa auch für die Kasse einer aufgelösten Abteilung.
 
