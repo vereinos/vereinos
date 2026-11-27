@@ -167,6 +167,8 @@
     "balanceHelp": "Wie wird der Bestand gerechnet?",
     "reverse": "Stornieren",
     "reverseLabel": "Buchung {{number}} stornieren",
+    "reversePairForeign": "Gegenbuchung auf einer Kasse, die du nicht führst – stornieren kann das der Kassenwart.",
+    "reversePairWhy": "Warum?",
     "unknownCategory": "unbekannte Kategorie",
     "col": {
       "number": "Beleg",
@@ -286,8 +288,7 @@
     "submit": "Stornieren",
     "done": "Storniert: {{numbers}}",
     "help": "Wie storniere ich richtig?",
-    "dayLastOfYear": "Das Jahr {{year}} ist vorbei; das Storno wird auf den letzten Tag des Jahres gebucht.",
-    "pairScoped": "Bei einer Umbuchung wird auch die Gegenbuchung storniert – dafür musst du beide Kassen führen."
+    "dayLastOfYear": "Das Jahr {{year}} ist vorbei; das Storno wird auf den letzten Tag des Jahres gebucht."
   },
   "restore": {
     "title": "Daten aus einer Sicherung zurückgespielt",

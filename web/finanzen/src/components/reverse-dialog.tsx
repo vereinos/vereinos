@@ -92,7 +92,6 @@ export function ReverseDialog({
           {t('reverse.text', { date: formatDay(entry.booked_on, lang), amount: formatCents(entry.amount_cents, lang) })}
         </p>
         {entry.transfer_pair_id && <p className="text-body-medium">{t('reverse.pair')}</p>}
-        {scopedPair && <p className="text-body-medium">{t('reverse.pairScoped')}</p>}
         <HelpLink href="/hilfe/finanzen#storno" label={t('reverse.help')} className="-ms-3 self-start" />
         <Field label={t('reverse.day')} hint={yearOver ? t('reverse.dayLastOfYear', { year: entry.year }) : undefined} error={errors.day}>
           <Input

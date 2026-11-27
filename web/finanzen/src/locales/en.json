@@ -167,6 +167,8 @@
     "balanceHelp": "How is the balance worked out?",
     "reverse": "Reverse",
     "reverseLabel": "Reverse entry {{number}}",
+    "reversePairForeign": "The counter entry is on a cash box you don't keep – the treasurer can reverse it.",
+    "reversePairWhy": "Why?",
     "unknownCategory": "unknown category",
     "col": {
       "number": "Document",
@@ -286,8 +288,7 @@
     "submit": "Reverse",
     "done": "Reversed: {{numbers}}",
     "help": "How do I reverse correctly?",
-    "dayLastOfYear": "The year {{year}} is over; the reversal is booked on the last day of the year.",
-    "pairScoped": "Reversing a transfer also reverses its other half – for that you must keep both cash boxes."
+    "dayLastOfYear": "The year {{year}} is over; the reversal is booked on the last day of the year."
   },
   "restore": {
     "title": "Data restored from a backup",

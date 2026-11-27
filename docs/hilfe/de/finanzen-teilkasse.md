@@ -8,7 +8,7 @@ Nach der Anmeldung siehst du das **Kassenbuch** mit deinen Kassen oben als Auswa
 
 ## Buchen und Storno {#buchen}
 
-Auf deinen Kassen buchst du Einnahmen und Ausgaben wie im [Kassenbuch des Vereins](/hilfe/finanzen#buchen): Art, Tag, Betrag, Text, Kategorie und Bereich. Entwürfe gehen auch; du siehst nur die Entwürfe deiner Kassen. Eine falsche Buchung **stornierst** du im Kassenbuch mit **Stornieren** (siehe [Storno](/hilfe/finanzen#storno)); gelöscht wird nichts. Umbuchen geht nur zwischen Kassen, die dir beide zugeordnet sind.
+Auf deinen Kassen buchst du Einnahmen und Ausgaben wie im [Kassenbuch des Vereins](/hilfe/finanzen#buchen): Art, Tag, Betrag, Text, Kategorie und Bereich. Entwürfe gehen auch; du siehst nur die Entwürfe deiner Kassen. Eine falsche Buchung **stornierst** du im Kassenbuch mit **Stornieren** (siehe [Storno](/hilfe/finanzen#storno)); gelöscht wird nichts. Umbuchen geht nur zwischen Kassen, die dir beide zugeordnet sind. Wann du eine Umbuchung stornieren kannst, steht unter [Umbuchung stornieren](#umbuchung).
 
 ## Zählen {#zaehlen}
 
@@ -32,4 +32,12 @@ Das gilt, wenn du neben **Nur zugeordnete Kassen führen** auch das Recht **Kass
 
 Buchen, Stornieren, Zählen und Entwürfe gibt es nur auf den Kassen, die dir zugeordnet sind. Ohne Auswahl öffnet das Kassenbuch deine erste Kasse; in der Auswahl oben tragen deine Kassen den Zusatz „deine“. Dort stehen **Buchen** und **Kasse zählen**. Bei allen anderen Konten steht über den Buchungen „Diese Kasse führst du nicht – hier kannst du nur lesen.“; hast du genau eine Kasse, bringt dich **Zu meiner Kasse** dorthin. Unter **Buchen** stehen als Konto und Gegenkonto nur deine Kassen; ein Entwurf mit einem fremden Gegenkonto öffnet mit leerem Gegenkonto.
 
-Bei einer **Umbuchung** wird auch die Gegenbuchung storniert – dafür musst du beide Kassen führen. Liegt die Gegenbuchung auf einer fremden Kasse, sagt der Dialog das; storniert wird dann nichts, und der Kassenwart hilft weiter. Lassen sich deine Kassen gerade nicht laden, liest du weiter; Buchen geht nach **Erneut versuchen** wieder.
+Eine **Umbuchung** stornierst du nur, wenn beide Kassen deine sind (siehe [Umbuchung stornieren](#umbuchung)). Lassen sich deine Kassen gerade nicht laden, liest du weiter; Buchen geht nach **Erneut versuchen** wieder.
+
+## Umbuchung stornieren {#umbuchung}
+
+Eine Umbuchung hat zwei Hälften: die Buchung auf der einen Kasse und die **Gegenbuchung** auf der anderen. Ein Storno storniert immer beide, damit die Kassen zusammen stimmen.
+
+Liegen beide Hälften auf deinen Kassen, steht an der Umbuchung **Stornieren** wie bei jeder Buchung. Liegt die Gegenbuchung auf einer Kasse, die du nicht führst, zum Beispiel auf dem Girokonto des Vereins, steht dort statt des Knopfs „Gegenbuchung auf einer Kasse, die du nicht führst – stornieren kann das der Kassenwart.“ Du müsstest sonst auf einer fremden Kasse buchen. Sag dem Kassenwart Bescheid, welche Buchung falsch ist; er storniert sie.
+
+Hat sich deine Rolle gerade geändert, kann der Knopf noch kurz zu sehen sein. Dann sagt der Dialog beim Stornieren, dass die Gegenbuchung auf einer Kasse liegt, die du nicht führst, und es wird nichts storniert.

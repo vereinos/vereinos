@@ -270,6 +270,7 @@ export function LedgerPage() {
               categories={catMap}
               costCenters={ccMap}
               onReverse={own ? setReversing : undefined}
+              mayReverse={may.mayReverse}
               lockId={locked ? LOCK_NOTE_ID : undefined}
             />
             {entries.hasNextPage && (
