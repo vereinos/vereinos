@@ -272,6 +272,27 @@ describe('a closed year', () => {
     expect(print).toHaveBeenCalledTimes(1);
   });
 
+  it('carries the time of printing on paper only and no help link', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date('2026-03-01T08:00:00Z'));
+      const app = await open();
+      await until(() => app.container.querySelector('a[href*="/hilfe/"]') !== null);
+      for (const a of app.container.querySelectorAll('a[href*="/hilfe/"]')) expect(a.className, a.getAttribute('href')!).toContain('print:hidden');
+      const printed = app.container.querySelector('[data-printed-at]')!;
+      expect(printed.className).toContain('hidden print:block');
+      const at = (d: string) => t('closing.proof.printedAt', { at: new Intl.DateTimeFormat('de', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(d)) });
+      expect(plain(printed.textContent!)).toBe(plain(at('2026-03-01T08:00:00Z')));
+      vi.setSystemTime(new Date('2026-03-02T09:30:00Z'));
+      act(() => {
+        window.dispatchEvent(new Event('beforeprint'));
+      });
+      expect(plain(printed.textContent!)).toBe(plain(at('2026-03-02T09:30:00Z')));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('asks to reopen with the reason and the last closing; an empty or too long reason stays here', async () => {
     const app = await open();
     expect(app.container.querySelector('a[href$="/hilfe/finanzen-abschluss#wiederoeffnen"]')).not.toBeNull();
@@ -347,7 +368,6 @@ describe('a closed year', () => {
     const go = await clickThenHold(button(openDialog(), 'Ablehnen'));
     await until(() => app.text().includes(t('closing.reopen.declineDone', { year: 2025 })));
     go();
-    await until(() => app.text().includes(t('closing.reopen.declineDone', { year: 2025 })));
     expect(server.callsTo('POST', `/api/reopenings/${r.id}/cancel`)).toHaveLength(1);
     expect(server.reopenings[0]!.state).toBe('DECLINED');
     await until(() => document.activeElement?.id === 'closing-reopen');

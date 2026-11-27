@@ -23,8 +23,9 @@
 /*
  * The print list prints names, documents and reasons only, the record of
  * processing activities its processings, the print view of a group its
- * name, date and members: no bars around it, no room left
- * for the navigation rail, and dark on light in every theme. Browsers leave
+ * name, date and members: no navigation of the app around it (the top
+ * bar hides itself on paper, sdk/topbar.md), no room left for the
+ * navigation rail, and dark on light in every theme. Browsers leave
  * out backgrounds when printing, so the light text of the dark theme would
  * vanish on paper: the system colours Canvas and CanvasText (with a light
  * colour scheme, !important against the inline one of applyTheme) take
@@ -32,11 +33,14 @@
  * wins over the utilities.
  */
 @media print {
+  /* Every print view of the app: text off the edge even without a margin from the print dialog. */
+  @page {
+    margin: 15mm;
+  }
   :root:has([data-print-list], [data-print-records], [data-print-group]) {
     color-scheme: light !important;
   }
-  body:has([data-print-list], [data-print-records], [data-print-group]) nav,
-  body:has([data-print-list], [data-print-records], [data-print-group]) vos-topbar {
+  body:has([data-print-list], [data-print-records], [data-print-group]) nav {
     display: none;
   }
   body:has([data-print-list], [data-print-records], [data-print-group]),
@@ -54,9 +58,12 @@
     max-width: none;
     padding: 0;
   }
-  /* The lines of the list of a group stay visible on paper. */
+  /* The lines of the list of a group stay visible on paper; a row does not break across pages. */
   body:has([data-print-group]) #main :is(th, td) {
     border-color: CanvasText;
+  }
+  body:has([data-print-group]) #main tr {
+    break-inside: avoid;
   }
 }
 

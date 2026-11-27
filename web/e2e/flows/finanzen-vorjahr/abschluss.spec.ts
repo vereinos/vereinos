@@ -184,6 +184,26 @@ test('Druckansicht ohne verdeckten Nachweis', async ({ page }) => {
   expect(covered, 'the top left corner of the record lies under another element').toBe(false);
 });
 
+// A link or a button is dead on paper: none shows on the sheet, the help
+// link of the page heading neither.
+test('Druckansicht ohne Link und Knopf', async ({ page }) => {
+  await printView(page);
+  // The help links come with the address of the core; only then does the count say something.
+  await expect(page.locator('a[href$="/hilfe/finanzen-abschluss#abschluss"]')).toBeAttached();
+  const visible = page.locator('a:visible, button:visible');
+  await expect.poll(() => visible.evaluateAll((els) => els.map((el) => el.outerHTML.slice(0, 160)))).toEqual([]);
+});
+
+// The date of the printout shows on paper only, in the time zone of the browser.
+test('Druckansicht mit Druckdatum', async ({ page }) => {
+  await printView(page);
+  const printed = page.locator('[data-printed-at]');
+  await expect(printed).toBeVisible();
+  await expect(printed).toContainText(t('closing.proof.printedAt', { at: '' }).trim());
+  await page.emulateMedia({ media: 'screen' });
+  await expect(printed).toBeHidden();
+});
+
 // applyTheme sets color-scheme inline on the root element; on paper the
 // !important of index.css beats it, on screen the theme stays.
 test('Druckansicht hell', async ({ page }) => {

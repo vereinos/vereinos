@@ -9,11 +9,14 @@ export async function expectPaper(page: Page, sheet: Locator, during?: () => Pro
   const scheme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
   const before = await scheme();
   await page.emulateMedia({ media: 'print' });
-  await expect(sheet).toBeVisible();
-  await expect(page.locator('vos-topbar')).toBeHidden();
-  for (const nav of await page.locator('nav').all()) await expect(nav).toBeHidden();
-  expect(await scheme()).toBe('light');
-  if (during) await during();
-  await page.emulateMedia({ media: null });
+  try {
+    await expect(sheet).toBeVisible();
+    await expect(page.locator('vos-topbar')).toBeHidden();
+    for (const nav of await page.locator('nav').all()) await expect(nav).toBeHidden();
+    expect(await scheme()).toBe('light');
+    if (during) await during();
+  } finally {
+    await page.emulateMedia({ media: null });
+  }
   expect(await scheme()).toBe(before);
 }

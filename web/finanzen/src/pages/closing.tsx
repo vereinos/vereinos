@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { CircleCheck, CircleX, Printer } from 'lucide-react';
-import { type ReactNode, useMemo, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
@@ -580,10 +581,11 @@ function ClosedYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Ac
   return (
     <div className="flex flex-col gap-6">
       <p className="text-body-large">{t('closing.stateClosed', { year: c.year })}</p>
+      <PrintedAt />
       <Section
         id="closing-proof"
         title={t('closing.proof.title', { year: c.year })}
-        help={<HelpLink href={`${HELP}#nachweis`} label={t('closing.proof.help')} className="print:hidden" />}
+        help={<HelpLink href={`${HELP}#nachweis`} label={t('closing.proof.help')} />}
         className="closing-proof"
       >
         <div data-print-closing="" className="flex flex-col gap-3">
@@ -620,6 +622,23 @@ function AuditLink({ year }: { year: number }) {
         <ToLink to={`/audit?year=${year}`}>{t('closing.audit.link')}</ToLink>
       </div>
     </Section>
+  );
+}
+
+/** "Printed on …", on paper only, with the time the browser prints at. */
+function PrintedAt() {
+  const { t, i18n } = useTranslation();
+  const [at, setAt] = useState(() => new Date());
+  useEffect(() => {
+    // Synchronously, so the sheet carries the new time before the browser lays it out.
+    const update = () => flushSync(() => setAt(new Date()));
+    window.addEventListener('beforeprint', update);
+    return () => window.removeEventListener('beforeprint', update);
+  }, []);
+  return (
+    <p data-printed-at="" className="text-body-medium hidden print:block">
+      {t('closing.proof.printedAt', { at: formatTime(at.toISOString(), i18n.language) })}
+    </p>
   );
 }
 
@@ -678,6 +697,12 @@ function Reopen({ c, onMessage }: { c: YearChecklist; onMessage: OnMessage }) {
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState('');
   const [reasonErr, setReasonErr] = useState<string | null>(null);
+  // Counts the rejected attempts: each one moves the focus back to the
+  // reason, after the dialog button has taken it with the click.
+  const [rejected, setRejected] = useState(0);
+  useEffect(() => {
+    if (rejected > 0) reasonInput.current?.focus();
+  }, [rejected]);
   const [decision, setDecision] = useState<Decision | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -731,7 +756,7 @@ function Reopen({ c, onMessage }: { c: YearChecklist; onMessage: OnMessage }) {
     const err = reasonError(reason);
     setReasonErr(err);
     if (err) {
-      window.setTimeout(() => reasonInput.current?.focus(), 0);
+      setRejected((n) => n + 1);
       return;
     }
     if (!lastClosing) return;
