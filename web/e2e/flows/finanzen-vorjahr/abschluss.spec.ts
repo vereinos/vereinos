@@ -10,40 +10,44 @@ import { askToClose, check, closeButton, expectChecksMet, MAX_REASON, pastYears,
 
 // Last year, ready to close: the checklist met, K1 carried over from the
 // closing before, "Jahr abschließen" free once the statement is typed, its
-// dialog checked and cancelled. Changes nothing, so the projects run side
-// by side.
+// dialog checked and cancelled. Changes nothing, but runs under the lock
+// of last year (finanzen-vorjahr-y1): "Übertragskorrektur vormerken Y-1"
+// (uebertrag.spec.ts) makes a conflict there for a while.
 test('Abschluss bereit', async ({ page, vos }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(300_000);
   await signIn(page);
   const { closed, open } = await pastYears(page);
+  await withLock('finanzen-vorjahr-y1', async () => {
+    await page.goto(`/accounts?year=${open}`);
+    // B1 is carried over too: the text of K1 in its own row.
+    const label = page.getByText(t('accounts.openingCarriedLabel', { code: BANK.code, year: open, prev: closed }), { exact: true });
+    await expect(label).toHaveCount(1);
+    const carried = page.locator('main tr, main li').filter({ has: label }).getByText(t('accounts.openingCarried', { prev: closed }), { exact: true });
+    await expect(carried).toBeVisible();
+    await expect(page.getByRole('button', { name: t('accounts.openingLabel', { code: BANK.code, year: open }), exact: true })).toHaveCount(0);
+    await show(carried);
+    await vos.check(`Konten ${open}, Anfangsbestand übernommen`);
 
-  await page.goto(`/accounts?year=${open}`);
-  const carried = page.getByText(t('accounts.openingCarried', { prev: closed }), { exact: true });
-  await expect(carried).toBeVisible();
-  await expect(page.getByText(t('accounts.openingCarriedLabel', { code: BANK.code, year: open, prev: closed }), { exact: true })).toHaveCount(1);
-  await expect(page.getByRole('button', { name: t('accounts.openingLabel', { code: BANK.code, year: open }), exact: true })).toHaveCount(0);
-  await show(carried);
-  await vos.check(`Konten ${open}, Anfangsbestand übernommen`);
+    await page.goto(`/closing?year=${open}`);
+    await expect(page.getByRole('heading', { level: 1, name: t('closing.titleYear', { year: open }) })).toBeVisible();
+    await expect(page.getByText(t('closing.stateOpen', { year: open }), { exact: true })).toBeVisible();
+    await expectChecksMet(page);
+    await expect(check(page, 'year_ended')).toContainText(t('closing.check.year_ended.title'));
+    await expect(check(page, 'previous_closed')).toContainText(t('closing.check.previous_closed.title'));
+    await expectHelp(page.locator('main'), 'pruefliste', t('closing.checks.help'), 'finanzen-abschluss');
+    await show(check(page, 'previous_closed'));
+    await vos.check(`Prüfliste ${open} erfüllt`);
 
-  await page.goto(`/closing?year=${open}`);
-  await expect(page.getByRole('heading', { level: 1, name: t('closing.titleYear', { year: open }) })).toBeVisible();
-  await expect(page.getByText(t('closing.stateOpen', { year: open }), { exact: true })).toBeVisible();
-  await expectChecksMet(page);
-  await expect(check(page, 'year_ended')).toContainText(t('closing.check.year_ended.title'));
-  await expect(check(page, 'previous_closed')).toContainText(t('closing.check.previous_closed.title'));
-  await expectHelp(page.locator('main'), 'pruefliste', t('closing.checks.help'), 'finanzen-abschluss');
-  await show(check(page, 'previous_closed'));
-  await vos.check(`Prüfliste ${open} erfüllt`);
-
-  const dialog = await askToClose(page, open, STATEMENT.open);
-  await vos.check(`Jahr ${open} abschließen, Bestätigung`);
-  await dialog.getByRole('button', { name: t('action.cancel'), exact: true }).click();
-  await expect(dialog).toBeHidden();
-  await expect(closeButton(page, open)).toBeFocused();
-  await expect(page.getByText(t('closing.stateOpen', { year: open }), { exact: true })).toBeVisible();
-  expect(await stateOf(page, open)).toBe('OPEN');
-  await show(closeButton(page, open));
-  await vos.check(`Jahr ${open} abschließen abgebrochen`);
+    const dialog = await askToClose(page, open, STATEMENT.open);
+    await vos.check(`Jahr ${open} abschließen, Bestätigung`);
+    await dialog.getByRole('button', { name: t('action.cancel'), exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(closeButton(page, open)).toBeFocused();
+    await expect(page.getByText(t('closing.stateOpen', { year: open }), { exact: true })).toBeVisible();
+    expect(await stateOf(page, open)).toBe('OPEN');
+    await show(closeButton(page, open));
+    await vos.check(`Jahr ${open} abschließen abgebrochen`);
+  });
 });
 
 // The year before last, closed: its record on the screen and on paper,

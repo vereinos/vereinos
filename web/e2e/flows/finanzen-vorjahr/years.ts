@@ -1,6 +1,6 @@
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect } from '../../src/check.ts';
-import { accountLabel, BANK, menu, t } from '../finanzen/steps.ts';
+import { accountLabel, BANK, CASH, menu, plain, t } from '../finanzen/steps.ts';
 
 // The second pass of the treasury (docs/browserpruefung.md, "Vorjahr"):
 // a fresh module database in which the set-up (setup.ts) opens the third
@@ -24,6 +24,82 @@ export const STATEMENT = { audited: '1000,00', closed: '1025,00', open: '1040,00
 
 /** The same as the closing record shows it. */
 export const STATEMENT_SHOWN = { closed: '1.025,00 €' };
+
+/**
+ * The cash box B1 of the pass (CASH of flows/finanzen/steps.ts, kept as a
+ * ledger), alive from the year before last on: its opening balances as
+ * typed, the counts that hold them and the carry corrections. The opening
+ * of last year is typed above the closing balance of the year before
+ * last and counted, a conflict the closing of that year corrects (+30,00
+ * € on January 1st of last year). The opening of this year is typed above
+ * the closing balance of last year: no conflict until an expense would
+ * take B1 below zero from the carry on (uebertrag.spec.ts).
+ */
+export const CASH_BOX = {
+  opening: { closed: '50,00', open: '80,00', now: '150,00' },
+  /** The pieces of a count (cents of a denomination: pieces) of 50,00 € and of 80,00 €. */
+  pieces: { closed: { 5000: 1 }, open: { 5000: 1, 2000: 1, 1000: 1 } } as Record<'closed' | 'open', Record<number, number>>,
+  /** The reason of the correction the set-up books with the closing of the year before last. */
+  reason: 'Anfangsbestand vertippt',
+  /** The expense that makes the conflict of last year for a while, and the reasons noted for it (made up, no names). */
+  expense: { amount: '120,00', text: 'Material Probe', category: 'Verwaltung, Sonstiges' },
+  noted: 'Anfangsbestand geschätzt',
+  changed: 'Anfangsbestand vor der Zählung geschätzt',
+  reversal: 'Probe aufgeräumt',
+};
+
+/** Amounts as the page shows them (formatCents of de, plain spaces). */
+export const SHOWN = {
+  carryClosed: { current: '80,00 €', carried: '50,00 €', diff: '30,00 €' },
+  carryOpen: { current: '150,00 €', carried: '80,00 €', diff: '70,00 €' },
+};
+
+/** The ID of the account with code as GET /api/accounts has it (reading only). */
+export async function accountId(page: Page, code: string): Promise<string> {
+  const list = await page.evaluate(async () => ((await (await fetch('/api/accounts')).json()) as { accounts: { id: string; code: string }[] }).accounts);
+  const id = list.find((a) => a.code === code)?.id;
+  expect(id, `account ${code} in ${JSON.stringify(list.map((a) => a.code))}`).toBeTruthy();
+  return id!;
+}
+
+/** Whether carry_possible of year is met, as GET /api/years/{year}/closing has it (reading only). */
+export async function carryPossible(page: Page, year: number): Promise<boolean | undefined> {
+  return page.evaluate(async (y) => {
+    const c = (await (await fetch(`/api/years/${y}/closing`)).json()) as { checks?: { key: string; ok: boolean }[] };
+    return c.checks?.find((it) => it.key === 'carry_possible')?.ok;
+  }, year);
+}
+
+/** The carry corrections booked in year (by the closing of the year before) as GET /api/years/{year}/audit has them (reading only). */
+export async function carryCorrections(page: Page, year: number): Promise<{ doc_no: string; account_id: string; amount_cents: number; reason: string }[]> {
+  return page.evaluate(
+    async (y) => ((await (await fetch(`/api/years/${y}/audit`)).json()) as { carry_corrections: { doc_no: string; account_id: string; amount_cents: number; reason: string }[] | null }).carry_corrections ?? [],
+    year,
+  );
+}
+
+/** The text of target with the spaces of Intl as plain ones, for toContain. */
+export async function textOf(target: Locator): Promise<string> {
+  return plain((await target.textContent()) ?? '');
+}
+
+/**
+ * The card of B1 under "Übertragskorrektur" on /closing?year=<year>: the
+ * opening balance of the next year now, the carry, the difference and the
+ * direction (always an income in the pass).
+ */
+export async function expectCarryCard(card: Locator, year: number, shown: { current: string; carried: string; diff: string }): Promise<void> {
+  const next = year + 1;
+  await expect(card.getByRole('heading', { level: 3, name: accountLabel(CASH), exact: true })).toBeVisible();
+  for (const part of [
+    `${t('closing.carry.current', { next })}${shown.current}`,
+    `${t('closing.carry.carried', { year })}${shown.carried}`,
+    `${t('closing.carry.difference')}${shown.diff}`,
+    plain(t('closing.carry.directionIn', { year, next, amount: shown.diff, carried: shown.carried })),
+  ]) {
+    await expect.poll(() => textOf(card)).toContain(part);
+  }
+}
 
 /** The longest reason of a request to reopen (store.MaxReopenReason). */
 export const MAX_REASON = 140;
