@@ -314,6 +314,35 @@ export class Vos {
     await this.page.screenshot({ path: path.join(env.out, file), fullPage: !this.info.project.use.hasTouch });
   }
 
+  /**
+   * Runs axe on page: a serious or critical violation is a finding, any
+   * other a hint, and so is what axe could not decide (contrast over an
+   * image or a gradient, say): a person looks at the screenshot.
+   */
+  private async axe(page: Page, where: string, name: string, shot: string | undefined): Promise<void> {
+    const axe = await new AxeBuilder({ page }).withTags(AXE_TAGS).analyze();
+    for (const v of axe.violations) {
+      const nodes = v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(', ');
+      const f = { kind: 'axe' as const, page: where, detail: `${v.id} (${v.impact}): ${v.help} – ${nodes}` };
+      const serious = v.impact === 'serious' || v.impact === 'critical';
+      this.add(serious ? this.data.findings : this.data.hints, { ...f, step: name, screenshot: shot });
+    }
+    for (const v of axe.incomplete) {
+      const nodes = v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(', ');
+      const detail = `${v.id} (ungeprüft): ${v.help} – ${nodes}`;
+      this.add(this.data.hints, { kind: 'axe', page: where, detail, step: name, screenshot: shot });
+    }
+  }
+
+  /**
+   * Runs axe on a second window (watchWindow) as it is now, for a page to
+   * print that a person also reads on the screen; its findings go with
+   * the last screenshot (checkWindow).
+   */
+  async axeWindow(win: Page, name: string): Promise<void> {
+    await this.axe(win, pathOf(win.url()), name, this.lastShot);
+  }
+
   /** Checks the page as it is now; name names the step in the report. */
   async check(name: string): Promise<void> {
     this.lastStep = name;
@@ -343,20 +372,7 @@ export class Vos {
     this.data.screenshots.push(shot);
     this.lastShot = shot;
 
-    const axe = await new AxeBuilder({ page: this.page }).withTags(AXE_TAGS).analyze();
-    for (const v of axe.violations) {
-      const nodes = v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(', ');
-      const f = { kind: 'axe' as const, page: where, detail: `${v.id} (${v.impact}): ${v.help} – ${nodes}` };
-      const serious = v.impact === 'serious' || v.impact === 'critical';
-      this.add(serious ? this.data.findings : this.data.hints, { ...f, step: name, screenshot: shot });
-    }
-    // What axe could not decide (contrast over an image or a gradient, say)
-    // is a hint: a person looks at the screenshot.
-    for (const v of axe.incomplete) {
-      const nodes = v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(', ');
-      const detail = `${v.id} (ungeprüft): ${v.help} – ${nodes}`;
-      this.add(this.data.hints, { kind: 'axe', page: where, detail, step: name, screenshot: shot });
-    }
+    await this.axe(this.page, where, name, shot);
     // Controls under 48 px, on the touch projects only.
     if (this.info.project.use.hasTouch) {
       for (const tg of await this.page.evaluate(smallTargets, MIN_TARGET)) {

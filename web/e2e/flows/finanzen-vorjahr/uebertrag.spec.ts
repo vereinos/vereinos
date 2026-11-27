@@ -1,7 +1,7 @@
 import type { Locator, Page, TestInfo } from '@playwright/test';
-import { expect, test } from '../../src/check.ts';
+import { expect, test, type Vos } from '../../src/check.ts';
 import { withLock } from '../../src/core.ts';
-import { printWindow } from '../../src/printout.ts';
+import { printWidth, printWindow, type PrintWidth } from '../../src/printout.ts';
 import { accountLabel, BANK, bookIt, CASH, input, kind, openMenuEntry, plain, slot, status, t } from '../finanzen/steps.ts';
 import {
   accountId,
@@ -22,7 +22,6 @@ import {
   stateOf,
   textOf,
 } from './years.ts';
-import { knownBug } from './known.ts';
 
 // The carry correction in the pass "Vorjahr" (docs/browserpruefung.md):
 // the set-up (setup.ts) closed the year before last with a correction of
@@ -288,18 +287,95 @@ test('Übertragskorrektur Y-1 sichtbar', async ({ page, vos }, info) => {
   await vos.check(`Ina: Prüfseite ${closed}, Abschluss mit Übertragskorrektur`);
 });
 
-// At 360 px the cash report with the correction fits its window.
+/**
+ * The page to print in win fits its window and frames exactly the tables
+ * labelled frames (docs/browserpruefung.md, F4a-iv): at 360 px each frame
+ * with its hint, its last column inside after scrolling, every amount on
+ * one line; at the desktop no hint and no frame that overflows. Then axe
+ * and, at the phone, screenshots of the first frame focused by keyboard
+ * and scrolled to its end and of the last frame.
+ */
+async function expectFits(win: Page, vos: Vos, info: TestInfo, step: string, frames: string[]): Promise<PrintWidth> {
+  const phone = !!info.project.use.hasTouch;
+  const size = await printWidth(win);
+  expect(size.width).toBeGreaterThan(0);
+  expect(size.scroll, `scrollWidth ${size.scroll} px > ${size.width} px`).toBeLessThanOrEqual(size.width);
+  expect(size.frames.map((f) => f.label)).toEqual(frames);
+  expect(size.wrapped, 'amounts on more than one line').toEqual([]);
+  for (const f of size.frames) {
+    expect(f.hint, `hint of "${f.label}"`).toBe(phone);
+    expect(f.lastInView, `last column of "${f.label}" after scrolling`).toBe(true);
+    if (!phone) expect(f.scroll, `"${f.label}" overflows at the desktop`).toBeLessThanOrEqual(f.width);
+  }
+  await vos.axeWindow(win, step);
+  if (phone && frames.length > 0) {
+    await win.keyboard.press('Tab');
+    const first = win.locator('.wide').first();
+    await expect(first).toBeFocused();
+    await first.evaluate((el) => (el.scrollLeft = el.scrollWidth));
+    await vos.checkWindow(win, `${step}, Tabelle gescrollt`);
+    if (frames.length > 1) {
+      await win.locator('.wide').last().scrollIntoViewIfNeeded();
+      await vos.checkWindow(win, `${step}, letzte Tabelle`);
+    }
+  }
+  return size;
+}
+
+/** The frames of the cash report of a year with a year before (report.go). */
+const REPORT_FRAMES = ['Bestände der Konten', ...['Ideeller Bereich', 'Vermögensverwaltung', 'Zweckbetrieb', 'Wirtschaftlicher Geschäftsbetrieb'].map((a) => `Einnahmen und Ausgaben: ${a}`)];
+
+// At 360 px the cash report with the correction fits its window; printed
+// at the desktop neither hint nor frame take effect.
 test('Kassenbericht Y-1 ohne Überlauf', async ({ page, vos }, info) => {
   await signIn(page);
   const { open } = await pastYears(page);
   await page.goto(`/overview?year=${open}`);
   await expect(page.locator('[data-carry-note]')).toBeVisible();
-  let size = { scroll: 0, width: 0 };
+  let size: PrintWidth | undefined;
+  let printed: PrintWidth | undefined;
   const text = await printWindow(page, vos, () => page.getByRole('button', { name: t('overview.report'), exact: true }).click(), 'Kassenbericht, Breite', async (win) => {
-    size = await win.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: document.documentElement.clientWidth }));
+    size = await expectFits(win, vos, info, 'Kassenbericht, Breite', REPORT_FRAMES);
+    if (!info.project.use.hasTouch) {
+      await win.emulateMedia({ media: 'print' });
+      printed = await printWidth(win);
+      await vos.checkWindow(win, 'Kassenbericht, Druck');
+    }
   });
   expect(text).toContain(t('overview.carry.note'));
-  expect(size.width).toBeGreaterThan(0);
-  knownBug('Finanzen F4a-iv', 'der Kassenbericht ist bei 360 px breiter als das Fenster (Tabelle „Bestände der Konten“, Konto und Art Buchstabe für Buchstabe umbrochen)', !!info.project.use.hasTouch);
-  expect(size.scroll, `scrollWidth ${size.scroll} px > ${size.width} px`).toBeLessThanOrEqual(size.width);
+  const accounts = size!.frames[0]!;
+  expect(accounts.firstLines, 'lines of the first account').toBeLessThanOrEqual(2);
+  if (printed) {
+    expect(printed.frames.filter((f) => f.hint)).toEqual([]);
+    expect(printed.frames.filter((f) => f.scroll > f.width)).toEqual([]);
+  }
+});
+
+// At 360 px the overview of last year fits its window.
+test('Jahresübersicht Y-1 ohne Überlauf', async ({ page, vos }, info) => {
+  await signIn(page);
+  const { open } = await pastYears(page);
+  await page.goto(`/overview?year=${open}`);
+  await expect(page.locator('[data-carry-note]')).toBeVisible();
+  const text = await printWindow(page, vos, () => page.getByRole('button', { name: t('overview.print'), exact: true }).click(), 'Jahresübersicht, Breite', async (win) => {
+    await expectFits(win, vos, info, 'Jahresübersicht, Breite', ['Einnahmen und Ausgaben nach Bereichen', 'Kostenstellen', 'Ampeln zu steuerlichen Grenzen']);
+  });
+  expect(text).toContain(`Jahresübersicht ${open}`);
+});
+
+// At 360 px the report of the count of B1 on December 31st of last year
+// fits its window, without frames.
+test('Zählbericht ohne Überlauf', async ({ page, vos }, info) => {
+  await signIn(page);
+  const { open } = await pastYears(page);
+  const box = await accountId(page, CASH.code);
+  await page.goto(`/count?account=${encodeURIComponent(box)}`);
+  await expect(page.getByRole('heading', { level: 1, name: t('count.title') })).toBeVisible();
+  await page.getByLabel(t('count.day'), { exact: true }).fill(`${open}-12-31`);
+  const again = page.getByRole('button', { name: t('count.printAgain', { day: `31.12.${open}` }), exact: true });
+  await expect(again).toBeVisible();
+  const text = await printWindow(page, vos, () => again.click(), 'Zählbericht, Breite', async (win) => {
+    await expectFits(win, vos, info, 'Zählbericht, Breite', []);
+  });
+  expect(text).toContain(`31.12.${open}`);
 });

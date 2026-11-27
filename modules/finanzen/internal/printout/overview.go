@@ -181,6 +181,8 @@ var overviewTemplate = template.Must(template.New("overview").Parse(`<!doctype h
 <main>
 <section>
 <h2>Einnahmen und Ausgaben nach Bereichen</h2>
+<p class="wide-hint">Breite Tabelle: zum Weiterlesen seitlich wischen.</p>
+<div class="wide" role="region" tabindex="0" aria-label="Einnahmen und Ausgaben nach Bereichen">
 <table>
 <thead><tr><th scope="col">Bereich</th><th scope="col" class="num">Einnahmen</th><th scope="col" class="num">Ausgaben</th><th scope="col" class="num">Überschuss</th></tr></thead>
 <tbody>
@@ -188,6 +190,7 @@ var overviewTemplate = template.Must(template.New("overview").Parse(`<!doctype h
 {{end}}<tr class="sum"><th scope="row">Gesamt</th><td class="num">{{.Total.In}}</td><td class="num">{{.Total.Out}}</td><td class="num">{{.Total.Surplus}}</td></tr>
 </tbody>
 </table>
+</div>
 <p>Umbuchungen zwischen den Konten: {{.Transfers}} (nicht in der Einnahmen-Überschuss-Rechnung).</p>
 {{if .Carry}}<p>{{.CarryNote}}</p>
 <table>
@@ -199,6 +202,8 @@ var overviewTemplate = template.Must(template.New("overview").Parse(`<!doctype h
 {{end}}</section>
 <section>
 <h2>Kostenstellen</h2>
+<p class="wide-hint">Breite Tabelle: zum Weiterlesen seitlich wischen.</p>
+<div class="wide" role="region" tabindex="0" aria-label="Kostenstellen">
 <table>
 <thead><tr><th scope="col">Kostenstelle</th><th scope="col" class="num">Einnahmen</th><th scope="col" class="num">Ausgaben</th><th scope="col" class="num">Überschuss</th></tr></thead>
 <tbody>
@@ -206,15 +211,19 @@ var overviewTemplate = template.Must(template.New("overview").Parse(`<!doctype h
 {{else}}<tr><td colspan="4">Keine Buchungen.</td></tr>
 {{end}}</tbody>
 </table>
+</div>
 </section>
 <section>
 <h2>Ampeln zu steuerlichen Grenzen</h2>
+<p class="wide-hint">Breite Tabelle: zum Weiterlesen seitlich wischen.</p>
+<div class="wide" role="region" tabindex="0" aria-label="Ampeln zu steuerlichen Grenzen">
 <table>
 <thead><tr><th scope="col">Ampel</th><th scope="col">Zustand</th><th scope="col" class="num">Grundlage</th><th scope="col" class="num">Grenze</th><th scope="col" class="num">Anteil</th><th scope="col">Rechtsgrundlage</th><th scope="col">Grenzwerte aus</th><th scope="col">Hinweis</th></tr></thead>
 <tbody>
 {{range .Lights}}<tr><td>{{.Name}}</td><td class="light {{.Class}}">{{.State}}</td><td class="num">{{.Basis}}</td><td class="num">{{.Limit}}</td><td class="num">{{.Share}}</td><td>{{.Law}}</td><td>{{.LimitsYear}}</td><td>{{.Note}}</td></tr>
 {{end}}</tbody>
 </table>
+</div>
 <p>{{.YellowNote}}</p>
 </section>
 <section>

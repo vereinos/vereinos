@@ -278,6 +278,8 @@ var reportTemplate = template.Must(template.New("report").Parse(`<!doctype html>
 <main>
 <section>
 <h2>Bestände der Konten</h2>
+<p class="wide-hint">Breite Tabelle: zum Weiterlesen seitlich wischen.</p>
+<div class="wide" role="region" tabindex="0" aria-label="Bestände der Konten">
 <table>
 <thead><tr><th scope="col">Konto</th><th scope="col">Art</th><th scope="col" class="num">Anfangsbestand 1.1.</th><th scope="col" class="num">Zugänge</th><th scope="col" class="num">Abgänge</th><th scope="col" class="num">Endbestand</th></tr></thead>
 <tbody>
@@ -285,6 +287,7 @@ var reportTemplate = template.Must(template.New("report").Parse(`<!doctype html>
 {{else}}<tr><td colspan="6">Keine Konten.</td></tr>
 {{end}}</tbody>
 </table>
+</div>
 <p>Umbuchungen zwischen den Konten: {{.Transfers}} (nicht in der Einnahmen-Überschuss-Rechnung).</p>
 {{if .Carry}}<p>{{.CarryNote}}</p>
 <table>
@@ -296,7 +299,9 @@ var reportTemplate = template.Must(template.New("report").Parse(`<!doctype html>
 {{end}}</section>
 <section>
 <h2>Einnahmen und Ausgaben nach Bereichen</h2>
+<p class="wide-hint">Breite Tabelle: zum Weiterlesen seitlich wischen.</p>
 {{range .Areas}}<h3>{{.Name}}</h3>
+<div class="wide" role="region" tabindex="0" aria-label="Einnahmen und Ausgaben: {{.Name}}">
 <table>
 <thead><tr><th scope="col">Kategorie</th><th scope="col" class="num">Einnahmen {{$.Year}}</th><th scope="col" class="num">Ausgaben {{$.Year}}</th>{{if $.HasPrior}}<th scope="col" class="num prior">Einnahmen {{$.PriorYear}}</th><th scope="col" class="num prior">Ausgaben {{$.PriorYear}}</th>{{end}}</tr></thead>
 <tbody>
@@ -306,6 +311,7 @@ var reportTemplate = template.Must(template.New("report").Parse(`<!doctype html>
 <tr class="sum"><th scope="row">Überschuss</th><td class="num" colspan="2">{{.Cur.Surplus}}</td>{{if $.HasPrior}}<td class="num prior" colspan="2">{{.Prior.Surplus}}</td>{{end}}</tr>
 </tbody>
 </table>
+</div>
 {{end}}</section>
 <section>
 <h2>Gesamt</h2>
