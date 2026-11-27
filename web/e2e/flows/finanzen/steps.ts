@@ -80,6 +80,26 @@ export async function nextStep(page: Page, step: number, key: string): Promise<v
   await atStep(page, step, key);
 }
 
+/**
+ * "Konto anlegen" on the page (the wizard or /accounts) and the dialog:
+ * the bank account with the area IDEELL, the cash box with a ledger.
+ */
+export async function createAccount(page: Page, a: typeof BANK | typeof CASH): Promise<void> {
+  await page.getByRole('button', { name: t('accounts.create'), exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: t('accounts.form.createTitle') });
+  await dialog.getByLabel(t('accounts.form.code'), { exact: true }).fill(a.code);
+  await dialog.getByLabel(t('accounts.form.name'), { exact: true }).fill(a.name);
+  if (a === BANK) {
+    await dialog.getByRole('radio', { name: t('accounts.kind.BANK'), exact: true }).check();
+    await dialog.getByLabel(t('accounts.form.area'), { exact: true }).selectOption('IDEELL');
+  } else {
+    await dialog.getByRole('radio', { name: t('accounts.kind.CASH'), exact: true }).check();
+    await dialog.getByRole('radio', { name: t('accounts.cashMode.LEDGER'), exact: true }).check();
+  }
+  await dialog.getByRole('button', { name: t('accounts.form.create'), exact: true }).click();
+  await expect(dialog).toBeHidden();
+}
+
 /** The progress of the setup as GET /api/setup has it (reading only). */
 async function setupState(page: Page): Promise<{ state: string; steps: Record<string, boolean>; codes: string[] }> {
   return page.evaluate(async () => {
@@ -119,21 +139,7 @@ export async function setupByWizard(page: Page): Promise<void> {
     if (open.accounts) {
       await page.goto('/setup?step=2');
       await atStep(page, 2, 'accounts', false);
-      for (const a of missing) {
-        await page.getByRole('button', { name: t('accounts.create'), exact: true }).click();
-        const dialog = page.getByRole('dialog', { name: t('accounts.form.createTitle') });
-        await dialog.getByLabel(t('accounts.form.code'), { exact: true }).fill(a.code);
-        await dialog.getByLabel(t('accounts.form.name'), { exact: true }).fill(a.name);
-        if (a === BANK) {
-          await dialog.getByRole('radio', { name: t('accounts.kind.BANK'), exact: true }).check();
-          await dialog.getByLabel(t('accounts.form.area'), { exact: true }).selectOption('IDEELL');
-        } else {
-          await dialog.getByRole('radio', { name: t('accounts.kind.CASH'), exact: true }).check();
-          await dialog.getByRole('radio', { name: t('accounts.cashMode.LEDGER'), exact: true }).check();
-        }
-        await dialog.getByRole('button', { name: t('accounts.form.create'), exact: true }).click();
-        await expect(dialog).toBeHidden();
-      }
+      for (const a of missing) await createAccount(page, a);
       for (const [a, amount] of [
         [BANK, '1000,00'],
         [CASH, '50,00'],

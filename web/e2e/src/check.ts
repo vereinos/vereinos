@@ -6,7 +6,7 @@ import { allow } from '../allow.ts';
 import { baseURL, env } from './env.ts';
 import { flowOf } from './flow.ts';
 import { clean, runSecrets } from './redact.ts';
-import { FINDINGS, FINDINGS_ERROR, allowance, type Finding, type Kind, type RunData } from './findings.ts';
+import { FINDINGS, FINDINGS_ERROR, KNOWN_FIXED, allowance, type Finding, type Kind, type RunData } from './findings.ts';
 import { SHOT_FOLDERS, Shots, folderFor, isBelow } from './shots.ts';
 
 /** WCAG 2.2 AA as in the manual checks of the module jobs. */
@@ -354,7 +354,8 @@ export class Vos {
     }
     this.flush(this.lastStep, shot);
     if (failed) {
-      const msg = this.info.error?.message ?? 'Schritt fehlgeschlagen';
+      const fixed = this.info.expectedStatus === 'failed' && this.info.status === 'passed';
+      const msg = fixed ? KNOWN_FIXED : (this.info.error?.message ?? 'Schritt fehlgeschlagen');
       this.data.findings.push({
         kind: 'step',
         page: this.page.isClosed() ? '' : pathOf(this.page.url()),

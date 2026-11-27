@@ -10,9 +10,13 @@ import { BLACKED_OUT, clean, passkeySecrets, redact } from './redact.ts';
 import {
   EXIT,
   MAX_LINES,
+  VORJAHR_PROJECT,
+  VORJAHR_SETUP,
+  combine,
   flowTable,
   markdown,
   mergeRuns,
+  partsLine,
   sameKey,
   summarize,
   where,
@@ -547,4 +551,180 @@ test('strip removes escape sequences and control characters but newline and tab'
   ];
   for (const c of cases) assert.equal(strip(c.in), c.out, c.name);
   assert.equal(plain('\u001b]0;x\u0007 ok '), 'ok');
+});
+
+const vorjahrSetup = () => run(VORJAHR_SETUP, VORJAHR_PROJECT);
+const vorjahrRuns = () => [run('finanzen-vorjahr/abschluss', 'mobile-hell'), run('finanzen-vorjahr/abschluss', 'desktop-hell')];
+
+test('vorjahr: green flows after a green set-up give exit 0, without self-test, the set-up named', () => {
+  const r = summarize(vorjahrRuns(), undefined, 'vorjahr', 40, 'passed', vorjahrSetup());
+  assert.equal(r.result, 'ok');
+  assert.equal(r.selftest, undefined);
+  assert.equal(r.setup?.flow, VORJAHR_SETUP);
+  const md = markdown(r);
+  assert.match(md, /Aufbau Vorjahr \(finanzen-vorjahr\/setup, Projekt finanzen-vorjahr-setup\): grün\./);
+  assert.match(md, /^Tests: 3 bestanden$/m);
+  assert.doesNotMatch(md, /Selbsttest/);
+});
+
+test('vorjahr: a failed set-up is a finding (exit 1) that names the set-up and lists its step', () => {
+  const failed = run(VORJAHR_SETUP, VORJAHR_PROJECT, [{ ...finding('step', 'Jahr 2024 abschließen: 409'), page: '/closing?year=2024' }]);
+  const r = summarize([], undefined, 'vorjahr', 1, 'failed', failed, { notRun: 8 });
+  assert.equal(r.result, 'findings');
+  assert.equal(EXIT[r.result], 1);
+  assert.match(r.error ?? '', /Aufbau des Vorjahrs .* gescheitert.*409/);
+  const md = markdown(r);
+  assert.match(md, /- \*\*Schritt\*\* finanzen-vorjahr\/setup · finanzen-vorjahr-setup/);
+  assert.match(md, /Aufbau Vorjahr .*: rot \(1\)\./);
+  assert.match(md, /^Tests: 0 bestanden, 1 gescheitert$/m);
+});
+
+test('vorjahr: a set-up that did not run or was cut short is a set-up failure', () => {
+  assert.equal(summarize(vorjahrRuns(), undefined, 'vorjahr', 1).result, 'setup_failed');
+  const cut = vorjahrSetup();
+  cut.status = 'interrupted';
+  cut.tests = [{ title: 'Vorjahr aufbauen', status: 'interrupted' }];
+  assert.equal(summarize([], undefined, 'vorjahr', 1, 'passed', cut).result, 'setup_failed');
+});
+
+test('combine: the worse result of both passes, the runs of both, the paths of the second below its folder', () => {
+  const first = summarize([run('finanzen/abschluss', 'mobile-hell')], selftestOK, 'flows', 120);
+  const red = run('finanzen-vorjahr/abschluss', 'desktop-hell', [finding('step', 'absichtlich gescheitert')]);
+  red.trace = 'traces/finanzen-vorjahr/abschluss/desktop-hell/trace.zip';
+  const second = summarize([red], undefined, 'vorjahr', 50, 'passed', vorjahrSetup());
+  const both = combine(first, second, 'vorjahr', 180);
+  assert.equal(both.result, 'findings');
+  assert.equal(EXIT[both.result], 1);
+  assert.equal(both.duration_s, 180);
+  assert.equal(both.selftest?.ok, true);
+  assert.deepEqual(both.runs.map((r) => r.flow), ['finanzen/abschluss', 'finanzen-vorjahr/abschluss']);
+  assert.equal(both.runs[0]?.screenshots[0], shot);
+  assert.equal(both.runs[1]?.screenshots[0], `vorjahr/${shot}`);
+  assert.equal(both.runs[1]?.findings[0]?.screenshot, `vorjahr/${shot}`);
+  assert.equal(both.runs[1]?.trace, 'vorjahr/traces/finanzen-vorjahr/abschluss/desktop-hell/trace.zip');
+  assert.equal(both.setup?.screenshots[0], `vorjahr/${shot}`);
+  assert.deepEqual(
+    both.parts?.map((p) => [p.name, p.result, p.duration_s, p.report]),
+    [
+      ['Abläufe', 'ok', 120, ''],
+      ['Vorjahr', 'findings', 50, 'vorjahr/report.md'],
+    ],
+  );
+  const md = markdown(both, '.cache/browsercheck/x');
+  assert.match(md, /^# Browserprüfung imkerei: Befunde \(Exit 1\)/);
+  assert.match(md, /\| finanzen-vorjahr\/abschluss \|/);
+  assert.match(md, /\| finanzen\/abschluss \|/);
+  assert.match(md, /→ vorjahr\/screenshots\//);
+  assert.match(md, /^Durchgänge: Abläufe grün \(Exit 0, 120 s\) · Vorjahr Befunde \(Exit 1, 50 s, vorjahr\/report\.md\)$/m);
+  assert.match(md, /^Tests: 2 bestanden, 1 gescheitert$/m);
+  assert.match(md, /^Ordner: \.cache\/browsercheck\/x /m);
+  assert.ok(md.trimEnd().split('\n').length <= MAX_LINES);
+});
+
+test('combine: a set-up failure of either pass wins, errors name their pass', () => {
+  const first = summarize([], selftestOK, 'flows', 1, 'timedout');
+  const second = summarize(vorjahrRuns(), undefined, 'vorjahr', 1, 'passed', vorjahrSetup());
+  const both = combine(first, second, 'vorjahr', 2);
+  assert.equal(both.result, 'setup_failed');
+  assert.match(both.error ?? '', /^Abläufe: Die Prüfung hat ihr Zeitlimit/);
+  assert.equal(combine(second, first, 'vorjahr', 2).result, 'setup_failed');
+  assert.match(combine(undefined, first, 'vorjahr', 2).error ?? '', /^Vorjahr: /);
+});
+
+test('combine: only the second pass ran', () => {
+  const second = summarize(vorjahrRuns(), undefined, 'vorjahr', 30, 'passed', vorjahrSetup());
+  const both = combine(undefined, second, 'vorjahr', 35);
+  assert.equal(both.result, 'ok');
+  assert.equal(both.selftest, undefined);
+  assert.deepEqual(both.parts?.map((p) => p.name), ['Vorjahr']);
+  assert.equal(partsLine(both.parts ?? []), 'Durchgänge: Vorjahr grün (Exit 0, 30 s, vorjahr/report.md)');
+});
+
+const BUG = 'bekannter Fehler, Finanzen F4c-iii: Druckansicht zeigt Leiste und Menü';
+const bugRun = (project: string, status: TestRun['status'], more: Partial<TestRun> = {}): TestRun => ({
+  flow: 'finanzen-vorjahr/abschluss',
+  project,
+  title: 'Druckansicht ohne Leiste und Menü',
+  status,
+  fail: BUG,
+  error: 'expect(locator).toBeHidden() failed',
+  ...more,
+});
+
+test('a known bug that fails as expected keeps exit 0 but is named: test line, section, known in report.json', () => {
+  const tests = [testRun('a', 'passed', { flow: 'finanzen-vorjahr/abschluss' }), bugRun('desktop-hell', 'failed'), bugRun('desktop-dunkel', 'failed')];
+  const runs = mergeRuns(tests);
+  assert.deepEqual(runs.map((r) => [r.project, r.status, r.findings.length]), [['desktop-dunkel', 'passed', 0], ['desktop-hell', 'passed', 0], ['mobile-hell', 'passed', 0]]);
+  const r = summarize(runs, undefined, 'vorjahr', 1, 'passed', vorjahrSetup());
+  assert.equal(EXIT[r.result], 0);
+  assert.deepEqual(r.known, [
+    {
+      flow: 'finanzen-vorjahr/abschluss',
+      title: 'Druckansicht ohne Leiste und Menü',
+      ticket: 'Finanzen F4c-iii',
+      what: 'Druckansicht zeigt Leiste und Menü',
+      projects: ['desktop-dunkel', 'desktop-hell'],
+      error: 'expect(locator).toBeHidden() failed',
+    },
+  ]);
+  const md = markdown(r);
+  assert.match(md, /^Tests: 2 bestanden, bekannte Fehler: 2$/m);
+  assert.match(md, /^## Bekannte Fehler \(1, test\.fail, Exit bleibt 0; behoben → test\.fail entfernen\)$/m);
+  assert.match(md, /^- finanzen-vorjahr\/abschluss „Druckansicht ohne Leiste und Menü“ \(desktop-dunkel, desktop-hell\): Finanzen F4c-iii, Druckansicht zeigt Leiste und Menü$/m);
+  assert.equal(flowTable(runs).rows[0]?.green, true);
+});
+
+test('a known bug that passed is fixed: exit 1, "test.fail entfernen"', () => {
+  const runs = mergeRuns([bugRun('mobile-hell', 'passed', { error: undefined })]);
+  assert.equal(runs[0]?.status, 'failed');
+  assert.deepEqual(runs[0]?.findings.map((f) => f.detail), [`Bekannter Fehler ist behoben – test.fail entfernen (${BUG})`]);
+  const r = summarize(runs, undefined, 'vorjahr', 1, 'passed', vorjahrSetup());
+  assert.equal(EXIT[r.result], 1);
+  assert.equal(r.known, undefined);
+  assert.match(markdown(r), /Bekannter Fehler ist behoben – test\.fail entfernen/);
+  assert.match(markdown(r), /^Tests: 1 bestanden, 1 gescheitert$/m);
+});
+
+test('a known bug does not hide other trouble: a timeout, findings, a skipped test, test.fail without ticket', () => {
+  // Playwright counts a timeout of a test.fail test as unexpected, so do we.
+  assert.equal(EXIT[flowsOf([bugRun('mobile-hell', 'timedOut', { error: 'Test timeout of 30000ms exceeded.' })]).result], 1);
+  // Findings of vos.check stay findings in a test expected to fail.
+  const axe = flowsOf([bugRun('mobile-hell', 'failed', { data: data([finding('axe')]) })]);
+  assert.equal(EXIT[axe.result], 1);
+  assert.equal(axe.known?.length, 1);
+  // A skipped test is still exit 1 beside a known bug (test.fixme is no way around it).
+  const skipped = flowsOf([bugRun('mobile-hell', 'failed'), testRun('b', 'skipped', { flow: 'finanzen-vorjahr/abschluss', data: undefined })]);
+  assert.equal(EXIT[skipped.result], 1);
+  assert.match(markdown(skipped), /^Tests: 0 bestanden, bekannte Fehler: 1, 1 übersprungen$/m);
+  const bare = flowsOf([bugRun('mobile-hell', 'failed', { fail: 'kaputt' })]);
+  assert.equal(EXIT[bare.result], 1);
+  assert.match(bare.runs[0]?.findings[0]?.detail ?? '', /^test\.fail ohne Ticket: „kaputt“/);
+});
+
+test('the self-test: its failing test must fail for real, not as a known bug', () => {
+  const tests = SELFTEST_TESTS.map((t) => (t.title === SELFTEST_FAILING ? { ...t, known: BUG } : t));
+  const st = selftestRun(['axe', 'console', 'csp', 'overflow', 'target'], tests);
+  const r = summarize([run('imkerei/a', 'mobile-hell')], st, 'flows', 1);
+  assert.equal(r.result, 'setup_failed');
+  assert.equal(r.selftest?.failed_test_detected, false);
+  // A known bug in the flows leaves the self-test alone.
+  const ok = summarize(mergeRuns([bugRun('mobile-hell', 'failed')]), selftestOK, 'flows', 1);
+  assert.equal(EXIT[ok.result], 0);
+  assert.equal(ok.selftest?.ok, true);
+});
+
+test('combine names the known bugs of both passes, report.md the traces of each pass where they are', () => {
+  const first = summarize([run('finanzen/abschluss', 'mobile-hell')], selftestOK, 'flows', 120);
+  const second = summarize(mergeRuns([bugRun('desktop-hell', 'failed')]), undefined, 'vorjahr', 50, 'passed', vorjahrSetup());
+  const both = combine(first, second, 'vorjahr', 180);
+  assert.equal(EXIT[both.result], 0);
+  assert.deepEqual(both.known?.map((k) => k.projects), [['desktop-hell']]);
+  assert.match(markdown(both), /^Tests: 2 bestanden, bekannte Fehler: 1$/m);
+
+  const red = run('finanzen-vorjahr/abschluss', 'desktop-hell', [finding('step')]);
+  red.trace = 'traces/finanzen-vorjahr/abschluss/desktop-hell/trace.zip';
+  const redFirst = run('finanzen/abschluss', 'mobile-hell', [finding('step')]);
+  redFirst.trace = 'traces/finanzen/abschluss/mobile-hell/trace.zip';
+  const md = markdown(combine(summarize([redFirst], selftestOK, 'flows', 1), summarize([red], undefined, 'vorjahr', 1, 'passed', vorjahrSetup()), 'vorjahr', 2));
+  assert.match(md, /^Traces der roten Läufe: traces\/…\/trace\.zip, vorjahr\/traces\/…\/trace\.zip, ansehen unter https:\/\/trace\.playwright\.dev\.$/m);
 });

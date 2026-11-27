@@ -40,6 +40,9 @@ export const SELFTEST_KINDS: Kind[] = ['axe', 'console', 'csp', 'overflow', 'tar
 /** The test of the self-test that fails on purpose (flows/selftest.spec.ts). */
 export const SELFTEST_FAILING = 'Selbsttest: absichtlich gescheitert';
 
+/** A test with test.fail (a known bug) that passed: the bug is fixed. */
+export const KNOWN_FIXED = 'Bekannter Fehler ist behoben – test.fail entfernen';
+
 /** End of the error a flow fails with when it only has findings (check.ts). */
 export const FINDINGS_ERROR = 'Befund(e), siehe report.md';
 
