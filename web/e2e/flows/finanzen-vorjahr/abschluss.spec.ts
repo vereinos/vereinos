@@ -1,16 +1,8 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { withLock } from '../../src/core.ts';
 import { accountLabel, BANK, expectHelp, plain, slot, status, t } from '../finanzen/steps.ts';
 import { askToClose, check, closeButton, expectChecksMet, MAX_REASON, pastYears, show, signIn, STATEMENT, STATEMENT_SHOWN, stateOf } from './years.ts';
-
-/** The element with the focus, for the annotations of a known finding. */
-async function activeElement(page: Page): Promise<string> {
-  return page.evaluate(() => {
-    const el = document.activeElement;
-    return el ? `${el.tagName.toLowerCase()} „${(el.textContent ?? '').trim().slice(0, 40)}“` : 'nichts';
-  });
-}
 
 // The closing in the pass "Vorjahr" (docs/browserpruefung.md): the set-up
 // (setup.ts) closed the year before last and left last year open with
@@ -98,18 +90,6 @@ test('Nachweis und Wiederöffnen', async ({ page, vos }, info) => {
     ]) {
       await expect(hidden).toBeHidden();
     }
-    // Known finding of F10-i (docs/browserpruefung.md, "Vorjahr"): index.css
-    // hides the bar and the menu on paper and asks for a light scheme, but
-    // the bar and the menu keep display: block !important in their shadow
-    // roots, and applyTheme sets color-scheme on the root element. The
-    // screenshot shows it; the values go into the annotations of the test.
-    const paper = await page.evaluate(() => ({
-      scheme: getComputedStyle(document.documentElement).colorScheme,
-      text: getComputedStyle(document.getElementById('main') ?? document.body).color,
-      bar: getComputedStyle(document.querySelector('vos-topbar') ?? document.body).display,
-      menu: getComputedStyle(document.querySelector('vos-nav') ?? document.body).display,
-    }));
-    test.info().annotations.push({ type: 'Druckansicht (Befund F10-i)', description: JSON.stringify(paper) });
     await page.evaluate(() => window.scrollTo(0, 0));
     await vos.check(`Druckansicht ${closed}`);
     await page.emulateMedia({ media: 'screen' });
@@ -128,13 +108,8 @@ test('Nachweis und Wiederöffnen', async ({ page, vos }, info) => {
     await expect(reason).toHaveAttribute('aria-invalid', 'true');
     await expect(ask.getByText(t('closing.reopen.reasonMissing'), { exact: true })).toBeVisible();
     await expect(reason).toBeFocused();
-    // Known finding of F10-i (docs/browserpruefung.md, "Vorjahr"): after a
-    // click on "Antrag stellen" the focus stays on the button, the field
-    // with the error does not get it (submitAsk in closing.tsx moves no
-    // focus). Where it is goes into the annotations of the test.
     await ask.getByRole('button', { name: t('closing.reopen.submit'), exact: true }).click();
     await expect(reason).toHaveAttribute('aria-invalid', 'true');
-    test.info().annotations.push({ type: 'Fokus nach leerem Grund (Befund F10-i)', description: await activeElement(page) });
     await vos.check('Wiederöffnen beantragen, Grund fehlt');
     const text = `Probe ${n}`;
     await reason.fill(text);
@@ -161,11 +136,6 @@ test('Nachweis und Wiederöffnen', async ({ page, vos }, info) => {
     await expect(withdraw).toBeHidden();
     await expect(status(page, t('closing.reopen.withdrawDone', values))).toBeVisible();
     await expect(reopen.getByRole('article')).toHaveCount(0);
-    // Known finding of F10-i (docs/browserpruefung.md, "Vorjahr"): the focus
-    // goes back to "Zurückziehen" while it still stands (useReturnFocus,
-    // setTimeout 0), then the card goes with the reload and the focus is
-    // lost, instead of falling back to the heading "Wiederöffnen".
-    test.info().annotations.push({ type: 'Fokus nach dem Zurückziehen (Befund F10-i)', description: await activeElement(page) });
     const earlier = reopen.getByRole('listitem').filter({ hasText: text });
     await expect(earlier).toContainText(t('closing.reopen.stateName.WITHDRAWN'));
     await expect(reopen.getByRole('button', { name: t('closing.reopen.request'), exact: true })).toBeVisible();
@@ -173,5 +143,104 @@ test('Nachweis und Wiederöffnen', async ({ page, vos }, info) => {
     expect(await stateOf(page, closed)).toBe('CLOSED');
     await show(earlier);
     await vos.check('Antrag zurückgezogen');
+  });
+});
+
+// Known bugs (docs/browserpruefung.md, "Bekannte Fehler"), one test each so
+// that a fixed one is not hidden by one still open. test.fail keeps the run
+// green while the bug stands; once Finanzen F4c-iii fixes it, the test
+// passes, the run turns red and test.fail has to go.
+const F4C_III = 'bekannter Fehler, Finanzen F4c-iii';
+
+/** The closing record of the closed year, as printed. */
+async function printView(page: Page): Promise<void> {
+  await signIn(page);
+  const { closed } = await pastYears(page);
+  await page.goto(`/closing?year=${closed}`);
+  await expect(page.getByText(t('closing.stateClosed', { year: closed }), { exact: true })).toBeVisible();
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('[data-print-closing]')).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
+}
+
+// index.css hides the bar and the menu on paper, but both keep
+// display: block !important in their shadow roots. The host of the menu
+// has no box of its own (its rail or bar is fixed), so the check looks at
+// the nav inside.
+for (const [name, element, what] of [
+  ['Leiste', 'vos-topbar', 'die Leiste'],
+  ['Menü', 'vos-nav nav', 'das Menü'],
+] as const) {
+  test(`Druckansicht ohne ${name}`, async ({ page }) => {
+    test.fail(true, `${F4C_III}: Druckansicht zeigt ${what}`);
+    await printView(page);
+    await expect(page.locator(element)).toBeHidden({ timeout: 2_000 });
+  });
+}
+
+// The body loses the room of the rail on paper while the rail stays.
+test('Druckansicht ohne verdeckten Nachweis', async ({ page }) => {
+  test.fail(!test.info().project.use.isMobile, `${F4C_III}: Rail überdeckt den Nachweis in der Druckansicht`);
+  await printView(page);
+  const covered = await page.locator('[data-print-closing]').evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const at = document.elementFromPoint(r.left + 2, r.top + 2);
+    return !!at && !el.contains(at);
+  });
+  expect(covered, 'the top left corner of the record lies under another element').toBe(false);
+});
+
+// applyTheme sets color-scheme inline on the root element, which beats the
+// rule of index.css: white text on white paper in the dark theme.
+test('Druckansicht hell', async ({ page }) => {
+  test.fail(test.info().project.use.colorScheme === 'dark', `${F4C_III}: Druckansicht bleibt im dunklen Schema`);
+  await printView(page);
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe('light');
+});
+
+/** The section "Wiederöffnen" of the closed year; a pending request blocks the next one, hence the lock. */
+async function reopenSection(page: Page): Promise<{ closed: number; reopen: Locator }> {
+  await signIn(page);
+  const { closed } = await pastYears(page);
+  await page.goto(`/closing?year=${closed}`);
+  const reopen = page.getByRole('region', { name: t('closing.reopen.title') });
+  await expect(reopen.getByRole('button', { name: t('closing.reopen.request'), exact: true })).toBeVisible();
+  return { closed, reopen };
+}
+
+// submitAsk sets the error but moves no focus (Enter in the field keeps it there).
+test('Wiederöffnen: Fokus am Grund nach Klick ohne Grund', async ({ page }) => {
+  test.fail(true, `${F4C_III}: Fokus bleibt nach leerem Grund auf „Antrag stellen“`);
+  await withLock('finanzen-vorjahr-y2', async () => {
+    const { closed, reopen } = await reopenSection(page);
+    await reopen.getByRole('button', { name: t('closing.reopen.request'), exact: true }).click();
+    const ask = page.getByRole('dialog', { name: t('closing.reopen.askTitle', { year: closed, next: closed + 1 }) });
+    const reason = ask.getByLabel(t('closing.reopen.reason'), { exact: true });
+    await expect(reason).toBeFocused();
+    await ask.getByRole('button', { name: t('closing.reopen.submit'), exact: true }).click();
+    await expect(reason).toHaveAttribute('aria-invalid', 'true');
+    await expect(reason).toBeFocused({ timeout: 2_000 });
+  });
+});
+
+// useReturnFocus.restore focuses "Zurückziehen" while it still stands; the
+// card goes with the reload and the focus with it, instead of falling back
+// to the heading.
+test('Wiederöffnen: Fokus nach dem Zurückziehen', async ({ page }, info) => {
+  test.fail(true, `${F4C_III}: Fokus geht nach dem Zurückziehen verloren`);
+  await withLock('finanzen-vorjahr-y2', async () => {
+    const { closed, reopen } = await reopenSection(page);
+    const values = { year: closed, next: closed + 1 };
+    await reopen.getByRole('button', { name: t('closing.reopen.request'), exact: true }).click();
+    const ask = page.getByRole('dialog', { name: t('closing.reopen.askTitle', values) });
+    await ask.getByLabel(t('closing.reopen.reason'), { exact: true }).fill(`Fokus ${slot(info)}`);
+    await ask.getByRole('button', { name: t('closing.reopen.submit'), exact: true }).click();
+    const pending = reopen.getByRole('article', { name: t('closing.reopen.pendingTitle') });
+    await pending.getByRole('button', { name: t('closing.reopen.withdraw'), exact: true }).click();
+    const withdraw = page.getByRole('dialog', { name: t('closing.reopen.withdrawTitle', values) });
+    await withdraw.getByRole('button', { name: t('closing.reopen.withdrawButton', values), exact: true }).click();
+    await expect(status(page, t('closing.reopen.withdrawDone', values))).toBeVisible();
+    await expect(reopen.getByRole('article')).toHaveCount(0);
+    await expect(page.getByRole('heading', { level: 2, name: t('closing.reopen.title'), exact: true })).toBeFocused({ timeout: 2_000 });
   });
 });

@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { FullConfig, FullResult, Reporter, Suite, TestCase, TestError, TestResult } from '@playwright/test/reporter';
 import { flowOf } from './flow.ts';
 import { env, type Mode } from './env.ts';
-import { FINDINGS, FINDINGS_ERROR, SELFTEST_FAILING, SELFTEST_KINDS, plain, type Finding, type RunData } from './findings.ts';
+import { FINDINGS, FINDINGS_ERROR, KNOWN_FIXED, SELFTEST_FAILING, SELFTEST_KINDS, plain, type Finding, type RunData } from './findings.ts';
 import { clean, redact, runSecrets } from './redact.ts';
 import { SHOT_FOLDERS, folderMap } from './shots.ts';
 
@@ -26,6 +26,8 @@ export interface TestOutcome {
   status: Status;
   /** The error of Playwright, shortened. */
   error?: string;
+  /** A known bug (test.fail) that failed as expected: the reason given to test.fail. */
+  known?: string;
 }
 
 /** One flow in one project: all tests of its file there. */
@@ -42,8 +44,6 @@ export interface Run {
   /** Trace of the first red test, relative to the output directory. */
   trace?: string;
   csp?: string;
-  /** Annotations of its tests ("type: description"), such as a known finding a flow measures. */
-  notes?: string[];
 }
 
 /** One test in one project as the reporter saw it, the input of mergeRuns. */
@@ -58,8 +58,8 @@ export interface TestRun {
   error?: string;
   /** Trace file of Playwright. */
   trace?: string;
-  /** Its annotations, "type: description". */
-  notes?: string[];
+  /** The reason of test.fail, for a test expected to fail (a known bug). */
+  fail?: string;
 }
 
 /** Same finding in two tests of a flow: one, but every failed step stays. */
@@ -89,13 +89,21 @@ export function mergeRuns(tests: TestRun[]): Run[] {
       r = { flow: t.flow, project: t.project, status: 'passed', tests: [], findings: [], hints: [], allowed: [], screenshots: [] };
       runs.set(key, r);
     }
-    const status = statusOf(t.status);
-    const error = t.error ? plain(t.error) : undefined;
-    r.tests.push(error ? { title: t.title, status, error } : { title: t.title, status });
-    if (RANK[status] > RANK[r.status]) r.status = status;
     const findings = [...(t.data?.findings ?? [])];
+    // A known bug that failed as Playwright expects (a timeout is not that)
+    // keeps the run green; one that passed is fixed and the run turns red.
+    const known = t.fail !== undefined && t.status === 'failed';
+    const fixed = t.fail !== undefined && t.status === 'passed';
+    const status = fixed ? 'failed' : statusOf(t.status);
+    const error = fixed ? `${KNOWN_FIXED} (${t.fail})` : t.error ? plain(t.error) : undefined;
+    if (known && !KNOWN_REASON.test(t.fail ?? '')) {
+      findings.push({ kind: 'step', page: '', step: t.title, detail: `test.fail ohne Ticket: „${t.fail}“, erwartet „bekannter Fehler, <Ticket>: <was>“.` });
+    }
+    const outcome: TestOutcome = { title: t.title, status, ...(error ? { error } : {}), ...(known ? { known: t.fail } : {}) };
+    r.tests.push(outcome);
+    if (!known && RANK[status] > RANK[r.status]) r.status = status;
     const onlyFindings = !!error?.includes(FINDINGS_ERROR) && findings.length > 0;
-    if (status === 'failed' && !onlyFindings && !findings.some((f) => f.kind === 'step')) {
+    if (!known && status === 'failed' && !onlyFindings && !findings.some((f) => f.kind === 'step')) {
       findings.push({ kind: 'step', page: '', step: t.title, detail: error ?? t.status });
     }
     addUnique(r.findings, findings);
@@ -103,10 +111,6 @@ export function mergeRuns(tests: TestRun[]): Run[] {
     addUnique(r.allowed, t.data?.allowed);
     for (const shot of t.data?.screenshots ?? []) if (!r.screenshots.includes(shot)) r.screenshots.push(shot);
     if (!r.csp && t.data?.csp) r.csp = t.data.csp;
-    for (const note of t.notes ?? []) {
-      r.notes ??= [];
-      if (!r.notes.includes(note)) r.notes.push(note);
-    }
     if (!r.trace && t.trace && (status === 'failed' || status === 'interrupted')) r.trace = t.trace;
   }
   return [...runs.values()].sort((a, b) => a.flow.localeCompare(b.flow) || a.project.localeCompare(b.project));
@@ -157,6 +161,48 @@ export interface Report {
   setup?: Run;
   /** The report of both passes: each of them. */
   parts?: Part[];
+  /** Known bugs (test.fail) that failed as expected; they keep exit 0. */
+  known?: KnownBug[];
+}
+
+/** test.fail(…, KNOWN_REASON): "bekannter Fehler, <ticket>: <what>". */
+export const KNOWN_REASON = /^bekannter Fehler, ([^:]+): (.+)$/;
+
+/** One known bug: a test with test.fail that failed as expected, in the projects named. */
+export interface KnownBug {
+  flow: string;
+  title: string;
+  ticket: string;
+  what: string;
+  projects: string[];
+  /** The error of the test, shortened: that it failed where the bug is. */
+  error?: string;
+}
+
+/** The known bugs of runs, one per test, with the projects it failed in (pure, for the tests). */
+export function knownBugs(runs: Run[]): KnownBug[] {
+  const bugs = new Map<string, KnownBug>();
+  for (const r of runs) {
+    for (const x of r.tests) {
+      if (x.known === undefined) continue;
+      const key = `${r.flow}\n${x.title}`;
+      const bug = bugs.get(key);
+      if (bug) {
+        if (!bug.projects.includes(r.project)) bug.projects.push(r.project);
+        continue;
+      }
+      const m = KNOWN_REASON.exec(x.known);
+      bugs.set(key, {
+        flow: r.flow,
+        title: x.title,
+        ticket: m?.[1] ?? '',
+        what: m?.[2] ?? x.known,
+        projects: [r.project],
+        ...(x.error ? { error: plain(x.error, 160) } : {}),
+      });
+    }
+  }
+  return [...bugs.values()];
 }
 
 /** The test file of the set-up of the core pages (project core-setup). */
@@ -239,7 +285,7 @@ export function summarize(
   const others = selftest.tests.filter((t) => t.title !== SELFTEST_FAILING);
   const othersOK = others.length > 0 && others.every((t) => t.status === 'passed');
   const detected =
-    selftest.status === 'failed' && selftest.tests.filter((t) => t.title === SELFTEST_FAILING && t.status === 'failed').length === 1;
+    selftest.status === 'failed' && selftest.tests.filter((t) => t.title === SELFTEST_FAILING && t.status === 'failed' && !t.known).length === 1;
   const ok = kindsOK && othersOK && detected;
   report.selftest = { ok, expected, found, failed_test_detected: detected, tests: selftest.tests, findings: selftest.findings };
   if (!kindsOK) {
@@ -265,6 +311,8 @@ function flowsResult(report: Report, runs: Run[]): Report {
     return report;
   }
   report.csp.module = runs.map((r) => r.csp).find(Boolean);
+  const known = knownBugs(runs);
+  if (known.length > 0) report.known = known;
   // A skipped test is a test that checked nothing: no flow skips on purpose.
   if (runs.some((r) => r.status !== 'passed' || r.findings.length > 0)) report.result = 'findings';
   return report;
@@ -355,10 +403,16 @@ export function flowTable(runs: Run[]): FlowTable {
 /** Findings keep at least this many lines (with "… und N weitere") next to the table. */
 const MIN_FINDING_LINES = 5;
 
-/** "Tests: 3 bestanden, 1 gescheitert": tests by status, zeros left out but "bestanden". */
+/**
+ * "Tests: 3 bestanden, bekannte Fehler: 1, 1 gescheitert": tests by status,
+ * zeros left out but "bestanden"; a known bug that failed as expected is
+ * not "gescheitert".
+ */
 export function testLine(all: TestOutcome[]): string {
-  const n = (s: Status) => all.filter((t) => t.status === s).length;
+  const n = (s: Status) => all.filter((t) => t.status === s && t.known === undefined).length;
   const parts = [`${n('passed')} bestanden`];
+  const known = all.filter((t) => t.known !== undefined).length;
+  if (known > 0) parts.push(`bekannte Fehler: ${known}`);
   for (const [s, word] of [
     ['failed', 'gescheitert'],
     ['interrupted', 'abgebrochen'],
@@ -405,6 +459,7 @@ export function markdown(r: Report, folder = env.outHost): string {
     );
   }
   if (r.module === 'core') tail.push('Selbsttest: läuft nur ohne --core (seine Prüfseite gehört zum Testkern).');
+  tail.push(...knownLines(r.known ?? [], new Set(flows.map((x) => x.project))));
   if (r.csp.module) tail.push(`CSP ${r.module === 'core' ? 'des Kerns' : 'des Moduls'}: \`${r.csp.module}\``);
   const known = unique(flows.flatMap((x) => x.allowed));
   if (known > 0) {
@@ -420,10 +475,8 @@ export function markdown(r: Report, folder = env.outHost): string {
   if (kinds.length > 0) {
     tail.push(`Hinweise, kein Fehler: ${kinds.map(([k, n]) => `${k} ${n}`).join(', ')}; siehe hints in report.json.`);
   }
-  const notes = [...new Set([...setup, ...flows].flatMap((x) => x.notes ?? []).map((n) => n.split(': ')[0]))];
-  if (notes.length > 0) tail.push(`Notizen der Abläufe: ${notes.join(', ')}; Werte unter notes in report.json.`);
-  const traces = flows.filter((x) => x.trace).length;
-  if (traces > 0) tail.push(`Traces der roten Läufe: traces/…/trace.zip, ansehen unter https://trace.playwright.dev.`);
+  const traces = [...new Set(flows.filter((x) => x.trace).map((x) => x.trace?.replace(/traces\/.*$/, 'traces/…/trace.zip')))];
+  if (traces.length > 0) tail.push(`Traces der roten Läufe: ${traces.join(', ')}, ansehen unter https://trace.playwright.dev.`);
   if (folder) tail.push(`Ordner: ${folder} (Pfade oben relativ dazu)`);
   tail.push(`Dauer: ${r.duration_s} s`);
 
@@ -484,6 +537,17 @@ export function markdown(r: Report, folder = env.outHost): string {
   return join(top, findings(room), table, tail).slice(0, MAX_LINES).join('\n') + '\n';
 }
 
+/** At most this many known bugs by name in report.md; all of them are in report.json. */
+const MAX_KNOWN_LINES = 6;
+
+/** The section of the known bugs in report.md: green, but never silent. */
+function knownLines(known: KnownBug[], projects: Set<string>): string[] {
+  if (known.length === 0) return [];
+  const lines = known.map((k) => `- ${k.flow} „${k.title}“ (${where(new Set(k.projects), projects)}): ${k.ticket}, ${k.what}`);
+  const shown = lines.length > MAX_KNOWN_LINES ? [...lines.slice(0, MAX_KNOWN_LINES - 1), `- … und ${lines.length - MAX_KNOWN_LINES + 1} weitere, siehe known in report.json`] : lines;
+  return ['', `## Bekannte Fehler (${known.length}, test.fail, Exit bleibt 0; behoben → test.fail entfernen)`, ...shown, ''];
+}
+
 /** The worse of two results (by exit code). */
 function worse(a: Result, b: Result): Result {
   return EXIT[a] >= EXIT[b] ? a : b;
@@ -515,6 +579,8 @@ export function combine(first: Report | undefined, second: Report, dir: string, 
     report,
   });
   const errors = [first?.error && `Abläufe: ${first.error}`, second.error && `Vorjahr: ${second.error}`].filter(Boolean);
+  const runs = [...(first?.runs ?? []), ...second.runs.map(move)];
+  const known = knownBugs(runs);
   return {
     result: first ? worse(first.result, second.result) : second.result,
     duration_s: duration,
@@ -522,8 +588,9 @@ export function combine(first: Report | undefined, second: Report, dir: string, 
     ...(errors.length > 0 ? { error: errors.join(' ') } : {}),
     csp: first?.csp.module ? first.csp : second.csp,
     ...(first?.selftest ? { selftest: first.selftest } : {}),
-    runs: [...(first?.runs ?? []), ...second.runs.map(move)],
+    runs,
     ...(second.setup ? { setup: move(second.setup) } : {}),
+    ...(known.length > 0 ? { known } : {}),
     parts: [...(first ? [part('Abläufe', first, '')] : []), part('Vorjahr', second, at('report.md'))],
   };
 }
@@ -581,7 +648,7 @@ export default class VosReporter implements Reporter {
       data: att?.body ? (JSON.parse(redact(att.body.toString('utf8'), secrets)) as RunData) : undefined,
       error: message === undefined ? undefined : clean(message, secrets),
       trace: trace?.path,
-      notes: result.annotations.filter((a) => a.description).map((a) => redact(`${a.type}: ${a.description}`, secrets)),
+      ...(test.expectedStatus === 'failed' ? { fail: redact(result.annotations.find((a) => a.type === 'fail')?.description ?? '', secrets) } : {}),
     });
   }
 
