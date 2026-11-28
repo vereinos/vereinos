@@ -12,6 +12,8 @@ export const keys = {
   me: ['me'] as const,
   settings: ['settings'] as const,
   mailCounts: ['settings', 'mail'] as const,
+  // Not under settings: saving the club data does not ask the core again.
+  coreClub: ['coreClub'] as const,
   setup: ['setup'] as const,
   exemptions: ['exemptions'] as const,
   exemptionStatus: ['exemptions', 'status'] as const,
@@ -64,6 +66,28 @@ export function useSettings() {
 /** The mails "receipt ready" per state; only with spenden.einrichten. */
 export function useMailCounts() {
   return useQuery({ queryKey: keys.mailCounts, queryFn: api.mailCounts });
+}
+
+/**
+ * The name of the club at the core (trimmed), for filling the empty field
+ * of the wizard and for the hint at a different name; only with
+ * spenden.einrichten. A failure counts as no name and is not retried: the
+ * name is a suggestion, never a reason for an error.
+ */
+export function useCoreClub(enabled: boolean) {
+  return useQuery({
+    queryKey: keys.coreClub,
+    queryFn: async () => {
+      try {
+        return (await api.coreClub()).name?.trim() || null;
+      } catch {
+        return null;
+      }
+    },
+    enabled,
+    retry: false,
+    staleTime: 60_000,
+  });
 }
 
 /** The state of the setup wizard; only the page /setup asks, with spenden.einrichten. */

@@ -47,6 +47,10 @@ test('Einrichtung', async ({ page, vos }) => {
   await vos.check('Vereinsdaten ausgefüllt');
   await club.getByRole('button', { name: t('action.save'), exact: true }).click();
   await expect(status(page, t('settings.club.saved'))).toBeVisible();
+  // The test core calls the club otherwise (ClubName in core/cmd/vos-testcore/register.go): a hint, the field stays.
+  await expect(club.getByText(t('settings.club.coreNameDiffers', { name: 'Musterverein Testhausen e. V.' }), { exact: true })).toBeVisible();
+  await expect(club.getByLabel(t('settings.club.name'), { exact: true })).toHaveValue('TSV Musterstadt e. V.');
+  await vos.check('Vereinsname weicht vom Kern ab');
 
   // The backup: ticked here or by another project meanwhile.
   const box = page.getByRole('checkbox', { name: t('settings.backup.label') });

@@ -6,7 +6,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Select } from '@vereinos/ui/components/select';
 import { Textarea } from '@vereinos/ui/components/textarea';
-import { keys, useChange, useExemptions, useExemptionStatus, useMailCounts, useMe, useSettings } from '@/api/hooks';
+import { keys, useChange, useCoreClub, useExemptions, useExemptionStatus, useMailCounts, useMe, useSettings } from '@/api/hooks';
 import { StatusBanners } from '@/components/banners';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Switch } from '@/components/switch';
@@ -155,6 +155,7 @@ function ClubForm({ settings, onSaved }: { settings: Settings; onSaved: (m: stri
         setDraft={setDraft}
         error={err}
         readOnly={readOnly}
+        savedName={settings.club_name}
         fee={<FeeClause value={draft.fee_clause} onChange={(v) => setDraft((d) => ({ ...d, fee_clause: v }))} disabled={readOnly} />}
       />
       <MemberMail value={draft.member_mail} onChange={(v) => setDraft((d) => ({ ...d, member_mail: v }))} disabled={readOnly} />
@@ -172,22 +173,33 @@ function ClubForm({ settings, onSaved }: { settings: Settings; onSaved: (m: stri
 /**
  * The fields of the club data, shared by /settings and the setup wizard;
  * fee is put between the signer and the role (the question on membership
- * fees on /settings).
+ * fees on /settings). nameHint stands at the name (the wizard: taken from
+ * the core); else, if the saved name differs from the name at the core, a
+ * hint gives the latter. The draft never changes by it: the name on the
+ * receipts must match the notice of the tax office.
  */
 export function ClubFields({
   draft,
   setDraft,
   error,
   readOnly,
+  savedName,
+  nameHint,
   fee,
 }: {
   draft: ClubDraft;
   setDraft: Dispatch<SetStateAction<ClubDraft>>;
   error: (k: keyof ClubDraft) => string | undefined;
   readOnly: boolean;
+  /** settings.club_name: null while no name was ever saved. */
+  savedName: string | null;
+  nameHint?: string;
   fee?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const may = usePermissions();
+  const coreName = useCoreClub(may.setup).data ?? null;
+  const differs = savedName !== null && coreName !== null && savedName.trim() !== coreName;
   const set = (k: keyof ClubDraft) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft((d) => ({ ...d, [k]: e.target.value }));
   const input = (k: keyof ClubDraft, label: string, max: number, extra: { hint?: string; placeholder?: string } = {}) => (
     <Field label={label} hint={extra.hint} error={error(k)}>
@@ -196,7 +208,9 @@ export function ClubFields({
   );
   return (
     <>
-      {input('club_name', t('settings.club.name'), LIMITS.clubName)}
+      {input('club_name', t('settings.club.name'), LIMITS.clubName, {
+        hint: nameHint ?? (differs ? t('settings.club.coreNameDiffers', { name: coreName }) : undefined),
+      })}
       {input('street', t('settings.club.street'), LIMITS.addressPart)}
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3">
         {input('postcode', t('settings.club.postcode'), LIMITS.addressPart)}
