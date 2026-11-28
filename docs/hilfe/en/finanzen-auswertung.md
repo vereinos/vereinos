@@ -35,7 +35,7 @@ The lights are **no tax advice** and replace no tax return. They help to ask in 
 
 **Print working state** opens the overview with the lights as a page to print – for treasurer and board, not for the meeting. **Download CSV** saves the overview as the file `finanzen-<year>.csv` for a spreadsheet.
 
-If the browser blocks the new window, the treasury says so. Then allow pop-ups for this page and try again. Report, page and file hold no booking texts and no names. On a phone the cash report leaves out the column **Art** (kind of account) on the screen so the closing balance comes closer; the printout has it.
+If the browser blocks the new window, the treasury says so. Then allow pop-ups for this page and try again. Report, page and file hold no booking texts and no names. On narrow screens the cash report leaves out the column **Art** (bank account or cash box) to save space; you still see the closing balance only when you scroll or swipe the table sideways. The printout has the column.
 
 ## Balance in the cash book {#bestand}
 
