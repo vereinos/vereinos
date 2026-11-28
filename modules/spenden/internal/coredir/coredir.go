@@ -21,6 +21,10 @@
 // MemberOfSub and AccountOf decide who sees or is sent personal data, so
 // they answer only from a register at most FreshFor old and never bridge
 // an outage; Members and MemberKnown do, up to StaleFor.
+//
+// The name of the club (ClubName, GET /api/v1/module/club) only fills
+// the field of the setup wizard and a hint; it lives in memory for
+// ClubMaxAge and is never logged.
 package coredir
 
 import (
@@ -30,6 +34,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -75,6 +80,8 @@ type Config struct {
 	Client *http.Client
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
+	// Logger gets the warnings of ClubName; nil logs nothing.
+	Logger *slog.Logger
 }
 
 // Member is a member of the register: pseudonym, names and member number,
@@ -111,6 +118,7 @@ type Client struct {
 	// accounts are the members with an account.
 	accounts map[string]bool
 	pages    []page
+	club     clubCache
 	// fetched is when the cache counts as fetched; ForgetMember resets it.
 	fetched time.Time
 	// ok is when the core last answered usably; it bounds StaleFor.
@@ -123,6 +131,9 @@ type Client struct {
 
 // New returns a client.
 func New(cfg Config) *Client {
+	if cfg.Logger == nil {
+		cfg.Logger = slog.New(slog.DiscardHandler)
+	}
 	c := &Client{cfg: cfg, now: cfg.Now}
 	if c.now == nil {
 		c.now = time.Now

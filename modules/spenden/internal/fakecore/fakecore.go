@@ -2,8 +2,8 @@
 // module Spenden: an httptest server with its own ES256 keys
 // (sdk/vosauth/vosauthtest) that serves the JWKS, the token endpoint, the
 // role directory, the member register, the addresses of members
-// (vos-address.v1), the notification endpoint and the mail endpoint
-// (mail-message.v1), and signs ID and call
+// (vos-address.v1), the name of the club (vos-club.v1), the notification
+// endpoint and the mail endpoint (mail-message.v1), and signs ID and call
 // tokens like the core does. Only tests import it;
 // sdk/vosauth/vosauthtest/guard_test.go keeps it out of every program.
 package fakecore
@@ -98,7 +98,22 @@ type Core struct {
 	mails      []Mail
 	mailIDs    map[string]string
 	mailStatus int
+	// clubName is the name of the club (vos-club.v1); clubOff answers 404
+	// like a core older than the route, clubStatus, if set, the status,
+	// clubBody, if set, the body; clubCalls counts the requests,
+	// clubNotModified the answers 304; clubHold, if set, makes the route
+	// hang until it is closed.
+	clubName        string
+	clubOff         bool
+	clubStatus      int
+	clubBody        string
+	clubCalls       int
+	clubNotModified int
+	clubHold        chan struct{}
 }
+
+// ClubName is the name of the club the fake core gives by default.
+const ClubName = "Förderverein Musterstadt e. V."
 
 // Address is an address of vos-address.v1.
 type Address struct {
@@ -114,7 +129,7 @@ type Address struct {
 func New(t testing.TB, issuer, moduleID, secret string) *Core {
 	t.Helper()
 	c := &Core{t: t, Issuer: issuer, ModuleID: moduleID, Secret: secret, key: vosauthtest.NewKey(t, "k-1"),
-		codes: map[string]code{}, roles: []string{"kassenwart", "vorstand"}, pageSize: 1000}
+		codes: map[string]code{}, roles: []string{"kassenwart", "vorstand"}, pageSize: 1000, clubName: ClubName}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /oidc/jwks", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -126,6 +141,7 @@ func New(t testing.TB, issuer, moduleID, secret string) *Core {
 	mux.HandleFunc("GET /api/v1/module/register", c.register)
 	mux.HandleFunc("POST /api/v1/module/addresses", c.addressesHandler)
 	mux.HandleFunc("POST /api/v1/module/mail", c.mail)
+	mux.HandleFunc("GET /api/v1/module/club", c.clubHandler)
 	c.Server = httptest.NewServer(mux)
 	t.Cleanup(c.Server.Close)
 	return c
@@ -142,6 +158,102 @@ func (c *Core) SetRoles(ids ...string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.roles = ids
+}
+
+// SetClubName sets the name of the club.
+func (c *Core) SetClubName(name string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.clubName = name
+}
+
+// SetClubRoute switches GET /api/v1/module/club off (404, a core older
+// than the route) or on.
+func (c *Core) SetClubRoute(on bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.clubOff = !on
+}
+
+// SetClubAnswer makes the club route answer status (0 is 200) and, when
+// body is not "", body instead of the name.
+func (c *Core) SetClubAnswer(status int, body string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.clubStatus, c.clubBody = status, body
+}
+
+// ClubCalls is the number of requests to the club route so far and how
+// many of them were answered 304.
+func (c *Core) ClubCalls() (calls, notModified int) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.clubCalls, c.clubNotModified
+}
+
+// HoldClub makes the club route hang like a core that takes the request
+// but does not answer, until release or the end of the request. The
+// request is counted at once.
+func (c *Core) HoldClub() (release func()) {
+	hold := make(chan struct{})
+	c.mu.Lock()
+	c.clubHold = hold
+	c.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			c.mu.Lock()
+			c.clubHold = nil
+			c.mu.Unlock()
+			close(hold)
+		})
+	}
+}
+
+func (c *Core) clubHandler(w http.ResponseWriter, r *http.Request) {
+	c.mu.Lock()
+	c.clubCalls++
+	hold := c.clubHold
+	c.mu.Unlock()
+	if hold != nil {
+		select {
+		case <-hold:
+		case <-r.Context().Done():
+			return
+		}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch {
+	case c.clubOff:
+		http.NotFound(w, r)
+		return
+	case !c.client(r):
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
+		return
+	case c.clubStatus != 0 && c.clubStatus != http.StatusOK:
+		writeJSON(w, c.clubStatus, map[string]string{"error": "internal"})
+		return
+	}
+	body := []byte(c.clubBody)
+	if c.clubBody == "" {
+		var err error
+		if body, err = json.Marshal(map[string]string{"name": c.clubName}); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal"})
+			return
+		}
+	}
+	sum := sha256.Sum256(body)
+	etag := `"` + b64.EncodeToString(sum[:16]) + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "private, no-cache")
+	if r.Header.Get("If-None-Match") == etag {
+		c.clubNotModified++
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write(body)
 }
 
 // SetRolesStatus makes the role directory answer status; 0 is normal.

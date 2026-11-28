@@ -168,6 +168,8 @@ export const api = {
   settings: () => request<Settings>('GET', '/api/settings'),
   putSettings: (s: SettingsInput) => request<Settings>('PUT', '/api/settings', s),
   mailCounts: () => request<MailCounts>('GET', '/api/settings/mail'),
+  /** The name of the club at the core; null when it has none or does not answer. */
+  coreClub: () => request<{ name: string | null }>('GET', '/api/settings/core-club'),
   confirmBackup: () => request<Settings>('POST', '/api/settings/backup-confirmed', { confirm: true }),
   setup: () => request<SetupInfo>('GET', '/api/setup'),
   putSetup: (state: Exclude<SetupState, 'open'>) => request<SetupInfo>('PUT', '/api/setup', { state }),

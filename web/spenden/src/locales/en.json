@@ -280,7 +280,8 @@
       "saved": "Club data saved.",
       "updated": "Last saved: {{at}}",
       "feeClauseHint": "“Yes” puts the sentence that the donation is not a membership fee on every receipt. That is usual where membership fees of the club are not deductible, as for sports clubs. If in doubt, ask the tax adviser or the tax office. Without an answer there are no receipts.",
-      "feeClauseHelp": "Help on this question"
+      "feeClauseHelp": "Help on this question",
+      "coreNameDiffers": "The club settings call the club “{{name}}”. Receipts use the name entered here, and it must match the tax exemption notice."
     },
     "memberMail": {
       "label": "Tell members by email when a receipt is issued",
@@ -746,7 +747,8 @@
     "club": {
       "title": "Club data",
       "intro": "These details appear on every donation receipt. Every receipt needs name, address, tax office and tax number; you can change them later under “Settings”.",
-      "refused": "The club does not accept the club data like this. Please check the details, for instance for invisible special characters from a copied template."
+      "refused": "The club does not accept the club data like this. Please check the details, for instance for invisible special characters from a copied template.",
+      "prefilled": "Taken from the club settings. Please check it against your tax exemption notice; receipts print it exactly like this."
     },
     "fee": {
       "title": "Membership fee",
