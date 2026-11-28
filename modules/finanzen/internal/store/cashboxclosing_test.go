@@ -326,7 +326,8 @@ func TestMigrateToCashBoxClosings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`DROP TABLE cash_box_closings`, `DELETE FROM schema_migrations WHERE version = 13`} {
+	// Back to 0012: the tables of later migrations go too.
+	for _, q := range []string{`DROP TABLE cash_box_closings`, `DROP TABLE budget_lines`, `DROP TABLE budgets`, `DELETE FROM schema_migrations WHERE version >= 13`} {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
 		}

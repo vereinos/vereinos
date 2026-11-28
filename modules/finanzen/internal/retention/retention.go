@@ -13,8 +13,9 @@ import (
 
 const (
 	// RecordYears: entries with their lines, cash counts, the closing of
-	// a year and the audit note are kept until December 31st of their
-	// fiscal year plus this many years (decision E4, R1-f).
+	// a year, the audit note and the budget (F5-i, every version) are
+	// kept until December 31st of their fiscal year plus this many years
+	// (decision E4, R1-f).
 	RecordYears = 10
 	// AuditYears: a row of audit_log is kept from the day of its entry
 	// this many years, to the day.
@@ -96,7 +97,7 @@ func day(t time.Time) time.Time {
 }
 
 // RecordRetainUntil is the last day of an entry, a cash count, the
-// closing or the audit note of the fiscal year (R1-f).
+// closing, the audit note or the budget of the fiscal year (R1-f).
 func RecordRetainUntil(year int) time.Time {
 	return time.Date(year+RecordYears, time.December, 31, 0, 0, 0, 0, time.UTC)
 }
