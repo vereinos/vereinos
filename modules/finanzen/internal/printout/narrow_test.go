@@ -20,7 +20,52 @@ const printBlock = `@media print {
 
 // wideHint is the hint before the frames of a section, shown on a narrow
 // screen only.
-const wideHint = `<p class="wide-hint">Breite Tabelle: zum Weiterlesen seitlich wischen.</p>`
+const wideHint = `<p class="wide-hint">Breite Tabelle: zum Weiterlesen seitlich scrollen oder wischen.</p>`
+
+// outsideScreen is report.css without its blocks @media print and
+// @media screen, verbatim: the rules for the screen must not leak into
+// the printout, and a rule changed by mistake shows here.
+const outsideScreen = `:root { color-scheme: light; }
+body {
+  margin: 0 auto;
+  padding: 1rem;
+  max-width: 60rem;
+  font: 0.95rem/1.4 system-ui, sans-serif;
+  background: Canvas;
+  color: CanvasText;
+}
+h1 { font-size: 1.4rem; margin: 0.25rem 0; }
+h2 { font-size: 1.1rem; margin: 1.5rem 0 0.4rem; }
+h3 { font-size: 1rem; margin: 1rem 0 0.3rem; }
+p { margin: 0.4rem 0; }
+.club { font-weight: 600; overflow-wrap: anywhere; }
+.draft { display: inline-block; border: 2px solid CanvasText; padding: 0.1rem 0.6rem; font-weight: bold; letter-spacing: 0.1em; text-transform: uppercase; }
+table { width: 100%; border-collapse: collapse; margin: 0.4rem 0 0.8rem; }
+th, td { border-bottom: 1px solid GrayText; padding: 0.25rem 0.4rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+th { font-weight: 600; }
+.facts th { overflow-wrap: normal; hyphens: auto; }
+.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.val { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
+tr.sum td, tr.sum th { font-weight: 600; border-top: 1px solid CanvasText; }
+.prior { color: GrayText; }
+.head { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+.notes { margin-top: 1.5rem; font-size: 0.85rem; }
+.notes p { margin: 0.3rem 0; }
+@page { size: A4; margin: 15mm; }
+
+.light::before { content: ""; display: inline-block; width: 0.7em; height: 0.7em; margin-right: 0.35em; border: 1px solid CanvasText; border-radius: 50%; vertical-align: -0.05em; }
+.light-green::before { background: #2e7d32; }
+.light-yellow::before { background: #f9a825; }
+.light-red::before { background: #c62828; }
+.light-grey::before { background: GrayText; }
+.light-off::before { background: transparent; }
+.sign { display: flex; gap: 2rem; margin-top: 3rem; }
+.sign p { flex: 1; border-top: 1px solid CanvasText; padding-top: 0.2rem; }
+.fixed { font-weight: 600; }
+.wide-hint { display: none; }
+
+
+`
 
 // mediaBlocks cuts the blocks of css whose head starts with head, each up
 // to its closing brace, and returns them and the rest of css.
@@ -77,6 +122,23 @@ func frames(t *testing.T, name, page string) []string {
 	return labels
 }
 
+// kindColumn checks that the column Art of the accounts of page hides on
+// a narrow screen as a whole: its head and every cell carry the class
+// kind, and no other column does.
+func kindColumn(t *testing.T, page string) {
+	t.Helper()
+	_, table, ok := strings.Cut(page, `aria-label="Bestände der Konten"`)
+	table, _, ok2 := strings.Cut(table, "</table>")
+	if !ok || !ok2 {
+		t.Fatal("report: no table of the accounts")
+	}
+	rows := strings.Count(table, "<tr>")
+	if !strings.Contains(table, `<th scope="col" class="kind">Art</th>`) || rows < 2 ||
+		strings.Count(table, `<td class="kind">`) != rows-1 || strings.Count(page, `class="kind"`) != rows {
+		t.Errorf("report: the column Art is not marked as a whole:\n%s", table)
+	}
+}
+
 // TestPrintoutNarrow: at 360 px the wide tables of the cash report and of
 // the overview scroll in a frame of their own with a hint before it (F4a-iv);
 // the rules for it work on the screen only, so A4 stays as it was. The
@@ -93,6 +155,8 @@ func TestPrintoutNarrow(t *testing.T) {
 		".wide th.num { white-space: normal; }",
 		".wide:focus-visible {",
 		".prior { color: #5f5f5f; }",
+		".wide { margin: 0.4rem 0 0.8rem; }",
+		".wide > table { margin: 0; }",
 	} {
 		if !strings.Contains(screen, want) {
 			t.Errorf("report.css: @media screen lacks %q", want)
@@ -101,11 +165,11 @@ func TestPrintoutNarrow(t *testing.T) {
 	if !regexp.MustCompile(`\.wide \{[^}]*overflow-x: auto;`).MatchString(screen) {
 		t.Error("report.css: .wide does not scroll on the screen")
 	}
-	if !regexp.MustCompile(`@media screen and \(max-width: 40rem\) \{\s*\.wide-hint \{ display: block; font-size: 0\.85rem; color: #5f5f5f; \}\s*\}`).MatchString(screen) {
-		t.Error("report.css: the hint does not show on a narrow screen")
+	if !regexp.MustCompile(`@media screen and \(max-width: 40rem\) \{\s*\.wide-hint \{ display: block; font-size: 0\.85rem; color: #5f5f5f; \}\s*\.kind \{ display: none; \}\s*\}`).MatchString(screen) {
+		t.Error("report.css: on a narrow screen the hint does not show or the column Art does not hide")
 	}
-	if strings.Count(rest, ".wide-hint { display: none; }") != 1 || strings.Count(rest, "wide") != 1 {
-		t.Errorf("report.css: outside @media screen only the hidden hint is new:\n%s", rest)
+	if rest != outsideScreen {
+		t.Errorf("report.css: outside @media screen and @media print changed:\n%s", rest)
 	}
 
 	areas := []string{"Ideeller Bereich", "Vermögensverwaltung", "Zweckbetrieb", "Wirtschaftlicher Geschäftsbetrieb"}
@@ -122,6 +186,7 @@ func TestPrintoutNarrow(t *testing.T) {
 		if got := frames(t, "report", string(page)); strings.Join(got, "|") != strings.Join(report, "|") {
 			t.Errorf("report, prior %v: frames %q, want %q", prior, got, report)
 		}
+		kindColumn(t, string(page))
 		o := overview(prior)
 		o.CarryCorrections = []store.CarryCorrection{{AccountID: "k", DocNo: "K1-2026-0001", AmountCents: 3000}}
 		page, err = OverviewPage(o, nil, "")

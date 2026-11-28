@@ -322,26 +322,83 @@ async function expectFits(win: Page, vos: Vos, info: TestInfo, step: string, fra
   return size;
 }
 
+/** What accountsView measured in the table "Bestände der Konten" of the cash report. */
+interface AccountsView {
+  /** Cells of the column Art (.kind, head and body) that take room, and all of them. */
+  kindShown: number;
+  kindCells: number;
+  /** The cells of the column Endbestand (head and body), each with whether it lies fully inside frame and window, the frame scrolled to its start. */
+  end: { text: string; inView: boolean }[];
+  /** How far the head cell Endbestand starts from the left edge of the frame, and how far it would start with Art shown, in px. */
+  endLeft: number;
+  endLeftWithKind: number;
+}
+
+/** Measures the table "Bestände der Konten" in win as it is now, without scrolling it. */
+async function accountsView(win: Page): Promise<AccountsView> {
+  return win.evaluate(() => {
+    const frame = document.querySelector<HTMLElement>('.wide[aria-label="Bestände der Konten"]')!;
+    frame.scrollLeft = 0;
+    const box = frame.getBoundingClientRect();
+    const right = Math.min(box.right, document.documentElement.clientWidth) + 0.5;
+    const kinds = [...frame.querySelectorAll<HTMLElement>('.kind')];
+    const end = [...frame.querySelectorAll('tr')].map((tr) => tr.lastElementChild!).filter((c) => !c.hasAttribute('colspan'));
+    const endLeft = () => Math.round(end[0]!.getBoundingClientRect().left - box.left);
+    const view = {
+      kindShown: kinds.filter((c) => getComputedStyle(c).display !== 'none' && c.offsetWidth > 0).length,
+      kindCells: kinds.length,
+      end: end.map((c) => {
+        const r = c.getBoundingClientRect();
+        return { text: (c.textContent ?? '').trim(), inView: r.width > 0 && r.left >= box.left - 0.5 && r.right <= right };
+      }),
+      endLeft: endLeft(),
+    };
+    for (const c of kinds) c.style.setProperty('display', 'table-cell', 'important');
+    const endLeftWithKind = endLeft();
+    for (const c of kinds) c.style.removeProperty('display');
+    return { ...view, endLeftWithKind };
+  });
+}
+
 /** The frames of the cash report of a year with a year before (report.go). */
 const REPORT_FRAMES = ['Bestände der Konten', ...['Ideeller Bereich', 'Vermögensverwaltung', 'Zweckbetrieb', 'Wirtschaftlicher Geschäftsbetrieb'].map((a) => `Einnahmen und Ausgaben: ${a}`)];
 
-// At 360 px the cash report with the correction fits its window; printed
-// at the desktop neither hint nor frame take effect.
+// At 360 px the cash report with the correction fits its window and the
+// column Art of the accounts gives way on the screen (decided on
+// 2026-11-28). Printed at the desktop neither hint nor frame take effect,
+// and Art is there.
 test('Kassenbericht Y-1 ohne Überlauf', async ({ page, vos }, info) => {
   await signIn(page);
   const { open } = await pastYears(page);
   await page.goto(`/overview?year=${open}`);
   await expect(page.locator('[data-carry-note]')).toBeVisible();
+  const phone = !!info.project.use.hasTouch;
   let size: PrintWidth | undefined;
   let printed: PrintWidth | undefined;
+  let screen: AccountsView | undefined;
+  let paper: AccountsView | undefined;
   const text = await printWindow(page, vos, () => page.getByRole('button', { name: t('overview.report'), exact: true }).click(), 'Kassenbericht, Breite', async (win) => {
     size = await expectFits(win, vos, info, 'Kassenbericht, Breite', REPORT_FRAMES);
-    if (!info.project.use.hasTouch) {
+    screen = await accountsView(win);
+    if (!phone) {
       await win.emulateMedia({ media: 'print' });
       printed = await printWidth(win);
+      paper = await accountsView(win);
       await vos.checkWindow(win, 'Kassenbericht, Druck');
     }
   });
+  // The column Art gives way on the phone only: the closing balance comes
+  // closer by its width. It does not make the table fit 360 px (measured
+  // on 2026-11-28: the closing balances stay right of the frame), so the
+  // phone checks the move; expectFits checks the last column after
+  // scrolling.
+  expect(screen!.end.length, 'cells of the column Endbestand').toBeGreaterThanOrEqual(2);
+  expect(screen!.end[0]!.text).toBe('Endbestand');
+  expect(screen!.kindCells, 'cells of the column Art').toBe(screen!.end.length);
+  expect(screen!.kindShown, 'cells of the column Art on the screen').toBe(phone ? 0 : screen!.kindCells);
+  if (phone) expect(screen!.endLeft, 'Endbestand without Art closer than with it').toBeLessThan(screen!.endLeftWithKind);
+  else expect(screen!.end.filter((c) => !c.inView).map((c) => c.text), 'closing balances outside the window at the desktop').toEqual([]);
+  if (paper) expect(paper.kindShown, 'cells of the column Art on paper').toBe(paper.kindCells);
   expect(text).toContain(t('overview.carry.note'));
   const accounts = size!.frames[0]!;
   expect(accounts.firstLines, 'lines of the first account').toBeLessThanOrEqual(2);

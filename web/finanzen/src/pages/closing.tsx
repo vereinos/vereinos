@@ -634,7 +634,7 @@ function ClubName() {
   const name = useMe().data?.clubName;
   if (!name) return null;
   return (
-    <p data-print-club="" className="text-title-medium hidden break-words print:block">
+    <p data-print-club="" className="text-title-medium hidden font-semibold break-words print:block">
       {name}
     </p>
   );

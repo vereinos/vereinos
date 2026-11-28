@@ -6,7 +6,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { SetupWizard } from '@vereinos/ui/components/setup-wizard';
-import { keys, useSettings, useSetup } from '@/api/hooks';
+import { keys, useCoreClub, useSettings, useSetup } from '@/api/hooks';
 import { Message } from '@/components/message';
 import { HelpLink } from '@/components/page';
 import { ChangeError, ErrorView, Loading, NoAccessPage } from '@/components/states';
@@ -57,6 +57,21 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
   const [draft, setDraft] = useState<ClubDraft>(() => draftOf(settings));
   const body = useRef<HTMLDivElement>(null);
   const focusError = useRef(false);
+  const coreName = useCoreClub(true).data;
+  // The name of the core as taken into the draft; offered: whether its answer was looked at.
+  const [prefilled, setPrefilled] = useState<string | null>(null);
+  const offered = useRef(false);
+
+  // Fills the empty name once with the name of the core, while no name was
+  // ever saved, also when the answer comes late; never over a typed name.
+  useEffect(() => {
+    if (offered.current || coreName === undefined || settings.club_name !== null) return;
+    offered.current = true;
+    if (coreName === null || draft.club_name !== '') return;
+    // Checked again in the update: a key pressed before it ran wins.
+    setDraft((d) => (d.club_name === '' ? { ...d, club_name: coreName } : d));
+    setPrefilled(coreName);
+  }, [coreName, settings.club_name, draft.club_name]);
 
   /** Shows the problems (already translated) at their fields; the first gets the focus once the fields are enabled again. */
   const showProblems = (p: Partial<Record<keyof ClubDraft, string>>) => {
@@ -172,7 +187,14 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
         {name === 'club' && (
           <form noValidate className="flex flex-col gap-4" onSubmit={lockedSubmit}>
             <p className="text-body-large">{t('setup.club.intro')}</p>
-            <ClubFields draft={draft} setDraft={setDraft} error={(k) => problems[k]} readOnly={busy} />
+            <ClubFields
+              draft={draft}
+              setDraft={setDraft}
+              error={(k) => problems[k]}
+              readOnly={busy}
+              savedName={settings.club_name}
+              nameHint={prefilled !== null && draft.club_name === prefilled ? t('setup.club.prefilled') : undefined}
+            />
             {/* Enter in a field means "Weiter"; the visible buttons are those of the wizard. */}
             <button type="submit" hidden tabIndex={-1} aria-hidden="true" />
           </form>

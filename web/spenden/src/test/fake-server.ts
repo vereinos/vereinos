@@ -106,6 +106,8 @@ export class FakeServer {
   private gates: { method: string; path: RegExp; open: Promise<void> }[] = [];
   /** "Meine Spenden" of the session: null when it belongs to no member who is a donor (self false). */
   mine: MyData | null = null;
+  /** The name of the club at the core, GET /api/settings/core-club. */
+  coreClub: string | null = null;
   /** GET /api/settings/mail. */
   mailCounts: MailCounts = { pending: 0, queued: 0, skipped: 0, failed: 0 };
   calls: Call[] = [];
@@ -237,6 +239,7 @@ export class FakeServer {
       this.settings = { ...this.settings, ...body, notify_role: body.notify_role ?? 'vorstand', updated_at: '2026-11-24T10:00:00Z' };
       return ok(structuredClone(this.settings));
     }
+    if (route === 'GET /api/settings/core-club') return has(RIGHT_SETUP) ? ok({ name: this.coreClub }) : no(403, 'forbidden');
     if (route === 'GET /api/settings/mail') return has(RIGHT_SETUP) ? ok({ ...this.mailCounts }) : no(403, 'forbidden');
     if (route === 'POST /api/settings/backup-confirmed') {
       if (!has(RIGHT_SETUP)) return no(403, 'forbidden');

@@ -280,7 +280,8 @@
       "saved": "Vereinsdaten gespeichert.",
       "updated": "Zuletzt gespeichert: {{at}}",
       "feeClauseHint": "„Ja“ setzt auf jede Bestätigung den Satz, dass es sich nicht um einen Mitgliedsbeitrag handelt. Das ist üblich, wenn Mitgliedsbeiträge des Vereins nicht abziehbar sind, etwa bei Sportvereinen. Im Zweifel bei der Steuerberatung oder dem Finanzamt nachfragen. Ohne Antwort gibt es keine Bestätigungen.",
-      "feeClauseHelp": "Hilfe zu dieser Frage"
+      "feeClauseHelp": "Hilfe zu dieser Frage",
+      "coreNameDiffers": "In der Vereinsverwaltung heißt der Verein „{{name}}“. Auf Zuwendungsbestätigungen steht der Name hier, er muss zum Freistellungsbescheid passen."
     },
     "memberMail": {
       "label": "Mitglieder per E-Mail informieren, wenn eine Bestätigung ausgestellt ist",
@@ -746,7 +747,8 @@
     "club": {
       "title": "Vereinsdaten",
       "intro": "Diese Angaben stehen auf jeder Zuwendungsbestätigung. Name, Anschrift, Finanzamt und Steuernummer braucht jede Bestätigung; ändern kannst du sie später unter „Einstellungen“.",
-      "refused": "Der Verein nimmt die Vereinsdaten so nicht an. Bitte die Angaben prüfen, etwa auf unsichtbare Sonderzeichen aus einer kopierten Vorlage."
+      "refused": "Der Verein nimmt die Vereinsdaten so nicht an. Bitte die Angaben prüfen, etwa auf unsichtbare Sonderzeichen aus einer kopierten Vorlage.",
+      "prefilled": "Aus der Vereinsverwaltung übernommen. Bitte mit dem Freistellungsbescheid abgleichen, so wird er auf Zuwendungsbestätigungen gedruckt."
     },
     "fee": {
       "title": "Mitgliedsbeitrag",

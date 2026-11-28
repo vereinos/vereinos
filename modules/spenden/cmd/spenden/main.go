@@ -161,7 +161,7 @@ func run(log *slog.Logger) error {
 				Issuer: cfg.issuer, CoreURL: cfg.coreURL, ModuleURL: cfg.moduleURL,
 				ClientID: cfg.clientID, ClientSecret: secret, Keys: keys, Client: client, Logger: log,
 			})
-			dir := coredir.New(coredir.Config{CoreURL: cfg.coreURL, ClientID: cfg.clientID, ClientSecret: secret, Client: client})
+			dir := coredir.New(coredir.Config{CoreURL: cfg.coreURL, ClientID: cfg.clientID, ClientSecret: secret, Client: client, Logger: log})
 			apiCfg.Directory = dir
 			sender = notify.New(notify.Config{CoreURL: cfg.coreURL, ClientID: cfg.clientID, ClientSecret: secret, Client: client})
 			mails = mailWorker(cfg, secret, st, dir, client, log)
