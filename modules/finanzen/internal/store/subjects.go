@@ -113,6 +113,15 @@ type CarryCorrectionRef struct {
 	CreatedAt string `json:"created_at"`
 }
 
+// BudgetRef is a version of a budget an account of the core created or
+// adopted: no amounts, no reference of the decision.
+type BudgetRef struct {
+	ID      string `json:"id"`
+	Year    int    `json:"year"`
+	Version int    `json:"version"`
+	State   string `json:"state"`
+}
+
 // AccountExport is what the module holds about an account of the core
 // (/vos/export): its *_by_sub references and its rows of audit_log.
 type AccountExport struct {
@@ -132,6 +141,7 @@ type AccountExport struct {
 	ReopenRequests     []ReopenRequestRef   `json:"reopen_requests"`
 	ReopenDecisions    []ReopenDecisionRef  `json:"reopen_decisions"`
 	CarryCorrections   []CarryCorrectionRef `json:"carry_corrections"`
+	Budgets            []BudgetRef          `json:"budgets"`
 	AuditLog           []AuditEntry         `json:"audit_log"`
 }
 
@@ -162,7 +172,7 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 		CategoriesCreated: []CategoryRef{}, CostCentersCreated: []CostCenterRef{}, EntriesBooked: []EntryRef{},
 		Drafts: []DraftRef{}, NumberFloorsSet: []FloorRef{}, CashCounts: []CountRef{}, YearClosings: []ClosingRef{},
 		AuditSignatures: []AuditSignatureRef{}, AuditDrafts: []AuditDraftRef{}, ReopenRequests: []ReopenRequestRef{},
-		ReopenDecisions: []ReopenDecisionRef{}, CarryCorrections: []CarryCorrectionRef{}, AuditLog: []AuditEntry{}}
+		ReopenDecisions: []ReopenDecisionRef{}, CarryCorrections: []CarryCorrectionRef{}, Budgets: []BudgetRef{}, AuditLog: []AuditEntry{}}
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, `SELECT updated_at FROM settings WHERE id = 1 AND updated_by_sub = ?`, sub).Scan(&out.SettingsUpdatedAt)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -256,6 +266,14 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 			}, sub); err != nil {
 			return err
 		}
+		if err := collect(ctx, tx, &out.Budgets, `SELECT id, year, version, state FROM budgets WHERE created_by_sub = ?1 OR adopted_by_sub = ?1
+				ORDER BY year, version`,
+			func(r *sql.Rows) (v BudgetRef, err error) {
+				err = r.Scan(&v.ID, &v.Year, &v.Version, &v.State)
+				return
+			}, sub); err != nil {
+			return err
+		}
 		return collect(ctx, tx, &out.AuditLog, `SELECT at, action, object_id, detail FROM audit_log WHERE sub = ? ORDER BY at, id`,
 			func(r *sql.Rows) (a AuditEntry, err error) {
 				err = r.Scan(&a.At, &a.Action, &a.ObjectID, &a.Detail)
@@ -270,11 +288,12 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 
 // EraseAccount clears sub in every *_by_sub column outside audit_log,
 // entries, cash_counts, year_closings and carry_corrections, audit_drafts.created_by_sub
-// included, deletes the drafts of sub, withdraws its open requests to
+// and created_by_sub of budget drafts included, deletes the drafts of sub, withdraws its open requests to
 // reopen a year and clears it from every request that did not take
 // effect (eraseReopenings), and returns the rows changed.
 // Entries, counts, closings and carry corrections keep their sub as part
-// of the record (lit. c), the signatures of an audit its sub and name
+// of the record (lit. c), adopted budgets both subs (lit. f, BudgetsBy),
+// the signatures of an audit its sub and name
 // (lit. f); confirmed requests to reopen keep both subs (lit. c and f);
 // EntriesBookedBy, CountsBy, ClosingsBy, CarryCorrectionsBy, AuditsBy and
 // ReopeningsBy tell whether there are any. Its rows of audit_log stay until
@@ -296,6 +315,7 @@ func (s *Store) EraseAccount(ctx context.Context, sub string) (rows int64, audit
 			`UPDATE number_floors SET set_by_sub = NULL WHERE set_by_sub = ?`,
 			`DELETE FROM drafts WHERE created_by_sub = ?`,
 			`UPDATE audit_drafts SET created_by_sub = NULL WHERE created_by_sub = ?`,
+			`UPDATE budgets SET created_by_sub = NULL WHERE created_by_sub = ? AND state = 'DRAFT'`,
 		} {
 			res, err := tx.ExecContext(ctx, q, sub)
 			if err != nil {

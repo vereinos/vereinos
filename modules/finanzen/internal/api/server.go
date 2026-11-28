@@ -26,7 +26,7 @@ import (
 // confirms or declines a request to reopen a year (F4a-ii); approvals
 // follow with F4d. pruefen opens the
 // audit page and the drafts of the audit note (F4b). abschliessen confirms a restore and closes a fiscal year
-// (F4a). teilkasse works without lesen: it opens the routes the table of
+// (F4a) and draws up, adopts and discards the budget (F5-i). teilkasse works without lesen: it opens the routes the table of
 // routes marks as partial, on the accounts of the session's roles only.
 const (
 	RightRead    = "finanzen.lesen"
@@ -109,6 +109,13 @@ type Store interface {
 	ConfirmReopen(ctx context.Context, id, sub string) (store.Reopening, error)
 	CancelReopen(ctx context.Context, id, sub string) (store.Reopening, error)
 	ReopeningsBy(ctx context.Context, sub string) (bool, error)
+	Budgets(ctx context.Context, year int) (store.Budgets, error)
+	Budget(ctx context.Context, id string) (store.BudgetDetail, error)
+	CreateBudget(ctx context.Context, year int, sub string) (store.BudgetDetail, error)
+	SetBudgetLines(ctx context.Context, id string, in []store.BudgetLineInput, sub string) (store.BudgetDetail, error)
+	AdoptBudget(ctx context.Context, id string, in store.AdoptInput, sub string) (store.BudgetDetail, error)
+	DiscardBudget(ctx context.Context, id, sub string) error
+	BudgetsBy(ctx context.Context, sub string) (bool, error)
 }
 
 // Directory checks role and department IDs against the core, lists the
@@ -273,7 +280,8 @@ func (rt route) allows(sess *session.Session) bool {
 
 // routes are every route of /api: reading needs finanzen.lesen, booking,
 // drafts and counting cash (preview included) finanzen.buchen, confirming a restore
-// and closing a year finanzen.abschliessen (requesting to reopen it too;
+// and closing a year finanzen.abschliessen (the budget too, reading it
+// finanzen.lesen; requesting to reopen it too;
 // confirming or declining that request abschliessen or bestaetigen), the audit page and the drafts
 // of the audit note finanzen.pruefen (its report finanzen.lesen), every other change, the departments and roles of the
 // core, the sub cash boxes and the setup wizard (reading its state too)
@@ -329,6 +337,12 @@ func (s *server) routes() []route {
 		{pattern: "POST /api/audit-drafts/{id}/sign", right: RightAudit, handler: s.signAuditDraft},
 		{pattern: "POST /api/audit-drafts/{id}/discard", right: RightAudit, handler: s.discardAuditDraft},
 		{pattern: "GET /api/audit-drafts/{id}/report", right: RightAudit, handler: s.getAuditDraftReport},
+		{pattern: "GET /api/years/{year}/budgets", right: RightRead, handler: s.listBudgets},
+		{pattern: "POST /api/years/{year}/budgets", right: RightClose, handler: s.createBudget},
+		{pattern: "GET /api/budgets/{id}", right: RightRead, handler: s.getBudget},
+		{pattern: "PUT /api/budgets/{id}/lines", right: RightClose, handler: s.putBudgetLines},
+		{pattern: "POST /api/budgets/{id}/adopt", right: RightClose, handler: s.adoptBudget},
+		{pattern: "DELETE /api/budgets/{id}", right: RightClose, handler: s.discardBudget},
 		{pattern: "GET /api/drafts", right: RightBook, partial: partialFiltered, handler: s.listDrafts},
 		{pattern: "POST /api/drafts", right: RightBook, partial: partialFiltered, handler: s.createDraft},
 		{pattern: "GET /api/drafts/{id}", right: RightBook, partial: partialFiltered, handler: s.getDraft},
@@ -516,6 +530,18 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "reopening_closed")
 	case errors.Is(err, store.ErrExpired):
 		apiError(w, http.StatusConflict, "expired")
+	case errors.Is(err, store.ErrBudgetDraftExists):
+		apiError(w, http.StatusConflict, "budget_draft_exists")
+	case errors.Is(err, store.ErrTooManyVersions):
+		apiError(w, http.StatusConflict, "too_many_versions")
+	case errors.Is(err, store.ErrBudgetAdopted):
+		apiError(w, http.StatusConflict, "budget_adopted")
+	case errors.Is(err, store.ErrBudgetEmpty):
+		apiError(w, http.StatusConflict, "budget_empty")
+	case errors.Is(err, store.ErrBudgetChanged):
+		apiError(w, http.StatusConflict, "budget_changed")
+	case errors.Is(err, store.ErrDirectionMismatch):
+		apiError(w, http.StatusUnprocessableEntity, "direction_mismatch")
 	case errors.Is(err, store.ErrAudited):
 		apiError(w, http.StatusConflict, "audited")
 	case errors.Is(err, store.ErrDraftOpen):

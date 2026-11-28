@@ -10,7 +10,7 @@ Das Modul `finanzen` („Vereinskasse“) führt die ordnungsmäßigen Aufzeichn
 
 Die Dokumentation gilt für alle Geschäftsjahre, die im Modul eröffnet sind. Für Jahre, die aus einem anderen Kassenbuch importiert werden (ab F1c), bleibt das alte Kassenbuch die Grundaufzeichnung.
 
-Beschrieben werden: wer bucht (Abschnitt 2), wie gebucht wird (3, 4), wie die Aufzeichnungen gegen Änderung geschützt sind (5), wann zu buchen ist (6), wie lange aufbewahrt wird (7), wo die Belege liegen (8), wie gesichert wird (9), wie Jahresübersicht und Kassenbericht rechnen (10), wie Barkassen gezählt werden (11), wie ein Jahr abgeschlossen wird (12) und wie die Kassenprüfung im Modul festgehalten wird (13).
+Beschrieben werden: wer bucht (Abschnitt 2), wie gebucht wird (3, 4), wie die Aufzeichnungen gegen Änderung geschützt sind (5), wann zu buchen ist (6), wie lange aufbewahrt wird (7), wo die Belege liegen (8), wie gesichert wird (9), wie Jahresübersicht und Kassenbericht rechnen (10), wie Barkassen gezählt werden (11), wie ein Jahr abgeschlossen wird (12) und wie die Kassenprüfung im Modul festgehalten wird (13) und wie der Haushaltsplan aufgestellt und beschlossen wird (14).
 
 ## 2. System und Rollen
 
@@ -23,7 +23,7 @@ Beschrieben werden: wer bucht (Abschnitt 2), wie gebucht wird (3, 4), wie die Au
 | `finanzen.lesen` | Kassenbuch, Konten, Hash-Kette, Jahresübersicht und Kassenbericht ansehen | Vorstand, Kassenprüfung |
 | `finanzen.buchen` | buchen, stornieren und Kassen zählen | Kassenwart |
 | `finanzen.einrichten` | Geschäftsjahre, Konten, Kategorien, Kostenstellen einrichten | Kassenwart |
-| `finanzen.abschliessen` | Jahr abschließen (Abschnitt 12), Wiederherstellung bestätigen | Kassenwart |
+| `finanzen.abschliessen` | Jahr abschließen (Abschnitt 12), Wiederherstellung bestätigen, Haushaltsplan aufstellen und Beschluss eintragen (Abschnitt 14) | Kassenwart |
 | `finanzen.pruefen` | Prüfseite ansehen, Prüfvermerk anlegen, unterschreiben oder verwerfen (Abschnitt 13) | Kassenprüfung |
 
 **[Verein]** Der Vorstand weist die Rollen in VereinOS zu und hält fest, wer Kassenwart und wer Kassenprüfer ist (Satzung, Wahlprotokoll). Jede Buchung trägt die pseudonyme Kennung des buchenden Kontos; das Prüfprotokoll (`audit_log`) hält fest, wer wann gebucht, storniert oder eingerichtet hat.
@@ -246,6 +246,33 @@ Jede Liste hat höchstens 1000 Einträge, `count` nennt alle, `truncated` sagt, 
 
 **Oberfläche.** Seit F4c-ii führt die Seite „Kassenprüfung“ (`/audit?year=…`, nur mit `finanzen.pruefen`, erreichbar aus der Übersicht und aus dem Jahresabschluss eines abgeschlossenen Jahres) durch die Prüfung: Sie nennt oben die Schritte in ihrer Reihenfolge (Seite ansehen, Entwurf anlegen und dabei die Stichprobe ziehen, Stichprobe gegen die Belege prüfen, alle unterschreiben), zeigt die Tatsachen der Prüfseite in aufklappbaren Abschnitten mit Zahl, Warnungen (`head_matches = false`, Kettenbruch, Lücken ohne Wiederherstellung) als Text – „Achtung“ bei verändertem Kettenkopf, Kettenbruch oder veränderten Zählungen schon in der zugeklappten Überschrift –, und für ein abgeschlossenes Jahr das Formular für den Prüfentwurf, den offenen Entwurf mit Stichprobe und Unterschriften oder den Prüfvermerk. Anlegen, Unterschreiben und Verwerfen fragen vorher mit den Folgen nach; den Namen der Unterschrift gibt der Prüfer jedes Mal selbst ein, er wird nicht im Browser gespeichert. Wer nicht prüfen darf (`me.conflict`), sieht den Grund, kann lesen und drucken, aber nicht anlegen, unterschreiben oder verwerfen. Weicht `facts_sha256` vom Snapshot des Entwurfs ab, ist Unterschreiben gesperrt, und die Seite rät zum Verwerfen und Neuanlegen. Die Oberfläche blendet nur aus, entscheiden tut das Modul.
 
+## 14. Haushaltsplan
+
+Seit F5-i führt das Modul je Geschäftsjahr einen **Haushaltsplan** mit Planwerten (Soll). Er ist Vereinsdokumentation – Nachweis des Haushaltsbeschlusses gegenüber Mitgliederversammlung und Kassenprüfern –, keine Aufzeichnung nach § 147 AO. **[Verein]** Wer den Haushalt beschließt (Mitgliederversammlung oder Vorstand) und ob ein Nachtragshaushalt nötig ist, regelt die Satzung. Den Vergleich mit dem Ist bringt ein späterer Job (F5-iii); die Oberfläche kommt mit F5-ii.
+
+**Gliederung.** Ein Planwert gilt je Kategorie, Bereich (`IDEELL`, `VV`, `ZB`, `WGB`) und Richtung (`IN` Einnahme, `OUT` Ausgabe), immer positiv, 1 Cent bis 1.000.000.000,00 €; höchstens 300 Positionen je Version. Die Richtung muss zur Kategorie passen (bei `BOTH` beides); auch inaktive Kategorien sind erlaubt, damit sich alte Versionen kopieren lassen. Die Kategorien kommen aus dem Modul selbst.
+
+**Versionen und Beschluss.** Ein Plan hat die Versionen 1 bis 20. Es gibt höchstens einen Entwurf (`DRAFT`) je Jahr; die anderen Versionen sind beschlossen (`ADOPTED`). Ein neuer Entwurf übernimmt die Positionen der höchsten beschlossenen Version, ohne eine ist er leer. Ein **Nachtragshaushalt** ist eine neue Version mit eigenem Beschluss. **Gültig ist die höchste beschlossene Version**; ältere bleiben sichtbar. Der Beschluss trägt Tag (`adopted_on`), Gremium (`MEMBERS_MEETING` Mitgliederversammlung, `BOARD` Vorstand, `OTHER` anderes Gremium), eine freie Fundstelle (`adopted_ref`, bis 200 Zeichen, etwa „TOP 5, Protokoll MV 2026“; **keine Namen**), das eintragende Konto und den Zeitpunkt. Eingetragen wird genau der gezeigte Stand: Der Aufruf nennt den `lines_sha256` der angezeigten Positionen (SHA-256 der nach Kategorie, Bereich und Richtung sortierten Positionen), sonst `409 budget_changed`. Eine leere Version lässt sich nicht beschließen (`409 budget_empty`), solange eine Wiederherstellung nicht bestätigt ist, auch nicht (`409 restore_unconfirmed`, Abschnitt 9).
+
+**Tag des Beschlusses.** `adopted_on` liegt zwischen dem 1.1. des Jahres **vor dem Planjahr** und heute (Europe/Berlin). Ein Haushalt wird meist im Herbst des Vorjahres oder zu Beginn des Planjahres beschlossen; der Bezug auf das Planjahr (statt auf das laufende Jahr) erlaubt es, den Plan eines alten Jahres nachzutragen.
+
+**Abgeschlossene Jahre.** Für ein abgeschlossenes (auch geprüftes) Geschäftsjahr darf ein Plan nachträglich angelegt, geändert und beschlossen werden, etwa wenn der Eintrag vergessen wurde (entschieden am 2026-11-28, abweichend von der Empfehlung der Spezifikation). Das ist unbedenklich, weil der Plan **nichts sperrt und nichts berührt**: Buchungen, Hash-Kette, Zählungen, Jahresabschluss mit Abschlussnachweis und Prüfliste, Prüfseite (`facts_sha256`, die Liste `changes` nennt `BUDGET_CHANGED` nicht) und Prüfvermerk bleiben unverändert; wer einen Plan anlegt, wird dadurch nicht zum Buchführenden im Sinne von Abschnitt 13. Ein Test vergleicht diese Prüfwerte vor und nach Anlegen und Beschließen eines Plans.
+
+**Rechte und Routen.** Lesen mit `finanzen.lesen`, Aufstellen, Beschließen und Verwerfen mit `finanzen.abschliessen` (Kassenwart). Eine reine Teilkasse sieht nichts vom Plan (`403`), weil er Zahlen des ganzen Vereins zeigt.
+
+| Route | Recht | Wirkung |
+| --- | --- | --- |
+| `GET /api/years/{year}/budgets` | `finanzen.lesen` | alle Versionen mit Summen, `lines_sha256` und `current` (gültige Version oder `null`) |
+| `GET /api/budgets/{id}` | `finanzen.lesen` | eine Version mit Positionen und Summen je Bereich |
+| `POST /api/years/{year}/budgets` | `finanzen.abschliessen` | neuer Entwurf, Kopie der gültigen Version |
+| `PUT /api/budgets/{id}/lines` | `finanzen.abschliessen` | ersetzt alle Positionen des Entwurfs |
+| `POST /api/budgets/{id}/adopt` | `finanzen.abschliessen` | trägt den Beschluss ein |
+| `DELETE /api/budgets/{id}` | `finanzen.abschliessen` | verwirft den Entwurf |
+
+**Unveränderlichkeit und Prüfprotokoll.** Eine beschlossene Version ändert sich nie: Das Modul lehnt jede Änderung ab (`409 budget_adopted`), und Trigger der Datenbank verhindern als zweite Linie jedes Ändern der Version und ihrer Positionen, den Weg zurück zum Entwurf und das Löschen vor Fristende. Jede Änderung schreibt `BUDGET_CHANGED` mit der Kennung der Version und `CREATED`, `LINES_SET` (nur wenn sich die Positionen ändern), `ADOPTED` oder `DISCARDED` – ohne Beträge, Fundstelle oder Kategorien.
+
+**Aufbewahrung.** Alle Versionen bis 31.12. des Planjahres + 10 Jahre (wie der Abschluss, E4), ein Entwurf bis zum Verwerfen, spätestens ebenso lange. Danach löscht der tägliche Fristlauf den Plan samt Positionen mit den übrigen Daten seines Jahres (`RECORDS_PURGED`).
+
 ## Änderungsverzeichnis
 
 | Datum | Version | Job | Änderung |
@@ -272,3 +299,4 @@ Jede Liste hat höchstens 1000 Einträge, `count` nennt alle, `truncated` sagt, 
 | 2026-11-27 | 2026.11.34 | F4c-v | Druck des Abschlussnachweises: Vereinsname als Blattkopf über der Überschrift, darunter eine leere Unterschriftszeile „Ort, Datum“ / „Unterschrift“ ohne Rollenbezeichnung (entschieden am 2026-11-27), keine Zeile für die Kassenprüfer (Abschnitt 12); nur Oberfläche, keine Änderung an Daten, Routen oder Regeln |
 | 2026-11-27 | 2026.11.31 | F4c-iv | Kassenprüfung korrigiert: Fokus auf der Prüfseite, Prüfbericht mit Rechten in den Worten der Oberfläche und „1 Buchung“ (auch Kassenbericht und Jahresübersicht), Druckseiten ohne Überlauf bei 360 px, Abschluss eines geprüften Jahres ohne Aufforderung zum Prüfvermerk (Abschnitt 13); keine Änderung an Daten, Routen oder Regeln |
 | 2026-11-27 | 2026.11.35 | F11 | Kurze Zeitlimits beim Kern: Rollen und Abteilungen höchstens 3 Sekunden je Anfrage, ein gemeinsamer Abruf der Rolleninhaber; ohne gültige Rollenauskunft weiter keine Teilkassen-Rechte (`503 core_unavailable`), ein Stand gilt höchstens 60 Sekunden ab Beginn seines Abrufs, auch bei hängendem Kern; keine Änderung an Daten, Routen oder Buchungsregeln |
+| 2026-11-28 | 2026.11.37 | F5-i | Haushaltsplan je Geschäftsjahr über die API: Planwerte je Kategorie, Bereich und Richtung, Versionen mit Entwurf und unveränderlichem Beschluss (Tag, Gremium, Fundstelle) über `lines_sha256`, Nachtrag als neue Version, auch für abgeschlossene Jahre ohne Wirkung auf Buchungen, Abschluss und Prüfung; Frist 31.12. Planjahr + 10 Jahre (Abschnitt 14) |

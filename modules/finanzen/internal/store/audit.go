@@ -50,6 +50,9 @@ const (
 	// AuditYearReopened: object the year, detail OPEN, written by the
 	// confirmation of a request (F4a-ii).
 	AuditYearReopened = "YEAR_REOPENED"
+	// AuditBudgetChanged: object the budget version, detail CREATED,
+	// LINES_SET, ADOPTED or DISCARDED (F5-i). No amounts, no texts.
+	AuditBudgetChanged = "BUDGET_CHANGED"
 )
 
 // The details of audit_log: no texts, amounts or names.
@@ -88,6 +91,9 @@ const (
 	DetailDeclined  = "DECLINED"
 	DetailExpired   = "EXPIRED"
 	DetailOpen      = "OPEN"
+	// The budget (F5-i).
+	DetailLinesSet = "LINES_SET"
+	DetailAdopted  = "ADOPTED"
 )
 
 // settingsObject is the object_id of AuditSettingsChanged.
@@ -97,13 +103,15 @@ var (
 	auditActions = map[string]bool{AuditSettingsChanged: true, AuditYearOpened: true, AuditAccountChanged: true, AuditOpeningSet: true,
 		AuditCategoryChanged: true, AuditCostCenterChanged: true, AuditTemplateApplied: true, AuditEntryBooked: true, AuditEntryReversed: true,
 		AuditRestoreAck: true, AuditRecordsPurged: true, AuditAnchorSent: true, AuditCountSaved: true, AuditScopeChanged: true,
-		AuditYearClosed: true, AuditDraftChanged: true, AuditSigned: true, AuditReopenRequest: true, AuditYearReopened: true}
+		AuditYearClosed: true, AuditDraftChanged: true, AuditSigned: true, AuditReopenRequest: true, AuditYearReopened: true,
+		AuditBudgetChanged: true}
 	auditDetails = map[string]bool{DetailCreated: true, DetailUpdated: true, DetailDeactivated: true, DetailReactivated: true,
 		DetailManual: true, DetailImport: true, DetailReversed: true, DetailCount: true, DetailCarryCorrection: true,
 		DetailTakings: true, DetailDifference: true, DetailNoEntry: true,
 		DetailConfirmed: true, DetailDeleted: true, DetailSent: true, DetailClosed: true, DetailCarried: true,
 		DetailDiscarded: true, DetailSigned: true, DetailCompleted: true,
-		DetailRequested: true, DetailWithdrawn: true, DetailDeclined: true, DetailExpired: true, DetailOpen: true}
+		DetailRequested: true, DetailWithdrawn: true, DetailDeclined: true, DetailExpired: true, DetailOpen: true,
+		DetailLinesSet: true, DetailAdopted: true}
 )
 
 // auditTrigger stops a DELETE of a row of audit_log younger than

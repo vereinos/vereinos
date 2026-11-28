@@ -54,6 +54,11 @@ const (
 	recordAuditSignatures = "audit_signatures"
 )
 
+// recordBudgets is the record of budgets with budget_lines (F5-i);
+// /vos/erase names it in retained when the subject created or adopted an
+// adopted version.
+const recordBudgets = "budgets"
+
 // i18n is a text in German and English.
 type i18n struct {
 	De string `json:"de"`
@@ -232,8 +237,8 @@ var processing = []record{
 		ID: recordAuditLog, Storage: "audit_log", Subjects: bookkeepers, LegalBasis: legitimateInterest, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
 		Purpose: i18n{
-			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien, Kostenstellen und Teilkassen geändert, wer gebucht, storniert oder eine Kasse gezählt wer eine Wiederherstellung bestätigt und wer einen Entwurf des Prüfvermerks angelegt, verworfen oder unterschrieben und wer das Wiederöffnen eines Jahres beantragt, bestätigt, abgelehnt oder zurückgezogen hat (ohne Grund); dazu Fristlauf und Monatsanker (Kassenprüfung, Teil der Verfahrensdokumentation)",
-			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories, cost centres and sub cash boxes, who booked or reversed entries or counted a cash box who confirmed a restore and who opened, discarded or signed a draft of the audit note and who requested, confirmed, declined or withdrew reopening a year (without the reason), and when; also the purge run and the monthly anchor (audit of the books, part of the process documentation)",
+			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien, Kostenstellen und Teilkassen geändert, wer gebucht, storniert oder eine Kasse gezählt wer eine Wiederherstellung bestätigt und wer einen Entwurf des Prüfvermerks angelegt, verworfen oder unterschrieben, wer das Wiederöffnen eines Jahres beantragt, bestätigt, abgelehnt oder zurückgezogen (ohne Grund) und wer einen Haushaltsplan angelegt, geändert, beschlossen oder verworfen hat (ohne Beträge und Fundstelle); dazu Fristlauf und Monatsanker (Kassenprüfung, Teil der Verfahrensdokumentation)",
+			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories, cost centres and sub cash boxes, who booked or reversed entries or counted a cash box who confirmed a restore and who opened, discarded or signed a draft of the audit note, who requested, confirmed, declined or withdrew reopening a year (without the reason) and who drew up, changed, adopted or discarded a budget (without amounts and reference), and when; also the purge run and the monthly anchor (audit of the books, part of the process documentation)",
 		},
 		Categories: i18n{
 			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Objekts, Art der Änderung; keine Texte, Beträge oder Namen",
@@ -402,6 +407,22 @@ var processing = []record{
 			En: "Pseudonymous identifier of the account (sub), typed name, time, rights held in the module; if the core erases the account, sub and name stay as part of the proof",
 		},
 		Retention: recordPeriod,
+	},
+	{
+		ID: recordBudgets, Storage: "budgets", Subjects: closers, LegalBasis: legitimateInterest, Recipients: readers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
+		Purpose: i18n{
+			De: "Haushaltsplan: Nachweis des Haushaltsbeschlusses gegenüber der Mitgliederversammlung und den Kassenprüfern, mit Planwerten je Kategorie, Bereich und Richtung, Versionen und Beschluss (Vereinsdokumentation, keine Aufzeichnung nach § 147 AO)",
+			En: "Budget: proof of the budget decision to the general meeting and the auditors, with planned amounts per category, tax area and direction, versions and decision (club records, no records under § 147 AO)",
+		},
+		Categories: i18n{
+			De: "Pseudonyme Kennungen des anlegenden und des beschließenden Kontos (sub), Zeitpunkte, Tag und Gremium des Beschlusses, Fundstelle (Freitext, kann Namen enthalten; die Dokumentation bittet, keine zu nennen); Planwerte des Vereins ohne Personen; löscht der Kern das Konto, wird sub in Entwürfen geleert und bleibt in beschlossenen Versionen als Teil des Nachweises",
+			En: "Pseudonymous identifiers of the creating and the adopting account (sub), times, day and body of the decision, reference (free text, may contain names; the docs ask not to name any); planned amounts of the club without persons; if the core erases the account, sub is cleared in drafts and stays in adopted versions as part of the proof",
+		},
+		Retention: i18n{
+			De: fmt.Sprintf("Bis zum 31.12. des Jahres, das %d Jahre nach dem Planjahr liegt, für alle Versionen (entschieden am 2026-11-28); ein Entwurf bis zum Verwerfen, spätestens ebenso lange", retention.RecordYears),
+			En: fmt.Sprintf("Until December 31st of the year %d years after the budget year, for every version (decided on 2026-11-28); a draft until it is discarded, at the latest as long", retention.RecordYears),
+		},
 	},
 	{
 		ID: "audit_drafts", Storage: "audit_drafts", Subjects: auditors, LegalBasis: legitimateInterest, Recipients: auditorsOnly,
