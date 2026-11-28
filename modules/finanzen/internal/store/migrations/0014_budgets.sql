@@ -42,11 +42,15 @@ CREATE TABLE budget_lines (
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX budget_lines_category ON budget_lines (category_id);
 
--- A budget starts as DRAFT.
+-- A budget starts as a new DRAFT. INSERT OR REPLACE would delete the
+-- row it collides with without firing budgets_retained (recursive
+-- triggers are off), so a colliding id or (year, version) is refused here
+-- before the conflict is resolved.
 CREATE TRIGGER budgets_insert BEFORE INSERT ON budgets
 WHEN NEW.state <> 'DRAFT'
+	OR EXISTS (SELECT 1 FROM budgets WHERE id = NEW.id OR (year = NEW.year AND version = NEW.version))
 BEGIN
-	SELECT RAISE(ABORT, 'a budget starts as draft');
+	SELECT RAISE(ABORT, 'a budget starts as a new draft');
 END;
 
 -- An adopted budget is never changed. A draft keeps its id, year,
@@ -61,6 +65,13 @@ WHEN OLD.state = 'ADOPTED'
 	OR (NEW.state IS NOT OLD.state AND NEW.state <> 'ADOPTED')
 BEGIN
 	SELECT RAISE(ABORT, 'adopted budgets are immutable');
+END;
+
+-- A draft is adopted only with at least one line.
+CREATE TRIGGER budgets_adopt_empty BEFORE UPDATE ON budgets
+WHEN NEW.state = 'ADOPTED' AND NOT EXISTS (SELECT 1 FROM budget_lines WHERE budget_id = OLD.id)
+BEGIN
+	SELECT RAISE(ABORT, 'an empty budget is not adopted');
 END;
 
 CREATE TRIGGER budgets_retained BEFORE DELETE ON budgets

@@ -365,6 +365,28 @@ func draftBudget(ctx context.Context, q querier, id string) (BudgetDetail, error
 	return d, nil
 }
 
+// categoryDirections maps the id of every category, inactive ones too,
+// to its direction.
+func categoryDirections(ctx context.Context, q querier) (map[string]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT id, direction FROM categories`)
+	if err != nil {
+		return nil, fmt.Errorf("store: categories: %w", err)
+	}
+	defer rows.Close()
+	dirs := map[string]string{}
+	for rows.Next() {
+		var id, dir string
+		if err := rows.Scan(&id, &dir); err != nil {
+			return nil, fmt.Errorf("store: categories: %w", err)
+		}
+		dirs[id] = dir
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: categories: %w", err)
+	}
+	return dirs, nil
+}
+
 // SetBudgetLines replaces every line of the draft id as sub: at most
 // MaxBudgetLines, each with a known category whose direction fits
 // (inactive ones too, so that copies of old versions pass), an area, IN
@@ -383,14 +405,15 @@ func (s *Store) SetBudgetLines(ctx context.Context, id string, in []BudgetLineIn
 		if err != nil {
 			return err
 		}
+		dirs, err := categoryDirections(ctx, tx)
+		if err != nil {
+			return err
+		}
 		for _, l := range in {
-			var dir string
-			err := tx.QueryRowContext(ctx, `SELECT direction FROM categories WHERE id = ?`, l.CategoryID).Scan(&dir)
+			dir, ok := dirs[l.CategoryID]
 			switch {
-			case errors.Is(err, sql.ErrNoRows):
+			case !ok:
 				return ErrUnknownCategory
-			case err != nil:
-				return fmt.Errorf("store: budget lines: %w", err)
 			case dir != DirBoth && dir != l.Direction:
 				return ErrDirectionMismatch
 			}

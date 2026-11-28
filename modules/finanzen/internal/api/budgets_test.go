@@ -359,6 +359,45 @@ func TestBudgetClosedYear(t *testing.T) {
 	}
 }
 
+// TestBudgetAuditorNotBiased: drawing up and adopting a budget of the
+// year, before and after its closing, does not bar an auditor from
+// auditing it (R13-c) and does not change facts_sha256. Two accounts with
+// lesen, pruefen and abschliessen: the first adopts version 1 before the
+// closing, opens and signs the audit draft; the second adopts version 2
+// in the closed year and signs too.
+func TestBudgetAuditorNotBiased(t *testing.T) {
+	cb := newClosingBooks(t)
+	first := cb.signIn("sub-pruefer", RightRead, RightAudit, RightClose)
+	second := cb.signIn("sub-pruefer-2", RightRead, RightAudit, RightClose)
+	b := budgetBooks{env: cb.env, kasse: first, cat: cb.cat}
+	cb.setToday("2025-12-31")
+	v1 := b.create(first, 2025)
+	v1 = b.setLines(first, v1.ID, []map[string]any{line(b.cat.in, "IDEELL", "IN", 30_000)})
+	b.adopt(first, v1.ID, "2025-02-01", v1.LinesSHA256)
+	cb.setToday("2026-01-02")
+	mustStatus(t, cb.do(cb.kasse, "POST", "/api/years/2025/close", cb.closeBody(cb.checklist().ChecklistSHA256, 30_000)), http.StatusOK)
+	facts := cb.auditPage(first).FactsSHA256
+	for _, c := range []*http.Cookie{first, second} {
+		if page := cb.auditPage(c); page.FactsSHA256 != facts || page.Me.Conflict {
+			t.Fatalf("facts %s → %s, conflict %v", facts, page.FactsSHA256, page.Me.Conflict)
+		}
+	}
+	w := cb.do(first, "POST", "/api/years/2025/audit/drafts", draftBody(facts))
+	mustStatus(t, w, http.StatusCreated)
+	draft := decodeBody[store.AuditDraft](t, w)
+	sign := "/api/audit-drafts/" + draft.ID + "/sign"
+	mustStatus(t, cb.do(first, "POST", sign, map[string]any{"confirm": true, "display_name": "Erika Muster"}), http.StatusOK)
+	v2 := b.create(second, 2025)
+	b.adopt(second, v2.ID, "2026-01-02", v2.LinesSHA256)
+	if page := cb.auditPage(second); page.FactsSHA256 != facts || page.Me.Conflict {
+		t.Fatalf("facts %s → %s, conflict %v", facts, page.FactsSHA256, page.Me.Conflict)
+	}
+	mustStatus(t, cb.do(second, "POST", sign, map[string]any{"confirm": true, "display_name": "Max Muster"}), http.StatusOK)
+	if page := cb.auditPage(second); page.Audit == nil || page.FactsSHA256 != facts {
+		t.Fatalf("%+v", page.AuditPage)
+	}
+}
+
 // TestBudgetRights: every route of the budget without a session 401,
 // without its right 403; lesen and pruefen read only; lesen and
 // abschliessen do everything; a sub cash box alone gets 403 everywhere

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"sync"
 	"testing"
 	"time"
 )
@@ -32,10 +33,10 @@ func (f fixture) adoptedBudget(t *testing.T, year int, adoptedOn string) BudgetD
 }
 
 // TestBudgetTriggers: the database refuses every change of an adopted
-// budget and of its lines, ADOPTED → DRAFT, a deletion before
-// retain_until, a second draft of a year, a budget inserted as adopted
-// and lines against the direction of their category; a draft may lose
-// created_by_sub and go with its lines (AK 1).
+// budget and of its lines, ADOPTED → DRAFT, a deletion before retain_until, a second draft of a year, a budget
+// inserted as adopted, adopting a draft without lines and lines against
+// the direction of their category; a draft may lose created_by_sub and
+// go with its lines (AK 1).
 func TestBudgetTriggers(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
@@ -67,6 +68,9 @@ func TestBudgetTriggers(t *testing.T) {
 		{"line of 0", `INSERT INTO budget_lines VALUES (` + d + `, '` + f.both + `', 'VV', 'IN', 0)`},
 		{"line BOTH", `INSERT INTO budget_lines VALUES (` + d + `, '` + f.both + `', 'VV', 'BOTH', 100)`},
 		{"version 21", `UPDATE budgets SET version = 21 WHERE id = ` + d},
+		{"replace draft by id", `INSERT OR REPLACE INTO budgets (id, year, version, state, created_at, retain_until) VALUES (` + d + `, 2026, 2, 'DRAFT', 'x', '2030-12-31')`},
+		{"update or replace draft onto adopted", `UPDATE OR REPLACE budgets SET version = 1 WHERE id = ` + d},
+		{"move line onto adopted", `UPDATE OR REPLACE budget_lines SET budget_id = ` + a + ` WHERE budget_id = ` + d},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := f.s.db.Exec(tc.q); err == nil {
@@ -75,19 +79,137 @@ func TestBudgetTriggers(t *testing.T) {
 		})
 	}
 	got, err := f.s.Budget(ctx, adopted.ID)
-	if err != nil || got.LinesSHA256 != adopted.LinesSHA256 || got.State != BudgetAdopted || got.AdoptedRef != nil {
+	if err != nil || got.LinesSHA256 != adopted.LinesSHA256 || got.State != BudgetAdopted || got.AdoptedRef != nil ||
+		got.AdoptedOn == nil || *got.AdoptedOn != "2026-03-01" {
 		t.Fatalf("%+v %v", got, err)
 	}
+	var n int
+	if err := f.s.db.QueryRow(`SELECT count(*) FROM budgets`).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("budgets %d %v", n, err)
+	}
+	adoptEmpty := `UPDATE budgets SET state = 'ADOPTED', adopted_on = '2026-01-01', adopted_body = 'BOARD', adopted_at = 'x' WHERE id = ` + d
 	for _, q := range []string{
 		`UPDATE budgets SET created_by_sub = NULL WHERE id = ` + d,
 		`INSERT INTO budget_lines VALUES (` + d + `, '` + f.both + `', 'VV', 'OUT', 100)`,
+		`INSERT OR REPLACE INTO budget_lines VALUES (` + d + `, '` + f.both + `', 'VV', 'OUT', 200)`,
 		`UPDATE budget_lines SET amount_cents = 7 WHERE budget_id = ` + d,
 		`DELETE FROM budget_lines WHERE budget_id = ` + d,
+		adoptEmpty,
 		`DELETE FROM budgets WHERE id = ` + d,
 	} {
-		if _, err := f.s.db.Exec(q); err != nil {
+		_, err := f.s.db.Exec(q)
+		switch {
+		case q == adoptEmpty && err == nil:
+			t.Fatal("empty draft adopted")
+		case q != adoptEmpty && err != nil:
 			t.Fatalf("%s: %v", q, err)
 		}
+	}
+}
+
+// TestBudgetReplace: INSERT OR REPLACE and UPSERT do not turn an adopted
+// budget, the only version of its year, back into a draft or change its
+// lines; a supplementary version still opens afterwards.
+func TestBudgetReplace(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	adopted := f.adoptedBudget(t, 2026, "2026-03-01")
+	a := "'" + adopted.ID + "'"
+	for _, tc := range []struct {
+		name, q string
+	}{
+		{"replace by id", `INSERT OR REPLACE INTO budgets (id, year, version, state, created_at, retain_until) VALUES (` + a + `, 2026, 1, 'DRAFT', 'x', '2036-12-31')`},
+		{"replace by version", `REPLACE INTO budgets (id, year, version, state, created_at, retain_until) VALUES ('` + NewUUID() + `', 2026, 1, 'DRAFT', 'x', '2036-12-31')`},
+		{"upsert", `INSERT INTO budgets (id, year, version, state, created_at, retain_until) VALUES (` + a + `, 2026, 1, 'DRAFT', 'x', '2036-12-31')
+			ON CONFLICT (id) DO UPDATE SET state = 'DRAFT', adopted_on = NULL, adopted_body = NULL, adopted_ref = NULL, adopted_by_sub = NULL, adopted_at = NULL`},
+		{"replace line", `INSERT OR REPLACE INTO budget_lines VALUES (` + a + `, '` + f.in + `', 'IDEELL', 'IN', 1)`},
+		{"upsert line", `INSERT INTO budget_lines VALUES (` + a + `, '` + f.in + `', 'IDEELL', 'IN', 1)
+			ON CONFLICT DO UPDATE SET amount_cents = 1`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := f.s.db.Exec(tc.q); err == nil {
+				t.Errorf("%s passed", tc.name)
+			}
+		})
+	}
+	got, err := f.s.Budget(ctx, adopted.ID)
+	if err != nil || got.State != BudgetAdopted || got.LinesSHA256 != adopted.LinesSHA256 || got.AdoptedOn == nil || *got.AdoptedOn != "2026-03-01" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if d, err := f.s.CreateBudget(ctx, 2026, "sub-kasse"); err != nil || d.Version != 2 || d.LinesSHA256 != adopted.LinesSHA256 {
+		t.Fatalf("%+v %v", d, err)
+	}
+}
+
+// parallel runs fn n times at once and returns the errors.
+func parallel(n int, fn func() error) []error {
+	var wg sync.WaitGroup
+	errs := make([]error, n)
+	for i := range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs[i] = fn()
+		}()
+	}
+	wg.Wait()
+	return errs
+}
+
+// TestBudgetParallel: of several drafts opened at once for one year
+// exactly one is created, the others get ErrBudgetDraftExists; of
+// several adoptions of one draft at once exactly one passes, the others
+// get ErrBudgetAdopted (run with -race).
+func TestBudgetParallel(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	const n = 8
+	var ids sync.Map
+	created := 0
+	for _, err := range parallel(n, func() error {
+		d, err := f.s.CreateBudget(ctx, 2026, "sub-kasse")
+		if err == nil {
+			ids.Store(d.ID, true)
+		}
+		return err
+	}) {
+		switch {
+		case err == nil:
+			created++
+		case !errors.Is(err, ErrBudgetDraftExists):
+			t.Fatal(err)
+		}
+	}
+	list, err := f.s.Budgets(ctx, 2026)
+	if created != 1 || err != nil || len(list.Budgets) != 1 {
+		t.Fatalf("created %d, %+v %v", created, list, err)
+	}
+	draft := list.Budgets[0]
+	if _, ok := ids.Load(draft.ID); !ok || draft.Version != 1 {
+		t.Fatalf("%+v", draft)
+	}
+	d, err := f.s.SetBudgetLines(ctx, draft.ID, []BudgetLineInput{{CategoryID: f.in, Area: "IDEELL", Direction: DirIn, AmountCents: 100}}, "sub-kasse")
+	if err != nil {
+		t.Fatal(err)
+	}
+	adopted := 0
+	for _, err := range parallel(n, func() error {
+		_, err := f.s.AdoptBudget(ctx, d.ID, AdoptInput{AdoptedOn: "2026-03-01", AdoptedBody: BodyBoard, LinesSHA256: d.LinesSHA256}, "sub-kasse")
+		return err
+	}) {
+		switch {
+		case err == nil:
+			adopted++
+		case !errors.Is(err, ErrBudgetAdopted):
+			t.Fatal(err)
+		}
+	}
+	var events int
+	if err := f.s.db.QueryRow(`SELECT count(*) FROM audit_log WHERE object_id = ? AND detail = ?`, d.ID, DetailAdopted).Scan(&events); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.s.Budget(ctx, d.ID); adopted != 1 || events != 1 || err != nil || got.State != BudgetAdopted {
+		t.Fatalf("adopted %d, events %d, %+v %v", adopted, events, got, err)
 	}
 }
 

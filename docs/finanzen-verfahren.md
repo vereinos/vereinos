@@ -269,7 +269,7 @@ Seit F5-i führt das Modul je Geschäftsjahr einen **Haushaltsplan** mit Planwer
 | `POST /api/budgets/{id}/adopt` | `finanzen.abschliessen` | trägt den Beschluss ein |
 | `DELETE /api/budgets/{id}` | `finanzen.abschliessen` | verwirft den Entwurf |
 
-**Unveränderlichkeit und Prüfprotokoll.** Eine beschlossene Version ändert sich nie: Das Modul lehnt jede Änderung ab (`409 budget_adopted`), und Trigger der Datenbank verhindern als zweite Linie jedes Ändern der Version und ihrer Positionen, den Weg zurück zum Entwurf und das Löschen vor Fristende. Jede Änderung schreibt `BUDGET_CHANGED` mit der Kennung der Version und `CREATED`, `LINES_SET` (nur wenn sich die Positionen ändern), `ADOPTED` oder `DISCARDED` – ohne Beträge, Fundstelle oder Kategorien.
+**Unveränderlichkeit und Prüfprotokoll.** Eine beschlossene Version ändert sich nie: Das Modul lehnt jede Änderung ab (`409 budget_adopted`), und Trigger der Datenbank verhindern als zweite Linie jedes Ändern der Version und ihrer Positionen, den Weg zurück zum Entwurf (auch über `INSERT OR REPLACE`), den Beschluss ohne Position und das Löschen vor Fristende. Jede Änderung schreibt `BUDGET_CHANGED` mit der Kennung der Version und `CREATED`, `LINES_SET` (nur wenn sich die Positionen ändern), `ADOPTED` oder `DISCARDED` – ohne Beträge, Fundstelle oder Kategorien.
 
 **Aufbewahrung.** Alle Versionen bis 31.12. des Planjahres + 10 Jahre (wie der Abschluss, E4), ein Entwurf bis zum Verwerfen, spätestens ebenso lange. Danach löscht der tägliche Fristlauf den Plan samt Positionen mit den übrigen Daten seines Jahres (`RECORDS_PURGED`).
 
