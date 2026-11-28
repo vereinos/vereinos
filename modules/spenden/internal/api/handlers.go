@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
@@ -75,6 +76,22 @@ func (s *server) mailCounts(w http.ResponseWriter, r *http.Request, _ *session.S
 		return
 	}
 	writeJSON(w, http.StatusOK, c)
+}
+
+// coreClub is GET /api/settings/core-club: the name of the club at the
+// core, for the setup wizard to fill an empty field and for a hint when
+// the saved name differs; null when the core has none, does not answer
+// (at most coredir.ClubTimeout) or sign-in is not configured. Always 200,
+// apart from GET /api/settings, so that neither waits for or fails on the
+// core.
+func (s *server) coreClub(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+	var name *string
+	if s.Directory != nil {
+		if n := strings.TrimSpace(s.Directory.ClubName(r.Context())); n != "" {
+			name = &n
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]*string{"name": name})
 }
 
 func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *session.Session) {

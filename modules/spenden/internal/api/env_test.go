@@ -112,7 +112,7 @@ func newEnvAt(t *testing.T, path, today string, o store.Options) *env {
 			Issuer: issuer, CoreURL: e.core.URL(), ModuleURL: moduleURL, ClientID: moduleID, ClientSecret: secret,
 			Keys: keys, Client: client, Logger: e.log,
 		}),
-		Directory: coredir.New(coredir.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client}),
+		Directory: coredir.New(coredir.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client, Logger: e.log}),
 		Calls:     vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: moduleID},
 		ModuleID:  moduleID, Version: "test", Logger: e.log,
 		CorePublicURL: issuer,
