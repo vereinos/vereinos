@@ -10,7 +10,7 @@ const navItems = (root: HTMLElement) => [...root.querySelectorAll('vos-nav a')].
 
 /** Calls a sub cash box must never send: the server keeps these routes closed to it (F3b). */
 const closedCalls = (s: FakeServer) =>
-  s.calls.filter((c) => /^\/api\/(settings|sub-cash|roles|setup|departments)\b|^\/api\/years\/\d+\/|^\/api\/accounts\/[^/]+\/sub-cash/.test(c.path));
+  s.calls.filter((c) => /^\/api\/(settings|sub-cash|roles|setup|departments|budgets)\b|^\/api\/years\/\d+\/|^\/api\/accounts\/[^/]+\/sub-cash/.test(c.path));
 
 let server: FakeServer;
 beforeEach(() => {
@@ -38,7 +38,7 @@ describe('a sub cash box alone', () => {
     expect(closedCalls(server)).toEqual([]);
   });
 
-  it.each(['/overview', '/closing', '/audit', '/settings', '/accounts', '/categories', '/setup'])('%s says why it is closed and loads nothing', async (path) => {
+  it.each(['/overview', '/closing', '/budget', '/audit', '/settings', '/accounts', '/categories', '/setup'])('%s says why it is closed and loads nothing', async (path) => {
     const app = await renderApp({ path });
     await until(() => app.text().includes('Kein Zugriff'));
     expect(app.text()).toContain(de.subCash.noAccess);

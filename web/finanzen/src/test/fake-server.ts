@@ -4,6 +4,9 @@ import type {
   AuditDraft,
   AuditNote,
   AuditPage,
+  Budget,
+  BudgetDetail,
+  BudgetLine,
   Category,
   CheckItem,
   CostCenter,
@@ -178,6 +181,8 @@ export class FakeServer {
   auditDrafts: (AuditDraft & { signedByMe?: boolean })[] = [];
   /** The audit notes. */
   audits: AuditNote[] = [];
+  /** The versions of the budgets, oldest first, each with its lines (F5-i). */
+  budgets: (Omit<Budget, 'in_cents' | 'out_cents' | 'lines_sha256'> & { lines: BudgetLine[] })[] = [];
   /** Changes the checklist hash once: the next close answers checklist_changed. */
   checklistRevision = 0;
   private failures: { method: string; path: RegExp; answer: Answer }[] = [];
@@ -403,6 +408,112 @@ export class FakeServer {
       } else r.state = r.mine ? 'WITHDRAWN' : 'DECLINED';
       r.decided_at = '2027-01-07T10:00:00Z';
       return ok(r);
+    }
+    return null;
+  }
+
+  /** Adds a version of the budget of year as the server keeps it; DRAFT unless state says otherwise. */
+  addBudget(b: Partial<FakeServer['budgets'][number]> & { year: number }): BudgetDetail {
+    const version = Math.max(0, ...this.budgets.filter((x) => x.year === b.year).map((x) => x.version)) + 1;
+    const out = {
+      id: newId('bud'),
+      version,
+      state: 'DRAFT' as const,
+      adopted_on: null,
+      adopted_body: null,
+      adopted_ref: null,
+      created_at: '2026-11-20T10:00:00Z',
+      adopted_at: null,
+      lines: [],
+      ...b,
+    };
+    this.budgets.push(out);
+    return this.budgetOf(out.id)!;
+  }
+
+  /** A version as GET /api/budgets/{id} gives it: lines in the order of the hash, sums of the four areas and the hash of the lines. */
+  budgetOf(id: string): BudgetDetail | null {
+    const b = this.budgets.find((x) => x.id === id);
+    if (!b) return null;
+    const lines = [...b.lines].sort((x, y) => `${x.category_id}|${x.area}|${x.direction}`.localeCompare(`${y.category_id}|${y.area}|${y.direction}`));
+    const sum = (dir: string, area?: string) => lines.filter((l) => l.direction === dir && (!area || l.area === area)).reduce((n, l) => n + l.amount_cents, 0);
+    const canonical = JSON.stringify(lines.map((l) => [l.category_id, l.area, l.direction, l.amount_cents]));
+    let hash = 0;
+    for (const ch of canonical) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+    return structuredClone({
+      ...b,
+      lines,
+      areas: AREAS.map((area) => ({ area, in_cents: sum('IN', area), out_cents: sum('OUT', area) })),
+      in_cents: sum('IN'),
+      out_cents: sum('OUT'),
+      lines_sha256: `lines-${hash.toString(16)}-${lines.length}`,
+    });
+  }
+
+  /** The six routes of the budget (F5-i) with the checks of the server the page must show. */
+  private budgetAnswer(method: string, seg: string[], body: any): Answer | null {
+    const ok = (b: unknown, status = 200): Answer => ({ status, body: structuredClone(b) });
+    const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
+    const close = this.rights.includes(RIGHT_CLOSE);
+    if (seg[2] === 'years' && seg[3] && seg[4] === 'budgets' && !seg[5]) {
+      const year = Number(seg[3]);
+      if (method !== 'GET' && !close) return no(403, 'forbidden');
+      if (!this.years.some((y) => y.year === year)) return no(404, 'year_not_found');
+      const mine = this.budgets.filter((b) => b.year === year).sort((a, b) => a.version - b.version);
+      if (method === 'GET') {
+        const current = mine.filter((b) => b.state === 'ADOPTED').at(-1)?.id ?? null;
+        return ok({ year, budgets: mine.map((b) => { const { lines: _, areas: __, ...rest } = this.budgetOf(b.id)!; return rest; }), current });
+      }
+      if (method === 'POST') {
+        if (mine.some((b) => b.state === 'DRAFT')) return no(409, 'budget_draft_exists');
+        if (mine.length >= 20) return no(409, 'too_many_versions');
+        const valid = mine.filter((b) => b.state === 'ADOPTED').at(-1);
+        return ok(this.addBudget({ year, lines: structuredClone(valid?.lines ?? []) }), 201);
+      }
+      return null;
+    }
+    if (seg[2] !== 'budgets' || !seg[3]) return null;
+    if (method !== 'GET' && !close) return no(403, 'forbidden');
+    const b = this.budgets.find((x) => x.id === seg[3]);
+    if (!b) return no(404, 'not_found');
+    if (method === 'GET' && !seg[4]) return ok(this.budgetOf(b.id));
+    if (b.state !== 'DRAFT') return no(409, 'budget_adopted');
+    if (method === 'DELETE' && !seg[4]) {
+      this.budgets = this.budgets.filter((x) => x !== b);
+      return { status: 204 };
+    }
+    if (method === 'PUT' && seg[4] === 'lines') {
+      const lines = body?.lines;
+      if (!Array.isArray(lines) || lines.length > 300) return no(400, 'invalid');
+      const seen = new Set<string>();
+      const out: BudgetLine[] = [];
+      for (const l of lines) {
+        const key = `${l.category_id}|${l.area}|${l.direction}`;
+        if (!(AREAS as readonly string[]).includes(l.area) || !['IN', 'OUT'].includes(l.direction) || !Number.isInteger(l.amount_cents) || l.amount_cents < 1 || l.amount_cents > 100_000_000_000 || seen.has(key)) {
+          return no(400, 'invalid');
+        }
+        seen.add(key);
+        const c = this.categories.find((x) => x.id === l.category_id);
+        if (!c) return no(422, 'unknown_category');
+        if (c.direction !== 'BOTH' && c.direction !== l.direction) return no(422, 'direction_mismatch');
+        out.push({ category_id: c.id, key: c.key, name_de: c.name_de, name_en: c.name_en, area: l.area, direction: l.direction, amount_cents: l.amount_cents });
+      }
+      b.lines = out;
+      return ok(this.budgetOf(b.id));
+    }
+    if (method === 'POST' && seg[4] === 'adopt') {
+      const day = typeof body?.adopted_on === 'string' ? body.adopted_on : '';
+      const ref = typeof body?.adopted_ref === 'string' ? body.adopted_ref.trim() : '';
+      if (!day || !body?.adopted_body || !body?.lines_sha256) return no(400, 'invalid');
+      if (body.confirm !== true) return no(400, 'unconfirmed');
+      if (!['MEMBERS_MEETING', 'BOARD', 'OTHER'].includes(body.adopted_body) || [...ref].length > 200) return no(400, 'invalid');
+      if (this.restore.locked) return no(409, 'restore_unconfirmed');
+      if (day < `${b.year - 1}-01-01` || day > this.today) return no(400, 'invalid');
+      const d = this.budgetOf(b.id)!;
+      if (body.lines_sha256 !== d.lines_sha256) return no(409, 'budget_changed');
+      if (d.lines.length === 0) return no(409, 'budget_empty');
+      Object.assign(b, { state: 'ADOPTED', adopted_on: day, adopted_body: body.adopted_body, adopted_ref: ref || null, adopted_at: '2026-11-25T10:00:00Z' });
+      return ok(this.budgetOf(b.id));
     }
     return null;
   }
@@ -797,6 +908,8 @@ export class FakeServer {
     if (auditing) return auditing;
     const cashBox = this.cashBoxAnswer(method, seg, body);
     if (cashBox) return cashBox;
+    const budget = this.budgetAnswer(method, seg, body);
+    if (budget) return budget;
     const book = this.mayBookSomewhere();
     const setup = this.rights.includes(RIGHT_SETUP);
     const setupRoute =

@@ -4,7 +4,7 @@ Die **Vereinskasse** ist das Kassenbuch des Vereins: Jede Einnahme und Ausgabe s
 
 ## Kassenbuch {#kassenbuch}
 
-Oben wählst du das **Konto** (z. B. Girokonto oder Barkasse) und das **Jahr**; vorgewählt ist das laufende Jahr. Darunter steht der **Anfangsbestand** zum 1. Januar – „nicht gesetzt“, solange niemand ihn eingetragen hat –, darunter der Endbestand; jede Buchung zeigt den Bestand danach (siehe [Bestand im Kassenbuch](/hilfe/finanzen-auswertung#bestand)). Die Jahresübersicht mit Ampeln und Kassenbericht steht unter **Übersicht** (siehe [Vereinskasse auswerten](/hilfe/finanzen-auswertung)).
+Oben wählst du das **Konto** (z. B. Girokonto oder Barkasse) und das **Jahr**; vorgewählt ist das laufende Jahr. Darunter steht der **Anfangsbestand** zum 1. Januar – „nicht gesetzt“, solange niemand ihn eingetragen hat –, darunter der Endbestand; jede Buchung zeigt den Bestand danach (siehe [Bestand im Kassenbuch](/hilfe/finanzen-auswertung#bestand)). Die Jahresübersicht mit Ampeln und Kassenbericht steht unter **Übersicht** (siehe [Vereinskasse auswerten](/hilfe/finanzen-auswertung)), von dort erreichst du auch den [Haushaltsplan](/hilfe/finanzen-haushalt).
 
 Jede Buchung zeigt Belegnummer, Tag, Art (Einnahme, Ausgabe, Umbuchung hinaus oder herein), Betrag und Text, dazu ihre Positionen mit Bereich, Kategorie und Kostenstelle. Vermerke:
 

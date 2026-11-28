@@ -132,7 +132,16 @@
       "invalid_close": "Bitte ein anderes aktives Konto wählen, auf das der Bestand zurückgeht.",
       "count_new_year": "Die Kasse hat im neuen Jahr schon einen Anfangsbestand. Eine Rückbuchung in das Jahr der Zählung passt nicht mehr dazu. Zähle die Kasse heute noch einmal und schließe sie dann.",
       "target_counted": "Die Zielkasse ist schon am {{day}} gezählt, also nach dieser Zählung. Wähle ein anderes Ziel oder zähle diese Kasse heute noch einmal und schließe sie dann.",
-      "year_closed_close": "Das Jahr der Zählung ist abgeschlossen, darin wird nichts mehr gebucht. Zähle die Kasse heute noch einmal und schließe sie dann."
+      "year_closed_close": "Das Jahr der Zählung ist abgeschlossen, darin wird nichts mehr gebucht. Zähle die Kasse heute noch einmal und schließe sie dann.",
+      "budget_changed": "Der Plan hat sich inzwischen geändert, etwa in einem anderen Fenster. Die Seite ist neu geladen – bitte prüfe die Positionen und trage den Beschluss noch einmal ein.",
+      "budget_draft_exists": "Für dieses Jahr gibt es schon einen Entwurf. Die Seite ist neu geladen und zeigt ihn.",
+      "too_many_versions": "Für dieses Jahr gibt es schon 20 Versionen; mehr nimmt die Kasse nicht.",
+      "budget_adopted": "Diese Version ist inzwischen beschlossen und lässt sich nicht mehr ändern. Die Seite ist neu geladen; Änderungen gehen als Nachtrag.",
+      "budget_empty": "Ein Plan ohne Position lässt sich nicht beschließen. Die Seite ist neu geladen.",
+      "direction_mismatch": "Die Richtung passt nicht zur Kategorie. Bitte wähle die Kategorie noch einmal.",
+      "invalid_budget": "Eine Angabe passt nicht: Betrag über 0, jede Kategorie je Bereich und Richtung nur einmal, der Tag des Beschlusses ab dem 1.1. des Vorjahres und nicht in der Zukunft, die Fundstelle höchstens 200 Zeichen.",
+      "restore_unconfirmed_budget": "Nach einer Wiederherstellung lässt sich ein Beschluss erst eintragen, wenn die nächsten Belegnummern bestätigt sind (im Kassenbuch).",
+      "unknown_category_budget": "Diese Kategorie kennt die Kasse nicht (mehr). Bitte lade die Seite neu und wähle eine andere."
     }
   },
   "banner": {
@@ -749,7 +758,8 @@
       "note": "Enthält eine Übertragskorrektur am 1.1.: Der Anfangsbestand war von Hand anders gesetzt als der gezählte Endbestand des Vorjahres.",
       "item": "{{account}}: {{docNo}}, {{amount}}",
       "help": "Was ist eine Übertragskorrektur?"
-    }
+    },
+    "budget": "Haushaltsplan {{year}}"
   },
   "count": {
     "title": "Kasse zählen",
@@ -1104,6 +1114,116 @@
       "text": "{{year}} ist abgeschlossen. Die Kassenprüfer sehen sich das Jahr auf der Prüfseite an und tragen dort ihren Prüfvermerk ein.",
       "textAudited": "{{year}} ist geprüft: Der Prüfvermerk ist eingetragen. Ihn und den Prüfbericht zum Drucken findest du auf der Prüfseite.",
       "link": "Zur Kassenprüfung"
+    }
+  },
+  "budget": {
+    "title": "Haushaltsplan",
+    "titleYear": "Haushaltsplan {{year}}",
+    "year": "Jahr",
+    "intro": "Der Haushaltsplan hält fest, was der Verein im Jahr einnehmen und ausgeben will, je Kategorie und Bereich. Er ändert keine Buchung und keinen Abschluss.",
+    "closedNote": "Das Geschäftsjahr {{year}} ist abgeschlossen. Den Haushaltsplan kannst du trotzdem aufstellen, beschließen und nachtragen – er berührt Buchungen und Abschluss nicht.",
+    "emptyTitle": "Für {{year}} gibt es noch keinen Haushaltsplan",
+    "emptyText": "Du stellst ihn als Entwurf auf, trägst die geplanten Beträge ein und danach den Beschluss.",
+    "mayNot": "Aufstellen darf, wer das Recht „Abschließen“ hat.",
+    "create": {
+      "button": "Haushaltsplan aufstellen",
+      "done": "Version {{n}} ist als Entwurf angelegt. Trage jetzt die Positionen ein.",
+      "help": "Aufstellen in der Hilfe"
+    },
+    "supplement": {
+      "button": "Nachtrag anlegen",
+      "done": "Version {{n}} ist als Entwurf angelegt, mit den Positionen der gültigen Version.",
+      "help": "Nachtrag in der Hilfe"
+    },
+    "full": "Für dieses Jahr gibt es schon {{max}} Versionen; mehr nimmt die Kasse nicht.",
+    "versions": "Versionen",
+    "version": "Version {{n}}",
+    "showVersion": "Version {{n}} anzeigen",
+    "printTitle": "Haushaltsplan {{year}} – Version {{n}}",
+    "state": {
+      "draft": "Entwurf",
+      "adopted": "beschlossen",
+      "current": "gültig"
+    },
+    "stateLabel": "Stand",
+    "stateLong": {
+      "draft": "Entwurf, noch nicht beschlossen",
+      "adopted": "beschlossen, abgelöst durch einen späteren Nachtrag",
+      "current": "beschlossen und gültig"
+    },
+    "adoptedOn": "Beschlossen am",
+    "adoptedBody": "Gremium",
+    "adoptedRef": "Fundstelle",
+    "body": {
+      "MEMBERS_MEETING": "Mitgliederversammlung",
+      "BOARD": "Vorstand",
+      "OTHER": "anderes Gremium"
+    },
+    "in": "Einnahmen",
+    "out": "Ausgaben",
+    "balance": "Saldo",
+    "areaIn": "Einnahmen im Bereich",
+    "areaOut": "Ausgaben im Bereich",
+    "areaBalance": "Saldo im Bereich",
+    "total": "Gesamt",
+    "noLines": "Noch keine Position",
+    "noLinesText": "Mit „Position hinzufügen“ trägst du den geplanten Betrag einer Kategorie ein.",
+    "print": "Drucken",
+    "printHelp": "Drucken in der Hilfe",
+    "col": {
+      "key": "Schlüssel",
+      "category": "Kategorie",
+      "amount": "Betrag",
+      "actions": "Aktionen"
+    },
+    "line": {
+      "add": "Position hinzufügen",
+      "addTitle": "Position hinzufügen (Version {{n}})",
+      "editTitle": "Position ändern (Version {{n}})",
+      "editLabel": "{{name}}, {{area}}, {{direction}} ändern",
+      "removeLabel": "{{name}}, {{area}}, {{direction}} entfernen",
+      "remove": "Entfernen",
+      "removeTitle": "Position entfernen?",
+      "removeText": "{{name}} im Bereich „{{area}}“ mit {{amount}} wird aus dem Entwurf entfernt.",
+      "added": "Die Position {{name}} ist gespeichert.",
+      "changed": "Die Position {{name}} ist geändert.",
+      "removed": "Die Position ist entfernt.",
+      "full": "Höchstens {{max}} Positionen je Version."
+    },
+    "form": {
+      "categoryOption": "{{name}} ({{key}})",
+      "categoryInactive": "{{name}} ({{key}}, deaktiviert)",
+      "area": "Bereich",
+      "areaHint": "Vorschlag der Kategorie: {{area}}",
+      "direction": "Richtung",
+      "directionFixed": "Richtung: {{direction}} (fest durch die Kategorie)",
+      "directionLater": "Die Richtung ergibt sich aus der Kategorie.",
+      "directionMissing": "Bitte Einnahme oder Ausgabe wählen.",
+      "duplicate": "Diese Kategorie steht mit diesem Bereich und dieser Richtung schon im Plan. Bitte ändere die vorhandene Position.",
+      "amountTooLarge": "Höchstens 1.000.000.000,00 € je Position."
+    },
+    "adopt": {
+      "button": "Beschluss eintragen",
+      "title": "Beschluss zu Version {{n}} eintragen",
+      "text": "Trage ein, wann und von wem diese Version beschlossen wurde. Danach lässt sie sich nicht mehr ändern; Änderungen gehen nur noch als Nachtrag.",
+      "day": "Tag des Beschlusses",
+      "dayEarly": "Der Tag darf nicht vor dem {{min}} liegen.",
+      "body": "Gremium",
+      "bodyMissing": "Bitte das Gremium wählen.",
+      "ref": "Fundstelle (optional)",
+      "refHint": "Zum Beispiel „Protokoll MV 12.03., TOP 5“. Bitte keine Namen. Höchstens {{max}} Zeichen.",
+      "refLong": "Höchstens {{max}} Zeichen.",
+      "counter": "{{n}} / {{max}}",
+      "confirm": "Ich bestätige: Diese Version mit {{in}} Einnahmen und {{out}} Ausgaben ist so beschlossen.",
+      "submit": "Beschluss eintragen",
+      "done": "Der Beschluss ist eingetragen. Version {{n}} gilt jetzt."
+    },
+    "discard": {
+      "button": "Entwurf verwerfen",
+      "title": "Entwurf (Version {{n}}) verwerfen?",
+      "text": "Der Entwurf und seine Positionen werden gelöscht. Beschlossene Versionen bleiben, wie sie sind.",
+      "confirm": "Verwerfen",
+      "done": "Der Entwurf (Version {{n}}) ist verworfen."
     }
   },
   "audit": {

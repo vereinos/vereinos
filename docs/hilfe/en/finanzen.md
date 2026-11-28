@@ -4,7 +4,7 @@ The **club treasury** is the cash book of the club: every income and expense sta
 
 ## Cash book {#kassenbuch}
 
-At the top you choose the **account** (e.g. current account or cash box) and the **year**; the current year comes first. Below is the **opening balance** on 1 January – “not set” as long as nobody has entered it –, below it the closing balance; each entry shows the balance after it (see [Balance in the cash book](/hilfe/finanzen-auswertung#bestand)). The annual overview with lights and cash report is under **Overview** (see [Reports of the club treasury](/hilfe/finanzen-auswertung)).
+At the top you choose the **account** (e.g. current account or cash box) and the **year**; the current year comes first. Below is the **opening balance** on 1 January – “not set” as long as nobody has entered it –, below it the closing balance; each entry shows the balance after it (see [Balance in the cash book](/hilfe/finanzen-auswertung#bestand)). The annual overview with lights and cash report is under **Overview** (see [Reports of the club treasury](/hilfe/finanzen-auswertung)); from there you also reach the [budget](/hilfe/finanzen-haushalt).
 
 Each entry shows its document number, day, kind (income, expense, transfer out or in), amount and text, plus its lines with area, category and cost centre. Notes:
 
