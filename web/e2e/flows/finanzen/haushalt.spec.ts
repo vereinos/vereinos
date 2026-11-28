@@ -133,5 +133,36 @@ test('Haushaltsplan', async ({ page, vos }, info) => {
     await expect(page.getByRole('button', { name: t('budget.print'), exact: true })).toBeVisible();
     await expectHelp(page.locator('main'), 'drucken', t('budget.printHelp'), 'finanzen-haushalt');
     await vos.check('Haushaltsplan frühere Version');
+
+    // On paper, in the light and the dark project alike: the head with the
+    // club, the version and its decision, no control, dark on white,
+    // nothing wider than the sheet.
+    await page.emulateMedia({ media: 'print' });
+    const sheet = page.locator('[data-print-budget]');
+    await expect(page.locator('[data-print-club]')).toHaveText('Musterverein Testhausen e. V.');
+    await expect(sheet.getByRole('heading', { level: 2, name: t('budget.printTitle', { year, n: first }), exact: true })).toBeVisible();
+    await expect(sheet).toContainText(`Haushalt-Probe ${n}, TOP 4`);
+    await expect(page.locator('[data-printed-at]')).toBeVisible();
+    await expect(areaBlock(page, area)).toBeVisible();
+    await expect(page.locator('#budget-year')).toBeHidden();
+    await expect(page.locator('a[href$="/hilfe/finanzen-haushalt#aufstellen"]')).toBeAttached();
+    const controls = page.locator('a:visible, button:visible, select:visible, input:visible');
+    await expect.poll(() => controls.evaluateAll((els) => els.map((el) => el.outerHTML.slice(0, 160)))).toEqual([]);
+    const look = await page.evaluate(() => {
+      const css = (el: Element) => getComputedStyle(el);
+      const total = document.querySelector('#budget-total')!.closest('section')!;
+      return {
+        scheme: css(document.documentElement).colorScheme,
+        body: css(document.body).backgroundColor,
+        total: css(total).backgroundColor,
+        text: css(document.querySelector('#budget-shown')!).color,
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    });
+    expect(look).toEqual({ scheme: 'light', body: 'rgb(255, 255, 255)', total: 'rgba(0, 0, 0, 0)', text: 'rgb(0, 0, 0)', overflow: 0 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await vos.check('Haushaltsplan Druckansicht');
+    await page.emulateMedia({ media: 'screen' });
+    await expect(page.locator('[data-print-club]')).toBeHidden();
   });
 });

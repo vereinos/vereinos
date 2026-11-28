@@ -123,6 +123,25 @@ export function adoptErrors(f: AdoptForm, year: number, today: string): AdoptErr
 
 const asInput = (l: BudgetLine): BudgetLineInput => ({ category_id: l.category_id, area: l.area, direction: l.direction, amount_cents: l.amount_cents });
 
+type LineKey = Pick<BudgetLine, 'category_id' | 'area' | 'direction'>;
+const sameLine = (a: LineKey, b: LineKey) => a.category_id === b.category_id && a.area === b.area && a.direction === b.direction;
+
+/**
+ * The lines after a change of line (null: a new one) to next (null: removed),
+ * on the lines loaded last. The line counts by its key (category, area,
+ * direction), not by its place, so a reload while the dialog was open
+ * cannot hit another line; one gone meanwhile stays gone on remove and
+ * comes back on change, as the person saved it.
+ */
+export function changedLines(lines: readonly BudgetLine[], line: LineKey | null, next: BudgetLineInput | null): BudgetLineInput[] {
+  const out = lines.map(asInput);
+  const at = line ? out.findIndex((l) => sameLine(l, line)) : -1;
+  if (next === null) return at < 0 ? out : out.filter((_, i) => i !== at);
+  if (at < 0) return [...out, next];
+  out[at] = next;
+  return out;
+}
+
 /**
  * The budget of a fiscal year (/budget?year=…&version=…, finanzen.lesen,
  * closed to a sub cash box): its versions, the one chosen with its lines
@@ -309,6 +328,7 @@ function YearBudget({ year, version, choose, onMessage }: { year: number; versio
               <Button variant="outline" disabled={busy} onClick={(e) => create(e.currentTarget)}>
                 {t('budget.supplement.button')}
               </Button>
+              <p className="text-body-medium text-on-surface-variant">{t('budget.supplement.text')}</p>
               <HelpLink href={`${HELP}#nachtrag`} label={t('budget.supplement.help')} className="-ms-3" />
             </div>
           )}
@@ -390,6 +410,7 @@ function Versions({ list, current, shown, year, children }: { list: Budget[]; cu
                 </Link>
                 <StateLabel b={b} current={b.id === current} />
               </div>
+              {chosen && <p className="text-label-large text-primary">{t('budget.shownMark')}</p>}
               <dl className="text-body-medium flex flex-col gap-1">
                 <Decision b={b} />
                 <Row label={t('budget.in')} value={formatCents(b.in_cents, lang)} amount />
@@ -416,7 +437,7 @@ function Row({ label, value, strong, amount }: { label: string; value: ReactNode
 }
 
 /** What the page does with a line: add one, change or remove it. */
-type LineAction = { kind: 'add' } | { kind: 'edit'; index: number } | { kind: 'remove'; index: number };
+type LineAction = { kind: 'add' } | { kind: 'edit'; line: BudgetLine } | { kind: 'remove'; line: BudgetLine };
 
 function VersionView({
   b,
@@ -443,7 +464,6 @@ function VersionView({
   const [adopting, setAdopting] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [error, setError] = useState<unknown>(null);
-  const inputs = b.lines.map(asInput);
   const values = { year: b.year, n: b.version };
 
   const open = (from: HTMLElement, then: () => void) => {
@@ -482,13 +502,12 @@ function VersionView({
     dirs: DIRS.map((dir) => ({
       dir,
       lines: b.lines
-        .map((l, index) => ({ l, index }))
-        .filter(({ l }) => l.area === area && l.direction === dir)
-        .sort((x, y) => x.l.key.localeCompare(y.l.key)),
+        .filter((l) => l.area === area && l.direction === dir)
+        .sort((x, y) => x.key.localeCompare(y.key)),
     })).filter((d) => d.lines.length > 0),
   })).filter((a) => a.dirs.length > 0);
 
-  const removing = action?.kind === 'remove' ? b.lines[action.index] : undefined;
+  const removing = action?.kind === 'remove' ? action.line : undefined;
   return (
     <section aria-labelledby="budget-shown" data-print-budget="" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -514,6 +533,7 @@ function VersionView({
               {t('budget.adopt.button')}
             </Button>
           )}
+          {b.lines.length > 0 && <HelpLink href={`${HELP}#beschluss`} label={t('budget.adopt.help')} className="-ms-3 self-start medium:self-center" />}
           <Button variant="outline" disabled={busy} onClick={(e) => open(e.currentTarget, () => setDiscarding(true))}>
             {t('budget.discard.button')}
           </Button>
@@ -534,8 +554,8 @@ function VersionView({
                 lines={lines}
                 editable={editable}
                 busy={busy}
-                onEdit={(index, from) => open(from, () => setAction({ kind: 'edit', index }))}
-                onRemove={(index, from) => open(from, () => setAction({ kind: 'remove', index }))}
+                onEdit={(line, from) => open(from, () => setAction({ kind: 'edit', line }))}
+                onRemove={(line, from) => open(from, () => setAction({ kind: 'remove', line }))}
               />
             ))}
           </AreaBlock>
@@ -562,7 +582,7 @@ function VersionView({
       {editable && (action?.kind === 'add' || action?.kind === 'edit') && (
         <LineDialog
           b={b}
-          index={action.kind === 'edit' ? action.index : null}
+          editing={action.kind === 'edit' ? action.line : null}
           busy={busy}
           error={error}
           onClose={cancel}
@@ -579,10 +599,7 @@ function VersionView({
         onCancel={cancel}
         onConfirm={() => {
           if (action?.kind !== 'remove') return;
-          save(
-            inputs.filter((_, i) => i !== action.index),
-            t('budget.line.removed'),
-          );
+          save(changedLines(b.lines, action.line, null), t('budget.line.removed'));
         }}
       >
         {error !== null && action?.kind === 'remove' && (
@@ -660,24 +677,24 @@ function LineList({
 }: {
   area: Area;
   dir: Dir;
-  lines: { l: BudgetLine; index: number }[];
+  lines: BudgetLine[];
   editable: boolean;
   busy: boolean;
-  onEdit: (index: number, from: HTMLElement) => void;
-  onRemove: (index: number, from: HTMLElement) => void;
+  onEdit: (line: BudgetLine, from: HTMLElement) => void;
+  onRemove: (line: BudgetLine, from: HTMLElement) => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const wide = useWide();
   const title = t(dir === 'IN' ? 'budget.in' : 'budget.out');
   const label = (l: BudgetLine) => ({ name: categoryName(l, lang), area: t(`area.name.${area}`), direction: t(`form.kindName.${dir}`) });
-  const actions = (l: BudgetLine, index: number) =>
+  const actions = (l: BudgetLine) =>
     editable && (
       <div className="flex flex-wrap gap-2 print:hidden">
-        <Button variant="outline" disabled={busy} aria-label={t('budget.line.editLabel', label(l))} onClick={(e) => onEdit(index, e.currentTarget)}>
+        <Button variant="outline" disabled={busy} aria-label={t('budget.line.editLabel', label(l))} onClick={(e) => onEdit(l, e.currentTarget)}>
           {t('action.edit')}
         </Button>
-        <Button variant="outline" disabled={busy} aria-label={t('budget.line.removeLabel', label(l))} onClick={(e) => onRemove(index, e.currentTarget)}>
+        <Button variant="outline" disabled={busy} aria-label={t('budget.line.removeLabel', label(l))} onClick={(e) => onRemove(l, e.currentTarget)}>
           {t('budget.line.remove')}
         </Button>
       </div>
@@ -705,12 +722,12 @@ function LineList({
           </tr>
         </thead>
         <tbody>
-          {lines.map(({ l, index }) => (
+          {lines.map((l) => (
             <tr key={`${l.category_id}-${l.area}-${l.direction}`} data-line={l.key} className="border-outline-variant border-b align-top">
               <td className="p-2 font-mono break-all">{l.key}</td>
               <td className="p-2 break-words">{categoryName(l, lang)}</td>
               <td className="p-2 text-end whitespace-nowrap tabular-nums">{formatCents(l.amount_cents, lang)}</td>
-              {editable && <td className="p-2 print:hidden">{actions(l, index)}</td>}
+              {editable && <td className="p-2 print:hidden">{actions(l)}</td>}
             </tr>
           ))}
         </tbody>
@@ -721,7 +738,7 @@ function LineList({
     <div className="flex flex-col gap-2">
       <h4 className="text-title-small">{title}</h4>
       <ul className="flex flex-col gap-2">
-        {lines.map(({ l, index }) => (
+        {lines.map((l) => (
           <li key={`${l.category_id}-${l.area}-${l.direction}`} data-line={l.key} className="bg-surface-container-low border-outline-variant flex flex-col gap-2 rounded-medium border p-3">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 flex-col">
@@ -730,7 +747,7 @@ function LineList({
               </div>
               <span className="text-body-large whitespace-nowrap tabular-nums">{formatCents(l.amount_cents, lang)}</span>
             </div>
-            {actions(l, index)}
+            {actions(l)}
           </li>
         ))}
       </ul>
@@ -745,14 +762,14 @@ export function lineCategories(all: readonly Category[], lines: readonly Pick<Bu
 
 function LineDialog({
   b,
-  index,
+  editing,
   busy,
   error,
   onClose,
   onSave,
 }: {
   b: BudgetDetail;
-  index: number | null;
+  editing: BudgetLine | null;
   busy: boolean;
   error: unknown;
   onClose: () => void;
@@ -761,7 +778,6 @@ function LineDialog({
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const categories = useCategories();
-  const editing = index !== null ? b.lines[index] : undefined;
   const [form, setForm] = useState<LineForm>(() =>
     editing
       ? { categoryId: editing.category_id, area: editing.area, direction: editing.direction, amount: centsText(editing.amount_cents, lang) }
@@ -785,20 +801,18 @@ function LineDialog({
     set({ categoryId: id, area: c.default_area, direction: c.direction === 'BOTH' ? '' : c.direction });
   };
   const submit = () => {
-    const others = b.lines.map(asInput).filter((_, i) => i !== index);
-    const checked = checkLine(form, others, lang);
+    const checked = checkLine(form, changedLines(b.lines, editing, null), lang);
     if ('errors' in checked) {
       setErrors(checked.errors);
       return;
     }
-    const lines = index === null ? [...others, checked.line] : b.lines.map((l, i) => (i === index ? checked.line : asInput(l)));
-    onSave(lines, t(index === null ? 'budget.line.added' : 'budget.line.changed', { name: category ? categoryName(category, lang) : '' }));
+    onSave(changedLines(b.lines, editing, checked.line), t(editing ? 'budget.line.changed' : 'budget.line.added', { name: category ? categoryName(category, lang) : '' }));
   };
   const err = (k: keyof LineForm) => (errors[k] ? t(errors[k]!) : undefined);
   return (
     <FormDialog
       open
-      title={t(index === null ? 'budget.line.addTitle' : 'budget.line.editTitle', { n: b.version })}
+      title={t(editing ? 'budget.line.editTitle' : 'budget.line.addTitle', { n: b.version })}
       submit={t('action.save')}
       busy={busy || categories.isPending}
       error={error ?? (categories.isError ? categories.error : null)}
@@ -868,6 +882,9 @@ function AdoptDialog({
   const lang = i18n.language;
   const today = useMe().data?.today ?? '';
   const [form, setForm] = useState<AdoptForm>({ day: today, body: '', ref: '', confirmed: false });
+  // The lines as the dialog opened: the box confirms these sums and the decision names their hash,
+  // so a reload meanwhile (window focus) cannot slip other lines under it; the server answers budget_changed.
+  const [seen] = useState(() => ({ sha: b.lines_sha256, in: b.in_cents, out: b.out_cents }));
   const [errors, setErrors] = useState<AdoptErrors>({});
   const set = (patch: Partial<AdoptForm>) => {
     setForm((f) => ({ ...f, ...patch }));
@@ -884,7 +901,7 @@ function AdoptDialog({
     setErrors(found);
     if (Object.keys(found).length > 0 || !form.body) return;
     const ref = form.ref.trim();
-    onAdopt({ confirm: true, adopted_on: form.day, adopted_body: form.body, ...(ref ? { adopted_ref: ref } : {}), lines_sha256: b.lines_sha256 });
+    onAdopt({ confirm: true, adopted_on: form.day, adopted_body: form.body, ...(ref ? { adopted_ref: ref } : {}), lines_sha256: seen.sha });
   };
   const err = (k: keyof AdoptErrors) => (errors[k] ? t(errors[k]!, { max: MAX_REF, min: formatDay(min, lang), today: today ? formatDay(today, lang) : '' }) : undefined);
   const n = [...form.ref.trim()].length;
@@ -919,7 +936,7 @@ function AdoptDialog({
         {t('budget.adopt.counter', { n, max: MAX_REF })}
       </p>
       <Check
-        label={t('budget.adopt.confirm', { in: formatCents(b.in_cents, lang), out: formatCents(b.out_cents, lang) })}
+        label={t('budget.adopt.confirm', { in: formatCents(seen.in, lang), out: formatCents(seen.out, lang) })}
         checked={form.confirmed}
         onChange={(v) => set({ confirmed: v })}
       />

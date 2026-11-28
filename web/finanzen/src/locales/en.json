@@ -133,7 +133,7 @@
       "count_new_year": "The box already has an opening balance in the new year. A return into the year of the count no longer fits it. Count the box again today, then close it.",
       "target_counted": "The target cash box was already counted on {{day}}, after this count. Choose another target, or count this box again today and close it then.",
       "year_closed_close": "The year of the count is closed; nothing more is booked in it. Count the box again today, then close it.",
-      "budget_changed": "The plan has changed in the meantime, say in another window. The page is loaded anew – please check the lines and enter the decision again.",
+      "budget_changed": "The plan has changed in the meantime, say in another window. The page is loaded anew – please check the lines and enter the decision again, with body and reference.",
       "budget_draft_exists": "This year has a draft already. The page is loaded anew and shows it.",
       "too_many_versions": "This year has 20 versions already; the treasury takes no more.",
       "budget_adopted": "This version has been adopted in the meantime and cannot change. The page is loaded anew; changes go into an amendment.",
@@ -1133,12 +1133,14 @@
     "supplement": {
       "button": "Create amendment",
       "done": "Version {{n}} is created as a draft, with the lines of the valid version.",
-      "help": "Amendment in the help"
+      "help": "Amendment in the help",
+      "text": "To change the adopted plan: this creates a draft with the lines so far, to be adopted again."
     },
     "full": "This year has {{max}} versions already; the treasury takes no more.",
     "versions": "Versions",
     "version": "Version {{n}}",
     "showVersion": "Show version {{n}}",
+    "shownMark": "Shown below",
     "printTitle": "Budget {{year}} – version {{n}}",
     "state": {
       "draft": "draft",
@@ -1204,6 +1206,7 @@
     },
     "adopt": {
       "button": "Enter decision",
+      "help": "Decision in the help",
       "title": "Enter the decision on version {{n}}",
       "text": "Enter when and by whom this version was adopted. After that it cannot change; changes are only possible as an amendment.",
       "day": "Day of the decision",

@@ -1,10 +1,12 @@
+import { focusManager } from '@tanstack/react-query';
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import de from './locales/de.json';
 import en from './locales/en.json';
 import { createI18n } from './i18n';
 import { ApiError } from './lib/api';
 import { errorKey } from './lib/errors';
-import { adoptErrors, budgetYear, checkLine, type LineForm, lineCategories, shownVersion } from './pages/budget';
+import { adoptErrors, budgetYear, changedLines, checkLine, type LineForm, lineCategories, shownVersion } from './pages/budget';
 import { CATEGORIES, FakeServer } from './test/fake-server';
 import { button, click, controls, field, openDialog, plain, queryButton, renderApp, submit, type, until } from './test/helpers';
 import { setWide } from './test/setup';
@@ -34,6 +36,15 @@ async function open(path = '/budget?year=2026', ready: () => boolean = () => tru
   const app = await renderApp({ path });
   await until(() => (app.text().includes(de.budget.versions) || /Für \d{4} gibt es noch keinen Haushaltsplan/.test(app.text())) && ready());
   return app;
+}
+
+/** The window loses and gets back the focus: TanStack Query loads every stale query anew, as after a switch of tab. */
+async function refocus() {
+  await act(async () => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+  focusManager.setFocused(undefined);
 }
 
 const puts = () => server.callsTo('PUT', /^\/api\/budgets\/[^/]+\/lines$/);
@@ -93,6 +104,21 @@ describe('pure rules', () => {
       [{ direction: '' }, { direction: 'budget.form.directionMissing' }],
     ];
     for (const [patch, errors] of cases) expect(checkLine({ ...ok, ...patch }, others, 'de'), JSON.stringify(patch)).toEqual({ errors });
+  });
+
+  it('changes a line by its key, not by its place', () => {
+    const input = (l: BudgetLine, cents = l.amount_cents) => ({ category_id: l.category_id, area: l.area, direction: l.direction, amount_cents: cents });
+    const BAR = line('cat-bar', 'WGB', 'IN', 5000);
+    const lines = [RENT, FEES];
+    const cases: [string, BudgetLine | null, ReturnType<typeof input> | null, unknown[]][] = [
+      ['add', null, input(BAR), [input(RENT), input(FEES), input(BAR)]],
+      ['change', FEES, input(FEES, 9), [input(RENT), input(FEES, 9)]],
+      ['change into another area', FEES, { ...input(FEES), area: 'VV' }, [input(RENT), { ...input(FEES), area: 'VV' }]],
+      ['remove', FEES, null, [input(RENT)]],
+      ['change a line gone meanwhile', BAR, input(BAR, 7), [input(RENT), input(FEES), input(BAR, 7)]],
+      ['remove a line gone meanwhile', BAR, null, [input(RENT), input(FEES)]],
+    ];
+    for (const [name, at, to, want] of cases) expect(changedLines(lines, at, to), name).toEqual(want);
   });
 
   it('checks a decision as the server does', () => {
@@ -275,6 +301,62 @@ describe('a draft', () => {
     expect(app.text()).toContain(t('budget.adopt.done', { n: 1 }));
   });
 
+  it('keeps the lines it opened with: a reload meanwhile does not change the sums of the box nor the hash sent (budget_changed)', async () => {
+    const app = await open('/budget?year=2026', () => queryButton(document.body, de.budget.adopt.button) !== undefined);
+    const sha = server.budgetOf(server.budgets[0]!.id)!.lines_sha256;
+    await click(button(app.container, de.budget.adopt.button));
+    const d = openDialog();
+    await click([...d.querySelectorAll('label')].find((l) => l.textContent === 'Vorstand')!.querySelector('input'));
+    const box = d.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    await click(box);
+    // Another window changes the draft; back in this one the page loads anew under the open dialog.
+    server.budgets[0]!.lines.push(RENT);
+    await refocus();
+    await until(() => area(app.container, 'ZB') !== null);
+    expect(server.budgetOf(server.budgets[0]!.id)!.lines_sha256).not.toBe(sha);
+    expect(openDialog()).toBe(d);
+    expect(box.checked).toBe(true);
+    expect(plain(box.closest('label')!.textContent!)).toBe('Ich bestätige: Diese Version mit 1.000,00 € Einnahmen und 0,00 € Ausgaben ist so beschlossen.');
+    await submit(d, de.budget.adopt.submit);
+    await until(() => app.text().includes(de.error.code.budget_changed));
+    expect(adopts()).toHaveLength(1);
+    expect(adopts()[0]!.body.lines_sha256).toBe(sha);
+    expect(server.budgets[0]!.state).toBe('DRAFT');
+  });
+
+  it('changes and removes the line it opened with, also after a reload moved the lines', async () => {
+    server.budgets[0]!.lines.push(RENT);
+    const app = await open('/budget?year=2026', () => area(document.body, 'ZB') !== null);
+    const BAR = line('cat-bar', 'WGB', 'IN', 5000);
+
+    await click(button(app.container, 'Hallenmiete, Zweckbetrieb, Ausgabe entfernen'));
+    let d = openDialog();
+    // Another window adds a line that sorts in front; the places of the lines shift.
+    server.budgets[0]!.lines.unshift(BAR);
+    await refocus();
+    await until(() => area(app.container, 'WGB') !== null);
+    await click(button(d, 'Entfernen'));
+    await until(() => puts().length === 1 && area(app.container, 'ZB') === null);
+    expect(puts()[0]!.body.lines).toEqual([
+      { category_id: 'cat-bar', area: 'WGB', direction: 'IN', amount_cents: 5000 },
+      { category_id: 'cat-fee', area: 'IDEELL', direction: 'IN', amount_cents: 100000 },
+    ]);
+
+    await click(button(app.container, 'Mitgliedsbeiträge, ideeller Bereich, Einnahme ändern'));
+    d = openDialog();
+    server.budgets[0]!.lines.push(line('cat-bar', 'IDEELL', 'IN', 2000));
+    await refocus();
+    await until(() => plain(area(app.container, 'IDEELL')!.textContent!).includes('Getränkeverkauf'));
+    await type(field(d, 'Betrag in Euro'), '1500');
+    await submit(d, 'Speichern');
+    await until(() => puts().length === 2);
+    expect(puts()[1]!.body.lines).toEqual([
+      { category_id: 'cat-bar', area: 'IDEELL', direction: 'IN', amount_cents: 2000 },
+      { category_id: 'cat-bar', area: 'WGB', direction: 'IN', amount_cents: 5000 },
+      { category_id: 'cat-fee', area: 'IDEELL', direction: 'IN', amount_cents: 150000 },
+    ]);
+  });
+
   it('sends the reference trimmed and checks body and day first', async () => {
     const app = await open('/budget?year=2026', () => queryButton(document.body, de.budget.adopt.button) !== undefined);
     await click(button(app.container, de.budget.adopt.button));
@@ -372,6 +454,8 @@ describe('adopted versions', () => {
     expect(queryButton(app.container, de.budget.discard.button)).toBeUndefined();
     expect(queryButton(app.container, de.budget.adopt.button)).toBeUndefined();
     expect(app.container.querySelector('[aria-label^="Mitgliedsbeiträge"]')).toBeNull();
+    expect(app.text()).toContain(de.budget.supplement.text);
+    expect(app.container.querySelector('a[href$="/hilfe/finanzen-haushalt#nachtrag"]')).not.toBeNull();
 
     await click(button(app.container, de.budget.supplement.button));
     await until(() => versionCard(app.container, 2) !== null && queryButton(app.container, de.budget.line.add) !== undefined);
@@ -382,6 +466,7 @@ describe('adopted versions', () => {
     expect(plain(shown(app.container).textContent!)).toContain('Version 2');
     expect(area(app.container, 'ZB')).not.toBeNull();
     expect(queryButton(app.container, de.budget.supplement.button)).toBeUndefined();
+    expect(app.container.querySelector('a[href$="/hilfe/finanzen-haushalt#beschluss"]')!.textContent).toContain(de.budget.adopt.help);
   });
 
   it('after discarding a supplement shows the valid version again (AK 7)', async () => {
@@ -399,9 +484,13 @@ describe('adopted versions', () => {
     const app = await open('/budget?year=2026', () => area(document.body, 'IDEELL') !== null);
     expect(plain(area(app.container, 'IDEELL')!.textContent!)).toContain('1.200,00 €');
     expect(versionCard(app.container, 1).querySelector('[data-state="adopted"]')!.textContent).toBe('beschlossen');
+    expect(versionCard(app.container, 2).textContent).toContain(de.budget.shownMark);
+    expect(versionCard(app.container, 1).textContent).not.toContain(de.budget.shownMark);
     await click(button(app.container, 'Version 1 anzeigen'));
     await until(() => app.path() === '/budget?year=2026&version=1' && plain(area(app.container, 'IDEELL')!.textContent!).includes('1.000,00 €'));
     expect(button(app.container, 'Version 1 anzeigen').getAttribute('aria-current')).toBe('true');
+    expect(versionCard(app.container, 1).textContent).toContain(de.budget.shownMark);
+    expect(versionCard(app.container, 2).textContent).not.toContain(de.budget.shownMark);
     expect(plain(shown(app.container).textContent!)).toContain(t('budget.stateLong.adopted'));
   });
 
