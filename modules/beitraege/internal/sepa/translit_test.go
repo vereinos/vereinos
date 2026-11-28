@@ -18,6 +18,8 @@ func TestFits(t *testing.T) {
 		{"71 characters", strings.Repeat("a", 71), false},
 		{"star", "Verein ★", false},
 		{"70 with umlauts, longer spelt out", strings.Repeat("ä", 36) + strings.Repeat("a", 34), false},
+		{"35 umlauts, 70 spelt out", strings.Repeat("ä", 35), true},
+		{"35 umlauts and one more, 71 spelt out", strings.Repeat("ä", 35) + "a", false},
 		{"spaces folded", "TSV   Muster", true},
 		{"Greek", "Όμιλος", false},
 		{"emoji", "TSV 🙂", false},

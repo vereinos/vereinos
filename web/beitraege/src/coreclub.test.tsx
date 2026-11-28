@@ -146,21 +146,21 @@ describe('creditor name from the core, no creditor saved', () => {
 });
 
 describe('creditor name from the core, creditor saved', () => {
-  it('a different name that fits gets a hint and "Übernehmen", which opens the form and sends nothing', async () => {
+  it('a different name that fits gets a hint and "Namen übernehmen", which opens the form and sends nothing', async () => {
     const server = setupServer();
     server.settings.creditor = structuredClone(SAVED);
     server.coreClub = { name: CORE, fits: true };
     const app = await creditorStep();
     await eventually(() => expect(app.text()).toContain('In der Vereinsverwaltung heißt der Verein „Sportfreunde Köln e. V.“.'));
-    expect(app.text()).not.toContain(de('setup.creditor.coreNameUnfit'));
-    const take = button(app.container, 'Übernehmen');
-    expect(describedBy(take)).toEqual([de('setup.creditor.coreNameDiffers', { name: CORE })]);
+    expect(app.text()).not.toContain(de('setup.creditor.coreNameUnfit', { max: 70 }));
+    const take = button(app.container, 'Namen übernehmen');
+    expect(describedBy(take)).toEqual([`${de('setup.creditor.coreNameDiffers', { name: CORE })} ${de('setup.creditor.takeOverHint')}`]);
     const calls = server.calls.length;
     await click(take);
     expect(server.calls.length).toBe(calls);
     const name = field(app.container, NAME);
     expect(name.value).toBe(CORE);
-    expect(describedBy(name)).toEqual([de('setup.creditor.prefilled')]);
+    expect(describedBy(name)).toEqual([de('setup.creditor.takenOver')]);
     expect(field<HTMLTextAreaElement>(app.container, 'Anschrift').value).toBe(SAVED.address);
     expect(field(app.container, 'Gläubiger-ID').value).toBe(SAVED.creditor_id);
     expect(field(app.container, 'IBAN des Vereinskontos').value).toBe('');
@@ -176,8 +176,10 @@ describe('creditor name from the core, creditor saved', () => {
     server.coreClub = { name: 'Verein ★', fits: false };
     const app = await creditorStep();
     await eventually(() => expect(app.text()).toContain('In der Vereinsverwaltung heißt der Verein „Verein ★“.'));
-    expect(app.text()).toContain(de('setup.creditor.coreNameUnfit'));
-    expect(queryButton(app.container, 'Übernehmen')).toBeUndefined();
+    expect(app.text()).toContain(de('setup.creditor.coreNameUnfit', { max: 70 }));
+    expect(app.text()).toContain('länger als 70 Zeichen');
+    expect(app.text()).not.toContain(de('setup.creditor.takeOverHint'));
+    expect(queryButton(app.container, 'Namen übernehmen')).toBeUndefined();
   });
 
   it('in English too', async () => {
@@ -200,7 +202,7 @@ describe('creditor name from the core, creditor saved', () => {
     await until(() => server.callsTo('GET', '/api/settings/core-club').length === 1);
     await settle();
     expect(app.text()).not.toContain('In der Vereinsverwaltung heißt der Verein');
-    expect(queryButton(app.container, 'Übernehmen')).toBeUndefined();
+    expect(queryButton(app.container, 'Namen übernehmen')).toBeUndefined();
   });
 
   it('never fills the name, not even when the field is emptied', async () => {

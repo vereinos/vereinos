@@ -448,7 +448,7 @@ function CreditorStep(props: {
                 <>
                   <p id={differsId} className="text-body-medium text-on-surface-variant break-words">
                     {t('setup.creditor.coreNameDiffers', { name: coreName })}
-                    {!props.core?.fits && <> {t('setup.creditor.coreNameUnfit')}</>}
+                    {props.core?.fits ? <> {t('setup.creditor.takeOverHint')}</> : <> {t('setup.creditor.coreNameUnfit', { max: CREDITOR_NAME_MAX })}</>}
                   </p>
                   {props.core?.fits && (
                     <div>
@@ -478,7 +478,7 @@ function CreditorStep(props: {
           <p className="text-body-medium text-on-surface-variant">{t(props.saved ? 'setup.creditor.changeIntro' : 'setup.creditor.optional')}</p>
           <Field
             label={t('setup.creditor.name')}
-            hint={props.prefilled ? t('setup.creditor.prefilled') : t('setup.creditor.nameHint', { max: CREDITOR_NAME_MAX })}
+            hint={props.prefilled ? t(props.saved ? 'setup.creditor.takenOver' : 'setup.creditor.prefilled') : t('setup.creditor.nameHint', { max: CREDITOR_NAME_MAX })}
             error={props.errors.name}
           >
             <Input autoComplete="organization" maxLength={CREDITOR_NAME_MAX} value={props.value.name} disabled={props.busy} onChange={set('name')} />
