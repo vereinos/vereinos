@@ -1039,7 +1039,9 @@
       "print": "Drucken",
       "report": "Zum Kassenbericht (Übersicht)",
       "explain": "Kettenkopf und Prüfwert sind Kontrollnummern über alle Buchungen und Zählungen des Jahres. Wird nachträglich etwas verändert, passen sie nicht mehr.",
-      "printedAt": "Gedruckt am {{at}}"
+      "printedAt": "Gedruckt am {{at}}",
+      "signPlace": "Ort, Datum",
+      "sign": "Unterschrift"
     },
     "reopen": {
       "title": "Wiederöffnen",

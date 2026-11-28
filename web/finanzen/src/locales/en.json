@@ -1039,7 +1039,9 @@
       "print": "Print",
       "report": "To the cash report (overview)",
       "explain": "The chain head and the check value are control numbers over all entries and counts of the year. If anything is changed afterwards, they no longer match.",
-      "printedAt": "Printed on {{at}}"
+      "printedAt": "Printed on {{at}}",
+      "signPlace": "Place, date",
+      "sign": "Signature"
     },
     "reopen": {
       "title": "Reopening",

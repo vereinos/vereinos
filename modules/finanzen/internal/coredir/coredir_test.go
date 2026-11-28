@@ -499,6 +499,7 @@ func TestRolesOfManyGiveUp(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+	waitRoleCalls(t, core, 1)
 	if calls := roleCalls(core); calls != 1 {
 		t.Fatalf("%d requests to the core", calls)
 	}
