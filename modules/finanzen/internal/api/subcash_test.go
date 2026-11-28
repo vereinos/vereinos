@@ -703,3 +703,63 @@ func TestRoles(t *testing.T) {
 		t.Errorf("no request line: %s", logs)
 	}
 }
+
+// TestSubCashCoreHangs: with a role directory that hangs, a sub cash box
+// gets 503 core_unavailable after at most the limit and GET /api/me
+// without sub_cash, while a session with the right of the route gets its
+// answer at once without asking for roles; GET /api/roles and GET
+// /api/departments answer 503 after at most the limit (g, h, AK 5, 6).
+func TestSubCashCoreHangs(t *testing.T) {
+	const limit, slack = 200 * time.Millisecond, time.Second
+	b := newSubCash(t)
+	e := b.env
+	b.srv.Directory = coredir.New(coredir.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret,
+		Client: &http.Client{Timeout: 15 * time.Second}, Timeout: limit,
+		Now: func() time.Time { return e.now }, Logger: e.log})
+	defer b.core.HoldRoles()()
+	defer b.core.HoldDepartments()()
+	setup := b.signIn("sub-setup", RightRead, RightSetup)
+	// Read for the whole club beside the sub cash box: the route needs no
+	// roles.
+	reader := b.signIn("sub-leser", RightRead, RightSubCash)
+	for _, tc := range []struct {
+		name    string
+		advance time.Duration // of the clock before the request
+		cookie  *http.Cookie
+		target  string
+		status  int
+		max     time.Duration
+		asks    bool // the role directory
+	}{
+		{"club, filtered route", 0, b.kasse, "/api/accounts", http.StatusOK, 500 * time.Millisecond, false},
+		{"read and sub cash box, filtered route", 0, reader, "/api/accounts", http.StatusOK, 500 * time.Millisecond, false},
+		{"sub cash box, filtered route", 0, b.teil, "/api/accounts", http.StatusServiceUnavailable, limit + slack, true},
+		{"sub cash box, within RetryAfter", 0, b.teil, "/api/accounts", http.StatusServiceUnavailable, 500 * time.Millisecond, false},
+		{"sub cash box, me within RetryAfter", 0, b.teil, "/api/me", http.StatusOK, 500 * time.Millisecond, false},
+		{"sub cash box, me", coredir.RetryAfter, b.teil, "/api/me", http.StatusOK, limit + slack, true},
+		{"club, me", 0, b.kasse, "/api/me", http.StatusOK, 500 * time.Millisecond, false},
+		{"roles", 0, setup, "/api/roles", http.StatusServiceUnavailable, limit + slack, true},
+		{"departments", 0, setup, "/api/departments", http.StatusServiceUnavailable, limit + slack, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e.now = e.now.Add(tc.advance)
+			before, _ := b.core.RoleCalls()
+			start := time.Now()
+			w := b.do(tc.cookie, "GET", tc.target, nil)
+			if d := time.Since(start); d > tc.max {
+				t.Fatalf("took %v, want at most %v", d, tc.max)
+			}
+			if tc.status == http.StatusServiceUnavailable {
+				wantError(t, w, tc.status, "core_unavailable")
+			} else {
+				mustStatus(t, w, tc.status)
+			}
+			if tc.target == "/api/me" && strings.Contains(w.Body.String(), "sub_cash") {
+				t.Fatalf("sub_cash without the core: %s", w.Body.String())
+			}
+			if after, _ := b.core.RoleCalls(); (after != before) != tc.asks {
+				t.Fatalf("%d requests to the role directory", after-before)
+			}
+		})
+	}
+}

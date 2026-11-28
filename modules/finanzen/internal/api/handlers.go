@@ -67,8 +67,6 @@ func (s *server) checkRole(ctx context.Context, role string) error {
 	if s.Directory == nil {
 		return errCoreUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, coreCheckLimit)
-	defer cancel()
 	known, err := s.Directory.RoleKnown(ctx, role)
 	switch {
 	case err != nil:

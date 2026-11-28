@@ -47,8 +47,9 @@ type clubCache struct {
 // at once. A core older than the route (404) is no failure and only
 // logged at debug level, and it asks again only after MaxAge; other
 // failures warn at most once per ClubWarnEvery and it answers "" for
-// RetryAfter without asking. A caller that gives up (ctx) says nothing
-// about the core: no pause, no warning. The name is never logged.
+// RetryAfter from the end of the fetch without asking. A caller that
+// gives up (ctx) says nothing about the core: no pause, no warning. The
+// name is never logged.
 func (c *Client) ClubName(ctx context.Context) string {
 	cc := &c.club
 	cc.mu.Lock()
@@ -73,6 +74,11 @@ func (c *Client) ClubName(ctx context.Context) string {
 		etag = cc.etag
 	}
 	cc.mu.Unlock()
+	defer func() {
+		cc.mu.Lock()
+		cc.fetching = false
+		cc.mu.Unlock()
+	}()
 
 	fctx, cancel := context.WithTimeout(ctx, ClubTimeout)
 	defer cancel()
@@ -86,21 +92,22 @@ func (c *Client) ClubName(ctx context.Context) string {
 
 	cc.mu.Lock()
 	defer cc.mu.Unlock()
-	cc.fetching = false
 	if err != nil {
 		if ctx.Err() != nil {
 			// The next call asks again; the name of before stays for it.
 			return ""
 		}
+		// The pause starts at the end of the fetch.
+		end := c.cfg.Now()
 		cc.ok, cc.name, cc.etag = false, "", ""
-		cc.failed, cc.pause = now, RetryAfter
+		cc.failed, cc.pause = end, RetryAfter
 		switch {
 		case errors.Is(err, errNotFound):
 			// A core older than the route will not get it within seconds.
 			cc.pause = MaxAge
 			c.cfg.Logger.DebugContext(ctx, "coredir: the core has no club name, printouts go without")
-		case cc.warned.IsZero() || now.Sub(cc.warned) >= ClubWarnEvery || now.Before(cc.warned):
-			cc.warned = now
+		case cc.warned.IsZero() || end.Sub(cc.warned) >= ClubWarnEvery || end.Before(cc.warned):
+			cc.warned = end
 			c.cfg.Logger.WarnContext(ctx, "coredir: club name unavailable, printouts go without", "err", err)
 		}
 		return ""

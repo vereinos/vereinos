@@ -67,8 +67,11 @@ type Core struct {
 	clubCalls  int
 	// clubNotModified counts the answers 304 of the club route.
 	clubNotModified int
-	// clubHold, if set, makes the club route hang until it is closed.
-	clubHold chan struct{}
+	// clubHold, rolesHold and departmentsHold, if set, make their route
+	// hang until they are closed.
+	clubHold        chan struct{}
+	rolesHold       chan struct{}
+	departmentsHold chan struct{}
 }
 
 // ClubName is the name of the club the fake core gives by default.
@@ -108,19 +111,42 @@ func (c *Core) ClubCalls() (calls, notModified int) {
 // HoldClub makes the club route hang like a core that takes the request
 // but does not answer, until release or the end of the request. The
 // request is counted at once.
-func (c *Core) HoldClub() (release func()) {
+func (c *Core) HoldClub() (release func()) { return c.hold(&c.clubHold) }
+
+// HoldRoles makes the role directory hang like HoldClub.
+func (c *Core) HoldRoles() (release func()) { return c.hold(&c.rolesHold) }
+
+// HoldDepartments makes the departments hang like HoldClub.
+func (c *Core) HoldDepartments() (release func()) { return c.hold(&c.departmentsHold) }
+
+// hold sets *field to a new channel and returns its release.
+func (c *Core) hold(field *chan struct{}) (release func()) {
 	hold := make(chan struct{})
 	c.mu.Lock()
-	c.clubHold = hold
+	*field = hold
 	c.mu.Unlock()
 	var once sync.Once
 	return func() {
 		once.Do(func() {
 			c.mu.Lock()
-			c.clubHold = nil
+			*field = nil
 			c.mu.Unlock()
 			close(hold)
 		})
+	}
+}
+
+// wait waits for hold, if not nil, and reports false if the request ended
+// first.
+func wait(r *http.Request, hold chan struct{}) bool {
+	if hold == nil {
+		return true
+	}
+	select {
+	case <-hold:
+		return true
+	case <-r.Context().Done():
+		return false
 	}
 }
 
@@ -129,12 +155,8 @@ func (c *Core) clubHandler(w http.ResponseWriter, r *http.Request) {
 	c.clubCalls++
 	hold := c.clubHold
 	c.mu.Unlock()
-	if hold != nil {
-		select {
-		case <-hold:
-		case <-r.Context().Done():
-			return
-		}
+	if !wait(r, hold) {
+		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -372,8 +394,14 @@ type role struct {
 
 func (c *Core) rolesHandler(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.roleCalls++
+	hold := c.rolesHold
+	c.mu.Unlock()
+	if !wait(r, hold) {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	switch {
 	case c.rolesStatus != 0:
 		writeJSON(w, c.rolesStatus, map[string]string{"error": "internal"})
@@ -428,6 +456,12 @@ type feeType struct {
 func (c *Core) departmentsHandler(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
 	c.departmentCalls++
+	hold := c.departmentsHold
+	c.mu.Unlock()
+	if !wait(r, hold) {
+		return
+	}
+	c.mu.Lock()
 	status, ids := c.departmentsStatus, c.departments
 	c.mu.Unlock()
 	switch {

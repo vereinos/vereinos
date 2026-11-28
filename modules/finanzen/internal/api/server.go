@@ -38,13 +38,8 @@ const (
 	RightSubCash = "finanzen.teilkasse"
 )
 
-const (
-	// MaxBody bounds the body of a request to /api.
-	MaxBody = 64 << 10
-	// coreCheckLimit bounds the check of notify_role or a department at
-	// the core.
-	coreCheckLimit = 10 * time.Second
-)
+// MaxBody bounds the body of a request to /api.
+const MaxBody = 64 << 10
 
 // Store is what the handlers need from the database (*store.Store).
 type Store interface {
@@ -118,7 +113,9 @@ type Store interface {
 
 // Directory checks role and department IDs against the core, lists the
 // departments and roles, tells the roles of a subject and the name of the
-// club (*coredir.Client).
+// club (*coredir.Client). It bounds each request to the core itself
+// (coredir.CoreTimeout, coredir.ClubTimeout); the handlers hand on the
+// context of the request.
 type Directory interface {
 	RoleKnown(ctx context.Context, id string) (bool, error)
 	RolesOf(ctx context.Context, sub string) (map[string]bool, error)

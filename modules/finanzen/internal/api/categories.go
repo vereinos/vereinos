@@ -162,9 +162,7 @@ func (s *server) listDepartments(w http.ResponseWriter, r *http.Request, _ *sess
 		s.fail(w, r, errCoreUnavailable)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), coreCheckLimit)
-	defer cancel()
-	deps, err := s.Directory.Departments(ctx)
+	deps, err := s.Directory.Departments(r.Context())
 	if err != nil {
 		s.fail(w, r, errCoreUnavailable)
 		return
@@ -176,8 +174,6 @@ func (s *server) checkDepartment(ctx context.Context, id string) error {
 	if s.Directory == nil {
 		return errCoreUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, coreCheckLimit)
-	defer cancel()
 	ids, err := s.Directory.DepartmentIDs(ctx)
 	switch {
 	case err != nil:
