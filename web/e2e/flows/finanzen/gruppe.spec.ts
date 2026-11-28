@@ -18,6 +18,8 @@ test('Menügruppe', async ({ page, vos }, info) => {
   await signIn(page, vos);
 
   const nav = menu(page);
+  await expect(page.getByRole('navigation', { name: GROUP, exact: true })).toHaveCount(1);
+  await expect(nav).toHaveAccessibleName(GROUP);
   const links = nav.getByRole('link');
   const entries = [t('nav.ledger'), GROUP_TEST, t('nav.book'), t('nav.overview'), t('nav.setup')];
   await expect(links).toHaveText(entries);

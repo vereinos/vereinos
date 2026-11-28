@@ -39,9 +39,13 @@ export const GROUP = 'Finanzen';
 /** The page of the fixture "gruppentest" in the group (sdk/testdata/group): the test core serves it with every module. */
 export const GROUP_TEST = 'Gruppentest';
 
-/** The module menu <vos-nav group="finanzen"> (sdk/nav.md), with the pages of the group. */
+/**
+ * The module menu <vos-nav group="finanzen"> (sdk/nav.md), with the pages of the group.
+ * Found by element and role, not by name: gruppe.spec.ts checks the name. If it fails
+ * in every flow, look at the bar or the group first.
+ */
 export function menu(page: Page): Locator {
-  return page.getByRole('navigation', { name: GROUP, exact: true });
+  return page.locator('vos-nav[group="finanzen"]').getByRole('navigation');
 }
 
 /** Opens an entry of the module menu (up to five entries with the group, all in the bar). */

@@ -1,6 +1,6 @@
 # Vereinskasse
 
-Die **Vereinskasse** ist das Kassenbuch des Vereins: Jede Einnahme und Ausgabe steht mit einer lückenlosen **Belegnummer** auf ihrem Konto, getrennt nach den vier Bereichen eines gemeinnützigen Vereins. Ansehen darf das Kassenbuch, wer das Recht **Kassenbuch ansehen** hat; buchen, stornieren und Entwürfe speichern, wer **buchen** darf. Konten, Geschäftsjahre und Kategorien richtet ein, wer die Kasse einrichten darf (siehe [Vereinskasse einrichten](/hilfe/finanzen-einrichten)).
+Die **Vereinskasse** ist das Kassenbuch des Vereins: Jede Einnahme und Ausgabe steht mit einer lückenlosen **Belegnummer** auf ihrem Konto, getrennt nach den vier Bereichen eines gemeinnützigen Vereins. Ansehen darf das Kassenbuch, wer das Recht **Kassenbuch ansehen** hat; buchen, stornieren und Entwürfe speichern, wer **buchen** darf. Konten, Geschäftsjahre und Kategorien richtet ein, wer die Kasse einrichten darf (siehe [Vereinskasse einrichten](/hilfe/finanzen-einrichten)). Im Menü steht die Vereinskasse unter **Finanzen**.
 
 ## Kassenbuch {#kassenbuch}
 
