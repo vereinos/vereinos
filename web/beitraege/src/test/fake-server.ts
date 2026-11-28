@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 import type {
+  CoreClub,
   AuditReport,
   Collection,
   CollectionPreview,
@@ -90,6 +91,10 @@ export class FakeServer {
   prenoticeLists: unknown[] = [];
   /** While set, every call waits for it: to see the page while a call runs. */
   hold: Promise<void> | null = null;
+  /** Requests that wait until their gate opens (holdOnly). */
+  private gates: { method: string; path: RegExp; open: Promise<void> }[] = [];
+  /** GET /api/settings/core-club. */
+  coreClub: CoreClub = { name: null, fits: false };
   calls: Call[] = [];
   private failures: { method: string; path: RegExp; answer: Answer }[] = [];
 
@@ -99,6 +104,17 @@ export class FakeServer {
 
   failNext(method: string, path: RegExp, status: number, code?: string) {
     this.failures.push({ method, path, answer: { status, body: code ? { error: code } : undefined } });
+  }
+
+  /** Makes the matching requests wait until the returned function is called. */
+  holdOnly(method: string, path: RegExp): () => void {
+    let release!: () => void;
+    const gate = { method, path, open: new Promise<void>((r) => (release = r)) };
+    this.gates.push(gate);
+    return () => {
+      this.gates = this.gates.filter((g) => g !== gate);
+      release();
+    };
   }
 
   callsTo(method: string, path: string | RegExp): Call[] {
@@ -151,6 +167,8 @@ export class FakeServer {
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
     this.calls.push({ method, path: input, body });
     if (this.hold) await this.hold;
+    const gate = this.gates.find((g) => g.method === method && g.path.test(input));
+    if (gate) await gate.open;
     const i = this.failures.findIndex((f) => f.method === method && f.path.test(input));
     const answer = i >= 0 ? this.failures.splice(i, 1)[0]!.answer : this.answer(method, input, body);
     if (answer.status === 204) return new Response(null, { status: 204 });
@@ -182,6 +200,7 @@ export class FakeServer {
       if (path === '/api/setup' && !this.rights.includes(RIGHT_SETUP)) return ok({ error: 'forbidden' }, 403);
     }
     if (route === 'GET /api/settings') return ok(structuredClone(this.settings));
+    if (route === 'GET /api/settings/core-club') return this.rights.includes(RIGHT_SETUP) ? ok({ ...this.coreClub }) : ok({ error: 'forbidden' }, 403);
     if (route === 'PUT /api/settings') {
       const { proration, lead_days, prenotice_days, mandate_prefix } = body;
       this.settings = { ...this.settings, proration, lead_days, prenotice_days, mandate_prefix };

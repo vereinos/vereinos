@@ -37,6 +37,7 @@ func roleCases() []roleCase {
 		{"GET", "/api/members", static("/api/members", nil), 200},
 		{"GET", "/api/settings", static("/api/settings", nil), 200},
 		{"PUT", "/api/settings", static("/api/settings", map[string]any{"proration": "FULL", "lead_days": 3, "prenotice_days": 14, "mandate_prefix": nil}), 200},
+		{"GET", "/api/settings/core-club", static("/api/settings/core-club", nil), 200},
 		{"GET", "/api/fee-rates", static("/api/fee-rates", nil), 200},
 		{"POST", "/api/fee-rates", static("/api/fee-rates", feeRate(feeA, "2027-01-01", 12000)), 201},
 		{"PUT", "/api/fee-rates/{id}", func(e *env, admin *http.Cookie) (string, any) {
@@ -103,7 +104,7 @@ func TestRoles(t *testing.T) {
 			target, body := tc.prepare(e, admin)
 			need := RightRead
 			switch {
-			case strings.HasPrefix(tc.pattern, "/api/settings") && tc.method == "PUT", tc.pattern == "/api/setup":
+			case strings.HasPrefix(tc.pattern, "/api/settings") && tc.method == "PUT", tc.pattern == "/api/setup", tc.pattern == "/api/settings/core-club":
 				need = RightSetup
 			case strings.HasPrefix(tc.pattern, "/api/mandates") && tc.method != "GET":
 				need = RightCollect

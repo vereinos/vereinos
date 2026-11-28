@@ -105,6 +105,8 @@ type Directory interface {
 	// fee types, live from the cache.
 	Members(ctx context.Context) ([]coredir.Member, error)
 	FeeTypes(ctx context.Context) ([]coredir.FeeType, error)
+	// ClubName is "" when the core has no name or does not answer.
+	ClubName(ctx context.Context) string
 }
 
 // Config wires the handler.
@@ -180,10 +182,10 @@ type route struct {
 }
 
 // routes are every route of /api. Reading needs beitraege.lesen and
-// writing beitraege.verwalten. The settings, the creditor data and the
-// setup wizard (reading its state too) need beitraege.einrichten; writing
-// mandates, showing an IBAN, the pages to print and collections with
-// their files and states need beitraege.einziehen, except reading
+// writing beitraege.verwalten. The settings, the creditor data, the name
+// of the club at the core and the setup wizard (reading its state too)
+// need beitraege.einrichten; writing mandates, showing an IBAN, the
+// pages to print and collections with their files and states need beitraege.einziehen, except reading
 // collections and the report for the auditors (beitraege.lesen); the
 // list of pre-notifications writes prenotices and needs
 // beitraege.einziehen, as do returns of collection items. The preview of a charge run writes
@@ -197,6 +199,7 @@ func (s *server) routes() []route {
 		{"GET /api/settings", RightRead, s.getSettings},
 		{"PUT /api/settings", RightSetup, s.putSettings},
 		{"PUT /api/settings/creditor", RightSetup, s.putCreditor},
+		{"GET /api/settings/core-club", RightSetup, s.coreClub},
 		{"GET /api/setup", RightSetup, s.getSetup},
 		{"PUT /api/setup", RightSetup, s.putSetup},
 		{"GET /api/fee-rates", RightRead, s.listFeeRates},

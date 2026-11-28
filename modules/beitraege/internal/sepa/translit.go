@@ -1,6 +1,9 @@
 package sepa
 
-import "strings"
+import (
+	"math"
+	"strings"
+)
 
 // Field lengths of the texts in the file (EPC implementation guidelines).
 const (
@@ -33,6 +36,21 @@ func IsBasicLatin(r rune) bool {
 	return strings.ContainsRune("/-?:().,'+ ", r)
 }
 
+// isSpace reports whether Text folds r into one space.
+func isSpace(r rune) bool { return r == ' ' || r == '\t' || r == '\n' || r == '\r' }
+
+// Fits reports whether Text keeps s whole in at most max characters:
+// every character is in the set of SEPA, a space or spelt out (none
+// becomes '.'), and nothing is cut.
+func Fits(s string, max int) bool {
+	for _, r := range s {
+		if !isSpace(r) && !IsBasicLatin(r) && replacements[r] == "" {
+			return false
+		}
+	}
+	return len(Text(s, math.MaxInt)) <= max
+}
+
 // Text returns s in the character set of SEPA, at most max characters:
 // umlauts and ß spelt out (ä→ae), & as +, accented letters without the
 // accent, any other character as '.', white space as one space.
@@ -41,7 +59,7 @@ func Text(s string, max int) string {
 	space := false
 	for _, r := range strings.TrimSpace(s) {
 		switch {
-		case r == ' ' || r == '\t' || r == '\n' || r == '\r':
+		case isSpace(r):
 			space = true
 			continue
 		case space:
