@@ -35,7 +35,7 @@ Die Ampeln sind **keine Steuerberatung** und ersetzen keine Steuererklärung. Si
 
 **Arbeitsstand drucken** öffnet die Übersicht mit den Ampeln als Seite zum Drucken – für Kassenwart und Vorstand, nicht für die Versammlung. **CSV herunterladen** speichert die Übersicht als Datei `finanzen-<Jahr>.csv` für eine Tabellenkalkulation.
 
-Blockiert der Browser das neue Fenster, sagt die Kasse das. Erlaube dann Pop-ups für diese Seite und versuch es noch einmal. Bericht, Seite und Datei enthalten keine Buchungstexte und keine Namen.
+Blockiert der Browser das neue Fenster, sagt die Kasse das. Erlaube dann Pop-ups für diese Seite und versuch es noch einmal. Bericht, Seite und Datei enthalten keine Buchungstexte und keine Namen. Am Handy lässt der Kassenbericht am Bildschirm die Spalte **Art** der Konten weg, damit der Endbestand näher rückt; auf dem Ausdruck steht sie.
 
 ## Bestand im Kassenbuch {#bestand}
 

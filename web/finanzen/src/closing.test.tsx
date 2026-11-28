@@ -314,10 +314,19 @@ describe('a closed year', () => {
     expect(club.textContent).toBe('TSV <Muster> & "Co"');
     expect(club.children).toHaveLength(0);
     expect(club.classList.contains('break-words')).toBe(true);
+    expect(club.classList.contains('font-semibold')).toBe(true);
     expect(club.className).toContain('hidden');
     expect(club.className).toContain('print:block');
     expect(club.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(app.container.querySelectorAll('[data-print-club]')).toHaveLength(1);
+  });
+
+  it('loads the closing of the year exactly once', async () => {
+    server.clubName = 'TSV Musterstadt e. V.';
+    const app = await open();
+    // By then /api/me has answered too: a second load would follow on it.
+    await until(() => app.container.querySelector('[data-print-club]') !== null && queryButton(app.container, 'Wiederöffnen beantragen') !== null);
+    expect(server.callsTo('GET', '/api/years/2025/closing')).toHaveLength(1);
   });
 
   it('prints no club line when the core gives no name', async () => {

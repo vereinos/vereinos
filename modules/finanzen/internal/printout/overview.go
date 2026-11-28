@@ -181,7 +181,7 @@ var overviewTemplate = template.Must(template.New("overview").Parse(`<!doctype h
 <main>
 <section>
 <h2>Einnahmen und Ausgaben nach Bereichen</h2>
-<p class="wide-hint">Breite Tabelle: zum Weiterlesen seitlich wischen.</p>
+<p class="wide-hint">Breite Tabelle: zum Weiterlesen seitlich scrollen oder wischen.</p>
 <div class="wide" role="region" tabindex="0" aria-label="Einnahmen und Ausgaben nach Bereichen">
 <table>
 <thead><tr><th scope="col">Bereich</th><th scope="col" class="num">Einnahmen</th><th scope="col" class="num">Ausgaben</th><th scope="col" class="num">Überschuss</th></tr></thead>
@@ -202,7 +202,7 @@ var overviewTemplate = template.Must(template.New("overview").Parse(`<!doctype h
 {{end}}</section>
 <section>
 <h2>Kostenstellen</h2>
-<p class="wide-hint">Breite Tabelle: zum Weiterlesen seitlich wischen.</p>
+<p class="wide-hint">Breite Tabelle: zum Weiterlesen seitlich scrollen oder wischen.</p>
 <div class="wide" role="region" tabindex="0" aria-label="Kostenstellen">
 <table>
 <thead><tr><th scope="col">Kostenstelle</th><th scope="col" class="num">Einnahmen</th><th scope="col" class="num">Ausgaben</th><th scope="col" class="num">Überschuss</th></tr></thead>
@@ -215,7 +215,7 @@ var overviewTemplate = template.Must(template.New("overview").Parse(`<!doctype h
 </section>
 <section>
 <h2>Ampeln zu steuerlichen Grenzen</h2>
-<p class="wide-hint">Breite Tabelle: zum Weiterlesen seitlich wischen.</p>
+<p class="wide-hint">Breite Tabelle: zum Weiterlesen seitlich scrollen oder wischen.</p>
 <div class="wide" role="region" tabindex="0" aria-label="Ampeln zu steuerlichen Grenzen">
 <table>
 <thead><tr><th scope="col">Ampel</th><th scope="col">Zustand</th><th scope="col" class="num">Grundlage</th><th scope="col" class="num">Grenze</th><th scope="col" class="num">Anteil</th><th scope="col">Rechtsgrundlage</th><th scope="col">Grenzwerte aus</th><th scope="col">Hinweis</th></tr></thead>

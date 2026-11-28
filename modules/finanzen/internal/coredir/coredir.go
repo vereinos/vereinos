@@ -29,6 +29,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"runtime/debug"
 	"sync"
 	"time"
 )
@@ -236,8 +237,11 @@ func (c *Client) refreshHolders(ctx context.Context, done chan struct{}, etag st
 	err := fmt.Errorf("%w: role fetch panicked", ErrUnavailable)
 	defer func() {
 		if p := recover(); p != nil {
-			// Not the value: it could hold data of the answer.
-			c.cfg.Logger.ErrorContext(ctx, "coredir: the role fetch panicked")
+			// Type and stack, not the value: the value could hold data of
+			// the answer, a stack holds function names and machine words
+			// but no contents.
+			c.cfg.Logger.ErrorContext(ctx, "coredir: the role fetch panicked",
+				"type", fmt.Sprintf("%T", p), "stack", string(debug.Stack()))
 		}
 		c.mu.Lock()
 		defer c.mu.Unlock()

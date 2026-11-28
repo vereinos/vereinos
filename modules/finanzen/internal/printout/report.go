@@ -278,12 +278,12 @@ var reportTemplate = template.Must(template.New("report").Parse(`<!doctype html>
 <main>
 <section>
 <h2>Bestände der Konten</h2>
-<p class="wide-hint">Breite Tabelle: zum Weiterlesen seitlich wischen.</p>
+<p class="wide-hint">Breite Tabelle: zum Weiterlesen seitlich scrollen oder wischen.</p>
 <div class="wide" role="region" tabindex="0" aria-label="Bestände der Konten">
 <table>
-<thead><tr><th scope="col">Konto</th><th scope="col">Art</th><th scope="col" class="num">Anfangsbestand 1.1.</th><th scope="col" class="num">Zugänge</th><th scope="col" class="num">Abgänge</th><th scope="col" class="num">Endbestand</th></tr></thead>
+<thead><tr><th scope="col">Konto</th><th scope="col" class="kind">Art</th><th scope="col" class="num">Anfangsbestand 1.1.</th><th scope="col" class="num">Zugänge</th><th scope="col" class="num">Abgänge</th><th scope="col" class="num">Endbestand</th></tr></thead>
 <tbody>
-{{range .Accounts}}<tr><td>{{.Code}} {{.Name}}</td><td>{{.Kind}}</td><td class="num">{{.Opening}}{{if .OpeningMissing}} (fehlt){{end}}</td><td class="num">{{.In}}</td><td class="num">{{.Out}}</td><td class="num">{{.Closing}}</td></tr>
+{{range .Accounts}}<tr><td>{{.Code}} {{.Name}}</td><td class="kind">{{.Kind}}</td><td class="num">{{.Opening}}{{if .OpeningMissing}} (fehlt){{end}}</td><td class="num">{{.In}}</td><td class="num">{{.Out}}</td><td class="num">{{.Closing}}</td></tr>
 {{else}}<tr><td colspan="6">Keine Konten.</td></tr>
 {{end}}</tbody>
 </table>
@@ -299,7 +299,7 @@ var reportTemplate = template.Must(template.New("report").Parse(`<!doctype html>
 {{end}}</section>
 <section>
 <h2>Einnahmen und Ausgaben nach Bereichen</h2>
-<p class="wide-hint">Breite Tabelle: zum Weiterlesen seitlich wischen.</p>
+<p class="wide-hint">Breite Tabelle: zum Weiterlesen seitlich scrollen oder wischen.</p>
 {{range .Areas}}<h3>{{.Name}}</h3>
 <div class="wide" role="region" tabindex="0" aria-label="Einnahmen und Ausgaben: {{.Name}}">
 <table>

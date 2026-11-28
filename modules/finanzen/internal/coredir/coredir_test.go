@@ -589,13 +589,14 @@ type panicky struct {
 
 func (p *panicky) RoundTrip(r *http.Request) (*http.Response, error) {
 	if !p.done.Swap(true) {
-		panic("broken transport with sub-a")
+		panic("broken transport with secret-holder")
 	}
 	return http.DefaultTransport.RoundTrip(r)
 }
 
 // TestRolesOfPanic: a fetch that panics counts as a failure, frees the
-// fetch, keeps the module alive and logs no value of the panic.
+// fetch, keeps the module alive and logs type and stack of the panic but
+// not its value.
 func TestRolesOfPanic(t *testing.T) {
 	core := fakecore.New(t, "https://verein.example", "finanzen", "secret")
 	core.SetMembers("kassenwart", "sub-a")
@@ -609,8 +610,14 @@ func TestRolesOfPanic(t *testing.T) {
 	if !c.idle() {
 		t.Fatal("the fetch was not freed")
 	}
-	if log := logs.String(); !strings.Contains(log, "panicked") || strings.Contains(log, "sub-a") {
-		t.Fatalf("log: %s", log)
+	log := logs.String()
+	for _, want := range []string{"panicked", "type=string", "stack=", "refreshHolders"} {
+		if !strings.Contains(log, want) {
+			t.Errorf("log lacks %q: %s", want, log)
+		}
+	}
+	if strings.Contains(log, "secret-holder") {
+		t.Fatalf("log holds the panic value: %s", log)
 	}
 	clock.add(RetryAfter)
 	if r, err := c.RolesOf(context.Background(), "sub-a"); err != nil || !r["kassenwart"] {

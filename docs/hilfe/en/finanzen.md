@@ -1,6 +1,6 @@
 # Club treasury
 
-The **club treasury** is the cash book of the club: every income and expense stands on its account with a gap-free **document number**, separated by the four areas of a non-profit club. Whoever has the right **view the cash book** may look at it; whoever may **book** books, reverses and saves drafts. Accounts, fiscal years and categories are set up by whoever may set up the treasury (see [Setting up the treasury](/hilfe/finanzen-einrichten)).
+The **club treasury** is the cash book of the club: every income and expense stands on its account with a gap-free **document number**, separated by the four areas of a non-profit club. In the menu the club treasury is under **Finances**. Whoever has the right **view the cash book** may look at it; whoever may **book** books, reverses and saves drafts. Accounts, fiscal years and categories are set up by whoever may set up the treasury (see [Setting up the treasury](/hilfe/finanzen-einrichten)).
 
 ## Cash book {#kassenbuch}
 
