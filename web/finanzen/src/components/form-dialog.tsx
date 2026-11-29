@@ -9,7 +9,8 @@ import { ChangeError } from './states';
  * A form in a modal dialog: title, fields, the error of the last try
  * (it stays open then) and "Abbrechen"/"Speichern". extra goes left of
  * the buttons (e.g. "Entfernen"). With hold every button is off while
- * busy, and Escape waits too. A local form (it only notes something in
+ * busy, and Escape waits too; disabled keeps "Speichern" off (e.g. until
+ * a box is ticked). A local form (it only notes something in
  * the page) may be sent offline.
  */
 export function FormDialog({
@@ -24,6 +25,7 @@ export function FormDialog({
   extra,
   hold = false,
   local = false,
+  disabled = false,
   className,
   children,
 }: {
@@ -38,6 +40,7 @@ export function FormDialog({
   extra?: ReactNode;
   hold?: boolean;
   local?: boolean;
+  disabled?: boolean;
   /** Passed on to the modal, e.g. to fill a phone. */
   className?: string;
   children: ReactNode;
@@ -63,7 +66,7 @@ export function FormDialog({
           <Button type="button" variant="ghost" onClick={onClose} disabled={held}>
             {t('action.cancel')}
           </Button>
-          <Button type="submit" disabled={busy || (!local && !online)}>
+          <Button type="submit" disabled={busy || disabled || (!local && !online)}>
             {submit}
           </Button>
         </div>

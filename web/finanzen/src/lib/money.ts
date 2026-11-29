@@ -35,3 +35,17 @@ export function formatSigned(cents: number, lang: string): string {
 export function formatCents(cents: number, lang: string): string {
   return new Intl.NumberFormat(lang, { style: 'currency', currency: 'EUR' }).format(cents / 100);
 }
+
+/**
+ * An amount as typed with the grouping of lang ("1.234,50" in German,
+ * "1,234.50" in English) without it, for parseEuro; anything else stays
+ * as it is, so "1.5" is still 1,50 in German.
+ */
+export function withoutGrouping(text: string, lang: string): string {
+  const s = text.replace(/\s|€/g, '');
+  const dec = separator(lang);
+  const group = dec === ',' ? '.' : ',';
+  const esc = (c: string) => `\\${c}`;
+  const grouped = new RegExp(`^-?\\d{1,3}(?:${esc(group)}\\d{3})+(?:${esc(dec)}\\d{1,2})?$`);
+  return grouped.test(s) ? s.split(group).join('') : s;
+}

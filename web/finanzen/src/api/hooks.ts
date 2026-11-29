@@ -29,6 +29,10 @@ export const keys = {
   // The audit page: findings and the names of the auditors (gcTime 0).
   audit: ['audit'] as const,
   auditOf: (year: number) => ['audit', year] as const,
+  // The budgets: the reference of a decision is free text (gcTime 0).
+  budgets: ['budgets'] as const,
+  budgetsOf: (year: number) => ['budgets', 'year', year] as const,
+  budget: (id: string) => ['budgets', 'one', id] as const,
   entriesOf: (accountId: string, year: number) => ['entries', accountId, year] as const,
   drafts: ['drafts'] as const,
   // Counts: sums, pieces and the reason of a difference (no names, the field says so).
@@ -146,6 +150,16 @@ export function useClosing(year: number | null) {
 /** The audit page of a year; only the page of finanzen.pruefen asks. Findings and names: gone with the page. */
 export function useAudit(year: number) {
   return useQuery({ queryKey: keys.auditOf(year), queryFn: () => api.audit(year), gcTime: 0, staleTime: 0 });
+}
+
+/** Every version of the budget of a year; off without a year. */
+export function useBudgets(year: number | null) {
+  return useQuery({ queryKey: keys.budgetsOf(year ?? 0), queryFn: () => api.budgets(year!), enabled: year !== null, gcTime: 0, staleTime: 0 });
+}
+
+/** A version with its lines; off without one. */
+export function useBudget(id: string | null) {
+  return useQuery({ queryKey: keys.budget(id ?? ''), queryFn: () => api.budget(id!), enabled: id !== null, gcTime: 0, staleTime: 0 });
 }
 
 /** The open drafts, only with finanzen.buchen (enabled). */

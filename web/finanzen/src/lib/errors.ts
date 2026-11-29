@@ -3,7 +3,7 @@ import { ApiError } from './api';
 /**
  * Codes the server answers on the routes the UI uses (booking, reversal,
  * drafts, the list, the restore, the setup, the count, the sub cash boxes,
- * the closing, reopening and, for F4c-ii, the audit; modules/finanzen/README.md),
+ * the closing, reopening, for F4c-ii the audit and for F5-ii the budget; modules/finanzen/README.md),
  * each with a text of its own under error.code.<code>.
  */
 export const ERROR_CODES = [
@@ -70,15 +70,22 @@ export const ERROR_CODES = [
   'count_stale',
   'count_new_year',
   'target_counted',
+  'budget_changed',
+  'budget_draft_exists',
+  'too_many_versions',
+  'budget_adopted',
+  'budget_empty',
+  'direction_mismatch',
 ] as const;
 
 /** Codes whose text depends on the form (context): error.code.<code>_<context> where there is one. */
 const BY_CONTEXT: Record<string, readonly string[]> = {
-  invalid: ['reverse', 'restore', 'year', 'reopen', 'audit', 'close'],
+  invalid: ['reverse', 'restore', 'year', 'reopen', 'audit', 'close', 'budget'],
   year_open: ['audit'],
   year_closed: ['close'],
   audited: ['audit'],
-  restore_unconfirmed: ['audit'],
+  restore_unconfirmed: ['audit', 'budget'],
+  unknown_category: ['budget'],
   not_found: ['entry', 'pair'],
   unknown_role: ['subCash'],
 };
@@ -86,7 +93,7 @@ const BY_CONTEXT: Record<string, readonly string[]> = {
 /**
  * The i18n key of a failed call: a text of its own for every code the
  * server answers, by status otherwise. context names the form for codes
- * that mean something else there ("reverse", "restore", "year", "reopen", "audit", "entry", "subCash", "pair", "close").
+ * that mean something else there ("reverse", "restore", "year", "reopen", "audit", "entry", "subCash", "pair", "close", "budget").
  */
 export function errorKey(error: unknown, context?: string): string {
   if (!(error instanceof ApiError)) return 'error.save';

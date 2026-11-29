@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { CircleCheck, CircleX, Printer } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
@@ -9,13 +8,14 @@ import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Select } from '@vereinos/ui/components/select';
 import { cn } from '@vereinos/ui/lib/utils';
-import { keys, useAccounts, useCategories, useClosing, useMe, useYears } from '@/api/hooks';
+import { keys, useAccounts, useCategories, useClosing, useYears } from '@/api/hooks';
 import { StatusBanners } from '@/components/banners';
 import { CarryCorrections, carryCovered, type NotedCorrection } from '@/components/carry-correction';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Field } from '@/components/field';
 import { FormDialog } from '@/components/form-dialog';
 import { Message } from '@/components/message';
+import { ClubName, PrintedAt } from '@/components/print-head';
 import { HelpLink, PageHeader } from '@/components/page';
 import { ChangeError, Empty, ErrorView, Loading } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
@@ -626,34 +626,6 @@ function AuditLink({ year, audited }: { year: number; audited: boolean }) {
         <ToLink to={`/audit?year=${year}`}>{t('closing.audit.link')}</ToLink>
       </div>
     </Section>
-  );
-}
-
-/** The name of the club from the core, on paper only, at the top of the sheet; nothing without one. */
-function ClubName() {
-  const name = useMe().data?.clubName;
-  if (!name) return null;
-  return (
-    <p data-print-club="" className="text-title-medium hidden font-semibold break-words print:block">
-      {name}
-    </p>
-  );
-}
-
-/** "Printed on …", on paper only, with the time the browser prints at. */
-function PrintedAt() {
-  const { t, i18n } = useTranslation();
-  const [at, setAt] = useState(() => new Date());
-  useEffect(() => {
-    // Synchronously, so the sheet carries the new time before the browser lays it out.
-    const update = () => flushSync(() => setAt(new Date()));
-    window.addEventListener('beforeprint', update);
-    return () => window.removeEventListener('beforeprint', update);
-  }, []);
-  return (
-    <p data-printed-at="" className="text-body-medium hidden print:block">
-      {t('closing.proof.printedAt', { at: formatTime(at.toISOString(), i18n.language) })}
-    </p>
   );
 }
 

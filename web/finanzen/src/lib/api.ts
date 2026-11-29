@@ -1,5 +1,9 @@
 import type {
   Account,
+  AdoptInput,
+  BudgetDetail,
+  BudgetLineInput,
+  Budgets,
   AccountInput,
   AccountList,
   AccountPatch,
@@ -217,6 +221,15 @@ export const api = {
   auditDraftReport: (did: string) => getBlob(`/api/audit-drafts/${id(did)}/report`, 'text/html'),
   /** The report of the audit note to print, HTML. */
   auditReport: (year: number) => getBlob(`/api/years/${year}/audit/report`, 'text/html'),
+  /** Every version of the budget of a year with its totals (F5-i). */
+  budgets: (year: number) => request<Budgets>('GET', `/api/years/${year}/budgets`),
+  budget: (bid: string) => request<BudgetDetail>('GET', `/api/budgets/${id(bid)}`),
+  /** Opens a draft: empty, or a copy of the valid version (a supplement). */
+  createBudget: (year: number) => request<BudgetDetail>('POST', `/api/years/${year}/budgets`, {}),
+  /** Replaces every line of the draft. */
+  putBudgetLines: (bid: string, lines: BudgetLineInput[]) => request<BudgetDetail>('PUT', `/api/budgets/${id(bid)}/lines`, { lines }),
+  adoptBudget: (bid: string, body: AdoptInput) => request<BudgetDetail>('POST', `/api/budgets/${id(bid)}/adopt`, body),
+  discardBudget: (bid: string) => request<void>('DELETE', `/api/budgets/${id(bid)}`),
   /** The departments of the core, only ID and name; 503 core_unavailable without the core. */
   departments: async () => (await request<{ departments: Department[] }>('GET', '/api/departments')).departments,
 };
