@@ -48,7 +48,7 @@ let server: FakeServer;
 
 function setUp(overview: Partial<Overview>) {
   server = new FakeServer();
-  server.overview = structuredClone(overview);
+  server.overview = structuredClone({ as_of: '2026-06-01', ...overview });
 }
 
 const section = (root: HTMLElement) => root.querySelector<HTMLElement>('section[aria-labelledby="overview-budget"]');
@@ -80,7 +80,10 @@ describe('Soll und Ist in the overview', () => {
       expect(app.container.querySelector('[data-budget-none]')).toBeNull();
 
       const day = lang === 'de' ? '12.03.2026' : 'Mar 12, 2026';
-      expect(text).toContain(plain(t('overview.plan.head', { version: 2, day, body: t('budget.body.MEMBERS_MEETING') })));
+      // First that planned is the whole year, then which version is compared.
+      const paras = [...s.querySelectorAll(':scope > p')].map((p) => plain(p.textContent ?? ''));
+      expect(paras[0]).toBe(plain(t('overview.plan.yearly', { day: lang === 'de' ? '01.06.2026' : 'Jun 1, 2026' })));
+      expect(paras[1]).toBe(plain(`${t('overview.plan.head', { version: 2, day, body: t('budget.body.MEMBERS_MEETING') })} ${t('overview.plan.latest')}`));
       expect(s.querySelector('a[href="/budget?year=2026"]')?.textContent).toBe(t('overview.plan.show', { year: 2026 }));
       expect(s.querySelector('a[href$="/hilfe/finanzen-haushalt#soll-ist"]')).not.toBeNull();
 
@@ -100,9 +103,9 @@ describe('Soll und Ist in the overview', () => {
       expect(rows(fees)).toEqual([
         `${t('overview.plan.planned')}${money(100000)}`,
         `${t('overview.plan.actual')}${money(120000)}`,
-        `${t('overview.plan.diff')}+${money(20000)} ${t('overview.plan.more')}`,
+        `${t('overview.plan.diff')}+${money(20000)} ${t('overview.plan.more.in')}`,
       ]);
-      expect(rows(category(lang === 'en' ? 'Interest' : 'Zinsen'))[2]).toBe(`${t('overview.plan.diff')}−${money(5000)} ${t('overview.plan.less')}`);
+      expect(rows(category(lang === 'en' ? 'Interest' : 'Zinsen'))[2]).toBe(`${t('overview.plan.diff')}−${money(5000)} ${t('overview.plan.less.in')}`);
       const rent = category('Hallenmiete');
       expect(plain(rent.querySelector('[data-budget-compare] p')?.textContent ?? '')).toBe(t('overview.sums.out'));
       expect(rows(rent)[2]).toBe(`${t('overview.plan.diff')}${money(0)} ${t('overview.plan.equal')}`);
@@ -119,7 +122,13 @@ describe('Soll und Ist in the overview', () => {
       const totalRows = rows(total);
       expect(totalRows[0]).toBe(`${t('overview.plan.planned')}${money(105000)}`);
       expect(totalRows[1]).toBe(`${t('overview.plan.actual')}${money(190000)}`);
-      expect(totalRows[8]).toBe(`${t('overview.plan.diff')}+${money(85000)} ${t('overview.plan.more')}`);
+      expect(totalRows[5]).toBe(`${t('overview.plan.diff')}${money(0)} ${t('overview.plan.equal')}`);
+      expect(totalRows[8]).toBe(`${t('overview.plan.diff')}+${money(85000)} ${t('overview.plan.more.surplus')}`);
+      // The screen reader hears the direction with every list.
+      const lists = [...total.querySelectorAll('[data-budget-compare] dl')];
+      expect(lists.map((dl) => document.getElementById(dl.getAttribute('aria-labelledby') ?? '')?.textContent)).toEqual(
+        ['in', 'out', 'surplus'].map((k) => t(`overview.sums.${k}`)),
+      );
       // No colour as a judgement.
       expect(s.querySelector('[class*="text-error"], [class*="text-warning"], [class*="bg-error"]')).toBeNull();
       expect(server.calls.filter((c) => c.method !== 'GET')).toEqual([]);
@@ -134,24 +143,62 @@ describe('Soll und Ist in the overview', () => {
       if (!el) throw new Error('no sentence');
       return el;
     });
-    expect(plain(none.textContent ?? '')).toBe(`${de('overview.plan.none', { year: 2026 })} ${de('overview.plan.noneLink', { year: 2026 })}`);
-    expect(none.querySelector('a[href="/budget?year=2026"]')).not.toBeNull();
+    // The reason and the next step, set apart from the transfers, with help.
+    expect(plain(none.querySelector('p')?.textContent ?? '')).toBe(`${de('overview.plan.none', { year: 2026 })} ${de('overview.plan.noneWhy')}`);
+    expect(none.querySelector('a[href="/budget?year=2026"]')?.textContent).toBe(de('overview.plan.noneLink', { year: 2026 }));
+    expect(none.querySelector('a[href$="/hilfe/finanzen-haushalt#soll-ist"]')).not.toBeNull();
     expect(none.closest('section')?.getAttribute('aria-labelledby')).toBe('overview-areas');
     expect(section(app.container)).toBeNull();
-    expect(app.text()).not.toContain(de('overview.plan.planned'));
+    expect(app.container.querySelector('[data-budget-compare]')).toBeNull();
+    expect(app.text()).not.toContain(de('overview.plan.diff'));
   });
 
-  it('words every difference with sign and word', () => {
+  it('keeps a large negative amount and a long category name inside 360 px', async () => {
+    const long = 'Zuschüsse für Übungsleiterinnen und Übungsleiter im Kinder- und Jugendbereich einschließlich Fahrtkosten';
+    const cents = -123456789;
+    setUp({
+      budget: {
+        ...BUDGET,
+        lines: [{ area: 'IDEELL', category_id: 'cat-long', key: 'long', name_de: long, name_en: null, planned_in_cents: 0, planned_out_cents: 0, in_cents: 0, out_cents: cents, diff_in_cents: 0, diff_out_cents: cents, planned_in: false, planned_out: false }],
+      },
+    });
+    const app = await renderApp({ path: '/overview?year=2026' });
+    await until(() => section(app.container) !== null);
+    const s = section(app.container)!;
+    const h = [...s.querySelectorAll('h4')].find((e) => e.textContent === long)!;
+    expect(h.className).toContain('break-words');
+    expect(h.closest('ul')!.closest('li')!.className).toContain('min-w-0');
+    const amount = plain(new Intl.NumberFormat('de', { style: 'currency', currency: 'EUR' }).format(cents / 100));
+    expect(amount).toBe('-1.234.567,89 €');
+    const dds = [...h.closest('li')!.querySelectorAll('dd')];
+    // Planned: "0,00 €, nicht geplant" without a gap before the comma, the amount whole.
+    expect(plain(dds[0]!.textContent ?? '')).toBe(plain(de('overview.plan.notPlanned', { amount: '0,00\u00a0€' })));
+    expect(plain(dds[0]!.textContent ?? '')).toBe('0,00 €, nicht geplant');
+    expect(dds[0]!.querySelector('span.whitespace-nowrap')?.textContent).toBe('0,00\u00a0€');
+    // Actual and difference never break inside the amount.
+    expect(dds[1]!.className).toContain('whitespace-nowrap');
+    expect(plain(dds[1]!.textContent ?? '')).toBe(amount);
+    const diff = dds[2]!.querySelector('span.whitespace-nowrap')!;
+    expect(plain(diff.textContent ?? '')).toBe('−1.234.567,89 €');
+    expect(plain(dds[2]!.textContent ?? '')).toBe(`−1.234.567,89 € ${de('overview.plan.less.out')}`);
+  });
+
+  it('words every difference with sign and a word for its direction', () => {
     for (const [lang, t] of [
       ['de', de],
       ['en', en],
     ] as const) {
-      expect(diffText(1234, lang, t)).toEqual({ amount: `+${new Intl.NumberFormat(lang, { style: 'currency', currency: 'EUR' }).format(12.34)}`, word: t('overview.plan.more') });
-      expect(diffText(-1, lang, t).amount.startsWith('−')).toBe(true);
-      expect(diffText(-1, lang, t).word).toBe(t('overview.plan.less'));
-      expect(diffText(0, lang, t).word).toBe(t('overview.plan.equal'));
+      for (const kind of ['in', 'out', 'surplus'] as const) {
+        expect(diffText(1234, kind, lang, t)).toEqual({ amount: `+${new Intl.NumberFormat(lang, { style: 'currency', currency: 'EUR' }).format(12.34)}`, word: t(`overview.plan.more.${kind}`) });
+        expect(diffText(-1, kind, lang, t).amount.startsWith('−')).toBe(true);
+        expect(diffText(-1, kind, lang, t).word).toBe(t(`overview.plan.less.${kind}`));
+        expect(diffText(0, kind, lang, t).word).toBe(t('overview.plan.equal'));
+      }
+      // Every word is its own: income, expense and surplus never sound alike.
+      const words = ['more', 'less'].flatMap((m) => ['in', 'out', 'surplus'].map((k) => t(`overview.plan.${m}.${k}`)));
+      expect(new Set([...words, t('overview.plan.equal')]).size).toBe(7);
     }
-    for (const k of ['title', 'head', 'none', 'noneLink', 'planned', 'actual', 'diff', 'notPlanned', 'more', 'less', 'equal']) {
+    for (const k of ['title', 'head', 'latest', 'yearly', 'none', 'noneWhy', 'noneLink', 'planned', 'actual', 'diff', 'notPlanned', 'more.in', 'more.out', 'more.surplus', 'less.in', 'less.out', 'less.surplus', 'equal']) {
       expect(de(`overview.plan.${k}`)).not.toBe(en(`overview.plan.${k}`));
     }
   });

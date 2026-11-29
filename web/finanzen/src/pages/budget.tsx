@@ -21,6 +21,7 @@ import { ClubName, PrintedAt } from '@/components/print-head';
 import { ChangeError, Empty, ErrorView, Loading } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
 import { formatDay, isDay } from '@/lib/format';
+import { BUDGET_HELP } from '@/lib/help';
 import { centsText, formatCents, formatSigned, withoutGrouping } from '@/lib/money';
 import { categoryName } from '@/lib/names';
 import { useReturnFocus } from '@/lib/return-focus';
@@ -40,7 +41,7 @@ import {
   isArea,
 } from '@/types';
 
-export const HELP = '/hilfe/finanzen-haushalt';
+const HELP = BUDGET_HELP;
 /** The longest reference of a decision (store.MaxAdoptedRef). */
 export const MAX_REF = 200;
 /** The most versions of a year (store.MaxBudgetVersions). */

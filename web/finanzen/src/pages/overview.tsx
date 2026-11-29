@@ -1,5 +1,5 @@
 import { Download, FileText, Printer } from 'lucide-react';
-import { type ReactNode, useMemo, useState } from 'react';
+import { type ReactNode, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { Alert, AlertDescription, AlertTitle } from '@vereinos/ui/components/alert';
@@ -16,12 +16,12 @@ import { ChangeError, Empty, ErrorView, Loading } from '@/components/states';
 import { api, type FileAnswer, type YearJob } from '@/lib/api';
 import { saveFile } from '@/lib/files';
 import { formatDay } from '@/lib/format';
+import { BUDGET_HELP } from '@/lib/help';
 import { formatCents, formatSigned } from '@/lib/money';
 import { categoryName } from '@/lib/names';
 import { useOnline } from '@/lib/online';
 import { usePermissions } from '@/lib/rights';
 import { sharePercent } from '@/lib/share';
-import { HELP as BUDGET_HELP } from './budget';
 import { AREAS, type Area, type BudgetComparison, type BudgetFigures, type CostCenterSum, type Light, type LightState, OVERVIEW_NOTES, type Overview } from '@/types';
 import { pickYear } from './ledger';
 
@@ -263,12 +263,15 @@ function OverviewBody({ o }: { o: Overview }) {
         </div>
         <p className="text-body-medium">{t('overview.areas.transfers', { amount: money(o.transfers_cents) })}</p>
         {!o.budget && (
-          <p data-budget-none="" className="text-body-medium">
-            {t('overview.plan.none', { year: o.year })}{' '}
-            <Link to={`/budget?year=${o.year}`} className="text-primary underline underline-offset-2 rounded-small focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring">
-              {t('overview.plan.noneLink', { year: o.year })}
-            </Link>
-          </p>
+          <div data-budget-none="" className="bg-surface-container border-outline-variant flex flex-col gap-2 rounded-medium border p-4">
+            <p className="text-body-medium">
+              {t('overview.plan.none', { year: o.year })} {t('overview.plan.noneWhy')}
+            </p>
+            <Button asChild variant="outline" className="self-start">
+              <Link to={`/budget?year=${o.year}`}>{t('overview.plan.noneLink', { year: o.year })}</Link>
+            </Button>
+            <HelpLink href={`${BUDGET_HELP}#soll-ist`} label={t('overview.plan.help')} className="-ms-3 self-start" />
+          </div>
         )}
       </Section>
 
@@ -419,9 +422,11 @@ function BudgetSection({ year, asOf, b }: { year: number; asOf: string; b: Budge
   return (
     <Section id="overview-budget" title={t('overview.plan.title', { year })} help={`${BUDGET_HELP}#soll-ist`}>
       <p className="text-body-large">
-        {t('overview.plan.head', { version: b.version, day: formatDay(b.adopted_on, lang), body: t(`budget.body.${b.adopted_body}`, { defaultValue: b.adopted_body }) })}
+        {t('overview.plan.yearly', { day: formatDay(asOf, lang) })}
       </p>
-      <p className="text-body-medium text-on-surface-variant">{t('overview.plan.yearly', { day: formatDay(asOf, lang) })}</p>
+      <p className="text-body-medium">
+        {t('overview.plan.head', { version: b.version, day: formatDay(b.adopted_on, lang), body: t(`budget.body.${b.adopted_body}`, { defaultValue: b.adopted_body }) })} {t('overview.plan.latest')}
+      </p>
       <Button asChild variant="outline" className="self-start">
         <Link to={`/budget?year=${year}`}>{t('overview.plan.show', { year })}</Link>
       </Button>
@@ -438,10 +443,10 @@ function BudgetSection({ year, asOf, b }: { year: number; asOf: string; b: Budge
                     <li key={l.category_id} className="border-outline-variant flex flex-col gap-2 border-t pt-2">
                       <h4 className="text-body-large break-words">{categoryName(l, lang)}</h4>
                       {(l.planned_in || l.in_cents !== 0) && (
-                        <Compare label={t('overview.sums.in')} planned={l.planned_in_cents} actual={l.in_cents} diff={l.diff_in_cents} notPlanned={!l.planned_in} />
+                        <Compare kind="in" planned={l.planned_in_cents} actual={l.in_cents} diff={l.diff_in_cents} notPlanned={!l.planned_in} />
                       )}
                       {(l.planned_out || l.out_cents !== 0) && (
-                        <Compare label={t('overview.sums.out')} planned={l.planned_out_cents} actual={l.out_cents} diff={l.diff_out_cents} notPlanned={!l.planned_out} />
+                        <Compare kind="out" planned={l.planned_out_cents} actual={l.out_cents} diff={l.diff_out_cents} notPlanned={!l.planned_out} />
                       )}
                     </li>
                   ))}
@@ -463,44 +468,74 @@ function BudgetSection({ year, asOf, b }: { year: number; asOf: string; b: Budge
 
 /** Income, expense and surplus of an area (area) or the year (heading: as h3), each with planned, actual and actual − planned. */
 function FigureSums({ title, f, area, heading }: { title: string; f: BudgetFigures; area?: Area; heading?: boolean }) {
-  const { t } = useTranslation();
   return (
     <div data-budget-sums={area ?? 'total'} className={cn('flex flex-col gap-2', area && 'border-outline-variant border-t pt-3')}>
       {heading ? <h3 className="text-title-medium">{title}</h3> : <h4 className="text-title-small">{title}</h4>}
-      <Compare label={t('overview.sums.in')} planned={f.planned_in_cents} actual={f.in_cents} diff={f.diff_in_cents} />
-      <Compare label={t('overview.sums.out')} planned={f.planned_out_cents} actual={f.out_cents} diff={f.diff_out_cents} />
-      <Compare label={t('overview.sums.surplus')} planned={f.planned_surplus_cents} actual={f.surplus_cents} diff={f.diff_surplus_cents} />
+      <Compare kind="in" planned={f.planned_in_cents} actual={f.in_cents} diff={f.diff_in_cents} />
+      <Compare kind="out" planned={f.planned_out_cents} actual={f.out_cents} diff={f.diff_out_cents} />
+      <Compare kind="surplus" planned={f.planned_surplus_cents} actual={f.surplus_cents} diff={f.diff_surplus_cents} />
     </div>
   );
 }
 
-/** Planned, actual and actual − planned of one direction, below each other; the difference with sign and word, never colour alone. */
-function Compare({ label, planned, actual, diff, notPlanned }: { label: string; planned: number; actual: number; diff: number; notPlanned?: boolean }) {
+/** The direction of a comparison: income, expense or the surplus of both. */
+export type CompareKind = 'in' | 'out' | 'surplus';
+
+const COMPARE_LABEL: Record<CompareKind, string> = { in: 'overview.sums.in', out: 'overview.sums.out', surplus: 'overview.sums.surplus' };
+
+/**
+ * Planned, actual and actual − planned of one direction, below each other
+ * and read with the direction (aria-labelledby); the difference with sign
+ * and word, never colour alone. Amounts never break between number and €.
+ */
+function Compare({ kind, planned, actual, diff, notPlanned }: { kind: CompareKind; planned: number; actual: number; diff: number; notPlanned?: boolean }) {
   const { t, i18n } = useTranslation();
+  const id = useId();
   const money = (cents: number) => formatCents(cents, i18n.language);
   return (
     <div data-budget-compare="" className="flex flex-col gap-1">
-      <p className="text-label-large">{label}</p>
-      <dl className="text-body-medium flex flex-col gap-1">
-        <Row label={t('overview.plan.planned')} value={notPlanned ? t('overview.plan.notPlanned', { amount: money(planned) }) : money(planned)} wrap={notPlanned} />
+      <p id={id} className="text-label-large">
+        {t(COMPARE_LABEL[kind])}
+      </p>
+      <dl aria-labelledby={id} className="text-body-medium flex flex-col gap-1">
+        <Row label={t('overview.plan.planned')} value={notPlanned ? <NotPlanned amount={money(planned)} /> : money(planned)} wrap={notPlanned} />
         <Row label={t('overview.plan.actual')} value={money(actual)} />
-        <Row label={t('overview.plan.diff')} value={<DiffValue cents={diff} />} wrap />
+        <Row label={t('overview.plan.diff')} value={<DiffValue cents={diff} kind={kind} />} wrap />
       </dl>
     </div>
   );
 }
 
-/** actual − planned as "+12,00 € mehr als geplant", "−12,00 € weniger als geplant" or "0,00 € wie geplant". */
-export function diffText(cents: number, lang: string, t: (key: string) => string): { amount: string; word: string } {
+/** "0,00 €, nicht geplant": the amount kept whole, the words around it from the translation. */
+function NotPlanned({ amount }: { amount: string }) {
+  const { t } = useTranslation();
+  const text = t('overview.plan.notPlanned', { amount });
+  const at = text.indexOf(amount);
+  if (at < 0) return <>{text}</>;
+  return (
+    <>
+      {text.slice(0, at)}
+      <span className="whitespace-nowrap">{amount}</span>
+      {text.slice(at + amount.length)}
+    </>
+  );
+}
+
+/**
+ * actual − planned with sign and a word that names the direction:
+ * "+12,00 € mehr eingenommen als geplant", "−12,00 € weniger ausgegeben
+ * als geplant", "+5,00 € Überschuss höher als geplant" or "0,00 € wie geplant".
+ */
+export function diffText(cents: number, kind: CompareKind, lang: string, t: (key: string) => string): { amount: string; word: string } {
   const abs = formatCents(Math.abs(cents), lang);
-  if (cents > 0) return { amount: `+${abs}`, word: t('overview.plan.more') };
-  if (cents < 0) return { amount: `\u2212${abs}`, word: t('overview.plan.less') };
+  if (cents > 0) return { amount: `+${abs}`, word: t(`overview.plan.more.${kind}`) };
+  if (cents < 0) return { amount: `\u2212${abs}`, word: t(`overview.plan.less.${kind}`) };
   return { amount: abs, word: t('overview.plan.equal') };
 }
 
-function DiffValue({ cents }: { cents: number }) {
+function DiffValue({ cents, kind }: { cents: number; kind: CompareKind }) {
   const { t, i18n } = useTranslation();
-  const d = diffText(cents, i18n.language, t);
+  const d = diffText(cents, kind, i18n.language, t);
   return (
     <>
       <span className="whitespace-nowrap">{d.amount}</span> {d.word}

@@ -27,8 +27,8 @@ func (f fixture) adopt(t *testing.T, year int, adoptedOn, body string, lines []B
 }
 
 // TestBudgetComparison: a budget over three areas with an inactive
-// category against income, takings, an expense, a reversal and an
-// unplanned category: planned, actual and actual − planned of every line,
+// category and a category planned in both directions against income,
+// takings, expenses, a reversal and an unplanned category: planned, actual and actual − planned of every line,
 // area and the year agree to the cent, and the differences of the lines
 // add up to the total (AK 1, 2).
 func TestBudgetComparison(t *testing.T) {
@@ -43,6 +43,7 @@ func TestBudgetComparison(t *testing.T) {
 		{CategoryID: f.out, Area: "IDEELL", Direction: DirOut, AmountCents: 20_000},
 		{CategoryID: old.ID, Area: "IDEELL", Direction: DirOut, AmountCents: 1_000},
 		{CategoryID: f.both, Area: "VV", Direction: DirIn, AmountCents: 3_000},
+		{CategoryID: f.both, Area: "VV", Direction: DirOut, AmountCents: 1_200},
 		{CategoryID: f.theke, Area: "WGB", Direction: DirIn, AmountCents: 10_000},
 	})
 	if _, err := f.s.PatchCategory(ctx, old.ID, CategoryPatch{Active: Opt[bool]{Set: true, Value: ptr(false)}}, "sub-setup"); err != nil {
@@ -52,7 +53,9 @@ func TestBudgetComparison(t *testing.T) {
 		Lines: []Line{{LineNo: 1, Area: "WGB", CategoryID: f.theke, AmountCents: 2_500}}})
 	f.book(t, f.income(f.bank, "2026-02-01", 40_000), f.expense(f.bank, "2026-02-02", 2_000),
 		NewEntry{Kind: BookIn, AccountID: f.bank, BookedOn: "2026-06-01", Text: "Lauf",
-			Lines: []NewLine{{Area: "ZB", CategoryID: f.sport, AmountCents: 800}}})
+			Lines: []NewLine{{Area: "ZB", CategoryID: f.sport, AmountCents: 800}}},
+		NewEntry{Kind: BookOut, AccountID: f.bank, BookedOn: "2026-06-02", Text: "Differenz",
+			Lines: []NewLine{{Area: "VV", CategoryID: f.both, AmountCents: 1_500}}})
 	wrong := f.book(t, f.income(f.bank, "2026-03-05", 700))[0]
 	if _, err := f.s.ReverseEntry(ctx, wrong.ID, "2026-03-06", "Irrtum", "sub-kasse"); err != nil {
 		t.Fatal(err)
@@ -80,17 +83,19 @@ func TestBudgetComparison(t *testing.T) {
 			{Area: "IDEELL", CategoryID: old.ID, Key: "alt", NameDe: "Alte Ausgaben", PlannedOutCents: 1_000, DiffOutCents: -1_000, PlannedOut: true},
 			{Area: "IDEELL", CategoryID: f.in, Key: "donations", NameDe: "Spenden", PlannedInCents: 50_000, InCents: 40_000, DiffInCents: -10_000, PlannedIn: true},
 			{Area: "IDEELL", CategoryID: f.out, Key: "insurance", NameDe: "Versicherungen", PlannedOutCents: 20_000, OutCents: 2_000, DiffOutCents: -18_000, PlannedOut: true},
-			{Area: "VV", CategoryID: f.both, Key: "cash_difference", NameDe: "Kassendifferenz", PlannedInCents: 3_000, DiffInCents: -3_000, PlannedIn: true},
+			// IN and OUT of one category in one area are one line with both directions.
+			{Area: "VV", CategoryID: f.both, Key: "cash_difference", NameDe: "Kassendifferenz", PlannedInCents: 3_000, PlannedOutCents: 1_200,
+				OutCents: 1_500, DiffInCents: -3_000, DiffOutCents: 300, PlannedIn: true, PlannedOut: true},
 			{Area: "ZB", CategoryID: f.sport, Key: "startgeld", NameDe: "Startgelder", InCents: 800, DiffInCents: 800},
 			{Area: "WGB", CategoryID: f.theke, Key: "theke", NameDe: "Theke", PlannedInCents: 10_000, InCents: 2_500, DiffInCents: -7_500, PlannedIn: true},
 		}},
 		{"areas", got.Areas, []BudgetAreaFigures{
 			{Area: "IDEELL", BudgetFigures: figures(50_000, 21_000, 40_000, 2_000)},
-			{Area: "VV", BudgetFigures: figures(3_000, 0, 0, 0)},
+			{Area: "VV", BudgetFigures: figures(3_000, 1_200, 0, 1_500)},
 			{Area: "ZB", BudgetFigures: figures(0, 0, 800, 0)},
 			{Area: "WGB", BudgetFigures: figures(10_000, 0, 2_500, 0)},
 		}},
-		{"totals", got.Totals, figures(63_000, 21_000, 43_300, 2_000)},
+		{"totals", got.Totals, figures(63_000, 22_200, 43_300, 3_500)},
 		{"totals are the actual sums", []int64{got.Totals.InCents, got.Totals.OutCents, got.Totals.SurplusCents},
 			[]int64{o.Totals.InCents, o.Totals.OutCents, o.Totals.SurplusCents}},
 	} {
