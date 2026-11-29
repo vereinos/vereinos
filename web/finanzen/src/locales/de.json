@@ -751,6 +751,8 @@
     "reportBroken": "Die Buchungskette ist unterbrochen: Den Bericht erst nach der Prüfung der Kasse weitergeben.",
     "printHint": "Die Übersicht mit den Ampeln, für Kassenwart und Vorstand, nicht für die Versammlung.",
     "csvHint": "Die Zahlen der Übersicht als Tabelle, etwa für Excel oder LibreOffice Calc.",
+    "budgetCsv": "Soll und Ist als CSV",
+    "budgetCsvHint": "Haushaltsplan und Ist je Kategorie und Bereich als Tabelle, mit der Abweichung.",
     "closing": "Jahresabschluss",
     "closingLabel": "Jahresabschluss {{year}}",
     "audit": "Kassenprüfung {{year}}",

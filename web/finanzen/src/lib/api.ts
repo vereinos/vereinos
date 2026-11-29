@@ -188,6 +188,8 @@ export const api = {
   /** The overview as working state to print, HTML. */
   overviewPage: (year: number) => getBlob(`/api/years/${year}/overview.html`, 'text/html'),
   overviewCSV: (year: number) => getBlob(`/api/years/${year}/overview.csv`, 'text/csv'),
+  /** Soll und Ist as CSV; 404 not_found without an adopted budget. */
+  budgetCSV: (year: number) => getBlob(`/api/years/${year}/soll-ist.csv`, 'text/csv'),
   /** The balance of a cash box at the end of day, to count against. */
   countPreview: (aid: string, day: string) => request<CountPreview>('GET', `/api/accounts/${id(aid)}/count?day=${encodeURIComponent(day)}`),
   saveCount: (aid: string, body: CountInput) => request<Count>('POST', `/api/accounts/${id(aid)}/counts`, body),

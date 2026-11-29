@@ -751,6 +751,8 @@
     "reportBroken": "The booking chain is broken: only pass the report on after the treasury has been audited.",
     "printHint": "The overview with the lights, for treasurer and board, not for the meeting.",
     "csvHint": "The figures of the overview as a table, for example for Excel or LibreOffice Calc.",
+    "budgetCsv": "Planned and actual as CSV",
+    "budgetCsvHint": "Budget and actual figures per category and area as a table, with the difference.",
     "closing": "Year-end closing",
     "closingLabel": "Year-end closing {{year}}",
     "audit": "Cash audit {{year}}",

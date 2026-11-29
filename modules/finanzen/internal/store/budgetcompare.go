@@ -61,6 +61,10 @@ type BudgetComparison struct {
 	Version     int    `json:"version"`
 	AdoptedOn   string `json:"adopted_on"`
 	AdoptedBody string `json:"adopted_body"`
+	// AdoptedAt is when the decision was recorded (budgets.adopted_at);
+	// the cash report compares it with the audit note, the JSON leaves it
+	// out.
+	AdoptedAt string `json:"-"`
 	// Lines by area, then key.
 	Lines []BudgetCompareLine `json:"lines"`
 	// Areas has all four areas in the order of Areas.
@@ -73,8 +77,8 @@ type BudgetComparison struct {
 // an adopted version. It reads exactly that one version and its lines.
 func budgetComparison(ctx context.Context, q querier, year int, sums YearSums) (*BudgetComparison, error) {
 	var b BudgetComparison
-	err := q.QueryRowContext(ctx, `SELECT id, version, adopted_on, adopted_body FROM budgets
-		WHERE year = ? AND state = ? ORDER BY version DESC LIMIT 1`, year, BudgetAdopted).Scan(&b.BudgetID, &b.Version, &b.AdoptedOn, &b.AdoptedBody)
+	err := q.QueryRowContext(ctx, `SELECT id, version, adopted_on, adopted_body, adopted_at FROM budgets
+		WHERE year = ? AND state = ? ORDER BY version DESC LIMIT 1`, year, BudgetAdopted).Scan(&b.BudgetID, &b.Version, &b.AdoptedOn, &b.AdoptedBody, &b.AdoptedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

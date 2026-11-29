@@ -71,10 +71,14 @@ type overviewPage struct {
 	Notes       []string
 	Carry       []carryRow
 	CarryNote   string
+	// Plan is the section Soll und Ist with sums only, nil without an
+	// adopted budget.
+	Plan *planSection
 }
 
 // OverviewPage renders the overview of o to print, always in German and
-// marked as working state: sums per area and cost centre and lights,
+// marked as working state: sums per area and cost centre, the adopted
+// budget against them per area when o.Budget is set, and lights,
 // which the caller computes so that page and JSON agree. No categories,
 // no year before, no entries. club, the name of the club, heads it
 // unless it is "".
@@ -93,6 +97,9 @@ func OverviewPage(o store.Overview, lights []limits.Light, club string) ([]byte,
 	p.Total = c.amounts(o.Totals.InCents, o.Totals.OutCents)
 	if p.Carry = carryRows(o); len(p.Carry) > 0 {
 		p.CarryNote = CarryNote
+	}
+	if p.Plan, err = planOf(o, false); err != nil {
+		return nil, err
 	}
 	for _, cc := range o.CostCenters {
 		name := "ohne Kostenstelle"
@@ -200,7 +207,7 @@ var overviewTemplate = template.Must(template.New("overview").Parse(`<!doctype h
 {{end}}</tbody>
 </table>
 {{end}}</section>
-<section>
+` + overviewPlanHTML + `<section>
 <h2>Kostenstellen</h2>
 <p class="wide-hint">Breite Tabelle: zum Weiterlesen seitlich scrollen oder wischen.</p>
 <div class="wide" role="region" tabindex="0" aria-label="Kostenstellen">

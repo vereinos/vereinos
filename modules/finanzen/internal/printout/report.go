@@ -131,11 +131,14 @@ type reportPage struct {
 	// Carry are the carry corrections, CarryNote their sentence.
 	Carry     []carryRow
 	CarryNote string
+	// Plan is the section Soll und Ist, nil without an adopted budget.
+	Plan *planSection
 }
 
 // Report renders the cash report of o: balances per account, income and
 // expense per area and category, the surplus, a column of the year
-// before when o.Prior is set, and the head of the hash chain; club, the
+// before when o.Prior is set, the adopted budget against the actual
+// figures when o.Budget is set, and the head of the hash chain; club, the
 // name of the club, heads it unless it is "".
 func Report(o store.Overview, club string) ([]byte, error) {
 	asOf, err := time.Parse(time.DateOnly, o.AsOf)
@@ -151,6 +154,9 @@ func Report(o store.Overview, club string) ([]byte, error) {
 	}
 	if p.Carry = carryRows(o); len(p.Carry) > 0 {
 		p.CarryNote = CarryNote
+	}
+	if p.Plan, err = planOf(o, true); err != nil {
+		return nil, err
 	}
 	for _, a := range o.Accounts {
 		p.Accounts = append(p.Accounts, accountRow{Code: a.Code, Name: a.Name, Kind: kindNames[a.Kind], Opening: Money(a.OpeningCents),
@@ -324,7 +330,7 @@ var reportTemplate = template.Must(template.New("report").Parse(`<!doctype html>
 </tbody>
 </table>
 </section>
-<section>
+` + reportPlanHTML + `<section>
 <h2>Buchungskette</h2>
 <p>{{.Entries}} · {{.Chain}}</p>
 <p>Kopf: <span class="head">{{.Head}}</span></p>

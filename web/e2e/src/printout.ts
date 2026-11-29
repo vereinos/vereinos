@@ -95,3 +95,52 @@ export async function printWidth(win: Page): Promise<PrintWidth> {
     return { scroll: doc.scrollWidth, width: doc.clientWidth, frames, tables, wrapped };
   });
 }
+
+/** The section Soll und Ist of a page to print (F5-iii-b), as planView measured it. */
+export interface PlanView {
+  /** Whether the page has the section. */
+  found: boolean;
+  /** scrollWidth − clientWidth of the section and of the page, in px. */
+  overflow: number;
+  pageOverflow: number;
+  /** Every table of the section: its display, the head cells shown to the eye, whether the cells of its first row lie below each other, and whether every cell has data-label. */
+  tables: { display: string; heads: number; stacked: boolean; labelled: boolean }[];
+  /** The colour scheme of the page, the colour of the text and the background of the first cell. */
+  scheme: string;
+  color: string;
+  background: string;
+}
+
+/** Measures the section Soll und Ist in win as it is now (screen or print emulation). */
+export async function planView(win: Page): Promise<PlanView> {
+  return win.evaluate(() => {
+    const doc = document.documentElement;
+    const h = [...document.querySelectorAll('h2')].find((e) => (e.textContent ?? '').startsWith('Soll und Ist '));
+    const sec = h?.closest('section');
+    if (!sec) return { found: false, overflow: 0, pageOverflow: 0, tables: [], scheme: '', color: '', background: '' };
+    const tables = [...sec.querySelectorAll('table')].map((tb) => {
+      const cells = [...(tb.querySelector('tbody tr')?.children ?? [])];
+      const tops = cells.map((c) => Math.round(c.getBoundingClientRect().top));
+      return {
+        display: getComputedStyle(tb).display,
+        // A head hidden for the eye only (1 px, clipped) keeps its cells for screen readers; it counts as no head.
+        heads: (() => {
+          const head = tb.tHead?.getBoundingClientRect();
+          return head && head.width > 1 && head.height > 1 ? tb.querySelectorAll('thead th').length : 0;
+        })(),
+        stacked: cells.length > 1 && new Set(tops).size === cells.length,
+        labelled: [...tb.querySelectorAll('tbody td, tbody th')].every((c) => c.hasAttribute('data-label')),
+      };
+    });
+    const cell = sec.querySelector('td')!;
+    return {
+      found: true,
+      overflow: sec.scrollWidth - sec.clientWidth,
+      pageOverflow: doc.scrollWidth - doc.clientWidth,
+      tables,
+      scheme: getComputedStyle(doc).colorScheme,
+      color: getComputedStyle(cell).color,
+      background: getComputedStyle(document.body).backgroundColor,
+    };
+  });
+}

@@ -957,6 +957,9 @@ export class FakeServer {
       if (seg[4] === 'report') return file(`<!doctype html><title>Kassenbericht ${year} – Entwurf</title>`, 'text/html; charset=utf-8');
       if (seg[4] === 'overview.html') return file(`<!doctype html><title>Jahresübersicht ${year} – Arbeitsstand</title>`, 'text/html; charset=utf-8');
       if (seg[4] === 'overview.csv') return file(`\uFEFFAbschnitt;Bereich\r\nSumme;${year}\r\n`, 'text/csv; charset=utf-8');
+      if (seg[4] === 'soll-ist.csv') {
+        return this.overviewOf(year).budget ? file(`\uFEFFAbschnitt;Bereich\r\nHaushaltsplan;${year}\r\n`, 'text/csv; charset=utf-8') : no(404, 'not_found');
+      }
     }
     if (route === 'GET /api/categories') return ok(this.categories);
     if (route === 'GET /api/cost-centers') return ok(this.costCenters);

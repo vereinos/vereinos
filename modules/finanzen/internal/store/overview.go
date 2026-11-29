@@ -118,6 +118,10 @@ type Overview struct {
 type OverviewAudit struct {
 	AuditedOn string `json:"audited_on"`
 	Result    string `json:"result"`
+	// CreatedAt is when the note was written (audits.created_at); the
+	// cash report compares it with the decision of the budget, the JSON
+	// leaves it out.
+	CreatedAt string `json:"-"`
 }
 
 // Overview computes the overview of year in one transaction; a year that
@@ -139,7 +143,7 @@ func (s *Store) Overview(ctx context.Context, year int) (Overview, error) {
 			return err
 		}
 		if note != nil {
-			out.Audit = &OverviewAudit{AuditedOn: note.AuditedOn, Result: note.Result}
+			out.Audit = &OverviewAudit{AuditedOn: note.AuditedOn, Result: note.Result, CreatedAt: note.CreatedAt}
 		}
 		if out.Accounts, err = balances(ctx, tx, year); err != nil {
 			return err

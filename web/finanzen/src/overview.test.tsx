@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from './i18n';
 import { lightNotes } from './pages/overview';
 import { FakeServer, quietLights } from './test/fake-server';
-import { button, click, controls, eventually, field, plain, renderApp, type, until } from './test/helpers';
+import { button, click, controls, eventually, field, plain, renderApp, type, unmountAll, until } from './test/helpers';
 import { type Printing, stubPrinting } from './test/print';
 import { setWide } from './test/setup';
 import { type Light, type Overview, RIGHT_READ } from './types';
@@ -231,6 +231,48 @@ describe('overview', () => {
     expect(window.open).not.toHaveBeenCalled();
     expect(document.querySelector('a[download]')).toBeNull();
     spy.mockRestore();
+  });
+
+  it('"Soll und Ist als CSV" is there only with an adopted budget and saves soll-ist.csv as finanzen-soll-ist-<year>.csv', async () => {
+    setUp();
+    let app = await renderApp({ path: '/overview?year=2026' });
+    await until(() => app.text().includes(de('overview.lights.title')));
+    expect(app.text()).not.toContain(de('overview.budgetCsv'));
+    unmountAll();
+
+    const zero = { planned_in_cents: 0, planned_out_cents: 0, planned_surplus_cents: 0, in_cents: 0, out_cents: 0, surplus_cents: 0, diff_in_cents: 0, diff_out_cents: 0, diff_surplus_cents: 0 };
+    setUp({
+      ...FILLED,
+      budget: {
+        budget_id: 'b-1',
+        version: 1,
+        adopted_on: '2026-03-12',
+        adopted_body: 'BOARD',
+        lines: [],
+        areas: (['IDEELL', 'VV', 'ZB', 'WGB'] as const).map((area) => ({ area, ...zero })),
+        totals: zero,
+      },
+    });
+    const clicked: { download: string; href: string }[] = [];
+    const spy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push({ download: this.download, href: this.href });
+    });
+    app = await renderApp({ path: '/overview?year=2026' });
+    await until(() => app.text().includes(de('overview.budgetCsv')));
+    expect(app.text()).toContain(de('overview.budgetCsvHint'));
+    await click(button(app.container, de('overview.budgetCsv')));
+    await until(() => app.text().includes(de('overview.csvDone', { name: 'finanzen-soll-ist-2026.csv' })));
+    expect(server.callsTo('GET', '/api/years/2026/soll-ist.csv')).toHaveLength(1);
+    expect(server.callsTo('GET', '/api/years/2026/overview.csv')).toHaveLength(0);
+    expect(clicked).toEqual([{ download: 'finanzen-soll-ist-2026.csv', href: printing.urls[0] }]);
+    expect(await printing.blobs[0]!.text()).toContain('Haushaltsplan;2026');
+    spy.mockRestore();
+    unmountAll();
+
+    app = await renderApp({ path: '/overview?year=2026', language: 'en' });
+    await until(() => app.text().includes(en('overview.budgetCsv')));
+    expect(en('overview.budgetCsv')).not.toBe(de('overview.budgetCsv'));
+    expect(app.text()).toContain(en('overview.budgetCsvHint'));
   });
 
   it('is in the menu between Buchen and Einrichten, active on /overview, and locked without finanzen.lesen', async () => {
