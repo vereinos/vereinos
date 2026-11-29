@@ -46,9 +46,9 @@ func BudgetCSV(o store.Overview) ([]byte, error) {
 	}
 	var c calc
 	rows := [][]string{{"Abschnitt", "Bereich", "Schlüssel", "Name",
-		"Soll Einnahmen", "Ist Einnahmen", "Abweichung Einnahmen",
-		"Soll Ausgaben", "Ist Ausgaben", "Abweichung Ausgaben",
-		"Soll Überschuss", "Ist Überschuss", "Abweichung Überschuss", "Hinweis"}}
+		"Soll Einnahmen", "Ist Einnahmen", "Abweichung Einnahmen (Ist − Soll)",
+		"Soll Ausgaben", "Ist Ausgaben", "Abweichung Ausgaben (Ist − Soll)",
+		"Soll Überschuss", "Ist Überschuss", "Abweichung Überschuss (Ist − Soll)", "Hinweis"}}
 	figures := func(section, area, key, name string, f store.BudgetFigures, note string) {
 		rows = append(rows, []string{section, csvText(area), csvText(key), csvText(name),
 			csvAmount(f.PlannedInCents), csvAmount(f.InCents), csvAmount(f.DiffInCents),

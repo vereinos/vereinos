@@ -26,6 +26,9 @@ const (
 	planEqual      = "wie geplant"
 	planEmpty      = "Keine Planposition und keine Buchung."
 	planTotal      = "Gesamt"
+	// planDetails tells the reader of the overview page where the
+	// categories are; it has the sums only.
+	planDetails = "Die Posten je Kategorie stehen im Kassenbericht."
 )
 
 // The kinds of a comparison: income, expense and their surplus.
@@ -210,17 +213,18 @@ func planHeadHTML(first string) string {
 }
 
 // reportPlanHTML is the section Soll und Ist of the cash report, after
-// Gesamt; without a plan it writes nothing.
+// Gesamt; without a plan it writes nothing. An area without a row has
+// the sentence planEmpty instead of its table: all its sums are 0.
 var reportPlanHTML = `{{with .Plan}}<section>
 <h2>{{.Title}}</h2>
 {{range .Lines}}<p>{{.}}</p>
 {{end}}{{range .Areas}}<h3>{{.Name}}</h3>
-{{if not .Rows}}<p>` + planEmpty + `</p>
-{{end}}<table class="stack">
+{{if .Rows}}<table class="stack">
 ` + planHeadHTML("Kategorie") + `<tbody>
 {{range .Rows}}<tr><td data-label="Kategorie">{{.Label}}</td>` + planRowHTML + `{{end}}{{range .Sums}}<tr class="sum"><th scope="row" data-label="Kategorie">{{.Label}}</th>` + planRowHTML + `{{end}}</tbody>
 </table>
-{{end}}<h3>` + planTotal + `</h3>
+{{else}}<p>` + planEmpty + `</p>
+{{end}}{{end}}<h3>` + planTotal + `</h3>
 <table class="stack">
 ` + planHeadHTML("Summe") + `<tbody>
 {{range .Total}}<tr class="sum"><th scope="row" data-label="Summe">{{.Label}}</th>` + planRowHTML + `{{end}}</tbody>
@@ -233,7 +237,8 @@ var reportPlanHTML = `{{with .Plan}}<section>
 var overviewPlanHTML = `{{with .Plan}}<section>
 <h2>{{.Title}}</h2>
 {{range .Lines}}<p>{{.}}</p>
-{{end}}<table class="stack">
+{{end}}<p>` + planDetails + `</p>
+<table class="stack">
 ` + planHeadHTML("Bereich") + `<tbody>
 {{range .Areas}}{{range .Sums}}<tr><td data-label="Bereich">{{.Label}}</td>` + planRowHTML + `{{end}}{{end}}{{range .Total}}<tr class="sum"><th scope="row" data-label="Bereich">{{.Label}}</th>` + planRowHTML + `{{end}}</tbody>
 </table>

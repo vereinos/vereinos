@@ -205,6 +205,11 @@ test('Haushaltsplan', async ({ page, vos }, info) => {
         expect(tb).toMatchObject(phone ? { display: 'block', heads: 0, stacked: true } : { display: 'table', heads: 4, stacked: false });
       }
       await vos.axeWindow(win, step);
+      if (phone && button === 'overview.report') {
+        // The shot of the window shows the top of the report only; this one the section itself.
+        await win.getByRole('heading', { level: 2, name: /^Soll und Ist / }).evaluate((h) => h.scrollIntoView({ block: 'start' }));
+        await vos.checkWindow(win, `${step}, Abschnitt Soll und Ist`);
+      }
       if (!phone) {
         await win.emulateMedia({ media: 'print' });
         const paper = await planView(win);

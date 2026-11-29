@@ -140,10 +140,7 @@ func TestReportBudget(t *testing.T) {
 		`<th scope="row" data-label="Kategorie">Summe Einnahmen</th><td class="num" data-label="Soll">5.200,00 €</td><td class="num" data-label="Ist">6.300,00 €</td><td class="val" data-label="Ist − Soll"><span class="num">+1.100,00 €</span> mehr eingenommen als geplant</td>`,
 		`<th scope="row" data-label="Kategorie">Summe Ausgaben</th><td class="num" data-label="Soll">1.500,00 €</td><td class="num" data-label="Ist">1.250,00 €</td>`,
 		`<th scope="row" data-label="Kategorie">Überschuss</th><td class="num" data-label="Soll">3.700,00 €</td><td class="num" data-label="Ist">5.050,00 €</td><td class="val" data-label="Ist − Soll"><span class="num">+1.350,00 €</span> Überschuss höher als geplant</td>`,
-		"<h3>Vermögensverwaltung</h3>\n<p>Keine Planposition und keine Buchung.</p>",
-		`<th scope="row" data-label="Kategorie">Summe Einnahmen</th><td class="num" data-label="Soll">0,00 €</td><td class="num" data-label="Ist">0,00 €</td><td class="val" data-label="Ist − Soll"><span class="num">0,00 €</span> wie geplant</td>`,
-		"<h3>Zweckbetrieb</h3>\n<p>Keine Planposition und keine Buchung.</p>",
-		"<h3>Wirtschaftlicher Geschäftsbetrieb</h3>",
+		"<h3>Vermögensverwaltung</h3>\n<p>Keine Planposition und keine Buchung.</p>\n<h3>Zweckbetrieb</h3>\n<p>Keine Planposition und keine Buchung.</p>\n<h3>Wirtschaftlicher Geschäftsbetrieb</h3>",
 		`<td data-label="Kategorie">&lt;script&gt;alert(1)&lt;/script&gt; – Einnahmen</td><td class="num" data-label="Soll">500,00 €</td><td class="num" data-label="Ist">550,00 €</td>`,
 		`<td data-label="Kategorie">&lt;script&gt;alert(1)&lt;/script&gt; – Ausgaben</td><td class="num" data-label="Soll">100,00 €</td><td class="num" data-label="Ist">0,00 €</td><td class="val" data-label="Ist − Soll"><span class="num">−100,00 €</span> weniger ausgegeben als geplant</td>`,
 		`<th scope="row" data-label="Kategorie">Überschuss</th><td class="num" data-label="Soll">400,00 €</td><td class="num" data-label="Ist">550,00 €</td>`,
@@ -160,7 +157,8 @@ func TestReportBudget(t *testing.T) {
 	if strings.Contains(sec, "nach der Kassenprüfung") {
 		t.Error("draft says the version came after the audit")
 	}
-	if strings.Count(sec, "<h3>") != 5 || strings.Count(sec, `<table class="stack">`) != 5 {
+	// The two empty areas have their sentence instead of a table of zeros.
+	if strings.Count(sec, "<h3>") != 5 || strings.Count(sec, `<table class="stack">`) != 3 {
 		t.Errorf("areas and total: %d headings, %d tables", strings.Count(sec, "<h3>"), strings.Count(sec, `<table class="stack">`))
 	}
 	if strings.Contains(s, "<script>") {
@@ -254,6 +252,7 @@ func TestOverviewPageBudget(t *testing.T) {
 	s := string(page)
 	inOrder(t, s, "<h2>Einnahmen und Ausgaben nach Bereichen</h2>", "<h2>Soll und Ist 2026</h2>",
 		"<p>Haushaltsplan Version 2, beschlossen am 14.03.2026 (Mitgliederversammlung). Verglichen wird die zuletzt beschlossene Fassung; ein Nachtrag ersetzt die frühere.</p>",
+		"<p>Das Soll ist nicht Gegenstand der Kassenprüfung.</p>\n<p>Die Posten je Kategorie stehen im Kassenbericht.</p>\n<table",
 		`<th scope="col">Bereich</th><th scope="col" class="num">Soll</th><th scope="col" class="num">Ist</th><th scope="col" class="val">Ist − Soll</th>`,
 		`<td data-label="Bereich">Ideeller Bereich – Einnahmen</td><td class="num" data-label="Soll">5.200,00 €</td><td class="num" data-label="Ist">6.300,00 €</td><td class="val" data-label="Ist − Soll"><span class="num">+1.100,00 €</span> mehr eingenommen als geplant</td>`,
 		`<td data-label="Bereich">Ideeller Bereich – Ausgaben</td>`, `<td data-label="Bereich">Ideeller Bereich – Überschuss</td>`,
@@ -264,7 +263,7 @@ func TestOverviewPageBudget(t *testing.T) {
 		"<h2>Kostenstellen</h2>",
 	)
 	sec := section(s)
-	for _, never := range []string{"Mitgliedsbeiträge", "Spenden", "Zuschuss", "nicht geplant", "<h3>", "Kategorie"} {
+	for _, never := range []string{"Mitgliedsbeiträge", "Spenden", "Zuschuss", "nicht geplant", "<h3>", ">Kategorie<", "data-label=\"Kategorie\""} {
 		if strings.Contains(sec, never) {
 			t.Errorf("section holds %q", never)
 		}
@@ -328,7 +327,7 @@ func TestBudgetCSV(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := string(file)
-	const head = "Abschnitt;Bereich;Schlüssel;Name;Soll Einnahmen;Ist Einnahmen;Abweichung Einnahmen;Soll Ausgaben;Ist Ausgaben;Abweichung Ausgaben;Soll Überschuss;Ist Überschuss;Abweichung Überschuss;Hinweis\r\n"
+	const head = "Abschnitt;Bereich;Schlüssel;Name;Soll Einnahmen;Ist Einnahmen;Abweichung Einnahmen (Ist − Soll);Soll Ausgaben;Ist Ausgaben;Abweichung Ausgaben (Ist − Soll);Soll Überschuss;Ist Überschuss;Abweichung Überschuss (Ist − Soll);Hinweis\r\n"
 	if !strings.HasPrefix(s, "\uFEFF"+head) {
 		t.Fatalf("head %q", s[:80])
 	}

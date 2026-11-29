@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createI18n } from './i18n';
 import { lightNotes } from './pages/overview';
 import { FakeServer, quietLights } from './test/fake-server';
-import { button, click, controls, eventually, field, plain, renderApp, type, unmountAll, until } from './test/helpers';
+import { button, click, controls, eventually, field, plain, queryButton, renderApp, type, unmountAll, until } from './test/helpers';
 import { type Printing, stubPrinting } from './test/print';
 import { setWide } from './test/setup';
 import { type Light, type Overview, RIGHT_READ } from './types';
@@ -231,6 +231,26 @@ describe('overview', () => {
     expect(window.open).not.toHaveBeenCalled();
     expect(document.querySelector('a[download]')).toBeNull();
     spy.mockRestore();
+  });
+
+  it('with the audit note the cash report is no longer called a draft, in de and en', async () => {
+    setUp({ ...FILLED, audit: { audited_on: '2027-02-10', result: 'CLEAN' } });
+    let app = await renderApp({ path: '/overview?year=2026' });
+    await until(() => app.text().includes(de('overview.lights.title')));
+    expect(queryButton(app.container, de('overview.report'))).toBeUndefined();
+    const report = button(app.container, de('overview.reportAudited'));
+    expect(document.getElementById(report.getAttribute('aria-describedby')!)?.textContent).toContain(de('overview.reportAuditedHint'));
+    expect(app.text()).not.toContain(de('overview.reportHint'));
+    await click(report);
+    await until(() => printing.urls.length === 1);
+    expect(server.callsTo('GET', '/api/years/2026/report')).toHaveLength(1);
+    unmountAll();
+
+    app = await renderApp({ path: '/overview?year=2026', language: 'en' });
+    await until(() => app.text().includes(en('overview.lights.title')));
+    expect(button(app.container, en('overview.reportAudited'))).toBeTruthy();
+    expect(app.text()).toContain(en('overview.reportAuditedHint'));
+    expect(app.text()).not.toContain(en('overview.report'));
   });
 
   it('"Soll und Ist als CSV" is there only with an adopted budget and saves soll-ist.csv as finanzen-soll-ist-<year>.csv', async () => {

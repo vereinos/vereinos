@@ -179,8 +179,11 @@ func TestPrintoutNarrow(t *testing.T) {
 			t.Errorf("report.css: a rule of .stack outside the block for 37.5rem:\n%s", b)
 		}
 	}
-	if len(screens) != 3 || screens[2] != stack || !strings.HasSuffix(css, stack) {
+	if len(screens) != 3 || screens[2] != stack {
 		t.Errorf("report.css: the block for 37.5rem is not the last of %d blocks @media screen", len(screens))
+	}
+	if !strings.HasSuffix(css, stack) {
+		t.Error("report.css must end with the block for 37.5rem and without a final newline (an editor may have added one): outsideScreen compares the rest byte for byte")
 	}
 	for _, want := range []string{
 		".stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }",

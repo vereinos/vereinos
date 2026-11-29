@@ -127,6 +127,8 @@ export function OverviewPage() {
   }
   const offline = !online;
   const broken = overview.data?.chain.broken_at != null;
+  // Only for the year shown: while another year loads, the data is still the old one.
+  const audited = overview.data?.year === year && overview.data.audit != null;
   return (
     <>
       {header}
@@ -153,7 +155,14 @@ export function OverviewPage() {
         </Select>
       </div>
       <div className="flex flex-col gap-3">
-        <Action icon={<FileText aria-hidden="true" />} label={t('overview.report')} hint={t('overview.reportHint')} id="overview-report-hint" disabled={busy || offline} onClick={() => void print(api.report)}>
+        <Action
+          icon={<FileText aria-hidden="true" />}
+          label={audited ? t('overview.reportAudited') : t('overview.report')}
+          hint={audited ? t('overview.reportAuditedHint') : t('overview.reportHint')}
+          id="overview-report-hint"
+          disabled={busy || offline}
+          onClick={() => void print(api.report)}
+        >
           {broken && <p className="text-body-medium text-error">{t('overview.reportBroken')}</p>}
         </Action>
         <Action icon={<Printer aria-hidden="true" />} label={t('overview.print')} hint={t('overview.printHint')} id="overview-print-hint" disabled={busy || offline} onClick={() => void print(api.overviewPage)} />
