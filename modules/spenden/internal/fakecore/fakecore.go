@@ -83,6 +83,11 @@ type Core struct {
 	members                 []string
 	pageSize                int
 	registerStatus, fetches int
+	// registerHold and rolesHold, if set, make the register and the role
+	// directory hang until they are closed; roleCalls counts the requests
+	// to the role directory.
+	registerHold, rolesHold chan struct{}
+	roleCalls               int
 	// rawNotifications are the bodies as sent.
 	rawNotifications []string
 	// addresses are the addresses of members with status ok; every other
@@ -194,20 +199,52 @@ func (c *Core) ClubCalls() (calls, notModified int) {
 // HoldClub makes the club route hang like a core that takes the request
 // but does not answer, until release or the end of the request. The
 // request is counted at once.
-func (c *Core) HoldClub() (release func()) {
+func (c *Core) HoldClub() (release func()) { return c.hold(&c.clubHold) }
+
+// HoldRegister makes the register hang like HoldClub. Every request is
+// counted at once (RegisterFetches).
+func (c *Core) HoldRegister() (release func()) { return c.hold(&c.registerHold) }
+
+// HoldRoles makes the role directory hang like HoldClub. Every request is
+// counted at once (RoleCalls).
+func (c *Core) HoldRoles() (release func()) { return c.hold(&c.rolesHold) }
+
+// hold sets *field to a channel that release closes.
+func (c *Core) hold(field *chan struct{}) (release func()) {
 	hold := make(chan struct{})
 	c.mu.Lock()
-	c.clubHold = hold
+	*field = hold
 	c.mu.Unlock()
 	var once sync.Once
 	return func() {
 		once.Do(func() {
 			c.mu.Lock()
-			c.clubHold = nil
+			*field = nil
 			c.mu.Unlock()
 			close(hold)
 		})
 	}
+}
+
+// wait blocks until hold is closed or the request ends; false is the
+// latter.
+func wait(hold chan struct{}, r *http.Request) bool {
+	if hold == nil {
+		return true
+	}
+	select {
+	case <-hold:
+		return true
+	case <-r.Context().Done():
+		return false
+	}
+}
+
+// RoleCalls returns how often the role directory was asked for.
+func (c *Core) RoleCalls() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.roleCalls
 }
 
 func (c *Core) clubHandler(w http.ResponseWriter, r *http.Request) {
@@ -215,12 +252,8 @@ func (c *Core) clubHandler(w http.ResponseWriter, r *http.Request) {
 	c.clubCalls++
 	hold := c.clubHold
 	c.mu.Unlock()
-	if hold != nil {
-		select {
-		case <-hold:
-		case <-r.Context().Done():
-			return
-		}
+	if !wait(hold, r) {
+		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -435,6 +468,13 @@ type role struct {
 
 func (c *Core) rolesHandler(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
+	c.roleCalls++
+	hold := c.rolesHold
+	c.mu.Unlock()
+	if !wait(hold, r) {
+		return
+	}
+	c.mu.Lock()
 	status, ids := c.rolesStatus, c.roles
 	c.mu.Unlock()
 	switch {
@@ -467,6 +507,12 @@ type registerEntry struct {
 func (c *Core) register(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
 	c.fetches++
+	hold := c.registerHold
+	c.mu.Unlock()
+	if !wait(hold, r) {
+		return
+	}
+	c.mu.Lock()
 	status, all, size, noAccount := c.registerStatus, c.members, c.pageSize, maps.Clone(c.noAccount)
 	c.mu.Unlock()
 	switch {

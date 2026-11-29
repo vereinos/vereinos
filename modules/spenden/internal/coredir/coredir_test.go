@@ -3,9 +3,14 @@ package coredir
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,13 +19,13 @@ import (
 
 func pseudo(name string) string { return name + strings.Repeat("_", 43-len(name)) }
 
-func newClient(t *testing.T) (*Client, *fakecore.Core, *time.Time) {
+func newClient(t *testing.T) (*Client, *fakecore.Core, *clubClock) {
 	t.Helper()
 	core := fakecore.New(t, "https://verein.example", "spenden", "secret")
-	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+	clock := &clubClock{now: time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)}
 	c := New(Config{CoreURL: core.URL(), ClientID: "spenden", ClientSecret: "secret", Client: &http.Client{Timeout: 5 * time.Second},
-		Now: func() time.Time { return now }})
-	return c, core, &now
+		Now: clock.Now})
+	return c, core, clock
 }
 
 // TestMembers: every page, sorted, only the four fields; cached while
@@ -49,7 +54,7 @@ func TestMembers(t *testing.T) {
 	if ok, _ := c.MemberKnown(ctx, pseudo("x")); ok || core.RegisterFetches() != 2 {
 		t.Fatal("missing member within RetryAfter")
 	}
-	*now = now.Add(RetryAfter)
+	now.add(RetryAfter)
 	if ok, _ := c.MemberKnown(ctx, pseudo("x")); ok || core.RegisterFetches() != 4 {
 		t.Fatalf("fetches %d", core.RegisterFetches())
 	}
@@ -70,20 +75,24 @@ func TestStale(t *testing.T) {
 		t.Fatal(err)
 	}
 	core.SetRegisterStatus(http.StatusServiceUnavailable)
-	*now = now.Add(FreshFor)
+	now.add(FreshFor)
 	if list, err := c.Members(ctx); err != nil || len(list) != 1 {
 		t.Fatalf("stale %v %v", list, err)
 	}
-	*now = now.Add(StaleFor)
+	now.add(StaleFor)
 	if _, err := c.Members(ctx); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("past StaleFor: %v", err)
 	}
 	core.SetRegisterStatus(0)
+	if _, err := c.Members(ctx); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("within FailRetryAfter: %v", err)
+	}
+	now.add(FailRetryAfter)
 	if _, err := c.Members(ctx); err != nil {
 		t.Fatal(err)
 	}
 	core.SetRegisterStatus(http.StatusUnauthorized)
-	*now = now.Add(FreshFor)
+	now.add(FreshFor)
 	if _, err := c.MemberKnown(ctx, pseudo("a")); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("401: %v", err)
 	}
@@ -175,7 +184,7 @@ func TestMemberOfSub(t *testing.T) {
 		t.Fatalf("fresh cache asked the core: %d", core.RegisterFetches())
 	}
 	core.SetRegisterStatus(http.StatusBadGateway)
-	*now = now.Add(FreshFor)
+	now.add(FreshFor)
 	if _, ok, err := c.MemberOfSub(ctx, "sub-member-1"); ok || !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("older than FreshFor: %v %v", ok, err)
 	}
@@ -183,6 +192,7 @@ func TestMemberOfSub(t *testing.T) {
 		t.Fatalf("Members within StaleFor: %v %v", list, err)
 	}
 	core.SetRegisterStatus(0)
+	now.add(FailRetryAfter)
 	if _, ok, _ := c.MemberOfSub(ctx, "sub-member-1"); !ok {
 		t.Fatal("after the outage")
 	}
@@ -190,7 +200,6 @@ func TestMemberOfSub(t *testing.T) {
 	if c.subs != nil {
 		t.Fatal("ForgetMember kept the accounts")
 	}
-
 }
 
 // TestMemberOfSubAcrossPages: an account two pages name for different
@@ -252,17 +261,432 @@ func TestAccountOf(t *testing.T) {
 		t.Fatalf("fresh cache asked the core: %d", core.RegisterFetches())
 	}
 	core.SetRegisterStatus(http.StatusServiceUnavailable)
-	*now = now.Add(FreshFor - time.Second)
+	now.add(FreshFor - time.Second)
 	if got, err := c.AccountOf(ctx, pseudo("a")); !got || err != nil {
 		t.Fatalf("fresh: %v %v", got, err)
 	}
-	*now = now.Add(time.Second)
+	now.add(time.Second)
 	if got, err := c.AccountOf(ctx, pseudo("a")); got || !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("older than FreshFor: %v %v", got, err)
 	}
 	core.SetRegisterStatus(0)
 	core.SetNoAccount(pseudo("a"))
+	now.add(FailRetryAfter)
 	if got, err := c.AccountOf(ctx, pseudo("a")); got || err != nil {
 		t.Fatalf("account gone: %v %v", got, err)
+	}
+}
+
+// testLimit is Config.Timeout of the tests with a core that hangs; slack
+// is the room a call gets beyond it.
+const (
+	testLimit = 200 * time.Millisecond
+	slack     = time.Second
+)
+
+// hangSetup is a client with the limit timeout against a fake core with
+// the register a, b, c (page size 2), the clock and the log.
+func hangSetup(t *testing.T, timeout time.Duration) (*Client, *fakecore.Core, *clubClock, *logBuffer) {
+	t.Helper()
+	c, core, clock, logs := clubSetup(t, 15*time.Second)
+	c.cfg.Timeout = timeout
+	core.SetMembers(2, pseudo("a"), pseudo("b"), pseudo("c"))
+	return c, core, clock, logs
+}
+
+// waitFetches waits until the fake core counted n requests to the
+// register.
+func waitFetches(t *testing.T, core *fakecore.Core, n int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for core.RegisterFetches() < n {
+		if time.Now().After(deadline) {
+			t.Fatalf("the core got no request %d", n)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// idle reports whether no fetch of the register runs.
+func (c *Client) idle() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.fetching == nil
+}
+
+// waitIdle waits until no fetch of the register runs.
+func waitIdle(t *testing.T, c *Client, within time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(within)
+	for !c.idle() {
+		if time.Now().After(deadline) {
+			t.Fatal("the fetch outlived the limit")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// registerCall is one of the four methods that read the register; got is
+// what it answers about member a, for comparing.
+type registerCall struct {
+	name string
+	call func(context.Context, *Client) (got string, err error)
+}
+
+var registerCalls = []registerCall{
+	{"Members", func(ctx context.Context, c *Client) (string, error) {
+		list, err := c.Members(ctx)
+		return fmt.Sprint(len(list)), err
+	}},
+	{"MemberKnown", func(ctx context.Context, c *Client) (string, error) {
+		ok, err := c.MemberKnown(ctx, pseudo("a"))
+		return fmt.Sprint(ok), err
+	}},
+	{"MemberOfSub", func(ctx context.Context, c *Client) (string, error) {
+		m, _, err := c.MemberOfSub(ctx, "sub-member-0")
+		return m, err
+	}},
+	{"AccountOf", func(ctx context.Context, c *Client) (string, error) {
+		ok, err := c.AccountOf(ctx, pseudo("a"))
+		return fmt.Sprint(ok), err
+	}},
+}
+
+// registerWant is what each of registerCalls answers from the register
+// of hangSetup.
+var registerWant = map[string]string{"Members": "3", "MemberKnown": "true", "MemberOfSub": pseudo("a"), "AccountOf": "true"}
+
+func TestLimits(t *testing.T) {
+	if CoreTimeout != 3*time.Second || RegisterTimeout != 10*time.Second || FailRetryAfter != 3*time.Second {
+		t.Fatalf("limits %v %v %v", CoreTimeout, RegisterTimeout, FailRetryAfter)
+	}
+	if c := New(Config{}); c.cfg.Timeout != CoreTimeout {
+		t.Fatalf("Config{} has the limit %v", c.cfg.Timeout)
+	}
+}
+
+// TestRegisterCoreHangs: without a cache each method ends after about the
+// limit with ErrUnavailable; for FailRetryAfter from the end of that
+// fetch (the clock ran on during it) nobody asks the core, then it is
+// asked again (AK 1).
+func TestRegisterCoreHangs(t *testing.T) {
+	for _, tc := range registerCalls {
+		t.Run(tc.name, func(t *testing.T) {
+			c, core, clock, _ := hangSetup(t, testLimit)
+			defer core.HoldRegister()()
+			start := time.Now()
+			res := make(chan error, 1)
+			go func() { _, err := tc.call(context.Background(), c); res <- err }()
+			waitFetches(t, core, 1)
+			clock.add(10 * time.Second)
+			if err := <-res; !errors.Is(err, ErrUnavailable) {
+				t.Fatalf("%v", err)
+			}
+			if d := time.Since(start); d > testLimit+slack {
+				t.Fatalf("took %v", d)
+			}
+			clock.add(FailRetryAfter - time.Second)
+			for _, other := range registerCalls {
+				start := time.Now()
+				if _, err := other.call(context.Background(), c); !errors.Is(err, ErrUnavailable) {
+					t.Fatalf("%s within the pause: %v", other.name, err)
+				}
+				if d := time.Since(start); d > testLimit/2 {
+					t.Fatalf("%s within the pause took %v", other.name, d)
+				}
+			}
+			if n := core.RegisterFetches(); n != 1 {
+				t.Fatalf("%d fetches within the pause", n)
+			}
+			clock.add(time.Second)
+			if _, err := tc.call(context.Background(), c); !errors.Is(err, ErrUnavailable) {
+				t.Fatalf("after the pause: %v", err)
+			}
+			if n := core.RegisterFetches(); n != 2 {
+				t.Fatalf("%d fetches after the pause", n)
+			}
+		})
+	}
+}
+
+// TestRegisterShared: concurrent calls of all four methods share one
+// fetch, whether the core answers or hangs past the limit (AK 2).
+func TestRegisterShared(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		timeout time.Duration
+		answers bool
+	}{
+		{"core answers", 10 * time.Second, true},
+		{"core hangs", testLimit, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, core, _, _ := hangSetup(t, tc.timeout)
+			release := core.HoldRegister()
+			defer release()
+			const n = 20
+			type result struct {
+				name, got string
+				err       error
+				took      time.Duration
+			}
+			results := make(chan result, n)
+			start := time.Now()
+			for i := range n {
+				rc := registerCalls[i%len(registerCalls)]
+				go func() {
+					got, err := rc.call(context.Background(), c)
+					results <- result{rc.name, got, err, time.Since(start)}
+				}()
+			}
+			waitFetches(t, core, 1)
+			if tc.answers {
+				release()
+			}
+			for range n {
+				r := <-results
+				switch {
+				case tc.answers && (r.err != nil || r.got != registerWant[r.name]):
+					t.Errorf("%s: %q %v", r.name, r.got, r.err)
+				case !tc.answers && (!errors.Is(r.err, ErrUnavailable) || r.took > testLimit+slack):
+					t.Errorf("%s: %v after %v", r.name, r.err, r.took)
+				}
+			}
+			// Page size 2: one fetch is two requests when the core answers.
+			want := 1
+			if tc.answers {
+				want = 2
+			}
+			if got := core.RegisterFetches(); got != want {
+				t.Fatalf("%d requests, want %d", got, want)
+			}
+		})
+	}
+}
+
+// TestRegisterManyGiveUp: 200 callers that give up share one fetch, and
+// no goroutine is left once it ended (AK 2).
+func TestRegisterManyGiveUp(t *testing.T) {
+	c, core, _, _ := hangSetup(t, time.Second)
+	defer core.HoldRegister()()
+	base := runtime.NumGoroutine()
+	const n = 200
+	var wg sync.WaitGroup
+	for i := range n {
+		rc := registerCalls[i%len(registerCalls)]
+		wg.Go(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+			defer cancel()
+			if _, err := rc.call(ctx, c); !errors.Is(err, ErrUnavailable) {
+				t.Errorf("%s: %v", rc.name, err)
+			}
+		})
+	}
+	wg.Wait()
+	waitFetches(t, core, 1)
+	if got := core.RegisterFetches(); got != 1 {
+		t.Fatalf("%d requests to the core", got)
+	}
+	// The one fetch, its HTTP connection and the handler of the fake core.
+	if g := runtime.NumGoroutine() - base; g > 10 {
+		t.Fatalf("%d goroutines more after %d callers gave up", g, n)
+	}
+	waitIdle(t, c, c.cfg.Timeout+slack)
+	deadline := time.Now().Add(slack)
+	for runtime.NumGoroutine() > base+2 {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d goroutines, %d before", runtime.NumGoroutine(), base)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// TestRegisterFailClosed: with a register older than FreshFor and a core
+// that hangs, MemberOfSub, AccountOf and MemberKnown refuse, Members
+// answers from it; a 401 drops it at once (AK 3).
+func TestRegisterFailClosed(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		break_ func(*fakecore.Core) (release func())
+		want   map[string]bool // method → answers
+	}{
+		{"core hangs", (*fakecore.Core).HoldRegister,
+			map[string]bool{"Members": true, "MemberKnown": false, "MemberOfSub": false, "AccountOf": false}},
+		{"401", func(core *fakecore.Core) func() {
+			core.SetRegisterStatus(http.StatusUnauthorized)
+			return func() {}
+		}, map[string]bool{"Members": false, "MemberKnown": false, "MemberOfSub": false, "AccountOf": false}},
+	} {
+		for _, rc := range registerCalls {
+			t.Run(tc.name+"/"+rc.name, func(t *testing.T) {
+				c, core, clock, _ := hangSetup(t, testLimit)
+				if _, err := c.Members(context.Background()); err != nil {
+					t.Fatal(err)
+				}
+				defer tc.break_(core)()
+				clock.add(FreshFor + time.Second)
+				start := time.Now()
+				got, err := rc.call(context.Background(), c)
+				if tc.want[rc.name] {
+					if err != nil || got != registerWant[rc.name] {
+						t.Fatalf("%q %v", got, err)
+					}
+				} else if !errors.Is(err, ErrUnavailable) || got == registerWant[rc.name] {
+					t.Fatalf("answered from the register of before: %q %v", got, err)
+				}
+				if d := time.Since(start); d > testLimit+slack {
+					t.Fatalf("took %v", d)
+				}
+				if tc.name == "401" {
+					c.mu.Lock()
+					kept := c.members != nil
+					c.mu.Unlock()
+					if kept {
+						t.Fatal("401 kept the cache")
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestRegisterFreshFromStart: a register counts as fetched when its
+// fetch started, not when it ended.
+func TestRegisterFreshFromStart(t *testing.T) {
+	c, core, clock, _ := hangSetup(t, 10*time.Second)
+	release := core.HoldRegister()
+	res := make(chan error, 1)
+	go func() { _, _, err := c.MemberOfSub(context.Background(), "sub-member-0"); res <- err }()
+	waitFetches(t, core, 1)
+	clock.add(FreshFor - time.Second)
+	release()
+	if err := <-res; err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := c.MemberOfSub(context.Background(), "sub-member-0"); !ok || err != nil {
+		t.Fatalf("within FreshFor of the start: %v %v", ok, err)
+	}
+	fetches := core.RegisterFetches()
+	clock.add(time.Second)
+	if _, ok, err := c.MemberOfSub(context.Background(), "sub-member-0"); !ok || err != nil {
+		t.Fatalf("%v %v", ok, err)
+	}
+	if core.RegisterFetches() == fetches {
+		t.Fatal("a register older than FreshFor from the start of its fetch answered")
+	}
+}
+
+// TestRegisterPanic: a fetch that panics counts as a failure, frees the
+// fetch, keeps the module alive and logs type and stack of the panic but
+// not its value (AK 4).
+func TestRegisterPanic(t *testing.T) {
+	c, _, clock, logs := hangSetup(t, testLimit)
+	good := c.cfg.Client
+	c.cfg.Client = &http.Client{Timeout: 15 * time.Second, Transport: panicTransport{}}
+	if ok, err := c.MemberKnown(context.Background(), pseudo("a")); ok || !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("%v %v", ok, err)
+	}
+	if !c.idle() {
+		t.Fatal("the fetch was not freed")
+	}
+	log := logs.String()
+	for _, want := range []string{"panicked", "type=string", "stack=", "refreshRegister"} {
+		if !strings.Contains(log, want) {
+			t.Errorf("log lacks %q: %s", want, log)
+		}
+	}
+	if strings.Contains(log, "broken transport") {
+		t.Fatalf("log holds the panic value: %s", log)
+	}
+	c.cfg.Client = good
+	if _, err := c.Members(context.Background()); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("within FailRetryAfter: %v", err)
+	}
+	clock.add(FailRetryAfter)
+	if list, err := c.Members(context.Background()); err != nil || len(list) != 3 {
+		t.Fatalf("after FailRetryAfter: %v %v", list, err)
+	}
+}
+
+// TestForgetDuringFetch: a fetch that started before ForgetMember writes
+// nothing, its callers get ErrUnavailable, and the next call fetches
+// afresh at once (AK 5).
+func TestForgetDuringFetch(t *testing.T) {
+	c, core, _, _ := hangSetup(t, 10*time.Second)
+	release := core.HoldRegister()
+	defer release()
+	res := make(chan error, 1)
+	go func() { _, err := c.MemberKnown(context.Background(), pseudo("a")); res <- err }()
+	waitFetches(t, core, 1)
+	c.ForgetMember(pseudo("a"))
+	core.SetMembers(2, pseudo("b"), pseudo("c"))
+	release()
+	if err := <-res; !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("waiting caller: %v", err)
+	}
+	c.mu.Lock()
+	kept := c.members != nil
+	c.mu.Unlock()
+	if kept {
+		t.Fatal("the fetch from before ForgetMember wrote the cache")
+	}
+	fetches := core.RegisterFetches()
+	if ok, err := c.MemberKnown(context.Background(), pseudo("a")); ok || err != nil {
+		t.Fatalf("erased member: %v %v", ok, err)
+	}
+	if core.RegisterFetches() == fetches {
+		t.Fatal("the core was not asked again")
+	}
+}
+
+// TestRoleKnownAddressesHang: RoleKnown and Addresses end after about the
+// limit with ErrUnavailable when the core hangs; Addresses stops after
+// the first batch (AK 6).
+func TestRoleKnownAddressesHang(t *testing.T) {
+	var addressCalls atomic.Int32
+	hang := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		addressCalls.Add(1)
+		// Read to the end, so the server notices when the client gives up.
+		_, _ = io.Copy(io.Discard, r.Body)
+		<-r.Context().Done()
+	}))
+	t.Cleanup(hang.Close)
+	members := make([]string, MaxAddressBatch+1)
+	for i := range members {
+		members[i] = pseudo(fmt.Sprint("m", i))
+	}
+	for _, tc := range []struct {
+		name  string
+		call  func(*Client, *fakecore.Core) (calls func() int, err error)
+		calls int
+	}{
+		{"RoleKnown", func(c *Client, core *fakecore.Core) (func() int, error) {
+			defer core.HoldRoles()()
+			_, err := c.RoleKnown(context.Background(), "kassenwart")
+			return core.RoleCalls, err
+		}, 1},
+		{"Addresses", func(c *Client, _ *fakecore.Core) (func() int, error) {
+			c.cfg.CoreURL = hang.URL
+			res, err := c.Addresses(context.Background(), members)
+			if len(res.Found) != 0 || len(res.Requests) != 0 {
+				t.Errorf("%+v", res)
+			}
+			return func() int { return int(addressCalls.Load()) }, err
+		}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, core, _, _ := hangSetup(t, testLimit)
+			start := time.Now()
+			calls, err := tc.call(c, core)
+			if !errors.Is(err, ErrUnavailable) || !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("%v", err)
+			}
+			if d := time.Since(start); d < testLimit || d > testLimit+slack {
+				t.Fatalf("took %v, want about %v", d, testLimit)
+			}
+			if n := calls(); n != tc.calls {
+				t.Fatalf("%d requests", n)
+			}
+		})
 	}
 }
