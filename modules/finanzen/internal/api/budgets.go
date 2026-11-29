@@ -34,7 +34,8 @@ func (s *server) getBudget(w http.ResponseWriter, r *http.Request, _ *session.Se
 	writeJSON(w, http.StatusOK, d)
 }
 
-// createBudget is POST /api/years/{year}/budgets with the body {}: 201
+// createBudget is POST /api/years/{year}/budgets with the body {} or
+// {"copy_from": id}, the current version of the year before (F5-iv): 201
 // with the new draft.
 func (s *server) createBudget(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	year, ok := parseYear(r.PathValue("year"))
@@ -42,12 +43,22 @@ func (s *server) createBudget(w http.ResponseWriter, r *http.Request, sess *sess
 		s.fail(w, r, store.ErrYearNotFound)
 		return
 	}
-	var in struct{}
+	var in struct {
+		CopyFrom *string `json:"copy_from"`
+	}
 	if err := decode(r, &in); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	d, err := s.Store.CreateBudget(r.Context(), year, sess.Sub)
+	from := ""
+	if in.CopyFrom != nil {
+		if *in.CopyFrom == "" {
+			s.fail(w, r, store.ErrInvalid)
+			return
+		}
+		from = *in.CopyFrom
+	}
+	d, err := s.Store.CreateBudget(r.Context(), year, sess.Sub, from)
 	if err != nil {
 		s.fail(w, r, err)
 		return

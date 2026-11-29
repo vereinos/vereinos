@@ -134,7 +134,9 @@
       "target_counted": "The target cash box was already counted on {{day}}, after this count. Choose another target, or count this box again today and close it then.",
       "year_closed_close": "The year of the count is closed; nothing more is booked in it. Count the box again today, then close it.",
       "budget_changed": "The plan has changed in the meantime, say in another window. The page is loaded anew – please check the lines and enter the decision again, with body and reference.",
+      "budget_changed_budgetCopy": "The plan of the year before has changed in the meantime, say by an amendment. The page is loaded anew – please check the version offered and copy it again.",
       "budget_draft_exists": "This year has a draft already. The page is loaded anew and shows it.",
+      "budget_exists": "This year has a budget by now, say from another window. The page is loaded anew and shows it.",
       "too_many_versions": "This year has 20 versions already; the treasury takes no more.",
       "budget_adopted": "This version has been adopted in the meantime and cannot change. The page is loaded anew; changes go into an amendment.",
       "budget_empty": "A plan without lines cannot be adopted. The page is loaded anew.",
@@ -1162,6 +1164,13 @@
       "button": "Draw up budget",
       "done": "Version {{n}} is created as a draft. Now enter the lines.",
       "help": "Drawing up in the help"
+    },
+    "copy": {
+      "button": "Copy from budget {{prev}}",
+      "summary_one": "Version {{v}}, adopted on {{date}}: {{count}} line, income {{in}}, expenses {{out}}",
+      "summary_other": "Version {{v}}, adopted on {{date}}: {{count}} lines, income {{in}}, expenses {{out}}",
+      "empty": "Start empty",
+      "done": "Version 1 copied from the {{prev}} plan – please check the amounts."
     },
     "supplement": {
       "button": "Create amendment",

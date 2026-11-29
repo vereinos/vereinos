@@ -227,7 +227,8 @@ export const api = {
   budgets: (year: number) => request<Budgets>('GET', `/api/years/${year}/budgets`),
   budget: (bid: string) => request<BudgetDetail>('GET', `/api/budgets/${id(bid)}`),
   /** Opens a draft: empty, or a copy of the valid version (a supplement). */
-  createBudget: (year: number) => request<BudgetDetail>('POST', `/api/years/${year}/budgets`, {}),
+  /** Opens a draft; with copyFrom, the valid version of year − 1, version 1 as its copy (F5-iv). */
+  createBudget: (year: number, copyFrom?: string) => request<BudgetDetail>('POST', `/api/years/${year}/budgets`, copyFrom ? { copy_from: copyFrom } : {}),
   /** Replaces every line of the draft. */
   putBudgetLines: (bid: string, lines: BudgetLineInput[]) => request<BudgetDetail>('PUT', `/api/budgets/${id(bid)}/lines`, { lines }),
   adoptBudget: (bid: string, body: AdoptInput) => request<BudgetDetail>('POST', `/api/budgets/${id(bid)}/adopt`, body),

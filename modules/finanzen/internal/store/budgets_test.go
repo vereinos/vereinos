@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -14,7 +15,7 @@ import (
 func (f fixture) adoptedBudget(t *testing.T, year int, adoptedOn string) BudgetDetail {
 	t.Helper()
 	ctx := context.Background()
-	d, err := f.s.CreateBudget(ctx, year, "sub-kasse")
+	d, err := f.s.CreateBudget(ctx, year, "sub-kasse", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +42,7 @@ func TestBudgetTriggers(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	adopted := f.adoptedBudget(t, 2026, "2026-03-01")
-	draft, err := f.s.CreateBudget(ctx, 2026, "sub-kasse")
+	draft, err := f.s.CreateBudget(ctx, 2026, "sub-kasse", "")
 	if err != nil || draft.Version != 2 || len(draft.Lines) != 2 {
 		t.Fatalf("%+v %v", draft, err)
 	}
@@ -136,7 +137,7 @@ func TestBudgetReplace(t *testing.T) {
 	if err != nil || got.State != BudgetAdopted || got.LinesSHA256 != adopted.LinesSHA256 || got.AdoptedOn == nil || *got.AdoptedOn != "2026-03-01" {
 		t.Fatalf("%+v %v", got, err)
 	}
-	if d, err := f.s.CreateBudget(ctx, 2026, "sub-kasse"); err != nil || d.Version != 2 || d.LinesSHA256 != adopted.LinesSHA256 {
+	if d, err := f.s.CreateBudget(ctx, 2026, "sub-kasse", ""); err != nil || d.Version != 2 || d.LinesSHA256 != adopted.LinesSHA256 {
 		t.Fatalf("%+v %v", d, err)
 	}
 }
@@ -167,7 +168,7 @@ func TestBudgetParallel(t *testing.T) {
 	var ids sync.Map
 	created := 0
 	for _, err := range parallel(n, func() error {
-		d, err := f.s.CreateBudget(ctx, 2026, "sub-kasse")
+		d, err := f.s.CreateBudget(ctx, 2026, "sub-kasse", "")
 		if err == nil {
 			ids.Store(d.ID, true)
 		}
@@ -259,7 +260,7 @@ func TestPurgeBudgets(t *testing.T) {
 	if err := f.s.db.QueryRow(`SELECT retain_until FROM budgets WHERE id = ?`, adopted.ID).Scan(&retain); err != nil || retain != "2025-12-31" {
 		t.Fatalf("%s %v", retain, err)
 	}
-	if _, err := f.s.CreateBudget(ctx, 2015, "sub-kasse"); err != nil {
+	if _, err := f.s.CreateBudget(ctx, 2015, "sub-kasse", ""); err != nil {
 		t.Fatal(err)
 	}
 	c.set(noon("2025-12-31"))
@@ -318,5 +319,140 @@ func TestLinesDigest(t *testing.T) {
 	a2.NameDe = "y"
 	if linesDigest([]BudgetLine{a}) != linesDigest([]BudgetLine{a2}) {
 		t.Fatal("names are not hashed")
+	}
+}
+
+// TestBudgetCopyFromPrevious: version 1 of 2027 as a copy of version 2,
+// the current one, of 2026 has exactly its lines, an inactive category
+// too, and adopts; the source stays as it was; every refusal leaves no
+// budget behind (F5-iv, AK 1–3).
+func TestBudgetCopyFromPrevious(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	if _, err := f.s.OpenYear(ctx, 2027, "sub-setup"); err != nil {
+		t.Fatal(err)
+	}
+	v1 := f.adoptedBudget(t, 2026, "2026-01-10")
+	v2, err := f.s.CreateBudget(ctx, 2026, "sub-kasse", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2, err = f.s.SetBudgetLines(ctx, v2.ID, []BudgetLineInput{
+		{CategoryID: f.in, Area: "IDEELL", Direction: DirIn, AmountCents: 60_000},
+		{CategoryID: f.out, Area: "IDEELL", Direction: DirOut, AmountCents: 20_000},
+		{CategoryID: f.both, Area: "WGB", Direction: DirOut, AmountCents: 1_234},
+	}, "sub-kasse")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2, err = f.s.AdoptBudget(ctx, v2.ID, AdoptInput{AdoptedOn: "2026-06-01", AdoptedBody: BodyBoard, LinesSHA256: v2.LinesSHA256}, "sub-kasse")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.PatchCategory(ctx, f.both, CategoryPatch{Active: Opt[bool]{Set: true, Value: ptr(false)}}, "sub-setup"); err != nil {
+		t.Fatal(err)
+	}
+	budgets := func() int { return f.count(t, `SELECT count(*) FROM budgets`) }
+	before := budgets()
+
+	for _, tc := range []struct {
+		name string
+		year int
+		from string
+		want error
+	}{
+		{"no longer current", 2027, v1.ID, ErrBudgetChanged},
+		{"unknown", 2027, NewUUID(), ErrBudgetChanged},
+		{"of the same year", 2026, v2.ID, ErrBudgetExists},
+		{"no UUID", 2027, "kaputt", ErrInvalid},
+		{"upper case", 2027, strings.ToUpper(v2.ID), ErrInvalid},
+		{"no fiscal year", 2028, v2.ID, ErrYearNotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := f.s.CreateBudget(ctx, tc.year, "sub-kasse", tc.from); !errors.Is(err, tc.want) {
+				t.Fatalf("%v, want %v", err, tc.want)
+			}
+		})
+	}
+	if n := budgets(); n != before {
+		t.Fatalf("refusals left %d budgets", n-before)
+	}
+
+	copied, err := f.s.CreateBudget(ctx, 2027, "sub-copy", v2.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if copied.Year != 2027 || copied.Version != 1 || copied.State != BudgetDraft || copied.LinesSHA256 != v2.LinesSHA256 || len(copied.Lines) != 3 ||
+		copied.InCents != v2.InCents || copied.OutCents != v2.OutCents || copied.AdoptedOn != nil || copied.AdoptedRef != nil {
+		t.Fatalf("%+v", copied)
+	}
+	var sub, retain string
+	if err := f.s.db.QueryRow(`SELECT created_by_sub, retain_until FROM budgets WHERE id = ?`, copied.ID).Scan(&sub, &retain); err != nil ||
+		sub != "sub-copy" || retain != "2037-12-31" {
+		t.Fatalf("%s %s %v", sub, retain, err)
+	}
+	if n := f.count(t, `SELECT count(*) FROM audit_log WHERE action = ? AND object_id = ? AND detail = ?`,
+		AuditBudgetChanged, copied.ID, DetailCreatedFromPrevious); n != 1 {
+		t.Fatalf("audit %d", n)
+	}
+	if n := f.count(t, `SELECT count(*) FROM audit_log WHERE object_id = ?`, v2.ID); n != 3 {
+		t.Fatalf("the copy wrote to the source: %d audit rows", n)
+	}
+	if got, err := f.s.Budget(ctx, v2.ID); err != nil || got.LinesSHA256 != v2.LinesSHA256 || got.State != BudgetAdopted || *got.AdoptedOn != "2026-06-01" {
+		t.Fatalf("source %+v %v", got, err)
+	}
+
+	// The year has a version now: draft and adopted.
+	if _, err := f.s.CreateBudget(ctx, 2027, "sub-kasse", v2.ID); !errors.Is(err, ErrBudgetExists) {
+		t.Fatalf("draft: %v", err)
+	}
+	adopted, err := f.s.AdoptBudget(ctx, copied.ID, AdoptInput{AdoptedOn: "2026-11-20", AdoptedBody: BodyMembersMeeting, LinesSHA256: copied.LinesSHA256}, "sub-kasse")
+	if err != nil || adopted.State != BudgetAdopted {
+		t.Fatalf("%+v %v", adopted, err)
+	}
+	if _, err := f.s.CreateBudget(ctx, 2027, "sub-kasse", v2.ID); !errors.Is(err, ErrBudgetExists) {
+		t.Fatalf("adopted: %v", err)
+	}
+	// Without from a supplementary version copies the year itself, as before.
+	if d, err := f.s.CreateBudget(ctx, 2027, "sub-kasse", ""); err != nil || d.Version != 2 || d.LinesSHA256 != copied.LinesSHA256 {
+		t.Fatalf("%+v %v", d, err)
+	}
+}
+
+// TestBudgetCopyDraftSource: a year before that is no fiscal year has no
+// source; a draft of the year before is none, neither alone nor next to
+// an adopted version (F5-iv, AK 2).
+func TestBudgetCopyDraftSource(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	if _, err := f.s.CreateBudget(ctx, 2026, "sub-kasse", NewUUID()); !errors.Is(err, ErrBudgetChanged) {
+		t.Fatalf("2025 is no fiscal year: %v", err)
+	}
+	if _, err := f.s.OpenYear(ctx, 2027, "sub-setup"); err != nil {
+		t.Fatal(err)
+	}
+	draft, err := f.s.CreateBudget(ctx, 2026, "sub-kasse", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.CreateBudget(ctx, 2027, "sub-kasse", draft.ID); !errors.Is(err, ErrBudgetChanged) {
+		t.Fatalf("only a draft: %v", err)
+	}
+	if err := f.s.DiscardBudget(ctx, draft.ID, "sub-kasse"); err != nil {
+		t.Fatal(err)
+	}
+	f.adoptedBudget(t, 2026, "2026-01-10")
+	draft, err = f.s.CreateBudget(ctx, 2026, "sub-kasse", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.CreateBudget(ctx, 2027, "sub-kasse", draft.ID); !errors.Is(err, ErrBudgetChanged) {
+		t.Fatalf("a draft next to an adopted version: %v", err)
+	}
+	if n := f.count(t, `SELECT count(*) FROM budgets WHERE year = 2027`); n != 0 {
+		t.Fatalf("%d budgets of 2027", n)
+	}
+	if n := f.count(t, `SELECT count(*) FROM audit_log WHERE detail = ?`, DetailCreatedFromPrevious); n != 0 {
+		t.Fatalf("audit %d", n)
 	}
 }

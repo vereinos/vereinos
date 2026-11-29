@@ -44,6 +44,9 @@ const (
 var (
 	// ErrBudgetDraftExists means the year has a draft already.
 	ErrBudgetDraftExists = errors.New("store: budget draft exists")
+	// ErrBudgetExists means the year has a version already, so it takes
+	// no copy of the year before.
+	ErrBudgetExists = errors.New("store: budget exists")
 	// ErrTooManyVersions means the year has MaxBudgetVersions versions.
 	ErrTooManyVersions = errors.New("store: too many budget versions")
 	// ErrBudgetAdopted means the budget is adopted and stays as it is.
@@ -306,8 +309,18 @@ func (s *Store) Budget(ctx context.Context, id string) (BudgetDetail, error) {
 // MAX + 1 and the lines of the highest adopted version (none without
 // one), and writes BUDGET_CHANGED/CREATED. A closed year is allowed.
 //
-// Errors: ErrYearNotFound, ErrBudgetDraftExists, ErrTooManyVersions.
-func (s *Store) CreateBudget(ctx context.Context, year int, sub string) (BudgetDetail, error) {
+// With from, the id of the highest adopted version of year − 1, it opens
+// version 1 instead, a copy of the lines of from (inactive categories
+// too), and writes BUDGET_CHANGED/CREATED_FROM_PREVIOUS (F5-iv); the year
+// must have no version yet.
+//
+// Errors: ErrYearNotFound, ErrBudgetDraftExists, ErrTooManyVersions; with
+// from also ErrInvalid (no UUID), ErrBudgetExists and ErrBudgetChanged
+// (from is not the current version of the year before).
+func (s *Store) CreateBudget(ctx context.Context, year int, sub, from string) (BudgetDetail, error) {
+	if from != "" && !uuidPattern.MatchString(from) {
+		return BudgetDetail{}, invalid("copy_from")
+	}
 	var out BudgetDetail
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		if _, err := yearState(ctx, tx, year); err != nil {
@@ -321,11 +334,25 @@ func (s *Store) CreateBudget(ctx context.Context, year int, sub string) (BudgetD
 		if err != nil {
 			return fmt.Errorf("store: create budget: %w", err)
 		}
+		source, detail := current, DetailCreated
 		switch {
+		case from != "" && last > 0:
+			return ErrBudgetExists
 		case drafts > 0:
 			return ErrBudgetDraftExists
 		case last >= MaxBudgetVersions:
 			return ErrTooManyVersions
+		case from != "":
+			var prev sql.NullString
+			err := tx.QueryRowContext(ctx, `SELECT id FROM budgets WHERE year = ? AND state = ? ORDER BY version DESC LIMIT 1`,
+				year-1, BudgetAdopted).Scan(&prev)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("store: create budget: %w", err)
+			}
+			if !prev.Valid || prev.String != from {
+				return ErrBudgetChanged
+			}
+			source, detail = prev, DetailCreatedFromPrevious
 		}
 		id := s.newID()
 		_, err = tx.ExecContext(ctx, `INSERT INTO budgets (id, year, version, state, created_by_sub, created_at, retain_until) VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -333,14 +360,14 @@ func (s *Store) CreateBudget(ctx context.Context, year int, sub string) (BudgetD
 		if err != nil {
 			return fmt.Errorf("store: create budget: %w", err)
 		}
-		if current.Valid {
+		if source.Valid {
 			_, err = tx.ExecContext(ctx, `INSERT INTO budget_lines (budget_id, category_id, area, direction, amount_cents)
-				SELECT ?, category_id, area, direction, amount_cents FROM budget_lines WHERE budget_id = ?`, id, current.String)
+				SELECT ?, category_id, area, direction, amount_cents FROM budget_lines WHERE budget_id = ?`, id, source.String)
 			if err != nil {
 				return fmt.Errorf("store: create budget: %w", err)
 			}
 		}
-		if err := s.audit(ctx, tx, sub, AuditBudgetChanged, id, DetailCreated); err != nil {
+		if err := s.audit(ctx, tx, sub, AuditBudgetChanged, id, detail); err != nil {
 			return err
 		}
 		out, err = budgetDetail(ctx, tx, id)

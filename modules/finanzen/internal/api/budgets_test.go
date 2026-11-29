@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -306,9 +307,9 @@ func TestBudgetFlow(t *testing.T) {
 }
 
 // TestBudgetClosedYear: a budget may be drawn up, changed, adopted and
-// discarded for a closed and audited year (decision of 2026-11-28); the
-// chain, the closing, the audit page and the audit note of the year stay
-// as they were.
+// discarded for a closed and audited year (decision of 2026-11-28) and
+// copied into the next year (F5-iv); the chain, the closing, the audit
+// page and the audit note of the year stay as they were.
 func TestBudgetClosedYear(t *testing.T) {
 	cb := newAuditBooks(t)
 	pruefer := cb.signIn("sub-pruefer", RightRead, RightAudit)
@@ -328,7 +329,7 @@ func TestBudgetClosedYear(t *testing.T) {
 			target string
 		}{
 			{cb.kasse, "/api/years/2025/chain"}, {cb.kasse, "/api/years/2025/closing"}, {pruefer, "/api/years/2025/audit"},
-			{cb.kasse, "/api/years/2025/audit/report"},
+			{cb.kasse, "/api/years/2025/audit/report"}, {cb.kasse, "/api/years/2026/chain"},
 		} {
 			w := cb.do(rq.cookie, "GET", rq.target, nil)
 			mustStatus(t, w, http.StatusOK)
@@ -354,6 +355,12 @@ func TestBudgetClosedYear(t *testing.T) {
 	mustStatus(t, b.do(b.kasse, "DELETE", "/api/budgets/"+v2.ID, nil), http.StatusNoContent)
 	v2 = b.create(b.kasse, 2025)
 	b.adopt(b.kasse, v2.ID, "2026-01-02", v2.LinesSHA256)
+	// Version 1 of 2026 as a copy of version 2 of the closed year (F5-iv).
+	w = b.do(b.kasse, "POST", "/api/years/2026/budgets", map[string]any{"copy_from": v2.ID})
+	mustStatus(t, w, http.StatusCreated)
+	if c := decodeBody[store.BudgetDetail](t, w); c.Year != 2026 || c.Version != 1 || c.LinesSHA256 != v2.LinesSHA256 {
+		t.Fatalf("%+v", c)
+	}
 	if after := snapshot(); !slices.Equal(after, before) {
 		t.Fatalf("the closed year changed:\n%v\n%v", before, after)
 	}
@@ -611,5 +618,107 @@ func TestBudgetExportErase(t *testing.T) {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("records lack %q", want)
 		}
+	}
+}
+
+// TestBudgetCopyFromPrevious: POST with copy_from opens version 1 as a
+// copy of the current version of the year before, an inactive category
+// too, which adopts; every refusal leaves no budget; the audit log has
+// exactly one CREATED_FROM_PREVIOUS without the source; the rights are
+// those of POST {} (F5-iv, AK 1–4).
+func TestBudgetCopyFromPrevious(t *testing.T) {
+	b := newBudgetBooks(t)
+	b.openYears(b.kasse, 2027, 2027)
+	post := func(cookie *http.Cookie, year int, body any) *httptest.ResponseRecorder {
+		return b.do(cookie, "POST", fmt.Sprintf("/api/years/%d/budgets", year), body)
+	}
+	from := func(id string) map[string]any { return map[string]any{"copy_from": id} }
+	// 2024 is no fiscal year.
+	wantError(t, post(b.kasse, 2025, from(store.NewUUID())), http.StatusConflict, "budget_changed")
+
+	v1 := b.create(b.kasse, 2025)
+	v1 = b.setLines(b.kasse, v1.ID, b.lines()[:2])
+	b.adopt(b.kasse, v1.ID, "2025-01-10", v1.LinesSHA256)
+	v2 := b.create(b.kasse, 2025)
+	v2 = b.setLines(b.kasse, v2.ID, b.lines())
+	v2 = b.adopt(b.kasse, v2.ID, "2025-06-01", v2.LinesSHA256)
+	draft := b.create(b.kasse, 2025)
+	other := b.create(b.kasse, 2027)
+	other = b.setLines(b.kasse, other.ID, b.lines()[:1])
+	other = b.adopt(b.kasse, other.ID, "2026-11-01", other.LinesSHA256)
+	budgets := func() any { return b.query(`SELECT count(*) FROM budgets`) }
+	before := budgets()
+
+	for _, tc := range []struct {
+		name   string
+		year   int
+		body   any
+		status int
+		code   string
+	}{
+		{"no longer current", 2026, from(v1.ID), 409, "budget_changed"},
+		{"draft of the year before", 2026, from(draft.ID), 409, "budget_changed"},
+		{"version of another year", 2026, from(other.ID), 409, "budget_changed"},
+		{"unknown", 2026, from(store.NewUUID()), 409, "budget_changed"},
+		{"no UUID", 2026, from("kaputt"), 400, "invalid"},
+		{"empty", 2026, from(""), 400, "invalid"},
+		{"not a string", 2026, map[string]any{"copy_from": 7}, 400, "invalid"},
+		{"unknown field", 2026, map[string]any{"copy_from": v2.ID, "version": 1}, 400, "invalid"},
+		{"year with versions", 2025, from(v2.ID), 409, "budget_exists"},
+		{"no fiscal year", 2030, from(v2.ID), 404, "year_not_found"},
+	} {
+		w := post(b.kasse, tc.year, tc.body)
+		if w.Code != tc.status {
+			t.Fatalf("%s: %d %s", tc.name, w.Code, w.Body.String())
+		}
+		wantError(t, w, tc.status, tc.code)
+	}
+	if n := budgets(); n != before {
+		t.Fatalf("refusals left %v budgets, before %v", n, before)
+	}
+
+	// Rights: those of POST {}; a sub cash box never gets there.
+	teil := b.signIn("sub-teil", RightSubCash)
+	reader := b.signIn("sub-reader", RightRead, RightAudit)
+	wantError(t, post(nil, 2026, from(v2.ID)), http.StatusUnauthorized, "unauthorized")
+	for _, c := range []*http.Cookie{teil, reader} {
+		wantError(t, post(c, 2026, from(v2.ID)), http.StatusForbidden, "forbidden")
+	}
+	wantError(t, b.doOrigin(b.kasse, "https://evil.example", "POST", "/api/years/2026/budgets", from(v2.ID)), http.StatusForbidden, "forbidden")
+
+	closer := b.signIn("sub-closer", RightRead, RightClose)
+	w := post(closer, 2026, from(v2.ID))
+	mustStatus(t, w, http.StatusCreated)
+	c := decodeBody[store.BudgetDetail](t, w)
+	if c.Year != 2026 || c.Version != 1 || c.State != "DRAFT" || c.LinesSHA256 != v2.LinesSHA256 || len(c.Lines) != 5 ||
+		c.InCents != v2.InCents || c.OutCents != v2.OutCents || c.AdoptedOn != nil || c.AdoptedRef != nil || c.AdoptedBody != nil {
+		t.Fatalf("%+v", c)
+	}
+	if !slices.ContainsFunc(c.Lines, func(l store.BudgetLine) bool { return l.CategoryID == b.cat.inactive }) {
+		t.Fatal("the inactive category was not copied")
+	}
+	if sub := b.query(`SELECT created_by_sub FROM budgets WHERE id = ?`, c.ID); sub != "sub-closer" {
+		t.Fatalf("created_by_sub %v", sub)
+	}
+	if got := decodeBody[store.BudgetDetail](t, b.do(b.kasse, "GET", "/api/budgets/"+v2.ID, nil)); got.LinesSHA256 != v2.LinesSHA256 ||
+		got.State != "ADOPTED" || *got.AdoptedRef != budgetRef {
+		t.Fatalf("source %+v", got)
+	}
+	if n := b.query(`SELECT count(*) FROM audit_log WHERE action = 'BUDGET_CHANGED' AND detail = 'CREATED_FROM_PREVIOUS' AND object_id = ?`, c.ID); n != int64(1) {
+		t.Fatalf("audit %v", n)
+	}
+	if n := b.query(`SELECT count(*) FROM audit_log WHERE detail = 'CREATED_FROM_PREVIOUS'`); n != int64(1) {
+		t.Fatalf("audit %v", n)
+	}
+	if n := b.query(`SELECT count(*) FROM audit_log WHERE object_id = ?`, v2.ID); n != int64(3) {
+		t.Fatalf("the copy wrote to the source: %v audit rows", n)
+	}
+
+	wantError(t, post(b.kasse, 2026, from(v2.ID)), http.StatusConflict, "budget_exists")
+	wantError(t, post(b.kasse, 2026, map[string]any{}), http.StatusConflict, "budget_draft_exists")
+	b.adopt(b.kasse, c.ID, "2026-11-20", c.LinesSHA256)
+	wantError(t, post(b.kasse, 2026, from(v2.ID)), http.StatusConflict, "budget_exists")
+	if l := b.list(2026); len(l.Budgets) != 1 || l.Current == nil || *l.Current != c.ID {
+		t.Fatalf("%+v", l)
 	}
 }
