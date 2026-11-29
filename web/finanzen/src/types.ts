@@ -387,6 +387,8 @@ export interface Overview {
   lights: Light[];
   notes: OverviewNote[];
   carry_corrections?: CarryCorrection[] | null;
+  /** The audit note of the year (F4b); null without one. The cash report then carries the note instead of "Entwurf". */
+  audit?: { audited_on: string; result: string } | null;
   /** The highest adopted budget against these sums (F5-iii); null without one, a draft is never compared. */
   budget?: BudgetComparison | null;
 }

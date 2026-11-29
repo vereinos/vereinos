@@ -328,7 +328,7 @@ func TestBudgetClosedYear(t *testing.T) {
 			target string
 		}{
 			{cb.kasse, "/api/years/2025/chain"}, {cb.kasse, "/api/years/2025/closing"}, {pruefer, "/api/years/2025/audit"},
-			{cb.kasse, "/api/years/2025/audit/report"}, {cb.kasse, "/api/years/2025/report"},
+			{cb.kasse, "/api/years/2025/audit/report"},
 		} {
 			w := cb.do(rq.cookie, "GET", rq.target, nil)
 			mustStatus(t, w, http.StatusOK)
@@ -356,6 +356,13 @@ func TestBudgetClosedYear(t *testing.T) {
 	b.adopt(b.kasse, v2.ID, "2026-01-02", v2.LinesSHA256)
 	if after := snapshot(); !slices.Equal(after, before) {
 		t.Fatalf("the closed year changed:\n%v\n%v", before, after)
+	}
+	// The cash report is written anew on every call: it compares with the
+	// version adopted last, which came after the audit (F5-iii-b).
+	w = cb.do(cb.kasse, "GET", "/api/years/2025/report", nil)
+	mustStatus(t, w, http.StatusOK)
+	if !strings.Contains(w.Body.String(), "Haushaltsplan Version 2, beschlossen am 02.01.2026 (Mitgliederversammlung).") {
+		t.Error("the report does not compare with version 2")
 	}
 }
 

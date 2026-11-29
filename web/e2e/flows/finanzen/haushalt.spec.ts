@@ -2,6 +2,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test, type Vos } from '../../src/check.ts';
 import { withLock } from '../../src/core.ts';
 import { day } from '../../src/i18n.ts';
+import { planView, printWindow } from '../../src/printout.ts';
 import { expectHelp, menu, openMenuEntry, plain, signIn, slot, status, t } from './steps.ts';
 
 /** The four areas; each project plans in its own, so the keys of the projects never meet. */
@@ -183,4 +184,39 @@ test('Haushaltsplan', async ({ page, vos }, info) => {
   await compare.scrollIntoViewIfNeeded();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   await vos.check('Übersicht Soll und Ist');
+
+  // On paper (F5-iii-b): the cash report and the working state carry the
+  // section too. At 360 px every row stacks its cells below each other and
+  // nothing scrolls sideways; at the desktop and printed it is a table of
+  // four columns, light also in the dark project.
+  const phone = !!info.project.use.hasTouch;
+  for (const [button, step] of [
+    ['overview.report', 'Kassenbericht mit Soll und Ist'],
+    ['overview.print', 'Arbeitsstand mit Soll und Ist'],
+  ] as const) {
+    await printWindow(page, vos, () => page.getByRole('button', { name: t(button), exact: true }).click(), step, async (win) => {
+      const screen = await planView(win);
+      expect(screen.found, 'section Soll und Ist').toBe(true);
+      expect(screen.tables.length).toBeGreaterThan(0);
+      expect(screen.overflow, 'the section scrolls sideways').toBe(0);
+      expect(screen.pageOverflow, 'the page scrolls sideways').toBe(0);
+      for (const tb of screen.tables) {
+        expect(tb.labelled, 'every cell has data-label').toBe(true);
+        expect(tb).toMatchObject(phone ? { display: 'block', heads: 0, stacked: true } : { display: 'table', heads: 4, stacked: false });
+      }
+      await vos.axeWindow(win, step);
+      if (phone && button === 'overview.report') {
+        // The shot of the window shows the top of the report only; this one the section itself.
+        await win.getByRole('heading', { level: 2, name: /^Soll und Ist / }).evaluate((h) => h.scrollIntoView({ block: 'start' }));
+        await vos.checkWindow(win, `${step}, Abschnitt Soll und Ist`);
+      }
+      if (!phone) {
+        await win.emulateMedia({ media: 'print' });
+        const paper = await planView(win);
+        expect(paper.tables.every((tb) => tb.display === 'table' && tb.heads === 4)).toBe(true);
+        expect({ scheme: paper.scheme, color: paper.color }).toEqual({ scheme: 'light', color: 'rgb(0, 0, 0)' });
+        await vos.checkWindow(win, `${step}, Druck`);
+      }
+    });
+  }
 });

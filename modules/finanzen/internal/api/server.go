@@ -325,6 +325,7 @@ func (s *server) routes() []route {
 		{pattern: "GET /api/years/{year}/overview", right: RightRead, handler: s.getOverview},
 		{pattern: "GET /api/years/{year}/overview.csv", right: RightRead, handler: s.getOverviewCSV},
 		{pattern: "GET /api/years/{year}/overview.html", right: RightRead, handler: s.getOverviewPage},
+		{pattern: "GET /api/years/{year}/soll-ist.csv", right: RightRead, handler: s.getBudgetCSV},
 		{pattern: "GET /api/years/{year}/report", right: RightRead, handler: s.getReport},
 		{pattern: "GET /api/years/{year}/closing", right: RightRead, handler: s.getClosing},
 		{pattern: "POST /api/years/{year}/close", right: RightClose, handler: s.closeYear},

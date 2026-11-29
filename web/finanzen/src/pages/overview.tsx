@@ -45,7 +45,8 @@ function costCentersLast(list: readonly CostCenterSum[]): CostCenterSum[] {
  * The overview of a fiscal year (/overview?year=…, finanzen.lesen): state
  * and chain, the lights to the tax limits, the four areas with their
  * categories, the cost centres, the accounts and the notes; the cash
- * report and the working state to print, the CSV to download. Only
+ * report and the working state to print, the CSV to download (with an
+ * adopted budget also Soll und Ist as CSV). Only
  * reading; no entries, no booking texts.
  */
 export function OverviewPage() {
@@ -82,10 +83,10 @@ export function OverviewPage() {
       await openPrintout(() => load(y));
       return t('overview.printed');
     });
-  const csv = () =>
+  const csv = (load: YearJob<FileAnswer>, file: (y: number) => string) =>
     run(async (y) => {
-      const name = `finanzen-${y}.csv`;
-      saveFile((await api.overviewCSV(y)).blob, name);
+      const name = file(y);
+      saveFile((await load(y)).blob, name);
       return t('overview.csvDone', { name });
     });
 
@@ -126,6 +127,8 @@ export function OverviewPage() {
   }
   const offline = !online;
   const broken = overview.data?.chain.broken_at != null;
+  // Only for the year shown: while another year loads, the data is still the old one.
+  const audited = overview.data?.year === year && overview.data.audit != null;
   return (
     <>
       {header}
@@ -152,11 +155,28 @@ export function OverviewPage() {
         </Select>
       </div>
       <div className="flex flex-col gap-3">
-        <Action icon={<FileText aria-hidden="true" />} label={t('overview.report')} hint={t('overview.reportHint')} id="overview-report-hint" disabled={busy || offline} onClick={() => void print(api.report)}>
+        <Action
+          icon={<FileText aria-hidden="true" />}
+          label={audited ? t('overview.reportAudited') : t('overview.report')}
+          hint={audited ? t('overview.reportAuditedHint') : t('overview.reportHint')}
+          id="overview-report-hint"
+          disabled={busy || offline}
+          onClick={() => void print(api.report)}
+        >
           {broken && <p className="text-body-medium text-error">{t('overview.reportBroken')}</p>}
         </Action>
         <Action icon={<Printer aria-hidden="true" />} label={t('overview.print')} hint={t('overview.printHint')} id="overview-print-hint" disabled={busy || offline} onClick={() => void print(api.overviewPage)} />
-        <Action icon={<Download aria-hidden="true" />} label={t('overview.csv')} hint={t('overview.csvHint')} id="overview-csv-hint" disabled={busy || offline} onClick={() => void csv()} />
+        <Action icon={<Download aria-hidden="true" />} label={t('overview.csv')} hint={t('overview.csvHint')} id="overview-csv-hint" disabled={busy || offline} onClick={() => void csv(api.overviewCSV, (y) => `finanzen-${y}.csv`)} />
+        {overview.data?.budget && overview.data.year === year && (
+          <Action
+            icon={<Download aria-hidden="true" />}
+            label={t('overview.budgetCsv')}
+            hint={t('overview.budgetCsvHint')}
+            id="overview-budget-csv-hint"
+            disabled={busy || offline}
+            onClick={() => void csv(api.budgetCSV, (y) => `finanzen-soll-ist-${y}.csv`)}
+          />
+        )}
         <HelpLink href={`${HELP}#bericht`} label={t('overview.reportHelp')} className="-ms-3 self-start" />
         <Button asChild variant="outline" className="self-start">
           <Link to={`/closing?year=${year}`} aria-label={t('overview.closingLabel', { year })}>

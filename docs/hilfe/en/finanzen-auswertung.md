@@ -31,9 +31,9 @@ The lights are **no tax advice** and replace no tax return. They help to ask in 
 
 ## Cash report and working state {#bericht}
 
-**Cash report (draft)** opens the report for the general meeting in a new window to print or save as PDF: accounts with opening and closing balance, income and expenses by area and category, the previous year and the head of the chain of entries. It is always marked “draft”, even for a closed year: the treasury cannot yet record the **approval note of the auditors**. So only present the report to the meeting once the auditors have checked the treasury.
+**Cash report (draft)** opens the report for the general meeting in a new window to print or save as PDF: accounts with opening and closing balance, income and expenses by area and category, the previous year and the head of the chain of entries. Until the **approval note of the auditors** it is marked “draft” (“Entwurf”), even for a closed year. Once all auditors have signed, the report shows the approval note with the day of the audit and its result instead of “draft”, and the button is just called **Cash report**. The approval note covers the entries (actual figures); the planned figures of the budget are not part of the audit.
 
-**Print working state** opens the overview with the lights as a page to print – for treasurer and board, not for the meeting. **Download CSV** saves the overview as the file `finanzen-<year>.csv` for a spreadsheet.
+**Print working state** opens the overview with the lights as a page to print – for treasurer and board, not for the meeting. **Download CSV** saves the overview as the file `finanzen-<year>.csv` for a spreadsheet. If a budget is adopted for the year, planned and actual figures are also in the cash report and the working state, and **Planned and actual as CSV** saves the comparison as `finanzen-soll-ist-<year>.csv` ([Planned and actual](/hilfe/finanzen-haushalt#soll-ist)).
 
 If the browser blocks the new window, the treasury says so. Then allow pop-ups for this page and try again. Report, page and file hold no booking texts and no names. On narrow screens the cash report leaves out the column **Art** (bank account or cash box) to save space; you still see the closing balance only when you scroll or swipe the table sideways. The printout has the column.
 

@@ -98,13 +98,33 @@ func (s *server) getOverviewCSV(w http.ResponseWriter, r *http.Request, _ *sessi
 		return
 	}
 	file, err := printout.OverviewCSV(o)
+	s.writeCSV(w, r, printout.CSVName(o.Year), file, err)
+}
+
+// getBudgetCSV answers Soll und Ist of the year as CSV file to download;
+// a year without an adopted budget is 404 not_found.
+func (s *server) getBudgetCSV(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
+	o, ok := s.overview(w, r)
+	if !ok {
+		return
+	}
+	if o.Budget == nil {
+		s.fail(w, r, store.ErrNotFound)
+		return
+	}
+	file, err := printout.BudgetCSV(o)
+	s.writeCSV(w, r, printout.BudgetCSVName(o.Year), file, err)
+}
+
+// writeCSV answers a CSV file to download as name.
+func (s *server) writeCSV(w http.ResponseWriter, r *http.Request, name string, file []byte, err error) {
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	h := w.Header()
 	h.Set("Content-Type", "text/csv; charset=utf-8")
-	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": printout.CSVName(o.Year)}))
+	h.Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
 	h.Set("Content-Security-Policy", "default-src 'none'")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(file)

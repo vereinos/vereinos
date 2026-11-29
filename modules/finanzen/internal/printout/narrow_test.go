@@ -168,6 +168,37 @@ func TestPrintoutNarrow(t *testing.T) {
 	if !regexp.MustCompile(`@media screen and \(max-width: 40rem\) \{\s*\.wide-hint \{ display: block; font-size: 0\.85rem; color: #5f5f5f; \}\s*\.kind \{ display: none; \}\s*\}`).MatchString(screen) {
 		t.Error("report.css: on a narrow screen the hint does not show or the column Art does not hide")
 	}
+	// Soll und Ist (F5-iii-b): its rules are the last block and only
+	// there; report.css ends with that block without a newline, so rest
+	// stays outsideScreen byte for byte.
+	var stack string
+	for _, b := range screens {
+		if strings.HasPrefix(b, "@media screen and (max-width: 37.5rem) {") {
+			stack = b
+		} else if strings.Contains(b, ".stack") || strings.Contains(b, "data-label") {
+			t.Errorf("report.css: a rule of .stack outside the block for 37.5rem:\n%s", b)
+		}
+	}
+	if len(screens) != 3 || screens[2] != stack {
+		t.Errorf("report.css: the block for 37.5rem is not the last of %d blocks @media screen", len(screens))
+	}
+	if !strings.HasSuffix(css, stack) {
+		t.Error("report.css must end with the block for 37.5rem and without a final newline (an editor may have added one): outsideScreen compares the rest byte for byte")
+	}
+	for _, want := range []string{
+		".stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }",
+		".stack, .stack tbody, .stack tr, .stack th, .stack td { display: block; }",
+		`.stack [data-label]::before { content: attr(data-label) ": "; font-weight: 600; }`,
+	} {
+		if !strings.Contains(stack, want) {
+			t.Errorf("report.css: the block for 37.5rem lacks %q", want)
+		}
+	}
+	for _, line := range strings.Split(strings.TrimSpace(stack), "\n")[1:] {
+		if line = strings.TrimSpace(line); line != "}" && !strings.HasPrefix(line, ".stack") {
+			t.Errorf("report.css: the block for 37.5rem has a rule beyond .stack: %q", line)
+		}
+	}
 	if rest != outsideScreen {
 		t.Errorf("report.css: outside @media screen and @media print changed:\n%s", rest)
 	}

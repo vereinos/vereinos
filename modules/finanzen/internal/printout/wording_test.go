@@ -83,3 +83,86 @@ func TestUIWording(t *testing.T) {
 		}
 	}
 }
+
+// TestPlanWording: the German words of the section Soll und Ist on paper
+// are the words of the UI (overview.plan.*, budget.body.*), the values
+// on paper as %d and %s, in the UI as {{…}} (F5-iii-b AK 10).
+func TestPlanWording(t *testing.T) {
+	raw, err := os.ReadFile("../../../../web/finanzen/src/locales/de.json")
+	if err != nil {
+		t.Fatalf("locales of the UI: %v", err)
+	}
+	var de struct {
+		Overview struct {
+			Plan struct {
+				Title      string            `json:"title"`
+				Head       string            `json:"head"`
+				Latest     string            `json:"latest"`
+				Yearly     string            `json:"yearly"`
+				Planned    string            `json:"planned"`
+				Actual     string            `json:"actual"`
+				Diff       string            `json:"diff"`
+				NotPlanned string            `json:"notPlanned"`
+				More       map[string]string `json:"more"`
+				Less       map[string]string `json:"less"`
+				Equal      string            `json:"equal"`
+				Empty      string            `json:"empty"`
+				Total      string            `json:"total"`
+			} `json:"plan"`
+			Sums map[string]string `json:"sums"`
+		} `json:"overview"`
+		Budget struct {
+			Body map[string]string `json:"body"`
+		} `json:"budget"`
+	}
+	if err := json.Unmarshal(raw, &de); err != nil {
+		t.Fatal(err)
+	}
+	// ui replaces the verbs of s in order with the names of the UI.
+	ui := func(s string, names ...string) string {
+		for _, n := range names {
+			i := strings.IndexAny(s, "%")
+			if i < 0 || i+1 >= len(s) {
+				t.Fatalf("%q lacks a verb for %s", s, n)
+			}
+			s = s[:i] + "{{" + n + "}}" + s[i+2:]
+		}
+		return s
+	}
+	ui0 := de.Overview.Plan
+	for _, tc := range []struct{ name, ui, paper string }{
+		{"title", ui0.Title, ui(planTitle, "year")},
+		{"head", ui0.Head, ui(planHead, "version", "day", "body")},
+		{"latest", ui0.Latest, planLatest},
+		{"yearly", ui0.Yearly, ui(planYearly, "day")},
+		{"planned", ui0.Planned, planPlanned},
+		{"actual", ui0.Actual, planActual},
+		{"diff", ui0.Diff, planDiff},
+		{"notPlanned", ui0.NotPlanned, ui(planNotPlanned, "amount")},
+		{"equal", ui0.Equal, planEqual},
+		{"empty", ui0.Empty, planEmpty},
+		{"total", ui0.Total, planTotal},
+	} {
+		if tc.ui != tc.paper {
+			t.Errorf("overview.plan.%s = %q, on paper %q", tc.name, tc.ui, tc.paper)
+		}
+	}
+	for _, tc := range []struct {
+		name     string
+		ui, want map[string]string
+	}{
+		{"overview.plan.more", ui0.More, planMore},
+		{"overview.plan.less", ui0.Less, planLess},
+		{"overview.sums", de.Overview.Sums, dirNames},
+		{"budget.body", de.Budget.Body, bodyNames},
+	} {
+		if len(tc.ui) != len(tc.want) {
+			t.Errorf("%s has %d keys, want %d", tc.name, len(tc.ui), len(tc.want))
+		}
+		for k, want := range tc.want {
+			if tc.ui[k] != want {
+				t.Errorf("%s.%s = %q, on paper %q", tc.name, k, tc.ui[k], want)
+			}
+		}
+	}
+}

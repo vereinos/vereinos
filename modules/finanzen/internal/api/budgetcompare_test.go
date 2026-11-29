@@ -21,8 +21,9 @@ type overviewWithBudget struct {
 }
 
 // TestOverviewBudgetUnchanged: an adopted budget adds budget to the
-// overview and changes no other field of it, nor a byte of the cash
-// report, the overview to print or the CSV file (AK 4).
+// overview and changes no other field of it, nor a byte of the CSV file;
+// the cash report and the overview to print gain the section Soll und
+// Ist and change nowhere else (F5-iii-a AK 4, F5-iii-b AK 2, 3, 7).
 func TestOverviewBudgetUnchanged(t *testing.T) {
 	b := newOverviewBooks(t)
 	targets := []string{"/api/years/2026/report", "/api/years/2026/overview.html", "/api/years/2026/overview.csv"}
@@ -83,9 +84,15 @@ func TestOverviewBudgetUnchanged(t *testing.T) {
 	if !reflect.DeepEqual(before, after) {
 		t.Errorf("the other fields changed:\n%v\n%v", before, after)
 	}
-	for i, target := range targets {
-		if beforePages[i] != afterPages[i] {
-			t.Errorf("%s differs with an adopted plan", target)
+	if beforePages[2] != afterPages[2] {
+		t.Error("overview.csv differs with an adopted plan")
+	}
+	for i, next := range []string{"<section>\n<h2>Buchungskette</h2>", "<section>\n<h2>Kostenstellen</h2>"} {
+		page := afterPages[i]
+		start := strings.Index(page, "<section>\n<h2>Soll und Ist 2026</h2>")
+		end := strings.Index(page, next)
+		if start < 0 || end < start || page[:start]+page[end:] != beforePages[i] {
+			t.Errorf("%s differs beyond the section Soll und Ist", targets[i])
 		}
 	}
 }

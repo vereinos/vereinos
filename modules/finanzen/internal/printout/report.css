@@ -62,3 +62,15 @@ tr.sum td, tr.sum th { font-weight: 600; border-top: 1px solid CanvasText; }
   .wide-hint { display: block; font-size: 0.85rem; color: #5f5f5f; }
   .kind { display: none; }
 }
+@media screen and (max-width: 37.5rem) {
+  .stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .stack, .stack tbody, .stack tr, .stack th, .stack td { display: block; }
+  .stack tr { border-bottom: 1px solid GrayText; padding: 0.3rem 0; }
+  .stack th, .stack td { border: 0; padding: 0.1rem 0.4rem; text-align: left; }
+  .stack tr.sum th, .stack tr.sum td { border: 0; }
+  .stack tr.sum { font-weight: 600; }
+  .stack td.val, .stack td.num { text-align: left; white-space: normal; }
+  .stack [data-label]::before { content: attr(data-label) ": "; font-weight: 600; }
+  .stack tr > :first-child { font-weight: 600; }
+  .stack tr > :first-child::before { content: none; }
+}

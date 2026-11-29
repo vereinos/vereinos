@@ -547,7 +547,7 @@ func TestSignAudit(t *testing.T) {
 			t.Errorf("%s: %d", detail, n)
 		}
 	}
-	if o, err := f.s.Overview(ctx, 2025); err != nil || o.Audit == nil || *o.Audit != (OverviewAudit{AuditedOn: "2026-01-02", Result: AuditClean}) {
+	if o, err := f.s.Overview(ctx, 2025); err != nil || o.Audit == nil || o.Audit.AuditedOn != "2026-01-02" || o.Audit.Result != AuditClean || o.Audit.CreatedAt == "" {
 		t.Fatalf("%+v %v", o.Audit, err)
 	}
 	rep, err := f.s.YearAuditReport(ctx, 2025)
