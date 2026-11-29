@@ -109,6 +109,9 @@ type Overview struct {
 	// CarryCorrections are the carry corrections on January 1st of the
 	// year (F4a-iii); they count in their category like any entry.
 	CarryCorrections []CarryCorrection `json:"carry_corrections"`
+	// Budget compares the highest adopted budget of the year with the
+	// sums, nil without one (F5-iii).
+	Budget *BudgetComparison `json:"budget"`
 }
 
 // OverviewAudit is what the cash report says of the audit note.
@@ -145,6 +148,9 @@ func (s *Store) Overview(ctx context.Context, year int) (Overview, error) {
 			return err
 		}
 		if out.YearSums, err = yearSums(ctx, tx, year); err != nil {
+			return err
+		}
+		if out.Budget, err = budgetComparison(ctx, tx, year, out.YearSums); err != nil {
 			return err
 		}
 		switch _, err := yearState(ctx, tx, year-1); {

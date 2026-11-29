@@ -40,3 +40,17 @@ Solange ein Entwurf besteht, gibt es keinen weiteren Nachtrag. Je Jahr sind höc
 ## Drucken {#drucken}
 
 **Drucken** druckt die gezeigte Version ohne Menü, Knöpfe und Links: oben der Name des Vereins, „Haushaltsplan … – Version …“, der Stand und bei einer beschlossenen Version Tag, Gremium und Fundstelle, darunter alle Positionen mit den Summen und das Datum des Ausdrucks. Jede Version lässt sich drucken, auch ein Entwurf, zum Beispiel als Vorlage für die Mitgliederversammlung.
+
+## Soll und Ist {#soll-ist}
+
+In der **Übersicht** steht unter „Einnahmen und Ausgaben nach Bereichen“ der Abschnitt **Soll und Ist**. Er vergleicht die **gültige** Version des Haushaltsplans (die jüngste beschlossene) mit den Buchungen des Jahres. Oben stehen Version, Tag und Gremium des Beschlusses und der Link zum Haushaltsplan.
+
+Für jeden Bereich gibt es eine Karte mit den Kategorien. Je Kategorie stehen für Einnahmen und für Ausgaben drei Zeilen untereinander:
+
+- **Soll** – der Betrag aus dem Plan, immer für das **ganze Jahr**, auch wenn das Jahr noch läuft,
+- **Ist** – die Summe der Buchungen bis heute, Tageslosungen und Stornos eingerechnet,
+- **Ist − Soll** – die Abweichung mit Vorzeichen und in Worten: „mehr als geplant“, „weniger als geplant“ oder „wie geplant“.
+
+Ob eine Abweichung gut oder schlecht ist, hängt von der Richtung ab: Mehr Einnahmen als geplant sind erfreulich, mehr Ausgaben nicht. Deshalb zeigt die Seite keine Farben als Wertung. Wurde in einer Kategorie gebucht, die nicht im Plan steht, steht beim Soll „0,00 €, nicht geplant“. Unter jeder Karte stehen die Summen des Bereichs, ganz unten die Summen des Jahres – jeweils Einnahmen, Ausgaben und Überschuss mit Soll, Ist und Ist − Soll.
+
+Ist für das Jahr noch kein Plan beschlossen, steht dort nur „Für … ist kein Haushaltsplan beschlossen.“ mit dem Link zum Haushaltsplan. Ein Entwurf wird nicht verglichen. Eine Teilkasse sieht den Abschnitt nicht.

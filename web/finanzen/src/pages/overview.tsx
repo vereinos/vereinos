@@ -21,7 +21,8 @@ import { categoryName } from '@/lib/names';
 import { useOnline } from '@/lib/online';
 import { usePermissions } from '@/lib/rights';
 import { sharePercent } from '@/lib/share';
-import { AREAS, type CostCenterSum, type Light, type LightState, OVERVIEW_NOTES, type Overview } from '@/types';
+import { HELP as BUDGET_HELP } from './budget';
+import { AREAS, type Area, type BudgetComparison, type BudgetFigures, type CostCenterSum, type Light, type LightState, OVERVIEW_NOTES, type Overview } from '@/types';
 import { pickYear } from './ledger';
 
 const HELP = '/hilfe/finanzen-auswertung';
@@ -261,7 +262,17 @@ function OverviewBody({ o }: { o: Overview }) {
           <Sums inCents={o.totals.in_cents} outCents={o.totals.out_cents} surplus={o.totals.surplus_cents} />
         </div>
         <p className="text-body-medium">{t('overview.areas.transfers', { amount: money(o.transfers_cents) })}</p>
+        {!o.budget && (
+          <p data-budget-none="" className="text-body-medium">
+            {t('overview.plan.none', { year: o.year })}{' '}
+            <Link to={`/budget?year=${o.year}`} className="text-primary underline underline-offset-2 rounded-small focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring">
+              {t('overview.plan.noneLink', { year: o.year })}
+            </Link>
+          </p>
+        )}
       </Section>
+
+      {o.budget && <BudgetSection year={o.year} asOf={o.as_of} b={o.budget} />}
 
       <Section id="overview-cost-centers" title={t('overview.costCenters.title')}>
         {o.cost_centers.length === 0 ? (
@@ -375,7 +386,7 @@ function Section({ id, title, help, children }: { id: string; title: string; hel
 }
 
 /** A label and its value, the value at the end (right in German and English); amounts never break, text values (wrap) may. */
-function Row({ label, value, strong, wrap }: { label: string; value: string; strong?: boolean; wrap?: boolean }) {
+function Row({ label, value, strong, wrap }: { label: string; value: ReactNode; strong?: boolean; wrap?: boolean }) {
   return (
     <div className={cn('flex flex-wrap justify-between gap-x-3', strong && 'text-title-small')}>
       <dt className={strong ? undefined : 'text-on-surface-variant'}>{label}</dt>
@@ -394,6 +405,106 @@ function Sums({ inCents, outCents, surplus }: { inCents: number; outCents: numbe
       <Row label={t('overview.sums.out')} value={money(outCents)} />
       <Row label={t('overview.sums.surplus')} value={money(surplus ?? inCents - outCents)} strong />
     </dl>
+  );
+}
+
+/**
+ * Soll und Ist (F5-iii): the adopted budget against the actual figures,
+ * a card per area with its categories and sums, then the year. Cards and
+ * lines below each other, no table, so nothing scrolls sideways at 360 px.
+ */
+function BudgetSection({ year, asOf, b }: { year: number; asOf: string; b: BudgetComparison }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  return (
+    <Section id="overview-budget" title={t('overview.plan.title', { year })} help={`${BUDGET_HELP}#soll-ist`}>
+      <p className="text-body-large">
+        {t('overview.plan.head', { version: b.version, day: formatDay(b.adopted_on, lang), body: t(`budget.body.${b.adopted_body}`, { defaultValue: b.adopted_body }) })}
+      </p>
+      <p className="text-body-medium text-on-surface-variant">{t('overview.plan.yearly', { day: formatDay(asOf, lang) })}</p>
+      <Button asChild variant="outline" className="self-start">
+        <Link to={`/budget?year=${year}`}>{t('overview.plan.show', { year })}</Link>
+      </Button>
+      <ul className="grid gap-3 md:grid-cols-2">
+        {AREAS.map((area) => {
+          const lines = b.lines.filter((l) => l.area === area);
+          const sums = b.areas.find((a) => a.area === area);
+          return (
+            <li key={area} className="bg-surface-container-low border-outline-variant flex min-w-0 flex-col gap-3 rounded-medium border p-4">
+              <h3 className="text-title-medium">{t(`area.name.${area}`)}</h3>
+              {lines.length > 0 ? (
+                <ul className="flex flex-col gap-3">
+                  {lines.map((l) => (
+                    <li key={l.category_id} className="border-outline-variant flex flex-col gap-2 border-t pt-2">
+                      <h4 className="text-body-large break-words">{categoryName(l, lang)}</h4>
+                      {(l.planned_in || l.in_cents !== 0) && (
+                        <Compare label={t('overview.sums.in')} planned={l.planned_in_cents} actual={l.in_cents} diff={l.diff_in_cents} notPlanned={!l.planned_in} />
+                      )}
+                      {(l.planned_out || l.out_cents !== 0) && (
+                        <Compare label={t('overview.sums.out')} planned={l.planned_out_cents} actual={l.out_cents} diff={l.diff_out_cents} notPlanned={!l.planned_out} />
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-body-medium text-on-surface-variant">{t('overview.plan.empty')}</p>
+              )}
+              {sums && <FigureSums title={t('overview.plan.areaSum', { area: t(`area.name.${area}`) })} f={sums} area={area} />}
+            </li>
+          );
+        })}
+      </ul>
+      <div className="bg-surface-container border-outline-variant flex flex-col gap-3 rounded-medium border p-4">
+        <FigureSums title={t('overview.plan.total')} f={b.totals} heading />
+      </div>
+    </Section>
+  );
+}
+
+/** Income, expense and surplus of an area (area) or the year (heading: as h3), each with planned, actual and actual − planned. */
+function FigureSums({ title, f, area, heading }: { title: string; f: BudgetFigures; area?: Area; heading?: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <div data-budget-sums={area ?? 'total'} className={cn('flex flex-col gap-2', area && 'border-outline-variant border-t pt-3')}>
+      {heading ? <h3 className="text-title-medium">{title}</h3> : <h4 className="text-title-small">{title}</h4>}
+      <Compare label={t('overview.sums.in')} planned={f.planned_in_cents} actual={f.in_cents} diff={f.diff_in_cents} />
+      <Compare label={t('overview.sums.out')} planned={f.planned_out_cents} actual={f.out_cents} diff={f.diff_out_cents} />
+      <Compare label={t('overview.sums.surplus')} planned={f.planned_surplus_cents} actual={f.surplus_cents} diff={f.diff_surplus_cents} />
+    </div>
+  );
+}
+
+/** Planned, actual and actual − planned of one direction, below each other; the difference with sign and word, never colour alone. */
+function Compare({ label, planned, actual, diff, notPlanned }: { label: string; planned: number; actual: number; diff: number; notPlanned?: boolean }) {
+  const { t, i18n } = useTranslation();
+  const money = (cents: number) => formatCents(cents, i18n.language);
+  return (
+    <div data-budget-compare="" className="flex flex-col gap-1">
+      <p className="text-label-large">{label}</p>
+      <dl className="text-body-medium flex flex-col gap-1">
+        <Row label={t('overview.plan.planned')} value={notPlanned ? t('overview.plan.notPlanned', { amount: money(planned) }) : money(planned)} wrap={notPlanned} />
+        <Row label={t('overview.plan.actual')} value={money(actual)} />
+        <Row label={t('overview.plan.diff')} value={<DiffValue cents={diff} />} wrap />
+      </dl>
+    </div>
+  );
+}
+
+/** actual − planned as "+12,00 € mehr als geplant", "−12,00 € weniger als geplant" or "0,00 € wie geplant". */
+export function diffText(cents: number, lang: string, t: (key: string) => string): { amount: string; word: string } {
+  const abs = formatCents(Math.abs(cents), lang);
+  if (cents > 0) return { amount: `+${abs}`, word: t('overview.plan.more') };
+  if (cents < 0) return { amount: `\u2212${abs}`, word: t('overview.plan.less') };
+  return { amount: abs, word: t('overview.plan.equal') };
+}
+
+function DiffValue({ cents }: { cents: number }) {
+  const { t, i18n } = useTranslation();
+  const d = diffText(cents, i18n.language, t);
+  return (
+    <>
+      <span className="whitespace-nowrap">{d.amount}</span> {d.word}
+    </>
   );
 }
 

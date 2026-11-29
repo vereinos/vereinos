@@ -40,3 +40,17 @@ While a draft exists, there is no further amendment. A year has at most 20 versi
 ## Printing {#drucken}
 
 **Print** prints the version shown without menu, buttons and links: at the top the name of the club, “Budget … – version …”, the state and for an adopted version day, body and reference, below every line with the sums and the date of printing. Every version can be printed, a draft too, for example as a basis for the general meeting.
+
+## Planned and actual {#soll-ist}
+
+In the **Overview**, below “Income and expenses by area”, there is the section **Planned and actual**. It compares the **valid** version of the budget (the most recent adopted one) with the entries of the year. At the top are version, day and body of the decision and the link to the budget.
+
+Each area has a card with its categories. For each category there are three lines below each other for income and for expenses:
+
+- **Planned** – the amount from the budget, always for the **whole year**, even while the year is still running,
+- **Actual** – the sum of the entries up to today, daily takings and reversals included,
+- **Actual − planned** – the difference with its sign and in words: “more than planned”, “less than planned” or “as planned”.
+
+Whether a difference is good or bad depends on the direction: more income than planned is welcome, more expenses are not. That is why the page shows no colours as a judgement. If entries were made in a category that is not in the budget, planned shows “€0.00, not planned”. Below each card are the totals of the area, at the very bottom those of the year – income, expenses and surplus, each with planned, actual and actual − planned.
+
+If no budget has been adopted for the year yet, the section only says “No budget has been adopted for ….” with the link to the budget. A draft is not compared. A sub cash box does not see the section.

@@ -165,4 +165,22 @@ test('Haushaltsplan', async ({ page, vos }, info) => {
     await page.emulateMedia({ media: 'screen' });
     await expect(page.locator('[data-print-club]')).toBeHidden();
   });
+
+  // Soll und Ist in the overview (F5-iii): the valid version against the
+  // actual figures, a card per area with "Spenden" planned in the area of
+  // this project, no table, nothing wider than the page at 360 px.
+  await openMenuEntry(page, 'nav.overview');
+  const compare = page.locator('section[aria-labelledby="overview-budget"]');
+  await expect(compare.getByRole('heading', { level: 2, name: t('overview.plan.title', { year }), exact: true })).toBeVisible();
+  // Another project may have adopted a later version meanwhile: only the start of the head is fixed.
+  await expect(compare).toContainText(t('overview.plan.head', { version: '#', day: '', body: '' }).split('#')[0]!);
+  const card = compare.locator(':scope > ul > li').filter({ has: page.getByRole('heading', { level: 3, name: t(`area.name.${area}`), exact: true }) });
+  await expect(card.getByRole('heading', { level: 4, name: 'Spenden', exact: true })).toBeVisible();
+  await expect(card).toContainText(t('overview.plan.diff'));
+  await expect(compare.locator('table')).toHaveCount(0);
+  await expect(compare.getByRole('link', { name: t('overview.plan.show', { year }), exact: true })).toHaveAttribute('href', new RegExp(`/budget\\?year=${year}$`));
+  await expectHelp(compare, 'soll-ist', t('help.link'), 'finanzen-haushalt');
+  await compare.scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await vos.check('Übersicht Soll und Ist');
 });

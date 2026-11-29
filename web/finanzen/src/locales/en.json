@@ -759,7 +759,26 @@
       "item": "{{account}}: {{docNo}}, {{amount}}",
       "help": "What is a carry correction?"
     },
-    "budget": "Budget {{year}}"
+    "budget": "Budget {{year}}",
+    "plan": {
+      "title": "Planned and actual {{year}}",
+      "head": "Budget version {{version}}, adopted on {{day}} ({{body}})",
+      "yearly": "Planned is the amount for the whole year, actual the state of {{day}}. Actual − planned shows how far the actual figure differs from the plan.",
+      "show": "View budget {{year}}",
+      "none": "No budget has been adopted for {{year}}.",
+      "noneLink": "To the budget {{year}}",
+      "help": "Help on planned and actual",
+      "planned": "Planned",
+      "actual": "Actual",
+      "diff": "Actual − planned",
+      "notPlanned": "{{amount}}, not planned",
+      "more": "more than planned",
+      "less": "less than planned",
+      "equal": "as planned",
+      "empty": "No planned line and no entry.",
+      "areaSum": "Total {{area}}",
+      "total": "Total"
+    }
   },
   "count": {
     "title": "Count the cash",
