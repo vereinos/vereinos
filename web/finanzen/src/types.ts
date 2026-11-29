@@ -738,3 +738,69 @@ export interface AuditDraftInput {
   discharge: Discharge;
   auditors_expected: number;
 }
+
+/** The bodies that adopt a budget (store.BodyMembersMeeting …). */
+export const BUDGET_BODIES = ['MEMBERS_MEETING', 'BOARD', 'OTHER'] as const;
+export type BudgetBody = (typeof BUDGET_BODIES)[number];
+/** The states of a version; "gültig" is the highest ADOPTED one (Budgets.current), no state of its own. */
+export const BUDGET_STATES = ['DRAFT', 'ADOPTED'] as const;
+export type BudgetState = (typeof BUDGET_STATES)[number];
+
+/** A version of the budget of a year without its lines (F5-i); no account of a person. */
+export interface Budget {
+  id: string;
+  year: number;
+  version: number;
+  state: BudgetState;
+  adopted_on: string | null;
+  adopted_body: BudgetBody | null;
+  adopted_ref: string | null;
+  created_at: string;
+  adopted_at: string | null;
+  in_cents: number;
+  out_cents: number;
+  lines_sha256: string;
+}
+
+/** A planned amount of a category, area and direction, with the key and names of the category. */
+export interface BudgetLine {
+  category_id: string;
+  key: string;
+  name_de: string;
+  name_en: string | null;
+  area: Area;
+  direction: 'IN' | 'OUT';
+  amount_cents: number;
+}
+
+/** The planned income and expense of an area. */
+export interface BudgetAreaSum {
+  area: Area;
+  in_cents: number;
+  out_cents: number;
+}
+
+/** GET /api/budgets/{id}: a version with its lines and the sums of the four areas. */
+export interface BudgetDetail extends Budget {
+  lines: BudgetLine[];
+  areas: BudgetAreaSum[];
+}
+
+/** GET /api/years/{year}/budgets: every version, oldest first, and the ID of the valid one (null without). */
+export interface Budgets {
+  year: number;
+  budgets: Budget[];
+  current: string | null;
+}
+
+/** A line of PUT /api/budgets/{id}/lines. */
+export type BudgetLineInput = Pick<BudgetLine, 'category_id' | 'area' | 'direction' | 'amount_cents'>;
+
+/** The body of POST /api/budgets/{id}/adopt; adopted_ref is left out when empty. */
+export interface AdoptInput {
+  confirm: true;
+  adopted_on: string;
+  adopted_body: BudgetBody;
+  adopted_ref?: string;
+  lines_sha256: string;
+}

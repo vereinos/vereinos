@@ -10,45 +10,47 @@ body {
 }
 
 /*
- * The closing record (/closing) on paper: no room left for the rail
- * (the top bar and the menu hide themselves on paper, sdk/topbar.md),
- * dark on light in every theme; the buttons, the help links and the
- * reopening carry print:hidden. Browsers leave out backgrounds, so the
- * light text of the dark theme would vanish: Canvas and CanvasText take
- * over, with a light colour scheme (!important beats the inline one of
- * applyTheme) and without the surface of the layout around #main. A fixed
- * margin keeps the text off the edge when the print dialog sets none; the
- * heading stays with the first card, a card, the block of an account and
- * the line to sign do not break in the middle. Unlayered, so it wins over
- * the utilities.
+ * The closing record (/closing) and the budget (/budget) on paper: no room
+ * left for the rail (the top bar and the menu hide themselves on paper,
+ * sdk/topbar.md), dark on light in every theme; the buttons, the help links
+ * and the parts to work with carry print:hidden. Browsers leave out
+ * backgrounds, so the light text of the dark theme would vanish: Canvas and
+ * CanvasText take over, with a light colour scheme (!important beats the
+ * inline one of applyTheme) and without the surface of the layout around
+ * #main. A fixed margin keeps the text off the edge when the print dialog
+ * sets none; a heading stays with what follows it, a card, the block of an
+ * account or an area, a row of a table and the line to sign do not break in
+ * the middle. Unlayered, so it wins over the utilities.
  */
 @media print {
   @page {
     margin: 15mm;
   }
-  :root:has([data-print-closing]) {
+  :root:has(:is([data-print-closing], [data-print-budget])) {
     color-scheme: light !important;
   }
-  body:has([data-print-closing]) {
+  body:has(:is([data-print-closing], [data-print-budget])) {
     padding: 0;
     background: Canvas;
   }
-  body:has([data-print-closing]) :has(> #main),
-  body:has([data-print-closing]) #main,
-  body:has([data-print-closing]) #main * {
+  body:has(:is([data-print-closing], [data-print-budget])) :has(> #main),
+  body:has(:is([data-print-closing], [data-print-budget])) #main,
+  body:has(:is([data-print-closing], [data-print-budget])) #main * {
     background: transparent;
     color: CanvasText;
     box-shadow: none;
   }
-  body:has([data-print-closing]) #main {
+  body:has(:is([data-print-closing], [data-print-budget])) #main {
     max-width: none;
     padding: 0;
   }
   section:has(> [data-print-closing]) > div:first-child,
-  [data-print-closing] :is(h3, h4) {
+  [data-print-closing] :is(h3, h4),
+  [data-print-budget] :is(h2, h3, h4, caption) {
     break-after: avoid;
   }
   [data-print-closing] :is(article, li),
+  [data-print-budget] :is(li, tr, section[data-area] > dl, section[aria-labelledby='budget-total']),
   [data-print-sign] {
     break-inside: avoid;
   }

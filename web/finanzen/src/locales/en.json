@@ -132,7 +132,16 @@
       "invalid_close": "Please choose another active account for the balance to go back to.",
       "count_new_year": "The box already has an opening balance in the new year. A return into the year of the count no longer fits it. Count the box again today, then close it.",
       "target_counted": "The target cash box was already counted on {{day}}, after this count. Choose another target, or count this box again today and close it then.",
-      "year_closed_close": "The year of the count is closed; nothing more is booked in it. Count the box again today, then close it."
+      "year_closed_close": "The year of the count is closed; nothing more is booked in it. Count the box again today, then close it.",
+      "budget_changed": "The plan has changed in the meantime, say in another window. The page is loaded anew – please check the lines and enter the decision again, with body and reference.",
+      "budget_draft_exists": "This year has a draft already. The page is loaded anew and shows it.",
+      "too_many_versions": "This year has 20 versions already; the treasury takes no more.",
+      "budget_adopted": "This version has been adopted in the meantime and cannot change. The page is loaded anew; changes go into an amendment.",
+      "budget_empty": "A plan without lines cannot be adopted. The page is loaded anew.",
+      "direction_mismatch": "The direction does not fit the category. Please choose the category again.",
+      "invalid_budget": "Something does not fit: an amount above 0, each category only once per area and direction, the day of the decision from 1 January of the year before and not in the future, the reference at most 200 characters.",
+      "restore_unconfirmed_budget": "After a restore a decision can only be entered once the next document numbers are confirmed (in the cash book).",
+      "unknown_category_budget": "The treasury does not know this category (any more). Please reload the page and choose another."
     }
   },
   "banner": {
@@ -749,7 +758,8 @@
       "note": "Contains a carry correction on 1 January: the opening balance had been set by hand to another value than the counted closing balance of the year before.",
       "item": "{{account}}: {{docNo}}, {{amount}}",
       "help": "What is a carry correction?"
-    }
+    },
+    "budget": "Budget {{year}}"
   },
   "count": {
     "title": "Count the cash",
@@ -1104,6 +1114,119 @@
       "text": "{{year}} is closed. The auditors look at the year on the audit page and record their audit note there.",
       "textAudited": "{{year}} has been audited: the audit note is entered. You find it and the audit report to print on the audit page.",
       "link": "To the cash audit"
+    }
+  },
+  "budget": {
+    "title": "Budget",
+    "titleYear": "Budget {{year}}",
+    "year": "Year",
+    "intro": "The budget records what the club plans to take in and spend in the year, by category and area. It changes no entry and no closing.",
+    "closedNote": "The fiscal year {{year}} is closed. You can still draw up, adopt and amend its budget – it does not touch entries or the closing.",
+    "emptyTitle": "There is no budget for {{year}} yet",
+    "emptyText": "You draw it up as a draft, enter the planned amounts and then the decision.",
+    "mayNot": "Drawing it up takes the right “Close”.",
+    "create": {
+      "button": "Draw up budget",
+      "done": "Version {{n}} is created as a draft. Now enter the lines.",
+      "help": "Drawing up in the help"
+    },
+    "supplement": {
+      "button": "Create amendment",
+      "done": "Version {{n}} is created as a draft, with the lines of the valid version.",
+      "help": "Amendment in the help",
+      "text": "To change the adopted plan: this creates a draft with the lines so far, to be adopted again."
+    },
+    "full": "This year has {{max}} versions already; the treasury takes no more.",
+    "versions": "Versions",
+    "version": "Version {{n}}",
+    "showVersion": "Show version {{n}}",
+    "shownMark": "Shown below",
+    "printTitle": "Budget {{year}} – version {{n}}",
+    "state": {
+      "draft": "draft",
+      "adopted": "adopted",
+      "current": "valid"
+    },
+    "stateLabel": "State",
+    "stateLong": {
+      "draft": "draft, not adopted yet",
+      "adopted": "adopted, replaced by a later amendment",
+      "current": "adopted and valid"
+    },
+    "adoptedOn": "Adopted on",
+    "adoptedBody": "Body",
+    "adoptedRef": "Reference",
+    "body": {
+      "MEMBERS_MEETING": "General meeting",
+      "BOARD": "Board",
+      "OTHER": "Other body"
+    },
+    "in": "Income",
+    "out": "Expenses",
+    "balance": "Balance",
+    "areaIn": "Income of the area",
+    "areaOut": "Expenses of the area",
+    "areaBalance": "Balance of the area",
+    "total": "Total",
+    "noLines": "No line yet",
+    "noLinesText": "“Add line” enters the planned amount of a category.",
+    "print": "Print",
+    "printHelp": "Printing in the help",
+    "col": {
+      "key": "Key",
+      "category": "Category",
+      "amount": "Amount",
+      "actions": "Actions"
+    },
+    "line": {
+      "add": "Add line",
+      "addTitle": "Add line (version {{n}})",
+      "editTitle": "Change line (version {{n}})",
+      "editLabel": "Edit {{name}}, {{area}}, {{direction}}",
+      "removeLabel": "Remove {{name}}, {{area}}, {{direction}}",
+      "remove": "Remove",
+      "removeTitle": "Remove line?",
+      "removeText": "{{name}} in the area “{{area}}” with {{amount}} is removed from the draft.",
+      "added": "The line {{name}} is saved.",
+      "changed": "The line {{name}} is changed.",
+      "removed": "The line is removed.",
+      "full": "At most {{max}} lines per version."
+    },
+    "form": {
+      "categoryOption": "{{name}} ({{key}})",
+      "categoryInactive": "{{name}} ({{key}}, deactivated)",
+      "area": "Area",
+      "areaHint": "Suggested by the category: {{area}}",
+      "direction": "Direction",
+      "directionFixed": "Direction: {{direction}} (set by the category)",
+      "directionLater": "The direction follows from the category.",
+      "directionMissing": "Please choose income or expense.",
+      "duplicate": "This category is in the plan with this area and direction already. Please change that line.",
+      "amountTooLarge": "At most €1,000,000,000.00 per line."
+    },
+    "adopt": {
+      "button": "Enter decision",
+      "help": "Decision in the help",
+      "title": "Enter the decision on version {{n}}",
+      "text": "Enter when and by whom this version was adopted. After that it cannot change; changes are only possible as an amendment.",
+      "day": "Day of the decision",
+      "dayEarly": "The day may not be before {{min}}.",
+      "body": "Body",
+      "bodyMissing": "Please choose the body.",
+      "ref": "Reference (optional)",
+      "refHint": "For example “Minutes GM 12 March, item 5”. Please no names. At most {{max}} characters.",
+      "refLong": "At most {{max}} characters.",
+      "counter": "{{n}} / {{max}}",
+      "confirm": "I confirm: this version with {{in}} income and {{out}} expenses was adopted as it is.",
+      "submit": "Enter decision",
+      "done": "The decision is entered. Version {{n}} is valid now."
+    },
+    "discard": {
+      "button": "Discard draft",
+      "title": "Discard the draft (version {{n}})?",
+      "text": "The draft and its lines are deleted. Adopted versions stay as they are.",
+      "confirm": "Discard",
+      "done": "The draft (version {{n}}) is discarded."
     }
   },
   "audit": {
