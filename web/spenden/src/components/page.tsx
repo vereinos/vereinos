@@ -7,6 +7,9 @@ import { useMe } from '@/api/hooks';
 import { useTitle } from '@/lib/title';
 import { coreOrigin } from '@/lib/topbar';
 
+/** The key of the location the document was loaded at. */
+let loadKey: string | undefined;
+
 export interface Crumb {
   label: string;
   to?: string;
@@ -86,10 +89,12 @@ export function PageHeader({
 }) {
   useTitle(title);
   // After a move within the app the focus goes to the heading of the new
-  // page, so a screen reader starts there; not on the first load.
+  // page, so a screen reader starts there; not on the first load. A reload
+  // keeps history.state, so the first location may have a key of its own.
   const { key } = useLocation();
+  loadKey ??= key;
   const heading = useRef<HTMLHeadingElement>(null);
-  const first = useRef(key === 'default');
+  const first = useRef(key === 'default' || key === loadKey);
   useEffect(() => {
     if (!first.current) heading.current?.focus();
   }, []);

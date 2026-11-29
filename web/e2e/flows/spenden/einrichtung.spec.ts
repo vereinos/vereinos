@@ -42,8 +42,8 @@ test('Einrichtung', async ({ page, vos }) => {
   await expect(club.getByRole('switch', { name: t('settings.memberMail.label') })).not.toBeChecked();
   await expect(club.getByText(t('settings.memberMail.hint'), { exact: true })).toBeVisible();
   await expect(club.getByText(t('settings.memberMail.requires'), { exact: true })).toBeVisible();
-  await expect(club.getByRole('link', { name: t('settings.memberMail.help') })).toHaveAttribute('href', /\/hilfe\/spenden-mail$/);
-  await expect(club.getByRole('link', { name: t('settings.memberMail.mailHelp') })).toHaveAttribute('href', /\/hilfe\/e-mail$/);
+  await expect(club.getByRole('link', { name: t('settings.memberMail.help'), exact: true })).toHaveAttribute('href', /\/hilfe\/spenden-mail$/);
+  await expect(club.getByRole('link', { name: t('settings.memberMail.mailHelp'), exact: true })).toHaveAttribute('href', /\/hilfe\/e-mail$/);
   await vos.check('Vereinsdaten ausgefüllt');
   await club.getByRole('button', { name: t('action.save'), exact: true }).click();
   await expect(status(page, t('settings.club.saved'))).toBeVisible();

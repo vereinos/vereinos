@@ -2,6 +2,7 @@ package coredir
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -150,5 +151,63 @@ func TestAddressesConform(t *testing.T) {
 	bad := `{"address_enabled":true,"extra":1,"addresses":[]}`
 	if vosconform.Validate("vos-address.v1", []byte(bad)) == nil {
 		t.Fatal("contract takes an unknown field")
+	}
+}
+
+// TestAddressesOverallLimit: a core that answers every request just
+// within the limit of one request ends Addresses after the overall limit
+// with ErrUnavailable; the requests answered until then stay (AK 3).
+func TestAddressesOverallLimit(t *testing.T) {
+	const (
+		perRequest = 250 * time.Millisecond
+		overall    = 625 * time.Millisecond
+	)
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Members []string `json:"members"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+			http.Error(w, "bad", http.StatusBadRequest)
+			return
+		}
+		select {
+		case <-time.After(perRequest):
+		case <-r.Context().Done():
+			return
+		}
+		out := []map[string]any{}
+		for _, m := range in.Members {
+			out = append(out, map[string]any{"member": m, "status": "unavailable", "address": nil})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{"address_enabled": true, "addresses": out})
+	}))
+	t.Cleanup(slow.Close)
+	members := make([]string, 5*MaxAddressBatch)
+	for i := range members {
+		members[i] = pseudo(fmt.Sprintf("m%03d", i))
+	}
+	c := New(Config{CoreURL: slow.URL, ClientID: "spenden", ClientSecret: "secret", Client: &http.Client{Timeout: 5 * time.Second},
+		Timeout: 2 * perRequest, AddressesTimeout: overall})
+	start := time.Now()
+	res, err := c.Addresses(context.Background(), members)
+	d := time.Since(start)
+	if !errors.Is(err, ErrUnavailable) || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("%v", err)
+	}
+	if d < overall || d > overall+time.Second {
+		t.Fatalf("took %v, want about %v", d, overall)
+	}
+	if len(res.Requests) != 2 || res.Requests[0] != MaxAddressBatch || res.Requests[1] != MaxAddressBatch || len(res.Found) != 0 {
+		t.Fatalf("requests %v", res.Requests)
+	}
+}
+
+func TestAddressesTimeoutDefault(t *testing.T) {
+	if AddressesTimeout != 10*time.Second || AddressesTimeout >= 30*time.Second {
+		t.Fatalf("AddressesTimeout %v", AddressesTimeout)
+	}
+	if c := New(Config{}); c.cfg.AddressesTimeout != AddressesTimeout {
+		t.Fatalf("Config{} has the limit %v", c.cfg.AddressesTimeout)
 	}
 }

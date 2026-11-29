@@ -20,6 +20,8 @@ func TestCoreClub(t *testing.T) {
 	}{
 		{"name", func(*env) {}, &name},
 		{"empty name", func(e *env) { e.core.SetClubName("  ") }, nil},
+		{"name with U+202E", func(e *env) { e.core.SetClubName("TSV \u202eMusterstadt") }, nil},
+		{"name with U+0007", func(e *env) { e.core.SetClubName("TSV \u0007Musterstadt") }, nil},
 		{"404, older core", func(e *env) { e.core.SetClubRoute(false) }, nil},
 		{"503", func(e *env) { e.core.SetClubAnswer(http.StatusServiceUnavailable, "") }, nil},
 		{"no directory", func(e *env) { e.withDirectory(nil) }, nil},

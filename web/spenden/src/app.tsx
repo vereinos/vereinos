@@ -5,7 +5,7 @@ import { useMe } from '@/api/hooks';
 import { Layout } from '@/components/layout';
 import { ErrorView, Loading, NoAccessPage, NotFoundPage, statusOf } from '@/components/states';
 import { permissionsOf } from '@/lib/rights';
-import { signIn } from '@/lib/session';
+import { loginHref, signIn } from '@/lib/session';
 import { useTitle } from '@/lib/title';
 import { DonationsPage } from '@/pages/donations';
 import { DonorPage } from '@/pages/donor';
@@ -27,7 +27,7 @@ function SignInBlocked() {
       <h1 className="text-headline-small">{t('session.blockedTitle')}</h1>
       <p className="text-body-large text-on-surface-variant">{t('session.blocked')}</p>
       <Button asChild>
-        <a href="/login">{t('session.signIn')}</a>
+        <a href={loginHref()}>{t('session.signIn')}</a>
       </Button>
     </section>
   );

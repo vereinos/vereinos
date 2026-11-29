@@ -20,6 +20,7 @@ import { api, ApiError } from '@/lib/api';
 import { formatDay, formatTime } from '@/lib/format';
 import { inDays, issuedBounds, LIMITS, PURPOSES, validPeriodTo, validText } from '@/lib/limits';
 import { usePermissions } from '@/lib/rights';
+import { sameClubName } from '@/lib/setup';
 import { EXEMPTION_KINDS, type Exemption, type ExemptionInput, type ExemptionKind, type Settings, type SettingsInput } from '@/types';
 
 /** The default role of the notifications; the field shows it as placeholder. */
@@ -138,7 +139,7 @@ function ClubForm({ settings, onSaved }: { settings: Settings; onSaved: (m: stri
     // Not mutate's own callbacks: the fresh settings mount the form anew
     // (key updated_at) before every list is loaded again, and an unmounted
     // form would never hear of the success.
-    save.mutateAsync(settingsInput(draft)).then(
+    void save.mutateAsync(settingsInput(draft)).then(
       () => onSaved(t('settings.club.saved')),
       (error: unknown) => {
         if (error instanceof ApiError && error.code === 'unknown_role') focusFirstError(formRef.current);
@@ -175,8 +176,9 @@ function ClubForm({ settings, onSaved }: { settings: Settings; onSaved: (m: stri
  * fee is put between the signer and the role (the question on membership
  * fees on /settings). nameHint stands at the name (the wizard: taken from
  * the core); else, if the saved name differs from the name at the core, a
- * hint gives the latter. The draft never changes by it: the name on the
- * receipts must match the notice of the tax office.
+ * hint gives the latter (spelling alone, see sameClubName, is no
+ * difference). The draft never changes by it: the name on the receipts
+ * must match the notice of the tax office.
  */
 export function ClubFields({
   draft,
@@ -199,10 +201,10 @@ export function ClubFields({
   const { t } = useTranslation();
   const may = usePermissions();
   const coreName = useCoreClub(may.setup).data ?? null;
-  const differs = savedName !== null && coreName !== null && savedName.trim() !== coreName;
+  const differs = savedName !== null && coreName !== null && !sameClubName(savedName, coreName);
   const set = (k: keyof ClubDraft) => (e: React.ChangeEvent<HTMLInputElement>) => setDraft((d) => ({ ...d, [k]: e.target.value }));
-  const input = (k: keyof ClubDraft, label: string, max: number, extra: { hint?: string; placeholder?: string } = {}) => (
-    <Field label={label} hint={extra.hint} error={error(k)}>
+  const input = (k: keyof ClubDraft, label: string, max: number, extra: { hint?: string; liveHint?: boolean; placeholder?: string } = {}) => (
+    <Field label={label} hint={extra.hint} liveHint={extra.liveHint} error={error(k)}>
       <Input value={String(draft[k] ?? '')} onChange={set(k)} readOnly={readOnly} maxLength={max} placeholder={extra.placeholder} autoComplete="off" />
     </Field>
   );
@@ -210,6 +212,8 @@ export function ClubFields({
     <>
       {input('club_name', t('settings.club.name'), LIMITS.clubName, {
         hint: nameHint ?? (differs ? t('settings.club.coreNameDiffers', { name: coreName }) : undefined),
+        // The name of the core may come after the first render.
+        liveHint: true,
       })}
       {input('street', t('settings.club.street'), LIMITS.addressPart)}
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] gap-3">
