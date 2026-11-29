@@ -86,7 +86,7 @@ func validAddress(s string) bool {
 // form; no error holds either.
 func (c *Creditor) Validate() error {
 	switch {
-	case !validText(c.Name, MaxCreditorNameLen):
+	case !ValidCreditorName(c.Name):
 		return invalid("name")
 	case !validAddress(c.Address):
 		return invalid("address")
@@ -199,3 +199,8 @@ func (s *Store) noteOldCreditor(ctx context.Context, tx *sql.Tx, old, sub string
 	}
 	return nil
 }
+
+// ValidCreditorName reports whether PutCreditor takes s as the name of
+// the creditor: 1–70 characters, not only spaces, without control or
+// format characters.
+func ValidCreditorName(s string) bool { return validText(s, MaxCreditorNameLen) }

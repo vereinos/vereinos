@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 
+	"codeberg.org/oerm/vereinos/modules/beitraege/internal/sepa"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/session"
 	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
 )
@@ -87,6 +89,28 @@ func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *session.
 		Creditor *store.CreditorView `json:"creditor"`
 		Restore  store.RestoreStatus `json:"restore"`
 	}{set, cred, restore})
+}
+
+// coreClub is GET /api/settings/core-club: the name of the club at the
+// core, for the setup wizard to fill an empty creditor name and for a hint
+// when the saved one differs; null when the core has none, does not
+// answer (at most coredir.ClubTimeout) or sign-in is not configured.
+// fits is whether the name goes into a direct debit file as it is:
+// PutCreditor takes it and sepa.Text neither turns a character into '.'
+// nor cuts it. Always 200, apart from GET /api/settings, so that neither
+// waits for or fails on the core.
+func (s *server) coreClub(w http.ResponseWriter, r *http.Request, _ *session.Session) {
+	var name *string
+	if s.Directory != nil {
+		if n := strings.TrimSpace(s.Directory.ClubName(r.Context())); n != "" {
+			name = &n
+		}
+	}
+	fits := name != nil && store.ValidCreditorName(*name) && sepa.Fits(*name, sepa.MaxNameLen)
+	writeJSON(w, http.StatusOK, struct {
+		Name *string `json:"name"`
+		Fits bool    `json:"fits"`
+	}{name, fits})
 }
 
 // putCreditor is PUT /api/settings/creditor {name, address, creditor_id,

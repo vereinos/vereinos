@@ -8,7 +8,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { SetupWizard } from '@vereinos/ui/components/setup-wizard';
 import { Textarea } from '@vereinos/ui/components/textarea';
-import { keys, useFeeTypes, useSettings, useSetup } from '@/api/hooks';
+import { keys, useCoreClub, useFeeTypes, useSettings, useSetup } from '@/api/hooks';
 import { Field } from '@/components/field';
 import { HelpLink } from '@/components/page';
 import { ChangeError, ErrorView, Loading, NoAccessPage } from '@/components/states';
@@ -34,7 +34,7 @@ import {
   validPrefix,
 } from '@/lib/setup';
 import { useTitle } from '@/lib/title';
-import { PRORATIONS, type Creditor, type Proration, type Settings, type SettingsInput, type SetupInfo } from '@/types';
+import { PRORATIONS, type CoreClub, type Creditor, type Proration, type Settings, type SettingsInput, type SetupInfo } from '@/types';
 
 /** The page /einrichten: the setup wizard, only with beitraege.einrichten. */
 export function SetupPage() {
@@ -93,6 +93,23 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
   const empty = { name: '', address: '', creditor_id: '', iban: '' };
   const [creditor, setCreditor] = useState(empty);
   const [editing, setEditing] = useState(settings.creditor === null);
+  const core = useCoreClub(true).data;
+  // The name of the core as taken into the draft; offered: whether its answer was looked at.
+  const [prefilled, setPrefilled] = useState<string | null>(null);
+  const offered = useRef(false);
+
+  // Fills the empty creditor name once with the name of the core, while no
+  // creditor is saved and only if the file would print it unchanged, also
+  // when the answer comes late; never over a typed name.
+  useEffect(() => {
+    if (offered.current || core === undefined || settings.creditor !== null || !editing) return;
+    offered.current = true;
+    const name = core.name;
+    if (name === null || !core.fits || creditor.name !== '') return;
+    // Checked again in the update: a key pressed before it ran wins.
+    setCreditor((c) => (c.name === '' ? { ...c, name } : c));
+    setPrefilled(name);
+  }, [core, settings.creditor, editing, creditor.name]);
 
   const title = t(`setup.${name}.title`);
   useTitle(title);
@@ -147,7 +164,8 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
       return;
     }
     if (name === 'creditor' && editing) {
-      const filled = Object.values(creditor).some((v) => v.trim() !== '');
+      // A name only taken from the core is no entry: the step stays optional.
+      const filled = Object.entries(creditor).some(([k, v]) => v.trim() !== '' && !(k === 'name' && prefilled !== null && v === prefilled));
       if (!filled && settings.creditor === null) return go(step + 1);
       if (!filled) {
         setEditing(false);
@@ -256,6 +274,15 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
             setCreditor(on && settings.creditor ? { ...settings.creditor, iban: '' } : empty);
             setEditing(on);
           }}
+          core={core}
+          takeOver={(name) => {
+            if (!settings.creditor) return;
+            setFieldErrors({});
+            setCreditor({ ...settings.creditor, name, iban: '' });
+            setPrefilled(name);
+            setEditing(true);
+          }}
+          prefilled={prefilled !== null && creditor.name === prefilled}
           value={creditor}
           setValue={setCreditor}
           errors={fieldErrors}
@@ -388,6 +415,12 @@ function CreditorStep(props: {
   saved: Creditor | null;
   editing: boolean;
   setEditing: (on: boolean) => void;
+  /** The name at the core; undefined while it is asked. */
+  core: CoreClub | undefined;
+  /** Opens the form like "Ändern" with the name of the core; saves nothing. */
+  takeOver: (name: string) => void;
+  /** Whether the name in the form is the one taken from the core. */
+  prefilled: boolean;
   value: { name: string; address: string; creditor_id: string; iban: string };
   setValue: (v: { name: string; address: string; creditor_id: string; iban: string }) => void;
   errors: Record<string, string>;
@@ -396,6 +429,9 @@ function CreditorStep(props: {
 }) {
   const { t } = useTranslation();
   const set = (k: keyof typeof props.value) => (e: { target: { value: string } }) => props.setValue({ ...props.value, [k]: e.target.value });
+  const coreName = props.core?.name ?? null;
+  const differs = props.saved !== null && coreName !== null && props.saved.name.trim() !== coreName;
+  const differsId = useId();
   return (
     <>
       <Alert>
@@ -406,7 +442,24 @@ function CreditorStep(props: {
         <section aria-label={t('setup.creditor.saved')} className="flex flex-col gap-3">
           <dl className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[max-content_1fr]">
             <dt className="text-label-large text-on-surface-variant">{t('setup.creditor.name')}</dt>
-            <dd className="text-body-large break-words">{props.saved.name}</dd>
+            <dd className="flex min-w-0 flex-col gap-1">
+              <span className="text-body-large break-words">{props.saved.name}</span>
+              {differs && (
+                <>
+                  <p id={differsId} className="text-body-medium text-on-surface-variant break-words">
+                    {t('setup.creditor.coreNameDiffers', { name: coreName })}
+                    {props.core?.fits ? <> {t('setup.creditor.takeOverHint')}</> : <> {t('setup.creditor.coreNameUnfit', { max: CREDITOR_NAME_MAX })}</>}
+                  </p>
+                  {props.core?.fits && (
+                    <div>
+                      <Button variant="outline" disabled={props.busy} aria-describedby={differsId} onClick={() => props.takeOver(coreName)}>
+                        {t('setup.creditor.takeOver')}
+                      </Button>
+                    </div>
+                  )}
+                </>
+              )}
+            </dd>
             <dt className="text-label-large text-on-surface-variant">{t('setup.creditor.address')}</dt>
             <dd className="text-body-large break-words whitespace-pre-line">{props.saved.address}</dd>
             <dt className="text-label-large text-on-surface-variant">{t('setup.creditor.id')}</dt>
@@ -423,7 +476,11 @@ function CreditorStep(props: {
       ) : (
         <form noValidate className="flex flex-col gap-4" onSubmit={props.onSubmit}>
           <p className="text-body-medium text-on-surface-variant">{t(props.saved ? 'setup.creditor.changeIntro' : 'setup.creditor.optional')}</p>
-          <Field label={t('setup.creditor.name')} hint={t('setup.creditor.nameHint', { max: CREDITOR_NAME_MAX })} error={props.errors.name}>
+          <Field
+            label={t('setup.creditor.name')}
+            hint={props.prefilled ? t(props.saved ? 'setup.creditor.takenOver' : 'setup.creditor.prefilled') : t('setup.creditor.nameHint', { max: CREDITOR_NAME_MAX })}
+            error={props.errors.name}
+          >
             <Input autoComplete="organization" maxLength={CREDITOR_NAME_MAX} value={props.value.name} disabled={props.busy} onChange={set('name')} />
           </Field>
           <Field label={t('setup.creditor.address')} hint={t('setup.creditor.addressHint', { max: CREDITOR_ADDRESS_MAX, lines: CREDITOR_ADDRESS_LINES })} error={props.errors.address}>

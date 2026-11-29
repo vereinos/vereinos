@@ -252,6 +252,15 @@ export interface Settings extends SettingsInput {
   restore?: RestoreStatus;
 }
 
+/**
+ * GET /api/settings/core-club: the name of the club at the core (null
+ * without one) and whether it goes into a direct debit file unchanged.
+ */
+export interface CoreClub {
+  name: string | null;
+  fits: boolean;
+}
+
 /** PUT /api/settings/creditor; the IBAN leaves the page only here. */
 export interface CreditorInput {
   name: string;
