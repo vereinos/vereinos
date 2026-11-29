@@ -136,6 +136,10 @@ export function useReceipts(year: number | null, donorId?: string) {
  * A change that loads the given lists again once it worked. forget: the
  * mutation leaves the cache as soon as nothing watches it (gcTime 0), for
  * variables that hold a full address.
+ *
+ * The callbacks given to mutate(v, { onSuccess }) are lost when the
+ * invalidation unmounts the calling component first (a form keyed by
+ * updated_at): then use mutateAsync and chain on its promise.
  */
 export function useChange<V, R>(fn: (v: V) => Promise<R>, refresh: readonly (readonly unknown[])[], { forget = false }: { forget?: boolean } = {}) {
   const qc = useQueryClient();

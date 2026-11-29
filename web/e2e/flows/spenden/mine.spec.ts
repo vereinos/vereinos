@@ -14,9 +14,35 @@ function coreHost(info: TestInfo): string {
   return new URL(String(info.project.use.baseURL)).hostname.split('.').slice(1).join('.');
 }
 
-async function signInAsIda(context: BrowserContext, info: TestInfo): Promise<void> {
+async function signInAs(person: 'ida' | 'ole', context: BrowserContext, info: TestInfo): Promise<void> {
   await context.clearCookies();
-  await context.addCookies([{ name: PERSON_COOKIE, value: 'ida', domain: coreHost(info), path: '/', sameSite: 'None', secure: true }]);
+  await context.addCookies([{ name: PERSON_COOKIE, value: person, domain: coreHost(info), path: '/', sameSite: 'None', secure: true }]);
+}
+
+/**
+ * Where the focus is, through the shadow roots of the bar: whether it lies
+ * in a dialog, is visible and comes before <main> in the page.
+ */
+function focusState(page: Page) {
+  return page.evaluate(() => {
+    let el: Element | null = document.activeElement;
+    while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+    if (!el || el === document.body) return { none: true, inDialog: false, visible: false, beforeMain: false };
+    let inDialog = false;
+    for (let n: Node | null = el; n; n = n.parentNode ?? (n instanceof ShadowRoot ? n.host : null)) {
+      if (n instanceof Element && (n.tagName === 'DIALOG' || n.getAttribute('role') === 'dialog')) inDialog = true;
+    }
+    let top: Node = el;
+    while (top.getRootNode() instanceof ShadowRoot) top = (top.getRootNode() as ShadowRoot).host;
+    const main = document.querySelector('main');
+    const box = el.getBoundingClientRect();
+    return {
+      none: false,
+      inDialog,
+      visible: box.width > 0 && box.height > 0 && getComputedStyle(el).visibility !== 'hidden',
+      beforeMain: !!main && !main.contains(top) && (main.compareDocumentPosition(top) & Node.DOCUMENT_POSITION_PRECEDING) !== 0,
+    };
+  });
 }
 
 /** Issues a receipt for the open donation of donor over cents through the API, as the dialog would; returns its number. */
@@ -60,7 +86,7 @@ test('Meine Spenden', async ({ page, context, vos }, info) => {
   const number = await issueFor(page, donor, cents);
   expect(number).toMatch(/^\d{4}-\d{4}$/);
 
-  await signInAsIda(context, info);
+  await signInAs('ida', context, info);
   await page.goto('/login');
   await expect(page.getByRole('heading', { level: 1, name: t('mine.title') })).toBeVisible();
   await expect(page).toHaveURL(/\/mine$/);
@@ -86,10 +112,19 @@ test('Meine Spenden', async ({ page, context, vos }, info) => {
   await expect(entry).toHaveAttribute('aria-current', 'page');
   await expect(grid.getByRole('link', { name: t('app.name'), exact: true })).toHaveCount(0);
   await vos.check('Ida: Meine Spenden unter „Für mich“');
+  const loaded = page.waitForEvent('load');
   await entry.click();
+  await loaded;
   await expect(page).toHaveURL(/\/mine$/);
   await expect(page.getByRole('heading', { level: 1, name: t('mine.title') })).toBeVisible();
   await expect(grid).toBeHidden();
+  // The link reloads the open page: the focus is not left in the closed
+  // grid, and the first Tab reaches something visible before the page
+  // itself (not the heading, as after a move within the app).
+  expect((await focusState(page)).inDialog).toBe(false);
+  await page.keyboard.press('Tab');
+  const tabbed = await focusState(page);
+  expect(tabbed).toEqual({ none: false, inDialog: false, visible: true, beforeMain: true });
 
   const popup = page.waitForEvent('popup');
   await receipts.getByRole('button', { name: t('mine.copyLabel', { number }), exact: true }).click();
@@ -101,4 +136,19 @@ test('Meine Spenden', async ({ page, context, vos }, info) => {
   await expect(win.locator('body')).not.toContainText('Zweitschrift');
   await win.close();
   await vos.check('Ida: Abschrift geöffnet');
+});
+
+// Ole has an account but no member and no right in the module: a link
+// from a mail to /mine comes back there after the sign-in (next), and the
+// page says calmly that nothing is recorded, never "Kein Zugriff".
+test('Meine Spenden, leer', async ({ page, context, vos }, info) => {
+  await signInAs('ole', context, info);
+  await page.goto('/login?next=%2Fmine');
+  await expect(page).toHaveURL(/\/mine$/);
+  await expect(page.getByRole('heading', { level: 1, name: t('mine.title') })).toBeVisible();
+  await expect(page.getByText(t('mine.empty'), { exact: true })).toBeVisible();
+  await expect(page.getByText(t('mine.emptyNext'), { exact: true })).toBeVisible();
+  await expect(page.getByText(t('noAccess.title'), { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: t('app.name') })).toHaveCount(0);
+  await vos.check('Meine Spenden, leer');
 });

@@ -690,3 +690,47 @@ func TestRoleKnownAddressesHang(t *testing.T) {
 		})
 	}
 }
+
+// TestMemberKnownPause: within FailRetryAfter of a failed fetch a fresh
+// cache still answers MemberKnown, also for a missing pseudonym (false,
+// nil); a cache that is no longer fresh does not (D5, AK 4).
+func TestMemberKnownPause(t *testing.T) {
+	ctx := context.Background()
+	c, core, now := newClient(t)
+	core.SetMembers(1000, pseudo("a"))
+	if ok, err := c.MemberKnown(ctx, pseudo("a")); !ok || err != nil {
+		t.Fatalf("%v %v", ok, err)
+	}
+	now.add(RetryAfter)
+	core.SetRegisterStatus(http.StatusServiceUnavailable)
+	if ok, err := c.MemberKnown(ctx, pseudo("x")); ok || err != nil {
+		t.Fatalf("after the failed fetch: %v %v", ok, err)
+	}
+	if core.RegisterFetches() != 2 {
+		t.Fatalf("fetches %d", core.RegisterFetches())
+	}
+	for _, tc := range []struct {
+		member string
+		want   bool
+	}{{pseudo("x"), false}, {pseudo("a"), true}} {
+		if ok, err := c.MemberKnown(ctx, tc.member); ok != tc.want || err != nil {
+			t.Fatalf("%s within the pause: %v %v", tc.member, ok, err)
+		}
+	}
+	if core.RegisterFetches() != 2 {
+		t.Fatalf("the pause asked the core: %d fetches", core.RegisterFetches())
+	}
+	now.add(FreshFor)
+	core.SetRegisterStatus(0)
+	if _, err := c.MemberKnown(ctx, pseudo("x")); err != nil {
+		t.Fatalf("after the pause: %v", err)
+	}
+	now.add(FreshFor)
+	core.SetRegisterStatus(http.StatusServiceUnavailable)
+	if _, err := c.MemberKnown(ctx, pseudo("a")); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("stale cache: %v", err)
+	}
+	if _, err := c.MemberKnown(ctx, pseudo("a")); !errors.Is(err, ErrUnavailable) {
+		t.Fatalf("stale cache within the pause: %v", err)
+	}
+}

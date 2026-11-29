@@ -67,7 +67,10 @@ func (s *Session) Has(right string) bool { return slices.Contains(s.Rights, righ
 
 type pending struct {
 	state, nonce, verifier string
-	expires                time.Time
+	// next is where Callback sends the browser, a page of returnPages;
+	// "" is "/".
+	next    string
+	expires time.Time
 }
 
 // Manager keeps sessions and started sign-ins. It is safe for concurrent

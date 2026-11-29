@@ -80,6 +80,9 @@ func TestClubNameAnswers(t *testing.T) {
 		{"name null", func(c *fakecore.Core) { c.SetClubAnswer(0, `{"name":null}`) }, ""},
 		{"name not a string", func(c *fakecore.Core) { c.SetClubAnswer(0, `{"name":7}`) }, ""},
 		{"name too long", func(c *fakecore.Core) { c.SetClubAnswer(0, `{"name":"`+long+`"}`) }, ""},
+		{"name with U+202E", func(c *fakecore.Core) { c.SetClubName("TSV \u202eMuster") }, ""},
+		{"name with U+0007", func(c *fakecore.Core) { c.SetClubAnswer(0, `{"name":"TSV \u0007Muster"}`) }, ""},
+		{"name with U+200B", func(c *fakecore.Core) { c.SetClubName("TSV\u200bMuster") }, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, core, _, logs := clubSetup(t, 5*time.Second)

@@ -281,15 +281,15 @@
       "updated": "Last saved: {{at}}",
       "feeClauseHint": "“Yes” puts the sentence that the donation is not a membership fee on every receipt. That is usual where membership fees of the club are not deductible, as for sports clubs. If in doubt, ask the tax adviser or the tax office. Without an answer there are no receipts.",
       "feeClauseHelp": "Help on this question",
-      "coreNameDiffers": "The club settings call the club “{{name}}”. Receipts use the name entered here, and it must match the tax exemption notice."
+      "coreNameDiffers": "The club settings call the club “{{name}}”. Receipts use the name entered here, and it must match the tax exemption notice. If the name here matches the tax exemption notice, there is nothing to do."
     },
     "memberMail": {
       "label": "Tell members by email when a receipt is issued",
       "hint": "Members with an account get a short email without the amount, with a link to “My donations”. Applies to receipts issued from now on. External donors and members without an account get no email; the treasurer still hands out the signed original.",
       "requires": "This needs the administrators to have set up email sending in VereinOS, otherwise no email goes out. Whether a single email went out is not shown here yet.",
       "save": "The switch takes effect after “Save”.",
-      "help": "Help on the email",
-      "mailHelp": "Help on sending email",
+      "help": "Help on this setting",
+      "mailHelp": "Setting up email (administration)",
       "counts": "Emails so far: {{pending}} waiting · {{queued}} handed to VereinOS · {{skipped}} left out · {{failed}} failed",
       "countsHint": "“Handed to VereinOS” means VereinOS took the email for sending. “Left out” means a member without an account or a withdrawn receipt. If any failed, the administrators can help.",
       "on": "Members are told by email when a receipt is issued.",
@@ -748,7 +748,7 @@
       "title": "Club data",
       "intro": "These details appear on every donation receipt. Every receipt needs name, address, tax office and tax number; you can change them later under “Settings”.",
       "refused": "The club does not accept the club data like this. Please check the details, for instance for invisible special characters from a copied template.",
-      "prefilled": "Taken from the club settings. Please check it against your tax exemption notice; receipts print it exactly like this."
+      "prefilled": "Taken from the club settings. Please check it against your tax exemption notice; receipts print it exactly like this. It is saved with “Next”."
     },
     "fee": {
       "title": "Membership fee",
@@ -840,8 +840,8 @@
     "intro": "Here you see what the club has recorded as your donations, and the donation receipts for them.",
     "copyNote": "The copy is not a donation receipt. The tax office only accepts the signed original – you get it from your club's treasurer.",
     "privacy": "Only you see your details here. Viewing a copy is recorded in the audit log for security.",
-    "empty": "No donations are recorded for you.",
-    "emptyNext": "Something missing? Ask your club's treasurer.",
+    "empty": "No donations are recorded for you yet.",
+    "emptyNext": "That is normal if you have not donated to the club yet. If something is missing, ask your club's treasurer.",
     "donations": "Your donations",
     "receipts": "Your donation receipts",
     "noDonations": "No donations recorded.",

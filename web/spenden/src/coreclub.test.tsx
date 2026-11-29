@@ -55,6 +55,8 @@ describe('name of the club from the core, setup wizard', () => {
       return el;
     });
     expect(describedBy(name)).toEqual([de('setup.club.prefilled')]);
+    expect(describedBy(name)[0]).toMatch(/Gespeichert wird er mit „Weiter“\.$/);
+    expect(en('setup.club.prefilled')).toMatch(/It is saved with “Next”\.$/);
     expect(server.callsTo('PUT', '/api/settings')).toEqual([]);
     await fillRest(app.container);
     await click(button(app.container, 'Weiter'));
@@ -150,6 +152,24 @@ describe('name of the club from the core, settings', () => {
     expect(server.callsTo('PUT', '/api/settings')[0]!.body).toMatchObject({ club_name: 'TSV Musterstadt e. V.' });
   });
 
+  it('the hint comes late into a polite live region that is there before the answer', async () => {
+    const server = new FakeServer();
+    fill(server);
+    server.coreClub = CORE;
+    const release = server.holdOnly('GET', /^\/api\/settings\/core-club$/);
+    const app = await settingsPage();
+    const region = () => field(app.container, NAME).parentElement!.querySelector<HTMLElement>('[aria-live="polite"]');
+    expect(region()).not.toBeNull();
+    expect(region()!.textContent).toBe('');
+    const before = region();
+    release();
+    await eventually(() => expect(region()!.textContent).toBe(de('settings.club.coreNameDiffers', { name: CORE })));
+    expect(region()).toBe(before);
+    expect(region()!.classList).toContain('break-words');
+    expect(describedBy(field(app.container, NAME))).toEqual([region()!.textContent]);
+    expect(region()!.textContent).toContain('Passt der Name hier zum Freistellungsbescheid, ist nichts zu tun.');
+  });
+
   it('in English too', async () => {
     const server = new FakeServer();
     fill(server);
@@ -157,10 +177,12 @@ describe('name of the club from the core, settings', () => {
     const app = await settingsPage('en');
     await eventually(() => expect(describedBy(field(app.container, 'Name of the club'))).toEqual([en('settings.club.coreNameDiffers', { name: CORE })]));
     expect(app.text()).toContain('The club settings call the club “TSV Muster e. V.”.');
+    expect(app.text()).toContain('If the name here matches the tax exemption notice, there is nothing to do.');
   });
 
   it.each([
     ['the same name after trimming', '  TSV Musterstadt e. V. '],
+    ['the same name in another spelling', 'tsv Musterstadt e.V.'],
     ['no name at the core', null],
   ])('%s gives no hint', async (_, core) => {
     const server = new FakeServer();

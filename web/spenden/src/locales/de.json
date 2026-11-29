@@ -281,15 +281,15 @@
       "updated": "Zuletzt gespeichert: {{at}}",
       "feeClauseHint": "„Ja“ setzt auf jede Bestätigung den Satz, dass es sich nicht um einen Mitgliedsbeitrag handelt. Das ist üblich, wenn Mitgliedsbeiträge des Vereins nicht abziehbar sind, etwa bei Sportvereinen. Im Zweifel bei der Steuerberatung oder dem Finanzamt nachfragen. Ohne Antwort gibt es keine Bestätigungen.",
       "feeClauseHelp": "Hilfe zu dieser Frage",
-      "coreNameDiffers": "In der Vereinsverwaltung heißt der Verein „{{name}}“. Auf Zuwendungsbestätigungen steht der Name hier, er muss zum Freistellungsbescheid passen."
+      "coreNameDiffers": "In der Vereinsverwaltung heißt der Verein „{{name}}“. Auf Zuwendungsbestätigungen steht der Name hier, er muss zum Freistellungsbescheid passen. Passt der Name hier zum Freistellungsbescheid, ist nichts zu tun."
     },
     "memberMail": {
       "label": "Mitglieder per E-Mail informieren, wenn eine Bestätigung ausgestellt ist",
       "hint": "Mitglieder mit Konto bekommen eine kurze E-Mail ohne Betrag mit Link auf „Meine Spenden“. Gilt für Bestätigungen, die ab jetzt ausgestellt werden. Externe Spender und Mitglieder ohne Konto bekommen keine E-Mail; das unterschriebene Original gibt weiter die Kasse heraus.",
       "requires": "Setzt voraus, dass die Administration den E-Mail-Versand von VereinOS eingerichtet hat, sonst geht keine E-Mail hinaus. Ob eine einzelne E-Mail hinausging, zeigt VereinOS hier noch nicht.",
       "save": "Der Schalter wirkt erst nach „Speichern“.",
-      "help": "Hilfe zur E-Mail",
-      "mailHelp": "Hilfe zum E-Mail-Versand",
+      "help": "Hilfe zu dieser Einstellung",
+      "mailHelp": "E-Mail-Versand einrichten (Administration)",
       "counts": "E-Mails bisher: {{pending}} vorgemerkt · {{queued}} an VereinOS übergeben · {{skipped}} entfallen · {{failed}} fehlgeschlagen",
       "countsHint": "„Übergeben“ heißt: VereinOS hat die E-Mail zum Versand angenommen. „Entfallen“ heißt: Mitglied ohne Konto oder Bestätigung widerrufen. Bei Fehlschlägen hilft die Administration.",
       "on": "Mitglieder werden per E-Mail informiert, wenn eine Bestätigung ausgestellt ist.",
@@ -748,7 +748,7 @@
       "title": "Vereinsdaten",
       "intro": "Diese Angaben stehen auf jeder Zuwendungsbestätigung. Name, Anschrift, Finanzamt und Steuernummer braucht jede Bestätigung; ändern kannst du sie später unter „Einstellungen“.",
       "refused": "Der Verein nimmt die Vereinsdaten so nicht an. Bitte die Angaben prüfen, etwa auf unsichtbare Sonderzeichen aus einer kopierten Vorlage.",
-      "prefilled": "Aus der Vereinsverwaltung übernommen. Bitte mit dem Freistellungsbescheid abgleichen, so wird er auf Zuwendungsbestätigungen gedruckt."
+      "prefilled": "Aus der Vereinsverwaltung übernommen. Bitte mit dem Freistellungsbescheid abgleichen, so wird er auf Zuwendungsbestätigungen gedruckt. Gespeichert wird er mit „Weiter“."
     },
     "fee": {
       "title": "Mitgliedsbeitrag",
@@ -840,8 +840,8 @@
     "intro": "Hier siehst du, was der Verein von dir als Spende erfasst hat, und die Zuwendungsbestätigungen dazu.",
     "copyNote": "Die Abschrift ist keine Zuwendungsbestätigung. Fürs Finanzamt zählt nur das unterschriebene Original – das bekommst du von der Kasse deines Vereins (Kassenwartin oder Kassenwart).",
     "privacy": "Nur du siehst hier deine Angaben. Wenn du eine Abschrift ansiehst, wird das aus Sicherheitsgründen protokolliert.",
-    "empty": "Für dich sind keine Spenden erfasst.",
-    "emptyNext": "Fehlt etwas? Frag bei der Kasse deines Vereins nach.",
+    "empty": "Für dich sind noch keine Spenden erfasst.",
+    "emptyNext": "Das ist normal, wenn du dem Verein noch nichts gespendet hast. Fehlt etwas, frag bei der Kasse deines Vereins nach.",
     "donations": "Deine Zuwendungen",
     "receipts": "Deine Zuwendungsbestätigungen",
     "noDonations": "Keine Zuwendungen erfasst.",

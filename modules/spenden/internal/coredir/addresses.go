@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -22,6 +23,12 @@ const (
 	// MaxAddressBatch is how many members one request asks for
 	// (vos-address.v1).
 	MaxAddressBatch = 100
+
+	// AddressesTimeout bounds one call of Addresses over all its
+	// requests: a preview of a run asks for every member in one call, and
+	// a core that answers each request just within the limit must not
+	// bind it past the WriteTimeout (30 s) of the module.
+	AddressesTimeout = 10 * time.Second
 
 	addressesPath = "/api/v1/module/addresses"
 	// maxAddressBody bounds an answer of the core to one request.
@@ -50,10 +57,13 @@ type Addresses struct {
 
 // Addresses asks the core for the addresses of members in requests of at
 // most MaxAddressBatch (POST /api/v1/module/addresses, vos-address.v1),
-// each for at most Config.Timeout. Nothing is cached. On a 403 it stops
-// with ErrForbidden, on any other failure with ErrUnavailable; what was
-// answered before stays in the result.
+// each for at most Config.Timeout and all of them for at most
+// Config.AddressesTimeout. Nothing is cached. On a 403 it stops with
+// ErrForbidden, on any other failure (the overall limit included) with
+// ErrUnavailable; what was answered before stays in the result.
 func (c *Client) Addresses(ctx context.Context, members []string) (Addresses, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.cfg.AddressesTimeout)
+	defer cancel()
 	out := Addresses{Found: map[string]Address{}}
 	unique := slices.Compact(slices.Sorted(slices.Values(members)))
 	for batch := range slices.Chunk(unique, MaxAddressBatch) {

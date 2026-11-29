@@ -139,9 +139,16 @@ describe('Meine Spenden', () => {
   it('with nothing recorded says so', async () => {
     setUp([], { donations: [], receipts: [] });
     const app = await renderApp({ path: '/' });
-    await until(() => app.text().includes('Für dich sind keine Spenden erfasst.'));
-    expect(app.text()).toContain('Fehlt etwas? Frag bei der Kasse deines Vereins nach.');
+    await until(() => app.text().includes('Für dich sind noch keine Spenden erfasst.'));
+    expect(app.text()).toContain('Das ist normal, wenn du dem Verein noch nichts gespendet hast. Fehlt etwas, frag bei der Kasse deines Vereins nach.');
     expect(copyButtons(app.container)).toEqual([]);
+  });
+
+  it('with nothing recorded says so in English, too', async () => {
+    setUp([], { donations: [], receipts: [] });
+    const app = await renderApp({ path: '/mine', language: 'en' });
+    await until(() => app.text().includes('No donations are recorded for you yet.'));
+    expect(app.text()).toContain("That is normal if you have not donated to the club yet. If something is missing, ask your club's treasurer.");
   });
 
   it('with spenden.lesen and self the menu has the extra entry', async () => {
