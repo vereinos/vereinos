@@ -49,10 +49,10 @@ type Addresses struct {
 }
 
 // Addresses asks the core for the addresses of members in requests of at
-// most MaxAddressBatch (POST /api/v1/module/addresses, vos-address.v1).
-// Nothing is cached. On a 403 it stops with ErrForbidden, on any other
-// failure with ErrUnavailable; what was answered before stays in the
-// result.
+// most MaxAddressBatch (POST /api/v1/module/addresses, vos-address.v1),
+// each for at most Config.Timeout. Nothing is cached. On a 403 it stops
+// with ErrForbidden, on any other failure with ErrUnavailable; what was
+// answered before stays in the result.
 func (c *Client) Addresses(ctx context.Context, members []string) (Addresses, error) {
 	out := Addresses{Found: map[string]Address{}}
 	unique := slices.Compact(slices.Sorted(slices.Values(members)))
@@ -77,6 +77,8 @@ type addressEntry struct {
 }
 
 func (c *Client) addresses(ctx context.Context, batch []string) (map[string]Address, error) {
+	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
+	defer cancel()
 	body, err := json.Marshal(map[string][]string{"members": batch})
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)

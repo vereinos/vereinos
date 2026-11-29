@@ -60,9 +60,7 @@ func (s *server) coreAddresses(ctx context.Context, members []string, sub string
 	if s.Directory == nil || len(members) == 0 {
 		return out, nil
 	}
-	cctx, cancel := context.WithTimeout(ctx, coreCheckLimit)
-	defer cancel()
-	res, err := s.Directory.Addresses(cctx, members)
+	res, err := s.Directory.Addresses(ctx, members)
 	if err != nil {
 		reason := "unavailable"
 		if errors.Is(err, coredir.ErrForbidden) {
@@ -143,8 +141,6 @@ func (s *server) memberNames(ctx context.Context) (map[string]string, error) {
 	if s.Directory == nil {
 		return nil, errCoreUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, coreCheckLimit)
-	defer cancel()
 	list, err := s.Directory.Members(ctx)
 	if err != nil {
 		return nil, errCoreUnavailable

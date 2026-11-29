@@ -38,8 +38,6 @@ const (
 	// MaxImportBody bounds the body of the routes of the import: a file of
 	// importcsv.MaxBytes in base64 with room to spare.
 	MaxImportBody = 3 << 19
-	// coreCheckLimit bounds the check of notify_role at the core.
-	coreCheckLimit = 10 * time.Second
 )
 
 // Store is what the handlers need from the database (*store.Store).

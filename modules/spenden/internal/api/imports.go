@@ -130,9 +130,7 @@ func (s *server) plan(ctx context.Context, rows []importcsv.Row) (*importPlan, e
 		if s.Directory == nil {
 			return nil, errCoreUnavailable
 		}
-		cctx, cancel := context.WithTimeout(ctx, coreCheckLimit)
-		list, err := s.Directory.Members(cctx)
-		cancel()
+		list, err := s.Directory.Members(ctx)
 		if err != nil {
 			return nil, errCoreUnavailable
 		}

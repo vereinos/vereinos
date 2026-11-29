@@ -17,8 +17,6 @@ func (s *server) memberOf(ctx context.Context, sess *session.Session) (member st
 	if s.Directory == nil {
 		return "", false, errCoreUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, coreCheckLimit)
-	defer cancel()
 	member, ok, err = s.Directory.MemberOfSub(ctx, sess.Sub)
 	if err != nil {
 		return "", false, errCoreUnavailable

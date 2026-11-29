@@ -16,9 +16,7 @@ func (s *server) listMembers(w http.ResponseWriter, r *http.Request, _ *session.
 		s.fail(w, r, errCoreUnavailable)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), coreCheckLimit)
-	defer cancel()
-	list, err := s.Directory.Members(ctx)
+	list, err := s.Directory.Members(r.Context())
 	if err != nil {
 		s.fail(w, r, errCoreUnavailable)
 		return
@@ -31,8 +29,6 @@ func (s *server) checkMember(ctx context.Context, member string) error {
 	if s.Directory == nil {
 		return errCoreUnavailable
 	}
-	ctx, cancel := context.WithTimeout(ctx, coreCheckLimit)
-	defer cancel()
 	known, err := s.Directory.MemberKnown(ctx, member)
 	switch {
 	case err != nil:
@@ -47,8 +43,6 @@ func (s *server) checkMember(ctx context.Context, member string) error {
 // created. Only a clear "not a member" counts: if the core does not
 // answer now, the first check stands.
 func (s *server) erasedMeanwhile(ctx context.Context, member string) bool {
-	ctx, cancel := context.WithTimeout(ctx, coreCheckLimit)
-	defer cancel()
 	known, err := s.Directory.MemberKnown(ctx, member)
 	return err == nil && !known
 }

@@ -364,6 +364,9 @@ func TestMineStale(t *testing.T) {
 	now = now.Add(coredir.StaleFor)
 	wantError(t, e.do(kasse, "GET", "/api/members", nil), http.StatusServiceUnavailable, "core_unavailable")
 	e.core.SetRegisterStatus(0)
+	// Within FailRetryAfter of the failed fetch the core is not asked.
+	wantError(t, e.do(member, "GET", "/api/my", nil), http.StatusServiceUnavailable, "core_unavailable")
+	now = now.Add(coredir.FailRetryAfter)
 	mustStatus(t, e.do(member, "GET", "/api/my", nil), http.StatusOK)
 }
 

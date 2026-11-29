@@ -19,8 +19,16 @@
 // StaleFor after the last usable answer of the core.
 //
 // MemberOfSub and AccountOf decide who sees or is sent personal data, so
-// they answer only from a register at most FreshFor old and never bridge
-// an outage; Members and MemberKnown do, up to StaleFor.
+// they answer only from a register fetched at most FreshFor ago (counted
+// from the start of that fetch) and never bridge an outage; Members does,
+// up to StaleFor. MemberKnown answers from a fresh register only, too.
+//
+// Every request to the core is bounded by Config.Timeout (CoreTimeout,
+// 3 s), a whole fetch of the register over all its pages by
+// RegisterTimeout (10 s), ClubName by ClubTimeout: far below the time
+// limits of the HTTP client, so a core that hangs delays a request by at
+// most that long. Concurrent calls share one fetch of the register, and
+// after a failed one the core is not asked for FailRetryAfter (3 s).
 //
 // The name of the club (ClubName, GET /api/v1/module/club) only fills
 // the field of the setup wizard and a hint; it lives in memory for
@@ -37,6 +45,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -50,17 +59,31 @@ var ErrUnavailable = errors.New("coredir: core unavailable")
 
 const (
 	// FreshFor is how long the fetched register counts without asking the
-	// core again.
+	// core again, from the start of the fetch that read it.
 	FreshFor = 30 * time.Second
 	// StaleFor is how long after the last usable answer the cached
-	// register still answers while the core is down (no connection, time
-	// limit, 5xx), and how long it is kept in memory at all. On any other
-	// failure (401, 403, an answer that does not fit) it is dropped at
-	// once.
+	// register still answers Members while the core is down (no
+	// connection, time limit, 5xx), and how long it is kept in memory at
+	// all. On any other failure (401, 403, an answer that does not fit)
+	// it is dropped at once.
 	StaleFor = 15 * time.Minute
 	// RetryAfter is how long a pseudonym missing from the register counts
 	// as missing before the core is asked again.
 	RetryAfter = 2 * time.Second
+	// CoreTimeout is the longest one request asks the core (roles, a page
+	// of the register, a batch of addresses). The core runs on the same
+	// machine and answers within milliseconds; 3 s leaves room for load
+	// on small hardware, stays below the patience of a person and below
+	// the 10/15 s of the HTTP client.
+	CoreTimeout = 3 * time.Second
+	// RegisterTimeout bounds one fetch of the register over all its
+	// pages, so a core that answers slowly page by page does not bind it
+	// for long. A fetch that its callers gave up on lives no longer.
+	RegisterTimeout = 10 * time.Second
+	// FailRetryAfter is how long after a failed fetch of the register,
+	// counted from its end, the core is not asked for it: a core that
+	// hangs costs one time limit, not one per request.
+	FailRetryAfter = 3 * time.Second
 	// maxBody bounds an answer of the core (1 000 members per page).
 	maxBody = 4 << 20
 	// maxPages bounds the pages of the register (100 000 members).
@@ -78,9 +101,13 @@ type Config struct {
 	ClientSecret string
 	// Client must have time limits.
 	Client *http.Client
+	// Timeout bounds each request to the core; 0 is CoreTimeout. Only
+	// tests set less.
+	Timeout time.Duration
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
-	// Logger gets the warnings of ClubName; nil logs nothing.
+	// Logger gets the warnings of ClubName and a panic of a fetch of the
+	// register; nil logs nothing.
 	Logger *slog.Logger
 }
 
@@ -104,35 +131,56 @@ type page struct {
 	accounts map[string]bool
 }
 
-// Client asks the core for its roles and caches its register. It is safe
-// for concurrent use.
-type Client struct {
-	cfg Config
-	now func() time.Time
-
-	mu      sync.Mutex
+// register is the register as one fetch read it.
+type register struct {
+	pages   []page
 	members map[string]Member
 	// subs maps an account to its member; "" is an account of more than
 	// one member.
 	subs map[string]string
 	// accounts are the members with an account.
 	accounts map[string]bool
-	pages    []page
-	club     clubCache
-	// fetched is when the cache counts as fetched; ForgetMember resets it.
+}
+
+// Client asks the core for its roles and caches its register. It is safe
+// for concurrent use.
+type Client struct {
+	cfg Config
+	now func() time.Time
+
+	// mu guards the fields below; it is never held during a request to
+	// the core.
+	mu sync.Mutex
+	register
+	club clubCache
+	// fetched is the start of the fetch that read the cache; ForgetMember
+	// resets it.
 	fetched time.Time
-	// ok is when the core last answered usably; it bounds StaleFor.
+	// ok is the start of the last fetch the core answered usably; it
+	// bounds StaleFor.
 	ok time.Time
 	// drop clears the cache StaleFor after the last usable answer, even
 	// when nobody asks; gen tells it whether a newer answer came since.
 	drop *time.Timer
 	gen  uint64
+	// fetching is closed when the running fetch of the register ends; nil
+	// if none runs.
+	fetching chan struct{}
+	// failedAt is the end of the last fetch if it failed; zero after a
+	// good one.
+	failedAt time.Time
+	// epoch counts ForgetMember: a fetch that started in an older epoch
+	// may not write its result.
+	epoch uint64
 }
 
 // New returns a client.
 func New(cfg Config) *Client {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.New(slog.DiscardHandler)
+	}
+	if cfg.Timeout <= 0 {
+		cfg.Timeout = CoreTimeout
 	}
 	c := &Client{cfg: cfg, now: cfg.Now}
 	if c.now == nil {
@@ -141,7 +189,8 @@ func New(cfg Config) *Client {
 	return c
 }
 
-// RoleKnown reports whether the club has a role with the ID id.
+// RoleKnown reports whether the club has a role with the ID id. It asks
+// the core afresh, for at most Config.Timeout.
 func (c *Client) RoleKnown(ctx context.Context, id string) (bool, error) {
 	body, _, _, err := c.get(ctx, rolesPath, "", "")
 	if err != nil {
@@ -170,9 +219,10 @@ func (c *Client) RoleKnown(ctx context.Context, id string) (bool, error) {
 func (c *Client) Members(ctx context.Context) ([]Member, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.members == nil || c.now().Sub(c.fetched) >= FreshFor {
-		if err := c.refresh(ctx); err != nil && !c.failed(err) {
-			return nil, err
+	if !c.freshLocked(c.now()) {
+		c.awaitLocked(ctx)
+		if now := c.now(); !c.freshLocked(now) && !c.bridgeLocked(now) {
+			return nil, fmt.Errorf("%w: register not read", ErrUnavailable)
 		}
 	}
 	out := make([]Member, 0, len(c.members))
@@ -188,19 +238,18 @@ func (c *Client) Members(ctx context.Context) ([]Member, error) {
 // MemberKnown reports whether member is a pseudonym of the register. It
 // answers from the cache while it is fresh and has member; else it asks
 // the core, but not more often than RetryAfter for a pseudonym that is
-// missing.
+// missing. It never bridges an outage.
 func (c *Client) MemberKnown(ctx context.Context, member string) (bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	age := c.now().Sub(c.fetched)
-	if c.members != nil && age < FreshFor {
-		if _, ok := c.members[member]; ok || age < RetryAfter {
+	now := c.now()
+	if c.freshLocked(now) {
+		if _, ok := c.members[member]; ok || now.Sub(c.fetched) < RetryAfter {
 			return ok, nil
 		}
 	}
-	if err := c.refresh(ctx); err != nil {
-		c.failed(err)
-		return false, err
+	if !c.awaitLocked(ctx) || !c.freshLocked(c.now()) {
+		return false, fmt.Errorf("%w: register not read", ErrUnavailable)
 	}
 	_, ok := c.members[member]
 	return ok, nil
@@ -216,7 +265,7 @@ func (c *Client) MemberOfSub(ctx context.Context, sub string) (member string, ok
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if err := c.fresh(ctx); err != nil {
+	if err := c.freshenLocked(ctx); err != nil {
 		return "", false, err
 	}
 	member = c.subs[sub]
@@ -229,102 +278,175 @@ func (c *Client) MemberOfSub(ctx context.Context, sub string) (member string, ok
 func (c *Client) AccountOf(ctx context.Context, member string) (bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if err := c.fresh(ctx); err != nil {
+	if err := c.freshenLocked(ctx); err != nil {
 		return false, err
 	}
 	return c.accounts[member], nil
 }
 
-// fresh fetches the register unless the cache is at most FreshFor old;
-// c.mu is held. A failure keeps the cache for Members as failed says, but
-// is returned.
-func (c *Client) fresh(ctx context.Context) error {
-	if c.members != nil && c.now().Sub(c.fetched) < FreshFor {
+// freshenLocked waits for a fetch unless the cache is fresh, and returns
+// ErrUnavailable if it is not fresh then; c.mu is held.
+func (c *Client) freshenLocked(ctx context.Context) error {
+	if c.freshLocked(c.now()) {
 		return nil
 	}
-	if err := c.refresh(ctx); err != nil {
-		c.failed(err)
-		return err
+	c.awaitLocked(ctx)
+	if !c.freshLocked(c.now()) {
+		return fmt.Errorf("%w: register not read", ErrUnavailable)
 	}
 	return nil
 }
 
+// freshLocked reports whether the cache was fetched at most FreshFor
+// before now; c.mu is held.
+func (c *Client) freshLocked(now time.Time) bool {
+	return c.members != nil && now.Sub(c.fetched) < FreshFor && !now.Before(c.fetched)
+}
+
+// bridgeLocked reports whether the cache may answer Members while the
+// core is down: a failure of the kind outage keeps it, any other drops
+// it; c.mu is held.
+func (c *Client) bridgeLocked(now time.Time) bool {
+	return len(c.members) > 0 && now.Sub(c.ok) < StaleFor
+}
+
+// awaitLocked joins the running fetch of the register or starts one and
+// waits for it or for ctx, with c.mu released meanwhile. Within
+// FailRetryAfter of a failed fetch it does not ask the core and reports
+// false. c.mu is held on entry and on return.
+func (c *Client) awaitLocked(ctx context.Context) bool {
+	now := c.now()
+	done := c.fetching
+	if done == nil {
+		if !c.failedAt.IsZero() && now.Sub(c.failedAt) < FailRetryAfter && !now.Before(c.failedAt) {
+			return false
+		}
+		done = make(chan struct{})
+		c.fetching = done
+		go c.refreshRegister(context.WithoutCancel(ctx), done, c.pages, c.epoch, now)
+	}
+	c.mu.Unlock()
+	defer c.mu.Lock()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
+	return true
+}
+
 // ForgetMember drops the cache, so the next check reads the register
-// afresh without ETags. /vos/erase calls it: an erased member must not be
-// entered again from a cached confirmation, and a page kept for a 304
-// must not lose or keep it wrongly.
+// afresh without ETags, and the result of a fetch that runs now.
+// /vos/erase calls it: an erased member must not be entered again from a
+// cached confirmation or a fetch that started before, and a page kept
+// for a 304 must not lose or keep it wrongly.
 func (c *Client) ForgetMember(string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.epoch++
 	c.clear()
 }
 
 // clear drops the cache; c.mu is held.
 func (c *Client) clear() {
-	c.members, c.subs, c.accounts, c.pages, c.fetched, c.ok = nil, nil, nil, nil, time.Time{}, time.Time{}
+	c.register, c.fetched, c.ok = register{}, time.Time{}, time.Time{}
 	if c.drop != nil {
 		c.drop.Stop()
 		c.drop = nil
 	}
 }
 
-// failed handles a refresh error: the cache keeps answering during an
-// outage of at most StaleFor since the last usable answer, else it is
-// dropped. It reports whether the cache may answer.
-func (c *Client) failed(err error) bool {
-	if len(c.members) > 0 && outage(err) && c.now().Sub(c.ok) < StaleFor {
-		return true
+// failed handles a failed fetch: the cache keeps answering Members during
+// an outage of at most StaleFor since the last usable answer, else it is
+// dropped. c.mu is held.
+func (c *Client) failed(err error) {
+	if !outage(err) || !c.bridgeLocked(c.now()) {
+		c.clear()
 	}
-	c.clear()
-	return false
 }
 
-// refresh fetches every page of the register, each with the ETag it had
-// last time; c.mu is held.
-func (c *Client) refresh(ctx context.Context) error {
-	var pages []page
-	members := map[string]Member{}
-	subs := map[string]string{}
-	accounts := map[string]bool{}
-	cursor := ""
-	for i := 0; ; i++ {
-		if i == maxPages {
-			return fmt.Errorf("%w: more than %d pages", ErrUnavailable, maxPages)
+// refreshRegister is the one running fetch of the register, started at
+// start in epoch with the pages of before for their ETags. It runs for
+// at most RegisterTimeout whatever its callers do. In every path, a
+// panic included, it sets the state, clears c.fetching and closes done.
+// A panic counts as a failure and is not passed on: in this goroutine it
+// would end the whole module.
+func (c *Client) refreshRegister(ctx context.Context, done chan struct{}, old []page, epoch uint64, start time.Time) {
+	var reg register
+	err := fmt.Errorf("%w: register fetch panicked", ErrUnavailable)
+	defer func() {
+		if p := recover(); p != nil {
+			// Type and stack, not the value: the value could hold data of
+			// the answer, a stack holds function names and machine words
+			// but no contents.
+			c.cfg.Logger.ErrorContext(ctx, "coredir: the register fetch panicked",
+				"type", fmt.Sprintf("%T", p), "stack", string(debug.Stack()))
 		}
-		var old *page
-		if i < len(c.pages) && c.pages[i].cursor == cursor {
-			old = &c.pages[i]
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		switch {
+		case epoch != c.epoch:
+			// ForgetMember came meanwhile: the result may hold the erased
+			// member, and the next call fetches afresh.
+		case err != nil:
+			c.failed(err)
+			c.failedAt = c.now()
+		default:
+			c.store(reg, start)
 		}
-		p, err := c.fetch(ctx, cursor, old)
-		if err != nil {
-			return err
-		}
-		pages = append(pages, p)
-		for _, m := range p.members {
-			members[m.Member] = m
-		}
-		for sub, m := range p.subs {
-			if have, seen := subs[sub]; seen && have != m {
-				m = ""
-			}
-			subs[sub] = m
-		}
-		for m := range p.accounts {
-			accounts[m] = true
-		}
-		if p.next == "" {
-			break
-		}
-		cursor = p.next
-	}
-	c.pages, c.members, c.subs, c.accounts, c.fetched, c.ok = pages, members, subs, accounts, c.now(), c.now()
+		c.fetching = nil
+		close(done)
+	}()
+	ctx, cancel := context.WithTimeout(ctx, RegisterTimeout)
+	defer cancel()
+	reg, err = c.fetchRegister(ctx, old)
+}
+
+// store makes reg, fetched at start, the cache; c.mu is held.
+func (c *Client) store(reg register, start time.Time) {
+	c.register, c.fetched, c.ok, c.failedAt = reg, start, start, time.Time{}
 	c.gen++
 	gen := c.gen
 	if c.drop != nil {
 		c.drop.Stop()
 	}
 	c.drop = time.AfterFunc(StaleFor, func() { c.expire(gen) })
-	return nil
+}
+
+// fetchRegister fetches every page of the register, each with the ETag
+// it had in old.
+func (c *Client) fetchRegister(ctx context.Context, old []page) (register, error) {
+	reg := register{members: map[string]Member{}, subs: map[string]string{}, accounts: map[string]bool{}}
+	cursor := ""
+	for i := 0; ; i++ {
+		if i == maxPages {
+			return register{}, fmt.Errorf("%w: more than %d pages", ErrUnavailable, maxPages)
+		}
+		var prev *page
+		if i < len(old) && old[i].cursor == cursor {
+			prev = &old[i]
+		}
+		p, err := c.fetch(ctx, cursor, prev)
+		if err != nil {
+			return register{}, err
+		}
+		reg.pages = append(reg.pages, p)
+		for _, m := range p.members {
+			reg.members[m.Member] = m
+		}
+		for sub, m := range p.subs {
+			if have, seen := reg.subs[sub]; seen && have != m {
+				m = ""
+			}
+			reg.subs[sub] = m
+		}
+		for m := range p.accounts {
+			reg.accounts[m] = true
+		}
+		if p.next == "" {
+			return reg, nil
+		}
+		cursor = p.next
+	}
 }
 
 // expire drops the cache unless the core answered again after the
@@ -394,9 +516,12 @@ func outage(err error) bool {
 	return errors.As(err, &te)
 }
 
-// get asks the core for path (one page from cursor), with If-None-Match
-// etag if it is not empty. notModified is a 304 to it.
+// get asks the core for path (one page from cursor) for at most
+// Config.Timeout, with If-None-Match etag if it is not empty. notModified
+// is a 304 to it.
 func (c *Client) get(ctx context.Context, path, cursor, etag string) (body []byte, newTag string, notModified bool, err error) {
+	ctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
+	defer cancel()
 	target := strings.TrimRight(c.cfg.CoreURL, "/") + path
 	if cursor != "" {
 		target += "?cursor=" + url.QueryEscape(cursor)
