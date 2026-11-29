@@ -104,6 +104,9 @@ type Config struct {
 	// Timeout bounds each request to the core; 0 is CoreTimeout. Only
 	// tests set less.
 	Timeout time.Duration
+	// AddressesTimeout bounds one call of Addresses; 0 is
+	// AddressesTimeout. Only tests set less.
+	AddressesTimeout time.Duration
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 	// Logger gets the warnings of ClubName and a panic of a fetch of the
@@ -182,6 +185,9 @@ func New(cfg Config) *Client {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = CoreTimeout
 	}
+	if cfg.AddressesTimeout <= 0 {
+		cfg.AddressesTimeout = AddressesTimeout
+	}
 	c := &Client{cfg: cfg, now: cfg.Now}
 	if c.now == nil {
 		c.now = time.Now
@@ -238,7 +244,9 @@ func (c *Client) Members(ctx context.Context) ([]Member, error) {
 // MemberKnown reports whether member is a pseudonym of the register. It
 // answers from the cache while it is fresh and has member; else it asks
 // the core, but not more often than RetryAfter for a pseudonym that is
-// missing. It never bridges an outage.
+// missing. If that fetch fails or is not tried (FailRetryAfter), a fresh
+// cache still answers, as it does for every other method; it never
+// bridges an outage.
 func (c *Client) MemberKnown(ctx context.Context, member string) (bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -248,8 +256,8 @@ func (c *Client) MemberKnown(ctx context.Context, member string) (bool, error) {
 			return ok, nil
 		}
 	}
-	if !c.awaitLocked(ctx) || !c.freshLocked(c.now()) {
-		return false, fmt.Errorf("%w: register not read", ErrUnavailable)
+	if err := c.freshenAfterLocked(ctx); err != nil {
+		return false, err
 	}
 	_, ok := c.members[member]
 	return ok, nil
@@ -290,6 +298,12 @@ func (c *Client) freshenLocked(ctx context.Context) error {
 	if c.freshLocked(c.now()) {
 		return nil
 	}
+	return c.freshenAfterLocked(ctx)
+}
+
+// freshenAfterLocked waits for a fetch, even if the cache is fresh, and
+// returns ErrUnavailable if it is not fresh then; c.mu is held.
+func (c *Client) freshenAfterLocked(ctx context.Context) error {
 	c.awaitLocked(ctx)
 	if !c.freshLocked(c.now()) {
 		return fmt.Errorf("%w: register not read", ErrUnavailable)
@@ -386,7 +400,9 @@ func (c *Client) refreshRegister(ctx context.Context, done chan struct{}, old []
 		switch {
 		case epoch != c.epoch:
 			// ForgetMember came meanwhile: the result may hold the erased
-			// member, and the next call fetches afresh.
+			// member, and the next call fetches afresh. A failure is
+			// dropped too: failedAt, and with it the pause, stays as it
+			// was.
 		case err != nil:
 			c.failed(err)
 			c.failedAt = c.now()

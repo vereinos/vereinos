@@ -23,8 +23,17 @@ export function signIn(now = Date.now()): SignIn {
     // no sessionStorage: redirect anyway
   }
   leaving = true;
-  goTo('/login');
+  goTo(loginHref());
   return 'redirecting';
+}
+
+/**
+ * /login with the page open now as next, so the sign-in comes back to it;
+ * the server takes next only from its own list of pages.
+ */
+export function loginHref(): string {
+  const here = window.location.pathname + window.location.search;
+  return here === '/' ? '/login' : `/login?next=${encodeURIComponent(here)}`;
 }
 
 /** The session works: a later 401 may redirect again. */

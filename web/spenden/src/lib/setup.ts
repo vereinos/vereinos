@@ -44,3 +44,12 @@ export function stepOf(param: string | null): number {
   const n = Number(param);
   return Number.isInteger(n) && n >= 1 && n <= SETUP_STEPS.length ? n : 1;
 }
+
+/**
+ * Whether two names of the club differ in spelling only: blanks, dots and
+ * case do not count, so "TSV e.V." is "TSV e. V.".
+ */
+export function sameClubName(a: string, b: string): boolean {
+  const norm = (s: string) => s.replace(/[\s.]/gu, '').toLowerCase();
+  return norm(a) === norm(b);
+}

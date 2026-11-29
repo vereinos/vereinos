@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"codeberg.org/oerm/vereinos/modules/spenden/internal/coredir"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/daily"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
 )
@@ -474,5 +476,27 @@ func TestEraseRace(t *testing.T) {
 	wantError(t, e.do(kasse, "POST", "/api/donors", map[string]any{"member": memberA}), http.StatusUnprocessableEntity, "unknown_member")
 	if dir.calls != 2 || e.query(`SELECT count(*) FROM donors`) != int64(0) {
 		t.Fatalf("calls %d, donors %v", dir.calls, e.query(`SELECT count(*) FROM donors`))
+	}
+}
+
+// TestMemberKnownPause: a member missing from a fresh register is 422
+// unknown_member, also within the pause after a failed fetch, not 503
+// (D5, AK 4).
+func TestMemberKnownPause(t *testing.T) {
+	e := newEnv(t, "2026-11-24")
+	e.core.SetMembers(1000, memberA)
+	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+	client := &http.Client{Timeout: 5 * time.Second}
+	e.withDirectory(coredir.New(coredir.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client,
+		Now: func() time.Time { return now }}))
+	kasse := e.signIn("sub-kasse", allRights...)
+	e.donor(kasse, map[string]any{"member": memberA})
+	now = now.Add(coredir.RetryAfter)
+	e.core.SetRegisterStatus(http.StatusServiceUnavailable)
+	for i := range 2 {
+		wantError(t, e.do(kasse, "POST", "/api/donors", map[string]any{"member": memberB}), http.StatusUnprocessableEntity, "unknown_member")
+		if n := e.core.RegisterFetches(); n != 2 {
+			t.Fatalf("call %d: %d fetches", i, n)
+		}
 	}
 }

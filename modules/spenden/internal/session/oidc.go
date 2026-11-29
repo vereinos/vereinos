@@ -1,23 +1,70 @@
 package session
 
 import (
+	"cmp"
 	"net/http"
+	"net/url"
 	"regexp"
+	"strings"
 	"time"
+	"unicode"
 
 	"codeberg.org/oerm/vereinos/sdk/vosauth"
 )
 
 const maxCodeLen = 512
 
+// maxNextQuery bounds the query of a return target.
+const maxNextQuery = 256
+
+// returnPages are the pages of the app a sign-in may return to; nothing
+// under /api, /vos or the sign-in routes, nothing of another host.
+var returnPages = map[string]bool{
+	"/": true, "/donors": true, "/donor": true, "/import": true, "/receipts": true,
+	"/run": true, "/numbers": true, "/settings": true, "/setup": true, "/mine": true,
+}
+
+// returnTarget returns next as a path of returnPages with its query read
+// and encoded anew, or "" if it is anything else.
+func returnTarget(next string) string {
+	path, query, _ := strings.Cut(next, "?")
+	if !returnPages[path] || len(query) > maxNextQuery || strings.IndexFunc(next, unsafeRune) >= 0 {
+		return ""
+	}
+	if query == "" {
+		return path
+	}
+	values, err := url.ParseQuery(query)
+	if err != nil {
+		return ""
+	}
+	for k, vs := range values {
+		for _, v := range append(vs, k) {
+			if strings.IndexFunc(v, unsafeRune) >= 0 {
+				return ""
+			}
+		}
+	}
+	if q := values.Encode(); q != "" && len(q) <= maxNextQuery {
+		return path + "?" + q
+	}
+	return path
+}
+
+func unsafeRune(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }
+
 // errorCode is the form of an OAuth error code worth showing.
 var errorCode = regexp.MustCompile(`^[a-z_]{1,64}$`)
 
-// Login starts the sign-in: it keeps state, nonce and PKCE verifier under
-// a fresh cookie and sends the browser to the authorization endpoint of
-// the core.
+// Login starts the sign-in: it keeps state, nonce, PKCE verifier and the
+// page to return to (?next=, see returnTarget) under a fresh cookie and
+// sends the browser to the authorization endpoint of the core. The target
+// stays on the server only and is never logged.
 func (m *Manager) Login(w http.ResponseWriter, r *http.Request) {
 	p := &pending{state: vosauth.NewSecret(), nonce: vosauth.NewSecret(), verifier: vosauth.NewSecret(), expires: m.now().Add(LoginTTL)}
+	if next := r.URL.Query()["next"]; len(next) == 1 {
+		p.next = returnTarget(next[0])
+	}
 	m.mu.Lock()
 	id := m.addLogin(p)
 	m.mu.Unlock()
@@ -97,7 +144,7 @@ func (m *Manager) Callback(w http.ResponseWriter, r *http.Request) {
 	m.mu.Unlock()
 	http.SetCookie(w, m.newCookie(m.cookie, sid, TTL))
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, cmp.Or(p.next, "/"), http.StatusSeeOther)
 }
 
 // Logout ends the session of r. Only a page of the module may do so
