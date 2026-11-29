@@ -22,6 +22,7 @@ import type {
   SettingsInput,
   SetupInfo,
   SetupState,
+  CoreClub,
   Creditor,
   CreditorInput,
   Collection,
@@ -209,6 +210,8 @@ export const api = {
   settings: () => request<Settings>('GET', '/api/settings'),
   putSettings: (s: SettingsInput) => request<SettingsInput>('PUT', '/api/settings', s),
   putCreditor: (c: CreditorInput) => request<Creditor>('PUT', '/api/settings/creditor', c),
+  /** The name of the club at the core; null when it has none or does not answer. */
+  coreClub: () => request<CoreClub>('GET', '/api/settings/core-club'),
   setup: () => request<SetupInfo>('GET', '/api/setup'),
   putSetup: (state: Exclude<SetupState, 'open'>) => request<SetupInfo>('PUT', '/api/setup', { state }),
   preview: (period: string) => request<Preview>('POST', '/api/charge-runs/preview', { period }),

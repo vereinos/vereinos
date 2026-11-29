@@ -69,7 +69,9 @@ type env struct {
 	core    *fakecore.Core
 	store   *store.Store
 	handler http.Handler
-	logs    *logBuffer
+	// cfg is what handler was built from.
+	cfg  Config
+	logs *logBuffer
 	// path is the database of the store.
 	path string
 	db   *sql.DB
@@ -129,20 +131,27 @@ func newEnvWith(t *testing.T, path string, o store.Options) *env {
 	}}))
 	client := &http.Client{Timeout: 5 * time.Second}
 	keys := vosauth.NewCache(core.URL()+"/oidc/jwks", client, nil, nil)
-	h := New(Config{
+	cfg := Config{
 		Store: st,
 		Sessions: session.New(session.Config{
 			Issuer: issuer, CoreURL: core.URL(), ModuleURL: moduleURL, ClientID: moduleID, ClientSecret: secret,
 			Keys: keys, Client: client, Logger: log,
 		}),
-		Directory: coredir.New(coredir.Config{CoreURL: core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client}),
+		Directory: coredir.New(coredir.Config{CoreURL: core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client, Logger: log}),
 		Calls:     vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: moduleID},
 		ModuleID:  moduleID, Version: "test", Logger: log,
 		CorePublicURL: issuer,
 		// Without a build, whatever lies in webui/static on this machine.
 		UI: webui.New(fstest.MapFS{".gitkeep": {}}, webui.CSP(issuer)),
-	})
-	return &env{t: t, core: core, store: st, handler: h, logs: logs, path: path}
+	}
+	return &env{t: t, core: core, store: st, handler: New(cfg), cfg: cfg, logs: logs, path: path}
+}
+
+// withoutDirectory rebuilds the handler without the back channel, as
+// when sign-in is not configured; sessions signed in before stay valid.
+func (e *env) withoutDirectory() {
+	e.cfg.Directory = nil
+	e.handler = New(e.cfg)
 }
 
 // close closes the store, so that another env can open the database.

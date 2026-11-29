@@ -2,7 +2,7 @@ import { onlineManager, QueryClient, useInfiniteQuery, useMutation, useQuery, us
 import { useMemo } from 'react';
 import { api, ApiError, type OpenItemQuery } from '@/lib/api';
 import { signedIn } from '@/lib/session';
-import type { ItemKey, Member } from '@/types';
+import type { CoreClub, ItemKey, Member } from '@/types';
 
 // Everything stays in the query cache of the page, nothing on the device
 // (no persister): names and amounts are personal data.
@@ -19,6 +19,8 @@ export const keys = {
   history: ['charge-history'] as const,
   historyOf: (k: ItemKey) => ['charge-history', k] as const,
   settings: ['settings'] as const,
+  // Not under settings: saving the creditor does not ask the core again.
+  coreClub: ['coreClub'] as const,
   setup: ['setup'] as const,
   mandates: ['mandates'] as const,
   mandate: (id: string) => ['mandates', id] as const,
@@ -74,6 +76,31 @@ export function useMembers() {
 /** The settings with the creditor (IBAN masked); gcTime 0: the creditor leaves the cache with the page. */
 export function useSettings() {
   return useQuery({ queryKey: keys.settings, queryFn: api.settings, gcTime: 0 });
+}
+
+/**
+ * The name of the club at the core (trimmed) and whether it fits a direct
+ * debit file, for filling the empty creditor name of the wizard and for
+ * the hint at a different saved name; only with beitraege.einrichten. A
+ * failure counts as no name and is not retried: the name is a
+ * suggestion, never a reason for an error.
+ */
+export function useCoreClub(enabled: boolean) {
+  return useQuery({
+    queryKey: keys.coreClub,
+    queryFn: async (): Promise<CoreClub> => {
+      try {
+        const c = await api.coreClub();
+        const name = c.name?.trim() || null;
+        return { name, fits: name !== null && c.fits === true };
+      } catch {
+        return { name: null, fits: false };
+      }
+    },
+    enabled,
+    retry: false,
+    staleTime: 60_000,
+  });
 }
 
 export function useSetup() {

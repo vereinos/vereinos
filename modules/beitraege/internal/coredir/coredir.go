@@ -10,6 +10,10 @@
 // (GET /api/members, docs/konzept-beitraege.md E2), nothing is written to
 // the database or the log. Joining and leaving days and the account are
 // dropped while decoding, memberships are not kept at all.
+//
+// The name of the club (ClubName, GET /api/v1/module/club) only fills
+// the creditor name in the setup wizard and a hint; it lives in memory
+// for ClubMaxAge and is never logged.
 package coredir
 
 import (
@@ -19,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -62,6 +67,8 @@ type Config struct {
 	Client *http.Client
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
+	// Logger gets the warnings of ClubName; nil logs nothing.
+	Logger *slog.Logger
 }
 
 // Client caches the fee types and members of the core. It is safe for
@@ -72,6 +79,7 @@ type Client struct {
 
 	feeTypes list
 	members  list
+	club     clubCache
 }
 
 // list is a cached list of IDs read from one or more pages.
@@ -172,6 +180,9 @@ type page struct {
 
 // New returns a client for cfg.
 func New(cfg Config) *Client {
+	if cfg.Logger == nil {
+		cfg.Logger = slog.New(slog.DiscardHandler)
+	}
 	c := &Client{cfg: cfg, now: cfg.Now}
 	if c.now == nil {
 		c.now = time.Now
