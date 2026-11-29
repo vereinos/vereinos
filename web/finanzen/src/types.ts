@@ -387,6 +387,49 @@ export interface Overview {
   lights: Light[];
   notes: OverviewNote[];
   carry_corrections?: CarryCorrection[] | null;
+  /** The highest adopted budget against these sums (F5-iii); null without one, a draft is never compared. */
+  budget?: BudgetComparison | null;
+}
+
+/** Planned (whole year), actual and actual − planned of income, expense and surplus. */
+export interface BudgetFigures {
+  planned_in_cents: number;
+  planned_out_cents: number;
+  planned_surplus_cents: number;
+  in_cents: number;
+  out_cents: number;
+  surplus_cents: number;
+  diff_in_cents: number;
+  diff_out_cents: number;
+  diff_surplus_cents: number;
+}
+
+/** A category of an area with a planned line or actual figures; planned_in/planned_out false: not planned, planned 0. */
+export interface BudgetCompareLine {
+  area: Area;
+  category_id: string;
+  key: string;
+  name_de: string;
+  name_en: string | null;
+  planned_in_cents: number;
+  planned_out_cents: number;
+  in_cents: number;
+  out_cents: number;
+  diff_in_cents: number;
+  diff_out_cents: number;
+  planned_in: boolean;
+  planned_out: boolean;
+}
+
+/** Overview.budget: the compared version (no reference, no account of a person), its lines, the four areas and the year. */
+export interface BudgetComparison {
+  budget_id: string;
+  version: number;
+  adopted_on: string;
+  adopted_body: BudgetBody;
+  lines: BudgetCompareLine[];
+  areas: (BudgetFigures & { area: Area })[];
+  totals: BudgetFigures;
 }
 
 /** GET /api/accounts/{id}/count?day=: the balance of a cash box at the end of day as the cash book has it. */

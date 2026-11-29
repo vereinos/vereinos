@@ -759,7 +759,36 @@
       "item": "{{account}}: {{docNo}}, {{amount}}",
       "help": "Was ist eine Übertragskorrektur?"
     },
-    "budget": "Haushaltsplan {{year}}"
+    "budget": "Haushaltsplan {{year}}",
+    "plan": {
+      "title": "Soll und Ist {{year}}",
+      "head": "Haushaltsplan Version {{version}}, beschlossen am {{day}} ({{body}}).",
+      "latest": "Verglichen wird die zuletzt beschlossene Fassung; ein Nachtrag ersetzt die frühere.",
+      "yearly": "Soll gilt für das ganze Jahr, Ist ist gebucht bis {{day}}. Mitten im Jahr liegt das Ist deshalb meist unter dem Soll.",
+      "show": "Haushaltsplan {{year}} ansehen",
+      "none": "Für {{year}} ist kein Haushaltsplan beschlossen.",
+      "noneWhy": "Erst nach dem Beschluss wird mit dem Plan verglichen; ein Entwurf zählt noch nicht.",
+      "noneLink": "Zum Haushaltsplan {{year}}",
+      "help": "Hilfe zu Soll und Ist",
+      "planned": "Soll",
+      "actual": "Ist",
+      "diff": "Ist − Soll",
+      "notPlanned": "{{amount}}, nicht geplant",
+      "more": {
+        "in": "mehr eingenommen als geplant",
+        "out": "mehr ausgegeben als geplant",
+        "surplus": "Überschuss höher als geplant"
+      },
+      "less": {
+        "in": "weniger eingenommen als geplant",
+        "out": "weniger ausgegeben als geplant",
+        "surplus": "Überschuss niedriger als geplant"
+      },
+      "equal": "wie geplant",
+      "empty": "Keine Planposition und keine Buchung.",
+      "areaSum": "Summe {{area}}",
+      "total": "Gesamt"
+    }
   },
   "count": {
     "title": "Kasse zählen",

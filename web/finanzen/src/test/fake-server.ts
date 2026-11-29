@@ -265,6 +265,7 @@ export class FakeServer {
       transfers_cents: 0,
       lights: quietLights(year),
       notes: ['no_tax_advice', 'no_depreciation', 'vat_not_in_module'],
+      budget: null,
       ...structuredClone(this.overview),
     };
   }

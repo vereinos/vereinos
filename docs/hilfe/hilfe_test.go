@@ -30,7 +30,7 @@ var required = map[string][]string{
 	"finanzen-abschluss":           {"abschluss", "pruefliste", "bankbestand", "nachweis", "wiederoeffnen", "uebernommen"},
 	"finanzen-auswertung":          {"uebersicht", "ampeln", "bericht", "bestand"},
 	"finanzen-festkasse":           {"schritte", "schliessen", "naechstes-fest", "rechte"},
-	"finanzen-haushalt":            {"aufstellen", "beschluss", "nachtrag", "drucken"},
+	"finanzen-haushalt":            {"aufstellen", "beschluss", "nachtrag", "drucken", "soll-ist"},
 	"finanzen-einrichten":          {"geschaeftsjahr", "einstellungen", "konten", "anfangsbestand", "kategorien", "kostenstellen", "teilkassen"},
 	"finanzen-pruefung":            {"pruefseite", "befangen", "entwurf", "stichprobe", "unterschreiben", "bericht"},
 	"finanzen-teilkasse":           {"kassenbuch", "buchen", "zaehlen", "was-fehlt", "zuordnung", "mit-lesen", "umbuchung"},
