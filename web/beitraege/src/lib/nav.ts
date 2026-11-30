@@ -32,6 +32,7 @@ const BELOW: Record<string, string> = {
   '/collection': '/collections',
   '/collections/new': '/collections',
   '/audit': '/collections',
+  '/report': '/',
 };
 
 /** The `to` of the entry a path belongs to; null for paths outside the menu. */

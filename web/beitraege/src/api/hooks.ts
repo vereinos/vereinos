@@ -29,6 +29,7 @@ export const keys = {
   collection: (id: string) => ['collections', id] as const,
   collectionPreview: (date: string, recollect: readonly string[]) => ['collection-preview', date, recollect] as const,
   auditReport: (since: string) => ['audit-report', since] as const,
+  departmentReport: (within: string) => ['department-report', within] as const,
 };
 
 /** Retries only what may pass on its own: a server error, or no answer while online. */
@@ -194,6 +195,14 @@ export function useCollectionPreview(date: string, recollect: readonly string[],
     staleTime: 0,
     enabled,
     placeholderData: (previous, query) => (query?.queryKey[1] === date ? previous : undefined),
+  });
+}
+
+/** The account by department of the charges of within (2027, 2027-H1, 2027-Q2, 2027-03). */
+export function useDepartmentReport(within: string) {
+  return useQuery({
+    queryKey: keys.departmentReport(within),
+    queryFn: () => api.departmentReport(within),
   });
 }
 

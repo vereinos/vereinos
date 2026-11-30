@@ -837,5 +837,40 @@
       "CREDITOR": "Gläubiger-ID oder Vereinskonto geändert",
       "CHANGED": "geändert"
     }
+  },
+  "report": {
+    "title": "Abrechnung je Abteilung",
+    "intro": "Soll, Ist und Offenes der Beiträge eines Zeitraums je Abteilung und Beitragsart, mit allen bis heute erfassten Zahlungen. Nur Summen und Anzahlen, keine Namen.",
+    "periodLabel": "Zeitraum der Abrechnung",
+    "noBankFees": "Rücklastschriftgebühren gehören zum ganzen Jahr: Sie erscheinen nur, wenn du ein Jahr wählst.",
+    "status_one": "{{period}}: {{count}} Abteilung",
+    "status_other": "{{period}}: {{count}} Abteilungen",
+    "empty": "Für {{period}} gibt es keine Sollposten.",
+    "total": "Gesamt",
+    "sum": "Summe",
+    "membersOnce": "Wer in mehreren Abteilungen ist, zählt in jeder Abteilung mit, in der Gesamtzahl aber nur einmal.",
+    "small": "Wenige Mitglieder: Summen lassen auf einzelne Personen schließen, vor Weitergabe prüfen.",
+    "bankFees": "Rücklastschriftgebühren",
+    "unknownDepartment": "Unbekannte Abteilung ({{id}})",
+    "unknownFeeType": "Unbekannte Beitragsart ({{id}})",
+    "returnedCell": "{{amount}} ({{count}})",
+    "tableOf": "Abrechnung {{name}}",
+    "filesTitle": "Für die Buchhaltung",
+    "filesText": "Die CSV-Datei und der Ausdruck enthalten dieselben Summen wie diese Seite.",
+    "lang": "Sprache von CSV und Ausdruck",
+    "csv": "CSV herunterladen",
+    "print": "Drucken",
+    "col": {
+      "feeType": "Beitragsart",
+      "members": "Mitglieder",
+      "charged": "Soll",
+      "received": "Eingänge",
+      "returned": "Rücklastschriften",
+      "refunded": "Erstattungen",
+      "offset": "Verrechnungen",
+      "paid": "Ist",
+      "open": "Offen",
+      "credit": "Guthaben"
+    }
   }
 }

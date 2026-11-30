@@ -81,13 +81,17 @@ func PrenoticeList(lang string, l store.PrenoticeListing) ([]byte, error) {
 	return execute(prenoticeTemplate, p)
 }
 
-// FileName is the name of a CSV file of kind ("prenotice" or "audit")
-// in lang for the day day.
+// FileName is the name of a CSV file of kind ("prenotice", "audit" or
+// "department-report") in lang for day, or for the period of the
+// department report.
 func FileName(lang, kind, day string) string {
 	lt := listCatalog[lang]
 	base := lt.PrenoticeFile
-	if kind == "audit" {
+	switch kind {
+	case "audit":
 		base = lt.AuditFile
+	case "department-report":
+		base = reportCatalog[lang].File
 	}
 	return base + "-" + day + ".csv"
 }

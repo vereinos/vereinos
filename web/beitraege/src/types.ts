@@ -461,3 +461,45 @@ export interface AuditReport {
   created: number;
   changed: number;
 }
+
+/** The amounts of a row, a department or the whole account by department; members and returned_count count each once. */
+export interface ReportSums {
+  members: number;
+  charged_cents: number;
+  received_cents: number;
+  /** RETURN as a positive amount. */
+  returned_cents: number;
+  /** Distinct collection items returned. */
+  returned_count: number;
+  /** REFUND as a positive amount. */
+  refunded_cents: number;
+  /** OFFSET, net. */
+  offset_cents: number;
+  /** received − returned − refunded + offset. */
+  paid_cents: number;
+  open_cents: number;
+  credit_cents: number;
+}
+
+/** A fee type of a department, or its bank fees for returned debits (fee_type_id null). */
+export interface ReportRow extends ReportSums {
+  kind: 'fee' | 'bank_fees';
+  fee_type_id: string | null;
+  /** null when the core does not know (or does not answer). */
+  fee_type_name: string | null;
+}
+
+export interface ReportDepartment {
+  department_id: string;
+  /** null when the core does not know (or does not answer). */
+  department_name: string | null;
+  rows: ReportRow[];
+  total: ReportSums;
+}
+
+/** GET /api/department-report?within=: sums and counts only, no member. */
+export interface DepartmentReport {
+  within: string;
+  departments: ReportDepartment[];
+  total: ReportSums;
+}

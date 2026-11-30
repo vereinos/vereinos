@@ -819,5 +819,40 @@
       "CREDITOR": "creditor ID or club account changed",
       "CHANGED": "changed"
     }
+  },
+  "report": {
+    "title": "Account by department",
+    "intro": "Charged, paid and open fees of a period by department and fee type, with every payment recorded up to today. Sums and counts only, no names.",
+    "periodLabel": "Period of the account",
+    "noBankFees": "Bank fees for returned debits belong to the whole year: they appear only when you choose a year.",
+    "status_one": "{{period}}: {{count}} department",
+    "status_other": "{{period}}: {{count}} departments",
+    "empty": "There are no charges for {{period}}.",
+    "total": "Grand total",
+    "sum": "Total",
+    "membersOnce": "A member of several departments counts in each department, but only once in the grand total.",
+    "small": "Few members: the sums may point to individual people; check before passing them on.",
+    "bankFees": "Bank fees for returned debits",
+    "unknownDepartment": "Unknown department ({{id}})",
+    "unknownFeeType": "Unknown fee type ({{id}})",
+    "returnedCell": "{{amount}} ({{count}})",
+    "tableOf": "Account of {{name}}",
+    "filesTitle": "For the bookkeeping",
+    "filesText": "The CSV file and the printout hold the same sums as this page.",
+    "lang": "Language of CSV and printout",
+    "csv": "Download CSV",
+    "print": "Print",
+    "col": {
+      "feeType": "Fee type",
+      "members": "Members",
+      "charged": "Charged",
+      "received": "Received",
+      "returned": "Returned debits",
+      "refunded": "Refunds",
+      "offset": "Offsets",
+      "paid": "Paid",
+      "open": "Open",
+      "credit": "Credit"
+    }
   }
 }

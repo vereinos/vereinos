@@ -87,6 +87,11 @@ export function AuditPage() {
         crumbs={[{ label: t('collections.title'), to: '/collections' }, { label: t('audit.title') }]}
         subtitle={t('audit.intro')}
         help={HELP}
+        actions={
+          <Button asChild variant="outline">
+            <Link to="/report">{t('report.title')}</Link>
+          </Button>
+        }
       />
       <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
         <Field label={t('audit.sinceLabel')} hint={t('audit.sinceHint')} className="sm:max-w-xs">
