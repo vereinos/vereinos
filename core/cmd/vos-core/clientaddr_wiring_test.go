@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"codeberg.org/oerm/vereinos/core/internal/auth"
-	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
 )
 
@@ -25,7 +24,7 @@ func TestNewHandlerResolvesClientsBehindTrustedProxy(t *testing.T) {
 		{"no trusted proxies", nil, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := config.Defaults()
+			cfg := testConfig(t)
 			cfg.TrustedProxies = tc.proxies
 			c, err := newCore(storetest.New(t), cfg, testKey, slog.New(slog.NewTextHandler(io.Discard, nil)))
 			if err != nil {
@@ -58,7 +57,7 @@ func TestNewHandlerResolvesClientsBehindTrustedProxy(t *testing.T) {
 }
 
 func TestNewCoreRejectsBadTrustedProxies(t *testing.T) {
-	cfg := config.Defaults()
+	cfg := testConfig(t)
 	cfg.TrustedProxies = []string{"0.0.0.0/0"}
 	if _, err := newCore(storetest.New(t), cfg, testKey, slog.New(slog.NewTextHandler(io.Discard, nil))); err == nil || !strings.Contains(err.Error(), "trusted_proxies") {
 		t.Fatalf("newCore = %v, want a trusted_proxies error", err)

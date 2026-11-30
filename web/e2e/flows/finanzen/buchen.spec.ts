@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { day } from '../../src/i18n.ts';
 import { expect, test } from '../../src/check.ts';
 import { accountLabel, BANK, bookIt, CASH, chip, expectHelp, form, input, kind, openMenuEntry, plain, signIn, slot, status, t } from './steps.ts';
@@ -15,6 +16,8 @@ test('Buchen', async ({ page, vos }, info) => {
   await expectHelp(page.locator('header'), 'buchen');
   await expectHelp(form(page), 'bereich', t('area.help'));
   await expect(input(page, 'form.day')).toHaveValue(day());
+  // TT.MM.JJJJ: the browser itself runs in German (LANG in web/e2e/Dockerfile); locale alone sets only navigator.language and Intl.
+  expect(await dateParts(page)).toEqual(day().split('-').reverse().map(Number));
   await expect(input(page, 'form.amount')).toHaveAttribute('inputmode', 'decimal');
   await expect(page.getByText(t('form.textHint'), { exact: true })).toBeVisible();
 
@@ -99,3 +102,14 @@ test('Buchen', async ({ page, vos }, info) => {
   await expect(page.getByRole('link', { name: t('drafts.resumeLabel', { text: `Entwurf ${n}` }), exact: true })).toHaveCount(0);
   await expect(status(page, t('restore.done'))).toHaveCount(0);
 });
+
+/** The parts of the date fields of the page in the order the browser shows them, from its accessibility tree. */
+async function dateParts(page: Page): Promise<number[]> {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { nodes } = await cdp.send('Accessibility.getFullAXTree');
+    return nodes.filter((n) => n.role?.value === 'spinbutton').map((n) => Number(n.value?.value));
+  } finally {
+    await cdp.detach();
+  }
+}

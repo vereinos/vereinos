@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -56,7 +57,7 @@ func startAgent(t *testing.T, token string, change func(*agentConfig)) *agentRun
 		select {
 		case <-a.done:
 		case <-time.After(10 * time.Second):
-			t.Error("agent did not stop")
+			t.Errorf("agent did not stop%s", a.diag())
 		}
 	})
 	sock := filepath.Join(cfg.dir, PTYSocketName)
@@ -68,16 +69,33 @@ func startAgent(t *testing.T, token string, change func(*agentConfig)) *agentRun
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("agent does not listen: %v", err)
+			t.Fatalf("agent does not listen: %v%s", err, a.diag())
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Cleanup(func() { _ = a.conn.Close() })
-	if fi, err := os.Lstat(sock); err != nil || fi.Mode().Perm() != 0o666 {
-		t.Errorf("pty.sock: %v %v", fi, err)
+	// The socket accepts as soon as it listens, before listenPTY sets its
+	// mode: under load the test saw it with 0777 (umask 0) in 1 of 200
+	// runs, so it waits for 0666 rather than reading the mode once.
+	for {
+		fi, err := os.Lstat(sock)
+		if err == nil && fi.Mode().Perm() == 0o666 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Errorf("pty.sock: %v %v%s", fi, err, a.diag())
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 	a.send(t, termframe.Init, []byte(`{"token":"`+token+`"}`))
 	return a
+}
+
+// diag is the agent's log and the output so far, for failure messages: a
+// failure under load is rare, and both show where the agent stood.
+func (a *agentRun) diag() string {
+	return fmt.Sprintf("\nagent log:\n%s\noutput so far: %q", a.log.String(), a.out.String())
 }
 
 func (a *agentRun) send(t *testing.T, typ byte, p []byte) {
@@ -99,24 +117,25 @@ func printed(line string) func(string) bool {
 // the end frame came; it fails after timeout.
 func (a *agentRun) until(t *testing.T, timeout time.Duration, cond func(out string) bool) {
 	t.Helper()
-	deadline := time.Now().Add(timeout)
+	start := time.Now()
+	deadline := start.Add(timeout)
 	for !cond(a.out.String()) && a.code == nil {
 		_ = a.conn.SetReadDeadline(deadline)
 		typ, p, err := termframe.Read(a.conn)
 		if err != nil {
-			t.Fatalf("read: %v; output so far %q", err, a.out.String())
+			t.Fatalf("read after %v: %v%s", time.Since(start).Round(time.Millisecond), err, a.diag())
 		}
 		switch typ {
 		case termframe.Output:
 			a.out.Write(p)
 		case termframe.End:
 			if len(p) != 4 {
-				t.Fatalf("end frame with %d bytes", len(p))
+				t.Fatalf("end frame with %d bytes%s", len(p), a.diag())
 			}
 			code := int(int32(binary.BigEndian.Uint32(p)))
 			a.code = &code
 		default:
-			t.Fatalf("frame %#x from the agent", typ)
+			t.Fatalf("frame %#x from the agent%s", typ, a.diag())
 		}
 	}
 }
@@ -132,7 +151,7 @@ func (a *agentRun) end(t *testing.T, timeout time.Duration) int {
 		}
 		a.done <- nil
 	case <-time.After(timeout):
-		t.Fatal("agent did not return after the end frame")
+		t.Fatalf("agent did not return after the end frame%s", a.diag())
 	}
 	return *a.code
 }

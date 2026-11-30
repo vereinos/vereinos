@@ -190,6 +190,8 @@ Abläufe ändern keine Daten, die andere lesen, und melden die gemeinsame Sitzun
 
 Vier Projekte, nur Chromium: `mobile-hell`, `mobile-dunkel` (360 × 780), `desktop-hell`, `desktop-dunkel` (1280 × 800), Sprache Deutsch, Zeitzone Europe/Berlin, die Uhr läuft normal.
 
+Deutsch ist dabei zweierlei: `locale: 'de-DE'` in `playwright.config.ts` stellt `navigator.language` und `Intl` um, die Sprache von Chromium selbst kommt aus `LANG=de_DE.UTF-8` im Runner-Image (`web/e2e/Dockerfile`). Nur Letztere bestimmt, wie `<input type="date">` den Tag zeigt: mit ihr „30.11.2026“, ohne sie „11/30/2026“. `--lang=de-DE` als Startoption reichte im Headless-Chromium nicht (Foto unverändert). `finanzen/buchen` prüft die Reihenfolge Tag, Monat, Jahr über den Zugänglichkeitsbaum des Browsers. Abläufe befüllen Datumsfelder weiter mit `fill()` und ISO-Werten (`day(n)`), wie Playwright es unabhängig von der Sprache verlangt.
+
 Nach jedem Schritt und bei jedem offenen Dialog ruft ein Ablauf `vos.check(name)` auf:
 
 - **axe** mit den Tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`: `serious` und `critical` sind Befunde, `moderate` und `minor` nur Hinweise (in `report.json` unter `hints`). Was axe nicht entscheiden kann (`incomplete`, etwa Kontrast über einem Bild oder Verlauf), ist ebenfalls ein Hinweis mit `(ungeprüft)` im Text: Ein Mensch sieht sich dann den Screenshot an, besonders im Dunkelmodus.

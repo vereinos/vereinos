@@ -33,5 +33,7 @@ COPY web/chat/src/locales ./chat/src/locales
 COPY web/topbar/src/locales ./topbar/src/locales
 COPY web/app/src/locales ./app/src/locales
 WORKDIR /src/web/e2e
-ENV HOME=/tmp
+# Chromium shows <input type="date"> in its own language, which comes from LANG
+# (TT.MM.JJJJ); locale in playwright.config.ts sets only navigator.language and Intl.
+ENV HOME=/tmp LANG=de_DE.UTF-8
 ENTRYPOINT ["/src/web/e2e/node_modules/.bin/playwright", "test"]

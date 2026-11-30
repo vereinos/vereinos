@@ -16,7 +16,6 @@ import (
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
-	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 )
@@ -218,7 +217,7 @@ func TestIngressWiring(t *testing.T) {
 	if code, _, stderr := f.runIngressCmd("set", "imkerei", "--upstream", up.URL); code != 0 {
 		t.Fatalf("set: %s", stderr)
 	}
-	c, err := newCore(f.st, config.Defaults(), testKey, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	c, err := newCore(f.st, testConfig(t), testKey, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
