@@ -1,6 +1,6 @@
 # Year-end closing
 
-After 31 December you close the fiscal year in the [club treasury](/hilfe/finanzen). Afterwards the year is fixed, and the closing balances become the opening balances of the new year. Whoever has the right **Close** may close; anyone with the right **Read** can see the page. A sub cash box does not see it.
+After 31 December you close the fiscal year in the [club treasury](/hilfe/finanzen). Afterwards the year is fixed, and the closing balances become the opening balances of the new year. Whoever has the right **Close** may close; anyone with the right **Read** can see the page. A sub cash box does not see it. If [four eyes](/hilfe/finanzen-freigaben) is on, the button in the dialog reads **Request closing …**: the year is closed only once a second person with **Close** or **Confirm** agrees under **Approvals**.
 
 ## Closing {#abschluss}
 

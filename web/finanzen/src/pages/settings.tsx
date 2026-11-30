@@ -25,6 +25,12 @@ export function SettingsPage() {
   const categories = useCategories();
   const costCenters = useCostCenters();
   const [message, setMessage] = useState<string | null>(null);
+  // A request to switch four eyes off: the message shows the hourglass, not the tick.
+  const [waiting, setWaiting] = useState(false);
+  const done = (m: string, w = false) => {
+    setMessage(m);
+    setWaiting(w);
+  };
   const count = (n: number | undefined) => (n === undefined ? '…' : String(n));
   return (
     <>
@@ -39,8 +45,8 @@ export function SettingsPage() {
         }
       />
       <StatusBanners />
-      <Message text={message} />
-      <YearCard onDone={setMessage} />
+      <Message text={message} waiting={waiting} />
+      <YearCard onDone={done} />
       <nav aria-label={t('settings.cards.label')} className="grid gap-3 sm:grid-cols-2">
         <SetupCard
           to="/accounts"
@@ -61,8 +67,8 @@ export function SettingsPage() {
         <ErrorView error={settings.error} retry={() => void settings.refetch()} />
       ) : (
         <>
-          <SettingsForm settings={settings.data} onDone={setMessage} />
-          <FourEyesCard settings={settings.data} onDone={setMessage} />
+          <SettingsForm settings={settings.data} onDone={done} />
+          <FourEyesCard settings={settings.data} onDone={done} />
         </>
       )}
     </>

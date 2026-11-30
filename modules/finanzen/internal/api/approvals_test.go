@@ -15,10 +15,18 @@ import (
 // never reach a log.
 const stornoReason = "Spende von Hilde Muster doppelt"
 
-// fourEyes switches four eyes as kasse.
+// fourEyes switches four eyes as kasse; switching it off when it is on is
+// a FOUR_EYES_OFF that sub-zweite with bestaetigen confirms.
 func (b books) fourEyes(on bool) {
 	b.t.Helper()
-	mustStatus(b.t, b.do(b.kasse, "PUT", "/api/settings", map[string]any{"small_business": true, "four_eyes": on}), http.StatusOK)
+	w := b.do(b.kasse, "PUT", "/api/settings", map[string]any{"small_business": true, "four_eyes": on})
+	if w.Code == http.StatusAccepted && !on {
+		a := decodeBody[settingsRequested](b.t, w).Approval
+		second := b.signIn("sub-zweite", RightConfirm)
+		mustStatus(b.t, b.do(second, "POST", "/api/approvals/"+a.ID+"/confirm", confirmBody(a.PayloadSHA256)), http.StatusOK)
+		return
+	}
+	mustStatus(b.t, w, http.StatusOK)
 }
 
 // requestReverse asks for the reversal of id as cookie and returns the
@@ -58,7 +66,7 @@ func TestFourEyesOff(t *testing.T) {
 			if got := decodeBody[entriesView](t, w).Entries; len(got) != 1 || got[0].ReversesID == nil || *got[0].ReversesID != e.ID {
 				t.Fatalf("%s", w.Body.String())
 			}
-			if n := b.query(`SELECT count(*) FROM approvals`); n != int64(0) {
+			if n := b.query(`SELECT count(*) FROM approvals WHERE action = 'REVERSE'`); n != int64(0) {
 				t.Fatalf("%v approvals", n)
 			}
 		})

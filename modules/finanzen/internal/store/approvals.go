@@ -10,15 +10,17 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
 )
 
-// Four eyes (F4d-i, docs/finanzen-verfahren.md section 16): with
-// settings.four_eyes on, a reversal is an approval that takes effect when
-// another account confirms exactly its stored content. The helpers at the
-// end serve approvals and year_reopenings alike.
+// Four eyes (F4d-i, F4d-ii, docs/finanzen-verfahren.md section 16): with
+// settings.four_eyes on, a reversal, switching four eyes off and closing a
+// year are approvals that take effect when another account confirms
+// exactly their stored content. The helpers at the end serve approvals
+// and year_reopenings alike.
 
 // The states of an approval, those of a request to reopen.
 const (
@@ -32,8 +34,19 @@ const (
 // ApprovalStates are the states of an approval, in the order of a filter.
 var ApprovalStates = []string{ApprovalPending, ApprovalConfirmed, ApprovalDeclined, ApprovalWithdrawn, ApprovalExpired}
 
-// ActionReverse is the action of an approval of a reversal.
-const ActionReverse = "REVERSE"
+// The actions of an approval.
+const (
+	// ActionReverse reverses an entry (object_id the entry).
+	ActionReverse = "REVERSE"
+	// ActionFourEyesOff switches four eyes off (object_id "settings").
+	ActionFourEyesOff = "FOUR_EYES_OFF"
+	// ActionCloseYear closes a fiscal year (object_id the year).
+	ActionCloseYear = "CLOSE_YEAR"
+)
+
+// MaxApprovalPayload bounds the payload of an approval in bytes, as the
+// CHECK of approvals does.
+const MaxApprovalPayload = 16384
 
 var (
 	// ErrFourEyes means four eyes is on: the change needs an approval.
@@ -85,6 +98,10 @@ type reversePayload struct {
 	Reason   string `json:"reason"`
 }
 
+// errOtherObject means a stored payload names another object than its
+// approval; the CHECK of approvals prevents it.
+var errOtherObject = errors.New("store: approval payload names another object")
+
 // approvalTable is the table approvals for the helpers below; retain_until
 // stays as set at the request.
 var approvalTable = requestTable{name: "approvals", action: AuditApproval, closed: ErrApprovalClosed}
@@ -99,8 +116,11 @@ func scanApproval(row interface{ Scan(...any) error }) (Approval, error) {
 	return a, err
 }
 
-// withAccounts sets the accounts of a's object.
+// withAccounts sets the accounts of a's object; only a reversal has any.
 func withAccounts(ctx context.Context, q querier, a *Approval) error {
+	if a.Action != ActionReverse {
+		return nil
+	}
 	list, err := entryAccounts(ctx, q, a.ObjectID)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return err
@@ -156,33 +176,9 @@ func (s *Store) RequestReverse(ctx context.Context, id, bookedOn, reason, sub st
 				object = o
 			}
 		}
-		var pending bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM approvals WHERE action = ? AND object_id = ? AND state = ?)`,
-			ActionReverse, object.ID, ApprovalPending).Scan(&pending); err != nil {
-			return fmt.Errorf("store: request reverse: %w", err)
-		}
-		if pending {
-			return ErrApprovalPending
-		}
-		payload, err := json.Marshal(reversePayload{Action: ActionReverse, EntryID: object.ID, BookedOn: bookedOn, Reason: reason})
-		if err != nil {
-			return fmt.Errorf("store: request reverse: %w", err)
-		}
-		sum := sha256.Sum256(payload)
-		now := s.now()
-		out = Approval{ID: s.newID(), Action: ActionReverse, ObjectID: object.ID, Payload: payload, PayloadSHA256: hex.EncodeToString(sum[:]),
-			State: ApprovalPending, RequestedAt: formatTime(now), ExpiresAt: formatTime(now.AddDate(0, 0, retention.ApprovalDays)), Mine: true,
-			requestedBy: sub}
-		_, err = tx.ExecContext(ctx, `INSERT INTO approvals (id, action, object_id, payload, payload_sha256, requested_by_sub, requested_at, expires_at,
-				state, retain_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, out.ID, out.Action, out.ObjectID, string(payload), out.PayloadSHA256,
-			nullable(sub), out.RequestedAt, out.ExpiresAt, out.State, retention.ApprovalRetainUntil(s.Today()).Format(time.DateOnly))
-		if err != nil {
-			return fmt.Errorf("store: request reverse: %w", err)
-		}
-		if err := withAccounts(ctx, tx, &out); err != nil {
-			return err
-		}
-		return s.audit(ctx, tx, sub, AuditApproval, out.ID, DetailRequested)
+		out, err = s.insertApproval(ctx, tx, ActionReverse, object.ID,
+			reversePayload{Action: ActionReverse, EntryID: object.ID, BookedOn: bookedOn, Reason: reason}, sub)
+		return err
 	})
 	if err != nil {
 		return Approval{}, err
@@ -190,18 +186,72 @@ func (s *Store) RequestReverse(ctx context.Context, id, bookedOn, reason, sub st
 	return out, nil
 }
 
+// insertApproval requests action on objectID with payload (a struct
+// with a fixed order of fields) as sub in tx: ErrApprovalPending when
+// the object has an open approval of the action, ErrInvalid when the
+// payload is longer than MaxApprovalPayload. The approval expires after
+// retention.ApprovalDays; it writes APPROVAL/REQUESTED.
+func (s *Store) insertApproval(ctx context.Context, tx *sql.Tx, action, objectID string, payload any, sub string) (Approval, error) {
+	var pending bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM approvals WHERE action = ? AND object_id = ? AND state = ?)`,
+		action, objectID, ApprovalPending).Scan(&pending); err != nil {
+		return Approval{}, fmt.Errorf("store: request approval: %w", err)
+	}
+	if pending {
+		return Approval{}, ErrApprovalPending
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return Approval{}, fmt.Errorf("store: request approval: %w", err)
+	}
+	if len(body) > MaxApprovalPayload {
+		return Approval{}, invalid("payload")
+	}
+	sum := sha256.Sum256(body)
+	now := s.now()
+	out := Approval{ID: s.newID(), Action: action, ObjectID: objectID, Payload: body, PayloadSHA256: hex.EncodeToString(sum[:]),
+		State: ApprovalPending, RequestedAt: formatTime(now), ExpiresAt: formatTime(now.AddDate(0, 0, retention.ApprovalDays)), Mine: true,
+		requestedBy: sub}
+	_, err = tx.ExecContext(ctx, `INSERT INTO approvals (id, action, object_id, payload, payload_sha256, requested_by_sub, requested_at, expires_at,
+			state, retain_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, out.ID, out.Action, out.ObjectID, string(body), out.PayloadSHA256,
+		nullable(sub), out.RequestedAt, out.ExpiresAt, out.State, retention.ApprovalRetainUntil(s.Today()).Format(time.DateOnly))
+	if err != nil {
+		return Approval{}, fmt.Errorf("store: request approval: %w", err)
+	}
+	if err := withAccounts(ctx, tx, &out); err != nil {
+		return Approval{}, err
+	}
+	if err := s.audit(ctx, tx, sub, AuditApproval, out.ID, DetailRequested); err != nil {
+		return Approval{}, err
+	}
+	return out, nil
+}
+
+// decodePayload reads the stored payload of a strictly into v.
+func decodePayload(a *Approval, v any) error {
+	dec := json.NewDecoder(bytes.NewReader(a.Payload))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		return fmt.Errorf("store: approval payload: %w", err)
+	}
+	return nil
+}
+
 // ConfirmApproval confirms the approval id as sub, who names the
 // payload_sha256 shown, and runs its effect from the stored payload in
 // one immediate transaction that first lets due approvals expire. sub
 // must not be the account that requested it (ErrSamePerson; the CHECK of
-// approvals holds it as well). A REVERSE books as the requesting account
-// with the checks of ReverseEntry; any error of the effect rolls back and
-// leaves the approval PENDING. It writes APPROVAL/CONFIRMED as sub. The
-// rights are the caller's.
+// approvals holds it as well). Each effect runs as the requesting
+// account: a REVERSE books with the checks of ReverseEntry, a
+// FOUR_EYES_OFF sets four_eyes to 0 (SETTINGS_CHANGED/FOUR_EYES_OFF; none
+// when it is 0 already), a CLOSE_YEAR closes the year with the checks of
+// CloseYear (closeYear). Any error of the effect rolls back and leaves the
+// approval PENDING. It writes APPROVAL/CONFIRMED as sub. The rights are
+// the caller's.
 //
 // Errors: ErrNotFound, ErrExpired (also when this call expired it),
 // ErrApprovalClosed, ErrSamePerson, ErrPayloadMismatch and those of
-// ReverseEntry.
+// ReverseEntry or CloseYear.
 func (s *Store) ConfirmApproval(ctx context.Context, id, payloadSHA256, sub string) (Approval, error) {
 	return onPending(ctx, s, approvalTable, id, readApproval, func(tx *sql.Tx, a *Approval) error {
 		if a.RequestedBy(sub) || sub == "" {
@@ -216,15 +266,35 @@ func (s *Store) ConfirmApproval(ctx context.Context, id, payloadSHA256, sub stri
 		switch a.Action {
 		case ActionReverse:
 			var p reversePayload
-			dec := json.NewDecoder(bytes.NewReader(a.Payload))
-			dec.DisallowUnknownFields()
-			if err := dec.Decode(&p); err != nil {
-				return fmt.Errorf("store: approval payload: %w", err)
+			if err := decodePayload(a, &p); err != nil {
+				return err
 			}
 			if p.Action != a.Action || p.EntryID != a.ObjectID {
-				return fmt.Errorf("store: approval payload names another object")
+				return errOtherObject
 			}
 			if _, err := s.reverse(ctx, tx, p.EntryID, p.BookedOn, p.Reason, a.requestedBy); err != nil {
+				return err
+			}
+		case ActionFourEyesOff:
+			var p fourEyesOffPayload
+			if err := decodePayload(a, &p); err != nil {
+				return err
+			}
+			if p.Action != a.Action || a.ObjectID != settingsObject {
+				return errOtherObject
+			}
+			if err := s.fourEyesOff(ctx, tx, a.requestedBy); err != nil {
+				return err
+			}
+		case ActionCloseYear:
+			var p closeYearPayload
+			if err := decodePayload(a, &p); err != nil {
+				return err
+			}
+			if p.Action != a.Action || strconv.Itoa(p.Year) != a.ObjectID {
+				return errOtherObject
+			}
+			if _, err := s.closeYear(ctx, tx, p.Year, p.input(), a.requestedBy); err != nil {
 				return err
 			}
 		default:

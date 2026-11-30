@@ -33,11 +33,7 @@ Before saving, the dialog sums everything up (“Record a payment of €30.00 in
 
 ## Cancellation and correction {#storno}
 
-**Cancel charge** adds a cancellation with the opposite amount; both stay in the history. A cancellation cannot be cancelled, and a cancelled charge not a second time. What was paid on the charge becomes credit.
-
-**Correct** is only offered on the latest revision that is not cancelled. You enter the new amount (from €0.00) and, if needed, a new due day from 1 January 2000 to two years after the end of the period. This creates a cancellation of the old and a new charge with the new amount, without reduction; payments so far still count. Both ask once more first.
-
-If someone else cancelled or corrected the charge meanwhile, the dialog says so and the history reloads. If a member was deleted in the club, their charges can still be paid, cancelled, offset and refunded so the books can be settled, but no longer corrected.
+**Cancel charge** adds a cancellation with the opposite amount; both stay in the history. A cancellation cannot be cancelled, and a cancelled charge not a second time. What was paid on the charge becomes credit. **Correct** is only offered on the latest revision that is not cancelled. You enter the new amount (from €0.00) and, if needed, a new due day from 1 January 2000 to two years after the end of the period. This creates a cancellation of the old and a new charge with the new amount, without reduction; payments so far still count. Both ask once more first. If someone else cancelled or corrected the charge meanwhile, the dialog says so and the history reloads. If a member was deleted in the club, their charges can still be paid, cancelled, offset and refunded so the books can be settled, but no longer corrected.
 
 ## Credit {#guthaben}
 
@@ -45,9 +41,7 @@ If more was paid than owed, for example after a cancellation, the balance is neg
 
 ## Fee rates {#saetze}
 
-Under **Rates** you find the fee types of the club by department, each with the rate of today and its history. The club creates the fee types themselves with its departments. With **Create rate** you enter the **amount in euros** for the whole period, at most to the cent (12.50); the **rhythm** (yearly, half-yearly, quarterly or monthly); **applies from**, the month from whose first day the rate applies; and **due after days**, how many days after the start of the period the fee is due.
-
-A fee type has only one rate from a given month. You enter a raise as a new rate from the month it applies; the old one stays in the history.
+Under **Rates** you find the fee types of the club by department, each with the rate of today and its history. The club creates the fee types themselves with its departments. With **Create rate** you enter the **amount in euros** for the whole period, at most to the cent (12.50); the **rhythm** (yearly, half-yearly, quarterly or monthly); **applies from**, the month from whose first day the rate applies; and **due after days**, how many days after the start of the period the fee is due. A fee type has only one rate from a given month. You enter a raise as a new rate from the month it applies; the old one stays in the history.
 
 ## Reductions {#ermaessigungen}
 
@@ -58,3 +52,9 @@ With **Assign reduction** you find the member by name or number and enter from w
 ## Payers {#zahler}
 
 Under **Payers** every member is listed with who pays the fee and how: by **bank transfer** or **direct debit**. With **Edit** you choose “pays themselves” or another member, for example a parent for the children. There are no chains: whoever pays for others has no payer. **Remove entry** deletes the row; the preview of the charge run then points to the member without a payer.
+
+## Roles and the menu Finances {#rollen}
+
+Membership fees suggests four roles ([Roles](/hilfe/rollen)). **Treasurer** has all four rights; **View membership fees**, **Auditor** and **Board** only **View fees and reports**. A suggestion only applies once the administration takes it over under **Administration → Roles**; a new role then applies to the people it is assigned to. **If Auditor or Board already exists**, for example from the [club treasury](/hilfe/finanzen), taking over extends that role: everyone who already holds it gets the right at once, without a new assignment. With the right you see everything the pages show: names and member numbers, charges, payments, open items and history per member, payers, reductions per member with type, period and the date the proof was checked (never the proof itself; the type alone, such as “social rate”, can hint at someone’s social situation or health), mandates with account holder, reference and masked IBAN (DE89 •••• 1234), pre-notifications, collections with their items and the reason of a returned debit (such as insufficient funds), the audit, the report per department and the creditor details of the club (IBAN masked). You can take along the report per department as CSV and printout and the audit as CSV with account ID and mandate reference. The full IBAN, the mandate form, the report for the account holder, the list of pre-notifications, the debit file and every change stay closed. The audit of the accounts needs this (samples of charges and payments, returned debits, mandate changes); the board is responsible for the data and decides on reminders and expulsion. If you do not want to show names to auditors, do not take over the suggestion.
+
+Membership fees belongs to the menu **Finances** with the cash book and donations: the app grid has one tile **Finances**, the menu shows the pages of the group first, among them **Fees** (the charges), then Collection and the other pages, on phones from the fifth destination on under **More**.

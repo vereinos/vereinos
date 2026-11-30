@@ -96,39 +96,76 @@ func fourEyes(ctx context.Context, q querier) (bool, error) {
 	return on, nil
 }
 
+// fourEyesOffPayload is the payload of FOUR_EYES_OFF.
+type fourEyesOffPayload struct {
+	Action string `json:"action"`
+}
+
 // PutSettings saves in (checked by Validate here too) as sub and writes
-// SETTINGS_CHANGED/UPDATED; a change of four_eyes adds
-// SETTINGS_CHANGED/FOUR_EYES_ON or FOUR_EYES_OFF. Approvals still open
-// when four eyes goes off stay as they are.
-func (s *Store) PutSettings(ctx context.Context, in SettingsInput, sub string) (Settings, error) {
+// SETTINGS_CHANGED/UPDATED; switching four eyes on adds
+// SETTINGS_CHANGED/FOUR_EYES_ON. With four eyes on, four_eyes false does
+// not switch it off: in the same transaction, after due approvals
+// expired, it requests FOUR_EYES_OFF (APPROVAL/REQUESTED) and returns
+// it, four_eyes stays 1 and the other fields are saved. With such an
+// approval open already the whole call is ErrApprovalPending and changes
+// nothing. Switching off takes effect only through ConfirmApproval.
+func (s *Store) PutSettings(ctx context.Context, in SettingsInput, sub string) (Settings, *Approval, error) {
 	if err := in.Validate(); err != nil {
-		return Settings{}, err
+		return Settings{}, nil, err
 	}
 	var out Settings
+	var approval *Approval
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		was, err := fourEyes(ctx, tx)
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE settings SET notify_role = ?, small_business = ?, four_eyes = coalesce(?, four_eyes), updated_by_sub = ?,
-			updated_at = ? WHERE id = 1`, in.NotifyRole, *in.SmallBusiness, in.FourEyes, nullable(sub), formatTime(s.now()))
+		on := was || (in.FourEyes != nil && *in.FourEyes)
+		off := was && in.FourEyes != nil && !*in.FourEyes
+		if off {
+			if _, err := s.expireDue(ctx, tx, approvalTable); err != nil {
+				return err
+			}
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE settings SET notify_role = ?, small_business = ?, four_eyes = ?, updated_by_sub = ?,
+			updated_at = ? WHERE id = 1`, in.NotifyRole, *in.SmallBusiness, on, nullable(sub), formatTime(s.now()))
 		if err != nil {
 			return fmt.Errorf("store: put settings: %w", err)
 		}
 		if err := s.audit(ctx, tx, sub, AuditSettingsChanged, settingsObject, DetailUpdated); err != nil {
 			return err
 		}
-		if in.FourEyes != nil && *in.FourEyes != was {
-			detail := DetailFourEyesOff
-			if *in.FourEyes {
-				detail = DetailFourEyesOn
-			}
-			if err := s.audit(ctx, tx, sub, AuditSettingsChanged, settingsObject, detail); err != nil {
+		if on && !was {
+			if err := s.audit(ctx, tx, sub, AuditSettingsChanged, settingsObject, DetailFourEyesOn); err != nil {
 				return err
 			}
+		}
+		if off {
+			a, err := s.insertApproval(ctx, tx, ActionFourEyesOff, settingsObject, fourEyesOffPayload{Action: ActionFourEyesOff}, sub)
+			if err != nil {
+				return err
+			}
+			approval = &a
 		}
 		out, err = readSettings(ctx, tx)
 		return err
 	})
-	return out, err
+	if err != nil {
+		return Settings{}, nil, err
+	}
+	return out, approval, nil
+}
+
+// fourEyesOff switches four eyes off in tx as sub, the requesting account
+// of a confirmed FOUR_EYES_OFF: SETTINGS_CHANGED/FOUR_EYES_OFF, nothing
+// when it is off already.
+func (s *Store) fourEyesOff(ctx context.Context, tx *sql.Tx, sub string) error {
+	on, err := fourEyes(ctx, tx)
+	if err != nil || !on {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE settings SET four_eyes = 0 WHERE id = 1`); err != nil {
+		return fmt.Errorf("store: four eyes off: %w", err)
+	}
+	return s.audit(ctx, tx, sub, AuditSettingsChanged, settingsObject, DetailFourEyesOff)
 }

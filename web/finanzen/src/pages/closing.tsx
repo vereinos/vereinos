@@ -8,7 +8,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Select } from '@vereinos/ui/components/select';
 import { cn } from '@vereinos/ui/lib/utils';
-import { keys, useAccounts, useCategories, useClosing, useYears } from '@/api/hooks';
+import { keys, useAccounts, useCategories, useClosing, useMe, useYears } from '@/api/hooks';
 import { StatusBanners } from '@/components/banners';
 import { CarryCorrections, carryCovered, type NotedCorrection } from '@/components/carry-correction';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -88,9 +88,12 @@ export function ClosingPage() {
   const [message, setMessage] = useState<string | null>(null);
   // The cash boxes a closing just corrected: "Kasse bald zählen" stays with the message.
   const [toCount, setToCount] = useState<string[]>([]);
-  const onMessage = (m: string | null, count: string[] = []) => {
+  // A closing that waits for approval: the message links to it.
+  const [toApprovals, setToApprovals] = useState(false);
+  const onMessage = (m: string | null, count: string[] = [], approval = false) => {
     setMessage(m);
     setToCount(count);
+    setToApprovals(approval);
   };
 
   const header = <PageHeader title={year === null ? t('closing.title') : t('closing.titleYear', { year })} help={`${HELP}#abschluss`} />;
@@ -152,7 +155,13 @@ export function ClosingPage() {
         </Select>
       </div>
       <div className="print:hidden">
-        <Message text={message} />
+        <Message text={message} waiting={toApprovals}>
+          {toApprovals && (
+            <Button asChild variant="outline">
+              <Link to="/approvals">{t('closing.close.toApprovals')}</Link>
+            </Button>
+          )}
+        </Message>
         {toCount.length > 0 && <CountSoon accounts={toCount} year={year} />}
       </div>
       <YearView key={year} year={year} onMessage={onMessage} />
@@ -161,7 +170,7 @@ export function ClosingPage() {
 }
 
 /** What a part of the page says after a step: the text and the cash boxes to count soon. */
-type OnMessage = (m: string | null, count?: string[]) => void;
+type OnMessage = (m: string | null, count?: string[], approval?: boolean) => void;
 
 /** "Kasse bald zählen" after a closing with a carry correction (R4-z): a hint, no duty. */
 function CountSoon({ accounts, year }: { accounts: string[]; year: number }) {
@@ -233,6 +242,8 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
   const [error, setError] = useState<unknown>(null);
   const [noted, setNoted] = useState<Record<string, NotedCorrection>>({});
   const categories = useCategories();
+  // With four eyes the button asks for the closing; the server decides (202 also when it was switched on since).
+  const fourEyes = useMe().data?.four_eyes === true;
   const sending = useRef(false);
   const carry = c.carry ?? [];
   // A noted correction of an account no longer in a correctable conflict is not sent.
@@ -273,12 +284,20 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
     setBusy(true);
     setError(null);
     try {
-      await api.closeYear(c.year, {
+      const result = await api.closeYear(c.year, {
         confirm: true,
         checklist_sha256: c.checklist_sha256,
         bank: parsed.map((p) => ({ account_id: p.b.account_id, statement_cents: p.cents ?? 0 })),
         ...(corrections.length > 0 ? { corrections } : {}),
       });
+      if ('approval' in result) {
+        // Four eyes: nothing is closed yet; the year stays open until another person confirms.
+        onMessage(t('closing.close.requested', { year: c.year }), [], true);
+        setAsking(false);
+        focus.restore();
+        await refresh();
+        return;
+      }
       // The page above keeps the message while this part gives way to the closed year.
       onMessage(
         t(corrections.length > 0 ? 'closing.close.doneCarry' : 'closing.close.done', { year: c.year, next: c.year + 1 }),
@@ -422,7 +441,7 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
 
       {may.close && (
         <div className="flex flex-col items-start gap-2">
-          <ChangeError error={error} names={names} />
+          <ChangeError error={error} names={names} context="closeYear" />
           {why && (
             <p id="closing-why" className="text-body-medium text-on-surface-variant">
               {t(why)}
@@ -449,7 +468,7 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
         open={asking}
         title={t('closing.close.confirmTitle', { year: c.year })}
         text={t('closing.close.confirmText', { year: c.year })}
-        confirm={t('closing.close.confirm', { year: c.year })}
+        confirm={t(fourEyes ? 'closing.close.request' : 'closing.close.confirm', { year: c.year })}
         busy={busy}
         hold
         onCancel={cancel}
@@ -472,6 +491,7 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
           })}
           <li>{t('closing.close.correct', { year: c.year })}</li>
           <li>{t('closing.close.reopen')}</li>
+          {fourEyes && <li>{t('closing.close.fourEyes')}</li>}
         </ul>
       </ConfirmDialog>
     </div>

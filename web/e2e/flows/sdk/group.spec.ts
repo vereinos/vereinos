@@ -14,7 +14,13 @@ const host = env.selftestURL.replace('//selftest-', '//gruppentest-');
 const realAnchor = env.module === 'finanzen';
 const anchor = realAnchor ? env.moduleURL : env.selftestURL.replace('//selftest-', '//finanzen-');
 const anchorPages = realAnchor ? { Kassenbuch: `${anchor}/` } : { Kassenbuch: `${anchor}/group/`, Kassenbericht: `${anchor}/group/bericht` };
-const labels = [...Object.keys(anchorPages), 'Gruppentest', 'Notizen'];
+// A module under test that is in the group itself adds its pages; after the
+// anchor the core sorts the modules by name, so "Beiträge" comes before
+// "Gruppentest".
+const memberPages: Record<string, Record<string, string>> = { beitraege: { Beiträge: `${env.moduleURL}/` } };
+const ownPages = memberPages[env.module] ?? {};
+const groupPages = { ...anchorPages, ...ownPages, Gruppentest: `${host}/group/` };
+const labels = [...Object.keys(groupPages), 'Notizen'];
 
 test('Menügruppe', async ({ page, vos }, info) => {
   const phone = !!info.project.use.isMobile;
@@ -28,7 +34,7 @@ test('Menügruppe', async ({ page, vos }, info) => {
   // The pages of the group first, the anchor first, then the own links.
   await expect(links).toHaveText(labels);
   const hrefs = await links.evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));
-  expect(hrefs).toEqual([...Object.values(anchorPages), `${host}/group/`, `${host}/group/notizen`]);
+  expect(hrefs).toEqual([...Object.values(groupPages), `${host}/group/notizen`]);
   await expect(nav.getByRole('link', { name: 'Gruppentest' })).toHaveAttribute('aria-current', 'page');
   await expect(nav.locator('[aria-current]')).toHaveCount(1);
   // At most five entries: no "More" (only from six on).
