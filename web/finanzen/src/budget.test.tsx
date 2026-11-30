@@ -52,6 +52,9 @@ const adopts = () => server.callsTo('POST', /^\/api\/budgets\/[^/]+\/adopt$/);
 const shown = (root: HTMLElement) => root.querySelector<HTMLElement>('[data-print-budget]')!;
 const area = (root: HTMLElement, a: string) => root.querySelector<HTMLElement>(`[data-print-budget] [data-area="${a}"]`);
 const versionCard = (root: HTMLElement, n: number) => root.querySelector<HTMLElement>(`[data-version="${n}"]`)!;
+/** Waits until the focus is on the message (role=status) that says text. */
+const messageFocused = (text: string) =>
+  until(() => document.activeElement?.getAttribute('role') === 'status' && plain(document.activeElement.textContent ?? '') === plain(text));
 
 /** Opens "Position hinzufügen" and fills the dialog. */
 async function addLine(root: HTMLElement, f: { category?: string; area?: string; direction?: 'Einnahme' | 'Ausgabe'; amount?: string }) {
@@ -184,6 +187,8 @@ describe('a year without a budget', () => {
     await until(() => app.text().includes(de.budget.noLines));
     expect(server.callsTo('POST', '/api/years/2026/budgets')).toEqual([{ method: 'POST', path: '/api/years/2026/budgets', body: {} }]);
     expect(app.text()).toContain(t('budget.create.done', { n: 1 }));
+    // The button is gone: the message has the focus, not the body.
+    await messageFocused(t('budget.create.done', { n: 1 }));
     expect(shown(app.container).textContent).toContain('Version 1');
     expect(shown(app.container).querySelector('[data-state="draft"]')!.textContent).toBe('Entwurf');
     expect(queryButton(app.container, de.budget.adopt.button)).toBeUndefined();
@@ -255,6 +260,21 @@ describe('a draft', () => {
     await submit(d, 'Speichern');
     expect(d.textContent).toContain(de.budget.form.directionMissing);
     expect(puts()).toEqual([]);
+  });
+
+  it('refuses to change a line onto the key of another line, without a request', async () => {
+    server.budgets[0]!.lines.push(RENT);
+    const app = await open('/budget?year=2026', () => area(document.body, 'ZB') !== null);
+    await click(button(app.container, 'Mitgliedsbeiträge, ideeller Bereich, Einnahme ändern'));
+    const d = openDialog();
+    await type(field<HTMLSelectElement>(d, 'Kategorie'), 'cat-rent');
+    await type(field<HTMLSelectElement>(d, 'Bereich'), 'ZB');
+    await submit(d, 'Speichern');
+    const category = field<HTMLSelectElement>(d, 'Kategorie');
+    expect(category.getAttribute('aria-invalid')).toBe('true');
+    expect(document.getElementById(category.getAttribute('aria-describedby')!.split(' ').at(-1)!)?.textContent).toContain(de.budget.form.duplicate);
+    expect(puts()).toEqual([]);
+    expect(document.querySelector('dialog[open]')).not.toBeNull();
   });
 
   it('changes and removes a line, each with one PUT of the whole list; the sums follow the answer (AK 3)', async () => {
@@ -473,6 +493,7 @@ describe('adopted versions', () => {
     await click(button(app.container, de.budget.supplement.button));
     await until(() => versionCard(app.container, 2) !== null && queryButton(app.container, de.budget.line.add) !== undefined);
     expect(server.callsTo('POST', '/api/years/2026/budgets')).toHaveLength(1);
+    await messageFocused(t('budget.supplement.done', { n: 2 }));
     expect(versionCard(app.container, 2).querySelector('[data-state="draft"]')).not.toBeNull();
     expect(versionCard(app.container, 1).querySelector('[data-state="current"]')).not.toBeNull();
     expect(server.budgets[1]!.lines).toEqual(server.budgets[0]!.lines);
@@ -555,12 +576,23 @@ describe('a copy of the year before (F5-iv)', () => {
     await until(() => area(app.container, 'ZB') !== null);
     expect(server.callsTo('POST', '/api/years/2026/budgets')).toEqual([{ method: 'POST', path: '/api/years/2026/budgets', body: { copy_from: v2.id } }]);
     expect(app.text()).toContain(t('budget.copy.done', { prev: 2025 }));
-    expect(t('budget.copy.done', { prev: 2025 })).toBe('Version 1 aus dem Plan 2025 übernommen – Beträge bitte prüfen.');
+    expect(t('budget.copy.done', { prev: 2025 })).toBe('Version 1 aus dem Haushaltsplan 2025 übernommen – Beträge bitte prüfen.');
+    await messageFocused(t('budget.copy.done', { prev: 2025 }));
     expect(shown(app.container).querySelector('[data-state="draft"]')).not.toBeNull();
     expect(plain(shown(app.container).textContent!)).toContain('Version 1');
     expect(server.budgets.at(-1)!.lines).toEqual(server.budgets[1]!.lines);
     expect(server.budgets[1]!.state).toBe('ADOPTED');
     expect(copyButton()).toBeUndefined();
+  });
+
+  it('starts empty on "Leer aufstellen" and gives the focus to the message', async () => {
+    adopted2025();
+    const app = await open('/budget?year=2026', () => copyButton() !== undefined);
+    await click(button(app.container, de.budget.copy.empty));
+    await until(() => app.text().includes(de.budget.noLines));
+    expect(server.callsTo('POST', '/api/years/2026/budgets')).toEqual([{ method: 'POST', path: '/api/years/2026/budgets', body: {} }]);
+    await messageFocused(t('budget.create.done', { n: 1 }));
+    expect(document.activeElement!.getAttribute('tabindex')).toBe('-1');
   });
 
   it('marks a line of a deactivated category in a draft and in an adopted version (AK 7)', async () => {

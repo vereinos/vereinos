@@ -17,6 +17,7 @@ test('Haushaltsplan', async ({ page, vos }, info) => {
   const n = slot(info);
   const area = AREAS[n]!;
   const year = Number(day().slice(0, 4));
+  const phone = !!info.project.use.hasTouch;
   await signIn(page, vos);
   await openMenuEntry(page, 'nav.overview');
   await page.getByRole('link', { name: t('overview.budget', { year }), exact: true }).click();
@@ -30,7 +31,11 @@ test('Haushaltsplan', async ({ page, vos }, info) => {
     const create = page.getByRole('button', { name: t('budget.create.button'), exact: true });
     const supplement = page.getByRole('button', { name: t('budget.supplement.button'), exact: true });
     const discard = page.getByRole('button', { name: t('budget.discard.button'), exact: true });
-    await expect(create.or(supplement).or(discard).first()).toBeVisible();
+    // After some runs on one server the year has all its versions: say so instead of waiting for a button that never comes.
+    const full = page.getByText(t('budget.full', { max: 20 }), { exact: true });
+    const notFull = async () => expect(await full.isVisible(), 'frischer Server nötig, 20 Versionen erreicht').toBe(false);
+    await expect(create.or(supplement).or(discard).or(full).first()).toBeVisible();
+    await notFull();
     // A draft left by a turn that failed: discarded, so this turn starts from the valid version.
     if (await discard.isVisible()) {
       await discard.click();
@@ -57,6 +62,16 @@ test('Haushaltsplan', async ({ page, vos }, info) => {
     await expect(block).toContainText('Spenden');
     await expect(block).toContainText('Versicherungen');
     await expect(block).toContainText(t('budget.areaBalance'));
+    if (!phone) {
+      // The tables of income and expenses of the area share their columns: the amounts line up.
+      const lefts = await block.locator('table').evaluateAll((tables) => tables.map((tb) => tb.querySelector('thead th:nth-child(3)')!.getBoundingClientRect().left));
+      expect(lefts).toHaveLength(2);
+      expect(Math.abs(lefts[0]! - lefts[1]!), `columns ${lefts.join(' / ')}`).toBeLessThanOrEqual(1);
+      // Both buttons of a line side by side in their column.
+      const tops = await block.locator('tbody tr').first().locator('button').evaluateAll((bs) => bs.map((el) => el.getBoundingClientRect().top));
+      expect(tops).toHaveLength(2);
+      expect(tops[0], 'Ändern and Entfernen in one row').toBe(tops[1]);
+    }
     await vos.check('Haushaltsplan Entwurf');
 
     await adopt(page, vos, 'BOARD', `Haushalt-Probe ${n}, TOP 4`, 'Beschluss eintragen');
@@ -65,6 +80,8 @@ test('Haushaltsplan', async ({ page, vos }, info) => {
     await expect(discard).toHaveCount(0);
     await expect(page.getByRole('button', { name: t('budget.line.add'), exact: true })).toHaveCount(0);
 
+    await expect(supplement.or(full).first()).toBeVisible();
+    await notFull();
     await supplement.click();
     await expect(page.locator(`[data-version="${first + 1}"] [data-state="draft"]`)).toBeVisible();
     await expect(supplement).toHaveCount(0);
@@ -144,7 +161,6 @@ test('Haushaltsplan', async ({ page, vos }, info) => {
   // section too. At 360 px every row stacks its cells below each other and
   // nothing scrolls sideways; at the desktop and printed it is a table of
   // four columns, light also in the dark project.
-  const phone = !!info.project.use.hasTouch;
   for (const [button, step] of [
     ['overview.report', 'Kassenbericht mit Soll und Ist'],
     ['overview.print', 'Arbeitsstand mit Soll und Ist'],

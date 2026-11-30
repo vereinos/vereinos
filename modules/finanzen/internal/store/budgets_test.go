@@ -34,10 +34,11 @@ func (f fixture) adoptedBudget(t *testing.T, year int, adoptedOn string) BudgetD
 }
 
 // TestBudgetTriggers: the database refuses every change of an adopted
-// budget and of its lines, ADOPTED → DRAFT, a deletion before retain_until, a second draft of a year, a budget
-// inserted as adopted, adopting a draft without lines and lines against
-// the direction of their category; a draft may lose created_by_sub and
-// go with its lines (AK 1).
+// budget and of its lines, ADOPTED → DRAFT, a deletion before
+// retain_until, a second draft of a year, a budget inserted as adopted,
+// adopting a draft without lines and lines against the direction of
+// their category; a draft may lose created_by_sub and go with its lines
+// (AK 1).
 func TestBudgetTriggers(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
@@ -108,28 +109,39 @@ func TestBudgetTriggers(t *testing.T) {
 	}
 }
 
-// TestBudgetReplace: INSERT OR REPLACE and UPSERT do not turn an adopted
-// budget, the only version of its year, back into a draft or change its
-// lines; a supplementary version still opens afterwards.
+// TestBudgetReplace: INSERT OR REPLACE, UPSERT and ON CONFLICT DO NOTHING
+// fail and do not turn an adopted budget, the only version of its year,
+// back into a draft or change its lines; a supplementary version still
+// opens afterwards.
 func TestBudgetReplace(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	adopted := f.adoptedBudget(t, 2026, "2026-03-01")
 	a := "'" + adopted.ID + "'"
+	const budgetsInsert, linesInsert = "a budget starts as a new draft", "budget lines only on a draft"
 	for _, tc := range []struct {
 		name, q string
+		// refusal is the message of the trigger, if the case must hit one.
+		refusal string
 	}{
-		{"replace by id", `INSERT OR REPLACE INTO budgets (id, year, version, state, created_at, retain_until) VALUES (` + a + `, 2026, 1, 'DRAFT', 'x', '2036-12-31')`},
-		{"replace by version", `REPLACE INTO budgets (id, year, version, state, created_at, retain_until) VALUES ('` + NewUUID() + `', 2026, 1, 'DRAFT', 'x', '2036-12-31')`},
+		{"replace by id", `INSERT OR REPLACE INTO budgets (id, year, version, state, created_at, retain_until) VALUES (` + a + `, 2026, 1, 'DRAFT', 'x', '2036-12-31')`, ""},
+		{"replace by version", `REPLACE INTO budgets (id, year, version, state, created_at, retain_until) VALUES ('` + NewUUID() + `', 2026, 1, 'DRAFT', 'x', '2036-12-31')`, ""},
 		{"upsert", `INSERT INTO budgets (id, year, version, state, created_at, retain_until) VALUES (` + a + `, 2026, 1, 'DRAFT', 'x', '2036-12-31')
-			ON CONFLICT (id) DO UPDATE SET state = 'DRAFT', adopted_on = NULL, adopted_body = NULL, adopted_ref = NULL, adopted_by_sub = NULL, adopted_at = NULL`},
-		{"replace line", `INSERT OR REPLACE INTO budget_lines VALUES (` + a + `, '` + f.in + `', 'IDEELL', 'IN', 1)`},
+			ON CONFLICT (id) DO UPDATE SET state = 'DRAFT', adopted_on = NULL, adopted_body = NULL, adopted_ref = NULL, adopted_by_sub = NULL, adopted_at = NULL`, ""},
+		{"replace line", `INSERT OR REPLACE INTO budget_lines VALUES (` + a + `, '` + f.in + `', 'IDEELL', 'IN', 1)`, ""},
 		{"upsert line", `INSERT INTO budget_lines VALUES (` + a + `, '` + f.in + `', 'IDEELL', 'IN', 1)
-			ON CONFLICT DO UPDATE SET amount_cents = 1`},
+			ON CONFLICT DO UPDATE SET amount_cents = 1`, ""},
+		{"do nothing by id", `INSERT INTO budgets (id, year, version, state, created_at, retain_until) VALUES (` + a + `, 2026, 1, 'DRAFT', 'x', '2036-12-31')
+			ON CONFLICT DO NOTHING`, budgetsInsert},
+		{"do nothing by version", `INSERT INTO budgets (id, year, version, state, created_at, retain_until) VALUES ('` + NewUUID() + `', 2026, 1, 'DRAFT', 'x', '2036-12-31')
+			ON CONFLICT DO NOTHING`, budgetsInsert},
+		{"do nothing line", `INSERT INTO budget_lines VALUES (` + a + `, '` + f.in + `', 'IDEELL', 'IN', 1) ON CONFLICT DO NOTHING`, linesInsert},
+		{"do nothing new line", `INSERT INTO budget_lines VALUES (` + a + `, '` + f.both + `', 'VV', 'IN', 1) ON CONFLICT DO NOTHING`, linesInsert},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if _, err := f.s.db.Exec(tc.q); err == nil {
-				t.Errorf("%s passed", tc.name)
+			_, err := f.s.db.Exec(tc.q)
+			if err == nil || !strings.Contains(err.Error(), tc.refusal) {
+				t.Errorf("%s: %v", tc.name, err)
 			}
 		})
 	}
@@ -376,6 +388,17 @@ func TestBudgetCopyFromPrevious(t *testing.T) {
 	}
 	if n := budgets(); n != before {
 		t.Fatalf("refusals left %d budgets", n-before)
+	}
+	// The current version of 2026 is no source for 2028: only the year
+	// right before counts. OpenYear refuses 2028 while today is in 2026.
+	if _, err := f.s.db.Exec(`INSERT INTO fiscal_years (year, state, opened_at) VALUES (2028, 'OPEN', '2026-11-30T00:00:00.000000Z')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.CreateBudget(ctx, 2028, "sub-kasse", v2.ID); !errors.Is(err, ErrBudgetChanged) {
+		t.Fatalf("other year: %v", err)
+	}
+	if n := f.count(t, `SELECT count(*) FROM budgets WHERE year = 2028`); n != 0 {
+		t.Fatalf("%d budgets of 2028", n)
 	}
 
 	copied, err := f.s.CreateBudget(ctx, 2027, "sub-copy", v2.ID)

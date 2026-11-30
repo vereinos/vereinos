@@ -28,9 +28,9 @@ func (f fixture) adopt(t *testing.T, year int, adoptedOn, body string, lines []B
 
 // TestBudgetComparison: a budget over three areas with an inactive
 // category and a category planned in both directions against income,
-// takings, expenses, a reversal and an unplanned category: planned, actual and actual − planned of every line,
-// area and the year agree to the cent, and the differences of the lines
-// add up to the total (AK 1, 2).
+// takings, expenses, a reversal and an unplanned category: planned,
+// actual and actual − planned of every line, area and the year agree to
+// the cent, and the differences of the lines add up to the total (AK 1, 2).
 func TestBudgetComparison(t *testing.T) {
 	f := newOverviewFixture(t)
 	ctx := context.Background()
@@ -109,6 +109,32 @@ func TestBudgetComparison(t *testing.T) {
 	}
 	if diffIn != got.Totals.DiffInCents || diffOut != got.Totals.DiffOutCents || diffIn-diffOut != got.Totals.DiffSurplusCents {
 		t.Fatalf("lines %d/%d, totals %+v", diffIn, diffOut, got.Totals)
+	}
+}
+
+// TestBudgetComparisonOtherArea: planned in IDEELL, booked in ZB with the
+// same category gives two lines, each with its own planned, actual and
+// difference.
+func TestBudgetComparisonOtherArea(t *testing.T) {
+	f := newOverviewFixture(t)
+	f.adopt(t, 2026, "2026-03-01", BodyBoard, []BudgetLineInput{
+		{CategoryID: f.in, Area: "IDEELL", Direction: DirIn, AmountCents: 30_000},
+	})
+	f.book(t, NewEntry{Kind: BookIn, AccountID: f.bank, BookedOn: "2026-04-01", Text: "Spende",
+		Lines: []NewLine{{Area: "ZB", CategoryID: f.in, AmountCents: 12_345}}})
+	o, err := f.s.Overview(context.Background(), 2026)
+	if err != nil || o.Budget == nil {
+		t.Fatalf("%+v %v", o.Budget, err)
+	}
+	want := []BudgetCompareLine{
+		{Area: "IDEELL", CategoryID: f.in, Key: "donations", NameDe: "Spenden", PlannedInCents: 30_000, DiffInCents: -30_000, PlannedIn: true},
+		{Area: "ZB", CategoryID: f.in, Key: "donations", NameDe: "Spenden", InCents: 12_345, DiffInCents: 12_345},
+	}
+	if !reflect.DeepEqual(o.Budget.Lines, want) {
+		t.Fatalf("\n got %+v\nwant %+v", o.Budget.Lines, want)
+	}
+	if tot := o.Budget.Totals; tot.PlannedInCents != 30_000 || tot.InCents != 12_345 || tot.DiffInCents != -17_655 {
+		t.Fatalf("%+v", tot)
 	}
 }
 

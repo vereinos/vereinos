@@ -2,6 +2,7 @@ package api
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -489,10 +490,20 @@ func TestEntriesExportErase(t *testing.T) {
 	if len(doc.Data.EntriesBooked) != 1 || doc.Data.EntriesBooked[0] != (store.EntryRef{ID: e1.ID, DocNo: "K1-2026-0001"}) {
 		t.Fatalf("%s", w.Body.String())
 	}
-	for _, s := range []string{"4242", "Spende"} {
-		if strings.Contains(w.Body.String(), s) {
-			t.Errorf("export holds %q", s)
+	var raw any
+	if err := json.Unmarshal(w.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if !jsonHasKey(raw, "doc_no") {
+		t.Fatalf("walker misses doc_no: %s", w.Body.String())
+	}
+	for _, k := range []string{"amount", "amount_cents"} {
+		if jsonHasKey(raw, k) {
+			t.Errorf("export holds key %q", k)
 		}
+	}
+	if strings.Contains(w.Body.String(), "Spende") {
+		t.Errorf("export holds the entry text")
 	}
 	before := b.query(`SELECT group_concat(id || hash || coalesce(created_by_sub, ''), ',') FROM entries`)
 	w = b.vosCall("POST", "/vos/erase?subject=sub-kasse")
@@ -507,6 +518,26 @@ func TestEntriesExportErase(t *testing.T) {
 	if len(after.Data.EntriesBooked) != 1 {
 		t.Fatalf("%+v", after.Data)
 	}
+}
+
+// jsonHasKey reports whether key appears in any object of the decoded JSON
+// value v. Digits alone would also match inside random UUIDs.
+func jsonHasKey(v any, key string) bool {
+	switch v := v.(type) {
+	case map[string]any:
+		for k, x := range v {
+			if k == key || jsonHasKey(x, key) {
+				return true
+			}
+		}
+	case []any:
+		for _, x := range v {
+			if jsonHasKey(x, key) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // TestBookParallel: 20 bookings at once over HTTP get the numbers 1 to 20

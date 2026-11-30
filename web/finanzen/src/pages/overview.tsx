@@ -474,7 +474,8 @@ function BudgetSection({ year, asOf, b }: { year: number; asOf: string; b: Budge
               ) : (
                 <p className="text-body-medium text-on-surface-variant">{t('overview.plan.empty')}</p>
               )}
-              {sums && <FigureSums title={t('overview.plan.areaSum', { area: t(`area.name.${area}`) })} f={sums} area={area} />}
+              {/* An area without lines has all its sums at 0: the sentence says enough. */}
+              {sums && lines.length > 0 && <FigureSums title={t('overview.plan.areaSum', { area: t(`area.name.${area}`) })} f={sums} area={area} />}
             </li>
           );
         })}

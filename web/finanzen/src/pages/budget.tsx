@@ -163,6 +163,12 @@ export function BudgetPage() {
   const version = /^\d{1,2}$/.test(params.get('version') ?? '') ? Number(params.get('version')) : null;
   const year = budgetYear(list, asked, new Date().getFullYear());
   const [message, setMessage] = useState<string | null>(null);
+  // A new version replaces the buttons that made it: its message takes the focus.
+  const [focusMessage, setFocusMessage] = useState(false);
+  const say = (m: string | null, focus = false) => {
+    setMessage(m);
+    setFocusMessage(focus);
+  };
 
   const header = <PageHeader title={year === null ? t('budget.title') : t('budget.titleYear', { year })} help={`${HELP}#aufstellen`} />;
   if (years.isPending) {
@@ -217,7 +223,7 @@ export function BudgetPage() {
           className="max-w-40"
           value={String(year)}
           onChange={(e) => {
-            setMessage(null);
+            say(null);
             setParams(new URLSearchParams({ year: e.target.value }), { replace: true });
           }}
         >
@@ -235,9 +241,9 @@ export function BudgetPage() {
         </Alert>
       )}
       <div className="print:hidden">
-        <Message text={message} />
+        <Message text={message} focus={focusMessage} />
       </div>
-      <YearBudget key={year} year={year} hasPrev={list.some((y) => y.year === year - 1)} version={version} choose={choose} onMessage={setMessage} />
+      <YearBudget key={year} year={year} hasPrev={list.some((y) => y.year === year - 1)} version={version} choose={choose} onMessage={say} />
     </>
   );
 }
@@ -262,8 +268,12 @@ function useRefresh(gone: { current: string | null }) {
 
 /** A call of the server whose answer the page does not need. */
 type Call = { (): Promise<unknown> };
-/** Sends a call and says done once it worked; false after a 409, whose text depends on context (errorKey, "budget" by default). */
-type Run = { (call: Call, done: string, after?: () => void, context?: string): Promise<boolean> };
+/**
+ * Sends a call and says done once it worked, then runs after; false after
+ * a 409, whose text depends on context (errorKey, "budget" by default).
+ * focus moves the focus to the message of done.
+ */
+type Run = { (call: Call, done: string, opts?: { after?: () => void; context?: string; focus?: boolean }): Promise<boolean> };
 
 /**
  * The valid version of the year before as the empty year offers to copy it
@@ -290,14 +300,13 @@ function YearBudget({
   hasPrev: boolean;
   version: number | null;
   choose: (v: number | null) => void;
-  onMessage: (m: string | null) => void;
+  onMessage: (m: string | null, focus?: boolean) => void;
 }) {
   const { t } = useTranslation();
   const may = usePermissions();
   const budgets = useBudgets(year);
   const gone = useRef<string | null>(null);
   const refresh = useRefresh(gone);
-  const focus = useReturnFocus();
   const [busy, setBusy] = useState(false);
   const [pageError, setPageError] = useState<unknown>(null);
   const [errorContext, setErrorContext] = useState('budget');
@@ -313,7 +322,7 @@ function YearBudget({
    * server's state: it loads anew and the error stands on the page, so
    * nothing is sent again unseen; the caller closes its dialog then (false).
    */
-  const run: Run = async (call, done, after, context = 'budget') => {
+  const run: Run = async (call, done, { after, context = 'budget', focus = false } = {}) => {
     if (sending.current) return false;
     sending.current = true;
     setBusy(true);
@@ -322,7 +331,7 @@ function YearBudget({
     onMessage(null);
     try {
       await call();
-      onMessage(done);
+      onMessage(done, focus);
       after?.();
       await refresh();
       return true;
@@ -345,18 +354,16 @@ function YearBudget({
   const draft = list.find((b) => b.state === 'DRAFT') ?? null;
   const adopted = list.some((b) => b.state === 'ADOPTED');
   const full = list.length >= MAX_VERSIONS;
-  const create = (from: HTMLElement) => {
-    focus.remember(from);
+  const create = () => {
     void run(
       () => api.createBudget(year),
       t(adopted ? 'budget.supplement.done' : 'budget.create.done', { year, n: (list.at(-1)?.version ?? 0) + 1 }),
-      () => choose(null),
+      { after: () => choose(null), focus: true },
     ).catch((e: unknown) => setPageError(e));
   };
-  const copy = (from: HTMLElement, prev: BudgetDetail) => {
-    focus.remember(from);
-    void run(() => api.createBudget(year, prev.id), t('budget.copy.done', { prev: year - 1 }), () => choose(null), 'budgetCopy').catch((e: unknown) =>
-      setPageError(e),
+  const copy = (prev: BudgetDetail) => {
+    void run(() => api.createBudget(year, prev.id), t('budget.copy.done', { prev: year - 1 }), { after: () => choose(null), context: 'budgetCopy', focus: true }).catch(
+      (e: unknown) => setPageError(e),
     );
   };
 
@@ -366,16 +373,11 @@ function YearBudget({
       {list.length === 0 ? (
         <Empty title={t('budget.emptyTitle', { year })} text={t('budget.emptyText')}>
           {!may.close ? null : previous.pending ? (
-            <div className="flex w-full flex-col gap-2">
-              <p role="status" className="sr-only">
-                {t('state.loading')}
-              </p>
-              <Skeleton className="h-12 w-full max-w-80" />
-            </div>
+            <OfferPlaceholder />
           ) : source ? (
-            <CopyOffer prev={source} busy={busy} onCopy={(e) => copy(e, source)} onEmpty={create} />
+            <CopyOffer prev={source} busy={busy} onCopy={() => copy(source)} onEmpty={create} />
           ) : (
-            <Button disabled={busy} onClick={(e) => create(e.currentTarget)}>
+            <Button disabled={busy} onClick={create}>
               {t('budget.create.button')}
             </Button>
           )}
@@ -386,7 +388,7 @@ function YearBudget({
         <Versions list={list} current={budgets.data.current} shown={shown} year={year}>
           {may.close && !draft && adopted && !full && (
             <div className="flex flex-col items-start gap-1">
-              <Button variant="outline" disabled={busy} onClick={(e) => create(e.currentTarget)}>
+              <Button variant="outline" disabled={busy} onClick={create}>
                 {t('budget.supplement.button')}
               </Button>
               <p className="text-body-medium text-on-surface-variant">{t('budget.supplement.text')}</p>
@@ -419,19 +421,36 @@ function YearBudget({
   );
 }
 
+/** CopyOffer while the year before loads: its two buttons and the line between, so nothing jumps once it is there. */
+function OfferPlaceholder() {
+  const { t } = useTranslation();
+  return (
+    <div data-offer-placeholder="" className="flex w-full flex-col items-stretch gap-4 medium:items-start">
+      <p role="status" className="sr-only">
+        {t('state.loading')}
+      </p>
+      <div className="flex flex-col items-stretch gap-1 medium:items-start">
+        <Skeleton className="h-12 w-full medium:w-72" />
+        <Skeleton className="my-0.5 h-4 w-full medium:w-96" />
+      </div>
+      <Skeleton className="h-12 w-full medium:w-40" />
+    </div>
+  );
+}
+
 /**
  * The two ways to begin an empty year when the year before has a valid
  * version: its copy first, with what it holds, then an empty draft. On a
  * narrow screen the buttons stand one below the other.
  */
-function CopyOffer({ prev, busy, onCopy, onEmpty }: { prev: BudgetDetail; busy: boolean; onCopy: (from: HTMLElement) => void; onEmpty: (from: HTMLElement) => void }) {
+function CopyOffer({ prev, busy, onCopy, onEmpty }: { prev: BudgetDetail; busy: boolean; onCopy: () => void; onEmpty: () => void }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const id = useId();
   return (
-    <div className="flex w-full flex-col items-stretch gap-3 medium:items-start">
+    <div className="flex w-full flex-col items-stretch gap-4 medium:items-start">
       <div className="flex flex-col items-stretch gap-1 medium:items-start">
-        <Button aria-describedby={id} disabled={busy} onClick={(e) => onCopy(e.currentTarget)}>
+        <Button aria-describedby={id} disabled={busy} onClick={onCopy}>
           {t('budget.copy.button', { prev: prev.year })}
         </Button>
         <p id={id} className="text-body-medium text-on-surface-variant break-words">
@@ -444,7 +463,7 @@ function CopyOffer({ prev, busy, onCopy, onEmpty }: { prev: BudgetDetail; busy: 
           })}
         </p>
       </div>
-      <Button variant="outline" disabled={busy} onClick={(e) => onEmpty(e.currentTarget)}>
+      <Button variant="outline" disabled={busy} onClick={onEmpty}>
         {t('budget.copy.empty')}
       </Button>
     </div>
@@ -585,7 +604,7 @@ function VersionView({
   const send = async (call: Call, done: string, after?: () => void) => {
     setError(null);
     try {
-      await run(call, done, after);
+      await run(call, done, { after });
       closeAll();
       focus.restore(pageHeading);
     } catch (e) {
@@ -809,8 +828,15 @@ function LineList({
     );
   if (wide) {
     return (
-      <table className="text-body-medium w-full border-collapse">
+      // Fixed shares, the same in both tables of an area, so the columns of income and expenses line up; on paper the browser lays out.
+      <table className="text-body-medium w-full table-fixed border-collapse print:table-auto">
         <caption className="text-title-small text-start">{title}</caption>
+        <colgroup>
+          <col className="w-1/5 print:w-auto" />
+          <col />
+          <col className="w-44 print:w-auto" />
+          {editable && <col className="w-64 print:hidden" />}
+        </colgroup>
         <thead>
           <tr className="text-label-large text-on-surface-variant border-outline-variant border-b">
             <th scope="col" className="p-2 text-start">

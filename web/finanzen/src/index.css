@@ -20,7 +20,10 @@ body {
  * #main. A fixed margin keeps the text off the edge when the print dialog
  * sets none; a heading stays with what follows it, a card, the block of an
  * account or an area, a row of a table and the line to sign do not break in
- * the middle. Unlayered, so it wins over the utilities.
+ * the middle. Unlayered, so it wins over the utilities. The rules hang on
+ * data-print-budget, section[data-area] > dl and
+ * section[aria-labelledby='budget-total'] of pages/budget.tsx: change those
+ * there, change them here.
  */
 @media print {
   @page {

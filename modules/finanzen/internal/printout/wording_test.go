@@ -141,7 +141,7 @@ func TestPlanWording(t *testing.T) {
 		{"notPlanned", ui0.NotPlanned, ui(planNotPlanned, "amount")},
 		{"equal", ui0.Equal, planEqual},
 		{"empty", ui0.Empty, planEmpty},
-		{"total", ui0.Total, planTotal},
+		{"total", ui0.Total, planTotalHead},
 	} {
 		if tc.ui != tc.paper {
 			t.Errorf("overview.plan.%s = %q, on paper %q", tc.name, tc.ui, tc.paper)

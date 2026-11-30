@@ -142,7 +142,7 @@
       "budget_empty": "A plan without lines cannot be adopted. The page is loaded anew.",
       "direction_mismatch": "The direction does not fit the category. Please choose the category again.",
       "invalid_budget": "Something does not fit: an amount above 0, each category only once per area and direction, the day of the decision from 1 January of the year before and not in the future, the reference at most 200 characters.",
-      "restore_unconfirmed_budget": "After a restore a decision can only be entered once the next document numbers are confirmed (in the cash book).",
+      "restore_unconfirmed_budget": "Please first confirm the document numbers in the cash book after the restore.",
       "unknown_category_budget": "The treasury does not know this category (any more). Please reload the page and choose another."
     }
   },
@@ -770,7 +770,7 @@
       "title": "Planned and actual {{year}}",
       "head": "Budget version {{version}}, adopted on {{day}} ({{body}}).",
       "latest": "The most recently adopted version is compared; an amendment replaces the earlier one.",
-      "yearly": "Planned is for the whole year, actual is booked up to {{day}}. During the year, actual is therefore usually below planned.",
+      "yearly": "Planned is for the whole year, actual covers the bookings up to {{day}}. During the year, actual is therefore usually below planned.",
       "show": "View budget {{year}}",
       "none": "No budget has been adopted for {{year}}.",
       "noneWhy": "Figures are only compared with the budget once it has been adopted; a draft does not count yet.",
@@ -793,7 +793,7 @@
       "equal": "as planned",
       "empty": "No planned line and no entry.",
       "areaSum": "Total {{area}}",
-      "total": "Total"
+      "total": "Total planned and actual"
     }
   },
   "count": {
@@ -1159,7 +1159,7 @@
     "closedNote": "The fiscal year {{year}} is closed. You can still draw up, adopt and amend its budget – it does not touch entries or the closing.",
     "emptyTitle": "There is no budget for {{year}} yet",
     "emptyText": "You draw it up as a draft, enter the planned amounts and then the decision.",
-    "mayNot": "Drawing it up takes the right “Close”.",
+    "mayNot": "Drawing it up takes the right “Close”. Please ask the treasurer.",
     "create": {
       "button": "Draw up budget",
       "done": "Version {{n}} is created as a draft. Now enter the lines.",
@@ -1170,7 +1170,7 @@
       "summary_one": "Version {{v}}, adopted on {{date}}: {{count}} line, income {{in}}, expenses {{out}}",
       "summary_other": "Version {{v}}, adopted on {{date}}: {{count}} lines, income {{in}}, expenses {{out}}",
       "empty": "Start empty",
-      "done": "Version 1 copied from the {{prev}} plan – please check the amounts."
+      "done": "Version 1 copied from the {{prev}} budget – please check the amounts."
     },
     "supplement": {
       "button": "Create amendment",
