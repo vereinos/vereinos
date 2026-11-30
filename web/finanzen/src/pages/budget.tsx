@@ -4,9 +4,11 @@ import { type ReactNode, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
+import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Select } from '@vereinos/ui/components/select';
+import { Skeleton } from '@vereinos/ui/components/skeleton';
 import { cn } from '@vereinos/ui/lib/utils';
 import { keys, useBudget, useBudgets, useCategories, useMe, useYears } from '@/api/hooks';
 import { StatusBanners } from '@/components/banners';
@@ -37,6 +39,7 @@ import {
   type BudgetDetail,
   type BudgetLine,
   type BudgetLineInput,
+  type Budgets,
   type Category,
   isArea,
 } from '@/types';
@@ -234,45 +237,88 @@ export function BudgetPage() {
       <div className="print:hidden">
         <Message text={message} />
       </div>
-      <YearBudget key={year} year={year} version={version} choose={choose} onMessage={setMessage} />
+      <YearBudget key={year} year={year} hasPrev={list.some((y) => y.year === year - 1)} version={version} choose={choose} onMessage={setMessage} />
     </>
   );
 }
 
-/** Loads the versions and every version shown again. */
-function useRefresh() {
+/**
+ * Loads the versions and every version shown again, except a version just
+ * discarded (gone): its query is still mounted until the list arrives and
+ * would only answer 404.
+ */
+function useRefresh(gone: { current: string | null }) {
   const qc = useQueryClient();
-  return () => qc.invalidateQueries({ queryKey: keys.budgets });
+  return async () => {
+    const id = gone.current;
+    gone.current = null;
+    if (id) {
+      qc.setQueriesData<Budgets>({ queryKey: ['budgets', 'year'] }, (old) => old && { ...old, budgets: old.budgets.filter((v) => v.id !== id) });
+      qc.removeQueries({ queryKey: keys.budget(id), exact: true });
+    }
+    await qc.invalidateQueries({ queryKey: keys.budgets, predicate: (q) => id === null || q.queryKey[2] !== id });
+  };
 }
 
 /** A call of the server whose answer the page does not need. */
 type Call = { (): Promise<unknown> };
-/** Sends a call and says done once it worked; false after a 409. */
-type Run = { (call: Call, done: string, after?: () => void): Promise<boolean> };
+/** Sends a call and says done once it worked; false after a 409, whose text depends on context (errorKey, "budget" by default). */
+type Run = { (call: Call, done: string, after?: () => void, context?: string): Promise<boolean> };
 
-function YearBudget({ year, version, choose, onMessage }: { year: number; version: number | null; choose: (v: number | null) => void; onMessage: (m: string | null) => void }) {
+/**
+ * The valid version of the year before as the empty year offers to copy it
+ * (F5-iv), only with finanzen.abschliessen and when that year is a fiscal
+ * year: pending while it loads, null without one; an error counts as none.
+ */
+function usePrevious(year: number, enabled: boolean): { pending: true } | { pending: false; b: BudgetDetail | null } {
+  const list = useBudgets(enabled ? year - 1 : null);
+  const current = list.data?.current ?? null;
+  const detail = useBudget(enabled ? current : null);
+  if (!enabled || list.isError || (list.isSuccess && current === null) || detail.isError) return { pending: false, b: null };
+  if (list.isPending || detail.isPending) return { pending: true };
+  return { pending: false, b: detail.data };
+}
+
+function YearBudget({
+  year,
+  hasPrev,
+  version,
+  choose,
+  onMessage,
+}: {
+  year: number;
+  hasPrev: boolean;
+  version: number | null;
+  choose: (v: number | null) => void;
+  onMessage: (m: string | null) => void;
+}) {
   const { t } = useTranslation();
   const may = usePermissions();
   const budgets = useBudgets(year);
-  const refresh = useRefresh();
+  const gone = useRef<string | null>(null);
+  const refresh = useRefresh(gone);
   const focus = useReturnFocus();
   const [busy, setBusy] = useState(false);
   const [pageError, setPageError] = useState<unknown>(null);
+  const [errorContext, setErrorContext] = useState('budget');
   const sending = useRef(false);
   const data = budgets.data;
   const shown = data ? shownVersion(data.budgets, data.current, version) : null;
   const detail = useBudget(shown?.id ?? null);
+  const previous = usePrevious(year, may.close && hasPrev && data?.budgets.length === 0);
+  const source = previous.pending ? null : previous.b;
 
   /**
    * Sends call once at a time. A 409 means the page no longer shows the
    * server's state: it loads anew and the error stands on the page, so
    * nothing is sent again unseen; the caller closes its dialog then (false).
    */
-  const run: Run = async (call, done, after) => {
+  const run: Run = async (call, done, after, context = 'budget') => {
     if (sending.current) return false;
     sending.current = true;
     setBusy(true);
     setPageError(null);
+    setErrorContext(context);
     onMessage(null);
     try {
       await call();
@@ -307,19 +353,33 @@ function YearBudget({ year, version, choose, onMessage }: { year: number; versio
       () => choose(null),
     ).catch((e: unknown) => setPageError(e));
   };
+  const copy = (from: HTMLElement, prev: BudgetDetail) => {
+    focus.remember(from);
+    void run(() => api.createBudget(year, prev.id), t('budget.copy.done', { prev: year - 1 }), () => choose(null), 'budgetCopy').catch((e: unknown) =>
+      setPageError(e),
+    );
+  };
 
   return (
     <div className="flex flex-col gap-6">
-      <ChangeError error={pageError} context="budget" />
+      <ChangeError error={pageError} context={errorContext} />
       {list.length === 0 ? (
         <Empty title={t('budget.emptyTitle', { year })} text={t('budget.emptyText')}>
-          {may.close ? (
+          {!may.close ? null : previous.pending ? (
+            <div className="flex w-full flex-col gap-2">
+              <p role="status" className="sr-only">
+                {t('state.loading')}
+              </p>
+              <Skeleton className="h-12 w-full max-w-80" />
+            </div>
+          ) : source ? (
+            <CopyOffer prev={source} busy={busy} onCopy={(e) => copy(e, source)} onEmpty={create} />
+          ) : (
             <Button disabled={busy} onClick={(e) => create(e.currentTarget)}>
               {t('budget.create.button')}
             </Button>
-          ) : (
-            <p className="text-body-medium text-on-surface-variant">{t('budget.mayNot')}</p>
           )}
+          {!may.close && <p className="text-body-medium text-on-surface-variant">{t('budget.mayNot')}</p>}
           <HelpLink href={`${HELP}#aufstellen`} label={t('budget.create.help')} className="-ms-3" />
         </Empty>
       ) : (
@@ -348,10 +408,45 @@ function YearBudget({ year, version, choose, onMessage }: { year: number; versio
             current={budgets.data.current === detail.data.id}
             busy={busy}
             run={run}
-            onDiscarded={() => choose(null)}
+            onDiscarded={(id) => {
+              gone.current = id;
+              choose(null);
+            }}
             onPageError={setPageError}
           />
         ))}
+    </div>
+  );
+}
+
+/**
+ * The two ways to begin an empty year when the year before has a valid
+ * version: its copy first, with what it holds, then an empty draft. On a
+ * narrow screen the buttons stand one below the other.
+ */
+function CopyOffer({ prev, busy, onCopy, onEmpty }: { prev: BudgetDetail; busy: boolean; onCopy: (from: HTMLElement) => void; onEmpty: (from: HTMLElement) => void }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const id = useId();
+  return (
+    <div className="flex w-full flex-col items-stretch gap-3 medium:items-start">
+      <div className="flex flex-col items-stretch gap-1 medium:items-start">
+        <Button aria-describedby={id} disabled={busy} onClick={(e) => onCopy(e.currentTarget)}>
+          {t('budget.copy.button', { prev: prev.year })}
+        </Button>
+        <p id={id} className="text-body-medium text-on-surface-variant break-words">
+          {t('budget.copy.summary', {
+            v: prev.version,
+            date: prev.adopted_on ? formatDay(prev.adopted_on, lang) : '',
+            count: prev.lines.length,
+            in: formatCents(prev.in_cents, lang),
+            out: formatCents(prev.out_cents, lang),
+          })}
+        </p>
+      </div>
+      <Button variant="outline" disabled={busy} onClick={(e) => onEmpty(e.currentTarget)}>
+        {t('budget.copy.empty')}
+      </Button>
     </div>
   );
 }
@@ -452,7 +547,7 @@ function VersionView({
   current: boolean;
   busy: boolean;
   run: Run;
-  onDiscarded: () => void;
+  onDiscarded: (id: string) => void;
   onPageError: (e: unknown) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -466,6 +561,8 @@ function VersionView({
   const [discarding, setDiscarding] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const values = { year: b.year, n: b.version };
+  const categories = useCategories();
+  const inactive = useMemo(() => new Set((categories.data ?? []).filter((c) => !c.active).map((c) => c.id)), [categories.data]);
 
   const open = (from: HTMLElement, then: () => void) => {
     focus.remember(from);
@@ -553,6 +650,7 @@ function VersionView({
                 area={area}
                 dir={dir}
                 lines={lines}
+                inactive={inactive}
                 editable={editable}
                 busy={busy}
                 onEdit={(line, from) => open(from, () => setAction({ kind: 'edit', line }))}
@@ -632,7 +730,7 @@ function VersionView({
             t('budget.discard.done', values),
             () => {
               onPageError(null);
-              onDiscarded();
+              onDiscarded(b.id);
             },
           )
         }
@@ -671,6 +769,7 @@ function LineList({
   area,
   dir,
   lines,
+  inactive,
   editable,
   busy,
   onEdit,
@@ -679,6 +778,7 @@ function LineList({
   area: Area;
   dir: Dir;
   lines: BudgetLine[];
+  inactive: ReadonlySet<string>;
   editable: boolean;
   busy: boolean;
   onEdit: (line: BudgetLine, from: HTMLElement) => void;
@@ -689,6 +789,13 @@ function LineList({
   const wide = useWide();
   const title = t(dir === 'IN' ? 'budget.in' : 'budget.out');
   const label = (l: BudgetLine) => ({ name: categoryName(l, lang), area: t(`area.name.${area}`), direction: t(`form.kindName.${dir}`) });
+  // A category deactivated since: the line stays (a copy of the year before keeps it) and says so, to be found and removed.
+  const mark = (l: BudgetLine) =>
+    inactive.has(l.category_id) && (
+      <Badge variant="outline" data-inactive="" className="ms-2 align-middle">
+        {t('categories.mark.inactive')}
+      </Badge>
+    );
   const actions = (l: BudgetLine) =>
     editable && (
       <div className="flex flex-wrap gap-2 print:hidden">
@@ -726,7 +833,10 @@ function LineList({
           {lines.map((l) => (
             <tr key={`${l.category_id}-${l.area}-${l.direction}`} data-line={l.key} className="border-outline-variant border-b align-top">
               <td className="p-2 font-mono break-all">{l.key}</td>
-              <td className="p-2 break-words">{categoryName(l, lang)}</td>
+              <td className="p-2 break-words">
+                {categoryName(l, lang)}
+                {mark(l)}
+              </td>
               <td className="p-2 text-end whitespace-nowrap tabular-nums">{formatCents(l.amount_cents, lang)}</td>
               {editable && <td className="p-2 print:hidden">{actions(l)}</td>}
             </tr>
@@ -743,7 +853,10 @@ function LineList({
           <li key={`${l.category_id}-${l.area}-${l.direction}`} data-line={l.key} className="bg-surface-container-low border-outline-variant flex flex-col gap-2 rounded-medium border p-3">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 flex-col">
-                <span className="text-body-large break-words">{categoryName(l, lang)}</span>
+                <span className="text-body-large break-words">
+                  {categoryName(l, lang)}
+                  {mark(l)}
+                </span>
                 <span className="text-body-small text-on-surface-variant font-mono break-all">{l.key}</span>
               </div>
               <span className="text-body-large whitespace-nowrap tabular-nums">{formatCents(l.amount_cents, lang)}</span>

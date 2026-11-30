@@ -13,7 +13,7 @@ import (
 func (f fixture) adopt(t *testing.T, year int, adoptedOn, body string, lines []BudgetLineInput) BudgetDetail {
 	t.Helper()
 	ctx := context.Background()
-	d, err := f.s.CreateBudget(ctx, year, "sub-kasse")
+	d, err := f.s.CreateBudget(ctx, year, "sub-kasse", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,14 +125,14 @@ func TestBudgetComparisonVersion(t *testing.T) {
 	v2 := f.adopt(t, 2026, "2026-06-30", BodyMembersMeeting, []BudgetLineInput{
 		{CategoryID: f.in, Area: "IDEELL", Direction: DirIn, AmountCents: 20_000},
 	})
-	draft, err := f.s.CreateBudget(ctx, 2026, "sub-kasse")
+	draft, err := f.s.CreateBudget(ctx, 2026, "sub-kasse", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.s.SetBudgetLines(ctx, draft.ID, []BudgetLineInput{{CategoryID: f.out, Area: "VV", Direction: DirOut, AmountCents: 5}}, "sub-kasse"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.CreateBudget(ctx, 2025, "sub-kasse"); err != nil {
+	if _, err := f.s.CreateBudget(ctx, 2025, "sub-kasse", ""); err != nil {
 		t.Fatal(err)
 	}
 

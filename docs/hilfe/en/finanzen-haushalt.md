@@ -13,11 +13,11 @@ If the year has no budget yet, tap **Draw up budget**. This creates **version 1*
 - the **direction** – income or expense; it follows from the category, you only choose it for a category for both,
 - the **amount** in euros, above 0, for example `1,234.50`.
 
+**Copying the year before.** If the year before has an adopted budget, the page first offers **Copy from budget …**, with what it copies below: version, day of the decision, number of lines and the sums. One tap creates version 1 as a draft with every line of the valid version of the year before and the same amounts. **Then check the amounts** and change what changes. Only category, area, direction and amount are copied, not the day, body and reference of the decision. The plan of the year before stays as it is. To begin empty, tap **Start empty**. The copy is offered only while the year has no version yet, and only from an adopted plan: if the year before has only a draft, you begin empty. If the plan of the year before has changed in the meantime, say by an amendment, or the year has a plan by now, the page loads anew and says so. **Deactivated categories.** Lines whose category has been deactivated since are copied too and marked **deactivated** in every version. So the sums match the year before; if you no longer need the line, take it out with **Remove**.
+
 Each category is in the plan only once per area and direction; to change an amount, tap **Edit** at the line. **Remove** takes it out after asking. Every confirmation in a dialog saves at once; there is no unsaved state.
 
-The page shows the lines by area, within it income and expenses with key and name of the category, below the sums of each area and of the whole plan with the balance. **Discard draft** deletes the draft after asking; adopted versions stay.
-
-A budget can also be drawn up and adopted for a **closed** year, say to record a forgotten decision. It does not touch entries or the closing.
+The page shows the lines by area, within it income and expenses with key and name of the category, below the sums of each area and of the whole plan with the balance. **Discard draft** deletes the draft after asking; adopted versions stay. A budget can also be drawn up and adopted for a **closed** year, say to record a forgotten decision. It does not touch entries or the closing.
 
 ## Decision {#beschluss}
 

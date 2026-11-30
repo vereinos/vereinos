@@ -451,7 +451,7 @@ export class FakeServer {
     });
   }
 
-  /** The six routes of the budget (F5-i) with the checks of the server the page must show. */
+  /** The six routes of the budget (F5-i) with the checks of the server the page must show, POST with copy_from too (F5-iv). */
   private budgetAnswer(method: string, seg: string[], body: any): Answer | null {
     const ok = (b: unknown, status = 200): Answer => ({ status, body: structuredClone(b) });
     const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
@@ -466,6 +466,13 @@ export class FakeServer {
         return ok({ year, budgets: mine.map((b) => { const { lines: _, areas: __, ...rest } = this.budgetOf(b.id)!; return rest; }), current });
       }
       if (method === 'POST') {
+        if (body?.copy_from !== undefined) {
+          if (typeof body.copy_from !== 'string' || !body.copy_from) return no(400, 'invalid');
+          if (mine.length > 0) return no(409, 'budget_exists');
+          const prev = this.budgets.filter((b) => b.year === year - 1 && b.state === 'ADOPTED').sort((a, b) => a.version - b.version).at(-1);
+          if (!prev || prev.id !== body.copy_from) return no(409, 'budget_changed');
+          return ok(this.addBudget({ year, lines: structuredClone(prev.lines) }), 201);
+        }
         if (mine.some((b) => b.state === 'DRAFT')) return no(409, 'budget_draft_exists');
         if (mine.length >= 20) return no(409, 'too_many_versions');
         const valid = mine.filter((b) => b.state === 'ADOPTED').at(-1);

@@ -51,7 +51,8 @@ const (
 	// confirmation of a request (F4a-ii).
 	AuditYearReopened = "YEAR_REOPENED"
 	// AuditBudgetChanged: object the budget version, detail CREATED,
-	// LINES_SET, ADOPTED or DISCARDED (F5-i). No amounts, no texts.
+	// CREATED_FROM_PREVIOUS (F5-iv), LINES_SET, ADOPTED or DISCARDED
+	// (F5-i). No amounts, no texts, not the id of the source.
 	AuditBudgetChanged = "BUDGET_CHANGED"
 )
 
@@ -94,6 +95,9 @@ const (
 	// The budget (F5-i).
 	DetailLinesSet = "LINES_SET"
 	DetailAdopted  = "ADOPTED"
+	// DetailCreatedFromPrevious: version 1 as a copy of the current
+	// version of the year before (F5-iv).
+	DetailCreatedFromPrevious = "CREATED_FROM_PREVIOUS"
 )
 
 // settingsObject is the object_id of AuditSettingsChanged.
@@ -111,7 +115,7 @@ var (
 		DetailConfirmed: true, DetailDeleted: true, DetailSent: true, DetailClosed: true, DetailCarried: true,
 		DetailDiscarded: true, DetailSigned: true, DetailCompleted: true,
 		DetailRequested: true, DetailWithdrawn: true, DetailDeclined: true, DetailExpired: true, DetailOpen: true,
-		DetailLinesSet: true, DetailAdopted: true}
+		DetailLinesSet: true, DetailAdopted: true, DetailCreatedFromPrevious: true}
 )
 
 // auditTrigger stops a DELETE of a row of audit_log younger than

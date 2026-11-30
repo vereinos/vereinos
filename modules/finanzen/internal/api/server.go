@@ -111,7 +111,7 @@ type Store interface {
 	ReopeningsBy(ctx context.Context, sub string) (bool, error)
 	Budgets(ctx context.Context, year int) (store.Budgets, error)
 	Budget(ctx context.Context, id string) (store.BudgetDetail, error)
-	CreateBudget(ctx context.Context, year int, sub string) (store.BudgetDetail, error)
+	CreateBudget(ctx context.Context, year int, sub, from string) (store.BudgetDetail, error)
 	SetBudgetLines(ctx context.Context, id string, in []store.BudgetLineInput, sub string) (store.BudgetDetail, error)
 	AdoptBudget(ctx context.Context, id string, in store.AdoptInput, sub string) (store.BudgetDetail, error)
 	DiscardBudget(ctx context.Context, id, sub string) error
@@ -533,6 +533,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "expired")
 	case errors.Is(err, store.ErrBudgetDraftExists):
 		apiError(w, http.StatusConflict, "budget_draft_exists")
+	case errors.Is(err, store.ErrBudgetExists):
+		apiError(w, http.StatusConflict, "budget_exists")
 	case errors.Is(err, store.ErrTooManyVersions):
 		apiError(w, http.StatusConflict, "too_many_versions")
 	case errors.Is(err, store.ErrBudgetAdopted):

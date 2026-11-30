@@ -8,7 +8,7 @@ import { ApiError } from './lib/api';
 import { errorKey } from './lib/errors';
 import { adoptErrors, budgetYear, changedLines, checkLine, type LineForm, lineCategories, shownVersion } from './pages/budget';
 import { CATEGORIES, FakeServer } from './test/fake-server';
-import { button, click, controls, field, openDialog, plain, queryButton, renderApp, submit, type, until } from './test/helpers';
+import { button, click, controls, field, openDialog, plain, queryButton, renderApp, submit, type, unmountAll, until } from './test/helpers';
 import { setWide } from './test/setup';
 import type { Budget, BudgetLine } from './types';
 import { RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ } from './types';
@@ -142,6 +142,7 @@ describe('pure rules', () => {
     const codes: [string, number, string][] = [
       ['budget_changed', 409, 'error.code.budget_changed'],
       ['budget_draft_exists', 409, 'error.code.budget_draft_exists'],
+      ['budget_exists', 409, 'error.code.budget_exists'],
       ['too_many_versions', 409, 'error.code.too_many_versions'],
       ['budget_adopted', 409, 'error.code.budget_adopted'],
       ['budget_empty', 409, 'error.code.budget_empty'],
@@ -160,6 +161,15 @@ describe('pure rules', () => {
       }
     }
     expect(texts.size).toBe(codes.length * 2);
+  });
+
+  it('says on budget_changed of a copy that the year before changed, not the plan shown', () => {
+    expect(errorKey(new ApiError(409, 'budget_changed'), 'budgetCopy')).toBe('error.code.budget_changed_budgetCopy');
+    for (const lng of ['de', 'en'] as const) {
+      const i18n = createI18n(lng, { fallbackLng: false });
+      expect(i18n.exists('error.code.budget_changed_budgetCopy'), lng).toBe(true);
+      expect(i18n.t('error.code.budget_changed_budgetCopy')).not.toBe(i18n.t('error.code.budget_changed'));
+    }
   });
 });
 
@@ -413,6 +423,9 @@ describe('a draft', () => {
     await until(() => app.text().includes(t('budget.emptyTitle', { year: 2026 })));
     expect(server.callsTo('DELETE', /^\/api\/budgets\//)).toHaveLength(1);
     expect(app.text()).toContain(t('budget.discard.done', { n: 1 }));
+    // The version discarded is not asked again (it would only answer 404 into the console).
+    const gone = server.callsTo('DELETE', /^\/api\/budgets\//)[0]!.path;
+    expect(server.calls.slice(server.calls.findIndex((c) => c.method === 'DELETE')).filter((c) => c.method === 'GET' && c.path === gone)).toEqual([]);
   });
 
   it('a closed year can be drawn up and adopted like an open one, with a note (AK 9)', async () => {
@@ -515,9 +528,111 @@ describe('adopted versions', () => {
   });
 });
 
+describe('a copy of the year before (F5-iv)', () => {
+  const OLD = line('cat-old', 'IDEELL', 'IN', 700);
+  const lists = (year: number) => server.callsTo('GET', `/api/years/${year}/budgets`).length;
+  const copyButton = () => queryButton(document.body, t('budget.copy.button', { prev: 2025 }));
+  /** Version 1 and 2 of 2025, both adopted; version 2 is the valid one. */
+  function adopted2025() {
+    server.addBudget({ year: 2025, lines: [FEES], state: 'ADOPTED', adopted_on: '2025-01-20', adopted_body: 'BOARD' });
+    return server.addBudget({ year: 2025, lines: [FEES, RENT, OLD], state: 'ADOPTED', adopted_on: '2025-03-12', adopted_body: 'MEMBERS_MEETING' });
+  }
+
+  it('offers the valid version with what it holds and copies it on a click (AK 5)', async () => {
+    const v2 = adopted2025();
+    const app = await open('/budget?year=2026', () => copyButton() !== undefined);
+    const summary = t('budget.copy.summary', { v: 2, date: '12.03.2025', count: 3, in: '1.007,00 €', out: '300,00 €' });
+    expect(plain(app.text())).toContain(plain(summary));
+    expect(plain(summary)).toBe('Version 2, beschlossen am 12.03.2025: 3 Positionen, Einnahmen 1.007,00 €, Ausgaben 300,00 €');
+    expect(plain(document.getElementById(copyButton()!.getAttribute('aria-describedby')!)!.textContent!)).toBe(plain(summary));
+    expect(controls(app.container).filter((c) => [de.budget.copy.empty, t('budget.copy.button', { prev: 2025 }), de.budget.create.button].includes(c))).toEqual([
+      t('budget.copy.button', { prev: 2025 }),
+      de.budget.copy.empty,
+    ]);
+    expect(queryButton(app.container, de.budget.create.button)).toBeUndefined();
+
+    await click(copyButton());
+    await until(() => area(app.container, 'ZB') !== null);
+    expect(server.callsTo('POST', '/api/years/2026/budgets')).toEqual([{ method: 'POST', path: '/api/years/2026/budgets', body: { copy_from: v2.id } }]);
+    expect(app.text()).toContain(t('budget.copy.done', { prev: 2025 }));
+    expect(t('budget.copy.done', { prev: 2025 })).toBe('Version 1 aus dem Plan 2025 übernommen – Beträge bitte prüfen.');
+    expect(shown(app.container).querySelector('[data-state="draft"]')).not.toBeNull();
+    expect(plain(shown(app.container).textContent!)).toContain('Version 1');
+    expect(server.budgets.at(-1)!.lines).toEqual(server.budgets[1]!.lines);
+    expect(server.budgets[1]!.state).toBe('ADOPTED');
+    expect(copyButton()).toBeUndefined();
+  });
+
+  it('marks a line of a deactivated category in a draft and in an adopted version (AK 7)', async () => {
+    server.addBudget({ year: 2026, lines: [FEES, OLD], state: 'ADOPTED', adopted_on: '2026-03-12', adopted_body: 'BOARD' });
+    const app = await open('/budget?year=2026', () => document.querySelector('[data-inactive]') !== null);
+    const marks = [...app.container.querySelectorAll('[data-inactive]')];
+    expect(marks.map((m) => m.closest('[data-line]')!.getAttribute('data-line'))).toEqual(['old']);
+    expect(marks[0]!.textContent).toBe(de.categories.mark.inactive);
+    await click(button(app.container, de.budget.supplement.button));
+    await until(() => queryButton(app.container, de.budget.line.add) !== undefined && document.querySelector('[data-inactive]') !== null);
+    expect(app.container.querySelector('[data-line="old"] [data-inactive]')!.textContent).toBe('deaktiviert');
+    expect(app.container.querySelector('[data-line="fees"] [data-inactive]')).toBeNull();
+    unmountAll();
+    setWide(true);
+    await open('/budget?year=2026', () => document.querySelector('table [data-line="old"] [data-inactive]') !== null);
+  });
+
+  it('without a valid version of the year before draws up as before, without an error (AK 6)', async () => {
+    const cases: [string, () => void][] = [
+      ['no plan', () => {}],
+      ['only a draft', () => void server.addBudget({ year: 2025, lines: [FEES] })],
+      ['404', () => server.failNext('GET', /^\/api\/years\/2025\/budgets$/, 404, 'year_not_found')],
+      ['500', () => server.failNext('GET', /^\/api\/years\/2025\/budgets$/, 500)],
+    ];
+    for (const [name, arrange] of cases) {
+      server = new FakeServer();
+      arrange();
+      const app = await open('/budget?year=2026', () => lists(2025) > 0 && queryButton(document.body, de.budget.create.button) !== undefined);
+      expect(copyButton(), name).toBeUndefined();
+      expect(queryButton(app.container, de.budget.copy.empty), name).toBeUndefined();
+      expect(app.container.querySelector('[role="alert"]'), name).toBeNull();
+      unmountAll();
+    }
+  });
+
+  it('asks nothing of a year before that is no fiscal year', async () => {
+    const app = await open('/budget?year=2025', () => queryButton(document.body, de.budget.create.button) !== undefined);
+    expect(server.callsTo('GET', /^\/api\/years\/2024\//)).toEqual([]);
+    expect(app.container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('with finanzen.lesen alone asks nothing of the year before and offers nothing (AK 6)', async () => {
+    server.rights = [RIGHT_READ, RIGHT_BOOK];
+    adopted2025();
+    const app = await open('/budget?year=2026');
+    expect(app.text()).toContain(de.budget.mayNot);
+    expect(lists(2025)).toBe(0);
+    expect(copyButton()).toBeUndefined();
+  });
+
+  it('on budget_exists and budget_changed says so with a text of its own and loads both years anew (AK 7)', async () => {
+    adopted2025();
+    for (const [code, key] of [
+      ['budget_exists', 'error.code.budget_exists'],
+      ['budget_changed', 'error.code.budget_changed_budgetCopy'],
+    ] as const) {
+      const app = await open('/budget?year=2026', () => copyButton() !== undefined);
+      server.failNext('POST', /^\/api\/years\/2026\/budgets$/, 409, code);
+      const before = [lists(2025), lists(2026)];
+      await click(copyButton());
+      await until(() => app.container.querySelector('[role="alert"]') !== null);
+      expect(app.container.querySelector('[role="alert"]')!.textContent, code).toBe(t(key));
+      await until(() => lists(2025) > before[0]! && lists(2026) > before[1]!);
+      expect(server.budgets.filter((b) => b.year === 2026), code).toEqual([]);
+      unmountAll();
+    }
+  });
+});
+
 describe('rights (AK 8)', () => {
   // Every control that writes something on the page.
-  const CHANGING = /aufstellen|nachtrag|hinzufügen|ändern|entfernen|beschluss|verwerfen/i;
+  const CHANGING = /aufstellen|übernehmen|nachtrag|hinzufügen|ändern|entfernen|beschluss|verwerfen/i;
 
   it('with finanzen.lesen alone everything reads, nothing writes', async () => {
     server.rights = [RIGHT_READ, RIGHT_BOOK];

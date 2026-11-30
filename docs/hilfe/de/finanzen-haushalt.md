@@ -13,11 +13,11 @@ Gibt es für das Jahr noch keinen Plan, tippst du **Haushaltsplan aufstellen**. 
 - die **Richtung** – Einnahme oder Ausgabe; sie ergibt sich aus der Kategorie, nur bei einer Kategorie für beides wählst du sie,
 - den **Betrag** in Euro, größer als 0, zum Beispiel `1.234,50`.
 
+**Aus dem Vorjahr übernehmen.** Hat das Vorjahr einen beschlossenen Plan, bietet die Seite zuerst **Aus Haushaltsplan … übernehmen** an, darunter steht, was übernommen wird: Version, Tag des Beschlusses, Zahl der Positionen und die Summen. Ein Tipp legt Version 1 als Entwurf an, mit allen Positionen der gültigen Version des Vorjahres und denselben Beträgen. **Prüfe danach die Beträge** und ändere, was sich ändert. Übernommen werden nur Kategorie, Bereich, Richtung und Betrag, nicht Tag, Gremium und Fundstelle des Beschlusses. Der Plan des Vorjahres bleibt, wie er ist. Wer leer beginnen will, tippt **Leer aufstellen**. Die Übernahme gibt es nur, solange das Jahr noch keine Version hat, und nur aus einem beschlossenen Plan: Hat das Vorjahr nur einen Entwurf, beginnst du leer. Hat sich der Plan des Vorjahres inzwischen geändert, etwa durch einen Nachtrag, oder gibt es inzwischen schon einen Plan, lädt die Seite neu und sagt das. **Deaktivierte Kategorien.** Positionen, deren Kategorie inzwischen deaktiviert ist, übernimmt die Kasse mit und kennzeichnet sie in jeder Version mit **deaktiviert**. So stimmen die Summen mit dem Vorjahr überein; brauchst du die Position nicht mehr, nimmst du sie mit **Entfernen** heraus.
+
 Jede Kategorie steht je Bereich und Richtung nur einmal im Plan; soll sich ein Betrag ändern, tippst du bei der Position **Ändern**. **Entfernen** nimmt sie nach einer Rückfrage heraus. Jede Bestätigung im Dialog speichert sofort; einen ungespeicherten Stand gibt es nicht.
 
-Die Seite zeigt die Positionen nach Bereichen, darin Einnahmen und Ausgaben mit Schlüssel und Namen der Kategorie, darunter die Summen je Bereich und die Summe des ganzen Plans mit dem Saldo. **Entwurf verwerfen** löscht den Entwurf nach einer Rückfrage; beschlossene Versionen bleiben.
-
-Auch für ein **abgeschlossenes** Jahr lässt sich ein Plan aufstellen und beschließen, etwa um einen vergessenen Beschluss nachzutragen. Er berührt Buchungen und Abschluss nicht.
+Die Seite zeigt die Positionen nach Bereichen, darin Einnahmen und Ausgaben mit Schlüssel und Namen der Kategorie, darunter die Summen je Bereich und die Summe des ganzen Plans mit dem Saldo. **Entwurf verwerfen** löscht den Entwurf nach einer Rückfrage; beschlossene Versionen bleiben. Auch für ein **abgeschlossenes** Jahr lässt sich ein Plan aufstellen und beschließen, etwa um einen vergessenen Beschluss nachzutragen. Er berührt Buchungen und Abschluss nicht.
 
 ## Beschluss {#beschluss}
 

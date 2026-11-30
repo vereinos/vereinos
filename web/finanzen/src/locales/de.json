@@ -134,7 +134,9 @@
       "target_counted": "Die Zielkasse ist schon am {{day}} gezählt, also nach dieser Zählung. Wähle ein anderes Ziel oder zähle diese Kasse heute noch einmal und schließe sie dann.",
       "year_closed_close": "Das Jahr der Zählung ist abgeschlossen, darin wird nichts mehr gebucht. Zähle die Kasse heute noch einmal und schließe sie dann.",
       "budget_changed": "Der Plan hat sich inzwischen geändert, etwa in einem anderen Fenster. Die Seite ist neu geladen – bitte prüfe die Positionen und trage den Beschluss noch einmal ein, mit Gremium und Fundstelle.",
+      "budget_changed_budgetCopy": "Der Plan des Vorjahres hat sich inzwischen geändert, etwa durch einen Nachtrag. Die Seite ist neu geladen – bitte prüfe die angebotene Version und übernimm sie noch einmal.",
       "budget_draft_exists": "Für dieses Jahr gibt es schon einen Entwurf. Die Seite ist neu geladen und zeigt ihn.",
+      "budget_exists": "Für dieses Jahr gibt es inzwischen schon einen Haushaltsplan, etwa aus einem anderen Fenster. Die Seite ist neu geladen und zeigt ihn.",
       "too_many_versions": "Für dieses Jahr gibt es schon 20 Versionen; mehr nimmt die Kasse nicht.",
       "budget_adopted": "Diese Version ist inzwischen beschlossen und lässt sich nicht mehr ändern. Die Seite ist neu geladen; Änderungen gehen als Nachtrag.",
       "budget_empty": "Ein Plan ohne Position lässt sich nicht beschließen. Die Seite ist neu geladen.",
@@ -1162,6 +1164,13 @@
       "button": "Haushaltsplan aufstellen",
       "done": "Version {{n}} ist als Entwurf angelegt. Trage jetzt die Positionen ein.",
       "help": "Aufstellen in der Hilfe"
+    },
+    "copy": {
+      "button": "Aus Haushaltsplan {{prev}} übernehmen",
+      "summary_one": "Version {{v}}, beschlossen am {{date}}: {{count}} Position, Einnahmen {{in}}, Ausgaben {{out}}",
+      "summary_other": "Version {{v}}, beschlossen am {{date}}: {{count}} Positionen, Einnahmen {{in}}, Ausgaben {{out}}",
+      "empty": "Leer aufstellen",
+      "done": "Version 1 aus dem Plan {{prev}} übernommen – Beträge bitte prüfen."
     },
     "supplement": {
       "button": "Nachtrag anlegen",
