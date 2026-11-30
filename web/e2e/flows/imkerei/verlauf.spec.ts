@@ -31,6 +31,9 @@ test('Verlauf', async ({ page, vos }, info) => {
             observations: { strength: 4 + 2 * i },
           }),
         });
+        // Read every answer to the end: an unread body keeps the request open,
+        // and every later check would wait for network idle until its time runs out.
+        await r.text();
         out.push(r.status);
       }
       return out;

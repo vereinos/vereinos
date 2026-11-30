@@ -122,6 +122,8 @@ export async function restorePending(page: Page): Promise<boolean> {
  */
 export async function ensureReceiptSetup(page: Page): Promise<void> {
   const failed = await page.evaluate(async () => {
+    // Read every answer to the end: an unread body keeps the request open,
+    // and every later check would wait for network idle until its time runs out.
     const json = { 'Content-Type': 'application/json' };
     const settings = (await (await fetch('/api/settings')).json()) as { tax_number: string | null; fee_clause: boolean | null; backup_confirmed_at: string | null };
     if (settings.tax_number === null || settings.fee_clause === null) {
@@ -138,10 +140,12 @@ export async function ensureReceiptSetup(page: Page): Promise<void> {
           fee_clause: true,
         }),
       });
+      await r.text();
       if (!r.ok) return `settings ${r.status}`;
     }
     if (settings.backup_confirmed_at === null) {
       const r = await fetch('/api/settings/backup-confirmed', { method: 'POST', headers: json, body: JSON.stringify({ confirm: true }) });
+      await r.text();
       if (!r.ok) return `backup ${r.status}`;
     }
     const status = (await (await fetch('/api/exemptions/status')).json()) as { state: string };
@@ -152,6 +156,7 @@ export async function ensureReceiptSetup(page: Page): Promise<void> {
         headers: json,
         body: JSON.stringify({ kind: 'FREISTELLUNG', office: 'Chemnitz-Süd', issued_on: `${year - 1}-03-01`, period_to: year - 3, purposes: ['des Sports'] }),
       });
+      await r.text();
       if (!r.ok) return `exemption ${r.status}`;
     }
     return '';
@@ -166,12 +171,17 @@ export async function ensureReceiptSetup(page: Page): Promise<void> {
 export async function giveAs(page: Page, m: RegisterMember, donations: [string, number][]): Promise<string> {
   const out = await page.evaluate(
     async ({ number, donations }) => {
+      // Read every answer to the end: an unread body keeps the request open,
+      // and every later check would wait for network idle until its time runs out.
       const json = { 'Content-Type': 'application/json' };
       const members = (await (await fetch('/api/members')).json()) as { member: string; member_number: string | null }[];
       const member = members.find((x) => x.member_number === number)?.member;
       if (!member) return { error: 'member not in the register' };
       const d = await fetch('/api/donors', { method: 'POST', headers: json, body: JSON.stringify({ member }) });
-      if (!d.ok) return { error: `donor ${d.status}` };
+      if (!d.ok) {
+        await d.text();
+        return { error: `donor ${d.status}` };
+      }
       const donor = ((await d.json()) as { id: string }).id;
       for (const [day, cents] of donations) {
         const r = await fetch('/api/donations', {
@@ -179,6 +189,7 @@ export async function giveAs(page: Page, m: RegisterMember, donations: [string, 
           headers: json,
           body: JSON.stringify({ donor_id: donor, received_on: day, amount_cents: cents, method: 'TRANSFER', earmark: null, consideration: false, member_obligation: false }),
         });
+        await r.text();
         if (!r.ok) return { error: `donation ${r.status}` };
       }
       return { donor };

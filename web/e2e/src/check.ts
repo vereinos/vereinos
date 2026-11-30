@@ -362,9 +362,8 @@ export class Vos {
       await this.page.waitForLoadState('networkidle');
     } catch (err) {
       if (!(err instanceof errors.TimeoutError)) return;
-      const open = [...this.open]
+      const open = [...new Set([...this.open].map((r) => clean(`${r.method()} ${pathOf(r.url())}`, runSecrets(), 120)))]
         .slice(0, 3)
-        .map((r) => clean(`${r.method()} ${pathOf(r.url())}`, runSecrets(), 120))
         .join(', ');
       const s = Math.round((Date.now() - start) / 1000);
       const detail = `Netzwerk nach ${s} s nicht ruhig; offen: ${open || '–'}`;
