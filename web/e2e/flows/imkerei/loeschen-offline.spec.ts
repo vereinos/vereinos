@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, type Vos, test } from '../../src/check.ts';
+import { pageFetch } from '../../src/fetch.ts';
 import { startsWith } from '../../src/i18n.ts';
 import { createApiary, createHive, names, signIn, t, upToDate } from './steps.ts';
 
@@ -145,15 +146,8 @@ test('Durchsicht ohne Netz löschen: Konflikt', async ({ page, vos, browser }, i
     await expect(tab.getByRole('status').filter({ hasText: t('inspection.offline.deleteQueued') })).toBeVisible();
 
     // Here, with network: the same inspection changes through the API.
-    const changed = await page.evaluate(async (id) => {
-      const r = await fetch(`/api/inspections/${id}`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notes: 'Von hier' }),
-      });
-      return r.status;
-    }, inspectionId);
-    expect(changed).toBe(200);
+    const changed = await pageFetch(page, 'PATCH', `/api/inspections/${inspectionId}`, { notes: 'Von hier' });
+    expect(changed.status).toBe(200);
 
     // The second context gets its network back: its delete is a conflict.
     await other.setOffline(false);

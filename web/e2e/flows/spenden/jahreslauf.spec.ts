@@ -23,10 +23,15 @@ async function expectPrintout(win: Page, text: string): Promise<void> {
 async function giveExternal(page: Page, name: string, postcode: string, donations: [string, number][]): Promise<void> {
   const failed = await page.evaluate(
     async ({ name, postcode, donations }) => {
+      // Read every answer to the end: an unread body keeps the request open,
+      // and every later check would wait for network idle until its time runs out.
       const json = { 'Content-Type': 'application/json' };
       const address = { street: 'Lindenweg 9', postcode, city: 'Chemnitz', country: null };
       const d = await fetch('/api/donors', { method: 'POST', headers: json, body: JSON.stringify({ name, address }) });
-      if (!d.ok) return `donor ${d.status}`;
+      if (!d.ok) {
+        await d.text();
+        return `donor ${d.status}`;
+      }
       const donor = ((await d.json()) as { id: string }).id;
       for (const [day, cents] of donations) {
         const r = await fetch('/api/donations', {
@@ -34,6 +39,7 @@ async function giveExternal(page: Page, name: string, postcode: string, donation
           headers: json,
           body: JSON.stringify({ donor_id: donor, received_on: day, amount_cents: cents, method: 'TRANSFER', earmark: null, consideration: false }),
         });
+        await r.text();
         if (!r.ok) return `donation ${r.status}`;
       }
       return '';
@@ -108,11 +114,14 @@ test('Jahreslauf', async ({ page, vos }, info) => {
   // A simplified proof of a further donation, then its duplicate.
   await page.evaluate(
     async ({ donor, day, cents }) => {
-      await fetch('/api/donations', {
+      const r = await fetch('/api/donations', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ donor_id: donor, received_on: day, amount_cents: cents, method: 'TRANSFER', earmark: null, consideration: false, member_obligation: false }),
       });
+      // Read every answer to the end: an unread body keeps the request open,
+      // and every later check would wait for network idle until its time runs out.
+      await r.text();
     },
     { donor, day: `${year}-08-0${n + 1}`, cents: 2500 + n },
   );

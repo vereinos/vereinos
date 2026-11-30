@@ -58,6 +58,9 @@ async function issueFor(page: Page, donor: string, cents: number): Promise<strin
         headers: json,
         body: JSON.stringify({ donation_id: d.id, recipient: { street: 'Apfelweg 1', postcode: '09113', city: 'Chemnitz' }, confirm: true, liability_ack: true }),
       });
+      // Read every answer to the end: an unread body keeps the request open,
+      // and every later check would wait for network idle until its time runs out.
+      await r.text();
       if (!r.ok) return { error: `receipt ${r.status}` };
       return { number: r.headers.get('X-Receipt-Number') ?? '' };
     },

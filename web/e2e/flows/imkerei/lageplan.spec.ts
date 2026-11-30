@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
+import { pageFetch } from '../../src/fetch.ts';
 import { startsWith } from '../../src/i18n.ts';
 import { createApiary, createHive, names, openMenuEntry, signIn, t } from './steps.ts';
 
@@ -30,17 +31,7 @@ function storedPlaces(page: Page, key: string): Promise<Record<string, [unknown,
 
 /** Sets the place of a hive through the API (stored values, from 0). */
 async function placeByApi(page: Page, hiveId: string, row: number, col: number) {
-  const status = await page.evaluate(
-    async ({ hiveId, row, col }) =>
-      (
-        await fetch(`/api/hives/${hiveId}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ positionRow: row, positionCol: col }),
-        })
-      ).status,
-    { hiveId, row, col },
-  );
+  const { status } = await pageFetch(page, 'PATCH', `/api/hives/${hiveId}`, { positionRow: row, positionCol: col });
   expect(status).toBe(200);
 }
 

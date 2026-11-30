@@ -1,4 +1,5 @@
 import { expect, test } from '../../src/check.ts';
+import { pageFetch } from '../../src/fetch.ts';
 import { createApiary, createHive, expectMenuActive, names, openMenuEntry, signIn, t, upToDate } from './steps.ts';
 
 // 3c-ii: honey in the surface. Glasses in the stock → a container (jar)
@@ -144,12 +145,9 @@ test('Honig', async ({ page, vos }, info) => {
   await expect(trace.getByRole('link', { name: t('honey.trace.print'), exact: true })).toHaveAttribute('target', '_blank');
   const csv = trace.getByRole('link', { name: t('honey.trace.csv'), exact: true });
   const href = (await csv.getAttribute('href'))!;
-  const file = await page.evaluate(async (path) => {
-    const r = await fetch(path, { credentials: 'same-origin' });
-    return { status: r.status, type: r.headers.get('Content-Type') ?? '' };
-  }, href);
+  const file = await pageFetch(page, 'GET', href);
   expect(file.status).toBe(200);
-  expect(file.type).toContain('text/csv');
+  expect(file.headers['content-type'] ?? '').toContain('text/csv');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await vos.check('Honigcharge mit Abfüllung und Rückverfolgung');
 

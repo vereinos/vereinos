@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import type {
   CoreClub,
   AuditReport,
+  DepartmentReport,
   Collection,
   CollectionPreview,
   FeeRate,
@@ -87,6 +88,12 @@ export class FakeServer {
   bookedCents: number | null = null;
   /** GET /api/audit-report without since; with since the same entries, since set to it. */
   auditReport: AuditReport = { since: null, entries: [], created: 0, changed: 0 };
+  /** GET /api/department-report, whatever within; within set to the one asked. */
+  departmentReport: DepartmentReport = {
+    within: '',
+    departments: [],
+    total: { members: 0, charged_cents: 0, received_cents: 0, returned_cents: 0, returned_count: 0, refunded_cents: 0, offset_cents: 0, paid_cents: 0, open_cents: 0, credit_cents: 0 },
+  };
   /** The bodies of POST /api/prenotices/list that got a list. */
   prenoticeLists: unknown[] = [];
   /** While set, every call waits for it: to see the page while a call runs. */
@@ -357,6 +364,15 @@ export class FakeServer {
       if (!['de', 'en'].includes(url.searchParams.get('lang') ?? '')) return ok({ error: 'invalid' }, 400);
       const name = url.searchParams.get('lang') === 'de' ? 'kassenpruefung-2026-11-23.csv' : 'audit-report-2026-11-23.csv';
       return { status: 200, raw: '\uFEFFat;sub\r\n', type: 'text/csv; charset=utf-8', disposition: `attachment; filename=${name}` };
+    }
+    if (route === 'GET /api/department-report') return ok({ ...structuredClone(this.departmentReport), within: url.searchParams.get('within') });
+    if (route === 'GET /api/department-report/csv' || route === 'GET /api/department-report/print') {
+      const lang = url.searchParams.get('lang') ?? '';
+      if (!['de', 'en'].includes(lang)) return ok({ error: 'invalid', field: 'lang' }, 400);
+      const within = url.searchParams.get('within') ?? '';
+      if (route.endsWith('/print')) return { status: 200, raw: `<!doctype html><title>report ${within} ${lang}</title>`, type: 'text/html; charset=utf-8' };
+      const name = `${lang === 'de' ? 'abrechnung-abteilungen' : 'department-report'}-${within}.csv`;
+      return { status: 200, raw: '\uFEFFAbteilung;Beitragsart\r\n', type: 'text/csv; charset=utf-8', disposition: `attachment; filename=${name}` };
     }
     const collecting = path.startsWith('/api/mandates') || path.startsWith('/api/collections');
     if (collecting) return this.collect(method, path, url, body);

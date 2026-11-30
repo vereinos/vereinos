@@ -19,6 +19,7 @@ import { MandatesPage } from '@/pages/mandates';
 import { PayersPage } from '@/pages/payers';
 import { RatesPage } from '@/pages/rates';
 import { ReductionsPage } from '@/pages/reductions';
+import { ReportPage } from '@/pages/report';
 import { SetupPage } from '@/pages/setup';
 
 /** After a 401 that came right after a sign-in: no loop, sign in by hand. */
@@ -62,6 +63,7 @@ export function App() {
         <Route path="/collections/new" element={<CollectionNewPage />} />
         <Route path="/collection" element={<CollectionPage />} />
         <Route path="/audit" element={<AuditPage />} />
+        <Route path="/report" element={<ReportPage />} />
         <Route path="/einrichten" element={<SetupPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>

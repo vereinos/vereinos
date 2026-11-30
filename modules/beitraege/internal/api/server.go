@@ -68,6 +68,7 @@ type Store interface {
 	Offset(ctx context.Context, from, to string, amount int64, sub string) ([]store.Payment, error)
 	Refund(ctx context.Context, id string, amount int64, paidOn, sub string) (store.Payment, error)
 	OpenItems(ctx context.Context, f store.OpenItemFilter) (store.OpenItemPage, error)
+	DepartmentReport(ctx context.Context, within string) (store.DepartmentReport, error)
 	CurrentRates(ctx context.Context) (map[string]store.FeeRate, error)
 	ExportMember(ctx context.Context, member string) (store.MemberExport, error)
 	EraseMember(ctx context.Context, member string) (store.Erased, error)
@@ -186,7 +187,8 @@ type route struct {
 // of the club at the core and the setup wizard (reading its state too)
 // need beitraege.einrichten; writing mandates, showing an IBAN, the
 // pages to print and collections with their files and states need beitraege.einziehen, except reading
-// collections and the report for the auditors (beitraege.lesen); the
+// collections, the report for the auditors and the account by department
+// with its file and page (beitraege.lesen); the
 // list of pre-notifications writes prenotices and needs
 // beitraege.einziehen, as do returns of collection items. The preview of a charge run writes
 // nothing but reads every membership from the core and is the first step
@@ -250,6 +252,9 @@ func (s *server) routes() []route {
 		{"POST /api/prenotices/list", RightCollect, s.prenoticeList},
 		{"GET /api/audit-report", RightRead, s.auditReport},
 		{"GET /api/audit-report/csv", RightRead, s.auditReportCSV},
+		{"GET /api/department-report", RightRead, s.getDepartmentReport},
+		{"GET /api/department-report/csv", RightRead, s.departmentReportCSV},
+		{"GET /api/department-report/print", RightRead, s.departmentReportPrint},
 	}
 }
 
