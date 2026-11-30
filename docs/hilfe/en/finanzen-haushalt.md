@@ -7,13 +7,14 @@ In the **budget** the club records what it plans to take in and spend in the fis
 To get there: open **Overview**, choose the year, tap **Budget …**. At the top you choose the year; without a choice the page shows the current year if it is opened, else the youngest.
 
 If the year has no budget yet, tap **Draw up budget**. This creates **version 1** as a **draft**, empty at first. With **Add line** you enter per line:
-
 - the **category** – every active category, plus deactivated ones already in the plan,
 - the **area** – preset with the area of the category, can be changed,
 - the **direction** – income or expense; it follows from the category, you only choose it for a category for both,
 - the **amount** in euros, above 0, for example `1,234.50`.
 
-**Copying the year before.** If the year before has an adopted budget, the page first offers **Copy from budget …**, with what it copies below: version, day of the decision, number of lines and the sums. One tap creates version 1 as a draft with every line of the valid version of the year before and the same amounts. **Then check the amounts** and change what changes. Only category, area, direction and amount are copied, not the day, body and reference of the decision. The plan of the year before stays as it is. To begin empty, tap **Start empty**. The copy is offered only while the year has no version yet, and only from an adopted plan: if the year before has only a draft, you begin empty. If the plan of the year before has changed in the meantime, say by an amendment, or the year has a plan by now, the page loads anew and says so. **Deactivated categories.** Lines whose category has been deactivated since are copied too and marked **deactivated** in every version. So the sums match the year before; if you no longer need the line, take it out with **Remove**.
+**Copying the year before.** If the year before has an adopted budget, the page first offers **Copy from budget …**, with what it copies below: version, day of the decision, number of lines and the sums. One tap creates version 1 as a draft with every line of the valid version of the year before and the same amounts. **Then check the amounts** and change what changes. Only category, area, direction and amount are copied, not the day, body and reference of the decision. The plan of the year before stays as it is. To begin empty, tap **Start empty**.
+- **Deactivated categories.** Lines whose category has been deactivated since are copied too and marked **deactivated** in every version. So the sums match the year before; if you no longer need the line, take it out with **Remove**.
+- **When copying does not work.** The copy is offered only while the year has no version yet, and only from an adopted plan: if the year before has only a draft, you begin empty. If the plan of the year before has changed in the meantime, say by an amendment, or the year has a plan by now, the page loads anew and says so.
 
 Each category is in the plan only once per area and direction; to change an amount, tap **Edit** at the line. **Remove** takes it out after asking. Every confirmation in a dialog saves at once; there is no unsaved state.
 
@@ -22,7 +23,6 @@ The page shows the lines by area, within it income and expenses with key and nam
 ## Decision {#beschluss}
 
 Once the plan is adopted, tap **Enter decision** (only with at least one line). The dialog asks for:
-
 - the **day of the decision** – from 1 January of the year before to today,
 - the **body** – general meeting, board or another body,
 - the **reference** (optional, up to 200 characters), for example “Minutes GM 12 March, item 5”. Do **not name anyone** in it.
@@ -33,9 +33,7 @@ If the plan has changed since the page was opened, say in another window, the tr
 
 ## Amendment {#nachtrag}
 
-If the club changes the adopted plan during the year, tap **Create amendment**. This creates the next version as a draft with the lines of the valid version. You change it as above and enter the decision; then the amendment is valid. Earlier versions stay unchanged and can still be viewed and printed: tap the version you want in the list **Versions**.
-
-While a draft exists, there is no further amendment. A year has at most 20 versions.
+If the club changes the adopted plan during the year, tap **Create amendment**. This creates the next version as a draft with the lines of the valid version. You change it as above and enter the decision; then the amendment is valid. Earlier versions stay unchanged and can still be viewed and printed: tap the version you want in the list **Versions**. While a draft exists, there is no further amendment. A year has at most 20 versions.
 
 ## Printing {#drucken}
 
@@ -46,7 +44,6 @@ While a draft exists, there is no further amendment. A year has at most 20 versi
 In the **Overview**, below “Income and expenses by area”, there is the section **Planned and actual**. It compares the **most recently adopted version** of the budget with the entries of the year. When an amendment is adopted, it replaces the earlier version; from then on only the amendment is compared. Drafts and earlier versions do not count. At the top it says that planned is for the whole year, below that version, day and body of the decision and the link to the budget.
 
 Each area has a card with its categories. For each category there are three lines below each other for income and for expenses:
-
 - **Planned** – the amount from the budget, always for the **whole year**, even while the year is still running,
 - **Actual** – the sum of the entries up to today, including the counted takings of a cash box (such as the bar) and reversals,
 - **Actual − planned** – the difference with its sign and in words that name the direction: for income “more received than planned” or “less received than planned”, for expenses “more spent than planned” or “less spent than planned”, otherwise “as planned”.
@@ -57,4 +54,7 @@ Whether a difference is good or bad depends on the direction: more income than p
 
 If no budget has been adopted for the year yet, the section only says “No budget has been adopted for ….” with the reason, the link to the budget and the link to this help. Figures are only compared after the decision; even a finished draft does not count before. A sub cash box does not see the section.
 
-**On paper and as a spreadsheet.** Once a budget is adopted, the comparison is also in the **cash report** – after “Gesamt”, a table per area with the categories, below them the totals and a table “Gesamt”; an area without budget line and entry only says so – and in the **working state** with the totals of each area and of the year only; it says that the items per category are in the cash report. Both name version, day and body and say “Das Soll ist nicht Gegenstand der Kassenprüfung.” (planned figures are not part of the audit): the auditors check the entries, not the budget. If an amendment is adopted after the audit, the report compares with the amendment and adds “Version … wurde nach der Kassenprüfung beschlossen.” (adopted after the audit). Without an adopted budget the report has no such section at all. Like the rest of the cash report, the printout is in German. On a phone, planned, actual and actual − planned of each row stand below each other; printed it is a table. **Planned and actual as CSV** (below “Download CSV”, only with an adopted budget) saves the comparison as the file `finanzen-soll-ist-<year>.csv` for a spreadsheet: first the version, then planned, actual and difference of income, expenses and surplus per category, per area and in total. There the difference is a number with a minus instead of words; its column head names the direction of the calculation, for example “Abweichung Einnahmen (Ist − Soll)” (difference income, actual − planned); the column **Hinweis** (note) says when income or expenses of a category were not planned.
+**On paper and as a spreadsheet.** Once a budget is adopted, the comparison is also in the cash report and in the working state. Both name version, day and body and say “Das Soll ist nicht Gegenstand der Kassenprüfung.” (planned figures are not part of the audit): the auditors check the entries, not the budget. If an amendment is adopted after the audit, the report compares with the amendment and adds “Version … wurde nach der Kassenprüfung beschlossen.” (adopted after the audit). Without an adopted budget the report has no such section at all. Like the rest of the cash report, the printout is in German. On a phone, planned, actual and actual − planned of each row stand below each other; printed it is a table.
+- **Cash report:** after “Gesamt”, a table per area with the categories, below them the totals, last a table “Gesamt Soll und Ist” (total planned and actual); an area without budget line and entry only says so.
+- **Working state:** the totals of each area and of the year only; it says that the items per category are in the cash report.
+- **Planned and actual as CSV** (below “Download CSV”, only with an adopted budget) saves the comparison as the file `finanzen-soll-ist-<year>.csv` for a spreadsheet: first the version, then planned, actual and difference of income, expenses and surplus per category, per area and in total. There the difference is a number with a minus instead of words; its column head names the direction of the calculation, for example “Abweichung Einnahmen (Ist − Soll)” (difference income, actual − planned); the column **Hinweis** (note) says when income or expenses of a category were not planned.

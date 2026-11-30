@@ -142,7 +142,7 @@
       "budget_empty": "Ein Plan ohne Position lässt sich nicht beschließen. Die Seite ist neu geladen.",
       "direction_mismatch": "Die Richtung passt nicht zur Kategorie. Bitte wähle die Kategorie noch einmal.",
       "invalid_budget": "Eine Angabe passt nicht: Betrag über 0, jede Kategorie je Bereich und Richtung nur einmal, der Tag des Beschlusses ab dem 1.1. des Vorjahres und nicht in der Zukunft, die Fundstelle höchstens 200 Zeichen.",
-      "restore_unconfirmed_budget": "Nach einer Wiederherstellung lässt sich ein Beschluss erst eintragen, wenn die nächsten Belegnummern bestätigt sind (im Kassenbuch).",
+      "restore_unconfirmed_budget": "Bitte bestätige zuerst im Kassenbuch die Belegnummern nach der Wiederherstellung.",
       "unknown_category_budget": "Diese Kategorie kennt die Kasse nicht (mehr). Bitte lade die Seite neu und wähle eine andere."
     }
   },
@@ -770,7 +770,7 @@
       "title": "Soll und Ist {{year}}",
       "head": "Haushaltsplan Version {{version}}, beschlossen am {{day}} ({{body}}).",
       "latest": "Verglichen wird die zuletzt beschlossene Fassung; ein Nachtrag ersetzt die frühere.",
-      "yearly": "Soll gilt für das ganze Jahr, Ist ist gebucht bis {{day}}. Mitten im Jahr liegt das Ist deshalb meist unter dem Soll.",
+      "yearly": "Soll gilt für das ganze Jahr, das Ist umfasst die Buchungen bis {{day}}. Mitten im Jahr liegt das Ist deshalb meist unter dem Soll.",
       "show": "Haushaltsplan {{year}} ansehen",
       "none": "Für {{year}} ist kein Haushaltsplan beschlossen.",
       "noneWhy": "Erst nach dem Beschluss wird mit dem Plan verglichen; ein Entwurf zählt noch nicht.",
@@ -793,7 +793,7 @@
       "equal": "wie geplant",
       "empty": "Keine Planposition und keine Buchung.",
       "areaSum": "Summe {{area}}",
-      "total": "Gesamt"
+      "total": "Gesamt Soll und Ist"
     }
   },
   "count": {
@@ -1159,7 +1159,7 @@
     "closedNote": "Das Geschäftsjahr {{year}} ist abgeschlossen. Den Haushaltsplan kannst du trotzdem aufstellen, beschließen und nachtragen – er berührt Buchungen und Abschluss nicht.",
     "emptyTitle": "Für {{year}} gibt es noch keinen Haushaltsplan",
     "emptyText": "Du stellst ihn als Entwurf auf, trägst die geplanten Beträge ein und danach den Beschluss.",
-    "mayNot": "Aufstellen darf, wer das Recht „Abschließen“ hat.",
+    "mayNot": "Aufstellen darf, wer das Recht „Abschließen“ hat. Bitte wende dich an den Kassenwart.",
     "create": {
       "button": "Haushaltsplan aufstellen",
       "done": "Version {{n}} ist als Entwurf angelegt. Trage jetzt die Positionen ein.",
@@ -1170,7 +1170,7 @@
       "summary_one": "Version {{v}}, beschlossen am {{date}}: {{count}} Position, Einnahmen {{in}}, Ausgaben {{out}}",
       "summary_other": "Version {{v}}, beschlossen am {{date}}: {{count}} Positionen, Einnahmen {{in}}, Ausgaben {{out}}",
       "empty": "Leer aufstellen",
-      "done": "Version 1 aus dem Plan {{prev}} übernommen – Beträge bitte prüfen."
+      "done": "Version 1 aus dem Haushaltsplan {{prev}} übernommen – Beträge bitte prüfen."
     },
     "supplement": {
       "button": "Nachtrag anlegen",

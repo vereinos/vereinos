@@ -16,7 +16,7 @@ const (
 	planTitle      = "Soll und Ist %d"
 	planHead       = "Haushaltsplan Version %d, beschlossen am %s (%s)."
 	planLatest     = "Verglichen wird die zuletzt beschlossene Fassung; ein Nachtrag ersetzt die frühere."
-	planYearly     = "Soll gilt für das ganze Jahr, Ist ist gebucht bis %s. Mitten im Jahr liegt das Ist deshalb meist unter dem Soll."
+	planYearly     = "Soll gilt für das ganze Jahr, das Ist umfasst die Buchungen bis %s. Mitten im Jahr liegt das Ist deshalb meist unter dem Soll."
 	planNotAudited = "Das Soll ist nicht Gegenstand der Kassenprüfung."
 	planAfterAudit = "Version %d wurde nach der Kassenprüfung beschlossen."
 	planPlanned    = "Soll"
@@ -26,6 +26,13 @@ const (
 	planEqual      = "wie geplant"
 	planEmpty      = "Keine Planposition und keine Buchung."
 	planTotal      = "Gesamt"
+	// planTotalHead heads the total of the year in the cash report; the
+	// h2 of the year above is Gesamt already.
+	planTotalHead = "Gesamt Soll und Ist"
+	// The names of the tables for a screen reader, as "Einnahmen und
+	// Ausgaben: …" in report.go; a caption would print.
+	planTableArea  = "Soll und Ist: "
+	planTableAreas = "Soll und Ist nach Bereichen"
 	// planDetails tells the reader of the overview page where the
 	// categories are; it has the sums only.
 	planDetails = "Die Posten je Kategorie stehen im Kassenbericht."
@@ -219,13 +226,13 @@ var reportPlanHTML = `{{with .Plan}}<section>
 <h2>{{.Title}}</h2>
 {{range .Lines}}<p>{{.}}</p>
 {{end}}{{range .Areas}}<h3>{{.Name}}</h3>
-{{if .Rows}}<table class="stack">
+{{if .Rows}}<table class="stack" aria-label="` + planTableArea + `{{.Name}}">
 ` + planHeadHTML("Kategorie") + `<tbody>
 {{range .Rows}}<tr><td data-label="Kategorie">{{.Label}}</td>` + planRowHTML + `{{end}}{{range .Sums}}<tr class="sum"><th scope="row" data-label="Kategorie">{{.Label}}</th>` + planRowHTML + `{{end}}</tbody>
 </table>
 {{else}}<p>` + planEmpty + `</p>
-{{end}}{{end}}<h3>` + planTotal + `</h3>
-<table class="stack">
+{{end}}{{end}}<h3>` + planTotalHead + `</h3>
+<table class="stack" aria-label="` + planTableArea + planTotal + `">
 ` + planHeadHTML("Summe") + `<tbody>
 {{range .Total}}<tr class="sum"><th scope="row" data-label="Summe">{{.Label}}</th>` + planRowHTML + `{{end}}</tbody>
 </table>
@@ -238,7 +245,7 @@ var overviewPlanHTML = `{{with .Plan}}<section>
 <h2>{{.Title}}</h2>
 {{range .Lines}}<p>{{.}}</p>
 {{end}}<p>` + planDetails + `</p>
-<table class="stack">
+<table class="stack" aria-label="` + planTableAreas + `">
 ` + planHeadHTML("Bereich") + `<tbody>
 {{range .Areas}}{{range .Sums}}<tr><td data-label="Bereich">{{.Label}}</td>` + planRowHTML + `{{end}}{{end}}{{range .Total}}<tr class="sum"><th scope="row" data-label="Bereich">{{.Label}}</th>` + planRowHTML + `{{end}}</tbody>
 </table>

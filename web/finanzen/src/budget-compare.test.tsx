@@ -153,6 +153,41 @@ describe('Soll und Ist in the overview', () => {
     expect(app.text()).not.toContain(de('overview.plan.diff'));
   });
 
+  it('shows a deficit smaller than planned as a higher surplus and an area without lines by its sentence only', async () => {
+    // Planned −100 €, actual −50 €: half the planned expense, nothing planned in.
+    setUp({
+      budget: {
+        ...BUDGET,
+        lines: [{ area: 'IDEELL', category_id: 'cat-rent', key: 'rent', name_de: 'Hallenmiete', name_en: null, planned_in_cents: 0, planned_out_cents: 10000, in_cents: 0, out_cents: 5000, diff_in_cents: 0, diff_out_cents: -5000, planned_in: false, planned_out: true }],
+        areas: [
+          { area: 'IDEELL', ...figures(0, 10000, 0, 5000) },
+          { area: 'VV', ...figures(0, 0, 0, 0) },
+          { area: 'ZB', ...figures(0, 0, 0, 0) },
+          { area: 'WGB', ...figures(0, 0, 0, 0) },
+        ],
+        totals: figures(0, 10000, 0, 5000),
+      },
+    });
+    const app = await renderApp({ path: '/overview?year=2026' });
+    await until(() => section(app.container) !== null);
+    const s = section(app.container)!;
+    const rows = (el: Element) => [...el.querySelectorAll('[data-budget-compare] dl > div')].map((d) => plain(d.textContent ?? ''));
+    for (const sums of [s.querySelector('[data-budget-sums="IDEELL"]')!, s.querySelector('[data-budget-sums="total"]')!]) {
+      const r = rows(sums);
+      expect(r[6]).toBe(`${de('overview.plan.planned')}-100,00 €`);
+      expect(r[7]).toBe(`${de('overview.plan.actual')}-50,00 €`);
+      expect(r[8]).toBe(`${de('overview.plan.diff')}+50,00 € ${de('overview.plan.more.surplus')}`);
+      expect(r[8]).toBe(`${de('overview.plan.diff')}+50,00 € Überschuss höher als geplant`);
+    }
+    const cards = [...s.querySelectorAll(':scope > ul > li')];
+    for (const area of ['VV', 'ZB', 'WGB']) {
+      const card = cards.find((c) => c.querySelector('h3')?.textContent === de(`area.name.${area}`))!;
+      expect(plain(card.textContent ?? '')).toBe(`${de(`area.name.${area}`)}${de('overview.plan.empty')}`);
+      expect(s.querySelector(`[data-budget-sums="${area}"]`)).toBeNull();
+    }
+    expect(s.querySelectorAll('[data-budget-sums]')).toHaveLength(2);
+  });
+
   it('keeps a large negative amount and a long category name inside 360 px', async () => {
     const long = 'Zuschüsse für Übungsleiterinnen und Übungsleiter im Kinder- und Jugendbereich einschließlich Fahrtkosten';
     const cents = -123456789;

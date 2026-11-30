@@ -130,9 +130,9 @@ func TestReportBudget(t *testing.T) {
 	golden(t, "report_budget.html", s)
 	inOrder(t, s, "<h2>Gesamt</h2>", "<h2>Soll und Ist 2026</h2>",
 		"<p>Haushaltsplan Version 2, beschlossen am 14.03.2026 (Mitgliederversammlung). Verglichen wird die zuletzt beschlossene Fassung; ein Nachtrag ersetzt die frühere.</p>",
-		"<p>Soll gilt für das ganze Jahr, Ist ist gebucht bis 26.11.2026. Mitten im Jahr liegt das Ist deshalb meist unter dem Soll.</p>",
+		"<p>Soll gilt für das ganze Jahr, das Ist umfasst die Buchungen bis 26.11.2026. Mitten im Jahr liegt das Ist deshalb meist unter dem Soll.</p>",
 		"<p>Das Soll ist nicht Gegenstand der Kassenprüfung.</p>",
-		"<h3>Ideeller Bereich</h3>",
+		"<h3>Ideeller Bereich</h3>\n<table class=\"stack\" aria-label=\"Soll und Ist: Ideeller Bereich\">",
 		`<td data-label="Kategorie">Mitgliedsbeiträge – Einnahmen</td><td class="num" data-label="Soll">5.000,00 €</td><td class="num" data-label="Ist">6.000,00 €</td><td class="val" data-label="Ist − Soll"><span class="num">+1.000,00 €</span> mehr eingenommen als geplant</td>`,
 		`<td data-label="Kategorie">Spenden – Einnahmen</td><td class="val" data-label="Soll"><span class="num">0,00 €</span>, nicht geplant</td><td class="num" data-label="Ist">300,00 €</td><td class="val" data-label="Ist − Soll"><span class="num">+300,00 €</span> mehr eingenommen als geplant</td>`,
 		`<td data-label="Kategorie">Versicherungen – Ausgaben</td><td class="num" data-label="Soll">1.500,00 €</td><td class="num" data-label="Ist">1.250,00 €</td><td class="val" data-label="Ist − Soll"><span class="num">−250,00 €</span> weniger ausgegeben als geplant</td>`,
@@ -140,11 +140,11 @@ func TestReportBudget(t *testing.T) {
 		`<th scope="row" data-label="Kategorie">Summe Einnahmen</th><td class="num" data-label="Soll">5.200,00 €</td><td class="num" data-label="Ist">6.300,00 €</td><td class="val" data-label="Ist − Soll"><span class="num">+1.100,00 €</span> mehr eingenommen als geplant</td>`,
 		`<th scope="row" data-label="Kategorie">Summe Ausgaben</th><td class="num" data-label="Soll">1.500,00 €</td><td class="num" data-label="Ist">1.250,00 €</td>`,
 		`<th scope="row" data-label="Kategorie">Überschuss</th><td class="num" data-label="Soll">3.700,00 €</td><td class="num" data-label="Ist">5.050,00 €</td><td class="val" data-label="Ist − Soll"><span class="num">+1.350,00 €</span> Überschuss höher als geplant</td>`,
-		"<h3>Vermögensverwaltung</h3>\n<p>Keine Planposition und keine Buchung.</p>\n<h3>Zweckbetrieb</h3>\n<p>Keine Planposition und keine Buchung.</p>\n<h3>Wirtschaftlicher Geschäftsbetrieb</h3>",
+		"<h3>Vermögensverwaltung</h3>\n<p>Keine Planposition und keine Buchung.</p>\n<h3>Zweckbetrieb</h3>\n<p>Keine Planposition und keine Buchung.</p>\n<h3>Wirtschaftlicher Geschäftsbetrieb</h3>\n<table class=\"stack\" aria-label=\"Soll und Ist: Wirtschaftlicher Geschäftsbetrieb\">",
 		`<td data-label="Kategorie">&lt;script&gt;alert(1)&lt;/script&gt; – Einnahmen</td><td class="num" data-label="Soll">500,00 €</td><td class="num" data-label="Ist">550,00 €</td>`,
 		`<td data-label="Kategorie">&lt;script&gt;alert(1)&lt;/script&gt; – Ausgaben</td><td class="num" data-label="Soll">100,00 €</td><td class="num" data-label="Ist">0,00 €</td><td class="val" data-label="Ist − Soll"><span class="num">−100,00 €</span> weniger ausgegeben als geplant</td>`,
 		`<th scope="row" data-label="Kategorie">Überschuss</th><td class="num" data-label="Soll">400,00 €</td><td class="num" data-label="Ist">550,00 €</td>`,
-		"<h3>Gesamt</h3>",
+		"<h3>Gesamt Soll und Ist</h3>\n<table class=\"stack\" aria-label=\"Soll und Ist: Gesamt\">",
 		`<th scope="row" data-label="Summe">Einnahmen</th><td class="num" data-label="Soll">5.700,00 €</td><td class="num" data-label="Ist">6.850,00 €</td><td class="val" data-label="Ist − Soll"><span class="num">+1.150,00 €</span> mehr eingenommen als geplant</td>`,
 		`<th scope="row" data-label="Summe">Ausgaben</th><td class="num" data-label="Soll">1.600,00 €</td><td class="num" data-label="Ist">1.250,00 €</td><td class="val" data-label="Ist − Soll"><span class="num">−350,00 €</span> weniger ausgegeben als geplant</td>`,
 		`<th scope="row" data-label="Summe">Überschuss</th><td class="num" data-label="Soll">4.100,00 €</td><td class="num" data-label="Ist">5.600,00 €</td><td class="val" data-label="Ist − Soll"><span class="num">+1.500,00 €</span> Überschuss höher als geplant</td>`,
@@ -158,8 +158,8 @@ func TestReportBudget(t *testing.T) {
 		t.Error("draft says the version came after the audit")
 	}
 	// The two empty areas have their sentence instead of a table of zeros.
-	if strings.Count(sec, "<h3>") != 5 || strings.Count(sec, `<table class="stack">`) != 3 {
-		t.Errorf("areas and total: %d headings, %d tables", strings.Count(sec, "<h3>"), strings.Count(sec, `<table class="stack">`))
+	if strings.Count(sec, "<h3>") != 5 || strings.Count(sec, `<table class="stack" aria-label="Soll und Ist: `) != 3 {
+		t.Errorf("areas and total: %d headings, %d tables", strings.Count(sec, "<h3>"), strings.Count(sec, `<table class="stack"`))
 	}
 	if strings.Contains(s, "<script>") {
 		t.Error("unescaped name")
@@ -252,7 +252,7 @@ func TestOverviewPageBudget(t *testing.T) {
 	s := string(page)
 	inOrder(t, s, "<h2>Einnahmen und Ausgaben nach Bereichen</h2>", "<h2>Soll und Ist 2026</h2>",
 		"<p>Haushaltsplan Version 2, beschlossen am 14.03.2026 (Mitgliederversammlung). Verglichen wird die zuletzt beschlossene Fassung; ein Nachtrag ersetzt die frühere.</p>",
-		"<p>Das Soll ist nicht Gegenstand der Kassenprüfung.</p>\n<p>Die Posten je Kategorie stehen im Kassenbericht.</p>\n<table",
+		"<p>Das Soll ist nicht Gegenstand der Kassenprüfung.</p>\n<p>Die Posten je Kategorie stehen im Kassenbericht.</p>\n<table class=\"stack\" aria-label=\"Soll und Ist nach Bereichen\">",
 		`<th scope="col">Bereich</th><th scope="col" class="num">Soll</th><th scope="col" class="num">Ist</th><th scope="col" class="val">Ist − Soll</th>`,
 		`<td data-label="Bereich">Ideeller Bereich – Einnahmen</td><td class="num" data-label="Soll">5.200,00 €</td><td class="num" data-label="Ist">6.300,00 €</td><td class="val" data-label="Ist − Soll"><span class="num">+1.100,00 €</span> mehr eingenommen als geplant</td>`,
 		`<td data-label="Bereich">Ideeller Bereich – Ausgaben</td>`, `<td data-label="Bereich">Ideeller Bereich – Überschuss</td>`,
@@ -273,9 +273,9 @@ func TestOverviewPageBudget(t *testing.T) {
 	}
 }
 
-// TestBudgetStack: every table of the section has the class stack, no
-// frame of a wide table and data-label on every cell; the head of every
-// table has the four columns (AK 4).
+// TestBudgetStack: every table of the section has the class stack and a
+// name (aria-label, no caption), no frame of a wide table and data-label
+// on every cell; the head of every table has the four columns (AK 4).
 func TestBudgetStack(t *testing.T) {
 	report, err := Report(budgetOverview(), "")
 	if err != nil {
@@ -291,10 +291,10 @@ func TestBudgetStack(t *testing.T) {
 		if sec == "" {
 			t.Fatalf("%s: no section", name)
 		}
-		if strings.Contains(sec, "wide") || strings.Contains(sec, "<div") {
+		if strings.Contains(sec, "wide") || strings.Contains(sec, "<div") || strings.Contains(sec, "<caption") {
 			t.Errorf("%s: a frame in the section", name)
 		}
-		if strings.Count(sec, "<table") != strings.Count(sec, `<table class="stack">`) {
+		if strings.Count(sec, "<table") != strings.Count(sec, `<table class="stack" aria-label="Soll und Ist`) {
 			t.Errorf("%s: a table without the class stack", name)
 		}
 		_, body, _ := strings.Cut(sec, "<tbody>")
