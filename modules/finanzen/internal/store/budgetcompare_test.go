@@ -17,7 +17,7 @@ func (f fixture) adopt(t *testing.T, year int, adoptedOn, body string, lines []B
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d, err = f.s.SetBudgetLines(ctx, d.ID, lines, "sub-kasse"); err != nil {
+	if d, err = f.s.SetBudgetLines(ctx, d.ID, lines, d.LinesSHA256, "sub-kasse"); err != nil {
 		t.Fatal(err)
 	}
 	if d, err = f.s.AdoptBudget(ctx, d.ID, AdoptInput{AdoptedOn: adoptedOn, AdoptedBody: body, LinesSHA256: d.LinesSHA256}, "sub-kasse"); err != nil {
@@ -155,7 +155,7 @@ func TestBudgetComparisonVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.SetBudgetLines(ctx, draft.ID, []BudgetLineInput{{CategoryID: f.out, Area: "VV", Direction: DirOut, AmountCents: 5}}, "sub-kasse"); err != nil {
+	if _, err := f.s.SetBudgetLines(ctx, draft.ID, []BudgetLineInput{{CategoryID: f.out, Area: "VV", Direction: DirOut, AmountCents: 5}}, draft.LinesSHA256, "sub-kasse"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.s.CreateBudget(ctx, 2025, "sub-kasse", ""); err != nil {
