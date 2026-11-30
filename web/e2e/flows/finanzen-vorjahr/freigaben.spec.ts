@@ -154,7 +154,9 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
       await waiting.getByRole('link', { name: t('ledger.toApprovals'), exact: true }).click();
       await expect(page.getByRole('heading', { level: 1, name: t('approvals.title') })).toBeVisible();
       const withdrawButton = card(page, second).getByRole('button', { name: t('approvals.withdrawLabel', { number: second }), exact: true });
-      await withdrawButton.scrollIntoViewIfNeeded();
+      // Centred: at 360 px "if needed" may leave it under the bottom navigation.
+      await expect(page.getByText(t('approvals.entryLoading'), { exact: true })).toHaveCount(0);
+      await withdrawButton.evaluate((el) => el.scrollIntoView({ block: 'center' }));
       await vos.check('Freigaben, Zurückziehen beim eigenen Antrag');
       await withdrawButton.click();
       const withdraw = page.getByRole('dialog', { name: t('approvals.withdrawTitle') });
