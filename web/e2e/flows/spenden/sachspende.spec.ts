@@ -27,7 +27,13 @@ async function externalDonor(page: Page, name: string, postcode: string): Promis
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, address: { street: 'Gartenweg 3', postcode, city: 'Chemnitz', country: null } }),
       });
-      return r.ok ? { id: ((await r.json()) as { id: string }).id } : { error: `donor ${r.status}` };
+      // Read on the error path too: an unread body keeps the request open,
+      // and every later check would wait for network idle until its time runs out.
+      if (!r.ok) {
+        await r.text();
+        return { error: `donor ${r.status}` };
+      }
+      return { id: ((await r.json()) as { id: string }).id };
     },
     { name, postcode },
   );

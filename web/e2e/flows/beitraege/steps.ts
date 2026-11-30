@@ -161,6 +161,8 @@ export function testIBAN(n: number): string {
  */
 export async function ensureDebitSetup(page: Page): Promise<void> {
   const failed = await page.evaluate(async () => {
+    // Read every answer to the end: an unread body keeps the request open,
+    // and every later check would wait for network idle until its time runs out.
     const json = { 'Content-Type': 'application/json' };
     const settings = (await (await fetch('/api/settings')).json()) as { mandate_prefix: string | null; creditor: unknown };
     if (settings.mandate_prefix === null) {
@@ -169,6 +171,7 @@ export async function ensureDebitSetup(page: Page): Promise<void> {
         headers: json,
         body: JSON.stringify({ proration: 'MONTHS', lead_days: 2, prenotice_days: 14, mandate_prefix: 'TSV' }),
       });
+      await r.text();
       if (!r.ok) return `settings ${r.status}`;
     }
     if (settings.creditor === null) {
@@ -177,6 +180,7 @@ export async function ensureDebitSetup(page: Page): Promise<void> {
         headers: json,
         body: JSON.stringify({ name: 'TSV Musterstadt e. V.', address: 'Sportweg 1\n09111 Chemnitz', creditor_id: 'DE98ZZZ09999999999', iban: 'DE02120300000000202051' }),
       });
+      await r.text();
       if (!r.ok) return `creditor ${r.status}`;
     }
     return '';

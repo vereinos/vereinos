@@ -1,6 +1,7 @@
 import type { Locator, Request } from '@playwright/test';
 import { env } from '../../src/env.ts';
 import { expect, test } from '../../src/check.ts';
+import { pageFetch } from '../../src/fetch.ts';
 import { names, signIn, t } from './steps.ts';
 
 /** The tile host of the test core (core/cmd/vos-testcore/tiles.go, IMKEREI_MAP_TILES in scripts/browsercheck). */
@@ -153,7 +154,7 @@ test('Karte', async ({ page, vos }, info) => {
 
   // The shell of the module allows images from the tile host (the CSP of
   // the report is that of the first answer, the redirect of /login).
-  const csp = await page.evaluate(async () => (await fetch('/apiaries', { cache: 'no-store' })).headers.get('content-security-policy'));
+  const csp = (await pageFetch(page, 'GET', '/apiaries')).headers['content-security-policy'];
   expect(csp).toContain(`img-src 'self' http://${TILE_HOST};`);
   expect(csp).toContain(`connect-src 'self' http://localhost:8399 http://${GEOCODER_HOST};`);
 
