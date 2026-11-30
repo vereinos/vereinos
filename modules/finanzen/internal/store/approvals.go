@@ -15,7 +15,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
 )
 
-// Four eyes (F4d-i, docs/finanzen-verfahren.md section 15): with
+// Four eyes (F4d-i, docs/finanzen-verfahren.md section 16): with
 // settings.four_eyes on, a reversal is an approval that takes effect when
 // another account confirms exactly its stored content. The helpers at the
 // end serve approvals and year_reopenings alike.
@@ -131,7 +131,8 @@ func readApproval(ctx context.Context, q querier, id string) (Approval, error) {
 // the other half of its transfer) is open (ErrApprovalPending). Nothing
 // is booked and no number used. The approval names the entry, of a
 // transfer its TRANSFER_OUT half, and expires after
-// retention.ApprovalDays; it writes APPROVAL/REQUESTED.
+// retention.ApprovalDays; it writes APPROVAL/REQUESTED. It does not
+// read settings.four_eyes: the caller asks only when four eyes is on.
 func (s *Store) RequestReverse(ctx context.Context, id, bookedOn, reason, sub string) (Approval, error) {
 	reason, ok := text(reason, 1, MaxEntryText)
 	if !ok {

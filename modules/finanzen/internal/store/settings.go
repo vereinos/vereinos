@@ -24,7 +24,7 @@ type Settings struct {
 	// books have no VAT fields (R1-e).
 	SmallBusiness bool `json:"small_business"`
 	// FourEyes: a reversal takes effect only when another account
-	// confirms it (F4d, docs/finanzen-verfahren.md section 15).
+	// confirms it (F4d, docs/finanzen-verfahren.md section 16).
 	FourEyes bool `json:"four_eyes"`
 	// Template is the template of categories applied last, nil before
 	// the first.

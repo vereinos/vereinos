@@ -123,6 +123,22 @@ type BudgetRef struct {
 	State   string `json:"state"`
 }
 
+// ReserveRef is a reserve an account of the core created: its year of
+// creation and kind, no amounts, no texts.
+type ReserveRef struct {
+	ID   string `json:"id"`
+	Year int    `json:"year"`
+	Kind string `json:"kind"`
+}
+
+// ReserveMoveRef is a move of a reserve an account of the core recorded:
+// its year and kind, no amounts, no texts.
+type ReserveMoveRef struct {
+	ID   string `json:"id"`
+	Year int    `json:"year"`
+	Kind string `json:"kind"`
+}
+
 // ApprovalRef is an approval an account of the core requested or
 // decided, with its payload (F4d).
 type ApprovalRef struct {
@@ -157,6 +173,8 @@ type AccountExport struct {
 	ReopenDecisions    []ReopenDecisionRef  `json:"reopen_decisions"`
 	CarryCorrections   []CarryCorrectionRef `json:"carry_corrections"`
 	Budgets            []BudgetRef          `json:"budgets"`
+	Reserves           []ReserveRef         `json:"reserves"`
+	ReserveMoves       []ReserveMoveRef     `json:"reserve_moves"`
 	Approvals          []ApprovalRef        `json:"approvals"`
 	AuditLog           []AuditEntry         `json:"audit_log"`
 }
@@ -188,8 +206,8 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 		CategoriesCreated: []CategoryRef{}, CostCentersCreated: []CostCenterRef{}, EntriesBooked: []EntryRef{},
 		Drafts: []DraftRef{}, NumberFloorsSet: []FloorRef{}, CashCounts: []CountRef{}, YearClosings: []ClosingRef{},
 		AuditSignatures: []AuditSignatureRef{}, AuditDrafts: []AuditDraftRef{}, ReopenRequests: []ReopenRequestRef{},
-		ReopenDecisions: []ReopenDecisionRef{}, CarryCorrections: []CarryCorrectionRef{}, Budgets: []BudgetRef{}, Approvals: []ApprovalRef{},
-		AuditLog: []AuditEntry{}}
+		ReopenDecisions: []ReopenDecisionRef{}, CarryCorrections: []CarryCorrectionRef{}, Budgets: []BudgetRef{}, Reserves: []ReserveRef{},
+		ReserveMoves: []ReserveMoveRef{}, Approvals: []ApprovalRef{}, AuditLog: []AuditEntry{}}
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, `SELECT updated_at FROM settings WHERE id = 1 AND updated_by_sub = ?`, sub).Scan(&out.SettingsUpdatedAt)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -291,6 +309,20 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 			}, sub); err != nil {
 			return err
 		}
+		if err := collect(ctx, tx, &out.Reserves, `SELECT id, created_year, kind FROM reserves WHERE created_by_sub = ? ORDER BY created_at, id`,
+			func(r *sql.Rows) (v ReserveRef, err error) {
+				err = r.Scan(&v.ID, &v.Year, &v.Kind)
+				return
+			}, sub); err != nil {
+			return err
+		}
+		if err := collect(ctx, tx, &out.ReserveMoves, `SELECT id, year, kind FROM reserve_moves WHERE recorded_by_sub = ? ORDER BY recorded_at, id`,
+			func(r *sql.Rows) (v ReserveMoveRef, err error) {
+				err = r.Scan(&v.ID, &v.Year, &v.Kind)
+				return
+			}, sub); err != nil {
+			return err
+		}
 		if err := collect(ctx, tx, &out.Approvals, `SELECT id, action, object_id, payload, state, requested_at, decided_at,
 				coalesce(requested_by_sub = ?1, 0), coalesce(decided_by_sub = ?1, 0) FROM approvals
 				WHERE requested_by_sub = ?1 OR decided_by_sub = ?1 ORDER BY requested_at, id`,
@@ -316,12 +348,13 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 
 // EraseAccount clears sub in every *_by_sub column outside audit_log,
 // entries, cash_counts, year_closings and carry_corrections, audit_drafts.created_by_sub
-// and created_by_sub of budget drafts included, deletes the drafts of sub, withdraws its open requests to
+// and created_by_sub of budget drafts and of every reserve included, deletes the drafts of sub, withdraws its open requests to
 // reopen a year and clears it from every request that did not take
 // effect (eraseReopenings), does the same for approvals (eraseApprovals),
 // and returns the rows changed.
 // Entries, counts, closings and carry corrections keep their sub as part
-// of the record (lit. c), adopted budgets both subs (lit. f, BudgetsBy),
+// of the record (lit. c), adopted budgets both subs and moves of reserves
+// recorded_by_sub (lit. f, BudgetsBy, ReserveMovesBy),
 // the signatures of an audit its sub and name
 // (lit. f); confirmed requests to reopen and confirmed approvals keep
 // both subs (lit. c and f);
@@ -350,6 +383,7 @@ func (s *Store) EraseAccount(ctx context.Context, sub string) (rows int64, audit
 			`DELETE FROM drafts WHERE created_by_sub = ?`,
 			`UPDATE audit_drafts SET created_by_sub = NULL WHERE created_by_sub = ?`,
 			`UPDATE budgets SET created_by_sub = NULL WHERE created_by_sub = ? AND state = 'DRAFT'`,
+			`UPDATE reserves SET created_by_sub = NULL WHERE created_by_sub = ?`,
 		} {
 			res, err := tx.ExecContext(ctx, q, sub)
 			if err != nil {

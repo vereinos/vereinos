@@ -116,6 +116,13 @@ type Store interface {
 	AdoptBudget(ctx context.Context, id string, in store.AdoptInput, sub string) (store.BudgetDetail, error)
 	DiscardBudget(ctx context.Context, id, sub string) error
 	BudgetsBy(ctx context.Context, sub string) (bool, error)
+	YearReserves(ctx context.Context, year int) (store.ReserveYear, error)
+	Reserve(ctx context.Context, id string) (store.ReserveDetail, error)
+	CreateReserve(ctx context.Context, in store.ReserveInput, sub string) (store.ReserveDetail, error)
+	DeleteReserve(ctx context.Context, id, sub string) error
+	RecordReserveMove(ctx context.Context, id string, in store.ReserveMoveInput, sub string) (store.ReserveDetail, error)
+	ReverseReserveMove(ctx context.Context, id, reason, sub string) (store.ReserveDetail, error)
+	ReserveMovesBy(ctx context.Context, sub string) (bool, error)
 	RequestReverse(ctx context.Context, id, bookedOn, reason, sub string) (store.Approval, error)
 	ConfirmApproval(ctx context.Context, id, payloadSHA256, sub string) (store.Approval, error)
 	CancelApproval(ctx context.Context, id, sub string) (store.Approval, error)
@@ -287,7 +294,7 @@ func (rt route) allows(sess *session.Session) bool {
 // routes are every route of /api: reading needs finanzen.lesen, booking,
 // drafts and counting cash (preview included) finanzen.buchen, confirming a restore
 // and closing a year finanzen.abschliessen (the budget too, reading it
-// finanzen.lesen; requesting to reopen it too;
+// finanzen.lesen; requesting to reopen it too; the reserves likewise;
 // confirming or declining that request abschliessen or bestaetigen), reading,
 // confirming and declining approvals buchen or bestaetigen (a sub cash box
 // reads and withdraws its own), the audit page and the drafts
@@ -356,6 +363,12 @@ func (s *server) routes() []route {
 		{pattern: "PUT /api/budgets/{id}/lines", right: RightClose, handler: s.putBudgetLines},
 		{pattern: "POST /api/budgets/{id}/adopt", right: RightClose, handler: s.adoptBudget},
 		{pattern: "DELETE /api/budgets/{id}", right: RightClose, handler: s.discardBudget},
+		{pattern: "GET /api/years/{year}/reserves", right: RightRead, handler: s.listReserves},
+		{pattern: "GET /api/reserves/{id}", right: RightRead, handler: s.getReserve},
+		{pattern: "POST /api/reserves", right: RightClose, handler: s.createReserve},
+		{pattern: "DELETE /api/reserves/{id}", right: RightClose, handler: s.deleteReserve},
+		{pattern: "POST /api/reserves/{id}/moves", right: RightClose, handler: s.recordReserveMove},
+		{pattern: "POST /api/reserve-moves/{id}/reverse", right: RightClose, handler: s.reverseReserveMove},
 		{pattern: "GET /api/drafts", right: RightBook, partial: partialFiltered, handler: s.listDrafts},
 		{pattern: "POST /api/drafts", right: RightBook, partial: partialFiltered, handler: s.createDraft},
 		{pattern: "GET /api/drafts/{id}", right: RightBook, partial: partialFiltered, handler: s.getDraft},
@@ -563,6 +576,12 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "budget_changed")
 	case errors.Is(err, store.ErrDirectionMismatch):
 		apiError(w, http.StatusUnprocessableEntity, "direction_mismatch")
+	case errors.Is(err, store.ErrReserveHasMoves):
+		apiError(w, http.StatusConflict, "reserve_has_moves")
+	case errors.Is(err, store.ErrReserveNegative):
+		apiError(w, http.StatusConflict, "reserve_negative")
+	case errors.Is(err, store.ErrMoveReversed):
+		apiError(w, http.StatusConflict, "move_reversed")
 	case errors.Is(err, store.ErrAudited):
 		apiError(w, http.StatusConflict, "audited")
 	case errors.Is(err, store.ErrDraftOpen):

@@ -1157,6 +1157,8 @@
     "year": "Jahr",
     "intro": "Der Haushaltsplan hält fest, was der Verein im Jahr einnehmen und ausgeben will, je Kategorie und Bereich. Er ändert keine Buchung und keinen Abschluss.",
     "closedNote": "Das Geschäftsjahr {{year}} ist abgeschlossen. Den Haushaltsplan kannst du trotzdem aufstellen, beschließen und nachtragen – er berührt Buchungen und Abschluss nicht.",
+    "yearNotOpened": "{{year}} (noch nicht eröffnet)",
+    "notOpenedNote": "{{year}} ist noch nicht eröffnet. Den Haushaltsplan kannst du schon aufstellen und beschließen. Buchungen, Übersicht und Soll und Ist gibt es erst nach der Eröffnung.",
     "emptyTitle": "Für {{year}} gibt es noch keinen Haushaltsplan",
     "emptyText": "Du stellst ihn als Entwurf auf, trägst die geplanten Beträge ein und danach den Beschluss.",
     "mayNot": "Aufstellen darf, wer das Recht „Abschließen“ hat. Bitte wende dich an den Kassenwart.",

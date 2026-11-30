@@ -6,7 +6,7 @@ import en from './locales/en.json';
 import { createI18n } from './i18n';
 import { ApiError } from './lib/api';
 import { errorKey } from './lib/errors';
-import { adoptErrors, budgetYear, changedLines, checkLine, type LineForm, lineCategories, shownVersion } from './pages/budget';
+import { adoptErrors, budgetYear, changedLines, checkLine, type LineForm, lineCategories, nextBudgetYear, shownVersion } from './pages/budget';
 import { CATEGORIES, FakeServer } from './test/fake-server';
 import { button, click, controls, field, openDialog, plain, queryButton, renderApp, submit, type, unmountAll, until } from './test/helpers';
 import { setWide } from './test/setup';
@@ -76,8 +76,15 @@ describe('pure rules', () => {
       [years, null, 2024, 2024],
       [years, null, 2026, 2025],
       [[], null, 2026, null],
+      // The year after the last fiscal year only when asked, never unasked.
+      [years, 2026, 2026, 2026],
+      [years, 2027, 2026, 2025],
+      [years, null, 2026, 2025],
+      [[], 2026, 2026, null],
     ];
     for (const [list, asked, now, want] of cases) expect(budgetYear(list, asked, now)).toBe(want);
+    expect(nextBudgetYear(years)).toBe(2026);
+    expect(nextBudgetYear([])).toBeNull();
   });
 
   it('shows the asked version, else the draft, else the valid one', () => {
@@ -699,5 +706,71 @@ describe('the overview', () => {
     await click(app.container.querySelector('a[href="/budget?year=2026"]'));
     await until(() => app.text().includes(t('budget.emptyTitle', { year: 2026 })));
     expect([...app.container.querySelectorAll('vos-nav a')].find((a) => a.getAttribute('aria-current') === 'page')?.textContent).toBe('Übersicht');
+  });
+});
+
+describe('the next year, not opened yet', () => {
+  const yearSelect = (root: HTMLElement) => field<HTMLSelectElement>(root, de.budget.year);
+  const options = (root: HTMLElement) => [...yearSelect(root).options].map((o) => o.textContent);
+  const note = () => t('budget.notOpenedNote', { year: 2027 });
+  /** Links into 2027 besides the plan itself: overview, planned and actual, cash report. */
+  const yearLinks = (root: HTMLElement) =>
+    [...root.querySelectorAll('a')].map((a) => a.getAttribute('href') ?? '').filter((h) => h.includes('2027') && !h.startsWith('/budget'));
+
+  it('is offered after 2026 as "2027 (noch nicht eröffnet)", never chosen unasked', async () => {
+    const app = await open('/budget');
+    expect(options(app.container)).toEqual([t('budget.yearNotOpened', { year: 2027 }), '2026', '2025']);
+    expect(t('budget.yearNotOpened', { year: 2027 })).toBe('2027 (noch nicht eröffnet)');
+    expect(yearSelect(app.container).value).not.toBe('2027');
+    expect(app.text()).not.toContain(note());
+  });
+
+  it('when chosen shows the note and draws up the plan, without a link to the overview or planned and actual of 2027', async () => {
+    const app = await open('/budget?year=2026');
+    await type(yearSelect(app.container), '2027');
+    await until(() => app.text().includes(t('budget.emptyTitle', { year: 2027 })));
+    expect(app.container.querySelector('h1')!.textContent).toBe('Haushaltsplan 2027');
+    expect(app.text()).toContain(note());
+    expect(note()).toBe(
+      '2027 ist noch nicht eröffnet. Den Haushaltsplan kannst du schon aufstellen und beschließen. Buchungen, Übersicht und Soll und Ist gibt es erst nach der Eröffnung.',
+    );
+    expect(yearLinks(app.container)).toEqual([]);
+    await click(button(app.container, de.budget.create.button));
+    await until(() => app.text().includes(de.budget.noLines));
+    expect(server.callsTo('POST', '/api/years/2027/budgets')).toEqual([{ method: 'POST', path: '/api/years/2027/budgets', body: {} }]);
+    expect(app.text()).toContain(note());
+    expect(yearLinks(app.container)).toEqual([]);
+  });
+
+  it('offers the valid plan of 2026 to copy', async () => {
+    const v = server.addBudget({ year: 2026, lines: [FEES, RENT], state: 'ADOPTED', adopted_on: '2026-03-12', adopted_body: 'BOARD' });
+    const copy = () => queryButton(document.body, t('budget.copy.button', { prev: 2026 }));
+    const app = await open('/budget?year=2027', () => copy() !== undefined);
+    expect(app.text()).toContain(note());
+    await click(copy());
+    await until(() => area(app.container, 'ZB') !== null);
+    expect(server.callsTo('POST', '/api/years/2027/budgets')).toEqual([{ method: 'POST', path: '/api/years/2027/budgets', body: { copy_from: v.id } }]);
+  });
+
+  it('is not offered two years ahead nor without a fiscal year', async () => {
+    let app = await open('/budget?year=2028');
+    expect(app.container.querySelector('h1')!.textContent).toBe('Haushaltsplan 2026');
+    expect(app.text()).not.toContain(t('budget.notOpenedNote', { year: 2028 }));
+    unmountAll();
+    server.years = [];
+    app = await renderApp({ path: '/budget?year=2026' });
+    await until(() => app.text().includes(de.ledger.emptyTitle));
+    expect(app.container.querySelector('#budget-year')).toBeNull();
+  });
+
+  it('has its texts in de and en', () => {
+    for (const lng of ['de', 'en'] as const) {
+      const i18n = createI18n(lng, { fallbackLng: false });
+      for (const key of ['budget.yearNotOpened', 'budget.notOpenedNote']) {
+        expect(i18n.exists(key), `${lng} ${key}`).toBe(true);
+        expect(i18n.t(key, { year: 2027 })).toContain('2027');
+      }
+    }
+    expect(createI18n('en').t('budget.yearNotOpened', { year: 2027 })).toBe('2027 (not opened yet)');
   });
 });
