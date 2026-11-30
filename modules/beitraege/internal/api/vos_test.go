@@ -274,6 +274,49 @@ func TestRecordsDocumented(t *testing.T) {
 			t.Errorf("/vos/records lacks %q", want)
 		}
 	}
+	ledgerDocumented(t, w.Body.String())
+}
+
+// ledgerDocumented: every text on the cash book feed names the three ways
+// to single persons (end-to-end ID, consecutive revisions, few debits)
+// and that the entries are personal data; none claims that no single
+// payment leaves the module (B9-i AK 12).
+func ledgerDocumented(t *testing.T, records string) {
+	t.Helper()
+	root := filepath.Join("..", "..", "..", "..")
+	texts := map[string]string{"/vos/records": records}
+	de := []string{"aufeinanderfolgenden", "End-to-End-Kennung", "wenigen Lastschriften", "personenbezogene Daten"}
+	en := []string{"consecutive", "end-to-end ID", "few debits", "personal data"}
+	for name, want := range map[string][]string{
+		"docs/datenschutz/beitraege.md":         de,
+		"modules/beitraege/README.md":           de,
+		"docs/hilfe/de/beitraege-abrechnung.md": de,
+		"docs/hilfe/en/beitraege-abrechnung.md": en,
+	} {
+		b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		texts[name] = string(b)
+		for _, w := range want {
+			if !strings.Contains(string(b), w) {
+				t.Errorf("%s lacks %q", name, w)
+			}
+		}
+	}
+	for _, want := range []string{"aufeinanderfolgenden Revisionen", "consecutive revisions", "pseudonyme personenbezogene Daten", "pseudonymous personal data",
+		"End-to-End-Kennung", "end-to-end ID", "wenigen Lastschriften", "few debits"} {
+		if !strings.Contains(records, want) {
+			t.Errorf("/vos/records lacks %q", want)
+		}
+	}
+	for name, text := range texts {
+		for _, wrong := range []string{"keine einzelne Zahlung", "einzelne Zahlungen gehen nicht", "no single payment", "anonym"} {
+			if strings.Contains(text, wrong) {
+				t.Errorf("%s says %q", name, wrong)
+			}
+		}
+	}
 }
 
 // TestEraseForgetsMember: a pseudonym confirmed by the core a moment ago

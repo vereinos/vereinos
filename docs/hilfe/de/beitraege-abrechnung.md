@@ -32,3 +32,13 @@ Jeder Betrag zählt in genau einer Abteilung, der seines Postens. Gibt es eine A
 ## Vor der Weitergabe {#weitergabe}
 
 Prüfe vor der Weitergabe die Spalte **Mitglieder**: Steht bei einer Abteilung oder in einer Zeile 1 oder 2, lassen die Summen auf einzelne Personen schließen, etwa wer noch nicht bezahlt hat. Seite und Ausdruck markieren solche Abteilungen und Zeilen mit „Wenige Mitglieder“. Gib Datei oder Ausdruck nur an Personen weiter, die die Zahlen brauchen, etwa die Abteilungsleitung oder die Kassenprüfung, und fasse kleine Abteilungen bei Bedarf zusammen. Die Abrechnung speichert nichts Neues und wird nicht protokolliert.
+
+## Vereinskasse {#vereinskasse}
+
+Ist die Vereinskasse (Finanzen) angeschlossen, findet die Kassenwartin dort im **Eingangskorb** Buchungsvorschläge aus den Beiträgen, so wie sie auf dem Kontoauszug stehen. Im Modul Beiträge ist dafür nichts einzustellen; die Quelle „Beiträge“ und den Stichtag wählt sie in der Kasse.
+
+- **Beitragseinzug:** ein Vorschlag je gebuchtem Lauf mit dem Sammelbetrag und der Zahl der Lastschriften, etwa „Beitragseinzug vom 15.03.2027, 182 Lastschriften“. Er entsteht, wenn du den Lauf als gebucht markierst.
+- **Rücklastschrift:** je zurückgebuchtem Posten ein Vorschlag als Ausgabe, und mit eingetragener Bankgebühr ein zweiter für die Gebühr. Gebühren, die du in Beiträgen nicht einträgst (etwa bei `MD01` oder wenn der Verein sie nicht weiterberechnet), buchst du in der Kasse vom Kontoauszug. Storno oder Korrektur des Gebührenpostens ändern nur, was das Mitglied schuldet, nicht den Vorschlag.
+- **Zahlungen und Erstattungen:** Überweisungen, Barzahlungen und sonstige Zahlungen je Tag und Zahlweg als Summe, Ersatz von Rücklastschriftgebühren getrennt, Erstattungen je Tag. Kommt eine Zahlung dazu, ersetzt ein neuer Stand der Summe den alten. Verrechnungen bewegen kein Geld und erscheinen nicht.
+
+Abteilungen, Beitragsarten und Zeiträume gehen nicht in die Kasse; die Aufteilung zeigt die [Abrechnung](#abrechnung). Namen, IBAN und Rückgabegründe bleiben ebenfalls hier. Die Vorschläge sind trotzdem personenbezogene Daten: Eine Rücklastschrift trägt die End-to-End-Kennung, mit der der Kontoauszug zur Person führt; aus aufeinanderfolgenden Ständen einer Tagessumme lässt sich jede einzeln erfasste Zahlung ablesen; ein Lauf mit wenigen Lastschriften, etwa ein Wiedereinzug, zeigt Einzelbeträge. Wer die Kasse sehen darf, sieht also auch das.

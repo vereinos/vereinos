@@ -83,13 +83,13 @@ func TestSchema(t *testing.T) {
 	rows.Close()
 	for _, want := range []string{"schema_migrations", "settings", "fee_rates", "reductions", "member_reductions", "payers",
 		"charges", "payments", "member_holds", "mandates", "mandate_holds", "audit", "prenotices", "setup",
-		"collections", "collection_items", "collection_item_charges"} {
+		"collections", "collection_items", "collection_item_charges", "ledger_state", "ledger_feed"} {
 		strict, ok := tables[want]
 		if !ok || !strict {
 			t.Errorf("table %s: present %v, strict %v", want, ok, strict)
 		}
 	}
-	if len(tables) != 17 {
+	if len(tables) != 19 {
 		t.Errorf("tables %v", tables)
 	}
 	var mandate int

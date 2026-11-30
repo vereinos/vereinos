@@ -1,6 +1,6 @@
 {
   "id": "beitraege",
-  "version": "2026.11.21",
+  "version": "2026.11.22",
   "name": { "de": "Beiträge", "en": "Membership fees" },
   "image": "codeberg.org/oerm/vereinos-beitraege",
   "ingress": { "port": 8080, "path": "/" },
@@ -22,7 +22,17 @@
     "role_hints": [
       { "role": "kassenwart", "name": { "de": "Kassenwart", "en": "Treasurer" }, "rights": ["beitraege.lesen", "beitraege.verwalten", "beitraege.einziehen", "beitraege.einrichten"] },
       { "role": "beitraege-lesen", "name": { "de": "Beiträge ansehen", "en": "View membership fees" }, "rights": ["beitraege.lesen"] }
-    ]
+    ],
+    "ledger": {
+      "kinds": [
+        { "kind": "fees.collection", "name": { "de": "Beitragseinzug (Sammellastschrift)", "en": "Fee collection (batch direct debit)" }, "personal": true },
+        { "kind": "fees.return", "name": { "de": "Rücklastschrift", "en": "Returned direct debit" }, "personal": true },
+        { "kind": "fees.return-fee", "name": { "de": "Bankgebühr für Rücklastschrift", "en": "Bank fee for returned debit" }, "personal": true },
+        { "kind": "fees.payment", "name": { "de": "Beitragszahlungen (Überweisung, bar)", "en": "Fee payments (transfer, cash)" }, "personal": true },
+        { "kind": "fees.fee-recovery", "name": { "de": "Ersatz von Rücklastschriftgebühren", "en": "Recovered return fees" }, "personal": true },
+        { "kind": "fees.refund", "name": { "de": "Erstattung von Beiträgen", "en": "Fee refunds" }, "personal": true }
+      ]
+    }
   },
   "database": "sqlite",
   "data_key": true,

@@ -123,6 +123,7 @@ type fakePurger struct {
 	results     []store.Purged
 	mandates    []store.PurgedMandates
 	collections []store.PurgedCollections
+	ledger      []int
 	expired     []int
 	err         error
 	calls       int
@@ -162,14 +163,23 @@ func (p *fakePurger) PurgeCollections(context.Context) (store.PurgedCollections,
 	return p.collections[min(p.calls, len(p.collections))-1], nil
 }
 
-// TestPurge: the purge of charges, mandates and collections runs at once and at
+func (p *fakePurger) PurgeLedger(context.Context) (int, error) {
+	p.order = append(p.order, "ledger")
+	if p.err != nil {
+		return 0, p.err
+	}
+	return p.ledger[min(p.calls, len(p.ledger))-1], nil
+}
+
+// TestPurge: the purge of charges, mandates, collections and the ledger
+// feed runs at once and at
 // every tick, and logs only numbers.
 func TestPurge(t *testing.T) {
 	var buf bytes.Buffer
 	log := slog.New(slog.NewJSONHandler(&buf, nil))
 	p := &fakePurger{results: []store.Purged{{}, {Keys: 2, Charges: 5, Payments: 3, Holds: 1}},
 		mandates: []store.PurgedMandates{{}, {Mandates: 4, Audit: 6}}, expired: []int{0, 7},
-		collections: []store.PurgedCollections{{}, {Collections: 8, Items: 9}}}
+		collections: []store.PurgedCollections{{}, {Collections: 8, Items: 9}}, ledger: []int{0, 11}}
 	ctx, cancel := context.WithCancel(context.Background())
 	tick := make(chan time.Time)
 	done := make(chan struct{})
@@ -184,12 +194,13 @@ func TestPurge(t *testing.T) {
 	if strings.Count(out, "charges purged") != 1 || !strings.Contains(out, `"keys":2,"charges":5,"payments":3,"holds":1`) ||
 		strings.Count(out, "mandates purged") != 1 || !strings.Contains(out, `"mandates":4,"audit":6`) ||
 		strings.Count(out, "mandates expired") != 1 || !strings.Contains(out, `"mandates":7}`) ||
-		strings.Count(out, "collections purged") != 1 || !strings.Contains(out, `"collections":8,"items":9`) {
+		strings.Count(out, "collections purged") != 1 || !strings.Contains(out, `"collections":8,"items":9`) ||
+		strings.Count(out, "ledger feed purged") != 1 || !strings.Contains(out, `"entries":11}`) {
 		t.Fatalf("log %s", out)
 	}
 	// Expiry runs before the purge, so that an expired mandate past its
 	// retention goes the same day.
-	if fmt.Sprint(p.order[:3]) != "[expire purge collections]" {
+	if fmt.Sprint(p.order[:4]) != "[expire purge collections ledger]" {
 		t.Fatalf("order %v", p.order)
 	}
 	buf.Reset()

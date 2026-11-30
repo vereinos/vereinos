@@ -597,7 +597,8 @@ func (p Payment) Validate(today time.Time) error {
 	return nil
 }
 
-// CreatePayment writes a payment by hand to a charge, by sub. Payments to
+// CreatePayment writes a payment by hand to a charge, by sub, and brings
+// the day total of the feed for the cash book up to date. Payments to
 // charges of held members are allowed: the books must be settled.
 func (s *Store) CreatePayment(ctx context.Context, p Payment, sub string) (Payment, error) {
 	if p.Note != nil && *p.Note == "" {
@@ -608,10 +609,14 @@ func (s *Store) CreatePayment(ctx context.Context, p Payment, sub string) (Payme
 	}
 	p.CreatedBySub = &sub
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := payable(ctx, tx, p.ChargeID); err != nil {
+		c, err := payable(ctx, tx, p.ChargeID)
+		if err != nil {
 			return err
 		}
-		return s.insertPayment(ctx, tx, &p, s.now())
+		if err := s.insertPayment(ctx, tx, &p, s.now()); err != nil {
+			return err
+		}
+		return s.feedPayment(ctx, tx, c, p)
 	})
 	return p, err
 }
@@ -682,7 +687,8 @@ func (s *Store) Offset(ctx context.Context, from, to string, amount int64, sub s
 }
 
 // Refund writes a REFUND of amount paid on paidOn to the charge id, by
-// sub; the key needs at least that much credit (ErrInsufficient).
+// sub, with the day total of refunds in the feed for the cash book; the
+// key needs at least that much credit (ErrInsufficient).
 func (s *Store) Refund(ctx context.Context, id string, amount int64, paidOn, sub string) (Payment, error) {
 	if amount < 1 || amount > MaxAmountCents {
 		return Payment{}, invalid("amount_cents")
@@ -703,7 +709,10 @@ func (s *Store) Refund(ctx context.Context, id string, amount int64, paidOn, sub
 		if -credit < amount {
 			return ErrInsufficient
 		}
-		return s.insertPayment(ctx, tx, &out, s.now())
+		if err := s.insertPayment(ctx, tx, &out, s.now()); err != nil {
+			return err
+		}
+		return s.feedPayment(ctx, tx, c, out)
 	})
 	return out, err
 }
