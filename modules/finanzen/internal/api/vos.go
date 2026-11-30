@@ -80,7 +80,9 @@ type memberExport struct{}
 // years it closed (year, time), its signatures of audits (year, time,
 // name), the audit drafts it opened, the requests to reopen a year it
 // made (with its reason) or decided (without), the budget versions it
-// created or adopted (id, year, version, state) and its rows of audit_log. An unknown subject gets the same form, empty.
+// created or adopted (id, year, version, state), the reserves it created
+// and the moves of reserves it recorded (id, year, kind) and its rows of
+// audit_log. An unknown subject gets the same form, empty.
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)
 	if !ok {
@@ -112,7 +114,9 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 // to reopen a year are withdrawn, its sub leaves every request that did
 // not take effect; confirmed ones keep it (retained names
 // year_reopenings). created_by_sub of its budget drafts is cleared;
-// adopted budgets keep both subs (retained names budgets). A member has nothing to
+// adopted budgets keep both subs (retained names budgets). created_by_sub
+// of every reserve is cleared; moves keep recorded_by_sub (retained names
+// reserve_moves). A member has nothing to
 // erase. It is idempotent.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)
@@ -188,6 +192,14 @@ func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 		}
 		if budgeted {
 			retained = append(retained, recordBudgets)
+		}
+		moved, err := s.Store.ReserveMovesBy(r.Context(), sub)
+		if err != nil {
+			s.vosFail(w, r, err)
+			return
+		}
+		if moved {
+			retained = append(retained, recordReserveMoves)
 		}
 		s.log.InfoContext(r.Context(), "erased", "subject_kind", kind, "rows", n, "audit_kept", audit)
 	} else {
