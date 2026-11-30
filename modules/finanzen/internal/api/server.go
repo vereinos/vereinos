@@ -46,7 +46,7 @@ type Store interface {
 	Ping(ctx context.Context) error
 	Today() time.Time
 	Settings(ctx context.Context) (store.Settings, error)
-	PutSettings(ctx context.Context, in store.SettingsInput, sub string) (store.Settings, error)
+	PutSettings(ctx context.Context, in store.SettingsInput, sub string) (store.Settings, *store.Approval, error)
 	KeyState() store.KeyState
 	RestorePending(ctx context.Context) (bool, error)
 	Years(ctx context.Context) ([]store.Year, error)
@@ -95,6 +95,7 @@ type Store interface {
 	EntryAccounts(ctx context.Context, id string) ([]string, error)
 	YearChecklist(ctx context.Context, year int) (store.YearChecklist, error)
 	CloseYear(ctx context.Context, year int, in store.CloseInput, sub string) (store.YearClosing, error)
+	RequestClose(ctx context.Context, year int, in store.CloseInput, sub string) (store.Approval, error)
 	ClosingsBy(ctx context.Context, sub string) (bool, error)
 	CarryCorrectionsBy(ctx context.Context, sub string) (bool, error)
 	AuditPage(ctx context.Context, year int) (store.AuditPage, error)
@@ -296,8 +297,8 @@ func (rt route) allows(sess *session.Session) bool {
 // and closing a year finanzen.abschliessen (the budget too, reading it
 // finanzen.lesen; requesting to reopen it too; the reserves likewise;
 // confirming or declining that request abschliessen or bestaetigen), reading,
-// confirming and declining approvals buchen or bestaetigen (a sub cash box
-// reads and withdraws its own), the audit page and the drafts
+// confirming and declining approvals any right of approvalRights, then
+// mayDecide by action (a sub cash box reads and withdraws its own), the audit page and the drafts
 // of the audit note finanzen.pruefen (its report finanzen.lesen), every other change, the departments and roles of the
 // core, the sub cash boxes and the setup wizard (reading its state too)
 // finanzen.einrichten; opening and closing a cash box both
@@ -347,10 +348,10 @@ func (s *server) routes() []route {
 		{pattern: "POST /api/years/{year}/reopenings", right: RightClose, handler: s.requestReopen},
 		{pattern: "POST /api/reopenings/{id}/confirm", anyRight: []string{RightClose, RightConfirm}, handler: s.confirmReopen},
 		{pattern: "POST /api/reopenings/{id}/cancel", anyRight: []string{RightClose, RightConfirm}, handler: s.cancelReopen},
-		{pattern: "GET /api/approvals", anyRight: []string{RightBook, RightConfirm}, partial: partialFiltered, handler: s.listApprovals},
-		{pattern: "GET /api/approvals/{id}", anyRight: []string{RightBook, RightConfirm}, partial: partialFiltered, handler: s.getApproval},
-		{pattern: "POST /api/approvals/{id}/confirm", anyRight: []string{RightConfirm, RightBook}, handler: s.confirmApproval},
-		{pattern: "POST /api/approvals/{id}/cancel", anyRight: []string{RightConfirm, RightBook}, partial: partialFiltered, handler: s.cancelApproval},
+		{pattern: "GET /api/approvals", anyRight: approvalRights, partial: partialFiltered, handler: s.listApprovals},
+		{pattern: "GET /api/approvals/{id}", anyRight: approvalRights, partial: partialFiltered, handler: s.getApproval},
+		{pattern: "POST /api/approvals/{id}/confirm", anyRight: approvalRights, handler: s.confirmApproval},
+		{pattern: "POST /api/approvals/{id}/cancel", anyRight: approvalRights, partial: partialFiltered, handler: s.cancelApproval},
 		{pattern: "GET /api/years/{year}/audit", right: RightAudit, handler: s.getAudit},
 		{pattern: "POST /api/years/{year}/audit/drafts", right: RightAudit, handler: s.createAuditDraft},
 		{pattern: "GET /api/years/{year}/audit/report", right: RightRead, handler: s.getAuditReport},

@@ -16,7 +16,9 @@ A fiscal year is a calendar year; entries go only into open years. For the first
 
 ## Four eyes {#vier-augen}
 
-Below the settings is the card **Four eyes** (only with the right **Set up the treasury**). When on, a reversal takes effect only once a second person with the right **Book** or **Confirm** confirms it within 7 days ([approvals](/hilfe/finanzen-freigaben)). For now it holds only for reversals, not for entries, closings or accounts. The second person gets no message yet: whoever requests a reversal tells them. Only switch it on if there is at least one such second person – otherwise every reversal stays waiting and expires. **Switch on** and **Switch off** work at any time after a question and are written to the audit log; open approvals stay when it is switched off.
+Below the settings is the card **Four eyes** (only with the right **Set up the treasury**). When on, a reversal, a year-end closing and switching off itself take effect only once a second person confirms them within 7 days ([approvals](/hilfe/finanzen-freigaben)): a reversal with the right **Book** or **Confirm**, a closing with **Close** or **Confirm**, switching off with **Confirm** or **Set up the treasury**. It does not yet hold for entries and accounts. The second person gets no message yet: whoever requests something tells them.
+
+**Before you switch it on:** only switch it on if at least one second person has the right **Book** or **Confirm**. **Switching off** then needs a second person with **Confirm** or **Set up the treasury** to agree – you can no longer switch it off alone. If there is nobody but you, only the **administration** can give a second account the right **Confirm** in the core; there is no other way ([only one person](/hilfe/finanzen-freigaben#eine-person)). **Switch on** takes effect at once after a question; **Request switching off** reports “Switching off requested – waiting for approval”, and until then the card shows that instead of the button. Both are written to the audit log; open approvals stay when it is switched off.
 
 ## Accounts {#konten}
 

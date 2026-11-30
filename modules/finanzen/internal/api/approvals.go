@@ -30,6 +30,39 @@ func (s *server) requestReverse(w http.ResponseWriter, r *http.Request, sess *se
 	writeJSON(w, http.StatusAccepted, approvalView{Approval: a})
 }
 
+// approvalRights open the routes of approvals; mayDecide then decides by
+// action.
+var approvalRights = []string{RightBook, RightConfirm, RightClose, RightSetup}
+
+// mayDecide reports whether sess may confirm or decline an approval of
+// action (docs/finanzen-verfahren.md section 16): a reversal buchen or
+// bestaetigen, switching four eyes off bestaetigen or einrichten (not
+// buchen: those it controls do not switch it off for each other),
+// closing a year abschliessen or bestaetigen (as reopening it, E15). An
+// unknown action nobody. The UI has the same table (lib/rights.ts).
+func mayDecide(action string, sess *session.Session) bool {
+	var rights []string
+	switch action {
+	case store.ActionReverse:
+		rights = []string{RightBook, RightConfirm}
+	case store.ActionFourEyesOff:
+		rights = []string{RightConfirm, RightSetup}
+	case store.ActionCloseYear:
+		rights = []string{RightClose, RightConfirm}
+	}
+	return slices.ContainsFunc(rights, sess.Has)
+}
+
+// approvalVisible reports whether sess sees a in sc: a sub cash box those
+// on its accounts (inApprovalScope), every other session those it may
+// decide or requested itself.
+func approvalVisible(sess *session.Session, sc scope, a store.Approval) bool {
+	if !sc.all {
+		return inApprovalScope(sc, a)
+	}
+	return a.RequestedBy(sess.Sub) || mayDecide(a.Action, sess)
+}
+
 // inApprovalScope reports whether every account a touches is in sc; an
 // approval without accounts is only in the scope of every account.
 func inApprovalScope(sc scope, a store.Approval) bool {
@@ -40,8 +73,8 @@ func inApprovalScope(sc scope, a store.Approval) bool {
 	return len(accounts) > 0 && !slices.ContainsFunc(accounts, func(id string) bool { return !sc.has(id) })
 }
 
-// listApprovals is GET /api/approvals[?state=]: every approval, or those
-// in one state, oldest first; a sub cash box sees those on its accounts.
+// listApprovals is GET /api/approvals[?state=]: every approval the
+// session sees (approvalVisible), or those in one state, oldest first.
 func (s *server) listApprovals(w http.ResponseWriter, r *http.Request, sess *session.Session, sc scope) {
 	q := r.URL.Query()
 	if len(q["state"]) > 1 {
@@ -55,7 +88,7 @@ func (s *server) listApprovals(w http.ResponseWriter, r *http.Request, sess *ses
 	}
 	out := []store.Approval{}
 	for _, a := range list {
-		if inApprovalScope(sc, a) {
+		if approvalVisible(sess, sc, a) {
 			a.Mine = a.RequestedBy(sess.Sub)
 			out = append(out, a)
 		}
@@ -63,15 +96,15 @@ func (s *server) listApprovals(w http.ResponseWriter, r *http.Request, sess *ses
 	writeJSON(w, http.StatusOK, approvalsView{Approvals: out})
 }
 
-// approvalInScope reads the approval of the path; one outside sc does not
-// exist (404).
-func (s *server) approvalInScope(w http.ResponseWriter, r *http.Request, sc scope) (store.Approval, bool) {
+// visibleApproval reads the approval of the path; one the session does
+// not see (approvalVisible) does not exist (404).
+func (s *server) visibleApproval(w http.ResponseWriter, r *http.Request, sess *session.Session, sc scope) (store.Approval, bool) {
 	a, err := s.Store.Approval(r.Context(), r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return store.Approval{}, false
 	}
-	if !inApprovalScope(sc, a) {
+	if !approvalVisible(sess, sc, a) {
 		apiError(w, http.StatusNotFound, "not_found")
 		return store.Approval{}, false
 	}
@@ -80,7 +113,7 @@ func (s *server) approvalInScope(w http.ResponseWriter, r *http.Request, sc scop
 
 // getApproval is GET /api/approvals/{id}.
 func (s *server) getApproval(w http.ResponseWriter, r *http.Request, sess *session.Session, sc scope) {
-	a, ok := s.approvalInScope(w, r, sc)
+	a, ok := s.visibleApproval(w, r, sess, sc)
 	if !ok {
 		return
 	}
@@ -94,10 +127,28 @@ type confirmApprovalInput struct {
 	PayloadSHA256 *string `json:"payload_sha256"`
 }
 
+// mayAct answers 403 forbidden unless sess requested the approval of the
+// path or may decide it (mayDecide); a missing one is 404. The action of
+// an approval never changes, so the check holds for the store call that
+// follows.
+func (s *server) mayAct(w http.ResponseWriter, r *http.Request, sess *session.Session) bool {
+	a, err := s.Store.Approval(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return false
+	}
+	if !a.RequestedBy(sess.Sub) && !mayDecide(a.Action, sess) {
+		apiError(w, http.StatusForbidden, "forbidden")
+		return false
+	}
+	return true
+}
+
 // confirmApproval is POST /api/approvals/{id}/confirm: another account
-// than the requesting one, with finanzen.bestaetigen or finanzen.buchen,
+// than the requesting one, with a right of mayDecide for the action,
 // confirms the payload it was shown (payload_sha256; missing or another
-// is 409 payload_mismatch); the effect runs from the stored payload.
+// is 409 payload_mismatch); the effect runs from the stored payload. The
+// requesting account gets 403 same_person from the store.
 func (s *server) confirmApproval(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	var in confirmApprovalInput
 	if err := decode(r, &in); err != nil {
@@ -106,6 +157,9 @@ func (s *server) confirmApproval(w http.ResponseWriter, r *http.Request, sess *s
 	}
 	if !in.Confirm {
 		s.fail(w, r, errUnconfirmed)
+		return
+	}
+	if !s.mayAct(w, r, sess) {
 		return
 	}
 	sum := ""
@@ -122,10 +176,10 @@ func (s *server) confirmApproval(w http.ResponseWriter, r *http.Request, sess *s
 }
 
 // cancelApproval is POST /api/approvals/{id}/cancel: WITHDRAWN for the
-// requesting account, DECLINED for another with finanzen.bestaetigen or
-// finanzen.buchen. A sub cash box withdraws only its own approvals on its
-// accounts: one outside its scope does not exist (404), one of another
-// account is 403.
+// requesting account, DECLINED for another with a right of mayDecide for
+// the action (403 otherwise). A sub cash box withdraws only its own
+// approvals on its accounts: one outside its scope does not exist (404),
+// one of another account is 403.
 func (s *server) cancelApproval(w http.ResponseWriter, r *http.Request, sess *session.Session, sc scope) {
 	var in decisionInput
 	if err := decode(r, &in); err != nil {
@@ -137,7 +191,7 @@ func (s *server) cancelApproval(w http.ResponseWriter, r *http.Request, sess *se
 		return
 	}
 	if !sc.all {
-		a, ok := s.approvalInScope(w, r, sc)
+		a, ok := s.visibleApproval(w, r, sess, sc)
 		if !ok {
 			return
 		}
@@ -145,6 +199,8 @@ func (s *server) cancelApproval(w http.ResponseWriter, r *http.Request, sess *se
 			apiError(w, http.StatusForbidden, "forbidden")
 			return
 		}
+	} else if !s.mayAct(w, r, sess) {
+		return
 	}
 	a, err := s.Store.CancelApproval(r.Context(), r.PathValue("id"), sess.Sub)
 	if err != nil {

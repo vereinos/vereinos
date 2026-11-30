@@ -26,7 +26,7 @@
     "book": "Only those with the right to book may book. Ask the board or the treasurer.",
     "setup": "Only whoever has the right “set up the treasury” may set it up. Ask the board or the treasurer.",
     "count": "Only someone with the right to book may count the cash. Ask the board or the treasurer.",
-    "approvals": "Approvals are shown to people with the right “Book” or “Confirm” or who keep a sub cash box. Ask the board or the treasurer."
+    "approvals": "Approvals are shown to people with the right “Book”, “Confirm”, “Close” or “Set up the treasury” or who keep a sub cash box. Ask the board or the treasurer."
   },
   "session": {
     "redirecting": "Taking you to sign in …",
@@ -166,7 +166,22 @@
       "day_counted_approval": "The reversal could not be booked: the cash box has been counted on a later day in the meantime. The approval stays open – decline or withdraw it and request the reversal again with a day from the last count on.",
       "cash_negative_approval": "The reversal could not be booked: the cash box would be below zero on {{day}}. The approval stays open – perhaps an income before it is missing; confirm again afterwards.",
       "already_reversed_approval": "The reversal could not be booked: the entry has been reversed already. The approval stays open – decline or withdraw it.",
-      "carry_correction_approval": "The reversal could not be booked: a carry correction cannot be reversed. The approval stays open – decline it."
+      "carry_correction_approval": "The reversal could not be booked: a carry correction cannot be reversed. The approval stays open – decline it.",
+      "forbidden": "You lack the right for this.",
+      "forbidden_approval": "You may not decide this approval: you lack the right. The list has been reloaded.",
+      "checklist_changed_approval": "The closing could not be done: something changed since the request, such as a new entry or count. Nothing is closed, the approval stays open. Withdraw the request and make it again: check the checklist on the page “Closing” and close once more.",
+      "checklist_failed_approval": "The closing could not be done. Not met: {{keys}}. Nothing is closed, the approval stays open – decline or withdraw it and request again once everything is met.",
+      "bank_mismatch_approval": "The closing could not be done: the requested statement no longer matches the book for: {{accounts}}. The approval stays open – withdraw the request and make it again.",
+      "category_missing_approval": "The closing could not be done: the category “Cash difference” for the carry correction is missing or does not fit its direction. The approval stays open – add the category under Set up and confirm again afterwards.",
+      "year_closed_approvalClose": "The closing could not be done: the year is closed by now. The approval stays open – decline or withdraw it.",
+      "restore_unconfirmed_approvalClose": "The closing could not be done: after a restore it is locked until the next document numbers are confirmed in the cash book. The approval stays open – confirm again afterwards.",
+      "invalid_approvalClose": "The closing could not be done: the requested details no longer fit. The approval stays open – withdraw the request and make it again.",
+      "same_person_approvalOff": "You cannot confirm your own switching off. A second person with “Confirm” or “Set up the treasury” has to. The list has been reloaded.",
+      "same_person_approvalClose": "You cannot confirm your own closing. A second person with “Close” or “Confirm” has to. The list has been reloaded.",
+      "expired_approvalOff": "The approval has expired (7 days without a decision). Four eyes stays on; the list has been reloaded. A new request goes under Set up.",
+      "expired_approvalClose": "The approval has expired (7 days without a decision). The year is not closed; the list has been reloaded. A new request goes on the page “Closing”.",
+      "approval_pending_fourEyes": "Switching off has been requested already and waits for approval. Under “Approvals” it can be confirmed, declined or withdrawn.",
+      "approval_pending_closeYear": "A closing of this year is already waiting for approval. Under “Approvals” it can be confirmed, declined or withdrawn."
     }
   },
   "banner": {
@@ -196,7 +211,7 @@
     "openingUnset": "Opening balance on 1 Jan {{year}}: not set",
     "closing": "Closing balance of the year, all entries (as of {{day}}): {{amount}}",
     "emptyTitle": "The treasury is not set up yet",
-    "emptyText": "Before anything can be booked, the treasury needs a fiscal year and at least one active account. You create both under “Set up”: first the year, then the accounts.",
+    "emptyText": "Before anything can be booked, the treasury needs a fiscal year and at least one active account. You create both under “Set up the treasury”: first the year, then the accounts.",
     "emptyHelp": "How is the treasury set up?",
     "entries": "Entries",
     "noEntries": "There is no entry on this account in this year yet.",
@@ -415,16 +430,20 @@
       "state": "State",
       "on": "on",
       "off": "off",
-      "text": "When on, a reversal takes effect only once a second person confirms it on the page “Approvals”. Any other person with the right “Book” or “Confirm” may confirm, within 7 days. The reversal is then booked in the name of the person who requested it. For now it holds only for reversals, not for entries, closings or accounts. The second person gets no message yet: whoever requests a reversal tells them.",
-      "warning": "Only switch it on if at least one second person has the right “Book” or “Confirm”. Otherwise every reversal stays waiting and expires after 7 days. You can switch it off at any time; switching on and off is written to the audit log.",
+      "text": "When on, a reversal, a closing of the year and switching off itself take effect only once a second person confirms them on the page “Approvals”, within 7 days. Any other person with the fitting right may confirm: a reversal “Book” or “Confirm”, a closing “Close” or “Confirm”, switching off “Confirm” or “Set up the treasury”. It then takes effect in the name of the person who requested it. It does not yet hold for entries and accounts. The second person gets no message yet: whoever requests something tells them.",
+      "warning": "Only switch it on if at least one second person has the right “Book” or “Confirm”. Switching it off then needs a second person with “Confirm” or “Set up the treasury” to agree. If there is nobody but you, only the administration can give a second account the right “Confirm” – the module has no way around it. Switching on and off is written to the audit log.",
       "turnOn": "Switch on",
       "turnOff": "Switch off",
       "onTitle": "Switch on four eyes?",
-      "onText": "From then on every reversal takes effect only once a second person confirms it. Switching on is written to the audit log.",
-      "offTitle": "Switch off four eyes?",
-      "offText": "From then on a reversal takes effect at once again. Open approvals stay: they can still be confirmed, declined or withdrawn and otherwise expire after 7 days. Switching off is written to the audit log.",
+      "onText": "From then on reversals, closings and switching off take effect only once a second person confirms them. Switching on is written to the audit log.",
+      "offTitle": "Request switching off?",
+      "offText": "It is off only once a second person with “Confirm” or “Set up the treasury” agrees within 7 days; until then it stays on. Open approvals stay. Tell them – they get no message yet. Switching off is then written to the audit log.",
       "onDone": "Four eyes switched on. Reversals now wait for a second person.",
-      "offDone": "Four eyes switched off. Reversals take effect at once again."
+      "offDone": "Four eyes switched off. Reversals and closings take effect at once again.",
+      "requestOff": "Request switching off",
+      "offRequested": "Switching off requested – waiting for approval by a second person with “Confirm” or “Set up the treasury”. Tell them – they get no message yet.",
+      "waiting": "Switching off requested – waiting for approval by a second person with “Confirm” or “Set up the treasury”. Until then it stays on. Tell them – they get no message yet.",
+      "toApprovals": "To the approvals"
     }
   },
   "accounts": {
@@ -668,7 +687,7 @@
     },
     "settings": {
       "title": "Settings",
-      "intro": "Two questions to finish. “Next” saves the answers; you can change them at any time under “Set up”."
+      "intro": "Two questions to finish. “Next” saves the answers; you can change them at any time under “Set up the treasury”."
     },
     "summary": {
       "title": "Summary",
@@ -689,13 +708,13 @@
       },
       "go": "Go to step",
       "goLabel": "Go to step {{step}}",
-      "later": "You can still change each part on its own under “Set up” afterwards."
+      "later": "You can still change each part on its own under “Set up the treasury” afterwards."
     },
     "closed": {
-      "later": "Saved: you can continue at any time under “Set up”.",
-      "dismissed": "The setup is hidden. You still find the wizard under “Set up”.",
-      "done": "The setup is complete. You can change everything at any time under “Set up”.",
-      "doneMissing": "The setup is marked as finished. Still missing: {{missing}}. You can continue at any time under “Set up”.",
+      "later": "Saved: you can continue at any time under “Set up the treasury”.",
+      "dismissed": "The setup is hidden. You still find the wizard under “Set up the treasury”.",
+      "done": "The setup is complete. You can change everything at any time under “Set up the treasury”.",
+      "doneMissing": "The setup is marked as finished. Still missing: {{missing}}. You can continue at any time under “Set up the treasury”.",
       "part": {
         "fiscal_year": "a fiscal year",
         "accounts": "accounts with opening balances",
@@ -1114,7 +1133,11 @@
       "whyCarry": "Locked: a carry correction is still missing for a cash box in conflict.",
       "doneCarry": "The year {{year}} is closed. The closing balances have been carried over as opening balances {{next}}, and the carry corrections are booked on 1 January {{next}}.",
       "carryIn": "Carry correction {{account}}: income of {{amount}} on 1 January {{next}}.",
-      "carryOut": "Carry correction {{account}}: expense of {{amount}} on 1 January {{next}}."
+      "carryOut": "Carry correction {{account}}: expense of {{amount}} on 1 January {{next}}.",
+      "request": "Request closing {{year}}",
+      "fourEyes": "Four eyes is on: the year is closed only once a second person with “Close” or “Confirm” agrees within 7 days. Tell them – they get no message yet.",
+      "requested": "Closing of {{year}} requested – waiting for approval by a second person with “Close” or “Confirm”. Until then the year stays open. Tell them – they get no message yet.",
+      "toApprovals": "To the approvals"
     },
     "proof": {
       "title": "Closing record {{year}}",
@@ -1731,9 +1754,9 @@
   },
   "approvals": {
     "title": "Approvals",
-    "subtitle": "Reversals waiting for a second person, and the decided ones. Exactly what stands here is confirmed.",
+    "subtitle": "Reversals, closings and switching off four eyes waiting for a second person, and the decided ones. Exactly what stands here is confirmed.",
     "help": "Approvals in the help",
-    "off": "Four eyes is switched off: new reversals take effect at once. Open approvals can still be decided.",
+    "off": "Four eyes is switched off: new reversals and closings take effect at once. Open approvals can still be decided.",
     "open": "Open",
     "done": "Done",
     "noneOpen": "No approval is waiting.",
@@ -1786,6 +1809,53 @@
     "declineLabel": "Decline: reversal of {{number}}",
     "withdrawLabel": "Withdraw: reversal of {{number}}",
     "counter": "Counter entry",
-    "toLedger": "To the cash book"
+    "toLedger": "To the cash book",
+    "decideLabel": "{{verb}}: {{title}}",
+    "fourEyesOff": {
+      "title": "Switch off four eyes",
+      "what": "Afterwards reversals and closings take effect at once again, without a second person.",
+      "mineText": "You requested switching off. Another person with “Confirm” or “Set up the treasury” has to agree. Tell them – they get no message yet.",
+      "othersDecide": "A person with the right “Confirm” or “Set up the treasury”, such as the board, can agree or decline. “Book” alone is not enough.",
+      "withdrawTitle": "Withdraw the request?",
+      "withdrawText": "Four eyes stays on. If needed, you make a new request under Set up.",
+      "withdrawDone": "Request withdrawn. Four eyes stays on.",
+      "confirmTitle": "Confirm switching off?",
+      "confirmText": "With your confirmation four eyes is switched off at once, in the name of the person who requested it. New reversals and closings then take effect without a second person; open approvals stay.",
+      "confirmButton": "Switch off",
+      "confirmDone": "Switching off confirmed. Four eyes is off.",
+      "declineTitle": "Decline the request?",
+      "declineText": "Four eyes stays on. A new request is possible afterwards.",
+      "declineDone": "Request declined. Four eyes stays on."
+    },
+    "closeYear": {
+      "title": "Closing of {{year}}",
+      "year": "Fiscal year",
+      "statements": "Bank statements",
+      "corrections": "Carry corrections",
+      "statement": "Statement {{account}}",
+      "correction": "Carry correction {{account}}, reason",
+      "mineText": "You requested this closing. Another person with “Close” or “Confirm” has to confirm it. Tell them – they get no message yet.",
+      "othersDecide": "A person with the right “Close” or “Confirm”, such as the board, can confirm or decline it.",
+      "withdrawTitle": "Withdraw the request?",
+      "withdrawText": "The year stays open. If needed, you make a new request on the page “Closing”.",
+      "withdrawDone": "Request withdrawn. The year stays open.",
+      "confirmTitle": "Confirm the closing of {{year}}?",
+      "confirmText": "With your confirmation the year is closed at once, in the name of the person who requested it: with exactly these statements and carry corrections. If anything changed since the request, such as a new entry, nothing is closed.",
+      "confirmButton": "Close the year",
+      "confirmDone": "Closing confirmed. The year {{year}} is closed.",
+      "declineTitle": "Decline the request?",
+      "declineText": "The year stays open. A new request is possible afterwards.",
+      "declineDone": "Request declined. The year stays open."
+    },
+    "unknown": {
+      "title": "Unknown approval",
+      "text": "This UI does not know this kind of approval yet, so it cannot be confirmed here. Reload the page; if that does not help, ask the administration.",
+      "code": "Kind",
+      "mineText": "You requested this approval. Another person has to confirm it. Tell them – they get no message yet.",
+      "othersDecide": "This approval cannot be confirmed here.",
+      "withdrawTitle": "Withdraw the request?",
+      "withdrawText": "The approval then has no effect.",
+      "withdrawDone": "Request withdrawn."
+    }
   }
 }

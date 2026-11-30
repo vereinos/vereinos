@@ -3,7 +3,7 @@ import { ApiError } from './api';
 /**
  * Codes the server answers on the routes the UI uses (booking, reversal,
  * drafts, the list, the restore, the setup, the count, the sub cash boxes,
- * the closing, reopening, for F4c-ii the audit, for F5-ii the budget, for F6-ii the reserves and for F4d-iii the approvals; modules/finanzen/README.md),
+ * the closing, reopening, for F4c-ii the audit, for F5-ii the budget, for F6-ii the reserves and for F4d-ii/-iii the approvals; modules/finanzen/README.md),
  * each with a text of its own under error.code.<code>.
  */
 export const ERROR_CODES = [
@@ -83,33 +83,43 @@ export const ERROR_CODES = [
   'approval_pending',
   'approval_closed',
   'payload_mismatch',
+  'forbidden',
 ] as const;
 
 /** Codes whose text depends on the form (context): error.code.<code>_<context> where there is one. */
 const BY_CONTEXT: Record<string, readonly string[]> = {
-  invalid: ['reverse', 'restore', 'year', 'reopen', 'audit', 'close', 'budget', 'reserve', 'approval'],
+  invalid: ['reverse', 'restore', 'year', 'reopen', 'audit', 'close', 'budget', 'reserve', 'approval', 'approvalClose'],
   year_open: ['audit'],
-  year_closed: ['close', 'approval'],
+  year_closed: ['close', 'approval', 'approvalClose'],
   year_not_open: ['approval'],
   audited: ['audit'],
-  restore_unconfirmed: ['audit', 'budget', 'reserve', 'approval'],
+  restore_unconfirmed: ['audit', 'budget', 'reserve', 'approval', 'approvalClose'],
   budget_changed: ['budgetCopy', 'budgetLines'],
   unknown_category: ['budget'],
   not_found: ['entry', 'pair', 'approval'],
   unknown_role: ['subCash'],
   is_reversal: ['reserve', 'approval'],
-  same_person: ['approval'],
-  expired: ['approval'],
+  same_person: ['approval', 'approvalOff', 'approvalClose'],
+  expired: ['approval', 'approvalOff', 'approvalClose'],
   day_counted: ['approval'],
   cash_negative: ['approval'],
   already_reversed: ['approval'],
   carry_correction: ['approval'],
+  checklist_changed: ['approval'],
+  checklist_failed: ['approval'],
+  bank_mismatch: ['approval'],
+  category_missing: ['approval'],
+  forbidden: ['approval'],
+  approval_pending: ['fourEyes', 'closeYear'],
 };
+
+/** Contexts of a decision on an approval other than a reversal: a code without a text of their own takes that of "approval". */
+const APPROVAL_CONTEXTS = ['approvalOff', 'approvalClose'];
 
 /**
  * The i18n key of a failed call: a text of its own for every code the
  * server answers, by status otherwise. context names the form for codes
- * that mean something else there ("reverse", "restore", "year", "reopen", "audit", "entry", "subCash", "pair", "close", "budget", "budgetCopy", "budgetLines", "reserve", "approval").
+ * that mean something else there ("reverse", "restore", "year", "reopen", "audit", "entry", "subCash", "pair", "close", "budget", "budgetCopy", "budgetLines", "reserve", "approval", "approvalOff", "approvalClose", "fourEyes", "closeYear").
  */
 export function errorKey(error: unknown, context?: string): string {
   if (!(error instanceof ApiError)) return 'error.save';
@@ -117,6 +127,7 @@ export function errorKey(error: unknown, context?: string): string {
   const code = error.code ?? '';
   if ((ERROR_CODES as readonly string[]).includes(code)) {
     if (context && BY_CONTEXT[code]?.includes(context)) return `error.code.${code}_${context}`;
+    if (context && APPROVAL_CONTEXTS.includes(context) && BY_CONTEXT[code]?.includes('approval')) return `error.code.${code}_approval`;
     return `error.code.${code}`;
   }
   if (error.status === 403) return 'error.forbidden';

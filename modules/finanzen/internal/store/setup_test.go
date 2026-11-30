@@ -116,7 +116,7 @@ func TestSetupSteps(t *testing.T) {
 			}
 		}, SetupSteps{}},
 		{"settings with small business", func(s *Store) {
-			if _, err := s.PutSettings(ctx, SettingsInput{SmallBusiness: ptr(true)}, "s"); err != nil {
+			if _, _, err := s.PutSettings(ctx, SettingsInput{SmallBusiness: ptr(true)}, "s"); err != nil {
 				t.Fatal(err)
 			}
 		}, SetupSteps{Settings: true}},

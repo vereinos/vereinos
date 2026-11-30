@@ -1,6 +1,6 @@
 # Jahresabschluss
 
-Nach dem 31. Dezember schließt du in der [Vereinskasse](/hilfe/finanzen) das Geschäftsjahr ab. Danach ist das Jahr fest, und die Endbestände werden die Anfangsbestände des neuen Jahres. Abschließen darf, wer das Recht **Abschließen** hat; ansehen kann die Seite jede Person mit dem Recht **Lesen**. Eine Teilkasse sieht sie nicht.
+Nach dem 31. Dezember schließt du in der [Vereinskasse](/hilfe/finanzen) das Geschäftsjahr ab. Danach ist das Jahr fest, und die Endbestände werden die Anfangsbestände des neuen Jahres. Abschließen darf, wer das Recht **Abschließen** hat; ansehen kann die Seite jede Person mit dem Recht **Lesen**. Eine Teilkasse sieht sie nicht. Ist das [Vier-Augen-Prinzip](/hilfe/finanzen-freigaben) eingeschaltet, heißt der Knopf im Dialog **Abschluss … beantragen**: Abgeschlossen ist das Jahr erst, wenn eine zweite Person mit **Abschließen** oder **Bestätigen** unter **Freigaben** zustimmt.
 
 ## Abschluss {#abschluss}
 

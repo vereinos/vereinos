@@ -21,6 +21,7 @@ import type {
   CountPreview,
   CategoryInput,
   CloseInput,
+  CloseResult,
   CategoryPatch,
   CostCenter,
   CostCenterInput,
@@ -41,6 +42,7 @@ import type {
   ReverseResult,
   Role,
   Settings,
+  SettingsRequested,
   SettingsInput,
   SetupInfo,
   SetupState,
@@ -48,7 +50,6 @@ import type {
   Template,
   Year,
   YearChecklist,
-  YearClosing,
 } from '@/types';
 import { signIn } from './session';
 
@@ -183,7 +184,8 @@ export const api = {
   restore: () => request<Restore>('GET', '/api/restore'),
   ackRestore: (restoredAt: string, next: Pick<NextNumber, 'account_id' | 'year' | 'next'>[]) =>
     request<Restore>('POST', '/api/restore/ack', { restored_at: restoredAt, confirm: true, next_numbers: next }),
-  putSettings: (body: SettingsInput) => request<Settings>('PUT', '/api/settings', body),
+  /** The settings (200), or with four eyes on and four_eyes false the approval FOUR_EYES_OFF beside the saved settings (202). */
+  putSettings: (body: SettingsInput) => request<Settings | SettingsRequested>('PUT', '/api/settings', body),
   setup: () => request<SetupInfo>('GET', '/api/setup'),
   putSetup: (state: Exclude<SetupState, 'open'>) => request<SetupInfo>('PUT', '/api/setup', { state }),
   openYear: (year: number) => request<Year>('POST', '/api/years', { year }),
@@ -222,7 +224,8 @@ export const api = {
   setSubCash: (aid: string, roleIds: string[]) => request<SubCash>('PUT', `/api/accounts/${id(aid)}/sub-cash`, { role_ids: roleIds }),
   /** The checklist, preview, closings and requests to reopen of a year. */
   closing: (year: number) => request<YearChecklist>('GET', `/api/years/${year}/closing`),
-  closeYear: (year: number, body: CloseInput) => request<YearClosing>('POST', `/api/years/${year}/close`, body),
+  /** The closing (200), or with four eyes on the approval CLOSE_YEAR, the year still open (202). */
+  closeYear: (year: number, body: CloseInput) => request<CloseResult>('POST', `/api/years/${year}/close`, body),
   requestReopen: (year: number, reason: string, closingId: string) =>
     request<Reopening>('POST', `/api/years/${year}/reopenings`, { confirm: true, reason, closing_id: closingId }),
   confirmReopen: (rid: string) => request<Reopening>('POST', `/api/reopenings/${id(rid)}/confirm`, { confirm: true }),

@@ -8,7 +8,7 @@ import { daysLeft, DONE_STEP } from './pages/approvals';
 import { FakeServer } from './test/fake-server';
 import { button, click, controls, field, openDialog, plain, queryButton, renderApp, submit, type, until } from './test/helpers';
 import { settle, status } from './test/setup-ui';
-import { RIGHT_BOOK, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from './types';
+import { RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from './types';
 
 const approvalCalls = (s: FakeServer) => s.callsTo('GET', /^\/api\/approvals/);
 
@@ -67,13 +67,35 @@ describe('the switch of four eyes', () => {
     expect(document.activeElement).toBe(turnOn);
     await click(button(box, 'Ausschalten'));
     dialog = openDialog();
+    expect(dialog.textContent).toContain('Ausschalten beantragen?');
     expect(dialog.textContent).toContain('Offene Freigaben bleiben bestehen');
     expect(dialog.textContent).toContain('Prüfprotokoll');
-    await click(button(dialog, 'Ausschalten'));
-    await until(() => status(app.container).includes('Vier-Augen-Prinzip ausgeschaltet.'));
+    expect(dialog.textContent).toContain('Sag ihr Bescheid – sie bekommt noch keine Nachricht.');
+    await click(button(dialog, 'Ausschalten beantragen'));
+    // 202: switching off waits for a second person; the card says so instead of the button.
+    await until(() => status(app.container).includes('Ausschalten beantragt – wartet auf Freigabe'));
     expect(puts(s).at(-1)!.body).toEqual({ small_business: true, notify_role: 'kassenwart', four_eyes: false });
-    expect(s.settings.four_eyes).toBe(false);
+    expect(s.settings.four_eyes).toBe(true);
     expect(s.settings.notify_role).toBe('kassenwart');
+    await until(() => box.textContent!.includes('Bis dahin bleibt es eingeschaltet.'));
+    expect(box.textContent).toContain('Zustand: eingeschaltet');
+    expect(queryButton(box, 'Ausschalten')).toBeUndefined();
+    expect(box.querySelector('a[href="/approvals"]')?.textContent).toBe('Zu den Freigaben');
+  });
+
+  it('an open FOUR_EYES_OFF shows the hint instead of the button; a second request is answered with its text', async () => {
+    const s = setupServer();
+    s.settings.four_eyes = true;
+    s.addApproval({ action: 'FOUR_EYES_OFF', object_id: 'settings', payload: { action: 'FOUR_EYES_OFF' } });
+    const app = await renderApp({ path: '/settings' });
+    await until(() => !!app.container.querySelector('#four-eyes-title'));
+    const box = app.container.querySelector<HTMLElement>('section[aria-labelledby="four-eyes-title"]')!;
+    await until(() => box.textContent!.includes('Ausschalten beantragt – wartet auf Freigabe'));
+    expect(box.textContent).toContain('Sag ihr Bescheid – sie bekommt noch keine Nachricht.');
+    expect(queryButton(box, 'Ausschalten')).toBeUndefined();
+    expect(box.textContent).not.toContain('Ausschalten geht jederzeit');
+    expect(box.textContent).toContain('Zum Ausschalten muss dann eine zweite Person mit „Bestätigen“ oder „Einrichten“ zustimmen.');
+    expect(errorKey(new ApiError(409, 'approval_pending'), 'fourEyes')).toBe('error.code.approval_pending_fourEyes');
   });
 
   it('the default role goes as null, a failure stays in the dialog', async () => {
@@ -251,12 +273,12 @@ describe('the page of approvals', () => {
     expect(s.callsTo('GET', `/api/entries/${e.id}`)).toHaveLength(1);
   });
 
-  it('without book or confirm and without a sub cash box: no access and no call', async () => {
+  it('without a right that decides an approval and without a sub cash box: no access and no call', async () => {
     const s = new FakeServer();
-    s.rights = [RIGHT_READ, RIGHT_SETUP];
+    s.rights = [RIGHT_READ, RIGHT_AUDIT];
     const app = await renderApp({ path: '/approvals' });
     await until(() => app.text().includes('Kein Zugriff'));
-    expect(app.text()).toContain('Freigaben sieht, wer das Recht „Buchen“ oder „Bestätigen“ hat');
+    expect(app.text()).toContain('Freigaben sieht, wer das Recht „Buchen“, „Bestätigen“, „Abschließen“ oder „Einrichten“ hat');
     expect(approvalCalls(s)).toEqual([]);
   });
 
@@ -410,5 +432,124 @@ describe('approvals: details', () => {
     s.addApproval({ object_id: e.id });
     const app = await openApprovals();
     expect(controls(card(app.container, e.doc_no))).toEqual(expect.arrayContaining(['Bestätigen', 'Ablehnen']));
+  });
+});
+
+describe('approvals of switching off and of a closing (F4d-ii)', () => {
+  /** The card whose heading is title. */
+  function titled(root: ParentNode, title: string): HTMLElement {
+    const c = [...root.querySelectorAll('li')].find((li) => li.querySelector('h3')?.textContent === title);
+    if (!c) throw new Error(`no card ${title}`);
+    return c as HTMLElement;
+  }
+  const closePayload = {
+    action: 'CLOSE_YEAR',
+    year: 2025,
+    checklist_sha256: 'sha-2025-0',
+    bank: [{ account_id: 'acc-bank', statement_cents: 100000 }],
+    corrections: [{ account_id: 'acc-cash', area: '', reason: 'Zählfehler' }],
+  };
+  function withAll(s: FakeServer) {
+    s.addApproval({ action: 'FOUR_EYES_OFF', object_id: 'settings', payload: { action: 'FOUR_EYES_OFF' } });
+    s.addApproval({ action: 'CLOSE_YEAR', object_id: '2025', payload: closePayload });
+    // The server shows an action it lets nobody decide only to the person who asked.
+    s.addApproval({ action: 'OPEN_CASH', object_id: 'x', payload: { action: 'OPEN_CASH' }, mine: true });
+  }
+
+  it('each action has a card of its own and none loads an entry', async () => {
+    const s = new FakeServer();
+    s.rights = [RIGHT_READ, RIGHT_CONFIRM];
+    withAll(s);
+    const app = await openApprovals();
+    const off = titled(app.container, 'Vier-Augen-Prinzip ausschalten');
+    expect(off.textContent).toContain('Danach wirken Stornos und Jahresabschlüsse wieder sofort');
+    const close = plain(titled(app.container, 'Jahresabschluss 2025').textContent!);
+    for (const want of ['Geschäftsjahr2025', 'Kontoauszüge1', 'Übertragskorrekturen1', 'Läuft ab am']) expect(close).toContain(want);
+    const unknown = titled(app.container, 'Unbekannte Freigabe');
+    expect(plain(unknown.textContent!)).toContain('ArtOPEN_CASH');
+    expect(queryButton(unknown, 'Bestätigen')).toBeUndefined();
+    expect(button(unknown, 'Zurückziehen: Unbekannte Freigabe')).toBeTruthy();
+    expect(button(off, 'Bestätigen: Vier-Augen-Prinzip ausschalten').textContent).toBe('Bestätigen');
+    expect(button(titled(app.container, 'Jahresabschluss 2025'), 'Ablehnen: Jahresabschluss 2025')).toBeTruthy();
+    expect(s.callsTo('GET', /^\/api\/entries\//)).toEqual([]);
+  });
+
+  it.each<[string, string[], boolean, boolean]>([
+    ['buchen alone', [RIGHT_READ, RIGHT_BOOK], false, false],
+    ['einrichten alone', [RIGHT_READ, RIGHT_SETUP], true, false],
+    ['abschliessen alone', [RIGHT_READ, RIGHT_CLOSE], false, true],
+  ])('%s: buttons only where mayDecide allows', async (_, rights, off, close) => {
+    const s = new FakeServer();
+    s.rights = rights;
+    s.addApproval({ action: 'FOUR_EYES_OFF', object_id: 'settings', payload: { action: 'FOUR_EYES_OFF' } });
+    s.addApproval({ action: 'CLOSE_YEAR', object_id: '2025', payload: closePayload });
+    const app = await openApprovals();
+    const has = (title: string) => {
+      const c = [...app.container.querySelectorAll('li')].find((li) => li.querySelector('h3')?.textContent === title);
+      return c ? queryButton(c as HTMLElement, 'Bestätigen') !== undefined : false;
+    };
+    expect(has('Vier-Augen-Prinzip ausschalten')).toBe(off);
+    expect(has('Jahresabschluss 2025')).toBe(close);
+  });
+
+  it('confirming switching off: the dialog says what happens, the switch goes off', async () => {
+    const s = new FakeServer();
+    s.rights = [RIGHT_READ, RIGHT_SETUP];
+    s.settings.four_eyes = true;
+    const a = s.addApproval({ action: 'FOUR_EYES_OFF', object_id: 'settings', payload: { action: 'FOUR_EYES_OFF' } });
+    const app = await openApprovals();
+    await click(button(titled(app.container, 'Vier-Augen-Prinzip ausschalten'), 'Bestätigen: Vier-Augen-Prinzip ausschalten'));
+    const dialog = openDialog();
+    expect(dialog.textContent).toContain('Ausschalten bestätigen?');
+    await click(button(dialog, 'Ausschalten'));
+    await until(() => status(app.container).includes('Ausschalten bestätigt.'));
+    expect(s.callsTo('POST', `/api/approvals/${a.id}/confirm`)[0]!.body).toEqual({ confirm: true, payload_sha256: a.payload_sha256 });
+    expect(s.settings.four_eyes).toBe(false);
+  });
+
+  it('a closing with a changed checklist stays open and says to request again', async () => {
+    const s = new FakeServer();
+    s.rights = [RIGHT_READ, RIGHT_CLOSE];
+    const a = s.addApproval({ action: 'CLOSE_YEAR', object_id: '2025', payload: closePayload });
+    s.checklistRevision = 1;
+    const app = await openApprovals();
+    await click(button(titled(app.container, 'Jahresabschluss 2025'), 'Bestätigen: Jahresabschluss 2025'));
+    const dialog = openDialog();
+    expect(plain(dialog.textContent!)).toContain('Kontoauszug K1 · Girokonto1.000,00 €');
+    expect(dialog.textContent).toContain('Zählfehler');
+    await click(button(dialog, 'Jahr abschließen'));
+    await until(() => !!app.container.querySelector('[role="alert"]'));
+    expect(app.container.querySelector('[role="alert"]')!.textContent).toContain('Antrag zurückziehen und neu stellen');
+    expect(a.state).toBe('PENDING');
+    s.checklistRevision = 0;
+    await click(button(titled(app.container, 'Jahresabschluss 2025'), 'Bestätigen: Jahresabschluss 2025'));
+    await click(button(openDialog(), 'Jahr abschließen'));
+    await until(() => status(app.container).includes('Abschluss bestätigt. Das Jahr 2025 ist abgeschlossen.'));
+  });
+
+  it('the own ones: the sentence to tell the second person, and "Zurückziehen"', async () => {
+    const s = new FakeServer();
+    s.addApproval({ action: 'FOUR_EYES_OFF', object_id: 'settings', payload: { action: 'FOUR_EYES_OFF' }, mine: true });
+    s.addApproval({ action: 'CLOSE_YEAR', object_id: '2025', payload: closePayload, mine: true });
+    const app = await openApprovals();
+    for (const title of ['Vier-Augen-Prinzip ausschalten', 'Jahresabschluss 2025']) {
+      const c = titled(app.container, title);
+      expect(c.textContent).toContain('Sag ihr Bescheid – sie bekommt noch keine Nachricht.');
+      expect(button(c, `Zurückziehen: ${title}`)).toBeTruthy();
+      expect(queryButton(c, 'Bestätigen')).toBeUndefined();
+    }
+  });
+
+  it.each([
+    ['approvalClose', ['checklist_changed', 'checklist_failed', 'bank_mismatch', 'category_missing', 'year_closed', 'restore_unconfirmed', 'same_person', 'expired', 'forbidden', 'payload_mismatch']],
+    ['approvalOff', ['same_person', 'expired', 'forbidden', 'payload_mismatch', 'approval_closed']],
+  ] as const)('%s: every code has a text in de and en, none of a reversal', (context, codes) => {
+    for (const code of codes) {
+      const key = errorKey(new ApiError(409, code), context);
+      for (const lng of ['de', 'en'] as const) {
+        expect(createI18n(lng).exists(key), `${lng} ${key}`).toBe(true);
+        expect(createI18n(lng).t(key, { keys: 'x', accounts: 'y' }), `${lng} ${key}`).not.toMatch(/Storno|reversal/);
+      }
+    }
   });
 });

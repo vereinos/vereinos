@@ -1,15 +1,17 @@
-import type { Page } from '@playwright/test';
+import type { Page, TestInfo } from '@playwright/test';
 import { expect, test, type Vos } from '../../src/check.ts';
 import { withLock } from '../../src/core.ts';
 import { pageFetch } from '../../src/fetch.ts';
 import { accountLabel, BANK, bookIt, input, openMenuEntry, plain, slot, status, t } from '../finanzen/steps.ts';
-import { accountId, FOUR_EYES, OLE, pastYears, signIn, signInAs } from './years.ts';
+import { accountId, FOUR_EYES, OLE, pastYears, show, signIn, signInAs, statementField, STATEMENT, closeButton } from './years.ts';
 
 // Four eyes in the pass "Vorjahr" (own database): the switch holds for the
 // whole treasury, so in the first pass it would disturb the flows storno,
 // teilkasse and festkasse. Under the lock FOUR_EYES, which reverseExpense
-// in uebertrag.spec.ts takes too; Anna switches it off at the end, and
-// finally makes sure it is off even when a step failed.
+// in uebertrag.spec.ts takes too. Since F4d-ii switching off is itself an
+// approval: Anna asks, Ole (finanzen.bestaetigen) agrees. Each test makes
+// sure it is off before and after (fourEyesOff), also when a step failed
+// or an earlier run was cut off.
 
 interface Shown {
   id: string;
@@ -25,13 +27,33 @@ async function entryOf(page: Page, account: string, year: number, docNo: string)
   return e && { id: e.id, reversed_by_id: e.reversed_by_id };
 }
 
+interface Pending {
+  id: string;
+  action: string;
+  payload_sha256: string;
+  mine: boolean;
+}
+
+/** The open approvals the person signed in sees (GET /api/approvals?state=PENDING). */
+async function pendingOf(page: Page): Promise<Pending[]> {
+  const r = await pageFetch(page, 'GET', '/api/approvals?state=PENDING');
+  expect(r.status, 'reading the open approvals').toBe(200);
+  return (JSON.parse(r.text) as { approvals: Pending[] | null }).approvals ?? [];
+}
+
 /**
- * Switches four eyes off through the API as the person signed in
- * (finanzen.einrichten), keeping the other settings: PUT needs
- * small_business, and the default role goes as null (the test core does
- * not know it as a role).
+ * Leaves the treasury as the other flows expect it, through the API: Anna
+ * withdraws her own open approvals (a failed step may leave one), and if
+ * four eyes is on she asks to switch it off and Ole agrees, as the
+ * surface would. PUT needs small_business, and the default role goes as
+ * null (the test core does not know it as a role). Ends signed in as Anna.
  */
-async function switchOff(page: Page): Promise<void> {
+async function fourEyesOff(page: Page, info: TestInfo): Promise<void> {
+  await signInAs(page, info);
+  for (const a of (await pendingOf(page)).filter((x) => x.mine)) {
+    const r = await pageFetch(page, 'POST', `/api/approvals/${a.id}/cancel`, { confirm: true });
+    expect(r.status, `withdrawing ${a.action}`).toBe(200);
+  }
   const got = await pageFetch(page, 'GET', '/api/settings');
   expect(got.status, 'reading the settings').toBe(200);
   const s = JSON.parse(got.text) as { small_business: boolean; notify_role: string; four_eyes: boolean };
@@ -41,7 +63,32 @@ async function switchOff(page: Page): Promise<void> {
     notify_role: s.notify_role === 'vorstand' ? null : s.notify_role,
     four_eyes: false,
   });
-  expect(r.status, 'switching four eyes off').toBe(200);
+  expect(r.status, 'asking to switch four eyes off').toBe(202);
+  const { approval } = JSON.parse(r.text) as { approval: Pending };
+  await signInAs(page, info, OLE);
+  const ok = await pageFetch(page, 'POST', `/api/approvals/${approval.id}/confirm`, { confirm: true, payload_sha256: approval.payload_sha256 });
+  expect(ok.status, 'Ole agrees to switch it off').toBe(200);
+  await signInAs(page, info);
+  const after = await pageFetch(page, 'GET', '/api/settings');
+  expect((JSON.parse(after.text) as { four_eyes: boolean }).four_eyes, 'four eyes off').toBe(false);
+}
+
+/** Switches four eyes on through the API as Anna (keeping the other settings). */
+async function fourEyesOn(page: Page): Promise<void> {
+  const got = await pageFetch(page, 'GET', '/api/settings');
+  const s = JSON.parse(got.text) as { small_business: boolean; notify_role: string };
+  const r = await pageFetch(page, 'PUT', '/api/settings', {
+    small_business: s.small_business,
+    notify_role: s.notify_role === 'vorstand' ? null : s.notify_role,
+    four_eyes: true,
+  });
+  expect(r.status, 'switching four eyes on').toBe(200);
+}
+
+/** The open card of an approval other than a reversal on /approvals, by its heading. */
+function openCard(page: Page, title: string) {
+  const open = page.locator('section').filter({ has: page.getByRole('heading', { level: 2, name: t('approvals.open'), exact: true }) });
+  return open.getByRole('listitem').filter({ has: page.getByRole('heading', { level: 3, name: title, exact: true }) });
 }
 
 /** Books an income on K1 today and returns its number. */
@@ -88,6 +135,7 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
   const account = await accountId(page, BANK.code);
   await withLock(FOUR_EYES, async () => {
     try {
+      await fourEyesOff(page, info);
       // 1. Anna switches four eyes on under "Einrichten".
       await page.goto('/settings');
       const box = page.getByRole('region', { name: t('settings.fourEyes.title'), exact: true });
@@ -166,19 +214,96 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
       await expect(card(page, second).getByText(t('approvals.stateName.WITHDRAWN'), { exact: true })).toBeVisible();
       expect((await entryOf(page, account, year, second))?.reversed_by_id).toBeNull();
 
-      // 7. Anna switches it off again; the question says open approvals stay.
+      // 7. Anna asks to switch it off: the question says a second person must agree; the card waits instead of the button.
       await page.goto('/settings');
       const again = page.getByRole('region', { name: t('settings.fourEyes.title'), exact: true });
       await again.getByRole('button', { name: t('settings.fourEyes.turnOff'), exact: true }).click();
       const off = page.getByRole('dialog', { name: t('settings.fourEyes.offTitle') });
       await expect(off.getByText(t('settings.fourEyes.offText'), { exact: true })).toBeVisible();
-      await off.getByRole('button', { name: t('settings.fourEyes.turnOff'), exact: true }).click();
+      await off.getByRole('button', { name: t('settings.fourEyes.requestOff'), exact: true }).click();
       await expect(off).toBeHidden();
-      await expect(status(page, t('settings.fourEyes.offDone'))).toBeVisible();
-      await expect(again.getByRole('button', { name: t('settings.fourEyes.turnOn'), exact: true })).toBeVisible();
-    } finally {
+      await expect(status(page, t('settings.fourEyes.offRequested'))).toBeVisible();
+      const waitingOff = again.getByText(t('settings.fourEyes.waiting'), { exact: true });
+      await expect(waitingOff).toBeVisible();
+      await expect(again.getByRole('button', { name: t('settings.fourEyes.turnOff'), exact: true })).toHaveCount(0);
+      await expect(again.getByText(t('settings.fourEyes.on'), { exact: true })).toBeVisible();
+      await show(waitingOff);
+      await vos.check('Einrichten, Ausschalten beantragt');
+
+      // 8. Ole agrees on "Freigaben"; Anna finds it off.
+      await signInAs(page, info, OLE);
+      await page.goto('/approvals');
+      const title = t('approvals.fourEyesOff.title');
+      const offCard = openCard(page, title);
+      const agree = offCard.getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.confirm'), title }), exact: true });
+      await expect(agree).toBeVisible();
+      await expect(offCard.getByText(t('approvals.fourEyesOff.what'), { exact: true })).toBeVisible();
+      await show(offCard);
+      await vos.check('Freigaben, Vier-Augen ausschalten');
+      await agree.click();
+      const agreeDialog = page.getByRole('dialog', { name: t('approvals.fourEyesOff.confirmTitle') });
+      await agreeDialog.getByRole('button', { name: t('approvals.fourEyesOff.confirmButton'), exact: true }).click();
+      await expect(agreeDialog).toBeHidden();
+      await expect(status(page, t('approvals.fourEyesOff.confirmDone'))).toBeVisible();
       await signInAs(page, info);
-      await switchOff(page);
+      await page.goto('/settings');
+      await expect(page.getByRole('region', { name: t('settings.fourEyes.title'), exact: true }).getByRole('button', { name: t('settings.fourEyes.turnOn'), exact: true })).toBeVisible();
+    } finally {
+      await fourEyesOff(page, info);
     }
   });
+});
+
+// The closing of last year with four eyes: Anna asks for it on /closing,
+// the year stays open; Ole sees the card with year, statements and
+// corrections and declines, so the pass keeps its years (a confirmed
+// closing is covered by the tests of the module). Under the lock of last
+// year first, as uebertrag.spec.ts, then FOUR_EYES.
+test('Abschluss mit Freigabe', async ({ page, vos }, info) => {
+  test.setTimeout(240_000);
+  await signIn(page);
+  const { open } = await pastYears(page);
+  await withLock('finanzen-vorjahr-y1', () =>
+    withLock(FOUR_EYES, async () => {
+      try {
+        await fourEyesOff(page, info);
+        await fourEyesOn(page);
+
+        // 1. Anna asks for the closing: the dialog names the second person, the page says it waits.
+        await page.goto(`/closing?year=${open}`);
+        await expect(page.getByRole('heading', { level: 1, name: t('closing.titleYear', { year: open }) })).toBeVisible();
+        await statementField(page, open).fill(STATEMENT.open);
+        await expect(page.getByText(t('closing.bank.match'), { exact: true })).toBeVisible();
+        await closeButton(page, open).click();
+        const dialog = page.getByRole('dialog', { name: t('closing.close.confirmTitle', { year: open }) });
+        await expect(dialog.getByText(t('closing.close.fourEyes'), { exact: true })).toBeVisible();
+        await dialog.getByRole('button', { name: t('closing.close.request', { year: open }), exact: true }).click();
+        await expect(dialog).toBeHidden();
+        const asked = status(page, t('closing.close.requested', { year: open }));
+        await expect(asked).toBeVisible();
+        await expect(asked.getByRole('link', { name: t('closing.close.toApprovals'), exact: true })).toBeVisible();
+        await expect(page.getByText(t('closing.stateOpen', { year: open }), { exact: true })).toBeVisible();
+        await show(asked);
+        await vos.check(`Jahr ${open}, Abschluss beantragt`);
+
+        // 2. Ole sees what he would confirm and declines.
+        await signInAs(page, info, OLE);
+        await page.goto('/approvals');
+        const title = t('approvals.closeYear.title', { year: open });
+        const card = openCard(page, title);
+        await expect(card).toHaveCount(1);
+        const text = plain((await card.textContent()) ?? '');
+        expect(text).toContain(`${t('approvals.closeYear.statements')}1`);
+        await show(card);
+        await vos.check('Freigaben, Jahresabschluss');
+        await card.getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.decline'), title }), exact: true }).click();
+        const decline = page.getByRole('dialog', { name: t('approvals.closeYear.declineTitle') });
+        await decline.getByRole('button', { name: t('approvals.decline'), exact: true }).click();
+        await expect(decline).toBeHidden();
+        await expect(status(page, t('approvals.closeYear.declineDone'))).toBeVisible();
+      } finally {
+        await fourEyesOff(page, info);
+      }
+    }),
+  );
 });

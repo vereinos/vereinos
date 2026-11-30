@@ -26,7 +26,7 @@
     "book": "Buchen darf nur, wer das Recht zum Buchen hat. Frag den Vorstand oder die Kasse.",
     "setup": "Einrichten darf nur, wer das Recht „Kasse einrichten“ hat. Frag den Vorstand oder die Kasse.",
     "count": "Zählen darf nur, wer das Recht zum Buchen hat. Frag den Vorstand oder die Kasse.",
-    "approvals": "Freigaben sieht, wer das Recht „Buchen“ oder „Bestätigen“ hat oder eine Teilkasse führt. Frag den Vorstand oder die Kasse."
+    "approvals": "Freigaben sieht, wer das Recht „Buchen“, „Bestätigen“, „Abschließen“ oder „Einrichten“ hat oder eine Teilkasse führt. Frag den Vorstand oder die Kasse."
   },
   "session": {
     "redirecting": "Du wirst zur Anmeldung weitergeleitet …",
@@ -166,7 +166,22 @@
       "day_counted_approval": "Das Storno ließ sich nicht buchen: Die Kasse ist inzwischen ab einem späteren Tag gezählt. Die Freigabe bleibt offen – lehne sie ab oder ziehe sie zurück und beantrage das Storno mit einem Tag ab der letzten Zählung neu.",
       "cash_negative_approval": "Das Storno ließ sich nicht buchen: Die Barkasse wäre am {{day}} im Minus. Die Freigabe bleibt offen – vielleicht fehlt noch eine Einnahme davor; bestätige danach noch einmal.",
       "already_reversed_approval": "Das Storno ließ sich nicht buchen: Die Buchung ist inzwischen schon storniert. Die Freigabe bleibt offen – lehne sie ab oder ziehe sie zurück.",
-      "carry_correction_approval": "Das Storno ließ sich nicht buchen: Eine Übertragskorrektur lässt sich nicht stornieren. Die Freigabe bleibt offen – lehne sie ab."
+      "carry_correction_approval": "Das Storno ließ sich nicht buchen: Eine Übertragskorrektur lässt sich nicht stornieren. Die Freigabe bleibt offen – lehne sie ab.",
+      "forbidden": "Dafür fehlt dir das Recht.",
+      "forbidden_approval": "Diese Freigabe darfst du nicht entscheiden: Dafür fehlt dir das Recht. Die Liste ist neu geladen.",
+      "checklist_changed_approval": "Der Abschluss ließ sich nicht ausführen: Seit dem Antrag hat sich etwas geändert, etwa eine neue Buchung oder Zählung. Nichts ist abgeschlossen, die Freigabe bleibt offen. Antrag zurückziehen und neu stellen: auf der Seite „Jahresabschluss“ die Prüfliste prüfen und noch einmal abschließen.",
+      "checklist_failed_approval": "Der Abschluss ließ sich nicht ausführen. Nicht erfüllt: {{keys}}. Nichts ist abgeschlossen, die Freigabe bleibt offen – lehne sie ab oder ziehe sie zurück und stelle den Antrag neu, wenn alles erfüllt ist.",
+      "bank_mismatch_approval": "Der Abschluss ließ sich nicht ausführen: Der beantragte Kontoauszug passt nicht mehr zum Buch bei: {{accounts}}. Die Freigabe bleibt offen – Antrag zurückziehen und neu stellen.",
+      "category_missing_approval": "Der Abschluss ließ sich nicht ausführen: Für die Übertragskorrektur fehlt die Kategorie „Kassendifferenz“, oder sie passt nicht zur Richtung. Die Freigabe bleibt offen – lege die Kategorie unter Einrichten an und bestätige danach noch einmal.",
+      "year_closed_approvalClose": "Der Abschluss ließ sich nicht ausführen: Das Jahr ist inzwischen abgeschlossen. Die Freigabe bleibt offen – lehne sie ab oder ziehe sie zurück.",
+      "restore_unconfirmed_approvalClose": "Der Abschluss ließ sich nicht ausführen: Nach einer Wiederherstellung ist er gesperrt, bis die nächsten Belegnummern im Kassenbuch bestätigt sind. Die Freigabe bleibt offen – bestätige danach noch einmal.",
+      "invalid_approvalClose": "Der Abschluss ließ sich nicht ausführen: Die beantragten Angaben passen nicht mehr. Die Freigabe bleibt offen – Antrag zurückziehen und neu stellen.",
+      "same_person_approvalOff": "Dein eigenes Ausschalten kannst du nicht bestätigen. Das muss eine zweite Person mit „Bestätigen“ oder „Einrichten“ tun. Die Liste ist neu geladen.",
+      "same_person_approvalClose": "Deinen eigenen Abschluss kannst du nicht bestätigen. Das muss eine zweite Person mit „Abschließen“ oder „Bestätigen“ tun. Die Liste ist neu geladen.",
+      "expired_approvalOff": "Die Freigabe ist abgelaufen (7 Tage ohne Entscheidung). Das Vier-Augen-Prinzip bleibt eingeschaltet; die Liste ist neu geladen. Ein neuer Antrag geht unter Einrichten.",
+      "expired_approvalClose": "Die Freigabe ist abgelaufen (7 Tage ohne Entscheidung). Das Jahr ist nicht abgeschlossen; die Liste ist neu geladen. Ein neuer Antrag geht auf der Seite „Jahresabschluss“.",
+      "approval_pending_fourEyes": "Das Ausschalten ist schon beantragt und wartet auf Freigabe. Unter „Freigaben“ lässt es sich bestätigen, ablehnen oder zurückziehen.",
+      "approval_pending_closeYear": "Für dieses Jahr wartet schon ein Abschluss auf Freigabe. Unter „Freigaben“ lässt er sich bestätigen, ablehnen oder zurückziehen."
     }
   },
   "banner": {
@@ -415,16 +430,20 @@
       "state": "Zustand",
       "on": "eingeschaltet",
       "off": "ausgeschaltet",
-      "text": "Eingeschaltet wirkt ein Storno erst, wenn eine zweite Person es auf der Seite „Freigaben“ bestätigt. Bestätigen darf jede andere Person mit dem Recht „Buchen“ oder „Bestätigen“, innerhalb von 7 Tagen. Gebucht wird das Storno dann im Namen der Person, die es beantragt hat. Vorerst gilt es nur für Stornos, nicht für Buchungen, Abschlüsse oder Konten. Die zweite Person bekommt noch keine Nachricht: Wer ein Storno beantragt, sagt ihr selbst Bescheid.",
-      "warning": "Schalte es nur ein, wenn mindestens eine zweite Person das Recht „Buchen“ oder „Bestätigen“ hat. Sonst bleibt jedes Storno liegen und verfällt nach 7 Tagen. Ausschalten geht jederzeit; Ein- und Ausschalten stehen im Prüfprotokoll.",
+      "text": "Eingeschaltet wirken ein Storno, ein Jahresabschluss und das Ausschalten selbst erst, wenn eine zweite Person sie auf der Seite „Freigaben“ bestätigt, innerhalb von 7 Tagen. Bestätigen darf jede andere Person mit dem passenden Recht: ein Storno „Buchen“ oder „Bestätigen“, einen Abschluss „Abschließen“ oder „Bestätigen“, das Ausschalten „Bestätigen“ oder „Einrichten“. Wirksam wird es dann im Namen der Person, die es beantragt hat. Für Buchungen und Konten gilt es noch nicht. Die zweite Person bekommt noch keine Nachricht: Wer etwas beantragt, sagt ihr selbst Bescheid.",
+      "warning": "Schalte es nur ein, wenn mindestens eine zweite Person das Recht „Buchen“ oder „Bestätigen“ hat. Zum Ausschalten muss dann eine zweite Person mit „Bestätigen“ oder „Einrichten“ zustimmen. Gibt es niemanden außer dir, kann nur die Administration einem zweiten Konto das Recht „Bestätigen“ geben – das Modul kennt keinen Weg daran vorbei. Ein- und Ausschalten stehen im Prüfprotokoll.",
       "turnOn": "Einschalten",
       "turnOff": "Ausschalten",
       "onTitle": "Vier-Augen-Prinzip einschalten?",
-      "onText": "Ab dann wirkt jedes Storno erst, wenn eine zweite Person es bestätigt. Das Einschalten steht im Prüfprotokoll.",
-      "offTitle": "Vier-Augen-Prinzip ausschalten?",
-      "offText": "Ab dann wirkt ein Storno wieder sofort. Offene Freigaben bleiben bestehen: Sie lassen sich weiter bestätigen, ablehnen oder zurückziehen und verfallen sonst nach 7 Tagen. Das Ausschalten steht im Prüfprotokoll.",
+      "onText": "Ab dann wirken Stornos, Jahresabschlüsse und das Ausschalten erst, wenn eine zweite Person sie bestätigt. Das Einschalten steht im Prüfprotokoll.",
+      "offTitle": "Ausschalten beantragen?",
+      "offText": "Ausgeschaltet ist es erst, wenn eine zweite Person mit „Bestätigen“ oder „Einrichten“ binnen 7 Tagen zustimmt; bis dahin bleibt es eingeschaltet. Offene Freigaben bleiben bestehen. Sag ihr Bescheid – sie bekommt noch keine Nachricht. Das Ausschalten steht dann im Prüfprotokoll.",
       "onDone": "Vier-Augen-Prinzip eingeschaltet. Stornos warten jetzt auf eine zweite Person.",
-      "offDone": "Vier-Augen-Prinzip ausgeschaltet. Stornos wirken wieder sofort."
+      "offDone": "Vier-Augen-Prinzip ausgeschaltet. Stornos und Abschlüsse wirken wieder sofort.",
+      "requestOff": "Ausschalten beantragen",
+      "offRequested": "Ausschalten beantragt – wartet auf Freigabe durch eine zweite Person mit „Bestätigen“ oder „Einrichten“. Sag ihr Bescheid – sie bekommt noch keine Nachricht.",
+      "waiting": "Ausschalten beantragt – wartet auf Freigabe durch eine zweite Person mit „Bestätigen“ oder „Einrichten“. Bis dahin bleibt es eingeschaltet. Sag ihr Bescheid – sie bekommt noch keine Nachricht.",
+      "toApprovals": "Zu den Freigaben"
     }
   },
   "accounts": {
@@ -1114,7 +1133,11 @@
       "whyCarry": "Gesperrt: Für jede Barkasse mit Konflikt fehlt noch eine Übertragskorrektur.",
       "doneCarry": "Das Jahr {{year}} ist abgeschlossen. Die Endbestände sind als Anfangsbestände {{next}} übernommen, die Übertragskorrekturen sind am 1.1.{{next}} gebucht.",
       "carryIn": "Übertragskorrektur {{account}}: Einnahme von {{amount}} am 1.1.{{next}}.",
-      "carryOut": "Übertragskorrektur {{account}}: Ausgabe von {{amount}} am 1.1.{{next}}."
+      "carryOut": "Übertragskorrektur {{account}}: Ausgabe von {{amount}} am 1.1.{{next}}.",
+      "request": "Abschluss {{year}} beantragen",
+      "fourEyes": "Das Vier-Augen-Prinzip ist eingeschaltet: Abgeschlossen ist das Jahr erst, wenn eine zweite Person mit „Abschließen“ oder „Bestätigen“ binnen 7 Tagen zustimmt. Sag ihr Bescheid – sie bekommt noch keine Nachricht.",
+      "requested": "Abschluss {{year}} beantragt – wartet auf Freigabe durch eine zweite Person mit „Abschließen“ oder „Bestätigen“. Bis dahin bleibt das Jahr offen. Sag ihr Bescheid – sie bekommt noch keine Nachricht.",
+      "toApprovals": "Zu den Freigaben"
     },
     "proof": {
       "title": "Abschlussnachweis {{year}}",
@@ -1731,9 +1754,9 @@
   },
   "approvals": {
     "title": "Freigaben",
-    "subtitle": "Stornos, die auf eine zweite Person warten, und die entschiedenen. Bestätigt wird genau das, was hier steht.",
+    "subtitle": "Stornos, Jahresabschlüsse und das Ausschalten des Vier-Augen-Prinzips, die auf eine zweite Person warten, und die entschiedenen. Bestätigt wird genau das, was hier steht.",
     "help": "Freigaben in der Hilfe",
-    "off": "Das Vier-Augen-Prinzip ist ausgeschaltet: Neue Stornos wirken sofort. Offene Freigaben lassen sich weiter entscheiden.",
+    "off": "Das Vier-Augen-Prinzip ist ausgeschaltet: Neue Stornos und Abschlüsse wirken sofort. Offene Freigaben lassen sich weiter entscheiden.",
     "open": "Offen",
     "done": "Erledigt",
     "noneOpen": "Keine Freigabe wartet.",
@@ -1786,6 +1809,53 @@
     "declineLabel": "Ablehnen: Storno von {{number}}",
     "withdrawLabel": "Zurückziehen: Storno von {{number}}",
     "counter": "Gegenbuchung",
-    "toLedger": "Zum Kassenbuch"
+    "toLedger": "Zum Kassenbuch",
+    "decideLabel": "{{verb}}: {{title}}",
+    "fourEyesOff": {
+      "title": "Vier-Augen-Prinzip ausschalten",
+      "what": "Danach wirken Stornos und Jahresabschlüsse wieder sofort, ohne zweite Person.",
+      "mineText": "Du hast das Ausschalten beantragt. Zustimmen muss eine andere Person mit „Bestätigen“ oder „Einrichten“. Sag ihr Bescheid – sie bekommt noch keine Nachricht.",
+      "othersDecide": "Zustimmen oder ablehnen kann eine Person mit dem Recht „Bestätigen“ oder „Einrichten“, etwa der Vorstand. „Buchen“ allein reicht dafür nicht.",
+      "withdrawTitle": "Antrag zurückziehen?",
+      "withdrawText": "Das Vier-Augen-Prinzip bleibt eingeschaltet. Einen neuen Antrag stellst du bei Bedarf unter Einrichten.",
+      "withdrawDone": "Antrag zurückgezogen. Das Vier-Augen-Prinzip bleibt eingeschaltet.",
+      "confirmTitle": "Ausschalten bestätigen?",
+      "confirmText": "Mit deiner Bestätigung ist das Vier-Augen-Prinzip sofort ausgeschaltet, im Namen der Person, die es beantragt hat. Neue Stornos und Abschlüsse wirken dann ohne zweite Person; offene Freigaben bleiben bestehen.",
+      "confirmButton": "Ausschalten",
+      "confirmDone": "Ausschalten bestätigt. Das Vier-Augen-Prinzip ist aus.",
+      "declineTitle": "Antrag ablehnen?",
+      "declineText": "Das Vier-Augen-Prinzip bleibt eingeschaltet. Ein neuer Antrag ist danach möglich.",
+      "declineDone": "Antrag abgelehnt. Das Vier-Augen-Prinzip bleibt eingeschaltet."
+    },
+    "closeYear": {
+      "title": "Jahresabschluss {{year}}",
+      "year": "Geschäftsjahr",
+      "statements": "Kontoauszüge",
+      "corrections": "Übertragskorrekturen",
+      "statement": "Kontoauszug {{account}}",
+      "correction": "Übertragskorrektur {{account}}, Grund",
+      "mineText": "Du hast diesen Abschluss beantragt. Bestätigen muss eine andere Person mit „Abschließen“ oder „Bestätigen“. Sag ihr Bescheid – sie bekommt noch keine Nachricht.",
+      "othersDecide": "Bestätigen oder ablehnen kann eine Person mit dem Recht „Abschließen“ oder „Bestätigen“, etwa der Vorstand.",
+      "withdrawTitle": "Antrag zurückziehen?",
+      "withdrawText": "Das Jahr bleibt offen. Einen neuen Antrag stellst du bei Bedarf auf der Seite „Jahresabschluss“.",
+      "withdrawDone": "Antrag zurückgezogen. Das Jahr bleibt offen.",
+      "confirmTitle": "Jahresabschluss {{year}} bestätigen?",
+      "confirmText": "Mit deiner Bestätigung wird das Jahr sofort abgeschlossen, im Namen der Person, die es beantragt hat: mit genau diesen Kontoauszügen und Übertragskorrekturen. Hat sich seit dem Antrag etwas geändert, etwa eine neue Buchung, wird nichts abgeschlossen.",
+      "confirmButton": "Jahr abschließen",
+      "confirmDone": "Abschluss bestätigt. Das Jahr {{year}} ist abgeschlossen.",
+      "declineTitle": "Antrag ablehnen?",
+      "declineText": "Das Jahr bleibt offen. Ein neuer Antrag ist danach möglich.",
+      "declineDone": "Antrag abgelehnt. Das Jahr bleibt offen."
+    },
+    "unknown": {
+      "title": "Unbekannte Freigabe",
+      "text": "Diese Art von Freigabe kennt die Oberfläche noch nicht, deshalb lässt sie sich hier nicht bestätigen. Lade die Seite neu; hilft das nicht, frag die Administration.",
+      "code": "Art",
+      "mineText": "Du hast diese Freigabe beantragt. Bestätigen muss eine andere Person. Sag ihr Bescheid – sie bekommt noch keine Nachricht.",
+      "othersDecide": "Bestätigen lässt sich diese Freigabe hier nicht.",
+      "withdrawTitle": "Antrag zurückziehen?",
+      "withdrawText": "Die Freigabe wirkt dann nicht.",
+      "withdrawDone": "Antrag zurückgezogen."
+    }
   }
 }

@@ -1,13 +1,14 @@
-import { CircleCheck, CircleSlash, TriangleAlert } from 'lucide-react';
+import { CircleCheck, CircleSlash, Hourglass, TriangleAlert } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
-import { keys, useChange } from '@/api/hooks';
+import { keys, useChange, usePendingApprovals } from '@/api/hooks';
 import { api } from '@/lib/api';
 import { useOnline } from '@/lib/online';
 import { useReturnFocus } from '@/lib/return-focus';
-import type { Settings } from '@/types';
+import { ACTION_FOUR_EYES_OFF, type Settings } from '@/types';
 import { ConfirmDialog } from './confirm-dialog';
 import { HelpLink } from './page';
 import { DEFAULT_ROLE } from './settings-form';
@@ -15,11 +16,15 @@ import { ChangeError } from './states';
 
 /**
  * The switch of four eyes (F4d) under "Einrichten": state, what it does,
- * the warning about a second person (always shown) and "Einschalten" or
- * "Ausschalten", each after a question. PUT /api/settings needs
- * small_business and resets a missing notify_role to the default, so the
- * body repeats both as loaded; only four_eyes changes. onDone gets the
- * message.
+ * the warning about a second person (always shown, before switching on
+ * too) and "Einschalten" or "Ausschalten", each after a question.
+ * Switching on takes effect at once; switching off is an approval
+ * FOUR_EYES_OFF (202) another person confirms. While one is open (GET
+ * /api/approvals?state=PENDING, or the 202 just answered) the card shows
+ * that instead of the button, with a link to "Freigaben". PUT
+ * /api/settings needs small_business and resets a missing notify_role to
+ * the default, so the body repeats both as loaded; only four_eyes
+ * changes. onDone gets the message.
  */
 export function FourEyesCard({ settings, onDone }: { settings: Settings; onDone: (message: string) => void }) {
   const { t } = useTranslation();
@@ -27,7 +32,10 @@ export function FourEyesCard({ settings, onDone }: { settings: Settings; onDone:
   const focus = useReturnFocus();
   const heading = useRef<HTMLHeadingElement>(null);
   const [asking, setAsking] = useState(false);
+  const [requested, setRequested] = useState(false);
   const on = settings.four_eyes;
+  const pending = usePendingApprovals(on);
+  const waiting = on && (requested || (pending.data ?? []).some((a) => a.action === ACTION_FOUR_EYES_OFF));
   const save = useChange(
     (next: boolean) =>
       api.putSettings({
@@ -35,7 +43,7 @@ export function FourEyesCard({ settings, onDone }: { settings: Settings; onDone:
         notify_role: settings.notify_role === DEFAULT_ROLE ? null : settings.notify_role,
         four_eyes: next,
       }),
-    [keys.settings, keys.me],
+    [keys.settings, keys.me, keys.approvals],
   );
   const close = () => {
     setAsking(false);
@@ -45,9 +53,11 @@ export function FourEyesCard({ settings, onDone }: { settings: Settings; onDone:
   const send = () => {
     if (save.isPending) return;
     save.mutate(!on, {
-      onSuccess: () => {
+      onSuccess: (result) => {
         setAsking(false);
-        onDone(t(on ? 'settings.fourEyes.offDone' : 'settings.fourEyes.onDone'));
+        const asked = 'approval' in result;
+        setRequested(asked);
+        onDone(t(asked ? 'settings.fourEyes.offRequested' : on ? 'settings.fourEyes.offDone' : 'settings.fourEyes.onDone'));
         focus.restore(() => heading.current);
       },
     });
@@ -72,6 +82,17 @@ export function FourEyesCard({ settings, onDone }: { settings: Settings; onDone:
         <TriangleAlert aria-hidden="true" />
         <AlertDescription>{t('settings.fourEyes.warning')}</AlertDescription>
       </Alert>
+      {waiting ? (
+        <div className="flex flex-col items-start gap-2">
+          <p className="text-body-medium flex items-center gap-2">
+            <Hourglass aria-hidden="true" className="text-tertiary size-5 shrink-0" />
+            <span>{t('settings.fourEyes.waiting')}</span>
+          </p>
+          <Button asChild variant="outline">
+            <Link to="/approvals">{t('settings.fourEyes.toApprovals')}</Link>
+          </Button>
+        </div>
+      ) : (
       <Button
         variant={on ? 'outline' : 'default'}
         className="self-start"
@@ -84,11 +105,12 @@ export function FourEyesCard({ settings, onDone }: { settings: Settings; onDone:
       >
         {t(on ? 'settings.fourEyes.turnOff' : 'settings.fourEyes.turnOn')}
       </Button>
+      )}
       <ConfirmDialog
         open={asking}
         title={t(`settings.fourEyes.${verb}Title`)}
         text={t(`settings.fourEyes.${verb}Text`)}
-        confirm={t(on ? 'settings.fourEyes.turnOff' : 'settings.fourEyes.turnOn')}
+        confirm={t(on ? 'settings.fourEyes.requestOff' : 'settings.fourEyes.turnOn')}
         tone="default"
         busy={save.isPending}
         hold
@@ -97,7 +119,7 @@ export function FourEyesCard({ settings, onDone }: { settings: Settings; onDone:
       >
         {save.error !== null && (
           <div className="mb-4">
-            <ChangeError error={save.error} />
+            <ChangeError error={save.error} context="fourEyes" />
           </div>
         )}
       </ConfirmDialog>
