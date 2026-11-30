@@ -444,20 +444,20 @@ function CreditorStep(props: {
             <dt className="text-label-large text-on-surface-variant">{t('setup.creditor.name')}</dt>
             <dd className="flex min-w-0 flex-col gap-1">
               <span className="text-body-large break-words">{props.saved.name}</span>
-              {differs && (
-                <>
-                  <p id={differsId} className="text-body-medium text-on-surface-variant break-words">
+              <p id={differsId} aria-live="polite" className="text-body-medium text-on-surface-variant break-words empty:sr-only">
+                {differs && (
+                  <>
                     {t('setup.creditor.coreNameDiffers', { name: coreName })}
                     {props.core?.fits ? <> {t('setup.creditor.takeOverHint')}</> : <> {t('setup.creditor.coreNameUnfit', { max: CREDITOR_NAME_MAX })}</>}
-                  </p>
-                  {props.core?.fits && (
-                    <div>
-                      <Button variant="outline" disabled={props.busy} aria-describedby={differsId} onClick={() => props.takeOver(coreName)}>
-                        {t('setup.creditor.takeOver')}
-                      </Button>
-                    </div>
-                  )}
-                </>
+                  </>
+                )}
+              </p>
+              {differs && props.core?.fits && (
+                <div>
+                  <Button variant="outline" disabled={props.busy} aria-describedby={differsId} onClick={() => props.takeOver(coreName)}>
+                    {t('setup.creditor.takeOver')}
+                  </Button>
+                </div>
               )}
             </dd>
             <dt className="text-label-large text-on-surface-variant">{t('setup.creditor.address')}</dt>
@@ -478,6 +478,7 @@ function CreditorStep(props: {
           <p className="text-body-medium text-on-surface-variant">{t(props.saved ? 'setup.creditor.changeIntro' : 'setup.creditor.optional')}</p>
           <Field
             label={t('setup.creditor.name')}
+            liveHint
             hint={props.prefilled ? t(props.saved ? 'setup.creditor.takenOver' : 'setup.creditor.prefilled') : t('setup.creditor.nameHint', { max: CREDITOR_NAME_MAX })}
             error={props.errors.name}
           >

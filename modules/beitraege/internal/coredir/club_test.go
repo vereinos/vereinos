@@ -3,6 +3,7 @@ package coredir
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -80,6 +81,9 @@ func TestClubNameAnswers(t *testing.T) {
 		{"name null", func(c *fakecore.Core) { c.SetClubAnswer(0, `{"name":null}`) }, ""},
 		{"name not a string", func(c *fakecore.Core) { c.SetClubAnswer(0, `{"name":7}`) }, ""},
 		{"name too long", func(c *fakecore.Core) { c.SetClubAnswer(0, `{"name":"`+long+`"}`) }, ""},
+		{"name with U+202E", func(c *fakecore.Core) { c.SetClubName("TSV \u202eMuster") }, ""},
+		{"name with U+0007", func(c *fakecore.Core) { c.SetClubAnswer(0, `{"name":"TSV \u0007Muster"}`) }, ""},
+		{"name with U+200B", func(c *fakecore.Core) { c.SetClubName("TSV\u200bMuster") }, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, core, _, logs := clubSetup(t, 5*time.Second)
@@ -88,6 +92,29 @@ func TestClubNameAnswers(t *testing.T) {
 				t.Fatalf("ClubName = %q, want %q", got, tc.want)
 			}
 			noName(t, logs, "TSV", "ä")
+		})
+	}
+}
+
+// TestClubNameUnsafe: a name with control or format characters is no
+// name and no failure: no log line, no pause, cached like a good name.
+func TestClubNameUnsafe(t *testing.T) {
+	for _, r := range []rune{'\u202e', '\u0007', '\u200b'} {
+		t.Run(fmt.Sprintf("%U", r), func(t *testing.T) {
+			name := "TSV " + string(r) + "Muster"
+			c, core, clock, logs := clubSetup(t, 5*time.Second)
+			core.SetClubName(name)
+			if got := c.ClubName(context.Background()); got != "" {
+				t.Fatalf("ClubName = %q", got)
+			}
+			core.SetClubName("TSV Muster")
+			clock.add(ClubMaxAge)
+			if got := c.ClubName(context.Background()); got != "TSV Muster" {
+				t.Fatalf("after ClubMaxAge: %q", got)
+			}
+			if log := logs.String(); log != "" {
+				t.Fatalf("log: %s", log)
+			}
 		})
 	}
 }
