@@ -36,6 +36,8 @@ CREATE TABLE ledger_feed (
 CREATE INDEX ledger_feed_key ON ledger_feed (kind, date, method, seq);
 CREATE INDEX ledger_feed_date ON ledger_feed (date, seq);
 CREATE INDEX ledger_feed_retain_until ON ledger_feed (retain_until);
+-- The refunds of a day are summed by the time the return was entered.
+CREATE INDEX donations_returned_at ON donations (created_at) WHERE cancel_reason = 'RETURNED';
 
 CREATE TRIGGER ledger_feed_immutable BEFORE UPDATE ON ledger_feed
 BEGIN

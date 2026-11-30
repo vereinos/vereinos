@@ -359,8 +359,8 @@ var processing = []record{
 			En: "Booking suggestions for the cash book: day totals of money donations and refunds, so they are not typed in a second time",
 		},
 		Categories: i18n{
-			De: "Tag, Art (frei oder zweckgebunden, Spende oder Rückzahlung), Zahlungsweg, Summe und Anzahl; kein Spender, keine einzelne Zuwendung, kein Zweck. Bei nur einer Spende am Tag und Zahlungsweg ist die Summe deren Betrag und damit pseudonym",
-			En: "Day, kind (unrestricted or earmarked, donation or refund), payment method, total and number; no donor, no single donation, no purpose. With only one donation on a day and payment method the total is its amount and so pseudonymous",
+			De: "Tag, Art (ohne Zweckbindung oder zweckgebunden, Spende oder Rückzahlung), Zahlungsweg, Summe und Anzahl, mit jeder Änderung als neue Revision; kein Spender, kein Pseudonym, keine Kennung einer Zuwendung, kein Zweck. Bei nur einer Spende am Tag und Zahlungsweg ist die Summe deren Betrag; aus aufeinanderfolgenden Revisionen eines Tages ergeben sich die Beträge einzeln erfasster und stornierter Spenden. Alle Einträge sind daher pseudonyme personenbezogene Daten",
+			En: "Day, kind (unrestricted or earmarked, donation or refund), payment method, total and number, with every change as a new revision; no donor, no pseudonym, no identifier of a donation, no purpose. With only one donation on a day and payment method the total is its amount; consecutive revisions of a day show the amounts of donations entered or cancelled one by one. All entries are therefore pseudonymous personal data",
 		},
 		Retention: i18n{
 			De: fmt.Sprintf("Bis zum 31.12. des Jahres, das %d Jahre nach dem Tag des Eintrags liegt; die Datenbank verhindert jede Änderung und ein früheres Löschen. Die Vereinskasse hält ihre eigene Kopie nach ihrer Frist", retention.DonationYears),

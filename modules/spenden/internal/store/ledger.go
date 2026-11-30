@@ -39,9 +39,9 @@ type ledgerKind struct {
 }
 
 var ledgerKinds = []ledgerKind{
-	{"donations.free", "Geldspenden (frei)", "Donations (unrestricted)", KindMoney, false, false},
+	{"donations.free", "Geldspenden (ohne Zweckbindung)", "Donations (unrestricted)", KindMoney, false, false},
 	{"donations.earmarked", "Geldspenden (zweckgebunden)", "Donations (earmarked)", KindMoney, false, true},
-	{"donations.refund.free", "Rückzahlung Geldspenden (frei)", "Donation refunds (unrestricted)", KindMoney, true, false},
+	{"donations.refund.free", "Rückzahlung Geldspenden (ohne Zweckbindung)", "Donation refunds (unrestricted)", KindMoney, true, false},
 	{"donations.refund.earmarked", "Rückzahlung Geldspenden (zweckgebunden)", "Donation refunds (earmarked)", KindMoney, true, true},
 }
 
@@ -53,7 +53,9 @@ type LedgerKind struct {
 }
 
 // LedgerKinds returns the kinds of the feed. All are personal: a day
-// with one donation shows it (sdk/pflicht-endpunkte.md).
+// with one donation shows its amount, and two consecutive revisions of a
+// day show the amount of a donation entered or cancelled on its own
+// (sdk/pflicht-endpunkte.md).
 func LedgerKinds() []LedgerKind {
 	out := make([]LedgerKind, len(ledgerKinds))
 	for i, k := range ledgerKinds {
@@ -92,7 +94,9 @@ func accountHint(method string) string {
 }
 
 // ledgerText is the fixed German text of an entry, such as
-// "Geldspenden, Überweisung, zweckgebunden (3)".
+// "Geldspenden, Überweisung, zweckgebunden, 3 Spenden". The text is not
+// compared when a total is brought up to date, so changing it writes no
+// revision.
 func ledgerText(k ledgerKind, method string, count int, reversal bool) string {
 	var b strings.Builder
 	if reversal {
@@ -105,9 +109,13 @@ func ledgerText(k ledgerKind, method string, count int, reversal bool) string {
 	if k.earmarked {
 		b.WriteString("zweckgebunden")
 	} else {
-		b.WriteString("frei")
+		b.WriteString("ohne Zweckbindung")
 	}
-	fmt.Fprintf(&b, " (%d)", count)
+	if count == 1 {
+		b.WriteString(", 1 Spende")
+	} else {
+		fmt.Fprintf(&b, ", %d Spenden", count)
+	}
 	return b.String()
 }
 

@@ -199,14 +199,14 @@ func TestMigration0009(t *testing.T) {
 	s := open(t, path, Options{Now: func() time.Time { return now }})
 	donations, refunds := "donations", (*string)(nil)
 	want := []feedRow{
-		{seq: 1, rev: 1, kind: "donations.free", date: "2026-03-01", direction: "IN", text: "Geldspenden, Überweisung, frei (2)", amount: 3500, count: 2,
+		{seq: 1, rev: 1, kind: "donations.free", date: "2026-03-01", direction: "IN", text: "Geldspenden, Überweisung, ohne Zweckbindung, 2 Spenden", amount: 3500, count: 2,
 			account: "BANK", category: &donations, method: "TRANSFER"},
-		{seq: 2, rev: 1, kind: "donations.earmarked", date: "2026-03-01", direction: "IN", text: "Geldspenden, bar, zweckgebunden (1)", amount: 700, count: 1,
+		{seq: 2, rev: 1, kind: "donations.earmarked", date: "2026-03-01", direction: "IN", text: "Geldspenden, bar, zweckgebunden, 1 Spende", amount: 700, count: 1,
 			account: "CASH", category: &donations, method: "CASH"},
-		{seq: 3, rev: 1, kind: "donations.earmarked", date: "2026-03-03", direction: "IN", text: "Geldspenden, Bareinzahlung bei der Bank, zweckgebunden (1)",
+		{seq: 3, rev: 1, kind: "donations.earmarked", date: "2026-03-03", direction: "IN", text: "Geldspenden, Bareinzahlung bei der Bank, zweckgebunden, 1 Spende",
 			amount: 900, count: 1, account: "BANK", category: &donations, method: "BANK_DEPOSIT"},
 		{seq: 4, rev: 1, kind: "donations.refund.earmarked", date: "2026-03-05", direction: "OUT",
-			text: "Rückzahlung Geldspenden, Bareinzahlung bei der Bank, zweckgebunden (1)", amount: 900, count: 1, account: "BANK", category: refunds,
+			text: "Rückzahlung Geldspenden, Bareinzahlung bei der Bank, zweckgebunden, 1 Spende", amount: 900, count: 1, account: "BANK", category: refunds,
 			method: "BANK_DEPOSIT"},
 	}
 	got := feedRows(t, s.db)
@@ -243,6 +243,95 @@ func TestMigration0009(t *testing.T) {
 	if e, h := epochHead(t, s); e != epoch || h != head || len(feedRows(t, s.db)) != 4 {
 		t.Fatalf("second start: epoch %q head %d", e, h)
 	}
+}
+
+// TestLedgerTextChange: entries written with the texts of an earlier
+// build ("frei (1)") get no new revision when their total is unchanged,
+// neither at a restart nor when the key is brought up to date.
+func TestLedgerTextChange(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "spenden.db")
+	oldDatabase(t, path)
+	now := time.Date(2026, 3, 10, 11, 0, 0, 0, time.UTC)
+	s := open(t, path, Options{Now: func() time.Time { return now }})
+	if _, err := s.db.Exec(`INSERT INTO ledger_feed (id, rev, kind, date, direction, amount_cents, account_hint, area_hint, category_hint,
+		text, count, reverses, method, earmarked, retain_until)
+		SELECT id, rev + 1, kind, date, direction, amount_cents, account_hint, area_hint, category_hint,
+		'Geldspenden, Überweisung, frei (2)', count, reverses, method, earmarked, retain_until FROM ledger_feed WHERE seq = 1`); err != nil {
+		t.Fatal(err)
+	}
+	before := feedRows(t, s.db)
+	s.Close()
+	s = open(t, path, Options{Now: func() time.Time { return now }})
+	if got := feedRows(t, s.db); len(got) != len(before) {
+		t.Fatalf("restart wrote %d entries", len(got)-len(before))
+	}
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		keys, err := allLedgerKeys(ctx, tx)
+		if err != nil {
+			return err
+		}
+		return s.updateLedger(ctx, tx, keys)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := feedRows(t, s.db); len(got) != len(before) {
+		t.Fatalf("update wrote %d entries: %+v", len(got)-len(before), got[len(before):])
+	}
+}
+
+// TestLedgerText: kind without earmark spelled out, number of donations
+// in words.
+func TestLedgerText(t *testing.T) {
+	for _, tc := range []struct {
+		kind     int
+		method   string
+		count    int
+		reversal bool
+		want     string
+	}{
+		{0, "TRANSFER", 3, false, "Geldspenden, Überweisung, ohne Zweckbindung, 3 Spenden"},
+		{1, "CASH", 1, false, "Geldspenden, bar, zweckgebunden, 1 Spende"},
+		{2, "DEBIT", 1, false, "Rückzahlung Geldspenden, Lastschrift, ohne Zweckbindung, 1 Spende"},
+		{3, "OTHER", 2, true, "Storno: Rückzahlung Geldspenden, sonstige Zahlart, zweckgebunden, 2 Spenden"},
+	} {
+		if got := ledgerText(ledgerKinds[tc.kind], tc.method, tc.count, tc.reversal); got != tc.want {
+			t.Errorf("got %q, want %q", got, tc.want)
+		}
+	}
+}
+
+// TestLedgerRefundIndex: the refunds of a day are found by index, not by
+// reading every donation.
+func TestLedgerRefundIndex(t *testing.T) {
+	s := open(t, filepath.Join(t.TempDir(), "spenden.db"), Options{})
+	rows, err := s.db.Query(`EXPLAIN QUERY PLAN SELECT coalesce(sum(-amount_cents), 0), count(*) FROM donations
+		WHERE kind = ? AND cancel_reason = 'RETURNED' AND created_at >= ? AND created_at < ? AND method = ? AND (earmark IS NOT NULL) = ?`,
+		KindMoney, "a", "b", "CASH", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, detail)
+	}
+	if !strings.Contains(strings.Join(plan, "; "), "donations_returned_at") {
+		t.Errorf("plan %q", plan)
+	}
+}
+
+func refundText(n int) string {
+	if n == 1 {
+		return "Rückzahlung Geldspenden, bar, zweckgebunden, 1 Spende"
+	}
+	return fmt.Sprintf("Rückzahlung Geldspenden, bar, zweckgebunden, %d Spenden", n)
 }
 
 // TestLedgerStartInterrupted: a first start that fails half-way through
@@ -328,11 +417,11 @@ func TestLedgerRevisions(t *testing.T) {
 		sameID   int // index of the step whose id this one has, -1 a new one
 		text     string
 	}{
-		{"enter", func() { first = gift(5000) }, 1, 5000, 1, "IN", -1, -1, "Geldspenden, Überweisung, frei (1)"},
-		{"second on the day", func() { second = gift(2000) }, 2, 7000, 2, "IN", -1, 0, "Geldspenden, Überweisung, frei (2)"},
-		{"entry error", func() { cancel(second, "ENTRY_ERROR") }, 3, 5000, 1, "IN", -1, 0, "Geldspenden, Überweisung, frei (1)"},
-		{"last one cancelled", func() { cancel(first, "OTHER") }, 1, 5000, 1, "OUT", 2, -1, "Storno: Geldspenden, Überweisung, frei (1)"},
-		{"new after it", func() { gift(3000) }, 1, 3000, 1, "IN", -1, -1, "Geldspenden, Überweisung, frei (1)"},
+		{"enter", func() { first = gift(5000) }, 1, 5000, 1, "IN", -1, -1, "Geldspenden, Überweisung, ohne Zweckbindung, 1 Spende"},
+		{"second on the day", func() { second = gift(2000) }, 2, 7000, 2, "IN", -1, 0, "Geldspenden, Überweisung, ohne Zweckbindung, 2 Spenden"},
+		{"entry error", func() { cancel(second, "ENTRY_ERROR") }, 3, 5000, 1, "IN", -1, 0, "Geldspenden, Überweisung, ohne Zweckbindung, 1 Spende"},
+		{"last one cancelled", func() { cancel(first, "OTHER") }, 1, 5000, 1, "OUT", 2, -1, "Storno: Geldspenden, Überweisung, ohne Zweckbindung, 1 Spende"},
+		{"new after it", func() { gift(3000) }, 1, 3000, 1, "IN", -1, -1, "Geldspenden, Überweisung, ohne Zweckbindung, 1 Spende"},
 	} {
 		step.do()
 		rows := feedRows(t, s.db)
@@ -389,7 +478,7 @@ func TestLedgerReturned(t *testing.T) {
 		}
 		if refund.kind != "donations.refund.earmarked" || refund.date != "2026-11-25" || refund.direction != "OUT" || refund.account != "CASH" ||
 			refund.category != nil || refund.rev != want.rev || refund.amount != want.cent || refund.count != want.n || refund.reverses != nil ||
-			refund.text != fmt.Sprintf("Rückzahlung Geldspenden, bar, zweckgebunden (%d)", want.n) {
+			refund.text != refundText(want.n) {
 			t.Fatalf("refund %+v", refund)
 		}
 	}
@@ -423,7 +512,7 @@ func TestLedgerImport(t *testing.T) {
 	if r := got[1]; r.id != got[0].id || r.rev != 2 || r.amount != 1500 || r.count != 6 {
 		t.Fatalf("revision %+v", r)
 	}
-	if r := got[2]; r.rev != 1 || r.amount != 500 || r.count != 2 || r.method != "DEBIT" || r.text != "Geldspenden, Lastschrift, frei (2)" {
+	if r := got[2]; r.rev != 1 || r.amount != 500 || r.count != 2 || r.method != "DEBIT" || r.text != "Geldspenden, Lastschrift, ohne Zweckbindung, 2 Spenden" {
 		t.Fatalf("new key %+v", r)
 	}
 	bad := slices.Clone(rows)
