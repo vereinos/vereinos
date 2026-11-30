@@ -106,7 +106,7 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
       await request(page, vos, account, year, number, 'Betrag falsch erfasst');
       await expect(page.getByText(t('ledger.mark.pending'), { exact: true }).first()).toBeVisible();
       // One line with the link "Zu den Freigaben": the message; the count waits until it is gone.
-      await expect(page.getByText(t('ledger.waiting', { count: 1 }), { exact: true })).toHaveCount(0);
+      await expect(page.getByText(t('ledger.waiting_one', { count: 1 }), { exact: true })).toHaveCount(0);
       await expect(page.getByRole('link', { name: t('ledger.toApprovals'), exact: true })).toHaveCount(1);
       await expect(page.getByRole('link', { name: t('ledger.toApprovalLabel', { number }), exact: true })).toBeVisible();
       expect((await entryOf(page, account, year, number))?.reversed_by_id).toBeNull();
@@ -147,7 +147,7 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
       await request(page, null, account, year, second, 'Doch richtig');
       // Opened anew the cash book counts what waits.
       await page.reload();
-      const waiting = status(page, t('ledger.waiting', { count: 1 }));
+      const waiting = status(page, t('ledger.waiting_one', { count: 1 }));
       await expect(waiting).toBeVisible();
       await waiting.scrollIntoViewIfNeeded();
       await vos.check('Kassenbuch, 1 Freigabe wartet');
