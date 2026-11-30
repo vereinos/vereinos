@@ -1379,7 +1379,9 @@
       "DEACTIVATED": "deactivated",
       "REACTIVATED": "reactivated",
       "CONFIRMED": "confirmed",
-      "CARRIED": "carried from the closing"
+      "CARRIED": "carried from the closing",
+      "FOUR_EYES_ON": "four-eyes principle switched on",
+      "FOUR_EYES_OFF": "four-eyes principle switched off"
     },
     "change": {
       "settings": "Settings of the treasury",

@@ -52,7 +52,7 @@ var (
 	// ErrReopeningClosed means the request is no longer PENDING.
 	ErrReopeningClosed = errors.New("store: reopening closed")
 	// ErrExpired means the request expired.
-	ErrExpired = errors.New("store: reopening expired")
+	ErrExpired = errors.New("store: request expired")
 )
 
 // Reopening is a request to reopen a year; the subs are not shown. Mine
@@ -72,6 +72,14 @@ type Reopening struct {
 
 // RequestedBy reports whether sub made the request.
 func (r Reopening) RequestedBy(sub string) bool { return sub != "" && r.requestedBy == sub }
+
+func (r Reopening) requestState() string { return r.State }
+
+// reopeningTable is year_reopenings for the helpers of approvals.go. A
+// request that did not take effect is kept retention.ReopenYears after
+// the day of its decision.
+var reopeningTable = requestTable{name: "year_reopenings", action: AuditReopenRequest, closed: ErrReopeningClosed,
+	retainOnDecide: func(today time.Time) string { return retention.ReopenRetainUntil(today).Format(time.DateOnly) }}
 
 const reopeningColumns = `id, year, closing_id, state, reason, requested_at, expires_at, decided_at, coalesce(requested_by_sub, '')`
 
@@ -164,60 +172,13 @@ func reopenBlocked(ctx context.Context, q querier, year int, reopenings []Reopen
 	return &key, nil
 }
 
-// expireDue sets every PENDING request past expires_at to EXPIRED and
-// writes REOPEN_REQUEST/EXPIRED for each, without sub.
-func (s *Store) expireDue(ctx context.Context, tx *sql.Tx) (int, error) {
-	now := formatTime(s.now())
-	var ids []string
-	err := each(ctx, tx, `SELECT id FROM year_reopenings WHERE state = ? AND expires_at <= ? ORDER BY expires_at, id`, func(r *sql.Rows) error {
-		var id string
-		if err := r.Scan(&id); err != nil {
-			return err
-		}
-		ids = append(ids, id)
-		return nil
-	}, ReopenPending, now)
-	if err != nil {
-		return 0, err
-	}
-	for _, id := range ids {
-		if err := s.decide(ctx, tx, id, ReopenExpired, ""); err != nil {
-			return 0, err
-		}
-		if err := s.audit(ctx, tx, "", AuditReopenRequest, id, DetailExpired); err != nil {
-			return 0, err
-		}
-	}
-	return len(ids), nil
-}
-
-// decide moves the PENDING request id to state, decided now by sub (""
-// for none). A request that did not take effect is kept
-// retention.ReopenYears after today.
-func (s *Store) decide(ctx context.Context, tx *sql.Tx, id, state, sub string) error {
-	keep := retention.ReopenRetainUntil(s.Today()).Format(time.DateOnly)
-	res, err := tx.ExecContext(ctx, `UPDATE year_reopenings SET state = ?, decided_by_sub = ?, decided_at = ?, retain_until = ?
-		WHERE id = ? AND state = ?`, state, nullable(sub), formatTime(s.now()), keep, id, ReopenPending)
-	if err != nil {
-		return fmt.Errorf("store: decide reopening: %w", err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return fmt.Errorf("store: decide reopening: %w", err)
-	}
-	if n != 1 {
-		return fmt.Errorf("store: decide reopening: %d rows", n)
-	}
-	return nil
-}
-
 // ExpireReopenings sets every PENDING request past expires_at to EXPIRED
 // (REOPEN_REQUEST/EXPIRED) and returns how many; the daily run calls it.
 func (s *Store) ExpireReopenings(ctx context.Context) (int, error) {
 	var n int
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		var err error
-		n, err = s.expireDue(ctx, tx)
+		n, err = s.expireDue(ctx, tx, reopeningTable)
 		return err
 	})
 	return n, err
@@ -239,7 +200,7 @@ func (s *Store) RequestReopen(ctx context.Context, year int, reason, closingID, 
 	}
 	var out Reopening
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := s.expireDue(ctx, tx); err != nil {
+		if _, err := s.expireDue(ctx, tx, reopeningTable); err != nil {
 			return err
 		}
 		if err := reopenBlock(ctx, tx, year); err != nil {
@@ -280,22 +241,6 @@ func (s *Store) RequestReopen(ctx context.Context, year int, reason, closingID, 
 	return out, nil
 }
 
-// pendingReopening reads the request id after expireDue in tx: ErrExpired
-// for an expired one (expired is true, so that the caller commits the
-// expiry), ErrReopeningClosed for one decided otherwise.
-func pendingReopening(ctx context.Context, tx *sql.Tx, id string) (r Reopening, expired bool, err error) {
-	if r, err = readReopening(ctx, tx, id); err != nil {
-		return Reopening{}, false, err
-	}
-	switch r.State {
-	case ReopenPending:
-		return r, false, nil
-	case ReopenExpired:
-		return r, true, ErrExpired
-	}
-	return r, false, ErrReopeningClosed
-}
-
 // ConfirmReopen confirms the request id as sub and so reopens its year
 // (ReopenYear), in one immediate transaction that first lets due
 // requests expire. sub must not be the account that made the request
@@ -306,7 +251,7 @@ func pendingReopening(ctx context.Context, tx *sql.Tx, id string) (r Reopening, 
 // this call expired it), ErrReopeningClosed, ErrSamePerson,
 // ErrRestoreUnconfirmed and those of ReopenYear.
 func (s *Store) ConfirmReopen(ctx context.Context, id, sub string) (Reopening, error) {
-	return s.onPending(ctx, id, func(tx *sql.Tx, r *Reopening) error {
+	return onPending(ctx, s, reopeningTable, id, readReopening, func(tx *sql.Tx, r *Reopening) error {
 		if r.RequestedBy(sub) || sub == "" {
 			return ErrSamePerson
 		}
@@ -321,12 +266,12 @@ func (s *Store) ConfirmReopen(ctx context.Context, id, sub string) (Reopening, e
 // DECLINED otherwise (REOPEN_REQUEST with that detail). The year stays
 // closed. Errors: ErrNotFound, ErrExpired, ErrReopeningClosed.
 func (s *Store) CancelReopen(ctx context.Context, id, sub string) (Reopening, error) {
-	return s.onPending(ctx, id, func(tx *sql.Tx, r *Reopening) error {
+	return onPending(ctx, s, reopeningTable, id, readReopening, func(tx *sql.Tx, r *Reopening) error {
 		state, detail := ReopenDeclined, DetailDeclined
 		if r.RequestedBy(sub) {
 			state, detail = ReopenWithdrawn, DetailWithdrawn
 		}
-		if err := s.decide(ctx, tx, r.ID, state, sub); err != nil {
+		if err := s.decide(ctx, tx, reopeningTable, r.ID, state, sub); err != nil {
 			return err
 		}
 		return s.audit(ctx, tx, sub, AuditReopenRequest, r.ID, detail)
@@ -341,7 +286,7 @@ func (s *Store) CancelReopen(ctx context.Context, id, sub string) (Reopening, er
 // Errors: ErrNotFound (also for a request of another year), ErrExpired,
 // ErrReopeningClosed, ErrSamePerson and those of reopenYear.
 func (s *Store) ReopenYear(ctx context.Context, year int, reopeningID, sub string) (Reopening, error) {
-	return s.onPending(ctx, reopeningID, func(tx *sql.Tx, r *Reopening) error {
+	return onPending(ctx, s, reopeningTable, reopeningID, readReopening, func(tx *sql.Tx, r *Reopening) error {
 		if r.Year != year {
 			return ErrNotFound
 		}
@@ -350,39 +295,6 @@ func (s *Store) ReopenYear(ctx context.Context, year int, reopeningID, sub strin
 		}
 		return s.reopenYear(ctx, tx, r, sub)
 	})
-}
-
-// onPending runs fn on the PENDING request id in one immediate
-// transaction after expireDue and returns the request as read again. An
-// expired request commits its expiry and answers ErrExpired.
-func (s *Store) onPending(ctx context.Context, id string, fn func(tx *sql.Tx, r *Reopening) error) (Reopening, error) {
-	var out Reopening
-	var result error
-	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := s.expireDue(ctx, tx); err != nil {
-			return err
-		}
-		r, expired, err := pendingReopening(ctx, tx, id)
-		if expired {
-			result = err
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if err := fn(tx, &r); err != nil {
-			return err
-		}
-		out, err = readReopening(ctx, tx, id)
-		return err
-	})
-	if err != nil {
-		return Reopening{}, err
-	}
-	if result != nil {
-		return Reopening{}, result
-	}
-	return out, nil
 }
 
 // reopenYear confirms r as sub in tx: the rule of reopenBlock, r still on
@@ -444,40 +356,5 @@ func (s *Store) ReopeningsBy(ctx context.Context, sub string) (bool, error) {
 // without sub), and sub is cleared from every request that did not take
 // effect. Confirmed ones keep it (ReopeningsBy).
 func (s *Store) eraseReopenings(ctx context.Context, tx *sql.Tx, sub string) (int64, error) {
-	var ids []string
-	err := each(ctx, tx, `SELECT id FROM year_reopenings WHERE state = ? AND requested_by_sub = ? ORDER BY id`, func(r *sql.Rows) error {
-		var id string
-		if err := r.Scan(&id); err != nil {
-			return err
-		}
-		ids = append(ids, id)
-		return nil
-	}, ReopenPending, sub)
-	if err != nil {
-		return 0, err
-	}
-	for _, id := range ids {
-		if err := s.decide(ctx, tx, id, ReopenWithdrawn, ""); err != nil {
-			return 0, err
-		}
-		if err := s.audit(ctx, tx, "", AuditReopenRequest, id, DetailWithdrawn); err != nil {
-			return 0, err
-		}
-	}
-	var rows int64
-	for _, q := range []string{
-		`UPDATE year_reopenings SET requested_by_sub = NULL WHERE requested_by_sub = ? AND state <> 'CONFIRMED'`,
-		`UPDATE year_reopenings SET decided_by_sub = NULL WHERE decided_by_sub = ? AND state <> 'CONFIRMED'`,
-	} {
-		res, err := tx.ExecContext(ctx, q, sub)
-		if err != nil {
-			return 0, fmt.Errorf("store: erase reopenings: %w", err)
-		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return 0, fmt.Errorf("store: erase reopenings: %w", err)
-		}
-		rows += n
-	}
-	return rows, nil
+	return s.eraseRequests(ctx, tx, reopeningTable, sub)
 }

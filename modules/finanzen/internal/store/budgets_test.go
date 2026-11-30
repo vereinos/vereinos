@@ -241,16 +241,14 @@ func TestMigrateToBudgets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`DROP TABLE budget_lines`, `DROP TABLE budgets`, `DELETE FROM schema_migrations WHERE version = 14`} {
+	// Back to 0013: the tables of later migrations go too.
+	for _, q := range append(undoApprovals, `DROP TABLE budget_lines`, `DROP TABLE budgets`, `DELETE FROM schema_migrations WHERE version >= 14`) {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 	db.Close()
 	s := open(t, path, Options{Now: func() time.Time { return today }})
-	if v := latestVersion(t); v != 14 {
-		t.Fatalf("latest migration %d", v)
-	}
 	f.s = s
 	f.adoptedBudget(t, 2026, "2026-01-15")
 	if res, err := s.VerifyChain(ctx, 2026); err != nil || res.State != ChainComplete || res.Count != 1 {
