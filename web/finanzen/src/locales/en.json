@@ -1157,6 +1157,8 @@
     "year": "Year",
     "intro": "The budget records what the club plans to take in and spend in the year, by category and area. It changes no entry and no closing.",
     "closedNote": "The fiscal year {{year}} is closed. You can still draw up, adopt and amend its budget – it does not touch entries or the closing.",
+    "yearNotOpened": "{{year}} (not opened yet)",
+    "notOpenedNote": "{{year}} is not opened yet. You can already draw up and adopt its budget. Entries, the overview and planned and actual come only once the year is opened.",
     "emptyTitle": "There is no budget for {{year}} yet",
     "emptyText": "You draw it up as a draft, enter the planned amounts and then the decision.",
     "mayNot": "Drawing it up takes the right “Close”. Please ask the treasurer.",

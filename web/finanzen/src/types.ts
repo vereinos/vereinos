@@ -834,6 +834,8 @@ export interface BudgetDetail extends Budget {
 /** GET /api/years/{year}/budgets: every version, oldest first, and the ID of the valid one (null without). */
 export interface Budgets {
   year: number;
+  /** false for the year right after the last fiscal year, not opened yet. */
+  opened: boolean;
   budgets: Budget[];
   current: string | null;
 }

@@ -459,11 +459,13 @@ export class FakeServer {
     if (seg[2] === 'years' && seg[3] && seg[4] === 'budgets' && !seg[5]) {
       const year = Number(seg[3]);
       if (method !== 'GET' && !close) return no(403, 'forbidden');
-      if (!this.years.some((y) => y.year === year)) return no(404, 'year_not_found');
+      // A fiscal year or the year after the last one, not opened yet (store/budgets.go budgetYear).
+      const opened = this.years.some((y) => y.year === year);
+      if (!opened && (this.years.length === 0 || year !== Math.max(...this.years.map((y) => y.year)) + 1)) return no(404, 'year_not_found');
       const mine = this.budgets.filter((b) => b.year === year).sort((a, b) => a.version - b.version);
       if (method === 'GET') {
         const current = mine.filter((b) => b.state === 'ADOPTED').at(-1)?.id ?? null;
-        return ok({ year, budgets: mine.map((b) => { const { lines: _, areas: __, ...rest } = this.budgetOf(b.id)!; return rest; }), current });
+        return ok({ year, opened, budgets: mine.map((b) => { const { lines: _, areas: __, ...rest } = this.budgetOf(b.id)!; return rest; }), current });
       }
       if (method === 'POST') {
         if (body?.copy_from !== undefined) {
