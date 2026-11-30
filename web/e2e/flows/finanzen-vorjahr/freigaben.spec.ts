@@ -104,7 +104,7 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
       await vos.check('Kassenbuch, Storno wartet auf Freigabe');
 
       // 3. On "Freigaben" her own: no "Bestätigen".
-      await page.getByRole('link', { name: t('reverse.toApprovals'), exact: true }).click();
+      await status(page, t('reverse.requested', { number })).getByRole('link', { name: t('reverse.toApprovals'), exact: true }).click();
       await expect(page.getByRole('heading', { level: 1, name: t('approvals.title') })).toBeVisible();
       const mine = card(page, number);
       await expect(mine.getByText(t('approvals.mine'), { exact: true })).toBeVisible();

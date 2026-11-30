@@ -289,7 +289,7 @@ function ApprovalCard({
         <span className="text-label-large inline-flex items-center gap-1">
           <Icon aria-hidden="true" className={pending ? 'text-tertiary size-5' : a.state === 'CONFIRMED' ? 'text-primary size-5' : 'text-on-surface-variant size-5'} />
           <span className="sr-only">{t('approvals.state')}: </span>
-          {t(`approvals.stateName.${a.state}`, { defaultValue: a.state })}
+          <span>{t(`approvals.stateName.${a.state}`, { defaultValue: a.state })}</span>
         </span>
       </div>
       {a.mine && (
