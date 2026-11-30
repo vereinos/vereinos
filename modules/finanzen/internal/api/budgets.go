@@ -8,7 +8,8 @@ import (
 )
 
 // listBudgets is GET /api/years/{year}/budgets: every version with its
-// totals and lines_sha256, and current.
+// totals and lines_sha256, current and opened; for a fiscal year and the
+// year after the last one.
 func (s *server) listBudgets(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
 	year, ok := parseYear(r.PathValue("year"))
 	if !ok {

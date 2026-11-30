@@ -88,11 +88,16 @@ type Store struct {
 // version and sets the state of the data key. A database of a newer
 // version fails with ErrSchemaTooNew and stays as it is.
 func Open(ctx context.Context, path string, opts Options) (*Store, error) {
+	return openFS(ctx, path, opts, migrationFiles)
+}
+
+// openFS is Open with the migrations of fsys; tests open an older schema.
+func openFS(ctx context.Context, path string, opts Options, fsys fs.FS) (*Store, error) {
 	db, err := openDB(ctx, path)
 	if err != nil {
 		return nil, err
 	}
-	if err := migrate(ctx, db, migrationFiles); err != nil {
+	if err := migrate(ctx, db, fsys); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
