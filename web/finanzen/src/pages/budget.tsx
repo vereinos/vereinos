@@ -55,9 +55,18 @@ export const MAX_LINES = 300;
 const DIRS = ['IN', 'OUT'] as const;
 type Dir = (typeof DIRS)[number];
 
-/** The year /budget shows: the asked one if it is a fiscal year, else this year if it is one, else the youngest; null without years. */
+/** The year after the last fiscal year, not opened yet, whose budget may be drawn up already; null without years. */
+export function nextBudgetYear(years: readonly { year: number }[]): number | null {
+  return years.length > 0 ? Math.max(...years.map((y) => y.year)) + 1 : null;
+}
+
+/**
+ * The year /budget shows: the asked one if it is a fiscal year or the next
+ * one, else this year if it is a fiscal year, else the youngest; never the
+ * next year unasked; null without years.
+ */
 export function budgetYear(years: readonly { year: number }[], asked: number | null, thisYear: number): number | null {
-  if (asked !== null && years.some((y) => y.year === asked)) return asked;
+  if (asked !== null && (years.some((y) => y.year === asked) || asked === nextBudgetYear(years))) return asked;
   if (years.some((y) => y.year === thisYear)) return thisYear;
   return years.length > 0 ? Math.max(...years.map((y) => y.year)) : null;
 }
@@ -204,6 +213,7 @@ export function BudgetPage() {
     );
   }
   const closed = list.find((y) => y.year === year)?.state === 'CLOSED';
+  const next = nextBudgetYear(list);
   const choose = (v: number | null) => {
     const next = new URLSearchParams({ year: String(year) });
     if (v !== null) next.set('version', String(v));
@@ -214,19 +224,20 @@ export function BudgetPage() {
       <ClubName />
       {header}
       <StatusBanners />
-      <div className="flex flex-col gap-1.5 print:hidden">
+      {/* The width on the box, not the field: the arrow of Select stands at the end of its wrapper. */}
+      <div className="flex max-w-80 flex-col gap-1.5 print:hidden">
         <label htmlFor="budget-year" className="text-label-large">
           {t('budget.year')}
         </label>
         <Select
           id="budget-year"
-          className="max-w-40"
           value={String(year)}
           onChange={(e) => {
             say(null);
             setParams(new URLSearchParams({ year: e.target.value }), { replace: true });
           }}
         >
+          {next !== null && <option value={next}>{t('budget.yearNotOpened', { year: next })}</option>}
           {[...list].reverse().map((y) => (
             <option key={y.year} value={y.year}>
               {y.year}
@@ -238,6 +249,11 @@ export function BudgetPage() {
       {closed && (
         <Alert role="status" className="print:hidden">
           <AlertDescription>{t('budget.closedNote', { year })}</AlertDescription>
+        </Alert>
+      )}
+      {year === next && (
+        <Alert role="status" className="print:hidden">
+          <AlertDescription>{t('budget.notOpenedNote', { year })}</AlertDescription>
         </Alert>
       )}
       <div className="print:hidden">
@@ -601,17 +617,19 @@ function VersionView({
   // After a discard this part is gone: the heading of the page.
   const pageHeading = () => heading.current ?? document.querySelector('#main h1');
   /** Sends from a dialog: it closes once it worked or on a 409, the error of anything else stays in it. */
-  const send = async (call: Call, done: string, after?: () => void) => {
+  const send = async (call: Call, done: string, after?: () => void, context?: string) => {
     setError(null);
     try {
-      await run(call, done, { after });
+      await run(call, done, { after, context });
       closeAll();
       focus.restore(pageHeading);
     } catch (e) {
       setError(e);
     }
   };
-  const save = (lines: BudgetLineInput[], done: string) => void send(() => api.putBudgetLines(b.id, lines), done);
+  /** seen is the lines_sha256 of the version lines were built from; a draft changed since is refused (409). */
+  const save = (lines: BudgetLineInput[], seen: string, done: string) =>
+    void send(() => api.putBudgetLines(b.id, lines, seen), done, undefined, 'budgetLines');
 
   const byArea = AREAS.map((area) => ({
     area,
@@ -704,7 +722,7 @@ function VersionView({
           busy={busy}
           error={error}
           onClose={cancel}
-          onSave={(lines, done) => save(lines, done)}
+          onSave={(lines, seen, done) => save(lines, seen, done)}
         />
       )}
       <ConfirmDialog
@@ -717,7 +735,7 @@ function VersionView({
         onCancel={cancel}
         onConfirm={() => {
           if (action?.kind !== 'remove') return;
-          save(changedLines(b.lines, action.line, null), t('budget.line.removed'));
+          save(changedLines(b.lines, action.line, null), b.lines_sha256, t('budget.line.removed'));
         }}
       >
         {error !== null && action?.kind === 'remove' && (
@@ -914,7 +932,7 @@ function LineDialog({
   busy: boolean;
   error: unknown;
   onClose: () => void;
-  onSave: (lines: BudgetLineInput[], done: string) => void;
+  onSave: (lines: BudgetLineInput[], seen: string, done: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -947,7 +965,7 @@ function LineDialog({
       setErrors(checked.errors);
       return;
     }
-    onSave(changedLines(b.lines, editing, checked.line), t(editing ? 'budget.line.changed' : 'budget.line.added', { name: category ? categoryName(category, lang) : '' }));
+    onSave(changedLines(b.lines, editing, checked.line), b.lines_sha256, t(editing ? 'budget.line.changed' : 'budget.line.added', { name: category ? categoryName(category, lang) : '' }));
   };
   const err = (k: keyof LineForm) => (errors[k] ? t(errors[k]!) : undefined);
   return (

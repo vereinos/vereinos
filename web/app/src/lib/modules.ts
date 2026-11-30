@@ -321,6 +321,17 @@ export interface CatalogModule {
   guestRights: string[];
   /** Names of those rights by right and language; a right without one shows its ID. */
   guestRightNames: Record<string, Record<string, string>>;
+  /** Kinds of booking suggestions the catalog version offers the cash book (provides.ledger); empty without. */
+  ledger: LedgerKind[];
+}
+
+/** A kind of booking suggestions a module offers the cash book (provides.ledger). */
+export interface LedgerKind {
+  kind: string;
+  /** Name by language, from the manifest; shown as text only. */
+  name: Record<string, string>;
+  /** The entries are single items of a person. */
+  personal: boolean;
 }
 
 /**
@@ -397,12 +408,28 @@ export interface CatalogPrevious {
   permissions: string[];
   /** Guest rights of the installed version, as the administration agreed to them. */
   guestRights: string[];
+  /** Kinds of booking suggestions of the installed version, as the administration agreed to them. */
+  ledger: LedgerKind[];
 }
 
 /** The guest rights of e that the installed version does not have. */
 export function newGuestRights(e: Pick<CatalogModule, 'guestRights' | 'previous'>): string[] {
   const before = e.previous?.guestRights ?? [];
   return e.guestRights.filter((r) => !before.includes(r));
+}
+
+/**
+ * The kinds of booking suggestions of e to name in the consent of an
+ * update: those the installed version does not have, and those that
+ * become personal. Kinds that go or stop being personal need the consent
+ * as well, but share less and are not named.
+ */
+export function ledgerChanges(e: Pick<CatalogModule, 'ledger' | 'previous'>): LedgerKind[] {
+  const before = e.previous?.ledger ?? [];
+  return e.ledger.filter((k) => {
+    const old = before.find((b) => b.kind === k.kind);
+    return old === undefined || (k.personal && !old.personal);
+  });
 }
 
 export const JOB_ACTIONS = ['install', 'remove', 'start', 'stop', 'backup', 'update'] as const;
@@ -428,6 +455,18 @@ const isNames = (v: unknown): v is Record<string, string> =>
 
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every(isString);
 
+const isLedgerKind = (v: unknown): v is LedgerKind => {
+  const k = (v ?? {}) as Record<string, unknown>;
+  return isString(k.kind) && isNames(k.name) && typeof k.personal === 'boolean';
+};
+
+/** The kinds of a catalog field "ledger"; [] from an older core, which sends none. */
+function toLedger(v: unknown): LedgerKind[] {
+  if (v === undefined) return [];
+  if (!Array.isArray(v) || !v.every(isLedgerKind)) invalid();
+  return v.map((k) => ({ kind: k.kind, name: k.name, personal: k.personal }));
+}
+
 function toPrevious(v: unknown): CatalogPrevious | null {
   if (v === null) return null;
   const p = (v ?? {}) as Record<string, unknown>;
@@ -449,6 +488,7 @@ function toPrevious(v: unknown): CatalogPrevious | null {
     permissions: p.permissions,
     // An older core sends none.
     guestRights: p.guest_rights ?? [],
+    ledger: toLedger(p.ledger),
   };
 }
 
@@ -546,6 +586,7 @@ function toCatalogModule(v: unknown): CatalogModule {
     roleHints: Array.isArray(m.role_hints) ? m.role_hints.map(toRoleHint) : [],
     guestRights: (m.guest_rights as string[] | undefined) ?? [],
     guestRightNames: (m.guest_right_names as Record<string, Record<string, string>> | undefined) ?? {},
+    ledger: toLedger(m.ledger),
   };
 }
 

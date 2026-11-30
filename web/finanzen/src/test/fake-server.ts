@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import type {
   Account,
+  Approval,
   AuditDraft,
   AuditNote,
   AuditPage,
@@ -19,6 +20,10 @@ import type {
   Light,
   Overview,
   Reopening,
+  Reserve,
+  ReserveInYear,
+  ReserveMove,
+  ReserveYear,
   Restore,
   Role,
   Settings,
@@ -121,6 +126,7 @@ export class FakeServer {
   settings: Settings = {
     notify_role: 'vorstand',
     small_business: true,
+    four_eyes: false,
     template: 'SPORT',
     created_at: '2026-01-01T10:00:00Z',
     updated_at: null,
@@ -183,6 +189,16 @@ export class FakeServer {
   audits: AuditNote[] = [];
   /** The versions of the budgets, oldest first, each with its lines (F5-i). */
   budgets: (Omit<Budget, 'in_cents' | 'out_cents' | 'lines_sha256'> & { lines: BudgetLine[] })[] = [];
+  /** The reserves (F6-i) without their moves, in the order created. */
+  reserves: Omit<Reserve, 'has_moves' | 'hints'>[] = [];
+  /** The moves of the reserves, in the order recorded; reversed_by is computed. */
+  reserveMoves: Omit<ReserveMove, 'reversed_by' | 'hints'>[] = [];
+  /** The closing balances of every account together (funds_cents). */
+  reserveFunds = 1_000_000;
+  /** The light timely_use is within its limit: the list of every year names timely_use_exempt. */
+  reserveTimelyExempt = false;
+  /** The approvals (F4d), oldest first, with the accounts their entry touches; mine marks the session's own. */
+  approvals: (Approval & { accounts: string[] })[] = [];
   /** Changes the checklist hash once: the next close answers checklist_changed. */
   checklistRevision = 0;
   private failures: { method: string; path: RegExp; answer: Answer }[] = [];
@@ -459,11 +475,13 @@ export class FakeServer {
     if (seg[2] === 'years' && seg[3] && seg[4] === 'budgets' && !seg[5]) {
       const year = Number(seg[3]);
       if (method !== 'GET' && !close) return no(403, 'forbidden');
-      if (!this.years.some((y) => y.year === year)) return no(404, 'year_not_found');
+      // A fiscal year or the year after the last one, not opened yet (store/budgets.go budgetYear).
+      const opened = this.years.some((y) => y.year === year);
+      if (!opened && (this.years.length === 0 || year !== Math.max(...this.years.map((y) => y.year)) + 1)) return no(404, 'year_not_found');
       const mine = this.budgets.filter((b) => b.year === year).sort((a, b) => a.version - b.version);
       if (method === 'GET') {
         const current = mine.filter((b) => b.state === 'ADOPTED').at(-1)?.id ?? null;
-        return ok({ year, budgets: mine.map((b) => { const { lines: _, areas: __, ...rest } = this.budgetOf(b.id)!; return rest; }), current });
+        return ok({ year, opened, budgets: mine.map((b) => { const { lines: _, areas: __, ...rest } = this.budgetOf(b.id)!; return rest; }), current });
       }
       if (method === 'POST') {
         if (body?.copy_from !== undefined) {
@@ -481,6 +499,8 @@ export class FakeServer {
       return null;
     }
     if (seg[2] !== 'budgets' || !seg[3]) return null;
+    // Unlike the real server, 404 and budget_adopted come before the 400 of
+    // a malformed body here (PUT lines and adopt); no test sends both.
     if (method !== 'GET' && !close) return no(403, 'forbidden');
     const b = this.budgets.find((x) => x.id === seg[3]);
     if (!b) return no(404, 'not_found');
@@ -492,7 +512,7 @@ export class FakeServer {
     }
     if (method === 'PUT' && seg[4] === 'lines') {
       const lines = body?.lines;
-      if (!Array.isArray(lines) || lines.length > 300) return no(400, 'invalid');
+      if (!Array.isArray(lines) || lines.length > 300 || typeof body?.lines_sha256 !== 'string') return no(400, 'invalid');
       const seen = new Set<string>();
       const out: BudgetLine[] = [];
       for (const l of lines) {
@@ -501,6 +521,9 @@ export class FakeServer {
           return no(400, 'invalid');
         }
         seen.add(key);
+      }
+      if (body.lines_sha256 !== this.budgetOf(b.id)!.lines_sha256) return no(409, 'budget_changed');
+      for (const l of lines) {
         const c = this.categories.find((x) => x.id === l.category_id);
         if (!c) return no(422, 'unknown_category');
         if (c.direction !== 'BOTH' && c.direction !== l.direction) return no(422, 'direction_mismatch');
@@ -522,6 +545,158 @@ export class FakeServer {
       if (d.lines.length === 0) return no(409, 'budget_empty');
       Object.assign(b, { state: 'ADOPTED', adopted_on: day, adopted_body: body.adopted_body, adopted_ref: ref || null, adopted_at: '2026-11-25T10:00:00Z' });
       return ok(this.budgetOf(b.id));
+    }
+    return null;
+  }
+
+  /** Adds a reserve as the server keeps it. */
+  addReserve(r: Partial<FakeServer['reserves'][number]> & Pick<Reserve, 'name'>): Reserve {
+    const out = { id: newId('res'), kind: 'PURPOSE' as const, purpose: '', planned_year: null, created_year: Number(this.today.slice(0, 4)), created_at: '2026-11-20T10:00:00Z', ...r };
+    this.reserves.push(out);
+    return out as Reserve;
+  }
+
+  /** Adds a move of a reserve as the server keeps it; an allocation of 2026 decided on 2026-03-12 by the board unless m says otherwise. */
+  addReserveMove(m: Partial<FakeServer['reserveMoves'][number]> & Pick<ReserveMove, 'reserve_id' | 'amount_cents'>): ReserveMove {
+    const out = {
+      id: newId('mov'),
+      year: 2026,
+      kind: 'ALLOCATE' as const,
+      decided_on: m.reverses_id ? null : '2026-03-12',
+      decided_body: m.reverses_id ? null : ('BOARD' as const),
+      decided_ref: null,
+      reverses_id: null,
+      reason: null,
+      recorded_at: '2026-11-20T10:00:00Z',
+      ...m,
+    };
+    this.reserveMoves.push(out);
+    return out as ReserveMove;
+  }
+
+  private moveOut(m: FakeServer['reserveMoves'][number]): ReserveMove {
+    const late = m.kind === 'ALLOCATE' && !m.reverses_id && !!m.decided_on && m.decided_on > `${m.year + 2}-12-31`;
+    return { ...m, reversed_by: this.reserveMoves.find((x) => x.reverses_id === m.id)?.id ?? null, hints: late ? ['late_allocation'] : [] };
+  }
+
+  private static signed(m: Pick<ReserveMove, 'kind' | 'amount_cents' | 'reverses_id'>): number {
+    return (m.kind === 'RELEASE' ? -1 : 1) * (m.reverses_id ? -1 : 1) * m.amount_cents;
+  }
+
+  /** GET /api/years/{year}/reserves as store.YearReserves computes it. */
+  reservesOf(year: number): ReserveYear {
+    const out: ReserveYear = { year, reserves: [], totals: { opening_cents: 0, allocated_cents: 0, released_cents: 0, closing_cents: 0 }, funds_cents: this.reserveFunds, hints: [] };
+    const allocates = new Set<string>();
+    for (const r of this.reserves) {
+      const moves = this.reserveMoves.filter((m) => m.reserve_id === r.id && m.year <= year).map((m) => this.moveOut(m));
+      const hasMoves = this.reserveMoves.some((m) => m.reserve_id === r.id);
+      const item: ReserveInYear = {
+        ...r,
+        has_moves: hasMoves,
+        hints: r.kind === 'PURPOSE' && r.planned_year === null ? ['no_plan'] : [],
+        opening_cents: 0,
+        allocated_cents: 0,
+        released_cents: 0,
+        closing_cents: 0,
+        moves: [],
+      };
+      for (const m of moves) {
+        const v = FakeServer.signed(m);
+        if (m.year < year) {
+          item.opening_cents += v;
+          continue;
+        }
+        item.moves.push(m);
+        if (m.kind === 'ALLOCATE') {
+          item.allocated_cents += v;
+          if (!m.reverses_id && !m.reversed_by) allocates.add(r.kind);
+        } else item.released_cents -= v;
+      }
+      item.closing_cents = item.opening_cents + item.allocated_cents - item.released_cents;
+      if (hasMoves && item.opening_cents === 0 && item.moves.length === 0) continue;
+      for (const k of ['opening_cents', 'allocated_cents', 'released_cents', 'closing_cents'] as const) out.totals[k] += item[k];
+      out.reserves.push(item);
+    }
+    const order = (k: string) => ['PURPOSE', 'REPLACEMENT', 'FREE'].indexOf(k);
+    out.reserves.sort((a, b) => order(a.kind) - order(b.kind) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+    if (this.reserveTimelyExempt) out.hints.push('timely_use_exempt');
+    if (allocates.has('FREE')) out.hints.push('free_cap');
+    if (allocates.has('REPLACEMENT')) out.hints.push('replacement_cap');
+    if (out.totals.closing_cents > out.funds_cents) out.hints.push('exceeds_funds');
+    return structuredClone(out);
+  }
+
+  /** Whether the reserve id ends every year at 0 or above with delta added in year. */
+  private reserveStaysPositive(id: string, year: number, delta: number): boolean {
+    const deltas = new Map<number, number>([[year, delta]]);
+    for (const m of this.reserveMoves.filter((x) => x.reserve_id === id)) deltas.set(m.year, (deltas.get(m.year) ?? 0) + FakeServer.signed(m));
+    let state = 0;
+    for (const y of [...deltas.keys()].sort((a, b) => a - b)) {
+      state += deltas.get(y)!;
+      if (state < 0) return false;
+    }
+    return true;
+  }
+
+  /** The six routes of the reserves (F6-i) with the checks of the server the page must show. */
+  private reserveAnswer(method: string, seg: string[], body: any): Answer | null {
+    const ok = (b: unknown, status = 200): Answer => ({ status, body: structuredClone(b) });
+    const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
+    const close = this.rights.includes(RIGHT_CLOSE);
+    const text = (v: unknown, lo: number, hi: number) => typeof v === 'string' && [...v.trim()].length >= lo && [...v.trim()].length <= hi;
+    if (method === 'GET' && seg[2] === 'years' && seg[3] && seg[4] === 'reserves' && !seg[5]) {
+      const year = Number(seg[3]);
+      if (!this.years.some((y) => y.year === year)) return no(404, 'year_not_found');
+      return ok(this.reservesOf(year));
+    }
+    const reserveRoute = seg[2] === 'reserves' || seg[2] === 'reserve-moves';
+    if (!reserveRoute) return null;
+    if (method !== 'GET' && !close) return no(403, 'forbidden');
+    if (method === 'POST' && seg[2] === 'reserves' && !seg[3]) {
+      if (!['PURPOSE', 'REPLACEMENT', 'FREE'].includes(body?.kind) || !text(body?.name, 1, 80) || !text(body?.purpose ?? '', 0, 500)) return no(400, 'invalid');
+      const p = body.planned_year;
+      if (p !== undefined && p !== null && (!Number.isInteger(p) || p < 2000 || p > 2100)) return no(400, 'invalid');
+      if (this.restore.locked) return no(409, 'restore_unconfirmed');
+      const r = this.addReserve({ kind: body.kind, name: body.name.trim(), purpose: (body.purpose ?? '').trim(), planned_year: p ?? null });
+      return ok({ ...r, has_moves: false, hints: [], balance_cents: 0, moves: [] }, 201);
+    }
+    if (seg[2] === 'reserves' && seg[3]) {
+      const r = this.reserves.find((x) => x.id === seg[3]);
+      if (method === 'DELETE' && !seg[4]) {
+        if (!r) return no(404, 'not_found');
+        if (this.restore.locked) return no(409, 'restore_unconfirmed');
+        if (this.reserveMoves.some((m) => m.reserve_id === r.id)) return no(409, 'reserve_has_moves');
+        this.reserves = this.reserves.filter((x) => x !== r);
+        return { status: 204 };
+      }
+      if (method === 'POST' && seg[4] === 'moves') {
+        if (!Number.isInteger(body?.year) || !body?.kind || !Number.isInteger(body?.amount_cents) || typeof body?.decided_on !== 'string' || !body?.decided_body) return no(400, 'invalid');
+        if (body.confirm !== true) return no(400, 'unconfirmed');
+        if (!['ALLOCATE', 'RELEASE'].includes(body.kind) || body.amount_cents < 1 || body.amount_cents > 100_000_000_000) return no(400, 'invalid');
+        if (!['MEMBERS_MEETING', 'BOARD', 'OTHER'].includes(body.decided_body) || (body.decided_ref !== undefined && !text(body.decided_ref, 0, 200))) return no(400, 'invalid');
+        if (!r) return no(404, 'not_found');
+        if (this.restore.locked) return no(409, 'restore_unconfirmed');
+        if (!this.years.some((y) => y.year === body.year)) return no(404, 'year_not_found');
+        if (body.decided_on < `${body.year}-01-01` || body.decided_on > this.today) return no(400, 'invalid');
+        if (!this.reserveStaysPositive(r.id, body.year, body.kind === 'RELEASE' ? -body.amount_cents : body.amount_cents)) return no(409, 'reserve_negative');
+        const ref = typeof body.decided_ref === 'string' && body.decided_ref.trim() ? body.decided_ref.trim() : null;
+        this.addReserveMove({ reserve_id: r.id, year: body.year, kind: body.kind, amount_cents: body.amount_cents, decided_on: body.decided_on, decided_body: body.decided_body, decided_ref: ref });
+        return ok({ id: r.id }, 201);
+      }
+      return null;
+    }
+    if (method === 'POST' && seg[2] === 'reserve-moves' && seg[3] && seg[4] === 'reverse') {
+      if (typeof body?.reason !== 'string') return no(400, 'invalid');
+      if (body.confirm !== true) return no(400, 'unconfirmed');
+      if (!text(body.reason, 1, 200)) return no(400, 'invalid');
+      const m = this.reserveMoves.find((x) => x.id === seg[3]);
+      if (!m) return no(404, 'not_found');
+      if (this.restore.locked) return no(409, 'restore_unconfirmed');
+      if (m.reverses_id) return no(409, 'is_reversal');
+      if (this.reserveMoves.some((x) => x.reverses_id === m.id)) return no(409, 'move_reversed');
+      if (!this.reserveStaysPositive(m.reserve_id, m.year, -FakeServer.signed(m))) return no(409, 'reserve_negative');
+      this.addReserveMove({ reserve_id: m.reserve_id, year: m.year, kind: m.kind, amount_cents: m.amount_cents, reverses_id: m.id, reason: body.reason.trim(), recorded_at: `${this.today}T10:00:00Z` });
+      return ok({ id: m.reserve_id }, 201);
     }
     return null;
   }
@@ -916,8 +1091,12 @@ export class FakeServer {
     if (auditing) return auditing;
     const cashBox = this.cashBoxAnswer(method, seg, body);
     if (cashBox) return cashBox;
+    const reserve = this.reserveAnswer(method, seg, body);
+    if (reserve) return reserve;
     const budget = this.budgetAnswer(method, seg, body);
     if (budget) return budget;
+    const approval = this.approvalAnswer(method, seg, url, body);
+    if (approval) return approval;
     const book = this.mayBookSomewhere();
     const setup = this.rights.includes(RIGHT_SETUP);
     const setupRoute =
@@ -934,7 +1113,7 @@ export class FakeServer {
     }
 
     if (route === 'GET /api/me') {
-      const me: Record<string, unknown> = { rights: this.rights, coreUrl: this.coreUrl, today: this.today, clubName: this.clubName };
+      const me: Record<string, unknown> = { rights: this.rights, coreUrl: this.coreUrl, today: this.today, clubName: this.clubName, four_eyes: this.settings.four_eyes };
       if (this.rights.includes(RIGHT_SUB_CASH) && this.subCash !== null) me.sub_cash = { account_ids: [...this.subCash] };
       return ok(me);
     }
@@ -1014,32 +1193,17 @@ export class FakeServer {
       });
       return ok({ entries: [e] }, 201);
     }
+    if (method === 'GET' && seg[2] === 'entries' && seg[3] && !seg[4]) {
+      const e = this.entries.find((x) => x.id === seg[3]);
+      return e ? ok(this.withPair([e], this.rights.includes(RIGHT_READ))[0]) : no(404, 'not_found');
+    }
     if (method === 'POST' && seg[2] === 'entries' && seg[4] === 'reverse') {
       if (!book) return no(403, 'forbidden');
-      if (this.restore.locked) return no(409, 'restore_unconfirmed');
       const orig = this.entries.find((e) => e.id === seg[3]);
-      if (!orig) return no(404, 'not_found');
-      if (orig.reverses_id) return no(409, 'is_reversal');
-      if (orig.carry_correction) return no(409, 'carry_correction');
-      const originals = orig.transfer_pair_id ? this.entries.filter((e) => e.transfer_pair_id === orig.transfer_pair_id && e.reverses_id === null) : [orig];
-      if (originals.some((o) => o.reversed_by_id)) return no(409, 'already_reversed');
-      if (originals.some((o) => this.dayCounted(o.account_id, body.booked_on))) return no(409, 'day_counted');
-      const counter = { IN: 'OUT', OUT: 'IN', TRANSFER_OUT: 'TRANSFER_IN', TRANSFER_IN: 'TRANSFER_OUT', TAKINGS: 'OUT' } as const;
-      const out = originals.map((o) => {
-        const r = this.addEntry({
-          account_id: o.account_id,
-          booked_on: body.booked_on,
-          kind: counter[o.kind],
-          amount_cents: o.amount_cents,
-          text: body.reason,
-          transfer_pair_id: o.transfer_pair_id ? `${o.transfer_pair_id}-r` : null,
-          reverses_id: o.id,
-          lines: o.lines,
-        });
-        o.reversed_by_id = r.id;
-        return r;
-      });
-      return ok({ entries: this.withPair(out, !this.scoped()) }, 201);
+      const refused = this.reverseRefused(orig, body.booked_on);
+      if (refused) return refused;
+      if (this.settings.four_eyes) return this.requestReverse(orig!, body.booked_on, body.reason);
+      return ok({ entries: this.withPair(this.reverseNow(orig!, body.booked_on, body.reason), !this.scoped()) }, 201);
     }
     if (path.startsWith('/api/drafts')) {
       if (!book) return no(403, 'forbidden');
@@ -1062,6 +1226,116 @@ export class FakeServer {
       }
     }
     return no(404, 'not_found');
+  }
+
+  /** Why a reversal of orig on day cannot be made now, as store.ReverseEntry checks it; null when it can. */
+  private reverseRefused(orig: Entry | undefined, day: string): Answer | null {
+    const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
+    if (this.restore.locked) return no(409, 'restore_unconfirmed');
+    if (!orig) return no(404, 'not_found');
+    if (orig.reverses_id) return no(409, 'is_reversal');
+    if (orig.carry_correction) return no(409, 'carry_correction');
+    if (this.years.find((y) => y.year === orig.year)?.state === 'CLOSED') return no(409, 'year_closed');
+    const originals = this.pairOf(orig);
+    if (originals.some((o) => o.reversed_by_id)) return no(409, 'already_reversed');
+    if (originals.some((o) => this.dayCounted(o.account_id, day))) return no(409, 'day_counted');
+    return null;
+  }
+
+  /** The entry and, for a transfer, its other half (not reversals). */
+  private pairOf(orig: Entry): Entry[] {
+    return orig.transfer_pair_id ? this.entries.filter((e) => e.transfer_pair_id === orig.transfer_pair_id && e.reverses_id === null) : [orig];
+  }
+
+  /** Books the reversal of orig (both halves of a transfer) and returns the new entries. */
+  private reverseNow(orig: Entry, day: string, reason: string): Entry[] {
+    const counter = { IN: 'OUT', OUT: 'IN', TRANSFER_OUT: 'TRANSFER_IN', TRANSFER_IN: 'TRANSFER_OUT', TAKINGS: 'OUT' } as const;
+    return this.pairOf(orig).map((o) => {
+      const r = this.addEntry({
+        account_id: o.account_id,
+        booked_on: day,
+        kind: counter[o.kind],
+        amount_cents: o.amount_cents,
+        text: reason,
+        transfer_pair_id: o.transfer_pair_id ? `${o.transfer_pair_id}-r` : null,
+        reverses_id: o.id,
+        lines: o.lines,
+      });
+      o.reversed_by_id = r.id;
+      return r;
+    });
+  }
+
+  /** With four eyes on: an approval of the reversal instead (202), naming the outgoing half of a transfer. */
+  private requestReverse(orig: Entry, day: string, reason: string): Answer {
+    const pair = this.pairOf(orig);
+    if (this.approvals.some((a) => a.state === 'PENDING' && pair.some((o) => o.id === a.object_id))) return { status: 409, body: { error: 'approval_pending' } };
+    const object = pair.find((o) => o.kind === 'TRANSFER_OUT') ?? orig;
+    const a = this.addApproval({ object_id: object.id, payload: { action: 'REVERSE', entry_id: object.id, booked_on: day, reason }, mine: true });
+    return { status: 202, body: { approval: FakeServer.view(a) } };
+  }
+
+  /** Adds an approval of the reversal of an entry (PENDING, of another account unless mine). */
+  addApproval(a: Partial<Approval> & { object_id: string }): Approval & { accounts: string[] } {
+    const e = this.entries.find((x) => x.id === a.object_id);
+    const accounts = e ? [...new Set(this.pairOf(e).map((o) => o.account_id))].sort() : [];
+    const out = {
+      id: newId('ap'),
+      action: 'REVERSE',
+      payload: { action: 'REVERSE', entry_id: a.object_id, booked_on: this.today, reason: 'Betrag falsch' },
+      payload_sha256: `sha-ap-${ids}`,
+      state: 'PENDING' as const,
+      requested_at: '2026-11-24T10:00:00Z',
+      expires_at: '2026-12-01T10:00:00Z',
+      decided_at: null,
+      mine: false,
+      accounts,
+      ...a,
+    };
+    this.approvals.push(out);
+    return out;
+  }
+
+  private static view(a: Approval & { accounts: string[] }): Approval {
+    const { accounts: _, ...rest } = a;
+    return structuredClone(rest);
+  }
+
+  /** The routes of the approvals (F4d) with the checks of the server the UI must show; null for any other route. */
+  private approvalAnswer(method: string, seg: string[], url: URL, body: any): Answer | null {
+    if (seg[2] !== 'approvals') return null;
+    const ok = (b: unknown, status = 200): Answer => ({ status, body: b });
+    const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
+    const whole = this.rights.includes(RIGHT_BOOK) || this.rights.includes(RIGHT_CONFIRM);
+    if (!whole && !this.rights.includes(RIGHT_SUB_CASH)) return no(403, 'forbidden');
+    const seen = (a: { accounts: string[] }) => whole || (a.accounts.length > 0 && a.accounts.every((x) => this.inScope(x)));
+    if (method === 'GET' && !seg[3]) {
+      const state = url.searchParams.get('state');
+      return ok({ approvals: this.approvals.filter((a) => seen(a) && (!state || a.state === state)).map(FakeServer.view) });
+    }
+    const a = this.approvals.find((x) => x.id === seg[3]);
+    if (method === 'POST' && seg[4] === 'confirm' && !whole) return no(403, 'forbidden');
+    if (!a || !seen(a)) return no(404, 'not_found');
+    if (method === 'GET' && !seg[4]) return ok(FakeServer.view(a));
+    if (method !== 'POST' || body?.confirm !== true) return no(400, 'unconfirmed');
+    if (a.state === 'EXPIRED') return no(409, 'expired');
+    if (a.state !== 'PENDING') return no(409, 'approval_closed');
+    if (seg[4] === 'cancel') {
+      if (!a.mine && !whole) return no(403, 'forbidden');
+      a.state = a.mine ? 'WITHDRAWN' : 'DECLINED';
+      a.decided_at = `${this.today}T12:00:00Z`;
+      return ok(FakeServer.view(a));
+    }
+    if (seg[4] !== 'confirm') return no(404, 'not_found');
+    if (a.mine) return no(403, 'same_person');
+    if (body.payload_sha256 !== a.payload_sha256) return no(409, 'payload_mismatch');
+    const orig = this.entries.find((x) => x.id === a.object_id);
+    const refused = this.reverseRefused(orig, a.payload.booked_on);
+    if (refused) return refused;
+    this.reverseNow(orig!, a.payload.booked_on, a.payload.reason);
+    a.state = 'CONFIRMED';
+    a.decided_at = `${this.today}T12:00:00Z`;
+    return ok(FakeServer.view(a));
   }
 
   /** finanzen.teilkasse without finanzen.lesen. */
@@ -1137,6 +1411,8 @@ export class FakeServer {
   private subCashClosed(method: string, route: string, seg: string[], url: URL, body: any): Answer | null {
     const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
     if (['GET /api/me', 'GET /api/years', 'GET /api/categories', 'GET /api/cost-centers', 'GET /api/accounts', 'GET /api/restore', 'GET /api/drafts'].includes(route)) return null;
+    // The approvals filter by the scope themselves (approvalAnswer).
+    if (seg[2] === 'approvals') return null;
     const writing = this.outOfScope(method, route, seg, body);
     if (writing !== undefined) return writing;
     if (seg[2] === 'accounts' && seg[3] && seg[4] === 'counts' && method === 'GET') return this.inScope(seg[3]) ? null : no(404, 'not_found');
@@ -1162,7 +1438,14 @@ export class FakeServer {
         if (this.coreDown) return no(503, 'core_unavailable');
         if (!this.roles.some((r) => r.id === body.notify_role)) return no(422, 'unknown_role');
       }
-      this.settings = { ...this.settings, small_business: body.small_business, notify_role: body.notify_role ?? 'vorstand', updated_at: '2026-11-25T10:00:00Z' };
+      if (body.four_eyes !== undefined && typeof body.four_eyes !== 'boolean') return no(400, 'invalid');
+      this.settings = {
+        ...this.settings,
+        small_business: body.small_business,
+        notify_role: body.notify_role ?? 'vorstand',
+        four_eyes: body.four_eyes ?? this.settings.four_eyes,
+        updated_at: '2026-11-25T10:00:00Z',
+      };
       return ok(this.settings);
     }
     if (route === 'GET /api/roles') {

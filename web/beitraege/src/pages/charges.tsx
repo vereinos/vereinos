@@ -101,11 +101,16 @@ export function ChargesPage() {
       title={t('charges.title')}
       help="/hilfe/beitraege#sollstellung"
       actions={
-        may.manage && (
-          <Button asChild>
-            <Link to={`/charge-run?period=${within}`}>{t('charges.run')}</Link>
+        <>
+          <Button asChild variant="outline">
+            <Link to={`/report?period=${within}`}>{t('report.title')}</Link>
           </Button>
-        )
+          {may.manage && (
+            <Button asChild>
+              <Link to={`/charge-run?period=${within}`}>{t('charges.run')}</Link>
+            </Button>
+          )}
+        </>
       }
     />
   );

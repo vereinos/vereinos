@@ -20,9 +20,9 @@ export interface NavItem {
  * box (Permissions.book), the setup finanzen.einrichten.
  */
 export const NAV_ITEMS: readonly NavItem[] = [
-  { to: '/', labelKey: 'nav.ledger', icon: 'list', also: ['/count'] },
+  { to: '/', labelKey: 'nav.ledger', icon: 'list', also: ['/count', '/approvals'] },
   { to: '/book', labelKey: 'nav.book', icon: 'add', needs: 'book' },
-  { to: '/overview', labelKey: 'nav.overview', icon: 'chart', needs: 'read', also: ['/closing', '/audit', '/budget'] },
+  { to: '/overview', labelKey: 'nav.overview', icon: 'chart', needs: 'read', also: ['/closing', '/audit', '/budget', '/reserves'] },
   { to: '/settings', labelKey: 'nav.setup', icon: 'settings', needs: 'setup', also: ['/accounts', '/categories', '/setup'] },
 ];
 

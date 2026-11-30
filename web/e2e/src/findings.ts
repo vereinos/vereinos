@@ -1,8 +1,9 @@
 /**
  * What the browser check reports (docs/browserpruefung.md). target is a
- * control smaller than 48 px, checked on the mobile projects only.
+ * control smaller than 48 px, checked on the mobile projects only; idle
+ * (a hint only) is a check that waited for network idle in vain.
  */
-export type Kind = 'csp' | 'console' | 'pageerror' | 'http' | 'axe' | 'overflow' | 'step' | 'target';
+export type Kind = 'csp' | 'console' | 'pageerror' | 'http' | 'axe' | 'overflow' | 'step' | 'target' | 'idle';
 
 export interface Finding {
   kind: Kind;
@@ -19,8 +20,9 @@ export interface Finding {
 export interface RunData {
   findings: Finding[];
   /**
-   * Hints, not findings: axe results of impact moderate or minor and axe
-   * results axe could not decide (incomplete, "needs review").
+   * Hints, not findings: axe results of impact moderate or minor, axe
+   * results axe could not decide (incomplete, "needs review") and checks
+   * that waited for network idle in vain (idle).
    */
   hints: Finding[];
   /** Findings left out by an entry of web/e2e/allow.ts (known findings). */

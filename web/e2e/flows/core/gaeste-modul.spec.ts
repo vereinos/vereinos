@@ -2,6 +2,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { BrowserContext, Page, Route } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
+import { pageFetch } from '../../src/fetch.ts';
 import { api, CORE_DIR, pace, removeAuthenticator, savePasskey, usePasskey, withLock } from '../../src/core.ts';
 import { texts } from '../../src/i18n.ts';
 
@@ -74,18 +75,10 @@ async function guestCookies(page: Page): Promise<Cookies> {
     const admin = await page.context().cookies();
     await page.context().clearCookies();
     await pace(1);
-    const status = await page.evaluate(
-      async ({ token, name }) =>
-        (
-          await fetch('/api/v1/auth/guest-link/accept', {
-            method: 'POST',
-            headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-            body: JSON.stringify({ token, display_name: name }),
-            credentials: 'same-origin',
-          })
-        ).status,
-      { token: new URL(invite.link).hash.slice(1), name: HELPER },
-    );
+    const { status } = await pageFetch(page, 'POST', '/api/v1/auth/guest-link/accept', {
+      token: new URL(invite.link).hash.slice(1),
+      display_name: HELPER,
+    });
     if (status < 200 || status > 299) throw new Error(`guest-link/accept: HTTP ${status}`);
     const guest = await page.context().cookies();
     writeFileSync(GUEST_FILE, JSON.stringify(guest), { mode: 0o600 });

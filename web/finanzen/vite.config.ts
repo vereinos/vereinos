@@ -82,7 +82,8 @@ export default defineConfig({
     // The workspace (the default) and the folder of the module (open source
     // anyway) for its README, whose tables of codes the tests compare with
     // the texts (i18n.test.tsx); a single file is not enough for "?raw".
-    fs: { allow: ['..', fileURLToPath(new URL('../../modules/finanzen', import.meta.url))] },
+    // The help pages (public as well), whose sections the links of the pages must hit (reserves.test.tsx).
+    fs: { allow: ['..', fileURLToPath(new URL('../../modules/finanzen', import.meta.url)), fileURLToPath(new URL('../../docs/hilfe', import.meta.url))] },
   },
   build: {
     outDir,

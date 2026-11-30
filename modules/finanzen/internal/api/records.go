@@ -59,6 +59,19 @@ const (
 // adopted version.
 const recordBudgets = "budgets"
 
+// recordReserves and recordReserveMoves are the records of the reserves
+// (F6-i); /vos/erase names reserve_moves in retained when the subject
+// recorded a move.
+const (
+	recordReserves     = "reserves"
+	recordReserveMoves = "reserve_moves"
+)
+
+// recordApprovals is the record of approvals (F4d); /vos/erase names it
+// in retained when the subject requested or confirmed an approval that
+// took effect.
+const recordApprovals = "approvals"
+
 // i18n is a text in German and English.
 type i18n struct {
 	De string `json:"de"`
@@ -152,6 +165,14 @@ var (
 		De: "Art. 6 Abs. 1 lit. c DSGVO (Nachweis von Änderungen an der Aufzeichnung, § 146 Abs. 4, § 147 AO) und lit. f DSGVO (berechtigtes Interesse an nachvollziehbarer Kassenführung)",
 		En: "Art. 6(1)(c) GDPR (proof of changes to the records, § 146(4), § 147 AO) and (f) GDPR (legitimate interest in traceable bookkeeping)",
 	}
+	approvers = i18n{
+		De: "Konten mit den Rechten finanzen.buchen, finanzen.bestaetigen oder finanzen.teilkasse, die eine Freigabe beantragen oder entscheiden (Kassenwart, Vorstand, Teilkassen)",
+		En: "Accounts with the rights finanzen.buchen, finanzen.bestaetigen or finanzen.teilkasse that request or decide an approval (treasurer, board, sub cash boxes)",
+	}
+	approvalReaders = i18n{
+		De: "Konten mit den Rechten finanzen.buchen oder finanzen.bestaetigen; Teilkassen nur Freigaben auf ihren eigenen Konten; Auskunft über /vos/export",
+		En: "Accounts with the rights finanzen.buchen or finanzen.bestaetigen; sub cash boxes only approvals on their own accounts; access requests through /vos/export",
+	}
 	auditors = i18n{
 		De: "Konten mit dem Recht finanzen.pruefen (Kassenprüfung)",
 		En: "Accounts with the right finanzen.pruefen (auditors)",
@@ -237,8 +258,8 @@ var processing = []record{
 		ID: recordAuditLog, Storage: "audit_log", Subjects: bookkeepers, LegalBasis: legitimateInterest, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
 		Purpose: i18n{
-			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien, Kostenstellen und Teilkassen geändert, wer gebucht, storniert oder eine Kasse gezählt wer eine Wiederherstellung bestätigt und wer einen Entwurf des Prüfvermerks angelegt, verworfen oder unterschrieben, wer das Wiederöffnen eines Jahres beantragt, bestätigt, abgelehnt oder zurückgezogen (ohne Grund) und wer einen Haushaltsplan angelegt, geändert, beschlossen oder verworfen hat (ohne Beträge und Fundstelle); dazu Fristlauf und Monatsanker (Kassenprüfung, Teil der Verfahrensdokumentation)",
-			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories, cost centres and sub cash boxes, who booked or reversed entries or counted a cash box who confirmed a restore and who opened, discarded or signed a draft of the audit note, who requested, confirmed, declined or withdrew reopening a year (without the reason) and who drew up, changed, adopted or discarded a budget (without amounts and reference), and when; also the purge run and the monthly anchor (audit of the books, part of the process documentation)",
+			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien, Kostenstellen und Teilkassen geändert, wer gebucht, storniert oder eine Kasse gezählt wer eine Wiederherstellung bestätigt und wer einen Entwurf des Prüfvermerks angelegt, verworfen oder unterschrieben, wer das Wiederöffnen eines Jahres beantragt, bestätigt, abgelehnt oder zurückgezogen (ohne Grund) und wer einen Haushaltsplan angelegt, geändert, beschlossen oder verworfen hat (ohne Beträge und Fundstelle), wer eine Rücklage angelegt oder gelöscht, eine Zuführung, Auflösung oder einen Gegeneintrag eingetragen hat (ohne Beträge, Namen, Zweck, Fundstelle und Grund); dazu Fristlauf und Monatsanker (Kassenprüfung, Teil der Verfahrensdokumentation)",
+			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories, cost centres and sub cash boxes, who booked or reversed entries or counted a cash box who confirmed a restore and who opened, discarded or signed a draft of the audit note, who requested, confirmed, declined or withdrew reopening a year (without the reason) and who drew up, changed, adopted or discarded a budget (without amounts and reference), who created or deleted a reserve or recorded an allocation, a release or a reversal (without amounts, names, purpose, reference and reason), and when; also the purge run and the monthly anchor (audit of the books, part of the process documentation)",
 		},
 		Categories: i18n{
 			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Objekts, Art der Änderung; keine Texte, Beträge oder Namen",
@@ -425,6 +446,38 @@ var processing = []record{
 		},
 	},
 	{
+		ID: recordReserves, Storage: "reserves", Subjects: closers, LegalBasis: legitimateInterest, Recipients: readers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
+		Purpose: i18n{
+			De: "Rücklagen nach § 62 AO: Nachweis, welche Rücklagen der Verein mit welcher Art und welchem Zweck gebildet hat, gegenüber Mitgliederversammlung, Kassenprüfern und Finanzamt (Vereinsdokumentation, keine Aufzeichnung nach § 147 AO)",
+			En: "Reserves under § 62 AO: proof of the reserves the club formed, with kind and purpose, to the general meeting, the auditors and the tax office (club records, no records under § 147 AO)",
+		},
+		Categories: i18n{
+			De: "Pseudonyme Kennung des anlegenden Kontos (sub), Zeitpunkt; Art, Name und Zweck der Rücklage (Freitext, kann Namen enthalten; die Dokumentation bittet, keine zu nennen), geplantes Jahr; löscht der Kern das Konto, wird sub geleert",
+			En: "Pseudonymous identifier of the creating account (sub), time; kind, name and purpose of the reserve (free text, may contain names; the docs ask not to name any), planned year; if the core erases the account, sub is cleared",
+		},
+		Retention: i18n{
+			De: fmt.Sprintf("Solange die Rücklage besteht, danach bis zum 31.12. des Jahres, das %d Jahre nach dem Jahr ihrer letzten Bewegung (ohne Bewegung: ihrer Anlage) liegt; ohne Bewegung bis zum Löschen, spätestens ebenso lange", retention.RecordYears),
+			En: fmt.Sprintf("As long as the reserve is held, then until December 31st of the year %d years after the year of its last move (without moves: of its creation); without moves until it is deleted, at the latest as long", retention.RecordYears),
+		},
+	},
+	{
+		ID: recordReserveMoves, Storage: "reserve_moves", Subjects: closers, LegalBasis: legitimateInterest, Recipients: readers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
+		Purpose: i18n{
+			De: "Zuführungen und Auflösungen von Rücklagen mit Beschluss und Gegeneinträgen: Nachweis der Rücklagenbildung gegenüber Mitgliederversammlung, Kassenprüfern und Finanzamt (Vereinsdokumentation)",
+			En: "Allocations to and releases from reserves with their decision and reversals: proof of the reserves to the general meeting, the auditors and the tax office (club records)",
+		},
+		Categories: i18n{
+			De: "Pseudonyme Kennung des eintragenden Kontos (sub), Zeitpunkt; Jahr, Art und Betrag (Zahlen des Vereins), Tag und Gremium des Beschlusses, Fundstelle und Grund eines Gegeneintrags (Freitexte, können Namen enthalten; die Dokumentation bittet, keine zu nennen); löscht der Kern das Konto, bleibt sub als Teil des Nachweises; nach Ablauf der Frist der Bewegung leert der Fristlauf sub, solange die Rücklage noch besteht",
+			En: "Pseudonymous identifier of the recording account (sub), time; year, kind and amount (figures of the club), day and body of the decision, reference and reason of a reversal (free texts, may contain names; the docs ask not to name any); if the core erases the account, sub stays as part of the proof; once the period of the move has passed, the purge run clears sub while the reserve is still held",
+		},
+		Retention: i18n{
+			De: fmt.Sprintf("Mindestens bis zum 31.12. des Jahres der Bewegung + %d Jahre; mit ihrer Rücklage gelöscht, also solange die Rücklage besteht und bis zum Ende der Frist ihrer letzten Bewegung", retention.RecordYears),
+			En: fmt.Sprintf("At least until December 31st of the year of the move + %d years; deleted with its reserve, so as long as the reserve is held and until the end of the period of its last move", retention.RecordYears),
+		},
+	},
+	{
 		ID: "audit_drafts", Storage: "audit_drafts", Subjects: auditors, LegalBasis: legitimateInterest, Recipients: auditorsOnly,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
 		Purpose: i18n{
@@ -464,13 +517,19 @@ var processing = []record{
 		},
 	},
 	{
-		ID: "approvals", Storage: "approvals", Subjects: bookkeepers, LegalBasis: legitimateInterest, Recipients: readers,
+		ID: recordApprovals, Storage: "approvals", Subjects: approvers, LegalBasis: legitimateInterest, Recipients: approvalReaders,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
-		Purpose:    announced(i18n{De: "Freigaben nach dem Vier-Augen-Prinzip", En: "Approvals by the four-eyes principle"}),
-		Categories: i18n{De: "Anfragendes und bestätigendes Konto (sub), Zeitpunkte, Aktion", En: "Requesting and confirming account (sub), times, action"},
+		Purpose: i18n{
+			De: "Vier-Augen-Kontrolle: Ist sie eingeschaltet, wirkt ein Storno erst, wenn ein zweites Konto genau den beantragten Inhalt bestätigt; Nachweis, wer beantragt und wer bestätigt, abgelehnt oder zurückgezogen hat",
+			En: "Four-eyes control: when it is on, a reversal takes effect only when a second account confirms exactly the content requested; proof of who requested and who confirmed, declined or withdrew it",
+		},
+		Categories: i18n{
+			De: "Pseudonyme Kennungen des beantragenden und des entscheidenden Kontos (sub), Zeitpunkte, Zustand, Aktion, Kennung der Buchung, Inhalt (Tag und Grund des Stornos; der Grund ist Freitext und kann Namen enthalten) mit SHA-256; löscht der Kern das Konto, bleibt sub nur bei bestätigten Freigaben",
+			En: "Pseudonymous identifiers of the requesting and the deciding account (sub), times, state, action, identifier of the entry, content (day and reason of the reversal; the reason is free text and may contain names) with SHA-256; if the core erases the account, sub stays only on confirmed approvals",
+		},
 		Retention: i18n{
-			De: fmt.Sprintf("%d Jahr nach der Anfrage, taggenau", retention.ApprovalYears),
-			En: fmt.Sprintf("%d year after the request, to the day", retention.ApprovalYears),
+			De: fmt.Sprintf("%d Jahr nach der Anfrage, taggenau, auch für bestätigte; der dauerhafte Nachweis liegt im Prüfprotokoll und in der Buchung", retention.ApprovalYears),
+			En: fmt.Sprintf("%d year after the request, to the day, confirmed ones too; the lasting proof lies in the audit log and in the entry", retention.ApprovalYears),
 		},
 	},
 	{

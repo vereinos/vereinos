@@ -10,9 +10,17 @@ import { expectHelp, menu, openMenuEntry, plain, signIn, slot, status, t } from 
 // valid version), two lines in the area of the project, adopted, a
 // supplement with a changed amount, adopted again, and the version before
 // it still readable. All four projects share one database and one budget
-// per year, so they take turns (lock finanzen-budget); a fresh run starts
-// with an empty one (docs/browserpruefung.md).
+// per year, so they take turns on the draft (lock finanzen-budget); a
+// change refused because another window changed the draft meanwhile is
+// made again on the new state. The earlier version and its printout are
+// adopted, so they are checked after the turn. A fresh run starts with
+// an empty one (docs/browserpruefung.md).
 test('Haushaltsplan', async ({ page, vos }, info) => {
+  // The limit counts the wait for the lock too, so the last of the four
+  // projects waits for three turns. Measured on 2026-11-30 at load 1: a
+  // turn holds the lock 3.3-4.4 s, a whole test 10-21 s. 4 × 5 s plus the
+  // steps outside the lock stays far below 240 s, which leaves room for a
+  // machine under heavy load (factor 10) and still notices a hang.
   test.setTimeout(240_000);
   const n = slot(info);
   const area = AREAS[n]!;
@@ -26,6 +34,7 @@ test('Haushaltsplan', async ({ page, vos }, info) => {
   await expect(menu(page).getByRole('link', { name: t('nav.overview'), exact: true })).toHaveAttribute('aria-current', 'page');
   await expectHelp(page.locator('header'), 'aufstellen', t('help.link'), 'finanzen-haushalt');
 
+  let first = 0;
   await withLock('finanzen-budget', async () => {
     await page.reload();
     const create = page.getByRole('button', { name: t('budget.create.button'), exact: true });
@@ -52,7 +61,7 @@ test('Haushaltsplan', async ({ page, vos }, info) => {
       await supplement.click();
     }
     await expect(discard).toBeVisible();
-    const first = await shownVersion(page);
+    first = await shownVersion(page);
     await expect(page.locator(`[data-version="${first}"] [data-state="draft"]`)).toHaveText(t('budget.state.draft'));
 
     await addLine(page, 'Spenden', 'donations', area, `1${n}0,00`);
@@ -62,6 +71,52 @@ test('Haushaltsplan', async ({ page, vos }, info) => {
     await expect(block).toContainText('Spenden');
     await expect(block).toContainText('Versicherungen');
     await expect(block).toContainText(t('budget.areaBalance'));
+
+    // Another window changes the draft while this page shows it: the next
+    // change here is refused, the page says so and shows the other state;
+    // made again on it, the change goes through.
+    const other = await page.evaluate(
+      async ({ year, area, cents }) => {
+        const json = { 'Content-Type': 'application/json' };
+        const list = (await (await fetch(`/api/years/${year}/budgets`)).json()) as { budgets: { id: string; state: string }[] };
+        const id = list.budgets.find((b) => b.state === 'DRAFT')!.id;
+        type Line = { category_id: string; key: string; area: string; direction: string; amount_cents: number };
+        const d = (await (await fetch(`/api/budgets/${id}`)).json()) as { lines: Line[]; lines_sha256: string };
+        const lines = d.lines.map(({ category_id, area: a, direction, amount_cents, key }) => ({
+          category_id,
+          area: a,
+          direction,
+          amount_cents: key === 'insurance' && a === area && direction === 'OUT' ? cents : amount_cents,
+        }));
+        const r = await fetch(`/api/budgets/${id}/lines`, { method: 'PUT', headers: json, body: JSON.stringify({ lines, lines_sha256: d.lines_sha256 }) });
+        // Read to the end: an unread body keeps the request open, and every
+        // later check would wait for network idle until its time runs out.
+        await r.text();
+        return { status: r.status, id };
+      },
+      { year, area, cents: Number(`7${n}00`) },
+    );
+    expect(other.status).toBe(200);
+    vos.expectAnswer(`/api/budgets/${other.id}/lines`, 409);
+    const insurance = page.getByRole('button', { name: t('budget.line.editLabel', { name: 'Versicherungen', area: t(`area.name.${area}`), direction: t('form.kindName.OUT') }), exact: true });
+    const changeInsurance = async () => {
+      await insurance.click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel(t('form.amount'), { exact: true }).fill(`6${n},00`);
+      await dialog.getByRole('button', { name: t('action.save'), exact: true }).click();
+      await expect(dialog).toBeHidden();
+    };
+    await changeInsurance();
+    const changed = page.getByRole('alert').filter({ hasText: t('error.code.budget_changed_budgetLines') });
+    await expect(changed).toBeVisible();
+    await expect.poll(async () => plain(await block.innerText())).toContain(euro(Number(`7${n}00`)));
+    // The shot shows the notice itself, clear of the fixed top bar at 360 px.
+    await changed.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await vos.check('Haushaltsplan anderswo geändert');
+    await changeInsurance();
+    await expect(status(page, t('budget.line.changed', { name: 'Versicherungen' }))).toBeVisible();
+    await expect.poll(async () => plain(await block.innerText())).toContain(euro(Number(`6${n}00`)));
+    await expect(page.getByText(t('error.code.budget_changed_budgetLines'), { exact: true })).toHaveCount(0);
     if (!phone) {
       // The tables of income and expenses of the area share their columns: the amounts line up.
       const lefts = await block.locator('table').evaluateAll((tables) => tables.map((tb) => tb.querySelector('thead th:nth-child(3)')!.getBoundingClientRect().left));
@@ -97,47 +152,47 @@ test('Haushaltsplan', async ({ page, vos }, info) => {
     await expect(page.locator(`[data-version="${first + 1}"] [data-state="current"]`)).toBeVisible();
     await expect(page.locator(`[data-version="${first}"] [data-state="adopted"]`)).toHaveText(t('budget.state.adopted'));
     await vos.check('Haushaltsplan Nachtrag beschlossen');
-
-    await page.getByRole('link', { name: t('budget.showVersion', { n: first }), exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/budget\\?year=${year}&version=${first}$`));
-    await expect.poll(() => shownVersion(page)).toBe(first);
-    await expect.poll(async () => plain(await areaBlock(page, area).innerText())).toContain(euro(Number(`1${n}000`)));
-    await expect(page.locator('[data-print-budget]')).toContainText(`Haushalt-Probe ${n}, TOP 4`);
-    await expect(page.getByRole('button', { name: t('budget.print'), exact: true })).toBeVisible();
-    await expectHelp(page.locator('main'), 'drucken', t('budget.printHelp'), 'finanzen-haushalt');
-    await vos.check('Haushaltsplan frühere Version');
-
-    // On paper, in the light and the dark project alike: the head with the
-    // club, the version and its decision, no control, dark on white,
-    // nothing wider than the sheet.
-    await page.emulateMedia({ media: 'print' });
-    const sheet = page.locator('[data-print-budget]');
-    await expect(page.locator('[data-print-club]')).toHaveText('Musterverein Testhausen e. V.');
-    await expect(sheet.getByRole('heading', { level: 2, name: t('budget.printTitle', { year, n: first }), exact: true })).toBeVisible();
-    await expect(sheet).toContainText(`Haushalt-Probe ${n}, TOP 4`);
-    await expect(page.locator('[data-printed-at]')).toBeVisible();
-    await expect(areaBlock(page, area)).toBeVisible();
-    await expect(page.locator('#budget-year')).toBeHidden();
-    await expect(page.locator('a[href$="/hilfe/finanzen-haushalt#aufstellen"]')).toBeAttached();
-    const controls = page.locator('a:visible, button:visible, select:visible, input:visible');
-    await expect.poll(() => controls.evaluateAll((els) => els.map((el) => el.outerHTML.slice(0, 160)))).toEqual([]);
-    const look = await page.evaluate(() => {
-      const css = (el: Element) => getComputedStyle(el);
-      const total = document.querySelector('#budget-total')!.closest('section')!;
-      return {
-        scheme: css(document.documentElement).colorScheme,
-        body: css(document.body).backgroundColor,
-        total: css(total).backgroundColor,
-        text: css(document.querySelector('#budget-shown')!).color,
-        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      };
-    });
-    expect(look).toEqual({ scheme: 'light', body: 'rgb(255, 255, 255)', total: 'rgba(0, 0, 0, 0)', text: 'rgb(0, 0, 0)', overflow: 0 });
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await vos.check('Haushaltsplan Druckansicht');
-    await page.emulateMedia({ media: 'screen' });
-    await expect(page.locator('[data-print-club]')).toBeHidden();
   });
+
+  await page.getByRole('link', { name: t('budget.showVersion', { n: first }), exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/budget\\?year=${year}&version=${first}$`));
+  await expect.poll(() => shownVersion(page)).toBe(first);
+  await expect.poll(async () => plain(await areaBlock(page, area).innerText())).toContain(euro(Number(`1${n}000`)));
+  await expect(page.locator('[data-print-budget]')).toContainText(`Haushalt-Probe ${n}, TOP 4`);
+  await expect(page.getByRole('button', { name: t('budget.print'), exact: true })).toBeVisible();
+  await expectHelp(page.locator('main'), 'drucken', t('budget.printHelp'), 'finanzen-haushalt');
+  await vos.check('Haushaltsplan frühere Version');
+
+  // On paper, in the light and the dark project alike: the head with the
+  // club, the version and its decision, no control, dark on white,
+  // nothing wider than the sheet.
+  await page.emulateMedia({ media: 'print' });
+  const sheet = page.locator('[data-print-budget]');
+  await expect(page.locator('[data-print-club]')).toHaveText('Musterverein Testhausen e. V.');
+  await expect(sheet.getByRole('heading', { level: 2, name: t('budget.printTitle', { year, n: first }), exact: true })).toBeVisible();
+  await expect(sheet).toContainText(`Haushalt-Probe ${n}, TOP 4`);
+  await expect(page.locator('[data-printed-at]')).toBeVisible();
+  await expect(areaBlock(page, area)).toBeVisible();
+  await expect(page.locator('#budget-year')).toBeHidden();
+  await expect(page.locator('a[href$="/hilfe/finanzen-haushalt#aufstellen"]')).toBeAttached();
+  const controls = page.locator('a:visible, button:visible, select:visible, input:visible');
+  await expect.poll(() => controls.evaluateAll((els) => els.map((el) => el.outerHTML.slice(0, 160)))).toEqual([]);
+  const look = await page.evaluate(() => {
+    const css = (el: Element) => getComputedStyle(el);
+    const total = document.querySelector('#budget-total')!.closest('section')!;
+    return {
+      scheme: css(document.documentElement).colorScheme,
+      body: css(document.body).backgroundColor,
+      total: css(total).backgroundColor,
+      text: css(document.querySelector('#budget-shown')!).color,
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    };
+  });
+  expect(look).toEqual({ scheme: 'light', body: 'rgb(255, 255, 255)', total: 'rgba(0, 0, 0, 0)', text: 'rgb(0, 0, 0)', overflow: 0 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await vos.check('Haushaltsplan Druckansicht');
+  await page.emulateMedia({ media: 'screen' });
+  await expect(page.locator('[data-print-club]')).toBeHidden();
 
   // Soll und Ist in the overview (F5-iii): the valid version against the
   // actual figures, a card per area with "Spenden" planned in the area of

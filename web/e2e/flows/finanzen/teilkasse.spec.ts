@@ -94,6 +94,10 @@ test('Teilkasse', async ({ page, context, vos }, info) => {
   await expect(page.getByText(t('subCash.noAccess'), { exact: true })).toBeVisible();
   await expectHelp(page.locator('main'), 'was-fehlt', t('subCash.help'), 'finanzen-teilkasse');
   await vos.check('Kai: Kein Zugriff');
+  // The reserves show figures of the whole club: closed too, without a call (F6-ii).
+  await page.goto('/reserves');
+  await expect(page.getByRole('heading', { level: 1, name: t('noAccess.title') })).toBeVisible();
+  await expect(page.getByText(t('subCash.noAccess'), { exact: true })).toBeVisible();
   await page.locator('main').getByRole('link', { name: t('nav.toLedger'), exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('ledger.title') })).toBeVisible();
 });

@@ -1,5 +1,5 @@
 // Package daily is the daily run of the module: at the start and every
-// Every after it lets requests to reopen a year expire, deletes drafts, entries with their lines, number floors,
+// Every after it lets requests to reopen a year and approvals expire, deletes approvals, drafts, entries with their lines, number floors,
 // rows of the audit log and reminders to count past their period, once a month sends
 // the head of the hash chain of every year with entries to the role
 // settings.notify_role (the monthly anchor), and reminds the roles of a
@@ -47,6 +47,8 @@ type Store interface {
 	PurgeRecords(ctx context.Context) (store.PurgeResult, error)
 	PurgeAudit(ctx context.Context) (int, error)
 	ExpireReopenings(ctx context.Context) (int, error)
+	ExpireApprovals(ctx context.Context) (int, error)
+	PurgeApprovals(ctx context.Context) (int, error)
 	DueCountReminders(ctx context.Context) ([]store.CountReminder, error)
 	MarkCountReminder(ctx context.Context, accountID, occasion, dueOn string) error
 	PurgeCountReminders(ctx context.Context) (int, error)
@@ -79,6 +81,13 @@ func Run(ctx context.Context, st Store, n Notifier, log *slog.Logger) {
 	case expired > 0:
 		log.Info("finanzen: reopenings expired", "reopenings", expired)
 	}
+	approvals, err := st.ExpireApprovals(ctx)
+	switch {
+	case err != nil && ctx.Err() == nil:
+		log.Error("finanzen: expiring approvals failed", "err", err)
+	case approvals > 0:
+		log.Info("finanzen: approvals expired", "approvals", approvals)
+	}
 	drafts, err := st.PurgeDrafts(ctx)
 	switch {
 	case err != nil && ctx.Err() == nil:
@@ -93,7 +102,15 @@ func Run(ctx context.Context, st Store, n Notifier, log *slog.Logger) {
 	case res.Years > 0:
 		log.Info("finanzen: records purged", "years", res.Years, "entries", res.Entries, "lines", res.Lines, "number_floors", res.Floors, "cash_counts", res.Counts, "year_closings", res.Closings,
 			"audits", res.Audits, "audit_drafts", res.AuditDrafts, "audit_signatures", res.AuditSignatures, "year_reopenings", res.Reopenings,
-			"carry_corrections", res.CarryCorrections, "cash_box_closings", res.CashBoxClosings, "budgets", res.Budgets, "budget_lines", res.BudgetLines)
+			"carry_corrections", res.CarryCorrections, "cash_box_closings", res.CashBoxClosings, "budgets", res.Budgets, "budget_lines", res.BudgetLines,
+			"reserves", res.Reserves, "reserve_moves", res.ReserveMoves, "reserve_subs_cleared", res.ReserveSubsCleared)
+	}
+	purged, err := st.PurgeApprovals(ctx)
+	switch {
+	case err != nil && ctx.Err() == nil:
+		log.Error("finanzen: purging approvals failed", "err", err)
+	case purged > 0:
+		log.Info("finanzen: approvals purged", "rows", purged)
 	}
 	rows, err := st.PurgeAudit(ctx)
 	switch {

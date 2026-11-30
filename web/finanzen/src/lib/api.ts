@@ -1,6 +1,8 @@
 import type {
   Account,
   AdoptInput,
+  Approval,
+  ApprovalState,
   BudgetDetail,
   BudgetLineInput,
   Budgets,
@@ -32,7 +34,11 @@ import type {
   NextNumber,
   Overview,
   Reopening,
+  ReserveInput,
+  ReserveMoveInput,
+  ReserveYear,
   Restore,
+  ReverseResult,
   Role,
   Settings,
   SettingsInput,
@@ -156,8 +162,19 @@ export const api = {
     return request<EntryPage>('GET', `/api/entries?${q}`);
   },
   book: (body: BookBody) => request<{ entries: Entry[] }>('POST', '/api/entries', body),
+  /** One entry (the cash book of an approval); a sub cash box sees only its own (404 otherwise). */
+  entry: (eid: string) => request<Entry>('GET', `/api/entries/${id(eid)}`),
+  /** The reversals (201), or with four eyes on the approval waiting for a second person (202). */
   reverse: (eid: string, bookedOn: string, reason: string) =>
-    request<{ entries: Entry[] }>('POST', `/api/entries/${id(eid)}/reverse`, { booked_on: bookedOn, reason }),
+    request<ReverseResult>('POST', `/api/entries/${id(eid)}/reverse`, { booked_on: bookedOn, reason }),
+  /** The approvals, oldest first, or those in one state; a sub cash box sees those on its accounts. */
+  approvals: async (state?: ApprovalState) =>
+    (await request<{ approvals: Approval[] | null }>('GET', state ? `/api/approvals?state=${state}` : '/api/approvals')).approvals ?? [],
+  /** Confirms exactly the content shown: payloadSha256 of the approval the dialog showed (409 payload_mismatch otherwise). */
+  confirmApproval: (aid: string, payloadSha256: string) =>
+    request<Approval>('POST', `/api/approvals/${id(aid)}/confirm`, { confirm: true, payload_sha256: payloadSha256 }),
+  /** Withdraws the session's own approval, declines another's. */
+  cancelApproval: (aid: string) => request<Approval>('POST', `/api/approvals/${id(aid)}/cancel`, { confirm: true }),
   drafts: async () => (await request<{ drafts: Draft[] }>('GET', '/api/drafts')).drafts,
   draft: (did: string) => request<Draft>('GET', `/api/drafts/${id(did)}`),
   createDraft: (accountId: string, payload: EntryInput) => request<Draft>('POST', '/api/drafts', { account_id: accountId, payload }),
@@ -229,10 +246,20 @@ export const api = {
   /** Opens a draft: empty, or a copy of the valid version (a supplement). */
   /** Opens a draft; with copyFrom, the valid version of year − 1, version 1 as its copy (F5-iv). */
   createBudget: (year: number, copyFrom?: string) => request<BudgetDetail>('POST', `/api/years/${year}/budgets`, copyFrom ? { copy_from: copyFrom } : {}),
-  /** Replaces every line of the draft. */
-  putBudgetLines: (bid: string, lines: BudgetLineInput[]) => request<BudgetDetail>('PUT', `/api/budgets/${id(bid)}/lines`, { lines }),
+  /** Replaces every line of the draft, if it still has the lines of linesSha256; 409 budget_changed otherwise. */
+  putBudgetLines: (bid: string, lines: BudgetLineInput[], linesSha256: string) =>
+    request<BudgetDetail>('PUT', `/api/budgets/${id(bid)}/lines`, { lines, lines_sha256: linesSha256 }),
   adoptBudget: (bid: string, body: AdoptInput) => request<BudgetDetail>('POST', `/api/budgets/${id(bid)}/adopt`, body),
   discardBudget: (bid: string) => request<void>('DELETE', `/api/budgets/${id(bid)}`),
   /** The departments of the core, only ID and name; 503 core_unavailable without the core. */
   departments: async () => (await request<{ departments: Department[] }>('GET', '/api/departments')).departments,
+  /** The reserves of a year with their figures, the moves of the year and the hints (F6-i). */
+  reserves: (year: number) => request<ReserveYear>('GET', `/api/years/${year}/reserves`),
+  createReserve: (body: ReserveInput) => request<unknown>('POST', '/api/reserves', body),
+  /** Only without a move; 409 reserve_has_moves otherwise. */
+  deleteReserve: (rid: string) => request<void>('DELETE', `/api/reserves/${id(rid)}`),
+  /** An allocation or a release; 409 reserve_negative when a year would end below 0. */
+  recordReserveMove: (rid: string, body: ReserveMoveInput) => request<unknown>('POST', `/api/reserves/${id(rid)}/moves`, body),
+  /** The reversal of a move with its reason; 409 move_reversed, is_reversal or reserve_negative. */
+  reverseReserveMove: (mid: string, reason: string) => request<unknown>('POST', `/api/reserve-moves/${id(mid)}/reverse`, { confirm: true, reason }),
 };

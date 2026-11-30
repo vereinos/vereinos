@@ -111,6 +111,30 @@ type CatalogModule struct {
 	// GuestRightNames are the names of the guest rights from
 	// provides.right_names (a right without a name is missing there).
 	GuestRightNames map[string]map[string]string `json:"guest_right_names"`
+	// Ledger are the kinds of provides.ledger of the catalog version in
+	// their order; [] without.
+	Ledger []CatalogLedgerKind `json:"ledger"`
+}
+
+// CatalogLedgerKind is a kind of provides.ledger: the booking
+// suggestions the module offers the cash book, and whether they are
+// single items of a person.
+type CatalogLedgerKind struct {
+	Kind     string            `json:"kind"`
+	Name     map[string]string `json:"name"`
+	Personal bool              `json:"personal"`
+}
+
+// ledgerKinds returns the kinds of provides.ledger of m for the catalog.
+func ledgerKinds(m *manifest.Manifest) []CatalogLedgerKind {
+	out := []CatalogLedgerKind{}
+	if m.Provides.Ledger == nil {
+		return out
+	}
+	for _, k := range m.Provides.Ledger.Kinds {
+		out = append(out, CatalogLedgerKind{Kind: k.Kind, Name: k.Name, Personal: k.Personal != nil && *k.Personal})
+	}
+	return out
 }
 
 // guestRights returns the guest rights of m and their names for the
@@ -163,6 +187,9 @@ type CatalogPrevious struct {
 	// GuestRights are provides.guest_rights of the installed version; []
 	// without, and when the stored module.json cannot be read.
 	GuestRights []string `json:"guest_rights"`
+	// Ledger are the kinds of provides.ledger of the installed version;
+	// [] without, and when the stored module.json cannot be read.
+	Ledger []CatalogLedgerKind `json:"ledger"`
 }
 
 // CatalogResources are the limits from the manifest.
@@ -384,7 +411,7 @@ func catalogModules(entries []catalogEntry, dir string, noPull bool, log *slog.L
 			Image: m.Image, IngressPath: ingressPath(m),
 			Resources:   CatalogResources{MemoryMB: m.Resources.MemoryMB, CPU: m.Resources.CPU},
 			Permissions: nonNil(m.Permissions), Installed: st != nil, ManifestSHA256: manifestSHA256(e.raw),
-			Consent: []string{}, Unsupported: []string{}, RoleHints: roleHints(m),
+			Consent: []string{}, Unsupported: []string{}, RoleHints: roleHints(m), Ledger: ledgerKinds(m),
 		}
 		cm.GuestRights, cm.GuestRightNames = guestRights(m)
 		if st != nil {
@@ -410,7 +437,7 @@ func servedOnSocket(e catalogEntry, st *State) bool {
 // cannot be done, and the installed version. A stored manifest that
 // cannot be read offers no update.
 func updateOffer(cm *CatalogModule, e catalogEntry, dir string, st *State, noPull bool, log *slog.Logger) {
-	cm.Previous = &CatalogPrevious{Version: st.Version, Permissions: []string{}, GuestRights: []string{}}
+	cm.Previous = &CatalogPrevious{Version: st.Version, Permissions: []string{}, GuestRights: []string{}, Ledger: []CatalogLedgerKind{}}
 	oldRaw, err := os.ReadFile(manifestPath(dir, st.ID))
 	var old *manifest.Manifest
 	if err == nil {
@@ -421,7 +448,7 @@ func updateOffer(cm *CatalogModule, e catalogEntry, dir string, st *State, noPul
 		return
 	}
 	cm.Previous = &CatalogPrevious{Version: old.Version, Image: old.Image, Egress: old.Egress, IngressPath: ingressPath(old), Permissions: nonNil(old.Permissions),
-		GuestRights: nonNil(old.Provides.GuestRights)}
+		GuestRights: nonNil(old.Provides.GuestRights), Ledger: ledgerKinds(old)}
 	cm.Consent = nonNil(consentChanges(old, e.m))
 	cm.Unsupported = nonNil(unsupportedChanges(old, e.m))
 	c, err := compareVersions(st.Version, e.m.Version)

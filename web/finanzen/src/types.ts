@@ -25,6 +25,8 @@ export interface Me {
    * core did not tell the roles.
    */
   sub_cash?: { account_ids: string[] };
+  /** Whether a reversal needs a second person (settings.four_eyes); also for a sub cash box alone, which may not read the settings. */
+  four_eyes: boolean;
 }
 
 export const KEY_STATES = ['ok', 'key_unavailable', 'key_changed'] as const;
@@ -38,6 +40,8 @@ export type Template = (typeof TEMPLATES)[number];
 export interface Settings {
   notify_role: string;
   small_business: boolean;
+  /** A reversal takes effect only when another account confirms it (F4d). */
+  four_eyes: boolean;
   /** The template of categories applied last, null before the first. */
   template: string | null;
   created_at: string;
@@ -46,10 +50,11 @@ export interface Settings {
   restore_pending: boolean;
 }
 
-/** The body of PUT /api/settings; notify_role null is the default role. */
+/** The body of PUT /api/settings; notify_role null is the default role, four_eyes missing keeps the switch. */
 export interface SettingsInput {
   small_business: boolean;
   notify_role: string | null;
+  four_eyes?: boolean;
 }
 
 /** The four areas of a club (§ 63 Abs. 3 AO), in the order of the form. */
@@ -834,6 +839,8 @@ export interface BudgetDetail extends Budget {
 /** GET /api/years/{year}/budgets: every version, oldest first, and the ID of the valid one (null without). */
 export interface Budgets {
   year: number;
+  /** false for the year right after the last fiscal year, not opened yet. */
+  opened: boolean;
   budgets: Budget[];
   current: string | null;
 }
@@ -849,3 +856,115 @@ export interface AdoptInput {
   adopted_ref?: string;
   lines_sha256: string;
 }
+
+/** The kinds of a reserve, § 62 Abs. 1 Nr. 1–3 AO, in the order of the list (store.ReserveKinds). */
+export const RESERVE_KINDS = ['PURPOSE', 'REPLACEMENT', 'FREE'] as const;
+export type ReserveKind = (typeof RESERVE_KINDS)[number];
+/** The kinds of a move of a reserve: an allocation adds, a release takes away. */
+export const RESERVE_MOVE_KINDS = ['ALLOCATE', 'RELEASE'] as const;
+export type ReserveMoveKind = (typeof RESERVE_MOVE_KINDS)[number];
+/** The hints of the list of a year (codes only, never a lock): of the year, of a reserve (no_plan), of a move (late_allocation). */
+export const HINT_CODES = ['timely_use_exempt', 'free_cap', 'replacement_cap', 'exceeds_funds', 'no_plan', 'late_allocation'] as const;
+
+/** The state on January 1st, the allocations and releases of a year (reversals subtracted) and the state on December 31st, in cents. */
+export interface ReserveFigures {
+  opening_cents: number;
+  allocated_cents: number;
+  released_cents: number;
+  closing_cents: number;
+}
+
+/** A reserve without its moves (F6-i); no account of a person. hints holds no_plan or nothing. */
+export interface Reserve {
+  id: string;
+  kind: ReserveKind;
+  name: string;
+  purpose: string;
+  planned_year: number | null;
+  created_year: number;
+  created_at: string;
+  has_moves: boolean;
+  hints: string[];
+}
+
+/** A move; a reversal has reverses_id and reason and no decision, an original that was reversed reversed_by. */
+export interface ReserveMove {
+  id: string;
+  reserve_id: string;
+  year: number;
+  kind: ReserveMoveKind;
+  amount_cents: number;
+  decided_on: string | null;
+  decided_body: BudgetBody | null;
+  decided_ref: string | null;
+  reverses_id: string | null;
+  reversed_by: string | null;
+  reason: string | null;
+  recorded_at: string;
+  hints: string[];
+}
+
+/** A reserve in the list of a year with its figures and the moves of the year. */
+export interface ReserveInYear extends Reserve, ReserveFigures {
+  moves: ReserveMove[];
+}
+
+/** GET /api/years/{year}/reserves: the reserves by kind and name, their sums, the closing balances of every account together and the hints of the year. */
+export interface ReserveYear {
+  year: number;
+  reserves: ReserveInYear[];
+  totals: ReserveFigures;
+  funds_cents: number;
+  hints: string[];
+}
+
+/** The body of POST /api/reserves; planned_year is left out when empty. */
+export interface ReserveInput {
+  kind: ReserveKind;
+  name: string;
+  purpose: string;
+  planned_year?: number;
+}
+
+/** The body of POST /api/reserves/{id}/moves; decided_ref is left out when empty. */
+export interface ReserveMoveInput {
+  confirm: true;
+  year: number;
+  kind: ReserveMoveKind;
+  amount_cents: number;
+  decided_on: string;
+  decided_body: BudgetBody;
+  decided_ref?: string;
+}
+
+/** The states of an approval (store.ApprovalStates), in the order of a filter. */
+export const APPROVAL_STATES = ['PENDING', 'CONFIRMED', 'DECLINED', 'WITHDRAWN', 'EXPIRED'] as const;
+export type ApprovalState = (typeof APPROVAL_STATES)[number];
+
+/** The content of an approval of a reversal (action REVERSE). */
+export interface ReversePayload {
+  action: string;
+  entry_id: string;
+  booked_on: string;
+  reason: string;
+}
+
+/**
+ * An approval (F4d) as GET /api/approvals shows it: the content to
+ * confirm with its SHA-256, no person; mine marks the session's own.
+ */
+export interface Approval {
+  id: string;
+  action: string;
+  object_id: string;
+  payload: ReversePayload;
+  payload_sha256: string;
+  state: ApprovalState;
+  requested_at: string;
+  expires_at: string;
+  decided_at: string | null;
+  mine: boolean;
+}
+
+/** POST /api/entries/{id}/reverse: the reversals (201), or with four eyes the approval waiting for a second person (202). */
+export type ReverseResult = { entries: Entry[]; approval?: undefined } | { approval: Approval; entries?: undefined };

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"strings"
 	"testing"
@@ -107,6 +108,14 @@ func TestPairAccountNoLeak(t *testing.T) {
 	ownPair := halfOn(t, b.book(b.transfer(b.cash.ID, b.k3.ID, "2026-11-20", 100)), b.cash.ID)
 	draft := b.draft(b.cash.ID)
 	count := b.count(b.cash.ID, "2026-11-21", b.preview(b.cash.ID, "2026-11-21").BookCents)
+	ctx := context.Background()
+	own, err := b.store.RequestReverse(ctx, ownPair.ID, "2026-11-25", "Irrtum", "sub-teil")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.store.RequestReverse(ctx, inK1.ID, "2026-11-25", "Irrtum", "sub-kasse"); err != nil {
+		t.Fatal(err)
+	}
 	routes := 0
 	for _, rt := range b.srv.routes() {
 		if rt.partial == partialDeny {
@@ -132,6 +141,10 @@ func TestPairAccountNoLeak(t *testing.T) {
 			}
 		case "POST /api/drafts":
 			body = map[string]any{"account_id": b.cash.ID, "payload": map[string]any{}}
+		case "GET /api/approvals/{id}":
+			target = "/api/approvals/" + own.ID
+		case "POST /api/approvals/{id}/cancel":
+			target, body = "/api/approvals/"+own.ID+"/cancel", confirmed
 		case "GET /api/accounts/{id}/count":
 			target += "?day=2026-11-25"
 		case "GET /api/accounts/{id}/counts":

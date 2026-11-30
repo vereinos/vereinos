@@ -1,4 +1,5 @@
 import { expect, test } from '../../src/check.ts';
+import { pageFetch } from '../../src/fetch.ts';
 import { createApiary, createHive, expectMenuActive, names, openMenuEntry, signIn, t } from './steps.ts';
 
 // W5: a hive moves from one apiary to another with the dialog "Umsetzen",
@@ -80,12 +81,9 @@ test('Wanderung und Jahresbilanz', async ({ page, vos }, info) => {
   await expect(print).toHaveAttribute('href', `/api/reports/year/print?basis=beeyear&year=${year}`);
   await expect(csv).toHaveAttribute('download', '');
   await vos.check('Jahresbilanz Bienenjahr');
-  const file = await page.evaluate(async (path) => {
-    const r = await fetch(path, { credentials: 'same-origin' });
-    return { status: r.status, type: r.headers.get('Content-Type') ?? '' };
-  }, `/api/reports/year/csv?basis=beeyear&year=${year}`);
+  const file = await pageFetch(page, 'GET', `/api/reports/year/csv?basis=beeyear&year=${year}`);
   expect(file.status).toBe(200);
-  expect(file.type).toContain('text/csv');
+  expect(file.headers['content-type'] ?? '').toContain('text/csv');
 
   const [tab] = await Promise.all([page.waitForEvent('popup'), print.click()]);
   await tab.waitForLoadState();

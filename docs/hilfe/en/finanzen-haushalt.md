@@ -4,7 +4,7 @@ In the **budget** the club records what it plans to take in and spend in the fis
 
 ## Drawing it up {#aufstellen}
 
-To get there: open **Overview**, choose the year, tap **Budget …**. At the top you choose the year; without a choice the page shows the current year if it is opened, else the youngest.
+To get there: open **Overview**, choose the year, tap **Budget …**. At the top you choose the year; without a choice the page shows the current year if it is opened, else the youngest. You can draw up and adopt the budget of the year after the last opened one before it is opened: it appears as “… (not opened yet)” in the list.
 
 If the year has no budget yet, tap **Draw up budget**. This creates **version 1** as a **draft**, empty at first. With **Add line** you enter per line:
 - the **category** – every active category, plus deactivated ones already in the plan,

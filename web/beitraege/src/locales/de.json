@@ -837,5 +837,47 @@
       "CREDITOR": "Gläubiger-ID oder Vereinskonto geändert",
       "CHANGED": "geändert"
     }
+  },
+  "report": {
+    "title": "Abrechnung je Abteilung",
+    "intro": "Was die Mitglieder für einen Zeitraum zahlen sollen, was davon schon bezahlt ist und was noch fehlt – je Abteilung und Beitragsart. Nur Summen und Anzahlen, keine Namen.",
+    "byPeriod": "Es zählen die Beiträge für diesen Zeitraum, egal wann das Geld eingegangen ist: Eine Zahlung im März für den Januar steht beim Januar.",
+    "columns": "Soll: was fällig ist. Ist: was bezahlt wurde. Offen: was noch fehlt. Guthaben: was zu viel gezahlt wurde.",
+    "columnsHelp": "Was die Spalten bedeuten",
+    "smallRows": "Wenige Mitglieder in markierten Zeilen: Deren Summen lassen auf einzelne Personen schließen, vor Weitergabe prüfen.",
+    "smallRow": "Wenige Mitglieder",
+    "smallHelp": "Vor der Weitergabe",
+    "feeTypeOf": "Beitragsart: {{name}}",
+    "periodLabel": "Zeitraum der Abrechnung",
+    "noBankFees": "Rücklastschriftgebühren gehören zum ganzen Jahr: Sie erscheinen nur, wenn du ein Jahr wählst.",
+    "status_one": "{{period}}: {{count}} Abteilung",
+    "status_other": "{{period}}: {{count}} Abteilungen",
+    "empty": "Für {{period}} gibt es keine Sollposten.",
+    "total": "Gesamt",
+    "sum": "Summe",
+    "membersOnce": "Wer in mehreren Abteilungen ist, zählt in jeder Abteilung mit, in der Gesamtzahl aber nur einmal.",
+    "small": "Wenige Mitglieder: Summen lassen auf einzelne Personen schließen, vor Weitergabe prüfen.",
+    "bankFees": "Rücklastschriftgebühren",
+    "unknownDepartment": "Unbekannte Abteilung ({{id}})",
+    "unknownFeeType": "Unbekannte Beitragsart ({{id}})",
+    "returnedCell": "{{amount}} ({{count}})",
+    "tableOf": "Abrechnung {{name}}",
+    "filesTitle": "Für die Buchhaltung",
+    "filesText": "Die CSV-Datei und der Ausdruck enthalten dieselben Summen wie diese Seite.",
+    "lang": "Sprache von CSV und Ausdruck",
+    "csv": "CSV herunterladen",
+    "print": "Drucken",
+    "col": {
+      "feeType": "Beitragsart",
+      "members": "Mitglieder",
+      "charged": "Soll",
+      "received": "Eingänge",
+      "returned": "Rücklastschriften",
+      "refunded": "Erstattungen",
+      "offset": "Verrechnungen",
+      "paid": "Ist",
+      "open": "Offen",
+      "credit": "Guthaben"
+    }
   }
 }

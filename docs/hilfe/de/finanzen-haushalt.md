@@ -4,7 +4,7 @@ Im **Haushaltsplan** hält der Verein fest, was er im Geschäftsjahr einnehmen u
 
 ## Aufstellen {#aufstellen}
 
-So kommst du hin: **Übersicht** öffnen, das Jahr wählen, **Haushaltsplan …** tippen. Oben wählst du das Jahr; ohne Wahl zeigt die Seite das laufende Jahr, wenn es eröffnet ist, sonst das jüngste.
+So kommst du hin: **Übersicht** öffnen, das Jahr wählen, **Haushaltsplan …** tippen. Oben wählst du das Jahr; ohne Wahl zeigt die Seite das laufende Jahr, wenn es eröffnet ist, sonst das jüngste. Den Plan für das Jahr nach dem letzten eröffneten kannst du schon vor der Eröffnung aufstellen und beschließen: Es steht als „… (noch nicht eröffnet)“ in der Auswahl.
 
 Gibt es für das Jahr noch keinen Plan, tippst du **Haushaltsplan aufstellen**. Dann entsteht **Version 1** als **Entwurf**, zunächst leer. Mit **Position hinzufügen** trägst du je Position ein:
 - die **Kategorie** – alle aktiven Kategorien, dazu deaktivierte, die schon im Plan stehen,

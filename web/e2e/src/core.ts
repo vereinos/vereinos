@@ -380,7 +380,11 @@ export async function reauth(page: Page): Promise<void> {
     const begin = (await (await post('/reauth/begin')).json()) as { ceremony: string; options: PublicKeyCredentialRequestOptionsJSON };
     const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(begin.options);
     const cred = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential;
-    return (await post('/reauth/finish', { ceremony: begin.ceremony, credential: cred.toJSON() })).status;
+    const finish = await post('/reauth/finish', { ceremony: begin.ceremony, credential: cred.toJSON() });
+    // Read every answer to the end: an unread body keeps the request open,
+    // and every later check would wait for network idle until its time runs out.
+    await finish.text();
+    return finish.status;
   });
   if (res !== 200 && res !== 204) throw new Error(`reauth: HTTP ${res}`);
 }
@@ -421,11 +425,18 @@ export async function acceptInvite(page: Page, link: string, displayName: string
             credentials: 'same-origin',
           });
         const res = await post('/invite/begin', { token, display_name: displayName });
-        if (!res.ok) return res.status;
+        // Read every answer to the end: an unread body keeps the request open,
+        // and every later check would wait for network idle until its time runs out.
+        if (!res.ok) {
+          await res.text();
+          return res.status;
+        }
         const begin = (await res.json()) as { ceremony: string; options: PublicKeyCredentialCreationOptionsJSON };
         const publicKey = PublicKeyCredential.parseCreationOptionsFromJSON(begin.options);
         const cred = (await navigator.credentials.create({ publicKey })) as PublicKeyCredential;
-        return (await post('/invite/finish', { ceremony: begin.ceremony, credential: cred.toJSON() })).status;
+        const finish = await post('/invite/finish', { ceremony: begin.ceremony, credential: cred.toJSON() });
+        await finish.text();
+        return finish.status;
       },
       { token, displayName },
     );

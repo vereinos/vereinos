@@ -54,6 +54,13 @@ const (
 	// CREATED_FROM_PREVIOUS (F5-iv), LINES_SET, ADOPTED or DISCARDED
 	// (F5-i). No amounts, no texts, not the id of the source.
 	AuditBudgetChanged = "BUDGET_CHANGED"
+	// AuditReserveChanged: object the reserve for CREATED and DELETED,
+	// the new move for MOVE_RECORDED and MOVE_REVERSED (F6-i). No
+	// amounts, names, purpose, reference or reason.
+	AuditReserveChanged = "RESERVE_CHANGED"
+	// AuditApproval: object the approval, detail REQUESTED, CONFIRMED,
+	// DECLINED, WITHDRAWN or EXPIRED (F4d). No payload, no reason.
+	AuditApproval = "APPROVAL"
 )
 
 // The details of audit_log: no texts, amounts or names.
@@ -98,6 +105,12 @@ const (
 	// DetailCreatedFromPrevious: version 1 as a copy of the current
 	// version of the year before (F5-iv).
 	DetailCreatedFromPrevious = "CREATED_FROM_PREVIOUS"
+	// The moves of a reserve (F6-i).
+	DetailMoveRecorded = "MOVE_RECORDED"
+	DetailMoveReversed = "MOVE_REVERSED"
+	// Switching four eyes on and off (F4d), with SETTINGS_CHANGED.
+	DetailFourEyesOn  = "FOUR_EYES_ON"
+	DetailFourEyesOff = "FOUR_EYES_OFF"
 )
 
 // settingsObject is the object_id of AuditSettingsChanged.
@@ -108,14 +121,15 @@ var (
 		AuditCategoryChanged: true, AuditCostCenterChanged: true, AuditTemplateApplied: true, AuditEntryBooked: true, AuditEntryReversed: true,
 		AuditRestoreAck: true, AuditRecordsPurged: true, AuditAnchorSent: true, AuditCountSaved: true, AuditScopeChanged: true,
 		AuditYearClosed: true, AuditDraftChanged: true, AuditSigned: true, AuditReopenRequest: true, AuditYearReopened: true,
-		AuditBudgetChanged: true}
+		AuditBudgetChanged: true, AuditReserveChanged: true, AuditApproval: true}
 	auditDetails = map[string]bool{DetailCreated: true, DetailUpdated: true, DetailDeactivated: true, DetailReactivated: true,
 		DetailManual: true, DetailImport: true, DetailReversed: true, DetailCount: true, DetailCarryCorrection: true,
 		DetailTakings: true, DetailDifference: true, DetailNoEntry: true,
 		DetailConfirmed: true, DetailDeleted: true, DetailSent: true, DetailClosed: true, DetailCarried: true,
 		DetailDiscarded: true, DetailSigned: true, DetailCompleted: true,
 		DetailRequested: true, DetailWithdrawn: true, DetailDeclined: true, DetailExpired: true, DetailOpen: true,
-		DetailLinesSet: true, DetailAdopted: true, DetailCreatedFromPrevious: true}
+		DetailLinesSet: true, DetailAdopted: true, DetailCreatedFromPrevious: true,
+		DetailMoveRecorded: true, DetailMoveReversed: true, DetailFourEyesOn: true, DetailFourEyesOff: true}
 )
 
 // auditTrigger stops a DELETE of a row of audit_log younger than

@@ -22,7 +22,7 @@ func (f fixture) adoptedBudget(t *testing.T, year int, adoptedOn string) BudgetD
 	d, err = f.s.SetBudgetLines(ctx, d.ID, []BudgetLineInput{
 		{CategoryID: f.in, Area: "IDEELL", Direction: DirIn, AmountCents: 50_000},
 		{CategoryID: f.out, Area: "IDEELL", Direction: DirOut, AmountCents: 20_000},
-	}, "sub-kasse")
+	}, d.LinesSHA256, "sub-kasse")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestBudgetParallel(t *testing.T) {
 	if _, ok := ids.Load(draft.ID); !ok || draft.Version != 1 {
 		t.Fatalf("%+v", draft)
 	}
-	d, err := f.s.SetBudgetLines(ctx, draft.ID, []BudgetLineInput{{CategoryID: f.in, Area: "IDEELL", Direction: DirIn, AmountCents: 100}}, "sub-kasse")
+	d, err := f.s.SetBudgetLines(ctx, draft.ID, []BudgetLineInput{{CategoryID: f.in, Area: "IDEELL", Direction: DirIn, AmountCents: 100}}, emptyLinesSHA256, "sub-kasse")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,15 +241,17 @@ func TestMigrateToBudgets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`DROP TABLE budget_lines`, `DROP TABLE budgets`, `DELETE FROM schema_migrations WHERE version = 14`} {
+	// Back to 0013: the tables of later migrations go too.
+	for _, q := range append(undoApprovals, `DROP TABLE reserve_moves`, `DROP TABLE reserves`, `DROP TABLE budget_lines`, `DROP TABLE budgets`,
+		`DELETE FROM schema_migrations WHERE version >= 14`) {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
 		}
 	}
 	db.Close()
 	s := open(t, path, Options{Now: func() time.Time { return today }})
-	if v := latestVersion(t); v != 14 {
-		t.Fatalf("latest migration %d", v)
+	if n := (fixture{s: s}).count(t, `SELECT max(version) FROM schema_migrations`); n != latestVersion(t) || n < 15 {
+		t.Fatalf("version %d", n)
 	}
 	f.s = s
 	f.adoptedBudget(t, 2026, "2026-01-15")
@@ -260,7 +262,8 @@ func TestMigrateToBudgets(t *testing.T) {
 
 // TestPurgeBudgets: the purge run deletes every version of a year with
 // its lines on the day after retain_until (December 31st of the year +
-// retention.RecordYears), not on that day (AK 10).
+// retention.RecordYears), not on that day (AK 10); the budget of the next
+// year, not opened, keeps its own retain_until.
 func TestPurgeBudgets(t *testing.T) {
 	ctx := context.Background()
 	f, c := clockFixture(t, noon("2015-06-01"), Options{})
@@ -275,6 +278,10 @@ func TestPurgeBudgets(t *testing.T) {
 	if _, err := f.s.CreateBudget(ctx, 2015, "sub-kasse", ""); err != nil {
 		t.Fatal(err)
 	}
+	next := f.adoptedBudget(t, 2016, "2015-05-21")
+	if err := f.s.db.QueryRow(`SELECT retain_until FROM budgets WHERE id = ?`, next.ID).Scan(&retain); err != nil || retain != "2026-12-31" {
+		t.Fatalf("next year: %s %v", retain, err)
+	}
 	c.set(noon("2025-12-31"))
 	if res, err := f.s.PurgeRecords(ctx); err != nil || res.Budgets != 0 || res.Years != 0 {
 		t.Fatalf("on the last day: %+v %v", res, err)
@@ -284,8 +291,11 @@ func TestPurgeBudgets(t *testing.T) {
 	if err != nil || res.Budgets != 2 || res.BudgetLines != 4 || res.Years != 1 {
 		t.Fatalf("%+v %v", res, err)
 	}
-	if n := f.count(t, `SELECT count(*) FROM budgets`) + f.count(t, `SELECT count(*) FROM budget_lines`); n != 0 {
-		t.Fatalf("%d rows left", n)
+	if n := f.count(t, `SELECT count(*) FROM budgets WHERE year = 2015`); n != 0 {
+		t.Fatalf("%d budgets of 2015 left", n)
+	}
+	if n := f.count(t, `SELECT count(*) FROM budgets WHERE id = ?`, next.ID) + f.count(t, `SELECT count(*) FROM budget_lines`); n != 3 {
+		t.Fatalf("next year: %d rows", n)
 	}
 	if n := f.count(t, `SELECT count(*) FROM audit_log WHERE action = 'RECORDS_PURGED' AND object_id = '2015'`); n != 1 {
 		t.Fatalf("audit %d", n)
@@ -353,7 +363,7 @@ func TestBudgetCopyFromPrevious(t *testing.T) {
 		{CategoryID: f.in, Area: "IDEELL", Direction: DirIn, AmountCents: 60_000},
 		{CategoryID: f.out, Area: "IDEELL", Direction: DirOut, AmountCents: 20_000},
 		{CategoryID: f.both, Area: "WGB", Direction: DirOut, AmountCents: 1_234},
-	}, "sub-kasse")
+	}, v2.LinesSHA256, "sub-kasse")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -378,7 +388,7 @@ func TestBudgetCopyFromPrevious(t *testing.T) {
 		{"of the same year", 2026, v2.ID, ErrBudgetExists},
 		{"no UUID", 2027, "kaputt", ErrInvalid},
 		{"upper case", 2027, strings.ToUpper(v2.ID), ErrInvalid},
-		{"no fiscal year", 2028, v2.ID, ErrYearNotFound},
+		{"no fiscal year", 2029, v2.ID, ErrYearNotFound},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := f.s.CreateBudget(ctx, tc.year, "sub-kasse", tc.from); !errors.Is(err, tc.want) {

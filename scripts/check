@@ -6,7 +6,7 @@ set -eu
 cd "$(dirname "$0")/.."
 run=./scripts/go-run
 
-echo "→ gofmt";  out=$($run gofmt -l core packaging modules scripts); [ -z "$out" ] || { echo "gofmt needed:"; echo "$out"; exit 1; }
+echo "→ gofmt";  out=$($run gofmt -l core packaging modules scripts sdk); [ -z "$out" ] || { echo "gofmt needed:"; echo "$out"; exit 1; }
 echo "→ vet";    $run go vet ./...
 echo "→ test";   $run go test ./...
 # Minimizing is cut short: with the default of 60 s per new input a short run fuzzes hardly at all.

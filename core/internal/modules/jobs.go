@@ -165,6 +165,28 @@ type CatalogModule struct {
 	// the names of those rights it has (manifest.ValidGuestRights).
 	GuestRights     []string
 	GuestRightNames map[string]map[string]string
+	// Ledger are the kinds of provides.ledger of the catalog version, in
+	// their order (manifest.ValidLedgerKinds); empty without.
+	Ledger []CatalogLedgerKind
+}
+
+// CatalogLedgerKind is a kind of booking suggestions a catalog module
+// offers the cash book; Personal marks single items of a person.
+type CatalogLedgerKind struct {
+	Kind     string
+	Name     map[string]string
+	Personal bool
+}
+
+// catalogLedger copies kinds of provides.ledger from the catalog of the
+// supervisor that passed manifest.ValidLedgerKinds (so personal is
+// set); never nil. An older supervisor sends none.
+func catalogLedger(ws []manifest.LedgerKind) []CatalogLedgerKind {
+	out := make([]CatalogLedgerKind, len(ws))
+	for i, w := range ws {
+		out[i] = CatalogLedgerKind{Kind: w.Kind, Name: maps.Clone(w.Name), Personal: *w.Personal}
+	}
+	return out
 }
 
 // CatalogRoleHint is a suggested role of a catalog module: ID, name and
@@ -226,6 +248,8 @@ type CatalogPrevious struct {
 	Permissions []string
 	// GuestRights are provides.guest_rights of the installed version.
 	GuestRights []string
+	// Ledger are the kinds of provides.ledger of the installed version.
+	Ledger []CatalogLedgerKind
 }
 
 // Job is an install, remove, start, stop, backup or transport the
@@ -377,16 +401,18 @@ func (c *Client) Catalog(ctx context.Context) ([]CatalogModule, error) {
 			IngressPath      string   `json:"ingress_path"`
 			Unsupported      []string `json:"unsupported"`
 			Previous         *struct {
-				Version     string   `json:"version"`
-				Image       string   `json:"image"`
-				Egress      bool     `json:"egress"`
-				IngressPath string   `json:"ingress_path"`
-				Permissions []string `json:"permissions"`
-				GuestRights []string `json:"guest_rights"`
+				Version     string                `json:"version"`
+				Image       string                `json:"image"`
+				Egress      bool                  `json:"egress"`
+				IngressPath string                `json:"ingress_path"`
+				Permissions []string              `json:"permissions"`
+				GuestRights []string              `json:"guest_rights"`
+				Ledger      []manifest.LedgerKind `json:"ledger"`
 			} `json:"previous"`
 			RoleHints       []wireRoleHint               `json:"role_hints"`
 			GuestRights     []string                     `json:"guest_rights"`
 			GuestRightNames map[string]map[string]string `json:"guest_right_names"`
+			Ledger          []manifest.LedgerKind        `json:"ledger"`
 		}
 		if err := json.Unmarshal(raw, &w); err != nil {
 			c.drop(idOf(raw), "malformed")
@@ -431,6 +457,8 @@ func (c *Client) Catalog(ctx context.Context) ([]CatalogModule, error) {
 			problem = "previous"
 		case !manifest.ValidGuestRights(w.ID, w.GuestRights) || !validGuestRightNames(w.GuestRights, w.GuestRightNames):
 			problem = "guest_rights"
+		case !manifest.ValidLedgerKinds(w.Ledger), w.Previous != nil && !manifest.ValidLedgerKinds(w.Previous.Ledger):
+			problem = "ledger"
 		case seen[w.ID]:
 			problem = "duplicate"
 		}
@@ -450,11 +478,12 @@ func (c *Client) Catalog(ctx context.Context) ([]CatalogModule, error) {
 			ManifestSHA256: w.ManifestSHA256, InstalledVersion: w.InstalledVersion, UpdateAvailable: w.UpdateAvailable,
 			Consent: append([]string{}, w.Consent...), Image: w.Image, IngressPath: w.IngressPath,
 			Unsupported: append([]string{}, w.Unsupported...), RoleHints: hints,
-			GuestRights: append([]string{}, w.GuestRights...), GuestRightNames: cloneNames(w.GuestRightNames),
+			GuestRights: append([]string{}, w.GuestRights...), GuestRightNames: cloneNames(w.GuestRightNames), Ledger: catalogLedger(w.Ledger),
 		})
 		if p := w.Previous; p != nil {
 			out[len(out)-1].Previous = &CatalogPrevious{Version: p.Version, Image: p.Image, Egress: p.Egress,
-				IngressPath: p.IngressPath, Permissions: append([]string{}, p.Permissions...), GuestRights: append([]string{}, p.GuestRights...)}
+				IngressPath: p.IngressPath, Permissions: append([]string{}, p.Permissions...), GuestRights: append([]string{}, p.GuestRights...),
+				Ledger: catalogLedger(p.Ledger)}
 		}
 	}
 	return out, nil

@@ -2329,8 +2329,9 @@
       "egressOff": "May no longer connect to the internet.",
       "ingressPath": "Address of its own interface:",
       "ingressInternal": "The internal connection to its own interface changes.",
-      "provides": "Changes what it offers VereinOS (rights of its own, notifications, tiles, counters, exports, pages for all members).",
+      "provides": "Changes what it offers VereinOS (rights of its own, notifications, tiles, counters, exports, pages for all members, booking suggestions for the cash book).",
       "guestRights": "New guest rights:",
+      "ledger": "New booking suggestions for the cash book, or ones that now refer to individual people:",
       "image": "The program comes from another source:",
       "nothing": "Rights and internet access stay the same.",
       "unsupportedTitle": "This update is not possible here",
@@ -2350,6 +2351,11 @@
     "guestRights": {
       "title": "Guests",
       "intro": "Hosts can give guests these rights, only on things they share themselves."
+    },
+    "ledger": {
+      "title": "Booking suggestions for the cash book",
+      "intro": "{{module}} offers the club's cash book booking suggestions of these kinds, for example as daily totals: date, amount and kind, without names or account details. Only a module with the right to fetch booking suggestions can collect them; every fetch is recorded in the audit log.",
+      "personal": "Personal data: refers to individual people. No names, but amounts of single transactions can be read from it."
     },
     "setup": {
       "start": "Configure settings",

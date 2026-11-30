@@ -112,9 +112,11 @@ type BudgetDetail struct {
 }
 
 // Budgets is GET /api/years/{year}/budgets: every version, oldest first,
-// and Current, the highest adopted one (nil without).
+// Current, the highest adopted one (nil without), and whether the year is
+// opened (false for the next year, see budgetYear).
 type Budgets struct {
 	Year    int      `json:"year"`
+	Opened  bool     `json:"opened"`
 	Budgets []Budget `json:"budgets"`
 	Current *string  `json:"current"`
 }
@@ -262,16 +264,38 @@ func withLines(ctx context.Context, q querier, b Budget) (BudgetDetail, error) {
 	return d, nil
 }
 
+// budgetYear reports whether year takes a budget: a fiscal year is
+// opened, the year right after the last fiscal year is not opened yet
+// (decided 2026-11-30); every other year is ErrYearNotFound. The trigger
+// budgets_year holds the same rule.
+func budgetYear(ctx context.Context, q querier, year int) (opened bool, err error) {
+	var fiscal bool
+	var last sql.NullInt64
+	err = q.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM fiscal_years WHERE year = ?), (SELECT max(year) FROM fiscal_years)`, year).
+		Scan(&fiscal, &last)
+	switch {
+	case err != nil:
+		return false, fmt.Errorf("store: budget year: %w", err)
+	case fiscal:
+		return true, nil
+	case last.Valid && int64(year) == last.Int64+1:
+		return false, nil
+	}
+	return false, ErrYearNotFound
+}
+
 // Budgets returns every version of the budget of year, oldest first; a
-// year that is no fiscal year is ErrYearNotFound.
+// year that takes no budget (budgetYear) is ErrYearNotFound.
 func (s *Store) Budgets(ctx context.Context, year int) (Budgets, error) {
 	out := Budgets{Year: year, Budgets: []Budget{}}
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := yearState(ctx, tx, year); err != nil {
+		opened, err := budgetYear(ctx, tx, year)
+		if err != nil {
 			return err
 		}
+		out.Opened = opened
 		var list []Budget
-		err := each(ctx, tx, `SELECT `+budgetColumns+` FROM budgets WHERE year = ? ORDER BY version`, func(r *sql.Rows) error {
+		err = each(ctx, tx, `SELECT `+budgetColumns+` FROM budgets WHERE year = ? ORDER BY version`, func(r *sql.Rows) error {
 			b, err := scanBudget(r)
 			if err != nil {
 				return err
@@ -307,7 +331,8 @@ func (s *Store) Budget(ctx context.Context, id string) (BudgetDetail, error) {
 
 // CreateBudget opens a draft of the budget of year as sub with version
 // MAX + 1 and the lines of the highest adopted version (none without
-// one), and writes BUDGET_CHANGED/CREATED. A closed year is allowed.
+// one), and writes BUDGET_CHANGED/CREATED. A closed year is allowed, and
+// so is the next year before it is opened (budgetYear).
 //
 // With from, the id of the highest adopted version of year − 1, it opens
 // version 1 instead, a copy of the lines of from (inactive categories
@@ -323,7 +348,7 @@ func (s *Store) CreateBudget(ctx context.Context, year int, sub, from string) (B
 	}
 	var out BudgetDetail
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-		if _, err := yearState(ctx, tx, year); err != nil {
+		if _, err := budgetYear(ctx, tx, year); err != nil {
 			return err
 		}
 		var drafts, last int
@@ -417,12 +442,13 @@ func categoryDirections(ctx context.Context, q querier) (map[string]string, erro
 // SetBudgetLines replaces every line of the draft id as sub: at most
 // MaxBudgetLines, each with a known category whose direction fits
 // (inactive ones too, so that copies of old versions pass), an area, IN
-// or OUT and 1 … MaxBudgetLineCents, no key twice. It writes
+// or OUT and 1 … MaxBudgetLineCents, no key twice. The stored lines must
+// still be seen (their lines_sha256); otherwise nothing changes. It writes
 // BUDGET_CHANGED/LINES_SET when the lines changed.
 //
-// Errors: ErrInvalid, ErrNotFound, ErrBudgetAdopted, ErrUnknownCategory,
-// ErrDirectionMismatch.
-func (s *Store) SetBudgetLines(ctx context.Context, id string, in []BudgetLineInput, sub string) (BudgetDetail, error) {
+// Errors: ErrInvalid, ErrNotFound, ErrBudgetAdopted, ErrBudgetChanged,
+// ErrUnknownCategory, ErrDirectionMismatch.
+func (s *Store) SetBudgetLines(ctx context.Context, id string, in []BudgetLineInput, seen, sub string) (BudgetDetail, error) {
 	if err := validateLines(in); err != nil {
 		return BudgetDetail{}, err
 	}
@@ -431,6 +457,9 @@ func (s *Store) SetBudgetLines(ctx context.Context, id string, in []BudgetLineIn
 		d, err := draftBudget(ctx, tx, id)
 		if err != nil {
 			return err
+		}
+		if seen != d.LinesSHA256 {
+			return ErrBudgetChanged
 		}
 		dirs, err := categoryDirections(ctx, tx)
 		if err != nil {

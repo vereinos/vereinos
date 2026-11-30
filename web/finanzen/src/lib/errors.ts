@@ -3,7 +3,7 @@ import { ApiError } from './api';
 /**
  * Codes the server answers on the routes the UI uses (booking, reversal,
  * drafts, the list, the restore, the setup, the count, the sub cash boxes,
- * the closing, reopening, for F4c-ii the audit and for F5-ii the budget; modules/finanzen/README.md),
+ * the closing, reopening, for F4c-ii the audit, for F5-ii the budget, for F6-ii the reserves and for F4d-iii the approvals; modules/finanzen/README.md),
  * each with a text of its own under error.code.<code>.
  */
 export const ERROR_CODES = [
@@ -77,25 +77,39 @@ export const ERROR_CODES = [
   'budget_adopted',
   'budget_empty',
   'direction_mismatch',
+  'reserve_has_moves',
+  'reserve_negative',
+  'move_reversed',
+  'approval_pending',
+  'approval_closed',
+  'payload_mismatch',
 ] as const;
 
 /** Codes whose text depends on the form (context): error.code.<code>_<context> where there is one. */
 const BY_CONTEXT: Record<string, readonly string[]> = {
-  invalid: ['reverse', 'restore', 'year', 'reopen', 'audit', 'close', 'budget'],
+  invalid: ['reverse', 'restore', 'year', 'reopen', 'audit', 'close', 'budget', 'reserve', 'approval'],
   year_open: ['audit'],
-  year_closed: ['close'],
+  year_closed: ['close', 'approval'],
+  year_not_open: ['approval'],
   audited: ['audit'],
-  restore_unconfirmed: ['audit', 'budget'],
-  budget_changed: ['budgetCopy'],
+  restore_unconfirmed: ['audit', 'budget', 'reserve', 'approval'],
+  budget_changed: ['budgetCopy', 'budgetLines'],
   unknown_category: ['budget'],
-  not_found: ['entry', 'pair'],
+  not_found: ['entry', 'pair', 'approval'],
   unknown_role: ['subCash'],
+  is_reversal: ['reserve', 'approval'],
+  same_person: ['approval'],
+  expired: ['approval'],
+  day_counted: ['approval'],
+  cash_negative: ['approval'],
+  already_reversed: ['approval'],
+  carry_correction: ['approval'],
 };
 
 /**
  * The i18n key of a failed call: a text of its own for every code the
  * server answers, by status otherwise. context names the form for codes
- * that mean something else there ("reverse", "restore", "year", "reopen", "audit", "entry", "subCash", "pair", "close", "budget", "budgetCopy").
+ * that mean something else there ("reverse", "restore", "year", "reopen", "audit", "entry", "subCash", "pair", "close", "budget", "budgetCopy", "budgetLines", "reserve", "approval").
  */
 export function errorKey(error: unknown, context?: string): string {
   if (!(error instanceof ApiError)) return 'error.save';

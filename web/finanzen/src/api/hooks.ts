@@ -34,6 +34,12 @@ export const keys = {
   budgetsOf: (year: number) => ['budgets', 'year', year] as const,
   budget: (id: string) => ['budgets', 'one', id] as const,
   entriesOf: (accountId: string, year: number) => ['entries', accountId, year] as const,
+  // One entry, for an approval; below entries, so a reversal loads it anew.
+  entry: (id: string) => ['entries', 'one', id] as const,
+  // The approvals: the reason of a reversal is free text (gcTime 0).
+  approvals: ['approvals'] as const,
+  approvalsAll: ['approvals', 'all'] as const,
+  approvalsPending: ['approvals', 'PENDING'] as const,
   drafts: ['drafts'] as const,
   // Counts: sums, pieces and the reason of a difference (no names, the field says so).
   counts: ['counts'] as const,
@@ -41,6 +47,9 @@ export const keys = {
   countPreview: (accountId: string, day: string) => ['counts', 'preview', accountId, day] as const,
   // Not below drafts: refreshing the list must not load a draft just booked.
   draft: (id: string) => ['draft', id] as const,
+  // The reserves: name, purpose, reference and reason are free text (gcTime 0).
+  reserves: ['reserves'] as const,
+  reservesOf: (year: number) => ['reserves', year] as const,
 };
 
 /** Retries only what may pass on its own: a server error, or no answer while online. */
@@ -198,4 +207,27 @@ export function useChange<V, R>(fn: (v: V) => Promise<R>, refresh: readonly (rea
       await Promise.all(refresh.map((key) => qc.invalidateQueries({ queryKey: key })));
     },
   });
+}
+
+/** The reserves of a year with their moves and hints; off without a year. Free texts: gone with the page. */
+export function useReserves(year: number | null) {
+  return useQuery({ queryKey: keys.reservesOf(year ?? 0), queryFn: () => api.reserves(year!), enabled: year !== null, gcTime: 0, staleTime: 0 });
+}
+
+/**
+ * Every approval (enabled: with finanzen.buchen, finanzen.bestaetigen or a
+ * sub cash box). Reasons may hold names: gone with the page.
+ */
+export function useApprovals(enabled = true) {
+  return useQuery({ queryKey: keys.approvalsAll, queryFn: () => api.approvals(), enabled, gcTime: 0, staleTime: 0 });
+}
+
+/** The approvals waiting for a second person, for the cash book; off without the right (enabled). */
+export function usePendingApprovals(enabled: boolean) {
+  return useQuery({ queryKey: keys.approvalsPending, queryFn: () => api.approvals('PENDING'), enabled, gcTime: 0 });
+}
+
+/** One entry (the booking an approval reverses), shared by every card and the cash book; off without an ID. Texts: gone with the page. */
+export function useEntry(id: string | null) {
+  return useQuery({ queryKey: keys.entry(id ?? ''), queryFn: () => api.entry(id!), enabled: id !== null, gcTime: 0 });
 }

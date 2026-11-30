@@ -8,7 +8,8 @@ import (
 )
 
 // listBudgets is GET /api/years/{year}/budgets: every version with its
-// totals and lines_sha256, and current.
+// totals and lines_sha256, current and opened; for a fiscal year and the
+// year after the last one.
 func (s *server) listBudgets(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
 	year, ok := parseYear(r.PathValue("year"))
 	if !ok {
@@ -67,7 +68,7 @@ func (s *server) createBudget(w http.ResponseWriter, r *http.Request, sess *sess
 }
 
 // budgetLinesInput is PUT /api/budgets/{id}/lines; every field of a line
-// is required.
+// is required, and so is lines_sha256 of the lines the change is based on.
 type budgetLinesInput struct {
 	Lines []struct {
 		CategoryID  *string `json:"category_id"`
@@ -75,17 +76,18 @@ type budgetLinesInput struct {
 		Direction   *string `json:"direction"`
 		AmountCents *int64  `json:"amount_cents"`
 	} `json:"lines"`
+	LinesSHA256 *string `json:"lines_sha256"`
 }
 
 // putBudgetLines is PUT /api/budgets/{id}/lines: replaces every line of
-// the draft and answers it with the new lines_sha256.
+// the draft, if it still has lines_sha256, and answers it with the new one.
 func (s *server) putBudgetLines(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	var in budgetLinesInput
 	if err := decode(r, &in); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if in.Lines == nil || len(in.Lines) > store.MaxBudgetLines {
+	if in.Lines == nil || len(in.Lines) > store.MaxBudgetLines || in.LinesSHA256 == nil {
 		s.fail(w, r, store.ErrInvalid)
 		return
 	}
@@ -97,7 +99,7 @@ func (s *server) putBudgetLines(w http.ResponseWriter, r *http.Request, sess *se
 		}
 		lines = append(lines, store.BudgetLineInput{CategoryID: *l.CategoryID, Area: *l.Area, Direction: *l.Direction, AmountCents: *l.AmountCents})
 	}
-	d, err := s.Store.SetBudgetLines(r.Context(), r.PathValue("id"), lines, sess.Sub)
+	d, err := s.Store.SetBudgetLines(r.Context(), r.PathValue("id"), lines, *in.LinesSHA256, sess.Sub)
 	if err != nil {
 		s.fail(w, r, err)
 		return
