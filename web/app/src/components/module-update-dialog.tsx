@@ -6,6 +6,7 @@ import { cn } from '@vereinos/ui/lib/utils';
 import { helpHref } from '@/lib/help';
 import {
   ADDRESS_PERMISSION,
+  ledgerChanges,
   moduleName,
   needsAddressConsent,
   newGuestRights,
@@ -21,6 +22,7 @@ import { HelpLink } from './help-link';
 import { AddressConsentBox, AddressConsentWaiting } from './module-address-consent';
 import { useManageErrorText } from './module-dialogs';
 import { GuestRightList } from './module-guest-rights';
+import { LedgerKindList } from './module-ledger';
 import { PublisherInfo, ThirdPartyWarning } from './module-publisher';
 import { RoleHintsSection, useRoleHintSelection } from './module-role-hints';
 import { wrapButtonClass } from './wrap-button';
@@ -236,7 +238,7 @@ export function ModuleUpdateDialog({
  * a permission a box of its own explains.
  */
 function Changes({ entry: e, hide }: { entry: CatalogModule; hide?: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const before = e.previous;
   if (e.consent.length === 0 || !before) {
     return (
@@ -290,17 +292,27 @@ function Changes({ entry: e, hide }: { entry: CatalogModule; hide?: string }) {
         break;
       case 'provides': {
         const guests = newGuestRights(e);
+        const ledger = ledgerChanges(e);
         items.push({
           kind,
           node:
-            guests.length > 0 ? (
+            guests.length > 0 || ledger.length > 0 ? (
               <div className="flex flex-col gap-2">
                 {t('modules.update.provides')}
-                <div className="flex flex-col gap-1">
-                  <p className="text-label-large">{t('modules.update.guestRights')}</p>
-                  <p>{t('modules.guestRights.intro')}</p>
-                  <GuestRightList rights={guests} names={e.guestRightNames} data="new" />
-                </div>
+                {guests.length > 0 && (
+                  <div className="flex flex-col gap-1">
+                    <p className="text-label-large">{t('modules.update.guestRights')}</p>
+                    <p>{t('modules.guestRights.intro')}</p>
+                    <GuestRightList rights={guests} names={e.guestRightNames} data="new" />
+                  </div>
+                )}
+                {ledger.length > 0 && (
+                  <div className="flex flex-col gap-1" data-ledger-changes="">
+                    <p className="text-label-large">{t('modules.update.ledger')}</p>
+                    <p>{t('modules.ledger.intro', { module: moduleName(e, i18n.language) })}</p>
+                    <LedgerKindList kinds={ledger} data="new" />
+                  </div>
+                )}
               </div>
             ) : (
               t('modules.update.provides')

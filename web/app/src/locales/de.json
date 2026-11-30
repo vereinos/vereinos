@@ -2329,8 +2329,9 @@
       "egressOff": "Darf nicht mehr ins Internet.",
       "ingressPath": "Adresse der eigenen Oberfläche:",
       "ingressInternal": "Die interne Verbindung zur eigenen Oberfläche ändert sich.",
-      "provides": "Ändert, was es VereinOS anbietet (eigene Rechte, Benachrichtigungen, Kacheln, Zähler, Exporte, Seiten für alle Mitglieder).",
+      "provides": "Ändert, was es VereinOS anbietet (eigene Rechte, Benachrichtigungen, Kacheln, Zähler, Exporte, Seiten für alle Mitglieder, Buchungsvorschläge für die Kasse).",
       "guestRights": "Neue Gast-Rechte:",
+      "ledger": "Neue oder neu personenbezogene Buchungsvorschläge für die Kasse:",
       "image": "Das Programm kommt aus einer anderen Quelle:",
       "nothing": "Rechte und Internetzugang bleiben gleich.",
       "unsupportedTitle": "Dieses Update geht hier nicht",
@@ -2350,6 +2351,11 @@
     "guestRights": {
       "title": "Gäste",
       "intro": "Gastgeber können Gästen diese Rechte geben, nur an Dingen, die sie selbst freigeben."
+    },
+    "ledger": {
+      "title": "Buchungsvorschläge für die Kasse",
+      "intro": "{{module}} bietet der Vereinskasse Buchungsvorschläge dieser Arten an, etwa als Tagessummen: Datum, Betrag und Art, ohne Namen und Kontodaten. Abholen kann sie nur ein Modul mit dem Recht, Buchungsvorschläge abzuholen; jeder Abruf steht im Prüfprotokoll.",
+      "personal": "Personenbezogen: bezieht sich auf einzelne Personen. Ohne Namen, aber Beträge einzelner Vorgänge lassen sich ablesen."
     },
     "setup": {
       "start": "Einstellungen vornehmen",

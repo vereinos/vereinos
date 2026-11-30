@@ -430,6 +430,17 @@ func TestForwardHead(t *testing.T) {
 	if w.Code != http.StatusOK || w.Body.Len() != 0 {
 		t.Fatalf("HEAD list: %d, body %q", w.Code, w.Body)
 	}
+	// Not over the back channel: 404 for the list and a page alike.
+	for _, target := range []string{Path, Path + "/beitraege"} {
+		r := httptest.NewRequest(http.MethodHead, target, nil)
+		r.SetBasicAuth("finanzen", secret)
+		w := httptest.NewRecorder()
+		f.h.ServeHTTP(w, r)
+		wantError(t, w, http.StatusNotFound, "not_found")
+	}
+	if n := f.caller.calls.Load(); n != 0 || len(f.src.requests()) != 0 || len(f.audit.all()) != 0 {
+		t.Fatalf("%d calls, requests %v, audit %+v", n, f.src.requests(), f.audit.all())
+	}
 }
 
 // A source that is late, inactive or disturbed is 503; one that answers
