@@ -13,6 +13,11 @@ import { accountId, FOUR_EYES, OLE, pastYears, show, signIn, signInAs, statement
 // sure it is off before and after (fourEyesOff), also when a step failed
 // or an earlier run was cut off.
 
+// The test core takes every notification (202), so the requests answer
+// notified true and GET /api/me approval_notice true: the surface says
+// who gets a message, never "Sag ihr Bescheid" (F4d-v).
+const notice = { notice: t('approvalNotice.sent') };
+
 interface Shown {
   id: string;
   reversed_by_id: string | null;
@@ -107,7 +112,7 @@ async function request(page: Page, vos: Vos | null, account: string, year: numbe
   await page.goto(`/?account=${encodeURIComponent(account)}&year=${year}`);
   await page.getByRole('button', { name: t('ledger.reverseLabel', { number }), exact: true }).click();
   const dialog = page.getByRole('dialog', { name: t('reverse.title', { number }) });
-  await expect(dialog.getByText(t('reverse.fourEyes'), { exact: true })).toBeVisible();
+  await expect(dialog.getByText(t('reverse.fourEyes', notice), { exact: true })).toBeVisible();
   await dialog.getByLabel(t('reverse.reason'), { exact: true }).fill(reason);
   if (vos) {
     // At 360 px the button "Storno beantragen" must show without scrolling in the dialog.
@@ -118,7 +123,7 @@ async function request(page: Page, vos: Vos | null, account: string, year: numbe
   }
   await dialog.getByRole('button', { name: t('reverse.request'), exact: true }).click();
   await expect(dialog).toBeHidden();
-  await expect(status(page, t('reverse.requested', { number }))).toBeVisible();
+  await expect(status(page, t('reverse.requested', { number, ...notice }))).toBeVisible();
 }
 
 /** Scrolls button into view inside dialog and checks it is there: at 360 px the buttons of a long question must stay in reach. */
@@ -167,6 +172,9 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
       // 2. She books and asks for the reversal: nothing is reversed yet.
       const number = await income(page, `4${n},00`, `Freigabe-Probe ${n}`);
       await request(page, vos, account, year, number, 'Betrag falsch erfasst');
+      // The test core took the notification: the message says who gets one, and so will every page after it.
+      const me = await pageFetch(page, 'GET', '/api/me');
+      expect((JSON.parse(me.text) as { approval_notice?: boolean }).approval_notice, 'approval_notice').toBe(true);
       await expect(page.getByText(t('ledger.mark.pending'), { exact: true }).first()).toBeVisible();
       // One line with the link "Zu den Freigaben": the message; the count waits until it is gone.
       await expect(page.getByText(t('ledger.waiting_one', { count: 1 }), { exact: true })).toHaveCount(0);
@@ -176,11 +184,11 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
       await vos.check('Kassenbuch, Storno wartet auf Freigabe');
 
       // 3. On "Freigaben" her own: no "Bestätigen".
-      await status(page, t('reverse.requested', { number })).getByRole('link', { name: t('reverse.toApprovals'), exact: true }).click();
+      await status(page, t('reverse.requested', { number, ...notice })).getByRole('link', { name: t('reverse.toApprovals'), exact: true }).click();
       await expect(page.getByRole('heading', { level: 1, name: t('approvals.title') })).toBeVisible();
       const mine = card(page, number);
       await expect(mine.getByText(t('approvals.mine'), { exact: true })).toBeVisible();
-      await expect(mine.getByText(t('approvals.mineText'), { exact: true })).toBeVisible();
+      await expect(mine.getByText(t('approvals.mineText', notice), { exact: true })).toBeVisible();
       await expect(mine.getByRole('button', { name: t('approvals.confirmLabel', { number }), exact: true })).toHaveCount(0);
       await vos.check('Freigaben, eigener Antrag offen');
 
@@ -234,11 +242,11 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
       const again = page.getByRole('region', { name: t('settings.fourEyes.title'), exact: true });
       await again.getByRole('button', { name: t('settings.fourEyes.turnOff'), exact: true }).click();
       const off = page.getByRole('dialog', { name: t('settings.fourEyes.offTitle') });
-      await expect(off.getByText(t('settings.fourEyes.offText'), { exact: true })).toBeVisible();
+      await expect(off.getByText(t('settings.fourEyes.offText', notice), { exact: true })).toBeVisible();
       await off.getByRole('button', { name: t('settings.fourEyes.requestOff'), exact: true }).click();
       await expect(off).toBeHidden();
-      await expect(status(page, t('settings.fourEyes.offRequested'))).toBeVisible();
-      const waitingOff = again.getByText(t('settings.fourEyes.waiting'), { exact: true });
+      await expect(status(page, t('settings.fourEyes.offRequested', notice))).toBeVisible();
+      const waitingOff = again.getByText(t('settings.fourEyes.waiting', notice), { exact: true });
       await expect(waitingOff).toBeVisible();
       await expect(again.getByRole('button', { name: t('settings.fourEyes.turnOff'), exact: true })).toHaveCount(0);
       await expect(again.getByText(t('settings.fourEyes.on'), { exact: true })).toBeVisible();
@@ -294,10 +302,10 @@ test('Abschluss mit Freigabe', async ({ page, vos }, info) => {
         await expect(page.getByText(t('closing.bank.match'), { exact: true })).toBeVisible();
         await closeButton(page, open).click();
         const dialog = page.getByRole('dialog', { name: t('closing.close.confirmTitle', { year: open }) });
-        await expect(dialog.getByText(t('closing.close.fourEyes'), { exact: true })).toBeVisible();
+        await expect(dialog.getByText(t('closing.close.fourEyes', notice), { exact: true })).toBeVisible();
         await dialog.getByRole('button', { name: t('closing.close.request', { year: open }), exact: true }).click();
         await expect(dialog).toBeHidden();
-        const asked = status(page, t('closing.close.requested', { year: open }));
+        const asked = status(page, t('closing.close.requested', { year: open, ...notice }));
         await expect(asked).toBeVisible();
         await expect(asked.getByRole('link', { name: t('closing.close.toApprovals'), exact: true })).toBeVisible();
         await expect(page.getByText(t('closing.stateOpen', { year: open }), { exact: true })).toBeVisible();

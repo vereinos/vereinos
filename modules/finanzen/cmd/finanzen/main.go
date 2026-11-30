@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/api"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/approvalnotice"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/coredir"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/daily"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/notify"
@@ -164,6 +165,11 @@ func run(log *slog.Logger) error {
 		// Only then: a nil *notify.Sender must not become a non-nil interface.
 		apiCfg.Notifier = sender
 	}
+	apiCfg.ModuleURL = cfg.moduleURL
+	// One notice for the requests and the daily run: both update whether
+	// the core takes finanzen.approval.
+	approvals := approvalnotice.New(apiCfg.Notifier, cfg.moduleURL)
+	apiCfg.Approvals = approvals
 	srv := &http.Server{
 		Handler:           api.New(apiCfg),
 		ReadHeaderTimeout: 10 * time.Second,
@@ -186,7 +192,7 @@ func run(log *slog.Logger) error {
 	if sender != nil {
 		notifier = sender
 	}
-	go daily.Loop(ctx, st, notifier, log, tick.C)
+	go daily.Loop(ctx, st, notifier, approvals, log, tick.C)
 	log.Info("finanzen: listening", "addr", ln.Addr().String(), "version", cfg.version)
 
 	select {

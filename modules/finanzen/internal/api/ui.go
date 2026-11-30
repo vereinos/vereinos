@@ -30,7 +30,8 @@ func origin(raw string) string {
 // top bar from, today in Europe/Berlin and clubName, the name of the club
 // for the printouts ("" when the core gives none), and four_eyes, the
 // switch of settings: a sub cash box alone may not read the settings but
-// must know it in the reversal dialog. No name of a person, no subject.
+// must know it in the reversal dialog, and approval_notice, whether a
+// waiting approval reaches notify_role. No name of a person, no subject.
 // With
 // finanzen.teilkasse also sub_cash, the accounts of its sub cash boxes;
 // when the core does not tell the roles, sub_cash is missing and the
@@ -49,8 +50,13 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Sessio
 		Today    string   `json:"today"`
 		ClubName string   `json:"clubName"`
 		FourEyes bool     `json:"four_eyes"`
-		SubCash  *subCash `json:"sub_cash,omitempty"`
-	}{Rights: rights, CoreURL: s.CorePublicURL, Today: s.Store.Today().Format(time.DateOnly), ClubName: s.clubName(r.Context())}
+		// ApprovalNotice is whether notify_role can be told of an
+		// approval (approvalnotice.Notice.Reaches); the UI says "tell
+		// them" otherwise.
+		ApprovalNotice bool     `json:"approval_notice"`
+		SubCash        *subCash `json:"sub_cash,omitempty"`
+	}{Rights: rights, CoreURL: s.CorePublicURL, Today: s.Store.Today().Format(time.DateOnly), ClubName: s.clubName(r.Context()),
+		ApprovalNotice: s.approvals.Reaches()}
 	st, err := s.Store.Settings(r.Context())
 	if err != nil {
 		s.fail(w, r, err)

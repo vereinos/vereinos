@@ -8,9 +8,11 @@ import (
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
 )
 
-// approvalView is the answer of a reversal with four eyes on.
+// approvalView is the answer of a request with four eyes on; notified
+// is whether the core took the notification finanzen.approval.
 type approvalView struct {
 	Approval store.Approval `json:"approval"`
+	Notified bool           `json:"notified"`
 }
 
 // approvalsView is GET /api/approvals.
@@ -27,7 +29,7 @@ func (s *server) requestReverse(w http.ResponseWriter, r *http.Request, sess *se
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusAccepted, approvalView{Approval: a})
+	writeJSON(w, http.StatusAccepted, approvalView{Approval: a, Notified: s.notifyApproval(r, a)})
 }
 
 // approvalRights open the routes of approvals; mayDecide then decides by
