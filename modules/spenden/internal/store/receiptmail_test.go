@@ -260,7 +260,7 @@ func TestMigration0008(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range names {
-		if strings.HasPrefix(filepath.Base(name), "0008") {
+		if filepath.Base(name) >= "0008" {
 			continue
 		}
 		raw, err := fs.ReadFile(migrationFiles, name)

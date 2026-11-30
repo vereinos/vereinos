@@ -15,7 +15,7 @@ import (
 )
 
 // schemaVersion is the number of the last migration.
-const schemaVersion = 8
+const schemaVersion = 9
 
 func key(t *testing.T, b byte) *vosdatakey.Key {
 	t.Helper()
@@ -69,7 +69,8 @@ func TestSchema(t *testing.T) {
 		"trigger simple_proofs_immutable", "trigger simple_proofs_retained", "trigger simple_proofs_receipted", "trigger receipt_items_proven", "table setup",
 		"table in_kind_details", "trigger in_kind_details_donation", "trigger in_kind_details_immutable", "trigger in_kind_details_retained",
 		"trigger donations_in_use", "trigger in_kind_details_period", "trigger simple_proofs_money", "trigger receipt_items_kind",
-		"table receipt_mails", "index receipt_mails_pending"} {
+		"table receipt_mails", "index receipt_mails_pending",
+		"table ledger_state", "table ledger_feed", "trigger ledger_feed_immutable", "trigger ledger_feed_retained", "index ledger_feed_key"} {
 		if !strings.Contains(first, want) {
 			t.Errorf("schema lacks %s", want)
 		}
@@ -91,7 +92,7 @@ func TestSchema(t *testing.T) {
 		}
 	}
 	rows.Close()
-	if n != 15 {
+	if n != 17 {
 		t.Errorf("%d tables", n)
 	}
 	s.Close()

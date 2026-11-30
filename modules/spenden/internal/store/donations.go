@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
 	"codeberg.org/oerm/vereinos/modules/spenden/internal/retention"
 )
 
@@ -296,7 +297,8 @@ func validateDonation(in NewDonation, today time.Time) (donationRow, string) {
 // AddDonations enters money donations by sub in one transaction: all or
 // nothing. It finds or creates the donors, sets the periods of donations
 // and donors and writes DONATION_CHANGED (CREATED) per row (and
-// DONOR_CHANGED for a donor created). A row that breaks a rule fails with
+// DONOR_CHANGED for a donor created) and brings the feed for the cash
+// book up to date (updateLedger). A row that breaks a rule fails with
 // a *RowError; more than MaxDonations rows or none are ErrInvalid; an
 // external donor needs the data key (ErrKeyUnavailable, ErrKeyChanged).
 func (s *Store) AddDonations(ctx context.Context, in []NewDonation, sub string) ([]Donation, error) {
@@ -355,6 +357,15 @@ func (s *Store) addDonationsTx(ctx context.Context, tx *sql.Tx, in []NewDonation
 		if err := setDonorRetention(ctx, tx, id); err != nil {
 			return nil, err
 		}
+	}
+	var keys []ledgerKey
+	for _, d := range out {
+		if k, ok := donationKey(d); ok {
+			keys = append(keys, k)
+		}
+	}
+	if err := s.updateLedger(ctx, tx, keys); err != nil {
+		return nil, err
 	}
 	return out, nil
 }
@@ -466,7 +477,9 @@ func countryOf(a *Address) string {
 
 // CancelDonation enters the cancellation of the donation id by sub for
 // reason: a row with the negated amount and the period of the original,
-// and DONATION_CHANGED (CANCELLED) for the original. ErrNotFound,
+// DONATION_CHANGED (CANCELLED) for the original and the entry of the
+// feed for the cash book: the day total, or for RETURNED the refunds of
+// today. ErrNotFound,
 // ErrIsCancellation, ErrAlreadyCancelled, ErrDonationReceipted while a
 // valid receipt names it, ErrAlreadyProven when a simplified proof does:
 // there is no way to take a proof back.
@@ -495,13 +508,24 @@ func (s *Store) CancelDonation(ctx context.Context, id, reason, sub string) (Don
 		} else if proven {
 			return ErrAlreadyProven
 		}
-		cid := s.newID()
+		cid, now := s.newID(), s.now()
 		_, err = tx.ExecContext(ctx, `INSERT INTO donations (id, donor_id, kind, received_on, amount_cents, method, earmark, consideration,
 			member_obligation, cancels_id, cancel_reason, source, created_by_sub, created_at, retain_until)
 			SELECT ?, donor_id, kind, received_on, -amount_cents, method, earmark, consideration, member_obligation, id, ?, ?, ?, ?, retain_until
-			FROM donations WHERE id = ?`, cid, reason, SourceManual, nullable(sub), formatTime(s.now()), id)
+			FROM donations WHERE id = ?`, cid, reason, SourceManual, nullable(sub), formatTime(now), id)
 		if err != nil {
 			return fmt.Errorf("store: cancel donation: %w", err)
+		}
+		// A return leaves the day total as it was: the money came and went
+		// back, and the bank statement shows both.
+		key, feeds := donationKey(orig)
+		if reason == "RETURNED" {
+			key, feeds = refundKey(orig, exemption.Today(now))
+		}
+		if feeds {
+			if err := s.updateLedger(ctx, tx, []ledgerKey{key}); err != nil {
+				return err
+			}
 		}
 		if err := s.audit(ctx, tx, sub, AuditDonationChanged, id, detailCancelled); err != nil {
 			return err

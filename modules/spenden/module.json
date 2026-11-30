@@ -1,6 +1,6 @@
 {
   "id": "spenden",
-  "version": "2026.11.17",
+  "version": "2026.11.18",
   "name": { "de": "Spenden", "en": "Donations" },
   "image": "codeberg.org/oerm/vereinos-spenden",
   "ingress": { "port": 8080, "path": "/" },
@@ -30,7 +30,15 @@
     ],
     "mail": [
       { "kind": "spenden.receipt-ready", "name": { "de": "Zuwendungsbestätigung liegt bereit", "en": "Donation receipt ready" } }
-    ]
+    ],
+    "ledger": {
+      "kinds": [
+        { "kind": "donations.free", "name": { "de": "Geldspenden (ohne Zweckbindung)", "en": "Donations (unrestricted)" }, "personal": true },
+        { "kind": "donations.earmarked", "name": { "de": "Geldspenden (zweckgebunden)", "en": "Donations (earmarked)" }, "personal": true },
+        { "kind": "donations.refund.free", "name": { "de": "Rückzahlung Geldspenden (ohne Zweckbindung)", "en": "Donation refunds (unrestricted)" }, "personal": true },
+        { "kind": "donations.refund.earmarked", "name": { "de": "Rückzahlung Geldspenden (zweckgebunden)", "en": "Donation refunds (earmarked)" }, "personal": true }
+      ]
+    }
   },
   "database": "sqlite",
   "data_key": true,

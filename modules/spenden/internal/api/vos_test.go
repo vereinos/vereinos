@@ -241,7 +241,7 @@ func TestRecordsDocumented(t *testing.T) {
 			t.Errorf("docs/datenschutz/spenden.md does not name `%s`", r.ID)
 		}
 	}
-	for _, table := range []string{"settings", "exemptions", "audit", "donors", "donations", "in_kind_details", "imports", "receipts", "simple_proofs", "memory"} {
+	for _, table := range []string{"settings", "exemptions", "audit", "donors", "donations", "in_kind_details", "imports", "receipts", "simple_proofs", "ledger_feed", "memory"} {
 		if !storages[table] {
 			t.Errorf("/vos/records names no record in %s", table)
 		}
@@ -263,6 +263,44 @@ func TestRecordsDocumented(t *testing.T) {
 		"`internal/retention`", "`internal/exemption`"} {
 		if !strings.Contains(string(text), want) {
 			t.Errorf("docs/datenschutz/spenden.md lacks %q", want)
+		}
+	}
+	ledgerDocumented(t, body)
+}
+
+// ledgerDocumented: every text on the cash book feed says that
+// consecutive revisions show single amounts, and none claims that no
+// single donation leaves the module (security review S7-i, round 1).
+func ledgerDocumented(t *testing.T, records string) {
+	t.Helper()
+	root := filepath.Join("..", "..", "..", "..")
+	texts := map[string]string{"/vos/records": records}
+	for name, want := range map[string]string{
+		"docs/datenschutz/spenden.md": "aufeinanderfolgenden Revisionen",
+		"modules/spenden/README.md":   "aufeinanderfolgenden Revisionen",
+		"docs/hilfe/de/spenden.md":    "aufeinanderfolgenden Ständen",
+		"docs/hilfe/en/spenden.md":    "consecutive states",
+	} {
+		b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		texts[name] = string(b)
+		if !strings.Contains(string(b), want) {
+			t.Errorf("%s lacks %q", name, want)
+		}
+	}
+	for _, want := range []string{"aufeinanderfolgenden Revisionen", "consecutive revisions", "pseudonyme personenbezogene Daten", "pseudonymous personal data"} {
+		if !strings.Contains(records, want) {
+			t.Errorf("/vos/records lacks %q", want)
+		}
+	}
+	for name, text := range texts {
+		for _, wrong := range []string{"keine einzelne Zuwendung", "einzelne Zuwendungen", "einzelne Spenden gehen nicht", "Namen, einzelne Spenden",
+			"no single donation", "single donations", "keinen Personenbezug speichert"} {
+			if strings.Contains(text, wrong) {
+				t.Errorf("%s still says %q", name, wrong)
+			}
 		}
 	}
 }

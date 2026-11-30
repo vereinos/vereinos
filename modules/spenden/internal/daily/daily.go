@@ -3,8 +3,9 @@
 // role settings.notify_role once per state and last valid day, deletes
 // receipts (with their items, prints and number floors), simplified
 // proofs, donations and donors
-// past their period and the imports no donation names any longer, and
-// purges the audit log. The log gets counts and
+// past their period, the imports no donation names any longer and the
+// entries of the feed for the cash book past theirs, and purges the
+// audit log. The log gets counts and
 // status codes only.
 package daily
 
@@ -35,6 +36,7 @@ type Store interface {
 	PurgeSimpleProofs(ctx context.Context) (int, error)
 	PurgeDonations(ctx context.Context) (donations, donors int, err error)
 	PurgeImports(ctx context.Context) (int, error)
+	PurgeLedger(ctx context.Context) (int, error)
 }
 
 // Notifier sends a notification and returns the status of the core
@@ -88,6 +90,15 @@ func Run(ctx context.Context, st Store, n Notifier, log *slog.Logger) {
 		log.Error("spenden: purging imports failed", "err", err)
 	case imports > 0:
 		log.Info("spenden: imports purged", "imports", imports)
+	}
+	// The feed for the cash book counts its own period and gets no
+	// revision for donations purged above.
+	entries, err := st.PurgeLedger(ctx)
+	switch {
+	case err != nil && ctx.Err() == nil:
+		log.Error("spenden: purging the ledger feed failed", "err", err)
+	case entries > 0:
+		log.Info("spenden: ledger feed purged", "entries", entries)
 	}
 	purged, err := st.PurgeAudit(ctx)
 	switch {

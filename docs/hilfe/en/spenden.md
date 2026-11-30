@@ -18,17 +18,11 @@ Below is the box **The backup of VereinOS (with the key file) is set up**. It me
 
 ## Notices {#bescheide}
 
-Under **Notices** you enter the notice of the tax office that shows the club as tax-privileged: **kind** (exemption notice, annex to the corporation tax notice or assessment under § 60a AO), **tax office**, **date of the notice** (not in the future), **last assessment period** (a year, free for the assessment) and the **purposes**, one per line as it stands after "Förderung" ("des Sports"), at most 20. **Delete** asks first and is meant for entry errors; a notice a receipt rests on cannot be deleted.
-
-The **exemption notice** (Freistellungsbescheid) frees the club from corporation tax; the **annex to the corporation tax notice** exists when the club is assessed. New clubs get the **assessment under § 60a AO** before there is an exemption notice. The **last assessment period** stands in the notice at "für die Jahre … bis …": it is the last year. The notice decides until when the club may issue receipts (§ 63(5) AO). If there is no notice, it expires within the next six months or it has expired, a note with the date stands at the top of **Donations** and **Settings**. It goes with a new notice.
+Under **Notices** you enter the notice of the tax office that shows the club as tax-privileged: **kind** (exemption notice, annex to the corporation tax notice or assessment under § 60a AO), **tax office**, **date of the notice** (not in the future), **last assessment period** (a year, free for the assessment) and the **purposes**, one per line as it stands after "Förderung" ("des Sports"), at most 20. **Delete** asks first and is meant for entry errors; a notice a receipt rests on cannot be deleted. The **exemption notice** (Freistellungsbescheid) frees the club from corporation tax; the **annex to the corporation tax notice** exists when the club is assessed. New clubs get the **assessment under § 60a AO** before there is an exemption notice. The **last assessment period** stands in the notice at "für die Jahre … bis …": it is the last year. The notice decides until when the club may issue receipts (§ 63(5) AO). If there is no notice, it expires within the next six months or it has expired, a note with the date stands at the top of **Donations** and **Settings**. It goes with a new notice.
 
 ## Donors {#spender}
 
-**Donors** lists every donor with kind, name, postcode and place and the number of donations; the search finds names and places. **Members** appear with their name from the club if you may enter donors, otherwise as "Member". Erased members are called "deleted donor"; nothing new is entered for them.
-
-**Enter donor** takes a **member** (search by name or number); if it is a donor already, that donor opens. An **external** donor gets a name and, if known, a complete address (street, postcode, place; country DE by default) or none at all. If there are donors with the same name and postcode, the page shows links to them: check whether it is the same person. Externals have **Change**; the street is stored hidden, so you enter the full address again. **Delete** works only without donations.
-
-**Show address** (only with the right to issue receipts) first says that viewing is noted in the audit log. Only after **Show** does the page fetch the full address; it stands only in this window and is gone after closing. Lists show postcode and place only.
+**Donors** lists every donor with kind, name, postcode and place and the number of donations; the search finds names and places. **Members** appear with their name from the club if you may enter donors, otherwise as "Member". Erased members are called "deleted donor"; nothing new is entered for them. **Enter donor** takes a **member** (search by name or number); if it is a donor already, that donor opens. An **external** donor gets a name and, if known, a complete address (street, postcode, place; country DE by default) or none at all. If there are donors with the same name and postcode, the page shows links to them: check whether it is the same person. Externals have **Change**; the street is stored hidden, so you enter the full address again. **Delete** works only without donations. **Show address** (only with the right to issue receipts) first says that viewing is noted in the audit log. Only after **Show** does the page fetch the full address; it stands only in this window and is gone after closing. Lists show postcode and place only.
 
 ## Donations {#zuwendungen}
 
@@ -41,11 +35,17 @@ The **exemption notice** (Freistellungsbescheid) frees the club from corporation
 
 The answers cannot be changed later. **Cancel donation** asks for the reason (entry error, paid back, other reason) and adds a cancellation; original and cancellation stay in the list. A correction is a cancellation and a new entry. A donation with a receipt or a simplified proof cannot be cancelled.
 
+## Cash book {#vereinskasse}
+
+- **What for:** If the club also uses the module **Finances**, the cash book does not need money donations typed in a second time. Donations offers it, per day, method and "unrestricted" or "earmarked", the **total and number** of money donations as a booking suggestion, such as "Geldspenden, Überweisung, zweckgebunden, 3 Spenden" (the texts are German: "money donations, transfer, earmarked, 3 donations"). Gifts in kind and waived expenses do not show, as no money moves.
+- **What the cash book sees:** Names, donors and the purpose do not go along. But the cash book gets every change of a day total: a day with only one donation shows its amount, and two consecutive states of a day show the amount of a donation entered or cancelled on its own (first 50 €, then 70 €: the second donation was 20 €).
+- **Cancellation:** A cancellation for an entry error or another reason changes the day total; **paid back** leaves it and shows as a refund on the day you enter the cancellation.
+- **Connecting:** There is nothing to set in Donations. Whoever sets up the finances chooses the source "Donations" and a cut-off day before which everything was booked by hand in the **inbox** of the cash book. This needs a release of VereinOS after 2026.11.14.
+- **Restore:** After a restore from the backup, Donations offers suggestions again once the numbers are confirmed [after the restore](/hilfe/spenden-bestaetigungen#wiederherstellung).
+
 ## Import {#import}
 
-Under **Import** you take old records from a CSV file (at most 1 MiB, 5,000 rows), in two steps: choose the file and **Show preview**, then take it. The file stays in the window only; the module stores only its checksum. The preview names rows, members, existing and new externals, per row kind, match, day, amount and method, plus errors with row, column and reason, and hints. With errors nothing goes: correct the file and choose it again.
-
-If rows have no answer of their own to the mandatory questions, the page asks once **"… for all rows without their own answer"**; the question on obligatory payments only if there are rows of members. **Take** saves everything or nothing. If the file changed since the preview, the page makes a new preview. The same file goes only once.
+Under **Import** you take old records from a CSV file (at most 1 MiB, 5,000 rows), in two steps: choose the file and **Show preview**, then take it. The file stays in the window only; the module stores only its checksum. The preview names rows, members, existing and new externals, per row kind, match, day, amount and method, plus errors with row, column and reason, and hints. With errors nothing goes: correct the file and choose it again. If rows have no answer of their own to the mandatory questions, the page asks once **"… for all rows without their own answer"**; the question on obligatory payments only if there are rows of members. **Take** saves everything or nothing. If the file changed since the preview, the page makes a new preview. The same file goes only once.
 
 ## Columns of the import file {#import-spalten}
 

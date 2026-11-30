@@ -46,6 +46,13 @@ func DonationRetainUntil(receivedOn time.Time) time.Time {
 	return yearEnd(receivedOn.Year() + DonationYears)
 }
 
+// LedgerRetainUntil is the last day of an entry of the feed for the cash
+// book (S7) dated date: that of a donation without a receipt. The cash
+// book keeps its own copy for its own period.
+func LedgerRetainUntil(date time.Time) time.Time {
+	return yearEnd(date.Year() + DonationYears)
+}
+
 // ReceiptedDonationRetainUntil is the last day of a donation in a receipt
 // issued on receiptIssuedOn: the later of its own period and that of the
 // receipt (R13-c).
