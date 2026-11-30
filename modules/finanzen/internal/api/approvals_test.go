@@ -319,3 +319,26 @@ func TestFourEyesSubjects(t *testing.T) {
 		t.Fatalf("log: %s", logs)
 	}
 }
+
+// TestMeFourEyes: GET /api/me tells four_eyes as GET /api/settings has it,
+// also to a sub cash box alone, which may not read the settings.
+func TestMeFourEyes(t *testing.T) {
+	b := newSubCash(t)
+	fourEyesOf := func(cookie *http.Cookie) any {
+		t.Helper()
+		w := b.do(cookie, "GET", "/api/me", nil)
+		mustStatus(t, w, http.StatusOK)
+		return decodeBody[map[string]any](t, w)["four_eyes"]
+	}
+	wantError(t, b.do(b.teil, "GET", "/api/settings", nil), http.StatusForbidden, "forbidden")
+	for i, on := range []bool{false, true, false} {
+		if i > 0 {
+			b.fourEyes(on)
+		}
+		for name, cookie := range map[string]*http.Cookie{"kasse": b.kasse, "teil": b.teil} {
+			if got := fourEyesOf(cookie); got != on {
+				t.Fatalf("%s: four_eyes %v, want %v", name, got, on)
+			}
+		}
+	}
+}

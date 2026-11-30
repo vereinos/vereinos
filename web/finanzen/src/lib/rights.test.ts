@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Me, RIGHT_BOOK, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
+import { type Me, RIGHT_BOOK, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
 import { permissionsOf } from './rights';
 
 type Case = [name: string, rights: string[], subCash: Me['sub_cash'], bookAccounts: 'all' | string[], book: boolean, scoped: boolean];
@@ -21,6 +21,17 @@ describe('permissionsOf', () => {
     expect(may.scoped).toBe(scoped);
     expect(may.mayBook('K1')).toBe(bookAccounts === 'all' || bookAccounts.includes('K1'));
     expect(may.mayBook('B1')).toBe(bookAccounts === 'all');
+  });
+
+  it.each<[string, string[], boolean, boolean]>([
+    ['lesen alone', [RIGHT_READ], false, false],
+    ['lesen + buchen', [RIGHT_READ, RIGHT_BOOK], true, true],
+    ['lesen + bestaetigen', [RIGHT_READ, RIGHT_CONFIRM], true, true],
+    ['teilkasse alone', [RIGHT_SUB_CASH], true, false],
+    ['lesen + teilkasse', [RIGHT_READ, RIGHT_SUB_CASH], true, false],
+    ['buchen without access', [RIGHT_BOOK], false, false],
+  ])('approvals: %s', (_, rights, approvals, decide) => {
+    expect(permissionsOf(rights, { account_ids: ['K1'] })).toMatchObject({ approvals, decide });
   });
 
   it('the mixed form keeps the rest of finanzen.lesen: no sub cash box alone, the overview but no audit', () => {

@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { useAccounts, useCategories, useCostCenters, useSettings } from '@/api/hooks';
 import { StatusBanners } from '@/components/banners';
+import { FourEyesCard } from '@/components/four-eyes-card';
 import { Message } from '@/components/message';
 import { PageHeader } from '@/components/page';
 import { SettingsForm } from '@/components/settings-form';
@@ -15,7 +16,7 @@ import { YearCard } from '@/components/year-card';
  * Einrichten (/settings, finanzen.einrichten) in the order of the setup:
  * the fiscal years, then the ways to the accounts and to the categories
  * and cost centres (each with how many there are, "done" once there is
- * one), then the settings.
+ * one), then the settings and the switch of four eyes.
  */
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -59,7 +60,10 @@ export function SettingsPage() {
       ) : settings.isError ? (
         <ErrorView error={settings.error} retry={() => void settings.refetch()} />
       ) : (
-        <SettingsForm settings={settings.data} onDone={setMessage} />
+        <>
+          <SettingsForm settings={settings.data} onDone={setMessage} />
+          <FourEyesCard settings={settings.data} onDone={setMessage} />
+        </>
       )}
     </>
   );

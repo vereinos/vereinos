@@ -14,6 +14,10 @@ Ein Geschäftsjahr ist ein Kalenderjahr; gebucht wird nur in eröffneten Jahren.
 
 **Kleinunternehmer** (§ 19 UStG) heißt: Der Verein weist keine Umsatzsteuer aus. Die Kasse kennt keine Umsatzsteuerfelder; im Zweifel frag die Steuerberatung. Die **Rolle für Benachrichtigungen** bekommt jeden Monat den Stand der Kasse (Monatsanker); trag die Kennung einer Rolle aus der Rollenverwaltung ein, leer bleibt es bei `vorstand`.
 
+## Vier-Augen-Prinzip {#vier-augen}
+
+Unter den Einstellungen steht die Karte **Vier-Augen-Prinzip** (nur mit dem Recht **Kasse einrichten**). Eingeschaltet wirkt ein Storno erst, wenn eine zweite Person mit dem Recht **Buchen** oder **Bestätigen** es innerhalb von 7 Tagen bestätigt ([Freigaben](/hilfe/finanzen-freigaben)). Vorerst gilt es nur für Stornos, nicht für Buchungen, Abschlüsse oder Konten. Die zweite Person bekommt noch keine Nachricht: Wer ein Storno beantragt, sagt ihr selbst Bescheid. Schalte es nur ein, wenn es mindestens eine zweite solche Person gibt – sonst bleibt jedes Storno liegen und verfällt. **Einschalten** und **Ausschalten** gehen nach einer Rückfrage jederzeit und stehen im Prüfprotokoll; offene Freigaben bleiben beim Ausschalten bestehen.
+
 ## Konten {#konten}
 
 Ein Konto ist ein **Girokonto** oder eine **Barkasse**. Das **Kürzel** (z. B. `K1`) steht vor jeder Belegnummer und lässt sich wie die Art später nicht ändern. Bei einer Barkasse wählst du, wie sie geführt wird: **Einzelaufzeichnung** (jede Einnahme einzeln, der Normalfall) oder **offene Ladenkasse** (bei vielen kleinen Barverkäufen ergeben sich die Einnahmen eines Tages aus der Zählung am Abend). Eine **Theke** ist eine Barkasse mit offener Ladenkasse; wie gezählt wird, steht unter [Kasse zählen](/hilfe/finanzen-zaehlen#tageslosung). Eine **Festkasse** für ein Fest öffnest und schließt du mit eigenen Knöpfen, samt Wechselgeld: siehe [Festkasse](/hilfe/finanzen-festkasse). Bei einem Girokonto genügen die letzten vier Ziffern der IBAN zum Wiedererkennen. Der **Bereich** ist nur ein Vorschlag fürs Buchen. Ein deaktiviertes Konto steht beim Buchen nicht mehr zur Wahl; seine Buchungen bleiben.

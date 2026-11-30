@@ -132,6 +132,10 @@ func Open(ctx context.Context, path string, opts Options) (*Store, error) {
 		s.receiptKey = opts.Key.Derive(ReceiptKeyInfo)
 		s.inKindKey = opts.Key.Derive(InKindKeyInfo)
 	}
+	if err := s.ensureLedger(ctx); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	return s, nil
 }
 

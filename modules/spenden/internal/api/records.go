@@ -84,6 +84,10 @@ var (
 		De: "Art. 6 Abs. 1 lit. c DSGVO mit § 50 EStDV (Zuwendungsbestätigung, Aufzeichnung und Aufbewahrung)",
 		En: "Art. 6(1)(c) GDPR with § 50 EStDV (donation receipt, records and keeping them)",
 	}
+	bookkeeping = i18n{
+		De: "Art. 6 Abs. 1 lit. c DSGVO mit § 63 Abs. 3 AO (ordnungsgemäße Aufzeichnung der Einnahmen und Ausgaben)",
+		En: "Art. 6(1)(c) GDPR with § 63(3) AO (proper records of income and expenditure)",
+	}
 	legitimateInterest = i18n{
 		De: "Art. 6 Abs. 1 lit. f DSGVO (berechtigtes Interesse des Vereins an nachvollziehbarer Kassenführung)",
 		En: "Art. 6(1)(f) GDPR (legitimate interest of the club in traceable bookkeeping)",
@@ -341,6 +345,26 @@ var processing = []record{
 		Retention: i18n{
 			De: fmt.Sprintf("Wie die Bestätigung: bis zum 31.12. des Jahres, das %d Jahre nach der Ausstellung liegt; löscht der Kern das Mitglied, sofort", retention.ReceiptYears),
 			En: fmt.Sprintf("As the receipt: until December 31st of the year %d years after issue; at once if the core erases the member", retention.ReceiptYears),
+		},
+	},
+	{
+		ID: "ledger_feed", Storage: "ledger_feed", Subjects: donors, LegalBasis: bookkeeping,
+		Recipients: i18n{
+			De: "Die Vereinskasse (Modul finanzen) über den Kern (core.ledger.read), dort Konten mit Rechten in finanzen",
+			En: "The club's cash book (module finanzen) through the core (core.ledger.read), there accounts with rights in finanzen",
+		},
+		RecipientCategories: []string{"internal", "core"}, ThirdCountryTransfers: []struct{}{},
+		Purpose: i18n{
+			De: "Buchungsvorschläge für das Kassenbuch: Tagessummen der Geldspenden und Rückzahlungen, damit sie nicht ein zweites Mal eingetippt werden",
+			En: "Booking suggestions for the cash book: day totals of money donations and refunds, so they are not typed in a second time",
+		},
+		Categories: i18n{
+			De: "Tag, Art (ohne Zweckbindung oder zweckgebunden, Spende oder Rückzahlung), Zahlungsweg, Summe und Anzahl, mit jeder Änderung als neue Revision; kein Spender, kein Pseudonym, keine Kennung einer Zuwendung, kein Zweck. Bei nur einer Spende am Tag und Zahlungsweg ist die Summe deren Betrag; aus aufeinanderfolgenden Revisionen eines Tages ergeben sich die Beträge einzeln erfasster und stornierter Spenden. Alle Einträge sind daher pseudonyme personenbezogene Daten",
+			En: "Day, kind (unrestricted or earmarked, donation or refund), payment method, total and number, with every change as a new revision; no donor, no pseudonym, no identifier of a donation, no purpose. With only one donation on a day and payment method the total is its amount; consecutive revisions of a day show the amounts of donations entered or cancelled one by one. All entries are therefore pseudonymous personal data",
+		},
+		Retention: i18n{
+			De: fmt.Sprintf("Bis zum 31.12. des Jahres, das %d Jahre nach dem Tag des Eintrags liegt; die Datenbank verhindert jede Änderung und ein früheres Löschen. Die Vereinskasse hält ihre eigene Kopie nach ihrer Frist", retention.DonationYears),
+			En: fmt.Sprintf("Until December 31st of the year %d years after the day of the entry; the database refuses any change and an earlier deletion. The cash book keeps its own copy for its own period", retention.DonationYears),
 		},
 	},
 	{

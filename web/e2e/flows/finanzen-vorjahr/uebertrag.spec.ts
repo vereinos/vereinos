@@ -12,6 +12,7 @@ import {
   check,
   ENTRIES,
   expectCarryCard,
+  FOUR_EYES,
   INA,
   pastYears,
   SHOWN,
@@ -52,19 +53,22 @@ async function openExpense(page: Page, box: string, year: number, text: string):
 /**
  * Reverses the expense text of B1 in year, if it is there and not yet
  * reversed, on the cash book with its own day (not today: a run over
- * midnight stays clean), and waits until carry_possible of the year
- * before is met again.
+ * midnight stays clean), under the lock of four eyes, and waits until
+ * carry_possible of the year before is met again.
  */
 async function reverseExpense(page: Page, box: string, year: number, text: string): Promise<void> {
   const left = await openExpense(page, box, year, text);
   if (left) {
-    await page.goto(`/?year=${year}&account=${encodeURIComponent(box)}`);
-    await page.getByRole('button', { name: t('ledger.reverseLabel', { number: left.doc_no }), exact: true }).click();
-    const dialog = page.getByRole('dialog', { name: t('reverse.title', { number: left.doc_no }) });
-    await dialog.getByLabel(t('reverse.day'), { exact: true }).fill(left.booked_on);
-    await dialog.getByLabel(t('reverse.reason'), { exact: true }).fill(CASH_BOX.reversal);
-    await dialog.getByRole('button', { name: t('reverse.submit'), exact: true }).click();
-    await expect(dialog).toBeHidden();
+    // With four eyes on (freigaben.spec.ts) the reversal would only be an approval.
+    await withLock(FOUR_EYES, async () => {
+      await page.goto(`/?year=${year}&account=${encodeURIComponent(box)}`);
+      await page.getByRole('button', { name: t('ledger.reverseLabel', { number: left.doc_no }), exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: t('reverse.title', { number: left.doc_no }) });
+      await dialog.getByLabel(t('reverse.day'), { exact: true }).fill(left.booked_on);
+      await dialog.getByLabel(t('reverse.reason'), { exact: true }).fill(CASH_BOX.reversal);
+      await dialog.getByRole('button', { name: t('reverse.submit'), exact: true }).click();
+      await expect(dialog).toBeHidden();
+    });
   }
   expect(await openExpense(page, box, year, text), `expense "${text}" left after cleaning up`).toBeUndefined();
   await expect.poll(() => carryPossible(page, year - 1), { timeout: 10_000 }).toBe(true);

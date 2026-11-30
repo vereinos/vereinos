@@ -203,7 +203,8 @@ func TestPurgeDonations(t *testing.T) {
 }
 
 // TestPurgeImports: an import stays while a donation names it and goes
-// with the last one (S1c, AK 12).
+// with the last one (S1c, AK 12); the entry of the ledger feed goes
+// after its own period (S7-i AK 11).
 func TestPurgeImports(t *testing.T) {
 	e := newEnv(t, "2016-03-01")
 	no := false
@@ -214,15 +215,35 @@ func TestPurgeImports(t *testing.T) {
 		MemberObligation: &no}}, "sub-k"); err != nil {
 		t.Fatal(err)
 	}
+	feed := func() int {
+		t.Helper()
+		p, err := e.store.Ledger(ctx, 0, 200)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(p.Entries)
+	}
+	if feed() != 1 {
+		t.Fatal("no entry in the ledger feed")
+	}
 	e.setNow("2023-12-31")
 	e.run()
 	if err := e.store.FindImport(ctx, digest); err == nil {
 		t.Fatal("import purged while its donation is kept")
 	}
+	if feed() != 1 {
+		t.Fatal("ledger entry purged on its last day")
+	}
 	e.setNow("2024-01-01")
 	e.run()
 	if err := e.store.FindImport(ctx, digest); err != nil {
 		t.Fatalf("import kept: %v", err)
+	}
+	if feed() != 0 {
+		t.Fatal("ledger entry kept after its period")
+	}
+	if !strings.Contains(e.logs.String(), `"msg":"spenden: ledger feed purged","entries":1`) {
+		t.Fatalf("log:\n%s", e.logs.String())
 	}
 	if !strings.Contains(e.logs.String(), `"msg":"spenden: imports purged","imports":1`) || strings.Contains(e.logs.String(), digest) {
 		t.Fatalf("log:\n%s", e.logs.String())

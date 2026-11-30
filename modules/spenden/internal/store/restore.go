@@ -43,8 +43,8 @@ func nextNumbers(ctx context.Context, q querier) (map[int]int, error) {
 // time of the marker now; next must name exactly those years, each at
 // least MAX(seq)+1 and at most MaxSeq (ErrInvalid otherwise). It writes a
 // row of number_floors per year, settings.restore_ack and RESTORE_ACK in
-// one transaction. Without a restore waiting for confirmation it is
-// ErrRestoreNotPending.
+// one transaction, with a new epoch of the feed for the cash book.
+// Without a restore waiting for confirmation it is ErrRestoreNotPending.
 func (s *Store) AckRestore(ctx context.Context, restoredAt string, next map[int]int, sub string) error {
 	at, err := time.Parse(time.RFC3339, restoredAt)
 	if err != nil {
@@ -98,6 +98,11 @@ func (s *Store) AckRestore(ctx context.Context, restoredAt string, next map[int]
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE settings SET restore_ack = ? WHERE id = 1`, m.at.Format(time.RFC3339Nano)); err != nil {
+			return fmt.Errorf("store: restore ack: %w", err)
+		}
+		// The cash book may have read entries the backup lacks under the old
+		// epoch: a new one makes it read the feed afresh.
+		if _, err := tx.ExecContext(ctx, `UPDATE ledger_state SET epoch = ? WHERE id = 1`, newEpoch()); err != nil {
 			return fmt.Errorf("store: restore ack: %w", err)
 		}
 		return s.audit(ctx, tx, sub, AuditRestoreAck, settingsObject, "")
