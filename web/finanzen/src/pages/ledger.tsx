@@ -24,7 +24,7 @@ import { formatCents } from '@/lib/money';
 import { usePermissions } from '@/lib/rights';
 import { api } from '@/lib/api';
 import type { SetupClosed } from '@/lib/setup';
-import type { Approval, Entry, ReverseResult } from '@/types';
+import { ACTION_REVERSE, type Approval, type Entry, type ReverseResult } from '@/types';
 
 /** The year to show: the one asked for if it is a fiscal year, else the year of today, else the newest. */
 export function pickYear(years: readonly number[], asked: number | null, today: string): number | null {
@@ -46,7 +46,9 @@ export function closedMessage(t: TFunction, lang: string, closed: SetupClosed): 
  * transfer_pair_id). An object missing from list is loaded on its own,
  * only while list holds a transfer it could be the half of.
  */
-function useWaiting(list: readonly Entry[], pending: readonly Approval[]): ReadonlySet<string> {
+function useWaiting(list: readonly Entry[], approvals: readonly Approval[]): ReadonlySet<string> {
+  // Only a reversal names an entry; switching off and closings name the settings or a year.
+  const pending = approvals.filter((a) => a.action === ACTION_REVERSE);
   const byId = new Map(list.map((e) => [e.id, e]));
   const transfers = list.some((e) => e.transfer_pair_id !== null);
   const missing = transfers ? pending.map((a) => a.object_id).filter((id) => !byId.has(id)) : [];

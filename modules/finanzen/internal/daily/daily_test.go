@@ -315,7 +315,7 @@ func TestExpireApprovals(t *testing.T) {
 	e := newEnv(t, "2026-11-20")
 	ctx := context.Background()
 	entry := e.book("2026-11-20")[0]
-	if _, err := e.store.PutSettings(ctx, store.SettingsInput{SmallBusiness: ptr(true), FourEyes: ptr(true)}, "sub-setup"); err != nil {
+	if _, _, err := e.store.PutSettings(ctx, store.SettingsInput{SmallBusiness: ptr(true), FourEyes: ptr(true)}, "sub-setup"); err != nil {
 		t.Fatal(err)
 	}
 	a, err := e.store.RequestReverse(ctx, entry.ID, "2026-11-20", "Hilde zahlte doppelt", "sub-kasse")

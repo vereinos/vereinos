@@ -24,7 +24,20 @@ func (f closingFixture) closeYear(t *testing.T, year int, sub string) YearClosin
 	for _, b := range cl.Bank {
 		bank = append(bank, BankStatement{AccountID: b.AccountID, StatementCents: b.ClosingCents})
 	}
-	c, err := f.s.CloseYear(context.Background(), year, CloseInput{ChecklistSHA256: cl.ChecklistSHA256, Bank: bank}, sub)
+	ctx := context.Background()
+	in := CloseInput{ChecklistSHA256: cl.ChecklistSHA256, Bank: bank}
+	c, err := f.s.CloseYear(ctx, year, in, sub)
+	if errors.Is(err, ErrFourEyes) {
+		// With four eyes on, sub requests and sub-zweite confirms.
+		var a Approval
+		if a, err = f.s.RequestClose(ctx, year, in, sub); err == nil {
+			_, err = f.s.ConfirmApproval(ctx, a.ID, a.PayloadSHA256, "sub-zweite")
+		}
+		if err == nil {
+			closings := f.checklist(t, year).Closings
+			c = closings[len(closings)-1]
+		}
+	}
 	if err != nil {
 		t.Fatalf("%v %+v", err, cl.Checks)
 	}

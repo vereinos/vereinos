@@ -1,5 +1,5 @@
 import { useMe } from '@/api/hooks';
-import { type Entry, type Me, RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
+import { ACTION_CLOSE_YEAR, ACTION_FOUR_EYES_OFF, ACTION_REVERSE, type Entry, type Me, RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
 
 // Only the server decides; the UI just hides what it would refuse.
 
@@ -37,12 +37,18 @@ export interface Permissions {
   /** May confirm or decline another account's request to reopen a year (finanzen.bestaetigen). */
   confirm: boolean;
   /**
-   * May see the approvals (F4d): finanzen.buchen or finanzen.bestaetigen,
-   * or a sub cash box (only those on its accounts).
+   * May see the approvals (F4d): with finanzen.lesen any right that may
+   * decide one (buchen, bestaetigen, abschliessen, einrichten), or a sub
+   * cash box (only those on its accounts).
    */
   approvals: boolean;
-  /** May confirm or decline another account's approval: finanzen.buchen or finanzen.bestaetigen, never a sub cash box alone. */
-  decide: boolean;
+  /**
+   * May confirm or decline another account's approval of action, as the
+   * server's mayDecide: a reversal buchen or bestaetigen, switching four
+   * eyes off bestaetigen or einrichten, closing a year abschliessen or
+   * bestaetigen; an unknown action nobody; never a sub cash box alone.
+   */
+  mayDecide: (action: string) => boolean;
   /** May audit the books: the audit page, drafts, signatures and the report (finanzen.pruefen). */
   audit: boolean;
   /** May set up the treasury: settings, years, accounts, categories, cost centres (finanzen.einrichten). */
@@ -63,7 +69,12 @@ export function permissionsOf(rights: readonly string[], subCash?: Me['sub_cash'
   const scoped = !all && rights.includes(RIGHT_SUB_CASH);
   const bookAccounts: 'all' | readonly string[] = all ? 'all' : scoped ? (subCash?.account_ids ?? []) : [];
   const mayBook = (id: string) => bookAccounts === 'all' || bookAccounts.includes(id);
-  const decide = rights.includes(RIGHT_BOOK) || rights.includes(RIGHT_CONFIRM);
+  const any = (...r: string[]) => r.some((x) => rights.includes(x));
+  const deciders: Record<string, readonly string[]> = {
+    [ACTION_REVERSE]: [RIGHT_BOOK, RIGHT_CONFIRM],
+    [ACTION_FOUR_EYES_OFF]: [RIGHT_CONFIRM, RIGHT_SETUP],
+    [ACTION_CLOSE_YEAR]: [RIGHT_CLOSE, RIGHT_CONFIRM],
+  };
   return {
     read,
     subCash: onlySubCash,
@@ -76,8 +87,8 @@ export function permissionsOf(rights: readonly string[], subCash?: Me['sub_cash'
       !scoped || (mayBook(e.account_id) && (e.transfer_pair_id === null || (e.pair_account_id != null && mayBook(e.pair_account_id)))),
     close: read && rights.includes(RIGHT_CLOSE),
     confirm: read && rights.includes(RIGHT_CONFIRM),
-    approvals: (read || onlySubCash) && (decide || rights.includes(RIGHT_SUB_CASH)),
-    decide: (read || onlySubCash) && decide,
+    approvals: (read || onlySubCash) && any(RIGHT_BOOK, RIGHT_CONFIRM, RIGHT_CLOSE, RIGHT_SETUP, RIGHT_SUB_CASH),
+    mayDecide: (action) => (read || onlySubCash) && Object.hasOwn(deciders, action) && any(...deciders[action]!),
     audit: read && rights.includes(RIGHT_AUDIT),
     setup: read && rights.includes(RIGHT_SETUP),
     cashBox: all && rights.includes(RIGHT_SETUP),

@@ -2,6 +2,7 @@ import { vi } from 'vitest';
 import type {
   Account,
   Approval,
+  CloseYearPayload,
   AuditDraft,
   AuditNote,
   AuditPage,
@@ -25,6 +26,7 @@ import type {
   ReserveMove,
   ReserveYear,
   Restore,
+  ReversePayload,
   Role,
   Settings,
   SetupInfo,
@@ -389,6 +391,19 @@ export class FakeServer {
         const off = (c.bank ?? []).filter((b) => given[b.account_id] !== b.closing_cents).map((b) => b.account_id);
         if (off.length > 0) return no(409, 'bank_mismatch', { accounts: off });
         if (corr.length > 0 && !this.categories.some((x) => x.key === 'cash_difference')) return no(409, 'category_missing');
+        if (this.settings.four_eyes) {
+          // Four eyes (F4d-ii): the closing becomes an approval, the year stays open.
+          if (this.approvals.some((a) => a.state === 'PENDING' && a.action === 'CLOSE_YEAR' && a.object_id === String(year))) return no(409, 'approval_pending');
+          const bank = Object.entries(given).map(([account_id, statement_cents]) => ({ account_id, statement_cents })).sort((x, y) => x.account_id.localeCompare(y.account_id));
+          const corrections = corr.map((x) => ({ account_id: x.account_id, area: x.area ?? '', reason: x.reason!.trim() })).sort((x, y) => x.account_id.localeCompare(y.account_id));
+          const a = this.addApproval({
+            action: 'CLOSE_YEAR',
+            object_id: String(year),
+            payload: { action: 'CLOSE_YEAR', year, checklist_sha256: c.checklist_sha256, bank, corrections },
+            mine: true,
+          });
+          return ok({ approval: FakeServer.view(a) }, 202);
+        }
         const closed = this.closeYear(year, given);
         if (corr.length === 0) return ok(closed);
         const carry_corrections = corr.map((x, i) => ({
@@ -1275,9 +1290,9 @@ export class FakeServer {
     return { status: 202, body: { approval: FakeServer.view(a) } };
   }
 
-  /** Adds an approval of the reversal of an entry (PENDING, of another account unless mine). */
+  /** Adds an approval (PENDING, of another account unless mine): of the reversal of an entry unless action says otherwise. */
   addApproval(a: Partial<Approval> & { object_id: string }): Approval & { accounts: string[] } {
-    const e = this.entries.find((x) => x.id === a.object_id);
+    const e = (a.action ?? 'REVERSE') === 'REVERSE' ? this.entries.find((x) => x.id === a.object_id) : undefined;
     const accounts = e ? [...new Set(this.pairOf(e).map((o) => o.account_id))].sort() : [];
     const out = {
       id: newId('ap'),
@@ -1306,15 +1321,21 @@ export class FakeServer {
     if (seg[2] !== 'approvals') return null;
     const ok = (b: unknown, status = 200): Answer => ({ status, body: b });
     const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
-    const whole = this.rights.includes(RIGHT_BOOK) || this.rights.includes(RIGHT_CONFIRM);
+    const has = (...r: string[]) => r.some((x) => this.rights.includes(x));
+    const whole = has(RIGHT_BOOK, RIGHT_CONFIRM, RIGHT_CLOSE, RIGHT_SETUP);
     if (!whole && !this.rights.includes(RIGHT_SUB_CASH)) return no(403, 'forbidden');
-    const seen = (a: { accounts: string[] }) => whole || (a.accounts.length > 0 && a.accounts.every((x) => this.inScope(x)));
+    // mayDecide of the server (F4d-ii).
+    const mayDecide = (action: string) =>
+      action === 'REVERSE' ? has(RIGHT_BOOK, RIGHT_CONFIRM) : action === 'FOUR_EYES_OFF' ? has(RIGHT_CONFIRM, RIGHT_SETUP) : action === 'CLOSE_YEAR' ? has(RIGHT_CLOSE, RIGHT_CONFIRM) : false;
+    const seen = (a: Approval & { accounts: string[] }) =>
+      whole ? a.mine || mayDecide(a.action) : a.accounts.length > 0 && a.accounts.every((x) => this.inScope(x));
     if (method === 'GET' && !seg[3]) {
       const state = url.searchParams.get('state');
       return ok({ approvals: this.approvals.filter((a) => seen(a) && (!state || a.state === state)).map(FakeServer.view) });
     }
     const a = this.approvals.find((x) => x.id === seg[3]);
     if (method === 'POST' && seg[4] === 'confirm' && !whole) return no(403, 'forbidden');
+    if (method === 'POST' && whole && a && !a.mine && !mayDecide(a.action)) return no(403, 'forbidden');
     if (!a || !seen(a)) return no(404, 'not_found');
     if (method === 'GET' && !seg[4]) return ok(FakeServer.view(a));
     if (method !== 'POST' || body?.confirm !== true) return no(400, 'unconfirmed');
@@ -1329,10 +1350,21 @@ export class FakeServer {
     if (seg[4] !== 'confirm') return no(404, 'not_found');
     if (a.mine) return no(403, 'same_person');
     if (body.payload_sha256 !== a.payload_sha256) return no(409, 'payload_mismatch');
-    const orig = this.entries.find((x) => x.id === a.object_id);
-    const refused = this.reverseRefused(orig, a.payload.booked_on);
-    if (refused) return refused;
-    this.reverseNow(orig!, a.payload.booked_on, a.payload.reason);
+    if (a.action === 'FOUR_EYES_OFF') {
+      this.settings = { ...this.settings, four_eyes: false };
+    } else if (a.action === 'CLOSE_YEAR') {
+      const p = a.payload as CloseYearPayload;
+      const c = this.checklistOf(p.year);
+      if (c.state === 'CLOSED') return no(409, 'year_closed');
+      if (p.checklist_sha256 !== c.checklist_sha256) return no(409, 'checklist_changed');
+      this.closeYear(p.year, Object.fromEntries(p.bank.map((b) => [b.account_id, b.statement_cents])));
+    } else {
+      const p = a.payload as ReversePayload;
+      const orig = this.entries.find((x) => x.id === a.object_id);
+      const refused = this.reverseRefused(orig, p.booked_on);
+      if (refused) return refused;
+      this.reverseNow(orig!, p.booked_on, p.reason);
+    }
     a.state = 'CONFIRMED';
     a.decided_at = `${this.today}T12:00:00Z`;
     return ok(FakeServer.view(a));
@@ -1439,6 +1471,13 @@ export class FakeServer {
         if (!this.roles.some((r) => r.id === body.notify_role)) return no(422, 'unknown_role');
       }
       if (body.four_eyes !== undefined && typeof body.four_eyes !== 'boolean') return no(400, 'invalid');
+      if (this.settings.four_eyes && body.four_eyes === false) {
+        // Four eyes (F4d-ii): switching off is an approval; the other fields are saved, the switch stays on.
+        if (this.approvals.some((a) => a.state === 'PENDING' && a.action === 'FOUR_EYES_OFF')) return no(409, 'approval_pending');
+        this.settings = { ...this.settings, small_business: body.small_business, notify_role: body.notify_role ?? 'vorstand', updated_at: '2026-11-25T10:00:00Z' };
+        const a = this.addApproval({ action: 'FOUR_EYES_OFF', object_id: 'settings', payload: { action: 'FOUR_EYES_OFF' }, mine: true });
+        return ok({ settings: this.settings, approval: FakeServer.view(a) }, 202);
+      }
       this.settings = {
         ...this.settings,
         small_business: body.small_business,
