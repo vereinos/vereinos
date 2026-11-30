@@ -7,7 +7,8 @@ import { accountId, FOUR_EYES, OLE, pastYears, signIn, signInAs } from './years.
 // Four eyes in the pass "Vorjahr" (own database): the switch holds for the
 // whole treasury, so in the first pass it would disturb the flows storno,
 // teilkasse and festkasse. Under the lock FOUR_EYES, which reverseExpense
-// in uebertrag.spec.ts takes too; the switch goes off again in finally.
+// in uebertrag.spec.ts takes too; Anna switches it off at the end, and
+// finally makes sure it is off even when a step failed.
 
 interface Shown {
   id: string;
@@ -28,7 +29,12 @@ async function entryOf(page: Page, account: string, year: number, docNo: string)
   );
 }
 
-/** Switches four eyes off through the API as the person signed in (finanzen.einrichten), keeping the other settings. */
+/**
+ * Switches four eyes off through the API as the person signed in
+ * (finanzen.einrichten), keeping the other settings: PUT needs
+ * small_business, and the default role goes as null (the test core does
+ * not know it as a role).
+ */
 async function switchOff(page: Page): Promise<void> {
   const status = await page.evaluate(async () => {
     const s = JSON.parse(await (await fetch('/api/settings')).text()) as { small_business: boolean; notify_role: string; four_eyes: boolean };
@@ -36,7 +42,7 @@ async function switchOff(page: Page): Promise<void> {
     const r = await fetch('/api/settings', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ small_business: s.small_business, notify_role: s.notify_role, four_eyes: false }),
+      body: JSON.stringify({ small_business: s.small_business, notify_role: s.notify_role === 'vorstand' ? null : s.notify_role, four_eyes: false }),
     });
     await r.text();
     return r.status;
@@ -144,6 +150,17 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
       await expect(status(page, t('approvals.withdrawDone'))).toBeVisible();
       await expect(card(page, second).getByText(t('approvals.stateName.WITHDRAWN'), { exact: true })).toBeVisible();
       expect((await entryOf(page, account, year, second))?.reversed_by_id).toBeNull();
+
+      // 7. Anna switches it off again; the question says open approvals stay.
+      await page.goto('/settings');
+      const again = page.getByRole('region', { name: t('settings.fourEyes.title'), exact: true });
+      await again.getByRole('button', { name: t('settings.fourEyes.turnOff'), exact: true }).click();
+      const off = page.getByRole('dialog', { name: t('settings.fourEyes.offTitle') });
+      await expect(off.getByText(t('settings.fourEyes.offText'), { exact: true })).toBeVisible();
+      await off.getByRole('button', { name: t('settings.fourEyes.turnOff'), exact: true }).click();
+      await expect(off).toBeHidden();
+      await expect(status(page, t('settings.fourEyes.offDone'))).toBeVisible();
+      await expect(again.getByRole('button', { name: t('settings.fourEyes.turnOn'), exact: true })).toBeVisible();
     } finally {
       await signInAs(page, info);
       await switchOff(page);
