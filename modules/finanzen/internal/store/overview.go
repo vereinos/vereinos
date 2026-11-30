@@ -112,6 +112,10 @@ type Overview struct {
 	// Budget compares the highest adopted budget of the year with the
 	// sums, nil without one (F5-iii).
 	Budget *BudgetComparison `json:"budget"`
+	// Reserves is the list of reserves of the year for the cash report
+	// (F6-i); the JSON leaves it out, GET /api/years/{year}/reserves has
+	// it.
+	Reserves ReserveYear `json:"-"`
 }
 
 // OverviewAudit is what the cash report says of the audit note.
@@ -155,6 +159,9 @@ func (s *Store) Overview(ctx context.Context, year int) (Overview, error) {
 			return err
 		}
 		if out.Budget, err = budgetComparison(ctx, tx, year, out.YearSums); err != nil {
+			return err
+		}
+		if out.Reserves, err = reserveYear(ctx, tx, year, out.YearSums, out.Accounts); err != nil {
 			return err
 		}
 		switch _, err := yearState(ctx, tx, year-1); {
