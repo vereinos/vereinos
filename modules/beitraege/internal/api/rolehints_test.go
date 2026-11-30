@@ -87,8 +87,52 @@ func TestManifestRoleHints(t *testing.T) {
 // 60 lines a page; the README names the menu group and the least core
 // version; the record of processing names both roles as recipients
 // (B9-ii AK 7). None of them may claim the right excludes every printout:
-// the report per department prints with beitraege.lesen (server.go).
+// the report per department prints with beitraege.lesen (server.go). The
+// routes with beitraege.lesen must be exactly those in readRoutes, so a new
+// reading route fails here until the four texts say what it shows.
 func TestRolesDocumented(t *testing.T) {
+	// readRoutes are the routes with RightRead and the personal data each
+	// shows; the four texts below list all of it.
+	readRoutes := map[string]string{
+		"GET /api/me":                       "rights of the session, no names",
+		"GET /api/fee-types":                "fee types and current rates, none",
+		"GET /api/members":                  "names and member numbers",
+		"GET /api/settings":                 "creditor details of the club, IBAN masked",
+		"GET /api/fee-rates":                "rates, none",
+		"GET /api/reductions":               "kinds of reductions, none",
+		"GET /api/member-reductions":        "reduction per member, period, date the proof was checked",
+		"GET /api/payers":                   "payer and method per member",
+		"GET /api/charges":                  "charges per member",
+		"GET /api/charges/{id}":             "charge with history and payments",
+		"GET /api/open-items":               "open items and credit per member",
+		"GET /api/charge-history":           "history per member",
+		"GET /api/mandates":                 "mandates with holder, reference, masked IBAN",
+		"GET /api/mandates/{id}":            "mandate with holder, reference, masked IBAN, payers",
+		"GET /api/mandates/{id}/prenotices": "pre-notifications per mandate",
+		"GET /api/collections":              "collections",
+		"GET /api/collections/{id}":         "collection items with return reason",
+		"GET /api/audit-report":             "audit: sub, mandate reference, change",
+		"GET /api/audit-report/csv":         "audit as CSV",
+		"GET /api/department-report":        "report per department",
+		"GET /api/department-report/csv":    "report per department as CSV",
+		"GET /api/department-report/print":  "report per department to print",
+	}
+	got := map[string]bool{}
+	for _, rt := range (&server{}).routes() {
+		if rt.right != RightRead {
+			continue
+		}
+		got[rt.pattern] = true
+		if _, ok := readRoutes[rt.pattern]; !ok {
+			t.Errorf("%s needs %s but is not in readRoutes: add it and say what it shows in docs/hilfe/{de,en}/beitraege.md {#rollen}, modules/beitraege/README.md and docs/datenschutz/beitraege.md", rt.pattern, RightRead)
+		}
+	}
+	for p := range readRoutes {
+		if !got[p] {
+			t.Errorf("%s is in readRoutes but does not need %s: remove it and check the four texts", p, RightRead)
+		}
+	}
+
 	root := filepath.Join("..", "..", "..", "..")
 	read := func(name string) string {
 		b, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name)))
@@ -105,11 +149,13 @@ func TestRolesDocumented(t *testing.T) {
 		{"docs/hilfe/de/beitraege.md", "## Rollen und Menü Finanzen {#rollen}", []string{"**Kassenprüfer**", "**Vorstand**", "verdeckter IBAN",
 			"Abrechnung je Abteilung als CSV und zum Drucken", "Kassenprüfung als CSV", "Gläubigerdaten des Vereins (IBAN verdeckt)",
 			"Die volle IBAN, das Mandatsformular", "Liste der Vorabankündigungen, die Lastschriftdatei und jede Änderung",
-			"Alle bisherigen Inhaber bekommen das Recht sofort, ohne neue Zuweisung", "**Finanzen**"}, "die Druckseiten"},
+			"Alle bisherigen Inhaber bekommen das Recht sofort, ohne neue Zuweisung", "**Finanzen**",
+			"Ermäßigungen je Mitglied mit Art, Zeitraum und Datum der Nachweisprüfung (nie der Nachweis selbst", "soziale Lage oder die Gesundheit"}, "die Druckseiten"},
 		{"docs/hilfe/en/beitraege.md", "## Roles and the menu Finances {#rollen}", []string{"**Auditor**", "**Board**", "masked IBAN",
 			"report per department as CSV and printout", "audit as CSV", "creditor details of the club (IBAN masked)",
 			"The full IBAN, the mandate form", "list of pre-notifications, the debit file and every change",
-			"everyone who already holds it gets the right at once, without a new assignment", "**Finances**"}, "the printouts"},
+			"everyone who already holds it gets the right at once, without a new assignment", "**Finances**",
+			"reductions per member with type, period and the date the proof was checked (never the proof itself", "social situation or health"}, "the printouts"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.file, func(t *testing.T) {
@@ -136,7 +182,8 @@ func TestRolesDocumented(t *testing.T) {
 	for _, w := range []string{"Menügruppe „Finanzen“", "**Mindest-Kernversion:** das erste Release mit K-F1 und K-F3", "`kassenpruefer`", "`vorstand`",
 		"auch als CSV und Druckseite, `GET /api/department-report/csv` und `…/print`", "`GET /api/audit-report/csv` mit `sub`, Mandatsreferenz",
 		"Gläubigerdaten des Vereins (`GET /api/settings`, IBAN verdeckt)", "die Druckseiten von Mandatsformular und Auskunft für Kontoinhaber",
-		"die Lastschriftdatei", "Alle bisherigen Inhaber haben `beitraege.lesen` sofort, ohne neue Zuweisung"} {
+		"die Lastschriftdatei", "Alle bisherigen Inhaber haben `beitraege.lesen` sofort, ohne neue Zuweisung",
+		"Ermäßigungen je Mitglied (`GET /api/member-reductions`: welches Mitglied welche Ermäßigung hat", "Datum „Nachweis geprüft am“, nie der Nachweis selbst"} {
 		if !strings.Contains(readme, w) {
 			t.Errorf("README lacks %q", w)
 		}
@@ -149,7 +196,9 @@ func TestRolesDocumented(t *testing.T) {
 		"die Abrechnung je Abteilung als CSV und Druckseite", "die Kassenprüfung als CSV (Zeit, Konto-Kennung `sub`, Mandatsreferenz",
 		"Gläubigerdaten des Vereins (Name, Anschrift, Gläubiger-ID, Konto nur verdeckt)",
 		"die Druckseiten von Mandatsformular und Auskunft für Kontoinhaber", "die Lastschriftdatei und alle Schreibrechte",
-		"Alle bisherigen Inhaber erhalten `beitraege.lesen` sofort, ohne neue Zuweisung"} {
+		"Alle bisherigen Inhaber erhalten `beitraege.lesen` sofort, ohne neue Zuweisung",
+		"Ermäßigungen je Mitglied mit Art (etwa „Sozialtarif“), Zeitraum und Datum der Nachweisprüfung, nie der Nachweis selbst",
+		"schon die Art einer Ermäßigung kann Rückschlüsse auf die soziale Lage"} {
 		if !strings.Contains(privacy, w) {
 			t.Errorf("docs/datenschutz/beitraege.md lacks %q", w)
 		}
