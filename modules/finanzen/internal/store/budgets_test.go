@@ -22,7 +22,7 @@ func (f fixture) adoptedBudget(t *testing.T, year int, adoptedOn string) BudgetD
 	d, err = f.s.SetBudgetLines(ctx, d.ID, []BudgetLineInput{
 		{CategoryID: f.in, Area: "IDEELL", Direction: DirIn, AmountCents: 50_000},
 		{CategoryID: f.out, Area: "IDEELL", Direction: DirOut, AmountCents: 20_000},
-	}, "sub-kasse")
+	}, d.LinesSHA256, "sub-kasse")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestBudgetParallel(t *testing.T) {
 	if _, ok := ids.Load(draft.ID); !ok || draft.Version != 1 {
 		t.Fatalf("%+v", draft)
 	}
-	d, err := f.s.SetBudgetLines(ctx, draft.ID, []BudgetLineInput{{CategoryID: f.in, Area: "IDEELL", Direction: DirIn, AmountCents: 100}}, "sub-kasse")
+	d, err := f.s.SetBudgetLines(ctx, draft.ID, []BudgetLineInput{{CategoryID: f.in, Area: "IDEELL", Direction: DirIn, AmountCents: 100}}, emptyLinesSHA256, "sub-kasse")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -363,7 +363,7 @@ func TestBudgetCopyFromPrevious(t *testing.T) {
 		{CategoryID: f.in, Area: "IDEELL", Direction: DirIn, AmountCents: 60_000},
 		{CategoryID: f.out, Area: "IDEELL", Direction: DirOut, AmountCents: 20_000},
 		{CategoryID: f.both, Area: "WGB", Direction: DirOut, AmountCents: 1_234},
-	}, "sub-kasse")
+	}, v2.LinesSHA256, "sub-kasse")
 	if err != nil {
 		t.Fatal(err)
 	}

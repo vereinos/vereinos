@@ -69,7 +69,7 @@ func TestMigrateToBudgetNextYear(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	draft, err = s14.SetBudgetLines(ctx, draft.ID, []BudgetLineInput{{CategoryID: f.both, Area: "VV", Direction: DirOut, AmountCents: 777}}, "sub-draft")
+	draft, err = s14.SetBudgetLines(ctx, draft.ID, []BudgetLineInput{{CategoryID: f.both, Area: "VV", Direction: DirOut, AmountCents: 777}}, draft.LinesSHA256, "sub-draft")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +246,7 @@ func TestBudgetNextYear(t *testing.T) {
 	if _, err := f.s.CreateBudget(ctx, 2027, "sub-kasse", prev.ID); !errors.Is(err, ErrBudgetExists) {
 		t.Fatalf("again: %v", err)
 	}
-	copied, err = f.s.SetBudgetLines(ctx, copied.ID, []BudgetLineInput{{CategoryID: f.in, Area: "IDEELL", Direction: DirIn, AmountCents: 90_000}}, "sub-kasse")
+	copied, err = f.s.SetBudgetLines(ctx, copied.ID, []BudgetLineInput{{CategoryID: f.in, Area: "IDEELL", Direction: DirIn, AmountCents: 90_000}}, copied.LinesSHA256, "sub-kasse")
 	if err != nil {
 		t.Fatal(err)
 	}

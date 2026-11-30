@@ -61,11 +61,19 @@ func (b budgetBooks) create(cookie *http.Cookie, year int) store.BudgetDetail {
 	return decodeBody[store.BudgetDetail](b.t, w)
 }
 
+// setLines replaces the lines of id as cookie on the lines it has now.
 func (b budgetBooks) setLines(cookie *http.Cookie, id string, lines []map[string]any) store.BudgetDetail {
 	b.t.Helper()
-	w := b.do(cookie, "PUT", "/api/budgets/"+id+"/lines", map[string]any{"lines": lines})
+	w := b.do(cookie, "GET", "/api/budgets/"+id, nil)
+	mustStatus(b.t, w, http.StatusOK)
+	seen := decodeBody[store.BudgetDetail](b.t, w).LinesSHA256
+	w = b.do(cookie, "PUT", "/api/budgets/"+id+"/lines", linesBody(lines, seen))
 	mustStatus(b.t, w, http.StatusOK)
 	return decodeBody[store.BudgetDetail](b.t, w)
+}
+
+func linesBody(lines []map[string]any, sha any) map[string]any {
+	return map[string]any{"lines": lines, "lines_sha256": sha}
 }
 
 func adoptBody(day, sha string) map[string]any {
@@ -125,6 +133,11 @@ func TestBudgetFlow(t *testing.T) {
 		}
 		return lines
 	}
+	// The hash of an empty draft is SHA-256 of [] (AK 3).
+	seen := v1.LinesSHA256
+	if seen != "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945" {
+		t.Fatalf("lines_sha256 of an empty draft %s", seen)
+	}
 	for _, tc := range []struct {
 		name   string
 		id     string
@@ -132,21 +145,29 @@ func TestBudgetFlow(t *testing.T) {
 		status int
 		code   string
 	}{
-		{"unknown category", v1.ID, map[string]any{"lines": with(0, "category_id", store.NewUUID())}, 422, "unknown_category"},
-		{"category of no form", v1.ID, map[string]any{"lines": with(0, "category_id", "kaputt")}, 422, "unknown_category"},
-		{"income on an expense", v1.ID, map[string]any{"lines": with(1, "direction", "IN")}, 422, "direction_mismatch"},
-		{"expense on an income", v1.ID, map[string]any{"lines": with(4, "direction", "OUT")}, 422, "direction_mismatch"},
-		{"area", v1.ID, map[string]any{"lines": with(0, "area", "XX")}, 400, "invalid"},
-		{"direction BOTH", v1.ID, map[string]any{"lines": with(2, "direction", "BOTH")}, 400, "invalid"},
-		{"amount 0", v1.ID, map[string]any{"lines": with(0, "amount_cents", 0)}, 400, "invalid"},
-		{"amount negative", v1.ID, map[string]any{"lines": with(0, "amount_cents", -5)}, 400, "invalid"},
-		{"amount too large", v1.ID, map[string]any{"lines": with(0, "amount_cents", store.MaxBudgetLineCents+1)}, 400, "invalid"},
-		{"amount missing", v1.ID, map[string]any{"lines": with(0, "amount_cents", nil)}, 400, "invalid"},
-		{"key twice", v1.ID, map[string]any{"lines": append(b.lines(), line(b.cat.both, "ZB", "IN", 1))}, 400, "invalid"},
-		{"301 lines", v1.ID, map[string]any{"lines": many}, 400, "invalid"},
-		{"no lines field", v1.ID, map[string]any{}, 400, "invalid"},
-		{"unknown field", v1.ID, map[string]any{"lines": b.lines(), "version": 2}, 400, "invalid"},
-		{"unknown budget", store.NewUUID(), map[string]any{"lines": b.lines()}, 404, "not_found"},
+		{"unknown category", v1.ID, linesBody(with(0, "category_id", store.NewUUID()), seen), 422, "unknown_category"},
+		{"category of no form", v1.ID, linesBody(with(0, "category_id", "kaputt"), seen), 422, "unknown_category"},
+		{"income on an expense", v1.ID, linesBody(with(1, "direction", "IN"), seen), 422, "direction_mismatch"},
+		{"expense on an income", v1.ID, linesBody(with(4, "direction", "OUT"), seen), 422, "direction_mismatch"},
+		{"area", v1.ID, linesBody(with(0, "area", "XX"), seen), 400, "invalid"},
+		{"direction BOTH", v1.ID, linesBody(with(2, "direction", "BOTH"), seen), 400, "invalid"},
+		{"amount 0", v1.ID, linesBody(with(0, "amount_cents", 0), seen), 400, "invalid"},
+		{"amount negative", v1.ID, linesBody(with(0, "amount_cents", -5), seen), 400, "invalid"},
+		{"amount too large", v1.ID, linesBody(with(0, "amount_cents", store.MaxBudgetLineCents+1), seen), 400, "invalid"},
+		{"amount missing", v1.ID, linesBody(with(0, "amount_cents", nil), seen), 400, "invalid"},
+		{"key twice", v1.ID, linesBody(append(b.lines(), line(b.cat.both, "ZB", "IN", 1)), seen), 400, "invalid"},
+		{"301 lines", v1.ID, linesBody(many, seen), 400, "invalid"},
+		{"no lines field", v1.ID, map[string]any{"lines_sha256": seen}, 400, "invalid"},
+		{"unknown field", v1.ID, map[string]any{"lines": b.lines(), "lines_sha256": seen, "version": 2}, 400, "invalid"},
+		{"without lines_sha256", v1.ID, map[string]any{"lines": b.lines()}, 400, "invalid"},
+		{"lines_sha256 null", v1.ID, linesBody(b.lines(), nil), 400, "invalid"},
+		{"lines_sha256 a number", v1.ID, map[string]any{"lines": b.lines(), "lines_sha256": 7}, 400, "invalid"},
+		{"unknown budget without lines_sha256", store.NewUUID(), map[string]any{"lines": b.lines()}, 400, "invalid"},
+		{"unknown budget", store.NewUUID(), linesBody(b.lines(), seen), 404, "not_found"},
+		{"other lines_sha256", v1.ID, linesBody(b.lines(), strings.Repeat("0", 64)), 409, "budget_changed"},
+		{"lines_sha256 of no form", v1.ID, linesBody(b.lines(), "kaputt"), 409, "budget_changed"},
+		{"lines_sha256 in upper case", v1.ID, linesBody(b.lines(), strings.ToUpper(seen)), 409, "budget_changed"},
+		{"other lines_sha256 and unknown category", v1.ID, linesBody(with(0, "category_id", store.NewUUID()), "kaputt"), 409, "budget_changed"},
 	} {
 		w := b.do(b.kasse, "PUT", "/api/budgets/"+tc.id+"/lines", tc.body)
 		if w.Code != tc.status {
@@ -188,6 +209,17 @@ func TestBudgetFlow(t *testing.T) {
 	fewer := b.setLines(b.kasse, v1.ID, b.lines()[:2])
 	if len(fewer.Lines) != 2 || fewer.LinesSHA256 == set.LinesSHA256 {
 		t.Fatalf("%+v", fewer)
+	}
+	// A PUT on a stale hash changes neither lines nor audit log (AK 2).
+	audit := b.query(`SELECT count(*) FROM audit_log`)
+	for _, stale := range []string{v1.LinesSHA256, set.LinesSHA256} {
+		wantError(t, b.do(b.kasse, "PUT", put, linesBody(b.lines()[:1], stale)), http.StatusConflict, "budget_changed")
+	}
+	if got := decodeBody[store.BudgetDetail](t, b.do(b.kasse, "GET", "/api/budgets/"+v1.ID, nil)); got.LinesSHA256 != fewer.LinesSHA256 || len(got.Lines) != 2 {
+		t.Fatalf("a stale PUT changed %+v", got)
+	}
+	if n := b.query(`SELECT count(*) FROM audit_log`); n != audit {
+		t.Fatalf("a stale PUT wrote audit: %v, was %v", n, audit)
 	}
 	set = b.setLines(b.kasse, v1.ID, b.lines())
 
@@ -250,7 +282,7 @@ func TestBudgetFlow(t *testing.T) {
 		t.Fatalf("adopted_by_sub %v", sub)
 	}
 	wantError(t, b.do(b.kasse, "POST", adopt, body("x", nil)), http.StatusConflict, "budget_adopted")
-	wantError(t, b.do(b.kasse, "PUT", put, map[string]any{"lines": b.lines()}), http.StatusConflict, "budget_adopted")
+	wantError(t, b.do(b.kasse, "PUT", put, linesBody(b.lines(), "kaputt")), http.StatusConflict, "budget_adopted")
 	wantError(t, b.do(b.kasse, "DELETE", "/api/budgets/"+v1.ID, nil), http.StatusConflict, "budget_adopted")
 
 	// Version 2 is a copy of version 1; adopted, it is current.
@@ -430,7 +462,7 @@ func TestBudgetRights(t *testing.T) {
 	reads := []req{{"GET", "/api/years/2026/budgets", nil}, {"GET", "/api/budgets/" + v1.ID, nil}}
 	writes := []req{
 		{"POST", "/api/years/2026/budgets", map[string]any{}},
-		{"PUT", "/api/budgets/" + draft.ID + "/lines", map[string]any{"lines": b.lines()[:1]}},
+		{"PUT", "/api/budgets/" + draft.ID + "/lines", linesBody(b.lines()[:1], draft.LinesSHA256)},
 		{"POST", "/api/budgets/" + draft.ID + "/adopt", adoptBody("2026-03-01", draft.LinesSHA256)},
 		{"DELETE", "/api/budgets/" + draft.ID, nil},
 	}
@@ -521,7 +553,7 @@ func TestBudgetAuditAndLogs(t *testing.T) {
 	step(v1.ID, "LINES_SET")
 	b.setLines(b.kasse, v1.ID, b.lines())
 	step(v1.ID, "")
-	wantError(t, b.do(b.kasse, "PUT", "/api/budgets/"+v1.ID+"/lines", map[string]any{"lines": []map[string]any{line(b.cat.out, "VV", "IN", 9_876_543)}}),
+	wantError(t, b.do(b.kasse, "PUT", "/api/budgets/"+v1.ID+"/lines", linesBody([]map[string]any{line(b.cat.out, "VV", "IN", 9_876_543)}, v1.LinesSHA256)),
 		http.StatusUnprocessableEntity, "direction_mismatch")
 	step(v1.ID, "")
 	b.adopt(b.kasse, v1.ID, "2026-01-20", v1.LinesSHA256)

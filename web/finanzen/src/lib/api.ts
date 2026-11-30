@@ -229,8 +229,9 @@ export const api = {
   /** Opens a draft: empty, or a copy of the valid version (a supplement). */
   /** Opens a draft; with copyFrom, the valid version of year − 1, version 1 as its copy (F5-iv). */
   createBudget: (year: number, copyFrom?: string) => request<BudgetDetail>('POST', `/api/years/${year}/budgets`, copyFrom ? { copy_from: copyFrom } : {}),
-  /** Replaces every line of the draft. */
-  putBudgetLines: (bid: string, lines: BudgetLineInput[]) => request<BudgetDetail>('PUT', `/api/budgets/${id(bid)}/lines`, { lines }),
+  /** Replaces every line of the draft, if it still has the lines of linesSha256; 409 budget_changed otherwise. */
+  putBudgetLines: (bid: string, lines: BudgetLineInput[], linesSha256: string) =>
+    request<BudgetDetail>('PUT', `/api/budgets/${id(bid)}/lines`, { lines, lines_sha256: linesSha256 }),
   adoptBudget: (bid: string, body: AdoptInput) => request<BudgetDetail>('POST', `/api/budgets/${id(bid)}/adopt`, body),
   discardBudget: (bid: string) => request<void>('DELETE', `/api/budgets/${id(bid)}`),
   /** The departments of the core, only ID and name; 503 core_unavailable without the core. */

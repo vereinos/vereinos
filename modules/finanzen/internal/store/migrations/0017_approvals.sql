@@ -1,4 +1,4 @@
--- F4d-i: four eyes, optional (docs/finanzen-verfahren.md, section 15).
+-- F4d-i: four eyes, optional (docs/finanzen-verfahren.md, section 16).
 -- With settings.four_eyes = 1 a reversal takes effect only when another
 -- account confirms exactly the content it was requested with. The states,
 -- checks and triggers are those of year_reopenings; F4d-ii adds further
