@@ -89,6 +89,88 @@ func TestClientCatalogGuestRights(t *testing.T) {
 	}
 }
 
+// Kinds of provides.ledger come through when they pass the rules of the
+// manifest (manifest.ValidLedgerKinds); else the entry is left out with
+// problem=ledger. An older supervisor sends none: [].
+func TestClientCatalogLedger(t *testing.T) {
+	const donation = `{"kind":"donations.single","name":{"de":"Einzelspende","en":"Single donation"},"personal":true}`
+	const fee = `{"kind":"fees.collection","name":{"de":"Einzug","en":"Collection"},"personal":false}`
+	kinds := func(n int) string {
+		var ks []string
+		for i := range n {
+			ks = append(ks, fmt.Sprintf(`{"kind":"fees.k%d","name":{"de":"A","en":"A"},"personal":false}`, i))
+		}
+		return strings.Join(ks, ",")
+	}
+	var ten []CatalogLedgerKind
+	for i := range 10 {
+		ten = append(ten, CatalogLedgerKind{Kind: fmt.Sprintf("fees.k%d", i), Name: map[string]string{"de": "A", "en": "A"}})
+	}
+	installed := func(entry, previous string) string {
+		entry = strings.Replace(entry, `"installed":false`, `"installed":true`, 1)
+		entry = strings.Replace(entry, `"installed_version":""`, `"installed_version":"2026.9.0"`, 1)
+		return strings.Replace(entry, `"previous":null`, `"previous":{"version":"2026.9.0","image":"","egress":false,"ingress_path":"","permissions":[],"guest_rights":[]`+previous+`}`, 1)
+	}
+	donationKind := CatalogLedgerKind{Kind: "donations.single", Name: map[string]string{"de": "Einzelspende", "en": "Single donation"}, Personal: true}
+	feeKind := CatalogLedgerKind{Kind: "fees.collection", Name: map[string]string{"de": "Einzug", "en": "Collection"}}
+	cases := []struct {
+		name  string
+		entry string
+		// want are the kinds of the catalog version and of the installed
+		// one; nil wantPrevious: not installed.
+		want, wantPrevious []CatalogLedgerKind
+		problem            bool
+	}{
+		{name: "two kinds in their order", entry: strings.Replace(catalogEntry, `"previous":null`, `"previous":null,"ledger":[`+donation+`,`+fee+`]`, 1),
+			want: []CatalogLedgerKind{donationKind, feeKind}},
+		{name: "ten kinds", entry: strings.Replace(catalogEntry, `"previous":null`, `"previous":null,"ledger":[`+kinds(10)+`]`, 1), want: ten},
+		{name: "older supervisor", entry: catalogEntry, want: []CatalogLedgerKind{}},
+		{name: "empty", entry: strings.Replace(catalogEntry, `"previous":null`, `"previous":null,"ledger":[]`, 1), want: []CatalogLedgerKind{}},
+		{name: "installed", entry: installed(strings.Replace(catalogEntry, `"previous":null`, `"previous":null,"ledger":[`+donation+`,`+fee+`]`, 1), `,"ledger":[`+fee+`]`),
+			want: []CatalogLedgerKind{donationKind, feeKind}, wantPrevious: []CatalogLedgerKind{feeKind}},
+		{name: "installed by an older supervisor", entry: installed(catalogEntry, ""), want: []CatalogLedgerKind{}, wantPrevious: []CatalogLedgerKind{}},
+		{name: "eleven kinds", entry: strings.Replace(catalogEntry, `"previous":null`, `"previous":null,"ledger":[`+kinds(11)+`]`, 1), problem: true},
+		{name: "kind twice", entry: strings.Replace(catalogEntry, `"previous":null`, `"previous":null,"ledger":[`+fee+`,`+fee+`]`, 1), problem: true},
+		{name: "kind of another pattern", entry: strings.Replace(catalogEntry, `"previous":null`, `"previous":null,"ledger":[`+strings.Replace(fee, "fees.collection", "Fees_Collection", 1)+`]`, 1), problem: true},
+		{name: "without a German name", entry: strings.Replace(catalogEntry, `"previous":null`, `"previous":null,"ledger":[`+strings.Replace(fee, `"de":"Einzug",`, ``, 1)+`]`, 1), problem: true},
+		{name: "without an English name", entry: strings.Replace(catalogEntry, `"previous":null`, `"previous":null,"ledger":[`+strings.Replace(fee, `,"en":"Collection"`, ``, 1)+`]`, 1), problem: true},
+		{name: "without personal", entry: strings.Replace(catalogEntry, `"previous":null`, `"previous":null,"ledger":[`+strings.Replace(fee, `,"personal":false`, ``, 1)+`]`, 1), problem: true},
+		{name: "invalid under previous", entry: installed(catalogEntry, `,"ledger":[`+fee+`,`+fee+`]`), problem: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			logger, logs := newLogger()
+			c := NewClient(fakeSupervisor(t, route(map[string]func([]byte) (int, string){"GET /v1/catalog": fixed(200, `{"modules":[`+tc.entry+`]}`)})), logger)
+			mods, err := c.Catalog(context.Background())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.problem {
+				if len(mods) != 0 || !strings.Contains(logs.String(), "module=imkerei problem=ledger") {
+					t.Fatalf("catalog %+v; log:\n%s", mods, logs)
+				}
+				return
+			}
+			if len(mods) != 1 {
+				t.Fatalf("catalog %+v; log:\n%s", mods, logs)
+			}
+			m := mods[0]
+			if !reflect.DeepEqual(m.Ledger, tc.want) {
+				t.Fatalf("ledger %+v, want %+v", m.Ledger, tc.want)
+			}
+			if tc.wantPrevious == nil {
+				if m.Previous != nil {
+					t.Fatalf("previous %+v", m.Previous)
+				}
+				return
+			}
+			if m.Previous == nil || !reflect.DeepEqual(m.Previous.Ledger, tc.wantPrevious) {
+				t.Fatalf("previous %+v, want ledger %+v", m.Previous, tc.wantPrevious)
+			}
+		})
+	}
+}
+
 func TestClientCatalog(t *testing.T) {
 	bad := func(field, value string) string {
 		var m map[string]any
@@ -178,7 +260,7 @@ func TestClientCatalog(t *testing.T) {
 	u := mods[2]
 	if !u.Installed || u.InstalledVersion != "2026.9.0" || !u.UpdateAvailable || strings.Join(u.Consent, ",") != "permissions,egress" ||
 		!reflect.DeepEqual(u.Previous, &CatalogPrevious{Version: "2026.9.0", Image: "codeberg.org/oerm/vereinos-imkerei", Egress: true,
-			IngressPath: "/old", Permissions: []string{"core.members.read"}, GuestRights: []string{}}) {
+			IngressPath: "/old", Permissions: []string{"core.members.read"}, GuestRights: []string{}, Ledger: []CatalogLedgerKind{}}) {
 		t.Fatalf("installed entry: %+v (previous %+v)", u, u.Previous)
 	}
 	if f := mods[3]; strings.Join(f.Unsupported, ",") != "database,ingress" || f.Previous == nil {

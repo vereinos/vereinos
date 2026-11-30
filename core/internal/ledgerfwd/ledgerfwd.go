@@ -4,16 +4,19 @@
 // (sdk/kern-erreichen.md "Buchungsvorschläge", docs/konzept-finanzen.md
 // 3.3):
 //
-//	GET /api/v1/module/ledger                                   vos-ledger-sources.v1
-//	GET /api/v1/module/ledger/{module}?after=&limit=            vos-ledger.v1
-//	GET /api/v1/module/ledger/{module}/ids?year=&after=&limit=  vos-ledger-ids.v1
+//	GET /api/v1/module/ledger
+//	    → vos-ledger-sources.v1
+//	GET /api/v1/module/ledger/{module}?after=&limit=
+//	    → vos-ledger.v1
+//	GET /api/v1/module/ledger/{module}/ids?year=&after=&limit=
+//	    → vos-ledger-ids.v1
 //
 // The list calls no module and also answers HEAD. A page takes GET only
 // (405 for HEAD, so no call and no audit entry without a body) and is
 // fetched from GET /vos/ledger or /vos/ledger/ids of the source with a
-// fresh call token bound to the normalized query, within Timeout and MaxLedgerAnswer, checked with
-// vosconform and passed on byte for byte. At most MaxParallel pages are
-// fetched at a time.
+// fresh call token bound to the normalized query, within Timeout and
+// MaxLedgerAnswer, checked with vosconform and passed on byte for byte.
+// At most MaxParallel pages are fetched at a time.
 //
 // Like helperdir the handler belongs on the back channel only and
 // answers 404 to a request that did not come in over a module's socket.
