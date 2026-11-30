@@ -115,7 +115,7 @@ func (s *Store) restoreStatus(ctx context.Context, q querier) (RestoreStatus, er
 
 // AckRestore confirms, by sub, that the collections since the restore at
 // restoredAt were checked against the bank statement, and writes
-// RESTORE_ACK. restoredAt must be the time of the marker now (ErrInvalid
+// RESTORE_ACK, with a new epoch of the feed for the cash book. restoredAt must be the time of the marker now (ErrInvalid
 // otherwise, also without a marker or with a broken one).
 func (s *Store) AckRestore(ctx context.Context, restoredAt, sub string) (RestoreStatus, error) {
 	at, err := time.Parse(time.RFC3339, restoredAt)
@@ -132,6 +132,11 @@ func (s *Store) AckRestore(ctx context.Context, restoredAt, sub string) (Restore
 		_, err := tx.ExecContext(ctx, `INSERT INTO settings (id, proration, lead_days, prenotice_days, restore_ack) VALUES (1, ?, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET restore_ack = excluded.restore_ack`, d.Proration, d.LeadDays, d.PrenoticeDays, m.at.Format(time.RFC3339Nano))
 		if err != nil {
+			return fmt.Errorf("store: restore ack: %w", err)
+		}
+		// The cash book may have read entries the backup lacks under the old
+		// epoch: a new one makes it read the feed afresh.
+		if _, err := tx.ExecContext(ctx, `UPDATE ledger_state SET epoch = ? WHERE id = 1`, newEpoch()); err != nil {
 			return fmt.Errorf("store: restore ack: %w", err)
 		}
 		if err := s.audit(ctx, tx, &sub, AuditRestoreAck, "", ""); err != nil {

@@ -32,3 +32,13 @@ Every amount counts in exactly one department, that of its charge. If a departme
 ## Before passing it on {#weitergabe}
 
 Check the column **Members** before passing it on: where a department or a row shows 1 or 2, the sums may point to individual people, such as who has not paid yet. Page and printout mark such departments and rows with “Few members”. Pass the file or printout only to people who need the figures, such as the head of the department or the cash auditors, and combine small departments if needed. The account stores nothing new and is not logged.
+
+## Cash book {#vereinskasse}
+
+When the club's cash book (Finances) is connected, the treasurer finds booking suggestions from the fees in its **inbox**, as the bank statement shows them. Nothing needs to be set up in the fees module; the source "Membership fees" and the cut-off day are chosen in the cash book.
+
+- **Fee collection:** one suggestion per booked collection with its total and the number of debits, such as "Beitragseinzug vom 15.03.2027, 182 Lastschriften" (the texts of the suggestions are German). It is made when you mark the collection as booked.
+- **Returned debit:** one suggestion per returned item as an expense, and with a bank fee entered a second one for the fee. Fees you do not enter in the fees module (such as with `MD01` or when the club does not pass them on) are booked in the cash book from the bank statement. Cancelling or correcting the fee charge only changes what the member owes, not the suggestion.
+- **Payments and refunds:** transfers, cash and other payments as a total per day and method, recovered return fees separately, refunds per day. When a payment is added, a new state of the total replaces the old one. Offsets move no money and do not appear.
+
+Departments, fee types and periods do not go to the cash book; the [account](#abrechnung) shows the split. Names, IBANs and return reasons stay here too. The suggestions are still personal data: a returned debit carries the end-to-end ID, which the bank statement ties to the person; consecutive states of a day total show every payment entered one by one; a collection with few debits, such as a recollection, shows single amounts. Whoever may see the cash book sees that too.

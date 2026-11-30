@@ -91,6 +91,8 @@ type Store interface {
 	Prenotices(ctx context.Context, id string) ([]store.Prenotice, error)
 	Setup(ctx context.Context) (store.Setup, error)
 	PutSetupState(ctx context.Context, state string) (store.Setup, error)
+	Ledger(ctx context.Context, after int64, limit int) (store.LedgerPage, error)
+	LedgerIDs(ctx context.Context, year int, after int64, limit int) (store.LedgerIDsPage, error)
 }
 
 // Directory checks IDs of the core over the back channel
@@ -170,6 +172,8 @@ func New(cfg Config) http.Handler {
 	vos.HandleFunc("/vos/erase", vosMethod(http.MethodPost, s.erase))
 	vos.HandleFunc("/vos/records", vosMethod(http.MethodGet, s.records))
 	vos.HandleFunc("/vos/setup", vosMethod(http.MethodGet, s.vosSetup))
+	vos.HandleFunc("/vos/ledger", vosMethod(http.MethodGet, s.ledger))
+	vos.HandleFunc("/vos/ledger/ids", vosMethod(http.MethodGet, s.ledgerIDs))
 	vos.HandleFunc("/vos/", func(w http.ResponseWriter, r *http.Request) { apiError(w, http.StatusNotFound, "not_found") })
 	mux.Handle("/vos/", s.Calls.Wrap(vos))
 	return s.logged(mux)
