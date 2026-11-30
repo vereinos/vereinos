@@ -276,7 +276,10 @@ func (f *Fetcher) fetchSource(ctx context.Context, src store.LedgerSource, cs Co
 		p, err := f.pageRetry(ctx, cs, cursor)
 		var fe *fetchError
 		switch {
-		case errors.As(err, &fe) && fe.busy:
+		case errors.As(err, &fe) && (fe.busy || ctx.Err() != nil):
+			// A busy core, or the fetch's own time ran out during the page
+			// (it gets at most what is left): a slow source is not a
+			// disturbed one.
 			res.More = true
 			return
 		case errors.As(err, &fe):
@@ -292,13 +295,18 @@ func (f *Fetcher) fetchSource(ctx context.Context, src store.LedgerSource, cs Co
 				return
 			}
 			if err := f.cfg.Store.ResetInboxSource(ctx, src.Module, p.Epoch, p.Head, r.sub); err != nil {
-				log.ErrorContext(ctx, "finanzen: inbox: reset failed", "source", src.Module, "err", err)
-				res.More = true
+				f.refused(ctx, src.Module, "reset", err, res)
 				return
 			}
 			log.InfoContext(ctx, "finanzen: inbox: source reset", "source", src.Module)
 			cursor, epoch = 0, &p.Epoch
 			continue
+		}
+		if len(p.Entries) == 0 && cursor < p.Head {
+			// Entries announced but none delivered: it must not pass for
+			// a success.
+			f.failed(ctx, src.Module, store.SourceInvalid, res)
+			return
 		}
 		page := store.InboxPage{Module: src.Module, Epoch: p.Epoch, Head: p.Head, After: cursor, Cursor: cursor,
 			Entries: make([]store.LedgerEntry, len(p.Entries))}
@@ -308,10 +316,7 @@ func (f *Fetcher) fetchSource(ctx context.Context, src store.LedgerSource, cs Co
 		}
 		pr, err := f.cfg.Store.StoreInboxPage(ctx, page, r.sub, audited)
 		if err != nil {
-			if !errors.Is(err, store.ErrInboxMoved) && !errors.Is(err, store.ErrRestoreUnconfirmed) {
-				log.ErrorContext(ctx, "finanzen: inbox: storing a page failed", "source", src.Module, "err", err)
-			}
-			res.More = true
+			f.refused(ctx, src.Module, "storing a page", err, res)
 			return
 		}
 		audited = audited || pr.Audited
@@ -320,10 +325,23 @@ func (f *Fetcher) fetchSource(ctx context.Context, src store.LedgerSource, cs Co
 		res.Superseded += pr.Superseded
 		res.Conflicts += pr.Conflicts
 		cursor, epoch = page.Cursor, &page.Epoch
-		if cursor >= p.Head || len(p.Entries) == 0 {
+		if cursor >= p.Head {
 			return
 		}
 	}
+}
+
+// refused handles err of the store on a page of module: a moved cursor,
+// a restore waiting for its confirmation or the end of the fetch leave
+// the rest for the next fetch; anything else is a failure of the source
+// (invalid), so a page the store refuses never blocks it unseen.
+func (f *Fetcher) refused(ctx context.Context, module, what string, err error, res *Result) {
+	if errors.Is(err, store.ErrInboxMoved) || errors.Is(err, store.ErrRestoreUnconfirmed) || ctx.Err() != nil {
+		res.More = true
+		return
+	}
+	f.cfg.Logger.ErrorContext(ctx, "finanzen: inbox: "+what+" failed", "source", module, "err", err)
+	f.failed(ctx, module, store.SourceInvalid, res)
 }
 
 // pageRetry is page, once more after BusyWait when the core is busy.

@@ -176,7 +176,7 @@ func TestInboxCanonicalBound(t *testing.T) {
 		AccountHint: "CASH", AreaHint: "IDEELL", CategoryHint: "a" + strings.Repeat("b", 63), Text: strings.Repeat("<", 140), Count: 1_000_000,
 		BankRef:  &BankRef{MsgID: strings.Repeat("'", 35), PmtInfID: strings.Repeat("+", 35), EndToEndID: strings.Repeat("/", 35), LineKey: strings.Repeat("k", 64)},
 		Reverses: uuidN(2), DocRef: strings.Repeat("D", 32)}
-	if !e.valid() {
+	if !e.valid(latestEntryDate(today)) {
 		t.Fatal("largest entry invalid")
 	}
 	raw, _ := e.Canonical()
@@ -235,6 +235,102 @@ func TestInboxStoreChecks(t *testing.T) {
 	}
 	if _, err := f.s.StoreInboxPage(ctx, InboxPage{Module: "spenden", Epoch: testEpoch, Head: 1, Cursor: 1}, "", false); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("unknown source: %v", err)
+	}
+}
+
+// TestInboxFeedBounds: every CHECK of ledger_inbox and ledger_sources a
+// feed reaches, at its edge from the feed side. What valid() lets through
+// the database takes; what it refuses is ErrInvalid, never a failed
+// CHECK that would leave the source stuck on the page.
+func TestInboxFeedBounds(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	f.connect(t, "2026-01-01")
+	upper := "ABCDEF00-0000-4000-8000-000000000001"
+	for i, tc := range []struct {
+		name   string
+		change func(*LedgerEntry)
+		ok     bool
+	}{
+		{"id upper case", func(e *LedgerEntry) { e.ID = upper }, false},
+		{"rev 1000", func(e *LedgerEntry) { e.Rev = 1000 }, true},
+		{"rev 0", func(e *LedgerEntry) { e.Rev = 0 }, false},
+		{"kind 64", func(e *LedgerEntry) { e.Kind = strings.Repeat("k", 64) }, true},
+		{"kind 65", func(e *LedgerEntry) { e.Kind = strings.Repeat("k", 65) }, false},
+		{"kind upper case", func(e *LedgerEntry) { e.Kind = "Fees" }, false},
+		{"date year 0", func(e *LedgerEntry) { e.Date = "0000-01-01" }, true},
+		{"date year 1", func(e *LedgerEntry) { e.Date = "0001-01-01" }, true},
+		{"date end of next year", func(e *LedgerEntry) { e.Date = "2027-12-31" }, true},
+		{"date after next year", func(e *LedgerEntry) { e.Date = "2028-01-01" }, false},
+		{"date 9995", func(e *LedgerEntry) { e.Date = "9995-06-01" }, false},
+		{"date 9999", func(e *LedgerEntry) { e.Date = "9999-12-31" }, false},
+		{"direction lower case", func(e *LedgerEntry) { e.Direction = "in" }, false},
+		{"amount 1", func(e *LedgerEntry) { e.AmountCents = 1 }, true},
+		{"amount highest", func(e *LedgerEntry) { e.AmountCents = 100_000_000_000 }, true},
+		{"amount above", func(e *LedgerEntry) { e.AmountCents = 100_000_000_001 }, false},
+		{"amount negative", func(e *LedgerEntry) { e.AmountCents = -1 }, false},
+		{"account lower case", func(e *LedgerEntry) { e.AccountHint = "bank" }, false},
+		{"area WGB", func(e *LedgerEntry) { e.AreaHint = "WGB" }, true},
+		{"area unknown", func(e *LedgerEntry) { e.AreaHint = "SPORT" }, false},
+		{"category 64", func(e *LedgerEntry) { e.CategoryHint = strings.Repeat("c", 64) }, true},
+		{"category 65", func(e *LedgerEntry) { e.CategoryHint = strings.Repeat("c", 65) }, false},
+		{"text 140 runes of 4 bytes", func(e *LedgerEntry) { e.Text = strings.Repeat("\U0001F600", 140) }, true},
+		{"text 140 line separators", func(e *LedgerEntry) { e.Text = strings.Repeat("\u2028", 140) }, true},
+		{"text 141", func(e *LedgerEntry) { e.Text = strings.Repeat("ü", 141) }, false},
+		{"text empty", func(e *LedgerEntry) { e.Text = "" }, false},
+		{"text not UTF-8", func(e *LedgerEntry) { e.Text = "a\xffb" }, false},
+		{"count highest", func(e *LedgerEntry) { e.Count = 1_000_000 }, true},
+		{"count above", func(e *LedgerEntry) { e.Count = 1_000_001 }, false},
+		{"bank_ref largest", func(e *LedgerEntry) {
+			e.BankRef = &BankRef{MsgID: strings.Repeat("'", 35), PmtInfID: strings.Repeat("+", 35), EndToEndID: strings.Repeat("/", 35), LineKey: strings.Repeat("k", 64)}
+		}, true},
+		{"bank_ref field 36", func(e *LedgerEntry) { e.BankRef = &BankRef{MsgID: strings.Repeat("m", 36)} }, false},
+		{"bank_ref empty", func(e *LedgerEntry) { e.BankRef = &BankRef{} }, false},
+		{"reverses upper case", func(e *LedgerEntry) { e.Reverses = upper }, false},
+		{"doc_ref 32", func(e *LedgerEntry) { e.DocRef = strings.Repeat("d", 32) }, true},
+		{"doc_ref 33", func(e *LedgerEntry) { e.DocRef = strings.Repeat("d", 33) }, false},
+	} {
+		e := ledgerEntry(100+i, 1, "2026-03-02")
+		tc.change(&e)
+		src, err := f.s.LedgerSource(ctx, "beitraege")
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := InboxPage{Module: "beitraege", Epoch: testEpoch, After: src.Cursor, Cursor: src.Cursor + 1, Head: src.Cursor + 1, Entries: []LedgerEntry{e}}
+		_, err = f.s.StoreInboxPage(ctx, p, "", false)
+		switch {
+		case tc.ok && err != nil:
+			t.Errorf("%s: %v", tc.name, err)
+		case !tc.ok && !errors.Is(err, ErrInvalid):
+			t.Errorf("%s: %v, want ErrInvalid", tc.name, err)
+		}
+	}
+	// retain_until of an entry of the year 0 and of the last allowed day,
+	// each superseded by a later revision (supersededUntil).
+	for n, days := range map[int][2]string{900: {"0000-01-01", "2026-03-02"}, 901: {"2027-12-31", "2027-12-31"}} {
+		f.page(t, ledgerEntry(n, 1, days[0]))
+		f.page(t, ledgerEntry(n, 2, days[1]))
+	}
+	if got := f.str(t, `SELECT group_concat(state || ' ' || retain_until, ', ') FROM (SELECT state, retain_until FROM ledger_inbox
+		WHERE id IN (?, ?) ORDER BY id, rev)`, uuidN(900), uuidN(901)); got != "SUPERSEDED 0010-12-31, NEW 2036-12-31, SUPERSEDED 2037-12-31, NEW 2037-12-31" {
+		t.Fatalf("%s", got)
+	}
+
+	src, err := f.s.LedgerSource(ctx, "beitraege")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		head int64
+		want error
+	}{{maxSeq + 1, ErrInvalid}, {maxSeq, nil}} {
+		p := InboxPage{Module: "beitraege", Epoch: testEpoch, After: src.Cursor, Cursor: src.Cursor, Head: tc.head}
+		if _, err := f.s.StoreInboxPage(ctx, p, "", false); !errors.Is(err, tc.want) {
+			t.Errorf("page head %d: %v", tc.head, err)
+		}
+		if err := f.s.ResetInboxSource(ctx, "beitraege", "epoch-bbbbbbbbbbbbbbbb", tc.head, ""); !errors.Is(err, tc.want) {
+			t.Errorf("reset head %d: %v", tc.head, err)
+		}
 	}
 }
 

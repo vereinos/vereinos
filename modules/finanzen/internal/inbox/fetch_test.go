@@ -266,6 +266,9 @@ func TestFetchHostile(t *testing.T) {
 			b, _ := json.Marshal(map[string]any{"contract": "vos-ledger.v1", "module": "beitraege", "epoch": epochA, "head": 2, "entries": es})
 			return b
 		}, 0},
+		{"date far ahead", valid(func(m map[string]any) { entry(m, func(e *fakecore.LedgerEntry) { e.Date = "9995-06-01" }) }), 0},
+		{"date after next year", valid(func(m map[string]any) { entry(m, func(e *fakecore.LedgerEntry) { e.Date = "2028-01-01" }) }), 0},
+		{"empty page below head", valid(func(m map[string]any) { m["entries"] = []fakecore.LedgerEntry{} }), 0},
 		{"reverses an unknown id", valid(func(m map[string]any) {
 			entry(m, func(e *fakecore.LedgerEntry) { e.Reverses = uuidN(99); e.Direction = "OUT" })
 		}), 2},
@@ -289,6 +292,122 @@ func TestFetchHostile(t *testing.T) {
 			}
 			if res.Error != "" || src.Cursor != 2 {
 				t.Fatalf("%+v %+v", res, src)
+			}
+		})
+	}
+}
+
+// TestFetchStoreRefused: a page that passes the contract but not the
+// store (an entry dated 9995, whose retention would end past the year
+// 9999) counts as a failure of the source like any invalid page: visible
+// at once, notified from the third time, and the source goes on once it
+// delivers valid entries again.
+func TestFetchStoreRefused(t *testing.T) {
+	e := newEnv(t, store.Options{}, nil)
+	body := `{"contract":"vos-ledger.v1","module":"beitraege","epoch":"` + epochA + `","head":2,"entries":[` +
+		`{"seq":1,"id":"` + uuidN(1) + `","rev":1,"kind":"fees.collection","date":"9995-06-01","direction":"IN","amount_cents":4711,"account_hint":"BANK","text":"Einzug","count":1},` +
+		`{"seq":2,"id":"` + uuidN(2) + `","rev":1,"kind":"fees.collection","date":"2026-03-02","direction":"IN","amount_cents":4711,"account_hint":"BANK","text":"Einzug","count":1}]}`
+	e.core.SetLedgerFeed("beitraege", fakecore.LedgerFeed{Body: func(int64, int) []byte { return []byte(body) }})
+	res := e.fetch()
+	if res != (Result{Module: "beitraege", Error: store.SourceInvalid}) {
+		t.Fatalf("%+v", res)
+	}
+	if src := e.source(); src.Failures != 1 || src.LastError == nil || *src.LastError != store.SourceInvalid || src.Cursor != 0 {
+		t.Fatalf("%+v", src)
+	}
+	e.fetch()
+	e.fetch()
+	if got := e.core.Notifications(); len(got) != 1 || got[0].Kind != NotifyKind {
+		t.Fatalf("%+v", got)
+	}
+	e.core.SetLedgerFeed("beitraege", fakecore.LedgerFeed{Epoch: epochA, Entries: entries(3, 0)})
+	if res := e.fetch(); res != (Result{Module: "beitraege", Stored: 3}) {
+		t.Fatalf("%+v", res)
+	}
+	if src := e.source(); src.Failures != 0 || src.LastError != nil || src.Cursor != 3 {
+		t.Fatalf("%+v", src)
+	}
+	if n := e.count(`SELECT count(*) FROM ledger_inbox WHERE date > '9000'`); n != 0 {
+		t.Fatalf("%d rows dated 9995", n)
+	}
+	e.noSecrets()
+}
+
+// refusingStore refuses pages or resets with err.
+type refusingStore struct {
+	*store.Store
+	mu          sync.Mutex
+	page, reset error
+}
+
+func (s *refusingStore) set(page, reset error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.page, s.reset = page, reset
+}
+
+func (s *refusingStore) StoreInboxPage(ctx context.Context, p store.InboxPage, sub string, audited bool) (store.PageResult, error) {
+	s.mu.Lock()
+	err := s.page
+	s.mu.Unlock()
+	if err != nil {
+		return store.PageResult{}, err
+	}
+	return s.Store.StoreInboxPage(ctx, p, sub, audited)
+}
+
+func (s *refusingStore) ResetInboxSource(ctx context.Context, module, epoch string, head int64, sub string) error {
+	s.mu.Lock()
+	err := s.reset
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return s.Store.ResetInboxSource(ctx, module, epoch, head, sub)
+}
+
+// TestFetchStoreErrors: any error of the store on a page or a reset is a
+// failure (invalid); a moved cursor and a restore waiting for its
+// confirmation leave the page for the next fetch without one.
+func TestFetchStoreErrors(t *testing.T) {
+	broken := errors.New("store: inbox insert: constraint failed")
+	for _, tc := range []struct {
+		name        string
+		page, reset error
+		want        string
+	}{
+		{"page refused", broken, nil, store.SourceInvalid},
+		{"page invalid", fmt.Errorf("x: %w", store.ErrInvalid), nil, store.SourceInvalid},
+		{"reset refused", nil, broken, store.SourceInvalid},
+		{"cursor moved", store.ErrInboxMoved, nil, ""},
+		{"restore", store.ErrRestoreUnconfirmed, nil, ""},
+		{"reset while restore", nil, store.ErrRestoreUnconfirmed, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rs := &refusingStore{}
+			e := newEnv(t, store.Options{}, func(c *Config) {
+				rs.Store = c.Store.(*store.Store)
+				c.Store = rs
+			})
+			e.core.SetLedgerFeed("beitraege", fakecore.LedgerFeed{Epoch: epochA, Entries: entries(3, 0)})
+			e.fetch()
+			// A new epoch makes the next fetch reset first.
+			e.core.SetLedgerFeed("beitraege", fakecore.LedgerFeed{Epoch: epochB, Entries: entries(4, 0)})
+			rs.set(tc.page, tc.reset)
+			res := e.fetch()
+			if res.Error != tc.want || res.More != (tc.want == "") || res.Stored != 0 {
+				t.Fatalf("%+v", res)
+			}
+			wantFailures := 0
+			if tc.want != "" {
+				wantFailures = 1
+			}
+			if src := e.source(); src.Failures != wantFailures || (tc.reset != nil && src.Cursor != 3) {
+				t.Fatalf("%+v", src)
+			}
+			rs.set(nil, nil)
+			if res := e.fetch(); res.Error != "" || res.Stored != 1 {
+				t.Fatalf("after: %+v", res)
 			}
 		})
 	}
@@ -454,7 +573,8 @@ func TestFetchRunning(t *testing.T) {
 }
 
 // TestFetchManualLimits: "Jetzt abholen" against a hanging source ends
-// within ManualHard; the defaults answer within 31 s (AK 10).
+// within ManualHard; the defaults answer within 31 s (AK 10). A page the
+// hard limit cuts short counts no failure: the source may only be slow.
 func TestFetchManualLimits(t *testing.T) {
 	if ManualHard > 30*time.Second || ManualBudget+PageTimeout < ManualHard || SourcesTimeout >= ManualBudget {
 		t.Fatalf("limits %v %v %v", ManualBudget, ManualHard, PageTimeout)
@@ -465,8 +585,11 @@ func TestFetchManualLimits(t *testing.T) {
 	e.core.SetLedgerFeed("beitraege", fakecore.LedgerFeed{Epoch: epochA, Hold: true})
 	start := time.Now()
 	res := e.fetch()
-	if took := time.Since(start); took > 800*time.Millisecond || res.Error != store.SourceUnavailable {
+	if took := time.Since(start); took > 800*time.Millisecond || res.Error != "" || !res.More {
 		t.Fatalf("%v %+v", took, res)
+	}
+	if src := e.source(); src.Failures != 0 || src.LastError != nil {
+		t.Fatalf("%+v", src)
 	}
 	// Past the budget no new page starts: more, and nothing counted.
 	e.core.SetLedgerFeed("beitraege", fakecore.LedgerFeed{Epoch: epochA, Entries: entries(450, 0)})

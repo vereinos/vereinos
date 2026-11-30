@@ -141,15 +141,26 @@ func (e LedgerEntry) Canonical() ([]byte, string) {
 	return raw, hex.EncodeToString(sum[:])
 }
 
+// maxSeq is the highest seq and head of vos-ledger.v1 (2^53 - 1).
+const maxSeq = 1<<53 - 1
+
+// latestEntryDate is the latest day of an entry on today: December 31st
+// of the next year. The feeds date entries by payment or collection day,
+// a collection at most weeks ahead; a later day would also put
+// retain_until past the year 9999.
+func latestEntryDate(today time.Time) string {
+	return fmt.Sprintf("%04d-12-31", today.Year()+1)
+}
+
 // valid checks e against vos-ledger.v1 once more: the fetch validated the
-// page, the store does not rely on it.
-func (e LedgerEntry) valid() bool {
+// page, the store does not rely on it. latest is latestEntryDate.
+func (e LedgerEntry) valid(latest string) bool {
 	textOK := utf8.ValidString(e.Text) && e.Text != "" && utf8.RuneCountInString(e.Text) <= 140 &&
 		!strings.ContainsFunc(e.Text, func(r rune) bool { return unicode.In(r, unicode.Cc, unicode.Cf) })
 	_, dateErr := time.Parse(time.DateOnly, e.Date)
 	switch {
 	case !uuidPattern.MatchString(e.ID), e.Rev < 1, e.Rev > 1000, len(e.Kind) > 64, !kindPattern.MatchString(e.Kind),
-		dateErr != nil, e.Direction != "IN" && e.Direction != "OUT", e.AmountCents < 1, e.AmountCents > 100_000_000_000,
+		dateErr != nil, e.Date > latest, e.Direction != "IN" && e.Direction != "OUT", e.AmountCents < 1, e.AmountCents > 100_000_000_000,
 		e.AccountHint != "BANK" && e.AccountHint != "CASH", !textOK, e.Count < 1, e.Count > 1_000_000:
 		return false
 	case e.AreaHint != "" && e.AreaHint != "IDEELL" && e.AreaHint != "VV" && e.AreaHint != "ZB" && e.AreaHint != "WGB",
@@ -380,13 +391,15 @@ type PageResult struct {
 // cancels out with its NEW revisions (all SUPERSEDED, reversed).
 // sub ("" in the daily run) writes INBOX_FETCHED once a page stored a row,
 // unless audited says an earlier page of the same fetch did. Errors:
-// ErrInvalid, ErrNotFound (source), ErrRestoreUnconfirmed, ErrInboxMoved.
+// ErrInvalid (also an entry dated after latestEntryDate), ErrNotFound
+// (source), ErrRestoreUnconfirmed, ErrInboxMoved.
 func (s *Store) StoreInboxPage(ctx context.Context, p InboxPage, sub string, audited bool) (PageResult, error) {
-	if !epochPattern.MatchString(p.Epoch) || p.After < 0 || p.Cursor < p.After || p.Cursor > p.Head {
+	if !epochPattern.MatchString(p.Epoch) || p.After < 0 || p.Cursor < p.After || p.Cursor > p.Head || p.Head > maxSeq {
 		return PageResult{}, invalid("page")
 	}
+	latest := latestEntryDate(s.Today())
 	for _, e := range p.Entries {
-		if !e.valid() {
+		if !e.valid(latest) {
 			return PageResult{}, invalid("entry")
 		}
 	}
@@ -547,7 +560,7 @@ func emptyNull(v string) *string {
 // reset_at, with INBOX_SOURCE/RESET by sub ("" in the daily run). Rows
 // stay; reading again is idempotent over (source, id, rev) and the hash.
 func (s *Store) ResetInboxSource(ctx context.Context, module, epoch string, head int64, sub string) error {
-	if !epochPattern.MatchString(epoch) || head < 0 {
+	if !epochPattern.MatchString(epoch) || head < 0 || head > maxSeq {
 		return invalid("epoch")
 	}
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {

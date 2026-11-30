@@ -156,7 +156,7 @@ func (f *Fetcher) CoreSources(ctx context.Context) ([]CoreSource, error) {
 }
 
 // page asks the core for the entries of src after after, for at most
-// Config.PageTimeout: 502 is invalid, 404 missing, 429 busy, anything
+// Config.PageTimeout and what is left of ctx: 502 is invalid, 404 missing, 429 busy, anything
 // else without a usable answer unavailable; an answer 200 against the
 // contract is invalid.
 func (f *Fetcher) page(ctx context.Context, src CoreSource, after int64) (feedPage, error) {
