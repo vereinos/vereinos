@@ -551,7 +551,8 @@ func TestMigrateToReserves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`DROP TABLE reserve_moves`, `DROP TABLE reserves`} {
+	// The tables of later migrations go too.
+	for _, q := range append(undoApprovals, `DROP TABLE reserve_moves`, `DROP TABLE reserves`) {
 		if _, err := db.Exec(q); err != nil {
 			t.Fatal(err)
 		}

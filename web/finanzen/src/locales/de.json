@@ -144,7 +144,13 @@
       "direction_mismatch": "Die Richtung passt nicht zur Kategorie. Bitte wähle die Kategorie noch einmal.",
       "invalid_budget": "Eine Angabe passt nicht: Betrag über 0, jede Kategorie je Bereich und Richtung nur einmal, der Tag des Beschlusses ab dem 1.1. des Vorjahres und nicht in der Zukunft, die Fundstelle höchstens 200 Zeichen.",
       "restore_unconfirmed_budget": "Bitte bestätige zuerst im Kassenbuch die Belegnummern nach der Wiederherstellung.",
-      "unknown_category_budget": "Diese Kategorie kennt die Kasse nicht (mehr). Bitte lade die Seite neu und wähle eine andere."
+      "unknown_category_budget": "Diese Kategorie kennt die Kasse nicht (mehr). Bitte lade die Seite neu und wähle eine andere.",
+      "reserve_has_moves": "Die Rücklage hat inzwischen eine Bewegung und lässt sich nicht mehr löschen. Die Liste ist neu geladen.",
+      "reserve_negative": "Nichts ist gespeichert: Der Stand der Rücklage fiele am Ende eines Jahres unter 0 €. Die Liste ist neu geladen; prüfe Betrag und Jahr.",
+      "move_reversed": "Diese Bewegung ist schon durch einen Gegeneintrag berichtigt. Nichts ist gespeichert; die Liste ist neu geladen.",
+      "is_reversal_reserve": "Ein Gegeneintrag lässt sich nicht berichtigen. Nichts ist gespeichert.",
+      "invalid_reserve": "Eine Angabe passt nicht: Name 1 bis 80 Zeichen, Zweck höchstens 500, Jahr der Verwendung 2000 bis 2100, Betrag über 0, der Tag des Beschlusses ab dem 1.1. des Jahres und nicht in der Zukunft, Fundstelle und Grund höchstens 200 Zeichen.",
+      "restore_unconfirmed_reserve": "Bitte bestätige zuerst im Kassenbuch die Belegnummern nach der Wiederherstellung. Nichts ist gespeichert."
     }
   },
   "banner": {
@@ -767,6 +773,7 @@
       "help": "Was ist eine Übertragskorrektur?"
     },
     "budget": "Haushaltsplan {{year}}",
+    "reserves": "Rücklagen {{year}}",
     "plan": {
       "title": "Soll und Ist {{year}}",
       "head": "Haushaltsplan Version {{version}}, beschlossen am {{day}} ({{body}}).",
@@ -1382,7 +1389,9 @@
       "DEACTIVATED": "deaktiviert",
       "REACTIVATED": "wieder aktiviert",
       "CONFIRMED": "bestätigt",
-      "CARRIED": "aus dem Abschluss übernommen"
+      "CARRIED": "aus dem Abschluss übernommen",
+      "FOUR_EYES_ON": "Vier-Augen-Prinzip eingeschaltet",
+      "FOUR_EYES_OFF": "Vier-Augen-Prinzip ausgeschaltet"
     },
     "change": {
       "settings": "Einstellungen der Kasse",
@@ -1551,5 +1560,131 @@
     "countAgain": "Heute neu zählen",
     "toLedger": "Zum Kassenbuch",
     "offline": "Ohne Verbindung lässt sich die Kasse nicht schließen."
+  },
+  "reserves": {
+    "title": "Rücklagen",
+    "titleYear": "Rücklagen {{year}}",
+    "year": "Jahr",
+    "fixed": "Rücklagen sind Beschlüsse, keine Buchungen; sie ändern Bestände und Überschuss nicht und sind nicht Gegenstand der Kassenprüfung. Die Kasse gibt Hinweise, sperrt deswegen nichts und berät nicht steuerlich.",
+    "emptyTitle": "Für {{year}} gibt es noch keine Rücklage.",
+    "emptyText": "Legt der Verein Geld für ein Vorhaben, einen Ersatz oder ohne bestimmten Zweck zurück, trägst du die Rücklage hier ein und danach jede Zuführung und Auflösung mit ihrem Beschluss.",
+    "mayNot": "Rücklagen anlegen und Beschlüsse eintragen darf, wer das Recht „Abschließen“ hat. Bitte wende dich an den Kassenwart.",
+    "kind": {
+      "PURPOSE": "Zweckgebundene Rücklage (Nr. 1)",
+      "REPLACEMENT": "Wiederbeschaffungsrücklage (Nr. 2)",
+      "FREE": "Freie Rücklage (Nr. 3)"
+    },
+    "kindHint": {
+      "PURPOSE": "Für ein bestimmtes Vorhaben des Vereins, etwa einen Bau oder eine Anschaffung.",
+      "REPLACEMENT": "Um einen Gegenstand des Vereins später zu ersetzen, etwa ein Fahrzeug.",
+      "FREE": "Ohne bestimmtes Vorhaben. Die Höhe ist begrenzt; die Grenze klärt eure Steuerberatung."
+    },
+    "kindGroup": {
+      "PURPOSE": "Zweckgebundene Rücklagen (§ 62 Abs. 1 Nr. 1 AO)",
+      "REPLACEMENT": "Wiederbeschaffungsrücklagen (§ 62 Abs. 1 Nr. 2 AO)",
+      "FREE": "Freie Rücklagen (§ 62 Abs. 1 Nr. 3 AO)"
+    },
+    "planned": "Geplantes Jahr der Verwendung",
+    "plannedNone": "nicht eingetragen",
+    "figures": {
+      "opening": "Stand 1.1.",
+      "allocated": "Zuführungen",
+      "released": "Auflösungen",
+      "closing": "Stand 31.12."
+    },
+    "moves": "Bewegungen {{year}}",
+    "noMoves": "Keine Bewegung in {{year}}.",
+    "moveKind": {
+      "ALLOCATE": "Zuführung",
+      "RELEASE": "Auflösung",
+      "reversal": "Gegeneintrag zur {{kind}}"
+    },
+    "reason": "Grund: {{reason}}",
+    "reverses": "berichtigt die {{kind}} vom {{day}} über {{amount}}",
+    "reversed": "berichtigt",
+    "col": {
+      "day": "Tag",
+      "kind": "Art",
+      "body": "Gremium",
+      "ref": "Fundstelle oder Grund",
+      "amount": "Betrag",
+      "actions": "Aktionen"
+    },
+    "total": "Summen {{year}}",
+    "funds": "Endbestände aller Konten",
+    "print": "Drucken",
+    "printHelp": "Drucken in der Hilfe",
+    "hintsTitle": "Hinweise der Kasse",
+    "hintsHelp": "Hinweise in der Hilfe",
+    "hintLabel": "Hinweis:",
+    "hint": {
+      "timely_use_exempt": "Die Einnahmen {{year}} liegen unter der Grenze des § 55 Abs. 1 Nr. 5 Satz 4 AO (Ampel „Zeitnahe Mittelverwendung“). Dann besteht keine Pflicht zur zeitnahen Mittelverwendung; Rücklagen sind hier Planung des Vereins.",
+      "free_cap": "{{year}} gibt es eine Zuführung an eine freie Rücklage. Die Höchstgrenze (ein Drittel des Überschusses der Vermögensverwaltung und 10 % der übrigen zeitnah zu verwendenden Mittel) und eine Nachholung in den zwei folgenden Jahren klärt eure Steuerberatung; die Kasse rechnet sie nicht.",
+      "replacement_cap": "{{year}} gibt es eine Zuführung an eine Wiederbeschaffungsrücklage. Die Höhe richtet sich nach der Abschreibung des Gegenstands; das klärt eure Steuerberatung.",
+      "exceeds_funds": "Die Rücklagen zum 31.12. ({{reserves}}) sind höher als die Endbestände aller Konten zusammen ({{funds}}).",
+      "no_plan": "Kein Jahr der Verwendung eingetragen.",
+      "late_allocation": "Beschlossen nach dem 31.12.{{last}}. Nach § 62 Abs. 2 AO wird eine Rücklage bis zum Ende des zweiten folgenden Jahres gebildet; bitte mit der Steuerberatung klären.",
+      "unknown": "Hinweis der Kasse ({{code}})"
+    },
+    "create": {
+      "button": "Rücklage anlegen",
+      "help": "Anlegen in der Hilfe",
+      "title": "Rücklage anlegen",
+      "kind": "Art",
+      "kindMissing": "Bitte die Art wählen.",
+      "name": "Name",
+      "nameHint": "Zum Beispiel „Neues Vereinsheim“. Höchstens {{max}} Zeichen.",
+      "nameMissing": "Bitte einen Namen eingeben.",
+      "purpose": "Zweck (optional)",
+      "purposeHint": "Vorhaben oder Gegenstand. Bitte keine Namen von Personen. Höchstens {{max}} Zeichen.",
+      "planned": "Geplantes Jahr der Verwendung (optional)",
+      "plannedHint": "Ein Jahr von {{min}} bis {{last}}.",
+      "plannedInvalid": "Bitte ein Jahr von {{min}} bis {{last}} eingeben oder das Feld leer lassen.",
+      "tooLong": "Höchstens {{max}} Zeichen.",
+      "submit": "Anlegen",
+      "done": "Die Rücklage „{{name}}“ ist angelegt."
+    },
+    "delete": {
+      "button": "Löschen",
+      "label": "Rücklage {{name}} löschen",
+      "title": "Rücklage löschen?",
+      "text": "„{{name}}“ hat noch keine Bewegung und wird ganz gelöscht.",
+      "confirm": "Löschen",
+      "done": "Die Rücklage „{{name}}“ ist gelöscht."
+    },
+    "move": {
+      "allocate": "Zuführung eintragen",
+      "release": "Auflösung eintragen",
+      "allocateLabel": "Zuführung eintragen: {{name}}",
+      "releaseLabel": "Auflösung eintragen: {{name}}",
+      "allocateTitle": "Zuführung zu „{{name}}“",
+      "releaseTitle": "Auflösung aus „{{name}}“",
+      "allocateText": "Trage den Beschluss ein, mit dem der Verein Geld in diese Rücklage gelegt hat. Das bucht nichts.",
+      "releaseText": "Trage den Beschluss ein, mit dem der Verein die Rücklage ganz oder teilweise aufgelöst hat. Das bucht nichts.",
+      "help": "Beschluss in der Hilfe",
+      "year": "Jahr",
+      "amountHint": "Zum Beispiel 1.500,00",
+      "amountTooLarge": "Höchstens 1.000.000.000,00 €.",
+      "releaseTooLarge": "Höchstens {{closing}}, der Stand am 31.12.{{year}}.",
+      "dayEarly": "Der Tag darf nicht vor dem {{min}} liegen.",
+      "confirm": "Der Beschluss liegt vor, der Eintrag ist endgültig.",
+      "submit": "Eintragen",
+      "allocateDone": "Die Zuführung von {{amount}} zu „{{name}}“ ist eingetragen.",
+      "releaseDone": "Die Auflösung von {{amount}} aus „{{name}}“ ist eingetragen."
+    },
+    "reverse": {
+      "button": "Gegeneintrag",
+      "label": "Gegeneintrag zur {{kind}} vom {{day}} über {{amount}} ({{name}})",
+      "title": "Gegeneintrag",
+      "what": "{{kind}} vom {{day}} über {{amount}} zu „{{name}}“",
+      "text": "Der Gegeneintrag hat den gleichen Betrag und zählt negativ. Er lässt sich nicht rückgängig machen.",
+      "help": "Gegeneintrag in der Hilfe",
+      "reason": "Grund",
+      "reasonHint": "Warum ist die Bewegung falsch? Bitte keine Namen. Höchstens {{max}} Zeichen.",
+      "reasonMissing": "Bitte einen Grund eingeben.",
+      "confirm": "Der Gegeneintrag ist endgültig.",
+      "submit": "Gegeneintrag eintragen",
+      "done": "Der Gegeneintrag zu „{{name}}“ ist eingetragen."
+    }
   }
 }

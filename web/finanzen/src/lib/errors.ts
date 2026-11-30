@@ -3,7 +3,7 @@ import { ApiError } from './api';
 /**
  * Codes the server answers on the routes the UI uses (booking, reversal,
  * drafts, the list, the restore, the setup, the count, the sub cash boxes,
- * the closing, reopening, for F4c-ii the audit and for F5-ii the budget; modules/finanzen/README.md),
+ * the closing, reopening, for F4c-ii the audit, for F5-ii the budget and for F6-ii the reserves; modules/finanzen/README.md),
  * each with a text of its own under error.code.<code>.
  */
 export const ERROR_CODES = [
@@ -77,25 +77,29 @@ export const ERROR_CODES = [
   'budget_adopted',
   'budget_empty',
   'direction_mismatch',
+  'reserve_has_moves',
+  'reserve_negative',
+  'move_reversed',
 ] as const;
 
 /** Codes whose text depends on the form (context): error.code.<code>_<context> where there is one. */
 const BY_CONTEXT: Record<string, readonly string[]> = {
-  invalid: ['reverse', 'restore', 'year', 'reopen', 'audit', 'close', 'budget'],
+  invalid: ['reverse', 'restore', 'year', 'reopen', 'audit', 'close', 'budget', 'reserve'],
   year_open: ['audit'],
   year_closed: ['close'],
   audited: ['audit'],
-  restore_unconfirmed: ['audit', 'budget'],
+  restore_unconfirmed: ['audit', 'budget', 'reserve'],
   budget_changed: ['budgetCopy', 'budgetLines'],
   unknown_category: ['budget'],
   not_found: ['entry', 'pair'],
   unknown_role: ['subCash'],
+  is_reversal: ['reserve'],
 };
 
 /**
  * The i18n key of a failed call: a text of its own for every code the
  * server answers, by status otherwise. context names the form for codes
- * that mean something else there ("reverse", "restore", "year", "reopen", "audit", "entry", "subCash", "pair", "close", "budget", "budgetCopy", "budgetLines").
+ * that mean something else there ("reverse", "restore", "year", "reopen", "audit", "entry", "subCash", "pair", "close", "budget", "budgetCopy", "budgetLines", "reserve").
  */
 export function errorKey(error: unknown, context?: string): string {
   if (!(error instanceof ApiError)) return 'error.save';

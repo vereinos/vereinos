@@ -210,7 +210,7 @@ func (s *Store) YearChecklist(ctx context.Context, year int) (YearChecklist, err
 		if err != nil {
 			return err
 		}
-		if _, err := s.expireDue(ctx, tx); err != nil {
+		if _, err := s.expireDue(ctx, tx, reopeningTable); err != nil {
 			return err
 		}
 		c, _, err := s.closingCheck(ctx, tx, year)

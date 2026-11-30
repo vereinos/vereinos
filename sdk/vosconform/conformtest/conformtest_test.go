@@ -28,9 +28,9 @@ type refModule struct {
 	// "member:" + pseudonym; the others break that in one way each.
 	members, ignoreKind, noReport, acceptUnknown bool
 	mu                                           sync.Mutex
-	notes   map[string][]string
-	held    map[string][]string
-	file    map[string]string
+	notes                                        map[string][]string
+	held                                         map[string][]string
+	file                                         map[string]string
 }
 
 func (m *refModule) write(w http.ResponseWriter, status int, v any) {
