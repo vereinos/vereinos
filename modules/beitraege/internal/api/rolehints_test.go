@@ -81,10 +81,13 @@ func TestManifestRoleHints(t *testing.T) {
 }
 
 // TestRolesDocumented: the help (de/en) has the section {#rollen} naming
-// the suggested roles auditor and board and what they do not see, within
+// the suggested roles auditor and board, what beitraege.lesen takes out of
+// the system (report as CSV and printout, audit as CSV), what stays closed
+// and that taking over extends an existing role for all its holders, within
 // 60 lines a page; the README names the menu group and the least core
 // version; the record of processing names both roles as recipients
-// (B9-ii AK 7).
+// (B9-ii AK 7). None of them may claim the right excludes every printout:
+// the report per department prints with beitraege.lesen (server.go).
 func TestRolesDocumented(t *testing.T) {
 	root := filepath.Join("..", "..", "..", "..")
 	read := func(name string) string {
@@ -97,9 +100,16 @@ func TestRolesDocumented(t *testing.T) {
 	tests := []struct {
 		file, heading string
 		want          []string
+		wrong         string
 	}{
-		{"docs/hilfe/de/beitraege.md", "## Rollen und Menü Finanzen {#rollen}", []string{"**Kassenprüfer**", "**Vorstand**", "verdeckter IBAN", "Die volle IBAN", "**Finanzen**"}},
-		{"docs/hilfe/en/beitraege.md", "## Roles and the menu Finances {#rollen}", []string{"**Auditor**", "**Board**", "masked IBAN", "The full IBAN", "**Finances**"}},
+		{"docs/hilfe/de/beitraege.md", "## Rollen und Menü Finanzen {#rollen}", []string{"**Kassenprüfer**", "**Vorstand**", "verdeckter IBAN",
+			"Abrechnung je Abteilung als CSV und zum Drucken", "Kassenprüfung als CSV", "Gläubigerdaten des Vereins (IBAN verdeckt)",
+			"Die volle IBAN, das Mandatsformular", "Liste der Vorabankündigungen, die Lastschriftdatei und jede Änderung",
+			"Alle bisherigen Inhaber bekommen das Recht sofort, ohne neue Zuweisung", "**Finanzen**"}, "die Druckseiten"},
+		{"docs/hilfe/en/beitraege.md", "## Roles and the menu Finances {#rollen}", []string{"**Auditor**", "**Board**", "masked IBAN",
+			"report per department as CSV and printout", "audit as CSV", "creditor details of the club (IBAN masked)",
+			"The full IBAN, the mandate form", "list of pre-notifications, the debit file and every change",
+			"everyone who already holds it gets the right at once, without a new assignment", "**Finances**"}, "the printouts"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.file, func(t *testing.T) {
@@ -117,18 +127,34 @@ func TestRolesDocumented(t *testing.T) {
 					t.Errorf("section lacks %q", w)
 				}
 			}
+			if strings.Contains(section, tt.wrong) {
+				t.Errorf("section still says %q is closed", tt.wrong)
+			}
 		})
 	}
 	readme := read("modules/beitraege/README.md")
-	for _, w := range []string{"Menügruppe „Finanzen“", "**Mindest-Kernversion:** das erste Release mit K-F1 und K-F3", "`kassenpruefer`", "`vorstand`"} {
+	for _, w := range []string{"Menügruppe „Finanzen“", "**Mindest-Kernversion:** das erste Release mit K-F1 und K-F3", "`kassenpruefer`", "`vorstand`",
+		"auch als CSV und Druckseite, `GET /api/department-report/csv` und `…/print`", "`GET /api/audit-report/csv` mit `sub`, Mandatsreferenz",
+		"Gläubigerdaten des Vereins (`GET /api/settings`, IBAN verdeckt)", "die Druckseiten von Mandatsformular und Auskunft für Kontoinhaber",
+		"die Lastschriftdatei", "Alle bisherigen Inhaber haben `beitraege.lesen` sofort, ohne neue Zuweisung"} {
 		if !strings.Contains(readme, w) {
 			t.Errorf("README lacks %q", w)
 		}
 	}
+	if strings.Contains(readme, "Nicht dabei: die volle IBAN, die Druckseiten und") {
+		t.Error("README still says beitraege.lesen excludes every printout")
+	}
 	privacy := read("docs/datenschutz/beitraege.md")
-	for _, w := range []string{"**Kassenprüfer** (`kassenpruefer`)", "**Vorstand** (`vorstand`)", "soweit die Verwaltung die Vorschläge übernimmt"} {
+	for _, w := range []string{"**Kassenprüfer** (`kassenpruefer`)", "**Vorstand** (`vorstand`)", "soweit die Verwaltung die Vorschläge übernimmt",
+		"die Abrechnung je Abteilung als CSV und Druckseite", "die Kassenprüfung als CSV (Zeit, Konto-Kennung `sub`, Mandatsreferenz",
+		"Gläubigerdaten des Vereins (Name, Anschrift, Gläubiger-ID, Konto nur verdeckt)",
+		"die Druckseiten von Mandatsformular und Auskunft für Kontoinhaber", "die Lastschriftdatei und alle Schreibrechte",
+		"Alle bisherigen Inhaber erhalten `beitraege.lesen` sofort, ohne neue Zuweisung"} {
 		if !strings.Contains(privacy, w) {
 			t.Errorf("docs/datenschutz/beitraege.md lacks %q", w)
 		}
+	}
+	if strings.Contains(privacy, "nicht die Druckseiten") {
+		t.Error("docs/datenschutz/beitraege.md still says beitraege.lesen excludes every printout")
 	}
 }
