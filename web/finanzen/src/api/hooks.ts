@@ -41,6 +41,9 @@ export const keys = {
   countPreview: (accountId: string, day: string) => ['counts', 'preview', accountId, day] as const,
   // Not below drafts: refreshing the list must not load a draft just booked.
   draft: (id: string) => ['draft', id] as const,
+  // The reserves: name, purpose, reference and reason are free text (gcTime 0).
+  reserves: ['reserves'] as const,
+  reservesOf: (year: number) => ['reserves', year] as const,
 };
 
 /** Retries only what may pass on its own: a server error, or no answer while online. */
@@ -198,4 +201,9 @@ export function useChange<V, R>(fn: (v: V) => Promise<R>, refresh: readonly (rea
       await Promise.all(refresh.map((key) => qc.invalidateQueries({ queryKey: key })));
     },
   });
+}
+
+/** The reserves of a year with their moves and hints; off without a year. Free texts: gone with the page. */
+export function useReserves(year: number | null) {
+  return useQuery({ queryKey: keys.reservesOf(year ?? 0), queryFn: () => api.reserves(year!), enabled: year !== null, gcTime: 0, staleTime: 0 });
 }
