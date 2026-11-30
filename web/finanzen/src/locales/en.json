@@ -1744,6 +1744,7 @@
     "cardTitleUnknown": "Reversal of an entry",
     "entryLoading": "Loading the entry …",
     "entryFailed": "The entry cannot be loaded right now.",
+    "number": "Document",
     "account": "Account",
     "amount": "Amount",
     "text": "Text of the entry",

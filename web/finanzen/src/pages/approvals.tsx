@@ -241,7 +241,7 @@ function Approvals() {
       >
         {decision && kind === 'confirm' && (
           <div className="mb-6">
-            <Facts approval={decision.approval} entry={decision.entry} accounts={accountList} today={today} />
+            <Facts approval={decision.approval} entry={decision.entry} accounts={accountList} today={today} number />
           </div>
         )}
         {error !== null && decision !== null && (
@@ -332,12 +332,15 @@ function Facts({
   entryState = 'ok',
   accounts,
   today,
+  number = false,
 }: {
   approval: Approval;
   entry: Entry | undefined;
   entryState?: 'loading' | 'failed' | 'ok';
   accounts: readonly Account[];
   today: string;
+  /** Names the document number too (the dialog; the card has it as heading). */
+  number?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -349,6 +352,7 @@ function Facts({
       <dl className="flex flex-col gap-1">
         {e && (
           <>
+            {number && <Row label={t('approvals.number')} value={e.doc_no} />}
             <Row label={t('approvals.account')} value={accountName(t, accounts, e.account_id)} />
             <Row label={t('approvals.amount')} value={formatCents(adds(e.kind) ? e.amount_cents : -e.amount_cents, lang)} />
             <Row label={t('approvals.bookedOn')} value={formatDay(e.booked_on, lang)} />

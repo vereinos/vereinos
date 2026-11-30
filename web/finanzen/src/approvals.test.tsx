@@ -267,7 +267,7 @@ describe('the page of approvals', () => {
     await click(button(card(app.container, e.doc_no), 'Bestätigen'));
     const dialog = openDialog();
     expect(dialog.textContent).toContain('Storno bestätigen?');
-    for (const want of ['K1 · Girokonto', 'Beitrag', '24.11.2026', 'Doppelt']) expect(dialog.textContent).toContain(want);
+    for (const want of [`Beleg${e.doc_no}`, 'K1 · Girokonto', 'Beitrag', '24.11.2026', 'Doppelt']) expect(dialog.textContent).toContain(want);
     await click(button(dialog, 'Storno buchen'));
     await until(() => status(app.container).includes('Storno bestätigt und gebucht.'));
     expect(s.callsTo('POST', /\/confirm$/).map((x) => x.body)).toEqual([{ confirm: true, payload_sha256: a.payload_sha256 }]);

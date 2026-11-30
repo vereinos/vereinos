@@ -1744,6 +1744,7 @@
     "cardTitleUnknown": "Storno einer Buchung",
     "entryLoading": "Die Buchung wird geladen …",
     "entryFailed": "Die Buchung lässt sich gerade nicht laden.",
+    "number": "Beleg",
     "account": "Konto",
     "amount": "Betrag",
     "text": "Text der Buchung",
