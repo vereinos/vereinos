@@ -55,9 +55,18 @@ export const MAX_LINES = 300;
 const DIRS = ['IN', 'OUT'] as const;
 type Dir = (typeof DIRS)[number];
 
-/** The year /budget shows: the asked one if it is a fiscal year, else this year if it is one, else the youngest; null without years. */
+/** The year after the last fiscal year, not opened yet, whose budget may be drawn up already; null without years. */
+export function nextBudgetYear(years: readonly { year: number }[]): number | null {
+  return years.length > 0 ? Math.max(...years.map((y) => y.year)) + 1 : null;
+}
+
+/**
+ * The year /budget shows: the asked one if it is a fiscal year or the next
+ * one, else this year if it is a fiscal year, else the youngest; never the
+ * next year unasked; null without years.
+ */
 export function budgetYear(years: readonly { year: number }[], asked: number | null, thisYear: number): number | null {
-  if (asked !== null && years.some((y) => y.year === asked)) return asked;
+  if (asked !== null && (years.some((y) => y.year === asked) || asked === nextBudgetYear(years))) return asked;
   if (years.some((y) => y.year === thisYear)) return thisYear;
   return years.length > 0 ? Math.max(...years.map((y) => y.year)) : null;
 }
@@ -204,6 +213,7 @@ export function BudgetPage() {
     );
   }
   const closed = list.find((y) => y.year === year)?.state === 'CLOSED';
+  const next = nextBudgetYear(list);
   const choose = (v: number | null) => {
     const next = new URLSearchParams({ year: String(year) });
     if (v !== null) next.set('version', String(v));
@@ -214,19 +224,20 @@ export function BudgetPage() {
       <ClubName />
       {header}
       <StatusBanners />
-      <div className="flex flex-col gap-1.5 print:hidden">
+      {/* The width on the box, not the field: the arrow of Select stands at the end of its wrapper. */}
+      <div className="flex max-w-80 flex-col gap-1.5 print:hidden">
         <label htmlFor="budget-year" className="text-label-large">
           {t('budget.year')}
         </label>
         <Select
           id="budget-year"
-          className="max-w-40"
           value={String(year)}
           onChange={(e) => {
             say(null);
             setParams(new URLSearchParams({ year: e.target.value }), { replace: true });
           }}
         >
+          {next !== null && <option value={next}>{t('budget.yearNotOpened', { year: next })}</option>}
           {[...list].reverse().map((y) => (
             <option key={y.year} value={y.year}>
               {y.year}
@@ -238,6 +249,11 @@ export function BudgetPage() {
       {closed && (
         <Alert role="status" className="print:hidden">
           <AlertDescription>{t('budget.closedNote', { year })}</AlertDescription>
+        </Alert>
+      )}
+      {year === next && (
+        <Alert role="status" className="print:hidden">
+          <AlertDescription>{t('budget.notOpenedNote', { year })}</AlertDescription>
         </Alert>
       )}
       <div className="print:hidden">

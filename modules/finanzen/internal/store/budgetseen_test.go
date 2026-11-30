@@ -73,7 +73,7 @@ func TestSetBudgetLinesSeen(t *testing.T) {
 // TestSetBudgetLinesRace: two writers send other lines on the same hash
 // at once; exactly one passes, the other gets ErrBudgetChanged, the
 // stored lines are wholly those of the winner and there is exactly one
-// LINES_SET (AK 4, run with -race -count=20).
+// LINES_SET (AK 4, run with -count=20).
 func TestSetBudgetLinesRace(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
