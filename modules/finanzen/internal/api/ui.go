@@ -28,8 +28,10 @@ func origin(raw string) string {
 
 // me is GET /api/me: the rights of the session, where the UI loads the
 // top bar from, today in Europe/Berlin and clubName, the name of the club
-// for the printouts ("" when the core gives none). No name of a person,
-// no subject. With
+// for the printouts ("" when the core gives none), and four_eyes, the
+// switch of settings: a sub cash box alone may not read the settings but
+// must know it in the reversal dialog. No name of a person, no subject.
+// With
 // finanzen.teilkasse also sub_cash, the accounts of its sub cash boxes;
 // when the core does not tell the roles, sub_cash is missing and the
 // answer stays 200.
@@ -46,8 +48,15 @@ func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Sessio
 		CoreURL  string   `json:"coreUrl"`
 		Today    string   `json:"today"`
 		ClubName string   `json:"clubName"`
+		FourEyes bool     `json:"four_eyes"`
 		SubCash  *subCash `json:"sub_cash,omitempty"`
 	}{Rights: rights, CoreURL: s.CorePublicURL, Today: s.Store.Today().Format(time.DateOnly), ClubName: s.clubName(r.Context())}
+	st, err := s.Store.Settings(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	view.FourEyes = st.FourEyes
 	if sess.Has(RightSubCash) {
 		sc, err := s.subCashScope(r.Context(), sess)
 		switch {

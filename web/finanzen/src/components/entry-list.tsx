@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
 import { HelpLink } from '@/components/page';
@@ -25,7 +26,9 @@ export function reversible(e: Entry): boolean {
  * reversible entry has "Stornieren" (off while lockId names the note that
  * says why); where mayReverse says no (a transfer with its other half on
  * a cash box the session does not keep), a short note with a help link
- * stands there instead.
+ * stands there instead. An entry waiting names, an entry with an open
+ * approval of its reversal (F4d), is marked so and has "Zur Freigabe"
+ * instead of "Stornieren".
  */
 export function EntryList({
   entries,
@@ -37,6 +40,7 @@ export function EntryList({
   onReverse,
   mayReverse,
   lockId,
+  waiting,
 }: {
   entries: readonly Entry[];
   balances?: readonly number[];
@@ -47,6 +51,7 @@ export function EntryList({
   onReverse?: (e: Entry) => void;
   mayReverse?: (e: Entry) => boolean;
   lockId?: string;
+  waiting?: ReadonlySet<string>;
 }) {
   const { t, i18n } = useTranslation();
   const wide = useWide();
@@ -62,6 +67,7 @@ export function EntryList({
           <Badge variant="outline">{original ? t('ledger.mark.reversalOf', { number: original.doc_no }) : t('ledger.mark.reversal')}</Badge>
         )}
         {e.reversed_by_id && <Badge variant="destructive">{t('ledger.mark.reversed')}</Badge>}
+        {waiting?.has(e.id) && <Badge variant="tertiary">{t('ledger.mark.pending')}</Badge>}
         {e.late && <Badge variant="tertiary">{t('ledger.mark.late')}</Badge>}
         {e.carry_correction && <Badge variant="tertiary">{t('ledger.mark.carry')}</Badge>}
         <Badge variant="secondary">{t(`ledger.source.${e.source}`)}</Badge>
@@ -89,6 +95,15 @@ export function EntryList({
     );
   const reverse = (e: Entry) => {
     if (!onReverse || !reversible(e)) return null;
+    if (waiting?.has(e.id)) {
+      return (
+        <Button asChild variant="outline" className="self-start">
+          <Link to="/approvals" aria-label={t('ledger.toApprovalLabel', { number: e.doc_no })}>
+            {t('ledger.toApproval')}
+          </Link>
+        </Button>
+      );
+    }
     if (mayReverse && !mayReverse(e)) {
       return (
         <p className="text-body-medium text-on-surface-variant">

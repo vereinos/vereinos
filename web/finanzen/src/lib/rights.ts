@@ -36,6 +36,13 @@ export interface Permissions {
   close: boolean;
   /** May confirm or decline another account's request to reopen a year (finanzen.bestaetigen). */
   confirm: boolean;
+  /**
+   * May see the approvals (F4d): finanzen.buchen or finanzen.bestaetigen,
+   * or a sub cash box (only those on its accounts).
+   */
+  approvals: boolean;
+  /** May confirm or decline another account's approval: finanzen.buchen or finanzen.bestaetigen, never a sub cash box alone. */
+  decide: boolean;
   /** May audit the books: the audit page, drafts, signatures and the report (finanzen.pruefen). */
   audit: boolean;
   /** May set up the treasury: settings, years, accounts, categories, cost centres (finanzen.einrichten). */
@@ -56,6 +63,7 @@ export function permissionsOf(rights: readonly string[], subCash?: Me['sub_cash'
   const scoped = !all && rights.includes(RIGHT_SUB_CASH);
   const bookAccounts: 'all' | readonly string[] = all ? 'all' : scoped ? (subCash?.account_ids ?? []) : [];
   const mayBook = (id: string) => bookAccounts === 'all' || bookAccounts.includes(id);
+  const decide = rights.includes(RIGHT_BOOK) || rights.includes(RIGHT_CONFIRM);
   return {
     read,
     subCash: onlySubCash,
@@ -68,6 +76,8 @@ export function permissionsOf(rights: readonly string[], subCash?: Me['sub_cash'
       !scoped || (mayBook(e.account_id) && (e.transfer_pair_id === null || (e.pair_account_id != null && mayBook(e.pair_account_id)))),
     close: read && rights.includes(RIGHT_CLOSE),
     confirm: read && rights.includes(RIGHT_CONFIRM),
+    approvals: (read || onlySubCash) && (decide || rights.includes(RIGHT_SUB_CASH)),
+    decide: (read || onlySubCash) && decide,
     audit: read && rights.includes(RIGHT_AUDIT),
     setup: read && rights.includes(RIGHT_SETUP),
     cashBox: all && rights.includes(RIGHT_SETUP),

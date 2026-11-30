@@ -45,7 +45,7 @@ The chip **Area:** is always shown on the form. The treasury suggests the area o
 
 An entry cannot be changed or deleted. If it is wrong, use **Reverse**: give the day of the reversal (in the year of the entry, not before it and not in the future; if the year is over, 31 December is filled in) and a **reason**, which becomes the text of the reversal – please without names. The reversal gets a document number of its own, and the entry then shows “reversed”. Then book it again correctly.
 
-If the entry is part of a **transfer**, the whole pair is reversed: both accounts get a reversal. A reversal itself and an entry reversed already have no button.
+If the entry is part of a **transfer**, the whole pair is reversed: both accounts get a reversal. A reversal itself and an entry reversed already have no button. With four eyes switched on, the button is called **Request reversal**: the reversal takes effect only once a second person confirms it ([approvals](/hilfe/finanzen-freigaben)).
 
 ## Drafts {#entwuerfe}
 

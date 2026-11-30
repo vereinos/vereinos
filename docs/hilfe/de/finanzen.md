@@ -45,7 +45,7 @@ Der Chip **Bereich:** steht immer sichtbar am Formular. Die Kasse schlägt den B
 
 Eine Buchung lässt sich nicht ändern oder löschen. Ist sie falsch, nimm **Stornieren**: Gib den Tag des Stornos an (im Jahr der Buchung, nicht davor und nicht in der Zukunft; ist das Jahr vorbei, steht dort der 31. Dezember) und einen **Grund**, der zum Text des Stornos wird – bitte ohne Namen. Das Storno bekommt eine eigene Belegnummer, die Buchung zeigt danach „storniert“. Buche danach richtig neu.
 
-Ist die Buchung Teil einer **Umbuchung**, wird das ganze Paar storniert: Beide Konten bekommen ein Storno. Ein Storno selbst und eine schon stornierte Buchung haben keinen Knopf.
+Ist die Buchung Teil einer **Umbuchung**, wird das ganze Paar storniert: Beide Konten bekommen ein Storno. Ein Storno selbst und eine schon stornierte Buchung haben keinen Knopf. Ist das Vier-Augen-Prinzip eingeschaltet, heißt der Knopf **Storno beantragen**: Das Storno wirkt erst, wenn eine zweite Person es bestätigt ([Freigaben](/hilfe/finanzen-freigaben)).
 
 ## Entwürfe {#entwuerfe}
 

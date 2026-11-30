@@ -15,8 +15,8 @@ import (
 )
 
 // TestMe: without a session 401, without finanzen.lesen 403, else exactly
-// rights, coreUrl, today (Europe/Berlin) and clubName; no name of a
-// person, subject or account.
+// rights, coreUrl, today (Europe/Berlin), clubName and four_eyes; no name
+// of a person, subject or account.
 func TestMe(t *testing.T) {
 	e := newEnv(t, "2026-11-25")
 	wantError(t, e.do(nil, "GET", "/api/me", nil), http.StatusUnauthorized, "unauthorized")
@@ -36,7 +36,7 @@ func TestMe(t *testing.T) {
 			for _, r := range got["rights"].([]any) {
 				rights = append(rights, r.(string))
 			}
-			if len(got) != 4 || got["coreUrl"] != issuer || got["clubName"] != fakecore.ClubName || got["today"] != "2026-11-25" || !slices.Equal(rights, tc.rights) {
+			if len(got) != 5 || got["four_eyes"] != false || got["coreUrl"] != issuer || got["clubName"] != fakecore.ClubName || got["today"] != "2026-11-25" || !slices.Equal(rights, tc.rights) {
 				t.Fatalf("%v", got)
 			}
 			if strings.Contains(w.Body.String(), "sub-"+tc.name) {
