@@ -1,15 +1,22 @@
-import { useSyncExternalStore } from 'react';
+import { useCallback, useSyncExternalStore } from 'react';
 
 // From here on the lists are tables; below they are cards (360 px first).
-const QUERY = '(min-width: 840px)';
+const TABLES = 840;
 
-function subscribe(notify: () => void) {
-  const m = window.matchMedia?.(QUERY);
-  m?.addEventListener('change', notify);
-  return () => m?.removeEventListener('change', notify);
+function query(px: number) {
+  return `(min-width: ${px}px)`;
 }
 
-/** Whether the window is wide enough for tables. */
-export function useWide(): boolean {
-  return useSyncExternalStore(subscribe, () => window.matchMedia?.(QUERY).matches ?? false);
+/** Whether the window is wide enough for tables; px for a page whose table needs more room. */
+export function useWide(px = TABLES): boolean {
+  const q = query(px);
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      const m = window.matchMedia?.(q);
+      m?.addEventListener('change', notify);
+      return () => m?.removeEventListener('change', notify);
+    },
+    [q],
+  );
+  return useSyncExternalStore(subscribe, () => window.matchMedia?.(q).matches ?? false);
 }

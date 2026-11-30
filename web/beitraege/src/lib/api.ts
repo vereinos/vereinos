@@ -1,6 +1,7 @@
 import type {
   AuditReport,
   ChargeHistory,
+  DepartmentReport,
   FeeRate,
   FeeRateInput,
   FeeType,
@@ -254,5 +255,8 @@ export const api = {
     return request<AuditReport>('GET', query ? `/api/audit-report?${query}` : '/api/audit-report');
   },
   auditReportCSV: (since: string | undefined, lang: PrintLang) => getBlob(`/api/audit-report/csv?${q({ since, lang })}`),
+  departmentReport: (within: string) => request<DepartmentReport>('GET', `/api/department-report?${q({ within })}`),
+  departmentReportCSV: (within: string, lang: PrintLang) => getBlob(`/api/department-report/csv?${q({ within, lang })}`),
+  departmentReportPrint: (within: string, lang: PrintLang) => getBlob(`/api/department-report/print?${q({ within, lang })}`),
   restoreAck: (restoredAt: string) => request<RestoreStatus>('POST', '/api/collections/restore-ack', { restored_at: restoredAt }),
 };
