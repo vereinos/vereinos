@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -104,7 +105,8 @@ func (s *server) bookEntry(w http.ResponseWriter, r *http.Request, sess *session
 
 // reverseEntry is POST /api/entries/{id}/reverse. For a sub cash box an
 // entry on another account, or a transfer with a half there, does not
-// exist (404).
+// exist (404). With four eyes on it books nothing and answers 202 with
+// the approval (requestReverse).
 func (s *server) reverseEntry(w http.ResponseWriter, r *http.Request, sess *session.Session, sc scope) {
 	if !sc.all {
 		accounts, err := s.Store.EntryAccounts(r.Context(), r.PathValue("id"))
@@ -130,6 +132,10 @@ func (s *server) reverseEntry(w http.ResponseWriter, r *http.Request, sess *sess
 		return
 	}
 	list, err := s.Store.ReverseEntry(r.Context(), r.PathValue("id"), *in.BookedOn, *in.Reason, sess.Sub)
+	if errors.Is(err, store.ErrFourEyes) {
+		s.requestReverse(w, r, sess, *in.BookedOn, *in.Reason)
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return

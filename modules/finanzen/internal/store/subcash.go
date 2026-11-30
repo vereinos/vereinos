@@ -128,7 +128,12 @@ func subCashRoles(ctx context.Context, q querier, accountID string) ([]string, e
 // EntryAccounts returns the accounts of the entry id and, for a half of
 // a transfer, of its other half; an unknown entry is ErrNotFound.
 func (s *Store) EntryAccounts(ctx context.Context, id string) ([]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT account_id FROM entries WHERE id = ?1
+	return entryAccounts(ctx, s.db, id)
+}
+
+// entryAccounts is EntryAccounts in q.
+func entryAccounts(ctx context.Context, q querier, id string) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `SELECT account_id FROM entries WHERE id = ?1
 		OR transfer_pair_id = (SELECT transfer_pair_id FROM entries WHERE id = ?1) ORDER BY account_id`, id)
 	if err != nil {
 		return nil, fmt.Errorf("store: entry accounts: %w", err)
