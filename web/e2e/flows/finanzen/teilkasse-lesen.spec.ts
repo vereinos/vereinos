@@ -1,5 +1,6 @@
 import type { BrowserContext, Page, TestInfo } from '@playwright/test';
 import { expect, test, type Vos } from '../../src/check.ts';
+import { day } from '../../src/i18n.ts';
 import { accountLabel, BANK, bookIt, expectHelp, input, kind, menu, openMenuEntry, signIn, slot, status, t } from './steps.ts';
 
 // The test person of a browser context (vos-testcore PersonCookie): "lea"
@@ -139,4 +140,14 @@ test('Teilkasse mit Kassenbuch ansehen', async ({ page, context, vos }, info) =>
   await expect(page.getByRole('heading', { level: 1, name: t('overview.title') })).toBeVisible();
   await expect(page.getByText(t('noAccess.title'), { exact: true })).toHaveCount(0);
   await vos.check('Lea: Übersicht');
+
+  // The reserves of the year (F6-ii): she reads them and may print, but changes nothing (finanzen.abschliessen).
+  const year = Number(day().slice(0, 4));
+  await page.getByRole('link', { name: t('overview.reserves', { year }), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('reserves.titleYear', { year }) })).toBeVisible();
+  await expect(page.getByText(t('reserves.fixed'), { exact: true })).toBeVisible();
+  await expect(page.locator('main').getByRole('button', { name: t('reserves.print'), exact: true })).toBeVisible();
+  await expect(page.locator('main').getByRole('button', { name: t('reserves.create.button'), exact: true })).toHaveCount(0);
+  await expect(page.locator('main').getByRole('button', { name: /^(Zuführung|Auflösung|Gegeneintrag|Rücklage .* löschen)/ })).toHaveCount(0);
+  await vos.check('Lea: Rücklagen lesend');
 });

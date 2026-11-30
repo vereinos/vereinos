@@ -144,7 +144,13 @@
       "direction_mismatch": "The direction does not fit the category. Please choose the category again.",
       "invalid_budget": "Something does not fit: an amount above 0, each category only once per area and direction, the day of the decision from 1 January of the year before and not in the future, the reference at most 200 characters.",
       "restore_unconfirmed_budget": "Please first confirm the document numbers in the cash book after the restore.",
-      "unknown_category_budget": "The treasury does not know this category (any more). Please reload the page and choose another."
+      "unknown_category_budget": "The treasury does not know this category (any more). Please reload the page and choose another.",
+      "reserve_has_moves": "The reserve has a move by now and can no longer be deleted. The list has been reloaded.",
+      "reserve_negative": "Nothing has been saved: the state of the reserve would fall below €0 at the end of a year. The list has been reloaded; check the amount and the year.",
+      "move_reversed": "This move has already been corrected by a reversal. Nothing has been saved; the list has been reloaded.",
+      "is_reversal_reserve": "A reversal cannot be corrected. Nothing has been saved.",
+      "invalid_reserve": "Something does not fit: name 1 to 80 characters, purpose at most 500, year of use 2000 to 2100, amount above 0, the day of the decision from 1 January of the year and not in the future, reference and reason at most 200 characters.",
+      "restore_unconfirmed_reserve": "Please first confirm the document numbers after the restore in the cash book. Nothing has been saved."
     }
   },
   "banner": {
@@ -767,6 +773,7 @@
       "help": "What is a carry correction?"
     },
     "budget": "Budget {{year}}",
+    "reserves": "Reserves {{year}}",
     "plan": {
       "title": "Planned and actual {{year}}",
       "head": "Budget version {{version}}, adopted on {{day}} ({{body}}).",
@@ -1553,5 +1560,131 @@
     "countAgain": "Count again today",
     "toLedger": "To the cash book",
     "offline": "Without a connection the box cannot be closed."
+  },
+  "reserves": {
+    "title": "Reserves",
+    "titleYear": "Reserves {{year}}",
+    "year": "Year",
+    "fixed": "Reserves are decisions, not entries; they change neither balances nor the surplus and are not part of the cash audit. The treasury gives hints, locks nothing because of them and gives no tax advice.",
+    "emptyTitle": "There is no reserve for {{year}} yet.",
+    "emptyText": "When the club puts money aside for a project, a replacement or without a set purpose, enter the reserve here and then every allocation and release with its decision.",
+    "mayNot": "Creating reserves and entering decisions takes the right “Close”. Please ask the treasurer.",
+    "kind": {
+      "PURPOSE": "Earmarked reserve (no. 1)",
+      "REPLACEMENT": "Replacement reserve (no. 2)",
+      "FREE": "Free reserve (no. 3)"
+    },
+    "kindHint": {
+      "PURPOSE": "For a set project of the club, such as a building or a purchase.",
+      "REPLACEMENT": "To replace an item of the club later, such as a vehicle.",
+      "FREE": "Without a set project. The amount is limited; your tax adviser clarifies the limit."
+    },
+    "kindGroup": {
+      "PURPOSE": "Earmarked reserves (§ 62 (1) no. 1 AO)",
+      "REPLACEMENT": "Replacement reserves (§ 62 (1) no. 2 AO)",
+      "FREE": "Free reserves (§ 62 (1) no. 3 AO)"
+    },
+    "planned": "Planned year of use",
+    "plannedNone": "not entered",
+    "figures": {
+      "opening": "State on 1 January",
+      "allocated": "Allocations",
+      "released": "Releases",
+      "closing": "State on 31 December"
+    },
+    "moves": "Moves {{year}}",
+    "noMoves": "No move in {{year}}.",
+    "moveKind": {
+      "ALLOCATE": "Allocation",
+      "RELEASE": "Release",
+      "reversal": "Reversal ({{kind}})"
+    },
+    "reason": "Reason: {{reason}}",
+    "reverses": "corrects: {{kind}} of {{day}} over {{amount}}",
+    "reversed": "corrected",
+    "col": {
+      "day": "Day",
+      "kind": "Kind",
+      "body": "Body",
+      "ref": "Reference or reason",
+      "amount": "Amount",
+      "actions": "Actions"
+    },
+    "total": "Totals {{year}}",
+    "funds": "Closing balances of all accounts",
+    "print": "Print",
+    "printHelp": "Printing in the help",
+    "hintsTitle": "Hints of the treasury",
+    "hintsHelp": "Hints in the help",
+    "hintLabel": "Hint:",
+    "hint": {
+      "timely_use_exempt": "The income of {{year}} is below the limit of § 55 (1) no. 5 sentence 4 AO (light “Timely use of funds”). Then there is no duty to use funds in a timely manner; reserves are the club’s planning here.",
+      "free_cap": "In {{year}} there is an allocation to a free reserve. The upper limit (one third of the surplus from asset management and 10 % of the other funds to be used in a timely manner) and catching up in the two following years are for your tax adviser to clarify; the treasury does not compute them.",
+      "replacement_cap": "In {{year}} there is an allocation to a replacement reserve. The amount follows the depreciation of the item; your tax adviser clarifies it.",
+      "exceeds_funds": "The reserves on 31 December ({{reserves}}) are higher than the closing balances of all accounts together ({{funds}}).",
+      "no_plan": "No year of use entered.",
+      "late_allocation": "Decided after 31 December {{last}}. Under § 62 (2) AO a reserve is formed by the end of the second following year; please clarify with your tax adviser.",
+      "unknown": "Hint of the treasury ({{code}})"
+    },
+    "create": {
+      "button": "Create reserve",
+      "help": "Creating in the help",
+      "title": "Create reserve",
+      "kind": "Kind",
+      "kindMissing": "Please choose the kind.",
+      "name": "Name",
+      "nameHint": "For example “New club house”. At most {{max}} characters.",
+      "nameMissing": "Please enter a name.",
+      "purpose": "Purpose (optional)",
+      "purposeHint": "Project or item. Please no names of persons. At most {{max}} characters.",
+      "planned": "Planned year of use (optional)",
+      "plannedHint": "A year from {{min}} to {{last}}.",
+      "plannedInvalid": "Please enter a year from {{min}} to {{last}} or leave the field empty.",
+      "tooLong": "At most {{max}} characters.",
+      "submit": "Create",
+      "done": "The reserve “{{name}}” is created."
+    },
+    "delete": {
+      "button": "Delete",
+      "label": "Delete reserve {{name}}",
+      "title": "Delete reserve?",
+      "text": "“{{name}}” has no move yet and is deleted entirely.",
+      "confirm": "Delete",
+      "done": "The reserve “{{name}}” is deleted."
+    },
+    "move": {
+      "allocate": "Enter allocation",
+      "release": "Enter release",
+      "allocateLabel": "Enter allocation: {{name}}",
+      "releaseLabel": "Enter release: {{name}}",
+      "allocateTitle": "Allocation to “{{name}}”",
+      "releaseTitle": "Release from “{{name}}”",
+      "allocateText": "Enter the decision by which the club put money into this reserve. This books nothing.",
+      "releaseText": "Enter the decision by which the club released the reserve in whole or in part. This books nothing.",
+      "help": "Decision in the help",
+      "year": "Year",
+      "amountHint": "For example 1,500.00",
+      "amountTooLarge": "At most €1,000,000,000.00.",
+      "releaseTooLarge": "At most {{closing}}, the state on 31 December {{year}}.",
+      "dayEarly": "The day may not be before {{min}}.",
+      "confirm": "The decision exists, the entry is final.",
+      "submit": "Enter",
+      "allocateDone": "The allocation of {{amount}} to “{{name}}” is entered.",
+      "releaseDone": "The release of {{amount}} from “{{name}}” is entered."
+    },
+    "reverse": {
+      "button": "Reversal",
+      "label": "Reversal: {{kind}} of {{day}} over {{amount}} ({{name}})",
+      "title": "Reversal",
+      "what": "{{kind}} of {{day}} over {{amount}} to “{{name}}”",
+      "text": "The reversal has the same amount and counts negative. It cannot be undone.",
+      "help": "Reversal in the help",
+      "reason": "Reason",
+      "reasonHint": "Why is the move wrong? Please no names. At most {{max}} characters.",
+      "reasonMissing": "Please enter a reason.",
+      "confirm": "The reversal is final.",
+      "submit": "Enter reversal",
+      "done": "The reversal for “{{name}}” is entered."
+    }
   }
 }

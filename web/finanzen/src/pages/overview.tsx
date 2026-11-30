@@ -186,6 +186,9 @@ export function OverviewPage() {
         <Button asChild variant="outline" className="self-start">
           <Link to={`/budget?year=${year}`}>{t('overview.budget', { year })}</Link>
         </Button>
+        <Button asChild variant="outline" className="self-start">
+          <Link to={`/reserves?year=${year}`}>{t('overview.reserves', { year })}</Link>
+        </Button>
         {may.audit && (
           <Button asChild variant="outline" className="self-start">
             <Link to={`/audit?year=${year}`}>{t('overview.audit', { year })}</Link>
