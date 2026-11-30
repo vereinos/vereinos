@@ -1,6 +1,6 @@
 # Approvals
 
-With **four eyes**, a reversal in the [club treasury](/hilfe/finanzen#storno), a [year-end closing](/hilfe/finanzen-abschluss) and switching the principle off itself take effect only once a second person confirms them. Until then it is an **approval**: nothing changes yet. The principle is switched on under **Set up** ([four eyes](/hilfe/finanzen-einrichten#vier-augen)). It does not yet hold for entries and accounts.
+With **four eyes**, a reversal in the [club treasury](/hilfe/finanzen#storno), a [year-end closing](/hilfe/finanzen-abschluss) and switching the principle off itself take effect only once a second person confirms them. Until then it is an **approval**: nothing changes yet. The principle is switched on under **Set up** ([four eyes](/hilfe/finanzen-einrichten#vier-augen)). Entries and changes to accounts are not covered yet.
 
 How to get there: as soon as something is open, the **cash book** says "… approvals are waiting …" at the top, with the link **To the approvals**. An entry with an open approval is marked "Reversal waiting for approval", and instead of "Reverse" it has **To the approval**. Everyone sees the approvals they may decide and their own; sub cash boxes only reversals on their own accounts.
 
@@ -24,7 +24,7 @@ Each card shows when it was requested and until when the approval runs. A **reve
 - **Someone else's request**: with the fitting right (table above) you tap **Confirm** or **Decline**. The dialog shows once more exactly what happens. Once confirmed it takes effect at once, in the name of the person who requested it.
 - Without the right, the card says who decides. A **sub cash box** alone never decides.
 
-If something changed in the meantime – someone else decided, the approval expired or its content no longer matches – the treasury changes nothing, reloads the list and says what happened. If the approval cannot be carried out when confirming (a reversal, say, because the day was counted; a closing because something was booked since the request), it stays open and the page names the reason. For a closing this mostly means: **withdraw the request and make it again**.
+If something changed in the meantime – someone else decided, the approval expired or its content no longer matches – the treasury changes nothing, reloads the list and says what happened. If the approval cannot be carried out when confirming (a reversal, say, because the day was counted; a closing because something was booked since the request), it stays open and the page names the reason. For a closing this mostly means: the second person **declines** and tells the requesting person, who checks the checklist and **makes a new request**. If the requesting person notices a change themselves, they withdraw the request and make it again.
 
 ## States {#zustaende}
 
@@ -38,4 +38,4 @@ In the last three cases nothing happens; a new request is possible. **Done** lis
 
 ## Only one person may confirm? {#eine-person}
 
-The treasury does not check whether there is a second person. If nobody but you may confirm, the principle can no longer be switched off, and requests expire after 7 days. The module has no way around it: the **administration** gives a second account the right **Confirm** in the core, and that account confirms.
+The treasury does not check whether there is a second person. If nobody but you may confirm, you cannot switch the principle off alone, and your requests expire after 7 days. This is on purpose: nobody can get around the control alone. The way: whoever manages roles in VereinOS (usually the administration) gives a role the right “Confirm approvals as the second person” (**Confirm** for short) under **Administration → Roles** and assigns it to a second account under **Administration → Accounts** ([Roles](/hilfe/rollen)). Then you request switching off, and the person with the second account confirms it under **Approvals**.

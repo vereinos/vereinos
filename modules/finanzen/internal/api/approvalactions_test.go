@@ -1,8 +1,11 @@
 package api
 
 import (
+	"encoding/json"
 	"maps"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -11,26 +14,29 @@ import (
 )
 
 // TestMayDecide: who confirms or declines which action (F4d-ii, table of
-// the spec); an unknown action nobody.
+// the spec); an unknown action nobody. The cases are shared with
+// web/finanzen/src/lib/rights.test.ts, so both keep the same table.
 func TestMayDecide(t *testing.T) {
-	for _, tc := range []struct {
-		action string
-		rights []string
-		want   bool
-	}{
-		{store.ActionReverse, []string{RightBook}, true},
-		{store.ActionReverse, []string{RightConfirm}, true},
-		{store.ActionReverse, []string{RightSetup, RightClose, RightRead}, false},
-		{store.ActionFourEyesOff, []string{RightConfirm}, true},
-		{store.ActionFourEyesOff, []string{RightSetup}, true},
-		{store.ActionFourEyesOff, []string{RightBook, RightClose, RightRead, RightSubCash}, false},
-		{store.ActionCloseYear, []string{RightClose}, true},
-		{store.ActionCloseYear, []string{RightConfirm}, true},
-		{store.ActionCloseYear, []string{RightBook, RightSetup, RightRead, RightSubCash}, false},
-		{"OPEN_CASH", allRights, false},
-	} {
-		if got := mayDecide(tc.action, &session.Session{Rights: tc.rights}); got != tc.want {
-			t.Errorf("%s %v: %v, want %v", tc.action, tc.rights, got, tc.want)
+	raw, err := os.ReadFile(filepath.Join("testdata", "may_decide.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table struct {
+		Cases []struct {
+			Action string   `json:"action"`
+			Rights []string `json:"rights"`
+			Want   bool     `json:"want"`
+		} `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &table); err != nil {
+		t.Fatal(err)
+	}
+	if len(table.Cases) == 0 {
+		t.Fatal("no cases")
+	}
+	for _, tc := range table.Cases {
+		if got := mayDecide(tc.Action, &session.Session{Rights: tc.Rights}); got != tc.Want {
+			t.Errorf("%s %v: %v, want %v", tc.Action, tc.Rights, got, tc.Want)
 		}
 	}
 }

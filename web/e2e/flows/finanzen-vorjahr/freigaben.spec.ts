@@ -1,4 +1,4 @@
-import type { Page, TestInfo } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, test, type Vos } from '../../src/check.ts';
 import { withLock } from '../../src/core.ts';
 import { pageFetch } from '../../src/fetch.ts';
@@ -121,6 +121,13 @@ async function request(page: Page, vos: Vos | null, account: string, year: numbe
   await expect(status(page, t('reverse.requested', { number }))).toBeVisible();
 }
 
+/** Scrolls button into view inside dialog and checks it is there: at 360 px the buttons of a long question must stay in reach. */
+async function reachable(dialog: Locator, button: Locator): Promise<void> {
+  await button.scrollIntoViewIfNeeded();
+  const [box, inner] = [await dialog.boundingBox(), await button.boundingBox()];
+  expect(box && inner && inner.y >= box.y && inner.y + inner.height <= box.y + box.height, 'button inside the dialog').toBe(true);
+}
+
 /** The card of the approval of number on /approvals. */
 function card(page: Page, number: string) {
   return page.getByRole('listitem').filter({ has: page.getByRole('heading', { level: 3, name: t('approvals.cardTitle', { number }), exact: true }) });
@@ -141,8 +148,16 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
       const box = page.getByRole('region', { name: t('settings.fourEyes.title'), exact: true });
       await expect(box.getByText(t('settings.fourEyes.warning'), { exact: true })).toBeVisible();
       await box.getByRole('button', { name: t('settings.fourEyes.turnOn'), exact: true }).click();
+      // The question says the consequence itself; switching on needs the tick first.
       const ask = page.getByRole('dialog', { name: t('settings.fourEyes.onTitle') });
-      await ask.getByRole('button', { name: t('settings.fourEyes.turnOn'), exact: true }).click();
+      await expect(ask.getByText(t('settings.fourEyes.onConsequence'), { exact: true })).toBeVisible();
+      const switchOn = ask.getByRole('button', { name: t('settings.fourEyes.onConfirm'), exact: true });
+      await expect(switchOn).toBeDisabled();
+      await ask.getByLabel(t('settings.fourEyes.onUnderstood'), { exact: true }).check();
+      await expect(switchOn).toBeEnabled();
+      await reachable(ask, switchOn);
+      await vos.check('Einrichten, Einschalten mit Häkchen');
+      await switchOn.click();
       await expect(ask).toBeHidden();
       await expect(status(page, t('settings.fourEyes.onDone'))).toBeVisible();
       await expect(box.getByRole('button', { name: t('settings.fourEyes.turnOff'), exact: true })).toBeVisible();
@@ -242,7 +257,10 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
       await vos.check('Freigaben, Vier-Augen ausschalten');
       await agree.click();
       const agreeDialog = page.getByRole('dialog', { name: t('approvals.fourEyesOff.confirmTitle') });
-      await agreeDialog.getByRole('button', { name: t('approvals.fourEyesOff.confirmButton'), exact: true }).click();
+      const agreeButton = agreeDialog.getByRole('button', { name: t('approvals.fourEyesOff.confirmButton'), exact: true });
+      await reachable(agreeDialog, agreeButton);
+      await vos.check('Freigaben, Ausschalten bestätigen');
+      await agreeButton.click();
       await expect(agreeDialog).toBeHidden();
       await expect(status(page, t('approvals.fourEyesOff.confirmDone'))).toBeVisible();
       await signInAs(page, info);
@@ -294,8 +312,16 @@ test('Abschluss mit Freigabe', async ({ page, vos }, info) => {
         await expect(card).toHaveCount(1);
         const text = plain((await card.textContent()) ?? '');
         expect(text).toContain(`${t('approvals.closeYear.statements')}1`);
+        await expect(card.getByText(t('approvals.closeYear.what', { year: open }), { exact: true })).toBeVisible();
         await show(card);
         await vos.check('Freigaben, Jahresabschluss');
+        // The question before confirming lists every statement; its buttons stay in reach. Ole cancels it here.
+        await card.getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.confirm'), title }), exact: true }).click();
+        const confirm = page.getByRole('dialog', { name: t('approvals.closeYear.confirmTitle', { year: open }) });
+        await reachable(confirm, confirm.getByRole('button', { name: t('approvals.closeYear.confirmButton'), exact: true }));
+        await vos.check('Freigaben, Jahresabschluss bestätigen');
+        await confirm.getByRole('button', { name: t('action.cancel'), exact: true }).click();
+        await expect(confirm).toBeHidden();
         await card.getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.decline'), title }), exact: true }).click();
         const decline = page.getByRole('dialog', { name: t('approvals.closeYear.declineTitle') });
         await decline.getByRole('button', { name: t('approvals.decline'), exact: true }).click();
@@ -306,4 +332,34 @@ test('Abschluss mit Freigabe', async ({ page, vos }, info) => {
       }
     }),
   );
+});
+
+// An approval of a kind this surface does not know yet (a newer server):
+// the card says so and offers no "Bestätigen". The list is a fixed answer
+// (page.route, nothing reaches the server), so no lock is needed.
+test('Unbekannte Freigabe', async ({ page, vos }) => {
+  await signIn(page);
+  const day = 24 * 60 * 60 * 1000;
+  const approval = {
+    id: '00000000-0000-4000-8000-00000000f4d2',
+    action: 'OPEN_CASH',
+    object_id: 'x',
+    payload: { action: 'OPEN_CASH' },
+    payload_sha256: '0'.repeat(64),
+    state: 'PENDING',
+    requested_at: new Date(Date.now() - day).toISOString(),
+    expires_at: new Date(Date.now() + 6 * day).toISOString(),
+    decided_at: null,
+    mine: false,
+  };
+  await page.route('**/api/approvals', (route) => route.fulfill({ json: { approvals: [approval] } }));
+  await page.goto('/approvals');
+  const unknown = openCard(page, t('approvals.unknown.title'));
+  await expect(unknown).toHaveCount(1);
+  await expect(unknown.getByText(t('approvals.unknown.text'), { exact: true })).toBeVisible();
+  await expect(unknown.getByText('OPEN_CASH', { exact: true })).toBeVisible();
+  await expect(unknown.getByText(t('approvals.unknown.othersDecide'), { exact: true })).toBeVisible();
+  await expect(unknown.getByRole('button')).toHaveCount(0);
+  await show(unknown);
+  await vos.check('Freigaben, unbekannte Freigabe');
 });

@@ -9,6 +9,7 @@ import { useOnline } from '@/lib/online';
  * starts on "Abbrechen"; Escape cancels too. Without network the confirm
  * button is off. tone "default" is for a confirm that loses nothing.
  * With hold both buttons are off while busy, and Escape waits too.
+ * ready false keeps the confirm button off, e.g. until a box is ticked.
  */
 export function ConfirmDialog({
   open,
@@ -18,6 +19,7 @@ export function ConfirmDialog({
   busy = false,
   tone = 'destructive',
   hold = false,
+  ready = true,
   onConfirm,
   onCancel,
   children,
@@ -29,6 +31,7 @@ export function ConfirmDialog({
   busy?: boolean;
   tone?: 'destructive' | 'default';
   hold?: boolean;
+  ready?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
   children?: ReactNode;
@@ -77,7 +80,7 @@ export function ConfirmDialog({
             <Button ref={cancelRef} type="button" variant="ghost" onClick={onCancel} disabled={held} autoFocus>
               {t('action.cancel')}
             </Button>
-            <Button type="button" variant={tone} onClick={onConfirm} disabled={busy || !online}>
+            <Button type="button" variant={tone} onClick={onConfirm} disabled={busy || !online || !ready}>
               {confirm}
             </Button>
           </div>

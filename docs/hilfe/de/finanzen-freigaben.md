@@ -1,6 +1,6 @@
 # Freigaben
 
-Mit dem **Vier-Augen-Prinzip** wirken ein Storno in der [Vereinskasse](/hilfe/finanzen#storno), ein [Jahresabschluss](/hilfe/finanzen-abschluss) und das Ausschalten des Prinzips selbst erst, wenn eine zweite Person sie bestätigt. Bis dahin ist es eine **Freigabe**: Es ändert sich noch nichts. Eingeschaltet wird das Prinzip unter **Einrichten** ([Vier-Augen-Prinzip](/hilfe/finanzen-einrichten#vier-augen)). Für Buchungen und Konten gilt es noch nicht.
+Mit dem **Vier-Augen-Prinzip** wirken ein Storno in der [Vereinskasse](/hilfe/finanzen#storno), ein [Jahresabschluss](/hilfe/finanzen-abschluss) und das Ausschalten des Prinzips selbst erst, wenn eine zweite Person sie bestätigt. Bis dahin ist es eine **Freigabe**: Es ändert sich noch nichts. Eingeschaltet wird das Prinzip unter **Einrichten** ([Vier-Augen-Prinzip](/hilfe/finanzen-einrichten#vier-augen)). Buchungen und Kontoänderungen sind davon noch nicht betroffen.
 
 So kommst du hin: Im **Kassenbuch** steht oben „… Freigaben warten …“ mit dem Link **Zu den Freigaben**, sobald etwas offen ist. Eine Buchung mit offener Freigabe trägt „Storno wartet auf Freigabe“, statt „Stornieren“ steht dort **Zur Freigabe**. Jede Person sieht die Freigaben, die sie entscheiden darf, und ihre eigenen; Teilkassen nur Stornos auf ihren eigenen Konten.
 
@@ -24,7 +24,7 @@ Jede Karte zeigt, wann beantragt wurde und bis wann die Freigabe läuft. Ein **S
 - **Ein fremder Antrag**: Mit dem passenden Recht (Tabelle oben) tippst du **Bestätigen** oder **Ablehnen**. Der Dialog zeigt noch einmal genau, was geschieht. Bestätigt wirkt es sofort, im Namen der Person, die es beantragt hat.
 - Fehlt dir das Recht, sagt die Karte, wer entscheidet. Eine **Teilkasse** allein entscheidet nie.
 
-Hat sich inzwischen etwas geändert – jemand anderes hat entschieden, die Freigabe ist abgelaufen oder ihr Inhalt passt nicht mehr –, ändert die Kasse nichts, lädt die Liste neu und sagt, was geschah. Lässt sich die Freigabe beim Bestätigen nicht ausführen (ein Storno etwa, weil der Tag gezählt ist; ein Abschluss, weil seit dem Antrag gebucht wurde), bleibt sie offen und die Seite nennt den Grund. Beim Abschluss heißt das meist: **Antrag zurückziehen und neu stellen**.
+Hat sich inzwischen etwas geändert – jemand anderes hat entschieden, die Freigabe ist abgelaufen oder ihr Inhalt passt nicht mehr –, ändert die Kasse nichts, lädt die Liste neu und sagt, was geschah. Lässt sich die Freigabe beim Bestätigen nicht ausführen (ein Storno etwa, weil der Tag gezählt ist; ein Abschluss, weil seit dem Antrag gebucht wurde), bleibt sie offen und die Seite nennt den Grund. Beim Abschluss heißt das meist: Die zweite Person **lehnt ab** und sagt der anfragenden Person Bescheid; diese prüft die Prüfliste und **stellt einen neuen Antrag**. Merkt die anfragende Person selbst, dass sich etwas geändert hat, zieht sie ihren Antrag zurück und stellt ihn neu.
 
 ## Zustände {#zustaende}
 
@@ -38,4 +38,4 @@ In den drei letzten Fällen geschieht nichts; ein neuer Antrag ist möglich. Unt
 
 ## Nur eine Person darf bestätigen? {#eine-person}
 
-Die Kasse prüft nicht, ob es eine zweite Person gibt. Darf außer dir niemand bestätigen, lässt sich das Prinzip nicht mehr ausschalten, und Anträge verfallen nach 7 Tagen. Einen Weg daran vorbei gibt es im Modul nicht: Die **Administration** gibt im Kern einem zweiten Konto das Recht **Bestätigen**, und dieses bestätigt.
+Die Kasse prüft nicht, ob es eine zweite Person gibt. Darf außer dir niemand bestätigen, kannst du das Prinzip nicht allein ausschalten, und deine Anträge verfallen nach 7 Tagen. Das ist Absicht: So kann niemand die Kontrolle allein umgehen. Der Weg: Wer in VereinOS Rollen verwaltet (meist die Administration), gibt unter **Verwaltung → Rollen** einer Rolle das Recht „Freigaben als zweite Person bestätigen“ (kurz **Bestätigen**) und vergibt sie unter **Verwaltung → Konten** einem zweiten Konto ([Rollen](/hilfe/rollen)). Danach stellst du den Antrag zum Ausschalten, und die Person mit dem zweiten Konto bestätigt ihn unter **Freigaben**.

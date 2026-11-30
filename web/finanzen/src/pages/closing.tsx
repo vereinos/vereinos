@@ -155,7 +155,7 @@ export function ClosingPage() {
         </Select>
       </div>
       <div className="print:hidden">
-        <Message text={message}>
+        <Message text={message} waiting={toApprovals}>
           {toApprovals && (
             <Button asChild variant="outline">
               <Link to="/approvals">{t('closing.close.toApprovals')}</Link>

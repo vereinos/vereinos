@@ -220,7 +220,7 @@ function Approvals() {
         {open.length === 0 ? (
           <Empty title={t('approvals.noneOpen')} />
         ) : (
-          <ul className="grid gap-3 lg:grid-cols-2">
+          <ul className="grid items-start gap-3 lg:grid-cols-2">
             {open.map((a) => (
               <ApprovalCard key={a.id} approval={a} accounts={accountList} today={today} mayDecide={may.mayDecide(a.action)} onDecide={decide} />
             ))}
@@ -235,7 +235,7 @@ function Approvals() {
           <Empty title={t('approvals.noneDone')} />
         ) : (
           <>
-            <ul className="grid gap-3 lg:grid-cols-2">
+            <ul className="grid items-start gap-3 lg:grid-cols-2">
               {done.slice(0, shownDone).map((a) => (
                 <ApprovalCard key={a.id} approval={a} accounts={accountList} today={today} mayDecide={false} onDecide={decide} />
               ))}
@@ -419,6 +419,7 @@ function Facts({
     <div className="text-body-medium flex flex-col gap-1">
       {reverse && !e && <p className="text-on-surface-variant">{t(entryState === 'failed' ? 'approvals.entryFailed' : 'approvals.entryLoading')}</p>}
       {a.action === ACTION_FOUR_EYES_OFF && <p>{t('approvals.fourEyesOff.what')}</p>}
+      {closing && !number && <p>{t('approvals.closeYear.what', { year: closing.year })}</p>}
       {!reverse && !closing && a.action !== ACTION_FOUR_EYES_OFF && <p className="text-on-surface-variant">{t('approvals.unknown.text')}</p>}
       <dl className="flex flex-col gap-1">
         {reverse && e && (
@@ -463,6 +464,7 @@ function Facts({
           <Row
             label={t('approvals.expiresAt')}
             value={left === null ? expires : left === 0 ? t('approvals.expiresToday', { at: expires }) : t('approvals.expiresIn', { at: expires, count: left })}
+            wrap
           />
         ) : (
           a.decided_at && <Row label={t('approvals.decidedAt')} value={formatTime(a.decided_at, lang)} />
@@ -473,11 +475,12 @@ function Facts({
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+/** A fact in one line; with wrap a long value breaks within its column beside the label instead of below it. */
+function Row({ label, value, wrap = false }: { label: string; value: string; wrap?: boolean }) {
   return (
-    <div className="flex flex-wrap justify-between gap-x-3">
-      <dt className="text-on-surface-variant">{label}</dt>
-      <dd className="ms-auto text-end tabular-nums">{value}</dd>
+    <div className={wrap ? 'flex justify-between gap-x-3' : 'flex flex-wrap justify-between gap-x-3'}>
+      <dt className={wrap ? 'text-on-surface-variant shrink-0' : 'text-on-surface-variant'}>{label}</dt>
+      <dd className={wrap ? 'ms-auto min-w-0 text-end tabular-nums' : 'ms-auto text-end tabular-nums'}>{value}</dd>
     </div>
   );
 }

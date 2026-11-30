@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ACTION_CLOSE_YEAR, ACTION_FOUR_EYES_OFF, ACTION_REVERSE, type Me, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
+import shared from '../../../../modules/finanzen/internal/api/testdata/may_decide.json';
 import { permissionsOf } from './rights';
 
 type Case = [name: string, rights: string[], subCash: Me['sub_cash'], bookAccounts: 'all' | string[], book: boolean, scoped: boolean];
@@ -39,6 +40,13 @@ describe('permissionsOf', () => {
     expect([may.mayDecide(ACTION_REVERSE), may.mayDecide(ACTION_FOUR_EYES_OFF), may.mayDecide(ACTION_CLOSE_YEAR)]).toEqual([reverse, off, close]);
     expect(may.mayDecide('OPEN_CASH')).toBe(false);
     expect(may.mayDecide('constructor')).toBe(false);
+  });
+
+  // The cases of the server's TestMayDecide: both read the same file. The
+  // module needs finanzen.lesen to open at all, the table is about the rest.
+  it.each(shared.cases.map((c) => [c.action, c.rights.join(' + '), c.rights, c.want] as const))('mayDecide %s with %s, as the server', (action, _, rights, want) => {
+    expect(shared.cases.length).toBeGreaterThan(0);
+    expect(permissionsOf([RIGHT_READ, ...rights], { account_ids: ['K1'] }).mayDecide(action)).toBe(want);
   });
 
   it('the mixed form keeps the rest of finanzen.lesen: no sub cash box alone, the overview but no audit', () => {
