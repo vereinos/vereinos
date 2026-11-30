@@ -1,6 +1,7 @@
 {
   "app": { "name": "Beiträge" },
   "nav": {
+    "group": "Beiträge",
     "charges": "Sollliste",
     "rates": "Sätze",
     "reductions": "Ermäßigungen",

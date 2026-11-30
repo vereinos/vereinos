@@ -33,11 +33,7 @@ Before saving, the dialog sums everything up (“Record a payment of €30.00 in
 
 ## Cancellation and correction {#storno}
 
-**Cancel charge** adds a cancellation with the opposite amount; both stay in the history. A cancellation cannot be cancelled, and a cancelled charge not a second time. What was paid on the charge becomes credit.
-
-**Correct** is only offered on the latest revision that is not cancelled. You enter the new amount (from €0.00) and, if needed, a new due day from 1 January 2000 to two years after the end of the period. This creates a cancellation of the old and a new charge with the new amount, without reduction; payments so far still count. Both ask once more first.
-
-If someone else cancelled or corrected the charge meanwhile, the dialog says so and the history reloads. If a member was deleted in the club, their charges can still be paid, cancelled, offset and refunded so the books can be settled, but no longer corrected.
+**Cancel charge** adds a cancellation with the opposite amount; both stay in the history. A cancellation cannot be cancelled, and a cancelled charge not a second time. What was paid on the charge becomes credit. **Correct** is only offered on the latest revision that is not cancelled. You enter the new amount (from €0.00) and, if needed, a new due day from 1 January 2000 to two years after the end of the period. This creates a cancellation of the old and a new charge with the new amount, without reduction; payments so far still count. Both ask once more first. If someone else cancelled or corrected the charge meanwhile, the dialog says so and the history reloads. If a member was deleted in the club, their charges can still be paid, cancelled, offset and refunded so the books can be settled, but no longer corrected.
 
 ## Credit {#guthaben}
 
@@ -58,3 +54,7 @@ With **Assign reduction** you find the member by name or number and enter from w
 ## Payers {#zahler}
 
 Under **Payers** every member is listed with who pays the fee and how: by **bank transfer** or **direct debit**. With **Edit** you choose “pays themselves” or another member, for example a parent for the children. There are no chains: whoever pays for others has no payer. **Remove entry** deletes the row; the preview of the charge run then points to the member without a payer.
+
+## Roles and the menu Finances {#rollen}
+
+Membership fees suggests four roles; they only apply once the administration takes them over under **Administration → Roles** and assigns people ([Roles](/hilfe/rollen)). **Treasurer** has all four rights; **View membership fees**, **Auditor** and **Board** only **View fees and reports**. Auditors and the board therefore see everything the pages show: names and member numbers, charges, payments, open items and history per member, payers, mandates with account holder, reference and masked IBAN (DE89 •••• 1234), pre-notifications, collections with their items and the reason of a returned debit (such as insufficient funds), the audit and the report per department. The full IBAN, the printouts and every change stay closed to them. The audit of the accounts needs this (samples of charges and payments, returned debits, mandate changes); the board is responsible for the data and decides on reminders and expulsion. If you do not want to show names to auditors, do not take over the suggestion. Membership fees belongs to the menu **Finances** with the cash book and donations: the app grid has one tile **Finances**, the menu shows the pages of the group first, among them **Fees** (the charges), then Collection and the other pages, on phones from the fifth destination on under **More**.

@@ -1,6 +1,6 @@
 {
   "id": "beitraege",
-  "version": "2026.11.22",
+  "version": "2026.11.23",
   "name": { "de": "Beiträge", "en": "Membership fees" },
   "image": "codeberg.org/oerm/vereinos-beitraege",
   "ingress": { "port": 8080, "path": "/" },
@@ -21,8 +21,14 @@
     "setup": { "path": "/einrichten", "right": "beitraege.einrichten" },
     "role_hints": [
       { "role": "kassenwart", "name": { "de": "Kassenwart", "en": "Treasurer" }, "rights": ["beitraege.lesen", "beitraege.verwalten", "beitraege.einziehen", "beitraege.einrichten"] },
-      { "role": "beitraege-lesen", "name": { "de": "Beiträge ansehen", "en": "View membership fees" }, "rights": ["beitraege.lesen"] }
+      { "role": "beitraege-lesen", "name": { "de": "Beiträge ansehen", "en": "View membership fees" }, "rights": ["beitraege.lesen"] },
+      { "role": "kassenpruefer", "name": { "de": "Kassenprüfer", "en": "Auditor" }, "rights": ["beitraege.lesen"] },
+      { "role": "vorstand", "name": { "de": "Vorstand", "en": "Board" }, "rights": ["beitraege.lesen"] }
     ],
+    "group": {
+      "id": "finanzen",
+      "pages": [{ "path": "/", "label": { "de": "Beiträge", "en": "Fees" }, "icon": "people", "order": 10 }]
+    },
     "ledger": {
       "kinds": [
         { "kind": "fees.collection", "name": { "de": "Beitragseinzug (Sammellastschrift)", "en": "Fee collection (batch direct debit)" }, "personal": true },

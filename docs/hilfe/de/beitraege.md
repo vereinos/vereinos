@@ -33,11 +33,7 @@ Vor dem Speichern fasst der Dialog alles zusammen („Zahlung 30,00 € bar am 1
 
 ## Storno und Korrektur {#storno}
 
-**Stornieren** legt zu einem Posten einen Storno mit dem Gegenbetrag an; beide bleiben im Verlauf. Ein Storno lässt sich nicht noch einmal stornieren, und ein stornierter Posten kein zweites Mal. Was auf den Posten schon gezahlt war, wird dadurch zu Guthaben.
-
-**Korrigieren** gibt es nur an der neuesten Fassung, die nicht storniert ist. Du gibst den neuen Betrag an (ab 0,00 €) und, wenn nötig, eine neue Fälligkeit vom 01.01.2000 bis zwei Jahre nach Ende des Zeitraums. Daraus entstehen ein Storno des alten und ein neuer Posten mit dem neuen Betrag, ohne Ermäßigung; die bisherigen Zahlungen zählen weiter. Beides fragt vorher noch einmal nach.
-
-Hat jemand anderes den Posten inzwischen storniert oder korrigiert, sagt das der Dialog und der Verlauf lädt neu. Ist ein Mitglied im Verein gelöscht, lassen sich seine Posten noch bezahlen, stornieren, verrechnen und erstatten, damit die Kasse abgewickelt werden kann, aber nicht mehr korrigieren.
+**Stornieren** legt zu einem Posten einen Storno mit dem Gegenbetrag an; beide bleiben im Verlauf. Ein Storno lässt sich nicht noch einmal stornieren, und ein stornierter Posten kein zweites Mal. Was auf den Posten schon gezahlt war, wird dadurch zu Guthaben. **Korrigieren** gibt es nur an der neuesten Fassung, die nicht storniert ist. Du gibst den neuen Betrag an (ab 0,00 €) und, wenn nötig, eine neue Fälligkeit vom 01.01.2000 bis zwei Jahre nach Ende des Zeitraums. Daraus entstehen ein Storno des alten und ein neuer Posten mit dem neuen Betrag, ohne Ermäßigung; die bisherigen Zahlungen zählen weiter. Beides fragt vorher noch einmal nach. Hat jemand anderes den Posten inzwischen storniert oder korrigiert, sagt das der Dialog und der Verlauf lädt neu. Ist ein Mitglied im Verein gelöscht, lassen sich seine Posten noch bezahlen, stornieren, verrechnen und erstatten, damit die Kasse abgewickelt werden kann, aber nicht mehr korrigieren.
 
 ## Guthaben {#guthaben}
 
@@ -58,3 +54,7 @@ Mit **Ermäßigung zuordnen** suchst du das Mitglied nach Namen oder Nummer und 
 ## Zahler {#zahler}
 
 Unter **Zahler** steht für jedes Mitglied, wer seinen Beitrag zahlt und wie: per **Überweisung** oder **Lastschrift**. Mit **Ändern** wählst du „zahlt selbst“ oder ein anderes Mitglied, zum Beispiel ein Elternteil für die Kinder. Ketten gibt es nicht: Wer für andere zahlt, hat selbst keinen Zahler. **Eintrag entfernen** löscht die Zeile; die Vorschau der Sollstellung weist dann auf das Mitglied ohne Zahler hin.
+
+## Rollen und Menü Finanzen {#rollen}
+
+Beiträge schlägt vier Rollen vor; sie gelten erst, wenn die Verwaltung sie unter **Verwaltung → Rollen** übernimmt und Personen zuweist ([Rollen](/hilfe/rollen)). **Kassenwart** hat alle vier Rechte, **Beiträge ansehen**, **Kassenprüfer** und **Vorstand** nur **Beiträge und Auswertungen ansehen**. Kassenprüfer und Vorstand sehen damit alles, was die Seiten zeigen: Namen und Mitgliedsnummern, Soll, Zahlungen, offene Posten und Verlauf je Mitglied, Zahler, Mandate mit Kontoinhaber, Referenz und verdeckter IBAN (DE89 •••• 1234), Vorabankündigungen, Einzugsläufe mit Posten und dem Grund einer Rücklastschrift (etwa mangelnde Deckung), die Kassenprüfung und die Abrechnung je Abteilung. Die volle IBAN, die Druckseiten und jede Änderung bleiben ihnen verschlossen. Das braucht die Kassenprüfung (Stichproben Soll und Ist, Rücklastschriften, Mandatsänderungen); der Vorstand ist für die Daten verantwortlich und entscheidet über Mahnung und Ausschluss. Wer Kassenprüfern keine Namen zeigen will, übernimmt den Vorschlag nicht. Beiträge gehört zum Menü **Finanzen** mit Kassenbuch und Spenden: Im Raster steht dafür eine Kachel **Finanzen**, im Menü kommen zuerst die Seiten der Gruppe, darunter **Beiträge** (die Sollliste), dann Einzug und die übrigen Seiten, am Handy ab dem fünften Ziel unter **Mehr**.

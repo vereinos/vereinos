@@ -47,23 +47,37 @@ export function plain(s: string): string {
   return s.replace(/\s/g, ' ');
 }
 
-/** The module menu <vos-nav> (sdk/nav.md). */
+/** The name of the menu group "finanzen" the core gives (de). */
+export const GROUP = 'Finanzen';
+
+/** The page of the fixture "gruppentest" in the group (sdk/testdata/group): the test core serves it with every module. */
+export const GROUP_TEST = 'Gruppentest';
+
+/**
+ * The module menu <vos-nav group="finanzen"> (sdk/nav.md), with the pages of the group.
+ * Found by element and role, not by name: the name is "Beiträge" until the top bar
+ * has loaded, then "Finanzen" (gruppe.spec.ts checks it).
+ */
 export function menu(page: Page): Locator {
-  return page.getByRole('navigation', { name: t('app.name') });
+  return page.locator('vos-nav[group="finanzen"]').getByRole('navigation');
 }
 
 /**
  * Opens an entry of the module menu. <vos-nav> shows four entries and puts
  * the rest under "Mehr" (sdk/nav.md): such an entry is reached through
- * "Mehr" and checked by the address, the others by aria-current.
+ * "Mehr" and checked by the address, the others by aria-current. The own
+ * "/" (nav.charges) gives way to the group page "Beiträge" (nav.group), so
+ * the menu waits for the group first.
  */
 export async function openMenuEntry(page: Page, key: string): Promise<void> {
-  const inBar = menu(page).getByRole('link', { name: t(key), exact: true });
+  await expect(menu(page)).toHaveAccessibleName(GROUP);
+  const label = t(key === 'nav.charges' ? 'nav.group' : key);
+  const inBar = menu(page).getByRole('link', { name: label, exact: true });
   const shown = await inBar.isVisible();
   let entry = inBar;
   if (!shown) {
     await menu(page).getByRole('button', { name: bar('navMore') }).click();
-    entry = page.getByRole('dialog', { name: bar('navMore') }).getByRole('link', { name: t(key), exact: true });
+    entry = page.getByRole('dialog', { name: bar('navMore') }).getByRole('link', { name: label, exact: true });
   }
   await expect(entry).toBeVisible();
   const href = (await entry.getAttribute('href')) ?? '';
