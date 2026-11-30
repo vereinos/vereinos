@@ -31,12 +31,24 @@ Die Seite `/setup?step=n` nutzt `SetupWizard` aus `@vereinos/ui` mit „Später�
 
 | Recht | Darf | Rollenvorschlag |
 | --- | --- | --- |
-| `spenden.lesen` | Einstellungen, Bescheide, Spender (Anschrift nur Postleitzahl und Ort), Zuwendungen, Bestätigungen und vereinfachte Nachweise (ohne Inhalt) und die Nummernliste ansehen | Kassenwart, Vorstand, `spenden-lesen` |
+| `spenden.lesen` | Einstellungen, Bescheide, Spender (Anschrift nur Postleitzahl und Ort), Zuwendungen, Bestätigungen und vereinfachte Nachweise (ohne Inhalt) und die Nummernliste ansehen | Kassenwart, Vorstand, Kassenprüfer, `spenden-lesen` |
 | `spenden.verwalten` | Spender und Zuwendungen erfassen und importieren, Stornos, Mitgliederliste | Kassenwart |
 | `spenden.bestaetigen` | volle Anschrift externer Spender; Bestätigungen und vereinfachte Nachweise in der Vorschau sehen, ausstellen, drucken und widerrufen, Massenlauf; Nummern nach einer Wiederherstellung bestätigen | Kassenwart |
 | `spenden.einrichten` | Vereinsdaten speichern, Bescheide eintragen und löschen, Sicherung bestätigen, Einrichtungs-Assistent | Kassenwart, Vorstand |
 
 Alle setzen `spenden.lesen` voraus. Die Rechte kommen nur aus dem ID-Token des Kerns; Gast-Rechte gibt es nicht. Ohne Recht sieht ein Mitglied mit Konto nur seine eigenen Spenden ([Meine Spenden](#meine-spenden)); ein eigenes Recht dafür gibt es nicht, weil es eine Rolle für alle Mitglieder bräuchte.
+
+## Menügruppe und Kernversion
+
+Seit S7-ii (2026.11.19) gehört `spenden` zur Menügruppe „Finanzen“ (K-F1, [sdk/nav.md](../../sdk/nav.md#menügruppe)), deren Anker die Vereinskasse ist. Es meldet eine Seite an: `provides.group` mit **„Spenden“**/„Donations“ (`/`, Symbol `drop`, `order` 10), derselbe Text wie `app.name` der Oberfläche (ein Vitest hält beides gleich). Im Gruppenmenü heißt der Einstieg nach dem Modul und nicht „Zuwendungen“, weil das zwischen Kassenbuch und Beiträgen eindeutiger ist.
+
+- **Nur eine Seite:** Der Kern prüft keine Rechte einzelner Gruppenseiten; nur `/` kann jede Person mit `spenden.lesen` öffnen. Spender und Bestätigungen bleiben eigene Einträge, sonst wird das gemeinsame Menü zu voll (Kasse, Beiträge und Spenden teilen sich fünf Ziele, der Rest steht unter „Mehr“). Der Server prüft weiterhin jede Route.
+- **Pflicht `<vos-nav group="finanzen">`:** Jede Seite mit Menü trägt das Attribut (`web/spenden/src/components/app-nav.tsx`, `MENU_GROUP`). Das eigene Kind `/` („Zuwendungen“) hat die Adresse der Gruppenseite, fällt weg und gibt `aria-current` weiter; die übrigen Kinder bleiben, nach Rechten gefiltert. Seiten ohne `spenden.lesen` (`/mine`, „Kein Zugriff“) haben weiter kein Menü; die Leiste warnt dort nicht, weil das Konto Spenden dann nicht sieht. Im Raster der Leiste steht statt „Spenden“ die Kachel „Finanzen“.
+- **Rollenvorschlag Kassenprüfer:** `kassenpruefer` („Kassenprüfer“/„Auditor“, ID und Name wie in `finanzen`, ein Vitest vergleicht beide Manifeste) bekommt nur `spenden.lesen`. Damit sieht er Zuwendungen, Bescheide, Einstellungen, die Nummernliste, Bestätigungen und vereinfachte Nachweise ohne Inhalt, externe Spender mit Namen, Postleitzahl und Ort, Mitglieder nur als „Mitglied“ (Namen brauchen `spenden.verwalten`). Volle Anschriften, Vorschauen und Doppel der Bestätigungen brauchen `spenden.bestaetigen`, das er nicht bekommt; schreiben kann er nichts. Der Vorschlag gewährt nichts von selbst: Die Administration wählt ihn im Update-Dialog; gibt es die Rolle schon aus `finanzen`, steht sie dort als „ergänzen“ und ist nicht vorausgewählt.
+- **Mindest-Kernversion:** das erste Release mit K-F1 (Menügruppen), also das erste nach 2026.11.14. Ein älterer Kern lehnt das Manifest ab (`provides` kennt dort kein `group`). Nicht über einen signierten Katalog `format: 1` an ältere Installationen verteilen.
+- **Zustimmung:** S7-i (`provides.ledger`) und S7-ii (`provides.group`, neue vorgeschlagene Rolle) kommen im selben Release; beim Update gibt es dafür eine Zustimmung zu `provides`. Neue Rechte, Berechtigungen oder Migrationen bringt S7-ii nicht.
+
+Satz für den Release-Hinweis: „Spenden (ab 2026.11.19) steht in der Menügruppe ‚Finanzen‘ neben der Vereinskasse und schlägt die Rolle ‚Kassenprüfer‘ mit Leserecht vor; zusammen mit dem Feed für die Kasse (S7-i) braucht das beim Update eine Zustimmung (‚provides‘, neue vorgeschlagene Rolle) und einen Kern ab dem ersten Release mit Menügruppen (K-F1).“
 
 ## Für mich und Kernversion
 
