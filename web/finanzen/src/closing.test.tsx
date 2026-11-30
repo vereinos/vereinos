@@ -565,3 +565,30 @@ describe('texts', () => {
     }
   });
 });
+
+describe('closing with four eyes (F4d-ii)', () => {
+  it('the dialog asks for the closing; 202 says it waits, links to the approvals and the year stays open', async () => {
+    server.settings.four_eyes = true;
+    const app = await open();
+    await type(statement(app.container), '1000');
+    await click(button(app.container, 'Jahr 2025 abschließen'));
+    const dialog = openDialog();
+    expect(dialog.textContent).toContain('Sag ihr Bescheid – sie bekommt noch keine Nachricht.');
+    expect(dialog.textContent).toContain('ziehe den Antrag zurück und stelle ihn neu');
+    await click(button(dialog, 'Abschluss 2025 beantragen'));
+    await until(() => app.container.querySelector('[role="status"]')!.textContent!.includes('Abschluss 2025 beantragt – wartet auf Freigabe'));
+    // It waits: an hourglass, not the tick of something done.
+    const message = app.container.querySelector('[role="status"]')!;
+    expect(message.querySelector('svg.lucide-hourglass')).not.toBeNull();
+    expect(message.querySelector('svg.lucide-circle-check')).toBeNull();
+    expect(message.textContent).toContain('ziehe den Antrag zurück und stelle ihn neu');
+    expect(closes()).toHaveLength(1);
+    expect(server.years.find((y) => y.year === 2025)!.state).toBe('OPEN');
+    expect(button(app.container, 'Zu den Freigaben').getAttribute('href')).toBe('/approvals');
+    expect(app.text()).toContain(de.closing.checks.title);
+    // A second request names the waiting one.
+    await click(button(app.container, 'Jahr 2025 abschließen'));
+    await click(button(openDialog(), 'Abschluss 2025 beantragen'));
+    await until(() => app.text().includes(de.error.code.approval_pending_closeYear));
+  });
+});

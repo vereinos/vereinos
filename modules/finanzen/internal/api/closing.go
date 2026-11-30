@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
@@ -47,7 +48,8 @@ type closeInput struct {
 // statement of every bank account of its bank list; corrections (may be
 // left out) carries a carry correction for every account of a
 // correctable conflict of carry_possible (F4a-iii). It answers the
-// closing.
+// closing; with four eyes on 202 with the approval CLOSE_YEAR, the year
+// still open.
 func (s *server) closeYear(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	year, ok := parseYear(r.PathValue("year"))
 	if !ok {
@@ -83,6 +85,15 @@ func (s *server) closeYear(w http.ResponseWriter, r *http.Request, sess *session
 		ci.Corrections = append(ci.Corrections, store.CarryCorrectionInput{AccountID: c.AccountID, Area: c.Area, Reason: *c.Reason})
 	}
 	c, err := s.Store.CloseYear(r.Context(), year, ci, sess.Sub)
+	if errors.Is(err, store.ErrFourEyes) {
+		a, err := s.Store.RequestClose(r.Context(), year, ci, sess.Sub)
+		if err != nil {
+			s.fail(w, r, err)
+			return
+		}
+		writeJSON(w, http.StatusAccepted, approvalView{Approval: a})
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return

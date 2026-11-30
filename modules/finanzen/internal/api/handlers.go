@@ -19,13 +19,28 @@ type settingsView struct {
 	RestorePending bool           `json:"restore_pending"`
 }
 
+// settingsRequested is PUT /api/settings that requested FOUR_EYES_OFF
+// (202): the settings saved and the approval.
+type settingsRequested struct {
+	Settings settingsView   `json:"settings"`
+	Approval store.Approval `json:"approval"`
+}
+
+func (s *server) settingsView(ctx context.Context, st store.Settings) (settingsView, error) {
+	pending, err := s.Store.RestorePending(ctx)
+	if err != nil {
+		return settingsView{}, err
+	}
+	return settingsView{Settings: st, KeyState: s.Store.KeyState(), RestorePending: pending}, nil
+}
+
 func (s *server) writeSettings(w http.ResponseWriter, r *http.Request, st store.Settings) {
-	pending, err := s.Store.RestorePending(r.Context())
+	v, err := s.settingsView(r.Context(), st)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, settingsView{Settings: st, KeyState: s.Store.KeyState(), RestorePending: pending})
+	writeJSON(w, http.StatusOK, v)
 }
 
 func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
@@ -38,7 +53,9 @@ func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *session.
 }
 
 // putSettings saves the settings. A notify_role must be a role of the
-// club (422 unknown_role); the core is asked only then.
+// club (422 unknown_role); the core is asked only then. four_eyes false
+// with four eyes on saves the other fields and answers 202 with the
+// approval FOUR_EYES_OFF (409 approval_pending while one is open).
 func (s *server) putSettings(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	var in store.SettingsInput
 	if err := decode(r, &in); err != nil {
@@ -55,12 +72,21 @@ func (s *server) putSettings(w http.ResponseWriter, r *http.Request, sess *sessi
 			return
 		}
 	}
-	st, err := s.Store.PutSettings(r.Context(), in, sess.Sub)
+	st, a, err := s.Store.PutSettings(r.Context(), in, sess.Sub)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	s.writeSettings(w, r, st)
+	if a == nil {
+		s.writeSettings(w, r, st)
+		return
+	}
+	v, err := s.settingsView(r.Context(), st)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, settingsRequested{Settings: v, Approval: *a})
 }
 
 func (s *server) checkRole(ctx context.Context, role string) error {

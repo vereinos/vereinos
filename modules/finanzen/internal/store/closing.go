@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
@@ -474,119 +475,232 @@ func sortedSet(ids []string) []string {
 // and writes YEAR_CLOSED/CLOSED. A conflict of carry_possible does not
 // stop it when every conflict is correctable and has one correction in
 // in.Corrections: the closing then books each (bookCarryCorrection). It
-// checks no right and no confirmation: the caller does (the API, later an
-// approval of F4d).
+// checks no right: the caller does. With four eyes on (read in the same
+// transaction) it changes nothing and answers ErrFourEyes: RequestClose
+// asks for the closing then.
 //
-// Errors: ErrYearNotFound, ErrYearClosed, ErrRestoreUnconfirmed,
-// *ChecklistFailedError, ErrChecklistChanged, *BankMismatchError,
-// ErrCategoryMissing, *CashNegativeError, ErrInvalid for an account
-// twice in in.Bank or a correction out of form, twice or without a
-// correctable conflict.
+// Errors: ErrFourEyes and those of checkClose, ErrCategoryMissing,
+// *CashNegativeError.
 func (s *Store) CloseYear(ctx context.Context, year int, in CloseInput, sub string) (YearClosing, error) {
-	corrections, err := checkCorrections(in.Corrections)
-	if err != nil {
-		return YearClosing{}, err
-	}
 	var out YearClosing
-	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
-		state, err := yearState(ctx, tx, year)
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		on, err := fourEyes(ctx, tx)
 		if err != nil {
 			return err
 		}
-		if state != YearOpen {
-			return ErrYearClosed
+		if on {
+			return ErrFourEyes
 		}
-		if err := s.checkRestore(ctx, tx); err != nil {
-			return err
-		}
-		c, bals, err := s.closingCheck(ctx, tx, year)
-		if err != nil {
-			return err
-		}
-		failed := c.failed()
-		if carryCovered(c, corrections) {
-			failed = slices.DeleteFunc(failed, func(k string) bool { return k == CheckCarryPossible })
-		}
-		if len(failed) > 0 {
-			return &ChecklistFailedError{Keys: failed}
-		}
-		digest := c.digest()
-		if in.ChecklistSHA256 != digest {
-			return ErrChecklistChanged
-		}
-		for id := range corrections {
-			if !slices.ContainsFunc(c.Carry, func(cr ClosingCarry) bool { return cr.AccountID == id && cr.Conflict && cr.Correctable }) {
-				return invalid("corrections")
-			}
-		}
-		statements, err := matchBank(c.Bank, in.Bank)
-		if err != nil {
-			return err
-		}
-		out = YearClosing{ID: s.newID(), Year: year, ClosedAt: formatTime(s.now()), ChainHead: c.ChainHead, EntryCount: c.EntryCount,
-			CountsSHA256: c.CountsSHA256, CountCount: c.CountCount, Balances: []ClosingBalance{}, ChecklistSHA256: digest}
-		for _, b := range bals {
-			cb := ClosingBalance{AccountID: b.ID, ClosingCents: b.ClosingCents}
-			if st, ok := statements[b.ID]; ok {
-				cb.StatementCents = &st
-			}
-			out.Balances = append(out.Balances, cb)
-		}
-		next := year + 1
-		if c.NextYearCreated {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO fiscal_years (year, state, opened_at, opened_by_sub) VALUES (?, ?, ?, ?)`,
-				next, YearOpen, out.ClosedAt, nullable(sub)); err != nil {
-				return fmt.Errorf("store: close year: %w", err)
-			}
-			if err := s.audit(ctx, tx, sub, AuditYearOpened, strconv.Itoa(next), DetailCreated); err != nil {
-				return err
-			}
-		}
-		for _, cr := range c.Carry {
-			if cr.CurrentCents != nil && *cr.CurrentCents == cr.CarriedCents && cr.CurrentSource != nil && *cr.CurrentSource == OpeningCarried {
-				continue
-			}
-			_, err := tx.ExecContext(ctx, `INSERT INTO opening_balances (account_id, year, amount_cents, source, set_by_sub, set_at) VALUES (?, ?, ?, ?, ?, ?)
-				ON CONFLICT (account_id, year) DO UPDATE SET amount_cents = excluded.amount_cents, source = excluded.source,
-					set_by_sub = excluded.set_by_sub, set_at = excluded.set_at`,
-				cr.AccountID, next, cr.CarriedCents, OpeningCarried, nullable(sub), out.ClosedAt)
-			if err != nil {
-				return fmt.Errorf("store: carry: %w", err)
-			}
-			if err := s.audit(ctx, tx, sub, AuditOpeningSet, openingObject(cr.AccountID, next), DetailCarried); err != nil {
-				return err
-			}
-		}
-		for _, cr := range c.Carry {
-			corr, ok := corrections[cr.AccountID]
-			if !ok {
-				continue
-			}
-			cc, err := s.bookCarryCorrection(ctx, tx, year, out.ID, cr, corr, sub)
-			if err != nil {
-				return err
-			}
-			out.CarryCorrections = append(out.CarryCorrections, cc)
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE fiscal_years SET state = ? WHERE year = ?`, YearClosed, year); err != nil {
-			return fmt.Errorf("store: close year: %w", err)
-		}
-		balancesJSON, err := json.Marshal(out.Balances)
-		if err != nil {
-			return fmt.Errorf("store: close year: %w", err)
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO year_closings (id, year, closed_by_sub, closed_at, chain_head, entry_count, counts_sha256,
-				count_count, balances, checklist_sha256, retain_until, closing_no)
-				VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, (SELECT coalesce(max(closing_no), 0) + 1 FROM year_closings WHERE year = ?2))`,
-			out.ID, year, nullable(sub), out.ClosedAt, out.ChainHead, out.EntryCount, out.CountsSHA256, out.CountCount, string(balancesJSON),
-			digest, retention.RecordRetainUntil(year).Format(time.DateOnly))
-		if err != nil {
-			return fmt.Errorf("store: close year: %w", err)
-		}
-		return s.audit(ctx, tx, sub, AuditYearClosed, strconv.Itoa(year), DetailClosed)
+		out, err = s.closeYear(ctx, tx, year, in, sub)
+		return err
 	})
 	if err != nil {
 		return YearClosing{}, err
+	}
+	return out, nil
+}
+
+// closeCheck is what checkClose found: the checklist, the balances of the
+// closing, its hash, the corrections and the statements by account.
+type closeCheck struct {
+	ClosingCheck
+	bals        []AccountBalance
+	digest      string
+	corrections map[string]CarryCorrectionInput
+	statements  map[string]int64
+}
+
+// checkClose checks in tx that year may be closed with in, without
+// changing anything.
+//
+// Errors: ErrYearNotFound, ErrYearClosed, ErrRestoreUnconfirmed,
+// *ChecklistFailedError, ErrChecklistChanged, *BankMismatchError,
+// ErrInvalid for an account twice in in.Bank or a correction out of
+// form, twice or without a correctable conflict.
+func (s *Store) checkClose(ctx context.Context, tx *sql.Tx, year int, in CloseInput) (closeCheck, error) {
+	corrections, err := checkCorrections(in.Corrections)
+	if err != nil {
+		return closeCheck{}, err
+	}
+	state, err := yearState(ctx, tx, year)
+	if err != nil {
+		return closeCheck{}, err
+	}
+	if state != YearOpen {
+		return closeCheck{}, ErrYearClosed
+	}
+	if err := s.checkRestore(ctx, tx); err != nil {
+		return closeCheck{}, err
+	}
+	c, bals, err := s.closingCheck(ctx, tx, year)
+	if err != nil {
+		return closeCheck{}, err
+	}
+	failed := c.failed()
+	if carryCovered(c, corrections) {
+		failed = slices.DeleteFunc(failed, func(k string) bool { return k == CheckCarryPossible })
+	}
+	if len(failed) > 0 {
+		return closeCheck{}, &ChecklistFailedError{Keys: failed}
+	}
+	digest := c.digest()
+	if in.ChecklistSHA256 != digest {
+		return closeCheck{}, ErrChecklistChanged
+	}
+	for id := range corrections {
+		if !slices.ContainsFunc(c.Carry, func(cr ClosingCarry) bool { return cr.AccountID == id && cr.Conflict && cr.Correctable }) {
+			return closeCheck{}, invalid("corrections")
+		}
+	}
+	statements, err := matchBank(c.Bank, in.Bank)
+	if err != nil {
+		return closeCheck{}, err
+	}
+	return closeCheck{ClosingCheck: c, bals: bals, digest: digest, corrections: corrections, statements: statements}, nil
+}
+
+// closeYear is the effect of CloseYear in tx, after checkClose, as sub;
+// ConfirmApproval runs it for the requesting account of a CLOSE_YEAR.
+func (s *Store) closeYear(ctx context.Context, tx *sql.Tx, year int, in CloseInput, sub string) (YearClosing, error) {
+	chk, err := s.checkClose(ctx, tx, year, in)
+	if err != nil {
+		return YearClosing{}, err
+	}
+	c, bals, digest, corrections, statements := chk.ClosingCheck, chk.bals, chk.digest, chk.corrections, chk.statements
+	out := YearClosing{ID: s.newID(), Year: year, ClosedAt: formatTime(s.now()), ChainHead: c.ChainHead, EntryCount: c.EntryCount,
+		CountsSHA256: c.CountsSHA256, CountCount: c.CountCount, Balances: []ClosingBalance{}, ChecklistSHA256: digest}
+	for _, b := range bals {
+		cb := ClosingBalance{AccountID: b.ID, ClosingCents: b.ClosingCents}
+		if st, ok := statements[b.ID]; ok {
+			cb.StatementCents = &st
+		}
+		out.Balances = append(out.Balances, cb)
+	}
+	next := year + 1
+	if c.NextYearCreated {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO fiscal_years (year, state, opened_at, opened_by_sub) VALUES (?, ?, ?, ?)`,
+			next, YearOpen, out.ClosedAt, nullable(sub)); err != nil {
+			return YearClosing{}, fmt.Errorf("store: close year: %w", err)
+		}
+		if err := s.audit(ctx, tx, sub, AuditYearOpened, strconv.Itoa(next), DetailCreated); err != nil {
+			return YearClosing{}, err
+		}
+	}
+	for _, cr := range c.Carry {
+		if cr.CurrentCents != nil && *cr.CurrentCents == cr.CarriedCents && cr.CurrentSource != nil && *cr.CurrentSource == OpeningCarried {
+			continue
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO opening_balances (account_id, year, amount_cents, source, set_by_sub, set_at) VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT (account_id, year) DO UPDATE SET amount_cents = excluded.amount_cents, source = excluded.source,
+				set_by_sub = excluded.set_by_sub, set_at = excluded.set_at`,
+			cr.AccountID, next, cr.CarriedCents, OpeningCarried, nullable(sub), out.ClosedAt)
+		if err != nil {
+			return YearClosing{}, fmt.Errorf("store: carry: %w", err)
+		}
+		if err := s.audit(ctx, tx, sub, AuditOpeningSet, openingObject(cr.AccountID, next), DetailCarried); err != nil {
+			return YearClosing{}, err
+		}
+	}
+	for _, cr := range c.Carry {
+		corr, ok := corrections[cr.AccountID]
+		if !ok {
+			continue
+		}
+		cc, err := s.bookCarryCorrection(ctx, tx, year, out.ID, cr, corr, sub)
+		if err != nil {
+			return YearClosing{}, err
+		}
+		out.CarryCorrections = append(out.CarryCorrections, cc)
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE fiscal_years SET state = ? WHERE year = ?`, YearClosed, year); err != nil {
+		return YearClosing{}, fmt.Errorf("store: close year: %w", err)
+	}
+	balancesJSON, err := json.Marshal(out.Balances)
+	if err != nil {
+		return YearClosing{}, fmt.Errorf("store: close year: %w", err)
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO year_closings (id, year, closed_by_sub, closed_at, chain_head, entry_count, counts_sha256,
+			count_count, balances, checklist_sha256, retain_until, closing_no)
+			VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, (SELECT coalesce(max(closing_no), 0) + 1 FROM year_closings WHERE year = ?2))`,
+		out.ID, year, nullable(sub), out.ClosedAt, out.ChainHead, out.EntryCount, out.CountsSHA256, out.CountCount, string(balancesJSON),
+		digest, retention.RecordRetainUntil(year).Format(time.DateOnly))
+	if err != nil {
+		return YearClosing{}, fmt.Errorf("store: close year: %w", err)
+	}
+	if err := s.audit(ctx, tx, sub, AuditYearClosed, strconv.Itoa(year), DetailClosed); err != nil {
+		return YearClosing{}, err
+	}
+	return out, nil
+}
+
+// closeYearPayload is the payload of CLOSE_YEAR: what CloseYear gets,
+// bank and corrections sorted by account, the reasons trimmed. The order
+// of the fields is fixed, so that encoding/json writes the same bytes for
+// the same content.
+type closeYearPayload struct {
+	Action          string                   `json:"action"`
+	Year            int                      `json:"year"`
+	ChecklistSHA256 string                   `json:"checklist_sha256"`
+	Bank            []closeBankPayload       `json:"bank"`
+	Corrections     []closeCorrectionPayload `json:"corrections"`
+}
+
+type closeBankPayload struct {
+	AccountID      string `json:"account_id"`
+	StatementCents int64  `json:"statement_cents"`
+}
+
+type closeCorrectionPayload struct {
+	AccountID string `json:"account_id"`
+	Area      string `json:"area"`
+	Reason    string `json:"reason"`
+}
+
+// input is the CloseInput of p.
+func (p closeYearPayload) input() CloseInput {
+	in := CloseInput{ChecklistSHA256: p.ChecklistSHA256}
+	for _, b := range p.Bank {
+		in.Bank = append(in.Bank, BankStatement{AccountID: b.AccountID, StatementCents: b.StatementCents})
+	}
+	for _, c := range p.Corrections {
+		in.Corrections = append(in.Corrections, CarryCorrectionInput{AccountID: c.AccountID, Area: c.Area, Reason: c.Reason})
+	}
+	return in
+}
+
+// RequestClose asks for the closing of year with in, as sub, in one
+// immediate transaction that first lets due approvals expire. It checks
+// what CloseYear checks (checkClose, same errors), then that no
+// CLOSE_YEAR of the year is open (ErrApprovalPending). Nothing is closed.
+// The payload holds the year, the hash of the checklist, the statements
+// and the corrections (closeYearPayload); ErrInvalid when it would be
+// longer than MaxApprovalPayload. It writes APPROVAL/REQUESTED. It does
+// not read settings.four_eyes: the caller asks only when four eyes is on.
+func (s *Store) RequestClose(ctx context.Context, year int, in CloseInput, sub string) (Approval, error) {
+	var out Approval
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		if _, err := s.expireDue(ctx, tx, approvalTable); err != nil {
+			return err
+		}
+		cc, err := s.checkClose(ctx, tx, year, in)
+		if err != nil {
+			return err
+		}
+		p := closeYearPayload{Action: ActionCloseYear, Year: year, ChecklistSHA256: cc.digest, Bank: []closeBankPayload{},
+			Corrections: []closeCorrectionPayload{}}
+		for id, cents := range cc.statements {
+			p.Bank = append(p.Bank, closeBankPayload{AccountID: id, StatementCents: cents})
+		}
+		for id, c := range cc.corrections {
+			p.Corrections = append(p.Corrections, closeCorrectionPayload{AccountID: id, Area: c.Area, Reason: c.Reason})
+		}
+		slices.SortFunc(p.Bank, func(a, b closeBankPayload) int { return strings.Compare(a.AccountID, b.AccountID) })
+		slices.SortFunc(p.Corrections, func(a, b closeCorrectionPayload) int { return strings.Compare(a.AccountID, b.AccountID) })
+		out, err = s.insertApproval(ctx, tx, ActionCloseYear, strconv.Itoa(year), p, sub)
+		return err
+	})
+	if err != nil {
+		return Approval{}, err
 	}
 	return out, nil
 }

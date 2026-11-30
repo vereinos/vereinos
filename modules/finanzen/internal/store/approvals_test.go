@@ -37,11 +37,19 @@ func approvalsMigration(t *testing.T) (name string, before []string) {
 	return "", nil
 }
 
-// setFourEyes switches four eyes as sub-setup.
+// setFourEyes switches four eyes as sub-setup; switching it off when it
+// is on is a FOUR_EYES_OFF that sub-zweite confirms.
 func (f fixture) setFourEyes(t *testing.T, on bool) {
 	t.Helper()
-	if _, err := f.s.PutSettings(context.Background(), SettingsInput{SmallBusiness: ptr(true), FourEyes: &on}, "sub-setup"); err != nil {
+	ctx := context.Background()
+	_, a, err := f.s.PutSettings(ctx, SettingsInput{SmallBusiness: ptr(true), FourEyes: &on}, "sub-setup")
+	if err != nil {
 		t.Fatal(err)
+	}
+	if a != nil {
+		if _, err := f.s.ConfirmApproval(ctx, a.ID, a.PayloadSHA256, "sub-zweite"); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -127,13 +135,16 @@ func TestMigrateToApprovals(t *testing.T) {
 }
 
 // TestFourEyesSettings: four_eyes is off by default, PUT without it keeps
-// it, every change writes FOUR_EYES_ON or FOUR_EYES_OFF (AK 2).
+// it, switching on writes FOUR_EYES_ON; switching off with it on saves
+// the other fields and requests FOUR_EYES_OFF instead, a second request
+// is ErrApprovalPending and changes nothing; the confirmation by another
+// account switches off as the requesting one (F4d-ii AK 2–4).
 func TestFourEyesSettings(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	switched := func() string {
-		return f.str(t, `SELECT group_concat(detail, ',') FROM (SELECT detail FROM audit_log WHERE action = 'SETTINGS_CHANGED'
-			AND detail LIKE 'FOUR_EYES_%' ORDER BY at, rowid)`)
+		return f.str(t, `SELECT group_concat(detail || ':' || coalesce(sub, ''), ',') FROM (SELECT detail, sub FROM audit_log
+			WHERE action = 'SETTINGS_CHANGED' AND detail LIKE 'FOUR_EYES_%' ORDER BY at, rowid)`)
 	}
 	for _, tc := range []struct {
 		in   *bool
@@ -141,18 +152,78 @@ func TestFourEyesSettings(t *testing.T) {
 		log  string
 	}{
 		{nil, false, ""},
-		{ptr(true), true, "FOUR_EYES_ON"},
-		{ptr(true), true, "FOUR_EYES_ON"},
-		{nil, true, "FOUR_EYES_ON"},
-		{ptr(false), false, "FOUR_EYES_ON,FOUR_EYES_OFF"},
+		{ptr(false), false, ""},
+		{ptr(true), true, "FOUR_EYES_ON:sub-setup"},
+		{ptr(true), true, "FOUR_EYES_ON:sub-setup"},
+		{nil, true, "FOUR_EYES_ON:sub-setup"},
 	} {
-		st, err := f.s.PutSettings(ctx, SettingsInput{SmallBusiness: ptr(true), FourEyes: tc.in}, "sub-setup")
-		if err != nil || st.FourEyes != tc.want {
-			t.Fatalf("%v: %+v %v", tc.in, st, err)
+		st, a, err := f.s.PutSettings(ctx, SettingsInput{SmallBusiness: ptr(true), FourEyes: tc.in}, "sub-setup")
+		if err != nil || st.FourEyes != tc.want || a != nil {
+			t.Fatalf("%v: %+v %+v %v", tc.in, st, a, err)
 		}
 		if got := switched(); got != tc.log {
 			t.Fatalf("%v: log %q, want %q", tc.in, got, tc.log)
 		}
+	}
+	if n := f.count(t, `SELECT count(*) FROM approvals`); n != 0 {
+		t.Fatalf("%d approvals while switching on", n)
+	}
+
+	st, a, err := f.s.PutSettings(ctx, SettingsInput{SmallBusiness: ptr(false), NotifyRole: ptr("kasse"), FourEyes: ptr(false)}, "sub-setup")
+	if err != nil || a == nil || !st.FourEyes || st.SmallBusiness || st.NotifyRole != "kasse" {
+		t.Fatalf("%+v %+v %v", st, a, err)
+	}
+	if a.Action != ActionFourEyesOff || a.ObjectID != "settings" || string(a.Payload) != `{"action":"FOUR_EYES_OFF"}` || a.State != ApprovalPending ||
+		!a.Mine || len(a.Accounts()) != 0 {
+		t.Fatalf("%+v", a)
+	}
+	if n := f.count(t, `SELECT count(*) FROM audit_log WHERE action = 'APPROVAL' AND object_id = ? AND detail = 'REQUESTED' AND sub = 'sub-setup'`, a.ID); n != 1 {
+		t.Fatalf("%d REQUESTED", n)
+	}
+	audit := f.count(t, `SELECT count(*) FROM audit_log`)
+	if _, _, err := f.s.PutSettings(ctx, SettingsInput{SmallBusiness: ptr(true), FourEyes: ptr(false)}, "sub-other"); !errors.Is(err, ErrApprovalPending) {
+		t.Fatal(err)
+	}
+	if st, _ := f.s.Settings(ctx); st.SmallBusiness || !st.FourEyes || f.count(t, `SELECT count(*) FROM audit_log`) != audit {
+		t.Fatalf("second request changed something: %+v", st)
+	}
+	// Other fields while it waits are saved as before.
+	if st, a2, err := f.s.PutSettings(ctx, SettingsInput{SmallBusiness: ptr(true), FourEyes: ptr(true)}, "sub-setup"); err != nil || a2 != nil ||
+		!st.SmallBusiness || !st.FourEyes {
+		t.Fatalf("%+v %+v %v", st, a2, err)
+	}
+	if _, err := f.s.ConfirmApproval(ctx, a.ID, a.PayloadSHA256, "sub-setup"); !errors.Is(err, ErrSamePerson) {
+		t.Fatal(err)
+	}
+	got, err := f.s.ConfirmApproval(ctx, a.ID, a.PayloadSHA256, "sub-vorstand")
+	if err != nil || got.State != ApprovalConfirmed {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if st, _ := f.s.Settings(ctx); st.FourEyes {
+		t.Fatal("still on")
+	}
+	if got := switched(); got != "FOUR_EYES_ON:sub-setup,FOUR_EYES_OFF:sub-setup" {
+		t.Fatalf("log %q", got)
+	}
+	if n := f.count(t, `SELECT count(*) FROM audit_log WHERE action = 'APPROVAL' AND object_id = ? AND detail = 'CONFIRMED' AND sub = 'sub-vorstand'`, a.ID); n != 1 {
+		t.Fatalf("%d CONFIRMED", n)
+	}
+
+	// Off already (only through the database): confirmed without a
+	// second row.
+	f.setFourEyes(t, true)
+	_, a, err = f.s.PutSettings(ctx, SettingsInput{SmallBusiness: ptr(true), FourEyes: ptr(false)}, "sub-setup")
+	if err != nil || a == nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.db.Exec(`UPDATE settings SET four_eyes = 0`); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := f.s.ConfirmApproval(ctx, a.ID, a.PayloadSHA256, "sub-vorstand"); err != nil || got.State != ApprovalConfirmed {
+		t.Fatalf("%+v %v", got, err)
+	}
+	if n := f.count(t, `SELECT count(*) FROM audit_log WHERE action = 'SETTINGS_CHANGED' AND detail = 'FOUR_EYES_OFF'`); n != 1 {
+		t.Fatalf("%d FOUR_EYES_OFF", n)
 	}
 }
 

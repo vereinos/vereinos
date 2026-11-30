@@ -19,7 +19,7 @@ import { formatDay, formatTime } from '@/lib/format';
 import { formatCents } from '@/lib/money';
 import { useReturnFocus } from '@/lib/return-focus';
 import { usePermissions } from '@/lib/rights';
-import type { Account, Approval, ApprovalState, Entry } from '@/types';
+import { ACTION_CLOSE_YEAR, ACTION_FOUR_EYES_OFF, ACTION_REVERSE, type Account, type Approval, type ApprovalState, type CloseYearPayload, type Entry, type ReversePayload } from '@/types';
 
 export const HELP = '/hilfe/finanzen-freigaben';
 /** How many decided approvals the page shows at first and adds with "Mehr anzeigen". */
@@ -59,17 +59,35 @@ const STATE_ICON: Record<ApprovalState, typeof Hourglass> = {
 
 type Decision = { kind: 'withdraw' | 'confirm' | 'decline'; approval: Approval; entry: Entry | undefined };
 
+/** The group of texts of an action: approvals.* for a reversal, approvals.<group>.* for the others. */
+function group(action: string): string {
+  if (action === ACTION_FOUR_EYES_OFF) return 'approvals.fourEyesOff';
+  if (action === ACTION_CLOSE_YEAR) return 'approvals.closeYear';
+  if (action === ACTION_REVERSE) return 'approvals';
+  return 'approvals.unknown';
+}
+
+/** The context of the error texts of a decision on action (lib/errors.ts). */
+export function errorContext(action: string): string {
+  if (action === ACTION_FOUR_EYES_OFF) return 'approvalOff';
+  if (action === ACTION_CLOSE_YEAR) return 'approvalClose';
+  return 'approval';
+}
+
 /**
- * Freigaben (/approvals, F4d-iii): the reversals waiting for a second
- * person ("Offen", oldest first) and the decided ones ("Erledigt", the 20
- * newest, "Mehr anzeigen" adds 20), each card with the entry it reverses
- * (GET /api/entries/{id}), day and reason of the reversal and its times.
- * The own one can be withdrawn; another's confirmed (the dialog shows the
- * content again and sends its payload_sha256) or declined with
- * finanzen.buchen or finanzen.bestaetigen; a sub cash box alone reads
- * who may. Only the server decides; after a refusal (403, 404, 409) the
- * list loads anew and the page says what happened. No person is named:
- * only "Von dir beantragt".
+ * Freigaben (/approvals, F4d-iii, F4d-ii): the approvals waiting for a
+ * second person ("Offen", oldest first) and the decided ones ("Erledigt",
+ * the 20 newest, "Mehr anzeigen" adds 20). The card depends on the
+ * action: a reversal with the entry it reverses (GET /api/entries/{id}),
+ * day and reason; switching four eyes off; a closing with its year and
+ * how many statements and carry corrections it holds; an action this UI
+ * does not know with its code and without "Bestätigen". Each with its
+ * times. The own one can be withdrawn; another's confirmed (the dialog
+ * shows the content again and sends its payload_sha256) or declined when
+ * mayDecide of the action allows it; otherwise the card says who may.
+ * Only the server decides; after a refusal (403, 404, 409) the list loads
+ * anew and the page says what happened. No person is named: only "Von
+ * dir beantragt".
  */
 export function ApprovalsPage() {
   const { t } = useTranslation();
@@ -98,13 +116,15 @@ function Approvals() {
   const openHeading = useRef<HTMLHeadingElement>(null);
   const [shownDone, setShownDone] = useState(DONE_STEP);
   const [message, setMessage] = useState<string | null>(null);
-  const [pageError, setPageError] = useState<unknown>(null);
+  const [pageError, setPageError] = useState<{ error: unknown; action: string } | null>(null);
   const [decision, setDecision] = useState<Decision | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const sending = useRef(false);
 
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: keys.approvals }), qc.invalidateQueries({ queryKey: keys.entries }), qc.invalidateQueries({ queryKey: keys.overview })]);
+  // A confirmation may have booked, switched four eyes off or closed a year.
+  const refresh = () =>
+    Promise.all([keys.approvals, keys.entries, keys.overview, keys.settings, keys.me, keys.closing, keys.years].map((k) => qc.invalidateQueries({ queryKey: k })));
   const fallback = () => openHeading.current;
 
   const decide = (kind: Decision['kind'], approval: Approval, entry: Entry | undefined, from: HTMLElement) => {
@@ -130,14 +150,14 @@ function Approvals() {
       if (kind === 'confirm') await api.confirmApproval(approval.id, approval.payload_sha256);
       else await api.cancelApproval(approval.id);
       setDecision(null);
-      setMessage(t(`approvals.${kind}Done`));
+      setMessage(t(`${group(approval.action)}.${kind}Done`, { year: (approval.payload as CloseYearPayload).year }));
       await refresh();
       focus.restore(fallback);
     } catch (e) {
       if (e instanceof ApiError && [403, 404, 409].includes(e.status)) {
         // What the dialog showed is no longer the server's: it closes, the page says why and loads anew.
         setDecision(null);
-        setPageError(e);
+        setPageError({ error: e, action: approval.action });
         await refresh();
         focus.restore(fallback);
       } else setError(e);
@@ -181,12 +201,13 @@ function Approvals() {
   const accountList = accounts.data?.accounts ?? [];
   const fourEyesOff = me.data?.four_eyes === false;
   const kind = decision?.kind;
+  const texts = decision ? group(decision.approval.action) : 'approvals';
   return (
     <>
       {header}
       <StatusBanners />
       <Message text={message} />
-      <ChangeError error={pageError} context="approval" />
+      <ChangeError error={pageError?.error ?? null} context={pageError ? errorContext(pageError.action) : undefined} names={{ account: (id) => accountName(t, accountList, id) }} />
       {fourEyesOff && open.length > 0 && (
         <Alert role="status">
           <AlertDescription>{t('approvals.off')}</AlertDescription>
@@ -199,9 +220,9 @@ function Approvals() {
         {open.length === 0 ? (
           <Empty title={t('approvals.noneOpen')} />
         ) : (
-          <ul className="grid gap-3 lg:grid-cols-2">
+          <ul className="grid items-start gap-3 lg:grid-cols-2">
             {open.map((a) => (
-              <ApprovalCard key={a.id} approval={a} accounts={accountList} today={today} mayDecide={may.decide} onDecide={decide} />
+              <ApprovalCard key={a.id} approval={a} accounts={accountList} today={today} mayDecide={may.mayDecide(a.action)} onDecide={decide} />
             ))}
           </ul>
         )}
@@ -214,7 +235,7 @@ function Approvals() {
           <Empty title={t('approvals.noneDone')} />
         ) : (
           <>
-            <ul className="grid gap-3 lg:grid-cols-2">
+            <ul className="grid items-start gap-3 lg:grid-cols-2">
               {done.slice(0, shownDone).map((a) => (
                 <ApprovalCard key={a.id} approval={a} accounts={accountList} today={today} mayDecide={false} onDecide={decide} />
               ))}
@@ -230,9 +251,9 @@ function Approvals() {
       </section>
       <ConfirmDialog
         open={decision !== null}
-        title={kind ? t(`approvals.${kind}Title`) : ''}
-        text={kind ? t(`approvals.${kind}Text`) : ''}
-        confirm={kind ? t(`approvals.${kind === 'confirm' ? 'confirmButton' : kind}`) : ''}
+        title={kind ? t(`${texts}.${kind}Title`, { year: (decision.approval.payload as CloseYearPayload).year }) : ''}
+        text={kind ? t(`${texts}.${kind}Text`) : ''}
+        confirm={kind ? (kind === 'confirm' ? t(`${texts}.confirmButton`) : t(`approvals.${kind}`)) : ''}
         tone={kind === 'confirm' ? 'destructive' : 'default'}
         busy={busy}
         hold
@@ -246,7 +267,7 @@ function Approvals() {
         )}
         {error !== null && decision !== null && (
           <div className="mb-4">
-            <ChangeError error={error} context="approval" />
+            <ChangeError error={error} context={errorContext(decision.approval.action)} names={{ account: (id) => accountName(t, accountList, id) }} />
           </div>
         )}
       </ConfirmDialog>
@@ -260,33 +281,75 @@ function accountName(t: TFunction, accounts: readonly Account[], id: string): st
   return a ? t('ledger.accountChip', { code: a.code, name: a.name }) : id;
 }
 
-/** One approval: the entry it reverses, the content, the times, the state and what the session may do. */
-function ApprovalCard({
-  approval: a,
-  accounts,
-  today,
-  mayDecide,
-  onDecide,
-}: {
+/** One approval: what it changes by action, the times, the state and what the session may do. */
+function ApprovalCard(props: CardProps) {
+  const { t } = useTranslation();
+  if (props.approval.action === ACTION_REVERSE) return <ReverseCard {...props} />;
+  const known = props.approval.action === ACTION_FOUR_EYES_OFF || props.approval.action === ACTION_CLOSE_YEAR;
+  // An action this UI does not know is never confirmed here: it cannot show what it would confirm.
+  return <Card {...props} mayDecide={known && props.mayDecide} title={cardTitle(t, props.approval)} />;
+}
+
+type CardProps = {
   approval: Approval;
   accounts: readonly Account[];
   today: string;
   mayDecide: boolean;
   onDecide: (kind: Decision['kind'], a: Approval, entry: Entry | undefined, from: HTMLElement) => void;
+};
+
+/** The heading of a card of an action other than a reversal. */
+function cardTitle(t: TFunction, a: Approval): string {
+  if (a.action === ACTION_CLOSE_YEAR) return t('approvals.closeYear.title', { year: (a.payload as CloseYearPayload).year });
+  if (a.action === ACTION_FOUR_EYES_OFF) return t('approvals.fourEyesOff.title');
+  return t('approvals.unknown.title');
+}
+
+/** A reversal: the card waits for the entry before it may be confirmed. */
+function ReverseCard(props: CardProps) {
+  const { t } = useTranslation();
+  const entry = useEntry(props.approval.object_id);
+  const e = entry.data;
+  return (
+    <Card
+      {...props}
+      entry={e}
+      entryState={entry.isPending ? 'loading' : entry.isError ? 'failed' : 'ok'}
+      title={e ? t('approvals.cardTitle', { number: e.doc_no }) : t('approvals.cardTitleUnknown')}
+      label={(kind) => (e ? t(`approvals.${kind}Label`, { number: e.doc_no }) : undefined)}
+    />
+  );
+}
+
+function Card({
+  approval: a,
+  accounts,
+  today,
+  mayDecide,
+  onDecide,
+  title,
+  entry: e,
+  entryState,
+  label,
+}: CardProps & {
+  title: string;
+  entry?: Entry;
+  entryState?: 'loading' | 'failed' | 'ok';
+  label?: (kind: Decision['kind']) => string | undefined;
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const entry = useEntry(a.object_id);
-  const e = entry.data;
   const Icon = STATE_ICON[a.state] ?? Hourglass;
   const pending = a.state === 'PENDING';
-  // Several cards have the same buttons: the name carries the number, starting with the visible word.
-  const label = (kind: Decision['kind']) => (e ? t(`approvals.${kind}Label`, { number: e.doc_no }) : undefined);
+  const texts = group(a.action);
+  const reverse = a.action === ACTION_REVERSE;
+  // Several cards have the same buttons: the name carries what they decide, starting with the visible word.
+  const name = (kind: Decision['kind']) => (label ? label(kind) : t('approvals.decideLabel', { verb: t(`approvals.${kind}`), title }));
   return (
     <li aria-labelledby={`${id}-title`} className="bg-surface-container-low border-outline-variant flex flex-col gap-3 rounded-medium border p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <h3 id={`${id}-title`} className="text-title-medium break-words">
-          {e ? t('approvals.cardTitle', { number: e.doc_no }) : t('approvals.cardTitleUnknown')}
+          {title}
         </h3>
         <span className="text-label-large inline-flex items-center gap-1">
           <Icon aria-hidden="true" className={pending ? 'text-tertiary size-5' : a.state === 'CONFIRMED' ? 'text-primary size-5' : 'text-on-surface-variant size-5'} />
@@ -300,34 +363,34 @@ function ApprovalCard({
           {t('approvals.mine')}
         </Badge>
       )}
-      <Facts approval={a} entry={e} entryState={entry.isPending ? 'loading' : entry.isError ? 'failed' : 'ok'} accounts={accounts} today={today} />
+      <Facts approval={a} entry={e} entryState={entryState} accounts={accounts} today={today} />
       {pending &&
         (a.mine ? (
           <>
-            <p className="text-body-medium text-on-surface-variant">{t('approvals.mineText')}</p>
-            <Button variant="outline" className="self-start" aria-label={label('withdraw')} aria-describedby={`${id}-title`} onClick={(ev) => onDecide('withdraw', a, e, ev.currentTarget)}>
+            <p className="text-body-medium text-on-surface-variant">{t(`${texts}.mineText`)}</p>
+            <Button variant="outline" className="self-start" aria-label={name('withdraw')} aria-describedby={`${id}-title`} onClick={(ev) => onDecide('withdraw', a, e, ev.currentTarget)}>
               {t('approvals.withdraw')}
             </Button>
           </>
         ) : mayDecide ? (
           <div className="flex flex-wrap gap-2">
-            {/* Confirmed is only what the card shows: not before the entry is there. */}
-            <Button aria-label={label('confirm')} aria-describedby={`${id}-title`} disabled={!e} onClick={(ev) => onDecide('confirm', a, e, ev.currentTarget)}>
+            {/* Confirmed is only what the card shows: a reversal not before its entry is there. */}
+            <Button aria-label={name('confirm')} aria-describedby={`${id}-title`} disabled={reverse && !e} onClick={(ev) => onDecide('confirm', a, e, ev.currentTarget)}>
               {t('approvals.confirm')}
             </Button>
-            <Button variant="outline" aria-label={label('decline')} aria-describedby={`${id}-title`} onClick={(ev) => onDecide('decline', a, e, ev.currentTarget)}>
+            <Button variant="outline" aria-label={name('decline')} aria-describedby={`${id}-title`} onClick={(ev) => onDecide('decline', a, e, ev.currentTarget)}>
               {t('approvals.decline')}
             </Button>
           </div>
         ) : (
-          <p className="text-body-medium text-on-surface-variant">{t('approvals.othersDecide')}</p>
+          <p className="text-body-medium text-on-surface-variant">{t(`${texts}.othersDecide`)}</p>
         ))}
       <HelpLink href={`${HELP}#${pending ? 'entscheiden' : 'zustaende'}`} label={t('approvals.help')} className="-ms-3 self-start" />
     </li>
   );
 }
 
-/** The entry, the content of the reversal and the times of an approval. */
+/** What an approval changes, by action, and its times. */
 function Facts({
   approval: a,
   entry: e,
@@ -341,18 +404,25 @@ function Facts({
   entryState?: 'loading' | 'failed' | 'ok';
   accounts: readonly Account[];
   today: string;
-  /** Names the document number and the counter entry too (the dialog; the card has the number as heading). */
+  /** The dialog: names the document number and counter entry of a reversal, and every statement and correction of a closing. */
   number?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const left = a.state === 'PENDING' ? daysLeft(today, a.expires_at) : null;
   const expires = formatTime(a.expires_at, lang);
+  const reverse = a.action === ACTION_REVERSE ? (a.payload as ReversePayload) : null;
+  const closing = a.action === ACTION_CLOSE_YEAR ? (a.payload as CloseYearPayload) : null;
+  const bank = closing?.bank ?? [];
+  const corrections = closing?.corrections ?? [];
   return (
     <div className="text-body-medium flex flex-col gap-1">
-      {!e && <p className="text-on-surface-variant">{t(entryState === 'failed' ? 'approvals.entryFailed' : 'approvals.entryLoading')}</p>}
+      {reverse && !e && <p className="text-on-surface-variant">{t(entryState === 'failed' ? 'approvals.entryFailed' : 'approvals.entryLoading')}</p>}
+      {a.action === ACTION_FOUR_EYES_OFF && <p>{t('approvals.fourEyesOff.what')}</p>}
+      {closing && !number && <p>{t('approvals.closeYear.what', { year: closing.year })}</p>}
+      {!reverse && !closing && a.action !== ACTION_FOUR_EYES_OFF && <p className="text-on-surface-variant">{t('approvals.unknown.text')}</p>}
       <dl className="flex flex-col gap-1">
-        {e && (
+        {reverse && e && (
           <>
             {number && <Row label={t('approvals.number')} value={e.doc_no} />}
             <Row label={t('approvals.account')} value={accountName(t, accounts, e.account_id)} />
@@ -362,13 +432,39 @@ function Facts({
             <Block label={t('approvals.text')} value={e.text} />
           </>
         )}
-        <Row label={t('approvals.day')} value={formatDay(a.payload.booked_on, lang)} />
-        <Block label={t('approvals.reason')} value={a.payload.reason} />
+        {reverse && (
+          <>
+            <Row label={t('approvals.day')} value={formatDay(reverse.booked_on, lang)} />
+            <Block label={t('approvals.reason')} value={reverse.reason} />
+          </>
+        )}
+        {closing && (
+          <>
+            <Row label={t('approvals.closeYear.year')} value={String(closing.year)} />
+            {number ? (
+              <>
+                {bank.map((b) => (
+                  <Row key={b.account_id} label={t('approvals.closeYear.statement', { account: accountName(t, accounts, b.account_id) })} value={formatCents(b.statement_cents, lang)} />
+                ))}
+                {corrections.map((c) => (
+                  <Block key={c.account_id} label={t('approvals.closeYear.correction', { account: accountName(t, accounts, c.account_id) })} value={c.reason} />
+                ))}
+              </>
+            ) : (
+              <>
+                <Row label={t('approvals.closeYear.statements')} value={String(bank.length)} />
+                <Row label={t('approvals.closeYear.corrections')} value={String(corrections.length)} />
+              </>
+            )}
+          </>
+        )}
+        {!reverse && !closing && a.action !== ACTION_FOUR_EYES_OFF && <Row label={t('approvals.unknown.code')} value={a.action} />}
         <Row label={t('approvals.requestedAt')} value={formatTime(a.requested_at, lang)} />
         {a.state === 'PENDING' ? (
           <Row
             label={t('approvals.expiresAt')}
             value={left === null ? expires : left === 0 ? t('approvals.expiresToday', { at: expires }) : t('approvals.expiresIn', { at: expires, count: left })}
+            wrap
           />
         ) : (
           a.decided_at && <Row label={t('approvals.decidedAt')} value={formatTime(a.decided_at, lang)} />
@@ -379,11 +475,12 @@ function Facts({
   );
 }
 
-function Row({ label, value }: { label: string; value: string }) {
+/** A fact in one line; with wrap a long value breaks within its column beside the label instead of below it. */
+function Row({ label, value, wrap = false }: { label: string; value: string; wrap?: boolean }) {
   return (
-    <div className="flex flex-wrap justify-between gap-x-3">
-      <dt className="text-on-surface-variant">{label}</dt>
-      <dd className="ms-auto text-end tabular-nums">{value}</dd>
+    <div className={wrap ? 'flex justify-between gap-x-3' : 'flex flex-wrap justify-between gap-x-3'}>
+      <dt className={wrap ? 'text-on-surface-variant shrink-0' : 'text-on-surface-variant'}>{label}</dt>
+      <dd className={wrap ? 'ms-auto min-w-0 text-end tabular-nums' : 'ms-auto text-end tabular-nums'}>{value}</dd>
     </div>
   );
 }

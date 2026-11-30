@@ -941,12 +941,26 @@ export interface ReserveMoveInput {
 export const APPROVAL_STATES = ['PENDING', 'CONFIRMED', 'DECLINED', 'WITHDRAWN', 'EXPIRED'] as const;
 export type ApprovalState = (typeof APPROVAL_STATES)[number];
 
+/** The actions of an approval (store.Action*); the server may know more. */
+export const ACTION_REVERSE = 'REVERSE';
+export const ACTION_FOUR_EYES_OFF = 'FOUR_EYES_OFF';
+export const ACTION_CLOSE_YEAR = 'CLOSE_YEAR';
+
 /** The content of an approval of a reversal (action REVERSE). */
 export interface ReversePayload {
   action: string;
   entry_id: string;
   booked_on: string;
   reason: string;
+}
+
+/** The content of an approval of a closing (action CLOSE_YEAR): the statements and carry corrections as requested. */
+export interface CloseYearPayload {
+  action: string;
+  year: number;
+  checklist_sha256: string;
+  bank: { account_id: string; statement_cents: number }[];
+  corrections: { account_id: string; area: string; reason: string }[];
 }
 
 /**
@@ -957,7 +971,8 @@ export interface Approval {
   id: string;
   action: string;
   object_id: string;
-  payload: ReversePayload;
+  /** By action: ReversePayload, CloseYearPayload, {action} for FOUR_EYES_OFF; read it only after checking action. */
+  payload: ReversePayload | CloseYearPayload | { action: string };
   payload_sha256: string;
   state: ApprovalState;
   requested_at: string;
@@ -965,6 +980,15 @@ export interface Approval {
   decided_at: string | null;
   mine: boolean;
 }
+
+/** PUT /api/settings switching four eyes off while it is on (202): the settings saved and the approval FOUR_EYES_OFF. */
+export interface SettingsRequested {
+  settings: Settings;
+  approval: Approval;
+}
+
+/** POST /api/years/{year}/close: the closing (200), or with four eyes the approval CLOSE_YEAR (202). */
+export type CloseResult = YearClosing | { approval: Approval };
 
 /** POST /api/entries/{id}/reverse: the reversals (201), or with four eyes the approval waiting for a second person (202). */
 export type ReverseResult = { entries: Entry[]; approval?: undefined } | { approval: Approval; entries?: undefined };
