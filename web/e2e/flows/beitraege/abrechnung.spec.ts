@@ -51,6 +51,9 @@ test('Abrechnung', async ({ page, vos }, info) => {
   await expect(page.getByText(t('report.small'), { exact: true })).toHaveCount(0);
   await page.evaluate(() => window.scrollTo(0, 0));
   await vos.check('Abrechnung je Abteilung');
+  // At 360 px the screenshot shows the window only: once more with the department in view (card or table).
+  await tennis.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await vos.check('Abrechnung, Abteilung Tennis');
 
   // The CSV: the button saves it under the name of the server; its body read through fetch.
   const download = page.waitForEvent('download');
