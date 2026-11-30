@@ -32,6 +32,9 @@ import type {
   NextNumber,
   Overview,
   Reopening,
+  ReserveInput,
+  ReserveMoveInput,
+  ReserveYear,
   Restore,
   Role,
   Settings,
@@ -236,4 +239,13 @@ export const api = {
   discardBudget: (bid: string) => request<void>('DELETE', `/api/budgets/${id(bid)}`),
   /** The departments of the core, only ID and name; 503 core_unavailable without the core. */
   departments: async () => (await request<{ departments: Department[] }>('GET', '/api/departments')).departments,
+  /** The reserves of a year with their figures, the moves of the year and the hints (F6-i). */
+  reserves: (year: number) => request<ReserveYear>('GET', `/api/years/${year}/reserves`),
+  createReserve: (body: ReserveInput) => request<unknown>('POST', '/api/reserves', body),
+  /** Only without a move; 409 reserve_has_moves otherwise. */
+  deleteReserve: (rid: string) => request<void>('DELETE', `/api/reserves/${id(rid)}`),
+  /** An allocation or a release; 409 reserve_negative when a year would end below 0. */
+  recordReserveMove: (rid: string, body: ReserveMoveInput) => request<unknown>('POST', `/api/reserves/${id(rid)}/moves`, body),
+  /** The reversal of a move with its reason; 409 move_reversed, is_reversal or reserve_negative. */
+  reverseReserveMove: (mid: string, reason: string) => request<unknown>('POST', `/api/reserve-moves/${id(mid)}/reverse`, { confirm: true, reason }),
 };

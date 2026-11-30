@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -99,6 +100,41 @@ func TestLedger(t *testing.T) {
 	var none *Ledger
 	if none.KindNames() != nil {
 		t.Fatal("KindNames of no ledger")
+	}
+}
+
+// ValidLedgerKinds judges the kinds of every case of ledgerCases like
+// Parse, except an empty list, which stands for no provides.ledger in
+// the catalog. Cases whose JSON does not decode are no list of kinds.
+func TestValidLedgerKinds(t *testing.T) {
+	for _, tc := range ledgerCases {
+		t.Run(tc.name, func(t *testing.T) {
+			var doc struct {
+				Provides struct {
+					Ledger json.RawMessage `json:"ledger"`
+				} `json:"provides"`
+			}
+			if err := json.Unmarshal([]byte(strings.Replace(withLedger, tc.from, tc.to, 1)), &doc); err != nil {
+				t.Fatal(err)
+			}
+			dec := json.NewDecoder(bytes.NewReader(doc.Provides.Ledger))
+			dec.DisallowUnknownFields()
+			var l Ledger
+			if err := dec.Decode(&l); err != nil {
+				if !strings.HasPrefix(tc.wantErr, "manifest:") {
+					t.Fatalf("decoding: %v", err)
+				}
+				return
+			}
+			kinds := l.Kinds
+			want := tc.wantErr == "" || len(kinds) == 0
+			if got := ValidLedgerKinds(kinds); got != want {
+				t.Fatalf("ValidLedgerKinds = %v, want %v", got, want)
+			}
+		})
+	}
+	if !ValidLedgerKinds(nil) {
+		t.Fatal("no kinds refused")
 	}
 }
 

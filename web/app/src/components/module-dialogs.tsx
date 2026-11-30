@@ -22,6 +22,7 @@ import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
 import { AddressConsentBox, AddressConsentWaiting } from './module-address-consent';
 import { GuestRightsSection } from './module-guest-rights';
+import { LedgerSection } from './module-ledger';
 import { PublisherInfo, ThirdPartyWarning } from './module-publisher';
 import { RoleHintsSection, useRoleHintSelection } from './module-role-hints';
 import { ReauthCancelled } from './reauth-dialog';
@@ -274,6 +275,7 @@ function CatalogEntry({
       )}
       {askAddress && <AddressConsentBox checked={addressConsent} onChange={setAddressConsent} />}
       <GuestRightsSection rights={m.guestRights} names={m.guestRightNames} />
+      <LedgerSection kinds={m.ledger} module={moduleName(m, lang)} />
       <RoleHintsSection hints={m.roleHints} selected={selected} onChange={setSelected} />
       <Button
         className={cn('self-start', ((busy && !checking) || waiting) && 'opacity-38')}

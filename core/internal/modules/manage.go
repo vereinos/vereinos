@@ -170,15 +170,34 @@ type catalogJSON struct {
 	// hosts may pass on to their guests.
 	GuestRights     []string                     `json:"guest_rights"`
 	GuestRightNames map[string]map[string]string `json:"guest_right_names"`
+	// Ledger are the booking suggestions the module offers the cash book
+	// (provides.ledger), so the administration sees them before it agrees.
+	Ledger []ledgerKindJSON `json:"ledger"`
+}
+
+type ledgerKindJSON struct {
+	Kind     string            `json:"kind"`
+	Name     map[string]string `json:"name"`
+	Personal bool              `json:"personal"`
+}
+
+// ledgerJSON is kinds for the catalog; never nil.
+func ledgerJSON(kinds []CatalogLedgerKind) []ledgerKindJSON {
+	out := make([]ledgerKindJSON, len(kinds))
+	for i, k := range kinds {
+		out[i] = ledgerKindJSON(k)
+	}
+	return out
 }
 
 type catalogPreviousJSON struct {
-	Version     string   `json:"version"`
-	Image       string   `json:"image"`
-	Egress      bool     `json:"egress"`
-	IngressPath string   `json:"ingress_path"`
-	Permissions []string `json:"permissions"`
-	GuestRights []string `json:"guest_rights"`
+	Version     string           `json:"version"`
+	Image       string           `json:"image"`
+	Egress      bool             `json:"egress"`
+	IngressPath string           `json:"ingress_path"`
+	Permissions []string         `json:"permissions"`
+	GuestRights []string         `json:"guest_rights"`
+	Ledger      []ledgerKindJSON `json:"ledger"`
 }
 
 type catalogResources struct {
@@ -209,7 +228,8 @@ func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, p access.Princ
 			Ingress: m.Ingress, Resources: catalogResources{MemoryMB: m.MemoryMB, CPU: m.CPU}, Permissions: m.Permissions, Installed: m.Installed,
 			Publisher: m.Publisher, ManifestSHA256: m.ManifestSHA256, InstalledVersion: m.InstalledVersion, UpdateAvailable: m.UpdateAvailable, Consent: nonNil(m.Consent),
 			Image: m.Image, IngressPath: m.IngressPath, Unsupported: nonNil(m.Unsupported), RoleHints: []roleHintJSON{},
-			GuestRights: nonNil(m.GuestRights), GuestRightNames: m.GuestRightNames, AddressConsented: consented[m.ID]}
+			GuestRights: nonNil(m.GuestRights), GuestRightNames: m.GuestRightNames, AddressConsented: consented[m.ID],
+			Ledger: ledgerJSON(m.Ledger)}
 		if c.GuestRightNames == nil {
 			c.GuestRightNames = map[string]map[string]string{}
 		}
@@ -220,7 +240,7 @@ func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, p access.Princ
 		}
 		if p := m.Previous; p != nil {
 			c.Previous = &catalogPreviousJSON{Version: p.Version, Image: p.Image, Egress: p.Egress, IngressPath: p.IngressPath,
-				Permissions: nonNil(p.Permissions), GuestRights: nonNil(p.GuestRights)}
+				Permissions: nonNil(p.Permissions), GuestRights: nonNil(p.GuestRights), Ledger: ledgerJSON(p.Ledger)}
 		}
 		out = append(out, c)
 	}

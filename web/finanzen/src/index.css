@@ -58,3 +58,36 @@ body {
     break-inside: avoid;
   }
 }
+
+/*
+ * The reserves (/reserves) on paper, as the budget above: dark on light in
+ * every theme, without the surface around #main; a card of a reserve, a row
+ * and the sums do not break in the middle. The rules hang on
+ * data-print-reserves and data-reserves-total of pages/reserves.tsx.
+ */
+@media print {
+  :root:has([data-print-reserves]) {
+    color-scheme: light !important;
+  }
+  body:has([data-print-reserves]) {
+    padding: 0;
+    background: Canvas;
+  }
+  body:has([data-print-reserves]) :has(> #main),
+  body:has([data-print-reserves]) #main,
+  body:has([data-print-reserves]) #main * {
+    background: transparent;
+    color: CanvasText;
+    box-shadow: none;
+  }
+  body:has([data-print-reserves]) #main {
+    max-width: none;
+    padding: 0;
+  }
+  [data-print-reserves] :is(h2, h3, h4, caption) {
+    break-after: avoid;
+  }
+  [data-print-reserves] :is(li, tr, [data-reserves-total]) {
+    break-inside: avoid;
+  }
+}

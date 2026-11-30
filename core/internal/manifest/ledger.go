@@ -61,8 +61,14 @@ func (m *Manifest) validateLedger(fail func(format string, args ...any)) {
 	if len(l.Kinds) == 0 || len(l.Kinds) > MaxLedgerKinds {
 		fail("provides.ledger.kinds: 1–%d kinds, got %d", MaxLedgerKinds, len(l.Kinds))
 	}
-	seen := make(map[string]bool, len(l.Kinds))
-	for _, k := range l.Kinds {
+	validateLedgerKinds(l.Kinds, fail)
+}
+
+// validateLedgerKinds checks each kind of provides.ledger for
+// validateLedger and ValidLedgerKinds.
+func validateLedgerKinds(kinds []LedgerKind, fail func(format string, args ...any)) {
+	seen := make(map[string]bool, len(kinds))
+	for _, k := range kinds {
 		switch {
 		case len(k.Kind) > maxLedgerKindLen || !LedgerKindPattern.MatchString(k.Kind):
 			fail("provides.ledger: kind %q: 1–64 characters, lowercase letters, digits and dashes in parts separated by dots, each starting with a letter", k.Kind)
@@ -84,4 +90,17 @@ func (m *Manifest) validateLedger(fail func(format string, args ...any)) {
 			fail("provides.ledger: kind %q: personal is required (true or false)", k.Kind)
 		}
 	}
+}
+
+// ValidLedgerKinds reports whether kinds could be provides.ledger.kinds
+// by the rules of validateLedger; no kinds stand for a module without
+// provides.ledger. The core checks the kinds in the catalog of the
+// supervisor with it; the supervisor checked the whole manifest.
+func ValidLedgerKinds(kinds []LedgerKind) bool {
+	if len(kinds) > MaxLedgerKinds {
+		return false
+	}
+	ok := true
+	validateLedgerKinds(kinds, func(string, ...any) { ok = false })
+	return ok
 }
