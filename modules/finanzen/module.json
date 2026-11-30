@@ -1,10 +1,10 @@
 {
   "id": "finanzen",
-  "version": "2026.11.50",
+  "version": "2026.11.52",
   "name": { "de": "Vereinskasse", "en": "Club treasury" },
   "image": "codeberg.org/oerm/vereinos-finanzen",
   "ingress": { "port": 8080, "path": "/" },
-  "permissions": ["core.departments.read", "core.roles.read", "core.notifications.send"],
+  "permissions": ["core.departments.read", "core.roles.read", "core.notifications.send", "core.ledger.read"],
   "provides": {
     "setup": { "path": "/setup", "right": "finanzen.einrichten" },
     "rights": ["finanzen.lesen", "finanzen.buchen", "finanzen.bestaetigen", "finanzen.abschliessen", "finanzen.pruefen", "finanzen.einrichten", "finanzen.teilkasse"],
@@ -37,7 +37,8 @@
     "notifications": [
       { "kind": "finanzen.anchor", "name": { "de": "Monatsanker der Kasse", "en": "Monthly anchor of the books" } },
       { "kind": "finanzen.scope", "name": { "de": "Teilkasse geändert", "en": "Sub cash box changed" } },
-      { "kind": "finanzen.count", "name": { "de": "Barkasse zählen", "en": "Count cash box" } }
+      { "kind": "finanzen.count", "name": { "de": "Barkasse zählen", "en": "Count cash box" } },
+      { "kind": "finanzen.inbox", "name": { "de": "Eingangskorb gestört", "en": "Ledger inbox disturbed" } }
     ]
   },
   "database": "sqlite",

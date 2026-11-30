@@ -389,6 +389,37 @@ Zurückziehen darf immer die anfragende Person. `finanzen.buchen` allein bestät
 
 **Später.** Kontoänderungen (F4d-vi), die Differenz einer Kassenzählung (F4d-vii) und Festkasse öffnen und schließen (F4d-viii) folgen als eigene Aktionen; F4d-iv bringt Freigaben und Schaltzeiten auf Prüfseite und Prüfbericht, F4d-v die Benachrichtigung.
 
+## 17. Eingangskorb
+
+**Herkunft der Vorschläge (F8-i).** Beiträge, Spenden und später Ehrenamt führen eigene Nebenbücher und bieten daraus Buchungsvorschläge an (`vos-ledger.v1`: Beitragseinzüge, Rücklastschriften, Spenden-Tagessummen). Die Kasse holt sie nur über den Kern ab (Modul-Recht `core.ledger.read`), nie direkt beim Modul; der Kern prüft die Rechte beider Seiten, protokolliert den Abruf und reicht die Antwort unverändert weiter. Die Kasse prüft jede Seite noch einmal selbst (Vertrag, Arten der Quelle, Größe, Texte ohne Steuerzeichen) und speichert jeden Eintrag als **Vorschlag** in `ledger_inbox` mit einem SHA-256 seines Inhalts (ohne die Reihenfolgenummer `seq`). Ein Vorschlag ist keine Buchung: Gebucht wird erst, wenn ein Mensch ihn prüft und bucht oder mit einer vorhandenen Buchung verknüpft (F8-ii). Die Hinweise der Quelle zu Konto, Bereich und Kategorie sind nur Vorschläge.
+
+**Stichtag.** Wer eine Quelle anschließt (`finanzen.buchen`), muss einen Stichtag angeben: „Einträge vor diesem Tag sind schon von Hand gebucht.“ Er liegt zwischen dem 1.1. des frühesten offenen Geschäftsjahres und dem 31.12. des spätesten Jahres (Vorgabe: 1.1. des frühesten offenen Jahres) und ist danach fest; ändern oder trennen kommt mit F8-ii. Einträge mit einem Tag vor dem Stichtag kommen sofort als `IGNORED` mit Grund `before_cutoff` an und werden nie zu offenen Vorschlägen, damit die von Hand gebuchte Historie nicht doppelt zählt; sie bleiben für die Abstimmung ein Jahr sichtbar.
+
+**Abholen.** Täglich im Tageslauf für alle angeschlossenen Quellen und jederzeit mit „Jetzt abholen“ (`POST /api/inbox/fetch`), nie beim bloßen Ansehen. Die Kasse liest je Quelle seitenweise (höchstens 200 Einträge) ab ihrem Stand (`cursor`) und speichert jede Seite zusammen mit dem neuen Stand in einer Transaktion: Bricht ein Abholen ab, fehlt nichts und nichts doppelt, das nächste setzt fort. Es läuft immer nur ein Abholen (`409 fetch_running`); „Jetzt abholen“ beginnt nach 20 Sekunden keine neue Seite mehr und antwortet spätestens nach 29 Sekunden, der Tageslauf liest höchstens 50 Seiten je Quelle und 5 Minuten insgesamt, den Rest am nächsten Tag. Höchstens 20 Quellen.
+
+**Regeln beim Speichern**, je Eintrag in dieser Reihenfolge:
+
+1. Gleiche Kennung und Revision mit gleichem Inhalt: nichts.
+2. Gleiche Kennung und Revision mit **anderem Inhalt**: **Konflikt**. Der Vorschlag behält Zustand und Inhalt; die abweichende Fassung steht daneben (die erste Abweichung, weitere nicht), im Prüfprotokoll `INBOX_CONFLICT`. Ein Konflikt sperrt den Vorschlag, bis F8-ii ihn entscheidet; er wird nie still verworfen.
+3. Tag vor dem Stichtag: `IGNORED` (`before_cutoff`); ältere offene Revisionen werden ersetzt.
+4. Sonst `NEW`; ältere Revisionen in `NEW` oder `IGNORED` werden `SUPERSEDED` (`new_rev`). Eine Revision unter der höchsten bekannten kommt gleich als `SUPERSEDED` (`old_rev`).
+5. Ein Storno der Quelle (`reverses`): Ist keine Revision des stornierten Eintrags gebucht oder verknüpft, heben sich beide auf (alle offenen Revisionen und der Storno werden `SUPERSEDED`, `reversed`). Sonst bleibt der Storno offen und wird in F8-ii als Storno-Vorschlag behandelt. Ein Storno auf einen unbekannten Eintrag bleibt offen.
+
+**Neu lesen.** Meldet die Quelle eine neue Epoche (sie wurde wiederhergestellt) oder einen Stand unter dem der Kasse, verwirft die Kasse die Seite, beginnt wieder bei 0 (`INBOX_SOURCE`/`RESET`) und liest alles neu; über Regel 1 entsteht nichts doppelt, eine geänderte Fassung wird Konflikt. Nach einer Wiederherstellung der Kasse holt sie nichts ab, bis die Wiederherstellung bestätigt ist (`409 restore_unconfirmed`); die Bestätigung setzt den Stand aller Quellen in derselben Transaktion auf 0.
+
+**Störungen.** Antwortet der Kern für eine Quelle mit `502` (ungültig), `503` oder gar nicht (nicht erreichbar) oder `404` (fehlt), bleibt der Stand, und die Kasse zählt die Fehlschläge; `429` wiederholt sie einmal nach einer Sekunde, ohne zu zählen. Ab dem dritten Fehlschlag in Folge geht je Störung eine Benachrichtigung „Eingangskorb gestört“ (`finanzen.inbox`) an die Benachrichtigungsrolle, ohne Beträge; der Tageslauf versucht die Quelle dann nur noch einmal am Tag, „Jetzt abholen“ geht immer. Ein Erfolg setzt die Zählung zurück.
+
+**Aufbewahrung.** Vorschläge bis 31.12. des Jahres ihres Tags + 10 Jahre, auch ersetzte Revisionen (Herkunft einer geänderten Summe); ignorierte (auch `before_cutoff`) 1 Jahr nach der Entscheidung. Der Inhalt ist per Trigger unveränderlich, gelöscht wird nur nach der Frist im täglichen Fristlauf. Prüfprotokoll: `INBOX_SOURCE` (`CONNECTED`, `RESET`), `INBOX_FETCHED` (nur wenn ein Abholen neue Vorschläge brachte; im Tageslauf ohne Person), `INBOX_CONFLICT` – ohne Beträge und Texte.
+
+| Route | Recht | Wirkung |
+| --- | --- | --- |
+| `GET /api/inbox/sources` | `finanzen.lesen` | angeschlossene Quellen mit Stand, Zählern und Konflikten, anschließbare Quellen des Kerns, Vorgabe-Stichtag |
+| `POST /api/inbox/sources` | `finanzen.lesen` und `finanzen.buchen` | Quelle mit Stichtag anschließen; holt nicht sofort ab |
+| `POST /api/inbox/fetch` | `finanzen.lesen` und `finanzen.buchen` | eine oder alle Quellen abholen |
+| `GET /api/inbox` | `finanzen.lesen` | Vorschläge nach Quelle, Zustand, Jahr und Konflikt |
+
+**Später.** Buchen, Verknüpfen, Ignorieren von Hand und Konflikte entscheiden (F8-ii), die Oberfläche (F8-iii), die Abstimmung je Quelle über die Eintrags-IDs in der Kassenprüfung (F8-iv) und „keine offenen Vorschläge“ in der Prüfliste des Jahresabschlusses (F8-v).
+
 ## Änderungsverzeichnis
 
 | Datum | Version | Job | Änderung |
@@ -429,3 +460,4 @@ Zurückziehen darf immer die anfragende Person. `finanzen.buchen` allein bestät
 | 2026-11-30 | 2026.11.48 | F6-ii | Oberfläche Rücklagen unter `/reserves`: Liste je Jahr nach Art mit Ständen, Bewegungen, Summen, Endbeständen aller Konten und Hinweisen als Hinweis, nie als Sperre; Anlegen, Löschen ohne Bewegung, Zuführung, Auflösung und Gegeneintrag mit Häkchen; Druck mit Zweck, Fundstelle und Grund, Kassenbericht unverändert; Link aus der Übersicht, Hilfe „Rücklagen“ (Abschnitt 15); keine Änderung an Daten, Schnittstelle, Prüfwerten oder Rechten |
 | 2026-11-30 | 2026.11.49 | F4d-iii | Oberfläche Vier-Augen (Abschnitt 16): Schalter unter Einrichten mit Warnhinweis zur zweiten Person und Rückfragen, Storno-Dialog „Storno beantragen“, Hinweisleiste und Kennzeichen im Kassenbuch, Seite „Freigaben“ mit Bestätigen (sendet den Hash des angezeigten Inhalts), Ablehnen und Zurückziehen; `GET /api/me` nennt `four_eyes`; keine Änderung an Daten oder Rechten |
 | 2026-11-30 | 2026.11.50 | F4d-ii | Vier-Augen auch für das Ausschalten des Schalters und den Jahresabschluss (Abschnitte 12 und 16): Aktionen `FOUR_EYES_OFF` und `CLOSE_YEAR` mit Bezug und Inhalt je Aktion (Migration 0018, Inhalt bis 16 KiB), `PUT /api/settings` und `POST …/close` antworten mit Schalter `202` mit Freigabe, Rechte zum Bestätigen je Aktion (`buchen` allein schaltet nicht aus), Wirkung im Namen der anfragenden Person aus dem gespeicherten Inhalt, bei geänderter Lage bleibt die Freigabe offen; Notausgang über die Administration im Kern (entschieden am 2026-11-30); Oberfläche: Karte, Abschlussseite und Freigaben je Aktion |
+| 2026-11-30 | 2026.11.52 | F8-i | Eingangskorb, Backend (Abschnitt 17): Quellen mit Pflicht-Stichtag anschließen, Vorschläge der Nebenbücher über den Kern abholen (täglich und „Jetzt abholen“), Regeln für Revisionen, Storno und Konflikte, Neu lesen nach neuer Epoche und nach bestätigter Wiederherstellung, Benachrichtigung `finanzen.inbox` bei Störung, Fristen der Vorschläge (Migration 0019); noch kein Buchen |

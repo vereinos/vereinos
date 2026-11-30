@@ -82,7 +82,8 @@ type memberExport struct{}
 // made (with its reason) or decided (without), the budget versions it
 // created or adopted (id, year, version, state), the reserves it created
 // and the moves of reserves it recorded (id, year, kind), the approvals it
-// requested or decided (with their payload) and its rows of audit_log. An
+// requested or decided (with their payload), the sources of the ledger
+// inbox it connected (module, cutoff, time) and its rows of audit_log. An
 // unknown subject gets the same form, empty.
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)
@@ -119,7 +120,8 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 // of every reserve is cleared; moves keep recorded_by_sub (retained names
 // reserve_moves). Its open approvals are withdrawn, its sub leaves every
 // approval that did not take effect; confirmed ones keep it (retained
-// names approvals). A member has nothing to
+// names approvals). connected_by_sub of the ledger inbox is cleared. A
+// member has nothing to
 // erase. It is idempotent.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)

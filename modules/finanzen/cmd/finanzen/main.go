@@ -21,6 +21,7 @@ import (
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/api"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/coredir"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/daily"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/inbox"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/notify"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
@@ -136,6 +137,7 @@ func run(log *slog.Logger) error {
 	client := coreClient()
 	apiCfg := api.Config{Store: st, ModuleID: cfg.moduleID, Version: cfg.version, Logger: log, CorePublicURL: cfg.issuer}
 	var sender *notify.Sender
+	var fetcher *inbox.Fetcher
 	if cfg.coreURL != "" && cfg.issuer != "" {
 		keys := vosauth.NewCache(cfg.coreURL+"/oidc/jwks", client, nil, func(err error) {
 			log.Warn("finanzen: loading the JWKS of the core failed", "err", err)
@@ -152,6 +154,12 @@ func run(log *slog.Logger) error {
 			})
 			apiCfg.Directory = coredir.New(coredir.Config{CoreURL: cfg.coreURL, ClientID: cfg.clientID, ClientSecret: secret, Client: client, Logger: log})
 			sender = notify.New(notify.Config{CoreURL: cfg.coreURL, ClientID: cfg.clientID, ClientSecret: secret, Client: client})
+			inboxCfg := inbox.Config{CoreURL: cfg.coreURL, ClientID: cfg.clientID, ClientSecret: secret, Client: client, Store: st, Logger: log}
+			if sender != nil {
+				inboxCfg.Notifier = sender
+			}
+			fetcher = inbox.New(inboxCfg)
+			apiCfg.Inbox = fetcher
 		}
 	} else {
 		log.Warn("finanzen: VOS_CORE_URL or VOS_OIDC_ISSUER missing, /vos/* refuses every call")
@@ -186,7 +194,12 @@ func run(log *slog.Logger) error {
 	if sender != nil {
 		notifier = sender
 	}
-	go daily.Loop(ctx, st, notifier, log, tick.C)
+	// A nil *inbox.Fetcher must not become a non-nil interface either.
+	var inboxFetcher daily.InboxFetcher
+	if fetcher != nil {
+		inboxFetcher = fetcher
+	}
+	go daily.Loop(ctx, st, notifier, inboxFetcher, log, tick.C)
 	log.Info("finanzen: listening", "addr", ln.Addr().String(), "version", cfg.version)
 
 	select {

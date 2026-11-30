@@ -19,6 +19,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/coredir"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/fakecore"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/inbox"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/notify"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
@@ -117,6 +118,8 @@ func newEnvAt(t *testing.T, path, today string, o store.Options) *env {
 		Directory: coredir.New(coredir.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client,
 			Now: func() time.Time { return e.now }, Logger: e.log}),
 		Notifier: notify.New(notify.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client}),
+		Inbox: inbox.New(inbox.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client, Store: st,
+			Logger: e.log, Pause: time.Millisecond}),
 		Calls:    vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: moduleID},
 		ModuleID: moduleID, Version: "test", Logger: e.log,
 		CorePublicURL: issuer,

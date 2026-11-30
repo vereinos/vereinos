@@ -130,6 +130,10 @@ type Store interface {
 	Approvals(ctx context.Context, state string) ([]store.Approval, error)
 	Approval(ctx context.Context, id string) (store.Approval, error)
 	ApprovalsBy(ctx context.Context, sub string) (bool, error)
+	ConnectSource(ctx context.Context, module, cutoffOn, sub string) (store.LedgerSource, error)
+	LedgerSources(ctx context.Context) ([]store.LedgerSource, error)
+	CutoffDefault(ctx context.Context) (*string, error)
+	InboxEntries(ctx context.Context, f store.InboxFilter) ([]store.InboxItem, bool, error)
 }
 
 // Directory checks role and department IDs against the core, lists the
@@ -168,6 +172,9 @@ type Config struct {
 	// Notifier sends finanzen.scope when the roles of a sub cash box
 	// change; nil sends nothing.
 	Notifier Notifier
+	// Inbox fetches the ledger inbox; nil when sign-in is not configured
+	// (the routes answer 503 core_unavailable).
+	Inbox Inbox
 	// CorePublicURL is the public address of the core (VOS_OIDC_ISSUER);
 	// GET /api/me hands it to the UI as coreUrl for the top bar, and its
 	// origin goes into the CSP of the UI.
@@ -302,7 +309,9 @@ func (rt route) allows(sess *session.Session) bool {
 // of the audit note finanzen.pruefen (its report finanzen.lesen), every other change, the departments and roles of the
 // core, the sub cash boxes and the setup wizard (reading its state too)
 // finanzen.einrichten; opening and closing a cash box both
-// finanzen.einrichten and finanzen.buchen (R3-j). partial is the table of F3b; every route not
+// finanzen.einrichten and finanzen.buchen (R3-j); the ledger inbox reading
+// finanzen.lesen, connecting a source and fetching finanzen.buchen with
+// finanzen.lesen (F8-i). partial is the table of F3b; every route not
 // marked stays closed to finanzen.teilkasse alone.
 func (s *server) routes() []route {
 	return []route{
@@ -379,6 +388,10 @@ func (s *server) routes() []route {
 		{pattern: "POST /api/restore/ack", right: RightClose, handler: s.ackRestore},
 		{pattern: "GET /api/setup", right: RightSetup, handler: s.getSetup},
 		{pattern: "PUT /api/setup", right: RightSetup, handler: s.putSetup},
+		{pattern: "GET /api/inbox/sources", right: RightRead, handler: s.getInboxSources},
+		{pattern: "POST /api/inbox/sources", allRights: []string{RightRead, RightBook}, handler: s.connectInboxSource},
+		{pattern: "POST /api/inbox/fetch", allRights: []string{RightRead, RightBook}, handler: s.fetchInbox},
+		{pattern: "GET /api/inbox", right: RightRead, handler: s.listInbox},
 	}
 }
 
