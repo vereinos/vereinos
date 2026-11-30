@@ -166,7 +166,8 @@ type returnedCharge struct {
 // ReturnItem books the return of the item itemID by sub, in one
 // transaction: per charge of the item a RETURN of the amount of its
 // DEBIT paid on in.ReturnedOn, with MD01 and AC04 the mandate INVALID,
-// with a fee a charge of kind KindReturnFee, and RETURN_BOOKED. Only an
+// with a fee a charge of kind KindReturnFee, the entries of the feed for
+// the cash book and RETURN_BOOKED. Only an
 // item of a booked collection (ErrCollectionNotBooked), only once
 // (ErrAlreadyReturned), from the day of collection to ReturnMonths after
 // it (ErrReturnTooLate).
@@ -234,6 +235,13 @@ func (s *Store) ReturnItem(ctx context.Context, itemID string, in ReturnInput, s
 				return err
 			}
 			out.FeeChargeID = &fee.ID
+		}
+		keys := []ledgerKey{{kind: kindReturn, date: in.ReturnedOn, src: itemID}}
+		if in.FeeCents != nil {
+			keys = append(keys, ledgerKey{kind: kindReturnFee, date: in.ReturnedOn, src: itemID})
+		}
+		if err := s.updateLedger(ctx, tx, keys); err != nil {
+			return err
 		}
 		if err := s.audit(ctx, tx, &sub, AuditReturnBooked, itemID, returnReasons[in.Reason]); err != nil {
 			return err

@@ -122,6 +122,10 @@ var (
 		De: "Art. 6 Abs. 1 lit. c DSGVO mit § 147 AO (Aufbewahrung von Buchungsbelegen)",
 		En: "Art. 6(1)(c) GDPR with § 147 AO (keeping accounting receipts)",
 	}
+	bookkeeping = i18n{
+		De: "Art. 6 Abs. 1 lit. c DSGVO mit § 63 Abs. 3 und § 147 AO (ordnungsgemäße Aufzeichnung der Einnahmen und Ausgaben)",
+		En: "Art. 6(1)(c) GDPR with § 63(3) and § 147 AO (proper records of income and expenditure)",
+	}
 	// retainCollections states store.RetainUntil of the day of
 	// collection.
 	retainCollections = i18n{
@@ -339,6 +343,36 @@ var processing = []record{
 		Categories: i18n{
 			De: "Mandat und Kopie der Mandatsreferenz, Kopie des Namens des Kontoinhabers, letzte vier Zeichen der IBAN, Betrag, End-to-End-Kennung, ob eine neue IBAN oder Gläubiger-ID gemeldet wurde (alte Gläubiger-ID, nie eine IBAN), die eingezogenen Sollposten mit Betrag (collection_item_charges)",
 			En: "Mandate and copy of the mandate reference, copy of the name of the account holder, last four characters of the IBAN, amount, end-to-end ID, whether a new IBAN or creditor identifier was reported (old creditor identifier, never an IBAN), the charges collected with their amount (collection_item_charges)",
+		},
+	},
+	{
+		ID: "ledger_feed", Storage: "ledger_feed", LegalBasis: bookkeeping,
+		Subjects: i18n{
+			De: "Mitglieder, deren Beiträge eingezogen, zurückgebucht, gezahlt oder erstattet werden; Kontoinhaber, auch ohne Mitgliedschaft",
+			En: "Members whose fees are collected, returned, paid or refunded; account holders, also without membership",
+		},
+		Recipients: i18n{
+			De: "Die Vereinskasse (Modul finanzen) über den Kern (core.ledger.read), dort Konten mit Rechten in finanzen",
+			En: "The club's cash book (module finanzen) through the core (core.ledger.read), there accounts with rights in finanzen",
+		},
+		RecipientCategories: []string{"internal", "core"}, ThirdCountryTransfers: []struct{}{},
+		Purpose: i18n{
+			De: "Buchungsvorschläge für das Kassenbuch, wie sie auf dem Kontoauszug stehen: gebuchte Einzugsläufe, Rücklastschriften und ihre Bankgebühren, Tagessummen der Zahlungen und Erstattungen, damit sie nicht ein zweites Mal eingetippt werden",
+			En: "Booking suggestions for the cash book as the bank statement shows them: booked collections, returns and their bank fees, day totals of payments and refunds, so they are not typed in a second time",
+		},
+		Categories: i18n{
+			De: "Art, Tag, Richtung, Betrag, Anzahl, Hinweise auf Konto, Bereich und Kategorie, fester Text; beim Lauf die Nachrichten-Kennung (MsgId), bei Rücklastschrift und Gebühr die End-to-End-Kennung des Einzugspostens; jede Änderung einer Tagessumme als neue Revision. " +
+				"Kein Name, kein Pseudonym, keine IBAN, keine Mandatsreferenz, keine Abteilung, keine Beitragsart, kein Zeitraum, kein Rückgabegrund. " +
+				"Trotzdem lassen sich einzelne Personen bestimmen: Mit dem Kontoauszug führt die End-to-End-Kennung einer Rücklastschrift zur Person und zeigt, dass ihr Beitrag zurückging; aus aufeinanderfolgenden Revisionen einer Tagessumme ergeben sich Betrag und Reihenfolge jeder einzeln erfassten Zahlung; ein Lauf mit wenigen Lastschriften zeigt Einzelbeträge. " +
+				"Alle Einträge sind daher pseudonyme personenbezogene Daten",
+			En: "Kind, day, direction, amount, number, hints on account, area and category, fixed text; for a collection the message ID (MsgId), for a return and its fee the end-to-end ID of the collection item; every change of a day total as a new revision. " +
+				"No name, no pseudonym, no IBAN, no mandate reference, no department, no fee type, no period, no reason code. " +
+				"Single persons can still be identified: with the bank statement the end-to-end ID of a return leads to the person and shows that their fee went back; consecutive revisions of a day total show the amount and order of every payment entered one by one; a collection with few debits shows single amounts. " +
+				"All entries are therefore pseudonymous personal data",
+		},
+		Retention: i18n{
+			De: fmt.Sprintf("Bis zum 31.12. des Jahres, das %d Jahre nach dem Tag des Eintrags liegt, auch nach Löschung eines Mitglieds (Art. 17 Abs. 3 lit. b DSGVO); die Datenbank verhindert jede Änderung und ein früheres Löschen. Die Vereinskasse hält ihre eigene Kopie nach ihrer Frist", store.RetainYears),
+			En: fmt.Sprintf("Until December 31st of the year %d years after the day of the entry, also after the erasure of a member (Art. 17(3)(b) GDPR); the database refuses any change and an earlier deletion. The cash book keeps its own copy for its own period", store.RetainYears),
 		},
 	},
 	{

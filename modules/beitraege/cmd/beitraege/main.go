@@ -116,14 +116,15 @@ func coreClient() *http.Client {
 // purgeEvery is how often data past its retention is purged.
 const purgeEvery = 24 * time.Hour
 
-// purger deletes charges, payments, mandates and audit rows past their
-// retention and ends mandates not collected for too long
+// purger deletes charges, payments, mandates, audit rows and entries of
+// the feed for the cash book past their retention and ends mandates not collected for too long
 // (*store.Store).
 type purger interface {
 	PurgeCharges(ctx context.Context) (store.Purged, error)
 	ExpireMandates(ctx context.Context) (int, error)
 	PurgeMandates(ctx context.Context) (store.PurgedMandates, error)
 	PurgeCollections(ctx context.Context) (store.PurgedCollections, error)
+	PurgeLedger(ctx context.Context) (int, error)
 }
 
 // purge purges at once and at every tick until ctx ends. Only the numbers
@@ -157,6 +158,15 @@ func purge(ctx context.Context, p purger, log *slog.Logger, tick <-chan time.Tim
 			log.Error("beitraege: purging collections failed", "err", err)
 		case c.Collections > 0 || c.Items > 0:
 			log.Info("beitraege: collections purged", "collections", c.Collections, "items", c.Items)
+		}
+		// The feed for the cash book counts its own period and gets no
+		// revision for charges and collections purged above.
+		l, err := p.PurgeLedger(ctx)
+		switch {
+		case err != nil && ctx.Err() == nil:
+			log.Error("beitraege: purging the ledger feed failed", "err", err)
+		case l > 0:
+			log.Info("beitraege: ledger feed purged", "entries", l)
 		}
 		select {
 		case <-ctx.Done():

@@ -845,6 +845,12 @@ func (s *Store) SetCollectionState(ctx context.Context, id, to string, statement
 		if err != nil {
 			return fmt.Errorf("store: collection state: %w", err)
 		}
+		if to == CollectionBooked {
+			// One entry per collection, as on the bank statement (B9-i).
+			if err := s.updateLedger(ctx, tx, []ledgerKey{{kind: kindCollection, date: date, src: id}}); err != nil {
+				return err
+			}
+		}
 		if err := s.audit(ctx, tx, &sub, AuditStateChanged, id, from+"_"+to); err != nil {
 			return err
 		}

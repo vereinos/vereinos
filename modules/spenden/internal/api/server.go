@@ -106,6 +106,9 @@ type Store interface {
 	MyDonations(ctx context.Context, member string) ([]store.MyDonation, error)
 	MyReceipts(ctx context.Context, member string) ([]store.MyReceipt, error)
 	MemberCopy(ctx context.Context, member, id, sub string) (store.Receipt, []byte, error)
+
+	Ledger(ctx context.Context, after int64, limit int) (store.LedgerPage, error)
+	LedgerIDs(ctx context.Context, year int, after int64, limit int) (store.LedgerIDsPage, error)
 }
 
 // Directory asks the core for its roles, its register and the addresses
@@ -180,6 +183,8 @@ func New(cfg Config) http.Handler {
 	vos.HandleFunc("/vos/erase", vosMethod(http.MethodPost, s.erase))
 	vos.HandleFunc("/vos/records", vosMethod(http.MethodGet, s.records))
 	vos.HandleFunc("/vos/setup", vosMethod(http.MethodGet, s.vosSetup))
+	vos.HandleFunc("/vos/ledger", vosMethod(http.MethodGet, s.ledger))
+	vos.HandleFunc("/vos/ledger/ids", vosMethod(http.MethodGet, s.ledgerIDs))
 	vos.HandleFunc("/vos/", func(w http.ResponseWriter, _ *http.Request) { apiError(w, http.StatusNotFound, "not_found") })
 	mux.Handle("/vos/", s.Calls.Wrap(vos))
 	return s.logged(mux)
