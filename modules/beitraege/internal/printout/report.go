@@ -24,14 +24,18 @@ type reportTexts struct {
 	Department, FeeType, Members, Charged, Received, Returned, ReturnedN string
 	Refunded, Offset, Paid, Open, Credit, PaidParts                      string
 	BankFees, Sum, Total, UnknownDepartment, UnknownFeeType              string
-	Small, NoBankFees, None                                              string
+	Small, SmallRows, SmallRow, NoBankFees, None, ByPeriod, HowToPrint   string
 }
 
 var reportCatalog = map[string]reportTexts{
 	"de": {
 		Title: "Abrechnung je Abteilung",
-		Intro: "Soll, Ist und Offenes der Beiträge dieses Zeitraums je Abteilung und Beitragsart, mit allen bis zum Stand erfassten Zahlungen. " +
-			"Nur Summen und Anzahlen, keine Namen.",
+		Intro: "Was die Mitglieder für diesen Zeitraum zahlen sollen (Soll), was davon bis zum Stand bezahlt ist (Ist) und was noch fehlt (Offen) " +
+			"oder zu viel gezahlt wurde (Guthaben) – je Abteilung und Beitragsart. Nur Summen und Anzahlen, keine Namen.",
+		ByPeriod: "Es zählen die Beiträge für diesen Zeitraum, egal wann das Geld eingegangen ist: " +
+			"Eine Zahlung im März für den Januar steht beim Januar.",
+		HowToPrint: "Zum Drucken oder Speichern als PDF wählst du im Menü des Browsers „Drucken“ (am Computer Strg+P, " +
+			"auf dem Handy im Browsermenü über „Teilen“ oder „Drucken“). Dieser Hinweis steht nicht auf dem Ausdruck.",
 		Club: "Verein", Period: "Zeitraum", AsOf: "Stand", File: "abrechnung-abteilungen",
 		Department: "Abteilung", FeeType: "Beitragsart", Members: "Mitglieder", Charged: "Soll", Received: "Eingänge",
 		Returned: "Rücklastschriften", ReturnedN: "Anzahl Rücklastschriften", Refunded: "Erstattungen", Offset: "Verrechnungen",
@@ -39,13 +43,19 @@ var reportCatalog = map[string]reportTexts{
 		BankFees: "Rücklastschriftgebühren", Sum: "Summe", Total: "Gesamt",
 		UnknownDepartment: "Unbekannte Abteilung (%s)", UnknownFeeType: "Unbekannte Beitragsart (%s)",
 		Small:      "Wenige Mitglieder: Summen lassen auf einzelne Personen schließen, vor Weitergabe prüfen.",
+		SmallRows:  "Wenige Mitglieder in markierten Zeilen: Deren Summen lassen auf einzelne Personen schließen, vor Weitergabe prüfen.",
+		SmallRow:   "Wenige Mitglieder",
 		NoBankFees: "Rücklastschriftgebühren gehören zum ganzen Jahr; sie erscheinen nur in der Abrechnung eines Jahres.",
 		None:       "Für diesen Zeitraum gibt es keine Sollposten.",
 	},
 	"en": {
 		Title: "Account by department",
-		Intro: "Charged, paid and open fees of this period by department and fee type, with every payment recorded up to the date shown. " +
-			"Sums and counts only, no names.",
+		Intro: "What members should pay for this period (charged), what of it is paid up to the date shown (paid) and what is still missing (open) " +
+			"or was paid too much (credit) – by department and fee type. Sums and counts only, no names.",
+		ByPeriod: "What counts are the fees for this period, no matter when the money came in: " +
+			"a payment in March for January counts in January.",
+		HowToPrint: "To print or save as PDF, choose “Print” in the browser menu (Ctrl+P on a computer; on a phone through " +
+			"“Share” or “Print” in the browser menu). This note is not part of the printout.",
 		Club: "Club", Period: "Period", AsOf: "As of", File: "department-report",
 		Department: "Department", FeeType: "Fee type", Members: "Members", Charged: "Charged", Received: "Received",
 		Returned: "Returned debits", ReturnedN: "Number of returned debits", Refunded: "Refunds", Offset: "Offsets",
@@ -53,6 +63,8 @@ var reportCatalog = map[string]reportTexts{
 		BankFees: "Bank fees for returned debits", Sum: "Total", Total: "Grand total",
 		UnknownDepartment: "Unknown department (%s)", UnknownFeeType: "Unknown fee type (%s)",
 		Small:      "Few members: the sums may point to individual people; check before passing them on.",
+		SmallRows:  "Few members in marked rows: their sums may point to individual people; check before passing them on.",
+		SmallRow:   "Few members",
 		NoBankFees: "Bank fees for returned debits belong to the whole year; they appear only in the account of a year.",
 		None:       "There are no charges for this period.",
 	},
@@ -105,13 +117,16 @@ func DepartmentReportCSV(lang string, r store.DepartmentReport) ([]byte, error) 
 
 type reportLine struct {
 	Name, Members, Charged, Received, Returned, Refunded, Offset, Paid, Open, Credit string
+	// Small marks a row with few members in a department that is not small.
+	Small bool
 }
 
 type reportSection struct {
 	ID, Name string
-	Small    bool
-	Rows     []reportLine
-	Sum      reportLine
+	// Small: the department has few members; SmallRows: only some rows do.
+	Small, SmallRows bool
+	Rows             []reportLine
+	Sum              reportLine
 }
 
 type departmentPage struct {
@@ -147,7 +162,10 @@ func DepartmentReportPage(lang string, r store.DepartmentReport, club string, to
 		sec := reportSection{ID: "dep-" + strconv.Itoa(i+1), Name: DepartmentName(lang, d), Small: d.Total.Members <= SmallDepartment,
 			Sum: line(rt.Sum, d.Total)}
 		for _, row := range d.Rows {
-			sec.Rows = append(sec.Rows, line(rowName(lang, row), row.ReportSums))
+			l := line(rowName(lang, row), row.ReportSums)
+			l.Small = !sec.Small && row.Members <= SmallDepartment
+			sec.SmallRows = sec.SmallRows || l.Small
+			sec.Rows = append(sec.Rows, l)
 		}
 		p.Sections = append(p.Sections, sec)
 	}
@@ -159,7 +177,7 @@ var departmentTemplate = template.Must(template.New("department").Parse(head + `
 <style>` + css + `</style>
 </head>
 <body>
-<div class="hint" role="note"><p>{{.T.HowToPrint}}</p></div>
+<div class="hint" role="note"><p>{{.R.HowToPrint}}</p></div>
 <header>
 <h1>{{.R.Title}}</h1>
 </header>
@@ -170,13 +188,15 @@ var departmentTemplate = template.Must(template.New("department").Parse(head + `
 <dt>{{.R.AsOf}}</dt><dd>{{.AsOf}}</dd>
 </dl>
 <p>{{.R.Intro}}</p>
+<p>{{.R.ByPeriod}}</p>
 {{if not .Year}}<p class="small">{{.R.NoBankFees}}</p>
 {{end}}{{range .Sections}}<h2 id="{{.ID}}">{{.Name}}</h2>
 {{if .Small}}<p class="draft-note"><strong>{{$.R.Small}}</strong></p>
+{{else if .SmallRows}}<p class="draft-note"><strong>{{$.R.SmallRows}}</strong></p>
 {{end}}<table aria-labelledby="{{.ID}}">
 <thead><tr><th scope="col">{{$.R.FeeType}}</th><th scope="col" class="num">{{$.R.Members}}</th><th scope="col" class="num">{{$.R.Charged}}</th><th scope="col" class="num">{{$.R.Paid}}</th><th scope="col" class="num">{{$.R.Open}}</th><th scope="col" class="num">{{$.R.Credit}}</th></tr></thead>
 <tbody>
-{{range .Rows}}<tr><th scope="row">{{.Name}}</th><td class="num">{{.Members}}</td><td class="num">{{.Charged}}</td><td class="num">{{.Paid}}</td><td class="num">{{.Open}}</td><td class="num">{{.Credit}}</td></tr>
+{{range .Rows}}<tr><th scope="row">{{.Name}}{{if .Small}} <strong>({{$.R.SmallRow}})</strong>{{end}}</th><td class="num">{{.Members}}</td><td class="num">{{.Charged}}</td><td class="num">{{.Paid}}</td><td class="num">{{.Open}}</td><td class="num">{{.Credit}}</td></tr>
 {{end}}<tr><th scope="row">{{.Sum.Name}}</th><td class="num">{{.Sum.Members}}</td><td class="num">{{.Sum.Charged}}</td><td class="num">{{.Sum.Paid}}</td><td class="num">{{.Sum.Open}}</td><td class="num">{{.Sum.Credit}}</td></tr>
 </tbody>
 </table>

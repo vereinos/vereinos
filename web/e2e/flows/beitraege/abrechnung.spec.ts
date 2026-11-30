@@ -38,6 +38,7 @@ test('Abrechnung', async ({ page, vos }, info) => {
   await page.getByLabel(t('period.partLabel.MONTH'), { exact: true }).selectOption(String(month));
   await expect(page).toHaveURL(new RegExp(`/report\\?period=${period}$`));
   await expect(page.getByText(t('report.noBankFees'), { exact: true })).toBeVisible();
+  await expect(page.getByText(t('report.byPeriod'), { exact: true })).toBeVisible();
 
   const tennis = page.getByRole('region', { name: 'Tennis', exact: true });
   await expect(tennis).toBeVisible();
@@ -54,6 +55,17 @@ test('Abrechnung', async ({ page, vos }, info) => {
   // At 360 px the screenshot shows the window only: once more with the department in view (card or table).
   await tennis.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await vos.check('Abrechnung, Abteilung Tennis');
+  // A narrow desktop window: below 1200 px the department is a card, so "Offen" and "Guthaben" are not hidden in a scrolled table.
+  if (!info.project.use.hasTouch) {
+    const size = page.viewportSize()!;
+    await page.setViewportSize({ width: 900, height: size.height });
+    await expect(tennis.locator('table')).toHaveCount(0);
+    await tennis.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    for (const term of [t('report.col.open'), t('report.col.paid')]) await expect(tennis.getByText(term, { exact: true })).toBeInViewport();
+    await vos.check('Abrechnung bei 900 px');
+    await page.setViewportSize(size);
+    await expect(tennis.locator('table')).toHaveCount(1);
+  }
 
   // The CSV: the button saves it under the name of the server; its body read through fetch.
   const download = page.waitForEvent('download');
@@ -77,4 +89,63 @@ test('Abrechnung', async ({ page, vos }, info) => {
   const text = await printWindow(page, vos, () => page.getByRole('button', { name: t('report.print'), exact: true }).click(), 'Abrechnung, Druck');
   for (const want of ['Abrechnung je Abteilung', `${MONTHS[n]} 2028`, 'Tennis', '40,00 €', '30,00 €']) expect(text).toContain(want);
   expect(text).not.toContain(member(4 + n).family);
+});
+
+// The hint before passing it on, with an account the module would give
+// for a small club (page.route): "Schach" has two members in all, the
+// bank fees of "Fußball" one. The page marks both and links to the help.
+const sums = (members: number, charged: number, paid: number) => ({
+  members,
+  charged_cents: charged,
+  received_cents: paid,
+  returned_cents: 0,
+  returned_count: 0,
+  refunded_cents: 0,
+  offset_cents: 0,
+  paid_cents: paid,
+  open_cents: charged - paid,
+  credit_cents: 0,
+});
+const SMALL = {
+  within: '2027',
+  departments: [
+    {
+      department_id: 'dep-fussball',
+      department_name: 'Fußball',
+      rows: [
+        { kind: 'fee', fee_type_id: 'ft-fussball', fee_type_name: 'Fußball', ...sums(14, 168000, 156000) },
+        { kind: 'bank_fees', fee_type_id: null, fee_type_name: null, ...sums(1, 350, 0) },
+      ],
+      total: sums(14, 168350, 156000),
+    },
+    {
+      department_id: 'dep-schach',
+      department_name: 'Schach',
+      rows: [{ kind: 'fee', fee_type_id: 'ft-schach', fee_type_name: 'Schach', ...sums(2, 9600, 4800) }],
+      total: sums(2, 9600, 4800),
+    },
+  ],
+  total: sums(16, 177950, 160800),
+};
+
+test('Abrechnung, wenige Mitglieder', async ({ page, vos }) => {
+  await signIn(page, vos);
+  await page.route(
+    (url) => url.pathname === '/api/department-report' && url.searchParams.get('within') === '2027',
+    (route) => route.fulfill({ json: SMALL }),
+  );
+  await page.goto('/report?period=2027');
+  const fussball = page.getByRole('region', { name: 'Fußball', exact: true });
+  const schach = page.getByRole('region', { name: 'Schach', exact: true });
+  await expect(fussball.getByRole('note')).toContainText(t('report.smallRows'));
+  await expect(fussball.getByText(t('report.smallRow'), { exact: true })).toHaveCount(1);
+  await expect(schach.getByRole('note')).toContainText(t('report.small'));
+  for (const note of [fussball, schach]) {
+    await expect(note.getByRole('note').getByRole('link', { name: t('report.smallHelp'), exact: true })).toHaveAttribute(
+      'href',
+      /\/hilfe\/beitraege-abrechnung#weitergabe$/,
+    );
+  }
+  await fussball.getByRole('note').evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await vos.check('Abrechnung, Hinweis wenige Mitglieder');
 });

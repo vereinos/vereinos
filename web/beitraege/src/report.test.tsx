@@ -76,11 +76,20 @@ describe('report page', () => {
       ]) {
         expect(text, want).toContain(want);
       }
-      // Only the department with two members gets the hint.
-      expect(app.container.querySelectorAll('[role="note"]')).toHaveLength(1);
-      expect(text).toContain('Wenige Mitglieder: Summen lassen auf einzelne Personen schließen, vor Weitergabe prüfen.');
+      // The department with two members gets the hint; Hauptverein gets it for its bank fees of one member, marked in that row.
+      const notes = [...app.container.querySelectorAll('[role="note"]')].map((n) => plain(n.textContent ?? ''));
+      expect(notes).toEqual([
+        'Wenige Mitglieder in markierten Zeilen: Deren Summen lassen auf einzelne Personen schließen, vor Weitergabe prüfen. Vor der Weitergabe',
+        'Wenige Mitglieder: Summen lassen auf einzelne Personen schließen, vor Weitergabe prüfen. Vor der Weitergabe',
+      ]);
+      for (const n of app.container.querySelectorAll('[role="note"]')) {
+        expect(n.querySelector('a')?.getAttribute('href')).toBe('https://verein.example/hilfe/beitraege-abrechnung#weitergabe');
+      }
       expect(text).not.toContain('nur, wenn du ein Jahr wählst');
+      expect(text).toContain('Es zählen die Beiträge für diesen Zeitraum, egal wann das Geld eingegangen ist');
+      expect(text).toContain('Soll: was fällig ist. Ist: was bezahlt wurde. Offen: was noch fehlt. Guthaben: was zu viel gezahlt wurde.');
       expect(app.container.querySelector('a[href="https://verein.example/hilfe/beitraege-abrechnung#abrechnung"]')).not.toBeNull();
+      expect(app.container.querySelector('a[href="https://verein.example/hilfe/beitraege-abrechnung#spalten"]')?.textContent).toBe('Was die Spalten bedeuten');
       if (wide) {
         expect(app.container.querySelectorAll('table')).toHaveLength(2);
         expect([...app.container.querySelectorAll('table')[0]!.querySelectorAll('th[scope="col"]')].map((th) => th.textContent)).toEqual([
@@ -96,15 +105,29 @@ describe('report page', () => {
           'Guthaben',
         ]);
         expect([...app.container.querySelectorAll('tfoot th[scope="row"]')].map((th) => th.textContent)).toEqual(['Summe', 'Summe']);
+        // Only the small row of the larger department is marked; in the small one the hint above says it.
+        expect([...app.container.querySelectorAll('tbody th[scope="row"]')].map((th) => th.textContent)).toEqual([
+          'Erwachsene',
+          'RücklastschriftgebührenWenige Mitglieder',
+          'Unbekannte Beitragsart (e02d6a10)',
+        ]);
       } else {
         expect(app.container.querySelector('table')).toBeNull();
+        // One fee type: one card, no sum repeating it.
         expect([...app.container.querySelectorAll('h3')].map((h) => h.textContent)).toEqual([
-          'Erwachsene',
-          'Rücklastschriftgebühren',
+          'Beitragsart: Erwachsene',
+          'RücklastschriftgebührenWenige Mitglieder',
           'Summe',
-          'Unbekannte Beitragsart (e02d6a10)',
-          'Summe',
+          'Beitragsart: Unbekannte Beitragsart (e02d6a10)',
         ]);
+        // Amounts of zero are left out of a card, charged, paid and open stay.
+        const cardTerms = (h: Element) => [...h.parentElement!.querySelectorAll('dt')].map((dt) => dt.textContent);
+        const [, fees, , unknown] = [...app.container.querySelectorAll('h3')];
+        expect(cardTerms(fees!)).toEqual(['Mitglieder', 'Soll', 'Ist', 'Offen']);
+        expect(cardTerms(unknown!)).toEqual(['Mitglieder', 'Soll', 'Eingänge', 'Ist', 'Offen', 'Guthaben']);
+        // The grand total shows every amount.
+        const total = app.container.querySelector('[aria-labelledby="report-total"]')!;
+        expect(total.querySelectorAll('dt')).toHaveLength(9);
       }
     });
   }

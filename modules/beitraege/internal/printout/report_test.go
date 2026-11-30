@@ -77,10 +77,11 @@ func TestDepartmentReportPage(t *testing.T) {
 	}{
 		{"de", "2027", "TSV Musterstadt e. V.", []string{"<h1>Abrechnung je Abteilung</h1>", "<dd>TSV Musterstadt e. V.</dd>", "<dd>2027</dd>",
 			"<dd>10.03.2027</dd>", "<h2 id=\"dep-1\">Fußball</h2>", "Rücklastschriftgebühren", "180,00 € (1)", "173,50 €",
-			"<h2 id=\"dep-2\">=Kegeln</h2>", "Unbekannte Beitragsart (e02d6a10)", "Unbekannte Abteilung (0f3c9a7e)", "1.448,06 €", "Wenige Mitglieder"},
-			[]string{"ganzen Jahr", "<script"}},
+			"<h2 id=\"dep-2\">=Kegeln</h2>", "Unbekannte Beitragsart (e02d6a10)", "Unbekannte Abteilung (0f3c9a7e)", "1.448,06 €", "Wenige Mitglieder",
+			"egal wann das Geld eingegangen ist", "wählst du im Menü des Browsers"},
+			[]string{"ganzen Jahr", "<script", "wählen Sie"}},
 		{"en", "2027-H1", "", []string{"<h1>Account by department</h1>", "<dd>H1 2027</dd>", "<dd>10 Mar 2027</dd>", "€1,448.06",
-			"whole year", "Few members"}, []string{"<dt>Club</dt>"}},
+			"whole year", "Few members", "no matter when the money came in"}, []string{"<dt>Club</dt>"}},
 	} {
 		r := testReport()
 		r.Within = tc.within
@@ -103,10 +104,23 @@ func TestDepartmentReportPage(t *testing.T) {
 			t.Errorf("%s: style", tc.lang)
 		}
 	}
-	// Fußball has 3 members: only the two small departments get the hint.
+	// Fußball has 3 members: its row of bank fees (1 member) is marked, with
+	// the hint on marked rows; the two small departments get the hint as a
+	// whole, their rows no mark.
 	page, _ := DepartmentReportPage("de", testReport(), "", today)
-	if n := strings.Count(string(page), "Wenige Mitglieder"); n != 2 {
-		t.Errorf("hints %d", n)
+	body := string(page)
+	for _, tc := range []struct {
+		what string
+		n    int
+	}{
+		{`<p class="draft-note"><strong>Wenige Mitglieder in markierten Zeilen:`, 1},
+		{`<th scope="row">Rücklastschriftgebühren <strong>(Wenige Mitglieder)</strong></th><td class="num">1</td>`, 1},
+		{`<p class="draft-note"><strong>Wenige Mitglieder: Summen`, 2},
+		{"(Wenige Mitglieder)", 1},
+	} {
+		if n := strings.Count(body, tc.what); n != tc.n {
+			t.Errorf("%q: %d times, want %d", tc.what, n, tc.n)
+		}
 	}
 	empty, _ := DepartmentReportPage("de", store.DepartmentReport{Within: "2028", Departments: []store.ReportDepartment{}}, "", today)
 	if !strings.Contains(string(empty), "keine Sollposten") {

@@ -141,7 +141,7 @@ func (s *Store) DepartmentReport(ctx context.Context, within string) (Department
 				sum(CASE WHEN p.method = 'REFUND' THEN -p.amount_cents ELSE 0 END) AS refunded,
 				sum(CASE WHEN p.method = 'OFFSET' THEN p.amount_cents ELSE 0 END) AS offset,
 				sum(p.amount_cents) AS paid,
-				json_group_array(p.collection_item_id) FILTER (WHERE p.method = 'RETURN') AS items
+				json_group_array(p.collection_item_id) FILTER (WHERE p.method = 'RETURN' AND p.collection_item_id IS NOT NULL) AS items
 			FROM payments p JOIN c ON c.id = p.charge_id
 			GROUP BY c.member, c.fee_type_id, c.period
 		)

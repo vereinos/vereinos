@@ -269,6 +269,36 @@ func TestReportLabel(t *testing.T) {
 
 // TestDepartmentReportOverflow: sums beyond int64 are an error, not a
 // wrong number.
+// TestDepartmentReportReturnWithoutItem: a RETURN without its item (the
+// trigger forbids it, older data might hold one) counts in the amount,
+// not as a returned item.
+func TestDepartmentReportReturnWithoutItem(t *testing.T) {
+	ctx := context.Background()
+	s := reportStore(t)
+	var id string
+	if err := s.db.QueryRow(`SELECT id FROM charges WHERE period = '2027-03'`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`DROP TRIGGER payments_return_reason`,
+		`INSERT INTO payments (id, charge_id, amount_cents, paid_on, method, created_at, retain_until)
+			VALUES ('ret-no-item', '` + id + `', -400, '2027-03-04', 'RETURN', '2027-03-04T08:00:00.000Z', '2035-12-31')`,
+	} {
+		if _, err := s.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r, err := s.DepartmentReport(ctx, "2027-03")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := ReportSums{Members: 1, ChargedCents: 1000, ReturnedCents: 400, PaidCents: -400, OpenCents: 1400}
+	if r.Total != want {
+		t.Errorf("total %+v\nwant %+v", r.Total, want)
+	}
+	checkBalance(t, "total", r.Total)
+}
+
 func TestDepartmentReportOverflow(t *testing.T) {
 	tl := newTally()
 	if err := tl.add(reportKey{member: "a", charged: math.MaxInt64}); err != nil {

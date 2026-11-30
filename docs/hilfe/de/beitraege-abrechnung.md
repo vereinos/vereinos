@@ -1,10 +1,10 @@
 # Beiträge: Abrechnung je Abteilung
 
-Die Abrechnung zeigt für einen Beitragszeitraum je Abteilung und Beitragsart, was an Beiträgen fällig ist (Soll), was eingegangen ist (Ist) und was offen bleibt. Sie enthält nur Summen und Anzahlen, keine Namen. Ansehen darf sie, wer Beiträge ansehen darf. Sollliste und Zahlungen erklärt die Seite [Beiträge](/hilfe/beitraege).
+Die Abrechnung zeigt für einen Beitragszeitraum je Abteilung und Beitragsart, was die Mitglieder zahlen sollen (Soll), was davon bezahlt ist (Ist) und was noch fehlt (Offen). Sie enthält nur Summen und Anzahlen, keine Namen. Ansehen darf sie, wer Beiträge ansehen darf. Sollliste und Zahlungen erklärt die Seite [Beiträge](/hilfe/beitraege).
 
 ## Abrechnung öffnen {#abrechnung}
 
-Auf der **Sollliste** und unter **Einzug → Kassenprüfung** führt **Abrechnung je Abteilung** zur Seite. Am Computer steht jede Abteilung als Tabelle mit einer Zeile je Beitragsart und einer Summenzeile, am Handy als Karte. Darunter steht die **Gesamtsumme** aller Abteilungen.
+Der Knopf **Abrechnung je Abteilung** steht auf der **Sollliste** und auf der Seite **Kassenprüfung** (im Menü **Einzug**, dort der Knopf **Kassenprüfung**). Auf einem breiten Bildschirm steht jede Abteilung als Tabelle mit einer Zeile je Beitragsart und einer Summenzeile, sonst und am Handy als Karte; die Karte lässt Beträge von 0,00 € weg, nur Soll, Ist und Offen stehen immer da. Darunter steht die **Gesamtsumme** aller Abteilungen.
 
 **CSV herunterladen** gibt dieselben Zahlen als Datei für die Buchhaltung (auf Deutsch mit Semikolon und Komma, auf Englisch mit Komma und Punkt). **Drucken** öffnet eine Druckseite mit dem Namen des Vereins, dem Zeitraum und dem Tag des Stands; erlaube dafür Pop-ups für die Seite. Die Sprache von Datei und Ausdruck wählst du darüber.
 
@@ -31,4 +31,4 @@ Jeder Betrag zählt in genau einer Abteilung, der seines Postens. Gibt es eine A
 
 ## Vor der Weitergabe {#weitergabe}
 
-Hat eine Abteilung nur ein oder zwei Mitglieder, lassen ihre Summen auf einzelne Personen schließen. Seite und Ausdruck weisen dann darauf hin. Gib Datei oder Ausdruck nur an Personen weiter, die die Zahlen brauchen, etwa die Abteilungsleitung oder die Kassenprüfung, und fasse kleine Abteilungen bei Bedarf zusammen. Die Abrechnung speichert nichts Neues und wird nicht protokolliert.
+Prüfe vor der Weitergabe die Spalte **Mitglieder**: Steht bei einer Abteilung oder in einer Zeile 1 oder 2, lassen die Summen auf einzelne Personen schließen, etwa wer noch nicht bezahlt hat. Seite und Ausdruck markieren solche Abteilungen und Zeilen mit „Wenige Mitglieder“. Gib Datei oder Ausdruck nur an Personen weiter, die die Zahlen brauchen, etwa die Abteilungsleitung oder die Kassenprüfung, und fasse kleine Abteilungen bei Bedarf zusammen. Die Abrechnung speichert nichts Neues und wird nicht protokolliert.
