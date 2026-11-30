@@ -30,6 +30,9 @@ const (
 	// ApprovalYears: an approval (four eyes) is kept from the day it was
 	// requested this many years, to the day.
 	ApprovalYears = 1
+	// ApprovalDays: an approval expires this many days after it was
+	// requested, unless another account confirmed it (F4d).
+	ApprovalDays = 7
 	// IgnoredYears: an entry of the ledger inbox that was ignored is kept
 	// from the day of that decision this many years, to the day.
 	IgnoredYears = 1

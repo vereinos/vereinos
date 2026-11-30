@@ -516,98 +516,128 @@ func counterKind(kind string) string {
 // half of a transfer reverses the pair (a new pair). bookedOn lies in
 // the year of the original, not before it and not after today; the
 // account may be inactive by now. It writes
-// ENTRY_REVERSED for each reversal and returns them.
+// ENTRY_REVERSED for each reversal and returns them. With four eyes on
+// it changes nothing and answers ErrFourEyes: RequestReverse asks for
+// the reversal then.
 func (s *Store) ReverseEntry(ctx context.Context, id, bookedOn, reason, sub string) ([]Entry, error) {
 	reason, ok := text(reason, 1, MaxEntryText)
 	if !ok {
 		return nil, invalid("reason")
 	}
-	day, ok := parseDay(bookedOn)
-	if !ok {
+	if _, ok := parseDay(bookedOn); !ok {
 		return nil, invalid("booked_on")
 	}
-	today := s.Today()
 	var out []Entry
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-		if err := s.checkRestore(ctx, tx); err != nil {
-			return err
-		}
-		orig, err := readEntry(ctx, tx, id)
+		on, err := fourEyes(ctx, tx)
 		if err != nil {
 			return err
 		}
-		if orig.ReversesID != nil {
-			return ErrIsReversal
+		if on {
+			return ErrFourEyes
 		}
-		if orig.CarryCorrection != nil {
-			return ErrCarryCorrection
-		}
-		originals := []Entry{orig}
-		if orig.TransferPairID != nil {
-			list, err := queryEntries(ctx, tx, `WHERE e.transfer_pair_id = ? AND e.id <> ?`, *orig.TransferPairID, orig.ID)
-			if err != nil {
-				return err
-			}
-			originals = append(originals, list...)
-		}
-		for _, o := range originals {
-			if o.ReversedByID != nil {
-				return ErrAlreadyReversed
-			}
-		}
-		if err := checkYear(ctx, tx, orig.Year); err != nil {
-			return err
-		}
-		if err := checkYear(ctx, tx, day.Year()); err != nil {
-			return err
-		}
-		if day.Year() != orig.Year || bookedOn < orig.BookedOn || day.After(today) {
-			return invalid("booked_on")
-		}
-		for _, o := range originals {
-			if err := checkDayCounted(ctx, tx, o.AccountID, bookedOn); err != nil {
-				return err
-			}
-		}
-		var pair *string
-		if orig.TransferPairID != nil {
-			p := s.newID()
-			pair = &p
-		}
-		// The reversal of a pair books its TRANSFER_OUT first, as a transfer.
-		slices.SortFunc(originals, func(a, b Entry) int {
-			return strings.Compare(counterKind(b.Kind), counterKind(a.Kind))
-		})
-		for _, o := range originals {
-			r := Entry{
-				AccountID: o.AccountID, BookedOn: bookedOn, Kind: counterKind(o.Kind), AmountCents: o.AmountCents, Text: reason,
-				TransferPairID: pair, ReversesID: &o.ID, Source: SourceManual, Lines: o.Lines,
-			}
-			if err := s.insertEntry(ctx, tx, &r, sub); err != nil {
-				return err
-			}
-			if err := s.audit(ctx, tx, sub, AuditEntryReversed, r.ID, DetailReversed); err != nil {
-				return err
-			}
-			out = append(out, r)
-		}
-		if pair != nil {
-			a, b := out[0].AccountID, out[1].AccountID
-			out[0].PairAccountID, out[1].PairAccountID = &b, &a
-		}
-		for _, r := range out {
-			cn, err := checkCash(ctx, tx, r.AccountID, bookedOn)
-			if err != nil {
-				return err
-			}
-			if cn != nil {
-				return cn
-			}
-		}
-		return nil
+		out, err = s.reverse(ctx, tx, id, bookedOn, reason, sub)
+		return err
 	})
 	if err != nil {
 		return nil, err
+	}
+	return out, nil
+}
+
+// checkReverse checks in tx that the entry id may be reversed on bookedOn
+// (a valid day) and returns it with the other half of a transfer: no
+// restore pending, the entry neither a reversal nor a carry correction
+// nor reversed, its year and that of bookedOn open, bookedOn in the year
+// of the entry, not before it and not after today, no account counted
+// on or after bookedOn.
+func (s *Store) checkReverse(ctx context.Context, tx *sql.Tx, id, bookedOn string) ([]Entry, error) {
+	day, _ := parseDay(bookedOn)
+	if err := s.checkRestore(ctx, tx); err != nil {
+		return nil, err
+	}
+	orig, err := readEntry(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if orig.ReversesID != nil {
+		return nil, ErrIsReversal
+	}
+	if orig.CarryCorrection != nil {
+		return nil, ErrCarryCorrection
+	}
+	originals := []Entry{orig}
+	if orig.TransferPairID != nil {
+		list, err := queryEntries(ctx, tx, `WHERE e.transfer_pair_id = ? AND e.id <> ?`, *orig.TransferPairID, orig.ID)
+		if err != nil {
+			return nil, err
+		}
+		originals = append(originals, list...)
+	}
+	for _, o := range originals {
+		if o.ReversedByID != nil {
+			return nil, ErrAlreadyReversed
+		}
+	}
+	if err := checkYear(ctx, tx, orig.Year); err != nil {
+		return nil, err
+	}
+	if err := checkYear(ctx, tx, day.Year()); err != nil {
+		return nil, err
+	}
+	if day.Year() != orig.Year || bookedOn < orig.BookedOn || day.After(s.Today()) {
+		return nil, invalid("booked_on")
+	}
+	for _, o := range originals {
+		if err := checkDayCounted(ctx, tx, o.AccountID, bookedOn); err != nil {
+			return nil, err
+		}
+	}
+	return originals, nil
+}
+
+// reverse is ReverseEntry in tx without the switch of four eyes, reason
+// already checked: the confirmation of an approval runs it too.
+func (s *Store) reverse(ctx context.Context, tx *sql.Tx, id, bookedOn, reason, sub string) ([]Entry, error) {
+	originals, err := s.checkReverse(ctx, tx, id, bookedOn)
+	if err != nil {
+		return nil, err
+	}
+	var pair *string
+	if originals[0].TransferPairID != nil {
+		p := s.newID()
+		pair = &p
+	}
+	// The reversal of a pair books its TRANSFER_OUT first, as a transfer.
+	slices.SortFunc(originals, func(a, b Entry) int {
+		return strings.Compare(counterKind(b.Kind), counterKind(a.Kind))
+	})
+	var out []Entry
+	for _, o := range originals {
+		r := Entry{
+			AccountID: o.AccountID, BookedOn: bookedOn, Kind: counterKind(o.Kind), AmountCents: o.AmountCents, Text: reason,
+			TransferPairID: pair, ReversesID: &o.ID, Source: SourceManual, Lines: o.Lines,
+		}
+		if err := s.insertEntry(ctx, tx, &r, sub); err != nil {
+			return nil, err
+		}
+		if err := s.audit(ctx, tx, sub, AuditEntryReversed, r.ID, DetailReversed); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	if pair != nil {
+		a, b := out[0].AccountID, out[1].AccountID
+		out[0].PairAccountID, out[1].PairAccountID = &b, &a
+	}
+	for _, r := range out {
+		cn, err := checkCash(ctx, tx, r.AccountID, bookedOn)
+		if err != nil {
+			return nil, err
+		}
+		if cn != nil {
+			return nil, cn
+		}
 	}
 	return out, nil
 }

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 )
@@ -138,6 +139,20 @@ type ReserveMoveRef struct {
 	Kind string `json:"kind"`
 }
 
+// ApprovalRef is an approval an account of the core requested or
+// decided, with its payload (F4d).
+type ApprovalRef struct {
+	ID          string          `json:"id"`
+	Action      string          `json:"action"`
+	ObjectID    string          `json:"object_id"`
+	Payload     json.RawMessage `json:"payload"`
+	State       string          `json:"state"`
+	RequestedAt string          `json:"requested_at"`
+	DecidedAt   *string         `json:"decided_at"`
+	Requested   bool            `json:"requested"`
+	Decided     bool            `json:"decided"`
+}
+
 // AccountExport is what the module holds about an account of the core
 // (/vos/export): its *_by_sub references and its rows of audit_log.
 type AccountExport struct {
@@ -160,6 +175,7 @@ type AccountExport struct {
 	Budgets            []BudgetRef          `json:"budgets"`
 	Reserves           []ReserveRef         `json:"reserves"`
 	ReserveMoves       []ReserveMoveRef     `json:"reserve_moves"`
+	Approvals          []ApprovalRef        `json:"approvals"`
 	AuditLog           []AuditEntry         `json:"audit_log"`
 }
 
@@ -191,7 +207,7 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 		Drafts: []DraftRef{}, NumberFloorsSet: []FloorRef{}, CashCounts: []CountRef{}, YearClosings: []ClosingRef{},
 		AuditSignatures: []AuditSignatureRef{}, AuditDrafts: []AuditDraftRef{}, ReopenRequests: []ReopenRequestRef{},
 		ReopenDecisions: []ReopenDecisionRef{}, CarryCorrections: []CarryCorrectionRef{}, Budgets: []BudgetRef{}, Reserves: []ReserveRef{},
-		ReserveMoves: []ReserveMoveRef{}, AuditLog: []AuditEntry{}}
+		ReserveMoves: []ReserveMoveRef{}, Approvals: []ApprovalRef{}, AuditLog: []AuditEntry{}}
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, `SELECT updated_at FROM settings WHERE id = 1 AND updated_by_sub = ?`, sub).Scan(&out.SettingsUpdatedAt)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -307,6 +323,17 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 			}, sub); err != nil {
 			return err
 		}
+		if err := collect(ctx, tx, &out.Approvals, `SELECT id, action, object_id, payload, state, requested_at, decided_at,
+				coalesce(requested_by_sub = ?1, 0), coalesce(decided_by_sub = ?1, 0) FROM approvals
+				WHERE requested_by_sub = ?1 OR decided_by_sub = ?1 ORDER BY requested_at, id`,
+			func(r *sql.Rows) (v ApprovalRef, err error) {
+				var payload string
+				err = r.Scan(&v.ID, &v.Action, &v.ObjectID, &payload, &v.State, &v.RequestedAt, &v.DecidedAt, &v.Requested, &v.Decided)
+				v.Payload = json.RawMessage(payload)
+				return
+			}, sub); err != nil {
+			return err
+		}
 		return collect(ctx, tx, &out.AuditLog, `SELECT at, action, object_id, detail FROM audit_log WHERE sub = ? ORDER BY at, id`,
 			func(r *sql.Rows) (a AuditEntry, err error) {
 				err = r.Scan(&a.At, &a.Action, &a.ObjectID, &a.Detail)
@@ -323,19 +350,25 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 // entries, cash_counts, year_closings and carry_corrections, audit_drafts.created_by_sub
 // and created_by_sub of budget drafts and of every reserve included, deletes the drafts of sub, withdraws its open requests to
 // reopen a year and clears it from every request that did not take
-// effect (eraseReopenings), and returns the rows changed.
+// effect (eraseReopenings), does the same for approvals (eraseApprovals),
+// and returns the rows changed.
 // Entries, counts, closings and carry corrections keep their sub as part
 // of the record (lit. c), adopted budgets both subs and moves of reserves
 // recorded_by_sub (lit. f, BudgetsBy, ReserveMovesBy),
 // the signatures of an audit its sub and name
-// (lit. f); confirmed requests to reopen keep both subs (lit. c and f);
+// (lit. f); confirmed requests to reopen and confirmed approvals keep
+// both subs (lit. c and f);
 // EntriesBookedBy, CountsBy, ClosingsBy, CarryCorrectionsBy, AuditsBy and
-// ReopeningsBy tell whether there are any. Its rows of audit_log stay until
+// ReopeningsBy, ApprovalsBy tell whether there are any. Its rows of audit_log stay until
 // retention.AuditYears (audit true when there are any).
 func (s *Store) EraseAccount(ctx context.Context, sub string) (rows int64, audit bool, err error) {
 	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
 		n, err := s.eraseReopenings(ctx, tx, sub)
 		if err != nil {
+			return err
+		}
+		rows += n
+		if n, err = s.eraseApprovals(ctx, tx, sub); err != nil {
 			return err
 		}
 		rows += n

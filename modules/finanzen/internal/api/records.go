@@ -67,6 +67,11 @@ const (
 	recordReserveMoves = "reserve_moves"
 )
 
+// recordApprovals is the record of approvals (F4d); /vos/erase names it
+// in retained when the subject requested or confirmed an approval that
+// took effect.
+const recordApprovals = "approvals"
+
 // i18n is a text in German and English.
 type i18n struct {
 	De string `json:"de"`
@@ -159,6 +164,14 @@ var (
 	reopenBasis = i18n{
 		De: "Art. 6 Abs. 1 lit. c DSGVO (Nachweis von Änderungen an der Aufzeichnung, § 146 Abs. 4, § 147 AO) und lit. f DSGVO (berechtigtes Interesse an nachvollziehbarer Kassenführung)",
 		En: "Art. 6(1)(c) GDPR (proof of changes to the records, § 146(4), § 147 AO) and (f) GDPR (legitimate interest in traceable bookkeeping)",
+	}
+	approvers = i18n{
+		De: "Konten mit den Rechten finanzen.buchen, finanzen.bestaetigen oder finanzen.teilkasse, die eine Freigabe beantragen oder entscheiden (Kassenwart, Vorstand, Teilkassen)",
+		En: "Accounts with the rights finanzen.buchen, finanzen.bestaetigen or finanzen.teilkasse that request or decide an approval (treasurer, board, sub cash boxes)",
+	}
+	approvalReaders = i18n{
+		De: "Konten mit den Rechten finanzen.buchen oder finanzen.bestaetigen; Teilkassen nur Freigaben auf ihren eigenen Konten; Auskunft über /vos/export",
+		En: "Accounts with the rights finanzen.buchen or finanzen.bestaetigen; sub cash boxes only approvals on their own accounts; access requests through /vos/export",
 	}
 	auditors = i18n{
 		De: "Konten mit dem Recht finanzen.pruefen (Kassenprüfung)",
@@ -504,13 +517,19 @@ var processing = []record{
 		},
 	},
 	{
-		ID: "approvals", Storage: "approvals", Subjects: bookkeepers, LegalBasis: legitimateInterest, Recipients: readers,
+		ID: recordApprovals, Storage: "approvals", Subjects: approvers, LegalBasis: legitimateInterest, Recipients: approvalReaders,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
-		Purpose:    announced(i18n{De: "Freigaben nach dem Vier-Augen-Prinzip", En: "Approvals by the four-eyes principle"}),
-		Categories: i18n{De: "Anfragendes und bestätigendes Konto (sub), Zeitpunkte, Aktion", En: "Requesting and confirming account (sub), times, action"},
+		Purpose: i18n{
+			De: "Vier-Augen-Kontrolle: Ist sie eingeschaltet, wirkt ein Storno erst, wenn ein zweites Konto genau den beantragten Inhalt bestätigt; Nachweis, wer beantragt und wer bestätigt, abgelehnt oder zurückgezogen hat",
+			En: "Four-eyes control: when it is on, a reversal takes effect only when a second account confirms exactly the content requested; proof of who requested and who confirmed, declined or withdrew it",
+		},
+		Categories: i18n{
+			De: "Pseudonyme Kennungen des beantragenden und des entscheidenden Kontos (sub), Zeitpunkte, Zustand, Aktion, Kennung der Buchung, Inhalt (Tag und Grund des Stornos; der Grund ist Freitext und kann Namen enthalten) mit SHA-256; löscht der Kern das Konto, bleibt sub nur bei bestätigten Freigaben",
+			En: "Pseudonymous identifiers of the requesting and the deciding account (sub), times, state, action, identifier of the entry, content (day and reason of the reversal; the reason is free text and may contain names) with SHA-256; if the core erases the account, sub stays only on confirmed approvals",
+		},
 		Retention: i18n{
-			De: fmt.Sprintf("%d Jahr nach der Anfrage, taggenau", retention.ApprovalYears),
-			En: fmt.Sprintf("%d year after the request, to the day", retention.ApprovalYears),
+			De: fmt.Sprintf("%d Jahr nach der Anfrage, taggenau, auch für bestätigte; der dauerhafte Nachweis liegt im Prüfprotokoll und in der Buchung", retention.ApprovalYears),
+			En: fmt.Sprintf("%d year after the request, to the day, confirmed ones too; the lasting proof lies in the audit log and in the entry", retention.ApprovalYears),
 		},
 	},
 	{

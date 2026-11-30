@@ -307,3 +307,38 @@ func (e *env) anchors() []fakecore.Notification {
 	}
 	return out
 }
+
+// TestExpireApprovals: the run lets an approval expire after 7 days with
+// APPROVAL/EXPIRED; a second run changes nothing; the log holds the
+// count, not the payload or its reason (AK 8, 11).
+func TestExpireApprovals(t *testing.T) {
+	e := newEnv(t, "2026-11-20")
+	ctx := context.Background()
+	entry := e.book("2026-11-20")[0]
+	if _, err := e.store.PutSettings(ctx, store.SettingsInput{SmallBusiness: ptr(true), FourEyes: ptr(true)}, "sub-setup"); err != nil {
+		t.Fatal(err)
+	}
+	a, err := e.store.RequestReverse(ctx, entry.ID, "2026-11-20", "Hilde zahlte doppelt", "sub-kasse")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.setDay("2026-11-26")
+	e.run()
+	if n := e.count(`SELECT count(*) FROM approvals WHERE state = 'EXPIRED'`); n != 0 {
+		t.Fatal("expired early")
+	}
+	e.setDay("2026-11-27")
+	for range 2 {
+		e.run()
+		if n := e.count(`SELECT count(*) FROM approvals WHERE state = 'EXPIRED' AND id = '` + a.ID + `'`); n != 1 {
+			t.Fatal("not expired")
+		}
+		if n := e.count(`SELECT count(*) FROM audit_log WHERE action = 'APPROVAL' AND detail = 'EXPIRED' AND sub IS NULL`); n != 1 {
+			t.Fatalf("%d EXPIRED", n)
+		}
+	}
+	logs := e.logs.String()
+	if strings.Count(logs, "approvals expired") != 1 || strings.Contains(logs, "Hilde") || strings.Contains(logs, "sub-kasse") || strings.Contains(logs, entry.ID) {
+		t.Fatalf("log: %s", logs)
+	}
+}

@@ -93,6 +93,7 @@ func TestPartialTable(t *testing.T) {
 		"GET /api/accounts/{id}/count": partialFiltered, "POST /api/accounts/{id}/counts": partialFiltered,
 		"GET /api/accounts/{id}/counts": partialFiltered, "GET /api/accounts/{id}/counts/{count}": partialFiltered,
 		"GET /api/accounts/{id}/counts/{count}/report": partialFiltered,
+		"GET /api/approvals":                           partialFiltered, "GET /api/approvals/{id}": partialFiltered, "POST /api/approvals/{id}/cancel": partialFiltered,
 	}
 	got := map[string]partialAccess{}
 	for _, rt := range e.srv.routes() {

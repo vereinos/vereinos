@@ -1389,7 +1389,9 @@
       "DEACTIVATED": "deaktiviert",
       "REACTIVATED": "wieder aktiviert",
       "CONFIRMED": "bestätigt",
-      "CARRIED": "aus dem Abschluss übernommen"
+      "CARRIED": "aus dem Abschluss übernommen",
+      "FOUR_EYES_ON": "Vier-Augen-Prinzip eingeschaltet",
+      "FOUR_EYES_OFF": "Vier-Augen-Prinzip ausgeschaltet"
     },
     "change": {
       "settings": "Einstellungen der Kasse",

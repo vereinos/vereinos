@@ -23,8 +23,8 @@ import (
 )
 
 // The rights of the module (provides.rights in module.json). bestaetigen
-// confirms or declines a request to reopen a year (F4a-ii); approvals
-// follow with F4d. pruefen opens the
+// confirms or declines a request to reopen a year (F4a-ii) and, like
+// buchen, an approval of another account (F4d). pruefen opens the
 // audit page and the drafts of the audit note (F4b). abschliessen confirms a restore and closes a fiscal year
 // (F4a) and draws up, adopts and discards the budget (F5-i). teilkasse works without lesen: it opens the routes the table of
 // routes marks as partial, on the accounts of the session's roles only.
@@ -123,6 +123,12 @@ type Store interface {
 	RecordReserveMove(ctx context.Context, id string, in store.ReserveMoveInput, sub string) (store.ReserveDetail, error)
 	ReverseReserveMove(ctx context.Context, id, reason, sub string) (store.ReserveDetail, error)
 	ReserveMovesBy(ctx context.Context, sub string) (bool, error)
+	RequestReverse(ctx context.Context, id, bookedOn, reason, sub string) (store.Approval, error)
+	ConfirmApproval(ctx context.Context, id, payloadSHA256, sub string) (store.Approval, error)
+	CancelApproval(ctx context.Context, id, sub string) (store.Approval, error)
+	Approvals(ctx context.Context, state string) ([]store.Approval, error)
+	Approval(ctx context.Context, id string) (store.Approval, error)
+	ApprovalsBy(ctx context.Context, sub string) (bool, error)
 }
 
 // Directory checks role and department IDs against the core, lists the
@@ -289,7 +295,9 @@ func (rt route) allows(sess *session.Session) bool {
 // drafts and counting cash (preview included) finanzen.buchen, confirming a restore
 // and closing a year finanzen.abschliessen (the budget too, reading it
 // finanzen.lesen; requesting to reopen it too; the reserves likewise;
-// confirming or declining that request abschliessen or bestaetigen), the audit page and the drafts
+// confirming or declining that request abschliessen or bestaetigen), reading,
+// confirming and declining approvals buchen or bestaetigen (a sub cash box
+// reads and withdraws its own), the audit page and the drafts
 // of the audit note finanzen.pruefen (its report finanzen.lesen), every other change, the departments and roles of the
 // core, the sub cash boxes and the setup wizard (reading its state too)
 // finanzen.einrichten; opening and closing a cash box both
@@ -339,6 +347,10 @@ func (s *server) routes() []route {
 		{pattern: "POST /api/years/{year}/reopenings", right: RightClose, handler: s.requestReopen},
 		{pattern: "POST /api/reopenings/{id}/confirm", anyRight: []string{RightClose, RightConfirm}, handler: s.confirmReopen},
 		{pattern: "POST /api/reopenings/{id}/cancel", anyRight: []string{RightClose, RightConfirm}, handler: s.cancelReopen},
+		{pattern: "GET /api/approvals", anyRight: []string{RightBook, RightConfirm}, partial: partialFiltered, handler: s.listApprovals},
+		{pattern: "GET /api/approvals/{id}", anyRight: []string{RightBook, RightConfirm}, partial: partialFiltered, handler: s.getApproval},
+		{pattern: "POST /api/approvals/{id}/confirm", anyRight: []string{RightConfirm, RightBook}, handler: s.confirmApproval},
+		{pattern: "POST /api/approvals/{id}/cancel", anyRight: []string{RightConfirm, RightBook}, partial: partialFiltered, handler: s.cancelApproval},
 		{pattern: "GET /api/years/{year}/audit", right: RightAudit, handler: s.getAudit},
 		{pattern: "POST /api/years/{year}/audit/drafts", right: RightAudit, handler: s.createAuditDraft},
 		{pattern: "GET /api/years/{year}/audit/report", right: RightRead, handler: s.getAuditReport},
@@ -544,6 +556,12 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "reopening_closed")
 	case errors.Is(err, store.ErrExpired):
 		apiError(w, http.StatusConflict, "expired")
+	case errors.Is(err, store.ErrApprovalPending):
+		apiError(w, http.StatusConflict, "approval_pending")
+	case errors.Is(err, store.ErrApprovalClosed):
+		apiError(w, http.StatusConflict, "approval_closed")
+	case errors.Is(err, store.ErrPayloadMismatch):
+		apiError(w, http.StatusConflict, "payload_mismatch")
 	case errors.Is(err, store.ErrBudgetDraftExists):
 		apiError(w, http.StatusConflict, "budget_draft_exists")
 	case errors.Is(err, store.ErrBudgetExists):
