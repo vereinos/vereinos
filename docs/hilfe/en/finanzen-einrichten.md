@@ -16,7 +16,7 @@ A fiscal year is a calendar year; entries go only into open years. For the first
 
 ## Four eyes {#vier-augen}
 
-Below the settings is the card **Four eyes** (only with the right **Set up the treasury**). When on, a reversal takes effect only once a second person with the right **Book** or **Confirm** confirms it within 7 days ([approvals](/hilfe/finanzen-freigaben)). Only switch it on if there is at least one such second person – otherwise every reversal stays waiting and expires. **Switch on** and **Switch off** work at any time after a question and are written to the audit log; open approvals stay when it is switched off.
+Below the settings is the card **Four eyes** (only with the right **Set up the treasury**). When on, a reversal takes effect only once a second person with the right **Book** or **Confirm** confirms it within 7 days ([approvals](/hilfe/finanzen-freigaben)). For now it holds only for reversals, not for entries, closings or accounts. The second person gets no message yet: whoever requests a reversal tells them. Only switch it on if there is at least one such second person – otherwise every reversal stays waiting and expires. **Switch on** and **Switch off** work at any time after a question and are written to the audit log; open approvals stay when it is switched off.
 
 ## Accounts {#konten}
 

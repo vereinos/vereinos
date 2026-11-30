@@ -111,10 +111,11 @@ describe('the reversal with four eyes', () => {
     const s = new FakeServer();
     s.settings.four_eyes = true;
     const { app, e, dialog } = await openReverse(s);
-    expect(dialog.textContent).toContain('Eine zweite Person muss das Storno bestätigen.');
+    expect(dialog.textContent).toContain('Eine zweite Person muss das Storno binnen 7 Tagen bestätigen');
+    expect(dialog.textContent).toContain('Sag ihr Bescheid – sie bekommt noch keine Nachricht.');
     await type(field(dialog, 'Grund'), 'Betrag falsch');
     await submit(dialog, 'Storno beantragen');
-    await until(() => status(app.container).includes(`Storno von ${e.doc_no} beantragt. Es wartet auf Freigabe durch eine zweite Person.`));
+    await until(() => status(app.container).includes(`Storno von ${e.doc_no} beantragt. Es wartet auf Freigabe durch eine zweite Person. Sag ihr Bescheid – sie bekommt noch keine Nachricht.`));
     expect(button(app.container, 'Zu den Freigaben').getAttribute('href')).toBe('/approvals');
     expect(s.entries).toHaveLength(1);
     expect(s.approvals.map((a) => [a.object_id, a.state])).toEqual([[e.id, 'PENDING']]);
@@ -122,6 +123,13 @@ describe('the reversal with four eyes', () => {
     expect(queryButton(app.container, `Buchung ${e.doc_no} stornieren`)).toBeUndefined();
     expect(button(app.container, `Zur Freigabe von Buchung ${e.doc_no}`).getAttribute('href')).toBe('/approvals');
     expect(app.text()).not.toContain(`Storno von ${e.doc_no}K1`);
+    // The message links to the approvals: no second line with the same link above it.
+    expect(app.text()).not.toContain('1 Freigabe wartet');
+    expect(controls(app.container).filter((x) => x === 'Zu den Freigaben')).toHaveLength(1);
+    // Choosing another account drops the message, the count is back.
+    await click(button(app.container, 'B1 · Barkasse'));
+    await until(() => app.text().includes('1 Freigabe wartet auf eine zweite Person.'));
+    expect(controls(app.container).filter((x) => x === 'Zu den Freigaben')).toHaveLength(1);
   });
 
   it('shows an approval also when the switch went on after the dialog opened', async () => {
@@ -177,6 +185,19 @@ describe('the cash book with approvals', () => {
     await until(() => approvalCalls(s).length === 1);
     expect(app.text()).not.toContain('warte');
     expect(queryButton(app.container, 'Zu den Freigaben')).toBeUndefined();
+  });
+
+  it('a sub cash box alone asks for approvals and sees its own one waiting', async () => {
+    const s = new FakeServer();
+    s.rights = [RIGHT_SUB_CASH];
+    s.subCash = ['acc-cash'];
+    const e = s.addEntry({ account_id: 'acc-cash', text: 'Kuchen' });
+    s.addApproval({ object_id: e.id, mine: true });
+    const app = await renderApp({ path: '/?account=acc-cash&year=2026' });
+    await until(() => app.text().includes('Kuchen') && app.text().includes('Storno wartet auf Freigabe'));
+    expect(approvalCalls(s).map((c) => c.path)).toEqual(['/api/approvals?state=PENDING']);
+    expect(button(app.container, `Zur Freigabe von Buchung ${e.doc_no}`).getAttribute('href')).toBe('/approvals');
+    expect(queryButton(app.container, `Buchung ${e.doc_no} stornieren`)).toBeUndefined();
   });
 
   it('only finanzen.lesen does not ask for approvals', async () => {
@@ -246,9 +267,10 @@ describe('the page of approvals', () => {
     const app = await openApprovals();
     const c = card(app.container, e.doc_no);
     expect(c.textContent).toContain('Von dir beantragt');
-    expect(c.textContent).toContain('Du hast dieses Storno beantragt. Bestätigen muss eine andere Person.');
+    expect(c.textContent).toContain('Du hast dieses Storno beantragt. Bestätigen muss eine andere Person. Sag ihr Bescheid – sie bekommt noch keine Nachricht.');
     expect(queryButton(c, 'Bestätigen')).toBeUndefined();
-    const withdraw = button(c, 'Zurückziehen');
+    const withdraw = button(c, `Zurückziehen: Storno von ${e.doc_no}`);
+    expect(withdraw.textContent).toBe('Zurückziehen');
     await click(withdraw);
     await click(button(openDialog(), 'Zurückziehen'));
     await until(() => status(app.container).includes('Antrag zurückgezogen.'));
@@ -264,9 +286,14 @@ describe('the page of approvals', () => {
     const e = s.addEntry({ account_id: 'acc-bank', text: 'Beitrag' });
     const a = s.addApproval({ object_id: e.id, payload: { action: 'REVERSE', entry_id: e.id, booked_on: '2026-11-24', reason: 'Doppelt' } });
     const app = await openApprovals();
-    await click(button(card(app.container, e.doc_no), 'Bestätigen'));
+    const confirm = button(card(app.container, e.doc_no), `Bestätigen: Storno von ${e.doc_no}`);
+    expect(confirm.textContent).toBe('Bestätigen');
+    expect(button(card(app.container, e.doc_no), `Ablehnen: Storno von ${e.doc_no}`).textContent).toBe('Ablehnen');
+    await click(confirm);
     const dialog = openDialog();
     expect(dialog.textContent).toContain('Storno bestätigen?');
+    expect(dialog.textContent).toContain('eine Gegenbuchung gebucht, die diese Buchung aufhebt');
+    expect(plain(dialog.textContent!)).toMatch(/Gegenbuchung-\d/);
     for (const want of [`Beleg${e.doc_no}`, 'K1 · Girokonto', 'Beitrag', '24.11.2026', 'Doppelt']) expect(dialog.textContent).toContain(want);
     await click(button(dialog, 'Storno buchen'));
     await until(() => status(app.container).includes('Storno bestätigt und gebucht.'));

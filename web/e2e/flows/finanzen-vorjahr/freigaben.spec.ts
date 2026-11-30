@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test, type Vos } from '../../src/check.ts';
 import { withLock } from '../../src/core.ts';
+import { pageFetch } from '../../src/fetch.ts';
 import { accountLabel, BANK, bookIt, input, openMenuEntry, plain, slot, status, t } from '../finanzen/steps.ts';
 import { accountId, FOUR_EYES, OLE, pastYears, signIn, signInAs } from './years.ts';
 
@@ -15,18 +16,13 @@ interface Shown {
   reversed_by_id: string | null;
 }
 
-/** The entry doc_no of K1 in year as GET /api/entries has it (reading only, the body read). */
+/** The entry doc_no of K1 in year as GET /api/entries has it (reading only). */
 async function entryOf(page: Page, account: string, year: number, docNo: string): Promise<Shown | undefined> {
-  return page.evaluate(
-    async ({ account, year, docNo }) => {
-      const q = new URLSearchParams({ account_id: account, year: String(year) });
-      const r = await fetch(`/api/entries?${q}`);
-      const body = JSON.parse(await r.text()) as { entries: (Shown & { doc_no: string })[] };
-      const e = body.entries.find((x) => x.doc_no === docNo);
-      return e && { id: e.id, reversed_by_id: e.reversed_by_id };
-    },
-    { account, year, docNo },
-  );
+  const q = new URLSearchParams({ account_id: account, year: String(year) });
+  const r = await pageFetch(page, 'GET', `/api/entries?${q}`);
+  expect(r.status, 'reading the entries').toBe(200);
+  const e = (JSON.parse(r.text) as { entries: (Shown & { doc_no: string })[] }).entries.find((x) => x.doc_no === docNo);
+  return e && { id: e.id, reversed_by_id: e.reversed_by_id };
 }
 
 /**
@@ -36,18 +32,16 @@ async function entryOf(page: Page, account: string, year: number, docNo: string)
  * not know it as a role).
  */
 async function switchOff(page: Page): Promise<void> {
-  const status = await page.evaluate(async () => {
-    const s = JSON.parse(await (await fetch('/api/settings')).text()) as { small_business: boolean; notify_role: string; four_eyes: boolean };
-    if (!s.four_eyes) return 200;
-    const r = await fetch('/api/settings', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ small_business: s.small_business, notify_role: s.notify_role === 'vorstand' ? null : s.notify_role, four_eyes: false }),
-    });
-    await r.text();
-    return r.status;
+  const got = await pageFetch(page, 'GET', '/api/settings');
+  expect(got.status, 'reading the settings').toBe(200);
+  const s = JSON.parse(got.text) as { small_business: boolean; notify_role: string; four_eyes: boolean };
+  if (!s.four_eyes) return;
+  const r = await pageFetch(page, 'PUT', '/api/settings', {
+    small_business: s.small_business,
+    notify_role: s.notify_role === 'vorstand' ? null : s.notify_role,
+    four_eyes: false,
   });
-  expect(status, 'switching four eyes off').toBe(200);
+  expect(r.status, 'switching four eyes off').toBe(200);
 }
 
 /** Books an income on K1 today and returns its number. */
@@ -68,7 +62,13 @@ async function request(page: Page, vos: Vos | null, account: string, year: numbe
   const dialog = page.getByRole('dialog', { name: t('reverse.title', { number }) });
   await expect(dialog.getByText(t('reverse.fourEyes'), { exact: true })).toBeVisible();
   await dialog.getByLabel(t('reverse.reason'), { exact: true }).fill(reason);
-  if (vos) await vos.check('Storno-Dialog mit Vier-Augen');
+  if (vos) {
+    // At 360 px the button "Storno beantragen" must show without scrolling in the dialog.
+    const button = dialog.getByRole('button', { name: t('reverse.request'), exact: true });
+    const [box, inner] = [await dialog.boundingBox(), await button.boundingBox()];
+    expect(box && inner && inner.y + inner.height <= box.y + box.height, 'button inside the dialog').toBe(true);
+    await vos.check('Storno-Dialog mit Vier-Augen');
+  }
   await dialog.getByRole('button', { name: t('reverse.request'), exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(status(page, t('reverse.requested', { number }))).toBeVisible();
@@ -105,6 +105,9 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
       const number = await income(page, `4${n},00`, `Freigabe-Probe ${n}`);
       await request(page, vos, account, year, number, 'Betrag falsch erfasst');
       await expect(page.getByText(t('ledger.mark.pending'), { exact: true }).first()).toBeVisible();
+      // One line with the link "Zu den Freigaben": the message; the count waits until it is gone.
+      await expect(page.getByText(t('ledger.waiting', { count: 1 }), { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('link', { name: t('ledger.toApprovals'), exact: true })).toHaveCount(1);
       await expect(page.getByRole('link', { name: t('ledger.toApprovalLabel', { number }), exact: true })).toBeVisible();
       expect((await entryOf(page, account, year, number))?.reversed_by_id).toBeNull();
       await vos.check('Kassenbuch, Storno wartet auf Freigabe');
@@ -115,7 +118,7 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
       const mine = card(page, number);
       await expect(mine.getByText(t('approvals.mine'), { exact: true })).toBeVisible();
       await expect(mine.getByText(t('approvals.mineText'), { exact: true })).toBeVisible();
-      await expect(mine.getByRole('button', { name: t('approvals.confirm'), exact: true })).toHaveCount(0);
+      await expect(mine.getByRole('button', { name: t('approvals.confirmLabel', { number }), exact: true })).toHaveCount(0);
       await vos.check('Freigaben, eigener Antrag offen');
 
       // 4. Ole (finanzen.bestaetigen without finanzen.buchen) confirms exactly what he sees.
@@ -123,7 +126,7 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
       await page.goto('/approvals');
       const other = card(page, number);
       await expect(other.getByText(t('approvals.mine'), { exact: true })).toHaveCount(0);
-      await other.getByRole('button', { name: t('approvals.confirm'), exact: true }).click();
+      await other.getByRole('button', { name: t('approvals.confirmLabel', { number }), exact: true }).click();
       const confirm = page.getByRole('dialog', { name: t('approvals.confirmTitle') });
       await expect(confirm.getByText('Betrag falsch erfasst', { exact: true })).toBeVisible();
       await vos.check('Freigaben, Bestätigen-Dialog');
@@ -142,8 +145,18 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
       // 6. A second request, withdrawn by Anna herself.
       const second = await income(page, `5${n},00`, `Freigabe-Rückzug ${n}`);
       await request(page, null, account, year, second, 'Doch richtig');
-      await page.goto('/approvals');
-      await card(page, second).getByRole('button', { name: t('approvals.withdraw'), exact: true }).click();
+      // Opened anew the cash book counts what waits.
+      await page.reload();
+      const waiting = status(page, t('ledger.waiting', { count: 1 }));
+      await expect(waiting).toBeVisible();
+      await waiting.scrollIntoViewIfNeeded();
+      await vos.check('Kassenbuch, 1 Freigabe wartet');
+      await waiting.getByRole('link', { name: t('ledger.toApprovals'), exact: true }).click();
+      await expect(page.getByRole('heading', { level: 1, name: t('approvals.title') })).toBeVisible();
+      const withdrawButton = card(page, second).getByRole('button', { name: t('approvals.withdrawLabel', { number: second }), exact: true });
+      await withdrawButton.scrollIntoViewIfNeeded();
+      await vos.check('Freigaben, Zurückziehen beim eigenen Antrag');
+      await withdrawButton.click();
       const withdraw = page.getByRole('dialog', { name: t('approvals.withdrawTitle') });
       await withdraw.getByRole('button', { name: t('approvals.withdraw'), exact: true }).click();
       await expect(withdraw).toBeHidden();

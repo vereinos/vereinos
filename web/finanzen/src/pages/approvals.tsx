@@ -280,6 +280,8 @@ function ApprovalCard({
   const e = entry.data;
   const Icon = STATE_ICON[a.state] ?? Hourglass;
   const pending = a.state === 'PENDING';
+  // Several cards have the same buttons: the name carries the number, starting with the visible word.
+  const label = (kind: Decision['kind']) => (e ? t(`approvals.${kind}Label`, { number: e.doc_no }) : undefined);
   return (
     <li aria-labelledby={`${id}-title`} className="bg-surface-container-low border-outline-variant flex flex-col gap-3 rounded-medium border p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -303,17 +305,17 @@ function ApprovalCard({
         (a.mine ? (
           <>
             <p className="text-body-medium text-on-surface-variant">{t('approvals.mineText')}</p>
-            <Button variant="outline" className="self-start" aria-describedby={`${id}-title`} onClick={(ev) => onDecide('withdraw', a, e, ev.currentTarget)}>
+            <Button variant="outline" className="self-start" aria-label={label('withdraw')} aria-describedby={`${id}-title`} onClick={(ev) => onDecide('withdraw', a, e, ev.currentTarget)}>
               {t('approvals.withdraw')}
             </Button>
           </>
         ) : mayDecide ? (
           <div className="flex flex-wrap gap-2">
             {/* Confirmed is only what the card shows: not before the entry is there. */}
-            <Button aria-describedby={`${id}-title`} disabled={!e} onClick={(ev) => onDecide('confirm', a, e, ev.currentTarget)}>
+            <Button aria-label={label('confirm')} aria-describedby={`${id}-title`} disabled={!e} onClick={(ev) => onDecide('confirm', a, e, ev.currentTarget)}>
               {t('approvals.confirm')}
             </Button>
-            <Button variant="outline" aria-describedby={`${id}-title`} onClick={(ev) => onDecide('decline', a, e, ev.currentTarget)}>
+            <Button variant="outline" aria-label={label('decline')} aria-describedby={`${id}-title`} onClick={(ev) => onDecide('decline', a, e, ev.currentTarget)}>
               {t('approvals.decline')}
             </Button>
           </div>
@@ -339,7 +341,7 @@ function Facts({
   entryState?: 'loading' | 'failed' | 'ok';
   accounts: readonly Account[];
   today: string;
-  /** Names the document number too (the dialog; the card has it as heading). */
+  /** Names the document number and the counter entry too (the dialog; the card has the number as heading). */
   number?: boolean;
 }) {
   const { t, i18n } = useTranslation();
@@ -355,6 +357,7 @@ function Facts({
             {number && <Row label={t('approvals.number')} value={e.doc_no} />}
             <Row label={t('approvals.account')} value={accountName(t, accounts, e.account_id)} />
             <Row label={t('approvals.amount')} value={formatCents(adds(e.kind) ? e.amount_cents : -e.amount_cents, lang)} />
+            {number && <Row label={t('approvals.counter')} value={formatCents(adds(e.kind) ? -e.amount_cents : e.amount_cents, lang)} />}
             <Row label={t('approvals.bookedOn')} value={formatDay(e.booked_on, lang)} />
             <Block label={t('approvals.text')} value={e.text} />
           </>

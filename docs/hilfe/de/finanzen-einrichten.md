@@ -16,7 +16,7 @@ Ein Geschäftsjahr ist ein Kalenderjahr; gebucht wird nur in eröffneten Jahren.
 
 ## Vier-Augen-Prinzip {#vier-augen}
 
-Unter den Einstellungen steht die Karte **Vier-Augen-Prinzip** (nur mit dem Recht **Kasse einrichten**). Eingeschaltet wirkt ein Storno erst, wenn eine zweite Person mit dem Recht **Buchen** oder **Bestätigen** es innerhalb von 7 Tagen bestätigt ([Freigaben](/hilfe/finanzen-freigaben)). Schalte es nur ein, wenn es mindestens eine zweite solche Person gibt – sonst bleibt jedes Storno liegen und verfällt. **Einschalten** und **Ausschalten** gehen nach einer Rückfrage jederzeit und stehen im Prüfprotokoll; offene Freigaben bleiben beim Ausschalten bestehen.
+Unter den Einstellungen steht die Karte **Vier-Augen-Prinzip** (nur mit dem Recht **Kasse einrichten**). Eingeschaltet wirkt ein Storno erst, wenn eine zweite Person mit dem Recht **Buchen** oder **Bestätigen** es innerhalb von 7 Tagen bestätigt ([Freigaben](/hilfe/finanzen-freigaben)). Vorerst gilt es nur für Stornos, nicht für Buchungen, Abschlüsse oder Konten. Die zweite Person bekommt noch keine Nachricht: Wer ein Storno beantragt, sagt ihr selbst Bescheid. Schalte es nur ein, wenn es mindestens eine zweite solche Person gibt – sonst bleibt jedes Storno liegen und verfällt. **Einschalten** und **Ausschalten** gehen nach einer Rückfrage jederzeit und stehen im Prüfprotokoll; offene Freigaben bleiben beim Ausschalten bestehen.
 
 ## Konten {#konten}
 

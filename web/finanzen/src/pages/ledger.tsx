@@ -216,7 +216,8 @@ export function LedgerPage() {
           </Button>
         </Alert>
       )}
-      {waitingBanner}
+      {/* After a request the message links to the approvals: one line with that link is enough. */}
+      {!(toApprovals && message) && waitingBanner}
       <Message text={message} focus={focusMessage}>
         {toApprovals && (
           <Button asChild variant="outline">
