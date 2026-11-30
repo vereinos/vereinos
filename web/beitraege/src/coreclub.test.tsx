@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createI18n } from './i18n';
+import { CREDITOR_NAME_MAX } from './lib/setup';
 import { FakeServer } from './test/fake-server';
 import { button, click, eventually, field, flush, queryButton, renderApp, type, until } from './test/helpers';
 import { RIGHT_MANAGE, RIGHT_READ, RIGHT_SETUP, type Creditor } from './types';
@@ -8,7 +9,7 @@ const de = createI18n('de').t;
 const en = createI18n('en').t;
 const CORE = 'Sportfreunde Köln e. V.';
 const NAME = 'Name des Vereins';
-const NAME_HINT = de('setup.creditor.nameHint', { max: 70 });
+const NAME_HINT = de('setup.creditor.nameHint', { max: CREDITOR_NAME_MAX });
 const CORE_PATH = /^\/api\/settings\/core-club$/;
 const SAVED: Creditor = {
   name: 'TSV Beispielstadt e. V.',
@@ -36,6 +37,16 @@ async function creditorStep(language: 'de' | 'en' = 'de') {
   const app = await renderApp({ path: '/einrichten?step=3', language });
   await until(() => app.container.querySelector('h1')?.textContent === (language === 'de' ? 'Gläubiger' : 'Creditor'));
   return app;
+}
+
+/** The polite live region at the name field. */
+function nameRegion(root: HTMLElement): HTMLElement | null {
+  return field(root, NAME).parentElement!.querySelector<HTMLElement>('[aria-live="polite"]');
+}
+
+/** The polite live region under the saved name. */
+function differsRegion(root: HTMLElement): HTMLElement | null {
+  return root.querySelector<HTMLElement>('section [aria-live="polite"]');
 }
 
 /** Fills every field of the creditor but the name. */
@@ -77,6 +88,40 @@ describe('creditor name from the core, no creditor saved', () => {
     expect(field(app.container, NAME).value).toBe('');
     release();
     await eventually(() => expect(field(app.container, NAME).value).toBe(CORE));
+  });
+
+  it('the hint comes late into a polite live region that is there before the answer', async () => {
+    const server = setupServer();
+    server.coreClub = { name: CORE, fits: true };
+    const release = server.holdOnly('GET', CORE_PATH);
+    const app = await creditorStep();
+    await settle();
+    const before = nameRegion(app.container);
+    expect(before).not.toBeNull();
+    expect(before!.classList).toContain('break-words');
+    expect(before!.textContent).toBe(NAME_HINT);
+    release();
+    await eventually(() => expect(nameRegion(app.container)!.textContent).toBe(de('setup.creditor.prefilled')));
+    expect(nameRegion(app.container)).toBe(before);
+    expect(field(app.container, NAME).getAttribute('aria-describedby')).toBe(before!.id);
+  });
+
+  it.each([
+    ['de', 'Name des Vereins', '„Weiter“', 'Anschrift, Gläubiger-ID und IBAN'],
+    ['en', 'Name of the club', '“Next”', 'address, creditor identifier and IBAN'],
+  ] as const)('the short hint in %s names the button that saves and what goes with it', async (language, label, next, rest) => {
+    const server = setupServer();
+    server.coreClub = { name: CORE, fits: true };
+    const app = await creditorStep(language);
+    const name = await eventually(() => {
+      const el = field(app.container, label);
+      expect(el.value).toBe(CORE);
+      return el;
+    });
+    const [hint] = describedBy(name);
+    expect(hint).toBe((language === 'de' ? de : en)('setup.creditor.prefilled'));
+    expect(hint).toContain(next);
+    expect(hint).toContain(rest);
   });
 
   it('keeps what was typed before the answer came', async () => {
@@ -152,7 +197,7 @@ describe('creditor name from the core, creditor saved', () => {
     server.coreClub = { name: CORE, fits: true };
     const app = await creditorStep();
     await eventually(() => expect(app.text()).toContain('In der Vereinsverwaltung heißt der Verein „Sportfreunde Köln e. V.“.'));
-    expect(app.text()).not.toContain(de('setup.creditor.coreNameUnfit', { max: 70 }));
+    expect(app.text()).not.toContain(de('setup.creditor.coreNameUnfit', { max: CREDITOR_NAME_MAX }));
     const take = button(app.container, 'Namen übernehmen');
     expect(describedBy(take)).toEqual([`${de('setup.creditor.coreNameDiffers', { name: CORE })} ${de('setup.creditor.takeOverHint')}`]);
     const calls = server.calls.length;
@@ -176,10 +221,51 @@ describe('creditor name from the core, creditor saved', () => {
     server.coreClub = { name: 'Verein ★', fits: false };
     const app = await creditorStep();
     await eventually(() => expect(app.text()).toContain('In der Vereinsverwaltung heißt der Verein „Verein ★“.'));
-    expect(app.text()).toContain(de('setup.creditor.coreNameUnfit', { max: 70 }));
-    expect(app.text()).toContain('länger als 70 Zeichen');
+    expect(app.text()).toContain(de('setup.creditor.coreNameUnfit', { max: CREDITOR_NAME_MAX }));
+    expect(app.text()).toContain(`länger als ${CREDITOR_NAME_MAX} Zeichen`);
+    expect(app.text()).toContain('„Ändern“');
     expect(app.text()).not.toContain(de('setup.creditor.takeOverHint'));
     expect(queryButton(app.container, 'Namen übernehmen')).toBeUndefined();
+  });
+
+  it.each([
+    ['fits', { name: CORE, fits: true }],
+    ['does not fit', { name: 'Verein ★', fits: false }],
+  ])('a name that %s comes late into a polite live region that is there before the answer', async (_, core) => {
+    const server = setupServer();
+    server.settings.creditor = structuredClone(SAVED);
+    server.coreClub = core;
+    const release = server.holdOnly('GET', CORE_PATH);
+    const app = await creditorStep();
+    await settle();
+    const before = differsRegion(app.container);
+    expect(before).not.toBeNull();
+    expect(before!.textContent).toBe('');
+    expect(before!.classList).toContain('empty:sr-only');
+    expect(before!.classList).toContain('break-words');
+    release();
+    const differs = de('setup.creditor.coreNameDiffers', { name: core.name });
+    await eventually(() => expect(differsRegion(app.container)!.textContent).toContain(differs));
+    expect(differsRegion(app.container)).toBe(before);
+    if (core.fits) {
+      expect(before!.textContent).toBe(`${differs} ${de('setup.creditor.takeOverHint')}`);
+      expect(button(app.container, 'Namen übernehmen').getAttribute('aria-describedby')).toBe(before!.id);
+    } else {
+      expect(before!.textContent).toBe(`${differs} ${de('setup.creditor.coreNameUnfit', { max: CREDITOR_NAME_MAX })}`);
+      expect(queryButton(app.container, 'Namen übernehmen')).toBeUndefined();
+    }
+  });
+
+  it('the reason in English names the limit and "Change"', async () => {
+    const server = setupServer();
+    server.settings.creditor = structuredClone(SAVED);
+    server.coreClub = { name: 'Verein ★', fits: false };
+    const app = await creditorStep('en');
+    const unfit = en('setup.creditor.coreNameUnfit', { max: CREDITOR_NAME_MAX });
+    await eventually(() => expect(app.text()).toContain(unfit));
+    expect(unfit).toContain(`longer than ${CREDITOR_NAME_MAX} characters`);
+    expect(unfit).toContain('“Change”');
+    expect(queryButton(app.container, en('setup.creditor.takeOver'))).toBeUndefined();
   });
 
   it('in English too', async () => {
@@ -202,6 +288,7 @@ describe('creditor name from the core, creditor saved', () => {
     await until(() => server.callsTo('GET', '/api/settings/core-club').length === 1);
     await settle();
     expect(app.text()).not.toContain('In der Vereinsverwaltung heißt der Verein');
+    expect(differsRegion(app.container)?.textContent).toBe('');
     expect(queryButton(app.container, 'Namen übernehmen')).toBeUndefined();
   });
 

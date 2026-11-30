@@ -1,5 +1,6 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HOLDER_NAME_MAX } from './lib/limits';
 import { fillCollect, IBAN, IBAN2 } from './test/data';
 import { FakeServer } from './test/fake-server';
 import { button, click, field, flush, queryButton, renderApp, submit, type, until } from './test/helpers';
@@ -113,12 +114,12 @@ describe('create a mandate', () => {
     await click(button(app.container, 'Mandat anlegen'));
     const d = dialog(app.container);
     await click(d.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1]!);
-    await type(field(d, 'Name des Kontoinhabers'), 'x'.repeat(71));
+    await type(field(d, 'Name des Kontoinhabers'), 'x'.repeat(HOLDER_NAME_MAX + 1));
     await type(field(d, 'IBAN'), 'DE89370400440532013001');
     await type(field(d, 'Unterschrieben am'), '2026-11-24');
     await submit(d, 'Anlegen');
     const text = plain(d.textContent ?? '');
-    expect(text).toContain('Gib einen Namen mit 1 bis 70 Zeichen ein.');
+    expect(text).toContain(`Gib einen Namen mit 1 bis ${HOLDER_NAME_MAX} Zeichen ein.`);
     expect(text).toContain('Diese IBAN stimmt nicht.');
     expect(text).toContain('Wähle einen Tag vom 01.01.2000 bis 23.11.2026.');
     expect(text).toContain('Wähle 1 bis 20 Mitglieder.');

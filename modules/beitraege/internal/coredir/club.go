@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -127,7 +129,9 @@ func (c *Client) ClubName(ctx context.Context) string {
 	return cc.name
 }
 
-// decodeClubName reads the name of vos-club.v1.
+// decodeClubName reads the name of vos-club.v1. A name with control or
+// format characters (as store.validText) counts as no name: the core
+// refuses them already, and the field must not take them in.
 func decodeClubName(body []byte) (*string, error) {
 	var doc struct {
 		Name *string `json:"name"`
@@ -135,5 +139,11 @@ func decodeClubName(body []byte) (*string, error) {
 	if err := json.Unmarshal(body, &doc); err != nil || doc.Name == nil || !utf8.ValidString(*doc.Name) || utf8.RuneCountInString(*doc.Name) > MaxClubNameLen {
 		return nil, fmt.Errorf("%w: answer does not fit vos-club", ErrUnavailable)
 	}
+	if strings.IndexFunc(*doc.Name, unsafeRune) >= 0 {
+		none := ""
+		return &none, nil
+	}
 	return doc.Name, nil
 }
+
+func unsafeRune(r rune) bool { return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) }
