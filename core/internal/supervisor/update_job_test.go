@@ -96,7 +96,7 @@ func TestCatalogUpdateFields(t *testing.T) {
 	const image = "codeberg.org/oerm/vereinos-imkerei"
 	prev := func(change func(p *CatalogPrevious)) *CatalogPrevious {
 		p := &CatalogPrevious{Version: "2026.10.0", Image: image, Egress: true,
-			Permissions: []string{"core.members.read", "core.roles.read", "core.events.subscribe", "core.ai.use"}, GuestRights: []string{}}
+			Permissions: []string{"core.members.read", "core.roles.read", "core.events.subscribe", "core.ai.use"}, GuestRights: []string{}, Ledger: []CatalogLedgerKind{}}
 		if change != nil {
 			change(p)
 		}
@@ -147,7 +147,7 @@ func TestCatalogUpdateFields(t *testing.T) {
 				}
 			},
 			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", Image: image, Consent: none, Unsupported: none,
-				Previous: &CatalogPrevious{Version: "2026.10.0", Permissions: none, GuestRights: none}},
+				Previous: &CatalogPrevious{Version: "2026.10.0", Permissions: none, GuestRights: none, Ledger: []CatalogLedgerKind{}}},
 			wantLog: "module=imkerei"},
 	}
 	for _, tc := range cases {
@@ -171,7 +171,7 @@ func TestCatalogUpdateFields(t *testing.T) {
 			cmp := got
 			cmp.ID, cmp.Name, cmp.Version, cmp.Database, cmp.Egress, cmp.Ingress = "", nil, "", "", false, false
 			cmp.Resources, cmp.Permissions, cmp.ManifestSHA256, cmp.RoleHints = CatalogResources{}, nil, "", nil
-			cmp.GuestRights, cmp.GuestRightNames = nil, nil
+			cmp.GuestRights, cmp.GuestRightNames, cmp.Ledger = nil, nil, nil
 			if cmp.Publisher != catalogPublisher {
 				t.Fatalf("publisher %q", cmp.Publisher)
 			}
@@ -223,6 +223,72 @@ func TestCatalogGuestRights(t *testing.T) {
 	}
 	if got.Previous == nil || got.Previous.GuestRights == nil || len(got.Previous.GuestRights) != 0 || !slices.Equal(got.Consent, []string{"provides"}) {
 		t.Fatalf("previous %+v, consent %v", got.Previous, got.Consent)
+	}
+}
+
+// ledgerJSON is a provides.ledger with the kinds given as JSON.
+func ledgerJSON(kinds ...string) string {
+	return `"ledger": {"kinds": [` + strings.Join(kinds, ", ") + `]}`
+}
+
+const (
+	donationKind = `{"kind": "donations.single", "name": {"de": "Einzelspende", "en": "Single donation"}, "personal": true}`
+	feeKind      = `{"kind": "fees.collection", "name": {"de": "Einzug", "en": "Collection"}, "personal": false}`
+)
+
+// Acceptance 3: the catalog names the kinds of provides.ledger of the
+// catalog version in their order and those of the installed version
+// under previous, [] without; new kinds need the consent "provides".
+func TestCatalogLedger(t *testing.T) {
+	const rights = `"imkerei.nachweise.drucken"]`
+	installed := replaceIn(t, noDatabase(t), rights, rights+", "+ledgerJSON(feeKind))
+	newer := replaceIn(t, withVersion(noDatabase(t), newVersion), rights, rights+", "+ledgerJSON(donationKind, feeKind))
+	fee := CatalogLedgerKind{Kind: "fees.collection", Name: map[string]string{"de": "Einzug", "en": "Collection"}}
+	donation := CatalogLedgerKind{Kind: "donations.single", Name: map[string]string{"de": "Einzelspende", "en": "Single donation"}, Personal: true}
+	cases := []struct {
+		name               string
+		installed, offered []byte
+		tamper             bool
+		want, wantPrevious []CatalogLedgerKind
+		wantConsent        []string
+	}{
+		{name: "kind added", installed: installed, offered: newer,
+			want: []CatalogLedgerKind{donation, fee}, wantPrevious: []CatalogLedgerKind{fee}, wantConsent: []string{"provides"}},
+		{name: "none before", installed: noDatabase(t), offered: newer,
+			want: []CatalogLedgerKind{donation, fee}, wantPrevious: []CatalogLedgerKind{}, wantConsent: []string{"provides"}},
+		{name: "none offered", installed: noDatabase(t), offered: withVersion(noDatabase(t), newVersion),
+			want: []CatalogLedgerKind{}, wantPrevious: []CatalogLedgerKind{}, wantConsent: []string{}},
+		{name: "stored manifest unreadable", installed: installed, offered: newer, tamper: true,
+			want: []CatalogLedgerKind{donation, fee}, wantPrevious: []CatalogLedgerKind{}, wantConsent: []string{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := privateDir(t)
+			if r := runMain(t, newFake(), "install", "--manifest", writeManifest(t, tc.installed), "--dir", dir); r.code != 0 {
+				t.Fatalf("install: %s", r.stderr)
+			}
+			if tc.tamper {
+				if err := os.WriteFile(manifestPath(dir, "imkerei"), []byte("{"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			h := &jobsHandler{catalog: catalogSource{dir: pinnedCatalog(t, tc.offered, otherDigest)}, dir: dir, log: slog.New(slog.DiscardHandler)}
+			got := catalogModule(t, getCatalog(t, h), "imkerei")
+			if !reflect.DeepEqual(got.Ledger, tc.want) {
+				t.Fatalf("ledger %+v, want %+v", got.Ledger, tc.want)
+			}
+			if got.Previous == nil || !reflect.DeepEqual(got.Previous.Ledger, tc.wantPrevious) {
+				t.Fatalf("previous %+v, want ledger %+v", got.Previous, tc.wantPrevious)
+			}
+			if !slices.Equal(got.Consent, tc.wantConsent) {
+				t.Fatalf("consent %q, want %q", got.Consent, tc.wantConsent)
+			}
+		})
+	}
+	// Not installed: no previous, the kinds of the catalog version.
+	h := &jobsHandler{catalog: catalogSource{dir: pinnedCatalog(t, newer, otherDigest)}, dir: privateDir(t), log: slog.New(slog.DiscardHandler)}
+	if got := catalogModule(t, getCatalog(t, h), "imkerei"); got.Previous != nil || len(got.Ledger) != 2 {
+		t.Fatalf("not installed: previous %+v, ledger %+v", got.Previous, got.Ledger)
 	}
 }
 

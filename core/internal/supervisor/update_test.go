@@ -1062,6 +1062,7 @@ func TestConsentChanges(t *testing.T) {
 		{"egress", `"egress": false`, `"egress": true`, []string{"egress"}},
 		{"ingress removed", ingressLine, "", []string{"ingress"}},
 		{"guest rights", `"imkerei.nachweise.drucken"]`, `"imkerei.nachweise.drucken"], "guest_rights": ["imkerei.staende.lesen"]`, []string{"provides"}},
+		{"ledger", `"imkerei.nachweise.drucken"]`, `"imkerei.nachweise.drucken"], ` + ledgerJSON(feeKind), []string{"provides"}},
 		// A page for every member makes the module visible to all members
 		// (K-S1): the administration agrees to it, and to every change.
 		{"self-service page added", `"imkerei.nachweise.drucken"]`, `"imkerei.nachweise.drucken"], "self_service": ` + selfServiceJSON, []string{"provides"}},

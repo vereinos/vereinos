@@ -30,6 +30,17 @@ func addSelfService(t *testing.T, raw []byte) []byte {
 	return replaceIn(t, raw, `"imkerei.nachweise.drucken"]`, `"imkerei.nachweise.drucken"], "self_service": `+selfServiceJSON)
 }
 
+// withFeeLedger is noDatabase with a provides.ledger of one kind that
+// is not personal.
+func withFeeLedger(t *testing.T) []byte {
+	return replaceIn(t, noDatabase(t), `"imkerei.nachweise.drucken"]`, `"imkerei.nachweise.drucken"], `+ledgerJSON(feeKind))
+}
+
+// addDonationKind adds a personal kind to the provides.ledger of raw.
+func addDonationKind(t *testing.T, raw []byte) []byte {
+	return replaceIn(t, raw, feeKind, feeKind+", "+donationKind)
+}
+
 // updateWithConsent runs the work of an update job of imkerei in e for
 // the entry of the catalog with consent, as serve would.
 func updateWithConsent(t *testing.T, e *updateEnv, consent []string) error {
@@ -99,6 +110,13 @@ func TestUpdateConsent(t *testing.T) {
 		{name: "self-service page changed with consent", installed: func(t *testing.T) []byte { return addSelfService(t, imkereiIngress(t)) }, offered: func(t *testing.T, raw []byte) []byte {
 			return replaceIn(t, raw, `"/mine"`, `"/meine"`)
 		}, consent: []string{"provides"}},
+		// Booking suggestions for the cash book (K-F3): a new kind, or a
+		// kind that becomes personal, only with the consent to provides.
+		{name: "ledger kind added without consent", installed: withFeeLedger, offered: addDonationKind, code: CodeConsentRequired},
+		{name: "ledger kind added with consent", installed: withFeeLedger, offered: addDonationKind, consent: []string{"provides"}},
+		{name: "ledger kind becomes personal without consent", installed: withFeeLedger, offered: func(t *testing.T, raw []byte) []byte {
+			return replaceIn(t, raw, `"personal": false`, `"personal": true`)
+		}, code: CodeConsentRequired},
 		{name: "database, with consent", installed: noDatabase, offered: func(t *testing.T, raw []byte) []byte {
 			return replaceIn(t, perms(t, raw), `"database": ""`, `"database": "sqlite"`)
 		}, consent: []string{"permissions"}, code: CodeUpdateUnsupported},
