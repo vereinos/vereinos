@@ -1,7 +1,8 @@
 import type { Permissions } from './rights';
 
-/** The symbols of <vos-nav> this app uses (sdk/nav.md). */
-export type NavIcon = 'list' | 'people' | 'description' | 'inventory' | 'settings' | 'info' | 'home';
+/** The symbols of <vos-nav> this app uses (sdk/nav.md); drop is the group page "Spenden" of module.json. */
+export const NAV_ICONS = ['list', 'people', 'description', 'inventory', 'settings', 'info', 'home', 'drop'] as const;
+export type NavIcon = (typeof NAV_ICONS)[number];
 
 export interface NavItem {
   to: string;

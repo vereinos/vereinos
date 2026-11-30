@@ -41,18 +41,33 @@ export function plain(s: string): string {
   return s.replace(/\s/g, ' ');
 }
 
-/** The module menu <vos-nav> (sdk/nav.md). */
+/**
+ * The name of the menu group "finanzen" in the core (core/internal/menugroup).
+ * Once the top bar has loaded, the menu is named after it.
+ */
+export const GROUP = 'Finanzen';
+
+/** The page of the fixture "gruppentest" in the group (sdk/testdata/group): the test core serves it with every module. */
+export const GROUP_TEST = 'Gruppentest';
+
+/**
+ * The module menu <vos-nav group="finanzen"> (sdk/nav.md), with the pages of the group.
+ * Found by element and role, not by name: gruppe.spec.ts checks the name.
+ */
 export function menu(page: Page): Locator {
-  return page.getByRole('navigation', { name: t('app.name') });
+  return page.locator('vos-nav[group="finanzen"]').getByRole('navigation');
 }
 
 /**
- * Opens an entry of the module menu. <vos-nav> shows four entries and puts
- * the rest under "Mehr" (sdk/nav.md; with spenden.einrichten there are
- * six): such an entry is reached through "Mehr" and checked by the
- * address, the others by aria-current.
+ * Opens an entry of the module menu, once the pages of the group are in
+ * it (before, the own entries stand alone and in other places). <vos-nav>
+ * shows four entries and puts the rest under "Mehr" (sdk/nav.md; with the
+ * group the own entries are there): such an entry is reached through
+ * "Mehr" and checked by the address, the others by aria-current. The own
+ * "/" gives way to the group page "Spenden": open it with key app.name.
  */
 export async function openMenuEntry(page: Page, key: string): Promise<void> {
+  await expect(menu(page)).toHaveAccessibleName(GROUP);
   const inBar = menu(page).getByRole('link', { name: t(key), exact: true });
   const shown = await inBar.isVisible();
   let entry = inBar;
@@ -72,7 +87,7 @@ export async function signIn(page: Page, vos: Vos): Promise<void> {
   await page.goto('/login');
   await expect(page.getByRole('heading', { level: 1, name: t('donations.title') })).toBeVisible();
   await expect(page.getByRole('button', { name: bar('apps') })).toBeVisible();
-  await expect(menu(page)).toBeVisible();
+  await expect(menu(page)).toHaveAccessibleName(GROUP);
   await vos.check('Angemeldet, Zuwendungen mit Leiste');
 }
 
@@ -211,7 +226,7 @@ export async function confirmRestore(page: Page, vos: Vos): Promise<void> {
     await ensureReceiptSetup(page);
     // Another project may have confirmed the numbers since this page read the settings.
     await page.reload();
-    await expect(menu(page).getByRole('link', { name: t('nav.donations'), exact: true })).toBeVisible();
+    await expect(menu(page).getByRole('link', { name: t('app.name'), exact: true })).toBeVisible();
     await openMenuEntry(page, 'nav.receipts');
     await expect(page.getByRole('heading', { level: 1, name: t('receipts.title') })).toBeVisible();
     await expectHelp(page.locator('header'), 'ausstellen', t('help.link'), 'spenden-bestaetigungen');

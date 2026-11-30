@@ -1,6 +1,6 @@
 {
   "id": "spenden",
-  "version": "2026.11.18",
+  "version": "2026.11.19",
   "name": { "de": "Spenden", "en": "Donations" },
   "image": "codeberg.org/oerm/vereinos-spenden",
   "ingress": { "port": 8080, "path": "/" },
@@ -23,8 +23,13 @@
     "role_hints": [
       { "role": "kassenwart", "name": { "de": "Kassenwart", "en": "Treasurer" }, "rights": ["spenden.lesen", "spenden.verwalten", "spenden.bestaetigen", "spenden.einrichten"] },
       { "role": "vorstand", "name": { "de": "Vorstand", "en": "Board" }, "rights": ["spenden.lesen", "spenden.einrichten"] },
-      { "role": "spenden-lesen", "name": { "de": "Spenden ansehen", "en": "View donations" }, "rights": ["spenden.lesen"] }
+      { "role": "spenden-lesen", "name": { "de": "Spenden ansehen", "en": "View donations" }, "rights": ["spenden.lesen"] },
+      { "role": "kassenpruefer", "name": { "de": "Kassenprüfer", "en": "Auditor" }, "rights": ["spenden.lesen"] }
     ],
+    "group": {
+      "id": "finanzen",
+      "pages": [{ "path": "/", "label": { "de": "Spenden", "en": "Donations" }, "icon": "drop", "order": 10 }]
+    },
     "notifications": [
       { "kind": "spenden.exemption", "name": { "de": "Freistellungsbescheid läuft ab", "en": "Tax exemption notice expires" } }
     ],

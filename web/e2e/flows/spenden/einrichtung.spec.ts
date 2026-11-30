@@ -80,7 +80,7 @@ test('Einrichtung', async ({ page, vos }) => {
   await expect(page.getByText(startsWith(t('exemptions.validUntil', { date: '§' }).split('§')[0]!))).toBeVisible();
   await vos.check('Bescheid eingetragen, Frist');
 
-  await openMenuEntry(page, 'nav.donations');
+  await openMenuEntry(page, 'app.name');
   await expect(page.getByText(t('banner.exemption.missing'), { exact: true })).toHaveCount(0);
   await vos.check('Zuwendungen ohne Fristbanner');
 

@@ -15,11 +15,16 @@ const realAnchor = env.module === 'finanzen';
 const anchor = realAnchor ? env.moduleURL : env.selftestURL.replace('//selftest-', '//finanzen-');
 const anchorPages = realAnchor ? { Kassenbuch: `${anchor}/` } : { Kassenbuch: `${anchor}/group/`, Kassenbericht: `${anchor}/group/bericht` };
 // A module under test that is in the group itself adds its pages; after the
-// anchor the core sorts the modules by name, so "Beiträge" comes before
-// "Gruppentest".
-const memberPages: Record<string, Record<string, string>> = { beitraege: { Beiträge: `${env.moduleURL}/` } };
-const ownPages = memberPages[env.module] ?? {};
-const groupPages = { ...anchorPages, ...ownPages, Gruppentest: `${host}/group/` };
+// anchor the core sorts the modules by their name in lower case, so
+// "Beiträge" comes before "Gruppentest" and "Spenden" after it.
+const memberPages: Record<string, { name: string; pages: Record<string, string> }> = {
+  beitraege: { name: 'Beiträge', pages: { Beiträge: `${env.moduleURL}/` } },
+  spenden: { name: 'Spenden', pages: { Spenden: `${env.moduleURL}/` } },
+};
+const groupTest = { name: 'Gruppentest', pages: { Gruppentest: `${host}/group/` } };
+const own = memberPages[env.module];
+const members = (own ? [own, groupTest] : [groupTest]).sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1));
+const groupPages: Record<string, string> = Object.assign({ ...anchorPages }, ...members.map((m) => m.pages));
 const labels = [...Object.keys(groupPages), 'Notizen'];
 
 test('Menügruppe', async ({ page, vos }, info) => {

@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { day } from '../../src/i18n.ts';
-import { confirmRestore, giveAs, member, menu, openMenuEntry, plain, signIn, slot, status, t } from './steps.ts';
+import { confirmRestore, giveAs, member, openMenuEntry, plain, signIn, slot, status, t } from './steps.ts';
 
 /** Clicks and returns the window the click opens (a page of a receipt as blob: URL). */
 async function popupOf(page: Page, click: () => Promise<void>): Promise<Page> {
@@ -59,7 +59,6 @@ test('Bestätigung', async ({ page, vos }, info) => {
   vos.expectAnswer('/api/receipts/preview', 409);
   vos.expectAnswer('/api/receipts/collective/preview', 409);
   await signIn(page, vos);
-  await expect(menu(page).getByRole('link', { name: t('nav.receipts'), exact: true })).toBeVisible();
 
   await confirmRestore(page, vos);
 

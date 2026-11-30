@@ -93,7 +93,7 @@ test('Meine Spenden', async ({ page, context, vos }, info) => {
   await page.goto('/login');
   await expect(page.getByRole('heading', { level: 1, name: t('mine.title') })).toBeVisible();
   await expect(page).toHaveURL(/\/mine$/);
-  await expect(page.getByRole('navigation', { name: t('app.name') })).toHaveCount(0);
+  await expect(page.locator('vos-nav')).toHaveCount(0);
   await expect(page.getByText(t('mine.copyNote'), { exact: true })).toBeVisible();
   await expect(page.getByText(t('mine.privacy'), { exact: true })).toBeVisible();
   const receipts = page.getByRole('region', { name: t('mine.receipts') });
@@ -152,6 +152,6 @@ test('Meine Spenden, leer', async ({ page, context, vos }, info) => {
   await expect(page.getByText(t('mine.empty'), { exact: true })).toBeVisible();
   await expect(page.getByText(t('mine.emptyNext'), { exact: true })).toBeVisible();
   await expect(page.getByText(t('noAccess.title'), { exact: true })).toHaveCount(0);
-  await expect(page.getByRole('navigation', { name: t('app.name') })).toHaveCount(0);
+  await expect(page.locator('vos-nav')).toHaveCount(0);
   await vos.check('Meine Spenden, leer');
 });
