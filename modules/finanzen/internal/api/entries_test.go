@@ -497,10 +497,8 @@ func TestEntriesExportErase(t *testing.T) {
 	if !jsonHasKey(raw, "doc_no") {
 		t.Fatalf("walker misses doc_no: %s", w.Body.String())
 	}
-	for _, k := range []string{"amount", "amount_cents"} {
-		if jsonHasKey(raw, k) {
-			t.Errorf("export holds key %q", k)
-		}
+	if leak := amountLeak(raw, 4242); leak != "" {
+		t.Errorf("export holds an amount at %s: %s", leak, w.Body.String())
 	}
 	if strings.Contains(w.Body.String(), "Spende") {
 		t.Errorf("export holds the entry text")
@@ -514,9 +512,18 @@ func TestEntriesExportErase(t *testing.T) {
 	if after := b.query(`SELECT group_concat(id || hash || coalesce(created_by_sub, ''), ',') FROM entries`); after != before {
 		t.Fatalf("entries changed: %v → %v", before, after)
 	}
-	after := decodeBody[exportDoc[store.AccountExport]](t, b.vosCall("GET", "/vos/export?subject=sub-kasse"))
+	w = b.vosCall("GET", "/vos/export?subject=sub-kasse")
+	mustStatus(t, w, http.StatusOK)
+	after := decodeBody[exportDoc[store.AccountExport]](t, w)
 	if len(after.Data.EntriesBooked) != 1 {
 		t.Fatalf("%+v", after.Data)
+	}
+	raw = nil
+	if err := json.Unmarshal(w.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if leak := amountLeak(raw, 4242); leak != "" {
+		t.Errorf("export after erase holds an amount at %s: %s", leak, w.Body.String())
 	}
 }
 
@@ -538,6 +545,58 @@ func jsonHasKey(v any, key string) bool {
 		}
 	}
 	return false
+}
+
+// amountLeak returns the path of the first place in the decoded JSON value v
+// that looks like an amount: a key ending in "_cents" or containing "amount",
+// or the number amount itself. It returns "" if there is none. Unlike a text
+// search for the digits, it cannot match inside random UUIDs.
+func amountLeak(v any, amount float64) string {
+	switch v := v.(type) {
+	case map[string]any:
+		for k, x := range v {
+			if strings.HasSuffix(k, "_cents") || strings.Contains(k, "amount") {
+				return k
+			}
+			if p := amountLeak(x, amount); p != "" {
+				return k + "." + p
+			}
+		}
+	case []any:
+		for i, x := range v {
+			if p := amountLeak(x, amount); p != "" {
+				return fmt.Sprint(i) + "." + p
+			}
+		}
+	case float64:
+		if v == amount {
+			return "(value)"
+		}
+	}
+	return ""
+}
+
+func TestAmountLeak(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		leak bool
+	}{
+		{`{"entries_booked":[{"id":"0d4242aa-4242-4242-8242-424242424242","doc_no":"K1-2026-4242"}],"years_opened":[2026]}`, false},
+		{`{"entries_booked":[{"id":"x","in_cents":1}]}`, true},
+		{`{"entries_booked":[{"id":"x","out_cents":0}]}`, true},
+		{`{"total_amount":"42,42"}`, true},
+		{`{"a":[{"b":{"value":4242}}]}`, true},
+		{`[4242]`, true},
+		{`{"n":4243}`, false},
+	} {
+		var v any
+		if err := json.Unmarshal([]byte(tc.body), &v); err != nil {
+			t.Fatal(err)
+		}
+		if got := amountLeak(v, 4242) != ""; got != tc.leak {
+			t.Errorf("%s: leak %v, want %v", tc.body, got, tc.leak)
+		}
+	}
 }
 
 // TestBookParallel: 20 bookings at once over HTTP get the numbers 1 to 20

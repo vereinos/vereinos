@@ -829,13 +829,14 @@ function LineList({
   if (wide) {
     return (
       // Fixed shares, the same in both tables of an area, so the columns of income and expenses line up; on paper the browser lays out.
+      // Below 1280 px the side columns are narrower and the buttons stack, so a long category name keeps room.
       <table className="text-body-medium w-full table-fixed border-collapse print:table-auto">
         <caption className="text-title-small text-start">{title}</caption>
         <colgroup>
-          <col className="w-1/5 print:w-auto" />
+          <col className="w-28 xl:w-1/5 print:w-auto" />
           <col />
-          <col className="w-44 print:w-auto" />
-          {editable && <col className="w-64 print:hidden" />}
+          <col className="w-40 xl:w-44 print:w-auto" />
+          {editable && <col className="w-40 xl:w-64 print:hidden" />}
         </colgroup>
         <thead>
           <tr className="text-label-large text-on-surface-variant border-outline-variant border-b">

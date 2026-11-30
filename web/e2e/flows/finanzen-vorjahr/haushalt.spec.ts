@@ -218,6 +218,28 @@ test('Haushaltsplan aus dem Vorjahr', async ({ page, vos }, info) => {
     await expect(line.locator('[data-inactive]')).toBeInViewport();
     expect(await overflow(page)).toBe(0);
     await vos.check('Haushaltsplan mit deaktivierter Kategorie');
+    // A narrow desktop window (tables from 840 px): the long name keeps a column of its own, the buttons stay in theirs.
+    if (!phone) {
+      const size = page.viewportSize()!;
+      await page.setViewportSize({ width: 900, height: size.height });
+      const name = line.locator('td').nth(1);
+      await expect(name.locator('[data-inactive]')).toBeVisible();
+      expect((await name.boundingBox())!.width, 'room for the category').toBeGreaterThanOrEqual(300);
+      const spill = await line.locator('td').evaluateAll((cells) =>
+        cells.flatMap((c) => {
+          const box = c.getBoundingClientRect();
+          return [...c.querySelectorAll('*')].filter((e) => {
+            const r = e.getBoundingClientRect();
+            return r.left < box.left - 0.5 || r.right > box.right + 0.5;
+          }).map((e) => e.textContent);
+        }),
+      );
+      expect(spill, 'nothing wider than its cell').toEqual([]);
+      await toTop(line);
+      expect(await overflow(page)).toBe(0);
+      await vos.check('Haushaltsplan mit deaktivierter Kategorie bei 900 px');
+      await page.setViewportSize(size);
+    }
     const edit = page.getByRole('button', { name: t('budget.line.editLabel', { name: 'Spenden', area: t(`area.name.${area}`), direction: t('form.kindName.IN') }), exact: true });
     await edit.click();
     const dialog = page.getByRole('dialog');
