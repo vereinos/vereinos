@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import { test as base, type BrowserContext, type Page, type TestInfo } from '@playwright/test';
+import { test as base, errors, type BrowserContext, type Page, type Request, type TestInfo } from '@playwright/test';
 import { allow } from '../allow.ts';
 import { baseURL, env } from './env.ts';
 import { flowOf } from './flow.ts';
@@ -148,6 +148,8 @@ export class Vos {
   private wentOffline = false;
   /** Error answers the flow provokes on purpose (expectAnswer()). */
   private expected: { path: string; status: number }[] = [];
+  /** Requests of the page still running, for the idle hint of check(). */
+  private open = new Set<Request>();
 
   constructor(
     private readonly page: Page,
@@ -221,6 +223,8 @@ export class Vos {
     });
     const page = this.page;
     this.listen(page);
+    page.on('request', (req) => this.open.add(req));
+    page.on('requestfinished', (req) => this.open.delete(req));
     page.on('response', (resp) => {
       const req = resp.request();
       if (resp.status() >= 500 && !this.isExpected(resp.url(), resp.status())) {
@@ -231,6 +235,7 @@ export class Vos {
       }
     });
     page.on('requestfailed', (req) => {
+      this.open.delete(req);
       const err = req.failure()?.errorText ?? '';
       // CSP blocks are reported above; ERR_ABORTED is the browser itself
       // dropping a request it no longer needs (navigation, cancelled fetch).
@@ -343,12 +348,36 @@ export class Vos {
     await this.axe(win, pathOf(win.url()), name, this.lastShot);
   }
 
+  /**
+   * Waits for network idle. Running into the time limit is a hint (idle)
+   * with the requests still open: a fetch whose body nobody reads keeps its
+   * request open in Chromium, and every later check waits the full time.
+   * waitForLoadState returns at once once the document was idle, so this
+   * only shows when a request hangs before the page first settled. Other
+   * errors (a closed page) stay silent.
+   */
+  private async settle(name: string, shot: string): Promise<void> {
+    const start = Date.now();
+    try {
+      await this.page.waitForLoadState('networkidle');
+    } catch (err) {
+      if (!(err instanceof errors.TimeoutError)) return;
+      const open = [...this.open]
+        .slice(0, 3)
+        .map((r) => clean(`${r.method()} ${pathOf(r.url())}`, runSecrets(), 120))
+        .join(', ');
+      const s = Math.round((Date.now() - start) / 1000);
+      const detail = `Netzwerk nach ${s} s nicht ruhig; offen: ${open || '–'}`;
+      this.add(this.data.hints, { kind: 'idle', page: pathOf(this.page.url()), detail, step: name, screenshot: shot });
+    }
+  }
+
   /** Checks the page as it is now; name names the step in the report. */
   async check(name: string): Promise<void> {
     this.lastStep = name;
     const shot = this.shots.next(name);
     // Let a click settle: pending fetches, then a frame.
-    await this.page.waitForLoadState('networkidle').catch(() => {});
+    await this.settle(name, shot);
     await this.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
     // A colour transition still running (the hover of the button just
     // clicked, say) gives axe a colour in between and a contrast finding
