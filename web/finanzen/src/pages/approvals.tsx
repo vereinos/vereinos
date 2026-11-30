@@ -1,0 +1,391 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { CircleCheck, CircleMinus, CircleX, Hourglass, Undo2, UserRound } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
+import { Badge } from '@vereinos/ui/components/badge';
+import { Button } from '@vereinos/ui/components/button';
+import { keys, useAccounts, useApprovals, useEntry, useMe } from '@/api/hooks';
+import { StatusBanners } from '@/components/banners';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { Message } from '@/components/message';
+import { HelpLink, PageHeader } from '@/components/page';
+import { ChangeError, Empty, ErrorView, Loading, NoAccessPage } from '@/components/states';
+import { api, ApiError } from '@/lib/api';
+import { adds } from '@/lib/balance';
+import { formatDay, formatTime } from '@/lib/format';
+import { formatCents } from '@/lib/money';
+import { useReturnFocus } from '@/lib/return-focus';
+import { usePermissions } from '@/lib/rights';
+import type { Account, Approval, ApprovalState, Entry } from '@/types';
+
+export const HELP = '/hilfe/finanzen-freigaben';
+/** How many decided approvals the page shows at first and adds with "Mehr anzeigen". */
+export const DONE_STEP = 20;
+
+/** The day (YYYY-MM-DD) of a time in Europe/Berlin, the zone of today. */
+function berlinDay(at: string): string | null {
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+
+/** Whole days from today to the day of at (Europe/Berlin), at least 0; null for a time that is no time. */
+export function daysLeft(today: string, at: string): number | null {
+  const day = berlinDay(at);
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(today)) return null;
+  const utc = (s: string) => {
+    const [y, m, d] = s.split('-').map(Number) as [number, number, number];
+    return Date.UTC(y, m - 1, d);
+  };
+  return Math.max(0, Math.round((utc(day) - utc(today)) / 86_400_000));
+}
+
+/** The decided approvals, newest decision first. */
+function newestFirst(list: readonly Approval[]): Approval[] {
+  const at = (a: Approval) => a.decided_at ?? a.requested_at;
+  return [...list].sort((a, b) => (at(a) < at(b) ? 1 : at(a) > at(b) ? -1 : 0));
+}
+
+const STATE_ICON: Record<ApprovalState, typeof Hourglass> = {
+  PENDING: Hourglass,
+  CONFIRMED: CircleCheck,
+  DECLINED: CircleX,
+  WITHDRAWN: Undo2,
+  EXPIRED: CircleMinus,
+};
+
+type Decision = { kind: 'withdraw' | 'confirm' | 'decline'; approval: Approval; entry: Entry | undefined };
+
+/**
+ * Freigaben (/approvals, F4d-iii): the reversals waiting for a second
+ * person ("Offen", oldest first) and the decided ones ("Erledigt", the 20
+ * newest, "Mehr anzeigen" adds 20), each card with the entry it reverses
+ * (GET /api/entries/{id}), day and reason of the reversal and its times.
+ * The own one can be withdrawn; another's confirmed (the dialog shows the
+ * content again and sends its payload_sha256) or declined with
+ * finanzen.buchen or finanzen.bestaetigen; a sub cash box alone reads
+ * who may. Only the server decides; after a refusal (403, 404, 409) the
+ * list loads anew and the page says what happened. No person is named:
+ * only "Von dir beantragt".
+ */
+export function ApprovalsPage() {
+  const { t } = useTranslation();
+  const may = usePermissions();
+  if (!may.approvals) {
+    return (
+      <NoAccessPage text={t('noAccess.approvals')}>
+        <Button asChild variant="outline">
+          <Link to="/">{t('nav.toLedger')}</Link>
+        </Button>
+      </NoAccessPage>
+    );
+  }
+  return <Approvals />;
+}
+
+function Approvals() {
+  const { t } = useTranslation();
+  const may = usePermissions();
+  const me = useMe();
+  const today = me.data?.today ?? '';
+  const approvals = useApprovals();
+  const accounts = useAccounts(null);
+  const qc = useQueryClient();
+  const focus = useReturnFocus();
+  const openHeading = useRef<HTMLHeadingElement>(null);
+  const [shownDone, setShownDone] = useState(DONE_STEP);
+  const [message, setMessage] = useState<string | null>(null);
+  const [pageError, setPageError] = useState<unknown>(null);
+  const [decision, setDecision] = useState<Decision | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const sending = useRef(false);
+
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: keys.approvals }), qc.invalidateQueries({ queryKey: keys.entries }), qc.invalidateQueries({ queryKey: keys.overview })]);
+  const fallback = () => openHeading.current;
+
+  const decide = (kind: Decision['kind'], approval: Approval, entry: Entry | undefined, from: HTMLElement) => {
+    focus.remember(from);
+    setMessage(null);
+    setPageError(null);
+    setError(null);
+    setDecision({ kind, approval, entry });
+  };
+  const cancel = () => {
+    setDecision(null);
+    setError(null);
+    focus.restore(fallback);
+  };
+  const send = async () => {
+    if (!decision || sending.current) return;
+    // Exactly the approval the dialog shows: its ID and the hash of the content it read.
+    const { kind, approval } = decision;
+    sending.current = true;
+    setBusy(true);
+    setError(null);
+    try {
+      if (kind === 'confirm') await api.confirmApproval(approval.id, approval.payload_sha256);
+      else await api.cancelApproval(approval.id);
+      setDecision(null);
+      setMessage(t(`approvals.${kind}Done`));
+      await refresh();
+      focus.restore(fallback);
+    } catch (e) {
+      if (e instanceof ApiError && [403, 404, 409].includes(e.status)) {
+        // What the dialog showed is no longer the server's: it closes, the page says why and loads anew.
+        setDecision(null);
+        setPageError(e);
+        await refresh();
+        focus.restore(fallback);
+      } else setError(e);
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  };
+
+  const header = (
+    <PageHeader
+      title={t('approvals.title')}
+      subtitle={t('approvals.subtitle')}
+      help={HELP}
+      actions={
+        <Button asChild variant="outline">
+          <Link to="/">{t('approvals.toLedger')}</Link>
+        </Button>
+      }
+    />
+  );
+  if (approvals.isPending) {
+    return (
+      <>
+        {header}
+        <Loading />
+      </>
+    );
+  }
+  if (approvals.isError) {
+    return (
+      <>
+        {header}
+        <ErrorView error={approvals.error} retry={() => void approvals.refetch()} />
+      </>
+    );
+  }
+  const list = approvals.data;
+  const open = list.filter((a) => a.state === 'PENDING');
+  const done = newestFirst(list.filter((a) => a.state !== 'PENDING'));
+  const accountList = accounts.data?.accounts ?? [];
+  const fourEyesOff = me.data?.four_eyes === false;
+  const kind = decision?.kind;
+  return (
+    <>
+      {header}
+      <StatusBanners />
+      <Message text={message} />
+      <ChangeError error={pageError} context="approval" />
+      {fourEyesOff && open.length > 0 && (
+        <Alert role="status">
+          <AlertDescription>{t('approvals.off')}</AlertDescription>
+        </Alert>
+      )}
+      <section aria-labelledby="approvals-open" className="flex flex-col gap-3">
+        <h2 id="approvals-open" ref={openHeading} tabIndex={-1} className="text-title-large outline-none">
+          {t('approvals.open')}
+        </h2>
+        {open.length === 0 ? (
+          <Empty title={t('approvals.noneOpen')} />
+        ) : (
+          <ul className="grid gap-3 lg:grid-cols-2">
+            {open.map((a) => (
+              <ApprovalCard key={a.id} approval={a} accounts={accountList} today={today} mayDecide={may.decide} onDecide={decide} />
+            ))}
+          </ul>
+        )}
+      </section>
+      <section aria-labelledby="approvals-done" className="flex flex-col gap-3">
+        <h2 id="approvals-done" className="text-title-large">
+          {t('approvals.done')}
+        </h2>
+        {done.length === 0 ? (
+          <Empty title={t('approvals.noneDone')} />
+        ) : (
+          <>
+            <ul className="grid gap-3 lg:grid-cols-2">
+              {done.slice(0, shownDone).map((a) => (
+                <ApprovalCard key={a.id} approval={a} accounts={accountList} today={today} mayDecide={false} onDecide={decide} />
+              ))}
+            </ul>
+            <p className="text-body-medium text-on-surface-variant">{t('approvals.shown', { shown: Math.min(shownDone, done.length), total: done.length })}</p>
+            {done.length > shownDone && (
+              <Button variant="outline" className="self-start" onClick={() => setShownDone((n) => n + DONE_STEP)}>
+                {t('approvals.more')}
+              </Button>
+            )}
+          </>
+        )}
+      </section>
+      <ConfirmDialog
+        open={decision !== null}
+        title={kind ? t(`approvals.${kind}Title`) : ''}
+        text={kind ? t(`approvals.${kind}Text`) : ''}
+        confirm={kind ? t(`approvals.${kind === 'confirm' ? 'confirmButton' : kind}`) : ''}
+        tone={kind === 'confirm' ? 'destructive' : 'default'}
+        busy={busy}
+        hold
+        onCancel={cancel}
+        onConfirm={() => void send()}
+      >
+        {decision && kind === 'confirm' && (
+          <div className="mb-6">
+            <Facts approval={decision.approval} entry={decision.entry} accounts={accountList} today={today} />
+          </div>
+        )}
+        {error !== null && decision !== null && (
+          <div className="mb-4">
+            <ChangeError error={error} context="approval" />
+          </div>
+        )}
+      </ConfirmDialog>
+    </>
+  );
+}
+
+/** "K1 · Girokonto" of an account ID, the ID itself for one the list does not know. */
+function accountName(t: TFunction, accounts: readonly Account[], id: string): string {
+  const a = accounts.find((x) => x.id === id);
+  return a ? t('ledger.accountChip', { code: a.code, name: a.name }) : id;
+}
+
+/** One approval: the entry it reverses, the content, the times, the state and what the session may do. */
+function ApprovalCard({
+  approval: a,
+  accounts,
+  today,
+  mayDecide,
+  onDecide,
+}: {
+  approval: Approval;
+  accounts: readonly Account[];
+  today: string;
+  mayDecide: boolean;
+  onDecide: (kind: Decision['kind'], a: Approval, entry: Entry | undefined, from: HTMLElement) => void;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const entry = useEntry(a.object_id);
+  const e = entry.data;
+  const Icon = STATE_ICON[a.state] ?? Hourglass;
+  const pending = a.state === 'PENDING';
+  return (
+    <li aria-labelledby={`${id}-title`} className="bg-surface-container-low border-outline-variant flex flex-col gap-3 rounded-medium border p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <h3 id={`${id}-title`} className="text-title-medium break-words">
+          {e ? t('approvals.cardTitle', { number: e.doc_no }) : t('approvals.cardTitleUnknown')}
+        </h3>
+        <span className="text-label-large inline-flex items-center gap-1">
+          <Icon aria-hidden="true" className={pending ? 'text-tertiary size-5' : a.state === 'CONFIRMED' ? 'text-primary size-5' : 'text-on-surface-variant size-5'} />
+          <span className="sr-only">{t('approvals.state')}: </span>
+          {t(`approvals.stateName.${a.state}`, { defaultValue: a.state })}
+        </span>
+      </div>
+      {a.mine && (
+        <Badge variant="secondary">
+          <UserRound aria-hidden="true" />
+          {t('approvals.mine')}
+        </Badge>
+      )}
+      <Facts approval={a} entry={e} entryState={entry.isPending ? 'loading' : entry.isError ? 'failed' : 'ok'} accounts={accounts} today={today} />
+      {pending &&
+        (a.mine ? (
+          <>
+            <p className="text-body-medium text-on-surface-variant">{t('approvals.mineText')}</p>
+            <Button variant="outline" className="self-start" aria-describedby={`${id}-title`} onClick={(ev) => onDecide('withdraw', a, e, ev.currentTarget)}>
+              {t('approvals.withdraw')}
+            </Button>
+          </>
+        ) : mayDecide ? (
+          <div className="flex flex-wrap gap-2">
+            {/* Confirmed is only what the card shows: not before the entry is there. */}
+            <Button aria-describedby={`${id}-title`} disabled={!e} onClick={(ev) => onDecide('confirm', a, e, ev.currentTarget)}>
+              {t('approvals.confirm')}
+            </Button>
+            <Button variant="outline" aria-describedby={`${id}-title`} onClick={(ev) => onDecide('decline', a, e, ev.currentTarget)}>
+              {t('approvals.decline')}
+            </Button>
+          </div>
+        ) : (
+          <p className="text-body-medium text-on-surface-variant">{t('approvals.othersDecide')}</p>
+        ))}
+      <HelpLink href={`${HELP}#${pending ? 'entscheiden' : 'zustaende'}`} label={t('approvals.help')} className="-ms-3 self-start" />
+    </li>
+  );
+}
+
+/** The entry, the content of the reversal and the times of an approval. */
+function Facts({
+  approval: a,
+  entry: e,
+  entryState = 'ok',
+  accounts,
+  today,
+}: {
+  approval: Approval;
+  entry: Entry | undefined;
+  entryState?: 'loading' | 'failed' | 'ok';
+  accounts: readonly Account[];
+  today: string;
+}) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const left = a.state === 'PENDING' ? daysLeft(today, a.expires_at) : null;
+  const expires = formatTime(a.expires_at, lang);
+  return (
+    <div className="text-body-medium flex flex-col gap-1">
+      {!e && <p className="text-on-surface-variant">{t(entryState === 'failed' ? 'approvals.entryFailed' : 'approvals.entryLoading')}</p>}
+      <dl className="flex flex-col gap-1">
+        {e && (
+          <>
+            <Row label={t('approvals.account')} value={accountName(t, accounts, e.account_id)} />
+            <Row label={t('approvals.amount')} value={formatCents(adds(e.kind) ? e.amount_cents : -e.amount_cents, lang)} />
+            <Row label={t('approvals.bookedOn')} value={formatDay(e.booked_on, lang)} />
+            <Block label={t('approvals.text')} value={e.text} />
+          </>
+        )}
+        <Row label={t('approvals.day')} value={formatDay(a.payload.booked_on, lang)} />
+        <Block label={t('approvals.reason')} value={a.payload.reason} />
+        <Row label={t('approvals.requestedAt')} value={formatTime(a.requested_at, lang)} />
+        {a.state === 'PENDING' ? (
+          <Row
+            label={t('approvals.expiresAt')}
+            value={left === null ? expires : left === 0 ? t('approvals.expiresToday', { at: expires }) : t('approvals.expiresIn', { at: expires, count: left })}
+          />
+        ) : (
+          a.decided_at && <Row label={t('approvals.decidedAt')} value={formatTime(a.decided_at, lang)} />
+        )}
+      </dl>
+      {e?.transfer_pair_id && <p className="text-on-surface-variant">{t('approvals.pair')}</p>}
+    </div>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-wrap justify-between gap-x-3">
+      <dt className="text-on-surface-variant">{label}</dt>
+      <dd className="ms-auto text-end tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
+function Block({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-on-surface-variant">{label}</dt>
+      <dd className="break-words">{value}</dd>
+    </div>
+  );
+}

@@ -25,6 +25,8 @@ export interface Me {
    * core did not tell the roles.
    */
   sub_cash?: { account_ids: string[] };
+  /** Whether a reversal needs a second person (settings.four_eyes); also for a sub cash box alone, which may not read the settings. */
+  four_eyes: boolean;
 }
 
 export const KEY_STATES = ['ok', 'key_unavailable', 'key_changed'] as const;
@@ -38,6 +40,8 @@ export type Template = (typeof TEMPLATES)[number];
 export interface Settings {
   notify_role: string;
   small_business: boolean;
+  /** A reversal takes effect only when another account confirms it (F4d). */
+  four_eyes: boolean;
   /** The template of categories applied last, null before the first. */
   template: string | null;
   created_at: string;
@@ -46,10 +50,11 @@ export interface Settings {
   restore_pending: boolean;
 }
 
-/** The body of PUT /api/settings; notify_role null is the default role. */
+/** The body of PUT /api/settings; notify_role null is the default role, four_eyes missing keeps the switch. */
 export interface SettingsInput {
   small_business: boolean;
   notify_role: string | null;
+  four_eyes?: boolean;
 }
 
 /** The four areas of a club (§ 63 Abs. 3 AO), in the order of the form. */
@@ -931,3 +936,35 @@ export interface ReserveMoveInput {
   decided_body: BudgetBody;
   decided_ref?: string;
 }
+
+/** The states of an approval (store.ApprovalStates), in the order of a filter. */
+export const APPROVAL_STATES = ['PENDING', 'CONFIRMED', 'DECLINED', 'WITHDRAWN', 'EXPIRED'] as const;
+export type ApprovalState = (typeof APPROVAL_STATES)[number];
+
+/** The content of an approval of a reversal (action REVERSE). */
+export interface ReversePayload {
+  action: string;
+  entry_id: string;
+  booked_on: string;
+  reason: string;
+}
+
+/**
+ * An approval (F4d) as GET /api/approvals shows it: the content to
+ * confirm with its SHA-256, no person; mine marks the session's own.
+ */
+export interface Approval {
+  id: string;
+  action: string;
+  object_id: string;
+  payload: ReversePayload;
+  payload_sha256: string;
+  state: ApprovalState;
+  requested_at: string;
+  expires_at: string;
+  decided_at: string | null;
+  mine: boolean;
+}
+
+/** POST /api/entries/{id}/reverse: the reversals (201), or with four eyes the approval waiting for a second person (202). */
+export type ReverseResult = { entries: Entry[]; approval?: undefined } | { approval: Approval; entries?: undefined };

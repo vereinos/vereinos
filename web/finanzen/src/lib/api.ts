@@ -1,6 +1,8 @@
 import type {
   Account,
   AdoptInput,
+  Approval,
+  ApprovalState,
   BudgetDetail,
   BudgetLineInput,
   Budgets,
@@ -36,6 +38,7 @@ import type {
   ReserveMoveInput,
   ReserveYear,
   Restore,
+  ReverseResult,
   Role,
   Settings,
   SettingsInput,
@@ -159,8 +162,19 @@ export const api = {
     return request<EntryPage>('GET', `/api/entries?${q}`);
   },
   book: (body: BookBody) => request<{ entries: Entry[] }>('POST', '/api/entries', body),
+  /** One entry (the cash book of an approval); a sub cash box sees only its own (404 otherwise). */
+  entry: (eid: string) => request<Entry>('GET', `/api/entries/${id(eid)}`),
+  /** The reversals (201), or with four eyes on the approval waiting for a second person (202). */
   reverse: (eid: string, bookedOn: string, reason: string) =>
-    request<{ entries: Entry[] }>('POST', `/api/entries/${id(eid)}/reverse`, { booked_on: bookedOn, reason }),
+    request<ReverseResult>('POST', `/api/entries/${id(eid)}/reverse`, { booked_on: bookedOn, reason }),
+  /** The approvals, oldest first, or those in one state; a sub cash box sees those on its accounts. */
+  approvals: async (state?: ApprovalState) =>
+    (await request<{ approvals: Approval[] | null }>('GET', state ? `/api/approvals?state=${state}` : '/api/approvals')).approvals ?? [],
+  /** Confirms exactly the content shown: payloadSha256 of the approval the dialog showed (409 payload_mismatch otherwise). */
+  confirmApproval: (aid: string, payloadSha256: string) =>
+    request<Approval>('POST', `/api/approvals/${id(aid)}/confirm`, { confirm: true, payload_sha256: payloadSha256 }),
+  /** Withdraws the session's own approval, declines another's. */
+  cancelApproval: (aid: string) => request<Approval>('POST', `/api/approvals/${id(aid)}/cancel`, { confirm: true }),
   drafts: async () => (await request<{ drafts: Draft[] }>('GET', '/api/drafts')).drafts,
   draft: (did: string) => request<Draft>('GET', `/api/drafts/${id(did)}`),
   createDraft: (accountId: string, payload: EntryInput) => request<Draft>('POST', '/api/drafts', { account_id: accountId, payload }),

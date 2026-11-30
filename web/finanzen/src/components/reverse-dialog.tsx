@@ -1,12 +1,14 @@
+import { Users } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Input } from '@vereinos/ui/components/input';
-import { keys, useChange } from '@/api/hooks';
+import { keys, useChange, useMe } from '@/api/hooks';
 import { api, ApiError } from '@/lib/api';
 import { formatDay, isDay } from '@/lib/format';
 import { formatCents } from '@/lib/money';
 import { usePermissions } from '@/lib/rights';
-import type { Entry } from '@/types';
+import type { Entry, ReverseResult } from '@/types';
 import { Field } from './field';
 import { FormDialog } from './form-dialog';
 import { HelpLink } from './page';
@@ -26,7 +28,10 @@ function defaultDay(e: Entry, today: string): string {
  * a sub cash box, the UI does not know the account of the other half (an
  * entry does not name it, and the cash book keeps only the entries of the
  * account it shows): the dialog says why both must be own, and 404 says
- * the other half is not.
+ * the other half is not. With four eyes on (GET /api/me) it says a
+ * second person must confirm and asks for "Storno beantragen"; onDone gets
+ * the answer either way, an approval (202) also when the switch changed
+ * after the dialog opened.
  */
 export function ReverseDialog({
   entry,
@@ -37,7 +42,7 @@ export function ReverseDialog({
   entry: Entry;
   today: string;
   onClose: () => void;
-  onDone: (reversals: Entry[]) => void;
+  onDone: (result: ReverseResult) => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -46,7 +51,8 @@ export function ReverseDialog({
   const [errors, setErrors] = useState<{ day?: string; reason?: string }>({});
   const sent = useRef(false);
   const formRef = useRef<HTMLDivElement>(null);
-  const reverse = useChange((v: { day: string; reason: string }) => api.reverse(entry.id, v.day, v.reason), [keys.entries, keys.overview]);
+  const reverse = useChange((v: { day: string; reason: string }) => api.reverse(entry.id, v.day, v.reason), [keys.entries, keys.overview, keys.approvals]);
+  const fourEyes = useMe().data?.four_eyes === true;
   const scopedPair = usePermissions().scoped && entry.transfer_pair_id !== null;
   const yearOver = `${entry.year}-12-31` < today;
   const last = yearOver ? `${entry.year}-12-31` : today;
@@ -69,7 +75,7 @@ export function ReverseDialog({
     reverse.mutate(
       { day, reason: r },
       {
-        onSuccess: (answer) => onDone(answer.entries),
+        onSuccess: (answer) => onDone(answer),
         onError: () => {
           sent.current = false;
         },
@@ -80,7 +86,7 @@ export function ReverseDialog({
     <FormDialog
       open
       title={t('reverse.title', { number: entry.doc_no })}
-      submit={t('reverse.submit')}
+      submit={t(fourEyes ? 'reverse.request' : 'reverse.submit')}
       busy={reverse.isPending}
       error={reverse.error}
       errorContext={scopedPair && reverse.error instanceof ApiError && reverse.error.status === 404 ? 'pair' : 'reverse'}
@@ -92,6 +98,12 @@ export function ReverseDialog({
           {t('reverse.text', { date: formatDay(entry.booked_on, lang), amount: formatCents(entry.amount_cents, lang) })}
         </p>
         {entry.transfer_pair_id && <p className="text-body-medium">{t('reverse.pair')}</p>}
+        {fourEyes && (
+          <Alert>
+            <Users aria-hidden="true" />
+            <AlertDescription>{t('reverse.fourEyes')}</AlertDescription>
+          </Alert>
+        )}
         <HelpLink href="/hilfe/finanzen#storno" label={t('reverse.help')} className="-ms-3 self-start" />
         <Field label={t('reverse.day')} hint={yearOver ? t('reverse.dayLastOfYear', { year: entry.year }) : undefined} error={errors.day}>
           <Input

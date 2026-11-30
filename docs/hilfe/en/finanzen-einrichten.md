@@ -14,6 +14,10 @@ A fiscal year is a calendar year; entries go only into open years. For the first
 
 **Small business** (§ 19 UStG) means: the club shows no VAT. The treasury has no VAT fields; if in doubt, ask a tax adviser. The **role for notifications** gets the state of the books every month (monthly anchor); enter the identifier of a role from the role management, empty means `vorstand`.
 
+## Four eyes {#vier-augen}
+
+Below the settings is the card **Four eyes** (only with the right **Set up the treasury**). When on, a reversal takes effect only once a second person with the right **Book** or **Confirm** confirms it within 7 days ([approvals](/hilfe/finanzen-freigaben)). Only switch it on if there is at least one such second person – otherwise every reversal stays waiting and expires. **Switch on** and **Switch off** work at any time after a question and are written to the audit log; open approvals stay when it is switched off.
+
 ## Accounts {#konten}
 
 An account is a **current account** or a **cash box**. The **code** (e.g. `K1`) comes before every document number and, like the kind, cannot be changed later. For a cash box you choose how it is kept: **single records** (every income on its own, the usual case) or **open till** (with many small cash sales the takings of a day follow from the count in the evening). A **bar** is a cash box with an open till; how it is counted is under [Counting the cash](/hilfe/finanzen-zaehlen#tageslosung). An **event cash box** is opened and closed with buttons of its own, change money included: see [Event cash box](/hilfe/finanzen-festkasse). For a current account the last four digits of the IBAN are enough to recognise it. The **area** is only a suggestion for booking. A deactivated account is no longer offered when booking; its entries stay.

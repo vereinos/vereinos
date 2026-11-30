@@ -1,4 +1,5 @@
-import { Eye, PenLine } from 'lucide-react';
+import { useQueries } from '@tanstack/react-query';
+import { Eye, PenLine, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
@@ -7,7 +8,7 @@ import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { Select } from '@vereinos/ui/components/select';
 import { cn } from '@vereinos/ui/lib/utils';
-import { useAccounts, useCategories, useCostCenters, useDrafts, useEntries, useMe, useOverview, useYears } from '@/api/hooks';
+import { keys, useAccounts, useCategories, useCostCenters, useDrafts, useEntries, useMe, useOverview, usePendingApprovals, useYears } from '@/api/hooks';
 import { StatusBanners } from '@/components/banners';
 import { DraftList } from '@/components/draft-list';
 import { EntryList } from '@/components/entry-list';
@@ -21,8 +22,9 @@ import { runningBalances } from '@/lib/balance';
 import { formatDay } from '@/lib/format';
 import { formatCents } from '@/lib/money';
 import { usePermissions } from '@/lib/rights';
+import { api } from '@/lib/api';
 import type { SetupClosed } from '@/lib/setup';
-import type { Entry } from '@/types';
+import type { Approval, Entry, ReverseResult } from '@/types';
 
 /** The year to show: the one asked for if it is a fiscal year, else the year of today, else the newest. */
 export function pickYear(years: readonly number[], asked: number | null, today: string): number | null {
@@ -39,14 +41,41 @@ export function closedMessage(t: TFunction, lang: string, closed: SetupClosed): 
 }
 
 /**
+ * The entries of list whose reversal waits for approval: the object of an
+ * open approval, and for a transfer the other half too (same
+ * transfer_pair_id). An object missing from list is loaded on its own,
+ * only while list holds a transfer it could be the half of.
+ */
+function useWaiting(list: readonly Entry[], pending: readonly Approval[]): ReadonlySet<string> {
+  const byId = new Map(list.map((e) => [e.id, e]));
+  const transfers = list.some((e) => e.transfer_pair_id !== null);
+  const missing = transfers ? pending.map((a) => a.object_id).filter((id) => !byId.has(id)) : [];
+  const loaded = useQueries({
+    queries: missing.map((id) => ({ queryKey: keys.entry(id), queryFn: () => api.entry(id), gcTime: 0 })),
+  });
+  const pairs = new Set<string>();
+  const out = new Set<string>();
+  for (const a of pending) {
+    out.add(a.object_id);
+    const pair = byId.get(a.object_id)?.transfer_pair_id;
+    if (pair) pairs.add(pair);
+  }
+  for (const q of loaded) if (q.data?.transfer_pair_id) pairs.add(q.data.transfer_pair_id);
+  for (const e of list) if (e.transfer_pair_id && pairs.has(e.transfer_pair_id)) out.add(e.id);
+  return out;
+}
+
+/**
  * The cash book (/): an account as chips and a year, the opening and the
  * closing balance (from the overview), the entries page by page with the
  * balance after each, on an account the session may book on the open
  * drafts of the account and "Stornieren" at every entry that can be
  * reversed. Reading club-wide with a sub cash box, the other accounts
  * say why they are read only, the own ones are marked, and without an
- * account in the address the first own one is shown. The address holds
- * only the account ID and the year.
+ * account in the address the first own one is shown. With the right to
+ * see approvals (F4d) a line says how many wait, with a link to them, and
+ * entries waiting are marked. The address holds only the account ID and
+ * the year.
  */
 export function LedgerPage() {
   const { t, i18n } = useTranslation();
@@ -73,11 +102,15 @@ export function LedgerPage() {
   const categories = useCategories();
   const costCenters = useCostCenters();
   const drafts = useDrafts(may.book);
+  const pending = usePendingApprovals(may.approvals);
+  const pendingList = pending.data ?? [];
   const locked = useRestoreLocked();
   const [reversing, setReversing] = useState<Entry | null>(null);
   // A cash box just closed is gone from the chips: its message takes the focus.
   const [focusMessage, setFocusMessage] = useState(false);
   const location = useLocation();
+  // After a reversal that waits for approval, the message links to it.
+  const [toApprovals, setToApprovals] = useState(false);
   const [message, setMessage] = useState<string | null>(() => {
     const closed = location.state as Partial<SetupClosed> | null;
     return closed?.setup && closed.missing ? closedMessage(t, lang, closed as SetupClosed) : null;
@@ -90,6 +123,7 @@ export function LedgerPage() {
     if (accountId) next.set('account', accountId);
     if (y !== null) next.set('year', String(y));
     setMessage(null);
+    setToApprovals(false);
     setFocusMessage(false);
     setParams(next, { replace: true });
   };
@@ -118,6 +152,19 @@ export function LedgerPage() {
         )
       }
     />
+  );
+  const list = entries.data?.pages.flatMap((p) => p.entries) ?? [];
+  const waiting = useWaiting(list, pendingList);
+  const waitingBanner = pendingList.length > 0 && (
+    <Alert role="status" className="flex-col">
+      <div className="flex items-start gap-3">
+        <Users aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+        <AlertDescription>{t('ledger.waiting', { count: pendingList.length })}</AlertDescription>
+      </div>
+      <Button asChild variant="outline" className="self-start">
+        <Link to="/approvals">{t('ledger.toApprovals')}</Link>
+      </Button>
+    </Alert>
   );
   if (years.isPending || (year !== null && accounts.isPending)) {
     return (
@@ -154,7 +201,6 @@ export function LedgerPage() {
       </>
     );
   }
-  const list = entries.data?.pages.flatMap((p) => p.entries) ?? [];
   const balances = runningBalances(account.opening_cents ?? 0, list);
   const closing = overview.data?.accounts.find((a) => a.id === account.id);
   const accountDrafts = (drafts.data ?? []).filter((d) => d.account_id === account.id);
@@ -170,7 +216,14 @@ export function LedgerPage() {
           </Button>
         </Alert>
       )}
-      <Message text={message} focus={focusMessage} />
+      {waitingBanner}
+      <Message text={message} focus={focusMessage}>
+        {toApprovals && (
+          <Button asChild variant="outline">
+            <Link to="/approvals">{t('reverse.toApprovals')}</Link>
+          </Button>
+        )}
+      </Message>
       <div className="flex flex-col gap-3">
         <div role="group" aria-labelledby="ledger-account" className="flex flex-col gap-2">
           <span id="ledger-account" className="text-label-large">
@@ -276,6 +329,7 @@ export function LedgerPage() {
               onReverse={own ? setReversing : undefined}
               mayReverse={may.mayReverse}
               lockId={locked ? LOCK_NOTE_ID : undefined}
+              waiting={waiting}
             />
             {entries.hasNextPage && (
               <Button variant="outline" className="self-start" disabled={entries.isFetchingNextPage} onClick={() => void entries.fetchNextPage()}>
@@ -302,10 +356,17 @@ export function LedgerPage() {
           entry={reversing}
           today={today}
           onClose={() => setReversing(null)}
-          onDone={(reversals) => {
+          onDone={(result: ReverseResult) => {
+            const original = reversing;
             setReversing(null);
             setFocusMessage(false);
-            setMessage(t('reverse.done', { numbers: reversals.map((r) => r.doc_no).join(', ') }));
+            if (result.approval) {
+              setToApprovals(true);
+              setMessage(t('reverse.requested', { number: original.doc_no }));
+            } else {
+              setToApprovals(false);
+              setMessage(t('reverse.done', { numbers: result.entries.map((r) => r.doc_no).join(', ') }));
+            }
           }}
         />
       )}

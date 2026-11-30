@@ -25,7 +25,8 @@
     "text": "Dir fehlt das Recht, das Kassenbuch anzusehen. Frag den Vorstand oder die Kasse.",
     "book": "Buchen darf nur, wer das Recht zum Buchen hat. Frag den Vorstand oder die Kasse.",
     "setup": "Einrichten darf nur, wer das Recht „Kasse einrichten“ hat. Frag den Vorstand oder die Kasse.",
-    "count": "Zählen darf nur, wer das Recht zum Buchen hat. Frag den Vorstand oder die Kasse."
+    "count": "Zählen darf nur, wer das Recht zum Buchen hat. Frag den Vorstand oder die Kasse.",
+    "approvals": "Freigaben sieht, wer das Recht „Buchen“ oder „Bestätigen“ hat oder eine Teilkasse führt. Frag den Vorstand oder die Kasse."
   },
   "session": {
     "redirecting": "Du wirst zur Anmeldung weitergeleitet …",
@@ -150,7 +151,22 @@
       "move_reversed": "Diese Bewegung ist schon durch einen Gegeneintrag berichtigt. Nichts ist gespeichert; die Liste ist neu geladen.",
       "is_reversal_reserve": "Ein Gegeneintrag lässt sich nicht berichtigen. Nichts ist gespeichert.",
       "invalid_reserve": "Eine Angabe passt nicht: Name 1 bis 80 Zeichen, Zweck höchstens 500, Jahr der Verwendung 2000 bis 2100, Betrag über 0, der Tag des Beschlusses ab dem 1.1. des Jahres und nicht in der Zukunft, Fundstelle und Grund höchstens 200 Zeichen.",
-      "restore_unconfirmed_reserve": "Bitte bestätige zuerst im Kassenbuch die Belegnummern nach der Wiederherstellung. Nichts ist gespeichert."
+      "restore_unconfirmed_reserve": "Bitte bestätige zuerst im Kassenbuch die Belegnummern nach der Wiederherstellung. Nichts ist gespeichert.",
+      "approval_pending": "Für diese Buchung wartet schon ein Storno auf Freigabe. Unter „Freigaben“ lässt es sich bestätigen, ablehnen oder zurückziehen.",
+      "approval_closed": "Über diese Freigabe ist inzwischen entschieden. Die Liste ist neu geladen.",
+      "payload_mismatch": "Die Freigabe passt nicht mehr zu dem, was du gesehen hast. Nichts ist gebucht; die Liste ist neu geladen – bitte prüfe sie und bestätige noch einmal.",
+      "same_person_approval": "Dein eigenes Storno kannst du nicht bestätigen. Das muss eine zweite Person tun. Die Liste ist neu geladen.",
+      "expired_approval": "Die Freigabe ist abgelaufen (7 Tage ohne Entscheidung). Das Storno ist nicht gebucht; die Liste ist neu geladen. Ein neuer Antrag geht im Kassenbuch.",
+      "not_found_approval": "Diese Freigabe gibt es für dich nicht (mehr). Die Liste ist neu geladen.",
+      "invalid_approval": "Das Storno ließ sich nicht buchen: Der Tag passt nicht mehr zur Buchung. Die Freigabe bleibt offen – lehne sie ab oder ziehe sie zurück und beantrage das Storno neu.",
+      "year_closed_approval": "Das Storno ließ sich nicht buchen: Das Geschäftsjahr ist inzwischen abgeschlossen. Die Freigabe bleibt offen – lehne sie ab oder ziehe sie zurück und buche die Korrektur im offenen Jahr.",
+      "year_not_open_approval": "Das Storno ließ sich nicht buchen: Das Geschäftsjahr ist nicht offen. Die Freigabe bleibt offen – lehne sie ab oder ziehe sie zurück.",
+      "restore_unconfirmed_approval": "Das Storno ließ sich nicht buchen: Nach einer Wiederherstellung ist das Buchen gesperrt, bis die nächsten Belegnummern im Kassenbuch bestätigt sind. Die Freigabe bleibt offen – bestätige danach noch einmal.",
+      "is_reversal_approval": "Das Storno ließ sich nicht buchen: Ein Storno lässt sich nicht stornieren. Die Freigabe bleibt offen – lehne sie ab.",
+      "day_counted_approval": "Das Storno ließ sich nicht buchen: Die Kasse ist inzwischen ab einem späteren Tag gezählt. Die Freigabe bleibt offen – lehne sie ab oder ziehe sie zurück und beantrage das Storno mit einem Tag ab der letzten Zählung neu.",
+      "cash_negative_approval": "Das Storno ließ sich nicht buchen: Die Barkasse wäre am {{day}} im Minus. Die Freigabe bleibt offen – vielleicht fehlt noch eine Einnahme davor; bestätige danach noch einmal.",
+      "already_reversed_approval": "Das Storno ließ sich nicht buchen: Die Buchung ist inzwischen schon storniert. Die Freigabe bleibt offen – lehne sie ab oder ziehe sie zurück.",
+      "carry_correction_approval": "Das Storno ließ sich nicht buchen: Eine Übertragskorrektur lässt sich nicht stornieren. Die Freigabe bleibt offen – lehne sie ab."
     }
   },
   "banner": {
@@ -217,7 +233,8 @@
       "reversed": "storniert",
       "reversal": "Storno",
       "reversalOf": "Storno von {{number}}",
-      "carry": "Übertragskorrektur"
+      "carry": "Übertragskorrektur",
+      "pending": "Storno wartet auf Freigabe"
     },
     "source": {
       "MANUAL": "von Hand",
@@ -227,7 +244,12 @@
     "setUp": "Kasse einrichten",
     "setUpOther": "Einrichten darf nur, wer das Recht „Kasse einrichten“ hat. Frag den Vorstand oder die Kasse.",
     "count": "Kasse zählen",
-    "carryReason": "Übertragskorrektur beim Abschluss {{year}}, lässt sich nicht stornieren. Grund: {{reason}}"
+    "carryReason": "Übertragskorrektur beim Abschluss {{year}}, lässt sich nicht stornieren. Grund: {{reason}}",
+    "waiting_one": "{{count}} Freigabe wartet auf eine zweite Person.",
+    "waiting_other": "{{count}} Freigaben warten auf eine zweite Person.",
+    "toApprovals": "Zu den Freigaben",
+    "toApproval": "Zur Freigabe",
+    "toApprovalLabel": "Zur Freigabe von Buchung {{number}}"
   },
   "drafts": {
     "title": "Offene Entwürfe",
@@ -313,7 +335,11 @@
     "submit": "Stornieren",
     "done": "Storniert: {{numbers}}",
     "help": "Wie storniere ich richtig?",
-    "dayLastOfYear": "Das Jahr {{year}} ist vorbei; das Storno wird auf den letzten Tag des Jahres gebucht."
+    "dayLastOfYear": "Das Jahr {{year}} ist vorbei; das Storno wird auf den letzten Tag des Jahres gebucht.",
+    "fourEyes": "Vier-Augen-Prinzip: Eine zweite Person muss das Storno bestätigen. Erst dann wird es gebucht, bis dahin bleibt die Buchung unverändert. Ohne Entscheidung verfällt der Antrag nach 7 Tagen.",
+    "request": "Storno beantragen",
+    "requested": "Storno von {{number}} beantragt. Es wartet auf Freigabe durch eine zweite Person.",
+    "toApprovals": "Zu den Freigaben"
   },
   "restore": {
     "title": "Daten aus einer Sicherung zurückgespielt",
@@ -383,7 +409,23 @@
       "roleInvalid": "Bitte den Namen einer Rolle: Kleinbuchstaben, Ziffern und Bindestrich, 2 bis 32 Zeichen, z. B. vorstand.",
       "saved": "Einstellungen gespeichert."
     },
-    "wizard": "Einrichtungs-Assistent"
+    "wizard": "Einrichtungs-Assistent",
+    "fourEyes": {
+      "title": "Vier-Augen-Prinzip",
+      "state": "Zustand",
+      "on": "eingeschaltet",
+      "off": "ausgeschaltet",
+      "text": "Eingeschaltet wirkt ein Storno erst, wenn eine zweite Person es auf der Seite „Freigaben“ bestätigt. Bestätigen darf jede andere Person mit dem Recht „Buchen“ oder „Bestätigen“, innerhalb von 7 Tagen. Gebucht wird das Storno dann im Namen der Person, die es beantragt hat.",
+      "warning": "Schalte es nur ein, wenn mindestens eine zweite Person das Recht „Buchen“ oder „Bestätigen“ hat. Sonst bleibt jedes Storno liegen und verfällt nach 7 Tagen. Ausschalten geht jederzeit.",
+      "turnOn": "Einschalten",
+      "turnOff": "Ausschalten",
+      "onTitle": "Vier-Augen-Prinzip einschalten?",
+      "onText": "Ab dann wirkt jedes Storno erst, wenn eine zweite Person es bestätigt. Das Einschalten steht im Prüfprotokoll.",
+      "offTitle": "Vier-Augen-Prinzip ausschalten?",
+      "offText": "Ab dann wirkt ein Storno wieder sofort. Offene Freigaben bleiben bestehen: Sie lassen sich weiter bestätigen, ablehnen oder zurückziehen und verfallen sonst nach 7 Tagen. Das Ausschalten steht im Prüfprotokoll.",
+      "onDone": "Vier-Augen-Prinzip eingeschaltet. Stornos warten jetzt auf eine zweite Person.",
+      "offDone": "Vier-Augen-Prinzip ausgeschaltet. Stornos wirken wieder sofort."
+    }
   },
   "accounts": {
     "title": "Konten und Anfangsbestände",
@@ -1686,5 +1728,59 @@
       "submit": "Gegeneintrag eintragen",
       "done": "Der Gegeneintrag zu „{{name}}“ ist eingetragen."
     }
+  },
+  "approvals": {
+    "title": "Freigaben",
+    "subtitle": "Stornos, die auf eine zweite Person warten, und die entschiedenen. Bestätigt wird genau das, was hier steht.",
+    "help": "Freigaben in der Hilfe",
+    "off": "Das Vier-Augen-Prinzip ist ausgeschaltet: Neue Stornos wirken sofort. Offene Freigaben lassen sich weiter entscheiden.",
+    "open": "Offen",
+    "done": "Erledigt",
+    "noneOpen": "Keine Freigabe wartet.",
+    "noneDone": "Noch keine erledigte Freigabe.",
+    "more": "Mehr anzeigen",
+    "shown": "{{shown}} von {{total}} erledigten Freigaben",
+    "cardTitle": "Storno von {{number}}",
+    "cardTitleUnknown": "Storno einer Buchung",
+    "entryLoading": "Die Buchung wird geladen …",
+    "entryFailed": "Die Buchung lässt sich gerade nicht laden.",
+    "account": "Konto",
+    "amount": "Betrag",
+    "text": "Text der Buchung",
+    "bookedOn": "Tag der Buchung",
+    "day": "Tag des Stornos",
+    "reason": "Grund",
+    "requestedAt": "Beantragt am",
+    "expiresAt": "Läuft ab am",
+    "expiresIn_one": "{{at}} (noch {{count}} Tag)",
+    "expiresIn_other": "{{at}} (noch {{count}} Tage)",
+    "expiresToday": "{{at}} (heute)",
+    "decidedAt": "Entschieden am",
+    "state": "Zustand",
+    "stateName": {
+      "PENDING": "Wartet",
+      "CONFIRMED": "Bestätigt",
+      "DECLINED": "Abgelehnt",
+      "WITHDRAWN": "Zurückgezogen",
+      "EXPIRED": "Abgelaufen"
+    },
+    "pair": "Umbuchung: Storniert werden beide Hälften.",
+    "mine": "Von dir beantragt",
+    "mineText": "Du hast dieses Storno beantragt. Bestätigen muss eine andere Person.",
+    "othersDecide": "Bestätigen oder ablehnen kann eine Person mit dem Recht „Buchen“ oder „Bestätigen“, etwa der Kassenwart.",
+    "withdraw": "Zurückziehen",
+    "withdrawTitle": "Antrag zurückziehen?",
+    "withdrawText": "Das Storno wird nicht gebucht, die Buchung bleibt unverändert. Einen neuen Antrag stellst du bei Bedarf im Kassenbuch.",
+    "withdrawDone": "Antrag zurückgezogen. Die Buchung bleibt unverändert.",
+    "confirm": "Bestätigen",
+    "confirmTitle": "Storno bestätigen?",
+    "confirmText": "Mit deiner Bestätigung wird das Storno sofort gebucht, im Namen der Person, die es beantragt hat. Gebucht wird genau das:",
+    "confirmButton": "Storno buchen",
+    "confirmDone": "Storno bestätigt und gebucht. Die Gegenbuchung steht im Kassenbuch.",
+    "decline": "Ablehnen",
+    "declineTitle": "Antrag ablehnen?",
+    "declineText": "Das Storno wird nicht gebucht, die Buchung bleibt unverändert. Ein neuer Antrag ist danach möglich.",
+    "declineDone": "Antrag abgelehnt. Die Buchung bleibt unverändert.",
+    "toLedger": "Zum Kassenbuch"
   }
 }

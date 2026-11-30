@@ -203,6 +203,12 @@ export async function show(target: Locator): Promise<void> {
 export const INA = { cookie: 'ina', name: 'Ina Innig' };
 export const OLE = { cookie: 'ole', name: 'Ole Ortmann' };
 
+/**
+ * The lock of the switch of four eyes (freigaben.spec.ts): it holds for the
+ * whole treasury, so whoever reverses while it is on would get an approval.
+ */
+export const FOUR_EYES = 'finanzen-vier-augen';
+
 /** The cookie of vos-testcore that names the person of a browser context. */
 const PERSON_COOKIE = 'vos_testcore_person';
 
