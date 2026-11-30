@@ -135,6 +135,7 @@
       "year_closed_close": "The year of the count is closed; nothing more is booked in it. Count the box again today, then close it.",
       "budget_changed": "The plan has changed in the meantime, say in another window. The page is loaded anew – please check the lines and enter the decision again, with body and reference.",
       "budget_changed_budgetCopy": "The plan of the year before has changed in the meantime, say by an amendment. The page is loaded anew – please check the version offered and copy it again.",
+      "budget_changed_budgetLines": "The plan has changed in the meantime, say in another window. Your change has not been saved. The page is loaded anew – please check the lines and make the change again.",
       "budget_draft_exists": "This year has a draft already. The page is loaded anew and shows it.",
       "budget_exists": "This year has a budget by now, say from another window. The page is loaded anew and shows it.",
       "too_many_versions": "This year has 20 versions already; the treasury takes no more.",

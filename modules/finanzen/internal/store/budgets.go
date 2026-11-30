@@ -417,12 +417,13 @@ func categoryDirections(ctx context.Context, q querier) (map[string]string, erro
 // SetBudgetLines replaces every line of the draft id as sub: at most
 // MaxBudgetLines, each with a known category whose direction fits
 // (inactive ones too, so that copies of old versions pass), an area, IN
-// or OUT and 1 … MaxBudgetLineCents, no key twice. It writes
+// or OUT and 1 … MaxBudgetLineCents, no key twice. The stored lines must
+// still be seen (their lines_sha256); otherwise nothing changes. It writes
 // BUDGET_CHANGED/LINES_SET when the lines changed.
 //
-// Errors: ErrInvalid, ErrNotFound, ErrBudgetAdopted, ErrUnknownCategory,
-// ErrDirectionMismatch.
-func (s *Store) SetBudgetLines(ctx context.Context, id string, in []BudgetLineInput, sub string) (BudgetDetail, error) {
+// Errors: ErrInvalid, ErrNotFound, ErrBudgetAdopted, ErrBudgetChanged,
+// ErrUnknownCategory, ErrDirectionMismatch.
+func (s *Store) SetBudgetLines(ctx context.Context, id string, in []BudgetLineInput, seen, sub string) (BudgetDetail, error) {
 	if err := validateLines(in); err != nil {
 		return BudgetDetail{}, err
 	}
@@ -431,6 +432,9 @@ func (s *Store) SetBudgetLines(ctx context.Context, id string, in []BudgetLineIn
 		d, err := draftBudget(ctx, tx, id)
 		if err != nil {
 			return err
+		}
+		if seen != d.LinesSHA256 {
+			return ErrBudgetChanged
 		}
 		dirs, err := categoryDirections(ctx, tx)
 		if err != nil {

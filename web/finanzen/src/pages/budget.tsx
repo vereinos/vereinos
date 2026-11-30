@@ -601,17 +601,19 @@ function VersionView({
   // After a discard this part is gone: the heading of the page.
   const pageHeading = () => heading.current ?? document.querySelector('#main h1');
   /** Sends from a dialog: it closes once it worked or on a 409, the error of anything else stays in it. */
-  const send = async (call: Call, done: string, after?: () => void) => {
+  const send = async (call: Call, done: string, after?: () => void, context?: string) => {
     setError(null);
     try {
-      await run(call, done, { after });
+      await run(call, done, { after, context });
       closeAll();
       focus.restore(pageHeading);
     } catch (e) {
       setError(e);
     }
   };
-  const save = (lines: BudgetLineInput[], done: string) => void send(() => api.putBudgetLines(b.id, lines), done);
+  /** seen is the lines_sha256 of the version lines were built from; a draft changed since is refused (409). */
+  const save = (lines: BudgetLineInput[], seen: string, done: string) =>
+    void send(() => api.putBudgetLines(b.id, lines, seen), done, undefined, 'budgetLines');
 
   const byArea = AREAS.map((area) => ({
     area,
@@ -704,7 +706,7 @@ function VersionView({
           busy={busy}
           error={error}
           onClose={cancel}
-          onSave={(lines, done) => save(lines, done)}
+          onSave={(lines, seen, done) => save(lines, seen, done)}
         />
       )}
       <ConfirmDialog
@@ -717,7 +719,7 @@ function VersionView({
         onCancel={cancel}
         onConfirm={() => {
           if (action?.kind !== 'remove') return;
-          save(changedLines(b.lines, action.line, null), t('budget.line.removed'));
+          save(changedLines(b.lines, action.line, null), b.lines_sha256, t('budget.line.removed'));
         }}
       >
         {error !== null && action?.kind === 'remove' && (
@@ -914,7 +916,7 @@ function LineDialog({
   busy: boolean;
   error: unknown;
   onClose: () => void;
-  onSave: (lines: BudgetLineInput[], done: string) => void;
+  onSave: (lines: BudgetLineInput[], seen: string, done: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -947,7 +949,7 @@ function LineDialog({
       setErrors(checked.errors);
       return;
     }
-    onSave(changedLines(b.lines, editing, checked.line), t(editing ? 'budget.line.changed' : 'budget.line.added', { name: category ? categoryName(category, lang) : '' }));
+    onSave(changedLines(b.lines, editing, checked.line), b.lines_sha256, t(editing ? 'budget.line.changed' : 'budget.line.added', { name: category ? categoryName(category, lang) : '' }));
   };
   const err = (k: keyof LineForm) => (errors[k] ? t(errors[k]!) : undefined);
   return (

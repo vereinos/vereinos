@@ -135,6 +135,7 @@
       "year_closed_close": "Das Jahr der Zählung ist abgeschlossen, darin wird nichts mehr gebucht. Zähle die Kasse heute noch einmal und schließe sie dann.",
       "budget_changed": "Der Plan hat sich inzwischen geändert, etwa in einem anderen Fenster. Die Seite ist neu geladen – bitte prüfe die Positionen und trage den Beschluss noch einmal ein, mit Gremium und Fundstelle.",
       "budget_changed_budgetCopy": "Der Plan des Vorjahres hat sich inzwischen geändert, etwa durch einen Nachtrag. Die Seite ist neu geladen – bitte prüfe die angebotene Version und übernimm sie noch einmal.",
+      "budget_changed_budgetLines": "Der Plan hat sich inzwischen geändert, etwa in einem anderen Fenster. Deine Änderung ist nicht gespeichert. Die Seite ist neu geladen – bitte prüfe die Positionen und trage die Änderung noch einmal ein.",
       "budget_draft_exists": "Für dieses Jahr gibt es schon einen Entwurf. Die Seite ist neu geladen und zeigt ihn.",
       "budget_exists": "Für dieses Jahr gibt es inzwischen schon einen Haushaltsplan, etwa aus einem anderen Fenster. Die Seite ist neu geladen und zeigt ihn.",
       "too_many_versions": "Für dieses Jahr gibt es schon 20 Versionen; mehr nimmt die Kasse nicht.",

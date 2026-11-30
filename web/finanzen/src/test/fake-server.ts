@@ -492,7 +492,7 @@ export class FakeServer {
     }
     if (method === 'PUT' && seg[4] === 'lines') {
       const lines = body?.lines;
-      if (!Array.isArray(lines) || lines.length > 300) return no(400, 'invalid');
+      if (!Array.isArray(lines) || lines.length > 300 || typeof body?.lines_sha256 !== 'string') return no(400, 'invalid');
       const seen = new Set<string>();
       const out: BudgetLine[] = [];
       for (const l of lines) {
@@ -501,6 +501,9 @@ export class FakeServer {
           return no(400, 'invalid');
         }
         seen.add(key);
+      }
+      if (body.lines_sha256 !== this.budgetOf(b.id)!.lines_sha256) return no(409, 'budget_changed');
+      for (const l of lines) {
         const c = this.categories.find((x) => x.id === l.category_id);
         if (!c) return no(422, 'unknown_category');
         if (c.direction !== 'BOTH' && c.direction !== l.direction) return no(422, 'direction_mismatch');

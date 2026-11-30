@@ -10,10 +10,13 @@ import { expectHelp, menu, openMenuEntry, plain, signIn, slot, status, t } from 
 // valid version), two lines in the area of the project, adopted, a
 // supplement with a changed amount, adopted again, and the version before
 // it still readable. All four projects share one database and one budget
-// per year, so they take turns (lock finanzen-budget); a fresh run starts
+// per year, so they take turns (lock finanzen-budget); a change refused
+// because another window changed the draft meanwhile is made again on
+// the new state. A fresh run starts
 // with an empty one (docs/browserpruefung.md).
 test('Haushaltsplan', async ({ page, vos }, info) => {
-  test.setTimeout(240_000);
+  // Four projects take turns on the budget (lock), each turn with a change refused and made again.
+  test.setTimeout(480_000);
   const n = slot(info);
   const area = AREAS[n]!;
   const year = Number(day().slice(0, 4));
@@ -62,6 +65,46 @@ test('Haushaltsplan', async ({ page, vos }, info) => {
     await expect(block).toContainText('Spenden');
     await expect(block).toContainText('Versicherungen');
     await expect(block).toContainText(t('budget.areaBalance'));
+
+    // Another window changes the draft while this page shows it: the next
+    // change here is refused, the page says so and shows the other state;
+    // made again on it, the change goes through.
+    const other = await page.evaluate(
+      async ({ year, area, cents }) => {
+        const json = { 'Content-Type': 'application/json' };
+        const list = (await (await fetch(`/api/years/${year}/budgets`)).json()) as { budgets: { id: string; state: string }[] };
+        const id = list.budgets.find((b) => b.state === 'DRAFT')!.id;
+        type Line = { category_id: string; key: string; area: string; direction: string; amount_cents: number };
+        const d = (await (await fetch(`/api/budgets/${id}`)).json()) as { lines: Line[]; lines_sha256: string };
+        const lines = d.lines.map(({ category_id, area: a, direction, amount_cents, key }) => ({
+          category_id,
+          area: a,
+          direction,
+          amount_cents: key === 'insurance' && a === area && direction === 'OUT' ? cents : amount_cents,
+        }));
+        const r = await fetch(`/api/budgets/${id}/lines`, { method: 'PUT', headers: json, body: JSON.stringify({ lines, lines_sha256: d.lines_sha256 }) });
+        return { status: r.status, id };
+      },
+      { year, area, cents: Number(`7${n}00`) },
+    );
+    expect(other.status).toBe(200);
+    vos.expectAnswer(`/api/budgets/${other.id}/lines`, 409);
+    const insurance = page.getByRole('button', { name: t('budget.line.editLabel', { name: 'Versicherungen', area: t(`area.name.${area}`), direction: t('form.kindName.OUT') }), exact: true });
+    const changeInsurance = async () => {
+      await insurance.click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByLabel(t('form.amount'), { exact: true }).fill(`6${n},00`);
+      await dialog.getByRole('button', { name: t('action.save'), exact: true }).click();
+      await expect(dialog).toBeHidden();
+    };
+    await changeInsurance();
+    await expect(page.getByRole('alert').filter({ hasText: t('error.code.budget_changed_budgetLines') })).toBeVisible();
+    await expect.poll(async () => plain(await block.innerText())).toContain(euro(Number(`7${n}00`)));
+    await vos.check('Haushaltsplan anderswo geändert');
+    await changeInsurance();
+    await expect(status(page, t('budget.line.changed', { name: 'Versicherungen' }))).toBeVisible();
+    await expect.poll(async () => plain(await block.innerText())).toContain(euro(Number(`6${n}00`)));
+    await expect(page.getByText(t('error.code.budget_changed_budgetLines'), { exact: true })).toHaveCount(0);
     if (!phone) {
       // The tables of income and expenses of the area share their columns: the amounts line up.
       const lefts = await block.locator('table').evaluateAll((tables) => tables.map((tb) => tb.querySelector('thead th:nth-child(3)')!.getBoundingClientRect().left));

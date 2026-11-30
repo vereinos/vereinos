@@ -112,7 +112,7 @@ type Store interface {
 	Budgets(ctx context.Context, year int) (store.Budgets, error)
 	Budget(ctx context.Context, id string) (store.BudgetDetail, error)
 	CreateBudget(ctx context.Context, year int, sub, from string) (store.BudgetDetail, error)
-	SetBudgetLines(ctx context.Context, id string, in []store.BudgetLineInput, sub string) (store.BudgetDetail, error)
+	SetBudgetLines(ctx context.Context, id string, in []store.BudgetLineInput, seen, sub string) (store.BudgetDetail, error)
 	AdoptBudget(ctx context.Context, id string, in store.AdoptInput, sub string) (store.BudgetDetail, error)
 	DiscardBudget(ctx context.Context, id, sub string) error
 	BudgetsBy(ctx context.Context, sub string) (bool, error)

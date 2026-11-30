@@ -174,6 +174,17 @@ describe('pure rules', () => {
       expect(i18n.t('error.code.budget_changed_budgetCopy')).not.toBe(i18n.t('error.code.budget_changed'));
     }
   });
+
+  it('says on budget_changed of a line that the own change is not saved', () => {
+    expect(errorKey(new ApiError(409, 'budget_changed'), 'budgetLines')).toBe('error.code.budget_changed_budgetLines');
+    expect(de.error.code.budget_changed_budgetLines).toContain('Deine Änderung ist nicht gespeichert');
+    expect(en.error.code.budget_changed_budgetLines).toContain('Your change has not been saved');
+    for (const lng of ['de', 'en'] as const) {
+      const i18n = createI18n(lng, { fallbackLng: false });
+      expect(i18n.exists('error.code.budget_changed_budgetLines'), lng).toBe(true);
+      expect(i18n.t('error.code.budget_changed_budgetLines')).not.toBe(i18n.t('error.code.budget_changed'));
+    }
+  });
 });
 
 describe('a year without a budget', () => {
@@ -217,6 +228,7 @@ describe('a draft', () => {
 
   it('adds a line: the area from the category, the direction only for BOTH, the whole list sent (AK 2)', async () => {
     const app = await open('/budget?year=2026', () => queryButton(document.body, de.budget.line.add) !== undefined);
+    const sha = server.budgetOf(server.budgets[0]!.id)!.lines_sha256;
     const d = await addLine(app.container, { category: 'cat-bar' });
     expect(field<HTMLSelectElement>(d, 'Bereich').value).toBe('WGB');
     expect(d.textContent).toContain(t('budget.form.directionFixed', { direction: 'Einnahme' }));
@@ -233,6 +245,7 @@ describe('a draft', () => {
         { category_id: 'cat-fee', area: 'IDEELL', direction: 'IN', amount_cents: 100000 },
         { category_id: 'cat-misc', area: 'VV', direction: 'OUT', amount_cents: 123450 },
       ],
+      lines_sha256: sha,
     });
     await until(() => area(app.container, 'VV') !== null);
     expect(plain(area(app.container, 'VV')!.textContent!)).toContain('1.234,50 €');
@@ -423,6 +436,52 @@ describe('a draft', () => {
     expect(server.callsTo('GET', /^\/api\/budgets\//).length).toBeGreaterThan(loads);
     expect(adopts()).toHaveLength(1);
     expect(app.container.querySelector('[role="alert"]')!.textContent).toBe(de.error.code.budget_changed);
+  });
+
+  it('sends the lines_sha256 of the version the list came from on add, change and remove (AK 5)', async () => {
+    const app = await open('/budget?year=2026', () => queryButton(document.body, de.budget.line.add) !== undefined);
+    const sha = () => server.budgetOf(server.budgets[0]!.id)!.lines_sha256;
+    const before: string[] = [sha()];
+    const d = await addLine(app.container, { category: 'cat-rent', amount: '300' });
+    await submit(d, 'Speichern');
+    await until(() => puts().length === 1 && area(app.container, 'ZB') !== null);
+    before.push(sha());
+    await click(button(app.container, 'Hallenmiete, Zweckbetrieb, Ausgabe ändern'));
+    const e = openDialog();
+    await type(field(e, 'Betrag in Euro'), '400');
+    await submit(e, 'Speichern');
+    await until(() => puts().length === 2 && plain(area(app.container, 'ZB')!.textContent!).includes('400,00 €'));
+    before.push(sha());
+    await click(button(app.container, 'Hallenmiete, Zweckbetrieb, Ausgabe entfernen'));
+    await click(button(openDialog(), 'Entfernen'));
+    await until(() => puts().length === 3 && area(app.container, 'ZB') === null);
+    expect(puts().map((c) => c.body.lines_sha256)).toEqual(before);
+    expect(new Set(before).size).toBe(3);
+  });
+
+  it.each([
+    ['add', async (root: HTMLElement) => submit(await addLine(root, { category: 'cat-rent', amount: '300' }), 'Speichern')],
+    [
+      'remove',
+      async (root: HTMLElement) => {
+        await click(button(root, 'Mitgliedsbeiträge, ideeller Bereich, Einnahme entfernen'));
+        await click(button(openDialog(), 'Entfernen'));
+      },
+    ],
+  ])('on budget_changed of %s closes the dialog, loads anew and says the change is not saved (AK 6)', async (_, go) => {
+    const app = await open('/budget?year=2026', () => queryButton(document.body, de.budget.line.add) !== undefined);
+    // Another window changes the lines after this one loaded them.
+    const BAR = line('cat-bar', 'WGB', 'IN', 5000);
+    server.budgets[0]!.lines.push(BAR);
+    const loads = server.callsTo('GET', /^\/api\/budgets\//).length;
+    await go(app.container);
+    await until(() => app.text().includes(de.error.code.budget_changed_budgetLines));
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    await until(() => area(app.container, 'WGB') !== null);
+    expect(server.callsTo('GET', /^\/api\/budgets\//).length).toBeGreaterThan(loads);
+    expect(puts()).toHaveLength(1);
+    expect(server.budgets[0]!.lines).toEqual([FEES, BAR]);
+    expect(app.container.querySelector('[role="alert"]')!.textContent).toBe(de.error.code.budget_changed_budgetLines);
   });
 
   it('keeps a refused line in its dialog with the text of the code', async () => {
