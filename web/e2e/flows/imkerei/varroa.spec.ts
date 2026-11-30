@@ -1,4 +1,5 @@
 import { expect, test } from '../../src/check.ts';
+import { pageFetch } from '../../src/fetch.ts';
 import { startsWith } from '../../src/i18n.ts';
 import { createApiary, createHive, names, signIn, t } from './steps.ts';
 
@@ -36,10 +37,14 @@ test('Varroa', async ({ page, vos }, info) => {
   const earlier = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000);
   const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const board = new Date(earlier.getTime() - 3 * 24 * 60 * 60 * 1000);
-  const status = await page.evaluate(
-    async (body) => (await fetch('/api/varroa-counts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).status,
-    { id: crypto.randomUUID(), hiveId, method: 'NATURAL_FALL', date: day(earlier), boardInsertedAt: day(board), mites: 6 },
-  );
+  const { status } = await pageFetch(page, 'POST', '/api/varroa-counts', {
+    id: crypto.randomUUID(),
+    hiveId,
+    method: 'NATURAL_FALL',
+    date: day(earlier),
+    boardInsertedAt: day(board),
+    mites: 6,
+  });
   expect(status).toBe(201);
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: n.hive })).toBeVisible();

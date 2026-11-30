@@ -151,6 +151,7 @@ const KIND_TEXT: Record<string, string> = {
   overflow: 'Waagrechtes Scrollen',
   step: 'Schritt',
   target: 'Ziel < 48 px',
+  idle: 'networkidle',
 };
 
 /** Limit of the whole Playwright run (playwright.config.ts globalTimeout). */
@@ -418,6 +419,9 @@ export function flowTable(runs: Run[]): FlowTable {
   };
 }
 
+/** At most this many idle hints by flow, project and step in report.md. */
+const MAX_IDLE_LINES = 3;
+
 /** Findings keep at least this many lines (with "… und N weitere") next to the table. */
 const MIN_FINDING_LINES = 5;
 
@@ -486,12 +490,19 @@ export function markdown(r: Report, folder = env.outHost): string {
   }
   const hints = flows.flatMap((x) => x.hints);
   const count = (p: (f: Finding) => boolean) => unique(hints.filter(p));
+  // Every check that waited in vain cost the full time: counted per run, not as one.
+  const idle = flows.flatMap((x) => x.hints.filter((f) => f.kind === 'idle').map((f) => `${x.flow} · ${x.project} · ${f.step}`));
   const kinds = [
     ['axe moderate/minor', count((f) => f.kind === 'axe' && !f.detail.includes('(ungeprüft)'))],
     ['axe ungeprüft', count((f) => f.kind === 'axe' && f.detail.includes('(ungeprüft)'))],
+    ['networkidle', idle.length],
   ].filter(([, n]) => (n as number) > 0);
   if (kinds.length > 0) {
     tail.push(`Hinweise, kein Fehler: ${kinds.map(([k, n]) => `${k} ${n}`).join(', ')}; siehe hints in report.json.`);
+  }
+  if (idle.length > 0) {
+    const more = idle.length > MAX_IDLE_LINES ? `, … und ${idle.length - MAX_IDLE_LINES} weitere` : '';
+    tail.push(`networkidle nicht erreicht: ${idle.slice(0, MAX_IDLE_LINES).map((s) => plain(s, 120)).join('; ')}${more}.`);
   }
   const traces = [...new Set(flows.filter((x) => x.trace).map((x) => x.trace?.replace(/traces\/.*$/, 'traces/…/trace.zip')))];
   if (traces.length > 0) tail.push(`Traces der roten Läufe: ${traces.join(', ')}, ansehen unter https://trace.playwright.dev.`);

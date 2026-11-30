@@ -1,4 +1,5 @@
 import { expect, test } from '../../src/check.ts';
+import { pageFetch } from '../../src/fetch.ts';
 import { day } from '../../src/i18n.ts';
 import { createApiary, createHive, expectMenuActive, names, openMenuEntry, signIn, t } from './steps.ts';
 
@@ -134,13 +135,10 @@ test('Lager', async ({ page, vos }, info) => {
   await expect(receipt).toHaveAttribute('target', '_blank');
   await expect(purchase.getByText(t('attachments.protected'), { exact: true })).toBeVisible();
   await expect(purchase.getByRole('button', { name: t('attachments.delete', { name: 'Rechnung Apotheke.pdf' }) })).toHaveCount(0);
-  const download = await page.evaluate(async (path) => {
-    const r = await fetch(path, { credentials: 'same-origin' });
-    return { status: r.status, disposition: r.headers.get('Content-Disposition') ?? '', csp: r.headers.get('Content-Security-Policy') ?? '' };
-  }, (await receipt.getAttribute('href'))!);
+  const download = await pageFetch(page, 'GET', (await receipt.getAttribute('href'))!);
   expect(download.status).toBe(200);
-  expect(download.disposition).toMatch(/^attachment;/);
-  expect(download.csp).toBe("default-src 'none'; sandbox");
+  expect(download.headers['content-disposition'] ?? '').toMatch(/^attachment;/);
+  expect(download.headers['content-security-policy'] ?? '').toBe("default-src 'none'; sandbox");
   await vos.check('Beleg am Erwerb');
 
   // Without network the receipts are off and say why.

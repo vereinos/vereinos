@@ -1,4 +1,5 @@
 import { expect, test } from '../../src/check.ts';
+import { pageFetch } from '../../src/fetch.ts';
 import { expectMenuActive, openMenuEntry, signIn, t } from './steps.ts';
 
 // 2d-iii: the medicine record from the menu. Year, links to print view and
@@ -31,12 +32,9 @@ test('Bestandsbuch', async ({ page, vos }) => {
   await expect(csv).toHaveAttribute('href', `/api/inventory/medicine-records/${year - 1}/csv`);
   await expect(csv).toHaveAttribute('download', '');
   // The CSV comes from the server as a file; asked from the page (its session) instead of downloaded.
-  const file = await page.evaluate(async (path) => {
-    const r = await fetch(path, { credentials: 'same-origin' });
-    return { status: r.status, type: r.headers.get('Content-Type') ?? '' };
-  }, `/api/inventory/medicine-records/${year - 1}/csv`);
+  const file = await pageFetch(page, 'GET', `/api/inventory/medicine-records/${year - 1}/csv`);
   expect(file.status).toBe(200);
-  expect(file.type).toContain('text/csv');
+  expect(file.headers['content-type'] ?? '').toContain('text/csv');
 
   // The print view opens in a new tab with the page of the server, not the app.
   const [tab] = await Promise.all([page.waitForEvent('popup'), print.click()]);

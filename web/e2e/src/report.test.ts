@@ -146,6 +146,36 @@ test('report.md counts hints and known findings, but they do not fail the run', 
   assert.match(md, /Ausgenommen: 1 bekannter Befund nach web\/e2e\/allow\.ts/);
 });
 
+test('an idle hint names flow, project and step in report.md, but does not fail the run', () => {
+  const a = run('imkerei/lager', 'desktop-hell');
+  a.hints = [{ ...finding('idle', 'Netzwerk nach 20 s nicht ruhig; offen: GET /api/attachments/x'), step: 'Beleg am Erwerb' }];
+  const r = summarize([a, run('imkerei/lager', 'mobile-hell')], selftestOK, 'flows', 1);
+  assert.equal(r.result, 'ok');
+  assert.equal(EXIT[r.result], 0);
+  const md = markdown(r);
+  assert.match(md, /^# Browserprüfung .*: grün \(Exit 0\)$/m);
+  assert.match(md, /Hinweise, kein Fehler: networkidle 1;/);
+  assert.match(md, /^networkidle nicht erreicht: imkerei\/lager · desktop-hell · Beleg am Erwerb\.$/m);
+  assert.match(md, /\| imkerei\/lager \| grün \| grün \|/);
+  assert.doesNotMatch(md, /## Befunde/);
+});
+
+test('report.md names at most three idle hints and counts each run', () => {
+  const runs = ['a', 'b', 'c', 'd'].map((x) => {
+    const r = run(`spenden/${x}`, 'desktop-hell');
+    r.hints = [{ ...finding('idle', 'Netzwerk nach 20 s nicht ruhig; offen: POST /api/donations'), step: `Schritt ${x}` }];
+    return r;
+  });
+  const r = summarize(runs, selftestOK, 'flows', 1);
+  assert.equal(r.result, 'ok');
+  const md = markdown(r);
+  assert.match(md, /Hinweise, kein Fehler: networkidle 4;/);
+  assert.match(
+    md,
+    /^networkidle nicht erreicht: spenden\/a · desktop-hell · Schritt a; spenden\/b · desktop-hell · Schritt b; spenden\/c · desktop-hell · Schritt c, … und 1 weitere\.$/m,
+  );
+});
+
 test('a control under 48 px is a finding, not a hint', () => {
   const small = finding('target', 'button „Menü“: 40 × 40 px (< 48 px)');
   const r = summarize([run('imkerei/a', 'mobile-hell', [small])], selftestOK, 'flows', 1);
