@@ -133,13 +133,17 @@ type reportPage struct {
 	CarryNote string
 	// Plan is the section Soll und Ist, nil without an adopted budget.
 	Plan *planSection
+	// Reserves is the section Rücklagen, nil without a reserve with a
+	// move (F6-i).
+	Reserves *reservesSection
 }
 
 // Report renders the cash report of o: balances per account, income and
 // expense per area and category, the surplus, a column of the year
 // before when o.Prior is set, the adopted budget against the actual
-// figures when o.Budget is set, and the head of the hash chain; club, the
-// name of the club, heads it unless it is "".
+// figures when o.Budget is set, the reserves when one has a move and the
+// head of the hash chain; club, the name of the club, heads it unless it
+// is "".
 func Report(o store.Overview, club string) ([]byte, error) {
 	asOf, err := time.Parse(time.DateOnly, o.AsOf)
 	if err != nil {
@@ -158,6 +162,7 @@ func Report(o store.Overview, club string) ([]byte, error) {
 	if p.Plan, err = planOf(o, true); err != nil {
 		return nil, err
 	}
+	p.Reserves = reservesOf(o)
 	for _, a := range o.Accounts {
 		p.Accounts = append(p.Accounts, accountRow{Code: a.Code, Name: a.Name, Kind: kindNames[a.Kind], Opening: Money(a.OpeningCents),
 			OpeningMissing: a.OpeningMissing, In: Money(a.InCents), Out: Money(a.OutCents), Closing: Money(a.ClosingCents)})
@@ -330,7 +335,7 @@ var reportTemplate = template.Must(template.New("report").Parse(`<!doctype html>
 </tbody>
 </table>
 </section>
-` + reportPlanHTML + `<section>
+` + reportPlanHTML + reportReservesHTML + `<section>
 <h2>Buchungskette</h2>
 <p>{{.Entries}} · {{.Chain}}</p>
 <p>Kopf: <span class="head">{{.Head}}</span></p>
