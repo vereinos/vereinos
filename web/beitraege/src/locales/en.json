@@ -1,6 +1,7 @@
 {
   "app": { "name": "Membership fees" },
   "nav": {
+    "group": "Fees",
     "charges": "Charges",
     "rates": "Rates",
     "reductions": "Reductions",
