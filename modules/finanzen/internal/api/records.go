@@ -456,8 +456,8 @@ var processing = []record{
 			En: "Allocations to and releases from reserves with their decision and reversals: proof of the reserves to the general meeting, the auditors and the tax office (club records)",
 		},
 		Categories: i18n{
-			De: "Pseudonyme Kennung des eintragenden Kontos (sub), Zeitpunkt; Jahr, Art und Betrag (Zahlen des Vereins), Tag und Gremium des Beschlusses, Fundstelle und Grund eines Gegeneintrags (Freitexte, können Namen enthalten; die Dokumentation bittet, keine zu nennen); löscht der Kern das Konto, bleibt sub als Teil des Nachweises",
-			En: "Pseudonymous identifier of the recording account (sub), time; year, kind and amount (figures of the club), day and body of the decision, reference and reason of a reversal (free texts, may contain names; the docs ask not to name any); if the core erases the account, sub stays as part of the proof",
+			De: "Pseudonyme Kennung des eintragenden Kontos (sub), Zeitpunkt; Jahr, Art und Betrag (Zahlen des Vereins), Tag und Gremium des Beschlusses, Fundstelle und Grund eines Gegeneintrags (Freitexte, können Namen enthalten; die Dokumentation bittet, keine zu nennen); löscht der Kern das Konto, bleibt sub als Teil des Nachweises; nach Ablauf der Frist der Bewegung leert der Fristlauf sub, solange die Rücklage noch besteht",
+			En: "Pseudonymous identifier of the recording account (sub), time; year, kind and amount (figures of the club), day and body of the decision, reference and reason of a reversal (free texts, may contain names; the docs ask not to name any); if the core erases the account, sub stays as part of the proof; once the period of the move has passed, the purge run clears sub while the reserve is still held",
 		},
 		Retention: i18n{
 			De: fmt.Sprintf("Mindestens bis zum 31.12. des Jahres der Bewegung + %d Jahre; mit ihrer Rücklage gelöscht, also solange die Rücklage besteht und bis zum Ende der Frist ihrer letzten Bewegung", retention.RecordYears),

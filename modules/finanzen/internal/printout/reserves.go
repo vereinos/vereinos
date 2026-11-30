@@ -9,10 +9,11 @@ import (
 
 // The German words of the section Rücklagen of the cash report (F6-i).
 const (
-	reservesTitle   = "Rücklagen (§ 62 AO)"
-	ReservesNote    = "Rücklagen sind Beschlüsse, keine Buchungen; sie ändern Bestände und Überschuss nicht."
-	reservesExceeds = "Die Rücklagen zum 31.12. (%s) sind höher als die Endbestände aller Konten zusammen (%s)."
-	reservesTable   = "Rücklagen"
+	reservesTitle      = "Rücklagen (§ 62 AO)"
+	ReservesNote       = "Rücklagen sind Beschlüsse, keine Buchungen; sie ändern Bestände und Überschuss nicht."
+	reservesNotAudited = "Die Rücklagen sind nicht Gegenstand der Kassenprüfung."
+	reservesExceeds    = "Die Rücklagen zum 31.12. (%s) sind höher als die Endbestände aller Konten zusammen (%s)."
+	reservesTable      = "Rücklagen"
 )
 
 // reserveKindNames are the German names of the kinds of a reserve.
@@ -44,7 +45,7 @@ func figureRow(name, kind string, f store.ReserveFigures) reserveRow {
 // move: a reserve without one is no decision yet.
 func reservesOf(o store.Overview) *reservesSection {
 	r := o.Reserves
-	p := &reservesSection{Lines: []string{ReservesNote}}
+	p := &reservesSection{Lines: []string{ReservesNote, reservesNotAudited}}
 	for _, v := range r.Reserves {
 		if v.HasMoves {
 			p.Rows = append(p.Rows, figureRow(v.Name, reserveKindNames[v.Kind], v.ReserveFigures))

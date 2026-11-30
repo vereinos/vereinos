@@ -454,8 +454,9 @@ func TestReserveOverflow(t *testing.T) {
 
 // TestPurgeReserves: the purge run deletes a reserve with its moves on
 // the day after the period of its last move once they add up to 0; a
-// reserve still held stays, a reserve without moves goes after the
-// period of its creation (AK 11).
+// reserve still held stays, its moves past their period lose
+// recorded_by_sub, a reserve without moves goes after the period of its
+// creation (AK 11).
 func TestPurgeReserves(t *testing.T) {
 	ctx := context.Background()
 	f, c := clockFixture(t, noon("2015-06-01"), Options{})
@@ -467,13 +468,16 @@ func TestPurgeReserves(t *testing.T) {
 	f.move(t, done.ID, 2015, MoveRelease, 1_000, "2015-06-01")
 
 	c.set(noon("2025-12-31"))
-	if res, err := f.s.PurgeRecords(ctx); err != nil || res.Reserves != 0 || res.ReserveMoves != 0 {
+	if res, err := f.s.PurgeRecords(ctx); err != nil || res.Reserves != 0 || res.ReserveMoves != 0 || res.ReserveSubsCleared != 0 {
 		t.Fatalf("on the last day: %+v %v", res, err)
 	}
 	c.set(noon("2026-01-01"))
 	res, err := f.s.PurgeRecords(ctx)
-	if err != nil || res.Reserves != 2 || res.ReserveMoves != 2 || res.Years != 1 {
+	if err != nil || res.Reserves != 2 || res.ReserveMoves != 2 || res.ReserveSubsCleared != 1 || res.Years != 1 {
 		t.Fatalf("%+v %v", res, err)
+	}
+	if n := f.count(t, `SELECT count(*) FROM reserve_moves WHERE reserve_id = ? AND recorded_by_sub IS NULL`, held.ID); n != 1 {
+		t.Fatalf("%d moves of the held reserve without sub", n)
 	}
 	if n := f.count(t, `SELECT count(*) FROM reserves WHERE id IN (?, ?)`, idle.ID, done.ID); n != 0 {
 		t.Fatalf("%d expired reserves kept", n)
@@ -484,11 +488,45 @@ func TestPurgeReserves(t *testing.T) {
 	if n := f.count(t, `SELECT count(*) FROM reserves WHERE id = ?`, held.ID) + f.count(t, `SELECT count(*) FROM reserve_moves`); n != 2 {
 		t.Fatalf("the held reserve lost rows: %d", n)
 	}
-	if _, err := f.s.PurgeRecords(ctx); err != nil {
+	if res, err := f.s.PurgeRecords(ctx); err != nil || res.Years != 0 {
+		t.Fatalf("second run: %+v %v", res, err)
+	}
+	if d, err := f.s.Reserve(ctx, held.ID); err != nil || d.BalanceCents != 1_000 || len(d.Moves) != 1 {
+		t.Fatalf("%+v %v", d, err)
+	}
+}
+
+// TestReserveMoveSubAfterPeriod: a move past its retain_until (by the
+// clock of the database) may lose recorded_by_sub and nothing else; one
+// within its period may not (TestReserveTriggers).
+func TestReserveMoveSubAfterPeriod(t *testing.T) {
+	f, _ := clockFixture(t, noon("2015-06-01"), Options{})
+	r := f.reserve(t, ReserveFree, nil)
+	m := f.move(t, r.ID, 2015, MoveAllocate, 1_000, "2015-05-01")
+	if _, err := f.s.ReverseReserveMove(context.Background(), m.ID, "Tippfehler", "sub-kasse"); err != nil {
 		t.Fatal(err)
 	}
-	if d, err := f.s.Reserve(ctx, held.ID); err != nil || d.BalanceCents != 1_000 {
-		t.Fatalf("%+v %v", d, err)
+	mv := "'" + m.ID + "'"
+	for _, tc := range []struct{ name, q string }{
+		{"other sub", `UPDATE reserve_moves SET recorded_by_sub = 'sub-other' WHERE id = ` + mv},
+		{"amount", `UPDATE reserve_moves SET amount_cents = 1 WHERE id = ` + mv},
+		{"clear sub and reference", `UPDATE reserve_moves SET recorded_by_sub = NULL, decided_ref = 'x' WHERE id = ` + mv},
+		{"clear sub and retain_until", `UPDATE reserve_moves SET recorded_by_sub = NULL, retain_until = '2099-12-31' WHERE id = ` + mv},
+		{"clear sub and reverses_id", `UPDATE reserve_moves SET recorded_by_sub = NULL, reverses_id = NULL WHERE reverses_id = ` + mv},
+		{"clear sub and reason", `UPDATE reserve_moves SET recorded_by_sub = NULL, reason = 'Neu' WHERE reverses_id = ` + mv},
+		{"clear sub and year", `UPDATE reserve_moves SET recorded_by_sub = NULL, year = 2016 WHERE id = ` + mv},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := f.s.db.Exec(tc.q); err == nil {
+				t.Errorf("%s passed", tc.name)
+			}
+		})
+	}
+	if _, err := f.s.db.Exec(`UPDATE reserve_moves SET recorded_by_sub = NULL WHERE reserve_id = ?`, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.count(t, `SELECT count(*) FROM reserve_moves WHERE reserve_id = ? AND recorded_by_sub IS NULL AND amount_cents = 1000`, r.ID); n != 2 {
+		t.Fatalf("%d moves cleared", n)
 	}
 }
 

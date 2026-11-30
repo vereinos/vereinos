@@ -49,6 +49,9 @@ type PurgeResult struct {
 	// Reserves and ReserveMoves are rows of the reserves (F6-i).
 	Reserves     int
 	ReserveMoves int
+	// ReserveSubsCleared are moves of a reserve still held that lost
+	// recorded_by_sub past their own retain_until.
+	ReserveSubsCleared int
 }
 
 // PurgeRecords deletes the cash counts, the entries with their lines, the
@@ -56,7 +59,8 @@ type PurgeResult struct {
 // closings, the requests to reopen, the carry corrections, the marks
 // of cash box closings whose entry lies in the year and the budgets with
 // their lines past retain_until, and the reserves with their moves
-// (reserveExpired), by the earlier of the day of the store and that of
+// (reserveExpired); a move kept with its reserve past its own
+// retain_until loses recorded_by_sub. All by the earlier of the day of the store and that of
 // the database (the triggers count by the latter),
 // each year whole in its own transaction, counts, marks and lines first
 // (all point to entries), the requests to reopen and the audit before the
@@ -74,6 +78,7 @@ func (s *Store) PurgeRecords(ctx context.Context) (PurgeResult, error) {
 		UNION SELECT year FROM audits WHERE retain_until < min(?1, date('now'))
 		UNION SELECT year FROM year_reopenings WHERE retain_until < min(?1, date('now'))
 		UNION SELECT year FROM budgets WHERE retain_until < min(?1, date('now'))
+		UNION SELECT year FROM reserve_moves WHERE recorded_by_sub IS NOT NULL AND retain_until < min(?1, date('now'))
 		UNION SELECT `+reservePurgeYear+` FROM reserves r WHERE `+reserveExpired+` ORDER BY 1`, cut, retention.RecordYears)
 	if err != nil {
 		return out, fmt.Errorf("store: purge records: %w", err)
@@ -155,6 +160,11 @@ func (s *Store) PurgeRecords(ctx context.Context) (PurgeResult, error) {
 			if err != nil {
 				return err
 			}
+			cleared, err := rowsAffected(tx.ExecContext(ctx, `UPDATE reserve_moves SET recorded_by_sub = NULL
+				WHERE year = ?1 AND recorded_by_sub IS NOT NULL AND retain_until < min(?2, date('now'))`, year, cut))
+			if err != nil {
+				return err
+			}
 			closings, err := rowsAffected(tx.ExecContext(ctx, `DELETE FROM year_closings WHERE year = ?1 AND retain_until < min(?2, date('now'))`, year, cut))
 			if err != nil {
 				return err
@@ -178,6 +188,7 @@ func (s *Store) PurgeRecords(ctx context.Context) (PurgeResult, error) {
 			out.BudgetLines += budgetLines
 			out.Reserves += reserves
 			out.ReserveMoves += reserveMoves
+			out.ReserveSubsCleared += cleared
 			return nil
 		})
 		if err != nil {

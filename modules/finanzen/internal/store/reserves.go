@@ -218,11 +218,12 @@ const moveColumns = `m.id, m.reserve_id, m.year, m.kind, m.amount_cents, m.decid
 	(SELECT r.id FROM reserve_moves r WHERE r.reverses_id = m.id), m.reason, m.recorded_at`
 
 // reserveMoves are the moves of query with args, by year, decision or
-// reversal time and id.
+// reversal time, an original before its reversal on the same day, and
+// id.
 func reserveMoves(ctx context.Context, q querier, where string, args ...any) ([]ReserveMove, error) {
 	out := []ReserveMove{}
 	err := each(ctx, q, `SELECT `+moveColumns+` FROM reserve_moves m WHERE `+where+`
-		ORDER BY m.year, coalesce(m.decided_on, substr(m.recorded_at, 1, 10)), m.recorded_at, m.id`, func(r *sql.Rows) error {
+		ORDER BY m.year, coalesce(m.decided_on, substr(m.recorded_at, 1, 10)), m.recorded_at, m.reverses_id IS NOT NULL, m.id`, func(r *sql.Rows) error {
 		var m ReserveMove
 		if err := r.Scan(&m.ID, &m.ReserveID, &m.Year, &m.Kind, &m.AmountCents, &m.DecidedOn, &m.DecidedBody, &m.DecidedRef, &m.ReversesID,
 			&m.ReversedBy, &m.Reason, &m.RecordedAt); err != nil {

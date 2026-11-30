@@ -92,7 +92,14 @@ BEGIN
 	SELECT RAISE(ABORT, 'a reversal mirrors an original');
 END;
 
+-- A move is never changed; past its own retain_until it may lose
+-- recorded_by_sub (purge run), as its reserve may still be held.
 CREATE TRIGGER reserve_moves_immutable BEFORE UPDATE ON reserve_moves
+WHEN NOT (NEW.recorded_by_sub IS NULL AND OLD.retain_until < date('now')
+	AND NEW.id IS OLD.id AND NEW.reserve_id IS OLD.reserve_id AND NEW.year IS OLD.year AND NEW.kind IS OLD.kind
+	AND NEW.amount_cents IS OLD.amount_cents AND NEW.decided_on IS OLD.decided_on AND NEW.decided_body IS OLD.decided_body
+	AND NEW.decided_ref IS OLD.decided_ref AND NEW.reverses_id IS OLD.reverses_id AND NEW.reason IS OLD.reason
+	AND NEW.recorded_at IS OLD.recorded_at AND NEW.retain_until IS OLD.retain_until)
 BEGIN
 	SELECT RAISE(ABORT, 'reserve moves are immutable');
 END;

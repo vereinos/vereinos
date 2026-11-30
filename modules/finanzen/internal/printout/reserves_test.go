@@ -43,6 +43,7 @@ func TestReportReserves(t *testing.T) {
 	golden(t, "report_reserves.html", s)
 	inOrder(t, s, "<h2>Gesamt</h2>", "<h2>Rücklagen (§ 62 AO)</h2>",
 		"<p>Rücklagen sind Beschlüsse, keine Buchungen; sie ändern Bestände und Überschuss nicht.</p>",
+		"<p>Die Rücklagen sind nicht Gegenstand der Kassenprüfung.</p>",
 		"<p>Die Rücklagen zum 31.12. (7.300,00 €) sind höher als die Endbestände aller Konten zusammen (7.000,00 €).</p>",
 		`<td data-label="Rücklage">Neues Vereinsheim</td><td data-label="Art">Zweckgebunden (§ 62 Abs. 1 Nr. 1 AO)</td><td class="num" data-label="Stand 1.1.">5.000,00 €</td><td class="num" data-label="Zuführungen">2.000,00 €</td><td class="num" data-label="Auflösungen">0,00 €</td><td class="num" data-label="Stand 31.12.">7.000,00 €</td>`,
 		"&lt;b&gt;Rasenmäher&lt;/b&gt;", "Wiederbeschaffung (§ 62 Abs. 1 Nr. 2 AO)",
