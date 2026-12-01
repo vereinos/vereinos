@@ -399,24 +399,35 @@ func TestApprovalCountDifference(t *testing.T) {
 	}
 }
 
-// TestApprovalCountDifferenceLate: a confirmation more than a day after
-// the count books on the day of the count, as a late entry; the count
-// keeps its day and is created at the confirmation (F4d-vii AK 5).
+// TestApprovalCountDifferenceLate: a confirmation books on the day of the
+// count; more than a day after it the entry is a late one, the next day
+// not yet. The count keeps its day and is created at the confirmation
+// (F4d-vii AK 5).
 func TestApprovalCountDifferenceLate(t *testing.T) {
 	ctx := context.Background()
-	f := newCountFixture(t, true)
-	a := f.request(t, "2026-11-25", 5_300)
-	f.clock.set(noon("2026-11-27"))
-	if _, err := f.s.ConfirmApproval(ctx, a.ID, a.PayloadSHA256, "sub-zweite"); err != nil {
-		t.Fatal(err)
-	}
-	counts, err := f.s.Counts(ctx, f.cash, 2026)
-	if err != nil || len(counts) != 1 || counts[0].CountedOn != "2026-11-25" || !strings.HasPrefix(counts[0].CreatedAt, "2026-11-27") {
-		t.Fatalf("%+v %v", counts, err)
-	}
-	e, err := f.s.Entry(ctx, counts[0].Entry.ID)
-	if err != nil || !e.Late || e.BookedOn != "2026-11-25" || e.Kind != KindIn {
-		t.Fatalf("%+v %v", e, err)
+	for _, tc := range []struct {
+		confirmed string
+		late      bool
+	}{
+		{"2026-11-26", false},
+		{"2026-11-27", true},
+	} {
+		t.Run(tc.confirmed, func(t *testing.T) {
+			f := newCountFixture(t, true)
+			a := f.request(t, "2026-11-25", 5_300)
+			f.clock.set(noon(tc.confirmed))
+			if _, err := f.s.ConfirmApproval(ctx, a.ID, a.PayloadSHA256, "sub-zweite"); err != nil {
+				t.Fatal(err)
+			}
+			counts, err := f.s.Counts(ctx, f.cash, 2026)
+			if err != nil || len(counts) != 1 || counts[0].CountedOn != "2026-11-25" || !strings.HasPrefix(counts[0].CreatedAt, tc.confirmed) {
+				t.Fatalf("%+v %v", counts, err)
+			}
+			e, err := f.s.Entry(ctx, counts[0].Entry.ID)
+			if err != nil || e.Late != tc.late || e.BookedOn != "2026-11-25" || e.Kind != KindIn {
+				t.Fatalf("%+v %v", e, err)
+			}
+		})
 	}
 }
 
@@ -557,7 +568,6 @@ func TestApprovalCountDifferenceChanged(t *testing.T) {
 		{"entry on the day", func(t *testing.T, f countFixture) { f.book(t, f.income(f.cash, "2026-11-25", 100)) }, ErrCountChanged},
 		{"entry before the day", func(t *testing.T, f countFixture) { f.book(t, f.expense(f.cash, "2026-11-20", 100)) }, ErrCountChanged},
 		{"count without difference", func(t *testing.T, f countFixture) { f.save(t, f.cash, "2026-11-25", 5_000, nil, nil) }, ErrCountChanged},
-		{"count of the open till", nil, nil},
 		{"cash mode changed", func(t *testing.T, f countFixture) {
 			a, err := f.s.RequestPatchAccount(ctx, f.cash, AccountPatch{CashMode: Opt[string]{Set: true, Value: ptr(CashOpenTill)}}, "sub-setup")
 			if err != nil {
@@ -580,14 +590,6 @@ func TestApprovalCountDifferenceChanged(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newCountFixture(t, true)
 			a := f.request(t, "2026-11-25", 4_900)
-			if tc.change == nil {
-				// Counting another cash box changes nothing of this one.
-				f.save(t, f.till, "2026-11-25", 5_000, nil, nil)
-				if _, err := f.s.ConfirmApproval(ctx, a.ID, a.PayloadSHA256, "sub-zweite"); err != nil {
-					t.Fatal(err)
-				}
-				return
-			}
 			tc.change(t, f)
 			before := f.state(t)
 			if _, err := f.s.ConfirmApproval(ctx, a.ID, a.PayloadSHA256, "sub-zweite"); !errors.Is(err, tc.want) {
@@ -600,6 +602,17 @@ func TestApprovalCountDifferenceChanged(t *testing.T) {
 				t.Fatalf("state %s", st)
 			}
 		})
+	}
+}
+
+// TestApprovalCountDifferenceOtherBox: counting another cash box changes
+// nothing of the waiting count, which is confirmed.
+func TestApprovalCountDifferenceOtherBox(t *testing.T) {
+	f := newCountFixture(t, true)
+	a := f.request(t, "2026-11-25", 4_900)
+	f.save(t, f.till, "2026-11-25", 5_000, nil, nil)
+	if _, err := f.s.ConfirmApproval(context.Background(), a.ID, a.PayloadSHA256, "sub-zweite"); err != nil {
+		t.Fatal(err)
 	}
 }
 

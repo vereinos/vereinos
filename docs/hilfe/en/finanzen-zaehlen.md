@@ -38,7 +38,7 @@ When [four eyes](/hilfe/finanzen-vier-augen#zaehlung) is on, the button reads **
 
 ## Daily report and count record {#bericht}
 
-After saving you see Counted, Cash book, Difference and – if something was booked – the **document number**. **Print the daily report** (open till) or **Print the count record** (box with single entries) opens the page to print in a new window: with the denominations, the sum, a control number to compare with the saved state and a line for the signature. If the browser blocks the window, the treasury says so; allow pop-ups for this page then.
+After saving you see Counted, Cash book, Difference and – if something was booked – the **document number**. If a count with a difference waits for a second person, the document number and the count record come only with the confirmation ([Four eyes](/hilfe/finanzen-vier-augen#zaehlung)). **Print the daily report** (open till) or **Print the count record** (box with single entries) opens the page to print in a new window: with the denominations, the sum, a control number to compare with the saved state and a line for the signature. If the browser blocks the window, the treasury says so; allow pop-ups for this page then.
 
 Under **Counts** you find all counts of the year, newest first, each with day, counted, difference, document and a button to print again. **Done** leads to the cash book, where the daily takings show the mark “Count”.
 

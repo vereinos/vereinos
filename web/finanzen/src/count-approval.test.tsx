@@ -3,6 +3,7 @@ import de from './locales/de.json';
 import { createI18n } from './i18n';
 import { ApiError } from './lib/api';
 import { forgetCount } from './lib/count';
+import { formatTime } from './lib/format';
 import { errorKey } from './lib/errors';
 import { FakeServer } from './test/fake-server';
 import { button, click, controls, field, openDialog, plain, queryButton, renderApp, submit, type, until } from './test/helpers';
@@ -52,14 +53,50 @@ describe('Zählen with four eyes', () => {
     expect(queryButton(app.container, 'Speichern')).toBeUndefined();
     await shortfall(app.container);
     await submit(app.container, de.countApproval.request);
-    await until(() => plain(app.text()).includes('Zählung der Kasse B1 mit Differenz beantragt – wartet auf Freigabe durch eine zweite Person, die Buchen oder Bestätigen darf.'));
-    expect(app.text()).toContain(SENT);
+    await until(() => plain(app.text()).includes('Zählung der Kasse B1 mit Differenz beantragt. Jetzt muss eine zweite Person bestätigen, die Buchen oder Bestätigen darf.'));
+    // Until when, the next step, what not to do meanwhile, why there is nothing to print.
+    const deadline = formatTime(server.approvals[0]!.expires_at, 'de');
+    expect(app.text()).toContain(`Sie hat 7 Tage Zeit, bis ${deadline}. Danach verfällt der Antrag.`);
+    expect(app.text()).toContain(de.countApproval.next.sent);
+    expect(app.text()).toContain(de.countApproval.keep);
     expect(app.text()).toContain(de.countApproval.notCounted);
+    expect(de.countApproval.notCounted).toContain('Beleg und Zählprotokoll entstehen erst mit der Bestätigung');
     expect(button(app.container, de.countApproval.toApprovals).getAttribute('href')).toBe('/approvals');
     expect(queryButton(app.container, de.count.printRecord)).toBeUndefined();
     expect(posts()).toHaveLength(1);
     expect(server.counts).toEqual([]);
     expect(server.approvals.map((a) => [a.action, a.object_id, a.cash_box, a.state])).toEqual([['COUNT_DIFFERENCE', 'acc-cash', 'B1', 'PENDING']]);
+  });
+
+  it('the note names what "not counted" means in practice', () => {
+    expect(de.countApproval.hint).toContain('Bis dahin gilt die Kasse als nicht gezählt und lässt sich nicht schließen.');
+  });
+
+  it('without a message to anyone the waiting message says to tell the second person', async () => {
+    server.notified = false;
+    const app = await openCount();
+    await shortfall(app.container);
+    await submit(app.container, de.countApproval.request);
+    await until(() => app.text().includes(de.countApproval.requestedTitle));
+    expect(app.text()).toContain(de.countApproval.next.tell);
+    expect(app.text()).not.toContain(de.countApproval.next.sent);
+  });
+
+  // The sentences above the button follow what the button does: request or save.
+  it.each([
+    ['four eyes, shortfall', true, 'acc-cash', '#count-2000', '2', de.countApproval.differenceHintOut, de.countApproval.final, [de.count.differenceHintOut, de.count.final]],
+    ['four eyes, surplus', true, 'acc-cash', '#count-5000', '2', de.countApproval.differenceHintIn, de.countApproval.final, [de.count.differenceHintIn, de.count.final]],
+    ['no four eyes, shortfall', false, 'acc-cash', '#count-2000', '2', de.count.differenceHintOut, de.count.final, [de.countApproval.differenceHintOut, de.countApproval.final]],
+    ['four eyes, no difference', true, 'acc-cash', '#count-5000', '1', null, de.count.final, [de.countApproval.final]],
+    ['four eyes, open till', true, 'acc-till', '#count-5000', '3', null, 'Die Zählung wird unveränderlich gespeichert.', [de.countApproval.final]],
+  ] as const)('%s: the texts above the button', async (_, on, account, input, n, hint, final, absent) => {
+    server.settings.four_eyes = on;
+    const app = await openCount(account);
+    await type(app.container.querySelector<HTMLInputElement>(input)!, n);
+    const text = plain(app.text());
+    if (hint) expect(text).toContain(hint);
+    expect(text).toContain(final);
+    for (const a of absent) expect(text).not.toContain(a);
   });
 
   it('shows the waiting message also when four eyes went on after the page loaded', async () => {
@@ -179,10 +216,16 @@ describe('approvals of a count', () => {
     const text = plain(dialog.textContent!);
     expect(text).toContain('Zählung der Kasse B1 bestätigen?');
     expect(text).toContain('Stückelung');
+    // "Bestätigt wird" of the card stands not twice; the pieces follow the difference; a late confirmation is explained.
+    expect(text).not.toContain(de.countApproval.card.what);
+    expect(text.indexOf('Stückelung2 × 20 €')).toBeGreaterThan(text.indexOf('Differenz−1,50 €'));
+    expect(text.indexOf('Stückelung2 × 20 €')).toBeLessThan(text.indexOf('Begründung'));
+    expect(text).toContain('als Nachbuchung gekennzeichnet');
     for (const want of ['2 × 20 €40,00 €', '1 × 5 €5,00 €', '1 × 0,50 €0,50 €', 'Differenz−1,50 € Fehlbetrag']) expect(text).toContain(want);
     expect(text).not.toContain('0 × ');
     expect(text).not.toContain('bezeug');
-    expect(dialog.querySelector('a[href$="/hilfe/finanzen-vier-augen#zaehlung"]')).toBeTruthy();
+    // The help has visible text, not only an icon.
+    expect(plain(dialog.querySelector('a[href$="/hilfe/finanzen-vier-augen#zaehlung"]')!.textContent!)).toContain(de.countApproval.card.dialogHelp);
     await click(button(dialog, de.countApproval.card.confirmButton));
     await until(() => status(app.container).includes('Zählung bestätigt.'));
     expect(server.callsTo('POST', `/api/approvals/${a.id}/confirm`)[0]!.body).toEqual({ confirm: true, payload_sha256: a.payload_sha256 });

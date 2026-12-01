@@ -21,7 +21,7 @@ import { LOCK_NOTE_ID, useRestoreLocked } from '@/components/restore-banner';
 import { NoOwnCashBox } from '@/components/sub-cash';
 import { ChangeError, Empty, ErrorView, Loading, NoAccessPage } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
-import { noticeKey, useApprovalNotice } from '@/lib/approval-notice';
+import { useApprovalNotice } from '@/lib/approval-notice';
 import {
   countArea,
   countBody,
@@ -47,7 +47,7 @@ import {
   rowTotal,
   validateCount,
 } from '@/lib/count';
-import { formatDay } from '@/lib/format';
+import { formatDay, formatTime } from '@/lib/format';
 import { formatCents, formatSigned } from '@/lib/money';
 import { categoryName } from '@/lib/names';
 import { useOnline } from '@/lib/online';
@@ -126,7 +126,7 @@ function Counting() {
   };
   const [saved, setSaved] = useState<Count | null>(null);
   // The waiting message of a count with a difference (202): code and whether the role learnt of it.
-  const [requested, setRequested] = useState<{ code: string; notified: boolean } | null>(null);
+  const [requested, setRequested] = useState<{ code: string; notified: boolean; until: string } | null>(null);
   const counted = day ?? today;
 
   const header = <PageHeader title={t('count.title')} help="/hilfe/finanzen-zaehlen#zaehlen" />;
@@ -161,7 +161,7 @@ function Counting() {
       />
     );
   }
-  if (requested) return <Requested code={requested.code} notified={requested.notified} />;
+  if (requested) return <Requested {...requested} />;
   if (!account) {
     return (
       <>
@@ -205,7 +205,7 @@ function Counting() {
         today={today}
         onDay={setDay}
         onSaved={setSaved}
-        onRequested={(notified) => setRequested({ code: account.code, notified })}
+        onRequested={(notified, until) => setRequested({ code: account.code, notified, until })}
       />
     </>
   );
@@ -224,7 +224,7 @@ function CountSheet({
   today: string;
   onDay: (day: string) => void;
   onSaved: (c: Count) => void;
-  onRequested: (notified: boolean) => void;
+  onRequested: (notified: boolean, until: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -294,7 +294,7 @@ function CountSheet({
         const c = await api.saveCount(account.id, countBody(form, p, offered, account));
         forgetCount(account.id);
         if (isRequested(c)) {
-          onRequested(c.notified);
+          onRequested(c.notified, c.approval.expires_at);
           void qc.invalidateQueries({ queryKey: keys.approvals });
           return;
         }
@@ -428,7 +428,9 @@ function CountSheet({
               <h2 id="count-line" className="text-title-medium">
                 {t('count.differenceTitle', { diff: diffText(diff) })}
               </h2>
-              <p className="text-body-medium text-on-surface-variant">{t(diff > 0 ? 'count.differenceHintIn' : 'count.differenceHintOut')}</p>
+              <p className="text-body-medium text-on-surface-variant">
+                {t(`${gated ? 'countApproval' : 'count'}.${diff > 0 ? 'differenceHintIn' : 'differenceHintOut'}`)}
+              </p>
               <Field label={t('count.reason')} hint={t('count.reasonHint')} error={errors.reason ? t(errors.reason, { max: MAX_REASON }) : undefined}>
                 <Input enterKeyHint="done" autoComplete="off" value={form.reason} onChange={(e) => change({ reason: e.target.value }, ['reason'])} />
               </Field>
@@ -460,7 +462,7 @@ function CountSheet({
           <ChangeError error={error} context="count" />
           {p && !dayErr && (
             <p id={FINAL_NOTE_ID} className="text-body-medium text-on-surface-variant">
-              {t(p.mode === 'OPEN_TILL' ? 'count.finalTill' : 'count.final', { day: formatDay(p.day, lang) })}
+              {t(p.mode === 'OPEN_TILL' ? 'count.finalTill' : gated ? 'countApproval.final' : 'count.final', { day: formatDay(p.day, lang) })}
             </p>
           )}
           {!touched && (
@@ -657,14 +659,18 @@ function Counted({ count, account, onRecount }: { count: Count; account: Account
 /**
  * After 202 (F4d-vii): the count with a difference waits for a second
  * person; nothing is saved, so there is nothing to print. The message
+ * says until when, who has to act and what not to do meanwhile, and
  * takes the focus, as the form is gone.
  */
-function Requested({ code, notified }: { code: string; notified: boolean }) {
-  const { t } = useTranslation();
+function Requested({ code, notified, until }: { code: string; notified: boolean; until: string }) {
+  const { t, i18n } = useTranslation();
   return (
     <>
       <PageHeader title={t('countApproval.requestedTitle')} help="/hilfe/finanzen-vier-augen#zaehlung" />
-      <Message text={t('countApproval.requested', { code, notice: t(noticeKey(notified)) })} focus waiting>
+      <Message text={t('countApproval.requested', { code })} focus waiting>
+        <p className="text-body-medium">{t('countApproval.until', { until: formatTime(until, i18n.language) })}</p>
+        <p className="text-body-medium">{t(notified ? 'countApproval.next.sent' : 'countApproval.next.tell')}</p>
+        <p className="text-body-medium">{t('countApproval.keep')}</p>
         <p className="text-body-medium">{t('countApproval.notCounted')}</p>
         <Button asChild variant="outline">
           <Link to="/approvals">{t('countApproval.toApprovals')}</Link>

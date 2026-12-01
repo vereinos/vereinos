@@ -80,7 +80,10 @@ func lastCountID(ctx context.Context, q querier, id string) (*string, error) {
 // count that books no difference of a ledger box (any more) is
 // ErrCountChanged. Then no COUNT_DIFFERENCE of the cash box may be open
 // (ErrApprovalPending). It writes APPROVAL/REQUESTED. It does not read
-// settings.four_eyes: the caller asks only when four eyes is on.
+// settings.four_eyes: the caller asks only when four eyes is on. Should
+// four eyes go off in between, the request still stands and its
+// confirmation has the effect of a count at once, with a second person
+// on top: harmless, so not checked again.
 func (s *Store) RequestCountDifference(ctx context.Context, accountID string, in CountInput, sub string) (Approval, error) {
 	var out Approval
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {

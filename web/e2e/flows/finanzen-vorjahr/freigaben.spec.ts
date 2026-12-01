@@ -767,6 +767,14 @@ async function countShort(page: Page, accountId: string): Promise<Locator> {
   return request;
 }
 
+/** Whether the middle of el is el itself on the screen, not the sticky bar or the menu over it. */
+async function uncovered(el: Locator): Promise<boolean> {
+  return el.evaluate((node) => {
+    const r = node.getBoundingClientRect();
+    return node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  });
+}
+
 /** The counts of accountId in the year of today (GET …/counts, reading only). */
 async function countsOf(page: Page, accountId: string): Promise<{ diff_cents: number; entry: { doc_no: string } | null }[]> {
   const year = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric' }).format(new Date());
@@ -803,14 +811,17 @@ test('Zählung mit Differenz mit Freigabe', async ({ page, vos }, info) => {
         const request = await countShort(page, boxId);
         const hint = page.getByText(t('countApproval.hint', notice), { exact: true });
         await expect(hint).toBeVisible();
-        await request.evaluate((el) => el.scrollIntoView({ block: 'end', behavior: 'instant' }));
-        await expect(hint).toBeInViewport();
-        await expect(request).toBeInViewport();
+        // Note and button together in the picture, above the sticky result bar and the menu.
+        await show(request);
+        await expect(hint).toBeInViewport({ ratio: 1 });
+        for (const el of [hint, request]) expect(await uncovered(el), 'not covered').toBe(true);
         await vos.check('Zählung mit Differenz, Hinweis und Knopf');
         await request.click();
         const asked = status(page, t('countApproval.requested', { code: box, ...notice }));
         await expect(asked).toBeVisible();
         await expect(asked.getByText(t('countApproval.notCounted'), { exact: true })).toBeVisible();
+        await expect(asked.getByText(t('countApproval.keep'), { exact: true })).toBeVisible();
+        await expect(asked.getByText(t('countApproval.next.sent'), { exact: true })).toBeVisible();
         await expect(asked.getByRole('link', { name: t('countApproval.toApprovals'), exact: true })).toBeVisible();
         await expect(page.getByRole('button', { name: t('count.printRecord'), exact: true })).toHaveCount(0);
         expect(await countsOf(page, boxId), 'no count yet').toEqual([]);
@@ -842,7 +853,7 @@ test('Zählung mit Differenz mit Freigabe', async ({ page, vos }, info) => {
         vos.expectAnswer(`/api/approvals/${countId}/confirm`, 409);
         await confirmIt.click();
         const confirm = page.getByRole('dialog', { name: t('countApproval.card.confirmTitle', { code: box }) });
-        // The dialog shows the pieces to compare with the money: its start, then its buttons.
+        // The dialog shows the pieces to compare with the money right after the difference: its start, then its end with the buttons.
         const pieces = confirm.getByText(t('countApproval.card.pieces'), { exact: true });
         await atStart(confirm, confirm.getByText(t('countApproval.card.confirmText'), { exact: true }));
         await vos.check('Freigaben, Zählung bestätigen, Anfang');
@@ -850,7 +861,8 @@ test('Zählung mit Differenz mit Freigabe', async ({ page, vos }, info) => {
         await expect(pieces).toBeVisible();
         const book = confirm.getByRole('button', { name: t('countApproval.card.confirmButton'), exact: true });
         await reachable(confirm, book);
-        await vos.check('Freigaben, Zählung bestätigen, Stückelung und Knöpfe');
+        await expect(confirm.getByRole('link', { name: t('countApproval.card.dialogHelp') })).toBeVisible();
+        await vos.check('Freigaben, Zählung bestätigen, Ende');
         await book.click();
         const changed = page.getByRole('alert').filter({ hasText: t('error.code.count_changed_approvalCount') });
         await expect(changed).toBeVisible();

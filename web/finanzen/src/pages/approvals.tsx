@@ -306,7 +306,7 @@ function Approvals() {
         onConfirm={() => void send()}
         extra={
           decision?.approval.action === ACTION_COUNT_DIFFERENCE && kind === 'confirm' ? (
-            <HelpLink href="/hilfe/finanzen-vier-augen#zaehlung" iconOnly label={t('countApproval.card.help')} />
+            <HelpLink href="/hilfe/finanzen-vier-augen#zaehlung" label={t('countApproval.card.dialogHelp')} className="-ms-3" />
           ) : undefined
         }
       >
@@ -493,7 +493,8 @@ function Facts({
       {opening && <p>{t('approvals.openCashBox.what')}</p>}
       {closingBox && <p>{t('approvals.closeCashBox.what')}</p>}
       {change && <p>{t(`accountChange.card.what.${changeKey(change)}`, { defaultValue: '' })}</p>}
-      {count && <p>{t('countApproval.card.what')}</p>}
+      {/* The dialog says the same in its text. */}
+      {count && !number && <p>{t('countApproval.card.what')}</p>}
       {!known && <p className="text-on-surface-variant">{t('approvals.unknown.text')}</p>}
       <dl className="flex flex-col gap-1">
         {reverse && e && (
@@ -642,15 +643,6 @@ function CountRows({ approval: a, count: p, pieces }: { approval: Approval; coun
       <Row label={t('count.counted')} value={money(p.counted_cents)} />
       <Row label={t('count.book')} value={money(p.book_cents)} />
       <Row label={t('count.diff')} value={diff} wrap />
-      <Block label={t('count.reason')} value={p.reason} />
-      {(p.lines ?? []).map((l, i) => (
-        <Row
-          key={i}
-          label={t('countApproval.card.line', { area: t(`area.name.${l.area}`, { defaultValue: l.area }) })}
-          value={category(l.category_id)}
-          wrap
-        />
-      ))}
       {pieces && (
         <div className="flex flex-col gap-0.5">
           <dt className="text-on-surface-variant">{t('countApproval.card.pieces')}</dt>
@@ -670,6 +662,14 @@ function CountRows({ approval: a, count: p, pieces }: { approval: Approval; coun
           </dd>
         </div>
       )}
+      <Block label={t('count.reason')} value={p.reason} />
+      {(p.lines ?? []).map((l, i) => (
+        <Row
+          key={i}
+          label={t('countApproval.card.line', { area: t(`area.name.${l.area}`, { defaultValue: l.area }) })}
+          value={category(l.category_id)}
+        />
+      ))}
     </>
   );
 }

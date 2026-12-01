@@ -2430,11 +2430,20 @@
     }
   },
   "countApproval": {
-    "hint": "Vier-Augen-Prinzip ist an: Eine Zählung mit Differenz gilt erst, wenn eine zweite Person mit „Buchen“ oder „Bestätigen“ binnen 7 Tagen zustimmt. Bis dahin gilt die Kasse als nicht gezählt. {{notice}}",
+    "hint": "Vier-Augen-Prinzip ist an: Eine Zählung mit Differenz gilt erst, wenn eine zweite Person mit „Buchen“ oder „Bestätigen“ binnen 7 Tagen zustimmt. Bis dahin gilt die Kasse als nicht gezählt und lässt sich nicht schließen. {{notice}}",
+    "final": "Die Zählung wird erst gespeichert, wenn eine zweite Person bestätigt.",
+    "differenceHintIn": "Der Überschuss wird erst als Einnahme „Kassendifferenz“ gebucht, wenn eine zweite Person bestätigt.",
+    "differenceHintOut": "Der Fehlbetrag wird erst als Ausgabe „Kassendifferenz“ gebucht, wenn eine zweite Person bestätigt.",
     "request": "Zählung beantragen",
     "requestedTitle": "Zählung beantragt",
-    "requested": "Zählung der Kasse {{code}} mit Differenz beantragt – wartet auf Freigabe durch eine zweite Person, die Buchen oder Bestätigen darf. {{notice}}",
-    "notCounted": "Bis zur Bestätigung gilt die Kasse als nicht gezählt: Es gibt noch keinen Beleg und nichts zu drucken.",
+    "requested": "Zählung der Kasse {{code}} mit Differenz beantragt. Jetzt muss eine zweite Person bestätigen, die Buchen oder Bestätigen darf.",
+    "until": "Sie hat 7 Tage Zeit, bis {{until}}. Danach verfällt der Antrag.",
+    "next": {
+      "sent": "Alle mit der Rolle für Benachrichtigungen bekommen eine Nachricht. Gehört die zweite Person nicht dazu, sag ihr Bescheid: Sie öffnet „Freigaben“ und vergleicht die Stückelung mit dem Geld.",
+      "tell": "Es geht keine Nachricht hinaus. Sag der zweiten Person Bescheid: Sie öffnet „Freigaben“ und vergleicht die Stückelung mit dem Geld."
+    },
+    "keep": "Buche bis dahin nichts auf dieser Kasse und zähle sie nicht neu, sonst gilt der Antrag nicht mehr.",
+    "notCounted": "Bis zur Bestätigung gilt die Kasse als nicht gezählt und lässt sich nicht schließen. Darum gibt es hier nichts zu drucken: Beleg und Zählprotokoll entstehen erst mit der Bestätigung.",
     "toApprovals": "Zu den Freigaben",
     "card": {
       "title": "Kasse {{code}}: Zählung mit Differenz",
@@ -2453,7 +2462,8 @@
       "withdrawText": "Die Zählung wird nicht gespeichert, es wird nichts gebucht. Zähle danach bei Bedarf neu.",
       "withdrawDone": "Antrag zurückgezogen. Die Kasse gilt weiter als nicht gezählt.",
       "confirmTitle": "Zählung der Kasse {{code}} bestätigen?",
-      "confirmText": "Vergleiche die Stückelung am besten mit dem Geld. Mit deiner Bestätigung wird die Zählung sofort gespeichert und die Differenz gebucht, im Namen der Person, die gezählt hat. Wurde seitdem auf der Kasse gebucht oder neu gezählt, geschieht nichts.",
+      "confirmText": "Vergleiche die Stückelung am besten mit dem Geld. Mit deiner Bestätigung wird die Zählung sofort gespeichert und die Differenz gebucht, im Namen der Person, die gezählt hat. Bestätigst du erst Tage später, trägt die Buchung trotzdem den Tag der Zählung und ist als Nachbuchung gekennzeichnet. Wurde seitdem auf der Kasse gebucht oder neu gezählt, geschieht nichts.",
+      "dialogHelp": "Hilfe zur Zählung",
       "confirmButton": "Differenz buchen",
       "confirmDone": "Zählung bestätigt. Zählung und Differenz der Kasse {{code}} stehen im Kassenbuch.",
       "declineTitle": "Antrag ablehnen?",

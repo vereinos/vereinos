@@ -132,8 +132,8 @@ func Message(a store.Approval, role, moduleURL string) notify.Notification {
 		}
 	case a.Action == store.ActionCountDifference && code.MatchString(a.CashBox):
 		text = notify.Text{
-			"de": "Eine Zählung der Kasse " + a.CashBox + " mit Differenz wartet auf die Bestätigung durch eine zweite Person, die Buchen oder Bestätigen darf." + de,
-			"en": "A count of the cash box " + a.CashBox + " with a difference is waiting for confirmation by a second person who may book or confirm." + en,
+			"de": "Zählung der Kasse " + a.CashBox + " mit Differenz: Bitte prüfen und bestätigen (wer Buchen oder Bestätigen darf)." + de,
+			"en": "Count of the cash box " + a.CashBox + " with a difference: please check and confirm (anyone who may book or confirm)." + en,
 		}
 	default:
 		text = notify.Text{

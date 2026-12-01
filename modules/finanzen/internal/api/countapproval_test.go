@@ -138,8 +138,8 @@ func TestCountDifferenceApproval(t *testing.T) {
 		}
 	}
 	for i, code := range []string{"K1", "K3", "K4"} {
-		if i >= len(notes) || notes[i] != "Eine Zählung der Kasse "+code+" mit Differenz wartet auf die Bestätigung durch eine zweite Person, "+
-			"die Buchen oder Bestätigen darf. Offen bis 02.12.2026." {
+		if i >= len(notes) || notes[i] != "Zählung der Kasse "+code+" mit Differenz: Bitte prüfen und bestätigen (wer Buchen oder Bestätigen darf). "+
+			"Offen bis 02.12.2026." {
 			t.Fatalf("notifications %q", notes)
 		}
 	}
