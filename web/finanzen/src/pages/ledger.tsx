@@ -349,7 +349,9 @@ export function LedgerPage() {
           account={account}
           today={today}
           onDone={(m, target) => {
-            choose(target, year);
+            // A request leaves the box open and its cash book where it is.
+            if (target) choose(target, year);
+            setToApprovals(target === null);
             setMessage(m);
             setFocusMessage(true);
           }}

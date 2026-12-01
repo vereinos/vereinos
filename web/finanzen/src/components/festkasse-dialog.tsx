@@ -1,13 +1,15 @@
-import { ChevronDown } from 'lucide-react';
+import { ChevronDown, Users } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Input } from '@vereinos/ui/components/input';
 import { Select } from '@vereinos/ui/components/select';
-import { keys, useChange } from '@/api/hooks';
+import { keys, useChange, useMe } from '@/api/hooks';
 import { api } from '@/lib/api';
+import { noticeKey, useApprovalNotice } from '@/lib/approval-notice';
 import { changeSources, type FestErrors, festErrors, type FestForm, festInput, suggestCode } from '@/lib/festkasse';
 import { formatCents } from '@/lib/money';
-import { type Account, AREAS, type CashBoxResult } from '@/types';
+import { type Account, AREAS } from '@/types';
 import { Choice } from './choice';
 import { Field } from './field';
 import { FormDialog } from './form-dialog';
@@ -19,6 +21,10 @@ import { focusFirstError } from './yes-no';
  * the change money comes from, its amount and the day, in one call
  * (POST /api/festkassen). The call goes out once; onDone gets the message
  * and the new account, so the page can offer to assign a sub cash box.
+ * With four eyes on (GET /api/me) it says a second person must confirm
+ * and asks for "Öffnen beantragen"; an approval (202, also when the switch
+ * changed after the dialog opened) gives onDone the waiting message and
+ * no account.
  */
 export function FestkasseDialog({
   accounts,
@@ -29,7 +35,7 @@ export function FestkasseDialog({
   accounts: readonly Account[];
   today: string;
   onClose: () => void;
-  onDone: (message: string, account: Account) => void;
+  onDone: (message: string, account: Account | null) => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -38,7 +44,9 @@ export function FestkasseDialog({
   const [errors, setErrors] = useState<FestErrors>({});
   const sending = useRef(false);
   const box = useRef<HTMLDivElement>(null);
-  const open = useChange((body: ReturnType<typeof festInput>) => api.openFestkasse(body), [keys.accounts, keys.entries, keys.overview, keys.counts]);
+  const open = useChange((body: ReturnType<typeof festInput>) => api.openFestkasse(body), [keys.accounts, keys.entries, keys.overview, keys.counts, keys.approvals, keys.me]);
+  const fourEyes = useMe().data?.four_eyes === true;
+  const notice = useApprovalNotice();
   const set = <K extends keyof FestForm>(k: K, v: FestForm[K]) => {
     setForm((f) => ({ ...f, [k]: v }));
     setErrors((e) => ({ ...e, [k]: undefined }));
@@ -56,7 +64,11 @@ export function FestkasseDialog({
     const body = festInput(form);
     sending.current = true;
     try {
-      const res: CashBoxResult = await open.mutateAsync(body);
+      const res = await open.mutateAsync(body);
+      if (res.approval) {
+        onDone(t('festkasse.requested', { code: body.code, notice: t(noticeKey(res.notified)) }), null);
+        return;
+      }
       const into = res.entries.find((e) => e.account_id === res.account.id);
       onDone(
         into
@@ -75,15 +87,22 @@ export function FestkasseDialog({
     <FormDialog
       open
       title={t('festkasse.title')}
-      submit={t('festkasse.submit')}
+      submit={t(fourEyes ? 'festkasse.request' : 'festkasse.submit')}
       busy={open.isPending}
       error={open.error}
+      errorContext="festkasse"
       hold
       onSubmit={() => void submit()}
       onClose={onClose}
     >
       <div ref={box} className="flex flex-col gap-4">
         <p className="text-body-medium text-on-surface-variant">{t('festkasse.intro')}</p>
+        {fourEyes && (
+          <Alert>
+            <Users aria-hidden="true" />
+            <AlertDescription>{t('festkasse.fourEyes', { notice })}</AlertDescription>
+          </Alert>
+        )}
         <HelpLink href="/hilfe/finanzen-festkasse#schritte" label={t('festkasse.help')} className="-ms-3 -mt-2 self-start" />
         <Field label={t('festkasse.name')} hint={t('festkasse.nameHint')} error={err('name')}>
           <Input value={form.name} maxLength={60} autoComplete="off" onChange={(e) => set('name', e.target.value)} />

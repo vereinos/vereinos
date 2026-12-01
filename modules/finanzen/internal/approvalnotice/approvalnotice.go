@@ -6,7 +6,7 @@
 // (KeyTTL in core/internal/notify), and an approval expires after 7 days.
 //
 // The text says only that, and until when, something waits; for a
-// closing also the year. No name, subject, amount, reason or document
+// closing also the year, for opening or closing a cash box its code. No name, subject, amount, reason or document
 // number. Nothing here logs.
 package approvalnotice
 
@@ -84,6 +84,9 @@ func Key(id string) string { return "finanzen-approval-" + id }
 // year is the object of a closing: the year, digits only.
 var year = regexp.MustCompile(`^[0-9]{4}$`)
 
+// code is the code of a cash box, as accounts.code.
+var code = regexp.MustCompile(`^[A-Z][A-Z0-9]{0,4}$`)
+
 // Message is the notification of a to role; with moduleURL it leads to
 // the page Approvals.
 func Message(a store.Approval, role, moduleURL string) notify.Notification {
@@ -110,6 +113,16 @@ func Message(a store.Approval, role, moduleURL string) notify.Notification {
 		text = notify.Text{
 			"de": "Der Jahresabschluss " + a.ObjectID + " wartet auf die Bestätigung durch eine zweite Person." + de,
 			"en": "The closing of " + a.ObjectID + " is waiting for confirmation by a second person." + en,
+		}
+	case a.Action == store.ActionOpenCashBox && code.MatchString(a.CashBox):
+		text = notify.Text{
+			"de": "Das Öffnen der Festkasse " + a.CashBox + " wartet auf die Bestätigung durch eine zweite Person." + de,
+			"en": "Opening the cash box " + a.CashBox + " is waiting for confirmation by a second person." + en,
+		}
+	case a.Action == store.ActionCloseCashBox && code.MatchString(a.CashBox):
+		text = notify.Text{
+			"de": "Das Schließen der Kasse " + a.CashBox + " wartet auf die Bestätigung durch eine zweite Person." + de,
+			"en": "Closing the cash box " + a.CashBox + " is waiting for confirmation by a second person." + en,
 		}
 	default:
 		text = notify.Text{

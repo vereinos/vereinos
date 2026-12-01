@@ -101,6 +101,7 @@ describe('Kasse schließen', () => {
     expect(plain(dialog.textContent ?? '')).toContain('Das bucht den gezählten Bestand von 20,00 € am 25.11.2026 auf K1 · Girokonto zurück und deaktiviert die Kasse.');
     await type(field<HTMLSelectElement>(dialog, de.closeBox.target), 'acc-cash');
     expect(plain(dialog.textContent ?? '')).toContain('auf B1 · Barkasse zurück');
+    expect(button(dialog, de.closeBox.confirm).className).toContain('bg-destructive');
     await click(button(dialog, de.closeBox.confirm));
     await until(() => closes().length === 1);
     expect(closes()[0]!.body).toEqual({ to_account_id: 'acc-cash', day: '2026-11-25' });

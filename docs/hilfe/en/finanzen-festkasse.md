@@ -30,3 +30,13 @@ You can also reactivate a closed box under **Set up** → **Accounts**. Then boo
 ## Who may do what {#rechte}
 
 Opening and closing need the rights **Set up** and **Book** together. Who has only one of them does not see the buttons; under Set up → Accounts a note says so. Who keeps the event cash box as a [sub cash box](/hilfe/finanzen-teilkasse) books on it and counts it, but does not open or close it.
+
+## With four eyes {#vier-augen}
+
+When [four eyes](/hilfe/finanzen-freigaben) is on, the buttons read **Request opening** and **Request closing**.
+
+- **Two people:** Only once a second person confirms under **Approvals** is the box created or closed, in the name of the person who requested it. Whoever has **Confirm**, or **Set up the treasury** and **Book** together, may confirm; **Book** alone is not enough, a sub cash box never.
+- **On site:** On the day of the event this takes two people with a device and an account of their own. Best request the opening before the event; the request holds for 7 days.
+- **Second person missing:** If nobody but you may confirm, the administration gives a second account the right **Confirm** in the core ([Approvals](/hilfe/finanzen-freigaben#eine-person)). Until then the new box does not exist, a box to close stays open.
+- **Until confirmed:** If anything is booked on the box or it is counted again, the request to close it no longer holds. The person who requested it withdraws it, counts again and requests again; the second person declines or asks them to.
+- **Not protected yet:** Creating or deactivating an account directly under **Set up** → **Accounts** is not under four eyes yet. That comes with a step of its own.

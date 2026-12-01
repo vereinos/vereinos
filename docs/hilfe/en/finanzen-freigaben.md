@@ -1,6 +1,6 @@
 # Approvals
 
-With **four eyes**, a reversal in the [club treasury](/hilfe/finanzen#storno), a [year-end closing](/hilfe/finanzen-abschluss) and switching the principle off itself take effect only once a second person confirms them. Until then it is an **approval**: nothing changes yet. The principle is switched on under **Set up** ([four eyes](/hilfe/finanzen-einrichten#vier-augen)). Entries and changes to accounts are not covered yet.
+With **four eyes**, a reversal in the [club treasury](/hilfe/finanzen#storno), a [year-end closing](/hilfe/finanzen-abschluss), opening and closing an [event cash box](/hilfe/finanzen-festkasse) and switching the principle off itself take effect only once a second person confirms them. Until then it is an **approval**: nothing changes yet. The principle is switched on under **Set up** ([four eyes](/hilfe/finanzen-einrichten#vier-augen)). Entries and other changes to accounts are not covered yet.
 
 How to get there: as soon as something is open, the **cash book** says "… approvals are waiting …" at the top, with the link **To the approvals**. An entry with an open approval is marked "Reversal waiting for approval", and instead of "Reverse" it has **To the approval**. Everyone sees the approvals they may decide and their own; sub cash boxes only reversals on their own accounts.
 
@@ -9,12 +9,13 @@ How to get there: as soon as something is open, the **cash book** says "… appr
 | Reversal | **Book** | **Book** or **Confirm** |
 | Switch off four eyes | **Set up the treasury** | **Confirm** or **Set up the treasury** (not **Book** alone) |
 | Year-end closing | **Close** | **Close** or **Confirm** |
+| Open an event cash box, close a cash box | **Set up the treasury** and **Book** | **Confirm**, or **Set up the treasury** and **Book** together (not **Book** alone) |
 
 ## Requesting {#beantragen}
 
 When the principle is on, the reversal dialog says: "A second person has to confirm the reversal within 7 days …" You enter day and reason as usual and tap **Request reversal**. The cash book then reports "Reversal of … requested" with a link to the approvals and says who learns of it ([Who is told?](#bescheid)). Per entry (per pair for a transfer) at most one request waits.
 
-The same goes for **switching off** under Set up ("Switching off requested – waiting for approval") and for the **year-end closing** ("Closing of … requested – waiting for approval"; the year stays open until it is confirmed). Per year and for switching off at most one request waits.
+The same goes for **switching off** under Set up ("Switching off requested – waiting for approval") and for the **year-end closing** ("Closing of … requested – waiting for approval"; the year stays open until it is confirmed). Likewise **open event cash box** and **close cash box** ("… requested – waiting for approval"; until then the new box does not exist and the old one stays open). Per year, code, box and for switching off at most one request waits.
 
 ## Who is told? {#bescheid}
 
@@ -24,18 +25,18 @@ If the message did not get through, the treasury says: "Tell them – they get n
 
 ## Deciding {#entscheiden}
 
-Each card shows when it was requested and until when the approval runs. A **reversal** shows the entry (document number, account, amount, day, text), the **day of the reversal** and the **reason**. **Closing of {year}** names the number of bank statements and carry corrections; the dialog shows every amount and reason. If the page does not know an approval, it shows **Unknown approval** with its code and without "Confirm".
+Each card shows when it was requested and until when the approval runs. A **reversal** shows the entry (document number, account, amount, day, text), the **day of the reversal** and the **reason**. **Closing of {year}** names the number of bank statements and carry corrections; the dialog shows every amount and reason. **Open event cash box {code}** names name, area, source and amount of the change money and the day, **Close cash box {code}** the target account, the day of the count and the balance. If the page does not know an approval, it shows **Unknown approval** with its code and without "Confirm".
 
 - **Your own request** is marked "Requested by you". Another person has to confirm it; you can only **Withdraw** it.
 - **Someone else's request**: with the fitting right (table above) you tap **Confirm** or **Decline**. The dialog shows once more exactly what happens. Once confirmed it takes effect at once, in the name of the person who requested it.
 - Without the right, the card says who decides. A **sub cash box** alone never decides.
 
-If something changed in the meantime – someone else decided, the approval expired or its content no longer matches – the treasury changes nothing, reloads the list and says what happened. If the approval cannot be carried out when confirming (a reversal, say, because the day was counted; a closing because something was booked since the request), it stays open and the page names the reason. For a closing this mostly means: the second person **declines** and tells the requesting person, who checks the checklist and **makes a new request**. If the requesting person notices a change themselves, they withdraw the request and make it again.
+If something changed in the meantime – someone else decided, the approval expired or its content no longer matches – the treasury changes nothing, reloads the list and says what happened. If the approval cannot be carried out when confirming (a reversal, say, because the day was counted; a closing because something was booked since the request), it stays open and the page names the reason. For a closing this mostly means: the second person **declines** and tells the requesting person, who checks the checklist and **makes a new request**. If a box was counted again or booked on after the request to close it, **the second person declines** or asks the requesting person to **withdraw the request, count again and request again**. If the requesting person notices a change themselves, they withdraw the request and make it again.
 
 ## States {#zustaende}
 
 - **Waiting** – not decided yet.
-- **Confirmed** – it happened: the reversal booked, the principle off or the year closed.
+- **Confirmed** – it happened: the reversal booked, the principle off, the year closed or the box opened or closed.
 - **Declined** – a second person declined, everything stays as it was.
 - **Withdrawn** – the requesting person took the request back.
 - **Expired** – after **7 days** without a decision the request lapses.

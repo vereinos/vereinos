@@ -1,5 +1,5 @@
 import { useMe } from '@/api/hooks';
-import { ACTION_CLOSE_YEAR, ACTION_FOUR_EYES_OFF, ACTION_REVERSE, type Entry, type Me, RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
+import { ACTION_CLOSE_CASH_BOX, ACTION_CLOSE_YEAR, ACTION_FOUR_EYES_OFF, ACTION_OPEN_CASH_BOX, ACTION_REVERSE, type Entry, type Me, RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
 
 // Only the server decides; the UI just hides what it would refuse.
 
@@ -44,9 +44,11 @@ export interface Permissions {
   approvals: boolean;
   /**
    * May confirm or decline another account's approval of action, as the
-   * server's mayDecide: a reversal buchen or bestaetigen, switching four
-   * eyes off bestaetigen or einrichten, closing a year abschliessen or
-   * bestaetigen; an unknown action nobody; never a sub cash box alone.
+   * server's mayDecide (every right of one group of the action): a
+   * reversal buchen or bestaetigen, switching four eyes off bestaetigen or
+   * einrichten, closing a year abschliessen or bestaetigen, opening or
+   * closing a cash box bestaetigen or einrichten and buchen together; an
+   * unknown action nobody; never a sub cash box alone.
    */
   mayDecide: (action: string) => boolean;
   /** May audit the books: the audit page, drafts, signatures and the report (finanzen.pruefen). */
@@ -70,10 +72,12 @@ export function permissionsOf(rights: readonly string[], subCash?: Me['sub_cash'
   const bookAccounts: 'all' | readonly string[] = all ? 'all' : scoped ? (subCash?.account_ids ?? []) : [];
   const mayBook = (id: string) => bookAccounts === 'all' || bookAccounts.includes(id);
   const any = (...r: string[]) => r.some((x) => rights.includes(x));
-  const deciders: Record<string, readonly string[]> = {
-    [ACTION_REVERSE]: [RIGHT_BOOK, RIGHT_CONFIRM],
-    [ACTION_FOUR_EYES_OFF]: [RIGHT_CONFIRM, RIGHT_SETUP],
-    [ACTION_CLOSE_YEAR]: [RIGHT_CLOSE, RIGHT_CONFIRM],
+  const deciders: Record<string, readonly (readonly string[])[]> = {
+    [ACTION_REVERSE]: [[RIGHT_BOOK], [RIGHT_CONFIRM]],
+    [ACTION_FOUR_EYES_OFF]: [[RIGHT_CONFIRM], [RIGHT_SETUP]],
+    [ACTION_CLOSE_YEAR]: [[RIGHT_CLOSE], [RIGHT_CONFIRM]],
+    [ACTION_OPEN_CASH_BOX]: [[RIGHT_CONFIRM], [RIGHT_SETUP, RIGHT_BOOK]],
+    [ACTION_CLOSE_CASH_BOX]: [[RIGHT_CONFIRM], [RIGHT_SETUP, RIGHT_BOOK]],
   };
   return {
     read,
@@ -88,7 +92,7 @@ export function permissionsOf(rights: readonly string[], subCash?: Me['sub_cash'
     close: read && rights.includes(RIGHT_CLOSE),
     confirm: read && rights.includes(RIGHT_CONFIRM),
     approvals: (read || onlySubCash) && any(RIGHT_BOOK, RIGHT_CONFIRM, RIGHT_CLOSE, RIGHT_SETUP, RIGHT_SUB_CASH),
-    mayDecide: (action) => (read || onlySubCash) && Object.hasOwn(deciders, action) && any(...deciders[action]!),
+    mayDecide: (action) => (read || onlySubCash) && Object.hasOwn(deciders, action) && deciders[action]!.some((group) => group.every((r) => rights.includes(r))),
     audit: read && rights.includes(RIGHT_AUDIT),
     setup: read && rights.includes(RIGHT_SETUP),
     cashBox: all && rights.includes(RIGHT_SETUP),

@@ -59,48 +59,164 @@ type CashBoxResult struct {
 // sale of food and drink is a wirtschaftlicher Geschäftsbetrieb.
 const DefaultFestkasseArea = "WGB"
 
-// OpenFestkasse creates the cash box of in (CASH, OPEN_TILL, active,
-// without opening balance) and books AmountCents from FromAccountID to
-// it on BookedOn as sub, in one transaction: a transfer like any other
-// (restore, year, active accounts, counted days, cash never below 0). An
-// amount of 0 creates the account only.
-func (s *Store) OpenFestkasse(ctx context.Context, in FestkasseInput, sub string) (CashBoxResult, error) {
+// ErrCashBoxChanged means the cash box of a CLOSE_CASH_BOX has another
+// last count or another balance on the day than the request named.
+var ErrCashBoxChanged = errors.New("store: cash box changed")
+
+// openCashBoxPayload is the payload of OPEN_CASH_BOX and the checked
+// input of an opening: default_area resolved. The order of the fields is
+// fixed (reversePayload).
+type openCashBoxPayload struct {
+	Action        string `json:"action"`
+	Code          string `json:"code"`
+	Name          string `json:"name"`
+	DefaultArea   string `json:"default_area"`
+	FromAccountID string `json:"from_account_id"`
+	AmountCents   int64  `json:"amount_cents"`
+	BookedOn      string `json:"booked_on"`
+}
+
+// closeCashBoxPayload is the payload of CLOSE_CASH_BOX: count_id, the
+// last count of the cash box, and amount_cents, the balance that goes
+// back, are the state the confirmation is bound to.
+type closeCashBoxPayload struct {
+	Action      string `json:"action"`
+	AccountID   string `json:"account_id"`
+	ToAccountID string `json:"to_account_id"`
+	Day         string `json:"day"`
+	CountID     string `json:"count_id"`
+	AmountCents int64  `json:"amount_cents"`
+}
+
+// festkasseOpening checks in as OpenFestkasse does before its
+// transaction and returns it as the payload of OPEN_CASH_BOX.
+func (s *Store) festkasseOpening(in FestkasseInput) (openCashBoxPayload, error) {
 	area := DefaultFestkasseArea
 	if in.DefaultArea != nil {
 		area = *in.DefaultArea
 	}
-	mode := CashOpenTill
-	acct, err := AccountInput{Code: in.Code, Name: in.Name, Kind: KindCash, CashMode: &mode, DefaultArea: &area}.validate()
+	acct, err := festkasseAccount(in.Code, in.Name, area)
 	if err != nil {
-		return CashBoxResult{}, err
+		return openCashBoxPayload{}, err
 	}
 	day, ok := parseDay(in.BookedOn)
 	if !ok || day.After(s.Today()) {
-		return CashBoxResult{}, invalid("booked_on")
+		return openCashBoxPayload{}, invalid("booked_on")
 	}
 	if in.AmountCents < 0 || in.AmountCents > MaxEntryCents {
-		return CashBoxResult{}, invalid("amount_cents")
+		return openCashBoxPayload{}, invalid("amount_cents")
 	}
 	if in.AmountCents > 0 && in.FromAccountID == "" {
-		return CashBoxResult{}, invalid("from_account_id")
+		return openCashBoxPayload{}, invalid("from_account_id")
 	}
-	out := CashBoxResult{Entries: []Entry{}}
+	return openCashBoxPayload{Action: ActionOpenCashBox, Code: acct.Code, Name: acct.Name, DefaultArea: area,
+		FromAccountID: in.FromAccountID, AmountCents: in.AmountCents, BookedOn: in.BookedOn}, nil
+}
+
+// festkasseAccount is the account of a cash box with open till, checked.
+func festkasseAccount(code, name, area string) (AccountInput, error) {
+	mode := CashOpenTill
+	return AccountInput{Code: code, Name: name, Kind: KindCash, CashMode: &mode, DefaultArea: &area}.validate()
+}
+
+// OpenFestkasse creates the cash box of in (CASH, OPEN_TILL, active,
+// without opening balance) and books AmountCents from FromAccountID to
+// it on BookedOn as sub, in one transaction: a transfer like any other
+// (restore, year, active accounts, counted days, cash never below 0). An
+// amount of 0 creates the account only. With four eyes on (read in the
+// same transaction) it changes nothing and answers ErrFourEyes:
+// RequestOpenFestkasse asks for the opening then.
+func (s *Store) OpenFestkasse(ctx context.Context, in FestkasseInput, sub string) (CashBoxResult, error) {
+	p, err := s.festkasseOpening(in)
+	if err != nil {
+		return CashBoxResult{}, err
+	}
+	var out CashBoxResult
 	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
-		var err error
-		if out.Account, err = s.createAccount(ctx, tx, acct, sub); err != nil {
+		on, err := fourEyes(ctx, tx)
+		if err != nil {
 			return err
 		}
-		if in.AmountCents == 0 {
-			return nil
+		if on {
+			return ErrFourEyes
 		}
-		out.Entries, err = s.book(ctx, tx, []NewEntry{{Kind: BookTransfer, AccountID: in.FromAccountID, ToAccountID: &out.Account.ID,
-			BookedOn: in.BookedOn, Text: ChangeMoneyText + " " + acct.Name, AmountCents: in.AmountCents}}, Source{Kind: SourceManual}, sub)
+		out, err = s.openFestkasse(ctx, tx, p, sub)
 		return err
 	})
 	if err != nil {
 		return CashBoxResult{}, err
 	}
 	return out, nil
+}
+
+// openFestkasse is the effect of an opening in tx, as sub.
+func (s *Store) openFestkasse(ctx context.Context, tx *sql.Tx, p openCashBoxPayload, sub string) (CashBoxResult, error) {
+	acct, err := festkasseAccount(p.Code, p.Name, p.DefaultArea)
+	if err != nil {
+		return CashBoxResult{}, err
+	}
+	out := CashBoxResult{Entries: []Entry{}}
+	if out.Account, err = s.createAccount(ctx, tx, acct, sub); err != nil {
+		return CashBoxResult{}, err
+	}
+	if p.AmountCents == 0 {
+		return out, nil
+	}
+	out.Entries, err = s.book(ctx, tx, []NewEntry{{Kind: BookTransfer, AccountID: p.FromAccountID, ToAccountID: &out.Account.ID,
+		BookedOn: p.BookedOn, Text: ChangeMoneyText + " " + acct.Name, AmountCents: p.AmountCents}}, Source{Kind: SourceManual}, sub)
+	if err != nil {
+		return CashBoxResult{}, err
+	}
+	return out, nil
+}
+
+// RequestOpenFestkasse asks for the opening of in as sub, in one
+// immediate transaction that first lets due approvals expire. It runs
+// the effect of OpenFestkasse in a savepoint it rolls back, so the
+// errors are the same and no account, entry, number or row of the audit
+// log stays; then no OPEN_CASH_BOX of the code may be open
+// (ErrApprovalPending). The approval names the code. It writes
+// APPROVAL/REQUESTED. It does not read settings.four_eyes: the caller
+// asks only when four eyes is on.
+func (s *Store) RequestOpenFestkasse(ctx context.Context, in FestkasseInput, sub string) (Approval, error) {
+	p, err := s.festkasseOpening(in)
+	if err != nil {
+		return Approval{}, err
+	}
+	var out Approval
+	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
+		if _, err := s.expireDue(ctx, tx, approvalTable); err != nil {
+			return err
+		}
+		if err := dryRun(ctx, tx, func() error {
+			_, err := s.openFestkasse(ctx, tx, p, sub)
+			return err
+		}); err != nil {
+			return err
+		}
+		out, err = s.insertApproval(ctx, tx, ActionOpenCashBox, p.Code, p, sub)
+		return err
+	})
+	if err != nil {
+		return Approval{}, err
+	}
+	return out, nil
+}
+
+// dryRun runs fn in a savepoint of tx and rolls it back whatever fn
+// returns: what fn wrote is gone, its error stays.
+func dryRun(ctx context.Context, tx *sql.Tx, fn func() error) error {
+	if _, err := tx.ExecContext(ctx, `SAVEPOINT dry_run`); err != nil {
+		return fmt.Errorf("store: dry run: %w", err)
+	}
+	result := fn()
+	if _, err := tx.ExecContext(ctx, `ROLLBACK TO dry_run`); err != nil {
+		return fmt.Errorf("store: dry run: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `RELEASE dry_run`); err != nil {
+		return fmt.Errorf("store: dry run: %w", err)
+	}
+	return result
 }
 
 // CloseCashBox closes the active cash box id on day as sub, in one
@@ -113,111 +229,195 @@ func (s *Store) OpenFestkasse(ctx context.Context, in FestkasseInput, sub string
 // (ACCOUNT_CHANGED/DEACTIVATED). toID is an existing other account
 // (ErrInvalid otherwise). day may lie before today (R3-j, 2026-11-27):
 // the return is booked on the day of the count, as any entry written
-// later, so it may be late.
+// later, so it may be late. With four eyes on (read in the same
+// transaction) it changes nothing and answers ErrFourEyes:
+// RequestCloseCashBox asks for the closing then.
 func (s *Store) CloseCashBox(ctx context.Context, id, toID, day, sub string) (CashBoxResult, error) {
-	d, ok := parseDay(day)
-	if !ok || d.After(s.Today()) {
-		return CashBoxResult{}, invalid("day")
-	}
-	if toID == "" || toID == id {
-		return CashBoxResult{}, invalid("to_account_id")
-	}
-	out := CashBoxResult{Entries: []Entry{}}
+	var out CashBoxResult
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-		if err := s.checkRestore(ctx, tx); err != nil {
-			return err
-		}
-		a, err := cashAccount(ctx, tx, id)
+		on, err := fourEyes(ctx, tx)
 		if err != nil {
 			return err
 		}
-		if !a.Active {
-			return ErrAccountInactive
+		if on {
+			return ErrFourEyes
 		}
-		switch _, err := checkAccount(ctx, tx, toID); {
-		case errors.Is(err, ErrUnknownAccount):
-			return invalid("to_account_id")
-		case err != nil:
-			return err
-		}
-		if err := checkYear(ctx, tx, d.Year()); err != nil {
-			return err
-		}
-		var countedOn string
-		var counted int64
-		var countYear, afterSeq int
-		var countEntry *string
-		err = tx.QueryRowContext(ctx, `SELECT counted_on, counted_cents, year, after_seq, entry_id FROM cash_counts WHERE account_id = ?
-			ORDER BY counted_on DESC, created_at DESC, rowid DESC LIMIT 1`, id).Scan(&countedOn, &counted, &countYear, &afterSeq, &countEntry)
-		switch {
-		case errors.Is(err, sql.ErrNoRows):
-			return ErrNotCounted
-		case err != nil:
-			return fmt.Errorf("store: close cash box: %w", err)
-		case countedOn != day:
-			return ErrNotCounted
-		}
-		// The entry of the count itself comes after after_seq.
-		var later bool
-		err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM entries WHERE account_id = ?1
-			AND (booked_on > ?2 OR (year = ?3 AND chain_seq > ?4 AND id IS NOT ?5)))`, id, day, countYear, afterSeq, countEntry).Scan(&later)
-		if err != nil {
-			return fmt.Errorf("store: close cash box: %w", err)
-		}
-		if later {
-			return ErrCountStale
-		}
-		// A later year knows the box by its opening balance only: a carry
-		// or one set by hand would no longer match a return into the year
-		// of the count.
-		var opened bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM opening_balances WHERE account_id = ? AND year > ?)`, id, countYear).Scan(&opened); err != nil {
-			return fmt.Errorf("store: close cash box: %w", err)
-		}
-		if opened {
-			return ErrCountNewYear
-		}
-		var targetCounted *string
-		if err := tx.QueryRowContext(ctx, `SELECT max(counted_on) FROM cash_counts WHERE account_id = ? AND counted_on > ?`, toID, day).Scan(&targetCounted); err != nil {
-			return fmt.Errorf("store: close cash box: %w", err)
-		}
-		if targetCounted != nil {
-			return &TargetCountedError{Day: *targetCounted}
-		}
-		p, err := s.preview(ctx, tx, id, day)
-		if err != nil {
-			return err
-		}
-		if p.BookCents != counted {
-			return ErrCountStale
-		}
-		if p.BookCents > 0 {
-			out.Entries, err = s.book(ctx, tx, []NewEntry{{Kind: BookTransfer, AccountID: id, ToAccountID: &toID, BookedOn: day,
-				Text: CloseReturnText + " " + a.Name, AmountCents: p.BookCents}}, Source{Kind: SourceManual}, sub)
-			if err != nil {
-				return err
-			}
-			// book returns the TRANSFER_OUT half first; the trigger refuses
-			// any other entry.
-			ret := out.Entries[0]
-			if _, err := tx.ExecContext(ctx, `INSERT INTO cash_box_closings (entry_id, account_id, closed_on, created_at, retain_until)
-				VALUES (?, ?, ?, ?, ?)`, ret.ID, id, ret.BookedOn, ret.CreatedAt, ret.RetainUntil); err != nil {
-				return fmt.Errorf("store: close cash box: %w", err)
-			}
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET active = 0 WHERE id = ?`, id); err != nil {
-			return fmt.Errorf("store: close cash box: %w", err)
-		}
-		if err := s.audit(ctx, tx, sub, AuditAccountChanged, id, DetailDeactivated); err != nil {
-			return err
-		}
-		out.Account, err = readAccount(ctx, tx, id)
+		out, err = s.closeCashBox(ctx, tx, id, toID, day, sub)
 		return err
 	})
 	if err != nil {
 		return CashBoxResult{}, err
 	}
 	return out, nil
+}
+
+// RequestCloseCashBox asks for the closing of the cash box id on day to
+// toID as sub, in one immediate transaction that first lets due
+// approvals expire. It checks what CloseCashBox checks (checkClosing,
+// same errors), then that no CLOSE_CASH_BOX of the account is open
+// (ErrApprovalPending). Nothing is booked or deactivated. The payload
+// holds the last count and the balance that would go back. It writes
+// APPROVAL/REQUESTED. It does not read settings.four_eyes: the caller
+// asks only when four eyes is on.
+func (s *Store) RequestCloseCashBox(ctx context.Context, id, toID, day, sub string) (Approval, error) {
+	var out Approval
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		if _, err := s.expireDue(ctx, tx, approvalTable); err != nil {
+			return err
+		}
+		c, err := s.checkClosing(ctx, tx, id, toID, day)
+		if err != nil {
+			return err
+		}
+		out, err = s.insertApproval(ctx, tx, ActionCloseCashBox, id, closeCashBoxPayload{Action: ActionCloseCashBox, AccountID: id,
+			ToAccountID: toID, Day: day, CountID: c.countID, AmountCents: c.cents}, sub)
+		return err
+	})
+	if err != nil {
+		return Approval{}, err
+	}
+	return out, nil
+}
+
+// closing is what checkClosing found: the cash box, its last count and
+// the balance on the day of closing.
+type closing struct {
+	account Account
+	countID string
+	cents   int64
+}
+
+// checkClosing checks the closing of the cash box id on day to toID in
+// tx as CloseCashBox describes it.
+func (s *Store) checkClosing(ctx context.Context, tx *sql.Tx, id, toID, day string) (closing, error) {
+	d, ok := parseDay(day)
+	if !ok || d.After(s.Today()) {
+		return closing{}, invalid("day")
+	}
+	if toID == "" || toID == id {
+		return closing{}, invalid("to_account_id")
+	}
+	if err := s.checkRestore(ctx, tx); err != nil {
+		return closing{}, err
+	}
+	a, err := cashAccount(ctx, tx, id)
+	if err != nil {
+		return closing{}, err
+	}
+	if !a.Active {
+		return closing{}, ErrAccountInactive
+	}
+	switch _, err := checkAccount(ctx, tx, toID); {
+	case errors.Is(err, ErrUnknownAccount):
+		return closing{}, invalid("to_account_id")
+	case err != nil:
+		return closing{}, err
+	}
+	if err := checkYear(ctx, tx, d.Year()); err != nil {
+		return closing{}, err
+	}
+	var countID, countedOn string
+	var counted int64
+	var countYear, afterSeq int
+	var countEntry *string
+	err = tx.QueryRowContext(ctx, `SELECT id, counted_on, counted_cents, year, after_seq, entry_id FROM cash_counts WHERE account_id = ?
+		ORDER BY `+lastCountOrder+` LIMIT 1`, id).Scan(&countID, &countedOn, &counted, &countYear, &afterSeq, &countEntry)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return closing{}, ErrNotCounted
+	case err != nil:
+		return closing{}, fmt.Errorf("store: close cash box: %w", err)
+	case countedOn != day:
+		return closing{}, ErrNotCounted
+	}
+	// The entry of the count itself comes after after_seq.
+	var later bool
+	err = tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM entries WHERE account_id = ?1
+		AND (booked_on > ?2 OR (year = ?3 AND chain_seq > ?4 AND id IS NOT ?5)))`, id, day, countYear, afterSeq, countEntry).Scan(&later)
+	if err != nil {
+		return closing{}, fmt.Errorf("store: close cash box: %w", err)
+	}
+	if later {
+		return closing{}, ErrCountStale
+	}
+	// A later year knows the box by its opening balance only: a carry
+	// or one set by hand would no longer match a return into the year
+	// of the count.
+	var opened bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM opening_balances WHERE account_id = ? AND year > ?)`, id, countYear).Scan(&opened); err != nil {
+		return closing{}, fmt.Errorf("store: close cash box: %w", err)
+	}
+	if opened {
+		return closing{}, ErrCountNewYear
+	}
+	var targetCounted *string
+	if err := tx.QueryRowContext(ctx, `SELECT max(counted_on) FROM cash_counts WHERE account_id = ? AND counted_on > ?`, toID, day).Scan(&targetCounted); err != nil {
+		return closing{}, fmt.Errorf("store: close cash box: %w", err)
+	}
+	if targetCounted != nil {
+		return closing{}, &TargetCountedError{Day: *targetCounted}
+	}
+	p, err := s.preview(ctx, tx, id, day)
+	if err != nil {
+		return closing{}, err
+	}
+	if p.BookCents != counted {
+		return closing{}, ErrCountStale
+	}
+	return closing{account: a, countID: countID, cents: p.BookCents}, nil
+}
+
+// lastCountOrder orders the counts of an account, the last one first.
+const lastCountOrder = `counted_on DESC, created_at DESC, rowid DESC`
+
+// closeCashBox is the effect of a closing in tx, as sub, with the checks
+// of checkClosing.
+func (s *Store) closeCashBox(ctx context.Context, tx *sql.Tx, id, toID, day, sub string) (CashBoxResult, error) {
+	c, err := s.checkClosing(ctx, tx, id, toID, day)
+	if err != nil {
+		return CashBoxResult{}, err
+	}
+	out := CashBoxResult{Entries: []Entry{}}
+	if c.cents > 0 {
+		out.Entries, err = s.book(ctx, tx, []NewEntry{{Kind: BookTransfer, AccountID: id, ToAccountID: &toID, BookedOn: day,
+			Text: CloseReturnText + " " + c.account.Name, AmountCents: c.cents}}, Source{Kind: SourceManual}, sub)
+		if err != nil {
+			return CashBoxResult{}, err
+		}
+		// book returns the TRANSFER_OUT half first; the trigger refuses
+		// any other entry.
+		ret := out.Entries[0]
+		if _, err := tx.ExecContext(ctx, `INSERT INTO cash_box_closings (entry_id, account_id, closed_on, created_at, retain_until)
+			VALUES (?, ?, ?, ?, ?)`, ret.ID, id, ret.BookedOn, ret.CreatedAt, ret.RetainUntil); err != nil {
+			return CashBoxResult{}, fmt.Errorf("store: close cash box: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE accounts SET active = 0 WHERE id = ?`, id); err != nil {
+		return CashBoxResult{}, fmt.Errorf("store: close cash box: %w", err)
+	}
+	if err := s.audit(ctx, tx, sub, AuditAccountChanged, id, DetailDeactivated); err != nil {
+		return CashBoxResult{}, err
+	}
+	if out.Account, err = readAccount(ctx, tx, id); err != nil {
+		return CashBoxResult{}, err
+	}
+	return out, nil
+}
+
+// cashBoxState is the check value of a CLOSE_CASH_BOX in tx: the last
+// count of the cash box ("" without one) and its balance at the end of
+// day.
+func (s *Store) cashBoxState(ctx context.Context, tx *sql.Tx, id, day string) (string, int64, error) {
+	var countID string
+	err := tx.QueryRowContext(ctx, `SELECT id FROM cash_counts WHERE account_id = ? ORDER BY `+lastCountOrder+` LIMIT 1`, id).Scan(&countID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", 0, fmt.Errorf("store: cash box state: %w", err)
+	}
+	p, err := s.preview(ctx, tx, id, day)
+	if err != nil {
+		return "", 0, err
+	}
+	return countID, p.BookCents, nil
 }
 
 // The occasions of a reminder to count (R3-h).

@@ -20,7 +20,21 @@ import { formatDay, formatTime } from '@/lib/format';
 import { formatCents } from '@/lib/money';
 import { useReturnFocus } from '@/lib/return-focus';
 import { usePermissions } from '@/lib/rights';
-import { ACTION_CLOSE_YEAR, ACTION_FOUR_EYES_OFF, ACTION_REVERSE, type Account, type Approval, type ApprovalState, type CloseYearPayload, type Entry, type ReversePayload } from '@/types';
+import {
+  ACTION_CLOSE_CASH_BOX,
+  ACTION_CLOSE_YEAR,
+  ACTION_FOUR_EYES_OFF,
+  ACTION_OPEN_CASH_BOX,
+  ACTION_REVERSE,
+  type Account,
+  type Approval,
+  type ApprovalState,
+  type CloseCashBoxPayload,
+  type CloseYearPayload,
+  type Entry,
+  type OpenCashBoxPayload,
+  type ReversePayload,
+} from '@/types';
 
 export const HELP = '/hilfe/finanzen-freigaben';
 /** How many decided approvals the page shows at first and adds with "Mehr anzeigen". */
@@ -64,6 +78,8 @@ type Decision = { kind: 'withdraw' | 'confirm' | 'decline'; approval: Approval; 
 function group(action: string): string {
   if (action === ACTION_FOUR_EYES_OFF) return 'approvals.fourEyesOff';
   if (action === ACTION_CLOSE_YEAR) return 'approvals.closeYear';
+  if (action === ACTION_OPEN_CASH_BOX) return 'approvals.openCashBox';
+  if (action === ACTION_CLOSE_CASH_BOX) return 'approvals.closeCashBox';
   if (action === ACTION_REVERSE) return 'approvals';
   return 'approvals.unknown';
 }
@@ -72,7 +88,17 @@ function group(action: string): string {
 export function errorContext(action: string): string {
   if (action === ACTION_FOUR_EYES_OFF) return 'approvalOff';
   if (action === ACTION_CLOSE_YEAR) return 'approvalClose';
+  if (action === ACTION_OPEN_CASH_BOX) return 'approvalOpenBox';
+  if (action === ACTION_CLOSE_CASH_BOX) return 'approvalCloseBox';
   return 'approval';
+}
+
+/** The values the texts of an approval fill in: the year of a closing, the code of a cash box. */
+function textValues(a: Approval): { year?: number; code?: string } {
+  if (a.action === ACTION_CLOSE_YEAR) return { year: (a.payload as CloseYearPayload).year };
+  if (a.action === ACTION_OPEN_CASH_BOX) return { code: a.cash_box ?? (a.payload as OpenCashBoxPayload).code };
+  if (a.action === ACTION_CLOSE_CASH_BOX) return { code: a.cash_box ?? '…' };
+  return {};
 }
 
 /**
@@ -81,7 +107,9 @@ export function errorContext(action: string): string {
  * the 20 newest, "Mehr anzeigen" adds 20). The card depends on the
  * action: a reversal with the entry it reverses (GET /api/entries/{id}),
  * day and reason; switching four eyes off; a closing with its year and
- * how many statements and carry corrections it holds; an action this UI
+ * how many statements and carry corrections it holds; opening a cash box
+ * with its name, source, change money and day; closing one with the
+ * target, the day of its count and the balance that goes back; an action this UI
  * does not know with its code and without "Bestätigen". Each with its
  * times. The own one can be withdrawn; another's confirmed (the dialog
  * shows the content again and sends its payload_sha256) or declined when
@@ -123,9 +151,13 @@ function Approvals() {
   const [error, setError] = useState<unknown>(null);
   const sending = useRef(false);
 
-  // A confirmation may have booked, switched four eyes off or closed a year.
+  // A confirmation may have booked, switched four eyes off, closed a year or opened or closed a cash box.
   const refresh = () =>
-    Promise.all([keys.approvals, keys.entries, keys.overview, keys.settings, keys.me, keys.closing, keys.years].map((k) => qc.invalidateQueries({ queryKey: k })));
+    Promise.all(
+      [keys.approvals, keys.entries, keys.overview, keys.settings, keys.me, keys.closing, keys.years, keys.accounts, keys.counts, keys.subCash].map((k) =>
+        qc.invalidateQueries({ queryKey: k }),
+      ),
+    );
   const fallback = () => openHeading.current;
 
   const decide = (kind: Decision['kind'], approval: Approval, entry: Entry | undefined, from: HTMLElement) => {
@@ -151,7 +183,7 @@ function Approvals() {
       if (kind === 'confirm') await api.confirmApproval(approval.id, approval.payload_sha256);
       else await api.cancelApproval(approval.id);
       setDecision(null);
-      setMessage(t(`${group(approval.action)}.${kind}Done`, { year: (approval.payload as CloseYearPayload).year }));
+      setMessage(t(`${group(approval.action)}.${kind}Done`, textValues(approval)));
       await refresh();
       focus.restore(fallback);
     } catch (e) {
@@ -252,7 +284,7 @@ function Approvals() {
       </section>
       <ConfirmDialog
         open={decision !== null}
-        title={kind ? t(`${texts}.${kind}Title`, { year: (decision.approval.payload as CloseYearPayload).year }) : ''}
+        title={kind ? t(`${texts}.${kind}Title`, textValues(decision.approval)) : ''}
         text={kind ? t(`${texts}.${kind}Text`) : ''}
         confirm={kind ? (kind === 'confirm' ? t(`${texts}.confirmButton`) : t(`approvals.${kind}`)) : ''}
         tone={kind === 'confirm' ? 'destructive' : 'default'}
@@ -286,7 +318,7 @@ function accountName(t: TFunction, accounts: readonly Account[], id: string): st
 function ApprovalCard(props: CardProps) {
   const { t } = useTranslation();
   if (props.approval.action === ACTION_REVERSE) return <ReverseCard {...props} />;
-  const known = props.approval.action === ACTION_FOUR_EYES_OFF || props.approval.action === ACTION_CLOSE_YEAR;
+  const known = [ACTION_FOUR_EYES_OFF, ACTION_CLOSE_YEAR, ACTION_OPEN_CASH_BOX, ACTION_CLOSE_CASH_BOX].includes(props.approval.action);
   // An action this UI does not know is never confirmed here: it cannot show what it would confirm.
   return <Card {...props} mayDecide={known && props.mayDecide} title={cardTitle(t, props.approval)} />;
 }
@@ -303,6 +335,8 @@ type CardProps = {
 function cardTitle(t: TFunction, a: Approval): string {
   if (a.action === ACTION_CLOSE_YEAR) return t('approvals.closeYear.title', { year: (a.payload as CloseYearPayload).year });
   if (a.action === ACTION_FOUR_EYES_OFF) return t('approvals.fourEyesOff.title');
+  if (a.action === ACTION_OPEN_CASH_BOX) return t('approvals.openCashBox.title', textValues(a));
+  if (a.action === ACTION_CLOSE_CASH_BOX) return t('approvals.closeCashBox.title', textValues(a));
   return t('approvals.unknown.title');
 }
 
@@ -415,6 +449,9 @@ function Facts({
   const expires = formatTime(a.expires_at, lang);
   const reverse = a.action === ACTION_REVERSE ? (a.payload as ReversePayload) : null;
   const closing = a.action === ACTION_CLOSE_YEAR ? (a.payload as CloseYearPayload) : null;
+  const opening = a.action === ACTION_OPEN_CASH_BOX ? (a.payload as OpenCashBoxPayload) : null;
+  const closingBox = a.action === ACTION_CLOSE_CASH_BOX ? (a.payload as CloseCashBoxPayload) : null;
+  const known = reverse || closing || opening || closingBox || a.action === ACTION_FOUR_EYES_OFF;
   const bank = closing?.bank ?? [];
   const corrections = closing?.corrections ?? [];
   return (
@@ -422,7 +459,9 @@ function Facts({
       {reverse && !e && <p className="text-on-surface-variant">{t(entryState === 'failed' ? 'approvals.entryFailed' : 'approvals.entryLoading')}</p>}
       {a.action === ACTION_FOUR_EYES_OFF && <p>{t('approvals.fourEyesOff.what')}</p>}
       {closing && !number && <p>{t('approvals.closeYear.what', { year: closing.year })}</p>}
-      {!reverse && !closing && a.action !== ACTION_FOUR_EYES_OFF && <p className="text-on-surface-variant">{t('approvals.unknown.text')}</p>}
+      {opening && <p>{t('approvals.openCashBox.what')}</p>}
+      {closingBox && <p>{t('approvals.closeCashBox.what')}</p>}
+      {!known && <p className="text-on-surface-variant">{t('approvals.unknown.text')}</p>}
       <dl className="flex flex-col gap-1">
         {reverse && e && (
           <>
@@ -460,7 +499,23 @@ function Facts({
             )}
           </>
         )}
-        {!reverse && !closing && a.action !== ACTION_FOUR_EYES_OFF && <Row label={t('approvals.unknown.code')} value={a.action} />}
+        {opening && (
+          <>
+            <Row label={t('approvals.openCashBox.name')} value={opening.name} wrap />
+            <Row label={t('approvals.openCashBox.area')} value={t(`area.name.${opening.default_area}`, { defaultValue: opening.default_area })} />
+            {opening.amount_cents > 0 && <Row label={t('approvals.openCashBox.from')} value={accountName(t, accounts, opening.from_account_id)} />}
+            <Row label={t('approvals.openCashBox.amount')} value={formatCents(opening.amount_cents, lang)} />
+            <Row label={t('approvals.openCashBox.day')} value={formatDay(opening.booked_on, lang)} />
+          </>
+        )}
+        {closingBox && (
+          <>
+            <Row label={t('approvals.closeCashBox.target')} value={accountName(t, accounts, closingBox.to_account_id)} />
+            <Row label={t('approvals.closeCashBox.day')} value={formatDay(closingBox.day, lang)} />
+            <Row label={t('approvals.closeCashBox.amount')} value={formatCents(closingBox.amount_cents, lang)} />
+          </>
+        )}
+        {!known && <Row label={t('approvals.unknown.code')} value={a.action} />}
         <Row label={t('approvals.requestedAt')} value={formatTime(a.requested_at, lang)} />
         {a.state === 'PENDING' ? (
           <Row

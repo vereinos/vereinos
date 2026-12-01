@@ -22,7 +22,8 @@ export type CloseState = { kind: 'ready'; count: Count } | { kind: 'count' } | {
  * and the way to count first (no button that can only fail). Offline the
  * button is disabled and says why. collapsed folds it away under its
  * question (the cash book, where it is rarely wanted). onDone gets the
- * message and the account the balance went to.
+ * message and the account the balance went to (null: requested, waiting
+ * for a second person).
  */
 export function CloseBoxSection({
   account,
@@ -38,7 +39,7 @@ export function CloseBoxSection({
   hint: string;
   recount: Recount;
   collapsed?: boolean;
-  onDone: (message: string, targetId: string) => void;
+  onDone: (message: string, targetId: string | null) => void;
 }) {
   const { t, i18n } = useTranslation();
   const id = useId();
@@ -132,7 +133,7 @@ export function useCloseState(account: Account, today: string): CloseState | und
 }
 
 /** "Kasse schließen" in the cash book of a cash box, folded away, from its last count. */
-export function LedgerCloseBox({ account, today, onDone }: { account: Account; today: string; onDone: (message: string, targetId: string) => void }) {
+export function LedgerCloseBox({ account, today, onDone }: { account: Account; today: string; onDone: (message: string, targetId: string | null) => void }) {
   const { t, i18n } = useTranslation();
   const state = useCloseState(account, today);
   if (state === undefined) return null;

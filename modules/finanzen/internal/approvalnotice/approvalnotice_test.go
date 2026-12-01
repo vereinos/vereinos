@@ -16,21 +16,29 @@ func TestMessage(t *testing.T) {
 	// 23:30 UTC on December 1st is December 2nd in Berlin.
 	const expires = "2026-12-01T23:30:00.000000Z"
 	for _, tc := range []struct {
-		action, object string
-		de, en         string
+		action, object, box string
+		de, en              string
 	}{
-		{store.ActionReverse, "e-1", "Ein Storno wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
+		{store.ActionReverse, "e-1", "", "Ein Storno wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
 			"A reversal is waiting for confirmation by a second person. Open until 2026-12-02."},
-		{store.ActionFourEyesOff, "settings", "Das Ausschalten des Vier-Augen-Prinzips wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
+		{store.ActionFourEyesOff, "settings", "", "Das Ausschalten des Vier-Augen-Prinzips wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
 			"Switching off four eyes is waiting for confirmation by a second person. Open until 2026-12-02."},
-		{store.ActionCloseYear, "2025", "Der Jahresabschluss 2025 wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
+		{store.ActionCloseYear, "2025", "", "Der Jahresabschluss 2025 wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
 			"The closing of 2025 is waiting for confirmation by a second person. Open until 2026-12-02."},
-		{store.ActionCloseYear, "20x5", "Eine Freigabe wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
+		{store.ActionCloseYear, "20x5", "", "Eine Freigabe wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
 			"An approval is waiting for confirmation by a second person. Open until 2026-12-02."},
-		{"OTHER", "x", "Eine Freigabe wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
+		{store.ActionOpenCashBox, "F2", "F2", "Das Öffnen der Festkasse F2 wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
+			"Opening the cash box F2 is waiting for confirmation by a second person. Open until 2026-12-02."},
+		{store.ActionCloseCashBox, "0d6c3a52-0000-4000-8000-000000000000", "F2", "Das Schließen der Kasse F2 wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
+			"Closing the cash box F2 is waiting for confirmation by a second person. Open until 2026-12-02."},
+		{store.ActionCloseCashBox, "0d6c3a52-0000-4000-8000-000000000000", "", "Eine Freigabe wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
+			"An approval is waiting for confirmation by a second person. Open until 2026-12-02."},
+		{store.ActionOpenCashBox, "f2", "f2 <b>", "Eine Freigabe wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
+			"An approval is waiting for confirmation by a second person. Open until 2026-12-02."},
+		{"OTHER", "x", "", "Eine Freigabe wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
 			"An approval is waiting for confirmation by a second person. Open until 2026-12-02."},
 	} {
-		n := Message(store.Approval{ID: "a-1", Action: tc.action, ObjectID: tc.object, ExpiresAt: expires}, "vorstand", "https://m.example")
+		n := Message(store.Approval{ID: "a-1", Action: tc.action, ObjectID: tc.object, CashBox: tc.box, ExpiresAt: expires}, "vorstand", "https://m.example")
 		if n.Text["de"] != tc.de || n.Text["en"] != tc.en || n.Key != "finanzen-approval-a-1" || n.Kind != Kind || n.Role != "vorstand" ||
 			n.URL != "https://m.example/approvals" || n.Importance != "normal" {
 			t.Errorf("%s: %+v", tc.action, n)
