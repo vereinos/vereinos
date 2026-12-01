@@ -53,6 +53,19 @@ func (s *server) getReserve(w http.ResponseWriter, r *http.Request, _ *session.S
 	writeJSON(w, http.StatusOK, d)
 }
 
+// getReserveMovesCSV is GET /api/reserves/{id}/moves.csv: every move of
+// the reserve as CSV file to download, named after the id of the store,
+// without name, purpose, reference or reason.
+func (s *server) getReserveMovesCSV(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
+	d, err := s.Store.Reserve(r.Context(), r.PathValue("id"))
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	file, err := printout.ReserveMovesCSV(d)
+	s.writeCSV(w, r, printout.ReserveMovesCSVName(d.ID), file, err)
+}
+
 // reserveInput is POST /api/reserves; kind and name are required.
 type reserveInput struct {
 	Kind        *string `json:"kind"`

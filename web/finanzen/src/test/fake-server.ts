@@ -685,7 +685,7 @@ export class FakeServer {
     return true;
   }
 
-  /** The routes of the reserves (F6-i to F6-iii) with the checks of the server the page must show. */
+  /** The routes of the reserves (F6-i to F6-iv) with the checks of the server the page must show. */
   private reserveAnswer(method: string, seg: string[], body: any): Answer | null {
     const ok = (b: unknown, status = 200): Answer => ({ status, body: structuredClone(b) });
     const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
@@ -718,6 +718,13 @@ export class FakeServer {
       if (method === 'GET' && !seg[4]) {
         const d = this.reserveDetail(seg[3]);
         return d ? ok(d) : no(404, 'not_found');
+      }
+      if (method === 'GET' && seg[4] === 'moves.csv' && !seg[5]) {
+        const d = this.reserveDetail(seg[3]);
+        if (!d) return no(404, 'not_found');
+        const rows = d.moves.map((m) => `${m.year};${m.reverses_id ? 'Gegeneintrag ' : ''}${m.kind};${m.amount_cents}\r\n`);
+        const balance = d.moves.length > 0 ? `;Stand;${d.balance_cents}\r\n` : '';
+        return { status: 200, file: { text: `\uFEFFJahr;Art;Betrag\r\n${rows.join('')}${balance}`, type: 'text/csv; charset=utf-8' } };
       }
       if (method === 'DELETE' && !seg[4]) {
         if (!r) return no(404, 'not_found');
