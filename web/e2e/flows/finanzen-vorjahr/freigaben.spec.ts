@@ -344,6 +344,152 @@ test('Abschluss mit Freigabe', async ({ page, vos }, info) => {
   );
 });
 
+/** Counts the till accountId today with exactly its balance (cents in 10-euro notes) and waits for the page "Gezählt". */
+async function countTill(page: Page, accountId: string, tens: number): Promise<void> {
+  await page.goto(`/count?account=${encodeURIComponent(accountId)}`);
+  await expect(page.getByRole('heading', { level: 1, name: t('count.title') })).toBeVisible();
+  await page.locator('#count-1000').fill(String(tens));
+  await page.getByRole('button', { name: t('count.save'), exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('count.doneTitle') })).toBeVisible();
+}
+
+/** Whether the account with code is there and active (GET /api/accounts, reading only). */
+async function boxState(page: Page, code: string): Promise<{ id: string; active: boolean } | undefined> {
+  const r = await pageFetch(page, 'GET', '/api/accounts');
+  expect(r.status, 'reading the accounts').toBe(200);
+  return (JSON.parse(r.text) as { accounts: { id: string; code: string; active: boolean }[] }).accounts.find((a) => a.code === code);
+}
+
+// Opening and closing an event cash box with four eyes (F4d-viii): Anna
+// asks to open one, Ole (finanzen.bestaetigen) confirms; Anna counts it
+// and asks to close it, counts it again, so Ole's confirmation fails
+// with cash_box_changed; she withdraws, asks anew from the cash book and
+// Ole confirms: the box is inactive. Under the lock FOUR_EYES; the code
+// is the one the dialog suggests, the first free F<n>.
+test('Festkasse mit Freigabe', async ({ page, vos }, info) => {
+  test.setTimeout(240_000);
+  const n = slot(info);
+  await signIn(page);
+  await withLock(FOUR_EYES, async () => {
+    try {
+      await fourEyesOff(page, info);
+      await fourEyesOn(page);
+
+      // 1. Anna asks to open: the dialog names the second person, nothing is created.
+      await page.goto('/accounts');
+      await expect(page.getByRole('heading', { level: 1, name: t('accounts.title') })).toBeVisible();
+      await page.getByRole('button', { name: t('festkasse.open'), exact: true }).click();
+      const dialog = page.getByRole('dialog', { name: t('festkasse.title') });
+      await expect(dialog.getByText(t('festkasse.fourEyes', notice), { exact: true })).toBeVisible();
+      const code = await dialog.getByLabel(t('accounts.form.code'), { exact: true }).inputValue();
+      const name = `Freigabefest ${n}`;
+      await dialog.getByLabel(t('festkasse.name'), { exact: true }).fill(name);
+      await dialog.getByLabel(t('festkasse.from'), { exact: true }).selectOption({ label: accountLabel(BANK) });
+      await dialog.getByLabel(t('festkasse.amount'), { exact: true }).fill('20');
+      const requestOpen = dialog.getByRole('button', { name: t('festkasse.request'), exact: true });
+      await reachable(dialog, requestOpen);
+      await vos.check('Festkasse öffnen mit Vier-Augen');
+      await requestOpen.click();
+      await expect(dialog).toBeHidden();
+      const asked = status(page, t('festkasse.requested', { code, ...notice }));
+      await expect(asked).toBeVisible();
+      await expect(asked.getByRole('link', { name: t('festkasse.toApprovals'), exact: true })).toBeVisible();
+      expect(await boxState(page, code), 'no cash box yet').toBeUndefined();
+      await show(asked);
+      await vos.check('Festkasse öffnen beantragt');
+
+      // 2. Her own card: no "Bestätigen".
+      await asked.getByRole('link', { name: t('festkasse.toApprovals'), exact: true }).click();
+      const openTitle = t('approvals.openCashBox.title', { code });
+      const own = openCard(page, openTitle);
+      await expect(own.getByText(t('approvals.openCashBox.mineText', notice), { exact: true })).toBeVisible();
+      await expect(own.getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.confirm'), title: openTitle }), exact: true })).toHaveCount(0);
+      await show(own);
+      await vos.check('Freigaben, eigenes Öffnen einer Festkasse');
+
+      // 3. Ole confirms what he sees: the box is there.
+      await signInAs(page, info, OLE);
+      await page.goto('/approvals');
+      const openIt = openCard(page, openTitle);
+      expect(plain((await openIt.textContent()) ?? '')).toContain(`${t('approvals.openCashBox.name')}${name}`);
+      const confirmOpen = openIt.getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.confirm'), title: openTitle }), exact: true });
+      await expect(confirmOpen).toBeVisible();
+      await show(openIt);
+      await vos.check('Freigaben, Festkasse öffnen');
+      await confirmOpen.click();
+      const openDialog = page.getByRole('dialog', { name: t('approvals.openCashBox.confirmTitle', { code }) });
+      const openButton = openDialog.getByRole('button', { name: t('approvals.openCashBox.confirmButton'), exact: true });
+      await reachable(openDialog, openButton);
+      await openButton.click();
+      await expect(openDialog).toBeHidden();
+      await expect(status(page, t('approvals.openCashBox.confirmDone', { code }))).toBeVisible();
+
+      // 4. Anna counts the box and asks to close it: it stays active.
+      await signInAs(page, info);
+      const box = await boxState(page, code);
+      expect(box?.active, 'cash box opened').toBe(true);
+      await countTill(page, box!.id, 2);
+      await page.getByRole('button', { name: t('closeBox.button'), exact: true }).click();
+      const closeDialog = page.getByRole('dialog', { name: t('closeBox.title', { code }) });
+      await expect(closeDialog.getByText(t('closeBox.fourEyes', notice), { exact: true })).toBeVisible();
+      const requestClose = closeDialog.getByRole('button', { name: t('closeBox.request'), exact: true });
+      await expect(requestClose).toBeEnabled();
+      await reachable(closeDialog, requestClose);
+      await vos.check('Kasse schließen mit Vier-Augen');
+      await requestClose.click();
+      await expect(closeDialog).toBeHidden();
+      const closeAsked = status(page, t('closeBox.requested', { code, ...notice }));
+      await expect(closeAsked).toBeVisible();
+      await expect(closeAsked.getByRole('link', { name: t('closeBox.toApprovals'), exact: true })).toBeVisible();
+      expect((await boxState(page, code))?.active, 'still open').toBe(true);
+
+      // 5. A new count changes the box: Ole's confirmation fails and the approval stays open.
+      await countTill(page, box!.id, 2);
+      await signInAs(page, info, OLE);
+      await page.goto('/approvals');
+      const closeTitle = t('approvals.closeCashBox.title', { code });
+      const closeIt = openCard(page, closeTitle);
+      await show(closeIt);
+      await vos.check('Freigaben, Kasse schließen');
+      await closeIt.getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.confirm'), title: closeTitle }), exact: true }).click();
+      const closeConfirm = page.getByRole('dialog', { name: t('approvals.closeCashBox.confirmTitle', { code }) });
+      await closeConfirm.getByRole('button', { name: t('approvals.closeCashBox.confirmButton'), exact: true }).click();
+      const changed = page.getByRole('alert').filter({ hasText: t('error.code.cash_box_changed_approvalCloseBox') });
+      await expect(changed).toBeVisible();
+      await show(changed);
+      await vos.check('Freigaben, Kasse hat sich geändert');
+      expect((await pendingOf(page)).some((a) => a.action === 'CLOSE_CASH_BOX'), 'still open').toBe(true);
+
+      // 6. Anna withdraws and asks anew from the cash book of the box; Ole confirms.
+      await signInAs(page, info);
+      await page.goto('/approvals');
+      const ownClose = openCard(page, closeTitle);
+      await ownClose.getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.withdraw'), title: closeTitle }), exact: true }).click();
+      const withdraw = page.getByRole('dialog', { name: t('approvals.closeCashBox.withdrawTitle') });
+      await withdraw.getByRole('button', { name: t('approvals.withdraw'), exact: true }).click();
+      await expect(status(page, t('approvals.closeCashBox.withdrawDone'))).toBeVisible();
+      await page.goto(`/?account=${encodeURIComponent(box!.id)}`);
+      await page.getByText(t('closeBox.section'), { exact: true }).click();
+      await page.getByRole('button', { name: t('closeBox.button'), exact: true }).click();
+      const again = page.getByRole('dialog', { name: t('closeBox.title', { code }) });
+      await again.getByRole('button', { name: t('closeBox.request'), exact: true }).click();
+      await expect(again).toBeHidden();
+      await expect(status(page, t('closeBox.requested', { code, ...notice }))).toBeVisible();
+      await signInAs(page, info, OLE);
+      await page.goto('/approvals');
+      await openCard(page, closeTitle).getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.confirm'), title: closeTitle }), exact: true }).click();
+      const finalConfirm = page.getByRole('dialog', { name: t('approvals.closeCashBox.confirmTitle', { code }) });
+      await finalConfirm.getByRole('button', { name: t('approvals.closeCashBox.confirmButton'), exact: true }).click();
+      await expect(finalConfirm).toBeHidden();
+      await expect(status(page, t('approvals.closeCashBox.confirmDone', { code }))).toBeVisible();
+      await signInAs(page, info);
+      expect((await boxState(page, code))?.active, 'cash box closed').toBe(false);
+    } finally {
+      await fourEyesOff(page, info);
+    }
+  });
+});
+
 // An approval of a kind this surface does not know yet (a newer server):
 // the card says so and offers no "Bestätigen". The list is a fixed answer
 // (page.route, nothing reaches the server), so no lock is needed.

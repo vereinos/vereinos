@@ -16,10 +16,11 @@ import (
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
 )
 
-// Four eyes (F4d-i, F4d-ii, docs/finanzen-verfahren.md section 16): with
-// settings.four_eyes on, a reversal, switching four eyes off and closing a
-// year are approvals that take effect when another account confirms
-// exactly their stored content. The helpers at the end serve approvals
+// Four eyes (F4d-i, F4d-ii, F4d-viii, docs/finanzen-verfahren.md section
+// 16): with settings.four_eyes on, a reversal, switching four eyes off,
+// closing a year and opening or closing a cash box are approvals that
+// take effect when another account confirms exactly their stored
+// content. The helpers at the end serve approvals
 // and year_reopenings alike.
 
 // The states of an approval, those of a request to reopen.
@@ -42,6 +43,11 @@ const (
 	ActionFourEyesOff = "FOUR_EYES_OFF"
 	// ActionCloseYear closes a fiscal year (object_id the year).
 	ActionCloseYear = "CLOSE_YEAR"
+	// ActionOpenCashBox opens a cash box with open till (object_id the
+	// code of the new account).
+	ActionOpenCashBox = "OPEN_CASH_BOX"
+	// ActionCloseCashBox closes a cash box (object_id the account).
+	ActionCloseCashBox = "CLOSE_CASH_BOX"
 )
 
 // MaxApprovalPayload bounds the payload of an approval in bytes, as the
@@ -75,8 +81,11 @@ type Approval struct {
 	ExpiresAt     string          `json:"expires_at"`
 	DecidedAt     *string         `json:"decided_at"`
 	Mine          bool            `json:"mine"`
-	requestedBy   string
-	accounts      []string
+	// CashBox is the code of the cash box an OPEN_CASH_BOX or
+	// CLOSE_CASH_BOX works on; empty for other actions.
+	CashBox     string `json:"cash_box,omitempty"`
+	requestedBy string
+	accounts    []string
 }
 
 // RequestedBy reports whether sub requested the approval.
@@ -117,8 +126,20 @@ func scanApproval(row interface{ Scan(...any) error }) (Approval, error) {
 }
 
 // withAccounts sets the accounts of a's object; only a reversal has any.
+// It also sets CashBox.
 func withAccounts(ctx context.Context, q querier, a *Approval) error {
-	if a.Action != ActionReverse {
+	switch a.Action {
+	case ActionOpenCashBox:
+		a.CashBox = a.ObjectID
+		return nil
+	case ActionCloseCashBox:
+		err := q.QueryRowContext(ctx, `SELECT code FROM accounts WHERE id = ?`, a.ObjectID).Scan(&a.CashBox)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("store: approval: %w", err)
+		}
+		return nil
+	case ActionReverse:
+	default:
 		return nil
 	}
 	list, err := entryAccounts(ctx, q, a.ObjectID)
@@ -245,13 +266,16 @@ func decodePayload(a *Approval, v any) error {
 // account: a REVERSE books with the checks of ReverseEntry, a
 // FOUR_EYES_OFF sets four_eyes to 0 (SETTINGS_CHANGED/FOUR_EYES_OFF; none
 // when it is 0 already), a CLOSE_YEAR closes the year with the checks of
-// CloseYear (closeYear). Any error of the effect rolls back and leaves the
+// CloseYear (closeYear), an OPEN_CASH_BOX opens the cash box with the
+// checks of OpenFestkasse, a CLOSE_CASH_BOX first compares the last count
+// and the balance on the day with the payload (ErrCashBoxChanged) and
+// then closes with the checks of CloseCashBox. Any error of the effect rolls back and leaves the
 // approval PENDING. It writes APPROVAL/CONFIRMED as sub. The rights are
 // the caller's.
 //
 // Errors: ErrNotFound, ErrExpired (also when this call expired it),
-// ErrApprovalClosed, ErrSamePerson, ErrPayloadMismatch and those of
-// ReverseEntry or CloseYear.
+// ErrApprovalClosed, ErrSamePerson, ErrPayloadMismatch, ErrCashBoxChanged
+// and those of ReverseEntry, CloseYear, OpenFestkasse or CloseCashBox.
 func (s *Store) ConfirmApproval(ctx context.Context, id, payloadSHA256, sub string) (Approval, error) {
 	return onPending(ctx, s, approvalTable, id, readApproval, func(tx *sql.Tx, a *Approval) error {
 		if a.RequestedBy(sub) || sub == "" {
@@ -295,6 +319,35 @@ func (s *Store) ConfirmApproval(ctx context.Context, id, payloadSHA256, sub stri
 				return errOtherObject
 			}
 			if _, err := s.closeYear(ctx, tx, p.Year, p.input(), a.requestedBy); err != nil {
+				return err
+			}
+		case ActionOpenCashBox:
+			var p openCashBoxPayload
+			if err := decodePayload(a, &p); err != nil {
+				return err
+			}
+			if p.Action != a.Action || p.Code != a.ObjectID {
+				return errOtherObject
+			}
+			if _, err := s.openFestkasse(ctx, tx, p, a.requestedBy); err != nil {
+				return err
+			}
+		case ActionCloseCashBox:
+			var p closeCashBoxPayload
+			if err := decodePayload(a, &p); err != nil {
+				return err
+			}
+			if p.Action != a.Action || p.AccountID != a.ObjectID {
+				return errOtherObject
+			}
+			countID, cents, err := s.cashBoxState(ctx, tx, p.AccountID, p.Day)
+			if err != nil {
+				return err
+			}
+			if countID != p.CountID || cents != p.AmountCents {
+				return ErrCashBoxChanged
+			}
+			if _, err := s.closeCashBox(ctx, tx, p.AccountID, p.ToAccountID, p.Day, a.requestedBy); err != nil {
 				return err
 			}
 		default:

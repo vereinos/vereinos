@@ -92,6 +92,8 @@ type Store interface {
 	SubCashes(ctx context.Context) ([]store.SubCash, error)
 	OpenFestkasse(ctx context.Context, in store.FestkasseInput, sub string) (store.CashBoxResult, error)
 	CloseCashBox(ctx context.Context, id, toID, day, sub string) (store.CashBoxResult, error)
+	RequestOpenFestkasse(ctx context.Context, in store.FestkasseInput, sub string) (store.Approval, error)
+	RequestCloseCashBox(ctx context.Context, id, toID, day, sub string) (store.Approval, error)
 	SetSubCash(ctx context.Context, accountID string, roleIDs []string, sub string) (store.Account, bool, error)
 	EntryAccounts(ctx context.Context, id string) ([]string, error)
 	YearChecklist(ctx context.Context, year int) (store.YearChecklist, error)
@@ -636,6 +638,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "not_counted")
 	case errors.Is(err, store.ErrCountStale):
 		apiError(w, http.StatusConflict, "count_stale")
+	case errors.Is(err, store.ErrCashBoxChanged):
+		apiError(w, http.StatusConflict, "cash_box_changed")
 	case errors.Is(err, store.ErrCountNewYear):
 		apiError(w, http.StatusConflict, "count_new_year")
 	case errors.As(err, &target):

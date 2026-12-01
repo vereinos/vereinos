@@ -30,3 +30,7 @@ You can also reactivate a closed box under **Set up** → **Accounts**. Then boo
 ## Who may do what {#rechte}
 
 Opening and closing need the rights **Set up** and **Book** together. Who has only one of them does not see the buttons; under Set up → Accounts a note says so. Who keeps the event cash box as a [sub cash box](/hilfe/finanzen-teilkasse) books on it and counts it, but does not open or close it.
+
+## With four eyes {#vier-augen}
+
+When [four eyes](/hilfe/finanzen-freigaben) is on, the dialog says so and the buttons read **Request opening** and **Request closing**. Only once a second person confirms under **Approvals** is the box created or closed, in the name of the person who requested it. Whoever has **Confirm**, or **Set up the treasury** and **Book** together, may confirm; **Book** alone is not enough, a sub cash box never. Until then the new box does not exist, a box to close stays open. If it is counted again or booked on meanwhile, the confirmation fails: withdraw the request, count again, request again. A request lapses after 7 days. If nobody but you may confirm, the administration gives a second account the right **Confirm**.

@@ -9,7 +9,7 @@ import type {
   AccountInput,
   AccountList,
   AccountPatch,
-  CashBoxResult,
+  CashBoxAnswer,
   FestkasseInput,
   AuditDraft,
   AuditDraftInput,
@@ -192,9 +192,9 @@ export const api = {
   createAccount: (body: AccountInput) => request<Account>('POST', '/api/accounts', body),
   patchAccount: (aid: string, patch: AccountPatch) => request<Account>('PATCH', `/api/accounts/${id(aid)}`, patch),
   /** Creates an open till and books its change money in one step (finanzen.einrichten and finanzen.buchen). */
-  openFestkasse: (body: FestkasseInput) => request<CashBoxResult>('POST', '/api/festkassen', body),
+  openFestkasse: (body: FestkasseInput) => request<CashBoxAnswer>('POST', '/api/festkassen', body),
   /** Books the counted balance of a cash box back to toId on day and deactivates it. */
-  closeCashBox: (aid: string, toId: string, day: string) => request<CashBoxResult>('POST', `/api/accounts/${id(aid)}/close`, { to_account_id: toId, day }),
+  closeCashBox: (aid: string, toId: string, day: string) => request<CashBoxAnswer>('POST', `/api/accounts/${id(aid)}/close`, { to_account_id: toId, day }),
   setOpening: (aid: string, year: number, cents: number) => request<unknown>('PUT', `/api/accounts/${id(aid)}/opening/${year}`, { amount_cents: cents }),
   applyTemplate: (template: Template) => request<{ template: string; created: number }>('POST', '/api/categories/template', { template }),
   createCategory: (body: CategoryInput) => request<Category>('POST', '/api/categories', body),

@@ -30,3 +30,7 @@ Du kannst eine geschlossene Kasse auch unter **Einrichten** → **Konten** wiede
 ## Wer darf was {#rechte}
 
 Öffnen und Schließen brauchen die Rechte **Einrichten** und **Buchen** zusammen. Wer nur eines davon hat, sieht die Knöpfe nicht; unter Einrichten → Konten steht dann ein Hinweis. Wer die Festkasse als [Teilkasse](/hilfe/finanzen-teilkasse) führt, bucht und zählt sie, öffnet und schließt sie aber nicht.
+
+## Mit Vier-Augen-Prinzip {#vier-augen}
+
+Ist das [Vier-Augen-Prinzip](/hilfe/finanzen-freigaben) eingeschaltet, sagt der Dialog das, und die Knöpfe heißen **Öffnen beantragen** und **Schließen beantragen**. Erst wenn eine zweite Person unter **Freigaben** bestätigt, wird die Kasse angelegt bzw. geschlossen, im Namen der Person, die es beantragt hat. Bestätigen darf, wer **Bestätigen** hat oder **Einrichten** und **Buchen** zusammen; **Buchen** allein reicht nicht, eine Teilkasse nie. Bis dahin gibt es die neue Kasse nicht, eine zu schließende bleibt offen. Wird sie inzwischen neu gezählt oder auf ihr gebucht, scheitert die Bestätigung: Antrag zurückziehen, neu zählen, neu beantragen. Ein Antrag verfällt nach 7 Tagen. Darf außer dir niemand bestätigen, gibt die Administration einem zweiten Konto das Recht **Bestätigen**.

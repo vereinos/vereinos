@@ -565,14 +565,19 @@ function Counted({ count, account, onRecount }: { count: Count; account: Account
   const online = useOnline();
   const may = usePermissions();
   const { print, busy, feedback } = usePrint(account);
-  const [closed, setClosed] = useState<{ message: string; target: string } | null>(null);
+  // target null: the closing was requested and waits for a second person.
+  const [closed, setClosed] = useState<{ message: string; target: string | null } | null>(null);
   return (
     <>
       <PageHeader title={t('count.doneTitle')} help="/hilfe/finanzen-zaehlen#bericht" />
       {closed && (
-        <Message text={closed.message} focus>
+        <Message text={closed.message} focus waiting={closed.target === null}>
           <Button asChild variant="outline">
-            <Link to={`/?account=${encodeURIComponent(closed.target)}&year=${count.counted_on.slice(0, 4)}`}>{t('closeBox.toLedger')}</Link>
+            {closed.target === null ? (
+              <Link to="/approvals">{t('closeBox.toApprovals')}</Link>
+            ) : (
+              <Link to={`/?account=${encodeURIComponent(closed.target)}&year=${count.counted_on.slice(0, 4)}`}>{t('closeBox.toLedger')}</Link>
+            )}
           </Button>
         </Message>
       )}

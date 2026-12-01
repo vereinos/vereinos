@@ -2,7 +2,9 @@ import { vi } from 'vitest';
 import type {
   Account,
   Approval,
+  CloseCashBoxPayload,
   CloseYearPayload,
+  OpenCashBoxPayload,
   AuditDraft,
   AuditNote,
   AuditPage,
@@ -862,40 +864,85 @@ export class FakeServer {
     const ok = (b: unknown, status = 200): Answer => ({ status, body: structuredClone(b) });
     const no = (status: number, code: string, extra: Record<string, unknown> = {}): Answer => ({ status, body: { error: code, ...extra } });
     if (![RIGHT_READ, RIGHT_SETUP, RIGHT_BOOK].every((r) => this.rights.includes(r))) return no(403, 'forbidden');
-    if (this.restore.locked) return no(409, 'restore_unconfirmed');
-    const transfer = (from: string, to: string, day: string, cents: number, text: string) => {
-      const pair = newId('pair');
-      const out = this.addEntry({ account_id: from, booked_on: day, kind: 'TRANSFER_OUT', amount_cents: cents, text, transfer_pair_id: pair, lines: [] });
-      const inn = this.addEntry({ account_id: to, booked_on: day, kind: 'TRANSFER_IN', amount_cents: cents, text, transfer_pair_id: pair, lines: [] });
-      return this.withPair([out, inn], true);
-    };
     if (opening) {
-      if (this.accounts.some((a) => a.code === body.code)) return no(409, 'code_exists');
-      const from = this.accounts.find((a) => a.id === body.from_account_id);
-      if (body.amount_cents > 0) {
-        if (!from) return no(422, 'unknown_account');
-        if (!from.active) return no(409, 'account_inactive');
-        if (from.kind === 'CASH' && this.previewOf(from, body.booked_on).book_cents < body.amount_cents) return no(409, 'cash_negative', { day: body.booked_on });
+      const refused = this.openRefused(body);
+      if (refused) return refused;
+      if (this.settings.four_eyes) {
+        // Four eyes (F4d-viii): the opening becomes an approval, nothing is created.
+        if (this.approvals.some((x) => x.state === 'PENDING' && x.action === 'OPEN_CASH_BOX' && x.object_id === body.code)) return no(409, 'approval_pending');
+        const payload = { action: 'OPEN_CASH_BOX', code: body.code, name: body.name, default_area: body.default_area ?? 'WGB', from_account_id: body.from_account_id ?? '', amount_cents: body.amount_cents, booked_on: body.booked_on };
+        const ap = this.addApproval({ action: 'OPEN_CASH_BOX', object_id: body.code, cash_box: body.code, payload, mine: true });
+        return ok({ approval: FakeServer.view(ap), notified: this.notifiedNow() }, 202);
       }
-      const a = cash({ id: newId('acc'), code: body.code, name: body.name, cash_mode: 'OPEN_TILL', default_area: body.default_area, opening_cents: null });
-      this.accounts.push(a);
-      const entries = body.amount_cents > 0 ? transfer(from!.id, a.id, body.booked_on, body.amount_cents, `Wechselgeld ${a.name}`) : [];
-      return ok({ account: a, entries }, 201);
+      return ok(this.openNow(body), 201);
     }
     const a = this.accounts.find((x) => x.id === seg[3]);
+    const refused = this.closeRefused(a, body);
+    if (refused) return refused;
+    if (this.settings.four_eyes) {
+      if (this.approvals.some((x) => x.state === 'PENDING' && x.action === 'CLOSE_CASH_BOX' && x.object_id === a!.id)) return no(409, 'approval_pending');
+      const last = this.lastCount(a!.id)!;
+      const payload = { action: 'CLOSE_CASH_BOX', account_id: a!.id, to_account_id: body.to_account_id, day: body.day, count_id: last.id, amount_cents: last.counted_cents };
+      const ap = this.addApproval({ action: 'CLOSE_CASH_BOX', object_id: a!.id, cash_box: a!.code, payload, mine: true });
+      return ok({ approval: FakeServer.view(ap), notified: this.notifiedNow() }, 202);
+    }
+    return ok(this.closeNow(a!, body));
+  }
+
+  private transfer(from: string, to: string, day: string, cents: number, text: string): Entry[] {
+    const pair = newId('pair');
+    const out = this.addEntry({ account_id: from, booked_on: day, kind: 'TRANSFER_OUT', amount_cents: cents, text, transfer_pair_id: pair, lines: [] });
+    const inn = this.addEntry({ account_id: to, booked_on: day, kind: 'TRANSFER_IN', amount_cents: cents, text, transfer_pair_id: pair, lines: [] });
+    return this.withPair([out, inn], true);
+  }
+
+  /** The refusal of opening the cash box of body, null when it may open. */
+  private openRefused(body: any): Answer | null {
+    const no = (status: number, code: string, extra: Record<string, unknown> = {}): Answer => ({ status, body: { error: code, ...extra } });
+    if (this.restore.locked) return no(409, 'restore_unconfirmed');
+    if (this.accounts.some((a) => a.code === body.code)) return no(409, 'code_exists');
+    const from = this.accounts.find((a) => a.id === body.from_account_id);
+    if (body.amount_cents > 0) {
+      if (!from) return no(422, 'unknown_account');
+      if (!from.active) return no(409, 'account_inactive');
+      if (from.kind === 'CASH' && this.previewOf(from, body.booked_on).book_cents < body.amount_cents) return no(409, 'cash_negative', { day: body.booked_on });
+    }
+    return null;
+  }
+
+  private openNow(body: any): { account: Account; entries: Entry[] } {
+    const a = cash({ id: newId('acc'), code: body.code, name: body.name, cash_mode: 'OPEN_TILL', default_area: body.default_area, opening_cents: null });
+    this.accounts.push(a);
+    const entries = body.amount_cents > 0 ? this.transfer(body.from_account_id, a.id, body.booked_on, body.amount_cents, `Wechselgeld ${a.name}`) : [];
+    return { account: a, entries };
+  }
+
+  private lastCount(accountId: string): Count | undefined {
+    return this.counts.filter((c) => c.account_id === accountId).sort((x, y) => x.counted_on.localeCompare(y.counted_on)).at(-1);
+  }
+
+  /** The refusal of closing a on body.day to body.to_account_id, null when it may close. */
+  private closeRefused(a: Account | undefined, body: any): Answer | null {
+    const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
+    if (this.restore.locked) return no(409, 'restore_unconfirmed');
     if (!a) return no(404, 'not_found');
     if (a.kind !== 'CASH') return no(409, 'not_cash');
     if (!a.active) return no(409, 'account_inactive');
     const to = this.accounts.find((x) => x.id === body.to_account_id);
     if (!to || to.id === a.id) return no(400, 'invalid');
     if (!to.active) return no(409, 'account_inactive');
-    const last = this.counts.filter((c) => c.account_id === a.id).sort((x, y) => x.counted_on.localeCompare(y.counted_on)).at(-1);
+    const last = this.lastCount(a.id);
     if (!last || last.counted_on !== body.day) return no(409, 'not_counted');
     const balance = this.previewOf(a, body.day).book_cents;
     if (balance !== last.counted_cents || this.entries.some((e) => e.account_id === a.id && e.booked_on > body.day)) return no(409, 'count_stale');
-    const entries = balance > 0 ? transfer(a.id, to.id, body.day, balance, `Kassenbestand bei Schließung ${a.name}`) : [];
+    return null;
+  }
+
+  private closeNow(a: Account, body: any): { account: Account; entries: Entry[] } {
+    const balance = this.previewOf(a, body.day).book_cents;
+    const entries = balance > 0 ? this.transfer(a.id, body.to_account_id, body.day, balance, `Kassenbestand bei Schließung ${a.name}`) : [];
     a.active = false;
-    return ok({ account: a, entries });
+    return { account: a, entries };
   }
 
   /** Adds an entry as the server would store it, with the next number of its account and year. */
@@ -938,6 +985,24 @@ export class FakeServer {
     };
     this.drafts.push(draft);
     return draft;
+  }
+
+  /** Adds a count without difference, as saved after the others. */
+  addCount(c: Pick<Count, 'account_id' | 'counted_on' | 'counted_cents'>): Count {
+    const count: Count = {
+      id: newId('count'),
+      mode: 'OPEN_TILL',
+      denominations: {},
+      book_cents: c.counted_cents,
+      diff_cents: 0,
+      entry: null,
+      reason: null,
+      created_at: `2026-11-25T20:${String(this.counts.length).padStart(2, '0')}:00Z`,
+      hash: 'cd'.repeat(32),
+      ...c,
+    };
+    this.counts.push(count);
+    return count;
   }
 
   /** The till as a cash box with an open till ("T1 · Theke"), the categories bar_sales and cash_difference. */
@@ -1334,8 +1399,17 @@ export class FakeServer {
     const whole = has(RIGHT_BOOK, RIGHT_CONFIRM, RIGHT_CLOSE, RIGHT_SETUP);
     if (!whole && !this.rights.includes(RIGHT_SUB_CASH)) return no(403, 'forbidden');
     // mayDecide of the server (F4d-ii).
+    const all = (...r: string[]) => r.every((x) => this.rights.includes(x));
     const mayDecide = (action: string) =>
-      action === 'REVERSE' ? has(RIGHT_BOOK, RIGHT_CONFIRM) : action === 'FOUR_EYES_OFF' ? has(RIGHT_CONFIRM, RIGHT_SETUP) : action === 'CLOSE_YEAR' ? has(RIGHT_CLOSE, RIGHT_CONFIRM) : false;
+      action === 'REVERSE'
+        ? has(RIGHT_BOOK, RIGHT_CONFIRM)
+        : action === 'FOUR_EYES_OFF'
+          ? has(RIGHT_CONFIRM, RIGHT_SETUP)
+          : action === 'CLOSE_YEAR'
+            ? has(RIGHT_CLOSE, RIGHT_CONFIRM)
+            : action === 'OPEN_CASH_BOX' || action === 'CLOSE_CASH_BOX'
+              ? has(RIGHT_CONFIRM) || all(RIGHT_SETUP, RIGHT_BOOK)
+              : false;
     const seen = (a: Approval & { accounts: string[] }) =>
       whole ? a.mine || mayDecide(a.action) : a.accounts.length > 0 && a.accounts.every((x) => this.inScope(x));
     if (method === 'GET' && !seg[3]) {
@@ -1367,6 +1441,19 @@ export class FakeServer {
       if (c.state === 'CLOSED') return no(409, 'year_closed');
       if (p.checklist_sha256 !== c.checklist_sha256) return no(409, 'checklist_changed');
       this.closeYear(p.year, Object.fromEntries(p.bank.map((b) => [b.account_id, b.statement_cents])));
+    } else if (a.action === 'OPEN_CASH_BOX') {
+      const p = a.payload as OpenCashBoxPayload;
+      const refused = this.openRefused(p);
+      if (refused) return refused;
+      this.openNow(p);
+    } else if (a.action === 'CLOSE_CASH_BOX') {
+      const p = a.payload as CloseCashBoxPayload;
+      const box = this.accounts.find((x) => x.id === p.account_id);
+      const last = this.lastCount(p.account_id);
+      if (!box || last?.id !== p.count_id || this.previewOf(box, p.day).book_cents !== p.amount_cents) return no(409, 'cash_box_changed');
+      const refused = this.closeRefused(box, p);
+      if (refused) return refused;
+      this.closeNow(box, p);
     } else {
       const p = a.payload as ReversePayload;
       const orig = this.entries.find((x) => x.id === a.object_id);
