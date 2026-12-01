@@ -33,4 +33,10 @@ Du kannst eine geschlossene Kasse auch unter **Einrichten** → **Konten** wiede
 
 ## Mit Vier-Augen-Prinzip {#vier-augen}
 
-Ist das [Vier-Augen-Prinzip](/hilfe/finanzen-freigaben) eingeschaltet, sagt der Dialog das, und die Knöpfe heißen **Öffnen beantragen** und **Schließen beantragen**. Erst wenn eine zweite Person unter **Freigaben** bestätigt, wird die Kasse angelegt bzw. geschlossen, im Namen der Person, die es beantragt hat. Bestätigen darf, wer **Bestätigen** hat oder **Einrichten** und **Buchen** zusammen; **Buchen** allein reicht nicht, eine Teilkasse nie. Bis dahin gibt es die neue Kasse nicht, eine zu schließende bleibt offen. Wird sie inzwischen neu gezählt oder auf ihr gebucht, scheitert die Bestätigung: Antrag zurückziehen, neu zählen, neu beantragen. Ein Antrag verfällt nach 7 Tagen. Darf außer dir niemand bestätigen, gibt die Administration einem zweiten Konto das Recht **Bestätigen**.
+Ist das [Vier-Augen-Prinzip](/hilfe/finanzen-freigaben) eingeschaltet, heißen die Knöpfe **Öffnen beantragen** und **Schließen beantragen**.
+
+- **Zwei Personen:** Erst wenn eine zweite Person unter **Freigaben** bestätigt, wird die Kasse angelegt bzw. geschlossen, im Namen der Person, die es beantragt hat. Bestätigen darf, wer **Bestätigen** hat oder **Einrichten** und **Buchen** zusammen; **Buchen** allein reicht nicht, eine Teilkasse nie.
+- **Vor Ort:** Am Festtag braucht es dafür zwei Personen mit eigenem Gerät und eigenem Konto. Stelle den Antrag zum Öffnen am besten schon vor dem Fest; er gilt 7 Tage.
+- **Zweite Person fehlt:** Darf außer dir niemand bestätigen, gibt die Administration im Kern einem zweiten Konto das Recht **Bestätigen** ([Freigaben](/hilfe/finanzen-freigaben#eine-person)). Bis dahin gibt es die neue Kasse nicht, eine zu schließende bleibt offen.
+- **Bis zur Bestätigung:** Wird auf der Kasse gebucht oder neu gezählt, gilt der Antrag zum Schließen nicht mehr. Wer beantragt hat, zieht ihn zurück, zählt neu und beantragt neu; die zweite Person lehnt ab oder bittet darum.
+- **Noch nicht geschützt:** Ein Konto unter **Einrichten** → **Konten** direkt anzulegen oder zu deaktivieren, steht noch nicht unter dem Vier-Augen-Prinzip. Das kommt mit einem eigenen Schritt.

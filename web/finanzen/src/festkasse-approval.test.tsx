@@ -104,8 +104,14 @@ describe('Kasse schließen with four eyes', () => {
     const app = await counted();
     await click(button(app.container, de.closeBox.button));
     const dialog = openDialog();
-    expect(plain(dialog.textContent ?? '')).toContain('Die Kasse wird erst geschlossen, wenn eine zweite Person');
+    const text = plain(dialog.textContent ?? '');
+    expect(text).toContain('Nach der Bestätigung wird der gezählte Bestand von');
+    expect(text).not.toContain('Das bucht');
+    expect(text).toContain('Eine zweite Person muss binnen 7 Tagen bestätigen');
+    expect(text).toContain('Wird vorher auf ihr gebucht oder neu gezählt, gilt der Antrag nicht mehr.');
     expect(queryButton(dialog, de.closeBox.confirm)).toBeUndefined();
+    // A request loses nothing yet: not in the colour of a destructive action.
+    expect(button(dialog, de.closeBox.request).className).not.toContain('bg-destructive');
     await click(button(dialog, de.closeBox.request));
     await until(() => plain(app.text()).includes('Schließen der Kasse T1 beantragt – wartet auf Freigabe durch eine zweite Person.'));
     expect(closes()).toHaveLength(1);
@@ -196,7 +202,7 @@ describe('approvals of a cash box', () => {
     expect(server.accounts.find((a) => a.code === 'F2')?.active).toBe(true);
   });
 
-  it('a closing whose box changed stays open and says to withdraw, count and request again', async () => {
+  it('a closing whose box changed stays open and says to decline or to ask for withdrawing, counting and requesting again', async () => {
     const { close, till } = withBoth(false);
     server.rights = [RIGHT_READ, RIGHT_SETUP, RIGHT_BOOK];
     server.addCount({ account_id: till.id, counted_on: '2026-11-25', counted_cents: 2000 });
@@ -206,7 +212,7 @@ describe('approvals of a cash box', () => {
     expect(plain(dialog.textContent!)).toContain('Bestand20,00 €');
     await click(button(dialog, 'Kasse schließen'));
     await until(() => !!app.container.querySelector('[role="alert"]'));
-    expect(app.container.querySelector('[role="alert"]')!.textContent).toContain('Antrag zurückziehen, neu zählen, neu beantragen.');
+    expect(app.container.querySelector('[role="alert"]')!.textContent).toContain('Lehne den Antrag ab oder bitte die beantragende Person, ihn zurückzuziehen, neu zu zählen und neu zu beantragen.');
     expect(close.state).toBe('PENDING');
     expect(server.accounts.find((a) => a.id === till.id)!.active).toBe(true);
   });

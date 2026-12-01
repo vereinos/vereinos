@@ -501,7 +501,7 @@ function Facts({
         )}
         {opening && (
           <>
-            <Block label={t('approvals.openCashBox.name')} value={opening.name} />
+            <Row label={t('approvals.openCashBox.name')} value={opening.name} wrap />
             <Row label={t('approvals.openCashBox.area')} value={t(`area.name.${opening.default_area}`, { defaultValue: opening.default_area })} />
             {opening.amount_cents > 0 && <Row label={t('approvals.openCashBox.from')} value={accountName(t, accounts, opening.from_account_id)} />}
             <Row label={t('approvals.openCashBox.amount')} value={formatCents(opening.amount_cents, lang)} />

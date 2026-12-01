@@ -28,7 +28,8 @@ export type Recount = 'link' | (() => void);
  * dialog says so. onDone gets the message and the account the balance
  * went to. A refusal whose way out is a new count offers recount. With
  * four eyes on it says a second person must confirm and asks for
- * "Schließen beantragen"; an approval (202, also when the switch changed
+ * "Schließen beantragen" (not destructive, the texts say what follows the
+ * confirmation); an approval (202, also when the switch changed
  * after the dialog opened) gives onDone the waiting message and no
  * account: the box stays open until then.
  */
@@ -68,6 +69,8 @@ export function CloseBoxDialog({
   );
   const amount = formatCents(count.counted_cents, lang);
   const day = formatDay(count.counted_on, lang);
+  // With four eyes the dialog only asks: what follows the confirmation, and no destructive button.
+  const suffix = fourEyes ? 'Approval' : '';
   const targetName = targetAccount ? t('ledger.accountChip', { code: targetAccount.code, name: targetAccount.name }) : '…';
 
   const confirm = async () => {
@@ -99,8 +102,13 @@ export function CloseBoxDialog({
     <ConfirmDialog
       open
       title={t('closeBox.title', { code: account.code })}
-      text={count.counted_cents > 0 ? t(earlier ? 'closeBox.textEarlier' : 'closeBox.text', { day, amount, target: targetName }) : t('closeBox.textEmpty')}
+      text={
+        count.counted_cents > 0
+          ? t(`${earlier ? 'closeBox.textEarlier' : 'closeBox.text'}${suffix}`, { day, amount, target: targetName })
+          : t(`closeBox.textEmpty${suffix}`)
+      }
       confirm={t(fourEyes ? 'closeBox.request' : 'closeBox.confirm')}
+      tone={fourEyes ? 'default' : 'destructive'}
       busy={close.isPending || loading || !targetAccount}
       hold
       onCancel={onClose}
