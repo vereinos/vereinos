@@ -19,6 +19,7 @@ import (
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/coredir"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/fakecore"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/inbox"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/notify"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
@@ -118,8 +119,10 @@ func newEnvAt(t *testing.T, path, today string, o store.Options) *env {
 			Now: func() time.Time { return e.now }, Logger: e.log}),
 		Notifier:  notify.New(notify.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client}),
 		ModuleURL: moduleURL,
-		Calls:     vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: moduleID},
-		ModuleID:  moduleID, Version: "test", Logger: e.log,
+		Inbox: inbox.New(inbox.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client, Store: st,
+			Logger: e.log, Pause: time.Millisecond}),
+		Calls:    vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: moduleID},
+		ModuleID: moduleID, Version: "test", Logger: e.log,
 		CorePublicURL: issuer,
 		// Without a build, whatever lies in webui/static on this machine.
 		UI: webui.New(fstest.MapFS{".gitkeep": {}}, webui.CSP(issuer)),

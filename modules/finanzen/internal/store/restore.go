@@ -96,7 +96,10 @@ func (s *Store) restorePairs(ctx context.Context, q querier, restoredAt time.Tim
 // restoredAt must be the time of the marker now; next must name exactly
 // those pairs, each between the next number now and MaxNumber (ErrInvalid
 // otherwise). It writes a row of number_floors per pair,
-// settings.restore_ack and RESTORE_ACK in one transaction. Without a
+// settings.restore_ack and RESTORE_ACK in one transaction, and sets the
+// cursor of every source of the ledger inbox to 0 (INBOX_SOURCE/RESET):
+// the rows fetched after the backup are gone, the next fetch reads them
+// again. Without a
 // restore waiting for confirmation it is ErrRestoreNotPending.
 func (s *Store) AckRestore(ctx context.Context, restoredAt string, next []NextNumber, sub string) error {
 	at, err := time.Parse(time.RFC3339, restoredAt)
@@ -149,6 +152,9 @@ func (s *Store) AckRestore(ctx context.Context, restoredAt string, next []NextNu
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE settings SET restore_ack = ? WHERE id = 1`, marker); err != nil {
 			return fmt.Errorf("store: restore ack: %w", err)
+		}
+		if err := s.resetInboxCursors(ctx, tx, sub); err != nil {
+			return err
 		}
 		return s.audit(ctx, tx, sub, AuditRestoreAck, settingsObject, DetailConfirmed)
 	})

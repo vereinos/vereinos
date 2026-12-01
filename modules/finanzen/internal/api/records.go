@@ -72,6 +72,13 @@ const (
 // took effect.
 const recordApprovals = "approvals"
 
+// recordLedgerInbox and recordLedgerSources are the records of the
+// ledger inbox (F8-i).
+const (
+	recordLedgerInbox   = "ledger_inbox"
+	recordLedgerSources = "ledger_sources_connected_by"
+)
+
 // i18n is a text in German and English.
 type i18n struct {
 	De string `json:"de"`
@@ -98,6 +105,10 @@ type record struct {
 
 // toms are the measures of the module on top of the core's.
 var toms = []i18n{
+	{
+		De: "Buchungsvorschläge anderer Module holt das Modul nur über den Kern (core.ledger.read), nie direkt bei der Quelle; es prüft jede Seite selbst gegen den Vertrag vos-ledger.v1, begrenzt Größe und Zeit, gibt Texte der Quelle nur als Text aus und schreibt keine Inhalte ins Log.",
+		En: "The module fetches booking suggestions of other modules over the core only (core.ledger.read), never at the source; it checks every page itself against the contract vos-ledger.v1, bounds size and time, hands texts of the source out as text only and logs no contents.",
+	},
 	{
 		De: "Das Modul läuft ohne Internetzugang (egress: false) und erreicht nur den Kern über den Rückweg.",
 		En: "The module runs without internet access (egress: false) and reaches only the core over the back channel.",
@@ -491,17 +502,29 @@ var processing = []record{
 		Retention: erased(recordPeriod),
 	},
 	{
-		ID: "ledger_inbox", Storage: "ledger_inbox", Subjects: people, LegalBasis: legalObligation, Recipients: readers,
+		ID: recordLedgerInbox, Storage: "ledger_inbox", Subjects: people, LegalBasis: legalObligation, Recipients: readers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
-		Purpose: announced(i18n{
-			De: "Buchungsvorschläge der Nebenbücher (Beiträge, Spenden, Ehrenamt) prüfen und buchen",
-			En: "Checking and booking the proposals of the subsidiary ledgers (fees, donations, volunteering)",
-		}),
-		Categories: i18n{De: "Einzelposten mit pseudonymer Kennung, Betrag, Tag, Entscheidung (sub)", En: "Items with a pseudonymous identifier, amount, day, decision (sub)"},
-		Retention: i18n{
-			De: fmt.Sprintf("Wie die Buchung; ein ignorierter Eintrag %d Jahr nach der Entscheidung, taggenau", retention.IgnoredYears),
-			En: fmt.Sprintf("As the entry; an ignored one %d year after the decision, to the day", retention.IgnoredYears),
+		Purpose: i18n{
+			De: "Vorschlag und Herkunftsnachweis einer Buchung: Buchungsvorschläge der Nebenbücher (Beiträge, Spenden, Ehrenamt), über den Kern abgeholt, prüfen und buchen",
+			En: "Proposal and proof of origin of an entry: booking suggestions of the subsidiary ledgers (fees, donations, volunteering), fetched over the core, to check and book",
 		},
+		Categories: i18n{
+			De: "Einzelposten ohne Namen (pseudonym, nur mit dem Nebenbuch einer Person zuzuordnen): Kennung und Revision der Quelle, Art, Tag, Richtung, Betrag, Hinweise zu Konto, Bereich und Kategorie, Vorlagentext, Anzahl, SEPA-Kennungen der Sammelbuchung und Schlüssel der Bankzeile, Belegbezug der Quelle; Zustand, Entscheidung (sub, ab F8-ii), abweichende Fassung bei einem Konflikt",
+			En: "Items without names (pseudonymous, linkable to a person only with the subsidiary ledger): identifier and revision of the source, kind, day, direction, amount, hints for account, area and category, template text, count, SEPA identifiers of the batch and key of the bank line, document reference of the source; state, decision (sub, from F8-ii), differing version in a conflict",
+		},
+		Retention: i18n{
+			De: fmt.Sprintf("Bis zum 31.12. des Jahres, das %d Jahre nach dem Jahr des Eintrags liegt (auch ersetzte Revisionen); ein ignorierter Eintrag (auch vor dem Stichtag) %d Jahr nach der Entscheidung, taggenau; gelöscht im täglichen Fristlauf", retention.RecordYears, retention.IgnoredYears),
+			En: fmt.Sprintf("Until December 31st of the year %d years after the year of the item (superseded revisions too); an ignored one (also before the cutoff) %d year after the decision, to the day; deleted by the daily purge run", retention.RecordYears, retention.IgnoredYears),
+		},
+	},
+	{
+		ID: recordLedgerSources, Storage: "ledger_sources", Subjects: bookers, LegalBasis: legitimateInterest, Recipients: readers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
+		Purpose: i18n{
+			De: "Nachvollziehen, welches Konto eine Quelle des Eingangskorbs mit welchem Stichtag angeschlossen hat",
+			En: "Tracing which account connected a source of the ledger inbox with which cutoff",
+		},
+		Retention: erased(i18n{De: "So lange wie die Quelle angeschlossen ist", En: "As long as the source is connected"}),
 	},
 	{
 		ID: "bank_lines", Storage: "bank_lines", Subjects: people, LegalBasis: legalObligation, Recipients: bookkeepers,

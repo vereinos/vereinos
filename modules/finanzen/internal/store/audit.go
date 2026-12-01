@@ -121,7 +121,8 @@ var (
 		AuditCategoryChanged: true, AuditCostCenterChanged: true, AuditTemplateApplied: true, AuditEntryBooked: true, AuditEntryReversed: true,
 		AuditRestoreAck: true, AuditRecordsPurged: true, AuditAnchorSent: true, AuditCountSaved: true, AuditScopeChanged: true,
 		AuditYearClosed: true, AuditDraftChanged: true, AuditSigned: true, AuditReopenRequest: true, AuditYearReopened: true,
-		AuditBudgetChanged: true, AuditReserveChanged: true, AuditApproval: true}
+		AuditBudgetChanged: true, AuditReserveChanged: true, AuditApproval: true,
+		AuditInboxSource: true, AuditInboxFetched: true, AuditInboxConflict: true}
 	auditDetails = map[string]bool{DetailCreated: true, DetailUpdated: true, DetailDeactivated: true, DetailReactivated: true,
 		DetailManual: true, DetailImport: true, DetailReversed: true, DetailCount: true, DetailCarryCorrection: true,
 		DetailTakings: true, DetailDifference: true, DetailNoEntry: true,
@@ -129,7 +130,8 @@ var (
 		DetailDiscarded: true, DetailSigned: true, DetailCompleted: true,
 		DetailRequested: true, DetailWithdrawn: true, DetailDeclined: true, DetailExpired: true, DetailOpen: true,
 		DetailLinesSet: true, DetailAdopted: true, DetailCreatedFromPrevious: true,
-		DetailMoveRecorded: true, DetailMoveReversed: true, DetailFourEyesOn: true, DetailFourEyesOff: true}
+		DetailMoveRecorded: true, DetailMoveReversed: true, DetailFourEyesOn: true, DetailFourEyesOff: true,
+		DetailConnected: true, DetailReset: true, DetailStored: true, DetailConflict: true}
 )
 
 // auditTrigger stops a DELETE of a row of audit_log younger than

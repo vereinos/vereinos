@@ -10,6 +10,8 @@ go.sum
 LICENSE
 sdk/vosauth
 sdk/vosdatakey
+sdk/contracts
+sdk/vosconform
 packaging/notices
 packaging/sbom
 modules/finanzen
@@ -27,6 +29,7 @@ web/finanzen/src
 !sdk/**/testdata/**
 !sdk/**/*_test.go
 !sdk/vosauth/vosauthtest/**
+!sdk/vosconform/conformtest/**
 !packaging/notices/*_test.go
 !packaging/sbom/*_test.go
 !modules/finanzen/**/testdata/**

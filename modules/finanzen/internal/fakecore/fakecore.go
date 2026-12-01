@@ -1,8 +1,8 @@
 // Package fakecore is a stand-in for the VereinOS core in tests of the
 // module Finanzen: an httptest server with its own ES256 keys
 // (sdk/vosauth/vosauthtest) that serves the JWKS, the token endpoint, the
-// role directory, the departments, the name of the club and the
-// notification endpoint, and signs ID and call tokens like the core does. Only tests import it;
+// role directory, the departments, the name of the club, the
+// notification endpoint and the routes of booking suggestions, and signs ID and call tokens like the core does. Only tests import it;
 // sdk/vosauth/vosauthtest/guard_test.go keeps it out of every program.
 package fakecore
 
@@ -78,6 +78,11 @@ type Core struct {
 	// only, like the core within 7 days; keys are the keys it accepted.
 	dedup bool
 	keys  map[string]bool
+
+	// ledger is the state of the routes of booking suggestions
+	// (ledger.go).
+	ledger     *ledger
+	ledgerOnce sync.Once
 }
 
 // ClubName is the name of the club the fake core gives by default.
@@ -313,6 +318,9 @@ func New(t testing.TB, issuer, moduleID, secret string) *Core {
 	mux.HandleFunc("GET /api/v1/module/departments", c.departmentsHandler)
 	mux.HandleFunc("POST /api/v1/module/notifications", c.notify)
 	mux.HandleFunc("GET /api/v1/module/club", c.clubHandler)
+	mux.HandleFunc("GET /api/v1/module/ledger", c.ledgerSourcesHandler)
+	mux.HandleFunc("GET /api/v1/module/ledger/{module}", c.ledgerFeedHandler)
+	mux.HandleFunc("GET /api/v1/module/ledger/{module}/ids", c.ledgerIDsHandler)
 	c.Server = httptest.NewServer(mux)
 	t.Cleanup(c.Server.Close)
 	return c
