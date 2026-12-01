@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -124,5 +126,101 @@ func TestLedgerEntries(t *testing.T) {
 	}
 	if LedgerSlotText(1, 2) != "Spenden-Tagessumme Sammelbox B3" || LedgerSlotCents(1, 2) != 32_229 {
 		t.Fatal(LedgerSlotText(1, 2), LedgerSlotCents(1, 2))
+	}
+}
+
+// TestLedgerAdvance: POST /testcore/ledger/advance appends the rows of a
+// slot in the order of the calls, step 2 only after step 1, again
+// nothing; seq stays without gaps and every page passes ValidateLedger;
+// invalid steps are refused (F8-iii-b AK 9).
+func TestLedgerAdvance(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	core := newCoreFrom(t, newFakeModule(t), "", func(c *Config) { c.Now = func() time.Time { return now } })
+	h := core.Handler()
+	advance := func(body string) (int, map[string]any) {
+		resp := do(t, h, http.MethodPost, "http://127.0.0.1:8399/testcore/ledger/advance", strings.NewReader(body), nil)
+		var out map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out
+	}
+	feed := func() ledgerPage {
+		resp := do(t, h, http.MethodGet, "http://127.0.0.1:8399/api/v1/module/ledger/spenden?after=0&limit=200", nil,
+			func(r *http.Request) { r.SetBasicAuth("imkerei", testSecret) })
+		body, _ := io.ReadAll(resp.Body)
+		if err := vosconform.ValidateLedger(body, LedgerSpenden, []string{LedgerKind}, 0, 200); resp.StatusCode != http.StatusOK || err != nil {
+			t.Fatalf("feed: %d %v", resp.StatusCode, err)
+		}
+		var p ledgerPage
+		if err := json.Unmarshal(body, &p); err != nil {
+			t.Fatal(err)
+		}
+		for i, e := range p.Entries {
+			if e.Seq != int64(i+1) {
+				t.Fatalf("seq %d at %d", e.Seq, i)
+			}
+		}
+		return p
+	}
+	base := len(LedgerEntries(now))
+	for _, body := range []string{`{"slot":0,"step":3}`, `{"slot":4,"step":1}`, `{"slot":-1,"step":1}`, `{"slot":0}`, `{"slot":0,"step":1,"x":1}`, `x`} {
+		if code, _ := advance(body); code != http.StatusBadRequest {
+			t.Errorf("%s: %d", body, code)
+		}
+	}
+	if code, out := advance(`{"slot":1,"step":2}`); code != http.StatusConflict || out["error"] != "step_1_first" {
+		t.Fatalf("step 2 first: %d %v", code, out)
+	}
+	for _, tc := range []struct {
+		body string
+		head int
+	}{
+		{`{"slot":1,"step":1}`, base + 4},
+		{`{"slot":1,"step":1}`, base + 4},
+		{`{"slot":0,"step":1}`, base + 8},
+		{`{"slot":1,"step":2}`, base + 10},
+		{`{"slot":1,"step":2}`, base + 10},
+	} {
+		code, out := advance(tc.body)
+		if code != http.StatusOK || out["head"] != float64(tc.head) {
+			t.Fatalf("%s: %d %v", tc.body, code, out)
+		}
+		if p := feed(); p.Head != int64(tc.head) || len(p.Entries) != tc.head {
+			t.Fatalf("%s: head %d, %d entries", tc.body, p.Head, len(p.Entries))
+		}
+	}
+	p := feed()
+	var texts []string
+	for _, e := range p.Entries[base:] {
+		texts = append(texts, e.Text)
+	}
+	want := []string{"Spenden-Abgleich BG", "Spenden-Abgleich BR", "Spenden-Abgleich BL", "Spenden-Abgleich BS",
+		"Spenden-Abgleich AG", "Spenden-Abgleich AR", "Spenden-Abgleich AL", "Spenden-Abgleich AS", "Spenden-Abgleich BG neu", "Spenden-Abgleich BR Storno"}
+	if !slices.Equal(texts, want) {
+		t.Fatalf("%v", texts)
+	}
+	g, r, storno := p.Entries[base], p.Entries[base+1], p.Entries[base+9]
+	if changed := p.Entries[base+8]; changed.ID != g.ID || changed.Rev != 2 || changed.AmountCents != LedgerChangedCents(1) || changed.AmountCents == g.AmountCents {
+		t.Fatalf("%+v", changed)
+	}
+	if storno.Reverses != r.ID || storno.ID == r.ID || storno.Direction != "OUT" || storno.AmountCents != r.AmountCents {
+		t.Fatalf("%+v", storno)
+	}
+	// Days: S 20 days before the others, all in the year, none after today.
+	if l, s := p.Entries[base+2], p.Entries[base+3]; l.Date != "2026-11-28" || s.Date != "2026-11-09" || g.Date != "2026-11-29" {
+		t.Fatalf("%s %s %s", g.Date, l.Date, s.Date)
+	}
+	cents := map[int64]bool{}
+	for s := range LedgerSlots {
+		for i := range LedgerPerSlot {
+			cents[LedgerSlotCents(s, i)] = true
+		}
+		for _, row := range []byte{LedgerChanged, LedgerReversed, LedgerNear, LedgerSearch} {
+			c := LedgerMatchCents(s, row)
+			if cents[c] || cents[LedgerChangedCents(s)] {
+				t.Fatalf("slot %d row %c: %d twice", s, row, c)
+			}
+			cents[c] = true
+		}
+		cents[LedgerChangedCents(s)] = true
 	}
 }

@@ -6,6 +6,7 @@ import type {
   CutoffChange,
   FetchResult,
   IgnoreReason,
+  InboxCandidates,
   InboxDecision,
   InboxItem,
   InboxPage,
@@ -24,6 +25,7 @@ import type { Permissions } from './rights';
 /** The help pages of the ledger inbox (docs/hilfe/<lang>/). */
 export const INBOX_HELP = '/hilfe/finanzen-eingangskorb';
 export const DECIDE_HELP = '/hilfe/finanzen-eingangskorb-entscheiden';
+export const LINK_HELP = '/hilfe/finanzen-eingangskorb-verknuepfen';
 
 /** How many proposals a page of the list loads. */
 export const INBOX_PAGE = 50;
@@ -38,6 +40,9 @@ export const inboxApi = {
   list: (f: InboxFilter, after?: number) => request<InboxPage>('GET', `/api/inbox?${listQuery(f, after)}`),
   proposal: (n: number) => request<InboxProposal>('GET', `/api/inbox/${n}`),
   book: (n: number, body: BookInboxBody) => request<InboxDecision>('POST', `/api/inbox/${n}/book`, body),
+  candidates: (n: number, q: CandidateQuery) => request<InboxCandidates>('GET', `/api/inbox/${n}/candidates?${candidateParams(q)}`),
+  match: (n: number, payloadSha256: string, entryId: string) =>
+    request<InboxDecision>('POST', `/api/inbox/${n}/match`, { payload_sha256: payloadSha256, entry_id: entryId }),
   ignore: (n: number, payloadSha256: string, reason: IgnoreReason) =>
     request<InboxDecision>('POST', `/api/inbox/${n}/ignore`, { payload_sha256: payloadSha256, reason }),
   conflict: (n: number, conflictSha256: string, decision: 'keep' | 'ignore') =>
@@ -57,6 +62,50 @@ export const inboxKeys = {
   list: (f: InboxFilter) => ['inbox', 'list', f.source, f.state, f.year, f.conflict] as const,
   proposal: (n: number) => ['inbox', 'one', n] as const,
 };
+
+/** What the search for an entry to link asks for (GET /api/inbox/{n}/candidates). */
+export interface CandidateQuery {
+  from: string;
+  to: string;
+  q: string;
+  limit: number;
+}
+
+/** How many candidates a search shows first, and at most ("Mehr laden" adds a page up to it). */
+export const CANDIDATES_PAGE = 20;
+export const CANDIDATES_MAX = 50;
+/** The longest text of the search, as the server takes it. */
+export const CANDIDATE_TEXT_MAX = 60;
+
+/** iso moved by days, as an ISO day. */
+function addDays(iso: string, days: number): string {
+  const [y, m, d] = iso.split('-').map(Number) as [number, number, number];
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/** The search as it starts: the day of the entry −30/+60 days, as the server without from and to, no text. */
+export function candidateQueryOf(p: Pick<InboxProposal, 'date'>): CandidateQuery {
+  return { from: addDays(p.date, -30), to: addDays(p.date, 60), q: '', limit: CANDIDATES_PAGE };
+}
+
+/** The query string of q; an empty text stays out. */
+export function candidateParams(q: CandidateQuery): string {
+  const out = new URLSearchParams({ from: q.from, to: q.to, limit: String(q.limit) });
+  if (q.q.trim()) out.set('q', q.q.trim());
+  return out.toString();
+}
+
+/** The checks of the search as i18n keys: both days, from not after to, at most 366 days apart, the text at most 60 characters. */
+export function checkCandidateQuery(q: CandidateQuery): Partial<Record<'from' | 'to' | 'q', string>> {
+  const e: Partial<Record<'from' | 'to' | 'q', string>> = {};
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  if (!day.test(q.from)) e.from = 'inbox.link.need.from';
+  if (!day.test(q.to)) e.to = 'inbox.link.need.to';
+  else if (!e.from && q.to < q.from) e.to = 'inbox.link.need.toBeforeFrom';
+  else if (!e.from && addDays(q.from, 366) < q.to) e.to = 'inbox.link.need.tooLong';
+  if ([...q.q.trim()].length > CANDIDATE_TEXT_MAX) e.q = 'inbox.link.need.textLong';
+  return e;
+}
 
 export function useInboxSources() {
   return useQuery({ queryKey: inboxKeys.sources, queryFn: inboxApi.sources, gcTime: 0, staleTime: 0 });
@@ -193,6 +242,8 @@ export const INBOX_ERROR_CODES = [
   'reverse_first',
   'line_key_known',
   'possible_duplicate',
+  'entry_mismatch',
+  'entry_linked',
   'source_booked',
   'not_ignored',
   'not_reopenable',
@@ -210,6 +261,8 @@ export const RELOAD_CODES = [
   'reverse_first',
   'line_key_known',
   'possible_duplicate',
+  'entry_mismatch',
+  'entry_linked',
 ];
 
 /** The i18n key of a failed call of the inbox; the other codes of booking take the texts of the booking form. A refused take-back names why. */
@@ -263,9 +316,10 @@ export function conflictDiff(it: InboxItem): { field: ConflictField; stored: str
 
 /**
  * Why a proposal cannot be booked here: locked (decided, conflict, old
- * revision), a booked revision to reverse first, an entry with its
- * line_key, or a reversal of the source; null when it can.
- * Linking and the guided reversal come with F8-iii-b.
+ * revision), a booked revision not reversed yet (step 1 of the guided
+ * reversal), a reversal of the source (linked, never booked), or an entry
+ * with its line_key; null when it can – also once the booked revision is
+ * reversed (step 2).
  */
 export type BookBlock =
   | { kind: 'locked'; reason: NonNullable<InboxProposal['proposal']['locked']> }
@@ -275,10 +329,43 @@ export type BookBlock =
 
 export function bookBlock(p: InboxProposal): BookBlock | null {
   if (p.proposal.locked) return { kind: 'locked', reason: p.proposal.locked };
-  if (p.proposal.reverse) return { kind: 'reverse', entryId: p.proposal.reverse.entry_id };
-  if (p.proposal.line_key_entry) return { kind: 'lineKey', entryId: p.proposal.line_key_entry.id };
+  const r = p.proposal.reverse;
+  if (r && r.reversed_by_id === null) return { kind: 'reverse', entryId: r.entry_id };
   if (p.reverses) return { kind: 'reversal' };
+  if (p.proposal.line_key_entry) return { kind: 'lineKey', entryId: p.proposal.line_key_entry.id };
   return null;
+}
+
+/**
+ * The guided reversal of a proposal whose source changed (a newer
+ * revision) or reversed (a reversal) an entry booked from it: step 1
+ * reverses that booking – open, waiting for a second person, done, or
+ * impossible in a closed year –, step 2 books the new revision or links
+ * the reversal. null for any other proposal and one not open.
+ */
+export interface Guided {
+  kind: 'changed' | 'reversed';
+  entryId: string;
+  reversedById: string | null;
+  approvalId: string | null;
+  step1: 'open' | 'waiting' | 'done' | 'closed';
+}
+
+export function guidedOf(p: InboxProposal, yearClosed: boolean): Guided | null {
+  const r = p.proposal.reverse;
+  if (!r || p.state !== 'NEW' || p.proposal.locked) return null;
+  const step1 = r.reversed_by_id !== null ? 'done' : r.approval_id !== null ? 'waiting' : yearClosed ? 'closed' : 'open';
+  return { kind: p.reverses ? 'reversed' : 'changed', entryId: r.entry_id, reversedById: r.reversed_by_id, approvalId: r.approval_id, step1 };
+}
+
+/**
+ * Whether "Schon gebucht?" shows: for those who decide, on an open
+ * proposal without an open conflict, not locked, no reversal of the
+ * source, and no step 1 still to do.
+ */
+export function linkOffered(p: InboxProposal, decide: boolean): boolean {
+  const r = p.proposal.reverse;
+  return decide && p.state === 'NEW' && !openConflict(p) && !p.proposal.locked && p.reverses === null && !(r && r.reversed_by_id === null);
 }
 
 /** The form of a booking from the inbox: one line over the whole amount. */

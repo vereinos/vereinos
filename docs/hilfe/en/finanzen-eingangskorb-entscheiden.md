@@ -16,15 +16,13 @@ The form is already filled in with the suggestion of the source: account, bookin
 - **Day in the future:** booking works from that day on.
 
 Some suggestions the ledger inbox does not book. The page then says why and what to do:
-- An earlier state of the same entry is booked already. Reverse that entry in the cash book first; then the new state can be booked.
-- The bank line is booked already. Ignore the suggestion with “booked by hand already”.
-- The suggestion is a reversal of the source: the payment was taken back there. Reverse the matching entry in the cash book and then ignore the suggestion with “changes nothing”.
-
-Linking to an existing entry and a guided reversal come with a later version.
+- The bank line or the payment is booked already: [link](/hilfe/finanzen-eingangskorb-verknuepfen#verknuepfen) it under **Booked already?**, or [search](/hilfe/finanzen-eingangskorb-verknuepfen#suche) for the entry.
+- An earlier state of the same entry is booked already: the page leads through reversal and new booking ([changed entry](/hilfe/finanzen-eingangskorb-verknuepfen#geaendert)).
+- The suggestion is a reversal of the source: the page leads through reversal and linking ([reversal of the source](/hilfe/finanzen-eingangskorb-verknuepfen#storno)).
 
 ## Double booking {#doppelbuchung}
 
-If there is already an entry with the same amount and direction within three days of the day of the entry, the treasury asks before booking. The dialog names document number, account, day, amount and text of each entry and links it in the cash book. If it really is something else, tap **Book anyway**. If it is the same payment, tap **Cancel** and ignore the suggestion with “booked by hand already”.
+If there is already an entry with the same amount and direction within three days of the day of the entry, the treasury asks before booking. The dialog names document number, account, day, amount and text of each entry and links it in the cash book. If it really is something else, tap **Book anyway**. If it is the same payment, tap **Cancel** and link the suggestion with the entry under **Booked already?** above ([linking](/hilfe/finanzen-eingangskorb-verknuepfen#verknuepfen)).
 
 ## Ignoring {#ignorieren}
 

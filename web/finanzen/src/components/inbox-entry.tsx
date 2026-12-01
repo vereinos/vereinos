@@ -2,12 +2,12 @@ import { useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, Info } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Select } from '@vereinos/ui/components/select';
-import { keys, useAccounts, useCategories, useCostCenters, useEntry, useMe } from '@/api/hooks';
+import { keys, useAccounts, useCategories, useCostCenters, useMe } from '@/api/hooks';
 import { ApiError } from '@/lib/api';
 import { formatDay } from '@/lib/format';
 import {
@@ -22,6 +22,7 @@ import {
   type InboxBookForm,
   inboxApi,
   inboxKeys,
+  linkOffered,
   needsReload,
   openConflict,
   sourceName,
@@ -36,6 +37,8 @@ import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
 import { FormDialog } from './form-dialog';
 import { InboxError } from './inbox-error';
+import { CutoffHint, EntryFacts, LinkSection, ToEntry, ToEntryById, ToSource } from './inbox-link';
+import { GuidedSteps } from './inbox-steps';
 import { signedAmount, stateLabel } from './inbox-list';
 import { Message } from './message';
 import { HelpLink } from './page';
@@ -43,32 +46,6 @@ import { HelpLink } from './page';
 /** Loads the proposal anew and gives it back (undefined if that failed). */
 type Reload = () => ReloadResult;
 type ReloadResult = Promise<InboxProposal | undefined>;
-
-/** A link to an entry of the cash book by its account and year. */
-function ToEntry({ docNo, accountId, year }: { docNo: string; accountId: string; year: string | number }) {
-  const { t } = useTranslation();
-  return (
-    <Link to={`/?account=${encodeURIComponent(accountId)}&year=${year}`} className="text-primary text-label-large inline-flex min-h-12 items-center underline underline-offset-4">
-      {t('inbox.entry.toEntry', { docNo })}
-    </Link>
-  );
-}
-
-/** A link to an entry known only by its ID: its account and year come from GET /api/entries/{id}. */
-function ToEntryById({ id }: { id: string }) {
-  const entry = useEntry(id);
-  if (!entry.data) return null;
-  return <ToEntry docNo={entry.data.doc_no} accountId={entry.data.account_id} year={entry.data.year} />;
-}
-
-/** A link to the card of the source on the inbox page, where its cutoff changes. */
-function ToSource({ module, children }: { module: string; children: ReactNode }) {
-  return (
-    <Link to={`/inbox#quelle-${encodeURIComponent(module)}`} className="text-primary text-label-large inline-flex min-h-12 items-center underline underline-offset-4">
-      {children}
-    </Link>
-  );
-}
 
 /** What the source delivered, with what it suggests and only the line_key of bank_ref. */
 function EntryData({ p, source }: { p: InboxProposal; source: InboxSource | undefined }) {
@@ -189,21 +166,24 @@ function Conflict({ p, decide, onDone, onError }: { p: InboxProposal; decide: bo
 
 /**
  * Why the proposal cannot be booked here, with a link to the entry in the
- * cash book where there is one. An ignored one says so plainly, and not
- * at all where Ignored explains it.
+ * cash book where there is one: locked, or for a reader a bank line booked
+ * already ("Schon gebucht?" shows it to those who decide; the guided
+ * reversal explains a revision to reverse and a reversal of the source).
+ * An ignored one says so plainly, and not at all where Ignored explains it.
  */
 function Blocked({ p, decide }: { p: InboxProposal; decide: boolean }) {
   const { t } = useTranslation();
   const block = bookBlock(p);
-  if (!block) return null;
+  if (!block || block.kind === 'reverse' || block.kind === 'reversal' || (block.kind === 'lineKey' && decide)) return null;
   const ignored = p.state === 'IGNORED' && block.kind === 'locked' && block.reason === 'decided';
   if (ignored && ignoredExplained(p, decide)) return null;
-  const key = ignored ? 'inbox.entry.block.ignored' : block.kind === 'locked' ? `inbox.entry.block.${block.reason}` : `inbox.entry.block.${block.kind}`;
-  const entryId = block.kind === 'reverse' || block.kind === 'lineKey' ? block.entryId : block.kind === 'locked' && block.reason === 'decided' ? p.entry_id : null;
+  const key = ignored ? 'inbox.entry.block.ignored' : block.kind === 'locked' ? `inbox.entry.block.${block.reason}` : 'inbox.entry.block.lineKey';
+  const entryId = block.kind === 'locked' && block.reason === 'decided' ? p.entry_id : null;
   const match = block.kind === 'lineKey' ? p.proposal.line_key_entry : null;
+  const quiet = block.kind === 'lineKey' || (block.kind === 'locked' && block.reason === 'decided');
   return (
-    <Alert variant={block.kind === 'locked' && block.reason === 'decided' ? 'default' : 'destructive'}>
-      {block.kind === 'locked' && block.reason === 'decided' ? <Info aria-hidden="true" /> : <CircleAlert aria-hidden="true" />}
+    <Alert variant={quiet ? 'default' : 'destructive'}>
+      {quiet ? <Info aria-hidden="true" /> : <CircleAlert aria-hidden="true" />}
       <div className="flex min-w-0 flex-col items-start gap-1">
         <AlertDescription>{t(key)}</AlertDescription>
         {match ? (
@@ -216,38 +196,11 @@ function Blocked({ p, decide }: { p: InboxProposal; decide: boolean }) {
   );
 }
 
-/** A possible duplicate with amount and text of its entry, linked to the cash book. */
-function Duplicate({ d, accountLabel }: { d: InboxProposal['proposal']['duplicates'][number]; accountLabel: (id: string) => string }) {
-  const { t, i18n } = useTranslation();
-  const lang = i18n.language;
-  const entry = useEntry(d.id).data;
-  return (
-    <li className="bg-surface-container rounded-small flex flex-col gap-1 p-3 text-body-medium">
-      <span className="grid grid-cols-[auto_1fr] gap-x-3">
-        <span className="text-on-surface-variant">{t('inbox.duplicate.docNo')}</span>
-        <span className="tabular-nums">{d.doc_no}</span>
-        <span className="text-on-surface-variant">{t('inbox.duplicate.account')}</span>
-        <span className="break-words">{accountLabel(d.account_id)}</span>
-        <span className="text-on-surface-variant">{t('inbox.duplicate.day')}</span>
-        <span>{formatDay(d.booked_on, lang)}</span>
-        {entry && (
-          <>
-            <span className="text-on-surface-variant">{t('inbox.duplicate.amount')}</span>
-            <span className="tabular-nums">{formatCents(entry.amount_cents, lang)}</span>
-            <span className="text-on-surface-variant">{t('inbox.duplicate.entryText')}</span>
-            <span className="break-words">{entry.text}</span>
-          </>
-        )}
-      </span>
-      <ToEntry docNo={d.doc_no} accountId={d.account_id} year={d.booked_on.slice(0, 4)} />
-    </li>
-  );
-}
-
 /**
  * The booking of the proposal: one line over the whole amount, filled from
- * the proposal; beside "Buchen" goes extra ("Ignorieren"). Before the
- * first booking of a source a hint says it fixes the cutoff (no question).
+ * the proposal; beside "Buchen" goes extra ("Ignorieren"). While the
+ * cutoff of the source can change, a hint says the first booking or link
+ * fixes it (no question).
  */
 function BookForm({
   p,
@@ -255,15 +208,14 @@ function BookForm({
   onError,
   onReload,
   extra,
-  firstBooking = false,
+  source,
 }: {
   p: InboxProposal;
   onBooked: (docNo: string) => void;
   onError: (e: unknown) => void;
   onReload: Reload;
   extra?: ReactNode;
-  /** Nothing of the source is booked or linked yet: say that this booking fixes its cutoff. */
-  firstBooking?: boolean;
+  source: InboxSource | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -291,10 +243,6 @@ function BookForm({
 
   const active = (accounts.data?.accounts ?? []).filter((a) => a.active);
   const offered = (categories.data ?? []).filter((c) => c.active && (c.direction === p.direction || c.direction === 'BOTH'));
-  const accountLabel = (id: string) => {
-    const a = (accounts.data?.accounts ?? []).find((x) => x.id === id);
-    return a ? t('ledger.accountChip', { code: a.code, name: a.name }) : id;
-  };
   const change = (next: Partial<InboxBookForm>, clear: (keyof InboxBookErrors)[]) => {
     setForm({ ...form, ...next });
     setErrors(Object.fromEntries(Object.entries(errors).filter(([k]) => !clear.includes(k as keyof InboxBookErrors))));
@@ -398,15 +346,7 @@ function BookForm({
         </Field>
         {p.proposal.duplicates.length > 0 && <p className="text-body-medium text-on-surface-variant md:col-span-2">{t('inbox.book.duplicateHint')}</p>}
       </form>
-      {firstBooking && (
-        <Alert data-inbox-first-booking="">
-          <Info aria-hidden="true" />
-          <div className="flex min-w-0 flex-col items-start gap-1">
-            <AlertDescription>{t('inbox.book.firstBooking')}</AlertDescription>
-            <ToSource module={p.source}>{t('inbox.book.checkCutoff')}</ToSource>
-          </div>
-        </Alert>
-      )}
+      <CutoffHint source={source} />
       {/* Beside the form, not in it: "Ignorieren" opens a dialog with a form of its own. */}
       <div className="flex flex-wrap items-center gap-2" data-inbox-actions="">
         <Button type="submit" form={formId} disabled={busy || !online}>
@@ -426,9 +366,14 @@ function BookForm({
         onCancel={() => setDuplicates(false)}
         extra={<HelpLink href={`${DECIDE_HELP}#doppelbuchung`} iconOnly label={t('inbox.duplicate.help')} />}
       >
+        <p className="text-body-medium mb-4" data-inbox-duplicate-same="">
+          {t('inbox.duplicate.same')}
+        </p>
         <ul className="mb-4 flex flex-col gap-2" data-inbox-duplicates="">
           {p.proposal.duplicates.map((d) => (
-            <Duplicate key={d.id} d={d} accountLabel={accountLabel} />
+            <li key={d.id} className="bg-surface-container rounded-small p-3">
+              <EntryFacts e={d} />
+            </li>
           ))}
         </ul>
       </ConfirmDialog>
@@ -602,11 +547,19 @@ function Ignored({
   );
 }
 
+/** Where a refusal shows: beside the guided reversal, in "Schon gebucht?", or on top of the page. */
+type At = 'page' | 'link' | 'steps';
+
+/** Codes that name a step of the guided reversal. */
+const STEP_CODES = ['reverse_first', 'use_match'];
+
 /**
  * A proposal on a page of its own (phone first): the entry of the source,
- * its conflict, why it cannot be booked, and for those who decide the
+ * its conflict, why it cannot be booked, the guided reversal of a booked
+ * revision, and for those who decide "Schon gebucht?" with linking, the
  * booking form and "Ignorieren". Every decision sends the hash of the
- * version shown; a 409 for a changed proposal loads it anew and says why.
+ * version shown; a 409 for a changed proposal loads it anew and says why,
+ * beside the part it concerns.
  */
 export function InboxEntry({
   p,
@@ -624,61 +577,84 @@ export function InboxEntry({
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [error, setError] = useState<unknown>(null);
+  const [failure, setFailure] = useState<{ error: unknown; at: At } | null>(null);
   const [reopened, setReopened] = useState<string | null>(null);
   const block = bookBlock(p);
   const open = p.state === 'NEW';
+  const guided = open && !p.proposal.locked && p.proposal.reverse !== null;
   const leave = async (done: string) => {
     await qc.invalidateQueries({ queryKey: inboxKeys.all });
     void navigate(backTo, { state: { done } });
   };
   const decided = async (text: string) => {
-    setError(null);
+    setFailure(null);
     await leave(text);
   };
-  const ignore = decide && open && !openConflict(p) && <IgnoreButton p={p} onDone={(text) => void decided(text)} onError={setError} onReload={onReload} />;
+  const linked = (docNo: string) => {
+    void qc.invalidateQueries({ queryKey: keys.entries });
+    void decided(t('inbox.link.done', { docNo }));
+  };
+  /** A refusal at, or beside the steps when it names one; with reload a stale proposal loads anew (the booking form does that itself). */
+  const fail =
+    (at: At, reload = false) =>
+    (e: unknown) => {
+      const code = e instanceof ApiError ? (e.code ?? '') : '';
+      setFailure(e === null ? null : { error: e, at: guided && STEP_CODES.includes(code) ? 'steps' : at });
+      if (reload && needsReload(e)) void onReload();
+    };
+  const errorAt = (at: At) => (failure?.at === at ? failure.error : null);
+  const ignore = decide && open && !openConflict(p) && <IgnoreButton p={p} onDone={(text) => void decided(text)} onError={fail('page')} onReload={onReload} />;
   return (
     <div className="flex flex-col gap-4">
       {reopened && open && <Message text={reopened} focus />}
       <EntryData p={p} source={source} />
-      <InboxError error={error} />
-      {p.conflict_payload && (
-        <Conflict
-          p={p}
-          decide={decide}
-          onDone={(text) => void decided(text)}
-          onError={(e) => {
-            setError(e);
-            if (needsReload(e)) void onReload();
-          }}
-        />
-      )}
+      <InboxError error={errorAt('page')} />
+      {p.conflict_payload && <Conflict p={p} decide={decide} onDone={(text) => void decided(text)} onError={fail('page', true)} />}
       <Blocked p={p} decide={decide} />
       <Ignored
         p={p}
         source={source}
         decide={decide}
         onDone={(text) => {
-          setError(null);
+          setFailure(null);
           setReopened(text);
         }}
-        onError={setError}
+        onError={(e) => setFailure(e === null ? null : { error: e, at: 'page' })}
         onReload={onReload}
       />
+      {guided && (
+        <GuidedSteps
+          p={p}
+          source={source}
+          decide={decide}
+          backTo={backTo}
+          error={errorAt('steps')}
+          onReload={onReload}
+          onLinked={linked}
+          onFailed={fail('steps', true)}
+        />
+      )}
+      {open && !p.proposal.locked && p.reverses !== null && p.proposal.reverse === null && (
+        <Alert data-inbox-no-booked="">
+          <Info aria-hidden="true" />
+          <AlertDescription>{t('inbox.steps.noBooked')}</AlertDescription>
+        </Alert>
+      )}
       {open && !block && p.proposal.closed_year && <p className="text-body-medium">{t('inbox.entry.closedYear')}</p>}
       {open && !block && p.proposal.future && (
         <p className="text-body-medium">
           {t('inbox.entry.future')} ({formatDay(p.date, i18n.language)})
         </p>
       )}
+      {linkOffered(p, decide) && <LinkSection p={p} source={source} onDone={linked} onFailed={fail('link', true)} error={errorAt('link')} />}
       {decide && open && !block && (
         <BookForm
           p={p}
           onBooked={(docNo) => void leave(t('inbox.book.done', { docNo }))}
-          onError={setError}
+          onError={fail('page')}
           onReload={onReload}
           extra={ignore}
-          firstBooking={source !== undefined && !source.cutoff_fixed}
+          source={source}
         />
       )}
       {decide && open && block && ignore && <div className="flex flex-wrap items-center gap-2">{ignore}</div>}

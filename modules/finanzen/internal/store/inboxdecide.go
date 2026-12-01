@@ -7,7 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
 )
@@ -548,8 +550,9 @@ func (s *Store) BookInbox(ctx context.Context, n int64, in BookInboxInput, sub s
 // reversal nor part of a transfer, has the amount of the row, a kind of
 // its direction (IN or TAKINGS for IN) and no or the same line_key; for
 // a reversal of the source it is the reversal of the entry of a BOOKED or
-// MATCHED revision of the id reversed. Beside the errors of decidable:
-// *ReverseFirstError, ErrEntryLinked, ErrEntryMismatch.
+// MATCHED revision of the id reversed (entryFits, which InboxCandidates
+// shares). Beside the errors of decidable: *ReverseFirstError,
+// ErrEntryLinked, ErrEntryMismatch.
 func (s *Store) MatchInbox(ctx context.Context, n int64, payloadSHA256, entryID, sub string) (InboxDecision, error) {
 	var out InboxDecision
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
@@ -563,44 +566,167 @@ func (s *Store) MatchInbox(ctx context.Context, n int64, payloadSHA256, entryID,
 		if !uuidPattern.MatchString(entryID) {
 			return ErrEntryMismatch
 		}
-		e, err := readEntry(ctx, tx, entryID)
+		fit, args := entryFits(it)
+		var retainUntil string
+		var linked, fits bool
+		err = tx.QueryRowContext(ctx, `SELECT e.retain_until, `+entryLinked+`, coalesce((`+fit+`), 0) FROM entries e WHERE e.id = ?`,
+			append(args, entryID)...).Scan(&retainUntil, &linked, &fits)
 		switch {
-		case errors.Is(err, ErrNotFound):
+		case errors.Is(err, sql.ErrNoRows):
 			return ErrEntryMismatch
 		case err != nil:
-			return err
-		}
-		var linked bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ledger_inbox WHERE entry_id = ?)`, e.ID).Scan(&linked); err != nil {
-			return fmt.Errorf("store: entry linked: %w", err)
-		}
-		if linked {
+			return fmt.Errorf("store: match entry: %w", err)
+		case linked:
 			return ErrEntryLinked
+		case !fits:
+			return ErrEntryMismatch
 		}
-		if it.Reverses != nil {
-			var fits bool
-			if e.ReversesID != nil {
-				if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ledger_inbox WHERE source = ? AND id = ? AND state IN ('BOOKED', 'MATCHED')
-					AND entry_id = ?)`, it.Source, *it.Reverses, *e.ReversesID).Scan(&fits); err != nil {
-					return fmt.Errorf("store: reversed entry: %w", err)
-				}
-			}
-			if !fits {
-				return ErrEntryMismatch
-			}
-		} else {
-			kindOK := e.Kind == it.Direction || (it.Direction == DirIn && e.Kind == KindTakings)
-			lineKey := it.lineKey()
-			if e.ReversesID != nil || e.ReversedByID != nil || e.TransferPairID != nil || e.CarryCorrection != nil || !kindOK ||
-				e.AmountCents != it.AmountCents || (e.LineKey != nil && *e.LineKey != lineKey) {
-				return ErrEntryMismatch
-			}
-		}
-		out.Item, err = s.decideInbox(ctx, tx, it, InboxMatched, &e.ID, nil, max(it.RetainUntil, e.RetainUntil), sub, DetailMatched)
+		out.Item, err = s.decideInbox(ctx, tx, it, InboxMatched, &entryID, nil, max(it.RetainUntil, retainUntil), sub, DetailMatched)
 		return err
 	})
 	if err != nil {
 		return InboxDecision{}, err
+	}
+	return out, nil
+}
+
+// entryLinked is true for an entry e that belongs to a row already.
+const entryLinked = `EXISTS (SELECT 1 FROM ledger_inbox ll WHERE ll.entry_id = e.id)`
+
+// entryFits is the condition on an entry e that MatchInbox takes for the
+// row it, and InboxCandidates lists: for a reversal of the source the
+// reversal of the entry of a BOOKED or MATCHED revision of the id
+// reversed; else neither reversed nor a reversal, no transfer and no
+// carry correction, the amount of the row, a kind of its direction and
+// no or the same line_key. Whether e is linked is entryLinked.
+func entryFits(it InboxItem) (string, []any) {
+	if it.Reverses != nil {
+		return `e.reverses_id IN (SELECT lr.entry_id FROM ledger_inbox lr WHERE lr.source = ? AND lr.id = ? AND lr.state IN ('BOOKED', 'MATCHED'))`,
+			[]any{it.Source, *it.Reverses}
+	}
+	kinds := []any{KindOut, KindOut}
+	if it.Direction == DirIn {
+		kinds = []any{KindIn, KindTakings}
+	}
+	return `e.reverses_id IS NULL AND NOT EXISTS (SELECT 1 FROM entries r WHERE r.reverses_id = e.id) AND e.transfer_pair_id IS NULL
+		AND NOT EXISTS (SELECT 1 FROM carry_corrections cc WHERE cc.entry_id = e.id) AND e.kind IN (?, ?) AND e.amount_cents = ?
+		AND (e.line_key IS NULL OR e.line_key = ?)`, []any{kinds[0], kinds[1], it.AmountCents, it.lineKey()}
+}
+
+// The bounds of GET /api/inbox/{n}/candidates.
+const (
+	// CandidatesDefault and CandidatesMax bound limit.
+	CandidatesDefault = 20
+	CandidatesMax     = 50
+	// CandidateQueryMax is the longest q, in characters.
+	CandidateQueryMax = 60
+	// CandidateDaysBefore and CandidateDaysAfter are the range around the
+	// day of the row without from and to.
+	CandidateDaysBefore = 30
+	CandidateDaysAfter  = 60
+	// CandidateSpanMax is the longest range in days.
+	CandidateSpanMax = 366
+)
+
+// CandidateQuery is what GET /api/inbox/{n}/candidates searches: the days
+// From to To (empty: the default around the day of the row), a part of
+// the text or the document number Q, at most Limit entries.
+type CandidateQuery struct {
+	From, To, Q string
+	Limit       int
+}
+
+// Candidate is an entry a row can be matched with.
+type Candidate struct {
+	ID          string `json:"id"`
+	DocNo       string `json:"doc_no"`
+	AccountID   string `json:"account_id"`
+	BookedOn    string `json:"booked_on"`
+	Kind        string `json:"kind"`
+	AmountCents int64  `json:"amount_cents"`
+	Text        string `json:"text"`
+}
+
+// Candidates is the answer of GET /api/inbox/{n}/candidates; More tells
+// whether further entries fit.
+type Candidates struct {
+	Entries []Candidate `json:"entries"`
+	More    bool        `json:"more"`
+}
+
+// likePattern is q for LIKE … ESCAPE '\', matching any text that holds it.
+func likePattern(q string) string {
+	r := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+	return "%" + r.Replace(q) + "%"
+}
+
+// InboxCandidates lists the entries the row n can be matched with: those
+// entryFits takes and not linked, booked between From and To (the day of
+// the row −CandidateDaysBefore/+CandidateDaysAfter without them, at most
+// CandidateSpanMax days), with Q in text or document number (ASCII
+// letters in any case), the nearest to the day of the row first, then by
+// document number. A row MatchInbox refuses whatever the entry (not NEW,
+// an open conflict, a booked revision to reverse first) has none.
+// Errors: ErrInvalid, ErrNotFound.
+func (s *Store) InboxCandidates(ctx context.Context, n int64, q CandidateQuery) (Candidates, error) {
+	if q.Limit < 1 || q.Limit > CandidatesMax {
+		return Candidates{}, invalid("limit")
+	}
+	if !utf8.ValidString(q.Q) || utf8.RuneCountInString(q.Q) > CandidateQueryMax {
+		return Candidates{}, invalid("q")
+	}
+	for field, d := range map[string]string{"from": q.From, "to": q.To} {
+		if _, ok := parseDay(d); d != "" && !ok {
+			return Candidates{}, invalid(field)
+		}
+	}
+	out := Candidates{Entries: []Candidate{}}
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		it, err := readInboxItem(ctx, tx, n)
+		if err != nil {
+			return err
+		}
+		day, _ := parseDay(it.Date)
+		from, to := day.AddDate(0, 0, -CandidateDaysBefore), day.AddDate(0, 0, CandidateDaysAfter)
+		if q.From != "" {
+			from, _ = parseDay(q.From)
+		}
+		if q.To != "" {
+			to, _ = parseDay(q.To)
+		}
+		if to.Before(from) || to.Sub(from) > CandidateSpanMax*24*time.Hour {
+			return invalid("to")
+		}
+		if it.State != InboxNew || it.openConflict() {
+			return nil
+		}
+		switch err := s.checkReverseFirst(ctx, tx, it); {
+		case errors.Is(err, ErrReverseFirst):
+			return nil
+		case err != nil:
+			return err
+		}
+		fit, args := entryFits(it)
+		where := `e.year BETWEEN ? AND ? AND e.booked_on BETWEEN ? AND ? AND ` + fit + ` AND NOT ` + entryLinked
+		args = append([]any{from.Year(), to.Year(), from.Format(time.DateOnly), to.Format(time.DateOnly)}, args...)
+		if q.Q != "" {
+			p := likePattern(q.Q)
+			where += ` AND (e.text LIKE ? ESCAPE '\' OR e.doc_no LIKE ? ESCAPE '\')`
+			args = append(args, p, p)
+		}
+		args = append(args, it.Date, q.Limit+1)
+		return collect(ctx, tx, &out.Entries, `SELECT e.id, e.doc_no, e.account_id, e.booked_on, e.kind, e.amount_cents, e.text FROM entries e
+			WHERE `+where+` ORDER BY abs(julianday(e.booked_on) - julianday(?)), e.doc_no LIMIT ?`,
+			func(r *sql.Rows) (c Candidate, err error) {
+				err = r.Scan(&c.ID, &c.DocNo, &c.AccountID, &c.BookedOn, &c.Kind, &c.AmountCents, &c.Text)
+				return
+			}, args...)
+	})
+	if err != nil {
+		return Candidates{}, err
+	}
+	if len(out.Entries) > q.Limit {
+		out.Entries, out.More = out.Entries[:q.Limit], true
 	}
 	return out, nil
 }

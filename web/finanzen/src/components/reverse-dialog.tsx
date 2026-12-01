@@ -32,23 +32,26 @@ function defaultDay(e: Entry, today: string): string {
  * the other half is not. With four eyes on (GET /api/me) it says a
  * second person must confirm and asks for "Storno beantragen"; onDone gets
  * the answer either way, an approval (202) also when the switch changed
- * after the dialog opened.
+ * after the dialog opened. defaultReason fills the reason, which stays
+ * changeable (the guided reversal of the ledger inbox, F8-iii-b).
  */
 export function ReverseDialog({
   entry,
   today,
+  defaultReason = '',
   onClose,
   onDone,
 }: {
   entry: Entry;
   today: string;
+  defaultReason?: string;
   onClose: () => void;
   onDone: (result: ReverseResult) => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const [day, setDay] = useState(() => defaultDay(entry, today));
-  const [reason, setReason] = useState('');
+  const [reason, setReason] = useState(() => defaultReason.slice(0, MAX_REASON));
   const [errors, setErrors] = useState<{ day?: string; reason?: string }>({});
   const sent = useRef(false);
   const formRef = useRef<HTMLDivElement>(null);
