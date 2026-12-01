@@ -484,14 +484,14 @@
       "turnOn": "Einschalten",
       "turnOff": "Ausschalten",
       "onTitle": "Vier-Augen-Prinzip einschalten?",
-      "onText": "Ab dann wirken Stornos, Jahresabschlüsse, das Öffnen und Schließen von Festkassen, Kontoänderungen und das Ausschalten erst, wenn eine zweite Person sie bestätigt. Das Einschalten steht im Prüfprotokoll.",
+      "onText": "Ab dann wirken Stornos, Jahresabschlüsse, das Öffnen und Schließen von Festkassen, Kontoänderungen und das Ausschalten erst, wenn eine zweite Person sie bestätigt. Am einfachsten richtest du vorher Konten und Anfangsbestände ein und schaltest das Prinzip danach ein – sonst braucht jedes neue Konto und jeder Anfangsbestand eine zweite Person. Das Einschalten steht im Prüfprotokoll.",
       "onConsequence": "Wichtig: Danach kann niemand es allein wieder ausschalten, auch du nicht. Bist du die einzige Person, die hier etwas freigeben darf, geht das Ausschalten erst wieder, wenn in der Vereinsverwaltung ein zweites Konto das Recht „Bestätigen“ bekommen hat: unter Verwaltung → Rollen eine Rolle mit diesem Recht, unter Verwaltung → Konten an das zweite Konto vergeben.",
       "onUnderstood": "Ich habe verstanden: Allein kann ich das Vier-Augen-Prinzip nicht wieder ausschalten.",
       "onConfirm": "Vier-Augen-Prinzip einschalten",
       "offTitle": "Ausschalten beantragen?",
       "offText": "Ausgeschaltet ist es erst, wenn eine zweite Person mit „Bestätigen“ oder „Einrichten“ binnen 7 Tagen zustimmt; bis dahin bleibt es eingeschaltet. Offene Freigaben bleiben bestehen. {{notice}} Das Ausschalten steht dann im Prüfprotokoll.",
       "onDone": "Vier-Augen-Prinzip eingeschaltet. Stornos warten jetzt auf eine zweite Person.",
-      "offDone": "Vier-Augen-Prinzip ausgeschaltet. Stornos, Abschlüsse und Festkassen wirken wieder sofort.",
+      "offDone": "Vier-Augen-Prinzip ausgeschaltet. Stornos, Abschlüsse, Festkassen und Kontoänderungen wirken wieder sofort.",
       "requestOff": "Ausschalten beantragen",
       "offRequested": "Ausschalten beantragt – wartet auf Freigabe durch eine zweite Person mit „Bestätigen“ oder „Einrichten“. {{notice}}",
       "waiting": "Ausschalten beantragt – wartet auf Freigabe durch eine zweite Person mit „Bestätigen“ oder „Einrichten“. Bis dahin bleibt es eingeschaltet. {{notice}}",
@@ -1833,9 +1833,9 @@
   },
   "approvals": {
     "title": "Freigaben",
-    "subtitle": "Stornos, Jahresabschlüsse, das Öffnen und Schließen von Kassen und das Ausschalten des Vier-Augen-Prinzips, die auf eine zweite Person warten, und die entschiedenen. Bestätigt wird genau das, was hier steht.",
+    "subtitle": "Stornos, Jahresabschlüsse, das Öffnen und Schließen von Kassen, Änderungen an Konten und das Ausschalten des Vier-Augen-Prinzips, die auf eine zweite Person warten, und die entschiedenen. Bestätigt wird genau das, was hier steht.",
     "help": "Freigaben in der Hilfe",
-    "off": "Das Vier-Augen-Prinzip ist ausgeschaltet: Neue Stornos, Abschlüsse und Festkassen wirken sofort. Offene Freigaben lassen sich weiter entscheiden.",
+    "off": "Das Vier-Augen-Prinzip ist ausgeschaltet: Neue Stornos, Abschlüsse, Festkassen und Kontoänderungen wirken sofort. Offene Freigaben lassen sich weiter entscheiden.",
     "open": "Offen",
     "done": "Erledigt",
     "noneOpen": "Keine Freigabe wartet.",
@@ -1892,14 +1892,14 @@
     "decideLabel": "{{verb}}: {{title}}",
     "fourEyesOff": {
       "title": "Vier-Augen-Prinzip ausschalten",
-      "what": "Danach wirken Stornos, Jahresabschlüsse und das Öffnen und Schließen von Kassen wieder sofort, ohne zweite Person.",
+      "what": "Danach wirken Stornos, Jahresabschlüsse, das Öffnen und Schließen von Kassen und Änderungen an Konten wieder sofort, ohne zweite Person.",
       "mineText": "Du hast das Ausschalten beantragt. Zustimmen muss eine andere Person mit „Bestätigen“ oder „Einrichten“. {{notice}}",
       "othersDecide": "Zustimmen oder ablehnen kann eine Person mit dem Recht „Bestätigen“ oder „Einrichten“, etwa der Vorstand. „Buchen“ allein reicht dafür nicht.",
       "withdrawTitle": "Antrag zurückziehen?",
       "withdrawText": "Das Vier-Augen-Prinzip bleibt eingeschaltet. Einen neuen Antrag stellst du bei Bedarf unter Einrichten.",
       "withdrawDone": "Antrag zurückgezogen. Das Vier-Augen-Prinzip bleibt eingeschaltet.",
       "confirmTitle": "Ausschalten bestätigen?",
-      "confirmText": "Mit deiner Bestätigung ist das Vier-Augen-Prinzip sofort ausgeschaltet, im Namen der Person, die es beantragt hat. Neue Stornos, Abschlüsse und Festkassen wirken dann ohne zweite Person; offene Freigaben bleiben bestehen.",
+      "confirmText": "Mit deiner Bestätigung ist das Vier-Augen-Prinzip sofort ausgeschaltet, im Namen der Person, die es beantragt hat. Neue Stornos, Abschlüsse, Festkassen und Kontoänderungen wirken dann ohne zweite Person; offene Freigaben bleiben bestehen.",
       "confirmButton": "Ausschalten",
       "confirmDone": "Ausschalten bestätigt. Das Vier-Augen-Prinzip ist aus.",
       "declineTitle": "Antrag ablehnen?",
@@ -1988,33 +1988,40 @@
       "edit": "Vier-Augen-Prinzip ist an: Eine andere Kassenart wirkt erst, wenn eine zweite Person mit „Bestätigen“ oder „Einrichten“ zustimmt. Name, Bereich und IBAN-Ziffern speicherst du sofort.",
       "deactivate": "Vier-Augen-Prinzip ist an: Das Konto bleibt aktiv, bis eine zweite Person mit „Bestätigen“ oder „Einrichten“ binnen 7 Tagen zustimmt. {{notice}}",
       "subCash": "Vier-Augen-Prinzip ist an: Die neuen Rollen gelten erst, wenn eine zweite Person mit „Bestätigen“ oder „Einrichten“ binnen 7 Tagen zustimmt. {{notice}}",
-      "opening": "Vier-Augen-Prinzip ist an: Der Anfangsbestand gilt erst, wenn eine zweite Person mit „Bestätigen“ oder „Einrichten“ binnen 7 Tagen zustimmt. Wird vorher auf dem Konto gebucht, gilt der Antrag nicht mehr. {{notice}}"
+      "opening": "Vier-Augen-Prinzip ist an: Der Anfangsbestand gilt erst, wenn eine zweite Person mit „Bestätigen“ oder „Einrichten“ binnen 7 Tagen zustimmt. Wird vorher auf dem Konto gebucht, gilt der Antrag nicht mehr. {{notice}}",
+      "reactivate": "Vier-Augen-Prinzip ist an: Das Konto bleibt deaktiviert, bis eine zweite Person mit „Bestätigen“ oder „Einrichten“ binnen 7 Tagen zustimmt. {{notice}}"
     },
     "request": {
       "create": "Anlegen beantragen",
       "cashMode": "Kassenart beantragen",
-      "saveAndRequest": "Speichern und Kassenart beantragen",
+      "saveAndRequest": "Speichern, Kassenart beantragen",
       "deactivate": "Deaktivieren beantragen",
       "subCash": "Zuordnung beantragen",
-      "opening": "Anfangsbestand beantragen"
+      "opening": "Anfangsbestand beantragen",
+      "reactivate": "Aktivieren beantragen"
     },
     "deactivateTitle": "Deaktivieren von {{code}} beantragen?",
+    "reactivateTitle": "Wieder aktivieren von {{code}} beantragen?",
     "balance": "Bestand Ende {{year}}: {{amount}}",
     "closeAdvice": "Die Kasse hat noch Geld. Besser ist „Kasse schließen“ nach einer Zählung: Dann geht der Bestand zurück auf ein anderes Konto.",
     "requested": {
-      "CREATE": "Anlegen von {{code}} beantragt – wartet auf Freigabe durch eine zweite Person. Bis dahin gibt es das Konto noch nicht. {{notice}}",
-      "ACTIVE": "Deaktivieren von {{code}} beantragt – wartet auf Freigabe durch eine zweite Person. Bis dahin bleibt das Konto aktiv. {{notice}}",
-      "CASH_MODE": "Neue Kassenart für {{code}} beantragt – wartet auf Freigabe durch eine zweite Person. Bis dahin gilt die bisherige. {{notice}}",
-      "SUB_CASH": "Neue Rollen für {{code}} beantragt – warten auf Freigabe durch eine zweite Person. Bis dahin gelten die bisherigen. {{notice}}",
-      "OPENING": "Anfangsbestand {{year}} für {{code}} beantragt – wartet auf Freigabe durch eine zweite Person. Bis dahin gilt der bisherige. {{notice}}"
+      "CREATE": "Anlegen von {{code}} beantragt – wartet auf Freigabe durch eine zweite Person, die Bestätigen oder Einrichten darf. Bis dahin gibt es das Konto noch nicht. {{notice}}",
+      "ACTIVE": "Deaktivieren von {{code}} beantragt – wartet auf Freigabe durch eine zweite Person, die Bestätigen oder Einrichten darf. Bis dahin bleibt das Konto aktiv. {{notice}}",
+      "CASH_MODE": "Neue Kassenart für {{code}} beantragt – wartet auf Freigabe durch eine zweite Person, die Bestätigen oder Einrichten darf. Bis dahin gilt die bisherige. {{notice}}",
+      "SUB_CASH": "Neue Rollen für {{code}} beantragt – warten auf Freigabe durch eine zweite Person, die Bestätigen oder Einrichten darf. Bis dahin gelten die bisherigen. {{notice}}",
+      "OPENING": "Anfangsbestand {{year}} für {{code}} beantragt – wartet auf Freigabe durch eine zweite Person, die Bestätigen oder Einrichten darf. Bis dahin gilt der bisherige. {{notice}}",
+      "REACTIVATE": "Wieder aktivieren von {{code}} beantragt – wartet auf Freigabe durch eine zweite Person, die Bestätigen oder Einrichten darf. Bis dahin bleibt das Konto deaktiviert. {{notice}}"
     },
     "savedAndRequested": "Name, Bereich oder IBAN-Ziffern von {{code}} sind gespeichert. {{requested}}",
+    "savedNotRequested": "Name, Bereich und IBAN-Ziffern von {{code}} sind gespeichert. Nur die Kassenart ist nicht beantragt – den Grund siehst du unten.",
     "toApprovals": "Zu den Freigaben",
+    "setupGoOn": "Du kannst mit den nächsten Schritten weitermachen. Ein beantragtes Konto erscheint hier erst nach der Bestätigung; seinen Anfangsbestand setzt du danach.",
     "card": {
       "title": "Konto {{code}}: {{field}}",
       "field": {
         "CREATE": "Anlegen",
         "ACTIVE": "Deaktivieren",
+        "REACTIVATE": "Wieder aktivieren",
         "CASH_MODE": "Kassenart",
         "SUB_CASH": "Teilkasse",
         "OPENING": "Anfangsbestand {{year}}"
@@ -2022,6 +2029,7 @@
       "what": {
         "CREATE": "Bestätigt wird: ein neues Konto mit genau diesen Angaben.",
         "ACTIVE": "Bestätigt wird: Das Konto wird deaktiviert. Darauf lässt sich dann nicht mehr buchen oder zählen.",
+        "REACTIVATE": "Bestätigt wird: Das Konto wird wieder aktiv, mit seiner bisherigen Kassenart. Darauf lässt sich dann wieder buchen und zählen.",
         "CASH_MODE": "Bestätigt wird: Die Kasse wird künftig anders geführt. Bei offener Ladenkasse wird ein Plus beim Zählen zur Einnahme.",
         "SUB_CASH": "Bestätigt wird: Wer diese Rollen hat, führt die Kasse und sieht nur sie.",
         "OPENING": "Bestätigt wird: der Bestand am 1. Januar, ohne Buchung."

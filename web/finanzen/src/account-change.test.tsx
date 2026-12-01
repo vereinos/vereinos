@@ -54,7 +54,7 @@ describe('dialogs of an account with four eyes', () => {
     await type(field(dialog, 'Name'), 'Tagesgeld');
     await choose(dialog, 'Art', 'Girokonto');
     await submit(dialog, de.accountChange.request.create);
-    await until(() => plain(status(app.container)).includes('Anlegen von B2 beantragt – wartet auf Freigabe durch eine zweite Person.'));
+    await until(() => plain(status(app.container)).includes('Anlegen von B2 beantragt – wartet auf Freigabe durch eine zweite Person, die Bestätigen oder Einrichten darf.'));
     expect(posts()).toHaveLength(1);
     expect(button(app.container, de.festkasse.toApprovals).getAttribute('href')).toBe('/approvals');
     expect(server.accounts.some((a) => a.code === 'B2')).toBe(false);
@@ -82,15 +82,15 @@ describe('dialogs of an account with four eyes', () => {
     const question = openDialog();
     const text = plain(question.textContent ?? '');
     expect(text).toContain('Deaktivieren von B1 beantragen?');
-    // The note comes first, right below the title.
-    expect(question.querySelector('h2 + p')?.textContent).toContain('Das Konto bleibt aktiv, bis eine zweite Person');
+    // The note comes first, right below the title, as the same note as in the other dialogs.
+    expect(question.querySelector('h2 + div [data-four-eyes-hint]')?.textContent).toContain('Das Konto bleibt aktiv, bis eine zweite Person');
     await until(() => plain(openDialog().textContent ?? '').includes('Bestand Ende 2026: 50,00 €'));
     expect(plain(openDialog().textContent ?? '')).toContain('Besser ist „Kasse schließen“');
     const request = button(question, de.accountChange.request.deactivate);
     expect(request.className).not.toContain('bg-destructive');
     expect(queryButton(question, de.action.deactivate)).toBeUndefined();
     await click(request);
-    await until(() => plain(status(app.container)).includes('Deaktivieren von B1 beantragt – wartet auf Freigabe durch eine zweite Person. Bis dahin bleibt das Konto aktiv.'));
+    await until(() => plain(status(app.container)).includes('Deaktivieren von B1 beantragt – wartet auf Freigabe durch eine zweite Person, die Bestätigen oder Einrichten darf. Bis dahin bleibt das Konto aktiv.'));
     expect(patches().map((c) => c.body)).toEqual([{ active: false }]);
     expect(server.accounts.find((a) => a.code === 'B1')!.active).toBe(true);
     expect((server.approvals[0]!.payload as { balance_cents: number }).balance_cents).toBe(5000);
@@ -109,6 +109,43 @@ describe('dialogs of an account with four eyes', () => {
     expect(patches().map((c) => c.body)).toEqual([{ name: 'Handkasse' }, { cash_mode: 'OPEN_TILL' }]);
     const b1 = server.accounts.find((a) => a.code === 'B1')!;
     expect([b1.name, b1.cash_mode]).toEqual(['Handkasse', 'LEDGER']);
+  });
+
+  it('"Aktivieren beantragen" leaves the account deactivated and waits', async () => {
+    server.accounts.find((a) => a.code === 'B1')!.active = false;
+    const app = await openAccounts();
+    await click(button(app.container, 'Konto B1 ändern'));
+    await click(button(openDialog(), de.action.reactivate));
+    const question = openDialog();
+    expect(plain(question.textContent ?? '')).toContain('Wieder aktivieren von B1 beantragen?');
+    expect(question.querySelector('h2 + div [data-four-eyes-hint]')?.textContent).toContain('Das Konto bleibt deaktiviert, bis eine zweite Person');
+    const request = button(question, de.accountChange.request.reactivate);
+    expect(request.className).not.toContain('bg-destructive');
+    await click(request);
+    await until(() => plain(status(app.container)).includes('Wieder aktivieren von B1 beantragt – wartet auf Freigabe durch eine zweite Person, die Bestätigen oder Einrichten darf.'));
+    expect(patches().map((c) => c.body)).toEqual([{ active: true }]);
+    expect(server.accounts.find((a) => a.code === 'B1')!.active).toBe(false);
+    expect(server.approvals[0]!.payload).toMatchObject({ field: 'ACTIVE', before: false, after: true });
+  });
+
+  it('says the free fields are saved when only the request of the cash mode fails, and goes on from the saved account', async () => {
+    server.addApproval({ action: 'ACCOUNT_CHANGE', object_id: 'B1', mine: true, payload: { action: 'ACCOUNT_CHANGE', code: 'B1', field: 'SUB_CASH' } });
+    const app = await openAccounts();
+    await click(button(app.container, 'Konto B1 ändern'));
+    const dialog = openDialog();
+    await type(field(dialog, 'Name'), 'Handkasse');
+    await choose(dialog, de.accounts.form.cashMode, 'offene Ladenkasse');
+    await submit(dialog, de.accountChange.request.saveAndRequest);
+    await until(() => (dialog.textContent ?? '').includes(de.error.code.approval_pending_account));
+    expect(plain(dialog.textContent ?? '')).toContain('Name, Bereich und IBAN-Ziffern von B1 sind gespeichert. Nur die Kassenart ist nicht beantragt');
+    expect(server.accounts.find((a) => a.code === 'B1')!.name).toBe('Handkasse');
+    expect((field(dialog, 'Name') as HTMLInputElement).value).toBe('Handkasse');
+    // The saved name is the state now: only the cash mode is left to request.
+    expect(queryButton(dialog, de.accountChange.request.saveAndRequest)).toBeUndefined();
+    server.approvals.length = 0;
+    await submit(dialog, de.accountChange.request.cashMode);
+    await until(() => plain(status(app.container)).includes('Neue Kassenart für B1 beantragt'));
+    expect(patches().map((c) => c.body)).toEqual([{ name: 'Handkasse' }, { cash_mode: 'OPEN_TILL' }, { cash_mode: 'OPEN_TILL' }]);
   });
 
   it('saves name, area and IBAN digits at once', async () => {
@@ -159,6 +196,11 @@ describe('dialogs of an account with four eyes', () => {
     await submit(dialog, de.accountChange.request.create);
     await until(() => plain(status(app.container)).includes('Anlegen von B2 beantragt'));
     expect(button(app.container, de.accountChange.toApprovals).getAttribute('href')).toBe('/approvals');
+    // No dead end: the wizard says how to go on, and "Weiter" leads to the next step while the request waits.
+    expect(status(app.container)).toContain(de.accountChange.setupGoOn);
+    await click(button(app.container, de.action.next));
+    await until(() => app.text().includes(de.setup.categories.title));
+    expect(server.approvals.map((a) => a.state)).toEqual(['PENDING']);
   });
 
   it('says a second change of the account waits already', async () => {
@@ -217,6 +259,17 @@ describe('the card ACCOUNT_CHANGE', () => {
     expect(off.textContent).not.toContain(de.accountChange.card.cashAdvice);
   });
 
+  it('shows a reactivation as "Wieder aktivieren" with "nein → ja"', async () => {
+    server.rights = [RIGHT_READ, RIGHT_CONFIRM];
+    change('ACTIVE', { before: false, after: true, balance_cents: 0 });
+    const app = await renderApp({ path: '/approvals' });
+    await until(() => app.text().includes('Konto B1: Wieder aktivieren'));
+    const on = titled(app.container, 'Konto B1: Wieder aktivieren');
+    expect(plain(on.textContent ?? '')).toContain('Aktivnein → ja');
+    expect(on.textContent).toContain(de.accountChange.card.what.REACTIVATE);
+    expect(on.textContent).not.toContain(de.accountChange.card.cashAdvice);
+  });
+
   it('confirms in the dialog with the same facts; account_changed has a text of its own for the second person', async () => {
     server.rights = [RIGHT_READ, RIGHT_SETUP];
     change('CREATE', { account_id: null, after: { code: 'B1', name: 'Tagesgeld', kind: 'BANK', cash_mode: null, default_area: 'VV', iban_last4: '4711' } });
@@ -249,7 +302,7 @@ describe('texts of a change of an account', () => {
 
   it('name every field in de and en', () => {
     for (const locale of [de, en]) {
-      for (const f of ['CREATE', 'ACTIVE', 'CASH_MODE', 'SUB_CASH', 'OPENING'] as const) {
+      for (const f of ['CREATE', 'ACTIVE', 'REACTIVATE', 'CASH_MODE', 'SUB_CASH', 'OPENING'] as const) {
         expect(locale.accountChange.card.field[f]).toBeTruthy();
         expect(locale.accountChange.card.what[f]).toBeTruthy();
         expect(locale.accountChange.requested[f]).toBeTruthy();

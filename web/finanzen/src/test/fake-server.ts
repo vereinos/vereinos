@@ -1438,8 +1438,8 @@ export class FakeServer {
     const a = this.accounts.find((x) => x.id === p.account_id);
     if (!a) return no('account_changed');
     if (p.field === 'ACTIVE') {
-      if (!a.active || this.balanceOf(a) !== p.balance_cents) return no('account_changed');
-      a.active = false;
+      if (a.active !== p.before || this.balanceOf(a) !== p.balance_cents) return no('account_changed');
+      a.active = p.after === true;
     } else if (p.field === 'CASH_MODE') {
       if (a.cash_mode !== p.before) return no('account_changed');
       a.cash_mode = p.after as CashMode;
@@ -1700,7 +1700,7 @@ export class FakeServer {
       if (this.settings.four_eyes && have.join() !== sorted.join()) {
         const named = (list: readonly string[]) => list.map((r) => ({ role_id: r, name: this.roles.find((x) => x.id === r)?.name ?? '' }));
         const a = this.accounts.find((x) => x.id === seg[3])!;
-        return this.requestAccountChange({ code: a.code, account_id: a.id, field: 'SUB_CASH', year: null, before: named(have), after: named(sorted), balance_cents: null });
+        return this.requestAccountChange({ code: a.code, account_id: a.id, field: 'SUB_CASH', year: null, before: named(have), after: named(sorted), balance_cents: null, open_balances: null });
       }
       this.assignments = [...this.assignments.filter((s) => s.account_id !== seg[3]), { account_id: seg[3]!, role_ids: sorted }];
       return ok({ account_id: seg[3], role_ids: sorted });
@@ -1722,7 +1722,7 @@ export class FakeServer {
     if (route === 'POST /api/accounts') {
       if (this.accounts.some((a) => a.code === body.code)) return no(409, 'code_exists');
       if (this.accounts.length >= 50) return no(409, 'too_many_accounts');
-      if (this.settings.four_eyes) return this.requestAccountChange({ code: body.code, account_id: null, field: 'CREATE', year: null, before: null, after: body, balance_cents: null });
+      if (this.settings.four_eyes) return this.requestAccountChange({ code: body.code, account_id: null, field: 'CREATE', year: null, before: null, after: body, balance_cents: null, open_balances: null });
       const a: Account = { id: newId('acc'), active: true, created_at: '2026-11-25T10:00:00Z', opening_cents: null, opening_locked: false, opening_carried: false, ...body };
       this.accounts.push(a);
       return ok(a, 201);
@@ -1732,17 +1732,18 @@ export class FakeServer {
       if (!a) return no(404, 'not_found');
       if ('code' in body || 'kind' in body) return no(400, 'invalid');
       if (this.settings.four_eyes) {
-        // F4d-vi: a deactivation or another cash mode is a request and may change nothing else.
-        const deactivates = a.active && body.active === false;
+        // F4d-vi: deactivating, reactivating or another cash mode is a request and may change nothing else.
+        const active = 'active' in body && body.active !== a.active;
         const mode = 'cash_mode' in body && body.cash_mode !== a.cash_mode;
-        if (deactivates || mode) {
+        if (active || mode) {
           const free = Object.entries(body).some(([k, v]) => !['active', 'cash_mode'].includes(k) && v !== (a as unknown as Record<string, unknown>)[k]);
-          if (free || (deactivates && mode)) return no(400, 'invalid');
+          if (free || (active && mode)) return no(400, 'invalid');
           const base = { code: a.code, account_id: a.id, year: null };
+          const balance = this.balanceOf(a);
           return this.requestAccountChange(
-            deactivates
-              ? { ...base, field: 'ACTIVE', before: true, after: false, balance_cents: this.balanceOf(a) }
-              : { ...base, field: 'CASH_MODE', before: a.cash_mode, after: body.cash_mode, balance_cents: null },
+            active
+              ? { ...base, field: 'ACTIVE', before: a.active, after: body.active, balance_cents: balance, open_balances: [{ year: 2026, balance_cents: balance }] }
+              : { ...base, field: 'CASH_MODE', before: a.cash_mode, after: body.cash_mode, balance_cents: null, open_balances: null },
           );
         }
       }
@@ -1759,7 +1760,7 @@ export class FakeServer {
       if (a.opening_carried) return no(409, 'opening_carried');
       if (this.entries.some((e) => e.account_id === a.id && e.year === y)) return no(409, 'opening_locked');
       if (this.settings.four_eyes && cents !== a.opening_cents) {
-        return this.requestAccountChange({ code: a.code, account_id: a.id, field: 'OPENING', year: y, before: a.opening_cents, after: cents, balance_cents: null });
+        return this.requestAccountChange({ code: a.code, account_id: a.id, field: 'OPENING', year: y, before: a.opening_cents, after: cents, balance_cents: null, open_balances: null });
       }
       a.opening_cents = cents;
       return ok({ account_id: a.id, year: y, amount_cents: cents, source: 'MANUAL', set_at: '2026-11-25T10:00:00Z' });

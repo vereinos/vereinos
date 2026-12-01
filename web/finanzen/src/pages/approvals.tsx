@@ -339,6 +339,11 @@ type CardProps = {
   onDecide: (kind: Decision['kind'], a: Approval, entry: Entry | undefined, from: HTMLElement) => void;
 };
 
+/** The key of the texts of a change: ACTIVE that turns an account on again is REACTIVATE. */
+function changeKey(p: AccountChangePayload): string {
+  return p.field === 'ACTIVE' && p.after === true ? 'REACTIVATE' : p.field;
+}
+
 /** The heading of a card of an action other than a reversal. */
 function cardTitle(t: TFunction, a: Approval): string {
   if (a.action === ACTION_CLOSE_YEAR) return t('approvals.closeYear.title', { year: (a.payload as CloseYearPayload).year });
@@ -347,7 +352,7 @@ function cardTitle(t: TFunction, a: Approval): string {
   if (a.action === ACTION_CLOSE_CASH_BOX) return t('approvals.closeCashBox.title', textValues(a));
   if (a.action === ACTION_ACCOUNT_CHANGE) {
     const p = a.payload as AccountChangePayload;
-    return t('accountChange.card.title', { code: p.code, field: t(`accountChange.card.field.${p.field}`, { year: p.year, defaultValue: p.field }) });
+    return t('accountChange.card.title', { code: p.code, field: t(`accountChange.card.field.${changeKey(p)}`, { year: p.year, defaultValue: p.field }) });
   }
   return t('approvals.unknown.title');
 }
@@ -474,7 +479,7 @@ function Facts({
       {closing && !number && <p>{t('approvals.closeYear.what', { year: closing.year })}</p>}
       {opening && <p>{t('approvals.openCashBox.what')}</p>}
       {closingBox && <p>{t('approvals.closeCashBox.what')}</p>}
-      {change && <p>{t(`accountChange.card.what.${change.field}`, { defaultValue: '' })}</p>}
+      {change && <p>{t(`accountChange.card.what.${changeKey(change)}`, { defaultValue: '' })}</p>}
       {!known && <p className="text-on-surface-variant">{t('approvals.unknown.text')}</p>}
       <dl className="flex flex-col gap-1">
         {reverse && e && (
@@ -543,7 +548,7 @@ function Facts({
         )}
       </dl>
       {e?.transfer_pair_id && <p className="text-on-surface-variant">{t('approvals.pair')}</p>}
-      {change?.field === 'ACTIVE' && !!change.balance_cents && accounts.find((x) => x.id === change.account_id)?.kind === 'CASH' && (
+      {change?.field === 'ACTIVE' && change.after === false && !!change.balance_cents && accounts.find((x) => x.id === change.account_id)?.kind === 'CASH' && (
         <p className="text-on-surface-variant">{t('accountChange.card.cashAdvice')}</p>
       )}
     </div>
@@ -577,9 +582,10 @@ function AccountChangeRows({ change: p }: { change: AccountChangePayload }) {
     );
   }
   if (p.field === 'ACTIVE') {
+    const yesNo = (v: unknown) => t(v === true ? 'accountChange.card.yes' : 'accountChange.card.no');
     return (
       <>
-        <Row label={t('accountChange.card.active')} value={arrow(t('accountChange.card.yes'), t('accountChange.card.no'))} />
+        <Row label={t('accountChange.card.active')} value={arrow(yesNo(p.before), yesNo(p.after))} />
         <Row label={t('accountChange.card.balance')} value={money(p.balance_cents)} />
       </>
     );

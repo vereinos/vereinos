@@ -138,9 +138,13 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
         </div>
         <Message text={message} waiting={waiting}>
           {waiting && (
-            <Button asChild variant="outline">
-              <Link to="/approvals">{t('accountChange.toApprovals')}</Link>
-            </Button>
+            <>
+              {/* "Weiter" stays open: a request is no dead end of the wizard. */}
+              {name === 'accounts' && <p className="text-body-medium">{t('accountChange.setupGoOn')}</p>}
+              <Button asChild variant="outline">
+                <Link to="/approvals">{t('accountChange.toApprovals')}</Link>
+              </Button>
+            </>
           )}
         </Message>
         {name === 'fiscal_year' && (

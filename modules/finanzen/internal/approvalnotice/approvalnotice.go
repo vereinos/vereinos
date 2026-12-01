@@ -127,8 +127,8 @@ func Message(a store.Approval, role, moduleURL string) notify.Notification {
 		}
 	case a.Action == store.ActionAccountChange && code.MatchString(a.ObjectID):
 		text = notify.Text{
-			"de": "Eine Änderung am Konto " + a.ObjectID + " wartet auf die Bestätigung durch eine zweite Person." + de,
-			"en": "A change of the account " + a.ObjectID + " is waiting for confirmation by a second person." + en,
+			"de": "Eine Änderung am Konto " + a.ObjectID + " wartet auf die Bestätigung durch eine zweite Person, die Bestätigen oder Einrichten darf." + de,
+			"en": "A change of the account " + a.ObjectID + " is waiting for confirmation by a second person who may confirm or set up." + en,
 		}
 	default:
 		text = notify.Text{

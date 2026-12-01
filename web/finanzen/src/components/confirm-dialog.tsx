@@ -10,6 +10,7 @@ import { useOnline } from '@/lib/online';
  * button is off. tone "default" is for a confirm that loses nothing.
  * With hold both buttons are off while busy, and Escape waits too.
  * ready false keeps the confirm button off, e.g. until a box is ticked.
+ * lead stands between the title and the text, e.g. the note of four eyes.
  */
 export function ConfirmDialog({
   open,
@@ -22,6 +23,7 @@ export function ConfirmDialog({
   ready = true,
   onConfirm,
   onCancel,
+  lead,
   children,
 }: {
   open: boolean;
@@ -34,6 +36,7 @@ export function ConfirmDialog({
   ready?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  lead?: ReactNode;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -72,6 +75,7 @@ export function ConfirmDialog({
           <h2 id={`${id}-title`} className="text-headline-small mb-4">
             {title}
           </h2>
+          {lead && <div className="mb-4">{lead}</div>}
           <p id={`${id}-text`} className="text-body-medium text-on-surface-variant mb-6">
             {text}
           </p>

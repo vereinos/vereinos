@@ -484,14 +484,14 @@
       "turnOn": "Switch on",
       "turnOff": "Switch off",
       "onTitle": "Switch on four eyes?",
-      "onText": "From then on reversals, closings, opening and closing event cash boxes, changes of accounts and switching off take effect only once a second person confirms them. Switching on is written to the audit log.",
+      "onText": "From then on reversals, closings, opening and closing event cash boxes, changes of accounts and switching off take effect only once a second person confirms them. It is easiest to set up accounts and opening balances first and switch it on afterwards – otherwise every new account and every opening balance needs a second person. Switching on is written to the audit log.",
       "onConsequence": "Important: afterwards nobody can switch it off alone, not even you. If you are the only person who may approve here, switching off works again only once a second account has got the right “Confirm” in the club administration: a role with this right under Administration → Roles, assigned to the second account under Administration → Accounts.",
       "onUnderstood": "I understand: I cannot switch four eyes off again on my own.",
       "onConfirm": "Switch four eyes on",
       "offTitle": "Request switching off?",
       "offText": "It is off only once a second person with “Confirm” or “Set up the treasury” agrees within 7 days; until then it stays on. Open approvals stay. {{notice}} Switching off is then written to the audit log.",
       "onDone": "Four eyes switched on. Reversals now wait for a second person.",
-      "offDone": "Four eyes switched off. Reversals, closings and event cash boxes take effect at once again.",
+      "offDone": "Four eyes switched off. Reversals, closings, event cash boxes and changes of accounts take effect at once again.",
       "requestOff": "Request switching off",
       "offRequested": "Switching off requested – waiting for approval by a second person with “Confirm” or “Set up the treasury”. {{notice}}",
       "waiting": "Switching off requested – waiting for approval by a second person with “Confirm” or “Set up the treasury”. Until then it stays on. {{notice}}",
@@ -1833,9 +1833,9 @@
   },
   "approvals": {
     "title": "Approvals",
-    "subtitle": "Reversals, closings, opening and closing cash boxes and switching off four eyes waiting for a second person, and the decided ones. Exactly what stands here is confirmed.",
+    "subtitle": "Reversals, closings, opening and closing cash boxes, changes of accounts and switching off four eyes waiting for a second person, and the decided ones. Exactly what stands here is confirmed.",
     "help": "Approvals in the help",
-    "off": "Four eyes is switched off: new reversals, closings and event cash boxes take effect at once. Open approvals can still be decided.",
+    "off": "Four eyes is switched off: new reversals, closings, event cash boxes and changes of accounts take effect at once. Open approvals can still be decided.",
     "open": "Open",
     "done": "Done",
     "noneOpen": "No approval is waiting.",
@@ -1892,14 +1892,14 @@
     "decideLabel": "{{verb}}: {{title}}",
     "fourEyesOff": {
       "title": "Switch off four eyes",
-      "what": "Afterwards reversals, closings and opening and closing cash boxes take effect at once again, without a second person.",
+      "what": "Afterwards reversals, closings, opening and closing cash boxes and changes of accounts take effect at once again, without a second person.",
       "mineText": "You requested switching off. Another person with “Confirm” or “Set up the treasury” has to agree. {{notice}}",
       "othersDecide": "A person with the right “Confirm” or “Set up the treasury”, such as the board, can agree or decline. “Book” alone is not enough.",
       "withdrawTitle": "Withdraw the request?",
       "withdrawText": "Four eyes stays on. If needed, you make a new request under Set up.",
       "withdrawDone": "Request withdrawn. Four eyes stays on.",
       "confirmTitle": "Confirm switching off?",
-      "confirmText": "With your confirmation four eyes is switched off at once, in the name of the person who requested it. New reversals, closings and event cash boxes then take effect without a second person; open approvals stay.",
+      "confirmText": "With your confirmation four eyes is switched off at once, in the name of the person who requested it. New reversals, closings, event cash boxes and changes of accounts then take effect without a second person; open approvals stay.",
       "confirmButton": "Switch off",
       "confirmDone": "Switching off confirmed. Four eyes is off.",
       "declineTitle": "Decline the request?",
@@ -1988,7 +1988,8 @@
       "edit": "Four eyes is on: another cash mode takes effect only when a second person with “Confirm” or “Set up the treasury” agrees. You save name, area and IBAN digits at once.",
       "deactivate": "Four eyes is on: the account stays active until a second person with “Confirm” or “Set up the treasury” agrees within 7 days. {{notice}}",
       "subCash": "Four eyes is on: the new roles apply only when a second person with “Confirm” or “Set up the treasury” agrees within 7 days. {{notice}}",
-      "opening": "Four eyes is on: the opening balance applies only when a second person with “Confirm” or “Set up the treasury” agrees within 7 days. If something is booked on the account before, the request no longer holds. {{notice}}"
+      "opening": "Four eyes is on: the opening balance applies only when a second person with “Confirm” or “Set up the treasury” agrees within 7 days. If something is booked on the account before, the request no longer holds. {{notice}}",
+      "reactivate": "Four eyes is on: the account stays deactivated until a second person with “Confirm” or “Set up the treasury” agrees within 7 days. {{notice}}"
     },
     "request": {
       "create": "Request account",
@@ -1996,25 +1997,31 @@
       "saveAndRequest": "Save and request cash mode",
       "deactivate": "Request deactivation",
       "subCash": "Request roles",
-      "opening": "Request opening balance"
+      "opening": "Request opening balance",
+      "reactivate": "Request reactivation"
     },
     "deactivateTitle": "Request to deactivate {{code}}?",
+    "reactivateTitle": "Request to reactivate {{code}}?",
     "balance": "Balance at the end of {{year}}: {{amount}}",
     "closeAdvice": "The cash box still holds money. Better use “Close cash box” after a count: the balance then goes back to another account.",
     "requested": {
-      "CREATE": "Account {{code}} requested – waiting for approval by a second person. Until then the account does not exist. {{notice}}",
-      "ACTIVE": "Deactivating {{code}} requested – waiting for approval by a second person. Until then the account stays active. {{notice}}",
-      "CASH_MODE": "New cash mode for {{code}} requested – waiting for approval by a second person. Until then the old one applies. {{notice}}",
-      "SUB_CASH": "New roles for {{code}} requested – waiting for approval by a second person. Until then the old ones apply. {{notice}}",
-      "OPENING": "Opening balance {{year}} for {{code}} requested – waiting for approval by a second person. Until then the old one applies. {{notice}}"
+      "CREATE": "Account {{code}} requested – waiting for approval by a second person who may confirm or set up. Until then the account does not exist. {{notice}}",
+      "ACTIVE": "Deactivating {{code}} requested – waiting for approval by a second person who may confirm or set up. Until then the account stays active. {{notice}}",
+      "CASH_MODE": "New cash mode for {{code}} requested – waiting for approval by a second person who may confirm or set up. Until then the old one applies. {{notice}}",
+      "SUB_CASH": "New roles for {{code}} requested – waiting for approval by a second person who may confirm or set up. Until then the old ones apply. {{notice}}",
+      "OPENING": "Opening balance {{year}} for {{code}} requested – waiting for approval by a second person who may confirm or set up. Until then the old one applies. {{notice}}",
+      "REACTIVATE": "Reactivating {{code}} requested – waiting for approval by a second person who may confirm or set up. Until then the account stays deactivated. {{notice}}"
     },
     "savedAndRequested": "Name, area or IBAN digits of {{code}} are saved. {{requested}}",
+    "savedNotRequested": "Name, area and IBAN digits of {{code}} are saved. Only the cash mode is not requested – the reason is shown below.",
     "toApprovals": "To the approvals",
+    "setupGoOn": "You can go on with the next steps. A requested account appears here only after the confirmation; you set its opening balance then.",
     "card": {
       "title": "Account {{code}}: {{field}}",
       "field": {
         "CREATE": "Create",
         "ACTIVE": "Deactivate",
+        "REACTIVATE": "Reactivate",
         "CASH_MODE": "Cash mode",
         "SUB_CASH": "Sub cash box",
         "OPENING": "Opening balance {{year}}"
@@ -2022,6 +2029,7 @@
       "what": {
         "CREATE": "To confirm: a new account with exactly these details.",
         "ACTIVE": "To confirm: the account is deactivated. Nothing can then be booked or counted on it.",
+        "REACTIVATE": "To confirm: the account becomes active again, with its former cash mode. Entries and counts are possible on it again.",
         "CASH_MODE": "To confirm: the cash box is kept differently from now on. With an open till a surplus in a count becomes takings.",
         "SUB_CASH": "To confirm: whoever has these roles keeps the cash box and sees only it.",
         "OPENING": "To confirm: the balance on 1 January, without an entry."

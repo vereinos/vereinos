@@ -11,8 +11,8 @@ import (
 )
 
 // Four eyes for changes of an account (F4d-vi, docs/finanzen-verfahren.md
-// section 16): with four_eyes on, creating an account, deactivating it,
-// changing its cash mode, its sub cash box or its opening balance by hand
+// section 16): with four_eyes on, creating an account, deactivating or
+// reactivating it, changing its cash mode, its sub cash box or its opening balance by hand
 // are one ACCOUNT_CHANGE each, named by the code of the account.
 
 // ActionAccountChange changes an account (object_id its code).
@@ -44,8 +44,10 @@ type RoleName struct {
 
 // accountChangePayload is the payload of ACCOUNT_CHANGE. The order of the
 // fields is fixed (reversePayload); a field the change does not use is
-// null. before is the check value of the confirmation, with balance_cents
-// for ACTIVE.
+// null. before is the check value of the confirmation; for ACTIVE also
+// balance_cents (the balance at the end of the latest fiscal year, as the
+// card shows it) and open_balances (the balance of every open fiscal
+// year, so an entry in an older open year counts as well).
 type accountChangePayload struct {
 	Action       string          `json:"action"`
 	Code         string          `json:"code"`
@@ -55,6 +57,14 @@ type accountChangePayload struct {
 	Before       json.RawMessage `json:"before"`
 	After        json.RawMessage `json:"after"`
 	BalanceCents *int64          `json:"balance_cents"`
+	OpenBalances *[]YearBalance  `json:"open_balances"`
+}
+
+// YearBalance is the balance of an account at the end of an open fiscal
+// year.
+type YearBalance struct {
+	Year         int   `json:"year"`
+	BalanceCents int64 `json:"balance_cents"`
 }
 
 // payloadJSON encodes v for a payload.
@@ -98,9 +108,8 @@ func (s *Store) RequestCreateAccount(ctx context.Context, in AccountInput, sub s
 }
 
 // RequestPatchAccount asks for the patch p of the account id as sub: it
-// must deactivate the account (ACTIVE, with its balance at the end of the
-// latest fiscal year) or change its cash mode (CASH_MODE) and change
-// nothing else (ErrInvalid with field patch); one that does neither (any
+// must deactivate or reactivate the account (ACTIVE, with its balances)
+// or change its cash mode (CASH_MODE) and change nothing else (ErrInvalid with field patch); one that does neither (any
 // more) is ErrAccountChanged. Same rules as RequestCreateAccount
 // otherwise.
 func (s *Store) RequestPatchAccount(ctx context.Context, id string, p AccountPatch, sub string) (Approval, error) {
@@ -122,13 +131,14 @@ func (s *Store) RequestPatchAccount(ctx context.Context, id string, p AccountPat
 		}
 		out := accountChangePayload{Action: ActionAccountChange, Code: before.Code, AccountID: &before.ID, Field: field}
 		if field == FieldActive {
-			balance, err := accountBalance(ctx, tx, id)
-			if err != nil {
+			if out.BalanceCents, out.OpenBalances, err = balancesOf(ctx, tx, id); err != nil {
 				return accountChangePayload{}, err
 			}
-			out.BalanceCents = &balance
-			out.Before, out.After = json.RawMessage(`true`), json.RawMessage(`false`)
-			return out, nil
+			if out.Before, err = payloadJSON(before.Active); err != nil {
+				return accountChangePayload{}, err
+			}
+			out.After, err = payloadJSON(after.Active)
+			return out, err
 		}
 		if out.Before, err = payloadJSON(before.CashMode); err != nil {
 			return accountChangePayload{}, err
@@ -246,7 +256,7 @@ func (s *Store) applyAccountChange(ctx context.Context, tx *sql.Tx, p accountCha
 		if err := strictJSON(p.After, &in); err != nil {
 			return err
 		}
-		if p.AccountID != nil || p.Year != nil || !isNull(p.Before) || p.BalanceCents != nil || in.Code != p.Code {
+		if p.AccountID != nil || p.Year != nil || !isNull(p.Before) || p.BalanceCents != nil || p.OpenBalances != nil || in.Code != p.Code {
 			return errOtherObject
 		}
 		in, err := in.validate()
@@ -263,7 +273,8 @@ func (s *Store) applyAccountChange(ctx context.Context, tx *sql.Tx, p accountCha
 	if err != nil {
 		return err
 	}
-	if a.Code != p.Code || (p.Year != nil) != (p.Field == FieldOpening) || (p.BalanceCents != nil) != (p.Field == FieldActive) {
+	if a.Code != p.Code || (p.Year != nil) != (p.Field == FieldOpening) ||
+		(p.BalanceCents != nil) != (p.Field == FieldActive) || (p.OpenBalances != nil) != (p.Field == FieldActive) {
 		return errOtherObject
 	}
 	switch p.Field {
@@ -275,14 +286,14 @@ func (s *Store) applyAccountChange(ctx context.Context, tx *sql.Tx, p accountCha
 		if err := strictJSON(p.After, &after); err != nil {
 			return err
 		}
-		if !before || after {
+		if before == after {
 			return errOtherObject
 		}
-		balance, err := accountBalance(ctx, tx, a.ID)
+		balance, open, err := balancesOf(ctx, tx, a.ID)
 		if err != nil {
 			return err
 		}
-		if !a.Active || balance != *p.BalanceCents {
+		if a.Active != before || *balance != *p.BalanceCents || !slices.Equal(*open, *p.OpenBalances) {
 			return ErrAccountChanged
 		}
 		_, err = s.patchAccount(ctx, tx, a.ID, AccountPatch{Active: Opt[bool]{Set: true, Value: &after}}, sub, false)
@@ -369,22 +380,56 @@ func openingNow(ctx context.Context, q querier, id string, year int) (*int64, er
 	return &cents, nil
 }
 
-// accountBalance is the balance of the account at the end of the latest
-// fiscal year (its opening balance and every entry of the year, as the
-// balances of the overview); 0 without a fiscal year.
-func accountBalance(ctx context.Context, q querier, id string) (int64, error) {
-	var year sql.NullInt64
-	if err := q.QueryRowContext(ctx, `SELECT max(year) FROM fiscal_years`).Scan(&year); err != nil {
-		return 0, fmt.Errorf("store: account balance: %w", err)
+// balancesOf are the check values of an ACTIVE change of the account:
+// its balance at the end of the latest fiscal year (0 without one) and
+// its balance at the end of every open fiscal year, oldest first.
+func balancesOf(ctx context.Context, q querier, id string) (*int64, *[]YearBalance, error) {
+	var latest sql.NullInt64
+	if err := q.QueryRowContext(ctx, `SELECT max(year) FROM fiscal_years`).Scan(&latest); err != nil {
+		return nil, nil, fmt.Errorf("store: account balance: %w", err)
 	}
-	if !year.Valid {
-		return 0, nil
+	rows, err := q.QueryContext(ctx, `SELECT year FROM fiscal_years WHERE state = ? ORDER BY year`, YearOpen)
+	if err != nil {
+		return nil, nil, fmt.Errorf("store: account balance: %w", err)
 	}
-	opening, err := openingOf(ctx, q, id, int(year.Int64))
+	var years []int
+	for rows.Next() {
+		var y int
+		if err := rows.Scan(&y); err != nil {
+			rows.Close()
+			return nil, nil, fmt.Errorf("store: account balance: %w", err)
+		}
+		years = append(years, y)
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, nil, fmt.Errorf("store: account balance: %w", err)
+	}
+	var balance int64
+	if latest.Valid {
+		if balance, err = yearEndBalance(ctx, q, id, int(latest.Int64)); err != nil {
+			return nil, nil, err
+		}
+	}
+	open := make([]YearBalance, 0, len(years))
+	for _, y := range years {
+		b, err := yearEndBalance(ctx, q, id, y)
+		if err != nil {
+			return nil, nil, err
+		}
+		open = append(open, YearBalance{Year: y, BalanceCents: b})
+	}
+	return &balance, &open, nil
+}
+
+// yearEndBalance is the balance of the account at the end of year: its
+// opening balance and every entry of the year, as the balances of the
+// overview.
+func yearEndBalance(ctx context.Context, q querier, id string, year int) (int64, error) {
+	opening, err := openingOf(ctx, q, id, year)
 	if err != nil {
 		return 0, err
 	}
-	sums, err := sideSums(ctx, q, id, int(year.Int64), "")
+	sums, err := sideSums(ctx, q, id, year, "")
 	if err != nil {
 		return 0, err
 	}

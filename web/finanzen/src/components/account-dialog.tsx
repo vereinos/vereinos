@@ -101,11 +101,13 @@ function useLatestBalance(account: Account | undefined, enabled: boolean): { yea
  * or "Wieder aktivieren" ask first. Each call goes out once; onDone gets
  * the message and whether it waits for a second person, onClose ends
  * without a change. With four eyes on (GET /api/me, F4d-vi) a new
- * account, another cash mode and a deactivation are requests: the dialog
- * says so at its start, its buttons say "… beantragen", and an answer 202
- * (also when the switch went on after the dialog opened) gives the
- * waiting message. Name, area and IBAN digits go out first and at once,
- * the cash mode after them as a request of its own (decision 6). The
+ * account, another cash mode, a deactivation and a reactivation are
+ * requests: the dialog says so at its start, its buttons say
+ * "… beantragen", and an answer 202 (also when the switch went on after
+ * the dialog opened) gives the waiting message. Name, area and IBAN
+ * digits go out first and at once, the cash mode after them as a request
+ * of its own (decision 6); when only the request fails, the dialog says
+ * the free fields are saved and goes on from the saved account. The
  * question before a deactivation shows the balance of the latest year
  * and, for a cash box with money, advises "Kasse schließen".
  */
@@ -117,13 +119,16 @@ export function AccountDialog({ account, onClose, onDone }: { account?: Account;
   const [draft, setDraft] = useState<Draft>(() => draftOf(account));
   const [errors, setErrors] = useState<Errors>({});
   const [asking, setAsking] = useState(false);
+  // The account as saved by the first step of a request of the cash mode whose second step failed.
+  const [saved, setSaved] = useState<Account | undefined>(undefined);
+  const base = saved ?? account;
   const sent = useRef(false);
   const box = useRef<HTMLDivElement>(null);
   const create = useChange((body: AccountInput) => api.createAccount(body), [keys.accounts, keys.approvals]);
   const patch = useChange((p: AccountPatch) => api.patchAccount(account!.id, p), [keys.accounts, keys.approvals]);
   const change = isNew ? create : patch;
   const balance = useLatestBalance(account, fourEyes && !!account?.active && asking);
-  const requested = (field: string, res: AccountRequested, code: string) =>
+  const requested = (field: 'CREATE' | 'ACTIVE' | 'REACTIVATE' | 'CASH_MODE', res: AccountRequested, code: string) =>
     t(`accountChange.requested.${field}`, { code, notice: t(noticeKey(res.notified)) });
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
     setDraft((d) => ({ ...d, [k]: v }));
@@ -153,7 +158,7 @@ export function AccountDialog({ account, onClose, onDone }: { account?: Account;
       );
       return;
     }
-    const p = accountPatch(account, draft);
+    const p = accountPatch(base!, draft);
     if (Object.keys(p).length === 0) {
       onClose();
       return;
@@ -171,16 +176,24 @@ export function AccountDialog({ account, onClose, onDone }: { account?: Account;
     // Four eyes: a patch that changes the cash mode may change nothing else, so the free fields go first.
     once((reset) => {
       void (async () => {
+        const freed = Object.keys(free).length > 0;
+        if (freed) {
+          try {
+            const first = await patch.mutateAsync(free);
+            if (!isRequested(first)) setSaved(first);
+          } catch {
+            reset();
+            return;
+          }
+        }
         try {
-          const freed = Object.keys(free).length > 0;
-          if (freed) await patch.mutateAsync(free);
           const res = await patch.mutateAsync({ cash_mode });
           if (!isRequested(res)) {
             onDone(t('accounts.saved', { code: account.code }));
             return;
           }
           const text = requested('CASH_MODE', res, account.code);
-          onDone(freed ? t('accountChange.savedAndRequested', { code: account.code, requested: text }) : text, true);
+          onDone(freed || saved ? t('accountChange.savedAndRequested', { code: account.code, requested: text }) : text, true);
         } catch {
           reset();
         }
@@ -196,7 +209,7 @@ export function AccountDialog({ account, onClose, onDone }: { account?: Account;
         {
           onSuccess: (res) =>
             isRequested(res)
-              ? onDone(requested('ACTIVE', res, account.code), true)
+              ? onDone(requested(active ? 'REACTIVATE' : 'ACTIVE', res, account.code), true)
               : onDone(t(active ? 'accounts.reactivated' : 'accounts.deactivated', { code: account.code })),
           onError: reset,
         },
@@ -207,24 +220,24 @@ export function AccountDialog({ account, onClose, onDone }: { account?: Account;
   if (account && asking) {
     const verb = account.active ? 'deactivate' : 'reactivate';
     // A request loses nothing yet: not in the colour of a destructive action.
-    const request = fourEyes && account.active;
+    const request = fourEyes;
     return (
       <ConfirmDialog
         open
-        title={request ? t('accountChange.deactivateTitle', { code: account.code }) : t(`accounts.${verb}Title`, { code: account.code })}
-        text={request ? t('accountChange.hint.deactivate', { notice }) : t(`accounts.${verb}Text`)}
-        confirm={request ? t('accountChange.request.deactivate') : t(account.active ? 'action.deactivate' : 'action.reactivate')}
+        title={request ? t(`accountChange.${verb}Title`, { code: account.code }) : t(`accounts.${verb}Title`, { code: account.code })}
+        lead={request && <FourEyesHint text={t(`accountChange.hint.${verb}`, { notice })} />}
+        text={t(`accounts.${verb}Text`)}
+        confirm={request ? t(`accountChange.request.${verb}`) : t(account.active ? 'action.deactivate' : 'action.reactivate')}
         tone={account.active && !request ? 'destructive' : 'default'}
         busy={patch.isPending}
         hold
         onCancel={onClose}
         onConfirm={toggle}
       >
-        {request && (
+        {request && account.active && balance && (
           <div className="text-body-medium mb-6 flex flex-col gap-2">
-            <p>{t('accounts.deactivateText')}</p>
-            {balance && <p className="tabular-nums">{t('accountChange.balance', { year: balance.year, amount: formatCents(balance.cents, i18n.language) })}</p>}
-            {balance && account.kind === 'CASH' && balance.cents !== 0 && <p>{t('accountChange.closeAdvice')}</p>}
+            <p className="tabular-nums">{t('accountChange.balance', { year: balance.year, amount: formatCents(balance.cents, i18n.language) })}</p>
+            {account.kind === 'CASH' && balance.cents !== 0 && <p>{t('accountChange.closeAdvice')}</p>}
           </div>
         )}
         {patch.error !== null && (
@@ -235,8 +248,8 @@ export function AccountDialog({ account, onClose, onDone }: { account?: Account;
       </ConfirmDialog>
     );
   }
-  const cashModeRequest = fourEyes && !!account && draft.cashMode !== '' && draft.cashMode !== account.cash_mode;
-  const freeChange = !!account && Object.keys(accountPatch(account, draft)).some((k) => k !== 'cash_mode');
+  const cashModeRequest = fourEyes && !!base && draft.cashMode !== '' && draft.cashMode !== base.cash_mode;
+  const freeChange = !!base && Object.keys(accountPatch(base, draft)).some((k) => k !== 'cash_mode');
   const submitLabel = isNew
     ? t(fourEyes ? 'accountChange.request.create' : 'accounts.form.create')
     : cashModeRequest
@@ -271,6 +284,11 @@ export function AccountDialog({ account, onClose, onDone }: { account?: Account;
       }
     >
       <div ref={box} className="flex flex-col gap-4">
+        {saved && change.error !== null && (
+          <p role="status" className="text-body-medium" data-saved-not-requested="">
+            {t('accountChange.savedNotRequested', { code: saved.code })}
+          </p>
+        )}
         {fourEyes && (isNew ? <FourEyesHint text={t('accountChange.hint.create', { notice })} /> : account.kind === 'CASH' && <FourEyesHint text={t('accountChange.hint.edit')} />)}
         {isNew ? (
           <Field label={t('accounts.form.code')} hint={t('accounts.form.codeHint')} error={err('code')}>

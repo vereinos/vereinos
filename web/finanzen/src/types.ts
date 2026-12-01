@@ -996,6 +996,8 @@ export interface AccountChangePayload {
   before: unknown;
   after: unknown;
   balance_cents: number | null;
+  /** ACTIVE only: the balance at the end of every open fiscal year, the rest of the check value. */
+  open_balances: { year: number; balance_cents: number }[] | null;
 }
 
 /** A change of an account with four eyes on (202): the approval waiting for a second person. */

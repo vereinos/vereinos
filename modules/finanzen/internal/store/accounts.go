@@ -263,9 +263,10 @@ func (s *Store) createAccount(ctx context.Context, tx *sql.Tx, in AccountInput, 
 // area, mode or IBAN digits writes ACCOUNT_CHANGED/UPDATED, a change of
 // active DEACTIVATED or REACTIVATED; a patch that changes nothing writes
 // nothing. With four eyes on (read in the same transaction) a patch that
-// deactivates the account or changes its cash mode changes nothing and
-// answers ErrFourEyes (RequestPatchAccount asks for it then), and it is
-// ErrInvalid with field patch when it changes anything else as well.
+// deactivates or reactivates the account or changes its cash mode changes
+// nothing and answers ErrFourEyes (RequestPatchAccount asks for it then),
+// and it is ErrInvalid with field patch when it changes anything else as
+// well.
 func (s *Store) PatchAccount(ctx context.Context, id string, p AccountPatch, sub string) (Account, error) {
 	if !p.Name.Set && !p.DefaultArea.Set && !p.CashMode.Set && !p.IBANLast4.Set && !p.Active.Set {
 		return Account{}, invalid("patch")
@@ -366,12 +367,13 @@ func patched(before Account, p AccountPatch) (Account, error) {
 }
 
 // gatedPatch is the field of ACCOUNT_CHANGE a patch from before to after
-// changes under four eyes: FieldActive for a deactivation, FieldCashMode
+// changes under four eyes: FieldActive for a deactivation or a
+// reactivation, FieldCashMode
 // for another cash mode, "" for none. A patch that changes such a field
 // and anything else (decision 6 of F4d-vi) is ErrInvalid with field patch.
 func gatedPatch(before, after Account) (string, error) {
 	var gated []string
-	if before.Active && !after.Active {
+	if before.Active != after.Active {
 		gated = append(gated, FieldActive)
 	}
 	if !sameText(after.CashMode, before.CashMode) {

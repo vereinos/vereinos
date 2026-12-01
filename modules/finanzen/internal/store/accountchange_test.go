@@ -217,6 +217,20 @@ type accountCall struct {
 	gated bool
 	// none: the call changes nothing even without four eyes.
 	none bool
+	// prep, if set, readies the fixture before the call.
+	prep func(t *testing.T, f accountFixture)
+}
+
+// inactive readies a fixture with the account of id deactivated, without
+// four eyes.
+func inactive(id func(f accountFixture) string) func(t *testing.T, f accountFixture) {
+	return func(t *testing.T, f accountFixture) {
+		t.Helper()
+		f.withoutFourEyes(t, func() error {
+			_, err := f.s.PatchAccount(context.Background(), id(f), AccountPatch{Active: Opt[bool]{Set: true, Value: ptr(false)}}, "sub-setup")
+			return err
+		})
+	}
 }
 
 func accountCalls() []accountCall {
@@ -246,6 +260,10 @@ func accountCalls() []accountCall {
 		{name: "deactivate bank", gated: true, call: patch(bank, AccountPatch{Active: Opt[bool]{Set: true, Value: ptr(false)}})},
 		{name: "deactivate with an unchanged name", gated: true, call: patch(cash, AccountPatch{Name: Opt[string]{Set: true, Value: ptr("Barkasse")},
 			Active: Opt[bool]{Set: true, Value: ptr(false)}})},
+		{name: "reactivate cash", gated: true, prep: inactive(cash), call: patch(cash, AccountPatch{Active: Opt[bool]{Set: true, Value: ptr(true)}})},
+		{name: "reactivate open till", gated: true, prep: inactive(func(f accountFixture) string { return f.k2 }),
+			call: patch(func(f accountFixture) string { return f.k2 }, AccountPatch{Active: Opt[bool]{Set: true, Value: ptr(true)}})},
+		{name: "reactivate bank", gated: true, prep: inactive(bank), call: patch(bank, AccountPatch{Active: Opt[bool]{Set: true, Value: ptr(true)}})},
 		{name: "cash mode", gated: true, call: patch(cash, AccountPatch{CashMode: Opt[string]{Set: true, Value: ptr(CashOpenTill)}})},
 		{name: "sub cash", gated: true, call: func(f accountFixture) error {
 			_, _, err := f.s.SetSubCash(ctx, f.cash, []string{"kasse"}, "sub-kasse")
@@ -269,6 +287,7 @@ func accountCalls() []accountCall {
 		{name: "cash mode unchanged with a name", call: patch(cash, AccountPatch{Name: Opt[string]{Set: true, Value: ptr("Handkasse")},
 			CashMode: Opt[string]{Set: true, Value: ptr(CashLedger)}})},
 		{name: "active on an active account", none: true, call: patch(cash, AccountPatch{Active: Opt[bool]{Set: true, Value: ptr(true)}})},
+		{name: "inactive on an inactive account", none: true, prep: inactive(bank), call: patch(bank, AccountPatch{Active: Opt[bool]{Set: true, Value: ptr(false)}})},
 		{name: "sub cash unchanged", none: true, call: func(f accountFixture) error {
 			_, _, err := f.s.SetSubCash(ctx, f.k2, []string{"kiosk"}, "sub-kasse")
 			return err
@@ -290,6 +309,9 @@ func TestAccountChangeGated(t *testing.T) {
 		for _, tc := range accountCalls() {
 			name := fmt.Sprintf("four eyes %v/%s", on, tc.name)
 			f := newAccountFixture(t, on)
+			if tc.prep != nil {
+				tc.prep(t, f)
+			}
 			before := f.accounts(t)
 			err := tc.call(f)
 			after := f.accounts(t)
@@ -312,35 +334,32 @@ func TestAccountChangeGated(t *testing.T) {
 			}
 		}
 	}
-	// Reactivating is free.
-	f := newAccountFixture(t, false)
-	if _, err := f.s.PatchAccount(context.Background(), f.k2, AccountPatch{Active: Opt[bool]{Set: true, Value: ptr(false)}}, "sub-setup"); err != nil {
-		t.Fatal(err)
-	}
-	f.setFourEyes(t, true)
-	got, err := f.s.PatchAccount(context.Background(), f.k2, AccountPatch{Active: Opt[bool]{Set: true, Value: ptr(true)}}, "sub-kasse")
-	if err != nil || !got.Active {
-		t.Fatalf("reactivate: %+v %v", got, err)
-	}
-	// A deactivation of an inactive account changes nothing and needs no
-	// approval.
-	if _, err := f.s.PatchAccount(context.Background(), f.cash, AccountPatch{Active: Opt[bool]{Set: true, Value: ptr(true)}}, "sub-kasse"); err != nil {
-		t.Fatal(err)
-	}
 }
 
-// TestAccountChangeMixed: with four eyes on, a patch that deactivates or
-// changes the cash mode and changes anything else is ErrInvalid (patch)
-// and changes nothing; without four eyes it is allowed (F4d-vi AK 5,
-// decision 6).
+// TestAccountChangeMixed: with four eyes on, a patch that deactivates,
+// reactivates or changes the cash mode and changes anything else is
+// ErrInvalid (patch) and changes nothing; without four eyes it is allowed
+// (F4d-vi AK 5, decision 6).
 func TestAccountChangeMixed(t *testing.T) {
 	ctx := context.Background()
-	for _, p := range []AccountPatch{
-		{CashMode: Opt[string]{Set: true, Value: ptr(CashOpenTill)}, Name: Opt[string]{Set: true, Value: ptr("Handkasse")}},
-		{Active: Opt[bool]{Set: true, Value: ptr(false)}, DefaultArea: Opt[string]{Set: true, Value: ptr("WGB")}},
-		{Active: Opt[bool]{Set: true, Value: ptr(false)}, CashMode: Opt[string]{Set: true, Value: ptr(CashOpenTill)}},
+	on := Opt[bool]{Set: true, Value: ptr(true)}
+	for _, tc := range []struct {
+		p        AccountPatch
+		inactive bool
+	}{
+		{p: AccountPatch{CashMode: Opt[string]{Set: true, Value: ptr(CashOpenTill)}, Name: Opt[string]{Set: true, Value: ptr("Handkasse")}}},
+		{p: AccountPatch{Active: Opt[bool]{Set: true, Value: ptr(false)}, DefaultArea: Opt[string]{Set: true, Value: ptr("WGB")}}},
+		{p: AccountPatch{Active: Opt[bool]{Set: true, Value: ptr(false)}, CashMode: Opt[string]{Set: true, Value: ptr(CashOpenTill)}}},
+		{p: AccountPatch{Active: on, CashMode: Opt[string]{Set: true, Value: ptr(CashOpenTill)}}, inactive: true},
+		{p: AccountPatch{Active: on, Name: Opt[string]{Set: true, Value: ptr("Handkasse")}}, inactive: true},
+		{p: AccountPatch{Active: on, IBANLast4: Opt[string]{Set: true, Value: nil}, DefaultArea: Opt[string]{Set: true, Value: ptr("WGB")}}, inactive: true},
 	} {
+		p := tc.p
+		cash := func(f accountFixture) string { return f.cash }
 		f := newAccountFixture(t, true)
+		if tc.inactive {
+			inactive(cash)(t, f)
+		}
 		before := f.accounts(t)
 		if _, err := f.s.PatchAccount(ctx, f.cash, p, "sub-kasse"); !invalidPatch(err) {
 			t.Errorf("%+v: %v", p, err)
@@ -352,6 +371,9 @@ func TestAccountChangeMixed(t *testing.T) {
 			t.Errorf("%+v changed:\n%s\n%s", p, before, after)
 		}
 		off := newAccountFixture(t, false)
+		if tc.inactive {
+			inactive(cash)(t, off)
+		}
 		if _, err := off.s.PatchAccount(ctx, off.cash, p, "sub-kasse"); err != nil {
 			t.Errorf("without four eyes %+v: %v", p, err)
 		}
@@ -400,7 +422,7 @@ func TestApprovalCreateAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := `{"action":"ACCOUNT_CHANGE","code":"B2","account_id":null,"field":"CREATE","year":null,"before":null,` +
-		`"after":{"code":"B2","name":"Tagesgeld","kind":"BANK","cash_mode":null,"default_area":null,"iban_last4":"4711"},"balance_cents":null}`
+		`"after":{"code":"B2","name":"Tagesgeld","kind":"BANK","cash_mode":null,"default_area":null,"iban_last4":"4711"},"balance_cents":null,"open_balances":null}`
 	if bank.Action != ActionAccountChange || bank.ObjectID != "B2" || string(bank.Payload) != want || len(bank.Accounts()) != 0 {
 		t.Fatalf("%+v\n%s\n%s", bank, bank.Payload, want)
 	}
@@ -471,33 +493,47 @@ func TestApprovalCreateAccount(t *testing.T) {
 	}
 }
 
-// TestApprovalDeactivate: a request holds the balance; an entry or
+// TestApprovalDeactivate: a request holds the balance of the latest year
+// and of every open year; an entry (also in an older open year) or
 // another deactivation before the confirmation is ErrAccountChanged and
 // leaves it pending; the confirmation deactivates as the requesting
 // account (F4d-vi AK 4).
 func TestApprovalDeactivate(t *testing.T) {
 	ctx := context.Background()
 	off := AccountPatch{Active: Opt[bool]{Set: true, Value: ptr(false)}}
+	oneYear := `"balance_cents":10000,"open_balances":[{"year":2026,"balance_cents":10000}]}`
 	for _, tc := range []struct {
-		name   string
-		change func(t *testing.T, f accountFixture)
-		want   error
+		name     string
+		twoYears bool
+		change   func(t *testing.T, f accountFixture)
+		want     error
 	}{
-		{"unchanged", func(*testing.T, accountFixture) {}, nil},
-		{"entry", func(t *testing.T, f accountFixture) { f.book(t, f.income(f.cash, "2026-06-13", 500)) }, ErrAccountChanged},
-		{"deactivated otherwise", func(t *testing.T, f accountFixture) {
+		{"unchanged", false, func(*testing.T, accountFixture) {}, nil},
+		{"entry", false, func(t *testing.T, f accountFixture) { f.book(t, f.income(f.cash, "2026-06-13", 500)) }, ErrAccountChanged},
+		{"deactivated otherwise", false, func(t *testing.T, f accountFixture) {
 			f.withoutFourEyes(t, func() error {
 				_, err := f.s.PatchAccount(ctx, f.cash, off, "sub-setup")
 				return err
 			})
 		}, ErrAccountChanged},
+		{"two open years unchanged", true, func(*testing.T, accountFixture) {}, nil},
+		{"entry in the older open year", true, func(t *testing.T, f accountFixture) { f.book(t, f.income(f.cash, "2026-06-13", 500)) }, ErrAccountChanged},
 	} {
 		f := newAccountFixture(t, true)
+		want := `{"action":"ACCOUNT_CHANGE","code":"K","account_id":"` + f.cash + `","field":"ACTIVE","year":null,"before":true,"after":false,` + oneYear
+		if tc.twoYears {
+			// 2027 is open as well: the balance at the end of the latest
+			// year does not see an entry in 2026, open_balances does.
+			if _, err := f.s.db.Exec(`INSERT INTO fiscal_years (year, state, opened_at) VALUES (2027, 'OPEN', '2026-06-13T00:00:00.000000Z')`); err != nil {
+				t.Fatal(err)
+			}
+			want = `{"action":"ACCOUNT_CHANGE","code":"K","account_id":"` + f.cash + `","field":"ACTIVE","year":null,"before":true,"after":false,` +
+				`"balance_cents":0,"open_balances":[{"year":2026,"balance_cents":10000},{"year":2027,"balance_cents":0}]}`
+		}
 		a, err := f.s.RequestPatchAccount(ctx, f.cash, off, "sub-kasse")
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("%s: %v", tc.name, err)
 		}
-		want := `{"action":"ACCOUNT_CHANGE","code":"K","account_id":"` + f.cash + `","field":"ACTIVE","year":null,"before":true,"after":false,"balance_cents":10000}`
 		if string(a.Payload) != want {
 			t.Fatalf("%s\n%s", a.Payload, want)
 		}
@@ -522,6 +558,73 @@ func TestApprovalDeactivate(t *testing.T) {
 	}
 }
 
+// TestApprovalReactivate: with four eyes on, reactivating a closed cash
+// box changes nothing and asks for an ACCOUNT_CHANGE of ACTIVE (false →
+// true, with the balance); a transfer to the box stays refused until the
+// confirmation; another reactivation meanwhile is ErrAccountChanged; the
+// confirmation reactivates as the requesting account (security review
+// F4d-vi round 1).
+func TestApprovalReactivate(t *testing.T) {
+	ctx := context.Background()
+	on := AccountPatch{Active: Opt[bool]{Set: true, Value: ptr(true)}}
+	for _, tc := range []struct {
+		name   string
+		change func(t *testing.T, f accountFixture)
+		want   error
+	}{
+		{"unchanged", func(*testing.T, accountFixture) {}, nil},
+		{"reactivated otherwise", func(t *testing.T, f accountFixture) {
+			f.withoutFourEyes(t, func() error {
+				_, err := f.s.PatchAccount(ctx, f.k2, on, "sub-setup")
+				return err
+			})
+		}, ErrAccountChanged},
+	} {
+		f := newAccountFixture(t, false)
+		box := f.open(t, "F1", 5_000, "2026-06-13").Account
+		f.countAt(t, box.ID, "2026-06-13", 5_000)
+		if _, err := f.s.CloseCashBox(ctx, box.ID, f.bank, "2026-06-13", "sub-kasse"); err != nil {
+			t.Fatal(err)
+		}
+		f.setFourEyes(t, true)
+		f.k2 = box.ID
+		if _, err := f.s.PatchAccount(ctx, f.k2, on, "sub-kasse"); !errors.Is(err, ErrFourEyes) {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		a, err := f.s.RequestPatchAccount(ctx, f.k2, on, "sub-kasse")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := `{"action":"ACCOUNT_CHANGE","code":"F1","account_id":"` + f.k2 + `","field":"ACTIVE","year":null,"before":false,"after":true,` +
+			`"balance_cents":0,"open_balances":[{"year":2026,"balance_cents":0}]}`
+		if string(a.Payload) != want {
+			t.Fatalf("%s\n%s", a.Payload, want)
+		}
+		if f.count(t, `SELECT active FROM accounts WHERE id = ?`, f.k2) != 0 {
+			t.Fatal("reactivated")
+		}
+		transfer := NewEntry{Kind: BookTransfer, AccountID: f.bank, ToAccountID: &f.k2, BookedOn: "2026-06-13", Text: "Wechselgeld", AmountCents: 1_000}
+		if _, err := f.s.BookEntries(ctx, []NewEntry{transfer}, Source{Kind: SourceManual}, "sub-kasse"); !errors.Is(err, ErrAccountInactive) {
+			t.Fatalf("transfer to the closed box: %v", err)
+		}
+		tc.change(t, f)
+		_, err = f.s.ConfirmApproval(ctx, a.ID, a.PayloadSHA256, "sub-vorstand")
+		if !errors.Is(err, tc.want) {
+			t.Fatalf("%s: %v, want %v", tc.name, err, tc.want)
+		}
+		if tc.want != nil {
+			if s := f.str(t, `SELECT state FROM approvals WHERE id = ?`, a.ID); s != ApprovalPending {
+				t.Fatalf("%s: %s", tc.name, s)
+			}
+			continue
+		}
+		f.mustCount(t, map[string]int{
+			`SELECT count(*) FROM accounts WHERE id = '` + f.k2 + `' AND active = 1 AND cash_mode = 'OPEN_TILL'`:               1,
+			`SELECT count(*) FROM audit_log WHERE action = 'ACCOUNT_CHANGED' AND detail = 'REACTIVATED' AND sub = 'sub-kasse'`: 1,
+		})
+	}
+}
+
 // TestApprovalCashMode: the confirmation changes the cash mode as the
 // requesting account; another mode set meanwhile is ErrAccountChanged
 // (F4d-vi AK 5).
@@ -533,7 +636,7 @@ func TestApprovalCashMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"action":"ACCOUNT_CHANGE","code":"K","account_id":"` + f.cash + `","field":"CASH_MODE","year":null,"before":"LEDGER","after":"OPEN_TILL","balance_cents":null}`
+	want := `{"action":"ACCOUNT_CHANGE","code":"K","account_id":"` + f.cash + `","field":"CASH_MODE","year":null,"before":"LEDGER","after":"OPEN_TILL","balance_cents":null,"open_balances":null}`
 	if string(a.Payload) != want {
 		t.Fatalf("%s", a.Payload)
 	}
@@ -575,7 +678,7 @@ func TestApprovalSubCash(t *testing.T) {
 	}
 	want := `{"action":"ACCOUNT_CHANGE","code":"K2","account_id":"` + f.k2 + `","field":"SUB_CASH","year":null,` +
 		`"before":[{"role_id":"kiosk","name":"Kiosk-Team"}],` +
-		`"after":[{"role_id":"bar","name":"Bar"},{"role_id":"weg","name":""},{"role_id":"zelt","name":"Zelt \u003cb\u003e"}],"balance_cents":null}`
+		`"after":[{"role_id":"bar","name":"Bar"},{"role_id":"weg","name":""},{"role_id":"zelt","name":"Zelt \u003cb\u003e"}],"balance_cents":null,"open_balances":null}`
 	if string(a.Payload) != want {
 		t.Fatalf("%s\n%s", a.Payload, want)
 	}
@@ -667,7 +770,7 @@ func TestApprovalOpening(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := `{"action":"ACCOUNT_CHANGE","code":"B","account_id":"` + f.bank + `","field":"OPENING","year":2026,"before":null,"after":50000,"balance_cents":null}`
+		want := `{"action":"ACCOUNT_CHANGE","code":"B","account_id":"` + f.bank + `","field":"OPENING","year":2026,"before":null,"after":50000,"balance_cents":null,"open_balances":null}`
 		if string(a.Payload) != want {
 			t.Fatalf("%s", a.Payload)
 		}

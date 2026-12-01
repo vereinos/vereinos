@@ -42,6 +42,14 @@ type accountWrite struct {
 	mixed bool
 }
 
+// deactivated readies the account of id as inactive, before four eyes is
+// switched on.
+func deactivated(id func(b subCashBooks) string) func(b subCashBooks) {
+	return func(b subCashBooks) {
+		mustStatus(b.t, b.do(b.kasse, "PATCH", "/api/accounts/"+id(b), map[string]any{"active": false}), http.StatusOK)
+	}
+}
+
 func accountWrites() []accountWrite {
 	path := func(id func(b subCashBooks) string, rest string) func(b subCashBooks) string {
 		return func(b subCashBooks) string { return "/api/accounts/" + id(b) + rest }
@@ -86,10 +94,16 @@ func accountWrites() []accountWrite {
 		{name: "iban digits", method: "PATCH", target: path(bank, ""), body: map[string]any{"iban_last4": "1234"}, ok: http.StatusOK},
 		{name: "cash mode unchanged and name", method: "PATCH", target: path(cash, ""), body: map[string]any{"cash_mode": "LEDGER", "name": "Handkasse"},
 			ok: http.StatusOK},
-		{name: "reactivate", method: "PATCH", target: path(k3, ""), body: map[string]any{"active": true}, ok: http.StatusOK,
-			prep: func(b subCashBooks) {
-				mustStatus(b.t, b.do(b.kasse, "PATCH", "/api/accounts/"+b.k3.ID, map[string]any{"active": false}), http.StatusOK)
-			}},
+		{name: "reactivate open till", method: "PATCH", target: path(k3, ""), body: map[string]any{"active": true}, prep: deactivated(k3),
+			ok: http.StatusOK, action: store.ActionAccountChange, field: store.FieldActive},
+		{name: "reactivate bank", method: "PATCH", target: path(bank, ""), body: map[string]any{"active": true}, prep: deactivated(bank),
+			ok: http.StatusOK, action: store.ActionAccountChange, field: store.FieldActive},
+		{name: "reactivate and cash mode", method: "PATCH", target: path(cash, ""), body: map[string]any{"active": true, "cash_mode": "OPEN_TILL"},
+			prep: deactivated(cash), ok: http.StatusOK, mixed: true},
+		{name: "reactivate and name", method: "PATCH", target: path(k3, ""), body: map[string]any{"active": true, "name": "Kiosk neu"},
+			prep: deactivated(k3), ok: http.StatusOK, mixed: true},
+		{name: "inactive on an inactive account", method: "PATCH", target: path(k3, ""), body: map[string]any{"active": false},
+			prep: deactivated(k3), ok: http.StatusOK, none: true},
 		{name: "active on an active account", method: "PATCH", target: path(cash, ""), body: map[string]any{"active": true}, ok: http.StatusOK, none: true},
 		{name: "sub cash unchanged", method: "PUT", target: path(cash, "/sub-cash"), body: map[string]any{"role_ids": []string{"festkasse"}},
 			ok: http.StatusOK, none: true},
@@ -143,6 +157,48 @@ func TestAccountWritesFourEyes(t *testing.T) {
 					t.Errorf("%s: %d %s, changed %v, %d approvals", name, w.Code, w.Body.String(), after != before, newApprovals)
 				}
 			}
+		}
+	}
+}
+
+// TestReactivateClosedCashBox: the way of the security review of F4d-vi
+// round 1. A cash box closed with an approval is not reactivated by one
+// person: PATCH active true answers 202 with an ACCOUNT_CHANGE of ACTIVE,
+// the box stays inactive and a transfer to it stays refused; only the
+// confirmation of a second person reactivates it, with its cash mode.
+func TestReactivateClosedCashBox(t *testing.T) {
+	b := newSubCash(t)
+	box := b.openFest("F1", 2_000, "2026-11-25").Account
+	b.count(box.ID, "2026-11-25", 2_000)
+	b.fourEyes(true)
+	vorstand := b.signIn("sub-vorstand", RightRead, RightConfirm)
+	w := b.do(b.kasse, "POST", "/api/accounts/"+box.ID+"/close", map[string]any{"to_account_id": b.bank.ID, "day": "2026-11-25"})
+	mustStatus(t, w, http.StatusAccepted)
+	closing := decodeBody[approvalView](t, w).Approval
+	mustStatus(t, b.do(vorstand, "POST", "/api/approvals/"+closing.ID+"/confirm", confirmBody(closing.PayloadSHA256)), http.StatusOK)
+
+	w = b.do(b.kasse, "PATCH", "/api/accounts/"+box.ID, map[string]any{"active": true})
+	mustStatus(t, w, http.StatusAccepted)
+	a := decodeBody[approvalView](t, w).Approval
+	if field, id := a.AccountChange(); a.Action != store.ActionAccountChange || a.ObjectID != "F1" || field != store.FieldActive || id != box.ID ||
+		!strings.Contains(string(a.Payload), `"before":false,"after":true`) {
+		t.Fatalf("%s", w.Body.String())
+	}
+	if n := b.query(`SELECT active FROM accounts WHERE id = ?`, box.ID); n != int64(0) {
+		t.Fatal("reactivated")
+	}
+	wantError(t, b.do(b.kasse, "POST", "/api/entries", b.transfer(b.bank.ID, box.ID, "2026-11-25", 500)), http.StatusConflict, "account_inactive")
+	wantError(t, b.do(b.kasse, "PATCH", "/api/accounts/"+box.ID, map[string]any{"active": true}), http.StatusConflict, "approval_pending")
+	wantError(t, b.do(b.kasse, "POST", "/api/approvals/"+a.ID+"/confirm", confirmBody(a.PayloadSHA256)), http.StatusForbidden, "same_person")
+
+	mustStatus(t, b.do(vorstand, "POST", "/api/approvals/"+a.ID+"/confirm", confirmBody(a.PayloadSHA256)), http.StatusOK)
+	for q, want := range map[string]any{
+		`SELECT active FROM accounts WHERE id = '` + box.ID + `'`:                                                          int64(1),
+		`SELECT cash_mode FROM accounts WHERE id = '` + box.ID + `'`:                                                       "OPEN_TILL",
+		`SELECT count(*) FROM audit_log WHERE action = 'ACCOUNT_CHANGED' AND detail = 'REACTIVATED' AND sub = 'sub-kasse'`: int64(1),
+	} {
+		if got := b.query(q); got != want {
+			t.Errorf("%s: %v, want %v", q, got, want)
 		}
 	}
 }
@@ -224,7 +280,7 @@ func TestAccountChangeApproval(t *testing.T) {
 	all := []store.Approval{create, deactivate, roles, opening}
 	for i, text := range notes() {
 		code := all[i].ObjectID
-		if text != "Eine Änderung am Konto "+code+" wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026." {
+		if text != "Eine Änderung am Konto "+code+" wartet auf die Bestätigung durch eine zweite Person, die Bestätigen oder Einrichten darf. Offen bis 02.12.2026." {
 			t.Errorf("notification %d: %s", i, text)
 		}
 	}
