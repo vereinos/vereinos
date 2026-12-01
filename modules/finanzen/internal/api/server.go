@@ -145,6 +145,7 @@ type Store interface {
 	InboxProposal(ctx context.Context, n int64) (store.InboxProposal, error)
 	BookInbox(ctx context.Context, n int64, in store.BookInboxInput, sub string) (store.InboxDecision, error)
 	MatchInbox(ctx context.Context, n int64, payloadSHA256, entryID, sub string) (store.InboxDecision, error)
+	InboxCandidates(ctx context.Context, n int64, q store.CandidateQuery) (store.Candidates, error)
 	IgnoreInbox(ctx context.Context, n int64, payloadSHA256, reason, sub string) (store.InboxDecision, error)
 	DecideInboxConflict(ctx context.Context, n int64, conflictSHA256, decision, sub string) (store.InboxDecision, error)
 	ChangeCutoff(ctx context.Context, module, cutoffOn, sub string, preview bool) (store.CutoffChange, error)
@@ -423,6 +424,7 @@ func (s *server) routes() []route {
 
 		// The decisions of the ledger inbox (F8-ii).
 		{pattern: "GET /api/inbox/{n}", right: RightRead, handler: s.getInboxProposal},
+		{pattern: "GET /api/inbox/{n}/candidates", right: RightRead, handler: s.getInboxCandidates},
 		{pattern: "POST /api/inbox/{n}/book", allRights: []string{RightRead, RightBook}, handler: s.bookInbox},
 		{pattern: "POST /api/inbox/{n}/match", allRights: []string{RightRead, RightBook}, handler: s.matchInbox},
 		{pattern: "POST /api/inbox/{n}/ignore", allRights: []string{RightRead, RightBook}, handler: s.ignoreInbox},

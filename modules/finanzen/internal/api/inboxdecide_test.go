@@ -115,7 +115,7 @@ func TestInboxDecisionRoutes(t *testing.T) {
 	readBook := []string{RightRead, RightBook}
 	want := map[string][]string{
 		"GET /api/inbox/sources": {RightRead}, "GET /api/inbox/summary": {RightRead}, "POST /api/inbox/sources": readBook, "POST /api/inbox/fetch": readBook, "GET /api/inbox": {RightRead},
-		"GET /api/inbox/{n}": {RightRead}, "POST /api/inbox/{n}/book": readBook, "POST /api/inbox/{n}/match": readBook,
+		"GET /api/inbox/{n}": {RightRead}, "GET /api/inbox/{n}/candidates": {RightRead}, "POST /api/inbox/{n}/book": readBook, "POST /api/inbox/{n}/match": readBook,
 		"POST /api/inbox/{n}/ignore": readBook, "POST /api/inbox/{n}/conflict": readBook,
 		"POST /api/inbox/sources/{module}/cutoff": readBook, "POST /api/inbox/{n}/reopen": readBook,
 	}
@@ -144,8 +144,11 @@ func TestInboxDecisionRoutes(t *testing.T) {
 	booker := k.signIn("sub-booker", RightBook)
 	partial := k.signIn("sub-partial", RightSubCash, RightBook, RightRead)
 	partialOnly := k.signIn("sub-teilkasse", RightSubCash, RightBook)
-	mustStatus(t, k.do(reader, "GET", fmt.Sprintf("/api/inbox/%d", n), nil), http.StatusOK)
-	wantError(t, k.do(partialOnly, "GET", fmt.Sprintf("/api/inbox/%d", n), nil), http.StatusForbidden, "forbidden")
+	for _, path := range []string{fmt.Sprintf("/api/inbox/%d", n), fmt.Sprintf("/api/inbox/%d/candidates", n)} {
+		mustStatus(t, k.do(reader, "GET", path, nil), http.StatusOK)
+		wantError(t, k.do(partialOnly, "GET", path, nil), http.StatusForbidden, "forbidden")
+		wantError(t, k.do(booker, "GET", path, nil), http.StatusForbidden, "forbidden")
+	}
 	for _, action := range []string{"book", "match", "ignore", "conflict", "reopen", "cutoff"} {
 		target := fmt.Sprintf("/api/inbox/%d/%s", n, action)
 		if action == "cutoff" {
@@ -896,4 +899,47 @@ func TestInboxSummaryAPI(t *testing.T) {
 	mustStatus(t, k.do(reader, "GET", "/api/inbox/summary", nil), http.StatusOK)
 	only := k.signIn("sub-teilkasse", RightSubCash, RightBook)
 	wantError(t, k.do(only, "GET", "/api/inbox/summary", nil), http.StatusForbidden, "forbidden")
+}
+
+// TestInboxCandidatesAPI: GET /api/inbox/{n}/candidates lists what
+// MatchInbox takes, each with number, account, day, kind, amount and
+// text; from, to, q and limit, more; anything invalid is 400 invalid,
+// an unknown row 404; neither q nor a text reaches the log (F8-iii-b
+// AK 1).
+func TestInboxCandidatesAPI(t *testing.T) {
+	k := newKorb(t)
+	k.deliver(item(1, 1, "2026-03-02", 700))
+	n := k.n(1, 1)
+	near := k.book(k.income(k.bank.ID, "2026-03-03", 700))[0]
+	far := k.book(k.income(k.bank.ID, "2026-02-01", 700))[0]
+	k.book(k.income(k.bank.ID, "2026-03-03", 701))
+	k.book(k.income(k.bank.ID, "2026-06-03", 700))
+	get := func(query string) *httptest.ResponseRecorder {
+		return k.do(k.kasse, "GET", fmt.Sprintf("/api/inbox/%d/candidates%s", n, query), nil)
+	}
+	w := get("")
+	mustStatus(t, w, http.StatusOK)
+	got := decodeBody[store.Candidates](t, w)
+	if len(got.Entries) != 2 || got.More || got.Entries[0].ID != near.ID || got.Entries[1].ID != far.ID {
+		t.Fatalf("%+v", got)
+	}
+	if c := got.Entries[0]; c.DocNo != near.DocNo || c.AccountID != k.bank.ID || c.BookedOn != "2026-03-03" || c.Kind != "IN" || c.AmountCents != 700 ||
+		c.Text != "Spende Sommerfest" {
+		t.Fatalf("%+v", c)
+	}
+	for query, want := range map[string]int{"?limit=1": 1, "?from=2026-03-01&to=2026-12-31": 2, "?q=SOMMERFEST": 2, "?q=Hilde": 0, "?q=%25": 0} {
+		w := get(query)
+		mustStatus(t, w, http.StatusOK)
+		if got := decodeBody[store.Candidates](t, w); len(got.Entries) != want || got.More != (query == "?limit=1") {
+			t.Errorf("%s: %+v", query, got)
+		}
+	}
+	for _, query := range []string{"?limit=0", "?limit=51", "?limit=x", "?from=2026-02-30", "?to=x", "?from=2026-03-05&to=2026-03-01",
+		"?from=2025-01-01&to=2026-12-31", "?q=" + strings.Repeat("a", 61), "?q=a&q=b", "?sort=day"} {
+		wantError(t, get(query), http.StatusBadRequest, "invalid")
+	}
+	wantError(t, k.do(k.kasse, "GET", "/api/inbox/999/candidates", nil), http.StatusNotFound, "not_found")
+	if logs := k.logs.String(); strings.Contains(logs, "Sommerfest") || strings.Contains(logs, "SOMMERFEST") || strings.Contains(logs, korbText) {
+		t.Fatalf("log: %s", logs)
+	}
 }

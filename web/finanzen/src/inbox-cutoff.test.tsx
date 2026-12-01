@@ -53,8 +53,8 @@ describe('texts', () => {
 
   it('says beforehand that the cutoff stays fixed after a reversal too', () => {
     for (const key of ['inbox.cutoff.fixed', 'inbox.reopen.beforeCutoffFixed']) expect(t(key)).toContain('storniert');
-    for (const key of ['inbox.wizard.cutoff.fixed', 'inbox.wizard.check.intro', 'inbox.book.firstBooking']) expect(t(key)).toContain('Storno');
-    for (const key of ['inbox.cutoff.fixed', 'inbox.reopen.beforeCutoffFixed', 'inbox.wizard.cutoff.fixed', 'inbox.wizard.check.intro', 'inbox.book.firstBooking']) {
+    for (const key of ['inbox.wizard.cutoff.fixed', 'inbox.wizard.check.intro', 'inbox.link.cutoff']) expect(t(key)).toContain('Storno');
+    for (const key of ['inbox.cutoff.fixed', 'inbox.reopen.beforeCutoffFixed', 'inbox.wizard.cutoff.fixed', 'inbox.wizard.check.intro', 'inbox.link.cutoff']) {
       expect(tEn(key)).toMatch(/revers/);
     }
     // When the list is complete: at the next fetch, daily or at once with the button of the cards.
@@ -197,7 +197,7 @@ describe('the first booking of a source', () => {
     const app = await openEntry(31);
     await until(() => !!app.container.querySelector('[data-inbox-first-booking]'));
     const hint = app.container.querySelector<HTMLElement>('[data-inbox-first-booking]')!;
-    expect(hint.textContent).toContain(t('inbox.book.firstBooking'));
+    expect(hint.textContent).toContain(t('inbox.link.cutoff'));
     expect(button(hint, t('inbox.book.checkCutoff')).getAttribute('href')).toBe('/inbox#quelle-spenden');
     // Not a lock: "Buchen" works as before.
     expect((button(app.container, t('inbox.book.submit')) as HTMLButtonElement).disabled).toBe(false);

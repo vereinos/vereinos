@@ -71,7 +71,7 @@ export function ConfirmDialog({
         e.preventDefault();
         if (!held) onCancel();
       }}
-      className="bg-surface-container-high text-on-surface backdrop:bg-scrim/32 m-auto w-[min(100%-2rem,28rem)] rounded-extra-large p-6"
+      className="bg-surface-container-high text-on-surface backdrop:bg-scrim/32 m-auto max-h-[calc(100dvh-2rem)] w-[min(100%-2rem,28rem)] overflow-y-auto rounded-extra-large p-6"
     >
       {open && (
         <>

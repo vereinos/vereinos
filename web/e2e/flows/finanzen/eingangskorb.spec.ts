@@ -226,7 +226,7 @@ test('Eingangskorb', async ({ page, vos }, info) => {
     // that the first booking fixes the cutoff, with a link to the source.
     await row(page, 'Ehrenamtspauschale Sammelauszahlung 1').click();
     const first = page.locator('[data-inbox-first-booking]');
-    await expect(first.getByText(t('inbox.book.firstBooking'), { exact: true })).toBeVisible();
+    await expect(first.getByText(t('inbox.link.cutoff'), { exact: true })).toBeVisible();
     await expect(first.getByRole('link', { name: t('inbox.book.checkCutoff'), exact: true })).toHaveAttribute('href', /\/inbox#quelle-ehrenamt$/);
     await expect(page.getByRole('button', { name: t('inbox.book.submit'), exact: true })).toBeEnabled();
     await checkAt(vos, info, first, 'Vorschlag mit Hinweis vor der ersten Buchung');

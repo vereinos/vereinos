@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { CoreSource, CutoffChange, FetchResult, InboxProposal, InboxSource } from '@/types';
+import type { CoreSource, CutoffChange, FetchResult, InboxCandidate, InboxProposal, InboxSource } from '@/types';
 import { RIGHT_BOOK, RIGHT_READ } from '@/types';
 import type { Call, FakeServer } from './fake-server';
 
@@ -105,6 +105,10 @@ export class InboxFake {
   docNo = 'K1-2026-0007';
   /** What a change of the cutoff answers, with preview and without. */
   cutoffChange: Omit<CutoffChange, 'cutoff_on'> = { ignored: 0, reopened: 0, superseded: 0 };
+  /** What GET /api/inbox/{n}/candidates finds, filtered by from, to, q and limit (F8-iii-b). */
+  candidates: InboxCandidate[] = [];
+  /** Entries linked with a proposal already: a match answers entry_linked. */
+  linked = new Set<string>();
   /** While set, every call of the inbox waits for it. */
   hold: Promise<void> | null = null;
   calls: Call[] = [];
@@ -190,7 +194,36 @@ export class InboxFake {
     const n = Number(seg[3]);
     const it = this.items.find((x) => x.n === n);
     if (!it) return no(404, 'not_found');
-    if (method === 'GET' && seg.length === 4) return { status: 200, body: it };
+    if (method === 'GET' && seg.length === 4) return { status: 200, body: this.withReverse(it) };
+    if (method === 'GET' && seg[4] === 'candidates') {
+      const q = url.searchParams;
+      const limit = Number(q.get('limit') ?? 20);
+      const text = (q.get('q') ?? '').toLowerCase();
+      if (!Number.isInteger(limit) || limit < 1 || limit > 50) return no(400, 'invalid');
+      const list =
+        it.state !== 'NEW'
+          ? []
+          : this.candidates.filter(
+              (c) =>
+                !this.linked.has(c.id) &&
+                c.booked_on >= (q.get('from') ?? '') &&
+                c.booked_on <= (q.get('to') ?? '9999') &&
+                (!text || c.text.toLowerCase().includes(text) || c.doc_no.toLowerCase().includes(text)),
+            );
+      return { status: 200, body: { entries: list.slice(0, limit), more: list.length > limit } };
+    }
+    if (seg[4] === 'match') {
+      if (body.payload_sha256 !== it.payload_sha256) return no(409, 'payload_mismatch');
+      if (it.state !== 'NEW') return no(409, 'inbox_decided');
+      if (this.linked.has(body.entry_id)) return no(409, 'entry_linked');
+      const r = this.withReverse(it).proposal.reverse;
+      if (r && r.reversed_by_id === null) return { status: 409, body: { error: 'reverse_first', entry_id: r.entry_id } };
+      if (it.reverses && body.entry_id !== r?.reversed_by_id) return no(409, 'entry_mismatch');
+      Object.assign(it, { state: 'MATCHED', entry_id: body.entry_id, decided_at: '2026-11-25T10:00:00Z' });
+      it.proposal.locked = 'decided';
+      this.linked.add(body.entry_id);
+      return { status: 200, body: { item: it, entry: null } };
+    }
     if (seg[4] === 'book' || seg[4] === 'ignore') {
       if (body.payload_sha256 !== it.payload_sha256) return no(409, 'payload_mismatch');
       if (it.state !== 'NEW') return no(409, 'inbox_decided');
@@ -225,5 +258,15 @@ export class InboxFake {
       return { status: 200, body: { item: it, entry: null } };
     }
     return no(404, 'not_found');
+  }
+
+  /** it with the entry to reverse as the server sees it now: its reversal, or an approval of it still pending. */
+  private withReverse(it: InboxProposal): InboxProposal {
+    const r = it.proposal.reverse;
+    if (!r) return it;
+    const e = this.server.entries.find((x) => x.id === r.entry_id);
+    const approval = this.server.approvals.find((a) => a.state === 'PENDING' && a.object_id === r.entry_id);
+    it.proposal.reverse = { ...r, reversed_by_id: e ? e.reversed_by_id : r.reversed_by_id, approval_id: e ? (approval?.id ?? null) : r.approval_id };
+    return it;
   }
 }

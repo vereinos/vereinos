@@ -16,15 +16,13 @@ Mit **Buchen** entsteht eine ganz normale Buchung im Kassenbuch. Danach zeigt de
 - **Tag in der Zukunft:** Buchen geht erst ab diesem Tag.
 
 Manches bucht der Eingangskorb nicht. Die Seite sagt dann, warum und was zu tun ist:
-- Ein früherer Stand desselben Eintrags ist schon gebucht. Storniere erst diese Buchung im Kassenbuch; danach lässt sich der neue Stand buchen.
-- Die Bankzeile ist schon gebucht. Ignoriere den Vorschlag mit „schon von Hand gebucht“.
-- Der Vorschlag ist ein Storno der Quelle: Die Zahlung wurde dort zurückgenommen. Storniere die zugehörige Buchung im Kassenbuch und ignoriere den Vorschlag danach mit „ändert nichts“.
-
-Verknüpfen mit einer vorhandenen Buchung und ein geführtes Storno kommen mit einer späteren Version.
+- Die Bankzeile oder die Zahlung ist schon gebucht: [Verknüpfen](/hilfe/finanzen-eingangskorb-verknuepfen#verknuepfen) unter **Schon gebucht?**, die Buchung auch [suchen](/hilfe/finanzen-eingangskorb-verknuepfen#suche).
+- Ein früherer Stand desselben Eintrags ist schon gebucht: Die Seite führt durch Storno und Neubuchung ([geänderter Eintrag](/hilfe/finanzen-eingangskorb-verknuepfen#geaendert)).
+- Der Vorschlag ist ein Storno der Quelle: Die Seite führt durch Storno und Verknüpfen ([Storno der Quelle](/hilfe/finanzen-eingangskorb-verknuepfen#storno)).
 
 ## Doppelbuchung {#doppelbuchung}
 
-Gibt es schon eine Buchung mit gleichem Betrag und gleicher Richtung bis drei Tage um den Tag des Eintrags, fragt die Kasse vor dem Buchen nach. Der Dialog nennt je Buchung Belegnummer, Konto, Tag, Betrag und Text und verlinkt sie im Kassenbuch. Ist es wirklich etwas anderes, tippe **Trotzdem buchen**. Ist es dieselbe Zahlung, tippe **Abbrechen** und ignoriere den Vorschlag mit „schon von Hand gebucht“.
+Gibt es schon eine Buchung mit gleichem Betrag und gleicher Richtung bis drei Tage um den Tag des Eintrags, fragt die Kasse vor dem Buchen nach. Der Dialog nennt je Buchung Belegnummer, Konto, Tag, Betrag und Text und verlinkt sie im Kassenbuch. Ist es wirklich etwas anderes, tippe **Trotzdem buchen**. Ist es dieselbe Zahlung, tippe **Abbrechen** und verknüpfe den Vorschlag darüber unter **Schon gebucht?** mit der Buchung ([Verknüpfen](/hilfe/finanzen-eingangskorb-verknuepfen#verknuepfen)).
 
 ## Ignorieren {#ignorieren}
 

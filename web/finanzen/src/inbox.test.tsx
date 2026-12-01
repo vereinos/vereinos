@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import helpDe from '../../../docs/hilfe/de/finanzen-eingangskorb.md?raw';
 import helpDecideDe from '../../../docs/hilfe/de/finanzen-eingangskorb-entscheiden.md?raw';
+import helpLinkDe from '../../../docs/hilfe/de/finanzen-eingangskorb-verknuepfen.md?raw';
 import { createI18n } from './i18n';
 import { ApiError } from './lib/api';
 import { bookBlock, conflictDiff, filterOf, filterParams, INBOX_ERROR_CODES, inboxErrorKey, listQuery, resultText, sourceProblem } from './lib/inbox';
@@ -44,6 +45,10 @@ const DECIDING = [
   t('inbox.conflict.ignore'),
   t('inbox.cutoff.open'),
   t('inbox.reopen.open'),
+  t('inbox.link.search'),
+  t('inbox.link.link'),
+  t('inbox.steps.reverse'),
+  t('inbox.steps.later'),
 ];
 
 describe('pure rules', () => {
@@ -79,7 +84,7 @@ describe('pure rules', () => {
   });
 
   it('speaks without "Kern", "Fassung", "Cursor", "Vertrag" and "Versuche" in German, also in the help', () => {
-    for (const text of [JSON.stringify(de.inbox), helpDe, helpDecideDe]) expect(text).not.toMatch(/Kern|Fassung|Cursor|Vertrag|Versuch/);
+    for (const text of [JSON.stringify(de.inbox), helpDe, helpDecideDe, helpLinkDe]) expect(text).not.toMatch(/Kern|Fassung|Cursor|Vertrag|Versuch/);
   });
 
   it('gives every code of a fetch its text, and storage is never "invalid data"', () => {
@@ -119,6 +124,12 @@ describe('pure rules', () => {
     expect(bookBlock(proposal(1))).toBeNull();
     expect(bookBlock(proposal(1, {}, { locked: 'decided' }))).toEqual({ kind: 'locked', reason: 'decided' });
     expect(bookBlock(proposal(1, {}, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: null } }))).toEqual({ kind: 'reverse', entryId: 'e1' });
+    expect(bookBlock(proposal(1, {}, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: 'a1' } }))).toEqual({ kind: 'reverse', entryId: 'e1' });
+    // Step 1 done: the new revision books (F8-iii-b), a reversal of the source still never.
+    expect(bookBlock(proposal(1, {}, { reverse: { entry_id: 'e1', reversed_by_id: 'r1', approval_id: null } }))).toBeNull();
+    expect(bookBlock(proposal(1, { reverses: '00000000-0000-4000-8000-000000000009' }, { reverse: { entry_id: 'e1', reversed_by_id: 'r1', approval_id: null } }))).toEqual({
+      kind: 'reversal',
+    });
     expect(bookBlock(proposal(1, {}, { line_key_entry: { id: 'e2', doc_no: 'K1-2026-0001', account_id: 'acc-bank', booked_on: '2026-11-19' } }))).toEqual({ kind: 'lineKey', entryId: 'e2' });
     expect(bookBlock(proposal(1, { reverses: '00000000-0000-4000-8000-000000000009' }))).toEqual({ kind: 'reversal' });
   });
@@ -439,16 +450,16 @@ describe('a proposal', () => {
   it.each([
     ['locked decided', proposal(6, { state: 'BOOKED', entry_id: 'e1', decided_at: 'x' }, { locked: 'decided' }), 'inbox.entry.block.decided', false],
     ['an older revision', proposal(6, { state: 'SUPERSEDED', reason: 'new_rev', decided_at: 'x' }, { locked: 'old_rev' }), 'inbox.entry.block.old_rev', false],
-    ['a booked revision', proposal(6, {}, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: null } }), 'inbox.entry.block.reverse', true],
-    ['a known bank line', proposal(6, {}, { line_key_entry: { id: 'e1', doc_no: 'K1-2026-0003', account_id: 'acc-bank', booked_on: '2026-11-19' } }), 'inbox.entry.block.lineKey', true],
-    ['a reversal of the source', proposal(6, { reverses: '00000000-0000-4000-8000-000000000009' }), 'inbox.entry.block.reversal', true],
+    ['a booked revision', proposal(6, {}, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: null } }), 'inbox.steps.title.changed', true],
+    ['a known bank line', proposal(6, {}, { line_key_entry: { id: 'e1', doc_no: 'K1-2026-0003', account_id: 'acc-bank', booked_on: '2026-11-19' } }), 'inbox.link.lineKey', true],
+    ['a reversal of the source', proposal(6, { reverses: '00000000-0000-4000-8000-000000000009' }), 'inbox.steps.noBooked', true],
   ])('%s: no booking, the reason, and ignoring only while open', async (_, p, key, ignore) => {
     inbox.items = [p];
     const app = await openEntry(6);
     expect(app.text()).toContain(t(key));
     expect(app.container.querySelector('form')).toBeNull();
     expect(controls(app.container).includes(t('inbox.ignore.open'))).toBe(ignore);
-    if (key === 'inbox.entry.block.lineKey') expect(app.text()).toContain(t('inbox.entry.toEntry', { docNo: 'K1-2026-0003' }));
+    if (key === 'inbox.link.lineKey') expect(app.text()).toContain(t('inbox.entry.toEntry', { docNo: 'K1-2026-0003' }));
   });
 
   it.each([

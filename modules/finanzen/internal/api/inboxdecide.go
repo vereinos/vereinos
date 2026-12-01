@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
@@ -132,6 +133,49 @@ func (s *server) matchInbox(w http.ResponseWriter, r *http.Request, sess *sessio
 	out, err := s.Store.MatchInbox(r.Context(), n, in.PayloadSHA256, in.EntryID, sess.Sub)
 	if err != nil {
 		s.decideFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// getInboxCandidates is GET /api/inbox/{n}/candidates?from=&to=&q=&limit=:
+// the entries the row can be matched with (store.InboxCandidates). q is
+// never logged; an unknown parameter or one given twice is invalid.
+func (s *server) getInboxCandidates(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
+	n, ok := inboxN(r)
+	if !ok {
+		s.fail(w, r, store.ErrNotFound)
+		return
+	}
+	params := r.URL.Query()
+	q := store.CandidateQuery{Limit: store.CandidatesDefault}
+	for k, v := range params {
+		if len(v) != 1 {
+			s.fail(w, r, store.ErrInvalid)
+			return
+		}
+		switch k {
+		case "from":
+			q.From = v[0]
+		case "to":
+			q.To = v[0]
+		case "q":
+			q.Q = strings.TrimSpace(v[0])
+		case "limit":
+			l, err := strconv.Atoi(v[0])
+			if err != nil {
+				s.fail(w, r, store.ErrInvalid)
+				return
+			}
+			q.Limit = l
+		default:
+			s.fail(w, r, store.ErrInvalid)
+			return
+		}
+	}
+	out, err := s.Store.InboxCandidates(r.Context(), n, q)
+	if err != nil {
+		s.fail(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
