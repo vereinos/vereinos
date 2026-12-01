@@ -46,7 +46,6 @@ const DECIDING = [
   t('inbox.cutoff.open'),
   t('inbox.reopen.open'),
   t('inbox.link.search'),
-  t('inbox.link.link'),
   t('inbox.steps.reverse'),
   t('inbox.steps.later'),
 ];
@@ -169,6 +168,7 @@ describe('rights', () => {
       await until(() => entry.text().includes(t('inbox.entry.data')));
       expect(entry.text()).toContain(`Sammelbox ${n}`);
       for (const name of DECIDING) expect(controls(entry.container)).not.toContain(name);
+      expect(entry.container.querySelector('[data-inbox-candidate] button')).toBeNull();
       expect(entry.container.querySelector('form')).toBeNull();
     }
     expect(inbox.calls.filter((c) => c.method !== 'GET')).toEqual([]);

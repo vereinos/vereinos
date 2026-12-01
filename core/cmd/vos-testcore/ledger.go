@@ -324,6 +324,9 @@ func LedgerFeed(today time.Time, steps []LedgerStep) []LedgerEntry {
 // it changes nothing. It answers the head of the feed of spenden. A step
 // lands after every step called before it, so a fetch never passes over
 // a seq. Only the test core has it; nothing in it names a person.
+// Like /testcore/status it asks no client secret: the test core listens
+// on 127.0.0.1 only, and the route changes nothing but the made-up feed
+// in memory, which the module still reads only with its secret.
 func (tc *TestCore) ledgerAdvance(w http.ResponseWriter, r *http.Request) {
 	var st LedgerStep
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10))

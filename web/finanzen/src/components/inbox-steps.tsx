@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { useEntry, useMe, useYears } from '@/api/hooks';
+import { noticeKey, useApprovalNotice } from '@/lib/approval-notice';
 import { guidedOf, LINK_HELP, sourceName } from '@/lib/inbox';
 import { useOnline } from '@/lib/online';
 import type { InboxProposal, InboxSource, ReverseResult } from '@/types';
@@ -36,9 +37,9 @@ function Step({ n, title, state, children }: { n: number; title: string; state: 
       data-inbox-step={n}
       data-state={state}
     >
-      <div className="flex flex-wrap items-center gap-x-2">
+      <div className="flex flex-wrap items-center gap-2">
         <span className="text-label-large">{t('inbox.steps.number', { n })}</span>
-        <span className="text-label-large inline-flex items-center gap-1">
+        <span className="bg-surface-container-highest text-label-large rounded-full inline-flex items-center gap-1 px-2 py-0.5" data-inbox-step-state="">
           {icon}
           {t(`inbox.steps.state.${state}`)}
         </span>
@@ -83,7 +84,9 @@ export function GuidedSteps({
   const online = useOnline();
   const today = useMe().data?.today ?? '';
   const years = useYears();
-  const booked = useEntry(p.proposal.reverse?.entry_id ?? null).data;
+  const bookedQuery = useEntry(p.proposal.reverse?.entry_id ?? null);
+  const booked = bookedQuery.data;
+  const notice = useApprovalNotice();
   const reversal = useEntry(p.proposal.reverse?.reversed_by_id ?? null).data;
   const [reversing, setReversing] = useState(false);
   const [linking, setLinking] = useState(false);
@@ -97,7 +100,7 @@ export function GuidedSteps({
     setReversing(false);
     setMessage(
       result.approval
-        ? { text: t('inbox.steps.requested'), waiting: true }
+        ? { text: t('inbox.steps.requested', { notice: t(noticeKey(result.notified)) }), waiting: true }
         : { text: t('inbox.steps.reversed', { docNo: result.entries.map((e) => e.doc_no).join(', ') }), waiting: false },
     );
     void onReload();
@@ -122,10 +125,15 @@ export function GuidedSteps({
               {t('inbox.steps.reverse')}
             </Button>
           )}
+          {g.step1 === 'open' && decide && bookedQuery.isError && (
+            <p className="text-body-medium text-on-surface-variant" data-inbox-step-no-entry="">
+              {t('inbox.steps.noEntry')}
+            </p>
+          )}
           {g.step1 === 'waiting' && (
             <>
               <p className="text-body-medium" data-inbox-step-waiting="">
-                {t('inbox.steps.waiting')}
+                {t('inbox.steps.waiting', { notice })}
               </p>
               <div className="flex flex-wrap items-center gap-x-2">
                 <Link to="/approvals" className="text-primary text-label-large inline-flex min-h-12 items-center underline underline-offset-4">
@@ -146,7 +154,13 @@ export function GuidedSteps({
           </Step>
         ) : (
           <Step n={2} title={t('inbox.steps.linkTitle')} state={step2}>
-            <p className="text-body-medium">{t(step2 === 'open' ? 'inbox.steps.linkOpen' : 'inbox.steps.linkLocked')}</p>
+            <p className="text-body-medium" data-inbox-step-link-text="">
+              {step2 !== 'open'
+                ? t('inbox.steps.linkLocked')
+                : reversal
+                  ? t('inbox.steps.linkOpen', { docNo: reversal.doc_no })
+                  : t('inbox.steps.linkOpenPlain')}
+            </p>
             {step2 === 'open' && reversal && (
               <ul className="w-full" data-inbox-step-reversal="">
                 <EntryCard e={reversal} onLink={decide ? () => setLinking(true) : undefined} />

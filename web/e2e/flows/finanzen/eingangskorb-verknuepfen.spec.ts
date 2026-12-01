@@ -3,7 +3,7 @@ import { expect, test } from '../../src/check.ts';
 import { withLock } from '../../src/core.ts';
 import { env } from '../../src/env.ts';
 import { day as today } from '../../src/i18n.ts';
-import { accountLabel, BANK, bookIt, expectHelp, input, openMenuEntry, plain, signIn, slot, status, t } from './steps.ts';
+import { accountLabel, BANK, bookIt, expectHelp, input, kind, openMenuEntry, plain, signIn, slot, status, t } from './steps.ts';
 
 // Linking and the guided reversal of the ledger inbox (F8-iii-b) with the
 // source "spenden" of the test core (core/cmd/vos-testcore/ledger.go).
@@ -21,7 +21,11 @@ import { accountLabel, BANK, bookIt, expectHelp, input, openMenuEntry, plain, si
 // (inbox-link.test.tsx). Calls of the test core go from the runner
 // (page.request), every fetch of the inbox under the lock finanzen-inbox
 // (one fetch at a time). On a phone each dialog and step is shot with its
-// hint and with its buttons.
+// hint and with its buttons. The sentence that a first link fixes the
+// cutoff shows only while nothing of a source is booked or linked; spenden
+// is fixed early by any project, so the question is shown once more for
+// "ehrenamt", whose cutoff nobody fixes (eingangskorb.spec.ts): a payout
+// booked by hand today is found by the search, asked and cancelled.
 
 test.describe.configure({ mode: 'serial' });
 
@@ -40,8 +44,9 @@ function addDays(iso: string, days: number): string {
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
 }
 
-/** The row of the list with text. */
-const row = (page: Page, text: string) => page.locator('[data-inbox-list] a').filter({ hasText: text });
+/** The row of the list with text; a string matches the first revision only, not "… neu" or "… Storno". */
+const row = (page: Page, text: string | RegExp) =>
+  page.locator('[data-inbox-list] a').filter({ hasText: typeof text === 'string' ? new RegExp(`${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?! neu| Storno)`) : text });
 const sourceCard = (page: Page, module: string) => page.locator(`[data-inbox-source="${module}"]`);
 
 /**
@@ -89,8 +94,8 @@ async function deliver(page: Page, s: number, step: 1 | 2): Promise<void> {
   await expect(page).toHaveURL(/\/inbox\?source=spenden$/);
 }
 
-/** Opens the proposal with text from the list of spenden. */
-async function openRow(page: Page, text: string): Promise<void> {
+/** Opens the proposal with text (as row) from the list of spenden. */
+async function openRow(page: Page, text: string | RegExp): Promise<void> {
   await row(page, text).click();
   await expect(page.getByRole('heading', { level: 1, name: t('inbox.entry.title'), exact: true })).toBeVisible();
 }
@@ -103,12 +108,13 @@ async function bookProposal(page: Page): Promise<void> {
   await expect(status(page, head!)).toBeVisible();
 }
 
-/** Books cents on day on the bank by hand with text; next: from the page "Gebucht" of the booking before. */
-async function bookByHand(page: Page, cents: number, day: string, text: string, next = false): Promise<void> {
+/** Books cents on day on the bank by hand with text (an income, out: an expense); next: from the page "Gebucht" of the booking before. */
+async function bookByHand(page: Page, cents: number, day: string, text: string, next = false, out = false): Promise<void> {
   if (next) await page.getByRole('button', { name: t('book.next'), exact: true }).click();
   else await openMenuEntry(page, 'nav.book');
+  if (out) await kind(page, 'OUT');
   await input(page, 'form.account').selectOption({ label: accountLabel(BANK) });
-  await input(page, 'form.category').selectOption({ label: 'Spenden' });
+  await input(page, 'form.category').selectOption({ label: out ? 'Versicherungen' : 'Spenden' });
   await input(page, 'form.amount').fill(euro(cents));
   await input(page, 'form.day').fill(day);
   await input(page, 'form.text').fill(text);
@@ -132,9 +138,55 @@ async function confirmLink(page: Page, vos: { check: (name: string) => Promise<v
   await expect(page).toHaveURL(/\/inbox\?source=spenden$/);
 }
 
+/**
+ * The question before the first link of a source, with the sentence on the
+ * cutoff: ehrenamt (connected and fetched here if no project did yet, as
+ * eingangskorb.spec.ts does), its first payout of 240,00 €, the search
+ * finds the payout booked by hand; asked, shot and cancelled under the
+ * lock, so nothing of ehrenamt gets linked and no project sees it moved.
+ */
+async function firstLinkQuestion(page: Page, vos: { check: (name: string) => Promise<void> }, info: TestInfo, n: number): Promise<void> {
+  const text = byHand(n, 'E');
+  await bookByHand(page, 24_000, today(), text, false, true);
+  await withLock('finanzen-inbox', async () => {
+    await toInbox(page);
+    if ((await sourceCard(page, 'ehrenamt').count()) === 0) {
+      if (!(await page.locator('[data-setup-wizard]').isVisible())) await page.getByRole('button', { name: t('inbox.connect'), exact: true }).first().click();
+      await page.getByRole('radio', { name: 'Ehrenamt', exact: true }).check();
+      for (let i = 0; i < 2; i++) await page.getByRole('button', { name: t('action.next'), exact: true }).click();
+      await page.getByRole('button', { name: t('inbox.wizard.connect'), exact: true }).click();
+      await expect(status(page, t('inbox.wizard.done', { name: 'Ehrenamt' }))).toBeVisible();
+      const fetched = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/inbox/fetch');
+      await sourceCard(page, 'ehrenamt').getByRole('button', { name: t('inbox.sources.fetchLabel', { name: 'Ehrenamt' }), exact: true }).click();
+      await fetched;
+      await expect(status(page, t('inbox.fetch.title'))).toBeVisible();
+    }
+    await page.getByLabel(t('inbox.list.source'), { exact: true }).selectOption('ehrenamt');
+    await expect(page).toHaveURL(/\/inbox\?source=ehrenamt$/);
+    await openRow(page, 'Ehrenamtspauschale Sammelauszahlung 1');
+    const section = page.locator('[data-inbox-link]');
+    await section.getByRole('button', { name: t('inbox.link.search'), exact: true }).click();
+    const search = page.getByRole('dialog', { name: t('inbox.link.searchTitle') });
+    await search.getByLabel(t('inbox.link.text'), { exact: true }).fill(text);
+    await search.getByRole('button', { name: t('inbox.link.find'), exact: true }).click();
+    const hit = search.locator('[data-inbox-results] [data-inbox-candidate]').filter({ hasText: text });
+    await hit.getByRole('button').click();
+    const ask = page.getByRole('dialog', { name: t('inbox.link.askTitle') });
+    const hints = ask.locator('[data-inbox-link-hints]');
+    await expect(hints.getByText(t('inbox.link.cutoff'), { exact: true })).toBeVisible();
+    await expect(hints.getByRole('link', { name: t('inbox.book.checkCutoff'), exact: true })).toHaveAttribute('href', /\/inbox#quelle-ehrenamt$/);
+    await checkAt(vos, info, hints, 'Verknüpfen-Bestätigung vor der ersten Verknüpfung, Hinweis mit Stichtag');
+    await checkAt(vos, info, ask.getByRole('button', { name: t('inbox.link.confirm'), exact: true }), 'Verknüpfen-Bestätigung vor der ersten Verknüpfung, Knöpfe');
+    await ask.getByRole('button', { name: t('action.cancel'), exact: true }).click();
+    await expect(ask).toBeHidden();
+    await expect(page.getByRole('button', { name: t('inbox.book.submit'), exact: true })).toBeVisible();
+  });
+}
+
 test('Verknüpfen', async ({ page, vos }, info) => {
   const n = slot(info);
   await signIn(page, vos);
+  await firstLinkQuestion(page, vos, info, n);
   await deliver(page, n, 1);
 
   // G and R are booked as proposed: the source changes or reverses them later.
@@ -265,7 +317,9 @@ test('Geführtes Storno', async ({ page, vos }, info) => {
   await expect(reversal.getByRole('button')).toBeVisible();
   await expect(page.getByRole('button', { name: t('inbox.book.submit'), exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: t('inbox.ignore.open'), exact: true })).toBeVisible();
-  await checkAt(vos, info, two.getByText(t('inbox.steps.linkOpen'), { exact: true }), 'Mit dem Storno verknüpfen, Hinweis');
+  const explained = two.locator('[data-inbox-step-link-text]');
+  await expect(explained).toHaveText(t('inbox.steps.linkOpen', { docNo: (await reversal.getAttribute('data-inbox-candidate'))! }));
+  await checkAt(vos, info, explained, 'Mit dem Storno verknüpfen, Hinweis mit Erklärung der zwei Stornos');
   await checkAt(vos, info, reversal.getByRole('button'), 'Mit dem Storno verknüpfen, Knöpfe');
   await reversal.getByRole('button').click();
   await confirmLink(page, vos, info, 'Storno verknüpfen');

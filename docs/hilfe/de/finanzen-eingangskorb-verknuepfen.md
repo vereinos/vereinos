@@ -6,7 +6,9 @@ Ist eine Zahlung aus dem [Eingangskorb](/hilfe/finanzen-eingangskorb) schon im K
 
 Der Abschnitt **Schon gebucht?** steht über dem Formular „Buchen“. Er erscheint bei offenen Vorschlägen ohne offenen Konflikt. Zuerst steht dort eine Buchung mit derselben Bankzeile („Diese Bankzeile ist schon gebucht“), dann ähnliche Buchungen bis drei Tage um den Tag des Eintrags. Jede Karte nennt Beleg, Konto, Tag, Betrag und Text und verlinkt die Buchung im Kassenbuch.
 
-Tippe bei der passenden Buchung **Verknüpfen**. Die Rückfrage sagt zuerst, was passiert: Es wird nichts gebucht, der Vorschlag gilt als erledigt durch diesen Beleg. Das lässt sich nicht zurücknehmen. Ist bei der Quelle noch nichts gebucht oder verknüpft, steht dort auch, dass danach ihr [Stichtag](/hilfe/finanzen-eingangskorb#stichtag) feststeht.
+Tippe bei der passenden Buchung **Mit Beleg … verknüpfen**. Die Rückfrage sagt zuerst, was passiert: Es wird nichts gebucht, der Vorschlag gilt als erledigt durch diesen Beleg. Das lässt sich nicht zurücknehmen. Ist bei der Quelle noch nichts gebucht oder verknüpft, steht dort auch, dass danach ihr [Stichtag](/hilfe/finanzen-eingangskorb#stichtag) feststeht.
+
+Bei einem Irrtum bleibt die Verknüpfung bestehen. Fehlt dadurch eine Buchung, trägst du sie von Hand im Kassenbuch nach; die Kassenprüfung sieht, was verknüpft wurde. Anders als Verknüpfen lässt sich **Ignorieren** zurücknehmen.
 
 Verknüpfen geht auch in einem abgeschlossenen Jahr, denn es bucht nichts. Passt die Buchung inzwischen nicht mehr oder gehört sie schon zu einem anderen Vorschlag, sagt die Seite das und lädt die Liste neu. Wähle dann eine andere Buchung, buche oder ignoriere den Vorschlag.
 
@@ -27,12 +29,12 @@ Ist das Jahr der Buchung schon abgeschlossen, lässt sie sich nicht mehr stornie
 
 ## Storno der Quelle {#storno}
 
-Hat die Quelle eine gebuchte Zahlung zurückgenommen, steht oben „Die Quelle hat einen gebuchten Eintrag storniert“. Schritt 1 storniert die Buchung wie oben. In Schritt 2 erscheint die Karte des Stornos mit **Verknüpfen**: Der Vorschlag wird mit dem Storno verknüpft, gebucht wird nichts.
+Hat die Quelle eine gebuchte Zahlung zurückgenommen, steht oben „Die Quelle hat einen gebuchten Eintrag storniert“. Schritt 1 storniert die Buchung wie oben. Dann gibt es zwei Stornos: Das Storno im Kassenbuch aus Schritt 1 hebt die erste Buchung auf. In Schritt 2 erscheint seine Karte; verknüpfe den Storno-Vorschlag der Quelle damit, dann ist er erledigt – gebucht wird nichts.
 
 Ist von dem stornierten Eintrag nichts aus dem Eingangskorb gebucht, gibt es keine Schritte. Hast du die Zahlung von Hand gebucht, storniere sie im Kassenbuch und ignoriere den Vorschlag mit „ändert nichts“.
 
 ## Freigabe {#freigabe}
 
-Ist [Vier-Augen](/hilfe/finanzen-vier-augen) eingeschaltet, wird das Storno beantragt. Schritt 1 zeigt dann „wartet auf Freigabe“. Eine zweite Person mit dem Recht **Buchen** oder **Bestätigen** bestätigt es unter [Freigaben](/hilfe/finanzen-freigaben) – nicht, wer es beantragt hat. Danach geht es auf der Seite des Vorschlags mit Schritt 2 weiter.
+Ist [Vier-Augen](/hilfe/finanzen-vier-augen) eingeschaltet, wird das Storno beantragt. Schritt 1 zeigt dann „wartet auf Freigabe“. Eine zweite Person mit dem Recht **Buchen** oder **Bestätigen** bestätigt es unter [Freigaben](/hilfe/finanzen-freigaben) – nicht, wer es beantragt hat. Schritt 1 sagt, ob sie eine Nachricht bekommt oder ob du ihr Bescheid sagst ([Wer bekommt Bescheid?](/hilfe/finanzen-freigaben#bescheid)); im Kassenbuch führt „Zu den Freigaben“ hin. Danach geht es auf der Seite des Vorschlags mit Schritt 2 weiter.
 
 Läuft die Freigabe ab oder wird sie abgelehnt, ist Schritt 1 wieder offen. Mit **Später** geht es zurück in den Eingangskorb; der Stand bleibt gespeichert, und beim nächsten Öffnen geht es beim offenen Schritt weiter. Passt der Vorschlag gar nicht, ignoriere ihn.

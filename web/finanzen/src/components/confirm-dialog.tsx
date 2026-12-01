@@ -11,7 +11,8 @@ import { useOnline } from '@/lib/online';
  * With hold both buttons are off while busy, and Escape waits too.
  * ready false keeps the confirm button off, e.g. until a box is ticked.
  * lead stands between the title and the text, e.g. the note of four eyes.
- * extra goes left of the buttons (e.g. a help link).
+ * extra goes left of the buttons (e.g. a help link). A question higher
+ * than the screen scrolls; the buttons stay at its lower edge.
  */
 export function ConfirmDialog({
   open,
@@ -83,7 +84,8 @@ export function ConfirmDialog({
             {text}
           </p>
           {children}
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          {/* Sticks to the lower edge; the fade above it shows that a long question scrolls on. */}
+          <div className="bg-surface-container-high before:from-surface-container-high sticky -bottom-6 -mb-6 flex flex-wrap items-center justify-end gap-2 pb-6 before:pointer-events-none before:absolute before:inset-x-0 before:-top-6 before:h-6 before:bg-linear-to-t before:to-transparent">
             {extra && <div className="me-auto">{extra}</div>}
             <Button ref={cancelRef} type="button" variant="ghost" onClick={onCancel} disabled={held} autoFocus>
               {t('action.cancel')}

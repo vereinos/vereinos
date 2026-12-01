@@ -131,8 +131,7 @@ export function EntryCard({ e, title, text, onLink }: { e: Linkable; title?: str
       <EntryFacts e={e} />
       {onLink && (
         <Button variant="outline" disabled={!online} onClick={() => onLink(e)}>
-          {t('inbox.link.link')}
-          <span className="sr-only"> {e.doc_no}</span>
+          {t('inbox.link.linkLabel', { docNo: e.doc_no })}
         </Button>
       )}
     </li>
@@ -236,20 +235,26 @@ export function SearchDialog({ p, open, onClose, onPick }: { p: InboxProposal; o
   const [result, setResult] = useState<{ query: CandidateQuery; entries: InboxCandidate[]; more: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  // Only the answer to the last search counts; an older one arriving late is dropped.
+  const last = useRef(0);
   const run = async (q: CandidateQuery) => {
+    const nr = ++last.current;
     setBusy(true);
     setError(null);
     try {
       const got = await inboxApi.candidates(p.n, q);
-      setResult({ query: q, entries: got.entries, more: got.more });
+      if (nr === last.current) setResult({ query: q, entries: got.entries, more: got.more });
     } catch (e) {
-      setError(e);
+      if (nr === last.current) setError(e);
     } finally {
-      setBusy(false);
+      if (nr === last.current) setBusy(false);
     }
   };
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      last.current++;
+      return;
+    }
     const start = candidateQueryOf(p);
     setForm(start);
     setErrors({});

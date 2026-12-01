@@ -187,6 +187,28 @@ describe('search', () => {
     expect(inbox.callsTo('GET', /candidates/)).toHaveLength(sent);
   });
 
+  it('drops an older answer that arrives after the dialog closed and opened anew', async () => {
+    inbox.items = [proposal(8)];
+    inbox.candidates = [candidate('K1-2026-0050', { text: 'Ostern' }), candidate('K1-2026-0051', { text: 'Pfingsten' })];
+    const app = await openEntry(8);
+    await click(button(section(app.container)!, t('inbox.link.search')));
+    let dialog = openDialog();
+    await until(() => dialog.querySelectorAll('[data-inbox-results] li').length === 2);
+    let release!: () => void;
+    inbox.hold = new Promise((r) => (release = r));
+    await type(field(dialog, t('inbox.link.text')), 'ostern');
+    await submit(dialog, t('inbox.link.find'));
+    inbox.hold = null;
+    await click(button(dialog, t('action.cancel')));
+    await click(button(section(app.container)!, t('inbox.link.search')));
+    dialog = openDialog();
+    await until(() => dialog.querySelectorAll('[data-inbox-results] li').length === 2);
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(dialog.querySelectorAll('[data-inbox-results] li')).toHaveLength(2);
+    expect(inbox.callsTo('GET', /q=ostern/)).toHaveLength(1);
+  });
+
   it('a hit asks before it links', async () => {
     inbox.items = [proposal(6)];
     inbox.candidates = [candidate('K1-2026-0042')];
@@ -323,16 +345,53 @@ describe('a changed entry', () => {
     await submit(openDialog(), t('reverse.request'));
     await until(() => step(app.container, 1).getAttribute('data-state') === 'waiting');
     const one = step(app.container, 1);
-    expect(one.textContent).toContain(t('inbox.steps.waiting'));
+    // The next step for the one who asked: who learns of it, where it waits (the sentence of every approval).
+    expect(one.textContent).toContain(t('inbox.steps.waiting', { notice: t('approvalNotice.sent') }));
     expect(button(one, t('inbox.steps.toApprovals')).getAttribute('href')).toBe('/approvals');
     expect(queryButton(one, t('inbox.steps.reverse'))).toBeUndefined();
-    expect(steps(app.container)!.querySelector('[role="status"]')!.textContent).toContain(t('inbox.steps.requested'));
+    expect(steps(app.container)!.querySelector('[role="status"]')!.textContent).toContain(t('inbox.steps.requested', { notice: t('approvalNotice.sent') }));
     expect(app.container.querySelector('form')).toBeNull();
     // The approval expires: step 1 is open again.
     server.approvals.find((a) => a.object_id === e.id)!.state = 'EXPIRED';
     const again = await openEntry(13);
     await until(() => step(again.container, 1).getAttribute('data-state') === 'open');
     expect(queryButton(step(again.container, 1), t('inbox.steps.reverse'))).toBeDefined();
+  });
+
+  it.each([
+    [true, 'approvalNotice.sent'],
+    [false, 'approvalNotice.tell'],
+  ] as const)('waiting with notifications reaching the role %s says %s', async (reaches, key) => {
+    server.settings.four_eyes = true;
+    server.approvalNotice = reaches;
+    const { p } = booked(18);
+    inbox.items = [p];
+    const app = await openEntry(18);
+    await click(button(step(app.container, 1), t('inbox.steps.reverse')));
+    await submit(openDialog(), t('reverse.request'));
+    await until(() => step(app.container, 1).getAttribute('data-state') === 'waiting');
+    expect(steps(app.container)!.querySelector('[role="status"]')!.textContent).toContain(t('inbox.steps.requested', { notice: t(key) }));
+    // Opened later, the page says the same.
+    const again = await openEntry(18);
+    await until(() => step(again.container, 1).getAttribute('data-state') === 'waiting');
+    expect(step(again.container, 1).querySelector('[data-inbox-step-waiting]')!.textContent).toBe(t('inbox.steps.waiting', { notice: t(key) }));
+  });
+
+  it('the state of a step stands apart from its number', async () => {
+    const { p } = booked(19);
+    inbox.items = [p];
+    const app = await openEntry(19);
+    await until(() => !!step(app.container, 1).querySelector('[data-inbox-step-state]'));
+    expect(step(app.container, 1).querySelector('[data-inbox-step-state]')!.textContent).toBe(t('inbox.steps.state.open'));
+    expect(step(app.container, 2).querySelector('[data-inbox-step-state]')!.textContent).toBe(t('inbox.steps.state.locked'));
+  });
+
+  it('says why "Stornieren" is off when the booked entry cannot be loaded', async () => {
+    inbox.items = [proposal(20, {}, { reverse: { entry_id: '00000000-0000-4000-8000-0000000000aa', reversed_by_id: null, approval_id: null } })];
+    const app = await openEntry(20);
+    await until(() => !!step(app.container, 1).querySelector('[data-inbox-step-no-entry]'));
+    expect(step(app.container, 1).querySelector('[data-inbox-step-no-entry]')!.textContent).toBe(t('inbox.steps.noEntry'));
+    expect((button(step(app.container, 1), t('inbox.steps.reverse')) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('in a closed year it advises the correction by hand', async () => {
@@ -363,6 +422,9 @@ describe('a reversal of the source', () => {
       return server.entries.find((x) => x.reverses_id === e.id)!;
     })();
     await until(() => !!step(app.container, 2).querySelector(`[data-inbox-candidate="${reversal.doc_no}"] button`));
+    // Which reversal is which: the one in the cash book cancels the first entry, the one of the source gets linked.
+    expect(step(app.container, 2).querySelector('[data-inbox-step-link-text]')!.textContent).toBe(t('inbox.steps.linkOpen', { docNo: reversal.doc_no }));
+    expect(linkButton(step(app.container, 2), reversal.doc_no).textContent).toBe(t('inbox.link.linkLabel', { docNo: reversal.doc_no }));
     // Never a booking form for a reversal of the source.
     expect(app.container.querySelector('form')).toBeNull();
     await click(linkButton(step(app.container, 2), reversal.doc_no));
