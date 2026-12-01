@@ -3,7 +3,8 @@
 // rows of the audit log and reminders to count past their period, once a month sends
 // the head of the hash chain of every year with entries to the role
 // settings.notify_role (the monthly anchor), and reminds the roles of a
-// cash box to count it (R3-h). The log gets counts and
+// cash box to count it (R3-h); at the end it fetches the ledger inbox and
+// purges it (Inbox, F8-i). The log gets counts and
 // status codes only: no text, amount, document number, hash or account.
 package daily
 
@@ -18,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/approvalnotice"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/inbox"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/notify"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
 )
@@ -54,6 +56,7 @@ type Store interface {
 	DueCountReminders(ctx context.Context) ([]store.CountReminder, error)
 	MarkCountReminder(ctx context.Context, accountID, occasion, dueOn string) error
 	PurgeCountReminders(ctx context.Context) (int, error)
+	PurgeInbox(ctx context.Context) (int, error)
 }
 
 // Notifier sends a notification and returns the status of the core
@@ -62,10 +65,12 @@ type Notifier interface {
 	Send(ctx context.Context, n notify.Notification) (int, error)
 }
 
-// Loop runs Run at once and at every tick until ctx ends.
-func Loop(ctx context.Context, st Store, n Notifier, ap *approvalnotice.Notice, log *slog.Logger, tick <-chan time.Time) {
+// Loop runs Run and then Inbox at once and at every tick until ctx ends.
+// in nil fetches nothing (sign-in not configured).
+func Loop(ctx context.Context, st Store, n Notifier, ap *approvalnotice.Notice, in InboxFetcher, log *slog.Logger, tick <-chan time.Time) {
 	for {
 		Run(ctx, st, n, ap, log)
+		Inbox(ctx, st, in, log)
 		select {
 		case <-ctx.Done():
 			return
@@ -378,4 +383,31 @@ func countNotification(r store.CountReminder, role string) notify.Notification {
 		}
 	}
 	return n
+}
+
+// InboxFetcher fetches every connected source of the ledger inbox within
+// the limits of the daily run (*inbox.Fetcher); it logs itself.
+type InboxFetcher interface {
+	FetchDaily(ctx context.Context) []inbox.Result
+}
+
+// InboxStore is what Inbox needs of the database (*store.Store).
+type InboxStore interface {
+	PurgeInbox(ctx context.Context) (int, error)
+}
+
+// Inbox is the end of the daily run (F8-i): it fetches every connected
+// source of the ledger inbox (in nil: none), then deletes the rows of
+// ledger_inbox past their period.
+func Inbox(ctx context.Context, st InboxStore, in InboxFetcher, log *slog.Logger) {
+	if in != nil {
+		in.FetchDaily(ctx)
+	}
+	rows, err := st.PurgeInbox(ctx)
+	switch {
+	case err != nil && ctx.Err() == nil:
+		log.Error("finanzen: purging the ledger inbox failed", "err", err)
+	case rows > 0:
+		log.Info("finanzen: ledger inbox purged", "rows", rows)
+	}
 }

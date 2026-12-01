@@ -176,6 +176,7 @@ type AccountExport struct {
 	Reserves           []ReserveRef         `json:"reserves"`
 	ReserveMoves       []ReserveMoveRef     `json:"reserve_moves"`
 	Approvals          []ApprovalRef        `json:"approvals"`
+	LedgerSources      []LedgerSourceRef    `json:"ledger_sources"`
 	AuditLog           []AuditEntry         `json:"audit_log"`
 }
 
@@ -207,7 +208,7 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 		Drafts: []DraftRef{}, NumberFloorsSet: []FloorRef{}, CashCounts: []CountRef{}, YearClosings: []ClosingRef{},
 		AuditSignatures: []AuditSignatureRef{}, AuditDrafts: []AuditDraftRef{}, ReopenRequests: []ReopenRequestRef{},
 		ReopenDecisions: []ReopenDecisionRef{}, CarryCorrections: []CarryCorrectionRef{}, Budgets: []BudgetRef{}, Reserves: []ReserveRef{},
-		ReserveMoves: []ReserveMoveRef{}, Approvals: []ApprovalRef{}, AuditLog: []AuditEntry{}}
+		ReserveMoves: []ReserveMoveRef{}, Approvals: []ApprovalRef{}, LedgerSources: []LedgerSourceRef{}, AuditLog: []AuditEntry{}}
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, `SELECT updated_at FROM settings WHERE id = 1 AND updated_by_sub = ?`, sub).Scan(&out.SettingsUpdatedAt)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -334,6 +335,9 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 			}, sub); err != nil {
 			return err
 		}
+		if out.LedgerSources, err = s.ledgerSourcesBy(ctx, tx, sub); err != nil {
+			return err
+		}
 		return collect(ctx, tx, &out.AuditLog, `SELECT at, action, object_id, detail FROM audit_log WHERE sub = ? ORDER BY at, id`,
 			func(r *sql.Rows) (a AuditEntry, err error) {
 				err = r.Scan(&a.At, &a.Action, &a.ObjectID, &a.Detail)
@@ -384,6 +388,7 @@ func (s *Store) EraseAccount(ctx context.Context, sub string) (rows int64, audit
 			`UPDATE audit_drafts SET created_by_sub = NULL WHERE created_by_sub = ?`,
 			`UPDATE budgets SET created_by_sub = NULL WHERE created_by_sub = ? AND state = 'DRAFT'`,
 			`UPDATE reserves SET created_by_sub = NULL WHERE created_by_sub = ?`,
+			`UPDATE ledger_sources SET connected_by_sub = NULL WHERE connected_by_sub = ?`,
 		} {
 			res, err := tx.ExecContext(ctx, q, sub)
 			if err != nil {
