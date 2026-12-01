@@ -340,6 +340,9 @@ func (s *Store) ConfirmApproval(ctx context.Context, id, payloadSHA256, sub stri
 			if p.Action != a.Action || p.AccountID != a.ObjectID {
 				return errOtherObject
 			}
+			// The check value comes before closeCashBox's checkClosing, so an
+			// inactive box or a closed year may answer ErrCashBoxChanged or
+			// a balance error first; both are a 409 and leave it pending.
 			countID, cents, err := s.cashBoxState(ctx, tx, p.AccountID, p.Day)
 			if err != nil {
 				return err

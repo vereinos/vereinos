@@ -598,8 +598,8 @@ func TestApprovalCloseCashBoxChanged(t *testing.T) {
 
 // TestApprovalCashBoxDecided: both actions expire after 7 days, are
 // withdrawn or declined, and a decided one is closed; a confirmation
-// racing a withdrawal or another confirmation takes effect at most once
-// (F4d-viii AK 7).
+// racing a withdrawal or another confirmation has exactly one winner and
+// takes effect once only if a confirmation wins (F4d-viii AK 7).
 func TestApprovalCashBoxDecided(t *testing.T) {
 	ctx := context.Background()
 	f, box := closeBoxFixture(t)
@@ -633,52 +633,77 @@ func TestApprovalCashBoxDecided(t *testing.T) {
 		t.Fatalf("%d effects", n)
 	}
 
-	// Racing: confirm against withdraw, and two confirmations.
+	// Racing: confirm against withdraw, and two confirmations. Every pass
+	// has a fresh database, so each one checks the invariant on its own:
+	// exactly one winner, the state of the winner, and one effect only
+	// for a confirmation.
 	for _, action := range []string{ActionOpenCashBox, ActionCloseCashBox} {
 		for _, second := range []string{"withdraw", "confirm"} {
-			a := request(action)
-			var wg sync.WaitGroup
-			errs := make([]error, 2)
-			run := func(i int, fn func() error) {
-				defer wg.Done()
-				errs[i] = fn()
-			}
-			wg.Add(2)
-			go run(0, func() error { _, err := f.s.ConfirmApproval(ctx, a.ID, a.PayloadSHA256, "sub-vorstand"); return err })
-			go run(1, func() error {
-				if second == "withdraw" {
-					_, err := f.s.CancelApproval(ctx, a.ID, "sub-req")
-					return err
-				}
-				_, err := f.s.ConfirmApproval(ctx, a.ID, a.PayloadSHA256, "sub-zweite")
-				return err
-			})
-			wg.Wait()
-			ok := 0
-			for _, err := range errs {
-				switch {
-				case err == nil:
-					ok++
-				case !errors.Is(err, ErrApprovalClosed):
-					t.Fatalf("%s/%s: %v", action, second, err)
-				}
-			}
-			if ok != 1 {
-				t.Fatalf("%s/%s: %d succeeded: %v", action, second, ok, errs)
-			}
-			state := f.str(t, `SELECT state FROM approvals WHERE id = ?`, a.ID)
-			var effect int
-			if action == ActionOpenCashBox {
-				effect = f.count(t, `SELECT count(*) FROM accounts WHERE code = 'F9'`)
-			} else {
-				effect = f.count(t, `SELECT count(*) FROM accounts WHERE id = ? AND active = 0`, box)
-			}
-			if (state == ApprovalConfirmed) != (effect == 1) || effect > 1 {
-				t.Fatalf("%s/%s: state %s, effect %d", action, second, state, effect)
-			}
-			if state == ApprovalConfirmed {
-				return
+			for round := range 3 {
+				raceCashBoxApproval(t, action, second, round)
 			}
 		}
+	}
+}
+
+func raceCashBoxApproval(t *testing.T, action, second string, round int) {
+	t.Helper()
+	ctx := context.Background()
+	f, box := closeBoxFixture(t)
+	var a Approval
+	if action == ActionOpenCashBox {
+		a = f.requestOpen(t, FestkasseInput{Code: "F9", Name: "Fest", BookedOn: "2026-06-13"}, "sub-req")
+	} else {
+		a = f.requestCloseBox(t, box, f.bank, "2026-06-13", "sub-req")
+	}
+	name := fmt.Sprintf("%s/%s/%d", action, second, round)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	run := func(i int, fn func() error) {
+		defer wg.Done()
+		<-start
+		errs[i] = fn()
+	}
+	wg.Add(2)
+	go run(0, func() error { _, err := f.s.ConfirmApproval(ctx, a.ID, a.PayloadSHA256, "sub-vorstand"); return err })
+	go run(1, func() error {
+		if second == "withdraw" {
+			_, err := f.s.CancelApproval(ctx, a.ID, "sub-req")
+			return err
+		}
+		_, err := f.s.ConfirmApproval(ctx, a.ID, a.PayloadSHA256, "sub-zweite")
+		return err
+	})
+	close(start)
+	wg.Wait()
+	winner := -1
+	for i, err := range errs {
+		switch {
+		case err == nil:
+			if winner >= 0 {
+				t.Fatalf("%s: both succeeded", name)
+			}
+			winner = i
+		case !errors.Is(err, ErrApprovalClosed):
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	if winner < 0 {
+		t.Fatalf("%s: no winner: %v", name, errs)
+	}
+	want, wantEffect := ApprovalConfirmed, 1
+	if winner == 1 && second == "withdraw" {
+		want, wantEffect = ApprovalWithdrawn, 0
+	}
+	state := f.str(t, `SELECT state FROM approvals WHERE id = ?`, a.ID)
+	var effect int
+	if action == ActionOpenCashBox {
+		effect = f.count(t, `SELECT count(*) FROM accounts WHERE code = 'F9'`)
+	} else {
+		effect = f.count(t, `SELECT count(*) FROM accounts WHERE id = ? AND active = 0`, box)
+	}
+	if state != want || effect != wantEffect {
+		t.Fatalf("%s: winner %d, state %s (want %s), effect %d (want %d)", name, winner, state, want, effect, wantEffect)
 	}
 }
