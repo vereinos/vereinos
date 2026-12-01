@@ -6,8 +6,8 @@
 // (KeyTTL in core/internal/notify), and an approval expires after 7 days.
 //
 // The text says only that, and until when, something waits; for a
-// closing also the year, for opening or closing a cash box or a change
-// of an account the code of the account. No name, role, subject, amount,
+// closing also the year, for opening or closing a cash box, a change
+// of an account or a count with a difference the code of the account. No name, role, subject, amount,
 // reason or document number. Nothing here logs.
 package approvalnotice
 
@@ -129,6 +129,11 @@ func Message(a store.Approval, role, moduleURL string) notify.Notification {
 		text = notify.Text{
 			"de": "Eine Änderung am Konto " + a.ObjectID + " wartet auf die Bestätigung durch eine zweite Person, die Bestätigen oder Einrichten darf." + de,
 			"en": "A change of the account " + a.ObjectID + " is waiting for confirmation by a second person who may confirm or set up." + en,
+		}
+	case a.Action == store.ActionCountDifference && code.MatchString(a.CashBox):
+		text = notify.Text{
+			"de": "Eine Zählung der Kasse " + a.CashBox + " mit Differenz wartet auf die Bestätigung durch eine zweite Person, die Buchen oder Bestätigen darf." + de,
+			"en": "A count of the cash box " + a.CashBox + " with a difference is waiting for confirmation by a second person who may book or confirm." + en,
 		}
 	default:
 		text = notify.Text{

@@ -4,14 +4,25 @@ Ist das [Vier-Augen-Prinzip](/hilfe/finanzen-einrichten#vier-augen) eingeschalte
 
 ## Umfang {#umfang}
 
-- **Braucht eine zweite Person:** ein [Storno](/hilfe/finanzen#storno), ein [Jahresabschluss](/hilfe/finanzen-abschluss), [Festkasse](/hilfe/finanzen-festkasse) öffnen und Kasse schließen, das Ausschalten des Prinzips und sechs Kontoänderungen:
+- **Braucht eine zweite Person:** ein [Storno](/hilfe/finanzen#storno), ein [Jahresabschluss](/hilfe/finanzen-abschluss), [Festkasse](/hilfe/finanzen-festkasse) öffnen und Kasse schließen, eine [Zählung mit Differenz](#zaehlung), das Ausschalten des Prinzips und sechs Kontoänderungen:
   - ein Konto anlegen (Girokonto oder Barkasse),
   - ein Konto deaktivieren,
   - ein Konto wieder aktivieren, auch eine geschlossene Kasse,
   - die Kassenart ändern,
   - Rollen einer Teilkasse zuordnen,
   - den Anfangsbestand von Hand setzen.
-- **Wirkt sofort, ohne zweite Person:** Buchungen, Zählungen samt Kassendifferenz, Name, Bereich und IBAN-Ziffern eines Kontos, Kategorien, Kostenstellen, der Haushaltsplan und die übrigen Einstellungen – auch die Rolle für Benachrichtigungen.
+- **Wirkt sofort, ohne zweite Person:** Buchungen, Zählungen ohne Differenz, jede Zählung einer Theke (offene Ladenkasse) samt Tageslosung, Name, Bereich und IBAN-Ziffern eines Kontos, Kategorien, Kostenstellen, der Haushaltsplan und die übrigen Einstellungen – auch die Rolle für Benachrichtigungen.
+
+## Zählung mit Differenz {#zaehlung}
+
+Zählst du eine Kasse, in der jede Buchung einzeln steht, und weicht das Geld vom Kassenbuch ab, heißt der Knopf **Zählung beantragen**. Gespeichert wird noch nichts:
+
+- **Bis zur Bestätigung** gilt die Kasse als nicht gezählt: kein Beleg, keine Differenzbuchung, kein Schließen der Kasse; die Erinnerung zum Zählen läuft weiter.
+- **Bestätigen** darf eine zweite Person mit **Buchen** oder **Bestätigen**, eine Teilkasse nie. Sie sieht unter Freigaben die Stückelung; am besten vergleicht sie sie mit dem Geld auf dem Tisch. Bestätigen heißt: Diese Differenz darf gebucht werden – nicht „Ich war beim Zählen dabei“.
+- **Mit der Bestätigung** entstehen Zählung und Differenzbuchung im Namen der zählenden Person, gebucht auf den Tag der Zählung. Kommt die Bestätigung mehr als einen Tag später, steht die Buchung als Nachbuchung im Kassenbuch.
+- **Wird inzwischen** auf der Kasse bis zum Tag der Zählung gebucht oder neu gezählt, gilt der Antrag nicht mehr: zurückziehen, neu zählen, neu beantragen. Abgelehnt oder abgelaufen gibt es keine Zählung.
+
+**Ohne zweite Person bleiben:** eine Zählung ohne Differenz, jede Zählung einer Theke (ihr Überschuss ist die Tageslosung) und eine gewöhnliche Buchung vor der Zählung, etwa eine Ausgabe „Fehlbetrag“, nach der die Zählung aufgeht. Solche Buchungen tragen Belegnummer und Person und stehen im Kassenbuch; die Kassenprüfung sollte sie sich ansehen.
 
 ## Reihenfolge beim Einrichten {#reihenfolge}
 

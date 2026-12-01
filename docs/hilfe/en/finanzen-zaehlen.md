@@ -34,6 +34,8 @@ A box where every income and expense is booked singly should fit exactly. If it 
 
 If someone booked on the box in the meantime, the treasury says so on saving and names the new balance. Your pieces stay; check the difference and save again. If the box still holds the same money, that is fine.
 
+When [four eyes](/hilfe/finanzen-vier-augen#zaehlung) is on, the button reads **Request count** for a difference: the count and the difference entry are made only when a second person confirms. Until then the box counts as not counted.
+
 ## Daily report and count record {#bericht}
 
 After saving you see Counted, Cash book, Difference and – if something was booked – the **document number**. **Print the daily report** (open till) or **Print the count record** (box with single entries) opens the page to print in a new window: with the denominations, the sum, a control number to compare with the saved state and a line for the signature. If the browser blocks the window, the treasury says so; allow pop-ups for this page then.

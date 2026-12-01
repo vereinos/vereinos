@@ -6,6 +6,7 @@ import type {
   Approval,
   CashMode,
   CloseCashBoxPayload,
+  CountDifferencePayload,
   CloseYearPayload,
   OpenCashBoxPayload,
   AuditDraft,
@@ -1126,6 +1127,19 @@ export class FakeServer {
       return ok(this.previewOf(a, day));
     }
     if (seg[4] !== 'counts' || method !== 'POST') return null;
+    return this.saveCount(a, day, body, this.settings.four_eyes);
+  }
+
+  /**
+   * POST …/counts on a for day as store.saveCount; gated: with four eyes
+   * a ledger box with a difference becomes the approval COUNT_DIFFERENCE
+   * (202), nothing saved (F4d-vii).
+   */
+  private saveCount(a: Account, day: string, body: any, gated: boolean): Answer {
+    const ok = (b: unknown, status = 200): Answer => ({ status, body: structuredClone(b) });
+    const no = (status: number, code: string, extra: Record<string, unknown> = {}): Answer => ({ status, body: { error: code, ...extra } });
+    if (a.kind !== 'CASH' || !a.cash_mode) return no(409, 'not_cash');
+    const year = Number(day.slice(0, 4));
     const denoms = body.denominations as Record<string, number>;
     if (!denoms || Object.entries(denoms).some(([k, n]) => !DENOMS.includes(Number(k)) || !Number.isInteger(n) || n < 0 || n > 1_000_000)) return no(400, 'invalid');
     if (this.restore.locked) return no(409, 'restore_unconfirmed');
@@ -1157,6 +1171,31 @@ export class FakeServer {
         const c = this.categories.find((x) => x.id === l.category_id);
         if (!c) return no(422, 'unknown_category');
         if (!(c.direction === 'BOTH' || c.direction === (kind === 'OUT' ? 'OUT' : 'IN'))) return no(422, 'category_direction');
+      }
+      if (gated && a.cash_mode === 'LEDGER') {
+        if (this.approvals.some((x) => x.state === 'PENDING' && x.action === 'COUNT_DIFFERENCE' && x.object_id === a.id)) return no(409, 'approval_pending');
+        const full = Object.fromEntries(DENOMS.map((d) => [String(d), denoms[String(d)] ?? 0]));
+        const payload: CountDifferencePayload = {
+          action: 'COUNT_DIFFERENCE',
+          account_id: a.id,
+          counted_on: day,
+          mode: 'LEDGER',
+          denominations: full,
+          counted_cents: counted,
+          book_cents: p.book_cents,
+          diff_cents: diff,
+          last_count_id: this.lastCount(a.id)?.id ?? null,
+          lines: lines.map((l) => ({ area: l.area, category_id: l.category_id, cost_center_id: l.cost_center_id ?? null, amount_cents: l.amount_cents })),
+          reason: reason!.trim(),
+        };
+        const categories = Object.fromEntries(
+          lines.map((l) => {
+            const c = this.categories.find((x) => x.id === l.category_id)!;
+            return [c.id, { de: c.name_de, en: c.name_en }];
+          }),
+        );
+        const ap = this.addApproval({ action: 'COUNT_DIFFERENCE', object_id: a.id, cash_box: a.code, payload, categories, mine: true, accounts: [a.id] });
+        return ok({ approval: FakeServer.view(ap), notified: this.notifiedNow() }, 202);
       }
       const [dd, mm, yy] = [day.slice(8), day.slice(5, 7), day.slice(0, 4)];
       const text = `${kind === 'TAKINGS' ? 'Tageslosung' : 'Kassendifferenz Zählung'} ${dd}.${mm}.${yy}`;
@@ -1457,7 +1496,7 @@ export class FakeServer {
   }
 
   /** Adds an approval (PENDING, of another account unless mine): of the reversal of an entry unless action says otherwise. */
-  addApproval(a: Partial<Approval> & { object_id: string }): Approval & { accounts: string[] } {
+  addApproval(a: Partial<Approval & { accounts: string[] }> & { object_id: string }): Approval & { accounts: string[] } {
     const e = (a.action ?? 'REVERSE') === 'REVERSE' ? this.entries.find((x) => x.id === a.object_id) : undefined;
     const accounts = e ? [...new Set(this.pairOf(e).map((o) => o.account_id))].sort() : [];
     const out = {
@@ -1503,7 +1542,9 @@ export class FakeServer {
               ? has(RIGHT_CONFIRM) || all(RIGHT_SETUP, RIGHT_BOOK)
               : action === 'ACCOUNT_CHANGE'
                 ? has(RIGHT_CONFIRM, RIGHT_SETUP)
-                : false;
+                : action === 'COUNT_DIFFERENCE'
+                  ? has(RIGHT_BOOK, RIGHT_CONFIRM)
+                  : false;
     const seen = (a: Approval & { accounts: string[] }) =>
       whole ? a.mine || mayDecide(a.action) : a.accounts.length > 0 && a.accounts.every((x) => this.inScope(x));
     if (method === 'GET' && !seg[3]) {
@@ -1543,6 +1584,15 @@ export class FakeServer {
     } else if (a.action === 'ACCOUNT_CHANGE') {
       const refused = this.applyAccountChange(a.payload as AccountChangePayload);
       if (refused) return refused;
+    } else if (a.action === 'COUNT_DIFFERENCE') {
+      // The check value first, then the checks of the count, as the requesting account.
+      const p = a.payload as CountDifferencePayload;
+      const box = this.accounts.find((x) => x.id === p.account_id);
+      if (!box || box.cash_mode !== p.mode || this.previewOf(box, p.counted_on).book_cents !== p.book_cents || (this.lastCount(box.id)?.id ?? null) !== p.last_count_id) {
+        return no(409, 'count_changed');
+      }
+      const saved = this.saveCount(box, p.counted_on, p, false);
+      if (saved.status !== 201) return saved;
     } else if (a.action === 'CLOSE_CASH_BOX') {
       const p = a.payload as CloseCashBoxPayload;
       const box = this.accounts.find((x) => x.id === p.account_id);

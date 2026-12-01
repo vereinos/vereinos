@@ -751,3 +751,140 @@ test('Kontodialoge mit Vier-Augen', async ({ page, vos }, info) => {
     }),
   );
 });
+
+/** Counts the ledger box accountId with one 10-euro note and one 5-euro note and a reason; the note of four eyes stands right above "Zählung beantragen". */
+async function countShort(page: Page, accountId: string): Promise<Locator> {
+  await page.goto(`/count?account=${encodeURIComponent(accountId)}`);
+  await expect(page.getByRole('heading', { level: 1, name: t('count.title') })).toBeVisible();
+  await page.locator('#count-1000').fill('1');
+  await page.locator('#count-500').fill('1');
+  await page.getByLabel(t('count.reason'), { exact: true }).fill('Wechselgeld falsch herausgegeben');
+  const category = page.getByLabel(t('form.category'), { exact: true });
+  if (!(await category.inputValue())) await category.selectOption({ index: 1 });
+  const request = page.getByRole('button', { name: t('countApproval.request'), exact: true });
+  await expect(request).toBeVisible();
+  await expect(page.getByRole('button', { name: t('count.save'), exact: true })).toHaveCount(0);
+  return request;
+}
+
+/** The counts of accountId in the year of today (GET …/counts, reading only). */
+async function countsOf(page: Page, accountId: string): Promise<{ diff_cents: number; entry: { doc_no: string } | null }[]> {
+  const year = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin', year: 'numeric' }).format(new Date());
+  const r = await pageFetch(page, 'GET', `/api/accounts/${accountId}/counts?year=${year}`);
+  expect(r.status, 'reading the counts').toBe(200);
+  return (JSON.parse(r.text) as { counts: { diff_cents: number; entry: { doc_no: string } | null }[] }).counts;
+}
+
+// A count with a difference under four eyes (F4d-vii): Anna counts a
+// ledger box short and asks; money moves before Ole confirms, so his
+// confirmation fails with count_changed and he declines. Anna counts
+// again and asks anew, Ole confirms in his own session: count and
+// difference entry are in the cash book. The box gets its money through
+// the API before four eyes goes on. Locks as "Festkasse mit Freigabe".
+test('Zählung mit Differenz mit Freigabe', async ({ page, vos }, info) => {
+  test.setTimeout(240_000);
+  const n = slot(info);
+  const box = `Z${n}`;
+  await signIn(page);
+  await withLock('finanzen-vorjahr-y1', () =>
+    withLock(FOUR_EYES, async () => {
+      try {
+        await fourEyesOff(page, info);
+        const made = await pageFetch(page, 'POST', '/api/accounts', { code: box, name: `Kasse Zählung ${n}`, kind: 'CASH', cash_mode: 'LEDGER' });
+        expect(made.status, 'creating the cash box').toBe(201);
+        const boxId = (JSON.parse(made.text) as { id: string }).id;
+        const kId = await accountId(page, BANK.code);
+        const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date());
+        const moved = await pageFetch(page, 'POST', '/api/entries', { kind: 'TRANSFER', account_id: kId, to_account_id: boxId, booked_on: today, text: 'Wechselgeld Zählprobe', amount_cents: 2000 });
+        expect(moved.status, 'booking into the box').toBe(201);
+        await fourEyesOn(page);
+
+        // 1. Anna counts 15 € of 20 €: the note right above "Zählung beantragen", nothing is saved.
+        const request = await countShort(page, boxId);
+        const hint = page.getByText(t('countApproval.hint', notice), { exact: true });
+        await expect(hint).toBeVisible();
+        await request.evaluate((el) => el.scrollIntoView({ block: 'end', behavior: 'instant' }));
+        await expect(hint).toBeInViewport();
+        await expect(request).toBeInViewport();
+        await vos.check('Zählung mit Differenz, Hinweis und Knopf');
+        await request.click();
+        const asked = status(page, t('countApproval.requested', { code: box, ...notice }));
+        await expect(asked).toBeVisible();
+        await expect(asked.getByText(t('countApproval.notCounted'), { exact: true })).toBeVisible();
+        await expect(asked.getByRole('link', { name: t('countApproval.toApprovals'), exact: true })).toBeVisible();
+        await expect(page.getByRole('button', { name: t('count.printRecord'), exact: true })).toHaveCount(0);
+        expect(await countsOf(page, boxId), 'no count yet').toEqual([]);
+        await show(asked);
+        await vos.check('Zählung mit Differenz beantragt');
+
+        // 2. Her own card: no "Bestätigen".
+        await asked.getByRole('link', { name: t('countApproval.toApprovals'), exact: true }).click();
+        const title = t('countApproval.card.title', { code: box });
+        const own = openCard(page, title);
+        await expect(own.getByText(t('countApproval.card.mineText', notice), { exact: true })).toBeVisible();
+        await expect(own.getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.confirm'), title }), exact: true })).toHaveCount(0);
+        await show(own);
+        await vos.check('Freigaben, eigene Zählung mit Differenz');
+
+        // 3. Money leaves the box before Ole confirms: his confirmation fails, he declines.
+        const out = await pageFetch(page, 'POST', '/api/entries', { kind: 'TRANSFER', account_id: boxId, to_account_id: kId, booked_on: today, text: 'Einzahlung Zählprobe', amount_cents: 200 });
+        expect(out.status, 'booking out of the box').toBe(201);
+        await signInAs(page, info, OLE);
+        await page.goto('/approvals');
+        const foreign = openCard(page, title);
+        expect(plain((await foreign.textContent()) ?? '')).toContain(`${t('count.reason')}Wechselgeld falsch herausgegeben`);
+        const confirmIt = foreign.getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.confirm'), title }), exact: true });
+        await expect(confirmIt).toBeVisible();
+        await show(foreign);
+        await vos.check('Freigaben, Zählung mit Differenz einer anderen Person');
+        const countId = (await pendingOf(page)).find((a) => a.action === 'COUNT_DIFFERENCE')!.id;
+        // The refusal is the point of this step.
+        vos.expectAnswer(`/api/approvals/${countId}/confirm`, 409);
+        await confirmIt.click();
+        const confirm = page.getByRole('dialog', { name: t('countApproval.card.confirmTitle', { code: box }) });
+        // The dialog shows the pieces to compare with the money: its start, then its buttons.
+        const pieces = confirm.getByText(t('countApproval.card.pieces'), { exact: true });
+        await atStart(confirm, confirm.getByText(t('countApproval.card.confirmText'), { exact: true }));
+        await vos.check('Freigaben, Zählung bestätigen, Anfang');
+        await pieces.scrollIntoViewIfNeeded();
+        await expect(pieces).toBeVisible();
+        const book = confirm.getByRole('button', { name: t('countApproval.card.confirmButton'), exact: true });
+        await reachable(confirm, book);
+        await vos.check('Freigaben, Zählung bestätigen, Stückelung und Knöpfe');
+        await book.click();
+        const changed = page.getByRole('alert').filter({ hasText: t('error.code.count_changed_approvalCount') });
+        await expect(changed).toBeVisible();
+        await show(changed);
+        await vos.check('Freigaben, Zählung hat sich geändert');
+        expect((await pendingOf(page)).some((a) => a.action === 'COUNT_DIFFERENCE'), 'still open').toBe(true);
+        await openCard(page, title).getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.decline'), title }), exact: true }).click();
+        const decline = page.getByRole('dialog', { name: t('countApproval.card.declineTitle') });
+        await decline.getByRole('button', { name: t('approvals.decline'), exact: true }).click();
+        await expect(status(page, t('countApproval.card.declineDone'))).toBeVisible();
+
+        // 4. Anna counts again and asks anew; Ole confirms in his own session.
+        await signInAs(page, info);
+        expect(await countsOf(page, boxId), 'declined: no count').toEqual([]);
+        await (await countShort(page, boxId)).click();
+        await expect(status(page, t('countApproval.requested', { code: box, ...notice }))).toBeVisible();
+        await signInAs(page, info, OLE);
+        await page.goto('/approvals');
+        await openCard(page, title).getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.confirm'), title }), exact: true }).click();
+        const final = page.getByRole('dialog', { name: t('countApproval.card.confirmTitle', { code: box }) });
+        await final.getByRole('button', { name: t('countApproval.card.confirmButton'), exact: true }).click();
+        await expect(final).toBeHidden();
+        await expect(status(page, t('countApproval.card.confirmDone', { code: box }))).toBeVisible();
+
+        // 5. Count and difference entry are in the cash book, as Anna's.
+        await signInAs(page, info);
+        const counts = await countsOf(page, boxId);
+        expect(counts.map((c) => c.diff_cents), 'one count with the shortfall').toEqual([-300]);
+        await page.goto(`/?account=${encodeURIComponent(boxId)}`);
+        await expect.poll(async () => (await page.locator('main').textContent()) ?? '').toContain(counts[0]!.entry!.doc_no);
+        await expect(page.getByText(/Kassendifferenz Zählung/).first()).toBeVisible();
+      } finally {
+        await fourEyesOff(page, info);
+      }
+    }),
+  );
+});

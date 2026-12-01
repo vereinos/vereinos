@@ -969,6 +969,28 @@ export const ACTION_CLOSE_YEAR = 'CLOSE_YEAR';
 export const ACTION_OPEN_CASH_BOX = 'OPEN_CASH_BOX';
 export const ACTION_CLOSE_CASH_BOX = 'CLOSE_CASH_BOX';
 export const ACTION_ACCOUNT_CHANGE = 'ACCOUNT_CHANGE';
+export const ACTION_COUNT_DIFFERENCE = 'COUNT_DIFFERENCE';
+
+/**
+ * The content of an approval of a count with a difference (action
+ * COUNT_DIFFERENCE, F4d-vii): the whole count of a cash box with single
+ * entries. mode, book_cents and last_count_id are what it is bound to;
+ * the lines name categories by ID (Approval.categories has their names).
+ */
+export interface CountDifferencePayload {
+  action: string;
+  account_id: string;
+  counted_on: string;
+  mode: CashMode;
+  /** Pieces by denomination in cents, all 15. */
+  denominations: Record<string, number>;
+  counted_cents: number;
+  book_cents: number;
+  diff_cents: number;
+  last_count_id: string | null;
+  lines: { area: string; category_id: string; cost_center_id: string | null; amount_cents: number }[];
+  reason: string;
+}
 
 /** The fields of an ACCOUNT_CHANGE (F4d-vi, store.Field*). */
 export const ACCOUNT_CHANGE_FIELDS = ['CREATE', 'ACTIVE', 'CASH_MODE', 'SUB_CASH', 'OPENING'] as const;
@@ -1057,16 +1079,18 @@ export interface Approval {
   id: string;
   action: string;
   object_id: string;
-  /** By action: ReversePayload, CloseYearPayload, OpenCashBoxPayload, CloseCashBoxPayload, AccountChangePayload, {action} for FOUR_EYES_OFF; read it only after checking action. */
-  payload: ReversePayload | CloseYearPayload | OpenCashBoxPayload | CloseCashBoxPayload | AccountChangePayload | { action: string };
+  /** By action: ReversePayload, CloseYearPayload, OpenCashBoxPayload, CloseCashBoxPayload, AccountChangePayload, CountDifferencePayload, {action} for FOUR_EYES_OFF; read it only after checking action. */
+  payload: ReversePayload | CloseYearPayload | OpenCashBoxPayload | CloseCashBoxPayload | AccountChangePayload | CountDifferencePayload | { action: string };
   payload_sha256: string;
   state: ApprovalState;
   requested_at: string;
   expires_at: string;
   decided_at: string | null;
   mine: boolean;
-  /** The code of the cash box of OPEN_CASH_BOX and CLOSE_CASH_BOX. */
+  /** The code of the cash box of OPEN_CASH_BOX, CLOSE_CASH_BOX and COUNT_DIFFERENCE. */
   cash_box?: string;
+  /** COUNT_DIFFERENCE: the names of the categories of its lines by ID. */
+  categories?: Record<string, { de: string; en: string | null }>;
 }
 
 /** PUT /api/settings switching four eyes off while it is on (202): the settings saved and the approval FOUR_EYES_OFF. */

@@ -34,6 +34,8 @@ Bei einer Kasse, in der jede Einnahme und Ausgabe einzeln gebucht wird, sollte d
 
 Hat jemand in der Zwischenzeit auf der Kasse gebucht, sagt die Kasse das beim Speichern und nennt den neuen Stand. Deine Stückzahlen bleiben stehen; prüf die Differenz und speichere noch einmal. Liegt noch dasselbe Geld in der Kasse, passt das so.
 
+Ist das [Vier-Augen-Prinzip](/hilfe/finanzen-vier-augen#zaehlung) eingeschaltet, heißt der Knopf bei einer Differenz **Zählung beantragen**: Zählung und Differenzbuchung entstehen erst, wenn eine zweite Person bestätigt. Bis dahin gilt die Kasse als nicht gezählt.
+
 ## Kassenbericht und Zählprotokoll {#bericht}
 
 Nach dem Speichern stehen Gezählt, Laut Kassenbuch, Differenz und – wenn gebucht wurde – die **Belegnummer** da. **Kassenbericht drucken** (offene Ladenkasse) bzw. **Zählprotokoll drucken** (Kasse mit Einzelbuchungen) öffnet die Seite zum Drucken in einem neuen Fenster: mit Stückelung, Rechnung, einer Kontrollnummer zum Vergleichen mit dem gespeicherten Stand und Zeile für die Unterschrift. Blockiert der Browser das Fenster, sagt die Kasse das; erlaube dann Pop-ups für diese Seite.

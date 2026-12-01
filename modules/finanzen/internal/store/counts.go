@@ -279,8 +279,26 @@ func checkDayCounted(ctx context.Context, q querier, account, day string) error 
 // TAKINGS with the lines of in (a negative one is ErrTakingsNegative); a
 // ledger box books a difference as IN or OUT with reason and lines. The
 // entry goes the way of every booking (number, chain, late, cash box
-// not below 0) with source COUNT. It writes COUNT_SAVED.
+// not below 0) with source COUNT. It writes COUNT_SAVED. With four eyes
+// on (read in the same transaction) a count of a ledger box with a
+// difference changes nothing and answers ErrFourEyes:
+// RequestCountDifference asks for it then (F4d-vii).
 func (s *Store) SaveCount(ctx context.Context, accountID string, in CountInput, sub string) (Count, error) {
+	var out Count
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		var err error
+		out, err = s.saveCount(ctx, tx, accountID, in, sub, true)
+		return err
+	})
+	if err != nil {
+		return Count{}, err
+	}
+	return out, nil
+}
+
+// saveCount is the effect of SaveCount in tx; gated asks four eyes
+// before a difference of a ledger box is booked.
+func (s *Store) saveCount(ctx context.Context, tx *sql.Tx, accountID string, in CountInput, sub string, gated bool) (Count, error) {
 	denoms, counted, err := denominationsJSON(in.Denominations)
 	if err != nil {
 		return Count{}, err
@@ -297,105 +315,106 @@ func (s *Store) SaveCount(ctx context.Context, accountID string, in CountInput, 
 		}
 		reason = &r
 	}
-	var out Count
-	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
-		if err := s.checkRestore(ctx, tx); err != nil {
-			return err
-		}
-		a, err := cashAccount(ctx, tx, accountID)
-		if err != nil {
-			return err
-		}
-		if !a.Active {
-			return ErrAccountInactive
-		}
-		if err := checkYear(ctx, tx, day.Year()); err != nil {
-			return err
-		}
-		p, err := s.preview(ctx, tx, accountID, in.CountedOn)
-		if err != nil {
-			return err
-		}
-		if p.LastCountedOn != nil && in.CountedOn < *p.LastCountedOn {
-			return ErrCountOrder
-		}
-		if p.BookCents != in.BookCents {
-			return &CountChangedError{BookCents: p.BookCents}
-		}
-		diff := counted - p.BookCents
-		var ne *NewEntry
-		detail := DetailNoEntry
-		switch {
-		case p.Mode == CashOpenTill && diff < 0:
-			return ErrTakingsNegative
-		case p.Mode == CashOpenTill && reason != nil:
-			return invalid("reason")
-		case p.Mode == CashOpenTill && diff > 0:
-			ne = &NewEntry{Kind: BookTakings, Text: TakingsText + " " + dayDE(day)}
-			detail = DetailTakings
-		case diff != 0:
-			if reason == nil {
-				return invalid("reason")
-			}
-			ne = &NewEntry{Kind: BookIn, Text: DifferenceText + " " + dayDE(day)}
-			if diff < 0 {
-				ne.Kind = BookOut
-			}
-			detail = DetailDifference
-		case reason != nil:
-			return invalid("reason")
-		}
-		c := Count{ID: s.newID(), AccountID: accountID, Year: day.Year(), CountedOn: in.CountedOn, Mode: p.Mode, CountedCents: counted,
-			BookCents: p.BookCents, DiffCents: diff, Reason: reason, CreatedAt: formatTime(s.now())}
-		if c.AfterSeq, _, err = chainTail(ctx, tx, c.Year); err != nil {
-			return err
-		}
-		if ne == nil {
-			if len(in.Lines) > 0 {
-				return invalid("lines")
-			}
-		} else {
-			total, err := linesTotal(in.Lines)
-			if err != nil {
-				return err
-			}
-			if total != max(diff, -diff) {
-				return invalid("lines")
-			}
-			ne.AccountID, ne.BookedOn, ne.Lines = accountID, in.CountedOn, in.Lines
-			entries, err := s.book(ctx, tx, []NewEntry{*ne}, Source{Kind: SourceCount}, sub)
-			if err != nil {
-				return err
-			}
-			e := entries[0]
-			c.Entry = &CountEntry{ID: e.ID, DocNo: e.DocNo, Kind: e.Kind}
-		}
-		c.Hash = countHash(c, denoms)
-		var entryID *string
-		if c.Entry != nil {
-			entryID = &c.Entry.ID
-		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO cash_counts (id, account_id, year, counted_on, mode, denominations, counted_cents, book_cents,
-				diff_cents, after_seq, entry_id, reason, counted_by_sub, created_at, hash, retain_until)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			c.ID, c.AccountID, c.Year, c.CountedOn, c.Mode, denoms, c.CountedCents, c.BookCents, c.DiffCents, c.AfterSeq, entryID, c.Reason,
-			nullable(sub), c.CreatedAt, c.Hash, retention.RecordRetainUntil(c.Year).Format(time.DateOnly))
-		if err != nil {
-			return fmt.Errorf("store: save count: %w", err)
-		}
-		if err := s.audit(ctx, tx, sub, AuditCountSaved, c.ID, detail); err != nil {
-			return err
-		}
-		if err := json.Unmarshal([]byte(denoms), &c.Denominations); err != nil {
-			return fmt.Errorf("store: save count: %w", err)
-		}
-		out = c
-		return nil
-	})
+	if err := s.checkRestore(ctx, tx); err != nil {
+		return Count{}, err
+	}
+	a, err := cashAccount(ctx, tx, accountID)
 	if err != nil {
 		return Count{}, err
 	}
-	return out, nil
+	if !a.Active {
+		return Count{}, ErrAccountInactive
+	}
+	if err := checkYear(ctx, tx, day.Year()); err != nil {
+		return Count{}, err
+	}
+	p, err := s.preview(ctx, tx, accountID, in.CountedOn)
+	if err != nil {
+		return Count{}, err
+	}
+	if p.LastCountedOn != nil && in.CountedOn < *p.LastCountedOn {
+		return Count{}, ErrCountOrder
+	}
+	if p.BookCents != in.BookCents {
+		return Count{}, &CountChangedError{BookCents: p.BookCents}
+	}
+	diff := counted - p.BookCents
+	var ne *NewEntry
+	detail := DetailNoEntry
+	switch {
+	case p.Mode == CashOpenTill && diff < 0:
+		return Count{}, ErrTakingsNegative
+	case p.Mode == CashOpenTill && reason != nil:
+		return Count{}, invalid("reason")
+	case p.Mode == CashOpenTill && diff > 0:
+		ne = &NewEntry{Kind: BookTakings, Text: TakingsText + " " + dayDE(day)}
+		detail = DetailTakings
+	case diff != 0:
+		if reason == nil {
+			return Count{}, invalid("reason")
+		}
+		if gated {
+			on, err := fourEyes(ctx, tx)
+			if err != nil {
+				return Count{}, err
+			}
+			if on {
+				return Count{}, ErrFourEyes
+			}
+		}
+		ne = &NewEntry{Kind: BookIn, Text: DifferenceText + " " + dayDE(day)}
+		if diff < 0 {
+			ne.Kind = BookOut
+		}
+		detail = DetailDifference
+	case reason != nil:
+		return Count{}, invalid("reason")
+	}
+	c := Count{ID: s.newID(), AccountID: accountID, Year: day.Year(), CountedOn: in.CountedOn, Mode: p.Mode, CountedCents: counted,
+		BookCents: p.BookCents, DiffCents: diff, Reason: reason, CreatedAt: formatTime(s.now())}
+	if c.AfterSeq, _, err = chainTail(ctx, tx, c.Year); err != nil {
+		return Count{}, err
+	}
+	if ne == nil {
+		if len(in.Lines) > 0 {
+			return Count{}, invalid("lines")
+		}
+	} else {
+		total, err := linesTotal(in.Lines)
+		if err != nil {
+			return Count{}, err
+		}
+		if total != max(diff, -diff) {
+			return Count{}, invalid("lines")
+		}
+		ne.AccountID, ne.BookedOn, ne.Lines = accountID, in.CountedOn, in.Lines
+		entries, err := s.book(ctx, tx, []NewEntry{*ne}, Source{Kind: SourceCount}, sub)
+		if err != nil {
+			return Count{}, err
+		}
+		e := entries[0]
+		c.Entry = &CountEntry{ID: e.ID, DocNo: e.DocNo, Kind: e.Kind}
+	}
+	c.Hash = countHash(c, denoms)
+	var entryID *string
+	if c.Entry != nil {
+		entryID = &c.Entry.ID
+	}
+	_, err = tx.ExecContext(ctx, `INSERT INTO cash_counts (id, account_id, year, counted_on, mode, denominations, counted_cents, book_cents,
+			diff_cents, after_seq, entry_id, reason, counted_by_sub, created_at, hash, retain_until)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		c.ID, c.AccountID, c.Year, c.CountedOn, c.Mode, denoms, c.CountedCents, c.BookCents, c.DiffCents, c.AfterSeq, entryID, c.Reason,
+		nullable(sub), c.CreatedAt, c.Hash, retention.RecordRetainUntil(c.Year).Format(time.DateOnly))
+	if err != nil {
+		return Count{}, fmt.Errorf("store: save count: %w", err)
+	}
+	if err := s.audit(ctx, tx, sub, AuditCountSaved, c.ID, detail); err != nil {
+		return Count{}, err
+	}
+	if err := json.Unmarshal([]byte(denoms), &c.Denominations); err != nil {
+		return Count{}, fmt.Errorf("store: save count: %w", err)
+	}
+	return c, nil
 }
 
 // countRecord is what the hash of a count covers, in this order;

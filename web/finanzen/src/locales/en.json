@@ -216,7 +216,17 @@
       "same_person_approvalAccount": "You cannot confirm your own change of an account. A second person with “Confirm” or “Set up the treasury” must do it. The list is reloaded.",
       "expired_approvalAccount": "The approval has expired (7 days without a decision). Nothing is changed on the account; the list is reloaded. A new request goes under Setup → Accounts.",
       "approval_pending_account": "A change of this account is already waiting for approval. Under “Approvals” it can be confirmed, declined or withdrawn; then you can request again.",
-      "approval_pending_subCash": "A change of this account is already waiting for approval. Under “Approvals” it can be confirmed, declined or withdrawn; then you can request again."
+      "approval_pending_subCash": "A change of this account is already waiting for approval. Under “Approvals” it can be confirmed, declined or withdrawn; then you can request again.",
+      "count_changed_approvalCount": "The count could not be saved: since the request something was booked on the box, it was counted again or its cash mode changed. Nothing is booked, the approval stays open. Decline the request or ask the person who counted to withdraw it, count again and request again.",
+      "count_changed_approvalCountMine": "Your count no longer matches the cash book: since the request something was booked on the box or it was counted again. Withdraw the request, count again and request again.",
+      "account_inactive_approvalCount": "The count could not be saved: the box is deactivated by now. The approval stays open – decline it.",
+      "approval_pending_count": "A count with a difference of this box is already waiting for approval. Under “Approvals” it can be confirmed, declined or withdrawn; then you can count again.",
+      "year_closed_approvalCount": "The count could not be saved: the year of the count is closed by now. Nothing is booked, the approval stays open – decline it.",
+      "restore_unconfirmed_approvalCount": "The count could not be saved: after a restore booking is locked until the next document numbers are confirmed in the cash book. The approval stays open – confirm again afterwards.",
+      "cash_negative_approvalCount": "The count could not be saved: with the difference the box would be below zero on {{day}}. The approval stays open. Decline the request or ask the person who counted to withdraw it, count again and request again.",
+      "invalid_approvalCount": "The count could not be saved: the requested details no longer fit, a category say. The approval stays open. Decline the request or ask the person who counted to withdraw it and make it again.",
+      "same_person_approvalCount": "You cannot confirm your own count. A second person with “Book” or “Confirm” has to do that. The list has been reloaded.",
+      "expired_approvalCount": "The approval has expired (7 days without a decision). The count is not saved; the list has been reloaded. A new request goes with a new count."
     }
   },
   "banner": {
@@ -465,7 +475,7 @@
       "state": "State",
       "on": "on",
       "off": "off",
-      "text": "When on, a reversal, a closing of the year, opening or closing an event cash box, switching off or a change of an account (creating, deactivating, cash mode, sub cash box, opening balance) takes effect only once another person confirms it on the page “Approvals” within 7 days – then in the name of the person who requested it. {{notice}} Entries and counts are not covered. Switching on and off is written to the audit log.",
+      "text": "When on, a reversal, a closing of the year, opening or closing an event cash box, switching off or a change of an account (creating, deactivating, cash mode, sub cash box, opening balance) or a count with a difference takes effect only once another person confirms it on the page “Approvals” within 7 days – then in the name of the person who requested it. {{notice}} Ordinary entries and counts without a difference are not covered. Switching on and off is written to the audit log.",
       "warning": "Afterwards you cannot switch it off on your own. So first give at least one second person the right “Confirm” – with it they can approve everything. “Book” alone is enough only for reversals.",
       "how": "How a second account gets the right: whoever manages roles in VereinOS (usually the administration) gives a role the right “Confirm approvals as the second person” under Administration → Roles and assigns the role to the second account under Administration → Accounts.",
       "rolesHelp": "Help: roles",
@@ -480,7 +490,9 @@
         "cashBox": "Opening or closing an event cash box",
         "cashBoxRights": "“Confirm”, or “Set up the treasury” and “Book”",
         "accounts": "Changes of an account",
-        "accountsRights": "“Confirm” or “Set up the treasury”"
+        "accountsRights": "“Confirm” or “Set up the treasury”",
+        "count": "Count with a difference",
+        "countRights": "“Book” or “Confirm”"
       },
       "turnOn": "Switch on",
       "turnOff": "Switch off",
@@ -1835,9 +1847,9 @@
   },
   "approvals": {
     "title": "Approvals",
-    "subtitle": "Reversals, closings, opening and closing cash boxes, changes of accounts and switching off four eyes waiting for a second person, and the decided ones. Exactly what stands here is confirmed.",
+    "subtitle": "Reversals, closings, opening and closing cash boxes, counts with a difference, changes of accounts and switching off four eyes waiting for a second person, and the decided ones. Exactly what stands here is confirmed.",
     "help": "Approvals in the help",
-    "off": "Four eyes is switched off: new reversals, closings, event cash boxes and changes of accounts take effect at once. Open approvals can still be decided.",
+    "off": "Four eyes is switched off: new reversals, closings, event cash boxes, counts with a difference and changes of accounts take effect at once. Open approvals can still be decided.",
     "open": "Open",
     "done": "Done",
     "noneOpen": "No approval is waiting.",
@@ -2356,6 +2368,38 @@
       "conflicts_one": "1 open conflict",
       "conflicts_other": "{{count}} open conflicts",
       "link": "To the ledger inbox"
+    }
+  },
+  "countApproval": {
+    "hint": "Four eyes is on: a count with a difference takes effect only once a second person with “Book” or “Confirm” agrees within 7 days. Until then the box counts as not counted. {{notice}}",
+    "request": "Request count",
+    "requestedTitle": "Count requested",
+    "requested": "Count of the cash box {{code}} with a difference requested – waiting for approval by a second person who may book or confirm. {{notice}}",
+    "notCounted": "Until it is confirmed the box counts as not counted: there is no document number yet and nothing to print.",
+    "toApprovals": "To the approvals",
+    "card": {
+      "title": "Cash box {{code}}: count with a difference",
+      "what": "Confirmed is: this count is saved and the difference booked, on the day of the count.",
+      "day": "Day of the count",
+      "line": "Category ({{area}})",
+      "categoryGone": "Category no longer there",
+      "pieces": "Denominations",
+      "piece_one": "{{count}} × {{denomination}}",
+      "piece_other": "{{count}} × {{denomination}}",
+      "noPieces": "Box empty",
+      "help": "Count with a difference in the help",
+      "mineText": "You requested this count. Another person with “Book” or “Confirm” has to confirm it. {{notice}} If something is booked on the box or it is counted again in the meantime, withdraw the request, count again and request again.",
+      "othersDecide": "A person with the right “Book” or “Confirm”, such as the treasurer, can confirm or decline it. A sub cash box alone cannot.",
+      "withdrawTitle": "Withdraw the request?",
+      "withdrawText": "The count is not saved and nothing is booked. Count again afterwards if needed.",
+      "withdrawDone": "Request withdrawn. The box still counts as not counted.",
+      "confirmTitle": "Confirm the count of the cash box {{code}}?",
+      "confirmText": "Best compare the denominations with the money. With your confirmation the count is saved at once and the difference booked, in the name of the person who counted. If something was booked on the box or it was counted again since, nothing happens.",
+      "confirmButton": "Book difference",
+      "confirmDone": "Count confirmed. The count and the difference of the cash box {{code}} are in the cash book.",
+      "declineTitle": "Decline the request?",
+      "declineText": "The count is not saved and nothing is booked. The box still counts as not counted.",
+      "declineDone": "Request declined. The box still counts as not counted."
     }
   }
 }

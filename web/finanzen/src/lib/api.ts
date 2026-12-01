@@ -216,7 +216,8 @@ export const api = {
   budgetCSV: (year: number) => getBlob(`/api/years/${year}/soll-ist.csv`, 'text/csv'),
   /** The balance of a cash box at the end of day, to count against. */
   countPreview: (aid: string, day: string) => request<CountPreview>('GET', `/api/accounts/${id(aid)}/count?day=${encodeURIComponent(day)}`),
-  saveCount: (aid: string, body: CountInput) => request<Count>('POST', `/api/accounts/${id(aid)}/counts`, body),
+  /** The count (201), or with four eyes a ledger box with a difference: the approval COUNT_DIFFERENCE (202). */
+  saveCount: (aid: string, body: CountInput) => request<Count | AccountRequested>('POST', `/api/accounts/${id(aid)}/counts`, body),
   /** The counts of an account in a year, newest first. */
   counts: async (aid: string, year: number) => (await request<{ counts: Count[] | null }>('GET', `/api/accounts/${id(aid)}/counts?year=${year}`)).counts ?? [],
   /** The daily report (open till) or the count record (ledger) to print, HTML. */
