@@ -39,6 +39,11 @@ func TestMessage(t *testing.T) {
 			"A change of the account K2 is waiting for confirmation by a second person who may confirm or set up. Open until 2026-12-02."},
 		{store.ActionAccountChange, "k2 <b>", "", "Eine Freigabe wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
 			"An approval is waiting for confirmation by a second person. Open until 2026-12-02."},
+		{store.ActionCountDifference, "0d6c3a52-0000-4000-8000-000000000000", "K1",
+			"Zählung der Kasse K1 mit Differenz: Bitte prüfen und bestätigen (wer Buchen oder Bestätigen darf). Offen bis 02.12.2026.",
+			"Count of the cash box K1 with a difference: please check and confirm (anyone who may book or confirm). Open until 2026-12-02."},
+		{store.ActionCountDifference, "0d6c3a52-0000-4000-8000-000000000000", "", "Eine Freigabe wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
+			"An approval is waiting for confirmation by a second person. Open until 2026-12-02."},
 		{"OTHER", "x", "", "Eine Freigabe wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
 			"An approval is waiting for confirmation by a second person. Open until 2026-12-02."},
 	} {

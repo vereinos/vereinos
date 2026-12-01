@@ -17,13 +17,14 @@ import { api, ApiError } from '@/lib/api';
 import { useApprovalNotice } from '@/lib/approval-notice';
 import { adds } from '@/lib/balance';
 import { formatDay, formatTime } from '@/lib/format';
-import { formatCents } from '@/lib/money';
+import { formatCents, formatSigned } from '@/lib/money';
 import { useReturnFocus } from '@/lib/return-focus';
 import { usePermissions } from '@/lib/rights';
 import {
   ACTION_ACCOUNT_CHANGE,
   ACTION_CLOSE_CASH_BOX,
   ACTION_CLOSE_YEAR,
+  ACTION_COUNT_DIFFERENCE,
   ACTION_FOUR_EYES_OFF,
   ACTION_OPEN_CASH_BOX,
   ACTION_REVERSE,
@@ -33,6 +34,7 @@ import {
   type ApprovalState,
   type CloseCashBoxPayload,
   type CloseYearPayload,
+  type CountDifferencePayload,
   type Entry,
   type OpenCashBoxPayload,
   type ReversePayload,
@@ -84,12 +86,14 @@ function group(action: string): string {
   if (action === ACTION_OPEN_CASH_BOX) return 'approvals.openCashBox';
   if (action === ACTION_CLOSE_CASH_BOX) return 'approvals.closeCashBox';
   if (action === ACTION_ACCOUNT_CHANGE) return 'accountChange.card';
+  if (action === ACTION_COUNT_DIFFERENCE) return 'countApproval.card';
   if (action === ACTION_REVERSE) return 'approvals';
   return 'approvals.unknown';
 }
 
-/** The context of the error texts of a decision on action (lib/errors.ts). */
-export function errorContext(action: string): string {
+/** The context of the error texts of a decision on action (lib/errors.ts); mine: the session requested it. */
+export function errorContext(action: string, mine = false): string {
+  if (action === ACTION_COUNT_DIFFERENCE) return mine ? 'approvalCountMine' : 'approvalCount';
   if (action === ACTION_FOUR_EYES_OFF) return 'approvalOff';
   if (action === ACTION_CLOSE_YEAR) return 'approvalClose';
   if (action === ACTION_OPEN_CASH_BOX) return 'approvalOpenBox';
@@ -103,7 +107,7 @@ function textValues(a: Approval): { year?: number; code?: string } {
   if (a.action === ACTION_ACCOUNT_CHANGE) return { code: (a.payload as AccountChangePayload).code ?? a.object_id };
   if (a.action === ACTION_CLOSE_YEAR) return { year: (a.payload as CloseYearPayload).year };
   if (a.action === ACTION_OPEN_CASH_BOX) return { code: a.cash_box ?? (a.payload as OpenCashBoxPayload).code };
-  if (a.action === ACTION_CLOSE_CASH_BOX) return { code: a.cash_box ?? '…' };
+  if (a.action === ACTION_CLOSE_CASH_BOX || a.action === ACTION_COUNT_DIFFERENCE) return { code: a.cash_box ?? '…' };
   return {};
 }
 
@@ -153,7 +157,7 @@ function Approvals() {
   const openHeading = useRef<HTMLHeadingElement>(null);
   const [shownDone, setShownDone] = useState(DONE_STEP);
   const [message, setMessage] = useState<string | null>(null);
-  const [pageError, setPageError] = useState<{ error: unknown; action: string } | null>(null);
+  const [pageError, setPageError] = useState<{ error: unknown; action: string; mine: boolean } | null>(null);
   const [decision, setDecision] = useState<Decision | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -198,7 +202,7 @@ function Approvals() {
       if (e instanceof ApiError && [403, 404, 409].includes(e.status)) {
         // What the dialog showed is no longer the server's: it closes, the page says why and loads anew.
         setDecision(null);
-        setPageError({ error: e, action: approval.action });
+        setPageError({ error: e, action: approval.action, mine: approval.mine });
         await refresh();
         focus.restore(fallback);
       } else setError(e);
@@ -248,7 +252,7 @@ function Approvals() {
       {header}
       <StatusBanners />
       <Message text={message} />
-      <ChangeError error={pageError?.error ?? null} context={pageError ? errorContext(pageError.action) : undefined} names={{ account: (id) => accountName(t, accountList, id) }} />
+      <ChangeError error={pageError?.error ?? null} context={pageError ? errorContext(pageError.action, pageError.mine) : undefined} names={{ account: (id) => accountName(t, accountList, id) }} />
       {fourEyesOff && open.length > 0 && (
         <Alert role="status">
           <AlertDescription>{t('approvals.off')}</AlertDescription>
@@ -300,6 +304,11 @@ function Approvals() {
         hold
         onCancel={cancel}
         onConfirm={() => void send()}
+        extra={
+          decision?.approval.action === ACTION_COUNT_DIFFERENCE && kind === 'confirm' ? (
+            <HelpLink href="/hilfe/finanzen-vier-augen#zaehlung" label={t('countApproval.card.dialogHelp')} className="-ms-3" />
+          ) : undefined
+        }
       >
         {decision && kind === 'confirm' && (
           <div className="mb-6">
@@ -308,7 +317,7 @@ function Approvals() {
         )}
         {error !== null && decision !== null && (
           <div className="mb-4">
-            <ChangeError error={error} context={errorContext(decision.approval.action)} names={{ account: (id) => accountName(t, accountList, id) }} />
+            <ChangeError error={error} context={errorContext(decision.approval.action, decision.approval.mine)} names={{ account: (id) => accountName(t, accountList, id) }} />
           </div>
         )}
       </ConfirmDialog>
@@ -326,7 +335,9 @@ function accountName(t: TFunction, accounts: readonly Account[], id: string): st
 function ApprovalCard(props: CardProps) {
   const { t } = useTranslation();
   if (props.approval.action === ACTION_REVERSE) return <ReverseCard {...props} />;
-  const known = [ACTION_FOUR_EYES_OFF, ACTION_CLOSE_YEAR, ACTION_OPEN_CASH_BOX, ACTION_CLOSE_CASH_BOX, ACTION_ACCOUNT_CHANGE].includes(props.approval.action);
+  const known = [ACTION_FOUR_EYES_OFF, ACTION_CLOSE_YEAR, ACTION_OPEN_CASH_BOX, ACTION_CLOSE_CASH_BOX, ACTION_ACCOUNT_CHANGE, ACTION_COUNT_DIFFERENCE].includes(
+    props.approval.action,
+  );
   // An action this UI does not know is never confirmed here: it cannot show what it would confirm.
   return <Card {...props} mayDecide={known && props.mayDecide} title={cardTitle(t, props.approval)} />;
 }
@@ -350,6 +361,7 @@ function cardTitle(t: TFunction, a: Approval): string {
   if (a.action === ACTION_FOUR_EYES_OFF) return t('approvals.fourEyesOff.title');
   if (a.action === ACTION_OPEN_CASH_BOX) return t('approvals.openCashBox.title', textValues(a));
   if (a.action === ACTION_CLOSE_CASH_BOX) return t('approvals.closeCashBox.title', textValues(a));
+  if (a.action === ACTION_COUNT_DIFFERENCE) return t('countApproval.card.title', textValues(a));
   if (a.action === ACTION_ACCOUNT_CHANGE) {
     const p = a.payload as AccountChangePayload;
     return t('accountChange.card.title', { code: p.code, field: t(`accountChange.card.field.${changeKey(p)}`, { year: p.year, defaultValue: p.field }) });
@@ -469,7 +481,8 @@ function Facts({
   const opening = a.action === ACTION_OPEN_CASH_BOX ? (a.payload as OpenCashBoxPayload) : null;
   const closingBox = a.action === ACTION_CLOSE_CASH_BOX ? (a.payload as CloseCashBoxPayload) : null;
   const change = a.action === ACTION_ACCOUNT_CHANGE ? (a.payload as AccountChangePayload) : null;
-  const known = reverse || closing || opening || closingBox || change || a.action === ACTION_FOUR_EYES_OFF;
+  const count = a.action === ACTION_COUNT_DIFFERENCE ? (a.payload as CountDifferencePayload) : null;
+  const known = reverse || closing || opening || closingBox || change || count || a.action === ACTION_FOUR_EYES_OFF;
   const bank = closing?.bank ?? [];
   const corrections = closing?.corrections ?? [];
   return (
@@ -480,6 +493,8 @@ function Facts({
       {opening && <p>{t('approvals.openCashBox.what')}</p>}
       {closingBox && <p>{t('approvals.closeCashBox.what')}</p>}
       {change && <p>{t(`accountChange.card.what.${changeKey(change)}`, { defaultValue: '' })}</p>}
+      {/* The dialog says the same in its text. */}
+      {count && !number && <p>{t('countApproval.card.what')}</p>}
       {!known && <p className="text-on-surface-variant">{t('approvals.unknown.text')}</p>}
       <dl className="flex flex-col gap-1">
         {reverse && e && (
@@ -535,6 +550,7 @@ function Facts({
           </>
         )}
         {change && <AccountChangeRows change={change} />}
+        {count && <CountRows approval={a} count={count} pieces={number} />}
         {!known && <Row label={t('approvals.unknown.code')} value={a.action} />}
         <Row label={t('approvals.requestedAt')} value={formatTime(a.requested_at, lang)} />
         {a.state === 'PENDING' ? (
@@ -594,6 +610,68 @@ function AccountChangeRows({ change: p }: { change: AccountChangePayload }) {
   if (p.field === 'SUB_CASH') return <Block label={t('accountChange.card.roles')} value={arrow(roleList(t, p.before), roleList(t, p.after))} />;
   if (p.field === 'OPENING') return <Row label={t('accountChange.card.opening')} value={arrow(money(p.before), money(p.after))} wrap />;
   return null;
+}
+
+/** The denominations as on the coin or note: "500 €", "0,50 €". */
+function denominationText(cents: number, lang: string): string {
+  return new Intl.NumberFormat(lang, { style: 'currency', currency: 'EUR', minimumFractionDigits: cents % 100 === 0 ? 0 : 2 }).format(cents / 100);
+}
+
+/**
+ * What a count with a difference books: day, counted, the cash book,
+ * the difference by its word, reason, area and category of each line;
+ * with pieces (the dialog) also every denomination counted, to compare
+ * with the money on the table.
+ */
+function CountRows({ approval: a, count: p, pieces }: { approval: Approval; count: CountDifferencePayload; pieces: boolean }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const money = (cents: number) => formatCents(cents, lang);
+  const diff = p.diff_cents > 0 ? t('count.surplus', { amount: `+${money(p.diff_cents)}` }) : t('count.shortfall', { amount: formatSigned(p.diff_cents, lang) });
+  const category = (id: string) => {
+    const n = a.categories?.[id];
+    if (!n) return t('countApproval.card.categoryGone');
+    return lang.startsWith('en') && n.en ? n.en : n.de;
+  };
+  const counted = Object.entries(p.denominations ?? {})
+    .map(([d, n]) => [Number(d), n] as const)
+    .filter(([, n]) => n > 0)
+    .sort(([x], [y]) => y - x);
+  return (
+    <>
+      <Row label={t('countApproval.card.day')} value={formatDay(p.counted_on, lang)} />
+      <Row label={t('count.counted')} value={money(p.counted_cents)} />
+      <Row label={t('count.book')} value={money(p.book_cents)} />
+      <Row label={t('count.diff')} value={diff} wrap />
+      {pieces && (
+        <div className="flex flex-col gap-0.5">
+          <dt className="text-on-surface-variant">{t('countApproval.card.pieces')}</dt>
+          <dd>
+            {counted.length === 0 ? (
+              t('countApproval.card.noPieces')
+            ) : (
+              <ul className="flex flex-col">
+                {counted.map(([d, n]) => (
+                  <li key={d} className="flex justify-between gap-x-3 tabular-nums">
+                    <span>{t('countApproval.card.piece', { count: n, denomination: denominationText(d, lang) })}</span>
+                    <span>{money(d * n)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </dd>
+        </div>
+      )}
+      <Block label={t('count.reason')} value={p.reason} />
+      {(p.lines ?? []).map((l, i) => (
+        <Row
+          key={i}
+          label={t('countApproval.card.line', { area: t(`area.name.${l.area}`, { defaultValue: l.area }) })}
+          value={category(l.category_id)}
+        />
+      ))}
+    </>
+  );
 }
 
 /** A fact in one line; with wrap a long value breaks within its column beside the label instead of below it. */

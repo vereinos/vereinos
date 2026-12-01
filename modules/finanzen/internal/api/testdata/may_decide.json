@@ -33,6 +33,12 @@
     { "action": "ACCOUNT_CHANGE", "rights": ["finanzen.abschliessen"], "want": false },
     { "action": "ACCOUNT_CHANGE", "rights": ["finanzen.buchen", "finanzen.abschliessen", "finanzen.pruefen", "finanzen.lesen"], "want": false },
     { "action": "ACCOUNT_CHANGE", "rights": ["finanzen.teilkasse"], "want": false },
+    { "action": "COUNT_DIFFERENCE", "rights": ["finanzen.buchen"], "want": true },
+    { "action": "COUNT_DIFFERENCE", "rights": ["finanzen.bestaetigen"], "want": true },
+    { "action": "COUNT_DIFFERENCE", "rights": ["finanzen.einrichten"], "want": false },
+    { "action": "COUNT_DIFFERENCE", "rights": ["finanzen.abschliessen"], "want": false },
+    { "action": "COUNT_DIFFERENCE", "rights": ["finanzen.teilkasse"], "want": false },
+    { "action": "COUNT_DIFFERENCE", "rights": ["finanzen.einrichten", "finanzen.abschliessen", "finanzen.pruefen", "finanzen.lesen", "finanzen.teilkasse"], "want": false },
     { "action": "OPEN_CASH", "rights": ["finanzen.buchen", "finanzen.bestaetigen", "finanzen.abschliessen", "finanzen.pruefen", "finanzen.einrichten", "finanzen.teilkasse"], "want": false },
     { "action": "constructor", "rights": ["finanzen.buchen", "finanzen.bestaetigen", "finanzen.abschliessen", "finanzen.einrichten"], "want": false }
   ]

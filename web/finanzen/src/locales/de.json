@@ -216,7 +216,17 @@
       "same_person_approvalAccount": "Deine eigene Kontoänderung kannst du nicht bestätigen. Das muss eine zweite Person mit „Bestätigen“ oder „Einrichten“ tun. Die Liste ist neu geladen.",
       "expired_approvalAccount": "Die Freigabe ist abgelaufen (7 Tage ohne Entscheidung). Am Konto ist nichts geändert; die Liste ist neu geladen. Ein neuer Antrag geht unter Einrichten → Konten.",
       "approval_pending_account": "Für dieses Konto wartet schon eine Änderung auf Freigabe. Unter „Freigaben“ lässt sie sich bestätigen, ablehnen oder zurückziehen; danach kannst du neu beantragen.",
-      "approval_pending_subCash": "Für dieses Konto wartet schon eine Änderung auf Freigabe. Unter „Freigaben“ lässt sie sich bestätigen, ablehnen oder zurückziehen; danach kannst du neu beantragen."
+      "approval_pending_subCash": "Für dieses Konto wartet schon eine Änderung auf Freigabe. Unter „Freigaben“ lässt sie sich bestätigen, ablehnen oder zurückziehen; danach kannst du neu beantragen.",
+      "count_changed_approvalCount": "Die Zählung ließ sich nicht speichern: Seit dem Antrag wurde auf der Kasse gebucht, neu gezählt oder ihre Kassenart geändert. Nichts ist gebucht, die Freigabe bleibt offen. Lehne den Antrag ab oder bitte die Person, die gezählt hat, ihn zurückzuziehen, neu zu zählen und neu zu beantragen.",
+      "count_changed_approvalCountMine": "Deine Zählung passt nicht mehr zum Kassenbuch: Seit dem Antrag wurde auf der Kasse gebucht oder neu gezählt. Ziehe den Antrag zurück, zähle neu und beantrage neu.",
+      "account_inactive_approvalCount": "Die Zählung ließ sich nicht speichern: Die Kasse ist inzwischen stillgelegt. Die Freigabe bleibt offen – lehne sie ab.",
+      "approval_pending_count": "Für diese Kasse wartet schon eine Zählung mit Differenz auf Freigabe. Unter „Freigaben“ lässt sie sich bestätigen, ablehnen oder zurückziehen; danach kannst du neu zählen.",
+      "year_closed_approvalCount": "Die Zählung ließ sich nicht speichern: Das Jahr der Zählung ist inzwischen abgeschlossen. Nichts ist gebucht, die Freigabe bleibt offen – lehne sie ab.",
+      "restore_unconfirmed_approvalCount": "Die Zählung ließ sich nicht speichern: Nach einer Wiederherstellung ist das Buchen gesperrt, bis die nächsten Belegnummern im Kassenbuch bestätigt sind. Die Freigabe bleibt offen – bestätige danach noch einmal.",
+      "cash_negative_approvalCount": "Die Zählung ließ sich nicht speichern: Mit der Differenz wäre die Kasse am {{day}} im Minus. Die Freigabe bleibt offen. Lehne den Antrag ab oder bitte die Person, die gezählt hat, ihn zurückzuziehen, neu zu zählen und neu zu beantragen.",
+      "invalid_approvalCount": "Die Zählung ließ sich nicht speichern: Die beantragten Angaben passen nicht mehr, etwa eine Kategorie. Die Freigabe bleibt offen. Lehne den Antrag ab oder bitte die Person, die gezählt hat, ihn zurückzuziehen und neu zu stellen.",
+      "same_person_approvalCount": "Deine eigene Zählung kannst du nicht bestätigen. Das muss eine zweite Person mit „Buchen“ oder „Bestätigen“ tun. Die Liste ist neu geladen.",
+      "expired_approvalCount": "Die Freigabe ist abgelaufen (7 Tage ohne Entscheidung). Die Zählung ist nicht gespeichert; die Liste ist neu geladen. Ein neuer Antrag geht mit einer neuen Zählung."
     }
   },
   "banner": {
@@ -465,7 +475,7 @@
       "state": "Zustand",
       "on": "eingeschaltet",
       "off": "ausgeschaltet",
-      "text": "Eingeschaltet wirkt ein Storno, ein Jahresabschluss, das Öffnen oder Schließen einer Festkasse, das Ausschalten oder eine Kontoänderung (Anlegen, Deaktivieren, Kassenart, Teilkasse, Anfangsbestand) erst, wenn eine andere Person es binnen 7 Tagen auf der Seite „Freigaben“ bestätigt – dann im Namen der Person, die es beantragt hat. {{notice}} Buchungen und Zählungen sind davon nicht betroffen. Ein- und Ausschalten stehen im Prüfprotokoll.",
+      "text": "Eingeschaltet wirkt ein Storno, ein Jahresabschluss, das Öffnen oder Schließen einer Festkasse, das Ausschalten oder eine Kontoänderung (Anlegen, Deaktivieren, Kassenart, Teilkasse, Anfangsbestand) oder eine Zählung mit Differenz erst, wenn eine andere Person es binnen 7 Tagen auf der Seite „Freigaben“ bestätigt – dann im Namen der Person, die es beantragt hat. {{notice}} Gewöhnliche Buchungen und Zählungen ohne Differenz sind davon nicht betroffen. Ein- und Ausschalten stehen im Prüfprotokoll.",
       "warning": "Allein kannst du es danach nicht mehr ausschalten. Gib deshalb vorher mindestens einer zweiten Person das Recht „Bestätigen“ – damit kann sie alles freigeben. „Buchen“ allein reicht nur für Stornos.",
       "how": "So bekommt ein zweites Konto das Recht: Wer in VereinOS Rollen verwaltet (meist die Administration), gibt unter Verwaltung → Rollen einer Rolle das Recht „Freigaben als zweite Person bestätigen“ und vergibt die Rolle unter Verwaltung → Konten an das zweite Konto.",
       "rolesHelp": "Hilfe: Rollen",
@@ -480,7 +490,9 @@
         "cashBox": "Festkasse öffnen oder schließen",
         "cashBoxRights": "„Bestätigen“ oder „Einrichten“ und „Buchen“",
         "accounts": "Kontoänderungen",
-        "accountsRights": "„Bestätigen“ oder „Einrichten“"
+        "accountsRights": "„Bestätigen“ oder „Einrichten“",
+        "count": "Zählung mit Differenz",
+        "countRights": "„Buchen“ oder „Bestätigen“"
       },
       "turnOn": "Einschalten",
       "turnOff": "Ausschalten",
@@ -1850,9 +1862,9 @@
   },
   "approvals": {
     "title": "Freigaben",
-    "subtitle": "Stornos, Jahresabschlüsse, das Öffnen und Schließen von Kassen, Änderungen an Konten und das Ausschalten des Vier-Augen-Prinzips, die auf eine zweite Person warten, und die entschiedenen. Bestätigt wird genau das, was hier steht.",
+    "subtitle": "Stornos, Jahresabschlüsse, das Öffnen und Schließen von Kassen, Zählungen mit Differenz, Änderungen an Konten und das Ausschalten des Vier-Augen-Prinzips, die auf eine zweite Person warten, und die entschiedenen. Bestätigt wird genau das, was hier steht.",
     "help": "Freigaben in der Hilfe",
-    "off": "Das Vier-Augen-Prinzip ist ausgeschaltet: Neue Stornos, Abschlüsse, Festkassen und Kontoänderungen wirken sofort. Offene Freigaben lassen sich weiter entscheiden.",
+    "off": "Das Vier-Augen-Prinzip ist ausgeschaltet: Neue Stornos, Abschlüsse, Festkassen, Zählungen mit Differenz und Kontoänderungen wirken sofort. Offene Freigaben lassen sich weiter entscheiden.",
     "open": "Offen",
     "done": "Erledigt",
     "noneOpen": "Keine Freigabe wartet.",
@@ -2434,6 +2446,47 @@
         "reversed": "Zurücknehmen geht nicht mehr: Die Quelle hat diesen Eintrag storniert, oder er ist selbst ein Storno, das sich mit seinem Eintrag aufhebt.",
         "before_cutoff": "Zurücknehmen geht nicht: Der Tag des Eintrags liegt vor dem Stichtag der Quelle. Er kommt wieder, wenn du den Stichtag früher setzt."
       }
+    }
+  },
+  "countApproval": {
+    "hint": "Vier-Augen-Prinzip ist an: Eine Zählung mit Differenz gilt erst, wenn eine zweite Person mit „Buchen“ oder „Bestätigen“ binnen 7 Tagen zustimmt. Bis dahin gilt die Kasse als nicht gezählt und lässt sich nicht schließen. {{notice}}",
+    "final": "Die Zählung wird erst gespeichert, wenn eine zweite Person bestätigt.",
+    "differenceHintIn": "Der Überschuss wird erst als Einnahme „Kassendifferenz“ gebucht, wenn eine zweite Person bestätigt.",
+    "differenceHintOut": "Der Fehlbetrag wird erst als Ausgabe „Kassendifferenz“ gebucht, wenn eine zweite Person bestätigt.",
+    "request": "Zählung beantragen",
+    "requestedTitle": "Zählung beantragt",
+    "requested": "Zählung der Kasse {{code}} mit Differenz beantragt. Jetzt muss eine zweite Person bestätigen, die Buchen oder Bestätigen darf.",
+    "until": "Sie hat 7 Tage Zeit, bis {{until}}. Danach verfällt der Antrag.",
+    "next": {
+      "sent": "Alle mit der Rolle für Benachrichtigungen bekommen eine Nachricht. Gehört die zweite Person nicht dazu, sag ihr Bescheid: Sie öffnet „Freigaben“ und vergleicht die Stückelung mit dem Geld.",
+      "tell": "Es geht keine Nachricht hinaus. Sag der zweiten Person Bescheid: Sie öffnet „Freigaben“ und vergleicht die Stückelung mit dem Geld."
+    },
+    "keep": "Buche bis dahin nichts auf dieser Kasse und zähle sie nicht neu, sonst gilt der Antrag nicht mehr.",
+    "notCounted": "Bis zur Bestätigung gilt die Kasse als nicht gezählt und lässt sich nicht schließen. Darum gibt es hier nichts zu drucken: Beleg und Zählprotokoll entstehen erst mit der Bestätigung.",
+    "toApprovals": "Zu den Freigaben",
+    "card": {
+      "title": "Kasse {{code}}: Zählung mit Differenz",
+      "what": "Bestätigt wird: Diese Zählung wird gespeichert und die Differenz gebucht, auf den Tag der Zählung.",
+      "day": "Tag der Zählung",
+      "line": "Kategorie ({{area}})",
+      "categoryGone": "Kategorie nicht mehr vorhanden",
+      "pieces": "Stückelung",
+      "piece_one": "{{count}} × {{denomination}}",
+      "piece_other": "{{count}} × {{denomination}}",
+      "noPieces": "Kasse leer",
+      "mineText": "Du hast diese Zählung beantragt. Bestätigen muss eine andere Person mit „Buchen“ oder „Bestätigen“. {{notice}} Wird inzwischen auf der Kasse gebucht oder neu gezählt, ziehe den Antrag zurück, zähle neu und beantrage neu.",
+      "othersDecide": "Bestätigen oder ablehnen kann eine Person mit dem Recht „Buchen“ oder „Bestätigen“, etwa der Kassenwart. Eine Teilkasse allein kann es nicht.",
+      "withdrawTitle": "Antrag zurückziehen?",
+      "withdrawText": "Die Zählung wird nicht gespeichert, es wird nichts gebucht. Zähle danach bei Bedarf neu.",
+      "withdrawDone": "Antrag zurückgezogen. Die Kasse gilt weiter als nicht gezählt.",
+      "confirmTitle": "Zählung der Kasse {{code}} bestätigen?",
+      "confirmText": "Vergleiche die Stückelung am besten mit dem Geld. Mit deiner Bestätigung wird die Zählung sofort gespeichert und die Differenz gebucht, im Namen der Person, die gezählt hat. Bestätigst du erst Tage später, trägt die Buchung trotzdem den Tag der Zählung und ist als Nachbuchung gekennzeichnet. Wurde seitdem auf der Kasse gebucht oder neu gezählt, geschieht nichts.",
+      "dialogHelp": "Hilfe zur Zählung",
+      "confirmButton": "Differenz buchen",
+      "confirmDone": "Zählung bestätigt. Zählung und Differenz der Kasse {{code}} stehen im Kassenbuch.",
+      "declineTitle": "Antrag ablehnen?",
+      "declineText": "Die Zählung wird nicht gespeichert, es wird nichts gebucht. Die Kasse gilt weiter als nicht gezählt.",
+      "declineDone": "Antrag abgelehnt. Die Kasse gilt weiter als nicht gezählt."
     }
   },
   "reconciliation": {
