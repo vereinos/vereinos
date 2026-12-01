@@ -1718,8 +1718,8 @@
     "reason": "Grund: {{reason}}",
     "reverses": "berichtigt die {{kind}} vom {{day}} über {{amount}}",
     "reversed": "berichtigt",
-    "afterAudit": "nach dem Prüfvermerk eingetragen",
-    "afterAuditHelp": "Kennzeichen „nach dem Prüfvermerk eingetragen“ in der Hilfe",
+    "afterAudit": "nach Prüfung eingetragen",
+    "afterAuditHelp": "Kennzeichen „nach Prüfung eingetragen“ in der Hilfe",
     "col": {
       "day": "Tag",
       "kind": "Art",
@@ -1807,6 +1807,7 @@
     }
   },
   "reserve": {
+    "csv": "Bewegungen als CSV",
     "title": "Verlauf der Rücklage",
     "purpose": "Zweck",
     "balance": "Stand nach allen Bewegungen",
