@@ -626,7 +626,8 @@ function AccountChangeRows({ change: p }: { change: AccountChangePayload }) {
 function SettingRows({ setting: p }: { setting: SettingChangePayload }) {
   const { t } = useTranslation();
   const role = (r: string | null) => r ?? t('settingChange.card.default', { role: DEFAULT_ROLE });
-  return <Row label={t('settingChange.card.role')} value={t('settingChange.card.change', { before: role(p.before), after: role(p.after) })} wrap />;
+  // Its own line: "vorstand (Standard) → kasse" does not break beside the long label at 360 px.
+  return <Block label={t('settingChange.card.role')} value={t('settingChange.card.change', { before: role(p.before), after: role(p.after) })} />;
 }
 
 /** The denominations as on the coin or note: "500 €", "0,50 €". */
