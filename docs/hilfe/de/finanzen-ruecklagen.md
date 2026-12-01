@@ -49,12 +49,10 @@ Die Seite zeigt die Rücklagen nach Art, je Rücklage Name, Zweck, geplantes Jah
 
 **Drucken** druckt die Liste ohne Menü, Knöpfe und Links: oben der Name des Vereins und das Jahr, darunter der feste Satz, die Hinweise, alle Rücklagen mit Zweck, Fundstelle und Grund, die Summen und das Datum des Ausdrucks – eine Arbeitsliste für Vorstand und Kassenprüfer.
 
-Der **Kassenbericht** und der **Druck der Jahresübersicht** (beide auf der Übersicht) zeigen je Rücklage mit Bewegung Name, Art, Stand 1.1., Zuführungen, Auflösungen und Stand 31.12. mit Summe – ohne Zweck, Fundstelle, Grund und einzelne Bewegungen. **Rücklagen als CSV** (in der Liste und auf der Übersicht, nur wenn eine Rücklage des Jahres eine Bewegung hat) lädt die Datei `ruecklagen-JAHR.csv`: je Rücklage mit Bewegung Art, Name, geplantes Jahr, die vier Zahlen und „ja“, wenn eine Bewegung des Jahres nach dem Prüfvermerk eingetragen wurde, am Ende die Summe. Zweck, Fundstelle und Grund stehen nicht darin, weil Dateien weitergegeben werden. All das kann jede Person mit dem Recht **Lesen**.
+Auf der **Übersicht** und in der Liste gibt es dazu, für jede Person mit dem Recht **Lesen**:
+- **Kassenbericht** und **Druck der Jahresübersicht:** je Rücklage mit Bewegung Name, Art, Stand 1.1., Zuführungen, Auflösungen und Stand 31.12., dazu die Summe.
+- **Rücklagen als CSV** (nur wenn eine Rücklage des Jahres eine Bewegung hat): die Datei `ruecklagen-JAHR.csv` mit Art, Name, geplantem Jahr und den vier Zahlen je Rücklage, am Ende die Summe. Die Datei ist immer deutsch.
+- In ihrer Spalte „Bewegungen nach Prüfvermerk“ steht „ja“, wenn eine Bewegung des Jahres [nach dem Prüfvermerk eingetragen](/hilfe/finanzen-ruecklagen-verlauf#nach-pruefung) wurde; in der Zeile „Summe“ bleibt sie leer.
+- Zweck, Fundstelle, Grund und einzelne Bewegungen stehen weder im Bericht noch in der CSV, weil beide weitergegeben werden.
 
-## Verlauf einer Rücklage {#verlauf}
-
-Tippst du in der Liste auf den **Namen** einer Rücklage, öffnet sich ihr **Verlauf** über alle Jahre: Art, Name, Zweck, geplantes Jahr und der Stand nach allen Bewegungen; dann je Jahr vom ersten bis zum letzten Jahr mit Bewegung **Stand 1.1.**, **Zuführungen**, **Auflösungen** und **Stand 31.12.**, auch für ein Jahr ohne Bewegung dazwischen; darunter alle Bewegungen nach Jahr mit Tag, Gremium, Fundstelle, Gegeneintrag und Grund. Jedes Jahr führt zur Liste dieses Jahres, **Rücklagen …** oben zurück. Die Seite ist nur zum Lesen, auch mit dem Recht **Abschließen**: Bewegungen und Gegeneinträge trägst du in der Liste des Jahres ein. **Drucken** druckt den Verlauf mit Zweck, Fundstelle und Grund wie die Liste. Den Verlauf sieht jede Person mit dem Recht **Lesen**, eine Teilkasse nicht.
-
-## Nach dem Prüfvermerk eingetragen {#nach-pruefung}
-
-Wurde eine Bewegung eingetragen, nachdem der Prüfvermerk ihres Jahres geschrieben war, trägt sie in der Liste, im Verlauf und in deren Druck das Kennzeichen **nach dem Prüfvermerk eingetragen**. Es zählt der Zeitpunkt des Eintrags, nicht der Tag des Beschlusses: Geprüft war der Stand zum Prüfvermerk. Kassenbericht und Jahresübersicht nennen solche Bewegungen nicht einzeln, sondern sagen in einem Satz, dass es sie gibt, mit dem Tag des Prüfvermerks; die CSV hat dafür die Spalte „Bewegungen nach Prüfvermerk“. Gegenstand der Kassenprüfung werden die Rücklagen dadurch nicht.
+Den **Verlauf** einer Rücklage über alle Jahre und das Kennzeichen **nach dem Prüfvermerk eingetragen** erklärt [Verlauf einer Rücklage](/hilfe/finanzen-ruecklagen-verlauf).

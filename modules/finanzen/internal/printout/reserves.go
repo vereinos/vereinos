@@ -12,7 +12,8 @@ const (
 	reservesTitle      = "Rücklagen (§ 62 AO)"
 	ReservesNote       = "Rücklagen sind Beschlüsse, keine Buchungen; sie ändern Bestände und Überschuss nicht."
 	reservesNotAudited = "Die Rücklagen sind nicht Gegenstand der Kassenprüfung."
-	// reservesAfterAudit takes the day the audit note was written (F6-iii).
+	// reservesAfterAudit takes the day of the audit (audited_on), the one on
+	// the audit note; late is still recorded_at after the note was written.
 	reservesAfterAudit = "Nach dem Prüfvermerk vom %s wurden Bewegungen eingetragen."
 	reservesExceeds    = "Die Rücklagen zum 31.12. (%s) sind höher als die Endbestände aller Konten zusammen (%s)."
 	reservesTable      = "Rücklagen"
@@ -45,7 +46,7 @@ func figureRow(name, kind string, f store.ReserveFigures) reserveRow {
 
 // reservesOf is the section of o, nil when no reserve of the year has a
 // move: a reserve without one is no decision yet. A move recorded after
-// the audit note of the year adds a sentence with the day of the note,
+// the audit note of the year adds a sentence with the day of the audit,
 // never the move itself.
 func reservesOf(o store.Overview) *reservesSection {
 	r := o.Reserves
@@ -61,7 +62,7 @@ func reservesOf(o store.Overview) *reservesSection {
 		return nil
 	}
 	if late && o.Audit != nil {
-		p.Lines = append(p.Lines, fmt.Sprintf(reservesAfterAudit, germanDay(dayOf(o.Audit.CreatedAt))))
+		p.Lines = append(p.Lines, fmt.Sprintf(reservesAfterAudit, germanDay(o.Audit.AuditedOn)))
 	}
 	p.Total = figureRow("Summe", "", r.Totals)
 	if slices.Contains(r.Hints, store.HintExceedsFunds) {

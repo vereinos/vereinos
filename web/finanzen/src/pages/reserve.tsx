@@ -9,11 +9,9 @@ import { ClubName, PrintedAt } from '@/components/print-head';
 import { Row } from '@/components/reserve-figures';
 import { ReserveMoves, ScreenLink, SmallHint, useXl } from '@/components/reserve-moves';
 import { Empty, ErrorView, Loading, statusOf } from '@/components/states';
-import { RESERVES_HELP } from '@/lib/help';
+import { RESERVE_HISTORY_HELP, RESERVES_HELP } from '@/lib/help';
 import { formatCents } from '@/lib/money';
 import type { ReserveDetail, ReserveYearFigures } from '@/types';
-
-const HELP = RESERVES_HELP;
 
 /**
  * One reserve over every year (/reserves/:id?year=…, finanzen.lesen,
@@ -30,7 +28,7 @@ export function ReservePage() {
   const [params] = useSearchParams();
   const asked = /^\d{4}$/.test(params.get('year') ?? '') ? Number(params.get('year')) : null;
   const reserve = useReserve(id);
-  const header = <PageHeader title={t('reserve.title')} help={`${HELP}#verlauf`} />;
+  const header = <PageHeader title={t('reserve.title')} help={`${RESERVE_HISTORY_HELP}#verlauf`} />;
   if (reserve.isPending) {
     return (
       <>
@@ -78,7 +76,7 @@ export function ReservePage() {
             <Printer aria-hidden="true" />
             {t('reserves.print')}
           </Button>
-          <HelpLink href={`${HELP}#drucken`} label={t('reserves.printHelp')} className="-ms-3 self-start" />
+          <HelpLink href={`${RESERVES_HELP}#drucken`} label={t('reserves.printHelp')} className="-ms-3 self-start" />
         </div>
       </div>
     </>
@@ -158,9 +156,9 @@ function History({ d }: { d: ReserveDetail }) {
             <li key={y.year} data-year={y.year} className="bg-surface-container-low border-outline-variant flex flex-col gap-2 rounded-medium border p-4">
               <div className="flex flex-wrap items-baseline justify-between gap-x-3">
                 <h3 className="text-title-medium">{yearLink(y)}</h3>
-                <p className="text-title-large tabular-nums whitespace-nowrap">
-                  <span className="sr-only">{t('reserves.figures.closing')} </span>
-                  {formatCents(y.closing_cents, lang)}
+                <p data-closing="" className="flex flex-col items-end">
+                  <span className="text-label-medium text-on-surface-variant">{t('reserves.figures.closing')}</span>
+                  <span className="text-title-large tabular-nums whitespace-nowrap">{formatCents(y.closing_cents, lang)}</span>
                 </p>
               </div>
               <dl className="text-body-medium flex flex-col gap-1">

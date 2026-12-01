@@ -6,7 +6,7 @@ import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
 import { HelpLink } from '@/components/page';
 import { formatDay } from '@/lib/format';
-import { RESERVES_HELP } from '@/lib/help';
+import { RESERVE_HISTORY_HELP } from '@/lib/help';
 import { formatCents, formatSigned } from '@/lib/money';
 import { hintKey } from '@/lib/reserves';
 import type { ReserveMove } from '@/types';
@@ -72,11 +72,11 @@ export function SmallHint({ code, values }: { code: string; values: Record<strin
 export function AfterAuditChip() {
   const { t } = useTranslation();
   return (
-    <span className="flex flex-wrap items-center gap-x-1">
-      <Badge variant="tertiary" data-after-audit="" className="whitespace-normal">
+    <span className="flex flex-nowrap items-center gap-x-1">
+      <Badge variant="tertiary" data-after-audit="" className="min-w-0 shrink whitespace-normal">
         {t('reserves.afterAudit')}
       </Badge>
-      <HelpLink href={`${RESERVES_HELP}#nach-pruefung`} label={t('reserves.afterAuditHelp')} iconOnly />
+      <HelpLink href={`${RESERVE_HISTORY_HELP}#nach-pruefung`} label={t('reserves.afterAuditHelp')} iconOnly className="shrink-0" />
     </span>
   );
 }

@@ -49,12 +49,10 @@ The page shows the reserves by kind, for each its name, purpose, planned year, *
 
 **Print** prints the list without menu, buttons and links: at the top the name of the club and the year, below the fixed sentence, the hints, every reserve with purpose, reference and reason, the totals and the date of printing – a working list for the board and the auditors.
 
-The **cash report** and the **printed annual overview** (both on the overview) show each reserve with a move with name, kind, state on 1 January, allocations, releases and state on 31 December and the total – without purpose, reference, reason or single moves. **Reserves as CSV** (in the list and on the overview, only when a reserve of the year has a move) downloads the file `ruecklagen-YEAR.csv`: for each reserve with a move its kind, name, planned year, the four figures and “ja” when a move of the year was recorded after the audit note, at the end the total. Purpose, reference and reason are not in it, because files are passed on. Anyone with the right **Read** can do all of this.
+The **overview** and the list also offer, to anyone with the right **Read**:
+- **Cash report** and **printed annual overview:** each reserve with a move with name, kind, state on 1 January, allocations, releases and state on 31 December, and the total.
+- **Reserves as CSV** (only when a reserve of the year has a move): the file `ruecklagen-YEAR.csv` with kind, name, planned year and the four figures of each reserve, at the end the total. The file is always in German.
+- Its column “Bewegungen nach Prüfvermerk” says “ja” when a move of the year was [recorded after the audit note](/hilfe/finanzen-ruecklagen-verlauf#nach-pruefung); in the row “Summe” it stays empty.
+- Purpose, reference, reason and single moves are neither in the report nor in the CSV, because both are passed on.
 
-## History of a reserve {#verlauf}
-
-Tap the **name** of a reserve in the list to open its **history** over every year: kind, name, purpose, planned year and the state after every move; then for each year from the first to the last year with a move the **state on 1 January**, **allocations**, **releases** and **state on 31 December**, also for a year without a move in between; below, every move by year with day, body, reference, reversal and reason. Each year leads to the list of that year, **Reserves …** at the top leads back. The page is for reading only, also with the right **Close**: you record moves and reversals in the list of the year. **Print** prints the history with purpose, reference and reason like the list. Anyone with the right **Read** sees the history, a sub cash box does not.
-
-## Recorded after the audit note {#nach-pruefung}
-
-A move recorded after the audit note of its year was written carries the mark **recorded after the audit note** in the list, in the history and in their printouts. What counts is when it was recorded, not the day of the decision: the audit covered the state at the time of the audit note. The cash report and the annual overview do not list such moves one by one; one sentence says that there are some, with the day of the audit note. The CSV has the column “Bewegungen nach Prüfvermerk” for it. This does not make the reserves part of the cash audit.
+The **history** of a reserve over every year and the mark **recorded after the audit note** are explained in [History of a reserve](/hilfe/finanzen-ruecklagen-verlauf).

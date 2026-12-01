@@ -178,7 +178,7 @@ test('Rücklagen', async ({ page, context, vos }, info) => {
   await expect(moves).toContainText(`Protokoll MV ${n}, TOP 4`);
   await expect(moves.locator('[data-reversed]')).toHaveText(t('reserves.reversed'));
   await expect(page.locator('main').getByRole('button', { name: /^(Zuführung|Auflösung|Gegeneintrag|Rücklage .* löschen)/ })).toHaveCount(0);
-  await expectHelp(page.locator('header'), 'verlauf', t('help.link'), 'finanzen-ruecklagen');
+  await expectHelp(page.locator('header'), 'verlauf', t('help.link'), 'finanzen-ruecklagen-verlauf');
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   await vos.check('Rücklage Verlauf');
 
@@ -196,8 +196,9 @@ test('Rücklagen', async ({ page, context, vos }, info) => {
   await page.reload();
   const chips = page.locator(`[data-moves-year="${year}"] [data-after-audit]`);
   await expect(chips.first()).toHaveText(t('reserves.afterAudit'));
-  await expectHelp(page.locator(`[data-moves-year="${year}"] [data-move]`).first(), 'nach-pruefung', t('reserves.afterAuditHelp'), 'finanzen-ruecklagen');
-  await chips.first().scrollIntoViewIfNeeded();
+  await expectHelp(page.locator(`[data-moves-year="${year}"] [data-move]`).first(), 'nach-pruefung', t('reserves.afterAuditHelp'), 'finanzen-ruecklagen-verlauf');
+  // The mark sits below the fold on a phone: put it in the middle of the photo.
+  await chips.first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   await vos.check('Rücklage Verlauf Kennzeichen');
   await page.emulateMedia({ media: 'print' });

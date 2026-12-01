@@ -676,10 +676,18 @@ func TestReserveAfterAudit(t *testing.T) {
 		t.Fatal("after_audit without an audit note")
 	}
 	d := f.draft(t)
+	var note *AuditNote
 	for _, sub := range []string{"sub-pruefer", "sub-pruefer-2"} {
-		if _, _, err := f.s.SignAuditDraft(ctx, d.ID, "Prüfer "+sub, nil, sub); err != nil {
+		var err error
+		if _, note, err = f.s.SignAuditDraft(ctx, d.ID, "Prüfer "+sub, nil, sub); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// The clock stands still: recorded at the same instant as the note is
+	// not after it.
+	same := f.move(t, r.ID, 2025, MoveAllocate, 200, "2026-01-02")
+	if note == nil || same.RecordedAt != note.CreatedAt || same.AfterAudit {
+		t.Fatalf("same instant: %+v %+v", same, note)
 	}
 	f.clock.set(noon("2026-01-03"))
 	after := f.move(t, r.ID, 2025, MoveAllocate, 500, "2026-01-03")
@@ -692,7 +700,7 @@ func TestReserveAfterAudit(t *testing.T) {
 		t.Fatalf("answers: %+v %+v", reversal, after)
 	}
 	other := f.move(t, plain.ID, 2026, MoveAllocate, 300, "2026-01-03")
-	want := map[string]bool{before.ID: false, after.ID: true, reversal.ID: true, none.ID: false, other.ID: false}
+	want := map[string]bool{before.ID: false, same.ID: false, after.ID: true, reversal.ID: true, none.ID: false, other.ID: false}
 	check := func(where string, moves []ReserveMove) {
 		t.Helper()
 		for _, m := range moves {

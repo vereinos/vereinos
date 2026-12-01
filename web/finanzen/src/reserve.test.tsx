@@ -3,6 +3,8 @@ import de from './locales/de.json';
 import en from './locales/en.json';
 import helpDe from '../../../docs/hilfe/de/finanzen-ruecklagen.md?raw';
 import helpEn from '../../../docs/hilfe/en/finanzen-ruecklagen.md?raw';
+import historyDe from '../../../docs/hilfe/de/finanzen-ruecklagen-verlauf.md?raw';
+import historyEn from '../../../docs/hilfe/en/finanzen-ruecklagen-verlauf.md?raw';
 import { activeItem } from './lib/nav';
 import { FakeServer } from './test/fake-server';
 import { button, click, controls, plain, queryButton, renderApp, until } from './test/helpers';
@@ -80,6 +82,8 @@ describe('the page of a reserve', () => {
     expect(plain(years[1]!.textContent!)).toContain('1.300,00 €');
     expect(plain(years[1]!.textContent!)).toContain('200,00 €');
     expect(app.container.querySelector('[data-reserve-history] table') !== null).toBe(wide);
+    // A card labels its large state on December 31st; the table has the column.
+    if (!wide) expect(plain(years[1]!.querySelector('[data-closing]')!.textContent!)).toBe('Stand 31.12.1.300,00 €');
     // Every year leads to its list.
     expect([...app.container.querySelectorAll('[data-reserve-history] a')].map((a) => a.getAttribute('href'))).toEqual(['/reserves?year=2025', '/reserves?year=2026']);
     const groups = [...app.container.querySelectorAll<HTMLElement>('[data-moves-year]')];
@@ -138,7 +142,7 @@ describe('recorded after the audit note (AK 8)', () => {
     expect(marked(app.container)).toEqual([reversal.id]);
     const chip = app.container.querySelector('[data-after-audit]')!;
     expect(chip.textContent).toBe('nach dem Prüfvermerk eingetragen');
-    expect(chip.parentElement!.querySelector('a[href$="/hilfe/finanzen-ruecklagen#nach-pruefung"]')).not.toBeNull();
+    expect(chip.parentElement!.querySelector('a[href$="/hilfe/finanzen-ruecklagen-verlauf#nach-pruefung"]')).not.toBeNull();
     for (const id of [alloc.id, wrong.id]) expect(marked(app.container)).not.toContain(id);
 
     app = await openReserve(`/reserves/${hall.id}`);
@@ -225,22 +229,21 @@ describe('rights (AK 9)', () => {
 
 describe('help (AK 10)', () => {
   const anchors = (md: string) => [...md.matchAll(/\{#([a-z0-9-]+)\}/g)].map((m) => m[1]);
+  const pages: Record<string, [string, string]> = { 'finanzen-ruecklagen': [helpDe, helpEn], 'finanzen-ruecklagen-verlauf': [historyDe, historyEn] };
 
-  it('has the sections verlauf and nach-pruefung in both languages, at most 60 lines', () => {
-    for (const md of [helpDe, helpEn]) {
-      expect(anchors(md)).toEqual(expect.arrayContaining(['verlauf', 'nach-pruefung']));
-      expect(md.trimEnd().split('\n').length).toBeLessThanOrEqual(60);
-    }
+  it('the page of the history has the sections verlauf and nach-pruefung in both languages, every page at most 60 lines', () => {
+    for (const md of [historyDe, historyEn]) expect(anchors(md)).toEqual(expect.arrayContaining(['verlauf', 'nach-pruefung']));
+    for (const md of [helpDe, helpEn, historyDe, historyEn]) expect(md.trimEnd().split('\n').length).toBeLessThanOrEqual(60);
   });
 
   it('every help link of the page points at a section that exists', async () => {
     const { hall } = sample();
     const app = await openReserve(`/reserves/${hall.id}`);
-    const sections = [...new Set([...app.container.querySelectorAll('a[href*="finanzen-ruecklagen"]')].map((a) => a.getAttribute('href')!.split('#')[1] ?? ''))];
-    expect(sections.sort()).toEqual(['drucken', 'nach-pruefung', 'verlauf']);
-    for (const s of sections) {
-      expect(anchors(helpDe)).toContain(s);
-      expect(anchors(helpEn)).toContain(s);
+    const links = [...new Set([...app.container.querySelectorAll('a[href*="/hilfe/finanzen-ruecklagen"]')].map((a) => a.getAttribute('href')!.replace(/^.*\/hilfe\//, '')))];
+    expect(links.sort()).toEqual(['finanzen-ruecklagen#drucken', 'finanzen-ruecklagen-verlauf#nach-pruefung', 'finanzen-ruecklagen-verlauf#verlauf']);
+    for (const l of links) {
+      const [page, section] = l.split('#') as [string, string];
+      for (const md of pages[page]!) expect(anchors(md)).toContain(section);
     }
   });
 });
