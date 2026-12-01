@@ -38,6 +38,10 @@ const (
 	// CheckNoDrafts: no open draft with a day in the year
 	// (payload.booked_on) or saved up to December 31st.
 	CheckNoDrafts = "no_drafts"
+	// CheckInboxClear: no row of the ledger inbox with a day in the year
+	// (its date in the source) is NEW or has an open conflict. IDs are
+	// the numbers n of those rows.
+	CheckInboxClear = "inbox_clear"
 	// CheckCarryPossible: no opening balance of the next year is in
 	// conflict with the closing balance (ClosingCarry.Conflict).
 	CheckCarryPossible = "carry_possible"
@@ -183,6 +187,18 @@ type YearChecklist struct {
 	Closings        []YearClosing `json:"closings"`
 	Reopenings      []Reopening   `json:"reopenings"`
 	ReopenBlocked   *string       `json:"reopen_blocked"`
+	// Inbox and DisturbedSources are not part of checklist_sha256: a
+	// disturbed source neither refuses a closing nor voids an approval.
+	Inbox            ClosingInbox `json:"inbox"`
+	DisturbedSources []string     `json:"disturbed_sources"`
+}
+
+// ClosingInbox splits the numbers of inbox_clear by the list of the
+// inbox that shows them: New the rows NEW, Conflicts those with an open
+// conflict in any state. A NEW row with an open conflict is in both.
+type ClosingInbox struct {
+	New       []string `json:"new"`
+	Conflicts []string `json:"conflicts"`
 }
 
 // BankStatement is the balance of a bank account on its statement of
@@ -230,8 +246,16 @@ func (s *Store) YearChecklist(ctx context.Context, year int) (YearChecklist, err
 		if err != nil {
 			return err
 		}
+		_, inbox, err := openInbox(ctx, tx, year)
+		if err != nil {
+			return err
+		}
+		disturbed, err := disturbedSources(ctx, tx)
+		if err != nil {
+			return err
+		}
 		out = YearChecklist{ClosingCheck: c, State: state, ChecklistSHA256: c.digest(), Closings: closings, Reopenings: reopenings,
-			ReopenBlocked: blocked}
+			ReopenBlocked: blocked, Inbox: inbox, DisturbedSources: disturbed}
 		return nil
 	})
 	if err != nil {
@@ -327,6 +351,12 @@ func (s *Store) closingCheck(ctx context.Context, tx *sql.Tx, year int) (Closing
 	}
 	out.Checks = append(out.Checks, item(CheckNoDrafts, draftAccounts, draftIDs))
 
+	waiting, _, err := openInbox(ctx, tx, year)
+	if err != nil {
+		return ClosingCheck{}, nil, err
+	}
+	out.Checks = append(out.Checks, item(CheckInboxClear, nil, waiting))
+
 	if out.Carry, out.NextYearCreated, err = carries(ctx, tx, year, bals); err != nil {
 		return ClosingCheck{}, nil, err
 	}
@@ -344,6 +374,62 @@ func (s *Store) closingCheck(ctx context.Context, tx *sql.Tx, year int) (Closing
 		}
 	}
 	return out, bals, nil
+}
+
+// openInbox returns the numbers n of the rows of the ledger inbox with a
+// day in year that wait for a decision: NEW or with an open conflict, as
+// InboxSummary counts them; split by the list that shows them.
+func openInbox(ctx context.Context, tx *sql.Tx, year int) ([]string, ClosingInbox, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT n, state = 'NEW', conflict_at IS NOT NULL AND conflict_decided_at IS NULL
+		FROM ledger_inbox WHERE substr(date, 1, 4) = ?
+		AND (state = 'NEW' OR (conflict_at IS NOT NULL AND conflict_decided_at IS NULL)) ORDER BY n`, fmt.Sprintf("%04d", year))
+	if err != nil {
+		return nil, ClosingInbox{}, fmt.Errorf("store: closing inbox: %w", err)
+	}
+	defer rows.Close()
+	var all []string
+	split := ClosingInbox{New: []string{}, Conflicts: []string{}}
+	for rows.Next() {
+		var n int64
+		var isNew, conflict bool
+		if err := rows.Scan(&n, &isNew, &conflict); err != nil {
+			return nil, ClosingInbox{}, fmt.Errorf("store: closing inbox: %w", err)
+		}
+		id := strconv.FormatInt(n, 10)
+		all = append(all, id)
+		if isNew {
+			split.New = append(split.New, id)
+		}
+		if conflict {
+			split.Conflicts = append(split.Conflicts, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, ClosingInbox{}, fmt.Errorf("store: closing inbox: %w", err)
+	}
+	return all, split, nil
+}
+
+// disturbedSources returns the module IDs of the connected sources whose
+// last fetch failed, from the own database only.
+func disturbedSources(ctx context.Context, tx *sql.Tx) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT module FROM ledger_sources WHERE failures > 0 OR last_error IS NOT NULL ORDER BY module`)
+	if err != nil {
+		return nil, fmt.Errorf("store: disturbed sources: %w", err)
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var m string
+		if err := rows.Scan(&m); err != nil {
+			return nil, fmt.Errorf("store: disturbed sources: %w", err)
+		}
+		out = append(out, m)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: disturbed sources: %w", err)
+	}
+	return out, nil
 }
 
 // closedAccounts keeps the balances of the accounts a closing of year

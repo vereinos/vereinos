@@ -52,3 +52,7 @@ If the source delivers an entry again with other content without marking it as a
 The differing content is never booked and stays as evidence. If the source really changes something, it delivers a new state.
 
 If a suggestion changed while you looked at it, the treasury does not decide. It reloads the page and tells you. Then check the new state and decide again.
+
+## Before closing the year {#jahresabschluss}
+
+A year can only be [closed](/hilfe/finanzen-abschluss#pruefliste) once no suggestion and no conflict with a day in the year is open any more. The links at the check open the list filtered to the year: once the open suggestions, once the open conflicts, also on suggestions booked already. An entry can be in both lists. If a suggestion can neither be booked nor judged, ignore it with the fitting reason. That is allowed, stays traceable and can be [taken back](#zuruecknehmen) for one year. Decide an open [conflict](#konflikt) first. The point only checks what is in the ledger inbox already. If a source is disturbed, the check shows a hint; it does not lock the closing. Then fetch first before closing (see [Disturbances](/hilfe/finanzen-eingangskorb#stoerungen)), or entries from the year may be missing.

@@ -105,7 +105,7 @@ export async function expectCarryCard(card: Locator, year: number, shown: { curr
 export const MAX_REASON = 140;
 
 /** The keys of the checklist of a closing (store.Check*), in its order. */
-export const CHECKS = ['year_ended', 'previous_closed', 'restore_confirmed', 'chain_complete', 'counts_intact', 'cash_counted', 'no_drafts', 'carry_possible'];
+export const CHECKS = ['year_ended', 'previous_closed', 'restore_confirmed', 'chain_complete', 'counts_intact', 'cash_counted', 'no_drafts', 'inbox_clear', 'carry_possible'];
 
 interface Year {
   year: number;
