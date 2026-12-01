@@ -1,6 +1,7 @@
 package printout
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -96,5 +97,130 @@ func TestReportWithoutReserves(t *testing.T) {
 				t.Errorf("%s names reserves", tc.file)
 			}
 		}
+	}
+}
+
+// lateOverview is reservesOverview(exceeds) audited on 2027-03-10 with a
+// note written at 00:30 on 2027-03-11 in Berlin and a move of r1 recorded
+// after it.
+func lateOverview(exceeds bool) store.Overview {
+	o := reservesOverview(exceeds)
+	o.Audit = &store.OverviewAudit{AuditedOn: "2027-03-10", Result: store.AuditClean, CreatedAt: "2027-03-10T23:30:00.000000Z"}
+	o.Reserves.Reserves[0].Moves = []store.ReserveMove{{ID: "m1", Year: 2026}, {ID: "m2", Year: 2026, AfterAudit: true}}
+	return o
+}
+
+// TestReportReservesAfterAudit: a move recorded after the audit note adds
+// the sentence with the day of the audit (audited_on, here not the day the
+// note was written in Europe/Berlin) after the one on
+// the audit, before exceeds_funds, and names no move; without one the
+// report stays as it was (F6-iii AK 3).
+func TestReportReservesAfterAudit(t *testing.T) {
+	page, err := Report(lateOverview(true), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(page)
+	inOrder(t, s, "<p>Die Rücklagen sind nicht Gegenstand der Kassenprüfung.</p>",
+		"<p>Nach dem Prüfvermerk vom 10.03.2027 wurden Bewegungen eingetragen.</p>",
+		"<p>Die Rücklagen zum 31.12.")
+	if strings.Contains(s, "m2") {
+		t.Error("the report names the move")
+	}
+	o := lateOverview(false)
+	o.Reserves.Reserves[0].Moves[1].AfterAudit = false
+	page, err = Report(o, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(page), "Nach dem Prüfvermerk") {
+		t.Error("sentence without a late move")
+	}
+	plain, err := Report(reservesOverview(true), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden(t, "report_reserves.html", string(plain))
+}
+
+// TestOverviewPageReserves: the overview page has the section Rücklagen
+// of the cash report after Soll und Ist and before Kostenstellen, with
+// table, sum, both fixed sentences, the one on late moves and
+// exceeds_funds; the name is escaped (F6-iii AK 4).
+func TestOverviewPageReserves(t *testing.T) {
+	o := lateOverview(true)
+	page, err := OverviewPage(o, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(page)
+	golden(t, "overview_reserves.html", s)
+	inOrder(t, s, "<h2>Einnahmen und Ausgaben nach Bereichen</h2>", "<h2>Rücklagen (§ 62 AO)</h2>",
+		"<p>"+ReservesNote+"</p>", "<p>Die Rücklagen sind nicht Gegenstand der Kassenprüfung.</p>",
+		"<p>Nach dem Prüfvermerk vom 10.03.2027 wurden Bewegungen eingetragen.</p>",
+		"höher als die Endbestände aller Konten zusammen (7.000,00 €).",
+		`<table class="stack" aria-label="Rücklagen">`, "Neues Vereinsheim", "&lt;b&gt;Rasenmäher&lt;/b&gt;",
+		`<tr class="sum"><th scope="row" data-label="Rücklage">Summe</th>`, "<h2>Kostenstellen</h2>")
+	if strings.Contains(s, "Ohne Beschluss") || strings.Contains(s, "<b>") {
+		t.Error("a reserve without a move or markup")
+	}
+	with := budgetOverview()
+	with.Reserves = reservesOverview(false).Reserves
+	page, err = OverviewPage(with, nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	inOrder(t, string(page), "<h2>Soll und Ist 2026</h2>", "<h2>Rücklagen (§ 62 AO)</h2>", "<h2>Kostenstellen</h2>")
+	if strings.Contains(string(page), "Nach dem Prüfvermerk") || strings.Contains(string(page), "höher als die Endbestände") {
+		t.Error("sentences without their cause")
+	}
+}
+
+// TestReservesCSV: head, a row per reserve with a move with kind, name
+// guarded against formulas, planned year, figures and the mark of late
+// moves, the sum; no purpose, reference or reason; only the head without
+// a reserve with a move; an overflowing sum fails (F6-iii AK 5).
+func TestReservesCSV(t *testing.T) {
+	o := lateOverview(false)
+	y := o.Reserves
+	y.Reserves[0].Purpose = "Dach des Vereinsheims"
+	y.Reserves[0].PlannedYear = ptr(2030)
+	y.Reserves[0].Moves = append(y.Reserves[0].Moves, store.ReserveMove{ID: "m3", DecidedRef: ptr("TOP 7 Protokoll"), Reason: ptr("Tippfehler Erika")})
+	y.Reserves[2].Name = "=SUMME(A1)"
+	file, err := ReservesCSV(y)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "\uFEFFArt;Name;Geplantes Jahr;Stand 1.1.;Zuführungen;Auflösungen;Stand 31.12.;Bewegungen nach Prüfvermerk\r\n" +
+		"Zweckgebunden (§ 62 Abs. 1 Nr. 1 AO);Neues Vereinsheim;2030;5000,00;2000,00;0,00;7000,00;ja\r\n" +
+		"Wiederbeschaffung (§ 62 Abs. 1 Nr. 2 AO);<b>Rasenmäher</b>;;1200,00;0,00;1200,00;0,00;\r\n" +
+		"Frei (§ 62 Abs. 1 Nr. 3 AO);'=SUMME(A1);;0,00;300,00;0,00;300,00;\r\n" +
+		";Summe;;6200,00;2300,00;1200,00;7300,00;\r\n"
+	if string(file) != want {
+		t.Fatalf("%q\nwant %q", file, want)
+	}
+	for _, never := range []string{"Dach", "TOP 7", "Tippfehler", "Ohne Beschluss"} {
+		if strings.Contains(string(file), never) {
+			t.Errorf("holds %q", never)
+		}
+	}
+	for _, name := range []string{"+1", "-1", "@a", " =x"} {
+		y.Reserves[2].Name = name
+		file, err := ReservesCSV(y)
+		if err != nil || !strings.Contains(string(file), ";'"+name+";") {
+			t.Errorf("%q not guarded: %v", name, err)
+		}
+	}
+	file, err = ReservesCSV(store.ReserveYear{Year: 2026, Reserves: []store.ReserveInYear{{Reserve: store.Reserve{ID: "r", Name: "Leer"}}}})
+	if err != nil || string(file) != "\uFEFFArt;Name;Geplantes Jahr;Stand 1.1.;Zuführungen;Auflösungen;Stand 31.12.;Bewegungen nach Prüfvermerk\r\n" {
+		t.Fatalf("%q %v", file, err)
+	}
+	big := store.ReserveInYear{Reserve: store.Reserve{ID: "x", Kind: store.ReserveFree, Name: "x", HasMoves: true},
+		ReserveFigures: store.ReserveFigures{ClosingCents: math.MaxInt64}}
+	if _, err := ReservesCSV(store.ReserveYear{Reserves: []store.ReserveInYear{big, big}}); err == nil {
+		t.Fatal("overflow")
+	}
+	if ReservesCSVName(2026) != "ruecklagen-2026.csv" {
+		t.Fatal(ReservesCSVName(2026))
 	}
 }

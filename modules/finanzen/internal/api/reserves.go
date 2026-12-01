@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/printout"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
 )
@@ -23,7 +24,26 @@ func (s *server) listReserves(w http.ResponseWriter, r *http.Request, _ *session
 	writeJSON(w, http.StatusOK, list)
 }
 
-// getReserve is GET /api/reserves/{id}: the reserve with every move.
+// getReservesCSV is GET /api/years/{year}/reserves.csv: the reserves of
+// the year with a move as CSV file to download, without purpose,
+// reference or reason.
+func (s *server) getReservesCSV(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
+	year, ok := parseYear(r.PathValue("year"))
+	if !ok {
+		s.fail(w, r, store.ErrYearNotFound)
+		return
+	}
+	list, err := s.Store.YearReserves(r.Context(), year)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	file, err := printout.ReservesCSV(list)
+	s.writeCSV(w, r, printout.ReservesCSVName(year), file, err)
+}
+
+// getReserve is GET /api/reserves/{id}: the reserve with every move and
+// the figures of every year.
 func (s *server) getReserve(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
 	d, err := s.Store.Reserve(r.Context(), r.PathValue("id"))
 	if err != nil {

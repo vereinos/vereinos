@@ -196,3 +196,30 @@ func TestSharePercent(t *testing.T) {
 		}
 	}
 }
+
+// TestOverviewPageWithoutReserves: no reserve, or only reserves without
+// a move, leave the overview page byte for byte as before F6-iii.
+func TestOverviewPageWithoutReserves(t *testing.T) {
+	idle := store.ReserveYear{Year: 2026, Reserves: []store.ReserveInYear{{Reserve: store.Reserve{ID: "r", Kind: store.ReserveFree, Name: "Leer"}}},
+		Hints: []string{store.HintTimelyUseExempt}}
+	for _, tc := range []struct {
+		file string
+		o    store.Overview
+	}{
+		{"overview_page.html", overview(true)},
+		{"overview_budget.html", budgetOverview()},
+	} {
+		for _, r := range []store.ReserveYear{{}, idle} {
+			o := tc.o
+			o.Reserves = r
+			page, err := OverviewPage(o, limits.Lights(o.Year, o.Basis, o.Settings, nil), "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			golden(t, tc.file, string(page))
+			if strings.Contains(string(page), "Rücklage") {
+				t.Errorf("%s names reserves", tc.file)
+			}
+		}
+	}
+}

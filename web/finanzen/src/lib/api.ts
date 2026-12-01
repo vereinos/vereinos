@@ -35,6 +35,7 @@ import type {
   NextNumber,
   Overview,
   Reopening,
+  ReserveDetail,
   ReserveInput,
   ReserveMoveInput,
   ReserveYear,
@@ -258,6 +259,10 @@ export const api = {
   departments: async () => (await request<{ departments: Department[] }>('GET', '/api/departments')).departments,
   /** The reserves of a year with their figures, the moves of the year and the hints (F6-i). */
   reserves: (year: number) => request<ReserveYear>('GET', `/api/years/${year}/reserves`),
+  /** A reserve with every move and the figures of every year (F6-iii); 404 not_found. */
+  reserve: (rid: string) => request<ReserveDetail>('GET', `/api/reserves/${id(rid)}`),
+  /** The reserves of a year with a move as CSV, without purpose, reference or reason (F6-iii). */
+  reservesCSV: (year: number) => getBlob(`/api/years/${year}/reserves.csv`, 'text/csv'),
   createReserve: (body: ReserveInput) => request<unknown>('POST', '/api/reserves', body),
   /** Only without a move; 409 reserve_has_moves otherwise. */
   deleteReserve: (rid: string) => request<void>('DELETE', `/api/reserves/${id(rid)}`),

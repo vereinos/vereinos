@@ -50,6 +50,7 @@ export const keys = {
   // The reserves: name, purpose, reference and reason are free text (gcTime 0).
   reserves: ['reserves'] as const,
   reservesOf: (year: number) => ['reserves', year] as const,
+  reserve: (id: string) => ['reserves', 'detail', id] as const,
 };
 
 /** Retries only what may pass on its own: a server error, or no answer while online. */
@@ -212,6 +213,11 @@ export function useChange<V, R>(fn: (v: V) => Promise<R>, refresh: readonly (rea
 /** The reserves of a year with their moves and hints; off without a year. Free texts: gone with the page. */
 export function useReserves(year: number | null) {
   return useQuery({ queryKey: keys.reservesOf(year ?? 0), queryFn: () => api.reserves(year!), enabled: year !== null, gcTime: 0, staleTime: 0 });
+}
+
+/** A reserve with every move and the figures of every year (F6-iii). Free texts: gone with the page. */
+export function useReserve(id: string) {
+  return useQuery({ queryKey: keys.reserve(id), queryFn: () => api.reserve(id), gcTime: 0, staleTime: 0 });
 }
 
 /**

@@ -218,7 +218,7 @@ func Report(o store.Overview, club string) ([]byte, error) {
 }
 
 // errOverflow means a surplus does not fit into int64.
-var errOverflow = errors.New("printout: surplus overflow")
+var errOverflow = errors.New("printout: sum overflow")
 
 // calc computes surpluses and remembers an overflow.
 type calc struct{ err error }
@@ -226,6 +226,14 @@ type calc struct{ err error }
 func (c *calc) surplus(in, out int64) int64 {
 	r := in - out
 	if (out > 0 && r > in) || (out < 0 && r < in) {
+		c.err = errOverflow
+	}
+	return r
+}
+
+func (c *calc) add(a, b int64) int64 {
+	r := a + b
+	if (b > 0 && r < a) || (b < 0 && r > a) {
 		c.err = errOverflow
 	}
 	return r

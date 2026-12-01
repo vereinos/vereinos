@@ -74,11 +74,15 @@ type overviewPage struct {
 	// Plan is the section Soll und Ist with sums only, nil without an
 	// adopted budget.
 	Plan *planSection
+	// Reserves is the section Rücklagen as in the cash report, nil
+	// without a reserve with a move (F6-iii).
+	Reserves *reservesSection
 }
 
 // OverviewPage renders the overview of o to print, always in German and
 // marked as working state: sums per area and cost centre, the adopted
-// budget against them per area when o.Budget is set, and lights,
+// budget against them per area when o.Budget is set, the reserves with a
+// move as in the cash report, and lights,
 // which the caller computes so that page and JSON agree. No categories,
 // no year before, no entries. club, the name of the club, heads it
 // unless it is "".
@@ -101,6 +105,7 @@ func OverviewPage(o store.Overview, lights []limits.Light, club string) ([]byte,
 	if p.Plan, err = planOf(o, false); err != nil {
 		return nil, err
 	}
+	p.Reserves = reservesOf(o)
 	for _, cc := range o.CostCenters {
 		name := "ohne Kostenstelle"
 		if cc.Name != nil {
@@ -207,7 +212,7 @@ var overviewTemplate = template.Must(template.New("overview").Parse(`<!doctype h
 {{end}}</tbody>
 </table>
 {{end}}</section>
-` + overviewPlanHTML + `<section>
+` + overviewPlanHTML + reportReservesHTML + `<section>
 <h2>Kostenstellen</h2>
 <p class="wide-hint">Breite Tabelle: zum Weiterlesen seitlich scrollen oder wischen.</p>
 <div class="wide" role="region" tabindex="0" aria-label="Kostenstellen">

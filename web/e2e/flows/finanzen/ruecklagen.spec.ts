@@ -1,12 +1,15 @@
 import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
+import { pageFetch } from '../../src/fetch.ts';
 import { day } from '../../src/i18n.ts';
+import { printWindow } from '../../src/printout.ts';
 import { expectHelp, menu, openMenuEntry, plain, signIn, slot, status, t } from './steps.ts';
 
 // The reserves of the running year through their page (F6-ii): reached
 // from the overview, the empty state, a free reserve created and an
 // allocation entered (the hint free_cap shows), the allocation reversed
-// with a reason, a second reserve created and deleted, the printout, then
+// with a reason, a second reserve created and deleted, the printout, the
+// history of the reserve and back to its year, the CSV (F6-iii), then
 // Lea (finanzen.lesen without finanzen.abschliessen) reads the list
 // without a button to change it. The four projects share one database:
 // each takes names of its own (slot and a suffix, so a retry does not
@@ -160,6 +163,93 @@ test('Rücklagen', async ({ page, context, vos }, info) => {
   await page.evaluate(() => window.scrollTo(0, 0));
   await vos.check('Rücklagen Druckansicht');
   await page.emulateMedia({ media: 'screen' });
+
+  // The history over every year (F6-iii): the name leads there, a year back to its list; the CSV of the year.
+  await card.getByRole('link', { name: free, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/reserves/[^/?]+\\?year=${year}$`));
+  await expect(page.getByRole('heading', { level: 1, name: t('reserve.title') })).toBeVisible();
+  await expect(menu(page).getByRole('link', { name: t('nav.overview'), exact: true })).toHaveAttribute('aria-current', 'page');
+  const head = page.locator('[data-reserve-head]');
+  await expect(head).toContainText(free);
+  await expect(head).toContainText(`Probe ${free}`);
+  const history = page.locator('[data-reserve-history]');
+  await expect(history.locator(`[data-year="${year}"]`)).toBeVisible();
+  const moves = page.locator(`[data-moves-year="${year}"]`);
+  await expect(moves).toContainText(`Protokoll MV ${n}, TOP 4`);
+  await expect(moves.locator('[data-reversed]')).toHaveText(t('reserves.reversed'));
+  await expect(page.locator('main').getByRole('button', { name: /^(Zuführung|Auflösung|Gegeneintrag|Rücklage .* löschen)/ })).toHaveCount(0);
+  await expectHelp(page.locator('header'), 'verlauf', t('help.link'), 'finanzen-ruecklagen-verlauf');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await vos.check('Rücklage Verlauf');
+
+  // The mark "nach dem Prüfvermerk eingetragen": the running year has no
+  // audit note in the shared database, so the real answers are read
+  // (pageFetch) and served with after_audit set on the moves of this reserve.
+  const id = new URL(page.url()).pathname.split('/').at(-1)!;
+  const late = (body: string) => {
+    const mark = (m: { reserve_id: string; after_audit: boolean }) => (m.reserve_id === id ? { ...m, after_audit: true } : m);
+    const v = JSON.parse(body) as { moves?: { reserve_id: string; after_audit: boolean }[]; reserves?: { moves: { reserve_id: string; after_audit: boolean }[] }[] };
+    return { ...v, ...(v.moves && { moves: v.moves.map(mark) }), ...(v.reserves && { reserves: v.reserves.map((r) => ({ ...r, moves: r.moves.map(mark) })) }) };
+  };
+  const detail = await pageFetch(page, 'GET', `/api/reserves/${id}`);
+  await page.route(`**/api/reserves/${id}`, (route) => route.fulfill({ json: late(detail.text) }));
+  await page.reload();
+  const chips = page.locator(`[data-moves-year="${year}"] [data-after-audit]`);
+  await expect(chips.first()).toHaveText(t('reserves.afterAudit'));
+  await expectHelp(page.locator(`[data-moves-year="${year}"] [data-move]`).first(), 'nach-pruefung', t('reserves.afterAuditHelp'), 'finanzen-ruecklagen-verlauf');
+  // The mark sits below the fold on a phone: put it in the middle of the photo.
+  await chips.first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await vos.check('Rücklage Verlauf Kennzeichen');
+  await page.emulateMedia({ media: 'print' });
+  await expect(chips.first()).toBeVisible();
+  await expect(page.locator('main button:visible')).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await vos.check('Rücklage Verlauf Druckansicht');
+  await page.emulateMedia({ media: 'screen' });
+  await page.unroute(`**/api/reserves/${id}`);
+  await history.getByRole('link', { name: t('reserves.titleYear', { year }), exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/reserves\\?year=${year}$`));
+  await expect(page.getByRole('heading', { level: 1, name: t('reserves.titleYear', { year }) })).toBeVisible();
+  const csvName = `ruecklagen-${year}.csv`;
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: t('reserves.csv'), exact: true }).click()]);
+  expect(download.suggestedFilename()).toBe(csvName);
+  await expect(status(page, t('overview.csvDone', { name: csvName }))).toBeVisible();
+  const file = await pageFetch(page, 'GET', `/api/years/${year}/reserves.csv`);
+  expect(file.status).toBe(200);
+  expect(file.headers['content-disposition']).toContain(csvName);
+  expect(file.text).toContain(free);
+  expect(file.text).not.toContain(`Probe ${free}`);
+  expect(file.text).not.toContain(`Protokoll MV ${n}`);
+
+  const list = await pageFetch(page, 'GET', `/api/years/${year}/reserves`);
+  await page.route('**/api/years/*/reserves', (route) => route.fulfill({ json: late(list.text) }));
+  await page.reload();
+  await expect(card.locator('[data-after-audit]').first()).toHaveText(t('reserves.afterAudit'));
+  await card.locator('[data-after-audit]').first().scrollIntoViewIfNeeded();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await vos.check('Rücklagen Kennzeichen');
+  await page.unroute('**/api/years/*/reserves');
+
+  // The printed annual overview has the section Rücklagen after Soll und Ist (F6-iii); on the overview the CSV too.
+  await openMenuEntry(page, 'nav.overview');
+  await expect(page.getByRole('button', { name: t('overview.reservesCsv'), exact: true })).toBeVisible();
+  const phone = !!info.project.use.hasTouch;
+  await printWindow(page, vos, () => page.getByRole('button', { name: t('overview.print'), exact: true }).click(), 'Arbeitsstand mit Rücklagen', async (win) => {
+    const section = win.locator('section').filter({ has: win.getByRole('heading', { level: 2, name: 'Rücklagen (§ 62 AO)', exact: true }) });
+    await expect(section).toContainText(free);
+    await expect(section).toContainText('Die Rücklagen sind nicht Gegenstand der Kassenprüfung.');
+    await expect(section).not.toContainText(`Probe ${free}`);
+    expect(await win.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+    await vos.axeWindow(win, 'Arbeitsstand mit Rücklagen');
+    await section.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await vos.checkWindow(win, 'Arbeitsstand, Abschnitt Rücklagen');
+    if (!phone) {
+      await win.emulateMedia({ media: 'print' });
+      await section.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await vos.checkWindow(win, 'Arbeitsstand mit Rücklagen, Druck');
+    }
+  });
 
   // Lea reads: the list without a button to change it, "Drucken" stays.
   await signInAsLea(context, info);

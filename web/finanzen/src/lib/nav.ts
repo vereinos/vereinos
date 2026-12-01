@@ -9,7 +9,7 @@ export interface NavItem {
   icon: NavIcon;
   /** Shown only with this permission besides access. */
   needs?: Extract<keyof Permissions, 'read' | 'book' | 'setup'>;
-  /** Further paths on which the entry is the active one. */
+  /** Further paths on which the entry is the active one, with the paths below them (/reserves/:id). */
   also?: readonly string[];
 }
 
@@ -28,5 +28,5 @@ export const NAV_ITEMS: readonly NavItem[] = [
 
 /** The `to` of the entry a path belongs to; null for paths outside the menu. */
 export function activeItem(pathname: string): string | null {
-  return NAV_ITEMS.find((i) => pathname === i.to || i.also?.includes(pathname))?.to ?? null;
+  return NAV_ITEMS.find((i) => pathname === i.to || i.also?.some((p) => pathname === p || pathname.startsWith(`${p}/`)))?.to ?? null;
 }

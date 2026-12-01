@@ -47,4 +47,12 @@ Eine Zuführung, die per Gegeneintrag berichtigt ist, löst die Hinweise zur fre
 
 Die Seite zeigt die Rücklagen nach Art, je Rücklage Name, Zweck, geplantes Jahr, **Stand 1.1.**, **Zuführungen**, **Auflösungen** (Gegeneinträge abgezogen) und **Stand 31.12.**, darunter die Bewegungen des Jahres mit Tag, Art, Gremium, Fundstelle und Betrag. Am Handy steht jede Rücklage auf einer Karte, am breiten Bildschirm stehen die Bewegungen in einer Tabelle. Unten stehen die Summen und die **Endbestände aller Konten**.
 
-**Drucken** druckt die Liste ohne Menü, Knöpfe und Links: oben der Name des Vereins und das Jahr, darunter der feste Satz, die Hinweise, alle Rücklagen mit Zweck, Fundstelle und Grund, die Summen und das Datum des Ausdrucks – eine Arbeitsliste für Vorstand und Kassenprüfer. Der **Kassenbericht** zeigt die Rücklagen ohne Zweck, Fundstelle und Grund.
+**Drucken** druckt die Liste ohne Menü, Knöpfe und Links: oben der Name des Vereins und das Jahr, darunter der feste Satz, die Hinweise, alle Rücklagen mit Zweck, Fundstelle und Grund, die Summen und das Datum des Ausdrucks – eine Arbeitsliste für Vorstand und Kassenprüfer.
+
+Auf der **Übersicht** und in der Liste gibt es dazu, für jede Person mit dem Recht **Lesen**:
+- **Kassenbericht** und **Druck der Jahresübersicht:** je Rücklage mit Bewegung Name, Art, Stand 1.1., Zuführungen, Auflösungen und Stand 31.12., dazu die Summe.
+- **Rücklagen als CSV** (nur wenn eine Rücklage des Jahres eine Bewegung hat): die Datei `ruecklagen-JAHR.csv` mit Art, Name, geplantem Jahr und den vier Zahlen je Rücklage, am Ende die Summe. Die Datei ist immer deutsch.
+- In ihrer Spalte „Bewegungen nach Prüfvermerk“ steht „ja“, wenn eine Bewegung des Jahres [nach dem Prüfvermerk eingetragen](/hilfe/finanzen-ruecklagen-verlauf#nach-pruefung) wurde; in der Zeile „Summe“ bleibt sie leer.
+- Zweck, Fundstelle, Grund und einzelne Bewegungen stehen weder im Bericht noch in der CSV, weil beide weitergegeben werden.
+
+Den **Verlauf** einer Rücklage über alle Jahre und das Kennzeichen **nach dem Prüfvermerk eingetragen** erklärt [Verlauf einer Rücklage](/hilfe/finanzen-ruecklagen-verlauf).
