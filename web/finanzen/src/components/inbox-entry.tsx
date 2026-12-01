@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, Info } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
@@ -31,7 +31,7 @@ import {
 import { formatCents } from '@/lib/money';
 import { categoryName } from '@/lib/names';
 import { useOnline } from '@/lib/online';
-import { type Area, IGNORE_REASONS, type IgnoreReason, type InboxProposal, type InboxSource } from '@/types';
+import { type Area, IGNORE_REASONS, type IgnoreReason, type InboxProposal, type InboxSource, type UnlinkWhy } from '@/types';
 import { AreaChip } from './area-chip';
 import { Choice } from './choice';
 import { ConfirmDialog } from './confirm-dialog';
@@ -548,10 +548,49 @@ function Ignored({
   );
 }
 
+/** Where the help of a reason why a link cannot be removed leads. */
+const UNLINK_WHY_HELP: Record<UnlinkWhy, string> = {
+  newer_rev: `${LINK_HELP}#geaendert`,
+  reversed: `${LINK_HELP}#storno`,
+  closed_year: '/hilfe/finanzen-abschluss#wiederoeffnen',
+};
+
+/**
+ * Why a link cannot be removed and the next step that leads on: to the
+ * row that took over (the newer revision, the reversal), where the guided
+ * steps are, or what a closed year leaves to do.
+ */
+function UnlinkWhyNote({ why, next }: { why: UnlinkWhy; next: InboxProposal['unlink_next'] }) {
+  const { t } = useTranslation();
+  const to = why !== 'closed_year' && next ? why : null;
+  const nextText = why === 'closed_year' ? 'closed_year' : to && (next?.state === 'NEW' ? why : `${why}Done`);
+  return (
+    <Alert data-inbox-unlink-why={why}>
+      <Info aria-hidden="true" />
+      <div className="flex min-w-0 flex-col items-start gap-1">
+        <AlertDescription>
+          {t(`inbox.unlink.why.${why}`)}
+          {nextText && <span data-inbox-unlink-next="">{` ${t(`inbox.unlink.next.${nextText}`)}`}</span>}
+        </AlertDescription>
+        <div className="flex flex-wrap items-center gap-1">
+          {to && next && (
+            <Link to={`/inbox/${next.n}`} className="text-primary text-label-large inline-flex min-h-12 items-center underline underline-offset-4" data-inbox-unlink-to="">
+              {t(`inbox.unlink.to.${to}`)}
+            </Link>
+          )}
+          <HelpLink href={UNLINK_WHY_HELP[why]} label={t(`inbox.unlink.helpWhy.${why}`)} className={to ? undefined : '-ms-3'} />
+        </div>
+      </div>
+    </Alert>
+  );
+}
+
 /**
  * A linked proposal, for those who decide: "Verknüpfung lösen" with a
- * question, or why the link cannot be removed. Nothing is deleted: the
- * entry stays in the cash book, the proposal is open again.
+ * question, or why the link cannot be removed and where it goes on.
+ * Nothing is deleted: the entry stays in the cash book, the proposal is
+ * open again. Without the entry (it does not load) the question goes
+ * without its number.
  */
 function Linked({
   p,
@@ -567,7 +606,7 @@ function Linked({
   const { t } = useTranslation();
   const online = useOnline();
   const qc = useQueryClient();
-  const entry = useEntry(p.state === 'MATCHED' ? p.entry_id : null);
+  const entry = useEntry(p.state === 'MATCHED' && p.unlink === 'ok' ? p.entry_id : null);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   if (p.state !== 'MATCHED' || p.unlink === null) return null;
@@ -596,26 +635,28 @@ function Linked({
         {t('inbox.unlink.title')}
       </h2>
       {p.unlink !== 'ok' ? (
-        <Alert data-inbox-unlink-why={p.unlink}>
-          <Info aria-hidden="true" />
-          <AlertDescription>{t(`inbox.unlink.why.${p.unlink}`)}</AlertDescription>
-        </Alert>
+        <UnlinkWhyNote why={p.unlink} next={p.unlink_next} />
       ) : (
         <>
-          {docNo && <p className="text-body-medium">{t('inbox.unlink.hint', { docNo })}</p>}
-          <Button variant="outline" disabled={busy || !online || !docNo} onClick={() => setAsking(true)}>
+          <p className="text-body-medium">{docNo ? t('inbox.unlink.hint', { docNo }) : t('inbox.unlink.hintPlain')}</p>
+          {/* While the entry loads its number is a moment away; the button waits for it unless loading failed. */}
+          <Button variant="outline" disabled={busy || !online || entry.isLoading} onClick={() => setAsking(true)}>
             {t('inbox.unlink.open')}
           </Button>
+          {!online && (
+            <p className="text-body-medium text-on-surface-variant" data-inbox-unlink-offline="">
+              {t('inbox.unlink.offline')}
+            </p>
+          )}
           <ConfirmDialog
             open={asking}
             title={t('inbox.unlink.askTitle')}
             lead={
-              <Alert data-inbox-unlink-lead="">
-                <Info aria-hidden="true" />
-                <AlertDescription>{t('inbox.unlink.lead')}</AlertDescription>
-              </Alert>
+              <p className="text-body-large" data-inbox-unlink-lead="">
+                {t('inbox.unlink.lead')}
+              </p>
             }
-            text={t('inbox.unlink.ask', { docNo })}
+            text={docNo ? t('inbox.unlink.ask', { docNo }) : t('inbox.unlink.askPlain')}
             confirm={t('inbox.unlink.confirm')}
             tone="default"
             busy={busy}
@@ -624,9 +665,10 @@ function Linked({
             onCancel={() => setAsking(false)}
             extra={help}
           />
+          {/* One help at a time: while the question is open it carries it. */}
+          {!asking && help}
         </>
       )}
-      {help}
     </section>
   );
 }

@@ -72,6 +72,7 @@ export function proposal(n: number, extra: Partial<InboxProposal> = {}, p: Parti
     retain_until: '2036-12-31',
     reopen: null,
     unlink: null,
+    unlink_next: null,
     ...extra,
     proposal: {
       account_id: 'acc-bank',

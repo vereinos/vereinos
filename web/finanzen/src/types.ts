@@ -1286,6 +1286,8 @@ export interface InboxProposal extends InboxItem {
   reopen: ReopenWhy | 'ok' | null;
   /** For a linked proposal: "ok" if the link can be removed, else why not; null for any other (F8-ii-e). */
   unlink: UnlinkWhy | 'ok' | null;
+  /** For unlink newer_rev or reversed: the row that took over (the newer revision, the reversal), where the page leads on. */
+  unlink_next: { n: number; state: InboxState } | null;
 }
 
 /** Why an ignore cannot be taken back. */

@@ -126,17 +126,19 @@ func TestUnlinkRefused(t *testing.T) {
 		setup func(fixture, *testing.T) int64
 		want  error
 		why   string
+		// next is "<id>/<rev>:<state>" of InboxProposal.UnlinkNext, "" for nil.
+		next string
 	}{
 		{"higher revision", func(f fixture, t *testing.T) int64 {
 			n, _ := f.matched(t, "2026-03-02")
 			f.page(t, ledgerEntry(1, 2, "2026-03-04"))
 			return n
-		}, ErrNotUnlinkable, UnlinkNewerRev},
+		}, ErrNotUnlinkable, UnlinkNewerRev, uuidN(1) + "/2:NEW"},
 		{"reversal of the source", func(f fixture, t *testing.T) int64 {
 			n, _ := f.matched(t, "2026-03-02")
 			f.page(t, reversalOf(2, 1, "2026-03-05"))
 			return n
-		}, ErrNotUnlinkable, UnlinkReversed},
+		}, ErrNotUnlinkable, UnlinkReversed, uuidN(2) + "/1:NEW"},
 		{"reversal of the source superseded", func(f fixture, t *testing.T) int64 {
 			n, _ := f.matched(t, "2026-03-02")
 			f.page(t, reversalOf(2, 1, "2026-03-05"))
@@ -147,7 +149,7 @@ func TestUnlinkRefused(t *testing.T) {
 				t.Fatal(got)
 			}
 			return n
-		}, ErrNotUnlinkable, UnlinkReversed},
+		}, ErrNotUnlinkable, UnlinkReversed, uuidN(2) + "/2:NEW"},
 		{"booked", func(f fixture, t *testing.T) int64 {
 			f.page(t, ledgerEntry(1, 1, "2026-03-02"))
 			n := f.n(t, 1, 1)
@@ -157,26 +159,26 @@ func TestUnlinkRefused(t *testing.T) {
 				t.Fatal(err)
 			}
 			return n
-		}, ErrNotMatched, ""},
+		}, ErrNotMatched, "", ""},
 		{"open", func(f fixture, t *testing.T) int64 {
 			f.page(t, ledgerEntry(1, 1, "2026-03-02"))
 			return f.n(t, 1, 1)
-		}, ErrNotMatched, ""},
+		}, ErrNotMatched, "", ""},
 		{"ignored", func(f fixture, t *testing.T) int64 {
 			f.page(t, ledgerEntry(1, 1, "2026-03-02"))
 			return f.ignore(t, 1, 1, IgnoreNotOurs)
-		}, ErrNotMatched, ""},
+		}, ErrNotMatched, "", ""},
 		{"superseded", func(f fixture, t *testing.T) int64 {
 			f.page(t, ledgerEntry(1, 1, "2026-03-02"), ledgerEntry(1, 2, "2026-03-02"))
 			return f.n(t, 1, 1)
-		}, ErrNotMatched, ""},
+		}, ErrNotMatched, "", ""},
 		{"unlinked already", func(f fixture, t *testing.T) int64 {
 			n, _ := f.matched(t, "2026-03-02")
 			if _, err := f.s.UnlinkInbox(ctx, n, "sub-b"); err != nil {
 				t.Fatal(err)
 			}
 			return n
-		}, ErrNotMatched, ""},
+		}, ErrNotMatched, "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newFixture(t)
@@ -199,6 +201,20 @@ func TestUnlinkRefused(t *testing.T) {
 				t.Fatalf("unlink %s", *p.Unlink)
 			case tc.want == ErrNotUnlinkable && (p.Unlink == nil || *p.Unlink != tc.why):
 				t.Fatalf("unlink %v", p.Unlink)
+			}
+			next := ""
+			if p.UnlinkNext != nil {
+				it, err := readInboxItem(ctx, f.s.db, p.UnlinkNext.N)
+				if err != nil {
+					t.Fatal(err)
+				}
+				next = fmt.Sprintf("%s/%d:%s", it.ID, it.Rev, p.UnlinkNext.State)
+				if it.State != p.UnlinkNext.State {
+					t.Fatalf("state %s, row %s", p.UnlinkNext.State, it.State)
+				}
+			}
+			if next != tc.next {
+				t.Fatalf("next %q, want %q", next, tc.next)
 			}
 		})
 	}

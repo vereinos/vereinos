@@ -180,6 +180,8 @@ type InboxProposal struct {
 	Proposal Proposal `json:"proposal"`
 	Reopen   *string  `json:"reopen"`
 	Unlink   *string  `json:"unlink"`
+	// UnlinkNext: for unlink newer_rev or reversed, the row that took over.
+	UnlinkNext *InboxNext `json:"unlink_next"`
 }
 
 // InboxDecision is the answer of a decision: the row after it and, for a
@@ -297,7 +299,10 @@ func (s *Store) InboxProposal(ctx context.Context, n int64) (InboxProposal, erro
 		if out.Reopen, err = proposalReopen(ctx, tx, it); err != nil {
 			return err
 		}
-		out.Unlink, err = proposalUnlink(ctx, tx, it)
+		if out.Unlink, err = proposalUnlink(ctx, tx, it); err != nil || out.Unlink == nil {
+			return err
+		}
+		out.UnlinkNext, err = unlinkNext(ctx, tx, it, *out.Unlink)
 		return err
 	})
 	return out, err

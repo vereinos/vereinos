@@ -87,6 +87,38 @@ func proposalUnlink(ctx context.Context, q querier, it InboxItem) (*string, erro
 	return &why, nil
 }
 
+// InboxNext is the row that took over from a MATCHED row which cannot be
+// unlinked: its number and state, so the page can lead there.
+type InboxNext struct {
+	N     int64  `json:"n"`
+	State string `json:"state"`
+}
+
+// unlinkNext is InboxProposal.UnlinkNext for why: the highest revision of
+// the id of it (newer_rev) or of its reversal (reversed); nil otherwise.
+func unlinkNext(ctx context.Context, q querier, it InboxItem, why string) (*InboxNext, error) {
+	var row *sql.Row
+	switch why {
+	case UnlinkNewerRev:
+		row = q.QueryRowContext(ctx, `SELECT n, state FROM ledger_inbox WHERE source = ? AND id = ? AND rev > ? ORDER BY rev DESC, n DESC LIMIT 1`,
+			it.Source, it.ID, it.Rev)
+	case UnlinkReversed:
+		row = q.QueryRowContext(ctx, `SELECT n, state FROM ledger_inbox WHERE source = ? AND reverses = ? ORDER BY rev DESC, n DESC LIMIT 1`,
+			it.Source, it.ID)
+	default:
+		return nil, nil
+	}
+	var next InboxNext
+	err := row.Scan(&next.N, &next.State)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, nil
+	case err != nil:
+		return nil, fmt.Errorf("store: unlink next: %w", err)
+	}
+	return &next, nil
+}
+
 // UnlinkInbox takes back the link of the row n as sub: the row is NEW
 // again, without entry, reason, decision and the account that linked it,
 // kept as a NEW row; the entry stays as it is and may be linked again. A

@@ -29,7 +29,7 @@ Der Stichtag trennt Altes von Neuem: Einträge **vor** dem Stichtag hast du meis
 
 Vorgeschlagen ist der 1. Januar des frühesten offenen Geschäftsjahres. Der Stichtag muss in einem offenen Jahr liegen. Bist du unsicher, wähle ihn lieber früher: Einen Vorschlag zu viel ignorierst du mit „schon von Hand gebucht“.
 
-Ändern kannst du den Stichtag, solange kein Vorschlag der Quelle gebucht oder verknüpft ist. Solange einer gebucht oder verknüpft ist, steht er fest, nach einem Storno weiterhin; die Karte der Quelle sagt dann, warum. Löst du die einzige [Verknüpfung](/hilfe/finanzen-eingangskorb-verknuepfen#loesen) wieder, lässt er sich wieder ändern. Vor der ersten Buchung erinnert dich die Seite des Vorschlags daran.
+Der Stichtag lässt sich ändern, solange von der Quelle nichts gebucht oder verknüpft ist. Eine stornierte Buchung zählt weiter mit: Dann steht er fest. Steht er fest, sagt die Karte der Quelle, warum. Ist nur verknüpft und nichts gebucht, wird er wieder änderbar, sobald du die letzte [Verknüpfung löst](/hilfe/finanzen-eingangskorb-verknuepfen#loesen). Vor der ersten Buchung erinnert dich die Seite des Vorschlags daran.
 
 Zum Ändern tippst du auf der Karte der Quelle **Stichtag ändern** und wählst den neuen Tag. **Folgen anzeigen** nennt, was sich in der Liste ändert, noch ohne etwas zu ändern. Erst mit **Stichtag ändern** gilt der neue Tag; was du selbst ignoriert hast, bleibt ignoriert.
 

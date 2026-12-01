@@ -44,7 +44,8 @@ export function SourceCard({
           {formatDay(src.cutoff_on, lang)}
           {src.cutoff_fixed && (
             <span className="text-body-small text-on-surface-variant block" data-inbox-cutoff-fixed="">
-              {t('inbox.cutoff.fixed')}
+              {/* Only links fix it: removing the last one frees it again (not after a reversal of the source). */}
+              {t((src.counts?.BOOKED ?? 0) > 0 ? 'inbox.cutoff.fixed' : 'inbox.cutoff.fixedLinked')}
             </span>
           )}
         </dd>

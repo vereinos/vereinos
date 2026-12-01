@@ -472,6 +472,9 @@ func TestCutoffLikeFresh(t *testing.T) {
 		})
 	}
 	t.Logf("allowed differences: %v, links taken back: %d", excepted, unlinked)
+	if unlinked == 0 {
+		t.Fatal("no case took back a link: the cases no longer check unlinking")
+	}
 }
 
 // TestCutoffPreview: preview answers the counts of the change and leaves

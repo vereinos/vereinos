@@ -76,7 +76,16 @@ describe('texts', () => {
       texts.add(t(key));
     }
     expect(texts.size).toBe(UNLINK_WHY.length);
-    expect(t('inbox.unlink.why.closed_year')).toContain('wieder geöffnet');
+    // Each reason has a next step that leads somewhere, and its own help.
+    for (const lang of [t, tEn]) {
+      for (const why of UNLINK_WHY) expect(lang(`inbox.unlink.helpWhy.${why}`)).not.toBe(`inbox.unlink.helpWhy.${why}`);
+      for (const key of ['newer_rev', 'newer_revDone', 'reversed', 'reversedDone', 'closed_year']) expect(lang(`inbox.unlink.next.${key}`)).not.toBe(`inbox.unlink.next.${key}`);
+    }
+    expect(t('inbox.unlink.next.newer_rev')).toContain('„Offen“');
+    expect(t('inbox.unlink.next.reversed')).toContain('„Offen“');
+    expect(t('inbox.unlink.why.reversed')).not.toContain('Folge den Schritten');
+    expect(t('inbox.unlink.next.closed_year')).toMatch(/von Hand im laufenden Jahr/);
+    expect(t('inbox.unlink.next.closed_year')).toContain('Kassenprüfung');
   });
 
   it('the help has the section, at most 60 lines, and says what happens to the entry and the cutoff', () => {
@@ -84,6 +93,12 @@ describe('texts', () => {
     for (const help of [helpLinkDe, helpLinkEn]) {
       expect(help).toContain('{#loesen}');
       expect(help).toContain('/hilfe/finanzen-abschluss#wiederoeffnen');
+      // The sections of the guided steps stand below the one on removing: linked, not "above".
+      const loesen = help.slice(help.indexOf('{#loesen}'), help.indexOf('{#suche}'));
+      expect(loesen).toContain('](#geaendert)');
+      expect(loesen).toContain('](#storno)');
+      expect(help.indexOf('{#geaendert}')).toBeGreaterThan(help.indexOf('{#loesen}'));
+      expect(help).not.toMatch(/Schritte oben|steps above/);
     }
     const section = helpLinkDe.slice(helpLinkDe.indexOf('{#loesen}'), helpLinkDe.indexOf('{#suche}'));
     for (const s of ['bleibt unverändert', 'Stichtag', 'Storno', 'abgeschlossen']) expect(section).toContain(s);
@@ -104,8 +119,10 @@ describe('removing a link', () => {
     expect(dialog.textContent).toContain(t('inbox.unlink.ask', { docNo }));
     expect(t('inbox.unlink.ask', { docNo })).toContain(docNo);
     // The note comes first, before the question.
-    expect(dialog.querySelector('[data-inbox-unlink-lead]')!.compareDocumentPosition(dialog.querySelector('p')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(dialog.querySelector('[data-inbox-unlink-lead]')!.compareDocumentPosition(dialog.querySelector('[id$="-text"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(controls(dialog)).toContain(t('inbox.unlink.help'));
+    // One help while the question is open: the one of the question.
+    expect(controls(section(app.container)!).filter((c) => c === t('inbox.unlink.help'))).toHaveLength(1);
     const confirm = button(dialog, t('inbox.unlink.confirm'));
     expect(confirm.className).not.toContain('destructive');
     expect(inbox.callsTo('POST', /unlink$/)).toEqual([]);
@@ -130,14 +147,69 @@ describe('removing a link', () => {
     expect(section(app.container)).not.toBeNull();
   });
 
-  it.each(UNLINK_WHY)('%s: no button, the reason instead', async (why) => {
-    const { p } = linked(43, { unlink: why });
+  it.each([
+    ['newer_rev', 'NEW', 'newer_rev', '/hilfe/finanzen-eingangskorb-verknuepfen#geaendert'],
+    ['newer_rev', 'IGNORED', 'newer_revDone', '/hilfe/finanzen-eingangskorb-verknuepfen#geaendert'],
+    ['reversed', 'NEW', 'reversed', '/hilfe/finanzen-eingangskorb-verknuepfen#storno'],
+    ['reversed', 'MATCHED', 'reversedDone', '/hilfe/finanzen-eingangskorb-verknuepfen#storno'],
+  ] as const)('%s (next row %s): no button, the reason and a link to the row that took over', async (why, state, next, help) => {
+    const { p } = linked(43, { unlink: why, unlink_next: { n: 48, state } });
+    inbox.items = [p, proposal(48, { state, rev: 2 })];
+    const app = await openEntry(43);
+    await until(() => !!section(app.container));
+    const note = section(app.container)!.querySelector<HTMLElement>(`[data-inbox-unlink-why="${why}"]`)!;
+    expect(note.textContent).toContain(`${t(`inbox.unlink.why.${why}`)} ${t(`inbox.unlink.next.${next}`)}`);
+    expect(controls(section(app.container)!)).not.toContain(t('inbox.unlink.open'));
+    const helpLink = [...note.querySelectorAll('a')].find((a) => a.textContent === t(`inbox.unlink.helpWhy.${why}`))!;
+    expect(helpLink.getAttribute('href')).toContain(help);
+    const to = note.querySelector<HTMLAnchorElement>('[data-inbox-unlink-to]')!;
+    expect(to.textContent).toBe(t(`inbox.unlink.to.${why}`));
+    expect(to.getAttribute('href')).toBe('/inbox/48');
+    await click(to);
+    await until(() => inbox.callsTo('GET', '/api/inbox/48').length > 0);
+  });
+
+  it('closed_year: the reason, what to do by hand and the help on reopening, no link', async () => {
+    const { p } = linked(43, { unlink: 'closed_year' });
     inbox.items = [p];
     const app = await openEntry(43);
     await until(() => !!section(app.container));
-    expect(section(app.container)!.querySelector(`[data-inbox-unlink-why="${why}"]`)!.textContent).toBe(t(`inbox.unlink.why.${why}`));
+    const note = section(app.container)!.querySelector<HTMLElement>('[data-inbox-unlink-why="closed_year"]')!;
+    expect(note.textContent).toContain(`${t('inbox.unlink.why.closed_year')} ${t('inbox.unlink.next.closed_year')}`);
+    expect(note.querySelector('[data-inbox-unlink-to]')).toBeNull();
+    const helpLink = [...note.querySelectorAll('a')].find((a) => a.textContent === t('inbox.unlink.helpWhy.closed_year'))!;
+    expect(helpLink.getAttribute('href')).toContain('/hilfe/finanzen-abschluss#wiederoeffnen');
     expect(controls(section(app.container)!)).not.toContain(t('inbox.unlink.open'));
-    expect(controls(section(app.container)!)).toContain(t('inbox.unlink.help'));
+  });
+
+  it('the entry does not load: the button still works, the question goes without the number', async () => {
+    const { p } = linked(49, { entry_id: 'e-gone' });
+    inbox.items = [p];
+    const app = await openEntry(49);
+    await until(() => !(button(section(app.container)!, t('inbox.unlink.open')) as HTMLButtonElement).disabled);
+    expect(section(app.container)!.textContent).toContain(t('inbox.unlink.hintPlain'));
+    await click(button(section(app.container)!, t('inbox.unlink.open')));
+    expect(openDialog().textContent).toContain(t('inbox.unlink.askPlain'));
+    await click(button(openDialog(), t('inbox.unlink.confirm')));
+    await until(() => app.text().includes(t('inbox.unlink.done')));
+  });
+
+  it('offline the button says why it is off', async () => {
+    const { p } = linked(50);
+    inbox.items = [p];
+    const app = await openEntry(50);
+    await until(() => !(button(section(app.container)!, t('inbox.unlink.open')) as HTMLButtonElement).disabled);
+    expect(section(app.container)!.querySelector('[data-inbox-unlink-offline]')).toBeNull();
+    Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false });
+    try {
+      window.dispatchEvent(new Event('offline'));
+      await until(() => !!section(app.container)!.querySelector('[data-inbox-unlink-offline]'));
+      expect(section(app.container)!.querySelector('[data-inbox-unlink-offline]')!.textContent).toBe(t('inbox.unlink.offline'));
+      expect((button(section(app.container)!, t('inbox.unlink.open')) as HTMLButtonElement).disabled).toBe(true);
+    } finally {
+      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => true });
+      window.dispatchEvent(new Event('online'));
+    }
   });
 
   it('a refusal stands on the page and the proposal loads anew', async () => {

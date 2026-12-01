@@ -342,14 +342,21 @@ test('Geführtes Storno', async ({ page, vos }, info) => {
   await signIn(page, vos);
   await deliver(page, n, 2);
 
-  // L changed in the source while linked: the reason stands instead of the button; its new revision is ignored.
+  // L changed in the source while linked: the reason stands instead of the button, with the next step and a
+  // link to the new revision under "Offen", whose page leads through the steps; that revision is ignored.
   await page.getByLabel(t('inbox.list.state'), { exact: true }).selectOption('MATCHED');
   await openRow(page, rowText(n, 'L'));
   const why = page.locator('[data-inbox-unlink] [data-inbox-unlink-why="newer_rev"]');
-  await expect(why).toHaveText(t('inbox.unlink.why.newer_rev'));
+  await expect(why).toContainText(`${t('inbox.unlink.why.newer_rev')} ${t('inbox.unlink.next.newer_rev')}`);
   await expect(page.getByRole('button', { name: t('inbox.unlink.open'), exact: true })).toHaveCount(0);
-  await expectHelp(page.locator('[data-inbox-unlink]'), 'loesen', t('inbox.unlink.help'), LINK_HELP);
-  await checkAt(vos, info, why, 'Verknüpfung lösen nicht möglich, Grund');
+  await expectHelp(why, 'geaendert', t('inbox.unlink.helpWhy.newer_rev'), LINK_HELP);
+  const toNew = why.getByRole('link', { name: t('inbox.unlink.to.newer_rev'), exact: true });
+  await expect(toNew).toHaveAttribute('href', /\/inbox\/\d+$/);
+  await checkAt(vos, info, why, 'Verknüpfung lösen nicht möglich, Grund mit nächstem Schritt');
+  await toNew.click();
+  await expect(page.locator('[data-inbox-steps="changed"]')).toBeVisible();
+  await page.goBack();
+  await expect(why).toBeVisible();
   await page.goBack();
   await page.getByLabel(t('inbox.list.state'), { exact: true }).selectOption('NEW');
   await expect(page).toHaveURL(/\/inbox\?source=spenden$/);
