@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"regexp"
 	"slices"
@@ -175,6 +176,8 @@ func (s *server) listAccounts(w http.ResponseWriter, r *http.Request, _ *session
 	writeJSON(w, http.StatusOK, view)
 }
 
+// createAccount is POST /api/accounts; with four eyes on 202 with the
+// approval ACCOUNT_CHANGE (CREATE), nothing created.
 func (s *server) createAccount(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	var in store.AccountInput
 	if err := decode(r, &in); err != nil {
@@ -182,6 +185,10 @@ func (s *server) createAccount(w http.ResponseWriter, r *http.Request, sess *ses
 		return
 	}
 	a, err := s.Store.CreateAccount(r.Context(), in, sess.Sub)
+	if errors.Is(err, store.ErrFourEyes) {
+		s.requested(w, r, func() (store.Approval, error) { return s.Store.RequestCreateAccount(r.Context(), in, sess.Sub) })
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -191,7 +198,8 @@ func (s *server) createAccount(w http.ResponseWriter, r *http.Request, sess *ses
 
 // patchAccount changes name, default_area, cash_mode, iban_last4 or
 // active; code, kind and any other field are unknown to the decoder and
-// answer 400 invalid.
+// answer 400 invalid. With four eyes on, deactivating or another cash
+// mode is 202 with the approval ACCOUNT_CHANGE, nothing changed.
 func (s *server) patchAccount(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	var p store.AccountPatch
 	if err := decode(r, &p); err != nil {
@@ -199,6 +207,12 @@ func (s *server) patchAccount(w http.ResponseWriter, r *http.Request, sess *sess
 		return
 	}
 	a, err := s.Store.PatchAccount(r.Context(), r.PathValue("id"), p, sess.Sub)
+	if errors.Is(err, store.ErrFourEyes) {
+		s.requested(w, r, func() (store.Approval, error) {
+			return s.Store.RequestPatchAccount(r.Context(), r.PathValue("id"), p, sess.Sub)
+		})
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -206,6 +220,8 @@ func (s *server) patchAccount(w http.ResponseWriter, r *http.Request, sess *sess
 	writeJSON(w, http.StatusOK, a)
 }
 
+// putOpening is PUT /api/accounts/{id}/opening/{year}; with four eyes on
+// a change is 202 with the approval ACCOUNT_CHANGE (OPENING).
 func (s *server) putOpening(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	year, ok := parseYear(r.PathValue("year"))
 	if !ok {
@@ -224,6 +240,12 @@ func (s *server) putOpening(w http.ResponseWriter, r *http.Request, sess *sessio
 		return
 	}
 	o, err := s.Store.SetOpening(r.Context(), r.PathValue("id"), year, *in.AmountCents, sess.Sub)
+	if errors.Is(err, store.ErrFourEyes) {
+		s.requested(w, r, func() (store.Approval, error) {
+			return s.Store.RequestOpening(r.Context(), r.PathValue("id"), year, *in.AmountCents, sess.Sub)
+		})
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return

@@ -1,7 +1,10 @@
 import { vi } from 'vitest';
 import type {
   Account,
+  AccountChangePayload,
+  AccountInput,
   Approval,
+  CashMode,
   CloseCashBoxPayload,
   CloseYearPayload,
   OpenCashBoxPayload,
@@ -32,6 +35,7 @@ import type {
   Restore,
   ReversePayload,
   Role,
+  RoleName,
   Settings,
   SetupInfo,
   SetupState,
@@ -1400,6 +1404,51 @@ export class FakeServer {
     return { status: 202, body: { approval: FakeServer.view(a), notified: this.notifiedNow() } };
   }
 
+  /** A change of an account with four eyes on (F4d-vi): 409 approval_pending while one of the code is open, else 202. */
+  private requestAccountChange(p: Omit<AccountChangePayload, 'action'>): Answer {
+    if (this.approvals.some((x) => x.state === 'PENDING' && x.action === 'ACCOUNT_CHANGE' && x.object_id === p.code)) {
+      return { status: 409, body: { error: 'approval_pending' } };
+    }
+    const ap = this.addApproval({ action: 'ACCOUNT_CHANGE', object_id: p.code, payload: { action: 'ACCOUNT_CHANGE', ...p }, mine: true });
+    return { status: 202, body: { approval: FakeServer.view(ap), notified: this.notifiedNow() } };
+  }
+
+  /** The balance of an account at the end of the latest year, as the overview has it. */
+  private balanceOf(a: Account): number {
+    const year = this.years.length ? Math.max(...this.years.map((y) => y.year)) : null;
+    if (year === null) return 0;
+    return this.overviewOf(year).accounts.find((x) => x.id === a.id)?.closing_cents ?? 0;
+  }
+
+  /** The effect of a confirmed ACCOUNT_CHANGE after its check value; the refusal, null when it took effect. */
+  private applyAccountChange(p: AccountChangePayload): Answer | null {
+    const no = (code: string): Answer => ({ status: 409, body: { error: code } });
+    if (p.field === 'CREATE') {
+      if (this.accounts.some((x) => x.code === p.code)) return no('code_exists');
+      this.accounts.push({ id: newId('acc'), active: true, created_at: '2026-11-25T10:00:00Z', opening_cents: null, opening_locked: false, opening_carried: false, ...(p.after as AccountInput) });
+      return null;
+    }
+    const a = this.accounts.find((x) => x.id === p.account_id);
+    if (!a) return no('account_changed');
+    if (p.field === 'ACTIVE') {
+      if (!a.active || this.balanceOf(a) !== p.balance_cents) return no('account_changed');
+      a.active = false;
+    } else if (p.field === 'CASH_MODE') {
+      if (a.cash_mode !== p.before) return no('account_changed');
+      a.cash_mode = p.after as CashMode;
+    } else if (p.field === 'SUB_CASH') {
+      const have = this.assignments.find((s) => s.account_id === a.id)?.role_ids ?? [];
+      const ids = (list: unknown) => (list as RoleName[]).map((r) => r.role_id);
+      if (have.join() !== ids(p.before).join()) return no('account_changed');
+      this.assignments = [...this.assignments.filter((s) => s.account_id !== a.id), { account_id: a.id, role_ids: ids(p.after) }];
+    } else if (p.field === 'OPENING') {
+      if (a.opening_cents !== p.before) return no('account_changed');
+      if (this.entries.some((e) => e.account_id === a.id && e.year === p.year)) return no('opening_locked');
+      a.opening_cents = p.after as number;
+    }
+    return null;
+  }
+
   /** Adds an approval (PENDING, of another account unless mine): of the reversal of an entry unless action says otherwise. */
   addApproval(a: Partial<Approval> & { object_id: string }): Approval & { accounts: string[] } {
     const e = (a.action ?? 'REVERSE') === 'REVERSE' ? this.entries.find((x) => x.id === a.object_id) : undefined;
@@ -1445,7 +1494,9 @@ export class FakeServer {
             ? has(RIGHT_CLOSE, RIGHT_CONFIRM)
             : action === 'OPEN_CASH_BOX' || action === 'CLOSE_CASH_BOX'
               ? has(RIGHT_CONFIRM) || all(RIGHT_SETUP, RIGHT_BOOK)
-              : false;
+              : action === 'ACCOUNT_CHANGE'
+                ? has(RIGHT_CONFIRM, RIGHT_SETUP)
+                : false;
     const seen = (a: Approval & { accounts: string[] }) =>
       whole ? a.mine || mayDecide(a.action) : a.accounts.length > 0 && a.accounts.every((x) => this.inScope(x));
     if (method === 'GET' && !seg[3]) {
@@ -1482,6 +1533,9 @@ export class FakeServer {
       const refused = this.openRefused(p);
       if (refused) return refused;
       this.openNow(p);
+    } else if (a.action === 'ACCOUNT_CHANGE') {
+      const refused = this.applyAccountChange(a.payload as AccountChangePayload);
+      if (refused) return refused;
     } else if (a.action === 'CLOSE_CASH_BOX') {
       const p = a.payload as CloseCashBoxPayload;
       const box = this.accounts.find((x) => x.id === p.account_id);
@@ -1635,6 +1689,12 @@ export class FakeServer {
       if (ids.some((r: string) => !this.roles.some((x) => x.id === r))) return no(422, 'unknown_role');
       if (!this.accounts.some((a) => a.id === seg[3])) return no(404, 'not_found');
       const sorted = [...ids].sort();
+      const have = this.assignments.find((s) => s.account_id === seg[3])?.role_ids ?? [];
+      if (this.settings.four_eyes && have.join() !== sorted.join()) {
+        const named = (list: readonly string[]) => list.map((r) => ({ role_id: r, name: this.roles.find((x) => x.id === r)?.name ?? '' }));
+        const a = this.accounts.find((x) => x.id === seg[3])!;
+        return this.requestAccountChange({ code: a.code, account_id: a.id, field: 'SUB_CASH', year: null, before: named(have), after: named(sorted), balance_cents: null });
+      }
       this.assignments = [...this.assignments.filter((s) => s.account_id !== seg[3]), { account_id: seg[3]!, role_ids: sorted }];
       return ok({ account_id: seg[3], role_ids: sorted });
     }
@@ -1655,6 +1715,7 @@ export class FakeServer {
     if (route === 'POST /api/accounts') {
       if (this.accounts.some((a) => a.code === body.code)) return no(409, 'code_exists');
       if (this.accounts.length >= 50) return no(409, 'too_many_accounts');
+      if (this.settings.four_eyes) return this.requestAccountChange({ code: body.code, account_id: null, field: 'CREATE', year: null, before: null, after: body, balance_cents: null });
       const a: Account = { id: newId('acc'), active: true, created_at: '2026-11-25T10:00:00Z', opening_cents: null, opening_locked: false, opening_carried: false, ...body };
       this.accounts.push(a);
       return ok(a, 201);
@@ -1663,6 +1724,21 @@ export class FakeServer {
       const a = this.accounts.find((x) => x.id === seg[3]);
       if (!a) return no(404, 'not_found');
       if ('code' in body || 'kind' in body) return no(400, 'invalid');
+      if (this.settings.four_eyes) {
+        // F4d-vi: a deactivation or another cash mode is a request and may change nothing else.
+        const deactivates = a.active && body.active === false;
+        const mode = 'cash_mode' in body && body.cash_mode !== a.cash_mode;
+        if (deactivates || mode) {
+          const free = Object.entries(body).some(([k, v]) => !['active', 'cash_mode'].includes(k) && v !== (a as unknown as Record<string, unknown>)[k]);
+          if (free || (deactivates && mode)) return no(400, 'invalid');
+          const base = { code: a.code, account_id: a.id, year: null };
+          return this.requestAccountChange(
+            deactivates
+              ? { ...base, field: 'ACTIVE', before: true, after: false, balance_cents: this.balanceOf(a) }
+              : { ...base, field: 'CASH_MODE', before: a.cash_mode, after: body.cash_mode, balance_cents: null },
+          );
+        }
+      }
       Object.assign(a, body);
       return ok(a);
     }
@@ -1675,6 +1751,9 @@ export class FakeServer {
       if (!Number.isInteger(cents) || Math.abs(cents) > 100_000_000_000 || (a.kind === 'CASH' && cents < 0)) return no(400, 'invalid');
       if (a.opening_carried) return no(409, 'opening_carried');
       if (this.entries.some((e) => e.account_id === a.id && e.year === y)) return no(409, 'opening_locked');
+      if (this.settings.four_eyes && cents !== a.opening_cents) {
+        return this.requestAccountChange({ code: a.code, account_id: a.id, field: 'OPENING', year: y, before: a.opening_cents, after: cents, balance_cents: null });
+      }
       a.opening_cents = cents;
       return ok({ account_id: a.id, year: y, amount_cents: cents, source: 'MANUAL', set_at: '2026-11-25T10:00:00Z' });
     }

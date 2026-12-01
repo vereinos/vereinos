@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 
@@ -103,7 +104,9 @@ func (s *server) listRoles(w http.ResponseWriter, r *http.Request, _ *session.Se
 // putSubCash is PUT /api/accounts/{id}/sub-cash {"role_ids": […]}: it
 // replaces the roles of the account, each checked at the core, and tells
 // notify_role after the commit. A failed notification is logged without
-// values and changes nothing.
+// values and changes nothing. With four eyes on a change is 202 with the
+// approval ACCOUNT_CHANGE (SUB_CASH), whose payload holds the roles before
+// and after with their names at the core.
 func (s *server) putSubCash(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	var in struct {
 		RoleIDs []string `json:"role_ids"`
@@ -127,6 +130,16 @@ func (s *server) putSubCash(w http.ResponseWriter, r *http.Request, sess *sessio
 		}
 	}
 	acct, changed, err := s.Store.SetSubCash(r.Context(), r.PathValue("id"), in.RoleIDs, sess.Sub)
+	if errors.Is(err, store.ErrFourEyes) {
+		s.requested(w, r, func() (store.Approval, error) {
+			names, err := s.roleNames(r.Context())
+			if err != nil {
+				return store.Approval{}, err
+			}
+			return s.Store.RequestSubCash(r.Context(), r.PathValue("id"), in.RoleIDs, names, sess.Sub)
+		})
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -135,6 +148,43 @@ func (s *server) putSubCash(w http.ResponseWriter, r *http.Request, sess *sessio
 		s.notifyScope(r, acct)
 	}
 	writeJSON(w, http.StatusOK, store.SubCash{AccountID: acct.ID, RoleIDs: slices.Sorted(slices.Values(in.RoleIDs))})
+}
+
+// roleNames are the names of the roles of the core by ID, for the payload
+// of SUB_CASH; without the core errCoreUnavailable.
+func (s *server) roleNames(ctx context.Context) (map[string]string, error) {
+	if s.Directory == nil {
+		return nil, errCoreUnavailable
+	}
+	roles, err := s.Directory.Roles(ctx)
+	if err != nil {
+		return nil, errCoreUnavailable
+	}
+	out := make(map[string]string, len(roles))
+	for _, r := range roles {
+		out[r.ID] = r.Name
+	}
+	return out, nil
+}
+
+// notifyScopeOf tells notify_role after a confirmed ACCOUNT_CHANGE of
+// SUB_CASH that the roles of its account changed, as putSubCash does.
+func (s *server) notifyScopeOf(r *http.Request, a store.Approval) {
+	field, id := a.AccountChange()
+	if a.State != store.ApprovalConfirmed || field != store.FieldSubCash {
+		return
+	}
+	list, err := s.Store.Accounts(r.Context(), 0)
+	if err != nil {
+		s.log.WarnContext(r.Context(), "scope notification failed", "route", r.Pattern)
+		return
+	}
+	for _, acct := range list {
+		if acct.ID == id {
+			s.notifyScope(r, acct.Account)
+			return
+		}
+	}
 }
 
 // notifyScope tells notify_role that the roles of acct changed; the text

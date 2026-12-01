@@ -64,6 +64,8 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // A change of an account that waits for a second person (F4d-vi): the message links to the approvals.
+  const [waiting, setWaiting] = useState(false);
   const settingsForm = useRef<HTMLFormElement>(null);
   const busy = closing || saving;
 
@@ -73,12 +75,14 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
   const go = (n: number) => {
     setError(null);
     setMessage(null);
+    setWaiting(false);
     setParams({ step: String(n) });
   };
   /** A step changed the data: its message, and the progress anew. */
   const changed = useCallback(
-    (m: string) => {
+    (m: string, wait = false) => {
       setMessage(m);
+      setWaiting(wait);
       void qc.invalidateQueries({ queryKey: keys.setup });
     },
     [qc],
@@ -132,7 +136,13 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
           <p className="text-body-large">{t(`setup.${name}.intro`)}</p>
           <HelpLink href={HELP[name]} className="-ms-3 -mb-2" />
         </div>
-        <Message text={message} />
+        <Message text={message} waiting={waiting}>
+          {waiting && (
+            <Button asChild variant="outline">
+              <Link to="/approvals">{t('accountChange.toApprovals')}</Link>
+            </Button>
+          )}
+        </Message>
         {name === 'fiscal_year' && (
           <>
             <Done done={setup.steps.fiscal_year} text={t(setup.steps.fiscal_year ? 'setup.fiscal_year.done' : 'setup.fiscal_year.missing', { year: setup.year })} />
@@ -175,7 +185,7 @@ function Done({ done, text }: { done: boolean; text: string }) {
 type AccountOpen = { kind: 'create' } | AccountAction | null;
 
 /** Step 2: the accounts of the latest open year with "Konto anlegen" and their opening balances; without a year a way back to step 1. */
-function AccountsStep({ setup, onDone, onGo }: { setup: SetupInfo; onDone: (message: string) => void; onGo: (step: number) => void }) {
+function AccountsStep({ setup, onDone, onGo }: { setup: SetupInfo; onDone: (message: string, waiting?: boolean) => void; onGo: (step: number) => void }) {
   const { t } = useTranslation();
   const year = setup.year;
   const accounts = useAccounts(year, year !== null);
@@ -198,9 +208,9 @@ function AccountsStep({ setup, onDone, onGo }: { setup: SetupInfo; onDone: (mess
     setOpen(null);
     focus.restore();
   };
-  const done = (m: string) => {
+  const done = (m: string, waiting = false) => {
     setOpen(null);
-    onDone(m);
+    onDone(m, waiting);
     focus.restore();
   };
   return (

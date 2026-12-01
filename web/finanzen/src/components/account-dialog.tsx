@@ -3,14 +3,30 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Select } from '@vereinos/ui/components/select';
-import { keys, useChange } from '@/api/hooks';
+import { keys, useChange, useMe, useOverview, useYears } from '@/api/hooks';
 import { api } from '@/lib/api';
+import { noticeKey, useApprovalNotice } from '@/lib/approval-notice';
+import { formatCents } from '@/lib/money';
 import { CODE, IBAN_LAST4, validName } from '@/lib/setup';
-import { type Account, type AccountInput, type AccountKind, type AccountPatch, ACCOUNT_KINDS, type Area, AREAS, CASH_MODES, type CashMode, isArea } from '@/types';
+import {
+  type Account,
+  type AccountInput,
+  type AccountKind,
+  type AccountPatch,
+  type AccountRequested,
+  ACCOUNT_KINDS,
+  type Area,
+  AREAS,
+  CASH_MODES,
+  type CashMode,
+  isArea,
+  isRequested,
+} from '@/types';
 import { Choice } from './choice';
 import { ConfirmDialog } from './confirm-dialog';
 import { Field } from './field';
 import { FormDialog } from './form-dialog';
+import { FourEyesHint } from './four-eyes-hint';
 import { ReadOnly } from './read-only';
 import { ChangeError } from './states';
 import { HelpLink } from './page';
@@ -68,24 +84,47 @@ export function accountPatch(a: Account, d: Draft): AccountPatch {
   return p;
 }
 
+/** The balance of an account at the end of the latest fiscal year (as the server's check value of a deactivation); null until loaded. */
+function useLatestBalance(account: Account | undefined, enabled: boolean): { year: number; cents: number } | null {
+  const years = useYears();
+  const list = years.data ?? [];
+  const latest = enabled && list.length > 0 ? Math.max(...list.map((y) => y.year)) : null;
+  const overview = useOverview(latest);
+  const b = overview.data?.accounts.find((a) => a.id === account?.id);
+  return latest !== null && overview.data ? { year: latest, cents: b?.closing_cents ?? 0 } : null;
+}
+
 /**
  * Creates an account (without account) or changes one: code and kind
  * only when new; a cash box needs its mode, a bank account may have the
  * last four digits of its IBAN; the area is a suggestion. "Deaktivieren"
  * or "Wieder aktivieren" ask first. Each call goes out once; onDone gets
- * the message, onClose ends without a change.
+ * the message and whether it waits for a second person, onClose ends
+ * without a change. With four eyes on (GET /api/me, F4d-vi) a new
+ * account, another cash mode and a deactivation are requests: the dialog
+ * says so at its start, its buttons say "… beantragen", and an answer 202
+ * (also when the switch went on after the dialog opened) gives the
+ * waiting message. Name, area and IBAN digits go out first and at once,
+ * the cash mode after them as a request of its own (decision 6). The
+ * question before a deactivation shows the balance of the latest year
+ * and, for a cash box with money, advises "Kasse schließen".
  */
-export function AccountDialog({ account, onClose, onDone }: { account?: Account; onClose: () => void; onDone: (message: string) => void }) {
-  const { t } = useTranslation();
+export function AccountDialog({ account, onClose, onDone }: { account?: Account; onClose: () => void; onDone: (message: string, waiting?: boolean) => void }) {
+  const { t, i18n } = useTranslation();
+  const fourEyes = useMe().data?.four_eyes === true;
+  const notice = useApprovalNotice();
   const isNew = !account;
   const [draft, setDraft] = useState<Draft>(() => draftOf(account));
   const [errors, setErrors] = useState<Errors>({});
   const [asking, setAsking] = useState(false);
   const sent = useRef(false);
   const box = useRef<HTMLDivElement>(null);
-  const create = useChange((body: AccountInput) => api.createAccount(body), [keys.accounts]);
-  const patch = useChange((p: AccountPatch) => api.patchAccount(account!.id, p), [keys.accounts]);
+  const create = useChange((body: AccountInput) => api.createAccount(body), [keys.accounts, keys.approvals]);
+  const patch = useChange((p: AccountPatch) => api.patchAccount(account!.id, p), [keys.accounts, keys.approvals]);
   const change = isNew ? create : patch;
+  const balance = useLatestBalance(account, fourEyes && !!account?.active && asking);
+  const requested = (field: string, res: AccountRequested, code: string) =>
+    t(`accountChange.requested.${field}`, { code, notice: t(noticeKey(res.notified)) });
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => {
     setDraft((d) => ({ ...d, [k]: v }));
     setErrors((e) => ({ ...e, [k]: undefined }));
@@ -106,7 +145,12 @@ export function AccountDialog({ account, onClose, onDone }: { account?: Account;
     }
     if (isNew) {
       const body = accountInput({ ...draft, kind: draft.kind as AccountKind });
-      once((reset) => create.mutate(body, { onSuccess: () => onDone(t('accounts.created', { code: body.code })), onError: reset }));
+      once((reset) =>
+        create.mutate(body, {
+          onSuccess: (res) => (isRequested(res) ? onDone(requested('CREATE', res, body.code), true) : onDone(t('accounts.created', { code: body.code }))),
+          onError: reset,
+        }),
+      );
       return;
     }
     const p = accountPatch(account, draft);
@@ -114,7 +158,34 @@ export function AccountDialog({ account, onClose, onDone }: { account?: Account;
       onClose();
       return;
     }
-    once((reset) => patch.mutate(p, { onSuccess: () => onDone(t('accounts.saved', { code: account.code })), onError: reset }));
+    const { cash_mode, ...free } = p;
+    if (!fourEyes || cash_mode === undefined) {
+      once((reset) =>
+        patch.mutate(p, {
+          onSuccess: (res) => (isRequested(res) ? onDone(requested('CASH_MODE', res, account.code), true) : onDone(t('accounts.saved', { code: account.code }))),
+          onError: reset,
+        }),
+      );
+      return;
+    }
+    // Four eyes: a patch that changes the cash mode may change nothing else, so the free fields go first.
+    once((reset) => {
+      void (async () => {
+        try {
+          const freed = Object.keys(free).length > 0;
+          if (freed) await patch.mutateAsync(free);
+          const res = await patch.mutateAsync({ cash_mode });
+          if (!isRequested(res)) {
+            onDone(t('accounts.saved', { code: account.code }));
+            return;
+          }
+          const text = requested('CASH_MODE', res, account.code);
+          onDone(freed ? t('accountChange.savedAndRequested', { code: account.code, requested: text }) : text, true);
+        } catch {
+          reset();
+        }
+      })();
+    });
   };
   const toggle = () => {
     if (!account) return;
@@ -122,41 +193,64 @@ export function AccountDialog({ account, onClose, onDone }: { account?: Account;
     once((reset) =>
       patch.mutate(
         { active },
-        { onSuccess: () => onDone(t(active ? 'accounts.reactivated' : 'accounts.deactivated', { code: account.code })), onError: reset },
+        {
+          onSuccess: (res) =>
+            isRequested(res)
+              ? onDone(requested('ACTIVE', res, account.code), true)
+              : onDone(t(active ? 'accounts.reactivated' : 'accounts.deactivated', { code: account.code })),
+          onError: reset,
+        },
       ),
     );
   };
 
   if (account && asking) {
     const verb = account.active ? 'deactivate' : 'reactivate';
+    // A request loses nothing yet: not in the colour of a destructive action.
+    const request = fourEyes && account.active;
     return (
       <ConfirmDialog
         open
-        title={t(`accounts.${verb}Title`, { code: account.code })}
-        text={t(`accounts.${verb}Text`)}
-        confirm={t(account.active ? 'action.deactivate' : 'action.reactivate')}
-        tone={account.active ? 'destructive' : 'default'}
+        title={request ? t('accountChange.deactivateTitle', { code: account.code }) : t(`accounts.${verb}Title`, { code: account.code })}
+        text={request ? t('accountChange.hint.deactivate', { notice }) : t(`accounts.${verb}Text`)}
+        confirm={request ? t('accountChange.request.deactivate') : t(account.active ? 'action.deactivate' : 'action.reactivate')}
+        tone={account.active && !request ? 'destructive' : 'default'}
         busy={patch.isPending}
         hold
         onCancel={onClose}
         onConfirm={toggle}
       >
+        {request && (
+          <div className="text-body-medium mb-6 flex flex-col gap-2">
+            <p>{t('accounts.deactivateText')}</p>
+            {balance && <p className="tabular-nums">{t('accountChange.balance', { year: balance.year, amount: formatCents(balance.cents, i18n.language) })}</p>}
+            {balance && account.kind === 'CASH' && balance.cents !== 0 && <p>{t('accountChange.closeAdvice')}</p>}
+          </div>
+        )}
         {patch.error !== null && (
           <div className="mb-4">
-            <ChangeError error={patch.error} />
+            <ChangeError error={patch.error} context="account" />
           </div>
         )}
       </ConfirmDialog>
     );
   }
+  const cashModeRequest = fourEyes && !!account && draft.cashMode !== '' && draft.cashMode !== account.cash_mode;
+  const freeChange = !!account && Object.keys(accountPatch(account, draft)).some((k) => k !== 'cash_mode');
+  const submitLabel = isNew
+    ? t(fourEyes ? 'accountChange.request.create' : 'accounts.form.create')
+    : cashModeRequest
+      ? t(freeChange ? 'accountChange.request.saveAndRequest' : 'accountChange.request.cashMode')
+      : t('action.save');
   const kindOptions = ACCOUNT_KINDS.map((k) => ({ value: k, label: t(`accounts.kind.${k}`) }));
   return (
     <FormDialog
       open
       title={isNew ? t('accounts.form.createTitle') : t('accounts.form.editTitle', { code: account.code })}
-      submit={isNew ? t('accounts.form.create') : t('action.save')}
+      submit={submitLabel}
       busy={change.isPending}
       error={change.error}
+      errorContext="account"
       hold
       onSubmit={submit}
       onClose={onClose}
@@ -177,6 +271,7 @@ export function AccountDialog({ account, onClose, onDone }: { account?: Account;
       }
     >
       <div ref={box} className="flex flex-col gap-4">
+        {fourEyes && (isNew ? <FourEyesHint text={t('accountChange.hint.create', { notice })} /> : account.kind === 'CASH' && <FourEyesHint text={t('accountChange.hint.edit')} />)}
         {isNew ? (
           <Field label={t('accounts.form.code')} hint={t('accounts.form.codeHint')} error={err('code')}>
             <Input

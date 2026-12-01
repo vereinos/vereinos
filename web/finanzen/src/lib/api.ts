@@ -8,6 +8,7 @@ import type {
   Budgets,
   AccountInput,
   AccountList,
+  AccountRequested,
   AccountPatch,
   CashBoxAnswer,
   FestkasseInput,
@@ -190,12 +191,15 @@ export const api = {
   setup: () => request<SetupInfo>('GET', '/api/setup'),
   putSetup: (state: Exclude<SetupState, 'open'>) => request<SetupInfo>('PUT', '/api/setup', { state }),
   openYear: (year: number) => request<Year>('POST', '/api/years', { year }),
-  createAccount: (body: AccountInput) => request<Account>('POST', '/api/accounts', body),
-  patchAccount: (aid: string, patch: AccountPatch) => request<Account>('PATCH', `/api/accounts/${id(aid)}`, patch),
+  /** The account (201), or with four eyes on the approval ACCOUNT_CHANGE, nothing created (202). */
+  createAccount: (body: AccountInput) => request<Account | AccountRequested>('POST', '/api/accounts', body),
+  /** The account (200), or with four eyes on and a deactivation or another cash mode the approval ACCOUNT_CHANGE (202). */
+  patchAccount: (aid: string, patch: AccountPatch) => request<Account | AccountRequested>('PATCH', `/api/accounts/${id(aid)}`, patch),
   /** Creates an open till and books its change money in one step (finanzen.einrichten and finanzen.buchen). */
   openFestkasse: (body: FestkasseInput) => request<CashBoxAnswer>('POST', '/api/festkassen', body),
   /** Books the counted balance of a cash box back to toId on day and deactivates it. */
   closeCashBox: (aid: string, toId: string, day: string) => request<CashBoxAnswer>('POST', `/api/accounts/${id(aid)}/close`, { to_account_id: toId, day }),
+  /** The opening balance (200), or with four eyes on the approval ACCOUNT_CHANGE (202). */
   setOpening: (aid: string, year: number, cents: number) => request<unknown>('PUT', `/api/accounts/${id(aid)}/opening/${year}`, { amount_cents: cents }),
   applyTemplate: (template: Template) => request<{ template: string; created: number }>('POST', '/api/categories/template', { template }),
   createCategory: (body: CategoryInput) => request<Category>('POST', '/api/categories', body),
@@ -221,8 +225,8 @@ export const api = {
   roles: async () => (await request<{ roles: Role[] }>('GET', '/api/roles')).roles,
   /** The accounts kept as sub cash boxes, each with its roles. */
   subCash: async () => (await request<{ assignments: SubCash[] | null }>('GET', '/api/sub-cash')).assignments ?? [],
-  /** Replaces the roles of an account; an empty list ends the sub cash box. */
-  setSubCash: (aid: string, roleIds: string[]) => request<SubCash>('PUT', `/api/accounts/${id(aid)}/sub-cash`, { role_ids: roleIds }),
+  /** Replaces the roles of an account; an empty list ends the sub cash box. With four eyes on a change is the approval ACCOUNT_CHANGE (202). */
+  setSubCash: (aid: string, roleIds: string[]) => request<SubCash | AccountRequested>('PUT', `/api/accounts/${id(aid)}/sub-cash`, { role_ids: roleIds }),
   /** The checklist, preview, closings and requests to reopen of a year. */
   closing: (year: number) => request<YearChecklist>('GET', `/api/years/${year}/closing`),
   /** The closing (200), or with four eyes on the approval CLOSE_YEAR, the year still open (202). */

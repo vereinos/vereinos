@@ -203,7 +203,19 @@
       "restore_unconfirmed_approvalCloseBox": "The box could not be closed: after a restore booking is locked until the next document numbers are confirmed in the cash book. The approval stays open – confirm again afterwards.",
       "invalid_approvalCloseBox": "The box could not be closed: the requested details no longer fit. The approval stays open. Decline the request, or ask the person who made it to withdraw it and make it again.",
       "same_person_approvalCloseBox": "You cannot confirm your own closing of a box. A second person with “Confirm”, or with “Set up the treasury” and “Book”, has to. The list has been reloaded.",
-      "expired_approvalCloseBox": "The approval has expired (7 days without a decision). The box is not closed; the list has been reloaded. A new request goes after a count."
+      "expired_approvalCloseBox": "The approval has expired (7 days without a decision). The box is not closed; the list has been reloaded. A new request goes after a count.",
+      "account_changed": "The account was changed meanwhile. The list is reloaded – check it and try again.",
+      "account_changed_approvalAccount": "The change could not be made: the account is no longer as it was at the request (a new entry or another change, say). Nothing is changed, the approval stays open. Decline the request or ask the person who made it to withdraw it and request again.",
+      "code_exists_approvalAccount": "The account could not be created: another account has the code meanwhile. Nothing is created, the approval stays open. Decline the request or ask the person who made it to withdraw it and request again with another code.",
+      "too_many_accounts_approvalAccount": "The account could not be created: there are 50 accounts meanwhile. Nothing is created, the approval stays open. Decline the request.",
+      "opening_locked_approvalAccount": "The opening balance could not be set: the account has entries or a count in this year meanwhile. Nothing is changed, the approval stays open. Decline the request; a difference is settled with a correcting entry.",
+      "opening_carried_approvalAccount": "The opening balance could not be set: it was carried from the closing of the year before meanwhile. Nothing is changed, the approval stays open. Decline the request.",
+      "year_closed_approvalAccount": "The opening balance could not be set: the year is closed meanwhile. Nothing is changed, the approval stays open. Decline the request.",
+      "invalid_approvalAccount": "The change could not be made: the details requested no longer fit. The approval stays open. Decline the request or ask the person who made it to withdraw it and request again.",
+      "same_person_approvalAccount": "You cannot confirm your own change of an account. A second person with “Confirm” or “Set up the treasury” must do it. The list is reloaded.",
+      "expired_approvalAccount": "The approval has expired (7 days without a decision). Nothing is changed on the account; the list is reloaded. A new request goes under Setup → Accounts.",
+      "approval_pending_account": "A change of this account is already waiting for approval. Under “Approvals” it can be confirmed, declined or withdrawn; then you can request again.",
+      "approval_pending_subCash": "A change of this account is already waiting for approval. Under “Approvals” it can be confirmed, declined or withdrawn; then you can request again."
     }
   },
   "banner": {
@@ -452,7 +464,7 @@
       "state": "State",
       "on": "on",
       "off": "off",
-      "text": "When on, a reversal, a closing of the year, opening or closing an event cash box or switching off takes effect only once another person confirms it on the page “Approvals” within 7 days – then in the name of the person who requested it. {{notice}} Entries and other changes to accounts are not covered yet. Switching on and off is written to the audit log.",
+      "text": "When on, a reversal, a closing of the year, opening or closing an event cash box, switching off or a change of an account (creating, deactivating, cash mode, sub cash box, opening balance) takes effect only once another person confirms it on the page “Approvals” within 7 days – then in the name of the person who requested it. {{notice}} Entries and counts are not covered. Switching on and off is written to the audit log.",
       "warning": "Afterwards you cannot switch it off on your own. So first give at least one second person the right “Confirm” – with it they can approve everything. “Book” alone is enough only for reversals.",
       "how": "How a second account gets the right: whoever manages roles in VereinOS (usually the administration) gives a role the right “Confirm approvals as the second person” under Administration → Roles and assigns the role to the second account under Administration → Accounts.",
       "rolesHelp": "Help: roles",
@@ -465,12 +477,14 @@
         "off": "Switching off",
         "offRights": "“Confirm” or “Set up the treasury”",
         "cashBox": "Opening or closing an event cash box",
-        "cashBoxRights": "“Confirm”, or “Set up the treasury” and “Book”"
+        "cashBoxRights": "“Confirm”, or “Set up the treasury” and “Book”",
+        "accounts": "Changes of an account",
+        "accountsRights": "“Confirm” or “Set up the treasury”"
       },
       "turnOn": "Switch on",
       "turnOff": "Switch off",
       "onTitle": "Switch on four eyes?",
-      "onText": "From then on reversals, closings, opening and closing event cash boxes and switching off take effect only once a second person confirms them. Switching on is written to the audit log.",
+      "onText": "From then on reversals, closings, opening and closing event cash boxes, changes of accounts and switching off take effect only once a second person confirms them. Switching on is written to the audit log.",
       "onConsequence": "Important: afterwards nobody can switch it off alone, not even you. If you are the only person who may approve here, switching off works again only once a second account has got the right “Confirm” in the club administration: a role with this right under Administration → Roles, assigned to the second account under Administration → Accounts.",
       "onUnderstood": "I understand: I cannot switch four eyes off again on my own.",
       "onConfirm": "Switch four eyes on",
@@ -1966,5 +1980,79 @@
   "approvalNotice": {
     "sent": "Whoever has the role for notifications gets a message.",
     "tell": "Tell them – they get no message."
+  },
+  "accountChange": {
+    "hint": {
+      "create": "Four eyes is on: the account is created only when a second person with “Confirm” or “Set up the treasury” agrees within 7 days. {{notice}}",
+      "edit": "Four eyes is on: another cash mode takes effect only when a second person with “Confirm” or “Set up the treasury” agrees. You save name, area and IBAN digits at once.",
+      "deactivate": "Four eyes is on: the account stays active until a second person with “Confirm” or “Set up the treasury” agrees within 7 days. {{notice}}",
+      "subCash": "Four eyes is on: the new roles apply only when a second person with “Confirm” or “Set up the treasury” agrees within 7 days. {{notice}}",
+      "opening": "Four eyes is on: the opening balance applies only when a second person with “Confirm” or “Set up the treasury” agrees within 7 days. If something is booked on the account before, the request no longer holds. {{notice}}"
+    },
+    "request": {
+      "create": "Request account",
+      "cashMode": "Request cash mode",
+      "saveAndRequest": "Save and request cash mode",
+      "deactivate": "Request deactivation",
+      "subCash": "Request roles",
+      "opening": "Request opening balance"
+    },
+    "deactivateTitle": "Request to deactivate {{code}}?",
+    "balance": "Balance at the end of {{year}}: {{amount}}",
+    "closeAdvice": "The cash box still holds money. Better use “Close cash box” after a count: the balance then goes back to another account.",
+    "requested": {
+      "CREATE": "Account {{code}} requested – waiting for approval by a second person. Until then the account does not exist. {{notice}}",
+      "ACTIVE": "Deactivating {{code}} requested – waiting for approval by a second person. Until then the account stays active. {{notice}}",
+      "CASH_MODE": "New cash mode for {{code}} requested – waiting for approval by a second person. Until then the old one applies. {{notice}}",
+      "SUB_CASH": "New roles for {{code}} requested – waiting for approval by a second person. Until then the old ones apply. {{notice}}",
+      "OPENING": "Opening balance {{year}} for {{code}} requested – waiting for approval by a second person. Until then the old one applies. {{notice}}"
+    },
+    "savedAndRequested": "Name, area or IBAN digits of {{code}} are saved. {{requested}}",
+    "toApprovals": "To the approvals",
+    "card": {
+      "title": "Account {{code}}: {{field}}",
+      "field": {
+        "CREATE": "Create",
+        "ACTIVE": "Deactivate",
+        "CASH_MODE": "Cash mode",
+        "SUB_CASH": "Sub cash box",
+        "OPENING": "Opening balance {{year}}"
+      },
+      "what": {
+        "CREATE": "To confirm: a new account with exactly these details.",
+        "ACTIVE": "To confirm: the account is deactivated. Nothing can then be booked or counted on it.",
+        "CASH_MODE": "To confirm: the cash box is kept differently from now on. With an open till a surplus in a count becomes takings.",
+        "SUB_CASH": "To confirm: whoever has these roles keeps the cash box and sees only it.",
+        "OPENING": "To confirm: the balance on 1 January, without an entry."
+      },
+      "change": "{{before}} → {{after}}",
+      "new": "new",
+      "none": "none",
+      "noOpening": "none",
+      "yes": "yes",
+      "no": "no",
+      "name": "Name",
+      "kind": "Kind",
+      "cashMode": "Cash mode",
+      "area": "Area",
+      "iban": "IBAN ends in",
+      "active": "Active",
+      "balance": "Balance",
+      "roles": "Roles",
+      "opening": "Opening balance",
+      "cashAdvice": "The cash box still holds money. Advice: rather than deactivating, use “Close cash box” – the balance then goes back.",
+      "mineText": "You requested the change. Another person with “Confirm” or “Set up the treasury” must confirm it. {{notice}}",
+      "othersDecide": "A person with “Confirm” or “Set up the treasury” can confirm or decline. “Book” alone is not enough.",
+      "withdrawTitle": "Withdraw the request?",
+      "withdrawText": "Nothing changes on the account. You can make a new request under Setup → Accounts.",
+      "withdrawDone": "Request withdrawn. Nothing changes on the account.",
+      "confirmTitle": "Confirm the change of account {{code}}?",
+      "confirmText": "With your confirmation the change takes effect at once, in the name of the person who requested it. If the account changed since the request, nothing happens.",
+      "confirmButton": "Confirm change",
+      "confirmDone": "Confirmed. The change of account {{code}} is in effect.",
+      "declineTitle": "Decline the request?",
+      "declineText": "Nothing changes on the account. A new request is possible afterwards.",
+      "declineDone": "Request declined. Nothing changes on the account."
+    }
   }
 }

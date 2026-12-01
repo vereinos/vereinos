@@ -214,7 +214,9 @@ func (s *Store) Accounts(ctx context.Context, year int) ([]AccountWithOpening, e
 }
 
 // CreateAccount creates an active account as sub and writes
-// ACCOUNT_CHANGED/CREATED.
+// ACCOUNT_CHANGED/CREATED. With four eyes on (read in the same
+// transaction) it creates nothing and answers ErrFourEyes:
+// RequestCreateAccount asks for the account then.
 func (s *Store) CreateAccount(ctx context.Context, in AccountInput, sub string) (Account, error) {
 	in, err := in.validate()
 	if err != nil {
@@ -222,6 +224,9 @@ func (s *Store) CreateAccount(ctx context.Context, in AccountInput, sub string) 
 	}
 	var out Account
 	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
+		if err := refuseFourEyes(ctx, tx); err != nil {
+			return err
+		}
 		var err error
 		out, err = s.createAccount(ctx, tx, in, sub)
 		return err
@@ -257,76 +262,129 @@ func (s *Store) createAccount(ctx context.Context, tx *sql.Tx, in AccountInput, 
 // PatchAccount changes the fields set in p as sub. A change of name,
 // area, mode or IBAN digits writes ACCOUNT_CHANGED/UPDATED, a change of
 // active DEACTIVATED or REACTIVATED; a patch that changes nothing writes
-// nothing.
+// nothing. With four eyes on (read in the same transaction) a patch that
+// deactivates the account or changes its cash mode changes nothing and
+// answers ErrFourEyes (RequestPatchAccount asks for it then), and it is
+// ErrInvalid with field patch when it changes anything else as well.
 func (s *Store) PatchAccount(ctx context.Context, id string, p AccountPatch, sub string) (Account, error) {
 	if !p.Name.Set && !p.DefaultArea.Set && !p.CashMode.Set && !p.IBANLast4.Set && !p.Active.Set {
 		return Account{}, invalid("patch")
 	}
 	var out Account
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-		before, err := readAccount(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		after := before
-		if p.Name.Set {
-			if p.Name.Value == nil {
-				return invalid("name")
-			}
-			name, ok := text(*p.Name.Value, 1, 60)
-			if !ok {
-				return invalid("name")
-			}
-			after.Name = name
-		}
-		if p.DefaultArea.Set {
-			if !validArea(p.DefaultArea.Value) {
-				return invalid("default_area")
-			}
-			after.DefaultArea = p.DefaultArea.Value
-		}
-		if p.CashMode.Set {
-			if !validCashMode(before.Kind, p.CashMode.Value) {
-				return invalid("cash_mode")
-			}
-			after.CashMode = p.CashMode.Value
-		}
-		if p.IBANLast4.Set {
-			if !validIBANLast4(before.Kind, p.IBANLast4.Value) {
-				return invalid("iban_last4")
-			}
-			after.IBANLast4 = p.IBANLast4.Value
-		}
-		if p.Active.Set {
-			if p.Active.Value == nil {
-				return invalid("active")
-			}
-			after.Active = *p.Active.Value
-		}
-		_, err = tx.ExecContext(ctx, `UPDATE accounts SET name = ?, default_area = ?, cash_mode = ?, iban_last4 = ?, active = ? WHERE id = ?`,
-			after.Name, after.DefaultArea, after.CashMode, after.IBANLast4, after.Active, id)
-		if err != nil {
-			return fmt.Errorf("store: patch account: %w", err)
-		}
-		if after.Name != before.Name || !sameText(after.DefaultArea, before.DefaultArea) ||
-			!sameText(after.CashMode, before.CashMode) || !sameText(after.IBANLast4, before.IBANLast4) {
-			if err := s.audit(ctx, tx, sub, AuditAccountChanged, id, DetailUpdated); err != nil {
-				return err
-			}
-		}
-		if after.Active != before.Active {
-			detail := DetailReactivated
-			if !after.Active {
-				detail = DetailDeactivated
-			}
-			if err := s.audit(ctx, tx, sub, AuditAccountChanged, id, detail); err != nil {
-				return err
-			}
-		}
-		out = after
-		return nil
+		var err error
+		out, err = s.patchAccount(ctx, tx, id, p, sub, true)
+		return err
 	})
 	return out, err
+}
+
+// patchAccount is PatchAccount in tx; gated false skips four eyes (the
+// effect of a confirmed ACCOUNT_CHANGE).
+func (s *Store) patchAccount(ctx context.Context, tx *sql.Tx, id string, p AccountPatch, sub string, gated bool) (Account, error) {
+	before, err := readAccount(ctx, tx, id)
+	if err != nil {
+		return Account{}, err
+	}
+	after, err := patched(before, p)
+	if err != nil {
+		return Account{}, err
+	}
+	if gated {
+		on, err := fourEyes(ctx, tx)
+		if err != nil {
+			return Account{}, err
+		}
+		if field, err := gatedPatch(before, after); on && field != "" {
+			if err != nil {
+				return Account{}, err
+			}
+			return Account{}, ErrFourEyes
+		}
+	}
+	_, err = tx.ExecContext(ctx, `UPDATE accounts SET name = ?, default_area = ?, cash_mode = ?, iban_last4 = ?, active = ? WHERE id = ?`,
+		after.Name, after.DefaultArea, after.CashMode, after.IBANLast4, after.Active, id)
+	if err != nil {
+		return Account{}, fmt.Errorf("store: patch account: %w", err)
+	}
+	if after.Name != before.Name || !sameText(after.DefaultArea, before.DefaultArea) ||
+		!sameText(after.CashMode, before.CashMode) || !sameText(after.IBANLast4, before.IBANLast4) {
+		if err := s.audit(ctx, tx, sub, AuditAccountChanged, id, DetailUpdated); err != nil {
+			return Account{}, err
+		}
+	}
+	if after.Active != before.Active {
+		detail := DetailReactivated
+		if !after.Active {
+			detail = DetailDeactivated
+		}
+		if err := s.audit(ctx, tx, sub, AuditAccountChanged, id, detail); err != nil {
+			return Account{}, err
+		}
+	}
+	return after, nil
+}
+
+// patched is before with the fields of p, checked.
+func patched(before Account, p AccountPatch) (Account, error) {
+	after := before
+	if p.Name.Set {
+		if p.Name.Value == nil {
+			return Account{}, invalid("name")
+		}
+		name, ok := text(*p.Name.Value, 1, 60)
+		if !ok {
+			return Account{}, invalid("name")
+		}
+		after.Name = name
+	}
+	if p.DefaultArea.Set {
+		if !validArea(p.DefaultArea.Value) {
+			return Account{}, invalid("default_area")
+		}
+		after.DefaultArea = p.DefaultArea.Value
+	}
+	if p.CashMode.Set {
+		if !validCashMode(before.Kind, p.CashMode.Value) {
+			return Account{}, invalid("cash_mode")
+		}
+		after.CashMode = p.CashMode.Value
+	}
+	if p.IBANLast4.Set {
+		if !validIBANLast4(before.Kind, p.IBANLast4.Value) {
+			return Account{}, invalid("iban_last4")
+		}
+		after.IBANLast4 = p.IBANLast4.Value
+	}
+	if p.Active.Set {
+		if p.Active.Value == nil {
+			return Account{}, invalid("active")
+		}
+		after.Active = *p.Active.Value
+	}
+	return after, nil
+}
+
+// gatedPatch is the field of ACCOUNT_CHANGE a patch from before to after
+// changes under four eyes: FieldActive for a deactivation, FieldCashMode
+// for another cash mode, "" for none. A patch that changes such a field
+// and anything else (decision 6 of F4d-vi) is ErrInvalid with field patch.
+func gatedPatch(before, after Account) (string, error) {
+	var gated []string
+	if before.Active && !after.Active {
+		gated = append(gated, FieldActive)
+	}
+	if !sameText(after.CashMode, before.CashMode) {
+		gated = append(gated, FieldCashMode)
+	}
+	if len(gated) == 0 {
+		return "", nil
+	}
+	free := after.Name != before.Name || !sameText(after.DefaultArea, before.DefaultArea) || !sameText(after.IBANLast4, before.IBANLast4)
+	if len(gated) > 1 || free {
+		return gated[0], invalid("patch")
+	}
+	return gated[0], nil
 }
 
 func sameText(a, b *string) bool {
@@ -351,63 +409,82 @@ type Opening struct {
 // changes nothing. Once the account has entries or counts in the year (a
 // count and its report rest on the balance), a change is
 // ErrOpeningLocked; in a closed year it is ErrYearClosed, on a carried
-// balance ErrOpeningCarried.
+// balance ErrOpeningCarried. With four eyes on (read in the same
+// transaction) a change that passes these checks changes nothing and
+// answers ErrFourEyes: RequestOpening asks for it then.
 func (s *Store) SetOpening(ctx context.Context, id string, year int, amount int64, sub string) (Opening, error) {
+	var out Opening
+	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
+		var err error
+		out, err = s.setOpening(ctx, tx, id, year, amount, sub, true)
+		return err
+	})
+	if err != nil {
+		return Opening{}, err
+	}
+	return out, nil
+}
+
+// setOpening is SetOpening in tx; gated false skips four eyes (the
+// effect of a confirmed ACCOUNT_CHANGE).
+func (s *Store) setOpening(ctx context.Context, tx *sql.Tx, id string, year int, amount int64, sub string, gated bool) (Opening, error) {
 	if amount < -MaxOpeningCents || amount > MaxOpeningCents {
 		return Opening{}, invalid("amount_cents")
 	}
 	out := Opening{AccountID: id, Year: year, AmountCents: amount, Source: OpeningManual}
-	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-		a, err := readAccount(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if a.Kind == KindCash && amount < 0 {
-			return invalid("amount_cents")
-		}
-		state, err := yearState(ctx, tx, year)
-		if err != nil {
-			return err
-		}
-		if state != YearOpen {
-			return ErrYearClosed
-		}
-		var have int64
-		var source, setAt string
-		err = tx.QueryRowContext(ctx, `SELECT amount_cents, source, set_at FROM opening_balances WHERE account_id = ? AND year = ?`, id, year).
-			Scan(&have, &source, &setAt)
-		switch {
-		case err == nil && source == OpeningCarried:
-			return ErrOpeningCarried
-		case err == nil && have == amount && source == OpeningManual:
-			out.SetAt = setAt
-			return nil
-		case err != nil && !errors.Is(err, sql.ErrNoRows):
-			return fmt.Errorf("store: opening: %w", err)
-		}
-		var booked int
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM entries WHERE account_id = ?1 AND year = ?2)
-			OR EXISTS (SELECT 1 FROM cash_counts WHERE account_id = ?1 AND year = ?2)`, id, year).Scan(&booked); err != nil {
-			return fmt.Errorf("store: opening: %w", err)
-		}
-		if booked > 0 {
-			return ErrOpeningLocked
-		}
-		detail := DetailUpdated
-		if errors.Is(err, sql.ErrNoRows) {
-			detail = DetailCreated
-		}
-		out.SetAt = formatTime(s.now())
-		_, err = tx.ExecContext(ctx, `INSERT INTO opening_balances (account_id, year, amount_cents, source, set_by_sub, set_at) VALUES (?, ?, ?, ?, ?, ?)
-			ON CONFLICT (account_id, year) DO UPDATE SET amount_cents = excluded.amount_cents, source = excluded.source,
-				set_by_sub = excluded.set_by_sub, set_at = excluded.set_at`,
-			id, year, amount, OpeningManual, nullable(sub), out.SetAt)
-		if err != nil {
-			return fmt.Errorf("store: opening: %w", err)
-		}
-		return s.audit(ctx, tx, sub, AuditOpeningSet, openingObject(id, year), detail)
-	})
+	a, err := readAccount(ctx, tx, id)
 	if err != nil {
+		return Opening{}, err
+	}
+	if a.Kind == KindCash && amount < 0 {
+		return Opening{}, invalid("amount_cents")
+	}
+	state, err := yearState(ctx, tx, year)
+	if err != nil {
+		return Opening{}, err
+	}
+	if state != YearOpen {
+		return Opening{}, ErrYearClosed
+	}
+	var have int64
+	var source, setAt string
+	err = tx.QueryRowContext(ctx, `SELECT amount_cents, source, set_at FROM opening_balances WHERE account_id = ? AND year = ?`, id, year).
+		Scan(&have, &source, &setAt)
+	switch {
+	case err == nil && source == OpeningCarried:
+		return Opening{}, ErrOpeningCarried
+	case err == nil && have == amount && source == OpeningManual:
+		out.SetAt = setAt
+		return out, nil
+	case err != nil && !errors.Is(err, sql.ErrNoRows):
+		return Opening{}, fmt.Errorf("store: opening: %w", err)
+	}
+	detail := DetailUpdated
+	if errors.Is(err, sql.ErrNoRows) {
+		detail = DetailCreated
+	}
+	var booked int
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM entries WHERE account_id = ?1 AND year = ?2)
+		OR EXISTS (SELECT 1 FROM cash_counts WHERE account_id = ?1 AND year = ?2)`, id, year).Scan(&booked); err != nil {
+		return Opening{}, fmt.Errorf("store: opening: %w", err)
+	}
+	if booked > 0 {
+		return Opening{}, ErrOpeningLocked
+	}
+	if gated {
+		if err := refuseFourEyes(ctx, tx); err != nil {
+			return Opening{}, err
+		}
+	}
+	out.SetAt = formatTime(s.now())
+	_, err = tx.ExecContext(ctx, `INSERT INTO opening_balances (account_id, year, amount_cents, source, set_by_sub, set_at) VALUES (?, ?, ?, ?, ?, ?)
+		ON CONFLICT (account_id, year) DO UPDATE SET amount_cents = excluded.amount_cents, source = excluded.source,
+			set_by_sub = excluded.set_by_sub, set_at = excluded.set_at`,
+		id, year, amount, OpeningManual, nullable(sub), out.SetAt)
+	if err != nil {
+		return Opening{}, fmt.Errorf("store: opening: %w", err)
+	}
+	if err := s.audit(ctx, tx, sub, AuditOpeningSet, openingObject(id, year), detail); err != nil {
 		return Opening{}, err
 	}
 	return out, nil

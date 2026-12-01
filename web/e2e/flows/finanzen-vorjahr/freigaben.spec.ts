@@ -536,3 +536,125 @@ test('Unbekannte Freigabe', async ({ page, vos }) => {
   await show(unknown);
   await vos.check('Freigaben, unbekannte Freigabe');
 });
+
+/** Scrolls the dialog to its start, where the note of four eyes stands, and checks the note is in sight. */
+async function atStart(dialog: Locator, hint: Locator): Promise<void> {
+  await expect(hint).toBeVisible();
+  await dialog.evaluate((d) => {
+    for (const el of [d, ...d.querySelectorAll('*')]) if (el.scrollTop > 0) el.scrollTop = 0;
+  });
+  await expect(hint).toBeInViewport();
+}
+
+// Changes of an account with four eyes (F4d-vi): Anna asks to deactivate a
+// cash box; an entry on it before Ole confirms makes his confirmation fail
+// with account_changed, so he declines. Anna asks to create a bank account,
+// Ole confirms; she asks to deactivate the box again, Ole confirms. The box
+// is created through the API before four eyes goes on. Locks as
+// "Festkasse mit Freigabe": last year first, then FOUR_EYES.
+test('Kontoänderungen mit Freigabe', async ({ page, vos }, info) => {
+  test.setTimeout(240_000);
+  const n = slot(info);
+  const box = `D${n}`;
+  const bank = `E${n}`;
+  await signIn(page);
+  await withLock('finanzen-vorjahr-y1', () =>
+    withLock(FOUR_EYES, async () => {
+      try {
+        await fourEyesOff(page, info);
+        const made = await pageFetch(page, 'POST', '/api/accounts', { code: box, name: `Kasse Freigabe ${n}`, kind: 'CASH', cash_mode: 'LEDGER' });
+        expect(made.status, 'creating the cash box').toBe(201);
+        const boxId = (JSON.parse(made.text) as { id: string }).id;
+        await fourEyesOn(page);
+
+        // 1. Anna asks to deactivate the box: the note stands at the start, the button is no red one.
+        await page.goto('/accounts');
+        await page.getByRole('button', { name: t('accounts.editLabel', { code: box }), exact: true }).click();
+        await page.getByRole('dialog', { name: t('accounts.form.editTitle', { code: box }) }).getByRole('button', { name: t('action.deactivate'), exact: true }).click();
+        const ask = page.getByRole('dialog', { name: t('accountChange.deactivateTitle', { code: box }) });
+        await atStart(ask, ask.getByText(t('accountChange.hint.deactivate', notice), { exact: true }));
+        await vos.check('Deaktivieren beantragen');
+        await ask.getByRole('button', { name: t('accountChange.request.deactivate'), exact: true }).click();
+        await expect(ask).toBeHidden();
+        await expect(status(page, t('accountChange.requested.ACTIVE', { code: box, ...notice }))).toBeVisible();
+        expect((await boxState(page, box))?.active, 'still active').toBe(true);
+
+        // 2. Her own card: "ja → nein", no "Bestätigen".
+        await page.goto('/approvals');
+        const offTitle = t('accountChange.card.title', { code: box, field: t('accountChange.card.field.ACTIVE') });
+        const own = openCard(page, offTitle);
+        expect(plain((await own.textContent()) ?? '')).toContain(`${t('accountChange.card.active')}${t('accountChange.card.change', { before: t('accountChange.card.yes'), after: t('accountChange.card.no') })}`);
+        await expect(own.getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.confirm'), title: offTitle }), exact: true })).toHaveCount(0);
+        await show(own);
+        await vos.check('Freigaben, eigene Kontoänderung');
+
+        // 3. Money goes into the box: Ole's confirmation fails, he declines.
+        const kId = await accountId(page, BANK.code);
+        const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(new Date());
+        const moved = await pageFetch(page, 'POST', '/api/entries', { kind: 'TRANSFER', account_id: kId, to_account_id: boxId, booked_on: today, text: 'Wechselgeld Probe', amount_cents: 1000 });
+        expect(moved.status, 'booking into the box').toBe(201);
+        await signInAs(page, info, OLE);
+        await page.goto('/approvals');
+        const foreign = openCard(page, offTitle);
+        const offId = (await pendingOf(page)).find((a) => a.action === 'ACCOUNT_CHANGE')!.id;
+        await show(foreign);
+        await vos.check('Freigaben, Kontoänderung einer anderen Person');
+        // The refusal is the point of this step.
+        vos.expectAnswer(`/api/approvals/${offId}/confirm`, 409);
+        await foreign.getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.confirm'), title: offTitle }), exact: true }).click();
+        const confirmOff = page.getByRole('dialog', { name: t('accountChange.card.confirmTitle', { code: box }) });
+        await confirmOff.getByRole('button', { name: t('accountChange.card.confirmButton'), exact: true }).click();
+        const changed = page.getByRole('alert').filter({ hasText: t('error.code.account_changed_approvalAccount') });
+        await expect(changed).toBeVisible();
+        await show(changed);
+        await vos.check('Freigaben, Konto hat sich geändert');
+        await openCard(page, offTitle).getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.decline'), title: offTitle }), exact: true }).click();
+        const decline = page.getByRole('dialog', { name: t('accountChange.card.declineTitle') });
+        await decline.getByRole('button', { name: t('approvals.decline'), exact: true }).click();
+        await expect(status(page, t('accountChange.card.declineDone'))).toBeVisible();
+
+        // 4. Anna asks for a new bank account; Ole confirms it.
+        await signInAs(page, info);
+        await page.goto('/accounts');
+        await page.getByRole('button', { name: t('accounts.create'), exact: true }).click();
+        const create = page.getByRole('dialog', { name: t('accounts.form.createTitle') });
+        await atStart(create, create.getByText(t('accountChange.hint.create', notice), { exact: true }));
+        await vos.check('Konto anlegen mit Vier-Augen');
+        await create.getByLabel(t('accounts.form.code'), { exact: true }).fill(bank);
+        await create.getByLabel(t('accounts.form.name'), { exact: true }).fill(`Tagesgeld ${n}`);
+        await create.getByRole('radio', { name: t('accounts.kind.BANK'), exact: true }).check();
+        const requestCreate = create.getByRole('button', { name: t('accountChange.request.create'), exact: true });
+        await reachable(create, requestCreate);
+        await requestCreate.click();
+        await expect(create).toBeHidden();
+        const asked = status(page, t('accountChange.requested.CREATE', { code: bank, ...notice }));
+        await expect(asked).toBeVisible();
+        await expect(asked.getByRole('link', { name: t('festkasse.toApprovals'), exact: true })).toBeVisible();
+        expect(await boxState(page, bank), 'no account yet').toBeUndefined();
+        await signInAs(page, info, OLE);
+        await page.goto('/approvals');
+        const createTitle = t('accountChange.card.title', { code: bank, field: t('accountChange.card.field.CREATE') });
+        await openCard(page, createTitle).getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.confirm'), title: createTitle }), exact: true }).click();
+        const confirmCreate = page.getByRole('dialog', { name: t('accountChange.card.confirmTitle', { code: bank }) });
+        await confirmCreate.getByRole('button', { name: t('accountChange.card.confirmButton'), exact: true }).click();
+        await expect(status(page, t('accountChange.card.confirmDone', { code: bank }))).toBeVisible();
+
+        // 5. Anna asks again to deactivate the box (the balance as it is now); Ole confirms.
+        await signInAs(page, info);
+        expect((await boxState(page, bank))?.active, 'account created').toBe(true);
+        const again = await pageFetch(page, 'PATCH', `/api/accounts/${boxId}`, { active: false });
+        expect(again.status, 'asking again to deactivate').toBe(202);
+        await signInAs(page, info, OLE);
+        await page.goto('/approvals');
+        await openCard(page, offTitle).getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.confirm'), title: offTitle }), exact: true }).click();
+        const finalOff = page.getByRole('dialog', { name: t('accountChange.card.confirmTitle', { code: box }) });
+        await finalOff.getByRole('button', { name: t('accountChange.card.confirmButton'), exact: true }).click();
+        await expect(status(page, t('accountChange.card.confirmDone', { code: box }))).toBeVisible();
+        await signInAs(page, info);
+        expect((await boxState(page, box))?.active, 'box deactivated').toBe(false);
+      } finally {
+        await fourEyesOff(page, info);
+      }
+    }),
+  );
+});

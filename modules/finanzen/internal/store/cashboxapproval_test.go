@@ -311,9 +311,10 @@ func TestApprovalOpenCashBoxRefused(t *testing.T) {
 		}, ErrYearClosed},
 		{"source inactive", func(t *testing.T, f festFixture) FestkasseInput {
 			off := false
-			if _, err := f.s.PatchAccount(context.Background(), f.bank, AccountPatch{Active: Opt[bool]{Set: true, Value: &off}}, "sub-setup"); err != nil {
-				t.Fatal(err)
-			}
+			f.withoutFourEyes(t, func() error {
+				_, err := f.s.PatchAccount(context.Background(), f.bank, AccountPatch{Active: Opt[bool]{Set: true, Value: &off}}, "sub-setup")
+				return err
+			})
 			return FestkasseInput{Code: "F1", Name: "Fest", FromAccountID: f.bank, AmountCents: 100, BookedOn: "2026-06-13"}
 		}, ErrAccountInactive},
 		{"restore unconfirmed", func(t *testing.T, f festFixture) FestkasseInput {
@@ -360,10 +361,11 @@ func TestApprovalOpenCashBoxChanged(t *testing.T) {
 		want   error
 	}{
 		{"code taken", func(t *testing.T, f festFixture) {
-			if _, err := f.s.CreateAccount(context.Background(), AccountInput{Code: "F1", Name: "Andere", Kind: KindCash, CashMode: ptr(CashLedger)},
-				"sub-setup"); err != nil {
-				t.Fatal(err)
-			}
+			f.withoutFourEyes(t, func() error {
+				_, err := f.s.CreateAccount(context.Background(), AccountInput{Code: "F1", Name: "Andere", Kind: KindCash, CashMode: ptr(CashLedger)},
+					"sub-setup")
+				return err
+			})
 		}, ErrCodeExists},
 		{"source short", func(t *testing.T, f festFixture) {
 			f.book(t, f.expense(f.cash, "2026-06-13", 15_000))
@@ -490,9 +492,10 @@ func TestApprovalCloseCashBoxRefused(t *testing.T) {
 		}, ErrTargetCounted},
 		{"inactive box", func(t *testing.T, f festFixture, box string) call {
 			off := false
-			if _, err := f.s.PatchAccount(context.Background(), box, AccountPatch{Active: Opt[bool]{Set: true, Value: &off}}, "sub-setup"); err != nil {
-				t.Fatal(err)
-			}
+			f.withoutFourEyes(t, func() error {
+				_, err := f.s.PatchAccount(context.Background(), box, AccountPatch{Active: Opt[bool]{Set: true, Value: &off}}, "sub-setup")
+				return err
+			})
 			return call{box, f.bank, "2026-06-13"}
 		}, ErrAccountInactive},
 		{"target is the box", func(t *testing.T, f festFixture, box string) call { return call{box, box, "2026-06-13"} }, ErrInvalid},
