@@ -182,7 +182,7 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
       await expect(page.getByRole('link', { name: t('ledger.toApprovalLabel', { number }), exact: true })).toBeVisible();
       expect((await entryOf(page, account, year, number))?.reversed_by_id).toBeNull();
       // At 360 px the message with "Zu den Freigaben" is above the fold after the dialog closed.
-      await status(page, t('reverse.requested', { number })).scrollIntoViewIfNeeded();
+      await status(page, t('reverse.requested', { number, ...notice })).scrollIntoViewIfNeeded();
       await vos.check('Kassenbuch, Storno wartet auf Freigabe');
 
       // 3. On "Freigaben" her own: no "Bestätigen".
