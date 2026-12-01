@@ -592,17 +592,23 @@ test('Abstimmung festhalten Y-2', async ({ page, vos }, info) => {
       await vos.check(`Abstimmung ${year} zu alt zum Festhalten`);
 
       // Anew: reconciled again and recorded. Another project of Ina may replace the held result in between; then once more.
+      // The projects share the database: a state recorded by another one may be shown already, so the answer of our POST counts.
       const recorded = part.locator('[data-recorded="open"]');
-      for (let round = 0; round < 3 && (await recorded.count()) === 0; round++) {
+      let stored = false;
+      for (let round = 0; round < 3 && !stored; round++) {
         await page.waitForTimeout(5_000);
         await section.getByRole('button', { name: t('reconciliation.again'), exact: true }).click();
         await reconciledOnPage(page);
         await button.click();
         ask = page.getByRole('dialog', { name: t('reconciliation.record.title', { year }) });
+        const answer = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === `/api/years/${year}/audit/reconciliation/record`);
         await ask.getByRole('button', { name: t('reconciliation.record.confirm'), exact: true }).click();
+        const code = (await answer).status();
+        expect([200, 409]).toContain(code);
         await expect(ask).toBeHidden();
-        await expect(part.locator('[data-recorded="open"], [data-record-error]').first()).toBeVisible();
+        stored = code === 200;
       }
+      expect(stored, 'recorded within three rounds').toBe(true);
       await expect(recorded).toContainText(t('reconciliation.record.state.open'));
       await expect(recorded).toContainText(t('reconciliation.record.recordedAt', { time: '' }).replace(/\.$/, '').trim());
       await expect(status(page, t('reconciliation.record.done', { time: '' }).split('  ')[0]!.trim())).toBeVisible();
