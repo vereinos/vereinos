@@ -2581,9 +2581,13 @@
     }
   },
   "settingChange": {
-    "hint": "Four eyes is on: another role for notifications takes effect only when a second person with “Confirm” or “Set up the treasury” agrees within 7 days. Until then every message goes to the current role. You save the answer about the small business at once.",
+    "hint": "Four eyes is on: this role gets the messages about approvals, so a second person checks the change. Until someone with “Confirm” or “Set up the treasury” agrees, the current role applies.",
     "request": "Save and request the role",
-    "requested": "New role for notifications requested – waiting for approval by a second person who may confirm or set up. Until then the current role applies; the other settings are saved. {{notice}}",
+    "requested": "New role for notifications requested – it applies as soon as a second person with “Confirm” or “Set up the treasury” agrees. Until then the current role stays; the other settings are saved. {{notice}}",
+    "notice": {
+      "sent": "The message goes to the current role.",
+      "tell": "No message goes out. Let the second person know: they find the request under “Approvals”."
+    },
     "setupGoOn": "You can go on and finish the setup. The new role applies as soon as a second person confirms it under “Approvals”.",
     "toApprovals": "To the approvals",
     "card": {

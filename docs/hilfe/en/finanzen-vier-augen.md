@@ -26,12 +26,14 @@ If you count a box where every entry is booked singly and the money differs from
 
 ## Role for notifications {#rolle}
 
-The messages "Approval waiting", the reminders to count, reports of disturbances and the monthly balance go to this role. Set to a role nobody reads, requests would no longer reach a second person. So under **Set up → Settings** the button reads **Save and request the role** for another role: the answer about the small business is saved, the role waits for a second person with **Confirm** or **Set up the treasury**. The message about the request still goes to the current role; if it reaches nobody, tell the second person – the request stands under Approvals anyway. Empty and `vorstand` are the same role and need no request. If the new role no longer exists when it is confirmed, nothing takes effect.
+The messages “Approval waiting”, the reminders to count, reports of disturbances and the monthly balance go to this role. Set to a role nobody reads, requests would no longer reach a second person.
+
+So under **Set up → Settings** the button reads **Save and request the role** for another role: the answer about the small business is saved, the role waits for a second person with **Confirm** or **Set up the treasury**. The message about the request still goes to the current role; if it reaches nobody, tell the second person – the request stands under Approvals anyway. Empty and `vorstand` are the same role and need no request. If the new role no longer exists when it is confirmed, nothing takes effect.
 
 ## Order when setting up {#reihenfolge}
 
-- **Best:** set up the fiscal year, accounts, opening balances and sub cash boxes first, then switch the principle on. Then each of these steps takes effect at once.
-- **Already on?** That works too. Each new account, opening balance and assignment then becomes a request that a second person confirms.
+- **Best:** set up the fiscal year, accounts, opening balances and sub cash boxes and choose the role for notifications first, then switch the principle on. Then each of these steps takes effect at once.
+- **Already on?** That works too. Each new account, opening balance, assignment and another role for notifications then becomes a request that a second person confirms.
 - **In the wizard** you go on with the other steps while a request waits. A requested account appears only after the confirmation; you set its opening balance then.
 
 ## Only one person may confirm? {#eine-person}

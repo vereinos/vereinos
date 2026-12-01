@@ -52,7 +52,8 @@ export function SettingsPage() {
         }
       />
       <StatusBanners />
-      <Message text={message} waiting={waiting}>
+      {/* The form stands far below: the waiting message of a requested role takes the focus, so it scrolls into view. */}
+      <Message text={message} waiting={waiting} focus={link}>
         {link && (
           <Button asChild variant="outline">
             <Link to="/approvals">{t('settingChange.toApprovals')}</Link>

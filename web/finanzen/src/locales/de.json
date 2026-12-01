@@ -2581,9 +2581,13 @@
     }
   },
   "settingChange": {
-    "hint": "Vier-Augen-Prinzip ist an: Eine andere Rolle für Benachrichtigungen gilt erst, wenn eine zweite Person mit „Bestätigen“ oder „Einrichten“ binnen 7 Tagen zustimmt. Bis dahin gehen alle Nachrichten an die bisherige Rolle. Die Frage zum Kleinunternehmer speicherst du sofort.",
+    "hint": "Vier-Augen-Prinzip ist an: Diese Rolle bekommt die Nachrichten über Freigaben; deshalb prüft eine zweite Person die Änderung. Bis jemand mit „Bestätigen“ oder „Kasse einrichten“ zustimmt, gilt die bisherige Rolle.",
     "request": "Speichern und Rolle beantragen",
-    "requested": "Neue Rolle für Benachrichtigungen beantragt – wartet auf Freigabe durch eine zweite Person, die Bestätigen oder Einrichten darf. Bis dahin gilt die bisherige Rolle; die anderen Einstellungen sind gespeichert. {{notice}}",
+    "requested": "Neue Rolle für Benachrichtigungen beantragt – sie gilt, sobald eine zweite Person mit „Bestätigen“ oder „Kasse einrichten“ zustimmt. Bis dahin bleibt die bisherige Rolle; die anderen Einstellungen sind gespeichert. {{notice}}",
+    "notice": {
+      "sent": "Die Nachricht geht an die bisherige Rolle.",
+      "tell": "Es geht keine Nachricht hinaus. Sag der zweiten Person Bescheid: Sie findet den Antrag unter „Freigaben“."
+    },
     "setupGoOn": "Du kannst weitermachen und die Einrichtung abschließen. Die neue Rolle gilt, sobald eine zweite Person sie unter „Freigaben“ bestätigt.",
     "toApprovals": "Zu den Freigaben",
     "card": {
@@ -2592,8 +2596,8 @@
       "change": "{{before}} → {{after}}",
       "default": "{{role}} (Standard)",
       "what": "Bestätigt wird: die neue Rolle. Nachrichten über Freigaben gehen danach an diese Rolle, ebenso der Monatsstand, Erinnerungen ans Zählen und Störungsmeldungen.",
-      "mineText": "Du hast die neue Rolle beantragt. Bestätigen muss eine andere Person mit „Bestätigen“ oder „Einrichten“. {{notice}}",
-      "othersDecide": "Bestätigen oder ablehnen kann eine Person mit dem Recht „Bestätigen“ oder „Einrichten“, etwa der Vorstand. „Buchen“ allein reicht dafür nicht.",
+      "mineText": "Du hast die neue Rolle beantragt. Bestätigen muss eine andere Person mit „Bestätigen“ oder „Kasse einrichten“. {{notice}}",
+      "othersDecide": "Bestätigen oder ablehnen kann eine Person mit dem Recht „Bestätigen“ oder „Kasse einrichten“, etwa der Vorstand. „Buchen“ allein reicht dafür nicht.",
       "withdrawTitle": "Antrag zurückziehen?",
       "withdrawText": "Die bisherige Rolle bleibt. Einen neuen Antrag stellst du bei Bedarf unter Einrichten → Einstellungen.",
       "withdrawDone": "Antrag zurückgezogen. Die bisherige Rolle bleibt.",

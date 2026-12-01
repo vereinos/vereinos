@@ -4,7 +4,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { keys, useChange } from '@/api/hooks';
 import { api, ApiError } from '@/lib/api';
-import { noticeKey } from '@/lib/approval-notice';
+import { settingNoticeKey } from '@/lib/approval-notice';
 import { useOnline } from '@/lib/online';
 import { ROLE } from '@/lib/setup';
 import type { Settings, SettingsInput } from '@/types';
@@ -86,7 +86,7 @@ export function SettingsForm({
         }
         const now = result.settings.notify_role;
         setRole(now === DEFAULT_ROLE ? '' : now);
-        onDone(t('settingChange.requested', { notice: t(noticeKey(result.notified)) }), true);
+        onDone(t('settingChange.requested', { notice: t(settingNoticeKey(result.notified)) }), true);
       },
       onError: (error) => {
         if (error instanceof ApiError && error.code === 'unknown_role') focusFirstError(formRef.current);

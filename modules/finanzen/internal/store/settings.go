@@ -248,7 +248,9 @@ func (s *Store) PutSettings(ctx context.Context, in SettingsInput, sub string) (
 // applySettingChange is the effect of a confirmed SETTING_CHANGE p in tx
 // as sub, the requesting account: ErrSettingChanged when the effective
 // role stored is no longer that of p.Before, otherwise notify_role
-// becomes p.After (SETTINGS_CHANGED/NOTIFY_ROLE).
+// becomes p.After (SETTINGS_CHANGED/NOTIFY_ROLE); updated_at and
+// updated_by_sub then name the effect and its requesting account, as a
+// PUT without four eyes would.
 func (s *Store) applySettingChange(ctx context.Context, tx *sql.Tx, p settingChangePayload, sub string) error {
 	if p.Field != FieldNotifyRole || (p.After != nil && !rolePattern.MatchString(*p.After)) {
 		return errOtherObject
@@ -264,7 +266,8 @@ func (s *Store) applySettingChange(ctx context.Context, tx *sql.Tx, p settingCha
 	if effectiveRole(now) != effectiveRole(p.Before) {
 		return ErrSettingChanged
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE settings SET notify_role = ? WHERE id = 1`, p.After); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE settings SET notify_role = ?, updated_by_sub = ?, updated_at = ? WHERE id = 1`,
+		p.After, nullable(sub), formatTime(s.now())); err != nil {
 		return fmt.Errorf("store: setting change: %w", err)
 	}
 	return s.audit(ctx, tx, sub, AuditSettingsChanged, settingsObject, DetailNotifyRole)

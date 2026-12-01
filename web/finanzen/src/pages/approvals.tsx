@@ -15,7 +15,7 @@ import { HelpLink, PageHeader } from '@/components/page';
 import { DEFAULT_ROLE } from '@/components/settings-form';
 import { ChangeError, Empty, ErrorView, Loading, NoAccessPage } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
-import { useApprovalNotice } from '@/lib/approval-notice';
+import { noticeKey, settingNoticeKey, useApprovalReaches } from '@/lib/approval-notice';
 import { adds } from '@/lib/balance';
 import { formatDay, formatTime } from '@/lib/format';
 import { formatCents, formatSigned } from '@/lib/money';
@@ -413,7 +413,8 @@ function Card({
   const Icon = STATE_ICON[a.state] ?? Hourglass;
   const pending = a.state === 'PENDING';
   const texts = group(a.action);
-  const notice = useApprovalNotice();
+  const reaches = useApprovalReaches();
+  const notice = t(a.action === ACTION_SETTING_CHANGE ? settingNoticeKey(reaches) : noticeKey(reaches));
   const reverse = a.action === ACTION_REVERSE;
   // Several cards have the same buttons: the name carries what they decide, starting with the visible word.
   const name = (kind: Decision['kind']) => (label ? label(kind) : t('approvals.decideLabel', { verb: t(`approvals.${kind}`), title }));
@@ -503,7 +504,7 @@ function Facts({
       {change && <p>{t(`accountChange.card.what.${changeKey(change)}`, { defaultValue: '' })}</p>}
       {/* The dialog says the same in its text. */}
       {count && !number && <p>{t('countApproval.card.what')}</p>}
-      {setting && <p>{t('settingChange.card.what')}</p>}
+      {setting && !number && <p>{t('settingChange.card.what')}</p>}
       {!known && <p className="text-on-surface-variant">{t('approvals.unknown.text')}</p>}
       <dl className="flex flex-col gap-1">
         {reverse && e && (

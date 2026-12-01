@@ -8,7 +8,8 @@ import { RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, type S
 
 // F4d-ix: four eyes for the role for notifications.
 
-const SENT = de.approvalNotice.sent;
+const SENT = de.settingChange.notice.sent;
+const TELL = de.settingChange.notice.tell;
 const TITLE = de.settingChange.card.title;
 const ROLE = 'Rolle für Benachrichtigungen';
 
@@ -37,7 +38,10 @@ describe('Einstellungen with four eyes', () => {
     const app = await openSettings();
     const note = hint(app.container);
     expect(plain(note!.textContent!)).toBe(de.settingChange.hint);
-    expect(de.settingChange.hint).toContain('Die Frage zum Kleinunternehmer speicherst du sofort.');
+    // Why a second person checks, and the right by its name in the help.
+    expect(de.settingChange.hint).toContain('Diese Rolle bekommt die Nachrichten über Freigaben; deshalb prüft eine zweite Person die Änderung.');
+    expect(de.settingChange.hint).toContain('„Kasse einrichten“');
+    expect(en.settingChange.hint).toContain('“Set up the treasury”');
     const role = field(app.container, ROLE);
     expect(role.value).toBe('kassenwart');
     expect(formButton(app.container).textContent).toBe('Speichern');
@@ -51,7 +55,11 @@ describe('Einstellungen with four eyes', () => {
     await submit(app.container, de.settingChange.request);
     await until(() => status(app.container).includes('Neue Rolle für Benachrichtigungen beantragt'));
     expect(status(app.container)).toContain(SENT);
+    expect(status(app.container)).not.toContain(de.approvalNotice.sent);
     expect(status(app.container)).toContain('die anderen Einstellungen sind gespeichert');
+    // The form stands far below the message: it takes the focus and so comes into view.
+    expect(document.activeElement?.getAttribute('role')).toBe('status');
+    expect((document.activeElement as HTMLElement).textContent).toContain('Neue Rolle für Benachrichtigungen beantragt');
     expect(button(app.container, de.settingChange.toApprovals).getAttribute('href')).toBe('/approvals');
     // The field shows the role in force again.
     await until(() => field(app.container, ROLE).value === 'kassenwart');
@@ -72,6 +80,7 @@ describe('Einstellungen with four eyes', () => {
     expect(formButton(app.container).textContent).toBe('Speichern');
     await submit(app.container, 'Speichern');
     await until(() => status(app.container).includes('Einstellungen gespeichert.'));
+    expect(document.activeElement?.getAttribute('role')).not.toBe('status');
     expect(server.approvals).toEqual([]);
     expect(queryButton(app.container, de.settingChange.toApprovals)).toBeUndefined();
   });
@@ -81,7 +90,9 @@ describe('Einstellungen with four eyes', () => {
     const app = await openSettings();
     await type(field(app.container, ROLE), '');
     await submit(app.container, de.settingChange.request);
-    await until(() => status(app.container).includes(de.approvalNotice.tell));
+    await until(() => status(app.container).includes(TELL));
+    expect(TELL).toBe('Es geht keine Nachricht hinaus. Sag der zweiten Person Bescheid: Sie findet den Antrag unter „Freigaben“.');
+    expect(status(app.container)).not.toContain(de.approvalNotice.tell);
     expect(server.approvals[0]!.payload).toEqual({ action: 'SETTING_CHANGE', field: 'notify_role', before: 'kassenwart', after: null });
   });
 
@@ -115,6 +126,13 @@ describe('the setup wizard with four eyes', () => {
     await click(button(app.container, 'Weiter'));
     await until(() => app.container.querySelector('h1')?.textContent === 'Zusammenfassung');
     await until(() => status(app.container).includes('Neue Rolle für Benachrichtigungen beantragt'));
+    // The message stands on the summary, beside its step, and stays when the progress is loaded anew.
+    const summary = app.container.querySelector('[role="status"]')!;
+    expect(summary.textContent).toContain(SENT);
+    expect(summary.textContent).toContain(de.settingChange.setupGoOn);
+    await until(() => server.callsTo('GET', '/api/setup').length >= 2);
+    expect(app.container.querySelector('h1')?.textContent).toBe('Zusammenfassung');
+    expect(status(app.container)).toContain('Neue Rolle für Benachrichtigungen beantragt');
     expect(app.text()).toContain(de.settingChange.setupGoOn);
     expect(button(app.container, de.accountChange.toApprovals).getAttribute('href')).toBe('/approvals');
     // No dead end: the wizard can be finished.
@@ -151,6 +169,7 @@ describe('approvals of the role for notifications', () => {
       expect(text).toContain(want);
     }
     expect(text).not.toContain('Jugendwart');
+    expect(text).not.toContain(de.approvalNotice.sent);
     expect(queryButton(card(app.container), 'Bestätigen')).toBeUndefined();
     await click(button(card(app.container), `Zurückziehen: ${TITLE}`));
     await click(button(openDialog(), 'Zurückziehen'));
@@ -191,6 +210,8 @@ describe('approvals of the role for notifications', () => {
     expect(text).toContain(de.settingChange.card.confirmTitle);
     expect(text).toContain(`${ROLE}kassenwart → vorstand (Standard)`);
     expect(text).toContain('Prüfe, ob in dieser Rolle jemand ist, der die Nachrichten liest.');
+    // The card said what is confirmed; the dialog does not say it twice.
+    expect(text).not.toContain(de.settingChange.card.what);
     await click(button(dialog, de.settingChange.card.confirmButton));
     await until(() => status(app.container).includes(de.settingChange.card.confirmDone));
     expect(server.callsTo('POST', `/api/approvals/${a.id}/confirm`)[0]!.body).toEqual({ confirm: true, payload_sha256: a.payload_sha256 });
@@ -221,6 +242,24 @@ describe('approvals of the role for notifications', () => {
     await until(() => openDialog().textContent!.includes(de.error.code.unknown_role_approvalSetting));
     expect(a.state).toBe('PENDING');
     expect(server.settings.notify_role).toBe('kassenwart');
+  });
+
+  it('the own one without a message to anyone: tell the second person where the request stands', async () => {
+    server.approvalNotice = false;
+    withRole(true);
+    const app = await openApprovals();
+    const text = plain(card(app.container).textContent!);
+    expect(text).toContain(TELL);
+    expect(text).not.toContain(de.approvalNotice.tell);
+    expect(text).toContain('„Kasse einrichten“');
+  });
+
+  it('the own sentences in English too', () => {
+    expect(en.settingChange.notice.sent).toBe('The message goes to the current role.');
+    expect(en.settingChange.notice.tell).toBe('No message goes out. Let the second person know: they find the request under “Approvals”.');
+    expect(en.settingChange.card.mineText).toContain('“Set up the treasury”');
+    expect(de.settingChange.card.mineText).toContain('„Kasse einrichten“');
+    expect(de.settingChange.requested).toContain('„Kasse einrichten“');
   });
 
   it('the requesting person reads to withdraw and request again', async () => {

@@ -305,11 +305,12 @@ func (f fixture) requestRole(t *testing.T, role *string, sub string) Approval {
 // TestApprovalSettingChange: a second request is ErrApprovalPending and
 // changes nothing, not even small_business; other fields and the same
 // role are saved while it waits; the confirmation by another account sets
-// the role, SETTINGS_CHANGED/NOTIFY_ROLE stands on the requesting account
+// the role, SETTINGS_CHANGED/NOTIFY_ROLE stands on the requesting account,
+// and updated_at/updated_by_sub name the effect and that account
 // (F4d-ix AK 2, 3).
 func TestApprovalSettingChange(t *testing.T) {
 	ctx := context.Background()
-	f, _, a := roleFixture(t)
+	f, c, a := roleFixture(t)
 	if r, ok := RequestedNotifyRole(a); !ok || r == nil || *r != "jugend" {
 		t.Fatalf("%v %v", r, ok)
 	}
@@ -332,12 +333,16 @@ func TestApprovalSettingChange(t *testing.T) {
 	if _, err := f.s.ConfirmApproval(ctx, a.ID, a.PayloadSHA256, "sub-setup"); !errors.Is(err, ErrSamePerson) {
 		t.Fatal(err)
 	}
+	c.set(c.Now().Add(26 * time.Hour))
 	got, err := f.s.ConfirmApproval(ctx, a.ID, a.PayloadSHA256, "sub-vorstand")
 	if err != nil || got.State != ApprovalConfirmed || got.Mine {
 		t.Fatalf("%+v %v", got, err)
 	}
 	if st, _ := f.s.Settings(ctx); st.NotifyRole != "jugend" || st.SmallBusiness || !st.FourEyes {
 		t.Fatalf("%+v", st)
+	}
+	if by, at := f.str(t, `SELECT updated_by_sub FROM settings`), f.str(t, `SELECT updated_at FROM settings`); by != "sub-setup" || at != formatTime(c.Now()) {
+		t.Fatalf("updated by %s at %s, want sub-setup at %s", by, at, formatTime(c.Now()))
 	}
 	for q, want := range map[string]int{
 		`SELECT count(*) FROM audit_log WHERE action = 'SETTINGS_CHANGED' AND object_id = 'settings' AND detail = 'NOTIFY_ROLE' AND sub = 'sub-setup'`: 1,
