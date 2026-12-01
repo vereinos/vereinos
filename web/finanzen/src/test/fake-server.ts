@@ -330,6 +330,9 @@ export class FakeServer {
       closings: this.closings.filter((c) => c.year === year),
       reopenings: structuredClone(reopenings),
       reopen_blocked: blocked,
+      // The rows of a failing inbox_clear count as NEW without a conflict unless closingOverride says otherwise.
+      inbox: { new: failing.inbox_clear ?? [], conflicts: [] },
+      disturbed_sources: [],
       ...structuredClone(this.closingOverride[year] ?? {}),
     };
   }

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -545,6 +546,147 @@ func TestClosingInboxOldApproval(t *testing.T) {
 	}
 	if _, err := f.s.ConfirmApproval(ctx, again.ID, again.PayloadSHA256, "sub-vorstand"); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// inboxN is the number n of revision 1 of the entry uuidN(id).
+func (f closingFixture) inboxN(t *testing.T, id int) string {
+	t.Helper()
+	return fmt.Sprint(f.count(t, `SELECT n FROM ledger_inbox WHERE id = ? AND rev = 1`, uuidN(id)))
+}
+
+// inboxClear is the item inbox_clear of c.
+func inboxClear(t *testing.T, c YearChecklist) CheckItem {
+	t.Helper()
+	for _, it := range c.Checks {
+		if it.Key == CheckInboxClear {
+			return it
+		}
+	}
+	t.Fatal("no inbox_clear")
+	return CheckItem{}
+}
+
+// TestClosingInboxSplit: inbox.new are the NEW rows of the year (the list
+// /inbox?year=), inbox.conflicts the rows with an open conflict in any
+// state (?state=all&conflict=true); together they are exactly the IDs of
+// inbox_clear. An ignore taken back counts again (F8-ii-b).
+func TestClosingInboxSplit(t *testing.T) {
+	ctx := context.Background()
+	f := newClosingFixture(t)
+	f.connect(t, "2025-06-01")
+	conflict := func(e LedgerEntry) LedgerEntry { e.AmountCents++; return e }
+	f.page(t, ledgerEntry(1, 1, "2025-07-01"), ledgerEntry(2, 1, "2025-08-01"), ledgerEntry(3, 1, "2025-09-01"), ledgerEntry(4, 1, "2026-01-01"))
+	f.page(t, conflict(ledgerEntry(1, 1, "2025-07-01")), conflict(ledgerEntry(2, 1, "2025-08-01")))
+	f.exec(t, `UPDATE ledger_inbox SET state = 'BOOKED', decided_at = 'x', entry_id = '`+NewUUID()+`' WHERE id = '`+uuidN(1)+`'`)
+	n1, n2, n3 := f.inboxN(t, 1), f.inboxN(t, 2), f.inboxN(t, 3)
+
+	c := f.checklist(t, 2025)
+	if got := inboxClear(t, c).IDs; !slices.Equal(got, sortedSet([]string{n1, n2, n3})) {
+		t.Errorf("ids %v", got)
+	}
+	if want := sortedSet([]string{n2, n3}); !slices.Equal(c.Inbox.New, want) {
+		t.Errorf("new %v, want %v", c.Inbox.New, want)
+	}
+	if want := sortedSet([]string{n1, n2}); !slices.Equal(c.Inbox.Conflicts, want) {
+		t.Errorf("conflicts %v, want %v", c.Inbox.Conflicts, want)
+	}
+	// The lists of the inbox show the same rows.
+	year := 2025
+	for _, tc := range []struct {
+		f    InboxFilter
+		want []string
+	}{
+		{InboxFilter{State: InboxNew, Year: year, Limit: MaxInboxPage}, c.Inbox.New},
+		{InboxFilter{Year: year, Conflict: ptr(true), Limit: MaxInboxPage}, c.Inbox.Conflicts},
+	} {
+		items, _, err := f.s.InboxEntries(ctx, tc.f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, it := range items {
+			got = append(got, fmt.Sprint(it.N))
+		}
+		if !slices.Equal(sortedSet(got), tc.want) {
+			t.Errorf("list %+v: %v, want %v", tc.f, got, tc.want)
+		}
+	}
+
+	n, _ := strconv.ParseInt(n3, 10, 64)
+	if _, err := f.s.IgnoreInbox(ctx, n, f.str(t, `SELECT payload_sha256 FROM ledger_inbox WHERE n = ?`, n), IgnoreNotOurs, "sub-kasse"); err != nil {
+		t.Fatal(err)
+	}
+	if got := inboxClear(t, f.checklist(t, 2025)).IDs; slices.Contains(got, n3) {
+		t.Errorf("ignored row counts: %v", got)
+	}
+	if _, err := f.s.ReopenInbox(ctx, n, "sub-kasse"); err != nil {
+		t.Fatal(err)
+	}
+	if c := f.checklist(t, 2025); !slices.Contains(inboxClear(t, c).IDs, n3) || !slices.Contains(c.Inbox.New, n3) {
+		t.Errorf("reopened row does not count: %+v", c.Inbox)
+	}
+}
+
+// TestClosingInboxCutoff: rows the new cutoff of a source puts before it
+// (IGNORED/before_cutoff) no longer count; a row moved after it counts.
+func TestClosingInboxCutoff(t *testing.T) {
+	ctx := context.Background()
+	f := newClosingFixture(t)
+	f.connect(t, "2025-06-01")
+	f.page(t, ledgerEntry(1, 1, "2025-07-01"), ledgerEntry(2, 1, "2025-11-01"))
+	if got := inboxClear(t, f.checklist(t, 2025)).IDs; len(got) != 2 {
+		t.Fatalf("ids %v", got)
+	}
+	if _, err := f.s.ChangeCutoff(ctx, "beitraege", "2025-09-01", "sub-kasse", false); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.str(t, `SELECT state || '/' || reason FROM ledger_inbox WHERE id = ?`, uuidN(1)); got != "IGNORED/before_cutoff" {
+		t.Fatalf("row 1 %s", got)
+	}
+	if got, want := inboxClear(t, f.checklist(t, 2025)).IDs, []string{f.inboxN(t, 2)}; !slices.Equal(got, want) {
+		t.Errorf("ids %v, want %v", got, want)
+	}
+	if _, err := f.s.ChangeCutoff(ctx, "beitraege", "2025-06-15", "sub-kasse", false); err != nil {
+		t.Fatal(err)
+	}
+	if got := inboxClear(t, f.checklist(t, 2025)).IDs; len(got) != 2 {
+		t.Errorf("ids after an earlier cutoff %v", got)
+	}
+}
+
+// TestClosingDisturbedSource: a source whose last fetch failed is named
+// in disturbed_sources, from the own database only. It is no check, does
+// not change checklist_sha256, refuses no closing and voids no waiting
+// approval.
+func TestClosingDisturbedSource(t *testing.T) {
+	ctx := context.Background()
+	f := newClosingFixture(t)
+	f.connect(t, "2025-06-01")
+	f.setFourEyes(t, true)
+	before := f.checklist(t, 2025)
+	if len(before.DisturbedSources) != 0 {
+		t.Fatalf("disturbed %v", before.DisturbedSources)
+	}
+	a, err := f.s.RequestClose(ctx, 2025, f.closeInput(t), "sub-close")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.InboxSourceFailed(ctx, "beitraege", SourceUnavailable); err != nil {
+		t.Fatal(err)
+	}
+	c := f.checklist(t, 2025)
+	if !slices.Equal(c.DisturbedSources, []string{"beitraege"}) {
+		t.Errorf("disturbed %v", c.DisturbedSources)
+	}
+	if c.ChecklistSHA256 != before.ChecklistSHA256 || !inboxClear(t, c).OK || len(c.failed()) != 0 {
+		t.Errorf("disturbed source changed the checklist: %+v", c.Checks)
+	}
+	if _, err := f.s.ConfirmApproval(ctx, a.ID, a.PayloadSHA256, "sub-vorstand"); err != nil {
+		t.Fatal(err)
+	}
+	if f.count(t, `SELECT count(*) FROM year_closings`) != 1 {
+		t.Fatal("not closed")
 	}
 }
 

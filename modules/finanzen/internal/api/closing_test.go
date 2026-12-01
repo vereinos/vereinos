@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/fakecore"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
 )
 
@@ -381,8 +382,18 @@ func TestCloseInboxOpen(t *testing.T) {
 	if w.Code != http.StatusConflict || failed.Error != "checklist_failed" || !slices.Equal(failed.Keys, []string{"inbox_clear"}) {
 		t.Fatalf("%d %s", w.Code, w.Body.String())
 	}
+	if want := []string{strconv.FormatInt(n, 10)}; !slices.Equal(c.Inbox.New, want) || len(c.Inbox.Conflicts) != 0 || len(c.DisturbedSources) != 0 {
+		t.Fatalf("inbox %+v, disturbed %v", c.Inbox, c.DisturbedSources)
+	}
 	p := k.proposal(n)
 	mustStatus(t, k.decide(n, "ignore", map[string]any{"payload_sha256": p.PayloadSHA256, "reason": "not_ours"}), http.StatusOK)
 	c = b.checklist()
+	// A fetch that fails now names the source, but changes neither the
+	// hash nor whether the year can be closed.
+	b.core.UpdateLedgerFeed("beitraege", func(f *fakecore.LedgerFeed) { f.Status = http.StatusServiceUnavailable })
+	mustStatus(t, b.do(b.kasse, "POST", "/api/inbox/fetch", map[string]any{"module": "beitraege"}), http.StatusOK)
+	if d := b.checklist(); !slices.Equal(d.DisturbedSources, []string{"beitraege"}) || d.ChecklistSHA256 != c.ChecklistSHA256 {
+		t.Fatalf("disturbed %v, hash changed %v", d.DisturbedSources, d.ChecklistSHA256 != c.ChecklistSHA256)
+	}
 	mustStatus(t, b.do(b.kasse, "POST", "/api/years/2025/close", b.closeBody(c.ChecklistSHA256, 30_000)), http.StatusOK)
 }

@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { CircleCheck, CircleX, Printer } from 'lucide-react';
+import { CircleCheck, CircleX, Printer, TriangleAlert } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
@@ -22,6 +22,7 @@ import { api, ApiError } from '@/lib/api';
 import { noticeKey, useApprovalNotice } from '@/lib/approval-notice';
 import type { ErrorNames } from '@/lib/errors';
 import { formatDay, formatTime } from '@/lib/format';
+import { DECIDE_HELP } from '@/lib/inbox';
 import { formatCents, formatSigned } from '@/lib/money';
 import { useOnline } from '@/lib/online';
 import { useReturnFocus } from '@/lib/return-focus';
@@ -331,7 +332,7 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
         <p className="text-body-medium text-on-surface-variant">{t('closing.checks.text')}</p>
         <ul className="flex flex-col gap-3">
           {c.checks.map((it) => (
-            <CheckCard key={it.key} item={it} year={c.year} name={name} correctable={allCorrectable} />
+            <CheckCard key={it.key} item={it} year={c.year} name={name} correctable={allCorrectable} c={c} />
           ))}
         </ul>
       </Section>
@@ -505,10 +506,23 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
 }
 
 /** A point of the checklist: title, state as symbol and word, and when not met the accounts and what to do. */
-function CheckCard({ item, year, name, correctable }: { item: CheckItem; year: number; name: (id: string) => string; correctable: boolean }) {
+function CheckCard({
+  item,
+  year,
+  name,
+  correctable,
+  c,
+}: {
+  item: CheckItem;
+  year: number;
+  name: (id: string) => string;
+  correctable: boolean;
+  c: YearChecklist;
+}) {
   const { t, i18n } = useTranslation();
   const [seen] = useState(() => formatTime(new Date().toISOString(), i18n.language));
   const accounts = item.accounts ?? [];
+  const disturbed = c.disturbed_sources ?? [];
   const values = { year, prev: year - 1, next: year + 1, day: formatDay(`${year + 1}-01-01`, i18n.language) };
   const helpLink = <HelpLink href={`${HELP}#pruefliste`} label={t('closing.checks.whatToDo')} className="-ms-3 self-start" />;
   let remedy: ReactNode = null;
@@ -538,9 +552,20 @@ function CheckCard({ item, year, name, correctable }: { item: CheckItem; year: n
           <ToLink to="/">{t('closing.check.no_drafts.actionAll')}</ToLink>
         );
       break;
-    case 'inbox_clear':
-      remedy = <ToLink to="/inbox">{t('closing.check.inbox_clear.action')}</ToLink>;
+    case 'inbox_clear': {
+      const open = c.inbox?.new ?? [];
+      const conflicts = c.inbox?.conflicts ?? [];
+      remedy = (
+        <>
+          {open.length > 0 && <ToLink to={inboxLink(year, false)}>{t('closing.check.inbox_clear.actionNew', { year, count: open.length })}</ToLink>}
+          {conflicts.length > 0 && (
+            <ToLink to={inboxLink(year, true)}>{t('closing.check.inbox_clear.actionConflicts', { year, count: conflicts.length })}</ToLink>
+          )}
+          <HelpLink href={`${DECIDE_HELP}#jahresabschluss`} label={t('closing.check.inbox_clear.help')} className="-ms-3 self-start" />
+        </>
+      );
       break;
+    }
     case 'chain_complete':
     case 'counts_intact':
     case 'carry_possible':
@@ -559,6 +584,15 @@ function CheckCard({ item, year, name, correctable }: { item: CheckItem; year: n
           {t(item.ok ? 'closing.checks.ok' : 'closing.checks.failed')}
         </span>
       </div>
+      {item.key === 'inbox_clear' && disturbed.length > 0 && (
+        <div data-inbox-disturbed="" className="flex flex-col items-start gap-2">
+          <p className="text-body-medium inline-flex gap-2">
+            <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+            <span>{t('closing.check.inbox_clear.disturbed', { year, count: disturbed.length, sources: disturbed.join(', ') })}</span>
+          </p>
+          <ToLink to="/inbox">{t('closing.check.inbox_clear.action')}</ToLink>
+        </div>
+      )}
       {!item.ok && (
         <>
           <p className="text-body-medium">{t(`closing.check.${item.key}.fail`, { ...values, count: item.key === 'inbox_clear' ? (item.ids ?? []).length : undefined, defaultValue: '' })}</p>
@@ -571,6 +605,7 @@ function CheckCard({ item, year, name, correctable }: { item: CheckItem; year: n
               ))}
             </ul>
           )}
+          {item.key === 'inbox_clear' && <p className="text-body-medium text-on-surface-variant">{t('closing.check.inbox_clear.hint')}</p>}
           {item.key === 'carry_possible' && (
             <p className="text-body-medium text-on-surface-variant">{t(correctable ? 'closing.check.carry_possible.hintCorrectable' : 'closing.check.carry_possible.hint', values)}</p>
           )}
@@ -587,6 +622,11 @@ function CheckCard({ item, year, name, correctable }: { item: CheckItem; year: n
       )}
     </li>
   );
+}
+
+/** The list of the ledger inbox with the open proposals of year, or with its open conflicts in any state. */
+export function inboxLink(year: number, conflicts: boolean): string {
+  return conflicts ? `/inbox?state=all&year=${year}&conflict=true` : `/inbox?year=${year}`;
 }
 
 function ToLink({ to, children }: { to: string; children: ReactNode }) {

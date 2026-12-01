@@ -1094,7 +1094,15 @@
         "fail_one": "{{count}} entry from {{year}} is still waiting for a decision in the ledger inbox. Book it, link it or ignore it.",
         "fail_other": "{{count}} entries from {{year}} are still waiting for a decision in the ledger inbox. Book, link or ignore them.",
         "action": "To the ledger inbox",
-        "closeFailed": "First decide on the open entries from {{year}} in the ledger inbox: book, link or ignore them. Then the year can be closed."
+        "actionNew_one": "See {{count}} suggestion from {{year}}",
+        "actionNew_other": "See {{count}} suggestions from {{year}}",
+        "actionConflicts_one": "See {{count}} conflict from {{year}}",
+        "actionConflicts_other": "See {{count}} conflicts from {{year}}",
+        "hint": "If a suggestion can neither be booked nor judged, ignore it with a reason. That is allowed, stays traceable and can be taken back for up to a year. Decide an open conflict first.",
+        "help": "Help on deciding in the ledger inbox",
+        "disturbed_one": "Source {{sources}} is disturbed – fetch first before closing, or entries from {{year}} may be missing.",
+        "disturbed_other": "Sources {{sources}} are disturbed – fetch first before closing, or entries from {{year}} may be missing.",
+        "closeFailed": "First decide on the open entries from {{year}} in the ledger inbox: book, link or ignore them with a reason. Then the year can be closed."
       },
       "carry_possible": {
         "title": "The opening balances {{next}} can be carried over",

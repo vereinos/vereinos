@@ -1094,7 +1094,15 @@
         "fail_one": "Im Eingangskorb wartet noch {{count}} Eintrag aus {{year}} auf eine Entscheidung. Buche, verknüpfe oder ignoriere ihn.",
         "fail_other": "Im Eingangskorb warten noch {{count}} Einträge aus {{year}} auf eine Entscheidung. Buche, verknüpfe oder ignoriere sie.",
         "action": "Zum Eingangskorb",
-        "closeFailed": "Entscheide zuerst über die offenen Einträge aus {{year}} im Eingangskorb: buchen, verknüpfen oder ignorieren. Danach lässt sich das Jahr abschließen."
+        "actionNew_one": "{{count}} Vorschlag aus {{year}} ansehen",
+        "actionNew_other": "{{count}} Vorschläge aus {{year}} ansehen",
+        "actionConflicts_one": "{{count}} Konflikt aus {{year}} ansehen",
+        "actionConflicts_other": "{{count}} Konflikte aus {{year}} ansehen",
+        "hint": "Lässt sich ein Vorschlag nicht buchen oder beurteilen, ignoriere ihn mit einem Grund. Das ist erlaubt, bleibt nachvollziehbar und lässt sich bis zu einem Jahr lang zurücknehmen. Einen offenen Konflikt entscheide zuerst.",
+        "help": "Hilfe zum Entscheiden im Eingangskorb",
+        "disturbed_one": "Quelle {{sources}} ist gestört – hole vor dem Abschluss erst ab, sonst können Einträge aus {{year}} fehlen.",
+        "disturbed_other": "Quellen {{sources}} sind gestört – hole vor dem Abschluss erst ab, sonst können Einträge aus {{year}} fehlen.",
+        "closeFailed": "Entscheide zuerst über die offenen Einträge aus {{year}} im Eingangskorb: buchen, verknüpfen oder mit Grund ignorieren. Danach lässt sich das Jahr abschließen."
       },
       "carry_possible": {
         "title": "Die Anfangsbestände {{next}} lassen sich übernehmen",
