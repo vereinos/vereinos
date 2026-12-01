@@ -188,8 +188,10 @@ func TestFourEyesSettings(t *testing.T) {
 		t.Fatalf("%d approvals while switching on", n)
 	}
 
-	st, a, err := f.s.PutSettings(ctx, SettingsInput{SmallBusiness: ptr(false), NotifyRole: ptr("kasse"), FourEyes: ptr(false)}, "sub-setup")
-	if err != nil || a == nil || !st.FourEyes || st.SmallBusiness || st.NotifyRole != "kasse" {
+	// The default role named as such is no change of the role (F4d-ix):
+	// it is saved with the other fields.
+	st, a, err := f.s.PutSettings(ctx, SettingsInput{SmallBusiness: ptr(false), NotifyRole: ptr(DefaultNotifyRole), FourEyes: ptr(false)}, "sub-setup")
+	if err != nil || a == nil || !st.FourEyes || st.SmallBusiness || f.str(t, `SELECT notify_role FROM settings`) != DefaultNotifyRole {
 		t.Fatalf("%+v %+v %v", st, a, err)
 	}
 	if a.Action != ActionFourEyesOff || a.ObjectID != "settings" || string(a.Payload) != `{"action":"FOUR_EYES_OFF"}` || a.State != ApprovalPending ||

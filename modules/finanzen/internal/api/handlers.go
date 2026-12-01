@@ -21,7 +21,7 @@ type settingsView struct {
 }
 
 // settingsRequested is PUT /api/settings that requested FOUR_EYES_OFF
-// (202): the settings saved, the approval and whether the core took the
+// or a SETTING_CHANGE of notify_role (202): the settings saved, the approval and whether the core took the
 // notification finanzen.approval.
 type settingsRequested struct {
 	Settings settingsView   `json:"settings"`
@@ -56,9 +56,12 @@ func (s *server) getSettings(w http.ResponseWriter, r *http.Request, _ *session.
 }
 
 // putSettings saves the settings. A notify_role must be a role of the
-// club (422 unknown_role); the core is asked only then. four_eyes false
-// with four eyes on saves the other fields and answers 202 with the
-// approval FOUR_EYES_OFF (409 approval_pending while one is open).
+// club (422 unknown_role); the core is asked only then. With four eyes on,
+// four_eyes false and a notify_role with another effective role each save
+// the other fields and answer 202 with the approval FOUR_EYES_OFF or
+// SETTING_CHANGE (409 approval_pending while one of its kind is open; both
+// in one call 400 invalid). The notification of a SETTING_CHANGE goes to
+// the role as it is, before the change.
 func (s *server) putSettings(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	var in store.SettingsInput
 	if err := decode(r, &in); err != nil {

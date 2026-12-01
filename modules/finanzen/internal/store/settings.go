@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -113,14 +114,70 @@ type fourEyesOffPayload struct {
 	Action string `json:"action"`
 }
 
+// ActionSettingChange changes a setting (object_id the name of the
+// setting, F4d-ix); for now only notify_role.
+const ActionSettingChange = "SETTING_CHANGE"
+
+// FieldNotifyRole is the setting notify_role, the object of a
+// SETTING_CHANGE.
+const FieldNotifyRole = "notify_role"
+
+// ErrSettingChanged means the setting of a SETTING_CHANGE is no longer
+// what the request saw (its check value before).
+var ErrSettingChanged = errors.New("store: setting changed")
+
+// settingChangePayload is the payload of SETTING_CHANGE: before, the
+// stored value at the request (null for the default role), is its check
+// value; after takes effect. The order of the fields is fixed
+// (reversePayload).
+type settingChangePayload struct {
+	Action string  `json:"action"`
+	Field  string  `json:"field"`
+	Before *string `json:"before"`
+	After  *string `json:"after"`
+}
+
+// effectiveRole is the role notified for a stored notify_role: nil is
+// DefaultNotifyRole.
+func effectiveRole(role *string) string {
+	if role == nil {
+		return DefaultNotifyRole
+	}
+	return *role
+}
+
+// RequestedNotifyRole is the role a SETTING_CHANGE of notify_role sets
+// (nil: the default role); ok is false for any other approval or a
+// payload that does not read.
+func RequestedNotifyRole(a Approval) (role *string, ok bool) {
+	if a.Action != ActionSettingChange || a.ObjectID != FieldNotifyRole {
+		return nil, false
+	}
+	var p settingChangePayload
+	if err := decodePayload(&a, &p); err != nil || p.Field != FieldNotifyRole {
+		return nil, false
+	}
+	return p.After, true
+}
+
 // PutSettings saves in (checked by Validate here too) as sub and writes
 // SETTINGS_CHANGED/UPDATED; switching four eyes on adds
-// SETTINGS_CHANGED/FOUR_EYES_ON. With four eyes on, four_eyes false does
-// not switch it off: in the same transaction, after due approvals
-// expired, it requests FOUR_EYES_OFF (APPROVAL/REQUESTED) and returns
-// it, four_eyes stays 1 and the other fields are saved. With such an
-// approval open already the whole call is ErrApprovalPending and changes
-// nothing. Switching off takes effect only through ConfirmApproval.
+// SETTINGS_CHANGED/FOUR_EYES_ON. What counts is the switch before the
+// call. With four eyes on, two fields do not take effect at once; in the
+// same transaction, after due approvals expired, the call requests them
+// (APPROVAL/REQUESTED) and returns the approval, while the other fields
+// are saved:
+//
+//   - four_eyes false requests FOUR_EYES_OFF, four_eyes stays 1;
+//   - a notify_role with another effective role (nil is
+//     DefaultNotifyRole) requests SETTING_CHANGE (F4d-ix), notify_role
+//     stays as stored. nil and DefaultNotifyRole are the same role and
+//     are saved at once.
+//
+// Both in one call are ErrInvalid with field settings, as one answer
+// carries one approval; with such an approval open already the whole
+// call is ErrApprovalPending. Either changes nothing. Each takes effect
+// only through ConfirmApproval.
 func (s *Store) PutSettings(ctx context.Context, in SettingsInput, sub string) (Settings, *Approval, error) {
 	if err := in.Validate(); err != nil {
 		return Settings{}, nil, err
@@ -128,19 +185,32 @@ func (s *Store) PutSettings(ctx context.Context, in SettingsInput, sub string) (
 	var out Settings
 	var approval *Approval
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-		was, err := fourEyes(ctx, tx)
-		if err != nil {
-			return err
+		var stored sql.NullString
+		var was bool
+		if err := tx.QueryRowContext(ctx, `SELECT notify_role, four_eyes FROM settings WHERE id = 1`).Scan(&stored, &was); err != nil {
+			return fmt.Errorf("store: put settings: %w", err)
+		}
+		var before *string
+		if stored.Valid {
+			before = &stored.String
 		}
 		on := was || (in.FourEyes != nil && *in.FourEyes)
 		off := was && in.FourEyes != nil && !*in.FourEyes
-		if off {
+		role := was && effectiveRole(before) != effectiveRole(in.NotifyRole)
+		if off && role {
+			return invalid("settings")
+		}
+		if off || role {
 			if _, err := s.expireDue(ctx, tx, approvalTable); err != nil {
 				return err
 			}
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE settings SET notify_role = ?, small_business = ?, four_eyes = ?, updated_by_sub = ?,
-			updated_at = ? WHERE id = 1`, in.NotifyRole, *in.SmallBusiness, on, nullable(sub), formatTime(s.now()))
+		next := in.NotifyRole
+		if role {
+			next = before
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE settings SET notify_role = ?, small_business = ?, four_eyes = ?, updated_by_sub = ?,
+			updated_at = ? WHERE id = 1`, next, *in.SmallBusiness, on, nullable(sub), formatTime(s.now()))
 		if err != nil {
 			return fmt.Errorf("store: put settings: %w", err)
 		}
@@ -152,11 +222,18 @@ func (s *Store) PutSettings(ctx context.Context, in SettingsInput, sub string) (
 				return err
 			}
 		}
-		if off {
-			a, err := s.insertApproval(ctx, tx, ActionFourEyesOff, settingsObject, fourEyesOffPayload{Action: ActionFourEyesOff}, sub)
-			if err != nil {
-				return err
-			}
+		var a Approval
+		switch {
+		case off:
+			a, err = s.insertApproval(ctx, tx, ActionFourEyesOff, settingsObject, fourEyesOffPayload{Action: ActionFourEyesOff}, sub)
+		case role:
+			a, err = s.insertApproval(ctx, tx, ActionSettingChange, FieldNotifyRole,
+				settingChangePayload{Action: ActionSettingChange, Field: FieldNotifyRole, Before: before, After: in.NotifyRole}, sub)
+		}
+		if err != nil {
+			return err
+		}
+		if off || role {
 			approval = &a
 		}
 		out, err = readSettings(ctx, tx)
@@ -166,6 +243,31 @@ func (s *Store) PutSettings(ctx context.Context, in SettingsInput, sub string) (
 		return Settings{}, nil, err
 	}
 	return out, approval, nil
+}
+
+// applySettingChange is the effect of a confirmed SETTING_CHANGE p in tx
+// as sub, the requesting account: ErrSettingChanged when the effective
+// role stored is no longer that of p.Before, otherwise notify_role
+// becomes p.After (SETTINGS_CHANGED/NOTIFY_ROLE).
+func (s *Store) applySettingChange(ctx context.Context, tx *sql.Tx, p settingChangePayload, sub string) error {
+	if p.Field != FieldNotifyRole || (p.After != nil && !rolePattern.MatchString(*p.After)) {
+		return errOtherObject
+	}
+	var stored sql.NullString
+	if err := tx.QueryRowContext(ctx, `SELECT notify_role FROM settings WHERE id = 1`).Scan(&stored); err != nil {
+		return fmt.Errorf("store: setting change: %w", err)
+	}
+	var now *string
+	if stored.Valid {
+		now = &stored.String
+	}
+	if effectiveRole(now) != effectiveRole(p.Before) {
+		return ErrSettingChanged
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE settings SET notify_role = ? WHERE id = 1`, p.After); err != nil {
+		return fmt.Errorf("store: setting change: %w", err)
+	}
+	return s.audit(ctx, tx, sub, AuditSettingsChanged, settingsObject, DetailNotifyRole)
 }
 
 // fourEyesOff switches four eyes off in tx as sub, the requesting account
