@@ -2,20 +2,29 @@ import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { withLock } from '../../src/core.ts';
 import { pageFetch } from '../../src/fetch.ts';
+import { day as today } from '../../src/i18n.ts';
 import { accountLabel, BANK, bookIt, expectHelp, expectMenuCurrent, input, openMenuEntry, plain, signIn, slot, status, t } from './steps.ts';
 
-// The ledger inbox (F8-iii) with the made-up sources of the test core
-// (core/cmd/vos-testcore/ledger.go): "spenden" with three entries per
+// The ledger inbox (F8-iii, F8-ii-b) with the made-up sources of the test
+// core (core/cmd/vos-testcore/ledger.go): "spenden" with three entries per
 // slot and one two years back, "beitraege" listed as not reachable and
-// answering 503. Each project first sees the empty state with the wizard
-// (the list of connected sources emptied for this one view), then, under
-// a lock and once for all, the sources are connected for real; each
-// project fetches under the same lock, books the first entry of its slot,
-// meets the double booking of the second (booked by hand before) and
-// ignores it, and finds the old entry under "Ignoriert"; then the hint
-// line on the overview and the cash book leads back. The four projects
-// share one database: each takes the entries of its slot. On a phone a
-// screenshot shows the screen only, so the flow scrolls to what it shows.
+// answering 503, "ehrenamt" with two entries nobody books. Each project
+// first sees the empty state with the wizard (the list of connected
+// sources emptied for this one view), then, under a lock and once for all,
+// the sources are connected for real; each project fetches under the same
+// lock and moves the cutoff of "ehrenamt" to December 31st and back
+// (asked with the numbers each time; its cutoff never gets fixed, so every
+// project sees the same), books the first entry of its slot – after which
+// the card of "spenden" says why its cutoff is fixed –, meets the double
+// booking of the second (booked by hand before) and ignores it, finds the
+// old entry under "Ignoriert" with the hint on the cutoff, takes back the
+// ignore of its own entry and ignores it again; then the hint line on the
+// overview and the cash book leads back. The four projects share one
+// database: each takes the entries of its slot. On a phone a screenshot
+// shows the screen only, so the flow scrolls to what it shows. "Stichtag
+// der Testquelle spenden früher setzen" of the spec cannot run here: the
+// entry two years back lies before every open year, and any project's
+// booking fixes the cutoff of spenden for the others.
 
 /** The text and amount of entry i (from 0) of slot s, as the test core makes them. */
 const entryText = (s: number, i: number) => `Spenden-Tagessumme Sammelbox ${String.fromCharCode(65 + s)}${i + 1}`;
@@ -41,6 +50,39 @@ async function checkAt(vos: { check: (name: string) => Promise<void> }, info: Te
   if (info.project.use.hasTouch) await locator.scrollIntoViewIfNeeded();
   else await locator.page().evaluate(() => window.scrollTo(0, 0));
   await vos.check(name);
+}
+
+/** A day as the page shows it (formatDay in German). */
+const shown = (iso: string) => {
+  const [y, m, d] = iso.split('-').map(Number) as [number, number, number];
+  return new Intl.DateTimeFormat('de', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, d)));
+};
+
+/**
+ * Changes the cutoff of "ehrenamt" to day: the dialog with its hint first
+ * and its buttons, the question with what it does (line), then the
+ * result. name tells the shots apart.
+ */
+async function changeCutoff(page: Page, vos: { check: (name: string) => Promise<void> }, info: TestInfo, day: string, line: string, name: string): Promise<void> {
+  await sourceCard(page, 'ehrenamt').getByRole('button', { name: t('inbox.cutoff.openLabel', { name: 'Ehrenamt' }), exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: t('inbox.cutoff.title', { name: 'Ehrenamt' }) });
+  const intro = dialog.getByText(t('inbox.cutoff.intro', { name: 'Ehrenamt' }), { exact: true });
+  await expect(intro).toBeVisible();
+  await expectHelp(dialog, 'stichtag-aendern', t('inbox.cutoff.help'), INBOX_HELP);
+  await dialog.getByLabel(t('inbox.cutoff.label'), { exact: true }).fill(day);
+  await checkAt(vos, info, intro, `Stichtag ändern ${name}, Hinweis`);
+  const next = dialog.getByRole('button', { name: t('inbox.cutoff.next'), exact: true });
+  await checkAt(vos, info, next, `Stichtag ändern ${name}, Knöpfe`);
+  const previewed = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/inbox/sources/ehrenamt/cutoff');
+  await next.click();
+  await previewed;
+  const ask = page.getByRole('dialog', { name: t('inbox.cutoff.askTitle', { day: shown(day) }) });
+  await expect(ask.getByText(line, { exact: true })).toBeVisible();
+  await expect(ask.getByText(t('inbox.cutoff.askText', { name: 'Ehrenamt' }), { exact: true })).toBeVisible();
+  await checkAt(vos, info, ask.getByText(line, { exact: true }), `Rückfrage Stichtag ${name} mit Zahlen`);
+  await ask.getByRole('button', { name: t('inbox.cutoff.confirm'), exact: true }).click();
+  await expect(status(page, t('inbox.cutoff.done', { name: 'Ehrenamt', day: shown(day) }))).toBeVisible();
+  await expect(sourceCard(page, 'ehrenamt').getByText(shown(day), { exact: true })).toBeVisible();
 }
 
 /** The wizard as a heading of its step. */
@@ -126,11 +168,18 @@ test('Eingangskorb', async ({ page, vos }, info) => {
     await expect(page.getByRole('heading', { level: 1, name: t('inbox.title'), exact: true })).toBeVisible();
     await connect(page, 'spenden', 'Spenden');
     await connect(page, 'beitraege', 'Beiträge');
+    await connect(page, 'ehrenamt', 'Ehrenamt');
     const fetched = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/inbox/fetch');
     await page.getByRole('button', { name: t('inbox.fetchAll'), exact: true }).click();
     await fetched;
     await expect(status(page, t('inbox.fetch.title'))).toBeVisible();
     await expect(page.getByRole('button', { name: t('inbox.fetchAll'), exact: true })).toBeEnabled();
+
+    // The cutoff of ehrenamt later and back: both of its entries leave the
+    // list, then come back. Each project leaves it at January 1st.
+    const year = today().slice(0, 4);
+    await changeCutoff(page, vos, info, `${year}-12-31`, t('inbox.cutoff.ignored', { count: 2 }), 'später');
+    await changeCutoff(page, vos, info, `${year}-01-01`, t('inbox.cutoff.reopened', { count: 2 }), 'früher');
   });
   await expect(status(page, t('inbox.fetch.error.unavailable', { name: 'Beiträge' }))).toBeVisible();
   const fees = sourceCard(page, 'beitraege');
@@ -168,6 +217,12 @@ test('Eingangskorb', async ({ page, vos }, info) => {
   await expect(status(page, head!)).toBeVisible();
   await expect(page).toHaveURL(/\/inbox\?source=spenden$/);
   await expect(row(page, a)).toHaveCount(0);
+
+  // Booked once, the cutoff of spenden is fixed: the card says why.
+  const donations = sourceCard(page, 'spenden');
+  await expect(donations.getByText(t('inbox.cutoff.fixed'), { exact: true })).toBeVisible();
+  await expect(donations.getByRole('button', { name: t('inbox.cutoff.openLabel', { name: 'Spenden' }) })).toHaveCount(0);
+  await checkAt(vos, info, donations.getByText(t('inbox.cutoff.fixed'), { exact: true }), 'Quelle mit festem Stichtag');
 
   // The second entry was booked by hand already: booking it asks first.
   await row(page, b).click();
@@ -216,6 +271,34 @@ test('Eingangskorb', async ({ page, vos }, info) => {
   await expect(row(page, 'Spenden-Tagessumme Altbestand')).toContainText(t('inbox.reason.before_cutoff'));
   await expect(row(page, b)).toContainText(t('inbox.reason.booked_by_hand'));
   await checkAt(vos, info, row(page, b), 'Ignorierte Vorschläge');
+
+  // The old entry says why it is not proposed: before the cutoff, which is fixed by now.
+  await row(page, 'Spenden-Tagessumme Altbestand').click();
+  const before = page.locator('[data-inbox-before-cutoff]');
+  await expect(before.getByText(t('inbox.reopen.beforeCutoffFixed'), { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: t('inbox.reopen.open'), exact: true })).toHaveCount(0);
+  await expectHelp(before, 'stichtag-aendern', t('inbox.cutoff.help'), INBOX_HELP);
+  await checkAt(vos, info, before, 'Vorschlag vor dem Stichtag mit Hinweis');
+  await page.goBack();
+
+  // The own ignore is taken back after a question, then ignored again.
+  await row(page, b).click();
+  const reopen = page.locator('[data-inbox-reopen]');
+  await expect(reopen.getByText(t('inbox.reopen.hint'), { exact: true })).toBeVisible();
+  await expectHelp(reopen, 'zuruecknehmen', t('inbox.reopen.help'), DECIDE_HELP);
+  await checkAt(vos, info, reopen, 'Ignorierter Vorschlag mit Zurücknehmen');
+  await reopen.getByRole('button', { name: t('inbox.reopen.open'), exact: true }).click();
+  const ask = page.getByRole('dialog', { name: t('inbox.reopen.askTitle') });
+  await expect(ask.getByText(t('inbox.reopen.ask'), { exact: true })).toBeVisible();
+  await checkAt(vos, info, ask.getByText(t('inbox.reopen.ask'), { exact: true }), 'Zurücknehmen, Rückfrage');
+  await ask.getByRole('button', { name: t('inbox.reopen.confirm'), exact: true }).click();
+  await expect(status(page, t('inbox.reopen.done'))).toBeVisible();
+  await expect(page.getByRole('button', { name: t('inbox.book.submit'), exact: true })).toBeVisible();
+  await page.getByRole('button', { name: t('inbox.ignore.open'), exact: true }).click();
+  const again = page.getByRole('dialog', { name: t('inbox.ignore.title') });
+  await again.getByRole('radio', { name: t('inbox.reason.booked_by_hand'), exact: true }).check();
+  await again.getByRole('button', { name: t('inbox.ignore.submit'), exact: true }).click();
+  await expect(status(page, t('inbox.ignore.done'))).toBeVisible();
 
   // The third entry of the slot is still open: overview and cash book say so and lead here.
   for (const [key, name] of [

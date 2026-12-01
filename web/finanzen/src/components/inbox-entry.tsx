@@ -17,6 +17,7 @@ import {
   checkBookForm,
   conflictDiff,
   DECIDE_HELP,
+  INBOX_HELP,
   type InboxBookErrors,
   type InboxBookForm,
   inboxApi,
@@ -36,6 +37,7 @@ import { Field } from './field';
 import { FormDialog } from './form-dialog';
 import { InboxError } from './inbox-error';
 import { signedAmount, stateLabel } from './inbox-list';
+import { Message } from './message';
 import { HelpLink } from './page';
 
 /** Loads the proposal anew and gives it back (undefined if that failed). */
@@ -451,18 +453,118 @@ function IgnoreButton({ p, onDone, onError, onReload }: { p: InboxProposal; onDo
         onClose={() => setOpen(false)}
         extra={<HelpLink href={`${DECIDE_HELP}#ignorieren`} iconOnly label={t('inbox.ignore.help')} />}
       >
+        <p className="text-body-medium" data-inbox-final="">
+          {t('inbox.ignore.final')}
+        </p>
         <Choice
           legend={t('inbox.ignore.legend')}
           value={reason}
           onChange={setReason}
           options={IGNORE_REASONS.map((r) => ({ value: r, label: t(`inbox.reason.${r}`), hint: t(`inbox.ignore.hint.${r}`) }))}
         />
-        <p className="text-body-medium" data-inbox-final="">
-          {t('inbox.ignore.final')}
-        </p>
         <InboxError error={error} />
       </FormDialog>
     </>
+  );
+}
+
+/**
+ * An ignored proposal: before the cutoff a hint to the cutoff of its
+ * source (a link to its card while the cutoff can change), else for
+ * those who decide "Ignorieren zurücknehmen" with a question, or why it
+ * cannot be taken back.
+ */
+function Ignored({
+  p,
+  source,
+  decide,
+  onDone,
+  onError,
+  onReload,
+}: {
+  p: InboxProposal;
+  source: InboxSource | undefined;
+  decide: boolean;
+  onDone: (text: string) => void;
+  onError: (e: unknown) => void;
+  onReload: Reload;
+}) {
+  const { t } = useTranslation();
+  const online = useOnline();
+  const qc = useQueryClient();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (p.state !== 'IGNORED') return null;
+  if (p.reason === 'before_cutoff') {
+    const fixed = source?.cutoff_fixed ?? false;
+    return (
+      <Alert data-inbox-before-cutoff="">
+        <Info aria-hidden="true" />
+        <div className="flex min-w-0 flex-col items-start gap-1">
+          <AlertDescription>{t(fixed ? 'inbox.reopen.beforeCutoffFixed' : 'inbox.reopen.beforeCutoff')}</AlertDescription>
+          <div className="flex flex-nowrap items-center gap-1">
+            {!fixed && (
+              <Link to={`/inbox#quelle-${encodeURIComponent(p.source)}`} className="text-primary text-label-large inline-flex min-h-12 items-center underline underline-offset-4">
+                {t('inbox.reopen.toSource')}
+              </Link>
+            )}
+            <HelpLink href={`${INBOX_HELP}#stichtag-aendern`} iconOnly label={t('inbox.cutoff.help')} className="shrink-0" />
+          </div>
+        </div>
+      </Alert>
+    );
+  }
+  if (p.reopen === null) return null;
+  if (p.reopen !== 'ok') {
+    return (
+      <Alert data-inbox-reopen-why={p.reopen}>
+        <Info aria-hidden="true" />
+        <AlertDescription>{t(`inbox.reopen.why.${p.reopen}`)}</AlertDescription>
+      </Alert>
+    );
+  }
+  if (!decide) return null;
+  const reopen = async () => {
+    setBusy(true);
+    try {
+      await inboxApi.reopen(p.n);
+      setAsking(false);
+      await qc.invalidateQueries({ queryKey: inboxKeys.all });
+      await onReload();
+      onDone(t('inbox.reopen.done'));
+    } catch (e) {
+      setAsking(false);
+      onError(e);
+      if (needsReload(e)) await onReload();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section aria-labelledby="inbox-reopen" className="flex flex-col items-start gap-2" data-inbox-reopen="">
+      <div className="flex flex-nowrap items-center gap-1">
+        <h2 id="inbox-reopen" className="text-title-large">
+          {t('inbox.reopen.title')}
+        </h2>
+        <HelpLink href={`${DECIDE_HELP}#zuruecknehmen`} iconOnly label={t('inbox.reopen.help')} className="shrink-0" />
+      </div>
+      <p className="text-body-medium">{t('inbox.reopen.hint')}</p>
+      <Button variant="outline" disabled={busy || !online} onClick={() => setAsking(true)}>
+        {t('inbox.reopen.open')}
+      </Button>
+      <ConfirmDialog
+        open={asking}
+        title={t('inbox.reopen.askTitle')}
+        text={t(p.reason === 'conflict' ? 'inbox.reopen.askConflict' : 'inbox.reopen.ask')}
+        confirm={t('inbox.reopen.confirm')}
+        tone="default"
+        busy={busy}
+        hold
+        onConfirm={() => void reopen()}
+        onCancel={() => setAsking(false)}
+        extra={<HelpLink href={`${DECIDE_HELP}#zuruecknehmen`} iconOnly label={t('inbox.reopen.help')} />}
+      />
+    </section>
   );
 }
 
@@ -489,6 +591,7 @@ export function InboxEntry({
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [error, setError] = useState<unknown>(null);
+  const [reopened, setReopened] = useState<string | null>(null);
   const block = bookBlock(p);
   const open = p.state === 'NEW';
   const leave = async (done: string) => {
@@ -502,6 +605,7 @@ export function InboxEntry({
   const ignore = decide && open && !openConflict(p) && <IgnoreButton p={p} onDone={(text) => void decided(text)} onError={setError} onReload={onReload} />;
   return (
     <div className="flex flex-col gap-4">
+      {reopened && open && <Message text={reopened} focus />}
       <EntryData p={p} source={source} />
       <InboxError error={error} />
       {p.conflict_payload && (
@@ -516,6 +620,17 @@ export function InboxEntry({
         />
       )}
       <Blocked p={p} />
+      <Ignored
+        p={p}
+        source={source}
+        decide={decide}
+        onDone={(text) => {
+          setError(null);
+          setReopened(text);
+        }}
+        onError={setError}
+        onReload={onReload}
+      />
       {open && !block && p.proposal.closed_year && <p className="text-body-medium">{t('inbox.entry.closedYear')}</p>}
       {open && !block && p.proposal.future && (
         <p className="text-body-medium">

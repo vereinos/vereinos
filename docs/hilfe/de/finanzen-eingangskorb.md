@@ -29,7 +29,14 @@ Der Stichtag trennt Altes von Neuem: Einträge **vor** dem Stichtag hast du meis
 
 Vorgeschlagen ist der 1. Januar des frühesten offenen Geschäftsjahres. Der Stichtag muss in einem offenen Jahr liegen.
 
-Nach dem Anschließen lässt sich der Stichtag derzeit nicht mehr ändern. Bist du unsicher, wähle ihn lieber früher: Einen Vorschlag zu viel ignorierst du mit „schon von Hand gebucht“, ein Eintrag vor dem Stichtag wird dagegen nie mehr vorgeschlagen.
+Nach dem Anschließen kannst du den Stichtag noch ändern, solange von der Quelle nichts gebucht oder verknüpft ist (unten). Das gilt auch, wenn eine solche Buchung später storniert wurde; die Karte der Quelle sagt dann, warum der Stichtag fest ist. Bist du unsicher, wähle ihn lieber früher: Einen Vorschlag zu viel ignorierst du mit „schon von Hand gebucht“.
+
+## Stichtag ändern {#stichtag-aendern}
+
+Auf der Karte der Quelle tippst du **Stichtag ändern** und wählst den neuen Tag. Mit **Folgen anzeigen** nennt die Kasse, was sich in der Liste ändert, noch ohne etwas zu ändern: wie viele offene Vorschläge unter **Ignoriert** wandern und wie viele ältere Einträge wieder vorgeschlagen werden. Erst mit **Stichtag ändern** gilt der neue Tag; was du selbst ignoriert hast, bleibt ignoriert.
+
+- **Später:** Offene Vorschläge vor dem neuen Tag stehen danach unter **Ignoriert** mit „vor dem Stichtag“.
+- **Früher:** Einträge ab dem neuen Tag kommen wieder als offene Vorschläge, außer die Quelle hat sie ersetzt oder storniert. Beim nächsten Abholen liest die Kasse dazu alle Einträge der Quelle noch einmal; doppelt kommt dabei nichts.
 
 ## Abholen {#abholen}
 

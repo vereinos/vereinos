@@ -12,9 +12,11 @@ import (
 // treasury (modules/finanzen, F8-iii): the list of sources
 // (vos-ledger-sources.v1) and the feed of a source (vos-ledger.v1), both
 // behind the client secret of the module like the other back channels
-// (sdk/kern-erreichen.md, "Buchungsvorschläge"). Two made-up sources:
+// (sdk/kern-erreichen.md, "Buchungsvorschläge"). Three made-up sources:
 // "spenden" answers a fixed feed, "beitraege" is listed as not reachable
-// and answers every page with 503, so the treasury shows a disturbance.
+// and answers every page with 503, so the treasury shows a disturbance,
+// and "ehrenamt" answers two entries nobody books, so its cutoff can
+// always change (F8-ii-b).
 // Only the test core has these routes, never the real core. Every text
 // and amount is made up and names no person.
 
@@ -22,10 +24,15 @@ import (
 const (
 	LedgerSpenden   = "spenden"
 	LedgerBeitraege = "beitraege"
+	LedgerEhrenamt  = "ehrenamt"
 )
 
-// ledgerEpoch is the epoch of the feed of spenden; it never changes.
-const ledgerEpoch = "testcore-spenden-epoch-1"
+// ledgerEpoch is the epoch of the feed of spenden, ehrenamtEpoch that of
+// ehrenamt; they never change.
+const (
+	ledgerEpoch   = "testcore-spenden-epoch-1"
+	ehrenamtEpoch = "testcore-ehrenamt-epoch-1"
+)
 
 // LedgerSlots is how many projects of the browser check share the feed:
 // each takes the entries of its slot (web/e2e/flows/finanzen/steps.ts).
@@ -73,8 +80,32 @@ const LedgerKind = "donations.free"
 var ledgerSources = []ledgerSource{
 	{Module: LedgerBeitraege, Name: ledgerName{"Beiträge", "Fees"}, Reachable: false,
 		Kinds: []ledgerKind{{Kind: "fees.collection", Name: ledgerName{"Beitragseinzug", "Fee collection"}, Personal: true}}},
+	{Module: LedgerEhrenamt, Name: ledgerName{"Ehrenamt", "Volunteering"}, Reachable: true,
+		Kinds: []ledgerKind{{Kind: EhrenamtKind, Name: ledgerName{"Ehrenamtspauschalen", "Volunteer allowances"}, Personal: true}}},
 	{Module: LedgerSpenden, Name: ledgerName{"Spenden", "Donations"}, Reachable: true,
 		Kinds: []ledgerKind{{Kind: LedgerKind, Name: ledgerName{"Geldspenden", "Donations"}, Personal: true}}},
+}
+
+// EhrenamtKind is the one kind of the entries of ehrenamt.
+const EhrenamtKind = "volunteering.allowance"
+
+// EhrenamtEntries is the whole feed of ehrenamt on today (in
+// Europe/Berlin): two payouts a few days back, never before January 1st
+// of this year, so a cutoff on December 31st lies after both.
+func EhrenamtEntries(today time.Time) []LedgerEntry {
+	today = today.In(berlin)
+	jan1 := time.Date(today.Year(), time.January, 1, 0, 0, 0, 0, berlin)
+	out := make([]LedgerEntry, 2)
+	for i := range out {
+		d := time.Date(today.Year(), today.Month(), today.Day()-5*(i+1), 0, 0, 0, 0, berlin)
+		if d.Before(jan1) {
+			d = jan1
+		}
+		out[i] = LedgerEntry{Seq: int64(i + 1), ID: fmt.Sprintf("7e57c0de-0000-4000-8000-%012d", 900+i), Rev: 1, Kind: EhrenamtKind,
+			Date: d.Format(time.DateOnly), Direction: "OUT", AmountCents: int64(24_000 * (i + 1)), AccountHint: "BANK", AreaHint: "IDEELL",
+			CategoryHint: "volunteering", Text: fmt.Sprintf("Ehrenamtspauschale Sammelauszahlung %d", i+1), Count: 4, DocRef: fmt.Sprintf("EA-%d", i+1)}
+	}
+	return out
 }
 
 // LedgerEntry is an entry of vos-ledger.v1.
@@ -163,15 +194,20 @@ func (tc *TestCore) ledgerSourcesAnswer(w http.ResponseWriter, r *http.Request) 
 }
 
 // ledgerFeed is GET /api/v1/module/ledger/{module}?after=&limit=: the
-// page of spenden after after, 503 for beitraege, 404 for any other.
+// page of spenden or ehrenamt after after, 503 for beitraege, 404 for any
+// other.
 func (tc *TestCore) ledgerFeed(w http.ResponseWriter, r *http.Request) {
 	if !tc.clientOK(r) {
 		w.Header().Set("WWW-Authenticate", `Basic realm="vereinos"`)
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
 		return
 	}
-	switch r.PathValue("module") {
+	module := r.PathValue("module")
+	all, epoch := LedgerEntries(tc.now()), ledgerEpoch
+	switch module {
 	case LedgerSpenden:
+	case LedgerEhrenamt:
+		all, epoch = EhrenamtEntries(tc.now()), ehrenamtEpoch
 	case LedgerBeitraege:
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "module_unavailable"})
 		return
@@ -186,8 +222,7 @@ func (tc *TestCore) ledgerFeed(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid"})
 		return
 	}
-	all := LedgerEntries(tc.now())
-	page := ledgerPage{Contract: "vos-ledger.v1", Module: LedgerSpenden, Epoch: ledgerEpoch, Head: int64(len(all)), Entries: []LedgerEntry{}}
+	page := ledgerPage{Contract: "vos-ledger.v1", Module: module, Epoch: epoch, Head: int64(len(all)), Entries: []LedgerEntry{}}
 	for _, e := range all {
 		if e.Seq > after && len(page.Entries) < limit {
 			page.Entries = append(page.Entries, e)

@@ -34,7 +34,13 @@ Mit **Ignorieren** legst du einen offenen Vorschlag ab. Dafür wählst du einen 
 - **ändert nichts**,
 - **Fehler der Quelle**.
 
-Freitext gibt es nicht. Ignorierte Vorschläge findest du mit dem Filter **Ignoriert**, dort auch alle Einträge vor dem Stichtag. Ignorieren lässt sich derzeit nicht zurücknehmen.
+Freitext gibt es nicht. Ignorierte Vorschläge findest du mit dem Filter **Ignoriert**, dort auch alle Einträge vor dem Stichtag. Ignorieren lässt sich zurücknehmen (unten).
+
+## Zurücknehmen {#zuruecknehmen}
+
+Hast du einen Vorschlag versehentlich ignoriert, öffne ihn unter **Ignoriert** und tippe **Ignorieren zurücknehmen**. Nach einer Rückfrage steht er wieder unter **Offen**, und du kannst ihn buchen. Das geht ein Jahr lang, so lange bleibt ein ignorierter Vorschlag stehen. Bei einem ignorierten Konflikt ist danach auch der Konflikt wieder offen.
+
+Die Seite sagt dir, wenn es nicht geht: Die Quelle hat einen neueren Stand geliefert, den Eintrag storniert, oder sein Tag liegt vor dem Stichtag. Einträge „vor dem Stichtag“ holst du über [Stichtag ändern](/hilfe/finanzen-eingangskorb#stichtag-aendern) zurück, solange von der Quelle nichts gebucht oder verknüpft ist.
 
 ## Konflikt {#konflikt}
 

@@ -115,7 +115,7 @@ func TestMigrateToSourceStorage(t *testing.T) {
 	}{
 		{"unknown code", `UPDATE ledger_sources SET last_error = 'weird' WHERE module = 'spenden'`, false},
 		{"error without failure", `UPDATE ledger_sources SET failures = 0, failing_since = NULL WHERE module = 'spenden'`, false},
-		{"cutoff changed", `UPDATE ledger_sources SET cutoff_on = '2026-03-01' WHERE module = 'spenden'`, false},
+		{"module changed", `UPDATE ledger_sources SET module = 'anders' WHERE module = 'spenden'`, false},
 		{"proposal of an unknown source", `INSERT INTO ledger_inbox (source, id, rev, kind, date, direction, amount_cents, account_hint, text, count,
 			payload_sha256, state, fetched_at, retain_until) VALUES ('fremd', '` + uuidN(9) + `', 1, 'x', '2026-03-02', 'IN', 1, 'BANK', 't', 1, '` +
 			strings.Repeat("a", 64) + `', 'NEW', 'x', '2099-12-31')`, false},

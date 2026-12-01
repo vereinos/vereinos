@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Info } from 'lucide-react';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
@@ -57,8 +57,15 @@ export function InboxPage() {
   const [again, setAgain] = useState<string | undefined>(undefined);
   const [error, setError] = useState<unknown>(null);
   const [fetching, setFetching] = useState(false);
+  const [cutoffDone, setCutoffDone] = useState<string | null>(null);
   const running = useRef(false);
   const done = (location.state as Done | null)?.done ?? null;
+  const loaded = sources.isSuccess;
+
+  // A link to a source (#quelle-<module>, from a proposal before the cutoff) scrolls to its card.
+  useEffect(() => {
+    if (loaded && location.hash.startsWith('#quelle-')) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }, [loaded, location.hash]);
 
   const header = (actions?: ReactNode) => (
     <PageHeader title={t('inbox.title')} subtitle={t('inbox.subtitle')} help={`${INBOX_HELP}#quellen`} helpLabel={t('inbox.help')} actions={actions} />
@@ -93,6 +100,7 @@ export function InboxPage() {
     setError(null);
     setResults(null);
     setConnected(null);
+    setCutoffDone(null);
     try {
       setResults(await inboxApi.fetch(module));
       setAgain(module);
@@ -208,7 +216,27 @@ export function InboxPage() {
           </div>
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             {data.sources.map((src) => (
-              <SourceCard key={src.module} src={src} fetching={fetching} onFetch={decide ? () => void fetchNow(src.module) : undefined} />
+              <SourceCard
+                key={src.module}
+                src={src}
+                fetching={fetching}
+                onFetch={decide ? () => void fetchNow(src.module) : undefined}
+                onCutoff={
+                  decide
+                    ? {
+                        done: (text) => {
+                          setError(null);
+                          setResults(null);
+                          setCutoffDone(text);
+                        },
+                        error: (e) => {
+                          setCutoffDone(null);
+                          setError(e);
+                        },
+                      }
+                    : undefined
+                }
+              />
             ))}
           </div>
         </section>
@@ -231,6 +259,7 @@ export function InboxPage() {
       {header(actions || undefined)}
       {!decide && <p className="text-body-medium text-on-surface-variant">{t('inbox.readOnly')}</p>}
       {done && <Message text={done} />}
+      {cutoffDone && <Message text={cutoffDone} focus />}
       {connected && (
         <Message text={t('inbox.wizard.done', { name: connected.name })} focus>
           <Button disabled={fetching} onClick={() => void fetchNow(connected.module)}>

@@ -7,22 +7,26 @@ import { Button } from '@vereinos/ui/components/button';
 import { formatDay, formatTime } from '@/lib/format';
 import { INBOX_HELP, resultText, sourceName, sourceProblem } from '@/lib/inbox';
 import type { FetchResult, InboxSource } from '@/types';
+import { CutoffButton } from './inbox-cutoff';
 import { HelpLink } from './page';
 
 /**
  * A connected source as a card: name, cutoff, last fetch, open
  * suggestions and conflicts, its disturbance by cause, and "Jetzt
- * abholen" for those who decide (onFetch; none without the right).
+ * abholen" and "Stichtag ändern" for those who decide (onFetch and
+ * onCutoff; none without the right). A fixed cutoff says why.
  */
 export function SourceCard({
   src,
   fetching,
   onFetch,
+  onCutoff,
 }: {
   src: InboxSource;
-  /** A fetch runs (any source): every fetch button is off. */
+  /** A fetch runs (any source): every fetch button and "Stichtag ändern" are off. */
   fetching: boolean;
   onFetch?: () => void;
+  onCutoff?: { done: (text: string) => void; error: (e: unknown) => void };
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -30,13 +34,20 @@ export function SourceCard({
   const name = sourceName(src.name, src.module, lang);
   const problem = sourceProblem(src);
   return (
-    <section aria-labelledby={id} data-inbox-source={src.module} className="bg-surface-container-low border-outline-variant flex flex-col gap-3 rounded-medium border p-4">
+    <section aria-labelledby={id} id={`quelle-${src.module}`} data-inbox-source={src.module} className="bg-surface-container-low border-outline-variant flex flex-col gap-3 rounded-medium border p-4">
       <h3 id={id} className="text-title-medium break-words">
         {name}
       </h3>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-body-medium">
         <dt className="text-on-surface-variant">{t('inbox.sources.cutoff')}</dt>
-        <dd>{formatDay(src.cutoff_on, lang)}</dd>
+        <dd>
+          {formatDay(src.cutoff_on, lang)}
+          {src.cutoff_fixed && (
+            <span className="text-body-small text-on-surface-variant block" data-inbox-cutoff-fixed="">
+              {t('inbox.cutoff.fixed')}
+            </span>
+          )}
+        </dd>
         <dt className="text-on-surface-variant">{t('inbox.sources.lastOk')}</dt>
         <dd>{src.last_ok_at ? formatTime(src.last_ok_at, lang) : t('inbox.sources.never')}</dd>
         <dt className="text-on-surface-variant">{t('inbox.sources.open')}</dt>
@@ -69,6 +80,7 @@ export function SourceCard({
             {t('inbox.sources.fetch')}
           </Button>
         )}
+        {onCutoff && !src.cutoff_fixed && <CutoffButton src={src} name={name} disabled={fetching} onDone={onCutoff.done} onError={onCutoff.error} />}
         <Button asChild variant="ghost">
           <Link to={`/inbox?source=${encodeURIComponent(src.module)}`} aria-label={t('inbox.sources.showLabel', { name })}>
             {t('inbox.sources.show')}

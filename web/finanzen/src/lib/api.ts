@@ -69,6 +69,8 @@ export class ApiError extends Error {
     readonly bookCents?: number,
     readonly keys?: string[],
     readonly accounts?: string[],
+    /** Why the inbox refused to take back an ignore (F8-ii-b). */
+    readonly why?: string,
   ) {
     super(`HTTP ${status}${code ? ` ${code}` : ''}`);
   }
@@ -85,7 +87,7 @@ async function failure(resp: Response): Promise<ApiError> {
     const body = (await resp.json()) as Record<string, unknown>;
     const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
     const cents = typeof body.book_cents === 'number' && Number.isSafeInteger(body.book_cents) ? body.book_cents : undefined;
-    return new ApiError(resp.status, str(body.error), str(body.day), cents, strings(body.keys), strings(body.accounts));
+    return new ApiError(resp.status, str(body.error), str(body.day), cents, strings(body.keys), strings(body.accounts), str(body.why));
   } catch {
     return new ApiError(resp.status);
   }

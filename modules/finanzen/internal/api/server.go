@@ -143,6 +143,8 @@ type Store interface {
 	MatchInbox(ctx context.Context, n int64, payloadSHA256, entryID, sub string) (store.InboxDecision, error)
 	IgnoreInbox(ctx context.Context, n int64, payloadSHA256, reason, sub string) (store.InboxDecision, error)
 	DecideInboxConflict(ctx context.Context, n int64, conflictSHA256, decision, sub string) (store.InboxDecision, error)
+	ChangeCutoff(ctx context.Context, module, cutoffOn, sub string, preview bool) (store.CutoffChange, error)
+	ReopenInbox(ctx context.Context, n int64, sub string) (store.InboxDecision, error)
 	InboxDecisionsBy(ctx context.Context, sub string) (bool, error)
 }
 
@@ -329,7 +331,8 @@ func (rt route) allows(sess *session.Session) bool {
 // finanzen.einrichten and finanzen.buchen (R3-j); the ledger inbox reading
 // finanzen.lesen, connecting a source and fetching finanzen.buchen with
 // finanzen.lesen (F8-i), reading a proposal finanzen.lesen and deciding it
-// finanzen.lesen with finanzen.buchen (F8-ii). partial is the table of
+// finanzen.lesen with finanzen.buchen (F8-ii), changing a cutoff and
+// taking back an ignore the same (F8-ii-b). partial is the table of
 // F3b; every route not marked stays closed to finanzen.teilkasse alone.
 func (s *server) routes() []route {
 	return []route{
@@ -420,6 +423,10 @@ func (s *server) routes() []route {
 		{pattern: "POST /api/inbox/{n}/match", allRights: []string{RightRead, RightBook}, handler: s.matchInbox},
 		{pattern: "POST /api/inbox/{n}/ignore", allRights: []string{RightRead, RightBook}, handler: s.ignoreInbox},
 		{pattern: "POST /api/inbox/{n}/conflict", allRights: []string{RightRead, RightBook}, handler: s.decideInboxConflict},
+
+		// Changing the cutoff and taking back an ignore (F8-ii-b).
+		{pattern: "POST /api/inbox/sources/{module}/cutoff", allRights: []string{RightRead, RightBook}, handler: s.changeInboxCutoff},
+		{pattern: "POST /api/inbox/{n}/reopen", allRights: []string{RightRead, RightBook}, handler: s.reopenInbox},
 	}
 }
 

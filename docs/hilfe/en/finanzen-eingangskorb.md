@@ -29,7 +29,14 @@ The cutoff separates old from new: entries **before** the cutoff you have mostly
 
 The suggestion is January 1st of the earliest open fiscal year. The cutoff must lie in an open year.
 
-For now the cutoff cannot be changed once the source is connected. If in doubt, choose it earlier: a suggestion too many you ignore with “booked by hand already”, while an entry before the cutoff is never suggested again.
+After connecting you can still change the cutoff as long as nothing from the source is booked or linked (below). That holds even if such a booking was reversed later; the card of the source then says why the cutoff is fixed. If in doubt, choose it earlier: a suggestion too many you ignore with “booked by hand already”.
+
+## Changing the cutoff {#stichtag-aendern}
+
+On the card of the source tap **Change cutoff** and pick the new day. **Show what changes** tells you what changes in the list, without changing anything yet: how many open suggestions move to **Ignored** and how many older entries are suggested again. Only **Change cutoff** makes the new day count; what you ignored yourself stays ignored.
+
+- **Later:** open suggestions before the new day then stand under **Ignored** with “before the cutoff”.
+- **Earlier:** entries from the new day on come back as open suggestions, unless the source replaced or reversed them. At the next fetch the treasury reads all entries of the source once more for that; nothing comes in twice.
 
 ## Fetching {#abholen}
 

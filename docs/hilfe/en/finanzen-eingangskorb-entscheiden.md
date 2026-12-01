@@ -34,7 +34,13 @@ If there is already an entry with the same amount and direction within three day
 - **changes nothing**,
 - **error of the source**.
 
-There is no free text. You find ignored suggestions with the filter **Ignored**, together with every entry before the cutoff. For now ignoring cannot be undone.
+There is no free text. You find ignored suggestions with the filter **Ignored**, together with every entry before the cutoff. Ignoring can be taken back (below).
+
+## Taking back {#zuruecknehmen}
+
+If you ignored a suggestion by mistake, open it under **Ignored** and tap **Take back the ignore**. After a question it stands under **Open** again, and you can book it. That works for one year, as long as an ignored suggestion stays listed. For an ignored conflict, the conflict is open again afterwards too.
+
+The page tells you when it does not work: the source delivered a newer state, reversed the entry, or its day lies before the cutoff. Entries “before the cutoff” you bring back with [Changing the cutoff](/hilfe/finanzen-eingangskorb#stichtag-aendern), as long as nothing from the source is booked or linked.
 
 ## Conflict {#konflikt}
 

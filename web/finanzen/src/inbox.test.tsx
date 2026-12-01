@@ -34,7 +34,17 @@ const navItems = (root: HTMLElement) => [...root.querySelectorAll('vos-nav a')].
 const card = (root: ParentNode, module: string) => root.querySelector<HTMLElement>(`[data-inbox-source="${module}"]`)!;
 const rows = (root: ParentNode) => [...root.querySelectorAll('[data-inbox-list] li')].map((li) => plain(li.textContent ?? ''));
 /** Every button and link that writes something in the inbox. */
-const DECIDING = [t('inbox.connect'), t('inbox.fetchAll'), t('inbox.sources.fetch'), t('inbox.book.submit'), t('inbox.ignore.open'), t('inbox.conflict.keep'), t('inbox.conflict.ignore')];
+const DECIDING = [
+  t('inbox.connect'),
+  t('inbox.fetchAll'),
+  t('inbox.sources.fetch'),
+  t('inbox.book.submit'),
+  t('inbox.ignore.open'),
+  t('inbox.conflict.keep'),
+  t('inbox.conflict.ignore'),
+  t('inbox.cutoff.open'),
+  t('inbox.reopen.open'),
+];
 
 describe('pure rules', () => {
   it('reads the filters from the address and writes only what differs from "open"', () => {
@@ -68,8 +78,8 @@ describe('pure rules', () => {
     }
   });
 
-  it('speaks without "Kern", "Fassung", "Vertrag" and "Versuche" in German', () => {
-    expect(JSON.stringify(de.inbox)).not.toMatch(/Kern|Fassung|Vertrag|Versuch/);
+  it('speaks without "Kern", "Fassung", "Cursor", "Vertrag" and "Versuche" in German, also in the help', () => {
+    for (const text of [JSON.stringify(de.inbox), helpDe, helpDecideDe]) expect(text).not.toMatch(/Kern|Fassung|Cursor|Vertrag|Versuch/);
   });
 
   it('gives every code of a fetch its text, and storage is never "invalid data"', () => {

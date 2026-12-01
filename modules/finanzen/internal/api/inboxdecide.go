@@ -182,3 +182,36 @@ func (s *server) decideInboxConflict(w http.ResponseWriter, r *http.Request, ses
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+// reopenFail answers the refusals of taking back an ignore, then those of
+// fail.
+func (s *server) reopenFail(w http.ResponseWriter, r *http.Request, err error) {
+	var refused *store.ReopenError
+	switch {
+	case errors.As(err, &refused) && errors.Is(err, store.ErrNotIgnored):
+		body := map[string]any{"error": "not_ignored"}
+		if refused.Why != "" {
+			body["why"] = refused.Why
+		}
+		writeJSON(w, http.StatusConflict, body)
+	case errors.As(err, &refused):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "not_reopenable", "why": refused.Why})
+	default:
+		s.fail(w, r, err)
+	}
+}
+
+// reopenInbox is POST /api/inbox/{n}/reopen, without a body.
+func (s *server) reopenInbox(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
+	n, ok := inboxN(r)
+	if !ok {
+		s.fail(w, r, store.ErrNotFound)
+		return
+	}
+	out, err := s.Store.ReopenInbox(r.Context(), n, sess.Sub)
+	if err != nil {
+		s.reopenFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}

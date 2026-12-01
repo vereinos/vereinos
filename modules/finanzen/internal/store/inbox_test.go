@@ -398,8 +398,8 @@ func TestConnectSource(t *testing.T) {
 	if _, err := f.s.ConnectSource(ctx, "noch-eine", "2026-01-01", ""); !errors.Is(err, ErrTooManySources) {
 		t.Fatalf("21st source: %v", err)
 	}
-	if _, err := f.s.db.Exec(`UPDATE ledger_sources SET cutoff_on = '2026-06-01' WHERE module = 'beitraege'`); err == nil {
-		t.Fatal("cutoff changed")
+	if _, err := f.s.db.Exec(`UPDATE ledger_sources SET connected_at = 'x' WHERE module = 'beitraege'`); err == nil {
+		t.Fatal("connected_at changed")
 	}
 	if _, err := f.s.db.Exec(`UPDATE ledger_sources SET connected_by_sub = NULL WHERE module = 'beitraege'`); err != nil {
 		t.Fatalf("clearing the sub: %v", err)
