@@ -949,8 +949,8 @@ test('Rolle für Benachrichtigungen mit Freigabe', async ({ page, vos }, info) =
         await expect(request).toBeVisible();
         await expect(form.getByRole('button', { name: t('action.save'), exact: true })).toHaveCount(0);
         expect(await request.getAttribute('class'), 'not red').not.toContain('destructive');
-        // Note and button together in the picture.
-        await show(role);
+        // Note and button together in the picture; centred on the note, the yes/no above stays clear of the top bar.
+        await show(hint);
         for (const el of [hint, request]) await expect(el).toBeInViewport({ ratio: 1 });
         await vos.check('Einstellungen, Rolle beantragen');
         await request.click();
