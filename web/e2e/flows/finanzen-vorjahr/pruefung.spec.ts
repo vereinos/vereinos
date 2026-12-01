@@ -531,15 +531,26 @@ async function reconciledOnPage(page: Page): Promise<Locator> {
   throw new Error('the reconciliation stayed busy');
 }
 
-/** At 360 px from the note of the reconciliation down, so that the note and the part to record stand on one screen; a desktop from the top. */
-async function showRecord(page: Page, info: TestInfo): Promise<void> {
+/**
+ * At 360 px the part to record with its end just above the bottom bar, so
+ * that the recorded state, the button or the sentence and a message stand
+ * on one screen (from the note on, with note); a desktop from the top.
+ */
+async function showRecord(page: Page, info: TestInfo, from: 'note' | 'end' = 'end'): Promise<void> {
   if (!info.project.use.hasTouch) {
     await page.evaluate(() => window.scrollTo(0, 0));
     return;
   }
-  await page.locator('[data-reconcile-note]').evaluate((el) => {
-    el.scrollIntoView({ block: 'start', behavior: 'instant' });
-    window.scrollBy(0, -96);
+  if (from === 'note') {
+    await page.locator('[data-reconcile-note]').evaluate((el) => {
+      el.scrollIntoView({ block: 'start', behavior: 'instant' });
+      window.scrollBy(0, -96);
+    });
+    return;
+  }
+  await page.locator('[data-reconcile-record]').evaluate((el) => {
+    el.scrollIntoView({ block: 'end', behavior: 'instant' });
+    window.scrollBy(0, 112);
   });
 }
 
@@ -569,6 +580,8 @@ test('Abstimmung festhalten Y-2', async ({ page, vos }, info) => {
       await expect(part.getByRole('heading', { level: 3, name: t('reconciliation.record.heading'), exact: true })).toBeVisible();
       await expect(part.getByRole('link', { name: t('reconciliation.record.help'), exact: true })).toHaveAttribute('href', /\/hilfe\/finanzen-abstimmung-festhalten#festhalten$/);
       await expect(button).toBeEnabled();
+      await showRecord(page, info, 'note');
+      await vos.check(`Abstimmung ${year} vor dem Festhalten, Hinweis`);
       await showRecord(page, info);
       await vos.check(`Abstimmung ${year} vor dem Festhalten`);
 
