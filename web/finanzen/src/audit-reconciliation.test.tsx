@@ -192,7 +192,7 @@ describe('the section on the audit page', () => {
     expect(fees.querySelector('[data-reconcile-finding]')).toBeNull();
     expect(fees.querySelector('.text-error')).toBeNull();
     expect(fees.textContent).toContain(t('reconciliation.todo.unavailable'));
-    expect(fees.querySelector('[data-reconcile-todo]')!.textContent).toBe(`Darum sind die Einträge dieser Quelle nicht geprüft. ${t('reconciliation.todo.unavailable')}`);
+    expect(fees.querySelector('[data-reconcile-todo]')!.textContent).toBe(`Die Einträge dieser Quelle sind nicht geprüft. ${t('reconciliation.todo.unavailable')}`);
     expect(fees.querySelector('[data-group]')).toBeNull();
     // The help as a word, never only a symbol.
     const help = [...section(app).querySelectorAll('a')].find((a) => a.getAttribute('href')?.endsWith('/hilfe/finanzen-abstimmung#abstimmung'));

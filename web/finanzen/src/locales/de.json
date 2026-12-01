@@ -2579,10 +2579,10 @@
     "loading": "Die Kasse gleicht mit den Quellen ab. Das kann bis zu 20 Sekunden dauern.",
     "again": "Erneut abgleichen",
     "checkedAt": "Stand der Abstimmung: {{time}}",
-    "notStored": "Die Abstimmung wird jedes Mal frisch abgefragt und nicht gespeichert. Sie steht weder im Prüfentwurf noch im Prüfbericht. Notiert das Ergebnis mit Datum und Uhrzeit, wenn es für eure Prüfung wichtig ist.",
+    "notStored": "Die Abstimmung wird nicht gespeichert; die Seite merkt sich das Ergebnis nur kurz (etwa eine Minute). Für ein neues tippt „Erneut abgleichen“. Sie steht weder im Prüfentwurf noch im Prüfbericht. Notiert das Ergebnis mit Datum und Uhrzeit, wenn es für eure Prüfung wichtig ist.",
     "busy": "Es läuft gerade eine Abstimmung. In ein paar Sekunden könnt ihr erneut abgleichen.",
     "waiting": "Kurze Pause nach der letzten Abstimmung. Gleich geht es weiter …",
-    "notChecked": "Darum sind die Einträge dieser Quelle nicht geprüft.",
+    "notChecked": "Die Einträge dieser Quelle sind nicht geprüft.",
     "failed": "Die Abstimmung hat nicht geklappt. Bitte erneut abgleichen; bleibt es so, die Administration fragen.",
     "verdict": {
       "no_sources": "Am Eingangskorb ist keine Quelle angeschlossen, darum wurde nichts abgeglichen. Was nicht angeschlossen ist, etwa Spenden oder Beiträge, ist hier nicht geprüft.",

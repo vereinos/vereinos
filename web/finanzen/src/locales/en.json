@@ -2579,10 +2579,10 @@
     "loading": "The treasury is reconciling with the sources. This can take up to 20 seconds.",
     "again": "Reconcile again",
     "checkedAt": "Reconciliation as of {{time}}",
-    "notStored": "The reconciliation is asked afresh every time and not stored. It is neither in the audit draft nor in the audit report. Note the result with date and time if it matters for your audit.",
+    "notStored": "The reconciliation is not stored; the page keeps the result only briefly (about a minute). For a new one, tap “Reconcile again”. It is neither in the audit draft nor in the audit report. Note the result with date and time if it matters for your audit.",
     "busy": "A reconciliation is running right now. You can reconcile again in a few seconds.",
     "waiting": "A short rest after the last reconciliation. It goes on in a moment …",
-    "notChecked": "That is why the entries of this source are not checked.",
+    "notChecked": "The entries of this source are not checked.",
     "failed": "The reconciliation did not work. Please reconcile again; if it stays so, ask the administration.",
     "verdict": {
       "no_sources": "No source is connected to the ledger inbox, so nothing was reconciled. What is not connected, such as donations or fees, is not checked here.",
