@@ -1,5 +1,5 @@
 import { useMe } from '@/api/hooks';
-import { ACTION_CLOSE_CASH_BOX, ACTION_CLOSE_YEAR, ACTION_FOUR_EYES_OFF, ACTION_OPEN_CASH_BOX, ACTION_REVERSE, type Entry, type Me, RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
+import { ACTION_ACCOUNT_CHANGE, ACTION_CLOSE_CASH_BOX, ACTION_CLOSE_YEAR, ACTION_FOUR_EYES_OFF, ACTION_OPEN_CASH_BOX, ACTION_REVERSE, type Entry, type Me, RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
 
 // Only the server decides; the UI just hides what it would refuse.
 
@@ -47,8 +47,9 @@ export interface Permissions {
    * server's mayDecide (every right of one group of the action): a
    * reversal buchen or bestaetigen, switching four eyes off bestaetigen or
    * einrichten, closing a year abschliessen or bestaetigen, opening or
-   * closing a cash box bestaetigen or einrichten and buchen together; an
-   * unknown action nobody; never a sub cash box alone.
+   * closing a cash box bestaetigen or einrichten and buchen together, a
+   * change of an account bestaetigen or einrichten; an unknown action
+   * nobody; never a sub cash box alone.
    */
   mayDecide: (action: string) => boolean;
   /** May audit the books: the audit page, drafts, signatures and the report (finanzen.pruefen). */
@@ -78,6 +79,7 @@ export function permissionsOf(rights: readonly string[], subCash?: Me['sub_cash'
     [ACTION_CLOSE_YEAR]: [[RIGHT_CLOSE], [RIGHT_CONFIRM]],
     [ACTION_OPEN_CASH_BOX]: [[RIGHT_CONFIRM], [RIGHT_SETUP, RIGHT_BOOK]],
     [ACTION_CLOSE_CASH_BOX]: [[RIGHT_CONFIRM], [RIGHT_SETUP, RIGHT_BOOK]],
+    [ACTION_ACCOUNT_CHANGE]: [[RIGHT_CONFIRM], [RIGHT_SETUP]],
   };
   return {
     read,

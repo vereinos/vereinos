@@ -25,7 +25,11 @@ Closing works for any cash box, e.g. also for the box of a dissolved department.
 
 For the next event it is best to open a **new event cash box** with a name and code of its own, e.g. “Summer fete 2027” with `F2`. That keeps the events apart in the cash book and the reports. Documents and counts of the old event cash box stay, even though it is deactivated.
 
-You can also reactivate a closed box under **Set up** → **Accounts**. Then book the change money yourself as a transfer.
+To use last year's event cash box again, reactivate it. **Open event cash box** does not work for this: it creates a new box and refuses a code that already exists.
+
+1. **Set up** → **Accounts** → account of the event cash box → **Reactivate**.
+2. With [four eyes](#vier-augen) this is a request that a second person confirms. Best make it a few days before the event.
+3. Once the box is active again, book the change money to it as a transfer.
 
 ## Who may do what {#rechte}
 
@@ -37,6 +41,6 @@ When [four eyes](/hilfe/finanzen-freigaben) is on, the buttons read **Request op
 
 - **Two people:** Only once a second person confirms under **Approvals** is the box created or closed, in the name of the person who requested it. Whoever has **Confirm**, or **Set up the treasury** and **Book** together, may confirm; **Book** alone is not enough, a sub cash box never.
 - **On site:** On the day of the event this takes two people with a device and an account of their own. Best request the opening before the event; the request holds for 7 days.
-- **Second person missing:** If nobody but you may confirm, the administration gives a second account the right **Confirm** in the core ([Approvals](/hilfe/finanzen-freigaben#eine-person)). Until then the new box does not exist, a box to close stays open.
+- **Second person missing:** If nobody but you may confirm, ask whoever manages the roles in VereinOS (mostly the administration, under **Administration → Roles**) to give a second account the right **Confirm** ([Approvals](/hilfe/finanzen-vier-augen#eine-person)). Until then the new box does not exist, a box to close stays open.
 - **Until confirmed:** If anything is booked on the box or it is counted again, the request to close it no longer holds. The person who requested it withdraws it, counts again and requests again; the second person declines or asks them to.
-- **Not protected yet:** Creating or deactivating an account directly under **Set up** → **Accounts** is not under four eyes yet. That comes with a step of its own.
+- **Protected too:** Creating, deactivating or reactivating an account under **Set up** → **Accounts** needs a second person as well – reactivating a closed cash box too ([what is under four eyes](/hilfe/finanzen-vier-augen#umfang)).

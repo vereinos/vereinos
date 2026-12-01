@@ -1,6 +1,6 @@
 # Freigaben
 
-Mit dem **Vier-Augen-Prinzip** wirken ein Storno in der [Vereinskasse](/hilfe/finanzen#storno), ein [Jahresabschluss](/hilfe/finanzen-abschluss), das Öffnen und Schließen einer [Festkasse](/hilfe/finanzen-festkasse) und das Ausschalten des Prinzips selbst erst, wenn eine zweite Person sie bestätigt. Bis dahin ist es eine **Freigabe**: Es ändert sich noch nichts. Eingeschaltet wird das Prinzip unter **Einrichten** ([Vier-Augen-Prinzip](/hilfe/finanzen-einrichten#vier-augen)). Buchungen und andere Kontoänderungen sind davon noch nicht betroffen.
+Mit dem **Vier-Augen-Prinzip** wirken manche Schritte erst, wenn eine zweite Person sie bestätigt – welche, steht unter [Was steht unter Vier-Augen?](/hilfe/finanzen-vier-augen#umfang) Bis dahin ist es eine **Freigabe**: Es ändert sich noch nichts. Eingeschaltet wird das Prinzip unter **Einrichten** ([Vier-Augen-Prinzip](/hilfe/finanzen-einrichten#vier-augen)). **Tipp:** Richte zuerst Konten und Anfangsbestände ein und schalte das Prinzip danach ein ([Reihenfolge](/hilfe/finanzen-vier-augen#reihenfolge)). Darf außer dir niemand bestätigen, siehe [Nur eine Person](/hilfe/finanzen-vier-augen#eine-person).
 
 So kommst du hin: Im **Kassenbuch** steht oben „… Freigaben warten …“ mit dem Link **Zu den Freigaben**, sobald etwas offen ist. Eine Buchung mit offener Freigabe trägt „Storno wartet auf Freigabe“, statt „Stornieren“ steht dort **Zur Freigabe**. Jede Person sieht die Freigaben, die sie entscheiden darf, und ihre eigenen; Teilkassen nur Stornos auf ihren eigenen Konten.
 
@@ -10,12 +10,18 @@ So kommst du hin: Im **Kassenbuch** steht oben „… Freigaben warten …“ mi
 | Vier-Augen-Prinzip ausschalten | **Kasse einrichten** hat | **Bestätigen** oder **Kasse einrichten** hat (nicht **Buchen** allein) |
 | Jahresabschluss | **Abschließen** hat | **Abschließen** oder **Bestätigen** hat |
 | Festkasse öffnen, Kasse schließen | **Kasse einrichten** und **Buchen** hat | **Bestätigen** hat, oder **Kasse einrichten** und **Buchen** zusammen (nicht **Buchen** allein) |
+| [Kontoänderung](/hilfe/finanzen-vier-augen#umfang) | **Kasse einrichten** hat | **Bestätigen** oder **Kasse einrichten** hat (nicht **Buchen** allein) |
 
 ## Beantragen {#beantragen}
 
-Ist das Prinzip eingeschaltet, sagt der Storno-Dialog: „Eine zweite Person muss das Storno binnen 7 Tagen bestätigen …“ Du gibst Tag und Grund an wie sonst und tippst **Storno beantragen**. Danach meldet das Kassenbuch „Storno … beantragt“ mit einem Link zu den Freigaben und sagt, wer davon erfährt ([Wer bekommt Bescheid?](#bescheid)). Je Buchung (bei einer Umbuchung je Paar) wartet höchstens ein Antrag.
+Ist das Prinzip eingeschaltet, sagt der Dialog oben, dass eine zweite Person binnen 7 Tagen bestätigen muss, und der Knopf heißt „… beantragen“:
 
-Genauso beim **Ausschalten** unter Einrichten („Ausschalten beantragt – wartet auf Freigabe“) und beim **Jahresabschluss** („Abschluss … beantragt – wartet auf Freigabe“; das Jahr bleibt bis zur Bestätigung offen). Ebenso **Festkasse öffnen** und **Kasse schließen** („… beantragt – wartet auf Freigabe“; bis dahin gibt es die neue Kasse nicht, die alte bleibt offen). Je Jahr, Kürzel, Kasse und für das Ausschalten wartet höchstens ein Antrag.
+- **Storno:** Tag und Grund wie sonst, dann **Storno beantragen**.
+- **Ausschalten** (unter Einrichten) und **Jahresabschluss:** Das Jahr bleibt bis zur Bestätigung offen.
+- **Festkasse öffnen** und **Kasse schließen:** Bis dahin gibt es die neue Kasse nicht, die alte bleibt offen.
+- **Einrichten → Konten:** **Anlegen beantragen**, **Deaktivieren beantragen**, **Wieder aktivieren beantragen**, **Kassenart beantragen**, **Zuordnung beantragen**, **Anfangsbestand beantragen**. Änderst du zugleich Name, Bereich oder IBAN-Ziffern, speichert die Kasse diese sofort und beantragt nur die Kassenart.
+
+Danach meldet die Kasse „… beantragt – wartet auf Freigabe“ mit einem Link zu den Freigaben und sagt, wer davon erfährt ([Wer bekommt Bescheid?](#bescheid)). Je Buchung (bei einer Umbuchung je Paar), Jahr, Kürzel, Kasse, Konto und für das Ausschalten wartet höchstens ein Antrag.
 
 ## Wer bekommt Bescheid? {#bescheid}
 
@@ -25,24 +31,28 @@ Kam die Nachricht nicht an, sagt die Kasse: „Sag ihr Bescheid – sie bekommt 
 
 ## Entscheiden {#entscheiden}
 
-Jede Karte zeigt, wann beantragt wurde und bis wann die Freigabe läuft. Ein **Storno** zeigt die Buchung (Belegnummer, Konto, Betrag, Tag, Text), den **Tag des Stornos** und den **Grund**. **Jahresabschluss {Jahr}** nennt die Zahl der Kontoauszüge und Übertragskorrekturen; der Dialog zeigt jeden Betrag und Grund. **Festkasse {Kürzel} öffnen** nennt Name, Bereich, Herkunft und Betrag des Wechselgelds und den Tag, **Kasse {Kürzel} schließen** Zielkonto, Tag der Zählung und Bestand. Kennt die Seite eine Freigabe nicht, steht dort **Unbekannte Freigabe** mit ihrem Code und ohne „Bestätigen“.
+Jede Karte zeigt, wann beantragt wurde, bis wann die Freigabe läuft und was sich ändert:
+
+- **Storno:** die Buchung (Belegnummer, Konto, Betrag, Tag, Text), **Tag des Stornos** und **Grund**.
+- **Jahresabschluss {Jahr}:** die Zahl der Kontoauszüge und Übertragskorrekturen; der Dialog zeigt jeden Betrag und Grund.
+- **Festkasse {Kürzel} öffnen:** Name, Bereich, Herkunft und Betrag des Wechselgelds, Tag. **Kasse {Kürzel} schließen:** Zielkonto, Tag der Zählung, Bestand.
+- **Konto {Kürzel}: {Feld}:** „vorher → nachher“ (Rollen mit Namen, Beträge in Euro, beim Deaktivieren und Aktivieren den Bestand).
+- **Unbekannte Freigabe:** nur ihr Code, kein „Bestätigen“.
+
+Wer entscheidet:
 
 - **Dein eigener Antrag** trägt „Von dir beantragt“. Bestätigen muss eine andere Person; du kannst ihn nur **Zurückziehen**.
 - **Ein fremder Antrag**: Mit dem passenden Recht (Tabelle oben) tippst du **Bestätigen** oder **Ablehnen**. Der Dialog zeigt noch einmal genau, was geschieht. Bestätigt wirkt es sofort, im Namen der Person, die es beantragt hat.
 - Fehlt dir das Recht, sagt die Karte, wer entscheidet. Eine **Teilkasse** allein entscheidet nie.
 
-Hat sich inzwischen etwas geändert – jemand anderes hat entschieden, die Freigabe ist abgelaufen oder ihr Inhalt passt nicht mehr –, ändert die Kasse nichts, lädt die Liste neu und sagt, was geschah. Lässt sich die Freigabe beim Bestätigen nicht ausführen (ein Storno etwa, weil der Tag gezählt ist; ein Abschluss, weil seit dem Antrag gebucht wurde), bleibt sie offen und die Seite nennt den Grund. Beim Abschluss heißt das meist: Die zweite Person **lehnt ab** und sagt der anfragenden Person Bescheid; diese prüft die Prüfliste und **stellt einen neuen Antrag**. Wurde eine Kasse nach dem Antrag auf Schließen neu gezählt oder auf ihr gebucht, **lehnt die zweite Person ab** oder bittet die anfragende Person, den Antrag **zurückzuziehen, neu zu zählen und neu zu beantragen**. Merkt die anfragende Person selbst, dass sich etwas geändert hat, zieht sie ihren Antrag zurück und stellt ihn neu.
+Hat sich inzwischen etwas geändert – jemand anderes hat entschieden, die Freigabe ist abgelaufen oder ihr Inhalt passt nicht mehr –, ändert die Kasse nichts, lädt die Liste neu und sagt, was geschah. Lässt sich die Freigabe nicht ausführen (ein Storno auf einem gezählten Tag, ein Abschluss oder eine Kontoänderung nach einer neuen Buchung, eine Kasse neu gezählt), bleibt sie offen und die Seite nennt den Grund. Die zweite Person **lehnt ab** oder bittet die anfragende Person, den Antrag **zurückzuziehen** und neu zu stellen – beim Abschluss nach einem Blick in die Prüfliste, bei einer Kasse nach einer neuen Zählung.
 
 ## Zustände {#zustaende}
 
 - **Wartet** – noch nicht entschieden.
-- **Bestätigt** – es ist geschehen: das Storno gebucht, das Prinzip aus, das Jahr abgeschlossen oder die Kasse geöffnet bzw. geschlossen.
+- **Bestätigt** – es ist geschehen: das Storno gebucht, das Prinzip aus, das Jahr abgeschlossen, die Kasse geöffnet bzw. geschlossen oder das Konto geändert.
 - **Abgelehnt** – eine zweite Person hat abgelehnt, alles bleibt, wie es war.
 - **Zurückgezogen** – die beantragende Person hat den Antrag zurückgenommen.
 - **Abgelaufen** – nach **7 Tagen** ohne Entscheidung verfällt der Antrag.
 
 In den drei letzten Fällen geschieht nichts; ein neuer Antrag ist möglich. Unter **Erledigt** stehen die 20 neuesten, **Mehr anzeigen** zeigt je 20 weitere. Freigaben werden nach **1 Jahr** gelöscht; die Seite nennt keine Namen, nur „Von dir beantragt“. Gründe (auch einer Übertragskorrektur) sind Freitext – nenne darin **keine Namen**.
-
-## Nur eine Person darf bestätigen? {#eine-person}
-
-Die Kasse prüft nicht, ob es eine zweite Person gibt. Darf außer dir niemand bestätigen, kannst du das Prinzip nicht allein ausschalten, und deine Anträge verfallen nach 7 Tagen. Das ist Absicht: So kann niemand die Kontrolle allein umgehen. Der Weg: Wer in VereinOS Rollen verwaltet (meist die Administration), gibt unter **Verwaltung → Rollen** einer Rolle das Recht „Freigaben als zweite Person bestätigen“ (kurz **Bestätigen**) und vergibt sie unter **Verwaltung → Konten** einem zweiten Konto ([Rollen](/hilfe/rollen)). Danach stellst du den Antrag zum Ausschalten, und die Person mit dem zweiten Konto bestätigt ihn unter **Freigaben**.

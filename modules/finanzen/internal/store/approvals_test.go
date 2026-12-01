@@ -54,6 +54,24 @@ func (f fixture) setFourEyes(t *testing.T, on bool) {
 	}
 }
 
+// withoutFourEyes runs fn with four_eyes 0 in the database, as a change
+// made before the switch was turned on, and sets it back as it was; no
+// approval is written.
+func (f fixture) withoutFourEyes(t *testing.T, fn func() error) {
+	t.Helper()
+	was := f.count(t, `SELECT four_eyes FROM settings`)
+	if _, err := f.s.db.Exec(`UPDATE settings SET four_eyes = 0`); err != nil {
+		t.Fatal(err)
+	}
+	err := fn()
+	if _, err := f.s.db.Exec(`UPDATE settings SET four_eyes = ?`, was); err != nil {
+		t.Fatal(err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // TestMigrateToApprovals: a database before the migration of approvals
 // gets four_eyes = 0; the checks and triggers hold an approval to one
 // change of state, the second person, its content and its period (AK 1,

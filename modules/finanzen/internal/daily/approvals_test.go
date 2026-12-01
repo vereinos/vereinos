@@ -21,9 +21,6 @@ func approvalBooks(t *testing.T) (*env, store.Approval) {
 	t.Helper()
 	ctx := context.Background()
 	e := newEnv(t, "2026-11-10")
-	if _, _, err := e.store.PutSettings(ctx, store.SettingsInput{SmallBusiness: ptr(true), FourEyes: ptr(true)}, "sub-setup"); err != nil {
-		t.Fatal(err)
-	}
 	request := func(day string) store.Approval {
 		t.Helper()
 		entry := e.book(day)[0]
@@ -44,6 +41,12 @@ func approvalBooks(t *testing.T) (*env, store.Approval) {
 		t.Fatal(err)
 	}
 	if _, err := e.store.CancelApproval(ctx, request("2026-11-17").ID, "sub-kasse"); err != nil {
+		t.Fatal(err)
+	}
+	// Four eyes goes on last: book creates its cash boxes directly, which
+	// four eyes would turn into approvals (F4d-vi); a request does not
+	// read the switch.
+	if _, _, err := e.store.PutSettings(ctx, store.SettingsInput{SmallBusiness: ptr(true), FourEyes: ptr(true)}, "sub-setup"); err != nil {
 		t.Fatal(err)
 	}
 	for state, want := range map[string]int{"PENDING": 1, "CONFIRMED": 1, "DECLINED": 1, "WITHDRAWN": 1} {

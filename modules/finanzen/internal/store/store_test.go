@@ -89,8 +89,8 @@ func TestSchema(t *testing.T) {
 	}
 	var approvals string
 	if err := s.db.QueryRow(`SELECT sql FROM sqlite_schema WHERE name = 'approvals'`).Scan(&approvals); err != nil ||
-		!strings.Contains(approvals, "'OPEN_CASH_BOX', 'CLOSE_CASH_BOX'") {
-		t.Errorf("approvals without the cash box actions: %v", err)
+		!strings.Contains(approvals, "'OPEN_CASH_BOX', 'CLOSE_CASH_BOX', 'ACCOUNT_CHANGE'") {
+		t.Errorf("approvals without the cash box and account actions: %v", err)
 	}
 	for _, index := range []string{"approvals_pending", "approvals_state", "approvals_requested_by_sub", "approvals_decided_by_sub"} {
 		if !strings.Contains(first, "index "+index) {

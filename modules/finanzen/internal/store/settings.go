@@ -96,6 +96,18 @@ func fourEyes(ctx context.Context, q querier) (bool, error) {
 	return on, nil
 }
 
+// refuseFourEyes is ErrFourEyes when four eyes is on in tx.
+func refuseFourEyes(ctx context.Context, tx *sql.Tx) error {
+	on, err := fourEyes(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if on {
+		return ErrFourEyes
+	}
+	return nil
+}
+
 // fourEyesOffPayload is the payload of FOUR_EYES_OFF.
 type fourEyesOffPayload struct {
 	Action string `json:"action"`

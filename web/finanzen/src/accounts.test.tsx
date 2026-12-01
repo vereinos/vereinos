@@ -165,7 +165,8 @@ describe('accounts', () => {
     await click(button(openDialog(), 'Deaktivieren'));
     const question = openDialog();
     expect(question.textContent).toContain('Konto B1 deaktivieren?');
-    expect(question.textContent).toContain('Seine Buchungen bleiben stehen');
+    expect(question.textContent).toContain('Seine Buchungen bleiben stehen; du kannst es später wieder aktivieren.');
+    expect(question.textContent).not.toContain('zweite Person');
     expect(patches(s)).toEqual([]);
     await click(button(question, 'Deaktivieren'));
     await until(() => status(app.container).includes('Konto B1 deaktiviert.'));

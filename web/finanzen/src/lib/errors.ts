@@ -3,7 +3,7 @@ import { ApiError } from './api';
 /**
  * Codes the server answers on the routes the UI uses (booking, reversal,
  * drafts, the list, the restore, the setup, the count, the sub cash boxes,
- * the closing, reopening, for F4c-ii the audit, for F5-ii the budget, for F6-ii the reserves and for F4d-ii/-iii the approvals; modules/finanzen/README.md),
+ * the closing, reopening, for F4c-ii the audit, for F5-ii the budget, for F6-ii the reserves and for F4d-ii/-iii/-vi the approvals; modules/finanzen/README.md),
  * each with a text of its own under error.code.<code>.
  */
 export const ERROR_CODES = [
@@ -85,13 +85,14 @@ export const ERROR_CODES = [
   'payload_mismatch',
   'forbidden',
   'cash_box_changed',
+  'account_changed',
 ] as const;
 
 /** Codes whose text depends on the form (context): error.code.<code>_<context> where there is one. */
 const BY_CONTEXT: Record<string, readonly string[]> = {
-  invalid: ['reverse', 'restore', 'year', 'reopen', 'audit', 'close', 'budget', 'reserve', 'approval', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox'],
+  invalid: ['reverse', 'restore', 'year', 'reopen', 'audit', 'close', 'budget', 'reserve', 'approval', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox', 'approvalAccount'],
   year_open: ['audit'],
-  year_closed: ['close', 'approval', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox'],
+  year_closed: ['close', 'approval', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox', 'approvalAccount'],
   year_not_open: ['approval'],
   audited: ['audit'],
   restore_unconfirmed: ['audit', 'budget', 'reserve', 'approval', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox'],
@@ -100,11 +101,15 @@ const BY_CONTEXT: Record<string, readonly string[]> = {
   not_found: ['entry', 'pair', 'approval'],
   unknown_role: ['subCash'],
   is_reversal: ['reserve', 'approval'],
-  same_person: ['approval', 'approvalOff', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox'],
-  expired: ['approval', 'approvalOff', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox'],
+  same_person: ['approval', 'approvalOff', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox', 'approvalAccount'],
+  expired: ['approval', 'approvalOff', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox', 'approvalAccount'],
   day_counted: ['approval'],
   cash_negative: ['approval', 'approvalOpenBox'],
-  code_exists: ['approvalOpenBox'],
+  code_exists: ['approvalOpenBox', 'approvalAccount'],
+  too_many_accounts: ['approvalAccount'],
+  opening_locked: ['approvalAccount'],
+  opening_carried: ['approvalAccount'],
+  account_changed: ['approvalAccount'],
   account_inactive: ['approvalOpenBox', 'approvalCloseBox'],
   not_counted: ['approvalCloseBox'],
   count_stale: ['approvalCloseBox'],
@@ -118,16 +123,16 @@ const BY_CONTEXT: Record<string, readonly string[]> = {
   bank_mismatch: ['approval'],
   category_missing: ['approval'],
   forbidden: ['approval'],
-  approval_pending: ['fourEyes', 'closeYear', 'festkasse', 'close'],
+  approval_pending: ['fourEyes', 'closeYear', 'festkasse', 'close', 'account', 'subCash'],
 };
 
 /** Contexts of a decision on an approval other than a reversal: a code without a text of their own takes that of "approval". */
-const APPROVAL_CONTEXTS = ['approvalOff', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox'];
+const APPROVAL_CONTEXTS = ['approvalOff', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox', 'approvalAccount'];
 
 /**
  * The i18n key of a failed call: a text of its own for every code the
  * server answers, by status otherwise. context names the form for codes
- * that mean something else there ("reverse", "restore", "year", "reopen", "audit", "entry", "subCash", "pair", "close", "budget", "budgetCopy", "budgetLines", "reserve", "approval", "approvalOff", "approvalClose", "approvalOpenBox", "approvalCloseBox", "fourEyes", "closeYear", "festkasse").
+ * that mean something else there ("reverse", "restore", "year", "reopen", "audit", "entry", "subCash", "pair", "close", "budget", "budgetCopy", "budgetLines", "reserve", "approval", "approvalOff", "approvalClose", "approvalOpenBox", "approvalCloseBox", "approvalAccount", "fourEyes", "closeYear", "festkasse", "account").
  */
 export function errorKey(error: unknown, context?: string): string {
   if (!(error instanceof ApiError)) return 'error.save';

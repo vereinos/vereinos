@@ -66,43 +66,60 @@ func (s *Store) SubCashes(ctx context.Context) ([]SubCash, error) {
 // SetSubCash replaces the roles of the account accountID by roleIDs as
 // sub and writes SCOPE_CHANGED when they change. It returns the account
 // and whether anything changed. An unknown account is ErrNotFound. The
-// caller checks the roles at the core; they are stored as given.
+// caller checks the roles at the core; they are stored as given. With
+// four eyes on (read in the same transaction) a change changes nothing
+// and answers ErrFourEyes: RequestSubCash asks for it then.
 func (s *Store) SetSubCash(ctx context.Context, accountID string, roleIDs []string, sub string) (Account, bool, error) {
 	if err := CheckRoleIDs(roleIDs); err != nil {
 		return Account{}, false, err
 	}
-	want := slices.Sorted(slices.Values(roleIDs))
 	var (
 		acct    Account
 		changed bool
 	)
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		var err error
-		if acct, err = readAccount(ctx, tx, accountID); err != nil {
-			return err
-		}
-		have, err := subCashRoles(ctx, tx, accountID)
-		if err != nil {
-			return err
-		}
-		if slices.Equal(have, want) {
-			return nil
-		}
-		changed = true
-		if _, err := tx.ExecContext(ctx, `DELETE FROM sub_cash_roles WHERE account_id = ?`, accountID); err != nil {
-			return fmt.Errorf("store: sub cash: %w", err)
-		}
-		for _, role := range want {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO sub_cash_roles (account_id, role_id) VALUES (?, ?)`, accountID, role); err != nil {
-				return fmt.Errorf("store: sub cash: %w", err)
-			}
-		}
-		return s.audit(ctx, tx, sub, AuditScopeChanged, accountID, DetailUpdated)
+		acct, changed, err = s.setSubCash(ctx, tx, accountID, roleIDs, sub, true)
+		return err
 	})
 	if err != nil {
 		return Account{}, false, err
 	}
 	return acct, changed, nil
+}
+
+// setSubCash is SetSubCash in tx for roleIDs already checked; gated false
+// skips four eyes (the effect of a confirmed ACCOUNT_CHANGE).
+func (s *Store) setSubCash(ctx context.Context, tx *sql.Tx, accountID string, roleIDs []string, sub string, gated bool) (Account, bool, error) {
+	want := slices.Sorted(slices.Values(roleIDs))
+	acct, err := readAccount(ctx, tx, accountID)
+	if err != nil {
+		return Account{}, false, err
+	}
+	have, err := subCashRoles(ctx, tx, accountID)
+	if err != nil {
+		return Account{}, false, err
+	}
+	if slices.Equal(have, want) {
+		return acct, false, nil
+	}
+	if gated {
+		if err := refuseFourEyes(ctx, tx); err != nil {
+			return Account{}, false, err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sub_cash_roles WHERE account_id = ?`, accountID); err != nil {
+		return Account{}, false, fmt.Errorf("store: sub cash: %w", err)
+	}
+	for _, role := range want {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO sub_cash_roles (account_id, role_id) VALUES (?, ?)`, accountID, role); err != nil {
+			return Account{}, false, fmt.Errorf("store: sub cash: %w", err)
+		}
+	}
+	if err := s.audit(ctx, tx, sub, AuditScopeChanged, accountID, DetailUpdated); err != nil {
+		return Account{}, false, err
+	}
+	return acct, true, nil
 }
 
 func subCashRoles(ctx context.Context, q querier, accountID string) ([]string, error) {
