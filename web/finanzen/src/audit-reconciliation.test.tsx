@@ -4,7 +4,7 @@ import de from './locales/de.json';
 import { createI18n } from './i18n';
 import { inboxListHref, shownGroups, sourceFinding, type SourceFinding } from './pages/audit-reconciliation';
 import { FakeServer } from './test/fake-server';
-import { button, click, plain, queryButton, renderApp, until, type Rendered } from './test/helpers';
+import { button, click, field, plain, queryButton, renderApp, type, until, type Rendered } from './test/helpers';
 import {
   type AuditReconciliation,
   RECONCILE_CASH_GROUPS,
@@ -60,7 +60,7 @@ const group = (root: HTMLElement, key: string) => root.querySelector<HTMLElement
 
 async function open(): Promise<Rendered> {
   const app = await renderApp({ path: '/audit?year=2025' });
-  await until(() => !!app.container.querySelector('#abstimmung') && !!app.container.querySelector('[data-reconcile-verdict], [role="alert"], [data-reconcile-need-read]'));
+  await until(() => !!app.container.querySelector('#abstimmung') && !!app.container.querySelector('[data-reconcile-verdict], [data-reconcile-error], [data-reconcile-need-read]'));
   return app;
 }
 
@@ -192,6 +192,7 @@ describe('the section on the audit page', () => {
     expect(fees.querySelector('[data-reconcile-finding]')).toBeNull();
     expect(fees.querySelector('.text-error')).toBeNull();
     expect(fees.textContent).toContain(t('reconciliation.todo.unavailable'));
+    expect(fees.querySelector('[data-reconcile-todo]')!.textContent).toBe(`Darum sind die Einträge dieser Quelle nicht geprüft. ${t('reconciliation.todo.unavailable')}`);
     expect(fees.querySelector('[data-group]')).toBeNull();
     // The help as a word, never only a symbol.
     const help = [...section(app).querySelectorAll('a')].find((a) => a.getAttribute('href')?.endsWith('/hilfe/finanzen-abstimmung#abstimmung'));
@@ -213,6 +214,10 @@ describe('the section on the audit page', () => {
     expect(href('matched')).toBe('/inbox?source=spenden&year=2025&state=MATCHED');
     expect(href('ignored_cutoff')).toBe('/inbox?source=spenden&year=2025&state=IGNORED');
     expect(href('ignored')).toBe('/inbox?source=spenden&year=2025&state=IGNORED');
+    // Both lead to all ignored ones; the texts say so and differ.
+    const text = (k: string) => group(spenden, k)!.querySelector('a')!.textContent;
+    expect(text('ignored_cutoff')).not.toBe(text('ignored'));
+    for (const k of ['ignored_cutoff', 'ignored']) expect(group(spenden, k)!.querySelector('[data-explain]')!.textContent).toContain('Die Liste zeigt alle ignorierten Vorschläge, mit Grund.');
     expect(href('superseded')).toBe('/inbox?source=spenden&year=2025&state=SUPERSEDED');
     expect(href('open')).toBe('/inbox?source=spenden&year=2025');
     expect(group(spenden, 'matched')!.textContent).toContain('Seht euch Stichproben an');
@@ -251,22 +256,72 @@ describe('the section on the audit page', () => {
     await until(() => app.text().includes(ALL_CLEAR));
   });
 
-  it('a failure and 429 say so with "Erneut abgleichen", which asks again', async () => {
-    for (const [status, code, key] of [
-      [500, 'internal', 'reconciliation.failed'],
-      [429, 'reconciliation_busy', 'reconciliation.busy'],
-    ] as const) {
-      server.failNext('GET', /\/audit\/reconciliation$/, status, code);
-      server.reconciliation[2025] = answer('pending', [src({ groups: groups({ open: 1 }) })]);
-      const app = await open();
-      expect(section(app).querySelector('[role="alert"]')!.textContent).toBe(t(key));
-      expect(app.text()).not.toContain(t('reconciliation.verdict.pending'));
-      const calls = server.callsTo('GET', '/api/years/2025/audit/reconciliation').length;
-      await click(button(section(app), t('reconciliation.again')));
-      await until(() => app.text().includes(t('reconciliation.verdict.pending')));
-      expect(server.callsTo('GET', '/api/years/2025/audit/reconciliation').length).toBe(calls + 1);
-      app.container.remove();
-    }
+  it('a failure says so with "Erneut abgleichen", which asks again', async () => {
+    server.failNext('GET', /\/audit\/reconciliation$/, 500, 'internal');
+    server.reconciliation[2025] = answer('pending', [src({ groups: groups({ open: 1 }) })]);
+    const app = await open();
+    expect(section(app).querySelector('[role="alert"]')!.textContent).toBe(t('reconciliation.failed'));
+    expect(app.text()).not.toContain(t('reconciliation.verdict.pending'));
+    const calls = server.callsTo('GET', '/api/years/2025/audit/reconciliation').length;
+    await click(button(section(app), t('reconciliation.again')));
+    await until(() => app.text().includes(t('reconciliation.verdict.pending')));
+    expect(server.callsTo('GET', '/api/years/2025/audit/reconciliation').length).toBe(calls + 1);
+  });
+
+  const RECONCILE = '/api/years/2025/audit/reconciliation';
+  const busy = () => server.failNext('GET', /\/audit\/reconciliation$/, 429, 'reconciliation_busy', {}, { 'Retry-After': '1' });
+
+  it('a 429 with Retry-After waits it out once on its own, as loading, without an error', async () => {
+    busy();
+    server.reconciliation[2025] = answer('ok', [src()]);
+    const app = await renderApp({ path: '/audit?year=2025' });
+    await until(() => app.text().includes(t('reconciliation.waiting')));
+    const status = section(app).querySelector('[data-reconcile-status]')!;
+    expect(status.textContent).toBe(t('reconciliation.waiting'));
+    expect(section(app).querySelector('[data-reconcile-error], [role="alert"]')).toBeNull();
+    expect(section(app).querySelector('[data-reconcile-result]')!.getAttribute('aria-busy')).toBe('true');
+    await until(() => app.text().includes(ALL_CLEAR));
+    expect(server.callsTo('GET', RECONCILE)).toHaveLength(2);
+    expect(app.text()).not.toContain(t('reconciliation.busy'));
+  });
+
+  it('a second 429 says the rest neutrally as a status, and "Erneut abgleichen" asks again', async () => {
+    busy();
+    busy();
+    server.reconciliation[2025] = answer('pending', [src({ groups: groups({ open: 1 }) })]);
+    const app = await renderApp({ path: '/audit?year=2025' });
+    await until(() => !!section(app).querySelector('[data-reconcile-error]'), { timeout: 8000 });
+    const note = section(app).querySelector<HTMLElement>('[data-reconcile-error]')!;
+    expect(note.getAttribute('data-reconcile-error')).toBe('busy');
+    expect(note.getAttribute('role')).toBe('status');
+    expect(note.textContent).toBe('Es läuft gerade eine Abstimmung. In ein paar Sekunden könnt ihr erneut abgleichen.');
+    expect(note.querySelector('.text-error')).toBeNull();
+    expect(section(app).querySelector('[role="alert"]')).toBeNull();
+    expect(server.callsTo('GET', RECONCILE)).toHaveLength(2);
+    await click(button(section(app), t('reconciliation.again')));
+    await until(() => app.text().includes(t('reconciliation.verdict.pending')));
+    expect(server.callsTo('GET', RECONCILE)).toHaveLength(3);
+  });
+
+  it('a 429 without Retry-After is not waited for', async () => {
+    server.failNext('GET', /\/audit\/reconciliation$/, 429, 'reconciliation_busy');
+    const app = await open();
+    expect(section(app).querySelector('[data-reconcile-error]')!.getAttribute('data-reconcile-error')).toBe('busy');
+    expect(server.callsTo('GET', RECONCILE)).toHaveLength(1);
+  });
+
+  it('keeps the result of a year: another year and back shows it with its time and asks nobody; "Erneut abgleichen" asks', async () => {
+    server.reconciliation[2025] = answer('ok', [src()]);
+    const app = await open();
+    expect(app.text()).toContain(ALL_CLEAR);
+    await type(field<HTMLSelectElement>(app.container, t('audit.year')), '2026');
+    await until(() => server.callsTo('GET', '/api/years/2026/audit/reconciliation').length === 1 && !!section(app).querySelector('[data-reconcile-verdict]'));
+    await type(field<HTMLSelectElement>(app.container, t('audit.year')), '2025');
+    await until(() => app.text().includes(ALL_CLEAR));
+    expect(server.callsTo('GET', RECONCILE)).toHaveLength(1);
+    expect(section(app).querySelector('[data-reconcile-note]')!.textContent).toContain('Stand der Abstimmung: ');
+    await click(button(section(app), t('reconciliation.again')));
+    await until(() => server.callsTo('GET', RECONCILE).length === 2 && app.text().includes(ALL_CLEAR));
   });
 
   it('403 says that the right to read is needed as well', async () => {

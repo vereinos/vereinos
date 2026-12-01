@@ -56,7 +56,7 @@ export interface Call {
   body: any;
 }
 
-type Answer = { status: number; body?: unknown; file?: { text: string; type: string } };
+type Answer = { status: number; body?: unknown; file?: { text: string; type: string }; headers?: Record<string, string> };
 
 let ids = 0;
 const newId = (prefix: string) => `${prefix}-${++ids}`;
@@ -227,8 +227,8 @@ export class FakeServer {
     vi.stubGlobal('fetch', (input: string, init?: RequestInit) => this.fetch(input, init));
   }
 
-  failNext(method: string, path: RegExp, status: number, code?: string, extra: Record<string, unknown> = {}) {
-    this.failures.push({ method, path, answer: { status, body: code ? { error: code, ...extra } : undefined } });
+  failNext(method: string, path: RegExp, status: number, code?: string, extra: Record<string, unknown> = {}, headers?: Record<string, string>) {
+    this.failures.push({ method, path, answer: { status, body: code ? { error: code, ...extra } : undefined, headers } });
   }
 
   callsTo(method: string, path: string | RegExp): Call[] {
@@ -1247,7 +1247,7 @@ export class FakeServer {
     if (answer.file) return new Response(answer.file.text, { status: answer.status, headers: { 'Content-Type': answer.file.type } });
     return new Response(answer.body === undefined ? '' : JSON.stringify(answer.body), {
       status: answer.status,
-      headers: answer.body === undefined ? {} : { 'Content-Type': 'application/json' },
+      headers: { ...(answer.body === undefined ? {} : { 'Content-Type': 'application/json' }), ...answer.headers },
     });
   }
 

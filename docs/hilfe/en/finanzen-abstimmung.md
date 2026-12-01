@@ -6,11 +6,11 @@ Donations, fees and other modules send their booking suggestions to the [ledger 
 
 The treasury asks every connected source in turn which entries it has for the chosen year and compares them with the ledger inbox. Only the identifiers of the entries are compared, no sums.
 
-This happens each time you open the audit page or tap **Reconcile again**, and takes up to 20 seconds. The audit page itself is there before.
+This happens when you open the audit page or tap **Reconcile again**, and takes up to 20 seconds. The audit page itself is there before. If you come back within a minute, for example from the ledger inbox, you see the last result with its time; for a new one tap **Reconcile again**.
 
 The reconciliation is asked afresh every time and not stored. It is neither in the audit draft nor in the audit report. Below the result stand date and time; note both with the result if it matters for your audit.
 
-Only one reconciliation runs at a time, and after one you wait a few seconds before the next. If the page says one is running, tap again shortly after.
+Only one reconciliation runs at a time, and after one your next one comes only a few seconds later. The page waits this rest out by itself (“It goes on in a moment”). If it then says a reconciliation is running, tap again shortly after.
 
 Besides **Audit the books**, the reconciliation needs the right to read the cash book. The auditor role has both.
 
@@ -31,7 +31,7 @@ For each source, the cutoff and the groups with count and amount are shown. The 
 - **booked** – taken into the cash book as a new entry.
 - **matched** – nothing was booked here: the entry was assigned to an entry already in the cash book. The suggestion in the ledger inbox shows which. Look at a few samples.
 - **ignored (before the cutoff)** – lay before the cutoff; until then the treasury booked by hand.
-- **ignored (other reason)** – someone ignored the suggestion on purpose. Each suggestion in the ledger inbox shows the reason.
+- **ignored (other reason)** – someone ignored the suggestion on purpose. Both links of “ignored” lead to the same list: it shows all ignored suggestions, each with its reason.
 - **outdated** – the source changed or reversed the entry later; the newer state counts.
 - **still open** – fetched but not decided yet. Whoever may book does this in the ledger inbox.
 - **not fetched yet** – the source has new entries. Whoever may book fetches them in the ledger inbox with **Fetch now**.

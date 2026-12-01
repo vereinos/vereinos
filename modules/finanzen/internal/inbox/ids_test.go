@@ -337,6 +337,65 @@ func TestReconcileRest(t *testing.T) {
 	}
 }
 
+// failingStore is a store whose rows of every source fail.
+type failingStore struct{ Store }
+
+func (failingStore) ReconcileRows(context.Context, string, int) (store.ReconcileInput, error) {
+	return store.ReconcileInput{}, errors.New("disk failed")
+}
+
+// TestReconcileRestOnlySuccess: a run that fails, whose caller goes away
+// or that runs out of its budget rests nobody; the same account may try
+// again at once.
+func TestReconcileRestOnlySuccess(t *testing.T) {
+	const budget = 200 * time.Millisecond
+	cases := []struct {
+		name string
+		cfg  func(*Config)
+		feed fakecore.LedgerFeed
+		// cancel ends the caller once the source was asked.
+		cancel bool
+	}{
+		{name: "store fails", cfg: func(c *Config) { c.Store = failingStore{c.Store} }, feed: fakecore.LedgerFeed{Epoch: epochA}},
+		{name: "caller gone", feed: fakecore.LedgerFeed{Epoch: epochA, IDsHold: true}, cancel: true},
+		{name: "budget over", feed: fakecore.LedgerFeed{Epoch: epochA, IDsHold: true}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t, store.Options{}, func(c *Config) {
+				c.ReconcileRest, c.ManualBudget = time.Hour, budget
+				if tc.cfg != nil {
+					tc.cfg(c)
+				}
+			})
+			e.core.SetLedgerFeed("beitraege", tc.feed)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if tc.cancel {
+				go func() {
+					for e.core.LedgerIDsCalls("beitraege") == 0 {
+						time.Sleep(5 * time.Millisecond)
+					}
+					cancel()
+				}()
+			}
+			_, _ = e.f.Reconcile(ctx, 2026, "sub-a")
+			if _, err := e.f.Reconcile(context.Background(), 2026, "sub-a"); errors.Is(err, ErrReconcileBusy) {
+				t.Errorf("rests after %s", tc.name)
+			}
+		})
+	}
+	// And the counterpart: a run that ends well rests the account.
+	e := newEnv(t, store.Options{}, func(c *Config) { c.ReconcileRest, c.ManualBudget = time.Hour, budget })
+	e.core.SetLedgerFeed("beitraege", fakecore.LedgerFeed{Epoch: epochA})
+	if _, err := e.f.Reconcile(context.Background(), 2026, "sub-a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.f.Reconcile(context.Background(), 2026, "sub-a"); !errors.Is(err, ErrReconcileBusy) {
+		t.Errorf("no rest after success: %v", err)
+	}
+}
+
 // goneStore is a store whose source gone is disconnected between the list
 // of the sources and its rows.
 type goneStore struct {

@@ -6,11 +6,11 @@ Spenden, Beiträge und andere Module schicken ihre Buchungsvorschläge in den [E
 
 Die Kasse fragt jede angeschlossene Quelle nacheinander, welche Einträge sie für das gewählte Jahr hat, und vergleicht sie mit dem Eingangskorb. Verglichen werden nur die Kennungen der Einträge, keine Summen.
 
-Das passiert jedes Mal, wenn ihr die Prüfseite öffnet oder **Erneut abgleichen** tippt, und dauert bis zu 20 Sekunden. Die Prüfseite selbst steht schon vorher da.
+Das passiert, wenn ihr die Prüfseite öffnet oder **Erneut abgleichen** tippt, und dauert bis zu 20 Sekunden. Die Prüfseite selbst steht schon vorher da. Kommt ihr innerhalb einer Minute zurück, etwa aus dem Eingangskorb, seht ihr das letzte Ergebnis mit seiner Uhrzeit; für ein neues tippt **Erneut abgleichen**.
 
 Die Abstimmung wird jedes Mal frisch abgefragt und nicht gespeichert. Sie steht weder im Prüfentwurf noch im Prüfbericht. Unter dem Ergebnis stehen Datum und Uhrzeit; notiert beides mit dem Ergebnis, wenn es für eure Prüfung wichtig ist.
 
-Es läuft immer nur eine Abstimmung zur Zeit, und nach einer Abstimmung wartet ihr ein paar Sekunden bis zur nächsten. Steht da, dass gerade eine läuft, tippt kurz danach noch einmal.
+Es läuft immer nur eine Abstimmung zur Zeit, und nach einer Abstimmung kommt eure nächste erst ein paar Sekunden später. Die Seite wartet diese Pause selbst ab („Gleich geht es weiter“). Steht danach da, dass gerade eine Abstimmung läuft, tippt kurz darauf noch einmal.
 
 Für die Abstimmung braucht ihr neben **Kasse prüfen** auch das Recht, das Kassenbuch zu lesen. Die Rolle Kassenprüfer hat beide.
 
@@ -31,7 +31,7 @@ Je Quelle stehen der Stichtag und die Gruppen mit Anzahl und Betrag. Der Stichta
 - **gebucht** – als neue Buchung ins Kassenbuch übernommen.
 - **verknüpft** – hier wurde nichts gebucht: Der Eintrag wurde einer Buchung zugeordnet, die schon im Kassenbuch stand. Welche, zeigt der Vorschlag im Eingangskorb. Seht euch Stichproben an.
 - **ignoriert (vor dem Stichtag)** – lag vor dem Stichtag; bis dahin hat die Kasse von Hand gebucht.
-- **ignoriert (anderer Grund)** – jemand hat den Vorschlag bewusst ignoriert. Den Grund zeigt jeder Vorschlag im Eingangskorb.
+- **ignoriert (anderer Grund)** – jemand hat den Vorschlag bewusst ignoriert. Beide Links zu „ignoriert“ führen zur selben Liste: Sie zeigt alle ignorierten Vorschläge, jeden mit seinem Grund.
 - **überholt** – die Quelle hat den Eintrag später geändert oder storniert; es zählt der neuere Stand.
 - **noch offen** – abgeholt, aber noch nicht entschieden. Das erledigt im Eingangskorb, wer buchen darf.
 - **noch nicht abgeholt** – die Quelle hat neue Einträge. Wer buchen darf, holt sie im Eingangskorb mit **Jetzt abholen**.

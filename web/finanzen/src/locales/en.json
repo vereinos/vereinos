@@ -2580,7 +2580,9 @@
     "again": "Reconcile again",
     "checkedAt": "Reconciliation as of {{time}}",
     "notStored": "The reconciliation is asked afresh every time and not stored. It is neither in the audit draft nor in the audit report. Note the result with date and time if it matters for your audit.",
-    "busy": "A reconciliation is running already, or one has just ended. Please reconcile again in a few seconds.",
+    "busy": "A reconciliation is running right now. You can reconcile again in a few seconds.",
+    "waiting": "A short rest after the last reconciliation. It goes on in a moment …",
+    "notChecked": "That is why the entries of this source are not checked.",
     "failed": "The reconciliation did not work. Please reconcile again; if it stays so, ask the administration.",
     "verdict": {
       "no_sources": "No source is connected to the ledger inbox, so nothing was reconciled. What is not connected, such as donations or fees, is not checked here.",
@@ -2629,8 +2631,8 @@
     "explain": {
       "booked": "Taken into the cash book as a new entry.",
       "matched": "Nothing was booked here: the entry was assigned to an entry already in the cash book. Look at a few samples.",
-      "ignored_cutoff": "Lies before the cutoff and was therefore ignored when fetching; until then the treasury booked by hand.",
-      "ignored": "Someone ignored the suggestion on purpose, for example because it was booked by hand already. Each suggestion in the ledger inbox shows the reason.",
+      "ignored_cutoff": "Lies before the cutoff and was therefore ignored when fetching; until then the treasury booked by hand. The list shows all ignored suggestions, with the reason.",
+      "ignored": "Someone ignored the suggestion on purpose, for example because it was booked by hand already. The list shows all ignored suggestions, with the reason.",
       "open": "Fetched, but neither booked nor ignored. Whoever may book decides that in the ledger inbox.",
       "superseded": "The source changed or reversed the entry later; the newer state counts.",
       "gone": "The treasury has these entries, but the source no longer lists them for the year – for example because they were deleted there, moved to another day or restored from a backup.",
@@ -2640,8 +2642,8 @@
     "link": {
       "booked": "Booked suggestions of {{name}} from {{year}}",
       "matched": "Matched suggestions of {{name}} from {{year}}",
-      "ignored_cutoff": "Ignored suggestions of {{name}} from {{year}}",
-      "ignored": "Ignored suggestions of {{name}} from {{year}}",
+      "ignored_cutoff": "Ignored suggestions of {{name}} from {{year}}, including those before the cutoff",
+      "ignored": "Ignored suggestions of {{name}} from {{year}}, including those ignored for another reason",
       "open": "Open suggestions of {{name}} from {{year}}",
       "superseded": "Outdated suggestions of {{name}} from {{year}}",
       "not_fetched": "{{name}} in the ledger inbox"

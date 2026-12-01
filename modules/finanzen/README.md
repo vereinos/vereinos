@@ -161,7 +161,7 @@ Für `book`, `match` und `ignore` gilt, in dieser Reihenfolge nach der Form: Res
 - `gone_items` (`n`, `date`, `kind`, `direction`, `amount_cents`, `state`) und `missing_items` (`id`, `rev`) wie die Listen der Prüfseite (höchstens 1000, `count`, `truncated`).
 - `verdict`: `no_sources`, `deviations`, `incomplete`, `pending` oder `ok` – `ok` nur, wenn jede Quelle `complete` ist und nichts offen, nicht abgeholt, verschwunden oder fehlend ist.
 
-Höchstens 50 Seiten zu 2000 IDs je Quelle, 10 s je Seite, 20 s insgesamt; eine Abstimmung zur Zeit, danach 5 s Pause für dasselbe Konto (`429 reconciliation_busy`, `Retry-After: 5`); eine während der Abstimmung getrennte Quelle ist `missing`. Nichts wird gespeichert, kein Prüfprotokoll, keine Zählung von Fehlschlägen; nicht in `facts_sha256`. Regeln: [Verfahrensdokumentation](../../docs/finanzen-verfahren.md#13-kassenprüfung).
+Höchstens 50 Seiten zu 2000 IDs je Quelle, 10 s je Seite, 20 s insgesamt; eine Abstimmung zur Zeit, nach einer erfolgreichen 5 s Pause für dasselbe Konto (`429 reconciliation_busy`, `Retry-After: 5`; die Oberfläche wartet sie einmal selbst ab und hält das Ergebnis 60 s); eine während der Abstimmung getrennte Quelle ist `missing`. Nichts wird gespeichert, kein Prüfprotokoll, keine Zählung von Fehlschlägen; nicht in `facts_sha256`. Regeln: [Verfahrensdokumentation](../../docs/finanzen-verfahren.md#13-kassenprüfung).
 
 ### Einrichtungs-Assistent (F2a-iii)
 

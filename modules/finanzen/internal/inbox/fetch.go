@@ -40,8 +40,8 @@ const (
 	DailyBudget = 5*time.Minute - PageTimeout
 	DailyHard   = 5 * time.Minute
 	DailyPages  = 50
-	// ReconcileRest lies between the end of a reconciliation and the next
-	// one of the same account.
+	// ReconcileRest lies between the end of a successful reconciliation
+	// and the next one of the same account.
 	ReconcileRest = 5 * time.Second
 )
 
@@ -104,7 +104,7 @@ type Fetcher struct {
 	// dailyTried is the day the daily run last tried each source.
 	dailyTried map[string]time.Time
 	// reconcileRest is, per account, the end of its rest after a
-	// reconciliation (ids.go).
+	// successful reconciliation (ids.go).
 	reconcileRest map[string]time.Time
 }
 

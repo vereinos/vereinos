@@ -28,6 +28,20 @@ const MAX_LIST = 1000;
 /** The query key: its own, so a reload of the audit page does not ask every source again. */
 export const reconciliationKey = (year: number) => ['reconciliation', year] as const;
 
+/**
+ * How long the result of a year stays: coming back within it (a link into
+ * the ledger inbox and back, another year and back) shows it with its time
+ * and asks nobody; "Erneut abgleichen" asks on purpose.
+ */
+export const RECONCILE_KEEP_MS = 60_000;
+/** The longest Retry-After the section waits for on its own. */
+const MAX_WAIT_S = 30;
+
+/** The seconds of a 429 the section waits out once on its own; null for any other error. */
+function waitFor(error: unknown): number | null {
+  return error instanceof ApiError && error.status === 429 && error.retryAfter !== undefined && error.retryAfter <= MAX_WAIT_S ? error.retryAfter : null;
+}
+
 /** The groups a source shows: those with entries, and the two deviations always, so that a 0 says "nothing missing". */
 export function shownGroups(g: ReconcileGroups): (keyof ReconcileGroups)[] {
   const cash = RECONCILE_CASH_GROUPS.filter((k) => g[k].count > 0 || k === 'gone');
@@ -105,18 +119,22 @@ function Body({ year }: { year: number }) {
   const q = useQuery({
     queryKey: reconciliationKey(year),
     queryFn: () => api.auditReconciliation(year),
-    gcTime: 0,
-    staleTime: Infinity,
-    retry: false,
+    gcTime: RECONCILE_KEEP_MS,
+    staleTime: RECONCILE_KEEP_MS,
+    // The rest after a reconciliation: once after Retry-After, as "gleich geht es weiter".
+    retry: (failures, error) => failures === 0 && waitFor(error) !== null,
+    retryDelay: (_, error) => (waitFor(error) ?? 0) * 1000,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+  const waiting = q.isFetching && q.failureCount > 0;
   const again = (
     <Button type="button" variant="ghost" className="-ms-3 self-start px-3" disabled={q.isFetching} onClick={() => void q.refetch()}>
       {t('reconciliation.again')}
     </Button>
   );
   const forbidden = q.isError && q.error instanceof ApiError && q.error.status === 403;
+  const busy = q.isError && q.error instanceof ApiError && q.error.code === 'reconciliation_busy';
   if (forbidden && !q.isFetching) return <NeedRead />;
   const r = !q.isFetching && !q.isError ? q.data : undefined;
   return (
@@ -126,7 +144,7 @@ function Body({ year }: { year: number }) {
         {q.isFetching ? (
           <p className="text-body-medium inline-flex items-start gap-2">
             <LoaderCircle aria-hidden="true" className="text-primary mt-0.5 size-5 shrink-0 animate-spin motion-reduce:animate-none" />
-            <span className="min-w-0 break-words">{t('reconciliation.loading')}</span>
+            <span className="min-w-0 break-words">{t(waiting ? 'reconciliation.waiting' : 'reconciliation.loading')}</span>
           </p>
         ) : (
           r && <Verdict r={r} />
@@ -135,11 +153,14 @@ function Body({ year }: { year: number }) {
       <div aria-busy={q.isFetching} data-reconcile-result="" className="flex flex-col gap-3">
         {!q.isFetching && q.isError && (
           <div className="flex flex-col gap-1">
-            <p role="alert" className="text-body-medium inline-flex items-start gap-2">
-              <CircleAlert aria-hidden="true" className="text-error mt-0.5 size-5 shrink-0" />
-              <span className="min-w-0 break-words">
-                {t(q.error instanceof ApiError && q.error.code === 'reconciliation_busy' ? 'reconciliation.busy' : 'reconciliation.failed')}
-              </span>
+            {/* A rest is no failure: neutral, and said politely. */}
+            <p role={busy ? 'status' : 'alert'} data-reconcile-error={busy ? 'busy' : 'failed'} className="text-body-medium inline-flex items-start gap-2">
+              {busy ? (
+                <Clock aria-hidden="true" className="text-on-surface-variant mt-0.5 size-5 shrink-0" />
+              ) : (
+                <CircleAlert aria-hidden="true" className="text-error mt-0.5 size-5 shrink-0" />
+              )}
+              <span className="min-w-0 break-words">{t(busy ? 'reconciliation.busy' : 'reconciliation.failed')}</span>
             </p>
             {again}
           </div>
@@ -154,7 +175,7 @@ function Body({ year }: { year: number }) {
               </div>
             </div>
             {r.sources.length > 0 && (
-              <ul className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
+              <ul className="gap-3 md:columns-2">
                 {r.sources.map((s) => (
                   <SourceCard key={s.module} s={s} year={r.year} />
                 ))}
@@ -234,14 +255,20 @@ function SourceCard({ s, year }: { s: ReconcileSource; year: number }) {
   };
   const g = s.groups;
   return (
-    <li data-reconcile-source={s.module} className="bg-surface-container-low border-outline-variant rounded-medium flex min-w-0 flex-col gap-3 border p-4">
+    <li
+      data-reconcile-source={s.module}
+      className="bg-surface-container-low border-outline-variant rounded-medium mb-3 flex min-w-0 break-inside-avoid last:mb-0 flex-col gap-3 border p-4"
+    >
       <h3 className="text-title-medium break-words">{name}</h3>
       {finding === 'incomplete' || g === null ? (
         <>
           <Line icon={<TriangleAlert aria-hidden="true" data-icon="warn" className={cn(ICON, 'text-on-surface-variant')} />} data-reconcile-state={s.state}>
             {t(`reconciliation.state.${s.state}`)}
           </Line>
-          {s.state !== 'complete' && <p className="text-body-medium break-words">{t(`reconciliation.todo.${s.state}`)}</p>}
+          <p className="text-body-medium break-words" data-reconcile-todo="">
+            {t('reconciliation.notChecked')}
+            {s.state !== 'complete' && ` ${t(`reconciliation.todo.${s.state}`)}`}
+          </p>
         </>
       ) : (
         <>

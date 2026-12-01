@@ -47,7 +47,7 @@ const MaxIDPages = 50
 const idsLimit = vosconform.MaxLedgerIDsPage
 
 // ErrReconcileBusy means a reconciliation runs already, or the same
-// account ended one less than Config.ReconcileRest ago.
+// account ended one successfully less than Config.ReconcileRest ago.
 var ErrReconcileBusy = errors.New("inbox: reconciliation running")
 
 // idsPage is a page of vos-ledger-ids.v1.
@@ -211,7 +211,7 @@ func Unreachable(year int, sources []store.LedgerSource, now time.Time) Reconcil
 // Reconcile reconciles every connected source with its IDs of year, one
 // after the other within Config.ManualBudget; the sources the budget does
 // not reach are timeout. One reconciliation at a time, and the account sub
-// starts none within Config.ReconcileRest after its last one ended, else
+// starts none within Config.ReconcileRest after its last successful one, else
 // ErrReconcileBusy: so nobody holds the one place by asking in a loop. It
 // runs beside a fetch. Errors are those of the store.
 func (f *Fetcher) Reconcile(ctx context.Context, year int, sub string) (Reconciliation, error) {
@@ -224,10 +224,21 @@ func (f *Fetcher) Reconcile(ctx context.Context, year int, sub string) (Reconcil
 	if !f.reconcileMay(sub) {
 		return Reconciliation{}, ErrReconcileBusy
 	}
-	defer f.reconcileEnded(sub)
-	start := time.Now()
 	ctx, cancel := context.WithTimeout(ctx, f.cfg.ManualBudget)
 	defer cancel()
+	out, err := f.reconcile(ctx, year)
+	// Only a run that ended within its budget, with its caller still
+	// waiting, rests the account: after a failure, a cancel or a timeout
+	// the next try may come at once.
+	if err == nil && ctx.Err() == nil {
+		f.reconcileEnded(sub)
+	}
+	return out, err
+}
+
+// reconcile is one run of Reconcile within the budget of ctx.
+func (f *Fetcher) reconcile(ctx context.Context, year int) (Reconciliation, error) {
+	start := time.Now()
 	// The store reads only; the budget running out between two sources
 	// must not turn into an error of the treasury.
 	db := context.WithoutCancel(ctx)

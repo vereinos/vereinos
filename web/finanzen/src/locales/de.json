@@ -2580,7 +2580,9 @@
     "again": "Erneut abgleichen",
     "checkedAt": "Stand der Abstimmung: {{time}}",
     "notStored": "Die Abstimmung wird jedes Mal frisch abgefragt und nicht gespeichert. Sie steht weder im Prüfentwurf noch im Prüfbericht. Notiert das Ergebnis mit Datum und Uhrzeit, wenn es für eure Prüfung wichtig ist.",
-    "busy": "Gerade läuft schon eine Abstimmung, oder eine ist eben erst zu Ende gegangen. Bitte in ein paar Sekunden erneut abgleichen.",
+    "busy": "Es läuft gerade eine Abstimmung. In ein paar Sekunden könnt ihr erneut abgleichen.",
+    "waiting": "Kurze Pause nach der letzten Abstimmung. Gleich geht es weiter …",
+    "notChecked": "Darum sind die Einträge dieser Quelle nicht geprüft.",
     "failed": "Die Abstimmung hat nicht geklappt. Bitte erneut abgleichen; bleibt es so, die Administration fragen.",
     "verdict": {
       "no_sources": "Am Eingangskorb ist keine Quelle angeschlossen, darum wurde nichts abgeglichen. Was nicht angeschlossen ist, etwa Spenden oder Beiträge, ist hier nicht geprüft.",
@@ -2629,8 +2631,8 @@
     "explain": {
       "booked": "Als neue Buchung ins Kassenbuch übernommen.",
       "matched": "Hier wurde nichts gebucht: Der Eintrag wurde einer Buchung zugeordnet, die schon im Kassenbuch stand. Seht euch Stichproben an.",
-      "ignored_cutoff": "Liegt vor dem Stichtag und wurde darum beim Abholen ignoriert; bis dahin hat die Kasse von Hand gebucht.",
-      "ignored": "Jemand hat den Vorschlag bewusst ignoriert, etwa weil er schon von Hand gebucht war. Den Grund zeigt jeder Vorschlag im Eingangskorb.",
+      "ignored_cutoff": "Liegt vor dem Stichtag und wurde darum beim Abholen ignoriert; bis dahin hat die Kasse von Hand gebucht. Die Liste zeigt alle ignorierten Vorschläge, mit Grund.",
+      "ignored": "Jemand hat den Vorschlag bewusst ignoriert, etwa weil er schon von Hand gebucht war. Die Liste zeigt alle ignorierten Vorschläge, mit Grund.",
       "open": "Abgeholt, aber weder gebucht noch ignoriert. Das entscheidet im Eingangskorb, wer buchen darf.",
       "superseded": "Die Quelle hat den Eintrag später geändert oder storniert; es zählt der neuere Stand.",
       "gone": "Die Kasse hat diese Einträge, die Quelle meldet sie für das Jahr aber nicht mehr – etwa weil sie dort gelöscht, auf einen anderen Tag gelegt oder aus einer Sicherung wiederhergestellt wurde.",
@@ -2640,8 +2642,8 @@
     "link": {
       "booked": "Gebuchte Vorschläge von {{name}} aus {{year}}",
       "matched": "Verknüpfte Vorschläge von {{name}} aus {{year}}",
-      "ignored_cutoff": "Ignorierte Vorschläge von {{name}} aus {{year}}",
-      "ignored": "Ignorierte Vorschläge von {{name}} aus {{year}}",
+      "ignored_cutoff": "Ignorierte Vorschläge von {{name}} aus {{year}}, darunter die vor dem Stichtag",
+      "ignored": "Ignorierte Vorschläge von {{name}} aus {{year}}, darunter die aus anderem Grund",
       "open": "Offene Vorschläge von {{name}} aus {{year}}",
       "superseded": "Überholte Vorschläge von {{name}} aus {{year}}",
       "not_fetched": "{{name}} im Eingangskorb"
