@@ -125,3 +125,8 @@ export function reasonError(reason: string): string | null {
   if (n > MAX_REASON) return 'reserves.create.tooLong';
   return null;
 }
+
+/** The file name of the CSV of the moves of a reserve as printout.ReserveMovesCSVName: the first eight characters of its id, anything outside [0-9a-f-] as "x"; never the name. */
+export function reserveMovesCSVName(id: string): string {
+  return `ruecklage-${[...id].slice(0, 8).map((c) => (/^[0-9a-f-]$/.test(c) ? c : 'x')).join('')}.csv`;
+}

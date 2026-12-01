@@ -1719,8 +1719,8 @@
     "reason": "Reason: {{reason}}",
     "reverses": "corrects: {{kind}} of {{day}} over {{amount}}",
     "reversed": "corrected",
-    "afterAudit": "recorded after the audit note",
-    "afterAuditHelp": "The mark “recorded after the audit note” in the help",
+    "afterAudit": "recorded after audit",
+    "afterAuditHelp": "The mark “recorded after audit” in the help",
     "col": {
       "day": "Day",
       "kind": "Kind",
@@ -1808,6 +1808,7 @@
     }
   },
   "reserve": {
+    "csv": "Moves as CSV",
     "title": "History of the reserve",
     "purpose": "Purpose",
     "balance": "State after every move",

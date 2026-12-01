@@ -9,11 +9,11 @@ import { expectHelp, menu, openMenuEntry, plain, signIn, slot, status, t } from 
 // from the overview, the empty state, a free reserve created and an
 // allocation entered (the hint free_cap shows), the allocation reversed
 // with a reason, a second reserve created and deleted, the printout, the
-// history of the reserve and back to its year, the CSV (F6-iii), then
-// Lea (finanzen.lesen without finanzen.abschliessen) reads the list
-// without a button to change it. The four projects share one database:
-// each takes names of its own (slot and a suffix, so a retry does not
-// meet its first try).
+// history of the reserve with the CSV of its moves (F6-iv) and back to
+// its year, the CSV (F6-iii), then Lea (finanzen.lesen without
+// finanzen.abschliessen) reads the list without a button to change it.
+// The four projects share one database: each takes names of its own
+// (slot and a suffix, so a retry does not meet its first try).
 const PERSON_COOKIE = 'vos_testcore_person';
 
 function coreHost(info: TestInfo): string {
@@ -182,10 +182,26 @@ test('Rücklagen', async ({ page, context, vos }, info) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
   await vos.check('Rücklage Verlauf');
 
-  // The mark "nach dem Prüfvermerk eingetragen": the running year has no
+  // The CSV of every move of the reserve (F6-iv): named after the id,
+  // without name, purpose, reference or reason.
+  const id = new URL(page.url()).pathname.split('/').at(-1)!;
+  const movesName = `ruecklage-${id.slice(0, 8)}.csv`;
+  const movesButton = page.getByRole('button', { name: t('reserve.csv'), exact: true });
+  const [movesDownload] = await Promise.all([page.waitForEvent('download'), movesButton.click()]);
+  expect(movesDownload.suggestedFilename()).toBe(movesName);
+  await expect(status(page, t('overview.csvDone', { name: movesName }))).toBeVisible();
+  const movesFile = await pageFetch(page, 'GET', `/api/reserves/${id}/moves.csv`);
+  expect(movesFile.status).toBe(200);
+  expect(movesFile.headers['content-disposition']).toContain(movesName);
+  expect(movesFile.text).toContain('Gegeneintrag Zuführung');
+  for (const never of [free, `Probe ${free}`, `Protokoll MV ${n}`, `Falsches Jahr ${n}`]) expect(movesFile.text).not.toContain(never);
+  await movesButton.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  await vos.check('Rücklage Verlauf CSV');
+
+  // The mark "nach Prüfung eingetragen": the running year has no
   // audit note in the shared database, so the real answers are read
   // (pageFetch) and served with after_audit set on the moves of this reserve.
-  const id = new URL(page.url()).pathname.split('/').at(-1)!;
   const late = (body: string) => {
     const mark = (m: { reserve_id: string; after_audit: boolean }) => (m.reserve_id === id ? { ...m, after_audit: true } : m);
     const v = JSON.parse(body) as { moves?: { reserve_id: string; after_audit: boolean }[]; reserves?: { moves: { reserve_id: string; after_audit: boolean }[] }[] };

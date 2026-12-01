@@ -55,4 +55,4 @@ The **overview** and the list also offer, to anyone with the right **Read**:
 - Its column “Bewegungen nach Prüfvermerk” says “ja” when a move of the year was [recorded after the audit note](/hilfe/finanzen-ruecklagen-verlauf#nach-pruefung); in the row “Summe” it stays empty.
 - Purpose, reference, reason and single moves are neither in the report nor in the CSV, because both are passed on.
 
-The **history** of a reserve over every year and the mark **recorded after the audit note** are explained in [History of a reserve](/hilfe/finanzen-ruecklagen-verlauf).
+The **history** of a reserve over every year and the mark **recorded after audit** are explained in [History of a reserve](/hilfe/finanzen-ruecklagen-verlauf).

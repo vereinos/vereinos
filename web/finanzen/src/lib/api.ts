@@ -263,6 +263,8 @@ export const api = {
   reserve: (rid: string) => request<ReserveDetail>('GET', `/api/reserves/${id(rid)}`),
   /** The reserves of a year with a move as CSV, without purpose, reference or reason (F6-iii). */
   reservesCSV: (year: number) => getBlob(`/api/years/${year}/reserves.csv`, 'text/csv'),
+  /** Every move of a reserve as CSV, without name, purpose, reference or reason (F6-iv); 404 not_found. */
+  reserveMovesCSV: (rid: string) => getBlob(`/api/reserves/${id(rid)}/moves.csv`, 'text/csv'),
   createReserve: (body: ReserveInput) => request<unknown>('POST', '/api/reserves', body),
   /** Only without a move; 409 reserve_has_moves otherwise. */
   deleteReserve: (rid: string) => request<void>('DELETE', `/api/reserves/${id(rid)}`),
