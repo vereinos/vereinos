@@ -1,12 +1,16 @@
-import { useQuery } from '@tanstack/react-query';
-import { CircleAlert, CircleCheck, Clock, Info, LoaderCircle, TriangleAlert } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { BookmarkCheck, CircleAlert, CircleCheck, Clock, Info, LoaderCircle, TriangleAlert } from 'lucide-react';
+import { type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { keys } from '@/api/hooks';
+import { ConfirmDialog } from '@/components/confirm-dialog';
+import { Message } from '@/components/message';
 import { HelpLink } from '@/components/page';
 import { api, ApiError } from '@/lib/api';
+import { errorKey } from '@/lib/errors';
 import { formatDay, formatTime } from '@/lib/format';
 import { sourceName } from '@/lib/inbox';
 import { formatCents } from '@/lib/money';
@@ -18,10 +22,35 @@ import {
   type ReconcileGroups,
   type ReconcileSource,
   type ReconcileVerdict,
+  type RecordedReconciliation,
 } from '@/types';
 
 /** The help page of the reconciliation (docs/hilfe/<lang>/finanzen-abstimmung.md). */
 export const RECONCILE_HELP = '/hilfe/finanzen-abstimmung';
+/** The help page of recording its state (docs/hilfe/<lang>/finanzen-abstimmung-festhalten.md). */
+export const RECORD_HELP = '/hilfe/finanzen-abstimmung-festhalten';
+
+/** The query key of the recorded state of a year (F8-iv-b). */
+export const recordedKey = (year: number) => ['reconciliation-recorded', year] as const;
+
+/**
+ * Why the state cannot be recorded (F8-iv-b), as the audit page knows it:
+ * the year is open, a draft froze it, the year is audited, or the session
+ * kept the books of the year; null when it can.
+ */
+export type RecordLock = 'open' | 'draft' | 'audited' | 'conflict' | null;
+
+/** Codes of recording with a text of their own (reconciliation.record.error.<code>). */
+export const RECORD_ERRORS = ['reconciliation_expired', 'draft_open', 'audited', 'year_open', 'auditor_is_bookkeeper', 'restore_unconfirmed'] as const;
+/** Codes after which the audit page is no longer the server's: it loads again. */
+const RECORD_RELOAD = ['draft_open', 'audited', 'year_open', 'auditor_is_bookkeeper'];
+
+/** What a recorded state says of itself: until when it can be replaced, or why it no longer counts. */
+export function recordedState(rec: Pick<RecordedReconciliation, 'closing_id'>, lock: RecordLock, closingId: string | null): 'open' | 'draft' | 'audited' | 'oldClosing' {
+  if (closingId !== null && rec.closing_id !== closingId) return 'oldClosing';
+  if (lock === 'draft' || lock === 'audited') return lock;
+  return 'open';
+}
 /** The most items of a list (store.MaxAuditList). */
 const MAX_LIST = 1000;
 
@@ -87,7 +116,7 @@ const LINK = 'text-primary inline-flex min-h-12 items-center underline underline
  * says "passen zusammen" only when every source answered completely and
  * nothing is open, not fetched, gone or missing.
  */
-export function AuditReconciliationSection({ year }: { year: number }) {
+export function AuditReconciliationSection({ year, lock = null, closingId = null }: { year: number; lock?: RecordLock; closingId?: string | null }) {
   const { t } = useTranslation();
   const may = usePermissions();
   return (
@@ -99,7 +128,7 @@ export function AuditReconciliationSection({ year }: { year: number }) {
         <HelpLink href={`${RECONCILE_HELP}#abstimmung`} label={t('reconciliation.help')} className="-ms-3" />
       </div>
       <p className="text-body-medium text-on-surface-variant">{t('reconciliation.intro', { year })}</p>
-      {may.read ? <Body year={year} /> : <NeedRead />}
+      {may.read ? <Body year={year} lock={lock} closingId={closingId} /> : <NeedRead />}
     </section>
   );
 }
@@ -114,7 +143,7 @@ function NeedRead() {
   );
 }
 
-function Body({ year }: { year: number }) {
+function Body({ year, lock, closingId }: { year: number; lock: RecordLock; closingId: string | null }) {
   const { t, i18n } = useTranslation();
   const q = useQuery({
     queryKey: reconciliationKey(year),
@@ -171,7 +200,7 @@ function Body({ year }: { year: number }) {
               <Info aria-hidden="true" className="text-on-surface-variant mt-0.5 size-5 shrink-0" />
               <div className="flex min-w-0 flex-col gap-1 break-words">
                 <p className="font-medium">{t('reconciliation.checkedAt', { time: formatTime(r.checked_at, i18n.language) })}</p>
-                <p>{t('reconciliation.notStored')}</p>
+                <p>{t('reconciliation.kept')}</p>
               </div>
             </div>
             {r.sources.length > 0 && (
@@ -185,7 +214,124 @@ function Body({ year }: { year: number }) {
           </>
         )}
       </div>
+      <RecordPart year={year} r={r} refreshing={q.isFetching} lock={lock} closingId={closingId} />
     </>
+  );
+}
+
+/**
+ * Recording the state for the report of the audit (F8-iv-b): the state
+ * recorded so far and until when it can be replaced, and "Stand
+ * festhalten" with a question, or why it no longer goes. The server takes
+ * the numbers it holds for this account; the page sends only the time of
+ * the result it shows.
+ */
+function RecordPart({ year, r, refreshing, lock, closingId }: { year: number; r: AuditReconciliation | undefined; refreshing: boolean; lock: RecordLock; closingId: string | null }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const qc = useQueryClient();
+  const recorded = useQuery({ queryKey: recordedKey(year), queryFn: () => api.recordedReconciliation(year), refetchOnWindowFocus: false });
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState<string | null>(null);
+  const [error, setError] = useState<{ code: string; key: string } | null>(null);
+  const sending = useRef(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const rec = recorded.data?.recorded ?? null;
+  const record = async () => {
+    if (!r || sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setDone(null);
+    setError(null);
+    try {
+      const answer = await api.recordReconciliation(year, r.checked_at);
+      qc.setQueryData(recordedKey(year), answer);
+      setDone(t('reconciliation.record.done', { time: formatTime(answer.recorded.checked_at, lang) }));
+    } catch (e) {
+      const code = e instanceof ApiError ? (e.code ?? '') : '';
+      const own = (RECORD_ERRORS as readonly string[]).includes(code);
+      setError({ code: own ? code : 'failed', key: own ? `reconciliation.record.error.${code}` : errorKey(e) });
+      if (RECORD_RELOAD.includes(code)) {
+        void qc.invalidateQueries({ queryKey: keys.auditOf(year) });
+        void qc.invalidateQueries({ queryKey: recordedKey(year) });
+      }
+    } finally {
+      sending.current = false;
+      setBusy(false);
+      setAsking(false);
+    }
+  };
+  const time = r ? formatTime(r.checked_at, lang) : '';
+  return (
+    <div data-reconcile-record="" className="border-outline-variant flex flex-col gap-3 border-t pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
+        <h3 className="text-title-medium">{t('reconciliation.record.heading')}</h3>
+        <HelpLink href={`${RECORD_HELP}#festhalten`} label={t('reconciliation.record.help')} className="-ms-3" />
+      </div>
+      {rec ? (
+        <div data-recorded={recordedState(rec, lock, closingId)} className="text-body-medium border-outline-variant rounded-medium flex items-start gap-2 border p-3">
+          <BookmarkCheck aria-hidden="true" className="text-primary mt-0.5 size-5 shrink-0" />
+          <div className="flex min-w-0 flex-col gap-1 break-words">
+            <p className="font-medium">
+              {t('reconciliation.record.recorded', { time: formatTime(rec.checked_at, lang), verdict: t(`reconciliation.record.verdict.${rec.verdict}`) })}
+            </p>
+            <p>{t('reconciliation.record.recordedAt', { time: formatTime(rec.recorded_at, lang) })}</p>
+            <p>{t(`reconciliation.record.state.${recordedState(rec, lock, closingId)}`)}</p>
+          </div>
+        </div>
+      ) : (
+        recorded.isSuccess && (
+          <p data-recorded="none" className="text-body-medium text-on-surface-variant break-words">
+            {t('reconciliation.record.none')}
+          </p>
+        )
+      )}
+      {lock !== null ? (
+        <p data-record-locked={lock} className="text-body-medium inline-flex items-start gap-2">
+          <Info aria-hidden="true" className="text-on-surface-variant mt-0.5 size-5 shrink-0" />
+          <span className="min-w-0 break-words">{t(`reconciliation.record.locked.${lock}`)}</span>
+        </p>
+      ) : (
+        r && (
+          <div className="flex flex-col items-start gap-1">
+            <p className="text-body-medium break-words">{t('reconciliation.record.what', { time })}</p>
+            <Button ref={button} type="button" variant="default" disabled={busy || refreshing} onClick={() => setAsking(true)}>
+              {t('reconciliation.record.button')}
+            </Button>
+          </div>
+        )
+      )}
+      {error && (
+        <div className="flex flex-col gap-1">
+          <p role="alert" data-record-error={error.code} className="text-body-medium text-error inline-flex items-start gap-2">
+            <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+            <span className="min-w-0 break-words">{t(error.key)}</span>
+          </p>
+        </div>
+      )}
+      <Message text={done} />
+      <ConfirmDialog
+        open={asking}
+        title={t('reconciliation.record.title', { year })}
+        text={t('reconciliation.record.text', { time, year })}
+        confirm={t('reconciliation.record.confirm')}
+        tone="default"
+        busy={busy}
+        hold
+        onCancel={() => {
+          setAsking(false);
+          button.current?.focus();
+        }}
+        onConfirm={() => void record()}
+      >
+        <ul className="text-body-medium mb-4 flex list-disc flex-col gap-2 ps-5">
+          <li>{t('reconciliation.record.server')}</li>
+          <li>{t(rec ? 'reconciliation.record.replace' : 'reconciliation.record.first')}</li>
+          <li>{t('reconciliation.record.until')}</li>
+        </ul>
+      </ConfirmDialog>
+    </div>
   );
 }
 

@@ -13,6 +13,7 @@ import type {
   AuditNote,
   AuditPage,
   AuditReconciliation,
+  RecordedReconciliation,
   Budget,
   BudgetDetail,
   BudgetLine,
@@ -207,6 +208,10 @@ export class FakeServer {
   reconciliation: Record<number, AuditReconciliation> = {};
   /** While set, the reconciliation waits for it (only that call). */
   reconciliationHold: Promise<void> | null = null;
+  /** The checked_at of the last reconciliation answered per year: only that one can be recorded (F8-iv-b). */
+  heldCheckedAt: Record<number, string> = {};
+  /** The recorded state of the reconciliation by year (F8-iv-b). */
+  recorded: Record<number, RecordedReconciliation> = {};
   /** The versions of the budgets, oldest first, each with its lines (F5-i). */
   budgets: (Omit<Budget, 'in_cents' | 'out_cents' | 'lines_sha256'> & { lines: BudgetLine[] })[] = [];
   /** The reserves (F6-i) without their moves, in the order created. */
@@ -847,9 +852,33 @@ export class FakeServer {
         const note = this.audits.find((a) => a.year === year);
         return note ? file(`<!doctype html><title>Bericht der Kassenprüfung ${year}</title>`) : no(404, 'not_found');
       }
-      if (method === 'GET' && seg[5] === 'reconciliation') {
+      if (seg[5] === 'reconciliation') {
         if (!audit || !this.rights.includes(RIGHT_READ)) return no(403, 'forbidden');
-        return ok(this.reconciliation[year] ?? { year, checked_at: '2027-02-10T09:30:00Z', verdict: 'no_sources', sources: [] });
+        if (method === 'GET' && !seg[6]) {
+          const rec: AuditReconciliation = this.reconciliation[year] ?? { year, checked_at: '2027-02-10T09:30:00Z', verdict: 'no_sources', sources: [] };
+          this.heldCheckedAt[year] = rec.checked_at;
+          return ok(rec);
+        }
+        if (method === 'GET' && seg[6] === 'recorded') return ok({ recorded: this.recorded[year] ?? null });
+        if (method === 'POST' && seg[6] === 'record') {
+          const rec = this.reconciliation[year] ?? { year, checked_at: '2027-02-10T09:30:00Z', verdict: 'no_sources' as const, sources: [] };
+          if (!body?.checked_at || body.checked_at !== this.heldCheckedAt[year]) return no(409, 'reconciliation_expired');
+          const page = this.auditOf(year);
+          if (this.years.find((y) => y.year === year)?.state !== 'CLOSED' || !page.closing) return no(409, 'year_open');
+          if (page.audit) return no(409, 'audited');
+          if (page.draft) return no(409, 'draft_open');
+          if (this.auditConflict) return no(409, 'auditor_is_bookkeeper');
+          this.recorded[year] = {
+            year,
+            closing_id: page.closing.id,
+            checked_at: rec.checked_at,
+            recorded_at: `${this.today}T10:00:00.000000Z`,
+            verdict: rec.verdict,
+            sources: rec.sources.map(({ module, name, cutoff_on, state, groups }) => ({ module, name, cutoff_on, state, groups: state === 'complete' ? groups : null })),
+          };
+          return ok({ recorded: this.recorded[year] });
+        }
+        return no(404, 'not_found');
       }
       if (!audit) return no(403, 'forbidden');
       const page = this.auditOf(year);

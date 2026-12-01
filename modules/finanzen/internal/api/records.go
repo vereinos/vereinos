@@ -54,6 +54,11 @@ const (
 	recordAuditSignatures = "audit_signatures"
 )
 
+// recordAuditReconciliations is the record of audit_reconciliations
+// (F8-iv-b): no person, listed so purpose and period of the table are on
+// record.
+const recordAuditReconciliations = "audit_reconciliations"
+
 // recordBudgets is the record of budgets with budget_lines (F5-i);
 // /vos/erase names it in retained when the subject created or adopted an
 // adopted version.
@@ -272,8 +277,8 @@ var processing = []record{
 		ID: recordAuditLog, Storage: "audit_log", Subjects: bookkeepers, LegalBasis: legitimateInterest, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
 		Purpose: i18n{
-			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien, Kostenstellen und Teilkassen geändert, wer gebucht, storniert oder eine Kasse gezählt wer eine Wiederherstellung bestätigt und wer einen Entwurf des Prüfvermerks angelegt, verworfen oder unterschrieben, wer das Wiederöffnen eines Jahres beantragt, bestätigt, abgelehnt oder zurückgezogen (ohne Grund) und wer einen Haushaltsplan angelegt, geändert, beschlossen oder verworfen hat (ohne Beträge und Fundstelle), wer eine Rücklage angelegt oder gelöscht, eine Zuführung, Auflösung oder einen Gegeneintrag eingetragen hat (ohne Beträge, Namen, Zweck, Fundstelle und Grund); dazu Fristlauf und Monatsanker (Kassenprüfung, Teil der Verfahrensdokumentation)",
-			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories, cost centres and sub cash boxes, who booked or reversed entries or counted a cash box who confirmed a restore and who opened, discarded or signed a draft of the audit note, who requested, confirmed, declined or withdrew reopening a year (without the reason) and who drew up, changed, adopted or discarded a budget (without amounts and reference), who created or deleted a reserve or recorded an allocation, a release or a reversal (without amounts, names, purpose, reference and reason), and when; also the purge run and the monthly anchor (audit of the books, part of the process documentation)",
+			De: "Prüfprotokoll: wer wann Einstellungen, Geschäftsjahre, Konten, Anfangsbestände, Kategorien, Kostenstellen und Teilkassen geändert, wer gebucht, storniert oder eine Kasse gezählt wer eine Wiederherstellung bestätigt und wer einen Entwurf des Prüfvermerks angelegt, verworfen oder unterschrieben und wer den Stand der Abstimmung mit den Quellen festgehalten hat (ohne Urteil und Zahlen), wer das Wiederöffnen eines Jahres beantragt, bestätigt, abgelehnt oder zurückgezogen (ohne Grund) und wer einen Haushaltsplan angelegt, geändert, beschlossen oder verworfen hat (ohne Beträge und Fundstelle), wer eine Rücklage angelegt oder gelöscht, eine Zuführung, Auflösung oder einen Gegeneintrag eingetragen hat (ohne Beträge, Namen, Zweck, Fundstelle und Grund); dazu Fristlauf und Monatsanker (Kassenprüfung, Teil der Verfahrensdokumentation)",
+			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories, cost centres and sub cash boxes, who booked or reversed entries or counted a cash box who confirmed a restore and who opened, discarded or signed a draft of the audit note and who recorded the state of the reconciliation with the sources (without verdict and figures), who requested, confirmed, declined or withdrew reopening a year (without the reason) and who drew up, changed, adopted or discarded a budget (without amounts and reference), who created or deleted a reserve or recorded an allocation, a release or a reversal (without amounts, names, purpose, reference and reason), and when; also the purge run and the monthly anchor (audit of the books, part of the process documentation)",
 		},
 		Categories: i18n{
 			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Objekts, Art der Änderung; keine Texte, Beträge oder Namen",
@@ -490,6 +495,20 @@ var processing = []record{
 			De: fmt.Sprintf("Mindestens bis zum 31.12. des Jahres der Bewegung + %d Jahre; mit ihrer Rücklage gelöscht, also solange die Rücklage besteht und bis zum Ende der Frist ihrer letzten Bewegung", retention.RecordYears),
 			En: fmt.Sprintf("At least until December 31st of the year of the move + %d years; deleted with its reserve, so as long as the reserve is held and until the end of the period of its last move", retention.RecordYears),
 		},
+	},
+	{
+		ID: recordAuditReconciliations, Storage: "audit_reconciliations",
+		Subjects:   i18n{De: "Keine Personen: Zahlen des Vereins und seiner Module", En: "No persons: figures of the club and its modules"},
+		LegalBasis: legitimateInterest, Recipients: auditorsOnly, RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
+		Purpose: i18n{
+			De: "Kassenprüfung: Nachweis, wie Kasse und Quellen des Eingangskorbs zum Zeitpunkt der Prüfung zusammenpassten (Abschnitt des Prüfberichts)",
+			En: "Audit of the books: proof of how the cash book and the sources of the ledger inbox matched at the time of the audit (section of the audit report)",
+		},
+		Categories: i18n{
+			De: "Jahr, Abschluss, Zeitpunkte der Abstimmung und des Festhaltens, Urteil; je Quelle Modul, Name, Stichtag, Zustand und Anzahl und Summen je Gruppe; keine Kennungen von Einträgen, keine Personendaten, kein Konto (wer festgehalten hat, steht nur im Prüfprotokoll)",
+			En: "Year, closing, times of the reconciliation and of recording it, verdict; per source module, name, cutoff, state and count and sums per group; no IDs of entries, no personal data, no account (who recorded it stands in the audit log only)",
+		},
+		Retention: recordPeriod,
 	},
 	{
 		ID: "audit_drafts", Storage: "audit_drafts", Subjects: auditors, LegalBasis: legitimateInterest, Recipients: auditorsOnly,

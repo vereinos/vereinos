@@ -2579,7 +2579,7 @@
     "loading": "The treasury is reconciling with the sources. This can take up to 20 seconds.",
     "again": "Reconcile again",
     "checkedAt": "Reconciliation as of {{time}}",
-    "notStored": "The reconciliation is not stored; the page keeps the result only briefly (about a minute). For a new one, tap “Reconcile again”. It is neither in the audit draft nor in the audit report. Note the result with date and time if it matters for your audit.",
+    "kept": "The page keeps the result only briefly (about a minute). It goes into the audit draft and the audit report only if you record it with “Record this state” before you create the audit draft.",
     "busy": "A reconciliation is running right now. You can reconcile again in a few seconds.",
     "waiting": "A short rest after the last reconciliation. It goes on in a moment …",
     "notChecked": "The entries of this source are not checked.",
@@ -2654,6 +2654,50 @@
     },
     "missingItem": "Identifier of the entry: {{id}} (version {{rev}})",
     "goneItem": "{{day}} · {{kind}} · {{amount}} · {{state}}",
-    "truncated": "Shown are the first {{max}} of {{count}}."
+    "truncated": "Shown are the first {{max}} of {{count}}.",
+    "record": {
+      "heading": "State for the audit report",
+      "help": "Help on recording",
+      "none": "No state recorded yet. Without a recorded state the reconciliation is not in the audit draft and the audit report.",
+      "what": "Record the result of {{time}} if it should be in the audit draft and the audit report.",
+      "button": "Record this state",
+      "title": "Record the state of the reconciliation for {{year}}?",
+      "text": "What is recorded is the result of {{time}} as this page shows it: the overall verdict and, per source, the cutoff, the groups and the amounts.",
+      "server": "The treasury takes the figures from its own reconciliation, not from this page. IDs of single entries are not recorded.",
+      "first": "The state goes into the audit draft and the audit report of the year.",
+      "replace": "The state recorded so far is replaced. Only the new one goes into the audit draft and the audit report.",
+      "until": "You can replace it until you create the audit draft. After that it stays as it is.",
+      "confirm": "Record",
+      "done": "The state of the reconciliation of {{time}} is recorded.",
+      "recorded": "Recorded: state of {{time}} – {{verdict}}",
+      "recordedAt": "Recorded on {{time}}.",
+      "verdict": {
+        "no_sources": "no source connected",
+        "deviations": "cash book and sources differ",
+        "incomplete": "not every source answered completely",
+        "pending": "not everything fetched or decided yet",
+        "ok": "cash book and sources agree"
+      },
+      "state": {
+        "open": "You can replace this state until you create the audit draft: reconcile again and record anew. The audit draft freezes it.",
+        "draft": "The audit draft has frozen this state; it is in the report of the draft. Replacing it works again only once the draft is discarded.",
+        "audited": "This state is in the audit report and no longer changes.",
+        "oldClosing": "This state belongs to an earlier closing of the year and does not go into the audit report. Reconcile again and record anew."
+      },
+      "locked": {
+        "open": "Recording works only once the year is closed.",
+        "draft": "Recording no longer works: there is an audit draft, and it froze the state. Whoever wants to record anew discards the draft first.",
+        "audited": "Recording no longer works: the year is audited, and the audit report does not change.",
+        "conflict": "You cannot record here because you worked on the books of this year. Someone else with the right “Audit the books” does it."
+      },
+      "error": {
+        "reconciliation_expired": "This state is too old. Reconcile again and then record it.",
+        "draft_open": "Meanwhile there is an audit draft, which froze the state. The page has been reloaded. Whoever wants to record anew discards the draft first.",
+        "audited": "Meanwhile the year has been audited, so nothing can be recorded any more. The page has been reloaded.",
+        "year_open": "Meanwhile the year is open again. Recording works only after the next closing. The page has been reloaded.",
+        "auditor_is_bookkeeper": "You worked on the books of this year and therefore cannot record anything. Someone else with the right “Audit the books” does it.",
+        "restore_unconfirmed": "After a restore, recording is locked until the next receipt numbers are confirmed. Ask the treasurer and record afterwards."
+      }
+    }
   }
 }

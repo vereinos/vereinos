@@ -277,3 +277,129 @@ func TestAuditNarrow(t *testing.T) {
 		}
 	}
 }
+
+// reconciled is the recorded reconciliation of the report: one source
+// with a deviation and one that did not answer.
+func reconciled() *store.AuditReconciliation {
+	return &store.AuditReconciliation{Year: 2025, ClosingID: "c", CheckedAt: "2026-02-14T09:30:00Z", RecordedAt: "2026-02-14T09:31:00.000000Z",
+		Verdict: store.VerdictDeviations, Sources: []store.RecordedSource{
+			{Module: "beitraege", Name: &store.SourceName{De: "Beiträge <Verein>", En: "Fees"}, CutoffOn: "2025-01-01", State: store.ReconcileComplete,
+				Groups: &store.ReconcileGroups{Booked: store.CashGroup{Count: 40, InCents: 120_000}, Matched: store.CashGroup{Count: 2, InCents: 5_000, OutCents: 1_000},
+					MissingInCash: store.SourceGroup{Count: 1}}},
+			{Module: "spenden", CutoffOn: "2025-03-01", State: "unavailable"},
+		}}
+}
+
+// TestAuditReconciliation: the section stands between "Prüfseite" and
+// "Stichprobe" with the verdict, both times and per source its groups
+// or why it is not checked; the reports without it stay as they were
+// (golden files above). A source that did not answer never ends in
+// "passen zusammen", whatever verdict is stored (AK 3, 5).
+func TestAuditReconciliation(t *testing.T) {
+	for _, tc := range []struct {
+		name, golden string
+		draft        bool
+	}{
+		{"draft", "audit_draft_reconciled.html", true},
+		{"note", "audit_note_reconciled.html", false},
+	} {
+		r := auditReport(tc.draft)
+		r.Reconciliation = reconciled()
+		page, err := Audit(r, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		html := string(page)
+		for _, want := range []string{
+			"<h2>Abstimmung mit den Quellen</h2>",
+			"<p>Kasse und Quellen weichen voneinander ab. Unten steht je Quelle, was nicht stimmt. Außerdem hat nicht jede Quelle vollständig geantwortet.</p>",
+			"<p>Stand der Abstimmung vom 14.02.2026, 10:30 Uhr, festgehalten am 14.02.2026, 10:31 Uhr.</p>",
+			"<h3>Beiträge &lt;Verein&gt;</h3>", "<p>Stichtag: 01.01.2025</p>",
+			// html/template writes "+" as &#43;.
+			`gebucht</th><td class="val">40 · &#43;1.200,00 €`, `verknüpft</th><td class="val">2 · &#43;50,00 € / -10,00 €`,
+			`in der Quelle nicht mehr vorhanden</th><td class="val">0`, `fehlt in der Kasse</th><td class="val">1`,
+			"<h3>spenden</h3>", "<p>Stichtag: 01.03.2025</p>", "<p>nicht geprüft (nicht erreichbar)</p>",
+		} {
+			if !strings.Contains(html, want) {
+				t.Errorf("%s lacks %q", tc.name, want)
+			}
+		}
+		if p, s, r := strings.Index(html, "<h2>Prüfseite</h2>"), strings.Index(html, "<h2>Abstimmung"), strings.Index(html, "<h2>Stichprobe</h2>"); !(p < s && s < r) {
+			t.Errorf("%s: section out of order", tc.name)
+		}
+		for _, bad := range []string{"passen zusammen", "noch offen", "<script", "sub-"} {
+			if strings.Contains(html, bad) {
+				t.Errorf("%s has %q", tc.name, bad)
+			}
+		}
+		golden(t, tc.golden, html)
+	}
+	// Honest: a stored "ok" with a source not answering is incomplete.
+	r := auditReport(true)
+	r.Reconciliation = reconciled()
+	r.Reconciliation.Verdict = store.VerdictOK
+	r.Reconciliation.Sources[0].Groups = &store.ReconcileGroups{Booked: store.CashGroup{Count: 1, InCents: 100}}
+	page, err := Audit(r, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if html := string(page); strings.Contains(html, "passen zusammen") || !strings.Contains(html, reconcileVerdicts[store.VerdictIncomplete]) ||
+		!strings.Contains(html, "nicht geprüft (nicht erreichbar)") {
+		t.Errorf("%s", html)
+	}
+	r.Reconciliation.Sources = r.Reconciliation.Sources[:1]
+	page, _ = Audit(r, "")
+	if !strings.Contains(string(page), "<p>Kasse und Quellen passen zusammen.</p>") {
+		t.Error("all clear missing")
+	}
+}
+
+// TestReconcileWording: the verdicts, groups and states of the section
+// say word for word what the audit page says (reconciliation.* in
+// web/finanzen/src/locales/de.json).
+func TestReconcileWording(t *testing.T) {
+	raw, err := os.ReadFile("../../../../web/finanzen/src/locales/de.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var de struct {
+		Reconciliation struct {
+			Title          string            `json:"title"`
+			AlsoIncomplete string            `json:"alsoIncomplete"`
+			Verdict        map[string]string `json:"verdict"`
+			Group          map[string]string `json:"group"`
+			State          map[string]string `json:"state"`
+		} `json:"reconciliation"`
+	}
+	if err := json.Unmarshal(raw, &de); err != nil {
+		t.Fatal(err)
+	}
+	ui := de.Reconciliation
+	if ui.Title != ReconcileTitle || ui.AlsoIncomplete != ReconcileAlso {
+		t.Errorf("title %q, also %q", ui.Title, ui.AlsoIncomplete)
+	}
+	if len(ui.Verdict) != len(reconcileVerdicts) {
+		t.Errorf("%d verdicts in the UI", len(ui.Verdict))
+	}
+	for k, want := range reconcileVerdicts {
+		if ui.Verdict[k] != want {
+			t.Errorf("verdict.%s = %q, want %q", k, ui.Verdict[k], want)
+		}
+	}
+	if len(ui.Group) != len(reconcileGroups) {
+		t.Errorf("%d groups in the UI", len(ui.Group))
+	}
+	for _, g := range reconcileGroups {
+		if ui.Group[g.key] != g.name {
+			t.Errorf("group.%s = %q, want %q", g.key, ui.Group[g.key], g.name)
+		}
+	}
+	if len(ui.State) != len(reconcileStates)+1 {
+		t.Errorf("%d states in the UI", len(ui.State))
+	}
+	for k, want := range reconcileStates {
+		if ui.State[k] != want || !store.KnownReconcileState(k) {
+			t.Errorf("state.%s = %q, want %q", k, ui.State[k], want)
+		}
+	}
+}

@@ -61,6 +61,9 @@ const (
 	// AuditApproval: object the approval, detail REQUESTED, CONFIRMED,
 	// DECLINED, WITHDRAWN or EXPIRED (F4d). No payload, no reason.
 	AuditApproval = "APPROVAL"
+	// AuditReconciliationRecorded: object the year, detail RECORDED
+	// (F8-iv-b). No verdict, no numbers.
+	AuditReconciliationRecorded = "AUDIT_RECONCILIATION"
 )
 
 // The details of audit_log: no texts, amounts or names.
@@ -111,6 +114,8 @@ const (
 	// Switching four eyes on and off (F4d), with SETTINGS_CHANGED.
 	DetailFourEyesOn  = "FOUR_EYES_ON"
 	DetailFourEyesOff = "FOUR_EYES_OFF"
+	// Recording the state of the reconciliation (F8-iv-b).
+	DetailRecorded = "RECORDED"
 )
 
 // settingsObject is the object_id of AuditSettingsChanged.
@@ -122,7 +127,8 @@ var (
 		AuditRestoreAck: true, AuditRecordsPurged: true, AuditAnchorSent: true, AuditCountSaved: true, AuditScopeChanged: true,
 		AuditYearClosed: true, AuditDraftChanged: true, AuditSigned: true, AuditReopenRequest: true, AuditYearReopened: true,
 		AuditBudgetChanged: true, AuditReserveChanged: true, AuditApproval: true,
-		AuditInboxSource: true, AuditInboxFetched: true, AuditInboxConflict: true, AuditInboxDecided: true}
+		AuditInboxSource: true, AuditInboxFetched: true, AuditInboxConflict: true, AuditInboxDecided: true,
+		AuditReconciliationRecorded: true}
 	auditDetails = map[string]bool{DetailCreated: true, DetailUpdated: true, DetailDeactivated: true, DetailReactivated: true,
 		DetailManual: true, DetailImport: true, DetailReversed: true, DetailCount: true, DetailCarryCorrection: true,
 		DetailTakings: true, DetailDifference: true, DetailNoEntry: true,
@@ -133,7 +139,7 @@ var (
 		DetailMoveRecorded: true, DetailMoveReversed: true, DetailFourEyesOn: true, DetailFourEyesOff: true,
 		DetailConnected: true, DetailReset: true, DetailStored: true, DetailConflict: true,
 		DetailBooked: true, DetailMatched: true, DetailIgnored: true, DetailConflictKept: true, DetailConflictIgnored: true, DetailLedger: true,
-		DetailCutoff: true, DetailReopened: true}
+		DetailCutoff: true, DetailReopened: true, DetailRecorded: true}
 )
 
 // auditTrigger stops a DELETE of a row of audit_log younger than

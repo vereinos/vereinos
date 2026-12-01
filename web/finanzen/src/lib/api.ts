@@ -17,6 +17,7 @@ import type {
   AuditNote,
   AuditPage,
   AuditReconciliation,
+  RecordedReconciliation,
   Category,
   Count,
   CountInput,
@@ -257,6 +258,11 @@ export const api = {
   auditReport: (year: number) => getBlob(`/api/years/${year}/audit/report`, 'text/html'),
   /** The reconciliation of the year with the sources of the ledger inbox (finanzen.lesen and finanzen.pruefen), live, up to 20 s. */
   auditReconciliation: (year: number) => request<AuditReconciliation>('GET', `/api/years/${year}/audit/reconciliation`),
+  /** Records the reconciliation the server holds for this account with exactly checkedAt; 409 reconciliation_expired without it (F8-iv-b). */
+  recordReconciliation: (year: number, checkedAt: string) =>
+    request<{ recorded: RecordedReconciliation }>('POST', `/api/years/${year}/audit/reconciliation/record`, { checked_at: checkedAt }),
+  /** The recorded state of the reconciliation, null without one. */
+  recordedReconciliation: (year: number) => request<{ recorded: RecordedReconciliation | null }>('GET', `/api/years/${year}/audit/reconciliation/recorded`),
   /** Every version of the budget of a year with its totals (F5-i). */
   budgets: (year: number) => request<Budgets>('GET', `/api/years/${year}/budgets`),
   budget: (bid: string) => request<BudgetDetail>('GET', `/api/budgets/${id(bid)}`),
