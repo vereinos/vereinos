@@ -2170,13 +2170,14 @@
     },
     "duplicate": {
       "title": "Perhaps booked already",
-      "text": "Text",
+      "text": "There are entries with the same amount and direction up to three days around the day of the entry. Check them before you book.",
       "docNo": "Document",
       "account": "Account",
       "day": "Day",
       "confirm": "Book anyway",
       "help": "Help on double bookings",
-      "amount": "Amount"
+      "amount": "Amount",
+      "entryText": "Text"
     },
     "ignore": {
       "open": "Ignore",

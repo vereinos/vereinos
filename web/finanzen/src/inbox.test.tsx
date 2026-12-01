@@ -481,6 +481,7 @@ describe('a proposal', () => {
     const dialog = openDialog();
     expect(plain(dialog.textContent ?? '')).toContain(e.doc_no);
     expect(dialog.textContent).toContain('K1 · Girokonto');
+    expect(dialog.textContent).toContain(t('inbox.duplicate.text'));
     await until(() => dialog.textContent!.includes('Sammelbox von Hand'));
     expect(plain(dialog.textContent ?? '')).toContain('111,27 €');
     expect(dialog.querySelector('a[href^="/?account=acc-bank&year=2026"]')?.textContent).toBe(t('inbox.entry.toEntry', { docNo: e.doc_no }));

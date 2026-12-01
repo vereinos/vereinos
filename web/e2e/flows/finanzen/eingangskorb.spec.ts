@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { withLock } from '../../src/core.ts';
 import { pageFetch } from '../../src/fetch.ts';
@@ -31,9 +31,13 @@ const sourceCard = (page: Page, module: string) => page.locator(`[data-inbox-sou
 /** The row of the list with text. */
 const row = (page: Page, text: string) => page.locator('[data-inbox-list] a').filter({ hasText: text });
 
-/** Scrolls locator into view and checks the page there (a phone shows one screen only). */
-async function checkAt(vos: { check: (name: string) => Promise<void> }, locator: ReturnType<Page['locator']>, name: string): Promise<void> {
-  await locator.scrollIntoViewIfNeeded();
+/**
+ * Checks the page at locator: a phone shows one screen only, so it scrolls
+ * there first; a desktop shot shows the whole page (scrolled, the fixed
+ * bar would stand in its middle).
+ */
+async function checkAt(vos: { check: (name: string) => Promise<void> }, info: TestInfo, locator: Locator, name: string): Promise<void> {
+  if (info.project.use.hasTouch) await locator.scrollIntoViewIfNeeded();
   await vos.check(name);
 }
 
@@ -85,7 +89,7 @@ test('Eingangskorb', async ({ page, vos }, info) => {
   await expect(page.getByText(t('inbox.wizard.source.unreachable'))).toBeVisible();
   await expect(page.getByText(t('inbox.subtitle'), { exact: true })).toBeVisible();
   await vos.check('Leerer Eingangskorb mit Assistent');
-  await checkAt(vos, page.getByText(t('inbox.wizard.hint'), { exact: true }), 'Leerer Eingangskorb, Knöpfe des Assistenten');
+  await checkAt(vos, info, page.getByText(t('inbox.wizard.hint'), { exact: true }), 'Leerer Eingangskorb, Knöpfe des Assistenten');
   await page.getByRole('button', { name: t('action.next'), exact: true }).click();
   await expect(page.getByText(t('inbox.wizard.source.need'), { exact: true })).toBeVisible();
   await page.getByRole('radio', { name: 'Spenden', exact: true }).check();
@@ -95,7 +99,7 @@ test('Eingangskorb', async ({ page, vos }, info) => {
   await expectHelp(page.locator('[data-setup-wizard]'), 'stichtag', t('inbox.wizard.cutoff.help'), INBOX_HELP);
   await expect(page.getByText(t('inbox.wizard.cutoff.fixed'), { exact: true })).toBeVisible();
   await vos.check('Assistent, Schritt Stichtag');
-  await checkAt(vos, page.getByText(t('inbox.wizard.hint'), { exact: true }), 'Assistent, Schritt Stichtag mit Knöpfen');
+  await checkAt(vos, info, page.getByText(t('inbox.wizard.hint'), { exact: true }), 'Assistent, Schritt Stichtag mit Knöpfen');
   // "Später" keeps the source and the day; "Weitermachen" goes on there.
   await page.getByRole('button', { name: t('inbox.wizard.later'), exact: true }).click();
   const later = page.locator('[data-inbox-hint="later"]');
@@ -132,7 +136,7 @@ test('Eingangskorb', async ({ page, vos }, info) => {
   await expect(fees.getByText(t('inbox.source.todo.unavailable'), { exact: true })).toBeVisible();
   await expectHelp(fees, 'stoerungen', t('inbox.sources.help'), INBOX_HELP);
   await expect(sourceCard(page, 'spenden').getByText(t('inbox.source.error.unavailable'))).toHaveCount(0);
-  await checkAt(vos, fees, 'Quellen, Beiträge nicht erreichbar');
+  await checkAt(vos, info, fees, 'Quellen, Beiträge nicht erreichbar');
 
   // The list of this slot: filtered to the source, the filters in the address.
   await page.getByLabel(t('inbox.list.source'), { exact: true }).selectOption('spenden');
@@ -144,8 +148,8 @@ test('Eingangskorb', async ({ page, vos }, info) => {
   await page.reload();
   await expect(page.getByLabel(t('inbox.list.source'), { exact: true })).toHaveValue('spenden');
   await expect(row(page, a)).toBeVisible();
-  await checkAt(vos, page.getByRole('heading', { level: 2, name: t('inbox.list.title'), exact: true }), 'Vorschläge, gefiltert nach Spenden');
-  await checkAt(vos, row(page, b), 'Vorschläge, Liste');
+  await checkAt(vos, info, page.getByRole('heading', { level: 2, name: t('inbox.list.title'), exact: true }), 'Vorschläge, gefiltert nach Spenden');
+  await checkAt(vos, info, row(page, b), 'Vorschläge, Liste');
 
   // Book the first entry of the slot with the suggestion.
   await row(page, a).click();
@@ -156,7 +160,7 @@ test('Eingangskorb', async ({ page, vos }, info) => {
   await expect(page.getByText(t('inbox.entry.hintsText'), { exact: true })).toBeVisible();
   await input(page, 'inbox.book.account').selectOption({ label: accountLabel(BANK) });
   await vos.check('Vorschlag oben');
-  await checkAt(vos, page.locator('[data-inbox-actions]'), 'Vorschlag unten mit Buchen und Ignorieren');
+  await checkAt(vos, info, page.locator('[data-inbox-actions]'), 'Vorschlag unten mit Buchen und Ignorieren');
   await page.getByRole('button', { name: t('inbox.book.submit'), exact: true }).click();
   const [head] = t('inbox.book.done', { docNo: '§' }).split('§');
   await expect(status(page, head!)).toBeVisible();
@@ -182,6 +186,7 @@ test('Eingangskorb', async ({ page, vos }, info) => {
   const duplicate = page.getByRole('dialog', { name: t('inbox.duplicate.title') });
   await expect(duplicate).toBeVisible();
   await expect(duplicate.getByText(accountLabel(BANK), { exact: true }).first()).toBeVisible();
+  await expect(duplicate.getByText(t('inbox.duplicate.text'), { exact: true })).toBeVisible();
   await expect(duplicate.getByText(`Spendenbox von Hand ${n}`, { exact: true })).toBeVisible();
   await expect(duplicate.getByRole('link', { name: /im Kassenbuch$/ }).first()).toBeVisible();
   await expectHelp(duplicate, 'doppelbuchung', t('inbox.duplicate.help'), DECIDE_HELP);
@@ -208,7 +213,7 @@ test('Eingangskorb', async ({ page, vos }, info) => {
   await expect(page).toHaveURL(/\/inbox\?source=spenden&state=IGNORED$/);
   await expect(row(page, 'Spenden-Tagessumme Altbestand')).toContainText(t('inbox.reason.before_cutoff'));
   await expect(row(page, b)).toContainText(t('inbox.reason.booked_by_hand'));
-  await checkAt(vos, row(page, b), 'Ignorierte Vorschläge');
+  await checkAt(vos, info, row(page, b), 'Ignorierte Vorschläge');
 
   // The third entry of the slot is still open: overview and cash book say so and lead here.
   for (const [key, name] of [
@@ -218,7 +223,7 @@ test('Eingangskorb', async ({ page, vos }, info) => {
     await openMenuEntry(page, key);
     const notice = page.locator('[data-inbox-notice]');
     await expect(notice).toBeVisible();
-    await checkAt(vos, notice, name);
+    await checkAt(vos, info, notice, name);
   }
   await page.locator('[data-inbox-notice]').getByRole('link', { name: t('inbox.notice.link'), exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('inbox.title'), exact: true })).toBeVisible();

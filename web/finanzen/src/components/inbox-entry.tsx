@@ -217,7 +217,7 @@ function Duplicate({ d, accountLabel }: { d: InboxProposal['proposal']['duplicat
           <>
             <span className="text-on-surface-variant">{t('inbox.duplicate.amount')}</span>
             <span className="tabular-nums">{formatCents(entry.amount_cents, lang)}</span>
-            <span className="text-on-surface-variant">{t('inbox.duplicate.text')}</span>
+            <span className="text-on-surface-variant">{t('inbox.duplicate.entryText')}</span>
             <span className="break-words">{entry.text}</span>
           </>
         )}

@@ -2170,13 +2170,14 @@
     },
     "duplicate": {
       "title": "Vielleicht schon gebucht",
-      "text": "Text",
+      "text": "Es gibt Buchungen mit gleichem Betrag und gleicher Richtung bis drei Tage um den Tag des Eintrags. Prüfe sie, bevor du buchst.",
       "docNo": "Beleg",
       "account": "Konto",
       "day": "Tag",
       "confirm": "Trotzdem buchen",
       "help": "Hilfe zu Doppelbuchungen",
-      "amount": "Betrag"
+      "amount": "Betrag",
+      "entryText": "Text"
     },
     "ignore": {
       "open": "Ignorieren",
