@@ -1089,6 +1089,13 @@
         "action": "Entwürfe von {{account}} ansehen",
         "actionAll": "Zum Kassenbuch mit den Entwürfen"
       },
+      "inbox_clear": {
+        "title": "Keine offenen Einträge im Eingangskorb aus dem Jahr",
+        "fail_one": "Im Eingangskorb wartet noch {{count}} Eintrag aus {{year}} auf eine Entscheidung. Buche, verknüpfe oder ignoriere ihn.",
+        "fail_other": "Im Eingangskorb warten noch {{count}} Einträge aus {{year}} auf eine Entscheidung. Buche, verknüpfe oder ignoriere sie.",
+        "action": "Zum Eingangskorb",
+        "closeFailed": "Entscheide zuerst über die offenen Einträge aus {{year}} im Eingangskorb: buchen, verknüpfen oder ignorieren. Danach lässt sich das Jahr abschließen."
+      },
       "carry_possible": {
         "title": "Die Anfangsbestände {{next}} lassen sich übernehmen",
         "fail": "Bei diesen Konten weicht der Anfangsbestand {{next}} vom Endbestand ab, und das Konto ist {{next}} schon gezählt oder die Barkasse würde dadurch ins Minus fallen.",

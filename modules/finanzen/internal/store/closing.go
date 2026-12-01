@@ -38,6 +38,10 @@ const (
 	// CheckNoDrafts: no open draft with a day in the year
 	// (payload.booked_on) or saved up to December 31st.
 	CheckNoDrafts = "no_drafts"
+	// CheckInboxClear: no row of the ledger inbox with a day in the year
+	// (its date in the source) is NEW or has an open conflict. IDs are
+	// the numbers n of those rows.
+	CheckInboxClear = "inbox_clear"
 	// CheckCarryPossible: no opening balance of the next year is in
 	// conflict with the closing balance (ClosingCarry.Conflict).
 	CheckCarryPossible = "carry_possible"
@@ -327,6 +331,12 @@ func (s *Store) closingCheck(ctx context.Context, tx *sql.Tx, year int) (Closing
 	}
 	out.Checks = append(out.Checks, item(CheckNoDrafts, draftAccounts, draftIDs))
 
+	waiting, err := openInbox(ctx, tx, year)
+	if err != nil {
+		return ClosingCheck{}, nil, err
+	}
+	out.Checks = append(out.Checks, item(CheckInboxClear, nil, waiting))
+
 	if out.Carry, out.NextYearCreated, err = carries(ctx, tx, year, bals); err != nil {
 		return ClosingCheck{}, nil, err
 	}
@@ -344,6 +354,30 @@ func (s *Store) closingCheck(ctx context.Context, tx *sql.Tx, year int) (Closing
 		}
 	}
 	return out, bals, nil
+}
+
+// openInbox returns the numbers n of the rows of the ledger inbox with a
+// day in year that wait for a decision: NEW or with an open conflict, as
+// InboxSummary counts them.
+func openInbox(ctx context.Context, tx *sql.Tx, year int) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT n FROM ledger_inbox WHERE substr(date, 1, 4) = ?
+		AND (state = 'NEW' OR (conflict_at IS NOT NULL AND conflict_decided_at IS NULL)) ORDER BY n`, fmt.Sprintf("%04d", year))
+	if err != nil {
+		return nil, fmt.Errorf("store: closing inbox: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var n int64
+		if err := rows.Scan(&n); err != nil {
+			return nil, fmt.Errorf("store: closing inbox: %w", err)
+		}
+		out = append(out, strconv.FormatInt(n, 10))
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("store: closing inbox: %w", err)
+	}
+	return out, nil
 }
 
 // closedAccounts keeps the balances of the accounts a closing of year

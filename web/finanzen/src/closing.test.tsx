@@ -113,7 +113,7 @@ describe('an open year', () => {
     expect(report).not.toContain('Barkasse');
   };
 
-  // One table over all eight keys (AK 1): title, "nicht erfüllt", the accounts, what to do.
+  // One table over all nine keys (AK 1, F8-v AK 4): title, "nicht erfüllt", the accounts, what to do.
   const remedies: Record<string, (root: HTMLElement) => void> = {
     year_ended: (c) => expect(plain(c.textContent!)).toContain('Abschließen geht erst ab dem 01.01.2026.'),
     previous_closed: (c) => expect(c.querySelector('a[href="/closing?year=2024"]')).not.toBeNull(),
@@ -122,6 +122,11 @@ describe('an open year', () => {
     counts_intact: (c) => supported(c, 'counts_intact'),
     cash_counted: (c) => expect(c.querySelector('a[href="/count?account=acc-cash"]')?.textContent).toBe('B1 · Barkasse zählen'),
     no_drafts: (c) => expect(c.querySelector('a[href="/?account=acc-cash&year=2025"]')).not.toBeNull(),
+    inbox_clear: (c) => {
+      expect(plain(c.textContent!)).toContain('Im Eingangskorb warten noch 2 Einträge aus 2025 auf eine Entscheidung. Buche, verknüpfe oder ignoriere sie.');
+      expect(c.querySelector('a[href="/inbox"]')?.textContent).toBe('Zum Eingangskorb');
+      expect(c.querySelector('ul')).toBeNull();
+    },
     carry_possible: (c) => {
       expect(c.textContent).toContain(t('closing.check.carry_possible.hint', { year: 2025 }));
       expect(c.querySelector('a[href$="/hilfe/finanzen-abschluss#pruefliste"]')).not.toBeNull();
@@ -129,7 +134,7 @@ describe('an open year', () => {
   };
   it.each(CHECK_KEYS)('a failed %s names its accounts and what to do', async (key) => {
     const accounts = ['chain_complete', 'cash_counted', 'no_drafts', 'carry_possible'].includes(key) ? ['acc-cash'] : [];
-    server.failing = { 2025: { [key]: accounts } };
+    server.failing = { 2025: { [key]: key === 'inbox_clear' ? ['7', '12'] : accounts } };
     const app = await open();
     const c = card(app.container, key);
     expect(c.textContent).toContain(de.closing.checks.failed);
@@ -137,6 +142,27 @@ describe('an open year', () => {
     if (accounts.length) expect(c.querySelector('ul')!.textContent).toBe('B1 · Barkasse');
     remedies[key]!(c);
     for (const other of CHECK_KEYS.filter((k) => k !== key)) expect(card(app.container, other).textContent).toContain(de.closing.checks.ok);
+  });
+
+  it('an open entry of the ledger inbox: one entry in the singular, the button locked and why beside it', async () => {
+    server.failing = { 2025: { inbox_clear: ['7'] } };
+    const app = await open();
+    await type(statement(app.container), '1000');
+    const c = card(app.container, 'inbox_clear');
+    expect(c.textContent).toContain(t('closing.check.inbox_clear.title'));
+    expect(c.textContent).toContain(de.closing.checks.failed);
+    expect(plain(c.textContent!)).toContain('Im Eingangskorb wartet noch 1 Eintrag aus 2025 auf eine Entscheidung. Buche, verknüpfe oder ignoriere ihn.');
+    expect(c.querySelector('a[href="/inbox"]')).not.toBeNull();
+    const b = button(app.container, 'Jahr 2025 abschließen');
+    expect(b).toHaveProperty('disabled', true);
+    expect(document.getElementById(b.getAttribute('aria-describedby')!)!.textContent).toBe(de.closing.close.whyChecks);
+  });
+
+  it('a met inbox_clear shows only "erfüllt", no sentence and no link', async () => {
+    const app = await open();
+    const c = card(app.container, 'inbox_clear');
+    expect(c.textContent).toBe(t('closing.check.inbox_clear.title') + de.closing.checks.ok);
+    expect(c.querySelector('a')).toBeNull();
   });
 
   it('names an inactive account by code and name', async () => {
@@ -245,6 +271,19 @@ describe('an open year', () => {
     await click(button(app.container, 'Jahr 2025 abschließen'));
     await click(button(openDialog(), 'Jahr 2025 abschließen'));
     await until(() => plain(app.text()).includes('Der Kontoauszug passt nicht zum Buch bei: K1 · Girokonto.'));
+  });
+
+  it('checklist_failed at the ledger inbox says what to do there', async () => {
+    const app = await open();
+    await type(statement(app.container), '1000');
+    server.failNext('POST', /\/close$/, 409, 'checklist_failed', { keys: ['inbox_clear'] });
+    await click(button(app.container, 'Jahr 2025 abschließen'));
+    await click(button(openDialog(), 'Jahr 2025 abschließen'));
+    await until(() => app.container.querySelector('[role="alert"]') !== null);
+    expect(plain(app.container.querySelector('[role="alert"]')!.textContent!)).toBe(
+      'Abschließen geht noch nicht. Nicht erfüllt: Keine offenen Einträge im Eingangskorb aus dem Jahr. ' +
+        'Entscheide zuerst über die offenen Einträge aus 2025 im Eingangskorb: buchen, verknüpfen oder ignorieren. Danach lässt sich das Jahr abschließen.',
+    );
   });
 });
 
@@ -556,7 +595,9 @@ describe('texts', () => {
     for (const lng of ['de', 'en'] as const) {
       const i18n = createI18n(lng, { fallbackLng: false });
       const all = [
-        ...CHECK_KEYS.flatMap((k) => [`closing.check.${k}.title`, `closing.check.${k}.fail`]),
+        ...CHECK_KEYS.flatMap((k) =>
+          k === 'inbox_clear' ? [`closing.check.${k}.title`, `closing.check.${k}.fail_one`, `closing.check.${k}.fail_other`, `closing.check.${k}.action`] : [`closing.check.${k}.title`, `closing.check.${k}.fail`],
+        ),
         ...['entries', 'reversals', 'counts', 'drafts', 'openings'].map((l) => `closing.lock.${l}`),
         ...['PENDING', 'CONFIRMED', 'DECLINED', 'WITHDRAWN', 'EXPIRED'].map((s) => `closing.reopen.stateName.${s}`),
         ...['audited', 'next_year_closed', 'pending', 'year_open'].map((b) => `closing.reopen.blocked.${b}`),

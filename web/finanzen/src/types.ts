@@ -504,6 +504,7 @@ export const CHECK_KEYS = [
   'counts_intact',
   'cash_counted',
   'no_drafts',
+  'inbox_clear',
   'carry_possible',
 ] as const;
 export type CheckKey = (typeof CHECK_KEYS)[number];

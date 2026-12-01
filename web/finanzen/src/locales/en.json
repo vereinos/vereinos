@@ -1089,6 +1089,13 @@
         "action": "See the drafts of {{account}}",
         "actionAll": "To the cash book with the drafts"
       },
+      "inbox_clear": {
+        "title": "No open entries in the ledger inbox from the year",
+        "fail_one": "{{count}} entry from {{year}} is still waiting for a decision in the ledger inbox. Book it, link it or ignore it.",
+        "fail_other": "{{count}} entries from {{year}} are still waiting for a decision in the ledger inbox. Book, link or ignore them.",
+        "action": "To the ledger inbox",
+        "closeFailed": "First decide on the open entries from {{year}} in the ledger inbox: book, link or ignore them. Then the year can be closed."
+      },
       "carry_possible": {
         "title": "The opening balances {{next}} can be carried over",
         "fail": "For these accounts the opening balance {{next}} differs from the closing balance, and the account was counted in {{next}} already or the cash box would go below zero.",

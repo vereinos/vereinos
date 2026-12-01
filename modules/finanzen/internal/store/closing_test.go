@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -343,7 +344,7 @@ func TestYearChecklist(t *testing.T) {
 			}
 			c := f.checklist(t, 2025)
 			keys := []string{CheckYearEnded, CheckPreviousClosed, CheckRestoreConfirmed, CheckChainComplete, CheckCountsIntact,
-				CheckCashCounted, CheckNoDrafts, CheckCarryPossible}
+				CheckCashCounted, CheckNoDrafts, CheckInboxClear, CheckCarryPossible}
 			if len(c.Checks) != len(keys) {
 				t.Fatalf("%+v", c.Checks)
 			}
@@ -380,6 +381,179 @@ func TestYearChecklist(t *testing.T) {
 	if _, err := f.s.YearChecklist(ctx, 2030); !errors.Is(err, ErrYearNotFound) {
 		t.Fatal(err)
 	}
+}
+
+// TestClosingInbox: rows of the ledger inbox with a day in the year that
+// are NEW or have an open conflict fail inbox_clear with their numbers;
+// decided rows, rows before the cutoff and rows of another year do not
+// (F8-v AK 1).
+func TestClosingInbox(t *testing.T) {
+	conflict := func(e LedgerEntry) LedgerEntry { e.AmountCents++; return e }
+	decide := func(state, reason string) func(closingFixture, *testing.T) {
+		return func(f closingFixture, t *testing.T) {
+			var entry any
+			if state == "BOOKED" || state == "MATCHED" {
+				entry = NewUUID()
+			}
+			f.exec(t, fmt.Sprintf(`UPDATE ledger_inbox SET state = '%s', reason = %s, decided_at = 'x', entry_id = %s WHERE id = '%s'`,
+				state, sqlText(reason), sqlText(entry), uuidN(1)))
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		pages [][]LedgerEntry
+		after func(closingFixture, *testing.T)
+		// want are the ids (uuidN) whose rows fail the check.
+		want []int
+	}{
+		{name: "no source"},
+		{name: "new on December 31st", pages: [][]LedgerEntry{{ledgerEntry(1, 1, "2025-12-31")}}, want: []int{1}},
+		{name: "new on January 1st of the next year", pages: [][]LedgerEntry{{ledgerEntry(1, 1, "2026-01-01")}}},
+		{name: "new in the year before", pages: [][]LedgerEntry{{ledgerEntry(1, 1, "2024-12-31")}}},
+		{name: "open conflict", pages: [][]LedgerEntry{{ledgerEntry(1, 1, "2025-07-01")}, {conflict(ledgerEntry(1, 1, "2025-07-01"))}},
+			after: decide("BOOKED", ""), want: []int{1}},
+		{name: "decided conflict", pages: [][]LedgerEntry{{ledgerEntry(1, 1, "2025-07-01")}, {conflict(ledgerEntry(1, 1, "2025-07-01"))}},
+			after: func(f closingFixture, t *testing.T) {
+				decide("BOOKED", "")(f, t)
+				f.exec(t, `UPDATE ledger_inbox SET conflict_decided_at = 'x'`)
+			}},
+		{name: "before the cutoff", pages: [][]LedgerEntry{{ledgerEntry(1, 1, "2025-03-01")}}},
+		{name: "booked", pages: [][]LedgerEntry{{ledgerEntry(1, 1, "2025-07-01")}}, after: decide("BOOKED", "")},
+		{name: "matched", pages: [][]LedgerEntry{{ledgerEntry(1, 1, "2025-07-01")}}, after: decide("MATCHED", "")},
+		{name: "ignored", pages: [][]LedgerEntry{{ledgerEntry(1, 1, "2025-07-01")}}, after: decide("IGNORED", "not_ours")},
+		{name: "superseded", pages: [][]LedgerEntry{{ledgerEntry(1, 1, "2025-07-01")}, {ledgerEntry(1, 2, "2026-01-05")}}},
+		// However a row became NEW again, it counts (F8-ii-b takes an
+		// ignore back this way).
+		{name: "new again after an ignore", pages: [][]LedgerEntry{{ledgerEntry(1, 1, "2025-07-01")}},
+			after: func(f closingFixture, t *testing.T) {
+				decide("IGNORED", "not_ours")(f, t)
+				f.exec(t, `UPDATE ledger_inbox SET state = 'NEW', reason = NULL, decided_at = NULL`)
+			}, want: []int{1}},
+		{name: "new and open conflict", pages: [][]LedgerEntry{
+			{ledgerEntry(1, 1, "2025-07-01"), ledgerEntry(2, 1, "2025-08-01"), ledgerEntry(3, 1, "2025-09-01"), ledgerEntry(4, 1, "2026-01-01")},
+			{conflict(ledgerEntry(1, 1, "2025-07-01"))}},
+			after: func(f closingFixture, t *testing.T) {
+				decide("BOOKED", "")(f, t)
+				f.exec(t, `UPDATE ledger_inbox SET state = 'IGNORED', reason = 'not_ours', decided_at = 'x' WHERE id = '`+uuidN(3)+`'`)
+			}, want: []int{1, 2}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newClosingFixture(t)
+			if tc.pages != nil {
+				f.connect(t, "2025-06-01")
+			}
+			for _, p := range tc.pages {
+				f.page(t, p...)
+			}
+			if tc.after != nil {
+				tc.after(f, t)
+			}
+			want := []string{}
+			for _, id := range tc.want {
+				want = append(want, fmt.Sprint(f.count(t, `SELECT n FROM ledger_inbox WHERE id = ? AND rev = 1`, uuidN(id))))
+			}
+			want = sortedSet(want)
+			c := f.checklist(t, 2025)
+			for _, it := range c.Checks {
+				if it.Key != CheckInboxClear {
+					if !it.OK {
+						t.Errorf("%s fails", it.Key)
+					}
+					continue
+				}
+				if it.OK != (len(want) == 0) || !slices.Equal(it.IDs, want) || len(it.Accounts) != 0 {
+					t.Errorf("%+v, want %v", it, want)
+				}
+			}
+		})
+	}
+}
+
+// TestClosingInboxDigest: the numbers of inbox_clear are part of
+// checklist_sha256. A new entry of the year refuses a closing with the
+// hash seen before; once it is ignored the hash is the old one again, and
+// a closing with the hash seen while it waited is checklist_changed
+// (F8-v AK 3).
+func TestClosingInboxDigest(t *testing.T) {
+	ctx := context.Background()
+	f := newClosingFixture(t)
+	f.connect(t, "2025-06-01")
+	before := f.checklist(t, 2025)
+	f.page(t, ledgerEntry(1, 1, "2025-12-20"))
+	waiting := f.checklist(t, 2025)
+	if waiting.ChecklistSHA256 == before.ChecklistSHA256 {
+		t.Fatal("new entry left checklist_sha256 as it was")
+	}
+	var failed *ChecklistFailedError
+	if _, err := f.s.CloseYear(ctx, 2025, CloseInput{ChecklistSHA256: before.ChecklistSHA256, Bank: []BankStatement{{f.bank, 30_000}}},
+		"sub-close"); !errors.As(err, &failed) || !slices.Equal(failed.Keys, []string{CheckInboxClear}) {
+		t.Fatalf("%v", err)
+	}
+	n := int64(f.count(t, `SELECT n FROM ledger_inbox`))
+	if _, err := f.s.IgnoreInbox(ctx, n, f.str(t, `SELECT payload_sha256 FROM ledger_inbox`), IgnoreNotOurs, "sub-kasse"); err != nil {
+		t.Fatal(err)
+	}
+	if again := f.checklist(t, 2025); again.ChecklistSHA256 != before.ChecklistSHA256 {
+		t.Fatal("ignored entry changed checklist_sha256")
+	}
+	if _, err := f.s.CloseYear(ctx, 2025, CloseInput{ChecklistSHA256: waiting.ChecklistSHA256, Bank: []BankStatement{{f.bank, 30_000}}},
+		"sub-close"); !errors.Is(err, ErrChecklistChanged) {
+		t.Fatalf("%v", err)
+	}
+	if _, err := f.s.CloseYear(ctx, 2025, CloseInput{ChecklistSHA256: before.ChecklistSHA256, Bank: []BankStatement{{f.bank, 30_000}}},
+		"sub-close"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestClosingInboxOldApproval: a CLOSE_YEAR approval requested before
+// the update holds the hash of a checklist without inbox_clear; its
+// confirmation fails with ErrChecklistChanged and leaves it PENDING, a
+// new request goes through (F8-v, "Nach dem Update").
+func TestClosingInboxOldApproval(t *testing.T) {
+	ctx := context.Background()
+	f := newClosingFixture(t)
+	f.setFourEyes(t, true)
+	c := f.checklist(t, 2025)
+	old := c.ClosingCheck
+	old.Checks = slices.DeleteFunc(slices.Clone(old.Checks), func(it CheckItem) bool { return it.Key == CheckInboxClear })
+	if len(old.Checks) != len(c.Checks)-1 || old.digest() == c.ChecklistSHA256 {
+		t.Fatal("old checklist")
+	}
+	var a Approval
+	err := inTx(ctx, f.s.db, func(tx *sql.Tx) error {
+		var err error
+		a, err = f.s.insertApproval(ctx, tx, ActionCloseYear, "2025", closeYearPayload{Action: ActionCloseYear, Year: 2025,
+			ChecklistSHA256: old.digest(), Bank: []closeBankPayload{{f.bank, 30_000}}, Corrections: []closeCorrectionPayload{}}, "sub-close")
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.ConfirmApproval(ctx, a.ID, a.PayloadSHA256, "sub-vorstand"); !errors.Is(err, ErrChecklistChanged) {
+		t.Fatalf("%v", err)
+	}
+	if f.str(t, `SELECT state FROM approvals WHERE id = ?`, a.ID) != ApprovalPending || f.count(t, `SELECT count(*) FROM year_closings`) != 0 {
+		t.Fatal("approval decided")
+	}
+	if _, err := f.s.CancelApproval(ctx, a.ID, "sub-close"); err != nil {
+		t.Fatal(err)
+	}
+	again, err := f.s.RequestClose(ctx, 2025, f.closeInput(t), "sub-close")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.s.ConfirmApproval(ctx, again.ID, again.PayloadSHA256, "sub-vorstand"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// sqlText is v as an SQL literal: NULL for nil and "".
+func sqlText(v any) string {
+	if v == nil || v == "" {
+		return "NULL"
+	}
+	return "'" + fmt.Sprint(v) + "'"
 }
 
 // TestCarryPreview: missing, equal, different and conflicting opening

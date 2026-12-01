@@ -443,7 +443,11 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
 
       {may.close && (
         <div className="flex flex-col items-start gap-2">
-          <ChangeError error={error} names={names} context="closeYear" />
+          <ChangeError error={error} names={names} context="closeYear">
+            {error instanceof ApiError && error.code === 'checklist_failed' && error.keys?.includes('inbox_clear') && (
+              <> {t('closing.check.inbox_clear.closeFailed', { year: c.year })}</>
+            )}
+          </ChangeError>
           {why && (
             <p id="closing-why" className="text-body-medium text-on-surface-variant">
               {t(why)}
@@ -534,6 +538,9 @@ function CheckCard({ item, year, name, correctable }: { item: CheckItem; year: n
           <ToLink to="/">{t('closing.check.no_drafts.actionAll')}</ToLink>
         );
       break;
+    case 'inbox_clear':
+      remedy = <ToLink to="/inbox">{t('closing.check.inbox_clear.action')}</ToLink>;
+      break;
     case 'chain_complete':
     case 'counts_intact':
     case 'carry_possible':
@@ -554,7 +561,7 @@ function CheckCard({ item, year, name, correctable }: { item: CheckItem; year: n
       </div>
       {!item.ok && (
         <>
-          <p className="text-body-medium">{t(`closing.check.${item.key}.fail`, { ...values, defaultValue: '' })}</p>
+          <p className="text-body-medium">{t(`closing.check.${item.key}.fail`, { ...values, count: item.key === 'inbox_clear' ? (item.ids ?? []).length : undefined, defaultValue: '' })}</p>
           {accounts.length > 0 && (
             <ul aria-label={t('closing.checks.accounts')} className="text-body-medium flex list-disc flex-col gap-1 ps-5">
               {accounts.map((id) => (
