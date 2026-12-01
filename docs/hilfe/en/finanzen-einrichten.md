@@ -12,7 +12,7 @@ A fiscal year is a calendar year; entries go only into open years. For the first
 
 ## Settings {#einstellungen}
 
-**Small business** (§ 19 UStG) means: the club shows no VAT. The treasury has no VAT fields; if in doubt, ask a tax adviser. The **role for notifications** gets the state of the books every month (monthly anchor) and a message when an approval waits; enter the identifier of a role from the role management, empty means `vorstand`.
+**Small business** (§ 19 UStG) means: the club shows no VAT. The treasury has no VAT fields; if in doubt, ask a tax adviser. The **role for notifications** gets the state of the books every month (monthly anchor) and a message when an approval waits; enter the identifier of a role from the role management, empty means `vorstand`. When [four eyes](/hilfe/finanzen-vier-augen#umfang) is on, another role applies only once a second person confirms it; you save the answer about the small business at once, in the wizard too.
 
 ## Four eyes {#vier-augen}
 

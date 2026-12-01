@@ -7,6 +7,7 @@ import type {
   CashMode,
   CloseCashBoxPayload,
   CountDifferencePayload,
+  SettingChangePayload,
   CloseYearPayload,
   OpenCashBoxPayload,
   AuditDraft,
@@ -1545,7 +1546,7 @@ export class FakeServer {
             ? has(RIGHT_CLOSE, RIGHT_CONFIRM)
             : action === 'OPEN_CASH_BOX' || action === 'CLOSE_CASH_BOX'
               ? has(RIGHT_CONFIRM) || all(RIGHT_SETUP, RIGHT_BOOK)
-              : action === 'ACCOUNT_CHANGE'
+              : action === 'ACCOUNT_CHANGE' || action === 'SETTING_CHANGE'
                 ? has(RIGHT_CONFIRM, RIGHT_SETUP)
                 : action === 'COUNT_DIFFERENCE'
                   ? has(RIGHT_BOOK, RIGHT_CONFIRM)
@@ -1589,6 +1590,15 @@ export class FakeServer {
     } else if (a.action === 'ACCOUNT_CHANGE') {
       const refused = this.applyAccountChange(a.payload as AccountChangePayload);
       if (refused) return refused;
+    } else if (a.action === 'SETTING_CHANGE') {
+      // The core is asked again for the role, then the check value (F4d-ix).
+      const p = a.payload as SettingChangePayload;
+      if (p.after !== null) {
+        if (this.coreDown) return no(503, 'core_unavailable');
+        if (!this.roles.some((r) => r.id === p.after)) return no(422, 'unknown_role');
+      }
+      if ((p.before ?? 'vorstand') !== this.settings.notify_role) return no(409, 'setting_changed');
+      this.settings = { ...this.settings, notify_role: p.after ?? 'vorstand' };
     } else if (a.action === 'COUNT_DIFFERENCE') {
       // The check value first, then the checks of the count, as the requesting account.
       const p = a.payload as CountDifferencePayload;
@@ -1719,6 +1729,16 @@ export class FakeServer {
         if (!this.roles.some((r) => r.id === body.notify_role)) return no(422, 'unknown_role');
       }
       if (body.four_eyes !== undefined && typeof body.four_eyes !== 'boolean') return no(400, 'invalid');
+      if (this.settings.four_eyes && (body.notify_role ?? 'vorstand') !== this.settings.notify_role) {
+        // Four eyes (F4d-ix): another role is an approval; the other fields are saved, the role stays.
+        if (body.four_eyes === false) return no(400, 'invalid');
+        if (this.approvals.some((a) => a.state === 'PENDING' && a.action === 'SETTING_CHANGE')) return no(409, 'approval_pending');
+        const before = this.settings.notify_role === 'vorstand' ? null : this.settings.notify_role;
+        this.settings = { ...this.settings, small_business: body.small_business, updated_at: '2026-11-25T10:00:00Z' };
+        const payload = { action: 'SETTING_CHANGE', field: 'notify_role', before, after: body.notify_role };
+        const a = this.addApproval({ action: 'SETTING_CHANGE', object_id: 'notify_role', payload, mine: true });
+        return ok({ settings: this.settings, approval: FakeServer.view(a), notified: this.notifiedNow() }, 202);
+      }
       if (this.settings.four_eyes && body.four_eyes === false) {
         // Four eyes (F4d-ii): switching off is an approval; the other fields are saved, the switch stays on.
         if (this.approvals.some((a) => a.state === 'PENDING' && a.action === 'FOUR_EYES_OFF')) return no(409, 'approval_pending');

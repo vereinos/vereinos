@@ -226,7 +226,13 @@
       "cash_negative_approvalCount": "The count could not be saved: with the difference the box would be below zero on {{day}}. The approval stays open. Decline the request or ask the person who counted to withdraw it, count again and request again.",
       "invalid_approvalCount": "The count could not be saved: the requested details no longer fit, a category say. The approval stays open. Decline the request or ask the person who counted to withdraw it and make it again.",
       "same_person_approvalCount": "You cannot confirm your own count. A second person with “Book” or “Confirm” has to do that. The list has been reloaded.",
-      "expired_approvalCount": "The approval has expired (7 days without a decision). The count is not saved; the list has been reloaded. A new request goes with a new count."
+      "expired_approvalCount": "The approval has expired (7 days without a decision). The count is not saved; the list has been reloaded. A new request goes with a new count.",
+      "setting_changed": "The setting has changed meanwhile. The page has been reloaded – check it and try again.",
+      "setting_changed_approvalSetting": "The role could not be taken: the role for notifications is no longer the one of the request. Nothing is changed, the approval stays open. Decline the request or ask the requesting person to withdraw it and request again.",
+      "setting_changed_approvalSettingMine": "The role for notifications is no longer the one of your request. Withdraw your request and request the role again.",
+      "unknown_role_approvalSetting": "The requested role no longer exists in the club. Nothing is changed, the approval stays open. Decline the request or ask the requesting person for a new request with a role that exists.",
+      "unknown_role_approvalSettingMine": "The requested role no longer exists in the club. Withdraw your request and request a role that exists.",
+      "approval_pending_settings": "A request for the role for notifications is already waiting for approval. Nothing is saved. Under “Approvals” it can be confirmed, declined or withdrawn; then you can request again."
     }
   },
   "banner": {
@@ -475,7 +481,7 @@
       "state": "State",
       "on": "on",
       "off": "off",
-      "text": "When on, a reversal, a closing of the year, opening or closing an event cash box, switching off or a change of an account (creating, deactivating, cash mode, sub cash box, opening balance) or a count with a difference takes effect only once another person confirms it on the page “Approvals” within 7 days – then in the name of the person who requested it. {{notice}} Ordinary entries and counts without a difference are not covered. Switching on and off is written to the audit log.",
+      "text": "When on, a reversal, a closing of the year, opening or closing an event cash box, switching off or a change of an account (creating, deactivating, cash mode, sub cash box, opening balance) or a count with a difference or another role for notifications takes effect only once another person confirms it on the page “Approvals” within 7 days – then in the name of the person who requested it. {{notice}} Ordinary entries and counts without a difference are not covered. Switching on and off is written to the audit log.",
       "warning": "Afterwards you cannot switch it off on your own. So first give at least one second person the right “Confirm” – with it they can approve everything. “Book” alone is enough only for reversals.",
       "how": "How a second account gets the right: whoever manages roles in VereinOS (usually the administration) gives a role the right “Confirm approvals as the second person” under Administration → Roles and assigns the role to the second account under Administration → Accounts.",
       "rolesHelp": "Help: roles",
@@ -485,6 +491,8 @@
         "reverseRights": "“Book” or “Confirm”",
         "closeYear": "Closing of the year",
         "closeYearRights": "“Close” or “Confirm”",
+        "notifyRole": "Role for notifications",
+        "notifyRoleRights": "“Confirm” or “Set up the treasury”",
         "off": "Switching off",
         "offRights": "“Confirm” or “Set up the treasury”",
         "cashBox": "Opening or closing an event cash box",
@@ -1539,7 +1547,8 @@
       "CONFIRMED": "confirmed",
       "CARRIED": "carried from the closing",
       "FOUR_EYES_ON": "four-eyes principle switched on",
-      "FOUR_EYES_OFF": "four-eyes principle switched off"
+      "FOUR_EYES_OFF": "four-eyes principle switched off",
+      "NOTIFY_ROLE": "Role for notifications changed"
     },
     "change": {
       "settings": "Settings of the treasury",
@@ -1862,7 +1871,7 @@
   },
   "approvals": {
     "title": "Approvals",
-    "subtitle": "Reversals, closings, opening and closing cash boxes, counts with a difference, changes of accounts and switching off four eyes waiting for a second person, and the decided ones. Exactly what stands here is confirmed.",
+    "subtitle": "Reversals, closings, opening and closing cash boxes, counts with a difference, changes of accounts, the role for notifications and switching off four eyes waiting for a second person, and the decided ones. Exactly what stands here is confirmed.",
     "help": "Approvals in the help",
     "off": "Four eyes is switched off: new reversals, closings, event cash boxes, counts with a difference and changes of accounts take effect at once. Open approvals can still be decided.",
     "open": "Open",
@@ -2569,6 +2578,32 @@
       "declineTitle": "Decline the request?",
       "declineText": "The count is not saved and nothing is booked. The box still counts as not counted.",
       "declineDone": "Request declined. The box still counts as not counted."
+    }
+  },
+  "settingChange": {
+    "hint": "Four eyes is on: another role for notifications takes effect only when a second person with “Confirm” or “Set up the treasury” agrees within 7 days. Until then every message goes to the current role. You save the answer about the small business at once.",
+    "request": "Save and request the role",
+    "requested": "New role for notifications requested – waiting for approval by a second person who may confirm or set up. Until then the current role applies; the other settings are saved. {{notice}}",
+    "setupGoOn": "You can go on and finish the setup. The new role applies as soon as a second person confirms it under “Approvals”.",
+    "toApprovals": "To the approvals",
+    "card": {
+      "title": "Settings: role for notifications",
+      "role": "Role for notifications",
+      "change": "{{before}} → {{after}}",
+      "default": "{{role}} (default)",
+      "what": "What is confirmed: the new role. Messages about approvals then go to this role, as do the monthly balance, reminders to count and reports of disturbances.",
+      "mineText": "You requested the new role. Another person with “Confirm” or “Set up the treasury” must confirm it. {{notice}}",
+      "othersDecide": "A person with the right “Confirm” or “Set up the treasury” can confirm or decline, such as the board. “Book” alone is not enough.",
+      "withdrawTitle": "Withdraw the request?",
+      "withdrawText": "The current role stays. If needed, you make a new request under Set up → Settings.",
+      "withdrawDone": "Request withdrawn. The current role stays.",
+      "confirmTitle": "Confirm the new role for notifications?",
+      "confirmText": "With your confirmation the new role applies at once, in the name of the person who requested it. Check that someone in this role reads the messages. If the role was set otherwise since the request, nothing happens.",
+      "confirmButton": "Take the role",
+      "confirmDone": "Confirmed. Messages now go to the new role.",
+      "declineTitle": "Decline the request?",
+      "declineText": "The current role stays. A new request is possible afterwards.",
+      "declineDone": "Request declined. The current role stays."
     }
   }
 }

@@ -27,9 +27,16 @@ export function SettingsPage() {
   const [message, setMessage] = useState<string | null>(null);
   // A request to switch four eyes off: the message shows the hourglass, not the tick.
   const [waiting, setWaiting] = useState(false);
+  // A request of the role for notifications (F4d-ix): the message also links to the approvals.
+  const [link, setLink] = useState(false);
   const done = (m: string, w = false) => {
     setMessage(m);
     setWaiting(w);
+    setLink(false);
+  };
+  const roleDone = (m: string, w: boolean) => {
+    done(m, w);
+    setLink(w);
   };
   const count = (n: number | undefined) => (n === undefined ? '…' : String(n));
   return (
@@ -45,7 +52,13 @@ export function SettingsPage() {
         }
       />
       <StatusBanners />
-      <Message text={message} waiting={waiting} />
+      <Message text={message} waiting={waiting}>
+        {link && (
+          <Button asChild variant="outline">
+            <Link to="/approvals">{t('settingChange.toApprovals')}</Link>
+          </Button>
+        )}
+      </Message>
       <YearCard onDone={done} />
       <nav aria-label={t('settings.cards.label')} className="grid gap-3 sm:grid-cols-2">
         <SetupCard
@@ -67,7 +80,7 @@ export function SettingsPage() {
         <ErrorView error={settings.error} retry={() => void settings.refetch()} />
       ) : (
         <>
-          <SettingsForm settings={settings.data} onDone={done} />
+          <SettingsForm settings={settings.data} onDone={roleDone} />
           <FourEyesCard settings={settings.data} onDone={done} />
         </>
       )}

@@ -231,10 +231,10 @@ func TestSettingChangeApproval(t *testing.T) {
 	mustStatus(t, b.do(vorstand, "POST", "/api/approvals/"+back.ID+"/confirm", confirmBody(back.PayloadSHA256)), http.StatusOK)
 	b.core.SetRolesStatus(0)
 	for q, want := range map[string]any{
-		`SELECT coalesce(notify_role, 'NULL') FROM settings`: "NULL",
+		`SELECT coalesce(notify_role, 'NULL') FROM settings`:                                                                "NULL",
 		`SELECT count(*) FROM audit_log WHERE action = 'SETTINGS_CHANGED' AND detail = 'NOTIFY_ROLE' AND sub = 'sub-kasse'`: int64(3),
-		`SELECT count(*) FROM audit_log WHERE detail = 'NOTIFY_ROLE'`:                                                        int64(3),
-		`SELECT count(*) FROM audit_log WHERE action = 'APPROVAL' AND detail = 'CONFIRMED' AND sub = 'sub-setup2'`:            int64(1),
+		`SELECT count(*) FROM audit_log WHERE detail = 'NOTIFY_ROLE'`:                                                       int64(3),
+		`SELECT count(*) FROM audit_log WHERE action = 'APPROVAL' AND detail = 'CONFIRMED' AND sub = 'sub-setup2'`:          int64(1),
 	} {
 		if got := b.query(q); got != want {
 			t.Errorf("%s: %v, want %v", q, got, want)

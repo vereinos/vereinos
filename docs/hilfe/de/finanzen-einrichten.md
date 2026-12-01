@@ -12,7 +12,7 @@ Ein Geschäftsjahr ist ein Kalenderjahr; gebucht wird nur in eröffneten Jahren.
 
 ## Einstellungen {#einstellungen}
 
-**Kleinunternehmer** (§ 19 UStG) heißt: Der Verein weist keine Umsatzsteuer aus. Die Kasse kennt keine Umsatzsteuerfelder; im Zweifel frag die Steuerberatung. Die **Rolle für Benachrichtigungen** bekommt jeden Monat den Stand der Kasse (Monatsanker) und eine Nachricht, wenn eine Freigabe wartet; trag die Kennung einer Rolle aus der Rollenverwaltung ein, leer bleibt es bei `vorstand`.
+**Kleinunternehmer** (§ 19 UStG) heißt: Der Verein weist keine Umsatzsteuer aus. Die Kasse kennt keine Umsatzsteuerfelder; im Zweifel frag die Steuerberatung. Die **Rolle für Benachrichtigungen** bekommt jeden Monat den Stand der Kasse (Monatsanker) und eine Nachricht, wenn eine Freigabe wartet; trag die Kennung einer Rolle aus der Rollenverwaltung ein, leer bleibt es bei `vorstand`. Ist das [Vier-Augen-Prinzip](/hilfe/finanzen-vier-augen#umfang) an, gilt eine andere Rolle erst, wenn eine zweite Person sie bestätigt; die Frage zum Kleinunternehmer speicherst du sofort, auch im Assistenten.
 
 ## Vier-Augen-Prinzip {#vier-augen}
 

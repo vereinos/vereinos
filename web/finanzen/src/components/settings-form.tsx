@@ -4,10 +4,12 @@ import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { keys, useChange } from '@/api/hooks';
 import { api, ApiError } from '@/lib/api';
+import { noticeKey } from '@/lib/approval-notice';
 import { useOnline } from '@/lib/online';
 import { ROLE } from '@/lib/setup';
 import type { Settings, SettingsInput } from '@/types';
 import { Field } from './field';
+import { FourEyesHint } from './four-eyes-hint';
 import { HelpLink } from './page';
 import { ChangeError } from './states';
 import { focusFirstError, YesNo } from './yes-no';
@@ -28,13 +30,31 @@ export interface SettingsFormInWizard {
   onBusy: (busy: boolean) => void;
 }
 
+/** The role notified for a value of the field: empty is the default role. */
+function effectiveRole(role: string): string {
+  return role.trim() || DEFAULT_ROLE;
+}
+
 /**
  * The settings: small business (yes/no, with what it means) and the role
  * of the notifications. unknown_role stands at the field and takes the
- * focus; any other failure (core_unavailable, say) as a message. onDone
- * gets the message of the save.
+ * focus; any other failure (core_unavailable, approval_pending, say) as a
+ * message. With four eyes on (F4d-ix) the field says that another role
+ * needs a second person, and while the field names another role the
+ * button is "Speichern und Rolle beantragen": the server saves the other
+ * fields and answers 202 with the approval SETTING_CHANGE; the field then
+ * shows the role in force again. onDone gets the message of the save and
+ * whether it waits for a second person.
  */
-export function SettingsForm({ settings, onDone, wizard }: { settings: Settings; onDone: (message: string) => void; wizard?: SettingsFormInWizard }) {
+export function SettingsForm({
+  settings,
+  onDone,
+  wizard,
+}: {
+  settings: Settings;
+  onDone: (message: string, waiting: boolean) => void;
+  wizard?: SettingsFormInWizard;
+}) {
   const { t } = useTranslation();
   const online = useOnline();
   const ownRef = useRef<HTMLFormElement>(null);
@@ -42,7 +62,8 @@ export function SettingsForm({ settings, onDone, wizard }: { settings: Settings;
   const [smallBusiness, setSmallBusiness] = useState(settings.small_business);
   const [role, setRole] = useState(settings.notify_role === DEFAULT_ROLE ? '' : settings.notify_role);
   const [roleError, setRoleError] = useState<string | undefined>();
-  const save = useChange((body: SettingsInput) => api.putSettings(body), [keys.settings, keys.overview]);
+  const save = useChange((body: SettingsInput) => api.putSettings(body), [keys.settings, keys.overview, keys.approvals]);
+  const requests = settings.four_eyes && effectiveRole(role) !== settings.notify_role;
   const roleUnknown = save.error instanceof ApiError && save.error.code === 'unknown_role';
   const onBusy = wizard?.onBusy;
   useEffect(() => onBusy?.(save.isPending), [onBusy, save.isPending]);
@@ -58,7 +79,15 @@ export function SettingsForm({ settings, onDone, wizard }: { settings: Settings;
       return;
     }
     save.mutate(settingsBody(smallBusiness, role), {
-      onSuccess: () => onDone(t('settings.form.saved')),
+      onSuccess: (result) => {
+        if (!('approval' in result)) {
+          onDone(t('settings.form.saved'), false);
+          return;
+        }
+        const now = result.settings.notify_role;
+        setRole(now === DEFAULT_ROLE ? '' : now);
+        onDone(t('settingChange.requested', { notice: t(noticeKey(result.notified)) }), true);
+      },
       onError: (error) => {
         if (error instanceof ApiError && error.code === 'unknown_role') focusFirstError(formRef.current);
       },
@@ -82,6 +111,7 @@ export function SettingsForm({ settings, onDone, wizard }: { settings: Settings;
         </div>
       )}
       <YesNo question={t('settings.form.smallBusiness')} hint={t('settings.form.smallBusinessHint')} value={smallBusiness} onChange={setSmallBusiness} />
+      {settings.four_eyes && <FourEyesHint text={t('settingChange.hint')} />}
       <Field label={t('settings.form.role')} hint={t('settings.form.roleHint', { role: DEFAULT_ROLE })} error={roleError ?? (roleUnknown ? t('error.code.unknown_role') : undefined)}>
         <Input
           value={role}
@@ -96,13 +126,13 @@ export function SettingsForm({ settings, onDone, wizard }: { settings: Settings;
           }}
         />
       </Field>
-      {!roleUnknown && <ChangeError error={save.error} />}
+      {!roleUnknown && <ChangeError error={save.error} context="settings" />}
       {wizard ? (
         // Enter in a field means "Weiter"; the visible buttons are those of the wizard.
         <button type="submit" hidden tabIndex={-1} aria-hidden="true" />
       ) : (
         <Button type="submit" className="self-start" disabled={save.isPending || !online}>
-          {t('action.save')}
+          {requests ? t('settingChange.request') : t('action.save')}
         </Button>
       )}
     </form>
