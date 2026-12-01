@@ -44,13 +44,14 @@ var approvalRights = []string{RightBook, RightConfirm, RightClose, RightSetup}
 // abschliessen or bestaetigen (as reopening it, E15), opening or closing
 // a cash box bestaetigen or einrichten and buchen together (who may do it
 // alone without four eyes, R3-j), a change of an account bestaetigen or
-// einrichten (who may make it without four eyes, F4d-vi). An unknown
-// action nobody. The UI has
-// the same table (lib/rights.ts).
+// einrichten (who may make it without four eyes, F4d-vi), a count with a
+// difference buchen or bestaetigen (who may count, F4d-vii; a sub cash
+// box never). An unknown action nobody. The UI has the same table
+// (lib/rights.ts).
 func mayDecide(action string, sess *session.Session) bool {
 	var groups [][]string
 	switch action {
-	case store.ActionReverse:
+	case store.ActionReverse, store.ActionCountDifference:
 		groups = [][]string{{RightBook}, {RightConfirm}}
 	case store.ActionFourEyesOff:
 		groups = [][]string{{RightConfirm}, {RightSetup}}

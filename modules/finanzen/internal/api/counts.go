@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/printout"
@@ -44,6 +45,9 @@ func (s *server) getCountPreview(w http.ResponseWriter, r *http.Request, _ *sess
 	writeJSON(w, http.StatusOK, p)
 }
 
+// saveCount is POST /api/accounts/{id}/counts; with four eyes on a count
+// of a ledger box with a difference is 202 with the approval
+// COUNT_DIFFERENCE, nothing saved.
 func (s *server) saveCount(w http.ResponseWriter, r *http.Request, sess *session.Session, sc scope) {
 	if !s.ownAccount(w, r, sc) {
 		return
@@ -62,6 +66,12 @@ func (s *server) saveCount(w http.ResponseWriter, r *http.Request, sess *session
 		ci.Lines = append(ci.Lines, store.NewLine(l))
 	}
 	c, err := s.Store.SaveCount(r.Context(), r.PathValue("id"), ci, sess.Sub)
+	if errors.Is(err, store.ErrFourEyes) {
+		s.requested(w, r, func() (store.Approval, error) {
+			return s.Store.RequestCountDifference(r.Context(), r.PathValue("id"), ci, sess.Sub)
+		})
+		return
+	}
 	if err != nil {
 		s.fail(w, r, err)
 		return

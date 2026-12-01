@@ -71,9 +71,10 @@ describe('the switch of four eyes', () => {
       'Jahresabschluss:„Abschließen“ oder „Bestätigen“',
       'Festkasse öffnen oder schließen:„Bestätigen“ oder „Einrichten“ und „Buchen“',
       'Kontoänderungen:„Bestätigen“ oder „Einrichten“',
+      'Zählung mit Differenz:„Buchen“ oder „Bestätigen“',
       'Ausschalten:„Bestätigen“ oder „Einrichten“',
     ]);
-    expect(box.textContent).toContain('Buchungen und Zählungen sind davon nicht betroffen.');
+    expect(box.textContent).toContain('Gewöhnliche Buchungen und Zählungen ohne Differenz sind davon nicht betroffen.');
     const turnOn = button(box, 'Einschalten');
     await click(turnOn);
     let dialog = openDialog();
