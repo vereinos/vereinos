@@ -2261,9 +2261,7 @@
         "ignored": "This suggestion is ignored.",
         "conflict": "Decide the conflict below first; then the suggestion can be booked or ignored.",
         "old_rev": "A newer state of this entry has replaced it.",
-        "reverse": "An earlier state of this entry is booked already. Reverse that entry in the cash book first; then this state can be booked. Ignoring works at any time.",
-        "lineKey": "This bank line is booked already. So nothing counts twice, the ledger inbox does not book it again. You can ignore it, for example as “booked by hand already”.",
-        "reversal": "This is a reversal of the source: the payment was taken back there. Reverse the matching entry in the cash book and then ignore this suggestion with “changes nothing”. A guided reversal comes with a later version."
+        "lineKey": "This bank line is booked already. Those with the rights Read and Book can link it."
       },
       "closedYear": "The year of the entry is closed. Choose a booking day in an open year; the entry then counts as booked late.",
       "future": "The day of the entry lies ahead. Booking works from that day on.",
@@ -2286,7 +2284,6 @@
       "amount": "Amount: {{amount}} ({{kind}}), one line over the whole amount.",
       "submit": "Book",
       "duplicateHint": "There is a similar entry already. The treasury asks before booking.",
-      "firstBooking": "After the first booking from this source its cutoff can no longer be changed – not even after a reversal.",
       "checkCutoff": "Check or change the cutoff",
       "done": "Booked as document {{docNo}}.",
       "need": {
@@ -2309,7 +2306,8 @@
       "confirm": "Book anyway",
       "help": "Help on double bookings",
       "amount": "Amount",
-      "entryText": "Text"
+      "entryText": "Text",
+      "same": "If it is the same payment, tap “Cancel” and link the suggestion above under “Booked already?”."
     },
     "ignore": {
       "open": "Ignore",
@@ -2372,14 +2370,16 @@
       "conflict_mismatch": "The conflict has changed in the meantime. The page shows the new state now – please check it and decide again.",
       "inbox_decided": "Someone decided the suggestion in the meantime. The page shows the new state now.",
       "inbox_conflict": "This suggestion has an open conflict. Decide the conflict first.",
-      "use_match": "A reversal of the source is not booked. Reverse the matching entry in the cash book and ignore the suggestion afterwards.",
-      "reverse_first": "An earlier state is booked already. Reverse that entry in the cash book first.",
+      "use_match": "A reversal of the source is linked, not booked – see step 2.",
+      "reverse_first": "Do step 1 first.",
       "line_key_known": "This bank line is booked already. The page shows its entry now.",
       "possible_duplicate": "There is a similar entry now. Please check it before you book.",
       "forbidden": "You lack the right for this. Deciding needs Read and Book.",
       "source_booked": "Something from this source has been booked or linked meanwhile. The cutoff can therefore no longer be changed. The page now shows the current state.",
       "not_ignored": "The suggestion is no longer ignored – maybe someone just took it back. The page now shows the current state.",
-      "not_reopenable": "Taking back no longer works for this suggestion: the source delivered a newer state or a reversal, or its day lies before the cutoff. The page now shows the current state."
+      "not_reopenable": "Taking back no longer works for this suggestion: the source delivered a newer state or a reversal, or its day lies before the cutoff. The page now shows the current state.",
+      "entry_mismatch": "This entry does not fit the suggestion (any more). The list is loaded anew; choose another one or book the suggestion.",
+      "entry_linked": "This entry belongs to another suggestion already and counts there. Choose another one or ignore this suggestion."
     },
     "later": {
       "text": "You have started to connect a source.",
@@ -2446,6 +2446,88 @@
         "reversed": "Taking back no longer works: the source reversed this entry, or it is a reversal itself that cancels out with its entry.",
         "before_cutoff": "Taking back does not work: the day of the entry lies before the cutoff of the source. It comes back if you set the cutoff earlier."
       }
+    },
+    "link": {
+      "title": "Booked already?",
+      "intro": "If the payment is in the cash book already, link the suggestion with that entry. Then nothing counts twice.",
+      "lineKey": "This bank line is booked already",
+      "lineKeyText": "Link the suggestion with this entry. It is not booked a second time.",
+      "duplicates": "Similar entries up to three days around the day of the entry",
+      "none": "No matching entry stands near that day.",
+      "search": "Search for another entry",
+      "linkLabel": "Link with entry {{docNo}}",
+      "help": "Help on linking",
+      "cutoff": "After the first booking or link the cutoff is fixed – even after a reversal.",
+      "askTitle": "Link with this entry?",
+      "final": "Nothing is booked; the suggestion counts as settled by entry {{docNo}}. This cannot be undone: the link stays. If an entry is missing because of it, you add it by hand in the cash book. The cash audit sees what was linked.",
+      "askText": "This entry then stands for the suggestion:",
+      "confirm": "Link",
+      "done": "Linked with entry {{docNo}}.",
+      "searchTitle": "Search for an entry",
+      "searchHint": "Only entries over {{amount}} that fit this suggestion appear.",
+      "from": "From",
+      "to": "To",
+      "text": "Text or entry number",
+      "textHint": "Part of the entry text or number, upper or lower case alike.",
+      "find": "Search",
+      "more": "Load more",
+      "narrow": "There are more matches. Narrow the period or the text.",
+      "empty": "No matching entry in this period.",
+      "emptyNext": "Widen the period or book the suggestion.",
+      "found_one": "One matching entry",
+      "found_other": "{{count}} matching entries",
+      "need": {
+        "from": "Please choose the first day.",
+        "to": "Please choose the last day.",
+        "toBeforeFrom": "“To” lies before “From”.",
+        "tooLong": "At most one year (366 days).",
+        "textLong": "At most 60 characters."
+      }
+    },
+    "steps": {
+      "title": {
+        "changed": "The source changed a booked entry",
+        "reversed": "The source reversed a booked entry"
+      },
+      "intro": {
+        "changed": "An earlier version is booked already. So nothing counts twice, two steps follow.",
+        "reversed": "The payment is booked and was taken back in the source. Two steps follow."
+      },
+      "number": "Step {{n}}",
+      "state": {
+        "open": "open",
+        "waiting": "waiting for approval",
+        "done": "done",
+        "closed": "not possible",
+        "locked": "after step 1"
+      },
+      "reverseTitle": "Reverse entry {{docNo}}",
+      "reverseTitlePlain": "Reverse the booked payment",
+      "reverseOpen": "The reversal cancels the entry; the entry itself stays in the cash book.",
+      "reverse": "Reverse",
+      "noEntry": "The booked payment cannot be loaded right now, so “Reverse” is off. Reload the page later.",
+      "waiting": "A second person with the right Book or Confirm must confirm the reversal – not the one who requested it. {{notice}} The reversal waits in the cash book behind “To the approvals”, for you also behind the link below. Then this page goes on with step 2.",
+      "toApprovals": "To the approvals",
+      "reverseDone": "Reversed with entry {{docNo}}.",
+      "reverseDonePlain": "Reversed.",
+      "closed": "Can no longer be reversed: the year of the entry is closed. Book the correction by hand in the open year and ignore the suggestion as “booked by hand already”.",
+      "bookTitle": "Book the new version",
+      "bookOpen": "Check the form “Book” below and book the new version.",
+      "bookLocked": "The form to book appears once step 1 is done.",
+      "linkTitle": "Link with the reversal",
+      "linkOpen": "The reversal in the cash book (entry {{docNo}}) cancels the first entry. Link the reversal suggestion of the source with it, then it is settled – nothing is booked.",
+      "linkOpenPlain": "The reversal in the cash book cancels the first entry. Link the reversal suggestion of the source with it, then it is settled – nothing is booked.",
+      "linkLocked": "The reversal to link exists once step 1 is done.",
+      "reasonChanged": "Changed in the source {{source}}",
+      "reasonReversed": "Reversed in the source {{source}}",
+      "reversed": "Reversed with entry {{docNo}}. Go on with step 2.",
+      "requested": "Reversal requested. It waits for approval by a second person. {{notice}}",
+      "readOnly": "Those with the rights Read and Book decide.",
+      "later": "Later",
+      "laterHint": "Your progress is kept. Next time the page goes on at the open step.",
+      "noBooked": "Nothing of it is booked from the ledger inbox. If you booked the payment by hand, reverse it in the cash book. Ignore the suggestion as “changes nothing”.",
+      "help": "Help on the guided reversal",
+      "helpApproval": "Help on the approval"
     }
   },
   "countApproval": {

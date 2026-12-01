@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,7 +14,7 @@ import (
 
 // TestLedgerIDs: every answer of /ids passes vosconform.ValidateLedgerIDs
 // whatever after and limit; spenden lists exactly the (id, rev) of its
-// feed in the year, ehrenamt its own and one made-up ID with seq up to the
+// feed in the year, also after the feed grew by POST /testcore/ledger/advance, ehrenamt its own and one made-up ID with seq up to the
 // head of its feed, beitraege 503, any other 404 (F8-iv AK 7).
 func TestLedgerIDs(t *testing.T) {
 	now := time.Date(2026, 12, 1, 23, 30, 0, 0, time.UTC) // 2 December in Berlin
@@ -94,6 +95,36 @@ func TestLedgerIDs(t *testing.T) {
 	}
 	if got := all(LedgerSpenden, 2025, 2000); len(got) != 0 {
 		t.Errorf("spenden 2025: %v", got)
+	}
+
+	// After steps of POST /testcore/ledger/advance the feed is longer and
+	// holds a second revision of an ID; /ids follows the feed of now.
+	var steps []LedgerStep
+	for _, st := range []LedgerStep{{Slot: 1, Step: 1}, {Slot: 1, Step: 2}, {Slot: 3, Step: 1}} {
+		body := `{"slot":` + strconv.Itoa(st.Slot) + `,"step":` + strconv.Itoa(st.Step) + `}`
+		resp := do(t, h, http.MethodPost, "http://127.0.0.1:8399/testcore/ledger/advance", strings.NewReader(body), nil)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("advance %+v: %d", st, resp.StatusCode)
+		}
+		steps = append(steps, st)
+		want := map[id]bool{}
+		for _, e := range LedgerFeed(now, steps) {
+			if e.Date[:4] == "2026" {
+				want[id{e.Seq, e.ID, e.Rev}] = true
+			}
+		}
+		for _, limit := range []int{2000, 3} {
+			got := all(LedgerSpenden, 2026, limit)
+			if len(got) != len(want) {
+				t.Fatalf("spenden after %+v limit %d: %d ids, want %d", steps, limit, len(got), len(want))
+			}
+			for _, g := range got {
+				if !want[g] {
+					t.Errorf("spenden after %+v: %+v not in the feed", steps, g)
+				}
+			}
+		}
 	}
 
 	feed := EhrenamtEntries(now)

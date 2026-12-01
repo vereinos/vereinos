@@ -1241,6 +1241,19 @@ export interface EntryMatch {
   booked_on: string;
 }
 
+/** An entry a proposal can be linked with (GET /api/inbox/{n}/candidates, F8-iii-b). */
+export interface InboxCandidate extends EntryMatch {
+  kind: EntryKind;
+  amount_cents: number;
+  text: string;
+}
+
+/** GET /api/inbox/{n}/candidates: at most limit entries, more when further ones fit. */
+export interface InboxCandidates {
+  entries: InboxCandidate[];
+  more: boolean;
+}
+
 /** The line a proposal suggests: the whole amount. */
 export interface ProposalLine {
   area: Area | null;
