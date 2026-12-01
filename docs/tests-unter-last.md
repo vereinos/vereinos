@@ -152,6 +152,51 @@ Keine flackernde Prüfung, sondern die Messung aus [Konzept Vereinsstruktur](kon
 
 **Ergebnis:** Unter 0,25 ms je Prüfung, auch wenn das Recht fehlt. Ohne Bindung bleibt es bei einer Abfrage mehr als vorher. Ein Cache ist nicht nötig; ein Seitenaufruf mit einer Handvoll Prüfungen bleibt im einstelligen Millisekundenbereich.
 
+### Last durch Fuzzing (gleichzeitige Fabrik-Jobs)
+
+Die drei folgenden Tests wurden ab und zu rot, wenn mehrere Fabrik-Jobs zugleich `./scripts/check` liefen. Für die Go-Nachweise läuft als reproduzierbare Last daneben `go test -run '^$' -fuzz '^FuzzFrameDecoder$' -fuzztime 300s ./core/internal/termframe` (24 Worker, endet ein Lauf vor dem Test, startet er neu). Die Last (`uptime`, 1-Minuten-Mittel) enthält auch die anderen Jobs auf dem Rechner. Stand vorher: `f30f6780`. `./scripts/check` blieb unverändert: Darin laufen Tests und Fuzzing nacheinander, die Last kommt von anderen Jobs.
+
+#### `core/cmd/vos-core`, `TestGuestAccountReport`
+
+**Vorher:** `go test -count=50 -run '^TestGuestAccountReport$' ./core/cmd/vos-core` (über `scripts/go-run`, also nicht als root) unter Fuzz-Last: 50/50 grün (Last 12 bis 17), mit `-count=500` 500/500 grün (Last 20 bis 35). Rot war es dabei nie, aber der Fehler zeigte sich im Log: Derselbe Test als root im Container (wie im Docker-Image, wo `/var/lib/vereinos` beschreibbar ist), mit `-count=500` unter Fuzz-Last (Last 28 bis 42): grün, aber 499 Meldungen „recording a finished job failed“, 463 „building a report failed“, 1064 „sql: database is closed“ und 136 „disk I/O error (1802)“. Fast jeder Export-Job lief also nach dem Testende weiter, während der Store schloss und `t.TempDir` verschwand.
+
+**Ursache:** `POST /api/v1/dataexport/accounts/<id>` startet mit 202 einen Job als Goroutine (`dataexport.Manager.run`). `newTestCore` rief nie `Run` auf, also stoppte niemand den Manager. Der Job las und schrieb weiter über den Store, während `storetest` ihn schloss und `t.TempDir` aufräumte; schreibt SQLite dabei Dateien neben `core.db`, meldet das Aufräumen „directory not empty“. Dazu kam: `newTestCore` nahm `config.Defaults()`, also `/var/lib/vereinos` als Datenverzeichnis. Ein Export-Job im Test hätte dort `exports/<id>.tmp` angelegt (als root erfolgreich), ebenso Posteingang und Kern-Update. Der Produktcode ist in Ordnung: `main.go` wartet auf `exports.Run` und schließt den Store erst danach.
+
+**Behebung (nur Testcode):** `newTestCore` registriert ein Cleanup, das `c.exports.Run` mit einem schon abgebrochenen Kontext aufruft (stoppt die Jobs und wartet auf sie). Cleanups laufen rückwärts, also enden die Jobs vor dem Schließen des Stores. Es liest `c.exports` erst beim Aufräumen, so stoppt auch ein ersetzter Manager (`TestDataExportWiring`). Neu ist `testConfig(t)`: die Standardkonfiguration mit `data_dir` in `t.TempDir()`, genutzt von `newTestCore` und allen anderen Tests, die `newCore` aufrufen. `TestTestCoreStaysInTempDir` hält fest, dass das Datenverzeichnis eines Testkerns unter dem Temp-Verzeichnis liegt.
+
+**Nachher:** `-count=50` über `scripts/go-run` unter Fuzz-Last: 50/50 grün (Last 39 bis 44). Als root im Container: `-count=50` 50/50 grün, keine Fehlermeldung (Last 49); `-count=500` 500/500 grün mit 0 Meldungen der vier Arten oben (Last 19 bis 36, 88 s).
+
+#### `core/internal/supervisor`, `TestAgentEnds/second_init`
+
+Die Fehlermeldung des ursprünglichen roten Laufs ist nicht erhalten. Zuerst nennen darum alle Abbrüche von `startAgent`, `until` und `end` (und das Cleanup „agent did not stop“) das Agent-Log und die bisherige Ausgabe (`a.diag()`), `until` dazu die verstrichene Zeit.
+
+**Vorher:** `go test -count=200 -run '^TestAgentEnds$' ./core/internal/supervisor` unter Fuzz-Last:
+
+| Stand | Ergebnis | Last | Dauer |
+| --- | --- | --- | --- |
+| `f30f6780`, unverändert | 199/200 grün, 1 rot | 62 bis 110 | 386 s |
+| nur mit den neuen Fehlermeldungen | 200/200 grün | 44 bis 87 | 383 s |
+
+Rot war nicht `second_init`, sondern `shell_ignores_SIGHUP`, mit `pty.sock: &{pty.sock 0 16777727 …}`: Der Socket hatte die Rechte `0777` statt `0666`. `second_init` dauerte in allen 400 Läufen höchstens 0,04 s, keine der festen Fristen (5 s, 10 s, 15 s) kam in die Nähe.
+
+**Ursache:** `listenPTY` legt den Socket mit Umask 0 an (also `0777`) und setzt danach `0666`. Ein Socket nimmt Verbindungen an, sobald er lauscht. `startAgent` verband sich darum unter Last schon im Augenblick zwischen Lauschen und `Chmod` und las die Rechte genau einmal. Das trifft jeden Fall von `TestAgentEnds` (alle starten über `startAgent`) und führt über `t.Errorf` erst am Ende zum roten Test, ohne Abbruch. Dass der ursprünglich gemeldete Fehler in `second_init` dieselbe Ursache hatte, ist wahrscheinlich, aber ohne dessen Meldung nicht belegt. Gegenprobe: Mit vorübergehend 100 ms Pause zwischen Lauschen und `Chmod` in `listenPTY` (nicht committet) scheitert der alte Test in jedem Fall an `pty.sock`, der neue ist grün.
+
+**Behebung (nur Testcode):** `startAgent` wartet bis zur schon vorhandenen Frist von 5 s darauf, dass der Socket `0666` hat, statt die Rechte einmal zu lesen; danach meldet es den Fehler wie bisher, mit Log und Ausgabe. Keine Frist wurde erhöht, `idle`, `maxLife` und `grace` der Fälle sind unverändert. Der Produktcode bleibt: `0777` und `0666` geben für einen Socket denselben Zugriff, das Ausführrecht zählt bei Sockets nicht.
+
+**Nachher:** `go test -count=200 -run '^TestAgentEnds$' ./core/internal/supervisor` unter Fuzz-Last: 200/200 grün (Last 66 bis 100, 383 s). Eine Rote-Quote von 1 zu 200 lässt sich mit 200 Läufen nicht sicher ausschließen; die Gegenprobe oben zeigt aber, dass der neue Test genau dieses Zeitfenster verträgt.
+
+#### `web/finanzen/src/budget.test.tsx`, Knopf „Haushaltsplan aufstellen“
+
+**Vorher:** `LOAD=8 scripts/flaky-repeat finanzen src/budget.test.tsx 20` (Kopie des alten Tests): 20/20 grün, bei Last 75 bis 98 mit gleichzeitigem Fuzzing. Unter Last also nicht direkt reproduziert.
+
+**Ursache:** Die Seite zeigt den Leerzustand („Für 2026 gibt es noch keinen Haushaltsplan“) schon, während das Vorjahr noch lädt. Bis dahin steht statt des Knopfs ein Platzhalter (`OfferPlaceholder`). Der Test wartete auf den Titel und suchte den Knopf danach sofort. Dieselbe Lücke hatten drei Tests: „shows the empty state … (AK 1)“, „finanzen.abschliessen shows the buttons“ und „when chosen shows the note …“ (2027).
+
+**Gegenprobe:** Im Fake-Server vorübergehend die Abfrage des Vorjahres um 500 ms verzögert (nicht committet): Der alte Test scheiterte an genau diesen drei Stellen mit `no button or link "Haushaltsplan aufstellen"` (3 von 49 rot), der neue war 49/49 grün.
+
+**Behebung:** An allen drei Stellen wartet der Test mit `eventually(() => button(…))` bzw. `until(() => controls(…).includes(…))` auf den Knopf. Im ersten Test steht die Prüfung, dass „Nachtrag“ fehlt, jetzt nach diesem Warten, also auf der fertig geladenen Seite. Kein Zeitlimit wurde geändert.
+
+**Nachher:** `LOAD=8 scripts/flaky-repeat finanzen src/budget.test.tsx 20`: 20/20 grün (Last 79 bis 88, mit gleichzeitigem Fuzzing).
+
 ### Nur geprüft
 
 | Datei | Befehl | Ergebnis |

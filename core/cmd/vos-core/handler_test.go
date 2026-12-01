@@ -127,18 +127,46 @@ func TestNewHandlerDeniesRequestsWithoutSession(t *testing.T) {
 // testKey is the core key of test cores.
 var testKey = bytes.Repeat([]byte{0x24}, auth.KeySize)
 
-// newTestCore builds the services of vos-core on st with the default
-// configuration. The setup code goes to setupLog, or nowhere if it is nil.
+// testConfig is the default configuration with data_dir in t.TempDir: a
+// test must never write to /var/lib/vereinos (export jobs, inbox files).
+func testConfig(t *testing.T) config.Config {
+	t.Helper()
+	cfg := config.Defaults()
+	cfg.DataDir = t.TempDir()
+	return cfg
+}
+
+// newTestCore builds the services of vos-core on st with testConfig. The
+// setup code goes to setupLog, or nowhere if it is nil.
+//
+// On cleanup it stops the export manager and waits for its jobs, as run
+// does before it closes the store. Cleanups run in reverse order, so the
+// jobs end before st closes and the data directory goes; otherwise a job
+// started with 202 still reads and writes while they go. It reads c.exports
+// only then, so a manager a test put in its place stops as well.
 func newTestCore(t *testing.T, st *store.Store, setupLog io.Writer) *core {
 	t.Helper()
 	if setupLog == nil {
 		setupLog = io.Discard
 	}
-	c, err := newCore(st, config.Defaults(), testKey, slog.New(slog.NewTextHandler(setupLog, nil)))
+	c, err := newCore(st, testConfig(t), testKey, slog.New(slog.NewTextHandler(setupLog, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		c.exports.Run(ctx)
+	})
 	return c
+}
+
+func TestTestCoreStaysInTempDir(t *testing.T) {
+	c := newTestCore(t, storetest.New(t), nil)
+	rel, err := filepath.Rel(os.TempDir(), c.cfg.DataDir)
+	if err != nil || rel == "." || strings.HasPrefix(rel, "..") || c.cfg.DataDir == config.Defaults().DataDir {
+		t.Fatalf("data_dir of test cores = %q, want a directory below %q (%v)", c.cfg.DataDir, os.TempDir(), err)
+	}
 }
 
 func TestNewHandlerMountsAuth(t *testing.T) {

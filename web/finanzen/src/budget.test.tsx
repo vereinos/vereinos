@@ -8,7 +8,7 @@ import { ApiError } from './lib/api';
 import { errorKey } from './lib/errors';
 import { adoptErrors, budgetYear, changedLines, checkLine, type LineForm, lineCategories, nextBudgetYear, shownVersion } from './pages/budget';
 import { CATEGORIES, FakeServer } from './test/fake-server';
-import { button, click, controls, field, openDialog, plain, queryButton, renderApp, submit, type, unmountAll, until } from './test/helpers';
+import { button, click, controls, eventually, field, openDialog, plain, queryButton, renderApp, submit, type, unmountAll, until } from './test/helpers';
 import { setWide } from './test/setup';
 import type { Budget, BudgetLine } from './types';
 import { RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ } from './types';
@@ -200,8 +200,10 @@ describe('a year without a budget', () => {
     expect(app.text()).toContain(t('budget.emptyTitle', { year: 2026 }));
     expect(app.container.querySelector('h1')!.textContent).toBe('Haushaltsplan 2026');
     expect(app.container.querySelector('a[href$="/hilfe/finanzen-haushalt#aufstellen"]')).not.toBeNull();
+    // The year before loads after the empty state shows; until then a placeholder stands in for the button.
+    const create = await eventually(() => button(app.container, de.budget.create.button));
     expect(queryButton(app.container, de.budget.supplement.button)).toBeUndefined();
-    await click(button(app.container, de.budget.create.button));
+    await click(create);
     await until(() => app.text().includes(de.budget.noLines));
     expect(server.callsTo('POST', '/api/years/2026/budgets')).toEqual([{ method: 'POST', path: '/api/years/2026/budgets', body: {} }]);
     expect(app.text()).toContain(t('budget.create.done', { n: 1 }));
@@ -762,7 +764,7 @@ describe('rights (AK 8)', () => {
   it('finanzen.abschliessen shows the buttons', async () => {
     server.rights = [RIGHT_READ, RIGHT_CLOSE];
     const app = await open();
-    expect(controls(app.container)).toContain(de.budget.create.button);
+    await until(() => controls(app.container).includes(de.budget.create.button));
   });
 });
 
@@ -803,7 +805,7 @@ describe('the next year, not opened yet', () => {
       '2027 ist noch nicht eröffnet. Den Haushaltsplan kannst du schon aufstellen und beschließen. Buchungen, Übersicht und Soll und Ist gibt es erst nach der Eröffnung.',
     );
     expect(yearLinks(app.container)).toEqual([]);
-    await click(button(app.container, de.budget.create.button));
+    await click(await eventually(() => button(app.container, de.budget.create.button)));
     await until(() => app.text().includes(de.budget.noLines));
     expect(server.callsTo('POST', '/api/years/2027/budgets')).toEqual([{ method: 'POST', path: '/api/years/2027/budgets', body: {} }]);
     expect(app.text()).toContain(note());
