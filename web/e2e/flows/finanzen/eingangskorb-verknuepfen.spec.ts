@@ -2,6 +2,7 @@ import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { withLock } from '../../src/core.ts';
 import { env } from '../../src/env.ts';
+import { pageFetch } from '../../src/fetch.ts';
 import { day as today } from '../../src/i18n.ts';
 import { accountLabel, BANK, bookIt, expectHelp, input, kind, openMenuEntry, plain, signIn, slot, status, t } from './steps.ts';
 
@@ -25,7 +26,8 @@ import { accountLabel, BANK, bookIt, expectHelp, input, kind, openMenuEntry, pla
 // cutoff shows only while nothing of a source is booked or linked; spenden
 // is fixed early by any project, so the question is shown once more for
 // "ehrenamt", whose cutoff nobody fixes (eingangskorb.spec.ts): a payout
-// booked by hand today is found by the search, asked and cancelled.
+// booked by hand today is found by the search, asked and cancelled, then
+// reversed (firstLinkQuestion says why).
 
 test.describe.configure({ mode: 'serial' });
 
@@ -144,43 +146,61 @@ async function confirmLink(page: Page, vos: { check: (name: string) => Promise<v
  * eingangskorb.spec.ts does), its first payout of 240,00 €, the search
  * finds the payout booked by hand; asked, shot and cancelled under the
  * lock, so nothing of ehrenamt gets linked and no project sees it moved.
+ * The booking by hand is made and reversed under the same lock: on January
+ * 1st to 4th the test core puts both payouts on January 1st (never before
+ * it), so any day of this year up to today lies within the DuplicateDays
+ * (±3) of the payout, and the booking would show as a possible double
+ * booking of ehrenamt to eingangskorb.spec.ts. A reversed entry is never a
+ * candidate, so no other flow sees it on any day of the year.
  */
 async function firstLinkQuestion(page: Page, vos: { check: (name: string) => Promise<void> }, info: TestInfo, n: number): Promise<void> {
   const text = byHand(n, 'E');
-  await bookByHand(page, 24_000, today(), text, false, true);
   await withLock('finanzen-inbox', async () => {
-    await toInbox(page);
-    if ((await sourceCard(page, 'ehrenamt').count()) === 0) {
-      if (!(await page.locator('[data-setup-wizard]').isVisible())) await page.getByRole('button', { name: t('inbox.connect'), exact: true }).first().click();
-      await page.getByRole('radio', { name: 'Ehrenamt', exact: true }).check();
-      for (let i = 0; i < 2; i++) await page.getByRole('button', { name: t('action.next'), exact: true }).click();
-      await page.getByRole('button', { name: t('inbox.wizard.connect'), exact: true }).click();
-      await expect(status(page, t('inbox.wizard.done', { name: 'Ehrenamt' }))).toBeVisible();
-      const fetched = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/inbox/fetch');
-      await sourceCard(page, 'ehrenamt').getByRole('button', { name: t('inbox.sources.fetchLabel', { name: 'Ehrenamt' }), exact: true }).click();
-      await fetched;
-      await expect(status(page, t('inbox.fetch.title'))).toBeVisible();
+    const booked = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/entries' && r.request().method() === 'POST');
+    await bookByHand(page, 24_000, today(), text, false, true);
+    const entry = ((await (await booked).json()) as { entries: { id: string }[] }).entries[0]!.id;
+    try {
+      await linkQuestion(page, vos, info, text);
+    } finally {
+      const r = await pageFetch(page, 'POST', `/api/entries/${entry}/reverse`, { booked_on: today(), reason: `${text} zurück` });
+      expect(r.status).toBe(201);
     }
-    await page.getByLabel(t('inbox.list.source'), { exact: true }).selectOption('ehrenamt');
-    await expect(page).toHaveURL(/\/inbox\?source=ehrenamt$/);
-    await openRow(page, 'Ehrenamtspauschale Sammelauszahlung 1');
-    const section = page.locator('[data-inbox-link]');
-    await section.getByRole('button', { name: t('inbox.link.search'), exact: true }).click();
-    const search = page.getByRole('dialog', { name: t('inbox.link.searchTitle') });
-    await search.getByLabel(t('inbox.link.text'), { exact: true }).fill(text);
-    await search.getByRole('button', { name: t('inbox.link.find'), exact: true }).click();
-    const hit = search.locator('[data-inbox-results] [data-inbox-candidate]').filter({ hasText: text });
-    await hit.getByRole('button').click();
-    const ask = page.getByRole('dialog', { name: t('inbox.link.askTitle') });
-    const hints = ask.locator('[data-inbox-link-hints]');
-    await expect(hints.getByText(t('inbox.link.cutoff'), { exact: true })).toBeVisible();
-    await expect(hints.getByRole('link', { name: t('inbox.book.checkCutoff'), exact: true })).toHaveAttribute('href', /\/inbox#quelle-ehrenamt$/);
-    await checkAt(vos, info, hints, 'Verknüpfen-Bestätigung vor der ersten Verknüpfung, Hinweis mit Stichtag');
-    await checkAt(vos, info, ask.getByRole('button', { name: t('inbox.link.confirm'), exact: true }), 'Verknüpfen-Bestätigung vor der ersten Verknüpfung, Knöpfe');
-    await ask.getByRole('button', { name: t('action.cancel'), exact: true }).click();
-    await expect(ask).toBeHidden();
-    await expect(page.getByRole('button', { name: t('inbox.book.submit'), exact: true })).toBeVisible();
   });
+}
+
+/** Connects and fetches ehrenamt if needed, finds the booking with text for its first payout, asks and cancels. */
+async function linkQuestion(page: Page, vos: { check: (name: string) => Promise<void> }, info: TestInfo, text: string): Promise<void> {
+  await toInbox(page);
+  if ((await sourceCard(page, 'ehrenamt').count()) === 0) {
+    if (!(await page.locator('[data-setup-wizard]').isVisible())) await page.getByRole('button', { name: t('inbox.connect'), exact: true }).first().click();
+    await page.getByRole('radio', { name: 'Ehrenamt', exact: true }).check();
+    for (let i = 0; i < 2; i++) await page.getByRole('button', { name: t('action.next'), exact: true }).click();
+    await page.getByRole('button', { name: t('inbox.wizard.connect'), exact: true }).click();
+    await expect(status(page, t('inbox.wizard.done', { name: 'Ehrenamt' }))).toBeVisible();
+    const fetched = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/inbox/fetch');
+    await sourceCard(page, 'ehrenamt').getByRole('button', { name: t('inbox.sources.fetchLabel', { name: 'Ehrenamt' }), exact: true }).click();
+    await fetched;
+    await expect(status(page, t('inbox.fetch.title'))).toBeVisible();
+  }
+  await page.getByLabel(t('inbox.list.source'), { exact: true }).selectOption('ehrenamt');
+  await expect(page).toHaveURL(/\/inbox\?source=ehrenamt$/);
+  await openRow(page, 'Ehrenamtspauschale Sammelauszahlung 1');
+  const section = page.locator('[data-inbox-link]');
+  await section.getByRole('button', { name: t('inbox.link.search'), exact: true }).click();
+  const search = page.getByRole('dialog', { name: t('inbox.link.searchTitle') });
+  await search.getByLabel(t('inbox.link.text'), { exact: true }).fill(text);
+  await search.getByRole('button', { name: t('inbox.link.find'), exact: true }).click();
+  const hit = search.locator('[data-inbox-results] [data-inbox-candidate]').filter({ hasText: text });
+  await hit.getByRole('button').click();
+  const ask = page.getByRole('dialog', { name: t('inbox.link.askTitle') });
+  const hints = ask.locator('[data-inbox-link-hints]');
+  await expect(hints.getByText(t('inbox.link.cutoff'), { exact: true })).toBeVisible();
+  await expect(hints.getByRole('link', { name: t('inbox.book.checkCutoff'), exact: true })).toHaveAttribute('href', /\/inbox#quelle-ehrenamt$/);
+  await checkAt(vos, info, hints, 'Verknüpfen-Bestätigung vor der ersten Verknüpfung, Hinweis mit Stichtag');
+  await checkAt(vos, info, ask.getByRole('button', { name: t('inbox.link.confirm'), exact: true }), 'Verknüpfen-Bestätigung vor der ersten Verknüpfung, Knöpfe');
+  await ask.getByRole('button', { name: t('action.cancel'), exact: true }).click();
+  await expect(ask).toBeHidden();
+  await expect(page.getByRole('button', { name: t('inbox.book.submit'), exact: true })).toBeVisible();
 }
 
 test('Verknüpfen', async ({ page, vos }, info) => {
