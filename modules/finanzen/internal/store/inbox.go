@@ -71,7 +71,8 @@ const (
 
 // The audit of the inbox: no amounts, no texts.
 const (
-	// AuditInboxSource: object the module, detail CONNECTED or RESET.
+	// AuditInboxSource: object the module, detail CONNECTED, RESET or
+	// CUTOFF (F8-ii-b).
 	AuditInboxSource = "INBOX_SOURCE"
 	// AuditInboxFetched: object the module, detail STORED; once per fetch
 	// of a source that stored at least one new row.
@@ -206,6 +207,9 @@ type LedgerSource struct {
 	ResetAt      *string        `json:"reset_at"`
 	Counts       map[string]int `json:"counts"`
 	Conflicts    int            `json:"conflicts"`
+	// CutoffFixed: a row is BOOKED or MATCHED, the cutoff stays (F8-ii-b;
+	// set by LedgerSources).
+	CutoffFixed bool `json:"cutoff_fixed"`
 }
 
 const sourceColumns = `module, cutoff_on, connected_at, cursor, head, epoch, last_ok_at, last_error, failures, failing_since, notified_at, reset_at`
@@ -338,6 +342,7 @@ func (s *Store) LedgerSources(ctx context.Context) ([]LedgerSource, error) {
 			if i, ok := index[source]; ok {
 				out[i].Counts[state] = n
 				out[i].Conflicts += conflicts
+				out[i].CutoffFixed = out[i].CutoffFixed || state == InboxBooked || state == InboxMatched
 			}
 		}
 		return rows.Err()
@@ -470,7 +475,9 @@ func (s *Store) StoreInboxPage(ctx context.Context, p InboxPage, sub string, aud
 // RecordRetainUntil of the year of its date.
 var supersededUntil = fmt.Sprintf(`printf('%%04d-12-31', CAST(substr(date, 1, 4) AS INTEGER) + %d)`, retention.RecordYears)
 
-// storeEntry applies the rules of StoreInboxPage to e.
+// storeEntry applies the rules of StoreInboxPage to e. classify in
+// inboxcutoff.go applies the same rules to a whole source in memory;
+// change both together, TestCutoffLikeFresh keeps them equal.
 func (s *Store) storeEntry(ctx context.Context, tx *sql.Tx, src LedgerSource, e LedgerEntry, now, sub string, res *PageResult) error {
 	raw, sum := e.Canonical()
 	var known string

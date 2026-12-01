@@ -36,6 +36,8 @@ func (s *server) inboxFail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "already_connected")
 	case errors.Is(err, store.ErrTooManySources):
 		apiError(w, http.StatusConflict, "too_many_sources")
+	case errors.Is(err, store.ErrSourceBooked):
+		apiError(w, http.StatusConflict, "source_booked")
 	case errors.Is(err, inbox.ErrFetchRunning):
 		apiError(w, http.StatusConflict, "fetch_running")
 	case errors.Is(err, errUnknownSource):
@@ -244,4 +246,28 @@ func (s *server) listInbox(w http.ResponseWriter, r *http.Request, _ *session.Se
 		return
 	}
 	writeJSON(w, http.StatusOK, inboxView{Entries: list, More: more})
+}
+
+// changeInboxCutoff is POST /api/inbox/sources/{module}/cutoff: with
+// preview the counts of the change without it.
+func (s *server) changeInboxCutoff(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
+	module := r.PathValue("module")
+	if !store.ValidSourceID(module) {
+		s.fail(w, r, store.ErrNotFound)
+		return
+	}
+	var in struct {
+		CutoffOn string `json:"cutoff_on"`
+		Preview  bool   `json:"preview"`
+	}
+	if err := decode(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out, err := s.Store.ChangeCutoff(r.Context(), module, in.CutoffOn, sess.Sub, in.Preview)
+	if err != nil {
+		s.inboxFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
 }

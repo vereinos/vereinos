@@ -2110,7 +2110,7 @@
       "cutoff": {
         "title": "Set the cutoff date",
         "intro": "From the cutoff on, payments of the source come into the ledger inbox as suggestions. Older entries you have mostly booked by hand already: they appear under “Ignored” with “before the cutoff” and are not suggested.",
-        "fixed": "For now the cutoff cannot be changed once the source is connected. If in doubt, choose it earlier: a suggestion too many you ignore, a missing one does not come.",
+        "fixed": "You can still change the cutoff later, until the first suggestion of the source is booked or linked. After that you cannot, not even after a reversal. If unsure, pick it earlier: one suggestion too many you ignore with “already booked by hand”.",
         "label": "Cutoff date",
         "hintDefault": "Suggestion: January 1st of the earliest open fiscal year.",
         "need": "Please choose a day.",
@@ -2118,7 +2118,7 @@
       },
       "check": {
         "title": "Check and connect",
-        "intro": "Please check the details. With “Connect” the cutoff is fixed and cannot be changed for now; entries before it appear under “Ignored” with “before the cutoff”.",
+        "intro": "Please check the details. Entries before the cutoff appear under “Ignored” with “before the cutoff”. You can change the cutoff until the first suggestion of this source is booked or linked; after that you cannot, not even after a reversal.",
         "source": "Source",
         "cutoff": "Cutoff date"
       },
@@ -2234,6 +2234,7 @@
       "toEntryPlain": "Entry in the cash book",
       "block": {
         "decided": "This suggestion is decided already.",
+        "ignored": "This suggestion is ignored.",
         "conflict": "Decide the conflict below first; then the suggestion can be booked or ignored.",
         "old_rev": "A newer state of this entry has replaced it.",
         "reverse": "An earlier state of this entry is booked already. Reverse that entry in the cash book first; then this state can be booked. Ignoring works at any time.",
@@ -2261,6 +2262,8 @@
       "amount": "Amount: {{amount}} ({{kind}}), one line over the whole amount.",
       "submit": "Book",
       "duplicateHint": "There is a similar entry already. The treasury asks before booking.",
+      "firstBooking": "After the first booking from this source its cutoff can no longer be changed – not even after a reversal.",
+      "checkCutoff": "Check or change the cutoff",
       "done": "Booked as document {{docNo}}.",
       "need": {
         "account": "Please choose an account.",
@@ -2297,7 +2300,7 @@
         "no_change": "The entry does not change the cash balance.",
         "source_error": "The source made a mistake; it should deliver a corrected state."
       },
-      "final": "Ignoring cannot be undone for now. The suggestion stays visible under “Ignored”."
+      "final": "The suggestion then stands under “Ignored”. There you can take back the ignore as long as it is listed (one year)."
     },
     "conflict": {
       "title": "Conflict",
@@ -2327,7 +2330,7 @@
         "doc_ref": "Document of the source"
       },
       "keepHint": "The stored state counts; afterwards you can book or ignore it. The new delivery stays as evidence only.",
-      "ignoreHint": "The suggestion is not booked and then stands under “Ignored”. This cannot be undone for now."
+      "ignoreHint": "The suggestion is not booked and then stands under “Ignored”. You can take that back there; the conflict is then open again too."
     },
     "error": {
       "invalid_cutoff": "The cutoff must lie between January 1st of the earliest open fiscal year and December 31st of the latest.",
@@ -2349,7 +2352,10 @@
       "reverse_first": "An earlier state is booked already. Reverse that entry in the cash book first.",
       "line_key_known": "This bank line is booked already. The page shows its entry now.",
       "possible_duplicate": "There is a similar entry now. Please check it before you book.",
-      "forbidden": "You lack the right for this. Deciding needs Read and Book."
+      "forbidden": "You lack the right for this. Deciding needs Read and Book.",
+      "source_booked": "Something from this source has been booked or linked meanwhile. The cutoff can therefore no longer be changed. The page now shows the current state.",
+      "not_ignored": "The suggestion is no longer ignored – maybe someone just took it back. The page now shows the current state.",
+      "not_reopenable": "Taking back no longer works for this suggestion: the source delivered a newer state or a reversal, or its day lies before the cutoff. The page now shows the current state."
     },
     "later": {
       "text": "You have started to connect a source.",
@@ -2363,6 +2369,59 @@
       "conflicts_one": "1 open conflict",
       "conflicts_other": "{{count}} open conflicts",
       "link": "To the ledger inbox"
+    },
+    "cutoff": {
+      "open": "Change cutoff",
+      "openLabel": "Change cutoff: {{name}}",
+      "title": "Change cutoff: {{name}}",
+      "intro": "You can change it as long as nothing from {{name}} is booked or linked; after that the cutoff is fixed. Before anything changes, the treasury shows you what follows.",
+      "label": "New cutoff",
+      "current": "So far: {{day}}",
+      "effect": "A later cutoff takes older open suggestions out of the list, an earlier one brings older entries back as suggestions.",
+      "need": "Please pick a day.",
+      "same": "That is the cutoff already. Pick another day.",
+      "next": "Show what changes",
+      "askTitle": "Change the cutoff to {{day}}?",
+      "askText": "This changes in the list of {{name}}:",
+      "ignored_one": "1 open suggestion leaves the list and stands under “Ignored” (before the cutoff).",
+      "ignored_other": "{{count}} open suggestions leave the list and stand under “Ignored” (before the cutoff).",
+      "reopened_one": "1 older entry is suggested again.",
+      "reopened_other": "{{count}} older entries are suggested again.",
+      "superseded_one": "1 entry is settled by a newer state or a reversal of the source and is not suggested.",
+      "superseded_other": "{{count}} entries are settled by a newer state or a reversal of the source and are not suggested.",
+      "nothing": "Nothing changes in the list.",
+      "again": "The list is complete after the next fetch: the treasury then reads all entries of {{name}} once more, nothing comes in twice. That happens once a day by itself, at once with “Fetch now”.",
+      "confirm": "Change cutoff",
+      "done": "The cutoff of {{name}} is now {{day}}.",
+      "doneFetch": "At the next fetch the treasury reads all entries of {{name}} once more: once a day by itself, at once with “Fetch now”.",
+      "ignoredDone_one": "1 suggestion now stands under “Ignored”.",
+      "ignoredDone_other": "{{count}} suggestions now stand under “Ignored”.",
+      "reopenedDone_one": "1 older entry is open again.",
+      "reopenedDone_other": "{{count}} older entries are open again.",
+      "supersededDone_one": "1 entry is settled.",
+      "supersededDone_other": "{{count}} entries are settled.",
+      "nothingDone": "Nothing changed in the list.",
+      "fixed": "The cutoff can no longer be changed because suggestions of this source are booked or linked already. That holds even if such a booking has been reversed since.",
+      "help": "Help on changing the cutoff"
+    },
+    "reopen": {
+      "title": "Take back the ignore",
+      "hint": "You ignored this suggestion. You can take that back as long as it is listed here (one year after the ignore).",
+      "open": "Take back the ignore",
+      "askTitle": "Take back the ignore?",
+      "ask": "The suggestion then stands under “Open” again. You can book it then or ignore it once more.",
+      "askConflict": "The suggestion then stands under “Open” again, and its conflict is open again. Decide the conflict first then.",
+      "confirm": "Take back",
+      "done": "The suggestion stands under “Open” again.",
+      "help": "Help on taking back",
+      "beforeCutoff": "This entry lies before the cutoff of its source and is therefore not suggested. If you set the cutoff earlier, it comes back as an open suggestion. That works as long as nothing from the source is booked or linked.",
+      "beforeCutoffFixed": "This entry lies before the cutoff of its source and is therefore not suggested. The cutoff can no longer be changed because suggestions of this source are booked or linked already, even if such a booking has been reversed since. If the amount is missing in the treasury, book it by hand.",
+      "toSource": "Change the cutoff of the source",
+      "why": {
+        "newer_rev": "Taking back no longer works: the source has delivered a newer state of this entry since. Decide on the newer state.",
+        "reversed": "Taking back no longer works: the source reversed this entry, or it is a reversal itself that cancels out with its entry.",
+        "before_cutoff": "Taking back does not work: the day of the entry lies before the cutoff of the source. It comes back if you set the cutoff earlier."
+      }
     }
   }
 }

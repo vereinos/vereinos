@@ -528,16 +528,16 @@ var processing = []record{
 			En: "Proof of which account booked, matched or ignored a proposal of the ledger inbox and which decided a conflict (decided_by_sub, conflict_decided_by_sub)",
 		},
 		Retention: i18n{
-			De: fmt.Sprintf("Wie der Vorschlag: gebucht oder verknüpft bis zum 31.12. des Jahres, das %d Jahre nach dem Jahr des Eintrags liegt, ignoriert %d Jahr nach der Entscheidung, taggenau; löscht der Kern das Konto (/vos/erase), wird das Feld geleert, außer bei gebuchten und verknüpften Vorschlägen (Nachweis zur Buchung wie bei der Buchung selbst)", retention.RecordYears, retention.IgnoredYears),
-			En: fmt.Sprintf("As the proposal: booked or matched until December 31st of the year %d years after the year of the item, ignored %d year after the decision, to the day; if the core erases the account (/vos/erase), the field is cleared, except on booked and matched proposals (proof of the entry as with the entry itself)", retention.RecordYears, retention.IgnoredYears),
+			De: fmt.Sprintf("Wie der Vorschlag: gebucht oder verknüpft bis zum 31.12. des Jahres, das %d Jahre nach dem Jahr des Eintrags liegt, ignoriert %d Jahr nach der Entscheidung, taggenau; löscht der Kern das Konto (/vos/erase), wird das Feld geleert, außer bei gebuchten und verknüpften Vorschlägen (Nachweis zur Buchung wie bei der Buchung selbst); beim Zurücknehmen eines Ignorierens wird das Feld sofort geleert, weil der Vorschlag wieder offen ist (wer zurückgenommen hat, steht nur im Prüfprotokoll)", retention.RecordYears, retention.IgnoredYears),
+			En: fmt.Sprintf("As the proposal: booked or matched until December 31st of the year %d years after the year of the item, ignored %d year after the decision, to the day; if the core erases the account (/vos/erase), the field is cleared, except on booked and matched proposals (proof of the entry as with the entry itself); taking back an ignore clears the field at once, as the proposal is open again (who took it back is in the audit log only)", retention.RecordYears, retention.IgnoredYears),
 		},
 	},
 	{
 		ID: recordLedgerSources, Storage: "ledger_sources", Subjects: bookers, LegalBasis: legitimateInterest, Recipients: readers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
 		Purpose: i18n{
-			De: "Nachvollziehen, welches Konto eine Quelle des Eingangskorbs mit welchem Stichtag angeschlossen hat",
-			En: "Tracing which account connected a source of the ledger inbox with which cutoff",
+			De: "Nachvollziehen, welches Konto eine Quelle des Eingangskorbs angeschlossen hat; wer ihren Stichtag später geändert hat, steht nur im Prüfprotokoll",
+			En: "Tracing which account connected a source of the ledger inbox; who changed its cutoff later is in the audit log only",
 		},
 		Retention: erased(i18n{De: "So lange wie die Quelle angeschlossen ist", En: "As long as the source is connected"}),
 	},
