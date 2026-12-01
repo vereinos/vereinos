@@ -201,7 +201,7 @@ func (s *server) reopenFail(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-// reopenInbox is POST /api/inbox/{n}/reopen, without a body.
+// reopenInbox is POST /api/inbox/{n}/reopen; its JSON body is not read.
 func (s *server) reopenInbox(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	n, ok := inboxN(r)
 	if !ok {

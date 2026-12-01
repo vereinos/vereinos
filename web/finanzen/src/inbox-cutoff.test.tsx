@@ -180,7 +180,7 @@ describe('taking back an ignore', () => {
     const loads = inbox.callsTo('GET', '/api/inbox/21').length;
     await click(button(dialog, t('inbox.reopen.confirm')));
     await until(() => app.text().includes(t('inbox.reopen.done')));
-    expect(inbox.callsTo('POST', '/api/inbox/21/reopen')).toHaveLength(1);
+    expect(inbox.callsTo('POST', '/api/inbox/21/reopen').map((c) => c.body)).toEqual([{}]);
     expect(inbox.callsTo('GET', '/api/inbox/21').length).toBeGreaterThan(loads);
     await until(() => controls(app.container).includes(t('inbox.book.submit')));
     expect(controls(app.container)).not.toContain(t('inbox.reopen.open'));

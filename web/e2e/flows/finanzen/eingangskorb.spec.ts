@@ -174,14 +174,14 @@ test('Eingangskorb', async ({ page, vos }, info) => {
     await fetched;
     await expect(status(page, t('inbox.fetch.title'))).toBeVisible();
     await expect(page.getByRole('button', { name: t('inbox.fetchAll'), exact: true })).toBeEnabled();
+    await expect(status(page, t('inbox.fetch.error.unavailable', { name: 'Beiträge' }))).toBeVisible();
 
     // The cutoff of ehrenamt later and back: both of its entries leave the
     // list, then come back. Each project leaves it at January 1st.
     const year = today().slice(0, 4);
-    await changeCutoff(page, vos, info, `${year}-12-31`, t('inbox.cutoff.ignored', { count: 2 }), 'später');
-    await changeCutoff(page, vos, info, `${year}-01-01`, t('inbox.cutoff.reopened', { count: 2 }), 'früher');
+    await changeCutoff(page, vos, info, `${year}-12-31`, t('inbox.cutoff.ignored_other', { count: 2 }), 'später');
+    await changeCutoff(page, vos, info, `${year}-01-01`, t('inbox.cutoff.reopened_other', { count: 2 }), 'früher');
   });
-  await expect(status(page, t('inbox.fetch.error.unavailable', { name: 'Beiträge' }))).toBeVisible();
   const fees = sourceCard(page, 'beitraege');
   await expect(fees.getByText(t('inbox.source.error.unavailable'), { exact: false })).toBeVisible();
   await expect(fees.getByText(t('inbox.source.todo.unavailable'), { exact: true })).toBeVisible();

@@ -44,7 +44,8 @@ export const inboxApi = {
   /** With preview the counts of the change, nothing changed. */
   cutoff: (module: string, cutoffOn: string, preview: boolean) =>
     request<CutoffChange>('POST', `/api/inbox/sources/${encodeURIComponent(module)}/cutoff`, { cutoff_on: cutoffOn, preview }),
-  reopen: (n: number) => request<InboxDecision>('POST', `/api/inbox/${n}/reopen`),
+  /** The body is empty JSON: every POST of the module is JSON. */
+  reopen: (n: number) => request<InboxDecision>('POST', `/api/inbox/${n}/reopen`, {}),
 };
 
 // Texts of the sources are data of the club: gone with the page (gcTime 0).

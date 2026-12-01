@@ -501,15 +501,15 @@ function Ignored({
       <Alert data-inbox-before-cutoff="">
         <Info aria-hidden="true" />
         <div className="flex min-w-0 flex-col items-start gap-1">
-          <AlertDescription>{t(fixed ? 'inbox.reopen.beforeCutoffFixed' : 'inbox.reopen.beforeCutoff')}</AlertDescription>
-          <div className="flex flex-nowrap items-center gap-1">
-            {!fixed && (
-              <Link to={`/inbox#quelle-${encodeURIComponent(p.source)}`} className="text-primary text-label-large inline-flex min-h-12 items-center underline underline-offset-4">
-                {t('inbox.reopen.toSource')}
-              </Link>
-            )}
-            <HelpLink href={`${INBOX_HELP}#stichtag-aendern`} iconOnly label={t('inbox.cutoff.help')} className="shrink-0" />
+          <div className="flex flex-nowrap items-start gap-1">
+            <AlertDescription className="min-w-0">{t(fixed ? 'inbox.reopen.beforeCutoffFixed' : 'inbox.reopen.beforeCutoff')}</AlertDescription>
+            <HelpLink href={`${INBOX_HELP}#stichtag-aendern`} iconOnly label={t('inbox.cutoff.help')} className="-mt-3 shrink-0" />
           </div>
+          {!fixed && (
+            <Link to={`/inbox#quelle-${encodeURIComponent(p.source)}`} className="text-primary text-label-large inline-flex min-h-12 items-center underline underline-offset-4">
+              {t('inbox.reopen.toSource')}
+            </Link>
+          )}
         </div>
       </Alert>
     );
