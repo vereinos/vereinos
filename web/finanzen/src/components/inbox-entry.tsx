@@ -17,6 +17,7 @@ import {
   checkBookForm,
   conflictDiff,
   DECIDE_HELP,
+  INBOX_HELP,
   type InboxBookErrors,
   type InboxBookForm,
   inboxApi,
@@ -36,6 +37,7 @@ import { Field } from './field';
 import { FormDialog } from './form-dialog';
 import { InboxError } from './inbox-error';
 import { signedAmount, stateLabel } from './inbox-list';
+import { Message } from './message';
 import { HelpLink } from './page';
 
 /** Loads the proposal anew and gives it back (undefined if that failed). */
@@ -57,6 +59,15 @@ function ToEntryById({ id }: { id: string }) {
   const entry = useEntry(id);
   if (!entry.data) return null;
   return <ToEntry docNo={entry.data.doc_no} accountId={entry.data.account_id} year={entry.data.year} />;
+}
+
+/** A link to the card of the source on the inbox page, where its cutoff changes. */
+function ToSource({ module, children }: { module: string; children: ReactNode }) {
+  return (
+    <Link to={`/inbox#quelle-${encodeURIComponent(module)}`} className="text-primary text-label-large inline-flex min-h-12 items-center underline underline-offset-4">
+      {children}
+    </Link>
+  );
 }
 
 /** What the source delivered, with what it suggests and only the line_key of bank_ref. */
@@ -176,12 +187,18 @@ function Conflict({ p, decide, onDone, onError }: { p: InboxProposal; decide: bo
   );
 }
 
-/** Why the proposal cannot be booked here, with a link to the entry in the cash book where there is one. */
-function Blocked({ p }: { p: InboxProposal }) {
+/**
+ * Why the proposal cannot be booked here, with a link to the entry in the
+ * cash book where there is one. An ignored one says so plainly, and not
+ * at all where Ignored explains it.
+ */
+function Blocked({ p, decide }: { p: InboxProposal; decide: boolean }) {
   const { t } = useTranslation();
   const block = bookBlock(p);
   if (!block) return null;
-  const key = block.kind === 'locked' ? `inbox.entry.block.${block.reason}` : `inbox.entry.block.${block.kind}`;
+  const ignored = p.state === 'IGNORED' && block.kind === 'locked' && block.reason === 'decided';
+  if (ignored && ignoredExplained(p, decide)) return null;
+  const key = ignored ? 'inbox.entry.block.ignored' : block.kind === 'locked' ? `inbox.entry.block.${block.reason}` : `inbox.entry.block.${block.kind}`;
   const entryId = block.kind === 'reverse' || block.kind === 'lineKey' ? block.entryId : block.kind === 'locked' && block.reason === 'decided' ? p.entry_id : null;
   const match = block.kind === 'lineKey' ? p.proposal.line_key_entry : null;
   return (
@@ -227,19 +244,26 @@ function Duplicate({ d, accountLabel }: { d: InboxProposal['proposal']['duplicat
   );
 }
 
-/** The booking of the proposal: one line over the whole amount, filled from the proposal; beside "Buchen" goes extra ("Ignorieren"). */
+/**
+ * The booking of the proposal: one line over the whole amount, filled from
+ * the proposal; beside "Buchen" goes extra ("Ignorieren"). Before the
+ * first booking of a source a hint says it fixes the cutoff (no question).
+ */
 function BookForm({
   p,
   onBooked,
   onError,
   onReload,
   extra,
+  firstBooking = false,
 }: {
   p: InboxProposal;
   onBooked: (docNo: string) => void;
   onError: (e: unknown) => void;
   onReload: Reload;
   extra?: ReactNode;
+  /** Nothing of the source is booked or linked yet: say that this booking fixes its cutoff. */
+  firstBooking?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -374,6 +398,15 @@ function BookForm({
         </Field>
         {p.proposal.duplicates.length > 0 && <p className="text-body-medium text-on-surface-variant md:col-span-2">{t('inbox.book.duplicateHint')}</p>}
       </form>
+      {firstBooking && (
+        <Alert data-inbox-first-booking="">
+          <Info aria-hidden="true" />
+          <div className="flex min-w-0 flex-col items-start gap-1">
+            <AlertDescription>{t('inbox.book.firstBooking')}</AlertDescription>
+            <ToSource module={p.source}>{t('inbox.book.checkCutoff')}</ToSource>
+          </div>
+        </Alert>
+      )}
       {/* Beside the form, not in it: "Ignorieren" opens a dialog with a form of its own. */}
       <div className="flex flex-wrap items-center gap-2" data-inbox-actions="">
         <Button type="submit" form={formId} disabled={busy || !online}>
@@ -451,18 +484,121 @@ function IgnoreButton({ p, onDone, onError, onReload }: { p: InboxProposal; onDo
         onClose={() => setOpen(false)}
         extra={<HelpLink href={`${DECIDE_HELP}#ignorieren`} iconOnly label={t('inbox.ignore.help')} />}
       >
+        <p className="text-body-medium" data-inbox-final="">
+          {t('inbox.ignore.final')}
+        </p>
         <Choice
           legend={t('inbox.ignore.legend')}
           value={reason}
           onChange={setReason}
           options={IGNORE_REASONS.map((r) => ({ value: r, label: t(`inbox.reason.${r}`), hint: t(`inbox.ignore.hint.${r}`) }))}
         />
-        <p className="text-body-medium" data-inbox-final="">
-          {t('inbox.ignore.final')}
-        </p>
         <InboxError error={error} />
       </FormDialog>
     </>
+  );
+}
+
+/** Ignored shows something for p: the hint on the cutoff, why it cannot be taken back, or "Zurücknehmen". */
+function ignoredExplained(p: InboxProposal, decide: boolean): boolean {
+  return p.state === 'IGNORED' && (p.reason === 'before_cutoff' || (p.reopen !== null && (p.reopen !== 'ok' || decide)));
+}
+
+/**
+ * An ignored proposal: before the cutoff a hint to the cutoff of its
+ * source (a link to its card while the cutoff can change), else for
+ * those who decide "Ignorieren zurücknehmen" with a question, or why it
+ * cannot be taken back.
+ */
+function Ignored({
+  p,
+  source,
+  decide,
+  onDone,
+  onError,
+  onReload,
+}: {
+  p: InboxProposal;
+  source: InboxSource | undefined;
+  decide: boolean;
+  onDone: (text: string) => void;
+  onError: (e: unknown) => void;
+  onReload: Reload;
+}) {
+  const { t } = useTranslation();
+  const online = useOnline();
+  const qc = useQueryClient();
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (p.state !== 'IGNORED') return null;
+  if (p.reason === 'before_cutoff') {
+    const fixed = source?.cutoff_fixed ?? false;
+    return (
+      <Alert data-inbox-before-cutoff="">
+        <Info aria-hidden="true" />
+        <div className="flex min-w-0 flex-col items-start gap-1">
+          <AlertDescription>{t(fixed ? 'inbox.reopen.beforeCutoffFixed' : 'inbox.reopen.beforeCutoff')}</AlertDescription>
+          {/* The help beside the link, not beside the text: at 360 px the text keeps the whole width. */}
+          <div className="flex flex-wrap items-center gap-1">
+            {!fixed && <ToSource module={p.source}>{t('inbox.reopen.toSource')}</ToSource>}
+            {/* Alone on its row (cutoff fixed) the help says what it is. */}
+            <HelpLink href={`${INBOX_HELP}#stichtag`} iconOnly={!fixed} label={t('inbox.cutoff.help')} className={fixed ? '-ms-3' : 'shrink-0'} />
+          </div>
+        </div>
+      </Alert>
+    );
+  }
+  if (p.reopen === null) return null;
+  if (p.reopen !== 'ok') {
+    return (
+      <Alert data-inbox-reopen-why={p.reopen}>
+        <Info aria-hidden="true" />
+        <AlertDescription>{t(`inbox.reopen.why.${p.reopen}`)}</AlertDescription>
+      </Alert>
+    );
+  }
+  if (!decide) return null;
+  const reopen = async () => {
+    setBusy(true);
+    try {
+      await inboxApi.reopen(p.n);
+      setAsking(false);
+      await qc.invalidateQueries({ queryKey: inboxKeys.all });
+      await onReload();
+      onDone(t('inbox.reopen.done'));
+    } catch (e) {
+      setAsking(false);
+      onError(e);
+      if (needsReload(e)) await onReload();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section aria-labelledby="inbox-reopen" className="flex flex-col items-start gap-2" data-inbox-reopen="">
+      <div className="flex flex-nowrap items-center gap-1">
+        <h2 id="inbox-reopen" className="text-title-large">
+          {t('inbox.reopen.title')}
+        </h2>
+        <HelpLink href={`${DECIDE_HELP}#zuruecknehmen`} iconOnly label={t('inbox.reopen.help')} className="shrink-0" />
+      </div>
+      <p className="text-body-medium">{t('inbox.reopen.hint')}</p>
+      <Button variant="outline" disabled={busy || !online} onClick={() => setAsking(true)}>
+        {t('inbox.reopen.open')}
+      </Button>
+      <ConfirmDialog
+        open={asking}
+        title={t('inbox.reopen.askTitle')}
+        text={t(p.reason === 'conflict' ? 'inbox.reopen.askConflict' : 'inbox.reopen.ask')}
+        confirm={t('inbox.reopen.confirm')}
+        tone="default"
+        busy={busy}
+        hold
+        onConfirm={() => void reopen()}
+        onCancel={() => setAsking(false)}
+        extra={<HelpLink href={`${DECIDE_HELP}#zuruecknehmen`} iconOnly label={t('inbox.reopen.help')} />}
+      />
+    </section>
   );
 }
 
@@ -489,6 +625,7 @@ export function InboxEntry({
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [error, setError] = useState<unknown>(null);
+  const [reopened, setReopened] = useState<string | null>(null);
   const block = bookBlock(p);
   const open = p.state === 'NEW';
   const leave = async (done: string) => {
@@ -502,6 +639,7 @@ export function InboxEntry({
   const ignore = decide && open && !openConflict(p) && <IgnoreButton p={p} onDone={(text) => void decided(text)} onError={setError} onReload={onReload} />;
   return (
     <div className="flex flex-col gap-4">
+      {reopened && open && <Message text={reopened} focus />}
       <EntryData p={p} source={source} />
       <InboxError error={error} />
       {p.conflict_payload && (
@@ -515,7 +653,18 @@ export function InboxEntry({
           }}
         />
       )}
-      <Blocked p={p} />
+      <Blocked p={p} decide={decide} />
+      <Ignored
+        p={p}
+        source={source}
+        decide={decide}
+        onDone={(text) => {
+          setError(null);
+          setReopened(text);
+        }}
+        onError={setError}
+        onReload={onReload}
+      />
       {open && !block && p.proposal.closed_year && <p className="text-body-medium">{t('inbox.entry.closedYear')}</p>}
       {open && !block && p.proposal.future && (
         <p className="text-body-medium">
@@ -529,6 +678,7 @@ export function InboxEntry({
           onError={setError}
           onReload={onReload}
           extra={ignore}
+          firstBooking={source !== undefined && !source.cutoff_fixed}
         />
       )}
       {decide && open && block && ignore && <div className="flex flex-wrap items-center gap-2">{ignore}</div>}

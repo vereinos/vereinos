@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import type { CoreSource, FetchResult, InboxProposal, InboxSource } from '@/types';
+import type { CoreSource, CutoffChange, FetchResult, InboxProposal, InboxSource } from '@/types';
 import { RIGHT_BOOK, RIGHT_READ } from '@/types';
 import type { Call, FakeServer } from './fake-server';
 
@@ -21,6 +21,7 @@ export function source(extra: Partial<InboxSource> = {}): InboxSource {
     reset_at: null,
     counts: { NEW: 2, BOOKED: 1 },
     conflicts: 0,
+    cutoff_fixed: false,
     name: { de: 'Spenden', en: 'Donations' },
     kinds: [{ kind: 'donations.free', name: { de: 'Geldspenden', en: 'Donations' }, personal: true }],
     reachable: true,
@@ -69,6 +70,7 @@ export function proposal(n: number, extra: Partial<InboxProposal> = {}, p: Parti
     conflict_decided_at: null,
     fetched_at: '2026-11-24T08:00:00Z',
     retain_until: '2036-12-31',
+    reopen: null,
     ...extra,
     proposal: {
       account_id: 'acc-bank',
@@ -101,6 +103,8 @@ export class InboxFake {
   results: FetchResult[] | null = null;
   /** The entry a booking creates gets this number. */
   docNo = 'K1-2026-0007';
+  /** What a change of the cutoff answers, with preview and without. */
+  cutoffChange: Omit<CutoffChange, 'cutoff_on'> = { ignored: 0, reopened: 0, superseded: 0 };
   /** While set, every call of the inbox waits for it. */
   hold: Promise<void> | null = null;
   calls: Call[] = [];
@@ -159,6 +163,15 @@ export class InboxFake {
       const results = this.results ?? this.sources.filter((s) => !body.module || s.module === body.module).map((s) => ({ module: s.module, stored: 0, ignored: 0, superseded: 0, conflicts: 0, more: false }));
       return { status: 200, body: { results } };
     }
+    const cutoff = /^POST \/api\/inbox\/sources\/([a-z0-9-]+)\/cutoff$/.exec(route);
+    if (cutoff) {
+      const src = this.sources.find((x) => x.module === cutoff[1]);
+      if (!src) return no(404, 'not_found');
+      if (src.cutoff_fixed) return no(409, 'source_booked');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(body.cutoff_on ?? '')) return no(400, 'invalid_cutoff');
+      if (!body.preview) src.cutoff_on = body.cutoff_on;
+      return { status: 200, body: { cutoff_on: body.cutoff_on, ...this.cutoffChange } };
+    }
     if (route === 'GET /api/inbox') {
       const q = url.searchParams;
       const after = Number(q.get('after') ?? 0);
@@ -189,6 +202,17 @@ export class InboxFake {
       }
       it.state = 'IGNORED';
       it.reason = body.reason;
+      return { status: 200, body: { item: it, entry: null } };
+    }
+    if (seg[4] === 'reopen') {
+      if (it.state !== 'IGNORED') return no(409, 'not_ignored');
+      if (it.reason === 'before_cutoff') return { status: 409, body: { error: 'not_ignored', why: 'before_cutoff' } };
+      if (it.reopen !== 'ok') return { status: 409, body: { error: 'not_reopenable', why: it.reopen } };
+      if (it.reason === 'conflict') {
+        it.conflict_decided_at = null;
+        it.proposal.locked = 'conflict';
+      } else it.proposal.locked = null;
+      Object.assign(it, { state: 'NEW', reason: null, decided_at: null, reopen: null });
       return { status: 200, body: { item: it, entry: null } };
     }
     if (seg[4] === 'conflict') {
