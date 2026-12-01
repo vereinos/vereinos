@@ -56,10 +56,13 @@ export function menu(page: Page): Locator {
  */
 export async function openMenuEntry(page: Page, key: string): Promise<void> {
   const inBar = menu(page).getByRole('link', { name: t(key), exact: true });
+  const more = menu(page).getByRole('button', { name: bar('navMore') });
+  // <vos-nav> draws the bar at once: wait for it before choosing the way.
+  await expect(inBar.or(more).first()).toBeVisible();
   const shown = await inBar.isVisible();
   let entry = inBar;
   if (!shown) {
-    await menu(page).getByRole('button', { name: bar('navMore') }).click();
+    await more.click();
     entry = page.getByRole('dialog', { name: bar('navMore') }).getByRole('link', { name: t(key), exact: true });
   }
   await expect(entry).toBeVisible();
@@ -67,13 +70,27 @@ export async function openMenuEntry(page: Page, key: string): Promise<void> {
   await entry.click();
   if (shown) await expect(inBar).toHaveAttribute('aria-current', 'page');
   else await expect(page).toHaveURL(new RegExp(`${href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+  await expectMenuCurrent(page, key);
 }
 
-/** The entry of key is the current one: marked in the bar, or under "Mehr", which is then marked. */
+/**
+ * The entry of key is the current one: marked in the bar, or under "Mehr",
+ * which is then marked, and in its panel the entry itself.
+ */
 export async function expectMenuCurrent(page: Page, key: string): Promise<void> {
   const inBar = menu(page).getByRole('link', { name: t(key), exact: true });
-  if (await inBar.isVisible()) await expect(inBar).toHaveAttribute('aria-current', 'page');
-  else await expect(menu(page).getByRole('button', { name: bar('navMore') })).toHaveAttribute('data-active', 'true');
+  const more = menu(page).getByRole('button', { name: bar('navMore') });
+  await expect(inBar.or(more).first()).toBeVisible();
+  if (await inBar.isVisible()) {
+    await expect(inBar).toHaveAttribute('aria-current', 'page');
+    return;
+  }
+  await expect(more).toHaveAttribute('data-active', 'true');
+  await more.click();
+  const panel = page.getByRole('dialog', { name: bar('navMore') });
+  await expect(panel.getByRole('link', { name: t(key), exact: true })).toHaveAttribute('aria-current', 'page');
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
 }
 
 /** The status line of the page with text. */

@@ -4,6 +4,7 @@ import { Input } from '@vereinos/ui/components/input';
 import { SetupWizard } from '@vereinos/ui/components/setup-wizard';
 import { formatDay, isDay } from '@/lib/format';
 import { INBOX_HELP, inboxApi, offered, sourceName } from '@/lib/inbox';
+import type { WizardDraft } from '@/lib/inbox-hint';
 import type { CoreSource, InboxSource } from '@/types';
 import { Choice } from './choice';
 import { Field } from './field';
@@ -16,28 +17,32 @@ const STEPS = ['source', 'cutoff', 'check'] as const;
  * The wizard "Quelle anschließen" in three steps: the source (of the
  * core's available ones, those it cannot reach with a hint), the cutoff
  * (the default of the server, fixed afterwards) and a check; "Anschließen"
- * sends {module, cutoff_on}. "Später" and "Jetzt nicht" close it, the
- * page decides what stays (onLater, onNotNow).
+ * sends {module, cutoff_on}. "Später" hands the page what was chosen
+ * (onLater), "Jetzt nicht" closes it (onNotNow); a draft of "Später"
+ * starts it again where it stood.
  */
 export function ConnectWizard({
   available,
   cutoffDefault,
+  draft,
   onConnected,
   onLater,
   onNotNow,
 }: {
   available: CoreSource[];
   cutoffDefault: string | null;
+  draft?: WizardDraft | null;
   onConnected: (src: InboxSource, name: string) => void;
-  onLater: () => void;
+  onLater: (draft: WizardDraft) => void;
   onNotNow: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const sources = offered(available);
-  const [step, setStep] = useState(1);
-  const [module, setModule] = useState(sources.length === 1 ? sources[0]!.module : '');
-  const [cutoff, setCutoff] = useState(cutoffDefault ?? '');
+  const resumed = draft && sources.some((s) => s.module === draft.module) ? draft.module : '';
+  const [step, setStep] = useState(resumed ? 2 : 1);
+  const [module, setModule] = useState(resumed || (sources.length === 1 ? sources[0]!.module : ''));
+  const [cutoff, setCutoff] = useState(draft?.cutoff || cutoffDefault || '');
   const [need, setNeed] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -88,7 +93,7 @@ export function ConnectWizard({
       }}
       onNext={next}
       onFinish={() => void connect()}
-      onLater={onLater}
+      onLater={() => onLater({ module, cutoff: isDay(cutoff) ? cutoff : '' })}
       onNotNow={onNotNow}
       className="bg-surface-container-low border-outline-variant rounded-large border p-4"
     >
@@ -116,7 +121,10 @@ export function ConnectWizard({
       )}
       {name === 'cutoff' && (
         <>
-          <p className="text-body-medium">{t('inbox.wizard.cutoff.fixed')}</p>
+          <div className="flex flex-nowrap items-start gap-1">
+            <p className="text-body-medium">{t('inbox.wizard.cutoff.fixed')}</p>
+            <HelpLink href={`${INBOX_HELP}#stichtag`} iconOnly label={t('inbox.wizard.cutoff.help')} className="-mt-3 shrink-0" />
+          </div>
           <Field label={t('inbox.wizard.cutoff.label')} hint={cutoffDefault ? t('inbox.wizard.cutoff.hintDefault') : undefined} error={need ? t(need) : undefined}>
             <Input
               type="date"
@@ -127,7 +135,6 @@ export function ConnectWizard({
               }}
             />
           </Field>
-          <HelpLink href={`${INBOX_HELP}#stichtag`} className="-ms-3 self-start" />
         </>
       )}
       {name === 'check' && chosen && (

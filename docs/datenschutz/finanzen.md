@@ -52,6 +52,8 @@
 
 **Entscheidungen im Eingangskorb (F8-ii):** Buchen, Verknüpfen, Ignorieren und Konflikte entscheiden dürfen nur Konten mit `finanzen.lesen` und `finanzen.buchen`, den Vorschlag lesen Konten mit `finanzen.lesen`; die reine Teilkasse nie (`403`). Jede Entscheidung nennt den SHA-256 der angezeigten Fassung (`payload_sha256` bzw. `conflict_sha256`): Entschieden wird nur, was angezeigt wurde. Der Korb storniert nie selbst; ein Storno läuft über `POST /api/entries/{id}/reverse` und damit über die Vier-Augen-Freigabe, wenn sie eingeschaltet ist. Gespeichert wird das entscheidende Konto (`decided_by_sub`, `conflict_decided_by_sub`), Ignorier-Gründe nur als feste Codes. Die API zeigt diese Konten nicht; `/vos/export` nennt einem Konto seine Entscheidungen (Objekt `<Quelle>/<Kennung>/<Revision>`, Zustand, Zeitpunkt) und Konfliktentscheidungen; `/vos/erase` leert `decided_by_sub` außer bei gebuchten und verknüpften Vorschlägen (Nachweis zur Buchung, `retained` nennt `ledger_inbox_decided_by`) und `conflict_decided_by_sub` überall. Logs nennen Route, Status und Dauer, nie Betrag, Text oder `bank_ref`.
 
+**Oberfläche des Eingangskorbs (F8-iii):** Die Seite hält Inhalte des Korbs nur im Speicher der geöffneten Seite. Im Browser des Geräts bleiben allein die Kennzeichen des Assistenten „Quelle anschließen“: „Jetzt nicht“ und nach „Später“ die Modul-ID der Quelle und der Stichtag – keine Beträge, Texte oder Daten von Personen. Die Hinweiszeile auf Übersicht und Kassenbuch fragt nur zwei Zahlen ab (`GET /api/inbox/summary`).
+
 ## Prüfpunkt R1
 
 Ein Mensch hakt ihn vor dem Merge von F1a ab (Konzept, Abschnitt 8). Die Tabellentests stehen in `modules/finanzen/internal/api` (`years_test.go`, `accounts_test.go`) und `modules/finanzen/internal/retention`.

@@ -10,6 +10,7 @@ import type {
   InboxProposal,
   InboxSource,
   InboxSources,
+  InboxSummary,
   InboxState,
   LedgerName,
 } from '@/types';
@@ -27,6 +28,7 @@ export const INBOX_PAGE = 50;
 
 export const inboxApi = {
   sources: () => request<InboxSources>('GET', '/api/inbox/sources'),
+  summary: () => request<InboxSummary>('GET', '/api/inbox/summary'),
   connect: (module: string, cutoffOn: string) => request<InboxSource>('POST', '/api/inbox/sources', { module, cutoff_on: cutoffOn }),
   /** One source, or every connected one without module; answers within about 30 s. */
   fetch: async (module?: string) =>
@@ -44,6 +46,7 @@ export const inboxApi = {
 export const inboxKeys = {
   all: ['inbox'] as const,
   sources: ['inbox', 'sources'] as const,
+  summary: ['inbox', 'summary'] as const,
   list: (f: InboxFilter) => ['inbox', 'list', f.source, f.state, f.year, f.conflict] as const,
   proposal: (n: number) => ['inbox', 'one', n] as const,
 };
@@ -114,26 +117,33 @@ export function openConflict(it: Pick<InboxItem, 'conflict_at' | 'conflict_decid
   return it.conflict_at !== null && it.conflict_decided_at === null;
 }
 
-/** The disturbance of a connected source, as an i18n key with its tone; null without one. */
+/** The disturbance of a connected source, as i18n keys with its tone; null without one. */
 export interface SourceProblem {
   key: string;
+  /** What to do and who can do it; null where the text says it already. */
+  todo: string | null;
   /** neutral: the core, not the source, is the matter. */
   tone: 'error' | 'neutral';
-  /** The text "seit … (n Versuche)" goes with it. */
+  /** The text "Gestört seit …" goes with it. */
   since: boolean;
 }
 
 export function sourceProblem(src: InboxSource): SourceProblem | null {
   if (src.last_error) {
-    const known = ['invalid', 'unavailable', 'missing', 'storage'].includes(src.last_error);
+    const code = ['invalid', 'unavailable', 'missing', 'storage'].includes(src.last_error) ? src.last_error : 'other';
     return {
-      key: `inbox.source.error.${known ? src.last_error : 'other'}`,
+      key: `inbox.source.error.${code}`,
+      todo: `inbox.source.todo.${code}`,
       tone: src.last_error === 'storage' ? 'neutral' : 'error',
       since: src.failing_since !== null,
     };
   }
-  if (src.reachable === null) return { key: 'inbox.source.coreDown', tone: 'neutral', since: false };
-  if (src.reachable === false) return { key: src.name === null ? 'inbox.source.notListed' : 'inbox.source.unreachable', tone: 'error', since: false };
+  if (src.reachable === null) return { key: 'inbox.source.coreDown', todo: null, tone: 'neutral', since: false };
+  if (src.reachable === false) {
+    return src.name === null
+      ? { key: 'inbox.source.notListed', todo: 'inbox.source.todo.missing', tone: 'error', since: false }
+      : { key: 'inbox.source.unreachable', todo: 'inbox.source.todo.unavailable', tone: 'error', since: false };
+  }
   return null;
 }
 

@@ -141,6 +141,12 @@ export class InboxFake {
     if (method !== 'GET' && !rights.includes(RIGHT_BOOK)) return no(403, 'forbidden');
     const route = `${method} ${url.pathname}`;
     if (route === 'GET /api/inbox/sources') return { status: 200, body: { sources: this.sources, available: this.available, cutoff_default: this.cutoffDefault } };
+    if (route === 'GET /api/inbox/summary') {
+      return {
+        status: 200,
+        body: { open: this.items.filter((it) => it.state === 'NEW').length, conflicts: this.items.filter((it) => it.conflict_at !== null && it.conflict_decided_at === null).length },
+      };
+    }
     if (route === 'POST /api/inbox/sources') {
       const a = this.available.find((x) => x.module === body.module);
       if (!a) return no(404, 'unknown_source');

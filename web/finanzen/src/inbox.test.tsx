@@ -4,7 +4,8 @@ import helpDecideDe from '../../../docs/hilfe/de/finanzen-eingangskorb-entscheid
 import { createI18n } from './i18n';
 import { ApiError } from './lib/api';
 import { bookBlock, conflictDiff, filterOf, filterParams, INBOX_ERROR_CODES, inboxErrorKey, listQuery, resultText, sourceProblem } from './lib/inbox';
-import { resetWizardDismissed } from './lib/inbox-hint';
+import { resetWizardDismissed, saveDraft, wizardDismissed, wizardDraft } from './lib/inbox-hint';
+import de from './locales/de.json';
 import { FakeServer } from './test/fake-server';
 import { button, click, controls, field, openDialog, plain, queryButton, renderApp, submit, type Rendered, type, until } from './test/helpers';
 import { available, InboxFake, proposal, source } from './test/inbox-fake';
@@ -61,7 +62,14 @@ describe('pure rules', () => {
       const p = sourceProblem(source(extra));
       expect(p?.key ?? null).toBe(key);
       if (tone) expect(p?.tone).toBe(tone);
+      // Every disturbance says what to do and who can, but a core away (its text says it).
+      if (p) expect(p.todo === null).toBe(key === 'inbox.source.coreDown');
+      if (p?.todo) expect(t(p.todo)).toMatch(/Administration/);
     }
+  });
+
+  it('speaks without "Kern", "Fassung", "Vertrag" and "Versuche" in German', () => {
+    expect(JSON.stringify(de.inbox)).not.toMatch(/Kern|Fassung|Vertrag|Versuch/);
   });
 
   it('gives every code of a fetch its text, and storage is never "invalid data"', () => {
@@ -147,23 +155,54 @@ describe('rights', () => {
 });
 
 describe('without a source', () => {
-  it('opens the wizard: "Später" keeps the hint, "Jetzt nicht" makes it a line with a button', async () => {
+  it('"Später" keeps source and cutoff with a hint to continue; "Jetzt nicht" hides the hint until the header opens the wizard', async () => {
+    const wizard = (root: HTMLElement) => root.querySelector('[data-setup-wizard]');
     const app = await open();
-    expect(app.container.querySelector('[data-setup-wizard]')).not.toBeNull();
+    expect(wizard(app.container)).not.toBeNull();
     expect(controls(app.container)).toEqual(expect.arrayContaining([t('inbox.wizard.later'), t('inbox.wizard.notNow')]));
+    expect(app.text()).toContain(t('inbox.wizard.hint'));
+    await click(button(app.container, t('action.next')));
+    await type(field(app.container, t('inbox.wizard.cutoff.label')), '2026-03-01');
     await click(button(app.container, t('inbox.wizard.later')));
-    expect(app.container.querySelector('[data-setup-wizard]')).toBeNull();
-    expect(app.container.querySelector('[data-inbox-hint="card"]')?.textContent).toContain(t('inbox.empty.title'));
+    expect(wizard(app.container)).toBeNull();
+    expect(wizardDraft()).toEqual({ module: 'beitraege', cutoff: '2026-03-01' });
+    expect(app.container.querySelector('[data-inbox-hint="later"]')?.textContent).toContain(t('inbox.later.textSource', { name: 'Beiträge' }));
 
-    await click(button(app.container, t('inbox.connect')));
-    await click(button(app.container, t('inbox.wizard.notNow')));
-    expect(app.container.querySelector('[data-inbox-hint="card"]')).toBeNull();
-    expect(app.container.querySelector('[data-inbox-hint="line"]')?.textContent).toContain(t('inbox.empty.line'));
-    // "Jetzt nicht" holds on the next visit, without the wizard.
+    // The next visit shows the hint, not the wizard; "Weitermachen" opens it where it stood.
     const again = await open();
-    expect(again.container.querySelector('[data-setup-wizard]')).toBeNull();
-    expect(again.container.querySelector('[data-inbox-hint="line"]')).not.toBeNull();
+    expect(wizard(again.container)).toBeNull();
+    await click(button(again.container, t('inbox.later.resume')));
+    expect(again.text()).toContain(t('inbox.wizard.cutoff.title'));
+    expect(field(again.container, t('inbox.wizard.cutoff.label')).value).toBe('2026-03-01');
+
+    await click(button(again.container, t('inbox.wizard.notNow')));
+    expect(wizard(again.container)).toBeNull();
+    expect(again.container.querySelector('[data-inbox-hint="later"]')).toBeNull();
+    expect(again.container.querySelector('[data-inbox-hint="card"]')).toBeNull();
+    expect(again.container.querySelector('[data-inbox-hint="line"]')?.textContent).toBe(t('inbox.empty.line'));
+    expect(wizardDraft()).toBeNull();
+
+    // "Jetzt nicht" holds on the next visit; the button in the header opens the wizard and ends it.
+    const third = await open();
+    expect(wizard(third.container)).toBeNull();
+    expect(third.container.querySelector('[data-inbox-hint="line"]')).not.toBeNull();
+    await click(button(third.container, t('inbox.connect')));
+    expect(wizard(third.container)).not.toBeNull();
+    expect(wizardDismissed()).toBe(false);
     expect(inbox.calls.filter((c) => c.method !== 'GET')).toEqual([]);
+  });
+
+  it('keeps only a module ID and a day of "Später", and forgets a draft whose source is gone', async () => {
+    saveDraft({ module: 'beitraege', cutoff: '2026-03-01', name: 'Hilde', amount: 5 } as never);
+    expect(JSON.parse(window.localStorage.getItem('finanzen.inbox.draft') ?? 'null')).toEqual({ module: 'beitraege', cutoff: '2026-03-01' });
+    resetWizardDismissed();
+    window.localStorage.setItem('finanzen.inbox.draft', JSON.stringify({ module: 'Bad!', cutoff: 'x' }));
+    expect(wizardDraft()).toBeNull();
+    saveDraft({ module: 'spenden', cutoff: '' });
+    const app = await open();
+    // spenden is not offered: the wizard starts afresh.
+    expect(app.container.querySelector('[data-inbox-hint="later"]')).toBeNull();
+    expect(app.container.querySelector('[data-setup-wizard]')).not.toBeNull();
   });
 
   it('connects with the cutoff of the server and offers "Jetzt abholen"', async () => {
@@ -229,13 +268,17 @@ describe('sources', () => {
     expect(spenden.textContent).not.toContain(t('inbox.source.error.unavailable'));
     const fees = card(app.container, 'beitraege');
     expect(fees.textContent).toContain(t('inbox.source.error.unavailable'));
-    expect(fees.textContent).toContain('(4 Versuche)');
+    expect(fees.textContent).toContain('bisher 4 Abholungen ohne Erfolg');
+    expect(fees.querySelector('[data-inbox-todo]')?.textContent).toBe(t('inbox.source.todo.unavailable'));
     expect(fees.textContent).toContain(t('inbox.sources.never'));
     const storage = card(app.container, 'ehrenamt').textContent ?? '';
     expect(storage).toContain(t('inbox.source.error.storage'));
-    expect(storage).toContain('(1 Versuch)');
+    expect(storage).toContain('bisher eine Abholung ohne Erfolg');
+    expect(storage).toContain(t('inbox.source.todo.storage'));
     expect(storage).not.toContain('ungültig');
     expect(card(app.container, 'alt').textContent).toContain(t('inbox.source.notListed'));
+    expect(card(app.container, 'alt').textContent).toContain(t('inbox.source.todo.missing'));
+    expect(app.text()).not.toMatch(/Kern|Versuch/);
     expect(card(app.container, 'alt').querySelector('h3')?.textContent).toBe('alt');
     inbox.sources = [source({ reachable: null, name: null, kinds: null })];
     const down = await open();
@@ -360,11 +403,20 @@ describe('a proposal', () => {
     const app = await openEntry(5);
     expect(app.text()).toContain('Geldspenden');
     expect(app.text()).toContain('k-5');
+    // The category the source suggests by its name, not its code.
+    expect(app.text()).toContain(t('inbox.entry.hintCategory', { name: 'Mitgliedsbeiträge' }));
+    expect(app.text()).toContain(t('inbox.entry.hintsText'));
     expect(app.text()).not.toContain('E2E-SECRET');
     expect((field(app.container, t('inbox.book.account')) as unknown as HTMLSelectElement).value).toBe('acc-bank');
     expect(field(app.container, t('inbox.book.day')).value).toBe('2026-11-20');
     expect(field(app.container, t('inbox.book.text')).value).toBe('Sammelbox 5');
     expect((field(app.container, t('inbox.book.category')) as unknown as HTMLSelectElement).value).toBe('cat-fee');
+  });
+
+  it('names a category the treasury does not know as such', async () => {
+    inbox.items = [proposal(5, { category_hint: 'donations' })];
+    const app = await openEntry(5);
+    await until(() => app.text().includes(t('inbox.entry.hintCategoryUnknown', { key: 'donations' })));
   });
 
   it('an unknown number says "nicht gefunden"', async () => {
@@ -422,12 +474,17 @@ describe('a proposal', () => {
   });
 
   it('a possible duplicate shows the candidates; "Trotzdem buchen" sends confirm_duplicate', async () => {
-    inbox.items = [proposal(9, {}, { duplicates: [{ id: 'e1', doc_no: 'K1-2026-0004', account_id: 'acc-bank', booked_on: '2026-11-21' }] })];
+    const e = server.addEntry({ account_id: 'acc-bank', booked_on: '2026-11-21', amount_cents: 11127, text: 'Sammelbox von Hand' });
+    inbox.items = [proposal(9, {}, { duplicates: [{ id: e.id, doc_no: e.doc_no, account_id: 'acc-bank', booked_on: '2026-11-21' }] })];
     const app = await openEntry(9);
     await submit(app.container, t('inbox.book.submit'));
     const dialog = openDialog();
-    expect(plain(dialog.textContent ?? '')).toContain('K1-2026-0004');
+    expect(plain(dialog.textContent ?? '')).toContain(e.doc_no);
     expect(dialog.textContent).toContain('K1 · Girokonto');
+    await until(() => dialog.textContent!.includes('Sammelbox von Hand'));
+    expect(plain(dialog.textContent ?? '')).toContain('111,27 €');
+    expect(dialog.querySelector('a[href^="/?account=acc-bank&year=2026"]')?.textContent).toBe(t('inbox.entry.toEntry', { docNo: e.doc_no }));
+    expect(controls(dialog)).toContain(t('inbox.duplicate.help'));
     expect(inbox.callsTo('POST', /book$/)).toEqual([]);
     await click(button(dialog, t('inbox.duplicate.confirm')));
     await until(() => inbox.callsTo('POST', /book$/).length === 1);
@@ -487,8 +544,9 @@ describe('a proposal', () => {
     await click(button(app.container, t('inbox.ignore.open')));
     const dialog = openDialog();
     expect([...dialog.querySelectorAll('input[type="radio"]')]).toHaveLength(IGNORE_REASONS.length);
-    await submit(dialog, t('inbox.ignore.submit'));
-    expect(dialog.textContent).toContain(t('inbox.ignore.need'));
+    expect([...dialog.querySelectorAll<HTMLInputElement>('input[type="radio"]')].some((r) => r.checked)).toBe(false);
+    expect((button(dialog, t('inbox.ignore.submit')) as HTMLButtonElement).disabled).toBe(true);
+    expect(dialog.textContent).toContain(t('inbox.ignore.final'));
     expect(inbox.callsTo('POST', /ignore$/)).toEqual([]);
     await choose(dialog, t('inbox.ignore.legend'), t('inbox.reason.booked_by_hand'));
     await submit(dialog, t('inbox.ignore.submit'));
@@ -509,6 +567,8 @@ describe('a proposal', () => {
     expect(controls(app.container).filter((c) => c === t('inbox.ignore.open'))).toHaveLength(1);
     expect(controls(section)).toContain(t('inbox.conflict.ignore'));
     expect(app.text()).toContain(t('inbox.entry.block.conflict'));
+    expect(section.textContent).toContain(t('inbox.conflict.keepHint'));
+    expect(section.textContent).toContain(t('inbox.conflict.ignoreHint'));
     await click(button(section, t('inbox.conflict.ignore')));
     await until(() => inbox.callsTo('POST', /conflict$/).length === 1);
     expect(inbox.callsTo('POST', /conflict$/)[0]!.body).toEqual({ conflict_sha256: 'c'.repeat(64), decision: 'ignore' });

@@ -1,10 +1,10 @@
 # Eingangskorb
 
-Im **Eingangskorb** der [Vereinskasse](/hilfe/finanzen) landen Buchungsvorschläge aus anderen Modulen, etwa Spenden-Tagessummen oder Beitragseinzüge. Die Kasse bucht nie selbst: Jeder Vorschlag wartet, bis ein Mensch ihn bucht oder ignoriert. Wie das geht, steht unter [Vorschläge entscheiden](/hilfe/finanzen-eingangskorb-entscheiden).
+Im **Eingangskorb** der [Vereinskasse](/hilfe/finanzen) landen Zahlungen aus anderen Modulen, etwa Spenden-Tagessummen oder Beitragseinzüge. Du prüfst sie und übernimmst sie in die Kasse. Die Kasse bucht nie selbst: Jeder Vorschlag wartet, bis ein Mensch ihn bucht oder ignoriert. Wie das geht, steht unter [Vorschläge entscheiden](/hilfe/finanzen-eingangskorb-entscheiden).
 
 Ansehen kann den Eingangskorb, wer das Recht **Lesen** hat. Quellen anschließen, abholen und entscheiden darf nur, wer zusätzlich **Buchen** hat. Eine Teilkasse sieht den Eingangskorb nicht.
 
-So kommst du hin: im Menü **Eingangskorb** tippen. Stehen im Menü mehr als fünf Ziele, findest du ihn unter **Mehr**.
+So kommst du hin: im Menü **Eingangskorb** tippen. Stehen im Menü mehr als fünf Ziele, findest du ihn unter **Mehr**. Warten Vorschläge oder offene Konflikte, steht auf der **Übersicht** und im **Kassenbuch** eine Zeile mit ihrer Zahl und dem Knopf **Zum Eingangskorb**.
 
 ## Quellen {#quellen}
 
@@ -16,36 +16,36 @@ Eine Quelle ist ein Modul, das Vorschläge anbietet, zum Beispiel **Spenden** od
 
 Mit **Vorschläge ansehen** filterst du die Liste auf diese Quelle.
 
-Ohne Quelle öffnet sich der Assistent **Quelle anschließen** von selbst. Später erreichst du ihn über **Quelle anschließen** oben, solange der Kern noch eine Quelle anbietet. Der Assistent hat drei Schritte: Quelle wählen, Stichtag festlegen, prüfen und **Anschließen**.
+Ohne Quelle öffnet sich der Assistent **Quelle anschließen** von selbst. Er hat drei Schritte: Quelle wählen, Stichtag festlegen, prüfen und **Anschließen**.
 
-- **Später** schließt den Assistenten. Der Hinweis „Noch keine Quelle angeschlossen“ bleibt groß stehen.
-- **Jetzt nicht** schließt ihn auch. Der Hinweis wird dann zu einer Zeile mit dem Knopf **Quelle anschließen**. Das merkt sich nur dieser Browser.
+- **Später** schließt den Assistenten und merkt sich auf diesem Gerät die gewählte Quelle und den Stichtag. Ein Hinweis mit **Weitermachen** bleibt stehen und öffnet den Assistenten dort, wo du aufgehört hast.
+- **Jetzt nicht** schließt ihn und blendet den Hinweis aus. Über **Quelle anschließen** oben startest du den Assistenten jederzeit neu.
 
-Eine Quelle, die der Kern gerade nicht erreicht, lässt sich trotzdem anschließen. Abholen geht erst, wenn sie wieder erreichbar ist.
+Gemerkt werden nur das Modul und das Datum, keine Daten von Personen. Eine Quelle, die gerade nicht erreichbar ist, lässt sich trotzdem anschließen. Abholen geht erst, wenn sie wieder erreichbar ist.
 
 ## Stichtag {#stichtag}
 
-Der Stichtag trennt Altes von Neuem: Einträge **vor** dem Stichtag hast du schon von Hand gebucht. Die Kasse holt sie zwar ab, legt sie aber sofort als **ignoriert** mit dem Grund „vor dem Stichtag“ ab. So zählt nichts doppelt.
+Der Stichtag trennt Altes von Neuem: Einträge **vor** dem Stichtag hast du meist schon von Hand gebucht. Die Kasse holt sie zwar ab, schlägt sie aber nicht vor. Du findest sie unter dem Filter **Ignoriert** mit dem Grund „vor dem Stichtag“. So zählt nichts doppelt.
 
-Vorgeschlagen ist der 1. Januar des frühesten offenen Geschäftsjahres. Der Stichtag muss in einem offenen Jahr liegen. Nach dem Anschließen ist er fest.
+Vorgeschlagen ist der 1. Januar des frühesten offenen Geschäftsjahres. Der Stichtag muss in einem offenen Jahr liegen.
+
+Nach dem Anschließen lässt sich der Stichtag derzeit nicht mehr ändern. Bist du unsicher, wähle ihn lieber früher: Einen Vorschlag zu viel ignorierst du mit „schon von Hand gebucht“, ein Eintrag vor dem Stichtag wird dagegen nie mehr vorgeschlagen.
 
 ## Abholen {#abholen}
 
 Die Kasse holt einmal täglich von selbst ab. Mit **Jetzt abholen** auf einer Karte holst du eine Quelle sofort ab, mit **Alle abholen** oben alle. Das dauert höchstens etwa 30 Sekunden. Solange es läuft, sind die Knöpfe gesperrt.
 
-Danach steht je Quelle eine Zeile: wie viele Vorschläge **neu** sind, wie viele gleich **ignoriert** oder durch eine neuere Fassung **ersetzt** wurden und wie viele **Konflikte** dazukamen. Steht dort „Es gibt noch mehr“, tippe **Erneut abholen**.
+Danach steht je Quelle eine Zeile: wie viele Vorschläge **neu** sind, wie viele gleich **ignoriert** oder durch einen neueren Stand **ersetzt** wurden und wie viele **Konflikte** dazukamen. Steht dort „Es gibt noch mehr“, tippe **Erneut abholen**.
 
 Es läuft immer nur ein Abholen. Nach einer Wiederherstellung der Kasse holt sie nichts ab, bis die Belegnummern im Kassenbuch bestätigt sind.
 
 ## Störungen {#stoerungen}
 
-Klappt das Abholen nicht, nennt die Karte die Ursache und seit wann sie besteht:
-- **liefert ungültige Daten:** Die Quelle schickt etwas, das nicht zum Vertrag passt. Das muss die Quelle beheben.
-- **nicht erreichbar:** Das Modul antwortet nicht. Oft hilft Warten.
-- **nicht mehr installiert oder ohne Vorschläge:** Das Modul fehlt oder bietet nichts mehr an.
-- **vorübergehendes Problem beim Speichern auf diesem Server:** Die Kasse selbst konnte die Vorschläge nicht speichern. Das ist kein Fehler der Quelle. Hält es an, sag der Person Bescheid, die den Server betreut.
-- **vom Kern als nicht erreichbar gemeldet:** Der Kern erreicht das Modul gerade nicht.
-- **vom Kern nicht mehr gemeldet:** Der Kern kennt die Quelle nicht mehr.
-- **Kern gerade nicht erreichbar:** Das betrifft nicht die Quelle. Die Karte zeigt den zuletzt gespeicherten Stand.
+Klappt das Abholen nicht, nennt die Karte die Ursache, seit wann sie besteht und was zu tun ist:
+- **nicht erreichbar:** Das Modul antwortet nicht. Hole später erneut ab. Hält es an, sag der Administration Bescheid; sie prüft, ob das Modul läuft.
+- **liefert ungültige Daten:** Das Modul schickt Daten, die die Kasse nicht lesen kann. Hier kannst du nichts tun; die Administration sollte das Modul aktualisieren.
+- **nicht mehr installiert oder abgeschaltet:** Die Administration kann das Modul wieder installieren oder einschalten.
+- **Problem beim Speichern auf diesem Server:** Die Kasse selbst konnte die Vorschläge nicht speichern. Das ist kein Fehler der Quelle. Hole später erneut ab; hält es an, sag der Administration Bescheid.
+- **System gerade nicht erreichbar:** Das betrifft nicht die Quelle. Die Karte zeigt den zuletzt gespeicherten Stand. Probier es in ein paar Minuten noch einmal.
 
-Ab dem dritten Fehlschlag in Folge bekommt die Rolle für Benachrichtigungen eine Nachricht, ohne Beträge. Der tägliche Lauf versucht es dann einmal am Tag weiter, **Jetzt abholen** geht jederzeit. Klappt ein Abholen wieder, verschwindet der Hinweis.
+Bis die Störung behoben ist, kommen keine neuen Vorschläge; die bisherigen bleiben. Ab dem dritten Fehlschlag in Folge bekommt die Rolle für Benachrichtigungen eine Nachricht, ohne Beträge. Der tägliche Lauf versucht es einmal am Tag weiter, **Jetzt abholen** geht jederzeit. Klappt ein Abholen wieder, verschwindet der Hinweis.

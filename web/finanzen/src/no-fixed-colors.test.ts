@@ -32,13 +32,18 @@ describe('finanzen sources', () => {
   });
 
   // session.ts keeps a time stamp of the last sign-in, inbox-hint.ts the
-  // flag "Jetzt nicht" of the inbox wizard, nothing else: the module keeps
-  // no data on the device (no names, no amounts).
+  // flag "Jetzt nicht" and the draft of "Später" (module ID and cutoff day)
+  // of the inbox wizard, nothing else: the module keeps no data on the
+  // device (no names, no amounts).
   it('keep no API data in the browser', () => {
     const allowed = ['./lib/session.ts', './lib/inbox-hint.ts'];
     for (const [file, content] of Object.entries(sources)) {
       if (file.startsWith('./test/') || allowed.includes(file)) continue;
       expect(content, file).not.toMatch(/localStorage|sessionStorage|indexedDB|persistQueryClient|caches\./);
     }
+    const hint = sources['./lib/inbox-hint.ts']!;
+    expect(hint).not.toMatch(/sessionStorage|indexedDB/);
+    expect([...hint.matchAll(/'(finanzen\.[a-z.]+)'/g)].map((m) => m[1])).toEqual(['finanzen.inbox.wizard', 'finanzen.inbox.draft']);
+    expect(hint).toMatch(/return \{ module, cutoff \};/);
   });
 });

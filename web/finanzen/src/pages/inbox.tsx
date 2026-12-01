@@ -1,8 +1,9 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Info } from 'lucide-react';
 import { type ReactNode, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
+import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { InboxEntry } from '@/components/inbox-entry';
 import { InboxError } from '@/components/inbox-error';
@@ -23,7 +24,7 @@ import {
   sourceName,
   useInboxSources,
 } from '@/lib/inbox';
-import { dismissWizard, wizardDismissed } from '@/lib/inbox-hint';
+import { clearDraft, dismissWizard, saveDraft, undismissWizard, type WizardDraft, wizardDismissed, wizardDraft } from '@/lib/inbox-hint';
 import { usePermissions } from '@/lib/rights';
 import type { FetchResult } from '@/types';
 
@@ -50,6 +51,7 @@ export function InboxPage() {
   const filter = filterOf(params);
   const [wizard, setWizard] = useState<'auto' | 'open' | 'closed'>('auto');
   const [notNow, setNotNow] = useState(wizardDismissed);
+  const [draft, setDraft] = useState<WizardDraft | null>(wizardDraft);
   const [connected, setConnected] = useState<{ module: string; name: string } | null>(null);
   const [results, setResults] = useState<FetchResult[] | null>(null);
   const [again, setAgain] = useState<string | undefined>(undefined);
@@ -59,7 +61,7 @@ export function InboxPage() {
   const done = (location.state as Done | null)?.done ?? null;
 
   const header = (actions?: ReactNode) => (
-    <PageHeader title={t('inbox.title')} subtitle={t('inbox.subtitle')} help={`${INBOX_HELP}#quellen`} actions={actions} />
+    <PageHeader title={t('inbox.title')} subtitle={t('inbox.subtitle')} help={`${INBOX_HELP}#quellen`} helpLabel={t('inbox.help')} actions={actions} />
   );
   if (sources.isPending) {
     return (
@@ -79,7 +81,9 @@ export function InboxPage() {
   }
   const data = sources.data;
   const none = data.sources.length === 0;
-  const wizardOpen = decide && data.available.length > 0 && (wizard === 'open' || (wizard === 'auto' && none && !notNow));
+  // A draft of "Später" counts while its source can still be connected.
+  const resumable = draft !== null && (draft.module === '' || data.available.some((a) => a.module === draft.module)) ? draft : null;
+  const wizardOpen = decide && data.available.length > 0 && (wizard === 'open' || (wizard === 'auto' && none && !notNow && !resumable));
   const names = (module: string) => sourceName(data.sources.find((s) => s.module === module)?.name, module, lang);
 
   const fetchNow = async (module?: string) => {
@@ -100,7 +104,11 @@ export function InboxPage() {
       await qc.invalidateQueries({ queryKey: inboxKeys.all });
     }
   };
-  const openWizard = () => {
+  const openWizard = (fromHeader = false) => {
+    if (fromHeader) {
+      undismissWizard();
+      setNotNow(false);
+    }
     setConnected(null);
     setResults(null);
     setError(null);
@@ -114,31 +122,39 @@ export function InboxPage() {
           {t('inbox.fetchAll')}
         </Button>
       )}
-      {!none && !wizardOpen && data.available.length > 0 && (
-        <Button variant="outline" onClick={openWizard}>
+      {!wizardOpen && data.available.length > 0 && (!none || (notNow && !resumable)) && (
+        <Button variant="outline" onClick={() => openWizard(true)}>
           {t('inbox.connect')}
         </Button>
       )}
     </>
   );
 
+  const laterSource = resumable?.module ? data.available.find((a) => a.module === resumable.module) : undefined;
+  const laterText = laterSource ? t('inbox.later.textSource', { name: sourceName(laterSource.name, laterSource.module, lang) }) : t('inbox.later.text');
   let body;
   if (wizardOpen) {
     body = (
       <ConnectWizard
         available={data.available}
         cutoffDefault={data.cutoff_default}
+        draft={resumable}
         onConnected={(src, name) => {
+          clearDraft();
+          setDraft(null);
           setWizard('closed');
           setConnected({ module: src.module, name });
           void qc.invalidateQueries({ queryKey: inboxKeys.all });
         }}
-        onLater={() => setWizard('closed')}
+        onLater={(d) => {
+          saveDraft(d);
+          setDraft(d);
+          setWizard('closed');
+        }}
         onNotNow={() => {
-          if (none) {
-            dismissWizard();
-            setNotNow(true);
-          }
+          dismissWizard();
+          setNotNow(true);
+          setDraft(null);
           setWizard('closed');
         }}
       />
@@ -146,20 +162,25 @@ export function InboxPage() {
   } else if (none) {
     if (!decide) body = <Empty title={t('inbox.empty.title')} text={t('inbox.empty.readOnly')} />;
     else if (data.available.length === 0) body = <Empty title={t('inbox.empty.title')} text={t('inbox.empty.noneAvailable')} />;
-    else if (notNow) {
+    else if (resumable) {
       body = (
-        <div className="flex flex-wrap items-center gap-3" data-inbox-hint="line">
-          <p className="text-body-large">{t('inbox.empty.line')}</p>
-          <Button variant="outline" onClick={openWizard}>
-            {t('inbox.connect')}
-          </Button>
+        <div data-inbox-hint="later">
+          <Empty title={t('inbox.empty.title')} text={laterText}>
+            <Button onClick={() => openWizard()}>{t('inbox.later.resume')}</Button>
+          </Empty>
         </div>
+      );
+    } else if (notNow) {
+      body = (
+        <p className="text-body-large" data-inbox-hint="line">
+          {t('inbox.empty.line')}
+        </p>
       );
     } else {
       body = (
         <div data-inbox-hint="card">
           <Empty title={t('inbox.empty.title')} text={t('inbox.empty.text')}>
-            <Button onClick={openWizard}>{t('inbox.connect')}</Button>
+            <Button onClick={() => openWizard()}>{t('inbox.connect')}</Button>
           </Empty>
         </div>
       );
@@ -167,6 +188,17 @@ export function InboxPage() {
   } else {
     body = (
       <>
+        {decide && resumable && (
+          <Alert role="status" className="flex-col" data-inbox-hint="later">
+            <div className="flex items-start gap-3">
+              <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+              <AlertDescription>{laterText}</AlertDescription>
+            </div>
+            <Button variant="outline" className="self-start" onClick={() => openWizard()}>
+              {t('inbox.later.resume')}
+            </Button>
+          </Alert>
+        )}
         <section aria-labelledby="inbox-sources" className="flex flex-col gap-3">
           <div className="flex flex-nowrap items-center gap-1">
             <h2 id="inbox-sources" className="text-title-large">
@@ -233,7 +265,7 @@ export function InboxEntryPage() {
       </Link>
     </Button>
   );
-  const header = <PageHeader title={t('inbox.entry.title')} subtitle={proposal.data?.text} help={DECIDE_HELP} />;
+  const header = <PageHeader title={t('inbox.entry.title')} subtitle={proposal.data?.text} help={DECIDE_HELP} helpLabel={t('inbox.entry.help')} />;
   let body;
   if (!valid || (proposal.isError && statusOf(proposal.error) === 404)) {
     body = <Empty title={t('inbox.entry.notFound')} text={t('inbox.entry.notFoundText')} />;

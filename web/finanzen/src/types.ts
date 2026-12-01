@@ -1104,6 +1104,12 @@ export interface InboxSources {
   cutoff_default: string | null;
 }
 
+/** GET /api/inbox/summary: what waits in the ledger inbox. */
+export interface InboxSummary {
+  open: number;
+  conflicts: number;
+}
+
 /** What "Jetzt abholen" did with one source. */
 export interface FetchResult {
   module: string;

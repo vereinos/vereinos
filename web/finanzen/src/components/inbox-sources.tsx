@@ -49,12 +49,17 @@ export function SourceCard({
       {problem && (
         <Alert variant={problem.tone === 'error' ? 'destructive' : 'default'}>
           {problem.tone === 'error' ? <CircleAlert aria-hidden="true" /> : <Info aria-hidden="true" />}
-          <div className="flex min-w-0 flex-col items-start gap-1">
+          <div className="flex min-w-0 flex-col gap-2">
             <AlertDescription>
               {t(problem.key)}
               {problem.since && src.failing_since && ` ${t('inbox.source.since', { since: formatTime(src.failing_since, lang), count: src.failures })}`}
             </AlertDescription>
-            <HelpLink href={`${INBOX_HELP}#stoerungen`} label={t('inbox.sources.help')} className="-ms-3" />
+            <div className="flex flex-nowrap items-start gap-1">
+              <p className="text-body-medium min-w-0" data-inbox-todo="">
+                {problem.todo && t(problem.todo)}
+              </p>
+              <HelpLink href={`${INBOX_HELP}#stoerungen`} iconOnly label={t('inbox.sources.help')} className="-mt-3 shrink-0" />
+            </div>
           </div>
         </Alert>
       )}

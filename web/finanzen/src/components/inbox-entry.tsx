@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { CircleAlert, Info } from 'lucide-react';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
@@ -59,15 +59,23 @@ function ToEntryById({ id }: { id: string }) {
   return <ToEntry docNo={entry.data.doc_no} accountId={entry.data.account_id} year={entry.data.year} />;
 }
 
-/** What the source delivered, with the hints and only the line_key of bank_ref. */
+/** What the source delivered, with what it suggests and only the line_key of bank_ref. */
 function EntryData({ p, source }: { p: InboxProposal; source: InboxSource | undefined }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
+  const categories = useCategories();
   const kind = source?.kinds?.find((k) => k.kind === p.kind);
+  const category = p.category_hint ? categories.data?.find((c) => c.key === p.category_hint) : undefined;
   const hints = [
-    t(`inbox.entry.accountHint.${p.account_hint}`),
+    t('inbox.entry.hintAccount', { name: t(`inbox.entry.accountHint.${p.account_hint}`) }),
     p.area_hint ? t(`area.name.${p.area_hint}`) : '',
-    p.category_hint ? t('inbox.entry.categoryHint', { key: p.category_hint }) : '',
+    !p.category_hint
+      ? ''
+      : category
+        ? t('inbox.entry.hintCategory', { name: categoryName(category, lang) })
+        : categories.data
+          ? t('inbox.entry.hintCategoryUnknown', { key: p.category_hint })
+          : '',
   ].filter(Boolean);
   const rows: [string, string][] = [
     [t('inbox.entry.source'), sourceName(source?.name, p.source, lang)],
@@ -94,6 +102,7 @@ function EntryData({ p, source }: { p: InboxProposal; source: InboxSource | unde
           </div>
         ))}
       </dl>
+      <p className="text-body-small text-on-surface-variant">{t('inbox.entry.hintsText')}</p>
     </section>
   );
 }
@@ -146,14 +155,20 @@ function Conflict({ p, decide, onDone, onError }: { p: InboxProposal; decide: bo
         ))}
       </ul>
       {decide && open && (
-        <div className="flex flex-wrap gap-2">
-          <Button className="whitespace-normal" disabled={busy || !online} onClick={() => void run('keep')}>
-            {t('inbox.conflict.keep')}
-          </Button>
-          {p.state === 'NEW' && (
-            <Button variant="outline" disabled={busy || !online} onClick={() => void run('ignore')}>
-              {t('inbox.conflict.ignore')}
+        <div className="flex flex-col gap-4 md:flex-row">
+          <div className="flex flex-col items-start gap-1 md:flex-1">
+            <Button className="whitespace-normal" disabled={busy || !online} onClick={() => void run('keep')}>
+              {t('inbox.conflict.keep')}
             </Button>
+            <p className="text-body-small text-on-surface-variant">{t('inbox.conflict.keepHint')}</p>
+          </div>
+          {p.state === 'NEW' && (
+            <div className="flex flex-col items-start gap-1 md:flex-1">
+              <Button variant="outline" disabled={busy || !online} onClick={() => void run('ignore')}>
+                {t('inbox.conflict.ignore')}
+              </Button>
+              <p className="text-body-small text-on-surface-variant">{t('inbox.conflict.ignoreHint')}</p>
+            </div>
           )}
         </div>
       )}
@@ -184,8 +199,48 @@ function Blocked({ p }: { p: InboxProposal }) {
   );
 }
 
-/** The booking of the proposal: one line over the whole amount, filled from the proposal. */
-function BookForm({ p, onBooked, onError, onReload }: { p: InboxProposal; onBooked: (docNo: string) => void; onError: (e: unknown) => void; onReload: Reload }) {
+/** A possible duplicate with amount and text of its entry, linked to the cash book. */
+function Duplicate({ d, accountLabel }: { d: InboxProposal['proposal']['duplicates'][number]; accountLabel: (id: string) => string }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const entry = useEntry(d.id).data;
+  return (
+    <li className="bg-surface-container rounded-small flex flex-col gap-1 p-3 text-body-medium">
+      <span className="grid grid-cols-[auto_1fr] gap-x-3">
+        <span className="text-on-surface-variant">{t('inbox.duplicate.docNo')}</span>
+        <span className="tabular-nums">{d.doc_no}</span>
+        <span className="text-on-surface-variant">{t('inbox.duplicate.account')}</span>
+        <span className="break-words">{accountLabel(d.account_id)}</span>
+        <span className="text-on-surface-variant">{t('inbox.duplicate.day')}</span>
+        <span>{formatDay(d.booked_on, lang)}</span>
+        {entry && (
+          <>
+            <span className="text-on-surface-variant">{t('inbox.duplicate.amount')}</span>
+            <span className="tabular-nums">{formatCents(entry.amount_cents, lang)}</span>
+            <span className="text-on-surface-variant">{t('inbox.duplicate.text')}</span>
+            <span className="break-words">{entry.text}</span>
+          </>
+        )}
+      </span>
+      <ToEntry docNo={d.doc_no} accountId={d.account_id} year={d.booked_on.slice(0, 4)} />
+    </li>
+  );
+}
+
+/** The booking of the proposal: one line over the whole amount, filled from the proposal; beside "Buchen" goes extra ("Ignorieren"). */
+function BookForm({
+  p,
+  onBooked,
+  onError,
+  onReload,
+  extra,
+}: {
+  p: InboxProposal;
+  onBooked: (docNo: string) => void;
+  onError: (e: unknown) => void;
+  onReload: Reload;
+  extra?: ReactNode;
+}) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const online = useOnline();
@@ -195,6 +250,7 @@ function BookForm({ p, onBooked, onError, onReload }: { p: InboxProposal; onBook
   const categories = useCategories();
   const costCenters = useCostCenters();
   const formRef = useRef<HTMLFormElement>(null);
+  const formId = useId();
   const [form, setForm] = useState<InboxBookForm>(() => bookFormOf(p));
   const [errors, setErrors] = useState<InboxBookErrors>({});
   const [busy, setBusy] = useState(false);
@@ -265,8 +321,8 @@ function BookForm({ p, onBooked, onError, onReload }: { p: InboxProposal; onBook
       <h2 id="inbox-book" className="text-title-large">
         {t('inbox.book.title')}
       </h2>
-      <form ref={formRef} noValidate onSubmit={submit} className="flex max-w-xl flex-col gap-4">
-        <p className="text-body-large">
+      <form ref={formRef} id={formId} noValidate onSubmit={submit} className="grid max-w-4xl grid-cols-1 gap-4 md:grid-cols-2">
+        <p className="text-body-large md:col-span-2">
           {t('inbox.book.amount', { amount: formatCents(p.amount_cents, lang), kind: t(p.direction === 'IN' ? 'inbox.list.income' : 'inbox.list.expense') })}
         </p>
         <Field label={t('inbox.book.account')} error={err('accountId')}>
@@ -301,7 +357,9 @@ function BookForm({ p, onBooked, onError, onReload }: { p: InboxProposal; onBook
             ))}
           </Select>
         </Field>
-        <AreaChip value={form.area as Area | ''} error={err('area')} onChange={(area) => change({ area }, ['area'])} />
+        <div className="md:col-span-2">
+          <AreaChip value={form.area as Area | ''} error={err('area')} onChange={(area) => change({ area }, ['area'])} />
+        </div>
         <Field label={t('inbox.book.costCenter')}>
           <Select value={form.costCenterId} onChange={(e) => change({ costCenterId: e.target.value }, [])}>
             <option value="">{t('inbox.book.costCenterNone')}</option>
@@ -314,13 +372,15 @@ function BookForm({ p, onBooked, onError, onReload }: { p: InboxProposal; onBook
               ))}
           </Select>
         </Field>
-        {p.proposal.duplicates.length > 0 && <p className="text-body-medium text-on-surface-variant">{t('inbox.book.duplicateHint')}</p>}
-        <div>
-          <Button type="submit" disabled={busy || !online}>
-            {t('inbox.book.submit')}
-          </Button>
-        </div>
+        {p.proposal.duplicates.length > 0 && <p className="text-body-medium text-on-surface-variant md:col-span-2">{t('inbox.book.duplicateHint')}</p>}
       </form>
+      {/* Beside the form, not in it: "Ignorieren" opens a dialog with a form of its own. */}
+      <div className="flex flex-wrap items-center gap-2" data-inbox-actions="">
+        <Button type="submit" form={formId} disabled={busy || !online}>
+          {t('inbox.book.submit')}
+        </Button>
+        {extra}
+      </div>
       <ConfirmDialog
         open={duplicates}
         title={t('inbox.duplicate.title')}
@@ -331,20 +391,13 @@ function BookForm({ p, onBooked, onError, onReload }: { p: InboxProposal; onBook
         hold
         onConfirm={() => void send(true)}
         onCancel={() => setDuplicates(false)}
+        extra={<HelpLink href={`${DECIDE_HELP}#doppelbuchung`} iconOnly label={t('inbox.duplicate.help')} />}
       >
         <ul className="mb-4 flex flex-col gap-2" data-inbox-duplicates="">
           {p.proposal.duplicates.map((d) => (
-            <li key={d.id} className="bg-surface-container rounded-small grid grid-cols-[auto_1fr] gap-x-3 p-3 text-body-medium">
-              <span className="text-on-surface-variant">{t('inbox.duplicate.docNo')}</span>
-              <span className="tabular-nums">{d.doc_no}</span>
-              <span className="text-on-surface-variant">{t('inbox.duplicate.account')}</span>
-              <span>{accountLabel(d.account_id)}</span>
-              <span className="text-on-surface-variant">{t('inbox.duplicate.day')}</span>
-              <span>{formatDay(d.booked_on, lang)}</span>
-            </li>
+            <Duplicate key={d.id} d={d} accountLabel={accountLabel} />
           ))}
         </ul>
-        <HelpLink href={`${DECIDE_HELP}#doppelbuchung`} label={t('inbox.duplicate.help')} className="-ms-3 mb-4" />
       </ConfirmDialog>
     </section>
   );
@@ -355,11 +408,10 @@ function IgnoreButton({ p, onDone, onError, onReload }: { p: InboxProposal; onDo
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState<IgnoreReason | ''>('');
-  const [need, setNeed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const submit = async () => {
-    if (!reason) return setNeed(true);
+    if (!reason) return;
     setBusy(true);
     setError(null);
     try {
@@ -381,7 +433,6 @@ function IgnoreButton({ p, onDone, onError, onReload }: { p: InboxProposal; onDo
         variant="outline"
         onClick={() => {
           setReason('');
-          setNeed(false);
           setError(null);
           setOpen(true);
         }}
@@ -394,21 +445,21 @@ function IgnoreButton({ p, onDone, onError, onReload }: { p: InboxProposal; onDo
         submit={t('inbox.ignore.submit')}
         busy={busy}
         hold
+        disabled={!reason}
         error={null}
         onSubmit={() => void submit()}
         onClose={() => setOpen(false)}
+        extra={<HelpLink href={`${DECIDE_HELP}#ignorieren`} iconOnly label={t('inbox.ignore.help')} />}
       >
         <Choice
           legend={t('inbox.ignore.legend')}
           value={reason}
-          onChange={(r) => {
-            setReason(r);
-            setNeed(false);
-          }}
-          error={need ? t('inbox.ignore.need') : undefined}
+          onChange={setReason}
           options={IGNORE_REASONS.map((r) => ({ value: r, label: t(`inbox.reason.${r}`), hint: t(`inbox.ignore.hint.${r}`) }))}
         />
-        <HelpLink href={`${DECIDE_HELP}#ignorieren`} label={t('inbox.ignore.help')} className="-ms-3 self-start" />
+        <p className="text-body-medium" data-inbox-final="">
+          {t('inbox.ignore.final')}
+        </p>
         <InboxError error={error} />
       </FormDialog>
     </>
@@ -448,6 +499,7 @@ export function InboxEntry({
     setError(null);
     await leave(text);
   };
+  const ignore = decide && open && !openConflict(p) && <IgnoreButton p={p} onDone={(text) => void decided(text)} onError={setError} onReload={onReload} />;
   return (
     <div className="flex flex-col gap-4">
       <EntryData p={p} source={source} />
@@ -476,13 +528,10 @@ export function InboxEntry({
           onBooked={(docNo) => void leave(t('inbox.book.done', { docNo }))}
           onError={setError}
           onReload={onReload}
+          extra={ignore}
         />
       )}
-      {decide && open && !openConflict(p) && (
-        <div className="flex flex-wrap items-center gap-1">
-          <IgnoreButton p={p} onDone={(text) => void decided(text)} onError={setError} onReload={onReload} />
-        </div>
-      )}
+      {decide && open && block && ignore && <div className="flex flex-wrap items-center gap-2">{ignore}</div>}
     </div>
   );
 }
