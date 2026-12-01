@@ -6,6 +6,7 @@ import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { keys, useChange, usePendingApprovals } from '@/api/hooks';
 import { api } from '@/lib/api';
+import { noticeKey, useApprovalNotice } from '@/lib/approval-notice';
 import { useOnline } from '@/lib/online';
 import { useReturnFocus } from '@/lib/return-focus';
 import { ACTION_FOUR_EYES_OFF, type Settings } from '@/types';
@@ -38,6 +39,7 @@ export function FourEyesCard({ settings, onDone }: { settings: Settings; onDone:
   const [requested, setRequested] = useState(false);
   const [understood, setUnderstood] = useState(false);
   const on = settings.four_eyes;
+  const notice = useApprovalNotice();
   const pending = usePendingApprovals(on);
   const waiting = on && (requested || (pending.data ?? []).some((a) => a.action === ACTION_FOUR_EYES_OFF));
   const save = useChange(
@@ -61,7 +63,10 @@ export function FourEyesCard({ settings, onDone }: { settings: Settings; onDone:
         setAsking(false);
         const asked = 'approval' in result;
         setRequested(asked);
-        onDone(t(asked ? 'settings.fourEyes.offRequested' : on ? 'settings.fourEyes.offDone' : 'settings.fourEyes.onDone'), asked);
+        onDone(
+          asked ? t('settings.fourEyes.offRequested', { notice: t(noticeKey(result.notified)) }) : t(on ? 'settings.fourEyes.offDone' : 'settings.fourEyes.onDone'),
+          asked,
+        );
         focus.restore(() => heading.current);
       },
     });
@@ -86,7 +91,7 @@ export function FourEyesCard({ settings, onDone }: { settings: Settings; onDone:
         <div className="flex flex-col items-start gap-2">
           <p className="text-body-medium flex items-start gap-2">
             <Hourglass aria-hidden="true" className="text-tertiary mt-0.5 size-5 shrink-0" />
-            <span>{t('settings.fourEyes.waiting')}</span>
+            <span>{t('settings.fourEyes.waiting', { notice })}</span>
           </p>
           <Button asChild variant="outline">
             <Link to="/approvals">{t('settings.fourEyes.toApprovals')}</Link>
@@ -112,7 +117,7 @@ export function FourEyesCard({ settings, onDone }: { settings: Settings; onDone:
           ))}
         </dl>
       </div>
-      <p className="text-body-medium text-on-surface-variant">{t('settings.fourEyes.text')}</p>
+      <p className="text-body-medium text-on-surface-variant">{t('settings.fourEyes.text', { notice })}</p>
       {!waiting && (
         <Button
           variant={on ? 'outline' : 'default'}
@@ -131,7 +136,7 @@ export function FourEyesCard({ settings, onDone }: { settings: Settings; onDone:
       <ConfirmDialog
         open={asking}
         title={t(`settings.fourEyes.${verb}Title`)}
-        text={t(`settings.fourEyes.${verb}Text`)}
+        text={t(`settings.fourEyes.${verb}Text`, { notice })}
         confirm={t(on ? 'settings.fourEyes.requestOff' : 'settings.fourEyes.onConfirm')}
         tone="default"
         busy={save.isPending}

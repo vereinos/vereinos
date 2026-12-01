@@ -38,6 +38,7 @@
       { "kind": "finanzen.anchor", "name": { "de": "Monatsanker der Kasse", "en": "Monthly anchor of the books" } },
       { "kind": "finanzen.scope", "name": { "de": "Teilkasse geändert", "en": "Sub cash box changed" } },
       { "kind": "finanzen.count", "name": { "de": "Barkasse zählen", "en": "Count cash box" } },
+      { "kind": "finanzen.approval", "name": { "de": "Freigabe wartet", "en": "Approval waiting" } },
       { "kind": "finanzen.inbox", "name": { "de": "Eingangskorb gestört", "en": "Ledger inbox disturbed" } }
     ]
   },

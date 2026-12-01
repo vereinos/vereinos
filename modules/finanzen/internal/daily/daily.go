@@ -18,6 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/approvalnotice"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/inbox"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/notify"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
@@ -50,6 +51,7 @@ type Store interface {
 	PurgeAudit(ctx context.Context) (int, error)
 	ExpireReopenings(ctx context.Context) (int, error)
 	ExpireApprovals(ctx context.Context) (int, error)
+	Approvals(ctx context.Context, state string) ([]store.Approval, error)
 	PurgeApprovals(ctx context.Context) (int, error)
 	DueCountReminders(ctx context.Context) ([]store.CountReminder, error)
 	MarkCountReminder(ctx context.Context, accountID, occasion, dueOn string) error
@@ -65,9 +67,9 @@ type Notifier interface {
 
 // Loop runs Run and then Inbox at once and at every tick until ctx ends.
 // in nil fetches nothing (sign-in not configured).
-func Loop(ctx context.Context, st Store, n Notifier, in InboxFetcher, log *slog.Logger, tick <-chan time.Time) {
+func Loop(ctx context.Context, st Store, n Notifier, ap *approvalnotice.Notice, in InboxFetcher, log *slog.Logger, tick <-chan time.Time) {
 	for {
-		Run(ctx, st, n, log)
+		Run(ctx, st, n, ap, log)
 		Inbox(ctx, st, in, log)
 		select {
 		case <-ctx.Done():
@@ -77,8 +79,9 @@ func Loop(ctx context.Context, st Store, n Notifier, in InboxFetcher, log *slog.
 	}
 }
 
-// Run is one daily run. n nil sends no anchor (sign-in not configured).
-func Run(ctx context.Context, st Store, n Notifier, log *slog.Logger) {
+// Run is one daily run. n nil sends no anchor (sign-in not configured),
+// ap nil or without sender no notification of an approval.
+func Run(ctx context.Context, st Store, n Notifier, ap *approvalnotice.Notice, log *slog.Logger) {
 	expired, err := st.ExpireReopenings(ctx)
 	switch {
 	case err != nil && ctx.Err() == nil:
@@ -92,6 +95,9 @@ func Run(ctx context.Context, st Store, n Notifier, log *slog.Logger) {
 		log.Error("finanzen: expiring approvals failed", "err", err)
 	case approvals > 0:
 		log.Info("finanzen: approvals expired", "approvals", approvals)
+	}
+	if err := notifyApprovals(ctx, st, ap, log); err != nil && ctx.Err() == nil {
+		log.Error("finanzen: approval notifications failed", "err", err)
 	}
 	drafts, err := st.PurgeDrafts(ctx)
 	switch {
@@ -137,6 +143,44 @@ func Run(ctx context.Context, st Store, n Notifier, log *slog.Logger) {
 	if err := remind(ctx, st, n, log); err != nil && ctx.Err() == nil {
 		log.Error("finanzen: count reminders failed", "err", err)
 	}
+}
+
+// notifyApprovals sends every PENDING approval again under its key
+// (approvalnotice.Key): the core stores nothing it took under that key
+// within 7 days, so only a notification that failed at the request
+// arrives now. Counts only in the log.
+func notifyApprovals(ctx context.Context, st Store, ap *approvalnotice.Notice, log *slog.Logger) error {
+	if !ap.Sends() {
+		return nil
+	}
+	pending, err := st.Approvals(ctx, store.ApprovalPending)
+	if err != nil || len(pending) == 0 {
+		return err
+	}
+	settings, err := st.Settings(ctx)
+	if err != nil {
+		return err
+	}
+	sent, failed := 0, 0
+	for i, a := range pending {
+		status, err := ap.Send(ctx, a, settings.NotifyRole)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			// Without an answer of the core the rest would wait for the
+			// time limit one by one; the next run sends them all.
+			failed += len(pending) - i
+			break
+		}
+		if status != http.StatusAccepted {
+			failed++
+			continue
+		}
+		sent++
+	}
+	log.Info("finanzen: approval notifications", "sent", sent, "failed", failed)
+	return nil
 }
 
 // AnchorKey is the key of the anchor of month (YYYY-MM): no personal

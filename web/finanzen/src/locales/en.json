@@ -351,9 +351,9 @@
     "done": "Reversed: {{numbers}}",
     "help": "How do I reverse correctly?",
     "dayLastOfYear": "The year {{year}} is over; the reversal is booked on the last day of the year.",
-    "fourEyes": "A second person has to confirm the reversal within 7 days; only then is it booked. Tell them – they get no message yet.",
+    "fourEyes": "A second person has to confirm the reversal within 7 days; only then is it booked. {{notice}}",
     "request": "Request reversal",
-    "requested": "Reversal of {{number}} requested. It is waiting for approval by a second person. Tell them – they get no message yet.",
+    "requested": "Reversal of {{number}} requested. It is waiting for approval by a second person. {{notice}}",
     "toApprovals": "To the approvals"
   },
   "restore": {
@@ -430,7 +430,7 @@
       "state": "State",
       "on": "on",
       "off": "off",
-      "text": "When on, a reversal, a closing of the year or switching off takes effect only once another person confirms it on the page “Approvals” within 7 days – then in the name of the person who requested it. They get no message yet: whoever requests something tells them. Entries and changes to accounts are not covered yet. Switching on and off is written to the audit log.",
+      "text": "When on, a reversal, a closing of the year or switching off takes effect only once another person confirms it on the page “Approvals” within 7 days – then in the name of the person who requested it. {{notice}} Entries and changes to accounts are not covered yet. Switching on and off is written to the audit log.",
       "warning": "Afterwards you cannot switch it off on your own. So first give at least one second person the right “Confirm” – with it they can approve everything. “Book” alone is enough only for reversals.",
       "how": "How a second account gets the right: whoever manages roles in VereinOS (usually the administration) gives a role the right “Confirm approvals as the second person” under Administration → Roles and assigns the role to the second account under Administration → Accounts.",
       "rolesHelp": "Help: roles",
@@ -451,12 +451,12 @@
       "onUnderstood": "I understand: I cannot switch four eyes off again on my own.",
       "onConfirm": "Switch four eyes on",
       "offTitle": "Request switching off?",
-      "offText": "It is off only once a second person with “Confirm” or “Set up the treasury” agrees within 7 days; until then it stays on. Open approvals stay. Tell them – they get no message yet. Switching off is then written to the audit log.",
+      "offText": "It is off only once a second person with “Confirm” or “Set up the treasury” agrees within 7 days; until then it stays on. Open approvals stay. {{notice}} Switching off is then written to the audit log.",
       "onDone": "Four eyes switched on. Reversals now wait for a second person.",
       "offDone": "Four eyes switched off. Reversals and closings take effect at once again.",
       "requestOff": "Request switching off",
-      "offRequested": "Switching off requested – waiting for approval by a second person with “Confirm” or “Set up the treasury”. Tell them – they get no message yet.",
-      "waiting": "Switching off requested – waiting for approval by a second person with “Confirm” or “Set up the treasury”. Until then it stays on. Tell them – they get no message yet.",
+      "offRequested": "Switching off requested – waiting for approval by a second person with “Confirm” or “Set up the treasury”. {{notice}}",
+      "waiting": "Switching off requested – waiting for approval by a second person with “Confirm” or “Set up the treasury”. Until then it stays on. {{notice}}",
       "toApprovals": "To the approvals"
     }
   },
@@ -1149,8 +1149,8 @@
       "carryIn": "Carry correction {{account}}: income of {{amount}} on 1 January {{next}}.",
       "carryOut": "Carry correction {{account}}: expense of {{amount}} on 1 January {{next}}.",
       "request": "Request closing {{year}}",
-      "fourEyes": "Four eyes is on: the year is closed only once a second person with “Close” or “Confirm” agrees within 7 days. Tell them – they get no message yet. If anything changes until then, such as a new entry or count, withdraw the request and make it again.",
-      "requested": "Closing of {{year}} requested – waiting for approval by a second person with “Close” or “Confirm”. Until then the year stays open. Tell them – they get no message yet. If anything changes until then, such as a new entry or count, withdraw the request and make it again.",
+      "fourEyes": "Four eyes is on: the year is closed only once a second person with “Close” or “Confirm” agrees within 7 days. {{notice}} If anything changes until then, such as a new entry or count, withdraw the request and make it again.",
+      "requested": "Closing of {{year}} requested – waiting for approval by a second person with “Close” or “Confirm”. Until then the year stays open. {{notice}} If anything changes until then, such as a new entry or count, withdraw the request and make it again.",
       "toApprovals": "To the approvals"
     },
     "proof": {
@@ -1804,7 +1804,7 @@
     },
     "pair": "Transfer: both halves are reversed.",
     "mine": "Requested by you",
-    "mineText": "You requested this reversal. Another person has to confirm it. Tell them – they get no message yet.",
+    "mineText": "You requested this reversal. Another person has to confirm it. {{notice}}",
     "othersDecide": "A person with the right “Book” or “Confirm”, such as the treasurer, can confirm or decline it.",
     "withdraw": "Withdraw",
     "withdrawTitle": "Withdraw the request?",
@@ -1828,7 +1828,7 @@
     "fourEyesOff": {
       "title": "Switch off four eyes",
       "what": "Afterwards reversals and closings take effect at once again, without a second person.",
-      "mineText": "You requested switching off. Another person with “Confirm” or “Set up the treasury” has to agree. Tell them – they get no message yet.",
+      "mineText": "You requested switching off. Another person with “Confirm” or “Set up the treasury” has to agree. {{notice}}",
       "othersDecide": "A person with the right “Confirm” or “Set up the treasury”, such as the board, can agree or decline. “Book” alone is not enough.",
       "withdrawTitle": "Withdraw the request?",
       "withdrawText": "Four eyes stays on. If needed, you make a new request under Set up.",
@@ -1849,7 +1849,7 @@
       "statement": "Statement {{account}}",
       "correction": "Carry correction {{account}}, reason",
       "what": "Confirmed is: the closing of {{year}} with the closing balances as booked and exactly these statements and carry corrections; the confirm dialog shows every amount and reason.",
-      "mineText": "You requested this closing. Another person with “Close” or “Confirm” has to confirm it. Tell them – they get no message yet. If anything has changed meanwhile, such as a new entry or count, withdraw the request and make it again.",
+      "mineText": "You requested this closing. Another person with “Close” or “Confirm” has to confirm it. {{notice}} If anything has changed meanwhile, such as a new entry or count, withdraw the request and make it again.",
       "othersDecide": "A person with the right “Close” or “Confirm”, such as the board, can confirm or decline it.",
       "withdrawTitle": "Withdraw the request?",
       "withdrawText": "The year stays open. If needed, you make a new request on the page “Closing”.",
@@ -1866,11 +1866,15 @@
       "title": "Unknown approval",
       "text": "This UI does not know this kind of approval yet, so it cannot be confirmed here. Reload the page; if that does not help, ask the administration.",
       "code": "Kind",
-      "mineText": "You requested this approval. Another person has to confirm it. Tell them – they get no message yet.",
+      "mineText": "You requested this approval. Another person has to confirm it. {{notice}}",
       "othersDecide": "This approval cannot be confirmed here.",
       "withdrawTitle": "Withdraw the request?",
       "withdrawText": "The approval then has no effect.",
       "withdrawDone": "Request withdrawn."
     }
+  },
+  "approvalNotice": {
+    "sent": "Whoever has the role for notifications gets a message.",
+    "tell": "Tell them – they get no message."
   }
 }

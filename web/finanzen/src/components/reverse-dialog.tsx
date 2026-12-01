@@ -5,6 +5,7 @@ import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Input } from '@vereinos/ui/components/input';
 import { keys, useChange, useMe } from '@/api/hooks';
 import { api, ApiError } from '@/lib/api';
+import { useApprovalNotice } from '@/lib/approval-notice';
 import { formatDay, isDay } from '@/lib/format';
 import { formatCents } from '@/lib/money';
 import { usePermissions } from '@/lib/rights';
@@ -51,8 +52,9 @@ export function ReverseDialog({
   const [errors, setErrors] = useState<{ day?: string; reason?: string }>({});
   const sent = useRef(false);
   const formRef = useRef<HTMLDivElement>(null);
-  const reverse = useChange((v: { day: string; reason: string }) => api.reverse(entry.id, v.day, v.reason), [keys.entries, keys.overview, keys.approvals]);
+  const reverse = useChange((v: { day: string; reason: string }) => api.reverse(entry.id, v.day, v.reason), [keys.entries, keys.overview, keys.approvals, keys.me]);
   const fourEyes = useMe().data?.four_eyes === true;
+  const notice = useApprovalNotice();
   const scopedPair = usePermissions().scoped && entry.transfer_pair_id !== null;
   const yearOver = `${entry.year}-12-31` < today;
   const last = yearOver ? `${entry.year}-12-31` : today;
@@ -101,7 +103,7 @@ export function ReverseDialog({
         {fourEyes && (
           <Alert>
             <Users aria-hidden="true" />
-            <AlertDescription>{t('reverse.fourEyes')}</AlertDescription>
+            <AlertDescription>{t('reverse.fourEyes', { notice })}</AlertDescription>
           </Alert>
         )}
         <HelpLink href="/hilfe/finanzen#storno" label={t('reverse.help')} className="-ms-3 self-start" />

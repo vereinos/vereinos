@@ -117,7 +117,8 @@ func newEnvAt(t *testing.T, path, today string, o store.Options) *env {
 		// The cache of the role directory runs on the clock of the store.
 		Directory: coredir.New(coredir.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client,
 			Now: func() time.Time { return e.now }, Logger: e.log}),
-		Notifier: notify.New(notify.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client}),
+		Notifier:  notify.New(notify.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client}),
+		ModuleURL: moduleURL,
 		Inbox: inbox.New(inbox.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client, Store: st,
 			Logger: e.log, Pause: time.Millisecond}),
 		Calls:    vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: moduleID},

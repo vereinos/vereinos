@@ -72,6 +72,12 @@ type Core struct {
 	clubHold        chan struct{}
 	rolesHold       chan struct{}
 	departmentsHold chan struct{}
+	// notifyHold makes the notification endpoint hang like clubHold.
+	notifyHold chan struct{}
+	// dedup makes the notification endpoint keep a key it accepted once
+	// only, like the core within 7 days; keys are the keys it accepted.
+	dedup bool
+	keys  map[string]bool
 
 	// ledger is the state of the routes of booking suggestions
 	// (ledger.go).
@@ -123,6 +129,19 @@ func (c *Core) HoldRoles() (release func()) { return c.hold(&c.rolesHold) }
 
 // HoldDepartments makes the departments hang like HoldClub.
 func (c *Core) HoldDepartments() (release func()) { return c.hold(&c.departmentsHold) }
+
+// HoldNotify makes the notification endpoint hang like HoldClub; the
+// notification is not received.
+func (c *Core) HoldNotify() (release func()) { return c.hold(&c.notifyHold) }
+
+// DedupNotify makes the notification endpoint store a key it accepted
+// once only and answer 202 to the repetition, like the core within its
+// 7 days (KeyTTL in core/internal/notify).
+func (c *Core) DedupNotify() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.dedup = true
+}
 
 // hold sets *field to a new channel and returns its release.
 func (c *Core) hold(field *chan struct{}) (release func()) {
@@ -247,16 +266,30 @@ func (c *Core) notify(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
 		return
 	}
+	c.mu.Lock()
+	hold := c.notifyHold
+	c.mu.Unlock()
+	if !wait(r, hold) {
+		return
+	}
 	var n Notification
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&n); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_body"})
 		return
 	}
 	c.mu.Lock()
-	c.notifications = append(c.notifications, n)
 	status := c.notifyStatus
 	if st, ok := c.roleStatus[n.To.Role]; ok {
 		status = st
+	}
+	if !c.dedup || !c.keys[n.Key] {
+		c.notifications = append(c.notifications, n)
+	}
+	if c.dedup && status == 0 {
+		if c.keys == nil {
+			c.keys = map[string]bool{}
+		}
+		c.keys[n.Key] = true
 	}
 	c.mu.Unlock()
 	if status != 0 {

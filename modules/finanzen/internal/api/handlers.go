@@ -20,10 +20,12 @@ type settingsView struct {
 }
 
 // settingsRequested is PUT /api/settings that requested FOUR_EYES_OFF
-// (202): the settings saved and the approval.
+// (202): the settings saved, the approval and whether the core took the
+// notification finanzen.approval.
 type settingsRequested struct {
 	Settings settingsView   `json:"settings"`
 	Approval store.Approval `json:"approval"`
+	Notified bool           `json:"notified"`
 }
 
 func (s *server) settingsView(ctx context.Context, st store.Settings) (settingsView, error) {
@@ -86,7 +88,7 @@ func (s *server) putSettings(w http.ResponseWriter, r *http.Request, sess *sessi
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusAccepted, settingsRequested{Settings: v, Approval: *a})
+	writeJSON(w, http.StatusAccepted, settingsRequested{Settings: v, Approval: *a, Notified: s.notifyApproval(r, *a)})
 }
 
 func (s *server) checkRole(ctx context.Context, role string) error {
