@@ -120,9 +120,10 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 // of every reserve is cleared; moves keep recorded_by_sub (retained names
 // reserve_moves). Its open approvals are withdrawn, its sub leaves every
 // approval that did not take effect; confirmed ones keep it (retained
-// names approvals). connected_by_sub of the ledger inbox is cleared. A
-// member has nothing to
-// erase. It is idempotent.
+// names approvals). connected_by_sub of the ledger inbox is cleared, as
+// is decided_by_sub but on booked and matched proposals (retained names
+// ledger_inbox_decided_by) and conflict_decided_by_sub. A member has
+// nothing to erase. It is idempotent.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)
 	if !ok {
@@ -213,6 +214,14 @@ func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 		}
 		if approved {
 			retained = append(retained, recordApprovals)
+		}
+		decided, err := s.Store.InboxDecisionsBy(r.Context(), sub)
+		if err != nil {
+			s.vosFail(w, r, err)
+			return
+		}
+		if decided {
+			retained = append(retained, recordLedgerInboxDecidedBy)
 		}
 		s.log.InfoContext(r.Context(), "erased", "subject_kind", kind, "rows", n, "audit_kept", audit)
 	} else {

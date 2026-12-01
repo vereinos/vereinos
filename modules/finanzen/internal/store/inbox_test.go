@@ -64,7 +64,8 @@ func TestInboxRules(t *testing.T) {
 		want    PageResult
 	}
 	booked := func(f fixture, t *testing.T) {
-		if _, err := f.s.db.Exec(`UPDATE ledger_inbox SET state = 'BOOKED', decided_at = 'x' WHERE id = ?`, uuidN(1)); err != nil {
+		if _, err := f.s.db.Exec(`UPDATE ledger_inbox SET state = 'BOOKED', decided_at = 'x', entry_id = ? WHERE id = ? AND rev = 1`,
+			NewUUID(), uuidN(1)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -114,6 +115,31 @@ func TestInboxRules(t *testing.T) {
 			booked, map[int]string{1: "1:BOOKED", 2: "1:NEW"}},
 		{"reversal of an unknown entry", []step{{[]LedgerEntry{reversal(2, 9)}, PageResult{Stored: 1}}},
 			nil, map[int]string{2: "1:NEW"}},
+		// Rule 5 of F8-ii: with a booked revision the reversal stays the
+		// proposal, open revisions before or after it cancel out.
+		{"reversal of a booked entry with a newer revision", []step{
+			{[]LedgerEntry{ledgerEntry(1, 1, "2026-03-05")}, PageResult{Stored: 1}},
+			{[]LedgerEntry{ledgerEntry(1, 2, "2026-03-05")}, PageResult{Stored: 1}},
+			{[]LedgerEntry{reversal(2, 1)}, PageResult{Stored: 1, Superseded: 1}}},
+			booked, map[int]string{1: "1:BOOKED 2:SUPERSEDED/reversed", 2: "1:NEW"}},
+		{"revision after a reversal of a booked entry", []step{
+			{[]LedgerEntry{ledgerEntry(1, 1, "2026-03-05")}, PageResult{Stored: 1}},
+			{[]LedgerEntry{reversal(2, 1)}, PageResult{Stored: 1}},
+			{[]LedgerEntry{ledgerEntry(1, 3, "2026-03-06")}, PageResult{Stored: 1, Superseded: 1}}},
+			booked, map[int]string{1: "1:BOOKED 3:SUPERSEDED/reversed", 2: "1:NEW"}},
+		{"reversal and revision in one page after a booking", []step{
+			{[]LedgerEntry{ledgerEntry(1, 1, "2026-03-05")}, PageResult{Stored: 1}},
+			{[]LedgerEntry{ledgerEntry(1, 2, "2026-03-05"), reversal(2, 1), ledgerEntry(1, 3, "2026-03-06")}, PageResult{Stored: 3, Superseded: 2}}},
+			booked, map[int]string{1: "1:BOOKED 2:SUPERSEDED/reversed 3:SUPERSEDED/reversed", 2: "1:NEW"}},
+		{"revision after a cancelled reversal, nothing booked", []step{
+			{[]LedgerEntry{ledgerEntry(1, 1, "2026-03-05")}, PageResult{Stored: 1}},
+			{[]LedgerEntry{reversal(2, 1)}, PageResult{Stored: 1, Superseded: 2}},
+			{[]LedgerEntry{ledgerEntry(1, 2, "2026-03-06")}, PageResult{Stored: 1}}},
+			nil, map[int]string{1: "1:SUPERSEDED/reversed 2:NEW", 2: "1:SUPERSEDED/reversed"}},
+		{"entry after its reversal, nothing booked", []step{
+			{[]LedgerEntry{reversal(2, 1)}, PageResult{Stored: 1}},
+			{[]LedgerEntry{ledgerEntry(1, 1, "2026-03-05")}, PageResult{Stored: 1}}},
+			nil, map[int]string{1: "1:NEW", 2: "1:NEW"}},
 		{"conflict", []step{
 			{[]LedgerEntry{ledgerEntry(1, 1, "2026-03-02")}, PageResult{Stored: 1}},
 			{[]LedgerEntry{func() LedgerEntry { e := ledgerEntry(1, 1, "2026-03-02"); e.AmountCents++; return e }()}, PageResult{Conflicts: 1}},

@@ -20,7 +20,8 @@ import (
 
 // The ledger inbox (F8-i): sources of booking suggestions (vos-ledger.v1)
 // with their cutoff and cursor, and every entry they delivered as a
-// proposal. Nothing here books; F8-ii decides.
+// proposal. Nothing here books; the decisions are in inboxdecide.go
+// (F8-ii).
 
 var (
 	// ErrAlreadyConnected means the source is connected already.
@@ -186,7 +187,7 @@ func (e LedgerEntry) valid(latest string) bool {
 }
 
 // LedgerSource is a connected source with its state. Counts are its rows
-// per state, Conflicts its rows with a conflict.
+// per state, Conflicts its rows with a conflict not yet decided.
 type LedgerSource struct {
 	Module       string         `json:"module"`
 	CutoffOn     string         `json:"cutoff_on"`
@@ -319,7 +320,8 @@ func (s *Store) LedgerSources(ctx context.Context) ([]LedgerSource, error) {
 		if err := rows.Err(); err != nil {
 			return fmt.Errorf("store: sources: %w", err)
 		}
-		rows, err = tx.QueryContext(ctx, `SELECT source, state, count(*), count(conflict_at) FROM ledger_inbox GROUP BY source, state`)
+		rows, err = tx.QueryContext(ctx, `SELECT source, state, count(*), count(CASE WHEN conflict_decided_at IS NULL THEN conflict_at END)
+			FROM ledger_inbox GROUP BY source, state`)
 		if err != nil {
 			return fmt.Errorf("store: inbox counts: %w", err)
 		}
@@ -388,7 +390,11 @@ type PageResult struct {
 // highest known one comes in SUPERSEDED (old_rev); any other comes in NEW
 // and supersedes older NEW or IGNORED revisions (new_rev); a NEW entry
 // that reverses a known id none of whose revisions is BOOKED or MATCHED
-// cancels out with its NEW revisions (all SUPERSEDED, reversed).
+// cancels out with its NEW revisions (all SUPERSEDED, reversed); if one of
+// them is BOOKED or MATCHED, its NEW revisions become SUPERSEDED
+// (reversed) and the reversal stays NEW, and a revision of such an id
+// that comes after a reversal not superseded comes in SUPERSEDED
+// (reversed).
 // sub ("" in the daily run) writes INBOX_FETCHED once a page stored a row,
 // unless audited says an earlier page of the same fetch did. Errors:
 // ErrInvalid (also an entry dated after latestEntryDate), ErrNotFound
@@ -470,8 +476,10 @@ func (s *Store) storeEntry(ctx context.Context, tx *sql.Tx, src LedgerSource, e 
 		return fmt.Errorf("store: inbox revisions: %w", err)
 	}
 	supersede := func(where string, args ...any) error {
-		r, err := tx.ExecContext(ctx, `UPDATE ledger_inbox SET state = 'SUPERSEDED', reason = ?, decided_at = ?, retain_until = `+supersededUntil+`
-			WHERE `+where, args...)
+		// An IGNORED row loses the account that ignored it: the source
+		// decided now.
+		r, err := tx.ExecContext(ctx, `UPDATE ledger_inbox SET state = 'SUPERSEDED', reason = ?, decided_at = ?, decided_by_sub = NULL,
+			retain_until = `+supersededUntil+` WHERE `+where, args...)
 		if err != nil {
 			return fmt.Errorf("store: supersede: %w", err)
 		}
@@ -499,16 +507,31 @@ func (s *Store) storeEntry(ctx context.Context, tx *sql.Tx, src LedgerSource, e 
 			return err
 		}
 	}
-	if state == InboxNew && e.Reverses != "" {
+	switch {
+	case state == InboxNew && e.Reverses != "":
 		var seen, booked bool
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) > 0, coalesce(max(state IN ('BOOKED', 'MATCHED')), 0) FROM ledger_inbox
 			WHERE source = ? AND id = ?`, src.Module, e.Reverses).Scan(&seen, &booked); err != nil {
 			return fmt.Errorf("store: reversed entry: %w", err)
 		}
-		if seen && !booked {
+		if seen {
+			// The open revisions go either way: with nothing booked the
+			// reversal cancels out with them, else it stays the proposal
+			// to reverse the booked entry.
 			if err := supersede(`source = ? AND id = ? AND state = 'NEW'`, ReasonReversed, now, src.Module, e.Reverses); err != nil {
 				return err
 			}
+		}
+		if seen && !booked {
+			state, reason = InboxSuperseded, ReasonReversed
+		}
+	case state == InboxNew:
+		var reversed bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ledger_inbox WHERE source = ?1 AND reverses = ?2 AND state <> 'SUPERSEDED')
+			AND EXISTS (SELECT 1 FROM ledger_inbox WHERE source = ?1 AND id = ?2 AND state IN ('BOOKED', 'MATCHED'))`, src.Module, e.ID).Scan(&reversed); err != nil {
+			return fmt.Errorf("store: reversed entry: %w", err)
+		}
+		if reversed {
 			state, reason = InboxSuperseded, ReasonReversed
 		}
 	}
@@ -632,7 +655,8 @@ func (s *Store) MarkInboxNotified(ctx context.Context, module, failingSince stri
 }
 
 // InboxItem is a row of ledger_inbox as GET /api/inbox shows it: every
-// column but decided_by_sub. Texts are data of the source.
+// column but decided_by_sub and conflict_decided_by_sub. Texts are data of
+// the source.
 type InboxItem struct {
 	N               int64           `json:"n"`
 	Source          string          `json:"source"`
@@ -658,8 +682,10 @@ type InboxItem struct {
 	ConflictSHA256  *string         `json:"conflict_sha256"`
 	ConflictPayload json.RawMessage `json:"conflict_payload"`
 	ConflictAt      *string         `json:"conflict_at"`
-	FetchedAt       string          `json:"fetched_at"`
-	RetainUntil     string          `json:"retain_until"`
+	// ConflictDecidedAt is set once the conflict is decided (F8-ii).
+	ConflictDecidedAt *string `json:"conflict_decided_at"`
+	FetchedAt         string  `json:"fetched_at"`
+	RetainUntil       string  `json:"retain_until"`
 }
 
 // InboxFilter narrows InboxEntries; zero values do not filter. Limit is
@@ -699,29 +725,23 @@ func (s *Store) InboxEntries(ctx context.Context, f InboxFilter) ([]InboxItem, b
 	}
 	if f.Conflict != nil {
 		if *f.Conflict {
-			where = append(where, "conflict_at IS NOT NULL")
+			where = append(where, "(conflict_at IS NOT NULL AND conflict_decided_at IS NULL)")
 		} else {
-			where = append(where, "conflict_at IS NULL")
+			where = append(where, "(conflict_at IS NULL OR conflict_decided_at IS NOT NULL)")
 		}
 	}
 	args = append(args, f.Limit+1)
-	rows, err := s.db.QueryContext(ctx, `SELECT n, source, id, rev, kind, date, direction, amount_cents, account_hint, area_hint, category_hint,
-		text, count, bank_ref, reverses, doc_ref, payload_sha256, state, reason, entry_id, decided_at, conflict_sha256, conflict_payload,
-		conflict_at, fetched_at, retain_until FROM ledger_inbox WHERE `+strings.Join(where, " AND ")+` ORDER BY n LIMIT ?`, args...)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+inboxColumns+` FROM ledger_inbox WHERE `+strings.Join(where, " AND ")+` ORDER BY n LIMIT ?`, args...)
 	if err != nil {
 		return nil, false, fmt.Errorf("store: inbox: %w", err)
 	}
 	defer rows.Close()
 	out := []InboxItem{}
 	for rows.Next() {
-		var it InboxItem
-		var bankRef, conflict *string
-		if err := rows.Scan(&it.N, &it.Source, &it.ID, &it.Rev, &it.Kind, &it.Date, &it.Direction, &it.AmountCents, &it.AccountHint,
-			&it.AreaHint, &it.CategoryHint, &it.Text, &it.Count, &bankRef, &it.Reverses, &it.DocRef, &it.PayloadSHA256, &it.State,
-			&it.Reason, &it.EntryID, &it.DecidedAt, &it.ConflictSHA256, &conflict, &it.ConflictAt, &it.FetchedAt, &it.RetainUntil); err != nil {
+		it, err := scanInboxItem(rows)
+		if err != nil {
 			return nil, false, fmt.Errorf("store: inbox: %w", err)
 		}
-		it.BankRef, it.ConflictPayload = rawJSON(bankRef), rawJSON(conflict)
 		out = append(out, it)
 	}
 	if err := rows.Err(); err != nil {
@@ -732,6 +752,20 @@ func (s *Store) InboxEntries(ctx context.Context, f InboxFilter) ([]InboxItem, b
 		out = out[:f.Limit]
 	}
 	return out, more, nil
+}
+
+const inboxColumns = `n, source, id, rev, kind, date, direction, amount_cents, account_hint, area_hint, category_hint,
+	text, count, bank_ref, reverses, doc_ref, payload_sha256, state, reason, entry_id, decided_at, conflict_sha256, conflict_payload,
+	conflict_at, conflict_decided_at, fetched_at, retain_until`
+
+func scanInboxItem(row interface{ Scan(...any) error }) (InboxItem, error) {
+	var it InboxItem
+	var bankRef, conflict *string
+	err := row.Scan(&it.N, &it.Source, &it.ID, &it.Rev, &it.Kind, &it.Date, &it.Direction, &it.AmountCents, &it.AccountHint,
+		&it.AreaHint, &it.CategoryHint, &it.Text, &it.Count, &bankRef, &it.Reverses, &it.DocRef, &it.PayloadSHA256, &it.State,
+		&it.Reason, &it.EntryID, &it.DecidedAt, &it.ConflictSHA256, &conflict, &it.ConflictAt, &it.ConflictDecidedAt, &it.FetchedAt, &it.RetainUntil)
+	it.BankRef, it.ConflictPayload = rawJSON(bankRef), rawJSON(conflict)
+	return it, err
 }
 
 // rawJSON is the stored JSON v, or null.
