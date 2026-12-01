@@ -541,7 +541,8 @@ function Ignored({
           {/* The help beside the link, not beside the text: at 360 px the text keeps the whole width. */}
           <div className="flex flex-wrap items-center gap-1">
             {!fixed && <ToSource module={p.source}>{t('inbox.reopen.toSource')}</ToSource>}
-            <HelpLink href={`${INBOX_HELP}#stichtag`} iconOnly label={t('inbox.cutoff.help')} className="shrink-0" />
+            {/* Alone on its row (cutoff fixed) the help says what it is. */}
+            <HelpLink href={`${INBOX_HELP}#stichtag`} iconOnly={!fixed} label={t('inbox.cutoff.help')} className={fixed ? '-ms-3' : 'shrink-0'} />
           </div>
         </div>
       </Alert>
