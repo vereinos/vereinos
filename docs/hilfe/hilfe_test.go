@@ -34,7 +34,7 @@ var required = map[string][]string{
 	"finanzen-freigaben":                {"beantragen", "entscheiden", "zustaende"},
 	"finanzen-haushalt":                 {"aufstellen", "beschluss", "nachtrag", "drucken", "soll-ist"},
 	"finanzen-eingangskorb":             {"quellen", "stichtag", "abholen", "stoerungen"},
-	"finanzen-eingangskorb-entscheiden": {"buchen", "doppelbuchung", "ignorieren", "konflikt"},
+	"finanzen-eingangskorb-entscheiden": {"buchen", "doppelbuchung", "ignorieren", "zuruecknehmen", "konflikt"},
 	"finanzen-einrichten":               {"geschaeftsjahr", "einstellungen", "vier-augen", "konten", "anfangsbestand", "kategorien", "kostenstellen", "teilkassen"},
 	"finanzen-pruefung":                 {"pruefseite", "befangen", "entwurf", "stichprobe", "unterschreiben", "bericht"},
 	"finanzen-ruecklagen":               {"anlegen", "beschluss", "gegeneintrag", "hinweise", "drucken"},

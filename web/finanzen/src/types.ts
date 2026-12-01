@@ -1157,6 +1157,8 @@ export interface InboxSource {
   counts: Partial<Record<InboxState, number>> | null;
   /** Conflicts not yet decided. */
   conflicts: number;
+  /** A proposal of the source is booked or linked: its cutoff stays (F8-ii-b). */
+  cutoff_fixed: boolean;
   name: LedgerName | null;
   kinds: LedgerKind[] | null;
   reachable: boolean | null;
@@ -1262,6 +1264,23 @@ export interface Proposal {
 /** GET /api/inbox/{n}. */
 export interface InboxProposal extends InboxItem {
   proposal: Proposal;
+  /** For a proposal a person ignored: "ok" if the ignore can be taken back, else why not; null for any other (F8-ii-b). */
+  reopen: ReopenWhy | 'ok' | null;
+}
+
+/** Why an ignore cannot be taken back. */
+export const REOPEN_WHY = ['newer_rev', 'reversed', 'before_cutoff'] as const;
+export type ReopenWhy = (typeof REOPEN_WHY)[number];
+
+/** POST /api/inbox/sources/{module}/cutoff: what the change of the cutoff does (with preview) or did. */
+export interface CutoffChange {
+  cutoff_on: string;
+  /** Open proposals that go to "Ignoriert" before the cutoff. */
+  ignored: number;
+  /** Entries proposed again. */
+  reopened: number;
+  /** Rows a newer state or a reversal of the source settles. */
+  superseded: number;
 }
 
 /** The answer of a decision: the row after it and, for a booking, the entry. */
