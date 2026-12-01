@@ -11,7 +11,7 @@ Tippst du in der Liste der Rücklagen auf den **Namen** einer Rücklage, öffnet
 
 Jedes Jahr führt zur Liste dieses Jahres, **Rücklagen …** oben führt zurück. Die Seite ist nur zum Lesen, auch mit dem Recht **Abschließen**: Bewegungen und Gegeneinträge trägst du in der Liste des Jahres ein. **Drucken** druckt den Verlauf mit Zweck, Fundstelle und Grund wie die Liste.
 
-Hat die Rücklage eine Bewegung, lädt **Bewegungen als CSV** neben **Drucken** eine Datei `ruecklage-….csv` für Tabellenprogramme, immer auf Deutsch. Sie hat je Bewegung eine Zeile mit Jahr, Art, Betrag, Beschlusstag, Gremium und „ja“ in der Spalte „Nach Prüfvermerk eingetragen“, am Ende den **Stand**. Name, Zweck, Fundstelle und Grund fehlen, weil die Datei weitergegeben wird. Der Dateiname nennt nur den Anfang der internen Nummer der Rücklage.
+Hat die Rücklage eine Bewegung, lädt **Bewegungen als CSV** neben **Drucken** eine Datei `ruecklage-….csv` für Tabellenprogramme, immer auf Deutsch. Sie hat je Bewegung eine Zeile mit Jahr, Art, Betrag, Beschlusstag, Gremium und „ja“ in der Spalte „Nach Prüfvermerk eingetragen“, am Ende den **Stand**. Die Beträge der Bewegungen stehen immer positiv, die Richtung steht in der Spalte „Art“. Name, Zweck, Fundstelle und Grund fehlen, weil die Datei weitergegeben wird. Der Dateiname nennt nur den Anfang der internen Nummer der Rücklage.
 
 ## Nach dem Prüfvermerk eingetragen {#nach-pruefung}
 

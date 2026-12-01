@@ -11,7 +11,7 @@ Tap the **name** of a reserve in the list of reserves to open its history:
 
 Each year leads to the list of that year, **Reserves …** at the top leads back. The page is for reading only, also with the right **Close**: you record moves and reversals in the list of the year. **Print** prints the history with purpose, reference and reason like the list.
 
-If the reserve has a move, **Moves as CSV** next to **Print** downloads a file `ruecklage-….csv` for spreadsheets, always in German. It has one row per move with year, kind, amount, day of the decision, body and “ja” in the column “Nach Prüfvermerk eingetragen”, and the **state** at the end. Name, purpose, reference and reason are left out because the file is passed on. The file name only shows the beginning of the internal number of the reserve.
+If the reserve has a move, **Moves as CSV** next to **Print** downloads a file `ruecklage-….csv` for spreadsheets, always in German. It has one row per move with year, kind, amount, day of the decision, body and “ja” in the column “Nach Prüfvermerk eingetragen”, and the **state** at the end. The amounts of the moves are always positive, the direction is in the column “Art”. Name, purpose, reference and reason are left out because the file is passed on. The file name only shows the beginning of the internal number of the reserve.
 
 ## Recorded after the audit note {#nach-pruefung}
 
