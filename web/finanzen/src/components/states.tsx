@@ -91,9 +91,9 @@ export function ErrorView({ error, retry }: { error: unknown; retry?: () => void
 /**
  * Why a change failed, in the words of the UI (never the server's text),
  * with the day of cash_negative; names words the points and accounts a
- * refused closing names.
+ * refused closing names. children follow the text, as a hint what to do.
  */
-export function ChangeError({ error, context, names }: { error: unknown; context?: string; names?: ErrorNames }) {
+export function ChangeError({ error, context, names, children }: { error: unknown; context?: string; names?: ErrorNames; children?: ReactNode }) {
   const { t, i18n } = useTranslation();
   if (!error) return null;
   return (
@@ -109,6 +109,7 @@ export function ChangeError({ error, context, names }: { error: unknown; context
             i18n.language,
           ),
         )}
+        {children}
       </AlertDescription>
     </Alert>
   );

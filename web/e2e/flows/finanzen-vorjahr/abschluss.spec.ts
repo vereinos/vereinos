@@ -37,6 +37,12 @@ test('Abschluss bereit', async ({ page, vos }) => {
     await expectHelp(page.locator('main'), 'pruefliste', t('closing.checks.help'), 'finanzen-abschluss');
     await show(check(page, 'previous_closed'));
     await vos.check(`Prüfliste ${open} erfüllt`);
+    // No entry of the ledger inbox from last year waits (F8-v): met, without a sentence or a link.
+    const inbox = check(page, 'inbox_clear');
+    await expect(inbox).toContainText(t('closing.check.inbox_clear.title'));
+    await expect(inbox.getByRole('link')).toHaveCount(0);
+    await show(inbox);
+    await vos.check(`Prüfliste ${open}, Eingangskorb erfüllt`);
 
     const dialog = await askToClose(page, open, STATEMENT.open);
     await vos.check(`Jahr ${open} abschließen, Bestätigung`);

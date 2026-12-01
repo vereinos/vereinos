@@ -1,5 +1,11 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import helpDe from '../../../docs/hilfe/de/finanzen-abschluss.md?raw';
+import helpEn from '../../../docs/hilfe/en/finanzen-abschluss.md?raw';
+import decideDe from '../../../docs/hilfe/de/finanzen-eingangskorb-entscheiden.md?raw';
+import decideEn from '../../../docs/hilfe/en/finanzen-eingangskorb-entscheiden.md?raw';
+import beitraegeManifest from '../../../modules/beitraege/module.json';
+import spendenManifest from '../../../modules/spenden/module.json';
 import de from './locales/de.json';
 import en from './locales/en.json';
 import { createI18n } from './i18n';
@@ -8,6 +14,7 @@ import { errorKey } from './lib/errors';
 import { permissionsOf } from './lib/rights';
 import { closingYear, reasonError } from './pages/closing';
 import { FakeServer } from './test/fake-server';
+import { InboxFake, proposal, source } from './test/inbox-fake';
 import { button, click, controls, field, openDialog, plain, queryButton, renderApp, submit, type, until } from './test/helpers';
 import { setWide } from './test/setup';
 import { CHECK_KEYS, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from './types';
@@ -113,7 +120,7 @@ describe('an open year', () => {
     expect(report).not.toContain('Barkasse');
   };
 
-  // One table over all eight keys (AK 1): title, "nicht erfüllt", the accounts, what to do.
+  // One table over all nine keys (AK 1, F8-v AK 4): title, "nicht erfüllt", the accounts, what to do.
   const remedies: Record<string, (root: HTMLElement) => void> = {
     year_ended: (c) => expect(plain(c.textContent!)).toContain('Abschließen geht erst ab dem 01.01.2026.'),
     previous_closed: (c) => expect(c.querySelector('a[href="/closing?year=2024"]')).not.toBeNull(),
@@ -122,6 +129,15 @@ describe('an open year', () => {
     counts_intact: (c) => supported(c, 'counts_intact'),
     cash_counted: (c) => expect(c.querySelector('a[href="/count?account=acc-cash"]')?.textContent).toBe('B1 · Barkasse zählen'),
     no_drafts: (c) => expect(c.querySelector('a[href="/?account=acc-cash&year=2025"]')).not.toBeNull(),
+    inbox_clear: (c) => {
+      expect(plain(c.textContent!)).toContain('Im Eingangskorb warten noch 2 Einträge aus 2025 auf eine Entscheidung. Buche, verknüpfe oder ignoriere sie.');
+      expect(c.querySelector('a[href="/inbox?year=2025"]')?.textContent).toBe('2 Vorschläge aus 2025 ansehen');
+      expect(c.querySelector('a[href*="conflict=true"]')).toBeNull();
+      expect(c.textContent).toContain(de.closing.check.inbox_clear.hint);
+      expect(c.querySelector('a[href$="/hilfe/finanzen-eingangskorb-entscheiden#jahresabschluss"]')?.textContent).toContain(de.closing.check.inbox_clear.help);
+      expect(c.querySelector('[data-inbox-disturbed]')).toBeNull();
+      expect(c.querySelector('ul')).toBeNull();
+    },
     carry_possible: (c) => {
       expect(c.textContent).toContain(t('closing.check.carry_possible.hint', { year: 2025 }));
       expect(c.querySelector('a[href$="/hilfe/finanzen-abschluss#pruefliste"]')).not.toBeNull();
@@ -129,7 +145,7 @@ describe('an open year', () => {
   };
   it.each(CHECK_KEYS)('a failed %s names its accounts and what to do', async (key) => {
     const accounts = ['chain_complete', 'cash_counted', 'no_drafts', 'carry_possible'].includes(key) ? ['acc-cash'] : [];
-    server.failing = { 2025: { [key]: accounts } };
+    server.failing = { 2025: { [key]: key === 'inbox_clear' ? ['7', '12'] : accounts } };
     const app = await open();
     const c = card(app.container, key);
     expect(c.textContent).toContain(de.closing.checks.failed);
@@ -137,6 +153,128 @@ describe('an open year', () => {
     if (accounts.length) expect(c.querySelector('ul')!.textContent).toBe('B1 · Barkasse');
     remedies[key]!(c);
     for (const other of CHECK_KEYS.filter((k) => k !== key)) expect(card(app.container, other).textContent).toContain(de.closing.checks.ok);
+  });
+
+  it('an open entry of the ledger inbox: one entry in the singular, the button locked and why beside it', async () => {
+    server.failing = { 2025: { inbox_clear: ['7'] } };
+    const app = await open();
+    await type(statement(app.container), '1000');
+    const c = card(app.container, 'inbox_clear');
+    expect(c.textContent).toContain(t('closing.check.inbox_clear.title'));
+    expect(c.textContent).toContain(de.closing.checks.failed);
+    expect(plain(c.textContent!)).toContain('Im Eingangskorb wartet noch 1 Eintrag aus 2025 auf eine Entscheidung. Buche, verknüpfe oder ignoriere ihn.');
+    expect(c.querySelector('a[href="/inbox?year=2025"]')?.textContent).toBe('1 Vorschlag aus 2025 ansehen');
+    const b = button(app.container, 'Jahr 2025 abschließen');
+    expect(b).toHaveProperty('disabled', true);
+    expect(document.getElementById(b.getAttribute('aria-describedby')!)!.textContent).toBe(de.closing.close.whyChecks);
+  });
+
+  it('a met inbox_clear shows only "erfüllt", no sentence and no link', async () => {
+    const app = await open();
+    const c = card(app.container, 'inbox_clear');
+    expect(c.textContent).toBe(t('closing.check.inbox_clear.title') + de.closing.checks.ok);
+    expect(c.querySelector('a')).toBeNull();
+  });
+
+  it('the links of inbox_clear show exactly the rows it counts: open suggestions and open conflicts of the year', async () => {
+    const inbox = new InboxFake(server);
+    inbox.sources = [source({ cutoff_on: '2024-01-01' })];
+    const conflict = { conflict_sha256: 'e'.repeat(64), conflict_at: '2026-01-02T08:00:00Z' };
+    inbox.items = [
+      proposal(1, { date: '2025-03-01' }),
+      proposal(2, { date: '2025-04-01', ...conflict }),
+      proposal(3, { date: '2025-05-01', state: 'BOOKED', entry_id: 'e-3', ...conflict }),
+      proposal(4, { date: '2025-06-01', state: 'IGNORED', reason: 'not_ours' }),
+      proposal(5, { date: '2025-07-01', state: 'BOOKED', entry_id: 'e-5', ...conflict, conflict_decided_at: '2026-01-02T09:00:00Z' }),
+      proposal(6, { date: '2026-01-01' }),
+      proposal(7, { date: '2024-12-31', ...conflict }),
+    ];
+    // What the server counts: a day in the year, NEW or with an open conflict.
+    const openConflict = (it: (typeof inbox.items)[number]) => it.conflict_at !== null && it.conflict_decided_at === null;
+    const counted = inbox.items.filter((it) => it.date.startsWith('2025') && (it.state === 'NEW' || openConflict(it)));
+    const ids = (list: typeof counted) => list.map((it) => String(it.n));
+    server.failing = { 2025: { inbox_clear: ids(counted) } };
+    server.closingOverride = {
+      2025: { inbox: { new: ids(counted.filter((it) => it.state === 'NEW')), conflicts: ids(counted.filter(openConflict)) } },
+    };
+    const app = await open();
+    const c = card(app.container, 'inbox_clear');
+    expect(plain(c.textContent!)).toContain('Im Eingangskorb warten noch 3 Einträge aus 2025');
+    const links = [...c.querySelectorAll<HTMLAnchorElement>('a[href^="/inbox?"]')];
+    expect(links.map((a) => [a.getAttribute('href'), a.textContent])).toEqual([
+      ['/inbox?year=2025', '2 Vorschläge aus 2025 ansehen'],
+      ['/inbox?state=all&year=2025&conflict=true', '2 Konflikte aus 2025 ansehen'],
+    ]);
+    const behind = new Set<string>();
+    for (const a of links) {
+      const list = await renderApp({ path: a.getAttribute('href')! });
+      await until(() => list.container.querySelector('[data-inbox-list]') !== null);
+      const rows = [...list.container.querySelectorAll('[data-inbox-list] a')].map((r) => r.getAttribute('href')!.replace('/inbox/', ''));
+      // As many rows as the link names.
+      expect(rows).toHaveLength(Number(/^\d+/.exec(a.textContent!)![0]));
+      for (const n of rows) behind.add(n);
+    }
+    expect([...behind].sort()).toEqual(ids(counted).sort());
+  });
+
+  it('the help on the inbox point: links to the section before closing, which names the way out and what the point does not see', () => {
+    for (const [help, decide, ignore, ignoreDecide, fetched] of [
+      [helpDe, decideDe, 'mit Grund ignorieren', 'ignoriere ihn mit dem passenden Grund', 'prüft nur, was schon'],
+      [helpEn, decideEn, 'ignore it with a reason', 'ignore it with the fitting reason', 'only checks what'],
+    ] as const) {
+      expect(help).toContain('/hilfe/finanzen-eingangskorb-entscheiden#jahresabschluss');
+      expect(help).toContain(ignore);
+      expect(help).toContain(fetched);
+      expect(decide).toContain('{#jahresabschluss}');
+      expect(decide).toContain(ignoreDecide);
+      expect(decide).toContain(fetched);
+      expect(decide).toContain('/hilfe/finanzen-eingangskorb#stoerungen');
+      for (const text of [help, decide]) {
+        expect(text.split('\n').length).toBeLessThanOrEqual(60);
+        expect(text).not.toMatch(/\bKern\b|\bcore\b/);
+      }
+    }
+  });
+
+  it('a disturbed source shows a hint at inbox_clear that locks nothing, met or not', async () => {
+    server.closingOverride = { 2025: { disturbed_sources: ['beitraege'] } };
+    const app = await open();
+    await type(statement(app.container), '1000');
+    const c = card(app.container, 'inbox_clear');
+    expect(c.textContent).toContain(de.closing.checks.ok);
+    const hint = c.querySelector('[data-inbox-disturbed]')!;
+    expect(plain(hint.textContent!)).toBe(
+      'Quelle Beiträge ist gestört – hole vor dem Abschluss erst ab, sonst können Einträge aus 2025 fehlen.' + de.closing.check.inbox_clear.action,
+    );
+    expect(hint.querySelector('a[href="/inbox"]')?.textContent).toBe(de.closing.check.inbox_clear.action);
+    expect(button(app.container, 'Jahr 2025 abschließen')).toHaveProperty('disabled', false);
+
+    server.closingOverride = { 2025: { disturbed_sources: ['beitraege', 'spenden'] } };
+    server.failing = { 2025: { inbox_clear: ['7'] } };
+    const again = await open();
+    const d = card(again.container, 'inbox_clear');
+    expect(plain(d.querySelector('[data-inbox-disturbed]')!.textContent!)).toContain('Quellen Beiträge und Spenden sind gestört');
+    expect(d.textContent).toContain(de.closing.checks.failed);
+
+    server.closingOverride = { 2025: { disturbed_sources: ['kantine'] } };
+    const unknown = await open();
+    expect(plain(card(unknown.container, 'inbox_clear').querySelector('[data-inbox-disturbed]')!.textContent!)).toContain('Quelle kantine ist gestört');
+  });
+
+  it('names disturbed sources in English, the ID for one not known', async () => {
+    server.closingOverride = { 2025: { disturbed_sources: ['beitraege', 'kantine'] } };
+    const app = await renderApp({ path: '/closing?year=2025', language: 'en' });
+    await until(() => app.text().includes(en.closing.checks.title));
+    expect(plain(card(app.container, 'inbox_clear').querySelector('[data-inbox-disturbed]')!.textContent!)).toContain(
+      'Sources Membership fees and kantine are disturbed',
+    );
+  });
+
+  it('knows the sources by the names of their manifests', () => {
+    for (const m of [beitraegeManifest, spendenManifest]) {
+      expect(de.inbox.knownSource[m.id as keyof typeof de.inbox.knownSource]).toBe(m.name.de);
+      expect(en.inbox.knownSource[m.id as keyof typeof en.inbox.knownSource]).toBe(m.name.en);
+    }
   });
 
   it('names an inactive account by code and name', async () => {
@@ -245,6 +383,19 @@ describe('an open year', () => {
     await click(button(app.container, 'Jahr 2025 abschließen'));
     await click(button(openDialog(), 'Jahr 2025 abschließen'));
     await until(() => plain(app.text()).includes('Der Kontoauszug passt nicht zum Buch bei: K1 · Girokonto.'));
+  });
+
+  it('checklist_failed at the ledger inbox says what to do there', async () => {
+    const app = await open();
+    await type(statement(app.container), '1000');
+    server.failNext('POST', /\/close$/, 409, 'checklist_failed', { keys: ['inbox_clear'] });
+    await click(button(app.container, 'Jahr 2025 abschließen'));
+    await click(button(openDialog(), 'Jahr 2025 abschließen'));
+    await until(() => app.container.querySelector('[role="alert"]') !== null);
+    expect(plain(app.container.querySelector('[role="alert"]')!.textContent!)).toBe(
+      'Abschließen geht noch nicht. Nicht erfüllt: Keine offenen Einträge im Eingangskorb aus dem Jahr. ' +
+        'Entscheide zuerst über die offenen Einträge aus 2025 im Eingangskorb: buchen, verknüpfen oder mit Grund ignorieren. Danach lässt sich das Jahr abschließen.',
+    );
   });
 });
 
@@ -556,10 +707,29 @@ describe('texts', () => {
     for (const lng of ['de', 'en'] as const) {
       const i18n = createI18n(lng, { fallbackLng: false });
       const all = [
-        ...CHECK_KEYS.flatMap((k) => [`closing.check.${k}.title`, `closing.check.${k}.fail`]),
+        ...CHECK_KEYS.flatMap((k) =>
+          k === 'inbox_clear'
+            ? [
+                'title',
+                'fail_one',
+                'fail_other',
+                'action',
+                'actionNew_one',
+                'actionNew_other',
+                'actionConflicts_one',
+                'actionConflicts_other',
+                'hint',
+                'help',
+                'disturbed_one',
+                'disturbed_other',
+                'closeFailed',
+              ].map((x) => `closing.check.${k}.${x}`)
+            : [`closing.check.${k}.title`, `closing.check.${k}.fail`],
+        ),
         ...['entries', 'reversals', 'counts', 'drafts', 'openings'].map((l) => `closing.lock.${l}`),
         ...['PENDING', 'CONFIRMED', 'DECLINED', 'WITHDRAWN', 'EXPIRED'].map((s) => `closing.reopen.stateName.${s}`),
         ...['audited', 'next_year_closed', 'pending', 'year_open'].map((b) => `closing.reopen.blocked.${b}`),
+        ...['beitraege', 'spenden'].map((m) => `inbox.knownSource.${m}`),
       ];
       for (const key of all) expect(i18n.exists(key), `${lng} ${key}`).toBe(true);
     }

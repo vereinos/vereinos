@@ -6,9 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/fakecore"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
 )
 
@@ -354,4 +356,44 @@ func TestOpeningCarriedField(t *testing.T) {
 	if len(teil) != 1 || teil["K1"] != (flags{true, true}) {
 		t.Fatalf("sub cash %+v", teil)
 	}
+}
+
+// TestCloseInboxOpen: a NEW entry of the year in the ledger inbox refuses
+// the closing with checklist_failed and inbox_clear; once it is ignored
+// and the checklist read again, the year closes (F8-v AK 2).
+func TestCloseInboxOpen(t *testing.T) {
+	b := newClosingBooks(t)
+	k := &korb{books: b.books}
+	b.core.SetLedgerSources(ledgerSource("beitraege", true))
+	mustStatus(t, b.do(b.kasse, "POST", "/api/inbox/sources", map[string]any{"module": "beitraege", "cutoff_on": "2025-01-01"}), http.StatusCreated)
+	k.deliver(item(1, 1, "2025-12-20", 2_500), item(2, 1, "2026-01-02", 1_000))
+	c := b.checklist()
+	n := k.n(1, 1)
+	for _, it := range c.Checks {
+		if it.Key == "inbox_clear" && (it.OK || !slices.Equal(it.IDs, []string{strconv.FormatInt(n, 10)})) {
+			t.Fatalf("%+v", it)
+		}
+	}
+	w := b.do(b.kasse, "POST", "/api/years/2025/close", b.closeBody(c.ChecklistSHA256, 30_000))
+	failed := decodeBody[struct {
+		Error string   `json:"error"`
+		Keys  []string `json:"keys"`
+	}](t, w)
+	if w.Code != http.StatusConflict || failed.Error != "checklist_failed" || !slices.Equal(failed.Keys, []string{"inbox_clear"}) {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	if want := []string{strconv.FormatInt(n, 10)}; !slices.Equal(c.Inbox.New, want) || len(c.Inbox.Conflicts) != 0 || len(c.DisturbedSources) != 0 {
+		t.Fatalf("inbox %+v, disturbed %v", c.Inbox, c.DisturbedSources)
+	}
+	p := k.proposal(n)
+	mustStatus(t, k.decide(n, "ignore", map[string]any{"payload_sha256": p.PayloadSHA256, "reason": "not_ours"}), http.StatusOK)
+	c = b.checklist()
+	// A fetch that fails now names the source, but changes neither the
+	// hash nor whether the year can be closed.
+	b.core.UpdateLedgerFeed("beitraege", func(f *fakecore.LedgerFeed) { f.Status = http.StatusServiceUnavailable })
+	mustStatus(t, b.do(b.kasse, "POST", "/api/inbox/fetch", map[string]any{"module": "beitraege"}), http.StatusOK)
+	if d := b.checklist(); !slices.Equal(d.DisturbedSources, []string{"beitraege"}) || d.ChecklistSHA256 != c.ChecklistSHA256 {
+		t.Fatalf("disturbed %v, hash changed %v", d.DisturbedSources, d.ChecklistSHA256 != c.ChecklistSHA256)
+	}
+	mustStatus(t, b.do(b.kasse, "POST", "/api/years/2025/close", b.closeBody(c.ChecklistSHA256, 30_000)), http.StatusOK)
 }
