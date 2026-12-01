@@ -425,11 +425,19 @@ func TestEntriesList(t *testing.T) {
 func TestChainRoute(t *testing.T) {
 	b := newBooks(t)
 	b.book(b.income(b.cash.ID, "2026-01-01", 100))
+	// A booking from the ledger inbox (F8-ii) is a link of the chain too.
+	k := &korb{books: b}
+	b.core.SetLedgerSources(ledgerSource("beitraege", true))
+	mustStatus(t, b.do(b.kasse, "POST", "/api/inbox/sources", map[string]any{"module": "beitraege", "cutoff_on": "2026-01-01"}), http.StatusCreated)
+	k.deliver(item(1, 1, "2026-01-01", 120))
+	if e := k.bookRow(k.n(1, 1)); e.Source != "LEDGER" || e.LedgerRef == nil {
+		t.Fatalf("%+v", e)
+	}
 	last := b.book(b.transfer(b.cash.ID, b.bank.ID, "2026-01-02", 50))
 	w := b.do(b.kasse, "GET", "/api/years/2026/chain", nil)
 	mustStatus(t, w, http.StatusOK)
 	res := decodeBody[store.ChainResult](t, w)
-	if res.State != "complete" || res.Count != 3 || res.Head != last[1].Hash || res.BrokenAt != nil || !strings.Contains(w.Body.String(), `"broken_at":null`) {
+	if res.State != "complete" || res.Count != 4 || res.Head != last[1].Hash || res.BrokenAt != nil || !strings.Contains(w.Body.String(), `"broken_at":null`) {
 		t.Fatalf("%s", w.Body.String())
 	}
 	b.exec(`DROP TRIGGER entries_immutable`)
