@@ -33,11 +33,13 @@ const row = (page: Page, text: string) => page.locator('[data-inbox-list] a').fi
 
 /**
  * Checks the page at locator: a phone shows one screen only, so it scrolls
- * there first; a desktop shot shows the whole page (scrolled, the fixed
- * bar would stand in its middle).
+ * there first; a desktop shot shows the whole page from the top (scrolled,
+ * for example by a click further down, the fixed bar would stand in its
+ * middle).
  */
 async function checkAt(vos: { check: (name: string) => Promise<void> }, info: TestInfo, locator: Locator, name: string): Promise<void> {
   if (info.project.use.hasTouch) await locator.scrollIntoViewIfNeeded();
+  else await locator.page().evaluate(() => window.scrollTo(0, 0));
   await vos.check(name);
 }
 
@@ -190,7 +192,7 @@ test('Eingangskorb', async ({ page, vos }, info) => {
   await expect(duplicate.getByText(`Spendenbox von Hand ${n}`, { exact: true })).toBeVisible();
   await expect(duplicate.getByRole('link', { name: /im Kassenbuch$/ }).first()).toBeVisible();
   await expectHelp(duplicate, 'doppelbuchung', t('inbox.duplicate.help'), DECIDE_HELP);
-  await vos.check('Buchen, mögliche Doppelbuchung');
+  await checkAt(vos, info, duplicate, 'Buchen, mögliche Doppelbuchung');
   await duplicate.getByRole('button', { name: t('action.cancel'), exact: true }).click();
   await expect(duplicate).toBeHidden();
 
@@ -202,7 +204,7 @@ test('Eingangskorb', async ({ page, vos }, info) => {
   await expect(ignore.getByRole('button', { name: t('inbox.ignore.submit'), exact: true })).toBeDisabled();
   await expect(ignore.getByText(t('inbox.ignore.final'), { exact: true })).toBeVisible();
   await expectHelp(ignore, 'ignorieren', t('inbox.ignore.help'), DECIDE_HELP);
-  await vos.check('Ignorieren ohne Vorauswahl');
+  await checkAt(vos, info, ignore, 'Ignorieren ohne Vorauswahl');
   await ignore.getByRole('radio', { name: t('inbox.reason.booked_by_hand'), exact: true }).check();
   await expect(ignore.getByRole('button', { name: t('inbox.ignore.submit'), exact: true })).toBeEnabled();
   await ignore.getByRole('button', { name: t('inbox.ignore.submit'), exact: true }).click();
