@@ -47,4 +47,12 @@ An allocation corrected by a reversal does not trigger the hints on the free res
 
 The page shows the reserves by kind, for each its name, purpose, planned year, **state on 1 January**, **allocations**, **releases** (reversals subtracted) and **state on 31 December**, below them the moves of the year with day, kind, body, reference and amount. On a phone each reserve is a card, on a wide screen the moves form a table. At the bottom are the totals and the **closing balances of all accounts**.
 
-**Print** prints the list without menu, buttons and links: at the top the name of the club and the year, below the fixed sentence, the hints, every reserve with purpose, reference and reason, the totals and the date of printing – a working list for the board and the auditors. The **cash report** shows the reserves without purpose, reference and reason.
+**Print** prints the list without menu, buttons and links: at the top the name of the club and the year, below the fixed sentence, the hints, every reserve with purpose, reference and reason, the totals and the date of printing – a working list for the board and the auditors.
+
+The **overview** and the list also offer, to anyone with the right **Read**:
+- **Cash report** and **printed annual overview:** each reserve with a move with name, kind, state on 1 January, allocations, releases and state on 31 December, and the total.
+- **Reserves as CSV** (only when a reserve of the year has a move): the file `ruecklagen-YEAR.csv` with kind, name, planned year and the four figures of each reserve, at the end the total. The file is always in German.
+- Its column “Bewegungen nach Prüfvermerk” says “ja” when a move of the year was [recorded after the audit note](/hilfe/finanzen-ruecklagen-verlauf#nach-pruefung); in the row “Summe” it stays empty.
+- Purpose, reference, reason and single moves are neither in the report nor in the CSV, because both are passed on.
+
+The **history** of a reserve over every year and the mark **recorded after the audit note** are explained in [History of a reserve](/hilfe/finanzen-ruecklagen-verlauf).

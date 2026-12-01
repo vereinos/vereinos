@@ -117,19 +117,22 @@ type Reserve struct {
 // ReserveMove is a move; a reversal has ReversesID and Reason and no
 // decision, an original that was reversed ReversedBy. No sub.
 type ReserveMove struct {
-	ID          string   `json:"id"`
-	ReserveID   string   `json:"reserve_id"`
-	Year        int      `json:"year"`
-	Kind        string   `json:"kind"`
-	AmountCents int64    `json:"amount_cents"`
-	DecidedOn   *string  `json:"decided_on"`
-	DecidedBody *string  `json:"decided_body"`
-	DecidedRef  *string  `json:"decided_ref"`
-	ReversesID  *string  `json:"reverses_id"`
-	ReversedBy  *string  `json:"reversed_by"`
-	Reason      *string  `json:"reason"`
-	RecordedAt  string   `json:"recorded_at"`
-	Hints       []string `json:"hints"`
+	ID          string  `json:"id"`
+	ReserveID   string  `json:"reserve_id"`
+	Year        int     `json:"year"`
+	Kind        string  `json:"kind"`
+	AmountCents int64   `json:"amount_cents"`
+	DecidedOn   *string `json:"decided_on"`
+	DecidedBody *string `json:"decided_body"`
+	DecidedRef  *string `json:"decided_ref"`
+	ReversesID  *string `json:"reverses_id"`
+	ReversedBy  *string `json:"reversed_by"`
+	Reason      *string `json:"reason"`
+	RecordedAt  string  `json:"recorded_at"`
+	// AfterAudit: the year of the move has an audit note written before
+	// the move was recorded (F6-iii); no tax hint, so no code of Hints.
+	AfterAudit bool     `json:"after_audit"`
+	Hints      []string `json:"hints"`
 }
 
 // ReserveFigures are the state on January 1st, the allocations and the
@@ -162,12 +165,21 @@ type ReserveYear struct {
 	Hints      []string        `json:"hints"`
 }
 
+// ReserveYearFigures are the figures of a reserve in one year.
+type ReserveYearFigures struct {
+	Year int `json:"year"`
+	ReserveFigures
+}
+
 // ReserveDetail is GET /api/reserves/{id}: the reserve with every move,
-// oldest year first, and the state after all of them.
+// oldest year first, the state after all of them and the figures of
+// every year from the first with a move to the last, a year without one
+// in between too (F6-iii); empty without a move.
 type ReserveDetail struct {
 	Reserve
-	BalanceCents int64         `json:"balance_cents"`
-	Moves        []ReserveMove `json:"moves"`
+	BalanceCents int64                `json:"balance_cents"`
+	Moves        []ReserveMove        `json:"moves"`
+	Years        []ReserveYearFigures `json:"years"`
 }
 
 // sign is +1 when m adds to its reserve, −1 when it takes away: an
@@ -215,7 +227,8 @@ func scanReserve(r interface{ Scan(...any) error }) (Reserve, error) {
 }
 
 const moveColumns = `m.id, m.reserve_id, m.year, m.kind, m.amount_cents, m.decided_on, m.decided_body, m.decided_ref, m.reverses_id,
-	(SELECT r.id FROM reserve_moves r WHERE r.reverses_id = m.id), m.reason, m.recorded_at`
+	(SELECT r.id FROM reserve_moves r WHERE r.reverses_id = m.id), m.reason, m.recorded_at,
+	EXISTS (SELECT 1 FROM audits a WHERE a.year = m.year AND m.recorded_at > a.created_at)`
 
 // reserveMoves are the moves of query with args, by year, decision or
 // reversal time, an original before its reversal on the same day, and
@@ -226,7 +239,7 @@ func reserveMoves(ctx context.Context, q querier, where string, args ...any) ([]
 		ORDER BY m.year, coalesce(m.decided_on, substr(m.recorded_at, 1, 10)), m.recorded_at, m.reverses_id IS NOT NULL, m.id`, func(r *sql.Rows) error {
 		var m ReserveMove
 		if err := r.Scan(&m.ID, &m.ReserveID, &m.Year, &m.Kind, &m.AmountCents, &m.DecidedOn, &m.DecidedBody, &m.DecidedRef, &m.ReversesID,
-			&m.ReversedBy, &m.Reason, &m.RecordedAt); err != nil {
+			&m.ReversedBy, &m.Reason, &m.RecordedAt, &m.AfterAudit); err != nil {
 			return err
 		}
 		m.setHints()
@@ -259,10 +272,27 @@ func reserveDetail(ctx context.Context, q querier, id string) (ReserveDetail, er
 	if err != nil {
 		return ReserveDetail{}, err
 	}
-	d := ReserveDetail{Reserve: r, Moves: moves}
+	d := ReserveDetail{Reserve: r, Moves: moves, Years: []ReserveYearFigures{}}
 	var c checked
 	for _, m := range moves {
 		d.BalanceCents = c.add(d.BalanceCents, m.sign()*m.AmountCents)
+		for len(d.Years) == 0 || d.Years[len(d.Years)-1].Year < m.Year {
+			y := ReserveYearFigures{Year: m.Year}
+			if n := len(d.Years); n > 0 {
+				y.Year = d.Years[n-1].Year + 1
+				y.OpeningCents = d.Years[n-1].ClosingCents
+				y.ClosingCents = y.OpeningCents
+			}
+			d.Years = append(d.Years, y)
+		}
+		y := &d.Years[len(d.Years)-1]
+		signed := m.sign() * m.AmountCents
+		if m.Kind == MoveAllocate {
+			y.AllocatedCents = c.add(y.AllocatedCents, signed)
+		} else {
+			y.ReleasedCents = c.sub(y.ReleasedCents, signed)
+		}
+		y.ClosingCents = c.add(y.ClosingCents, signed)
 	}
 	if c.err != nil {
 		return ReserveDetail{}, fmt.Errorf("store: reserve: %w", c.err)

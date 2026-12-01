@@ -37,22 +37,29 @@ func (s *server) requestReverse(w http.ResponseWriter, r *http.Request, sess *se
 var approvalRights = []string{RightBook, RightConfirm, RightClose, RightSetup}
 
 // mayDecide reports whether sess may confirm or decline an approval of
-// action (docs/finanzen-verfahren.md section 16): a reversal buchen or
-// bestaetigen, switching four eyes off bestaetigen or einrichten (not
-// buchen: those it controls do not switch it off for each other),
-// closing a year abschliessen or bestaetigen (as reopening it, E15). An
-// unknown action nobody. The UI has the same table (lib/rights.ts).
+// action (docs/finanzen-verfahren.md section 16): it holds every right
+// of one of the groups of the action. A reversal buchen or bestaetigen,
+// switching four eyes off bestaetigen or einrichten (not buchen: those it
+// controls do not switch it off for each other), closing a year
+// abschliessen or bestaetigen (as reopening it, E15), opening or closing
+// a cash box bestaetigen or einrichten and buchen together (who may do it
+// alone without four eyes, R3-j). An unknown action nobody. The UI has
+// the same table (lib/rights.ts).
 func mayDecide(action string, sess *session.Session) bool {
-	var rights []string
+	var groups [][]string
 	switch action {
 	case store.ActionReverse:
-		rights = []string{RightBook, RightConfirm}
+		groups = [][]string{{RightBook}, {RightConfirm}}
 	case store.ActionFourEyesOff:
-		rights = []string{RightConfirm, RightSetup}
+		groups = [][]string{{RightConfirm}, {RightSetup}}
 	case store.ActionCloseYear:
-		rights = []string{RightClose, RightConfirm}
+		groups = [][]string{{RightClose}, {RightConfirm}}
+	case store.ActionOpenCashBox, store.ActionCloseCashBox:
+		groups = [][]string{{RightConfirm}, {RightSetup, RightBook}}
 	}
-	return slices.ContainsFunc(rights, sess.Has)
+	return slices.ContainsFunc(groups, func(rights []string) bool {
+		return !slices.ContainsFunc(rights, func(r string) bool { return !sess.Has(r) })
+	})
 }
 
 // approvalVisible reports whether sess sees a in sc: a sub cash box those

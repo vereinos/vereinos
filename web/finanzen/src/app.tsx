@@ -19,6 +19,7 @@ import { CountPage } from '@/pages/count';
 import { InboxEntryPage, InboxPage } from '@/pages/inbox';
 import { LedgerPage } from '@/pages/ledger';
 import { OverviewPage } from '@/pages/overview';
+import { ReservePage } from '@/pages/reserve';
 import { ReservesPage } from '@/pages/reserves';
 import { SettingsPage } from '@/pages/settings';
 import { SetupPage } from '@/pages/setup';
@@ -90,6 +91,14 @@ export function App() {
           element={
             <NotForSubCash>
               <ReservesPage />
+            </NotForSubCash>
+          }
+        />
+        <Route
+          path="/reserves/:id"
+          element={
+            <NotForSubCash>
+              <ReservePage />
             </NotForSubCash>
           }
         />

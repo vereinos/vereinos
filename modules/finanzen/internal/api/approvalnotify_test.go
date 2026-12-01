@@ -64,9 +64,37 @@ var approvalCases = []approvalCase{
 			return b.do(b.kasse, "POST", "/api/years/2025/close", cb.closeBody(c.ChecklistSHA256, 30_000)), []string{"sub-kasse", "30000", "300,00", c.ChecklistSHA256}
 		},
 	},
+	{
+		name: "open cash box",
+		prepare: func(t *testing.T) books {
+			b := newBooks(t)
+			b.fourEyes(true)
+			return b
+		},
+		request: func(b books) (*httptest.ResponseRecorder, []string) {
+			w := b.do(b.kasse, "POST", "/api/festkassen", map[string]any{"code": "F7", "name": approvalMarker, "from_account_id": b.bank.ID,
+				"amount_cents": 4242_17, "booked_on": "2026-11-25"})
+			return w, []string{"QX7", "424217", "4.242,17", "4242.17", b.bank.ID, "B1", "Girokonto", "sub-kasse"}
+		},
+	},
+	{
+		name: "close cash box",
+		prepare: func(t *testing.T) books {
+			b := newBooks(t)
+			box := b.openFest("F7", 4242_17, "2026-11-25").Account
+			b.count(box.ID, "2026-11-25", 4242_17)
+			b.fourEyes(true)
+			return b
+		},
+		request: func(b books) (*httptest.ResponseRecorder, []string) {
+			id := b.query(`SELECT id FROM accounts WHERE code = 'F7'`).(string)
+			w := b.do(b.kasse, "POST", "/api/accounts/"+id+"/close", map[string]any{"to_account_id": b.bank.ID, "day": "2026-11-25"})
+			return w, []string{"Sommerfest", "424217", "4.242,17", "4242.17", id, b.bank.ID, "B1", "Girokonto", "sub-kasse"}
+		},
+	},
 }
 
-// requested is what the three answers 202 share.
+// requested is what the answers 202 share.
 type requested struct {
 	Approval struct {
 		ID     string `json:"id"`
@@ -86,7 +114,7 @@ func approvalNotes(c *fakecore.Core) []fakecore.Notification {
 	return out
 }
 
-// TestApprovalNotification: after each of the three requests exactly one
+// TestApprovalNotification: after each of the requests exactly one
 // finanzen.approval goes to notify_role with the key of the approval and
 // the link to Approvals; no reason, amount, document number or subject
 // in it, and notified is true (F4d-v AK 2).
@@ -113,6 +141,10 @@ func TestApprovalNotification(t *testing.T) {
 			raw, err := json.Marshal(n)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if code := map[string]string{"open cash box": "F7", "close cash box": "F7"}[tc.name]; code != "" &&
+				(!strings.Contains(n.Text["de"], "Festkasse "+code) && !strings.Contains(n.Text["de"], "Kasse "+code) || !strings.Contains(n.Text["en"], "cash box "+code)) {
+				t.Errorf("text without the code: %+v", n.Text)
 			}
 			for _, m := range markers {
 				if m != "" && strings.Contains(string(raw), m) {

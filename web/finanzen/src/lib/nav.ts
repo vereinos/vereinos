@@ -9,10 +9,8 @@ export interface NavItem {
   icon: NavIcon;
   /** Shown only with this permission besides access. */
   needs?: Extract<keyof Permissions, 'read' | 'book' | 'setup'>;
-  /** Further paths on which the entry is the active one. */
+  /** Further paths on which the entry is the active one, with the paths below them (/reserves/:id). */
   also?: readonly string[];
-  /** Also active on every path below to ("/inbox/12"). */
-  below?: boolean;
 }
 
 /**
@@ -28,11 +26,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { to: '/', labelKey: 'nav.ledger', icon: 'list', also: ['/count', '/approvals'] },
   { to: '/book', labelKey: 'nav.book', icon: 'add', needs: 'book' },
   { to: '/overview', labelKey: 'nav.overview', icon: 'chart', needs: 'read', also: ['/closing', '/audit', '/budget', '/reserves'] },
-  { to: '/inbox', labelKey: 'nav.inbox', icon: 'inventory', needs: 'read', below: true },
+  { to: '/inbox', labelKey: 'nav.inbox', icon: 'inventory', needs: 'read', also: ['/inbox'] },
   { to: '/settings', labelKey: 'nav.setup', icon: 'settings', needs: 'setup', also: ['/accounts', '/categories', '/setup'] },
 ];
 
 /** The `to` of the entry a path belongs to; null for paths outside the menu. */
 export function activeItem(pathname: string): string | null {
-  return NAV_ITEMS.find((i) => pathname === i.to || i.also?.includes(pathname) || (i.below && pathname.startsWith(`${i.to}/`)))?.to ?? null;
+  return NAV_ITEMS.find((i) => pathname === i.to || i.also?.some((p) => pathname === p || pathname.startsWith(`${p}/`)))?.to ?? null;
 }

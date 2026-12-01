@@ -129,6 +129,9 @@ export interface CashBoxResult {
   entries: Entry[];
 }
 
+/** Opening or closing a cash box: done (200/201), or with four eyes the approval waiting for a second person (202). */
+export type CashBoxAnswer = (CashBoxResult & { approval?: undefined }) | { approval: Approval; notified: boolean };
+
 /** The body of PATCH /api/accounts/{id}: only the fields that change. */
 export type AccountPatch = Partial<Pick<AccountInput, 'name' | 'cash_mode' | 'default_area' | 'iban_last4'> & { active: boolean }>;
 
@@ -889,7 +892,10 @@ export interface Reserve {
   hints: string[];
 }
 
-/** A move; a reversal has reverses_id and reason and no decision, an original that was reversed reversed_by. */
+/**
+ * A move; a reversal has reverses_id and reason and no decision, an original that was reversed reversed_by.
+ * after_audit: recorded after the audit note of its year was written (F6-iii); a mark, no tax hint.
+ */
 export interface ReserveMove {
   id: string;
   reserve_id: string;
@@ -903,7 +909,20 @@ export interface ReserveMove {
   reversed_by: string | null;
   reason: string | null;
   recorded_at: string;
+  after_audit: boolean;
   hints: string[];
+}
+
+/** The figures of a reserve in one year (F6-iii). */
+export interface ReserveYearFigures extends ReserveFigures {
+  year: number;
+}
+
+/** GET /api/reserves/{id}: the reserve with every move (oldest year first), its balance after all of them and the figures of every year from the first move to the last; years is empty without a move. */
+export interface ReserveDetail extends Reserve {
+  balance_cents: number;
+  moves: ReserveMove[];
+  years: ReserveYearFigures[];
 }
 
 /** A reserve in the list of a year with its figures and the moves of the year. */
@@ -947,6 +966,8 @@ export type ApprovalState = (typeof APPROVAL_STATES)[number];
 export const ACTION_REVERSE = 'REVERSE';
 export const ACTION_FOUR_EYES_OFF = 'FOUR_EYES_OFF';
 export const ACTION_CLOSE_YEAR = 'CLOSE_YEAR';
+export const ACTION_OPEN_CASH_BOX = 'OPEN_CASH_BOX';
+export const ACTION_CLOSE_CASH_BOX = 'CLOSE_CASH_BOX';
 
 /** The content of an approval of a reversal (action REVERSE). */
 export interface ReversePayload {
@@ -965,6 +986,27 @@ export interface CloseYearPayload {
   corrections: { account_id: string; area: string; reason: string }[];
 }
 
+/** The content of an approval of opening a cash box (action OPEN_CASH_BOX): the cash box and its change money as requested. */
+export interface OpenCashBoxPayload {
+  action: string;
+  code: string;
+  name: string;
+  default_area: string;
+  from_account_id: string;
+  amount_cents: number;
+  booked_on: string;
+}
+
+/** The content of an approval of closing a cash box (action CLOSE_CASH_BOX): count_id and amount_cents are the state it is bound to. */
+export interface CloseCashBoxPayload {
+  action: string;
+  account_id: string;
+  to_account_id: string;
+  day: string;
+  count_id: string;
+  amount_cents: number;
+}
+
 /**
  * An approval (F4d) as GET /api/approvals shows it: the content to
  * confirm with its SHA-256, no person; mine marks the session's own.
@@ -973,14 +1015,16 @@ export interface Approval {
   id: string;
   action: string;
   object_id: string;
-  /** By action: ReversePayload, CloseYearPayload, {action} for FOUR_EYES_OFF; read it only after checking action. */
-  payload: ReversePayload | CloseYearPayload | { action: string };
+  /** By action: ReversePayload, CloseYearPayload, OpenCashBoxPayload, CloseCashBoxPayload, {action} for FOUR_EYES_OFF; read it only after checking action. */
+  payload: ReversePayload | CloseYearPayload | OpenCashBoxPayload | CloseCashBoxPayload | { action: string };
   payload_sha256: string;
   state: ApprovalState;
   requested_at: string;
   expires_at: string;
   decided_at: string | null;
   mine: boolean;
+  /** The code of the cash box of OPEN_CASH_BOX and CLOSE_CASH_BOX. */
+  cash_box?: string;
 }
 
 /** PUT /api/settings switching four eyes off while it is on (202): the settings saved and the approval FOUR_EYES_OFF. */

@@ -87,6 +87,16 @@ func TestSchema(t *testing.T) {
 			t.Errorf("schema lacks %s", want)
 		}
 	}
+	var approvals string
+	if err := s.db.QueryRow(`SELECT sql FROM sqlite_schema WHERE name = 'approvals'`).Scan(&approvals); err != nil ||
+		!strings.Contains(approvals, "'OPEN_CASH_BOX', 'CLOSE_CASH_BOX'") {
+		t.Errorf("approvals without the cash box actions: %v", err)
+	}
+	for _, index := range []string{"approvals_pending", "approvals_state", "approvals_requested_by_sub", "approvals_decided_by_sub"} {
+		if !strings.Contains(first, "index "+index) {
+			t.Errorf("schema lacks index %s", index)
+		}
+	}
 	rows, err := s.db.Query(`SELECT name, strict FROM pragma_table_list WHERE schema = 'main' AND name NOT LIKE 'sqlite_%'`)
 	if err != nil {
 		t.Fatal(err)

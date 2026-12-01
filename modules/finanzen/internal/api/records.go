@@ -184,8 +184,8 @@ var (
 		En: "Accounts with the rights finanzen.buchen, finanzen.bestaetigen, finanzen.abschliessen, finanzen.einrichten or finanzen.teilkasse that request or decide an approval (treasurer, board, sub cash boxes)",
 	}
 	approvalReaders = i18n{
-		De: "Konten, die eine Freigabe entscheiden dürfen: Storno finanzen.buchen oder finanzen.bestaetigen, Ausschalten des Vier-Augen-Prinzips finanzen.bestaetigen oder finanzen.einrichten, Jahresabschluss finanzen.abschliessen oder finanzen.bestaetigen; das beantragende Konto; Teilkassen nur Freigaben auf ihren eigenen Konten; Auskunft über /vos/export",
-		En: "Accounts that may decide an approval: reversal finanzen.buchen or finanzen.bestaetigen, switching four eyes off finanzen.bestaetigen or finanzen.einrichten, closing a year finanzen.abschliessen or finanzen.bestaetigen; the requesting account; sub cash boxes only approvals on their own accounts; access requests through /vos/export",
+		De: "Konten, die eine Freigabe entscheiden dürfen: Storno finanzen.buchen oder finanzen.bestaetigen, Ausschalten des Vier-Augen-Prinzips finanzen.bestaetigen oder finanzen.einrichten, Jahresabschluss finanzen.abschliessen oder finanzen.bestaetigen, Öffnen und Schließen einer Kasse finanzen.bestaetigen oder finanzen.einrichten zusammen mit finanzen.buchen; das beantragende Konto; Teilkassen nur Freigaben auf ihren eigenen Konten; Auskunft über /vos/export",
+		En: "Accounts that may decide an approval: reversal finanzen.buchen or finanzen.bestaetigen, switching four eyes off finanzen.bestaetigen or finanzen.einrichten, closing a year finanzen.abschliessen or finanzen.bestaetigen, opening and closing a cash box finanzen.bestaetigen or finanzen.einrichten together with finanzen.buchen; the requesting account; sub cash boxes only approvals on their own accounts; access requests through /vos/export",
 	}
 	auditors = i18n{
 		De: "Konten mit dem Recht finanzen.pruefen (Kassenprüfung)",
@@ -558,16 +558,16 @@ var processing = []record{
 		ID: recordApprovals, Storage: "approvals", Subjects: approvers, LegalBasis: legitimateInterest, Recipients: approvalReaders,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
 		Purpose: i18n{
-			De: "Vier-Augen-Kontrolle: Ist sie eingeschaltet, wirken ein Storno, das Ausschalten der Kontrolle und ein Jahresabschluss erst, wenn ein zweites Konto genau den beantragten Inhalt bestätigt; Nachweis, wer beantragt und wer bestätigt, abgelehnt oder zurückgezogen hat",
-			En: "Four-eyes control: when it is on, a reversal, switching the control off and closing a year take effect only when a second account confirms exactly the content requested; proof of who requested and who confirmed, declined or withdrew it",
+			De: "Vier-Augen-Kontrolle: Ist sie eingeschaltet, wirken ein Storno, das Ausschalten der Kontrolle, ein Jahresabschluss sowie das Öffnen und Schließen einer Kasse erst, wenn ein zweites Konto genau den beantragten Inhalt bestätigt; Nachweis, wer beantragt und wer bestätigt, abgelehnt oder zurückgezogen hat",
+			En: "Four-eyes control: when it is on, a reversal, switching the control off, closing a year and opening or closing a cash box take effect only when a second account confirms exactly the content requested; proof of who requested and who confirmed, declined or withdrew it",
 		},
 		Categories: i18n{
-			De: "Pseudonyme Kennungen des beantragenden und des entscheidenden Kontos (sub), Zeitpunkte, Zustand, Aktion, Kennung der Buchung oder das Geschäftsjahr, Inhalt mit SHA-256: beim Storno Tag und Grund, beim Jahresabschluss Prüfsumme der Prüfliste, Kontoauszugsbeträge der Bankkonten des Vereins und je Übertragskorrektur Konto, Bereich und Grund (Gründe sind Freitext und können Namen enthalten); löscht der Kern das Konto, bleibt sub nur bei bestätigten Freigaben",
-			En: "Pseudonymous identifiers of the requesting and the deciding account (sub), times, state, action, identifier of the entry or the fiscal year, content with SHA-256: for a reversal day and reason, for a closing the checksum of the checklist, the statement balances of the club's bank accounts and per carry correction account, area and reason (reasons are free text and may contain names); if the core erases the account, sub stays only on confirmed approvals",
+			De: "Pseudonyme Kennungen des beantragenden und des entscheidenden Kontos (sub), Zeitpunkte, Zustand, Aktion, Kennung der Buchung, das Geschäftsjahr, das Kürzel oder die Kennung der Kasse, Inhalt mit SHA-256: beim Storno Tag und Grund, beim Jahresabschluss Prüfsumme der Prüfliste, Kontoauszugsbeträge der Bankkonten des Vereins und je Übertragskorrektur Konto, Bereich und Grund (Gründe sind Freitext und können Namen enthalten), beim Öffnen einer Kasse Kürzel, Name, Bereich, Quellkonto, Betrag und Tag, beim Schließen Kasse, Zielkonto, Tag, Kennung der letzten Zählung und Betrag; löscht der Kern das Konto, bleibt sub nur bei bestätigten Freigaben",
+			En: "Pseudonymous identifiers of the requesting and the deciding account (sub), times, state, action, identifier of the entry, the fiscal year, the code or identifier of the cash box, content with SHA-256: for a reversal day and reason, for a closing the checksum of the checklist, the statement balances of the club's bank accounts and per carry correction account, area and reason (reasons are free text and may contain names), for opening a cash box code, name, area, source account, amount and day, for closing it cash box, target account, day, identifier of the last count and amount; if the core erases the account, sub stays only on confirmed approvals",
 		},
 		Retention: i18n{
-			De: fmt.Sprintf("%d Jahr nach der Anfrage, taggenau, auch für bestätigte; der dauerhafte Nachweis liegt im Prüfprotokoll, in der Buchung und im Jahresabschluss", retention.ApprovalYears),
-			En: fmt.Sprintf("%d year after the request, to the day, confirmed ones too; the lasting proof lies in the audit log, in the entry and in the closing of the year", retention.ApprovalYears),
+			De: fmt.Sprintf("%d Jahr nach der Anfrage, taggenau, auch für bestätigte; der dauerhafte Nachweis liegt im Prüfprotokoll, in der Buchung, im Konto, im Nachweis der Schließung und im Jahresabschluss", retention.ApprovalYears),
+			En: fmt.Sprintf("%d year after the request, to the day, confirmed ones too; the lasting proof lies in the audit log, in the entry, in the account, in the record of the closing of a cash box and in the closing of the year", retention.ApprovalYears),
 		},
 	},
 	{

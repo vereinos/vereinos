@@ -7,7 +7,7 @@ import { createI18n } from './i18n';
 import { ApiError } from './lib/api';
 import { ERROR_CODES, errorKey } from './lib/errors';
 import { byKind, checkMove, checkReserve, hintKey, type MoveForm, reasonError, type ReserveForm, reserveYear } from './lib/reserves';
-import { signedCents } from './pages/reserves';
+import { signedCents } from './components/reserve-moves';
 import { FakeServer } from './test/fake-server';
 import { button, click, controls, field, openDialog, plain, queryButton, renderApp, submit, type, until } from './test/helpers';
 import { setWide } from './test/setup';

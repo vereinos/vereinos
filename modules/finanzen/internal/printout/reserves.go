@@ -12,6 +12,9 @@ const (
 	reservesTitle      = "Rücklagen (§ 62 AO)"
 	ReservesNote       = "Rücklagen sind Beschlüsse, keine Buchungen; sie ändern Bestände und Überschuss nicht."
 	reservesNotAudited = "Die Rücklagen sind nicht Gegenstand der Kassenprüfung."
+	// reservesAfterAudit takes the day of the audit (audited_on), the one on
+	// the audit note; late is still recorded_at after the note was written.
+	reservesAfterAudit = "Nach dem Prüfvermerk vom %s wurden Bewegungen eingetragen."
 	reservesExceeds    = "Die Rücklagen zum 31.12. (%s) sind höher als die Endbestände aller Konten zusammen (%s)."
 	reservesTable      = "Rücklagen"
 )
@@ -42,17 +45,24 @@ func figureRow(name, kind string, f store.ReserveFigures) reserveRow {
 }
 
 // reservesOf is the section of o, nil when no reserve of the year has a
-// move: a reserve without one is no decision yet.
+// move: a reserve without one is no decision yet. A move recorded after
+// the audit note of the year adds a sentence with the day of the audit,
+// never the move itself.
 func reservesOf(o store.Overview) *reservesSection {
 	r := o.Reserves
 	p := &reservesSection{Lines: []string{ReservesNote, reservesNotAudited}}
+	late := false
 	for _, v := range r.Reserves {
 		if v.HasMoves {
 			p.Rows = append(p.Rows, figureRow(v.Name, reserveKindNames[v.Kind], v.ReserveFigures))
 		}
+		late = late || slices.ContainsFunc(v.Moves, func(m store.ReserveMove) bool { return m.AfterAudit })
 	}
 	if len(p.Rows) == 0 {
 		return nil
+	}
+	if late && o.Audit != nil {
+		p.Lines = append(p.Lines, fmt.Sprintf(reservesAfterAudit, germanDay(o.Audit.AuditedOn)))
 	}
 	p.Total = figureRow("Summe", "", r.Totals)
 	if slices.Contains(r.Hints, store.HintExceedsFunds) {
@@ -61,8 +71,8 @@ func reservesOf(o store.Overview) *reservesSection {
 	return p
 }
 
-// reportReservesHTML is the section Rücklagen of the cash report, after
-// Soll und Ist; without a reserve with a move it writes nothing. The
+// reportReservesHTML is the section Rücklagen of the cash report and of
+// the overview page, after Soll und Ist; without a reserve with a move it writes nothing. The
 // table stacks its cells below 37.5rem like Soll und Ist.
 var reportReservesHTML = `{{with .Reserves}}<section>
 <h2>` + reservesTitle + `</h2>

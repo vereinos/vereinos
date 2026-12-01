@@ -84,25 +84,33 @@ export const ERROR_CODES = [
   'approval_closed',
   'payload_mismatch',
   'forbidden',
+  'cash_box_changed',
 ] as const;
 
 /** Codes whose text depends on the form (context): error.code.<code>_<context> where there is one. */
 const BY_CONTEXT: Record<string, readonly string[]> = {
-  invalid: ['reverse', 'restore', 'year', 'reopen', 'audit', 'close', 'budget', 'reserve', 'approval', 'approvalClose'],
+  invalid: ['reverse', 'restore', 'year', 'reopen', 'audit', 'close', 'budget', 'reserve', 'approval', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox'],
   year_open: ['audit'],
-  year_closed: ['close', 'approval', 'approvalClose'],
+  year_closed: ['close', 'approval', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox'],
   year_not_open: ['approval'],
   audited: ['audit'],
-  restore_unconfirmed: ['audit', 'budget', 'reserve', 'approval', 'approvalClose'],
+  restore_unconfirmed: ['audit', 'budget', 'reserve', 'approval', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox'],
   budget_changed: ['budgetCopy', 'budgetLines'],
   unknown_category: ['budget'],
   not_found: ['entry', 'pair', 'approval'],
   unknown_role: ['subCash'],
   is_reversal: ['reserve', 'approval'],
-  same_person: ['approval', 'approvalOff', 'approvalClose'],
-  expired: ['approval', 'approvalOff', 'approvalClose'],
+  same_person: ['approval', 'approvalOff', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox'],
+  expired: ['approval', 'approvalOff', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox'],
   day_counted: ['approval'],
-  cash_negative: ['approval'],
+  cash_negative: ['approval', 'approvalOpenBox'],
+  code_exists: ['approvalOpenBox'],
+  account_inactive: ['approvalOpenBox', 'approvalCloseBox'],
+  not_counted: ['approvalCloseBox'],
+  count_stale: ['approvalCloseBox'],
+  count_new_year: ['approvalCloseBox'],
+  target_counted: ['approvalCloseBox'],
+  cash_box_changed: ['approvalCloseBox'],
   already_reversed: ['approval'],
   carry_correction: ['approval'],
   checklist_changed: ['approval'],
@@ -110,16 +118,16 @@ const BY_CONTEXT: Record<string, readonly string[]> = {
   bank_mismatch: ['approval'],
   category_missing: ['approval'],
   forbidden: ['approval'],
-  approval_pending: ['fourEyes', 'closeYear'],
+  approval_pending: ['fourEyes', 'closeYear', 'festkasse', 'close'],
 };
 
 /** Contexts of a decision on an approval other than a reversal: a code without a text of their own takes that of "approval". */
-const APPROVAL_CONTEXTS = ['approvalOff', 'approvalClose'];
+const APPROVAL_CONTEXTS = ['approvalOff', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox'];
 
 /**
  * The i18n key of a failed call: a text of its own for every code the
  * server answers, by status otherwise. context names the form for codes
- * that mean something else there ("reverse", "restore", "year", "reopen", "audit", "entry", "subCash", "pair", "close", "budget", "budgetCopy", "budgetLines", "reserve", "approval", "approvalOff", "approvalClose", "fourEyes", "closeYear").
+ * that mean something else there ("reverse", "restore", "year", "reopen", "audit", "entry", "subCash", "pair", "close", "budget", "budgetCopy", "budgetLines", "reserve", "approval", "approvalOff", "approvalClose", "approvalOpenBox", "approvalCloseBox", "fourEyes", "closeYear", "festkasse").
  */
 export function errorKey(error: unknown, context?: string): string {
   if (!(error instanceof ApiError)) return 'error.save';

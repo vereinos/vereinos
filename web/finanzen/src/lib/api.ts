@@ -9,7 +9,7 @@ import type {
   AccountInput,
   AccountList,
   AccountPatch,
-  CashBoxResult,
+  CashBoxAnswer,
   FestkasseInput,
   AuditDraft,
   AuditDraftInput,
@@ -35,6 +35,7 @@ import type {
   NextNumber,
   Overview,
   Reopening,
+  ReserveDetail,
   ReserveInput,
   ReserveMoveInput,
   ReserveYear,
@@ -192,9 +193,9 @@ export const api = {
   createAccount: (body: AccountInput) => request<Account>('POST', '/api/accounts', body),
   patchAccount: (aid: string, patch: AccountPatch) => request<Account>('PATCH', `/api/accounts/${id(aid)}`, patch),
   /** Creates an open till and books its change money in one step (finanzen.einrichten and finanzen.buchen). */
-  openFestkasse: (body: FestkasseInput) => request<CashBoxResult>('POST', '/api/festkassen', body),
+  openFestkasse: (body: FestkasseInput) => request<CashBoxAnswer>('POST', '/api/festkassen', body),
   /** Books the counted balance of a cash box back to toId on day and deactivates it. */
-  closeCashBox: (aid: string, toId: string, day: string) => request<CashBoxResult>('POST', `/api/accounts/${id(aid)}/close`, { to_account_id: toId, day }),
+  closeCashBox: (aid: string, toId: string, day: string) => request<CashBoxAnswer>('POST', `/api/accounts/${id(aid)}/close`, { to_account_id: toId, day }),
   setOpening: (aid: string, year: number, cents: number) => request<unknown>('PUT', `/api/accounts/${id(aid)}/opening/${year}`, { amount_cents: cents }),
   applyTemplate: (template: Template) => request<{ template: string; created: number }>('POST', '/api/categories/template', { template }),
   createCategory: (body: CategoryInput) => request<Category>('POST', '/api/categories', body),
@@ -258,6 +259,10 @@ export const api = {
   departments: async () => (await request<{ departments: Department[] }>('GET', '/api/departments')).departments,
   /** The reserves of a year with their figures, the moves of the year and the hints (F6-i). */
   reserves: (year: number) => request<ReserveYear>('GET', `/api/years/${year}/reserves`),
+  /** A reserve with every move and the figures of every year (F6-iii); 404 not_found. */
+  reserve: (rid: string) => request<ReserveDetail>('GET', `/api/reserves/${id(rid)}`),
+  /** The reserves of a year with a move as CSV, without purpose, reference or reason (F6-iii). */
+  reservesCSV: (year: number) => getBlob(`/api/years/${year}/reserves.csv`, 'text/csv'),
   createReserve: (body: ReserveInput) => request<unknown>('POST', '/api/reserves', body),
   /** Only without a move; 409 reserve_has_moves otherwise. */
   deleteReserve: (rid: string) => request<void>('DELETE', `/api/reserves/${id(rid)}`),

@@ -259,7 +259,7 @@ func TestReserveRights(t *testing.T) {
 		body           any
 		status         int
 	}
-	reads := []req{{"GET", "/api/years/2026/reserves", nil, 200}, {"GET", "/api/reserves/" + r.ID, nil, 200}}
+	reads := []req{{"GET", "/api/years/2026/reserves", nil, 200}, {"GET", "/api/years/2026/reserves.csv", nil, 200}, {"GET", "/api/reserves/" + r.ID, nil, 200}}
 	writes := []req{
 		{"POST", "/api/reserves", map[string]any{"kind": "FREE", "name": "x"}, 201},
 		{"POST", "/api/reserves/" + r.ID + "/moves", moveBody(2026, "ALLOCATE", 1, "2026-02-02"), 201},
@@ -309,6 +309,9 @@ func TestReserveRights(t *testing.T) {
 	if now, _ := b.core.RoleCalls(); now != calls {
 		t.Fatalf("the role directory was asked %d times", now-calls)
 	}
+	for _, target := range []string{"/api/years/2031/reserves.csv", "/api/years/abcd/reserves.csv"} {
+		wantError(t, b.do(reader, "GET", target, nil), http.StatusNotFound, "year_not_found")
+	}
 	if err := os.WriteFile(b.marker, []byte("2026-11-24T03:00:00Z\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -330,9 +333,10 @@ func TestReserveRights(t *testing.T) {
 }
 
 // TestReserveAuditAndLogs: CREATED, MOVE_RECORDED, MOVE_REVERSED and
-// DELETED each once with the reserve or the move as object; neither
-// audit_log nor the log of the requests holds a name, purpose,
-// reference, reason or amount (AK 8).
+// DELETED each once with the reserve or the move as object; reading
+// (detail, list, CSV, overview page) writes none; neither audit_log nor
+// the log of the requests holds a name, purpose, reference, reason or
+// amount (AK 8, F6-iii AK 6).
 func TestReserveAuditAndLogs(t *testing.T) {
 	b := newBudgetBooks(t)
 	r := createReserve(b.env, b.kasse, "PURPOSE")
@@ -343,6 +347,16 @@ func TestReserveAuditAndLogs(t *testing.T) {
 	gone := createReserve(b.env, b.kasse, "FREE")
 	mustStatus(t, b.do(b.kasse, "DELETE", "/api/reserves/"+gone.ID, nil), http.StatusNoContent)
 
+	// Reading the reserves, their CSV and the overview page writes nothing
+	// to the audit log (F6-iii).
+	rows := b.query(`SELECT count(*) FROM audit_log`)
+	for _, target := range []string{"/api/reserves/" + r.ID, "/api/years/2026/reserves", "/api/years/2026/reserves.csv", "/api/years/2026/overview.html"} {
+		mustStatus(t, b.do(b.kasse, "GET", target, nil), http.StatusOK)
+	}
+	if n := b.query(`SELECT count(*) FROM audit_log`); n != rows {
+		t.Fatalf("reading wrote the audit log: %v, %v", rows, n)
+	}
+
 	got := fmt.Sprint(b.query(`SELECT group_concat(object_id || ':' || detail, ';') FROM (SELECT object_id, detail FROM audit_log
 		WHERE action = 'RESERVE_CHANGED' ORDER BY at, rowid)`))
 	want := strings.Join([]string{r.ID + ":CREATED", d.Moves[0].ID + ":MOVE_RECORDED", rev.Moves[1].ID + ":MOVE_REVERSED",
@@ -352,6 +366,11 @@ func TestReserveAuditAndLogs(t *testing.T) {
 	}
 	audit := fmt.Sprint(b.query(`SELECT group_concat(id || at || coalesce(sub, '') || action || object_id || detail, ';') FROM audit_log`))
 	logs := b.logs.String()
+	for _, route := range []string{`"route":"/api/reserves/{id}/moves"`, `"route":"/api/years/{year}/reserves.csv"`, `"route":"/api/reserves/{id}"`} {
+		if !strings.Contains(logs, route) {
+			t.Fatalf("log lacks %s:\n%s", route, logs)
+		}
+	}
 	if !strings.Contains(logs, `"route":"/api/reserves/{id}/moves"`) {
 		t.Fatalf("log lacks the route:\n%s", logs)
 	}
@@ -440,5 +459,39 @@ func TestReserveExportErase(t *testing.T) {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("records lack %q", want)
 		}
+	}
+}
+
+// TestReservesCSVRoute: reserves.csv is a download named ruecklagen-{year}.csv
+// with the name of a reserve with a move but never its purpose, the
+// reference or the reason; a year without a move has the head only
+// (F6-iii AK 5).
+func TestReservesCSVRoute(t *testing.T) {
+	b := newBudgetBooks(t)
+	r := createReserve(b.env, b.kasse, "PURPOSE")
+	d := recordMove(b.env, b.kasse, r.ID, moveBody(2026, "ALLOCATE", 5_000, "2026-02-01"))
+	reverseMove(b.env, b.kasse, d.Moves[0].ID)
+	recordMove(b.env, b.kasse, r.ID, moveBody(2026, "ALLOCATE", 7_500, "2026-02-02"))
+	w := b.do(b.kasse, "GET", "/api/years/2026/reserves.csv", nil)
+	mustStatus(t, w, http.StatusOK)
+	if got := w.Header().Get("Content-Disposition"); got != `attachment; filename=ruecklagen-2026.csv` {
+		t.Errorf("disposition %q", got)
+	}
+	if got := w.Header().Get("Content-Type"); got != "text/csv; charset=utf-8" {
+		t.Errorf("type %q", got)
+	}
+	body := w.Body.String()
+	if !strings.Contains(body, reserveName+";2028;0,00;75,00;0,00;75,00;\r\n") {
+		t.Errorf("row missing:\n%s", body)
+	}
+	for _, never := range []string{reservePurpose, reserveRef, reserveReason, "Dach", "TOP 7", "Tippfehler"} {
+		if strings.Contains(body, never) {
+			t.Errorf("csv holds %q", never)
+		}
+	}
+	w = b.do(b.kasse, "GET", "/api/years/2025/reserves.csv", nil)
+	mustStatus(t, w, http.StatusOK)
+	if got := strings.Count(w.Body.String(), "\r\n"); got != 1 {
+		t.Errorf("year without a move: %d lines", got)
 	}
 }

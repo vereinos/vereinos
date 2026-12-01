@@ -1,10 +1,13 @@
+import { Users } from 'lucide-react';
 import { type ReactNode, useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
+import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { useTranslation } from 'react-i18next';
 import { Select } from '@vereinos/ui/components/select';
 import { keys, useAccounts, useChange, useEntries, useMe } from '@/api/hooks';
 import { api, ApiError } from '@/lib/api';
+import { noticeKey, useApprovalNotice } from '@/lib/approval-notice';
 import { closeIsLate, closeTarget, RECOUNT_CODES } from '@/lib/festkasse';
 import { formatDay } from '@/lib/format';
 import { formatCents } from '@/lib/money';
@@ -23,7 +26,12 @@ export type Recount = 'link' | (() => void);
  * count and deactivates the box in one call. A day of the count before
  * today is named as such, and when the return will be a late entry, the
  * dialog says so. onDone gets the message and the account the balance
- * went to. A refusal whose way out is a new count offers recount.
+ * went to. A refusal whose way out is a new count offers recount. With
+ * four eyes on it says a second person must confirm and asks for
+ * "Schließen beantragen" (not destructive, the texts say what follows the
+ * confirmation); an approval (202, also when the switch changed
+ * after the dialog opened) gives onDone the waiting message and no
+ * account: the box stays open until then.
  */
 export function CloseBoxDialog({
   account,
@@ -36,12 +44,15 @@ export function CloseBoxDialog({
   count: Count;
   recount: Recount;
   onClose: () => void;
-  onDone: (message: string, targetId: string) => void;
+  onDone: (message: string, targetId: string | null) => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const id = useId();
-  const today = useMe().data?.today ?? '';
+  const me = useMe().data;
+  const today = me?.today ?? '';
+  const fourEyes = me?.four_eyes === true;
+  const notice = useApprovalNotice();
   const earlier = today !== '' && count.counted_on < today;
   const late = earlier && closeIsLate(count.counted_on, today);
   const accounts = useAccounts(null);
@@ -54,17 +65,23 @@ export function CloseBoxDialog({
   const sending = useRef(false);
   const close = useChange(
     (to: string) => api.closeCashBox(account.id, to, count.counted_on),
-    [keys.accounts, keys.entries, keys.overview, keys.counts, keys.subCash],
+    [keys.accounts, keys.entries, keys.overview, keys.counts, keys.subCash, keys.approvals, keys.me],
   );
   const amount = formatCents(count.counted_cents, lang);
   const day = formatDay(count.counted_on, lang);
+  // With four eyes the dialog only asks: what follows the confirmation, and no destructive button.
+  const suffix = fourEyes ? 'Approval' : '';
   const targetName = targetAccount ? t('ledger.accountChip', { code: targetAccount.code, name: targetAccount.name }) : '…';
 
   const confirm = async () => {
     if (sending.current || !targetAccount) return;
     sending.current = true;
     try {
-      await close.mutateAsync(targetAccount.id);
+      const res = await close.mutateAsync(targetAccount.id);
+      if (res.approval) {
+        onDone(t('closeBox.requested', { code: account.code, notice: t(noticeKey(res.notified)) }), null);
+        return;
+      }
       onDone(
         count.counted_cents > 0
           ? t(earlier ? 'closeBox.closedEarlier' : 'closeBox.closed', { code: account.code, amount, target: targetName, day })
@@ -85,14 +102,25 @@ export function CloseBoxDialog({
     <ConfirmDialog
       open
       title={t('closeBox.title', { code: account.code })}
-      text={count.counted_cents > 0 ? t(earlier ? 'closeBox.textEarlier' : 'closeBox.text', { day, amount, target: targetName }) : t('closeBox.textEmpty')}
-      confirm={t('closeBox.confirm')}
+      text={
+        count.counted_cents > 0
+          ? t(`${earlier ? 'closeBox.textEarlier' : 'closeBox.text'}${suffix}`, { day, amount, target: targetName })
+          : t(`closeBox.textEmpty${suffix}`)
+      }
+      confirm={t(fourEyes ? 'closeBox.request' : 'closeBox.confirm')}
+      tone={fourEyes ? 'default' : 'destructive'}
       busy={close.isPending || loading || !targetAccount}
       hold
       onCancel={onClose}
       onConfirm={() => void confirm()}
     >
       <div className="mb-4 flex flex-col gap-3">
+        {fourEyes && (
+          <Alert>
+            <Users aria-hidden="true" />
+            <AlertDescription>{t('closeBox.fourEyes', { notice })}</AlertDescription>
+          </Alert>
+        )}
         {late && count.counted_cents > 0 && <p className="text-body-medium">{t('closeBox.lateNote')}</p>}
         {countEntry && <p className="text-body-medium">{t('closeBox.entryBooked', { docNo: countEntry.doc_no })}</p>}
         {!loading && others.length === 0 ? (

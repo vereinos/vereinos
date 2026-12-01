@@ -54,6 +54,8 @@ export function AccountsPage() {
   };
   const [open, setOpen] = useState<Open>(null);
   const [message, setMessage] = useState<string | null>(null);
+  // After a request that waits for a second person, the message links to the approvals.
+  const [toApprovals, setToApprovals] = useState(false);
   // The cash box just opened: the page offers its sub cash box until the next step.
   const [opened, setOpened] = useState<Account | null>(null);
   const may = usePermissions();
@@ -62,6 +64,7 @@ export function AccountsPage() {
   const show = (o: Exclude<Open, null>, from: HTMLElement) => {
     focus.remember(from);
     setMessage(null);
+    setToApprovals(false);
     setOpened(null);
     setOpen(o);
   };
@@ -117,7 +120,13 @@ export function AccountsPage() {
       {header}
       <StatusBanners />
       {!may.cashBox && <p className="text-body-medium text-on-surface-variant">{t('festkasse.rightsNote')}</p>}
-      <Message text={message} />
+      <Message text={message} waiting={toApprovals}>
+        {toApprovals && (
+          <Button asChild variant="outline">
+            <Link to="/approvals">{t('festkasse.toApprovals')}</Link>
+          </Button>
+        )}
+      </Message>
       {opened && (
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-body-medium">{t('festkasse.whoKeeps')}</p>
@@ -178,6 +187,7 @@ export function AccountsPage() {
           onClose={close}
           onDone={(m, account) => {
             done(m);
+            setToApprovals(account === null);
             setOpened(account);
           }}
         />
