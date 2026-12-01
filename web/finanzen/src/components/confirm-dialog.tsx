@@ -10,6 +10,7 @@ import { useOnline } from '@/lib/online';
  * button is off. tone "default" is for a confirm that loses nothing.
  * With hold both buttons are off while busy, and Escape waits too.
  * ready false keeps the confirm button off, e.g. until a box is ticked.
+ * extra goes left of the buttons (e.g. a help link).
  */
 export function ConfirmDialog({
   open,
@@ -22,6 +23,7 @@ export function ConfirmDialog({
   ready = true,
   onConfirm,
   onCancel,
+  extra,
   children,
 }: {
   open: boolean;
@@ -34,6 +36,7 @@ export function ConfirmDialog({
   ready?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
+  extra?: ReactNode;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -76,7 +79,8 @@ export function ConfirmDialog({
             {text}
           </p>
           {children}
-          <div className="flex flex-wrap justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            {extra && <div className="me-auto">{extra}</div>}
             <Button ref={cancelRef} type="button" variant="ghost" onClick={onCancel} disabled={held} autoFocus>
               {t('action.cancel')}
             </Button>

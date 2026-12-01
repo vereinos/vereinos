@@ -64,6 +64,9 @@ const (
 	SourceInvalid     = "invalid"
 	SourceUnavailable = "unavailable"
 	SourceMissing     = "missing"
+	// SourceStorage: the treasury could not store what the source
+	// delivered (its own database), no fault of the source.
+	SourceStorage = "storage"
 )
 
 // The audit of the inbox: no amounts, no texts.
@@ -345,6 +348,24 @@ func (s *Store) LedgerSources(ctx context.Context) ([]LedgerSource, error) {
 	return out, nil
 }
 
+// InboxSummary is what waits in the ledger inbox: proposals still open
+// and conflicts not yet decided, over every source.
+type InboxSummary struct {
+	Open      int `json:"open"`
+	Conflicts int `json:"conflicts"`
+}
+
+// InboxSummary counts the open proposals and undecided conflicts.
+func (s *Store) InboxSummary(ctx context.Context) (InboxSummary, error) {
+	var out InboxSummary
+	err := s.db.QueryRowContext(ctx, `SELECT count(CASE WHEN state = 'NEW' THEN 1 END),
+		count(CASE WHEN conflict_at IS NOT NULL AND conflict_decided_at IS NULL THEN 1 END) FROM ledger_inbox`).Scan(&out.Open, &out.Conflicts)
+	if err != nil {
+		return InboxSummary{}, fmt.Errorf("store: inbox summary: %w", err)
+	}
+	return out, nil
+}
+
 // LedgerSource returns the connected source module without counts;
 // ErrNotFound if it is not connected.
 func (s *Store) LedgerSource(ctx context.Context, module string) (LedgerSource, error) {
@@ -619,9 +640,10 @@ func (s *Store) resetInboxCursors(ctx context.Context, tx *sql.Tx, sub string) e
 }
 
 // InboxSourceFailed counts a failed fetch of module with code (invalid,
-// unavailable or missing); the cursor stays. It returns the source after.
+// unavailable, missing or storage); the cursor stays. It returns the
+// source after.
 func (s *Store) InboxSourceFailed(ctx context.Context, module, code string) (LedgerSource, error) {
-	if code != SourceInvalid && code != SourceUnavailable && code != SourceMissing {
+	if code != SourceInvalid && code != SourceUnavailable && code != SourceMissing && code != SourceStorage {
 		return LedgerSource{}, invalid("code")
 	}
 	var out LedgerSource

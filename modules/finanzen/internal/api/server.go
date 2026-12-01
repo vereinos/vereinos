@@ -135,6 +135,7 @@ type Store interface {
 	ApprovalsBy(ctx context.Context, sub string) (bool, error)
 	ConnectSource(ctx context.Context, module, cutoffOn, sub string) (store.LedgerSource, error)
 	LedgerSources(ctx context.Context) ([]store.LedgerSource, error)
+	InboxSummary(ctx context.Context) (store.InboxSummary, error)
 	CutoffDefault(ctx context.Context) (*string, error)
 	InboxEntries(ctx context.Context, f store.InboxFilter) ([]store.InboxItem, bool, error)
 	InboxProposal(ctx context.Context, n int64) (store.InboxProposal, error)
@@ -408,6 +409,7 @@ func (s *server) routes() []route {
 		{pattern: "GET /api/setup", right: RightSetup, handler: s.getSetup},
 		{pattern: "PUT /api/setup", right: RightSetup, handler: s.putSetup},
 		{pattern: "GET /api/inbox/sources", right: RightRead, handler: s.getInboxSources},
+		{pattern: "GET /api/inbox/summary", right: RightRead, handler: s.getInboxSummary},
 		{pattern: "POST /api/inbox/sources", allRights: []string{RightRead, RightBook}, handler: s.connectInboxSource},
 		{pattern: "POST /api/inbox/fetch", allRights: []string{RightRead, RightBook}, handler: s.fetchInbox},
 		{pattern: "GET /api/inbox", right: RightRead, handler: s.listInbox},

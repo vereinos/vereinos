@@ -14,6 +14,7 @@ import { DraftList } from '@/components/draft-list';
 import { EntryList } from '@/components/entry-list';
 import { Message } from '@/components/message';
 import { LedgerCloseBox } from '@/components/close-box';
+import { InboxNotice } from '@/components/inbox-notice';
 import { HelpLink, PageHeader } from '@/components/page';
 import { LOCK_NOTE_ID, useRestoreLocked } from '@/components/restore-banner';
 import { ReverseDialog } from '@/components/reverse-dialog';
@@ -211,6 +212,7 @@ export function LedgerPage() {
     <>
       {header}
       <StatusBanners />
+      <InboxNotice />
       {ownUnknown && (
         <Alert role="status" className="flex-col">
           <AlertDescription>{t('subCash.mixedUnavailable')}</AlertDescription>

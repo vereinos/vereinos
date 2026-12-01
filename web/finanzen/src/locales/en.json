@@ -7,6 +7,7 @@
     "ledger": "Cash book",
     "book": "Book",
     "overview": "Overview",
+    "inbox": "Ledger inbox",
     "toLedger": "To the cash book",
     "setup": "Set up"
   },
@@ -1967,5 +1968,297 @@
   "approvalNotice": {
     "sent": "Whoever has the role for notifications gets a message.",
     "tell": "Tell them – they get no message."
+  },
+  "inbox": {
+    "title": "Ledger inbox",
+    "subtitle": "Payments from donations and fees arrive here. You check them and take them into the club treasury – nothing is booked without you.",
+    "help": "Help on the ledger inbox",
+    "connect": "Connect a source",
+    "fetchAll": "Fetch all",
+    "readOnly": "You can look at the ledger inbox. Connecting, fetching and deciding need the right Book.",
+    "empty": {
+      "title": "No source connected yet",
+      "text": "Connect donations or fees. The treasury then fetches their payments as suggestions every day and at the push of a button; nothing is booked until you take a suggestion over.",
+      "line": "No source connected yet. You can start at any time with “Connect a source” above.",
+      "readOnly": "A person with the right Book can connect donations or fees.",
+      "noneAvailable": "No source offers suggestions right now: donations and fees are not installed, or the system cannot be reached right now.",
+      "nothingOpen": "Nothing open",
+      "nothingOpenText": "Every suggestion is decided. New ones come with the next fetch.",
+      "noMatch": "No suggestions for these filters",
+      "noMatchText": "Choose other filters or reset them.",
+      "reset": "Reset filters"
+    },
+    "wizard": {
+      "title": "Connect a source",
+      "step": "Step {{step}} of {{steps}}",
+      "connect": "Connect",
+      "later": "Later",
+      "notNow": "Not now",
+      "hint": "“Later” keeps the source and the cutoff on this device, and the hint stays so you can continue. “Not now” hides the hint; you can start again at any time with “Connect a source” above.",
+      "source": {
+        "title": "Choose the source",
+        "intro": "Which module should booking suggestions come from?",
+        "legend": "Source",
+        "kinds": "Delivers: {{kinds}}.",
+        "unreachable": "The system cannot reach the source right now. You can connect it anyway; fetching works once it is reachable again.",
+        "need": "Please choose a source."
+      },
+      "cutoff": {
+        "title": "Set the cutoff date",
+        "intro": "From the cutoff on, payments of the source come into the ledger inbox as suggestions. Older entries you have mostly booked by hand already: they appear under “Ignored” with “before the cutoff” and are not suggested.",
+        "fixed": "For now the cutoff cannot be changed once the source is connected. If in doubt, choose it earlier: a suggestion too many you ignore, a missing one does not come.",
+        "label": "Cutoff date",
+        "hintDefault": "Suggestion: January 1st of the earliest open fiscal year.",
+        "need": "Please choose a day.",
+        "help": "Help on the cutoff"
+      },
+      "check": {
+        "title": "Check and connect",
+        "intro": "Please check the details. With “Connect” the cutoff is fixed and cannot be changed for now; entries before it appear under “Ignored” with “before the cutoff”.",
+        "source": "Source",
+        "cutoff": "Cutoff date"
+      },
+      "done": "{{name}} is connected. Fetch the first suggestions now.",
+      "fetchNow": "Fetch now"
+    },
+    "sources": {
+      "title": "Sources",
+      "cutoff": "Cutoff date",
+      "lastOk": "Last fetched",
+      "never": "never",
+      "open": "Open suggestions",
+      "conflicts": "Open conflicts",
+      "fetch": "Fetch now",
+      "fetchLabel": "Fetch now: {{name}}",
+      "show": "Show suggestions",
+      "showLabel": "Show suggestions: {{name}}",
+      "help": "Help on disturbances"
+    },
+    "source": {
+      "error": {
+        "invalid": "The source delivers invalid data.",
+        "unavailable": "The source cannot be reached.",
+        "missing": "The source is no longer installed or offers no suggestions any more.",
+        "storage": "The treasury could not store the suggestions just now – a problem with storage on this server, not a fault of the source.",
+        "other": "The last fetch failed."
+      },
+      "since": "Disturbed since {{since}}, so far {{count}} fetches without success.",
+      "since_one": "Disturbed since {{since}}, so far one fetch without success.",
+      "unreachable": "The system reports the source as not reachable right now.",
+      "notListed": "The source is no longer installed or is switched off.",
+      "coreDown": "The system cannot be reached right now. This is not about the source; the state above is the last one stored. Try again in a few minutes.",
+      "todo": {
+        "unavailable": "Fetch again later. If the disturbance lasts, tell the administration: they check whether the module runs.",
+        "invalid": "There is nothing you can do here. Tell the administration: they should update the module. Until then no new suggestions come; those already here stay.",
+        "missing": "Tell the administration: they can install the module again or switch it on. Until then no new suggestions come; those already here stay.",
+        "storage": "Fetch again later. If it lasts, tell the administration: it is about the storage of this server, not the source.",
+        "other": "Fetch again later. If it lasts, tell the administration."
+      }
+    },
+    "fetch": {
+      "running": "Fetching … this can take up to 30 seconds.",
+      "title": "Result of the fetch",
+      "result": "{{name}}: {{stored}} new, {{ignored}} ignored, {{superseded}} replaced, {{conflicts}} conflicts.",
+      "nothing": "{{name}}: nothing new.",
+      "nothingYet": "{{name}}: nothing this time.",
+      "more": "There is more – please fetch again.",
+      "again": "Fetch again",
+      "error": {
+        "invalid": "{{name}}: delivers invalid data.",
+        "unavailable": "{{name}}: cannot be reached.",
+        "missing": "{{name}}: no longer installed or without suggestions.",
+        "storage": "{{name}}: The treasury could not store just now, please fetch again later.",
+        "other": "{{name}}: fetching failed."
+      }
+    },
+    "list": {
+      "title": "Suggestions",
+      "filters": "Filters",
+      "source": "Source",
+      "allSources": "All sources",
+      "state": "State",
+      "year": "Year",
+      "allYears": "All years",
+      "conflict": "only open conflicts",
+      "conflictHelp": "Help on conflicts",
+      "more": "Load more",
+      "income": "Income",
+      "expense": "Expense",
+      "conflictMark": "Conflict"
+    },
+    "state": {
+      "NEW": "Open",
+      "BOOKED": "Booked",
+      "MATCHED": "Linked",
+      "IGNORED": "Ignored",
+      "SUPERSEDED": "Replaced",
+      "all": "All"
+    },
+    "reason": {
+      "before_cutoff": "before the cutoff",
+      "booked_by_hand": "booked by hand already",
+      "not_ours": "does not belong to this treasury",
+      "no_change": "changes nothing",
+      "source_error": "error of the source",
+      "conflict": "conflict ignored",
+      "new_rev": "newer state there",
+      "old_rev": "older state",
+      "reversed": "reversed by the source"
+    },
+    "entry": {
+      "title": "Suggestion",
+      "back": "To the ledger inbox",
+      "notFound": "This suggestion does not exist.",
+      "notFoundText": "Perhaps the link is old. The ledger inbox lists every suggestion.",
+      "data": "Entry of the source",
+      "source": "Source",
+      "kind": "Kind",
+      "date": "Day",
+      "amount": "Amount",
+      "text": "Text",
+      "count": "Count",
+      "hints": "Suggested by the source",
+      "docRef": "Document of the source",
+      "lineKey": "Bank line",
+      "state": "State",
+      "accountHint": {
+        "BANK": "Bank",
+        "CASH": "Cash"
+      },
+      "help": "Help on deciding",
+      "toEntry": "Entry {{docNo}} in the cash book",
+      "toEntryPlain": "Entry in the cash book",
+      "block": {
+        "decided": "This suggestion is decided already.",
+        "conflict": "Decide the conflict below first; then the suggestion can be booked or ignored.",
+        "old_rev": "A newer state of this entry has replaced it.",
+        "reverse": "An earlier state of this entry is booked already. Reverse that entry in the cash book first; then this state can be booked. Ignoring works at any time.",
+        "lineKey": "This bank line is booked already. So nothing counts twice, the ledger inbox does not book it again. You can ignore it, for example as “booked by hand already”.",
+        "reversal": "This is a reversal of the source: the payment was taken back there. Reverse the matching entry in the cash book and then ignore this suggestion with “changes nothing”. A guided reversal comes with a later version."
+      },
+      "closedYear": "The year of the entry is closed. Choose a booking day in an open year; the entry then counts as booked late.",
+      "future": "The day of the entry lies ahead. Booking works from that day on.",
+      "hintsText": "“Suggested by the source” is what the module recommends for the booking. The form “Book” is filled with it; you can change everything.",
+      "hintAccount": "{{name}} account",
+      "hintCategory": "category {{name}}",
+      "hintCategoryUnknown": "category “{{key}}” (not in this treasury)"
+    },
+    "book": {
+      "title": "Book",
+      "account": "Account",
+      "accountChoose": "Choose an account",
+      "day": "Booking day",
+      "dayHint": "Not before the day of the entry.",
+      "text": "Booking text",
+      "category": "Category",
+      "categoryChoose": "Choose a category",
+      "costCenter": "Cost centre",
+      "costCenterNone": "none",
+      "amount": "Amount: {{amount}} ({{kind}}), one line over the whole amount.",
+      "submit": "Book",
+      "duplicateHint": "There is a similar entry already. The treasury asks before booking.",
+      "done": "Booked as document {{docNo}}.",
+      "need": {
+        "account": "Please choose an account.",
+        "day": "Please choose a booking day.",
+        "dayAfterEntry": "The booking day lies before the day of the entry.",
+        "dayNotAhead": "The booking day lies ahead.",
+        "text": "Please enter a text.",
+        "textLength": "The text is longer than 140 characters.",
+        "area": "Please choose an area.",
+        "category": "Please choose a category."
+      }
+    },
+    "duplicate": {
+      "title": "Perhaps booked already",
+      "text": "There are entries with the same amount and direction up to three days around the day of the entry. Check them before you book.",
+      "docNo": "Document",
+      "account": "Account",
+      "day": "Day",
+      "confirm": "Book anyway",
+      "help": "Help on double bookings",
+      "amount": "Amount",
+      "entryText": "Text"
+    },
+    "ignore": {
+      "open": "Ignore",
+      "title": "Ignore the suggestion",
+      "legend": "Reason",
+      "submit": "Ignore",
+      "done": "The suggestion is ignored.",
+      "help": "Help on ignoring",
+      "hint": {
+        "booked_by_hand": "You booked the amount in the cash book yourself already.",
+        "not_ours": "The entry belongs to another treasury.",
+        "no_change": "The entry does not change the cash balance.",
+        "source_error": "The source made a mistake; it should deliver a corrected state."
+      },
+      "final": "Ignoring cannot be undone for now. The suggestion stays visible under “Ignored”."
+    },
+    "conflict": {
+      "title": "Conflict",
+      "text": "A conflict means: the source delivered this entry again with other content, without marking it as a new state. The treasury never books the differing content – decide what counts.",
+      "decided": "The conflict is decided; the differing content stays as evidence.",
+      "field": "Field",
+      "stored": "Stored",
+      "delivered": "Delivered anew",
+      "none": "–",
+      "keep": "Keep the stored state",
+      "ignore": "Ignore",
+      "kept": "The stored state counts.",
+      "ignored": "The suggestion is ignored.",
+      "help": "Help on conflicts",
+      "fields": {
+        "kind": "Kind",
+        "date": "Day",
+        "direction": "Direction",
+        "amount_cents": "Amount",
+        "account_hint": "Account hint",
+        "area_hint": "Area hint",
+        "category_hint": "Category hint",
+        "text": "Text",
+        "count": "Count",
+        "line_key": "Bank line",
+        "reverses": "Reverses",
+        "doc_ref": "Document of the source"
+      },
+      "keepHint": "The stored state counts; afterwards you can book or ignore it. The new delivery stays as evidence only.",
+      "ignoreHint": "The suggestion is not booked and then stands under “Ignored”. This cannot be undone for now."
+    },
+    "error": {
+      "invalid_cutoff": "The cutoff must lie between January 1st of the earliest open fiscal year and December 31st of the latest.",
+      "no_open_year": "No fiscal year is open. Open a year under Setup first.",
+      "already_connected": "This source is connected already. The page shows the current state now.",
+      "too_many_sources": "20 sources are connected already; the treasury takes no more.",
+      "unknown_source": "The system no longer knows this source. The page now shows the current state.",
+      "core_unavailable": "The system cannot be reached right now. Please try again in a few minutes.",
+      "fetch_running": "A fetch is running already. Please wait a moment and try again.",
+      "restore_unconfirmed": "After a restore the ledger inbox is locked until the next document numbers are confirmed in the cash book.",
+      "not_found": "This suggestion or source no longer exists. Please reload the page.",
+      "invalid": "A detail does not fit. Please check the fields.",
+      "amount_mismatch": "The amount of the entry does not fit the suggestion. Please reload the page.",
+      "payload_mismatch": "The suggestion has changed in the meantime. The page shows the new state now – please check it and decide again.",
+      "conflict_mismatch": "The conflict has changed in the meantime. The page shows the new state now – please check it and decide again.",
+      "inbox_decided": "Someone decided the suggestion in the meantime. The page shows the new state now.",
+      "inbox_conflict": "This suggestion has an open conflict. Decide the conflict first.",
+      "use_match": "A reversal of the source is not booked. Reverse the matching entry in the cash book and ignore the suggestion afterwards.",
+      "reverse_first": "An earlier state is booked already. Reverse that entry in the cash book first.",
+      "line_key_known": "This bank line is booked already. The page shows its entry now.",
+      "possible_duplicate": "There is a similar entry now. Please check it before you book.",
+      "forbidden": "You lack the right for this. Deciding needs Read and Book."
+    },
+    "later": {
+      "text": "You have started to connect a source.",
+      "textSource": "You have started to connect {{name}}.",
+      "resume": "Continue"
+    },
+    "notice": {
+      "text": "Waiting for you in the ledger inbox: {{what}}.",
+      "open_one": "1 suggestion",
+      "open_other": "{{count}} suggestions",
+      "conflicts_one": "1 open conflict",
+      "conflicts_other": "{{count}} open conflicts",
+      "link": "To the ledger inbox"
+    }
   }
 }

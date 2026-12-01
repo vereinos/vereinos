@@ -13,7 +13,7 @@ import { RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from
 
 /** The rights of the role hint "kassenwart" in module.json. */
 const TREASURER = [RIGHT_READ, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_SETUP];
-const OWN = ['Kassenbuch', 'Buchen', 'Übersicht', 'Einrichten'];
+const OWN = ['Kassenbuch', 'Buchen', 'Übersicht', 'Eingangskorb', 'Einrichten'];
 
 const nav = (root: HTMLElement) => root.querySelector('vos-nav');
 const children = (root: HTMLElement) => [...root.querySelectorAll('vos-nav > a')].map((a) => a.textContent);
@@ -61,18 +61,18 @@ describe('menu group "Finanzen"', () => {
     expect(nav(app.container)!.getAttribute('group')).toBe('finanzen');
   });
 
-  it('with the group of the top bar the menu keeps its four entries; on /count "Kassenbuch" is active', async () => {
+  it('with the group of the top bar the menu keeps its five entries; on /count "Kassenbuch" is active', async () => {
     const server = new FakeServer();
     server.rights = TREASURER;
     const app = await renderApp({ path: '/count' });
-    await until(() => drawn(app.container).length === 4);
+    await until(() => drawn(app.container).length === 5);
     expect(nav(app.container)!.shadowRoot!.querySelector('nav')!.getAttribute('aria-label')).toBe('Vereinskasse');
     announceGroups();
     await flush();
     await until(() => nav(app.container)!.shadowRoot!.querySelector('nav')!.getAttribute('aria-label') === 'Finanzen');
     const items = drawn(app.container);
     expect(labels(items)).toEqual(OWN);
-    expect(items.map((i) => i.getAttribute('href'))).toEqual(['/', '/book', '/overview', '/settings'].map((p) => `${window.location.origin}${p}`));
+    expect(items.map((i) => i.getAttribute('href'))).toEqual(['/', '/book', '/overview', '/inbox', '/settings'].map((p) => `${window.location.origin}${p}`));
     expect(items.filter((i) => i.getAttribute('aria-current') === 'page').map((i) => i.querySelector('.label')?.textContent)).toEqual(['Kassenbuch']);
   });
 

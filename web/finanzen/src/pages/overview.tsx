@@ -11,6 +11,7 @@ import { useMe, useOverview, useReserves, useYears } from '@/api/hooks';
 import { StatusBanners } from '@/components/banners';
 import { CARRY_HELP } from '@/components/carry-correction';
 import { Message } from '@/components/message';
+import { InboxNotice } from '@/components/inbox-notice';
 import { HelpLink, PageHeader } from '@/components/page';
 import { ChangeError, Empty, ErrorView, Loading } from '@/components/states';
 import { api, type FileAnswer, type YearJob } from '@/lib/api';
@@ -136,6 +137,7 @@ export function OverviewPage() {
     <>
       {header}
       <StatusBanners />
+      <InboxNotice />
       <div className="flex flex-col gap-1.5">
         <label htmlFor="overview-year" className="text-label-large">
           {t('overview.year')}

@@ -50,16 +50,22 @@ export function HelpLink({
   );
 }
 
-/** Heading of a page with an optional subtitle, a help link and buttons. */
+/**
+ * Heading of a page with an optional subtitle, a help link and buttons.
+ * With helpLabel the help is an icon right of the title, so on a phone it
+ * never stands alone in a line.
+ */
 export function PageHeader({
   title,
   subtitle,
   help,
+  helpLabel,
   actions,
 }: {
   title: string;
   subtitle?: ReactNode;
   help?: string;
+  helpLabel?: string;
   actions?: ReactNode;
 }) {
   useTitle(title);
@@ -75,13 +81,16 @@ export function PageHeader({
     <header className="flex flex-col gap-2">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-1">
-          <h1 ref={heading} tabIndex={-1} className="text-headline-small break-words outline-none">
-            {title}
-          </h1>
+          <div className="flex min-w-0 flex-nowrap items-start gap-1">
+            <h1 ref={heading} tabIndex={-1} className="text-headline-small min-w-0 break-words outline-none">
+              {title}
+            </h1>
+            {help && helpLabel && <HelpLink href={help} iconOnly label={helpLabel} className="-my-2 shrink-0" />}
+          </div>
           {subtitle && <div className="text-body-medium text-on-surface-variant">{subtitle}</div>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {help && <HelpLink href={help} />}
+          {help && !helpLabel && <HelpLink href={help} />}
           {actions}
         </div>
       </div>

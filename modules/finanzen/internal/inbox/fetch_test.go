@@ -366,9 +366,11 @@ func (s *refusingStore) ResetInboxSource(ctx context.Context, module, epoch stri
 	return s.Store.ResetInboxSource(ctx, module, epoch, head, sub)
 }
 
-// TestFetchStoreErrors: any error of the store on a page or a reset is a
-// failure (invalid); a moved cursor and a restore waiting for its
-// confirmation leave the page for the next fetch without one.
+// TestFetchStoreErrors: an error of the store on a page or a reset is a
+// failure: invalid when the store refused the content, storage when its
+// own database failed (never invalid, the source is not at fault); a
+// moved cursor and a restore waiting for its confirmation leave the page
+// for the next fetch without one.
 func TestFetchStoreErrors(t *testing.T) {
 	broken := errors.New("store: inbox insert: constraint failed")
 	for _, tc := range []struct {
@@ -376,9 +378,10 @@ func TestFetchStoreErrors(t *testing.T) {
 		page, reset error
 		want        string
 	}{
-		{"page refused", broken, nil, store.SourceInvalid},
+		{"page not stored", broken, nil, store.SourceStorage},
 		{"page invalid", fmt.Errorf("x: %w", store.ErrInvalid), nil, store.SourceInvalid},
-		{"reset refused", nil, broken, store.SourceInvalid},
+		{"reset not stored", nil, broken, store.SourceStorage},
+		{"reset invalid", nil, fmt.Errorf("x: %w", store.ErrInvalid), store.SourceInvalid},
 		{"cursor moved", store.ErrInboxMoved, nil, ""},
 		{"restore", store.ErrRestoreUnconfirmed, nil, ""},
 		{"reset while restore", nil, store.ErrRestoreUnconfirmed, ""},
@@ -402,7 +405,8 @@ func TestFetchStoreErrors(t *testing.T) {
 			if tc.want != "" {
 				wantFailures = 1
 			}
-			if src := e.source(); src.Failures != wantFailures || (tc.reset != nil && src.Cursor != 3) {
+			if src := e.source(); src.Failures != wantFailures || (tc.reset != nil && src.Cursor != 3) ||
+				(tc.want != "" && (src.LastError == nil || *src.LastError != tc.want)) {
 				t.Fatalf("%+v", src)
 			}
 			rs.set(nil, nil)
@@ -411,6 +415,41 @@ func TestFetchStoreErrors(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestFetchStorageNotified: a lasting fault of the treasury's database
+// counts like any failure: the third in a row notifies once, with a text
+// that names the storage of the server and not the source; a success
+// ends the disturbance.
+func TestFetchStorageNotified(t *testing.T) {
+	rs := &refusingStore{}
+	e := newEnv(t, store.Options{}, func(c *Config) {
+		rs.Store = c.Store.(*store.Store)
+		c.Store = rs
+	})
+	e.core.SetLedgerFeed("beitraege", fakecore.LedgerFeed{Epoch: epochA, Entries: entries(3, 0)})
+	rs.set(errors.New("store: inbox insert: database is locked"), nil)
+	for i := 1; i <= 4; i++ {
+		if res := e.fetch(); res != (Result{Module: "beitraege", Error: store.SourceStorage}) {
+			t.Fatalf("%d: %+v", i, res)
+		}
+	}
+	if src := e.source(); src.Failures != 4 || src.LastError == nil || *src.LastError != store.SourceStorage || src.Cursor != 0 {
+		t.Fatalf("%+v", src)
+	}
+	got := e.core.Notifications()
+	if len(got) != 1 || got[0].Kind != NotifyKind || !strings.Contains(got[0].Text["de"], "nicht an der Quelle") ||
+		strings.Contains(got[0].Title["de"], "ungültig") {
+		t.Fatalf("%+v", got)
+	}
+	rs.set(nil, nil)
+	if res := e.fetch(); res != (Result{Module: "beitraege", Stored: 3}) {
+		t.Fatalf("%+v", res)
+	}
+	if src := e.source(); src.Failures != 0 || src.LastError != nil || src.Cursor != 3 {
+		t.Fatalf("%+v", src)
+	}
+	e.noSecrets()
 }
 
 // TestFetchReset: a new epoch and a cursor above head start over at 0
@@ -538,16 +577,25 @@ func TestFetchErrors(t *testing.T) {
 	})
 }
 
-// TestFetchNotificationText: no amount, the source and the time.
+// TestFetchNotificationText: no amount, the source and the time; each
+// code names its cause, storage the server and not the source.
 func TestFetchNotificationText(t *testing.T) {
-	n := Notification("beitraege", store.SourceInvalid, "2026-11-25T10:00:00.000000Z", "vorstand")
-	if n.Title["de"] != "Eingangskorb: Quelle beitraege liefert ungültige Daten" || !strings.Contains(n.Text["de"], "25.11.2026 11:00") ||
-		!strings.Contains(n.Text["en"], "2026-11-25 10:00 UTC") || n.Key != "finanzen-inbox-beitraege-2026-11-25T10:00:00.000000Z" {
-		t.Fatalf("%+v", n)
-	}
-	for _, lang := range []string{"de", "en"} {
-		if len([]rune(n.Title[lang])) > 120 || len([]rune(n.Text[lang])) > 300 {
-			t.Errorf("%s too long", lang)
+	for _, tc := range []struct{ code, title, text string }{
+		{store.SourceInvalid, "Eingangskorb: Quelle beitraege liefert ungültige Daten", "keine Buchungsvorschläge von beitraege abholen"},
+		{store.SourceUnavailable, "Eingangskorb: Quelle beitraege ist nicht erreichbar", "keine Buchungsvorschläge von beitraege abholen"},
+		{store.SourceMissing, "Eingangskorb: Quelle beitraege ist nicht mehr installiert oder liefert keine Vorschläge", "abholen"},
+		{store.SourceStorage, "Eingangskorb: Vorschläge von beitraege nicht gespeichert", "Speicher dieses Servers, nicht an der Quelle"},
+	} {
+		n := Notification("beitraege", tc.code, "2026-11-25T10:00:00.000000Z", "vorstand")
+		if n.Title["de"] != tc.title || !strings.Contains(n.Text["de"], tc.text) || !strings.Contains(n.Text["de"], "25.11.2026 11:00") ||
+			!strings.Contains(n.Text["en"], "2026-11-25 10:00 UTC") || n.Key != "finanzen-inbox-beitraege-2026-11-25T10:00:00.000000Z" ||
+			n.Kind != NotifyKind || n.Role != "vorstand" {
+			t.Fatalf("%s: %+v", tc.code, n)
+		}
+		for _, lang := range []string{"de", "en"} {
+			if len([]rune(n.Title[lang])) > 120 || len([]rune(n.Text[lang])) > 300 {
+				t.Errorf("%s %s too long", tc.code, lang)
+			}
 		}
 	}
 }

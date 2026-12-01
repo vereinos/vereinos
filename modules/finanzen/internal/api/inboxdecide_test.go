@@ -114,7 +114,7 @@ func TestInboxDecisionRoutes(t *testing.T) {
 	n := k.n(1, 1)
 	readBook := []string{RightRead, RightBook}
 	want := map[string][]string{
-		"GET /api/inbox/sources": {RightRead}, "POST /api/inbox/sources": readBook, "POST /api/inbox/fetch": readBook, "GET /api/inbox": {RightRead},
+		"GET /api/inbox/sources": {RightRead}, "GET /api/inbox/summary": {RightRead}, "POST /api/inbox/sources": readBook, "POST /api/inbox/fetch": readBook, "GET /api/inbox": {RightRead},
 		"GET /api/inbox/{n}": {RightRead}, "POST /api/inbox/{n}/book": readBook, "POST /api/inbox/{n}/match": readBook,
 		"POST /api/inbox/{n}/ignore": readBook, "POST /api/inbox/{n}/conflict": readBook,
 	}
@@ -859,4 +859,37 @@ func TestDecideFail(t *testing.T) {
 			t.Errorf("%v: %d %s", tc.err, w.Code, w.Body.String())
 		}
 	}
+}
+
+// TestInboxSummaryAPI: open proposals and undecided conflicts over every
+// source, for the hint on the overview and the cash book; reading is
+// enough, a sub cash box alone gets 403.
+func TestInboxSummaryAPI(t *testing.T) {
+	k := newKorb(t)
+	summary := func() store.InboxSummary {
+		t.Helper()
+		w := k.do(k.kasse, "GET", "/api/inbox/summary", nil)
+		mustStatus(t, w, http.StatusOK)
+		return decodeBody[store.InboxSummary](t, w)
+	}
+	if got := summary(); got != (store.InboxSummary{}) {
+		t.Fatalf("empty: %+v", got)
+	}
+	k.deliver(item(1, 1, "2026-03-02", 100), item(2, 1, "2026-03-02", 200), item(3, 1, "2026-03-02", 300))
+	k.bookRow(k.n(3, 1))
+	differ := item(1, 1, "2026-03-02", 100)
+	differ.Count = 7
+	k.deliver(differ)
+	if got := summary(); got != (store.InboxSummary{Open: 2, Conflicts: 1}) {
+		t.Fatalf("%+v", got)
+	}
+	p := k.proposal(k.n(1, 1))
+	mustStatus(t, k.decide(p.N, "conflict", map[string]any{"conflict_sha256": *p.ConflictSHA256, "decision": "ignore"}), http.StatusOK)
+	if got := summary(); got != (store.InboxSummary{Open: 1, Conflicts: 0}) {
+		t.Fatalf("after ignore: %+v", got)
+	}
+	reader := k.signIn("sub-reader", RightRead)
+	mustStatus(t, k.do(reader, "GET", "/api/inbox/summary", nil), http.StatusOK)
+	only := k.signIn("sub-teilkasse", RightSubCash, RightBook)
+	wantError(t, k.do(only, "GET", "/api/inbox/summary", nil), http.StatusForbidden, "forbidden")
 }

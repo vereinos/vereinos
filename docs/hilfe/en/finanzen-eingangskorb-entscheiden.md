@@ -1,0 +1,48 @@
+# Deciding suggestions
+
+Every suggestion in the [ledger inbox](/hilfe/finanzen-eingangskorb) waits for a person. Deciding needs the rights **Read** and **Book**. Anyone with **Read** only sees everything, but no buttons to decide.
+
+The list shows the **open** suggestions first. At the top you filter by source, state, year and “only open conflicts”. The filters stand in the address; reloading keeps them. **Load more** fetches the next suggestions. Tap a suggestion to open it.
+
+The page of a suggestion shows what the source delivered: kind, day, amount, text, count, the document of the source and, for bank bookings, only the key of the bank line. Under **Suggested by the source** stands what the module recommends for the booking: account, area and category. If the treasury does not know the category, it says so.
+
+## Booking {#buchen}
+
+The form is already filled in with the suggestion of the source: account, booking day, text, category and area. Check them and change what does not fit. A booking is always one line over the whole amount. The booking day must not be before the day of the entry and not in the future.
+
+**Book** creates an ordinary entry in the cash book. Afterwards the ledger inbox shows its document number.
+
+- **Year closed:** if the day lies in a closed year, the booking day is empty. Choose a day in an open year.
+- **Day in the future:** booking works from that day on.
+
+Some suggestions the ledger inbox does not book. The page then says why and what to do:
+- An earlier state of the same entry is booked already. Reverse that entry in the cash book first; then the new state can be booked.
+- The bank line is booked already. Ignore the suggestion with “booked by hand already”.
+- The suggestion is a reversal of the source: the payment was taken back there. Reverse the matching entry in the cash book and then ignore the suggestion with “changes nothing”.
+
+Linking to an existing entry and a guided reversal come with a later version.
+
+## Double booking {#doppelbuchung}
+
+If there is already an entry with the same amount and direction within three days of the day of the entry, the treasury asks before booking. The dialog names document number, account, day, amount and text of each entry and links it in the cash book. If it really is something else, tap **Book anyway**. If it is the same payment, tap **Cancel** and ignore the suggestion with “booked by hand already”.
+
+## Ignoring {#ignorieren}
+
+**Ignore** files an open suggestion away. You choose one of four fixed reasons; none is preselected, and the button works only after the choice:
+- **booked by hand already**,
+- **does not belong to this treasury**,
+- **changes nothing**,
+- **error of the source**.
+
+There is no free text. You find ignored suggestions with the filter **Ignored**, together with every entry before the cutoff. For now ignoring cannot be undone.
+
+## Conflict {#konflikt}
+
+If the source delivers an entry again with other content without marking it as a new state, a **conflict** arises. The page shows only the fields that differ, for each field the stored and the newly delivered content. Until you decide, the suggestion is locked.
+
+- **Keep the stored state:** what is stored counts; afterwards you can book or ignore the suggestion. This also works for suggestions booked already. The entry stays.
+- **Ignore:** only for open suggestions. The suggestion is not booked and stands under **Ignored** with the reason “conflict ignored”.
+
+The differing content is never booked and stays as evidence. If the source really changes something, it delivers a new state.
+
+If a suggestion changed while you looked at it, the treasury does not decide. It reloads the page and tells you. Then check the new state and decide again.
