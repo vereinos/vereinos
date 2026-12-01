@@ -1,5 +1,5 @@
 import type { Locator, Page, TestInfo } from '@playwright/test';
-import { expect } from '../../src/check.ts';
+import { expect, type Vos } from '../../src/check.ts';
 import { accountLabel, BANK, CASH, menu, plain, t } from '../finanzen/steps.ts';
 
 // The second pass of the treasury (docs/browserpruefung.md, "Vorjahr"):
@@ -238,4 +238,15 @@ export async function auditedYear(page: Page): Promise<number> {
   const { closed } = await pastYears(page);
   expect(await stateOf(page, closed - 1), `year before ${closed}`).toBe('CLOSED');
   return closed - 1;
+}
+
+/**
+ * The audit page reconciles with the sources as it opens (F8-iv): one at a
+ * time for all, and the same account not again within 5 s of its last
+ * one. The page keeps a result for a minute and waits a 429 out once on
+ * its own, but a reconciliation of another project running at that moment
+ * still answers 429 first, and Chromium logs it.
+ */
+export function allowBusyReconciliation(vos: Vos, ...years: number[]): void {
+  for (const year of years) vos.expectAnswer(`/api/years/${year}/audit/reconciliation`, 429);
 }

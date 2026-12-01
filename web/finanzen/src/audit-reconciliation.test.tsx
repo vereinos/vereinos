@@ -1,0 +1,340 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import helpDe from '../../../docs/hilfe/de/finanzen-abstimmung.md?raw';
+import de from './locales/de.json';
+import { createI18n } from './i18n';
+import { inboxListHref, shownGroups, sourceFinding, type SourceFinding } from './pages/audit-reconciliation';
+import { FakeServer } from './test/fake-server';
+import { button, click, field, plain, queryButton, renderApp, type, until, type Rendered } from './test/helpers';
+import {
+  type AuditReconciliation,
+  RECONCILE_CASH_GROUPS,
+  RECONCILE_SOURCE_GROUPS,
+  RECONCILE_STATES,
+  RECONCILE_VERDICTS,
+  type ReconcileGroups,
+  type ReconcileSource,
+  type ReconcileVerdict,
+  RIGHT_AUDIT,
+  RIGHT_READ,
+} from './types';
+
+const t = createI18n('de').t;
+const ALL_CLEAR = 'Kasse und Quellen passen zusammen';
+
+let server: FakeServer;
+beforeEach(() => {
+  server = new FakeServer();
+  server.rights = [RIGHT_READ, RIGHT_AUDIT];
+  server.today = '2027-02-10';
+  server.closeYear(2025);
+});
+
+function groups(extra: Partial<Record<keyof ReconcileGroups, number>> = {}): ReconcileGroups {
+  const g = {} as Record<string, unknown>;
+  for (const k of RECONCILE_CASH_GROUPS) g[k] = { count: extra[k] ?? 0, in_cents: (extra[k] ?? 0) * 1000, out_cents: 0 };
+  for (const k of RECONCILE_SOURCE_GROUPS) g[k] = { count: extra[k] ?? 0 };
+  return g as ReconcileGroups;
+}
+
+function src(extra: Partial<ReconcileSource> = {}): ReconcileSource {
+  return {
+    module: 'spenden',
+    name: { de: 'Spenden', en: 'Donations' },
+    kinds: [{ kind: 'donations.free', name: { de: 'Geldspenden', en: 'Donations' }, personal: true }],
+    cutoff_on: '2025-01-01',
+    state: 'complete',
+    groups: groups({ booked: 3 }),
+    gone_items: { items: [], count: 0, truncated: false },
+    missing_items: { items: [], count: 0, truncated: false },
+    ...extra,
+  };
+}
+
+function answer(verdict: ReconcileVerdict, sources: ReconcileSource[]): AuditReconciliation {
+  return { year: 2025, checked_at: '2027-02-10T09:30:00Z', verdict, sources };
+}
+
+const section = (app: Rendered) => app.container.querySelector<HTMLElement>('#abstimmung')!;
+const card = (app: Rendered, module: string) => app.container.querySelector<HTMLElement>(`[data-reconcile-source="${module}"]`)!;
+const group = (root: HTMLElement, key: string) => root.querySelector<HTMLElement>(`[data-group="${key}"]`);
+
+async function open(): Promise<Rendered> {
+  const app = await renderApp({ path: '/audit?year=2025' });
+  await until(() => !!app.container.querySelector('#abstimmung') && !!app.container.querySelector('[data-reconcile-verdict], [data-reconcile-error], [data-reconcile-need-read]'));
+  return app;
+}
+
+describe('texts', () => {
+  it('names every verdict, state and group in German and English, and only ok says all clear', () => {
+    for (const lng of ['de', 'en'] as const) {
+      const i18n = createI18n(lng, { fallbackLng: false });
+      const keys = [
+        ...RECONCILE_VERDICTS.map((v) => `reconciliation.verdict.${v}`),
+        ...RECONCILE_STATES.map((s) => `reconciliation.state.${s}`),
+        ...RECONCILE_STATES.filter((s) => s !== 'complete').map((s) => `reconciliation.todo.${s}`),
+        ...[...RECONCILE_CASH_GROUPS, ...RECONCILE_SOURCE_GROUPS].map((g) => `reconciliation.group.${g}`),
+      ];
+      for (const key of keys) expect(i18n.exists(key), `${lng} ${key}`).toBe(true);
+    }
+    const all = JSON.stringify(de.reconciliation);
+    expect(all.split('passen zusammen').length - 1).toBe(1);
+    expect(de.reconciliation.verdict.ok).toContain(ALL_CLEAR);
+    // No source is no all clear: what is not connected stays unchecked.
+    expect(de.reconciliation.verdict.no_sources).toContain('nicht geprüft');
+    // One word for the thing: "Abstimmung"; "abgleichen" only as a verb.
+    expect(JSON.stringify(de.reconciliation)).not.toMatch(/Abgleich\b|Abgleichs/);
+  });
+
+  it('speaks without "Kern", "Fassung", "Cursor", "Vertrag", "Versuch", "Epoch" and "Feed", also in the help', () => {
+    for (const text of [JSON.stringify(de.reconciliation), helpDe]) expect(text).not.toMatch(/Kern|Fassung|Cursor|Vertrag|Versuch|Epoch|Feed/);
+  });
+
+  it('every state that is not complete says what to do', () => {
+    for (const s of RECONCILE_STATES.filter((x) => x !== 'complete')) expect(t(`reconciliation.todo.${s}`)).toMatch(/abgleichen|Administration/);
+    expect(t('reconciliation.todo.unavailable')).toMatch(/Später erneut abgleichen.*Administration/);
+  });
+
+  it('shows the groups with entries and the two deviations always', () => {
+    expect(shownGroups(groups())).toEqual(['gone', 'missing_in_cash']);
+    expect(shownGroups(groups({ booked: 1, open: 2, not_fetched: 1 }))).toEqual(['booked', 'open', 'gone', 'not_fetched', 'missing_in_cash']);
+  });
+});
+
+describe('the sign of a source', () => {
+  // The check only where nothing stands out, as the verdict: never beside
+  // something open, not fetched, gone or missing.
+  const cases: [string, ReconcileSource['state'], Partial<Record<keyof ReconcileGroups, number>> | null, SourceFinding][] = [
+    ['all booked', 'complete', { booked: 3 }, 'clean'],
+    ['nothing in the year', 'complete', {}, 'clean'],
+    ['ignored and matched', 'complete', { matched: 1, ignored: 2, ignored_cutoff: 1, superseded: 1 }, 'clean'],
+    ['open', 'complete', { booked: 1, open: 12 }, 'pending'],
+    ['not fetched', 'complete', { not_fetched: 1 }, 'pending'],
+    ['gone', 'complete', { booked: 1, gone: 1 }, 'deviation'],
+    ['missing', 'complete', { booked: 1, missing_in_cash: 1 }, 'deviation'],
+    ['missing and open', 'complete', { open: 3, missing_in_cash: 1 }, 'deviation'],
+    ['gone and not fetched', 'complete', { gone: 1, not_fetched: 2 }, 'deviation'],
+    ['complete without groups', 'complete', null, 'incomplete'],
+    ['unavailable', 'unavailable', null, 'incomplete'],
+    ['timeout', 'timeout', null, 'incomplete'],
+  ];
+  const icon: Record<SourceFinding, string> = { clean: 'check', deviation: 'alert', pending: 'clock', incomplete: 'warn' };
+
+  it.each(cases)('%s', async (_, state, g, want) => {
+    const s = src({ state, groups: g === null ? null : groups(g) });
+    expect(sourceFinding(s)).toBe(want);
+    server.reconciliation[2025] = answer(want === 'clean' ? 'ok' : want === 'deviation' ? 'deviations' : want === 'pending' ? 'pending' : 'incomplete', [s]);
+    const app = await open();
+    const c = card(app, 'spenden');
+    const icons = [...c.querySelectorAll('svg[data-icon]')].map((x) => x.getAttribute('data-icon'));
+    expect(icons).toEqual([icon[want]]);
+    expect(c.textContent!.includes(t('reconciliation.finding.clean'))).toBe(want === 'clean');
+    expect(c.querySelector('[data-reconcile-state]')!.textContent).toBe(t(`reconciliation.state.${state}`));
+    // The sign of the card never says more than the verdict.
+    expect(section(app).querySelector('[data-reconcile-verdict]')!.getAttribute('data-reconcile-verdict') === 'ok').toBe(want === 'clean');
+    app.container.remove();
+  });
+});
+
+describe('the section on the audit page', () => {
+  it('says the sentence of every verdict; "passen zusammen" only for ok', async () => {
+    const cases: [ReconcileVerdict, ReconcileSource[]][] = [
+      ['no_sources', []],
+      ['deviations', [src({ groups: groups({ booked: 1, missing_in_cash: 1 }), missing_items: { items: [{ id: '7e57c0de-0000-4000-8000-000000000999', rev: 1 }], count: 1, truncated: false } })]],
+      ['incomplete', [src({ state: 'unavailable', groups: null })]],
+      ['pending', [src({ groups: groups({ booked: 1, open: 1 }) })]],
+      ['ok', [src()]],
+    ];
+    for (const [verdict, sources] of cases) {
+      server.reconciliation[2025] = answer(verdict, sources);
+      const app = await open();
+      const text = plain(section(app).textContent ?? '');
+      expect(text, verdict).toContain(t(`reconciliation.verdict.${verdict}`));
+      expect(text.includes(ALL_CLEAR), verdict).toBe(verdict === 'ok');
+      app.container.remove();
+    }
+  });
+
+  it('shows per source its name, state in words, groups with count and amount, and the cutoff', async () => {
+    server.reconciliation[2025] = answer('deviations', [
+      src({
+        groups: groups({ booked: 3, open: 1, gone: 1, not_fetched: 2, missing_in_cash: 1 }),
+        gone_items: { items: [{ n: 41, date: '2025-03-02', kind: 'donations.free', direction: 'OUT', amount_cents: 1234, state: 'BOOKED' }], count: 1, truncated: false },
+        missing_items: { items: [{ id: '7e57c0de-0000-4000-8000-000000000999', rev: 2 }], count: 1, truncated: false },
+      }),
+      src({ module: 'beitraege', name: { de: 'Beiträge', en: 'Fees' }, state: 'unavailable', groups: null }),
+    ]);
+    const app = await open();
+    const spenden = card(app, 'spenden');
+    expect(spenden.querySelector('h3')!.textContent).toBe('Spenden');
+    expect(spenden.querySelector('[data-reconcile-state]')!.textContent).toBe(t('reconciliation.state.complete'));
+    expect(spenden.querySelector('[data-reconcile-finding]')!.getAttribute('data-reconcile-finding')).toBe('deviation');
+    expect(spenden.textContent).toContain('Stichtag: 01.01.2025 – ab diesem Tag verfolgt die Kasse die Quelle.');
+    const row = (k: string) => plain(`${group(spenden, k)!.querySelector('dt')!.textContent}|${group(spenden, k)!.querySelector('[data-count]')!.textContent}`);
+    expect(row('booked')).toBe(`${t('reconciliation.group.booked')}|3 · +30,00 €`);
+    expect(row('missing_in_cash')).toBe(`${t('reconciliation.group.missing_in_cash')}|1`);
+    expect(row('not_fetched')).toBe(`${t('reconciliation.group.not_fetched')}|2`);
+    expect(group(spenden, 'matched')).toBeNull();
+    // Each group with entries says what it means.
+    for (const k of ['booked', 'open', 'gone', 'not_fetched', 'missing_in_cash']) {
+      expect(group(spenden, k)!.querySelector('[data-explain]')!.textContent, k).toBe(t(`reconciliation.explain.${k}`));
+    }
+    const gone = spenden.querySelector<HTMLAnchorElement>('[data-reconcile-hint="gone"] a')!;
+    expect(gone.getAttribute('href')).toBe('/inbox/41');
+    expect(plain(gone.textContent ?? '')).toBe('02.03.2025 · Geldspenden · −12,34 € · Gebucht');
+    expect(spenden.querySelector('[data-reconcile-hint="missing_in_cash"]')!.textContent).toContain('Kennung des Eintrags: 7e57c0de-0000-4000-8000-000000000999 (Version 2)');
+    expect(group(spenden, 'not_fetched')!.querySelector('a')!.getAttribute('href')).toBe('/inbox#quelle-spenden');
+    expect(group(spenden, 'open')!.querySelector('a')!.getAttribute('href')).toBe('/inbox?source=spenden&year=2025');
+    expect(group(spenden, 'booked')!.querySelector('a')!.getAttribute('href')).toBe('/inbox?source=spenden&year=2025&state=BOOKED');
+    // The hint of open no longer repeats the row.
+    expect(spenden.querySelector('[data-reconcile-hint="open"]')).toBeNull();
+    const fees = card(app, 'beitraege');
+    expect(fees.querySelector('[data-reconcile-state]')!.textContent).toBe(t('reconciliation.state.unavailable'));
+    expect(fees.querySelector('[data-reconcile-finding]')).toBeNull();
+    expect(fees.querySelector('.text-error')).toBeNull();
+    expect(fees.textContent).toContain(t('reconciliation.todo.unavailable'));
+    expect(fees.querySelector('[data-reconcile-todo]')!.textContent).toBe(`Die Einträge dieser Quelle sind nicht geprüft. ${t('reconciliation.todo.unavailable')}`);
+    expect(fees.querySelector('[data-group]')).toBeNull();
+    // The help as a word, never only a symbol.
+    const help = [...section(app).querySelectorAll('a')].find((a) => a.getAttribute('href')?.endsWith('/hilfe/finanzen-abstimmung#abstimmung'));
+    expect(help?.textContent).toBe(t('reconciliation.help'));
+    // Not stored, not in the report: on the page, with the time.
+    const note = section(app).querySelector('[data-reconcile-note]')!;
+    expect(note.textContent).toContain('Stand der Abstimmung: ');
+    expect(note.textContent).toContain('Notiert das Ergebnis mit Datum und Uhrzeit');
+    expect(note.textContent).toContain('weder im Prüfentwurf noch im Prüfbericht');
+    // Deviation and a source without answer: the verdict says both.
+    expect(section(app).querySelector('[data-reconcile-verdict]')!.textContent).toBe(`${t('reconciliation.verdict.deviations')} ${t('reconciliation.alsoIncomplete')}`);
+  });
+
+  it('links every group with a list in the ledger inbox to it, matched to the matched ones', async () => {
+    server.reconciliation[2025] = answer('pending', [src({ groups: groups({ matched: 2, ignored_cutoff: 1, ignored: 1, superseded: 1, open: 1 }) })]);
+    const app = await open();
+    const spenden = card(app, 'spenden');
+    const href = (k: string) => group(spenden, k)!.querySelector('a')?.getAttribute('href');
+    expect(href('matched')).toBe('/inbox?source=spenden&year=2025&state=MATCHED');
+    expect(href('ignored_cutoff')).toBe('/inbox?source=spenden&year=2025&state=IGNORED');
+    expect(href('ignored')).toBe('/inbox?source=spenden&year=2025&state=IGNORED');
+    // Both lead to all ignored ones; the texts say so and differ.
+    const text = (k: string) => group(spenden, k)!.querySelector('a')!.textContent;
+    expect(text('ignored_cutoff')).not.toBe(text('ignored'));
+    for (const k of ['ignored_cutoff', 'ignored']) expect(group(spenden, k)!.querySelector('[data-explain]')!.textContent).toContain('Die Liste zeigt alle ignorierten Vorschläge, mit Grund.');
+    expect(href('superseded')).toBe('/inbox?source=spenden&year=2025&state=SUPERSEDED');
+    expect(href('open')).toBe('/inbox?source=spenden&year=2025');
+    expect(group(spenden, 'matched')!.textContent).toContain('Seht euch Stichproben an');
+    expect(t('reconciliation.explain.matched')).not.toMatch(/in Ordnung/);
+    expect(inboxListHref('a-b', 2025, null)).toBe('/inbox?source=a-b&year=2025');
+  });
+
+  it('the status is there all along: it says the loading and then the result, the result is busy meanwhile', async () => {
+    let release = () => {};
+    server.reconciliationHold = new Promise((r) => (release = r));
+    server.reconciliation[2025] = answer('ok', [src()]);
+    const app = await renderApp({ path: '/audit?year=2025' });
+    await until(() => app.text().includes(t('reconciliation.loading')));
+    const status = section(app).querySelector<HTMLElement>('[data-reconcile-status]')!;
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.getAttribute('aria-live')).toBe('polite');
+    expect(section(app).querySelector('[data-reconcile-result]')!.getAttribute('aria-busy')).toBe('true');
+    release();
+    server.reconciliationHold = null;
+    await until(() => app.text().includes(ALL_CLEAR));
+    expect(section(app).querySelector('[data-reconcile-status]')).toBe(status);
+    expect(status.textContent).toBe(t('reconciliation.verdict.ok'));
+    expect(section(app).querySelector('[data-reconcile-result]')!.getAttribute('aria-busy')).toBe('false');
+  });
+
+  it('shows the loading state while the sources are asked, and the audit page before that', async () => {
+    let release = () => {};
+    server.reconciliationHold = new Promise((r) => (release = r));
+    server.reconciliation[2025] = answer('ok', [src()]);
+    const app = await renderApp({ path: '/audit?year=2025' });
+    await until(() => app.text().includes(t('reconciliation.loading')));
+    expect(app.text()).toContain(t('audit.facts.title', { year: 2025 }));
+    expect(section(app).querySelector('[role="status"]')!.textContent).toContain('20 Sekunden');
+    release();
+    server.reconciliationHold = null;
+    await until(() => app.text().includes(ALL_CLEAR));
+  });
+
+  it('a failure says so with "Erneut abgleichen", which asks again', async () => {
+    server.failNext('GET', /\/audit\/reconciliation$/, 500, 'internal');
+    server.reconciliation[2025] = answer('pending', [src({ groups: groups({ open: 1 }) })]);
+    const app = await open();
+    expect(section(app).querySelector('[role="alert"]')!.textContent).toBe(t('reconciliation.failed'));
+    expect(app.text()).not.toContain(t('reconciliation.verdict.pending'));
+    const calls = server.callsTo('GET', '/api/years/2025/audit/reconciliation').length;
+    await click(button(section(app), t('reconciliation.again')));
+    await until(() => app.text().includes(t('reconciliation.verdict.pending')));
+    expect(server.callsTo('GET', '/api/years/2025/audit/reconciliation').length).toBe(calls + 1);
+  });
+
+  const RECONCILE = '/api/years/2025/audit/reconciliation';
+  const busy = () => server.failNext('GET', /\/audit\/reconciliation$/, 429, 'reconciliation_busy', {}, { 'Retry-After': '1' });
+
+  it('a 429 with Retry-After waits it out once on its own, as loading, without an error', async () => {
+    busy();
+    server.reconciliation[2025] = answer('ok', [src()]);
+    const app = await renderApp({ path: '/audit?year=2025' });
+    await until(() => app.text().includes(t('reconciliation.waiting')));
+    const status = section(app).querySelector('[data-reconcile-status]')!;
+    expect(status.textContent).toBe(t('reconciliation.waiting'));
+    expect(section(app).querySelector('[data-reconcile-error], [role="alert"]')).toBeNull();
+    expect(section(app).querySelector('[data-reconcile-result]')!.getAttribute('aria-busy')).toBe('true');
+    await until(() => app.text().includes(ALL_CLEAR));
+    expect(server.callsTo('GET', RECONCILE)).toHaveLength(2);
+    expect(app.text()).not.toContain(t('reconciliation.busy'));
+  });
+
+  it('a second 429 says the rest neutrally as a status, and "Erneut abgleichen" asks again', async () => {
+    busy();
+    busy();
+    server.reconciliation[2025] = answer('pending', [src({ groups: groups({ open: 1 }) })]);
+    const app = await renderApp({ path: '/audit?year=2025' });
+    await until(() => !!section(app).querySelector('[data-reconcile-error]'), { timeout: 8000 });
+    const note = section(app).querySelector<HTMLElement>('[data-reconcile-error]')!;
+    expect(note.getAttribute('data-reconcile-error')).toBe('busy');
+    expect(note.getAttribute('role')).toBe('status');
+    expect(note.textContent).toBe('Es läuft gerade eine Abstimmung. In ein paar Sekunden könnt ihr erneut abgleichen.');
+    expect(note.querySelector('.text-error')).toBeNull();
+    expect(section(app).querySelector('[role="alert"]')).toBeNull();
+    expect(server.callsTo('GET', RECONCILE)).toHaveLength(2);
+    await click(button(section(app), t('reconciliation.again')));
+    await until(() => app.text().includes(t('reconciliation.verdict.pending')));
+    expect(server.callsTo('GET', RECONCILE)).toHaveLength(3);
+  });
+
+  it('a 429 without Retry-After is not waited for', async () => {
+    server.failNext('GET', /\/audit\/reconciliation$/, 429, 'reconciliation_busy');
+    const app = await open();
+    expect(section(app).querySelector('[data-reconcile-error]')!.getAttribute('data-reconcile-error')).toBe('busy');
+    expect(server.callsTo('GET', RECONCILE)).toHaveLength(1);
+  });
+
+  it('keeps the result of a year: another year and back shows it with its time and asks nobody; "Erneut abgleichen" asks', async () => {
+    server.reconciliation[2025] = answer('ok', [src()]);
+    const app = await open();
+    expect(app.text()).toContain(ALL_CLEAR);
+    await type(field<HTMLSelectElement>(app.container, t('audit.year')), '2026');
+    await until(() => server.callsTo('GET', '/api/years/2026/audit/reconciliation').length === 1 && !!section(app).querySelector('[data-reconcile-verdict]'));
+    await type(field<HTMLSelectElement>(app.container, t('audit.year')), '2025');
+    await until(() => app.text().includes(ALL_CLEAR));
+    expect(server.callsTo('GET', RECONCILE)).toHaveLength(1);
+    expect(section(app).querySelector('[data-reconcile-note]')!.textContent).toContain('Stand der Abstimmung: ');
+    await click(button(section(app), t('reconciliation.again')));
+    await until(() => server.callsTo('GET', RECONCILE).length === 2 && app.text().includes(ALL_CLEAR));
+  });
+
+  it('403 says that the right to read is needed as well', async () => {
+    server.failNext('GET', /\/audit\/reconciliation$/, 403, 'forbidden');
+    const app = await open();
+    expect(section(app).textContent).toContain('Für die Abstimmung braucht es zusätzlich das Recht Lesen');
+    expect(queryButton(section(app), t('reconciliation.again'))).toBeUndefined();
+  });
+
+  it('asks only with both rights: without finanzen.lesen there is no call', async () => {
+    server.rights = [RIGHT_AUDIT];
+    const app = await renderApp({ path: '/audit?year=2025' });
+    await until(() => !!app.container.querySelector('h1'));
+    expect(server.callsTo('GET', /\/audit\/reconciliation$/)).toEqual([]);
+  });
+});

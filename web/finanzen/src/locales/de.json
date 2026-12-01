@@ -2570,5 +2570,90 @@
       "declineText": "Die Zählung wird nicht gespeichert, es wird nichts gebucht. Die Kasse gilt weiter als nicht gezählt.",
       "declineDone": "Antrag abgelehnt. Die Kasse gilt weiter als nicht gezählt."
     }
+  },
+  "reconciliation": {
+    "title": "Abstimmung mit den Quellen",
+    "help": "Hilfe zur Abstimmung",
+    "intro": "Die Kasse fragt jede angeschlossene Quelle des Eingangskorbs, welche Einträge sie für {{year}} hat, und vergleicht sie mit dem Eingangskorb.",
+    "needRead": "Für die Abstimmung braucht es zusätzlich das Recht Lesen („Kassenbuch, Konten und Auswertungen ansehen“). Das gibt die Administration in eurer Rolle.",
+    "loading": "Die Kasse gleicht mit den Quellen ab. Das kann bis zu 20 Sekunden dauern.",
+    "again": "Erneut abgleichen",
+    "checkedAt": "Stand der Abstimmung: {{time}}",
+    "notStored": "Die Abstimmung wird nicht gespeichert; die Seite merkt sich das Ergebnis nur kurz (etwa eine Minute). Für ein neues tippt „Erneut abgleichen“. Sie steht weder im Prüfentwurf noch im Prüfbericht. Notiert das Ergebnis mit Datum und Uhrzeit, wenn es für eure Prüfung wichtig ist.",
+    "busy": "Es läuft gerade eine Abstimmung. In ein paar Sekunden könnt ihr erneut abgleichen.",
+    "waiting": "Kurze Pause nach der letzten Abstimmung. Gleich geht es weiter …",
+    "notChecked": "Die Einträge dieser Quelle sind nicht geprüft.",
+    "failed": "Die Abstimmung hat nicht geklappt. Bitte erneut abgleichen; bleibt es so, die Administration fragen.",
+    "verdict": {
+      "no_sources": "Am Eingangskorb ist keine Quelle angeschlossen, darum wurde nichts abgeglichen. Was nicht angeschlossen ist, etwa Spenden oder Beiträge, ist hier nicht geprüft.",
+      "deviations": "Kasse und Quellen weichen voneinander ab. Unten steht je Quelle, was nicht stimmt.",
+      "incomplete": "Nicht jede Quelle hat vollständig geantwortet. Ob Kasse und Quellen übereinstimmen, lässt sich so nicht sagen.",
+      "pending": "Bisher keine Abweichung, aber noch nicht alles abgeholt oder entschieden. Unten steht, was noch fehlt.",
+      "ok": "Kasse und Quellen passen zusammen."
+    },
+    "alsoIncomplete": "Außerdem hat nicht jede Quelle vollständig geantwortet.",
+    "state": {
+      "complete": "Antwort vollständig",
+      "unavailable": "nicht erreichbar",
+      "invalid": "Antwort unbrauchbar",
+      "missing": "nicht mehr vorhanden",
+      "busy": "ausgelastet",
+      "too_many": "zu viele Einträge",
+      "changed": "hat sich während der Abstimmung geändert",
+      "timeout": "Zeit abgelaufen"
+    },
+    "todo": {
+      "unavailable": "Die Quelle hat nicht geantwortet. Später erneut abgleichen; bleibt es so, die Administration fragen.",
+      "invalid": "Die Quelle hat eine Antwort geschickt, mit der die Kasse nichts anfangen kann. Bitte der Administration melden.",
+      "missing": "Die Quelle ist nicht mehr installiert oder liefert keine Einträge mehr. Die Administration weiß, warum.",
+      "busy": "Das System ist gerade ausgelastet. In ein paar Minuten erneut abgleichen.",
+      "too_many": "Die Quelle hat in diesem Jahr mehr Einträge, als eine Abstimmung lesen kann (100.000). Bitte der Administration melden.",
+      "changed": "Die Quelle wurde gerade aus einer Sicherung wiederhergestellt oder neu eingerichtet. Erneut abgleichen.",
+      "timeout": "Die Quellen werden nacheinander gefragt; die Zeit war um, bevor diese fertig war. Erneut abgleichen; bleibt es so, die Administration fragen."
+    },
+    "finding": {
+      "clean": "Passt: Alles aus dieser Quelle ist in der Kasse angekommen und entschieden.",
+      "deviation": "Kasse und Quelle weichen ab, siehe unten.",
+      "pending": "Noch nicht alles abgeholt oder entschieden, siehe unten."
+    },
+    "cutoff": "Stichtag: {{day}} – ab diesem Tag verfolgt die Kasse die Quelle.",
+    "group": {
+      "booked": "gebucht",
+      "matched": "verknüpft",
+      "ignored_cutoff": "ignoriert (vor dem Stichtag)",
+      "ignored": "ignoriert (anderer Grund)",
+      "open": "noch offen",
+      "superseded": "überholt (es gibt einen neueren Stand)",
+      "gone": "in der Quelle nicht mehr vorhanden",
+      "not_fetched": "noch nicht abgeholt",
+      "missing_in_cash": "fehlt in der Kasse"
+    },
+    "explain": {
+      "booked": "Als neue Buchung ins Kassenbuch übernommen.",
+      "matched": "Hier wurde nichts gebucht: Der Eintrag wurde einer Buchung zugeordnet, die schon im Kassenbuch stand. Seht euch Stichproben an.",
+      "ignored_cutoff": "Liegt vor dem Stichtag und wurde darum beim Abholen ignoriert; bis dahin hat die Kasse von Hand gebucht. Die Liste zeigt alle ignorierten Vorschläge, mit Grund.",
+      "ignored": "Jemand hat den Vorschlag bewusst ignoriert, etwa weil er schon von Hand gebucht war. Die Liste zeigt alle ignorierten Vorschläge, mit Grund.",
+      "open": "Abgeholt, aber weder gebucht noch ignoriert. Das entscheidet im Eingangskorb, wer buchen darf.",
+      "superseded": "Die Quelle hat den Eintrag später geändert oder storniert; es zählt der neuere Stand.",
+      "gone": "Die Kasse hat diese Einträge, die Quelle meldet sie für das Jahr aber nicht mehr – etwa weil sie dort gelöscht, auf einen anderen Tag gelegt oder aus einer Sicherung wiederhergestellt wurde.",
+      "not_fetched": "Die Quelle hat diese Einträge, im Eingangskorb sind sie noch nicht. Wer buchen darf, holt sie dort mit „Jetzt abholen“.",
+      "missing_in_cash": "Die Quelle meldet diese Einträge, und die Kasse hätte sie beim Abholen schon bekommen müssen – sie hat sie aber nicht."
+    },
+    "link": {
+      "booked": "Gebuchte Vorschläge von {{name}} aus {{year}}",
+      "matched": "Verknüpfte Vorschläge von {{name}} aus {{year}}",
+      "ignored_cutoff": "Ignorierte Vorschläge von {{name}} aus {{year}}, darunter die vor dem Stichtag",
+      "ignored": "Ignorierte Vorschläge von {{name}} aus {{year}}, darunter die aus anderem Grund",
+      "open": "Offene Vorschläge von {{name}} aus {{year}}",
+      "superseded": "Überholte Vorschläge von {{name}} aus {{year}}",
+      "not_fetched": "{{name}} im Eingangskorb"
+    },
+    "hint": {
+      "missing_in_cash": "Gebt diese Kennungen an Kassenwart und Administration weiter; sie klären mit der Quelle, was dahintersteckt.",
+      "gone": "Fragt den Kassenwart; er klärt es mit der Quelle. Jeder Eintrag führt zum Vorschlag im Eingangskorb."
+    },
+    "missingItem": "Kennung des Eintrags: {{id}} (Version {{rev}})",
+    "goneItem": "{{day}} · {{kind}} · {{amount}} · {{state}}",
+    "truncated": "Hier stehen die ersten {{max}} von {{count}}."
   }
 }

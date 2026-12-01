@@ -12,6 +12,7 @@ import type {
   AuditDraft,
   AuditNote,
   AuditPage,
+  AuditReconciliation,
   Budget,
   BudgetDetail,
   BudgetLine,
@@ -55,7 +56,7 @@ export interface Call {
   body: any;
 }
 
-type Answer = { status: number; body?: unknown; file?: { text: string; type: string } };
+type Answer = { status: number; body?: unknown; file?: { text: string; type: string }; headers?: Record<string, string> };
 
 let ids = 0;
 const newId = (prefix: string) => `${prefix}-${++ids}`;
@@ -202,6 +203,10 @@ export class FakeServer {
   auditDrafts: (AuditDraft & { signedByMe?: boolean })[] = [];
   /** The audit notes. */
   audits: AuditNote[] = [];
+  /** GET /api/years/{year}/audit/reconciliation by year (F8-iv); without one: no source connected. */
+  reconciliation: Record<number, AuditReconciliation> = {};
+  /** While set, the reconciliation waits for it (only that call). */
+  reconciliationHold: Promise<void> | null = null;
   /** The versions of the budgets, oldest first, each with its lines (F5-i). */
   budgets: (Omit<Budget, 'in_cents' | 'out_cents' | 'lines_sha256'> & { lines: BudgetLine[] })[] = [];
   /** The reserves (F6-i) without their moves, in the order created. */
@@ -222,8 +227,8 @@ export class FakeServer {
     vi.stubGlobal('fetch', (input: string, init?: RequestInit) => this.fetch(input, init));
   }
 
-  failNext(method: string, path: RegExp, status: number, code?: string, extra: Record<string, unknown> = {}) {
-    this.failures.push({ method, path, answer: { status, body: code ? { error: code, ...extra } : undefined } });
+  failNext(method: string, path: RegExp, status: number, code?: string, extra: Record<string, unknown> = {}, headers?: Record<string, string>) {
+    this.failures.push({ method, path, answer: { status, body: code ? { error: code, ...extra } : undefined, headers } });
   }
 
   callsTo(method: string, path: string | RegExp): Call[] {
@@ -842,6 +847,10 @@ export class FakeServer {
         const note = this.audits.find((a) => a.year === year);
         return note ? file(`<!doctype html><title>Bericht der Kassenprüfung ${year}</title>`) : no(404, 'not_found');
       }
+      if (method === 'GET' && seg[5] === 'reconciliation') {
+        if (!audit || !this.rights.includes(RIGHT_READ)) return no(403, 'forbidden');
+        return ok(this.reconciliation[year] ?? { year, checked_at: '2027-02-10T09:30:00Z', verdict: 'no_sources', sources: [] });
+      }
       if (!audit) return no(403, 'forbidden');
       const page = this.auditOf(year);
       if (method === 'GET' && !seg[5]) return ok(page);
@@ -1231,13 +1240,14 @@ export class FakeServer {
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
     this.calls.push({ method, path: input, body });
     if (this.hold) await this.hold;
+    if (this.reconciliationHold && input.endsWith('/audit/reconciliation')) await this.reconciliationHold;
     const i = this.failures.findIndex((f) => f.method === method && f.path.test(input));
     const answer = i >= 0 ? this.failures.splice(i, 1)[0]!.answer : this.answer(method, input, body);
     if (answer.status === 204) return new Response(null, { status: 204 });
     if (answer.file) return new Response(answer.file.text, { status: answer.status, headers: { 'Content-Type': answer.file.type } });
     return new Response(answer.body === undefined ? '' : JSON.stringify(answer.body), {
       status: answer.status,
-      headers: answer.body === undefined ? {} : { 'Content-Type': 'application/json' },
+      headers: { ...(answer.body === undefined ? {} : { 'Content-Type': 'application/json' }), ...answer.headers },
     });
   }
 

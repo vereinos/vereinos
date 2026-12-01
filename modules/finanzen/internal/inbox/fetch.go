@@ -40,6 +40,9 @@ const (
 	DailyBudget = 5*time.Minute - PageTimeout
 	DailyHard   = 5 * time.Minute
 	DailyPages  = 50
+	// ReconcileRest lies between the end of a successful reconciliation
+	// and the next one of the same account.
+	ReconcileRest = 5 * time.Second
 )
 
 // ErrFetchRunning means a fetch runs already.
@@ -56,6 +59,7 @@ type Store interface {
 	ResetInboxSource(ctx context.Context, module, epoch string, head int64, sub string) error
 	InboxSourceFailed(ctx context.Context, module, code string) (store.LedgerSource, error)
 	MarkInboxNotified(ctx context.Context, module, failingSince string) error
+	ReconcileRows(ctx context.Context, module string, year int) (store.ReconcileInput, error)
 }
 
 // Notifier sends a notification (*notify.Sender).
@@ -85,6 +89,7 @@ type Config struct {
 	DailyBudget    time.Duration
 	DailyHard      time.Duration
 	DailyPages     int
+	ReconcileRest  time.Duration
 }
 
 // Fetcher fetches the sources; one fetch at a time in the module.
@@ -92,10 +97,15 @@ type Fetcher struct {
 	cfg Config
 	// running holds a token while a fetch runs.
 	running chan struct{}
+	// reconciling holds a token while a reconciliation runs (ids.go).
+	reconciling chan struct{}
 
 	mu sync.Mutex
 	// dailyTried is the day the daily run last tried each source.
 	dailyTried map[string]time.Time
+	// reconcileRest is, per account, the end of its rest after a
+	// successful reconciliation (ids.go).
+	reconcileRest map[string]time.Time
 }
 
 // New returns a fetcher.
@@ -113,13 +123,15 @@ func New(cfg Config) *Fetcher {
 	def(&cfg.ManualHard, ManualHard)
 	def(&cfg.DailyBudget, DailyBudget)
 	def(&cfg.DailyHard, DailyHard)
+	def(&cfg.ReconcileRest, ReconcileRest)
 	if cfg.DailyPages <= 0 {
 		cfg.DailyPages = DailyPages
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.New(slog.DiscardHandler)
 	}
-	return &Fetcher{cfg: cfg, running: make(chan struct{}, 1), dailyTried: map[string]time.Time{}}
+	return &Fetcher{cfg: cfg, running: make(chan struct{}, 1), reconciling: make(chan struct{}, 1), dailyTried: map[string]time.Time{},
+		reconcileRest: map[string]time.Time{}}
 }
 
 // Result is what a fetch did with one source. Error is the code of a

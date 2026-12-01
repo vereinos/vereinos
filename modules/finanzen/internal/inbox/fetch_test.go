@@ -84,6 +84,8 @@ func newEnv(t *testing.T, opts store.Options, cfg func(*Config)) *env {
 		Notifier: notify.New(notify.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client}),
 		Logger:   slog.New(slog.NewJSONHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		Pause:    time.Millisecond, BusyWait: 10 * time.Millisecond, PageTimeout: 2 * time.Second,
+		// Tests reconcile one after the other as one account.
+		ReconcileRest: time.Nanosecond,
 	}
 	if cfg != nil {
 		cfg(&c)

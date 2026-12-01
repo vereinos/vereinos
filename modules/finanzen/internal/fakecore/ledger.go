@@ -65,6 +65,14 @@ type LedgerFeed struct {
 	Body func(after int64, limit int) []byte
 	// Hold makes every page hang until the request ends.
 	Hold bool
+
+	// The IDs of a year (/ids): IDsStatus answers every request with it,
+	// IDsBusy answers this many requests 429 first, IDsBody, if set, is
+	// the answer 200, and IDsHold makes every request hang until it ends.
+	IDsStatus int
+	IDsBusy   int
+	IDsBody   func(year int, after int64, limit int) []byte
+	IDsHold   bool
 }
 
 type ledger struct {
@@ -74,11 +82,14 @@ type ledger struct {
 	sourcesHold   chan struct{}
 	feeds         map[string]*LedgerFeed
 	calls         map[string]int
+	idsCalls      map[string]int
 }
 
 // ledgerOf returns the state of the ledger routes, set up on first use.
 func (c *Core) ledgerOf() *ledger {
-	c.ledgerOnce.Do(func() { c.ledger = &ledger{feeds: map[string]*LedgerFeed{}, calls: map[string]int{}} })
+	c.ledgerOnce.Do(func() {
+		c.ledger = &ledger{feeds: map[string]*LedgerFeed{}, calls: map[string]int{}, idsCalls: map[string]int{}}
+	})
 	return c.ledger
 }
 
@@ -230,36 +241,72 @@ func (c *Core) ledgerFeedHandler(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]any{"contract": "vos-ledger.v1", "module": module, "epoch": f.Epoch, "head": head, "entries": page})
 }
 
+// LedgerIDsCalls is the number of requests of /ids for module so far.
+func (c *Core) LedgerIDsCalls(module string) int {
+	l := c.ledgerOf()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.idsCalls[module]
+}
+
+// ledgerIDsHandler answers the IDs of the entries of year after after,
+// at most limit, like the core forwards them.
 func (c *Core) ledgerIDsHandler(w http.ResponseWriter, r *http.Request) {
 	if !c.client(r) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
 		return
 	}
 	module := r.PathValue("module")
-	year := r.URL.Query().Get("year")
-	l := c.ledgerOf()
-	l.mu.Lock()
-	feed, ok := l.feeds[module]
+	q := r.URL.Query()
+	year, err1 := strconv.Atoi(q.Get("year"))
+	after, err2 := strconv.ParseInt(q.Get("after"), 10, 64)
+	limit, err3 := strconv.Atoi(q.Get("limit"))
+	if err1 != nil || err2 != nil || err3 != nil || year < 2000 || year > 2100 || after < 0 || limit < 1 || limit > 2000 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_request"})
+		return
+	}
 	type id struct {
 		Seq int64  `json:"seq"`
 		ID  string `json:"id"`
 		Rev int    `json:"rev"`
 	}
-	ids := []id{}
-	epoch := ""
+	l := c.ledgerOf()
+	l.mu.Lock()
+	l.idsCalls[module]++
+	feed, ok := l.feeds[module]
+	var f LedgerFeed
 	if ok {
-		epoch = feed.Epoch
-		for _, e := range feed.Entries {
-			if len(e.Date) >= 4 && e.Date[:4] == year {
-				ids = append(ids, id{e.Seq, e.ID, e.Rev})
-			}
+		f = *feed
+		f.Entries = slices.Clone(feed.Entries)
+		if feed.IDsBusy > 0 {
+			feed.IDsBusy--
 		}
 	}
 	l.mu.Unlock()
-	if !ok {
+	switch {
+	case !ok:
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not_found"})
 		return
+	case f.IDsHold:
+		<-r.Context().Done()
+		return
+	case f.IDsBusy > 0:
+		w.Header().Set("Retry-After", "1")
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "busy"})
+		return
+	case f.IDsStatus != 0:
+		writeJSON(w, f.IDsStatus, map[string]string{"error": "source"})
+		return
+	case f.IDsBody != nil:
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(f.IDsBody(year, after, limit))
+		return
 	}
-	y, _ := strconv.Atoi(year)
-	writeJSON(w, http.StatusOK, map[string]any{"contract": "vos-ledger-ids.v1", "module": module, "epoch": epoch, "year": y, "ids": ids})
+	ids := []id{}
+	for _, e := range f.Entries {
+		if e.Seq > after && len(ids) < limit && len(e.Date) >= 4 && e.Date[:4] == strconv.Itoa(year) {
+			ids = append(ids, id{e.Seq, e.ID, e.Rev})
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"contract": "vos-ledger-ids.v1", "module": module, "epoch": f.Epoch, "year": year, "ids": ids})
 }

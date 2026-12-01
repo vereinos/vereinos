@@ -331,7 +331,8 @@ func (rt route) allows(sess *session.Session) bool {
 // confirming or declining that request abschliessen or bestaetigen), reading,
 // confirming and declining approvals any right of approvalRights, then
 // mayDecide by action (a sub cash box reads and withdraws its own), the audit page and the drafts
-// of the audit note finanzen.pruefen (its report finanzen.lesen), every other change, the departments and roles of the
+// of the audit note finanzen.pruefen (its report finanzen.lesen, the
+// reconciliation with the sources finanzen.lesen with finanzen.pruefen, F8-iv), every other change, the departments and roles of the
 // core, the sub cash boxes and the setup wizard (reading its state too)
 // finanzen.einrichten; opening and closing a cash box both
 // finanzen.einrichten and finanzen.buchen (R3-j); the ledger inbox reading
@@ -391,6 +392,7 @@ func (s *server) routes() []route {
 		{pattern: "GET /api/years/{year}/audit", right: RightAudit, handler: s.getAudit},
 		{pattern: "POST /api/years/{year}/audit/drafts", right: RightAudit, handler: s.createAuditDraft},
 		{pattern: "GET /api/years/{year}/audit/report", right: RightRead, handler: s.getAuditReport},
+		{pattern: "GET /api/years/{year}/audit/reconciliation", allRights: []string{RightRead, RightAudit}, handler: s.getAuditReconciliation},
 		{pattern: "POST /api/audit-drafts/{id}/sign", right: RightAudit, handler: s.signAuditDraft},
 		{pattern: "POST /api/audit-drafts/{id}/discard", right: RightAudit, handler: s.discardAuditDraft},
 		{pattern: "GET /api/audit-drafts/{id}/report", right: RightAudit, handler: s.getAuditDraftReport},
