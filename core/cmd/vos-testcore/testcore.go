@@ -343,6 +343,7 @@ func (tc *TestCore) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/module/ledger", tc.ledgerSourcesAnswer)
 	mux.HandleFunc("GET /api/v1/module/ledger/{module}", tc.ledgerFeed)
 	mux.HandleFunc("POST /testcore/ledger/advance", tc.ledgerAdvance)
+	mux.HandleFunc("GET /api/v1/module/ledger/{module}/ids", tc.ledgerIDs)
 	mux.HandleFunc("POST /api/v1/module/notifications", tc.discard)
 	mux.HandleFunc("POST /api/v1/module/counters", tc.discard)
 	mux.Handle(topbar.Prefix, withLanguage(tc.topbar))

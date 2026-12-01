@@ -120,7 +120,7 @@ func newEnvAt(t *testing.T, path, today string, o store.Options) *env {
 		Notifier:  notify.New(notify.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client}),
 		ModuleURL: moduleURL,
 		Inbox: inbox.New(inbox.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client, Store: st,
-			Logger: e.log, Pause: time.Millisecond}),
+			Logger: e.log, Pause: time.Millisecond, ReconcileRest: time.Nanosecond}),
 		Calls:    vosauth.CallGuard{Keys: keys, Issuer: issuer, ModuleID: moduleID},
 		ModuleID: moduleID, Version: "test", Logger: e.log,
 		CorePublicURL: issuer,
