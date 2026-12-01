@@ -44,9 +44,13 @@ function addDays(iso: string, days: number): string {
 const row = (page: Page, text: string) => page.locator('[data-inbox-list] a').filter({ hasText: text });
 const sourceCard = (page: Page, module: string) => page.locator(`[data-inbox-source="${module}"]`);
 
-/** As in eingangskorb.spec.ts: a phone shot shows one screen, so it scrolls there; a desktop shot the page from the top. */
+/**
+ * As in eingangskorb.spec.ts: a phone shot shows one screen, so it scrolls
+ * there – to the middle, clear of the bar at the bottom –; a desktop shot
+ * the page from the top.
+ */
 async function checkAt(vos: { check: (name: string) => Promise<void> }, info: TestInfo, locator: Locator, name: string): Promise<void> {
-  if (info.project.use.hasTouch) await locator.scrollIntoViewIfNeeded();
+  if (info.project.use.hasTouch) await locator.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   else await locator.page().evaluate(() => window.scrollTo(0, 0));
   await vos.check(name);
 }
@@ -99,9 +103,10 @@ async function bookProposal(page: Page): Promise<void> {
   await expect(status(page, head!)).toBeVisible();
 }
 
-/** Books cents on day on the bank by hand with text. */
-async function bookByHand(page: Page, cents: number, day: string, text: string): Promise<void> {
-  await openMenuEntry(page, 'nav.book');
+/** Books cents on day on the bank by hand with text; next: from the page "Gebucht" of the booking before. */
+async function bookByHand(page: Page, cents: number, day: string, text: string, next = false): Promise<void> {
+  if (next) await page.getByRole('button', { name: t('book.next'), exact: true }).click();
+  else await openMenuEntry(page, 'nav.book');
   await input(page, 'form.account').selectOption({ label: accountLabel(BANK) });
   await input(page, 'form.category').selectOption({ label: 'Spenden' });
   await input(page, 'form.amount').fill(euro(cents));
@@ -146,7 +151,7 @@ test('Verknüpfen', async ({ page, vos }, info) => {
   const dayS = await input(page, 'inbox.book.day').inputValue();
   const handS = [addDays(dayS, 20), today()].sort()[0]!;
   await bookByHand(page, rowCents(n, 'L'), dayL, byHand(n, 'L'));
-  await bookByHand(page, rowCents(n, 'S'), handS, byHand(n, 'S'));
+  await bookByHand(page, rowCents(n, 'S'), handS, byHand(n, 'S'), true);
 
   // L: "Schon gebucht?" shows the booking by hand above the form.
   await toInbox(page);
