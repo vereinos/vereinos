@@ -81,7 +81,8 @@ func TestSchema(t *testing.T) {
 		"trigger reserve_moves_insert", "trigger reserve_moves_reversal", "trigger reserve_moves_immutable", "trigger reserve_moves_retained",
 		"trigger reserve_moves_balance", "trigger reserve_moves_retain",
 		"table approvals", "trigger approvals_insert", "trigger approvals_immutable", "trigger approvals_retained",
-		"table ledger_sources", "table ledger_inbox", "trigger ledger_sources_fixed", "trigger ledger_inbox_content", "trigger ledger_inbox_retained"} {
+		"table ledger_sources", "table ledger_inbox", "trigger ledger_sources_fixed", "trigger ledger_inbox_content", "trigger ledger_inbox_retained",
+		"trigger ledger_inbox_entry_insert", "trigger ledger_inbox_entry_update", "trigger ledger_inbox_decided", "index ledger_inbox_entry"} {
 		if !strings.Contains(first, want) {
 			t.Errorf("schema lacks %s", want)
 		}
