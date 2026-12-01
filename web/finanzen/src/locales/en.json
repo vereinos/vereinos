@@ -1908,7 +1908,7 @@
         "title": "Choose the source",
         "intro": "Which module should booking suggestions come from?",
         "legend": "Source",
-        "kinds": "Delivers: {{kinds}}",
+        "kinds": "Delivers: {{kinds}}.",
         "unreachable": "The core cannot reach the source right now. You can connect it anyway; fetching works once it is reachable again.",
         "need": "Please choose a source."
       },

@@ -1908,7 +1908,7 @@
         "title": "Quelle wählen",
         "intro": "Aus welchem Modul sollen Buchungsvorschläge kommen?",
         "legend": "Quelle",
-        "kinds": "Liefert: {{kinds}}",
+        "kinds": "Liefert: {{kinds}}.",
         "unreachable": "Der Kern erreicht die Quelle gerade nicht. Anschließen geht trotzdem, abholen erst, wenn sie wieder erreichbar ist.",
         "need": "Bitte wähle eine Quelle."
       },
