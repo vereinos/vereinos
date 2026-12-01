@@ -183,7 +183,7 @@ export class FakeServer {
   overview: Partial<Overview> = {};
   /** The state of the setup wizard; its steps come from the data, as on the server. */
   setupState: SetupState = 'open';
-  /** Overrides parts of GET /api/years/{year}/closing; checks named in failing are not met. */
+  /** Overrides parts of GET /api/years/{year}/closing; checks named in failing are not met, with their accounts (the row numbers for inbox_clear). */
   closingOverride: Record<number, Partial<YearChecklist>> = {};
   /** Points of the checklist not met, by year, with their accounts. */
   failing: Record<number, Partial<Record<string, string[]>>> = {};
@@ -305,8 +305,10 @@ export class FakeServer {
     const state = this.years.find((y) => y.year === year)?.state ?? 'OPEN';
     const failing = this.failing[year] ?? {};
     const checks: CheckItem[] = CHECK_KEYS.map((key) => {
-      const accounts = failing[key];
-      return { key, ok: accounts === undefined, accounts: accounts ?? [], ids: [] };
+      const listed = failing[key];
+      // inbox_clear names the rows of the ledger inbox (n), no accounts.
+      if (key === 'inbox_clear') return { key, ok: listed === undefined, accounts: [], ids: listed ?? [] };
+      return { key, ok: listed === undefined, accounts: listed ?? [], ids: [] };
     });
     const o = this.overviewOf(year);
     const bank = o.accounts.filter((a) => a.kind === 'BANK').map((a) => ({ account_id: a.id, closing_cents: a.closing_cents }));
@@ -328,6 +330,9 @@ export class FakeServer {
       closings: this.closings.filter((c) => c.year === year),
       reopenings: structuredClone(reopenings),
       reopen_blocked: blocked,
+      // The rows of a failing inbox_clear count as NEW without a conflict unless closingOverride says otherwise.
+      inbox: { new: failing.inbox_clear ?? [], conflicts: [] },
+      disturbed_sources: [],
       ...structuredClone(this.closingOverride[year] ?? {}),
     };
   }

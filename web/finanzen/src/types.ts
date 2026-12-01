@@ -504,6 +504,7 @@ export const CHECK_KEYS = [
   'counts_intact',
   'cash_counted',
   'no_drafts',
+  'inbox_clear',
   'carry_possible',
 ] as const;
 export type CheckKey = (typeof CHECK_KEYS)[number];
@@ -597,6 +598,10 @@ export interface YearChecklist {
   closings: YearClosing[] | null;
   reopenings: Reopening[] | null;
   reopen_blocked: string | null;
+  /** The numbers of inbox_clear by the list that shows them; a NEW row with an open conflict is in both. Not part of checklist_sha256. */
+  inbox?: { new: string[] | null; conflicts: string[] | null };
+  /** Module IDs of the connected sources whose last fetch failed; a hint only, not part of checklist_sha256. */
+  disturbed_sources?: string[] | null;
 }
 
 /** The body of POST /api/years/{year}/close. */

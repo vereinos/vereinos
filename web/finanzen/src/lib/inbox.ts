@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import type { TFunction } from 'i18next';
 import type {
   BookInboxBody,
   CoreSource,
@@ -165,6 +166,16 @@ export function filtered(f: InboxFilter): boolean {
 export function sourceName(name: LedgerName | null | undefined, module: string, lang: string): string {
   if (!name) return module;
   return (lang === 'de' ? name.de : name.en) || name.de || module;
+}
+
+/**
+ * The names of disturbed sources where the page has no list of the core at
+ * hand (the year closing): the names their manifests give, kept in the
+ * translations; the module ID, as sourceName, for a source not known there.
+ */
+export function knownSourceNames(modules: string[], lang: string, t: TFunction): string {
+  const names = modules.map((m) => t(`inbox.knownSource.${m}`, { defaultValue: m }));
+  return new Intl.ListFormat(lang, { type: 'conjunction' }).format(names);
 }
 
 /** A conflict not decided yet. */
