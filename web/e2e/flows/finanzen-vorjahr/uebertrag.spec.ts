@@ -5,6 +5,7 @@ import { printWidth, printWindow, type PrintWidth } from '../../src/printout.ts'
 import { accountLabel, BANK, bookIt, CASH, input, kind, openMenuEntry, plain, slot, status, t } from '../finanzen/steps.ts';
 import {
   accountId,
+  allowBusyReconciliation,
   askToClose,
   CASH_BOX,
   carryCorrections,
@@ -219,6 +220,7 @@ test('Übertragskorrektur Y-1 sichtbar', async ({ page, vos }, info) => {
   test.setTimeout(180_000);
   await signIn(page);
   const { closed, open } = await pastYears(page);
+  allowBusyReconciliation(vos, closed, open);
   const box = await accountId(page, CASH.code);
   const bank = await accountId(page, BANK.code);
   const corrections = await carryCorrections(page, open);

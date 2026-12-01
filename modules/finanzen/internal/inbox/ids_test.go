@@ -204,7 +204,7 @@ func TestReconcileSources(t *testing.T) {
 	})
 	e.core.SetLedgerFeed("spenden", fakecore.LedgerFeed{IDsStatus: http.StatusServiceUnavailable, Status: http.StatusServiceUnavailable})
 	before := e.dbState()
-	rec, err := e.f.Reconcile(ctx, 2026)
+	rec, err := e.f.Reconcile(ctx, 2026, "sub-pruefer")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,13 +248,13 @@ func TestReconcileSources(t *testing.T) {
 func TestReconcileCore(t *testing.T) {
 	e := newEnv(t, store.Options{}, nil)
 	e.core.SetLedgerSourcesStatus(http.StatusServiceUnavailable)
-	rec, err := e.f.Reconcile(context.Background(), 2026)
+	rec, err := e.f.Reconcile(context.Background(), 2026, "sub-pruefer")
 	if err != nil || rec.Verdict != VerdictIncomplete || rec.Sources[0].State != StateUnavailable || rec.Sources[0].Name != nil {
 		t.Fatalf("%+v %v", rec, err)
 	}
 	e.core.SetLedgerSourcesStatus(0)
 	e.core.SetLedgerSources()
-	rec, err = e.f.Reconcile(context.Background(), 2026)
+	rec, err = e.f.Reconcile(context.Background(), 2026, "sub-pruefer")
 	if err != nil || rec.Verdict != VerdictIncomplete || rec.Sources[0].State != StateMissing {
 		t.Fatalf("%+v %v", rec, err)
 	}
@@ -283,7 +283,7 @@ func TestReconcileBudget(t *testing.T) {
 	done := make(chan Reconciliation)
 	start := time.Now()
 	go func() {
-		rec, err := e.f.Reconcile(ctx, 2026)
+		rec, err := e.f.Reconcile(ctx, 2026, "sub-pruefer")
 		if err != nil {
 			t.Error(err)
 		}
@@ -292,7 +292,7 @@ func TestReconcileBudget(t *testing.T) {
 	for e.core.LedgerIDsCalls("beitraege") == 0 {
 		time.Sleep(5 * time.Millisecond)
 	}
-	if _, err := e.f.Reconcile(ctx, 2026); !errors.Is(err, ErrReconcileBusy) {
+	if _, err := e.f.Reconcile(ctx, 2026, "sub-pruefer"); !errors.Is(err, ErrReconcileBusy) {
 		t.Errorf("second: %v", err)
 	}
 	rec := <-done
@@ -307,7 +307,68 @@ func TestReconcileBudget(t *testing.T) {
 	if rec.Verdict != VerdictIncomplete || e.core.LedgerIDsCalls("ehrenamt")+e.core.LedgerIDsCalls("spenden") != 0 {
 		t.Errorf("%+v", rec)
 	}
-	if _, err := e.f.Reconcile(ctx, 2026); err != nil {
+	if _, err := e.f.Reconcile(ctx, 2026, "sub-pruefer"); err != nil {
 		t.Errorf("after: %v", err)
+	}
+}
+
+// TestReconcileRest: the account whose reconciliation just ended waits
+// ReconcileRest before its next one; another account does not.
+func TestReconcileRest(t *testing.T) {
+	const rest = 300 * time.Millisecond
+	e := newEnv(t, store.Options{}, func(c *Config) { c.ReconcileRest = rest })
+	e.core.SetLedgerFeed("beitraege", fakecore.LedgerFeed{Epoch: epochA})
+	ctx := context.Background()
+	if _, err := e.f.Reconcile(ctx, 2026, "sub-a"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.f.Reconcile(ctx, 2026, "sub-a"); !errors.Is(err, ErrReconcileBusy) {
+		t.Errorf("same account at once: %v", err)
+	}
+	if _, err := e.f.Reconcile(ctx, 2026, "sub-b"); err != nil {
+		t.Errorf("other account: %v", err)
+	}
+	time.Sleep(rest + 50*time.Millisecond)
+	if _, err := e.f.Reconcile(ctx, 2026, "sub-a"); err != nil {
+		t.Errorf("after the rest: %v", err)
+	}
+	if calls := e.core.LedgerIDsCalls("beitraege"); calls != 3 {
+		t.Errorf("asked the source %d times", calls)
+	}
+}
+
+// goneStore is a store whose source gone is disconnected between the list
+// of the sources and its rows.
+type goneStore struct {
+	Store
+	gone string
+}
+
+func (s goneStore) ReconcileRows(ctx context.Context, module string, year int) (store.ReconcileInput, error) {
+	if module == s.gone {
+		return store.ReconcileInput{}, store.ErrNotFound
+	}
+	return s.Store.ReconcileRows(ctx, module, year)
+}
+
+// TestReconcileDisconnected: a source disconnected during the
+// reconciliation is missing, the others are reconciled.
+func TestReconcileDisconnected(t *testing.T) {
+	e := newEnv(t, store.Options{}, func(c *Config) { c.Store = goneStore{Store: c.Store, gone: "beitraege"} })
+	ctx := context.Background()
+	if _, err := e.store.ConnectSource(ctx, "spenden", "2026-01-01", "sub-kasse"); err != nil {
+		t.Fatal(err)
+	}
+	e.core.SetLedgerSources(source("beitraege"), source("spenden"))
+	e.core.SetLedgerFeed("spenden", fakecore.LedgerFeed{Epoch: epochA})
+	rec, err := e.f.Reconcile(ctx, 2026, "sub-pruefer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rec.Sources) != 2 || rec.Sources[0].State != StateMissing || rec.Sources[0].Groups != nil || rec.Sources[1].State != StateComplete || rec.Verdict != VerdictIncomplete {
+		t.Fatalf("%+v", rec)
+	}
+	if e.core.LedgerIDsCalls("beitraege") != 0 {
+		t.Error("asked the disconnected source")
 	}
 }

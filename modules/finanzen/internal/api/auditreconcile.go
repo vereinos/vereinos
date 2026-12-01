@@ -13,9 +13,10 @@ import (
 
 // getAuditReconciliation is GET /api/years/{year}/audit/reconciliation
 // (F8-iv): every connected source of the ledger inbox against its IDs of
-// the year, live, nothing stored. 429 reconciliation_busy while one runs;
+// the year, live, nothing stored. 429 reconciliation_busy while one runs
+// or shortly after the caller's last one;
 // without sign-in to the core every source is unavailable.
-func (s *server) getAuditReconciliation(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
+func (s *server) getAuditReconciliation(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	year, ok := parseYear(r.PathValue("year"))
 	if !ok {
 		s.fail(w, r, store.ErrYearNotFound)
@@ -39,7 +40,7 @@ func (s *server) getAuditReconciliation(w http.ResponseWriter, r *http.Request, 
 		writeJSON(w, http.StatusOK, inbox.Unreachable(year, sources, time.Now()))
 		return
 	}
-	rec, err := s.Inbox.Reconcile(r.Context(), year)
+	rec, err := s.Inbox.Reconcile(r.Context(), year, sess.Sub)
 	if errors.Is(err, inbox.ErrReconcileBusy) {
 		w.Header().Set("Retry-After", "5")
 		apiError(w, http.StatusTooManyRequests, "reconciliation_busy")

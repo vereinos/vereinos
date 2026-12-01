@@ -46,7 +46,8 @@ const MaxIDPages = 50
 // idsLimit is limit of every request of IDs.
 const idsLimit = vosconform.MaxLedgerIDsPage
 
-// ErrReconcileBusy means a reconciliation runs already.
+// ErrReconcileBusy means a reconciliation runs already, or the same
+// account ended one less than Config.ReconcileRest ago.
 var ErrReconcileBusy = errors.New("inbox: reconciliation running")
 
 // idsPage is a page of vos-ledger-ids.v1.
@@ -209,16 +210,21 @@ func Unreachable(year int, sources []store.LedgerSource, now time.Time) Reconcil
 
 // Reconcile reconciles every connected source with its IDs of year, one
 // after the other within Config.ManualBudget; the sources the budget does
-// not reach are timeout. One reconciliation at a time, else
-// ErrReconcileBusy; it runs beside a fetch. Errors are those of the
-// store.
-func (f *Fetcher) Reconcile(ctx context.Context, year int) (Reconciliation, error) {
+// not reach are timeout. One reconciliation at a time, and the account sub
+// starts none within Config.ReconcileRest after its last one ended, else
+// ErrReconcileBusy: so nobody holds the one place by asking in a loop. It
+// runs beside a fetch. Errors are those of the store.
+func (f *Fetcher) Reconcile(ctx context.Context, year int, sub string) (Reconciliation, error) {
 	select {
 	case f.reconciling <- struct{}{}:
 	default:
 		return Reconciliation{}, ErrReconcileBusy
 	}
 	defer func() { <-f.reconciling }()
+	if !f.reconcileMay(sub) {
+		return Reconciliation{}, ErrReconcileBusy
+	}
+	defer f.reconcileEnded(sub)
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(ctx, f.cfg.ManualBudget)
 	defer cancel()
@@ -262,6 +268,11 @@ func (f *Fetcher) Reconcile(ctx context.Context, year int) (Reconciliation, erro
 			// between is above the cursor read here, so not_fetched, never
 			// gone.
 			in, err := f.cfg.Store.ReconcileRows(db, src.Module, year)
+			if errors.Is(err, store.ErrNotFound) {
+				// Disconnected since the list above.
+				res.State = StateMissing
+				break
+			}
 			if err != nil {
 				return Reconciliation{}, err
 			}
@@ -285,4 +296,26 @@ func (f *Fetcher) Reconcile(ctx context.Context, year int) (Reconciliation, erro
 	log.InfoContext(ctx, "finanzen: inbox reconciliation", "year", year, "sources", len(out.Sources), "verdict", out.Verdict,
 		"duration_ms", time.Since(start).Milliseconds())
 	return out, nil
+}
+
+// reconcileMay says whether sub may start a reconciliation now; it drops
+// the rests that are over.
+func (f *Fetcher) reconcileMay(sub string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	now := time.Now()
+	for k, until := range f.reconcileRest {
+		if !now.Before(until) {
+			delete(f.reconcileRest, k)
+		}
+	}
+	_, resting := f.reconcileRest[sub]
+	return !resting
+}
+
+// reconcileEnded starts the rest of sub.
+func (f *Fetcher) reconcileEnded(sub string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reconcileRest[sub] = time.Now().Add(f.cfg.ReconcileRest)
 }

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { CircleAlert, CircleCheck, Info, LoaderCircle } from 'lucide-react';
+import { CircleAlert, CircleCheck, Clock, Info, LoaderCircle, TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -11,7 +11,14 @@ import { formatDay, formatTime } from '@/lib/format';
 import { sourceName } from '@/lib/inbox';
 import { formatCents } from '@/lib/money';
 import { usePermissions } from '@/lib/rights';
-import { type AuditReconciliation, RECONCILE_CASH_GROUPS, type ReconcileGroups, type ReconcileSource, type ReconcileVerdict } from '@/types';
+import {
+  type AuditReconciliation,
+  type InboxState,
+  RECONCILE_CASH_GROUPS,
+  type ReconcileGroups,
+  type ReconcileSource,
+  type ReconcileVerdict,
+} from '@/types';
 
 /** The help page of the reconciliation (docs/hilfe/<lang>/finanzen-abstimmung.md). */
 export const RECONCILE_HELP = '/hilfe/finanzen-abstimmung';
@@ -27,10 +34,37 @@ export function shownGroups(g: ReconcileGroups): (keyof ReconcileGroups)[] {
   return [...cash, ...(g.not_fetched.count > 0 ? (['not_fetched'] as const) : []), 'missing_in_cash'];
 }
 
-/** The tone of a verdict: only ok is all clear, deviations a warning. */
-function tone(v: ReconcileVerdict): 'ok' | 'warn' | 'neutral' {
-  return v === 'ok' ? 'ok' : v === 'deviations' ? 'warn' : 'neutral';
+/**
+ * What stands out at a source, the same rule as the verdict: clean (the
+ * only one with a sign of success) when it answered completely and nothing
+ * is open, not fetched, gone or missing.
+ */
+export type SourceFinding = 'clean' | 'deviation' | 'pending' | 'incomplete';
+
+export function sourceFinding(s: Pick<ReconcileSource, 'state' | 'groups'>): SourceFinding {
+  const g = s.groups;
+  if (s.state !== 'complete' || g === null) return 'incomplete';
+  if (g.gone.count > 0 || g.missing_in_cash.count > 0) return 'deviation';
+  if (g.open.count > 0 || g.not_fetched.count > 0) return 'pending';
+  return 'clean';
 }
+
+/** The list of the ledger inbox a group links to: the state filter, or null for the list of open ones; groups without a list are absent. */
+const GROUP_LIST: Partial<Record<keyof ReconcileGroups, InboxState | null>> = {
+  booked: 'BOOKED',
+  matched: 'MATCHED',
+  ignored_cutoff: 'IGNORED',
+  ignored: 'IGNORED',
+  open: null,
+  superseded: 'SUPERSEDED',
+};
+
+/** The address of the proposals of module in year in state (null: the open ones). */
+export function inboxListHref(module: string, year: number, state: InboxState | null): string {
+  return `/inbox?source=${encodeURIComponent(module)}&year=${year}${state ? `&state=${state}` : ''}`;
+}
+
+const LINK = 'text-primary inline-flex min-h-12 items-center underline underline-offset-4';
 
 /**
  * The reconciliation of the year with the sources of the ledger inbox
@@ -44,11 +78,11 @@ export function AuditReconciliationSection({ year }: { year: number }) {
   const may = usePermissions();
   return (
     <section id="abstimmung" aria-labelledby="audit-reconciliation" data-reconciliation="" className="flex scroll-mt-20 flex-col gap-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-x-2">
         <h2 id="audit-reconciliation" className="text-title-large">
           {t('reconciliation.title')}
         </h2>
-        <HelpLink href={`${RECONCILE_HELP}#abstimmung`} label={t('reconciliation.help')} />
+        <HelpLink href={`${RECONCILE_HELP}#abstimmung`} label={t('reconciliation.help')} className="-ms-3" />
       </div>
       <p className="text-body-medium text-on-surface-variant">{t('reconciliation.intro', { year })}</p>
       {may.read ? <Body year={year} /> : <NeedRead />}
@@ -78,65 +112,80 @@ function Body({ year }: { year: number }) {
     refetchOnReconnect: false,
   });
   const again = (
-    <Button type="button" variant="ghost" className="self-start" disabled={q.isFetching} onClick={() => void q.refetch()}>
+    <Button type="button" variant="ghost" className="-ms-3 self-start px-3" disabled={q.isFetching} onClick={() => void q.refetch()}>
       {t('reconciliation.again')}
     </Button>
   );
-  if (q.isFetching) {
-    return (
-      <p role="status" className="text-body-medium inline-flex items-start gap-2">
-        <LoaderCircle aria-hidden="true" className="text-primary mt-0.5 size-5 shrink-0 animate-spin motion-reduce:animate-none" />
-        <span className="min-w-0 break-words">{t('reconciliation.loading')}</span>
-      </p>
-    );
-  }
-  if (q.isError) {
-    const e = q.error;
-    if (e instanceof ApiError && e.status === 403) return <NeedRead />;
-    const key = e instanceof ApiError && e.code === 'reconciliation_busy' ? 'reconciliation.busy' : 'reconciliation.failed';
-    return (
-      <div className="flex flex-col gap-1">
-        <p role="alert" className="text-body-medium inline-flex items-start gap-2">
-          <CircleAlert aria-hidden="true" className="text-error mt-0.5 size-5 shrink-0" />
-          <span className="min-w-0 break-words">{t(key)}</span>
-        </p>
-        {again}
-      </div>
-    );
-  }
-  if (!q.data) return null;
-  const r = q.data;
+  const forbidden = q.isError && q.error instanceof ApiError && q.error.status === 403;
+  if (forbidden && !q.isFetching) return <NeedRead />;
+  const r = !q.isFetching && !q.isError ? q.data : undefined;
   return (
     <>
-      <Verdict r={r} />
-      {r.sources.length > 0 && (
-        <ul className="flex flex-col gap-3">
-          {r.sources.map((s) => (
-            <SourceCard key={s.module} s={s} year={r.year} />
-          ))}
-        </ul>
-      )}
-      <div className="flex flex-col gap-1">
-        {again}
-        <p className="text-body-small text-on-surface-variant">{t('reconciliation.checkedAt', { time: formatTime(r.checked_at, i18n.language) })}</p>
+      {/* Always there, so that a screen reader hears the loading and then the result. */}
+      <div role="status" aria-live="polite" data-reconcile-status="" className="flex flex-col gap-2">
+        {q.isFetching ? (
+          <p className="text-body-medium inline-flex items-start gap-2">
+            <LoaderCircle aria-hidden="true" className="text-primary mt-0.5 size-5 shrink-0 animate-spin motion-reduce:animate-none" />
+            <span className="min-w-0 break-words">{t('reconciliation.loading')}</span>
+          </p>
+        ) : (
+          r && <Verdict r={r} />
+        )}
+      </div>
+      <div aria-busy={q.isFetching} data-reconcile-result="" className="flex flex-col gap-3">
+        {!q.isFetching && q.isError && (
+          <div className="flex flex-col gap-1">
+            <p role="alert" className="text-body-medium inline-flex items-start gap-2">
+              <CircleAlert aria-hidden="true" className="text-error mt-0.5 size-5 shrink-0" />
+              <span className="min-w-0 break-words">
+                {t(q.error instanceof ApiError && q.error.code === 'reconciliation_busy' ? 'reconciliation.busy' : 'reconciliation.failed')}
+              </span>
+            </p>
+            {again}
+          </div>
+        )}
+        {r && (
+          <>
+            <div data-reconcile-note="" className="text-body-medium border-outline-variant rounded-medium flex items-start gap-2 border p-3">
+              <Info aria-hidden="true" className="text-on-surface-variant mt-0.5 size-5 shrink-0" />
+              <div className="flex min-w-0 flex-col gap-1 break-words">
+                <p className="font-medium">{t('reconciliation.checkedAt', { time: formatTime(r.checked_at, i18n.language) })}</p>
+                <p>{t('reconciliation.notStored')}</p>
+              </div>
+            </div>
+            {r.sources.length > 0 && (
+              <ul className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
+                {r.sources.map((s) => (
+                  <SourceCard key={s.module} s={s} year={r.year} />
+                ))}
+              </ul>
+            )}
+            {again}
+          </>
+        )}
       </div>
     </>
   );
 }
 
+/** The tone of a verdict: only ok is all clear, deviations an error, the rest cannot tell or waits. */
 function Verdict({ r }: { r: AuditReconciliation }) {
   const { t } = useTranslation();
-  const k = tone(r.verdict);
-  const Icon = k === 'ok' ? CircleCheck : k === 'warn' ? CircleAlert : Info;
+  const v: ReconcileVerdict = r.verdict;
+  const Icon = v === 'ok' ? CircleCheck : v === 'deviations' ? CircleAlert : v === 'incomplete' ? TriangleAlert : v === 'pending' ? Clock : Info;
+  const alsoIncomplete = v === 'deviations' && r.sources.some((s) => sourceFinding(s) === 'incomplete');
   return (
-    <p data-reconcile-verdict={r.verdict} className={cn('text-body-large inline-flex items-start gap-2', k === 'warn' && 'text-error')}>
-      <Icon aria-hidden="true" className={cn('mt-0.5 size-6 shrink-0', k === 'ok' ? 'text-primary' : k === 'warn' ? 'text-error' : 'text-on-surface-variant')} />
-      <span className="min-w-0 break-words">{t(`reconciliation.verdict.${r.verdict}`)}</span>
+    <p data-reconcile-verdict={v} className={cn('text-body-large inline-flex items-start gap-2', v === 'deviations' && 'text-error')}>
+      <Icon aria-hidden="true" className={cn('mt-0.5 size-6 shrink-0', v === 'ok' ? 'text-primary' : v === 'deviations' ? 'text-error' : 'text-on-surface-variant')} />
+      <span className="min-w-0 break-words">
+        {t(`reconciliation.verdict.${v}`)}
+        {alsoIncomplete && ` ${t('reconciliation.alsoIncomplete')}`}
+      </span>
     </p>
   );
 }
 
-/** A hint below the groups: what it means, who can do what, the way there. */
+/** A hint below the groups: what to do, and the entries. */
 function Hint({ group, children }: { group: string; children: ReactNode }) {
   return (
     <div data-reconcile-hint={group} className="text-body-medium border-outline-variant flex flex-col gap-1 border-t pt-2">
@@ -145,53 +194,112 @@ function Hint({ group, children }: { group: string; children: ReactNode }) {
   );
 }
 
+function Line({ icon, className, children, ...data }: { icon: ReactNode; className?: string; children: ReactNode } & Record<`data-${string}`, string>) {
+  return (
+    <p className={cn('text-body-medium inline-flex items-start gap-2', className)} {...data}>
+      {icon}
+      <span className="min-w-0 break-words">{children}</span>
+    </p>
+  );
+}
+
+const ICON = 'mt-0.5 size-5 shrink-0';
+
+function FindingLine({ finding }: { finding: Exclude<SourceFinding, 'incomplete'> }) {
+  const { t } = useTranslation();
+  const icon =
+    finding === 'clean' ? (
+      <CircleCheck aria-hidden="true" data-icon="check" className={cn(ICON, 'text-primary')} />
+    ) : finding === 'deviation' ? (
+      <CircleAlert aria-hidden="true" data-icon="alert" className={cn(ICON, 'text-error')} />
+    ) : (
+      <Clock aria-hidden="true" data-icon="clock" className={cn(ICON, 'text-on-surface-variant')} />
+    );
+  return (
+    <Line icon={icon} className={cn(finding === 'deviation' && 'text-error')} data-reconcile-finding={finding}>
+      {t(`reconciliation.finding.${finding}`)}
+    </Line>
+  );
+}
+
 function SourceCard({ s, year }: { s: ReconcileSource; year: number }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const name = sourceName(s.name, s.module, lang);
-  const g = s.groups;
-  const complete = s.state === 'complete' && g !== null;
+  const finding = sourceFinding(s);
   const amount = (cents: number, dir: 'IN' | 'OUT') => `${dir === 'IN' ? '+' : '−'}${formatCents(cents, lang)}`;
   const kindName = (kind: string) => {
     const k = s.kinds?.find((x) => x.kind === kind);
     return k ? sourceName(k.name, kind, lang) : kind;
   };
-  const deviation = complete && (g.gone.count > 0 || g.missing_in_cash.count > 0);
+  const g = s.groups;
   return (
-    <li data-reconcile-source={s.module} className="bg-surface-container-low border-outline-variant rounded-medium flex flex-col gap-3 border p-4">
+    <li data-reconcile-source={s.module} className="bg-surface-container-low border-outline-variant rounded-medium flex min-w-0 flex-col gap-3 border p-4">
       <h3 className="text-title-medium break-words">{name}</h3>
-      <p className={cn('text-body-medium inline-flex items-start gap-2', !complete && 'text-error')} data-reconcile-state={s.state}>
-        {complete ? <CircleCheck aria-hidden="true" className="text-primary mt-0.5 size-5 shrink-0" /> : <CircleAlert aria-hidden="true" className="text-error mt-0.5 size-5 shrink-0" />}
-        <span className="min-w-0 break-words">{t(`reconciliation.state.${s.state}`)}</span>
-      </p>
-      {!complete && <p className="text-body-medium break-words">{t(`reconciliation.todo.${s.state}`)}</p>}
-      <p className="text-body-medium text-on-surface-variant">{t('reconciliation.cutoff', { day: formatDay(s.cutoff_on, lang) })}</p>
-      {complete && (
+      {finding === 'incomplete' || g === null ? (
         <>
-          <dl className="text-body-medium flex flex-col gap-1">
+          <Line icon={<TriangleAlert aria-hidden="true" data-icon="warn" className={cn(ICON, 'text-on-surface-variant')} />} data-reconcile-state={s.state}>
+            {t(`reconciliation.state.${s.state}`)}
+          </Line>
+          {s.state !== 'complete' && <p className="text-body-medium break-words">{t(`reconciliation.todo.${s.state}`)}</p>}
+        </>
+      ) : (
+        <>
+          <p className="text-body-medium text-on-surface-variant break-words" data-reconcile-state={s.state}>
+            {t(`reconciliation.state.${s.state}`)}
+          </p>
+          <FindingLine finding={finding} />
+        </>
+      )}
+      <p className="text-body-medium text-on-surface-variant break-words">{t('reconciliation.cutoff', { day: formatDay(s.cutoff_on, lang) })}</p>
+      {finding !== 'incomplete' && g !== null && (
+        <>
+          <dl className="text-body-medium flex flex-col gap-2">
             {shownGroups(g).map((k) => {
               const v = g[k];
               const money = 'in_cents' in v ? [v.in_cents > 0 ? amount(v.in_cents, 'IN') : null, v.out_cents > 0 ? amount(v.out_cents, 'OUT') : null].filter(Boolean) : [];
               const warn = (k === 'gone' || k === 'missing_in_cash') && v.count > 0;
+              const list = GROUP_LIST[k];
               return (
-                <div key={k} data-group={k} className={cn('flex flex-wrap justify-between gap-x-3', warn && 'text-error')}>
-                  <dt className={cn('min-w-0 break-words', !warn && 'text-on-surface-variant')}>{t(`reconciliation.group.${k}`)}</dt>
-                  <dd className="ms-auto text-end tabular-nums">
+                <div key={k} data-group={k} className="flex flex-wrap items-start justify-between gap-x-3">
+                  <dt className={cn('inline-flex min-w-0 items-start gap-1 break-words', warn ? 'text-error' : 'text-on-surface-variant')}>
+                    {warn && <CircleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
+                    <span>{t(`reconciliation.group.${k}`)}</span>
+                  </dt>
+                  <dd data-count="" className={cn('ms-auto text-end tabular-nums', warn && 'text-error')}>
                     <span>{v.count}</span>
                     {money.length > 0 && <span className="whitespace-nowrap"> · {money.join(' / ')}</span>}
                   </dd>
+                  {v.count > 0 && (
+                    <dd data-explain="" className="text-body-small text-on-surface-variant basis-full break-words">
+                      {t(`reconciliation.explain.${k}`)}
+                    </dd>
+                  )}
+                  {v.count > 0 && list !== undefined && (
+                    <dd className="basis-full">
+                      <Link to={inboxListHref(s.module, year, list)} className={LINK}>
+                        {t(`reconciliation.link.${k}`, { name, year })}
+                      </Link>
+                    </dd>
+                  )}
+                  {v.count > 0 && k === 'not_fetched' && (
+                    <dd className="basis-full">
+                      <Link to={`/inbox#quelle-${encodeURIComponent(s.module)}`} className={LINK}>
+                        {t('reconciliation.link.not_fetched', { name })}
+                      </Link>
+                    </dd>
+                  )}
                 </div>
               );
             })}
           </dl>
-          {!deviation && g.open.count === 0 && g.not_fetched.count === 0 && <p className="text-body-medium">{t('reconciliation.sourceOk')}</p>}
           {g.missing_in_cash.count > 0 && (
             <Hint group="missing_in_cash">
               <p>{t('reconciliation.hint.missing_in_cash')}</p>
               {s.missing_items.truncated && <p className="text-on-surface-variant">{t('reconciliation.truncated', { max: MAX_LIST, count: s.missing_items.count })}</p>}
               <ul className="flex flex-col gap-1">
                 {(s.missing_items.items ?? []).map((m) => (
-                  <li key={`${m.id}/${m.rev}`} className="font-mono text-body-small break-all">
+                  <li key={`${m.id}/${m.rev}`} className="text-body-small break-all">
                     {t('reconciliation.missingItem', { id: m.id, rev: m.rev })}
                   </li>
                 ))}
@@ -205,7 +313,7 @@ function SourceCard({ s, year }: { s: ReconcileSource; year: number }) {
               <ul className="flex flex-col gap-1">
                 {(s.gone_items.items ?? []).map((it) => (
                   <li key={it.n}>
-                    <Link to={`/inbox/${it.n}`} className="text-primary inline-flex min-h-12 items-center underline underline-offset-4">
+                    <Link to={`/inbox/${it.n}`} className={LINK}>
                       {t('reconciliation.goneItem', {
                         day: formatDay(it.date, lang),
                         kind: kindName(it.kind),
@@ -216,25 +324,6 @@ function SourceCard({ s, year }: { s: ReconcileSource; year: number }) {
                   </li>
                 ))}
               </ul>
-            </Hint>
-          )}
-          {g.not_fetched.count > 0 && (
-            <Hint group="not_fetched">
-              <p>{t('reconciliation.hint.not_fetched')}</p>
-              <Link to={`/inbox#quelle-${encodeURIComponent(s.module)}`} className="text-primary inline-flex min-h-12 items-center self-start underline underline-offset-4">
-                {t('reconciliation.toSource', { name })}
-              </Link>
-            </Hint>
-          )}
-          {g.open.count > 0 && (
-            <Hint group="open">
-              <p>{t('reconciliation.hint.open')}</p>
-              <Link
-                to={`/inbox?source=${encodeURIComponent(s.module)}&year=${year}`}
-                className="text-primary inline-flex min-h-12 items-center self-start underline underline-offset-4"
-              >
-                {t('reconciliation.toOpen', { name, year })}
-              </Link>
             </Hint>
           )}
         </>

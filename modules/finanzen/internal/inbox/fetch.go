@@ -40,6 +40,9 @@ const (
 	DailyBudget = 5*time.Minute - PageTimeout
 	DailyHard   = 5 * time.Minute
 	DailyPages  = 50
+	// ReconcileRest lies between the end of a reconciliation and the next
+	// one of the same account.
+	ReconcileRest = 5 * time.Second
 )
 
 // ErrFetchRunning means a fetch runs already.
@@ -86,6 +89,7 @@ type Config struct {
 	DailyBudget    time.Duration
 	DailyHard      time.Duration
 	DailyPages     int
+	ReconcileRest  time.Duration
 }
 
 // Fetcher fetches the sources; one fetch at a time in the module.
@@ -99,6 +103,9 @@ type Fetcher struct {
 	mu sync.Mutex
 	// dailyTried is the day the daily run last tried each source.
 	dailyTried map[string]time.Time
+	// reconcileRest is, per account, the end of its rest after a
+	// reconciliation (ids.go).
+	reconcileRest map[string]time.Time
 }
 
 // New returns a fetcher.
@@ -116,13 +123,15 @@ func New(cfg Config) *Fetcher {
 	def(&cfg.ManualHard, ManualHard)
 	def(&cfg.DailyBudget, DailyBudget)
 	def(&cfg.DailyHard, DailyHard)
+	def(&cfg.ReconcileRest, ReconcileRest)
 	if cfg.DailyPages <= 0 {
 		cfg.DailyPages = DailyPages
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.New(slog.DiscardHandler)
 	}
-	return &Fetcher{cfg: cfg, running: make(chan struct{}, 1), reconciling: make(chan struct{}, 1), dailyTried: map[string]time.Time{}}
+	return &Fetcher{cfg: cfg, running: make(chan struct{}, 1), reconciling: make(chan struct{}, 1), dailyTried: map[string]time.Time{},
+		reconcileRest: map[string]time.Time{}}
 }
 
 // Result is what a fetch did with one source. Error is the code of a

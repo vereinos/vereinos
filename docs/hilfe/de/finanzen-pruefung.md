@@ -22,7 +22,7 @@ Die Seite ist eine Hilfe: Sie sammelt, wo ihr genauer hinschauen solltet. Jeder 
 
 Ein leerer Abschnitt zeigt „Keine“. Je Abschnitt zeigt die Seite höchstens 1000 Einträge und sagt, wenn es mehr gibt; die übrigen findet ihr im Kassenbuch oder fragt den Kassenwart. Eine Warnung steht immer als Text da, nicht nur als Farbe: Ist die Kette unterbrochen, der Kettenkopf ein anderer oder eine Zählung verändert, steht „Achtung“ schon in der Überschrift, und der Abschnitt ist aufgeklappt. Solange das Jahr offen ist, könnt ihr die Seite schon ansehen; den Prüfvermerk gibt es erst nach dem [Jahresabschluss](/hilfe/finanzen-abschluss#abschluss).
 
-Ob alles, was Spenden, Beiträge und andere Quellen gemeldet haben, in der Kasse angekommen ist, zeigt der Abschnitt **Abstimmung mit den Quellen** unten auf der Seite; mehr dazu unter [Abstimmung mit den Quellen](/hilfe/finanzen-abstimmung).
+Ob alles, was Spenden, Beiträge und andere Quellen gemeldet haben, in der Kasse angekommen ist, zeigt der Abschnitt **Abstimmung mit den Quellen** unten auf der Seite; mehr dazu in der [Hilfe zur Abstimmung](/hilfe/finanzen-abstimmung).
 
 ## Wer nicht prüfen kann {#befangen}
 

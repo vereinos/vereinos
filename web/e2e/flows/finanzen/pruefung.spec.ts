@@ -75,13 +75,15 @@ async function reconcileNow(page: Page, year: number): Promise<void> {
     const answered = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/years/${year}/audit/reconciliation`);
     if (i === 0) await page.reload();
     else await page.locator('#abstimmung').getByRole('button', { name: t('reconciliation.again'), exact: true }).click();
-    const status = (await answered).status();
+    const response = await answered;
+    const status = response.status();
     if (status !== 429 || i === 10) {
       expect(status).toBe(200);
       return;
     }
     await expect(page.locator('#abstimmung').getByText(t('reconciliation.busy'), { exact: true })).toBeVisible();
-    await page.waitForTimeout(1_000);
+    // Another reconciliation runs, or one of the same account just ended (a rest of 5 s).
+    await page.waitForTimeout(Number(response.headers()['retry-after'] ?? '1') * 1_000);
   }
 }
 
@@ -109,26 +111,40 @@ async function reconciliation(page: Page, vos: { check: (name: string) => Promis
   await expect(section.getByRole('heading', { level: 2, name: t('reconciliation.title'), exact: true })).toBeVisible();
   await expectHelp(section, 'abstimmung', t('reconciliation.help'), 'finanzen-abstimmung');
   const verdict = section.locator('[data-reconcile-verdict]');
-  await expect(verdict).toHaveText(t('reconciliation.verdict.deviations'));
+  // beitraege did not answer: the verdict says so beside the deviation.
+  await expect(verdict).toHaveText(`${t('reconciliation.verdict.deviations')} ${t('reconciliation.alsoIncomplete')}`);
   await expect(verdict).not.toContainText('passen zusammen');
+  await expect(section.locator('[data-reconcile-status]')).toHaveAttribute('role', 'status');
+  const note = section.locator('[data-reconcile-note]');
+  await expect(note).toContainText(t('reconciliation.notStored'));
+  await expect(note).toContainText(t('reconciliation.checkedAt', { time: '' }).trim());
   const donations = section.locator('[data-reconcile-source="spenden"]');
   await expect(donations.locator('[data-reconcile-state]')).toHaveText(t('reconciliation.state.complete'));
-  await expect(donations.locator('[data-group="missing_in_cash"] dd')).toHaveText('0');
-  await expect(donations.locator('[data-group="gone"] dd')).toHaveText('0');
+  await expect(donations.locator('[data-group="missing_in_cash"] [data-count]')).toHaveText('0');
+  await expect(donations.locator('[data-group="gone"] [data-count]')).toHaveText('0');
+  // A check only where nothing stands out: other flows may have decided every proposal of spenden.
+  const open = (await donations.locator('[data-group="open"]').count()) > 0;
+  await expect(donations.locator('[data-reconcile-finding]')).toHaveAttribute('data-reconcile-finding', open ? 'pending' : 'clean');
+  await expect(donations.locator('svg[data-icon="check"]')).toHaveCount(open ? 0 : 1);
   const volunteers = section.locator('[data-reconcile-source="ehrenamt"]');
   await expect(volunteers.locator('[data-group="missing_in_cash"] dt')).toHaveText(t('reconciliation.group.missing_in_cash'));
-  await expect(volunteers.locator('[data-group="missing_in_cash"] dd')).toHaveText('1');
+  await expect(volunteers.locator('[data-group="missing_in_cash"] [data-count]')).toHaveText('1');
+  await expect(volunteers.locator('[data-reconcile-finding]')).toHaveAttribute('data-reconcile-finding', 'deviation');
+  await expect(volunteers.locator('svg[data-icon="check"]')).toHaveCount(0);
   await expect(volunteers.locator('[data-reconcile-hint="missing_in_cash"]')).toContainText(t('reconciliation.hint.missing_in_cash'));
   const fees = section.locator('[data-reconcile-source="beitraege"]');
   await expect(fees.locator('[data-reconcile-state]')).toHaveText(t('reconciliation.state.unavailable'));
   await expect(fees.getByText(t('reconciliation.todo.unavailable'), { exact: true })).toBeVisible();
+  await expect(fees.locator('.text-error')).toHaveCount(0);
   await expect(section.getByRole('button', { name: t('reconciliation.again'), exact: true })).toBeEnabled();
   if (!info.project.use.hasTouch) {
     await checkAt(vos, info, section, 'Abstimmung mit den Quellen');
     return;
   }
   await checkAt(vos, info, verdict, 'Abstimmung, Gesamturteil');
-  await checkAt(vos, info, donations, 'Abstimmung, Spenden passt');
+  await checkAt(vos, info, note, 'Abstimmung, nicht im Prüfbericht');
+  await checkAt(vos, info, donations, open ? 'Abstimmung, Spenden noch offen' : 'Abstimmung, Spenden passt');
+  await checkAt(vos, info, volunteers.locator('[data-reconcile-finding]'), 'Abstimmung, Ehrenamt weicht ab');
   await checkAt(vos, info, volunteers.locator('[data-reconcile-hint="missing_in_cash"]'), 'Abstimmung, Ehrenamt fehlt in der Kasse');
   await checkAt(vos, info, fees, 'Abstimmung, Beiträge nicht erreichbar');
 }

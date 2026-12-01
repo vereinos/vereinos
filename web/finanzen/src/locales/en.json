@@ -2492,22 +2492,24 @@
   "reconciliation": {
     "title": "Reconciliation with the sources",
     "help": "Help on reconciliation",
-    "intro": "The treasury asks every source connected to the ledger inbox which entries it has for {{year}} and compares them with the ledger inbox. Nothing is stored in doing so.",
+    "intro": "The treasury asks every source connected to the ledger inbox which entries it has for {{year}} and compares them with the ledger inbox.",
     "needRead": "The reconciliation also needs the right to read (“View the cash book, accounts and reports”). The administration grants it in your role.",
     "loading": "The treasury is reconciling with the sources. This can take up to 20 seconds.",
     "again": "Reconcile again",
-    "checkedAt": "As of {{time}}",
-    "busy": "A reconciliation is running already, perhaps started by another auditor. Please reconcile again in a few seconds.",
+    "checkedAt": "Reconciliation as of {{time}}",
+    "notStored": "The reconciliation is asked afresh every time and not stored. It is neither in the audit draft nor in the audit report. Note the result with date and time if it matters for your audit.",
+    "busy": "A reconciliation is running already, or one has just ended. Please reconcile again in a few seconds.",
     "failed": "The reconciliation did not work. Please reconcile again; if it stays so, ask the administration.",
     "verdict": {
-      "no_sources": "No source is connected to the ledger inbox. There is nothing to reconcile.",
-      "deviations": "Attention: the treasury and the sources differ. Below, each source says what does not agree.",
+      "no_sources": "No source is connected to the ledger inbox, so nothing was reconciled. What is not connected, such as donations or fees, is not checked here.",
+      "deviations": "The treasury and the sources differ. Below, each source says what does not agree.",
       "incomplete": "Not every source answered completely. Whether the treasury and the sources agree cannot be told like this.",
       "pending": "No difference so far, but not everything is fetched or decided yet. Below it says what is still missing.",
       "ok": "The treasury and the sources match."
     },
+    "alsoIncomplete": "Besides, not every source answered completely.",
     "state": {
-      "complete": "fully reconciled",
+      "complete": "answer complete",
       "unavailable": "cannot be reached",
       "invalid": "answer unusable",
       "missing": "no longer there",
@@ -2522,10 +2524,15 @@
       "missing": "The source is no longer installed or delivers no more entries. The administration knows why.",
       "busy": "The system is busy right now. Reconcile again in a few minutes.",
       "too_many": "The source has more entries this year than a reconciliation can read (100,000). Please tell the administration.",
-      "changed": "The source was just restored or set up anew. Reconcile again.",
+      "changed": "The source was just restored from a backup or set up again. Reconcile again.",
       "timeout": "The sources are asked one after the other; time was up before this one was done. Reconcile again; if it stays so, ask the administration."
     },
-    "cutoff": "Cutoff: {{day}}",
+    "finding": {
+      "clean": "Fine: everything from this source has reached the treasury and is decided.",
+      "deviation": "The treasury and the source differ, see below.",
+      "pending": "Not everything is fetched or decided yet, see below."
+    },
+    "cutoff": "Cutoff: {{day}} – from this day on the treasury follows the source.",
     "group": {
       "booked": "booked",
       "matched": "matched",
@@ -2537,16 +2544,31 @@
       "not_fetched": "not fetched yet",
       "missing_in_cash": "missing in the treasury"
     },
-    "sourceOk": "Everything from this source has reached the treasury and is decided.",
-    "hint": {
-      "missing_in_cash": "Missing in the treasury: the source lists these entries for the year, and the treasury should have received them when fetching – but it has not. Please tell the treasurer and the administration; they clear up with the source what is behind it.",
-      "gone": "No longer in the source: the treasury has these entries, but the source no longer lists them for the year – for example because they were deleted there, moved to another day or the source was restored. Ask the treasurer; they clear it up with the source.",
-      "not_fetched": "Not fetched yet: the source has entries that are not in the ledger inbox yet. Whoever may book fetches them in the ledger inbox with “Fetch now”.",
-      "open": "Still open: these suggestions are fetched but neither booked nor ignored. Whoever may book decides them in the ledger inbox."
+    "explain": {
+      "booked": "Taken into the cash book as a new entry.",
+      "matched": "Nothing was booked here: the entry was assigned to an entry already in the cash book. Look at a few samples.",
+      "ignored_cutoff": "Lies before the cutoff and was therefore ignored when fetching; until then the treasury booked by hand.",
+      "ignored": "Someone ignored the suggestion on purpose, for example because it was booked by hand already. Each suggestion in the ledger inbox shows the reason.",
+      "open": "Fetched, but neither booked nor ignored. Whoever may book decides that in the ledger inbox.",
+      "superseded": "The source changed or reversed the entry later; the newer state counts.",
+      "gone": "The treasury has these entries, but the source no longer lists them for the year – for example because they were deleted there, moved to another day or restored from a backup.",
+      "not_fetched": "The source has these entries, but they are not in the ledger inbox yet. Whoever may book fetches them there with “Fetch now”.",
+      "missing_in_cash": "The source lists these entries, and the treasury should have received them when fetching – but it has not."
     },
-    "toSource": "{{name}} in the ledger inbox",
-    "toOpen": "Open suggestions of {{name}} from {{year}}",
-    "missingItem": "ID {{id}}, state {{rev}}",
+    "link": {
+      "booked": "Booked suggestions of {{name}} from {{year}}",
+      "matched": "Matched suggestions of {{name}} from {{year}}",
+      "ignored_cutoff": "Ignored suggestions of {{name}} from {{year}}",
+      "ignored": "Ignored suggestions of {{name}} from {{year}}",
+      "open": "Open suggestions of {{name}} from {{year}}",
+      "superseded": "Outdated suggestions of {{name}} from {{year}}",
+      "not_fetched": "{{name}} in the ledger inbox"
+    },
+    "hint": {
+      "missing_in_cash": "Pass these identifiers on to the treasurer and the administration; they clear up with the source what is behind it.",
+      "gone": "Ask the treasurer; they clear it up with the source. Each entry leads to its suggestion in the ledger inbox."
+    },
+    "missingItem": "Identifier of the entry: {{id}} (version {{rev}})",
     "goneItem": "{{day}} · {{kind}} · {{amount}} · {{state}}",
     "truncated": "Shown are the first {{max}} of {{count}}."
   }
