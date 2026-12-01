@@ -3,10 +3,12 @@ import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { keys, useChange, useMe, useRoles } from '@/api/hooks';
 import { api } from '@/lib/api';
+import { noticeKey, useApprovalNotice } from '@/lib/approval-notice';
 import { coreOrigin } from '@/lib/topbar';
-import type { Account } from '@/types';
+import { type Account, isRequested } from '@/types';
 import { Check } from './check';
 import { FormDialog } from './form-dialog';
+import { FourEyesHint } from './four-eyes-hint';
 import { HelpLink } from './page';
 import { ErrorView, Loading } from './states';
 
@@ -58,7 +60,10 @@ export const MAX_ROLES = 8;
  * with "gibt es nicht mehr", to deselect it. Above the list the steps
  * to a role that fits, with a link to the role management. Without the core the dialog
  * stays open with the message instead of the list. On a phone it fills
- * the screen. The call goes out once; onDone gets the message.
+ * the screen. The call goes out once; onDone gets the message and whether
+ * it waits for a second person. With four eyes on (F4d-vi) the dialog
+ * says so at its start and asks for "Zuordnung beantragen"; an answer 202
+ * gives the waiting message.
  */
 export function SubCashDialog({
   account,
@@ -69,14 +74,16 @@ export function SubCashDialog({
   account: Account;
   assigned: readonly string[];
   onClose: () => void;
-  onDone: (message: string) => void;
+  onDone: (message: string, waiting?: boolean) => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
+  const fourEyes = useMe().data?.four_eyes === true;
+  const notice = useApprovalNotice();
   const roles = useRoles(true);
   const [chosen, setChosen] = useState<string[]>(() => [...assigned]);
   const sent = useRef(false);
-  const set = useChange((roleIds: string[]) => api.setSubCash(account.id, roleIds), [keys.subCash]);
+  const set = useChange((roleIds: string[]) => api.setSubCash(account.id, roleIds), [keys.subCash, keys.approvals]);
   const known = new Set((roles.data ?? []).map((r) => r.id));
   const options = [
     ...(roles.data ?? []).map((r) => ({ id: r.id, label: r.name })),
@@ -88,7 +95,10 @@ export function SubCashDialog({
     if (sent.current || !roles.isSuccess) return;
     sent.current = true;
     set.mutate(chosen, {
-      onSuccess: () => onDone(t('subCashDialog.saved', { code: account.code })),
+      onSuccess: (res) =>
+        isRequested(res)
+          ? onDone(t('accountChange.requested.SUB_CASH', { code: account.code, notice: t(noticeKey(res.notified)) }), true)
+          : onDone(t('subCashDialog.saved', { code: account.code })),
       onError: () => {
         sent.current = false;
       },
@@ -98,7 +108,7 @@ export function SubCashDialog({
     <FormDialog
       open
       title={t('subCashDialog.title', { code: account.code })}
-      submit={t('action.save')}
+      submit={t(fourEyes ? 'accountChange.request.subCash' : 'action.save')}
       busy={set.isPending || !roles.isSuccess}
       error={set.error}
       errorContext="subCash"
@@ -108,6 +118,7 @@ export function SubCashDialog({
       className="max-medium:m-0 max-medium:h-dvh max-medium:max-h-none max-medium:w-full max-medium:max-w-none max-medium:rounded-none"
     >
       <div className="flex flex-col gap-3">
+        {fourEyes && <FourEyesHint text={t('accountChange.hint.subCash', { notice })} />}
         <p className="text-body-medium text-on-surface-variant">{t('subCashDialog.intro')}</p>
         <RoleSteps />
         <p className="text-body-medium">{t('subCashDialog.hint')}</p>

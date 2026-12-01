@@ -968,6 +968,48 @@ export const ACTION_FOUR_EYES_OFF = 'FOUR_EYES_OFF';
 export const ACTION_CLOSE_YEAR = 'CLOSE_YEAR';
 export const ACTION_OPEN_CASH_BOX = 'OPEN_CASH_BOX';
 export const ACTION_CLOSE_CASH_BOX = 'CLOSE_CASH_BOX';
+export const ACTION_ACCOUNT_CHANGE = 'ACCOUNT_CHANGE';
+
+/** The fields of an ACCOUNT_CHANGE (F4d-vi, store.Field*). */
+export const ACCOUNT_CHANGE_FIELDS = ['CREATE', 'ACTIVE', 'CASH_MODE', 'SUB_CASH', 'OPENING'] as const;
+export type AccountChangeField = (typeof ACCOUNT_CHANGE_FIELDS)[number];
+
+/** A role of a sub cash box in an ACCOUNT_CHANGE of SUB_CASH, with its name at the core when it was requested ("" when unknown). */
+export interface RoleName {
+  role_id: string;
+  name: string;
+}
+
+/**
+ * The content of an approval of a change of an account (action
+ * ACCOUNT_CHANGE): before is the state it is bound to, after what takes
+ * effect; by field CREATE (after AccountInput), ACTIVE (true → false,
+ * with the balance), CASH_MODE, SUB_CASH (roles) or OPENING (cents or
+ * null, with year). Unused parts are null.
+ */
+export interface AccountChangePayload {
+  action: string;
+  code: string;
+  account_id: string | null;
+  field: AccountChangeField | string;
+  year: number | null;
+  before: unknown;
+  after: unknown;
+  balance_cents: number | null;
+  /** ACTIVE only: the balance at the end of every open fiscal year, the rest of the check value. */
+  open_balances: { year: number; balance_cents: number }[] | null;
+}
+
+/** A change of an account with four eyes on (202): the approval waiting for a second person. */
+export interface AccountRequested {
+  approval: Approval;
+  notified: boolean;
+}
+
+/** Whether an answer of a route on accounts is the approval of four eyes (202). */
+export function isRequested(x: unknown): x is AccountRequested {
+  return typeof x === 'object' && x !== null && 'approval' in x;
+}
 
 /** The content of an approval of a reversal (action REVERSE). */
 export interface ReversePayload {
@@ -1015,8 +1057,8 @@ export interface Approval {
   id: string;
   action: string;
   object_id: string;
-  /** By action: ReversePayload, CloseYearPayload, OpenCashBoxPayload, CloseCashBoxPayload, {action} for FOUR_EYES_OFF; read it only after checking action. */
-  payload: ReversePayload | CloseYearPayload | OpenCashBoxPayload | CloseCashBoxPayload | { action: string };
+  /** By action: ReversePayload, CloseYearPayload, OpenCashBoxPayload, CloseCashBoxPayload, AccountChangePayload, {action} for FOUR_EYES_OFF; read it only after checking action. */
+  payload: ReversePayload | CloseYearPayload | OpenCashBoxPayload | CloseCashBoxPayload | AccountChangePayload | { action: string };
   payload_sha256: string;
   state: ApprovalState;
   requested_at: string;

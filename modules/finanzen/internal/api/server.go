@@ -95,6 +95,10 @@ type Store interface {
 	RequestOpenFestkasse(ctx context.Context, in store.FestkasseInput, sub string) (store.Approval, error)
 	RequestCloseCashBox(ctx context.Context, id, toID, day, sub string) (store.Approval, error)
 	SetSubCash(ctx context.Context, accountID string, roleIDs []string, sub string) (store.Account, bool, error)
+	RequestCreateAccount(ctx context.Context, in store.AccountInput, sub string) (store.Approval, error)
+	RequestPatchAccount(ctx context.Context, id string, p store.AccountPatch, sub string) (store.Approval, error)
+	RequestSubCash(ctx context.Context, id string, roleIDs []string, names map[string]string, sub string) (store.Approval, error)
+	RequestOpening(ctx context.Context, id string, year int, amount int64, sub string) (store.Approval, error)
 	EntryAccounts(ctx context.Context, id string) ([]string, error)
 	YearChecklist(ctx context.Context, year int) (store.YearChecklist, error)
 	CloseYear(ctx context.Context, year int, in store.CloseInput, sub string) (store.YearClosing, error)
@@ -665,6 +669,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "count_stale")
 	case errors.Is(err, store.ErrCashBoxChanged):
 		apiError(w, http.StatusConflict, "cash_box_changed")
+	case errors.Is(err, store.ErrAccountChanged):
+		apiError(w, http.StatusConflict, "account_changed")
 	case errors.Is(err, store.ErrCountNewYear):
 		apiError(w, http.StatusConflict, "count_new_year")
 	case errors.As(err, &target):

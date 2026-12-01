@@ -20,7 +20,7 @@ import (
 // 16): with settings.four_eyes on, a reversal, switching four eyes off,
 // closing a year and opening or closing a cash box are approvals that
 // take effect when another account confirms exactly their stored
-// content. The helpers at the end serve approvals
+// content; so do the changes of an account of accountchange.go (F4d-vi). The helpers at the end serve approvals
 // and year_reopenings alike.
 
 // The states of an approval, those of a request to reopen.
@@ -269,13 +269,17 @@ func decodePayload(a *Approval, v any) error {
 // CloseYear (closeYear), an OPEN_CASH_BOX opens the cash box with the
 // checks of OpenFestkasse, a CLOSE_CASH_BOX first compares the last count
 // and the balance on the day with the payload (ErrCashBoxChanged) and
-// then closes with the checks of CloseCashBox. Any error of the effect rolls back and leaves the
+// then closes with the checks of CloseCashBox, an ACCOUNT_CHANGE first
+// compares the account with the check value of the payload
+// (ErrAccountChanged) and then changes it with the checks of its route.
+// Any error of the effect rolls back and leaves the
 // approval PENDING. It writes APPROVAL/CONFIRMED as sub. The rights are
 // the caller's.
 //
 // Errors: ErrNotFound, ErrExpired (also when this call expired it),
-// ErrApprovalClosed, ErrSamePerson, ErrPayloadMismatch, ErrCashBoxChanged
-// and those of ReverseEntry, CloseYear, OpenFestkasse or CloseCashBox.
+// ErrApprovalClosed, ErrSamePerson, ErrPayloadMismatch, ErrCashBoxChanged,
+// ErrAccountChanged and those of ReverseEntry, CloseYear, OpenFestkasse,
+// CloseCashBox or the routes of an account.
 func (s *Store) ConfirmApproval(ctx context.Context, id, payloadSHA256, sub string) (Approval, error) {
 	return onPending(ctx, s, approvalTable, id, readApproval, func(tx *sql.Tx, a *Approval) error {
 		if a.RequestedBy(sub) || sub == "" {
@@ -351,6 +355,17 @@ func (s *Store) ConfirmApproval(ctx context.Context, id, payloadSHA256, sub stri
 				return ErrCashBoxChanged
 			}
 			if _, err := s.closeCashBox(ctx, tx, p.AccountID, p.ToAccountID, p.Day, a.requestedBy); err != nil {
+				return err
+			}
+		case ActionAccountChange:
+			var p accountChangePayload
+			if err := decodePayload(a, &p); err != nil {
+				return err
+			}
+			if p.Action != a.Action || p.Code != a.ObjectID {
+				return errOtherObject
+			}
+			if err := s.applyAccountChange(ctx, tx, p, a.requestedBy); err != nil {
 				return err
 			}
 		default:

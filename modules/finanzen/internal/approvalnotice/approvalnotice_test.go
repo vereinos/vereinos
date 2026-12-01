@@ -35,6 +35,10 @@ func TestMessage(t *testing.T) {
 			"An approval is waiting for confirmation by a second person. Open until 2026-12-02."},
 		{store.ActionOpenCashBox, "f2", "f2 <b>", "Eine Freigabe wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
 			"An approval is waiting for confirmation by a second person. Open until 2026-12-02."},
+		{store.ActionAccountChange, "K2", "", "Eine Änderung am Konto K2 wartet auf die Bestätigung durch eine zweite Person, die Bestätigen oder Einrichten darf. Offen bis 02.12.2026.",
+			"A change of the account K2 is waiting for confirmation by a second person who may confirm or set up. Open until 2026-12-02."},
+		{store.ActionAccountChange, "k2 <b>", "", "Eine Freigabe wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
+			"An approval is waiting for confirmation by a second person. Open until 2026-12-02."},
 		{"OTHER", "x", "", "Eine Freigabe wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026.",
 			"An approval is waiting for confirmation by a second person. Open until 2026-12-02."},
 	} {

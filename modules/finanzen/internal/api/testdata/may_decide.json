@@ -27,6 +27,12 @@
     { "action": "CLOSE_CASH_BOX", "rights": ["finanzen.buchen", "finanzen.abschliessen", "finanzen.pruefen", "finanzen.teilkasse"], "want": false },
     { "action": "CLOSE_CASH_BOX", "rights": ["finanzen.einrichten", "finanzen.abschliessen", "finanzen.pruefen", "finanzen.teilkasse"], "want": false },
     { "action": "CLOSE_CASH_BOX", "rights": ["finanzen.teilkasse", "finanzen.einrichten"], "want": false },
+    { "action": "ACCOUNT_CHANGE", "rights": ["finanzen.bestaetigen"], "want": true },
+    { "action": "ACCOUNT_CHANGE", "rights": ["finanzen.einrichten"], "want": true },
+    { "action": "ACCOUNT_CHANGE", "rights": ["finanzen.buchen"], "want": false },
+    { "action": "ACCOUNT_CHANGE", "rights": ["finanzen.abschliessen"], "want": false },
+    { "action": "ACCOUNT_CHANGE", "rights": ["finanzen.buchen", "finanzen.abschliessen", "finanzen.pruefen", "finanzen.lesen"], "want": false },
+    { "action": "ACCOUNT_CHANGE", "rights": ["finanzen.teilkasse"], "want": false },
     { "action": "OPEN_CASH", "rights": ["finanzen.buchen", "finanzen.bestaetigen", "finanzen.abschliessen", "finanzen.pruefen", "finanzen.einrichten", "finanzen.teilkasse"], "want": false },
     { "action": "constructor", "rights": ["finanzen.buchen", "finanzen.bestaetigen", "finanzen.abschliessen", "finanzen.einrichten"], "want": false }
   ]

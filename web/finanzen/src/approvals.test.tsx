@@ -70,9 +70,10 @@ describe('the switch of four eyes', () => {
       'Storno:„Buchen“ oder „Bestätigen“',
       'Jahresabschluss:„Abschließen“ oder „Bestätigen“',
       'Festkasse öffnen oder schließen:„Bestätigen“ oder „Einrichten“ und „Buchen“',
+      'Kontoänderungen:„Bestätigen“ oder „Einrichten“',
       'Ausschalten:„Bestätigen“ oder „Einrichten“',
     ]);
-    expect(box.textContent).toContain('Buchungen und andere Kontoänderungen sind davon noch nicht betroffen.');
+    expect(box.textContent).toContain('Buchungen und Zählungen sind davon nicht betroffen.');
     const turnOn = button(box, 'Einschalten');
     await click(turnOn);
     let dialog = openDialog();
@@ -589,7 +590,7 @@ describe('approvals of switching off and of a closing (F4d-ii)', () => {
     withAll(s);
     const app = await openApprovals();
     const off = titled(app.container, 'Vier-Augen-Prinzip ausschalten');
-    expect(off.textContent).toContain('Danach wirken Stornos, Jahresabschlüsse und das Öffnen und Schließen von Kassen wieder sofort');
+    expect(off.textContent).toContain('Danach wirken Stornos, Jahresabschlüsse, das Öffnen und Schließen von Kassen und Änderungen an Konten wieder sofort');
     const close = plain(titled(app.container, 'Jahresabschluss 2025').textContent!);
     for (const want of ['Bestätigt wird: der Abschluss 2025', 'Geschäftsjahr2025', 'Kontoauszüge1', 'Übertragskorrekturen1', 'Läuft ab']) expect(close).toContain(want);
     const unknown = titled(app.container, 'Unbekannte Freigabe');

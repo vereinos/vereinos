@@ -57,8 +57,8 @@ func (f fixture) ignore(t *testing.T, n, rev int, reason string) int64 {
 	return row
 }
 
-// TestMigrateToSourcesCutoff: a database of 2026.11.57 (migrations up to
-// 0022) with three sources – one with a BOOKED row (its entry reversed
+// TestMigrateToSourcesCutoff: a database with every migration before
+// *_ledger_sources_cutoff.sql (chosen by name, not by number) with three sources – one with a BOOKED row (its entry reversed
 // since), one with a MATCHED row, one with open rows only – keeps every
 // row; afterwards the cutoff changes only on the third, module and
 // connected_at never, connected_by_sub only to NULL (F8-ii-b AK 1).

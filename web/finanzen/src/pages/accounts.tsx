@@ -31,7 +31,9 @@ type Open = { kind: 'create' } | { kind: 'fest' } | AccountAction | null;
  * opens the dialog; if only GET /api/sub-cash fails, the accounts stay
  * usable and the line says so. With finanzen.buchen too, "Festkasse
  * öffnen" creates an open till with its change money; afterwards the
- * page offers to assign it a sub cash box. The address holds only the year.
+ * page offers to assign it a sub cash box. With four eyes on, a change
+ * that waits for a second person (F4d-vi) leaves the list as it is and
+ * the message links to "Freigaben". The address holds only the year.
  */
 export function AccountsPage() {
   const { t } = useTranslation();
@@ -72,9 +74,10 @@ export function AccountsPage() {
     setOpen(null);
     focus.restore();
   };
-  const done = (m: string) => {
+  const done = (m: string, waiting = false) => {
     setOpen(null);
     setMessage(m);
+    setToApprovals(waiting);
     focus.restore();
   };
 
@@ -186,8 +189,7 @@ export function AccountsPage() {
           today={today}
           onClose={close}
           onDone={(m, account) => {
-            done(m);
-            setToApprovals(account === null);
+            done(m, account === null);
             setOpened(account);
           }}
         />
