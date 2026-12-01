@@ -552,9 +552,13 @@ async function showRecord(page: Page, info: TestInfo): Promise<void> {
 // discarded in the end (cleanUp).
 test('Abstimmung festhalten Y-2', async ({ page, vos }, info) => {
   test.setTimeout(300_000);
-  const year = await inaAtYear(page, info);
+  // The answers allowed before the first visit: the page reconciles as it opens.
+  await signInAs(page, info, INA);
+  const { closed: year } = await pastYears(page);
   allowBusyReconciliation(vos, year);
   vos.expectAnswer(`/api/years/${year}/audit/reconciliation/record`, 409);
+  await page.goto(`/audit?year=${year}`);
+  await expect(page.getByRole('heading', { level: 1, name: t('audit.titleYear', { year }) })).toBeVisible();
   await withLock('finanzen-vorjahr-y2', () =>
     cleanUp(page, info, year, async () => {
       await freshForm(page);
