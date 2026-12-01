@@ -35,7 +35,8 @@ const (
 	KindTakings     = "TAKINGS"
 )
 
-// The sources of an entry; LEDGER and BANK come with F8 and F7a.
+// The sources of an entry; LEDGER (SourceLedger) comes with F8-ii, BANK
+// with F7a.
 const (
 	SourceManual = "MANUAL"
 	SourceImport = "IMPORT"
@@ -116,8 +117,10 @@ type NewEntry struct {
 
 // Source says where a batch of bookings comes from.
 type Source struct {
-	Kind     string // MANUAL|IMPORT|COUNT
+	Kind     string // MANUAL|IMPORT|COUNT; LEDGER from BookInbox only
 	ImportID string // UUID, IMPORT only
+	// LedgerRef and LineKey (may be empty) of the one entry of LEDGER.
+	LedgerRef, LineKey string
 }
 
 // EntryError is the error of the booking at Index of a BookEntries.
@@ -379,6 +382,9 @@ func (s *Store) BookEntries(ctx context.Context, in []NewEntry, src Source, sub 
 	if len(in) < 1 || len(in) > MaxBatch {
 		return nil, invalid("entries")
 	}
+	if src.Kind == SourceLedger {
+		return nil, invalid("source")
+	}
 	var out []Entry
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		var err error
@@ -401,6 +407,8 @@ func (s *Store) book(ctx context.Context, tx *sql.Tx, in []NewEntry, src Source,
 		importID, detail = &src.ImportID, DetailImport
 	case src.Kind == SourceCount && src.ImportID == "":
 		detail = DetailCount
+	case src.Kind == SourceLedger && src.ImportID == "" && src.LedgerRef != "" && len(in) == 1 && in[0].Kind != BookTransfer:
+		detail = DetailLedger
 	default:
 		return nil, invalid("source")
 	}
@@ -431,6 +439,9 @@ func (s *Store) book(ctx context.Context, tx *sql.Tx, in []NewEntry, src Source,
 		}
 		var entries []Entry
 		base := Entry{BookedOn: ne.BookedOn, Text: ne.Text, Source: src.Kind, ImportID: importID}
+		if src.Kind == SourceLedger {
+			base.LedgerRef, base.LineKey = &src.LedgerRef, emptyNull(src.LineKey)
+		}
 		if ne.Kind == BookTransfer {
 			pair := s.newID()
 			from, to := base, base

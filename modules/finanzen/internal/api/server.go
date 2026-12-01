@@ -135,6 +135,12 @@ type Store interface {
 	LedgerSources(ctx context.Context) ([]store.LedgerSource, error)
 	CutoffDefault(ctx context.Context) (*string, error)
 	InboxEntries(ctx context.Context, f store.InboxFilter) ([]store.InboxItem, bool, error)
+	InboxProposal(ctx context.Context, n int64) (store.InboxProposal, error)
+	BookInbox(ctx context.Context, n int64, in store.BookInboxInput, sub string) (store.InboxDecision, error)
+	MatchInbox(ctx context.Context, n int64, payloadSHA256, entryID, sub string) (store.InboxDecision, error)
+	IgnoreInbox(ctx context.Context, n int64, payloadSHA256, reason, sub string) (store.InboxDecision, error)
+	DecideInboxConflict(ctx context.Context, n int64, conflictSHA256, decision, sub string) (store.InboxDecision, error)
+	InboxDecisionsBy(ctx context.Context, sub string) (bool, error)
 }
 
 // Directory checks role and department IDs against the core, lists the
@@ -319,8 +325,9 @@ func (rt route) allows(sess *session.Session) bool {
 // finanzen.einrichten; opening and closing a cash box both
 // finanzen.einrichten and finanzen.buchen (R3-j); the ledger inbox reading
 // finanzen.lesen, connecting a source and fetching finanzen.buchen with
-// finanzen.lesen (F8-i). partial is the table of F3b; every route not
-// marked stays closed to finanzen.teilkasse alone.
+// finanzen.lesen (F8-i), reading a proposal finanzen.lesen and deciding it
+// finanzen.lesen with finanzen.buchen (F8-ii). partial is the table of
+// F3b; every route not marked stays closed to finanzen.teilkasse alone.
 func (s *server) routes() []route {
 	return []route{
 		{pattern: "GET /api/me", right: RightRead, partial: partialAllow, handler: s.me},
@@ -400,6 +407,13 @@ func (s *server) routes() []route {
 		{pattern: "POST /api/inbox/sources", allRights: []string{RightRead, RightBook}, handler: s.connectInboxSource},
 		{pattern: "POST /api/inbox/fetch", allRights: []string{RightRead, RightBook}, handler: s.fetchInbox},
 		{pattern: "GET /api/inbox", right: RightRead, handler: s.listInbox},
+
+		// The decisions of the ledger inbox (F8-ii).
+		{pattern: "GET /api/inbox/{n}", right: RightRead, handler: s.getInboxProposal},
+		{pattern: "POST /api/inbox/{n}/book", allRights: []string{RightRead, RightBook}, handler: s.bookInbox},
+		{pattern: "POST /api/inbox/{n}/match", allRights: []string{RightRead, RightBook}, handler: s.matchInbox},
+		{pattern: "POST /api/inbox/{n}/ignore", allRights: []string{RightRead, RightBook}, handler: s.ignoreInbox},
+		{pattern: "POST /api/inbox/{n}/conflict", allRights: []string{RightRead, RightBook}, handler: s.decideInboxConflict},
 	}
 }
 

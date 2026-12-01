@@ -177,7 +177,11 @@ type AccountExport struct {
 	ReserveMoves       []ReserveMoveRef     `json:"reserve_moves"`
 	Approvals          []ApprovalRef        `json:"approvals"`
 	LedgerSources      []LedgerSourceRef    `json:"ledger_sources"`
-	AuditLog           []AuditEntry         `json:"audit_log"`
+	// InboxDecisions and InboxConflictDecisions: rows of the ledger inbox
+	// the account decided (F8-ii).
+	InboxDecisions         []InboxDecisionRef         `json:"inbox_decisions"`
+	InboxConflictDecisions []InboxConflictDecisionRef `json:"inbox_conflict_decisions"`
+	AuditLog               []AuditEntry               `json:"audit_log"`
 }
 
 // collect appends every row of q with args, scanned by scan, to out.
@@ -208,7 +212,8 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 		Drafts: []DraftRef{}, NumberFloorsSet: []FloorRef{}, CashCounts: []CountRef{}, YearClosings: []ClosingRef{},
 		AuditSignatures: []AuditSignatureRef{}, AuditDrafts: []AuditDraftRef{}, ReopenRequests: []ReopenRequestRef{},
 		ReopenDecisions: []ReopenDecisionRef{}, CarryCorrections: []CarryCorrectionRef{}, Budgets: []BudgetRef{}, Reserves: []ReserveRef{},
-		ReserveMoves: []ReserveMoveRef{}, Approvals: []ApprovalRef{}, LedgerSources: []LedgerSourceRef{}, AuditLog: []AuditEntry{}}
+		ReserveMoves: []ReserveMoveRef{}, Approvals: []ApprovalRef{}, LedgerSources: []LedgerSourceRef{},
+		InboxDecisions: []InboxDecisionRef{}, InboxConflictDecisions: []InboxConflictDecisionRef{}, AuditLog: []AuditEntry{}}
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, `SELECT updated_at FROM settings WHERE id = 1 AND updated_by_sub = ?`, sub).Scan(&out.SettingsUpdatedAt)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -338,6 +343,9 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 		if out.LedgerSources, err = s.ledgerSourcesBy(ctx, tx, sub); err != nil {
 			return err
 		}
+		if out.InboxDecisions, out.InboxConflictDecisions, err = inboxDecisionsBy(ctx, tx, sub); err != nil {
+			return err
+		}
 		return collect(ctx, tx, &out.AuditLog, `SELECT at, action, object_id, detail FROM audit_log WHERE sub = ? ORDER BY at, id`,
 			func(r *sql.Rows) (a AuditEntry, err error) {
 				err = r.Scan(&a.At, &a.Action, &a.ObjectID, &a.Detail)
@@ -355,7 +363,8 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 // and created_by_sub of budget drafts and of every reserve included, deletes the drafts of sub, withdraws its open requests to
 // reopen a year and clears it from every request that did not take
 // effect (eraseReopenings), does the same for approvals (eraseApprovals),
-// and returns the rows changed.
+// clears decided_by_sub of the ledger inbox but on BOOKED and MATCHED rows
+// and conflict_decided_by_sub everywhere, and returns the rows changed.
 // Entries, counts, closings and carry corrections keep their sub as part
 // of the record (lit. c), adopted budgets both subs and moves of reserves
 // recorded_by_sub (lit. f, BudgetsBy, ReserveMovesBy),
@@ -363,7 +372,7 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 // (lit. f); confirmed requests to reopen and confirmed approvals keep
 // both subs (lit. c and f);
 // EntriesBookedBy, CountsBy, ClosingsBy, CarryCorrectionsBy, AuditsBy and
-// ReopeningsBy, ApprovalsBy tell whether there are any. Its rows of audit_log stay until
+// ReopeningsBy, ApprovalsBy, InboxDecisionsBy tell whether there are any. Its rows of audit_log stay until
 // retention.AuditYears (audit true when there are any).
 func (s *Store) EraseAccount(ctx context.Context, sub string) (rows int64, audit bool, err error) {
 	err = inTx(ctx, s.db, func(tx *sql.Tx) error {
@@ -389,6 +398,8 @@ func (s *Store) EraseAccount(ctx context.Context, sub string) (rows int64, audit
 			`UPDATE budgets SET created_by_sub = NULL WHERE created_by_sub = ? AND state = 'DRAFT'`,
 			`UPDATE reserves SET created_by_sub = NULL WHERE created_by_sub = ?`,
 			`UPDATE ledger_sources SET connected_by_sub = NULL WHERE connected_by_sub = ?`,
+			`UPDATE ledger_inbox SET decided_by_sub = NULL WHERE decided_by_sub = ? AND state NOT IN ('BOOKED', 'MATCHED')`,
+			`UPDATE ledger_inbox SET conflict_decided_by_sub = NULL WHERE conflict_decided_by_sub = ?`,
 		} {
 			res, err := tx.ExecContext(ctx, q, sub)
 			if err != nil {

@@ -73,10 +73,13 @@ const (
 const recordApprovals = "approvals"
 
 // recordLedgerInbox and recordLedgerSources are the records of the
-// ledger inbox (F8-i).
+// ledger inbox (F8-i), recordLedgerInboxDecidedBy who decided a proposal
+// (F8-ii); /vos/erase names the last in retained when the subject booked
+// or matched a proposal still kept.
 const (
-	recordLedgerInbox   = "ledger_inbox"
-	recordLedgerSources = "ledger_sources_connected_by"
+	recordLedgerInbox          = "ledger_inbox"
+	recordLedgerSources        = "ledger_sources_connected_by"
+	recordLedgerInboxDecidedBy = "ledger_inbox_decided_by"
 )
 
 // i18n is a text in German and English.
@@ -509,12 +512,24 @@ var processing = []record{
 			En: "Proposal and proof of origin of an entry: booking suggestions of the subsidiary ledgers (fees, donations, volunteering), fetched over the core, to check and book",
 		},
 		Categories: i18n{
-			De: "Einzelposten ohne Namen (pseudonym, nur mit dem Nebenbuch einer Person zuzuordnen): Kennung und Revision der Quelle, Art, Tag, Richtung, Betrag, Hinweise zu Konto, Bereich und Kategorie, Vorlagentext, Anzahl, SEPA-Kennungen der Sammelbuchung und Schlüssel der Bankzeile, Belegbezug der Quelle; Zustand, Entscheidung (sub, ab F8-ii), abweichende Fassung bei einem Konflikt",
-			En: "Items without names (pseudonymous, linkable to a person only with the subsidiary ledger): identifier and revision of the source, kind, day, direction, amount, hints for account, area and category, template text, count, SEPA identifiers of the batch and key of the bank line, document reference of the source; state, decision (sub, from F8-ii), differing version in a conflict",
+			De: "Einzelposten ohne Namen (pseudonym, nur mit dem Nebenbuch einer Person zuzuordnen): Kennung und Revision der Quelle, Art, Tag, Richtung, Betrag, Hinweise zu Konto, Bereich und Kategorie, Vorlagentext, Anzahl, SEPA-Kennungen der Sammelbuchung und Schlüssel der Bankzeile, Belegbezug der Quelle; Zustand mit Grund, gebuchte oder verknüpfte Buchung, Zeitpunkt der Entscheidung, abweichende Fassung bei einem Konflikt und Zeitpunkt seiner Entscheidung (das entscheidende Konto unter ledger_inbox_decided_by)",
+			En: "Items without names (pseudonymous, linkable to a person only with the subsidiary ledger): identifier and revision of the source, kind, day, direction, amount, hints for account, area and category, template text, count, SEPA identifiers of the batch and key of the bank line, document reference of the source; state with reason, entry booked or matched, time of the decision, differing version in a conflict and time of its decision (the deciding account under ledger_inbox_decided_by)",
 		},
 		Retention: i18n{
 			De: fmt.Sprintf("Bis zum 31.12. des Jahres, das %d Jahre nach dem Jahr des Eintrags liegt (auch ersetzte Revisionen); ein ignorierter Eintrag (auch vor dem Stichtag) %d Jahr nach der Entscheidung, taggenau; gelöscht im täglichen Fristlauf", retention.RecordYears, retention.IgnoredYears),
 			En: fmt.Sprintf("Until December 31st of the year %d years after the year of the item (superseded revisions too); an ignored one (also before the cutoff) %d year after the decision, to the day; deleted by the daily purge run", retention.RecordYears, retention.IgnoredYears),
+		},
+	},
+	{
+		ID: recordLedgerInboxDecidedBy, Storage: "ledger_inbox", Subjects: bookers, LegalBasis: reopenBasis, Recipients: readers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
+		Purpose: i18n{
+			De: "Nachweis, welches Konto einen Vorschlag des Eingangskorbs gebucht, verknüpft oder ignoriert und welches einen Konflikt entschieden hat (decided_by_sub, conflict_decided_by_sub)",
+			En: "Proof of which account booked, matched or ignored a proposal of the ledger inbox and which decided a conflict (decided_by_sub, conflict_decided_by_sub)",
+		},
+		Retention: i18n{
+			De: fmt.Sprintf("Wie der Vorschlag: gebucht oder verknüpft bis zum 31.12. des Jahres, das %d Jahre nach dem Jahr des Eintrags liegt, ignoriert %d Jahr nach der Entscheidung, taggenau; löscht der Kern das Konto (/vos/erase), wird das Feld geleert, außer bei gebuchten und verknüpften Vorschlägen (Nachweis zur Buchung wie bei der Buchung selbst)", retention.RecordYears, retention.IgnoredYears),
+			En: fmt.Sprintf("As the proposal: booked or matched until December 31st of the year %d years after the year of the item, ignored %d year after the decision, to the day; if the core erases the account (/vos/erase), the field is cleared, except on booked and matched proposals (proof of the entry as with the entry itself)", retention.RecordYears, retention.IgnoredYears),
 		},
 	},
 	{
