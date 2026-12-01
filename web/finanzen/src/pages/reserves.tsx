@@ -15,7 +15,7 @@ import { ClubName, PrintedAt } from '@/components/print-head';
 import { ReserveCreateDialog } from '@/components/reserve-create-dialog';
 import { Figures, Row } from '@/components/reserve-figures';
 import { ReserveMoveDialog } from '@/components/reserve-move-dialog';
-import { moveValues, ReserveMoves, SmallHint } from '@/components/reserve-moves';
+import { moveValues, ReserveMoves, ScreenLink, SmallHint } from '@/components/reserve-moves';
 import { ReserveReverseDialog } from '@/components/reserve-reverse-dialog';
 import { ChangeError, Empty, ErrorView, Loading } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
@@ -390,9 +390,7 @@ function ReserveCard({
     <li data-reserve={r.name} className="bg-surface-container-low border-outline-variant flex min-w-0 flex-col gap-3 rounded-medium border p-4 print:break-inside-avoid">
       <div className="flex flex-col gap-1">
         <h3 id={id} className="text-title-medium break-words">
-          <Link to={`/reserves/${encodeURIComponent(r.id)}?year=${year}`} className="text-primary underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring print:text-inherit print:no-underline">
-            {r.name}
-          </Link>
+          <ScreenLink to={`/reserves/${encodeURIComponent(r.id)}?year=${year}`}>{r.name}</ScreenLink>
         </h3>
         {r.purpose && <p className="text-body-medium break-words whitespace-pre-line">{r.purpose}</p>}
         <dl className="text-body-medium max-w-xl">

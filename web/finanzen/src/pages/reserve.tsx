@@ -7,7 +7,7 @@ import { useReserve } from '@/api/hooks';
 import { HelpLink, PageHeader } from '@/components/page';
 import { ClubName, PrintedAt } from '@/components/print-head';
 import { Row } from '@/components/reserve-figures';
-import { ReserveMoves, SmallHint, useXl } from '@/components/reserve-moves';
+import { ReserveMoves, ScreenLink, SmallHint, useXl } from '@/components/reserve-moves';
 import { Empty, ErrorView, Loading, statusOf } from '@/components/states';
 import { RESERVES_HELP } from '@/lib/help';
 import { formatCents } from '@/lib/money';
@@ -113,9 +113,9 @@ function History({ d }: { d: ReserveDetail }) {
   const xl = useXl();
   const id = useId();
   const yearLink = (y: ReserveYearFigures) => (
-    <Link to={`/reserves?year=${y.year}`} aria-label={t('reserves.titleYear', { year: y.year })} className="text-primary underline-offset-4 hover:underline print:text-inherit print:no-underline">
+    <ScreenLink to={`/reserves?year=${y.year}`} label={t('reserves.titleYear', { year: y.year })}>
       {y.year}
-    </Link>
+    </ScreenLink>
   );
   return (
     <section aria-labelledby={id} data-reserve-history="" className="flex flex-col gap-3">

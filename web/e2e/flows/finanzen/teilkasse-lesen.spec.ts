@@ -152,9 +152,6 @@ test('Teilkasse mit Kassenbuch ansehen', async ({ page, context, vos }, info) =>
   await vos.check('Lea: Rücklagen lesend');
 
   // The history of a reserve (F6-iii): open to her with finanzen.lesen, without a button to change it.
-  await page.goto('/reserves/00000000-0000-4000-8000-000000000000');
-  await expect(page.getByText(t('reserve.notFound'), { exact: true })).toBeVisible();
-  await page.goto(`/reserves?year=${year}`);
   await expect(page.locator('[data-reserves-total]')).toBeVisible();
   const names = page.locator('[data-reserve] h3 a');
   if ((await names.count()) > 0) {

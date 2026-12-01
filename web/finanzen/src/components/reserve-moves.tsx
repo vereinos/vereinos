@@ -1,6 +1,7 @@
 import { Info } from 'lucide-react';
-import { useSyncExternalStore } from 'react';
+import { type ReactNode, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
 import { HelpLink } from '@/components/page';
@@ -35,6 +36,22 @@ type T = ReturnType<typeof useTranslation>['t'];
 /** What names a move in a sentence: reserve, kind, day and amount. */
 export function moveValues(name: string, m: ReserveMove, t: T, lang: string) {
   return { name, kind: t(`reserves.moveKind.${m.kind}`), day: formatDay(moveDay(m), lang), amount: formatCents(m.amount_cents, lang) };
+}
+
+/** A link within the app on the screen, at least 48 px high to tap; on paper, where a link is dead, its text alone. */
+export function ScreenLink({ to, label, children }: { to: string; label?: string; children: ReactNode }) {
+  return (
+    <>
+      <Link
+        to={to}
+        aria-label={label}
+        className="text-primary inline-flex min-h-12 items-center underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring print:hidden"
+      >
+        {children}
+      </Link>
+      <span className="hidden print:inline">{children}</span>
+    </>
+  );
 }
 
 /** A hint at a reserve or a move, smaller than those of the year. */
