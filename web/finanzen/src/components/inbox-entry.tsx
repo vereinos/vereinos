@@ -572,13 +572,13 @@ function UnlinkWhyNote({ why, next }: { why: UnlinkWhy; next: InboxProposal['unl
           {t(`inbox.unlink.why.${why}`)}
           {nextText && <span data-inbox-unlink-next="">{` ${t(`inbox.unlink.next.${nextText}`)}`}</span>}
         </AlertDescription>
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-col items-start">
           {to && next && (
             <Link to={`/inbox/${next.n}`} className="text-primary text-label-large inline-flex min-h-12 items-center underline underline-offset-4" data-inbox-unlink-to="">
               {t(`inbox.unlink.to.${to}`)}
             </Link>
           )}
-          <HelpLink href={UNLINK_WHY_HELP[why]} label={t(`inbox.unlink.helpWhy.${why}`)} className={to ? undefined : '-ms-3'} />
+          <HelpLink href={UNLINK_WHY_HELP[why]} label={t(`inbox.unlink.helpWhy.${why}`)} className="-ms-3" />
         </div>
       </div>
     </Alert>
