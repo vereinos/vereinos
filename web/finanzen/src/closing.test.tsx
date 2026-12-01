@@ -4,6 +4,8 @@ import helpDe from '../../../docs/hilfe/de/finanzen-abschluss.md?raw';
 import helpEn from '../../../docs/hilfe/en/finanzen-abschluss.md?raw';
 import decideDe from '../../../docs/hilfe/de/finanzen-eingangskorb-entscheiden.md?raw';
 import decideEn from '../../../docs/hilfe/en/finanzen-eingangskorb-entscheiden.md?raw';
+import beitraegeManifest from '../../../modules/beitraege/module.json';
+import spendenManifest from '../../../modules/spenden/module.json';
 import de from './locales/de.json';
 import en from './locales/en.json';
 import { createI18n } from './i18n';
@@ -242,7 +244,7 @@ describe('an open year', () => {
     expect(c.textContent).toContain(de.closing.checks.ok);
     const hint = c.querySelector('[data-inbox-disturbed]')!;
     expect(plain(hint.textContent!)).toBe(
-      'Quelle beitraege ist gestört – hole vor dem Abschluss erst ab, sonst können Einträge aus 2025 fehlen.' + de.closing.check.inbox_clear.action,
+      'Quelle Beiträge ist gestört – hole vor dem Abschluss erst ab, sonst können Einträge aus 2025 fehlen.' + de.closing.check.inbox_clear.action,
     );
     expect(hint.querySelector('a[href="/inbox"]')?.textContent).toBe(de.closing.check.inbox_clear.action);
     expect(button(app.container, 'Jahr 2025 abschließen')).toHaveProperty('disabled', false);
@@ -251,8 +253,28 @@ describe('an open year', () => {
     server.failing = { 2025: { inbox_clear: ['7'] } };
     const again = await open();
     const d = card(again.container, 'inbox_clear');
-    expect(plain(d.querySelector('[data-inbox-disturbed]')!.textContent!)).toContain('Quellen beitraege, spenden sind gestört');
+    expect(plain(d.querySelector('[data-inbox-disturbed]')!.textContent!)).toContain('Quellen Beiträge und Spenden sind gestört');
     expect(d.textContent).toContain(de.closing.checks.failed);
+
+    server.closingOverride = { 2025: { disturbed_sources: ['kantine'] } };
+    const unknown = await open();
+    expect(plain(card(unknown.container, 'inbox_clear').querySelector('[data-inbox-disturbed]')!.textContent!)).toContain('Quelle kantine ist gestört');
+  });
+
+  it('names disturbed sources in English, the ID for one not known', async () => {
+    server.closingOverride = { 2025: { disturbed_sources: ['beitraege', 'kantine'] } };
+    const app = await renderApp({ path: '/closing?year=2025', language: 'en' });
+    await until(() => app.text().includes(en.closing.checks.title));
+    expect(plain(card(app.container, 'inbox_clear').querySelector('[data-inbox-disturbed]')!.textContent!)).toContain(
+      'Sources Membership fees and kantine are disturbed',
+    );
+  });
+
+  it('knows the sources by the names of their manifests', () => {
+    for (const m of [beitraegeManifest, spendenManifest]) {
+      expect(de.inbox.knownSource[m.id as keyof typeof de.inbox.knownSource]).toBe(m.name.de);
+      expect(en.inbox.knownSource[m.id as keyof typeof en.inbox.knownSource]).toBe(m.name.en);
+    }
   });
 
   it('names an inactive account by code and name', async () => {
@@ -707,6 +729,7 @@ describe('texts', () => {
         ...['entries', 'reversals', 'counts', 'drafts', 'openings'].map((l) => `closing.lock.${l}`),
         ...['PENDING', 'CONFIRMED', 'DECLINED', 'WITHDRAWN', 'EXPIRED'].map((s) => `closing.reopen.stateName.${s}`),
         ...['audited', 'next_year_closed', 'pending', 'year_open'].map((b) => `closing.reopen.blocked.${b}`),
+        ...['beitraege', 'spenden'].map((m) => `inbox.knownSource.${m}`),
       ];
       for (const key of all) expect(i18n.exists(key), `${lng} ${key}`).toBe(true);
     }

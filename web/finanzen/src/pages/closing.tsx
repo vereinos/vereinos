@@ -22,7 +22,7 @@ import { api, ApiError } from '@/lib/api';
 import { noticeKey, useApprovalNotice } from '@/lib/approval-notice';
 import type { ErrorNames } from '@/lib/errors';
 import { formatDay, formatTime } from '@/lib/format';
-import { DECIDE_HELP } from '@/lib/inbox';
+import { DECIDE_HELP, knownSourceNames } from '@/lib/inbox';
 import { formatCents, formatSigned } from '@/lib/money';
 import { useOnline } from '@/lib/online';
 import { useReturnFocus } from '@/lib/return-focus';
@@ -557,9 +557,13 @@ function CheckCard({
       const conflicts = c.inbox?.conflicts ?? [];
       remedy = (
         <>
-          {open.length > 0 && <ToLink to={inboxLink(year, false)}>{t('closing.check.inbox_clear.actionNew', { year, count: open.length })}</ToLink>}
+          {open.length > 0 && (
+            <ToLink to={inboxLink(year, false)} wrap>
+              {t('closing.check.inbox_clear.actionNew', { year, count: open.length })}
+            </ToLink>
+          )}
           {conflicts.length > 0 && (
-            <ToLink to={inboxLink(year, true)}>{t('closing.check.inbox_clear.actionConflicts', { year, count: conflicts.length })}</ToLink>
+            <ToLink to={inboxLink(year, true)} wrap>{t('closing.check.inbox_clear.actionConflicts', { year, count: conflicts.length })}</ToLink>
           )}
           <HelpLink href={`${DECIDE_HELP}#jahresabschluss`} label={t('closing.check.inbox_clear.help')} className="-ms-3 self-start" />
         </>
@@ -588,7 +592,9 @@ function CheckCard({
         <div data-inbox-disturbed="" className="flex flex-col items-start gap-2">
           <p className="text-body-medium inline-flex gap-2">
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
-            <span>{t('closing.check.inbox_clear.disturbed', { year, count: disturbed.length, sources: disturbed.join(', ') })}</span>
+            <span className="min-w-0 break-words">
+              {t('closing.check.inbox_clear.disturbed', { year, count: disturbed.length, sources: knownSourceNames(disturbed, i18n.language, t) })}
+            </span>
           </p>
           <ToLink to="/inbox">{t('closing.check.inbox_clear.action')}</ToLink>
         </div>
@@ -629,9 +635,10 @@ export function inboxLink(year: number, conflicts: boolean): string {
   return conflicts ? `/inbox?state=all&year=${year}&conflict=true` : `/inbox?year=${year}`;
 }
 
-function ToLink({ to, children }: { to: string; children: ReactNode }) {
+/** With wrap a long label breaks into lines instead of running out of a narrow card. */
+function ToLink({ to, wrap, children }: { to: string; wrap?: boolean; children: ReactNode }) {
   return (
-    <Button asChild variant="outline">
+    <Button asChild variant="outline" className={cn(wrap && 'max-w-full py-2 text-start whitespace-normal')}>
       <Link to={to}>{children}</Link>
     </Button>
   );

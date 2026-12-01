@@ -2082,6 +2082,10 @@
     }
   },
   "inbox": {
+    "knownSource": {
+      "beitraege": "Beiträge",
+      "spenden": "Spenden"
+    },
     "title": "Eingangskorb",
     "subtitle": "Hier landen Zahlungen aus Spenden und Beiträgen. Du prüfst sie und übernimmst sie in die Vereinskasse – nichts wird ohne dein Zutun gebucht.",
     "help": "Hilfe zum Eingangskorb",

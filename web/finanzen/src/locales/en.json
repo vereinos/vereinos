@@ -2082,6 +2082,10 @@
     }
   },
   "inbox": {
+    "knownSource": {
+      "beitraege": "Membership fees",
+      "spenden": "Donations"
+    },
     "title": "Ledger inbox",
     "subtitle": "Payments from donations and fees arrive here. You check them and take them into the club treasury – nothing is booked without you.",
     "help": "Help on the ledger inbox",
