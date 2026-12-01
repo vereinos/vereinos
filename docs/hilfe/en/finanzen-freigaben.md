@@ -19,7 +19,7 @@ When the principle is on, the dialog says at its top that a second person has to
 - **Reversal:** day and reason as usual, then **Request reversal**.
 - **Switching off** (under Set up) and **year-end closing:** the year stays open until it is confirmed.
 - **Open event cash box** and **close cash box:** until then the new box does not exist and the old one stays open.
-- **Setup → Accounts:** **Request account**, **Request deactivation**, **Request reactivation**, **Request cash mode**, **Request roles**, **Request opening balance**. If you change name, area or IBAN digits at the same time, the treasury saves them at once and requests only the cash mode.
+- **Setup → Accounts:** **Request account**, **Request deactivation**, **Request to reactivate**, **Request cash mode**, **Request roles**, **Request opening balance**. If you change name, area or IBAN digits at the same time, the treasury saves them at once and requests only the cash mode.
 
 The treasury then reports "… requested – waiting for approval" with a link to the approvals and says who learns of it ([Who is told?](#bescheid)). Per entry (per pair for a transfer), year, code, box, account and for switching off at most one request waits.
 

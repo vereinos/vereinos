@@ -82,6 +82,7 @@ describe('dialogs of an account with four eyes', () => {
     const question = openDialog();
     const text = plain(question.textContent ?? '');
     expect(text).toContain('Deaktivieren von B1 beantragen?');
+    expect(text).toContain('du kannst es später wieder aktivieren – mit Vier-Augen braucht auch das eine zweite Person.');
     // The note comes first, right below the title, as the same note as in the other dialogs.
     expect(question.querySelector('h2 + div [data-four-eyes-hint]')?.textContent).toContain('Das Konto bleibt aktiv, bis eine zweite Person');
     await until(() => plain(openDialog().textContent ?? '').includes('Bestand Ende 2026: 50,00 €'));
@@ -111,7 +112,7 @@ describe('dialogs of an account with four eyes', () => {
     expect([b1.name, b1.cash_mode]).toEqual(['Handkasse', 'LEDGER']);
   });
 
-  it('"Aktivieren beantragen" leaves the account deactivated and waits', async () => {
+  it('"Wieder aktivieren beantragen" leaves the account deactivated and waits', async () => {
     server.accounts.find((a) => a.code === 'B1')!.active = false;
     const app = await openAccounts();
     await click(button(app.container, 'Konto B1 ändern'));
@@ -119,7 +120,9 @@ describe('dialogs of an account with four eyes', () => {
     const question = openDialog();
     expect(plain(question.textContent ?? '')).toContain('Wieder aktivieren von B1 beantragen?');
     expect(question.querySelector('h2 + div [data-four-eyes-hint]')?.textContent).toContain('Das Konto bleibt deaktiviert, bis eine zweite Person');
-    const request = button(question, de.accountChange.request.reactivate);
+    // Title, button and card all say "Wieder aktivieren".
+    const request = button(question, 'Wieder aktivieren beantragen');
+    expect(de.accountChange.card.field.REACTIVATE).toBe('Wieder aktivieren');
     expect(request.className).not.toContain('bg-destructive');
     await click(request);
     await until(() => plain(status(app.container)).includes('Wieder aktivieren von B1 beantragt – wartet auf Freigabe durch eine zweite Person, die Bestätigen oder Einrichten darf.'));

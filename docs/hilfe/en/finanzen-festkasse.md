@@ -25,7 +25,11 @@ Closing works for any cash box, e.g. also for the box of a dissolved department.
 
 For the next event it is best to open a **new event cash box** with a name and code of its own, e.g. “Summer fete 2027” with `F2`. That keeps the events apart in the cash book and the reports. Documents and counts of the old event cash box stay, even though it is deactivated.
 
-You can also reactivate a closed box under **Set up** → **Accounts**. Then book the change money yourself as a transfer.
+To use last year's event cash box again, reactivate it. **Open event cash box** does not work for this: it creates a new box and refuses a code that already exists.
+
+1. **Set up** → **Accounts** → account of the event cash box → **Reactivate**.
+2. With [four eyes](#vier-augen) this is a request that a second person confirms. Best make it a few days before the event.
+3. Once the box is active again, book the change money to it as a transfer.
 
 ## Who may do what {#rechte}
 

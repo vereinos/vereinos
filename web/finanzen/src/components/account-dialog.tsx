@@ -226,7 +226,7 @@ export function AccountDialog({ account, onClose, onDone }: { account?: Account;
         open
         title={request ? t(`accountChange.${verb}Title`, { code: account.code }) : t(`accounts.${verb}Title`, { code: account.code })}
         lead={request && <FourEyesHint text={t(`accountChange.hint.${verb}`, { notice })} />}
-        text={t(`accounts.${verb}Text`)}
+        text={t(request && account.active ? 'accounts.deactivateTextFourEyes' : `accounts.${verb}Text`)}
         confirm={request ? t(`accountChange.request.${verb}`) : t(account.active ? 'action.deactivate' : 'action.reactivate')}
         tone={account.active && !request ? 'destructive' : 'default'}
         busy={patch.isPending}

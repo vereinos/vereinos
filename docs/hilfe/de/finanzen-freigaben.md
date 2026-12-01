@@ -19,7 +19,7 @@ Ist das Prinzip eingeschaltet, sagt der Dialog oben, dass eine zweite Person bin
 - **Storno:** Tag und Grund wie sonst, dann **Storno beantragen**.
 - **Ausschalten** (unter Einrichten) und **Jahresabschluss:** Das Jahr bleibt bis zur Bestätigung offen.
 - **Festkasse öffnen** und **Kasse schließen:** Bis dahin gibt es die neue Kasse nicht, die alte bleibt offen.
-- **Einrichten → Konten:** **Anlegen beantragen**, **Deaktivieren beantragen**, **Aktivieren beantragen**, **Kassenart beantragen**, **Zuordnung beantragen**, **Anfangsbestand beantragen**. Änderst du zugleich Name, Bereich oder IBAN-Ziffern, speichert die Kasse diese sofort und beantragt nur die Kassenart.
+- **Einrichten → Konten:** **Anlegen beantragen**, **Deaktivieren beantragen**, **Wieder aktivieren beantragen**, **Kassenart beantragen**, **Zuordnung beantragen**, **Anfangsbestand beantragen**. Änderst du zugleich Name, Bereich oder IBAN-Ziffern, speichert die Kasse diese sofort und beantragt nur die Kassenart.
 
 Danach meldet die Kasse „… beantragt – wartet auf Freigabe“ mit einem Link zu den Freigaben und sagt, wer davon erfährt ([Wer bekommt Bescheid?](#bescheid)). Je Buchung (bei einer Umbuchung je Paar), Jahr, Kürzel, Kasse, Konto und für das Ausschalten wartet höchstens ein Antrag.
 

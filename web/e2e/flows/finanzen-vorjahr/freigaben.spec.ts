@@ -723,6 +723,7 @@ test('Kontodialoge mit Vier-Augen', async ({ page, vos }, info) => {
         await page.getByRole('button', { name: t('accounts.editLabel', { code: box }), exact: true }).click();
         await page.getByRole('dialog', { name: t('accounts.form.editTitle', { code: box }) }).getByRole('button', { name: t('action.deactivate'), exact: true }).click();
         const deactivate = page.getByRole('dialog', { name: t('accountChange.deactivateTitle', { code: box }) });
+        await expect(deactivate.getByText(t('accounts.deactivateTextFourEyes'), { exact: true })).toBeVisible();
         await photograph(vos, deactivate, t('accountChange.hint.deactivate', notice), t('accountChange.request.deactivate'), 'Deaktivieren beantragen');
 
         // Reactivating the old box is a request as well; the card says "nein → ja".

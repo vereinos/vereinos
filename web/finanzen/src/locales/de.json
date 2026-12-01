@@ -574,6 +574,7 @@
     "openingSaved": "Anfangsbestand von {{code}} am 1.1.{{year}}: {{amount}}.",
     "deactivateTitle": "Konto {{code}} deaktivieren?",
     "deactivateText": "Auf dem Konto lässt sich danach nicht mehr buchen. Seine Buchungen bleiben stehen; du kannst es später wieder aktivieren.",
+    "deactivateTextFourEyes": "Auf dem Konto lässt sich danach nicht mehr buchen. Seine Buchungen bleiben stehen; du kannst es später wieder aktivieren – mit Vier-Augen braucht auch das eine zweite Person.",
     "reactivateTitle": "Konto {{code}} wieder aktivieren?",
     "reactivateText": "Auf dem Konto lässt sich danach wieder buchen.",
     "overdrawn": "{{amount}} (überzogen)",
@@ -1999,7 +2000,7 @@
       "deactivate": "Deaktivieren beantragen",
       "subCash": "Zuordnung beantragen",
       "opening": "Anfangsbestand beantragen",
-      "reactivate": "Aktivieren beantragen"
+      "reactivate": "Wieder aktivieren beantragen"
     },
     "deactivateTitle": "Deaktivieren von {{code}} beantragen?",
     "reactivateTitle": "Wieder aktivieren von {{code}} beantragen?",

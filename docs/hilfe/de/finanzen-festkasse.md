@@ -25,7 +25,11 @@ Schließen geht für jede Barkasse, etwa auch für die Kasse einer aufgelösten 
 
 Für das nächste Fest öffnest du am besten eine **neue Festkasse** mit eigenem Namen und eigenem Kürzel, etwa „Sommerfest 2027“ mit `F2`. So bleiben die Feste im Kassenbuch und in den Berichten getrennt. Belege und Zählungen der alten Festkasse bleiben erhalten, auch wenn sie deaktiviert ist.
 
-Du kannst eine geschlossene Kasse auch unter **Einrichten** → **Konten** wieder aktivieren. Das Wechselgeld buchst du dann selbst als Umbuchung.
+Willst du die Festkasse vom Vorjahr wieder nutzen, aktivierst du sie wieder. **Festkasse öffnen** geht dafür nicht: Es legt eine neue Kasse an und lehnt ein Kürzel ab, das es schon gibt.
+
+1. **Einrichten** → **Konten** → Konto der Festkasse → **Wieder aktivieren**.
+2. Mit [Vier-Augen-Prinzip](#vier-augen) ist das ein Antrag, den eine zweite Person bestätigt. Stelle ihn am besten einige Tage vor dem Fest.
+3. Ist die Kasse wieder aktiv, buchst du das Wechselgeld als Umbuchung auf sie.
 
 ## Wer darf was {#rechte}
 

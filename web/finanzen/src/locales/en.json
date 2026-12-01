@@ -574,6 +574,7 @@
     "openingSaved": "Opening balance of {{code}} on 1 Jan {{year}}: {{amount}}.",
     "deactivateTitle": "Deactivate account {{code}}?",
     "deactivateText": "Nothing can be booked on the account afterwards. Its entries stay; you can reactivate it later.",
+    "deactivateTextFourEyes": "Nothing can be booked on the account afterwards. Its entries stay; you can reactivate it later – with four eyes that too needs a second person.",
     "reactivateTitle": "Reactivate account {{code}}?",
     "reactivateText": "Entries can be booked on the account again afterwards.",
     "overdrawn": "{{amount}} (overdrawn)",
@@ -1999,7 +2000,7 @@
       "deactivate": "Request deactivation",
       "subCash": "Request roles",
       "opening": "Request opening balance",
-      "reactivate": "Request reactivation"
+      "reactivate": "Request to reactivate"
     },
     "deactivateTitle": "Request to deactivate {{code}}?",
     "reactivateTitle": "Request to reactivate {{code}}?",
