@@ -55,4 +55,4 @@ Auf der **Übersicht** und in der Liste gibt es dazu, für jede Person mit dem R
 - In ihrer Spalte „Bewegungen nach Prüfvermerk“ steht „ja“, wenn eine Bewegung des Jahres [nach dem Prüfvermerk eingetragen](/hilfe/finanzen-ruecklagen-verlauf#nach-pruefung) wurde; in der Zeile „Summe“ bleibt sie leer.
 - Zweck, Fundstelle, Grund und einzelne Bewegungen stehen weder im Bericht noch in der CSV, weil beide weitergegeben werden.
 
-Den **Verlauf** einer Rücklage über alle Jahre und das Kennzeichen **nach dem Prüfvermerk eingetragen** erklärt [Verlauf einer Rücklage](/hilfe/finanzen-ruecklagen-verlauf).
+Den **Verlauf** einer Rücklage über alle Jahre und das Kennzeichen **nach Prüfung eingetragen** erklärt [Verlauf einer Rücklage](/hilfe/finanzen-ruecklagen-verlauf).

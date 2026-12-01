@@ -6,6 +6,7 @@ import helpEn from '../../../docs/hilfe/en/finanzen-ruecklagen.md?raw';
 import historyDe from '../../../docs/hilfe/de/finanzen-ruecklagen-verlauf.md?raw';
 import historyEn from '../../../docs/hilfe/en/finanzen-ruecklagen-verlauf.md?raw';
 import { activeItem } from './lib/nav';
+import { reserveMovesCSVName } from './lib/reserves';
 import { FakeServer } from './test/fake-server';
 import { button, click, controls, plain, queryButton, renderApp, until } from './test/helpers';
 import { type Printing, stubPrinting } from './test/print';
@@ -141,7 +142,7 @@ describe('recorded after the audit note (AK 8)', () => {
     await until(() => !!app.container.querySelector('[data-reserves-total]'));
     expect(marked(app.container)).toEqual([reversal.id]);
     const chip = app.container.querySelector('[data-after-audit]')!;
-    expect(chip.textContent).toBe('nach dem Prüfvermerk eingetragen');
+    expect(chip.textContent).toBe('nach Prüfung eingetragen');
     expect(chip.parentElement!.querySelector('a[href$="/hilfe/finanzen-ruecklagen-verlauf#nach-pruefung"]')).not.toBeNull();
     for (const id of [alloc.id, wrong.id]) expect(marked(app.container)).not.toContain(id);
 
@@ -156,7 +157,7 @@ describe('recorded after the audit note (AK 8)', () => {
     const { hall } = sample();
     const app = await renderApp({ path: `/reserves/${hall.id}`, language: 'en' });
     await until(() => !!app.container.querySelector('[data-after-audit]'));
-    expect(app.container.querySelector('[data-after-audit]')!.textContent).toBe('recorded after the audit note');
+    expect(app.container.querySelector('[data-after-audit]')!.textContent).toBe('recorded after audit');
     expect(app.container.querySelector('h1')!.textContent).toBe(en.reserve.title);
   });
 });
@@ -207,6 +208,64 @@ describe('Rücklagen als CSV (AK 8)', () => {
   });
 });
 
+describe('Bewegungen als CSV (F6-iv AK 4)', () => {
+  const saved = () => {
+    const clicked: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      if (this.download) clicked.push(this.download);
+    });
+    return clicked;
+  };
+
+  it('with a move saves ruecklage-<first 8 characters of the id>.csv and says so', async () => {
+    server.rights = [RIGHT_READ];
+    const { hall } = sample();
+    const clicked = saved();
+    const app = await openReserve(`/reserves/${hall.id}`);
+    const csv = button(app.container, de.reserve.csv);
+    // Next to "Drucken", outline, stacked on a phone, not printed.
+    expect(csv.parentElement).toBe(button(app.container, 'Drucken').parentElement);
+    expect(csv.closest('.print\\:hidden')).not.toBeNull();
+    await click(csv);
+    await until(() => clicked.length === 1);
+    const name = `ruecklage-${hall.id.slice(0, 8).replace(/[^0-9a-f-]/g, 'x')}.csv`;
+    expect(clicked).toEqual([name]);
+    expect(server.callsTo('GET', `/api/reserves/${hall.id}/moves.csv`)).toHaveLength(1);
+    const text = await printing.blobs[0]!.text();
+    expect(text).toContain(';Stand;130000');
+    expect(text).not.toContain('Vereinsheim');
+    await until(() => app.text().includes(`Heruntergeladen als ${name}.`));
+    // Nothing of the answer stays in the browser.
+    expect(Object.keys(localStorage).filter((k) => /reserve|csv/i.test(k))).toEqual([]);
+  });
+
+  it('is missing without a move', async () => {
+    const { idle } = sample();
+    const app = await openReserve(`/reserves/${idle.id}`);
+    expect(queryButton(app.container, de.reserve.csv)).toBeUndefined();
+    expect(button(app.container, 'Drucken')).toBeDefined();
+  });
+
+  it('says it in English too', async () => {
+    const { hall } = sample();
+    const app = await renderApp({ path: `/reserves/${hall.id}`, language: 'en' });
+    await until(() => !!app.container.querySelector('[data-reserve-head]'));
+    expect(button(app.container, en.reserve.csv)).toBeDefined();
+    expect(en.reserve.csv).toBe('Moves as CSV');
+    expect(de.reserve.csv).toBe('Bewegungen als CSV');
+  });
+
+  it('the file name never takes more than [0-9a-f-] from the id', () => {
+    for (const [id, want] of [
+      ['0b5e8f2a-1c3d-4e5f-8a9b-0c1d2e3f4a5b', 'ruecklage-0b5e8f2a.csv'],
+      ['a b"c/dé', 'ruecklage-axbxcxdx.csv'],
+      ['Ä0ß1 2345678', 'ruecklage-x0x1x234.csv'],
+    ] as const) {
+      expect(reserveMovesCSVName(id)).toBe(want);
+    }
+  });
+});
+
 describe('rights (AK 9)', () => {
   it('a sub cash box alone does not reach /reserves/:id, asks nothing of the reserves and sees no CSV', async () => {
     server.rights = [RIGHT_SUB_CASH];
@@ -218,6 +277,7 @@ describe('rights (AK 9)', () => {
     expect(server.calls.filter((c) => /reserve/.test(c.path))).toEqual([]);
     expect(queryButton(app.container, de.reserves.csv)).toBeUndefined();
     expect(queryButton(app.container, de.overview.reservesCsv)).toBeUndefined();
+    expect(queryButton(app.container, de.reserve.csv)).toBeUndefined();
   });
 
   it('the overview entry of the menu is active below /reserves too', () => {

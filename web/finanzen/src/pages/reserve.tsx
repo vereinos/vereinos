@@ -1,16 +1,20 @@
-import { ArrowLeft, Printer } from 'lucide-react';
-import { useId } from 'react';
+import { ArrowLeft, Download, Printer } from 'lucide-react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams, useSearchParams } from 'react-router';
 import { Button } from '@vereinos/ui/components/button';
 import { useReserve } from '@/api/hooks';
+import { Message } from '@/components/message';
 import { HelpLink, PageHeader } from '@/components/page';
 import { ClubName, PrintedAt } from '@/components/print-head';
 import { Row } from '@/components/reserve-figures';
 import { ReserveMoves, ScreenLink, SmallHint, useXl } from '@/components/reserve-moves';
-import { Empty, ErrorView, Loading, statusOf } from '@/components/states';
+import { ChangeError, Empty, ErrorView, Loading, statusOf } from '@/components/states';
+import { api } from '@/lib/api';
+import { saveFile } from '@/lib/files';
 import { RESERVE_HISTORY_HELP, RESERVES_HELP } from '@/lib/help';
 import { formatCents } from '@/lib/money';
+import { reserveMovesCSVName } from '@/lib/reserves';
 import type { ReserveDetail, ReserveYearFigures } from '@/types';
 
 /**
@@ -19,8 +23,8 @@ import type { ReserveDetail, ReserveYearFigures } from '@/types';
  * state after every move, the figures of every year from the first move
  * to the last and every move by year. Only reading: allocations,
  * releases and reversals stay in the list of a year, where year and
- * audit are clear. The document title stays generic, the name is free
- * text.
+ * audit are clear; every move can be saved as CSV (F6-iv). The document
+ * title stays generic, the name is free text.
  */
 export function ReservePage() {
   const { t } = useTranslation();
@@ -71,15 +75,54 @@ export function ReservePage() {
         <Head d={d} />
         <History d={d} />
         <Moves d={d} />
-        <div className="flex flex-col items-stretch gap-2 medium:flex-row medium:items-center print:hidden">
-          <Button variant="outline" onClick={() => window.print()}>
-            <Printer aria-hidden="true" />
-            {t('reserves.print')}
-          </Button>
-          <HelpLink href={`${RESERVES_HELP}#drucken`} label={t('reserves.printHelp')} className="-ms-3 self-start" />
-        </div>
+        <Actions d={d} />
       </div>
     </>
+  );
+}
+
+/** Print and, with a move, the CSV of every move (F6-iv); the file is saved right away, never kept in the browser. */
+function Actions({ d }: { d: ReserveDetail }) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
+  const sending = useRef(false);
+  const csv = async () => {
+    if (sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const name = reserveMovesCSVName(d.id);
+      saveFile((await api.reserveMovesCSV(d.id)).blob, name);
+      setMessage(t('overview.csvDone', { name }));
+    } catch (e) {
+      setError(e);
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-2 print:hidden">
+      <div className="flex flex-col items-stretch gap-2 medium:flex-row medium:items-center">
+        <Button variant="outline" onClick={() => window.print()}>
+          <Printer aria-hidden="true" />
+          {t('reserves.print')}
+        </Button>
+        {d.moves.length > 0 && (
+          <Button variant="outline" disabled={busy} onClick={() => void csv()}>
+            <Download aria-hidden="true" />
+            {t('reserve.csv')}
+          </Button>
+        )}
+        <HelpLink href={`${RESERVES_HELP}#drucken`} label={t('reserves.printHelp')} className="-ms-3 self-start" />
+      </div>
+      <Message text={message} />
+      <ChangeError error={error} context="reserve" />
+    </div>
   );
 }
 
