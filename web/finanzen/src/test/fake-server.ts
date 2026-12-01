@@ -22,9 +22,11 @@ import type {
   Overview,
   Reopening,
   Reserve,
+  ReserveDetail,
   ReserveInYear,
   ReserveMove,
   ReserveYear,
+  ReserveYearFigures,
   Restore,
   ReversePayload,
   Role,
@@ -587,6 +589,7 @@ export class FakeServer {
       reverses_id: null,
       reason: null,
       recorded_at: '2026-11-20T10:00:00Z',
+      after_audit: false,
       ...m,
     };
     this.reserveMoves.push(out);
@@ -645,6 +648,29 @@ export class FakeServer {
     return structuredClone(out);
   }
 
+  /** GET /api/reserves/{id} as store.Reserve computes it: every move, the balance and the figures of every year from the first move to the last. */
+  reserveDetail(id: string): ReserveDetail | null {
+    const r = this.reserves.find((x) => x.id === id);
+    if (!r) return null;
+    const moves = this.reserveMoves.filter((m) => m.reserve_id === id).map((m) => this.moveOut(m));
+    moves.sort((a, b) => a.year - b.year);
+    const years: ReserveYearFigures[] = [];
+    let balance = 0;
+    for (const m of moves) {
+      while (years.length === 0 || years.at(-1)!.year < m.year) {
+        const last = years.at(-1);
+        years.push(last ? { year: last.year + 1, opening_cents: last.closing_cents, allocated_cents: 0, released_cents: 0, closing_cents: last.closing_cents } : { year: m.year, opening_cents: 0, allocated_cents: 0, released_cents: 0, closing_cents: 0 });
+      }
+      const y = years.at(-1)!;
+      const v = FakeServer.signed(m);
+      if (m.kind === 'ALLOCATE') y.allocated_cents += v;
+      else y.released_cents -= v;
+      y.closing_cents += v;
+      balance += v;
+    }
+    return structuredClone({ ...r, has_moves: moves.length > 0, hints: r.kind === 'PURPOSE' && r.planned_year === null ? ['no_plan'] : [], balance_cents: balance, moves, years });
+  }
+
   /** Whether the reserve id ends every year at 0 or above with delta added in year. */
   private reserveStaysPositive(id: string, year: number, delta: number): boolean {
     const deltas = new Map<number, number>([[year, delta]]);
@@ -657,7 +683,7 @@ export class FakeServer {
     return true;
   }
 
-  /** The six routes of the reserves (F6-i) with the checks of the server the page must show. */
+  /** The routes of the reserves (F6-i to F6-iii) with the checks of the server the page must show. */
   private reserveAnswer(method: string, seg: string[], body: any): Answer | null {
     const ok = (b: unknown, status = 200): Answer => ({ status, body: structuredClone(b) });
     const no = (status: number, code: string): Answer => ({ status, body: { error: code } });
@@ -667,6 +693,12 @@ export class FakeServer {
       const year = Number(seg[3]);
       if (!this.years.some((y) => y.year === year)) return no(404, 'year_not_found');
       return ok(this.reservesOf(year));
+    }
+    if (method === 'GET' && seg[2] === 'years' && seg[3] && seg[4] === 'reserves.csv') {
+      const year = Number(seg[3]);
+      if (!this.years.some((y) => y.year === year)) return no(404, 'year_not_found');
+      const rows = this.reservesOf(year).reserves.filter((r) => r.has_moves).map((r) => `${r.kind};${r.closing_cents}\r\n`);
+      return { status: 200, file: { text: `\uFEFFArt;Stand 31.12.\r\n${rows.join('')}`, type: 'text/csv; charset=utf-8' } };
     }
     const reserveRoute = seg[2] === 'reserves' || seg[2] === 'reserve-moves';
     if (!reserveRoute) return null;
@@ -681,6 +713,10 @@ export class FakeServer {
     }
     if (seg[2] === 'reserves' && seg[3]) {
       const r = this.reserves.find((x) => x.id === seg[3]);
+      if (method === 'GET' && !seg[4]) {
+        const d = this.reserveDetail(seg[3]);
+        return d ? ok(d) : no(404, 'not_found');
+      }
       if (method === 'DELETE' && !seg[4]) {
         if (!r) return no(404, 'not_found');
         if (this.restore.locked) return no(409, 'restore_unconfirmed');

@@ -382,6 +382,7 @@ func (s *server) routes() []route {
 		{pattern: "POST /api/budgets/{id}/adopt", right: RightClose, handler: s.adoptBudget},
 		{pattern: "DELETE /api/budgets/{id}", right: RightClose, handler: s.discardBudget},
 		{pattern: "GET /api/years/{year}/reserves", right: RightRead, handler: s.listReserves},
+		{pattern: "GET /api/years/{year}/reserves.csv", right: RightRead, handler: s.getReservesCSV},
 		{pattern: "GET /api/reserves/{id}", right: RightRead, handler: s.getReserve},
 		{pattern: "POST /api/reserves", right: RightClose, handler: s.createReserve},
 		{pattern: "DELETE /api/reserves/{id}", right: RightClose, handler: s.deleteReserve},

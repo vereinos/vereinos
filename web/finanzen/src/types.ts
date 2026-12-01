@@ -889,7 +889,10 @@ export interface Reserve {
   hints: string[];
 }
 
-/** A move; a reversal has reverses_id and reason and no decision, an original that was reversed reversed_by. */
+/**
+ * A move; a reversal has reverses_id and reason and no decision, an original that was reversed reversed_by.
+ * after_audit: recorded after the audit note of its year was written (F6-iii); a mark, no tax hint.
+ */
 export interface ReserveMove {
   id: string;
   reserve_id: string;
@@ -903,7 +906,20 @@ export interface ReserveMove {
   reversed_by: string | null;
   reason: string | null;
   recorded_at: string;
+  after_audit: boolean;
   hints: string[];
+}
+
+/** The figures of a reserve in one year (F6-iii). */
+export interface ReserveYearFigures extends ReserveFigures {
+  year: number;
+}
+
+/** GET /api/reserves/{id}: the reserve with every move (oldest year first), its balance after all of them and the figures of every year from the first move to the last; years is empty without a move. */
+export interface ReserveDetail extends Reserve {
+  balance_cents: number;
+  moves: ReserveMove[];
+  years: ReserveYearFigures[];
 }
 
 /** A reserve in the list of a year with its figures and the moves of the year. */

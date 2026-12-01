@@ -228,6 +228,18 @@ func TestPrintoutNarrow(t *testing.T) {
 			t.Errorf("overview, prior %v: frames %q, want %q", prior, got, overviewFrames)
 		}
 	}
+	// The reserves on the overview page (F6-iii) stack at 360 px like in
+	// the cash report: no frame of their own, the frames as before.
+	page, err := OverviewPage(lateOverview(true), nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := frames(t, "overview reserves", string(page)); strings.Join(got, "|") != strings.Join(overviewFrames, "|") {
+		t.Errorf("overview with reserves: frames %q, want %q", got, overviewFrames)
+	}
+	if !strings.Contains(string(page), `<table class="stack" aria-label="Rücklagen">`) {
+		t.Error("overview: the reserves do not stack")
+	}
 	for _, mode := range []string{store.CashOpenTill, store.CashLedger} {
 		page, err := DayReport(countReport(mode), "")
 		if err != nil {

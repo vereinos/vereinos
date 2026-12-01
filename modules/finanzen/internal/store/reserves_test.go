@@ -609,3 +609,113 @@ func TestReserveAudit(t *testing.T) {
 		t.Fatalf("%v, want %v (%v)", got, want, err)
 	}
 }
+
+// TestReserveDetailYears: the detail has the figures of every year from
+// the first move to the last, a year without a move in between with the
+// same state; each agrees with the list of its year, the last closing is
+// balance_cents, a reserve without a move has none (F6-iii AK 2).
+func TestReserveDetailYears(t *testing.T) {
+	ctx := context.Background()
+	f, c := clockFixture(t, noon("2025-06-01"), Options{})
+	c.set(noon("2027-06-01"))
+	for _, y := range []int{2026, 2027} {
+		if _, err := f.s.OpenYear(ctx, y, "sub-setup"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := f.reserve(t, ReservePurpose, nil)
+	idle := f.reserve(t, ReserveFree, nil)
+	f.move(t, r.ID, 2025, MoveAllocate, 10_000, "2025-12-01")
+	f.move(t, r.ID, 2025, MoveAllocate, 2_000, "2025-12-02")
+	f.move(t, r.ID, 2027, MoveRelease, 3_000, "2027-03-01")
+	wrong := f.move(t, r.ID, 2027, MoveAllocate, 999, "2027-03-02")
+	if _, err := f.s.ReverseReserveMove(ctx, wrong.ID, "Tippfehler", "sub-kasse"); err != nil {
+		t.Fatal(err)
+	}
+	d, err := f.s.Reserve(ctx, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []ReserveYearFigures{
+		{2025, ReserveFigures{0, 12_000, 0, 12_000}},
+		{2026, ReserveFigures{12_000, 0, 0, 12_000}},
+		{2027, ReserveFigures{12_000, 0, 3_000, 9_000}},
+	}
+	if !slices.Equal(d.Years, want) {
+		t.Fatalf("years %+v, want %+v", d.Years, want)
+	}
+	if d.BalanceCents != d.Years[len(d.Years)-1].ClosingCents {
+		t.Errorf("balance %d", d.BalanceCents)
+	}
+	for _, y := range d.Years {
+		list, err := f.s.YearReserves(ctx, y.Year)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(list.Reserves, func(v ReserveInYear) bool { return v.ID == r.ID })
+		if i < 0 || list.Reserves[i].ReserveFigures != y.ReserveFigures {
+			t.Errorf("%d: list and detail differ: %+v", y.Year, y)
+		}
+	}
+	if d, err := f.s.Reserve(ctx, idle.ID); err != nil || d.Years == nil || len(d.Years) != 0 {
+		t.Fatalf("idle: %+v %v", d.Years, err)
+	}
+}
+
+// TestReserveAfterAudit: after_audit is true only for a move recorded
+// after the audit note of its own year, the same in the list of the
+// year, the detail and the answers of the writing calls (F6-iii AK 1).
+func TestReserveAfterAudit(t *testing.T) {
+	ctx := context.Background()
+	f := newAuditFixture(t)
+	r := f.reserve(t, ReserveFree, nil)
+	plain := f.reserve(t, ReservePurpose, ptr(2030))
+	before := f.move(t, r.ID, 2025, MoveAllocate, 1_000, "2025-12-01")
+	none := f.move(t, plain.ID, 2026, MoveAllocate, 700, "2026-01-02")
+	if before.AfterAudit || none.AfterAudit {
+		t.Fatal("after_audit without an audit note")
+	}
+	d := f.draft(t)
+	for _, sub := range []string{"sub-pruefer", "sub-pruefer-2"} {
+		if _, _, err := f.s.SignAuditDraft(ctx, d.ID, "Prüfer "+sub, nil, sub); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.clock.set(noon("2026-01-03"))
+	after := f.move(t, r.ID, 2025, MoveAllocate, 500, "2026-01-03")
+	rev, err := f.s.ReverseReserveMove(ctx, before.ID, "Tippfehler", "sub-kasse")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reversal := rev.Moves[len(rev.Moves)-1]
+	if reversal.ReversesID == nil || !reversal.AfterAudit || !after.AfterAudit {
+		t.Fatalf("answers: %+v %+v", reversal, after)
+	}
+	other := f.move(t, plain.ID, 2026, MoveAllocate, 300, "2026-01-03")
+	want := map[string]bool{before.ID: false, after.ID: true, reversal.ID: true, none.ID: false, other.ID: false}
+	check := func(where string, moves []ReserveMove) {
+		t.Helper()
+		for _, m := range moves {
+			if w, ok := want[m.ID]; !ok || m.AfterAudit != w {
+				t.Errorf("%s: move %s after_audit %v", where, m.ID, m.AfterAudit)
+			}
+		}
+	}
+	for _, id := range []string{r.ID, plain.ID} {
+		d, err := f.s.Reserve(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check("detail", d.Moves)
+	}
+	for _, y := range []int{2025, 2026} {
+		list, err := f.s.YearReserves(ctx, y)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range list.Reserves {
+			check("list", v.Moves)
+		}
+	}
+	check("reverse", rev.Moves)
+}

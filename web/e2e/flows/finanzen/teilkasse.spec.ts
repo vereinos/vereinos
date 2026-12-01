@@ -1,5 +1,7 @@
 import type { BrowserContext, TestInfo } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
+import { pageFetch } from '../../src/fetch.ts';
+import { day } from '../../src/i18n.ts';
 import { accountLabel, BANK, bookIt, CASH, expectHelp, GROUP_TEST, input, menu, openMenuEntry, signIn, slot, status, t } from './steps.ts';
 
 // The test person of a browser context (vos-testcore PersonCookie): "kai"
@@ -98,6 +100,13 @@ test('Teilkasse', async ({ page, context, vos }, info) => {
   await page.goto('/reserves');
   await expect(page.getByRole('heading', { level: 1, name: t('noAccess.title') })).toBeVisible();
   await expect(page.getByText(t('subCash.noAccess'), { exact: true })).toBeVisible();
+  // The history of a reserve and the CSV of the reserves likewise (F6-iii): the page closed, the server answers 403.
+  await page.goto('/reserves/00000000-0000-4000-8000-000000000000');
+  await expect(page.getByRole('heading', { level: 1, name: t('noAccess.title') })).toBeVisible();
+  await expect(page.getByText(t('subCash.noAccess'), { exact: true })).toBeVisible();
+  const year = Number(day().slice(0, 4));
+  expect((await pageFetch(page, 'GET', `/api/years/${year}/reserves.csv`)).status).toBe(403);
+  expect((await pageFetch(page, 'GET', '/api/reserves/00000000-0000-4000-8000-000000000000')).status).toBe(403);
   await page.locator('main').getByRole('link', { name: t('nav.toLedger'), exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('ledger.title') })).toBeVisible();
 });

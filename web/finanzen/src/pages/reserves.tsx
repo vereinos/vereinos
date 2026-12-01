@@ -1,13 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Info, Printer } from 'lucide-react';
-import { type ReactNode, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { Download, Info, Printer } from 'lucide-react';
+import { type ReactNode, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
-import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
 import { Select } from '@vereinos/ui/components/select';
-import { cn } from '@vereinos/ui/lib/utils';
 import { keys, useReserves, useYears } from '@/api/hooks';
 import { StatusBanners } from '@/components/banners';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -15,39 +13,21 @@ import { Message } from '@/components/message';
 import { HelpLink, PageHeader } from '@/components/page';
 import { ClubName, PrintedAt } from '@/components/print-head';
 import { ReserveCreateDialog } from '@/components/reserve-create-dialog';
+import { Figures, Row } from '@/components/reserve-figures';
 import { ReserveMoveDialog } from '@/components/reserve-move-dialog';
+import { moveValues, ReserveMoves, SmallHint } from '@/components/reserve-moves';
 import { ReserveReverseDialog } from '@/components/reserve-reverse-dialog';
 import { ChangeError, Empty, ErrorView, Loading } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
-import { formatDay } from '@/lib/format';
+import { saveFile } from '@/lib/files';
 import { RESERVES_HELP } from '@/lib/help';
-import { formatCents, formatSigned } from '@/lib/money';
+import { formatCents } from '@/lib/money';
 import { byKind, hintKey, reserveYear } from '@/lib/reserves';
 import { useReturnFocus } from '@/lib/return-focus';
 import { usePermissions } from '@/lib/rights';
-import type { ReserveFigures, ReserveInYear, ReserveKind, ReserveMove, ReserveMoveKind, ReserveYear } from '@/types';
+import type { ReserveInYear, ReserveKind, ReserveMove, ReserveMoveKind, ReserveYear } from '@/types';
 
 const HELP = RESERVES_HELP;
-
-// The moves are a table with fixed columns only from 1280 px; below, cards (360 px first).
-const XL = '(min-width: 1280px)';
-function subscribeXl(notify: () => void) {
-  const m = window.matchMedia?.(XL);
-  m?.addEventListener('change', notify);
-  return () => m?.removeEventListener('change', notify);
-}
-function useXl(): boolean {
-  return useSyncExternalStore(subscribeXl, () => window.matchMedia?.(XL).matches ?? false);
-}
-
-/** The sign a move adds with: an allocation +, a release −, a reversal the opposite of its original. */
-export function signedCents(m: Pick<ReserveMove, 'kind' | 'amount_cents' | 'reverses_id'>): number {
-  const s = (m.kind === 'RELEASE' ? -1 : 1) * (m.reverses_id ? -1 : 1);
-  return s * m.amount_cents;
-}
-
-/** The day a move stands at: the decision, for a reversal the day it was recorded. */
-const moveDay = (m: ReserveMove) => m.decided_on ?? m.recorded_at.slice(0, 10);
 
 /**
  * The reserves of a fiscal year (/reserves?year=…, finanzen.lesen, closed
@@ -211,6 +191,25 @@ function YearReserves({ year, onMessage }: { year: number; onMessage: (m: string
   if (reserves.isError) return <ErrorView error={reserves.error} retry={() => void reserves.refetch()} />;
   const y = reserves.data;
   const create = (from: HTMLElement) => open(from, { kind: 'create' });
+  // Only a reserve with a move is a row of the CSV (printout.ReservesCSV).
+  const hasMoves = y.reserves.some((r) => r.has_moves);
+  const csv = async () => {
+    if (sending.current) return;
+    sending.current = true;
+    setBusy(true);
+    setPageError(null);
+    onMessage(null);
+    try {
+      const name = `ruecklagen-${year}.csv`;
+      saveFile((await api.reservesCSV(year)).blob, name);
+      onMessage(t('overview.csvDone', { name }));
+    } catch (e) {
+      setPageError(e);
+    } finally {
+      sending.current = false;
+      setBusy(false);
+    }
+  };
   const deleting = action?.kind === 'delete' ? action.r : undefined;
 
   return (
@@ -267,6 +266,12 @@ function YearReserves({ year, onMessage }: { year: number; onMessage: (m: string
           <Printer aria-hidden="true" />
           {t('reserves.print')}
         </Button>
+        {hasMoves && (
+          <Button variant="outline" disabled={busy} onClick={() => void csv()}>
+            <Download aria-hidden="true" />
+            {t('reserves.csv')}
+          </Button>
+        )}
         <HelpLink href={`${HELP}#drucken`} label={t('reserves.printHelp')} className="-ms-3 self-start" />
       </div>
 
@@ -296,7 +301,7 @@ function YearReserves({ year, onMessage }: { year: number; onMessage: (m: string
       )}
       {action?.kind === 'reverse' && (
         <ReserveReverseDialog
-          what={t('reserves.reverse.what', moveValues(action.r, action.m, t, lang))}
+          what={t('reserves.reverse.what', moveValues(action.r.name, action.m, t, lang))}
           busy={busy}
           error={error}
           onClose={cancel}
@@ -325,13 +330,6 @@ function YearReserves({ year, onMessage }: { year: number; onMessage: (m: string
   );
 }
 
-type T = ReturnType<typeof useTranslation>['t'];
-
-/** What names a move in a sentence: reserve, kind, day and amount. */
-function moveValues(r: ReserveInYear, m: ReserveMove, t: T, lang: string) {
-  return { name: r.name, kind: t(`reserves.moveKind.${m.kind}`), day: formatDay(moveDay(m), lang), amount: formatCents(m.amount_cents, lang) };
-}
-
 /** The hints of the year as one notice above the list; they lock nothing. */
 function YearHints({ y }: { y: ReserveYear }) {
   const { t, i18n } = useTranslation();
@@ -357,20 +355,6 @@ function YearHints({ y }: { y: ReserveYear }) {
   );
 }
 
-/** A hint at a reserve or a move, smaller than those of the year. */
-function SmallHint({ code, values }: { code: string; values: Record<string, unknown> }) {
-  const { t } = useTranslation();
-  return (
-    <p data-hint={code} className="text-body-small text-on-surface-variant flex items-start gap-2 break-words">
-      <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-      <span>
-        <span className="sr-only">{t('reserves.hintLabel')} </span>
-        {t(hintKey(code), { ...values, code })}
-      </span>
-    </p>
-  );
-}
-
 function KindGroup({ kind, children }: { kind: ReserveKind; children: ReactNode }) {
   const { t } = useTranslation();
   const id = useId();
@@ -381,29 +365,6 @@ function KindGroup({ kind, children }: { kind: ReserveKind; children: ReactNode 
       </h2>
       <ul className="flex flex-col gap-3">{children}</ul>
     </section>
-  );
-}
-
-/** A label and its value, the value at the end; an amount never breaks. */
-function Row({ label, value, strong, amount }: { label: string; value: ReactNode; strong?: boolean; amount?: boolean }) {
-  return (
-    <div className={cn('flex flex-wrap justify-between gap-x-3', strong && 'text-title-small')}>
-      <dt className={strong ? undefined : 'text-on-surface-variant'}>{label}</dt>
-      <dd className={cn('ms-auto min-w-0 text-end tabular-nums', amount ? 'whitespace-nowrap' : 'break-words')}>{value}</dd>
-    </div>
-  );
-}
-
-function Figures({ f }: { f: ReserveFigures }) {
-  const { t, i18n } = useTranslation();
-  const lang = i18n.language;
-  return (
-    <dl className="text-body-medium grid gap-x-8 gap-y-1 medium:grid-cols-2">
-      <Row label={t('reserves.figures.opening')} value={formatCents(f.opening_cents, lang)} amount />
-      <Row label={t('reserves.figures.allocated')} value={formatCents(f.allocated_cents, lang)} amount />
-      <Row label={t('reserves.figures.released')} value={formatCents(f.released_cents, lang)} amount />
-      <Row label={t('reserves.figures.closing')} value={formatCents(f.closing_cents, lang)} amount strong />
-    </dl>
   );
 }
 
@@ -429,7 +390,9 @@ function ReserveCard({
     <li data-reserve={r.name} className="bg-surface-container-low border-outline-variant flex min-w-0 flex-col gap-3 rounded-medium border p-4 print:break-inside-avoid">
       <div className="flex flex-col gap-1">
         <h3 id={id} className="text-title-medium break-words">
-          {r.name}
+          <Link to={`/reserves/${encodeURIComponent(r.id)}?year=${year}`} className="text-primary underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring print:text-inherit print:no-underline">
+            {r.name}
+          </Link>
         </h3>
         {r.purpose && <p className="text-body-medium break-words whitespace-pre-line">{r.purpose}</p>}
         <dl className="text-body-medium max-w-xl">
@@ -457,130 +420,11 @@ function ReserveCard({
           )}
         </div>
       )}
-      <Moves r={r} year={year} busy={busy} onReverse={onReverse} />
-    </li>
-  );
-}
-
-/** The moves of the year of a reserve: cards below 1280 px, a table with fixed columns from there. */
-function Moves({ r, year, busy, onReverse }: { r: ReserveInYear; year: number; busy: boolean; onReverse: (m: ReserveMove, from: HTMLElement) => void }) {
-  const { t, i18n } = useTranslation();
-  const lang = i18n.language;
-  const may = usePermissions();
-  const xl = useXl();
-  const title = t('reserves.moves', { year });
-  if (r.moves.length === 0) return <p className="text-body-medium text-on-surface-variant">{t('reserves.noMoves', { year })}</p>;
-  const original = (m: ReserveMove) => r.moves.find((o) => o.id === m.reverses_id);
-  const kindText = (m: ReserveMove) => (m.reverses_id ? t('reserves.moveKind.reversal', { kind: t(`reserves.moveKind.${m.kind}`) }) : t(`reserves.moveKind.${m.kind}`));
-  const body = (m: ReserveMove) => (m.decided_body ? t(`budget.body.${m.decided_body}`, { defaultValue: m.decided_body }) : '–');
-  const detail = (m: ReserveMove) => {
-    if (!m.reverses_id) return m.decided_ref ?? '–';
-    const o = original(m);
-    return (
-      <>
-        <span className="block">{t('reserves.reason', { reason: m.reason ?? '' })}</span>
-        {o && <span className="text-on-surface-variant block">{t('reserves.reverses', moveValues(r, o, t, lang))}</span>}
-      </>
-    );
-  };
-  const marks = (m: ReserveMove) => (
-    <>
-      {m.reversed_by && (
-        <Badge variant="outline" data-reversed="" className="ms-2 align-middle">
-          {t('reserves.reversed')}
-        </Badge>
+      {r.moves.length === 0 ? (
+        <p className="text-body-medium text-on-surface-variant">{t('reserves.noMoves', { year })}</p>
+      ) : (
+        <ReserveMoves name={r.name} moves={r.moves} title={t('reserves.moves', { year })} busy={busy} onReverse={may.close ? onReverse : undefined} />
       )}
-      {m.hints.map((code) => (
-        <SmallHint key={code} code={code} values={{ last: m.year + 2 }} />
-      ))}
-    </>
-  );
-  const action = (m: ReserveMove) =>
-    may.close &&
-    !m.reverses_id &&
-    !m.reversed_by && (
-      <Button variant="outline" disabled={busy} className="print:hidden" aria-label={t('reserves.reverse.label', moveValues(r, m, t, lang))} onClick={(e) => onReverse(m, e.currentTarget)}>
-        {t('reserves.reverse.button')}
-      </Button>
-    );
-  if (xl) {
-    return (
-      <table className="text-body-medium w-full table-fixed border-collapse print:table-auto">
-        <caption className="text-title-small text-start">{title}</caption>
-        <colgroup>
-          <col className="w-32 print:w-auto" />
-          <col className="w-56 print:w-auto" />
-          <col className="w-48 print:w-auto" />
-          <col />
-          <col className="w-40 print:w-auto" />
-          {may.close && <col className="w-44 print:hidden" />}
-        </colgroup>
-        <thead>
-          <tr className="text-label-large text-on-surface-variant border-outline-variant border-b">
-            <th scope="col" className="p-2 text-start">
-              {t('reserves.col.day')}
-            </th>
-            <th scope="col" className="p-2 text-start">
-              {t('reserves.col.kind')}
-            </th>
-            <th scope="col" className="p-2 text-start">
-              {t('reserves.col.body')}
-            </th>
-            <th scope="col" className="p-2 text-start">
-              {t('reserves.col.ref')}
-            </th>
-            <th scope="col" className="p-2 text-end">
-              {t('reserves.col.amount')}
-            </th>
-            {may.close && (
-              <th scope="col" className="p-2 print:hidden">
-                <span className="sr-only">{t('reserves.col.actions')}</span>
-              </th>
-            )}
-          </tr>
-        </thead>
-        <tbody>
-          {r.moves.map((m) => (
-            <tr key={m.id} data-move={m.id} className="border-outline-variant border-b align-top">
-              <td className="p-2 whitespace-nowrap">{formatDay(moveDay(m), lang)}</td>
-              <td className="p-2 break-words">
-                {kindText(m)}
-                {marks(m)}
-              </td>
-              <td className="p-2 break-words">{body(m)}</td>
-              <td className="p-2 break-words">{detail(m)}</td>
-              <td className="p-2 text-end whitespace-nowrap tabular-nums">{formatSigned(signedCents(m), lang)}</td>
-              {may.close && <td className="p-2 print:hidden">{action(m)}</td>}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    );
-  }
-  return (
-    <div className="flex flex-col gap-2">
-      <h4 className="text-title-small">{title}</h4>
-      <ul className="flex flex-col gap-2">
-        {r.moves.map((m) => (
-          <li key={m.id} data-move={m.id} className="bg-surface border-outline-variant flex flex-col gap-2 rounded-medium border p-3">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 flex-col">
-                <span className="text-body-large break-words">
-                  {kindText(m)}
-                  {marks(m)}
-                </span>
-                <span className="text-body-small text-on-surface-variant break-words">
-                  {formatDay(moveDay(m), lang)}
-                  {m.decided_body && ` · ${body(m)}`}
-                </span>
-              </div>
-              <span className="text-body-large whitespace-nowrap tabular-nums">{formatSigned(signedCents(m), lang)}</span>
-            </div>
-            {(m.reverses_id || m.decided_ref) && <p className="text-body-medium break-words">{detail(m)}</p>}
-            {action(m) && <div className="flex flex-wrap gap-2">{action(m)}</div>}
-          </li>
-        ))}
-      </ul>
-    </div>
+    </li>
   );
 }
