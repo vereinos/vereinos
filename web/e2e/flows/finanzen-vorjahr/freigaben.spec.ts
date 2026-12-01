@@ -145,141 +145,144 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
   const { open } = await pastYears(page);
   const year = open + 1;
   const account = await accountId(page, BANK.code);
-  await withLock(FOUR_EYES, async () => {
-    try {
-      await fourEyesOff(page, info);
-      // 1. Anna switches four eyes on under "Einrichten".
-      await page.goto('/settings');
-      const box = page.getByRole('region', { name: t('settings.fourEyes.title'), exact: true });
-      await expect(box.getByText(t('settings.fourEyes.warning'), { exact: true })).toBeVisible();
-      await box.getByRole('button', { name: t('settings.fourEyes.turnOn'), exact: true }).click();
-      // The question says the consequence itself; switching on needs the tick first.
-      const ask = page.getByRole('dialog', { name: t('settings.fourEyes.onTitle') });
-      await expect(ask.getByText(t('settings.fourEyes.onConsequence'), { exact: true })).toBeVisible();
-      const switchOn = ask.getByRole('button', { name: t('settings.fourEyes.onConfirm'), exact: true });
-      await expect(switchOn).toBeDisabled();
-      await ask.getByLabel(t('settings.fourEyes.onUnderstood'), { exact: true }).check();
-      await expect(switchOn).toBeEnabled();
-      await reachable(ask, switchOn);
-      await vos.check('Einrichten, Einschalten mit Häkchen');
-      await switchOn.click();
-      await expect(ask).toBeHidden();
-      await expect(status(page, t('settings.fourEyes.onDone'))).toBeVisible();
-      await expect(box.getByRole('button', { name: t('settings.fourEyes.turnOff'), exact: true })).toBeVisible();
-      await box.scrollIntoViewIfNeeded();
-      await vos.check('Einrichten, Vier-Augen eingeschaltet');
+  // Under the lock of last year first, as the other flows here, then FOUR_EYES.
+  await withLock('finanzen-vorjahr-y1', () =>
+    withLock(FOUR_EYES, async () => {
+      try {
+        await fourEyesOff(page, info);
+        // 1. Anna switches four eyes on under "Einrichten".
+        await page.goto('/settings');
+        const box = page.getByRole('region', { name: t('settings.fourEyes.title'), exact: true });
+        await expect(box.getByText(t('settings.fourEyes.warning'), { exact: true })).toBeVisible();
+        await box.getByRole('button', { name: t('settings.fourEyes.turnOn'), exact: true }).click();
+        // The question says the consequence itself; switching on needs the tick first.
+        const ask = page.getByRole('dialog', { name: t('settings.fourEyes.onTitle') });
+        await expect(ask.getByText(t('settings.fourEyes.onConsequence'), { exact: true })).toBeVisible();
+        const switchOn = ask.getByRole('button', { name: t('settings.fourEyes.onConfirm'), exact: true });
+        await expect(switchOn).toBeDisabled();
+        await ask.getByLabel(t('settings.fourEyes.onUnderstood'), { exact: true }).check();
+        await expect(switchOn).toBeEnabled();
+        await reachable(ask, switchOn);
+        await vos.check('Einrichten, Einschalten mit Häkchen');
+        await switchOn.click();
+        await expect(ask).toBeHidden();
+        await expect(status(page, t('settings.fourEyes.onDone'))).toBeVisible();
+        await expect(box.getByRole('button', { name: t('settings.fourEyes.turnOff'), exact: true })).toBeVisible();
+        await box.scrollIntoViewIfNeeded();
+        await vos.check('Einrichten, Vier-Augen eingeschaltet');
 
-      // 2. She books and asks for the reversal: nothing is reversed yet.
-      const number = await income(page, `4${n},00`, `Freigabe-Probe ${n}`);
-      await request(page, vos, account, year, number, 'Betrag falsch erfasst');
-      // The test core took the notification: the message says who gets one, and so will every page after it.
-      const me = await pageFetch(page, 'GET', '/api/me');
-      expect((JSON.parse(me.text) as { approval_notice?: boolean }).approval_notice, 'approval_notice').toBe(true);
-      await expect(page.getByText(t('ledger.mark.pending'), { exact: true }).first()).toBeVisible();
-      // One line with the link "Zu den Freigaben": the message; the count waits until it is gone.
-      await expect(page.getByText(t('ledger.waiting_one', { count: 1 }), { exact: true })).toHaveCount(0);
-      await expect(page.getByRole('link', { name: t('ledger.toApprovals'), exact: true })).toHaveCount(1);
-      await expect(page.getByRole('link', { name: t('ledger.toApprovalLabel', { number }), exact: true })).toBeVisible();
-      expect((await entryOf(page, account, year, number))?.reversed_by_id).toBeNull();
-      // At 360 px the message with "Zu den Freigaben" is above the fold after the dialog closed.
-      await status(page, t('reverse.requested', { number, ...notice })).scrollIntoViewIfNeeded();
-      await vos.check('Kassenbuch, Storno wartet auf Freigabe');
+        // 2. She books and asks for the reversal: nothing is reversed yet.
+        const number = await income(page, `4${n},00`, `Freigabe-Probe ${n}`);
+        await request(page, vos, account, year, number, 'Betrag falsch erfasst');
+        // The test core took the notification: the message says who gets one, and so will every page after it.
+        const me = await pageFetch(page, 'GET', '/api/me');
+        expect((JSON.parse(me.text) as { approval_notice?: boolean }).approval_notice, 'approval_notice').toBe(true);
+        await expect(page.getByText(t('ledger.mark.pending'), { exact: true }).first()).toBeVisible();
+        // One line with the link "Zu den Freigaben": the message; the count waits until it is gone.
+        await expect(page.getByText(t('ledger.waiting_one', { count: 1 }), { exact: true })).toHaveCount(0);
+        await expect(page.getByRole('link', { name: t('ledger.toApprovals'), exact: true })).toHaveCount(1);
+        await expect(page.getByRole('link', { name: t('ledger.toApprovalLabel', { number }), exact: true })).toBeVisible();
+        expect((await entryOf(page, account, year, number))?.reversed_by_id).toBeNull();
+        // At 360 px the message with "Zu den Freigaben" is above the fold after the dialog closed.
+        await status(page, t('reverse.requested', { number, ...notice })).scrollIntoViewIfNeeded();
+        await vos.check('Kassenbuch, Storno wartet auf Freigabe');
 
-      // 3. On "Freigaben" her own: no "Bestätigen".
-      await status(page, t('reverse.requested', { number, ...notice })).getByRole('link', { name: t('reverse.toApprovals'), exact: true }).click();
-      await expect(page.getByRole('heading', { level: 1, name: t('approvals.title') })).toBeVisible();
-      const mine = card(page, number);
-      await expect(mine.getByText(t('approvals.mine'), { exact: true })).toBeVisible();
-      await expect(mine.getByText(t('approvals.mineText', notice), { exact: true })).toBeVisible();
-      await expect(mine.getByRole('button', { name: t('approvals.confirmLabel', { number }), exact: true })).toHaveCount(0);
-      await vos.check('Freigaben, eigener Antrag offen');
+        // 3. On "Freigaben" her own: no "Bestätigen".
+        await status(page, t('reverse.requested', { number, ...notice })).getByRole('link', { name: t('reverse.toApprovals'), exact: true }).click();
+        await expect(page.getByRole('heading', { level: 1, name: t('approvals.title') })).toBeVisible();
+        const mine = card(page, number);
+        await expect(mine.getByText(t('approvals.mine'), { exact: true })).toBeVisible();
+        await expect(mine.getByText(t('approvals.mineText', notice), { exact: true })).toBeVisible();
+        await expect(mine.getByRole('button', { name: t('approvals.confirmLabel', { number }), exact: true })).toHaveCount(0);
+        await vos.check('Freigaben, eigener Antrag offen');
 
-      // 4. Ole (finanzen.bestaetigen without finanzen.buchen) confirms exactly what he sees.
-      await signInAs(page, info, OLE);
-      await page.goto('/approvals');
-      const other = card(page, number);
-      await expect(other.getByText(t('approvals.mine'), { exact: true })).toHaveCount(0);
-      await other.getByRole('button', { name: t('approvals.confirmLabel', { number }), exact: true }).click();
-      const confirm = page.getByRole('dialog', { name: t('approvals.confirmTitle') });
-      await expect(confirm.getByText('Betrag falsch erfasst', { exact: true })).toBeVisible();
-      await vos.check('Freigaben, Bestätigen-Dialog');
-      await confirm.getByRole('button', { name: t('approvals.confirmButton'), exact: true }).click();
-      await expect(confirm).toBeHidden();
-      await expect(status(page, t('approvals.confirmDone'))).toBeVisible();
-      await expect(card(page, number).getByText(t('approvals.stateName.CONFIRMED'), { exact: true })).toBeVisible();
-      await vos.check('Freigaben, erledigt');
+        // 4. Ole (finanzen.bestaetigen without finanzen.buchen) confirms exactly what he sees.
+        await signInAs(page, info, OLE);
+        await page.goto('/approvals');
+        const other = card(page, number);
+        await expect(other.getByText(t('approvals.mine'), { exact: true })).toHaveCount(0);
+        await other.getByRole('button', { name: t('approvals.confirmLabel', { number }), exact: true }).click();
+        const confirm = page.getByRole('dialog', { name: t('approvals.confirmTitle') });
+        await expect(confirm.getByText('Betrag falsch erfasst', { exact: true })).toBeVisible();
+        await vos.check('Freigaben, Bestätigen-Dialog');
+        await confirm.getByRole('button', { name: t('approvals.confirmButton'), exact: true }).click();
+        await expect(confirm).toBeHidden();
+        await expect(status(page, t('approvals.confirmDone'))).toBeVisible();
+        await expect(card(page, number).getByText(t('approvals.stateName.CONFIRMED'), { exact: true })).toBeVisible();
+        await vos.check('Freigaben, erledigt');
 
-      // 5. Anna sees the reversal in the cash book.
-      await signInAs(page, info);
-      await page.goto(`/?account=${encodeURIComponent(account)}&year=${year}`);
-      await expect.poll(async () => plain((await page.locator('main').textContent()) ?? '')).toContain(t('ledger.mark.reversalOf', { number }));
-      expect((await entryOf(page, account, year, number))?.reversed_by_id).not.toBeNull();
+        // 5. Anna sees the reversal in the cash book.
+        await signInAs(page, info);
+        await page.goto(`/?account=${encodeURIComponent(account)}&year=${year}`);
+        await expect.poll(async () => plain((await page.locator('main').textContent()) ?? '')).toContain(t('ledger.mark.reversalOf', { number }));
+        expect((await entryOf(page, account, year, number))?.reversed_by_id).not.toBeNull();
 
-      // 6. A second request, withdrawn by Anna herself.
-      const second = await income(page, `5${n},00`, `Freigabe-Rückzug ${n}`);
-      await request(page, null, account, year, second, 'Doch richtig');
-      // Opened anew the cash book counts what waits.
-      await page.reload();
-      const waiting = status(page, t('ledger.waiting_one', { count: 1 }));
-      await expect(waiting).toBeVisible();
-      await waiting.scrollIntoViewIfNeeded();
-      await vos.check('Kassenbuch, 1 Freigabe wartet');
-      await waiting.getByRole('link', { name: t('ledger.toApprovals'), exact: true }).click();
-      await expect(page.getByRole('heading', { level: 1, name: t('approvals.title') })).toBeVisible();
-      const withdrawButton = card(page, second).getByRole('button', { name: t('approvals.withdrawLabel', { number: second }), exact: true });
-      // Centred: at 360 px "if needed" may leave it under the bottom navigation.
-      await expect(page.getByText(t('approvals.entryLoading'), { exact: true })).toHaveCount(0);
-      await withdrawButton.evaluate((el) => el.scrollIntoView({ block: 'center' }));
-      await vos.check('Freigaben, Zurückziehen beim eigenen Antrag');
-      await withdrawButton.click();
-      const withdraw = page.getByRole('dialog', { name: t('approvals.withdrawTitle') });
-      await withdraw.getByRole('button', { name: t('approvals.withdraw'), exact: true }).click();
-      await expect(withdraw).toBeHidden();
-      await expect(status(page, t('approvals.withdrawDone'))).toBeVisible();
-      await expect(card(page, second).getByText(t('approvals.stateName.WITHDRAWN'), { exact: true })).toBeVisible();
-      expect((await entryOf(page, account, year, second))?.reversed_by_id).toBeNull();
+        // 6. A second request, withdrawn by Anna herself.
+        const second = await income(page, `5${n},00`, `Freigabe-Rückzug ${n}`);
+        await request(page, null, account, year, second, 'Doch richtig');
+        // Opened anew the cash book counts what waits.
+        await page.reload();
+        const waiting = status(page, t('ledger.waiting_one', { count: 1 }));
+        await expect(waiting).toBeVisible();
+        await waiting.scrollIntoViewIfNeeded();
+        await vos.check('Kassenbuch, 1 Freigabe wartet');
+        await waiting.getByRole('link', { name: t('ledger.toApprovals'), exact: true }).click();
+        await expect(page.getByRole('heading', { level: 1, name: t('approvals.title') })).toBeVisible();
+        const withdrawButton = card(page, second).getByRole('button', { name: t('approvals.withdrawLabel', { number: second }), exact: true });
+        // Centred: at 360 px "if needed" may leave it under the bottom navigation.
+        await expect(page.getByText(t('approvals.entryLoading'), { exact: true })).toHaveCount(0);
+        await withdrawButton.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+        await vos.check('Freigaben, Zurückziehen beim eigenen Antrag');
+        await withdrawButton.click();
+        const withdraw = page.getByRole('dialog', { name: t('approvals.withdrawTitle') });
+        await withdraw.getByRole('button', { name: t('approvals.withdraw'), exact: true }).click();
+        await expect(withdraw).toBeHidden();
+        await expect(status(page, t('approvals.withdrawDone'))).toBeVisible();
+        await expect(card(page, second).getByText(t('approvals.stateName.WITHDRAWN'), { exact: true })).toBeVisible();
+        expect((await entryOf(page, account, year, second))?.reversed_by_id).toBeNull();
 
-      // 7. Anna asks to switch it off: the question says a second person must agree; the card waits instead of the button.
-      await page.goto('/settings');
-      const again = page.getByRole('region', { name: t('settings.fourEyes.title'), exact: true });
-      await again.getByRole('button', { name: t('settings.fourEyes.turnOff'), exact: true }).click();
-      const off = page.getByRole('dialog', { name: t('settings.fourEyes.offTitle') });
-      await expect(off.getByText(t('settings.fourEyes.offText', notice), { exact: true })).toBeVisible();
-      await off.getByRole('button', { name: t('settings.fourEyes.requestOff'), exact: true }).click();
-      await expect(off).toBeHidden();
-      await expect(status(page, t('settings.fourEyes.offRequested', notice))).toBeVisible();
-      const waitingOff = again.getByText(t('settings.fourEyes.waiting', notice), { exact: true });
-      await expect(waitingOff).toBeVisible();
-      await expect(again.getByRole('button', { name: t('settings.fourEyes.turnOff'), exact: true })).toHaveCount(0);
-      await expect(again.getByText(t('settings.fourEyes.on'), { exact: true })).toBeVisible();
-      await show(waitingOff);
-      await vos.check('Einrichten, Ausschalten beantragt');
+        // 7. Anna asks to switch it off: the question says a second person must agree; the card waits instead of the button.
+        await page.goto('/settings');
+        const again = page.getByRole('region', { name: t('settings.fourEyes.title'), exact: true });
+        await again.getByRole('button', { name: t('settings.fourEyes.turnOff'), exact: true }).click();
+        const off = page.getByRole('dialog', { name: t('settings.fourEyes.offTitle') });
+        await expect(off.getByText(t('settings.fourEyes.offText', notice), { exact: true })).toBeVisible();
+        await off.getByRole('button', { name: t('settings.fourEyes.requestOff'), exact: true }).click();
+        await expect(off).toBeHidden();
+        await expect(status(page, t('settings.fourEyes.offRequested', notice))).toBeVisible();
+        const waitingOff = again.getByText(t('settings.fourEyes.waiting', notice), { exact: true });
+        await expect(waitingOff).toBeVisible();
+        await expect(again.getByRole('button', { name: t('settings.fourEyes.turnOff'), exact: true })).toHaveCount(0);
+        await expect(again.getByText(t('settings.fourEyes.on'), { exact: true })).toBeVisible();
+        await show(waitingOff);
+        await vos.check('Einrichten, Ausschalten beantragt');
 
-      // 8. Ole agrees on "Freigaben"; Anna finds it off.
-      await signInAs(page, info, OLE);
-      await page.goto('/approvals');
-      const title = t('approvals.fourEyesOff.title');
-      const offCard = openCard(page, title);
-      const agree = offCard.getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.confirm'), title }), exact: true });
-      await expect(agree).toBeVisible();
-      await expect(offCard.getByText(t('approvals.fourEyesOff.what'), { exact: true })).toBeVisible();
-      await show(offCard);
-      await vos.check('Freigaben, Vier-Augen ausschalten');
-      await agree.click();
-      const agreeDialog = page.getByRole('dialog', { name: t('approvals.fourEyesOff.confirmTitle') });
-      const agreeButton = agreeDialog.getByRole('button', { name: t('approvals.fourEyesOff.confirmButton'), exact: true });
-      await reachable(agreeDialog, agreeButton);
-      await vos.check('Freigaben, Ausschalten bestätigen');
-      await agreeButton.click();
-      await expect(agreeDialog).toBeHidden();
-      await expect(status(page, t('approvals.fourEyesOff.confirmDone'))).toBeVisible();
-      await signInAs(page, info);
-      await page.goto('/settings');
-      await expect(page.getByRole('region', { name: t('settings.fourEyes.title'), exact: true }).getByRole('button', { name: t('settings.fourEyes.turnOn'), exact: true })).toBeVisible();
-    } finally {
-      await fourEyesOff(page, info);
-    }
-  });
+        // 8. Ole agrees on "Freigaben"; Anna finds it off.
+        await signInAs(page, info, OLE);
+        await page.goto('/approvals');
+        const title = t('approvals.fourEyesOff.title');
+        const offCard = openCard(page, title);
+        const agree = offCard.getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.confirm'), title }), exact: true });
+        await expect(agree).toBeVisible();
+        await expect(offCard.getByText(t('approvals.fourEyesOff.what'), { exact: true })).toBeVisible();
+        await show(offCard);
+        await vos.check('Freigaben, Vier-Augen ausschalten');
+        await agree.click();
+        const agreeDialog = page.getByRole('dialog', { name: t('approvals.fourEyesOff.confirmTitle') });
+        const agreeButton = agreeDialog.getByRole('button', { name: t('approvals.fourEyesOff.confirmButton'), exact: true });
+        await reachable(agreeDialog, agreeButton);
+        await vos.check('Freigaben, Ausschalten bestätigen');
+        await agreeButton.click();
+        await expect(agreeDialog).toBeHidden();
+        await expect(status(page, t('approvals.fourEyesOff.confirmDone'))).toBeVisible();
+        await signInAs(page, info);
+        await page.goto('/settings');
+        await expect(page.getByRole('region', { name: t('settings.fourEyes.title'), exact: true }).getByRole('button', { name: t('settings.fourEyes.turnOn'), exact: true })).toBeVisible();
+      } finally {
+        await fourEyesOff(page, info);
+      }
+    }),
+  );
 });
 
 // The closing of last year with four eyes: Anna asks for it on /closing,
@@ -383,7 +386,14 @@ test('Festkasse mit Freigabe', async ({ page, vos }, info) => {
         await expect(page.getByRole('heading', { level: 1, name: t('accounts.title') })).toBeVisible();
         await page.getByRole('button', { name: t('festkasse.open'), exact: true }).click();
         const dialog = page.getByRole('dialog', { name: t('festkasse.title') });
-        await expect(dialog.getByText(t('festkasse.fourEyes', notice), { exact: true })).toBeVisible();
+        const hint = dialog.getByText(t('festkasse.fourEyes', notice), { exact: true });
+        await expect(hint).toBeVisible();
+        // The start of the dialog (scrollTop 0) with the hint, before the fields push it out of sight at 360 px.
+        await dialog.evaluate((d) => {
+          for (const el of [d, ...d.querySelectorAll('*')]) if (el.scrollTop > 0) el.scrollTop = 0;
+        });
+        await expect(hint).toBeInViewport();
+        await vos.check('Festkasse öffnen, Anfang mit Vier-Augen');
         const code = await dialog.getByLabel(t('accounts.form.code'), { exact: true }).inputValue();
         const name = `Freigabefest ${n}`;
         await dialog.getByLabel(t('festkasse.name'), { exact: true }).fill(name);
@@ -451,7 +461,7 @@ test('Festkasse mit Freigabe', async ({ page, vos }, info) => {
         await signInAs(page, info, OLE);
         await page.goto('/approvals');
         const closeTitle = t('approvals.closeCashBox.title', { code });
-          const closeIt = openCard(page, closeTitle);
+        const closeIt = openCard(page, closeTitle);
         const closeId = (await pendingOf(page)).find((a) => a.action === 'CLOSE_CASH_BOX')!.id;
         // The refusal is the point of this step.
         vos.expectAnswer(`/api/approvals/${closeId}/confirm`, 409);
