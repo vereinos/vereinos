@@ -14,6 +14,7 @@ import { Message } from '@/components/message';
 import { HelpLink, PageHeader } from '@/components/page';
 import { ChangeError, Empty, ErrorView, Loading, NoAccessPage } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
+import { useApprovalNotice } from '@/lib/approval-notice';
 import { adds } from '@/lib/balance';
 import { formatDay, formatTime } from '@/lib/format';
 import { formatCents } from '@/lib/money';
@@ -342,6 +343,7 @@ function Card({
   const Icon = STATE_ICON[a.state] ?? Hourglass;
   const pending = a.state === 'PENDING';
   const texts = group(a.action);
+  const notice = useApprovalNotice();
   const reverse = a.action === ACTION_REVERSE;
   // Several cards have the same buttons: the name carries what they decide, starting with the visible word.
   const name = (kind: Decision['kind']) => (label ? label(kind) : t('approvals.decideLabel', { verb: t(`approvals.${kind}`), title }));
@@ -367,7 +369,7 @@ function Card({
       {pending &&
         (a.mine ? (
           <>
-            <p className="text-body-medium text-on-surface-variant">{t(`${texts}.mineText`)}</p>
+            <p className="text-body-medium text-on-surface-variant">{t(`${texts}.mineText`, { notice })}</p>
             <Button variant="outline" className="self-start" aria-label={name('withdraw')} aria-describedby={`${id}-title`} onClick={(ev) => onDecide('withdraw', a, e, ev.currentTarget)}>
               {t('approvals.withdraw')}
             </Button>

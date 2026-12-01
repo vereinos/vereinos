@@ -12,9 +12,15 @@ So kommst du hin: Im **Kassenbuch** steht oben „… Freigaben warten …“ mi
 
 ## Beantragen {#beantragen}
 
-Ist das Prinzip eingeschaltet, sagt der Storno-Dialog: „Eine zweite Person muss das Storno binnen 7 Tagen bestätigen …“ Du gibst Tag und Grund an wie sonst und tippst **Storno beantragen**. Danach meldet das Kassenbuch „Storno … beantragt“ mit einem Link zu den Freigaben. **Sag der zweiten Person Bescheid** – sie bekommt noch keine Nachricht und sieht den Antrag erst, wenn sie Kassenbuch oder Freigaben öffnet. Je Buchung (bei einer Umbuchung je Paar) wartet höchstens ein Antrag.
+Ist das Prinzip eingeschaltet, sagt der Storno-Dialog: „Eine zweite Person muss das Storno binnen 7 Tagen bestätigen …“ Du gibst Tag und Grund an wie sonst und tippst **Storno beantragen**. Danach meldet das Kassenbuch „Storno … beantragt“ mit einem Link zu den Freigaben und sagt, wer davon erfährt ([Wer bekommt Bescheid?](#bescheid)). Je Buchung (bei einer Umbuchung je Paar) wartet höchstens ein Antrag.
 
 Genauso beim **Ausschalten** unter Einrichten („Ausschalten beantragt – wartet auf Freigabe“) und beim **Jahresabschluss** („Abschluss … beantragt – wartet auf Freigabe“; das Jahr bleibt bis zur Bestätigung offen). Je Jahr und für das Ausschalten wartet höchstens ein Antrag.
+
+## Wer bekommt Bescheid? {#bescheid}
+
+Die **Rolle für Benachrichtigungen** (Einrichten → Einstellungen, Vorgabe Vorstand) bekommt beim Antrag eine Nachricht „Freigabe wartet“ in VereinOS: dass und bis wann etwas wartet, beim Abschluss das Jahr – keine Namen, Beträge oder Gründe. Ein Tipp darauf führt zu den Freigaben. Die Kasse sagt dann: „Wer die Rolle für Benachrichtigungen hat, bekommt eine Nachricht.“ **Tipp:** Wähle eine Rolle, deren Mitglieder bestätigen dürfen. Abschalten kann jedes Konto die Art „Freigabe wartet“ in seinen Einstellungen.
+
+Kam die Nachricht nicht an, sagt die Kasse: „Sag ihr Bescheid – sie bekommt keine Nachricht.“ Dann sag der zweiten Person selbst Bescheid; sie sieht den Antrag, sobald sie Kassenbuch oder Freigaben öffnet. Steht der Satz dauerhaft da, fehlt meist ein Handgriff nach dem Update auf 2026.11.51 – für die **Administration**: Ein Update über **Verwaltung → Module** fragt nach Zustimmung zur neuen Art; stimme zu. Wer das Modul auf der Kommandozeile registriert hat, ruft `vos-core oidc-client set --manifest …` erneut auf (siehe README der Vereinskasse).
 
 ## Entscheiden {#entscheiden}
 

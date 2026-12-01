@@ -23,6 +23,7 @@ import { formatDay } from '@/lib/format';
 import { formatCents } from '@/lib/money';
 import { usePermissions } from '@/lib/rights';
 import { api } from '@/lib/api';
+import { noticeKey } from '@/lib/approval-notice';
 import type { SetupClosed } from '@/lib/setup';
 import { ACTION_REVERSE, type Approval, type Entry, type ReverseResult } from '@/types';
 
@@ -365,7 +366,7 @@ export function LedgerPage() {
             setFocusMessage(false);
             if (result.approval) {
               setToApprovals(true);
-              setMessage(t('reverse.requested', { number: original.doc_no }));
+              setMessage(t('reverse.requested', { number: original.doc_no, notice: t(noticeKey(result.notified)) }));
             } else {
               setToApprovals(false);
               setMessage(t('reverse.done', { numbers: result.entries.map((r) => r.doc_no).join(', ') }));

@@ -573,7 +573,8 @@ describe('closing with four eyes (F4d-ii)', () => {
     await type(statement(app.container), '1000');
     await click(button(app.container, 'Jahr 2025 abschließen'));
     const dialog = openDialog();
-    expect(dialog.textContent).toContain('Sag ihr Bescheid – sie bekommt noch keine Nachricht.');
+    expect(dialog.textContent).toContain('Wer die Rolle für Benachrichtigungen hat, bekommt eine Nachricht.');
+    expect(dialog.textContent).not.toContain('Sag ihr Bescheid');
     expect(dialog.textContent).toContain('ziehe den Antrag zurück und stelle ihn neu');
     await click(button(dialog, 'Abschluss 2025 beantragen'));
     await until(() => app.container.querySelector('[role="status"]')!.textContent!.includes('Abschluss 2025 beantragt – wartet auf Freigabe'));
@@ -582,6 +583,7 @@ describe('closing with four eyes (F4d-ii)', () => {
     expect(message.querySelector('svg.lucide-hourglass')).not.toBeNull();
     expect(message.querySelector('svg.lucide-circle-check')).toBeNull();
     expect(message.textContent).toContain('ziehe den Antrag zurück und stelle ihn neu');
+    expect(message.textContent).toContain('Wer die Rolle für Benachrichtigungen hat, bekommt eine Nachricht.');
     expect(closes()).toHaveLength(1);
     expect(server.years.find((y) => y.year === 2025)!.state).toBe('OPEN');
     expect(button(app.container, 'Zu den Freigaben').getAttribute('href')).toBe('/approvals');
@@ -590,5 +592,25 @@ describe('closing with four eyes (F4d-ii)', () => {
     await click(button(app.container, 'Jahr 2025 abschließen'));
     await click(button(openDialog(), 'Abschluss 2025 beantragen'));
     await until(() => app.text().includes(de.error.code.approval_pending_closeYear));
+  });
+
+  it.each([
+    ['without a message to the role', false, null],
+    ['the core did not take this one', true, false],
+  ] as const)('%s: "Sag ihr Bescheid" where it follows', async (_, notice, notified) => {
+    server.settings.four_eyes = true;
+    server.approvalNotice = notice;
+    server.notified = notified;
+    const app = await open();
+    await type(statement(app.container), '1000');
+    await click(button(app.container, 'Jahr 2025 abschließen'));
+    const dialog = openDialog();
+    // The question follows approval_notice, the message notified.
+    expect(dialog.textContent).toContain(notice ? 'bekommt eine Nachricht.' : 'Sag ihr Bescheid – sie bekommt keine Nachricht.');
+    await click(button(dialog, 'Abschluss 2025 beantragen'));
+    await until(() => app.container.querySelector('[role="status"]')!.textContent!.includes('Abschluss 2025 beantragt – wartet auf Freigabe'));
+    const message = app.container.querySelector('[role="status"]')!.textContent!;
+    expect(message).toContain('Sag ihr Bescheid – sie bekommt keine Nachricht.');
+    expect(message).not.toContain('bekommt eine Nachricht.');
   });
 });

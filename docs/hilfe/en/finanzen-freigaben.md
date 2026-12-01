@@ -12,9 +12,15 @@ How to get there: as soon as something is open, the **cash book** says "… appr
 
 ## Requesting {#beantragen}
 
-When the principle is on, the reversal dialog says: "A second person has to confirm the reversal within 7 days …" You enter day and reason as usual and tap **Request reversal**. The cash book then reports "Reversal of … requested" with a link to the approvals. **Tell the second person** – they get no message yet and see the request only when they open the cash book or the approvals. Per entry (per pair for a transfer) at most one request waits.
+When the principle is on, the reversal dialog says: "A second person has to confirm the reversal within 7 days …" You enter day and reason as usual and tap **Request reversal**. The cash book then reports "Reversal of … requested" with a link to the approvals and says who learns of it ([Who is told?](#bescheid)). Per entry (per pair for a transfer) at most one request waits.
 
 The same goes for **switching off** under Set up ("Switching off requested – waiting for approval") and for the **year-end closing** ("Closing of … requested – waiting for approval"; the year stays open until it is confirmed). Per year and for switching off at most one request waits.
+
+## Who is told? {#bescheid}
+
+The **role for notifications** (Set up → Settings, default Board) gets a notification "Approval waiting" in VereinOS when something is requested: that, and until when, something waits, for a closing the year – no names, amounts or reasons. Tapping it opens the approvals. The treasury then says: "Whoever has the role for notifications gets a message." **Tip:** choose a role whose members may confirm. Any account can switch the kind "Approval waiting" off in its settings.
+
+If the message did not get through, the treasury says: "Tell them – they get no message." Then tell the second person yourself; they see the request as soon as they open the cash book or the approvals. If the sentence stays, usually a step after the update to 2026.11.51 is missing – for the **administration**: an update under **Administration → Modules** asks for consent to the new kind; agree. Whoever registered the module on the command line runs `vos-core oidc-client set --manifest …` again (see the README of the club treasury).
 
 ## Deciding {#entscheiden}
 

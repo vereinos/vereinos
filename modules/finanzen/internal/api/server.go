@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/approvalnotice"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/coredir"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/notify"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
@@ -166,8 +167,14 @@ type Config struct {
 	// department or a sub cash box then answers 503 core_unavailable.
 	Directory Directory
 	// Notifier sends finanzen.scope when the roles of a sub cash box
-	// change; nil sends nothing.
+	// change and, without Approvals, finanzen.approval; nil sends nothing.
 	Notifier Notifier
+	// ModuleURL is the public address of the module (VOS_MODULE_URL); a
+	// notification finanzen.approval links to its page Approvals.
+	ModuleURL string
+	// Approvals sends finanzen.approval and is shared with the daily run,
+	// which sends again; nil builds one from Notifier and ModuleURL.
+	Approvals *approvalnotice.Notice
 	// CorePublicURL is the public address of the core (VOS_OIDC_ISSUER);
 	// GET /api/me hands it to the UI as coreUrl for the top bar, and its
 	// origin goes into the CSP of the UI.
@@ -191,14 +198,15 @@ type Notifier interface {
 
 type server struct {
 	Config
-	log *slog.Logger
+	log       *slog.Logger
+	approvals *approvalnotice.Notice
 }
 
 // New returns the handler of the module.
 func New(cfg Config) http.Handler { return newServer(cfg).handler() }
 
 func newServer(cfg Config) *server {
-	s := &server{Config: cfg, log: cfg.Logger}
+	s := &server{Config: cfg, log: cfg.Logger, approvals: newApprovalNotice(cfg)}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}

@@ -314,7 +314,7 @@ func TestCountReminderQuiet(t *testing.T) {
 	e := newEnv(t, "2026-06-13")
 	e.box("F1", store.CashOpenTill, "2026-06-13")
 	e.setDay("2026-06-14")
-	Run(context.Background(), e.store, nil, e.log)
+	Run(context.Background(), e.store, nil, nil, e.log)
 	if len(e.core.Notifications()) != 0 || e.count(`SELECT count(*) FROM count_reminders`) != 0 {
 		t.Fatal("sent without sender")
 	}
@@ -352,7 +352,7 @@ func TestCountReminderCoreDown(t *testing.T) {
 	e.box("F2", store.CashOpenTill, "2026-06-13")
 	e.setDay("2026-06-14")
 	down := notify.New(notify.Config{CoreURL: "http://127.0.0.1:1", ClientID: "finanzen", ClientSecret: "secret", Client: &http.Client{Timeout: time.Second}})
-	Run(context.Background(), e.store, down, e.log)
+	Run(context.Background(), e.store, down, nil, e.log)
 	if n := e.count(`SELECT count(*) FROM count_reminders`); n != 0 {
 		t.Fatalf("%d rows without the core", n)
 	}

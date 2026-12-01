@@ -34,7 +34,10 @@ type Notification struct {
 	Importance string
 	Title      Text
 	Text       Text
-	Key        string
+	// URL leads to a page of the module (its public address); "" sends
+	// none.
+	URL string
+	Key string
 }
 
 // Config wires a Sender.
@@ -72,8 +75,9 @@ func (s *Sender) Send(ctx context.Context, n Notification) (int, error) {
 		Importance string `json:"importance"`
 		Title      Text   `json:"title"`
 		Text       Text   `json:"text,omitempty"`
+		URL        string `json:"url,omitempty"`
 		Key        string `json:"key"`
-	}{to{n.Role}, n.Kind, n.Importance, n.Title, n.Text, n.Key})
+	}{to{n.Role}, n.Kind, n.Importance, n.Title, n.Text, n.URL, n.Key})
 	if err != nil {
 		return 0, fmt.Errorf("notify: encode: %w", err)
 	}
