@@ -4,14 +4,25 @@ When [four eyes](/hilfe/finanzen-einrichten#vier-augen) is on, some steps take e
 
 ## Scope {#umfang}
 
-- **Needs a second person:** a [reversal](/hilfe/finanzen#storno), a [year-end closing](/hilfe/finanzen-abschluss), opening an [event cash box](/hilfe/finanzen-festkasse) and closing a cash box, switching the principle off, and six changes of accounts:
+- **Needs a second person:** a [reversal](/hilfe/finanzen#storno), a [year-end closing](/hilfe/finanzen-abschluss), opening an [event cash box](/hilfe/finanzen-festkasse) and closing a cash box, a [count with a difference](#zaehlung), switching the principle off, and six changes of accounts:
   - creating an account (bank account or cash box),
   - deactivating an account,
   - reactivating an account, a closed cash box too,
   - changing the cash mode,
   - assigning roles of a sub cash box,
   - setting the opening balance by hand.
-- **Takes effect at once, without a second person:** entries, counts including a cash difference, name, area and IBAN digits of an account, categories, cost centres, the budget and the other settings – the role for notifications too.
+- **Takes effect at once, without a second person:** entries, counts without a difference, every count of a bar (open till) with its takings, name, area and IBAN digits of an account, categories, cost centres, the budget and the other settings – the role for notifications too.
+
+## Count with a difference {#zaehlung}
+
+If you count a box where every entry is booked singly and the money differs from the cash book, the button reads **Request count**. Nothing is saved yet:
+
+- **Until it is confirmed** the box counts as not counted: no document number, no count record, no difference entry, no closing of the box; the reminder to count goes on. Until then book nothing on the box and do not count it again.
+- **A second person** with **Book** or **Confirm** may confirm it, a sub cash box never. Under Approvals they see the denominations; best compare them with the money on the table. Confirming means: this difference may be booked – not “I was there when it was counted”.
+- **With the confirmation** the count and the difference entry are made in the name of the person who counted, booked on the day of the count. If the confirmation comes more than a day later, the entry still carries the day of the count and is marked as a **late entry**: so the audit sees that it was recorded later.
+- **If in the meantime** something is booked on the box up to the day of the count or it is counted again, the request no longer applies: withdraw, count again, request again. Declined or expired, there is no count.
+
+**Without a second person stay:** a count without a difference, every count of a bar (its surplus is the takings) and an ordinary expense or transfer before the count, such as an expense “shortfall” or a transfer to a bar, after which the count fits. Such entries carry a document number and the person and stand in the cash book; the audit should look at them.
 
 ## Order when setting up {#reihenfolge}
 

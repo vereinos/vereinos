@@ -85,6 +85,7 @@ type Store interface {
 	PutSetupState(ctx context.Context, state string) (store.Setup, error)
 	CountPreview(ctx context.Context, accountID, day string) (store.CountPreview, error)
 	SaveCount(ctx context.Context, accountID string, in store.CountInput, sub string) (store.Count, error)
+	RequestCountDifference(ctx context.Context, accountID string, in store.CountInput, sub string) (store.Approval, error)
 	Counts(ctx context.Context, accountID string, year int) ([]store.Count, error)
 	Count(ctx context.Context, accountID, id string) (store.Count, error)
 	CountReportData(ctx context.Context, accountID, id string) (store.CountReport, error)
