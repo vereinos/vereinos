@@ -7,7 +7,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { Select } from '@vereinos/ui/components/select';
 import { openPrintout, PopupBlockedError } from '@vereinos/ui/lib/printout';
 import { cn } from '@vereinos/ui/lib/utils';
-import { useMe, useOverview, useYears } from '@/api/hooks';
+import { useMe, useOverview, useReserves, useYears } from '@/api/hooks';
 import { StatusBanners } from '@/components/banners';
 import { CARRY_HELP } from '@/components/carry-correction';
 import { Message } from '@/components/message';
@@ -46,7 +46,8 @@ function costCentersLast(list: readonly CostCenterSum[]): CostCenterSum[] {
  * and chain, the lights to the tax limits, the four areas with their
  * categories, the cost centres, the accounts and the notes; the cash
  * report and the working state to print, the CSV to download (with an
- * adopted budget also Soll und Ist as CSV). Only
+ * adopted budget also Soll und Ist as CSV, with a reserve with a move
+ * also the reserves as CSV). Only
  * reading; no entries, no booking texts.
  */
 export function OverviewPage() {
@@ -60,6 +61,8 @@ export function OverviewPage() {
   const askedYear = params.get('year') ? Number(params.get('year')) : null;
   const year = pickYear(yearList, askedYear, today);
   const overview = useOverview(year);
+  // Only for the CSV of the reserves: it shows when a reserve of the year has a move (F6-iii).
+  const reserves = useReserves(year);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -175,6 +178,16 @@ export function OverviewPage() {
             id="overview-budget-csv-hint"
             disabled={busy || offline}
             onClick={() => void csv(api.budgetCSV, (y) => `finanzen-soll-ist-${y}.csv`)}
+          />
+        )}
+        {reserves.data?.year === year && reserves.data.reserves.some((r) => r.has_moves) && (
+          <Action
+            icon={<Download aria-hidden="true" />}
+            label={t('overview.reservesCsv')}
+            hint={t('overview.reservesCsvHint')}
+            id="overview-reserves-csv-hint"
+            disabled={busy || offline}
+            onClick={() => void csv(api.reservesCSV, (y) => `ruecklagen-${y}.csv`)}
           />
         )}
         <HelpLink href={`${HELP}#bericht`} label={t('overview.reportHelp')} className="-ms-3 self-start" />

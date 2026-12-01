@@ -863,6 +863,8 @@
     "csvHint": "Die Zahlen der Übersicht als Tabelle, etwa für Excel oder LibreOffice Calc.",
     "budgetCsv": "Soll und Ist als CSV",
     "budgetCsvHint": "Haushaltsplan und Ist je Kategorie und Bereich als Tabelle, mit der Abweichung.",
+    "reservesCsv": "Rücklagen als CSV",
+    "reservesCsvHint": "Stand 1.1., Zuführungen, Auflösungen und Stand 31.12. je Rücklage als Tabelle, ohne Zweck, Fundstelle und Grund.",
     "closing": "Jahresabschluss",
     "closingLabel": "Jahresabschluss {{year}}",
     "audit": "Kassenprüfung {{year}}",
@@ -1716,6 +1718,8 @@
     "reason": "Grund: {{reason}}",
     "reverses": "berichtigt die {{kind}} vom {{day}} über {{amount}}",
     "reversed": "berichtigt",
+    "afterAudit": "nach dem Prüfvermerk eingetragen",
+    "afterAuditHelp": "Kennzeichen „nach dem Prüfvermerk eingetragen“ in der Hilfe",
     "col": {
       "day": "Tag",
       "kind": "Art",
@@ -1728,6 +1732,7 @@
     "funds": "Endbestände aller Konten",
     "print": "Drucken",
     "printHelp": "Drucken in der Hilfe",
+    "csv": "Rücklagen als CSV",
     "hintsTitle": "Hinweise der Kasse",
     "hintsHelp": "Hinweise in der Hilfe",
     "hintLabel": "Hinweis:",
@@ -1800,6 +1805,16 @@
       "submit": "Gegeneintrag eintragen",
       "done": "Der Gegeneintrag zu „{{name}}“ ist eingetragen."
     }
+  },
+  "reserve": {
+    "title": "Verlauf der Rücklage",
+    "purpose": "Zweck",
+    "balance": "Stand nach allen Bewegungen",
+    "history": "Verlauf",
+    "noMoves": "Diese Rücklage hat noch keine Bewegung.",
+    "moves": "Alle Bewegungen",
+    "notFound": "Rücklage nicht gefunden",
+    "notFoundText": "Die Rücklage gibt es nicht oder nicht mehr. Die Liste der Rücklagen zeigt alle, die es gibt."
   },
   "approvals": {
     "title": "Freigaben",

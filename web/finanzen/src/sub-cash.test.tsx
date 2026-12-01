@@ -38,7 +38,7 @@ describe('a sub cash box alone', () => {
     expect(closedCalls(server)).toEqual([]);
   });
 
-  it.each(['/overview', '/closing', '/budget', '/reserves', '/audit', '/settings', '/accounts', '/categories', '/setup'])('%s says why it is closed and loads nothing', async (path) => {
+  it.each(['/overview', '/closing', '/budget', '/reserves', '/reserves/res-1', '/audit', '/settings', '/accounts', '/categories', '/setup'])('%s says why it is closed and loads nothing', async (path) => {
     const app = await renderApp({ path });
     await until(() => app.text().includes('Kein Zugriff'));
     expect(app.text()).toContain(de.subCash.noAccess);

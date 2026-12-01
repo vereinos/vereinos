@@ -863,6 +863,8 @@
     "csvHint": "The figures of the overview as a table, for example for Excel or LibreOffice Calc.",
     "budgetCsv": "Planned and actual as CSV",
     "budgetCsvHint": "Budget and actual figures per category and area as a table, with the difference.",
+    "reservesCsv": "Reserves as CSV",
+    "reservesCsvHint": "State on 1 January, allocations, releases and state on 31 December per reserve as a table, without purpose, reference or reason.",
     "closing": "Year-end closing",
     "closingLabel": "Year-end closing {{year}}",
     "audit": "Cash audit {{year}}",
@@ -1716,6 +1718,8 @@
     "reason": "Reason: {{reason}}",
     "reverses": "corrects: {{kind}} of {{day}} over {{amount}}",
     "reversed": "corrected",
+    "afterAudit": "recorded after the audit note",
+    "afterAuditHelp": "The mark “recorded after the audit note” in the help",
     "col": {
       "day": "Day",
       "kind": "Kind",
@@ -1728,6 +1732,7 @@
     "funds": "Closing balances of all accounts",
     "print": "Print",
     "printHelp": "Printing in the help",
+    "csv": "Reserves as CSV",
     "hintsTitle": "Hints of the treasury",
     "hintsHelp": "Hints in the help",
     "hintLabel": "Hint:",
@@ -1800,6 +1805,16 @@
       "submit": "Enter reversal",
       "done": "The reversal for “{{name}}” is entered."
     }
+  },
+  "reserve": {
+    "title": "History of the reserve",
+    "purpose": "Purpose",
+    "balance": "State after every move",
+    "history": "History",
+    "noMoves": "This reserve has no move yet.",
+    "moves": "All moves",
+    "notFound": "Reserve not found",
+    "notFoundText": "The reserve does not exist or no longer exists. The list of reserves shows every one there is."
   },
   "approvals": {
     "title": "Approvals",

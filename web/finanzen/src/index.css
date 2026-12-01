@@ -63,7 +63,8 @@ body {
  * The reserves (/reserves) on paper, as the budget above: dark on light in
  * every theme, without the surface around #main; a card of a reserve, a row
  * and the sums do not break in the middle. The rules hang on
- * data-print-reserves and data-reserves-total of pages/reserves.tsx.
+ * data-print-reserves and data-reserves-total of pages/reserves.tsx and
+ * pages/reserve.tsx.
  */
 @media print {
   :root:has([data-print-reserves]) {

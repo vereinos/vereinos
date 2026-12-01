@@ -98,6 +98,10 @@ test('Teilkasse', async ({ page, context, vos }, info) => {
   await page.goto('/reserves');
   await expect(page.getByRole('heading', { level: 1, name: t('noAccess.title') })).toBeVisible();
   await expect(page.getByText(t('subCash.noAccess'), { exact: true })).toBeVisible();
+  // The history of a reserve likewise (F6-iii), without a call; the server answers 403 (Go tests).
+  await page.goto('/reserves/00000000-0000-4000-8000-000000000000');
+  await expect(page.getByRole('heading', { level: 1, name: t('noAccess.title') })).toBeVisible();
+  await expect(page.getByText(t('subCash.noAccess'), { exact: true })).toBeVisible();
   await page.locator('main').getByRole('link', { name: t('nav.toLedger'), exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('ledger.title') })).toBeVisible();
 });
