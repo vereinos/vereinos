@@ -2103,7 +2103,7 @@
       "cutoff": {
         "title": "Stichtag festlegen",
         "intro": "Ab dem Stichtag kommen Zahlungen der Quelle als Vorschläge in den Eingangskorb. Ältere Einträge hast du meist schon von Hand gebucht: Sie erscheinen unter „Ignoriert“ mit „vor dem Stichtag“ und werden nicht vorgeschlagen.",
-        "fixed": "Den Stichtag kannst du später noch ändern, solange von der Quelle nichts gebucht oder verknüpft ist. Bist du unsicher, wähle ihn lieber früher: Einen Vorschlag zu viel ignorierst du mit „schon von Hand gebucht“.",
+        "fixed": "Den Stichtag kannst du später noch ändern, bis der erste Vorschlag der Quelle gebucht oder verknüpft ist. Danach nicht mehr, auch nicht nach einem Storno. Bist du unsicher, wähle ihn lieber früher: Einen Vorschlag zu viel ignorierst du mit „schon von Hand gebucht“.",
         "label": "Stichtag",
         "hintDefault": "Vorschlag: 1. Januar des frühesten offenen Geschäftsjahres.",
         "need": "Bitte wähle einen Tag.",
@@ -2111,7 +2111,7 @@
       },
       "check": {
         "title": "Prüfen und anschließen",
-        "intro": "Bitte prüfe die Angaben. Einträge vor dem Stichtag erscheinen unter „Ignoriert“ mit „vor dem Stichtag“. Den Stichtag kannst du ändern, bis der erste Vorschlag dieser Quelle gebucht oder verknüpft ist.",
+        "intro": "Bitte prüfe die Angaben. Einträge vor dem Stichtag erscheinen unter „Ignoriert“ mit „vor dem Stichtag“. Den Stichtag kannst du ändern, bis der erste Vorschlag dieser Quelle gebucht oder verknüpft ist; danach nicht mehr, auch nicht nach einem Storno.",
         "source": "Quelle",
         "cutoff": "Stichtag"
       },
@@ -2227,6 +2227,7 @@
       "toEntryPlain": "Buchung im Kassenbuch",
       "block": {
         "decided": "Dieser Vorschlag ist schon entschieden.",
+        "ignored": "Dieser Vorschlag ist ignoriert.",
         "conflict": "Erst den Konflikt unten entscheiden, dann lässt sich der Vorschlag buchen oder ignorieren.",
         "old_rev": "Ein neuerer Stand dieses Eintrags hat ihn ersetzt.",
         "reverse": "Ein früherer Stand dieses Eintrags ist schon gebucht. Storniere erst diese Buchung im Kassenbuch; danach lässt sich dieser Stand buchen. Ignorieren geht jederzeit.",
@@ -2254,6 +2255,8 @@
       "amount": "Betrag: {{amount}} ({{kind}}), eine Position über den ganzen Betrag.",
       "submit": "Buchen",
       "duplicateHint": "Es gibt schon eine ähnliche Buchung. Vor dem Buchen fragt die Kasse nach.",
+      "firstBooking": "Nach der ersten Buchung aus dieser Quelle lässt sich ihr Stichtag nicht mehr ändern – auch nicht nach einem Storno.",
+      "checkCutoff": "Stichtag prüfen oder ändern",
       "done": "Gebucht als Beleg {{docNo}}.",
       "need": {
         "account": "Bitte wähle ein Konto.",
@@ -2345,7 +2348,7 @@
       "forbidden": "Dafür fehlt dir das Recht. Entscheiden darf, wer Lesen und Buchen hat.",
       "source_booked": "Von dieser Quelle ist inzwischen etwas gebucht oder verknüpft. Der Stichtag lässt sich deshalb nicht mehr ändern. Die Seite zeigt jetzt den aktuellen Stand.",
       "not_ignored": "Der Vorschlag ist nicht mehr ignoriert – vielleicht hat ihn gerade jemand zurückgenommen. Die Seite zeigt jetzt den aktuellen Stand.",
-      "not_reopenable": "Zurücknehmen geht bei diesem Vorschlag nicht mehr. Die Seite zeigt jetzt den aktuellen Stand."
+      "not_reopenable": "Zurücknehmen geht bei diesem Vorschlag nicht mehr: Die Quelle hat einen neueren Stand oder ein Storno geliefert, oder sein Tag liegt vor dem Stichtag. Die Seite zeigt jetzt den aktuellen Stand."
     },
     "later": {
       "text": "Du hast angefangen, eine Quelle anzuschließen.",
@@ -2367,6 +2370,7 @@
       "intro": "Ändern geht, solange von {{name}} nichts gebucht oder verknüpft ist; danach steht der Stichtag fest. Bevor sich etwas ändert, zeigt die Kasse dir die Folgen.",
       "label": "Neuer Stichtag",
       "current": "Bisher: {{day}}",
+      "effect": "Ein späterer Stichtag nimmt ältere offene Vorschläge aus der Liste, ein früherer holt ältere Einträge als Vorschläge zurück.",
       "need": "Bitte wähle einen Tag.",
       "same": "Das ist schon der Stichtag. Wähle einen anderen Tag.",
       "next": "Folgen anzeigen",
@@ -2379,9 +2383,10 @@
       "superseded_one": "1 Eintrag ist durch einen neueren Stand oder ein Storno der Quelle erledigt und wird nicht vorgeschlagen.",
       "superseded_other": "{{count}} Einträge sind durch einen neueren Stand oder ein Storno der Quelle erledigt und werden nicht vorgeschlagen.",
       "nothing": "In der Liste ändert sich nichts.",
-      "again": "Beim nächsten Abholen liest die Kasse alle Einträge von {{name}} noch einmal. Doppelt kommt dabei nichts.",
+      "again": "Vollständig ist die Liste nach dem nächsten Abholen: Dabei liest die Kasse alle Einträge von {{name}} noch einmal, doppelt kommt nichts. Das geschieht einmal am Tag von selbst, mit „Jetzt abholen“ sofort.",
       "confirm": "Stichtag ändern",
       "done": "Der Stichtag von {{name}} ist jetzt der {{day}}.",
+      "doneFetch": "Beim nächsten Abholen liest die Kasse alle Einträge von {{name}} noch einmal: einmal am Tag von selbst, mit „Jetzt abholen“ sofort.",
       "ignoredDone_one": "1 Vorschlag steht jetzt unter „Ignoriert“.",
       "ignoredDone_other": "{{count}} Vorschläge stehen jetzt unter „Ignoriert“.",
       "reopenedDone_one": "1 älterer Eintrag ist wieder offen.",
@@ -2389,7 +2394,7 @@
       "supersededDone_one": "1 Eintrag ist erledigt.",
       "supersededDone_other": "{{count}} Einträge sind erledigt.",
       "nothingDone": "In der Liste hat sich nichts geändert.",
-      "fixed": "Der Stichtag lässt sich nicht mehr ändern, weil schon Vorschläge dieser Quelle gebucht oder verknüpft sind.",
+      "fixed": "Der Stichtag lässt sich nicht mehr ändern, weil schon Vorschläge dieser Quelle gebucht oder verknüpft sind. Das gilt auch, wenn eine solche Buchung inzwischen storniert ist.",
       "help": "Hilfe zum Stichtag ändern"
     },
     "reopen": {
@@ -2403,7 +2408,7 @@
       "done": "Der Vorschlag steht wieder unter „Offen“.",
       "help": "Hilfe zum Zurücknehmen",
       "beforeCutoff": "Dieser Eintrag liegt vor dem Stichtag der Quelle und wird deshalb nicht vorgeschlagen. Setzt du den Stichtag früher, kommt er wieder als offener Vorschlag. Das geht, solange von der Quelle nichts gebucht oder verknüpft ist.",
-      "beforeCutoffFixed": "Dieser Eintrag liegt vor dem Stichtag der Quelle und wird deshalb nicht vorgeschlagen. Der Stichtag lässt sich nicht mehr ändern, weil schon Vorschläge dieser Quelle gebucht oder verknüpft sind. Fehlt der Betrag in der Kasse, buche ihn von Hand.",
+      "beforeCutoffFixed": "Dieser Eintrag liegt vor dem Stichtag der Quelle und wird deshalb nicht vorgeschlagen. Der Stichtag lässt sich nicht mehr ändern, weil schon Vorschläge dieser Quelle gebucht oder verknüpft sind, auch wenn eine solche Buchung inzwischen storniert ist. Fehlt der Betrag in der Kasse, buche ihn von Hand.",
       "toSource": "Stichtag der Quelle ändern",
       "why": {
         "newer_rev": "Zurücknehmen geht nicht mehr: Die Quelle hat inzwischen einen neueren Stand dieses Eintrags geliefert. Entscheide über den neueren Stand.",

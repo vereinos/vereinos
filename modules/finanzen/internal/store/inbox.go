@@ -475,7 +475,9 @@ func (s *Store) StoreInboxPage(ctx context.Context, p InboxPage, sub string, aud
 // RecordRetainUntil of the year of its date.
 var supersededUntil = fmt.Sprintf(`printf('%%04d-12-31', CAST(substr(date, 1, 4) AS INTEGER) + %d)`, retention.RecordYears)
 
-// storeEntry applies the rules of StoreInboxPage to e.
+// storeEntry applies the rules of StoreInboxPage to e. classify in
+// inboxcutoff.go applies the same rules to a whole source in memory;
+// change both together, TestCutoffLikeFresh keeps them equal.
 func (s *Store) storeEntry(ctx context.Context, tx *sql.Tx, src LedgerSource, e LedgerEntry, now, sub string, res *PageResult) error {
 	raw, sum := e.Canonical()
 	var known string

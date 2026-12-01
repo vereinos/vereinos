@@ -43,12 +43,25 @@ async function openEntry(n: number): Promise<Rendered> {
 const card = (root: ParentNode, module: string) => root.querySelector<HTMLElement>(`[data-inbox-source="${module}"]`)!;
 
 describe('texts', () => {
-  it('replaces every "derzeit nicht ändern/zurücknehmen" by what works now and until when', () => {
+  it('says what works now and until when, instead of a vague "for now"', () => {
     for (const text of [JSON.stringify(de.inbox), helpDe, helpDecideDe]) expect(text).not.toMatch(/\bderzeit\b/);
     for (const text of [JSON.stringify(en.inbox), helpEn, helpDecideEn]) expect(text).not.toMatch(/currently|for now/i);
     for (const key of ['inbox.wizard.cutoff.fixed', 'inbox.wizard.check.intro']) expect(t(key)).toContain('gebucht oder verknüpft');
     expect(t('inbox.ignore.final')).toContain('zurücknehmen');
     expect(t('inbox.conflict.ignoreHint')).toContain('zurücknehmen');
+  });
+
+  it('says beforehand that the cutoff stays fixed after a reversal too', () => {
+    for (const key of ['inbox.cutoff.fixed', 'inbox.reopen.beforeCutoffFixed']) expect(t(key)).toContain('storniert');
+    for (const key of ['inbox.wizard.cutoff.fixed', 'inbox.wizard.check.intro', 'inbox.book.firstBooking']) expect(t(key)).toContain('Storno');
+    for (const key of ['inbox.cutoff.fixed', 'inbox.reopen.beforeCutoffFixed', 'inbox.wizard.cutoff.fixed', 'inbox.wizard.check.intro', 'inbox.book.firstBooking']) {
+      expect(tEn(key)).toMatch(/revers/);
+    }
+    // When the list is complete: at the next fetch, daily or at once with the button of the cards.
+    for (const key of ['inbox.cutoff.again', 'inbox.cutoff.doneFetch']) {
+      expect(t(key, { name: 'Spenden' })).toContain(`„${t('inbox.sources.fetch')}“`);
+      expect(tEn(key, { name: 'Donations' })).toContain(`“${tEn('inbox.sources.fetch')}”`);
+    }
   });
 
   it('has a text for every code and every why, in German and English', () => {
@@ -82,14 +95,16 @@ describe('texts', () => {
 
   it('keeps the help short, with the new sections in both languages', () => {
     for (const [text, anchor] of [
-      [helpDe, 'stichtag-aendern'],
-      [helpEn, 'stichtag-aendern'],
+      [helpDe, 'stichtag'],
+      [helpEn, 'stichtag'],
       [helpDecideDe, 'zuruecknehmen'],
       [helpDecideEn, 'zuruecknehmen'],
     ] as const) {
       expect(text).toContain(`{#${anchor}}`);
       expect(text.split('\n').length).toBeLessThanOrEqual(60);
     }
+    // One section on the cutoff, its change included.
+    for (const text of [helpDe, helpEn]) expect(text).not.toContain('{#stichtag-aendern}');
   });
 });
 
@@ -117,6 +132,7 @@ describe('changing the cutoff', () => {
     // The hint stands first, before the field.
     expect(dialog.querySelector('[data-inbox-cutoff-intro]')?.compareDocumentPosition(field(dialog, t('inbox.cutoff.label')))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(field(dialog, t('inbox.cutoff.label')).value).toBe('2026-01-01');
+    expect(dialog.textContent).toContain(t('inbox.cutoff.effect'));
     await submit(dialog, t('inbox.cutoff.next'));
     expect(dialog.textContent).toContain(t('inbox.cutoff.same'));
     expect(inbox.callsTo('POST', /cutoff$/)).toEqual([]);
@@ -129,6 +145,7 @@ describe('changing the cutoff', () => {
     expect(text).toContain('12 offene Vorschläge verschwinden aus der Liste');
     expect(text).toContain('5 ältere Einträge werden wieder vorgeschlagen.');
     expect(text).toContain(t('inbox.cutoff.superseded_one'));
+    expect(text).toContain(t('inbox.cutoff.again', { name: 'Spenden' }));
     expect(inbox.callsTo('POST', /cutoff$/).map((c) => c.body)).toEqual([{ cutoff_on: '2025-06-01', preview: true }]);
     expect(inbox.sources[0]!.cutoff_on).toBe('2026-01-01');
     // The confirm button loses nothing: not red.
@@ -140,8 +157,15 @@ describe('changing the cutoff', () => {
       { cutoff_on: '2025-06-01', preview: false },
     ]);
     expect(app.text()).toContain('5 ältere Einträge sind wieder offen.');
+    expect(app.text()).toContain(t('inbox.cutoff.doneFetch', { name: 'Spenden' }));
     expect(inbox.sources[0]!.cutoff_on).toBe('2025-06-01');
     expect(document.querySelector('dialog[open]')).toBeNull();
+    // "Jetzt abholen" in the message reads the source at once.
+    const message = [...app.container.querySelectorAll<HTMLElement>('[role="status"]')].find((s) => s.textContent?.includes(t('inbox.cutoff.doneFetch', { name: 'Spenden' })))!;
+    await click(button(message, t('inbox.sources.fetchLabel', { name: 'Spenden' })));
+    await until(() => inbox.callsTo('POST', '/api/inbox/fetch').length === 1);
+    expect(inbox.callsTo('POST', '/api/inbox/fetch').map((c) => c.body)).toEqual([{ module: 'spenden' }]);
+    await until(() => app.text().includes(t('inbox.fetch.title')));
   });
 
   it('a refusal of the preview stays in the dialog; one after the question stands on the page, and the sources load anew', async () => {
@@ -166,12 +190,35 @@ describe('changing the cutoff', () => {
   });
 });
 
+describe('the first booking of a source', () => {
+  it('says beforehand that it fixes the cutoff, with a link to the source; no extra question', async () => {
+    inbox.sources = [source()];
+    inbox.items = [proposal(31)];
+    const app = await openEntry(31);
+    await until(() => !!app.container.querySelector('[data-inbox-first-booking]'));
+    const hint = app.container.querySelector<HTMLElement>('[data-inbox-first-booking]')!;
+    expect(hint.textContent).toContain(t('inbox.book.firstBooking'));
+    expect(button(hint, t('inbox.book.checkCutoff')).getAttribute('href')).toBe('/inbox#quelle-spenden');
+    // Not a lock: "Buchen" works as before.
+    expect((button(app.container, t('inbox.book.submit')) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('is silent once the cutoff is fixed', async () => {
+    inbox.sources = [source({ cutoff_fixed: true })];
+    inbox.items = [proposal(32)];
+    const app = await openEntry(32);
+    await until(() => controls(app.container).includes(t('inbox.book.submit')));
+    expect(app.container.querySelector('[data-inbox-first-booking]')).toBeNull();
+  });
+});
+
 describe('taking back an ignore', () => {
   it('asks first, then the proposal is open again and the page loads anew', async () => {
     inbox.sources = [source()];
     inbox.items = [proposal(21, { state: 'IGNORED', reason: 'not_ours', decided_at: '2026-11-24T08:00:00Z', reopen: 'ok' }, { locked: 'decided' })];
     const app = await openEntry(21);
     expect(app.text()).toContain(t('inbox.reopen.hint'));
+    expect(app.text()).not.toContain(t('inbox.entry.block.decided'));
     expect(controls(app.container)).not.toContain(t('inbox.book.submit'));
     await click(button(app.container, t('inbox.reopen.open')));
     const dialog = openDialog();
@@ -225,10 +272,12 @@ describe('taking back an ignore', () => {
     await until(() => inbox.callsTo('GET', '/api/inbox/25').length > loads);
   });
 
-  it('reading only: the hint but no button', async () => {
+  it('reading only: no button, the page says it is ignored', async () => {
     server.rights = [RIGHT_READ];
     inbox.items = [proposal(26, { state: 'IGNORED', reason: 'not_ours', decided_at: '2026-11-24T08:00:00Z', reopen: 'ok' }, { locked: 'decided' })];
     const app = await openEntry(26);
     expect(controls(app.container)).not.toContain(t('inbox.reopen.open'));
+    expect(app.text()).toContain(t('inbox.entry.block.ignored'));
+    expect(app.text()).not.toContain(t('inbox.entry.block.decided'));
   });
 });

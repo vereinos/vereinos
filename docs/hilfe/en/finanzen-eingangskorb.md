@@ -27,16 +27,16 @@ Only the module and the date are kept, no data of persons. A source that cannot 
 
 The cutoff separates old from new: entries **before** the cutoff you have mostly booked by hand already. The treasury fetches them but does not suggest them. You find them under the filter **Ignored** with the reason “before the cutoff”. So nothing counts twice.
 
-The suggestion is January 1st of the earliest open fiscal year. The cutoff must lie in an open year.
+The suggestion is January 1st of the earliest open fiscal year. The cutoff must lie in an open year. If in doubt, choose it earlier: a suggestion too many you ignore with “booked by hand already”.
 
-After connecting you can still change the cutoff as long as nothing from the source is booked or linked (below). That holds even if such a booking was reversed later; the card of the source then says why the cutoff is fixed. If in doubt, choose it earlier: a suggestion too many you ignore with “booked by hand already”.
+You can change the cutoff until the first suggestion of the source is booked or linked. After that it is fixed, even if the booking is reversed later; the card of the source then says why. Before the first booking the page of the suggestion reminds you of this.
 
-## Changing the cutoff {#stichtag-aendern}
-
-On the card of the source tap **Change cutoff** and pick the new day. **Show what changes** tells you what changes in the list, without changing anything yet: how many open suggestions move to **Ignored** and how many older entries are suggested again. Only **Change cutoff** makes the new day count; what you ignored yourself stays ignored.
+To change it, tap **Change cutoff** on the card of the source and pick the new day. **Show what changes** tells you what changes in the list, without changing anything yet. Only **Change cutoff** makes the new day count; what you ignored yourself stays ignored.
 
 - **Later:** open suggestions before the new day then stand under **Ignored** with “before the cutoff”.
-- **Earlier:** entries from the new day on come back as open suggestions, unless the source replaced or reversed them. At the next fetch the treasury reads all entries of the source once more for that; nothing comes in twice.
+- **Earlier:** entries from the new day on come back as open suggestions, unless the source replaced or reversed them.
+
+The list is complete after the next fetch: the treasury then reads all entries of the source once more, nothing comes in twice. That happens once a day by itself, at once with **Fetch now**.
 
 ## Fetching {#abholen}
 

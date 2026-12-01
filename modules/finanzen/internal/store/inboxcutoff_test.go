@@ -358,12 +358,11 @@ func genFeed(r *rand.Rand) [][]LedgerEntry {
 func TestCutoffLikeFresh(t *testing.T) {
 	cutoffs := []string{"2026-01-01", "2026-03-01", "2026-06-01", "2026-09-01"}
 	r := rand.New(rand.NewPCG(8, 2))
+	excepted := map[string]int{}
 	for i := range 60 {
 		pages := genFeed(r)
-		from, to := cutoffs[r.IntN(len(cutoffs))], cutoffs[r.IntN(len(cutoffs))]
-		if from == to {
-			continue
-		}
+		k := r.IntN(len(cutoffs))
+		from, to := cutoffs[k], cutoffs[(k+1+r.IntN(len(cutoffs)-1))%len(cutoffs)]
 		pick := r.Uint64()
 		t.Run(fmt.Sprintf("%d %s to %s", i, from, to), func(t *testing.T) {
 			ctx := context.Background()
@@ -420,15 +419,31 @@ func TestCutoffLikeFresh(t *testing.T) {
 			if len(got) != len(want) {
 				t.Fatalf("%v\nfresh %v", got, want)
 			}
+			dates := map[string]string{}
+			for _, kd := range strings.Fields(changed.str(t, `SELECT group_concat(substr(id, 34) || '/' || rev || '=' || date, ' ') FROM ledger_inbox WHERE source = 'beitraege'`)) {
+				key, day, _ := strings.Cut(kd, "=")
+				dates[key] = day
+			}
 			for j := range got {
-				g, w := strings.SplitN(got[j], ":", 2), strings.SplitN(want[j], ":", 2)
-				if got[j] == want[j] || (to > from && strings.HasPrefix(g[1], "SUPERSEDED/") && strings.HasPrefix(w[1], "IGNORED/before_cutoff:")) {
+				g, w := strings.SplitN(got[j], ":", 3), strings.SplitN(want[j], ":", 3)
+				if got[j] == want[j] {
+					continue
+				}
+				// The one difference allowed: a later cutoff keeps a row
+				// SUPERSEDED (by a newer revision or a reversal) that lies
+				// before it, where the fresh source has it IGNORED before
+				// the cutoff.
+				if to > from && g[0] == w[0] && dates[g[0]] < to &&
+					(g[1] == InboxSuperseded+"/"+ReasonNewRev || g[1] == InboxSuperseded+"/"+ReasonReversed) &&
+					w[1] == InboxIgnored+"/"+ReasonBeforeCutoff {
+					excepted[g[1]]++
 					continue
 				}
 				t.Errorf("%s, fresh %s\nall %v\nfresh %v\nfeed %+v", got[j], want[j], got, want, pages)
 			}
 		})
 	}
+	t.Logf("allowed differences: %v", excepted)
 }
 
 // TestCutoffPreview: preview answers the counts of the change and leaves

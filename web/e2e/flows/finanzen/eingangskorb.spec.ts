@@ -14,7 +14,9 @@ import { accountLabel, BANK, bookIt, expectHelp, expectMenuCurrent, input, openM
 // the sources are connected for real; each project fetches under the same
 // lock and moves the cutoff of "ehrenamt" to December 31st and back
 // (asked with the numbers each time; its cutoff never gets fixed, so every
-// project sees the same), books the first entry of its slot – after which
+// project sees the same), finds its two entries under "Ignoriert" before
+// the cutoff and then under "Offen" again, where the page of one warns
+// before the first booking of the source, books the first entry of its slot – after which
 // the card of "spenden" says why its cutoff is fixed –, meets the double
 // booking of the second (booked by hand before) and ignores it, finds the
 // old entry under "Ignoriert" with the hint on the cutoff, takes back the
@@ -68,7 +70,8 @@ async function changeCutoff(page: Page, vos: { check: (name: string) => Promise<
   const dialog = page.getByRole('dialog', { name: t('inbox.cutoff.title', { name: 'Ehrenamt' }) });
   const intro = dialog.getByText(t('inbox.cutoff.intro', { name: 'Ehrenamt' }), { exact: true });
   await expect(intro).toBeVisible();
-  await expectHelp(dialog, 'stichtag-aendern', t('inbox.cutoff.help'), INBOX_HELP);
+  await expectHelp(dialog, 'stichtag', t('inbox.cutoff.help'), INBOX_HELP);
+  await expect(dialog.getByText(t('inbox.cutoff.effect'), { exact: true })).toBeVisible();
   await dialog.getByLabel(t('inbox.cutoff.label'), { exact: true }).fill(day);
   await checkAt(vos, info, intro, `Stichtag ändern ${name}, Hinweis`);
   const next = dialog.getByRole('button', { name: t('inbox.cutoff.next'), exact: true });
@@ -79,10 +82,44 @@ async function changeCutoff(page: Page, vos: { check: (name: string) => Promise<
   const ask = page.getByRole('dialog', { name: t('inbox.cutoff.askTitle', { day: shown(day) }) });
   await expect(ask.getByText(line, { exact: true })).toBeVisible();
   await expect(ask.getByText(t('inbox.cutoff.askText', { name: 'Ehrenamt' }), { exact: true })).toBeVisible();
-  await checkAt(vos, info, ask.getByText(line, { exact: true }), `Rückfrage Stichtag ${name} mit Zahlen`);
+  const again = ask.getByText(t('inbox.cutoff.again', { name: 'Ehrenamt' }), { exact: true });
+  await expect(again).toBeVisible();
+  await checkAt(vos, info, again, `Rückfrage Stichtag ${name} mit Zahlen`);
   await ask.getByRole('button', { name: t('inbox.cutoff.confirm'), exact: true }).click();
-  await expect(status(page, t('inbox.cutoff.done', { name: 'Ehrenamt', day: shown(day) }))).toBeVisible();
+  const done = status(page, t('inbox.cutoff.done', { name: 'Ehrenamt', day: shown(day) }));
+  await expect(done).toBeVisible();
+  await expect(done).toContainText(t('inbox.cutoff.doneFetch', { name: 'Ehrenamt' }));
+  const fetchNow = done.getByRole('button', { name: t('inbox.sources.fetchLabel', { name: 'Ehrenamt' }), exact: true });
+  await expect(fetchNow).toBeVisible();
+  await checkAt(vos, info, done, `Stichtag ${name} geändert, mit Jetzt abholen`);
   await expect(sourceCard(page, 'ehrenamt').getByText(shown(day), { exact: true })).toBeVisible();
+}
+
+/** The two entries of ehrenamt in the list under state (NEW or IGNORED); the filters back to all afterwards. */
+async function ehrenamtList(page: Page, vos: { check: (name: string) => Promise<void> }, info: TestInfo, state: 'NEW' | 'IGNORED', name: string): Promise<void> {
+  const other = state === 'NEW' ? 'IGNORED' : 'NEW';
+  const entries = row(page, 'Ehrenamtspauschale Sammelauszahlung');
+  const listed = page.waitForResponse((r) => {
+    const u = new URL(r.url());
+    return u.pathname === '/api/inbox' && u.searchParams.get('source') === 'ehrenamt' && u.searchParams.get('state') === other;
+  });
+  await page.getByLabel(t('inbox.list.source'), { exact: true }).selectOption('ehrenamt');
+  await page.getByLabel(t('inbox.list.state'), { exact: true }).selectOption(other);
+  await listed;
+  await expect(page.locator('[data-inbox-list]').or(page.getByText(t('inbox.empty.noMatch'), { exact: true }))).toBeVisible();
+  await expect(entries).toHaveCount(0);
+  await page.getByLabel(t('inbox.list.state'), { exact: true }).selectOption(state);
+  await expect(page).toHaveURL(state === 'NEW' ? /\/inbox\?source=ehrenamt$/ : /\/inbox\?source=ehrenamt&state=IGNORED$/);
+  await expect(entries).toHaveCount(2);
+  if (state === 'IGNORED') for (const e of await entries.all()) await expect(e).toContainText(t('inbox.reason.before_cutoff'));
+  await checkAt(vos, info, entries.first(), name);
+}
+
+/** Back to the list of every source and state. */
+async function allSources(page: Page): Promise<void> {
+  await page.getByLabel(t('inbox.list.state'), { exact: true }).selectOption('NEW');
+  await page.getByLabel(t('inbox.list.source'), { exact: true }).selectOption('');
+  await expect(page).toHaveURL(/\/inbox$/);
 }
 
 /** The wizard as a heading of its step. */
@@ -180,7 +217,21 @@ test('Eingangskorb', async ({ page, vos }, info) => {
     // list, then come back. Each project leaves it at January 1st.
     const year = today().slice(0, 4);
     await changeCutoff(page, vos, info, `${year}-12-31`, t('inbox.cutoff.ignored_other', { count: 2 }), 'später');
+    await ehrenamtList(page, vos, info, 'IGNORED', 'Ehrenamt nach Stichtag später, unter Ignoriert');
+    await allSources(page);
     await changeCutoff(page, vos, info, `${year}-01-01`, t('inbox.cutoff.reopened_other', { count: 2 }), 'früher');
+    await ehrenamtList(page, vos, info, 'NEW', 'Ehrenamt nach Stichtag früher, unter Offen');
+
+    // Nothing of ehrenamt is booked: the page of an entry says beforehand
+    // that the first booking fixes the cutoff, with a link to the source.
+    await row(page, 'Ehrenamtspauschale Sammelauszahlung 1').click();
+    const first = page.locator('[data-inbox-first-booking]');
+    await expect(first.getByText(t('inbox.book.firstBooking'), { exact: true })).toBeVisible();
+    await expect(first.getByRole('link', { name: t('inbox.book.checkCutoff'), exact: true })).toHaveAttribute('href', /\/inbox#quelle-ehrenamt$/);
+    await expect(page.getByRole('button', { name: t('inbox.book.submit'), exact: true })).toBeEnabled();
+    await checkAt(vos, info, first, 'Vorschlag mit Hinweis vor der ersten Buchung');
+    await page.goBack();
+    await allSources(page);
   });
   const fees = sourceCard(page, 'beitraege');
   await expect(fees.getByText(t('inbox.source.error.unavailable'), { exact: false })).toBeVisible();
@@ -277,7 +328,7 @@ test('Eingangskorb', async ({ page, vos }, info) => {
   const before = page.locator('[data-inbox-before-cutoff]');
   await expect(before.getByText(t('inbox.reopen.beforeCutoffFixed'), { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: t('inbox.reopen.open'), exact: true })).toHaveCount(0);
-  await expectHelp(before, 'stichtag-aendern', t('inbox.cutoff.help'), INBOX_HELP);
+  await expectHelp(before, 'stichtag', t('inbox.cutoff.help'), INBOX_HELP);
   await checkAt(vos, info, before, 'Vorschlag vor dem Stichtag mit Hinweis');
   await page.goBack();
 

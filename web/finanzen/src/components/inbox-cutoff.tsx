@@ -25,7 +25,7 @@ export function cutoffLines(c: CutoffChange): { key: string; count?: number }[] 
  * "Stichtag ändern" of a source whose cutoff is not fixed yet: a day in a
  * dialog, then a question naming what the change does (the server's
  * preview, nothing changed yet), then the change. onDone gets the result
- * for the page; onError a refusal after the question (the sources load
+ * for the page, ending with when the source is read anew; onError a refusal after the question (the sources load
  * anew, e.g. after source_booked).
  */
 export function CutoffButton({
@@ -72,7 +72,7 @@ export function CutoffButton({
       const done = await inboxApi.cutoff(src.module, day, false);
       setStep('closed');
       const lines = cutoffLines(done).map((l) => t(`${l.key}Done`, { count: l.count }));
-      onDone([t('inbox.cutoff.done', { name, day: formatDay(done.cutoff_on, lang) }), ...lines].join(' '));
+      onDone([t('inbox.cutoff.done', { name, day: formatDay(done.cutoff_on, lang) }), ...lines, t('inbox.cutoff.doneFetch', { name })].join(' '));
     } catch (e) {
       setStep('closed');
       onError(e);
@@ -81,7 +81,7 @@ export function CutoffButton({
       await qc.invalidateQueries({ queryKey: inboxKeys.all });
     }
   };
-  const help = <HelpLink href={`${INBOX_HELP}#stichtag-aendern`} iconOnly label={t('inbox.cutoff.help')} />;
+  const help = <HelpLink href={`${INBOX_HELP}#stichtag`} iconOnly label={t('inbox.cutoff.help')} />;
   return (
     <>
       <Button
@@ -121,6 +121,7 @@ export function CutoffButton({
             }}
           />
         </Field>
+        <p className="text-body-medium text-on-surface-variant">{t('inbox.cutoff.effect')}</p>
         <InboxError error={error} />
       </FormDialog>
       <ConfirmDialog

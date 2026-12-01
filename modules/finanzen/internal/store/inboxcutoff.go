@@ -217,7 +217,9 @@ type rowState struct{ state, reason string }
 // give it had the rows come in this order under cutoff, for a source
 // without a BOOKED or MATCHED row (ChangeCutoff refuses one with). A row
 // a person ignored counts as ignored right after it came; a row it
-// supersedes keeps its state with the caller (mutable).
+// supersedes keeps its state with the caller (mutable). The rules are
+// those of storeEntry in inbox.go; change both together,
+// TestCutoffLikeFresh keeps them equal.
 func classify(rows []sourceRow, cutoff string) []rowState {
 	out := make([]rowState, len(rows))
 	byID := map[string][]int{}

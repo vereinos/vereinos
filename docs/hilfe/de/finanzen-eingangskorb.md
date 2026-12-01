@@ -27,16 +27,16 @@ Gemerkt werden nur das Modul und das Datum, keine Daten von Personen. Eine Quell
 
 Der Stichtag trennt Altes von Neuem: Einträge **vor** dem Stichtag hast du meist schon von Hand gebucht. Die Kasse holt sie zwar ab, schlägt sie aber nicht vor. Du findest sie unter dem Filter **Ignoriert** mit dem Grund „vor dem Stichtag“. So zählt nichts doppelt.
 
-Vorgeschlagen ist der 1. Januar des frühesten offenen Geschäftsjahres. Der Stichtag muss in einem offenen Jahr liegen.
+Vorgeschlagen ist der 1. Januar des frühesten offenen Geschäftsjahres. Der Stichtag muss in einem offenen Jahr liegen. Bist du unsicher, wähle ihn lieber früher: Einen Vorschlag zu viel ignorierst du mit „schon von Hand gebucht“.
 
-Nach dem Anschließen kannst du den Stichtag noch ändern, solange von der Quelle nichts gebucht oder verknüpft ist (unten). Das gilt auch, wenn eine solche Buchung später storniert wurde; die Karte der Quelle sagt dann, warum der Stichtag fest ist. Bist du unsicher, wähle ihn lieber früher: Einen Vorschlag zu viel ignorierst du mit „schon von Hand gebucht“.
+Ändern kannst du den Stichtag, bis der erste Vorschlag der Quelle gebucht oder verknüpft ist. Danach steht er fest, auch wenn die Buchung später storniert wird; die Karte der Quelle sagt dann, warum. Vor der ersten Buchung erinnert dich die Seite des Vorschlags daran.
 
-## Stichtag ändern {#stichtag-aendern}
-
-Auf der Karte der Quelle tippst du **Stichtag ändern** und wählst den neuen Tag. Mit **Folgen anzeigen** nennt die Kasse, was sich in der Liste ändert, noch ohne etwas zu ändern: wie viele offene Vorschläge unter **Ignoriert** wandern und wie viele ältere Einträge wieder vorgeschlagen werden. Erst mit **Stichtag ändern** gilt der neue Tag; was du selbst ignoriert hast, bleibt ignoriert.
+Zum Ändern tippst du auf der Karte der Quelle **Stichtag ändern** und wählst den neuen Tag. **Folgen anzeigen** nennt, was sich in der Liste ändert, noch ohne etwas zu ändern. Erst mit **Stichtag ändern** gilt der neue Tag; was du selbst ignoriert hast, bleibt ignoriert.
 
 - **Später:** Offene Vorschläge vor dem neuen Tag stehen danach unter **Ignoriert** mit „vor dem Stichtag“.
-- **Früher:** Einträge ab dem neuen Tag kommen wieder als offene Vorschläge, außer die Quelle hat sie ersetzt oder storniert. Beim nächsten Abholen liest die Kasse dazu alle Einträge der Quelle noch einmal; doppelt kommt dabei nichts.
+- **Früher:** Einträge ab dem neuen Tag kommen wieder als offene Vorschläge, außer die Quelle hat sie ersetzt oder storniert.
+
+Vollständig ist die Liste nach dem nächsten Abholen: Dabei liest die Kasse alle Einträge der Quelle noch einmal, doppelt kommt nichts. Das geschieht einmal am Tag von selbst, mit **Jetzt abholen** sofort.
 
 ## Abholen {#abholen}
 

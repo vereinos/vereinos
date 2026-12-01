@@ -57,7 +57,7 @@ export function InboxPage() {
   const [again, setAgain] = useState<string | undefined>(undefined);
   const [error, setError] = useState<unknown>(null);
   const [fetching, setFetching] = useState(false);
-  const [cutoffDone, setCutoffDone] = useState<string | null>(null);
+  const [cutoffDone, setCutoffDone] = useState<{ text: string; module: string; name: string } | null>(null);
   const running = useRef(false);
   const done = (location.state as Done | null)?.done ?? null;
   const loaded = sources.isSuccess;
@@ -227,7 +227,7 @@ export function InboxPage() {
                         done: (text) => {
                           setError(null);
                           setResults(null);
-                          setCutoffDone(text);
+                          setCutoffDone({ text, module: src.module, name: names(src.module) });
                         },
                         error: (e) => {
                           setCutoffDone(null);
@@ -259,7 +259,13 @@ export function InboxPage() {
       {header(actions || undefined)}
       {!decide && <p className="text-body-medium text-on-surface-variant">{t('inbox.readOnly')}</p>}
       {done && <Message text={done} />}
-      {cutoffDone && <Message text={cutoffDone} focus />}
+      {cutoffDone && (
+        <Message text={cutoffDone.text} focus>
+          <Button variant="outline" disabled={fetching} aria-label={t('inbox.sources.fetchLabel', { name: cutoffDone.name })} onClick={() => void fetchNow(cutoffDone.module)}>
+            {t('inbox.sources.fetch')}
+          </Button>
+        </Message>
+      )}
       {connected && (
         <Message text={t('inbox.wizard.done', { name: connected.name })} focus>
           <Button disabled={fetching} onClick={() => void fetchNow(connected.module)}>
