@@ -130,7 +130,7 @@ export function EntryCard({ e, title, text, onLink }: { e: Linkable; title?: str
       {text && <p className="text-body-medium">{text}</p>}
       <EntryFacts e={e} />
       {onLink && (
-        <Button variant="outline" disabled={!online} onClick={() => onLink(e)}>
+        <Button variant="outline" className="max-w-full shrink py-2 whitespace-normal" disabled={!online} onClick={() => onLink(e)}>
           {t('inbox.link.linkLabel', { docNo: e.doc_no })}
         </Button>
       )}
