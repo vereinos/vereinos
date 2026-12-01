@@ -11,6 +11,7 @@ import type {
   AuditDraft,
   AuditNote,
   AuditPage,
+  AuditReconciliation,
   Budget,
   BudgetDetail,
   BudgetLine,
@@ -201,6 +202,10 @@ export class FakeServer {
   auditDrafts: (AuditDraft & { signedByMe?: boolean })[] = [];
   /** The audit notes. */
   audits: AuditNote[] = [];
+  /** GET /api/years/{year}/audit/reconciliation by year (F8-iv); without one: no source connected. */
+  reconciliation: Record<number, AuditReconciliation> = {};
+  /** While set, the reconciliation waits for it (only that call). */
+  reconciliationHold: Promise<void> | null = null;
   /** The versions of the budgets, oldest first, each with its lines (F5-i). */
   budgets: (Omit<Budget, 'in_cents' | 'out_cents' | 'lines_sha256'> & { lines: BudgetLine[] })[] = [];
   /** The reserves (F6-i) without their moves, in the order created. */
@@ -841,6 +846,10 @@ export class FakeServer {
         const note = this.audits.find((a) => a.year === year);
         return note ? file(`<!doctype html><title>Bericht der Kassenprüfung ${year}</title>`) : no(404, 'not_found');
       }
+      if (method === 'GET' && seg[5] === 'reconciliation') {
+        if (!audit || !this.rights.includes(RIGHT_READ)) return no(403, 'forbidden');
+        return ok(this.reconciliation[year] ?? { year, checked_at: '2027-02-10T09:30:00Z', verdict: 'no_sources', sources: [] });
+      }
       if (!audit) return no(403, 'forbidden');
       const page = this.auditOf(year);
       if (method === 'GET' && !seg[5]) return ok(page);
@@ -1192,6 +1201,7 @@ export class FakeServer {
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
     this.calls.push({ method, path: input, body });
     if (this.hold) await this.hold;
+    if (this.reconciliationHold && input.endsWith('/audit/reconciliation')) await this.reconciliationHold;
     const i = this.failures.findIndex((f) => f.method === method && f.path.test(input));
     const answer = i >= 0 ? this.failures.splice(i, 1)[0]!.answer : this.answer(method, input, body);
     if (answer.status === 204) return new Response(null, { status: 204 });

@@ -230,3 +230,71 @@ func (tc *TestCore) ledgerFeed(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, page)
 }
+
+// The IDs of a year (vos-ledger-ids.v1) for the reconciliation of the
+// treasury (F8-iv).
+
+// EhrenamtMadeUpID is the ID ehrenamt lists for this year beyond its
+// feed: the treasury fetched up to it, so it is "fehlt in der Kasse".
+const EhrenamtMadeUpID = "7e57c0de-0000-4000-8000-000000000999"
+
+// ledgerIDs is GET /api/v1/module/ledger/{module}/ids?year=&after=&limit=:
+// spenden lists exactly the IDs of its feed dated in year; ehrenamt lists
+// its two and, in the current year, EhrenamtMadeUpID with seq 2 between
+// them – the IDs ascend strictly, so the second entry of its feed moves to
+// seq 3 here; the treasury matches IDs it has by (id, rev) and uses seq
+// only for those it lacks. beitraege answers 503, any other source 404.
+func (tc *TestCore) ledgerIDs(w http.ResponseWriter, r *http.Request) {
+	if !tc.clientOK(r) {
+		w.Header().Set("WWW-Authenticate", `Basic realm="vereinos"`)
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid_client"})
+		return
+	}
+	type id struct {
+		Seq int64  `json:"seq"`
+		ID  string `json:"id"`
+		Rev int    `json:"rev"`
+	}
+	module := r.PathValue("module")
+	q := r.URL.Query()
+	year, err1 := strconv.Atoi(q.Get("year"))
+	after, err2 := strconv.ParseInt(q.Get("after"), 10, 64)
+	limit, err3 := strconv.Atoi(q.Get("limit"))
+	var all []id
+	epoch := ledgerEpoch
+	switch module {
+	case LedgerSpenden:
+		for _, e := range LedgerEntries(tc.now()) {
+			if e.Date[:4] == strconv.Itoa(year) {
+				all = append(all, id{e.Seq, e.ID, e.Rev})
+			}
+		}
+	case LedgerEhrenamt:
+		epoch = ehrenamtEpoch
+		for i, e := range EhrenamtEntries(tc.now()) {
+			if i == 1 && year == tc.now().In(berlin).Year() {
+				all = append(all, id{2, EhrenamtMadeUpID, 1})
+			}
+			if e.Date[:4] == strconv.Itoa(year) {
+				all = append(all, id{int64(2*i + 1), e.ID, e.Rev})
+			}
+		}
+	case LedgerBeitraege:
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "module_unavailable"})
+		return
+	default:
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not_found"})
+		return
+	}
+	if err1 != nil || err2 != nil || err3 != nil || year < 2000 || year > 2100 || after < 0 || limit < 1 || limit > 2000 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid"})
+		return
+	}
+	page := []id{}
+	for _, e := range all {
+		if e.Seq > after && len(page) < limit {
+			page = append(page, e)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"contract": "vos-ledger-ids.v1", "module": module, "epoch": epoch, "year": year, "ids": page})
+}

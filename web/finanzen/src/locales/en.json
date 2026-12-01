@@ -2435,5 +2435,66 @@
         "before_cutoff": "Taking back does not work: the day of the entry lies before the cutoff of the source. It comes back if you set the cutoff earlier."
       }
     }
+  },
+  "reconciliation": {
+    "title": "Reconciliation with the sources",
+    "help": "Help on reconciliation",
+    "intro": "The treasury asks every source connected to the ledger inbox which entries it has for {{year}} and compares them with the ledger inbox. Nothing is stored in doing so.",
+    "needRead": "The reconciliation also needs the right to read (“View the cash book, accounts and reports”). The administration grants it in your role.",
+    "loading": "The treasury is reconciling with the sources. This can take up to 20 seconds.",
+    "again": "Reconcile again",
+    "checkedAt": "As of {{time}}",
+    "busy": "A reconciliation is running already, perhaps started by another auditor. Please reconcile again in a few seconds.",
+    "failed": "The reconciliation did not work. Please reconcile again; if it stays so, ask the administration.",
+    "verdict": {
+      "no_sources": "No source is connected to the ledger inbox. There is nothing to reconcile.",
+      "deviations": "Attention: the treasury and the sources differ. Below, each source says what does not agree.",
+      "incomplete": "Not every source answered completely. Whether the treasury and the sources agree cannot be told like this.",
+      "pending": "No difference so far, but not everything is fetched or decided yet. Below it says what is still missing.",
+      "ok": "The treasury and the sources match."
+    },
+    "state": {
+      "complete": "fully reconciled",
+      "unavailable": "cannot be reached",
+      "invalid": "answer unusable",
+      "missing": "no longer there",
+      "busy": "busy",
+      "too_many": "too many entries",
+      "changed": "changed during the reconciliation",
+      "timeout": "time ran out"
+    },
+    "todo": {
+      "unavailable": "The source did not answer. Reconcile again later; if it stays so, ask the administration.",
+      "invalid": "The source sent an answer the treasury cannot use. Please tell the administration.",
+      "missing": "The source is no longer installed or delivers no more entries. The administration knows why.",
+      "busy": "The system is busy right now. Reconcile again in a few minutes.",
+      "too_many": "The source has more entries this year than a reconciliation can read (100,000). Please tell the administration.",
+      "changed": "The source was just restored or set up anew. Reconcile again.",
+      "timeout": "The sources are asked one after the other; time was up before this one was done. Reconcile again; if it stays so, ask the administration."
+    },
+    "cutoff": "Cutoff: {{day}}",
+    "group": {
+      "booked": "booked",
+      "matched": "matched",
+      "ignored_cutoff": "ignored (before the cutoff)",
+      "ignored": "ignored (other reason)",
+      "open": "still open",
+      "superseded": "outdated (there is a newer state)",
+      "gone": "no longer in the source",
+      "not_fetched": "not fetched yet",
+      "missing_in_cash": "missing in the treasury"
+    },
+    "sourceOk": "Everything from this source has reached the treasury and is decided.",
+    "hint": {
+      "missing_in_cash": "Missing in the treasury: the source lists these entries for the year, and the treasury should have received them when fetching – but it has not. Please tell the treasurer and the administration; they clear up with the source what is behind it.",
+      "gone": "No longer in the source: the treasury has these entries, but the source no longer lists them for the year – for example because they were deleted there, moved to another day or the source was restored. Ask the treasurer; they clear it up with the source.",
+      "not_fetched": "Not fetched yet: the source has entries that are not in the ledger inbox yet. Whoever may book fetches them in the ledger inbox with “Fetch now”.",
+      "open": "Still open: these suggestions are fetched but neither booked nor ignored. Whoever may book decides them in the ledger inbox."
+    },
+    "toSource": "{{name}} in the ledger inbox",
+    "toOpen": "Open suggestions of {{name}} from {{year}}",
+    "missingItem": "ID {{id}}, state {{rev}}",
+    "goneItem": "{{day}} · {{kind}} · {{amount}} · {{state}}",
+    "truncated": "Shown are the first {{max}} of {{count}}."
   }
 }

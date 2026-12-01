@@ -20,6 +20,8 @@ type Inbox interface {
 	Fetch(ctx context.Context, module, sub string) ([]inbox.Result, error)
 	// CoreSources bounds its request itself (inbox.SourcesTimeout).
 	CoreSources(ctx context.Context) ([]inbox.CoreSource, error)
+	// Reconcile bounds itself (inbox.ManualBudget, F8-iv).
+	Reconcile(ctx context.Context, year int) (inbox.Reconciliation, error)
 }
 
 // errUnknownSource means the core lists no such source.

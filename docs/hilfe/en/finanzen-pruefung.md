@@ -22,6 +22,8 @@ The page is an aid: it gathers where you should look more closely. Each section 
 
 An empty section shows “None”. Each section shows at most 1000 items and says when there are more; you find the others in the cash book, or ask the treasurer. A warning always stands as text, never only as a colour: if the chain is broken, the chain head differs or a count was changed, “Warning” already stands in the heading and the section is open. While the year is open you can already look at the page; the audit note only comes after the [year-end closing](/hilfe/finanzen-abschluss#abschluss).
 
+Whether everything donations, fees and other sources reported has reached the treasury is shown by the section **Reconciliation with the sources** at the bottom of the page; more under [Reconciliation with the sources](/hilfe/finanzen-abstimmung).
+
 ## Who cannot audit {#befangen}
 
 Whoever worked on the treasury in the year does not audit it: whoever booked, reversed, counted, changed accounts, sub cash boxes or opening balances, confirmed a restore or closed the year. The page says so at the top. You can then read and print everything; another person with the right **Audit the books** has to create, sign or discard a draft. Merely holding the right to book without having used it does not exclude you; the report names it, though.

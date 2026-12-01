@@ -1,4 +1,7 @@
+import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
+import { withLock } from '../../src/core.ts';
+import { pageFetch } from '../../src/fetch.ts';
 import { day } from '../../src/i18n.ts';
 import { accountLabel, BANK, bookIt, expectHelp, input, menu, openMenuEntry, signIn, slot, t } from './steps.ts';
 
@@ -17,6 +20,9 @@ test('Kassenprüfung', async ({ page, vos }, info) => {
   test.setTimeout(120_000);
   const n = slot(info);
   const year = Number(day().slice(0, 4));
+  // The audit page reconciles with the sources as it opens; another
+  // project doing the same at that moment makes it 429 (one at a time).
+  vos.expectAnswer(`/api/years/${year}/audit/reconciliation`, 429);
   await signIn(page, vos);
   await openMenuEntry(page, 'nav.book');
   await input(page, 'form.account').selectOption({ label: accountLabel(BANK) });
@@ -52,4 +58,77 @@ test('Kassenprüfung', async ({ page, vos }, info) => {
   await page.locator('[data-section="chain"] summary').click();
   await expect(page.locator('[data-section="chain"]')).toHaveAttribute('open', '');
   await vos.check('Kassenprüfung, Abschnitt aufgeklappt');
+
+  await reconciliation(page, vos, info, year);
 });
+
+/** Like the flow of the ledger inbox: a phone shows the screen at locator, a desktop the page from the top. */
+async function checkAt(vos: { check: (name: string) => Promise<void> }, info: TestInfo, locator: Locator, name: string): Promise<void> {
+  if (info.project.use.hasTouch) await locator.scrollIntoViewIfNeeded();
+  else await locator.page().evaluate(() => window.scrollTo(0, 0));
+  await vos.check(name);
+}
+
+/** The reconciliation of the page from the start, asked again while another runs (429). */
+async function reconcileNow(page: Page, year: number): Promise<void> {
+  for (let i = 0; ; i++) {
+    const answered = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/years/${year}/audit/reconciliation`);
+    if (i === 0) await page.reload();
+    else await page.locator('#abstimmung').getByRole('button', { name: t('reconciliation.again'), exact: true }).click();
+    const status = (await answered).status();
+    if (status !== 429 || i === 10) {
+      expect(status).toBe(200);
+      return;
+    }
+    await expect(page.locator('#abstimmung').getByText(t('reconciliation.busy'), { exact: true })).toBeVisible();
+    await page.waitForTimeout(1_000);
+  }
+}
+
+/**
+ * The reconciliation with the made-up sources of the test core (F8-iv):
+ * under the lock of the ledger inbox the three are connected if no flow
+ * did so yet and fetched, then reconciled once more. spenden matches,
+ * ehrenamt lists one ID more than the treasury fetched ("fehlt in der
+ * Kasse: 1"), beitraege answers 503 ("nicht erreichbar"); so the verdict
+ * is never "passen zusammen".
+ */
+async function reconciliation(page: Page, vos: { check: (name: string) => Promise<void> }, info: TestInfo, year: number): Promise<void> {
+  await withLock('finanzen-inbox', async () => {
+    const known = JSON.parse((await pageFetch(page, 'GET', '/api/inbox/sources')).text) as { sources: { module: string }[]; cutoff_default: string };
+    for (const module of ['spenden', 'beitraege', 'ehrenamt']) {
+      if (known.sources.some((s) => s.module === module)) continue;
+      const connected = await pageFetch(page, 'POST', '/api/inbox/sources', { module, cutoff_on: known.cutoff_default });
+      expect(connected.status, connected.text).toBe(201);
+    }
+    const fetched = await pageFetch(page, 'POST', '/api/inbox/fetch', {});
+    expect(fetched.status, fetched.text).toBe(200);
+    await reconcileNow(page, year);
+  });
+  const section = page.locator('#abstimmung');
+  await expect(section.getByRole('heading', { level: 2, name: t('reconciliation.title'), exact: true })).toBeVisible();
+  await expectHelp(section, 'abstimmung', t('reconciliation.help'), 'finanzen-abstimmung');
+  const verdict = section.locator('[data-reconcile-verdict]');
+  await expect(verdict).toHaveText(t('reconciliation.verdict.deviations'));
+  await expect(verdict).not.toContainText('passen zusammen');
+  const donations = section.locator('[data-reconcile-source="spenden"]');
+  await expect(donations.locator('[data-reconcile-state]')).toHaveText(t('reconciliation.state.complete'));
+  await expect(donations.locator('[data-group="missing_in_cash"] dd')).toHaveText('0');
+  await expect(donations.locator('[data-group="gone"] dd')).toHaveText('0');
+  const volunteers = section.locator('[data-reconcile-source="ehrenamt"]');
+  await expect(volunteers.locator('[data-group="missing_in_cash"] dt')).toHaveText(t('reconciliation.group.missing_in_cash'));
+  await expect(volunteers.locator('[data-group="missing_in_cash"] dd')).toHaveText('1');
+  await expect(volunteers.locator('[data-reconcile-hint="missing_in_cash"]')).toContainText(t('reconciliation.hint.missing_in_cash'));
+  const fees = section.locator('[data-reconcile-source="beitraege"]');
+  await expect(fees.locator('[data-reconcile-state]')).toHaveText(t('reconciliation.state.unavailable'));
+  await expect(fees.getByText(t('reconciliation.todo.unavailable'), { exact: true })).toBeVisible();
+  await expect(section.getByRole('button', { name: t('reconciliation.again'), exact: true })).toBeEnabled();
+  if (!info.project.use.hasTouch) {
+    await checkAt(vos, info, section, 'Abstimmung mit den Quellen');
+    return;
+  }
+  await checkAt(vos, info, verdict, 'Abstimmung, Gesamturteil');
+  await checkAt(vos, info, donations, 'Abstimmung, Spenden passt');
+  await checkAt(vos, info, volunteers.locator('[data-reconcile-hint="missing_in_cash"]'), 'Abstimmung, Ehrenamt fehlt in der Kasse');
+  await checkAt(vos, info, fees, 'Abstimmung, Beiträge nicht erreichbar');
+}

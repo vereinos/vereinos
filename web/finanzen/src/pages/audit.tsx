@@ -24,6 +24,7 @@ import { formatCents, formatSigned } from '@/lib/money';
 import { useOnline } from '@/lib/online';
 import { useReturnFocus } from '@/lib/return-focus';
 import { usePermissions } from '@/lib/rights';
+import { AuditReconciliationSection } from '@/pages/audit-reconciliation';
 import type { Account, AuditDraft, AuditList, AuditNote, AuditPage as AuditData, AuditResult, AuditSignature, Discharge } from '@/types';
 
 export const HELP = '/hilfe/finanzen-pruefung';
@@ -317,6 +318,7 @@ function YearView({ year, closed, onNotice }: { year: number; closed: boolean; o
         <DraftCard a={a} draft={a.draft} name={name} steps={steps} />
       ) : null}
       <Facts a={a} name={name} />
+      <AuditReconciliationSection year={year} />
       {!open && !a.audit && !a.draft && (a.me.conflict ? <p className="text-body-medium text-on-surface-variant">{t('audit.conflict.noDraft')}</p> : <CreateForm a={a} steps={steps} />)}
     </div>
   );

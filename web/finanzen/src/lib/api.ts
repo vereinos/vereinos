@@ -16,6 +16,7 @@ import type {
   AuditDraftInput,
   AuditNote,
   AuditPage,
+  AuditReconciliation,
   Category,
   Count,
   CountInput,
@@ -250,6 +251,8 @@ export const api = {
   auditDraftReport: (did: string) => getBlob(`/api/audit-drafts/${id(did)}/report`, 'text/html'),
   /** The report of the audit note to print, HTML. */
   auditReport: (year: number) => getBlob(`/api/years/${year}/audit/report`, 'text/html'),
+  /** The reconciliation of the year with the sources of the ledger inbox (finanzen.lesen and finanzen.pruefen), live, up to 20 s. */
+  auditReconciliation: (year: number) => request<AuditReconciliation>('GET', `/api/years/${year}/audit/reconciliation`),
   /** Every version of the budget of a year with its totals (F5-i). */
   budgets: (year: number) => request<Budgets>('GET', `/api/years/${year}/budgets`),
   budget: (bid: string) => request<BudgetDetail>('GET', `/api/budgets/${id(bid)}`),

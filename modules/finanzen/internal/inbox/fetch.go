@@ -56,6 +56,7 @@ type Store interface {
 	ResetInboxSource(ctx context.Context, module, epoch string, head int64, sub string) error
 	InboxSourceFailed(ctx context.Context, module, code string) (store.LedgerSource, error)
 	MarkInboxNotified(ctx context.Context, module, failingSince string) error
+	ReconcileRows(ctx context.Context, module string, year int) (store.ReconcileInput, error)
 }
 
 // Notifier sends a notification (*notify.Sender).
@@ -92,6 +93,8 @@ type Fetcher struct {
 	cfg Config
 	// running holds a token while a fetch runs.
 	running chan struct{}
+	// reconciling holds a token while a reconciliation runs (ids.go).
+	reconciling chan struct{}
 
 	mu sync.Mutex
 	// dailyTried is the day the daily run last tried each source.
@@ -119,7 +122,7 @@ func New(cfg Config) *Fetcher {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.New(slog.DiscardHandler)
 	}
-	return &Fetcher{cfg: cfg, running: make(chan struct{}, 1), dailyTried: map[string]time.Time{}}
+	return &Fetcher{cfg: cfg, running: make(chan struct{}, 1), reconciling: make(chan struct{}, 1), dailyTried: map[string]time.Time{}}
 }
 
 // Result is what a fetch did with one source. Error is the code of a
