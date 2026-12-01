@@ -1284,11 +1284,17 @@ export interface InboxProposal extends InboxItem {
   proposal: Proposal;
   /** For a proposal a person ignored: "ok" if the ignore can be taken back, else why not; null for any other (F8-ii-b). */
   reopen: ReopenWhy | 'ok' | null;
+  /** For a linked proposal: "ok" if the link can be removed, else why not; null for any other (F8-ii-e). */
+  unlink: UnlinkWhy | 'ok' | null;
 }
 
 /** Why an ignore cannot be taken back. */
 export const REOPEN_WHY = ['newer_rev', 'reversed', 'before_cutoff'] as const;
 export type ReopenWhy = (typeof REOPEN_WHY)[number];
+
+/** Why a link cannot be removed. */
+export const UNLINK_WHY = ['newer_rev', 'reversed', 'closed_year'] as const;
+export type UnlinkWhy = (typeof UNLINK_WHY)[number];
 
 /** POST /api/inbox/sources/{module}/cutoff: what the change of the cutoff does (with preview) or did. */
 export interface CutoffChange {

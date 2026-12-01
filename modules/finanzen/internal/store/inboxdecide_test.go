@@ -15,7 +15,8 @@ import (
 // TestInboxDecisionTriggers: every CHECK and trigger of 0020 at its
 // boundary: a BOOKED or MATCHED row and only it names an entry, an entry
 // belongs to one row, a booked row keeps state, entry and time and may
-// only lose its sub, a conflict decision needs a conflict (F8-ii AK 1).
+// only lose its sub, a conflict decision needs a conflict (F8-ii AK 1);
+// the one way out of MATCHED of 0026 (F8-ii-e AK 4).
 func TestInboxDecisionTriggers(t *testing.T) {
 	f := newFixture(t)
 	f.connect(t, "2026-01-01")
@@ -74,6 +75,50 @@ func TestInboxDecisionTriggers(t *testing.T) {
 	run(insert(7, "NEW", "'"+NewUUID()+"'"), false)
 	run(insert(7, "BOOKED", "'"+NewUUID()+"'"), true)
 	run(insert(8, "NEW", "NULL"), true)
+
+	// 0026 (F8-ii-e): a MATCHED row may become NEW with entry, reason,
+	// decision and sub cleared, unless the source has a higher revision
+	// or a reversal of its id; BOOKED never.
+	unlink := `UPDATE ledger_inbox SET state = 'NEW', entry_id = NULL, reason = NULL, decided_at = NULL, decided_by_sub = NULL WHERE `
+	n3, n9, n10 := `id = '`+uuidN(3)+`'`, `id = '`+uuidN(9)+`'`, `id = '`+uuidN(10)+`'`
+	run(insert(9, "MATCHED", "'"+NewUUID()+"'"), true)
+	run(insert(10, "MATCHED", "'"+NewUUID()+"'"), true)
+	run(`UPDATE ledger_inbox SET state = 'MATCHED', decided_at = 'x', decided_by_sub = 'sub-a', entry_id = '`+NewUUID()+`' WHERE `+n3, true)
+	for _, tc := range []struct {
+		q  string
+		ok bool
+	}{
+		{unlink + n1, false},
+		{`UPDATE ledger_inbox SET state = 'NEW', decided_at = NULL, decided_by_sub = NULL WHERE ` + n9, false},
+		{`UPDATE ledger_inbox SET state = 'NEW', entry_id = NULL, decided_at = NULL WHERE ` + n3, false},
+		{`UPDATE ledger_inbox SET state = 'NEW', entry_id = NULL, decided_at = NULL, decided_by_sub = 'sub-b' WHERE ` + n9, false},
+		{`UPDATE ledger_inbox SET state = 'NEW', entry_id = NULL, reason = 'not_ours', decided_at = NULL, decided_by_sub = NULL WHERE ` + n9, false},
+		{`UPDATE ledger_inbox SET state = 'IGNORED', reason = 'not_ours', entry_id = NULL, decided_by_sub = NULL WHERE ` + n9, false},
+		{`UPDATE ledger_inbox SET state = 'IGNORED', reason = 'not_ours', entry_id = NULL, decided_at = 'y', decided_by_sub = NULL WHERE ` + n9, false},
+		{`UPDATE ledger_inbox SET state = 'SUPERSEDED', reason = 'new_rev', entry_id = NULL, decided_by_sub = NULL WHERE ` + n9, false},
+		{`UPDATE ledger_inbox SET state = 'BOOKED' WHERE ` + n9, false},
+		{`UPDATE ledger_inbox SET state = 'NEW', entry_id = NULL, reason = NULL, decided_at = NULL, decided_by_sub = NULL WHERE ` + n3, true},
+		{unlink + n9, true},
+		{unlink + n10, true},
+	} {
+		run(tc.q, tc.ok)
+	}
+	// A higher revision or a reversal of the id keeps the link.
+	for _, q := range []string{
+		`UPDATE ledger_inbox SET state = 'MATCHED', decided_at = 'x', entry_id = '` + NewUUID() + `' WHERE ` + n9,
+		`UPDATE ledger_inbox SET state = 'MATCHED', decided_at = 'x', entry_id = '` + NewUUID() + `' WHERE ` + n10,
+		`INSERT INTO ledger_inbox (source, id, rev, kind, date, direction, amount_cents, account_hint, text, count, payload_sha256, state,
+			fetched_at, retain_until) VALUES ('beitraege', '` + uuidN(9) + `', 2, 'fees.collection', '2026-03-02', 'IN', 1, 'BANK', 'x', 1, '` +
+			strings.Repeat("b", 64) + `', 'NEW', 'x', '2036-12-31')`,
+		`INSERT INTO ledger_inbox (source, id, rev, kind, date, direction, amount_cents, account_hint, text, count, payload_sha256, state,
+			fetched_at, retain_until, reverses, reason, decided_at) VALUES ('beitraege', '` + uuidN(11) + `', 1, 'fees.collection', '2026-03-02', 'OUT', 1, 'BANK', 'x', 1, '` +
+			strings.Repeat("b", 64) + `', 'SUPERSEDED', 'x', '2036-12-31', '` + uuidN(10) + `', 'reversed', 'x')`,
+	} {
+		run(q, true)
+	}
+	run(unlink+n9, false)
+	run(unlink+n10, false)
+	run(`UPDATE ledger_inbox SET decided_by_sub = NULL WHERE `+n9, true)
 }
 
 // TestMigrateToInboxDecisions: a database of 2026.11.52 (migrations up

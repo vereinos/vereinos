@@ -259,3 +259,32 @@ func (s *server) reopenInbox(w http.ResponseWriter, r *http.Request, sess *sessi
 	}
 	writeJSON(w, http.StatusOK, out)
 }
+
+// unlinkFail answers the refusals of taking back a link, then those of
+// fail.
+func (s *server) unlinkFail(w http.ResponseWriter, r *http.Request, err error) {
+	var refused *store.UnlinkError
+	switch {
+	case errors.As(err, &refused) && errors.Is(err, store.ErrNotMatched):
+		apiError(w, http.StatusConflict, "not_matched")
+	case errors.As(err, &refused):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "not_unlinkable", "why": refused.Why})
+	default:
+		s.fail(w, r, err)
+	}
+}
+
+// unlinkInbox is POST /api/inbox/{n}/unlink; its JSON body is not read.
+func (s *server) unlinkInbox(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
+	n, ok := inboxN(r)
+	if !ok {
+		s.fail(w, r, store.ErrNotFound)
+		return
+	}
+	out, err := s.Store.UnlinkInbox(r.Context(), n, sess.Sub)
+	if err != nil {
+		s.unlinkFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}

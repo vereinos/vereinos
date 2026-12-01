@@ -7,7 +7,7 @@ import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Select } from '@vereinos/ui/components/select';
-import { keys, useAccounts, useCategories, useCostCenters, useMe } from '@/api/hooks';
+import { keys, useAccounts, useCategories, useCostCenters, useEntry, useMe } from '@/api/hooks';
 import { ApiError } from '@/lib/api';
 import { formatDay } from '@/lib/format';
 import {
@@ -22,6 +22,7 @@ import {
   type InboxBookForm,
   inboxApi,
   inboxKeys,
+  LINK_HELP,
   linkOffered,
   needsReload,
   openConflict,
@@ -547,6 +548,89 @@ function Ignored({
   );
 }
 
+/**
+ * A linked proposal, for those who decide: "Verknüpfung lösen" with a
+ * question, or why the link cannot be removed. Nothing is deleted: the
+ * entry stays in the cash book, the proposal is open again.
+ */
+function Linked({
+  p,
+  onDone,
+  onError,
+  onReload,
+}: {
+  p: InboxProposal;
+  onDone: (text: string) => void;
+  onError: (e: unknown) => void;
+  onReload: Reload;
+}) {
+  const { t } = useTranslation();
+  const online = useOnline();
+  const qc = useQueryClient();
+  const entry = useEntry(p.state === 'MATCHED' ? p.entry_id : null);
+  const [asking, setAsking] = useState(false);
+  const [busy, setBusy] = useState(false);
+  if (p.state !== 'MATCHED' || p.unlink === null) return null;
+  const help = <HelpLink href={`${LINK_HELP}#loesen`} label={t('inbox.unlink.help')} className="-ms-3" />;
+  const docNo = entry.data?.doc_no;
+  const unlink = async () => {
+    setBusy(true);
+    try {
+      await inboxApi.unlink(p.n);
+      setAsking(false);
+      await qc.invalidateQueries({ queryKey: inboxKeys.all });
+      void qc.invalidateQueries({ queryKey: keys.entries });
+      await onReload();
+      onDone(t('inbox.unlink.done'));
+    } catch (e) {
+      setAsking(false);
+      onError(e);
+      if (needsReload(e)) await onReload();
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section aria-labelledby="inbox-unlink" className="flex flex-col items-start gap-2" data-inbox-unlink="">
+      <h2 id="inbox-unlink" className="text-title-large">
+        {t('inbox.unlink.title')}
+      </h2>
+      {p.unlink !== 'ok' ? (
+        <Alert data-inbox-unlink-why={p.unlink}>
+          <Info aria-hidden="true" />
+          <AlertDescription>{t(`inbox.unlink.why.${p.unlink}`)}</AlertDescription>
+        </Alert>
+      ) : (
+        <>
+          {docNo && <p className="text-body-medium">{t('inbox.unlink.hint', { docNo })}</p>}
+          <Button variant="outline" disabled={busy || !online || !docNo} onClick={() => setAsking(true)}>
+            {t('inbox.unlink.open')}
+          </Button>
+          <ConfirmDialog
+            open={asking}
+            title={t('inbox.unlink.askTitle')}
+            lead={
+              <Alert data-inbox-unlink-lead="">
+                <Info aria-hidden="true" />
+                <AlertDescription>{t('inbox.unlink.lead')}</AlertDescription>
+              </Alert>
+            }
+            text={t('inbox.unlink.ask', { docNo })}
+            confirm={t('inbox.unlink.confirm')}
+            tone="default"
+            busy={busy}
+            hold
+            onConfirm={() => void unlink()}
+            onCancel={() => setAsking(false)}
+            extra={help}
+          />
+        </>
+      )}
+      {help}
+    </section>
+  );
+}
+
 /** Where a refusal shows: beside the guided reversal, in "Schon gebucht?", or on top of the page. */
 type At = 'page' | 'link' | 'steps';
 
@@ -578,7 +662,8 @@ export function InboxEntry({
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [failure, setFailure] = useState<{ error: unknown; at: At } | null>(null);
-  const [reopened, setReopened] = useState<string | null>(null);
+  /** Said once a proposal is open again (ignore taken back, link removed). */
+  const [openAgain, setOpenAgain] = useState<string | null>(null);
   const block = bookBlock(p);
   const open = p.state === 'NEW';
   const guided = open && !p.proposal.locked && p.proposal.reverse !== null;
@@ -606,7 +691,7 @@ export function InboxEntry({
   const ignore = decide && open && !openConflict(p) && <IgnoreButton p={p} onDone={(text) => void decided(text)} onError={fail('page')} onReload={onReload} />;
   return (
     <div className="flex flex-col gap-4">
-      {reopened && open && <Message text={reopened} focus />}
+      {openAgain && open && <Message text={openAgain} focus />}
       <EntryData p={p} source={source} />
       <InboxError error={errorAt('page')} />
       {p.conflict_payload && <Conflict p={p} decide={decide} onDone={(text) => void decided(text)} onError={fail('page', true)} />}
@@ -617,11 +702,22 @@ export function InboxEntry({
         decide={decide}
         onDone={(text) => {
           setFailure(null);
-          setReopened(text);
+          setOpenAgain(text);
         }}
         onError={(e) => setFailure(e === null ? null : { error: e, at: 'page' })}
         onReload={onReload}
       />
+      {decide && (
+        <Linked
+          p={p}
+          onDone={(text) => {
+            setFailure(null);
+            setOpenAgain(text);
+          }}
+          onError={(e) => setFailure(e === null ? null : { error: e, at: 'page' })}
+          onReload={onReload}
+        />
+      )}
       {guided && (
         <GuidedSteps
           p={p}

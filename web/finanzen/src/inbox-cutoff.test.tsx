@@ -51,9 +51,13 @@ describe('texts', () => {
     expect(t('inbox.conflict.ignoreHint')).toContain('zurücknehmen');
   });
 
-  it('says beforehand that the cutoff stays fixed after a reversal too', () => {
-    for (const key of ['inbox.cutoff.fixed', 'inbox.reopen.beforeCutoffFixed']) expect(t(key)).toContain('storniert');
-    for (const key of ['inbox.wizard.cutoff.fixed', 'inbox.wizard.check.intro', 'inbox.link.cutoff']) expect(t(key)).toContain('Storno');
+  it('says beforehand that the cutoff stays fixed after a reversal too, and only while something is booked or linked', () => {
+    for (const key of ['inbox.cutoff.fixed', 'inbox.reopen.beforeCutoffFixed', 'inbox.wizard.cutoff.fixed', 'inbox.wizard.check.intro', 'inbox.link.cutoff', 'inbox.cutoff.intro']) {
+      expect(t(key, { name: 'Spenden' })).toContain('Storno');
+      // A removed link frees it again (F8-ii-e): no text says "after the first booking" any more.
+      expect(t(key, { name: 'Spenden' })).not.toMatch(/nach der ersten|bis der erste|nicht mehr ändern/);
+      expect(tEn(key, { name: 'Donations' })).not.toMatch(/after the first|until the first|no longer be changed/);
+    }
     for (const key of ['inbox.cutoff.fixed', 'inbox.reopen.beforeCutoffFixed', 'inbox.wizard.cutoff.fixed', 'inbox.wizard.check.intro', 'inbox.link.cutoff']) {
       expect(tEn(key)).toMatch(/revers/);
     }

@@ -105,8 +105,8 @@ func (k *korb) bookRow(n int64) store.Entry {
 	return *decodeBody[store.InboxDecision](k.t, w).Entry
 }
 
-// TestInboxDecisionRoutes: the table of routes holds the rights of F8-ii
-// and F8-ii-b, no route of the inbox opens to a sub cash box; reading needs lesen,
+// TestInboxDecisionRoutes: the table of routes holds the rights of F8-ii,
+// F8-ii-b and F8-ii-e, no route of the inbox opens to a sub cash box; reading needs lesen,
 // deciding lesen and buchen (AK 2, 4).
 func TestInboxDecisionRoutes(t *testing.T) {
 	k := newKorb(t)
@@ -118,6 +118,7 @@ func TestInboxDecisionRoutes(t *testing.T) {
 		"GET /api/inbox/{n}": {RightRead}, "GET /api/inbox/{n}/candidates": {RightRead}, "POST /api/inbox/{n}/book": readBook, "POST /api/inbox/{n}/match": readBook,
 		"POST /api/inbox/{n}/ignore": readBook, "POST /api/inbox/{n}/conflict": readBook,
 		"POST /api/inbox/sources/{module}/cutoff": readBook, "POST /api/inbox/{n}/reopen": readBook,
+		"POST /api/inbox/{n}/unlink": readBook,
 	}
 	for _, rt := range k.srv.routes() {
 		if !strings.Contains(rt.pattern, "/api/inbox") {
@@ -149,7 +150,7 @@ func TestInboxDecisionRoutes(t *testing.T) {
 		wantError(t, k.do(partialOnly, "GET", path, nil), http.StatusForbidden, "forbidden")
 		wantError(t, k.do(booker, "GET", path, nil), http.StatusForbidden, "forbidden")
 	}
-	for _, action := range []string{"book", "match", "ignore", "conflict", "reopen", "cutoff"} {
+	for _, action := range []string{"book", "match", "ignore", "conflict", "reopen", "unlink", "cutoff"} {
 		target := fmt.Sprintf("/api/inbox/%d/%s", n, action)
 		if action == "cutoff" {
 			target = "/api/inbox/sources/beitraege/cutoff"

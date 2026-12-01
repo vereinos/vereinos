@@ -151,6 +151,7 @@ type Store interface {
 	DecideInboxConflict(ctx context.Context, n int64, conflictSHA256, decision, sub string) (store.InboxDecision, error)
 	ChangeCutoff(ctx context.Context, module, cutoffOn, sub string, preview bool) (store.CutoffChange, error)
 	ReopenInbox(ctx context.Context, n int64, sub string) (store.InboxDecision, error)
+	UnlinkInbox(ctx context.Context, n int64, sub string) (store.InboxDecision, error)
 	InboxDecisionsBy(ctx context.Context, sub string) (bool, error)
 }
 
@@ -434,6 +435,9 @@ func (s *server) routes() []route {
 		// Changing the cutoff and taking back an ignore (F8-ii-b).
 		{pattern: "POST /api/inbox/sources/{module}/cutoff", allRights: []string{RightRead, RightBook}, handler: s.changeInboxCutoff},
 		{pattern: "POST /api/inbox/{n}/reopen", allRights: []string{RightRead, RightBook}, handler: s.reopenInbox},
+
+		// Taking back a link (F8-ii-e).
+		{pattern: "POST /api/inbox/{n}/unlink", allRights: []string{RightRead, RightBook}, handler: s.unlinkInbox},
 	}
 }
 

@@ -71,6 +71,7 @@ export function proposal(n: number, extra: Partial<InboxProposal> = {}, p: Parti
     fetched_at: '2026-11-24T08:00:00Z',
     retain_until: '2036-12-31',
     reopen: null,
+    unlink: null,
     ...extra,
     proposal: {
       account_id: 'acc-bank',
@@ -219,7 +220,7 @@ export class InboxFake {
       const r = this.withReverse(it).proposal.reverse;
       if (r && r.reversed_by_id === null) return { status: 409, body: { error: 'reverse_first', entry_id: r.entry_id } };
       if (it.reverses && body.entry_id !== r?.reversed_by_id) return no(409, 'entry_mismatch');
-      Object.assign(it, { state: 'MATCHED', entry_id: body.entry_id, decided_at: '2026-11-25T10:00:00Z' });
+      Object.assign(it, { state: 'MATCHED', entry_id: body.entry_id, decided_at: '2026-11-25T10:00:00Z', unlink: 'ok' });
       it.proposal.locked = 'decided';
       this.linked.add(body.entry_id);
       return { status: 200, body: { item: it, entry: null } };
@@ -246,6 +247,14 @@ export class InboxFake {
         it.proposal.locked = 'conflict';
       } else it.proposal.locked = null;
       Object.assign(it, { state: 'NEW', reason: null, decided_at: null, reopen: null });
+      return { status: 200, body: { item: it, entry: null } };
+    }
+    if (seg[4] === 'unlink') {
+      if (it.state !== 'MATCHED') return no(409, 'not_matched');
+      if (it.unlink !== 'ok') return { status: 409, body: { error: 'not_unlinkable', why: it.unlink } };
+      if (it.entry_id) this.linked.delete(it.entry_id);
+      Object.assign(it, { state: 'NEW', entry_id: null, decided_at: null, unlink: null });
+      it.proposal.locked = null;
       return { status: 200, body: { item: it, entry: null } };
     }
     if (seg[4] === 'conflict') {

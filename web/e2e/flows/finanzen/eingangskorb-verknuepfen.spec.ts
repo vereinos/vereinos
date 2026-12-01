@@ -27,7 +27,11 @@ import { accountLabel, BANK, bookIt, expectHelp, input, kind, openMenuEntry, pla
 // is fixed early by any project, so the question is shown once more for
 // "ehrenamt", whose cutoff nobody fixes (eingangskorb.spec.ts): a payout
 // booked by hand today is found by the search, asked and cancelled, then
-// reversed (firstLinkQuestion says why).
+// reversed (firstLinkQuestion says why). Removing a link (F8-ii-e): the
+// first test removes the link of L and links it again under the lock, so
+// nothing after it sees L moved; step 2 also brings a second revision of
+// L, so the second test shows the reason instead of the button and
+// ignores that revision ("ändert nichts", the amount is the same).
 
 test.describe.configure({ mode: 'serial' });
 
@@ -203,6 +207,51 @@ async function linkQuestion(page: Page, vos: { check: (name: string) => Promise<
   await expect(page.getByRole('button', { name: t('inbox.book.submit'), exact: true })).toBeVisible();
 }
 
+/**
+ * Removes the link of L of slot n (the list filtered to spenden) and links
+ * it again with the same booking by hand, under the lock finanzen-inbox:
+ * the section with its button, the question (note first, then the
+ * buttons, "Lösen" not red), the proposal open again with "Schon
+ * gebucht?" offering the booking; then the list as before.
+ */
+async function unlinkAndLinkAgain(page: Page, vos: { check: (name: string) => Promise<void> }, info: TestInfo, n: number): Promise<void> {
+  await withLock('finanzen-inbox', async () => {
+    await page.getByLabel(t('inbox.list.state'), { exact: true }).selectOption('MATCHED');
+    await openRow(page, rowText(n, 'L'));
+    const unlink = page.locator('[data-inbox-unlink]');
+    await expect(unlink.getByRole('heading', { level: 2, name: t('inbox.unlink.title'), exact: true })).toBeVisible();
+    await expectHelp(unlink, 'loesen', t('inbox.unlink.help'), LINK_HELP);
+    const open = unlink.getByRole('button', { name: t('inbox.unlink.open'), exact: true });
+    await expect(open).toBeEnabled();
+    await expect(unlink).toContainText(t('inbox.unlink.hint', { docNo: '§' }).split('§')[0]!.trim());
+    await checkAt(vos, info, open, 'Verknüpfter Vorschlag mit Verknüpfung lösen');
+    await open.click();
+    const ask = page.getByRole('dialog', { name: t('inbox.unlink.askTitle') });
+    const lead = ask.locator('[data-inbox-unlink-lead]');
+    await expect(lead).toHaveText(t('inbox.unlink.lead'));
+    await expect(ask).toContainText(t('inbox.unlink.ask', { docNo: '§' }).split('§')[0]!.trim());
+    await expectHelp(ask, 'loesen', t('inbox.unlink.help'), LINK_HELP);
+    await checkAt(vos, info, lead, 'Verknüpfung lösen, Rückfrage, Hinweis');
+    const confirm = ask.getByRole('button', { name: t('inbox.unlink.confirm'), exact: true });
+    await expect(ask.getByRole('button', { name: t('action.cancel'), exact: true })).toBeVisible();
+    await checkAt(vos, info, confirm, 'Verknüpfung lösen, Rückfrage, Knöpfe');
+    await confirm.click();
+    const done = page.getByText(t('inbox.unlink.done'), { exact: true });
+    await expect(done).toBeVisible();
+    await expect(unlink).toHaveCount(0);
+    const card = page.locator('[data-inbox-link] [data-inbox-candidate]').filter({ hasText: byHand(n, 'L') });
+    await expect(card).toBeVisible();
+    await expect(page.getByRole('button', { name: t('inbox.book.submit'), exact: true })).toBeVisible();
+    await checkAt(vos, info, done, 'Nach dem Lösen, Vorschlag wieder offen');
+    await card.getByRole('button').click();
+    await page.getByRole('dialog', { name: t('inbox.link.askTitle') }).getByRole('button', { name: t('inbox.link.confirm'), exact: true }).click();
+    await expect(status(page, t('inbox.link.done', { docNo: '§' }).split('§')[0]!.trim())).toBeVisible();
+  });
+  await page.getByLabel(t('inbox.list.state'), { exact: true }).selectOption('NEW');
+  await expect(page).toHaveURL(/\/inbox\?source=spenden$/);
+  await expect(row(page, rowText(n, 'L'))).toHaveCount(0);
+}
+
 test('Verknüpfen', async ({ page, vos }, info) => {
   const n = slot(info);
   await signIn(page, vos);
@@ -242,6 +291,7 @@ test('Verknüpfen', async ({ page, vos }, info) => {
   await card.getByRole('button').click();
   await confirmLink(page, vos, info, 'Verknüpfen-Bestätigung');
   await expect(row(page, rowText(n, 'L'))).toHaveCount(0);
+  await unlinkAndLinkAgain(page, vos, info, n);
 
   // S: nothing near its day; the search finds the booking by hand.
   await openRow(page, rowText(n, 'S'));
@@ -291,6 +341,25 @@ test('Geführtes Storno', async ({ page, vos }, info) => {
   const n = slot(info);
   await signIn(page, vos);
   await deliver(page, n, 2);
+
+  // L changed in the source while linked: the reason stands instead of the button; its new revision is ignored.
+  await page.getByLabel(t('inbox.list.state'), { exact: true }).selectOption('MATCHED');
+  await openRow(page, rowText(n, 'L'));
+  const why = page.locator('[data-inbox-unlink] [data-inbox-unlink-why="newer_rev"]');
+  await expect(why).toHaveText(t('inbox.unlink.why.newer_rev'));
+  await expect(page.getByRole('button', { name: t('inbox.unlink.open'), exact: true })).toHaveCount(0);
+  await expectHelp(page.locator('[data-inbox-unlink]'), 'loesen', t('inbox.unlink.help'), LINK_HELP);
+  await checkAt(vos, info, why, 'Verknüpfung lösen nicht möglich, Grund');
+  await page.goBack();
+  await page.getByLabel(t('inbox.list.state'), { exact: true }).selectOption('NEW');
+  await expect(page).toHaveURL(/\/inbox\?source=spenden$/);
+  await openRow(page, `${rowText(n, 'L')} neu`);
+  await page.getByRole('button', { name: t('inbox.ignore.open'), exact: true }).click();
+  const ignore = page.getByRole('dialog', { name: t('inbox.ignore.title') });
+  await ignore.getByRole('radio', { name: t('inbox.reason.no_change'), exact: true }).check();
+  await ignore.getByRole('button', { name: t('inbox.ignore.submit'), exact: true }).click();
+  await expect(status(page, t('inbox.ignore.done'))).toBeVisible();
+  await expect(row(page, `${rowText(n, 'L')} neu`)).toHaveCount(0);
 
   // G changed in the source: step 1 reverses the booking, then the form books the new state.
   await openRow(page, `${rowText(n, 'G')} neu`);

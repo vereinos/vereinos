@@ -352,13 +352,14 @@ func genFeed(r *rand.Rand) [][]LedgerEntry {
 // TestCutoffLikeFresh: for many feeds with revisions, reversals and rows
 // a person ignored, a changed cutoff and a fetch again leave the rows as
 // a source connected afresh with that cutoff and the same feed and
-// ignores. The one difference by rule: a later cutoff leaves a SUPERSEDED
+// ignores, also with links taken back (F8-ii-e). The one difference by rule: a later cutoff leaves a SUPERSEDED
 // row as it is where the fresh source has it IGNORED before the cutoff
 // (neither is offered).
 func TestCutoffLikeFresh(t *testing.T) {
 	cutoffs := []string{"2026-01-01", "2026-03-01", "2026-06-01", "2026-09-01"}
 	r := rand.New(rand.NewPCG(8, 2))
 	excepted := map[string]int{}
+	unlinked := 0
 	for i := range 60 {
 		pages := genFeed(r)
 		k := r.IntN(len(cutoffs))
@@ -406,6 +407,33 @@ func TestCutoffLikeFresh(t *testing.T) {
 					}
 				}
 			}
+			// A person links some open rows and takes the link back
+			// (F8-ii-e): the change treats them as fetched fresh.
+			var linked []int64
+			rows, err = changed.s.db.Query(`SELECT n FROM ledger_inbox WHERE state = 'NEW' AND reverses IS NULL AND conflict_at IS NULL ORDER BY n`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for rows.Next() {
+				var n int64
+				if err := rows.Scan(&n); err != nil {
+					t.Fatal(err)
+				}
+				linked = append(linked, n)
+			}
+			rows.Close()
+			for j, n := range linked {
+				if pick>>((j+32)%64)&1 == 0 {
+					continue
+				}
+				amount := int64(changed.count(t, `SELECT amount_cents FROM ledger_inbox WHERE n = ?`, n))
+				e := changed.book(t, changed.income(changed.bank, "2026-11-20", amount))[0]
+				changed.match(t, n, e.ID)
+				if _, err := changed.s.UnlinkInbox(ctx, n, "sub-kasse"); err != nil {
+					t.Fatal(err)
+				}
+				unlinked++
+			}
 			ignore(changed)
 			changed.cutoff(t, to)
 			fetch(changed)
@@ -443,7 +471,7 @@ func TestCutoffLikeFresh(t *testing.T) {
 			}
 		})
 	}
-	t.Logf("allowed differences: %v", excepted)
+	t.Logf("allowed differences: %v, links taken back: %d", excepted, unlinked)
 }
 
 // TestCutoffPreview: preview answers the counts of the change and leaves

@@ -123,6 +123,7 @@ func TestInboxCutoffRefusals(t *testing.T) {
 	}
 	wantError(t, k.cutoff("2026-01-01", true), http.StatusConflict, "restore_unconfirmed")
 	wantError(t, k.decide(k.n(1, 1), "reopen", nil), http.StatusConflict, "restore_unconfirmed")
+	wantError(t, k.decide(k.n(1, 1), "unlink", nil), http.StatusConflict, "restore_unconfirmed")
 	if got := before(); got != start {
 		t.Fatalf("changed: %v, was %v", got, start)
 	}
@@ -252,7 +253,7 @@ func TestReopenRecordsDocumented(t *testing.T) {
 	e := newEnv(t, "2026-11-25")
 	w := e.vosCall("GET", "/vos/records")
 	mustStatus(t, w, http.StatusOK)
-	for _, want := range []string{"beim Zurücknehmen eines Ignorierens wird das Feld sofort geleert", "taking back an ignore clears the field at once",
+	for _, want := range []string{"beim Zurücknehmen eines Ignorierens und beim Lösen einer Verknüpfung wird das Feld sofort geleert", "taking back an ignore or a link clears the field at once",
 		"wer ihren Stichtag später geändert hat, steht nur im Prüfprotokoll"} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("/vos/records lacks %q", want)
