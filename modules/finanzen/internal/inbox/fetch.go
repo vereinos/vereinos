@@ -123,7 +123,7 @@ func New(cfg Config) *Fetcher {
 }
 
 // Result is what a fetch did with one source. Error is the code of a
-// failure (invalid, unavailable, missing); More says the source has more
+// failure (invalid, unavailable, missing, storage); More says the source has more
 // than this fetch read (time or page limit, a busy core).
 type Result struct {
 	Module     string `json:"module"`
@@ -333,15 +333,21 @@ func (f *Fetcher) fetchSource(ctx context.Context, src store.LedgerSource, cs Co
 
 // refused handles err of the store on a page of module: a moved cursor,
 // a restore waiting for its confirmation or the end of the fetch leave
-// the rest for the next fetch; anything else is a failure of the source
-// (invalid), so a page the store refuses never blocks it unseen.
+// the rest for the next fetch. Anything else is a failure, so a page the
+// store refuses never blocks the source unseen: invalid when the store
+// refused the content (store.ErrInvalid), storage when the treasury's own
+// database failed.
 func (f *Fetcher) refused(ctx context.Context, module, what string, err error, res *Result) {
 	if errors.Is(err, store.ErrInboxMoved) || errors.Is(err, store.ErrRestoreUnconfirmed) || ctx.Err() != nil {
 		res.More = true
 		return
 	}
-	f.cfg.Logger.ErrorContext(ctx, "finanzen: inbox: "+what+" failed", "source", module, "err", err)
-	f.failed(ctx, module, store.SourceInvalid, res)
+	code := store.SourceStorage
+	if errors.Is(err, store.ErrInvalid) {
+		code = store.SourceInvalid
+	}
+	f.cfg.Logger.ErrorContext(ctx, "finanzen: inbox: "+what+" failed", "source", module, "error", code, "err", err)
+	f.failed(ctx, module, code, res)
 }
 
 // pageRetry is page, once more after BusyWait when the core is busy.
@@ -417,6 +423,17 @@ func Notification(module, code, failingSince, role string) notify.Notification {
 	}
 	var de, en string
 	switch code {
+	case store.SourceStorage:
+		return notify.Notification{Role: role, Kind: NotifyKind, Importance: "normal", Key: NotifyKey(module, failingSince),
+			Title: notify.Text{"de": "Eingangskorb: Vorschläge von " + module + " nicht gespeichert",
+				"en": "Ledger inbox: suggestions of " + module + " not stored"},
+			Text: notify.Text{
+				"de": "Die Vereinskasse konnte seit " + sinceDe + " mehrmals in Folge die Buchungsvorschläge von " + module +
+					" nicht speichern. Das liegt am Speicher dieses Servers, nicht an der Quelle; bitte die Betreuung des Servers informieren.",
+				"en": "Since " + sinceEn + " the club treasury failed several times in a row to store the booking suggestions of " + module +
+					". The cause is the storage of this server, not the source; please tell whoever runs the server.",
+			},
+		}
 	case store.SourceInvalid:
 		de, en = "liefert ungültige Daten", "delivers invalid data"
 	case store.SourceMissing:

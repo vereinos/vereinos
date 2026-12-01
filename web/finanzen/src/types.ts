@@ -1082,3 +1082,176 @@ export type CloseResult = YearClosing | { approval: Approval; notified: boolean 
 
 /** POST /api/entries/{id}/reverse: the reversals (201), or with four eyes the approval waiting for a second person (202). */
 export type ReverseResult = { entries: Entry[]; approval?: undefined } | { approval: Approval; notified: boolean; entries?: undefined };
+
+/** The states of a proposal of the ledger inbox (F8). */
+export const INBOX_STATES = ['NEW', 'BOOKED', 'MATCHED', 'IGNORED', 'SUPERSEDED'] as const;
+export type InboxState = (typeof INBOX_STATES)[number];
+
+/** The fixed reasons to ignore a proposal (POST /api/inbox/{n}/ignore). */
+export const IGNORE_REASONS = ['booked_by_hand', 'not_ours', 'no_change', 'source_error'] as const;
+export type IgnoreReason = (typeof IGNORE_REASONS)[number];
+
+/** last_error of a source and the error of a fetch result: storage is the treasury's own database, no fault of the source. */
+export const SOURCE_ERRORS = ['invalid', 'unavailable', 'missing', 'storage'] as const;
+export type SourceError = (typeof SOURCE_ERRORS)[number];
+
+/** A name of the core in German and English. */
+export interface LedgerName {
+  de: string;
+  en: string;
+}
+
+/** A kind of entries a source delivers. */
+export interface LedgerKind {
+  kind: string;
+  name: LedgerName;
+  personal: boolean;
+}
+
+/** A source as the core lists it (available, not connected yet). */
+export interface CoreSource {
+  module: string;
+  name: LedgerName;
+  reachable: boolean;
+  kinds: LedgerKind[];
+}
+
+/** A connected source of GET /api/inbox/sources: name, kinds and reachable are null when the core did not answer, reachable false when it no longer lists it. */
+export interface InboxSource {
+  module: string;
+  cutoff_on: string;
+  connected_at: string;
+  cursor: number;
+  head: number;
+  last_ok_at: string | null;
+  last_error: string | null;
+  failures: number;
+  failing_since: string | null;
+  notified_at: string | null;
+  reset_at: string | null;
+  /** Proposals by state. */
+  counts: Partial<Record<InboxState, number>> | null;
+  /** Conflicts not yet decided. */
+  conflicts: number;
+  name: LedgerName | null;
+  kinds: LedgerKind[] | null;
+  reachable: boolean | null;
+}
+
+/** GET /api/inbox/sources. */
+export interface InboxSources {
+  sources: InboxSource[];
+  available: CoreSource[];
+  /** January 1st of the earliest open year; null without an open year. */
+  cutoff_default: string | null;
+}
+
+/** GET /api/inbox/summary: what waits in the ledger inbox. */
+export interface InboxSummary {
+  open: number;
+  conflicts: number;
+}
+
+/** What "Jetzt abholen" did with one source. */
+export interface FetchResult {
+  module: string;
+  stored: number;
+  ignored: number;
+  superseded: number;
+  conflicts: number;
+  more: boolean;
+  error?: string;
+}
+
+/** A proposal of the ledger inbox: the entry of the source and its state. Texts are data of the source. */
+export interface InboxItem {
+  n: number;
+  source: string;
+  id: string;
+  rev: number;
+  kind: string;
+  date: string;
+  direction: 'IN' | 'OUT';
+  amount_cents: number;
+  account_hint: 'BANK' | 'CASH';
+  area_hint: Area | null;
+  category_hint: string | null;
+  text: string;
+  count: number;
+  /** SEPA identifiers and the key of the bank line; the page shows only line_key. */
+  bank_ref: { line_key?: string } | null;
+  reverses: string | null;
+  doc_ref: string | null;
+  payload_sha256: string;
+  state: InboxState;
+  reason: string | null;
+  entry_id: string | null;
+  decided_at: string | null;
+  conflict_sha256: string | null;
+  /** The version that differed under the same id and revision. */
+  conflict_payload: Record<string, unknown> | null;
+  conflict_at: string | null;
+  conflict_decided_at: string | null;
+  fetched_at: string;
+  retain_until: string;
+}
+
+/** GET /api/inbox: a page by n. */
+export interface InboxPage {
+  entries: InboxItem[];
+  more: boolean;
+}
+
+/** An entry a proposal points to: the one of its line_key, or a possible duplicate. */
+export interface EntryMatch {
+  id: string;
+  doc_no: string;
+  account_id: string;
+  booked_on: string;
+}
+
+/** The line a proposal suggests: the whole amount. */
+export interface ProposalLine {
+  area: Area | null;
+  category_id: string | null;
+  cost_center_id: string | null;
+  amount_cents: number;
+}
+
+/** What GET /api/inbox/{n} suggests to book, and why it cannot be decided (locked). */
+export interface Proposal {
+  account_id: string | null;
+  kind: 'IN' | 'OUT';
+  /** null when the year of the entry is closed or its day lies ahead. */
+  booked_on: string | null;
+  closed_year: boolean;
+  future: boolean;
+  text: string;
+  lines: ProposalLine[];
+  line_key_entry: EntryMatch | null;
+  duplicates: EntryMatch[];
+  /** The entry of a booked revision to reverse first (F8-iii-b leads through it). */
+  reverse: { entry_id: string; reversed_by_id: string | null; approval_id: string | null } | null;
+  locked: 'decided' | 'conflict' | 'old_rev' | null;
+}
+
+/** GET /api/inbox/{n}. */
+export interface InboxProposal extends InboxItem {
+  proposal: Proposal;
+}
+
+/** The answer of a decision: the row after it and, for a booking, the entry. */
+export interface InboxDecision {
+  item: InboxItem;
+  entry: Entry | null;
+}
+
+/** POST /api/inbox/{n}/book: one line over the whole amount. */
+export interface BookInboxBody {
+  payload_sha256: string;
+  account_id: string;
+  booked_on: string;
+  text: string;
+  lines: { amount_cents: number; area: Area; category_id: string; cost_center_id: string | null }[];
+  confirm_duplicate: boolean;
+}

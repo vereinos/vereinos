@@ -16,6 +16,7 @@ import { BudgetPage } from '@/pages/budget';
 import { CategoriesPage } from '@/pages/categories';
 import { ClosingPage } from '@/pages/closing';
 import { CountPage } from '@/pages/count';
+import { InboxEntryPage, InboxPage } from '@/pages/inbox';
 import { LedgerPage } from '@/pages/ledger';
 import { OverviewPage } from '@/pages/overview';
 import { ReservePage } from '@/pages/reserve';
@@ -98,6 +99,22 @@ export function App() {
           element={
             <NotForSubCash>
               <ReservePage />
+            </NotForSubCash>
+          }
+        />
+        <Route
+          path="/inbox"
+          element={
+            <NotForSubCash>
+              <InboxPage />
+            </NotForSubCash>
+          }
+        />
+        <Route
+          path="/inbox/:n"
+          element={
+            <NotForSubCash>
+              <InboxEntryPage />
             </NotForSubCash>
           }
         />

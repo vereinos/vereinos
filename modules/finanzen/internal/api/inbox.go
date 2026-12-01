@@ -114,6 +114,18 @@ func (s *server) getInboxSources(w http.ResponseWriter, r *http.Request, _ *sess
 	writeJSON(w, http.StatusOK, out)
 }
 
+// getInboxSummary is GET /api/inbox/summary: the counts behind the hint
+// on the overview and the cash book, from the store only, without asking
+// the core.
+func (s *server) getInboxSummary(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
+	sum, err := s.Store.InboxSummary(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, sum)
+}
+
 func (s *server) connectInboxSource(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	var in struct {
 		Module   string `json:"module"`
