@@ -27,6 +27,8 @@ export interface Me {
   sub_cash?: { account_ids: string[] };
   /** Whether a reversal needs a second person (settings.four_eyes); also for a sub cash box alone, which may not read the settings. */
   four_eyes: boolean;
+  /** Whether a waiting approval reaches the role for notifications: false without sender or after the core refused the last one (F4d-v). */
+  approval_notice: boolean;
 }
 
 export const KEY_STATES = ['ok', 'key_unavailable', 'key_changed'] as const;
@@ -985,10 +987,12 @@ export interface Approval {
 export interface SettingsRequested {
   settings: Settings;
   approval: Approval;
+  /** Whether the core took the notification to the role for notifications. */
+  notified: boolean;
 }
 
 /** POST /api/years/{year}/close: the closing (200), or with four eyes the approval CLOSE_YEAR (202). */
-export type CloseResult = YearClosing | { approval: Approval };
+export type CloseResult = YearClosing | { approval: Approval; notified: boolean };
 
 /** POST /api/entries/{id}/reverse: the reversals (201), or with four eyes the approval waiting for a second person (202). */
-export type ReverseResult = { entries: Entry[]; approval?: undefined } | { approval: Approval; entries?: undefined };
+export type ReverseResult = { entries: Entry[]; approval?: undefined } | { approval: Approval; notified: boolean; entries?: undefined };

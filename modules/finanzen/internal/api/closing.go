@@ -91,7 +91,7 @@ func (s *server) closeYear(w http.ResponseWriter, r *http.Request, sess *session
 			s.fail(w, r, err)
 			return
 		}
-		writeJSON(w, http.StatusAccepted, approvalView{Approval: a})
+		writeJSON(w, http.StatusAccepted, approvalView{Approval: a, Notified: s.notifyApproval(r, a)})
 		return
 	}
 	if err != nil {

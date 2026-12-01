@@ -19,6 +19,7 @@ import { ClubName, PrintedAt } from '@/components/print-head';
 import { HelpLink, PageHeader } from '@/components/page';
 import { ChangeError, Empty, ErrorView, Loading } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
+import { noticeKey, useApprovalNotice } from '@/lib/approval-notice';
 import type { ErrorNames } from '@/lib/errors';
 import { formatDay, formatTime } from '@/lib/format';
 import { formatCents, formatSigned } from '@/lib/money';
@@ -244,6 +245,7 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
   const categories = useCategories();
   // With four eyes the button asks for the closing; the server decides (202 also when it was switched on since).
   const fourEyes = useMe().data?.four_eyes === true;
+  const notice = useApprovalNotice();
   const sending = useRef(false);
   const carry = c.carry ?? [];
   // A noted correction of an account no longer in a correctable conflict is not sent.
@@ -292,7 +294,7 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
       });
       if ('approval' in result) {
         // Four eyes: nothing is closed yet; the year stays open until another person confirms.
-        onMessage(t('closing.close.requested', { year: c.year }), [], true);
+        onMessage(t('closing.close.requested', { year: c.year, notice: t(noticeKey(result.notified)) }), [], true);
         setAsking(false);
         focus.restore();
         await refresh();
@@ -491,7 +493,7 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
           })}
           <li>{t('closing.close.correct', { year: c.year })}</li>
           <li>{t('closing.close.reopen')}</li>
-          {fourEyes && <li>{t('closing.close.fourEyes')}</li>}
+          {fourEyes && <li>{t('closing.close.fourEyes', { notice })}</li>}
         </ul>
       </ConfirmDialog>
     </div>

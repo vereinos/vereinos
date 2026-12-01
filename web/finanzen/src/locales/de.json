@@ -351,9 +351,9 @@
     "done": "Storniert: {{numbers}}",
     "help": "Wie storniere ich richtig?",
     "dayLastOfYear": "Das Jahr {{year}} ist vorbei; das Storno wird auf den letzten Tag des Jahres gebucht.",
-    "fourEyes": "Eine zweite Person muss das Storno binnen 7 Tagen bestätigen, erst dann wird es gebucht. Sag ihr Bescheid – sie bekommt noch keine Nachricht.",
+    "fourEyes": "Eine zweite Person muss das Storno binnen 7 Tagen bestätigen, erst dann wird es gebucht. {{notice}}",
     "request": "Storno beantragen",
-    "requested": "Storno von {{number}} beantragt. Es wartet auf Freigabe durch eine zweite Person. Sag ihr Bescheid – sie bekommt noch keine Nachricht.",
+    "requested": "Storno von {{number}} beantragt. Es wartet auf Freigabe durch eine zweite Person. {{notice}}",
     "toApprovals": "Zu den Freigaben"
   },
   "restore": {
@@ -430,7 +430,7 @@
       "state": "Zustand",
       "on": "eingeschaltet",
       "off": "ausgeschaltet",
-      "text": "Eingeschaltet wirkt ein Storno, ein Jahresabschluss oder das Ausschalten erst, wenn eine andere Person es binnen 7 Tagen auf der Seite „Freigaben“ bestätigt – dann im Namen der Person, die es beantragt hat. Sie bekommt noch keine Nachricht: Wer etwas beantragt, sagt ihr selbst Bescheid. Buchungen und Kontoänderungen sind davon noch nicht betroffen. Ein- und Ausschalten stehen im Prüfprotokoll.",
+      "text": "Eingeschaltet wirkt ein Storno, ein Jahresabschluss oder das Ausschalten erst, wenn eine andere Person es binnen 7 Tagen auf der Seite „Freigaben“ bestätigt – dann im Namen der Person, die es beantragt hat. {{notice}} Buchungen und Kontoänderungen sind davon noch nicht betroffen. Ein- und Ausschalten stehen im Prüfprotokoll.",
       "warning": "Allein kannst du es danach nicht mehr ausschalten. Gib deshalb vorher mindestens einer zweiten Person das Recht „Bestätigen“ – damit kann sie alles freigeben. „Buchen“ allein reicht nur für Stornos.",
       "how": "So bekommt ein zweites Konto das Recht: Wer in VereinOS Rollen verwaltet (meist die Administration), gibt unter Verwaltung → Rollen einer Rolle das Recht „Freigaben als zweite Person bestätigen“ und vergibt die Rolle unter Verwaltung → Konten an das zweite Konto.",
       "rolesHelp": "Hilfe: Rollen",
@@ -451,12 +451,12 @@
       "onUnderstood": "Ich habe verstanden: Allein kann ich das Vier-Augen-Prinzip nicht wieder ausschalten.",
       "onConfirm": "Vier-Augen-Prinzip einschalten",
       "offTitle": "Ausschalten beantragen?",
-      "offText": "Ausgeschaltet ist es erst, wenn eine zweite Person mit „Bestätigen“ oder „Einrichten“ binnen 7 Tagen zustimmt; bis dahin bleibt es eingeschaltet. Offene Freigaben bleiben bestehen. Sag ihr Bescheid – sie bekommt noch keine Nachricht. Das Ausschalten steht dann im Prüfprotokoll.",
+      "offText": "Ausgeschaltet ist es erst, wenn eine zweite Person mit „Bestätigen“ oder „Einrichten“ binnen 7 Tagen zustimmt; bis dahin bleibt es eingeschaltet. Offene Freigaben bleiben bestehen. {{notice}} Das Ausschalten steht dann im Prüfprotokoll.",
       "onDone": "Vier-Augen-Prinzip eingeschaltet. Stornos warten jetzt auf eine zweite Person.",
       "offDone": "Vier-Augen-Prinzip ausgeschaltet. Stornos und Abschlüsse wirken wieder sofort.",
       "requestOff": "Ausschalten beantragen",
-      "offRequested": "Ausschalten beantragt – wartet auf Freigabe durch eine zweite Person mit „Bestätigen“ oder „Einrichten“. Sag ihr Bescheid – sie bekommt noch keine Nachricht.",
-      "waiting": "Ausschalten beantragt – wartet auf Freigabe durch eine zweite Person mit „Bestätigen“ oder „Einrichten“. Bis dahin bleibt es eingeschaltet. Sag ihr Bescheid – sie bekommt noch keine Nachricht.",
+      "offRequested": "Ausschalten beantragt – wartet auf Freigabe durch eine zweite Person mit „Bestätigen“ oder „Einrichten“. {{notice}}",
+      "waiting": "Ausschalten beantragt – wartet auf Freigabe durch eine zweite Person mit „Bestätigen“ oder „Einrichten“. Bis dahin bleibt es eingeschaltet. {{notice}}",
       "toApprovals": "Zu den Freigaben"
     }
   },
@@ -1149,8 +1149,8 @@
       "carryIn": "Übertragskorrektur {{account}}: Einnahme von {{amount}} am 1.1.{{next}}.",
       "carryOut": "Übertragskorrektur {{account}}: Ausgabe von {{amount}} am 1.1.{{next}}.",
       "request": "Abschluss {{year}} beantragen",
-      "fourEyes": "Das Vier-Augen-Prinzip ist eingeschaltet: Abgeschlossen ist das Jahr erst, wenn eine zweite Person mit „Abschließen“ oder „Bestätigen“ binnen 7 Tagen zustimmt. Sag ihr Bescheid – sie bekommt noch keine Nachricht. Ändert sich bis dahin etwas, etwa durch eine neue Buchung oder Zählung, ziehe den Antrag zurück und stelle ihn neu.",
-      "requested": "Abschluss {{year}} beantragt – wartet auf Freigabe durch eine zweite Person mit „Abschließen“ oder „Bestätigen“. Bis dahin bleibt das Jahr offen. Sag ihr Bescheid – sie bekommt noch keine Nachricht. Ändert sich bis dahin etwas, etwa durch eine neue Buchung oder Zählung, ziehe den Antrag zurück und stelle ihn neu.",
+      "fourEyes": "Das Vier-Augen-Prinzip ist eingeschaltet: Abgeschlossen ist das Jahr erst, wenn eine zweite Person mit „Abschließen“ oder „Bestätigen“ binnen 7 Tagen zustimmt. {{notice}} Ändert sich bis dahin etwas, etwa durch eine neue Buchung oder Zählung, ziehe den Antrag zurück und stelle ihn neu.",
+      "requested": "Abschluss {{year}} beantragt – wartet auf Freigabe durch eine zweite Person mit „Abschließen“ oder „Bestätigen“. Bis dahin bleibt das Jahr offen. {{notice}} Ändert sich bis dahin etwas, etwa durch eine neue Buchung oder Zählung, ziehe den Antrag zurück und stelle ihn neu.",
       "toApprovals": "Zu den Freigaben"
     },
     "proof": {
@@ -1804,7 +1804,7 @@
     },
     "pair": "Umbuchung: Storniert werden beide Hälften.",
     "mine": "Von dir beantragt",
-    "mineText": "Du hast dieses Storno beantragt. Bestätigen muss eine andere Person. Sag ihr Bescheid – sie bekommt noch keine Nachricht.",
+    "mineText": "Du hast dieses Storno beantragt. Bestätigen muss eine andere Person. {{notice}}",
     "othersDecide": "Bestätigen oder ablehnen kann eine Person mit dem Recht „Buchen“ oder „Bestätigen“, etwa der Kassenwart.",
     "withdraw": "Zurückziehen",
     "withdrawTitle": "Antrag zurückziehen?",
@@ -1828,7 +1828,7 @@
     "fourEyesOff": {
       "title": "Vier-Augen-Prinzip ausschalten",
       "what": "Danach wirken Stornos und Jahresabschlüsse wieder sofort, ohne zweite Person.",
-      "mineText": "Du hast das Ausschalten beantragt. Zustimmen muss eine andere Person mit „Bestätigen“ oder „Einrichten“. Sag ihr Bescheid – sie bekommt noch keine Nachricht.",
+      "mineText": "Du hast das Ausschalten beantragt. Zustimmen muss eine andere Person mit „Bestätigen“ oder „Einrichten“. {{notice}}",
       "othersDecide": "Zustimmen oder ablehnen kann eine Person mit dem Recht „Bestätigen“ oder „Einrichten“, etwa der Vorstand. „Buchen“ allein reicht dafür nicht.",
       "withdrawTitle": "Antrag zurückziehen?",
       "withdrawText": "Das Vier-Augen-Prinzip bleibt eingeschaltet. Einen neuen Antrag stellst du bei Bedarf unter Einrichten.",
@@ -1849,7 +1849,7 @@
       "statement": "Kontoauszug {{account}}",
       "correction": "Übertragskorrektur {{account}}, Grund",
       "what": "Bestätigt wird: der Abschluss {{year}} mit den Endbeständen laut Buch und genau diesen Kontoauszügen und Übertragskorrekturen; der Bestätigen-Dialog zeigt jeden Betrag und Grund.",
-      "mineText": "Du hast diesen Abschluss beantragt. Bestätigen muss eine andere Person mit „Abschließen“ oder „Bestätigen“. Sag ihr Bescheid – sie bekommt noch keine Nachricht. Hat sich inzwischen etwas geändert, etwa durch eine neue Buchung oder Zählung, ziehe den Antrag zurück und stelle ihn neu.",
+      "mineText": "Du hast diesen Abschluss beantragt. Bestätigen muss eine andere Person mit „Abschließen“ oder „Bestätigen“. {{notice}} Hat sich inzwischen etwas geändert, etwa durch eine neue Buchung oder Zählung, ziehe den Antrag zurück und stelle ihn neu.",
       "othersDecide": "Bestätigen oder ablehnen kann eine Person mit dem Recht „Abschließen“ oder „Bestätigen“, etwa der Vorstand.",
       "withdrawTitle": "Antrag zurückziehen?",
       "withdrawText": "Das Jahr bleibt offen. Einen neuen Antrag stellst du bei Bedarf auf der Seite „Jahresabschluss“.",
@@ -1866,11 +1866,15 @@
       "title": "Unbekannte Freigabe",
       "text": "Diese Art von Freigabe kennt die Oberfläche noch nicht, deshalb lässt sie sich hier nicht bestätigen. Lade die Seite neu; hilft das nicht, frag die Administration.",
       "code": "Art",
-      "mineText": "Du hast diese Freigabe beantragt. Bestätigen muss eine andere Person. Sag ihr Bescheid – sie bekommt noch keine Nachricht.",
+      "mineText": "Du hast diese Freigabe beantragt. Bestätigen muss eine andere Person. {{notice}}",
       "othersDecide": "Bestätigen lässt sich diese Freigabe hier nicht.",
       "withdrawTitle": "Antrag zurückziehen?",
       "withdrawText": "Die Freigabe wirkt dann nicht.",
       "withdrawDone": "Antrag zurückgezogen."
     }
+  },
+  "approvalNotice": {
+    "sent": "Wer die Rolle für Benachrichtigungen hat, bekommt eine Nachricht.",
+    "tell": "Sag ihr Bescheid – sie bekommt keine Nachricht."
   }
 }

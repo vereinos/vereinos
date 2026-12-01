@@ -10,6 +10,10 @@ import { button, click, controls, field, openDialog, plain, queryButton, renderA
 import { settle, status } from './test/setup-ui';
 import { RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from './types';
 
+/** The two sentences who learns of a waiting approval (F4d-v): with a message, and without. */
+const SENT = 'Wer die Rolle für Benachrichtigungen hat, bekommt eine Nachricht.';
+const TELL = 'Sag ihr Bescheid – sie bekommt keine Nachricht.';
+
 const approvalCalls = (s: FakeServer) => s.callsTo('GET', /^\/api\/approvals/);
 
 /** The card of the approval whose entry has this number. */
@@ -94,11 +98,13 @@ describe('the switch of four eyes', () => {
     expect(dialog.textContent).toContain('Ausschalten beantragen?');
     expect(dialog.textContent).toContain('Offene Freigaben bleiben bestehen');
     expect(dialog.textContent).toContain('Prüfprotokoll');
-    expect(dialog.textContent).toContain('Sag ihr Bescheid – sie bekommt noch keine Nachricht.');
+    expect(dialog.textContent).toContain(SENT);
+    expect(dialog.textContent).not.toContain('Sag ihr Bescheid');
     expect(dialog.querySelector('input[type="checkbox"]')).toBeNull();
     await click(button(dialog, 'Ausschalten beantragen'));
     // 202: switching off waits for a second person; the card says so instead of the button.
     await until(() => status(app.container).includes('Ausschalten beantragt – wartet auf Freigabe'));
+    expect(status(app.container)).toContain(SENT);
     expect(app.container.querySelector('[role="status"] svg.lucide-hourglass')).not.toBeNull();
     expect(puts(s).at(-1)!.body).toEqual({ small_business: true, notify_role: 'kassenwart', four_eyes: false });
     expect(s.settings.four_eyes).toBe(true);
@@ -107,6 +113,39 @@ describe('the switch of four eyes', () => {
     expect(box.textContent).toContain('Zustand: eingeschaltet');
     expect(queryButton(box, 'Ausschalten')).toBeUndefined();
     expect(box.querySelector('a[href="/approvals"]')?.textContent).toBe('Zu den Freigaben');
+  });
+
+  it('without a message to the role the card, the question and the answer say "Sag ihr Bescheid"', async () => {
+    const s = setupServer();
+    s.settings.four_eyes = true;
+    s.approvalNotice = false;
+    const app = await renderApp({ path: '/settings' });
+    await until(() => !!app.container.querySelector('#four-eyes-title'));
+    const box = app.container.querySelector<HTMLElement>('section[aria-labelledby="four-eyes-title"]')!;
+    await until(() => box.textContent!.includes(TELL));
+    expect(box.textContent).not.toContain(SENT);
+    await click(button(box, 'Ausschalten'));
+    expect(openDialog().textContent).toContain(TELL);
+    await click(button(openDialog(), 'Ausschalten beantragen'));
+    await until(() => status(app.container).includes('Ausschalten beantragt – wartet auf Freigabe'));
+    expect(status(app.container)).toContain(TELL);
+    await until(() => box.textContent!.includes('Bis dahin bleibt es eingeschaltet.'));
+    expect(box.textContent).not.toContain(SENT);
+  });
+
+  it('the answer follows notified: the core did not take this one', async () => {
+    const s = setupServer();
+    s.settings.four_eyes = true;
+    s.notified = false;
+    const app = await renderApp({ path: '/settings' });
+    await until(() => !!app.container.querySelector('#four-eyes-title'));
+    const box = app.container.querySelector<HTMLElement>('section[aria-labelledby="four-eyes-title"]')!;
+    await click(button(box, 'Ausschalten'));
+    expect(openDialog().textContent).toContain(SENT);
+    await click(button(openDialog(), 'Ausschalten beantragen'));
+    await until(() => status(app.container).includes('Ausschalten beantragt – wartet auf Freigabe'));
+    expect(status(app.container)).toContain(TELL);
+    expect(status(app.container)).not.toContain(SENT);
   });
 
   it('a new question starts unticked', async () => {
@@ -131,7 +170,8 @@ describe('the switch of four eyes', () => {
     await until(() => !!app.container.querySelector('#four-eyes-title'));
     const box = app.container.querySelector<HTMLElement>('section[aria-labelledby="four-eyes-title"]')!;
     await until(() => box.textContent!.includes('Ausschalten beantragt – wartet auf Freigabe'));
-    expect(box.textContent).toContain('Sag ihr Bescheid – sie bekommt noch keine Nachricht.');
+    expect(box.textContent).toContain(SENT);
+    expect(box.textContent).not.toContain('Sag ihr Bescheid');
     expect(queryButton(box, 'Ausschalten')).toBeUndefined();
     expect(box.textContent).not.toContain('Ausschalten geht jederzeit');
     const text = box.textContent!;
@@ -170,15 +210,48 @@ describe('the reversal with four eyes', () => {
     return { app, e, dialog: openDialog() };
   }
 
+  it('without a message to the role the dialog and the message say "Sag ihr Bescheid"', async () => {
+    const s = new FakeServer();
+    s.settings.four_eyes = true;
+    s.approvalNotice = false;
+    const { app, e, dialog } = await openReverse(s);
+    expect(dialog.textContent).toContain(TELL);
+    expect(dialog.textContent).not.toContain(SENT);
+    await type(field(dialog, 'Grund'), 'Betrag falsch');
+    await submit(dialog, 'Storno beantragen');
+    await until(() => status(app.container).includes(`Storno von ${e.doc_no} beantragt. Es wartet auf Freigabe durch eine zweite Person. ${TELL}`));
+  });
+
+  it('the message follows notified, the dialog approval_notice', async () => {
+    const s = new FakeServer();
+    s.settings.four_eyes = true;
+    s.notified = false;
+    const { app, e, dialog } = await openReverse(s);
+    expect(dialog.textContent).toContain(SENT);
+    await type(field(dialog, 'Grund'), 'Betrag falsch');
+    await submit(dialog, 'Storno beantragen');
+    await until(() => status(app.container).includes(`Storno von ${e.doc_no} beantragt. Es wartet auf Freigabe durch eine zweite Person. ${TELL}`));
+  });
+
+  it('no text says "noch keine Nachricht" any more, in de or en', () => {
+    for (const lng of ['de', 'en'] as const) {
+      const all = JSON.stringify(createI18n(lng).getResourceBundle(lng, 'translation'));
+      expect(all).not.toMatch(/noch keine Nachricht|no message yet|sagt ihr selbst Bescheid/);
+      expect(createI18n(lng, { fallbackLng: false }).exists('approvalNotice.sent')).toBe(true);
+      expect(createI18n(lng, { fallbackLng: false }).exists('approvalNotice.tell')).toBe(true);
+    }
+  });
+
   it('says a second person must confirm, requests and books nothing', async () => {
     const s = new FakeServer();
     s.settings.four_eyes = true;
     const { app, e, dialog } = await openReverse(s);
     expect(dialog.textContent).toContain('Eine zweite Person muss das Storno binnen 7 Tagen bestätigen');
-    expect(dialog.textContent).toContain('Sag ihr Bescheid – sie bekommt noch keine Nachricht.');
+    expect(dialog.textContent).toContain(SENT);
+    expect(dialog.textContent).not.toContain('Sag ihr Bescheid');
     await type(field(dialog, 'Grund'), 'Betrag falsch');
     await submit(dialog, 'Storno beantragen');
-    await until(() => status(app.container).includes(`Storno von ${e.doc_no} beantragt. Es wartet auf Freigabe durch eine zweite Person. Sag ihr Bescheid – sie bekommt noch keine Nachricht.`));
+    await until(() => status(app.container).includes(`Storno von ${e.doc_no} beantragt. Es wartet auf Freigabe durch eine zweite Person. ${SENT}`));
     expect(button(app.container, 'Zu den Freigaben').getAttribute('href')).toBe('/approvals');
     expect(s.entries).toHaveLength(1);
     expect(s.approvals.map((a) => [a.object_id, a.state])).toEqual([[e.id, 'PENDING']]);
@@ -314,6 +387,17 @@ describe('the page of approvals', () => {
     expect(s.callsTo('GET', `/api/entries/${e.id}`)).toHaveLength(1);
   });
 
+  it('the own one without a message to the role: "Sag ihr Bescheid"', async () => {
+    const s = new FakeServer();
+    s.approvalNotice = false;
+    const e = s.addEntry({ account_id: 'acc-bank', text: 'Beitrag' });
+    s.addApproval({ object_id: e.id, mine: true });
+    const app = await openApprovals();
+    const c = card(app.container, e.doc_no);
+    expect(c.textContent).toContain(`Du hast dieses Storno beantragt. Bestätigen muss eine andere Person. ${TELL}`);
+    expect(c.textContent).not.toContain(SENT);
+  });
+
   it('without a right that decides an approval and without a sub cash box: no access and no call', async () => {
     const s = new FakeServer();
     s.rights = [RIGHT_READ, RIGHT_AUDIT];
@@ -330,7 +414,8 @@ describe('the page of approvals', () => {
     const app = await openApprovals();
     const c = card(app.container, e.doc_no);
     expect(c.textContent).toContain('Von dir beantragt');
-    expect(c.textContent).toContain('Du hast dieses Storno beantragt. Bestätigen muss eine andere Person. Sag ihr Bescheid – sie bekommt noch keine Nachricht.');
+    expect(c.textContent).toContain(`Du hast dieses Storno beantragt. Bestätigen muss eine andere Person. ${SENT}`);
+    expect(c.textContent).not.toContain('Sag ihr Bescheid');
     expect(queryButton(c, 'Bestätigen')).toBeUndefined();
     const withdraw = button(c, `Zurückziehen: Storno von ${e.doc_no}`);
     expect(withdraw.textContent).toBe('Zurückziehen');
@@ -571,12 +656,14 @@ describe('approvals of switching off and of a closing (F4d-ii)', () => {
 
   it('the own ones: the sentence to tell the second person, and "Zurückziehen"', async () => {
     const s = new FakeServer();
+    s.approvalNotice = false;
     s.addApproval({ action: 'FOUR_EYES_OFF', object_id: 'settings', payload: { action: 'FOUR_EYES_OFF' }, mine: true });
     s.addApproval({ action: 'CLOSE_YEAR', object_id: '2025', payload: closePayload, mine: true });
     const app = await openApprovals();
     for (const title of ['Vier-Augen-Prinzip ausschalten', 'Jahresabschluss 2025']) {
       const c = titled(app.container, title);
-      expect(c.textContent).toContain('Sag ihr Bescheid – sie bekommt noch keine Nachricht.');
+      expect(c.textContent).toContain(TELL);
+      expect(c.textContent).not.toContain(SENT);
       expect(button(c, `Zurückziehen: ${title}`)).toBeTruthy();
       expect(queryButton(c, 'Bestätigen')).toBeUndefined();
     }

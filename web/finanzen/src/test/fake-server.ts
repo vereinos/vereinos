@@ -125,6 +125,10 @@ export class FakeServer {
   coreUrl = 'https://verein.example';
   today = '2026-11-25';
   clubName = 'TSV Musterstadt e. V.';
+  /** approval_notice of GET /api/me: whether a waiting approval reaches the role for notifications. */
+  approvalNotice = true;
+  /** notified of the next answers 202 of a request; null follows approvalNotice. */
+  notified: boolean | null = null;
   settings: Settings = {
     notify_role: 'vorstand',
     small_business: true,
@@ -402,7 +406,7 @@ export class FakeServer {
             payload: { action: 'CLOSE_YEAR', year, checklist_sha256: c.checklist_sha256, bank, corrections },
             mine: true,
           });
-          return ok({ approval: FakeServer.view(a) }, 202);
+          return ok({ approval: FakeServer.view(a), notified: this.notifiedNow() }, 202);
         }
         const closed = this.closeYear(year, given);
         if (corr.length === 0) return ok(closed);
@@ -1128,7 +1132,7 @@ export class FakeServer {
     }
 
     if (route === 'GET /api/me') {
-      const me: Record<string, unknown> = { rights: this.rights, coreUrl: this.coreUrl, today: this.today, clubName: this.clubName, four_eyes: this.settings.four_eyes };
+      const me: Record<string, unknown> = { rights: this.rights, coreUrl: this.coreUrl, today: this.today, clubName: this.clubName, four_eyes: this.settings.four_eyes, approval_notice: this.approvalNotice };
       if (this.rights.includes(RIGHT_SUB_CASH) && this.subCash !== null) me.sub_cash = { account_ids: [...this.subCash] };
       return ok(me);
     }
@@ -1281,13 +1285,18 @@ export class FakeServer {
     });
   }
 
+  /** notified of an answer 202: as set, otherwise whether approvals reach the role (approvalNotice). */
+  private notifiedNow(): boolean {
+    return this.notified ?? this.approvalNotice;
+  }
+
   /** With four eyes on: an approval of the reversal instead (202), naming the outgoing half of a transfer. */
   private requestReverse(orig: Entry, day: string, reason: string): Answer {
     const pair = this.pairOf(orig);
     if (this.approvals.some((a) => a.state === 'PENDING' && pair.some((o) => o.id === a.object_id))) return { status: 409, body: { error: 'approval_pending' } };
     const object = pair.find((o) => o.kind === 'TRANSFER_OUT') ?? orig;
     const a = this.addApproval({ object_id: object.id, payload: { action: 'REVERSE', entry_id: object.id, booked_on: day, reason }, mine: true });
-    return { status: 202, body: { approval: FakeServer.view(a) } };
+    return { status: 202, body: { approval: FakeServer.view(a), notified: this.notifiedNow() } };
   }
 
   /** Adds an approval (PENDING, of another account unless mine): of the reversal of an entry unless action says otherwise. */
@@ -1476,7 +1485,7 @@ export class FakeServer {
         if (this.approvals.some((a) => a.state === 'PENDING' && a.action === 'FOUR_EYES_OFF')) return no(409, 'approval_pending');
         this.settings = { ...this.settings, small_business: body.small_business, notify_role: body.notify_role ?? 'vorstand', updated_at: '2026-11-25T10:00:00Z' };
         const a = this.addApproval({ action: 'FOUR_EYES_OFF', object_id: 'settings', payload: { action: 'FOUR_EYES_OFF' }, mine: true });
-        return ok({ settings: this.settings, approval: FakeServer.view(a) }, 202);
+        return ok({ settings: this.settings, approval: FakeServer.view(a), notified: this.notifiedNow() }, 202);
       }
       this.settings = {
         ...this.settings,

@@ -61,7 +61,7 @@ func (e *env) setDay(day string) {
 	e.now = d.Add(11 * time.Hour)
 }
 
-func (e *env) run() { Run(context.Background(), e.store, e.send, e.log) }
+func (e *env) run() { Run(context.Background(), e.store, e.send, nil, e.log) }
 
 // book books a transfer to a new cash box: no categories needed.
 func (e *env) book(day string) []store.Entry {
@@ -198,7 +198,7 @@ func TestAnchorQuiet(t *testing.T) {
 	e = newEnv(t, "2026-11-25")
 	e.book("2026-11-20")
 	e.setDay("2026-12-01")
-	Run(context.Background(), e.store, nil, e.log)
+	Run(context.Background(), e.store, nil, nil, e.log)
 	if len(e.anchors()) != 0 || e.anchorMonth() != "" {
 		t.Fatalf("without sender: %d %q", len(e.anchors()), e.anchorMonth())
 	}
