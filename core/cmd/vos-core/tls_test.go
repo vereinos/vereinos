@@ -145,7 +145,7 @@ func TestHSTSOnCoreAndModuleHosts(t *testing.T) {
 	if code, _, stderr := f.runIngressCmd("set", "imkerei", "--upstream", up.URL); code != 0 {
 		t.Fatalf("set: %s", stderr)
 	}
-	cfg := config.Defaults()
+	cfg := testConfig(t)
 	cfg.PublicURL, cfg.TLS = "https://verein.example", config.TLSACME
 	c, err := newCore(f.st, cfg, testKey, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
