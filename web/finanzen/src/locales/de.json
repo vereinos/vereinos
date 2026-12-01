@@ -2474,7 +2474,6 @@
       "piece_one": "{{count}} × {{denomination}}",
       "piece_other": "{{count}} × {{denomination}}",
       "noPieces": "Kasse leer",
-      "help": "Zählung mit Differenz in der Hilfe",
       "mineText": "Du hast diese Zählung beantragt. Bestätigen muss eine andere Person mit „Buchen“ oder „Bestätigen“. {{notice}} Wird inzwischen auf der Kasse gebucht oder neu gezählt, ziehe den Antrag zurück, zähle neu und beantrage neu.",
       "othersDecide": "Bestätigen oder ablehnen kann eine Person mit dem Recht „Buchen“ oder „Bestätigen“, etwa der Kassenwart. Eine Teilkasse allein kann es nicht.",
       "withdrawTitle": "Antrag zurückziehen?",

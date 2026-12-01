@@ -2474,7 +2474,6 @@
       "piece_one": "{{count}} × {{denomination}}",
       "piece_other": "{{count}} × {{denomination}}",
       "noPieces": "Box empty",
-      "help": "Count with a difference in the help",
       "mineText": "You requested this count. Another person with “Book” or “Confirm” has to confirm it. {{notice}} If something is booked on the box or it is counted again in the meantime, withdraw the request, count again and request again.",
       "othersDecide": "A person with the right “Book” or “Confirm”, such as the treasurer, can confirm or decline it. A sub cash box alone cannot.",
       "withdrawTitle": "Withdraw the request?",
