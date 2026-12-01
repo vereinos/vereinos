@@ -31,10 +31,11 @@ describe('finanzen sources', () => {
     }
   });
 
-  // session.ts keeps a time stamp of the last sign-in, nothing else: the
-  // module keeps no data on the device (no names, no amounts).
+  // session.ts keeps a time stamp of the last sign-in, inbox-hint.ts the
+  // flag "Jetzt nicht" of the inbox wizard, nothing else: the module keeps
+  // no data on the device (no names, no amounts).
   it('keep no API data in the browser', () => {
-    const allowed = ['./lib/session.ts'];
+    const allowed = ['./lib/session.ts', './lib/inbox-hint.ts'];
     for (const [file, content] of Object.entries(sources)) {
       if (file.startsWith('./test/') || allowed.includes(file)) continue;
       expect(content, file).not.toMatch(/localStorage|sessionStorage|indexedDB|persistQueryClient|caches\./);

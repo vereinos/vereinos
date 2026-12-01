@@ -1,6 +1,6 @@
 import { day, startsWith } from '../../src/i18n.ts';
 import { expect, test } from '../../src/check.ts';
-import { atStep, BANK, expectHelp, menu, nextStep, openMenuEntry, plain, signIn, slot, status, t } from './steps.ts';
+import { atStep, BANK, expectHelp, expectMenuCurrent, nextStep, openMenuEntry, plain, signIn, slot, status, t } from './steps.ts';
 
 // The setup on its pages: the fiscal years and the settings on /settings,
 // an account of its own per project (code from the slot) with an opening
@@ -44,7 +44,7 @@ test('Einrichtung', async ({ page, vos }, info) => {
   const name = `Probekonto ${n}`;
   await page.getByRole('link', { name: startsWith(t('settings.cards.accounts')) }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('accounts.title') })).toBeVisible();
-  await expect(menu(page).getByRole('link', { name: t('nav.setup'), exact: true })).toHaveAttribute('aria-current', 'page');
+  await expectMenuCurrent(page, 'nav.setup');
   await expectHelp(page.locator('header'), 'konten', t('help.link'), SETUP_HELP);
   const create = page.getByRole('button', { name: t('accounts.create'), exact: true });
   await create.click();
@@ -137,7 +137,7 @@ test('Einrichtung', async ({ page, vos }, info) => {
   await page.goto('/setup?step=1');
   await atStep(page, 1, 'fiscal_year', false);
   const intro = page.locator('[data-setup-intro]');
-  await expect(menu(page).getByRole('link', { name: t('nav.setup'), exact: true })).toHaveAttribute('aria-current', 'page');
+  await expectMenuCurrent(page, 'nav.setup');
   await expect(page.getByText(t('setup.hint'), { exact: true })).toBeVisible();
   await expectHelp(intro, 'geschaeftsjahr', t('help.link'), SETUP_HELP);
   await expect(page.getByText(t('setup.fiscal_year.done', { year }), { exact: true })).toBeVisible();

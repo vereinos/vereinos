@@ -127,7 +127,7 @@ describe('other rights', () => {
     await until(() => app.text().includes('Beitrag Verein'));
     expect(app.text()).toContain('B1 · Barkasse');
     expect(app.text()).not.toContain(de.subCash.ledgerNote);
-    expect(navItems(app.container)).toEqual(['Kassenbuch', 'Buchen', 'Übersicht']);
+    expect(navItems(app.container)).toEqual(['Kassenbuch', 'Buchen', 'Übersicht', 'Eingangskorb']);
     await until(() => app.text().includes('Endbestand'));
     await menu(app.container, 'Übersicht');
     await until(() => server.callsTo('GET', '/api/years/2026/overview').length > 0);

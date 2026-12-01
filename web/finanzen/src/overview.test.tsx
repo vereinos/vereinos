@@ -295,19 +295,19 @@ describe('overview', () => {
     expect(app.text()).toContain(en('overview.budgetCsvHint'));
   });
 
-  it('is in the menu between Buchen and Einrichten, active on /overview, and locked without finanzen.lesen', async () => {
+  it('is in the menu between Buchen and Eingangskorb, active on /overview, and locked without finanzen.lesen', async () => {
     setUp();
     server.rights = [RIGHT_READ];
     const app = await renderApp({ path: '/overview?year=2026' });
     await until(() => app.text().includes(de('overview.lights.title')));
     const links = [...app.container.querySelectorAll('vos-nav a')];
-    expect(links.map((a) => a.textContent)).toEqual(['Kassenbuch', 'Übersicht']);
+    expect(links.map((a) => a.textContent)).toEqual(['Kassenbuch', 'Übersicht', 'Eingangskorb']);
     expect(links[1]!.getAttribute('aria-current')).toBe('page');
     expect(links[1]!.getAttribute('icon')).toBe('chart');
     server.rights = [RIGHT_READ, 'finanzen.buchen', 'finanzen.einrichten'];
     const all = await renderApp({ path: '/overview?year=2026' });
     await until(() => !!all.container.querySelector('vos-nav a'));
-    expect([...all.container.querySelectorAll('vos-nav a')].map((a) => a.textContent)).toEqual(['Kassenbuch', 'Buchen', 'Übersicht', 'Einrichten']);
+    expect([...all.container.querySelectorAll('vos-nav a')].map((a) => a.textContent)).toEqual(['Kassenbuch', 'Buchen', 'Übersicht', 'Eingangskorb', 'Einrichten']);
     server.rights = [];
     const none = await renderApp({ path: '/overview?year=2026' });
     await until(() => none.text().includes('Kein Zugriff'));

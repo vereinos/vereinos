@@ -42,7 +42,7 @@ describe('the cash book with finanzen.lesen and a sub cash box', () => {
     expect(app.text()).toContain(de.subCash.mixedNote);
     expect(app.text()).not.toContain(de.subCash.readOnly);
     expect(app.text()).not.toContain('Entwurf Bank');
-    expect(navItems(app.container)).toEqual(['Kassenbuch', 'Buchen', 'Übersicht']);
+    expect(navItems(app.container)).toEqual(['Kassenbuch', 'Buchen', 'Übersicht', 'Eingangskorb']);
 
     await click(button(app.container, 'K1 · Girokonto'));
     await until(() => app.text().includes('Beitrag Verein'));
@@ -60,7 +60,7 @@ describe('the cash book with finanzen.lesen and a sub cash box', () => {
     const app = await renderApp({ path: '/?account=acc-cash' });
     await until(() => app.text().includes('Kuchenverkauf'));
     await until(() => app.text().includes(de.subCash.mixedUnavailable));
-    expect(navItems(app.container)).toEqual(['Kassenbuch', 'Übersicht']);
+    expect(navItems(app.container)).toEqual(['Kassenbuch', 'Übersicht', 'Eingangskorb']);
     expect(queryButton(app.container, 'Buchen')).toBeUndefined();
     expect(app.text()).not.toContain(de.subCash.readOnly);
     expect(server.callsTo('GET', /^\/api\/drafts/)).toEqual([]);
@@ -70,7 +70,7 @@ describe('the cash book with finanzen.lesen and a sub cash box', () => {
     await until(() => server.callsTo('GET', '/api/me').length === before + 1);
     await until(() => !!queryButton(app.container, 'Buchen'));
     expect(app.text()).not.toContain(de.subCash.mixedUnavailable);
-    expect(navItems(app.container)).toEqual(['Kassenbuch', 'Buchen', 'Übersicht']);
+    expect(navItems(app.container)).toEqual(['Kassenbuch', 'Buchen', 'Übersicht', 'Eingangskorb']);
   });
 
   it.each([
@@ -80,7 +80,7 @@ describe('the cash book with finanzen.lesen and a sub cash box', () => {
     server.subCash = subCash;
     const app = await renderApp();
     await until(() => app.text().includes('Beitrag Verein'));
-    expect(navItems(app.container)).toEqual(['Kassenbuch', 'Übersicht']);
+    expect(navItems(app.container)).toEqual(['Kassenbuch', 'Übersicht', 'Eingangskorb']);
     if (subCash) expect(app.text()).toContain(de.subCash.readOnly);
     for (const [path, text] of [
       ['/book', de.subCash.noOwnBook],

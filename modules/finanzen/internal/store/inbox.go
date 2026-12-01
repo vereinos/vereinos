@@ -64,6 +64,9 @@ const (
 	SourceInvalid     = "invalid"
 	SourceUnavailable = "unavailable"
 	SourceMissing     = "missing"
+	// SourceStorage: the treasury could not store what the source
+	// delivered (its own database), no fault of the source.
+	SourceStorage = "storage"
 )
 
 // The audit of the inbox: no amounts, no texts.
@@ -619,9 +622,10 @@ func (s *Store) resetInboxCursors(ctx context.Context, tx *sql.Tx, sub string) e
 }
 
 // InboxSourceFailed counts a failed fetch of module with code (invalid,
-// unavailable or missing); the cursor stays. It returns the source after.
+// unavailable, missing or storage); the cursor stays. It returns the
+// source after.
 func (s *Store) InboxSourceFailed(ctx context.Context, module, code string) (LedgerSource, error) {
-	if code != SourceInvalid && code != SourceUnavailable && code != SourceMissing {
+	if code != SourceInvalid && code != SourceUnavailable && code != SourceMissing && code != SourceStorage {
 		return LedgerSource{}, invalid("code")
 	}
 	var out LedgerSource

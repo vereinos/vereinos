@@ -48,11 +48,32 @@ export function menu(page: Page): Locator {
   return page.locator('vos-nav[group="finanzen"]').getByRole('navigation');
 }
 
-/** Opens an entry of the module menu (up to five entries with the group, all in the bar). */
+/**
+ * Opens an entry of the module menu. <vos-nav> shows four entries and puts
+ * the rest under "Mehr" (sdk/nav.md; with the group page of the test core
+ * that is the inbox and the setup): such an entry is reached through
+ * "Mehr" and checked by the address, the others by aria-current.
+ */
 export async function openMenuEntry(page: Page, key: string): Promise<void> {
-  const entry = menu(page).getByRole('link', { name: t(key), exact: true });
+  const inBar = menu(page).getByRole('link', { name: t(key), exact: true });
+  const shown = await inBar.isVisible();
+  let entry = inBar;
+  if (!shown) {
+    await menu(page).getByRole('button', { name: bar('navMore') }).click();
+    entry = page.getByRole('dialog', { name: bar('navMore') }).getByRole('link', { name: t(key), exact: true });
+  }
+  await expect(entry).toBeVisible();
+  const href = (await entry.getAttribute('href')) ?? '';
   await entry.click();
-  await expect(entry).toHaveAttribute('aria-current', 'page');
+  if (shown) await expect(inBar).toHaveAttribute('aria-current', 'page');
+  else await expect(page).toHaveURL(new RegExp(`${href.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+}
+
+/** The entry of key is the current one: marked in the bar, or under "Mehr", which is then marked. */
+export async function expectMenuCurrent(page: Page, key: string): Promise<void> {
+  const inBar = menu(page).getByRole('link', { name: t(key), exact: true });
+  if (await inBar.isVisible()) await expect(inBar).toHaveAttribute('aria-current', 'page');
+  else await expect(menu(page).getByRole('button', { name: bar('navMore') })).toHaveAttribute('data-active', 'true');
 }
 
 /** The status line of the page with text. */

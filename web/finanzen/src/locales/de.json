@@ -7,6 +7,7 @@
     "ledger": "Kassenbuch",
     "book": "Buchen",
     "overview": "Übersicht",
+    "inbox": "Eingangskorb",
     "toLedger": "Zum Kassenbuch",
     "setup": "Einrichten"
   },
@@ -1876,5 +1877,269 @@
   "approvalNotice": {
     "sent": "Wer die Rolle für Benachrichtigungen hat, bekommt eine Nachricht.",
     "tell": "Sag ihr Bescheid – sie bekommt keine Nachricht."
+  },
+  "inbox": {
+    "title": "Eingangskorb",
+    "subtitle": "Buchungsvorschläge aus Spenden und Beiträgen: ansehen, buchen oder ignorieren.",
+    "help": "Hilfe zum Eingangskorb",
+    "connect": "Quelle anschließen",
+    "fetchAll": "Alle abholen",
+    "readOnly": "Du kannst den Eingangskorb ansehen. Anschließen, Abholen und Entscheiden geht mit dem Recht Buchen.",
+    "empty": {
+      "title": "Noch keine Quelle angeschlossen",
+      "text": "Schließe Spenden oder Beiträge an, dann holt die Kasse deren Buchungsvorschläge hierher.",
+      "line": "Noch keine Quelle angeschlossen.",
+      "readOnly": "Eine Person mit dem Recht Buchen kann Spenden oder Beiträge anschließen.",
+      "noneAvailable": "Gerade bietet keine Quelle Vorschläge an: Spenden und Beiträge sind nicht installiert, oder der Kern ist nicht erreichbar.",
+      "nothingOpen": "Nichts offen",
+      "nothingOpenText": "Alle Vorschläge sind entschieden. Neue kommen mit dem nächsten Abholen.",
+      "noMatch": "Keine Vorschläge für diese Filter",
+      "noMatchText": "Wähle andere Filter oder setze sie zurück.",
+      "reset": "Filter zurücksetzen"
+    },
+    "wizard": {
+      "title": "Quelle anschließen",
+      "step": "Schritt {{step}} von {{steps}}",
+      "connect": "Anschließen",
+      "later": "Später",
+      "notNow": "Jetzt nicht",
+      "hint": "Den Assistenten findest du jederzeit über „Quelle anschließen“ im Eingangskorb.",
+      "source": {
+        "title": "Quelle wählen",
+        "intro": "Aus welchem Modul sollen Buchungsvorschläge kommen?",
+        "legend": "Quelle",
+        "kinds": "Liefert: {{kinds}}",
+        "unreachable": "Der Kern erreicht die Quelle gerade nicht. Anschließen geht trotzdem, abholen erst, wenn sie wieder erreichbar ist.",
+        "need": "Bitte wähle eine Quelle."
+      },
+      "cutoff": {
+        "title": "Stichtag festlegen",
+        "intro": "Einträge vor dem Stichtag hast du schon von Hand gebucht. Die Kasse holt sie zwar ab, legt sie aber gleich als ignoriert ab, damit nichts doppelt zählt.",
+        "fixed": "Der Stichtag ist nach dem Anschließen fest.",
+        "label": "Stichtag",
+        "hintDefault": "Vorschlag: 1. Januar des frühesten offenen Geschäftsjahres.",
+        "need": "Bitte wähle einen Tag."
+      },
+      "check": {
+        "title": "Prüfen und anschließen",
+        "intro": "Bitte prüfe die Angaben. Mit „Anschließen“ ist der Stichtag fest.",
+        "source": "Quelle",
+        "cutoff": "Stichtag"
+      },
+      "done": "{{name}} ist angeschlossen. Hole jetzt die ersten Vorschläge ab.",
+      "fetchNow": "Jetzt abholen"
+    },
+    "sources": {
+      "title": "Quellen",
+      "cutoff": "Stichtag",
+      "lastOk": "Zuletzt abgeholt",
+      "never": "noch nie",
+      "open": "Offene Vorschläge",
+      "conflicts": "Offene Konflikte",
+      "fetch": "Jetzt abholen",
+      "fetchLabel": "Jetzt abholen: {{name}}",
+      "show": "Vorschläge ansehen",
+      "showLabel": "Vorschläge ansehen: {{name}}",
+      "help": "Hilfe zu Störungen"
+    },
+    "source": {
+      "error": {
+        "invalid": "Die Quelle liefert ungültige Daten.",
+        "unavailable": "Die Quelle ist nicht erreichbar.",
+        "missing": "Die Quelle ist nicht mehr installiert oder bietet keine Vorschläge mehr an.",
+        "storage": "Die Kasse konnte die Vorschläge gerade nicht speichern. Das ist ein vorübergehendes Problem beim Speichern auf diesem Server, kein Fehler der Quelle.",
+        "other": "Das letzte Abholen ist fehlgeschlagen."
+      },
+      "since": "Seit {{since}} ({{count}} Versuche).",
+      "since_one": "Seit {{since}} (1 Versuch).",
+      "unreachable": "Der Kern meldet die Quelle gerade als nicht erreichbar.",
+      "notListed": "Die Quelle wird vom Kern nicht mehr gemeldet.",
+      "coreDown": "Der Kern ist gerade nicht erreichbar. Das betrifft nicht die Quelle; der Stand oben ist der zuletzt gespeicherte."
+    },
+    "fetch": {
+      "running": "Wird abgeholt … das kann bis zu 30 Sekunden dauern.",
+      "title": "Ergebnis des Abholens",
+      "result": "{{name}}: {{stored}} neu, {{ignored}} ignoriert, {{superseded}} ersetzt, {{conflicts}} Konflikte.",
+      "nothing": "{{name}}: nichts Neues.",
+      "nothingYet": "{{name}}: diesmal nichts.",
+      "more": "Es gibt noch mehr – bitte erneut abholen.",
+      "again": "Erneut abholen",
+      "error": {
+        "invalid": "{{name}}: liefert ungültige Daten.",
+        "unavailable": "{{name}}: nicht erreichbar.",
+        "missing": "{{name}}: nicht mehr installiert oder ohne Vorschläge.",
+        "storage": "{{name}}: Die Kasse konnte gerade nicht speichern, bitte später erneut abholen.",
+        "other": "{{name}}: Abholen fehlgeschlagen."
+      }
+    },
+    "list": {
+      "title": "Vorschläge",
+      "filters": "Filter",
+      "source": "Quelle",
+      "allSources": "Alle Quellen",
+      "state": "Zustand",
+      "year": "Jahr",
+      "allYears": "Alle Jahre",
+      "conflict": "nur offene Konflikte",
+      "conflictHelp": "Hilfe zu Konflikten",
+      "more": "Mehr laden",
+      "income": "Einnahme",
+      "expense": "Ausgabe",
+      "conflictMark": "Konflikt"
+    },
+    "state": {
+      "NEW": "Offen",
+      "BOOKED": "Gebucht",
+      "MATCHED": "Verknüpft",
+      "IGNORED": "Ignoriert",
+      "SUPERSEDED": "Ersetzt",
+      "all": "Alle"
+    },
+    "reason": {
+      "before_cutoff": "vor dem Stichtag",
+      "booked_by_hand": "schon von Hand gebucht",
+      "not_ours": "gehört nicht in diese Kasse",
+      "no_change": "ändert nichts",
+      "source_error": "Fehler der Quelle",
+      "conflict": "Konflikt ignoriert",
+      "new_rev": "neuere Fassung da",
+      "old_rev": "ältere Fassung",
+      "reversed": "von der Quelle storniert"
+    },
+    "entry": {
+      "title": "Vorschlag",
+      "back": "Zum Eingangskorb",
+      "notFound": "Diesen Vorschlag gibt es nicht.",
+      "notFoundText": "Vielleicht ist der Link alt. Im Eingangskorb stehen alle Vorschläge.",
+      "data": "Eintrag der Quelle",
+      "source": "Quelle",
+      "kind": "Art",
+      "date": "Tag",
+      "amount": "Betrag",
+      "text": "Text",
+      "count": "Anzahl",
+      "hints": "Hinweise",
+      "docRef": "Beleg der Quelle",
+      "lineKey": "Bankzeile",
+      "state": "Zustand",
+      "accountHint": {
+        "BANK": "Bank",
+        "CASH": "Bar"
+      },
+      "categoryHint": "Kategorie {{key}}",
+      "help": "Hilfe zum Entscheiden",
+      "toEntry": "Buchung {{docNo}} im Kassenbuch",
+      "toEntryPlain": "Buchung im Kassenbuch",
+      "block": {
+        "decided": "Dieser Vorschlag ist schon entschieden.",
+        "conflict": "Erst den Konflikt unten entscheiden, dann lässt sich der Vorschlag buchen oder ignorieren.",
+        "old_rev": "Eine neuere Fassung dieses Eintrags hat ihn ersetzt.",
+        "reverse": "Eine frühere Fassung dieses Eintrags ist schon gebucht. Storniere erst diese Buchung im Kassenbuch; danach lässt sich diese Fassung buchen. Ignorieren geht jederzeit.",
+        "lineKey": "Diese Bankzeile ist schon gebucht. Damit nichts doppelt zählt, bucht der Eingangskorb sie nicht noch einmal. Ignorieren geht, zum Beispiel mit „schon von Hand gebucht“.",
+        "reversal": "Das ist ein Storno der Quelle. Er wird nicht gebucht, sondern gehört zum Storno der Buchung im Kassenbuch. Ignorieren geht jederzeit."
+      },
+      "closedYear": "Das Jahr des Eintrags ist abgeschlossen. Wähle einen Buchungstag in einem offenen Jahr; die Buchung zählt dann als Nachbuchung.",
+      "future": "Der Tag des Eintrags liegt in der Zukunft. Buchen geht erst ab diesem Tag."
+    },
+    "book": {
+      "title": "Buchen",
+      "account": "Konto",
+      "accountChoose": "Konto wählen",
+      "day": "Buchungstag",
+      "dayHint": "Nicht vor dem Tag des Eintrags.",
+      "text": "Buchungstext",
+      "category": "Kategorie",
+      "categoryChoose": "Kategorie wählen",
+      "costCenter": "Kostenstelle",
+      "costCenterNone": "keine",
+      "amount": "Betrag: {{amount}} ({{kind}}), eine Position über den ganzen Betrag.",
+      "submit": "Buchen",
+      "duplicateHint": "Es gibt schon eine ähnliche Buchung. Vor dem Buchen fragt die Kasse nach.",
+      "done": "Gebucht als Beleg {{docNo}}.",
+      "need": {
+        "account": "Bitte wähle ein Konto.",
+        "day": "Bitte wähle einen Buchungstag.",
+        "dayAfterEntry": "Der Buchungstag liegt vor dem Tag des Eintrags.",
+        "dayNotAhead": "Der Buchungstag liegt in der Zukunft.",
+        "text": "Bitte gib einen Text ein.",
+        "textLength": "Der Text ist länger als 140 Zeichen.",
+        "area": "Bitte wähle einen Bereich.",
+        "category": "Bitte wähle eine Kategorie."
+      }
+    },
+    "duplicate": {
+      "title": "Vielleicht schon gebucht",
+      "text": "Es gibt Buchungen mit gleichem Betrag und gleicher Richtung bis drei Tage um den Tag des Eintrags. Prüfe sie, bevor du buchst.",
+      "docNo": "Beleg",
+      "account": "Konto",
+      "day": "Tag",
+      "confirm": "Trotzdem buchen",
+      "help": "Hilfe zu Doppelbuchungen"
+    },
+    "ignore": {
+      "open": "Ignorieren",
+      "title": "Vorschlag ignorieren",
+      "legend": "Grund",
+      "submit": "Ignorieren",
+      "need": "Bitte wähle einen Grund.",
+      "done": "Der Vorschlag ist ignoriert.",
+      "help": "Hilfe zum Ignorieren",
+      "hint": {
+        "booked_by_hand": "Du hast den Betrag schon selbst im Kassenbuch gebucht.",
+        "not_ours": "Der Eintrag gehört in eine andere Kasse.",
+        "no_change": "Der Eintrag ändert am Kassenbestand nichts.",
+        "source_error": "Die Quelle hat sich geirrt; sie soll eine berichtigte Fassung liefern."
+      }
+    },
+    "conflict": {
+      "title": "Konflikt",
+      "text": "Die Quelle hat diesen Eintrag später mit anderem Inhalt geliefert, aber unter derselben Fassung. Gebucht wird nie die abweichende Fassung.",
+      "decided": "Der Konflikt ist entschieden; die abweichende Fassung bleibt als Nachweis.",
+      "field": "Feld",
+      "stored": "Gespeichert",
+      "delivered": "Neu geliefert",
+      "none": "–",
+      "keep": "Gespeicherte Fassung behalten",
+      "ignore": "Ignorieren",
+      "kept": "Die gespeicherte Fassung gilt.",
+      "ignored": "Der Vorschlag ist ignoriert.",
+      "help": "Hilfe zu Konflikten",
+      "fields": {
+        "kind": "Art",
+        "date": "Tag",
+        "direction": "Richtung",
+        "amount_cents": "Betrag",
+        "account_hint": "Konto-Hinweis",
+        "area_hint": "Bereich-Hinweis",
+        "category_hint": "Kategorie-Hinweis",
+        "text": "Text",
+        "count": "Anzahl",
+        "line_key": "Bankzeile",
+        "reverses": "Storno zu",
+        "doc_ref": "Beleg der Quelle"
+      }
+    },
+    "error": {
+      "invalid_cutoff": "Der Stichtag muss zwischen dem 1. Januar des frühesten offenen Geschäftsjahres und dem 31. Dezember des spätesten liegen.",
+      "no_open_year": "Es ist kein Geschäftsjahr eröffnet. Eröffne erst ein Jahr unter Einrichten.",
+      "already_connected": "Diese Quelle ist schon angeschlossen. Die Seite zeigt jetzt den aktuellen Stand.",
+      "too_many_sources": "Es sind schon 20 Quellen angeschlossen; mehr nimmt die Kasse nicht.",
+      "unknown_source": "Der Kern kennt diese Quelle nicht mehr. Die Seite zeigt jetzt den aktuellen Stand.",
+      "core_unavailable": "Der Kern ist gerade nicht erreichbar. Bitte versuche es in ein paar Minuten noch einmal.",
+      "fetch_running": "Es wird gerade schon abgeholt. Bitte warte einen Moment und versuche es dann noch einmal.",
+      "restore_unconfirmed": "Nach einer Wiederherstellung ist der Eingangskorb gesperrt, bis die nächsten Belegnummern im Kassenbuch bestätigt sind.",
+      "not_found": "Diesen Vorschlag oder diese Quelle gibt es nicht mehr. Bitte lade die Seite neu.",
+      "invalid": "Eine Angabe passt nicht. Bitte prüfe die Felder.",
+      "amount_mismatch": "Der Betrag der Buchung passt nicht zum Vorschlag. Bitte lade die Seite neu.",
+      "payload_mismatch": "Der Vorschlag hat sich inzwischen geändert. Die Seite zeigt jetzt den neuen Stand – bitte prüfe ihn und entscheide noch einmal.",
+      "conflict_mismatch": "Der Konflikt hat sich inzwischen geändert. Die Seite zeigt jetzt den neuen Stand – bitte prüfe ihn und entscheide noch einmal.",
+      "inbox_decided": "Jemand hat den Vorschlag inzwischen entschieden. Die Seite zeigt jetzt den neuen Stand.",
+      "inbox_conflict": "Zu diesem Vorschlag gibt es einen offenen Konflikt. Entscheide erst den Konflikt.",
+      "use_match": "Ein Storno der Quelle wird nicht gebucht, sondern mit dem Storno der Buchung verknüpft.",
+      "reverse_first": "Eine frühere Fassung ist schon gebucht. Storniere erst diese Buchung im Kassenbuch.",
+      "line_key_known": "Diese Bankzeile ist schon gebucht. Die Seite zeigt jetzt die Buchung dazu.",
+      "possible_duplicate": "Es gibt inzwischen eine ähnliche Buchung. Bitte prüfe sie, bevor du buchst.",
+      "forbidden": "Dafür fehlt dir das Recht. Entscheiden darf, wer Lesen und Buchen hat."
+    }
   }
 }
