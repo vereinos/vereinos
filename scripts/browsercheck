@@ -122,6 +122,7 @@ if [ "$core_mode" = 0 ]; then
 	mixed_rights=""
 	auditor_rights=""
 	co_auditor_rights=""
+	confirm_rights=""
 	case $module in
 	imkerei) rights="imkerei.staende.lesen,imkerei.staende.schreiben,imkerei.nachweise.drucken,imkerei.verkauf" ;;
 	chat)
@@ -157,6 +158,9 @@ if [ "$core_mode" = 0 ]; then
 		# the pass Vorjahr; Ole confirms too, so the report names a right.
 		auditor_rights="finanzen.lesen,finanzen.pruefen"
 		co_auditor_rights="finanzen.lesen,finanzen.pruefen,finanzen.bestaetigen"
+		# Vera (cookie vera) may confirm but not read: the page of the
+		# missing right (freigaben, 2026.11.71).
+		confirm_rights="finanzen.bestaetigen"
 		probe_args="-members-optional"
 		[ "$break_secret" = 0 ] || wrong "--break-secret geht nur mit der Imkerei: die Kasse ruft das Register nie ab, ein falsches Secret fiele erst in den Abläufen auf (docs/browserpruefung.md)"
 		;;
@@ -424,7 +428,7 @@ else
 		--tmpfs /tmp:size=1m,mode=1777 \
 		-v "$secretshost/core:/run/secrets/oidc_client_secret:ro" -v "$manifesthost:/module.json:ro" \
 		"$image_core" -manifest /module.json -secret-file /run/secrets/oidc_client_secret \
-		-rights "$rights" -selftest-socket /tmp/selftest.sock -group /group -partial-rights "$partial_rights" -mixed-rights "$mixed_rights" -auditor-rights "$auditor_rights" -co-auditor-rights "$co_auditor_rights" -selfservice /selfservice >/dev/null 2>>"$out/build.log" ||
+		-rights "$rights" -selftest-socket /tmp/selftest.sock -group /group -partial-rights "$partial_rights" -mixed-rights "$mixed_rights" -auditor-rights "$auditor_rights" -co-auditor-rights "$co_auditor_rights" -confirm-rights "$confirm_rights" -selfservice /selfservice >/dev/null 2>>"$out/build.log" ||
 		setup_failed "Der Testkern ließ sich nicht starten (siehe build.log)."
 	docker logs -f "$core" >"$out/testcore.log" 2>&1 &
 	logpids="$logpids $!"

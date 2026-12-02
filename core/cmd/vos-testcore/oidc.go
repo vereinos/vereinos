@@ -195,6 +195,8 @@ func (tc *TestCore) token(w http.ResponseWriter, r *http.Request) {
 		rights = tc.auditor
 	case g.person == ole:
 		rights = tc.coAuditor
+	case g.person == vera:
+		rights = tc.confirm
 	}
 	if rights == nil {
 		rights = []string{}

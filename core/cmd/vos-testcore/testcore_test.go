@@ -1319,13 +1319,15 @@ func TestRunMixedRights(t *testing.T) {
 	}
 }
 
-// Ina (cookie ina) and Ole (cookie ole) sign in with exactly the rights of
-// -auditor-rights and -co-auditor-rights, in the ID token and in the top
+// Ina (cookie ina), Ole (cookie ole) and Vera (cookie vera) sign in with
+// exactly the rights of -auditor-rights, -co-auditor-rights and
+// -confirm-rights, in the ID token and in the top
 // bar; neither holds a role, is a member or touches Anna's rights.
 func TestAuditors(t *testing.T) {
 	h := newCoreFrom(t, newFakeModule(t), "", func(c *Config) {
 		c.AuditorRights = []string{"imkerei.staende.lesen"}
 		c.CoAuditorRights = []string{"imkerei.staende.lesen", "imkerei.helfen"}
+		c.ConfirmRights = []string{"imkerei.helfen"}
 	}).Handler()
 	for _, tc := range []struct {
 		cookie string
@@ -1334,6 +1336,7 @@ func TestAuditors(t *testing.T) {
 	}{
 		{"ina", ina, `["imkerei.staende.lesen"]`},
 		{"ole", ole, `["imkerei.staende.lesen","imkerei.helfen"]`},
+		{"vera", vera, `["imkerei.helfen"]`},
 		{"", anna, `["imkerei.staende.lesen","imkerei.staende.schreiben"]`},
 	} {
 		t.Run(tc.want.Name, func(t *testing.T) {
@@ -1375,7 +1378,7 @@ func TestAuditors(t *testing.T) {
 			}
 		})
 	}
-	for _, p := range []Person{ina, ole} {
+	for _, p := range []Person{ina, ole, vera} {
 		if member, _ := (personRights{}).HasMember(context.Background(), p.Sub); member {
 			t.Errorf("%s has a member", p.Name)
 		}
@@ -1386,13 +1389,14 @@ func TestAuditors(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, r := range body.Roles {
-		if slices.Contains(r.Members, ina.Sub) || slices.Contains(r.Members, ole.Sub) {
+		if slices.Contains(r.Members, ina.Sub) || slices.Contains(r.Members, ole.Sub) || slices.Contains(r.Members, vera.Sub) {
 			t.Errorf("role %s holds an auditor: %+v", r.ID, r.Members)
 		}
 	}
 }
 
-// -auditor-rights and -co-auditor-rights reach Ina and Ole through run; a
+// -auditor-rights, -co-auditor-rights and -confirm-rights reach Ina, Ole
+// and Vera through run; a
 // right outside provides.rights stops the start.
 func TestRunAuditorRights(t *testing.T) {
 	secret := filepath.Join(t.TempDir(), "secret")
@@ -1400,7 +1404,7 @@ func TestRunAuditorRights(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifest := filepath.Join("..", "..", "..", "modules", "finanzen", "module.json")
-	for _, flag := range []string{"-auditor-rights", "-co-auditor-rights"} {
+	for _, flag := range []string{"-auditor-rights", "-co-auditor-rights", "-confirm-rights"} {
 		err := run(quiet, []string{"-manifest", manifest, "-secret-file", secret, "-rights", "finanzen.lesen", flag, "finanzen.pruefen,core.admin"})
 		if err == nil || !strings.Contains(err.Error(), `"core.admin" is not in provides.rights`) {
 			t.Errorf("%s with a right outside provides.rights: %v, want refused", flag, err)
