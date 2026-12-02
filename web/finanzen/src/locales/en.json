@@ -226,7 +226,13 @@
       "cash_negative_approvalCount": "The count could not be saved: with the difference the box would be below zero on {{day}}. The approval stays open. Decline the request or ask the person who counted to withdraw it, count again and request again.",
       "invalid_approvalCount": "The count could not be saved: the requested details no longer fit, a category say. The approval stays open. Decline the request or ask the person who counted to withdraw it and make it again.",
       "same_person_approvalCount": "You cannot confirm your own count. A second person with “Book” or “Confirm” has to do that. The list has been reloaded.",
-      "expired_approvalCount": "The approval has expired (7 days without a decision). The count is not saved; the list has been reloaded. A new request goes with a new count."
+      "expired_approvalCount": "The approval has expired (7 days without a decision). The count is not saved; the list has been reloaded. A new request goes with a new count.",
+      "setting_changed": "The setting has changed meanwhile. The page has been reloaded – check it and try again.",
+      "setting_changed_approvalSetting": "The role could not be taken: the role for notifications is no longer the one of the request. Nothing is changed, the approval stays open. Decline the request or ask the requesting person to withdraw it and request again.",
+      "setting_changed_approvalSettingMine": "The role for notifications is no longer the one of your request. Withdraw your request and request the role again.",
+      "unknown_role_approvalSetting": "The requested role no longer exists in the club. Nothing is changed, the approval stays open. Decline the request or ask the requesting person for a new request with a role that exists.",
+      "unknown_role_approvalSettingMine": "The requested role no longer exists in the club. Withdraw your request and request a role that exists.",
+      "approval_pending_settings": "A request for the role for notifications is already waiting for approval. Nothing is saved. Under “Approvals” it can be confirmed, declined or withdrawn; then you can request again."
     }
   },
   "banner": {
@@ -475,7 +481,7 @@
       "state": "State",
       "on": "on",
       "off": "off",
-      "text": "When on, a reversal, a closing of the year, opening or closing an event cash box, switching off or a change of an account (creating, deactivating, cash mode, sub cash box, opening balance) or a count with a difference takes effect only once another person confirms it on the page “Approvals” within 7 days – then in the name of the person who requested it. {{notice}} Ordinary entries and counts without a difference are not covered. Switching on and off is written to the audit log.",
+      "text": "When on, a reversal, a closing of the year, opening or closing an event cash box, switching off or a change of an account (creating, deactivating, cash mode, sub cash box, opening balance) or a count with a difference or another role for notifications takes effect only once another person confirms it on the page “Approvals” within 7 days – then in the name of the person who requested it. {{notice}} Ordinary entries and counts without a difference are not covered. Switching on and off is written to the audit log.",
       "warning": "Afterwards you cannot switch it off on your own. So first give at least one second person the right “Confirm” – with it they can approve everything. “Book” alone is enough only for reversals.",
       "how": "How a second account gets the right: whoever manages roles in VereinOS (usually the administration) gives a role the right “Confirm approvals as the second person” under Administration → Roles and assigns the role to the second account under Administration → Accounts.",
       "rolesHelp": "Help: roles",
@@ -485,6 +491,8 @@
         "reverseRights": "“Book” or “Confirm”",
         "closeYear": "Closing of the year",
         "closeYearRights": "“Close” or “Confirm”",
+        "notifyRole": "Role for notifications",
+        "notifyRoleRights": "“Confirm” or “Set up the treasury”",
         "off": "Switching off",
         "offRights": "“Confirm” or “Set up the treasury”",
         "cashBox": "Opening or closing an event cash box",
@@ -1539,7 +1547,8 @@
       "CONFIRMED": "confirmed",
       "CARRIED": "carried from the closing",
       "FOUR_EYES_ON": "four-eyes principle switched on",
-      "FOUR_EYES_OFF": "four-eyes principle switched off"
+      "FOUR_EYES_OFF": "four-eyes principle switched off",
+      "NOTIFY_ROLE": "Role for notifications changed"
     },
     "change": {
       "settings": "Settings of the treasury",
@@ -1862,7 +1871,7 @@
   },
   "approvals": {
     "title": "Approvals",
-    "subtitle": "Reversals, closings, opening and closing cash boxes, counts with a difference, changes of accounts and switching off four eyes waiting for a second person, and the decided ones. Exactly what stands here is confirmed.",
+    "subtitle": "Reversals, closings, opening and closing cash boxes, counts with a difference, changes of accounts, the role for notifications and switching off four eyes waiting for a second person, and the decided ones. Exactly what stands here is confirmed.",
     "help": "Approvals in the help",
     "off": "Four eyes is switched off: new reversals, closings, event cash boxes, counts with a difference and changes of accounts take effect at once. Open approvals can still be decided.",
     "open": "Open",
@@ -2608,5 +2617,120 @@
       "declineText": "The count is not saved and nothing is booked. The box still counts as not counted.",
       "declineDone": "Request declined. The box still counts as not counted."
     }
+  },
+  "settingChange": {
+    "hint": "Four eyes is on: this role gets the messages about approvals, so a second person checks the change. Until someone with “Confirm” or “Set up the treasury” agrees, the current role applies.",
+    "request": "Save and request the role",
+    "requested": "New role for notifications requested – it applies as soon as a second person with “Confirm” or “Set up the treasury” agrees. Until then the current role stays; the other settings are saved. {{notice}}",
+    "notice": {
+      "sent": "The message goes to the current role.",
+      "tell": "No message goes out. Let the second person know: they find the request under “Approvals”."
+    },
+    "setupGoOn": "You can go on and finish the setup. The new role applies as soon as a second person confirms it under “Approvals”.",
+    "toApprovals": "To the approvals",
+    "card": {
+      "title": "Settings: role for notifications",
+      "role": "Role for notifications",
+      "change": "{{before}} → {{after}}",
+      "default": "{{role}} (default)",
+      "what": "What is confirmed: the new role. Messages about approvals then go to this role, as do the monthly balance, reminders to count and reports of disturbances.",
+      "mineText": "You requested the new role. Another person with “Confirm” or “Set up the treasury” must confirm it. {{notice}}",
+      "othersDecide": "A person with the right “Confirm” or “Set up the treasury” can confirm or decline, such as the board. “Book” alone is not enough.",
+      "withdrawTitle": "Withdraw the request?",
+      "withdrawText": "The current role stays. If needed, you make a new request under Set up → Settings.",
+      "withdrawDone": "Request withdrawn. The current role stays.",
+      "confirmTitle": "Confirm the new role for notifications?",
+      "confirmText": "With your confirmation the new role applies at once, in the name of the person who requested it. Check that someone in this role reads the messages. If the role was set otherwise since the request, nothing happens.",
+      "confirmButton": "Take the role",
+      "confirmDone": "Confirmed. Messages now go to the new role.",
+      "declineTitle": "Decline the request?",
+      "declineText": "The current role stays. A new request is possible afterwards.",
+      "declineDone": "Request declined. The current role stays."
+    }
+  },
+  "reconciliation": {
+    "title": "Reconciliation with the sources",
+    "help": "Help on reconciliation",
+    "intro": "The treasury asks every source connected to the ledger inbox which entries it has for {{year}} and compares them with the ledger inbox.",
+    "needRead": "The reconciliation also needs the right to read (“View the cash book, accounts and reports”). The administration grants it in your role.",
+    "loading": "The treasury is reconciling with the sources. This can take up to 20 seconds.",
+    "again": "Reconcile again",
+    "checkedAt": "Reconciliation as of {{time}}",
+    "notStored": "The reconciliation is not stored; the page keeps the result only briefly (about a minute). For a new one, tap “Reconcile again”. It is neither in the audit draft nor in the audit report. Note the result with date and time if it matters for your audit.",
+    "busy": "A reconciliation is running right now. You can reconcile again in a few seconds.",
+    "waiting": "A short rest after the last reconciliation. It goes on in a moment …",
+    "notChecked": "The entries of this source are not checked.",
+    "failed": "The reconciliation did not work. Please reconcile again; if it stays so, ask the administration.",
+    "verdict": {
+      "no_sources": "No source is connected to the ledger inbox, so nothing was reconciled. What is not connected, such as donations or fees, is not checked here.",
+      "deviations": "The treasury and the sources differ. Below, each source says what does not agree.",
+      "incomplete": "Not every source answered completely. Whether the treasury and the sources agree cannot be told like this.",
+      "pending": "No difference so far, but not everything is fetched or decided yet. Below it says what is still missing.",
+      "ok": "The treasury and the sources match."
+    },
+    "alsoIncomplete": "Besides, not every source answered completely.",
+    "state": {
+      "complete": "answer complete",
+      "unavailable": "cannot be reached",
+      "invalid": "answer unusable",
+      "missing": "no longer there",
+      "busy": "busy",
+      "too_many": "too many entries",
+      "changed": "changed during the reconciliation",
+      "timeout": "time ran out"
+    },
+    "todo": {
+      "unavailable": "The source did not answer. Reconcile again later; if it stays so, ask the administration.",
+      "invalid": "The source sent an answer the treasury cannot use. Please tell the administration.",
+      "missing": "The source is no longer installed or delivers no more entries. The administration knows why.",
+      "busy": "The system is busy right now. Reconcile again in a few minutes.",
+      "too_many": "The source has more entries this year than a reconciliation can read (100,000). Please tell the administration.",
+      "changed": "The source was just restored from a backup or set up again. Reconcile again.",
+      "timeout": "The sources are asked one after the other; time was up before this one was done. Reconcile again; if it stays so, ask the administration."
+    },
+    "finding": {
+      "clean": "Fine: everything from this source has reached the treasury and is decided.",
+      "deviation": "The treasury and the source differ, see below.",
+      "pending": "Not everything is fetched or decided yet, see below."
+    },
+    "cutoff": "Cutoff: {{day}} – from this day on the treasury follows the source.",
+    "group": {
+      "booked": "booked",
+      "matched": "matched",
+      "ignored_cutoff": "ignored (before the cutoff)",
+      "ignored": "ignored (other reason)",
+      "open": "still open",
+      "superseded": "outdated (there is a newer state)",
+      "gone": "no longer in the source",
+      "not_fetched": "not fetched yet",
+      "missing_in_cash": "missing in the treasury"
+    },
+    "explain": {
+      "booked": "Taken into the cash book as a new entry.",
+      "matched": "Nothing was booked here: the entry was assigned to an entry already in the cash book. Look at a few samples.",
+      "ignored_cutoff": "Lies before the cutoff and was therefore ignored when fetching; until then the treasury booked by hand. The list shows all ignored suggestions, with the reason.",
+      "ignored": "Someone ignored the suggestion on purpose, for example because it was booked by hand already. The list shows all ignored suggestions, with the reason.",
+      "open": "Fetched, but neither booked nor ignored. Whoever may book decides that in the ledger inbox.",
+      "superseded": "The source changed or reversed the entry later; the newer state counts.",
+      "gone": "The treasury has these entries, but the source no longer lists them for the year – for example because they were deleted there, moved to another day or restored from a backup.",
+      "not_fetched": "The source has these entries, but they are not in the ledger inbox yet. Whoever may book fetches them there with “Fetch now”.",
+      "missing_in_cash": "The source lists these entries, and the treasury should have received them when fetching – but it has not."
+    },
+    "link": {
+      "booked": "Booked suggestions of {{name}} from {{year}}",
+      "matched": "Matched suggestions of {{name}} from {{year}}",
+      "ignored_cutoff": "Ignored suggestions of {{name}} from {{year}}, including those before the cutoff",
+      "ignored": "Ignored suggestions of {{name}} from {{year}}, including those ignored for another reason",
+      "open": "Open suggestions of {{name}} from {{year}}",
+      "superseded": "Outdated suggestions of {{name}} from {{year}}",
+      "not_fetched": "{{name}} in the ledger inbox"
+    },
+    "hint": {
+      "missing_in_cash": "Pass these identifiers on to the treasurer and the administration; they clear up with the source what is behind it.",
+      "gone": "Ask the treasurer; they clear it up with the source. Each entry leads to its suggestion in the ledger inbox."
+    },
+    "missingItem": "Identifier of the entry: {{id}} (version {{rev}})",
+    "goneItem": "{{day}} · {{kind}} · {{amount}} · {{state}}",
+    "truncated": "Shown are the first {{max}} of {{count}}."
   }
 }

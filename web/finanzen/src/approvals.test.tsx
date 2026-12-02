@@ -72,6 +72,7 @@ describe('the switch of four eyes', () => {
       'Festkasse öffnen oder schließen:„Bestätigen“ oder „Einrichten“ und „Buchen“',
       'Kontoänderungen:„Bestätigen“ oder „Einrichten“',
       'Zählung mit Differenz:„Buchen“ oder „Bestätigen“',
+      'Rolle für Benachrichtigungen:„Bestätigen“ oder „Einrichten“',
       'Ausschalten:„Bestätigen“ oder „Einrichten“',
     ]);
     expect(box.textContent).toContain('Gewöhnliche Buchungen und Zählungen ohne Differenz sind davon nicht betroffen.');

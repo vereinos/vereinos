@@ -4,7 +4,7 @@ import { withLock } from '../../src/core.ts';
 import { day } from '../../src/i18n.ts';
 import { printWindow } from '../../src/printout.ts';
 import { slot, status, t } from '../finanzen/steps.ts';
-import { auditedYear, auditOf, INA, OLE, pastYears, show, signIn, signInAs } from './years.ts';
+import { allowBusyReconciliation, auditedYear, auditOf, INA, OLE, pastYears, show, signIn, signInAs } from './years.ts';
 
 // The audit of a closed year in the pass "Vorjahr" (docs/browserpruefung.md):
 // the set-up (setup.ts) closed the third year back and the year before
@@ -56,6 +56,7 @@ test('Prüfentwurf Y-2', async ({ page, vos }, info) => {
   const n = slot(info);
   await signIn(page);
   const { closed: year } = await pastYears(page);
+  allowBusyReconciliation(vos, year);
   const values = { year };
   await withLock('finanzen-vorjahr-y2', async () => {
     // 1. Anna kept the books: she reads, no form.
@@ -250,6 +251,7 @@ test('Prüfvermerk Y-3', async ({ page, vos }) => {
   test.setTimeout(120_000);
   await signIn(page);
   const year = await auditedYear(page);
+  allowBusyReconciliation(vos, year);
   await page.goto(`/audit?year=${year}`);
   const note = page.getByRole('article', { name: t('audit.note.title', { year }) });
   await expect(note).toBeVisible();
@@ -469,6 +471,7 @@ test('Verwerfen: Fokus danach', FOCUS, async ({ page }, info) => {
 async function report(page: Page, vos: Parameters<typeof printWindow>[1], step: string, inspect?: (win: Page) => Promise<void>): Promise<string> {
   await signIn(page);
   const year = await auditedYear(page);
+  allowBusyReconciliation(vos, year);
   await page.goto(`/audit?year=${year}`);
   const note = page.getByRole('article', { name: t('audit.note.title', { year }) });
   return printWindow(page, vos, () => note.getByRole('button', { name: t('audit.note.print'), exact: true }).click(), step, inspect);

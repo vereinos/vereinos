@@ -16,6 +16,7 @@ import type {
   AuditDraftInput,
   AuditNote,
   AuditPage,
+  AuditReconciliation,
   Category,
   Count,
   CountInput,
@@ -72,6 +73,8 @@ export class ApiError extends Error {
     readonly accounts?: string[],
     /** Why the inbox refused to take back an ignore (F8-ii-b). */
     readonly why?: string,
+    /** The seconds of a Retry-After of a 429. */
+    readonly retryAfter?: number,
   ) {
     super(`HTTP ${status}${code ? ` ${code}` : ''}`);
   }
@@ -83,14 +86,15 @@ function strings(v: unknown): string[] | undefined {
 }
 
 async function failure(resp: Response): Promise<ApiError> {
-  if (!(resp.headers.get('Content-Type') ?? '').includes('json')) return new ApiError(resp.status);
+  const wait = /^\d{1,4}$/.test(resp.headers.get('Retry-After') ?? '') ? Number(resp.headers.get('Retry-After')) : undefined;
+  if (!(resp.headers.get('Content-Type') ?? '').includes('json')) return new ApiError(resp.status, undefined, undefined, undefined, undefined, undefined, undefined, wait);
   try {
     const body = (await resp.json()) as Record<string, unknown>;
     const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
     const cents = typeof body.book_cents === 'number' && Number.isSafeInteger(body.book_cents) ? body.book_cents : undefined;
-    return new ApiError(resp.status, str(body.error), str(body.day), cents, strings(body.keys), strings(body.accounts), str(body.why));
+    return new ApiError(resp.status, str(body.error), str(body.day), cents, strings(body.keys), strings(body.accounts), str(body.why), wait);
   } catch {
-    return new ApiError(resp.status);
+    return new ApiError(resp.status, undefined, undefined, undefined, undefined, undefined, undefined, wait);
   }
 }
 
@@ -251,6 +255,8 @@ export const api = {
   auditDraftReport: (did: string) => getBlob(`/api/audit-drafts/${id(did)}/report`, 'text/html'),
   /** The report of the audit note to print, HTML. */
   auditReport: (year: number) => getBlob(`/api/years/${year}/audit/report`, 'text/html'),
+  /** The reconciliation of the year with the sources of the ledger inbox (finanzen.lesen and finanzen.pruefen), live, up to 20 s. */
+  auditReconciliation: (year: number) => request<AuditReconciliation>('GET', `/api/years/${year}/audit/reconciliation`),
   /** Every version of the budget of a year with its totals (F5-i). */
   budgets: (year: number) => request<Budgets>('GET', `/api/years/${year}/budgets`),
   budget: (bid: string) => request<BudgetDetail>('GET', `/api/budgets/${id(bid)}`),

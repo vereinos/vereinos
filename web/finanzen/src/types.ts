@@ -975,6 +975,20 @@ export const ACTION_OPEN_CASH_BOX = 'OPEN_CASH_BOX';
 export const ACTION_CLOSE_CASH_BOX = 'CLOSE_CASH_BOX';
 export const ACTION_ACCOUNT_CHANGE = 'ACCOUNT_CHANGE';
 export const ACTION_COUNT_DIFFERENCE = 'COUNT_DIFFERENCE';
+export const ACTION_SETTING_CHANGE = 'SETTING_CHANGE';
+
+/**
+ * The content of an approval of a change of a setting (action
+ * SETTING_CHANGE, F4d-ix): for now field notify_role; before is the
+ * stored role it is bound to, after the role that takes effect, each
+ * null for the default role.
+ */
+export interface SettingChangePayload {
+  action: string;
+  field: string;
+  before: string | null;
+  after: string | null;
+}
 
 /**
  * The content of an approval of a count with a difference (action
@@ -1084,8 +1098,8 @@ export interface Approval {
   id: string;
   action: string;
   object_id: string;
-  /** By action: ReversePayload, CloseYearPayload, OpenCashBoxPayload, CloseCashBoxPayload, AccountChangePayload, CountDifferencePayload, {action} for FOUR_EYES_OFF; read it only after checking action. */
-  payload: ReversePayload | CloseYearPayload | OpenCashBoxPayload | CloseCashBoxPayload | AccountChangePayload | CountDifferencePayload | { action: string };
+  /** By action: ReversePayload, CloseYearPayload, OpenCashBoxPayload, CloseCashBoxPayload, AccountChangePayload, CountDifferencePayload, SettingChangePayload, {action} for FOUR_EYES_OFF; read it only after checking action. */
+  payload: ReversePayload | CloseYearPayload | OpenCashBoxPayload | CloseCashBoxPayload | AccountChangePayload | CountDifferencePayload | SettingChangePayload | { action: string };
   payload_sha256: string;
   state: ApprovalState;
   requested_at: string;
@@ -1098,7 +1112,7 @@ export interface Approval {
   categories?: Record<string, { de: string; en: string | null }>;
 }
 
-/** PUT /api/settings switching four eyes off while it is on (202): the settings saved and the approval FOUR_EYES_OFF. */
+/** PUT /api/settings with four eyes on switching it off or naming another role for notifications (202): the settings saved and the approval FOUR_EYES_OFF or SETTING_CHANGE. */
 export interface SettingsRequested {
   settings: Settings;
   approval: Approval;
@@ -1323,4 +1337,50 @@ export interface BookInboxBody {
   text: string;
   lines: { amount_cents: number; area: Area; category_id: string; cost_center_id: string | null }[];
   confirm_duplicate: boolean;
+}
+
+/** The verdicts of the reconciliation with the sources (F8-iv), in the order they win. */
+export const RECONCILE_VERDICTS = ['no_sources', 'deviations', 'incomplete', 'pending', 'ok'] as const;
+export type ReconcileVerdict = (typeof RECONCILE_VERDICTS)[number];
+
+/** The states of a source in the reconciliation: complete, or why its IDs are not all there. */
+export const RECONCILE_STATES = ['complete', 'unavailable', 'invalid', 'missing', 'busy', 'too_many', 'changed', 'timeout'] as const;
+export type ReconcileState = (typeof RECONCILE_STATES)[number];
+
+/** The groups of the cash book (with amounts) and those only the source knows (count only), in the order shown. */
+export const RECONCILE_CASH_GROUPS = ['booked', 'matched', 'ignored_cutoff', 'ignored', 'open', 'superseded', 'gone'] as const;
+export const RECONCILE_SOURCE_GROUPS = ['not_fetched', 'missing_in_cash'] as const;
+export type ReconcileCashGroup = (typeof RECONCILE_CASH_GROUPS)[number];
+export type ReconcileSourceGroup = (typeof RECONCILE_SOURCE_GROUPS)[number];
+
+export type ReconcileGroups = Record<ReconcileCashGroup, { count: number; in_cents: number; out_cents: number }> & Record<ReconcileSourceGroup, { count: number }>;
+
+/** A row of the cash book the source no longer lists. */
+export interface ReconcileGoneItem {
+  n: number;
+  date: string;
+  kind: string;
+  direction: 'IN' | 'OUT';
+  amount_cents: number;
+  state: string;
+}
+
+/** One connected source; groups only when its state is complete, name and kinds null when the system does not list it. */
+export interface ReconcileSource {
+  module: string;
+  name: LedgerName | null;
+  kinds: LedgerKind[] | null;
+  cutoff_on: string;
+  state: ReconcileState;
+  groups: ReconcileGroups | null;
+  gone_items: AuditList<ReconcileGoneItem>;
+  missing_items: AuditList<{ id: string; rev: number }>;
+}
+
+/** GET /api/years/{year}/audit/reconciliation (finanzen.lesen and finanzen.pruefen). */
+export interface AuditReconciliation {
+  year: number;
+  checked_at: string;
+  verdict: ReconcileVerdict;
+  sources: ReconcileSource[];
 }

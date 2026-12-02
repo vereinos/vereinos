@@ -111,6 +111,10 @@ const (
 	// Switching four eyes on and off (F4d), with SETTINGS_CHANGED.
 	DetailFourEyesOn  = "FOUR_EYES_ON"
 	DetailFourEyesOff = "FOUR_EYES_OFF"
+	// DetailNotifyRole: a confirmed SETTING_CHANGE set notify_role
+	// (F4d-ix), with SETTINGS_CHANGED; the detail names no role, as no
+	// detail carries a value.
+	DetailNotifyRole = "NOTIFY_ROLE"
 )
 
 // settingsObject is the object_id of AuditSettingsChanged.
@@ -130,7 +134,7 @@ var (
 		DetailDiscarded: true, DetailSigned: true, DetailCompleted: true,
 		DetailRequested: true, DetailWithdrawn: true, DetailDeclined: true, DetailExpired: true, DetailOpen: true,
 		DetailLinesSet: true, DetailAdopted: true, DetailCreatedFromPrevious: true,
-		DetailMoveRecorded: true, DetailMoveReversed: true, DetailFourEyesOn: true, DetailFourEyesOff: true,
+		DetailMoveRecorded: true, DetailMoveReversed: true, DetailFourEyesOn: true, DetailFourEyesOff: true, DetailNotifyRole: true,
 		DetailConnected: true, DetailReset: true, DetailStored: true, DetailConflict: true,
 		DetailBooked: true, DetailMatched: true, DetailIgnored: true, DetailConflictKept: true, DetailConflictIgnored: true, DetailLedger: true,
 		DetailCutoff: true, DetailReopened: true, DetailUnlinked: true}

@@ -7,11 +7,13 @@ import type {
   CashMode,
   CloseCashBoxPayload,
   CountDifferencePayload,
+  SettingChangePayload,
   CloseYearPayload,
   OpenCashBoxPayload,
   AuditDraft,
   AuditNote,
   AuditPage,
+  AuditReconciliation,
   Budget,
   BudgetDetail,
   BudgetLine,
@@ -55,7 +57,7 @@ export interface Call {
   body: any;
 }
 
-type Answer = { status: number; body?: unknown; file?: { text: string; type: string } };
+type Answer = { status: number; body?: unknown; file?: { text: string; type: string }; headers?: Record<string, string> };
 
 let ids = 0;
 const newId = (prefix: string) => `${prefix}-${++ids}`;
@@ -202,6 +204,10 @@ export class FakeServer {
   auditDrafts: (AuditDraft & { signedByMe?: boolean })[] = [];
   /** The audit notes. */
   audits: AuditNote[] = [];
+  /** GET /api/years/{year}/audit/reconciliation by year (F8-iv); without one: no source connected. */
+  reconciliation: Record<number, AuditReconciliation> = {};
+  /** While set, the reconciliation waits for it (only that call). */
+  reconciliationHold: Promise<void> | null = null;
   /** The versions of the budgets, oldest first, each with its lines (F5-i). */
   budgets: (Omit<Budget, 'in_cents' | 'out_cents' | 'lines_sha256'> & { lines: BudgetLine[] })[] = [];
   /** The reserves (F6-i) without their moves, in the order created. */
@@ -222,8 +228,8 @@ export class FakeServer {
     vi.stubGlobal('fetch', (input: string, init?: RequestInit) => this.fetch(input, init));
   }
 
-  failNext(method: string, path: RegExp, status: number, code?: string, extra: Record<string, unknown> = {}) {
-    this.failures.push({ method, path, answer: { status, body: code ? { error: code, ...extra } : undefined } });
+  failNext(method: string, path: RegExp, status: number, code?: string, extra: Record<string, unknown> = {}, headers?: Record<string, string>) {
+    this.failures.push({ method, path, answer: { status, body: code ? { error: code, ...extra } : undefined, headers } });
   }
 
   callsTo(method: string, path: string | RegExp): Call[] {
@@ -842,6 +848,10 @@ export class FakeServer {
         const note = this.audits.find((a) => a.year === year);
         return note ? file(`<!doctype html><title>Bericht der Kassenprüfung ${year}</title>`) : no(404, 'not_found');
       }
+      if (method === 'GET' && seg[5] === 'reconciliation') {
+        if (!audit || !this.rights.includes(RIGHT_READ)) return no(403, 'forbidden');
+        return ok(this.reconciliation[year] ?? { year, checked_at: '2027-02-10T09:30:00Z', verdict: 'no_sources', sources: [] });
+      }
       if (!audit) return no(403, 'forbidden');
       const page = this.auditOf(year);
       if (method === 'GET' && !seg[5]) return ok(page);
@@ -1231,13 +1241,14 @@ export class FakeServer {
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
     this.calls.push({ method, path: input, body });
     if (this.hold) await this.hold;
+    if (this.reconciliationHold && input.endsWith('/audit/reconciliation')) await this.reconciliationHold;
     const i = this.failures.findIndex((f) => f.method === method && f.path.test(input));
     const answer = i >= 0 ? this.failures.splice(i, 1)[0]!.answer : this.answer(method, input, body);
     if (answer.status === 204) return new Response(null, { status: 204 });
     if (answer.file) return new Response(answer.file.text, { status: answer.status, headers: { 'Content-Type': answer.file.type } });
     return new Response(answer.body === undefined ? '' : JSON.stringify(answer.body), {
       status: answer.status,
-      headers: answer.body === undefined ? {} : { 'Content-Type': 'application/json' },
+      headers: { ...(answer.body === undefined ? {} : { 'Content-Type': 'application/json' }), ...answer.headers },
     });
   }
 
@@ -1545,7 +1556,7 @@ export class FakeServer {
             ? has(RIGHT_CLOSE, RIGHT_CONFIRM)
             : action === 'OPEN_CASH_BOX' || action === 'CLOSE_CASH_BOX'
               ? has(RIGHT_CONFIRM) || all(RIGHT_SETUP, RIGHT_BOOK)
-              : action === 'ACCOUNT_CHANGE'
+              : action === 'ACCOUNT_CHANGE' || action === 'SETTING_CHANGE'
                 ? has(RIGHT_CONFIRM, RIGHT_SETUP)
                 : action === 'COUNT_DIFFERENCE'
                   ? has(RIGHT_BOOK, RIGHT_CONFIRM)
@@ -1589,6 +1600,15 @@ export class FakeServer {
     } else if (a.action === 'ACCOUNT_CHANGE') {
       const refused = this.applyAccountChange(a.payload as AccountChangePayload);
       if (refused) return refused;
+    } else if (a.action === 'SETTING_CHANGE') {
+      // The core is asked again for the role, then the check value (F4d-ix).
+      const p = a.payload as SettingChangePayload;
+      if (p.after !== null) {
+        if (this.coreDown) return no(503, 'core_unavailable');
+        if (!this.roles.some((r) => r.id === p.after)) return no(422, 'unknown_role');
+      }
+      if ((p.before ?? 'vorstand') !== this.settings.notify_role) return no(409, 'setting_changed');
+      this.settings = { ...this.settings, notify_role: p.after ?? 'vorstand' };
     } else if (a.action === 'COUNT_DIFFERENCE') {
       // The check value first, then the checks of the count, as the requesting account.
       const p = a.payload as CountDifferencePayload;
@@ -1719,6 +1739,16 @@ export class FakeServer {
         if (!this.roles.some((r) => r.id === body.notify_role)) return no(422, 'unknown_role');
       }
       if (body.four_eyes !== undefined && typeof body.four_eyes !== 'boolean') return no(400, 'invalid');
+      if (this.settings.four_eyes && (body.notify_role ?? 'vorstand') !== this.settings.notify_role) {
+        // Four eyes (F4d-ix): another role is an approval; the other fields are saved, the role stays.
+        if (body.four_eyes === false) return no(400, 'invalid');
+        if (this.approvals.some((a) => a.state === 'PENDING' && a.action === 'SETTING_CHANGE')) return no(409, 'approval_pending');
+        const before = this.settings.notify_role === 'vorstand' ? null : this.settings.notify_role;
+        this.settings = { ...this.settings, small_business: body.small_business, updated_at: '2026-11-25T10:00:00Z' };
+        const payload = { action: 'SETTING_CHANGE', field: 'notify_role', before, after: body.notify_role };
+        const a = this.addApproval({ action: 'SETTING_CHANGE', object_id: 'notify_role', payload, mine: true });
+        return ok({ settings: this.settings, approval: FakeServer.view(a), notified: this.notifiedNow() }, 202);
+      }
       if (this.settings.four_eyes && body.four_eyes === false) {
         // Four eyes (F4d-ii): switching off is an approval; the other fields are saved, the switch stays on.
         if (this.approvals.some((a) => a.state === 'PENDING' && a.action === 'FOUR_EYES_OFF')) return no(409, 'approval_pending');

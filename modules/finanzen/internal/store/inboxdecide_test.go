@@ -16,7 +16,7 @@ import (
 // boundary: a BOOKED or MATCHED row and only it names an entry, an entry
 // belongs to one row, a booked row keeps state, entry and time and may
 // only lose its sub, a conflict decision needs a conflict (F8-ii AK 1);
-// the one way out of MATCHED of 0026 (F8-ii-e AK 4).
+// the one way out of MATCHED of 0027 (F8-ii-e AK 4).
 func TestInboxDecisionTriggers(t *testing.T) {
 	f := newFixture(t)
 	f.connect(t, "2026-01-01")
@@ -76,7 +76,7 @@ func TestInboxDecisionTriggers(t *testing.T) {
 	run(insert(7, "BOOKED", "'"+NewUUID()+"'"), true)
 	run(insert(8, "NEW", "NULL"), true)
 
-	// 0026 (F8-ii-e): a MATCHED row may become NEW with entry, reason,
+	// 0027 (F8-ii-e): a MATCHED row may become NEW with entry, reason,
 	// decision and sub cleared, unless the source has a higher revision
 	// or a reversal of its id; BOOKED never.
 	unlink := `UPDATE ledger_inbox SET state = 'NEW', entry_id = NULL, reason = NULL, decided_at = NULL, decided_by_sub = NULL WHERE `

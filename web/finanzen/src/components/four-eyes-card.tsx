@@ -72,7 +72,7 @@ export function FourEyesCard({ settings, onDone }: { settings: Settings; onDone:
     });
   };
   const verb = on ? 'off' : 'on';
-  const who = (['reverse', 'closeYear', 'cashBox', 'accounts', 'count', 'off'] as const).map((k) => [t(`settings.fourEyes.who.${k}`), t(`settings.fourEyes.who.${k}Rights`)] as const);
+  const who = (['reverse', 'closeYear', 'cashBox', 'accounts', 'count', 'notifyRole', 'off'] as const).map((k) => [t(`settings.fourEyes.who.${k}`), t(`settings.fourEyes.who.${k}Rights`)] as const);
   return (
     <section aria-labelledby="four-eyes-title" className="bg-surface-container-low border-outline-variant flex flex-col gap-3 rounded-medium border p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">

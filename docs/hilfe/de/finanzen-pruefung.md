@@ -22,6 +22,8 @@ Die Seite ist eine Hilfe: Sie sammelt, wo ihr genauer hinschauen solltet. Jeder 
 
 Ein leerer Abschnitt zeigt „Keine“. Je Abschnitt zeigt die Seite höchstens 1000 Einträge und sagt, wenn es mehr gibt; die übrigen findet ihr im Kassenbuch oder fragt den Kassenwart. Eine Warnung steht immer als Text da, nicht nur als Farbe: Ist die Kette unterbrochen, der Kettenkopf ein anderer oder eine Zählung verändert, steht „Achtung“ schon in der Überschrift, und der Abschnitt ist aufgeklappt. Solange das Jahr offen ist, könnt ihr die Seite schon ansehen; den Prüfvermerk gibt es erst nach dem [Jahresabschluss](/hilfe/finanzen-abschluss#abschluss).
 
+Ob alles, was Spenden, Beiträge und andere Quellen gemeldet haben, in der Kasse angekommen ist, zeigt der Abschnitt **Abstimmung mit den Quellen** unten auf der Seite; mehr dazu in der [Hilfe zur Abstimmung](/hilfe/finanzen-abstimmung).
+
 ## Wer nicht prüfen kann {#befangen}
 
 Wer in dem Jahr selbst an der Kasse mitgearbeitet hat, prüft es nicht: Wer gebucht, storniert, gezählt, Konten, Teilkassen oder Anfangsbestände geändert, eine Wiederherstellung bestätigt oder das Jahr abgeschlossen hat. Die Seite sagt das oben. Lesen und drucken kannst du dann alles; einen Entwurf anlegen, unterschreiben oder verwerfen muss eine andere Person mit dem Recht **Kasse prüfen**. Das Recht zu buchen nur zu haben, ohne es genutzt zu haben, schließt nicht aus; der Bericht nennt es aber.

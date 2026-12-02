@@ -226,7 +226,13 @@
       "cash_negative_approvalCount": "Die Zählung ließ sich nicht speichern: Mit der Differenz wäre die Kasse am {{day}} im Minus. Die Freigabe bleibt offen. Lehne den Antrag ab oder bitte die Person, die gezählt hat, ihn zurückzuziehen, neu zu zählen und neu zu beantragen.",
       "invalid_approvalCount": "Die Zählung ließ sich nicht speichern: Die beantragten Angaben passen nicht mehr, etwa eine Kategorie. Die Freigabe bleibt offen. Lehne den Antrag ab oder bitte die Person, die gezählt hat, ihn zurückzuziehen und neu zu stellen.",
       "same_person_approvalCount": "Deine eigene Zählung kannst du nicht bestätigen. Das muss eine zweite Person mit „Buchen“ oder „Bestätigen“ tun. Die Liste ist neu geladen.",
-      "expired_approvalCount": "Die Freigabe ist abgelaufen (7 Tage ohne Entscheidung). Die Zählung ist nicht gespeichert; die Liste ist neu geladen. Ein neuer Antrag geht mit einer neuen Zählung."
+      "expired_approvalCount": "Die Freigabe ist abgelaufen (7 Tage ohne Entscheidung). Die Zählung ist nicht gespeichert; die Liste ist neu geladen. Ein neuer Antrag geht mit einer neuen Zählung.",
+      "setting_changed": "Die Einstellung wurde inzwischen geändert. Die Seite ist neu geladen – prüfe sie und versuche es noch einmal.",
+      "setting_changed_approvalSetting": "Die Rolle ließ sich nicht übernehmen: Die Rolle für Benachrichtigungen ist nicht mehr die vom Antrag. Nichts ist geändert, die Freigabe bleibt offen. Lehne den Antrag ab oder bitte die beantragende Person, ihn zurückzuziehen und neu zu beantragen.",
+      "setting_changed_approvalSettingMine": "Die Rolle für Benachrichtigungen ist nicht mehr die vom Antrag. Ziehe deinen Antrag zurück und beantrage die Rolle neu.",
+      "unknown_role_approvalSetting": "Die beantragte Rolle gibt es im Verein nicht mehr. Nichts ist geändert, die Freigabe bleibt offen. Lehne den Antrag ab oder bitte die beantragende Person um einen neuen Antrag mit einer Rolle, die es gibt.",
+      "unknown_role_approvalSettingMine": "Die beantragte Rolle gibt es im Verein nicht mehr. Ziehe deinen Antrag zurück und beantrage eine Rolle, die es gibt.",
+      "approval_pending_settings": "Für die Rolle für Benachrichtigungen wartet schon ein Antrag auf Freigabe. Nichts ist gespeichert. Unter „Freigaben“ lässt er sich bestätigen, ablehnen oder zurückziehen; danach kannst du neu beantragen."
     }
   },
   "banner": {
@@ -475,7 +481,7 @@
       "state": "Zustand",
       "on": "eingeschaltet",
       "off": "ausgeschaltet",
-      "text": "Eingeschaltet wirkt ein Storno, ein Jahresabschluss, das Öffnen oder Schließen einer Festkasse, das Ausschalten oder eine Kontoänderung (Anlegen, Deaktivieren, Kassenart, Teilkasse, Anfangsbestand) oder eine Zählung mit Differenz erst, wenn eine andere Person es binnen 7 Tagen auf der Seite „Freigaben“ bestätigt – dann im Namen der Person, die es beantragt hat. {{notice}} Gewöhnliche Buchungen und Zählungen ohne Differenz sind davon nicht betroffen. Ein- und Ausschalten stehen im Prüfprotokoll.",
+      "text": "Eingeschaltet wirkt ein Storno, ein Jahresabschluss, das Öffnen oder Schließen einer Festkasse, das Ausschalten oder eine Kontoänderung (Anlegen, Deaktivieren, Kassenart, Teilkasse, Anfangsbestand) oder eine Zählung mit Differenz oder eine andere Rolle für Benachrichtigungen erst, wenn eine andere Person es binnen 7 Tagen auf der Seite „Freigaben“ bestätigt – dann im Namen der Person, die es beantragt hat. {{notice}} Gewöhnliche Buchungen und Zählungen ohne Differenz sind davon nicht betroffen. Ein- und Ausschalten stehen im Prüfprotokoll.",
       "warning": "Allein kannst du es danach nicht mehr ausschalten. Gib deshalb vorher mindestens einer zweiten Person das Recht „Bestätigen“ – damit kann sie alles freigeben. „Buchen“ allein reicht nur für Stornos.",
       "how": "So bekommt ein zweites Konto das Recht: Wer in VereinOS Rollen verwaltet (meist die Administration), gibt unter Verwaltung → Rollen einer Rolle das Recht „Freigaben als zweite Person bestätigen“ und vergibt die Rolle unter Verwaltung → Konten an das zweite Konto.",
       "rolesHelp": "Hilfe: Rollen",
@@ -485,6 +491,8 @@
         "reverseRights": "„Buchen“ oder „Bestätigen“",
         "closeYear": "Jahresabschluss",
         "closeYearRights": "„Abschließen“ oder „Bestätigen“",
+        "notifyRole": "Rolle für Benachrichtigungen",
+        "notifyRoleRights": "„Bestätigen“ oder „Einrichten“",
         "off": "Ausschalten",
         "offRights": "„Bestätigen“ oder „Einrichten“",
         "cashBox": "Festkasse öffnen oder schließen",
@@ -1539,7 +1547,8 @@
       "CONFIRMED": "bestätigt",
       "CARRIED": "aus dem Abschluss übernommen",
       "FOUR_EYES_ON": "Vier-Augen-Prinzip eingeschaltet",
-      "FOUR_EYES_OFF": "Vier-Augen-Prinzip ausgeschaltet"
+      "FOUR_EYES_OFF": "Vier-Augen-Prinzip ausgeschaltet",
+      "NOTIFY_ROLE": "Rolle für Benachrichtigungen geändert"
     },
     "change": {
       "settings": "Einstellungen der Kasse",
@@ -1862,7 +1871,7 @@
   },
   "approvals": {
     "title": "Freigaben",
-    "subtitle": "Stornos, Jahresabschlüsse, das Öffnen und Schließen von Kassen, Zählungen mit Differenz, Änderungen an Konten und das Ausschalten des Vier-Augen-Prinzips, die auf eine zweite Person warten, und die entschiedenen. Bestätigt wird genau das, was hier steht.",
+    "subtitle": "Stornos, Jahresabschlüsse, das Öffnen und Schließen von Kassen, Zählungen mit Differenz, Änderungen an Konten, die Rolle für Benachrichtigungen und das Ausschalten des Vier-Augen-Prinzips, die auf eine zweite Person warten, und die entschiedenen. Bestätigt wird genau das, was hier steht.",
     "help": "Freigaben in der Hilfe",
     "off": "Das Vier-Augen-Prinzip ist ausgeschaltet: Neue Stornos, Abschlüsse, Festkassen, Zählungen mit Differenz und Kontoänderungen wirken sofort. Offene Freigaben lassen sich weiter entscheiden.",
     "open": "Offen",
@@ -2608,5 +2617,120 @@
       "declineText": "Die Zählung wird nicht gespeichert, es wird nichts gebucht. Die Kasse gilt weiter als nicht gezählt.",
       "declineDone": "Antrag abgelehnt. Die Kasse gilt weiter als nicht gezählt."
     }
+  },
+  "settingChange": {
+    "hint": "Vier-Augen-Prinzip ist an: Diese Rolle bekommt die Nachrichten über Freigaben; deshalb prüft eine zweite Person die Änderung. Bis jemand mit „Bestätigen“ oder „Kasse einrichten“ zustimmt, gilt die bisherige Rolle.",
+    "request": "Speichern und Rolle beantragen",
+    "requested": "Neue Rolle für Benachrichtigungen beantragt – sie gilt, sobald eine zweite Person mit „Bestätigen“ oder „Kasse einrichten“ zustimmt. Bis dahin bleibt die bisherige Rolle; die anderen Einstellungen sind gespeichert. {{notice}}",
+    "notice": {
+      "sent": "Die Nachricht geht an die bisherige Rolle.",
+      "tell": "Es geht keine Nachricht hinaus. Sag der zweiten Person Bescheid: Sie findet den Antrag unter „Freigaben“."
+    },
+    "setupGoOn": "Du kannst weitermachen und die Einrichtung abschließen. Die neue Rolle gilt, sobald eine zweite Person sie unter „Freigaben“ bestätigt.",
+    "toApprovals": "Zu den Freigaben",
+    "card": {
+      "title": "Einstellungen: Rolle für Benachrichtigungen",
+      "role": "Rolle für Benachrichtigungen",
+      "change": "{{before}} → {{after}}",
+      "default": "{{role}} (Standard)",
+      "what": "Bestätigt wird: die neue Rolle. Nachrichten über Freigaben gehen danach an diese Rolle, ebenso der Monatsstand, Erinnerungen ans Zählen und Störungsmeldungen.",
+      "mineText": "Du hast die neue Rolle beantragt. Bestätigen muss eine andere Person mit „Bestätigen“ oder „Kasse einrichten“. {{notice}}",
+      "othersDecide": "Bestätigen oder ablehnen kann eine Person mit dem Recht „Bestätigen“ oder „Kasse einrichten“, etwa der Vorstand. „Buchen“ allein reicht dafür nicht.",
+      "withdrawTitle": "Antrag zurückziehen?",
+      "withdrawText": "Die bisherige Rolle bleibt. Einen neuen Antrag stellst du bei Bedarf unter Einrichten → Einstellungen.",
+      "withdrawDone": "Antrag zurückgezogen. Die bisherige Rolle bleibt.",
+      "confirmTitle": "Neue Rolle für Benachrichtigungen bestätigen?",
+      "confirmText": "Mit deiner Bestätigung gilt die neue Rolle sofort, im Namen der Person, die sie beantragt hat. Prüfe, ob in dieser Rolle jemand ist, der die Nachrichten liest. Wurde die Rolle seit dem Antrag anders gesetzt, geschieht nichts.",
+      "confirmButton": "Rolle übernehmen",
+      "confirmDone": "Bestätigt. Nachrichten gehen jetzt an die neue Rolle.",
+      "declineTitle": "Antrag ablehnen?",
+      "declineText": "Die bisherige Rolle bleibt. Ein neuer Antrag ist danach möglich.",
+      "declineDone": "Antrag abgelehnt. Die bisherige Rolle bleibt."
+    }
+  },
+  "reconciliation": {
+    "title": "Abstimmung mit den Quellen",
+    "help": "Hilfe zur Abstimmung",
+    "intro": "Die Kasse fragt jede angeschlossene Quelle des Eingangskorbs, welche Einträge sie für {{year}} hat, und vergleicht sie mit dem Eingangskorb.",
+    "needRead": "Für die Abstimmung braucht es zusätzlich das Recht Lesen („Kassenbuch, Konten und Auswertungen ansehen“). Das gibt die Administration in eurer Rolle.",
+    "loading": "Die Kasse gleicht mit den Quellen ab. Das kann bis zu 20 Sekunden dauern.",
+    "again": "Erneut abgleichen",
+    "checkedAt": "Stand der Abstimmung: {{time}}",
+    "notStored": "Die Abstimmung wird nicht gespeichert; die Seite merkt sich das Ergebnis nur kurz (etwa eine Minute). Für ein neues tippt „Erneut abgleichen“. Sie steht weder im Prüfentwurf noch im Prüfbericht. Notiert das Ergebnis mit Datum und Uhrzeit, wenn es für eure Prüfung wichtig ist.",
+    "busy": "Es läuft gerade eine Abstimmung. In ein paar Sekunden könnt ihr erneut abgleichen.",
+    "waiting": "Kurze Pause nach der letzten Abstimmung. Gleich geht es weiter …",
+    "notChecked": "Die Einträge dieser Quelle sind nicht geprüft.",
+    "failed": "Die Abstimmung hat nicht geklappt. Bitte erneut abgleichen; bleibt es so, die Administration fragen.",
+    "verdict": {
+      "no_sources": "Am Eingangskorb ist keine Quelle angeschlossen, darum wurde nichts abgeglichen. Was nicht angeschlossen ist, etwa Spenden oder Beiträge, ist hier nicht geprüft.",
+      "deviations": "Kasse und Quellen weichen voneinander ab. Unten steht je Quelle, was nicht stimmt.",
+      "incomplete": "Nicht jede Quelle hat vollständig geantwortet. Ob Kasse und Quellen übereinstimmen, lässt sich so nicht sagen.",
+      "pending": "Bisher keine Abweichung, aber noch nicht alles abgeholt oder entschieden. Unten steht, was noch fehlt.",
+      "ok": "Kasse und Quellen passen zusammen."
+    },
+    "alsoIncomplete": "Außerdem hat nicht jede Quelle vollständig geantwortet.",
+    "state": {
+      "complete": "Antwort vollständig",
+      "unavailable": "nicht erreichbar",
+      "invalid": "Antwort unbrauchbar",
+      "missing": "nicht mehr vorhanden",
+      "busy": "ausgelastet",
+      "too_many": "zu viele Einträge",
+      "changed": "hat sich während der Abstimmung geändert",
+      "timeout": "Zeit abgelaufen"
+    },
+    "todo": {
+      "unavailable": "Die Quelle hat nicht geantwortet. Später erneut abgleichen; bleibt es so, die Administration fragen.",
+      "invalid": "Die Quelle hat eine Antwort geschickt, mit der die Kasse nichts anfangen kann. Bitte der Administration melden.",
+      "missing": "Die Quelle ist nicht mehr installiert oder liefert keine Einträge mehr. Die Administration weiß, warum.",
+      "busy": "Das System ist gerade ausgelastet. In ein paar Minuten erneut abgleichen.",
+      "too_many": "Die Quelle hat in diesem Jahr mehr Einträge, als eine Abstimmung lesen kann (100.000). Bitte der Administration melden.",
+      "changed": "Die Quelle wurde gerade aus einer Sicherung wiederhergestellt oder neu eingerichtet. Erneut abgleichen.",
+      "timeout": "Die Quellen werden nacheinander gefragt; die Zeit war um, bevor diese fertig war. Erneut abgleichen; bleibt es so, die Administration fragen."
+    },
+    "finding": {
+      "clean": "Passt: Alles aus dieser Quelle ist in der Kasse angekommen und entschieden.",
+      "deviation": "Kasse und Quelle weichen ab, siehe unten.",
+      "pending": "Noch nicht alles abgeholt oder entschieden, siehe unten."
+    },
+    "cutoff": "Stichtag: {{day}} – ab diesem Tag verfolgt die Kasse die Quelle.",
+    "group": {
+      "booked": "gebucht",
+      "matched": "verknüpft",
+      "ignored_cutoff": "ignoriert (vor dem Stichtag)",
+      "ignored": "ignoriert (anderer Grund)",
+      "open": "noch offen",
+      "superseded": "überholt (es gibt einen neueren Stand)",
+      "gone": "in der Quelle nicht mehr vorhanden",
+      "not_fetched": "noch nicht abgeholt",
+      "missing_in_cash": "fehlt in der Kasse"
+    },
+    "explain": {
+      "booked": "Als neue Buchung ins Kassenbuch übernommen.",
+      "matched": "Hier wurde nichts gebucht: Der Eintrag wurde einer Buchung zugeordnet, die schon im Kassenbuch stand. Seht euch Stichproben an.",
+      "ignored_cutoff": "Liegt vor dem Stichtag und wurde darum beim Abholen ignoriert; bis dahin hat die Kasse von Hand gebucht. Die Liste zeigt alle ignorierten Vorschläge, mit Grund.",
+      "ignored": "Jemand hat den Vorschlag bewusst ignoriert, etwa weil er schon von Hand gebucht war. Die Liste zeigt alle ignorierten Vorschläge, mit Grund.",
+      "open": "Abgeholt, aber weder gebucht noch ignoriert. Das entscheidet im Eingangskorb, wer buchen darf.",
+      "superseded": "Die Quelle hat den Eintrag später geändert oder storniert; es zählt der neuere Stand.",
+      "gone": "Die Kasse hat diese Einträge, die Quelle meldet sie für das Jahr aber nicht mehr – etwa weil sie dort gelöscht, auf einen anderen Tag gelegt oder aus einer Sicherung wiederhergestellt wurde.",
+      "not_fetched": "Die Quelle hat diese Einträge, im Eingangskorb sind sie noch nicht. Wer buchen darf, holt sie dort mit „Jetzt abholen“.",
+      "missing_in_cash": "Die Quelle meldet diese Einträge, und die Kasse hätte sie beim Abholen schon bekommen müssen – sie hat sie aber nicht."
+    },
+    "link": {
+      "booked": "Gebuchte Vorschläge von {{name}} aus {{year}}",
+      "matched": "Verknüpfte Vorschläge von {{name}} aus {{year}}",
+      "ignored_cutoff": "Ignorierte Vorschläge von {{name}} aus {{year}}, darunter die vor dem Stichtag",
+      "ignored": "Ignorierte Vorschläge von {{name}} aus {{year}}, darunter die aus anderem Grund",
+      "open": "Offene Vorschläge von {{name}} aus {{year}}",
+      "superseded": "Überholte Vorschläge von {{name}} aus {{year}}",
+      "not_fetched": "{{name}} im Eingangskorb"
+    },
+    "hint": {
+      "missing_in_cash": "Gebt diese Kennungen an Kassenwart und Administration weiter; sie klären mit der Quelle, was dahintersteckt.",
+      "gone": "Fragt den Kassenwart; er klärt es mit der Quelle. Jeder Eintrag führt zum Vorschlag im Eingangskorb."
+    },
+    "missingItem": "Kennung des Eintrags: {{id}} (Version {{rev}})",
+    "goneItem": "{{day}} · {{kind}} · {{amount}} · {{state}}",
+    "truncated": "Hier stehen die ersten {{max}} von {{count}}."
   }
 }
