@@ -61,11 +61,12 @@ async function toInbox(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: t('inbox.title'), exact: true })).toBeVisible();
 }
 
-/** Answers GET /api/inbox/sources with real changed by edit (nothing fetched through); reloads. */
-async function showSources(page: Page, real: Sources, edit: (s: Source) => Source): Promise<void> {
-  await page.route('**/api/inbox/sources', (route) =>
-    route.request().method() === 'GET' ? route.fulfill({ json: { ...real, sources: real.sources.map(edit) } }) : route.fallback(),
-  );
+/** A plural text of the page: the e2e texts know no plural rules, so the key names its form (German). */
+const counted = (key: string, count: number) => t(`${key}_${count === 1 ? 'one' : 'other'}`, { count });
+
+/** Answers GET /api/inbox/sources with sources (nothing fetched through); reloads. */
+async function showSources(page: Page, real: Sources, sources: Source[]): Promise<void> {
+  await page.route('**/api/inbox/sources', (route) => (route.request().method() === 'GET' ? route.fulfill({ json: { ...real, sources } }) : route.fallback()));
   await page.reload();
   await expect(sourceCard(page, 'ehrenamt')).toBeVisible();
 }
@@ -128,15 +129,15 @@ test('Quelle trennen und wieder anschließen', async ({ page, vos }, info) => {
       await expect(button).toBeVisible();
       await checkAt(vos, info, button, 'Karte mit Quelle trennen');
 
-      // Sources that cannot be disconnected say why and what to do next.
+      // Sources that cannot be disconnected say why and what to do next:
+      // spenden booked, beitraege linked only – shown beside ehrenamt as
+      // the page would show them, whether other flows connected them yet
+      // or not.
       real = await sources(page);
-      await showSources(page, real, (s) =>
-        s.module === 'spenden'
-          ? { ...s, cutoff_fixed: true, counts: { ...s.counts, BOOKED: Math.max(1, s.counts?.BOOKED ?? 0) } }
-          : s.module === 'beitraege'
-            ? { ...s, cutoff_fixed: true, counts: { MATCHED: 1 } }
-            : s,
-      );
+      const volunteer = real.sources.find((s) => s.module === 'ehrenamt')!;
+      const like = (module: string, de: string, en: string, counts: Record<string, number>): Source =>
+        ({ ...volunteer, module, name: { de, en }, kinds: [], reachable: true, last_error: null, failing_since: null, failures: 0, cutoff_fixed: true, counts }) as Source;
+      await showSources(page, real, [volunteer, like('spenden', 'Spenden', 'Donations', { BOOKED: 1, NEW: 1 }), like('beitraege', 'Beiträge', 'Fees', { MATCHED: 1 })]);
       const linked = sourceCard(page, 'beitraege').locator('[data-inbox-disconnect-blocked="linked"]');
       await expect(linked.getByText(t('inbox.disconnect.blocked'), { exact: true })).toBeVisible();
       await expect(linked.getByText(t('inbox.disconnect.blockedLinked'), { exact: true })).toBeVisible();
@@ -152,7 +153,7 @@ test('Quelle trennen und wieder anschließen', async ({ page, vos }, info) => {
       await realSources(page);
       await card.getByRole('button', { name: t('inbox.disconnect.openLabel', { name: NAME }), exact: true }).click();
       const ask = page.getByRole('dialog', { name: t('inbox.disconnect.askTitle', { name: NAME }) });
-      const asked = open === 0 ? t('inbox.disconnect.askNone') : t('inbox.disconnect.ask', { count: open });
+      const asked = open === 0 ? t('inbox.disconnect.askNone') : counted('inbox.disconnect.ask', open);
       await expect(ask.getByText(asked, { exact: true })).toBeVisible();
       const after = ask.getByText(t('inbox.disconnect.after'), { exact: true });
       await expect(after).toBeVisible();
@@ -165,14 +166,19 @@ test('Quelle trennen und wieder anschließen', async ({ page, vos }, info) => {
       await expect(ask).toBeHidden();
 
       // One too many on the card: the server refuses, the question shows its number.
-      await showSources(page, await sources(page), (s) => (s.module === 'ehrenamt' ? { ...s, counts: { ...s.counts, NEW: open + 1 } } : s));
+      real = await sources(page);
+      await showSources(
+        page,
+        real,
+        real.sources.map((s) => (s.module === 'ehrenamt' ? { ...s, counts: { ...s.counts, NEW: open + 1 } } : s)),
+      );
       await card.getByRole('button', { name: t('inbox.disconnect.openLabel', { name: NAME }), exact: true }).click();
-      await expect(ask.getByText(t('inbox.disconnect.ask', { count: open + 1 }), { exact: true })).toBeVisible();
+      await expect(ask.getByText(counted('inbox.disconnect.ask', open + 1), { exact: true })).toBeVisible();
       const refused = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/inbox/sources/ehrenamt/disconnect');
       await confirm.click();
       expect((await refused).status()).toBe(409);
       const changed = ask.locator('[data-inbox-disconnect-changed]');
-      await expect(changed).toHaveText(t('inbox.disconnect.changed', { count: open }));
+      await expect(changed).toHaveText(counted('inbox.disconnect.changed', open));
       await expect(ask.getByText(asked, { exact: true })).toBeVisible();
       await checkAt(vos, info, changed, 'Rückfrage Trennen, Zahl geändert');
       expect((await sources(page)).sources.find((s) => s.module === 'ehrenamt')!.disconnected_at).toBeNull();
