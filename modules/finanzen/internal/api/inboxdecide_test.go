@@ -11,8 +11,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/fakecore"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
 )
 
@@ -752,6 +754,75 @@ func TestInboxNewRevision(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestInboxReverseApprovalID: GET /api/inbox/{n} answers the id of an
+// open approval REVERSE only to a session that may decide it (buchen or
+// bestaetigen), approval_pending to every reader; without an approval,
+// with an expired one and once the reversal is booked approval_pending is
+// false for all; a sub cash box still has no access.
+func TestInboxReverseApprovalID(t *testing.T) {
+	type want struct {
+		status  int
+		id      bool
+		pending bool
+	}
+	k := newKorb(t)
+	sessions := []struct {
+		name   string
+		rights []string
+	}{
+		{"lesen", []string{RightRead}},
+		{"lesen buchen", []string{RightRead, RightBook}},
+		{"lesen bestaetigen", []string{RightRead, RightConfirm}},
+		{"all", allRights},
+		{"teilkasse", []string{RightSubCash}},
+		{"lesen teilkasse", []string{RightRead, RightSubCash}},
+	}
+	check := func(stage string, n int64, approval string, wants map[string]want) {
+		t.Helper()
+		for i, sn := range sessions {
+			w := wants[sn.name]
+			cookie := k.signIn(fmt.Sprintf("sub-leser-%d", i), sn.rights...)
+			res := k.do(cookie, "GET", fmt.Sprintf("/api/inbox/%d", n), nil)
+			mustStatus(t, res, w.status)
+			if w.status != http.StatusOK {
+				continue
+			}
+			r := decodeBody[store.InboxProposal](t, res).Proposal.Reverse
+			if r == nil || r.ApprovalPending != w.pending || (r.ApprovalID != nil) != w.id || (w.id && *r.ApprovalID != approval) {
+				t.Errorf("%s, %s: %+v, want %+v", stage, sn.name, r, w)
+			}
+			if !w.id && !strings.Contains(res.Body.String(), `"approval_id":null`) {
+				t.Errorf("%s, %s: %s", stage, sn.name, res.Body.String())
+			}
+		}
+	}
+	all := func(id, pending bool) map[string]want {
+		ok := want{http.StatusOK, id, pending}
+		return map[string]want{"lesen": {http.StatusOK, false, pending}, "lesen buchen": ok, "lesen bestaetigen": ok, "all": ok,
+			"teilkasse": {status: http.StatusForbidden}, "lesen teilkasse": {http.StatusOK, false, pending}}
+	}
+
+	k.deliver(item(1, 1, "2026-03-02", 100), item(2, 1, "2026-03-03", 200))
+	first := k.bookRow(k.n(1, 1))
+	other := k.bookRow(k.n(2, 1))
+	k.deliver(item(1, 2, "2026-03-02", 150), item(2, 2, "2026-03-03", 250))
+	n, m := k.n(1, 2), k.n(2, 2)
+	check("no approval", n, "", all(false, false))
+
+	k.fourEyes(true)
+	a := k.requestReverse(k.kasse, first.ID)
+	b := k.requestReverse(k.kasse, other.ID)
+	check("pending", n, a.ID, all(true, true))
+	check("pending other", m, b.ID, all(true, true))
+
+	second := k.signIn("sub-zweite", RightConfirm)
+	mustStatus(t, k.do(second, "POST", "/api/approvals/"+a.ID+"/confirm", confirmBody(a.PayloadSHA256)), http.StatusOK)
+	check("booked", n, "", all(false, false))
+
+	k.now = k.now.AddDate(0, 0, retention.ApprovalDays).Add(time.Second)
+	check("expired", m, "", all(false, false))
 }
 
 // TestInboxSourceReversal: a reversal of the source on a booked entry is

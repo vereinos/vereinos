@@ -1295,8 +1295,12 @@ export interface Proposal {
   lines: ProposalLine[];
   line_key_entry: EntryMatch | null;
   duplicates: EntryMatch[];
-  /** The entry of a booked revision to reverse first (F8-iii-b leads through it). */
-  reverse: { entry_id: string; reversed_by_id: string | null; approval_id: string | null } | null;
+  /**
+   * The entry of a booked revision to reverse first (F8-iii-b leads through it). approval_pending: an
+   * approval REVERSE of the entry is open and not expired; approval_id its id, only for one who may
+   * decide it (buchen or bestaetigen), else null.
+   */
+  reverse: { entry_id: string; reversed_by_id: string | null; approval_id: string | null; approval_pending: boolean } | null;
   locked: 'decided' | 'conflict' | 'old_rev' | null;
 }
 

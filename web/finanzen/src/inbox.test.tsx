@@ -122,11 +122,11 @@ describe('pure rules', () => {
   it('knows why a proposal cannot be booked', () => {
     expect(bookBlock(proposal(1))).toBeNull();
     expect(bookBlock(proposal(1, {}, { locked: 'decided' }))).toEqual({ kind: 'locked', reason: 'decided' });
-    expect(bookBlock(proposal(1, {}, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: null } }))).toEqual({ kind: 'reverse', entryId: 'e1' });
-    expect(bookBlock(proposal(1, {}, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: 'a1' } }))).toEqual({ kind: 'reverse', entryId: 'e1' });
+    expect(bookBlock(proposal(1, {}, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: null, approval_pending: false } }))).toEqual({ kind: 'reverse', entryId: 'e1' });
+    expect(bookBlock(proposal(1, {}, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: 'a1', approval_pending: true } }))).toEqual({ kind: 'reverse', entryId: 'e1' });
     // Step 1 done: the new revision books (F8-iii-b), a reversal of the source still never.
-    expect(bookBlock(proposal(1, {}, { reverse: { entry_id: 'e1', reversed_by_id: 'r1', approval_id: null } }))).toBeNull();
-    expect(bookBlock(proposal(1, { reverses: '00000000-0000-4000-8000-000000000009' }, { reverse: { entry_id: 'e1', reversed_by_id: 'r1', approval_id: null } }))).toEqual({
+    expect(bookBlock(proposal(1, {}, { reverse: { entry_id: 'e1', reversed_by_id: 'r1', approval_id: null, approval_pending: false } }))).toBeNull();
+    expect(bookBlock(proposal(1, { reverses: '00000000-0000-4000-8000-000000000009' }, { reverse: { entry_id: 'e1', reversed_by_id: 'r1', approval_id: null, approval_pending: false } }))).toEqual({
       kind: 'reversal',
     });
     expect(bookBlock(proposal(1, {}, { line_key_entry: { id: 'e2', doc_no: 'K1-2026-0001', account_id: 'acc-bank', booked_on: '2026-11-19' } }))).toEqual({ kind: 'lineKey', entryId: 'e2' });
@@ -450,7 +450,7 @@ describe('a proposal', () => {
   it.each([
     ['locked decided', proposal(6, { state: 'BOOKED', entry_id: 'e1', decided_at: 'x' }, { locked: 'decided' }), 'inbox.entry.block.decided', false],
     ['an older revision', proposal(6, { state: 'SUPERSEDED', reason: 'new_rev', decided_at: 'x' }, { locked: 'old_rev' }), 'inbox.entry.block.old_rev', false],
-    ['a booked revision', proposal(6, {}, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: null } }), 'inbox.steps.title.changed', true],
+    ['a booked revision', proposal(6, {}, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: null, approval_pending: false } }), 'inbox.steps.title.changed', true],
     ['a known bank line', proposal(6, {}, { line_key_entry: { id: 'e1', doc_no: 'K1-2026-0003', account_id: 'acc-bank', booked_on: '2026-11-19' } }), 'inbox.link.lineKey', true],
     ['a reversal of the source', proposal(6, { reverses: '00000000-0000-4000-8000-000000000009' }), 'inbox.steps.noBooked', true],
   ])('%s: no booking, the reason, and ignoring only while open', async (_, p, key, ignore) => {
