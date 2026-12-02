@@ -14,7 +14,7 @@ Am 2026-12-02 hat der Maintainer die Fabrik angehalten und das Backlog neu schne
 
 ### Stapel 1 – zwingend fürs nächste Release
 
-- [~] Finanzen F8-iv-b: Stand der Abstimmung im Prüfbericht festhalten (mit Migration) – aus F8-iv (job finanzen-f8-iv-b-abstimmung-bericht-3127)
+- [x] Finanzen F8-iv-b: Stand der Abstimmung im Prüfbericht festhalten (mit Migration) – aus F8-iv (job finanzen-f8-iv-b-abstimmung-bericht-3127)
 - [~] Finanzen F8-ii-d: Eingangskorb – Quelle trennen, solange von ihr nichts gebucht/verknüpft ist (Migration: `ledger_sources.disconnected_at`/`disconnected_by_sub`, CHECK und Trigger; getrennte Quelle wird nicht abgeholt und nicht gemeldet, zählt nicht zu `MaxLedgerSources`, `NEW`-Zeilen → `IGNORED/disconnected`, Zeilen bleiben bis Frist; erneutes Anschließen setzt die Trennung zurück, mit neuem Stichtag und Cursor 0; `INBOX_SOURCE/DISCONNECTED`; Oberfläche mit Rückfrage „n Vorschläge werden ignoriert“) – nach F8-ii-b (≤ 8 AK) (job finanzen-f8-ii-d-quelle-trennen-3441)
 - [ ] Finanzen prüfen: `SetOpening` in store/accounts.go belegt `err` vor `errors.Is(err, sql.ErrNoRows)` neu – schreibt das Prüfprotokoll beim Anfangsbestand immer UPDATED statt CREATED? Test ergänzen, ggf. beheben (Hinweis aus der Spec F4d-vi, ungeprüft) (≤ 3 AK)
 - [ ] Finanzen Eingangskorb: `approval_id` im Vorschlag nur mit einem Freigabe-Recht ausgeben (reine Leser sehen sonst die Kennung einer offenen Storno-Freigabe) – aus F8-ii (≤ 3 AK)
@@ -435,6 +435,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Finanzen F8-iv: Abstimmung je Quelle in der Prüfseite – 1711489c – neue Leseroute GET /api/years/{year}/audit/reconciliation (Rechte lesen + prüfen), Ergebnis wird nicht gespeichert und steht nicht im Prüfbericht, Regeln für das Urteil je Quelle, Pause je Konto (429), Testkern-Route /ids
 - [ ] Finanzen F4d-ix: Vier-Augen für die Rolle für Benachrichtigungen – 3e83338b – Migration 0026 (Umbau approvals, neue Aktion SETTING_CHANGE für notify_role), Rechte: bestätigen darf, wer „Bestätigen“ oder „Kasse einrichten“ hat; Bestätigende sehen Rollennamen vorher → nachher; frei bleiben: leer ↔ vorstand und Einschalten von Vier-Augen samt Rolle im selben Schritt; Bestätigung setzt updated_at/updated_by_sub auf die anfragende Person
 - [ ] Finanzen F8-ii-e: Eingangskorb Verknüpfung lösen – 1d54ffc9 – Migration 0027 (ledger_inbox: Lösen einer Verknüpfung, Trigger), neue Route POST /api/inbox/{n}/unlink (Rechte lesen + buchen), neues Feld unlink_next in GET /api/inbox/{n}, Testkern geändert; Regel: Stichtag wird wieder änderbar, wenn die letzte Verknüpfung gelöst ist (nicht nach Buchung oder Storno); nach dem Lösen nennt das Protokoll die frühere Buchung nicht
+- [ ] Finanzen F8-iv-b: Stand der Abstimmung im Prüfbericht festhalten – e8ab6aab – Migration 0028 (audit_reconciliations, Trigger gegen Ändern bei offenem Entwurf/Vermerk), zwei neue Routen (Rechte lesen + prüfen), neuer Abschnitt im Prüfbericht mit eigenem Wortlaut („Stand <Zeit>: … Spätere Änderungen sind nicht berücksichtigt.“), Aufbewahrung 10 Jahre wie der Prüfvermerk, ein Stand je Jahr (Ersetzen bis zum Prüfentwurf)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
