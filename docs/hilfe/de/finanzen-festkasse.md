@@ -25,8 +25,8 @@ Schließen geht für jede Barkasse, etwa auch für die Kasse einer aufgelösten 
 
 Auf eine geschlossene Kasse wird nichts mehr gebucht, auch kein Storno: weder die Rückbuchung noch eine Buchung von vor dem Schließen. Im Kassenbuch steht deshalb statt **Stornieren** ein Hinweis. War das Schließen ein Irrtum oder ist eine Buchung der Kasse falsch, gehst du so vor:
 
-1. **Wieder aktivieren:** **Einrichten** → **Konten** → Konto der Kasse → **Wieder aktivieren**. Das darf, wer **Kasse einrichten** hat; mit [Vier-Augen-Prinzip](#vier-augen) bestätigt es eine zweite Person.
-2. **Stornieren:** im **Kassenbuch** wie jede andere Buchung.
+1. **Wieder aktivieren:** **Einrichten** → **Konten** → Konto der Kasse (dort als „deaktiviert“ gekennzeichnet) → **Wieder aktivieren**. Das darf, wer **Kasse einrichten** hat; mit [Vier-Augen-Prinzip](#vier-augen) bestätigt es eine zweite Person, die auch „Kassenbuch, Konten und Auswertungen ansehen“ darf ([wer entscheiden darf](/hilfe/finanzen-vier-augen#wer-entscheidet)).
+2. **Stornieren:** im **Kassenbuch** wie jede andere Buchung; mit Vier-Augen-Prinzip bestätigt auch das Storno eine zweite Person, du brauchst also zwei Freigaben.
 3. **Zählen und schließen:** Zähle die Kasse neu und schließe sie wieder, wie unter [Schließen](#schliessen) beschrieben.
 
 Hat eine geschlossene Kasse laut Buch noch Bestand, etwa nach einem Storno aus einer älteren Version oder weil sie unter Konten deaktiviert wurde, nennt die [Prüfliste des Jahresabschlusses](/hilfe/finanzen-abschluss#pruefliste) sie mit demselben Weg. Zähle sie dann am 31.12. Bis dahin lässt sich das Jahr nicht abschließen.

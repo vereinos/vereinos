@@ -560,7 +560,9 @@ function CheckCard({
               {setup ? (
                 <ToLink to="/accounts">{t('closing.check.cash_counted.toAccounts')}</ToLink>
               ) : (
-                <p className="text-body-medium text-on-surface-variant">{t('closing.check.cash_counted.closedWho')}</p>
+                <p className="text-body-medium text-on-surface-variant">
+                  {t('closing.check.cash_counted.closedWho')} {t('ledger.reverseClosedAsk')}
+                </p>
               )}
             </div>
           )}

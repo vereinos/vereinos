@@ -106,12 +106,20 @@ test('Festkasse öffnen, zählen, schließen', async ({ page, vos }, info) => {
   }).toBe(1);
   const note = returned.locator('[data-closed-box]');
   await expect(note).toContainText(t('ledger.reverseClosed', { name }));
-  await expect(note).toContainText(t('ledger.reverseClosedNext'));
   await expect(returned.getByRole('button', { name: t('ledger.reverse'), exact: true })).toHaveCount(0);
+  // One line; "Warum? Wie weiter?" opens the next step and the links.
+  const why = note.getByRole('button', { name: new RegExp(`^${t('ledger.reverseClosedWhy').replace(/[?]/g, '\\?')}`) });
+  await expect(why).toHaveAttribute('aria-expanded', 'false');
+  await expect(note.getByText(t('ledger.reverseClosedNext'))).toBeHidden();
+  await note.scrollIntoViewIfNeeded();
+  await vos.check('Rückbuchung nach dem Schließen, Hinweis zugeklappt');
+  await why.click();
+  await expect(why).toHaveAttribute('aria-expanded', 'true');
+  await expect(note).toContainText(t('ledger.reverseClosedNext'));
   await expect(note.getByRole('link', { name: new RegExp(`^${t('ledger.toAccounts')}`) })).toHaveAttribute('href', /\/accounts$/);
   await expect(note.getByRole('link', { name: new RegExp(`^${t('ledger.reverseClosedHelp')}`) })).toHaveAttribute('href', /\/hilfe\/finanzen-festkasse#storno$/);
   await note.scrollIntoViewIfNeeded();
-  await vos.check('Rückbuchung nach dem Schließen, Hinweis statt Stornieren');
+  await vos.check('Rückbuchung nach dem Schließen, Hinweis aufgeklappt');
 
   // Asked anyway, the server refuses: nothing is booked on a closed box.
   const accounts = JSON.parse((await pageFetch(page, 'GET', '/api/accounts')).text) as { accounts: { id: string; code: string }[] };

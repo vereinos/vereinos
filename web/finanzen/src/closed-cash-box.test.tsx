@@ -33,6 +33,21 @@ function returned() {
 
 const note = (root: ParentNode) => root.querySelector<HTMLElement>('[data-closed-box]');
 
+/** The toggle "Warum? Wie weiter?" of a note and the part it opens. */
+function why(n: HTMLElement) {
+  const toggle = n.querySelector<HTMLButtonElement>('button[aria-expanded]')!;
+  const panel = n.ownerDocument.getElementById(toggle.getAttribute('aria-controls')!)!;
+  return { toggle, panel };
+}
+
+/** Opens the note's "Warum? Wie weiter?" and returns the part it opened. */
+async function expand(n: HTMLElement) {
+  const { toggle, panel } = why(n);
+  await click(toggle);
+  await until(() => toggle.getAttribute('aria-expanded') === 'true');
+  return panel;
+}
+
 describe('the cash book of the target', () => {
   for (const wide of [false, true]) {
     it.each(['de', 'en'] as const)(`(${wide ? 'table' : 'cards'}, %s) shows the note with the name, the accounts and the help, no "Stornieren"`, async (lang) => {
@@ -45,36 +60,67 @@ describe('the cash book of the target', () => {
       expect(queryButton(app.container, t('ledger.reverseLabel', { number: inn.doc_no }))).toBeUndefined();
       const n = note(app.container)!;
       expect(n.closest(wide ? 'tr' : 'li')!.textContent).toContain(inn.doc_no);
-      expect(n.textContent).toContain(t('ledger.reverseClosed', { name: 'Sommerfest' }));
-      expect(n.textContent).toContain(t('ledger.reverseClosedNext'));
-      const accounts = n.querySelector<HTMLAnchorElement>('a[href="/accounts"]')!;
+      // One line and a real toggle; the rest stays closed.
+      expect(n.querySelector('p')!.textContent).toBe(t('ledger.reverseClosed', { name: 'Sommerfest' }));
+      const { toggle, panel } = why(n);
+      expect(toggle.textContent).toBe(t('ledger.reverseClosedWhy'));
+      expect(toggle.getAttribute('aria-label')).toBe(t('ledger.reverseClosedWhyLabel', { number: inn.doc_no }));
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+      expect(toggle.className).toContain('min-h-12');
+      expect(panel.hidden).toBe(true);
+      await expand(n);
+      expect(panel.hidden).toBe(false);
+      expect(panel.textContent).toContain(t('ledger.reverseClosedReason'));
+      expect(panel.textContent).toContain(t('ledger.reverseClosedNext'));
+      expect(panel.textContent).not.toContain(t('ledger.reverseClosedAsk'));
+      const accounts = panel.querySelector<HTMLAnchorElement>('a[href="/accounts"]')!;
       expect(accounts.textContent).toBe(t('ledger.toAccounts'));
       expect(accounts.getAttribute('aria-label')).toBe(t('ledger.toAccountsLabel', { number: inn.doc_no }));
-      const help = n.querySelector<HTMLAnchorElement>('a[href$="/hilfe/finanzen-festkasse#storno"]')!;
+      const help = panel.querySelector<HTMLAnchorElement>('a[href$="/hilfe/finanzen-festkasse#storno"]')!;
       // Help with its words, never the symbol alone.
       expect(help.textContent).toBe(t('ledger.reverseClosedHelp'));
       expect(help.getAttribute('aria-label')).toBe(t('ledger.reverseClosedHelpLabel', { number: inn.doc_no }));
       expect(app.container.querySelectorAll('[data-closed-box]')).toHaveLength(1);
+      await click(toggle);
+      await until(() => toggle.getAttribute('aria-expanded') === 'false');
+      expect(panel.hidden).toBe(true);
     });
   }
 
-  it('with four eyes says a second person confirms the reactivation', async () => {
+  it.each(['de', 'en'] as const)('with four eyes says a second person confirms the reactivation and the reversal, with the right to read (%s)', async (lang) => {
     server.settings.four_eyes = true;
+    const t = createI18n(lang).t;
     const { inn } = returned();
-    const app = await renderApp({ path: '/?account=acc-bank' });
+    const app = await renderApp({ path: '/?account=acc-bank', language: lang });
     await until(() => !!note(app.container));
-    expect(note(app.container)!.textContent).toContain(de.ledger.reverseClosedNextFourEyes);
-    expect(note(app.container)!.textContent).not.toContain(de.ledger.reverseClosedNext);
-    expect(queryButton(app.container, `Buchung ${inn.doc_no} stornieren`)).toBeUndefined();
+    const panel = await expand(note(app.container)!);
+    expect(panel.textContent).toContain(t('ledger.reverseClosedNextFourEyes'));
+    expect(panel.textContent).not.toContain(t('ledger.reverseClosedNext'));
+    // Both need a second person, who must also read the books (2026.11.72).
+    expect(t('ledger.reverseClosedNextFourEyes')).toMatch(lang === 'de' ? /Aktivieren und auch das Storno/ : /reactivation and the reversal too/);
+    expect(t('ledger.reverseClosedNextFourEyes')).toContain(lang === 'de' ? '„Kassenbuch, Konten und Auswertungen ansehen“' : '“View the cash book, accounts and reports”');
+    expect(queryButton(app.container, t('ledger.reverseLabel', { number: inn.doc_no }))).toBeUndefined();
   });
 
-  it('without "Kasse einrichten" the note says who may, without the link', async () => {
+  it('the right to read in the four-eyes text is the one the approvals name', () => {
+    expect(de.ledger.reverseClosedNextFourEyes).toContain(de.settings.fourEyes.whoRead.match(/„[^“]+“/)![0]);
+    expect(en.ledger.reverseClosedNextFourEyes).toContain(en.settings.fourEyes.whoRead.match(/“[^”]+”/)![0]);
+  });
+
+  it.each(['de', 'en'] as const)('without "Kasse einrichten" the note says who may and whom to ask, without the link (%s)', async (lang) => {
     server.rights = [RIGHT_READ, RIGHT_BOOK];
+    const t = createI18n(lang).t;
     returned();
-    const app = await renderApp({ path: '/?account=acc-bank' });
+    const app = await renderApp({ path: '/?account=acc-bank', language: lang });
     await until(() => !!note(app.container));
-    expect(note(app.container)!.textContent).toContain(de.ledger.reverseClosedNext);
-    expect(note(app.container)!.querySelector('a[href="/accounts"]')).toBeNull();
+    const panel = await expand(note(app.container)!);
+    expect(panel.textContent).toContain(`${t('ledger.reverseClosedNext')} ${t('ledger.reverseClosedAsk')}`);
+    expect(panel.querySelector('a[href="/accounts"]')).toBeNull();
+  });
+
+  it('whom to ask is the sentence of the other pages', () => {
+    expect(de.ledger.setUpOther.endsWith(` ${de.ledger.reverseClosedAsk}`)).toBe(true);
+    expect(en.ledger.setUpOther.endsWith(` ${en.ledger.reverseClosedAsk}`)).toBe(true);
   });
 
   it('an active box keeps "Stornieren"', async () => {
@@ -90,6 +136,7 @@ describe('the errors', () => {
   it.each([
     ['reverse', 'cash_box_closed'],
     ['approval', 'cash_box_closed_approval'],
+    ['inbox', 'cash_box_closed_inbox'],
   ])('in the context %s the text %s in de and en', (context, key) => {
     expect(errorKey(new ApiError(409, 'cash_box_closed'), context)).toBe(`error.code.${key}`);
     for (const lng of ['de', 'en'] as const) expect(createI18n(lng).exists(`error.code.${key}`)).toBe(true);
@@ -124,7 +171,10 @@ describe('the errors', () => {
     server.failNext('POST', /\/reverse$/, 409, 'cash_box_closed');
     await submit(dialog, t('reverse.submit'));
     await until(() => !!dialog.querySelector('[role="alert"]'));
-    expect(dialog.querySelector('[role="alert"]')!.textContent).toContain(de.error.code.cash_box_closed);
+    // It says the proposal stays open.
+    expect(dialog.querySelector('[role="alert"]')!.textContent).toContain(de.error.code.cash_box_closed_inbox);
+    expect(de.error.code.cash_box_closed_inbox).toContain('Vorschlag bleibt');
+    expect(en.error.code.cash_box_closed_inbox).toContain('proposal stays open');
     expect(step().getAttribute('data-state')).toBe('open');
     expect(inbox.items[0]!.state).toBe('NEW');
   });
@@ -147,9 +197,13 @@ describe('the errors', () => {
       JSON.stringify([
         l.error.code.cash_box_closed,
         l.error.code.cash_box_closed_approval,
+        l.error.code.cash_box_closed_inbox,
         l.ledger.reverseClosed,
+        l.ledger.reverseClosedWhy,
+        l.ledger.reverseClosedReason,
         l.ledger.reverseClosedNext,
         l.ledger.reverseClosedNextFourEyes,
+        l.ledger.reverseClosedAsk,
         l.closing.check.cash_counted,
       ]);
     expect(texts(de)).not.toMatch(/inaktiv|Sperre|Trigger/i);
@@ -184,7 +238,7 @@ describe('the checklist of the closing', () => {
   it('without "Kasse einrichten" it says who may instead of the link', async () => {
     server.rights = [RIGHT_READ, RIGHT_BOOK, RIGHT_CLOSE];
     const app = await open();
-    expect(card(app.container).textContent).toContain(de.closing.check.cash_counted.closedWho);
+    expect(card(app.container).textContent).toContain(`${de.closing.check.cash_counted.closedWho} ${de.ledger.reverseClosedAsk}`);
     expect(card(app.container).querySelector('a[href="/accounts"]')).toBeNull();
   });
 });
@@ -196,5 +250,16 @@ describe('the help', () => {
   ])('in %s has the section storno in at most 60 lines', (_, help, title) => {
     expect(help.trimEnd().split('\n').length).toBeLessThanOrEqual(60);
     expect(help).toContain(`## ${title} {#storno}`);
+  });
+
+  it.each([
+    ['de', helpDe, '(dort als „deaktiviert“ gekennzeichnet) → **Wieder aktivieren**', 'bestätigt auch das Storno eine zweite Person', '„Kassenbuch, Konten und Auswertungen ansehen“'],
+    ['en', helpEn, '(marked “deactivated” there) → **Reactivate**', 'a second person confirms the reversal too', '“View the cash book, accounts and reports”'],
+  ])('in %s names "deactivated", both approvals under four eyes and the right to read', (_, help, deactivated, both, read) => {
+    const storno = help.slice(help.indexOf('{#storno}'), help.indexOf('{#naechstes-fest}'));
+    expect(storno).toContain(deactivated);
+    expect(storno).toContain(both);
+    expect(storno).toContain(read);
+    expect(storno).toContain('/hilfe/finanzen-vier-augen#wer-entscheidet');
   });
 });
