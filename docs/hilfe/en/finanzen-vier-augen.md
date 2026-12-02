@@ -39,3 +39,12 @@ So under **Set up → Settings** the button reads **Save and request the role** 
 ## Only one person may confirm? {#eine-person}
 
 The treasury does not check whether there is a second person. If nobody but you may confirm, you cannot switch the principle off alone, and your requests expire after 7 days. This is on purpose: nobody can get around the control alone. The way: whoever manages roles in VereinOS (usually the administration) gives a role the right “Confirm approvals as the second person” (**Confirm** for short) under **Administration → Roles** and assigns it to a second account under **Administration → Accounts** ([Roles](/hilfe/rollen)). Then you request switching off, and the person with the second account confirms it under **Approvals**.
+
+## Who may decide {#wer-entscheidet}
+
+Only someone with the matching right ([table](/hilfe/finanzen-freigaben)) **and** “View the cash book, accounts and reports” may confirm or decline: whoever decides should see what they decide. Since version 2026.11.72 this holds for every approval.
+
+- **If you lack the right to read,** the treasury only shows how many approvals are waiting for you and which right is missing. Without this right you cannot withdraw your own request either; it expires after 7 days. With the right to read, you do it under **Approvals**.
+- **How to fix it:** whoever may manage roles in your club opens the role under **Administration → Roles** and saves it; the system fills in the right to read by itself.
+- **If the only second person** has a role with “Confirm” but without the right to read, every request stays open until the role has it. The requesting person can add it too if they may manage roles. Request expired ones again.
+- **Switching off does not help:** switching the principle off is an approval as well. That is on purpose.

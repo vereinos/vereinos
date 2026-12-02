@@ -738,7 +738,7 @@ func TestInboxNewRevision(t *testing.T) {
 				if !strings.Contains(w.Body.String(), `"approval_id":"`+a.ID+`"`) {
 					t.Fatalf("%s", w.Body.String())
 				}
-				second := k.signIn("sub-zweite", RightConfirm)
+				second := k.signIn("sub-zweite", RightRead, RightConfirm)
 				mustStatus(t, k.do(second, "POST", "/api/approvals/"+a.ID+"/confirm", confirmBody(a.PayloadSHA256)), http.StatusOK)
 			} else {
 				mustStatus(t, k.reverse(first.ID, map[string]any{"booked_on": "2026-11-25", "reason": "Neue Fassung"}), http.StatusCreated)
@@ -817,7 +817,7 @@ func TestInboxReverseApprovalID(t *testing.T) {
 	check("pending", n, a.ID, all(true, true))
 	check("pending other", m, b.ID, all(true, true))
 
-	second := k.signIn("sub-zweite", RightConfirm)
+	second := k.signIn("sub-zweite", RightRead, RightConfirm)
 	mustStatus(t, k.do(second, "POST", "/api/approvals/"+a.ID+"/confirm", confirmBody(a.PayloadSHA256)), http.StatusOK)
 	check("booked", n, "", all(false, false))
 

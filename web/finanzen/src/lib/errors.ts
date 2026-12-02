@@ -59,6 +59,7 @@ export const ERROR_CODES = [
   'reopening_closed',
   'expired',
   'same_person',
+  'read_required',
   'draft_open',
   'draft_closed',
   'facts_changed',

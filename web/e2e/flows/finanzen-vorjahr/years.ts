@@ -202,6 +202,8 @@ export async function show(target: Locator): Promise<void> {
 /** The made-up auditors of the pass (vos-testcore -auditor-rights, -co-auditor-rights): cookie and name. */
 export const INA = { cookie: 'ina', name: 'Ina Innig' };
 export const OLE = { cookie: 'ole', name: 'Ole Ortmann' };
+/** Vera may confirm but not read (vos-testcore -confirm-rights finanzen.bestaetigen): every page of the treasury is the page of the missing right. */
+export const VERA = { cookie: 'vera', name: 'Vera Vogt', withoutRead: true };
 
 /**
  * The lock of the switch of four eyes (freigaben.spec.ts): it holds for the
@@ -213,19 +215,22 @@ export const FOUR_EYES = 'finanzen-vier-augen';
 const PERSON_COOKIE = 'vos_testcore_person';
 
 /**
- * Signs in again as a person of the test core: Ina or Ole, or Anna
+ * Signs in again as a person of the test core: Ina, Ole or Vera, or Anna
  * without one. The cookies go first (the session of the module too), the
  * person cookie needs SameSite=None and Secure as in
- * flows/finanzen/teilkasse-lesen.spec.ts.
+ * flows/finanzen/teilkasse-lesen.spec.ts. A person withoutRead lands on
+ * the page of the missing right instead of the cash book.
  */
-export async function signInAs(page: Page, info: TestInfo, who?: { cookie: string }): Promise<void> {
+export async function signInAs(page: Page, info: TestInfo, who?: { cookie: string; withoutRead?: boolean }): Promise<void> {
   const context = page.context();
   await context.clearCookies();
   if (who) {
     const domain = new URL(String(info.project.use.baseURL)).hostname.split('.').slice(1).join('.');
     await context.addCookies([{ name: PERSON_COOKIE, value: who.cookie, domain, path: '/', sameSite: 'None', secure: true }]);
   }
-  await signIn(page);
+  if (!who?.withoutRead) return signIn(page);
+  await page.goto('/login');
+  await expect(page.locator('section[data-missing-read]')).toBeVisible();
 }
 
 /** The audit page of year as GET /api/years/{year}/audit has it: the open draft and the note. */

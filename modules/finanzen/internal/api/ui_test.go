@@ -1,6 +1,7 @@
 package api
 
 import (
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -14,20 +15,32 @@ import (
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/webui"
 )
 
-// TestMe: without a session 401, without finanzen.lesen 403, else exactly
-// rights, coreUrl, today (Europe/Berlin), clubName, four_eyes and
-// approval_notice; no name
-// of a person, subject or account.
+// TestMe: without a session 401, with neither finanzen.lesen nor a right
+// of meRights (pruefen alone) 403, else exactly rights, coreUrl, today
+// (Europe/Berlin), clubName, four_eyes and approval_notice; no name of a
+// person, subject or account. A session with a right to decide but
+// without lesen gets the same keys and nothing of the books, so the UI
+// can tell it which right it lacks.
 func TestMe(t *testing.T) {
 	e := newEnv(t, "2026-11-25")
+	setup := e.signIn("sub-setup", RightRead, RightSetup)
+	e.openYears(setup, 2026, 2026)
+	acc := e.createAccount(setup, bank())
 	wantError(t, e.do(nil, "GET", "/api/me", nil), http.StatusUnauthorized, "unauthorized")
-	wantError(t, e.do(e.signIn("sub-none", RightBook), "GET", "/api/me", nil), http.StatusForbidden, "forbidden")
+	wantError(t, e.do(e.signIn("sub-none"), "GET", "/api/me", nil), http.StatusForbidden, "forbidden")
+	wantError(t, e.do(e.signIn("sub-audit", RightAudit), "GET", "/api/me", nil), http.StatusForbidden, "forbidden")
+	keys := []string{"approval_notice", "clubName", "coreUrl", "four_eyes", "rights", "today"}
 	for _, tc := range []struct {
 		name   string
 		rights []string
 	}{
 		{"reader", []string{RightRead}},
 		{"treasurer", []string{RightRead, RightBook, RightClose}},
+		{"buchen", []string{RightBook}},
+		{"bestaetigen", []string{RightConfirm}},
+		{"abschliessen", []string{RightClose}},
+		{"einrichten", []string{RightSetup}},
+		{"pruefen-bestaetigen", []string{RightAudit, RightConfirm}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			w := e.do(e.signIn("sub-"+tc.name, tc.rights...), "GET", "/api/me", nil)
@@ -37,11 +50,12 @@ func TestMe(t *testing.T) {
 			for _, r := range got["rights"].([]any) {
 				rights = append(rights, r.(string))
 			}
-			if len(got) != 6 || got["four_eyes"] != false || got["approval_notice"] != true || got["coreUrl"] != issuer || got["clubName"] != fakecore.ClubName || got["today"] != "2026-11-25" || !slices.Equal(rights, tc.rights) {
+			if !slices.Equal(slices.Sorted(maps.Keys(got)), keys) || got["four_eyes"] != false || got["approval_notice"] != true ||
+				got["coreUrl"] != issuer || got["clubName"] != fakecore.ClubName || got["today"] != "2026-11-25" || !slices.Equal(rights, tc.rights) {
 				t.Fatalf("%v", got)
 			}
-			if strings.Contains(w.Body.String(), "sub-"+tc.name) {
-				t.Fatalf("me holds the subject: %s", w.Body.String())
+			if body := w.Body.String(); strings.Contains(body, "sub-"+tc.name) || strings.Contains(body, acc.ID) || strings.Contains(body, acc.Name) {
+				t.Fatalf("me holds the subject or an account: %s", body)
 			}
 		})
 	}

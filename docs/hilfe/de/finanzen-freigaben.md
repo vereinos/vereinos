@@ -45,7 +45,7 @@ Wer entscheidet:
 
 - **Dein eigener Antrag** trägt „Von dir beantragt“. Bestätigen muss eine andere Person; du kannst ihn nur **Zurückziehen**.
 - **Ein fremder Antrag**: Mit dem passenden Recht (Tabelle oben) tippst du **Bestätigen** oder **Ablehnen**. Der Dialog zeigt noch einmal genau, was geschieht. Bestätigt wirkt es sofort, im Namen der Person, die es beantragt hat.
-- Fehlt dir das Recht, sagt die Karte, wer entscheidet. Eine **Teilkasse** allein entscheidet nie.
+- Fehlt dir das Recht, sagt die Karte, wer entscheidet. Eine **Teilkasse** allein entscheidet nie. Entscheiden geht nur zusammen mit dem Recht, das Kassenbuch anzusehen ([Wer entscheiden darf](/hilfe/finanzen-vier-augen#wer-entscheidet)).
 
 Hat sich inzwischen etwas geändert – jemand anderes hat entschieden, die Freigabe ist abgelaufen oder ihr Inhalt passt nicht mehr –, ändert die Kasse nichts, lädt die Liste neu und sagt, was geschah. Lässt sich die Freigabe nicht ausführen (ein Storno auf einem gezählten Tag, ein Abschluss oder eine Kontoänderung nach einer neuen Buchung, auf einer Kasse wurde seit dem Antrag einer Zählung gebucht oder neu gezählt), bleibt sie offen und die Seite nennt den Grund. Die zweite Person **lehnt ab** oder bittet die anfragende Person, den Antrag **zurückzuziehen** und neu zu stellen – beim Abschluss nach einem Blick in die Prüfliste, bei einer Kasse nach einer neuen Zählung.
 

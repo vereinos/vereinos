@@ -1,6 +1,7 @@
 package api
 
 import (
+	"maps"
 	"net/http"
 	"slices"
 
@@ -36,37 +37,60 @@ func (s *server) requestReverse(w http.ResponseWriter, r *http.Request, sess *se
 // action.
 var approvalRights = []string{RightBook, RightConfirm, RightClose, RightSetup}
 
-// mayDecide reports whether sess may confirm or decline an approval of
-// action (docs/finanzen-verfahren.md section 16): it holds every right
-// of one of the groups of the action. A reversal buchen or bestaetigen,
-// switching four eyes off bestaetigen or einrichten (not buchen: those it
-// controls do not switch it off for each other), closing a year
-// abschliessen or bestaetigen (as reopening it, E15), opening or closing
-// a cash box bestaetigen or einrichten and buchen together (who may do it
-// alone without four eyes, R3-j), a change of an account bestaetigen or
-// einrichten (who may make it without four eyes, F4d-vi), a count with a
-// difference buchen or bestaetigen (who may count, F4d-vii; a sub cash
-// box never), a change of notify_role bestaetigen or einrichten (F4d-ix;
-// a sub cash box never sees it, it has no account). An unknown action
-// nobody. The UI has the same table
-// (lib/rights.ts).
-func mayDecide(action string, sess *session.Session) bool {
-	var groups [][]string
+// deciderGroups are the groups of rights of which one, held whole,
+// decides an approval of action (docs/finanzen-verfahren.md section 16),
+// finanzen.lesen not counted (mayDecide adds it). A reversal buchen or
+// bestaetigen, switching four eyes off bestaetigen or einrichten (not
+// buchen: those it controls do not switch it off for each other), closing
+// a year abschliessen or bestaetigen (as reopening it, E15), opening or
+// closing a cash box bestaetigen or einrichten and buchen together (who
+// may do it alone without four eyes, R3-j), a change of an account
+// bestaetigen or einrichten (who may make it without four eyes, F4d-vi),
+// a count with a difference buchen or bestaetigen (who may count,
+// F4d-vii; a sub cash box never), a change of notify_role bestaetigen or
+// einrichten (F4d-ix; a sub cash box never sees it, it has no account).
+// An unknown action none.
+func deciderGroups(action string) [][]string {
 	switch action {
 	case store.ActionReverse, store.ActionCountDifference:
-		groups = [][]string{{RightBook}, {RightConfirm}}
-	case store.ActionFourEyesOff:
-		groups = [][]string{{RightConfirm}, {RightSetup}}
+		return [][]string{{RightBook}, {RightConfirm}}
+	case store.ActionFourEyesOff, store.ActionAccountChange, store.ActionSettingChange:
+		return [][]string{{RightConfirm}, {RightSetup}}
 	case store.ActionCloseYear:
-		groups = [][]string{{RightClose}, {RightConfirm}}
+		return [][]string{{RightClose}, {RightConfirm}}
 	case store.ActionOpenCashBox, store.ActionCloseCashBox:
-		groups = [][]string{{RightConfirm}, {RightSetup, RightBook}}
-	case store.ActionAccountChange, store.ActionSettingChange:
-		groups = [][]string{{RightConfirm}, {RightSetup}}
+		return [][]string{{RightConfirm}, {RightSetup, RightBook}}
 	}
-	return slices.ContainsFunc(groups, func(rights []string) bool {
+	return nil
+}
+
+// inDeciderGroup reports whether sess holds every right of one group of
+// deciderGroups for action.
+func inDeciderGroup(action string, sess *session.Session) bool {
+	return slices.ContainsFunc(deciderGroups(action), func(rights []string) bool {
 		return !slices.ContainsFunc(rights, func(r string) bool { return !sess.Has(r) })
 	})
+}
+
+// mayDecide reports whether sess may confirm or decline an approval of
+// action: finanzen.lesen with a group of deciderGroups. Who decides sees
+// what is decided (balances, amounts, reasons, names); without lesen
+// nobody does. The UI has the same table (lib/rights.ts).
+func mayDecide(action string, sess *session.Session) bool {
+	return sess.Has(RightRead) && inDeciderGroup(action, sess)
+}
+
+// refusal is the error code for sess that may not decide an approval of
+// action: read_required when only finanzen.lesen is missing, forbidden
+// otherwise; "" when it may.
+func refusal(action string, sess *session.Session) string {
+	switch {
+	case mayDecide(action, sess):
+		return ""
+	case inDeciderGroup(action, sess):
+		return "read_required"
+	}
+	return "forbidden"
 }
 
 // approvalVisible reports whether sess sees a in sc: a sub cash box those
@@ -112,6 +136,46 @@ func (s *server) listApprovals(w http.ResponseWriter, r *http.Request, sess *ses
 	writeJSON(w, http.StatusOK, approvalsView{Approvals: out})
 }
 
+// waitingView is GET /api/approvals/waiting: counts only, never an ID,
+// an amount, an account, a name or a sub.
+type waitingView struct {
+	Waiting []waitingCount `json:"waiting"`
+	Mine    int            `json:"mine"`
+}
+
+// waitingCount is the number of waiting approvals of one action.
+type waitingCount struct {
+	Action string `json:"action"`
+	Count  int    `json:"count"`
+}
+
+// waitingApprovals is GET /api/approvals/waiting: how many PENDING
+// approvals not yet expired wait, by action, among those of other
+// accounts a group of deciderGroups could decide without finanzen.lesen,
+// and how many the session requested itself (mine). It tells a session
+// without lesen that something waits for it, not what (MissingReadPage).
+func (s *server) waitingApprovals(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
+	list, err := s.Store.Approvals(r.Context(), store.ApprovalPending)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	counts := map[string]int{}
+	out := waitingView{Waiting: []waitingCount{}}
+	for _, a := range list {
+		switch {
+		case a.RequestedBy(sess.Sub):
+			out.Mine++
+		case inDeciderGroup(a.Action, sess):
+			counts[a.Action]++
+		}
+	}
+	for _, action := range slices.Sorted(maps.Keys(counts)) {
+		out.Waiting = append(out.Waiting, waitingCount{Action: action, Count: counts[action]})
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // visibleApproval reads the approval of the path; one the session does
 // not see (approvalVisible) does not exist (404).
 func (s *server) visibleApproval(w http.ResponseWriter, r *http.Request, sess *session.Session, sc scope) (store.Approval, bool) {
@@ -143,8 +207,9 @@ type confirmApprovalInput struct {
 	PayloadSHA256 *string `json:"payload_sha256"`
 }
 
-// mayAct answers 403 forbidden unless sess requested the approval of the
-// path or may decide it (mayDecide); a missing one is 404. It returns the
+// mayAct answers 403 unless sess requested the approval of the path or
+// may decide it (mayDecide), with the code of refusal; a missing one is
+// 404. It returns the
 // approval as read. The action of an approval never changes, so the check
 // holds for the store call that follows.
 func (s *server) mayAct(w http.ResponseWriter, r *http.Request, sess *session.Session) (store.Approval, bool) {
@@ -153,8 +218,8 @@ func (s *server) mayAct(w http.ResponseWriter, r *http.Request, sess *session.Se
 		s.fail(w, r, err)
 		return store.Approval{}, false
 	}
-	if !a.RequestedBy(sess.Sub) && !mayDecide(a.Action, sess) {
-		apiError(w, http.StatusForbidden, "forbidden")
+	if code := refusal(a.Action, sess); code != "" && !a.RequestedBy(sess.Sub) {
+		apiError(w, http.StatusForbidden, code)
 		return store.Approval{}, false
 	}
 	return a, true

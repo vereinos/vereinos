@@ -43,15 +43,23 @@ export interface Permissions {
    */
   approvals: boolean;
   /**
+   * Has a right that could decide approvals (buchen, bestaetigen,
+   * abschliessen, einrichten) but not finanzen.lesen and is no sub cash
+   * box: the module shows MissingReadPage, which says what waits and which
+   * right is missing.
+   */
+  withoutRead: boolean;
+  /**
    * May confirm or decline another account's approval of action, as the
-   * server's mayDecide (every right of one group of the action): a
+   * server's mayDecide: finanzen.lesen and every right of one group of
+   * the action: a
    * reversal buchen or bestaetigen, switching four eyes off bestaetigen or
    * einrichten, closing a year abschliessen or bestaetigen, opening or
    * closing a cash box bestaetigen or einrichten and buchen together, a
    * change of an account bestaetigen or einrichten, a count with a
    * difference buchen or bestaetigen, the role for notifications
-   * bestaetigen or einrichten; an unknown action
-   * nobody; never a sub cash box alone.
+   * bestaetigen or einrichten; an unknown action nobody; never without
+   * finanzen.lesen, so never a sub cash box alone.
    */
   mayDecide: (action: string) => boolean;
   /** May audit the books: the audit page, drafts, signatures and the report (finanzen.pruefen). */
@@ -98,7 +106,8 @@ export function permissionsOf(rights: readonly string[], subCash?: Me['sub_cash'
     close: read && rights.includes(RIGHT_CLOSE),
     confirm: read && rights.includes(RIGHT_CONFIRM),
     approvals: (read || onlySubCash) && any(RIGHT_BOOK, RIGHT_CONFIRM, RIGHT_CLOSE, RIGHT_SETUP, RIGHT_SUB_CASH),
-    mayDecide: (action) => (read || onlySubCash) && Object.hasOwn(deciders, action) && deciders[action]!.some((group) => group.every((r) => rights.includes(r))),
+    withoutRead: !read && !onlySubCash && any(RIGHT_BOOK, RIGHT_CONFIRM, RIGHT_CLOSE, RIGHT_SETUP),
+    mayDecide: (action) => read && Object.hasOwn(deciders, action) && deciders[action]!.some((group) => group.every((r) => rights.includes(r))),
     audit: read && rights.includes(RIGHT_AUDIT),
     setup: read && rights.includes(RIGHT_SETUP),
     cashBox: all && rights.includes(RIGHT_SETUP),

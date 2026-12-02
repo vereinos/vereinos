@@ -1090,6 +1090,14 @@ export interface CloseCashBoxPayload {
   amount_cents: number;
 }
 
+/** GET /api/approvals/waiting: counts only, no ID, amount, account or person. */
+export interface Waiting {
+  /** Approvals of other accounts by action that a right of the session could decide with finanzen.lesen. */
+  waiting: { action: string; count: number }[];
+  /** The session's own waiting requests. */
+  mine: number;
+}
+
 /**
  * An approval (F4d) as GET /api/approvals shows it: the content to
  * confirm with its SHA-256, no person; mine marks the session's own.
