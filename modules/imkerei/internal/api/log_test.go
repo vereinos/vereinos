@@ -7,15 +7,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"regexp"
 	"strings"
 	"testing"
 
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
 	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
 )
-
-var durations = regexp.MustCompile(`duration_ms=\d+`)
 
 // TestLogsHoldNoPersonalData runs a whole flow (sign-in, CRUD, boxes,
 // inspections, batch inspections, quick checks, the round, splits, shares, the
@@ -305,8 +302,8 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 	secretWords = append(secretWords, m.ID, cb.Value, cr.Value)
 	secretWords = append(secretWords, loc.Query().Get("state"), loc.Query().Get("nonce"), login.Value)
 
-	// A slow request could take as many milliseconds as a marker says.
-	logs := durations.ReplaceAllString(e.logs.String()+fallback.String(), "duration_ms=")
+	// logOptions fix the duration: a slow request cannot match a marker.
+	logs := e.logs.String() + fallback.String()
 	for _, word := range secretWords {
 		if word != "" && strings.Contains(logs, word) {
 			t.Errorf("log holds %q", word)

@@ -38,7 +38,13 @@ func captureLogs(t *testing.T) *syncBuffer {
 	t.Helper()
 	buf := &syncBuffer{}
 	old := slog.Default()
-	slog.SetDefault(slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	// Without the time: the log tests look for digits like "4711".
+	slog.SetDefault(slog.New(slog.NewTextHandler(buf, &slog.HandlerOptions{Level: slog.LevelDebug, ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+		if len(groups) == 0 && a.Key == slog.TimeKey {
+			return slog.Attr{}
+		}
+		return a
+	}})))
 	t.Cleanup(func() { slog.SetDefault(old) })
 	return buf
 }
@@ -113,7 +119,7 @@ func TestLogsHoldNoPersonalData(t *testing.T) {
 		t.Errorf("internal error not logged with the id:\n%s", out)
 	}
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		if strings.Contains(line, "members purge") && strings.Count(line, "=") != 4 { // time, level, msg, erased
+		if strings.Contains(line, "members purge") && strings.Count(line, "=") != 3 { // level, msg, erased
 			t.Errorf("purge logs more than the count: %s", line)
 		}
 	}

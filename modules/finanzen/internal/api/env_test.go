@@ -99,10 +99,17 @@ func newEnvAt(t *testing.T, path, today string, o store.Options) *env {
 	t.Cleanup(func() { _ = st.Close() })
 	e.store = st
 	e.logs = &logBuffer{}
-	// Without the time: its digits could look like a day the tests look for.
+	// Without the time and with a fixed duration: their digits could look
+	// like a day or a marker ("4711") the tests look for.
 	e.log = slog.New(slog.NewJSONHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug, ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
-		if len(groups) == 0 && a.Key == slog.TimeKey {
+		if len(groups) > 0 {
+			return a
+		}
+		switch a.Key {
+		case slog.TimeKey:
 			return slog.Attr{}
+		case "duration_ms":
+			return slog.Int("duration_ms", 0)
 		}
 		return a
 	}}))
