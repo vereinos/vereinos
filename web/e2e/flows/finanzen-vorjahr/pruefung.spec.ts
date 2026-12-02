@@ -12,8 +12,8 @@ import { allowBusyReconciliation, auditedYear, auditOf, INA, OLE, pastYears, sho
 // last, and Ina and Ole signed the audit note of the third year back. Anna
 // kept the books of every year and may not audit them (me.conflict).
 
-/** The sections of the audit page, in the order of the page (nine since F4a-iii). */
-const SECTIONS = ['closing', 'chain', 'reversals', 'differences', 'carry', 'late', 'reopenings', 'changes', 'imports'] as const;
+/** The sections of the audit page, in the order of the page (nine since F4a-iii, ten with "Zur Durchsicht" since 2026.11.75). */
+const SECTIONS = ['closing', 'chain', 'reversals', 'differences', 'hints', 'carry', 'late', 'reopenings', 'changes', 'imports'] as const;
 
 /** One section of the facts of the audit page. */
 function section(page: Page, id: string): Locator {
@@ -48,6 +48,40 @@ async function fillDraft(page: Page, auditedOn: string, findings: string): Promi
   await page.getByRole('radio', { name: t('audit.dischargeChoice.NO'), exact: true }).check();
 }
 
+// "Zur Durchsicht" on the audit page of last year (Y-1), only reading: its
+// entry on the category cash difference is the carry correction of the
+// set-up, which the rules leave out, and no flow books another one or a
+// transfer between cash boxes there, so the section says "(0)" and "Keine"
+// (2026.11.75). The hits of both rules are covered by vitest
+// (audit.test.tsx) and the store (audithints_test.go): the data of the pass
+// has none without changing it.
+test('Zur Durchsicht Y-1', async ({ page, vos }, info) => {
+  await signIn(page);
+  const { open: year } = await pastYears(page);
+  allowBusyReconciliation(vos, year);
+  await signInAs(page, info, INA);
+  await page.goto(`/audit?year=${year}`);
+  await expect(page.getByRole('heading', { level: 1, name: t('audit.titleYear', { year }) })).toBeVisible();
+  await expect(page.locator('[data-section]')).toHaveCount(SECTIONS.length);
+  expect(await countOf(page, 'carry'), 'the year with the carry correction').toBeGreaterThanOrEqual(1);
+  const hints = section(page, 'hints');
+  await expect(hints.locator('summary h3')).toHaveText(t('audit.facts.heading', { title: t('audit.facts.hints'), count: 0 }));
+  await expect(hints).not.toHaveAttribute('open', '');
+  // A hint, no warning: no colour of an error, folded like every section without one.
+  await expect(hints.locator('[class*="text-error"]')).toHaveCount(0);
+  await show(hints);
+  await vos.check(`Ina: Prüfseite ${year}, Zur Durchsicht zugeklappt`);
+  await hints.locator('summary').click();
+  await expect(hints).toHaveAttribute('open', '');
+  await expect(hints.getByText(t('audit.facts.hintsExplain'), { exact: true })).toBeVisible();
+  await expect(hints.getByText(t('audit.facts.none'), { exact: true })).toBeVisible();
+  const help = hints.getByRole('link', { name: t('audit.facts.hintsHelp'), exact: true });
+  await expect(help).toHaveAttribute('href', /\/hilfe\/finanzen-pruefhinweise$/);
+  expect((await help.boundingBox())!.height, 'touch target').toBeGreaterThanOrEqual(48);
+  await show(hints);
+  await vos.check(`Ina: Prüfseite ${year}, Zur Durchsicht aufgeklappt`);
+});
+
 // The year before last (Y-2) from the draft to its discarding, all under
 // the lock of the year (finanzen-vorjahr-y2): a request to reopen and a
 // draft never meet, and the year ends as it began, without draft and
@@ -70,7 +104,7 @@ test('Prüfentwurf Y-2', async ({ page, vos }, info) => {
     await show(conflict);
     await vos.check(`Anna: Prüfung ${year} befangen, kein Formular`);
 
-    // 2. Ina comes from the closing record; nine sections with their numbers.
+    // 2. Ina comes from the closing record; ten sections with their numbers.
     await inaAtAudit(page, info, year);
     await expect(page.locator('[data-conflict]')).toHaveCount(0);
     await expect(page.locator('[data-section]')).toHaveCount(SECTIONS.length);
@@ -81,7 +115,7 @@ test('Prüfentwurf Y-2', async ({ page, vos }, info) => {
     expect(await countOf(page, 'carry')).toBe(0);
     expect(await countOf(page, 'late')).toBeGreaterThanOrEqual(1);
     await show(page.getByRole('heading', { level: 2, name: t('audit.facts.title', { year }) }));
-    await vos.check(`Ina: Prüfseite ${year}, neun Abschnitte`);
+    await vos.check(`Ina: Prüfseite ${year}, zehn Abschnitte`);
     const carry = section(page, 'carry');
     await carry.locator('summary').click();
     await expect(carry).toHaveAttribute('open', '');
