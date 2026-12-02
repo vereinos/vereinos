@@ -817,7 +817,7 @@ func TestInboxReverseApprovalID(t *testing.T) {
 	check("pending", n, a.ID, all(true, true))
 	check("pending other", m, b.ID, all(true, true))
 
-	second := k.signIn("sub-zweite", RightConfirm)
+	second := k.signIn("sub-zweite", RightRead, RightConfirm)
 	mustStatus(t, k.do(second, "POST", "/api/approvals/"+a.ID+"/confirm", confirmBody(a.PayloadSHA256)), http.StatusOK)
 	check("booked", n, "", all(false, false))
 
