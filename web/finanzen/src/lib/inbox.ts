@@ -353,15 +353,14 @@ export interface Guided {
   kind: 'changed' | 'reversed';
   entryId: string;
   reversedById: string | null;
-  approvalId: string | null;
   step1: 'open' | 'waiting' | 'done' | 'closed';
 }
 
 export function guidedOf(p: InboxProposal, yearClosed: boolean): Guided | null {
   const r = p.proposal.reverse;
   if (!r || p.state !== 'NEW' || p.proposal.locked) return null;
-  const step1 = r.reversed_by_id !== null ? 'done' : r.approval_id !== null ? 'waiting' : yearClosed ? 'closed' : 'open';
-  return { kind: p.reverses ? 'reversed' : 'changed', entryId: r.entry_id, reversedById: r.reversed_by_id, approvalId: r.approval_id, step1 };
+  const step1 = r.reversed_by_id !== null ? 'done' : r.approval_pending ? 'waiting' : yearClosed ? 'closed' : 'open';
+  return { kind: p.reverses ? 'reversed' : 'changed', entryId: r.entry_id, reversedById: r.reversed_by_id, step1 };
 }
 
 /**
