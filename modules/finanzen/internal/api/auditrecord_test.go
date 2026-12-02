@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/inbox"
+	"codeberg.org/oerm/vereinos/modules/finanzen/internal/printout"
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
 )
 
@@ -123,13 +124,13 @@ func TestRecordReconciliationFlow(t *testing.T) {
 	rec = b.reconcile(pruefer)
 	wantError(t, b.do(pruefer, "POST", recordPath, map[string]any{"checked_at": rec.CheckedAt}), http.StatusConflict, "draft_open")
 	report := "/api/audit-drafts/" + draft.ID + "/report"
-	if s := b.do(pruefer, "GET", report, nil).Body.String(); !strings.Contains(s, "<h2>Abstimmung mit den Quellen</h2>") {
+	if s := b.do(pruefer, "GET", report, nil).Body.String(); !strings.Contains(s, "<h2>"+printout.ReconcileTitle+"</h2>") {
 		t.Errorf("report without the section: %s", s)
 	}
 	auditOnly := b.signIn("sub-pruefer-only", RightAudit)
 	w = b.do(auditOnly, "GET", report, nil)
 	mustStatus(t, w, http.StatusOK)
-	if strings.Contains(w.Body.String(), "Abstimmung mit den Quellen") {
+	if strings.Contains(w.Body.String(), printout.ReconcileTitle) {
 		t.Error("report shows the reconciliation without finanzen.lesen")
 	}
 }
@@ -154,7 +155,7 @@ func TestRecordReconciliationHonest(t *testing.T) {
 	mustStatus(t, w, http.StatusCreated)
 	draft := decodeBody[store.AuditDraft](t, w)
 	s := b.do(pruefer, "GET", "/api/audit-drafts/"+draft.ID+"/report", nil).Body.String()
-	if !strings.Contains(s, "nicht geprüft (nicht erreichbar)") || strings.Contains(s, "passen zusammen") {
+	if !strings.Contains(s, "nicht geprüft (nicht erreichbar)") || strings.Contains(s, "passten Kasse") {
 		t.Errorf("%s", s)
 	}
 }

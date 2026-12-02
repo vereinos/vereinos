@@ -36,7 +36,15 @@ const ReconcileComplete = "complete"
 // reconcileStates are the states of a source in a reconciliation
 // (inbox.State*).
 var reconcileStates = map[string]bool{ReconcileComplete: true, SourceUnavailable: true, SourceInvalid: true, SourceMissing: true,
-	"busy": true, "too_many": true, "changed": true, "timeout": true}
+	ReconcileBusy: true, ReconcileTooMany: true, ReconcileChanged: true, ReconcileTimeout: true}
+
+// The states of a source that the reconciliation itself gives (inbox.State*).
+const (
+	ReconcileBusy    = "busy"
+	ReconcileTooMany = "too_many"
+	ReconcileChanged = "changed"
+	ReconcileTimeout = "timeout"
+)
 
 // KnownReconcileState reports whether state is a state a recorded
 // source may have.

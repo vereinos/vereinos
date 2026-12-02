@@ -32,48 +32,55 @@ const (
 )
 
 // The section of the recorded reconciliation with the sources (F8-iv-b,
-// R13-i). The verdicts, groups and states say word for word what the
-// audit page says (reconciliation.* in de.json, TestReconcileWording).
+// R13-i), worded for a reader of the general meeting who never saw the
+// audit page: a source is a "Bereich" of the club's administration, the
+// verdict is a snapshot at the time of the reconciliation. The help says
+// it word for word (TestReconcileHelp).
 const (
-	ReconcileTitle      = "Abstimmung mit den Quellen"
-	ReconcileWhen       = "Stand der Abstimmung vom %s, festgehalten am %s."
-	ReconcileAlso       = "Außerdem hat nicht jede Quelle vollständig geantwortet."
-	ReconcileCutoff     = "Stichtag: %s"
+	ReconcileTitle      = "Abstimmung mit den angeschlossenen Bereichen"
+	ReconcileIntro      = "Die Kasse wurde mit den Daten der angeschlossenen Bereiche der Vereinsverwaltung verglichen, zum Beispiel Beiträge oder Spenden. Bereiche, die nicht angeschlossen sind, wurden nicht geprüft."
+	ReconcileVerdict    = "Stand %s: %s Spätere Änderungen sind nicht berücksichtigt."
+	ReconcileRecorded   = "Für diesen Bericht festgehalten am %s."
+	ReconcileAlso       = "Außerdem hat nicht jeder Bereich vollständig geantwortet."
+	ReconcileCutoff     = "Berücksichtigt ab %s."
 	ReconcileNotChecked = "nicht geprüft (%s)"
+	ReconcileIn         = "Einnahmen %s"
+	ReconcileOut        = "Ausgaben %s"
 )
 
-// reconcileVerdicts are the sentences of the verdicts; only ok says that
-// cash book and sources match.
+// reconcileVerdicts are the sentences of the verdicts, for the time of
+// the reconciliation; only ok says that cash book and sources match.
 var reconcileVerdicts = map[string]string{
-	store.VerdictNoSources:  "Am Eingangskorb ist keine Quelle angeschlossen, darum wurde nichts abgeglichen. Was nicht angeschlossen ist, etwa Spenden oder Beiträge, ist hier nicht geprüft.",
-	store.VerdictDeviations: "Kasse und Quellen weichen voneinander ab. Unten steht je Quelle, was nicht stimmt.",
-	store.VerdictIncomplete: "Nicht jede Quelle hat vollständig geantwortet. Ob Kasse und Quellen übereinstimmen, lässt sich so nicht sagen.",
-	store.VerdictPending:    "Bisher keine Abweichung, aber noch nicht alles abgeholt oder entschieden. Unten steht, was noch fehlt.",
-	store.VerdictOK:         "Kasse und Quellen passen zusammen.",
+	store.VerdictNoSources:  "Es war kein Bereich angeschlossen, mit dem die Kasse hätte verglichen werden können. Geprüft wurde darum nichts.",
+	store.VerdictDeviations: "Zu diesem Zeitpunkt wichen Kasse und Bereiche voneinander ab. Unten steht je Bereich, was nicht übereinstimmte.",
+	store.VerdictIncomplete: "Nicht jeder Bereich hat vollständig geantwortet. Ob Kasse und Bereiche zu diesem Zeitpunkt übereinstimmten, lässt sich so nicht sagen.",
+	store.VerdictPending:    "Zu diesem Zeitpunkt gab es keine Abweichung, aber die Kasse hatte noch nicht alles aus den Bereichen bearbeitet. Unten steht, was noch offen war.",
+	store.VerdictOK:         "Zu diesem Zeitpunkt passten Kasse und Bereiche zusammen.",
 }
 
 // reconcileGroups are the names of the groups, in the order of the page.
 var reconcileGroups = []struct{ key, name string }{
-	{store.GroupBooked, "gebucht"},
-	{store.GroupMatched, "verknüpft"},
-	{store.GroupIgnoredCutoff, "ignoriert (vor dem Stichtag)"},
-	{store.GroupIgnored, "ignoriert (anderer Grund)"},
-	{store.GroupOpen, "noch offen"},
-	{store.GroupSuperseded, "überholt (es gibt einen neueren Stand)"},
-	{store.GroupGone, "in der Quelle nicht mehr vorhanden"},
-	{store.GroupNotFetched, "noch nicht abgeholt"},
-	{store.GroupMissingInCash, "fehlt in der Kasse"},
+	{store.GroupBooked, "als neue Buchung übernommen"},
+	{store.GroupMatched, "einer schon vorhandenen Buchung zugeordnet"},
+	{store.GroupIgnoredCutoff, "nicht übernommen (liegt vor diesem Tag)"},
+	{store.GroupIgnored, "bewusst nicht übernommen (anderer Grund)"},
+	{store.GroupOpen, "noch nicht bearbeitet"},
+	{store.GroupSuperseded, "durch eine spätere Änderung ersetzt"},
+	{store.GroupGone, "in der Kasse, im Bereich nicht mehr vorhanden"},
+	{store.GroupNotFetched, "im Bereich, noch nicht bei der Kasse angekommen"},
+	{store.GroupMissingInCash, "fehlt in der Kasse, müsste aber schon da sein"},
 }
 
-// reconcileStates name why a source is not checked.
+// reconcileStates name why a source is not checked, as the audit page
+// does (reconciliation.state.* in de.json, TestReconcileWording).
 var reconcileStates = map[string]string{
-	"unavailable": "nicht erreichbar",
-	"invalid":     "Antwort unbrauchbar",
-	"missing":     "nicht mehr vorhanden",
-	"busy":        "ausgelastet",
-	"too_many":    "zu viele Einträge",
-	"changed":     "hat sich während der Abstimmung geändert",
-	"timeout":     "Zeit abgelaufen",
+	store.SourceUnavailable: "nicht erreichbar",
+	store.SourceInvalid:     "Antwort unbrauchbar",
+	store.SourceMissing:     "nicht mehr vorhanden",
+	store.ReconcileBusy:     "ausgelastet",
+	store.ReconcileTooMany:  "zu viele Einträge",
+	store.ReconcileChanged:  "hat sich während der Abstimmung geändert",
+	store.ReconcileTimeout:  "Zeit abgelaufen",
 }
 
 // rightNames are the German names of store.AuditorRights, as the UI
@@ -145,8 +152,8 @@ type reconcileSource struct {
 }
 
 type reconcilePage struct {
-	Verdict, When string
-	Sources       []reconcileSource
+	Intro, Verdict, Recorded string
+	Sources                  []reconcileSource
 }
 
 type auditPage struct {
@@ -279,10 +286,11 @@ func Audit(r store.AuditReport, club string) ([]byte, error) {
 
 // reconcileSection is the section of the recorded reconciliation rc. The
 // verdict is computed anew from the sources: a source that did not
-// answer never ends in "passen zusammen".
+// answer never ends in "passten Kasse und Bereiche zusammen".
 func reconcileSection(rc store.AuditReconciliation) *reconcilePage {
 	verdict := store.ReconciliationVerdict(rc.Sources)
-	out := &reconcilePage{Verdict: reconcileVerdicts[verdict], When: fmt.Sprintf(ReconcileWhen, signedAt(rc.CheckedAt), signedAt(rc.RecordedAt))}
+	sentence := reconcileVerdicts[verdict]
+	out := &reconcilePage{Intro: ReconcileIntro, Recorded: fmt.Sprintf(ReconcileRecorded, signedAt(rc.RecordedAt))}
 	incomplete := false
 	for _, s := range rc.Sources {
 		src := reconcileSource{Name: s.Module, Cutoff: fmt.Sprintf(ReconcileCutoff, germanDay(s.CutoffOn))}
@@ -309,26 +317,23 @@ func reconcileSection(rc store.AuditReconciliation) *reconcilePage {
 			if n == 0 && grp.key != store.GroupGone && grp.key != store.GroupMissingInCash {
 				continue
 			}
-			value := fmt.Sprint(n)
+			parts := []string{plural(n, "Eintrag", "Einträge")}
 			if c, ok := cash[grp.key]; ok {
-				var money []string
 				if c.InCents > 0 {
-					money = append(money, "+"+Money(c.InCents))
+					parts = append(parts, fmt.Sprintf(ReconcileIn, Money(c.InCents)))
 				}
 				if c.OutCents > 0 {
-					money = append(money, "-"+Money(c.OutCents))
-				}
-				if len(money) > 0 {
-					value += " · " + strings.Join(money, " / ")
+					parts = append(parts, fmt.Sprintf(ReconcileOut, Money(c.OutCents)))
 				}
 			}
-			src.Groups = append(src.Groups, auditCount{grp.name, value})
+			src.Groups = append(src.Groups, auditCount{grp.name, strings.Join(parts, " · ")})
 		}
 		out.Sources = append(out.Sources, src)
 	}
 	if verdict == store.VerdictDeviations && incomplete {
-		out.Verdict += " " + ReconcileAlso
+		sentence += " " + ReconcileAlso
 	}
+	out.Verdict = fmt.Sprintf(ReconcileVerdict, signedAt(rc.CheckedAt), sentence)
 	return out
 }
 
@@ -376,8 +381,9 @@ var auditTemplate = template.Must(template.New("audit").Parse(`<!doctype html>
 </section>
 {{with .Reconcile}}<section>
 <h2>{{$.ReconcileTitle}}</h2>
+<p>{{.Intro}}</p>
 <p>{{.Verdict}}</p>
-<p>{{.When}}</p>
+<p>{{.Recorded}}</p>
 {{range .Sources}}<h3>{{.Name}}</h3>
 <p>{{.Cutoff}}</p>
 {{if .NotChecked}}<p>{{.NotChecked}}</p>

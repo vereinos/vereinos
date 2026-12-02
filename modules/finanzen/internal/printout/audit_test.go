@@ -311,14 +311,17 @@ func TestAuditReconciliation(t *testing.T) {
 		}
 		html := string(page)
 		for _, want := range []string{
-			"<h2>Abstimmung mit den Quellen</h2>",
-			"<p>Kasse und Quellen weichen voneinander ab. Unten steht je Quelle, was nicht stimmt. Außerdem hat nicht jede Quelle vollständig geantwortet.</p>",
-			"<p>Stand der Abstimmung vom 14.02.2026, 10:30 Uhr, festgehalten am 14.02.2026, 10:31 Uhr.</p>",
-			"<h3>Beiträge &lt;Verein&gt;</h3>", "<p>Stichtag: 01.01.2025</p>",
-			// html/template writes "+" as &#43;.
-			`gebucht</th><td class="val">40 · &#43;1.200,00 €`, `verknüpft</th><td class="val">2 · &#43;50,00 € / -10,00 €`,
-			`in der Quelle nicht mehr vorhanden</th><td class="val">0`, `fehlt in der Kasse</th><td class="val">1`,
-			"<h3>spenden</h3>", "<p>Stichtag: 01.03.2025</p>", "<p>nicht geprüft (nicht erreichbar)</p>",
+			"<h2>Abstimmung mit den angeschlossenen Bereichen</h2>",
+			"<p>" + ReconcileIntro + "</p>",
+			"<p>Stand 14.02.2026, 10:30 Uhr: Zu diesem Zeitpunkt wichen Kasse und Bereiche voneinander ab. Unten steht je Bereich, was nicht übereinstimmte. " +
+				"Außerdem hat nicht jeder Bereich vollständig geantwortet. Spätere Änderungen sind nicht berücksichtigt.</p>",
+			"<p>Für diesen Bericht festgehalten am 14.02.2026, 10:31 Uhr.</p>",
+			"<h3>Beiträge &lt;Verein&gt;</h3>", "<p>Berücksichtigt ab 01.01.2025.</p>",
+			`als neue Buchung übernommen</th><td class="val">40 Einträge · Einnahmen 1.200,00 €`,
+			`einer schon vorhandenen Buchung zugeordnet</th><td class="val">2 Einträge · Einnahmen 50,00 € · Ausgaben 10,00 €`,
+			`in der Kasse, im Bereich nicht mehr vorhanden</th><td class="val">0 Einträge`,
+			`fehlt in der Kasse, müsste aber schon da sein</th><td class="val">1 Eintrag<`,
+			"<h3>spenden</h3>", "<p>Berücksichtigt ab 01.03.2025.</p>", "<p>nicht geprüft (nicht erreichbar)</p>",
 		} {
 			if !strings.Contains(html, want) {
 				t.Errorf("%s lacks %q", tc.name, want)
@@ -327,8 +330,8 @@ func TestAuditReconciliation(t *testing.T) {
 		if p, s, r := strings.Index(html, "<h2>Prüfseite</h2>"), strings.Index(html, "<h2>Abstimmung"), strings.Index(html, "<h2>Stichprobe</h2>"); !(p < s && s < r) {
 			t.Errorf("%s: section out of order", tc.name)
 		}
-		for _, bad := range []string{"passen zusammen", "noch offen", "<script", "sub-"} {
-			if strings.Contains(html, bad) {
+		for _, bad := range []string{"passten Kasse", "noch nicht bearbeitet", "Eingangskorb", "Quelle", "Stichtag", "verknüpft", "überholt", "<script", "sub-"} {
+			if strings.Contains(html[strings.Index(html, "<h2>Abstimmung"):strings.Index(html, "<h2>Stichprobe</h2>")], bad) {
 				t.Errorf("%s has %q", tc.name, bad)
 			}
 		}
@@ -343,20 +346,28 @@ func TestAuditReconciliation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if html := string(page); strings.Contains(html, "passen zusammen") || !strings.Contains(html, reconcileVerdicts[store.VerdictIncomplete]) ||
+	if html := string(page); strings.Contains(html, "passten Kasse") || !strings.Contains(html, reconcileVerdicts[store.VerdictIncomplete]) ||
 		!strings.Contains(html, "nicht geprüft (nicht erreichbar)") {
 		t.Errorf("%s", html)
 	}
 	r.Reconciliation.Sources = r.Reconciliation.Sources[:1]
 	page, _ = Audit(r, "")
-	if !strings.Contains(string(page), "<p>Kasse und Quellen passen zusammen.</p>") {
+	if !strings.Contains(string(page), "<p>Stand 14.02.2026, 10:30 Uhr: Zu diesem Zeitpunkt passten Kasse und Bereiche zusammen. Spätere Änderungen sind nicht berücksichtigt.</p>") {
 		t.Error("all clear missing")
+	}
+	// Not a single source: nothing compared, never all clear.
+	r.Reconciliation.Sources = nil
+	page, _ = Audit(r, "")
+	if html := string(page); strings.Contains(html, "passten Kasse") || !strings.Contains(html, reconcileVerdicts[store.VerdictNoSources]) {
+		t.Errorf("%s", html)
 	}
 }
 
-// TestReconcileWording: the verdicts, groups and states of the section
-// say word for word what the audit page says (reconciliation.* in
-// web/finanzen/src/locales/de.json).
+// TestReconcileWording: why a source is not checked says on paper what
+// the audit page says (reconciliation.state.* in
+// web/finanzen/src/locales/de.json). The rest of the section has words of
+// its own for readers who never saw the page: no word of the software,
+// every verdict with "zu diesem Zeitpunkt" or as not to be told.
 func TestReconcileWording(t *testing.T) {
 	raw, err := os.ReadFile("../../../../web/finanzen/src/locales/de.json")
 	if err != nil {
@@ -364,42 +375,55 @@ func TestReconcileWording(t *testing.T) {
 	}
 	var de struct {
 		Reconciliation struct {
-			Title          string            `json:"title"`
-			AlsoIncomplete string            `json:"alsoIncomplete"`
-			Verdict        map[string]string `json:"verdict"`
-			Group          map[string]string `json:"group"`
-			State          map[string]string `json:"state"`
+			State map[string]string `json:"state"`
 		} `json:"reconciliation"`
 	}
 	if err := json.Unmarshal(raw, &de); err != nil {
 		t.Fatal(err)
 	}
 	ui := de.Reconciliation
-	if ui.Title != ReconcileTitle || ui.AlsoIncomplete != ReconcileAlso {
-		t.Errorf("title %q, also %q", ui.Title, ui.AlsoIncomplete)
-	}
-	if len(ui.Verdict) != len(reconcileVerdicts) {
-		t.Errorf("%d verdicts in the UI", len(ui.Verdict))
-	}
-	for k, want := range reconcileVerdicts {
-		if ui.Verdict[k] != want {
-			t.Errorf("verdict.%s = %q, want %q", k, ui.Verdict[k], want)
-		}
-	}
-	if len(ui.Group) != len(reconcileGroups) {
-		t.Errorf("%d groups in the UI", len(ui.Group))
-	}
-	for _, g := range reconcileGroups {
-		if ui.Group[g.key] != g.name {
-			t.Errorf("group.%s = %q, want %q", g.key, ui.Group[g.key], g.name)
-		}
-	}
 	if len(ui.State) != len(reconcileStates)+1 {
 		t.Errorf("%d states in the UI", len(ui.State))
 	}
 	for k, want := range reconcileStates {
 		if ui.State[k] != want || !store.KnownReconcileState(k) {
 			t.Errorf("state.%s = %q, want %q", k, ui.State[k], want)
+		}
+	}
+	texts := []string{ReconcileTitle, ReconcileIntro, ReconcileVerdict, ReconcileRecorded, ReconcileAlso, ReconcileCutoff}
+	for _, g := range reconcileGroups {
+		texts = append(texts, g.name)
+	}
+	for k, v := range reconcileVerdicts {
+		texts = append(texts, v)
+		if !strings.Contains(v, "zu diesem Zeitpunkt") && !strings.Contains(v, "Zu diesem Zeitpunkt") && k != store.VerdictNoSources {
+			t.Errorf("verdict %s is no snapshot: %q", k, v)
+		}
+	}
+	for _, s := range texts {
+		for _, word := range []string{"Eingangskorb", "Quelle", "Stichtag", "verknüpft", "überholt", "abgeholt", "System", "Modul"} {
+			if strings.Contains(s, word) {
+				t.Errorf("%q says %q", s, word)
+			}
+		}
+	}
+	if n := strings.Count(strings.Join(texts, "\n"), "passten Kasse"); n != 1 {
+		t.Errorf("%d all clear", n)
+	}
+}
+
+// TestReconcileHelp: the help on recording quotes the section word for
+// word, as %s stands the date there.
+func TestReconcileHelp(t *testing.T) {
+	raw, err := os.ReadFile("../../../../docs/hilfe/de/finanzen-abstimmung-festhalten.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	help := string(raw)
+	for _, want := range []string{ReconcileTitle, ReconcileIntro, ReconcileAlso, reconcileVerdicts[store.VerdictOK], reconcileVerdicts[store.VerdictNoSources],
+		"Spätere Änderungen sind nicht berücksichtigt.", "Für diesen Bericht festgehalten am", "Berücksichtigt ab", "nicht geprüft (nicht erreichbar)"} {
+		if !strings.Contains(help, want) {
+			t.Errorf("the help lacks %q", want)
 		}
 	}
 }

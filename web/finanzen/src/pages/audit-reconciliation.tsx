@@ -214,40 +214,62 @@ function Body({ year, lock, closingId }: { year: number; lock: RecordLock; closi
           </>
         )}
       </div>
-      <RecordPart year={year} r={r} refreshing={q.isFetching} lock={lock} closingId={closingId} />
+      <RecordPart year={year} r={r} refreshing={q.isFetching} lock={lock} closingId={closingId} onAgain={() => void q.refetch()} />
     </>
   );
 }
 
 /**
- * Recording the state for the report of the audit (F8-iv-b): the state
- * recorded so far and until when it can be replaced, and "Stand
- * festhalten" with a question, or why it no longer goes. The server takes
- * the numbers it holds for this account; the page sends only the time of
- * the result it shows.
+ * Recording the result for the report of the audit (F8-iv-b). The words:
+ * "Ergebnis" is what the page shows, "festgehaltener Stand" what the
+ * report says. Shows the recorded state and until when it can be
+ * replaced, and "Ergebnis festhalten" with a question; when the result on
+ * the page is the recorded one, one sentence says so instead; when it is
+ * newer, the button replaces the recorded state; when it cannot be
+ * recorded, a sentence says why. The server takes the numbers it holds
+ * for this account; the page sends only the time of the result it shows.
  */
-function RecordPart({ year, r, refreshing, lock, closingId }: { year: number; r: AuditReconciliation | undefined; refreshing: boolean; lock: RecordLock; closingId: string | null }) {
+function RecordPart({
+  year,
+  r,
+  refreshing,
+  lock,
+  closingId,
+  onAgain,
+}: {
+  year: number;
+  r: AuditReconciliation | undefined;
+  refreshing: boolean;
+  lock: RecordLock;
+  closingId: string | null;
+  onAgain: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const qc = useQueryClient();
   const recorded = useQuery({ queryKey: recordedKey(year), queryFn: () => api.recordedReconciliation(year), refetchOnWindowFocus: false });
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
   const [error, setError] = useState<{ code: string; key: string } | null>(null);
+  // Recorded here and now: the button is gone, the sentence takes the focus.
+  const [recordedHere, setRecordedHere] = useState(false);
   const sending = useRef(false);
   const button = useRef<HTMLButtonElement>(null);
   const rec = recorded.data?.recorded ?? null;
+  const state = rec ? recordedState(rec, lock, closingId) : null;
+  // The result on the page is the one recorded: nothing to do but replace it later.
+  const current = lock === null && state === 'open' && !!r && rec?.checked_at === r.checked_at;
+  // A newer result than the recorded one, which still counts.
+  const newer = lock === null && state === 'open' && !!r && !current;
   const record = async () => {
     if (!r || sending.current) return;
     sending.current = true;
     setBusy(true);
-    setDone(null);
     setError(null);
     try {
       const answer = await api.recordReconciliation(year, r.checked_at);
       qc.setQueryData(recordedKey(year), answer);
-      setDone(t('reconciliation.record.done', { time: formatTime(answer.recorded.checked_at, lang) }));
+      setRecordedHere(true);
     } catch (e) {
       const code = e instanceof ApiError ? (e.code ?? '') : '';
       const own = (RECORD_ERRORS as readonly string[]).includes(code);
@@ -263,59 +285,78 @@ function RecordPart({ year, r, refreshing, lock, closingId }: { year: number; r:
     }
   };
   const time = r ? formatTime(r.checked_at, lang) : '';
+  const recordedTime = rec ? formatTime(rec.checked_at, lang) : '';
   return (
     <div data-reconcile-record="" className="border-outline-variant flex flex-col gap-3 border-t pt-4">
       <div className="flex flex-wrap items-center justify-between gap-x-2">
         <h3 className="text-title-medium">{t('reconciliation.record.heading')}</h3>
         <HelpLink href={`${RECORD_HELP}#festhalten`} label={t('reconciliation.record.help')} className="-ms-3" />
       </div>
-      {rec ? (
-        <div data-recorded={recordedState(rec, lock, closingId)} className="text-body-medium border-outline-variant rounded-medium flex items-start gap-2 border p-3">
+      {rec && state && !current && (
+        <div data-recorded={state} className="text-body-medium border-outline-variant rounded-medium flex items-start gap-2 border p-3">
           <BookmarkCheck aria-hidden="true" className="text-primary mt-0.5 size-5 shrink-0" />
           <div className="flex min-w-0 flex-col gap-1 break-words">
-            <p className="font-medium">
-              {t('reconciliation.record.recorded', { time: formatTime(rec.checked_at, lang), verdict: t(`reconciliation.record.verdict.${rec.verdict}`) })}
-            </p>
+            <p className="font-medium">{t('reconciliation.record.recorded', { time: recordedTime, verdict: t(`reconciliation.record.verdict.${rec.verdict}`) })}</p>
             <p>{t('reconciliation.record.recordedAt', { time: formatTime(rec.recorded_at, lang) })}</p>
-            <p>{t(`reconciliation.record.state.${recordedState(rec, lock, closingId)}`)}</p>
+            {/* With a newer result on the page, the sentence below says what counts. */}
+            {!newer && <p>{t(`reconciliation.record.state.${state}`)}</p>}
           </div>
         </div>
-      ) : (
-        recorded.isSuccess && (
-          <p data-recorded="none" className="text-body-medium text-on-surface-variant break-words">
-            {t('reconciliation.record.none')}
-          </p>
-        )
       )}
+      {!rec && recorded.isSuccess && (
+        <p data-recorded="none" className="text-body-medium text-on-surface-variant break-words">
+          {t('reconciliation.record.none')}
+        </p>
+      )}
+      {/* Always there, so that a screen reader hears that the result is recorded. */}
+      <div data-recorded-current={current ? '' : undefined}>
+        <Message text={current ? t('reconciliation.record.current', { time }) : null} focus={recordedHere} />
+      </div>
       {lock !== null ? (
         <p data-record-locked={lock} className="text-body-medium inline-flex items-start gap-2">
           <Info aria-hidden="true" className="text-on-surface-variant mt-0.5 size-5 shrink-0" />
           <span className="min-w-0 break-words">{t(`reconciliation.record.locked.${lock}`)}</span>
         </p>
       ) : (
-        r && (
+        r &&
+        !current && (
           <div className="flex flex-col items-start gap-1">
-            <p className="text-body-medium break-words">{t('reconciliation.record.what', { time })}</p>
+            <p data-record-what={newer ? 'replace' : 'record'} className="text-body-medium break-words">
+              {newer ? t('reconciliation.record.newer', { recorded: recordedTime, time }) : t('reconciliation.record.what', { time })}
+            </p>
             <Button ref={button} type="button" variant="default" disabled={busy || refreshing} onClick={() => setAsking(true)}>
-              {t('reconciliation.record.button')}
+              {t(newer ? 'reconciliation.record.replaceButton' : 'reconciliation.record.button')}
             </Button>
           </div>
         )
       )}
       {error && (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col items-start gap-1">
           <p role="alert" data-record-error={error.code} className="text-body-medium text-error inline-flex items-start gap-2">
             <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
             <span className="min-w-0 break-words">{t(error.key)}</span>
           </p>
+          {error.code === 'reconciliation_expired' && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="-ms-3 px-3"
+              disabled={refreshing}
+              onClick={() => {
+                setError(null);
+                onAgain();
+              }}
+            >
+              {t('reconciliation.again')}
+            </Button>
+          )}
         </div>
       )}
-      <Message text={done} />
       <ConfirmDialog
         open={asking}
-        title={t('reconciliation.record.title', { year })}
+        title={t(rec ? 'reconciliation.record.replaceTitle' : 'reconciliation.record.title', { year })}
         text={t('reconciliation.record.text', { time, year })}
-        confirm={t('reconciliation.record.confirm')}
+        confirm={t(rec ? 'reconciliation.record.replaceConfirm' : 'reconciliation.record.confirm')}
         tone="default"
         busy={busy}
         hold
@@ -327,7 +368,7 @@ function RecordPart({ year, r, refreshing, lock, closingId }: { year: number; r:
       >
         <ul className="text-body-medium mb-4 flex list-disc flex-col gap-2 ps-5">
           <li>{t('reconciliation.record.server')}</li>
-          <li>{t(rec ? 'reconciliation.record.replace' : 'reconciliation.record.first')}</li>
+          <li>{rec ? t('reconciliation.record.replace', { recorded: recordedTime }) : t('reconciliation.record.first')}</li>
           <li>{t('reconciliation.record.until')}</li>
         </ul>
       </ConfirmDialog>

@@ -8,7 +8,7 @@ Die Kasse fragt jede angeschlossene Quelle nacheinander, welche Einträge sie f�
 
 Das passiert, wenn ihr die Prüfseite öffnet oder **Erneut abgleichen** tippt, und dauert bis zu 20 Sekunden. Die Prüfseite selbst steht schon vorher da. Kommt ihr innerhalb einer Minute zurück, etwa aus dem Eingangskorb, seht ihr das letzte Ergebnis mit seiner Uhrzeit; für ein neues tippt **Erneut abgleichen**.
 
-Die Seite merkt sich das Ergebnis nur kurz (etwa eine Minute). In Prüfentwurf und Prüfbericht kommt es nur, wenn ihr es mit **Stand festhalten** festhaltet, bevor ihr den Prüfentwurf anlegt. Wie das geht und was dann im Bericht steht: [Abstimmung festhalten](/hilfe/finanzen-abstimmung-festhalten).
+Festhalten lässt sich ein Ergebnis bis 15 Minuten nach der Abstimmung. In Prüfentwurf und Prüfbericht kommt es nur, wenn ihr es mit **Ergebnis festhalten** festhaltet, bevor ihr den Prüfentwurf anlegt. Wie das geht und was dann im Bericht steht: [Abstimmung festhalten](/hilfe/finanzen-abstimmung-festhalten).
 
 Es läuft immer nur eine Abstimmung zur Zeit, und nach einer Abstimmung kommt eure nächste erst ein paar Sekunden später. Die Seite wartet diese Pause selbst ab („Gleich geht es weiter“). Steht danach da, dass gerade eine Abstimmung läuft, tippt kurz darauf noch einmal.
 

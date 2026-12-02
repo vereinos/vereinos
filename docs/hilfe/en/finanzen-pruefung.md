@@ -55,4 +55,4 @@ If the data has changed since the draft, the draft says so and signing is no lon
 
 **Print draft** prints the draft marked “Draft”, for example to take along to the receipts. After the audit note the page shows it with audit day, result, findings, recommendation, chain head and every auditor with the time and their further rights in the treasury. **Print audit report** prints the report with a line “Place, date / signature” per auditor, for the general meeting. The note can no longer be changed; a mistake in the audited year is corrected in the open year.
 
-If you recorded the state of the reconciliation with the sources before the audit draft, the report has it between “Prüfseite” and “Stichprobe” ([Recording the reconciliation](/hilfe/finanzen-abstimmung-festhalten#bericht)).
+If you recorded the result of the reconciliation with the sources before the audit draft, the report has it after the figures of the audit page and before the sample, with the date and time of the reconciliation ([Recording the reconciliation](/hilfe/finanzen-abstimmung-festhalten#bericht)).

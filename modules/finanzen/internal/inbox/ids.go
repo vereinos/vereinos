@@ -24,10 +24,10 @@ const (
 	StateUnavailable = store.SourceUnavailable
 	StateInvalid     = store.SourceInvalid
 	StateMissing     = store.SourceMissing
-	StateBusy        = "busy"
-	StateTooMany     = "too_many"
-	StateChanged     = "changed"
-	StateTimeout     = "timeout"
+	StateBusy        = store.ReconcileBusy
+	StateTooMany     = store.ReconcileTooMany
+	StateChanged     = store.ReconcileChanged
+	StateTimeout     = store.ReconcileTimeout
 )
 
 // The verdicts over every source, in the order they win.

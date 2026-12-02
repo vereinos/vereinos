@@ -55,4 +55,4 @@ Hat sich seit dem Entwurf etwas an den Daten geändert, sagt das der Entwurf, un
 
 **Entwurf drucken** druckt den Entwurf mit dem Vermerk „Entwurf“, etwa zum Mitnehmen zu den Belegen. Nach dem Prüfvermerk zeigt die Seite ihn mit Prüfungstag, Ergebnis, Feststellungen, Empfehlung, Kettenkopf und jedem Prüfer mit Zeitpunkt und seinen weiteren Rechten in der Kasse. **Prüfbericht drucken** druckt den Bericht mit einer Zeile „Ort, Datum / Unterschrift“ je Prüfer, für die Mitgliederversammlung. Ändern lässt sich der Vermerk nicht mehr; ein Fehler im geprüften Jahr wird im offenen Jahr korrigiert.
 
-Habt ihr vor dem Prüfentwurf den Stand der Abstimmung mit den Quellen festgehalten, steht er im Bericht zwischen „Prüfseite“ und „Stichprobe“ ([Abstimmung festhalten](/hilfe/finanzen-abstimmung-festhalten#bericht)).
+Habt ihr vor dem Prüfentwurf das Ergebnis der Abstimmung mit den Quellen festgehalten, steht es im Bericht zwischen „Prüfseite“ und „Stichprobe“, mit Tag und Uhrzeit der Abstimmung ([Abstimmung festhalten](/hilfe/finanzen-abstimmung-festhalten#bericht)).

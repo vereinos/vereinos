@@ -131,7 +131,7 @@ async function reconciliation(page: Page, vos: { check: (name: string) => Promis
   const note = section.locator('[data-reconcile-note]');
   await expect(note).toContainText(t('reconciliation.kept'));
   await expect(note).toContainText(t('reconciliation.checkedAt', { time: '' }).trim());
-  // The running year is open: no "Stand festhalten", a sentence why (F8-iv-b; recording itself: flows/finanzen-vorjahr/pruefung.spec.ts).
+  // The running year is open: no "Ergebnis festhalten", a sentence why (F8-iv-b; recording itself: flows/finanzen-vorjahr/pruefung.spec.ts).
   const record = section.locator('[data-reconcile-record]');
   await expect(record.locator('[data-record-locked="open"]')).toHaveText(t('reconciliation.record.locked.open'));
   await expect(record.getByRole('button', { name: t('reconciliation.record.button'), exact: true })).toHaveCount(0);
