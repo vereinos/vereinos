@@ -6,11 +6,21 @@ Ist eine Zahlung aus dem [Eingangskorb](/hilfe/finanzen-eingangskorb) schon im K
 
 Der Abschnitt **Schon gebucht?** steht über dem Formular „Buchen“. Er erscheint bei offenen Vorschlägen ohne offenen Konflikt. Zuerst steht dort eine Buchung mit derselben Bankzeile („Diese Bankzeile ist schon gebucht“), dann ähnliche Buchungen bis drei Tage um den Tag des Eintrags. Jede Karte nennt Beleg, Konto, Tag, Betrag und Text und verlinkt die Buchung im Kassenbuch.
 
-Tippe bei der passenden Buchung **Mit Beleg … verknüpfen**. Die Rückfrage sagt zuerst, was passiert: Es wird nichts gebucht, der Vorschlag gilt als erledigt durch diesen Beleg. Das lässt sich nicht zurücknehmen. Ist bei der Quelle noch nichts gebucht oder verknüpft, steht dort auch, dass danach ihr [Stichtag](/hilfe/finanzen-eingangskorb#stichtag) feststeht.
+Tippe bei der passenden Buchung **Mit Beleg … verknüpfen**. Die Rückfrage sagt zuerst, was passiert: Es wird nichts gebucht, der Vorschlag gilt als erledigt durch diesen Beleg. War das ein Irrtum, kannst du die Verknüpfung wieder [lösen](#loesen). Ist von der Quelle noch nichts gebucht oder verknüpft, erinnert sie daran, dass sich ihr [Stichtag](/hilfe/finanzen-eingangskorb#stichtag) nur bis dahin ändern lässt.
 
-Bei einem Irrtum bleibt die Verknüpfung bestehen. Fehlt dadurch eine Buchung, trägst du sie von Hand im Kassenbuch nach; die Kassenprüfung sieht, was verknüpft wurde. Anders als Verknüpfen lässt sich **Ignorieren** zurücknehmen.
+Die Kassenprüfung sieht, was verknüpft wurde, und im Prüfprotokoll steht auch jedes Lösen.
 
 Verknüpfen geht auch in einem abgeschlossenen Jahr, denn es bucht nichts. Passt die Buchung inzwischen nicht mehr oder gehört sie schon zu einem anderen Vorschlag, sagt die Seite das und lädt die Liste neu. Wähle dann eine andere Buchung, buche oder ignoriere den Vorschlag.
+
+## Verknüpfung lösen {#loesen}
+
+Hast du einen Vorschlag mit der falschen Buchung verknüpft, öffne ihn unter **Verknüpft** und tippe im Abschnitt **Verknüpfung lösen** auf den Knopf. Die Rückfrage nennt den Beleg. Nach **Lösen** steht der Vorschlag wieder unter **Offen**: Du kannst ihn buchen, mit einer anderen Buchung verknüpfen oder ignorieren.
+
+Es wird nichts gelöscht: Die Buchung bleibt unverändert im Kassenbuch und lässt sich wieder verknüpfen, mit diesem oder einem anderen Vorschlag. Lösen kann auch den [Stichtag](/hilfe/finanzen-eingangskorb#stichtag) der Quelle wieder freigeben: Er lässt sich ändern, solange von der Quelle nichts gebucht oder verknüpft ist. Eine stornierte Buchung zählt weiter mit: Dann steht er fest.
+
+Statt des Knopfs nennt die Seite, warum Lösen nicht mehr geht. Hat die Quelle den Eintrag inzwischen geändert oder storniert, führt ein Link zum neuen Eintrag oder zum Storno-Vorschlag unter **Offen**. Auf dessen Seite geht es mit Schritten weiter, wie weiter unten unter [Geänderter Eintrag](#geaendert) und [Storno der Quelle](#storno) beschrieben.
+
+Ist das Geschäftsjahr des Eintrags oder der Buchung abgeschlossen, stehen seine Zahlen fest. Korrigiere dann von Hand im laufenden Jahr, etwa indem du eine fehlende Zahlung dort buchst. Vor der Kassenprüfung lässt sich das Jahr mit einer zweiten Person [wiederöffnen](/hilfe/finanzen-abschluss#wiederoeffnen).
 
 ## Suchen {#suche}
 

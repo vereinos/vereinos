@@ -173,12 +173,15 @@ type Proposal struct {
 
 // InboxProposal is a row with its proposal and, for a row a person
 // ignored, whether the ignore can be taken back: ReopenOK or why not
-// (F8-ii-b); nil for any other row.
-
+// (F8-ii-b); for a MATCHED row whether the link can be taken back:
+// UnlinkOK or why not (F8-ii-e); nil for any other row.
 type InboxProposal struct {
 	InboxItem
 	Proposal Proposal `json:"proposal"`
 	Reopen   *string  `json:"reopen"`
+	Unlink   *string  `json:"unlink"`
+	// UnlinkNext: for unlink newer_rev or reversed, the row that took over.
+	UnlinkNext *InboxNext `json:"unlink_next"`
 }
 
 // InboxDecision is the answer of a decision: the row after it and, for a
@@ -293,7 +296,13 @@ func (s *Store) InboxProposal(ctx context.Context, n int64) (InboxProposal, erro
 			p.Locked = ptrString(LockedConflict)
 		}
 		out = InboxProposal{InboxItem: it, Proposal: p}
-		out.Reopen, err = proposalReopen(ctx, tx, it)
+		if out.Reopen, err = proposalReopen(ctx, tx, it); err != nil {
+			return err
+		}
+		if out.Unlink, err = proposalUnlink(ctx, tx, it); err != nil || out.Unlink == nil {
+			return err
+		}
+		out.UnlinkNext, err = unlinkNext(ctx, tx, it, *out.Unlink)
 		return err
 	})
 	return out, err

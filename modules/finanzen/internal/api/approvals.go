@@ -46,7 +46,9 @@ var approvalRights = []string{RightBook, RightConfirm, RightClose, RightSetup}
 // alone without four eyes, R3-j), a change of an account bestaetigen or
 // einrichten (who may make it without four eyes, F4d-vi), a count with a
 // difference buchen or bestaetigen (who may count, F4d-vii; a sub cash
-// box never). An unknown action nobody. The UI has the same table
+// box never), a change of notify_role bestaetigen or einrichten (F4d-ix;
+// a sub cash box never sees it, it has no account). An unknown action
+// nobody. The UI has the same table
 // (lib/rights.ts).
 func mayDecide(action string, sess *session.Session) bool {
 	var groups [][]string
@@ -59,7 +61,7 @@ func mayDecide(action string, sess *session.Session) bool {
 		groups = [][]string{{RightClose}, {RightConfirm}}
 	case store.ActionOpenCashBox, store.ActionCloseCashBox:
 		groups = [][]string{{RightConfirm}, {RightSetup, RightBook}}
-	case store.ActionAccountChange:
+	case store.ActionAccountChange, store.ActionSettingChange:
 		groups = [][]string{{RightConfirm}, {RightSetup}}
 	}
 	return slices.ContainsFunc(groups, func(rights []string) bool {
@@ -142,28 +144,31 @@ type confirmApprovalInput struct {
 }
 
 // mayAct answers 403 forbidden unless sess requested the approval of the
-// path or may decide it (mayDecide); a missing one is 404. The action of
-// an approval never changes, so the check holds for the store call that
-// follows.
-func (s *server) mayAct(w http.ResponseWriter, r *http.Request, sess *session.Session) bool {
+// path or may decide it (mayDecide); a missing one is 404. It returns the
+// approval as read. The action of an approval never changes, so the check
+// holds for the store call that follows.
+func (s *server) mayAct(w http.ResponseWriter, r *http.Request, sess *session.Session) (store.Approval, bool) {
 	a, err := s.Store.Approval(r.Context(), r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
-		return false
+		return store.Approval{}, false
 	}
 	if !a.RequestedBy(sess.Sub) && !mayDecide(a.Action, sess) {
 		apiError(w, http.StatusForbidden, "forbidden")
-		return false
+		return store.Approval{}, false
 	}
-	return true
+	return a, true
 }
 
 // confirmApproval is POST /api/approvals/{id}/confirm: another account
 // than the requesting one, with a right of mayDecide for the action,
 // confirms the payload it was shown (payload_sha256; missing or another
 // is 409 payload_mismatch); the effect runs from the stored payload. The
-// requesting account gets 403 same_person from the store. A confirmed
-// change of a sub cash box tells notify_role as putSubCash does.
+// requesting account gets 403 same_person from the store. A change of
+// notify_role to a role asks the core again whether the club has it (422
+// unknown_role, 503 core_unavailable; F4d-ix): the approval stays
+// PENDING. A confirmed change of a sub cash box tells notify_role as
+// putSubCash does.
 func (s *server) confirmApproval(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	var in confirmApprovalInput
 	if err := decode(r, &in); err != nil {
@@ -174,12 +179,22 @@ func (s *server) confirmApproval(w http.ResponseWriter, r *http.Request, sess *s
 		s.fail(w, r, errUnconfirmed)
 		return
 	}
-	if !s.mayAct(w, r, sess) {
+	a, ok := s.mayAct(w, r, sess)
+	if !ok {
 		return
 	}
 	sum := ""
 	if in.PayloadSHA256 != nil {
 		sum = *in.PayloadSHA256
+	}
+	// Only a confirmation that could take effect asks the core: the
+	// requesting account and a stale hash get their answer from the store.
+	if role, ok := store.RequestedNotifyRole(a); ok && role != nil && a.State == store.ApprovalPending && !a.RequestedBy(sess.Sub) &&
+		sum == a.PayloadSHA256 {
+		if err := s.checkRole(r.Context(), *role); err != nil {
+			s.fail(w, r, err)
+			return
+		}
 	}
 	a, err := s.Store.ConfirmApproval(r.Context(), r.PathValue("id"), sum, sess.Sub)
 	if err != nil {
@@ -215,7 +230,7 @@ func (s *server) cancelApproval(w http.ResponseWriter, r *http.Request, sess *se
 			apiError(w, http.StatusForbidden, "forbidden")
 			return
 		}
-	} else if !s.mayAct(w, r, sess) {
+	} else if _, ok := s.mayAct(w, r, sess); !ok {
 		return
 	}
 	a, err := s.Store.CancelApproval(r.Context(), r.PathValue("id"), sess.Sub)

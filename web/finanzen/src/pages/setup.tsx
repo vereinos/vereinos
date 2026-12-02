@@ -141,6 +141,7 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
             <>
               {/* "Weiter" stays open: a request is no dead end of the wizard. */}
               {name === 'accounts' && <p className="text-body-medium">{t('accountChange.setupGoOn')}</p>}
+              {name === 'summary' && <p className="text-body-medium">{t('settingChange.setupGoOn')}</p>}
               <Button asChild variant="outline">
                 <Link to="/approvals">{t('accountChange.toApprovals')}</Link>
               </Button>
@@ -159,9 +160,14 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
           <SettingsForm
             settings={settings}
             wizard={{ formRef: settingsForm, onBusy: setSaving }}
-            onDone={() => {
+            onDone={(m, wait) => {
               void qc.invalidateQueries({ queryKey: keys.setup });
               go(step + 1);
+              // A requested role (F4d-ix) is done for the wizard: the message says it waits, the next step stays open.
+              if (wait) {
+                setMessage(m);
+                setWaiting(true);
+              }
             }}
           />
         )}

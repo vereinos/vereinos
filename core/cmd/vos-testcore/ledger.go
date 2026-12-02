@@ -240,7 +240,9 @@ func (tc *TestCore) ledgerFeed(w http.ResponseWriter, r *http.Request) {
 // booked and then changed by the source, R booked and then reversed by
 // it, L has the amount of a booking by hand near its day (a possible
 // duplicate), S that of a booking by hand 20 days after its day (found
-// only by searching).
+// only by searching). Step 2 also brings a second revision of L with the
+// same amount: L stays linked, and its link can no longer be removed
+// (F8-ii-e).
 const (
 	LedgerChanged  = 'G'
 	LedgerReversed = 'R'
@@ -283,8 +285,8 @@ func ledgerMatchID(s int, row byte) string {
 
 // LedgerFeed is the whole feed of spenden on today after the steps, in
 // the order they were called: LedgerEntries, then per step 1 of a slot
-// the rows G, R, L and S, per step 2 the second revision of G and the
-// reversal of R, each with the next seq.
+// the rows G, R, L and S, per step 2 the second revision of G, the
+// reversal of R and the second revision of L, each with the next seq.
 func LedgerFeed(today time.Time, steps []LedgerStep) []LedgerEntry {
 	out := LedgerEntries(today)
 	today = today.In(berlin)
@@ -315,6 +317,9 @@ func LedgerFeed(today time.Time, steps []LedgerStep) []LedgerEntry {
 		r.Seq, r.ID, r.Direction, r.Text = int64(len(out)+1), ledgerMatchID(st.Slot, 'X'), "OUT", LedgerMatchText(st.Slot, LedgerReversed)+" Storno"
 		r.Reverses, r.DocRef = ledgerMatchID(st.Slot, LedgerReversed), fmt.Sprintf("SP-%c%c-S", 'A'+st.Slot, LedgerReversed)
 		out = append(out, r)
+		l := entry(st.Slot, LedgerNear, day(3))
+		l.Seq, l.Rev, l.Text = int64(len(out)+1), 2, LedgerMatchText(st.Slot, LedgerNear)+" neu"
+		out = append(out, l)
 	}
 	return out
 }

@@ -12,9 +12,10 @@ import { StatusBanners } from '@/components/banners';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Message } from '@/components/message';
 import { HelpLink, PageHeader } from '@/components/page';
+import { DEFAULT_ROLE } from '@/components/settings-form';
 import { ChangeError, Empty, ErrorView, Loading, NoAccessPage } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
-import { useApprovalNotice } from '@/lib/approval-notice';
+import { noticeKey, settingNoticeKey, useApprovalReaches } from '@/lib/approval-notice';
 import { adds } from '@/lib/balance';
 import { formatDay, formatTime } from '@/lib/format';
 import { formatCents, formatSigned } from '@/lib/money';
@@ -28,6 +29,7 @@ import {
   ACTION_FOUR_EYES_OFF,
   ACTION_OPEN_CASH_BOX,
   ACTION_REVERSE,
+  ACTION_SETTING_CHANGE,
   type Account,
   type AccountChangePayload,
   type Approval,
@@ -39,6 +41,7 @@ import {
   type OpenCashBoxPayload,
   type ReversePayload,
   type RoleName,
+  type SettingChangePayload,
 } from '@/types';
 
 export const HELP = '/hilfe/finanzen-freigaben';
@@ -87,6 +90,7 @@ function group(action: string): string {
   if (action === ACTION_CLOSE_CASH_BOX) return 'approvals.closeCashBox';
   if (action === ACTION_ACCOUNT_CHANGE) return 'accountChange.card';
   if (action === ACTION_COUNT_DIFFERENCE) return 'countApproval.card';
+  if (action === ACTION_SETTING_CHANGE) return 'settingChange.card';
   if (action === ACTION_REVERSE) return 'approvals';
   return 'approvals.unknown';
 }
@@ -94,6 +98,7 @@ function group(action: string): string {
 /** The context of the error texts of a decision on action (lib/errors.ts); mine: the session requested it. */
 export function errorContext(action: string, mine = false): string {
   if (action === ACTION_COUNT_DIFFERENCE) return mine ? 'approvalCountMine' : 'approvalCount';
+  if (action === ACTION_SETTING_CHANGE) return mine ? 'approvalSettingMine' : 'approvalSetting';
   if (action === ACTION_FOUR_EYES_OFF) return 'approvalOff';
   if (action === ACTION_CLOSE_YEAR) return 'approvalClose';
   if (action === ACTION_OPEN_CASH_BOX) return 'approvalOpenBox';
@@ -121,7 +126,8 @@ function textValues(a: Approval): { year?: number; code?: string } {
  * with its name, source, change money and day; closing one with the
  * target, the day of its count and the balance that goes back; a change
  * of an account (F4d-vi) with its field "vorher → nachher" (roles with
- * their names, amounts in euro, for a deactivation the balance); an action this UI
+ * their names, amounts in euro, for a deactivation the balance); the role
+ * for notifications (F4d-ix) "vorher → nachher"; an action this UI
  * does not know with its code and without "Bestätigen". Each with its
  * times. The own one can be withdrawn; another's confirmed (the dialog
  * shows the content again and sends its payload_sha256) or declined when
@@ -335,7 +341,7 @@ function accountName(t: TFunction, accounts: readonly Account[], id: string): st
 function ApprovalCard(props: CardProps) {
   const { t } = useTranslation();
   if (props.approval.action === ACTION_REVERSE) return <ReverseCard {...props} />;
-  const known = [ACTION_FOUR_EYES_OFF, ACTION_CLOSE_YEAR, ACTION_OPEN_CASH_BOX, ACTION_CLOSE_CASH_BOX, ACTION_ACCOUNT_CHANGE, ACTION_COUNT_DIFFERENCE].includes(
+  const known = [ACTION_FOUR_EYES_OFF, ACTION_CLOSE_YEAR, ACTION_OPEN_CASH_BOX, ACTION_CLOSE_CASH_BOX, ACTION_ACCOUNT_CHANGE, ACTION_COUNT_DIFFERENCE, ACTION_SETTING_CHANGE].includes(
     props.approval.action,
   );
   // An action this UI does not know is never confirmed here: it cannot show what it would confirm.
@@ -362,6 +368,7 @@ function cardTitle(t: TFunction, a: Approval): string {
   if (a.action === ACTION_OPEN_CASH_BOX) return t('approvals.openCashBox.title', textValues(a));
   if (a.action === ACTION_CLOSE_CASH_BOX) return t('approvals.closeCashBox.title', textValues(a));
   if (a.action === ACTION_COUNT_DIFFERENCE) return t('countApproval.card.title', textValues(a));
+  if (a.action === ACTION_SETTING_CHANGE) return t('settingChange.card.title');
   if (a.action === ACTION_ACCOUNT_CHANGE) {
     const p = a.payload as AccountChangePayload;
     return t('accountChange.card.title', { code: p.code, field: t(`accountChange.card.field.${changeKey(p)}`, { year: p.year, defaultValue: p.field }) });
@@ -406,7 +413,8 @@ function Card({
   const Icon = STATE_ICON[a.state] ?? Hourglass;
   const pending = a.state === 'PENDING';
   const texts = group(a.action);
-  const notice = useApprovalNotice();
+  const reaches = useApprovalReaches();
+  const notice = t(a.action === ACTION_SETTING_CHANGE ? settingNoticeKey(reaches) : noticeKey(reaches));
   const reverse = a.action === ACTION_REVERSE;
   // Several cards have the same buttons: the name carries what they decide, starting with the visible word.
   const name = (kind: Decision['kind']) => (label ? label(kind) : t('approvals.decideLabel', { verb: t(`approvals.${kind}`), title }));
@@ -482,7 +490,8 @@ function Facts({
   const closingBox = a.action === ACTION_CLOSE_CASH_BOX ? (a.payload as CloseCashBoxPayload) : null;
   const change = a.action === ACTION_ACCOUNT_CHANGE ? (a.payload as AccountChangePayload) : null;
   const count = a.action === ACTION_COUNT_DIFFERENCE ? (a.payload as CountDifferencePayload) : null;
-  const known = reverse || closing || opening || closingBox || change || count || a.action === ACTION_FOUR_EYES_OFF;
+  const setting = a.action === ACTION_SETTING_CHANGE ? (a.payload as SettingChangePayload) : null;
+  const known = reverse || closing || opening || closingBox || change || count || setting || a.action === ACTION_FOUR_EYES_OFF;
   const bank = closing?.bank ?? [];
   const corrections = closing?.corrections ?? [];
   return (
@@ -495,6 +504,7 @@ function Facts({
       {change && <p>{t(`accountChange.card.what.${changeKey(change)}`, { defaultValue: '' })}</p>}
       {/* The dialog says the same in its text. */}
       {count && !number && <p>{t('countApproval.card.what')}</p>}
+      {setting && !number && <p>{t('settingChange.card.what')}</p>}
       {!known && <p className="text-on-surface-variant">{t('approvals.unknown.text')}</p>}
       <dl className="flex flex-col gap-1">
         {reverse && e && (
@@ -551,6 +561,7 @@ function Facts({
         )}
         {change && <AccountChangeRows change={change} />}
         {count && <CountRows approval={a} count={count} pieces={number} />}
+        {setting && <SettingRows setting={setting} />}
         {!known && <Row label={t('approvals.unknown.code')} value={a.action} />}
         <Row label={t('approvals.requestedAt')} value={formatTime(a.requested_at, lang)} />
         {a.state === 'PENDING' ? (
@@ -610,6 +621,14 @@ function AccountChangeRows({ change: p }: { change: AccountChangePayload }) {
   if (p.field === 'SUB_CASH') return <Block label={t('accountChange.card.roles')} value={arrow(roleList(t, p.before), roleList(t, p.after))} />;
   if (p.field === 'OPENING') return <Row label={t('accountChange.card.opening')} value={arrow(money(p.before), money(p.after))} wrap />;
   return null;
+}
+
+/** A change of a setting: "vorher → nachher" of the role for notifications, role IDs only, null as the default role. */
+function SettingRows({ setting: p }: { setting: SettingChangePayload }) {
+  const { t } = useTranslation();
+  const role = (r: string | null) => r ?? t('settingChange.card.default', { role: DEFAULT_ROLE });
+  // Its own line: "vorstand (Standard) → kasse" does not break beside the long label at 360 px.
+  return <Block label={t('settingChange.card.role')} value={t('settingChange.card.change', { before: role(p.before), after: role(p.after) })} />;
 }
 
 /** The denominations as on the coin or note: "500 €", "0,50 €". */

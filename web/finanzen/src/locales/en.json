@@ -226,7 +226,13 @@
       "cash_negative_approvalCount": "The count could not be saved: with the difference the box would be below zero on {{day}}. The approval stays open. Decline the request or ask the person who counted to withdraw it, count again and request again.",
       "invalid_approvalCount": "The count could not be saved: the requested details no longer fit, a category say. The approval stays open. Decline the request or ask the person who counted to withdraw it and make it again.",
       "same_person_approvalCount": "You cannot confirm your own count. A second person with “Book” or “Confirm” has to do that. The list has been reloaded.",
-      "expired_approvalCount": "The approval has expired (7 days without a decision). The count is not saved; the list has been reloaded. A new request goes with a new count."
+      "expired_approvalCount": "The approval has expired (7 days without a decision). The count is not saved; the list has been reloaded. A new request goes with a new count.",
+      "setting_changed": "The setting has changed meanwhile. The page has been reloaded – check it and try again.",
+      "setting_changed_approvalSetting": "The role could not be taken: the role for notifications is no longer the one of the request. Nothing is changed, the approval stays open. Decline the request or ask the requesting person to withdraw it and request again.",
+      "setting_changed_approvalSettingMine": "The role for notifications is no longer the one of your request. Withdraw your request and request the role again.",
+      "unknown_role_approvalSetting": "The requested role no longer exists in the club. Nothing is changed, the approval stays open. Decline the request or ask the requesting person for a new request with a role that exists.",
+      "unknown_role_approvalSettingMine": "The requested role no longer exists in the club. Withdraw your request and request a role that exists.",
+      "approval_pending_settings": "A request for the role for notifications is already waiting for approval. Nothing is saved. Under “Approvals” it can be confirmed, declined or withdrawn; then you can request again."
     }
   },
   "banner": {
@@ -475,7 +481,7 @@
       "state": "State",
       "on": "on",
       "off": "off",
-      "text": "When on, a reversal, a closing of the year, opening or closing an event cash box, switching off or a change of an account (creating, deactivating, cash mode, sub cash box, opening balance) or a count with a difference takes effect only once another person confirms it on the page “Approvals” within 7 days – then in the name of the person who requested it. {{notice}} Ordinary entries and counts without a difference are not covered. Switching on and off is written to the audit log.",
+      "text": "When on, a reversal, a closing of the year, opening or closing an event cash box, switching off or a change of an account (creating, deactivating, cash mode, sub cash box, opening balance) or a count with a difference or another role for notifications takes effect only once another person confirms it on the page “Approvals” within 7 days – then in the name of the person who requested it. {{notice}} Ordinary entries and counts without a difference are not covered. Switching on and off is written to the audit log.",
       "warning": "Afterwards you cannot switch it off on your own. So first give at least one second person the right “Confirm” – with it they can approve everything. “Book” alone is enough only for reversals.",
       "how": "How a second account gets the right: whoever manages roles in VereinOS (usually the administration) gives a role the right “Confirm approvals as the second person” under Administration → Roles and assigns the role to the second account under Administration → Accounts.",
       "rolesHelp": "Help: roles",
@@ -485,6 +491,8 @@
         "reverseRights": "“Book” or “Confirm”",
         "closeYear": "Closing of the year",
         "closeYearRights": "“Close” or “Confirm”",
+        "notifyRole": "Role for notifications",
+        "notifyRoleRights": "“Confirm” or “Set up the treasury”",
         "off": "Switching off",
         "offRights": "“Confirm” or “Set up the treasury”",
         "cashBox": "Opening or closing an event cash box",
@@ -1539,7 +1547,8 @@
       "CONFIRMED": "confirmed",
       "CARRIED": "carried from the closing",
       "FOUR_EYES_ON": "four-eyes principle switched on",
-      "FOUR_EYES_OFF": "four-eyes principle switched off"
+      "FOUR_EYES_OFF": "four-eyes principle switched off",
+      "NOTIFY_ROLE": "Role for notifications changed"
     },
     "change": {
       "settings": "Settings of the treasury",
@@ -1862,7 +1871,7 @@
   },
   "approvals": {
     "title": "Approvals",
-    "subtitle": "Reversals, closings, opening and closing cash boxes, counts with a difference, changes of accounts and switching off four eyes waiting for a second person, and the decided ones. Exactly what stands here is confirmed.",
+    "subtitle": "Reversals, closings, opening and closing cash boxes, counts with a difference, changes of accounts, the role for notifications and switching off four eyes waiting for a second person, and the decided ones. Exactly what stands here is confirmed.",
     "help": "Approvals in the help",
     "off": "Four eyes is switched off: new reversals, closings, event cash boxes, counts with a difference and changes of accounts take effect at once. Open approvals can still be decided.",
     "open": "Open",
@@ -2134,7 +2143,7 @@
       "cutoff": {
         "title": "Set the cutoff date",
         "intro": "From the cutoff on, payments of the source come into the ledger inbox as suggestions. Older entries you have mostly booked by hand already: they appear under “Ignored” with “before the cutoff” and are not suggested.",
-        "fixed": "You can still change the cutoff later, until the first suggestion of the source is booked or linked. After that you cannot, not even after a reversal. If unsure, pick it earlier: one suggestion too many you ignore with “already booked by hand”.",
+        "fixed": "The cutoff can be changed as long as nothing from the source is booked or linked. A reversed booking still counts: then it stays fixed. If unsure, pick it earlier: one suggestion too many you ignore with “already booked by hand”.",
         "label": "Cutoff date",
         "hintDefault": "Suggestion: January 1st of the earliest open fiscal year.",
         "need": "Please choose a day.",
@@ -2142,7 +2151,7 @@
       },
       "check": {
         "title": "Check and connect",
-        "intro": "Please check the details. Entries before the cutoff appear under “Ignored” with “before the cutoff”. You can change the cutoff until the first suggestion of this source is booked or linked; after that you cannot, not even after a reversal.",
+        "intro": "Please check the details. Entries before the cutoff appear under “Ignored” with “before the cutoff”. The cutoff can be changed as long as nothing from the source is booked or linked. A reversed booking still counts: then it stays fixed.",
         "source": "Source",
         "cutoff": "Cutoff date"
       },
@@ -2375,9 +2384,11 @@
       "line_key_known": "This bank line is booked already. The page shows its entry now.",
       "possible_duplicate": "There is a similar entry now. Please check it before you book.",
       "forbidden": "You lack the right for this. Deciding needs Read and Book.",
-      "source_booked": "Something from this source has been booked or linked meanwhile. The cutoff can therefore no longer be changed. The page now shows the current state.",
+      "source_booked": "Something from this source has been booked or linked meanwhile, so the cutoff can no longer be changed. The page now shows the current state.",
       "not_ignored": "The suggestion is no longer ignored – maybe someone just took it back. The page now shows the current state.",
       "not_reopenable": "Taking back no longer works for this suggestion: the source delivered a newer state or a reversal, or its day lies before the cutoff. The page now shows the current state.",
+      "not_matched": "This suggestion is no longer linked. The page has been reloaded.",
+      "not_unlinkable": "Removing the link no longer works for this suggestion: the source changed or reversed the entry, or the fiscal year is closed. The page has been reloaded.",
       "entry_mismatch": "This entry does not fit the suggestion (any more). The list is loaded anew; choose another one or book the suggestion.",
       "entry_linked": "This entry belongs to another suggestion already and counts there. Choose another one or ignore this suggestion."
     },
@@ -2398,7 +2409,7 @@
       "open": "Change cutoff",
       "openLabel": "Change cutoff: {{name}}",
       "title": "Change cutoff: {{name}}",
-      "intro": "You can change it as long as nothing from {{name}} is booked or linked; after that the cutoff is fixed. Before anything changes, the treasury shows you what follows.",
+      "intro": "The cutoff can be changed as long as nothing from the source is booked or linked. A reversed booking still counts: then it stays fixed. Before anything changes, the treasury shows you what follows.",
       "label": "New cutoff",
       "current": "So far: {{day}}",
       "effect": "A later cutoff takes older open suggestions out of the list, an earlier one brings older entries back as suggestions.",
@@ -2425,7 +2436,8 @@
       "supersededDone_one": "1 entry is settled.",
       "supersededDone_other": "{{count}} entries are settled.",
       "nothingDone": "Nothing changed in the list.",
-      "fixed": "The cutoff can no longer be changed because suggestions of this source are booked or linked already. That holds even if such a booking has been reversed since.",
+      "fixed": "The cutoff is fixed because something from this source is booked. A reversed booking counts too.",
+      "fixedLinked": "The cutoff is fixed because something from this source is linked. Once you remove the last link, it can be changed again, unless the source reversed a linked entry.",
       "help": "Help on changing the cutoff"
     },
     "reopen": {
@@ -2438,13 +2450,48 @@
       "confirm": "Take back",
       "done": "The suggestion stands under “Open” again.",
       "help": "Help on taking back",
-      "beforeCutoff": "This entry lies before the cutoff of its source and is therefore not suggested. If you set the cutoff earlier, it comes back as an open suggestion. That works as long as nothing from the source is booked or linked.",
-      "beforeCutoffFixed": "This entry lies before the cutoff of its source and is therefore not suggested. The cutoff can no longer be changed because suggestions of this source are booked or linked already, even if such a booking has been reversed since. If the amount is missing in the treasury, book it by hand.",
+      "beforeCutoff": "This entry lies before the cutoff of its source and is therefore not suggested. If you set the cutoff earlier, it comes back as an open suggestion. The cutoff can be changed as long as nothing from the source is booked or linked.",
+      "beforeCutoffFixed": "This entry lies before the cutoff of its source and is therefore not suggested. The cutoff is fixed because something from the source is booked or linked; a reversed booking counts too. If the amount is missing in the treasury, book it by hand.",
       "toSource": "Change the cutoff of the source",
       "why": {
         "newer_rev": "Taking back no longer works: the source has delivered a newer state of this entry since. Decide on the newer state.",
         "reversed": "Taking back no longer works: the source reversed this entry, or it is a reversal itself that cancels out with its entry.",
         "before_cutoff": "Taking back does not work: the day of the entry lies before the cutoff of the source. It comes back if you set the cutoff earlier."
+      }
+    },
+    "unlink": {
+      "title": "Remove the link",
+      "hint": "This suggestion is linked with entry {{docNo}}. If that was a mistake, remove the link.",
+      "hintPlain": "This suggestion is linked with an entry in the cash book. If that was a mistake, remove the link.",
+      "open": "Remove the link",
+      "askTitle": "Remove the link?",
+      "lead": "Nothing is deleted and nothing is booked.",
+      "ask": "The suggestion then stands under “Open” again. Entry {{docNo}} in the cash book stays as it is. You can then book the suggestion, link it with another entry or ignore it.",
+      "askPlain": "The suggestion then stands under “Open” again. The linked entry in the cash book stays as it is. You can then book the suggestion, link it with another entry or ignore it.",
+      "confirm": "Remove",
+      "done": "The suggestion stands under “Open” again.",
+      "help": "Help on removing a link",
+      "offline": "Without a network the link cannot be removed.",
+      "why": {
+        "newer_rev": "Removing the link no longer works: the source has changed this entry since.",
+        "reversed": "Removing the link no longer works: the source reversed this entry.",
+        "closed_year": "Removing the link no longer works: the fiscal year of the entry or of the booking is closed, its figures are fixed."
+      },
+      "next": {
+        "newer_rev": "The new entry stands under “Open”. On its page two steps lead through reversal and new booking.",
+        "newer_revDone": "The new entry is decided already. Its page shows how.",
+        "reversed": "The reversal suggestion stands under “Open”. On its page two steps lead on: reverse the booking, then link the reversal.",
+        "reversedDone": "The reversal suggestion is decided already. Its page shows how.",
+        "closed_year": "If the link was wrong, correct it by hand in the current year, for instance by booking a missing payment there. Before the cash audit the year can be reopened with a second person."
+      },
+      "to": {
+        "newer_rev": "To the new entry",
+        "reversed": "To the reversal suggestion"
+      },
+      "helpWhy": {
+        "newer_rev": "Help: changed entry",
+        "reversed": "Help: reversal of the source",
+        "closed_year": "Help on reopening"
       }
     },
     "link": {
@@ -2457,9 +2504,9 @@
       "search": "Search for another entry",
       "linkLabel": "Link with entry {{docNo}}",
       "help": "Help on linking",
-      "cutoff": "After the first booking or link the cutoff is fixed – even after a reversal.",
+      "cutoff": "The cutoff can be changed as long as nothing from the source is booked or linked.",
       "askTitle": "Link with this entry?",
-      "final": "Nothing is booked; the suggestion counts as settled by entry {{docNo}}. This cannot be undone: the link stays. If an entry is missing because of it, you add it by hand in the cash book. The cash audit sees what was linked.",
+      "final": "Nothing is booked; the suggestion counts as settled by entry {{docNo}}. If that was a mistake, you can remove the link again on the page of the suggestion. That no longer works once the source changes or reverses the entry, or once the fiscal year is closed.",
       "askText": "This entry then stands for the suggestion:",
       "confirm": "Link",
       "done": "Linked with entry {{docNo}}.",
@@ -2569,6 +2616,36 @@
       "declineTitle": "Decline the request?",
       "declineText": "The count is not saved and nothing is booked. The box still counts as not counted.",
       "declineDone": "Request declined. The box still counts as not counted."
+    }
+  },
+  "settingChange": {
+    "hint": "Four eyes is on: this role gets the messages about approvals, so a second person checks the change. Until someone with “Confirm” or “Set up the treasury” agrees, the current role applies.",
+    "request": "Save and request the role",
+    "requested": "New role for notifications requested – it applies as soon as a second person with “Confirm” or “Set up the treasury” agrees. Until then the current role stays; the other settings are saved. {{notice}}",
+    "notice": {
+      "sent": "The message goes to the current role.",
+      "tell": "No message goes out. Let the second person know: they find the request under “Approvals”."
+    },
+    "setupGoOn": "You can go on and finish the setup. The new role applies as soon as a second person confirms it under “Approvals”.",
+    "toApprovals": "To the approvals",
+    "card": {
+      "title": "Settings: role for notifications",
+      "role": "Role for notifications",
+      "change": "{{before}} → {{after}}",
+      "default": "{{role}} (default)",
+      "what": "What is confirmed: the new role. Messages about approvals then go to this role, as do the monthly balance, reminders to count and reports of disturbances.",
+      "mineText": "You requested the new role. Another person with “Confirm” or “Set up the treasury” must confirm it. {{notice}}",
+      "othersDecide": "A person with the right “Confirm” or “Set up the treasury” can confirm or decline, such as the board. “Book” alone is not enough.",
+      "withdrawTitle": "Withdraw the request?",
+      "withdrawText": "The current role stays. If needed, you make a new request under Set up → Settings.",
+      "withdrawDone": "Request withdrawn. The current role stays.",
+      "confirmTitle": "Confirm the new role for notifications?",
+      "confirmText": "With your confirmation the new role applies at once, in the name of the person who requested it. Check that someone in this role reads the messages. If the role was set otherwise since the request, nothing happens.",
+      "confirmButton": "Take the role",
+      "confirmDone": "Confirmed. Messages now go to the new role.",
+      "declineTitle": "Decline the request?",
+      "declineText": "The current role stays. A new request is possible afterwards.",
+      "declineDone": "Request declined. The current role stays."
     }
   },
   "reconciliation": {

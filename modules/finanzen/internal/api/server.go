@@ -151,6 +151,7 @@ type Store interface {
 	DecideInboxConflict(ctx context.Context, n int64, conflictSHA256, decision, sub string) (store.InboxDecision, error)
 	ChangeCutoff(ctx context.Context, module, cutoffOn, sub string, preview bool) (store.CutoffChange, error)
 	ReopenInbox(ctx context.Context, n int64, sub string) (store.InboxDecision, error)
+	UnlinkInbox(ctx context.Context, n int64, sub string) (store.InboxDecision, error)
 	InboxDecisionsBy(ctx context.Context, sub string) (bool, error)
 	RecordReconciliation(ctx context.Context, year int, in store.ReconciliationInput, sub string) (store.AuditReconciliation, error)
 	RecordedReconciliation(ctx context.Context, year int) (*store.AuditReconciliation, error)
@@ -444,6 +445,9 @@ func (s *server) routes() []route {
 		// Changing the cutoff and taking back an ignore (F8-ii-b).
 		{pattern: "POST /api/inbox/sources/{module}/cutoff", allRights: []string{RightRead, RightBook}, handler: s.changeInboxCutoff},
 		{pattern: "POST /api/inbox/{n}/reopen", allRights: []string{RightRead, RightBook}, handler: s.reopenInbox},
+
+		// Taking back a link (F8-ii-e).
+		{pattern: "POST /api/inbox/{n}/unlink", allRights: []string{RightRead, RightBook}, handler: s.unlinkInbox},
 	}
 }
 
@@ -684,6 +688,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "cash_box_changed")
 	case errors.Is(err, store.ErrAccountChanged):
 		apiError(w, http.StatusConflict, "account_changed")
+	case errors.Is(err, store.ErrSettingChanged):
+		apiError(w, http.StatusConflict, "setting_changed")
 	case errors.Is(err, store.ErrCountNewYear):
 		apiError(w, http.StatusConflict, "count_new_year")
 	case errors.As(err, &target):

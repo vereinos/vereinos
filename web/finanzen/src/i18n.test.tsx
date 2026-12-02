@@ -82,7 +82,7 @@ describe('locales', () => {
       ...AUDIT_RESULTS.flatMap((r) => [`audit.resultName.${r}`, `audit.resultChoice.${r}`]),
       ...DISCHARGES.flatMap((d) => [`audit.dischargeName.${d}`, `audit.dischargeChoice.${d}`]),
       ...AUDITOR_RIGHTS.map((r) => `audit.right.${r.replace('finanzen.', '')}`),
-      ...['CREATED', 'UPDATED', 'DEACTIVATED', 'REACTIVATED', 'CONFIRMED', 'CARRIED', 'FOUR_EYES_ON', 'FOUR_EYES_OFF'].map((d) => `audit.detail.${d}`),
+      ...['CREATED', 'UPDATED', 'DEACTIVATED', 'REACTIVATED', 'CONFIRMED', 'CARRIED', 'FOUR_EYES_ON', 'FOUR_EYES_OFF', 'NOTIFY_ROLE'].map((d) => `audit.detail.${d}`),
     ];
     for (const lng of ['de', 'en'] as const) {
       const i18n = createI18n(lng, { fallbackLng: false });

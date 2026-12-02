@@ -3,7 +3,7 @@ import { ApiError } from './api';
 /**
  * Codes the server answers on the routes the UI uses (booking, reversal,
  * drafts, the list, the restore, the setup, the count, the sub cash boxes,
- * the closing, reopening, for F4c-ii the audit, for F5-ii the budget, for F6-ii the reserves and for F4d-ii/-iii/-vi/-vii the approvals; modules/finanzen/README.md),
+ * the closing, reopening, for F4c-ii the audit, for F5-ii the budget, for F6-ii the reserves and for F4d-ii/-iii/-vi/-vii/-ix the approvals; modules/finanzen/README.md),
  * each with a text of its own under error.code.<code>.
  */
 export const ERROR_CODES = [
@@ -86,6 +86,7 @@ export const ERROR_CODES = [
   'forbidden',
   'cash_box_changed',
   'account_changed',
+  'setting_changed',
 ] as const;
 
 /** Codes whose text depends on the form (context): error.code.<code>_<context> where there is one. */
@@ -99,7 +100,7 @@ const BY_CONTEXT: Record<string, readonly string[]> = {
   budget_changed: ['budgetCopy', 'budgetLines'],
   unknown_category: ['budget'],
   not_found: ['entry', 'pair', 'approval'],
-  unknown_role: ['subCash'],
+  unknown_role: ['subCash', 'approvalSetting', 'approvalSettingMine'],
   is_reversal: ['reserve', 'approval'],
   same_person: ['approval', 'approvalOff', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox', 'approvalAccount', 'approvalCount'],
   expired: ['approval', 'approvalOff', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox', 'approvalAccount', 'approvalCount'],
@@ -123,17 +124,18 @@ const BY_CONTEXT: Record<string, readonly string[]> = {
   bank_mismatch: ['approval'],
   category_missing: ['approval'],
   forbidden: ['approval'],
-  approval_pending: ['fourEyes', 'closeYear', 'festkasse', 'close', 'account', 'subCash', 'count'],
+  approval_pending: ['fourEyes', 'closeYear', 'festkasse', 'close', 'account', 'subCash', 'count', 'settings'],
   count_changed: ['approvalCount', 'approvalCountMine'],
+  setting_changed: ['approvalSetting', 'approvalSettingMine'],
 };
 
 /** Contexts of a decision on an approval other than a reversal: a code without a text of their own takes that of "approval". */
-const APPROVAL_CONTEXTS = ['approvalOff', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox', 'approvalAccount', 'approvalCount', 'approvalCountMine'];
+const APPROVAL_CONTEXTS = ['approvalOff', 'approvalClose', 'approvalOpenBox', 'approvalCloseBox', 'approvalAccount', 'approvalCount', 'approvalCountMine', 'approvalSetting', 'approvalSettingMine'];
 
 /**
  * The i18n key of a failed call: a text of its own for every code the
  * server answers, by status otherwise. context names the form for codes
- * that mean something else there ("reverse", "restore", "year", "reopen", "audit", "entry", "subCash", "pair", "close", "budget", "budgetCopy", "budgetLines", "reserve", "approval", "approvalOff", "approvalClose", "approvalOpenBox", "approvalCloseBox", "approvalAccount", "approvalCount" (the deciding person), "approvalCountMine" (the requesting one), "fourEyes", "closeYear", "festkasse", "account", "count").
+ * that mean something else there ("reverse", "restore", "year", "reopen", "audit", "entry", "subCash", "pair", "close", "budget", "budgetCopy", "budgetLines", "reserve", "approval", "approvalOff", "approvalClose", "approvalOpenBox", "approvalCloseBox", "approvalAccount", "approvalCount" (the deciding person), "approvalCountMine" (the requesting one), "approvalSetting", "approvalSettingMine" (the same for the role for notifications), "fourEyes", "closeYear", "festkasse", "account", "count", "settings").
  */
 export function errorKey(error: unknown, context?: string): string {
   if (!(error instanceof ApiError)) return 'error.save';
@@ -141,6 +143,7 @@ export function errorKey(error: unknown, context?: string): string {
   const code = error.code ?? '';
   // The requesting person of a count reads the texts of the deciding one but where a code has its own.
   if (context === 'approvalCountMine' && !BY_CONTEXT[code]?.includes(context)) context = 'approvalCount';
+  if (context === 'approvalSettingMine' && !BY_CONTEXT[code]?.includes(context)) context = 'approvalSetting';
   if ((ERROR_CODES as readonly string[]).includes(code)) {
     if (context && BY_CONTEXT[code]?.includes(context)) return `error.code.${code}_${context}`;
     if (context && APPROVAL_CONTEXTS.includes(context) && BY_CONTEXT[code]?.includes('approval')) return `error.code.${code}_approval`;

@@ -263,7 +263,7 @@ func TestReportReconciliation(t *testing.T) {
 	}
 }
 
-// TestMigrateToReconciliations: a database at 0025 with a closed year
+// TestMigrateToReconciliations: a database at 0027 with a closed year
 // takes the migration (found by its name) and then a recorded state (AK 1).
 func TestMigrateToReconciliations(t *testing.T) {
 	ctx := context.Background()
@@ -286,7 +286,7 @@ func TestMigrateToReconciliations(t *testing.T) {
 		}
 		old[name] = &fstest.MapFile{Data: body}
 	}
-	if mine != 1 || len(old) != 25 {
+	if mine != 1 || len(old) != 27 {
 		t.Fatalf("%d migrations before, %d of the reconciliation", len(old), mine)
 	}
 	if err := migrate(ctx, db, old); err != nil {

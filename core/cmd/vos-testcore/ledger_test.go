@@ -130,7 +130,8 @@ func TestLedgerEntries(t *testing.T) {
 }
 
 // TestLedgerAdvance: POST /testcore/ledger/advance appends the rows of a
-// slot in the order of the calls, step 2 only after step 1, again
+// slot in the order of the calls (step 2 with the second revision of L,
+// F8-ii-e), step 2 only after step 1, again
 // nothing; seq stays without gaps and every page passes ValidateLedger;
 // invalid steps are refused (F8-iii-b AK 9).
 func TestLedgerAdvance(t *testing.T) {
@@ -177,8 +178,8 @@ func TestLedgerAdvance(t *testing.T) {
 		{`{"slot":1,"step":1}`, base + 4},
 		{`{"slot":1,"step":1}`, base + 4},
 		{`{"slot":0,"step":1}`, base + 8},
-		{`{"slot":1,"step":2}`, base + 10},
-		{`{"slot":1,"step":2}`, base + 10},
+		{`{"slot":1,"step":2}`, base + 11},
+		{`{"slot":1,"step":2}`, base + 11},
 	} {
 		code, out := advance(tc.body)
 		if code != http.StatusOK || out["head"] != float64(tc.head) {
@@ -194,7 +195,8 @@ func TestLedgerAdvance(t *testing.T) {
 		texts = append(texts, e.Text)
 	}
 	want := []string{"Spenden-Abgleich BG", "Spenden-Abgleich BR", "Spenden-Abgleich BL", "Spenden-Abgleich BS",
-		"Spenden-Abgleich AG", "Spenden-Abgleich AR", "Spenden-Abgleich AL", "Spenden-Abgleich AS", "Spenden-Abgleich BG neu", "Spenden-Abgleich BR Storno"}
+		"Spenden-Abgleich AG", "Spenden-Abgleich AR", "Spenden-Abgleich AL", "Spenden-Abgleich AS", "Spenden-Abgleich BG neu", "Spenden-Abgleich BR Storno",
+		"Spenden-Abgleich BL neu"}
 	if !slices.Equal(texts, want) {
 		t.Fatalf("%v", texts)
 	}
@@ -204,6 +206,9 @@ func TestLedgerAdvance(t *testing.T) {
 	}
 	if storno.Reverses != r.ID || storno.ID == r.ID || storno.Direction != "OUT" || storno.AmountCents != r.AmountCents {
 		t.Fatalf("%+v", storno)
+	}
+	if l, near := p.Entries[base+10], p.Entries[base+2]; l.ID != near.ID || l.Rev != 2 || l.AmountCents != near.AmountCents || l.Date != near.Date {
+		t.Fatalf("%+v", l)
 	}
 	// Days: S 20 days before the others, all in the year, none after today.
 	if l, s := p.Entries[base+2], p.Entries[base+3]; l.Date != "2026-11-28" || s.Date != "2026-11-09" || g.Date != "2026-11-29" {
