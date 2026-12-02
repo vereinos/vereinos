@@ -128,6 +128,8 @@
       "restore_unconfirmed_audit": "After a restore the cash audit is locked too until the next receipt numbers are confirmed. A person with the right “Close” does that in the cash book.",
       "category_missing": "The carry correction needs the category “Cash difference”, or it does not fit the direction of the correction. Create it under Set up, categories, or switch it to “Both”. If you lack the right Set up, ask a person who has it.",
       "carry_correction": "A carry correction can be neither deleted nor reversed. It can only be replaced if the year before is reopened and closed again.",
+      "cash_box_closed": "The cash box is closed. Nothing is booked on it any more, not even a reversal. Have it reactivated under Accounts (right “set up the treasury”) and reverse afterwards.",
+      "cash_box_closed_inbox": "The cash box is closed. Nothing is booked on it any more, not even a reversal. Have it reactivated under Accounts (right “set up the treasury”) and reverse afterwards. The proposal stays open until then.",
       "not_found_pair": "The other half of the transfer is on a cash box you do not keep – please ask the treasurer.",
       "not_counted": "To close the box it must be counted. Count it first, then close it.",
       "count_stale": "Something was booked on the box after its last count. Count it again, then close it.",
@@ -168,6 +170,7 @@
       "cash_negative_approval": "The reversal could not be booked: the cash box would be below zero on {{day}}. The approval stays open – perhaps an income before it is missing; confirm again afterwards.",
       "already_reversed_approval": "The reversal could not be booked: the entry has been reversed already. The approval stays open – decline or withdraw it.",
       "carry_correction_approval": "The reversal could not be booked: a carry correction cannot be reversed. The approval stays open – decline it.",
+      "cash_box_closed_approval": "The reversal could not be booked: the cash box has been closed in the meantime. The approval stays open – decline it, or have the cash box reactivated first.",
       "forbidden": "You lack the right for this.",
       "forbidden_approval": "You may not decide this approval: you lack the right. The list has been reloaded.",
       "checklist_changed_approval": "The closing could not be done: something changed since the request, such as a new entry or count. Nothing is closed, the approval stays open. Decline the request and tell the person who made it: they check the checklist on the page “Closing” and make a new request.",
@@ -277,6 +280,17 @@
     "reversePairForeign": "Only the treasurer can reverse this transfer.",
     "reversePairWhy": "Why?",
     "reversePairWhyLabel": "Why? (entry {{number}})",
+    "reverseClosed": "Cannot be reversed: cash box “{{name}}” is closed.",
+    "reverseClosedWhy": "Why? What next?",
+    "reverseClosedWhyLabel": "Why? What next? (entry {{number}})",
+    "reverseClosedReason": "Nothing is booked on a closed cash box any more, not even a reversal.",
+    "reverseClosedNext": "Whoever has “set up the treasury” reactivates it under Accounts. Then reverse, count the cash box again and close it.",
+    "reverseClosedNextFourEyes": "Whoever has “set up the treasury” asks under Accounts to reactivate it. Then reverse, count the cash box again and close it. The reactivation and the reversal too are each confirmed by a second person, who needs “View the cash book, accounts and reports” for it.",
+    "reverseClosedAsk": "Ask the board or the treasurer.",
+    "toAccounts": "To the accounts",
+    "toAccountsLabel": "To the accounts (entry {{number}})",
+    "reverseClosedHelp": "Reversing after closing",
+    "reverseClosedHelpLabel": "Reversing after closing (entry {{number}})",
     "unknownCategory": "unknown category",
     "col": {
       "number": "Document",
@@ -1103,7 +1117,10 @@
       "cash_counted": {
         "title": "Every cash box was counted on 31 December",
         "fail": "These cash boxes were not counted on 31 December {{year}}, or the last count of that day does not give the balance of the books. Choose 31 December {{year}} when counting.",
-        "action": "Count {{account}}"
+        "action": "Count {{account}}",
+        "closed": "{{account}} is closed but still has a balance in the books: reactivate it, count it on 31 December {{year}}, close it.",
+        "closedWho": "Reactivating needs the right “set up the treasury”.",
+        "toAccounts": "To the accounts"
       },
       "no_drafts": {
         "title": "No open drafts from the year",
