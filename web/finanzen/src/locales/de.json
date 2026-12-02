@@ -2143,7 +2143,7 @@
       "cutoff": {
         "title": "Stichtag festlegen",
         "intro": "Ab dem Stichtag kommen Zahlungen der Quelle als Vorschläge in den Eingangskorb. Ältere Einträge hast du meist schon von Hand gebucht: Sie erscheinen unter „Ignoriert“ mit „vor dem Stichtag“ und werden nicht vorgeschlagen.",
-        "fixed": "Den Stichtag kannst du später noch ändern, bis der erste Vorschlag der Quelle gebucht oder verknüpft ist. Danach nicht mehr, auch nicht nach einem Storno. Bist du unsicher, wähle ihn lieber früher: Einen Vorschlag zu viel ignorierst du mit „schon von Hand gebucht“.",
+        "fixed": "Der Stichtag lässt sich ändern, solange von der Quelle nichts gebucht oder verknüpft ist. Eine stornierte Buchung zählt weiter mit: Dann steht er fest. Bist du unsicher, wähle ihn lieber früher: Einen Vorschlag zu viel ignorierst du mit „schon von Hand gebucht“.",
         "label": "Stichtag",
         "hintDefault": "Vorschlag: 1. Januar des frühesten offenen Geschäftsjahres.",
         "need": "Bitte wähle einen Tag.",
@@ -2151,7 +2151,7 @@
       },
       "check": {
         "title": "Prüfen und anschließen",
-        "intro": "Bitte prüfe die Angaben. Einträge vor dem Stichtag erscheinen unter „Ignoriert“ mit „vor dem Stichtag“. Den Stichtag kannst du ändern, bis der erste Vorschlag dieser Quelle gebucht oder verknüpft ist; danach nicht mehr, auch nicht nach einem Storno.",
+        "intro": "Bitte prüfe die Angaben. Einträge vor dem Stichtag erscheinen unter „Ignoriert“ mit „vor dem Stichtag“. Der Stichtag lässt sich ändern, solange von der Quelle nichts gebucht oder verknüpft ist. Eine stornierte Buchung zählt weiter mit: Dann steht er fest.",
         "source": "Quelle",
         "cutoff": "Stichtag"
       },
@@ -2384,9 +2384,11 @@
       "line_key_known": "Diese Bankzeile ist schon gebucht. Die Seite zeigt jetzt die Buchung dazu.",
       "possible_duplicate": "Es gibt inzwischen eine ähnliche Buchung. Bitte prüfe sie, bevor du buchst.",
       "forbidden": "Dafür fehlt dir das Recht. Entscheiden darf, wer Lesen und Buchen hat.",
-      "source_booked": "Von dieser Quelle ist inzwischen etwas gebucht oder verknüpft. Der Stichtag lässt sich deshalb nicht mehr ändern. Die Seite zeigt jetzt den aktuellen Stand.",
+      "source_booked": "Von dieser Quelle ist inzwischen etwas gebucht oder verknüpft, deshalb lässt sich der Stichtag nicht mehr ändern. Die Seite zeigt jetzt den aktuellen Stand.",
       "not_ignored": "Der Vorschlag ist nicht mehr ignoriert – vielleicht hat ihn gerade jemand zurückgenommen. Die Seite zeigt jetzt den aktuellen Stand.",
       "not_reopenable": "Zurücknehmen geht bei diesem Vorschlag nicht mehr: Die Quelle hat einen neueren Stand oder ein Storno geliefert, oder sein Tag liegt vor dem Stichtag. Die Seite zeigt jetzt den aktuellen Stand.",
+      "not_matched": "Dieser Vorschlag ist nicht mehr verknüpft. Die Seite ist neu geladen.",
+      "not_unlinkable": "Lösen geht bei diesem Vorschlag nicht mehr: Die Quelle hat den Eintrag geändert oder storniert, oder das Geschäftsjahr ist abgeschlossen. Die Seite ist neu geladen.",
       "entry_mismatch": "Diese Buchung passt nicht (mehr) zum Vorschlag. Die Liste ist neu geladen; wähle eine andere oder buche den Vorschlag.",
       "entry_linked": "Diese Buchung gehört schon zu einem anderen Vorschlag und zählt dort. Wähle eine andere oder ignoriere diesen Vorschlag."
     },
@@ -2407,7 +2409,7 @@
       "open": "Stichtag ändern",
       "openLabel": "Stichtag ändern: {{name}}",
       "title": "Stichtag ändern: {{name}}",
-      "intro": "Ändern geht, solange von {{name}} nichts gebucht oder verknüpft ist; danach steht der Stichtag fest. Bevor sich etwas ändert, zeigt die Kasse dir die Folgen.",
+      "intro": "Der Stichtag lässt sich ändern, solange von der Quelle nichts gebucht oder verknüpft ist. Eine stornierte Buchung zählt weiter mit: Dann steht er fest. Bevor sich etwas ändert, zeigt die Kasse dir die Folgen.",
       "label": "Neuer Stichtag",
       "current": "Bisher: {{day}}",
       "effect": "Ein späterer Stichtag nimmt ältere offene Vorschläge aus der Liste, ein früherer holt ältere Einträge als Vorschläge zurück.",
@@ -2434,7 +2436,8 @@
       "supersededDone_one": "1 Eintrag ist erledigt.",
       "supersededDone_other": "{{count}} Einträge sind erledigt.",
       "nothingDone": "In der Liste hat sich nichts geändert.",
-      "fixed": "Der Stichtag lässt sich nicht mehr ändern, weil schon Vorschläge dieser Quelle gebucht oder verknüpft sind. Das gilt auch, wenn eine solche Buchung inzwischen storniert ist.",
+      "fixed": "Der Stichtag steht fest, weil von dieser Quelle etwas gebucht ist. Auch eine stornierte Buchung zählt dabei mit.",
+      "fixedLinked": "Der Stichtag steht fest, weil von dieser Quelle etwas verknüpft ist. Löst du die letzte Verknüpfung, lässt er sich wieder ändern, außer die Quelle hat einen verknüpften Eintrag storniert.",
       "help": "Hilfe zum Stichtag ändern"
     },
     "reopen": {
@@ -2447,13 +2450,48 @@
       "confirm": "Zurücknehmen",
       "done": "Der Vorschlag steht wieder unter „Offen“.",
       "help": "Hilfe zum Zurücknehmen",
-      "beforeCutoff": "Dieser Eintrag liegt vor dem Stichtag der Quelle und wird deshalb nicht vorgeschlagen. Setzt du den Stichtag früher, kommt er wieder als offener Vorschlag. Das geht, solange von der Quelle nichts gebucht oder verknüpft ist.",
-      "beforeCutoffFixed": "Dieser Eintrag liegt vor dem Stichtag der Quelle und wird deshalb nicht vorgeschlagen. Der Stichtag lässt sich nicht mehr ändern, weil schon Vorschläge dieser Quelle gebucht oder verknüpft sind, auch wenn eine solche Buchung inzwischen storniert ist. Fehlt der Betrag in der Kasse, buche ihn von Hand.",
+      "beforeCutoff": "Dieser Eintrag liegt vor dem Stichtag der Quelle und wird deshalb nicht vorgeschlagen. Setzt du den Stichtag früher, kommt er wieder als offener Vorschlag. Der Stichtag lässt sich ändern, solange von der Quelle nichts gebucht oder verknüpft ist.",
+      "beforeCutoffFixed": "Dieser Eintrag liegt vor dem Stichtag der Quelle und wird deshalb nicht vorgeschlagen. Der Stichtag steht fest, weil von der Quelle etwas gebucht oder verknüpft ist; auch eine stornierte Buchung zählt dabei mit. Fehlt der Betrag in der Kasse, buche ihn von Hand.",
       "toSource": "Stichtag der Quelle ändern",
       "why": {
         "newer_rev": "Zurücknehmen geht nicht mehr: Die Quelle hat inzwischen einen neueren Stand dieses Eintrags geliefert. Entscheide über den neueren Stand.",
         "reversed": "Zurücknehmen geht nicht mehr: Die Quelle hat diesen Eintrag storniert, oder er ist selbst ein Storno, das sich mit seinem Eintrag aufhebt.",
         "before_cutoff": "Zurücknehmen geht nicht: Der Tag des Eintrags liegt vor dem Stichtag der Quelle. Er kommt wieder, wenn du den Stichtag früher setzt."
+      }
+    },
+    "unlink": {
+      "title": "Verknüpfung lösen",
+      "hint": "Dieser Vorschlag ist mit Beleg {{docNo}} verknüpft. War das ein Irrtum, löse die Verknüpfung.",
+      "hintPlain": "Dieser Vorschlag ist mit einer Buchung im Kassenbuch verknüpft. War das ein Irrtum, löse die Verknüpfung.",
+      "open": "Verknüpfung lösen",
+      "askTitle": "Verknüpfung lösen?",
+      "lead": "Es wird nichts gelöscht und nichts gebucht.",
+      "ask": "Der Vorschlag steht danach wieder unter „Offen“. Die Buchung Beleg {{docNo}} im Kassenbuch bleibt unverändert. Du kannst den Vorschlag dann buchen, mit einer anderen Buchung verknüpfen oder ignorieren.",
+      "askPlain": "Der Vorschlag steht danach wieder unter „Offen“. Die verknüpfte Buchung im Kassenbuch bleibt unverändert. Du kannst den Vorschlag dann buchen, mit einer anderen Buchung verknüpfen oder ignorieren.",
+      "confirm": "Lösen",
+      "done": "Der Vorschlag steht wieder unter „Offen“.",
+      "help": "Hilfe zum Lösen",
+      "offline": "Ohne Netz lässt sich die Verknüpfung nicht lösen.",
+      "why": {
+        "newer_rev": "Lösen geht nicht mehr: Die Quelle hat diesen Eintrag inzwischen geändert.",
+        "reversed": "Lösen geht nicht mehr: Die Quelle hat diesen Eintrag storniert.",
+        "closed_year": "Lösen geht nicht mehr: Das Geschäftsjahr des Eintrags oder der Buchung ist abgeschlossen, seine Zahlen stehen fest."
+      },
+      "next": {
+        "newer_rev": "Der neue Eintrag steht unter „Offen“. Auf seiner Seite führen zwei Schritte durch Storno und Neubuchung.",
+        "newer_revDone": "Über den neuen Eintrag ist schon entschieden. Seine Seite zeigt, wie.",
+        "reversed": "Der Storno-Vorschlag steht unter „Offen“. Auf seiner Seite führen zwei Schritte weiter: Buchung stornieren, dann das Storno verknüpfen.",
+        "reversedDone": "Über den Storno-Vorschlag ist schon entschieden. Seine Seite zeigt, wie.",
+        "closed_year": "War die Verknüpfung falsch, korrigiere das von Hand im laufenden Jahr, etwa indem du eine fehlende Zahlung dort buchst. Vor der Kassenprüfung lässt sich das Jahr mit einer zweiten Person wiederöffnen."
+      },
+      "to": {
+        "newer_rev": "Zum neuen Eintrag",
+        "reversed": "Zum Storno-Vorschlag"
+      },
+      "helpWhy": {
+        "newer_rev": "Hilfe: Geänderter Eintrag",
+        "reversed": "Hilfe: Storno der Quelle",
+        "closed_year": "Hilfe zum Wiederöffnen"
       }
     },
     "link": {
@@ -2466,9 +2504,9 @@
       "search": "Andere Buchung suchen",
       "linkLabel": "Mit Beleg {{docNo}} verknüpfen",
       "help": "Hilfe zum Verknüpfen",
-      "cutoff": "Nach der ersten Buchung oder Verknüpfung steht der Stichtag fest – auch nach einem Storno.",
+      "cutoff": "Der Stichtag lässt sich ändern, solange von der Quelle nichts gebucht oder verknüpft ist.",
       "askTitle": "Mit Buchung verknüpfen?",
-      "final": "Es wird nichts gebucht; der Vorschlag gilt als erledigt durch Beleg {{docNo}}. Das lässt sich nicht zurücknehmen: Die Verknüpfung bleibt bestehen. Fehlt dadurch eine Buchung, trägst du sie von Hand im Kassenbuch nach. Die Kassenprüfung sieht, was verknüpft wurde.",
+      "final": "Es wird nichts gebucht; der Vorschlag gilt als erledigt durch Beleg {{docNo}}. War das ein Irrtum, kannst du die Verknüpfung auf der Seite des Vorschlags wieder lösen. Das geht nicht mehr, sobald die Quelle den Eintrag ändert oder storniert oder das Geschäftsjahr abgeschlossen ist.",
       "askText": "Diese Buchung steht danach für den Vorschlag:",
       "confirm": "Verknüpfen",
       "done": "Mit Beleg {{docNo}} verknüpft.",

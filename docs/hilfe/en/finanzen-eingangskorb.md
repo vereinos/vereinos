@@ -29,7 +29,7 @@ The cutoff separates old from new: entries **before** the cutoff you have mostly
 
 The suggestion is January 1st of the earliest open fiscal year. The cutoff must lie in an open year. If in doubt, choose it earlier: a suggestion too many you ignore with “booked by hand already”.
 
-You can change the cutoff until the first suggestion of the source is booked or linked. After that it is fixed, even if the booking is reversed later; the card of the source then says why. Before the first booking the page of the suggestion reminds you of this.
+The cutoff can be changed as long as nothing from the source is booked or linked. A reversed booking still counts: then it stays fixed. When it is fixed, the card of the source says why. If something is only linked and nothing booked, it can be changed again once you [remove the last link](/hilfe/finanzen-eingangskorb-verknuepfen#loesen). Before the first booking the page of the suggestion reminds you of this.
 
 To change it, tap **Change cutoff** on the card of the source and pick the new day. **Show what changes** tells you what changes in the list, without changing anything yet. Only **Change cutoff** makes the new day count; what you ignored yourself stays ignored.
 

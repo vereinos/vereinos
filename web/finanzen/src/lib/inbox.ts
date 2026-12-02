@@ -17,7 +17,7 @@ import type {
   InboxState,
   LedgerName,
 } from '@/types';
-import { INBOX_STATES, REOPEN_WHY } from '@/types';
+import { INBOX_STATES, REOPEN_WHY, UNLINK_WHY } from '@/types';
 import { ApiError, request } from './api';
 import { errorKey } from './errors';
 import type { Permissions } from './rights';
@@ -52,6 +52,7 @@ export const inboxApi = {
     request<CutoffChange>('POST', `/api/inbox/sources/${encodeURIComponent(module)}/cutoff`, { cutoff_on: cutoffOn, preview }),
   /** The body is empty JSON: every POST of the module is JSON. */
   reopen: (n: number) => request<InboxDecision>('POST', `/api/inbox/${n}/reopen`, {}),
+  unlink: (n: number) => request<InboxDecision>('POST', `/api/inbox/${n}/unlink`, {}),
 };
 
 // Texts of the sources are data of the club: gone with the page (gcTime 0).
@@ -247,12 +248,16 @@ export const INBOX_ERROR_CODES = [
   'source_booked',
   'not_ignored',
   'not_reopenable',
+  'not_matched',
+  'not_unlinkable',
 ] as const;
 
 /** Codes after which the shown proposal is no longer the one on the server: the page loads it anew. */
 export const RELOAD_CODES = [
   'not_ignored',
   'not_reopenable',
+  'not_matched',
+  'not_unlinkable',
   'payload_mismatch',
   'conflict_mismatch',
   'inbox_decided',
@@ -265,12 +270,13 @@ export const RELOAD_CODES = [
   'entry_linked',
 ];
 
-/** The i18n key of a failed call of the inbox; the other codes of booking take the texts of the booking form. A refused take-back names why. */
+/** The i18n key of a failed call of the inbox; the other codes of booking take the texts of the booking form. A refused take-back or unlink names why. */
 export function inboxErrorKey(error: unknown): string {
   if (error instanceof ApiError) {
     const why = error.why ?? '';
     if (error.code === 'not_reopenable' && (REOPEN_WHY as readonly string[]).includes(why)) return `inbox.reopen.why.${why}`;
     if (error.code === 'not_ignored' && why === 'before_cutoff') return 'inbox.reopen.why.before_cutoff';
+    if (error.code === 'not_unlinkable' && (UNLINK_WHY as readonly string[]).includes(why)) return `inbox.unlink.why.${why}`;
     if ((INBOX_ERROR_CODES as readonly string[]).includes(error.code ?? '')) return `inbox.error.${error.code}`;
     if (error.status === 403) return 'inbox.error.forbidden';
   }

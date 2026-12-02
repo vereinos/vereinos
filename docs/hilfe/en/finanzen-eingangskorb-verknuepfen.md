@@ -6,11 +6,21 @@ If a payment from the [ledger inbox](/hilfe/finanzen-eingangskorb) is already in
 
 The section **Booked already?** stands above the form “Book”. It appears for open suggestions without an open conflict. First comes an entry with the same bank line (“This bank line is booked already”), then similar entries up to three days around the day of the entry. Each card names document, account, day, amount and text and links the entry in the cash book.
 
-Tap **Link with entry …** at the matching entry. The question first says what happens: nothing is booked, the suggestion counts as settled by this entry. This cannot be undone. If nothing of the source is booked or linked yet, it also says that its [cutoff](/hilfe/finanzen-eingangskorb#stichtag) is fixed afterwards.
+Tap **Link with entry …** at the matching entry. The question first says what happens: nothing is booked, the suggestion counts as settled by this entry. If that was a mistake, you can [remove the link](#loesen) again. If nothing from the source is booked or linked yet, it reminds you that its [cutoff](/hilfe/finanzen-eingangskorb#stichtag) can only be changed until then.
 
-After a mistake the link stays. If an entry is missing because of it, you add it by hand in the cash book; the cash audit sees what was linked. Unlike linking, **Ignore** can be undone.
+The cash audit sees what was linked, and the audit log also holds every removed link.
 
 Linking works in a closed year too, because it books nothing. If the entry no longer fits or belongs to another suggestion already, the page says so and loads the list anew. Then choose another entry, book or ignore the suggestion.
+
+## Remove the link {#loesen}
+
+If you linked a suggestion with the wrong entry, open it under **Linked** and tap the button in the section **Remove the link**. The question names the entry. After **Remove** the suggestion stands under **Open** again: you can book it, link it with another entry or ignore it.
+
+Nothing is deleted: the entry stays as it is in the cash book and can be linked again, with this suggestion or another. Removing a link can also free the [cutoff](/hilfe/finanzen-eingangskorb#stichtag) of the source again: it can be changed as long as nothing from the source is booked or linked. A reversed booking still counts: then it stays fixed.
+
+Instead of the button the page says why the link can no longer be removed. If the source has changed or reversed the entry meanwhile, a link leads to the new entry or to the reversal suggestion under **Open**. On its page steps lead on, as described below under [Changed entry](#geaendert) and [Reversal of the source](#storno).
+
+If the fiscal year of the entry or of the booking is closed, its figures are fixed. Then correct by hand in the current year, for instance by booking a missing payment there. Before the cash audit the year can be [reopened](/hilfe/finanzen-abschluss#wiederoeffnen) with a second person.
 
 ## Searching {#suche}
 

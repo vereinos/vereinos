@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import helpDe from '../../../docs/hilfe/de/finanzen-eingangskorb.md?raw';
 import helpDecideDe from '../../../docs/hilfe/de/finanzen-eingangskorb-entscheiden.md?raw';
+import helpLinkDe from '../../../docs/hilfe/de/finanzen-eingangskorb-verknuepfen.md?raw';
 import helpEn from '../../../docs/hilfe/en/finanzen-eingangskorb.md?raw';
 import helpDecideEn from '../../../docs/hilfe/en/finanzen-eingangskorb-entscheiden.md?raw';
+import helpLinkEn from '../../../docs/hilfe/en/finanzen-eingangskorb-verknuepfen.md?raw';
 import { cutoffLines } from './components/inbox-cutoff';
 import { createI18n } from './i18n';
 import { ApiError } from './lib/api';
@@ -51,11 +53,36 @@ describe('texts', () => {
     expect(t('inbox.conflict.ignoreHint')).toContain('zurücknehmen');
   });
 
-  it('says beforehand that the cutoff stays fixed after a reversal too', () => {
-    for (const key of ['inbox.cutoff.fixed', 'inbox.reopen.beforeCutoffFixed']) expect(t(key)).toContain('storniert');
-    for (const key of ['inbox.wizard.cutoff.fixed', 'inbox.wizard.check.intro', 'inbox.link.cutoff']) expect(t(key)).toContain('Storno');
-    for (const key of ['inbox.cutoff.fixed', 'inbox.reopen.beforeCutoffFixed', 'inbox.wizard.cutoff.fixed', 'inbox.wizard.check.intro', 'inbox.link.cutoff']) {
-      expect(tEn(key)).toMatch(/revers/);
+  it('says the rule and its exception in one wording everywhere, without saying the same twice the other way round', () => {
+    const rule = 'Der Stichtag lässt sich ändern, solange von der Quelle nichts gebucht oder verknüpft ist.';
+    const exception = 'Eine stornierte Buchung zählt weiter mit: Dann steht er fest.';
+    const ruleEn = 'The cutoff can be changed as long as nothing from the source is booked or linked.';
+    const exceptionEn = 'A reversed booking still counts: then it stays fixed.';
+    for (const key of ['inbox.wizard.cutoff.fixed', 'inbox.wizard.check.intro', 'inbox.cutoff.intro']) {
+      expect(t(key, { name: 'Spenden' })).toContain(`${rule} ${exception}`);
+      expect(tEn(key, { name: 'Donations' })).toContain(`${ruleEn} ${exceptionEn}`);
+    }
+    // Where room is short (booking form, question before a link): the rule alone, beside "Stichtag prüfen oder ändern".
+    expect(t('inbox.link.cutoff')).toBe(rule);
+    expect(tEn('inbox.link.cutoff')).toBe(ruleEn);
+    expect(t('inbox.reopen.beforeCutoff')).toContain(rule);
+    expect(tEn('inbox.reopen.beforeCutoff')).toContain(ruleEn);
+    for (const help of [helpDe, helpLinkDe]) expect(help).toContain(exception);
+    for (const help of [helpEn, helpLinkEn]) expect(help).toContain(exceptionEn);
+    expect(helpDe).toContain(rule);
+    expect(helpEn).toContain(ruleEn);
+    // A fixed cutoff says why; only links can be removed again.
+    for (const key of ['inbox.cutoff.fixed', 'inbox.reopen.beforeCutoffFixed']) {
+      expect(t(key)).toContain('stornierte Buchung');
+      expect(tEn(key)).toContain('reversed booking');
+    }
+    expect(t('inbox.cutoff.fixedLinked')).toContain('letzte Verknüpfung');
+    expect(tEn('inbox.cutoff.fixedLinked')).toContain('last link');
+    for (const text of [JSON.stringify(de.inbox), helpDe, helpDecideDe, helpLinkDe]) {
+      expect(text).not.toMatch(/Solange [^."]*Solange|nach einem Storno weiterhin|solange kein Vorschlag|nach der ersten Buchung|bis der erste/);
+    }
+    for (const text of [JSON.stringify(en.inbox), helpEn, helpDecideEn, helpLinkEn]) {
+      expect(text).not.toMatch(/As long as [^."]*As long as|stays fixed after a reversal|as long as no suggestion|after the first booking/);
     }
     // When the list is complete: at the next fetch, daily or at once with the button of the cards.
     for (const key of ['inbox.cutoff.again', 'inbox.cutoff.doneFetch']) {
@@ -121,6 +148,16 @@ describe('changing the cutoff', () => {
     const reader = await open();
     expect(controls(reader.container)).not.toContain(t('inbox.cutoff.openLabel', { name: 'Spenden' }));
     expect(card(reader.container, 'beitraege').textContent).toContain(t('inbox.cutoff.fixed'));
+  });
+
+  it('a cutoff fixed by links only says that removing the last link frees it', async () => {
+    inbox.sources = [source({ counts: { NEW: 1, MATCHED: 2 }, cutoff_fixed: true })];
+    const app = await open();
+    const fixed = card(app.container, 'spenden').querySelector('[data-inbox-cutoff-fixed]')!;
+    expect(fixed.textContent).toBe(t('inbox.cutoff.fixedLinked'));
+    inbox.sources = [source({ counts: { BOOKED: 1, MATCHED: 2 }, cutoff_fixed: true })];
+    const booked = await open();
+    expect(card(booked.container, 'spenden').querySelector('[data-inbox-cutoff-fixed]')!.textContent).toBe(t('inbox.cutoff.fixed'));
   });
 
   it('asks with the numbers of the preview, changes nothing before, then changes and says what it did', async () => {
