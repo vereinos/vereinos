@@ -44,7 +44,7 @@ Die Kasse prüft nicht, ob es eine zweite Person gibt. Darf außer dir niemand b
 
 Bestätigen und ablehnen darf nur, wer das passende Recht ([Tabelle](/hilfe/finanzen-freigaben)) **und** „Kassenbuch, Konten und Auswertungen ansehen“ hat: Wer entscheidet, soll sehen, worüber. Seit Version 2026.11.72 gilt das für jede Freigabe.
 
-- **Fehlt dir das Leserecht,** zeigt die Kasse nur, wie viele Freigaben auf dich warten, und welches Recht fehlt. Deinen eigenen Antrag kannst du trotzdem zurückziehen.
+- **Fehlt dir das Leserecht,** zeigt die Kasse nur, wie viele Freigaben auf dich warten, und welches Recht fehlt. Ohne dieses Recht lässt sich auch dein eigener Antrag nicht zurückziehen; er läuft nach 7 Tagen ab. Mit dem Leserecht geht es unter **Freigaben**.
 - **So behebst du es:** Wer im Verein Rollen verwalten darf, öffnet die Rolle unter **Verwaltung → Rollen** und speichert sie; das System trägt das Leserecht dabei von selbst ein.
 - **Ist die einzige zweite Person** eine Rolle mit „Bestätigen“ ohne Leserecht, bleiben alle Anträge offen, bis die Rolle das Leserecht hat. Das kann auch die beantragende Person nachtragen, wenn sie Rollen verwalten darf. Abgelaufene Anträge stellst du neu.
 - **Ausschalten hilft nicht:** Auch das Ausschalten des Prinzips ist eine Freigabe. Das ist gewollt.
