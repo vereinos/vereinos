@@ -269,7 +269,7 @@ Das Web-Terminal (Image, Container, Agent, Endpunkte, WebSocket des Kerns, Oberf
 
 ## PostgreSQL je Modul
 
-Ein Modul mit `database: "postgres"` (zuerst Imkerei) bekommt eine **eigene PostgreSQL-Instanz** als zweiten Dienst `db` im selben Compose-Projekt `vos-<id>`, mit eigener Rolle und Datenbank. Nur dieses Modul sieht die Zugangsdaten, und die Datenbank ist nur über ein Netz zu diesem Modul erreichbar.
+Ein Modul mit `database: "postgres"` bekommt eine **eigene PostgreSQL-Instanz** als zweiten Dienst `db` im selben Compose-Projekt `vos-<id>`, mit eigener Rolle und Datenbank. Nur dieses Modul sieht die Zugangsdaten, und die Datenbank ist nur über ein Netz zu diesem Modul erreichbar. Heute nutzt keines der mitgelieferten Module diesen Weg; alle haben `database: "sqlite"`.
 
 **Warum ein Container je Modul und keine gemeinsame Instanz:** [Architektur](architektur.md), Abschnitt 2, sah früher eine gemeinsame Instanz mit je einer Datenbank und Rolle pro Modul vor und beschreibt heute diesen Weg. Nach den Leitplanken gehen Stabilität und Sicherheit vor Ressourcen: Ein hängendes oder kompromittiertes Modul trifft nur die eigene Datenbank, ein Major-Update von PostgreSQL betrifft ein Modul und nicht alle, und es braucht weder `docker network connect` in fremde Netze noch `pg_hba.conf` je Subnetz. Anhalten, Starten und Entfernen erledigt Compose im Projekt des Moduls. Das kostet etwa 30–60 MiB RAM je Modul bei den kleinen Einstellungen unten. Eine gemeinsame Instanz bleibt eine Option, falls der Speicher auf kleinen Servern nicht reicht.
 
