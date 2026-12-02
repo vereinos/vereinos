@@ -20,9 +20,10 @@ import (
 // 16): with settings.four_eyes on, a reversal, switching four eyes off,
 // closing a year and opening or closing a cash box are approvals that
 // take effect when another account confirms exactly their stored
-// content; so do the changes of an account of accountchange.go (F4d-vi)
-// and a count with a difference of countapproval.go (F4d-vii). The
-// helpers at the end serve approvals and year_reopenings alike.
+// content; so do the changes of an account of accountchange.go (F4d-vi),
+// a count with a difference of countapproval.go (F4d-vii) and a change of
+// notify_role of settings.go (F4d-ix). The helpers at the end serve
+// approvals and year_reopenings alike.
 
 // The states of an approval, those of a request to reopen.
 const (
@@ -281,14 +282,17 @@ func decodePayload(a *Approval, v any) error {
 // (ErrAccountChanged) and then changes it with the checks of its route,
 // a COUNT_DIFFERENCE first compares the cash box with the check value of
 // the payload (ErrCountChanged) and then saves the count with the checks
-// of SaveCount. Any error of the effect rolls back and leaves the
-// approval PENDING. It writes APPROVAL/CONFIRMED as sub. The rights are
-// the caller's.
+// of SaveCount, a SETTING_CHANGE first compares the effective role stored
+// with the check value before (ErrSettingChanged) and then sets
+// notify_role (SETTINGS_CHANGED/NOTIFY_ROLE). Any error of the effect
+// rolls back and leaves the approval PENDING. It writes
+// APPROVAL/CONFIRMED as sub. The rights are the caller's.
 //
 // Errors: ErrNotFound, ErrExpired (also when this call expired it),
 // ErrApprovalClosed, ErrSamePerson, ErrPayloadMismatch, ErrCashBoxChanged,
-// ErrAccountChanged, ErrCountChanged and those of ReverseEntry, CloseYear,
-// OpenFestkasse, CloseCashBox, SaveCount or the routes of an account.
+// ErrAccountChanged, ErrCountChanged, ErrSettingChanged and those of
+// ReverseEntry, CloseYear, OpenFestkasse, CloseCashBox, SaveCount or the
+// routes of an account.
 func (s *Store) ConfirmApproval(ctx context.Context, id, payloadSHA256, sub string) (Approval, error) {
 	return onPending(ctx, s, approvalTable, id, readApproval, func(tx *sql.Tx, a *Approval) error {
 		if a.RequestedBy(sub) || sub == "" {
@@ -375,6 +379,17 @@ func (s *Store) ConfirmApproval(ctx context.Context, id, payloadSHA256, sub stri
 				return errOtherObject
 			}
 			if err := s.applyAccountChange(ctx, tx, p, a.requestedBy); err != nil {
+				return err
+			}
+		case ActionSettingChange:
+			var p settingChangePayload
+			if err := decodePayload(a, &p); err != nil {
+				return err
+			}
+			if p.Action != a.Action || p.Field != a.ObjectID {
+				return errOtherObject
+			}
+			if err := s.applySettingChange(ctx, tx, p, a.requestedBy); err != nil {
 				return err
 			}
 		case ActionCountDifference:

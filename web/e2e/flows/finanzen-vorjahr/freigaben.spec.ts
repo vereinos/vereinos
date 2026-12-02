@@ -900,3 +900,159 @@ test('Zählung mit Differenz mit Freigabe', async ({ page, vos }, info) => {
     }),
   );
 });
+
+/** The role for notifications as GET /api/settings shows it ("vorstand" for the default). */
+async function notifyRole(page: Page): Promise<string> {
+  const got = await pageFetch(page, 'GET', '/api/settings');
+  expect(got.status, 'reading the settings').toBe(200);
+  return (JSON.parse(got.text) as { notify_role: string }).notify_role;
+}
+
+/** Puts the settings as Anna with role as notify_role (the default as null), four_eyes as given; returns the answer. */
+async function putRole(page: Page, role: string, fourEyes?: boolean) {
+  const got = await pageFetch(page, 'GET', '/api/settings');
+  const s = JSON.parse(got.text) as { small_business: boolean };
+  return pageFetch(page, 'PUT', '/api/settings', { small_business: s.small_business, notify_role: role === 'vorstand' ? null : role, ...(fourEyes === undefined ? {} : { four_eyes: fourEyes }) });
+}
+
+// The role for notifications under four eyes (F4d-ix): Anna asks for the
+// role "kasse" (a role of the test core) on "Einrichten"; meanwhile the
+// role is set otherwise (four eyes off and on again through the API), so
+// Ole's confirmation fails with setting_changed and he declines. Anna
+// asks anew in the setup wizard, Ole confirms in his own session, and
+// "Einrichten" shows the new role. At the end the role goes back to what it was, so that the
+// other flows (the sentence about the message) run unchanged. Locks as
+// "Festkasse mit Freigabe".
+test('Rolle für Benachrichtigungen mit Freigabe', async ({ page, vos }, info) => {
+  test.setTimeout(240_000);
+  // The message about a request of the role names the current role (the test core takes every message).
+  const roleNotice = { notice: t('settingChange.notice.sent') };
+  await signIn(page);
+  await withLock('finanzen-vorjahr-y1', () =>
+    withLock(FOUR_EYES, async () => {
+      let before = 'vorstand';
+      try {
+        await fourEyesOff(page, info);
+        before = await notifyRole(page);
+        const start = before === 'kasse' ? 'trainer' : before;
+        if (start !== before) expect((await putRole(page, start)).status, 'a role other than the new one').toBe(200);
+        await fourEyesOn(page);
+
+        // 1. Anna names another role: the note at the field, "Speichern und Rolle beantragen", not red.
+        await page.goto('/settings');
+        const form = page.getByRole('form', { name: t('settings.form.title') });
+        const hint = form.getByText(t('settingChange.hint'), { exact: true });
+        await expect(hint).toBeVisible();
+        const role = form.getByLabel(t('settings.form.role'), { exact: true });
+        await role.fill('kasse');
+        const request = form.getByRole('button', { name: t('settingChange.request'), exact: true });
+        await expect(request).toBeVisible();
+        await expect(form.getByRole('button', { name: t('action.save'), exact: true })).toHaveCount(0);
+        expect(await request.getAttribute('class'), 'not red').not.toContain('destructive');
+        // Note and button together in the picture; centred on the note, the yes/no above stays clear of the top bar.
+        await show(hint);
+        for (const el of [hint, request]) await expect(el).toBeInViewport({ ratio: 1 });
+        await vos.check('Einstellungen, Rolle beantragen');
+        await request.click();
+        const asked = status(page, t('settingChange.requested', roleNotice));
+        await expect(asked).toBeVisible();
+        await expect(asked.getByRole('link', { name: t('settingChange.toApprovals'), exact: true })).toBeVisible();
+        // The message takes the focus, so it is in view above the form.
+        await expect(asked).toBeFocused();
+        await expect(asked).toBeInViewport();
+        // The field shows the role in force again.
+        await expect(role).toHaveValue(start === 'vorstand' ? '' : start);
+        expect(await notifyRole(page), 'role unchanged').toBe(start);
+        await show(asked);
+        await vos.check('Einstellungen, Rolle beantragt');
+
+        // 2. Her own card: old → new, no "Bestätigen".
+        await asked.getByRole('link', { name: t('settingChange.toApprovals'), exact: true }).click();
+        const title = t('settingChange.card.title');
+        const change = (from: string) =>
+          `${t('settingChange.card.role')}${t('settingChange.card.change', { before: from === 'vorstand' ? t('settingChange.card.default', { role: 'vorstand' }) : from, after: 'kasse' })}`;
+        const own = openCard(page, title);
+        await expect(own.getByText(t('settingChange.card.mineText', roleNotice), { exact: true })).toBeVisible();
+        expect(plain((await own.textContent()) ?? '')).toContain(change(start));
+        await expect(own.getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.confirm'), title }), exact: true })).toHaveCount(0);
+        await show(own);
+        await vos.check('Freigaben, eigene Rolle für Benachrichtigungen');
+
+        // 3. Meanwhile the role is set otherwise: four eyes off (Ole agrees), "trainer" or the default, on again.
+        const off = await putRole(page, start, false);
+        expect(off.status, 'asking to switch four eyes off').toBe(202);
+        const offApproval = (JSON.parse(off.text) as { approval: Pending }).approval;
+        await signInAs(page, info, OLE);
+        const agreed = await pageFetch(page, 'POST', `/api/approvals/${offApproval.id}/confirm`, { confirm: true, payload_sha256: offApproval.payload_sha256 });
+        expect(agreed.status, 'Ole agrees to switch it off').toBe(200);
+        await signInAs(page, info);
+        const other = start === 'trainer' ? 'vorstand' : 'trainer';
+        expect((await putRole(page, other)).status, 'another role while four eyes is off').toBe(200);
+        await fourEyesOn(page);
+
+        // 4. Ole sees the request of another person, confirms, and is told it changed; he declines.
+        await signInAs(page, info, OLE);
+        await page.goto('/approvals');
+        const foreign = openCard(page, title);
+        await expect(foreign.getByText(t('settingChange.card.what'), { exact: true })).toBeVisible();
+        const confirmIt = foreign.getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.confirm'), title }), exact: true });
+        await expect(confirmIt).toBeVisible();
+        await show(foreign);
+        await vos.check('Freigaben, Rolle für Benachrichtigungen einer anderen Person');
+        const roleId = (await pendingOf(page)).find((a) => a.action === 'SETTING_CHANGE')!.id;
+        // The refusal is the point of this step.
+        vos.expectAnswer(`/api/approvals/${roleId}/confirm`, 409);
+        await confirmIt.click();
+        const confirm = page.getByRole('dialog', { name: t('settingChange.card.confirmTitle') });
+        expect(plain((await confirm.textContent()) ?? '')).toContain(change(start));
+        // The card said what is confirmed; the dialog does not say it twice.
+        await expect(confirm.getByText(t('settingChange.card.what'), { exact: true })).toHaveCount(0);
+        const take = confirm.getByRole('button', { name: t('settingChange.card.confirmButton'), exact: true });
+        await reachable(confirm, take);
+        await vos.check('Freigaben, Rolle bestätigen');
+        await take.click();
+        const changed = page.getByRole('alert').filter({ hasText: t('error.code.setting_changed_approvalSetting') });
+        await expect(changed).toBeVisible();
+        await show(changed);
+        await vos.check('Freigaben, Rolle hat sich geändert');
+        expect((await pendingOf(page)).some((a) => a.action === 'SETTING_CHANGE'), 'still open').toBe(true);
+        await openCard(page, title).getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.decline'), title }), exact: true }).click();
+        const decline = page.getByRole('dialog', { name: t('settingChange.card.declineTitle') });
+        await decline.getByRole('button', { name: t('approvals.decline'), exact: true }).click();
+        await expect(status(page, t('settingChange.card.declineDone'))).toBeVisible();
+
+        // 5. Anna asks anew in the setup wizard: the summary follows with the waiting message; Ole confirms
+        // in his own session; "Einrichten" shows the new role.
+        await signInAs(page, info);
+        await page.goto('/setup?step=4');
+        await expect(page.getByRole('heading', { level: 1, name: t('setup.settings.title'), exact: true })).toBeVisible();
+        await page.getByRole('form', { name: t('settings.form.title') }).getByLabel(t('settings.form.role'), { exact: true }).fill('kasse');
+        await page.getByRole('button', { name: t('action.next'), exact: true }).click();
+        await expect(page.getByRole('heading', { level: 1, name: t('setup.summary.title'), exact: true })).toBeVisible();
+        const wizardAsked = status(page, t('settingChange.requested', roleNotice));
+        await expect(wizardAsked).toBeVisible();
+        await expect(wizardAsked.getByText(t('settingChange.setupGoOn'), { exact: true })).toBeVisible();
+        await expect(page.getByRole('button', { name: t('setup.finish'), exact: true })).toBeEnabled();
+        await show(wizardAsked);
+        await vos.check('Einrichtungs-Assistent, Rolle beantragt');
+        expect((await pendingOf(page)).filter((a) => a.action === 'SETTING_CHANGE' && a.mine), 'asked anew').toHaveLength(1);
+        await signInAs(page, info, OLE);
+        await page.goto('/approvals');
+        await openCard(page, title).getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.confirm'), title }), exact: true }).click();
+        const final = page.getByRole('dialog', { name: t('settingChange.card.confirmTitle') });
+        await final.getByRole('button', { name: t('settingChange.card.confirmButton'), exact: true }).click();
+        await expect(final).toBeHidden();
+        await expect(status(page, t('settingChange.card.confirmDone'))).toBeVisible();
+        await signInAs(page, info);
+        await page.goto('/settings');
+        await expect(page.getByRole('form', { name: t('settings.form.title') }).getByLabel(t('settings.form.role'), { exact: true })).toHaveValue('kasse');
+      } finally {
+        // Back as it was: fourEyesOff withdraws Anna's open requests first, an open SETTING_CHANGE of a
+        // failed run among them (else the next run would end in 409 approval_pending), then four eyes
+        // off, then the role of before at once.
+        await fourEyesOff(page, info);
+        expect((await putRole(page, before)).status, 'the role of before').toBe(200);
+      }
+    }),
+  );
+});

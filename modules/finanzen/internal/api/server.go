@@ -676,6 +676,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "cash_box_changed")
 	case errors.Is(err, store.ErrAccountChanged):
 		apiError(w, http.StatusConflict, "account_changed")
+	case errors.Is(err, store.ErrSettingChanged):
+		apiError(w, http.StatusConflict, "setting_changed")
 	case errors.Is(err, store.ErrCountNewYear):
 		apiError(w, http.StatusConflict, "count_new_year")
 	case errors.As(err, &target):

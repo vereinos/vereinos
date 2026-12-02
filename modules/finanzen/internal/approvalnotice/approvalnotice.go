@@ -7,8 +7,10 @@
 //
 // The text says only that, and until when, something waits; for a
 // closing also the year, for opening or closing a cash box, a change
-// of an account or a count with a difference the code of the account. No name, role, subject, amount,
-// reason or document number. Nothing here logs.
+// of an account or a count with a difference the code of the account;
+// for a change of notify_role only that the role for notifications is
+// meant, not which. No name, role, subject, amount, reason or document
+// number. Nothing here logs.
 package approvalnotice
 
 import (
@@ -129,6 +131,11 @@ func Message(a store.Approval, role, moduleURL string) notify.Notification {
 		text = notify.Text{
 			"de": "Eine Änderung am Konto " + a.ObjectID + " wartet auf die Bestätigung durch eine zweite Person, die Bestätigen oder Einrichten darf." + de,
 			"en": "A change of the account " + a.ObjectID + " is waiting for confirmation by a second person who may confirm or set up." + en,
+		}
+	case a.Action == store.ActionSettingChange && a.ObjectID == store.FieldNotifyRole:
+		text = notify.Text{
+			"de": "Eine Änderung der Einstellungen (Rolle für Benachrichtigungen) wartet auf die Bestätigung durch eine zweite Person." + de,
+			"en": "A change of the settings (role for notifications) is waiting for confirmation by a second person." + en,
 		}
 	case a.Action == store.ActionCountDifference && code.MatchString(a.CashBox):
 		text = notify.Text{

@@ -975,6 +975,20 @@ export const ACTION_OPEN_CASH_BOX = 'OPEN_CASH_BOX';
 export const ACTION_CLOSE_CASH_BOX = 'CLOSE_CASH_BOX';
 export const ACTION_ACCOUNT_CHANGE = 'ACCOUNT_CHANGE';
 export const ACTION_COUNT_DIFFERENCE = 'COUNT_DIFFERENCE';
+export const ACTION_SETTING_CHANGE = 'SETTING_CHANGE';
+
+/**
+ * The content of an approval of a change of a setting (action
+ * SETTING_CHANGE, F4d-ix): for now field notify_role; before is the
+ * stored role it is bound to, after the role that takes effect, each
+ * null for the default role.
+ */
+export interface SettingChangePayload {
+  action: string;
+  field: string;
+  before: string | null;
+  after: string | null;
+}
 
 /**
  * The content of an approval of a count with a difference (action
@@ -1084,8 +1098,8 @@ export interface Approval {
   id: string;
   action: string;
   object_id: string;
-  /** By action: ReversePayload, CloseYearPayload, OpenCashBoxPayload, CloseCashBoxPayload, AccountChangePayload, CountDifferencePayload, {action} for FOUR_EYES_OFF; read it only after checking action. */
-  payload: ReversePayload | CloseYearPayload | OpenCashBoxPayload | CloseCashBoxPayload | AccountChangePayload | CountDifferencePayload | { action: string };
+  /** By action: ReversePayload, CloseYearPayload, OpenCashBoxPayload, CloseCashBoxPayload, AccountChangePayload, CountDifferencePayload, SettingChangePayload, {action} for FOUR_EYES_OFF; read it only after checking action. */
+  payload: ReversePayload | CloseYearPayload | OpenCashBoxPayload | CloseCashBoxPayload | AccountChangePayload | CountDifferencePayload | SettingChangePayload | { action: string };
   payload_sha256: string;
   state: ApprovalState;
   requested_at: string;
@@ -1098,7 +1112,7 @@ export interface Approval {
   categories?: Record<string, { de: string; en: string | null }>;
 }
 
-/** PUT /api/settings switching four eyes off while it is on (202): the settings saved and the approval FOUR_EYES_OFF. */
+/** PUT /api/settings with four eyes on switching it off or naming another role for notifications (202): the settings saved and the approval FOUR_EYES_OFF or SETTING_CHANGE. */
 export interface SettingsRequested {
   settings: Settings;
   approval: Approval;
