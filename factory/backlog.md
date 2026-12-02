@@ -29,7 +29,7 @@ Am 2026-12-02 hat der Maintainer die Fabrik angehalten und das Backlog neu schne
 - [ ] Spenden Sammeljob vor dem Release: dasselbe für Spenden (≤ 12 AK)
 - [ ] Kern Sammeljob vor dem Release: dasselbe für Kern, SDK und Deployment (≤ 12 AK)
 
-Dazu ohne Fabrik-Job (Orchestrator): die Liste „Nachträglich prüfen“ in etwa zehn Themenpakete mit Empfehlung bündeln.
+Die Liste „Nachträglich prüfen“ ist in `factory/nachpruefung.md` in 12 Themenpakete gebündelt (2026-12-02); neue Nachprüfzeilen kommen beim nächsten Schnitt dazu.
 
 ### Schritte des Maintainers fürs Release
 
@@ -50,7 +50,7 @@ Jetzt nötig:
 6. **E6 `docs/architektur.md`:** zwei Stellen sind veraltet (PostgreSQL je Modul, Ingress über Relay); die Änderung braucht eine zweite Person. Wer ist das, oder darf die Fabrik den Text vorbereiten und der Maintainer prüft?
 7. **E7 Codeberg-Token:** Rechte `read:package`/`write:package` ergänzen, falls die Fabrik beim Veröffentlichen der Images helfen soll; sonst macht es der Maintainer von Hand.
 8. **E8 Datei `factory/jobs/finanzen-f4d-viii-festkasse-80c2/review-code-2.md`:** vom Orchestrator im Namen eines Reviewers abgelegt (mit Vermerk). A: behalten (Empfehlung). B: entfernen.
-9. **E9 Nachprüfliste:** kommt als Themenpakete mit Empfehlung, sobald gebündelt.
+9. **E9 Nachprüfliste:** steht gebündelt in `factory/nachpruefung.md` (12 Pakete nach Risiko, je mit Empfehlung „pauschal abhaken“, „Stichprobe“ oder „einzeln prüfen“). Je Paket entscheiden; abgehakt wird danach hier im Backlog (das übernimmt der Orchestrator).
 
 Erst fürs spätere Release (jetzt nichts nötig): Ehrenamt R5 und R13, Beiträge B7 (R9) und B6-iii (R10), F6-v (R8-b), F7a (R14), Spenden S6 (R6), F5-v, Barkasse-Erinnerung bei Bestand 0 (R3-h), Rechte der anfragenden Person beim Bestätigen, Imkerei Bestandsbuch § 8 TAMG, Wortlaut „Vereinsverwaltung“, Katalog-Format 2, Druck-Spaltenbreiten.
 
