@@ -303,12 +303,17 @@ func (f *Fetcher) reconcile(ctx context.Context, year int) (Reconciliation, erro
 			// gone.
 			in, err := f.cfg.Store.ReconcileRows(db, src.Module, year)
 			if errors.Is(err, store.ErrNotFound) {
-				// Disconnected since the list above.
+				// Gone from the list since it was read above.
 				res.State = StateMissing
 				break
 			}
 			if err != nil {
 				return Reconciliation{}, err
+			}
+			if in.DisconnectedAt != nil {
+				// Disconnected since the list above: not asked either.
+				res.State, res.DisconnectedAt = StateDisconnected, in.DisconnectedAt
+				break
 			}
 			list, epoch, state := f.YearIDs(ctx, *cs, year)
 			res.State, ids = state, len(list)

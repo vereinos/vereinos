@@ -891,3 +891,16 @@ func TestDisconnectSubject(t *testing.T) {
 		t.Fatalf("after reconnecting: %+v", ex.LedgerSourcesDisconnected)
 	}
 }
+
+// TestReconcileRowsDisconnected: the rows of a disconnected source are not
+// read for the reconciliation; it says since when instead.
+func TestReconcileRowsDisconnected(t *testing.T) {
+	f := newFixture(t)
+	f.connect(t, "2026-02-01")
+	f.page(t, ledgerEntry(1, 1, "2026-03-02"))
+	f.disconnect(t, 1)
+	in, err := f.s.ReconcileRows(context.Background(), "beitraege", 2026)
+	if err != nil || in.DisconnectedAt == nil || *in.DisconnectedAt != formatTime(today) || in.Rows != nil {
+		t.Fatalf("%+v %v", in, err)
+	}
+}

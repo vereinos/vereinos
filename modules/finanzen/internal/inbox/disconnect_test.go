@@ -202,3 +202,48 @@ func TestReconcileDisconnectedSource(t *testing.T) {
 		t.Errorf("asked the core for beitraege after it was disconnected: %d", e.core.LedgerIDsCalls("beitraege"))
 	}
 }
+
+// reconcileDisconnectingStore disconnects its source module (without open rows)
+// between the list of the sources and its rows.
+type reconcileDisconnectingStore struct {
+	Store
+	st     *store.Store
+	module string
+}
+
+func (s reconcileDisconnectingStore) ReconcileRows(ctx context.Context, module string, year int) (store.ReconcileInput, error) {
+	if module == s.module {
+		if _, err := s.st.DisconnectSource(ctx, module, 0, "sub-kasse"); err != nil {
+			return store.ReconcileInput{}, err
+		}
+	}
+	return s.Store.ReconcileRows(ctx, module, year)
+}
+
+// TestReconcileDisconnectedDuring: a source disconnected while the
+// reconciliation runs is disconnected with its time, not asked, and the
+// verdict is incomplete.
+func TestReconcileDisconnectedDuring(t *testing.T) {
+	var st *store.Store
+	e := newEnv(t, store.Options{}, func(c *Config) {
+		st = c.Store.(*store.Store)
+		c.Store = reconcileDisconnectingStore{Store: c.Store, st: st, module: "spenden"}
+	})
+	ctx := context.Background()
+	if _, err := st.ConnectSource(ctx, "spenden", "2026-01-01", "sub-kasse"); err != nil {
+		t.Fatal(err)
+	}
+	e.core.SetLedgerSources(source("beitraege"), source("spenden"))
+	e.core.SetLedgerFeed("spenden", fakecore.LedgerFeed{Epoch: epochA})
+	rec, err := e.f.Reconcile(ctx, 2026, "sub-pruefer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := rec.Sources[1]
+	if len(rec.Sources) != 2 || s.State != StateDisconnected || s.DisconnectedAt == nil || s.Groups != nil || rec.Verdict != VerdictIncomplete {
+		t.Fatalf("%+v", rec)
+	}
+	if e.core.LedgerIDsCalls("spenden") != 0 {
+		t.Error("asked the disconnected source")
+	}
+}
