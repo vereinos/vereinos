@@ -4,6 +4,7 @@ import type {
   BookInboxBody,
   CoreSource,
   CutoffChange,
+  Disconnected,
   FetchResult,
   IgnoreReason,
   InboxCandidates,
@@ -26,6 +27,7 @@ import type { Permissions } from './rights';
 export const INBOX_HELP = '/hilfe/finanzen-eingangskorb';
 export const DECIDE_HELP = '/hilfe/finanzen-eingangskorb-entscheiden';
 export const LINK_HELP = '/hilfe/finanzen-eingangskorb-verknuepfen';
+export const DISCONNECT_HELP = '/hilfe/finanzen-eingangskorb-trennen';
 
 /** How many proposals a page of the list loads. */
 export const INBOX_PAGE = 50;
@@ -53,6 +55,8 @@ export const inboxApi = {
   /** The body is empty JSON: every POST of the module is JSON. */
   reopen: (n: number) => request<InboxDecision>('POST', `/api/inbox/${n}/reopen`, {}),
   unlink: (n: number) => request<InboxDecision>('POST', `/api/inbox/${n}/unlink`, {}),
+  /** open is the number of open proposals the question named; another one answers 409 source_changed with the number now. */
+  disconnect: (module: string, open: number) => request<Disconnected>('POST', `/api/inbox/sources/${encodeURIComponent(module)}/disconnect`, { open }),
 };
 
 // Texts of the sources are data of the club: gone with the page (gcTime 0).
@@ -196,6 +200,8 @@ export interface SourceProblem {
 }
 
 export function sourceProblem(src: InboxSource): SourceProblem | null {
+  // A disconnected source is not fetched, so it is not disturbed either.
+  if (src.disconnected_at) return null;
   if (src.last_error) {
     const code = ['invalid', 'unavailable', 'missing', 'storage'].includes(src.last_error) ? src.last_error : 'other';
     return {
@@ -246,6 +252,9 @@ export const INBOX_ERROR_CODES = [
   'entry_mismatch',
   'entry_linked',
   'source_booked',
+  'source_disconnected',
+  'source_changed',
+  'disconnect_booked',
   'not_ignored',
   'not_reopenable',
   'not_matched',
@@ -275,7 +284,7 @@ export function inboxErrorKey(error: unknown): string {
   if (error instanceof ApiError) {
     const why = error.why ?? '';
     if (error.code === 'not_reopenable' && (REOPEN_WHY as readonly string[]).includes(why)) return `inbox.reopen.why.${why}`;
-    if (error.code === 'not_ignored' && why === 'before_cutoff') return 'inbox.reopen.why.before_cutoff';
+    if (error.code === 'not_ignored' && (why === 'before_cutoff' || why === 'disconnected')) return `inbox.reopen.why.${why}`;
     if (error.code === 'not_unlinkable' && (UNLINK_WHY as readonly string[]).includes(why)) return `inbox.unlink.why.${why}`;
     if ((INBOX_ERROR_CODES as readonly string[]).includes(error.code ?? '')) return `inbox.error.${error.code}`;
     if (error.status === 403) return 'inbox.error.forbidden';
@@ -353,15 +362,14 @@ export interface Guided {
   kind: 'changed' | 'reversed';
   entryId: string;
   reversedById: string | null;
-  approvalId: string | null;
   step1: 'open' | 'waiting' | 'done' | 'closed';
 }
 
 export function guidedOf(p: InboxProposal, yearClosed: boolean): Guided | null {
   const r = p.proposal.reverse;
   if (!r || p.state !== 'NEW' || p.proposal.locked) return null;
-  const step1 = r.reversed_by_id !== null ? 'done' : r.approval_id !== null ? 'waiting' : yearClosed ? 'closed' : 'open';
-  return { kind: p.reverses ? 'reversed' : 'changed', entryId: r.entry_id, reversedById: r.reversed_by_id, approvalId: r.approval_id, step1 };
+  const step1 = r.reversed_by_id !== null ? 'done' : r.approval_pending ? 'waiting' : yearClosed ? 'closed' : 'open';
+  return { kind: p.reverses ? 'reversed' : 'changed', entryId: r.entry_id, reversedById: r.reversed_by_id, step1 };
 }
 
 /**
@@ -423,6 +431,21 @@ export function bookBody(p: InboxProposal, f: InboxBookForm, confirmDuplicate: b
     lines: [{ amount_cents: p.amount_cents, area: f.area as BookInboxBody['lines'][number]['area'], category_id: f.categoryId, cost_center_id: f.costCenterId || null }],
     confirm_duplicate: confirmDuplicate,
   };
+}
+
+/** The open proposals of a source: those disconnecting ignores. */
+export function openOf(src: Pick<InboxSource, 'counts'>): number {
+  return src.counts?.NEW ?? 0;
+}
+
+/** Whether nothing of src is booked or linked, so it may be disconnected (the rule of the cutoff). */
+export function mayDisconnect(src: Pick<InboxSource, 'cutoff_fixed' | 'disconnected_at'>): boolean {
+  return !src.cutoff_fixed && !src.disconnected_at;
+}
+
+/** A disconnected source as the wizard offers it to connect it again. */
+export function coreSourceOf(src: InboxSource): CoreSource {
+  return { module: src.module, name: src.name ?? { de: src.module, en: src.module }, reachable: src.reachable === true, kinds: src.kinds ?? [] };
 }
 
 /** The available sources the wizard offers, the reachable ones first. */

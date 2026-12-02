@@ -338,7 +338,7 @@ function Approvals() {
 }
 
 /**
- * For those who set up the treasury, until "Verstanden": since 2026.11.71
+ * For those who set up the treasury, until "Verstanden": since 2026.11.72
  * deciding needs finanzen.lesen, and a role with "Bestätigen" alone needs
  * it added in the role editor of the system. Kept in this browser only.
  */

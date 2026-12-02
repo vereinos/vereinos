@@ -2157,7 +2157,9 @@
         "label": "Stichtag",
         "hintDefault": "Vorschlag: 1. Januar des frühesten offenen Geschäftsjahres.",
         "need": "Bitte wähle einen Tag.",
-        "help": "Hilfe zum Stichtag"
+        "help": "Hilfe zum Stichtag",
+        "reconnect": "Vorschläge mit dem Grund „Quelle getrennt“ kommen ab dem neuen Stichtag als offene Vorschläge zurück, außer die Quelle hat sie ersetzt oder storniert. Die vor dem Stichtag stehen unter „Ignoriert“ mit „vor dem Stichtag“. Was du selbst ignoriert hast, bleibt ignoriert. Doppelt kommt nichts.",
+        "reconnectHelp": "Hilfe zum Wieder anschließen"
       },
       "check": {
         "title": "Prüfen und anschließen",
@@ -2250,7 +2252,8 @@
       "conflict": "Konflikt ignoriert",
       "new_rev": "neuerer Stand da",
       "old_rev": "älterer Stand",
-      "reversed": "von der Quelle storniert"
+      "reversed": "von der Quelle storniert",
+      "disconnected": "Quelle getrennt"
     },
     "entry": {
       "title": "Vorschlag",
@@ -2400,7 +2403,10 @@
       "not_matched": "Dieser Vorschlag ist nicht mehr verknüpft. Die Seite ist neu geladen.",
       "not_unlinkable": "Lösen geht bei diesem Vorschlag nicht mehr: Die Quelle hat den Eintrag geändert oder storniert, oder das Geschäftsjahr ist abgeschlossen. Die Seite ist neu geladen.",
       "entry_mismatch": "Diese Buchung passt nicht (mehr) zum Vorschlag. Die Liste ist neu geladen; wähle eine andere oder buche den Vorschlag.",
-      "entry_linked": "Diese Buchung gehört schon zu einem anderen Vorschlag und zählt dort. Wähle eine andere oder ignoriere diesen Vorschlag."
+      "entry_linked": "Diese Buchung gehört schon zu einem anderen Vorschlag und zählt dort. Wähle eine andere oder ignoriere diesen Vorschlag.",
+      "source_disconnected": "Diese Quelle ist getrennt. Schließe sie wieder an, wenn du von ihr abholen oder ihren Stichtag ändern willst. Die Seite zeigt jetzt den aktuellen Stand.",
+      "source_changed": "Die Zahl der offenen Vorschläge hat sich geändert, getrennt wurde nichts. Die Seite zeigt jetzt den aktuellen Stand – prüfe ihn und trenne dann noch einmal.",
+      "disconnect_booked": "Trennen geht nicht mehr: Von dieser Quelle ist inzwischen etwas gebucht oder verknüpft. Eine stornierte Buchung zählt weiter mit. Ist nur verknüpft, löse erst die Verknüpfungen. Die Seite zeigt jetzt den aktuellen Stand."
     },
     "later": {
       "text": "Du hast angefangen, eine Quelle anzuschließen.",
@@ -2466,8 +2472,11 @@
       "why": {
         "newer_rev": "Zurücknehmen geht nicht mehr: Die Quelle hat inzwischen einen neueren Stand dieses Eintrags geliefert. Entscheide über den neueren Stand.",
         "reversed": "Zurücknehmen geht nicht mehr: Die Quelle hat diesen Eintrag storniert, oder er ist selbst ein Storno, das sich mit seinem Eintrag aufhebt.",
-        "before_cutoff": "Zurücknehmen geht nicht: Der Tag des Eintrags liegt vor dem Stichtag der Quelle. Er kommt wieder, wenn du den Stichtag früher setzt."
-      }
+        "before_cutoff": "Zurücknehmen geht nicht: Der Tag des Eintrags liegt vor dem Stichtag der Quelle. Er kommt wieder, wenn du den Stichtag früher setzt.",
+        "disconnected": "Zurücknehmen geht nicht: Die Quelle dieses Vorschlags ist getrennt. Er kommt wieder, wenn du die Quelle wieder anschließt."
+      },
+      "disconnected": "Dieser Vorschlag ist ignoriert, weil seine Quelle getrennt ist. Schließt du die Quelle wieder an, kommt er als offener Vorschlag zurück, wenn sein Tag nicht vor dem neuen Stichtag liegt.",
+      "toDisconnected": "Zur getrennten Quelle"
     },
     "unlink": {
       "title": "Verknüpfung lösen",
@@ -2585,6 +2594,39 @@
       "noBooked": "Nichts davon ist aus dem Eingangskorb gebucht. Hast du die Zahlung von Hand gebucht, storniere sie im Kassenbuch. Ignoriere den Vorschlag mit „ändert nichts“.",
       "help": "Hilfe zum geführten Storno",
       "helpApproval": "Hilfe zur Freigabe"
+    },
+    "disconnect": {
+      "open": "Quelle trennen",
+      "openLabel": "Quelle trennen: {{name}}",
+      "askTitle": "Quelle {{name}} trennen?",
+      "ask_one": "1 offener Vorschlag wird ignoriert (Grund „Quelle getrennt“).",
+      "ask_other": "{{count}} offene Vorschläge werden ignoriert (Grund „Quelle getrennt“).",
+      "askNone": "Es gibt keine offenen Vorschläge.",
+      "conflicts_one": "1 offener Konflikt bleibt offen. Du kannst ihn danach nur noch behalten.",
+      "conflicts_other": "{{count}} offene Konflikte bleiben offen. Du kannst sie danach nur noch behalten.",
+      "after": "Danach holt die Kasse nichts mehr ab und meldet keine Störungen. Gelöscht wird nichts; du kannst die Quelle wieder anschließen.",
+      "changed_one": "Die Zahl der offenen Vorschläge hat sich inzwischen geändert, getrennt wurde nichts. Jetzt ist es 1 offener Vorschlag. Prüfe die Zahl und trenne dann noch einmal.",
+      "changed_other": "Die Zahl der offenen Vorschläge hat sich inzwischen geändert, getrennt wurde nichts. Jetzt sind es {{count}} offene Vorschläge. Prüfe die Zahl und trenne dann noch einmal.",
+      "confirm": "Trennen",
+      "help": "Hilfe zum Trennen",
+      "done": "{{name}} ist getrennt.",
+      "doneIgnored_one": "1 offener Vorschlag steht jetzt unter „Ignoriert“ (Quelle getrennt).",
+      "doneIgnored_other": "{{count}} offene Vorschläge stehen jetzt unter „Ignoriert“ (Quelle getrennt).",
+      "doneNone": "Offene Vorschläge gab es keine.",
+      "blocked": "Trennen geht nicht, weil schon Vorschläge dieser Quelle gebucht oder verknüpft sind. Eine stornierte Buchung zählt weiter mit.",
+      "blockedLinked": "Ist nur verknüpft, löse die Verknüpfungen, dann lässt sich die Quelle trennen.",
+      "blockedBooked": "Weil etwas gebucht ist, bleibt die Quelle angeschlossen. Einzelne Vorschläge kannst du weiter ignorieren.",
+      "toLinked": "Verknüpfte Vorschläge ansehen",
+      "whyNot": "Hilfe: Warum Trennen nicht geht"
+    },
+    "disconnected": {
+      "since": "Getrennt seit {{date}}",
+      "meaning": "Die Kasse holt von dieser Quelle nichts ab und meldet keine Störungen. Ihre Vorschläge bleiben erhalten: Offene stehen unter „Ignoriert“ mit „Quelle getrennt“ und kommen beim Wiederanschließen zurück.",
+      "conflicts_one": "1 Konflikt ist noch offen. Behalte ihn, sonst lässt sich das Jahr nicht abschließen.",
+      "conflicts_other": "{{count}} Konflikte sind noch offen. Behalte sie, sonst lässt sich das Jahr nicht abschließen.",
+      "reconnect": "Wieder anschließen",
+      "reconnectLabel": "Wieder anschließen: {{name}}",
+      "help": "Hilfe zum Wieder anschließen"
     }
   },
   "countApproval": {
@@ -2687,7 +2729,8 @@
       "busy": "ausgelastet",
       "too_many": "zu viele Einträge",
       "changed": "hat sich während der Abstimmung geändert",
-      "timeout": "Zeit abgelaufen"
+      "timeout": "Zeit abgelaufen",
+      "disconnected": "getrennt seit {{date}}"
     },
     "todo": {
       "unavailable": "Die Quelle hat nicht geantwortet. Später erneut abgleichen; bleibt es so, die Administration fragen.",
@@ -2696,7 +2739,8 @@
       "busy": "Das System ist gerade ausgelastet. In ein paar Minuten erneut abgleichen.",
       "too_many": "Die Quelle hat in diesem Jahr mehr Einträge, als eine Abstimmung lesen kann (100.000). Bitte der Administration melden.",
       "changed": "Die Quelle wurde gerade aus einer Sicherung wiederhergestellt oder neu eingerichtet. Erneut abgleichen.",
-      "timeout": "Die Quellen werden nacheinander gefragt; die Zeit war um, bevor diese fertig war. Erneut abgleichen; bleibt es so, die Administration fragen."
+      "timeout": "Die Quellen werden nacheinander gefragt; die Zeit war um, bevor diese fertig war. Erneut abgleichen; bleibt es so, die Administration fragen.",
+      "disconnected": "Die Quelle ist im Eingangskorb getrennt, deshalb fragt die Kasse sie nicht ab. Wer buchen darf, kann sie dort wieder anschließen; danach erneut abgleichen. Sonst bleibt es so."
     },
     "finding": {
       "clean": "Passt: Alles aus dieser Quelle ist in der Kasse angekommen und entschieden.",
@@ -2742,6 +2786,8 @@
     "missingItem": "Kennung des Eintrags: {{id}} (Version {{rev}})",
     "goneItem": "{{day}} · {{kind}} · {{amount}} · {{state}}",
     "truncated": "Hier stehen die ersten {{max}} von {{count}}.",
+    "disconnected": "Eine getrennte Quelle wird nicht abgefragt. Solange sie getrennt ist, lautet das Ergebnis nie „passt“, auch wenn alles andere übereinstimmt.",
+    "onlyDisconnected": "Mindestens eine Quelle ist im Eingangskorb getrennt und wurde darum nicht abgefragt. Solange das so ist, lautet das Ergebnis nie „passt“, auch wenn alles andere übereinstimmt. Soll sie geprüft werden, im Eingangskorb wieder anschließen.",
     "record": {
       "heading": "Festgehaltener Stand für den Prüfbericht",
       "help": "Hilfe zum Festhalten",
@@ -2766,6 +2812,7 @@
         "no_sources": "keine Quelle angeschlossen",
         "deviations": "Kasse und Quellen weichen ab",
         "incomplete": "nicht jede Quelle hat vollständig geantwortet",
+        "disconnected": "eine Quelle war getrennt und wurde nicht abgefragt",
         "pending": "noch nicht alles abgeholt oder entschieden",
         "ok": "Kasse und Quellen stimmen überein"
       },

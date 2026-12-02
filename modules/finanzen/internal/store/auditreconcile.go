@@ -36,7 +36,7 @@ const ReconcileComplete = "complete"
 // reconcileStates are the states of a source in a reconciliation
 // (inbox.State*).
 var reconcileStates = map[string]bool{ReconcileComplete: true, SourceUnavailable: true, SourceInvalid: true, SourceMissing: true,
-	ReconcileBusy: true, ReconcileTooMany: true, ReconcileChanged: true, ReconcileTimeout: true}
+	ReconcileBusy: true, ReconcileTooMany: true, ReconcileChanged: true, ReconcileTimeout: true, ReconcileDisconnected: true}
 
 // The states of a source that the reconciliation itself gives (inbox.State*).
 const (
@@ -44,6 +44,9 @@ const (
 	ReconcileTooMany = "too_many"
 	ReconcileChanged = "changed"
 	ReconcileTimeout = "timeout"
+	// ReconcileDisconnected: the source is disconnected in the inbox
+	// (F8-ii-d) and is not asked.
+	ReconcileDisconnected = "disconnected"
 )
 
 // KnownReconcileState reports whether state is a state a recorded
@@ -95,7 +98,10 @@ type AuditReconciliation struct {
 // ReconciliationVerdict is the verdict over sources: no_sources without
 // one, deviations if any source has gone or missing_in_cash, incomplete
 // if any is not complete, pending if any has open or not_fetched, ok
-// only when none of these holds.
+// only when none of these holds. It is the one place of the rule for the
+// page, the recorded state and the report alike: a disconnected source
+// is not complete, so the verdict is never ok while one is disconnected
+// (F8-ii-d, maintainer's decision of 2026-12-02).
 func ReconciliationVerdict(sources []RecordedSource) string {
 	if len(sources) == 0 {
 		return VerdictNoSources

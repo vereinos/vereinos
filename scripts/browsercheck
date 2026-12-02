@@ -159,7 +159,7 @@ if [ "$core_mode" = 0 ]; then
 		auditor_rights="finanzen.lesen,finanzen.pruefen"
 		co_auditor_rights="finanzen.lesen,finanzen.pruefen,finanzen.bestaetigen"
 		# Vera (cookie vera) may confirm but not read: the page of the
-		# missing right (freigaben, 2026.11.71).
+		# missing right (freigaben, 2026.11.72).
 		confirm_rights="finanzen.bestaetigen"
 		probe_args="-members-optional"
 		[ "$break_secret" = 0 ] || wrong "--break-secret geht nur mit der Imkerei: die Kasse ruft das Register nie ab, ein falsches Secret fiele erst in den Abläufen auf (docs/browserpruefung.md)"

@@ -48,5 +48,6 @@ Instead of the groups, the page then says what is wrong and what to do:
 - **time ran out** – the sources are asked one after the other, and the 20 seconds were up. Reconcile again.
 - **changed during the reconciliation** – the source was just restored from a backup or set up again. Reconcile again.
 - **answer unusable**, **no longer there** or **too many entries** – the administration clears this up.
+- **disconnected since …** – the source is [disconnected](/hilfe/finanzen-eingangskorb-trennen#abstimmung) in the ledger inbox and is not asked. As long as it stays disconnected, the result never says that the treasury and the sources match. Whoever may book can connect it again; otherwise it stays like this.
 
 The reconciliation counts no disturbance in the ledger inbox and sends no notification.

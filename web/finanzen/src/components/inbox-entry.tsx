@@ -17,6 +17,7 @@ import {
   checkBookForm,
   conflictDiff,
   DECIDE_HELP,
+  DISCONNECT_HELP,
   INBOX_HELP,
   type InboxBookErrors,
   type InboxBookForm,
@@ -447,7 +448,7 @@ function IgnoreButton({ p, onDone, onError, onReload }: { p: InboxProposal; onDo
 
 /** Ignored shows something for p: the hint on the cutoff, why it cannot be taken back, or "Zurücknehmen". */
 function ignoredExplained(p: InboxProposal, decide: boolean): boolean {
-  return p.state === 'IGNORED' && (p.reason === 'before_cutoff' || (p.reopen !== null && (p.reopen !== 'ok' || decide)));
+  return p.state === 'IGNORED' && (p.reason === 'before_cutoff' || p.reason === 'disconnected' || (p.reopen !== null && (p.reopen !== 'ok' || decide)));
 }
 
 /**
@@ -489,6 +490,20 @@ function Ignored({
             {!fixed && <ToSource module={p.source}>{t('inbox.reopen.toSource')}</ToSource>}
             {/* Alone on its row (cutoff fixed) the help says what it is. */}
             <HelpLink href={`${INBOX_HELP}#stichtag`} iconOnly={!fixed} label={t('inbox.cutoff.help')} className={fixed ? '-ms-3' : 'shrink-0'} />
+          </div>
+        </div>
+      </Alert>
+    );
+  }
+  if (p.reason === 'disconnected') {
+    return (
+      <Alert data-inbox-disconnected-row="">
+        <Info aria-hidden="true" />
+        <div className="flex min-w-0 flex-col items-start gap-1">
+          <AlertDescription>{t('inbox.reopen.disconnected')}</AlertDescription>
+          <div className="flex flex-wrap items-center gap-1">
+            <ToSource module={p.source}>{t('inbox.reopen.toDisconnected')}</ToSource>
+            <HelpLink href={`${DISCONNECT_HELP}#wieder-anschliessen`} label={t('inbox.disconnected.help')} />
           </div>
         </div>
       </Alert>

@@ -33,20 +33,26 @@ type ReconcileInput struct {
 	Rows   []ReconcileRow
 	Cursor int64
 	Epoch  *string
+	// DisconnectedAt is set when the source was disconnected (F8-ii-d),
+	// e.g. since the reconciliation read the list; Rows are nil then.
+	DisconnectedAt *string
 }
 
 // ReconcileRows reads the rows of source dated in year with the cursor
 // and epoch of the source, in one transaction; ErrNotFound if the source
-// is not connected.
+// is not connected. Of a disconnected source only DisconnectedAt.
 func (s *Store) ReconcileRows(ctx context.Context, source string, year int) (ReconcileInput, error) {
 	var out ReconcileInput
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-		err := tx.QueryRowContext(ctx, `SELECT cursor, epoch FROM ledger_sources WHERE module = ?`, source).Scan(&out.Cursor, &out.Epoch)
+		err := tx.QueryRowContext(ctx, `SELECT cursor, epoch, disconnected_at FROM ledger_sources WHERE module = ?`, source).
+			Scan(&out.Cursor, &out.Epoch, &out.DisconnectedAt)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			return ErrNotFound
 		case err != nil:
 			return fmt.Errorf("store: reconcile source: %w", err)
+		case out.DisconnectedAt != nil:
+			return nil
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT n, id, rev, kind, date, direction, amount_cents, state, reason FROM ledger_inbox
 			WHERE source = ? AND substr(date, 1, 4) = ? ORDER BY n`, source, fmt.Sprintf("%04d", year))

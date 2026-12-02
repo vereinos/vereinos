@@ -25,7 +25,7 @@ import {
   RIGHT_SUB_CASH,
 } from './types';
 
-// 2026.11.71: deciding needs finanzen.lesen; "Bestätigen" is red only for a reversal and a closing.
+// 2026.11.72: deciding needs finanzen.lesen; "Bestätigen" is red only for a reversal and a closing.
 
 const ACTIONS = [ACTION_REVERSE, ACTION_FOUR_EYES_OFF, ACTION_CLOSE_YEAR, ACTION_OPEN_CASH_BOX, ACTION_CLOSE_CASH_BOX, ACTION_ACCOUNT_CHANGE, ACTION_COUNT_DIFFERENCE, ACTION_SETTING_CHANGE];
 

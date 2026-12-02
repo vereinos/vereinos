@@ -151,7 +151,7 @@ func TestVerdict(t *testing.T) {
 		{"incomplete beats pending", []SourceReconciliation{src(StateComplete, open), src(StateTimeout, nil)}, VerdictIncomplete},
 		{"complete without groups is incomplete", []SourceReconciliation{src(StateComplete, nil)}, VerdictIncomplete},
 	}
-	for _, state := range []string{StateUnavailable, StateInvalid, StateMissing, StateBusy, StateTooMany, StateChanged, StateTimeout} {
+	for _, state := range []string{StateUnavailable, StateInvalid, StateMissing, StateBusy, StateTooMany, StateChanged, StateTimeout, StateDisconnected} {
 		cases = append(cases, struct {
 			name    string
 			sources []SourceReconciliation
@@ -396,8 +396,8 @@ func TestReconcileRestOnlySuccess(t *testing.T) {
 	}
 }
 
-// goneStore is a store whose source gone is disconnected between the list
-// of the sources and its rows.
+// goneStore is a store whose source gone is no longer there between the
+// list of the sources and its rows.
 type goneStore struct {
 	Store
 	gone string
@@ -410,8 +410,8 @@ func (s goneStore) ReconcileRows(ctx context.Context, module string, year int) (
 	return s.Store.ReconcileRows(ctx, module, year)
 }
 
-// TestReconcileDisconnected: a source disconnected during the
-// reconciliation is missing, the others are reconciled.
+// TestReconcileDisconnected: a source gone during the reconciliation is
+// missing, the others are reconciled.
 func TestReconcileDisconnected(t *testing.T) {
 	e := newEnv(t, store.Options{}, func(c *Config) { c.Store = goneStore{Store: c.Store, gone: "beitraege"} })
 	ctx := context.Background()

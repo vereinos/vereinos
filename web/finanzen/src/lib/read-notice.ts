@@ -1,5 +1,5 @@
 /**
- * Whether the notice "Entscheiden braucht Leserecht" (2026.11.71) was
+ * Whether the notice "Entscheiden braucht Leserecht" (2026.11.72) was
  * acknowledged in this browser: one flag, nothing of a person. Storage
  * may be off (private mode): then it holds for the page only.
  */

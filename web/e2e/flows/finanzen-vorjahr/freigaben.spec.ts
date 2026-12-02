@@ -190,7 +190,7 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
         // 3. On "Freigaben" her own: no "Bestätigen".
         await status(page, t('reverse.requested', { number, ...notice })).getByRole('link', { name: t('reverse.toApprovals'), exact: true }).click();
         await expect(page.getByRole('heading', { level: 1, name: t('approvals.title') })).toBeVisible();
-        // Anna sets up: the notice that deciding needs the right to read (2026.11.71), until "Verstanden".
+        // Anna sets up: the notice that deciding needs the right to read (2026.11.72), until "Verstanden".
         const readNotice = page.locator('[data-read-notice]');
         await expect(readNotice.getByText(t('approvals.readNotice.title'), { exact: true })).toBeVisible();
         await show(readNotice);
@@ -1064,7 +1064,7 @@ test('Rolle für Benachrichtigungen mit Freigabe', async ({ page, vos }, info) =
   );
 });
 
-// 2026.11.71: deciding needs finanzen.lesen. Anna asks for a reversal and
+// 2026.11.72: deciding needs finanzen.lesen. Anna asks for a reversal and
 // to switch four eyes off; Ole (lesen, bestaetigen) sees "Bestätigen" red
 // only for the reversal; Vera (bestaetigen without lesen) gets the page
 // of the missing right on every route, and a direct confirmation is 403

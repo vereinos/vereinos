@@ -11,7 +11,7 @@ import { Message } from '@/components/message';
 import { HelpLink } from '@/components/page';
 import { api, ApiError } from '@/lib/api';
 import { errorKey } from '@/lib/errors';
-import { formatDay, formatTime } from '@/lib/format';
+import { formatDay, formatDayOf, formatTime } from '@/lib/format';
 import { sourceName } from '@/lib/inbox';
 import { formatCents } from '@/lib/money';
 import { usePermissions } from '@/lib/rights';
@@ -90,6 +90,18 @@ export function sourceFinding(s: Pick<ReconcileSource, 'state' | 'groups'>): Sou
   if (g.gone.count > 0 || g.missing_in_cash.count > 0) return 'deviation';
   if (g.open.count > 0 || g.not_fetched.count > 0) return 'pending';
   return 'clean';
+}
+
+/**
+ * Why sources keep the verdict from ok: some did not answer (failed), some
+ * are disconnected in the ledger inbox and were not asked. The verdict
+ * itself comes from the server; this only picks the words.
+ */
+export function notChecked(sources: Pick<ReconcileSource, 'state' | 'groups'>[]): { failed: boolean; disconnected: boolean } {
+  return {
+    failed: sources.some((s) => s.state !== 'disconnected' && sourceFinding(s) === 'incomplete'),
+    disconnected: sources.some((s) => s.state === 'disconnected'),
+  };
 }
 
 /** The list of the ledger inbox a group links to: the state filter, or null for the list of open ones; groups without a list are absent. */
@@ -298,7 +310,7 @@ function RecordPart({
         <div data-recorded={state} className="text-body-medium border-outline-variant rounded-medium flex items-start gap-2 border p-3">
           <BookmarkCheck aria-hidden="true" className="text-primary mt-0.5 size-5 shrink-0" />
           <div className="flex min-w-0 flex-col gap-1 break-words">
-            <p className="font-medium">{t('reconciliation.record.recorded', { time: recordedTime, verdict: t(`reconciliation.record.verdict.${rec.verdict}`) })}</p>
+            <p className="font-medium">{t('reconciliation.record.recorded', { time: recordedTime, verdict: t(`reconciliation.record.verdict.${recordedVerdict(rec)}`) })}</p>
             <p>{t('reconciliation.record.recordedAt', { time: formatTime(rec.recorded_at, lang) })}</p>
             {/* With a newer result on the page, the sentence below says what counts. */}
             {!newer && <p>{t(`reconciliation.record.state.${state}`)}</p>}
@@ -378,18 +390,29 @@ function RecordPart({
   );
 }
 
+/** The words of a recorded verdict: incomplete only by disconnected sources says so. */
+function recordedVerdict(rec: RecordedReconciliation): ReconcileVerdict | 'disconnected' {
+  const { failed, disconnected } = notChecked(rec.sources);
+  return rec.verdict === 'incomplete' && disconnected && !failed ? 'disconnected' : rec.verdict;
+}
+
 /** The tone of a verdict: only ok is all clear, deviations an error, the rest cannot tell or waits. */
 function Verdict({ r }: { r: AuditReconciliation }) {
   const { t } = useTranslation();
   const v: ReconcileVerdict = r.verdict;
   const Icon = v === 'ok' ? CircleCheck : v === 'deviations' ? CircleAlert : v === 'incomplete' ? TriangleAlert : v === 'pending' ? Clock : Info;
-  const alsoIncomplete = v === 'deviations' && r.sources.some((s) => sourceFinding(s) === 'incomplete');
+  const { failed, disconnected } = notChecked(r.sources);
+  const alsoIncomplete = v === 'deviations' && failed;
+  // Only disconnected sources: say that, not that a source did not answer.
+  const onlyDisconnected = v === 'incomplete' && disconnected && !failed;
   return (
     <p data-reconcile-verdict={v} className={cn('text-body-large inline-flex items-start gap-2', v === 'deviations' && 'text-error')}>
       <Icon aria-hidden="true" className={cn('mt-0.5 size-6 shrink-0', v === 'ok' ? 'text-primary' : v === 'deviations' ? 'text-error' : 'text-on-surface-variant')} />
       <span className="min-w-0 break-words">
-        {t(`reconciliation.verdict.${v}`)}
+        {onlyDisconnected ? t('reconciliation.onlyDisconnected') : t(`reconciliation.verdict.${v}`)}
         {alsoIncomplete && ` ${t('reconciliation.alsoIncomplete')}`}
+        {/* Why a disconnected source keeps the verdict from "passt", and what helps. */}
+        {disconnected && !onlyDisconnected && v !== 'no_sources' && ` ${t('reconciliation.disconnected')}`}
       </span>
     </p>
   );
@@ -452,7 +475,7 @@ function SourceCard({ s, year }: { s: ReconcileSource; year: number }) {
       {finding === 'incomplete' || g === null ? (
         <>
           <Line icon={<TriangleAlert aria-hidden="true" data-icon="warn" className={cn(ICON, 'text-on-surface-variant')} />} data-reconcile-state={s.state}>
-            {t(`reconciliation.state.${s.state}`)}
+            {t(`reconciliation.state.${s.state}`, { date: s.disconnected_at ? formatDayOf(s.disconnected_at, lang) : '' })}
           </Line>
           <p className="text-body-medium break-words" data-reconcile-todo="">
             {t('reconciliation.notChecked')}
@@ -462,7 +485,7 @@ function SourceCard({ s, year }: { s: ReconcileSource; year: number }) {
       ) : (
         <>
           <p className="text-body-medium text-on-surface-variant break-words" data-reconcile-state={s.state}>
-            {t(`reconciliation.state.${s.state}`)}
+            {t(`reconciliation.state.${s.state}`, { date: s.disconnected_at ? formatDayOf(s.disconnected_at, lang) : '' })}
           </p>
           <FindingLine finding={finding} />
         </>

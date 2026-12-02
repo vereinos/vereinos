@@ -42,7 +42,7 @@ The treasury does not check whether there is a second person. If nobody but you 
 
 ## Who may decide {#wer-entscheidet}
 
-Only someone with the matching right ([table](/hilfe/finanzen-freigaben)) **and** “View the cash book, accounts and reports” may confirm or decline: whoever decides should see what they decide. Since version 2026.11.71 this holds for every approval.
+Only someone with the matching right ([table](/hilfe/finanzen-freigaben)) **and** “View the cash book, accounts and reports” may confirm or decline: whoever decides should see what they decide. Since version 2026.11.72 this holds for every approval.
 
 - **If you lack the right to read,** the treasury only shows how many approvals are waiting for you and which right is missing. You can still withdraw your own request.
 - **How to fix it:** whoever may manage roles in your club opens the role under **Administration → Roles** and saves it; the system fills in the right to read by itself.

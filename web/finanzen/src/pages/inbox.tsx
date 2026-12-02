@@ -14,6 +14,7 @@ import { Message } from '@/components/message';
 import { HelpLink, PageHeader } from '@/components/page';
 import { Empty, ErrorView, Loading, statusOf } from '@/components/states';
 import {
+  coreSourceOf,
   DECIDE_HELP,
   filterOf,
   filterParams,
@@ -58,6 +59,7 @@ export function InboxPage() {
   const [error, setError] = useState<unknown>(null);
   const [fetching, setFetching] = useState(false);
   const [cutoffDone, setCutoffDone] = useState<{ text: string; module: string; name: string } | null>(null);
+  const [disconnectDone, setDisconnectDone] = useState<string | null>(null);
   const running = useRef(false);
   const done = (location.state as Done | null)?.done ?? null;
   const loaded = sources.isSuccess;
@@ -88,9 +90,13 @@ export function InboxPage() {
   }
   const data = sources.data;
   const none = data.sources.length === 0;
+  // A disconnected source is connected again with the same wizard.
+  const disconnected = data.sources.filter((s) => s.disconnected_at);
+  const offerable = [...data.available, ...disconnected.map(coreSourceOf)];
+  const fetchable = data.sources.some((s) => !s.disconnected_at);
   // A draft of "Später" counts while its source can still be connected.
-  const resumable = draft !== null && (draft.module === '' || data.available.some((a) => a.module === draft.module)) ? draft : null;
-  const wizardOpen = decide && data.available.length > 0 && (wizard === 'open' || (wizard === 'auto' && none && !notNow && !resumable));
+  const resumable = draft !== null && (draft.module === '' || offerable.some((a) => a.module === draft.module)) ? draft : null;
+  const wizardOpen = decide && offerable.length > 0 && (wizard === 'open' || (wizard === 'auto' && none && !notNow && !resumable));
   const names = (module: string) => sourceName(data.sources.find((s) => s.module === module)?.name, module, lang);
 
   const fetchNow = async (module?: string) => {
@@ -101,6 +107,7 @@ export function InboxPage() {
     setResults(null);
     setConnected(null);
     setCutoffDone(null);
+    setDisconnectDone(null);
     try {
       setResults(await inboxApi.fetch(module));
       setAgain(module);
@@ -120,17 +127,24 @@ export function InboxPage() {
     setConnected(null);
     setResults(null);
     setError(null);
+    setCutoffDone(null);
+    setDisconnectDone(null);
     setWizard('open');
+  };
+  // "Wieder anschließen": the wizard at the cutoff, with the source and its cutoff so far.
+  const reconnect = (module: string, cutoff: string) => {
+    setDraft({ module, cutoff });
+    openWizard();
   };
 
   const actions = decide && (
     <>
-      {!none && (
+      {fetchable && (
         <Button disabled={fetching} onClick={() => void fetchNow()}>
           {t('inbox.fetchAll')}
         </Button>
       )}
-      {!wizardOpen && data.available.length > 0 && (!none || (notNow && !resumable)) && (
+      {!wizardOpen && offerable.length > 0 && (!none || (notNow && !resumable)) && (
         <Button variant="outline" onClick={() => openWizard(true)}>
           {t('inbox.connect')}
         </Button>
@@ -138,13 +152,15 @@ export function InboxPage() {
     </>
   );
 
-  const laterSource = resumable?.module ? data.available.find((a) => a.module === resumable.module) : undefined;
+  const laterSource = resumable?.module ? offerable.find((a) => a.module === resumable.module) : undefined;
   const laterText = laterSource ? t('inbox.later.textSource', { name: sourceName(laterSource.name, laterSource.module, lang) }) : t('inbox.later.text');
   let body;
   if (wizardOpen) {
     body = (
       <ConnectWizard
-        available={data.available}
+        key={resumable?.module ?? ''}
+        available={offerable}
+        disconnected={disconnected.map((s) => s.module)}
         cutoffDefault={data.cutoff_default}
         draft={resumable}
         onConnected={(src, name) => {
@@ -236,6 +252,23 @@ export function InboxPage() {
                       }
                     : undefined
                 }
+                onDisconnect={
+                  decide
+                    ? {
+                        done: (text) => {
+                          setError(null);
+                          setResults(null);
+                          setCutoffDone(null);
+                          setDisconnectDone(text);
+                        },
+                        error: (e) => {
+                          setDisconnectDone(null);
+                          setError(e);
+                        },
+                      }
+                    : undefined
+                }
+                onReconnect={decide ? () => reconnect(src.module, src.cutoff_on) : undefined}
               />
             ))}
           </div>
@@ -266,6 +299,7 @@ export function InboxPage() {
           </Button>
         </Message>
       )}
+      {disconnectDone && <Message text={disconnectDone} focus />}
       {connected && (
         <Message text={t('inbox.wizard.done', { name: connected.name })} focus>
           <Button disabled={fetching} onClick={() => void fetchNow(connected.module)}>

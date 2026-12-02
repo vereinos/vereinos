@@ -57,8 +57,10 @@ func (s *server) decideFail(w http.ResponseWriter, r *http.Request, err error) {
 	}
 }
 
-// getInboxProposal is GET /api/inbox/{n}.
-func (s *server) getInboxProposal(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
+// getInboxProposal is GET /api/inbox/{n}: the id of an open approval
+// REVERSE only for a session that may decide it, approval_pending for
+// every reader.
+func (s *server) getInboxProposal(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	n, ok := inboxN(r)
 	if !ok {
 		s.fail(w, r, store.ErrNotFound)
@@ -68,6 +70,9 @@ func (s *server) getInboxProposal(w http.ResponseWriter, r *http.Request, _ *ses
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if rv := p.Proposal.Reverse; rv != nil && !mayDecide(store.ActionReverse, sess) {
+		rv.ApprovalID = nil
 	}
 	writeJSON(w, http.StatusOK, p)
 }

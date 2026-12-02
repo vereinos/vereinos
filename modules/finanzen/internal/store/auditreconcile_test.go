@@ -28,6 +28,53 @@ func reconcileInput(checkedAt string) ReconciliationInput {
 	return ReconciliationInput{CheckedAt: checkedAt, Sources: reconcileSources()}
 }
 
+// TestReconciliationVerdictDisconnected: the one rule of the verdict for
+// the page, the recorded state and the report: a disconnected source is
+// not complete, so the verdict is never ok while one is disconnected,
+// and a deviation still wins (F8-ii-d, decision of 2026-12-02).
+func TestReconciliationVerdictDisconnected(t *testing.T) {
+	clean := RecordedSource{Module: "beitraege", CutoffOn: "2025-01-01", State: ReconcileComplete, Groups: &ReconcileGroups{Booked: CashGroup{Count: 1}}}
+	gone := RecordedSource{Module: "beitraege", CutoffOn: "2025-01-01", State: ReconcileComplete, Groups: &ReconcileGroups{Gone: CashGroup{Count: 1}}}
+	open := RecordedSource{Module: "beitraege", CutoffOn: "2025-01-01", State: ReconcileComplete, Groups: &ReconcileGroups{Open: CashGroup{Count: 1}}}
+	disc := RecordedSource{Module: "spenden", CutoffOn: "2025-01-01", State: ReconcileDisconnected}
+	for _, tc := range []struct {
+		name    string
+		sources []RecordedSource
+		want    string
+	}{
+		{"clean", []RecordedSource{clean}, VerdictOK},
+		{"clean and disconnected", []RecordedSource{clean, disc}, VerdictIncomplete},
+		{"only disconnected", []RecordedSource{disc}, VerdictIncomplete},
+		{"pending and disconnected", []RecordedSource{open, disc}, VerdictIncomplete},
+		{"deviation and disconnected", []RecordedSource{gone, disc}, VerdictDeviations},
+	} {
+		if got := ReconciliationVerdict(tc.sources); got != tc.want {
+			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
+		}
+	}
+	if !KnownReconcileState(ReconcileDisconnected) {
+		t.Error("disconnected is no state of a recorded source")
+	}
+}
+
+// TestRecordReconciliationDisconnected: a state with a source
+// disconnected in the inbox can be recorded; the source keeps its state
+// only, and the verdict is incomplete (F8-ii-d).
+func TestRecordReconciliationDisconnected(t *testing.T) {
+	f := newAuditFixture(t)
+	ctx := context.Background()
+	in := reconcileInput("2026-01-02T10:00:00Z")
+	in.Sources = append(in.Sources[:1], RecordedSource{Module: "imkerei", CutoffOn: "2025-01-01", State: ReconcileDisconnected})
+	got, err := f.s.RecordReconciliation(ctx, 2025, in, "sub-pruefer")
+	if err != nil || got.Verdict != VerdictIncomplete || len(got.Sources) != 2 || got.Sources[1].State != ReconcileDisconnected || got.Sources[1].Groups != nil {
+		t.Fatalf("%+v %v", got, err)
+	}
+	read, err := f.s.RecordedReconciliation(ctx, 2025)
+	if err != nil || read == nil || read.Sources[1].State != ReconcileDisconnected || read.Verdict != VerdictIncomplete {
+		t.Fatalf("%+v %v", read, err)
+	}
+}
+
 // TestRecordReconciliation: recorded on a closed year without draft,
 // replaced by a second one; the refusals of CreateAuditDraft; frozen by
 // an open draft and by the note, also against SQL (AK 1, 3, 4).
@@ -276,9 +323,10 @@ func TestMigrateToReconciliations(t *testing.T) {
 	names, _ := fs.Glob(migrationFiles, "migrations/*.sql")
 	mine := 0
 	for _, name := range names {
+		// Only the migrations before it, by name; later ones come with open.
 		if strings.HasSuffix(name, "_audit_reconciliations.sql") {
 			mine++
-			continue
+			break
 		}
 		body, err := fs.ReadFile(migrationFiles, name)
 		if err != nil {
