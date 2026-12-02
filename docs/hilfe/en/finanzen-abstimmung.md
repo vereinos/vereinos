@@ -8,7 +8,7 @@ The treasury asks every connected source in turn which entries it has for the ch
 
 This happens when you open the audit page or tap **Reconcile again**, and takes up to 20 seconds. The audit page itself is there before. If you come back within a minute, for example from the ledger inbox, you see the last result with its time; for a new one tap **Reconcile again**.
 
-The reconciliation is not stored; the page keeps the result only briefly (about a minute). For a new one tap **Reconcile again**. It is neither in the audit draft nor in the audit report. Below the result stand date and time; note both with the result if it matters for your audit.
+A result can be recorded up to 15 minutes after the reconciliation. It goes into the audit draft and the audit report only if you record it with **Record this result** before you create the audit draft. How that works and what the report then says: [Recording the reconciliation](/hilfe/finanzen-abstimmung-festhalten).
 
 Only one reconciliation runs at a time, and after one your next one comes only a few seconds later. The page waits this rest out by itself (“It goes on in a moment”). If it then says a reconciliation is running, tap again shortly after.
 

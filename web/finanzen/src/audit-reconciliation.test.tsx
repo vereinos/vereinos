@@ -2,9 +2,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import helpDe from '../../../docs/hilfe/de/finanzen-abstimmung.md?raw';
 import de from './locales/de.json';
 import { createI18n } from './i18n';
-import { inboxListHref, shownGroups, sourceFinding, type SourceFinding } from './pages/audit-reconciliation';
+import en from './locales/en.json';
+import helpRecordDe from '../../../docs/hilfe/de/finanzen-abstimmung-festhalten.md?raw';
+import { inboxListHref, RECORD_ERRORS, recordedState, shownGroups, sourceFinding, type SourceFinding } from './pages/audit-reconciliation';
 import { FakeServer } from './test/fake-server';
-import { button, click, field, plain, queryButton, renderApp, type, until, type Rendered } from './test/helpers';
+import { button, click, field, openDialog, plain, queryButton, renderApp, type, until, type Rendered } from './test/helpers';
 import {
   type AuditReconciliation,
   RECONCILE_CASH_GROUPS,
@@ -19,7 +21,11 @@ import {
 } from './types';
 
 const t = createI18n('de').t;
+const tEn = createI18n('en').t;
 const ALL_CLEAR = 'Kasse und Quellen passen zusammen';
+/** The sentence of the decision of F8-iv-b, word for word. */
+const KEPT =
+  'Kommt ihr innerhalb einer Minute auf diese Seite zurück, seht ihr dieses Ergebnis wieder; danach gleicht die Seite neu ab. Festhalten lässt es sich bis 15 Minuten nach der Abstimmung. In Prüfentwurf und Prüfbericht kommt es nur, wenn ihr es mit „Ergebnis festhalten“ festhaltet, bevor ihr den Prüfentwurf anlegt.';
 
 let server: FakeServer;
 beforeEach(() => {
@@ -87,7 +93,39 @@ describe('texts', () => {
   });
 
   it('speaks without "Kern", "Fassung", "Cursor", "Vertrag", "Versuch", "Epoch" and "Feed", also in the help', () => {
-    for (const text of [JSON.stringify(de.reconciliation), helpDe]) expect(text).not.toMatch(/Kern|Fassung|Cursor|Vertrag|Versuch|Epoch|Feed/);
+    for (const text of [JSON.stringify(de.reconciliation), helpDe, helpRecordDe]) expect(text).not.toMatch(/Kern|Fassung|Cursor|Vertrag|Versuch|Epoch|Feed/);
+  });
+
+  it('says on the page and in the help exactly what is kept and what goes into the report (F8-iv-b)', () => {
+    expect(de.reconciliation.kept).toBe(KEPT);
+    // A minute on the page, 15 minutes to record: both said, in page and help.
+    expect(helpDe).toContain('Kommt ihr innerhalb einer Minute zurück');
+    expect(helpDe).toContain('Festhalten lässt sich ein Ergebnis bis 15 Minuten nach der Abstimmung.');
+    expect(helpRecordDe).toContain('Kommt ihr innerhalb einer Minute auf die Seite zurück');
+    expect(helpRecordDe).toContain('nur bis 15 Minuten nach der Abstimmung');
+    expect(helpDe).toContain('/hilfe/finanzen-abstimmung-festhalten');
+    expect(helpDe).not.toMatch(/wird nicht gespeichert|Notiert das Ergebnis/);
+    expect(JSON.stringify(de)).not.toMatch(/Abstimmung wird nicht gespeichert/);
+  });
+
+  it('names every text of recording in German and English, the 409 as the spec says it', () => {
+    const keysOf = (o: object, prefix = ''): string[] =>
+      Object.entries(o).flatMap(([k, v]) => (typeof v === 'object' && v !== null ? keysOf(v, `${prefix}${k}.`) : [`${prefix}${k}`]));
+    expect(keysOf(en.reconciliation.record).sort()).toEqual(keysOf(de.reconciliation.record).sort());
+    for (const code of RECORD_ERRORS) expect(t(`reconciliation.record.error.${code}`)).not.toBe(`reconciliation.record.error.${code}`);
+    for (const v of RECONCILE_VERDICTS) expect(t(`reconciliation.record.verdict.${v}`)).not.toBe(`reconciliation.record.verdict.${v}`);
+    expect(t('reconciliation.record.error.reconciliation_expired')).toBe('Dieses Ergebnis ist zu alt zum Festhalten. Gleicht erneut ab und haltet dann fest.');
+    // Every refusal says what to do next.
+    for (const code of RECORD_ERRORS) expect(t(`reconciliation.record.error.${code}`)).toMatch(/Gleicht|verwirft|neu geladen|Person|Fragt/);
+    expect(t('reconciliation.record.button')).toBe('Ergebnis festhalten');
+    expect(t('reconciliation.record.confirm')).toBe('Festhalten');
+    expect(t('reconciliation.record.replaceButton')).toBe('Festgehaltenen Stand ersetzen');
+    // "Ergebnis" is what the page shows, "Stand" only the recorded one.
+    for (const key of ['button', 'what', 'title', 'text', 'current', 'error.reconciliation_expired']) expect(t(`reconciliation.record.${key}`)).not.toMatch(/Stand/);
+    expect(t('reconciliation.checkedAt')).not.toMatch(/Stand/);
+    // Who can do what a lock asks for.
+    expect(t('reconciliation.record.locked.open')).toContain('„Abschließen“');
+    expect(t('reconciliation.record.locked.draft')).toContain('„Kasse prüfen“');
   });
 
   it('every state that is not complete says what to do', () => {
@@ -159,14 +197,29 @@ describe('the section on the audit page', () => {
     server.reconciliation[2025] = answer('incomplete', [src(), src({ module: 'beitraege', name: { de: 'Beiträge', en: 'Fees' }, state: 'disconnected', disconnected_at: '2026-11-25T10:00:00Z', groups: null })]);
     const app = await open();
     const text = plain(section(app).textContent ?? '');
-    expect(text).toContain(`${t('reconciliation.verdict.incomplete')} ${t('reconciliation.disconnected')}`);
+    // Only a disconnected source: its own sentence, not "did not answer".
+    expect(section(app).querySelector('[data-reconcile-verdict]')!.textContent).toBe(t('reconciliation.onlyDisconnected'));
+    expect(text).not.toContain(t('reconciliation.verdict.incomplete'));
+    expect(text).not.toContain(t('reconciliation.disconnected'));
     expect(text.includes(ALL_CLEAR)).toBe(false);
     const beitraege = card(app, 'beitraege');
     expect(beitraege.querySelector('[data-reconcile-state]')!.textContent).toBe('getrennt seit 25.11.2026');
     expect(beitraege.querySelector('[data-reconcile-todo]')!.textContent).toContain(t('reconciliation.todo.disconnected'));
     expect(beitraege.querySelector('[data-group]')).toBeNull();
-    // Without a disconnected source the verdict says nothing of it.
+    // Disconnected and not answered: both said.
     app.container.remove();
+    const failed = src({ module: 'imkerei', name: { de: 'Imkerei', en: 'Beekeeping' }, state: 'unavailable', groups: null });
+    const disc = src({ module: 'beitraege', name: { de: 'Beiträge', en: 'Fees' }, state: 'disconnected', disconnected_at: '2026-11-25T10:00:00Z', groups: null });
+    server.reconciliation[2025] = answer('incomplete', [src(), disc, failed]);
+    const mixed = await open();
+    expect(section(mixed).querySelector('[data-reconcile-verdict]')!.textContent).toBe(`${t('reconciliation.verdict.incomplete')} ${t('reconciliation.disconnected')}`);
+    mixed.container.remove();
+    // Beside a deviation: the deviation, and why the disconnected one is not asked.
+    server.reconciliation[2025] = answer('deviations', [src({ groups: groups({ gone: 1 }) }), disc]);
+    const deviating = await open();
+    expect(section(deviating).querySelector('[data-reconcile-verdict]')!.textContent).toBe(`${t('reconciliation.verdict.deviations')} ${t('reconciliation.disconnected')}`);
+    deviating.container.remove();
+    // Without a disconnected source the verdict says nothing of it.
     server.reconciliation[2025] = answer('incomplete', [src({ state: 'unavailable', groups: null })]);
     const other = await open();
     expect(plain(section(other).textContent ?? '')).not.toContain(t('reconciliation.disconnected'));
@@ -215,11 +268,10 @@ describe('the section on the audit page', () => {
     // The help as a word, never only a symbol.
     const help = [...section(app).querySelectorAll('a')].find((a) => a.getAttribute('href')?.endsWith('/hilfe/finanzen-abstimmung#abstimmung'));
     expect(help?.textContent).toBe(t('reconciliation.help'));
-    // Not stored, not in the report: on the page, with the time.
+    // Kept briefly, in the report only when recorded: on the page, with the time.
     const note = section(app).querySelector('[data-reconcile-note]')!;
-    expect(note.textContent).toContain('Stand der Abstimmung: ');
-    expect(note.textContent).toContain('Notiert das Ergebnis mit Datum und Uhrzeit');
-    expect(note.textContent).toContain('weder im Prüfentwurf noch im Prüfbericht');
+    expect(note.textContent).toContain('Ergebnis der Abstimmung von ');
+    expect(note.textContent).toContain(KEPT);
     // Deviation and a source without answer: the verdict says both.
     expect(section(app).querySelector('[data-reconcile-verdict]')!.textContent).toBe(`${t('reconciliation.verdict.deviations')} ${t('reconciliation.alsoIncomplete')}`);
   });
@@ -337,7 +389,7 @@ describe('the section on the audit page', () => {
     await type(field<HTMLSelectElement>(app.container, t('audit.year')), '2025');
     await until(() => app.text().includes(ALL_CLEAR));
     expect(server.callsTo('GET', RECONCILE)).toHaveLength(1);
-    expect(section(app).querySelector('[data-reconcile-note]')!.textContent).toContain('Stand der Abstimmung: ');
+    expect(section(app).querySelector('[data-reconcile-note]')!.textContent).toContain('Ergebnis der Abstimmung von ');
     await click(button(section(app), t('reconciliation.again')));
     await until(() => server.callsTo('GET', RECONCILE).length === 2 && app.text().includes(ALL_CLEAR));
   });
@@ -354,5 +406,167 @@ describe('the section on the audit page', () => {
     const app = await renderApp({ path: '/audit?year=2025' });
     await until(() => !!app.container.querySelector('h1'));
     expect(server.callsTo('GET', /\/audit\/reconciliation$/)).toEqual([]);
+  });
+});
+
+const RECORD = '/api/years/2025/audit/reconciliation/record';
+const record = (app: Rendered) => app.container.querySelector<HTMLElement>('[data-reconcile-record]')!;
+
+describe('recording the state (F8-iv-b)', () => {
+  it('records the result after a question: the page sends only its time, then shows what is recorded and until when it can be replaced', async () => {
+    server.reconciliation[2025] = answer('ok', [src()]);
+    const app = await open();
+    await until(() => !!record(app).querySelector('[data-recorded]'));
+    expect(record(app).querySelector('[data-recorded]')!.textContent).toBe(t('reconciliation.record.none'));
+    await click(button(record(app), t('reconciliation.record.button')));
+    const ask = openDialog();
+    expect(ask.textContent).toContain(t('reconciliation.record.title', { year: 2025 }));
+    expect(ask.textContent).toContain(t('reconciliation.record.until'));
+    expect(ask.textContent).toContain(t('reconciliation.record.first'));
+    await click(button(ask, t('reconciliation.record.confirm')));
+    await until(() => record(app).querySelector('[data-recorded-current]') !== null);
+    expect(server.callsTo('POST', RECORD).map((c) => c.body)).toEqual([{ checked_at: '2027-02-10T09:30:00Z' }]);
+    // The result on the page is the recorded one: one sentence, no box, no button, no second "festgehalten".
+    const current = record(app).querySelector('[data-recorded-current]')!;
+    expect(current.textContent).toBe(t('reconciliation.record.current', { time: '10.02.2027, 10:30' }));
+    expect(record(app).querySelector('[data-recorded]')).toBeNull();
+    expect(record(app).querySelector('[data-record-what]')).toBeNull();
+    expect(queryButton(record(app), t('reconciliation.record.button'))).toBeUndefined();
+    expect(record(app).textContent!.split('festgehalten').length - 1).toBe(1);
+    expect(current.contains(document.activeElement)).toBe(true);
+    const help = [...record(app).querySelectorAll('a')].find((a) => a.getAttribute('href')?.endsWith('/hilfe/finanzen-abstimmung-festhalten#festhalten'));
+    expect(help?.textContent).toBe(t('reconciliation.record.help'));
+    // A newer result: the report keeps the recorded one until it is replaced.
+    server.reconciliation[2025] = { ...answer('deviations', [src({ groups: groups({ missing_in_cash: 1 }) })]), checked_at: '2027-02-10T09:45:00Z' };
+    await click(button(section(app), t('reconciliation.again')));
+    await until(() => record(app).querySelector('[data-record-what="replace"]') !== null);
+    expect(record(app).querySelector('[data-recorded-current]')).toBeNull();
+    const shown = record(app).querySelector('[data-recorded="open"]')!.textContent!;
+    expect(shown).toContain(`Ergebnis von 10.02.2027, 10:30 – ${t('reconciliation.record.verdict.ok')}`);
+    expect(shown).toContain('Festgehalten am 10.02.2027, 11:00.');
+    expect(shown).not.toContain(t('reconciliation.record.state.open'));
+    expect(record(app).querySelector('[data-record-what]')!.textContent).toBe(
+      t('reconciliation.record.newer', { recorded: '10.02.2027, 10:30', time: '10.02.2027, 10:45' }),
+    );
+    expect(queryButton(record(app), t('reconciliation.record.button'))).toBeUndefined();
+    const replace = button(record(app), t('reconciliation.record.replaceButton'));
+    // The button is not red.
+    expect(replace.className).not.toMatch(/destructive|error/);
+    await click(replace);
+    const again = openDialog();
+    expect(again.textContent).toContain(t('reconciliation.record.replaceTitle', { year: 2025 }));
+    expect(again.textContent).toContain(t('reconciliation.record.replace', { recorded: '10.02.2027, 10:30' }));
+    await click(button(again, t('reconciliation.record.replaceConfirm')));
+    await until(() => record(app).querySelector('[data-recorded-current]') !== null);
+    expect(server.callsTo('POST', RECORD).map((c) => c.body)).toEqual([{ checked_at: '2027-02-10T09:30:00Z' }, { checked_at: '2027-02-10T09:45:00Z' }]);
+    expect(record(app).querySelector('[data-recorded-current]')!.textContent).toBe(t('reconciliation.record.current', { time: '10.02.2027, 10:45' }));
+    // A newer result of the same minute: both times with seconds, never twice the same.
+    server.reconciliation[2025] = { ...answer('ok', [src()]), checked_at: '2027-02-10T09:45:20Z' };
+    await click(button(section(app), t('reconciliation.again')));
+    await until(() => record(app).querySelector('[data-record-what="replace"]') !== null);
+    expect(record(app).querySelector('[data-record-what]')!.textContent).toBe(
+      t('reconciliation.record.newer', { recorded: '10.02.2027, 10:45:00', time: '10.02.2027, 10:45:20' }),
+    );
+  });
+
+  it('a state the server no longer holds says it is too old and what to do', async () => {
+    const app = await open();
+    server.failNext('POST', /\/reconciliation\/record$/, 409, 'reconciliation_expired');
+    await click(button(record(app), t('reconciliation.record.button')));
+    await click(button(openDialog(), t('reconciliation.record.confirm')));
+    await until(() => !!record(app).querySelector('[data-record-error]'));
+    const error = record(app).querySelector('[data-record-error]')!;
+    expect(error.getAttribute('role')).toBe('alert');
+    expect(error.textContent).toBe('Dieses Ergebnis ist zu alt zum Festhalten. Gleicht erneut ab und haltet dann fest.');
+    expect(record(app).querySelector('[data-recorded]')!.getAttribute('data-recorded')).toBe('none');
+    // "Erneut abgleichen" right below the message: a new result, the message gone.
+    const asked = server.callsTo('GET', /\/audit\/reconciliation$/).length;
+    await click(button(error.parentElement!, t('reconciliation.again')));
+    await until(() => !record(app).querySelector('[data-record-error]') && !!record(app).querySelector('[data-record-what="record"]'));
+    expect(server.callsTo('GET', /\/audit\/reconciliation$/).length).toBe(asked + 1);
+  });
+
+  it('draft_open loads the audit page anew; then the button is gone and the page says why', async () => {
+    const app = await open();
+    const pages = server.callsTo('GET', '/api/years/2025/audit').length;
+    server.addAuditDraft({ year: 2025 });
+    await click(button(record(app), t('reconciliation.record.button')));
+    await click(button(openDialog(), t('reconciliation.record.confirm')));
+    await until(() => !!record(app).querySelector('[data-record-locked="draft"]'));
+    expect(server.callsTo('GET', '/api/years/2025/audit').length).toBeGreaterThan(pages);
+    expect(record(app).querySelector('[data-record-error]')!.textContent).toBe(t('reconciliation.record.error.draft_open'));
+    expect(queryButton(record(app), t('reconciliation.record.button'))).toBeUndefined();
+  });
+
+  it.each([
+    [
+      'draft',
+      (): void => {
+        server.addAuditDraft({ year: 2025 });
+      },
+    ],
+    [
+      'conflict',
+      (): void => {
+        server.auditConflict = true;
+      },
+    ],
+    [
+      'audited',
+      (): void => {
+        server.audits.push({
+          id: 'au-1', year: 2025, audit_draft_id: 'ad-x', audited_on: '2027-02-01', auditors: [], result: 'CLEAN', findings: null,
+          discharge: 'YES', snapshot_sha256: 'x', chain_head: 'ef'.repeat(32), closing_id: 'cl', created_at: '2027-02-02T09:00:00Z',
+        });
+      },
+    ],
+  ] as const)('with %s there is no button but a sentence why', async (lock, given) => {
+    given();
+    const app = await open();
+    await until(() => !!record(app).querySelector('[data-record-locked]'));
+    expect(record(app).querySelector('[data-record-locked]')!.getAttribute('data-record-locked')).toBe(lock);
+    expect(record(app).querySelector('[data-record-locked]')!.textContent).toBe(t(`reconciliation.record.locked.${lock}`));
+    expect(queryButton(record(app), t('reconciliation.record.button'))).toBeUndefined();
+  });
+
+  it('a recorded state with only a disconnected source says so, not that a source did not answer (F8-ii-d)', async () => {
+    server.reconciliation[2025] = answer('incomplete', [src(), src({ module: 'beitraege', state: 'disconnected', disconnected_at: '2026-11-25T10:00:00Z', groups: null })]);
+    const app = await open();
+    await click(button(record(app), t('reconciliation.record.button')));
+    await click(button(openDialog(), t('reconciliation.record.confirm')));
+    await until(() => record(app).querySelector('[data-recorded-current]') !== null);
+    server.addAuditDraft({ year: 2025 });
+    const again = await open();
+    await until(() => again.container.querySelector('[data-recorded="draft"]') !== null);
+    const frozen = again.container.querySelector('[data-recorded]')!.textContent!;
+    expect(frozen).toContain(t('reconciliation.record.verdict.disconnected'));
+    expect(frozen).not.toContain(t('reconciliation.record.verdict.incomplete'));
+    expect(tEn('reconciliation.record.verdict.disconnected')).not.toBe('reconciliation.record.verdict.disconnected');
+  });
+
+  it('an open year says recording comes with the closing', async () => {
+    const app = await renderApp({ path: '/audit?year=2026' });
+    await until(() => !!app.container.querySelector('[data-record-locked]'));
+    expect(app.container.querySelector('[data-record-locked]')!.getAttribute('data-record-locked')).toBe('open');
+  });
+
+  it('a recorded state frozen by the draft says so; one of an earlier closing says it does not count', async () => {
+    server.reconciliation[2025] = answer('incomplete', [src({ state: 'timeout', groups: null })]);
+    const app = await open();
+    await click(button(record(app), t('reconciliation.record.button')));
+    await click(button(openDialog(), t('reconciliation.record.confirm')));
+    await until(() => record(app).querySelector('[data-recorded-current]') !== null);
+    server.addAuditDraft({ year: 2025 });
+    const again = await open();
+    await until(() => again.container.querySelector('[data-recorded="draft"]') !== null);
+    const frozen = again.container.querySelector('[data-recorded]')!.textContent!;
+    expect(frozen).toContain(t('reconciliation.record.state.draft'));
+    expect(frozen).toContain(t('reconciliation.record.verdict.incomplete'));
+    expect(frozen).not.toContain(t('reconciliation.record.verdict.ok'));
+    // Frozen, even though it is the result on the page: no "ersetzen", the lock says why.
+    expect(again.container.querySelector('[data-recorded-current]')).toBeNull();
+    expect(recordedState({ closing_id: 'other' }, 'draft', 'mine')).toBe('oldClosing');
+    expect(recordedState({ closing_id: 'mine' }, null, 'mine')).toBe('open');
+    expect(recordedState({ closing_id: 'mine' }, 'audited', 'mine')).toBe('audited');
   });
 });

@@ -1,6 +1,7 @@
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { withLock } from '../../src/core.ts';
+import { pageFetch } from '../../src/fetch.ts';
 import { day } from '../../src/i18n.ts';
 import { printWindow } from '../../src/printout.ts';
 import { slot, status, t } from '../finanzen/steps.ts';
@@ -511,4 +512,184 @@ test('Abschluss Y-3: Kassenprüfung ohne Aufforderung', async ({ page }) => {
   await expect(page.getByText(t('closing.reopen.blocked.audited'), { exact: true })).toBeVisible();
   await expect(page.getByText(t('closing.audit.textAudited', { year }), { exact: true })).toBeVisible();
   await expect(page.getByText(t('closing.audit.text', { year }), { exact: true })).toHaveCount(0);
+});
+
+/**
+ * The result of the reconciliation on the page as it is: waits for the
+ * verdict; while the server rests (429 twice) "Erneut abgleichen" asks
+ * again after Retry-After. Returns the section.
+ */
+/** "Erneut abgleichen" under the result (a refused recording has one of its own). */
+function againButton(section: Locator): Locator {
+  return section.locator('[data-reconcile-result]').getByRole('button', { name: t('reconciliation.again'), exact: true });
+}
+
+/** A name of exactly one of texts. */
+function oneOf(...texts: string[]): RegExp {
+  const quote = (x: string) => x.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&');
+  return new RegExp('^(' + texts.map(quote).join('|') + ')$');
+}
+
+async function reconciledOnPage(page: Page): Promise<Locator> {
+  const section = page.locator('#abstimmung');
+  const result = section.locator('[data-reconcile-verdict], [data-reconcile-error]');
+  for (let round = 0; round < 4; round++) {
+    await expect(result.first()).toBeVisible();
+    if ((await section.locator('[data-reconcile-verdict]').count()) > 0) return section;
+    await page.waitForTimeout(5_000);
+    await againButton(section).click();
+  }
+  throw new Error('the reconciliation stayed busy');
+}
+
+/**
+ * At 360 px the part to record with its end just above the bottom bar, so
+ * that the recorded state, the button or the sentence and a message stand
+ * on one screen (from the note on, with note); a desktop from the top.
+ */
+async function showRecord(page: Page, info: TestInfo, from: 'note' | 'end' = 'end'): Promise<void> {
+  if (!info.project.use.hasTouch) {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    return;
+  }
+  if (from === 'note') {
+    await page.locator('[data-reconcile-note]').evaluate((el) => {
+      el.scrollIntoView({ block: 'start', behavior: 'instant' });
+      window.scrollBy(0, -96);
+    });
+    return;
+  }
+  await page.locator('[data-reconcile-record]').evaluate((el) => {
+    el.scrollIntoView({ block: 'end', behavior: 'instant' });
+    window.scrollBy(0, 112);
+  });
+}
+
+// Recording the result of the reconciliation (F8-iv-b) on the year before
+// last as Ina, under the lock of the year: a result the server no longer
+// holds is refused (409 reconciliation_expired, said on the page with
+// "Erneut abgleichen" below), a fresh one is recorded, and then one
+// sentence says so instead of the button; a newer result says the report
+// keeps the recorded one and offers to replace it; the draft freezes it
+// (the button gives way to a sentence) and its report has the section.
+// The recorded state stays (one per year, kept 10 years), so a visit may
+// find one of an earlier run: then the button replaces it. The draft is
+// discarded in the end (cleanUp).
+test('Abstimmung festhalten Y-2', async ({ page, vos }, info) => {
+  test.setTimeout(300_000);
+  // The answers allowed before the first visit: the page reconciles as it opens.
+  await signInAs(page, info, INA);
+  const { closed: year } = await pastYears(page);
+  allowBusyReconciliation(vos, year);
+  vos.expectAnswer(`/api/years/${year}/audit/reconciliation/record`, 409);
+  await page.goto(`/audit?year=${year}`);
+  await expect(page.getByRole('heading', { level: 1, name: t('audit.titleYear', { year }) })).toBeVisible();
+  await withLock('finanzen-vorjahr-y2', () =>
+    cleanUp(page, info, year, async () => {
+      await freshForm(page);
+      const section = await reconciledOnPage(page);
+      const part = section.locator('[data-reconcile-record]');
+      // First or replacing: a state of an earlier run may be recorded already.
+      const button = part.getByRole('button', { name: oneOf(t('reconciliation.record.button'), t('reconciliation.record.replaceButton')) });
+      const dialog = () => page.getByRole('dialog', { name: oneOf(t('reconciliation.record.title', { year }), t('reconciliation.record.replaceTitle', { year })) });
+      const confirm = (ask: Locator) => ask.getByRole('button', { name: oneOf(t('reconciliation.record.confirm'), t('reconciliation.record.replaceConfirm')) });
+      await expect(section.locator('[data-reconcile-note]')).toContainText(t('reconciliation.kept'));
+      await expect(part.getByRole('heading', { level: 3, name: t('reconciliation.record.heading'), exact: true })).toBeVisible();
+      await expect(part.getByRole('link', { name: t('reconciliation.record.help'), exact: true })).toHaveAttribute('href', /\/hilfe\/finanzen-abstimmung-festhalten#festhalten$/);
+      await expect(button).toBeEnabled();
+      await showRecord(page, info, 'note');
+      await vos.check(`Abstimmung ${year} vor dem Festhalten, Hinweis`);
+      await showRecord(page, info);
+      await vos.check(`Abstimmung ${year} vor dem Festhalten`);
+
+      // A time the server does not hold is refused, without numbers from the page.
+      const wrong = await pageFetch(page, 'POST', `/api/years/${year}/audit/reconciliation/record`, { checked_at: '2000-01-01T00:00:00Z' });
+      expect(wrong.status, wrong.text).toBe(409);
+      expect(JSON.parse(wrong.text).error).toBe('reconciliation_expired');
+      // A newer reconciliation of the same account replaces the one the page shows: its result is then too old.
+      for (let round = 0; round < 4; round++) {
+        const fresh = await pageFetch(page, 'GET', `/api/years/${year}/audit/reconciliation`);
+        if (fresh.status === 200) break;
+        expect(fresh.status, fresh.text).toBe(429);
+        await page.waitForTimeout(Number(fresh.headers['retry-after'] ?? '5') * 1_000);
+      }
+      await button.click();
+      let ask = dialog();
+      await expect(ask).toBeVisible();
+      await expect(ask.getByText(t('reconciliation.record.until'), { exact: true })).toBeVisible();
+      await vos.check('Ergebnis festhalten, Bestätigung');
+      await confirm(ask).click();
+      await expect(ask).toBeHidden();
+      const expired = part.locator('[data-record-error="reconciliation_expired"]');
+      await expect(expired).toHaveText(t('reconciliation.record.error.reconciliation_expired'));
+      // "Erneut abgleichen" right below the message.
+      await expect(part.getByRole('button', { name: t('reconciliation.again'), exact: true })).toBeVisible();
+      await showRecord(page, info);
+      await vos.check(`Abstimmung ${year} zu alt zum Festhalten`);
+
+      // Anew: reconciled again and recorded. Another project of Ina may replace the held result in between; then once more.
+      // The projects share the database: a state recorded by another one may be shown already, so the answer of our POST counts.
+      let stored = false;
+      for (let round = 0; round < 3 && !stored; round++) {
+        await page.waitForTimeout(5_000);
+        await againButton(section).click();
+        await reconciledOnPage(page);
+        await button.click();
+        ask = dialog();
+        const answer = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === `/api/years/${year}/audit/reconciliation/record`);
+        await confirm(ask).click();
+        const code = (await answer).status();
+        expect([200, 409]).toContain(code);
+        await expect(ask).toBeHidden();
+        stored = code === 200;
+      }
+      expect(stored, 'recorded within three rounds').toBe(true);
+      // The result on the page is the recorded one: one sentence, no button, no box.
+      const current = part.locator('[data-recorded-current]');
+      await expect(current).toContainText(t('reconciliation.record.current', { time: 'X' }).split('X')[1]!.trim());
+      await expect(button).toHaveCount(0);
+      await expect(part.locator('[data-recorded]')).toHaveCount(0);
+      await showRecord(page, info);
+      await vos.check(`Abstimmung ${year} festgehalten`);
+      const kept = JSON.parse((await pageFetch(page, 'GET', `/api/years/${year}/audit/reconciliation/recorded`)).text) as { recorded: { checked_at: string } | null };
+      expect(kept.recorded?.checked_at).toBeTruthy();
+
+      // Reconciled once more: the report keeps the recorded result until it is replaced.
+      await page.waitForTimeout(5_000);
+      await againButton(section).click();
+      await reconciledOnPage(page);
+      await expect(part.locator('[data-record-what="replace"]')).toBeVisible();
+      await expect(part.getByRole('button', { name: t('reconciliation.record.replaceButton'), exact: true })).toBeEnabled();
+      await expect(part.locator('[data-recorded="open"]')).toBeVisible();
+      await expect(current).toHaveCount(0);
+      await showRecord(page, info);
+      await vos.check(`Abstimmung ${year} neu abgeglichen, ersetzen`);
+
+      // The draft freezes it: no button, a sentence why, the state marked as frozen.
+      await createDraft(page, info, year);
+      await expect(part.locator('[data-record-locked="draft"]')).toHaveText(t('reconciliation.record.locked.draft'));
+      await expect(button).toHaveCount(0);
+      await expect(part.locator('[data-recorded="draft"]')).toContainText(t('reconciliation.record.state.draft'));
+      await showRecord(page, info);
+      await vos.check(`Abstimmung ${year} mit dem Entwurf eingefroren`);
+
+      // The report of the draft has the section between "Prüfseite" and "Stichprobe".
+      const card = draftCard(page, year);
+      const text = await printWindow(page, vos, () => card.getByRole('button', { name: t('audit.draft.print'), exact: true }).click(), 'Druckfenster Entwurf mit Abstimmung', async (win) => {
+        const heading = win.getByRole('heading', { level: 2, name: 'Abstimmung mit den angeschlossenen Bereichen', exact: true });
+        await expect(heading).toBeVisible();
+        if (info.project.use.hasTouch) await heading.evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' }));
+        await vos.checkWindow(win, 'Prüfentwurf, Abschnitt Abstimmung');
+      });
+      const title = 'Abstimmung mit den angeschlossenen Bereichen';
+      expect(text).toContain(title);
+      expect(text).toContain('Die Kasse wurde mit den Daten der angeschlossenen Bereiche');
+      // A snapshot: the verdict with its time, later changes not in it.
+      expect(text).toMatch(/Stand \d\d\.\d\d\.\d{4}, \d\d:\d\d Uhr: .*Spätere Änderungen sind nicht berücksichtigt\./);
+      expect(text).toContain('Für diesen Bericht festgehalten am');
+      expect(text.indexOf('Prüfseite')).toBeLessThan(text.indexOf(title));
+      expect(text.indexOf(title)).toBeLessThan(text.indexOf('Stichprobe'));
+      await expect(status(page, t('audit.printed'))).toBeVisible();
+    }),
+  );
 });

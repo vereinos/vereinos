@@ -212,8 +212,11 @@ test('Quelle trennen und wieder anschließen', async ({ page, vos }, info) => {
       await expect(volunteers.locator('[data-reconcile-state]')).toContainText(t('reconciliation.state.disconnected', { date: '' }).trim());
       await expect(volunteers.locator('[data-reconcile-todo]')).toContainText(t('reconciliation.todo.disconnected'));
       const verdict = section.locator('[data-reconcile-verdict]');
-      await expect(verdict).toContainText(t('reconciliation.disconnected'));
       await expect(verdict).not.toContainText('passen zusammen');
+      // Only ehrenamt keeps it from "passt": its own sentence, not "did not answer"; otherwise beside the other reason.
+      const said = (await verdict.textContent()) ?? '';
+      if (said.includes(t('reconciliation.onlyDisconnected'))) expect(said).not.toContain(t('reconciliation.verdict.incomplete'));
+      else expect(said).toContain(t('reconciliation.disconnected'));
       await checkAt(vos, info, volunteers, 'Abstimmung mit getrennter Quelle');
       await checkAt(vos, info, verdict, 'Abstimmung, Urteil mit getrennter Quelle');
 
@@ -225,6 +228,8 @@ test('Quelle trennen und wieder anschließen', async ({ page, vos }, info) => {
       await expect(page.getByLabel(t('inbox.wizard.cutoff.label'), { exact: true })).toHaveValue(cutoff);
       const back = page.getByText(t('inbox.wizard.cutoff.reconnect'), { exact: true });
       await expect(back).toBeVisible();
+      // Connecting again always works: the rule of changing the cutoff is not said at this step.
+      await expect(page.getByText(t('inbox.wizard.cutoff.fixed'), { exact: true })).toHaveCount(0);
       await expect(page.getByRole('button', { name: t('inbox.wizard.later'), exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: t('inbox.wizard.notNow'), exact: true })).toBeVisible();
       await checkAt(vos, info, back, 'Wieder anschließen, Schritt Stichtag');

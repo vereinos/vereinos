@@ -5,10 +5,10 @@ export function formatDay(day: string, lang: string): string {
 }
 
 /** A time (RFC 3339) in the language of the page and the time zone of the browser, e.g. "01.10.2026, 03:00". */
-export function formatTime(at: string, lang: string): string {
+export function formatTime(at: string, lang: string, seconds = false): string {
   const d = new Date(at);
   if (Number.isNaN(d.getTime())) return at;
-  return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: 'short' }).format(d);
+  return new Intl.DateTimeFormat(lang, { dateStyle: 'medium', timeStyle: seconds ? 'medium' : 'short' }).format(d);
 }
 
 /** The day of a time (RFC 3339) in the language of the page and the time zone of the browser, e.g. "01.10.2026". */

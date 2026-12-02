@@ -62,8 +62,9 @@ func legacyColumns(t *testing.T, s *Store) (drop func()) {
 	}
 }
 
-// TestMigrateToSourcesDisconnect: a database of 2026.11.66 (every
-// migration before *_ledger_sources_disconnect.sql, chosen by name) with
+// TestMigrateToSourcesDisconnect: a database of 2026.11.67 (every
+// migration before *_ledger_sources_disconnect.sql, chosen by name, the
+// last of them 0028_audit_reconciliations.sql) with
 // sources whose rows are in every state keeps sources and rows as they
 // were, the new columns empty. Afterwards the rules of 0019, 0022 and 0024
 // still hold – module never, connected_at and connected_by_sub only on
@@ -91,8 +92,8 @@ func TestMigrateToSourcesDisconnect(t *testing.T) {
 		}
 		old[n] = &fstest.MapFile{Data: body}
 	}
-	if migration == "" {
-		t.Fatal("no migration *_ledger_sources_disconnect.sql")
+	if migration == "" || len(old) != 28 || old["migrations/0028_audit_reconciliations.sql"] == nil {
+		t.Fatalf("migration %q after %d others", migration, len(old))
 	}
 	before, err := openFS(ctx, p, Options{Now: func() time.Time { return today }}, old)
 	if err != nil {

@@ -2148,7 +2148,8 @@
         "hintDefault": "Suggestion: January 1st of the earliest open fiscal year.",
         "need": "Please choose a day.",
         "help": "Help on the cutoff",
-        "reconnect": "Ignored suggestions from the new cutoff on come back, unless the source replaced or reversed them. Nothing comes twice."
+        "reconnect": "Suggestions with the reason “source disconnected” come back as open suggestions from the new cutoff on, unless the source replaced or reversed them. Those before the cutoff stand under “Ignored” with “before the cutoff”. What you ignored yourself stays ignored. Nothing comes twice.",
+        "reconnectHelp": "Help on connecting again"
       },
       "check": {
         "title": "Check and connect",
@@ -2610,7 +2611,7 @@
     },
     "disconnected": {
       "since": "Disconnected since {{date}}",
-      "meaning": "The treasury fetches nothing from this source and reports no disturbances. Its suggestions are kept: open ones stand under “Ignored” with “source disconnected”.",
+      "meaning": "The treasury fetches nothing from this source and reports no disturbances. Its suggestions are kept: open ones stand under “Ignored” with “source disconnected” and come back when you connect it again.",
       "conflicts_one": "1 conflict is still open. Keep it, otherwise the year cannot be closed.",
       "conflicts_other": "{{count}} conflicts are still open. Keep them, otherwise the year cannot be closed.",
       "reconnect": "Connect again",
@@ -2696,8 +2697,8 @@
     "needRead": "The reconciliation also needs the right to read (“View the cash book, accounts and reports”). The administration grants it in your role.",
     "loading": "The treasury is reconciling with the sources. This can take up to 20 seconds.",
     "again": "Reconcile again",
-    "checkedAt": "Reconciliation as of {{time}}",
-    "notStored": "The reconciliation is not stored; the page keeps the result only briefly (about a minute). For a new one, tap “Reconcile again”. It is neither in the audit draft nor in the audit report. Note the result with date and time if it matters for your audit.",
+    "checkedAt": "Result of the reconciliation of {{time}}",
+    "kept": "If you come back to this page within a minute, you see this result again; after that the page reconciles anew. It can be recorded up to 15 minutes after the reconciliation. It goes into the audit draft and the audit report only if you record it with “Record this result” before you create the audit draft.",
     "busy": "A reconciliation is running right now. You can reconcile again in a few seconds.",
     "waiting": "A short rest after the last reconciliation. It goes on in a moment …",
     "notChecked": "The entries of this source are not checked.",
@@ -2775,6 +2776,56 @@
     "missingItem": "Identifier of the entry: {{id}} (version {{rev}})",
     "goneItem": "{{day}} · {{kind}} · {{amount}} · {{state}}",
     "truncated": "Shown are the first {{max}} of {{count}}.",
-    "disconnected": "A disconnected source is not asked. As long as it stays disconnected, the result never says that the treasury and the sources match, even if everything else fits."
+    "disconnected": "A disconnected source is not asked. As long as it stays disconnected, the result never says that the treasury and the sources match, even if everything else fits.",
+    "onlyDisconnected": "At least one source is disconnected in the ledger inbox and so was not asked. As long as that stays so, the result never says that the treasury and the sources match, even if everything else fits. If it should be checked, connect it again in the ledger inbox.",
+    "record": {
+      "heading": "Recorded state for the audit report",
+      "help": "Help on recording",
+      "none": "No state recorded yet. Without a recorded state the reconciliation is not in the audit draft and the audit report.",
+      "what": "Record the result of {{time}} if it should be in the audit draft and the audit report.",
+      "button": "Record this result",
+      "replaceButton": "Replace the recorded state",
+      "title": "Record the result of the reconciliation for {{year}}?",
+      "replaceTitle": "Replace the recorded state for {{year}}?",
+      "text": "What is recorded is the result of {{time}} as this page shows it: the overall verdict and, per source, the cutoff, the groups and the amounts.",
+      "server": "The treasury takes the figures from its own reconciliation, not from this page. IDs of single entries are not recorded.",
+      "first": "The result goes into the audit draft and the audit report of the year.",
+      "replace": "The recorded state with the result of {{recorded}} is replaced. Only the new result goes into the audit draft and the audit report.",
+      "until": "You can replace it until you create the audit draft. After that it stays as it is.",
+      "confirm": "Record",
+      "replaceConfirm": "Replace",
+      "recorded": "Result of {{time}} – {{verdict}}",
+      "recordedAt": "Recorded on {{time}}.",
+      "current": "This result of {{time}} is recorded. Until the audit draft you can replace it with a newer one.",
+      "newer": "The audit report still has the recorded result of {{recorded}}. The new result of {{time}} only goes there once you replace the recorded state.",
+      "verdict": {
+        "no_sources": "no source connected",
+        "deviations": "cash book and sources differ",
+        "incomplete": "not every source answered completely",
+        "disconnected": "a source was disconnected and was not asked",
+        "pending": "not everything fetched or decided yet",
+        "ok": "cash book and sources agree"
+      },
+      "state": {
+        "open": "You can replace this state until you create the audit draft: reconcile again and then replace it. The audit draft freezes it.",
+        "draft": "The audit draft has frozen this state; it is in the report of the draft. Replacing it works again only once the draft is discarded.",
+        "audited": "This state is in the audit report and no longer changes.",
+        "oldClosing": "This state belongs to an earlier closing of the year and does not go into the audit report. Reconcile again and record anew."
+      },
+      "locked": {
+        "open": "Recording works only once the year is closed. Whoever has the right “Close” closes it, usually the treasurer.",
+        "draft": "Recording no longer works: there is an audit draft, and it froze the state. Whoever wants to record anew discards the draft first. Anyone with the right “Audit the books” who did not work on the books of the year can do that.",
+        "audited": "Recording no longer works: the year is audited, and the audit report does not change.",
+        "conflict": "You cannot record here because you worked on the books of this year. Someone else with the right “Audit the books” does it."
+      },
+      "error": {
+        "reconciliation_expired": "This result is too old to record. Reconcile again and then record it.",
+        "draft_open": "Meanwhile there is an audit draft, which froze the state. The page has been reloaded. Whoever wants to record anew discards the draft first.",
+        "audited": "Meanwhile the year has been audited, so nothing can be recorded any more. The page has been reloaded.",
+        "year_open": "Meanwhile the year is open again. Recording works only after the next closing. The page has been reloaded.",
+        "auditor_is_bookkeeper": "You worked on the books of this year and therefore cannot record anything. Someone else with the right “Audit the books” does it.",
+        "restore_unconfirmed": "After a restore, recording is locked until the next receipt numbers are confirmed. Ask the treasurer and record afterwards."
+      }
+    }
   }
 }

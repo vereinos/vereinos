@@ -42,4 +42,4 @@ After **Connect**, the treasury reads every entry of the source once more at the
 
 ## Reconciliation {#abstimmung}
 
-In the [reconciliation](/hilfe/finanzen-abstimmung#stoerungen) a disconnected source shows **disconnected since …**. The treasury does not ask it. So the result then never says that the treasury and the sources match, even if everything else fits. Once it is connected again, the next reconciliation checks it too. If it stays disconnected, this stays so.
+In the [reconciliation](/hilfe/finanzen-abstimmung#stoerungen) a disconnected source shows **disconnected since …**. The treasury does not ask it. So the result then never says that the treasury and the sources match, even if everything else fits. Once it is connected again, the next reconciliation checks it too. If it stays disconnected, this stays so. If a state with a disconnected source is recorded, the audit report lists it as “not checked” ([Recording the reconciliation](/hilfe/finanzen-abstimmung-festhalten#bericht)).

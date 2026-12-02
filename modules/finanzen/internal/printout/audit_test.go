@@ -277,3 +277,214 @@ func TestAuditNarrow(t *testing.T) {
 		}
 	}
 }
+
+// reconciled is the recorded reconciliation of the report: one source
+// with a deviation and one that did not answer.
+func reconciled() *store.AuditReconciliation {
+	return &store.AuditReconciliation{Year: 2025, ClosingID: "c", CheckedAt: "2026-02-14T09:30:00Z", RecordedAt: "2026-02-14T09:31:00.000000Z",
+		Verdict: store.VerdictDeviations, Sources: []store.RecordedSource{
+			{Module: "beitraege", Name: &store.SourceName{De: "Beiträge <Verein>", En: "Fees"}, CutoffOn: "2025-01-01", State: store.ReconcileComplete,
+				Groups: &store.ReconcileGroups{Booked: store.CashGroup{Count: 40, InCents: 120_000}, Matched: store.CashGroup{Count: 2, InCents: 5_000, OutCents: 1_000},
+					MissingInCash: store.SourceGroup{Count: 1}}},
+			{Module: "spenden", CutoffOn: "2025-03-01", State: "unavailable"},
+		}}
+}
+
+// TestAuditReconciliation: the section stands between "Prüfseite" and
+// "Stichprobe" with the verdict, both times and per source its groups
+// or why it is not checked; the reports without it stay as they were
+// (golden files above). A source that did not answer never ends in
+// "passen zusammen", whatever verdict is stored (AK 3, 5).
+func TestAuditReconciliation(t *testing.T) {
+	for _, tc := range []struct {
+		name, golden string
+		draft        bool
+	}{
+		{"draft", "audit_draft_reconciled.html", true},
+		{"note", "audit_note_reconciled.html", false},
+	} {
+		r := auditReport(tc.draft)
+		r.Reconciliation = reconciled()
+		page, err := Audit(r, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		html := string(page)
+		for _, want := range []string{
+			"<h2>Abstimmung mit den angeschlossenen Bereichen</h2>",
+			"<p>" + ReconcileIntro + "</p>",
+			"<p>Stand 14.02.2026, 10:30 Uhr: Zu diesem Zeitpunkt wichen Kasse und Bereiche voneinander ab. Unten steht je Bereich, was nicht übereinstimmte. " +
+				"Außerdem hat nicht jeder Bereich vollständig geantwortet. Spätere Änderungen sind nicht berücksichtigt.</p>",
+			"<p>Für diesen Bericht festgehalten am 14.02.2026, 10:31 Uhr.</p>",
+			"<h3>Beiträge &lt;Verein&gt;</h3>", "<p>Berücksichtigt ab 01.01.2025.</p>",
+			`als neue Buchung übernommen</th><td class="val">40 Einträge · Einnahmen 1.200,00 €`,
+			`einer schon vorhandenen Buchung zugeordnet</th><td class="val">2 Einträge · Einnahmen 50,00 € · Ausgaben 10,00 €`,
+			`in der Kasse, im Bereich nicht mehr vorhanden</th><td class="val">0 Einträge`,
+			`fehlt in der Kasse, müsste aber schon da sein</th><td class="val">1 Eintrag<`,
+			"<h3>spenden</h3>", "<p>Berücksichtigt ab 01.03.2025.</p>", "<p>nicht geprüft (nicht erreichbar)</p>",
+		} {
+			if !strings.Contains(html, want) {
+				t.Errorf("%s lacks %q", tc.name, want)
+			}
+		}
+		if p, s, r := strings.Index(html, "<h2>Prüfseite</h2>"), strings.Index(html, "<h2>Abstimmung"), strings.Index(html, "<h2>Stichprobe</h2>"); !(p < s && s < r) {
+			t.Errorf("%s: section out of order", tc.name)
+		}
+		for _, bad := range []string{"passten Kasse", "noch nicht bearbeitet", "Eingangskorb", "Quelle", "Stichtag", "verknüpft", "überholt", "<script", "sub-"} {
+			if strings.Contains(html[strings.Index(html, "<h2>Abstimmung"):strings.Index(html, "<h2>Stichprobe</h2>")], bad) {
+				t.Errorf("%s has %q", tc.name, bad)
+			}
+		}
+		golden(t, tc.golden, html)
+	}
+	// Honest: a stored "ok" with a source not answering is incomplete.
+	r := auditReport(true)
+	r.Reconciliation = reconciled()
+	r.Reconciliation.Verdict = store.VerdictOK
+	r.Reconciliation.Sources[0].Groups = &store.ReconcileGroups{Booked: store.CashGroup{Count: 1, InCents: 100}}
+	page, err := Audit(r, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if html := string(page); strings.Contains(html, "passten Kasse") || !strings.Contains(html, reconcileVerdicts[store.VerdictIncomplete]) ||
+		!strings.Contains(html, "nicht geprüft (nicht erreichbar)") {
+		t.Errorf("%s", html)
+	}
+	r.Reconciliation.Sources = r.Reconciliation.Sources[:1]
+	page, _ = Audit(r, "")
+	if !strings.Contains(string(page), "<p>Stand 14.02.2026, 10:30 Uhr: Zu diesem Zeitpunkt passten Kasse und Bereiche zusammen. Spätere Änderungen sind nicht berücksichtigt.</p>") {
+		t.Error("all clear missing")
+	}
+	// Not a single source: nothing compared, never all clear.
+	r.Reconciliation.Sources = nil
+	page, _ = Audit(r, "")
+	if html := string(page); strings.Contains(html, "passten Kasse") || !strings.Contains(html, reconcileVerdicts[store.VerdictNoSources]) {
+		t.Errorf("%s", html)
+	}
+}
+
+// TestAuditReconciliationDisconnected: a source disconnected in the
+// inbox (F8-ii-d) is "nicht geprüft" in the words of the meeting, and the
+// verdict says why it is incomplete: only disconnected, disconnected and
+// not answered, or beside a deviation. Never all clear.
+func TestAuditReconciliationDisconnected(t *testing.T) {
+	disc := store.RecordedSource{Module: "spenden", Name: &store.SourceName{De: "Spenden", En: "Donations"}, CutoffOn: "2025-03-01", State: store.ReconcileDisconnected}
+	clean := store.RecordedSource{Module: "beitraege", CutoffOn: "2025-01-01", State: store.ReconcileComplete,
+		Groups: &store.ReconcileGroups{Booked: store.CashGroup{Count: 3, InCents: 9_000}}}
+	failed := store.RecordedSource{Module: "imkerei", CutoffOn: "2025-01-01", State: store.SourceUnavailable}
+	deviating := clean
+	deviating.Groups = &store.ReconcileGroups{Gone: store.CashGroup{Count: 1, InCents: 100}}
+	const not = "<p>nicht geprüft (der Bereich war zu diesem Zeitpunkt nicht angeschlossen)</p>"
+	for _, tc := range []struct {
+		name    string
+		sources []store.RecordedSource
+		want    []string
+		golden  string
+	}{
+		{"only disconnected", []store.RecordedSource{clean, disc},
+			[]string{"10:30 Uhr: " + ReconcileOnlyDisconnected + " Spätere", not, "<h3>Spenden</h3>"}, "audit_note_disconnected.html"},
+		{"disconnected and not answered", []store.RecordedSource{clean, disc, failed},
+			[]string{"10:30 Uhr: " + ReconcileBothIncomplete + " Spätere", not, "<p>nicht geprüft (nicht erreichbar)</p>"}, ""},
+		{"deviation and disconnected", []store.RecordedSource{deviating, disc},
+			[]string{reconcileVerdicts[store.VerdictDeviations] + " " + ReconcileAlsoDisconnected + " Spätere", not}, ""},
+		{"deviation, disconnected and not answered", []store.RecordedSource{deviating, disc, failed},
+			[]string{reconcileVerdicts[store.VerdictDeviations] + " " + ReconcileAlso + " " + ReconcileAlsoDisconnected + " Spätere"}, ""},
+	} {
+		r := auditReport(false)
+		r.Reconciliation = reconciled()
+		// The stored verdict is not trusted; the report judges anew.
+		r.Reconciliation.Verdict = store.VerdictOK
+		r.Reconciliation.Sources = tc.sources
+		page, err := Audit(r, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		html := string(page)
+		for _, want := range tc.want {
+			if !strings.Contains(html, want) {
+				t.Errorf("%s lacks %q", tc.name, want)
+			}
+		}
+		section := html[strings.Index(html, "<h2>Abstimmung"):strings.Index(html, "<h2>Stichprobe</h2>")]
+		for _, bad := range []string{"passten Kasse", "getrennt", "Eingangskorb", "Quelle", "{{", "%!"} {
+			if strings.Contains(section, bad) {
+				t.Errorf("%s has %q", tc.name, bad)
+			}
+		}
+		if strings.Contains(section, reconcileVerdicts[store.VerdictIncomplete]) {
+			t.Errorf("%s says that every source was asked: %q", tc.name, section)
+		}
+		if tc.golden != "" {
+			golden(t, tc.golden, html)
+		}
+	}
+}
+
+// TestReconcileWording: why a source is not checked says on paper what
+// the audit page says (reconciliation.state.* in
+// web/finanzen/src/locales/de.json). The rest of the section has words of
+// its own for readers who never saw the page: no word of the software,
+// every verdict with "zu diesem Zeitpunkt" or as not to be told.
+func TestReconcileWording(t *testing.T) {
+	raw, err := os.ReadFile("../../../../web/finanzen/src/locales/de.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var de struct {
+		Reconciliation struct {
+			State map[string]string `json:"state"`
+		} `json:"reconciliation"`
+	}
+	if err := json.Unmarshal(raw, &de); err != nil {
+		t.Fatal(err)
+	}
+	ui := de.Reconciliation
+	// complete is no reason, and disconnected has its own words on paper
+	// (the page names the day, the report does not keep it).
+	if len(ui.State) != len(reconcileStates)+2 || ui.State[store.ReconcileDisconnected] == "" || !store.KnownReconcileState(store.ReconcileDisconnected) {
+		t.Errorf("%d states in the UI", len(ui.State))
+	}
+	for k, want := range reconcileStates {
+		if ui.State[k] != want || !store.KnownReconcileState(k) {
+			t.Errorf("state.%s = %q, want %q", k, ui.State[k], want)
+		}
+	}
+	texts := []string{ReconcileTitle, ReconcileIntro, ReconcileVerdict, ReconcileRecorded, ReconcileAlso, ReconcileCutoff,
+		ReconcileDisconnected, ReconcileAlsoDisconnected, ReconcileOnlyDisconnected, ReconcileBothIncomplete}
+	for _, g := range reconcileGroups {
+		texts = append(texts, g.name)
+	}
+	for k, v := range reconcileVerdicts {
+		texts = append(texts, v)
+		if !strings.Contains(v, "zu diesem Zeitpunkt") && !strings.Contains(v, "Zu diesem Zeitpunkt") && k != store.VerdictNoSources {
+			t.Errorf("verdict %s is no snapshot: %q", k, v)
+		}
+	}
+	for _, s := range texts {
+		for _, word := range []string{"Eingangskorb", "Quelle", "Stichtag", "verknüpft", "überholt", "abgeholt", "System", "Modul", "getrennt"} {
+			if strings.Contains(s, word) {
+				t.Errorf("%q says %q", s, word)
+			}
+		}
+	}
+	if n := strings.Count(strings.Join(texts, "\n"), "passten Kasse"); n != 1 {
+		t.Errorf("%d all clear", n)
+	}
+}
+
+// TestReconcileHelp: the help on recording quotes the section word for
+// word, as %s stands the date there.
+func TestReconcileHelp(t *testing.T) {
+	raw, err := os.ReadFile("../../../../docs/hilfe/de/finanzen-abstimmung-festhalten.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	help := string(raw)
+	for _, want := range []string{ReconcileTitle, ReconcileIntro, ReconcileAlso, reconcileVerdicts[store.VerdictOK], reconcileVerdicts[store.VerdictNoSources],
+		"Spätere Änderungen sind nicht berücksichtigt.", "Für diesen Bericht festgehalten am", "Berücksichtigt ab", "nicht geprüft (nicht erreichbar)",
+		"nicht geprüft (" + ReconcileDisconnected + ")"} {
+		if !strings.Contains(help, want) {
+			t.Errorf("the help lacks %q", want)
+		}
+	}
+}

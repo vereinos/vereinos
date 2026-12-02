@@ -1050,6 +1050,9 @@ type AuditReport struct {
 	Discharge        string
 	AuditorsExpected int
 	Auditors         []AuditSignature
+	// Reconciliation is the state recorded for the closing of the draft
+	// no later than the draft was opened (F8-iv-b); nil without one.
+	Reconciliation *AuditReconciliation
 }
 
 // AuditDraftReport is the report of the draft id; ErrNotFound without
@@ -1107,6 +1110,11 @@ func auditReport(ctx context.Context, q querier, d *AuditDraft, closingID string
 		Scan(&out.ClosedAt, &out.ChainHead, &out.EntryCount, &out.CountCount)
 	if err != nil {
 		return AuditReport{}, fmt.Errorf("store: audit report: %w", err)
+	}
+	// Both times are formatTime: as strings they sort as times.
+	out.Reconciliation, err = recordedReconciliation(ctx, q, `WHERE year = ? AND closing_id = ? AND recorded_at <= ?`, d.Year, closingID, d.CreatedAt)
+	if err != nil {
+		return AuditReport{}, err
 	}
 	return out, nil
 }

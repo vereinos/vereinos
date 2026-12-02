@@ -154,6 +154,8 @@ type Store interface {
 	UnlinkInbox(ctx context.Context, n int64, sub string) (store.InboxDecision, error)
 	DisconnectSource(ctx context.Context, module string, open int, sub string) (store.Disconnected, error)
 	InboxDecisionsBy(ctx context.Context, sub string) (bool, error)
+	RecordReconciliation(ctx context.Context, year int, in store.ReconciliationInput, sub string) (store.AuditReconciliation, error)
+	RecordedReconciliation(ctx context.Context, year int) (*store.AuditReconciliation, error)
 }
 
 // Directory checks role and department IDs against the core, lists the
@@ -226,13 +228,16 @@ type server struct {
 	Config
 	log       *slog.Logger
 	approvals *approvalnotice.Notice
+	// held keeps the last reconciliation per account and year until it
+	// is recorded or expires (F8-iv-b).
+	held *heldReconciliations
 }
 
 // New returns the handler of the module.
 func New(cfg Config) http.Handler { return newServer(cfg).handler() }
 
 func newServer(cfg Config) *server {
-	s := &server{Config: cfg, log: cfg.Logger, approvals: newApprovalNotice(cfg)}
+	s := &server{Config: cfg, log: cfg.Logger, approvals: newApprovalNotice(cfg), held: newHeldReconciliations(time.Now)}
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
@@ -334,7 +339,8 @@ func (rt route) allows(sess *session.Session) bool {
 // confirming and declining approvals any right of approvalRights, then
 // mayDecide by action (a sub cash box reads and withdraws its own), the audit page and the drafts
 // of the audit note finanzen.pruefen (its report finanzen.lesen, the
-// reconciliation with the sources finanzen.lesen with finanzen.pruefen, F8-iv), every other change, the departments and roles of the
+// reconciliation with the sources finanzen.lesen with finanzen.pruefen, F8-iv, recording it
+// and reading the recorded state the same, F8-iv-b), every other change, the departments and roles of the
 // core, the sub cash boxes and the setup wizard (reading its state too)
 // finanzen.einrichten; opening and closing a cash box both
 // finanzen.einrichten and finanzen.buchen (R3-j); the ledger inbox reading
@@ -395,6 +401,8 @@ func (s *server) routes() []route {
 		{pattern: "POST /api/years/{year}/audit/drafts", right: RightAudit, handler: s.createAuditDraft},
 		{pattern: "GET /api/years/{year}/audit/report", right: RightRead, handler: s.getAuditReport},
 		{pattern: "GET /api/years/{year}/audit/reconciliation", allRights: []string{RightRead, RightAudit}, handler: s.getAuditReconciliation},
+		{pattern: "POST /api/years/{year}/audit/reconciliation/record", allRights: []string{RightRead, RightAudit}, handler: s.recordAuditReconciliation},
+		{pattern: "GET /api/years/{year}/audit/reconciliation/recorded", allRights: []string{RightRead, RightAudit}, handler: s.getRecordedReconciliation},
 		{pattern: "POST /api/audit-drafts/{id}/sign", right: RightAudit, handler: s.signAuditDraft},
 		{pattern: "POST /api/audit-drafts/{id}/discard", right: RightAudit, handler: s.discardAuditDraft},
 		{pattern: "GET /api/audit-drafts/{id}/report", right: RightAudit, handler: s.getAuditDraftReport},

@@ -52,9 +52,15 @@ describe('texts', () => {
       expect(text.split('\n').length).toBeLessThanOrEqual(60);
     }
     expect(t('inbox.reason.disconnected')).toBe('Quelle getrennt');
+    // Back come only those ignored by disconnecting; what was ignored by hand stays (UX review 1).
     expect(t('inbox.wizard.cutoff.reconnect')).toBe(
-      'Ignorierte Vorschläge ab dem neuen Stichtag kommen wieder, außer die Quelle hat sie ersetzt oder storniert. Doppelt kommt nichts.',
+      'Vorschläge mit dem Grund „Quelle getrennt“ kommen ab dem neuen Stichtag als offene Vorschläge zurück, außer die Quelle hat sie ersetzt oder storniert. Die vor dem Stichtag stehen unter „Ignoriert“ mit „vor dem Stichtag“. Was du selbst ignoriert hast, bleibt ignoriert. Doppelt kommt nichts.',
     );
+    expect(tEn('inbox.wizard.cutoff.reconnect')).toContain('What you ignored yourself stays ignored.');
+    expect(helpDe).toContain('Was du selbst ignoriert hast, bleibt ignoriert.');
+    expect(helpEn).toContain('What you ignored yourself stays ignored.');
+    expect(t('inbox.disconnected.meaning')).toMatch(/kommen beim Wiederanschließen zurück\.$/);
+    expect(tEn('inbox.disconnected.meaning')).toMatch(/come back when you connect it again\.$/);
   });
 
   it('has a text for every refusal, in German and English', () => {
@@ -189,6 +195,9 @@ describe('a disconnected source', () => {
     await until(() => app.text().includes(t('inbox.wizard.cutoff.title')));
     expect(app.text()).toContain(t('inbox.wizard.step', { step: 2, steps: 3 }));
     expect(app.text()).toContain(t('inbox.wizard.cutoff.reconnect'));
+    // Connecting again always works: the rule of changing the cutoff is not said here.
+    expect(app.text()).not.toContain(t('inbox.wizard.cutoff.fixed'));
+    expect([...app.container.querySelectorAll('a')].some((a) => a.getAttribute('href')?.endsWith('/hilfe/finanzen-eingangskorb-trennen#wieder-anschliessen'))).toBe(true);
     expect(field(app.container, t('inbox.wizard.cutoff.label')).value).toBe('2026-03-01');
     expect(controls(app.container)).toEqual(expect.arrayContaining([t('inbox.wizard.later'), t('inbox.wizard.notNow')]));
     await click(button(app.container, t('action.next')));
@@ -205,6 +214,7 @@ describe('a disconnected source', () => {
     await click(button(app.container, t('action.next')));
     await until(() => app.text().includes(t('inbox.wizard.cutoff.title')));
     expect(app.text()).not.toContain(t('inbox.wizard.cutoff.reconnect'));
+    expect(app.text()).toContain(t('inbox.wizard.cutoff.fixed'));
   });
 
   it('a proposal ignored by disconnecting says how it comes back, without "Zurücknehmen"', async () => {

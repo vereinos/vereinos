@@ -318,7 +318,11 @@ function YearView({ year, closed, onNotice }: { year: number; closed: boolean; o
         <DraftCard a={a} draft={a.draft} name={name} steps={steps} />
       ) : null}
       <Facts a={a} name={name} />
-      <AuditReconciliationSection year={year} />
+      <AuditReconciliationSection
+        year={year}
+        lock={open ? 'open' : a.audit ? 'audited' : a.draft ? 'draft' : a.me.conflict ? 'conflict' : null}
+        closingId={a.closing?.id ?? null}
+      />
       {!open && !a.audit && !a.draft && (a.me.conflict ? <p className="text-body-medium text-on-surface-variant">{t('audit.conflict.noDraft')}</p> : <CreateForm a={a} steps={steps} />)}
     </div>
   );

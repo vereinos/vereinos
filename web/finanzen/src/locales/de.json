@@ -2148,7 +2148,8 @@
         "hintDefault": "Vorschlag: 1. Januar des frühesten offenen Geschäftsjahres.",
         "need": "Bitte wähle einen Tag.",
         "help": "Hilfe zum Stichtag",
-        "reconnect": "Ignorierte Vorschläge ab dem neuen Stichtag kommen wieder, außer die Quelle hat sie ersetzt oder storniert. Doppelt kommt nichts."
+        "reconnect": "Vorschläge mit dem Grund „Quelle getrennt“ kommen ab dem neuen Stichtag als offene Vorschläge zurück, außer die Quelle hat sie ersetzt oder storniert. Die vor dem Stichtag stehen unter „Ignoriert“ mit „vor dem Stichtag“. Was du selbst ignoriert hast, bleibt ignoriert. Doppelt kommt nichts.",
+        "reconnectHelp": "Hilfe zum Wieder anschließen"
       },
       "check": {
         "title": "Prüfen und anschließen",
@@ -2610,7 +2611,7 @@
     },
     "disconnected": {
       "since": "Getrennt seit {{date}}",
-      "meaning": "Die Kasse holt von dieser Quelle nichts ab und meldet keine Störungen. Ihre Vorschläge bleiben erhalten: Offene stehen unter „Ignoriert“ mit „Quelle getrennt“.",
+      "meaning": "Die Kasse holt von dieser Quelle nichts ab und meldet keine Störungen. Ihre Vorschläge bleiben erhalten: Offene stehen unter „Ignoriert“ mit „Quelle getrennt“ und kommen beim Wiederanschließen zurück.",
       "conflicts_one": "1 Konflikt ist noch offen. Behalte ihn, sonst lässt sich das Jahr nicht abschließen.",
       "conflicts_other": "{{count}} Konflikte sind noch offen. Behalte sie, sonst lässt sich das Jahr nicht abschließen.",
       "reconnect": "Wieder anschließen",
@@ -2696,8 +2697,8 @@
     "needRead": "Für die Abstimmung braucht es zusätzlich das Recht Lesen („Kassenbuch, Konten und Auswertungen ansehen“). Das gibt die Administration in eurer Rolle.",
     "loading": "Die Kasse gleicht mit den Quellen ab. Das kann bis zu 20 Sekunden dauern.",
     "again": "Erneut abgleichen",
-    "checkedAt": "Stand der Abstimmung: {{time}}",
-    "notStored": "Die Abstimmung wird nicht gespeichert; die Seite merkt sich das Ergebnis nur kurz (etwa eine Minute). Für ein neues tippt „Erneut abgleichen“. Sie steht weder im Prüfentwurf noch im Prüfbericht. Notiert das Ergebnis mit Datum und Uhrzeit, wenn es für eure Prüfung wichtig ist.",
+    "checkedAt": "Ergebnis der Abstimmung von {{time}}",
+    "kept": "Kommt ihr innerhalb einer Minute auf diese Seite zurück, seht ihr dieses Ergebnis wieder; danach gleicht die Seite neu ab. Festhalten lässt es sich bis 15 Minuten nach der Abstimmung. In Prüfentwurf und Prüfbericht kommt es nur, wenn ihr es mit „Ergebnis festhalten“ festhaltet, bevor ihr den Prüfentwurf anlegt.",
     "busy": "Es läuft gerade eine Abstimmung. In ein paar Sekunden könnt ihr erneut abgleichen.",
     "waiting": "Kurze Pause nach der letzten Abstimmung. Gleich geht es weiter …",
     "notChecked": "Die Einträge dieser Quelle sind nicht geprüft.",
@@ -2775,6 +2776,56 @@
     "missingItem": "Kennung des Eintrags: {{id}} (Version {{rev}})",
     "goneItem": "{{day}} · {{kind}} · {{amount}} · {{state}}",
     "truncated": "Hier stehen die ersten {{max}} von {{count}}.",
-    "disconnected": "Eine getrennte Quelle wird nicht abgefragt. Solange sie getrennt ist, lautet das Ergebnis nie „passt“, auch wenn alles andere übereinstimmt."
+    "disconnected": "Eine getrennte Quelle wird nicht abgefragt. Solange sie getrennt ist, lautet das Ergebnis nie „passt“, auch wenn alles andere übereinstimmt.",
+    "onlyDisconnected": "Mindestens eine Quelle ist im Eingangskorb getrennt und wurde darum nicht abgefragt. Solange das so ist, lautet das Ergebnis nie „passt“, auch wenn alles andere übereinstimmt. Soll sie geprüft werden, im Eingangskorb wieder anschließen.",
+    "record": {
+      "heading": "Festgehaltener Stand für den Prüfbericht",
+      "help": "Hilfe zum Festhalten",
+      "none": "Noch kein Stand festgehalten. Ohne festgehaltenen Stand steht die Abstimmung nicht in Prüfentwurf und Prüfbericht.",
+      "what": "Haltet das Ergebnis von {{time}} fest, wenn es in Prüfentwurf und Prüfbericht stehen soll.",
+      "button": "Ergebnis festhalten",
+      "replaceButton": "Festgehaltenen Stand ersetzen",
+      "title": "Ergebnis der Abstimmung für {{year}} festhalten?",
+      "replaceTitle": "Festgehaltenen Stand für {{year}} ersetzen?",
+      "text": "Festgehalten wird das Ergebnis von {{time}}, so wie es auf dieser Seite steht: das Gesamturteil und je Quelle Stichtag, Gruppen und Beträge.",
+      "server": "Die Zahlen nimmt die Kasse aus ihrer eigenen Abstimmung, nicht aus dieser Seite. Kennungen einzelner Einträge werden nicht festgehalten.",
+      "first": "Das Ergebnis kommt in den Prüfentwurf und den Prüfbericht des Jahres.",
+      "replace": "Der festgehaltene Stand mit dem Ergebnis von {{recorded}} wird ersetzt. In Prüfentwurf und Prüfbericht kommt nur das neue Ergebnis.",
+      "until": "Ersetzen könnt ihr ihn, bis ihr den Prüfentwurf anlegt. Danach bleibt er so.",
+      "confirm": "Festhalten",
+      "replaceConfirm": "Ersetzen",
+      "recorded": "Ergebnis von {{time}} – {{verdict}}",
+      "recordedAt": "Festgehalten am {{time}}.",
+      "current": "Dieses Ergebnis von {{time}} ist festgehalten. Bis zum Prüfentwurf könnt ihr es durch ein neues ersetzen.",
+      "newer": "Im Prüfbericht steht weiter das festgehaltene Ergebnis von {{recorded}}. Das neue Ergebnis von {{time}} kommt erst dorthin, wenn ihr den festgehaltenen Stand ersetzt.",
+      "verdict": {
+        "no_sources": "keine Quelle angeschlossen",
+        "deviations": "Kasse und Quellen weichen ab",
+        "incomplete": "nicht jede Quelle hat vollständig geantwortet",
+        "disconnected": "eine Quelle war getrennt und wurde nicht abgefragt",
+        "pending": "noch nicht alles abgeholt oder entschieden",
+        "ok": "Kasse und Quellen stimmen überein"
+      },
+      "state": {
+        "open": "Ersetzen könnt ihr diesen Stand, bis ihr den Prüfentwurf anlegt: Gleicht erneut ab und ersetzt ihn dann. Mit dem Prüfentwurf ist er eingefroren.",
+        "draft": "Mit dem Prüfentwurf ist dieser Stand eingefroren; er steht im Bericht des Entwurfs. Ersetzen geht erst wieder, wenn der Entwurf verworfen ist.",
+        "audited": "Dieser Stand steht im Prüfbericht und ändert sich nicht mehr.",
+        "oldClosing": "Dieser Stand gehört zu einem früheren Abschluss des Jahres und kommt nicht in den Prüfbericht. Gleicht erneut ab und haltet neu fest."
+      },
+      "locked": {
+        "open": "Festhalten geht erst, wenn das Jahr abgeschlossen ist. Abschließen kann, wer das Recht „Abschließen“ hat, meist der Kassenwart.",
+        "draft": "Festhalten geht nicht mehr: Es gibt einen Prüfentwurf, und mit ihm ist der Stand eingefroren. Wer neu festhalten will, verwirft zuerst den Entwurf. Das kann jede Person mit dem Recht „Kasse prüfen“, die im Jahr nicht an der Kasse mitgearbeitet hat.",
+        "audited": "Festhalten geht nicht mehr: Das Jahr ist geprüft, und der Prüfbericht ändert sich nicht.",
+        "conflict": "Festhalten könnt ihr hier nicht, weil ihr in diesem Jahr an der Kasse mitgearbeitet habt. Das macht eine andere Person mit dem Recht „Kasse prüfen“."
+      },
+      "error": {
+        "reconciliation_expired": "Dieses Ergebnis ist zu alt zum Festhalten. Gleicht erneut ab und haltet dann fest.",
+        "draft_open": "Inzwischen gibt es einen Prüfentwurf, damit ist der Stand eingefroren. Die Seite ist neu geladen. Wer neu festhalten will, verwirft zuerst den Entwurf.",
+        "audited": "Das Jahr ist inzwischen geprüft, darum lässt sich nichts mehr festhalten. Die Seite ist neu geladen.",
+        "year_open": "Das Jahr ist inzwischen wieder offen. Festhalten geht erst nach dem nächsten Abschluss. Die Seite ist neu geladen.",
+        "auditor_is_bookkeeper": "Ihr habt in diesem Jahr an der Kasse mitgearbeitet und könnt darum nichts festhalten. Das macht eine andere Person mit dem Recht „Kasse prüfen“.",
+        "restore_unconfirmed": "Nach einer Wiederherstellung ist das Festhalten gesperrt, bis die nächsten Belegnummern bestätigt sind. Fragt den Kassenwart und haltet danach fest."
+      }
+    }
   }
 }

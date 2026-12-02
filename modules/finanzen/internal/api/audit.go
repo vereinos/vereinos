@@ -157,12 +157,17 @@ func (s *server) discardAuditDraft(w http.ResponseWriter, r *http.Request, sess 
 }
 
 // getAuditDraftReport is GET /api/audit-drafts/{id}/report: the report
-// of a draft to print, marked "Entwurf".
-func (s *server) getAuditDraftReport(w http.ResponseWriter, r *http.Request, _ *session.Session, _ scope) {
+// of a draft to print, marked "Entwurf". The recorded reconciliation only
+// with finanzen.lesen beside finanzen.pruefen: its numbers are those of
+// the ledger inbox.
+func (s *server) getAuditDraftReport(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	rep, err := s.Store.AuditDraftReport(r.Context(), r.PathValue("id"))
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if !sess.Has(RightRead) {
+		rep.Reconciliation = nil
 	}
 	page, err := printout.Audit(rep, s.clubName(r.Context()))
 	s.writePage(w, r, page, err)

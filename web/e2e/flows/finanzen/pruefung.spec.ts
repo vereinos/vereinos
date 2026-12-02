@@ -129,8 +129,12 @@ async function reconciliation(page: Page, vos: { check: (name: string) => Promis
   await expect(verdict).not.toContainText('passen zusammen');
   await expect(section.locator('[data-reconcile-status]')).toHaveAttribute('role', 'status');
   const note = section.locator('[data-reconcile-note]');
-  await expect(note).toContainText(t('reconciliation.notStored'));
+  await expect(note).toContainText(t('reconciliation.kept'));
   await expect(note).toContainText(t('reconciliation.checkedAt', { time: '' }).trim());
+  // The running year is open: no "Ergebnis festhalten", a sentence why (F8-iv-b; recording itself: flows/finanzen-vorjahr/pruefung.spec.ts).
+  const record = section.locator('[data-reconcile-record]');
+  await expect(record.locator('[data-record-locked="open"]')).toHaveText(t('reconciliation.record.locked.open'));
+  await expect(record.getByRole('button', { name: t('reconciliation.record.button'), exact: true })).toHaveCount(0);
   const donations = section.locator('[data-reconcile-source="spenden"]');
   await expect(donations.locator('[data-reconcile-state]')).toHaveText(t('reconciliation.state.complete'));
   await expect(donations.locator('[data-group="missing_in_cash"] [data-count]')).toHaveText('0');
@@ -157,7 +161,8 @@ async function reconciliation(page: Page, vos: { check: (name: string) => Promis
     return;
   }
   await checkAt(vos, info, verdict, 'Abstimmung, Gesamturteil');
-  await checkAt(vos, info, note, 'Abstimmung, nicht im Prüfbericht');
+  await checkAt(vos, info, note, 'Abstimmung, nur festgehalten im Prüfbericht');
+  await checkAt(vos, info, record, 'Abstimmung, Festhalten erst nach dem Abschluss');
   await checkAt(vos, info, donations, open ? 'Abstimmung, Spenden noch offen' : 'Abstimmung, Spenden passt');
   await checkAt(vos, info, volunteers.locator('[data-reconcile-finding]'), 'Abstimmung, Ehrenamt weicht ab');
   await checkAt(vos, info, volunteers.locator('[data-reconcile-hint="missing_in_cash"]'), 'Abstimmung, Ehrenamt fehlt in der Kasse');

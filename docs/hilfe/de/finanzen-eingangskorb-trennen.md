@@ -42,4 +42,4 @@ Nach **Anschließen** liest die Kasse beim nächsten Abholen alle Einträge der 
 
 ## Abstimmung {#abstimmung}
 
-In der [Abstimmung](/hilfe/finanzen-abstimmung#stoerungen) steht eine getrennte Quelle mit **getrennt seit …**. Die Kasse fragt sie nicht ab. Deshalb lautet das Ergebnis dann nie „passt“, auch wenn alles andere übereinstimmt. Wird sie wieder angeschlossen, prüft die nächste Abstimmung auch sie. Bleibt sie getrennt, bleibt es so.
+In der [Abstimmung](/hilfe/finanzen-abstimmung#stoerungen) steht eine getrennte Quelle mit **getrennt seit …**. Die Kasse fragt sie nicht ab. Deshalb lautet das Ergebnis dann nie „passt“, auch wenn alles andere übereinstimmt. Wird sie wieder angeschlossen, prüft die nächste Abstimmung auch sie. Bleibt sie getrennt, bleibt es so. Wird ein Stand mit getrennter Quelle festgehalten, steht sie im Prüfbericht als „nicht geprüft“ ([Abstimmung festhalten](/hilfe/finanzen-abstimmung-festhalten#bericht)).

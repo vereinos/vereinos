@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Input } from '@vereinos/ui/components/input';
 import { SetupWizard } from '@vereinos/ui/components/setup-wizard';
 import { formatDay, isDay } from '@/lib/format';
-import { INBOX_HELP, inboxApi, offered, sourceName } from '@/lib/inbox';
+import { DISCONNECT_HELP, INBOX_HELP, inboxApi, offered, sourceName } from '@/lib/inbox';
 import type { WizardDraft } from '@/lib/inbox-hint';
 import type { CoreSource, InboxSource } from '@/types';
 import { Choice } from './choice';
@@ -126,14 +126,19 @@ export function ConnectWizard({
       )}
       {name === 'cutoff' && (
         <>
-          <div className="flex flex-nowrap items-start gap-1">
-            <p className="text-body-medium">{t('inbox.wizard.cutoff.fixed')}</p>
-            <HelpLink href={`${INBOX_HELP}#stichtag`} iconOnly label={t('inbox.wizard.cutoff.help')} className="-mt-3 shrink-0" />
-          </div>
-          {disconnected.includes(module) && (
-            <p className="text-body-medium" data-inbox-wizard-reconnect="">
-              {t('inbox.wizard.cutoff.reconnect')}
-            </p>
+          {/* Connecting again always works, so the rule of changing the cutoff does not fit there; what comes back does. */}
+          {disconnected.includes(module) ? (
+            <div className="flex flex-nowrap items-start gap-1">
+              <p className="text-body-medium" data-inbox-wizard-reconnect="">
+                {t('inbox.wizard.cutoff.reconnect')}
+              </p>
+              <HelpLink href={`${DISCONNECT_HELP}#wieder-anschliessen`} iconOnly label={t('inbox.wizard.cutoff.reconnectHelp')} className="-mt-3 shrink-0" />
+            </div>
+          ) : (
+            <div className="flex flex-nowrap items-start gap-1">
+              <p className="text-body-medium">{t('inbox.wizard.cutoff.fixed')}</p>
+              <HelpLink href={`${INBOX_HELP}#stichtag`} iconOnly label={t('inbox.wizard.cutoff.help')} className="-mt-3 shrink-0" />
+            </div>
           )}
           <Field label={t('inbox.wizard.cutoff.label')} hint={cutoffDefault ? t('inbox.wizard.cutoff.hintDefault') : undefined} error={need ? t(need) : undefined}>
             <Input
