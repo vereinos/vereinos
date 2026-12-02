@@ -234,7 +234,8 @@
       "setting_changed_approvalSettingMine": "Die Rolle für Benachrichtigungen ist nicht mehr die vom Antrag. Ziehe deinen Antrag zurück und beantrage die Rolle neu.",
       "unknown_role_approvalSetting": "Die beantragte Rolle gibt es im Verein nicht mehr. Nichts ist geändert, die Freigabe bleibt offen. Lehne den Antrag ab oder bitte die beantragende Person um einen neuen Antrag mit einer Rolle, die es gibt.",
       "unknown_role_approvalSettingMine": "Die beantragte Rolle gibt es im Verein nicht mehr. Ziehe deinen Antrag zurück und beantrage eine Rolle, die es gibt.",
-      "approval_pending_settings": "Für die Rolle für Benachrichtigungen wartet schon ein Antrag auf Freigabe. Nichts ist gespeichert. Unter „Freigaben“ lässt er sich bestätigen, ablehnen oder zurückziehen; danach kannst du neu beantragen."
+      "approval_pending_settings": "Für die Rolle für Benachrichtigungen wartet schon ein Antrag auf Freigabe. Nichts ist gespeichert. Unter „Freigaben“ lässt er sich bestätigen, ablehnen oder zurückziehen; danach kannst du neu beantragen.",
+      "read_required": "Dafür brauchst du zusätzlich das Recht „Kassenbuch, Konten und Auswertungen ansehen“. Das vergibt, wer im Verein Rollen verwalten darf."
     }
   },
   "banner": {
@@ -525,7 +526,8 @@
       "requestOff": "Ausschalten beantragen",
       "offRequested": "Ausschalten beantragt – wartet auf Freigabe durch eine zweite Person mit „Bestätigen“ oder „Einrichten“. {{notice}}",
       "waiting": "Ausschalten beantragt – wartet auf Freigabe durch eine zweite Person mit „Bestätigen“ oder „Einrichten“. Bis dahin bleibt es eingeschaltet. {{notice}}",
-      "toApprovals": "Zu den Freigaben"
+      "toApprovals": "Zu den Freigaben",
+      "whoRead": "Jeweils zusammen mit „Kassenbuch, Konten und Auswertungen ansehen“: Wer entscheidet, sieht, worüber."
     }
   },
   "accounts": {
@@ -2026,6 +2028,14 @@
       "declineTitle": "Antrag ablehnen?",
       "declineText": "Die Kasse bleibt offen. Ein neuer Antrag ist danach möglich.",
       "declineDone": "Antrag abgelehnt. Die Kasse bleibt offen."
+    },
+    "readNotice": {
+      "title": "Neu: Entscheiden braucht das Leserecht",
+      "text": "Seit dieser Version braucht Bestätigen und Ablehnen auch das Recht „{{read}}“. Wer nur „{{confirm}}“ hat, sieht nur noch, dass Freigaben warten. Öffne solche Rollen in der Rollenverwaltung und speichere sie: Das System trägt das Leserecht dabei von selbst ein.",
+      "confirmRight": "Freigaben als zweite Person bestätigen",
+      "ok": "Verstanden",
+      "roles": "Rollen verwalten",
+      "help": "Wer entscheiden darf"
     }
   },
   "approvalNotice": {
@@ -2838,6 +2848,37 @@
         "auditor_is_bookkeeper": "Ihr habt in diesem Jahr an der Kasse mitgearbeitet und könnt darum nichts festhalten. Das macht eine andere Person mit dem Recht „Kasse prüfen“.",
         "restore_unconfirmed": "Nach einer Wiederherstellung ist das Festhalten gesperrt, bis die nächsten Belegnummern bestätigt sind. Fragt den Kassenwart und haltet danach fest."
       }
+    }
+  },
+  "missingRead": {
+    "title": "Freigaben warten auf dich",
+    "titleNone": "Gerade wartet keine Freigabe auf dich",
+    "text": "Um sie zu prüfen, brauchst du zusätzlich das Recht „{{right}}“. Das vergibt, wer im Verein Rollen verwalten darf.",
+    "textNone": "Kommt eine dazu, brauchst du zum Prüfen zusätzlich das Recht „{{right}}“. Das vergibt, wer im Verein Rollen verwalten darf.",
+    "right": "Kassenbuch, Konten und Auswertungen ansehen",
+    "mine_one": "Du hast selbst {{count}} Antrag gestellt, der auf eine zweite Person wartet. Ohne das Recht läuft er nach 7 Tagen ab, wenn ihn niemand entscheidet.",
+    "mine_other": "Du hast selbst {{count}} Anträge gestellt, die auf eine zweite Person warten. Ohne das Recht laufen sie nach 7 Tagen ab, wenn sie niemand entscheidet.",
+    "toDesk": "Zum Schreibtisch",
+    "help": "Wer entscheiden darf, in der Hilfe",
+    "action": {
+      "REVERSE_one": "{{count}} Storno",
+      "REVERSE_other": "{{count}} Stornos",
+      "COUNT_DIFFERENCE_one": "{{count}} Zählung mit Differenz",
+      "COUNT_DIFFERENCE_other": "{{count}} Zählungen mit Differenz",
+      "CLOSE_YEAR_one": "{{count}} Jahresabschluss",
+      "CLOSE_YEAR_other": "{{count}} Jahresabschlüsse",
+      "OPEN_CASH_BOX_one": "{{count}} neue Kasse",
+      "OPEN_CASH_BOX_other": "{{count}} neue Kassen",
+      "CLOSE_CASH_BOX_one": "{{count}} Kasse zum Schließen",
+      "CLOSE_CASH_BOX_other": "{{count}} Kassen zum Schließen",
+      "ACCOUNT_CHANGE_one": "{{count}} Kontoänderung",
+      "ACCOUNT_CHANGE_other": "{{count}} Kontoänderungen",
+      "SETTING_CHANGE_one": "{{count}} Änderung der Einstellungen",
+      "SETTING_CHANGE_other": "{{count}} Änderungen der Einstellungen",
+      "FOUR_EYES_OFF_one": "{{count}} Antrag, das Vier-Augen-Prinzip auszuschalten",
+      "FOUR_EYES_OFF_other": "{{count}} Anträge, das Vier-Augen-Prinzip auszuschalten",
+      "other_one": "{{count}} weitere Freigabe",
+      "other_other": "{{count}} weitere Freigaben"
     }
   }
 }

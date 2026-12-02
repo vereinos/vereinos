@@ -116,6 +116,7 @@ export function FourEyesCard({ settings, onDone }: { settings: Settings; onDone:
             </div>
           ))}
         </dl>
+        <p className="text-body-medium text-on-surface-variant">{t('settings.fourEyes.whoRead')}</p>
       </div>
       <p className="text-body-medium text-on-surface-variant">{t('settings.fourEyes.text', { notice })}</p>
       {!waiting && (

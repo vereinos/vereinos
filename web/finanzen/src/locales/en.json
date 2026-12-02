@@ -234,7 +234,8 @@
       "setting_changed_approvalSettingMine": "The role for notifications is no longer the one of your request. Withdraw your request and request the role again.",
       "unknown_role_approvalSetting": "The requested role no longer exists in the club. Nothing is changed, the approval stays open. Decline the request or ask the requesting person for a new request with a role that exists.",
       "unknown_role_approvalSettingMine": "The requested role no longer exists in the club. Withdraw your request and request a role that exists.",
-      "approval_pending_settings": "A request for the role for notifications is already waiting for approval. Nothing is saved. Under “Approvals” it can be confirmed, declined or withdrawn; then you can request again."
+      "approval_pending_settings": "A request for the role for notifications is already waiting for approval. Nothing is saved. Under “Approvals” it can be confirmed, declined or withdrawn; then you can request again.",
+      "read_required": "For this you also need the right “View the cash book, accounts and reports”. Whoever manages roles in your club can give it to you."
     }
   },
   "banner": {
@@ -525,7 +526,8 @@
       "requestOff": "Request switching off",
       "offRequested": "Switching off requested – waiting for approval by a second person with “Confirm” or “Set up the treasury”. {{notice}}",
       "waiting": "Switching off requested – waiting for approval by a second person with “Confirm” or “Set up the treasury”. Until then it stays on. {{notice}}",
-      "toApprovals": "To the approvals"
+      "toApprovals": "To the approvals",
+      "whoRead": "Each together with “View the cash book, accounts and reports”: whoever decides sees what they decide."
     }
   },
   "accounts": {
@@ -2026,6 +2028,14 @@
       "declineTitle": "Decline the request?",
       "declineText": "The box stays open. A new request is possible afterwards.",
       "declineDone": "Request declined. The box stays open."
+    },
+    "readNotice": {
+      "title": "New: deciding needs the right to read",
+      "text": "Since this version, confirming and declining also need the right “{{read}}”. Anyone who only has “{{confirm}}” now only sees that approvals are waiting. Open such roles in the role management and save them: the system fills in the right to read by itself.",
+      "confirmRight": "Confirm approvals as the second person",
+      "ok": "Got it",
+      "roles": "Manage roles",
+      "help": "Who may decide"
     }
   },
   "approvalNotice": {
@@ -2838,6 +2848,37 @@
         "auditor_is_bookkeeper": "You worked on the books of this year and therefore cannot record anything. Someone else with the right “Audit the books” does it.",
         "restore_unconfirmed": "After a restore, recording is locked until the next receipt numbers are confirmed. Ask the treasurer and record afterwards."
       }
+    }
+  },
+  "missingRead": {
+    "title": "Approvals are waiting for you",
+    "titleNone": "No approval is waiting for you right now",
+    "text": "To review them, you also need the right “{{right}}”. Whoever manages roles in your club can give it to you.",
+    "textNone": "When one comes in, you also need the right “{{right}}” to review it. Whoever manages roles in your club can give it to you.",
+    "right": "View the cash book, accounts and reports",
+    "mine_one": "You made {{count}} request yourself that is waiting for a second person. Without the right it expires after 7 days unless someone decides it.",
+    "mine_other": "You made {{count}} requests yourself that are waiting for a second person. Without the right they expire after 7 days unless someone decides them.",
+    "toDesk": "To the desk",
+    "help": "Who may decide, in the help",
+    "action": {
+      "REVERSE_one": "{{count}} reversal",
+      "REVERSE_other": "{{count}} reversals",
+      "COUNT_DIFFERENCE_one": "{{count}} count with a difference",
+      "COUNT_DIFFERENCE_other": "{{count}} counts with a difference",
+      "CLOSE_YEAR_one": "{{count}} year-end closing",
+      "CLOSE_YEAR_other": "{{count}} year-end closings",
+      "OPEN_CASH_BOX_one": "{{count}} new cash box",
+      "OPEN_CASH_BOX_other": "{{count}} new cash boxes",
+      "CLOSE_CASH_BOX_one": "{{count}} cash box to close",
+      "CLOSE_CASH_BOX_other": "{{count}} cash boxes to close",
+      "ACCOUNT_CHANGE_one": "{{count}} account change",
+      "ACCOUNT_CHANGE_other": "{{count}} account changes",
+      "SETTING_CHANGE_one": "{{count}} change of the settings",
+      "SETTING_CHANGE_other": "{{count}} changes of the settings",
+      "FOUR_EYES_OFF_one": "{{count}} request to switch four eyes off",
+      "FOUR_EYES_OFF_other": "{{count}} requests to switch four eyes off",
+      "other_one": "{{count}} other approval",
+      "other_other": "{{count}} other approvals"
     }
   }
 }

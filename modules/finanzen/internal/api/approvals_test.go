@@ -22,7 +22,7 @@ func (b books) fourEyes(on bool) {
 	w := b.do(b.kasse, "PUT", "/api/settings", map[string]any{"small_business": true, "four_eyes": on})
 	if w.Code == http.StatusAccepted && !on {
 		a := decodeBody[settingsRequested](b.t, w).Approval
-		second := b.signIn("sub-zweite", RightConfirm)
+		second := b.signIn("sub-zweite", RightRead, RightConfirm)
 		mustStatus(b.t, b.do(second, "POST", "/api/approvals/"+a.ID+"/confirm", confirmBody(a.PayloadSHA256)), http.StatusOK)
 		return
 	}
@@ -149,7 +149,7 @@ func TestFourEyesFlow(t *testing.T) {
 	// The requesting account, now with bestaetigen as well: same_person.
 	again := b.signIn("sub-buchen", RightRead, RightBook, RightConfirm)
 	wantError(t, b.do(again, "POST", "/api/approvals/"+a.ID+"/confirm", confirmBody(a.PayloadSHA256)), http.StatusForbidden, "same_person")
-	vorstand := b.signIn("sub-vorstand", RightConfirm)
+	vorstand := b.signIn("sub-vorstand", RightRead, RightConfirm)
 	wantError(t, b.do(vorstand, "POST", "/api/approvals/"+a.ID+"/confirm", map[string]any{"confirm": true}), http.StatusConflict, "payload_mismatch")
 	wantError(t, b.do(vorstand, "POST", "/api/approvals/"+a.ID+"/confirm", confirmBody(strings.Repeat("0", 64))), http.StatusConflict, "payload_mismatch")
 	wantError(t, b.do(vorstand, "POST", "/api/approvals/"+a.ID+"/confirm", map[string]any{"payload_sha256": a.PayloadSHA256}), http.StatusBadRequest, "unconfirmed")
@@ -196,7 +196,7 @@ func TestFourEyesFlow(t *testing.T) {
 func TestFourEyesLater(t *testing.T) {
 	b, marker := restoreBooks(t)
 	b.fourEyes(true)
-	vorstand := b.signIn("sub-vorstand", RightConfirm)
+	vorstand := b.signIn("sub-vorstand", RightRead, RightConfirm)
 	e := b.book(b.income(b.bank.ID, "2026-11-20", 100))[0]
 	a := b.requestReverse(b.kasse, e.ID)
 	if err := os.WriteFile(marker, []byte("2026-11-25T03:00:00Z\n"), 0o600); err != nil {
@@ -275,7 +275,7 @@ func TestFourEyesRights(t *testing.T) {
 		t.Fatalf("%s", w.Body.String())
 	}
 	// Another account with buchen only declines and confirms.
-	buchen := b.signIn("sub-buchen", RightBook)
+	buchen := b.signIn("sub-buchen", RightRead, RightBook)
 	mustStatus(t, b.do(buchen, "POST", "/api/approvals/"+onBank.ID+"/cancel", confirmed), http.StatusOK)
 	mustStatus(t, b.do(buchen, "POST", "/api/approvals/"+notMine.ID+"/confirm", confirmBody(notMine.PayloadSHA256)), http.StatusOK)
 	if s := b.query(`SELECT state FROM approvals WHERE id = ?`, onBank.ID); s != "DECLINED" {
@@ -292,7 +292,7 @@ func TestFourEyesSubjects(t *testing.T) {
 	e1 := b.book(b.income(b.bank.ID, "2026-11-20", 100))[0]
 	e2 := b.book(b.income(b.bank.ID, "2026-11-20", 200))[0]
 	done := b.requestReverse(b.kasse, e1.ID)
-	vorstand := b.signIn("sub-vorstand", RightConfirm)
+	vorstand := b.signIn("sub-vorstand", RightRead, RightConfirm)
 	mustStatus(t, b.do(vorstand, "POST", "/api/approvals/"+done.ID+"/confirm", confirmBody(done.PayloadSHA256)), http.StatusOK)
 	open := b.requestReverse(b.kasse, e2.ID)
 
