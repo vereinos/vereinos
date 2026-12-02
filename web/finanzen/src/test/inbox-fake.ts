@@ -1,6 +1,7 @@
 import { vi } from 'vitest';
 import type { CoreSource, CutoffChange, FetchResult, InboxCandidate, InboxProposal, InboxSource } from '@/types';
-import { RIGHT_BOOK, RIGHT_READ } from '@/types';
+import { ACTION_REVERSE, RIGHT_BOOK, RIGHT_READ } from '@/types';
+import { permissionsOf } from '@/lib/rights';
 import type { Call, FakeServer } from './fake-server';
 
 type Answer = { status: number; body?: unknown };
@@ -270,13 +271,19 @@ export class InboxFake {
     return no(404, 'not_found');
   }
 
-  /** it with the entry to reverse as the server sees it now: its reversal, or an approval of it still pending. */
+  /**
+   * it with the entry to reverse as the server sees it now: its reversal, or an approval of it still pending;
+   * the id of that approval only for one who may decide it, as GET /api/inbox/{n}.
+   */
   private withReverse(it: InboxProposal): InboxProposal {
     const r = it.proposal.reverse;
     if (!r) return it;
     const e = this.server.entries.find((x) => x.id === r.entry_id);
     const approval = this.server.approvals.find((a) => a.state === 'PENDING' && a.object_id === r.entry_id);
-    it.proposal.reverse = { ...r, reversed_by_id: e ? e.reversed_by_id : r.reversed_by_id, approval_id: e ? (approval?.id ?? null) : r.approval_id };
+    const pending = e ? approval !== undefined : r.approval_pending;
+    const id = e ? (approval?.id ?? null) : r.approval_id;
+    const decide = permissionsOf(this.server.rights).mayDecide(ACTION_REVERSE);
+    it.proposal.reverse = { ...r, reversed_by_id: e ? e.reversed_by_id : r.reversed_by_id, approval_id: decide ? id : null, approval_pending: pending };
     return it;
   }
 }

@@ -53,7 +53,7 @@ const candidate = (doc: string, extra: Partial<InboxCandidate> = {}): InboxCandi
 /** A booked entry of the cash book (the earlier revision) and a proposal that asks to reverse it. */
 function booked(n: number, extra: Partial<InboxProposal> = {}): { e: Entry; p: InboxProposal } {
   const e = server.addEntry({ account_id: 'acc-bank', booked_on: '2026-11-20', amount_cents: 5000, text: 'Sammelbox früher' });
-  const p = proposal(n, extra, { reverse: { entry_id: e.id, reversed_by_id: null, approval_id: null } });
+  const p = proposal(n, extra, { reverse: { entry_id: e.id, reversed_by_id: null, approval_id: null, approval_pending: false } });
   return { e, p };
 }
 
@@ -64,23 +64,25 @@ describe('rules', () => {
       ['a reader', proposal(1), false, false],
       ['decided', proposal(1, { state: 'BOOKED' }, { locked: 'decided' }), true, false],
       ['an open conflict', proposal(1, { conflict_at: 'x', conflict_payload: {} }, { locked: 'conflict' }), true, false],
-      ['step 1 open', proposal(1, {}, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: null } }), true, false],
-      ['step 1 waiting', proposal(1, {}, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: 'a1' } }), true, false],
-      ['step 1 done', proposal(1, {}, { reverse: { entry_id: 'e1', reversed_by_id: 'r1', approval_id: null } }), true, true],
+      ['step 1 open', proposal(1, {}, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: null, approval_pending: false } }), true, false],
+      ['step 1 waiting', proposal(1, {}, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: 'a1', approval_pending: true } }), true, false],
+      ['step 1 done', proposal(1, {}, { reverse: { entry_id: 'e1', reversed_by_id: 'r1', approval_id: null, approval_pending: false } }), true, true],
       ['a reversal of the source', proposal(1, { reverses: OTHER }), true, false],
     ];
     for (const [name, p, decide, want] of cases) expect(linkOffered(p, decide), name).toBe(want);
   });
 
   it('knows the state of step 1', () => {
-    const rev = (r: Partial<NonNullable<InboxProposal['proposal']['reverse']>>) => proposal(1, {}, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: null, ...r } });
+    const rev = (r: Partial<NonNullable<InboxProposal['proposal']['reverse']>>) => proposal(1, {}, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: null, approval_pending: false, ...r } });
     expect(guidedOf(proposal(1), false)).toBeNull();
     expect(guidedOf(rev({}), false)?.step1).toBe('open');
     expect(guidedOf(rev({}), true)?.step1).toBe('closed');
-    expect(guidedOf(rev({ approval_id: 'a1' }), false)?.step1).toBe('waiting');
+    expect(guidedOf(rev({ approval_id: 'a1', approval_pending: true }), false)?.step1).toBe('waiting');
+    // A reader gets no id of the approval, only that one waits.
+    expect(guidedOf(rev({ approval_pending: true }), false)?.step1).toBe('waiting');
     expect(guidedOf(rev({ reversed_by_id: 'r1' }), true)?.step1).toBe('done');
-    expect(guidedOf(proposal(1, { reverses: OTHER }, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: null } }), false)?.kind).toBe('reversed');
-    expect(guidedOf(proposal(1, { state: 'IGNORED' }, { locked: 'decided', reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: null } }), false)).toBeNull();
+    expect(guidedOf(proposal(1, { reverses: OTHER }, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: null, approval_pending: false } }), false)?.kind).toBe('reversed');
+    expect(guidedOf(proposal(1, { state: 'IGNORED' }, { locked: 'decided', reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: null, approval_pending: false } }), false)).toBeNull();
   });
 
   it('starts the search around the day of the entry and checks it', () => {
@@ -134,7 +136,7 @@ describe('"Schon gebucht?"', () => {
     ['an open conflict', [RIGHT_READ, RIGHT_BOOK], proposal(4, { conflict_sha256: 'c'.repeat(64), conflict_at: 'x', conflict_payload: {} }, { locked: 'conflict' })],
     ['a decided proposal', [RIGHT_READ, RIGHT_BOOK], proposal(4, { state: 'BOOKED', entry_id: 'e1' }, { locked: 'decided' })],
     ['a reversal of the source', [RIGHT_READ, RIGHT_BOOK], proposal(4, { reverses: OTHER })],
-    ['step 1 still open', [RIGHT_READ, RIGHT_BOOK], proposal(4, {}, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: null } })],
+    ['step 1 still open', [RIGHT_READ, RIGHT_BOOK], proposal(4, {}, { reverse: { entry_id: 'e1', reversed_by_id: null, approval_id: null, approval_pending: false } })],
   ])('is not there for %s', async (_, rights, p) => {
     server.rights = rights;
     inbox.items = [p];
@@ -377,6 +379,20 @@ describe('a changed entry', () => {
     expect(step(again.container, 1).querySelector('[data-inbox-step-waiting]')!.textContent).toBe(t('inbox.steps.waiting', { notice: t(key) }));
   });
 
+  it('a reader sees step 1 waiting from approval_pending without the id of the approval, with the link to the approvals', async () => {
+    server.rights = [RIGHT_READ];
+    const { e, p } = booked(21);
+    server.addApproval({ object_id: e.id });
+    inbox.items = [p];
+    const app = await openEntry(21);
+    await until(() => step(app.container, 1).getAttribute('data-state') === 'waiting');
+    expect(inbox.items[0]!.proposal.reverse).toMatchObject({ approval_id: null, approval_pending: true });
+    const one = step(app.container, 1);
+    expect(one.querySelector('[data-inbox-step-waiting]')).not.toBeNull();
+    expect(button(one, t('inbox.steps.toApprovals')).getAttribute('href')).toBe('/approvals');
+    expect(queryButton(one, t('inbox.steps.reverse'))).toBeUndefined();
+  });
+
   it('the state of a step stands apart from its number', async () => {
     const { p } = booked(19);
     inbox.items = [p];
@@ -387,7 +403,7 @@ describe('a changed entry', () => {
   });
 
   it('says why "Stornieren" is off when the booked entry cannot be loaded', async () => {
-    inbox.items = [proposal(20, {}, { reverse: { entry_id: '00000000-0000-4000-8000-0000000000aa', reversed_by_id: null, approval_id: null } })];
+    inbox.items = [proposal(20, {}, { reverse: { entry_id: '00000000-0000-4000-8000-0000000000aa', reversed_by_id: null, approval_id: null, approval_pending: false } })];
     const app = await openEntry(20);
     await until(() => !!step(app.container, 1).querySelector('[data-inbox-step-no-entry]'));
     expect(step(app.container, 1).querySelector('[data-inbox-step-no-entry]')!.textContent).toBe(t('inbox.steps.noEntry'));

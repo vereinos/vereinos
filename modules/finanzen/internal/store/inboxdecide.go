@@ -149,11 +149,14 @@ type ProposalLine struct {
 
 // ProposalReverse is the entry of a booked revision that a reversal of
 // the source or a newer revision asks to reverse, its reversal once
-// booked, and an open approval REVERSE of it.
+// booked, and whether an approval REVERSE of it is open and not expired
+// (ApprovalPending) with its id. The API clears ApprovalID for a reader
+// who may not decide it; ApprovalPending stays.
 type ProposalReverse struct {
-	EntryID      string  `json:"entry_id"`
-	ReversedByID *string `json:"reversed_by_id"`
-	ApprovalID   *string `json:"approval_id"`
+	EntryID         string  `json:"entry_id"`
+	ReversedByID    *string `json:"reversed_by_id"`
+	ApprovalID      *string `json:"approval_id"`
+	ApprovalPending bool    `json:"approval_pending"`
 }
 
 // Proposal is what GET /api/inbox/{n} suggests for a row.
@@ -412,7 +415,7 @@ func (s *Store) reverseTarget(ctx context.Context, q querier, it InboxItem) (*Pr
 		ActionReverse, r.EntryID, ApprovalPending, formatTime(s.now())).Scan(&approval)
 	switch {
 	case err == nil:
-		r.ApprovalID = &approval
+		r.ApprovalID, r.ApprovalPending = &approval, true
 	case !errors.Is(err, sql.ErrNoRows):
 		return nil, fmt.Errorf("store: reverse approval: %w", err)
 	}
