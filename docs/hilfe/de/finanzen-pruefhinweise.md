@@ -6,10 +6,10 @@ Der Abschnitt ist zugeklappt. Die Zahl in der Überschrift nennt die Einträge. 
 
 ## Die Regeln {#regeln}
 
-Die Kasse prüft jede Buchung des Jahres nach zwei festen Regeln und listet sie höchstens einmal:
+VereinOS prüft jede Buchung des Jahres nach zwei festen Regeln und listet sie höchstens einmal:
 
-- **Kategorie Kassendifferenz:** eine Einnahme oder Ausgabe auf einem beliebigen Konto mit einer Zeile in der Kategorie **Kassendifferenz**, die die Kasse mitbringt. Das Zählen schlägt sie für eine Differenz vor, die Übertragskorrektur bucht auf sie. Sie zählt auch dann, wenn ihr sie umbenannt oder abgeschaltet habt. Nicht gelistet werden die Differenzbuchung einer Zählung (auch nach einer Bestätigung unter [Vier-Augen](/hilfe/finanzen-vier-augen#zaehlung)), eine [Übertragskorrektur](/hilfe/finanzen-uebertragskorrektur) und ein Storno, denn das steht schon unter „Stornos“.
-- **Umbuchung vor der Zählung:** eine Umbuchung von einer Barkasse auf eine andere Barkasse oder Theke, nicht auf ein Girokonto. Sie steht auf der Liste, wenn die abgebende Kasse im selben Jahr gezählt wurde und die Zählung jede Buchung einzeln führte. Außerdem muss die Umbuchung vor der Zählung erfasst sein, ihr Buchungstag darf nicht nach dem Zähltag liegen, und Buchungstag oder Erfassungstag liegen höchstens 3 Tage vor dem Zähltag. So fällt ein Wochenende vor dem Zählen hinein, und auch eine rückdatierte Umbuchung fällt auf. Der Eintrag nennt die Zielkasse und die erste passende Zählung.
+- **Kategorie Kassendifferenz:** eine Einnahme oder Ausgabe auf einem beliebigen Konto mit einer Zeile in der Kategorie **Kassendifferenz**, die VereinOS mitbringt. Das Zählen schlägt sie für eine Differenz vor, die Übertragskorrektur bucht auf sie. Sie zählt auch dann, wenn ihr sie umbenannt oder abgeschaltet habt. Nicht gelistet werden die Differenzbuchung einer Zählung (auch nach einer Bestätigung unter [Vier-Augen](/hilfe/finanzen-vier-augen#zaehlung)), eine [Übertragskorrektur](/hilfe/finanzen-uebertragskorrektur) und ein Storno, denn das steht schon unter „Stornos“.
+- **Umbuchung vor der Zählung:** eine Umbuchung von einer Barkasse auf eine andere Barkasse oder Theke, nicht auf ein Girokonto. Sie steht auf der Liste, wenn die abgebende Kasse im selben Jahr gezählt wurde und sie beim Zählen eine Kasse war, in der jede Einnahme einzeln aufgeschrieben wird. Außerdem muss die Umbuchung vor der Zählung erfasst sein, ihr Buchungstag darf nicht nach dem Zähltag liegen, und Buchungstag oder Erfassungstag liegen höchstens 3 Tage vor dem Zähltag. So fällt ein Wochenende vor dem Zählen hinein, und auch eine rückdatierte Umbuchung fällt auf. Der Eintrag nennt die Zielkasse und die erste passende Zählung.
 
 Bei der zweiten Regel zählt, wie die Kasse am Tag der Zählung geführt wurde, nicht wie heute. Ob die Zählung danach aufging, spielt keine Rolle: Sonst rutschte ein Ausgleich durch, der die Differenz nur zum Teil deckt. Die Rückbuchung beim [Schließen einer Kasse](/hilfe/finanzen-festkasse#schliessen) und ein Storno einer Umbuchung stehen nicht auf der Liste.
 
@@ -27,9 +27,9 @@ Der Abschnitt erscheint immer, auch ohne das Vier-Augen-Prinzip. Ohne Vier-Augen
 
 Die Regeln sind bewusst eng. Diese Fälle findet der Abschnitt nicht:
 
-- **Eigene Kategorien:** Eine Kategorie wie „Fehlbetrag“ unter einem anderen Schlüssel erkennt die Kasse nicht verlässlich, auch wenn sie „Kassendifferenz“ heißt.
+- **Eigene Kategorien:** Eine Kategorie wie „Fehlbetrag“ unter einem anderen Schlüssel erkennt VereinOS nicht verlässlich, auch wenn sie „Kassendifferenz“ heißt.
 - **Gewöhnliche Ausgaben:** Eine Barausgabe kurz vor einer Zählung steht nicht auf der Liste, sonst stünde fast jede Ausgabe hier. Solche Ausgaben prüft ihr über Beleg und [Stichprobe](/hilfe/finanzen-pruefung#stichprobe).
-- **Texte:** Was im Buchungstext steht, wertet die Kasse nicht aus.
+- **Texte:** Was im Buchungstext steht, wertet VereinOS nicht aus.
 - **Jahresgrenze:** Eine Umbuchung im alten Jahr und eine Zählung im neuen Jahr werden nicht verknüpft.
 - **Zählungen einer Theke:** Bei einer offenen Ladenkasse ist der Überschuss die Tageslosung; Umbuchungen aus ihr vor der Zählung stehen nicht auf der Liste.
 

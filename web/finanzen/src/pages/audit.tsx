@@ -575,7 +575,7 @@ function Facts({ a, name }: { a: AuditData; name: (id: string) => string }) {
               <Row label={t('audit.facts.amount')} value={formatSigned(h.amount_cents, lang)} amount />
               <Block label={t('audit.facts.hintWhy')} value={hintReason(h, name, day, t)} />
             </dl>
-          )) ?? <p className="text-on-surface-variant">{t('audit.facts.none')}</p>}
+          )) ?? <p className="text-on-surface-variant">{t('audit.facts.hintsNone')}</p>}
           <HelpLink href={HINTS_HELP} label={t('audit.facts.hintsHelp')} className="-ms-3 self-start" />
         </>
       </FactSection>

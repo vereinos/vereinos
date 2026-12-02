@@ -1505,7 +1505,8 @@
       "noEntry": "not booked",
       "noReason": "no reason given",
       "hints": "For review",
-      "hintsExplain": "Entries that could even out a cash difference outside a count. Most are harmless (e.g. change for the bar). Look at the receipt and the reason.",
+      "hintsExplain": "Entries that could even out a cash difference outside a count. Most are harmless (e.g. change for the bar). Look at the receipt and the reason and ask the treasurer about anything unclear. This section is not in the printed audit report; write what strikes you into the findings.",
+      "hintsNone": "No entry meets these rules. That does not mean all is well.",
       "hintsHelp": "By which rules does an entry show here?",
       "hintWhy": "Why for review",
       "hintRule": {

@@ -328,10 +328,10 @@ describe('the facts (AK 3)', () => {
     expect(s.querySelector('summary svg[aria-hidden="true"]')).not.toBeNull();
     expect(s.hasAttribute('open')).toBe(false);
     check(s);
-    // Every other list is empty: its number is 0 and it says "Keine".
+    // Every other list is empty: its number is 0 and it says "Keine" ("Zur Durchsicht" its own sentence).
     for (const other of ['reversals', 'differences', 'hints', 'late', 'changes', 'imports'].filter((x) => x !== id)) {
       expect(section(app.container, other).querySelector('h3')!.textContent).toMatch(/\(0\)$/);
-      expect(section(app.container, other).textContent).toContain(de.audit.facts.none);
+      expect(section(app.container, other).textContent).toContain(other === 'hints' ? de.audit.facts.hintsNone : de.audit.facts.none);
     }
   });
 
@@ -421,13 +421,24 @@ describe('Zur Durchsicht (hints)', () => {
     expect(s.querySelector('a[href="/?year=2025&account=acc-bank"]')!.textContent).toBe('K1-2025-0007');
   });
 
-  it('without a hit: (0), one sentence and "Keine"', async () => {
-    const app = await open();
+  it.each<Language>(['de', 'en'])('without a hit (%s): (0), what to do and that an empty list is no all-clear', async (language) => {
+    const tl = createI18n(language).t;
+    const app = await renderApp({ path: '/audit?year=2025', language });
+    await until(() => app.text().includes(tl('audit.facts.title', { year: 2025 })));
     const s = section(app.container, 'hints');
-    expect(s.querySelector('summary h3')!.textContent).toBe('Zur Durchsicht (0)');
-    expect(s.textContent).toContain(de.audit.facts.hintsExplain);
-    expect(s.textContent).toContain(de.audit.facts.none);
+    expect(s.querySelector('summary h3')!.textContent).toBe(`${tl('audit.facts.hints')} (0)`);
+    const text = plain(s.textContent!);
+    expect(text).toContain(tl('audit.facts.hintsExplain'));
+    expect(text).toContain(tl('audit.facts.hintsNone'));
     expect(s.hasAttribute('open')).toBe(false);
+  });
+  it('the sentences say what to do and where the section is not', () => {
+    expect(de.audit.facts.hintsExplain).toContain('nicht im gedruckten Prüfbericht');
+    expect(de.audit.facts.hintsExplain).toContain(de.audit.findings);
+    expect(en.audit.facts.hintsExplain).toContain('not in the printed audit report');
+    expect(en.audit.facts.hintsExplain).toContain(en.audit.findings.toLowerCase());
+    expect(de.audit.facts.hintsNone).toContain('Das heißt nicht, dass alles stimmt');
+    expect(en.audit.facts.hintsNone).toContain('does not mean all is well');
   });
 
   it('a document number without finanzen.lesen is plain text', async () => {

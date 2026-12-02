@@ -51,7 +51,7 @@ async function fillDraft(page: Page, auditedOn: string, findings: string): Promi
 // "Zur Durchsicht" on the audit page of last year (Y-1), only reading: its
 // entry on the category cash difference is the carry correction of the
 // set-up, which the rules leave out, and no flow books another one or a
-// transfer between cash boxes there, so the section says "(0)" and "Keine"
+// transfer between cash boxes there, so the section says "(0)" and that no entry meets the rules
 // (2026.11.75). The hits of both rules are covered by vitest
 // (audit.test.tsx) and the store (audithints_test.go): the data of the pass
 // has none without changing it.
@@ -74,7 +74,7 @@ test('Zur Durchsicht Y-1', async ({ page, vos }, info) => {
   await hints.locator('summary').click();
   await expect(hints).toHaveAttribute('open', '');
   await expect(hints.getByText(t('audit.facts.hintsExplain'), { exact: true })).toBeVisible();
-  await expect(hints.getByText(t('audit.facts.none'), { exact: true })).toBeVisible();
+  await expect(hints.getByText(t('audit.facts.hintsNone'), { exact: true })).toBeVisible();
   const help = hints.getByRole('link', { name: t('audit.facts.hintsHelp'), exact: true });
   await expect(help).toHaveAttribute('href', /\/hilfe\/finanzen-pruefhinweise$/);
   expect((await help.boundingBox())!.height, 'touch target').toBeGreaterThanOrEqual(48);
