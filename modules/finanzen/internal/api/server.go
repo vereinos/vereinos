@@ -330,13 +330,15 @@ func (rt route) allows(sess *session.Session) bool {
 	return false
 }
 
-// routes are every route of /api: reading needs finanzen.lesen, booking,
+// routes are every route of /api: GET /api/me any right of meRights,
+// reading needs finanzen.lesen, booking,
 // drafts and counting cash (preview included) finanzen.buchen, confirming a restore
 // and closing a year finanzen.abschliessen (the budget too, reading it
 // finanzen.lesen; requesting to reopen it too; the reserves likewise;
 // confirming or declining that request abschliessen or bestaetigen), reading,
-// confirming and declining approvals any right of approvalRights, then
-// mayDecide by action (a sub cash box reads and withdraws its own), the audit page and the drafts
+// confirming and declining approvals and counting the waiting ones any right of
+// approvalRights, then mayDecide by action (a sub cash box reads and withdraws its own;
+// it never counts), the audit page and the drafts
 // of the audit note finanzen.pruefen (its report finanzen.lesen, the
 // reconciliation with the sources finanzen.lesen with finanzen.pruefen, F8-iv, recording it
 // and reading the recorded state the same, F8-iv-b), every other change, the departments and roles of the
@@ -350,7 +352,7 @@ func (rt route) allows(sess *session.Session) bool {
 // F3b; every route not marked stays closed to finanzen.teilkasse alone.
 func (s *server) routes() []route {
 	return []route{
-		{pattern: "GET /api/me", right: RightRead, partial: partialAllow, handler: s.me},
+		{pattern: "GET /api/me", anyRight: meRights, partial: partialAllow, handler: s.me},
 		{pattern: "GET /api/settings", right: RightRead, handler: s.getSettings},
 		{pattern: "PUT /api/settings", right: RightSetup, handler: s.putSettings},
 		{pattern: "GET /api/years", right: RightRead, partial: partialAllow, handler: s.listYears},
@@ -393,6 +395,7 @@ func (s *server) routes() []route {
 		{pattern: "POST /api/reopenings/{id}/confirm", anyRight: []string{RightClose, RightConfirm}, handler: s.confirmReopen},
 		{pattern: "POST /api/reopenings/{id}/cancel", anyRight: []string{RightClose, RightConfirm}, handler: s.cancelReopen},
 		{pattern: "GET /api/approvals", anyRight: approvalRights, partial: partialFiltered, handler: s.listApprovals},
+		{pattern: "GET /api/approvals/waiting", anyRight: approvalRights, handler: s.waitingApprovals},
 		{pattern: "GET /api/approvals/{id}", anyRight: approvalRights, partial: partialFiltered, handler: s.getApproval},
 		{pattern: "POST /api/approvals/{id}/confirm", anyRight: approvalRights, handler: s.confirmApproval},
 		{pattern: "POST /api/approvals/{id}/cancel", anyRight: approvalRights, partial: partialFiltered, handler: s.cancelApproval},
