@@ -33,10 +33,11 @@ describe('finanzen sources', () => {
 
   // session.ts keeps a time stamp of the last sign-in, inbox-hint.ts the
   // flag "Jetzt nicht" and the draft of "Später" (module ID and cutoff day)
-  // of the inbox wizard, nothing else: the module keeps no data on the
-  // device (no names, no amounts).
+  // of the inbox wizard, read-notice.ts whether the notice "Entscheiden
+  // braucht Leserecht" was acknowledged, nothing else: the module keeps no
+  // data on the device (no names, no amounts).
   it('keep no API data in the browser', () => {
-    const allowed = ['./lib/session.ts', './lib/inbox-hint.ts'];
+    const allowed = ['./lib/session.ts', './lib/inbox-hint.ts', './lib/read-notice.ts'];
     for (const [file, content] of Object.entries(sources)) {
       if (file.startsWith('./test/') || allowed.includes(file)) continue;
       expect(content, file).not.toMatch(/localStorage|sessionStorage|indexedDB|persistQueryClient|caches\./);
@@ -45,5 +46,9 @@ describe('finanzen sources', () => {
     expect(hint).not.toMatch(/sessionStorage|indexedDB/);
     expect([...hint.matchAll(/'(finanzen\.[a-z.]+)'/g)].map((m) => m[1])).toEqual(['finanzen.inbox.wizard', 'finanzen.inbox.draft']);
     expect(hint).toMatch(/return \{ module, cutoff \};/);
+    const notice = sources['./lib/read-notice.ts']!;
+    expect(notice).not.toMatch(/sessionStorage|indexedDB/);
+    expect([...notice.matchAll(/'(finanzen\.[a-zA-Z.]+)'/g)].map((m) => m[1])).toEqual(['finanzen.readNotice']);
+    expect([...notice.matchAll(/setItem\(([^)]*)\)/g)].map((m) => m[1])).toEqual(["KEY, 'seen'"]);
   });
 });

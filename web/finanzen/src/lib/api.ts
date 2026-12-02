@@ -1,5 +1,6 @@
 import type {
   Account,
+  Waiting,
   AdoptInput,
   Approval,
   ApprovalState,
@@ -181,6 +182,8 @@ export const api = {
   approvals: async (state?: ApprovalState) =>
     (await request<{ approvals: Approval[] | null }>('GET', state ? `/api/approvals?state=${state}` : '/api/approvals')).approvals ?? [],
   /** Confirms exactly the content shown: payloadSha256 of the approval the dialog showed (409 payload_mismatch otherwise). */
+  /** How many approvals wait, by action, and how many the session requested: counts only, nothing else. */
+  waitingApprovals: () => request<Waiting>('GET', '/api/approvals/waiting'),
   confirmApproval: (aid: string, payloadSha256: string) =>
     request<Approval>('POST', `/api/approvals/${id(aid)}/confirm`, { confirm: true, payload_sha256: payloadSha256 }),
   /** Withdraws the session's own approval, declines another's. */

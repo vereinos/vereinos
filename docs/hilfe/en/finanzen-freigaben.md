@@ -45,7 +45,7 @@ Who decides:
 
 - **Your own request** is marked "Requested by you". Another person has to confirm it; you can only **Withdraw** it.
 - **Someone else's request**: with the fitting right (table above) you tap **Confirm** or **Decline**. The dialog shows once more exactly what happens. Once confirmed it takes effect at once, in the name of the person who requested it.
-- Without the right, the card says who decides. A **sub cash box** alone never decides.
+- Without the right, the card says who decides. A **sub cash box** alone never decides. Deciding also needs the right to view the cash book ([Who may decide](/hilfe/finanzen-vier-augen#wer-entscheidet)).
 
 If something changed in the meantime – someone else decided, the approval expired or its content no longer matches –, the treasury changes nothing, reloads the list and says what happened. If the approval cannot be carried out (a reversal on a counted day, a closing or a change of an account after a new entry, something booked on a box or the box counted again since a count was requested), it stays open and the page names the reason. The second person **declines** or asks the requesting person to **withdraw** the request and make it again – for a closing after a look at the checklist, for a box after a new count.
 

@@ -39,3 +39,12 @@ Darum heißt der Knopf unter **Einrichten → Einstellungen** bei einer anderen 
 ## Nur eine Person darf bestätigen? {#eine-person}
 
 Die Kasse prüft nicht, ob es eine zweite Person gibt. Darf außer dir niemand bestätigen, kannst du das Prinzip nicht allein ausschalten, und deine Anträge verfallen nach 7 Tagen. Das ist Absicht: So kann niemand die Kontrolle allein umgehen. Der Weg: Wer in VereinOS Rollen verwaltet (meist die Administration), gibt unter **Verwaltung → Rollen** einer Rolle das Recht „Freigaben als zweite Person bestätigen“ (kurz **Bestätigen**) und vergibt sie unter **Verwaltung → Konten** einem zweiten Konto ([Rollen](/hilfe/rollen)). Danach stellst du den Antrag zum Ausschalten, und die Person mit dem zweiten Konto bestätigt ihn unter **Freigaben**.
+
+## Wer entscheiden darf {#wer-entscheidet}
+
+Bestätigen und ablehnen darf nur, wer das passende Recht ([Tabelle](/hilfe/finanzen-freigaben)) **und** „Kassenbuch, Konten und Auswertungen ansehen“ hat: Wer entscheidet, soll sehen, worüber. Seit Version 2026.11.71 gilt das für jede Freigabe.
+
+- **Fehlt dir das Leserecht,** zeigt die Kasse nur, wie viele Freigaben auf dich warten, und welches Recht fehlt. Deinen eigenen Antrag kannst du trotzdem zurückziehen.
+- **So behebst du es:** Wer im Verein Rollen verwalten darf, öffnet die Rolle unter **Verwaltung → Rollen** und speichert sie; das System trägt das Leserecht dabei von selbst ein.
+- **Ist die einzige zweite Person** eine Rolle mit „Bestätigen“ ohne Leserecht, bleiben alle Anträge offen, bis die Rolle das Leserecht hat. Das kann auch die beantragende Person nachtragen, wenn sie Rollen verwalten darf. Abgelaufene Anträge stellst du neu.
+- **Ausschalten hilft nicht:** Auch das Ausschalten des Prinzips ist eine Freigabe. Das ist gewollt.

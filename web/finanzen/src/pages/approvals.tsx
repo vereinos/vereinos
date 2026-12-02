@@ -1,10 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { CircleCheck, CircleMinus, CircleX, Hourglass, Undo2, UserRound } from 'lucide-react';
+import { CircleCheck, CircleMinus, CircleX, ExternalLink, Hourglass, Undo2, UserRound } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
+import { Alert, AlertDescription, AlertTitle } from '@vereinos/ui/components/alert';
 import { Badge } from '@vereinos/ui/components/badge';
 import { Button } from '@vereinos/ui/components/button';
 import { keys, useAccounts, useApprovals, useEntry, useMe } from '@/api/hooks';
@@ -13,14 +13,18 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { Message } from '@/components/message';
 import { HelpLink, PageHeader } from '@/components/page';
 import { DEFAULT_ROLE } from '@/components/settings-form';
+import { CORE_ROLES_PATH } from '@/components/sub-cash-dialog';
 import { ChangeError, Empty, ErrorView, Loading, NoAccessPage } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
 import { noticeKey, settingNoticeKey, useApprovalReaches } from '@/lib/approval-notice';
+import { confirmTone } from '@/lib/approvals';
 import { adds } from '@/lib/balance';
 import { formatDay, formatTime } from '@/lib/format';
 import { formatCents, formatSigned } from '@/lib/money';
+import { acknowledgeReadNotice, readNoticeSeen } from '@/lib/read-notice';
 import { useReturnFocus } from '@/lib/return-focus';
 import { usePermissions } from '@/lib/rights';
+import { coreOrigin } from '@/lib/topbar';
 import {
   ACTION_ACCOUNT_CHANGE,
   ACTION_CLOSE_CASH_BOX,
@@ -45,6 +49,7 @@ import {
 } from '@/types';
 
 export const HELP = '/hilfe/finanzen-freigaben';
+const HELP_FOUR_EYES = '/hilfe/finanzen-vier-augen';
 /** How many decided approvals the page shows at first and adds with "Mehr anzeigen". */
 export const DONE_STEP = 20;
 
@@ -257,6 +262,7 @@ function Approvals() {
     <>
       {header}
       <StatusBanners />
+      {may.setup && <ReadNotice />}
       <Message text={message} />
       <ChangeError error={pageError?.error ?? null} context={pageError ? errorContext(pageError.action, pageError.mine) : undefined} names={{ account: (id) => accountName(t, accountList, id) }} />
       {fourEyesOff && open.length > 0 && (
@@ -305,7 +311,7 @@ function Approvals() {
         title={kind ? t(`${texts}.${kind}Title`, textValues(decision.approval)) : ''}
         text={kind ? t(`${texts}.${kind}Text`) : ''}
         confirm={kind ? (kind === 'confirm' ? t(`${texts}.confirmButton`) : t(`approvals.${kind}`)) : ''}
-        tone={kind === 'confirm' ? 'destructive' : 'default'}
+        tone={decision && kind === 'confirm' ? confirmTone(decision.approval.action) : 'default'}
         busy={busy}
         hold
         onCancel={cancel}
@@ -328,6 +334,48 @@ function Approvals() {
         )}
       </ConfirmDialog>
     </>
+  );
+}
+
+/**
+ * For those who set up the treasury, until "Verstanden": since 2026.11.71
+ * deciding needs finanzen.lesen, and a role with "Bestätigen" alone needs
+ * it added in the role editor of the system. Kept in this browser only.
+ */
+function ReadNotice() {
+  const { t } = useTranslation();
+  const me = useMe();
+  const [seen, setSeen] = useState(readNoticeSeen);
+  if (seen) return null;
+  const core = me.data ? coreOrigin(me.data.coreUrl) : null;
+  return (
+    <Alert role="status" className="flex-col" data-read-notice="">
+      <AlertTitle>{t('approvals.readNotice.title')}</AlertTitle>
+      <AlertDescription>{t('approvals.readNotice.text', { read: t('missingRead.right'), confirm: t('approvals.readNotice.confirmRight') })}</AlertDescription>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="outline"
+          onClick={() => {
+            acknowledgeReadNotice();
+            setSeen(true);
+          }}
+        >
+          {t('approvals.readNotice.ok')}
+        </Button>
+        {core && (
+          <a
+            href={`${core}${CORE_ROLES_PATH}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-primary text-label-large inline-flex min-h-12 items-center gap-2 rounded-full px-3 underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <ExternalLink aria-hidden="true" className="size-5" />
+            {t('approvals.readNotice.roles')}
+          </a>
+        )}
+        <HelpLink href={`${HELP_FOUR_EYES}#wer-entscheidet`} label={t('approvals.readNotice.help')} className="-ms-3" />
+      </div>
+    </Alert>
   );
 }
 
@@ -448,7 +496,7 @@ function Card({
         ) : mayDecide ? (
           <div className="flex flex-wrap gap-2">
             {/* Confirmed is only what the card shows: a reversal not before its entry is there. */}
-            <Button aria-label={name('confirm')} aria-describedby={`${id}-title`} disabled={reverse && !e} onClick={(ev) => onDecide('confirm', a, e, ev.currentTarget)}>
+            <Button variant={confirmTone(a.action)} aria-label={name('confirm')} aria-describedby={`${id}-title`} disabled={reverse && !e} onClick={(ev) => onDecide('confirm', a, e, ev.currentTarget)}>
               {t('approvals.confirm')}
             </Button>
             <Button variant="outline" aria-label={name('decline')} aria-describedby={`${id}-title`} onClick={(ev) => onDecide('decline', a, e, ev.currentTarget)}>

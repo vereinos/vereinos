@@ -40,6 +40,7 @@ export const keys = {
   approvals: ['approvals'] as const,
   approvalsAll: ['approvals', 'all'] as const,
   approvalsPending: ['approvals', 'PENDING'] as const,
+  approvalsWaiting: ['approvals', 'waiting'] as const,
   drafts: ['drafts'] as const,
   // Counts: sums, pieces and the reason of a difference (no names, the field says so).
   counts: ['counts'] as const,
@@ -231,6 +232,11 @@ export function useApprovals(enabled = true) {
 /** The approvals waiting for a second person, for the cash book; off without the right (enabled). */
 export function usePendingApprovals(enabled: boolean) {
   return useQuery({ queryKey: keys.approvalsPending, queryFn: () => api.approvals('PENDING'), enabled, gcTime: 0 });
+}
+
+/** How many approvals wait for the session (MissingReadPage): counts only. */
+export function useWaiting() {
+  return useQuery({ queryKey: keys.approvalsWaiting, queryFn: () => api.waitingApprovals() });
 }
 
 /** One entry (the booking an approval reverses), shared by every card and the cash book; off without an ID. Texts: gone with the page. */

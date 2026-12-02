@@ -4,7 +4,7 @@ import { forgetCount } from './lib/count';
 import { book, fillSimple } from './test/book';
 import { FakeServer } from './test/fake-server';
 import { button, click, controls, field, menu, openDialog, queryButton, renderApp, submit, type, until } from './test/helpers';
-import { RIGHT_BOOK, RIGHT_READ, RIGHT_SUB_CASH } from './types';
+import { RIGHT_AUDIT, RIGHT_BOOK, RIGHT_READ, RIGHT_SUB_CASH } from './types';
 
 const navItems = (root: HTMLElement) => [...root.querySelectorAll('vos-nav a')].map((a) => a.textContent);
 
@@ -114,10 +114,18 @@ describe('a sub cash box alone', () => {
 
 describe('other rights', () => {
   it('without finanzen.lesen and without a sub cash box: no access', async () => {
-    server.rights = [RIGHT_BOOK];
+    server.rights = [RIGHT_AUDIT];
     const app = await renderApp();
     await until(() => app.text().includes('Kein Zugriff'));
     expect(app.text()).toContain(de.noAccess.text);
+    expect(app.container.querySelector('vos-nav')).toBeNull();
+  });
+
+  it('buchen without finanzen.lesen: the page of the missing right, no menu', async () => {
+    server.rights = [RIGHT_BOOK];
+    const app = await renderApp();
+    await until(() => app.text().includes(de.missingRead.right));
+    expect(app.text()).not.toContain(de.noAccess.title);
     expect(app.container.querySelector('vos-nav')).toBeNull();
   });
 

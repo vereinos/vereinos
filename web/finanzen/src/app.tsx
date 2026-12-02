@@ -18,6 +18,7 @@ import { ClosingPage } from '@/pages/closing';
 import { CountPage } from '@/pages/count';
 import { InboxEntryPage, InboxPage } from '@/pages/inbox';
 import { LedgerPage } from '@/pages/ledger';
+import { MissingReadPage } from '@/pages/missing-read';
 import { OverviewPage } from '@/pages/overview';
 import { ReservePage } from '@/pages/reserve';
 import { ReservesPage } from '@/pages/reserves';
@@ -50,7 +51,8 @@ export function App() {
     // api.ts started the redirect already, unless it would loop.
     body = signIn() === 'blocked' ? <SignInBlocked /> : <ErrorView error={me.error} />;
   } else if (me.isError) body = <ErrorView error={me.error} retry={() => void me.refetch()} />;
-  else if (!may.access) body = <NoAccessPage />;
+  // A right to decide without finanzen.lesen: what waits and which right is missing, on every route.
+  else if (!may.access) body = may.withoutRead ? <MissingReadPage /> : <NoAccessPage />;
   // Fail closed: without sub_cash the cash boxes are unknown, never all.
   else if (may.subCash && !me.data.sub_cash) body = <SubCashUnavailable retry={() => void me.refetch()} busy={me.isFetching} />;
   else if (may.subCash && me.data.sub_cash?.account_ids.length === 0) body = <SubCashNone retry={() => void me.refetch()} busy={me.isFetching} />;
