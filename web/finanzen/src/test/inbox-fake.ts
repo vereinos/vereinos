@@ -23,6 +23,7 @@ export function source(extra: Partial<InboxSource> = {}): InboxSource {
     counts: { NEW: 2, BOOKED: 1 },
     conflicts: 0,
     cutoff_fixed: false,
+    disconnected_at: null,
     name: { de: 'Spenden', en: 'Donations' },
     kinds: [{ kind: 'donations.free', name: { de: 'Geldspenden', en: 'Donations' }, personal: true }],
     reachable: true,
@@ -159,6 +160,13 @@ export class InboxFake {
       };
     }
     if (route === 'POST /api/inbox/sources') {
+      const gone = this.sources.find((x) => x.module === body.module && x.disconnected_at);
+      if (gone) {
+        // Connected again: the rows disconnecting ignored are open again.
+        Object.assign(gone, { disconnected_at: null, cutoff_on: body.cutoff_on, cursor: 0 });
+        for (const it of this.items) if (it.source === gone.module && it.state === 'IGNORED' && it.reason === 'disconnected') Object.assign(it, { state: 'NEW', reason: null });
+        return { status: 201, body: gone };
+      }
       const a = this.available.find((x) => x.module === body.module);
       if (!a) return no(404, 'unknown_source');
       this.available = this.available.filter((x) => x !== a);
@@ -170,10 +178,24 @@ export class InboxFake {
       const results = this.results ?? this.sources.filter((s) => !body.module || s.module === body.module).map((s) => ({ module: s.module, stored: 0, ignored: 0, superseded: 0, conflicts: 0, more: false }));
       return { status: 200, body: { results } };
     }
+    const disconnect = /^POST \/api\/inbox\/sources\/([a-z0-9-]+)\/disconnect$/.exec(route);
+    if (disconnect) {
+      const src = this.sources.find((x) => x.module === disconnect[1]);
+      if (!src) return no(404, 'not_found');
+      if (src.disconnected_at) return no(409, 'source_disconnected');
+      if (src.cutoff_fixed) return no(409, 'source_booked');
+      const open = src.counts?.NEW ?? 0;
+      if (body.open !== open) return { status: 409, body: { error: 'source_changed', open } };
+      src.disconnected_at = '2026-11-25T10:00:00Z';
+      src.counts = { ...src.counts, NEW: 0, IGNORED: (src.counts?.IGNORED ?? 0) + open };
+      for (const it of this.items) if (it.source === src.module && it.state === 'NEW') Object.assign(it, { state: 'IGNORED', reason: 'disconnected' });
+      return { status: 200, body: { ignored: open } };
+    }
     const cutoff = /^POST \/api\/inbox\/sources\/([a-z0-9-]+)\/cutoff$/.exec(route);
     if (cutoff) {
       const src = this.sources.find((x) => x.module === cutoff[1]);
       if (!src) return no(404, 'not_found');
+      if (src.disconnected_at) return no(409, 'source_disconnected');
       if (src.cutoff_fixed) return no(409, 'source_booked');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(body.cutoff_on ?? '')) return no(400, 'invalid_cutoff');
       if (!body.preview) src.cutoff_on = body.cutoff_on;

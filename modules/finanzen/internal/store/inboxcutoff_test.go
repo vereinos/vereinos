@@ -92,6 +92,7 @@ func TestMigrateToSourcesCutoff(t *testing.T) {
 	if _, err := before.OpenYear(ctx, 2026, "sub-setup"); err != nil {
 		t.Fatal(err)
 	}
+	drop := legacyColumns(t, before)
 	for _, m := range []string{"beitraege", "spenden", "ehrenamt"} {
 		if _, err := before.ConnectSource(ctx, m, "2026-01-01", "sub-kasse"); err != nil {
 			t.Fatal(err)
@@ -129,6 +130,7 @@ func TestMigrateToSourcesCutoff(t *testing.T) {
 		inboxRows = `SELECT group_concat(r, '|') FROM (SELECT concat_ws(',', n, source, id, rev, state, coalesce(entry_id, '-'), retain_until) AS r
 			FROM ledger_inbox ORDER BY n)`
 	)
+	drop()
 	wantSources, wantInbox := f.str(t, sourceRows), f.str(t, inboxRows)
 	if err := before.Close(); err != nil {
 		t.Fatal(err)

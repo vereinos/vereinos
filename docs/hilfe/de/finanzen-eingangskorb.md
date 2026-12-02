@@ -14,7 +14,7 @@ Eine Quelle ist ein Modul, das Vorschläge anbietet, zum Beispiel **Spenden** od
 - der Zahl der **offenen Vorschläge** und der **offenen Konflikte**,
 - einem Hinweis, wenn die Quelle gestört ist (unten unter Störungen).
 
-Mit **Vorschläge ansehen** filterst du die Liste auf diese Quelle.
+Mit **Vorschläge ansehen** filterst du die Liste auf diese Quelle. Brauchst du eine Quelle nicht mehr, kannst du sie [trennen](/hilfe/finanzen-eingangskorb-trennen#trennen) und später wieder anschließen.
 
 Ohne Quelle öffnet sich der Assistent **Quelle anschließen** von selbst. Er hat drei Schritte: Quelle wählen, Stichtag festlegen, prüfen und **Anschließen**.
 

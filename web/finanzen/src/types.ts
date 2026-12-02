@@ -1178,9 +1178,16 @@ export interface InboxSource {
   conflicts: number;
   /** A proposal of the source is booked or linked: its cutoff stays (F8-ii-b). */
   cutoff_fixed: boolean;
+  /** Set while the source is disconnected (F8-ii-d): not fetched, not reconciled. */
+  disconnected_at: string | null;
   name: LedgerName | null;
   kinds: LedgerKind[] | null;
   reachable: boolean | null;
+}
+
+/** POST /api/inbox/sources/{module}/disconnect: the open proposals it ignored. */
+export interface Disconnected {
+  ignored: number;
 }
 
 /** GET /api/inbox/sources. */
@@ -1348,7 +1355,7 @@ export const RECONCILE_VERDICTS = ['no_sources', 'deviations', 'incomplete', 'pe
 export type ReconcileVerdict = (typeof RECONCILE_VERDICTS)[number];
 
 /** The states of a source in the reconciliation: complete, or why its IDs are not all there. */
-export const RECONCILE_STATES = ['complete', 'unavailable', 'invalid', 'missing', 'busy', 'too_many', 'changed', 'timeout'] as const;
+export const RECONCILE_STATES = ['complete', 'unavailable', 'invalid', 'missing', 'busy', 'too_many', 'changed', 'timeout', 'disconnected'] as const;
 export type ReconcileState = (typeof RECONCILE_STATES)[number];
 
 /** The groups of the cash book (with amounts) and those only the source knows (count only), in the order shown. */
@@ -1376,6 +1383,8 @@ export interface ReconcileSource {
   kinds: LedgerKind[] | null;
   cutoff_on: string;
   state: ReconcileState;
+  /** Set in state disconnected (F8-ii-d). */
+  disconnected_at: string | null;
   groups: ReconcileGroups | null;
   gone_items: AuditList<ReconcileGoneItem>;
   missing_items: AuditList<{ id: string; rev: number }>;

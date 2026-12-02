@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -155,10 +156,10 @@ type run struct {
 	maxPages int
 }
 
-// Fetch is "Jetzt abholen" by sub: module, or every connected source for
-// "". Errors: ErrFetchRunning, store.ErrRestoreUnconfirmed,
-// store.ErrNotFound (module not connected). The fetch ends within
-// ManualHard, even when the caller goes away.
+// Fetch is "Jetzt abholen" by sub: module, or every connected source not
+// disconnected for "". Errors: ErrFetchRunning, store.ErrRestoreUnconfirmed,
+// store.ErrNotFound (module not connected), store.ErrSourceDisconnected.
+// The fetch ends within ManualHard, even when the caller goes away.
 func (f *Fetcher) Fetch(ctx context.Context, module, sub string) ([]Result, error) {
 	select {
 	case f.running <- struct{}{}:
@@ -182,15 +183,19 @@ func (f *Fetcher) Fetch(ctx context.Context, module, sub string) ([]Result, erro
 		if err != nil {
 			return nil, err
 		}
+		if src.DisconnectedAt != nil {
+			return nil, store.ErrSourceDisconnected
+		}
 		sources = []store.LedgerSource{src}
 	} else if sources, err = f.cfg.Store.LedgerSources(ctx); err != nil {
 		return nil, err
 	}
+	sources = slices.DeleteFunc(sources, disconnected)
 	return f.fetch(ctx, sources, run{sub: sub, budget: start.Add(f.cfg.ManualBudget)}), nil
 }
 
-// FetchDaily is the fetch of the daily run: every connected source one
-// after the other, at most DailyPages pages each and DailyHard in all; a
+// FetchDaily is the fetch of the daily run: every connected source not
+// disconnected one after the other, at most DailyPages pages each and DailyHard in all; a
 // disturbed source (Failures in a row) only once a day. It waits for a
 // running "Jetzt abholen" and skips everything while a restore waits for
 // its confirmation.
@@ -222,7 +227,7 @@ func (f *Fetcher) FetchDaily(ctx context.Context) []Result {
 	today := f.cfg.Store.Today()
 	var sources []store.LedgerSource
 	f.mu.Lock()
-	for _, src := range all {
+	for _, src := range slices.DeleteFunc(all, disconnected) {
 		if src.Failures >= Failures && f.dailyTried[src.Module].Equal(today) {
 			log.InfoContext(ctx, "finanzen: inbox: disturbed source skipped today", "source", src.Module, "failures", src.Failures)
 			continue
@@ -233,6 +238,10 @@ func (f *Fetcher) FetchDaily(ctx context.Context) []Result {
 	f.mu.Unlock()
 	return f.fetch(ctx, sources, run{daily: true, budget: start.Add(f.cfg.DailyBudget), maxPages: f.cfg.DailyPages})
 }
+
+// disconnected reports whether src is disconnected (F8-ii-d): no fetch,
+// no reconciliation asks for it.
+func disconnected(src store.LedgerSource) bool { return src.DisconnectedAt != nil }
 
 // fetch reads sources one after the other.
 func (f *Fetcher) fetch(ctx context.Context, sources []store.LedgerSource, r run) []Result {
@@ -345,11 +354,16 @@ func (f *Fetcher) fetchSource(ctx context.Context, src store.LedgerSource, cs Co
 
 // refused handles err of the store on a page of module: a moved cursor,
 // a restore waiting for its confirmation or the end of the fetch leave
-// the rest for the next fetch. Anything else is a failure, so a page the
+// the rest for the next fetch; a source disconnected meanwhile ends the
+// fetch quietly, storing and counting nothing. Anything else is a failure, so a page the
 // store refuses never blocks the source unseen: invalid when the store
 // refused the content (store.ErrInvalid), storage when the treasury's own
 // database failed.
 func (f *Fetcher) refused(ctx context.Context, module, what string, err error, res *Result) {
+	if errors.Is(err, store.ErrSourceDisconnected) {
+		f.cfg.Logger.InfoContext(ctx, "finanzen: inbox: source disconnected during the fetch", "source", module)
+		return
+	}
 	if errors.Is(err, store.ErrInboxMoved) || errors.Is(err, store.ErrRestoreUnconfirmed) || ctx.Err() != nil {
 		res.More = true
 		return
@@ -385,13 +399,18 @@ func sleep(ctx context.Context, d time.Duration) bool {
 }
 
 // failed counts a failure of module and, from the Failures-th in a row,
-// notifies notify_role once per disturbance.
+// notifies notify_role once per disturbance. A source disconnected
+// meanwhile has no failure.
 func (f *Fetcher) failed(ctx context.Context, module, code string, res *Result) {
-	res.Error = code
 	log := f.cfg.Logger
 	// The count must not be lost when the fetch's own time is up; the
 	// notification waits for the next failure then.
 	src, err := f.cfg.Store.InboxSourceFailed(context.WithoutCancel(ctx), module, code)
+	if errors.Is(err, store.ErrSourceDisconnected) {
+		log.InfoContext(ctx, "finanzen: inbox: source disconnected during the fetch", "source", module)
+		return
+	}
+	res.Error = code
 	if err != nil {
 		log.ErrorContext(ctx, "finanzen: inbox: counting a failure failed", "source", module, "err", err)
 		return

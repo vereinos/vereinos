@@ -143,7 +143,7 @@ var (
 		DetailMoveRecorded: true, DetailMoveReversed: true, DetailFourEyesOn: true, DetailFourEyesOff: true, DetailNotifyRole: true,
 		DetailConnected: true, DetailReset: true, DetailStored: true, DetailConflict: true,
 		DetailBooked: true, DetailMatched: true, DetailIgnored: true, DetailConflictKept: true, DetailConflictIgnored: true, DetailLedger: true,
-		DetailCutoff: true, DetailReopened: true, DetailUnlinked: true, DetailRecorded: true}
+		DetailCutoff: true, DetailReopened: true, DetailUnlinked: true, DetailRecorded: true, DetailDisconnected: true}
 )
 
 // auditTrigger stops a DELETE of a row of audit_log younger than

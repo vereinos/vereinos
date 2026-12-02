@@ -48,5 +48,6 @@ Statt der Gruppen steht dann, was los ist und was zu tun ist:
 - **Zeit abgelaufen** – die Quellen werden nacheinander gefragt, und die 20 Sekunden waren um. Gleicht erneut ab.
 - **hat sich während der Abstimmung geändert** – die Quelle wurde gerade aus einer Sicherung wiederhergestellt oder neu eingerichtet. Gleicht erneut ab.
 - **Antwort unbrauchbar**, **nicht mehr vorhanden** oder **zu viele Einträge** – das klärt die Administration.
+- **getrennt seit …** – die Quelle ist im Eingangskorb [getrennt](/hilfe/finanzen-eingangskorb-trennen#abstimmung) und wird nicht gefragt. Solange sie getrennt ist, lautet das Ergebnis nie „passt“. Wer buchen darf, kann sie wieder anschließen; sonst bleibt es so.
 
 Die Abstimmung zählt keine Störung im Eingangskorb und schickt keine Benachrichtigung.

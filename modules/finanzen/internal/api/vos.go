@@ -120,7 +120,8 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 // of every reserve is cleared; moves keep recorded_by_sub (retained names
 // reserve_moves). Its open approvals are withdrawn, its sub leaves every
 // approval that did not take effect; confirmed ones keep it (retained
-// names approvals). connected_by_sub of the ledger inbox is cleared, as
+// names approvals). connected_by_sub and disconnected_by_sub of the
+// ledger inbox are cleared, as
 // is decided_by_sub but on booked and matched proposals (retained names
 // ledger_inbox_decided_by) and conflict_decided_by_sub. A member has
 // nothing to erase. It is idempotent.

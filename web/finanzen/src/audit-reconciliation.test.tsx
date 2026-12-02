@@ -21,6 +21,7 @@ import {
 } from './types';
 
 const t = createI18n('de').t;
+const tEn = createI18n('en').t;
 const ALL_CLEAR = 'Kasse und Quellen passen zusammen';
 /** The sentence of the decision of F8-iv-b, word for word. */
 const KEPT =
@@ -48,6 +49,7 @@ function src(extra: Partial<ReconcileSource> = {}): ReconcileSource {
     kinds: [{ kind: 'donations.free', name: { de: 'Geldspenden', en: 'Donations' }, personal: true }],
     cutoff_on: '2025-01-01',
     state: 'complete',
+    disconnected_at: null,
     groups: groups({ booked: 3 }),
     gone_items: { items: [], count: 0, truncated: false },
     missing_items: { items: [], count: 0, truncated: false },
@@ -189,6 +191,38 @@ describe('the section on the audit page', () => {
       expect(text.includes(ALL_CLEAR), verdict).toBe(verdict === 'ok');
       app.container.remove();
     }
+  });
+
+  it('a disconnected source says since when, why the verdict is incomplete and what helps (F8-ii-d)', async () => {
+    server.reconciliation[2025] = answer('incomplete', [src(), src({ module: 'beitraege', name: { de: 'Beiträge', en: 'Fees' }, state: 'disconnected', disconnected_at: '2026-11-25T10:00:00Z', groups: null })]);
+    const app = await open();
+    const text = plain(section(app).textContent ?? '');
+    // Only a disconnected source: its own sentence, not "did not answer".
+    expect(section(app).querySelector('[data-reconcile-verdict]')!.textContent).toBe(t('reconciliation.onlyDisconnected'));
+    expect(text).not.toContain(t('reconciliation.verdict.incomplete'));
+    expect(text).not.toContain(t('reconciliation.disconnected'));
+    expect(text.includes(ALL_CLEAR)).toBe(false);
+    const beitraege = card(app, 'beitraege');
+    expect(beitraege.querySelector('[data-reconcile-state]')!.textContent).toBe('getrennt seit 25.11.2026');
+    expect(beitraege.querySelector('[data-reconcile-todo]')!.textContent).toContain(t('reconciliation.todo.disconnected'));
+    expect(beitraege.querySelector('[data-group]')).toBeNull();
+    // Disconnected and not answered: both said.
+    app.container.remove();
+    const failed = src({ module: 'imkerei', name: { de: 'Imkerei', en: 'Beekeeping' }, state: 'unavailable', groups: null });
+    const disc = src({ module: 'beitraege', name: { de: 'Beiträge', en: 'Fees' }, state: 'disconnected', disconnected_at: '2026-11-25T10:00:00Z', groups: null });
+    server.reconciliation[2025] = answer('incomplete', [src(), disc, failed]);
+    const mixed = await open();
+    expect(section(mixed).querySelector('[data-reconcile-verdict]')!.textContent).toBe(`${t('reconciliation.verdict.incomplete')} ${t('reconciliation.disconnected')}`);
+    mixed.container.remove();
+    // Beside a deviation: the deviation, and why the disconnected one is not asked.
+    server.reconciliation[2025] = answer('deviations', [src({ groups: groups({ gone: 1 }) }), disc]);
+    const deviating = await open();
+    expect(section(deviating).querySelector('[data-reconcile-verdict]')!.textContent).toBe(`${t('reconciliation.verdict.deviations')} ${t('reconciliation.disconnected')}`);
+    deviating.container.remove();
+    // Without a disconnected source the verdict says nothing of it.
+    server.reconciliation[2025] = answer('incomplete', [src({ state: 'unavailable', groups: null })]);
+    const other = await open();
+    expect(plain(section(other).textContent ?? '')).not.toContain(t('reconciliation.disconnected'));
   });
 
   it('shows per source its name, state in words, groups with count and amount, and the cutoff', async () => {
@@ -493,6 +527,21 @@ describe('recording the state (F8-iv-b)', () => {
     expect(record(app).querySelector('[data-record-locked]')!.getAttribute('data-record-locked')).toBe(lock);
     expect(record(app).querySelector('[data-record-locked]')!.textContent).toBe(t(`reconciliation.record.locked.${lock}`));
     expect(queryButton(record(app), t('reconciliation.record.button'))).toBeUndefined();
+  });
+
+  it('a recorded state with only a disconnected source says so, not that a source did not answer (F8-ii-d)', async () => {
+    server.reconciliation[2025] = answer('incomplete', [src(), src({ module: 'beitraege', state: 'disconnected', disconnected_at: '2026-11-25T10:00:00Z', groups: null })]);
+    const app = await open();
+    await click(button(record(app), t('reconciliation.record.button')));
+    await click(button(openDialog(), t('reconciliation.record.confirm')));
+    await until(() => record(app).querySelector('[data-recorded-current]') !== null);
+    server.addAuditDraft({ year: 2025 });
+    const again = await open();
+    await until(() => again.container.querySelector('[data-recorded="draft"]') !== null);
+    const frozen = again.container.querySelector('[data-recorded]')!.textContent!;
+    expect(frozen).toContain(t('reconciliation.record.verdict.disconnected'));
+    expect(frozen).not.toContain(t('reconciliation.record.verdict.incomplete'));
+    expect(tEn('reconciliation.record.verdict.disconnected')).not.toBe('reconciliation.record.verdict.disconnected');
   });
 
   it('an open year says recording comes with the closing', async () => {

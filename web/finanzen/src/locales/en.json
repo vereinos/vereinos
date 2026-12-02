@@ -2147,7 +2147,9 @@
         "label": "Cutoff date",
         "hintDefault": "Suggestion: January 1st of the earliest open fiscal year.",
         "need": "Please choose a day.",
-        "help": "Help on the cutoff"
+        "help": "Help on the cutoff",
+        "reconnect": "Suggestions with the reason “source disconnected” come back as open suggestions from the new cutoff on, unless the source replaced or reversed them. Those before the cutoff stand under “Ignored” with “before the cutoff”. What you ignored yourself stays ignored. Nothing comes twice.",
+        "reconnectHelp": "Help on connecting again"
       },
       "check": {
         "title": "Check and connect",
@@ -2240,7 +2242,8 @@
       "conflict": "conflict ignored",
       "new_rev": "newer state there",
       "old_rev": "older state",
-      "reversed": "reversed by the source"
+      "reversed": "reversed by the source",
+      "disconnected": "source disconnected"
     },
     "entry": {
       "title": "Suggestion",
@@ -2390,7 +2393,10 @@
       "not_matched": "This suggestion is no longer linked. The page has been reloaded.",
       "not_unlinkable": "Removing the link no longer works for this suggestion: the source changed or reversed the entry, or the fiscal year is closed. The page has been reloaded.",
       "entry_mismatch": "This entry does not fit the suggestion (any more). The list is loaded anew; choose another one or book the suggestion.",
-      "entry_linked": "This entry belongs to another suggestion already and counts there. Choose another one or ignore this suggestion."
+      "entry_linked": "This entry belongs to another suggestion already and counts there. Choose another one or ignore this suggestion.",
+      "source_disconnected": "This source is disconnected. Connect it again if you want to fetch from it or change its cutoff. The page now shows the current state.",
+      "source_changed": "The number of open suggestions has changed, nothing was disconnected. The page now shows the current state – check it and then disconnect again.",
+      "disconnect_booked": "Disconnecting no longer works: something from this source has been booked or linked meanwhile. A reversed booking still counts. If it is only linked, remove the links first. The page now shows the current state."
     },
     "later": {
       "text": "You have started to connect a source.",
@@ -2456,8 +2462,11 @@
       "why": {
         "newer_rev": "Taking back no longer works: the source has delivered a newer state of this entry since. Decide on the newer state.",
         "reversed": "Taking back no longer works: the source reversed this entry, or it is a reversal itself that cancels out with its entry.",
-        "before_cutoff": "Taking back does not work: the day of the entry lies before the cutoff of the source. It comes back if you set the cutoff earlier."
-      }
+        "before_cutoff": "Taking back does not work: the day of the entry lies before the cutoff of the source. It comes back if you set the cutoff earlier.",
+        "disconnected": "Taking back does not work: the source of this suggestion is disconnected. It comes back when you connect the source again."
+      },
+      "disconnected": "This suggestion is ignored because its source is disconnected. If you connect the source again, it comes back as an open suggestion unless its day lies before the new cutoff.",
+      "toDisconnected": "To the disconnected source"
     },
     "unlink": {
       "title": "Remove the link",
@@ -2575,6 +2584,39 @@
       "noBooked": "Nothing of it is booked from the ledger inbox. If you booked the payment by hand, reverse it in the cash book. Ignore the suggestion as “changes nothing”.",
       "help": "Help on the guided reversal",
       "helpApproval": "Help on the approval"
+    },
+    "disconnect": {
+      "open": "Disconnect source",
+      "openLabel": "Disconnect source: {{name}}",
+      "askTitle": "Disconnect the source {{name}}?",
+      "ask_one": "1 open suggestion will be ignored (reason “source disconnected”).",
+      "ask_other": "{{count}} open suggestions will be ignored (reason “source disconnected”).",
+      "askNone": "There are no open suggestions.",
+      "conflicts_one": "1 open conflict stays open. Afterwards you can only keep it.",
+      "conflicts_other": "{{count}} open conflicts stay open. Afterwards you can only keep them.",
+      "after": "Afterwards the treasury fetches nothing more and reports no disturbances. Nothing is deleted; you can connect the source again.",
+      "changed_one": "The number of open suggestions has changed meanwhile, nothing was disconnected. There is now 1 open suggestion. Check the number and then disconnect again.",
+      "changed_other": "The number of open suggestions has changed meanwhile, nothing was disconnected. There are now {{count}} open suggestions. Check the number and then disconnect again.",
+      "confirm": "Disconnect",
+      "help": "Help on disconnecting",
+      "done": "{{name}} is disconnected.",
+      "doneIgnored_one": "1 open suggestion now stands under “Ignored” (source disconnected).",
+      "doneIgnored_other": "{{count}} open suggestions now stand under “Ignored” (source disconnected).",
+      "doneNone": "There were no open suggestions.",
+      "blocked": "Disconnecting does not work because suggestions of this source are booked or linked already. A reversed booking still counts.",
+      "blockedLinked": "If it is only linked, remove the links, then the source can be disconnected.",
+      "blockedBooked": "Because something is booked, the source stays connected. You can still ignore single suggestions.",
+      "toLinked": "View linked suggestions",
+      "whyNot": "Help: why disconnecting does not work"
+    },
+    "disconnected": {
+      "since": "Disconnected since {{date}}",
+      "meaning": "The treasury fetches nothing from this source and reports no disturbances. Its suggestions are kept: open ones stand under “Ignored” with “source disconnected” and come back when you connect it again.",
+      "conflicts_one": "1 conflict is still open. Keep it, otherwise the year cannot be closed.",
+      "conflicts_other": "{{count}} conflicts are still open. Keep them, otherwise the year cannot be closed.",
+      "reconnect": "Connect again",
+      "reconnectLabel": "Connect again: {{name}}",
+      "help": "Help on connecting again"
     }
   },
   "countApproval": {
@@ -2677,7 +2719,8 @@
       "busy": "busy",
       "too_many": "too many entries",
       "changed": "changed during the reconciliation",
-      "timeout": "time ran out"
+      "timeout": "time ran out",
+      "disconnected": "disconnected since {{date}}"
     },
     "todo": {
       "unavailable": "The source did not answer. Reconcile again later; if it stays so, ask the administration.",
@@ -2686,7 +2729,8 @@
       "busy": "The system is busy right now. Reconcile again in a few minutes.",
       "too_many": "The source has more entries this year than a reconciliation can read (100,000). Please tell the administration.",
       "changed": "The source was just restored from a backup or set up again. Reconcile again.",
-      "timeout": "The sources are asked one after the other; time was up before this one was done. Reconcile again; if it stays so, ask the administration."
+      "timeout": "The sources are asked one after the other; time was up before this one was done. Reconcile again; if it stays so, ask the administration.",
+      "disconnected": "The source is disconnected in the ledger inbox, so the treasury does not ask it. Whoever may book can connect it again there; then reconcile again. Otherwise it stays like this."
     },
     "finding": {
       "clean": "Fine: everything from this source has reached the treasury and is decided.",
@@ -2732,6 +2776,8 @@
     "missingItem": "Identifier of the entry: {{id}} (version {{rev}})",
     "goneItem": "{{day}} · {{kind}} · {{amount}} · {{state}}",
     "truncated": "Shown are the first {{max}} of {{count}}.",
+    "disconnected": "A disconnected source is not asked. As long as it stays disconnected, the result never says that the treasury and the sources match, even if everything else fits.",
+    "onlyDisconnected": "At least one source is disconnected in the ledger inbox and so was not asked. As long as that stays so, the result never says that the treasury and the sources match, even if everything else fits. If it should be checked, connect it again in the ledger inbox.",
     "record": {
       "heading": "Recorded state for the audit report",
       "help": "Help on recording",
@@ -2756,6 +2802,7 @@
         "no_sources": "no source connected",
         "deviations": "cash book and sources differ",
         "incomplete": "not every source answered completely",
+        "disconnected": "a source was disconnected and was not asked",
         "pending": "not everything fetched or decided yet",
         "ok": "cash book and sources agree"
       },
