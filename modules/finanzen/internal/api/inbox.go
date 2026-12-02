@@ -29,6 +29,7 @@ var errUnknownSource = errors.New("unknown source")
 
 // inboxFail answers the errors of the inbox, then those of fail.
 func (s *server) inboxFail(w http.ResponseWriter, r *http.Request, err error) {
+	var changed *store.SourceChangedError
 	switch {
 	case errors.Is(err, store.ErrInvalidCutoff):
 		apiError(w, http.StatusBadRequest, "invalid_cutoff")
@@ -40,6 +41,10 @@ func (s *server) inboxFail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "too_many_sources")
 	case errors.Is(err, store.ErrSourceBooked):
 		apiError(w, http.StatusConflict, "source_booked")
+	case errors.Is(err, store.ErrSourceDisconnected):
+		apiError(w, http.StatusConflict, "source_disconnected")
+	case errors.As(err, &changed):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "source_changed", "open": changed.Open})
 	case errors.Is(err, inbox.ErrFetchRunning):
 		apiError(w, http.StatusConflict, "fetch_running")
 	case errors.Is(err, errUnknownSource):
@@ -267,6 +272,33 @@ func (s *server) changeInboxCutoff(w http.ResponseWriter, r *http.Request, sess 
 		return
 	}
 	out, err := s.Store.ChangeCutoff(r.Context(), module, in.CutoffOn, sess.Sub, in.Preview)
+	if err != nil {
+		s.inboxFail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// disconnectInboxSource is POST /api/inbox/sources/{module}/disconnect
+// (F8-ii-d) with open, the number of open proposals the question named.
+func (s *server) disconnectInboxSource(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
+	module := r.PathValue("module")
+	if !store.ValidSourceID(module) {
+		s.fail(w, r, store.ErrNotFound)
+		return
+	}
+	var in struct {
+		Open *int `json:"open"`
+	}
+	if err := decode(r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if in.Open == nil {
+		s.fail(w, r, store.ErrInvalid)
+		return
+	}
+	out, err := s.Store.DisconnectSource(r.Context(), module, *in.Open, sess.Sub)
 	if err != nil {
 		s.inboxFail(w, r, err)
 		return

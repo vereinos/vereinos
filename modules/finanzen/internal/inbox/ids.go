@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"time"
 
@@ -28,6 +29,9 @@ const (
 	StateTooMany     = "too_many"
 	StateChanged     = "changed"
 	StateTimeout     = "timeout"
+	// StateDisconnected: the source is disconnected (F8-ii-d); it is not
+	// asked, and the verdict is never ok.
+	StateDisconnected = "disconnected"
 )
 
 // The verdicts over every source, in the order they win.
@@ -152,6 +156,8 @@ type SourceReconciliation struct {
 	Groups       *store.ReconcileGroups             `json:"groups"`
 	GoneItems    store.AuditList[store.GoneItem]    `json:"gone_items"`
 	MissingItems store.AuditList[store.MissingItem] `json:"missing_items"`
+	// DisconnectedAt is set for a source in state disconnected.
+	DisconnectedAt *string `json:"disconnected_at"`
 }
 
 // Reconciliation is GET /api/years/{year}/audit/reconciliation.
@@ -191,9 +197,13 @@ func Verdict(sources []SourceReconciliation) string {
 	return VerdictOK
 }
 
-// newSourceReconciliation is src in state, not reconciled yet.
+// newSourceReconciliation is src in state, not reconciled yet; a
+// disconnected source is always in state disconnected.
 func newSourceReconciliation(src store.LedgerSource, state string) SourceReconciliation {
-	return SourceReconciliation{Module: src.Module, CutoffOn: src.CutoffOn, State: state,
+	if src.DisconnectedAt != nil {
+		state = StateDisconnected
+	}
+	return SourceReconciliation{Module: src.Module, CutoffOn: src.CutoffOn, State: state, DisconnectedAt: src.DisconnectedAt,
 		GoneItems: store.EmptyAuditList[store.GoneItem](), MissingItems: store.EmptyAuditList[store.MissingItem]()}
 }
 
@@ -249,7 +259,7 @@ func (f *Fetcher) reconcile(ctx context.Context, year int) (Reconciliation, erro
 	out := Reconciliation{Year: year, Sources: []SourceReconciliation{}}
 	var core []CoreSource
 	var coreErr error
-	if len(connected) > 0 {
+	if slices.ContainsFunc(connected, func(src store.LedgerSource) bool { return !disconnected(src) }) {
 		core, coreErr = f.CoreSources(ctx)
 	}
 	log := f.cfg.Logger
@@ -268,6 +278,8 @@ func (f *Fetcher) reconcile(ctx context.Context, year int) (Reconciliation, erro
 		began := time.Now()
 		ids := 0
 		switch {
+		case disconnected(src):
+			// Not asked: the state says why, the verdict is incomplete.
 		case ctx.Err() != nil:
 			res.State = StateTimeout
 		case coreErr != nil:

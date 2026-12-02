@@ -71,8 +71,8 @@ const (
 
 // The audit of the inbox: no amounts, no texts.
 const (
-	// AuditInboxSource: object the module, detail CONNECTED, RESET or
-	// CUTOFF (F8-ii-b).
+	// AuditInboxSource: object the module, detail CONNECTED, RESET,
+	// CUTOFF (F8-ii-b) or DISCONNECTED (F8-ii-d).
 	AuditInboxSource = "INBOX_SOURCE"
 	// AuditInboxFetched: object the module, detail STORED; once per fetch
 	// of a source that stored at least one new row.
@@ -210,14 +210,17 @@ type LedgerSource struct {
 	// CutoffFixed: a row is BOOKED or MATCHED, the cutoff stays (F8-ii-b;
 	// set by LedgerSources).
 	CutoffFixed bool `json:"cutoff_fixed"`
+	// DisconnectedAt is set while the source is disconnected (F8-ii-d).
+	DisconnectedAt *string `json:"disconnected_at"`
 }
 
-const sourceColumns = `module, cutoff_on, connected_at, cursor, head, epoch, last_ok_at, last_error, failures, failing_since, notified_at, reset_at`
+const sourceColumns = `module, cutoff_on, connected_at, cursor, head, epoch, last_ok_at, last_error, failures, failing_since, notified_at, reset_at,
+	disconnected_at`
 
 func scanSource(row interface{ Scan(...any) error }) (LedgerSource, error) {
 	var s LedgerSource
 	err := row.Scan(&s.Module, &s.CutoffOn, &s.ConnectedAt, &s.Cursor, &s.Head, &s.Epoch, &s.LastOKAt, &s.LastError,
-		&s.Failures, &s.FailingSince, &s.NotifiedAt, &s.ResetAt)
+		&s.Failures, &s.FailingSince, &s.NotifiedAt, &s.ResetAt, &s.DisconnectedAt)
 	return s, err
 }
 
@@ -251,9 +254,10 @@ func (s *Store) CutoffDefault(ctx context.Context) (*string, error) {
 
 // ConnectSource connects module (checked against the core by the caller)
 // with cutoffOn, by sub, and writes INBOX_SOURCE/CONNECTED. It fetches
-// nothing. Errors: ErrInvalid (module), ErrInvalidCutoff,
-// ErrRestoreUnconfirmed, ErrNoOpenYear, ErrAlreadyConnected,
-// ErrTooManySources.
+// nothing. A disconnected module is connected again (reconnect, F8-ii-d).
+// Only sources not disconnected count towards MaxLedgerSources. Errors:
+// ErrInvalid (module), ErrInvalidCutoff, ErrRestoreUnconfirmed,
+// ErrNoOpenYear, ErrAlreadyConnected, ErrTooManySources.
 func (s *Store) ConnectSource(ctx context.Context, module, cutoffOn, sub string) (LedgerSource, error) {
 	if !ValidSourceID(module) {
 		return LedgerSource{}, invalid("module")
@@ -274,19 +278,25 @@ func (s *Store) ConnectSource(ctx context.Context, module, cutoffOn, sub string)
 			return ErrInvalidCutoff
 		}
 		var n int
-		var exists bool
-		if err := tx.QueryRowContext(ctx, `SELECT count(*), coalesce(max(module = ?), 0) FROM ledger_sources`, module).Scan(&n, &exists); err != nil {
+		var exists, disconnected bool
+		if err := tx.QueryRowContext(ctx, `SELECT count(CASE WHEN disconnected_at IS NULL THEN 1 END), coalesce(max(module = ?1), 0),
+			coalesce(max(module = ?1 AND disconnected_at IS NOT NULL), 0) FROM ledger_sources`, module).Scan(&n, &exists, &disconnected); err != nil {
 			return fmt.Errorf("store: sources: %w", err)
 		}
 		switch {
-		case exists:
+		case exists && !disconnected:
 			return ErrAlreadyConnected
 		case n >= MaxLedgerSources:
 			return ErrTooManySources
-		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO ledger_sources (module, cutoff_on, connected_by_sub, connected_at) VALUES (?, ?, ?, ?)`,
-			module, cutoffOn, nullable(sub), formatTime(s.now())); err != nil {
-			return fmt.Errorf("store: connect source: %w", err)
+		case disconnected:
+			if err := s.reconnect(ctx, tx, module, cutoffOn, sub); err != nil {
+				return err
+			}
+		default:
+			if _, err := tx.ExecContext(ctx, `INSERT INTO ledger_sources (module, cutoff_on, connected_by_sub, connected_at) VALUES (?, ?, ?, ?)`,
+				module, cutoffOn, nullable(sub), formatTime(s.now())); err != nil {
+				return fmt.Errorf("store: connect source: %w", err)
+			}
 		}
 		if err := s.audit(ctx, tx, sub, AuditInboxSource, module, DetailConnected); err != nil {
 			return err
@@ -295,8 +305,8 @@ func (s *Store) ConnectSource(ctx context.Context, module, cutoffOn, sub string)
 		if err != nil {
 			return fmt.Errorf("store: source: %w", err)
 		}
-		out.Counts = map[string]int{}
-		return nil
+		out.Counts, err = sourceCounts(ctx, tx, module)
+		return err
 	})
 	return out, err
 }
@@ -351,6 +361,41 @@ func (s *Store) LedgerSources(ctx context.Context) ([]LedgerSource, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// sourceCounts are the rows of module by state.
+func sourceCounts(ctx context.Context, q querier, module string) (map[string]int, error) {
+	rows, err := q.QueryContext(ctx, `SELECT state, count(*) FROM ledger_inbox WHERE source = ? GROUP BY state`, module)
+	if err != nil {
+		return nil, fmt.Errorf("store: inbox counts: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]int{}
+	for rows.Next() {
+		var state string
+		var n int
+		if err := rows.Scan(&state, &n); err != nil {
+			return nil, fmt.Errorf("store: inbox counts: %w", err)
+		}
+		out[state] = n
+	}
+	return out, rows.Err()
+}
+
+// sourceConnected is nil for a connected module, else ErrNotFound or
+// ErrSourceDisconnected.
+func sourceConnected(ctx context.Context, q querier, module string) error {
+	var disconnected bool
+	err := q.QueryRowContext(ctx, `SELECT disconnected_at IS NOT NULL FROM ledger_sources WHERE module = ?`, module).Scan(&disconnected)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return ErrNotFound
+	case err != nil:
+		return fmt.Errorf("store: source: %w", err)
+	case disconnected:
+		return ErrSourceDisconnected
+	}
+	return nil
 }
 
 // InboxSummary is what waits in the ledger inbox: proposals still open
@@ -424,7 +469,8 @@ type PageResult struct {
 // sub ("" in the daily run) writes INBOX_FETCHED once a page stored a row,
 // unless audited says an earlier page of the same fetch did. Errors:
 // ErrInvalid (also an entry dated after latestEntryDate), ErrNotFound
-// (source), ErrRestoreUnconfirmed, ErrInboxMoved.
+// (source), ErrRestoreUnconfirmed, ErrInboxMoved, ErrSourceDisconnected
+// (disconnected while the page was fetched: nothing is stored).
 func (s *Store) StoreInboxPage(ctx context.Context, p InboxPage, sub string, audited bool) (PageResult, error) {
 	if !epochPattern.MatchString(p.Epoch) || p.After < 0 || p.Cursor < p.After || p.Cursor > p.Head || p.Head > maxSeq {
 		return PageResult{}, invalid("page")
@@ -446,6 +492,8 @@ func (s *Store) StoreInboxPage(ctx context.Context, p InboxPage, sub string, aud
 			return ErrNotFound
 		case err != nil:
 			return fmt.Errorf("store: source: %w", err)
+		case src.DisconnectedAt != nil:
+			return ErrSourceDisconnected
 		case src.Cursor != p.After || (src.Epoch != nil && *src.Epoch != p.Epoch):
 			return ErrInboxMoved
 		}
@@ -610,18 +658,18 @@ func emptyNull(v string) *string {
 // ResetInboxSource starts module afresh in epoch: cursor 0, head and
 // reset_at, with INBOX_SOURCE/RESET by sub ("" in the daily run). Rows
 // stay; reading again is idempotent over (source, id, rev) and the hash.
+// A disconnected source is ErrSourceDisconnected.
 func (s *Store) ResetInboxSource(ctx context.Context, module, epoch string, head int64, sub string) error {
 	if !epochPattern.MatchString(epoch) || head < 0 || head > maxSeq {
 		return invalid("epoch")
 	}
 	return inTx(ctx, s.db, func(tx *sql.Tx) error {
-		r, err := tx.ExecContext(ctx, `UPDATE ledger_sources SET cursor = 0, epoch = ?, head = ?, reset_at = ? WHERE module = ?`,
-			epoch, head, formatTime(s.now()), module)
-		if err != nil {
-			return fmt.Errorf("store: reset source: %w", err)
+		if err := sourceConnected(ctx, tx, module); err != nil {
+			return err
 		}
-		if n, err := r.RowsAffected(); err != nil || n == 0 {
-			return ErrNotFound
+		if _, err := tx.ExecContext(ctx, `UPDATE ledger_sources SET cursor = 0, epoch = ?, head = ?, reset_at = ? WHERE module = ?`,
+			epoch, head, formatTime(s.now()), module); err != nil {
+			return fmt.Errorf("store: reset source: %w", err)
 		}
 		return s.audit(ctx, tx, sub, AuditInboxSource, module, DetailReset)
 	})
@@ -648,20 +696,21 @@ func (s *Store) resetInboxCursors(ctx context.Context, tx *sql.Tx, sub string) e
 
 // InboxSourceFailed counts a failed fetch of module with code (invalid,
 // unavailable, missing or storage); the cursor stays. It returns the
-// source after.
+// source after. A source disconnected meanwhile counts nothing:
+// ErrSourceDisconnected.
 func (s *Store) InboxSourceFailed(ctx context.Context, module, code string) (LedgerSource, error) {
 	if code != SourceInvalid && code != SourceUnavailable && code != SourceMissing && code != SourceStorage {
 		return LedgerSource{}, invalid("code")
 	}
 	var out LedgerSource
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
-		r, err := tx.ExecContext(ctx, `UPDATE ledger_sources SET failures = failures + 1, last_error = ?,
+		if err := sourceConnected(ctx, tx, module); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE ledger_sources SET failures = failures + 1, last_error = ?,
 			failing_since = coalesce(failing_since, ?) WHERE module = ?`, code, formatTime(s.now()), module)
 		if err != nil {
 			return fmt.Errorf("store: source failed: %w", err)
-		}
-		if n, err := r.RowsAffected(); err != nil || n == 0 {
-			return ErrNotFound
 		}
 		out, err = scanSource(tx.QueryRowContext(ctx, `SELECT `+sourceColumns+` FROM ledger_sources WHERE module = ?`, module))
 		if err != nil {
@@ -675,7 +724,7 @@ func (s *Store) InboxSourceFailed(ctx context.Context, module, code string) (Led
 // MarkInboxNotified remembers that the core took the notification of the
 // disturbance of module since failingSince.
 func (s *Store) MarkInboxNotified(ctx context.Context, module, failingSince string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE ledger_sources SET notified_at = ? WHERE module = ? AND failing_since = ?`,
+	_, err := s.db.ExecContext(ctx, `UPDATE ledger_sources SET notified_at = ? WHERE module = ? AND failing_since = ? AND disconnected_at IS NULL`,
 		formatTime(s.now()), module, failingSince)
 	if err != nil {
 		return fmt.Errorf("store: source notified: %w", err)

@@ -19,7 +19,8 @@ var (
 	// one whose entry was reversed since): its cutoff stays.
 	ErrSourceBooked = errors.New("store: source has booked rows")
 	// ErrNotIgnored means the row is not IGNORED, or IGNORED before the
-	// cutoff (*ReopenError with why before_cutoff then).
+	// cutoff or by disconnecting its source (*ReopenError with why
+	// before_cutoff or disconnected then).
 	ErrNotIgnored = errors.New("store: inbox row not ignored")
 	// ErrNotReopenable means the fetch would not offer the row again
 	// (*ReopenError names why).
@@ -101,7 +102,8 @@ func setCutoff(ctx context.Context, tx *sql.Tx, module, cutoffOn, now string) er
 // ignored and SUPERSEDED rows stay. A cutoff as it is changes nothing.
 // With preview the same counts come back and nothing is written.
 // INBOX_SOURCE/CUTOFF. Errors: ErrNotFound, ErrInvalidCutoff,
-// ErrRestoreUnconfirmed, ErrNoOpenYear, ErrSourceBooked.
+// ErrRestoreUnconfirmed, ErrNoOpenYear, ErrSourceBooked,
+// ErrSourceDisconnected (F8-ii-d: reconnecting sets the cutoff).
 func (s *Store) ChangeCutoff(ctx context.Context, module, cutoffOn, sub string, preview bool) (CutoffChange, error) {
 	if !ValidSourceID(module) {
 		return CutoffChange{}, ErrNotFound
@@ -115,12 +117,15 @@ func (s *Store) ChangeCutoff(ctx context.Context, module, cutoffOn, sub string, 
 			return err
 		}
 		var old string
-		err := tx.QueryRowContext(ctx, `SELECT cutoff_on FROM ledger_sources WHERE module = ?`, module).Scan(&old)
+		var disconnected bool
+		err := tx.QueryRowContext(ctx, `SELECT cutoff_on, disconnected_at IS NOT NULL FROM ledger_sources WHERE module = ?`, module).Scan(&old, &disconnected)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			return ErrNotFound
 		case err != nil:
 			return fmt.Errorf("store: source: %w", err)
+		case disconnected:
+			return ErrSourceDisconnected
 		}
 		from, to, err := cutoffRange(ctx, tx)
 		if err != nil {
@@ -138,33 +143,9 @@ func (s *Store) ChangeCutoff(ctx context.Context, module, cutoffOn, sub string, 
 		case cutoffOn == old:
 			return nil
 		}
-		rows, err := sourceRows(ctx, tx, module)
-		if err != nil {
-			return err
-		}
 		now := formatTime(s.now())
-		ignoredUntil := retention.IgnoredRetainUntil(s.Today()).Format(time.DateOnly)
-		for i, target := range classify(rows, cutoffOn) {
-			r := rows[i]
-			if !r.mutable() || (target.state == r.state && target.reason == r.reason) {
-				continue
-			}
-			var reason, decidedAt *string
-			until := retention.RecordRetainUntil(mustYear(r.date)).Format(time.DateOnly)
-			switch target.state {
-			case InboxNew:
-				out.Reopened++
-			case InboxIgnored:
-				out.Ignored++
-				reason, decidedAt, until = &target.reason, &now, ignoredUntil
-			default:
-				out.Superseded++
-				reason, decidedAt = &target.reason, &now
-			}
-			if _, err := tx.ExecContext(ctx, `UPDATE ledger_inbox SET state = ?, reason = ?, decided_at = ?, decided_by_sub = NULL, retain_until = ?
-				WHERE n = ?`, target.state, reason, decidedAt, until, r.n); err != nil {
-				return fmt.Errorf("store: cutoff row: %w", err)
-			}
+		if err := s.reclassify(ctx, tx, module, cutoffOn, now, &out); err != nil {
+			return err
 		}
 		if err := setCutoff(ctx, tx, module, cutoffOn, now); err != nil {
 			return err
@@ -183,6 +164,40 @@ func (s *Store) ChangeCutoff(ctx context.Context, module, cutoffOn, sub string, 
 	return out, nil
 }
 
+// reclassify gives the rows of module the fetch decided (mutable) the
+// state the fetch would have given them under cutoff (classify) and counts
+// the changes into out; in tx of ChangeCutoff and of reconnect.
+func (s *Store) reclassify(ctx context.Context, tx *sql.Tx, module, cutoff, now string, out *CutoffChange) error {
+	rows, err := sourceRows(ctx, tx, module)
+	if err != nil {
+		return err
+	}
+	ignoredUntil := retention.IgnoredRetainUntil(s.Today()).Format(time.DateOnly)
+	for i, target := range classify(rows, cutoff) {
+		r := rows[i]
+		if !r.mutable() || (target.state == r.state && target.reason == r.reason) {
+			continue
+		}
+		var reason, decidedAt *string
+		until := retention.RecordRetainUntil(mustYear(r.date)).Format(time.DateOnly)
+		switch target.state {
+		case InboxNew:
+			out.Reopened++
+		case InboxIgnored:
+			out.Ignored++
+			reason, decidedAt, until = &target.reason, &now, ignoredUntil
+		default:
+			out.Superseded++
+			reason, decidedAt = &target.reason, &now
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE ledger_inbox SET state = ?, reason = ?, decided_at = ?, decided_by_sub = NULL, retain_until = ?
+			WHERE n = ?`, target.state, reason, decidedAt, until, r.n); err != nil {
+			return fmt.Errorf("store: cutoff row: %w", err)
+		}
+	}
+	return nil
+}
+
 // sourceRow is what classify reads of a row of ledger_inbox.
 type sourceRow struct {
 	n             int64
@@ -193,10 +208,11 @@ type sourceRow struct {
 	state, reason string
 }
 
-// mutable reports whether a change of the cutoff may set the row anew:
-// the states the fetch gives, NEW and IGNORED before the cutoff.
+// mutable reports whether a change of the cutoff or reconnecting may set
+// the row anew: the states the fetch gives, NEW and IGNORED before the
+// cutoff, and IGNORED by disconnecting (F8-ii-d), which was NEW before.
 func (r sourceRow) mutable() bool {
-	return r.state == InboxNew || (r.state == InboxIgnored && r.reason == ReasonBeforeCutoff)
+	return r.state == InboxNew || (r.state == InboxIgnored && (r.reason == ReasonBeforeCutoff || r.reason == ReasonDisconnected))
 }
 
 // sourceRows are the rows of module in the order they came.
@@ -263,7 +279,7 @@ func classify(rows []sourceRow, cutoff string) []rowState {
 			supersede(r.reverses, ReasonReversed, func(st rowState, _ sourceRow) bool { return st.state == InboxNew })
 			st = rowState{InboxSuperseded, ReasonReversed}
 		}
-		if st.state == InboxNew && r.state == InboxIgnored && r.reason != ReasonBeforeCutoff {
+		if st.state == InboxNew && r.state == InboxIgnored && !r.mutable() {
 			st = rowState{InboxIgnored, r.reason}
 		}
 		out[i] = st
@@ -299,9 +315,10 @@ func reopenWhy(ctx context.Context, q querier, it InboxItem) (string, error) {
 }
 
 // proposalReopen is InboxProposal.Reopen of it: nil unless it is IGNORED
-// by a person, else ReopenOK or why not.
+// by a person (not before the cutoff, not by disconnecting), else ReopenOK
+// or why not.
 func proposalReopen(ctx context.Context, q querier, it InboxItem) (*string, error) {
-	if it.State != InboxIgnored || it.Reason == nil || *it.Reason == ReasonBeforeCutoff {
+	if it.State != InboxIgnored || it.Reason == nil || *it.Reason == ReasonBeforeCutoff || *it.Reason == ReasonDisconnected {
 		return nil, nil
 	}
 	why, err := reopenWhy(ctx, q, it)
@@ -315,7 +332,8 @@ func proposalReopen(ctx context.Context, q querier, it InboxItem) (*string, erro
 // again, without reason, decision and the account that ignored it, kept
 // as a NEW row; an ignored conflict is open again. INBOX_DECIDED/REOPENED.
 // Errors: ErrRestoreUnconfirmed, ErrNotFound, *ReopenError (ErrNotIgnored
-// for a row not IGNORED or IGNORED before the cutoff, ErrNotReopenable).
+// for a row not IGNORED, IGNORED before the cutoff or by disconnecting its
+// source (why disconnected), ErrNotReopenable).
 func (s *Store) ReopenInbox(ctx context.Context, n int64, sub string) (InboxDecision, error) {
 	var out InboxDecision
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
@@ -330,6 +348,8 @@ func (s *Store) ReopenInbox(ctx context.Context, n int64, sub string) (InboxDeci
 			return &ReopenError{Err: ErrNotIgnored}
 		case it.Reason != nil && *it.Reason == ReasonBeforeCutoff:
 			return &ReopenError{Err: ErrNotIgnored, Why: ReopenBeforeCutoff}
+		case it.Reason != nil && *it.Reason == ReasonDisconnected:
+			return &ReopenError{Err: ErrNotIgnored, Why: ReopenDisconnected}
 		}
 		why, err := reopenWhy(ctx, tx, it)
 		switch {

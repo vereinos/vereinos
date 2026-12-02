@@ -74,12 +74,14 @@ const recordApprovals = "approvals"
 
 // recordLedgerInbox and recordLedgerSources are the records of the
 // ledger inbox (F8-i), recordLedgerInboxDecidedBy who decided a proposal
-// (F8-ii); /vos/erase names the last in retained when the subject booked
-// or matched a proposal still kept.
+// (F8-ii), recordLedgerSourcesDisconnected who disconnected a source
+// (F8-ii-d); /vos/erase names recordLedgerInboxDecidedBy in retained when
+// the subject booked or matched a proposal still kept.
 const (
-	recordLedgerInbox          = "ledger_inbox"
-	recordLedgerSources        = "ledger_sources_connected_by"
-	recordLedgerInboxDecidedBy = "ledger_inbox_decided_by"
+	recordLedgerInbox               = "ledger_inbox"
+	recordLedgerSources             = "ledger_sources_connected_by"
+	recordLedgerInboxDecidedBy      = "ledger_inbox_decided_by"
+	recordLedgerSourcesDisconnected = "ledger_sources_disconnected_by"
 )
 
 // i18n is a text in German and English.
@@ -539,7 +541,20 @@ var processing = []record{
 			De: "Nachvollziehen, welches Konto eine Quelle des Eingangskorbs angeschlossen hat; wer ihren Stichtag später geändert hat, steht nur im Prüfprotokoll",
 			En: "Tracing which account connected a source of the ledger inbox; who changed its cutoff later is in the audit log only",
 		},
-		Retention: erased(i18n{De: "So lange wie die Quelle angeschlossen ist", En: "As long as the source is connected"}),
+		Retention: erased(i18n{De: "So lange wie die Quelle angeschlossen ist; schließt sie jemand wieder an, steht dort das neue Konto",
+			En: "As long as the source is connected; whoever connects it again replaces the account"}),
+	},
+	{
+		ID: recordLedgerSourcesDisconnected, Storage: "ledger_sources", Subjects: bookers, LegalBasis: legitimateInterest, Recipients: readers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
+		Purpose: i18n{
+			De: "Nachvollziehen, welches Konto eine Quelle des Eingangskorbs getrennt hat (disconnected_by_sub, mit Zeitpunkt); die Oberfläche zeigt das Konto nicht",
+			En: "Tracing which account disconnected a source of the ledger inbox (disconnected_by_sub, with the time); the pages do not show the account",
+		},
+		Retention: erased(i18n{
+			De: "So lange wie die Quelle getrennt ist; beim Wiederanschließen wird das Feld geleert, danach steht es nur im Prüfprotokoll (INBOX_SOURCE/DISCONNECTED)",
+			En: "As long as the source stays disconnected; connecting it again clears the field, afterwards it is in the audit log only (INBOX_SOURCE/DISCONNECTED)",
+		}),
 	},
 	{
 		ID: "bank_lines", Storage: "bank_lines", Subjects: people, LegalBasis: legalObligation, Recipients: bookkeepers,

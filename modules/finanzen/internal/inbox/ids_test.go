@@ -151,7 +151,7 @@ func TestVerdict(t *testing.T) {
 		{"incomplete beats pending", []SourceReconciliation{src(StateComplete, open), src(StateTimeout, nil)}, VerdictIncomplete},
 		{"complete without groups is incomplete", []SourceReconciliation{src(StateComplete, nil)}, VerdictIncomplete},
 	}
-	for _, state := range []string{StateUnavailable, StateInvalid, StateMissing, StateBusy, StateTooMany, StateChanged, StateTimeout} {
+	for _, state := range []string{StateUnavailable, StateInvalid, StateMissing, StateBusy, StateTooMany, StateChanged, StateTimeout, StateDisconnected} {
 		cases = append(cases, struct {
 			name    string
 			sources []SourceReconciliation

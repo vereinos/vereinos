@@ -152,6 +152,7 @@ type Store interface {
 	ChangeCutoff(ctx context.Context, module, cutoffOn, sub string, preview bool) (store.CutoffChange, error)
 	ReopenInbox(ctx context.Context, n int64, sub string) (store.InboxDecision, error)
 	UnlinkInbox(ctx context.Context, n int64, sub string) (store.InboxDecision, error)
+	DisconnectSource(ctx context.Context, module string, open int, sub string) (store.Disconnected, error)
 	InboxDecisionsBy(ctx context.Context, sub string) (bool, error)
 }
 
@@ -440,6 +441,9 @@ func (s *server) routes() []route {
 
 		// Taking back a link (F8-ii-e).
 		{pattern: "POST /api/inbox/{n}/unlink", allRights: []string{RightRead, RightBook}, handler: s.unlinkInbox},
+
+		// Disconnecting a source (F8-ii-d); connecting it again is POST /api/inbox/sources.
+		{pattern: "POST /api/inbox/sources/{module}/disconnect", allRights: []string{RightRead, RightBook}, handler: s.disconnectInboxSource},
 	}
 }
 

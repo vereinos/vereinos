@@ -46,6 +46,7 @@ func TestMigrateToSourceStorage(t *testing.T) {
 	if _, err := before.OpenYear(ctx, 2026, "sub-setup"); err != nil {
 		t.Fatal(err)
 	}
+	drop := legacyColumns(t, before)
 	f := fixture{s: before}
 	f.connect(t, "2026-01-01")
 	f.page(t, ledgerEntry(1, 1, "2026-03-02"), ledgerEntry(2, 1, "2026-03-03"))
@@ -75,6 +76,7 @@ func TestMigrateToSourceStorage(t *testing.T) {
 		inboxRows = `SELECT group_concat(r, '|') FROM (SELECT concat_ws(',', n, source, id, rev, state, payload_sha256, retain_until) AS r
 			FROM ledger_inbox ORDER BY n)`
 	)
+	drop()
 	ff := fixture{s: before}
 	wantSources, wantInbox := ff.str(t, sourceRows), ff.str(t, inboxRows)
 	if err := before.Close(); err != nil {
