@@ -168,12 +168,14 @@ func TestCashBoxClosingByHand(t *testing.T) {
 	}
 }
 
-// TestCashBoxClosingReversed: a return may be reversed; the mark stays
-// with the return, the reversal (late here) has none and is a reversal.
+// TestCashBoxClosingReversed: a return may be reversed once the box is
+// active again (F3a-v); the mark stays with the return, the reversal
+// (late here) has none and is a reversal.
 func TestCashBoxClosingReversed(t *testing.T) {
 	ctx := context.Background()
 	f := newFestFixture(t)
-	_, got := f.lateClosing(t, "2026-06-13", "2026-06-25")
+	box, got := f.lateClosing(t, "2026-06-13", "2026-06-25")
+	f.setActive(t, box.ID, true)
 	rev, err := f.s.ReverseEntry(ctx, got.Entries[0].ID, "2026-06-14", "Falsch geschlossen", "sub-kasse")
 	if err != nil {
 		t.Fatal(err)

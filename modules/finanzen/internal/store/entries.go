@@ -73,6 +73,10 @@ var (
 	ErrIsReversal = errors.New("store: entry is a reversal")
 	// ErrAlreadyReversed means the entry has a reversal already.
 	ErrAlreadyReversed = errors.New("store: entry already reversed")
+	// ErrCashBoxClosed means the entry to reverse, or the other half of
+	// its transfer, lies on a closed (inactive) cash box: nothing is
+	// booked there, a reversal neither, until the box is active again.
+	ErrCashBoxClosed = errors.New("store: cash box closed")
 	// ErrCashNegative means a cash box would end a day below 0
 	// (*CashNegativeError names account and day).
 	ErrCashNegative = errors.New("store: cash box negative")
@@ -525,8 +529,9 @@ func counterKind(kind string) string {
 // as sub: the reversal has the counter kind, reverses_id and the lines of
 // the original, copied without checking direction or active state. A
 // half of a transfer reverses the pair (a new pair). bookedOn lies in
-// the year of the original, not before it and not after today; the
-// account may be inactive by now. It writes
+// the year of the original, not before it and not after today; an
+// inactive bank account may be reversed on, a closed cash box not
+// (ErrCashBoxClosed, checkReverse). It writes
 // ENTRY_REVERSED for each reversal and returns them. With four eyes on
 // it changes nothing and answers ErrFourEyes: RequestReverse asks for
 // the reversal then.
@@ -559,7 +564,9 @@ func (s *Store) ReverseEntry(ctx context.Context, id, bookedOn, reason, sub stri
 // checkReverse checks in tx that the entry id may be reversed on bookedOn
 // (a valid day) and returns it with the other half of a transfer: no
 // restore pending, the entry neither a reversal nor a carry correction
-// nor reversed, its year and that of bookedOn open, bookedOn in the year
+// nor reversed, no half on a closed cash box (ErrCashBoxClosed; the
+// trigger entries_no_reverse_closed_cash is the second line), its year
+// and that of bookedOn open, bookedOn in the year
 // of the entry, not before it and not after today, no account counted
 // on or after bookedOn.
 func (s *Store) checkReverse(ctx context.Context, tx *sql.Tx, id, bookedOn string) ([]Entry, error) {
@@ -588,6 +595,16 @@ func (s *Store) checkReverse(ctx context.Context, tx *sql.Tx, id, bookedOn strin
 	for _, o := range originals {
 		if o.ReversedByID != nil {
 			return nil, ErrAlreadyReversed
+		}
+	}
+	for _, o := range originals {
+		var closed bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM accounts WHERE id = ? AND kind = ? AND active = 0)`,
+			o.AccountID, KindCash).Scan(&closed); err != nil {
+			return nil, fmt.Errorf("store: reverse: %w", err)
+		}
+		if closed {
+			return nil, ErrCashBoxClosed
 		}
 	}
 	if err := checkYear(ctx, tx, orig.Year); err != nil {

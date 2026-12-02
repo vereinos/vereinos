@@ -9,7 +9,7 @@ import { formatDay } from '@/lib/format';
 import { formatCents } from '@/lib/money';
 import { categoryName } from '@/lib/names';
 import { useWide } from '@/lib/wide';
-import type { Category, CostCenter, Entry } from '@/types';
+import type { Account, Category, CostCenter, Entry } from '@/types';
 
 /** Whether an entry can be reversed: neither a reversal nor reversed already nor a carry correction (409 carry_correction). */
 export function reversible(e: Entry): boolean {
@@ -26,7 +26,11 @@ export function reversible(e: Entry): boolean {
  * reversible entry has "Stornieren" (off while lockId names the note that
  * says why); where mayReverse says no (a transfer with its other half on
  * a cash box the session does not keep), a short note with a help link
- * stands there instead. An entry waiting names, an entry with an open
+ * stands there instead. Where closedBox names a closed cash box of the
+ * entry or of the other half of its transfer (409 cash_box_closed,
+ * F3a-v), a note says so with the next step (fourEyes: a second person
+ * confirms the reactivation), with setup a link to the accounts, and a
+ * help link. An entry waiting names, an entry with an open
  * approval of its reversal (F4d), is marked so and has "Zur Freigabe"
  * instead of "Stornieren".
  */
@@ -41,6 +45,9 @@ export function EntryList({
   mayReverse,
   lockId,
   waiting,
+  closedBox,
+  fourEyes,
+  setup,
 }: {
   entries: readonly Entry[];
   balances?: readonly number[];
@@ -52,6 +59,9 @@ export function EntryList({
   mayReverse?: (e: Entry) => boolean;
   lockId?: string;
   waiting?: ReadonlySet<string>;
+  closedBox?: (e: Entry) => Account | undefined;
+  fourEyes?: boolean;
+  setup?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const wide = useWide();
@@ -115,6 +125,30 @@ export function EntryList({
             className="-my-3 px-1 align-middle"
           />
         </p>
+      );
+    }
+    const closed = closedBox?.(e);
+    if (closed) {
+      return (
+        <div data-closed-box="" className="text-body-medium flex flex-col items-start gap-1">
+          <p className="break-words">{t('ledger.reverseClosed', { name: closed.name })}</p>
+          <p className="text-on-surface-variant break-words">{t(fourEyes ? 'ledger.reverseClosedNextFourEyes' : 'ledger.reverseClosedNext')}</p>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {setup && (
+              <Button asChild variant="outline">
+                <Link to="/accounts" aria-label={t('ledger.toAccountsLabel', { number: e.doc_no })}>
+                  {t('ledger.toAccounts')}
+                </Link>
+              </Button>
+            )}
+            <HelpLink
+              href="/hilfe/finanzen-festkasse#storno"
+              label={t('ledger.reverseClosedHelp')}
+              ariaLabel={t('ledger.reverseClosedHelpLabel', { number: e.doc_no })}
+              className="max-w-full py-2 text-start whitespace-normal"
+            />
+          </div>
+        </div>
       );
     }
     return (

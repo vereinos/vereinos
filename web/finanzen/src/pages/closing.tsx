@@ -235,6 +235,7 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
   const online = useOnline();
   const refresh = useRefresh();
   const name = useAccountName(accounts);
+  const closed = (id: string) => accounts.some((a) => a.id === id && a.kind === 'CASH' && !a.active);
   const focus = useReturnFocus();
   const closeButton = useRef<HTMLButtonElement>(null);
   const bank = c.bank ?? [];
@@ -332,7 +333,7 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
         <p className="text-body-medium text-on-surface-variant">{t('closing.checks.text')}</p>
         <ul className="flex flex-col gap-3">
           {c.checks.map((it) => (
-            <CheckCard key={it.key} item={it} year={c.year} name={name} correctable={allCorrectable} c={c} />
+            <CheckCard key={it.key} item={it} year={c.year} name={name} correctable={allCorrectable} c={c} closed={closed} setup={may.setup} />
           ))}
         </ul>
       </Section>
@@ -505,19 +506,23 @@ function OpenYear({ c, accounts, onMessage }: { c: YearChecklist; accounts: Acco
   );
 }
 
-/** A point of the checklist: title, state as symbol and word, and when not met the accounts and what to do. */
+/** A point of the checklist: title, state as symbol and word, and when not met the accounts and what to do (a closed cash box: activate, count, close). */
 function CheckCard({
   item,
   year,
   name,
   correctable,
   c,
+  closed,
+  setup,
 }: {
   item: CheckItem;
   year: number;
   name: (id: string) => string;
   correctable: boolean;
   c: YearChecklist;
+  closed: (id: string) => boolean;
+  setup: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const [seen] = useState(() => formatTime(new Date().toISOString(), i18n.language));
@@ -533,13 +538,36 @@ function CheckCard({
     case 'restore_confirmed':
       remedy = <ToLink to="/">{t('closing.check.restore_confirmed.action')}</ToLink>;
       break;
-    case 'cash_counted':
-      remedy = accounts.map((id) => (
-        <ToLink key={id} to={`/count?account=${encodeURIComponent(id)}`}>
-          {t('closing.check.cash_counted.action', { account: name(id) })}
-        </ToLink>
-      ));
+    case 'cash_counted': {
+      // A closed box cannot be counted: it names the way back instead (F3a-v).
+      const shut = accounts.filter((id) => closed(id));
+      remedy = (
+        <>
+          {accounts
+            .filter((id) => !closed(id))
+            .map((id) => (
+              <ToLink key={id} to={`/count?account=${encodeURIComponent(id)}`}>
+                {t('closing.check.cash_counted.action', { account: name(id) })}
+              </ToLink>
+            ))}
+          {shut.length > 0 && (
+            <div data-closed-boxes="" className="flex flex-col items-start gap-1">
+              {shut.map((id) => (
+                <p key={id} className="text-body-medium break-words">
+                  {t('closing.check.cash_counted.closed', { account: name(id), year })}
+                </p>
+              ))}
+              {setup ? (
+                <ToLink to="/accounts">{t('closing.check.cash_counted.toAccounts')}</ToLink>
+              ) : (
+                <p className="text-body-medium text-on-surface-variant">{t('closing.check.cash_counted.closedWho')}</p>
+              )}
+            </div>
+          )}
+        </>
+      );
       break;
+    }
     case 'no_drafts':
       remedy =
         accounts.length > 0 ? (
