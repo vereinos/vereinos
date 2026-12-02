@@ -104,6 +104,24 @@ export async function eventually<T>(get: () => T, { timeout = 5000 }: { timeout?
   }
 }
 
+/**
+ * Renders the app once at path and removes it again, for beforeAll. The
+ * first render in a test file is several times slower than the next ones
+ * (cold JIT, first run of i18n and the components); under load that alone
+ * can exceed the timeout of whichever test comes first, and a test cut off
+ * keeps running into the next ones (docs/tests-unter-last.md). prepare
+ * stubs the API (a FakeServer); with ready it waits until the page shows
+ * its data, so that its components are warm too.
+ */
+export async function warmUp(path: string, prepare: () => void, ready?: (page: HTMLElement) => boolean) {
+  prepare();
+  const app = await renderApp({ path });
+  if (ready) await until(() => ready(app.container));
+  unmountAll();
+  // Each test starts from its own FakeServer.
+  vi.unstubAllGlobals();
+}
+
 export async function click(el: Element | null | undefined) {
   if (!el) throw new Error('element not found');
   await act(async () => {
