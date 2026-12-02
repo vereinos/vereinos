@@ -43,6 +43,7 @@ function src(extra: Partial<ReconcileSource> = {}): ReconcileSource {
     kinds: [{ kind: 'donations.free', name: { de: 'Geldspenden', en: 'Donations' }, personal: true }],
     cutoff_on: '2025-01-01',
     state: 'complete',
+    disconnected_at: null,
     groups: groups({ booked: 3 }),
     gone_items: { items: [], count: 0, truncated: false },
     missing_items: { items: [], count: 0, truncated: false },
@@ -152,6 +153,23 @@ describe('the section on the audit page', () => {
       expect(text.includes(ALL_CLEAR), verdict).toBe(verdict === 'ok');
       app.container.remove();
     }
+  });
+
+  it('a disconnected source says since when, why the verdict is incomplete and what helps (F8-ii-d)', async () => {
+    server.reconciliation[2025] = answer('incomplete', [src(), src({ module: 'beitraege', name: { de: 'Beiträge', en: 'Fees' }, state: 'disconnected', disconnected_at: '2026-11-25T10:00:00Z', groups: null })]);
+    const app = await open();
+    const text = plain(section(app).textContent ?? '');
+    expect(text).toContain(`${t('reconciliation.verdict.incomplete')} ${t('reconciliation.disconnected')}`);
+    expect(text.includes(ALL_CLEAR)).toBe(false);
+    const beitraege = card(app, 'beitraege');
+    expect(beitraege.querySelector('[data-reconcile-state]')!.textContent).toBe('getrennt seit 25.11.2026');
+    expect(beitraege.querySelector('[data-reconcile-todo]')!.textContent).toContain(t('reconciliation.todo.disconnected'));
+    expect(beitraege.querySelector('[data-group]')).toBeNull();
+    // Without a disconnected source the verdict says nothing of it.
+    app.container.remove();
+    server.reconciliation[2025] = answer('incomplete', [src({ state: 'unavailable', groups: null })]);
+    const other = await open();
+    expect(plain(section(other).textContent ?? '')).not.toContain(t('reconciliation.disconnected'));
   });
 
   it('shows per source its name, state in words, groups with count and amount, and the cutoff', async () => {

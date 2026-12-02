@@ -19,10 +19,13 @@ const STEPS = ['source', 'cutoff', 'check'] as const;
  * (the default of the server, fixed afterwards) and a check; "Anschließen"
  * sends {module, cutoff_on}. "Später" hands the page what was chosen
  * (onLater), "Jetzt nicht" closes it (onNotNow); a draft of "Später"
- * starts it again where it stood.
+ * starts it again where it stood. A disconnected source (in
+ * disconnected) is connected again the same way; the cutoff step says what
+ * comes back.
  */
 export function ConnectWizard({
   available,
+  disconnected = [],
   cutoffDefault,
   draft,
   onConnected,
@@ -30,6 +33,8 @@ export function ConnectWizard({
   onNotNow,
 }: {
   available: CoreSource[];
+  /** The modules of available that are disconnected sources. */
+  disconnected?: string[];
   cutoffDefault: string | null;
   draft?: WizardDraft | null;
   onConnected: (src: InboxSource, name: string) => void;
@@ -125,6 +130,11 @@ export function ConnectWizard({
             <p className="text-body-medium">{t('inbox.wizard.cutoff.fixed')}</p>
             <HelpLink href={`${INBOX_HELP}#stichtag`} iconOnly label={t('inbox.wizard.cutoff.help')} className="-mt-3 shrink-0" />
           </div>
+          {disconnected.includes(module) && (
+            <p className="text-body-medium" data-inbox-wizard-reconnect="">
+              {t('inbox.wizard.cutoff.reconnect')}
+            </p>
+          )}
           <Field label={t('inbox.wizard.cutoff.label')} hint={cutoffDefault ? t('inbox.wizard.cutoff.hintDefault') : undefined} error={need ? t(need) : undefined}>
             <Input
               type="date"

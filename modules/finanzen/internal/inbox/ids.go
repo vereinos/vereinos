@@ -168,16 +168,27 @@ type Reconciliation struct {
 	Sources   []SourceReconciliation `json:"sources"`
 }
 
+// DisconnectedInVerdict decides how a disconnected source counts in the
+// verdict (F8-ii-d): true makes it incomplete, so the verdict is never ok
+// while one is disconnected; false would leave it out. The maintainer may
+// still change it here; the pages and help say why the verdict is
+// incomplete.
+const DisconnectedInVerdict = true
+
 // Verdict is the verdict over sources: no_sources without one,
 // deviations if any source has gone or missing_in_cash, incomplete if any
-// is not complete, pending if any has open or not_fetched, ok only when
-// none of these holds.
+// is not complete (a disconnected one as DisconnectedInVerdict says),
+// pending if any has open or not_fetched, ok only when none of these
+// holds.
 func Verdict(sources []SourceReconciliation) string {
 	if len(sources) == 0 {
 		return VerdictNoSources
 	}
 	deviations, incomplete, pending := false, false, false
 	for _, s := range sources {
+		if s.State == StateDisconnected && !DisconnectedInVerdict {
+			continue
+		}
 		if s.State != StateComplete || s.Groups == nil {
 			incomplete = true
 			continue

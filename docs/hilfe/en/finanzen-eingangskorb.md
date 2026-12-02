@@ -14,7 +14,7 @@ A source is a module that offers suggestions, for example **Donations** or **Fee
 - the number of **open suggestions** and **open conflicts**,
 - a hint when the source is disturbed (see Disturbances below).
 
-**Show suggestions** filters the list to this source.
+**Show suggestions** filters the list to this source. If you no longer need a source, you can [disconnect](/hilfe/finanzen-eingangskorb-trennen#trennen) it and connect it again later.
 
 Without a source, the wizard **Connect a source** opens by itself. It has three steps: choose the source, set the cutoff date, check and **Connect**.
 

@@ -7,7 +7,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { HelpLink } from '@/components/page';
 import { api, ApiError } from '@/lib/api';
-import { formatDay, formatTime } from '@/lib/format';
+import { formatDay, formatDayOf, formatTime } from '@/lib/format';
 import { sourceName } from '@/lib/inbox';
 import { formatCents } from '@/lib/money';
 import { usePermissions } from '@/lib/rights';
@@ -195,12 +195,15 @@ function Verdict({ r }: { r: AuditReconciliation }) {
   const v: ReconcileVerdict = r.verdict;
   const Icon = v === 'ok' ? CircleCheck : v === 'deviations' ? CircleAlert : v === 'incomplete' ? TriangleAlert : v === 'pending' ? Clock : Info;
   const alsoIncomplete = v === 'deviations' && r.sources.some((s) => sourceFinding(s) === 'incomplete');
+  // Why a disconnected source keeps the verdict from "passt", and what helps.
+  const disconnected = v !== 'no_sources' && r.sources.some((s) => s.state === 'disconnected');
   return (
     <p data-reconcile-verdict={v} className={cn('text-body-large inline-flex items-start gap-2', v === 'deviations' && 'text-error')}>
       <Icon aria-hidden="true" className={cn('mt-0.5 size-6 shrink-0', v === 'ok' ? 'text-primary' : v === 'deviations' ? 'text-error' : 'text-on-surface-variant')} />
       <span className="min-w-0 break-words">
         {t(`reconciliation.verdict.${v}`)}
         {alsoIncomplete && ` ${t('reconciliation.alsoIncomplete')}`}
+        {disconnected && ` ${t('reconciliation.disconnected')}`}
       </span>
     </p>
   );
@@ -263,7 +266,7 @@ function SourceCard({ s, year }: { s: ReconcileSource; year: number }) {
       {finding === 'incomplete' || g === null ? (
         <>
           <Line icon={<TriangleAlert aria-hidden="true" data-icon="warn" className={cn(ICON, 'text-on-surface-variant')} />} data-reconcile-state={s.state}>
-            {t(`reconciliation.state.${s.state}`)}
+            {t(`reconciliation.state.${s.state}`, { date: s.disconnected_at ? formatDayOf(s.disconnected_at, lang) : '' })}
           </Line>
           <p className="text-body-medium break-words" data-reconcile-todo="">
             {t('reconciliation.notChecked')}
@@ -273,7 +276,7 @@ function SourceCard({ s, year }: { s: ReconcileSource; year: number }) {
       ) : (
         <>
           <p className="text-body-medium text-on-surface-variant break-words" data-reconcile-state={s.state}>
-            {t(`reconciliation.state.${s.state}`)}
+            {t(`reconciliation.state.${s.state}`, { date: s.disconnected_at ? formatDayOf(s.disconnected_at, lang) : '' })}
           </p>
           <FindingLine finding={finding} />
         </>

@@ -75,6 +75,8 @@ export class ApiError extends Error {
     readonly why?: string,
     /** The seconds of a Retry-After of a 429. */
     readonly retryAfter?: number,
+    /** The open proposals of a source now, with source_changed (F8-ii-d). */
+    readonly open?: number,
   ) {
     super(`HTTP ${status}${code ? ` ${code}` : ''}`);
   }
@@ -92,7 +94,8 @@ async function failure(resp: Response): Promise<ApiError> {
     const body = (await resp.json()) as Record<string, unknown>;
     const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
     const cents = typeof body.book_cents === 'number' && Number.isSafeInteger(body.book_cents) ? body.book_cents : undefined;
-    return new ApiError(resp.status, str(body.error), str(body.day), cents, strings(body.keys), strings(body.accounts), str(body.why), wait);
+    const open = typeof body.open === 'number' && Number.isSafeInteger(body.open) ? body.open : undefined;
+    return new ApiError(resp.status, str(body.error), str(body.day), cents, strings(body.keys), strings(body.accounts), str(body.why), wait, open);
   } catch {
     return new ApiError(resp.status, undefined, undefined, undefined, undefined, undefined, undefined, wait);
   }
