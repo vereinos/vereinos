@@ -31,6 +31,58 @@ const (
 	ReportAuditedFindings = "mit Feststellungen (siehe Prüfbericht)"
 )
 
+// The section of the recorded reconciliation with the sources (F8-iv-b,
+// R13-i), worded for a reader of the general meeting who never saw the
+// audit page: a source is a "Bereich" of the club's administration, the
+// verdict is a snapshot at the time of the reconciliation. The help says
+// it word for word (TestReconcileHelp).
+const (
+	ReconcileTitle      = "Abstimmung mit den angeschlossenen Bereichen"
+	ReconcileIntro      = "Die Kasse wurde mit den Daten der angeschlossenen Bereiche der Vereinsverwaltung verglichen, zum Beispiel Beiträge oder Spenden. Bereiche, die nicht angeschlossen sind, wurden nicht geprüft."
+	ReconcileVerdict    = "Stand %s: %s Spätere Änderungen sind nicht berücksichtigt."
+	ReconcileRecorded   = "Für diesen Bericht festgehalten am %s."
+	ReconcileAlso       = "Außerdem hat nicht jeder Bereich vollständig geantwortet."
+	ReconcileCutoff     = "Berücksichtigt ab %s."
+	ReconcileNotChecked = "nicht geprüft (%s)"
+	ReconcileIn         = "Einnahmen %s"
+	ReconcileOut        = "Ausgaben %s"
+)
+
+// reconcileVerdicts are the sentences of the verdicts, for the time of
+// the reconciliation; only ok says that cash book and sources match.
+var reconcileVerdicts = map[string]string{
+	store.VerdictNoSources:  "Es war kein Bereich angeschlossen, mit dem die Kasse hätte verglichen werden können. Geprüft wurde darum nichts.",
+	store.VerdictDeviations: "Zu diesem Zeitpunkt wichen Kasse und Bereiche voneinander ab. Unten steht je Bereich, was nicht übereinstimmte.",
+	store.VerdictIncomplete: "Nicht jeder Bereich hat vollständig geantwortet. Ob Kasse und Bereiche zu diesem Zeitpunkt übereinstimmten, lässt sich so nicht sagen.",
+	store.VerdictPending:    "Zu diesem Zeitpunkt gab es keine Abweichung, aber die Kasse hatte noch nicht alles aus den Bereichen bearbeitet. Unten steht, was noch offen war.",
+	store.VerdictOK:         "Zu diesem Zeitpunkt passten Kasse und Bereiche zusammen.",
+}
+
+// reconcileGroups are the names of the groups, in the order of the page.
+var reconcileGroups = []struct{ key, name string }{
+	{store.GroupBooked, "als neue Buchung übernommen"},
+	{store.GroupMatched, "einer schon vorhandenen Buchung zugeordnet"},
+	{store.GroupIgnoredCutoff, "nicht übernommen (liegt vor diesem Tag)"},
+	{store.GroupIgnored, "bewusst nicht übernommen (anderer Grund)"},
+	{store.GroupOpen, "noch nicht bearbeitet"},
+	{store.GroupSuperseded, "durch eine spätere Änderung ersetzt"},
+	{store.GroupGone, "in der Kasse, im Bereich nicht mehr vorhanden"},
+	{store.GroupNotFetched, "im Bereich, noch nicht bei der Kasse angekommen"},
+	{store.GroupMissingInCash, "fehlt in der Kasse, müsste aber schon da sein"},
+}
+
+// reconcileStates name why a source is not checked, as the audit page
+// does (reconciliation.state.* in de.json, TestReconcileWording).
+var reconcileStates = map[string]string{
+	store.SourceUnavailable: "nicht erreichbar",
+	store.SourceInvalid:     "Antwort unbrauchbar",
+	store.SourceMissing:     "nicht mehr vorhanden",
+	store.ReconcileBusy:     "ausgelastet",
+	store.ReconcileTooMany:  "zu viele Einträge",
+	store.ReconcileChanged:  "hat sich während der Abstimmung geändert",
+	store.ReconcileTimeout:  "Zeit abgelaufen",
+}
+
 // rightNames are the German names of store.AuditorRights, as the UI
 // writes them (audit.right in de.json, TestAuditRightNames).
 var rightNames = map[string]string{
@@ -92,6 +144,18 @@ type auditScope struct {
 	Entries, Counts     string
 }
 
+// reconcileSource is a source of the recorded reconciliation: its groups,
+// or why it is not checked.
+type reconcileSource struct {
+	Name, Cutoff, NotChecked string
+	Groups                   []auditCount
+}
+
+type reconcilePage struct {
+	Intro, Verdict, Recorded string
+	Sources                  []reconcileSource
+}
+
 type auditPage struct {
 	// Club is the name of the club from the core; "" leaves the line out.
 	Club      string
@@ -99,6 +163,7 @@ type auditPage struct {
 	Title     string
 	Scope     auditScope
 	Counts    []auditCount
+	Reconcile *reconcilePage
 	Sample    []string
 	Clean     bool
 	Result    string
@@ -108,6 +173,8 @@ type auditPage struct {
 	SignLines []struct{}
 	Footer    string
 	Mark      string
+	// ReconcileTitle heads the section of the reconciliation.
+	ReconcileTitle string
 }
 
 // signedAt writes an RFC 3339 time as day and minute in Europe/Berlin.
@@ -121,13 +188,14 @@ func signedAt(at string) string {
 
 // Audit renders the report of an audit (R13-g): the scope with the
 // closing and its head, the numbers of every section of the audit page,
+// the recorded reconciliation with the sources if there is one (R13-i),
 // the sample, the result with the findings, the discharge, the auditors
 // with time and rights and the lines to sign by hand. A draft is marked
 // as such. No sub, no booking text, no reason. club, the name of the
 // club, heads it unless it is "".
 func Audit(r store.AuditReport, club string) ([]byte, error) {
 	f := r.Facts
-	p := auditPage{Club: club, Draft: r.Draft, Title: fmt.Sprintf(AuditTitle, r.Year), Footer: AuditFooter, Mark: AuditDraftMark,
+	p := auditPage{Club: club, Draft: r.Draft, Title: fmt.Sprintf(AuditTitle, r.Year), Footer: AuditFooter, Mark: AuditDraftMark, ReconcileTitle: ReconcileTitle,
 		Clean: r.Result == store.AuditClean, Sample: []string{}}
 	p.Scope = auditScope{AuditedOn: germanDay(r.AuditedOn), Year: r.Year, ClosedOn: germanDay(dayOf(r.ClosedAt)), Head: r.ChainHead,
 		Entries: plural(r.EntryCount, "Buchung", "Buchungen"), Counts: plural(r.CountCount, "Zählung", "Zählungen")}
@@ -191,6 +259,9 @@ func Audit(r store.AuditReport, club string) ([]byte, error) {
 		}
 		p.Counts = append(p.Counts, auditCount{"Übertragskorrekturen am 1.1.", docNos(list)})
 	}
+	if r.Reconciliation != nil {
+		p.Reconcile = reconcileSection(*r.Reconciliation)
+	}
 	for _, s := range r.Sample {
 		p.Sample = append(p.Sample, s.DocNo)
 	}
@@ -211,6 +282,59 @@ func Audit(r store.AuditReport, club string) ([]byte, error) {
 		return nil, fmt.Errorf("printout: %w", err)
 	}
 	return buf.Bytes(), nil
+}
+
+// reconcileSection is the section of the recorded reconciliation rc. The
+// verdict is computed anew from the sources: a source that did not
+// answer never ends in "passten Kasse und Bereiche zusammen".
+func reconcileSection(rc store.AuditReconciliation) *reconcilePage {
+	verdict := store.ReconciliationVerdict(rc.Sources)
+	sentence := reconcileVerdicts[verdict]
+	out := &reconcilePage{Intro: ReconcileIntro, Recorded: fmt.Sprintf(ReconcileRecorded, signedAt(rc.RecordedAt))}
+	incomplete := false
+	for _, s := range rc.Sources {
+		src := reconcileSource{Name: s.Module, Cutoff: fmt.Sprintf(ReconcileCutoff, germanDay(s.CutoffOn))}
+		if s.Name != nil && s.Name.De != "" {
+			src.Name = s.Name.De
+		}
+		if s.State != store.ReconcileComplete || s.Groups == nil {
+			incomplete = true
+			why, ok := reconcileStates[s.State]
+			if !ok {
+				why = s.State
+			}
+			src.NotChecked = fmt.Sprintf(ReconcileNotChecked, why)
+			out.Sources = append(out.Sources, src)
+			continue
+		}
+		g := *s.Groups
+		cash := map[string]store.CashGroup{store.GroupBooked: g.Booked, store.GroupMatched: g.Matched, store.GroupIgnoredCutoff: g.IgnoredCutoff,
+			store.GroupIgnored: g.Ignored, store.GroupOpen: g.Open, store.GroupSuperseded: g.Superseded, store.GroupGone: g.Gone}
+		counts := g.Counts()
+		for _, grp := range reconcileGroups {
+			n := counts[grp.key]
+			// As on the page: the groups with entries, the two deviations always.
+			if n == 0 && grp.key != store.GroupGone && grp.key != store.GroupMissingInCash {
+				continue
+			}
+			parts := []string{plural(n, "Eintrag", "Einträge")}
+			if c, ok := cash[grp.key]; ok {
+				if c.InCents > 0 {
+					parts = append(parts, fmt.Sprintf(ReconcileIn, Money(c.InCents)))
+				}
+				if c.OutCents > 0 {
+					parts = append(parts, fmt.Sprintf(ReconcileOut, Money(c.OutCents)))
+				}
+			}
+			src.Groups = append(src.Groups, auditCount{grp.name, strings.Join(parts, " · ")})
+		}
+		out.Sources = append(out.Sources, src)
+	}
+	if verdict == store.VerdictDeviations && incomplete {
+		sentence += " " + ReconcileAlso
+	}
+	out.Verdict = fmt.Sprintf(ReconcileVerdict, signedAt(rc.CheckedAt), sentence)
+	return out
 }
 
 // docNos is the number of document numbers and the numbers, "2 (K-2026-0001, …)".
@@ -255,7 +379,21 @@ var auditTemplate = template.Must(template.New("audit").Parse(`<!doctype html>
 {{end}}</tbody>
 </table>
 </section>
-<section>
+{{with .Reconcile}}<section>
+<h2>{{$.ReconcileTitle}}</h2>
+<p>{{.Intro}}</p>
+<p>{{.Verdict}}</p>
+<p>{{.Recorded}}</p>
+{{range .Sources}}<h3>{{.Name}}</h3>
+<p>{{.Cutoff}}</p>
+{{if .NotChecked}}<p>{{.NotChecked}}</p>
+{{else}}<table class="facts">
+<tbody>
+{{range .Groups}}<tr><th scope="row">{{.Label}}</th><td class="val">{{.Value}}</td></tr>
+{{end}}</tbody>
+</table>
+{{end}}{{end}}</section>
+{{end}}<section>
 <h2>Stichprobe</h2>
 <p>{{range $i, $d := .Sample}}{{if $i}}, {{end}}{{$d}}{{else}}keine Buchungen{{end}}</p>
 </section>

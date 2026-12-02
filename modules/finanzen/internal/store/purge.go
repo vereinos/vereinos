@@ -35,6 +35,9 @@ type PurgeResult struct {
 	Audits          int
 	AuditDrafts     int
 	AuditSignatures int
+	// AuditReconciliations are recorded states of the reconciliation
+	// (F8-iv-b), purged before the closing they point to.
+	AuditReconciliations int
 	// Reopenings are rows of year_reopenings.
 	Reopenings int
 	// CarryCorrections are rows of carry_corrections, purged with their
@@ -55,7 +58,8 @@ type PurgeResult struct {
 }
 
 // PurgeRecords deletes the cash counts, the entries with their lines, the
-// rows of number_floors, the audit (note, signatures, drafts) and the
+// rows of number_floors, the audit (note, signatures, drafts, the
+// recorded reconciliation) and the
 // closings, the requests to reopen, the carry corrections, the marks
 // of cash box closings whose entry lies in the year and the budgets with
 // their lines past retain_until, and the reserves with their moves
@@ -76,6 +80,7 @@ func (s *Store) PurgeRecords(ctx context.Context) (PurgeResult, error) {
 		UNION SELECT year FROM year_closings WHERE retain_until < min(?1, date('now'))
 		UNION SELECT year FROM audit_drafts WHERE retain_until < min(?1, date('now'))
 		UNION SELECT year FROM audits WHERE retain_until < min(?1, date('now'))
+		UNION SELECT year FROM audit_reconciliations WHERE retain_until < min(?1, date('now'))
 		UNION SELECT year FROM year_reopenings WHERE retain_until < min(?1, date('now'))
 		UNION SELECT year FROM budgets WHERE retain_until < min(?1, date('now'))
 		UNION SELECT year FROM reserve_moves WHERE recorded_by_sub IS NOT NULL AND retain_until < min(?1, date('now'))
@@ -141,6 +146,10 @@ func (s *Store) PurgeRecords(ctx context.Context) (PurgeResult, error) {
 			if err != nil {
 				return err
 			}
+			reconciliations, err := rowsAffected(tx.ExecContext(ctx, `DELETE FROM audit_reconciliations WHERE year = ?1 AND retain_until < min(?2, date('now'))`, year, cut))
+			if err != nil {
+				return err
+			}
 			budgetLines, err := rowsAffected(tx.ExecContext(ctx, `DELETE FROM budget_lines WHERE budget_id IN
 				(SELECT id FROM budgets WHERE year = ?1 AND retain_until < min(?2, date('now')))`, year, cut))
 			if err != nil {
@@ -181,6 +190,7 @@ func (s *Store) PurgeRecords(ctx context.Context) (PurgeResult, error) {
 			out.Audits += audits
 			out.AuditSignatures += signatures
 			out.AuditDrafts += drafts
+			out.AuditReconciliations += reconciliations
 			out.Reopenings += reopenings
 			out.CarryCorrections += carry
 			out.CashBoxClosings += closed

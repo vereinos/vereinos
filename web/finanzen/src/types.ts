@@ -1384,3 +1384,17 @@ export interface AuditReconciliation {
   verdict: ReconcileVerdict;
   sources: ReconcileSource[];
 }
+
+/** A source of a recorded state (F8-iv-b): no kinds, no lists of entries. */
+export type RecordedSource = Pick<ReconcileSource, 'module' | 'name' | 'cutoff_on' | 'state' | 'groups'>;
+
+/** The recorded state of the reconciliation of a year (F8-iv-b); one per year, frozen with the audit draft. */
+export interface RecordedReconciliation {
+  year: number;
+  /** The closing of the year it was recorded for; after a reopening it no longer counts. */
+  closing_id: string;
+  checked_at: string;
+  recorded_at: string;
+  verdict: ReconcileVerdict;
+  sources: RecordedSource[];
+}

@@ -20,23 +20,23 @@ import (
 
 // The states of a source in a reconciliation.
 const (
-	StateComplete    = "complete"
+	StateComplete    = store.ReconcileComplete
 	StateUnavailable = store.SourceUnavailable
 	StateInvalid     = store.SourceInvalid
 	StateMissing     = store.SourceMissing
-	StateBusy        = "busy"
-	StateTooMany     = "too_many"
-	StateChanged     = "changed"
-	StateTimeout     = "timeout"
+	StateBusy        = store.ReconcileBusy
+	StateTooMany     = store.ReconcileTooMany
+	StateChanged     = store.ReconcileChanged
+	StateTimeout     = store.ReconcileTimeout
 )
 
 // The verdicts over every source, in the order they win.
 const (
-	VerdictNoSources  = "no_sources"
-	VerdictDeviations = "deviations"
-	VerdictIncomplete = "incomplete"
-	VerdictPending    = "pending"
-	VerdictOK         = "ok"
+	VerdictNoSources  = store.VerdictNoSources
+	VerdictDeviations = store.VerdictDeviations
+	VerdictIncomplete = store.VerdictIncomplete
+	VerdictPending    = store.VerdictPending
+	VerdictOK         = store.VerdictOK
 )
 
 // MaxIDPages is how many pages of IDs a reconciliation reads at most per
@@ -162,33 +162,29 @@ type Reconciliation struct {
 	Sources   []SourceReconciliation `json:"sources"`
 }
 
-// Verdict is the verdict over sources: no_sources without one,
-// deviations if any source has gone or missing_in_cash, incomplete if any
-// is not complete, pending if any has open or not_fetched, ok only when
-// none of these holds.
+// Verdict is the verdict over sources, as store.ReconciliationVerdict
+// says it (the recorded state is judged by the same rule).
 func Verdict(sources []SourceReconciliation) string {
-	if len(sources) == 0 {
-		return VerdictNoSources
-	}
-	deviations, incomplete, pending := false, false, false
+	return store.ReconciliationVerdict(Recorded(sources))
+}
+
+// Recorded is sources as a recorded state keeps them (F8-iv-b): module,
+// name, cutoff, state and groups; never the kinds and the lists of single
+// entries.
+func Recorded(sources []SourceReconciliation) []store.RecordedSource {
+	out := make([]store.RecordedSource, 0, len(sources))
 	for _, s := range sources {
-		if s.State != StateComplete || s.Groups == nil {
-			incomplete = true
-			continue
+		r := store.RecordedSource{Module: s.Module, CutoffOn: s.CutoffOn, State: s.State}
+		if s.Name != nil {
+			r.Name = &store.SourceName{De: s.Name.De, En: s.Name.En}
 		}
-		g := s.Groups
-		deviations = deviations || g.Gone.Count > 0 || g.MissingInCash.Count > 0
-		pending = pending || g.Open.Count > 0 || g.NotFetched.Count > 0
+		if s.State == StateComplete && s.Groups != nil {
+			g := *s.Groups
+			r.Groups = &g
+		}
+		out = append(out, r)
 	}
-	switch {
-	case deviations:
-		return VerdictDeviations
-	case incomplete:
-		return VerdictIncomplete
-	case pending:
-		return VerdictPending
-	}
-	return VerdictOK
+	return out
 }
 
 // newSourceReconciliation is src in state, not reconciled yet.
