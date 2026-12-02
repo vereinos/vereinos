@@ -426,6 +426,13 @@ describe('recording the state (F8-iv-b)', () => {
     await until(() => record(app).querySelector('[data-recorded-current]') !== null);
     expect(server.callsTo('POST', RECORD).map((c) => c.body)).toEqual([{ checked_at: '2027-02-10T09:30:00Z' }, { checked_at: '2027-02-10T09:45:00Z' }]);
     expect(record(app).querySelector('[data-recorded-current]')!.textContent).toBe(t('reconciliation.record.current', { time: '10.02.2027, 10:45' }));
+    // A newer result of the same minute: both times with seconds, never twice the same.
+    server.reconciliation[2025] = { ...answer('ok', [src()]), checked_at: '2027-02-10T09:45:20Z' };
+    await click(button(section(app), t('reconciliation.again')));
+    await until(() => record(app).querySelector('[data-record-what="replace"]') !== null);
+    expect(record(app).querySelector('[data-record-what]')!.textContent).toBe(
+      t('reconciliation.record.newer', { recorded: '10.02.2027, 10:45:00', time: '10.02.2027, 10:45:20' }),
+    );
   });
 
   it('a state the server no longer holds says it is too old and what to do', async () => {

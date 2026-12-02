@@ -284,8 +284,10 @@ function RecordPart({
       setAsking(false);
     }
   };
-  const time = r ? formatTime(r.checked_at, lang) : '';
-  const recordedTime = rec ? formatTime(rec.checked_at, lang) : '';
+  // Two results of the same minute are told apart by their seconds.
+  const sameMinute = !!r && !!rec && r.checked_at !== rec.checked_at && formatTime(r.checked_at, lang) === formatTime(rec.checked_at, lang);
+  const time = r ? formatTime(r.checked_at, lang, sameMinute) : '';
+  const recordedTime = rec ? formatTime(rec.checked_at, lang, sameMinute) : '';
   return (
     <div data-reconcile-record="" className="border-outline-variant flex flex-col gap-3 border-t pt-4">
       <div className="flex flex-wrap items-center justify-between gap-x-2">
