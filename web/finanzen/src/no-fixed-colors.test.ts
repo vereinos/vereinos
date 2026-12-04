@@ -34,10 +34,12 @@ describe('finanzen sources', () => {
   // session.ts keeps a time stamp of the last sign-in, inbox-hint.ts the
   // flag "Jetzt nicht" and the draft of "Später" (module ID and cutoff day)
   // of the inbox wizard, read-notice.ts whether the notice "Entscheiden
-  // braucht Leserecht" was acknowledged, nothing else: the module keeps no
-  // data on the device (no names, no amounts).
+  // braucht Leserecht" was acknowledged, import-draft.ts the mapping of
+  // the import wizard in sessionStorage of the tab (never the file),
+  // nothing else: the module keeps no data on the device (no names, no
+  // amounts of entries).
   it('keep no API data in the browser', () => {
-    const allowed = ['./lib/session.ts', './lib/inbox-hint.ts', './lib/read-notice.ts'];
+    const allowed = ['./lib/session.ts', './lib/inbox-hint.ts', './lib/read-notice.ts', './lib/import-draft.ts'];
     for (const [file, content] of Object.entries(sources)) {
       if (file.startsWith('./test/') || allowed.includes(file)) continue;
       expect(content, file).not.toMatch(/localStorage|sessionStorage|indexedDB|persistQueryClient|caches\./);
@@ -50,5 +52,10 @@ describe('finanzen sources', () => {
     expect(notice).not.toMatch(/sessionStorage|indexedDB/);
     expect([...notice.matchAll(/'(finanzen\.[a-zA-Z.]+)'/g)].map((m) => m[1])).toEqual(['finanzen.readNotice']);
     expect([...notice.matchAll(/setItem\(([^)]*)\)/g)].map((m) => m[1])).toEqual(["KEY, 'seen'"]);
+    // The import: one key per year in sessionStorage, written only with the cleaned draft; never localStorage.
+    const draft = sources['./lib/import-draft.ts']!;
+    expect(draft).not.toMatch(/localStorage|indexedDB/);
+    expect([...draft.matchAll(/'(finanzen\.[a-zA-Z.]+)'/g)].map((m) => m[1])).toEqual(['finanzen.import.draft.']);
+    expect([...draft.matchAll(/setItem\(([^)]*)\)/g)].map((m) => m[1])).toEqual(['PREFIX + year, JSON.stringify(clean']);
   });
 });
