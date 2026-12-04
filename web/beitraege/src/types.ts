@@ -404,6 +404,8 @@ export interface CollectionItem {
   mandate_reference: string;
   iban: string;
   amount_cents: number;
+  /** Members whose charges the item collected, sorted: who may owe the bank fee of a return. Only in the detail of a collection. */
+  members?: string[];
   /** The return of the item, if booked. */
   returned?: ItemReturn;
 }

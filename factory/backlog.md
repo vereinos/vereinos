@@ -31,8 +31,8 @@ Am 2026-12-02 hat der Maintainer die Fabrik angehalten und das Backlog neu schne
 - [~] Finanzen F1c (Etappe 1): Import Altbestand aus CSV/Excel in jedes offene Jahr – Spalten- und Kategorie-Zuordnung inkl. Bereich, Sammelzuordnung, Textmuster, Fehlerliste, Endbestand-Prüfung, eine Transaktion (Muster spenden S1c) – nach F1b-ii; Vorbedingung Beispieldatei des Excel-Kassenbuchs mit erfundenen Werten; Mensch-Prüfpunkt R16 (≤ 12 AK) (job finanzen-f1c-import-d808) – **Entscheidung Maintainer 2026-12-02: die Fabrik erfindet eine typische Excel-Kassenbuch-Datei als Muster; die echte Vorlage kann später abweichen**
 - [ ] Finanzen F2b-ii (Etappe 1): Oberfläche Import (F1c); danach Release Etappe 1 „Jahresbericht 2026“ – nach F2b-i, F1c (≤ 12 AK)
 - [ ] Finanzen Sammeljob vor dem Release: aus `factory/ideen.md` nur die Finanzen-Punkte zu falschen Zahlen, Sicherheit/Datenschutz und Bedienblockaden heraussuchen und beheben; der Rest bleibt dort (≤ 12 AK)
-- [ ] Beiträge Sammeljob vor dem Release: dasselbe für Beiträge (≤ 12 AK)
-- [ ] Spenden Sammeljob vor dem Release: dasselbe für Spenden (≤ 12 AK)
+- [x] Beiträge Sammeljob vor dem Release: dasselbe für Beiträge (≤ 12 AK) (job sammeljob-beitraege-release-2db7)
+- [~] Spenden Sammeljob vor dem Release: dasselbe für Spenden (≤ 12 AK) (job sammeljob-spenden-release-0105)
 - [ ] Kern Sammeljob vor dem Release: dasselbe für Kern, SDK und Deployment (≤ 12 AK)
 
 Die Liste „Nachträglich prüfen“ ist in `factory/nachpruefung.md` in 12 Themenpakete gebündelt (2026-12-02); neue Nachprüfzeilen kommen beim nächsten Schnitt dazu.
@@ -455,6 +455,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Finanzen F3a-v: Storno bei geschlossener Kasse sperren – 7a36edeb – Migration 0030 (Trigger: kein Storno auf eine inaktive Barkasse); Regel (Entscheidung 2026-12-02, vom Orchestrator erweitert): in eine geschlossene Kasse bucht nichts, auch kein Storno IRGENDEINER Buchung dieser Kasse – erst wieder aktivieren (unter Vier-Augen zwei Freigaben: Aktivieren und Storno); die Übertragskorrektur des Jahresabschlusses bleibt erlaubt; eine geschlossene Kasse mit Bestand hält den Jahresabschluss weiter auf, die Prüfliste zeigt jetzt den Weg
 - [ ] Finanzen Kassenprüfung: Prüfhinweis „Zur Durchsicht“ – 4102b353 – rein berechnet, keine Migration, keine neuen Rechte; zwei Regeln (Buchung auf „Kassendifferenz“ außerhalb einer Zählung; Umbuchung Kasse→Kasse höchstens 3 Tage vor einer Zählung); nicht im gedruckten Prüfbericht; bekannte Grenzen: 4 Tage Abstand, Umweg über das Girokonto, eigene Kategorien und gewöhnliche Ausgaben werden nicht erkannt
 - [ ] Wacklige Tests (Sammeljob 2) – efba47b9 – fast nur Testcode; eine Produktänderung: Fokusrückgabe nach Dialogen im Finanzen-Modul (landet nie mehr im Nichts, notfalls auf der Seitenüberschrift)
+- [ ] Beiträge Sammeljob vor dem Release – ff19a3aa – Migration 0010 (collections.creditor_id, Unveränderlichkeits-Trigger neu), Lastschrift: richtige alte Gläubiger-ID nach mehrfachem Wechsel; Rücklastschrift-Dialog bietet die Mitglieder des Postens an (neues Feld members im Lauf-Detail); Prüfskript xsdcheck: libxml2-Paketstand angehoben; vor dem ersten echten Einzug bleibt der Banktest Pflicht
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
@@ -986,6 +987,8 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [x] Beiträge B5-iv: Oberfläche Vorabankündigungs-Liste (Druck/CSV, auch mit Wiedereinzug) und Kassenprüfung (Ansicht, CSV) – nach B5-iii (≤ 12 AK) (job beitraege-b5-iv-liste-pruefung-ui-2e89)
 - [x] Beiträge B6: Abrechnung je Abteilung (Soll/Ist/offen, CSV), DATEV optional nach Muster Imkerei 3e-iii – nach B3b (≤ 12 AK) (job beitraege-b6-abrechnung-abteilung-265c)
 - [ ] Beiträge B6-iii: DATEV-Buchungsstapel (EXTF) der Abrechnung je Abteilung nach Muster Imkerei 3e-iii, Konten „bitte prüfen“ – nach B6; Mensch-Prüfpunkt R10 (≤ 12 AK)
+- [ ] Beiträge: Storno für eine falsch erfasste Zahlung – heute nur Ausweg über eine Erstattung, die Einnahmen und Ausgaben in der Kasse aufbläht; neue Funktion mit Umbau der `payments`-Tabelle und Buchungsregel für den Feed – **braucht Entscheidung des Maintainers** (aus dem Beiträge-Sammeljob 2026-12-04)
+- [ ] Spenden: Prüfprotokoll für die Kassenprüfung lesbar machen – laut Verarbeitungsverzeichnis ist das sein Zweck, aber keine Route liest es; neue Sichtbarkeit von Daten – **braucht Entscheidung des Maintainers** (aus dem Spenden-Sammeljob 2026-12-04)
 - [ ] Beiträge B7: Vorabankündigung und Erinnerung per E-Mail – nach B3b, K4, K5; R9 (≤ 12 AK)
 - [x] Beiträge B8: Zahlungsabgleich aus CAMT.053 und Bank-CSV (Vorschlag, Bestätigung durch Mensch) – nach B3b (≤ 12 AK) (ersetzt durch neue B8-Zeile im Paket Finanzen, 2026-11-24)
 

@@ -739,8 +739,6 @@
   },
   "returns": {
     "irreversible": "A booked return cannot be undone.",
-    "mandatesError": "The payers of the mandate could not be loaded.",
-    "mandatesFirst": "With a bank fee, booking works once the payers of the mandate are loaded.",
     "warning": "Warning",
     "open": "Record return",
     "openLabel": "Record return for {{reference}}",
@@ -780,8 +778,6 @@
     "feeMember": "Who pays the fee?",
     "feeMemberOne": "{{name}} pays the fee.",
     "feeMemberFirst": "Choose who pays the fee.",
-    "feeMemberPick": "Member who pays the fee",
-    "feeMemberNoPayer": "The mandate has no payers any more. Choose a member this direct debit was collected for.",
     "send": "Book",
     "done": "The return is booked; the charges are open again.",
     "doneFee": "The return is booked; the charges are open again. The bank fee is a charge of its own in the list of charges.",

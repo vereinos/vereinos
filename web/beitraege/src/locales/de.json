@@ -757,8 +757,6 @@
   },
   "returns": {
     "irreversible": "Eine gebuchte Rücklastschrift lässt sich nicht rückgängig machen.",
-    "mandatesError": "Die Zahler des Mandats ließen sich nicht laden.",
-    "mandatesFirst": "Mit Bankgebühr geht Buchen erst, wenn die Zahler des Mandats geladen sind.",
     "warning": "Warnung",
     "open": "Rücklastschrift erfassen",
     "openLabel": "Rücklastschrift erfassen für {{reference}}",
@@ -798,8 +796,6 @@
     "feeMember": "Wer trägt die Gebühr?",
     "feeMemberOne": "Die Gebühr trägt {{name}}.",
     "feeMemberFirst": "Wähle, wer die Gebühr trägt.",
-    "feeMemberPick": "Mitglied, das die Gebühr trägt",
-    "feeMemberNoPayer": "Das Mandat hat keine Zahler mehr. Wähle ein Mitglied, für das diese Lastschrift eingezogen wurde.",
     "send": "Buchen",
     "done": "Die Rücklastschrift ist gebucht; die Posten sind wieder offen.",
     "doneFee": "Die Rücklastschrift ist gebucht; die Posten sind wieder offen. Die Bankgebühr steht als eigener Posten in der Sollliste.",
