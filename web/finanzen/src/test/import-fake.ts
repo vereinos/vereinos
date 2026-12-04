@@ -231,7 +231,7 @@ export class ImportFake {
       if ('category_id' in tg) {
         const c = this.server.categories.find((x) => x.id === tg.category_id);
         if (!c) return void errors.push({ line, field: 'target', code: 'unknown_category' });
-        if ((c.direction === 'IN' && cents < 0) || (c.direction === 'OUT' && cents > 0)) return void errors.push({ line, field: 'category', code: 'category_direction' });
+        if ((c.direction === 'IN' && cents < 0) || (c.direction === 'OUT' && cents > 0)) return void errors.push({ line, field: 'target', code: 'category_direction' });
         Object.assign(it, { category_id: tg.category_id, area: tg.area, ...(tg.cost_center_id ? { cost_center_id: tg.cost_center_id } : {}) });
       }
       items.push(it);

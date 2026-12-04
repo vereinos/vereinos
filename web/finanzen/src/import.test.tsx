@@ -224,7 +224,7 @@ describe('import wizard (F2b-ii)', () => {
     saveDraft(2025, sampleDraft(5, { patterns: [] }));
     const r = await openImport();
     await chooseFile(r.container, sample);
-    expect(r.text()).toContain('Zeile 27 · Kategorie: Die Kategorie passt nicht: Einnahme und Ausgabe sind vertauscht.');
+    expect(r.text()).toContain('Zeile 27 · Ziel: Die Kategorie passt nicht: Einnahme und Ausgabe sind vertauscht.');
     await click(button(r.container, 'Zurück'));
     expect(r.text()).toContain('Kategorien und Textmuster');
     await addPattern(r.container, 1, 'Kontoführung', 'cat:cat-misc');

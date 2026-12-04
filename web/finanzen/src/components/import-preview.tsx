@@ -73,6 +73,8 @@ export function PreviewStep({
   const [target, setTarget] = useState<ImportTarget | null>(null);
   const [limit, setLimit] = useState(PAGE);
   const n = counts(preview);
+  // The errors of the accounts belong to the step of the end balances.
+  const rowCount = errorCount - (errors.length - shownErrors.length);
   const all = previewLines(preview, shownErrors);
   const lines = onlyErrors ? all.filter((l) => l.errors.length > 0) : all;
   const shown = lines.slice(0, limit);
@@ -121,9 +123,9 @@ export function PreviewStep({
         <dt className="text-on-surface-variant">{t('import.preview.skippedLabel')}</dt>
         <dd>{n.skipped}</dd>
         <dt className="text-on-surface-variant">{t('import.preview.errorsLabel')}</dt>
-        <dd className={errorCount > 0 ? 'text-error' : undefined}>{errorCount}</dd>
+        <dd className={rowCount > 0 ? 'text-error' : undefined}>{rowCount}</dd>
       </dl>
-      {errorCount > shownErrors.length && shownErrors.length > 0 && <p className="text-body-medium">{t('import.preview.moreErrors', { count: errorCount })}</p>}
+      {errorCount > errors.length && <p className="text-body-medium">{t('import.preview.moreErrors', { count: errorCount })}</p>}
       {fileErrors.map((e, i) => (
         <Alert key={i} variant="destructive">
           <AlertDescription>{rowErrorText(t, e)}</AlertDescription>

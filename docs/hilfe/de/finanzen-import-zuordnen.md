@@ -44,7 +44,7 @@ Steht nur eine Hälfte in der Datei, wähle beim Ziel ein Gegenkonto. Passen meh
 
 ## Häufige Fehler {#fehler}
 
-Die Vorschau nennt jeden Fehler mit Zeile und Feld, etwa „Zeile 27 · Kategorie: …“. Mit **Nur Zeilen mit Fehlern zeigen** siehst du nur diese.
+Die Vorschau nennt jeden Fehler mit Zeile und Feld, etwa „Zeile 27 · Ziel: …“. Mit **Nur Zeilen mit Fehlern zeigen** siehst du nur diese.
 
 - **Datum fehlt:** meist eine Summen- oder Notizzeile. Markiere sie und wähle **Überspringen**.
 - **Datum nicht im gewählten Jahr:** Die Datei enthält ein anderes Jahr. Teile sie in Excel auf.

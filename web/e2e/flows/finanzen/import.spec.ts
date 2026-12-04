@@ -60,7 +60,7 @@ test('Import Altbestand', async ({ page, vos }, info) => {
     // The preview names every error by line, field and text.
     await nextStep(page, 5, 'preview');
     const errorLine = (line: number, field: string, code: string) => t('import.preview.errorLine', { line, field: t(`import.field.${field}`), code: t(`import.code.${code}`) });
-    for (const e of [errorLine(4, 'date', 'date_missing'), errorLine(6, 'text', 'formula'), errorLine(5, 'category', 'category_direction')]) {
+    for (const e of [errorLine(4, 'date', 'date_missing'), errorLine(6, 'text', 'formula'), errorLine(5, 'target', 'category_direction')]) {
       await expect(wizard(page).getByText(e, { exact: true })).toBeVisible();
     }
     await shot(page, vos, 'Import 5: Vorschau mit Fehlern');
@@ -72,7 +72,7 @@ test('Import Altbestand', async ({ page, vos }, info) => {
     await wizard(page).getByLabel(t('import.patterns.contains', { n: 1 }), { exact: true }).fill('Rückzahlung');
     await target(page, t('import.patterns.name', { n: 1 }), t('import.target.category.OUT', { name: 'Versicherungen' }));
     await nextStep(page, 5, 'preview');
-    await expect(wizard(page).getByText(errorLine(5, 'category', 'category_direction'), { exact: true })).toHaveCount(0);
+    await expect(wizard(page).getByText(errorLine(5, 'target', 'category_direction'), { exact: true })).toHaveCount(0);
     for (const line of [4, 6]) await wizard(page).locator(`[data-import-line="${line}"]`).getByRole('checkbox').check();
     await target(page, t('import.preview.markedName'), t('import.target.skip'));
     await shot(page, vos, 'Import 5: Zeilen markiert');

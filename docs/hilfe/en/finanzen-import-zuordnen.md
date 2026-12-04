@@ -44,7 +44,7 @@ If only one half is in the file, choose a counter account at the target. If seve
 
 ## Common errors {#fehler}
 
-The preview names every error with line and field, e.g. “Line 27 · Category: …”. With **Show only lines with errors** you see only those.
+The preview names every error with line and field, e.g. “Line 27 · Target: …”. With **Show only lines with errors** you see only those.
 
 - **Date missing:** usually a line of sums or a note. Mark it and choose **Skip**.
 - **Date not in the chosen year:** the file holds another year. Split it in Excel.
