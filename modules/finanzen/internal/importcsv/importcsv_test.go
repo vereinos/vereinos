@@ -44,7 +44,7 @@ func sampleCategories() map[string]Target {
 // returned debit (line 27) on an expense category.
 func sampleMapping() Mapping {
 	return Mapping{HeaderLine: 2, Decimal: ",",
-		Columns: Columns{Date: "Datum", Text: "Text", Income: "Einnahme", Expense: "Ausgabe", Account: "Konto", Category: "Kategorie", DocNo: "Beleg-Nr."},
+		Columns:    Columns{Date: "Datum", Text: "Text", Income: "Einnahme", Expense: "Ausgabe", Account: "Konto", Category: "Kategorie", DocNo: "Beleg-Nr."},
 		Accounts:   map[string]string{"Kasse": "acc-k", "Bank": "acc-b"},
 		Categories: sampleCategories(),
 		Lines:      []LineTarget{{Lines: []int{72}, Target: Target{Skip: true}}, {Lines: []int{27}, Target: Target{CategoryID: "c-ruecklast"}}},
@@ -55,7 +55,7 @@ func sampleMapping() Mapping {
 // amount with sign and decimal point, so every line is one less.
 func utf8Mapping() Mapping {
 	return Mapping{HeaderLine: 1, Decimal: ".",
-		Columns: Columns{Date: "Datum", Text: "Buchungstext", Amount: "Betrag", Account: "Konto", Category: "Kategorie", DocNo: "Beleg"},
+		Columns:    Columns{Date: "Datum", Text: "Buchungstext", Amount: "Betrag", Account: "Konto", Category: "Kategorie", DocNo: "Beleg"},
 		Accounts:   map[string]string{"Kasse": "acc-k", "Bank": "acc-b"},
 		Categories: sampleCategories(),
 		Lines:      []LineTarget{{Lines: []int{70}, Target: Target{Skip: true}}, {Lines: []int{26}, Target: Target{CategoryID: "c-ruecklast"}}},
@@ -159,7 +159,7 @@ func TestSamples(t *testing.T) {
 // lines 3 to 10 and the items of lines 2 and 11 (AK 4).
 func TestErrorFile(t *testing.T) {
 	m := Mapping{Decimal: ",",
-		Columns: Columns{Date: "Datum", Text: "Text", Income: "Einnahme", Expense: "Ausgabe", Account: "Konto", Category: "Kategorie", DocNo: "Beleg-Nr."},
+		Columns:    Columns{Date: "Datum", Text: "Text", Income: "Einnahme", Expense: "Ausgabe", Account: "Konto", Category: "Kategorie", DocNo: "Beleg-Nr."},
 		Accounts:   map[string]string{"Kasse": "acc-k", "Bank": "acc-b"},
 		Categories: map[string]Target{"Spenden": {CategoryID: "c-spende"}, "Miete": {CategoryID: "c-miete"}, "Bürobedarf": {CategoryID: "c-buero"}, "Zinsen": {CategoryID: "c-zins"}},
 	}
@@ -525,10 +525,16 @@ func TestMappingRules(t *testing.T) {
 			m.Categories = map[string]Target{"x": {Skip: true, CategoryID: "c"}}
 		}},
 		{"no target", func(m *Mapping) { m.Patterns = []Pattern{{Contains: "x"}} }},
-		{"area", func(m *Mapping) { m.Patterns = []Pattern{{Contains: "x", Target: Target{CategoryID: "c", Area: "SPORT"}}} }},
-		{"area on transfer", func(m *Mapping) { m.Patterns = []Pattern{{Contains: "x", Target: Target{Transfer: &Transfer{}, Area: "VV"}}} }},
+		{"area", func(m *Mapping) {
+			m.Patterns = []Pattern{{Contains: "x", Target: Target{CategoryID: "c", Area: "SPORT"}}}
+		}},
+		{"area on transfer", func(m *Mapping) {
+			m.Patterns = []Pattern{{Contains: "x", Target: Target{Transfer: &Transfer{}, Area: "VV"}}}
+		}},
 		{"empty pattern", func(m *Mapping) { m.Patterns = []Pattern{{Contains: " ", Target: Target{Skip: true}}} }},
-		{"long pattern", func(m *Mapping) { m.Patterns = []Pattern{{Contains: strings.Repeat("x", 61), Target: Target{Skip: true}}} }},
+		{"long pattern", func(m *Mapping) {
+			m.Patterns = []Pattern{{Contains: strings.Repeat("x", 61), Target: Target{Skip: true}}}
+		}},
 		{"101 patterns", func(m *Mapping) {
 			for i := 0; i <= MaxPatterns; i++ {
 				m.Patterns = append(m.Patterns, Pattern{Contains: "x", Target: Target{Skip: true}})

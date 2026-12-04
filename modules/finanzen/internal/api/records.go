@@ -89,6 +89,14 @@ const (
 	recordLedgerSourcesDisconnected = "ledger_sources_disconnected_by"
 )
 
+// recordImports is the record of imports (F1c) and of the file of an
+// import in memory; /vos/erase names it in retained when the subject
+// took an import over.
+const (
+	recordImports    = "imports"
+	recordImportFile = "import_file"
+)
+
 // i18n is a text in German and English.
 type i18n struct {
 	De string `json:"de"`
@@ -365,6 +373,35 @@ var processing = []record{
 			En: "Amount, day, booking text (may contain names), lines with tax area, category and cost centre, document number, booking account (sub); if the core erases the account, sub stays as part of the record",
 		},
 		Retention: recordPeriod,
+	},
+	{
+		ID: recordImports, Storage: "imports", Subjects: bookers, LegalBasis: legalObligation, Recipients: readersAndOffice,
+		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
+		Purpose: i18n{
+			De: "Import des Altbestands aus einer CSV-Datei: nachweisen, welches Konto wann welche Datei in welches Jahr übernommen hat, und dieselbe Datei im selben Jahr kein zweites Mal buchen (lit. c und f)",
+			En: "Import of old records from a CSV file: proving which account took which file over into which year and when, and not booking the same file twice in the same year (lit. c and f)",
+		},
+		Categories: i18n{
+			De: "SHA-256 der Datei, Jahr, Anzahl der Zeilen, Buchungen und übersprungenen Zeilen, Zeitpunkt, importierendes Konto (sub); keine Datei, keine Texte, keine Beträge; löscht der Kern das Konto, bleibt sub wie an den Buchungen",
+			En: "SHA-256 of the file, year, number of rows, entries and skipped rows, time, importing account (sub); no file, no texts, no amounts; if the core erases the account, sub stays as on the entries",
+		},
+		Retention: i18n{
+			De: recordPeriod.De + "; gelöscht erst, wenn keine Buchung mehr auf den Import verweist",
+			En: recordPeriod.En + "; deleted only once no entry refers to the import",
+		},
+	},
+	{
+		ID: recordImportFile, Storage: "memory", Subjects: people, LegalBasis: legalObligation, Recipients: bookers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, RetentionDays: days(0),
+		Purpose: i18n{
+			De: "Vorschau und Übernahme eines Imports: die Datei lesen, zuordnen und prüfen; Buchungstexte werden Buchungen mit deren Zweck und Frist",
+			En: "Preview and taking over of an import: reading, mapping and checking the file; booking texts become entries with their purpose and period",
+		},
+		Categories: i18n{
+			De: "Inhalt der CSV-Datei (Buchungstexte können Namen enthalten, Beträge, Tage, Konten, Kategorien, alte Belegnummern); nur im Arbeitsspeicher, keine Temp-Datei; die Vorschau geht nur an die importierende Person, nie ins Log oder Prüfprotokoll",
+			En: "Content of the CSV file (booking texts may contain names, amounts, days, accounts, categories, old document numbers); in memory only, no temporary file; the preview goes only to the importing person, never into the log or the audit log",
+		},
+		Retention: i18n{De: "Nur für die Dauer der Anfrage", En: "Only for the duration of the request"},
 	},
 	{
 		ID: recordCashCounts, Storage: "cash_counts", Subjects: bookers, LegalBasis: legalObligation, Recipients: readersAndOffice,

@@ -184,7 +184,17 @@ type AccountExport struct {
 	// the account decided (F8-ii).
 	InboxDecisions         []InboxDecisionRef         `json:"inbox_decisions"`
 	InboxConflictDecisions []InboxConflictDecisionRef `json:"inbox_conflict_decisions"`
-	AuditLog               []AuditEntry               `json:"audit_log"`
+	// Imports are the imports of old records the account took over (F1c):
+	// no file, no counts.
+	Imports  []ImportExportRef `json:"imports"`
+	AuditLog []AuditEntry      `json:"audit_log"`
+}
+
+// ImportExportRef is an import an account of the core took over.
+type ImportExportRef struct {
+	ID        string `json:"id"`
+	Year      int    `json:"year"`
+	CreatedAt string `json:"created_at"`
 }
 
 // collect appends every row of q with args, scanned by scan, to out.
@@ -216,7 +226,7 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 		AuditSignatures: []AuditSignatureRef{}, AuditDrafts: []AuditDraftRef{}, ReopenRequests: []ReopenRequestRef{},
 		ReopenDecisions: []ReopenDecisionRef{}, CarryCorrections: []CarryCorrectionRef{}, Budgets: []BudgetRef{}, Reserves: []ReserveRef{},
 		ReserveMoves: []ReserveMoveRef{}, Approvals: []ApprovalRef{}, LedgerSources: []LedgerSourceRef{}, LedgerSourcesDisconnected: []LedgerSourceDisconnectedRef{},
-		InboxDecisions: []InboxDecisionRef{}, InboxConflictDecisions: []InboxConflictDecisionRef{}, AuditLog: []AuditEntry{}}
+		InboxDecisions: []InboxDecisionRef{}, InboxConflictDecisions: []InboxConflictDecisionRef{}, Imports: []ImportExportRef{}, AuditLog: []AuditEntry{}}
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, `SELECT updated_at FROM settings WHERE id = 1 AND updated_by_sub = ?`, sub).Scan(&out.SettingsUpdatedAt)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -350,6 +360,13 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 			return err
 		}
 		if out.InboxDecisions, out.InboxConflictDecisions, err = inboxDecisionsBy(ctx, tx, sub); err != nil {
+			return err
+		}
+		if err := collect(ctx, tx, &out.Imports, `SELECT id, year, created_at FROM imports WHERE created_by_sub = ? ORDER BY created_at, id`,
+			func(r *sql.Rows) (v ImportExportRef, err error) {
+				err = r.Scan(&v.ID, &v.Year, &v.CreatedAt)
+				return
+			}, sub); err != nil {
 			return err
 		}
 		return collect(ctx, tx, &out.AuditLog, `SELECT at, action, object_id, detail FROM audit_log WHERE sub = ? ORDER BY at, id`,

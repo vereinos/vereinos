@@ -83,7 +83,8 @@ type memberExport struct{}
 // created or adopted (id, year, version, state), the reserves it created
 // and the moves of reserves it recorded (id, year, kind), the approvals it
 // requested or decided (with their payload), the sources of the ledger
-// inbox it connected (module, cutoff, time) and its rows of audit_log. An
+// inbox it connected (module, cutoff, time), the imports it took over
+// (id, year, time) and its rows of audit_log. An
 // unknown subject gets the same form, empty.
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)
@@ -123,7 +124,9 @@ func (s *server) export(w http.ResponseWriter, r *http.Request) {
 // names approvals). connected_by_sub and disconnected_by_sub of the
 // ledger inbox are cleared, as
 // is decided_by_sub but on booked and matched proposals (retained names
-// ledger_inbox_decided_by) and conflict_decided_by_sub. A member has
+// ledger_inbox_decided_by) and conflict_decided_by_sub. The imports it
+// took over keep created_by_sub, as its entries (retained names imports).
+// A member has
 // nothing to erase. It is idempotent.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 	sub, kind, ok := subject(w, r)
@@ -223,6 +226,14 @@ func (s *server) erase(w http.ResponseWriter, r *http.Request) {
 		}
 		if decided {
 			retained = append(retained, recordLedgerInboxDecidedBy)
+		}
+		imported, err := s.Store.ImportsBy(r.Context(), sub)
+		if err != nil {
+			s.vosFail(w, r, err)
+			return
+		}
+		if imported {
+			retained = append(retained, recordImports)
 		}
 		s.log.InfoContext(r.Context(), "erased", "subject_kind", kind, "rows", n, "audit_kept", audit)
 	} else {

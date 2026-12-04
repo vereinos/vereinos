@@ -156,6 +156,9 @@ type Store interface {
 	InboxDecisionsBy(ctx context.Context, sub string) (bool, error)
 	RecordReconciliation(ctx context.Context, year int, in store.ReconciliationInput, sub string) (store.AuditReconciliation, error)
 	RecordedReconciliation(ctx context.Context, year int) (*store.AuditReconciliation, error)
+	Import(ctx context.Context, in store.ImportInput, sub string) (store.ImportOutcome, error)
+	Imports(ctx context.Context, year int) ([]store.ImportRow, error)
+	ImportsBy(ctx context.Context, sub string) (bool, error)
 }
 
 // Directory checks role and department IDs against the core, lists the
@@ -298,13 +301,14 @@ type handlerFunc func(w http.ResponseWriter, r *http.Request, sess *session.Sess
 // a sub cash box. anyRight, when not empty, replaces right: any one of
 // its rights opens the route. allRights, when not empty, replaces both:
 // only every one of its rights together opens the route. A route with
-// none of them opens to nobody.
+// none of them opens to nobody. maxBody, when not 0, replaces MaxBody.
 type route struct {
 	pattern   string
 	right     string
 	anyRight  []string
 	allRights []string
 	partial   partialAccess
+	maxBody   int64
 	handler   handlerFunc
 }
 
@@ -349,7 +353,8 @@ func (rt route) allows(sess *session.Session) bool {
 // finanzen.lesen, connecting a source and fetching finanzen.buchen with
 // finanzen.lesen (F8-i), reading a proposal finanzen.lesen and deciding it
 // finanzen.lesen with finanzen.buchen (F8-ii), changing a cutoff and
-// taking back an ignore the same (F8-ii-b). partial is the table of
+// taking back an ignore the same (F8-ii-b), the import of old records
+// (F1c) finanzen.lesen with finanzen.buchen, its list finanzen.lesen. partial is the table of
 // F3b; every route not marked stays closed to finanzen.teilkasse alone.
 func (s *server) routes() []route {
 	return []route{
@@ -455,6 +460,12 @@ func (s *server) routes() []route {
 
 		// Disconnecting a source (F8-ii-d); connecting it again is POST /api/inbox/sources.
 		{pattern: "POST /api/inbox/sources/{module}/disconnect", allRights: []string{RightRead, RightBook}, handler: s.disconnectInboxSource},
+
+		// The import of old records (F1c): never a sub cash box, it books
+		// on several accounts.
+		{pattern: "POST /api/years/{year}/imports/preview", allRights: []string{RightRead, RightBook}, maxBody: MaxImportBody, handler: s.previewImport},
+		{pattern: "POST /api/years/{year}/imports", allRights: []string{RightRead, RightBook}, maxBody: MaxImportBody, handler: s.commitImport},
+		{pattern: "GET /api/years/{year}/imports", right: RightRead, handler: s.listImports},
 	}
 }
 
@@ -519,7 +530,8 @@ func (s *server) signIn(h func(*session.Manager) http.HandlerFunc) http.HandlerF
 
 // api wraps a route of /api: sign-in configured (503), session (401),
 // Origin of writing requests (403, CSRF), right (403), JSON body for POST,
-// PUT and PATCH (415) of at most MaxBody (413 when read). Without the
+// PUT and PATCH (415) of at most MaxBody or the maxBody of the route (413
+// when read). Without the
 // right of the route, finanzen.teilkasse opens a partial route: a
 // filtered one with the scope of the session (503 core_unavailable when
 // the core does not tell it).
@@ -544,7 +556,11 @@ func (s *server) api(rt route) http.HandlerFunc {
 			return
 		}
 		if r.Method == http.MethodPost || r.Method == http.MethodPut || r.Method == http.MethodPatch {
-			r.Body = http.MaxBytesReader(w, r.Body, MaxBody)
+			limit := int64(MaxBody)
+			if rt.maxBody > 0 {
+				limit = rt.maxBody
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 			if t, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || t != "application/json" {
 				apiError(w, http.StatusUnsupportedMediaType, "unsupported_media_type")
 				return

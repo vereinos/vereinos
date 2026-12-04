@@ -72,6 +72,9 @@ type Options struct {
 	// RestoredAtFile is the restore marker of the supervisor
 	// (VOS_RESTORED_AT_FILE); "" when there is none (development).
 	RestoredAtFile string
+	// ImportTimeout bounds the transaction of an import; 0 is
+	// ImportTimeout.
+	ImportTimeout time.Duration
 }
 
 // Store is the database of the module.
@@ -82,6 +85,10 @@ type Store struct {
 	// restoredAtFile is read afresh for every answer that shows it.
 	restoredAtFile string
 	keyState       KeyState
+	importTimeout  time.Duration
+	// importHook runs in the transaction of an import after booking;
+	// tests only.
+	importHook func()
 }
 
 // Open opens or creates the database at path, migrates it to the current
@@ -105,7 +112,7 @@ func openFS(ctx context.Context, path string, opts Options, fsys fs.FS) (*Store,
 		_ = db.Close()
 		return nil, err
 	}
-	s := &Store{db: db, newID: opts.NewID, now: opts.Now, restoredAtFile: opts.RestoredAtFile}
+	s := &Store{db: db, newID: opts.NewID, now: opts.Now, restoredAtFile: opts.RestoredAtFile, importTimeout: opts.ImportTimeout}
 	if s.newID == nil {
 		s.newID = NewUUID
 	}
