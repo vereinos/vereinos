@@ -28,7 +28,7 @@ Am 2026-12-02 hat der Maintainer die Fabrik angehalten und das Backlog neu schne
   - E2E `flows/finanzen-vorjahr/pruefung.spec.ts` (und `flows/finanzen/pruefung.spec.ts:100`) `reconciledOnPage`: wartet höchstens vier Runden mit festen 5 s und liest `Retry-After` nicht; unter Last „the reconciliation stayed busy“ (2026-12-02, mobile-dunkel) – Wartezeit aus `Retry-After` ableiten (erledigt mit wacklige-tests-2)
   - Finanzen Test wacklig: Browsercheck finanzen/einrichtung desktop-dunkel /accounts – nach dem Dialog „Anfangsbestand“ lag der Fokus einmal nicht auf dem Knopf „Anfangsbestand von E3 für 2026 setzen“ (unter Last, drei parallele Builds; aus F4d-ix) (erledigt mit wacklige-tests-2)
 - [x] Finanzen F3a-v: Storno einer Rückbuchung bei Kassenschließung – heute erlaubt, bucht den Bestand in die inaktive Kasse zurück; entscheiden: sperren wie die Übertragskorrektur (409 cash_box_closing, Trigger als zweite Linie) oder die Kasse beim Storno wieder aktivieren; klären, ob eine inaktive Kasse mit Bestand ≠ 0 zulässig ist; Kassenbuch-Chip „Kasse geschlossen“ aus cash_box_closings; Test „Rückbuchung ins offene Vorjahr, danach Jahresabschluss“ – Mensch-Prüfpunkt (≤ 8 AK) – **Entscheidung Maintainer 2026-12-02: sperren wie die Übertragskorrektur** (job finanzen-f3a-v-storno-kassenschliessung-2c9a)
-- [~] Finanzen F1c (Etappe 1): Import Altbestand aus CSV/Excel in jedes offene Jahr – Spalten- und Kategorie-Zuordnung inkl. Bereich, Sammelzuordnung, Textmuster, Fehlerliste, Endbestand-Prüfung, eine Transaktion (Muster spenden S1c) – nach F1b-ii; Vorbedingung Beispieldatei des Excel-Kassenbuchs mit erfundenen Werten; Mensch-Prüfpunkt R16 (≤ 12 AK) (job finanzen-f1c-import-d808) – **Entscheidung Maintainer 2026-12-02: die Fabrik erfindet eine typische Excel-Kassenbuch-Datei als Muster; die echte Vorlage kann später abweichen**
+- [x] Finanzen F1c (Etappe 1): Import Altbestand aus CSV/Excel in jedes offene Jahr – Spalten- und Kategorie-Zuordnung inkl. Bereich, Sammelzuordnung, Textmuster, Fehlerliste, Endbestand-Prüfung, eine Transaktion (Muster spenden S1c) – nach F1b-ii; Vorbedingung Beispieldatei des Excel-Kassenbuchs mit erfundenen Werten; Mensch-Prüfpunkt R16 (≤ 12 AK) (job finanzen-f1c-import-d808) – **Entscheidung Maintainer 2026-12-02: die Fabrik erfindet eine typische Excel-Kassenbuch-Datei als Muster; die echte Vorlage kann später abweichen**
 - [ ] Finanzen F2b-ii (Etappe 1): Oberfläche Import (F1c); danach Release Etappe 1 „Jahresbericht 2026“ – nach F2b-i, F1c (≤ 12 AK)
 - [ ] Finanzen Sammeljob vor dem Release: aus `factory/ideen.md` nur die Finanzen-Punkte zu falschen Zahlen, Sicherheit/Datenschutz und Bedienblockaden heraussuchen und beheben; der Rest bleibt dort (≤ 12 AK)
 - [x] Beiträge Sammeljob vor dem Release: dasselbe für Beiträge (≤ 12 AK) (job sammeljob-beitraege-release-2db7)
@@ -61,6 +61,7 @@ Die Liste „Nachträglich prüfen“ ist in `factory/nachpruefung.md` in 12 The
 ### Noch offen beim Maintainer
 
 1. Codeberg-Token um `read:package`/`write:package` ergänzen (E7).
+0. R16: Hinweistext zum importierten Altbestand prüfen (Vorschlag in `docs/finanzen-verfahren.md` §18) und die erfundene Muster-Datei mit eurem echten Excel-Kassenbuch vergleichen.
 2. Sachspenden-Muster (Spenden S3-i, gebaut nach der Fassung von 2012) gegen das aktuelle amtliche Formular prüfen – vor dem Release.
 3. Die Schritte unter „Schritte des Maintainers fürs Release“.
 
@@ -457,6 +458,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Wacklige Tests (Sammeljob 2) – efba47b9 – fast nur Testcode; eine Produktänderung: Fokusrückgabe nach Dialogen im Finanzen-Modul (landet nie mehr im Nichts, notfalls auf der Seitenüberschrift)
 - [ ] Beiträge Sammeljob vor dem Release – ff19a3aa – Migration 0010 (collections.creditor_id, Unveränderlichkeits-Trigger neu), Lastschrift: richtige alte Gläubiger-ID nach mehrfachem Wechsel; Rücklastschrift-Dialog bietet die Mitglieder des Postens an (neues Feld members im Lauf-Detail); Prüfskript xsdcheck: libxml2-Paketstand angehoben; vor dem ersten echten Einzug bleibt der Banktest Pflicht
 - [ ] Spenden Sammeljob vor dem Release – de5bd51a – Jahreslauf mit Zeitbudget (20 s, Anschriftblöcke nur vor 7 s); PUT /api/settings nennt das abgelehnte Feld; Datenschutzverzeichnis: sieben Datenarten haben keinen Leser mehr genannt; bekannter Grenzfall: viele Mitglieder ohne Anschrift vorn können den ersten Aufruf weiter lang machen
+- [ ] Finanzen F1c: Import Altbestand aus CSV – 4865bade – Migration 0031 (imports), neue Routen Vorschau/Übernahme (Rechte lesen + buchen), nur CSV; Endbestand muss stimmen (sonst keine Übernahme); Umbuchungen werden gepaart; ein Import zur Zeit; kein Sammelstorno; Muster-Kassenbuch ist von der Fabrik erfunden; Mensch-Prüfpunkt R16 (Hinweistext „Abschrift“, Excel bleibt Grundaufzeichnung) – Vorschlag in docs/finanzen-verfahren.md §18
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
