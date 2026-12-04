@@ -195,8 +195,9 @@ var skipCodes = []string{"invalid", "not_found", "donor_blocked", "not_receiptab
 // is still open. The pages are printed later (POST /api/receipts/print).
 //
 // A call ends after runBudget, counted from its start, before the next
-// donor or block of addresses, so its answer with the receipts it issued
-// reaches the client before the write timeout of the server; remaining
+// donor, and starts no block of addresses that could end past runBudget
+// (runBlockTime), so its answer with the receipts it issued reaches the
+// client before the write timeout of the server; remaining
 // then names the donors not yet looked at and the client calls again. To
 // make progress, a call goes on past the budget until it has issued one
 // receipt.
@@ -306,18 +307,24 @@ var (
 	runNow    = time.Now
 )
 
+// runBlockTime is the longest one block of addresses may take: the
+// request for the addresses and a fetch of the register for the names.
+const runBlockTime = coredir.CoreTimeout + coredir.RegisterTimeout
+
 // runSelect resolves list in batches of runBatch until runLimit donors can
 // be issued, so donors without an address do not keep later ones out of a
-// run. Once deadline has passed it asks the core for no further batch,
-// unless no donor so far can be issued (budgetHit then says so). It
+// run. It starts no batch that could end past deadline (runBlockTime
+// before it), unless no donor so far can be issued (budgetHit then says
+// so). It
 // returns the donors resolved, up to the last one issued, and how many of
 // list they are.
 func (s *server) runSelect(ctx context.Context, list []store.RunDonor, manual map[string]store.Address, sub string,
 	deadline time.Time) (_ []runDonor, examined int, budgetHit bool, _ error) {
 	var out []runDonor
 	issuable := 0
+	last := deadline.Add(-runBlockTime)
 	for examined < len(list) {
-		if issuable > 0 && !runNow().Before(deadline) {
+		if issuable > 0 && !runNow().Before(last) {
 			return out, examined, true, nil
 		}
 		end := min(examined+runBatch, len(list))

@@ -157,3 +157,35 @@ func TestRunBudgetProgress(t *testing.T) {
 		t.Fatalf("run %s", w.Body.String())
 	}
 }
+
+// TestRunBudgetSlowCore: with a core that takes 6 s per block of
+// addresses, a call starts a block only while runBlockTime of its budget
+// is left, so the last block ends within the budget.
+func TestRunBudgetSlowCore(t *testing.T) {
+	withRunClock(t, 20*time.Second, 1)
+	e, run := budgetEnv(t)
+	start := runNow()
+	before := len(e.core.AddressRequests())
+	// Each request for addresses moves the clock on by 6 s.
+	runNow = func() time.Time {
+		return start.Add(time.Duration(len(e.core.AddressRequests())-before) * 6 * time.Second)
+	}
+	first := run()
+	blocks := len(e.core.AddressRequests()) - before
+	// Blocks start at 0 s and 6 s; at 12 s less than runBlockTime (13 s)
+	// of the 20 s is left.
+	if blocks != 2 {
+		t.Fatalf("%d address requests, want 2", blocks)
+	}
+	if end := runNow().Sub(start); end > runBudget {
+		t.Fatalf("last block ended at %v, past the budget %v", end, runBudget)
+	}
+	if len(first.Issued) != 2 || first.Remaining != 1 {
+		t.Fatalf("first %+v", first)
+	}
+	before = len(e.core.AddressRequests())
+	start = runNow()
+	if rest := run(); len(rest.Issued) != 1 || rest.Remaining != 0 {
+		t.Fatalf("rest %+v", rest)
+	}
+}
