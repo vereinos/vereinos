@@ -681,6 +681,8 @@ func (s *server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		apiError(w, http.StatusConflict, "category_missing")
 	case errors.Is(err, store.ErrCarryCorrection):
 		apiError(w, http.StatusConflict, "carry_correction")
+	case errors.Is(err, store.ErrCashBoxClosed):
+		apiError(w, http.StatusConflict, "cash_box_closed")
 	case errors.Is(err, store.ErrOpeningCarried):
 		apiError(w, http.StatusConflict, "opening_carried")
 	case errors.As(err, &cash):

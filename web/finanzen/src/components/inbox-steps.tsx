@@ -186,6 +186,7 @@ export function GuidedSteps({
           entry={booked}
           today={today}
           defaultReason={t(g.kind === 'changed' ? 'inbox.steps.reasonChanged' : 'inbox.steps.reasonReversed', { source: name })}
+          inbox
           onClose={() => setReversing(false)}
           onDone={reversed}
         />

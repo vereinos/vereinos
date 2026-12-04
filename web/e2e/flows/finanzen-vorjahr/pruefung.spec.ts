@@ -12,7 +12,7 @@ import { allowBusyReconciliation, auditedYear, auditOf, INA, OLE, pastYears, sho
 // last, and Ina and Ole signed the audit note of the third year back. Anna
 // kept the books of every year and may not audit them (me.conflict).
 
-/** The sections of the audit page, in the order of the page (nine since F4a-iii, ten with "Zur Durchsicht" since 2026.11.75). */
+/** The sections of the audit page, in the order of the page (nine since F4a-iii, ten with "Zur Durchsicht" since 2026.11.74). */
 const SECTIONS = ['closing', 'chain', 'reversals', 'differences', 'hints', 'carry', 'late', 'reopenings', 'changes', 'imports'] as const;
 
 /** One section of the facts of the audit page. */
@@ -52,7 +52,7 @@ async function fillDraft(page: Page, auditedOn: string, findings: string): Promi
 // entry on the category cash difference is the carry correction of the
 // set-up, which the rules leave out, and no flow books another one or a
 // transfer between cash boxes there, so the section says "(0)" and that no entry meets the rules
-// (2026.11.75). The hits of both rules are covered by vitest
+// (2026.11.74). The hits of both rules are covered by vitest
 // (audit.test.tsx) and the store (audithints_test.go): the data of the pass
 // has none without changing it.
 test('Zur Durchsicht Y-1', async ({ page, vos }, info) => {

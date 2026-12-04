@@ -67,6 +67,7 @@ export const ERROR_CODES = [
   'auditor_is_bookkeeper',
   'category_missing',
   'carry_correction',
+  'cash_box_closed',
   'not_counted',
   'count_stale',
   'count_new_year',
@@ -120,6 +121,7 @@ const BY_CONTEXT: Record<string, readonly string[]> = {
   cash_box_changed: ['approvalCloseBox'],
   already_reversed: ['approval'],
   carry_correction: ['approval'],
+  cash_box_closed: ['approval', 'inbox'],
   checklist_changed: ['approval'],
   checklist_failed: ['approval'],
   bank_mismatch: ['approval'],
@@ -136,7 +138,7 @@ const APPROVAL_CONTEXTS = ['approvalOff', 'approvalClose', 'approvalOpenBox', 'a
 /**
  * The i18n key of a failed call: a text of its own for every code the
  * server answers, by status otherwise. context names the form for codes
- * that mean something else there ("reverse", "restore", "year", "reopen", "audit", "entry", "subCash", "pair", "close", "budget", "budgetCopy", "budgetLines", "reserve", "approval", "approvalOff", "approvalClose", "approvalOpenBox", "approvalCloseBox", "approvalAccount", "approvalCount" (the deciding person), "approvalCountMine" (the requesting one), "approvalSetting", "approvalSettingMine" (the same for the role for notifications), "fourEyes", "closeYear", "festkasse", "account", "count", "settings").
+ * that mean something else there ("reverse", "restore", "year", "reopen", "audit", "entry", "subCash", "pair", "close", "budget", "budgetCopy", "budgetLines", "reserve", "approval", "approvalOff", "approvalClose", "approvalOpenBox", "approvalCloseBox", "approvalAccount", "approvalCount" (the deciding person), "approvalCountMine" (the requesting one), "approvalSetting", "approvalSettingMine" (the same for the role for notifications), "inbox" (the guided reversal of the ledger inbox), "fourEyes", "closeYear", "festkasse", "account", "count", "settings").
  */
 export function errorKey(error: unknown, context?: string): string {
   if (!(error instanceof ApiError)) return 'error.save';

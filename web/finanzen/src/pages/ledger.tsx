@@ -74,7 +74,7 @@ function useWaiting(list: readonly Entry[], approvals: readonly Approval[]): Rea
  * closing balance (from the overview), the entries page by page with the
  * balance after each, on an account the session may book on the open
  * drafts of the account and "Stornieren" at every entry that can be
- * reversed. Reading club-wide with a sub cash box, the other accounts
+ * reversed, or a note where a half lies on a closed cash box. Reading club-wide with a sub cash box, the other accounts
  * say why they are read only, the own ones are marked, and without an
  * account in the address the first own one is shown. With the right to
  * see approvals (F4d) a line says how many wait, with a link to them, and
@@ -97,6 +97,11 @@ export function LedgerPage() {
   const year = pickYear(yearList, askedYear, today);
   const accounts = useAccounts(year, year !== null);
   const active = (accounts.data?.accounts ?? []).filter((a) => a.active);
+  const closedBoxes = useMemo(
+    () => new Map((accounts.data?.accounts ?? []).filter((a) => a.kind === 'CASH' && !a.active).map((a) => [a.id, a])),
+    [accounts.data],
+  );
+  const closedBox = (e: Entry) => closedBoxes.get(e.account_id) ?? (e.pair_account_id ? closedBoxes.get(e.pair_account_id) : undefined);
   const firstOwn = may.scoped ? active.find((a) => may.mayBook(a.id)) : undefined;
   const account = active.find((a) => a.id === params.get('account')) ?? firstOwn ?? active[0] ?? null;
   const entries = useEntries(account?.id ?? null, year);
@@ -336,6 +341,9 @@ export function LedgerPage() {
               mayReverse={may.mayReverse}
               lockId={locked ? LOCK_NOTE_ID : undefined}
               waiting={waiting}
+              closedBox={closedBox}
+              fourEyes={me.data?.four_eyes === true}
+              setup={may.setup}
             />
             {entries.hasNextPage && (
               <Button variant="outline" className="self-start" disabled={entries.isFetchingNextPage} onClick={() => void entries.fetchNextPage()}>

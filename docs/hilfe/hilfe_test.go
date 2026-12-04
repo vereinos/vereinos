@@ -32,7 +32,7 @@ var required = map[string][]string{
 	"finanzen-abstimmung-festhalten":    {"festhalten", "ersetzen", "bericht", "abgelaufen"},
 	"finanzen-abschluss":                {"abschluss", "pruefliste", "bankbestand", "nachweis", "wiederoeffnen", "uebernommen"},
 	"finanzen-auswertung":               {"uebersicht", "ampeln", "bericht", "bestand"},
-	"finanzen-festkasse":                {"schritte", "schliessen", "naechstes-fest", "rechte"},
+	"finanzen-festkasse":                {"schritte", "schliessen", "storno", "naechstes-fest", "rechte"},
 	"finanzen-freigaben":                {"beantragen", "entscheiden", "zustaende"},
 	"finanzen-haushalt":                 {"aufstellen", "beschluss", "nachtrag", "drucken", "soll-ist"},
 	"finanzen-eingangskorb":             {"quellen", "stichtag", "abholen", "stoerungen"},

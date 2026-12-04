@@ -128,6 +128,8 @@
       "restore_unconfirmed_audit": "Nach einer Wiederherstellung ist auch die Kassenprüfung gesperrt, bis die nächsten Belegnummern bestätigt sind. Das macht eine Person mit dem Recht „Abschließen“ im Kassenbuch.",
       "category_missing": "Für die Übertragskorrektur fehlt die Kategorie „Kassendifferenz“, oder sie passt nicht zur Richtung der Korrektur. Lege sie unter Einrichten bei den Kategorien an oder stelle sie auf „beides“. Fehlt dir das Recht Einrichten, bitte eine Person, die es hat.",
       "carry_correction": "Eine Übertragskorrektur lässt sich weder löschen noch stornieren. Ersetzen lässt sie sich nur, wenn das Vorjahr wiedergeöffnet und neu abgeschlossen wird.",
+      "cash_box_closed": "Die Kasse ist geschlossen. Auf ihr wird nichts mehr gebucht, auch kein Storno. Lass sie unter Konten wieder aktivieren (Recht „Kasse einrichten“) und storniere danach.",
+      "cash_box_closed_inbox": "Die Kasse ist geschlossen. Auf ihr wird nichts mehr gebucht, auch kein Storno. Lass sie unter Konten wieder aktivieren (Recht „Kasse einrichten“) und storniere danach. Der Vorschlag bleibt so lange offen.",
       "not_found_pair": "Die Gegenbuchung liegt auf einer Kasse, die du nicht führst – wende dich an den Kassenwart.",
       "not_counted": "Zum Schließen muss die Kasse gezählt sein. Zähle sie zuerst und schließe sie danach.",
       "count_stale": "Nach der letzten Zählung wurde auf der Kasse noch gebucht. Zähle sie noch einmal und schließe sie danach.",
@@ -168,6 +170,7 @@
       "cash_negative_approval": "Das Storno ließ sich nicht buchen: Die Barkasse wäre am {{day}} im Minus. Die Freigabe bleibt offen – vielleicht fehlt noch eine Einnahme davor; bestätige danach noch einmal.",
       "already_reversed_approval": "Das Storno ließ sich nicht buchen: Die Buchung ist inzwischen schon storniert. Die Freigabe bleibt offen – lehne sie ab oder ziehe sie zurück.",
       "carry_correction_approval": "Das Storno ließ sich nicht buchen: Eine Übertragskorrektur lässt sich nicht stornieren. Die Freigabe bleibt offen – lehne sie ab.",
+      "cash_box_closed_approval": "Das Storno ließ sich nicht buchen: Die Kasse ist inzwischen geschlossen. Die Freigabe bleibt offen – lehne sie ab, oder lass die Kasse zuerst wieder aktivieren.",
       "forbidden": "Dafür fehlt dir das Recht.",
       "forbidden_approval": "Diese Freigabe darfst du nicht entscheiden: Dafür fehlt dir das Recht. Die Liste ist neu geladen.",
       "checklist_changed_approval": "Der Abschluss ließ sich nicht ausführen: Seit dem Antrag hat sich etwas geändert, etwa eine neue Buchung oder Zählung. Nichts ist abgeschlossen, die Freigabe bleibt offen. Lehne den Antrag ab und sag der Person, die ihn gestellt hat, Bescheid: Sie prüft die Prüfliste auf der Seite „Jahresabschluss“ und stellt einen neuen Antrag.",
@@ -277,6 +280,17 @@
     "reversePairForeign": "Diese Umbuchung kann nur der Kassenwart stornieren.",
     "reversePairWhy": "Warum?",
     "reversePairWhyLabel": "Warum? (Buchung {{number}})",
+    "reverseClosed": "Storno nicht möglich: Kasse „{{name}}“ ist geschlossen.",
+    "reverseClosedWhy": "Warum? Wie weiter?",
+    "reverseClosedWhyLabel": "Warum? Wie weiter? (Buchung {{number}})",
+    "reverseClosedReason": "Auf einer geschlossenen Kasse wird nichts mehr gebucht, auch kein Storno.",
+    "reverseClosedNext": "Wer „Kasse einrichten“ hat, aktiviert sie unter Konten wieder. Danach stornieren und die Kasse neu zählen und schließen.",
+    "reverseClosedNextFourEyes": "Wer „Kasse einrichten“ hat, beantragt unter Konten, sie wieder zu aktivieren. Danach stornieren und die Kasse neu zählen und schließen. Das Aktivieren und auch das Storno bestätigt je eine zweite Person, die dazu „Kassenbuch, Konten und Auswertungen ansehen“ braucht.",
+    "reverseClosedAsk": "Frag den Vorstand oder die Kasse.",
+    "toAccounts": "Zu den Konten",
+    "toAccountsLabel": "Zu den Konten (Buchung {{number}})",
+    "reverseClosedHelp": "Stornieren nach dem Schließen",
+    "reverseClosedHelpLabel": "Stornieren nach dem Schließen (Buchung {{number}})",
     "unknownCategory": "unbekannte Kategorie",
     "col": {
       "number": "Beleg",
@@ -1103,7 +1117,10 @@
       "cash_counted": {
         "title": "Jede Barkasse ist am 31.12. gezählt",
         "fail": "Diese Barkassen sind am 31.12.{{year}} nicht gezählt, oder die letzte Zählung des Tages ergibt nicht den Bestand laut Buch. Wähle beim Zählen den 31.12.{{year}}.",
-        "action": "{{account}} zählen"
+        "action": "{{account}} zählen",
+        "closed": "{{account}} ist geschlossen, hat aber laut Buch noch Bestand: wieder aktivieren, am 31.12.{{year}} zählen, schließen.",
+        "closedWho": "Wieder aktivieren darf, wer „Kasse einrichten“ hat.",
+        "toAccounts": "Zu den Konten"
       },
       "no_drafts": {
         "title": "Keine offenen Entwürfe aus dem Jahr",

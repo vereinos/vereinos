@@ -18,8 +18,8 @@ import (
 
 // undoApprovals takes a database back before the migration of approvals,
 // for the tests that migrate an older state again; the ledger inbox of a
-// later migration goes first.
-var undoApprovals = []string{`DROP TABLE audit_reconciliations`, `DROP TABLE ledger_inbox`, `DROP TABLE ledger_sources`, `DROP TABLE approvals`, `ALTER TABLE settings DROP COLUMN four_eyes`}
+// later migration and the trigger of 0030 go first.
+var undoApprovals = []string{`DROP TRIGGER entries_no_reverse_closed_cash`, `DROP TABLE audit_reconciliations`, `DROP TABLE ledger_inbox`, `DROP TABLE ledger_sources`, `DROP TABLE approvals`, `ALTER TABLE settings DROP COLUMN four_eyes`}
 
 // approvalsMigration is the name of the migration of approvals; the tests
 // find it by its file name, not by its number.
