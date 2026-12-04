@@ -21,7 +21,7 @@ XSD_SHA256=7edf4e4ce34c47a5567af6a327e22af4ed4007f715822af9f353c94ecc10f5ba
 # its mirror: when apk cannot find it any more (exit 2 "xmllint ließ
 # sich nicht installieren"), update image and version together.
 IMAGE=alpine:3@sha256:71e9b7bae160ba167fa17414401b94cbcdaf3c32feeab9298bd794a2a0614c35
-LIBXML2=2.13.9-r3
+LIBXML2=2.13.9-r5
 
 wrong() {
 	echo "xsdcheck-pain008: $1" >&2

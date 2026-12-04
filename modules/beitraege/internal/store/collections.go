@@ -143,6 +143,10 @@ type CollectionItem struct {
 	MandateReference string `json:"mandate_reference"`
 	IBAN             string `json:"iban"`
 	AmountCents      int64  `json:"amount_cents"`
+	// Members are the members of the charges the item collected, sorted:
+	// who may owe the bank fee of a return, whoever pays through the
+	// mandate today.
+	Members []string `json:"members"`
 	// Returned is set once the item was returned.
 	Returned *ItemReturn `json:"returned,omitempty"`
 }
@@ -671,10 +675,10 @@ func (s *Store) CreateCollection(ctx context.Context, date string, creditorConfi
 			return err
 		}
 		retain := RetainUntil(d)
-		_, err = tx.ExecContext(ctx, `INSERT INTO collections (id, msg_id, collection_date, count, total_cents, creditor_iban_last4, file_sha256,
-				state, created_by_sub, created_at, state_by_sub, state_at, retain_until)
-			VALUES (?, ?, ?, ?, ?, ?, ?, 'CREATED', ?, ?, ?, ?, ?)`,
-			id, h.msgID, date, len(items), sel.total, c.last4, fileHash(file), sub, at, sub, at, retain)
+		_, err = tx.ExecContext(ctx, `INSERT INTO collections (id, msg_id, collection_date, count, total_cents, creditor_iban_last4, creditor_id,
+				file_sha256, state, created_by_sub, created_at, state_by_sub, state_at, retain_until)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'CREATED', ?, ?, ?, ?, ?)`,
+			id, h.msgID, date, len(items), sel.total, c.last4, c.id, fileHash(file), sub, at, sub, at, retain)
 		if err != nil {
 			return fmt.Errorf("store: create collection: %w", err)
 		}
@@ -765,9 +769,12 @@ func collection(ctx context.Context, q querier, id string) (Collection, error) {
 }
 
 // collectionItems returns the items that match where (on collection_items
-// i) by reference, each with its return.
+// i) by reference, each with its members and its return.
 func collectionItems(ctx context.Context, q querier, where string, args ...any) ([]CollectionItem, error) {
-	rows, err := q.QueryContext(ctx, `SELECT i.id, i.mandate_reference, i.iban_last4, i.amount_cents, r.paid_on, r.return_reason
+	rows, err := q.QueryContext(ctx, `SELECT i.id, i.mandate_reference, i.iban_last4, i.amount_cents,
+			(SELECT json_group_array(m.member) FROM (SELECT DISTINCT c.member FROM collection_item_charges ic JOIN charges c ON c.id = ic.charge_id
+				WHERE ic.item_id = i.id ORDER BY c.member) m),
+			r.paid_on, r.return_reason
 		FROM collection_items i
 			LEFT JOIN payments r ON r.id = (SELECT p.id FROM payments p WHERE p.collection_item_id = i.id AND p.method = 'RETURN' LIMIT 1)
 		WHERE `+where+` ORDER BY i.mandate_reference, i.id`, args...)
@@ -778,10 +785,13 @@ func collectionItems(ctx context.Context, q querier, where string, args ...any) 
 	out := []CollectionItem{}
 	for rows.Next() {
 		var it CollectionItem
-		var last4 string
+		var last4, members string
 		var on, reason sql.NullString
-		if err := rows.Scan(&it.ID, &it.MandateReference, &last4, &it.AmountCents, &on, &reason); err != nil {
+		if err := rows.Scan(&it.ID, &it.MandateReference, &last4, &it.AmountCents, &members, &on, &reason); err != nil {
 			return nil, fmt.Errorf("store: collection items: %w", err)
+		}
+		if err := json.Unmarshal([]byte(members), &it.Members); err != nil {
+			return nil, fmt.Errorf("store: collection item members: %w", err)
 		}
 		it.IBAN = "••••" + last4
 		if on.Valid {
@@ -822,7 +832,9 @@ func (s *Store) SetCollectionState(ctx context.Context, id, to string, statement
 			return err
 		}
 		var from, date, createdAt string
-		err := tx.QueryRowContext(ctx, `SELECT state, collection_date, created_at FROM collections WHERE id = ?`, id).Scan(&from, &date, &createdAt)
+		var creditorID sql.NullString
+		err := tx.QueryRowContext(ctx, `SELECT state, collection_date, created_at, creditor_id FROM collections WHERE id = ?`, id).
+			Scan(&from, &date, &createdAt, &creditorID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -837,7 +849,7 @@ func (s *Store) SetCollectionState(ctx context.Context, id, to string, statement
 			return ErrInvalidTransition
 		}
 		if to == CollectionBooked {
-			if err := s.book(ctx, tx, id, date, createdAt, sub); err != nil {
+			if err := s.book(ctx, tx, id, date, createdAt, creditorID, sub); err != nil {
 				return err
 			}
 		}

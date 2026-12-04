@@ -25,11 +25,24 @@ type bookCharge struct {
 	amount   int64
 }
 
+// creditorNote is what booking a collection does with the old creditor
+// ID noted at the mandates of its items.
+type creditorNote struct {
+	// clearReported clears it where the item reported one.
+	clearReported bool
+	// known, when set, is the creditor ID the bank knows for every
+	// mandate of the collection after it: noted as the old one, or
+	// cleared when it is the creditor ID of today.
+	known   *string
+	current string
+}
+
 // book writes, in tx, what the collection id on date, created at
-// createdAt, collected: one DEBIT per charge of an item, paid on date,
-// by sub; at every mandate still there last_collected_on and the reports
-// the collection made (bookMandate). Before date it is ErrNotDue.
-func (s *Store) book(ctx context.Context, tx *sql.Tx, id, date, createdAt, sub string) error {
+// createdAt with the creditor ID creditorID (NULL before 0010),
+// collected: one DEBIT per charge of an item, paid on date, by sub; at
+// every mandate still there last_collected_on and the reports the
+// collection made (bookMandate). Before date it is ErrNotDue.
+func (s *Store) book(ctx context.Context, tx *sql.Tx, id, date, createdAt string, creditorID sql.NullString, sub string) error {
 	d, ok := parseDate(date)
 	if !ok {
 		return fmt.Errorf("store: collection date %q", date)
@@ -41,8 +54,8 @@ func (s *Store) book(ctx context.Context, tx *sql.Tx, id, date, createdAt, sub s
 	if err != nil {
 		return fmt.Errorf("store: collection created at: %w", err)
 	}
-	var creditorAt sql.NullString
-	err = tx.QueryRowContext(ctx, `SELECT creditor_changed_at FROM settings WHERE id = 1`).Scan(&creditorAt)
+	var creditorAt, current sql.NullString
+	err = tx.QueryRowContext(ctx, `SELECT creditor_changed_at, creditor_id FROM settings WHERE id = 1`).Scan(&creditorAt, &current)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return fmt.Errorf("store: creditor changed at: %w", err)
 	}
@@ -56,6 +69,13 @@ func (s *Store) book(ctx context.Context, tx *sql.Tx, id, date, createdAt, sub s
 		}
 		creditorBefore = !at.After(created)
 	}
+	// Changed since: the bank now knows the creditor ID of the file (X →
+	// Y, collection, Y → Z: Y is the original of the next file, not X).
+	// A collection from before 0010 does not know its ID and leaves it.
+	note := creditorNote{clearReported: creditorBefore}
+	if !creditorBefore && creditorID.Valid && current.Valid {
+		note.known, note.current = &creditorID.String, current.String
+	}
 	items, err := bookItems(ctx, tx, id)
 	if err != nil {
 		return err
@@ -68,7 +88,7 @@ func (s *Store) book(ctx context.Context, tx *sql.Tx, id, date, createdAt, sub s
 				return err
 			}
 		}
-		if err := s.bookMandate(ctx, tx, it, d, created, it.amendOld && creditorBefore); err != nil {
+		if err := s.bookMandate(ctx, tx, it, d, created, note); err != nil {
 			return err
 		}
 	}
@@ -105,8 +125,10 @@ func bookItems(ctx context.Context, q querier, id string) ([]*bookItem, error) {
 // not changed since the collection was created: by iban_changed_at, or
 // without it by iban_changed_on before the day of created (on the same
 // day it stays: rather report twice than not at all). The old creditor
-// ID is cleared when clearCreditor. A mandate gone is skipped.
-func (s *Store) bookMandate(ctx context.Context, tx *sql.Tx, it *bookItem, date, created time.Time, clearCreditor bool) error {
+// ID follows note; note.known only when no later collection of the
+// mandate is booked already (its creditor ID is the one the bank knows).
+// A mandate gone is skipped.
+func (s *Store) bookMandate(ctx context.Context, tx *sql.Tx, it *bookItem, date, created time.Time, note creditorNote) error {
 	var last, ended, changedAt, changedOn sql.NullString
 	var amend, hasOld bool
 	err := tx.QueryRowContext(ctx, `SELECT last_collected_on, ended_on, amend_smnda, iban_changed_at, iban_changed_on, amend_old_creditor_id IS NOT NULL
@@ -118,9 +140,10 @@ func (s *Store) bookMandate(ctx context.Context, tx *sql.Tx, it *bookItem, date,
 		return fmt.Errorf("store: mandate of collection: %w", err)
 	}
 	newLast := date
+	later := false
 	if last.Valid {
 		if l, ok := parseDate(last.String); ok && l.After(date) {
-			newLast = l
+			newLast, later = l, true
 		}
 	}
 	set := `last_collected_on = ?`
@@ -142,7 +165,15 @@ func (s *Store) bookMandate(ctx context.Context, tx *sql.Tx, it *bookItem, date,
 			set += `, amend_smnda = 0, old_iban_enc = NULL, iban_changed_at = NULL`
 		}
 	}
-	if clearCreditor && hasOld {
+	switch {
+	case note.known != nil && !later && *note.known == note.current:
+		if hasOld {
+			set += `, amend_old_creditor_id = NULL`
+		}
+	case note.known != nil && !later:
+		set += `, amend_old_creditor_id = ?`
+		args = append(args, *note.known)
+	case note.clearReported && it.amendOld && hasOld:
 		set += `, amend_old_creditor_id = NULL`
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE mandates SET `+set+` WHERE id = ?`, append(args, it.mandateID)...); err != nil {
