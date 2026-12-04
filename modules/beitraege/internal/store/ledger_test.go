@@ -283,8 +283,8 @@ func TestLedgerScenario(t *testing.T) {
 }
 
 // downgrade turns the database at path back into one of migration 0008
-// with the same rows: without the feed, its index and its row in
-// schema_migrations.
+// with the same rows: without 0010 (undo0010), the feed, its index and
+// its row in schema_migrations.
 func downgrade(t *testing.T, path string) {
 	t.Helper()
 	db, err := openDB(context.Background(), path)
@@ -292,6 +292,7 @@ func downgrade(t *testing.T, path string) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	undo0010(t, db)
 	for _, q := range []string{`DROP TABLE ledger_feed`, `DROP TABLE ledger_state`, `DROP INDEX payments_paid_on`, `DROP INDEX charges_fee_type`,
 		`DELETE FROM sqlite_sequence WHERE name = 'ledger_feed'`, `DELETE FROM schema_migrations WHERE version = 9`} {
 		if _, err := db.Exec(q); err != nil {

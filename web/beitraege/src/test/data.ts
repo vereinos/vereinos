@@ -100,7 +100,7 @@ export function fillCollect(server: FakeServer) {
       file_sha256_hint: 'collections.compareHash',
       created_at: '2026-11-23T09:00:00Z',
       state_at: '2026-11-23T09:00:00Z',
-      items: [{ id: 'item-1', mandate_reference: 'TSV-1', iban: '••••3000', amount_cents: 24000 }],
+      items: [{ id: 'item-1', mandate_reference: 'TSV-1', iban: '••••3000', amount_cents: 24000, members: ['m-anna', 'm-bernd'] }],
     },
   ];
 }
