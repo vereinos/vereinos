@@ -18,6 +18,7 @@ Die Seite ist eine Hilfe: Sie sammelt, wo ihr genauer hinschauen solltet. Jeder 
 - **Abschluss** – wann abgeschlossen wurde, der **Kettenkopf** (eine Kontrollnummer über alle Buchungen) und ob er heute noch derselbe ist.
 - **Kette und Lücken** – ob die Buchungen unverändert sind und welche Belegnummern fehlen. Eine Lücke nach einer Wiederherstellung (eine Datensicherung wurde zurückgespielt) ist erklärt; nach jeder anderen fragt ihr nach.
 - **Stornos** mit Grund, **Kassendifferenzen** beim Zählen, **Nachbuchungen** (spät erfasste Buchungen) und **Wiederabschlüsse** mit dem Grund des Wiederöffnens.
+- **Zur Durchsicht** – Buchungen, die eine Kassendifferenz außerhalb einer Zählung ausgleichen könnten, nach festen [Regeln](/hilfe/finanzen-pruefhinweise). Ein Eintrag ist kein Befund.
 - **Änderungen** an Konten, Teilkassen, Anfangsbeständen und Einstellungen und **Importe** je Konto.
 
 Ein leerer Abschnitt zeigt „Keine“. Je Abschnitt zeigt die Seite höchstens 1000 Einträge und sagt, wenn es mehr gibt; die übrigen findet ihr im Kassenbuch oder fragt den Kassenwart. Eine Warnung steht immer als Text da, nicht nur als Farbe: Ist die Kette unterbrochen, der Kettenkopf ein anderer oder eine Zählung verändert, steht „Achtung“ schon in der Überschrift, und der Abschnitt ist aufgeklappt. Solange das Jahr offen ist, könnt ihr die Seite schon ansehen; den Prüfvermerk gibt es erst nach dem [Jahresabschluss](/hilfe/finanzen-abschluss#abschluss).

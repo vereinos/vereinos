@@ -7,7 +7,7 @@ import { restOf } from '../../src/retry-after.ts';
 import { accountLabel, BANK, bookIt, expectHelp, input, menu, openMenuEntry, signIn, slot, t } from './steps.ts';
 
 /** The sections of the audit page, in the order of the page. */
-const SECTIONS = ['closing', 'chain', 'reversals', 'differences', 'late', 'reopenings', 'changes', 'imports'] as const;
+const SECTIONS = ['closing', 'chain', 'reversals', 'differences', 'hints', 'late', 'reopenings', 'changes', 'imports'] as const;
 
 // The audit of the running year, only reading: all four projects share
 // one database, and the year is neither over nor closed, so no draft, no

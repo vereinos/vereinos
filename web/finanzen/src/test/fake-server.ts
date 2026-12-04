@@ -810,6 +810,7 @@ export class FakeServer {
       changes: empty,
       imports: empty,
       facts_sha256: `facts-${year}-${this.factsRevision}`,
+      hints: empty,
       draft: null,
       audit: this.audits.find((a) => a.year === year) ?? null,
       me: { conflict: this.auditConflict, held_rights: AUDITOR_RIGHTS.filter((r) => this.rights.includes(r)), signed: !!draft?.signedByMe },

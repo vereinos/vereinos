@@ -25,9 +25,11 @@ import { useOnline } from '@/lib/online';
 import { useReturnFocus } from '@/lib/return-focus';
 import { usePermissions } from '@/lib/rights';
 import { AuditReconciliationSection } from '@/pages/audit-reconciliation';
-import type { Account, AuditDraft, AuditList, AuditNote, AuditPage as AuditData, AuditResult, AuditSignature, Discharge } from '@/types';
+import type { Account, AuditDraft, AuditHint, AuditList, AuditNote, AuditPage as AuditData, AuditResult, AuditSignature, Discharge } from '@/types';
 
 export const HELP = '/hilfe/finanzen-pruefung';
+/** The help page of "Zur Durchsicht". */
+export const HINTS_HELP = '/hilfe/finanzen-pruefhinweise';
 /** The longest findings (store.MaxFindings). */
 export const MAX_FINDINGS = 2000;
 /** The longest name of a signature (store.MaxDisplayName). */
@@ -395,6 +397,23 @@ function Block({ label, value }: { label: string; value: ReactNode }) {
   );
 }
 
+/**
+ * A document number of the audit page: with finanzen.lesen a link into the
+ * cash book of its account and year, else plain text (the server checks
+ * the right there anyway).
+ */
+export function DocNo({ year, accountId, docNo, read }: { year: number; accountId: string; docNo: string; read: boolean }) {
+  if (!read) return <span className="text-label-large inline-flex min-h-12 items-center break-all">{docNo}</span>;
+  return (
+    <Link
+      to={`/?year=${year}&account=${encodeURIComponent(accountId)}`}
+      className="text-primary text-label-large inline-flex min-h-12 items-center underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
+    >
+      {docNo}
+    </Link>
+  );
+}
+
 /** A warning in words, with its symbol: never only a colour. */
 function Warning({ children }: { children: ReactNode }) {
   return (
@@ -445,9 +464,19 @@ function Items<T>({ list, render }: { list: AuditList<T>; render: (item: T) => R
   );
 }
 
-/** The facts of the year, read only (R13-a): nine folded sections, the carry corrections (F4a-iii) among them. */
+/**
+ * Why an entry is "Zur Durchsicht", in one sentence. Never a warning: most
+ * hits are harmless, so the section has no colour of an error.
+ */
+function hintReason(h: AuditHint, name: (id: string) => string, day: (d: string) => string, t: (key: string, values?: Record<string, unknown>) => string): string {
+  if (h.rule === 'TRANSFER_BEFORE_COUNT') return t('audit.facts.hintTransfer', { to: name(h.to_account_id ?? ''), day: day(h.counted_on ?? '') });
+  return t(`audit.facts.hintRule.${h.rule}`, { defaultValue: h.rule });
+}
+
+/** The facts of the year, read only (R13-a): ten folded sections, the carry corrections (F4a-iii) and the hints among them. */
 function Facts({ a, name }: { a: AuditData; name: (id: string) => string }) {
   const { t, i18n } = useTranslation();
+  const may = usePermissions();
   const lang = i18n.language;
   const day = (d: string) => formatDay(d, lang);
   const time = (at: string) => formatTime(at, lang);
@@ -534,6 +563,21 @@ function Facts({ a, name }: { a: AuditData; name: (id: string) => string }) {
             <Block label={t('audit.facts.reason')} value={d.reason ?? t('audit.facts.noReason')} />
           </dl>
         ))}
+      </FactSection>
+
+      <FactSection id="hints" title={t('audit.facts.hints')} count={a.hints.count} explain={t('audit.facts.hintsExplain')} truncated={a.hints.truncated}>
+        <>
+          {items(a.hints, (h) => (
+            <dl className="flex flex-col gap-1">
+              <Row label={t('audit.facts.docNo')} value={<DocNo year={a.year} accountId={h.account_id} docNo={h.doc_no} read={may.read} />} />
+              <Row label={t('audit.facts.account')} value={name(h.account_id)} />
+              <Row label={t('audit.facts.day')} value={day(h.booked_on)} />
+              <Row label={t('audit.facts.amount')} value={formatSigned(h.amount_cents, lang)} amount />
+              <Block label={t('audit.facts.hintWhy')} value={hintReason(h, name, day, t)} />
+            </dl>
+          )) ?? <p className="text-on-surface-variant">{t('audit.facts.hintsNone')}</p>}
+          <HelpLink href={HINTS_HELP} label={t('audit.facts.hintsHelp')} className="-ms-3 self-start" />
+        </>
       </FactSection>
 
       <FactSection id="carry" title={t('audit.facts.carry')} count={(a.carry_corrections ?? []).length} explain={t('audit.facts.carryExplain')}>
@@ -657,6 +701,7 @@ function Actions({ children }: { children: ReactNode }) {
 function DraftCard({ a, draft, name, steps }: { a: AuditData; draft: AuditDraft; name: (id: string) => string; steps: Steps }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
+  const may = usePermissions();
   const online = useOnline();
   const focus = useReturnFocus();
   const heading = useRef<HTMLHeadingElement>(null);
@@ -732,12 +777,7 @@ function DraftCard({ a, draft, name, steps }: { a: AuditData; draft: AuditDraft;
         <ul className="flex flex-col gap-1">
           {sample.map((s) => (
             <li key={`${s.account_id}-${s.number}`} className="flex flex-wrap items-center gap-x-3">
-              <Link
-                to={`/?year=${draft.year}&account=${encodeURIComponent(s.account_id)}`}
-                className="text-primary text-label-large inline-flex min-h-12 items-center underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring"
-              >
-                {s.doc_no ?? String(s.number)}
-              </Link>
+              <DocNo year={draft.year} accountId={s.account_id} docNo={s.doc_no ?? String(s.number)} read={may.read} />
               <span className="min-w-0 break-words">{name(s.account_id)}</span>
             </li>
           ))}
