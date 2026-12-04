@@ -550,15 +550,27 @@ async function reconciledOnPage(page: Page, year: number, last: ReturnType<typeo
   const section = page.locator('#abstimmung');
   const result = section.locator('[data-reconcile-verdict], [data-reconcile-error]');
   for (;;) {
+    await expect(section.locator('[data-reconcile-result]')).toHaveAttribute('aria-busy', 'false');
     await expect(result.first()).toBeVisible();
     if ((await section.locator('[data-reconcile-verdict]').count()) > 0) return section;
     const busy = last();
     if (busy?.status !== 429) throw new Error(`the reconciliation failed: ${busy?.status ?? 'no answer'}`);
     await page.waitForTimeout(restOf(busy));
-    const answered = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/years/${year}/audit/reconciliation`);
-    await againButton(section).click();
-    await answered;
+    await reconcileAgain(page, year);
   }
+}
+
+/**
+ * "Erneut abgleichen", then waits for the answer and for the section to be
+ * done (a 429 the page waits out on its own keeps it busy): until then the
+ * page may still show the result from before the click.
+ */
+async function reconcileAgain(page: Page, year: number): Promise<void> {
+  const section = page.locator('#abstimmung');
+  const answered = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/years/${year}/audit/reconciliation`);
+  await againButton(section).click();
+  await answered;
+  await expect(section.locator('[data-reconcile-result]')).toHaveAttribute('aria-busy', 'false');
 }
 
 /**
@@ -653,7 +665,7 @@ test('Abstimmung festhalten Y-2', async ({ page, vos }, info) => {
       let stored = false;
       for (let round = 0; round < 3 && !stored; round++) {
         await page.waitForTimeout(5_000);
-        await againButton(section).click();
+        await reconcileAgain(page, year);
         await reconciledOnPage(page, year, last);
         await button.click();
         ask = dialog();
@@ -677,7 +689,7 @@ test('Abstimmung festhalten Y-2', async ({ page, vos }, info) => {
 
       // Reconciled once more: the report keeps the recorded result until it is replaced.
       await page.waitForTimeout(5_000);
-      await againButton(section).click();
+      await reconcileAgain(page, year);
       await reconciledOnPage(page, year, last);
       await expect(part.locator('[data-record-what="replace"]')).toBeVisible();
       await expect(part.getByRole('button', { name: t('reconciliation.record.replaceButton'), exact: true })).toBeEnabled();
