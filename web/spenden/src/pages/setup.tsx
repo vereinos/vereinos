@@ -36,6 +36,19 @@ function SetupLoader() {
 
 type Call = { (): Promise<unknown> };
 
+/** The field of the club data a 400 of PUT /api/settings names; anything else is the name. */
+const SERVER_FIELDS: Record<string, keyof ClubDraft> = {
+  club_name: 'club_name',
+  club_address: 'street',
+  'club_address.street': 'street',
+  'club_address.postcode': 'postcode',
+  'club_address.city': 'city',
+  tax_office: 'tax_office',
+  tax_number: 'tax_number',
+  signer_name: 'signer_name',
+  notify_role: 'notify_role',
+};
+
 /**
  * The wizard in five steps (club data, the question on membership fees,
  * backup, notice of the tax office, summary); the step stands in ?step=n.
@@ -52,6 +65,8 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
   const name = SETUP_STEPS[step - 1]!;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  // A step after the first could not be saved because the club data are refused.
+  const [clubNeeded, setClubNeeded] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [problems, setProblems] = useState<Partial<Record<keyof ClubDraft, string>>>({});
   const [draft, setDraft] = useState<ClubDraft>(() => draftOf(settings));
@@ -90,6 +105,7 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
 
   const go = (n: number) => {
     setError(null);
+    setClubNeeded(false);
     setMessage(null);
     setProblems({});
     setParams({ step: String(n) });
@@ -100,6 +116,7 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
   const call = async (fn: Call, onError?: (e: unknown) => boolean) => {
     setBusy(true);
     setError(null);
+    setClubNeeded(false);
     try {
       await fn();
       return true;
@@ -111,15 +128,19 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
     }
   };
 
-  /** PUT /api/settings with every field of the draft; a 400 or an unknown role stands at its field. */
+  /**
+   * PUT /api/settings with every field of the draft. In the first step a 400
+   * or an unknown role stands at its field; in a later step the club data
+   * were refused, so the error leads back to them.
+   */
   const save = async (d: ClubDraft) => {
     const ok = await call(
       () => api.putSettings(settingsInput(d)),
       (e) => {
-        if (!(e instanceof ApiError)) return false;
-        if (e.code === 'unknown_role') showProblems({ notify_role: t('error.code.unknown_role') });
-        else if (e.status === 400) showProblems({ club_name: t('setup.club.refused') });
-        else return false;
+        if (!(e instanceof ApiError) || (e.code !== 'unknown_role' && e.status !== 400)) return false;
+        if (name !== 'club') setClubNeeded(true);
+        else if (e.code === 'unknown_role') showProblems({ notify_role: t('error.code.unknown_role') });
+        else showProblems({ [SERVER_FIELDS[e.detail.field ?? ''] ?? 'club_name']: t('setup.club.refused') });
         return true;
       },
     );
@@ -239,6 +260,14 @@ function Wizard({ settings, setup }: { settings: Settings; setup: SetupInfo }) {
         {name === 'summary' && <SummaryStep setup={setup} busy={busy} onGo={go} />}
       </div>
       <ChangeError error={error} />
+      {clubNeeded && (
+        <Alert role="alert" variant="destructive" className="flex-col">
+          <AlertDescription>{t('setup.club.needed')}</AlertDescription>
+          <Button variant="outline" disabled={busy} onClick={() => go(1)}>
+            {t('setup.club.goTo')}
+          </Button>
+        </Alert>
+      )}
     </SetupWizard>
   );
 }

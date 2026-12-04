@@ -145,7 +145,8 @@ func TestRolesDocumented(t *testing.T) {
 			"Eine CSV-Ausgabe gibt es nicht"}},
 		{"docs/datenschutz/spenden.md", []string{"**Kassenprüfer** (`kassenpruefer`)", "soweit die Verwaltung den Vorschlag übernimmt",
 			"Alle bisherigen Inhaber erhalten `spenden.lesen` sofort, ohne neue Zuweisung", "wie vielen Personen die Rolle zugewiesen ist",
-			"den Namen der unterzeichnenden Person", "die Angaben zu Sachspenden", "die Nummernliste auch als Druckseite"}},
+			"den Namen der unterzeichnenden Person", "die Angaben zu Sachspenden", "die Nummernliste auch als Druckseite",
+			"was die lesenden Routen des Moduls zeigen", "das Prüfprotokoll zeigt keine Route des Moduls"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.file, func(t *testing.T) {
@@ -161,6 +162,10 @@ func TestRolesDocumented(t *testing.T) {
 				}
 			}
 		})
+	}
+	// The rows of the table name more than the routes show (S7-ii).
+	if text := read("docs/datenschutz/spenden.md"); strings.Contains(text, "alles, was in der Tabelle oben") {
+		t.Error("docs/datenschutz/spenden.md still says the readers see everything the table names")
 	}
 	// Every reading route is named in the README, so a new one shows up there.
 	readme := read("modules/spenden/README.md")

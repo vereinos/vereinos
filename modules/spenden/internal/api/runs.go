@@ -193,8 +193,16 @@ var skipCodes = []string{"invalid", "not_found", "donor_blocked", "not_receiptab
 // donations in year, each in its own transaction: a single receipt for
 // one donation, a collective one for more. A second run issues only what
 // is still open. The pages are printed later (POST /api/receipts/print).
+//
+// A call ends after runBudget, counted from its start, before the next
+// donor or block of addresses, so its answer with the receipts it issued
+// reaches the client before the write timeout of the server; remaining
+// then names the donors not yet looked at and the client calls again. To
+// make progress, a call goes on past the budget until it has issued one
+// receipt.
 func (s *server) run(w http.ResponseWriter, r *http.Request, sess *session.Session) {
-	start := time.Now()
+	start := runNow()
+	deadline := start.Add(runBudget)
 	var in struct {
 		Year         int                      `json:"year"`
 		Confirm      bool                     `json:"confirm"`
@@ -245,13 +253,18 @@ func (s *server) run(w http.ResponseWriter, r *http.Request, sess *session.Sessi
 		Remaining int       `json:"remaining"`
 		Stopped   string    `json:"stopped,omitempty"`
 	}{Year: in.Year, Issued: []issued{}, Skipped: []runNote{}, Warnings: []runNote{}}
-	donors, examined, err := s.runSelect(ctx, list, in.Manual, sess.Sub)
+	donors, examined, budgetHit, err := s.runSelect(ctx, list, in.Manual, sess.Sub, deadline)
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	out.Remaining = len(list) - examined
-	for _, d := range donors {
+	for i, d := range donors {
+		if len(out.Issued) > 0 && !runNow().Before(deadline) {
+			// donors[i] is list[i].
+			out.Remaining, budgetHit = len(list)-i, true
+			break
+		}
 		if d.warning != "" {
 			out.Warnings = append(out.Warnings, runNote{DonorID: d.DonorID, Code: d.warning})
 		}
@@ -280,30 +293,42 @@ func (s *server) run(w http.ResponseWriter, r *http.Request, sess *session.Sessi
 	}
 	slices.SortFunc(out.Issued, func(a, b issued) int { return strings.Compare(a.Number, b.Number) })
 	s.log.InfoContext(ctx, "receipt run", "issued", len(out.Issued), "skipped", len(out.Skipped), "remaining", out.Remaining,
-		"stopped", out.Stopped != "", "duration_ms", time.Since(start).Milliseconds())
+		"stopped", out.Stopped != "", "budget_hit", budgetHit, "duration_ms", runNow().Sub(start).Milliseconds())
 	writeJSON(w, http.StatusOK, out)
 }
 
-// runLimit is store.MaxRunDonors; tests lower it.
-var runLimit = store.MaxRunDonors
+// runLimit, runBatch, runBudget and runNow are the limits and the clock
+// of a run; tests change them.
+var (
+	runLimit  = store.MaxRunDonors
+	runBatch  = coredir.MaxAddressBatch
+	runBudget = 20 * time.Second
+	runNow    = time.Now
+)
 
-// runSelect resolves list in batches of coredir.MaxAddressBatch until
-// store.MaxRunDonors donors can be issued, so donors without an address
-// do not keep later ones out of a run. It returns the donors resolved, up
-// to the last one issued, and how many of list they are.
-func (s *server) runSelect(ctx context.Context, list []store.RunDonor, manual map[string]store.Address, sub string) ([]runDonor, int, error) {
+// runSelect resolves list in batches of runBatch until runLimit donors can
+// be issued, so donors without an address do not keep later ones out of a
+// run. Once deadline has passed it asks the core for no further batch,
+// unless no donor so far can be issued (budgetHit then says so). It
+// returns the donors resolved, up to the last one issued, and how many of
+// list they are.
+func (s *server) runSelect(ctx context.Context, list []store.RunDonor, manual map[string]store.Address, sub string,
+	deadline time.Time) (_ []runDonor, examined int, budgetHit bool, _ error) {
 	var out []runDonor
-	issuable, examined := 0, 0
+	issuable := 0
 	for examined < len(list) {
-		end := min(examined+coredir.MaxAddressBatch, len(list))
+		if issuable > 0 && !runNow().Before(deadline) {
+			return out, examined, true, nil
+		}
+		end := min(examined+runBatch, len(list))
 		batch, err := s.runDonors(ctx, list[examined:end], manual, sub)
 		if err != nil {
-			return nil, 0, err
+			return nil, 0, false, err
 		}
 		for _, d := range batch {
 			if d.skip == "" {
 				if issuable == runLimit {
-					return out, examined, nil
+					return out, examined, false, nil
 				}
 				issuable++
 			}
@@ -311,7 +336,7 @@ func (s *server) runSelect(ctx context.Context, list []store.RunDonor, manual ma
 			examined++
 		}
 	}
-	return out, examined, nil
+	return out, examined, false, nil
 }
 
 // runSkip notes err of a donor in skipped and reports true when the run

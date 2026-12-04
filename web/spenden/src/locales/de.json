@@ -747,7 +747,9 @@
     "club": {
       "title": "Vereinsdaten",
       "intro": "Diese Angaben stehen auf jeder Zuwendungsbestätigung. Name, Anschrift, Finanzamt und Steuernummer braucht jede Bestätigung; ändern kannst du sie später unter „Einstellungen“.",
-      "refused": "Der Verein nimmt die Vereinsdaten so nicht an. Bitte die Angaben prüfen, etwa auf unsichtbare Sonderzeichen aus einer kopierten Vorlage.",
+      "refused": "So lässt sich die Angabe nicht speichern. Bitte prüfen, etwa auf unsichtbare Sonderzeichen aus einer kopierten Vorlage.",
+      "needed": "Erst die Vereinsdaten vollständig ausfüllen: Ohne sie lässt sich dieser Schritt nicht speichern.",
+      "goTo": "Zu den Vereinsdaten",
       "prefilled": "Aus der Vereinsverwaltung übernommen. Bitte mit dem Freistellungsbescheid abgleichen, so wird er auf Zuwendungsbestätigungen gedruckt. Gespeichert wird er mit „Weiter“."
     },
     "fee": {
