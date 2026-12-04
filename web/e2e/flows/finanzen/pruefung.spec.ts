@@ -3,6 +3,7 @@ import { expect, test } from '../../src/check.ts';
 import { withLock } from '../../src/core.ts';
 import { pageFetch } from '../../src/fetch.ts';
 import { day } from '../../src/i18n.ts';
+import { restOf } from '../../src/retry-after.ts';
 import { accountLabel, BANK, bookIt, expectHelp, input, menu, openMenuEntry, signIn, slot, t } from './steps.ts';
 
 /** The sections of the audit page, in the order of the page. */
@@ -74,30 +75,34 @@ async function checkAt(vos: { check: (name: string) => Promise<void> }, info: Te
  * The reconciliation of the page from the start. While another one runs,
  * or one of the same account just ended (a rest of 5 s), the server says
  * 429: the page waits it out once on its own ("gleich geht es weiter"),
- * after a second 429 it says so and "Erneut abgleichen" asks again.
+ * after a second 429 it says so; then the flow waits out the Retry-After
+ * of that answer, counted from when it came, and "Erneut abgleichen" asks
+ * again, as long as the test has time.
  */
 async function reconcileNow(page: Page, year: number): Promise<void> {
   const section = page.locator('#abstimmung');
-  const reconciled = () => page.waitForResponse((r) => new URL(r.url()).pathname === `/api/years/${year}/audit/reconciliation`);
-  for (let round = 0; round < 4; round++) {
+  const reconciled = async () => {
+    const r = await page.waitForResponse((r) => new URL(r.url()).pathname === `/api/years/${year}/audit/reconciliation`);
+    return { r, at: Date.now() };
+  };
+  for (let round = 0; ; round++) {
     const first = reconciled();
     if (round === 0) await page.reload();
     else await section.getByRole('button', { name: t('reconciliation.again'), exact: true }).click();
-    let response = await first;
-    if (response.status() === 429) {
+    let answer = await first;
+    if (answer.r.status() === 429) {
       const retried = reconciled();
       await expect(section.locator('[data-reconcile-status]')).toHaveText(t('reconciliation.waiting'));
       await expect(section.locator('[role="alert"]')).toHaveCount(0);
-      response = await retried;
+      answer = await retried;
     }
-    if (response.status() !== 429) {
-      expect(response.status()).toBe(200);
+    if (answer.r.status() !== 429) {
+      expect(answer.r.status()).toBe(200);
       return;
     }
     await expect(section.locator('[data-reconcile-error="busy"]')).toHaveText(t('reconciliation.busy'));
-    await page.waitForTimeout(Number(response.headers()['retry-after'] ?? '1') * 1_000);
+    await page.waitForTimeout(restOf({ retryAfter: answer.r.headers()['retry-after'], at: answer.at }));
   }
-  throw new Error('the reconciliation stayed busy');
 }
 
 /**
