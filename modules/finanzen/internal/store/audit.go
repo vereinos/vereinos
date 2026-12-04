@@ -132,7 +132,7 @@ var (
 		AuditYearClosed: true, AuditDraftChanged: true, AuditSigned: true, AuditReopenRequest: true, AuditYearReopened: true,
 		AuditBudgetChanged: true, AuditReserveChanged: true, AuditApproval: true,
 		AuditInboxSource: true, AuditInboxFetched: true, AuditInboxConflict: true, AuditInboxDecided: true,
-		AuditReconciliationRecorded: true}
+		AuditReconciliationRecorded: true, AuditImportDone: true}
 	auditDetails = map[string]bool{DetailCreated: true, DetailUpdated: true, DetailDeactivated: true, DetailReactivated: true,
 		DetailManual: true, DetailImport: true, DetailReversed: true, DetailCount: true, DetailCarryCorrection: true,
 		DetailTakings: true, DetailDifference: true, DetailNoEntry: true,

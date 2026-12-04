@@ -55,10 +55,12 @@ type PurgeResult struct {
 	// ReserveSubsCleared are moves of a reserve still held that lost
 	// recorded_by_sub past their own retain_until.
 	ReserveSubsCleared int
+	// Imports are rows of imports (F1c), purged once no entry names them.
+	Imports int
 }
 
 // PurgeRecords deletes the cash counts, the entries with their lines, the
-// rows of number_floors, the audit (note, signatures, drafts, the
+// rows of imports no entry names any longer, the rows of number_floors, the audit (note, signatures, drafts, the
 // recorded reconciliation) and the
 // closings, the requests to reopen, the carry corrections, the marks
 // of cash box closings whose entry lies in the year and the budgets with
@@ -84,6 +86,8 @@ func (s *Store) PurgeRecords(ctx context.Context) (PurgeResult, error) {
 		UNION SELECT year FROM year_reopenings WHERE retain_until < min(?1, date('now'))
 		UNION SELECT year FROM budgets WHERE retain_until < min(?1, date('now'))
 		UNION SELECT year FROM reserve_moves WHERE recorded_by_sub IS NOT NULL AND retain_until < min(?1, date('now'))
+		UNION SELECT i.year FROM imports i WHERE i.retain_until < min(?1, date('now'))
+			AND NOT EXISTS (SELECT 1 FROM entries e WHERE e.import_id = i.id AND e.retain_until >= min(?1, date('now')))
 		UNION SELECT `+reservePurgeYear+` FROM reserves r WHERE `+reserveExpired+` ORDER BY 1`, cut, retention.RecordYears)
 	if err != nil {
 		return out, fmt.Errorf("store: purge records: %w", err)
@@ -122,6 +126,11 @@ func (s *Store) PurgeRecords(ctx context.Context) (PurgeResult, error) {
 				return err
 			}
 			entries, err := rowsAffected(tx.ExecContext(ctx, `DELETE FROM entries WHERE year = ?1 AND retain_until < min(?2, date('now'))`, year, cut))
+			if err != nil {
+				return err
+			}
+			imports, err := rowsAffected(tx.ExecContext(ctx, `DELETE FROM imports WHERE year = ?1 AND retain_until < min(?2, date('now'))
+				AND NOT EXISTS (SELECT 1 FROM entries WHERE import_id = imports.id)`, year, cut))
 			if err != nil {
 				return err
 			}
@@ -199,6 +208,7 @@ func (s *Store) PurgeRecords(ctx context.Context) (PurgeResult, error) {
 			out.Reserves += reserves
 			out.ReserveMoves += reserveMoves
 			out.ReserveSubsCleared += cleared
+			out.Imports += imports
 			return nil
 		})
 		if err != nil {
