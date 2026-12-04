@@ -29,11 +29,11 @@ Am 2026-12-02 hat der Maintainer die Fabrik angehalten und das Backlog neu schne
   - Finanzen Test wacklig: Browsercheck finanzen/einrichtung desktop-dunkel /accounts – nach dem Dialog „Anfangsbestand“ lag der Fokus einmal nicht auf dem Knopf „Anfangsbestand von E3 für 2026 setzen“ (unter Last, drei parallele Builds; aus F4d-ix) (erledigt mit wacklige-tests-2)
 - [x] Finanzen F3a-v: Storno einer Rückbuchung bei Kassenschließung – heute erlaubt, bucht den Bestand in die inaktive Kasse zurück; entscheiden: sperren wie die Übertragskorrektur (409 cash_box_closing, Trigger als zweite Linie) oder die Kasse beim Storno wieder aktivieren; klären, ob eine inaktive Kasse mit Bestand ≠ 0 zulässig ist; Kassenbuch-Chip „Kasse geschlossen“ aus cash_box_closings; Test „Rückbuchung ins offene Vorjahr, danach Jahresabschluss“ – Mensch-Prüfpunkt (≤ 8 AK) – **Entscheidung Maintainer 2026-12-02: sperren wie die Übertragskorrektur** (job finanzen-f3a-v-storno-kassenschliessung-2c9a)
 - [x] Finanzen F1c (Etappe 1): Import Altbestand aus CSV/Excel in jedes offene Jahr – Spalten- und Kategorie-Zuordnung inkl. Bereich, Sammelzuordnung, Textmuster, Fehlerliste, Endbestand-Prüfung, eine Transaktion (Muster spenden S1c) – nach F1b-ii; Vorbedingung Beispieldatei des Excel-Kassenbuchs mit erfundenen Werten; Mensch-Prüfpunkt R16 (≤ 12 AK) (job finanzen-f1c-import-d808) – **Entscheidung Maintainer 2026-12-02: die Fabrik erfindet eine typische Excel-Kassenbuch-Datei als Muster; die echte Vorlage kann später abweichen**
-- [ ] Finanzen F2b-ii (Etappe 1): Oberfläche Import (F1c); danach Release Etappe 1 „Jahresbericht 2026“ – nach F2b-i, F1c (≤ 12 AK)
+- [~] Finanzen F2b-ii (Etappe 1): Oberfläche Import (F1c); danach Release Etappe 1 „Jahresbericht 2026“ – nach F2b-i, F1c (≤ 12 AK) (job finanzen-f2b-ii-import-oberflaeche-f9a9)
 - [ ] Finanzen Sammeljob vor dem Release: aus `factory/ideen.md` nur die Finanzen-Punkte zu falschen Zahlen, Sicherheit/Datenschutz und Bedienblockaden heraussuchen und beheben; der Rest bleibt dort (≤ 12 AK)
 - [x] Beiträge Sammeljob vor dem Release: dasselbe für Beiträge (≤ 12 AK) (job sammeljob-beitraege-release-2db7)
 - [x] Spenden Sammeljob vor dem Release: dasselbe für Spenden (≤ 12 AK) (job sammeljob-spenden-release-0105)
-- [ ] Kern Sammeljob vor dem Release: dasselbe für Kern, SDK und Deployment (≤ 12 AK)
+- [~] Kern Sammeljob vor dem Release: dasselbe für Kern, SDK und Deployment (≤ 12 AK) (job sammeljob-kern-release-671b)
 
 Die Liste „Nachträglich prüfen“ ist in `factory/nachpruefung.md` in 12 Themenpakete gebündelt (2026-12-02); neue Nachprüfzeilen kommen beim nächsten Schnitt dazu.
 
