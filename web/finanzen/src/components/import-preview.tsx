@@ -75,6 +75,8 @@ export function PreviewStep({
   const n = counts(preview);
   // The errors of the accounts belong to the step of the end balances.
   const rowCount = errorCount - (errors.length - shownErrors.length);
+  // The server lists at most 200 errors.
+  const truncated = errorCount > errors.length;
   const all = previewLines(preview, shownErrors);
   const lines = onlyErrors ? all.filter((l) => l.errors.length > 0) : all;
   const shown = lines.slice(0, limit);
@@ -125,7 +127,7 @@ export function PreviewStep({
         <dt className="text-on-surface-variant">{t('import.preview.errorsLabel')}</dt>
         <dd className={rowCount > 0 ? 'text-error' : undefined}>{rowCount}</dd>
       </dl>
-      {errorCount > errors.length && <p className="text-body-medium">{t('import.preview.moreErrors', { count: errorCount })}</p>}
+      {truncated && <p className="text-body-medium">{t('import.preview.moreErrors', { count: errorCount })}</p>}
       {fileErrors.map((e, i) => (
         <Alert key={i} variant="destructive">
           <AlertDescription>{rowErrorText(t, e)}</AlertDescription>
