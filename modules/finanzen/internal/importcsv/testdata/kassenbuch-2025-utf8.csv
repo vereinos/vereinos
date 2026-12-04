@@ -1,0 +1,70 @@
+Datum,Beleg,Buchungstext,Kategorie,Konto,Betrag
+01.01.2025,,Anfangsbestand Kasse,,Kasse,
+01.01.2025,,Anfangsbestand Bank,,Bank,
+,,,,,
+,,Januar,,,
+08.01.2025,2025-001,Beiträge 1. Quartal (Sammellastschrift),Mitgliedsbeiträge,Bank,1860.00
+10.01.2025,2025-002,Hallenmiete Januar,Miete,Bank,-240.00
+15.01.2025,2025-003,Spende Mitglied A,Spenden,Kasse,50.00
+20.01.2025,2025-004,Briefmarken und Umschläge,Bürobedarf,Kasse,-23.40
+31.01.2025,2025-005,Kontoführung Januar,Kontoführung,Bank,-8.90
+,,Februar,,,
+05.02.2025,2025-006,Vereinshaftpflicht 2025,Versicherung,Bank,-387.50
+10.02.2025,2025-007,Hallenmiete Februar,Miete,Bank,-240.00
+14.02.2025,2025-008,Beitrag Mitglied B bar,Mitgliedsbeiträge,Kasse,60.00
+22.02.2025,2025-009,Bareinzahlung auf Bank,Umbuchung,Kasse,-200.00
+22.02.2025,2025-010,Bareinzahlung aus Kasse,Umbuchung,Bank,200.00
+28.02.2025,2025-011,Kontoführung Februar,Kontoführung,Bank,-8.90
+,,März,,,
+10.03.2025,2025-012,Hallenmiete März,Miete,Bank,-240.00
+15.03.2025,2025-013,"Druck Vereinszeitung, Frühjahr",Bürobedarf,Bank,-142.80
+21.03.2025,2025-014,Spende Bäckerei (Überweisung),Spenden,Bank,250.00
+31.03.2025,2025-015,Kontoführung März,Kontoführung,Bank,-8.90
+,,April,,,
+07.04.2025,2025-016,Beiträge 2. Quartal (Sammellastschrift),Mitgliedsbeiträge,Bank,1830.00
+10.04.2025,2025-017,Hallenmiete April,Miete,Bank,-240.00
+15.04.2025,2025-018,Rücklastschrift Beitrag Mitglied C,Mitgliedsbeiträge,Bank,-60.00
+30.04.2025,2025-019,Kontoführung April,Kontoführung,Bank,-8.90
+,,Mai,,,
+12.05.2025,2025-020,Hallenmiete Mai,Miete,Bank,-240.00
+20.05.2025,2025-021,Zuschuss Stadt Jugendarbeit,Zuschüsse,Bank,750.00
+31.05.2025,2025-022,Kontoführung Mai,Kontoführung,Bank,-8.90
+,,Juni,,,
+02.06.2025,2025-023,Barabhebung Wechselgeld Sommerfest,Umbuchung,Bank,-600.00
+02.06.2025,2025-024,Wechselgeld Sommerfest von Bank,Umbuchung,Kasse,600.00
+10.06.2025,2025-025,Hallenmiete Juni,Miete,Bank,-240.00
+13.06.2025,2025-026,Getränke Sommerfest (Getränkemarkt),Sommerfest Ausgaben,Kasse,-412.60
+13.06.2025,2025-027,Grillgut Sommerfest,Sommerfest Ausgaben,Kasse,-187.45
+14.06.2025,2025-028,Sommerfest Verkauf Getränke,Sommerfest Einnahmen,Kasse,963.50
+14.06.2025,2025-029,Sommerfest Verkauf Speisen,Sommerfest Einnahmen,Kasse,542.00
+14.06.2025,2025-030,Sommerfest Kuchenspenden Verkauf,Sommerfest Einnahmen,Kasse,187.00
+16.06.2025,2025-031,Bareinzahlung Erlös Sommerfest,Umbuchung,Kasse,-1200.00
+16.06.2025,2025-032,Bareinzahlung Erlös Sommerfest,Umbuchung,Bank,1200.00
+30.06.2025,2025-033,Kontoführung Juni,Kontoführung,Bank,-8.90
+,,Juli,,,
+07.07.2025,2025-034,Beiträge 3. Quartal (Sammellastschrift),Mitgliedsbeiträge,Bank,1830.00
+10.07.2025,2025-035,Hallenmiete Juli,Miete,Bank,-240.00
+31.07.2025,2025-036,Kontoführung Juli,Kontoführung,Bank,-8.90
+,,August,,,
+11.08.2025,2025-037,Hallenmiete August,Miete,Bank,-240.00
+25.08.2025,2025-038,Spende Mitglied D,Spenden,Kasse,20.00
+29.08.2025,2025-039,Kontoführung August,Kontoführung,Bank,-8.90
+,,September,,,
+10.09.2025,2025-040,Hallenmiete September,Miete,Bank,-240.00
+18.09.2025,2025-041,Übungsleiterpauschale Jugend 1. Halbjahr,Übungsleiter,Bank,-420.00
+30.09.2025,2025-042,Kontoführung September,Kontoführung,Bank,-8.90
+,,Oktober,,,
+06.10.2025,2025-043,Beiträge 4. Quartal (Sammellastschrift),Mitgliedsbeiträge,Bank,1800.00
+10.10.2025,2025-044,Hallenmiete Oktober,Miete,Bank,-240.00
+24.10.2025,2025-045,Druckerpatronen,Bürobedarf,Kasse,-39.99
+31.10.2025,2025-046,Kontoführung Oktober,Kontoführung,Bank,-8.90
+,,November,,,
+10.11.2025,2025-047,Hallenmiete November,Miete,Bank,-240.00
+22.11.2025,2025-048,Weihnachtsfeier Zuschuss Getränke,Veranstaltungen,Kasse,-85.50
+28.11.2025,2025-049,Kontoführung November,Kontoführung,Bank,-8.90
+,,Dezember,,,
+10.12.2025,2025-050,Hallenmiete Dezember,Miete,Bank,-240.00
+15.12.2025,2025-051,Spende Mitglied E,Spenden,Bank,100.00
+19.12.2025,2025-052,Übungsleiterpauschale Jugend 2. Halbjahr,Übungsleiter,Bank,-420.00
+31.12.2025,2025-053,Kontoführung Dezember,Kontoführung,Bank,-8.90
+,,Summe,,,5076.46
