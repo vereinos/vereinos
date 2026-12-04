@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { day, startsWith } from '../../src/i18n.ts';
 import { answer, expectHelp, openMenuEntry, signIn, status, t } from './steps.ts';
@@ -9,6 +9,7 @@ import { answer, expectHelp, openMenuEntry, signIn, status, t } from './steps.ts
 // Then the setup wizard (S4b-iii) from the menu through all five steps:
 // everything is done by then, so "Weiter" saves the same club data again
 // and "Fertig" leads to the donations with the message of a complete setup.
+// On the way a refused save in step 2 shows the way back to the club data.
 
 async function atStep(page: Page, step: number, key: string): Promise<void> {
   const heading = page.getByRole('heading', { level: 1, name: t(`setup.${key}.title`) });
@@ -92,6 +93,30 @@ test('Einrichtung', async ({ page, vos }) => {
   await atStep(page, 2, 'fee');
   await expect(page.getByRole('group', { name: t('question.fee_clause') }).getByRole('radio', { name: t('answer.yes') })).toBeChecked();
   await vos.check('Einrichtung, Mitgliedsbeitrag');
+
+  // Club data the module refuses (as in a step opened without them): the
+  // error of step 2 leads back to step 1. The answer is put back before,
+  // so nothing else changes.
+  vos.expectAnswer('/api/settings', 400);
+  const refuse = (route: Route) =>
+    route.request().method() === 'PUT' ? route.fulfill({ status: 400, json: { error: 'invalid', field: 'club_name' } }) : route.fallback();
+  await page.route('**/api/settings', refuse);
+  const fee = page.getByRole('group', { name: t('question.fee_clause') });
+  await fee.getByRole('radio', { name: t('answer.no') }).check();
+  await page.getByRole('button', { name: t('action.next'), exact: true }).click();
+  const needed = page.getByRole('alert').filter({ hasText: t('setup.club.needed') });
+  await expect(needed).toBeVisible();
+  await expect(page).toHaveURL(/\/setup\?step=2$/);
+  await vos.check('Einrichtung, Mitgliedsbeitrag ohne Vereinsdaten');
+  await page.unroute('**/api/settings', refuse);
+  await fee.getByRole('radio', { name: t('answer.yes') }).check();
+  await needed.getByRole('button', { name: t('setup.club.goTo'), exact: true }).click();
+  await atStep(page, 1, 'club');
+  await expect(needed).toHaveCount(0);
+  await page.getByRole('button', { name: t('action.next'), exact: true }).click();
+  await atStep(page, 2, 'fee');
+  await expect(fee.getByRole('radio', { name: t('answer.yes') })).toBeChecked();
+
   await page.getByRole('button', { name: t('action.next'), exact: true }).click();
   await atStep(page, 3, 'backup');
   await expect(page.getByText(startsWith(t('settings.backup.confirmed', { at: '§' }).split('§')[0]!))).toBeVisible();

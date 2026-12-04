@@ -76,6 +76,12 @@ var (
 		De: "Konten mit dem Recht spenden.lesen im Verein (Kassenwartin, Vorstand, Kassenprüfung); Auskunft über /vos/export",
 		En: "Accounts with the right spenden.lesen in the club (treasurer, board, auditors); access requests through /vos/export",
 	}
+	// noReaders is for data that no route of the module shows: who saved,
+	// entered, imported or issued something, and the audit log.
+	noReaders = i18n{
+		De: "Im Verein niemand über das Modul; Auskunft über /vos/export",
+		En: "Nobody in the club through the module; access requests through /vos/export",
+	}
 	readersAndOffice = i18n{
 		De: readers.De + "; das Finanzamt auf Anforderung",
 		En: readers.En + "; the tax office on request",
@@ -116,8 +122,8 @@ var processing = []record{
 		},
 	},
 	{
-		ID: "settings_updated_by", Storage: "settings", Subjects: accounts, LegalBasis: legitimateInterest, Recipients: readers,
-		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		ID: "settings_updated_by", Storage: "settings", Subjects: accounts, LegalBasis: legitimateInterest, Recipients: noReaders,
+		RecipientCategories: []string{}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
 			De: "Nachvollziehen, welches Konto die Vereinsdaten zuletzt gespeichert hat",
 			En: "Tracing which account saved the club data last",
@@ -129,8 +135,8 @@ var processing = []record{
 		},
 	},
 	{
-		ID: "exemptions_created_by", Storage: "exemptions", Subjects: accounts, LegalBasis: legitimateInterest, Recipients: readers,
-		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		ID: "exemptions_created_by", Storage: "exemptions", Subjects: accounts, LegalBasis: legitimateInterest, Recipients: noReaders,
+		RecipientCategories: []string{}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
 			De: "Nachvollziehen, welches Konto einen Bescheid des Finanzamts (Freistellungsbescheid, Anlage zum Körperschaftsteuerbescheid, Feststellung nach § 60a AO) eingetragen hat",
 			En: "Tracing which account entered a notice of the tax office (exemption notice, annex to the corporate tax notice, finding under § 60a AO)",
@@ -142,8 +148,8 @@ var processing = []record{
 		},
 	},
 	{
-		ID: "audit", Storage: "audit", Subjects: staff, LegalBasis: legitimateInterest, Recipients: readers,
-		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		ID: "audit", Storage: "audit", Subjects: staff, LegalBasis: legitimateInterest, Recipients: noReaders,
+		RecipientCategories: []string{}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
 			De: "Prüfprotokoll: wer wann Bescheide, Spender und Zuwendungen eingetragen, geändert, storniert oder gelöscht, die volle Anschrift eines Spenders angesehen, Anschriften von Mitgliedern beim Kern abgerufen, Bestätigungen und vereinfachte Nachweise ausgestellt, gedruckt oder widerrufen, Nummern nach einer Wiederherstellung bestätigt und die Vereinsdaten gespeichert hat (Kassenprüfung), welches Mitglied wann die Abschrift einer eigenen Bestätigung abgerufen hat und wann der Kern den Hinweis „Bestätigung liegt bereit“ übernommen hat",
 			En: "Audit log: who entered, changed, cancelled or deleted notices, donors and donations, viewed the full address of a donor, read addresses of members from the core, issued, printed or revoked receipts and simplified proofs, confirmed the numbers after a restore and saved the club data, and when (audit of the books), which member viewed the copy of their own receipt, and when, and when the core took the notice \"receipt ready\"",
@@ -220,8 +226,8 @@ var processing = []record{
 		},
 	},
 	{
-		ID: "donors_created_by", Storage: "donors", Subjects: managers, LegalBasis: legitimateInterest, Recipients: readers,
-		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		ID: "donors_created_by", Storage: "donors", Subjects: managers, LegalBasis: legitimateInterest, Recipients: noReaders,
+		RecipientCategories: []string{}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
 			De: "Nachvollziehen, welches Konto einen Spender erfasst hat",
 			En: "Tracing which account entered a donor",
@@ -233,8 +239,8 @@ var processing = []record{
 		},
 	},
 	{
-		ID: "donations_created_by", Storage: "donations", Subjects: managers, LegalBasis: legitimateInterest, Recipients: readers,
-		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		ID: "donations_created_by", Storage: "donations", Subjects: managers, LegalBasis: legitimateInterest, Recipients: noReaders,
+		RecipientCategories: []string{}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
 			De: "Nachvollziehen, welches Konto eine Zuwendung oder ein Storno erfasst hat",
 			En: "Tracing which account entered a donation or a cancellation",
@@ -246,8 +252,8 @@ var processing = []record{
 		},
 	},
 	{
-		ID: "imports", Storage: "imports", Subjects: managers, LegalBasis: legitimateInterest, Recipients: readers,
-		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		ID: "imports", Storage: "imports", Subjects: managers, LegalBasis: legitimateInterest, Recipients: noReaders,
+		RecipientCategories: []string{}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
 			De: "Doppelimport verhindern: dieselbe CSV-Datei nicht zweimal übernehmen; nachvollziehen, welches Konto wann Zuwendungen importiert hat",
 			En: "Preventing a double import: not taking the same CSV file twice; tracing which account imported donations and when",
@@ -296,7 +302,7 @@ var processing = []record{
 	},
 	{
 		ID: "receipts_issued_by", Storage: "receipts", Subjects: i18n{De: "Konten mit dem Recht spenden.bestaetigen (Kassenwartin)", En: "Accounts with the right spenden.bestaetigen (treasurer)"},
-		LegalBasis: legitimateInterest, Recipients: readers, RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
+		LegalBasis: legitimateInterest, Recipients: noReaders, RecipientCategories: []string{}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
 			De: "Nachvollziehen, welches Konto eine Bestätigung ausgestellt und nach einer Wiederherstellung die nächsten Nummern festgelegt hat (number_floors)",
 			En: "Tracing which account issued a receipt and set the next numbers after a restore (number_floors)",

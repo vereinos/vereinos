@@ -268,6 +268,48 @@ func TestRecordsDocumented(t *testing.T) {
 	ledgerDocumented(t, body)
 }
 
+// TestRecordsNoReaders: who saved, entered, imported or issued
+// something and the audit log are shown by no route of the module, so
+// neither /vos/records nor its row in docs/datenschutz/spenden.md names
+// readers with spenden.lesen for them (S7-ii).
+func TestRecordsNoReaders(t *testing.T) {
+	const docCell = "im Verein niemand über das Modul; Auskunft über `/vos/export`"
+	text, err := os.ReadFile(filepath.Join("..", "..", "..", "..", "docs", "datenschutz", "spenden.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := map[string]string{}
+	for line := range strings.SplitSeq(string(text), "\n") {
+		if id, rest, ok := strings.Cut(strings.TrimPrefix(line, "| `"), "` |"); ok && strings.HasPrefix(line, "| `") {
+			cells := strings.Split(strings.TrimSuffix(rest, " |"), " | ")
+			rows[id] = cells[len(cells)-1]
+		}
+	}
+	byID := map[string]record{}
+	for _, r := range processing {
+		byID[r.ID] = r
+	}
+	for _, id := range []string{"settings_updated_by", "exemptions_created_by", "audit", "donors_created_by", "donations_created_by", "imports", "receipts_issued_by"} {
+		r, ok := byID[id]
+		if !ok {
+			t.Errorf("/vos/records lacks %s", id)
+			continue
+		}
+		if r.Recipients != noReaders || len(r.RecipientCategories) != 0 {
+			t.Errorf("/vos/records %s: %+v %v", id, r.Recipients, r.RecipientCategories)
+		}
+		if got := rows[id]; got != docCell {
+			t.Errorf("docs/datenschutz/spenden.md %s: recipients %q, want %q", id, got, docCell)
+		}
+	}
+	// Those that a route shows keep their readers.
+	for _, id := range []string{"signer_name", "donors"} {
+		if !strings.Contains(byID[id].Recipients.De, "spenden.lesen") || !strings.Contains(rows[id], "spenden.lesen") {
+			t.Errorf("%s lost its readers", id)
+		}
+	}
+}
+
 // ledgerDocumented: every text on the cash book feed says that
 // consecutive revisions show single amounts, and none claims that no
 // single donation leaves the module (security review S7-i, round 1).

@@ -140,17 +140,55 @@ describe('setup wizard', () => {
     expect(app.container.querySelector('h1')?.textContent).toBe('Vereinsdaten');
   });
 
-  it('step 1 keeps a 400 at the field and stays', async () => {
+  it.each([undefined, 'unknown'])('step 1 shows a 400 naming field %s as a general hint, blaming no field', async (f) => {
     const server = setupServer();
     const app = await open(1);
     await fillClub(app.container);
-    server.failNext('PUT', /^\/api\/settings$/, 400, 'invalid');
+    server.failNext('PUT', /^\/api\/settings$/, 400, 'invalid', f === undefined ? undefined : { field: f });
     await click(button(app.container, 'Weiter'));
-    const name = field(app.container, 'Name des Vereins');
-    await eventually(() => expect(errorOf(name)).toBe(de('setup.club.refused')));
-    expect(name.getAttribute('aria-invalid')).toBe('true');
+    const alerts = () => [...app.container.querySelectorAll('[role="alert"]')].map((a) => a.textContent);
+    await eventually(() => expect(alerts()).toContain(de('setup.club.refusedAll')));
+    expect(app.container.querySelector('[aria-invalid="true"]')).toBeNull();
+    expect(errorOf(field(app.container, 'Name des Vereins'))).toBe('');
     expect(app.container.querySelector('h1')?.textContent).toBe('Vereinsdaten');
-    await eventually(() => expect(document.activeElement).toBe(name));
+    expect(app.path()).toBe('/setup?step=1');
+  });
+
+  it('step 1 shows a 400 at the field it names, not at the name', async () => {
+    const server = setupServer();
+    const app = await open(1);
+    await fillClub(app.container);
+    server.failNext('PUT', /^\/api\/settings$/, 400, 'invalid', { field: 'tax_office' });
+    await click(button(app.container, 'Weiter'));
+    const office = field(app.container, 'Finanzamt');
+    await eventually(() => expect(errorOf(office)).toBe(de('setup.club.refused')));
+    expect(office.getAttribute('aria-invalid')).toBe('true');
+    const name = field(app.container, 'Name des Vereins');
+    expect(name.getAttribute('aria-invalid')).not.toBe('true');
+    expect(errorOf(name)).toBe('');
+    await eventually(() => expect(document.activeElement).toBe(office));
+    expect(app.path()).toBe('/setup?step=1');
+  });
+
+  it('step 2 opened without club data shows the refusal with a way to the club data', async () => {
+    const server = setupServer();
+    const app = await open(2);
+    await answer(app.container, de('question.fee_clause'), true);
+    server.failNext('PUT', /^\/api\/settings$/, 400, 'invalid', { field: 'club_name' });
+    await click(button(app.container, 'Weiter'));
+    const alert = await eventually(() => {
+      const found = [...app.container.querySelectorAll<HTMLElement>('[role="alert"]')].find((e) => e.textContent?.includes(de('setup.club.needed')));
+      if (!found) throw new Error('no alert');
+      return found;
+    });
+    expect(alert.textContent).toContain('Erst die Vereinsdaten vollständig ausfüllen');
+    expect(app.path()).toBe('/setup?step=2');
+    await click(button(alert, 'Zu den Vereinsdaten'));
+    await until(() => app.container.querySelector('h1')?.textContent === 'Vereinsdaten');
+    expect(app.path()).toBe('/setup?step=1');
+    expect(app.text()).not.toContain(de('setup.club.needed'));
+    expect(queryButton(app.container, 'Später')).toBeDefined();
+    expect(queryButton(app.container, 'Jetzt nicht')).toBeDefined();
   });
 
   it('step 1 shows unknown_role at the role', async () => {
