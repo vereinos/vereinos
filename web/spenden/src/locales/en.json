@@ -748,6 +748,7 @@
       "title": "Club data",
       "intro": "These details appear on every donation receipt. Every receipt needs name, address, tax office and tax number; you can change them later under “Settings”.",
       "refused": "This entry cannot be saved like this. Please check it, for instance for invisible special characters from a copied template.",
+      "refusedAll": "The club data cannot be saved like this. Please check every entry, for instance for invisible special characters from a copied template.",
       "needed": "Fill in the club data completely first: without them this step cannot be saved.",
       "goTo": "To the club data",
       "prefilled": "Taken from the club settings. Please check it against your tax exemption notice; receipts print it exactly like this. It is saved with “Next”."
