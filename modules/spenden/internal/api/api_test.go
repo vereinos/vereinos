@@ -112,34 +112,38 @@ func TestSettings(t *testing.T) {
 		name  string
 		field string
 		value any
+		// want is the field the 400 names; "" for a body that does not decode.
+		want string
 	}{
-		{"club_name missing", "club_name", "<delete>"},
-		{"club_name empty", "club_name", ""},
-		{"club_name blank", "club_name", "   "},
-		{"club_name too long", "club_name", long(201)},
-		{"club_name control", "club_name", "SV\nNord"},
-		{"club_name bidi override", "club_name", "SV \u202eNord"},
-		{"club_name zero width", "club_name", "SV\u200bNord"},
-		{"club_name byte order mark", "club_name", "\ufeffSV Nord"},
-		{"signer_name bidi isolate", "signer_name", "Erika \u2066Muster"},
-		{"tax_number soft hyphen", "tax_number", "214/123\u00ad/45678"},
-		{"club_name number", "club_name", 5},
-		{"club_address missing", "club_address", "<delete>"},
-		{"club_address null", "club_address", nil},
-		{"street empty", "club_address", map[string]any{"street": "", "postcode": "09111", "city": "Chemnitz"}},
-		{"postcode too long", "club_address", map[string]any{"street": "a", "postcode": long(101), "city": "Chemnitz"}},
-		{"city missing", "club_address", map[string]any{"street": "a", "postcode": "09111"}},
-		{"address extra field", "club_address", map[string]any{"street": "a", "postcode": "09111", "city": "c", "country": "DE"}},
-		{"tax_office missing", "tax_office", "<delete>"},
-		{"tax_office too long", "tax_office", long(101)},
-		{"tax_number too long", "tax_number", long(31)},
-		{"tax_number empty", "tax_number", ""},
-		{"signer_name too long", "signer_name", long(101)},
-		{"signer_name empty", "signer_name", ""},
-		{"notify_role upper case", "notify_role", "Vorstand"},
-		{"notify_role too short", "notify_role", "v"},
-		{"notify_role admin form", "notify_role", "-x"},
-		{"unknown field", "notice_key", "x"},
+		{"club_name missing", "club_name", "<delete>", "club_name"},
+		{"club_name empty", "club_name", "", "club_name"},
+		{"club_name blank", "club_name", "   ", "club_name"},
+		{"club_name too long", "club_name", long(201), "club_name"},
+		{"club_name control", "club_name", "SV\nNord", "club_name"},
+		{"club_name bidi override", "club_name", "SV \u202eNord", "club_name"},
+		{"club_name zero width", "club_name", "SV\u200bNord", "club_name"},
+		{"club_name byte order mark", "club_name", "\ufeffSV Nord", "club_name"},
+		{"signer_name bidi isolate", "signer_name", "Erika \u2066Muster", "signer_name"},
+		{"tax_number soft hyphen", "tax_number", "214/123\u00ad/45678", "tax_number"},
+		{"club_name number", "club_name", 5, ""},
+		{"club_address missing", "club_address", "<delete>", "club_address"},
+		{"club_address null", "club_address", nil, "club_address"},
+		{"street empty", "club_address", map[string]any{"street": "", "postcode": "09111", "city": "Chemnitz"}, "club_address.street"},
+		{"postcode too long", "club_address", map[string]any{"street": "a", "postcode": long(101), "city": "Chemnitz"}, "club_address.postcode"},
+		{"city missing", "club_address", map[string]any{"street": "a", "postcode": "09111"}, "club_address.city"},
+		{"address extra field", "club_address", map[string]any{"street": "a", "postcode": "09111", "city": "c", "country": "DE"}, ""},
+		{"tax_office missing", "tax_office", "<delete>", "tax_office"},
+		{"tax_office too long", "tax_office", long(101), "tax_office"},
+		{"tax_number too long", "tax_number", long(31), "tax_number"},
+		{"tax_number empty", "tax_number", "", "tax_number"},
+		{"signer_name too long", "signer_name", long(101), "signer_name"},
+		{"signer_name empty", "signer_name", "", "signer_name"},
+		{"notify_role upper case", "notify_role", "Vorstand", "notify_role"},
+		{"notify_role too short", "notify_role", "v", "notify_role"},
+		{"notify_role admin form", "notify_role", "-x", "notify_role"},
+		{"tax_office bidi override", "tax_office", "Finanzamt \u202eSüd", "tax_office"},
+		{"city zero width", "club_address", map[string]any{"street": "a", "postcode": "09111", "city": "Chem\u200bnitz"}, "club_address.city"},
+		{"unknown field", "notice_key", "x", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := maps.Clone(validSettings())
@@ -148,7 +152,12 @@ func TestSettings(t *testing.T) {
 			} else {
 				body[tc.field] = tc.value
 			}
-			wantError(t, e.do(setup, "PUT", "/api/settings", body), http.StatusBadRequest, "invalid")
+			w := e.do(setup, "PUT", "/api/settings", body)
+			wantError(t, w, http.StatusBadRequest, "invalid")
+			got := decodeBody[map[string]string](t, w)
+			if f, ok := got["field"]; f != tc.want || ok != (tc.want != "") {
+				t.Fatalf("field %q (%v), want %q", f, ok, tc.want)
+			}
 		})
 	}
 	wantError(t, e.do(setup, "PUT", "/api/settings", `{"club_name":"a"} {}`), http.StatusBadRequest, "invalid")

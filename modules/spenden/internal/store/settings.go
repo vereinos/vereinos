@@ -85,19 +85,22 @@ func optText(p *string, lo, hi int) (*string, bool) {
 	return &s, ok
 }
 
-// Validate checks in and returns it trimmed, or ErrInvalid naming the
-// first field that breaks a rule.
+// fieldInvalid is ErrInvalid at field, so that a 400 names the field.
+func fieldInvalid(field string) error { return &RowError{Field: field, Err: ErrInvalid} }
+
+// Validate checks in and returns it trimmed, or a *RowError with
+// ErrInvalid naming the first field that breaks a rule.
 func (in SettingsInput) Validate() (SettingsInput, error) {
 	var out SettingsInput
 	var ok bool
 	if in.ClubName == nil {
-		return out, invalid("club_name")
+		return out, fieldInvalid("club_name")
 	}
 	if out.ClubName, ok = optText(in.ClubName, 1, 200); !ok {
-		return out, invalid("club_name")
+		return out, fieldInvalid("club_name")
 	}
 	if in.ClubAddress == nil {
-		return out, invalid("club_address")
+		return out, fieldInvalid("club_address")
 	}
 	var a ClubAddress
 	for _, f := range []struct {
@@ -111,24 +114,24 @@ func (in SettingsInput) Validate() (SettingsInput, error) {
 		{"club_address.city", in.ClubAddress.City, &a.City, 1, 100},
 	} {
 		if *f.to, ok = text(f.from, f.min, f.max); !ok {
-			return out, invalid(f.name)
+			return out, fieldInvalid(f.name)
 		}
 	}
 	out.ClubAddress = &a
 	if in.TaxOffice == nil {
-		return out, invalid("tax_office")
+		return out, fieldInvalid("tax_office")
 	}
 	if out.TaxOffice, ok = optText(in.TaxOffice, 1, 100); !ok {
-		return out, invalid("tax_office")
+		return out, fieldInvalid("tax_office")
 	}
 	if out.TaxNumber, ok = optText(in.TaxNumber, 1, 30); !ok {
-		return out, invalid("tax_number")
+		return out, fieldInvalid("tax_number")
 	}
 	if out.SignerName, ok = optText(in.SignerName, 1, 100); !ok {
-		return out, invalid("signer_name")
+		return out, fieldInvalid("signer_name")
 	}
 	if in.NotifyRole != nil && !rolePattern.MatchString(*in.NotifyRole) {
-		return out, invalid("notify_role")
+		return out, fieldInvalid("notify_role")
 	}
 	out.NotifyRole = in.NotifyRole
 	out.FeeClause = in.FeeClause
