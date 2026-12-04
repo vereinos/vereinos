@@ -987,6 +987,7 @@ Entscheidung 2026-11-19 (Maintainer): alle Vorschläge aus der Durchsicht umsetz
 - [x] Beiträge B6: Abrechnung je Abteilung (Soll/Ist/offen, CSV), DATEV optional nach Muster Imkerei 3e-iii – nach B3b (≤ 12 AK) (job beitraege-b6-abrechnung-abteilung-265c)
 - [ ] Beiträge B6-iii: DATEV-Buchungsstapel (EXTF) der Abrechnung je Abteilung nach Muster Imkerei 3e-iii, Konten „bitte prüfen“ – nach B6; Mensch-Prüfpunkt R10 (≤ 12 AK)
 - [ ] Beiträge: Storno für eine falsch erfasste Zahlung – heute nur Ausweg über eine Erstattung, die Einnahmen und Ausgaben in der Kasse aufbläht; neue Funktion mit Umbau der `payments`-Tabelle und Buchungsregel für den Feed – **braucht Entscheidung des Maintainers** (aus dem Beiträge-Sammeljob 2026-12-04)
+- [ ] Spenden: Prüfprotokoll für die Kassenprüfung lesbar machen – laut Verarbeitungsverzeichnis ist das sein Zweck, aber keine Route liest es; neue Sichtbarkeit von Daten – **braucht Entscheidung des Maintainers** (aus dem Spenden-Sammeljob 2026-12-04)
 - [ ] Beiträge B7: Vorabankündigung und Erinnerung per E-Mail – nach B3b, K4, K5; R9 (≤ 12 AK)
 - [x] Beiträge B8: Zahlungsabgleich aus CAMT.053 und Bank-CSV (Vorschlag, Bestätigung durch Mensch) – nach B3b (≤ 12 AK) (ersetzt durch neue B8-Zeile im Paket Finanzen, 2026-11-24)
 
