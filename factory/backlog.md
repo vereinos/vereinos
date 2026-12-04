@@ -32,7 +32,7 @@ Am 2026-12-02 hat der Maintainer die Fabrik angehalten und das Backlog neu schne
 - [ ] Finanzen F2b-ii (Etappe 1): Oberfläche Import (F1c); danach Release Etappe 1 „Jahresbericht 2026“ – nach F2b-i, F1c (≤ 12 AK)
 - [ ] Finanzen Sammeljob vor dem Release: aus `factory/ideen.md` nur die Finanzen-Punkte zu falschen Zahlen, Sicherheit/Datenschutz und Bedienblockaden heraussuchen und beheben; der Rest bleibt dort (≤ 12 AK)
 - [x] Beiträge Sammeljob vor dem Release: dasselbe für Beiträge (≤ 12 AK) (job sammeljob-beitraege-release-2db7)
-- [~] Spenden Sammeljob vor dem Release: dasselbe für Spenden (≤ 12 AK) (job sammeljob-spenden-release-0105)
+- [x] Spenden Sammeljob vor dem Release: dasselbe für Spenden (≤ 12 AK) (job sammeljob-spenden-release-0105)
 - [ ] Kern Sammeljob vor dem Release: dasselbe für Kern, SDK und Deployment (≤ 12 AK)
 
 Die Liste „Nachträglich prüfen“ ist in `factory/nachpruefung.md` in 12 Themenpakete gebündelt (2026-12-02); neue Nachprüfzeilen kommen beim nächsten Schnitt dazu.
@@ -456,6 +456,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Finanzen Kassenprüfung: Prüfhinweis „Zur Durchsicht“ – 4102b353 – rein berechnet, keine Migration, keine neuen Rechte; zwei Regeln (Buchung auf „Kassendifferenz“ außerhalb einer Zählung; Umbuchung Kasse→Kasse höchstens 3 Tage vor einer Zählung); nicht im gedruckten Prüfbericht; bekannte Grenzen: 4 Tage Abstand, Umweg über das Girokonto, eigene Kategorien und gewöhnliche Ausgaben werden nicht erkannt
 - [ ] Wacklige Tests (Sammeljob 2) – efba47b9 – fast nur Testcode; eine Produktänderung: Fokusrückgabe nach Dialogen im Finanzen-Modul (landet nie mehr im Nichts, notfalls auf der Seitenüberschrift)
 - [ ] Beiträge Sammeljob vor dem Release – ff19a3aa – Migration 0010 (collections.creditor_id, Unveränderlichkeits-Trigger neu), Lastschrift: richtige alte Gläubiger-ID nach mehrfachem Wechsel; Rücklastschrift-Dialog bietet die Mitglieder des Postens an (neues Feld members im Lauf-Detail); Prüfskript xsdcheck: libxml2-Paketstand angehoben; vor dem ersten echten Einzug bleibt der Banktest Pflicht
+- [ ] Spenden Sammeljob vor dem Release – de5bd51a – Jahreslauf mit Zeitbudget (20 s, Anschriftblöcke nur vor 7 s); PUT /api/settings nennt das abgelehnte Feld; Datenschutzverzeichnis: sieben Datenarten haben keinen Leser mehr genannt; bekannter Grenzfall: viele Mitglieder ohne Anschrift vorn können den ersten Aufruf weiter lang machen
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
