@@ -441,8 +441,8 @@ func Apply(t Table, m Mapping, year int, today time.Time) (Result, error) {
 					break
 				}
 			}
-			if target == nil {
-				if ct, ok := categories[fold(cell(FieldCategory))]; ok && idx[FieldCategory] >= 0 && m.Columns.Category != "" {
+			if target == nil && m.Columns.Category != "" {
+				if ct, ok := categories[fold(cell(FieldCategory))]; ok {
 					target, rule = &ct, RuleCategory
 				}
 			}

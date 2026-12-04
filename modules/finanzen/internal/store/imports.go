@@ -196,6 +196,8 @@ func (s *Store) Import(ctx context.Context, in ImportInput, sub string) (ImportO
 	})
 	switch {
 	case errors.Is(err, errImportPreview):
+		// The trial booking is gone: no import, no entries.
+		out.ImportID, out.Entries, out.Transfers = "", 0, 0
 		return out, nil
 	case err != nil && (errors.Is(tctx.Err(), context.DeadlineExceeded) || strings.Contains(err.Error(), "SQLITE_BUSY")):
 		return ImportOutcome{}, ErrImportTimeout
