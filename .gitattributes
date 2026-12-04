@@ -8,3 +8,5 @@
 *.ics -text
 # DATEV files are Windows-1252 with CRLF; the golden file is compared byte for byte.
 modules/imkerei/internal/datev/testdata/*.csv -text
+# The sample cash books keep Windows-1252 and CRLF as Excel writes them (F1c).
+modules/finanzen/internal/importcsv/testdata/*.csv -text
