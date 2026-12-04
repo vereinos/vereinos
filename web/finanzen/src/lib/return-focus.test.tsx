@@ -5,12 +5,16 @@ import { useReturnFocus } from './return-focus';
 
 type Fallback = 'none' | 'own';
 
+// The hook of the part last drawn, for a restore that comes after the part is gone.
+let hook: ReturnType<typeof useReturnFocus>;
+
 /**
  * A part of a page with its heading, a button that opens a dialog (gone
  * with the dialog when gone is set) and buttons for a later drawing.
  */
 function Part({ fallback, gone, onDrop }: { fallback: Fallback; gone: boolean; onDrop: () => void }) {
   const focus = useReturnFocus();
+  hook = focus;
   const own = useRef<HTMLHeadingElement>(null);
   const [open, setOpen] = useState(false);
   const [closed, setClosed] = useState(false);
@@ -21,6 +25,7 @@ function Part({ fallback, gone, onDrop }: { fallback: Fallback; gone: boolean; o
       <h2 ref={own} tabIndex={-1}>
         Teil
       </h2>
+      <p>Text zum Lesen</p>
       {!(gone && closed) && !redrawn && (
         <button
           type="button"
@@ -95,7 +100,8 @@ async function render(fallback: Fallback, gone = false) {
   return { press };
 }
 
-const focused = () => document.activeElement?.textContent;
+// The text of the focused element; body holds all text, so a focus on body never passes for a heading.
+const focused = () => (document.activeElement === document.body ? 'body' : document.activeElement?.textContent);
 
 describe('useReturnFocus', () => {
   it.each([
@@ -151,5 +157,71 @@ describe('useReturnFocus', () => {
     await act(async () => document.querySelector<HTMLElement>('h1')!.blur());
     await press('Nur zurück');
     expect(focused()).toBe('Teil');
+  });
+
+  it.each([
+    ['its fallback is gone as well', 'own'],
+    ['there is no fallback', 'none'],
+  ] as const)('a restore after the part is gone gives a lost focus to the heading of the page (%s)', async (_, fallback) => {
+    const { press } = await render(fallback);
+    await press('Öffnen');
+    const late = hook;
+    await press('Teil weg');
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => late.restore(fallback === 'own' ? () => null : undefined));
+    expect(document.activeElement).toBe(document.querySelector('h1'));
+  });
+
+  it('a restore after the part is gone takes nothing from a focus that is elsewhere', async () => {
+    const { press } = await render('none');
+    await press('Öffnen');
+    const late = hook;
+    await press('Teil weg');
+    const main = document.querySelector<HTMLElement>('#main')!;
+    await act(async () => main.focus());
+    await act(async () => late.restore());
+    expect(document.activeElement).toBe(main);
+  });
+
+  it.each([
+    [
+      'a press on text',
+      () => document.querySelector('p')!.dispatchEvent(new Event('pointerdown', { bubbles: true })),
+    ],
+    ['the focus on another element', () => document.querySelector<HTMLElement>('h2')!.focus()],
+  ])('after %s and the focus lost, a button that vanishes later takes nothing', async (_, away) => {
+    const { press } = await render('own');
+    const opener = await press('Öffnen');
+    await press('Schließen');
+    expect(document.activeElement).toBe(opener);
+    await act(async () => away());
+    await act(async () => (document.activeElement as HTMLElement).blur());
+    expect(document.activeElement).toBe(document.body);
+    await press('Neu zeichnen');
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('a press on the button itself keeps the watch', async () => {
+    const { press } = await render('own');
+    const opener = await press('Öffnen');
+    await press('Schließen');
+    await act(async () => opener.dispatchEvent(new Event('pointerdown', { bubbles: true })));
+    await press('Neu zeichnen');
+    expect(focused()).toBe('Teil');
+  });
+
+  it('a part that is gone leaves no listener behind', async () => {
+    const added = vi.spyOn(document, 'addEventListener');
+    const removed = vi.spyOn(document, 'removeEventListener');
+    const { press } = await render('own');
+    await press('Öffnen');
+    await press('Schließen');
+    await press('Teil weg');
+    const watch = (calls: unknown[][]) =>
+      calls.filter(([type]) => type === 'focusin' || type === 'pointerdown').map(([type, fn]) => [type, fn]);
+    expect(watch(added.mock.calls)).toHaveLength(2);
+    expect(watch(removed.mock.calls)).toEqual(watch(added.mock.calls));
+    added.mockRestore();
+    removed.mockRestore();
   });
 });

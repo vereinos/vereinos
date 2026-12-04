@@ -525,6 +525,21 @@ describe('a draft', () => {
     expect(server.calls.slice(server.calls.findIndex((c) => c.method === 'DELETE')).filter((c) => c.method === 'GET' && c.path === gone)).toEqual([]);
   });
 
+  it('after a discard over a slow network the focus goes to the heading of the page, not to body', async () => {
+    // The part with the dialog is gone before restore comes: the plan list loads anew late.
+    server.delay('GET', /^\/api\/years\/2026\/budgets$/, 30);
+    const app = await open('/budget?year=2026', () => queryButton(document.body, de.budget.discard.button) !== undefined);
+    await click(button(app.container, de.budget.discard.button));
+    const confirm = button(openDialog(), de.budget.discard.confirm);
+    await act(async () => {
+      confirm.focus();
+      confirm.click();
+    });
+    await until(() => app.text().includes(t('budget.emptyTitle', { year: 2026 })));
+    await until(() => document.activeElement?.tagName === 'H1');
+    expect(document.activeElement!.textContent).toBe(t('budget.titleYear', { year: 2026 }));
+  });
+
   it('a closed year can be drawn up and adopted like an open one, with a note (AK 9)', async () => {
     server.years = server.years.map((y) => (y.year === 2026 ? { ...y, state: 'CLOSED' } : y));
     const app = await open('/budget?year=2026', () => queryButton(document.body, de.budget.adopt.button) !== undefined);

@@ -228,6 +228,7 @@ export class FakeServer {
   /** Changes the checklist hash once: the next close answers checklist_changed. */
   checklistRevision = 0;
   private failures: { method: string; path: RegExp; answer: Answer }[] = [];
+  private slow: { method: string; path: RegExp; ms: number }[] = [];
 
   constructor() {
     vi.stubGlobal('fetch', (input: string, init?: RequestInit) => this.fetch(input, init));
@@ -235,6 +236,11 @@ export class FakeServer {
 
   failNext(method: string, path: RegExp, status: number, code?: string, extra: Record<string, unknown> = {}, headers?: Record<string, string>) {
     this.failures.push({ method, path, answer: { status, body: code ? { error: code, ...extra } : undefined, headers } });
+  }
+
+  /** Every later answer to method and path comes ms late, as over a real network (the others in microtasks). */
+  delay(method: string, path: RegExp, ms: number) {
+    this.slow.push({ method, path, ms });
   }
 
   callsTo(method: string, path: string | RegExp): Call[] {
@@ -1270,6 +1276,8 @@ export class FakeServer {
     const body = typeof init?.body === 'string' ? JSON.parse(init.body) : undefined;
     this.calls.push({ method, path: input, body });
     if (this.hold) await this.hold;
+    const late = this.slow.find((d) => d.method === method && d.path.test(input));
+    if (late) await new Promise((r) => setTimeout(r, late.ms));
     if (this.reconciliationHold && input.endsWith('/audit/reconciliation')) await this.reconciliationHold;
     const i = this.failures.findIndex((f) => f.method === method && f.path.test(input));
     const answer = i >= 0 ? this.failures.splice(i, 1)[0]!.answer : this.answer(method, input, body);
