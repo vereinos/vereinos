@@ -1521,6 +1521,15 @@
       "differenceEntry": "Booked as",
       "noEntry": "not booked",
       "noReason": "no reason given",
+      "hints": "For review",
+      "hintsExplain": "Entries that could even out a cash difference outside a count. Most are harmless (e.g. change for the bar). Look at the receipt and the reason and ask the treasurer about anything unclear. This section is not in the printed audit report; write what strikes you into the findings.",
+      "hintsNone": "No entry meets these rules. That does not mean all is well.",
+      "hintsHelp": "By which rules does an entry show here?",
+      "hintWhy": "Why for review",
+      "hintRule": {
+        "CASH_DIFFERENCE_CATEGORY": "Booked to the cash difference category, not from a count."
+      },
+      "hintTransfer": "Transfer to {{to}}, before the count on {{day}}.",
       "late": "Late entries",
       "lateExplain": "A late entry was entered days after its booking day.",
       "bookedOn": "Booking day",

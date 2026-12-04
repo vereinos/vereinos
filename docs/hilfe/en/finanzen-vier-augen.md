@@ -11,7 +11,7 @@ When [four eyes](/hilfe/finanzen-einrichten#vier-augen) is on, some steps take e
   - changing the cash mode,
   - assigning roles of a sub cash box,
   - setting the opening balance by hand.
-- **Takes effect at once, without a second person:** entries, counts without a difference, every count of a bar (open till) with its takings, name, area and IBAN digits of an account, categories, cost centres, the budget, the answer about the small business, the template of categories and switching the principle on.
+- **Takes effect at once, without a second person:** entries (the audit lists some of them [for review](/hilfe/finanzen-pruefhinweise)), counts without a difference, every count of a bar (open till) with its takings, name, area and IBAN digits of an account, categories, cost centres, the budget, the answer about the small business, the template of categories and switching the principle on.
 
 ## Count with a difference {#zaehlung}
 
@@ -22,7 +22,7 @@ If you count a box where every entry is booked singly and the money differs from
 - **With the confirmation** the count and the difference entry are made in the name of the person who counted, booked on the day of the count. If the confirmation comes more than a day later, the entry still carries the day of the count and is marked as a **late entry**: so the audit sees that it was recorded later.
 - **If in the meantime** something is booked on the box up to the day of the count or it is counted again, the request no longer applies: withdraw, count again, request again. Declined or expired, there is no count.
 
-**Without a second person stay:** a count without a difference, every count of a bar (its surplus is the takings) and an ordinary expense or transfer before the count, such as an expense “shortfall” or a transfer to a bar, after which the count fits. Such entries carry a document number and the person and stand in the cash book; the audit should look at them.
+**Without a second person stay:** a count without a difference, every count of a bar (its surplus is the takings) and an ordinary expense or transfer before the count, such as an expense “shortfall” or a transfer to a bar, after which the count fits. Such entries carry a document number and the person and stand in the cash book. An entry on the category cash difference and a transfer to another cash box shortly before the count are listed by the audit page [for review](/hilfe/finanzen-pruefhinweise#regeln); an expense on another category is not detected.
 
 ## Role for notifications {#rolle}
 

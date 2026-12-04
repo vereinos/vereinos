@@ -1521,6 +1521,15 @@
       "differenceEntry": "Gebucht als",
       "noEntry": "nicht gebucht",
       "noReason": "ohne Begründung",
+      "hints": "Zur Durchsicht",
+      "hintsExplain": "Buchungen, die eine Kassendifferenz außerhalb einer Zählung ausgleichen könnten. Die meisten sind harmlos (z. B. Wechselgeld für die Theke). Seht euch Beleg und Grund an und fragt bei Unklarem den Kassenwart. Der Abschnitt steht nicht im gedruckten Prüfbericht; was euch auffällt, schreibt ihr in die Feststellungen.",
+      "hintsNone": "Keine Buchung trifft diese Regeln. Das heißt nicht, dass alles stimmt.",
+      "hintsHelp": "Nach welchen Regeln steht etwas hier?",
+      "hintWhy": "Warum zur Durchsicht",
+      "hintRule": {
+        "CASH_DIFFERENCE_CATEGORY": "Auf die Kategorie Kassendifferenz gebucht, nicht aus einer Zählung."
+      },
+      "hintTransfer": "Umbuchung auf {{to}}, vor der Zählung am {{day}}.",
       "late": "Nachbuchungen",
       "lateExplain": "Eine Nachbuchung wurde erst Tage nach ihrem Buchungstag erfasst.",
       "bookedOn": "Buchungstag",

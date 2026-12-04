@@ -1,16 +1,19 @@
 import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import de from './locales/de.json';
 import en from './locales/en.json';
-import { createI18n } from './i18n';
+import { createI18n, type Language } from './i18n';
 import { ApiError } from './lib/api';
 import { errorKey } from './lib/errors';
+import { formatDay } from './lib/format';
 import { permissionsOf } from './lib/rights';
-import { auditYear, berlinDay, type DraftForm, draftErrors, nameError } from './pages/audit';
+import { auditYear, berlinDay, DocNo, type DraftForm, draftErrors, nameError } from './pages/audit';
 import { FakeServer } from './test/fake-server';
 import { button, click, controls, field, openDialog, plain, queryButton, renderApp, submit, type, until } from './test/helpers';
 import { type Printing, stubPrinting } from './test/print';
-import { type AuditSignature, RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ, RIGHT_SUB_CASH } from './types';
+import { type AuditHint, type AuditList, type AuditSignature, RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_READ, RIGHT_SUB_CASH } from './types';
 
 const t = createI18n('de').t;
 
@@ -325,10 +328,10 @@ describe('the facts (AK 3)', () => {
     expect(s.querySelector('summary svg[aria-hidden="true"]')).not.toBeNull();
     expect(s.hasAttribute('open')).toBe(false);
     check(s);
-    // Every other list is empty: its number is 0 and it says "Keine".
-    for (const other of ['reversals', 'differences', 'late', 'changes', 'imports'].filter((x) => x !== id)) {
+    // Every other list is empty: its number is 0 and it says "Keine" ("Zur Durchsicht" its own sentence).
+    for (const other of ['reversals', 'differences', 'hints', 'late', 'changes', 'imports'].filter((x) => x !== id)) {
       expect(section(app.container, other).querySelector('h3')!.textContent).toMatch(/\(0\)$/);
-      expect(section(app.container, other).textContent).toContain(de.audit.facts.none);
+      expect(section(app.container, other).textContent).toContain(other === 'hints' ? de.audit.facts.hintsNone : de.audit.facts.none);
     }
   });
 
@@ -372,6 +375,95 @@ describe('the facts (AK 3)', () => {
   it('never shows a sub', async () => {
     const app = await open();
     expect(app.text()).not.toMatch(/\bsub\b/);
+  });
+});
+
+describe('Zur Durchsicht (hints)', () => {
+  const hints: AuditList<AuditHint> = {
+    count: 2,
+    truncated: false,
+    items: [
+      { rule: 'CASH_DIFFERENCE_CATEGORY', doc_no: 'K1-2025-0007', account_id: 'acc-bank', booked_on: '2025-05-09', amount_cents: -1250 },
+      { rule: 'TRANSFER_BEFORE_COUNT', doc_no: 'B1-2025-0003', account_id: 'acc-cash', booked_on: '2025-05-10', amount_cents: -5000, to_account_id: 'acc-till', counted_on: '2025-05-12' },
+    ],
+  };
+
+  it.each<Language>(['de', 'en'])('%s: after the differences, folded, with the number, both reasons and no colour of an error', async (language) => {
+    server.addTill();
+    server.auditOverride[2025] = { hints };
+    const tl = createI18n(language).t;
+    const app = await renderApp({ path: '/audit?year=2025', language });
+    await until(() => app.text().includes(tl('audit.facts.title', { year: 2025 })));
+    const s = section(app.container, 'hints');
+    expect(s.tagName).toBe('DETAILS');
+    expect(s.previousElementSibling?.getAttribute('data-section')).toBe('differences');
+    expect(s.hasAttribute('open')).toBe(false);
+    expect(s.querySelector('summary h3')!.textContent).toBe(`${tl('audit.facts.hints')} (2)`);
+    expect(s.innerHTML).not.toMatch(/error|destructive/);
+    const text = plain(s.textContent!);
+    expect(text).toContain(tl('audit.facts.hintsExplain'));
+    expect(text).toContain(tl('audit.facts.hintRule.CASH_DIFFERENCE_CATEGORY'));
+    expect(text).toContain(tl('audit.facts.hintTransfer', { to: 'T1 · Theke', day: formatDay('2025-05-12', language) }));
+    expect(text).toContain(formatDay('2025-05-10', language));
+    expect(text).toContain('K1 · Girokonto');
+    const help = s.querySelector<HTMLAnchorElement>('a[href$="/hilfe/finanzen-pruefhinweise"]')!;
+    expect(help.textContent).toBe(tl('audit.facts.hintsHelp'));
+  });
+
+  it('with finanzen.lesen a document number leads into the cash book of its account', async () => {
+    server.addTill();
+    server.auditOverride[2025] = { hints };
+    const app = await open();
+    const s = section(app.container, 'hints');
+    const link = s.querySelector<HTMLAnchorElement>('a[href="/?year=2025&account=acc-cash"]')!;
+    expect(link.textContent).toBe('B1-2025-0003');
+    expect(link.className).toContain('min-h-12');
+    expect(s.querySelector('a[href="/?year=2025&account=acc-bank"]')!.textContent).toBe('K1-2025-0007');
+  });
+
+  it.each<Language>(['de', 'en'])('without a hit (%s): (0), what to do and that an empty list is no all-clear', async (language) => {
+    const tl = createI18n(language).t;
+    const app = await renderApp({ path: '/audit?year=2025', language });
+    await until(() => app.text().includes(tl('audit.facts.title', { year: 2025 })));
+    const s = section(app.container, 'hints');
+    expect(s.querySelector('summary h3')!.textContent).toBe(`${tl('audit.facts.hints')} (0)`);
+    const text = plain(s.textContent!);
+    expect(text).toContain(tl('audit.facts.hintsExplain'));
+    expect(text).toContain(tl('audit.facts.hintsNone'));
+    expect(s.hasAttribute('open')).toBe(false);
+  });
+  it('the sentences say what to do and where the section is not', () => {
+    expect(de.audit.facts.hintsExplain).toContain('nicht im gedruckten Prüfbericht');
+    expect(de.audit.facts.hintsExplain).toContain(de.audit.findings);
+    expect(en.audit.facts.hintsExplain).toContain('not in the printed audit report');
+    expect(en.audit.facts.hintsExplain).toContain(en.audit.findings.toLowerCase());
+    expect(de.audit.facts.hintsNone).toContain('Das heißt nicht, dass alles stimmt');
+    expect(en.audit.facts.hintsNone).toContain('does not mean all is well');
+  });
+
+  it('a document number without finanzen.lesen is plain text', async () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const root = createRoot(container);
+    for (const read of [true, false]) {
+      await act(async () =>
+        root.render(
+          <MemoryRouter>
+            <DocNo year={2025} accountId="acc-cash" docNo="B1-2025-0003" read={read} />
+          </MemoryRouter>,
+        ),
+      );
+      expect(container.textContent).toBe('B1-2025-0003');
+      expect(container.querySelector('a') !== null).toBe(read);
+    }
+    act(() => root.unmount());
+    container.remove();
+  });
+
+  it('says it is no reproach', () => {
+    for (const text of [de.audit.facts.hintsExplain, de.audit.facts.hints]) expect(text).not.toMatch(/verdächtig|Achtung|Verstoß/i);
+    expect(de.audit.facts.hintsExplain).toContain('harmlos');
+    expect(en.audit.facts.hintsExplain).toContain('harmless');
   });
 });
 
