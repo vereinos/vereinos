@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { act } from 'react';
+import { describe, expect, it, vi } from 'vitest';
 import de from './locales/de.json';
 import { errorOf } from './test/book';
-import { FakeServer } from './test/fake-server';
+import { bank, FakeServer } from './test/fake-server';
 import { button, click, field, openDialog, plain, queryButton, renderApp, submit, type, until } from './test/helpers';
 import { choose, settle, status } from './test/setup-ui';
 import { setWide } from './test/setup';
@@ -241,6 +242,42 @@ describe('opening balance', () => {
     expect(plain(app.text())).not.toContain('-12,50 €');
     await settle();
     expect(document.activeElement).toBe(trigger);
+  });
+
+  // The timer of the old restore ran before React drew the closed dialog: the button was inert and the focus fell to body.
+  it('after saving the focus is back on the button without any timer, never while a dialog stands', async () => {
+    const s = server();
+    s.accounts.push(bank({ id: 'acc-e3', code: 'E3', name: 'Spendenkonto' }));
+    const { app, trigger, dialog } = await openOpening('E3');
+    await type(field(dialog, 'Betrag in Euro'), '250,00');
+    // Every focus() call notes whether a modal dialog still stands (the browser would ignore it: the page is inert).
+    const real = HTMLElement.prototype.focus;
+    const calls: boolean[] = [];
+    HTMLElement.prototype.focus = function (this: HTMLElement, options?: FocusOptions) {
+      calls.push(document.querySelector('dialog[open]') !== null);
+      real.call(this, options);
+    };
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate'] });
+    try {
+      // Without flush(): it would run the due fake timers. Only promises settle here, the clock stands.
+      const save = button(dialog, 'Speichern');
+      await act(async () => save.click());
+      for (let i = 0; i < 200 && !status(app.container).includes('Anfangsbestand von E3 am 1.1.2026'); i++) {
+        await act(async () => {
+          await Promise.resolve();
+        });
+      }
+      expect(status(app.container)).toContain('Anfangsbestand von E3 am 1.1.2026');
+      expect(openings(s).map((c) => c.path)).toEqual(['/api/accounts/acc-e3/opening/2026']);
+      expect(document.querySelector('dialog[open]')).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+      expect(button(app.container, 'Anfangsbestand von E3 für 2026 setzen')).toBe(trigger);
+      expect(calls).toContain(false);
+      expect(calls).not.toContain(true);
+    } finally {
+      HTMLElement.prototype.focus = real;
+      vi.useRealTimers();
+    }
   });
 
   it('a cash box not; more than 100 000 000 000 cents neither', async () => {

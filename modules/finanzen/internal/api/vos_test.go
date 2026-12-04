@@ -77,8 +77,10 @@ func TestAccountExportErase(t *testing.T) {
 		len(d.OpeningsSet) != 1 || d.OpeningsSet[0].AccountID != a.ID || d.OpeningsSet[0].Year != 2026 || len(d.AuditLog) != 5 {
 		t.Fatalf("export %s", w.Body.String())
 	}
+	// The random ID of the account (checked above) could hold a marker's digits.
+	body := strings.ReplaceAll(w.Body.String(), a.ID, "<account>")
 	for _, s := range []string{"987654", "Girokonto", "4711", "kassenwart"} {
-		if strings.Contains(w.Body.String(), s) {
+		if strings.Contains(body, s) {
 			t.Errorf("export holds %q", s)
 		}
 	}

@@ -103,6 +103,42 @@ export async function flush() {
   });
 }
 
+/**
+ * Flushes until cond holds, for steps whose number of rounds varies under
+ * load (docs/tests-unter-last.md). Throws after timeout ms, measured with
+ * performance.now(): Date.now() stands still in tests that fake Date.
+ */
+export async function until(cond: () => boolean | Promise<boolean>, { timeout = 5000 }: { timeout?: number } = {}) {
+  const end = performance.now() + timeout;
+  while (!(await cond())) {
+    if (performance.now() > end) throw new Error(`condition not met within ${timeout} ms`);
+    await flush();
+  }
+}
+
+/**
+ * Calls get until it no longer throws and returns its result, as in
+ * eventually(() => need(dialog(), 'dialog')). After timeout ms the last
+ * error of get is thrown.
+ */
+export async function eventually<T>(get: () => T, { timeout = 5000 }: { timeout?: number } = {}): Promise<T> {
+  const end = performance.now() + timeout;
+  for (;;) {
+    try {
+      return get();
+    } catch (e) {
+      if (performance.now() > end) throw e;
+    }
+    await flush();
+  }
+}
+
+/** value, or an error naming what is missing: for eventually(). */
+export function need<T>(value: T | null | undefined, what: string): T {
+  if (value === null || value === undefined) throw new Error(`no ${what}`);
+  return value;
+}
+
 export async function click(el: Element | null) {
   if (!el) throw new Error('element not found');
   await act(async () => {

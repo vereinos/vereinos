@@ -591,8 +591,10 @@ func TestOptionalFieldsNotLogged(t *testing.T) {
 	if fmt.Sprint(recs) != fmt.Sprint(want) {
 		t.Fatalf("audit:\n got %q\nwant %q", recs, want)
 	}
+	// The random ID of the member (checked above) could hold a marker's digits.
+	said := strings.ToLower(strings.ReplaceAll(fmt.Sprint(recs)+logs.String(), id, "<member>"))
 	for _, v := range []string{"erika", "4711", "0815", "1964", "kaputt"} {
-		if strings.Contains(strings.ToLower(fmt.Sprint(recs)), v) || strings.Contains(strings.ToLower(logs.String()), v) {
+		if strings.Contains(said, v) {
 			t.Errorf("%q in audit log or logs", v)
 		}
 	}

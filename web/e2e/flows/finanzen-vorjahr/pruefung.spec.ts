@@ -4,6 +4,7 @@ import { withLock } from '../../src/core.ts';
 import { pageFetch } from '../../src/fetch.ts';
 import { day } from '../../src/i18n.ts';
 import { printWindow } from '../../src/printout.ts';
+import { type Busy, restOf } from '../../src/retry-after.ts';
 import { slot, status, t } from '../finanzen/steps.ts';
 import { allowBusyReconciliation, auditedYear, auditOf, INA, OLE, pastYears, show, signIn, signInAs } from './years.ts';
 
@@ -548,11 +549,6 @@ test('Abschluss Y-3: Kassenprüfung ohne Aufforderung', async ({ page }) => {
   await expect(page.getByText(t('closing.audit.text', { year }), { exact: true })).toHaveCount(0);
 });
 
-/**
- * The result of the reconciliation on the page as it is: waits for the
- * verdict; while the server rests (429 twice) "Erneut abgleichen" asks
- * again after Retry-After. Returns the section.
- */
 /** "Erneut abgleichen" under the result (a refused recording has one of its own). */
 function againButton(section: Locator): Locator {
   return section.locator('[data-reconcile-result]').getByRole('button', { name: t('reconciliation.again'), exact: true });
@@ -564,16 +560,51 @@ function oneOf(...texts: string[]): RegExp {
   return new RegExp('^(' + texts.map(quote).join('|') + ')$');
 }
 
-async function reconciledOnPage(page: Page): Promise<Locator> {
+/**
+ * Keeps the last answer to the reconciliation of year on page, with the
+ * time it came; to be called before the page asks for it.
+ */
+function watchReconciliation(page: Page, year: number): () => (Busy & { status: number }) | null {
+  let last: (Busy & { status: number }) | null = null;
+  page.on('response', (r) => {
+    if (new URL(r.url()).pathname !== `/api/years/${year}/audit/reconciliation`) return;
+    last = { status: r.status(), retryAfter: r.headers()['retry-after'], at: Date.now() };
+  });
+  return () => last;
+}
+
+/**
+ * The result of the reconciliation on the page as it is: waits for the
+ * verdict. While the server rests (the page got 429 twice and says so),
+ * it waits out the Retry-After of the last 429, counted from its answer,
+ * and asks again with "Erneut abgleichen", as long as the test has time.
+ * Returns the section.
+ */
+async function reconciledOnPage(page: Page, year: number, last: ReturnType<typeof watchReconciliation>): Promise<Locator> {
   const section = page.locator('#abstimmung');
   const result = section.locator('[data-reconcile-verdict], [data-reconcile-error]');
-  for (let round = 0; round < 4; round++) {
+  for (;;) {
+    await expect(section.locator('[data-reconcile-result]')).toHaveAttribute('aria-busy', 'false');
     await expect(result.first()).toBeVisible();
     if ((await section.locator('[data-reconcile-verdict]').count()) > 0) return section;
-    await page.waitForTimeout(5_000);
-    await againButton(section).click();
+    const busy = last();
+    if (busy?.status !== 429) throw new Error(`the reconciliation failed: ${busy?.status ?? 'no answer'}`);
+    await page.waitForTimeout(restOf(busy));
+    await reconcileAgain(page, year);
   }
-  throw new Error('the reconciliation stayed busy');
+}
+
+/**
+ * "Erneut abgleichen", then waits for the answer and for the section to be
+ * done (a 429 the page waits out on its own keeps it busy): until then the
+ * page may still show the result from before the click.
+ */
+async function reconcileAgain(page: Page, year: number): Promise<void> {
+  const section = page.locator('#abstimmung');
+  const answered = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/years/${year}/audit/reconciliation`);
+  await againButton(section).click();
+  await answered;
+  await expect(section.locator('[data-reconcile-result]')).toHaveAttribute('aria-busy', 'false');
 }
 
 /**
@@ -616,12 +647,13 @@ test('Abstimmung festhalten Y-2', async ({ page, vos }, info) => {
   const { closed: year } = await pastYears(page);
   allowBusyReconciliation(vos, year);
   vos.expectAnswer(`/api/years/${year}/audit/reconciliation/record`, 409);
+  const last = watchReconciliation(page, year);
   await page.goto(`/audit?year=${year}`);
   await expect(page.getByRole('heading', { level: 1, name: t('audit.titleYear', { year }) })).toBeVisible();
   await withLock('finanzen-vorjahr-y2', () =>
     cleanUp(page, info, year, async () => {
       await freshForm(page);
-      const section = await reconciledOnPage(page);
+      const section = await reconciledOnPage(page, year, last);
       const part = section.locator('[data-reconcile-record]');
       // First or replacing: a state of an earlier run may be recorded already.
       const button = part.getByRole('button', { name: oneOf(t('reconciliation.record.button'), t('reconciliation.record.replaceButton')) });
@@ -641,11 +673,12 @@ test('Abstimmung festhalten Y-2', async ({ page, vos }, info) => {
       expect(wrong.status, wrong.text).toBe(409);
       expect(JSON.parse(wrong.text).error).toBe('reconciliation_expired');
       // A newer reconciliation of the same account replaces the one the page shows: its result is then too old.
-      for (let round = 0; round < 4; round++) {
+      for (;;) {
         const fresh = await pageFetch(page, 'GET', `/api/years/${year}/audit/reconciliation`);
+        const at = Date.now();
         if (fresh.status === 200) break;
         expect(fresh.status, fresh.text).toBe(429);
-        await page.waitForTimeout(Number(fresh.headers['retry-after'] ?? '5') * 1_000);
+        await page.waitForTimeout(restOf({ retryAfter: fresh.headers['retry-after'], at }));
       }
       await button.click();
       let ask = dialog();
@@ -666,8 +699,8 @@ test('Abstimmung festhalten Y-2', async ({ page, vos }, info) => {
       let stored = false;
       for (let round = 0; round < 3 && !stored; round++) {
         await page.waitForTimeout(5_000);
-        await againButton(section).click();
-        await reconciledOnPage(page);
+        await reconcileAgain(page, year);
+        await reconciledOnPage(page, year, last);
         await button.click();
         ask = dialog();
         const answer = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === `/api/years/${year}/audit/reconciliation/record`);
@@ -690,8 +723,8 @@ test('Abstimmung festhalten Y-2', async ({ page, vos }, info) => {
 
       // Reconciled once more: the report keeps the recorded result until it is replaced.
       await page.waitForTimeout(5_000);
-      await againButton(section).click();
-      await reconciledOnPage(page);
+      await reconcileAgain(page, year);
+      await reconciledOnPage(page, year, last);
       await expect(part.locator('[data-record-what="replace"]')).toBeVisible();
       await expect(part.getByRole('button', { name: t('reconciliation.record.replaceButton'), exact: true })).toBeEnabled();
       await expect(part.locator('[data-recorded="open"]')).toBeVisible();
