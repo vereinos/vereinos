@@ -337,6 +337,18 @@ func TestAmounts(t *testing.T) {
 		{"", ',', 0, ""},
 		{"1 234,56 €", ',', 123456, ""},
 		{"EUR 5", ',', 500, ""},
+		{"- 12,50 €", ',', -1250, ""},
+		{"1\u00a0234,56", ',', 123456, ""},
+		{"1 234 567", ',', 123456700, ""},
+		{"12 50", ',', 0, CodeInvalidAmount},
+		{"12, 50", ',', 0, CodeInvalidAmount},
+		{"1 23,4", ',', 0, CodeInvalidAmount},
+		{"0.500", ',', 0, CodeInvalidAmount},
+		{"0 500", ',', 0, CodeInvalidAmount},
+		{"0,500", ',', 0, CodeInvalidAmount},
+		{"0,50", ',', 50, ""},
+		{"0,500", '.', 0, CodeInvalidAmount},
+		{"1 234.5", '.', 123450, ""},
 		{"1,234.56", '.', 123456, ""},
 		{"1234.56", '.', 123456, ""},
 		{"-12.50", '.', -1250, ""},
@@ -450,7 +462,12 @@ func TestPrecedence(t *testing.T) {
 // account, ambiguous pairs and pairs on different days (AK 6).
 func TestTransfers(t *testing.T) {
 	base := Mapping{Decimal: ",", Columns: Columns{Date: "Datum", Text: "Text", Amount: "Betrag", Account: "Konto", Category: "Kat"},
-		Accounts: map[string]string{"Kasse": "acc-k", "Bank": "acc-b"}}
+		Accounts: map[string]string{"Kasse": "acc-k", "Bank": "acc-b", "Sparbuch": "acc-s"}}
+	// mixed maps U without a counter account and UB, US, UF with Bank,
+	// Sparbuch and Festgeld.
+	mixed := base
+	mixed.Categories = map[string]Target{"U": {Transfer: &Transfer{}}, "UB": {Transfer: &Transfer{CounterAccountID: "acc-b"}},
+		"US": {Transfer: &Transfer{CounterAccountID: "acc-s"}}, "UF": {Transfer: &Transfer{CounterAccountID: "acc-f"}}}
 	with := func(counter string) Mapping {
 		m := base
 		m.Categories = map[string]Target{"U": {Transfer: &Transfer{CounterAccountID: counter}}}
@@ -474,8 +491,28 @@ func TestTransfers(t *testing.T) {
 			"[{2 target transfer_same_account } {3 target transfer_same_account }]", 0},
 		{"different days", with(""), "1.2.2025;Ein;50;Bank;U\n2.2.2025;Aus;-50;Kasse;U\n", "[]",
 			"[{2 target transfer_unpaired } {3 target transfer_unpaired }]", 0},
-		{"ambiguous", with(""), "1.2.2025;A;-50;Kasse;U\n1.2.2025;B;-50;Kasse;U\n1.2.2025;C;50;Bank;U\n", "[]",
+		{"two pairs in file order", with(""), "1.2.2025;A;-50;Kasse;U\n1.2.2025;B;-50;Kasse;U\n1.2.2025;C;50;Bank;U\n1.2.2025;D;50;Bank;U\n",
+			"[2 TRANSFER_OUT acc-k acc-b 4 5000 3 TRANSFER_OUT acc-k acc-b 5 5000 4 TRANSFER_IN acc-b acc-k 2 5000 5 TRANSFER_IN acc-b acc-k 3 5000]", "[]", 0},
+		{"pair and rest", with(""), "1.2.2025;A;-50;Kasse;U\n1.2.2025;B;-50;Kasse;U\n1.2.2025;C;50;Bank;U\n",
+			"[2 TRANSFER_OUT acc-k acc-b 4 5000 4 TRANSFER_IN acc-b acc-k 2 5000]", "[{3 target transfer_unpaired }]", 0},
+		{"pair and rest with counter", mixed, "1.2.2025;A;-50;Kasse;U\n1.2.2025;B;-50;Kasse;UB\n1.2.2025;C;50;Bank;U\n",
+			"[2 TRANSFER_OUT acc-k acc-b 4 5000 3 TRANSFER_OUT acc-k acc-b 0 5000 4 TRANSFER_IN acc-b acc-k 2 5000]", "[]", 0},
+		{"ambiguous", with(""), "1.2.2025;A;-50;Kasse;U\n1.2.2025;B;-50;Sparbuch;U\n1.2.2025;C;50;Bank;U\n", "[]",
 			"[{2 target transfer_ambiguous } {3 target transfer_ambiguous } {4 target transfer_ambiguous }]", 0},
+		{"counter decides", mixed, "1.2.2025;A;-50;Kasse;UB\n1.2.2025;B;-50;Sparbuch;UF\n1.2.2025;C;50;Bank;U\n",
+			"[2 TRANSFER_OUT acc-k acc-b 4 5000 3 TRANSFER_OUT acc-s acc-f 0 5000 4 TRANSFER_IN acc-b acc-k 2 5000]", "[]", 0},
+		// One file per account: a withdrawal and a deposit on the same
+		// cash box are two transfers with Bank, not a pair.
+		{"same account with counter", mixed, "1.2.2025;Abhebung;100;Kasse;UB\n1.2.2025;Einzahlung;-100;Kasse;UB\n",
+			"[2 TRANSFER_IN acc-k acc-b 0 10000 3 TRANSFER_OUT acc-k acc-b 0 10000]", "[]", 0},
+		// Counter accounts that do not fit the other row are kept, never
+		// replaced by a pair Kasse to Bank.
+		{"counters not fitting", mixed, "1.2.2025;A;-50;Kasse;US\n1.2.2025;B;50;Bank;UF\n",
+			"[2 TRANSFER_OUT acc-k acc-s 0 5000 3 TRANSFER_IN acc-b acc-f 0 5000]", "[]", 0},
+		{"one counter not fitting", mixed, "1.2.2025;A;-50;Kasse;US\n1.2.2025;B;50;Bank;U\n",
+			"[2 TRANSFER_OUT acc-k acc-s 0 5000]", "[{3 target transfer_unpaired }]", 0},
+		{"counter fitting", mixed, "1.2.2025;A;-50;Kasse;UB\n1.2.2025;B;50;Bank;U\n",
+			"[2 TRANSFER_OUT acc-k acc-b 3 5000 3 TRANSFER_IN acc-b acc-k 2 5000]", "[]", 0},
 		{"two alone with counter", with("acc-b"), "1.2.2025;A;-50;Kasse;U\n1.2.2025;B;-50;Kasse;U\n",
 			"[2 TRANSFER_OUT acc-k acc-b 0 5000 3 TRANSFER_OUT acc-k acc-b 0 5000]", "[]", 0},
 	} {

@@ -19,6 +19,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
@@ -75,6 +76,8 @@ type Options struct {
 	// ImportTimeout bounds the transaction of an import; 0 is
 	// ImportTimeout.
 	ImportTimeout time.Duration
+	// ImportHook runs in the transaction of an import after booking.
+	ImportHook func()
 }
 
 // Store is the database of the module.
@@ -86,6 +89,8 @@ type Store struct {
 	restoredAtFile string
 	keyState       KeyState
 	importTimeout  time.Duration
+	// importMu lets one import run at a time (ErrImportBusy otherwise).
+	importMu sync.Mutex
 	// importHook runs in the transaction of an import after booking;
 	// tests only.
 	importHook func()
@@ -112,7 +117,7 @@ func openFS(ctx context.Context, path string, opts Options, fsys fs.FS) (*Store,
 		_ = db.Close()
 		return nil, err
 	}
-	s := &Store{db: db, newID: opts.NewID, now: opts.Now, restoredAtFile: opts.RestoredAtFile, importTimeout: opts.ImportTimeout}
+	s := &Store{db: db, newID: opts.NewID, now: opts.Now, restoredAtFile: opts.RestoredAtFile, importTimeout: opts.ImportTimeout, importHook: opts.ImportHook}
 	if s.newID == nil {
 		s.newID = NewUUID
 	}

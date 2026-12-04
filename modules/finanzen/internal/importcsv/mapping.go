@@ -585,10 +585,12 @@ func values(m map[string]int) []Value {
 	return out
 }
 
-// pair pairs the rows of transfers by day and amount: exactly one
-// expense and one income on another account are a pair; more than one on
-// a side with both sides present is ambiguous; a row alone needs its
-// counter account.
+// pair pairs the rows of transfers by day and amount. An expense on
+// account A and an income on account B fit when A != B and a counter
+// account given on either row names the other's account. Rows that fit
+// no row of the other side are alone. When the rows that fit have one
+// account on each side, they are paired in file order; more than one
+// account on a side is ambiguous. A row alone needs its counter account.
 func pair(rows []transferRow) ([]Item, []RowError) {
 	type key struct {
 		day    string
@@ -608,6 +610,11 @@ func pair(rows []transferRow) ([]Item, []RowError) {
 	fail := func(r transferRow, code string) {
 		errs = append(errs, RowError{Line: r.item.Line, Field: FieldTarget, Code: code})
 	}
+	fits := func(o, n transferRow) bool {
+		return o.item.AccountID != n.item.AccountID &&
+			(o.counter == "" || o.counter == n.item.AccountID) &&
+			(n.counter == "" || n.counter == o.item.AccountID)
+	}
 	for _, k := range order {
 		var outs, ins []transferRow
 		for _, i := range groups[k] {
@@ -617,34 +624,68 @@ func pair(rows []transferRow) ([]Item, []RowError) {
 				ins = append(ins, rows[i])
 			}
 		}
-		switch {
-		case len(outs) == 1 && len(ins) == 1:
-			o, n := outs[0].item, ins[0].item
-			if o.AccountID == n.AccountID {
-				fail(outs[0], CodeTransferSameAccount)
-				fail(ins[0], CodeTransferSameAccount)
-				continue
+		// alone books a row by its counter account. Without one, a row of
+		// the other side on the same account means both were meant as a
+		// pair on one account.
+		alone := func(r transferRow, others []transferRow) {
+			switch r.counter {
+			case "":
+				for _, o := range others {
+					if o.item.AccountID == r.item.AccountID {
+						fail(r, CodeTransferSameAccount)
+						return
+					}
+				}
+				fail(r, CodeTransferUnpaired)
+			case r.item.AccountID:
+				fail(r, CodeTransferSameAccount)
+			default:
+				it := r.item
+				it.CounterAccountID = r.counter
+				items = append(items, it)
 			}
-			o.CounterAccountID, o.PairLine = n.AccountID, n.Line
-			n.CounterAccountID, n.PairLine, n.Text = o.AccountID, o.Line, o.Text
-			items = append(items, o, n)
-		case len(outs) > 0 && len(ins) > 0:
-			for _, r := range append(outs, ins...) {
+		}
+		var pairOuts, pairIns []transferRow
+		for _, o := range outs {
+			if slices.ContainsFunc(ins, func(n transferRow) bool { return fits(o, n) }) {
+				pairOuts = append(pairOuts, o)
+			} else {
+				alone(o, ins)
+			}
+		}
+		for _, n := range ins {
+			if slices.ContainsFunc(outs, func(o transferRow) bool { return fits(o, n) }) {
+				pairIns = append(pairIns, n)
+			} else {
+				alone(n, outs)
+			}
+		}
+		if len(pairOuts) == 0 {
+			continue
+		}
+		oneAccount := func(rs []transferRow) bool {
+			return !slices.ContainsFunc(rs, func(r transferRow) bool { return r.item.AccountID != rs[0].item.AccountID })
+		}
+		if !oneAccount(pairOuts) || !oneAccount(pairIns) {
+			for _, r := range append(pairOuts, pairIns...) {
 				fail(r, CodeTransferAmbiguous)
 			}
-		default:
-			for _, r := range append(outs, ins...) {
-				switch r.counter {
-				case "":
-					fail(r, CodeTransferUnpaired)
-				case r.item.AccountID:
-					fail(r, CodeTransferSameAccount)
-				default:
-					it := r.item
-					it.CounterAccountID = r.counter
-					items = append(items, it)
-				}
-			}
+			continue
+		}
+		// One account on each side: every row fits every row of the other
+		// side, so file order decides.
+		n := min(len(pairOuts), len(pairIns))
+		for i := range n {
+			o, in := pairOuts[i].item, pairIns[i].item
+			o.CounterAccountID, o.PairLine = in.AccountID, in.Line
+			in.CounterAccountID, in.PairLine, in.Text = o.AccountID, o.Line, o.Text
+			items = append(items, o, in)
+		}
+		for _, r := range pairOuts[n:] {
+			alone(r, nil)
+		}
+		for _, r := range pairIns[n:] {
+			alone(r, nil)
 		}
 	}
 	return items, errs

@@ -240,6 +240,9 @@ func (s *server) importFail(w http.ResponseWriter, r *http.Request, p *mappedFil
 			Error    string                `json:"error"`
 			Accounts []store.ImportAccount `json:"accounts"`
 		}{"end_balance_mismatch", mismatch.Accounts})
+	case errors.Is(err, store.ErrImportBusy):
+		w.Header().Set("Retry-After", "5")
+		apiError(w, http.StatusTooManyRequests, "import_busy")
 	case errors.Is(err, store.ErrImportTimeout):
 		s.log.WarnContext(r.Context(), "import timed out", "route", r.Pattern)
 		apiError(w, http.StatusServiceUnavailable, "import_timeout")

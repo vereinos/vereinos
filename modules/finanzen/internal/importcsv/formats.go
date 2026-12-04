@@ -143,8 +143,9 @@ const maxWholeDigits = 15
 
 // ParseAmount reads an amount in euros as cents with the decimal
 // separator dec (',' or '.'); the other one is allowed only between
-// groups of three digits (1.234,56). Spaces, € and EUR are ignored, a
-// leading - makes it negative. Empty is 0 with no code; zero is 0 too.
+// groups of three digits (1.234,56), and so is a space (1 234,56); a
+// first group of 0 is invalid. € and EUR and spaces around them and the
+// sign are ignored, a leading - makes it negative. Empty is 0 with no code; zero is 0 too.
 // More than two decimals or anything else is invalid_amount, more than
 // MaxAmountCents amount_too_large.
 func ParseAmount(s string, dec byte) (int64, string) {
@@ -158,18 +159,19 @@ func ParseAmount(s string, dec byte) (int64, string) {
 	for _, c := range []string{"€", "EUR"} {
 		u = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(u, c), c))
 	}
-	u = strings.Map(func(r rune) rune {
-		if unicode.IsSpace(r) {
-			return -1
-		}
-		return r
-	}, u)
 	neg := strings.HasPrefix(u, "-")
-	u = strings.TrimPrefix(u, "-")
+	u = strings.TrimSpace(strings.TrimPrefix(u, "-"))
 	group := byte('.')
 	if dec == '.' {
 		group = ','
 	}
+	// A space is a group separator like the other character, nothing else.
+	u = strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) {
+			return rune(group)
+		}
+		return r
+	}, u)
 	whole, frac, hasDec := strings.Cut(u, string(dec))
 	if whole == "" || strings.Trim(u, "0123456789.,") != "" || strings.IndexByte(frac, dec) >= 0 || strings.IndexByte(frac, group) >= 0 {
 		return 0, CodeInvalidAmount
@@ -179,7 +181,8 @@ func ParseAmount(s string, dec byte) (int64, string) {
 	}
 	if strings.IndexByte(whole, group) >= 0 {
 		parts := strings.Split(whole, string(group))
-		if len(parts[0]) < 1 || len(parts[0]) > 3 {
+		// 0.500 with a decimal comma is no thousand: ambiguous, refused.
+		if len(parts[0]) < 1 || len(parts[0]) > 3 || parts[0][0] == '0' {
 			return 0, CodeInvalidAmount
 		}
 		for _, p := range parts[1:] {

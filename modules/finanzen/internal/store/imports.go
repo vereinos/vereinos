@@ -17,8 +17,11 @@ import (
 )
 
 // ImportTimeout bounds the one transaction of an import (F1c); past it
-// everything is rolled back (ErrImportTimeout).
-const ImportTimeout = 20 * time.Second
+// everything is rolled back (ErrImportTimeout). It stays below the 15 s
+// the proxy of the core waits for an answer, so that a slow machine sees
+// import_timeout and not a proxy error; 5 000 transfer rows took 4.7 s
+// on a machine under load.
+const ImportTimeout = 12 * time.Second
 
 // AuditImportDone is the action of an import taken over: object the
 // import, detail IMPORT. The number of entries stands in imports.
@@ -46,6 +49,9 @@ var (
 	// ImportTimeout or waited for the database too long; nothing was
 	// written.
 	ErrImportTimeout = errors.New("store: import timeout")
+	// ErrImportBusy means another import (preview or commit) is running;
+	// nothing was checked.
+	ErrImportBusy = errors.New("store: import busy")
 	// ErrAlreadyImported means the file was imported into the year
 	// before (*AlreadyImportedError names that import).
 	ErrAlreadyImported = errors.New("store: already imported")
@@ -165,11 +171,17 @@ var errImportPreview = errors.New("store: preview")
 // stated balance met: else *ImportInvalidError or
 // *EndBalanceMismatchError and nothing is written. The same file in
 // the year again is *AlreadyImportedError; a year not open
-// ErrYearNotOpen or ErrYearClosed.
+// ErrYearNotOpen or ErrYearClosed. One import runs at a time: another
+// one fails at once with ErrImportBusy, so that imports never hold both
+// connections of the pool and the write lock in turn.
 func (s *Store) Import(ctx context.Context, in ImportInput, sub string) (ImportOutcome, error) {
 	if !sha256Pattern.MatchString(in.FileSHA256) || len(in.Items) > 2*importcsv.MaxRows {
 		return ImportOutcome{}, invalid("import")
 	}
+	if !s.importMu.TryLock() {
+		return ImportOutcome{}, ErrImportBusy
+	}
+	defer s.importMu.Unlock()
 	timeout := s.importTimeout
 	if timeout <= 0 {
 		timeout = ImportTimeout

@@ -12,8 +12,10 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -649,7 +651,10 @@ func TestImportAtomic(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if !(codes[0] == 201 && codes[1] == 409) && !(codes[0] == 409 && codes[1] == 201) {
+	// The second one is refused either as busy (both at once) or as
+	// already imported (one after the other).
+	slices.Sort(codes)
+	if codes[0] != 201 || (codes[1] != 409 && codes[1] != 429) {
 		t.Fatalf("codes %v", codes)
 	}
 	if b.count(`SELECT count(*) FROM entries`) != 53 || b.count(`SELECT count(*) FROM imports`) != 1 {
@@ -665,6 +670,50 @@ func TestImportAtomic(t *testing.T) {
 		http.StatusServiceUnavailable, "import_timeout")
 	if s.tables() != before {
 		t.Fatal("written on a timeout")
+	}
+}
+
+// TestImportBusy: one import runs at a time. A second preview while the
+// first holds the transaction is 429 import_busy with Retry-After at
+// once, and a read without a transaction gets the other connection of
+// the pool without waiting (reads in an immediate transaction still wait
+// for the write lock, as beside any booking).
+func TestImportBusy(t *testing.T) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	var calls atomic.Int32
+	hook := func() {
+		if calls.Add(1) == 1 {
+			close(entered)
+			<-release
+		}
+	}
+	b := newImportBooksAt(t, newEnvAt(t, filepath.Join(t.TempDir(), "finanzen.db"), "2026-11-25", store.Options{Key: dataKey(t, 1), ImportHook: hook}))
+	b.openings()
+	file := sampleFile(t, "kassenbuch-2025.csv")
+	ends := b.ends(sampleCashEnd, sampleBankEnd)
+	first := make(chan int)
+	go func() { first <- b.previewAt(b.kasse, 2025, file, b.mapping(), ends).Code }()
+	<-entered
+	start := time.Now()
+	w := b.previewAt(b.kasse, 2025, file, b.mapping(), ends)
+	wantError(t, w, http.StatusTooManyRequests, "import_busy")
+	if w.Header().Get("Retry-After") == "" {
+		t.Fatal("no Retry-After")
+	}
+	mustStatus(t, b.do(b.kasse, "GET", "/api/years/2025/imports", nil), http.StatusOK)
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("waited %v beside an import", d)
+	}
+	close(release)
+	if code := <-first; code != http.StatusOK {
+		t.Fatalf("first preview %d", code)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("imports run %d", calls.Load())
+	}
+	// Free again afterwards.
+	if w := b.previewAt(b.kasse, 2025, file, b.mapping(), ends); w.Code != http.StatusOK {
+		t.Fatalf("after: %d", w.Code)
 	}
 }
 
