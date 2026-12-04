@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Select } from '@vereinos/ui/components/select';
-import { keys, useMandates, useMembers } from '@/api/hooks';
+import { keys, useMembers } from '@/api/hooks';
 import { api, ApiError } from '@/lib/api';
 import { formatDay } from '@/lib/format';
 import { inAmount, inDays, RETURN_FEE, returnBounds } from '@/lib/limits';
@@ -15,10 +15,8 @@ import { useOnline } from '@/lib/online';
 import { type CollectionItem, NO_FEE_REASONS, RETURN_EFFECTS, RETURN_REASONS, type ReturnInput, type ReturnReason } from '@/types';
 import { DialogError } from './collect';
 import { Field } from './field';
-import { MemberPicker } from './member-picker';
 import { Modal } from './modal';
 import { HelpLink } from './page';
-import { Loading } from './states';
 
 const HELP = '/hilfe/beitraege-einzug#ruecklastschrift';
 
@@ -31,9 +29,9 @@ export function returnReasonText(t: (key: string) => string, code: string): { co
  * "Rücklastschrift erfassen" for one item of a booked collection: the day
  * (collection day to today), the reason code with what follows, and
  * optionally the bank fee as R8 has it: only with the box, never with
- * MD01, owed by a payer of the mandate. With a fee it waits for the
- * mandates (who pays). It sends once; a 409 reloads the collection
- * (onConflict) and the dialog stays open with its text.
+ * MD01, owed by a member whose charges the item collected (item.members,
+ * whoever pays through the mandate today). It sends once; a 409 reloads
+ * the collection (onConflict) and the dialog stays open with its text.
  */
 export function ReturnDialog({
   item,
@@ -55,8 +53,7 @@ export function ReturnDialog({
   const online = useOnline();
   const qc = useQueryClient();
   const id = useId();
-  const mandates = useMandates();
-  const members = useMembers();
+  const register = useMembers();
   const bounds = returnBounds(collectionDate, today);
   const range = { min: formatDay(bounds.min, lang), max: formatDay(bounds.max, lang) };
   const amounts = { minAmount: formatCents(RETURN_FEE.min, lang), maxAmount: formatCents(RETURN_FEE.max, lang) };
@@ -71,22 +68,20 @@ export function ReturnDialog({
   const sending = useRef(false);
   const [error, setError] = useState<{ error: unknown; context?: string } | null>(null);
 
-  const payers = mandates.data?.find((m) => m.reference === item.mandate_reference)?.payers ?? [];
+  const members = item.members ?? [];
   const feeAllowed = reason !== '' && !NO_FEE_REASONS.includes(reason);
   const withFee = feeAllowed && fee.trim() !== '';
-  const member = payers.length === 1 ? payers[0]! : chosen;
-  const nameOfMember = (m: string) => (members.data ? (nameOf(members.byId, m) ?? t('member.deleted')) : m);
+  const member = members.length === 1 ? members[0]! : chosen;
+  const nameOfMember = (m: string) => (register.data ? (nameOf(register.byId, m) ?? t('member.deleted')) : m);
 
   // Why "Buchen" is off, in the order to fix it; the first is shown and described.
   const blocked = !online
     ? t('collect.offline')
     : withFee && !actual
       ? t('returns.feeActualFirst')
-      : withFee && !mandates.data
-        ? t('returns.mandatesFirst')
-        : withFee && !member
-          ? t('returns.feeMemberFirst')
-          : null;
+      : withFee && !member
+        ? t('returns.feeMemberFirst')
+        : null;
 
   const send = async (e: FormEvent) => {
     e.preventDefault();
@@ -177,32 +172,17 @@ export function ReturnDialog({
               <input type="checkbox" className="accent-primary mt-1 size-5 shrink-0" checked={actual} onChange={(e) => setActual(e.target.checked)} />
               <span>{t('returns.feeActual')}</span>
             </label>
-            {withFee && mandates.isPending && <Loading />}
-            {withFee && !mandates.data && mandates.isError && (
-              <div role="alert" className="flex flex-col items-start gap-2">
-                <p className="text-body-medium">{t('returns.mandatesError')}</p>
-                <Button type="button" variant="outline" onClick={() => void mandates.refetch()}>
-                  {t('action.retry')}
-                </Button>
-              </div>
-            )}
-            {withFee && payers.length === 1 && <p className="text-body-medium">{t('returns.feeMemberOne', { name: nameOfMember(payers[0]!) })}</p>}
-            {withFee && payers.length > 1 && (
+            {withFee && members.length === 1 && <p className="text-body-medium">{t('returns.feeMemberOne', { name: nameOfMember(members[0]!) })}</p>}
+            {withFee && members.length > 1 && (
               <fieldset className="flex flex-col">
                 <legend className="text-title-small mb-1">{t('returns.feeMember')}</legend>
-                {payers.map((p) => (
+                {members.map((p) => (
                   <label key={p} className="text-body-large flex min-h-12 items-center gap-3">
                     <input type="radio" name={`${id}-member`} className="accent-primary size-5 shrink-0" checked={chosen === p} onChange={() => setChosen(p)} />
                     <span>{nameOfMember(p)}</span>
                   </label>
                 ))}
               </fieldset>
-            )}
-            {withFee && payers.length === 0 && mandates.data && (
-              <div className="flex flex-col gap-2">
-                <p className="text-body-medium text-on-surface-variant">{t('returns.feeMemberNoPayer')}</p>
-                <MemberPicker label={t('returns.feeMemberPick')} members={members.data ?? []} value={chosen} onChange={setChosen} />
-              </div>
             )}
           </fieldset>
         )}

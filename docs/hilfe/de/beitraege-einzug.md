@@ -41,7 +41,7 @@ Kommt eine Lastschrift eines gebuchten Einzugs zurück, wählst du auf der Seite
 - **AC06** (Konto gesperrt), **MD06** (Erstattung auf Wunsch), **anderer Grund**: kein Wiedereinzug; kläre die Zahlung mit dem Mitglied.
 - **MD01** (kein gültiges Mandat), **AC04** (Konto erloschen): Das Mandat wird ungültig und endet; weitere Lastschriften brauchen ein neues Mandat.
 
-Die **Bankgebühr** ist freiwillig. Trage nur ein, was die Bank dem Verein laut Kontoauszug tatsächlich belastet hat (0,01 € bis 50,00 €), und setze das Häkchen **Gebühr laut Kontoauszug, keine Pauschale**; eine Pauschale ist nur erlaubt, wenn Satzung oder Beitragsordnung sie vorsehen. Bei MD01 gibt es keine Gebühr. Zahlt das Mandat für mehrere Mitglieder, wählst du, wer sie trägt. Die Gebühr steht als eigener Posten „Bankgebühr Rücklastschrift“ in der Sollliste und wird nie per Lastschrift eingezogen.
+Die **Bankgebühr** ist freiwillig. Trage nur ein, was die Bank dem Verein laut Kontoauszug tatsächlich belastet hat (0,01 € bis 50,00 €), und setze das Häkchen **Gebühr laut Kontoauszug, keine Pauschale**; eine Pauschale ist nur erlaubt, wenn Satzung oder Beitragsordnung sie vorsehen. Bei MD01 gibt es keine Gebühr. Die Gebühr trägt ein Mitglied, für das diese Lastschrift eingezogen wurde – auch wenn es heute nicht mehr über das Mandat zahlt. Waren es mehrere, wählst du, wer sie trägt. Die Gebühr steht als eigener Posten „Bankgebühr Rücklastschrift“ in der Sollliste und wird nie per Lastschrift eingezogen.
 
 ## Wiedereinzug und Vorabankündigung {#wiedereinzug}
 

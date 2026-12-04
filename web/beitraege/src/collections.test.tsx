@@ -498,7 +498,7 @@ describe('return of a booked item', () => {
     const c = server.collections[0]!;
     c.state = 'BOOKED';
     c.booked_cents = 24000;
-    c.items!.push({ id: 'item-2', mandate_reference: 'TSV-2', iban: '••••4000', amount_cents: 1000, returned: { returned_on: '2026-11-30', reason: 'MS02' } });
+    c.items!.push({ id: 'item-2', mandate_reference: 'TSV-2', iban: '••••4000', amount_cents: 1000, members: ['m-clara'], returned: { returned_on: '2026-11-30', reason: 'MS02' } });
     server.today = '2026-12-03';
     return server;
   }
@@ -620,7 +620,7 @@ describe('return of a booked item', () => {
     });
   }
 
-  it('with an amount the box is needed, a payer of two must be chosen; then fee_cents, fee_actual and fee_member go out', async () => {
+  it('with an amount the box is needed, one of two members of the item must be chosen; then fee_cents, fee_actual and fee_member go out', async () => {
     const server = booked();
     const { app, d } = await openReturn(server);
     await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), 'MD06');
@@ -648,9 +648,10 @@ describe('return of a booked item', () => {
     expect(returns(server).map((c) => c.body)).toEqual([{ returned_on: '2026-12-03', reason: 'MD06', fee_cents: 350, fee_actual: true, fee_member: 'm-bernd' }]);
   });
 
-  it('with one payer asks nobody and charges that payer', async () => {
+  it('with one member in the item asks nobody and charges that member, whoever pays through the mandate today', async () => {
     const server = booked();
-    server.mandates[0]!.payers = ['m-anna'];
+    server.collections[0]!.items![0]!.members = ['m-anna'];
+    server.mandates[0]!.payers = ['m-clara'];
     const { app, d } = await openReturn(server);
     await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), 'AM04');
     await type(field(d, 'Gebühr der Bank'), '4');
@@ -663,19 +664,40 @@ describe('return of a booked item', () => {
     await until(() => statusText(app.container).includes('Die Rücklastschrift ist gebucht'));
   });
 
-  it('a mandate without payers picks the member from the register', async () => {
+  for (const [label, payers] of [
+    ['no payers', []],
+    ['other payers', ['m-clara']],
+  ] as const) {
+    it(`offers the members of the item when the mandate has ${label} today`, async () => {
+      const server = booked();
+      server.mandates[0]!.payers = [...payers];
+      const { d } = await openReturn(server);
+      await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), 'AM04');
+      await type(field(d, 'Gebühr der Bank'), '4');
+      await click(field(d, FEE_ACTUAL));
+      const radios = [...d.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+      expect(radios.map((r) => r.closest('label')?.textContent)).toEqual(['Anna Ahorn', 'Bernd Birke']);
+      expect(d.querySelectorAll('select')).toHaveLength(1);
+      expect(button(d, 'Buchen').hasAttribute('disabled')).toBe(true);
+      await click(field(d, 'Anna Ahorn'));
+      await click(button(d, 'Buchen'));
+      await until(() => returns(server).length === 1);
+      expect(returns(server)[0]!.body).toEqual({ returned_on: '2026-12-03', reason: 'AM04', fee_cents: 400, fee_actual: true, fee_member: 'm-anna' });
+    });
+  }
+
+  it('books the fee without the mandates: the dialog never asks for them, even when they fail', async () => {
     const server = booked();
-    server.mandates[0]!.payers = [];
-    const { d } = await openReturn(server);
-    await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), 'AM04');
-    await type(field(d, 'Gebühr der Bank'), '4');
+    for (let i = 0; i < 3; i++) server.failNext('GET', /\/api\/mandates/, 500);
+    const { app, d } = await openReturn(server);
+    await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), 'MS02');
+    await type(field(d, 'Gebühr der Bank'), '2,50');
     await click(field(d, FEE_ACTUAL));
-    await until(() => (d.textContent ?? '').includes('Das Mandat hat keine Zahler mehr.'));
-    expect(button(d, 'Buchen').hasAttribute('disabled')).toBe(true);
-    await type(field<HTMLSelectElement>(d, 'Mitglied, das die Gebühr trägt'), 'm-clara');
+    await click(field(d, 'Bernd Birke'));
     await click(button(d, 'Buchen'));
-    await until(() => returns(server).length === 1);
-    expect(returns(server)[0]!.body).toMatchObject({ fee_member: 'm-clara' });
+    await until(() => statusText(app.container).includes('Die Bankgebühr steht als eigener Posten'));
+    expect(returns(server)[0]!.body).toEqual({ returned_on: '2026-12-03', reason: 'MS02', fee_cents: 250, fee_actual: true, fee_member: 'm-bernd' });
+    expect(server.callsTo('GET', /\/api\/mandates/)).toHaveLength(0);
   });
 
   it('400 invalid with a fee names the member', async () => {
@@ -1094,7 +1116,7 @@ describe('details of B5-iii', () => {
     expect(d.querySelector('[role="note"] .sr-only')?.textContent).toBe('Warnung: ');
   });
 
-  it('while the mandates load the payers show loading and "Buchen" with a fee is off', async () => {
+  it('the members of the item show at once, without waiting for the server', async () => {
     const server = booked();
     let release = () => {};
     const { d } = await openReturn(() => {
@@ -1103,26 +1125,12 @@ describe('details of B5-iii', () => {
     await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), 'AM04');
     await type(field(d, 'Gebühr der Bank'), '4');
     await click(field(d, 'Gebühr laut Kontoauszug, keine Pauschale'));
-    expect(d.textContent).toContain('Wird geladen');
-    const send = button(d, 'Buchen');
-    expect(send.hasAttribute('disabled')).toBe(true);
-    expect(document.getElementById(send.getAttribute('aria-describedby') ?? '')?.textContent).toContain('wenn die Zahler des Mandats geladen sind');
+    expect(d.textContent).not.toContain('Wird geladen');
+    const radios = d.querySelectorAll<HTMLInputElement>('input[type="radio"]');
+    expect(radios).toHaveLength(2);
+    await click(radios[1]!);
+    expect(button(d, 'Buchen').hasAttribute('disabled')).toBe(false);
     server.hold = null;
     release();
-    await until(() => d.querySelectorAll('input[type="radio"]').length === 2);
-  });
-
-  it('a failed load of the mandates offers a retry and keeps "Buchen" with a fee off', async () => {
-    const server = booked();
-    server.failNext('GET', /^\/api\/mandates$/, 500);
-    const { d } = await openReturn();
-    await type(field<HTMLSelectElement>(d, 'Grund laut Bank'), 'AM04');
-    await type(field(d, 'Gebühr der Bank'), '4');
-    await click(field(d, 'Gebühr laut Kontoauszug, keine Pauschale'));
-    await until(() => (d.textContent ?? '').includes('Die Zahler des Mandats ließen sich nicht laden.'));
-    expect(button(d, 'Buchen').hasAttribute('disabled')).toBe(true);
-    await click(button(d, 'Noch einmal versuchen'));
-    await until(() => d.querySelectorAll('input[type="radio"]').length === 2);
-    expect(server.callsTo('GET', '/api/mandates')).toHaveLength(2);
   });
 });
