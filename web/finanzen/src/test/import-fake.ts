@@ -71,6 +71,11 @@ export class ImportFake {
     vi.stubGlobal('fetch', (input: string, init?: RequestInit) => (/^\/api\/years\/\d+\/imports/.test(input) ? this.fetch(input, init) : inner(input, init)));
   }
 
+  /** The file_sha256 of the fake: a made-up hash of the base64, enough to tell files apart. */
+  static shaOf(base64: string): string {
+    return Array.from(base64).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(16).padStart(64, '0');
+  }
+
   failNext(method: string, path: RegExp, status: number, body?: Record<string, unknown>, headers?: Record<string, string>) {
     this.failures.push({ method, path, answer: { status, body, headers } });
   }
@@ -273,7 +278,7 @@ export class ImportFake {
       if (r.required && r.stated_cents === null) errors.push({ line: 0, field: 'end_balance', code: 'end_balance_missing', account_id: r.account_id });
     }
     errors.sort((a, b) => a.line - b.line);
-    const sha = Array.from(body.file).reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(16).padStart(64, '0');
+    const sha = ImportFake.shaOf(body.file);
     const digest = JSON.stringify({ file: sha, mapping: m, stated, year });
     const already = this.imports.find((r) => r.year === year && r.file_sha256 === sha);
     const ready = errors.length === 0 && !already && items.length > 0 && accountRows.every((r) => !r.difference_cents);
