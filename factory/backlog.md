@@ -31,8 +31,8 @@ Am 2026-12-02 hat der Maintainer die Fabrik angehalten und das Backlog neu schne
 - [~] Finanzen F1c (Etappe 1): Import Altbestand aus CSV/Excel in jedes offene Jahr – Spalten- und Kategorie-Zuordnung inkl. Bereich, Sammelzuordnung, Textmuster, Fehlerliste, Endbestand-Prüfung, eine Transaktion (Muster spenden S1c) – nach F1b-ii; Vorbedingung Beispieldatei des Excel-Kassenbuchs mit erfundenen Werten; Mensch-Prüfpunkt R16 (≤ 12 AK) (job finanzen-f1c-import-d808) – **Entscheidung Maintainer 2026-12-02: die Fabrik erfindet eine typische Excel-Kassenbuch-Datei als Muster; die echte Vorlage kann später abweichen**
 - [ ] Finanzen F2b-ii (Etappe 1): Oberfläche Import (F1c); danach Release Etappe 1 „Jahresbericht 2026“ – nach F2b-i, F1c (≤ 12 AK)
 - [ ] Finanzen Sammeljob vor dem Release: aus `factory/ideen.md` nur die Finanzen-Punkte zu falschen Zahlen, Sicherheit/Datenschutz und Bedienblockaden heraussuchen und beheben; der Rest bleibt dort (≤ 12 AK)
-- [ ] Beiträge Sammeljob vor dem Release: dasselbe für Beiträge (≤ 12 AK)
-- [ ] Spenden Sammeljob vor dem Release: dasselbe für Spenden (≤ 12 AK)
+- [~] Beiträge Sammeljob vor dem Release: dasselbe für Beiträge (≤ 12 AK) (job sammeljob-beitraege-release-2db7)
+- [~] Spenden Sammeljob vor dem Release: dasselbe für Spenden (≤ 12 AK) (job sammeljob-spenden-release-0105)
 - [ ] Kern Sammeljob vor dem Release: dasselbe für Kern, SDK und Deployment (≤ 12 AK)
 
 Die Liste „Nachträglich prüfen“ ist in `factory/nachpruefung.md` in 12 Themenpakete gebündelt (2026-12-02); neue Nachprüfzeilen kommen beim nächsten Schnitt dazu.
