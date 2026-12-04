@@ -76,7 +76,8 @@ type Options struct {
 	// ImportTimeout bounds the transaction of an import; 0 is
 	// ImportTimeout.
 	ImportTimeout time.Duration
-	// ImportHook runs in the transaction of an import after booking.
+	// ImportHook runs in the transaction of an import after booking;
+	// tests only.
 	ImportHook func()
 }
 

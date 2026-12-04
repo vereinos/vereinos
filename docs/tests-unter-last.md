@@ -25,6 +25,18 @@ go test -race -count=50 -cpu 1,4,16 -run TestConcurrentDeliverSameKey ./core/int
 
 `-race` braucht cgo. Ohne lokales Go geht das nicht mit `scripts/go-run`, weil dessen Alpine-Image keinen C-Compiler hat. Es geht aber mit dem Debian-Image `golang:1` und `CGO_ENABLED=1`.
 
+## Muster
+
+Was sich bei den Fällen unten bewährt hat, in der Reihenfolge, in der man danach suchen sollte:
+
+- **Deterministische Test-Logger.** Wer im Log nach kurzen Ziffern sucht („4711“, „913“), darf dort keine Uhr haben: Der Test-Logger lässt `time` weg und setzt `duration_ms` auf einen festen Wert (`ReplaceAttr` in den `slog.HandlerOptions`). Zufällige IDs (UUIDs) werden vor der Suche durch einen Platzhalter ersetzt, wenn der Test sie vorher selbst geprüft hat. Die Marker-Suchen bleiben.
+- **`warmUp` in `beforeAll`.** Der erste Test einer Datei trägt sonst den Kaltstart (JIT, i18n, erste Komponenten). `warmUp(path, …)` rendert die Seite einmal und baut sie ab (`web/app/src/test/render.tsx`, `web/spenden/src/test/helpers.tsx`).
+- **`until`/`eventually` statt fester `flush()`-Zahl.** Vor dem ersten Zugriff auf einen Knopf, Dialog oder eine gesendete Anfrage wartet der Test auf genau diesen Zustand. Abwesenheit wird erst auf einer fertig geladenen Seite geprüft. Gemessen wird mit `performance.now()`.
+- **Fixtur statt vieler Klicks.** Ein Zustand, der nur Voraussetzung ist (19 Regelzeilen), kommt aus den Testdaten; der Test klickt nur den Schritt, um den es geht. Viele gleichartige Klicks, deren Zwischenstände niemand prüft, laufen in einem `act()`.
+- **Fokus per Effekt statt Timer.** Ein `setTimeout(0)` im Produktcode, der auf einen Commit von React wartet, ist ein Wettlauf: Der Scheduler rendert in einer eigenen Makrotask. Ein Effekt läuft dagegen garantiert nach dem Commit. Aber: Ist die Komponente schon abgebaut, wenn der Wunsch kommt (nach einem `await`), läuft kein Effekt mehr; dann gilt der Wunsch sofort. Tests dafür brauchen einen Server, der verzögert antwortet (`FakeServer.delay`); in Mikrotasks antwortend verdeckt er den Fall.
+- **`Retry-After` aus der Antwort.** Ein Ablauf, der nach einem 429 wartet, liest `Retry-After` der Antwort und zählt ab ihrem Eintreffen (`web/e2e/src/retry-after.ts`), nicht feste Sekunden ab dem Moment, in dem er die Meldung bemerkt.
+- **Aufräumen im `finally`.** Ein Ablauf, der geteilte Daten (alle Projekte nutzen eine Datenbank) vorübergehend ändert, stellt sie auch bei einem Fehler wieder her; sonst scheitern die übrigen Projekte als Folgefehler an einer Stelle, die mit der Ursache nichts zu tun hat.
+
 ## Gemessen
 
 Rechner der Messung: 24 Kerne, Linux. Auf demselben Rechner bauten gleichzeitig weitere Fabrik-Jobs, die Last (`uptime`, 1-Minuten-Mittel) steht deshalb bei jeder Messung dabei. Vor der Änderung: Stand `44a9f3d`.
@@ -196,6 +208,96 @@ Rot war nicht `second_init`, sondern `shell_ignores_SIGHUP`, mit `pty.sock: &{pt
 **Behebung:** An allen drei Stellen wartet der Test mit `eventually(() => button(…))` bzw. `until(() => controls(…).includes(…))` auf den Knopf. Im ersten Test steht die Prüfung, dass „Nachtrag“ fehlt, jetzt nach diesem Warten, also auf der fertig geladenen Seite. Kein Zeitlimit wurde geändert.
 
 **Nachher:** `LOAD=8 scripts/flaky-repeat finanzen src/budget.test.tsx 20`: 20/20 grün (Last 79 bis 88, mit gleichzeitigem Fuzzing).
+
+### Sammeljob 2 (2026-12-02)
+
+Fünf Prüfungen, die in parallelen Fabrik-Builds vereinzelt rot und beim Wiederholen grün waren. Stand vorher: `f36485ef`. Auf dem Rechner liefen während aller Messungen zwei weitere Fabrik-Builds mit Browserprüfung; die Last steht dabei.
+
+#### Ziffern-Marker im Log (Go)
+
+**Vorher:** `TestFetchStorageNotified` (`modules/finanzen/internal/inbox`) einmal rot mit `log holds "4711"`. Der Test-Logger schrieb JSON mit `time` in Nanosekunden und `duration_ms`; `noSecrets` sucht „4711“ im ganzen Log.
+
+**Ursache (belegt):** Die Uhr steht im Log. Gegenprobe (nicht committet): Ein Handler, der jedem Eintrag die Zeit `…05.947110000` gibt, macht den alten `TestFetchStorageNotified` rot (`fetch_test.go:454: log holds "4711"`), den neuen nicht. Dasselbe mit `duration_ms` = 4711 in `modules/finanzen/internal/api`: alt `TestLogs` und `TestSubCashLogs` rot (`log holds "4711"`), neu grün. Bei der Durchsicht aller Fundstellen kamen zwei weitere Quellen dazu: zufällige UUIDs, die der Test selbst kennt. Im Export von `TestAccountExportErase` steht die ID des Kontos, im Prüfprotokoll von `TestOptionalFieldsNotLogged` (`core/internal/members`) die ID des Mitglieds; in 32 Hex-Zeichen steht „4711“ mit etwa 0,04 % Wahrscheinlichkeit.
+
+**Behebung (nur Testcode):** Die Test-Logger in `modules/finanzen/internal/inbox`, `…/api`, `…/daily` (sucht „98765“), `modules/imkerei/internal/api` und `core/internal/members` lassen `time` weg und setzen `duration_ms` (wo es geloggt wird) auf 0. In `modules/imkerei` ersetzt das die nachträgliche Regex über `duration_ms=`. Vor der Suche ersetzen `TestAccountExportErase` und `TestOptionalFieldsNotLogged` die vorher geprüfte ID durch einen Platzhalter. Kein Marker ist entfallen. Geprüft und unverändert: die Suche im Prüfprotokoll von `core/internal/mcp` (`tools_test.go:427`, nur Werkzeugname, Modul und Ergebnis), die Logs von `inbox` (nach dem Umbau nur feste Felder: Quelle, Zähler, Fehlercode, `duration_ms: 0`).
+
+**Nachher:** siehe [Messwerte Go](#messwerte-go).
+
+#### `web/spenden/src/receipts.test.tsx`
+
+**Vorher:** Neun Zeitüberschreitungen auf einmal in einem Gesamtlauf. Laufzeiten je Test im Leerlauf (`--reporter=json`, je 3 Läufe, Last 8 bis 10; die Datei hat 23 Tests): der erste Test 159 bis 170 ms, die übrigen meist 55 bis 170 ms, „takes at most 50“ 1117 bis 1165 ms.
+
+**Ursache (belegt für die Laufzeit, für den Abbruch vermutet):** Kein `warmUp`, der erste Test trug den Kaltstart. „takes at most 50“ klickte 50 Kästchen einzeln, jeder Klick mit sechs `flush()`-Runden und einem Neuzeichnen der 52 Zeilen. Unter Last reicht das für die 5000 ms, und ein abgebrochener Test läuft weiter und zieht die folgenden mit (Muster `admin-mail`).
+
+**Behebung:** `warmUp(path, prepare, ready)` in `web/spenden/src/test/helpers.tsx`, in `beforeAll` mit `/receipts`, bis „2026-0002“ dasteht. In „takes at most 50“ laufen die ersten 49 Klicks in einem `act()`, geprüft wird danach, dass alle 49 gewählt sind; der 50. Klick und alle Prüfungen zur Grenze bleiben.
+
+**Nachher** (Leerlauf, Last 6 bis 8): erster Test 100 bis 113 ms, „takes at most 50“ 724 bis 820 ms, alle übrigen unverändert. Ein Klick zeichnet die 52 Zeilen neu (etwa 12 ms in jsdom); das ist kein auffälliger Wert. `LOAD=8 scripts/flaky-repeat spenden src/receipts.test.tsx 20`: 20/20 grün (Last 17 bis 43). Zwei `cd web && pnpm test` gleichzeitig: beide grün, darin `receipts.test.tsx` (Last 35 bis 88).
+
+#### `web/app/src/pages/admin-modules-update.test.tsx`
+
+**Vorher:** `open()`, `openUpdate()` und `tick()` verließen sich auf zwei bis drei feste `flush()` und prüften sofort; kein `warmUp`.
+
+**Ursache (belegt):** Gegenprobe mit einem langsamen Server (nicht committet: jede Antwort 15 ms verzögert): die alte Fassung 0/34 grün, die neue 34/34. Mit `flush()` ohne Makrotask (nur `Promise.resolve()`) bleiben beide grün, weil die Stubs sofort antworten; erst ein langsamer Server zeigt die Lücke.
+
+**Behebung:** `until`, `eventually` und `need` in `web/app/src/test/render.tsx` (mit `performance.now()`). `open()` wartet auf die Karte und, mit dem Recht, auf den gelesenen Katalog (Herausgeber auf der Karte); `openUpdate()` wartet auf den Knopf und den Dialog; nach jedem Senden wartet der Test auf die Anfrage, den Fortschritt, das Ergebnis oder die Fehlermeldung. Abwesenheitsprüfungen stehen nach dem geladenen Katalog; ein gesperrter Knopf wird direkt nach seinem Klick geprüft, weil der Dialog sonst in demselben Klick aufginge. `warmUp(PATH)` in `beforeAll`. Kein Test und keine Prüfung entfallen.
+
+**Nachher:** `LOAD=8 SHUFFLE=1 scripts/flaky-repeat app src/pages/admin-modules-update.test.tsx 20`: 20/20 grün (Last 22 bis 70).
+
+#### `web/app/src/pages/admin-group.test.tsx`, „stops at 20 lines“
+
+**Vorher:** 5-s-Zeitüberschreitung unter Last. Im Leerlauf 240 bis 317 ms (3 Läufe, Last 4).
+
+**Ursache (belegt für die Laufzeit):** 19 Klicks auf „Zeile hinzufügen“; jeder zeichnet den Regel-Editor mit allen Zeilen neu (quadratisch) und stößt die entprellte Vorschau an.
+
+**Behebung:** Die Gruppe kommt mit `MAX_RULE_LINES - 1` Zeilen aus der Fixtur (`ruleGroup`), ein Klick führt auf 20; danach wie bisher: Knopf aus, Grund über `aria-describedby`, Entfernen von Zeile 4 gibt ihn frei. Die Renderzeit je Zeile (etwa 7 ms je Klick samt `flush()`) ist unauffällig, keine Backlog-Zeile.
+
+**Nachher:** im Leerlauf 113 bis 121 ms. `LOAD=8 scripts/flaky-repeat app src/pages/admin-group.test.tsx 20`: 20/20 grün (Last 21 bis 22).
+
+#### Fokus nach dem Dialog „Anfangsbestand“ (finanzen, Produktcode)
+
+**Vorher:** Browserprüfung `finanzen/einrichtung`, desktop-dunkel: Nach „Speichern“ im Dialog „Anfangsbestand“ lag der Fokus einmal nicht auf „Anfangsbestand von E3 für 2026 setzen“ (drei parallele Builds).
+
+**Ursache (Wettlauf belegt, das Ereignis im Browser nicht nachgestellt):** `useReturnFocus.restore` (`web/finanzen/src/lib/return-focus.ts`) fokussierte per `setTimeout(0)`. `setOpen(null)` kommt aus dem Rückruf einer Mutation, nicht aus einem Ereignis; React rendert dann über seinen Scheduler in einer eigenen Makrotask. Läuft der Timer vorher, steht der modale `<dialog>` noch, der Knopf ist inert, `focus()` scheitert still, danach verschwindet der Dialog und der Fokus liegt auf `body`. Der neue vitest in `accounts.test.tsx` hält die Uhr an (`vi.useFakeTimers()`, kein Vorrücken) und zeichnet jeden `focus()`-Aufruf mit auf: die alte Fassung scheitert (`expected <body>… to be <button …>`), die neue besteht, und kein `focus()` fällt in eine Zeit mit `dialog[open]`.
+
+**Behebung:** `restore` merkt sich den Wunsch und zeichnet die Komponente neu; ein Effekt des Hooks erfüllt ihn nach dem Commit, also nach dem Schließen des Dialogs (Effekte der Kinder, etwa `ConfirmDialog.close()`, laufen vorher). Kein Timer, keine Wiederholung. Ist die Komponente schon abgebaut, wenn `restore` kommt (Haushaltsplan „Verwerfen“ und „Wiederöffnen“ bestätigen rufen es erst nach `await refresh()`, und das Neuladen hat den Teil entfernt), gibt es keinen Commit mehr, auf den zu warten wäre: Der Hook merkt sich in einem Ref, ob er eingehängt ist, und gibt einen verlorenen Fokus sofort an den Rückfall bzw. die Überschrift der Seite (`#main h1`); hat ein anderes Element den Fokus, bleibt er dort. Verschwindet der Knopf erst mit einem späteren Neuzeichnen (die Liste lädt neu) oder die ganze Komponente, bevor die Person woanders hin geklickt oder den Fokus bewegt hat, bekommt ihn der Rückfall; ohne Rückfall die Überschrift der Seite, sodass der Fokus nicht auf `body` fällt. Ein `focusin` auf einem anderen Element oder ein `pointerdown` außerhalb des Knopfs beendet diese Beobachtung (Listener am Dokument, beim Abbau entfernt); `blur` am Knopf zählt nicht, weil Browser es auch beim Entfernen des Knopfs auslösen. finanzen 2026.11.75.
+
+**Runde 2 (Review):** Die erste Fassung hielt beides nicht: Ein `restore` nach dem Abbau tat nichts (Fokus auf `body`, die alte Timer-Fassung gab ihn noch an die Überschrift), und die Beobachtung endete nicht, wenn die Person ins Leere klickte; ein späteres Neuladen zog den Fokus dann an die Überschrift. Die Aussage, alle 14 Aufrufer (Hook-Instanzen) seien unbedenklich, stimmte damit nicht: Nach `await refresh()` rufen `restore` `budget.tsx` (`send`), `closing.tsx` (`Reopen.run`), `approvals.tsx` und `reserves.tsx`; `four-eyes-card.tsx` und `year-card.tsx` im Erfolgsrückruf einer Mutation, also ebenfalls nach dem Warten auf den Server. Die übrigen (`accounts`, `categories`, `setup`, `carry-correction`, `audit`, `closing` `OpenYear`) rufen es vor einem Neuladen. Seit Runde 2 ist jeder dieser Wege gleich sicher, weil der Hook den Fall „schon abgebaut“ selbst abdeckt. Belegt mit verzögertem Neuladen (`FakeServer.delay`): `budget.test.tsx` „after a discard over a slow network …“ (Planliste 30 ms) und `closing.test.tsx` „confirming over a slow network …“ (`/api/accounts` 60 ms) scheitern mit der Fassung aus Runde 1 (`condition not met within 5000 ms`, Fokus auf `body`) und bestehen mit der neuen; in `return-focus.test.tsx` scheitern 5 der 15 Tests mit der Fassung aus Runde 1 (Restore nach dem Abbau, Klick auf Text, Fokus auf anderem Element, Listener beim Abbau entfernt). Nebenbei: `focused()` im Hook-Test las `textContent` des fokussierten Elements; liegt der Fokus auf `body`, ist das der ganze Seitentext, der „Seite“ enthalten kann. Er nennt `body` jetzt ausdrücklich.
+
+**Nachher:** `web/finanzen` 45 Dateien mit 1389 Tests grün; `src/lib/return-focus.test.tsx` prüft Knopf, Rückfall, Seitenüberschrift, späteres Verschwinden und das Ende der Beobachtung, alle mit angehaltener Uhr. `./scripts/browsercheck --module finanzen` (Stand `f4ee7c5f`): Exit 0, 100/100 Abläufe grün, 227 Tests (Last 41 bis 13); danach `--flow finanzen/einrichtung` dreimal hintereinander: je 4/4 grün (Last 16 bis 49). Endstand nach Runde 2 (`8589b023`): `web/finanzen` 48 Dateien mit 1551 Tests grün; `./scripts/browsercheck --module finanzen`: Exit 0, 104/104 Abläufe grün, 235 Tests (Last 35 bis 4).
+
+#### `web/e2e/flows/finanzen-vorjahr/pruefung.spec.ts` und `web/e2e/flows/finanzen/pruefung.spec.ts`: Abstimmung „läuft gerade“
+
+**Vorher:** `reconciledOnPage` (Vorjahr) wartete nach der Meldung „läuft gerade“ fest 5 s und fragte höchstens viermal erneut; `Retry-After` las es nicht. `reconcileNow` (Abläufe) las `Retry-After`, wartete aber ab dem Moment, in dem es die Meldung sah, ebenfalls höchstens vier Runden; eine weitere Schleife im Vorjahr (`pageFetch` vor dem Festhalten) nahm ohne Kopf 5 s an.
+
+**Ursache (am Code):** Der Server antwortet `429 reconciliation_busy` mit `Retry-After: 5` (`modules/finanzen/internal/api/auditreconcile.go`), wenn eine andere Abstimmung läuft (eine zur Zeit, über alle Konten) oder dasselbe Konto vor weniger als 5 s eine beendet hat (`inbox.Fetcher.Reconcile`). Die vier Projekte des Vorjahrs melden sich alle als Ina an: Sie teilen die Ruhezeit des Kontos, und unter Last dauert jede Abstimmung länger, sodass vier Runden nicht reichen müssen. Die Rundenzahl war eine Vermutung, keine Eigenschaft des Servers.
+
+**Behebung:** `restOf` in `web/e2e/src/retry-after.ts` rechnet die Wartezeit aus `Retry-After` der 429-Antwort, gezählt ab ihrem Eintreffen (ein 429 ohne `Retry-After` in Sekunden ist ein Fehler, keine Schätzung); Unit-Test `src/retry-after.test.ts`. `reconciledOnPage` merkt sich die letzte Antwort der Abstimmung (`page.on('response')`, vor dem ersten Aufruf angemeldet), wartet deren Rest ab und wartet nach „Erneut abgleichen“ auf die neue Antwort, bevor es das Ergebnis liest. Eine andere Fehlermeldung als 429 bricht mit dem Status ab, statt erneut zu fragen. Der erste Lauf mit dieser Fassung (`.cache/browsercheck/20261204T100330Z`, desktop-hell) zeigte, was die alte Schleife verdeckt hatte: Direkt nach „Erneut abgleichen“ (Aufrufer mit der festen Ruhepause von 5 s) las sie noch den Stand vor dem Klick und brach mit `the reconciliation failed: 200` ab; die alte Fassung hatte in diesem Fall einfach 5 s gewartet und noch einmal gefragt. Jetzt klickt `reconcileAgain`, wartet auf die Antwort und darauf, dass der Abschnitt nicht mehr `aria-busy` ist, und `reconciledOnPage` liest das Ergebnis erst dann. Beide Schleifen fragen ohne feste Rundenzahl, solange der Test Zeit hat; kein Zeitlimit ist angehoben.
+
+**Nachher:** `./scripts/browsercheck --module finanzen` auf `8589b023`: Exit 0, 104/104 Abläufe grün, darin `finanzen/pruefung` und `finanzen-vorjahr/pruefung` in allen vier Projekten (Vorjahr 413 s, Last 35 bis 4). Unit-Test `web/e2e/src/retry-after.test.ts` grün in `./scripts/check`.
+
+#### `web/e2e/flows/finanzen/eingangskorb.spec.ts`, „Stichtag ändern später“
+
+**Vorher:** Lauf `20261202T103534Z` des Jobs F3a-v (zwei parallele Builds): In drei von vier Projekten lief `waitForResponse` auf `POST /api/inbox/sources/ehrenamt/cutoff` nach „Weiter“ in das `actionTimeout` von 10 s; danach stand der Stichtag von Ehrenamt auf dem 31.12., und `eingangskorb-verknuepfen` scheiterte in allen vier Projekten. Der Bericht dieses Laufs liegt nicht mehr vor.
+
+**Ursache (für die drei Zeitüberschreitungen belegt, für den ersten Abbruch nicht):** Das Ändern des Stichtags holt nichts ab: `Store.ChangeCutoff` (`modules/finanzen/internal/store/inboxcutoff.go`) ordnet in einer Transaktion nur die Zeilen der Quelle neu ein, ohne Netz. Gewartet wurde auf eine Anfrage, die nie ging: Der Dialog (`web/finanzen/src/components/inbox-cutoff.tsx`) schickt nichts, wenn der neue Tag dem gespeicherten gleicht, und zeigt „gleicher Tag“. Der Stichtag stand also schon auf dem 31.12., weil ein Projekt vorher zwischen „später“ und „früher“ abgebrochen war und ihn so hinterließ. Warum dieses erste Projekt abbrach, lässt sich ohne den Bericht nicht belegen.
+
+**Behebung:** Die beiden Stichtagsänderungen laufen in `restoringCutoff`: Bricht ein Schritt ab, setzt `finally` (noch unter der Sperre `finanzen-inbox`) den Stichtag über die API auf den Wert vor dem Schritt zurück; ein Fehler dabei wird neben dem ursprünglichen gemeldet, nie statt seiner. Damit scheitern die übrigen Projekte und `eingangskorb-verknuepfen` nicht mehr als Folgefehler. Zugesagt ist nur das Aufräumen: Der erste Abbruch selbst bleibt möglich, und läuft der ganze Test in sein Zeitlimit, ist die Seite weg, bevor `finally` läuft. Kein Zeitlimit angehoben, kein `retry`.
+
+**Nachher:** `./scripts/browsercheck --module finanzen` auf `8589b023`: Exit 0, 104/104 Abläufe grün, darin `finanzen/eingangskorb` und `finanzen/eingangskorb-verknuepfen` in allen vier Projekten (Last 35 bis 4). Der Aufräumpfad im `finally` ist nur am Code geprüft, ohne Gegenprobe.
+
+#### Messwerte Go
+
+Über `scripts/go-run`, Stand der Änderung. Der Befehl der Spezifikation (`go test -count=50 ./modules/finanzen/internal/inbox ./core/internal/members ./modules/finanzen/internal/api ./modules/imkerei/internal/api`) läuft auf diesem Rechner unter Fremdlast länger als die 10 Minuten, die `go test` einem Paket-Binary standardmäßig gibt (50 Durchläufe von `finanzen/internal/api` dauern über 35 Minuten); er brach deshalb mit `panic: test timed out after 10m0s` ab, ohne dass ein Test rot war. Gemessen wurde darum mit `-timeout` für das ganze Paket; kein Zeitlimit eines Tests ist geändert.
+
+| Befehl | Ergebnis |
+| --- | --- |
+| `go test -count=50 -timeout 90m ./modules/finanzen/internal/inbox ./core/internal/members ./modules/finanzen/internal/api` | alle drei `ok` (744 s, 1167 s, 2183 s; Last 4 bis 54) |
+| `go test -count=50 -timeout 60m ./modules/imkerei/internal/api` | `ok` (1808 s; Last 13 bis 58) |
+| `go test -count=50 ./modules/finanzen/internal/daily` | `ok` (Last 14 bis 56) |
+| `go test -count=50 -run 'TestLogs$\|TestSubCashLogs\|TestAccountExportErase\|TestRoles$' ./modules/finanzen/internal/api` | `ok` (Last 40 bis 56) |
+| `go test -count=50 -run TestLogsHoldNoPersonalData ./modules/imkerei/internal/api` | `ok` |
+
+Beim ersten Lauf fiel in `core/internal/members` eine Prüfung auf, die die Felder der Zeile „members purge“ zählte und dabei `time` mitzählte; sie zählt jetzt drei Felder (`level`, `msg`, `erased`).
 
 ### Nur geprüft
 

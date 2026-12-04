@@ -163,13 +163,20 @@ func newEnv(t *testing.T, opts ...func(*api.Config)) *env {
 	return e
 }
 
-// logOptions leave out the time of the wall clock: its milliseconds
-// would now and then match a number the log tests look for.
+// logOptions leave out the time of the wall clock and fix the duration of
+// a request: their digits would now and then match a number the log tests
+// look for ("913", "4711").
 var logOptions = &slog.HandlerOptions{
 	Level: slog.LevelDebug,
 	ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
-		if len(groups) == 0 && a.Key == slog.TimeKey {
+		if len(groups) > 0 {
+			return a
+		}
+		switch a.Key {
+		case slog.TimeKey:
 			return slog.Attr{}
+		case "duration_ms":
+			return slog.Int("duration_ms", 0)
 		}
 		return a
 	},

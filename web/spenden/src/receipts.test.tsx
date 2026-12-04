@@ -1,9 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act } from 'react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { restoreYears } from './components/restore-banner';
 import { createI18n } from './i18n';
 import { fill, fillReceipts } from './test/data';
 import { FakeServer } from './test/fake-server';
-import { button, click, controls, eventually, field, menu, openDialog, plain, queryButton, renderApp, submit, type, until } from './test/helpers';
+import { button, click, controls, eventually, field, menu, openDialog, plain, queryButton, renderApp, submit, type, until, warmUp } from './test/helpers';
 import { setWide } from './test/setup';
 import { RIGHT_CONFIRM, RIGHT_MANAGE, RIGHT_READ } from './types';
 
@@ -26,6 +27,8 @@ function setUp(rights = [RIGHT_READ, RIGHT_CONFIRM]) {
   fillReceipts(server);
   return server;
 }
+
+beforeAll(() => warmUp('/receipts', () => void setUp(), (page) => page.textContent!.includes('2026-0002')));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
@@ -309,7 +312,12 @@ describe('printing', () => {
     await until(() => app.text().includes('2026-0053'));
     const boxes = [...app.container.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
     expect(boxes).toHaveLength(52);
-    for (const b of boxes.slice(0, 50)) await click(b);
+    // 49 boxes in one act, drawn once: a click each drew all 52 rows 49 times (over 1 s alone). The 50th reaches the limit.
+    await act(async () => {
+      for (const b of boxes.slice(0, 49)) b.click();
+    });
+    expect(boxes.slice(0, 49).every((b) => b.checked)).toBe(true);
+    await click(boxes[49]);
     expect(app.text()).toContain('50 von höchstens 50 zum Drucken gewählt');
     expect(boxes.slice(50).every((b) => b.disabled && !b.checked)).toBe(true);
     await click(boxes[51]);

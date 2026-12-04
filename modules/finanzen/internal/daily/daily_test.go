@@ -39,7 +39,13 @@ func newEnv(t *testing.T, day string) *env {
 	t.Cleanup(func() { _ = st.Close() })
 	e.store = st
 	e.send = notify.New(notify.Config{CoreURL: e.core.URL(), ClientID: "finanzen", ClientSecret: "secret", Client: &http.Client{Timeout: 5 * time.Second}})
-	e.log = slog.New(slog.NewJSONHandler(&e.logs, nil))
+	// Without the time: its nanoseconds could hold a marker like "98765".
+	e.log = slog.New(slog.NewJSONHandler(&e.logs, &slog.HandlerOptions{ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+		if len(groups) == 0 && a.Key == slog.TimeKey {
+			return slog.Attr{}
+		}
+		return a
+	}}))
 	ctx := context.Background()
 	if _, err := st.OpenYear(ctx, e.now.Year(), "sub-setup"); err != nil {
 		t.Fatal(err)

@@ -115,6 +115,41 @@ async function ehrenamtList(page: Page, vos: { check: (name: string) => Promise<
   await checkAt(vos, info, entries.first(), name);
 }
 
+/** The cutoff of ehrenamt as the server has it. */
+async function ehrenamtCutoff(page: Page): Promise<string> {
+  const got = await pageFetch(page, 'GET', '/api/inbox/sources');
+  expect(got.status, got.text).toBe(200);
+  const cutoff = (JSON.parse(got.text) as { sources: { module: string; cutoff_on: string }[] }).sources.find((s) => s.module === 'ehrenamt')?.cutoff_on;
+  if (!cutoff) throw new Error('ehrenamt is not connected');
+  return cutoff;
+}
+
+/**
+ * Runs steps, which change the cutoff of ehrenamt, and puts the cutoff
+ * back to before when they stop with an error (in finally, still under the
+ * lock). A failure of putting it back is reported beside the error of the
+ * steps, never instead of it. Does not help when the test itself runs out
+ * of time: then the page is gone before finally runs.
+ */
+async function restoringCutoff(page: Page, before: string, steps: () => Promise<void>): Promise<void> {
+  let failed = true;
+  try {
+    await steps();
+    failed = false;
+  } finally {
+    if (failed) {
+      try {
+        if ((await ehrenamtCutoff(page)) !== before) {
+          const back = await pageFetch(page, 'POST', '/api/inbox/sources/ehrenamt/cutoff', { cutoff_on: before, preview: false });
+          if (back.status !== 200) throw new Error(`${back.status} ${back.text}`);
+        }
+      } catch (e) {
+        console.error(`the cutoff of ehrenamt could not be put back to ${before}:`, e);
+      }
+    }
+  }
+}
+
 /** Back to the list of every source and state. */
 async function allSources(page: Page): Promise<void> {
   await page.getByLabel(t('inbox.list.state'), { exact: true }).selectOption('NEW');
@@ -214,13 +249,20 @@ test('Eingangskorb', async ({ page, vos }, info) => {
     await expect(status(page, t('inbox.fetch.error.unavailable', { name: 'Beiträge' }))).toBeVisible();
 
     // The cutoff of ehrenamt later and back: both of its entries leave the
-    // list, then come back. Each project leaves it at January 1st.
+    // list, then come back. Each project leaves it at January 1st; one that
+    // stops in between puts it back as it found it, else the next project's
+    // dialog would find the cutoff at December 31st already, send nothing
+    // ("same day") and wait in vain, and eingangskorb-verknuepfen would
+    // find no proposal of ehrenamt.
     const year = today().slice(0, 4);
-    await changeCutoff(page, vos, info, `${year}-12-31`, t('inbox.cutoff.ignored_other', { count: 2 }), 'später');
-    await ehrenamtList(page, vos, info, 'IGNORED', 'Ehrenamt nach Stichtag später, unter Ignoriert');
-    await allSources(page);
-    await changeCutoff(page, vos, info, `${year}-01-01`, t('inbox.cutoff.reopened_other', { count: 2 }), 'früher');
-    await ehrenamtList(page, vos, info, 'NEW', 'Ehrenamt nach Stichtag früher, unter Offen');
+    const before = await ehrenamtCutoff(page);
+    await restoringCutoff(page, before, async () => {
+      await changeCutoff(page, vos, info, `${year}-12-31`, t('inbox.cutoff.ignored_other', { count: 2 }), 'später');
+      await ehrenamtList(page, vos, info, 'IGNORED', 'Ehrenamt nach Stichtag später, unter Ignoriert');
+      await allSources(page);
+      await changeCutoff(page, vos, info, `${year}-01-01`, t('inbox.cutoff.reopened_other', { count: 2 }), 'früher');
+      await ehrenamtList(page, vos, info, 'NEW', 'Ehrenamt nach Stichtag früher, unter Offen');
+    });
 
     // Nothing of ehrenamt is booked: the page of an entry says beforehand
     // that the first booking fixes the cutoff, with a link to the source.

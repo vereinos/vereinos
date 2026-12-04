@@ -128,7 +128,8 @@ func creditorView(ctx context.Context, q querier) (*CreditorView, error) {
 // and writes CREDITOR_CHANGED CREATED or CHANGED. A new creditor ID is
 // noted at every active mandate that has no old one noted yet
 // (amend_old_creditor_id, MANDATE_CHANGED CREDITOR): the next collection
-// reports the change.
+// reports the change. Where the old one noted is the new ID, it is
+// cleared.
 func (s *Store) PutCreditor(ctx context.Context, in Creditor, sub string) (*CreditorView, error) {
 	if err := s.CheckKey(KeyForIBAN); err != nil {
 		return nil, err
@@ -163,6 +164,11 @@ func (s *Store) PutCreditor(ctx context.Context, in Creditor, sub string) (*Cred
 		if old.Valid && old.String != in.CreditorID {
 			if err := s.noteOldCreditor(ctx, tx, old.String, sub); err != nil {
 				return err
+			}
+			// Back to the ID the bank knows (A → B → A): nothing to report.
+			if _, err := tx.ExecContext(ctx, `UPDATE mandates SET amend_old_creditor_id = NULL, updated_by_sub = ?, updated_at = ?
+				WHERE amend_old_creditor_id = ?`, sub, formatTime(s.now()), in.CreditorID); err != nil {
+				return fmt.Errorf("store: clear old creditor: %w", err)
 			}
 		}
 		out, err = creditorView(ctx, tx)

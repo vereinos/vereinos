@@ -20,7 +20,7 @@ export function checkbox(root: ParentNode, name: string): HTMLInputElement {
   return label.querySelector('input')!;
 }
 
-/** Lets the timers of focusFirstError and useReturnFocus run. */
+/** Lets the timer of focusFirstError run. */
 export async function settle() {
   await act(async () => {
     await new Promise((r) => setTimeout(r, 0));

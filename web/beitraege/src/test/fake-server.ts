@@ -82,7 +82,7 @@ export class FakeServer {
   collectionPreview: CollectionPreview | null = null;
   badDays: string[] = [];
   collections: Collection[] = [];
-  /** The members whose charges an item collected (collection_item_charges); a fee_member outside answers 400 invalid. */
+  /** What the server takes as the members of an item (collection_item_charges) when it differs from item.members; a fee_member outside answers 400 invalid. */
   itemMembers = new Map<string, string[]>();
   /** What booking sums up as DEBIT payments; null: the control sum, as it should be. */
   bookedCents: number | null = null;
@@ -413,7 +413,7 @@ export class FakeServer {
     if (c.state !== 'BOOKED') return fail(409, 'collection_not_booked');
     if (it.returned) return fail(409, 'already_returned');
     if (body.returned_on < c.collection_date) return fail(400, 'invalid');
-    const members = this.itemMembers.get(id);
+    const members = this.itemMembers.get(id) ?? it.members;
     if (body.fee_cents !== undefined && members && !members.includes(body.fee_member)) return fail(400, 'invalid');
     it.returned = { returned_on: body.returned_on, reason: body.reason };
     if (body.reason === 'MD01' || body.reason === 'AC04') {

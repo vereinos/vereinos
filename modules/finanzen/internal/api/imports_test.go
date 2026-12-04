@@ -680,6 +680,9 @@ func TestImportAtomic(t *testing.T) {
 // for the write lock, as beside any booking).
 func TestImportBusy(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
+	var releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	defer unblock()
 	var calls atomic.Int32
 	hook := func() {
 		if calls.Add(1) == 1 {
@@ -704,7 +707,7 @@ func TestImportBusy(t *testing.T) {
 	if d := time.Since(start); d > 2*time.Second {
 		t.Fatalf("waited %v beside an import", d)
 	}
-	close(release)
+	unblock()
 	if code := <-first; code != http.StatusOK {
 		t.Fatalf("first preview %d", code)
 	}

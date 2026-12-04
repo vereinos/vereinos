@@ -82,7 +82,7 @@ func newEnv(t *testing.T, opts store.Options, cfg func(*Config)) *env {
 	client := &http.Client{Timeout: 5 * time.Second}
 	c := Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client, Store: st,
 		Notifier: notify.New(notify.Config{CoreURL: e.core.URL(), ClientID: moduleID, ClientSecret: secret, Client: client}),
-		Logger:   slog.New(slog.NewJSONHandler(e.logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
+		Logger:   slog.New(slog.NewJSONHandler(e.logs, logOptions)),
 		Pause:    time.Millisecond, BusyWait: 10 * time.Millisecond, PageTimeout: 2 * time.Second,
 		// Tests reconcile one after the other as one account.
 		ReconcileRest: time.Nanosecond,
@@ -147,6 +147,21 @@ func (e *env) fetch() Result {
 	}
 	return res[0]
 }
+
+// logOptions keep the clock out of the log: the nanoseconds of the time
+// and the milliseconds of a duration could hold a marker like "4711".
+var logOptions = &slog.HandlerOptions{Level: slog.LevelDebug, ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+	if len(groups) > 0 {
+		return a
+	}
+	switch a.Key {
+	case slog.TimeKey:
+		return slog.Attr{}
+	case "duration_ms":
+		return slog.Int("duration_ms", 0)
+	}
+	return a
+}}
 
 // noSecrets checks that the log holds no content of an entry.
 func (e *env) noSecrets() {

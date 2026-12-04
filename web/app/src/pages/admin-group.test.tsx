@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
-import { click, flush, jsonResponse, rightsOnly } from '@/test/render';
+import { click, flush, jsonResponse, rightsOnly, until } from '@/test/render';
 import { apiMember, byText, renderMembersApp } from '@/test/members';
 import { dept, deptId, writes } from '@/test/departments';
 import { manualGroup, ruleGroup, stubGroupsApi } from '@/test/groups';
@@ -113,11 +113,14 @@ describe('a rule group', () => {
   });
 
   it(`stops at ${MAX_RULE_LINES} lines and says why`, async () => {
-    stubGroupsApi({ groups: [YOUTH], departments: TREE });
-    const app = await renderMembersApp({ path: `${PATH}/${YOUTH.id}` });
-    await flush();
+    // One line short of the limit from the start: a single click reaches it (19 clicks drew the whole editor anew each time).
+    const many = ruleGroup(4, 'Viele Zeilen', Array.from({ length: MAX_RULE_LINES - 1 }, () => ({ department_id: deptId(3), subtree: false, fee_type_id: null })));
+    stubGroupsApi({ groups: [many], departments: TREE });
+    const app = await renderMembersApp({ path: `${PATH}/${many.id}` });
+    await until(() => lines(main(app.container)).length === MAX_RULE_LINES - 1);
     const add = () => byText<HTMLButtonElement>(main(app.container), 'button', 'Zeile hinzufügen');
-    for (let i = 1; i < MAX_RULE_LINES; i++) await click(add());
+    expect(add().disabled).toBe(false);
+    await click(add());
     expect(lines(main(app.container))).toHaveLength(MAX_RULE_LINES);
     expect(add().disabled).toBe(true);
     const reason = document.getElementById(add().getAttribute('aria-describedby')!);

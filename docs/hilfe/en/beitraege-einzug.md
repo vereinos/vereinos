@@ -41,7 +41,7 @@ If a direct debit of a booked collection comes back, choose **Record return** at
 - **AC06** (account blocked), **MD06** (refund requested), **other reason**: no new collection; settle the payment with the member.
 - **MD01** (no valid mandate), **AC04** (account closed): the mandate becomes invalid and ends; further direct debits need a new mandate.
 
-The **bank fee** is optional. Enter only what the bank actually charged the club as shown on the bank statement (€0.01 to €50.00) and tick **Fee as on the bank statement, not a flat rate**; a flat fee is only allowed if the statutes or fee regulations provide for it. With MD01 there is no fee. If the mandate pays for several members, choose who pays it. The fee is a charge of its own, “Bank fee for a return”, in the list of charges and is never collected by direct debit.
+The **bank fee** is optional. Enter only what the bank actually charged the club as shown on the bank statement (€0.01 to €50.00) and tick **Fee as on the bank statement, not a flat rate**; a flat fee is only allowed if the statutes or fee regulations provide for it. With MD01 there is no fee. It is paid by a member this direct debit was collected for, even if they no longer pay through the mandate. If there were several, choose who pays it. The fee is a charge of its own, “Bank fee for a return”, in the list of charges and is never collected by direct debit.
 
 ## Collecting again and pre-notification {#wiedereinzug}
 

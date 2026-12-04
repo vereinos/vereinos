@@ -1,6 +1,7 @@
+import type { InitOptions } from 'i18next';
 import { act } from 'react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { calls, click, flush, jsonResponse, renderApp, rightsOnly, stubApi, unmountAll } from '@/test/render';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { calls, click, eventually, jsonResponse, need, renderApp, rightsOnly, stubApi, unmountAll, until, warmUp } from '@/test/render';
 
 const PATH = '/verwaltung/module';
 const OVERVIEW = 'GET /api/v1/modules';
@@ -101,30 +102,40 @@ function routes(over: Record<string, Answer[]> = {}, modules: unknown[] = [IMKER
   };
 }
 
-async function open() {
-  const app = await renderApp({ path: PATH, settings: { scheme: 'system', language: 'de' } });
-  await flush();
-  await flush();
+/** The card has its publisher once the catalog is read: only then may a test say an offer is missing. */
+const catalogRead = () => !!card()?.querySelector('[data-publisher]');
+
+/**
+ * Renders the page and waits for the card of imkerei and, unless catalog
+ * is false (no right to manage), for the catalog: how many rounds that
+ * takes varies under load.
+ */
+async function open({ language = 'de', catalog = true, i18nOptions }: { language?: 'de' | 'en'; catalog?: boolean; i18nOptions?: InitOptions } = {}) {
+  const app = await renderApp({ path: PATH, settings: { scheme: 'system', language }, i18nOptions });
+  await until(() => !!card() && (!catalog || catalogRead()));
   return app;
 }
 
-/** Opens the update dialog from the card. */
+/** Opens the update dialog from the card, once its button is there. */
 async function openUpdate() {
+  const b = await eventually(() => need(updateButton(), 'update button'));
   // A click focuses the button in a browser, not in jsdom.
-  updateButton()?.focus();
-  await click(updateButton());
-  await flush();
-  return openDialog()!;
+  b.focus();
+  await click(b);
+  return eventually(() => need(openDialog(), 'open dialog'));
 }
 
+/** Waits until no dialog is open any more. */
+const closed = () => until(() => openDialog() === undefined);
+
+/** One round of the job poll (every 2 s). */
 async function tick() {
   await act(async () => {
     vi.advanceTimersByTime(2000);
   });
-  await flush();
-  await flush();
 }
 
+beforeAll(() => warmUp(PATH));
 beforeEach(() => window.localStorage.clear());
 afterEach(() => {
   vi.useRealTimers();
@@ -135,6 +146,7 @@ describe('the update offer on the card', () => {
   it('shows the version and the button only with update_available and the right', async () => {
     setup(routes());
     await open();
+    await until(() => !!updateButton());
     expect(card().querySelector('[data-update-offer]')?.textContent).toContain('Version 2026.11.0 verfügbar');
     expect(norm(updateButton()?.textContent)).toBe('Auf 2026.11.0 aktualisieren');
     expect(updateButton()?.hasAttribute('aria-disabled')).toBe(false);
@@ -149,7 +161,8 @@ describe('the update offer on the card', () => {
 
     unmountAll();
     const mock = setup(routes(), rightsOnly('core.system.read'));
-    await open();
+    // Without the right the catalog is never read: the card itself is the loaded state.
+    await open({ catalog: false });
     expect(updateButton()).toBeNull();
     expect(calls(mock)).not.toContain(CATALOG);
   });
@@ -158,20 +171,19 @@ describe('the update offer on the card', () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     setup(routes({ [JOBS]: [() => jsonResponse({ jobs: [job({ action: 'backup' })] })] }));
     await open();
-    expect(updateButton()?.getAttribute('aria-disabled')).toBe('true');
+    await until(() => updateButton()?.getAttribute('aria-disabled') === 'true');
     expect(updateButton()?.getAttribute('aria-describedby')).toBe(card().querySelector('[data-locked="job"] p')?.id);
+    // A locked button opens nothing in its click: the dialog would stand right after it.
     await click(updateButton());
-    await flush();
     expect(openDialog()).toBeUndefined();
 
     for (const update of ['updating', 'restore_pending']) {
       unmountAll();
       setup(routes({}, [{ ...IMKEREI, update }]));
       await open();
-      expect(updateButton()?.getAttribute('aria-disabled')).toBe('true');
+      await until(() => updateButton()?.getAttribute('aria-disabled') === 'true');
       expect(card().querySelector('[data-locked]')?.textContent).toContain('Aktualisieren');
       await click(updateButton());
-      await flush();
       expect(openDialog()).toBeUndefined();
     }
   });
@@ -183,7 +195,7 @@ describe('the update dialog', () => {
     await open();
     const dialog = await openUpdate();
     expect(dialog.querySelector('h2')?.textContent).toBe('Imkerei aktualisieren');
-    expect(document.activeElement).toBe(dialog.querySelector('h2'));
+    await until(() => document.activeElement === dialog.querySelector('h2'));
     expect(dialog.querySelector('[data-versions]')?.textContent).toBe('Version 2026.10.0 → 2026.11.0');
     expect(dialog.textContent).toContain('startet Imkerei kurz neu');
     expect(dialog.textContent).toContain('sichert VereinOS sie vorher');
@@ -235,7 +247,7 @@ describe('the update dialog', () => {
     );
     expect(warning?.querySelector('a')?.getAttribute('href')).toBe('/hilfe/module-anbieter#nicht-von-vereinos');
     await click(dialog.querySelector('[data-update-submit]'));
-    await flush();
+    await until(() => posted !== undefined);
     expect(JSON.parse(String(posted?.body))).toMatchObject({ version: '2026.11.0', manifest_sha256: SHA, publisher: 'acme' });
   });
 
@@ -276,8 +288,7 @@ describe('the update dialog', () => {
     expect(button(dialog, 'Jetzt nicht')).not.toBeUndefined();
     expect(dialog.querySelector('a[href="/hilfe/module#aktualisieren"]')).not.toBeNull();
     await click(button(dialog, 'Schließen')!);
-    await flush();
-    expect(openDialog()).toBeUndefined();
+    await closed();
     expect(card().querySelector('[data-update-offer]')).not.toBeNull();
     expect(calls(mock)).not.toContain(UPDATE);
   });
@@ -291,11 +302,10 @@ describe('the update dialog', () => {
     await open();
     const dialog = await openUpdate();
     await click(button(dialog, 'Jetzt nicht')!);
-    await flush();
-    expect(openDialog()).toBeUndefined();
+    await closed();
     expect(card().querySelector('[data-update-offer]')).toBeNull();
     expect(window.localStorage.getItem('vos.moduleUpdate.dismissed.imkerei')).toBe('2026.11.0');
-    expect(document.activeElement).toBe(card().querySelector('[data-menu]'));
+    await until(() => document.activeElement === card().querySelector('[data-menu]'));
     expect(calls(mock)).not.toContain(UPDATE);
   });
 
@@ -307,7 +317,7 @@ describe('the update dialog', () => {
       expect(b.className).toContain('whitespace-normal');
     }
     await click(button(dialog, 'Später')!);
-    await flush();
+    await closed();
     unmountAll();
     setup(routes({ [CATALOG]: [() => jsonResponse({ modules: [plain({ consent: ['database'], unsupported: ['database'] })] })] }));
     await open();
@@ -322,28 +332,25 @@ describe('the update dialog', () => {
     await open();
     let dialog = await openUpdate();
     await click(button(dialog, 'Später')!);
-    await flush();
-    expect(openDialog()).toBeUndefined();
+    await closed();
     expect(card().querySelector('[data-update-offer]')).not.toBeNull();
-    expect(document.activeElement).toBe(updateButton());
+    await until(() => document.activeElement === updateButton());
     expect(window.localStorage.getItem('vos.moduleUpdate.dismissed.imkerei')).toBeNull();
 
     dialog = await openUpdate();
     await click(button(dialog, 'Jetzt nicht')!);
-    await flush();
-    expect(openDialog()).toBeUndefined();
+    await closed();
     expect(card().querySelector('[data-update-offer]')).toBeNull();
     expect(window.localStorage.getItem('vos.moduleUpdate.dismissed.imkerei')).toBe('2026.11.0');
     const menu = card().querySelector<HTMLButtonElement>('[data-menu]')!;
-    expect(document.activeElement).toBe(menu);
+    await until(() => document.activeElement === menu);
 
     await click(menu);
     const item = card().querySelector<HTMLButtonElement>('[data-menu-update]')!;
     expect(norm(item.textContent)).toBe('Auf 2026.11.0 aktualisieren');
     expect(document.activeElement).toBe(item);
     await click(item);
-    await flush();
-    expect(openDialog()?.querySelector('h2')?.textContent).toBe('Imkerei aktualisieren');
+    expect((await eventually(() => need(openDialog(), 'open dialog'))).querySelector('h2')?.textContent).toBe('Imkerei aktualisieren');
 
     // After a reload of the page the version stays put aside.
     unmountAll();
@@ -405,17 +412,18 @@ describe('the update dialog', () => {
     await open();
     const dialog = await openUpdate();
     await click(dialog.querySelector('[data-update-submit]'));
-    await flush();
+    const progress = await eventually(() => need(main().querySelector<HTMLElement>('[data-job="running"]'), 'progress'));
     expect(bodies).toEqual([{ version: '2026.11.0', manifest_sha256: SHA, publisher: 'vereinos', consent: ['permissions', 'egress'] }]);
     expect(openDialog()).toBeUndefined();
-    const progress = main().querySelector<HTMLElement>('[data-job="running"]')!;
     expect(progress.textContent).toContain('Imkerei wird aktualisiert …');
     expect(document.activeElement).toBe(progress);
     expect(updateButton()?.getAttribute('aria-disabled')).toBe('true');
 
     await tick();
-    expect(main().querySelector('[data-outcome="succeeded"]')?.textContent).toContain('Imkerei ist aktualisiert.');
-    await flush();
+    const outcome = await eventually(() => need(main().querySelector('[data-outcome="succeeded"]'), 'outcome'));
+    expect(outcome.textContent).toContain('Imkerei ist aktualisiert.');
+    // The catalog is read again; the offer goes once it is in.
+    await until(() => calls(mock).filter((c) => c === CATALOG).length === 2 && card().textContent!.includes('Version 2026.11.0') && updateButton() === null);
     expect(calls(mock).filter((c) => c === CATALOG)).toHaveLength(2);
     expect(updateButton()).toBeNull();
     expect(card().textContent).toContain('Version 2026.11.0');
@@ -426,13 +434,9 @@ describe('the update dialog', () => {
     await open();
     await openUpdate();
     await click(openDialog()!.querySelector('[data-update-submit]'));
-    await flush();
-    const reauth = openDialog()!;
-    expect(reauth.querySelector('h2')?.textContent).toBe('Bitte bestätigen');
+    const reauth = await eventually(() => need(openDialog()?.querySelector('h2')?.textContent === 'Bitte bestätigen' ? openDialog() : null, 'reauth dialog'));
     await click(button(reauth, 'Abbrechen')!);
-    await flush();
-    const dialog = openDialog()!;
-    expect(dialog.querySelector('h2')?.textContent).toBe('Imkerei aktualisieren');
+    const dialog = await eventually(() => need(openDialog()?.querySelector('h2')?.textContent === 'Imkerei aktualisieren' ? openDialog() : null, 'update dialog'));
     expect(dialog.querySelector('[data-update-error]')?.textContent).toBe('');
     expect(calls(mock).filter((c) => c === UPDATE)).toHaveLength(1);
     expect(main().querySelector('[data-job]')).toBeNull();
@@ -449,8 +453,8 @@ describe('the update dialog', () => {
     const dialog = await openUpdate();
     const submit = dialog.querySelector<HTMLButtonElement>('[data-update-submit]')!;
     await click(submit);
-    await flush();
     const error = dialog.querySelector<HTMLElement>('[data-update-error]')!;
+    await until(() => error.textContent !== '' && document.activeElement === error);
     expect(error.textContent).toBe(text);
     expect(document.activeElement).toBe(error);
     expect(submit.getAttribute('aria-describedby')).toBe(error.id);
@@ -477,7 +481,7 @@ describe('the update dialog', () => {
     await open();
     const dialog = await openUpdate();
     await click(dialog.querySelector('[data-update-submit]'));
-    await flush();
+    await until(() => dialog.querySelector('[data-versions]')?.textContent === 'Version 2026.10.0 → 2026.11.1' && dialog.querySelector('[data-update-error]')?.textContent !== '');
     expect(dialog.querySelector('[data-update-error]')?.textContent).toBe(
       'Der Katalog hat sich inzwischen geändert. Die Angaben sind neu geladen. Prüfe sie und versuche es noch einmal.',
     );
@@ -486,7 +490,7 @@ describe('the update dialog', () => {
     expect(dialog.querySelector('[data-change="egress"]')).toBeNull();
 
     await click(dialog.querySelector('[data-update-submit]'));
-    await flush();
+    await until(() => bodies.length === 2);
     expect(bodies.at(-1)).toEqual({ version: '2026.11.1', manifest_sha256: 'e'.repeat(64), publisher: 'vereinos', consent: ['permissions'] });
   });
 
@@ -500,8 +504,7 @@ describe('the update dialog', () => {
     await open();
     const dialog = await openUpdate();
     await click(dialog.querySelector('[data-update-submit]'));
-    await flush();
-    expect(dialog.querySelector('[data-update-gone]')).not.toBeNull();
+    await until(() => dialog.querySelector('[data-update-gone]') !== null);
     expect(dialog.querySelector('[data-update-submit]')).toBeNull();
     expect(dialog.querySelector('[data-update-error]')?.textContent).not.toBe('');
     expect(document.activeElement).toBe(dialog.querySelector('[data-update-error]'));
@@ -552,9 +555,9 @@ describe('the key file of the backups', () => {
     await open();
     const dialog = await openUpdate();
     await click(dialog.querySelector('[data-update-submit]'));
-    await flush();
+    await eventually(() => need(main().querySelector('[data-job="running"]'), 'progress'));
     await tick();
-    const outcome = main().querySelector<HTMLElement>('[data-outcome="failed"]');
+    const outcome = await eventually(() => need(main().querySelector<HTMLElement>('[data-outcome="failed"]'), 'outcome'));
     expect(outcome?.textContent).toContain('sudo chmod 644 /etc/vereinos/backup-recipients.txt');
     expect(outcome?.textContent).not.toContain('Fehler auf dem Server');
     expect(outcome?.querySelector('a')?.textContent).toContain('So wird der Schlüssel angelegt');
@@ -586,21 +589,17 @@ describe.each(['de', 'en'] as const)('update translations in %s', (language) => 
         [UPDATE]: [() => jsonResponse({ error: 'not_newer' }, 409)],
       }),
     );
-    await renderApp({ path: PATH, settings: { scheme: 'system', language }, i18nOptions });
-    await flush();
-    await flush();
-    await openUpdate();
-    const submit = openDialog()!.querySelector('[data-update-submit]');
+    await open({ language, i18nOptions });
+    const dialog = await openUpdate();
+    const submit = dialog.querySelector('[data-update-submit]');
     if (submit) {
       await click(submit);
-      await flush();
+      await until(() => dialog.querySelector('[data-update-error]')?.textContent !== '');
     }
     window.localStorage.setItem('vos.moduleUpdate.dismissed.imkerei', String(entry.version));
     unmountAll();
     setup(routes({ [CATALOG]: [() => jsonResponse({ modules: [entry] })] }));
-    await renderApp({ path: PATH, settings: { scheme: 'system', language }, i18nOptions });
-    await flush();
-    await flush();
+    await open({ language, i18nOptions });
     await click(card().querySelector('[data-menu]'));
     expect(card().querySelector('[data-menu-update]')).not.toBeNull();
     expect(missing).toEqual([]);
@@ -643,14 +642,14 @@ describe('the tick for postal addresses in the update dialog', () => {
     expect(waiting.textContent).toBe('Bitte zuerst das Häkchen setzen.');
     expect(submit.getAttribute('aria-describedby')).toBe(waiting.id);
     expect(box.querySelector('p')?.textContent).toBe('Neu in dieser Version:');
+    // Refused in the click; the single body below (with address_consent) shows nothing went out here.
     await click(submit);
-    await flush();
     expect(bodies).toEqual([]);
 
     await click(box.querySelector('input[type="checkbox"]'));
     expect(submit.hasAttribute('aria-disabled')).toBe(false);
     await click(submit);
-    await flush();
+    await until(() => bodies.length === 1);
     expect(bodies).toEqual([
       { version: '2026.11.0', manifest_sha256: SHA, publisher: 'vereinos', consent: ['permissions'], address_consent: true },
     ]);
@@ -673,15 +672,13 @@ describe('the tick for postal addresses in the update dialog', () => {
     const dialog = await openUpdate();
     expect(dialog.querySelector('[data-address-consent]')).toBeNull();
     await click(dialog.querySelector('[data-update-submit]'));
-    await flush();
+    await until(() => bodies.length === 1);
     expect(bodies).toEqual([{ version: '2026.11.0', manifest_sha256: SHA, publisher: 'vereinos', consent: ['permissions'] }]);
   });
 
   it('has the texts in English', async () => {
     setup(routes({ [CATALOG]: [() => jsonResponse({ modules: [withAddress()] })] }));
-    await renderApp({ path: PATH, settings: { scheme: 'system', language: 'en' } });
-    await flush();
-    await flush();
+    await open({ language: 'en' });
     const dialog = await openUpdate();
     const box = dialog.querySelector<HTMLElement>('[data-address-consent]')!;
     expect(norm(box.textContent)).toContain('Read postal addresses of members: street, postal code, city and country');

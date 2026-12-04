@@ -571,6 +571,24 @@ describe('a closed year', () => {
     });
   }
 
+  it('confirming over a slow network, the focus goes to the heading of the page once the part is gone', async () => {
+    // The accounts answer later than the checklist: the part to reopen is gone before restore comes.
+    server.delay('GET', /^\/api\/accounts/, 60);
+    server.rights = [RIGHT_READ, RIGHT_CONFIRM];
+    server.addReopening({ year: 2025 });
+    const app = await open();
+    await until(() => app.text().includes(de.closing.reopen.pendingTitle));
+    await click(button(app.container, 'Bestätigen'));
+    const go = button(openDialog(), 'Wiederöffnen');
+    await act(async () => {
+      go.focus();
+      go.click();
+    });
+    await until(() => app.text().includes(de.closing.checks.title));
+    await until(() => document.activeElement?.tagName === 'H1');
+    expect(document.activeElement!.textContent).toBe(app.container.querySelector('#main h1')!.textContent);
+  });
+
   it('another account declines', async () => {
     const r = server.addReopening({ year: 2025 });
     const app = await open();
