@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTION_CLOSE_YEAR, ACTION_FOUR_EYES_OFF, ACTION_REVERSE, type Me, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
+import { ACTION_CLOSE_YEAR, ACTION_FOUR_EYES_OFF, ACTION_REVERSE, type Me, RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
 import shared from '../../../../modules/finanzen/internal/api/testdata/may_decide.json';
 import { permissionsOf } from './rights';
 
@@ -42,11 +42,32 @@ describe('permissionsOf', () => {
     expect(may.mayDecide('constructor')).toBe(false);
   });
 
-  // The cases of the server's TestMayDecide: both read the same file. The
-  // module needs finanzen.lesen to open at all, the table is about the rest.
-  it.each(shared.cases.map((c) => [c.action, c.rights.join(' + '), c.rights, c.want] as const))('mayDecide %s with %s, as the server', (action, _, rights, want) => {
-    expect(shared.cases.length).toBeGreaterThan(0);
-    expect(permissionsOf([RIGHT_READ, ...rights], { account_ids: ['K1'] }).mayDecide(action)).toBe(want);
+  // The cases of the server's TestMayDecide: both read the same file, with
+  // and without finanzen.lesen. A case the server refuses with read_required
+  // is one that finanzen.lesen alone would open.
+  it.each(shared.cases.map((c) => [c.action, c.rights.join(' + '), c.rights, c.want, 'code' in c ? c.code : ''] as const))(
+    'mayDecide %s with %s, as the server',
+    (action, _, rights, want, code) => {
+      expect(shared.cases.length).toBeGreaterThan(0);
+      expect(permissionsOf(rights, { account_ids: ['K1'] }).mayDecide(action)).toBe(want);
+      if (code === 'read_required') expect(permissionsOf([RIGHT_READ, ...rights], { account_ids: ['K1'] }).mayDecide(action)).toBe(true);
+    },
+  );
+
+  it.each<[string, string[], boolean]>([
+    ['bestaetigen alone', [RIGHT_CONFIRM], true],
+    ['buchen alone', [RIGHT_BOOK], true],
+    ['abschliessen alone', [RIGHT_CLOSE], true],
+    ['einrichten alone', [RIGHT_SETUP], true],
+    ['bestaetigen with lesen', [RIGHT_READ, RIGHT_CONFIRM], false],
+    ['teilkasse alone', [RIGHT_SUB_CASH], false],
+    ['teilkasse + bestaetigen', [RIGHT_SUB_CASH, RIGHT_CONFIRM], false],
+    ['pruefen alone', [RIGHT_AUDIT], false],
+    ['nothing', [], false],
+  ])('withoutRead, %s', (_, rights, want) => {
+    const may = permissionsOf(rights, { account_ids: ['K1'] });
+    expect(may.withoutRead).toBe(want);
+    if (want) expect(may.access).toBe(false);
   });
 
   it('the mixed form keeps the rest of finanzen.lesen: no sub cash box alone, the overview but no audit', () => {

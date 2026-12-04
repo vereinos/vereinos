@@ -22,6 +22,14 @@ function defaultDay(e: Entry, today: string): string {
   return today.startsWith(String(e.year)) ? today : `${e.year}-12-31`;
 }
 
+/** The context of a failed reversal: the other half not own (pair), a closed box in the ledger inbox (inbox), reverse otherwise. */
+function errorContext(error: unknown, scopedPair: boolean, inbox: boolean): string {
+  if (!(error instanceof ApiError)) return 'reverse';
+  if (scopedPair && error.status === 404) return 'pair';
+  if (inbox && error.code === 'cash_box_closed') return 'inbox';
+  return 'reverse';
+}
+
 /**
  * Reverses an entry with a day (in the year of the original, not before
  * it, not after today) and a reason. Half of a transfer reverses the
@@ -33,18 +41,21 @@ function defaultDay(e: Entry, today: string): string {
  * second person must confirm and asks for "Storno beantragen"; onDone gets
  * the answer either way, an approval (202) also when the switch changed
  * after the dialog opened. defaultReason fills the reason, which stays
- * changeable (the guided reversal of the ledger inbox, F8-iii-b).
+ * changeable (the guided reversal of the ledger inbox, F8-iii-b); there
+ * (inbox) a closed cash box also says the proposal stays open.
  */
 export function ReverseDialog({
   entry,
   today,
   defaultReason = '',
+  inbox = false,
   onClose,
   onDone,
 }: {
   entry: Entry;
   today: string;
   defaultReason?: string;
+  inbox?: boolean;
   onClose: () => void;
   onDone: (result: ReverseResult) => void;
 }) {
@@ -94,7 +105,7 @@ export function ReverseDialog({
       submit={t(fourEyes ? 'reverse.request' : 'reverse.submit')}
       busy={reverse.isPending}
       error={reverse.error}
-      errorContext={scopedPair && reverse.error instanceof ApiError && reverse.error.status === 404 ? 'pair' : 'reverse'}
+      errorContext={errorContext(reverse.error, scopedPair, inbox)}
       onSubmit={submit}
       onClose={onClose}
     >

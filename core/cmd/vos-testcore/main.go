@@ -9,7 +9,7 @@
 //
 // Usage:
 //
-//	vos-testcore -manifest module.json -secret-file <file> [-rights a,b] [-partial-rights c] [-mixed-rights d] [-auditor-rights e] [-co-auditor-rights f] [-selftest-socket <path> [-group <dir>] [-selfservice <dir>]]
+//	vos-testcore -manifest module.json -secret-file <file> [-rights a,b] [-partial-rights c] [-mixed-rights d] [-auditor-rights e] [-co-auditor-rights f] [-confirm-rights g] [-selftest-socket <path> [-group <dir>] [-selfservice <dir>]]
 //	vos-testcore probe [-members-optional]    exit 0: module ready, 1: not yet, 3: set-up broken
 //
 // -rights may be empty only for a module without provides.rights.
@@ -76,6 +76,7 @@ func run(log *slog.Logger, args []string) error {
 	mixedRights := fs.String("mixed-rights", "", "comma-separated rights of Lea (cookie lea), from provides.rights; empty: none")
 	auditorRights := fs.String("auditor-rights", "", "comma-separated rights of Ina (cookie ina), from provides.rights; empty: none")
 	coAuditorRights := fs.String("co-auditor-rights", "", "comma-separated rights of Ole (cookie ole), from provides.rights; empty: none")
+	confirmRights := fs.String("confirm-rights", "", "comma-separated rights of Vera (cookie vera), from provides.rights; empty: none")
 	socket := fs.String("selftest-socket", "", "unix socket for the self-test page; empty: no self-test")
 	groupDir := fs.String("group", "", "directory of the manifests of the menu group (sdk/testdata/group), served with the self-test; empty: none")
 	selfServiceDir := fs.String("selfservice", "", "directory of the manifests of \"For me\" (sdk/testdata/selfservice), served with the self-test; empty: none")
@@ -90,7 +91,8 @@ func run(log *slog.Logger, args []string) error {
 		return err
 	}
 	cfg := Config{ManifestPath: *manifestPath, Secret: secret, TopbarJS: *topbarJS, NavJS: *navJS, Rights: splitRights(*rights), PartialRights: splitRights(*partialRights), MixedRights: splitRights(*mixedRights),
-		AuditorRights: splitRights(*auditorRights), CoAuditorRights: splitRights(*coAuditorRights), Logger: log}
+		AuditorRights: splitRights(*auditorRights), CoAuditorRights: splitRights(*coAuditorRights),
+		ConfirmRights: splitRights(*confirmRights), Logger: log}
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()

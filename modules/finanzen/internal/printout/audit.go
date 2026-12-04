@@ -37,15 +37,23 @@ const (
 // verdict is a snapshot at the time of the reconciliation. The help says
 // it word for word (TestReconcileHelp).
 const (
-	ReconcileTitle      = "Abstimmung mit den angeschlossenen Bereichen"
-	ReconcileIntro      = "Die Kasse wurde mit den Daten der angeschlossenen Bereiche der Vereinsverwaltung verglichen, zum Beispiel Beiträge oder Spenden. Bereiche, die nicht angeschlossen sind, wurden nicht geprüft."
-	ReconcileVerdict    = "Stand %s: %s Spätere Änderungen sind nicht berücksichtigt."
-	ReconcileRecorded   = "Für diesen Bericht festgehalten am %s."
-	ReconcileAlso       = "Außerdem hat nicht jeder Bereich vollständig geantwortet."
-	ReconcileCutoff     = "Berücksichtigt ab %s."
-	ReconcileNotChecked = "nicht geprüft (%s)"
-	ReconcileIn         = "Einnahmen %s"
-	ReconcileOut        = "Ausgaben %s"
+	ReconcileTitle    = "Abstimmung mit den angeschlossenen Bereichen"
+	ReconcileIntro    = "Die Kasse wurde mit den Daten der angeschlossenen Bereiche der Vereinsverwaltung verglichen, zum Beispiel Beiträge oder Spenden. Bereiche, die nicht angeschlossen sind, wurden nicht geprüft."
+	ReconcileVerdict  = "Stand %s: %s Spätere Änderungen sind nicht berücksichtigt."
+	ReconcileRecorded = "Für diesen Bericht festgehalten am %s."
+	ReconcileAlso     = "Außerdem hat nicht jeder Bereich vollständig geantwortet."
+	// A source disconnected in the inbox (F8-ii-d) was not asked: the
+	// report says so in its own words, without the day of the UI.
+	ReconcileDisconnected     = "der Bereich war zu diesem Zeitpunkt nicht angeschlossen"
+	ReconcileAlsoDisconnected = "Außerdem war nicht jeder Bereich angeschlossen."
+	// The verdict incomplete when only disconnected sources made it so,
+	// and when disconnected sources and ones that did not answer did.
+	ReconcileOnlyDisconnected = "Zu diesem Zeitpunkt war nicht jeder Bereich angeschlossen; was nicht angeschlossen war, wurde nicht geprüft. Ob Kasse und Bereiche übereinstimmten, lässt sich so nicht sagen."
+	ReconcileBothIncomplete   = "Zu diesem Zeitpunkt war nicht jeder Bereich angeschlossen, und nicht jeder angeschlossene hat vollständig geantwortet. Ob Kasse und Bereiche übereinstimmten, lässt sich so nicht sagen."
+	ReconcileCutoff           = "Berücksichtigt ab %s."
+	ReconcileNotChecked       = "nicht geprüft (%s)"
+	ReconcileIn               = "Einnahmen %s"
+	ReconcileOut              = "Ausgaben %s"
 )
 
 // reconcileVerdicts are the sentences of the verdicts, for the time of
@@ -291,17 +299,21 @@ func reconcileSection(rc store.AuditReconciliation) *reconcilePage {
 	verdict := store.ReconciliationVerdict(rc.Sources)
 	sentence := reconcileVerdicts[verdict]
 	out := &reconcilePage{Intro: ReconcileIntro, Recorded: fmt.Sprintf(ReconcileRecorded, signedAt(rc.RecordedAt))}
-	incomplete := false
+	failed, disconnected := false, false
 	for _, s := range rc.Sources {
 		src := reconcileSource{Name: s.Module, Cutoff: fmt.Sprintf(ReconcileCutoff, germanDay(s.CutoffOn))}
 		if s.Name != nil && s.Name.De != "" {
 			src.Name = s.Name.De
 		}
 		if s.State != store.ReconcileComplete || s.Groups == nil {
-			incomplete = true
 			why, ok := reconcileStates[s.State]
-			if !ok {
-				why = s.State
+			switch {
+			case s.State == store.ReconcileDisconnected:
+				disconnected, why = true, ReconcileDisconnected
+			case !ok:
+				failed, why = true, s.State
+			default:
+				failed = true
 			}
 			src.NotChecked = fmt.Sprintf(ReconcileNotChecked, why)
 			out.Sources = append(out.Sources, src)
@@ -330,8 +342,18 @@ func reconcileSection(rc store.AuditReconciliation) *reconcilePage {
 		}
 		out.Sources = append(out.Sources, src)
 	}
-	if verdict == store.VerdictDeviations && incomplete {
-		sentence += " " + ReconcileAlso
+	switch {
+	case verdict == store.VerdictIncomplete && disconnected && failed:
+		sentence = ReconcileBothIncomplete
+	case verdict == store.VerdictIncomplete && disconnected:
+		sentence = ReconcileOnlyDisconnected
+	case verdict == store.VerdictDeviations:
+		if failed {
+			sentence += " " + ReconcileAlso
+		}
+		if disconnected {
+			sentence += " " + ReconcileAlsoDisconnected
+		}
 	}
 	out.Verdict = fmt.Sprintf(ReconcileVerdict, signedAt(rc.CheckedAt), sentence)
 	return out

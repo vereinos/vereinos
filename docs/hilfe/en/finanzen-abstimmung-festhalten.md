@@ -34,7 +34,7 @@ Then follows the verdict with the date and time of the reconciliation, for examp
 
 After that it says “Recorded for this report on …” and, per area, the name, “Taken into account from …” (the cutoff) and the groups with count, income and expenses, for example “assigned to an entry already there” for matched entries.
 
-If an area did not answer completely, it says “not checked” with the reason, for example “not checked (cannot be reached)”. Then it never says that the treasury and the areas matched. The treasury forms the verdict in the report anew each time from the recorded figures.
+If an area did not answer completely, it says “not checked” with the reason, for example “not checked (cannot be reached)”. Then it never says that the treasury and the areas matched. A source [disconnected in the ledger inbox](/hilfe/finanzen-eingangskorb-trennen#abstimmung) was not asked; it says “not checked (the area was not connected at that time)”, and the verdict says that not every area was connected. The treasury forms the verdict in the report anew each time from the recorded figures.
 
 Without a recorded state the section is missing. Only those who may also read the cash book see the report of the draft with this section.
 

@@ -1289,7 +1289,13 @@ export class FakeServer {
     const route = `${method} ${path}`;
     const seg = path.split('/').map(decodeURIComponent);
     const sub = this.subCashOnly();
-    if (!this.rights.includes(RIGHT_READ) && !sub) return no(403, 'forbidden');
+    if (!this.rights.includes(RIGHT_READ) && !sub) {
+      // A right to decide without finanzen.lesen opens GET /api/me and the approvals (only its own, and the counts).
+      const decider = [RIGHT_BOOK, RIGHT_CONFIRM, RIGHT_CLOSE, RIGHT_SETUP].some((r) => this.rights.includes(r));
+      if (decider && route === 'GET /api/me') return this.meAnswer();
+      if (decider && seg[2] === 'approvals') return this.approvalAnswer(method, seg, url, body) ?? no(404, 'not_found');
+      return no(403, 'forbidden');
+    }
     if (sub) {
       const closed = this.subCashClosed(method, route, seg, url, body);
       if (closed) return closed;
@@ -1327,11 +1333,7 @@ export class FakeServer {
       return this.setupAnswer(method, route, seg, body);
     }
 
-    if (route === 'GET /api/me') {
-      const me: Record<string, unknown> = { rights: this.rights, coreUrl: this.coreUrl, today: this.today, clubName: this.clubName, four_eyes: this.settings.four_eyes, approval_notice: this.approvalNotice };
-      if (this.rights.includes(RIGHT_SUB_CASH) && this.subCash !== null) me.sub_cash = { account_ids: [...this.subCash] };
-      return ok(me);
-    }
+    if (route === 'GET /api/me') return this.meAnswer();
     if (route === 'GET /api/settings') return ok(structuredClone(this.settings));
     if (route === 'GET /api/years') return ok(this.years);
     if (route === 'GET /api/accounts') {
@@ -1540,6 +1542,13 @@ export class FakeServer {
     return null;
   }
 
+  /** GET /api/me: rights, links, today and the switches, nothing of the books. */
+  private meAnswer(): Answer {
+    const me: Record<string, unknown> = { rights: this.rights, coreUrl: this.coreUrl, today: this.today, clubName: this.clubName, four_eyes: this.settings.four_eyes, approval_notice: this.approvalNotice };
+    if (this.rights.includes(RIGHT_SUB_CASH) && this.subCash !== null) me.sub_cash = { account_ids: [...this.subCash] };
+    return { status: 200, body: me };
+  }
+
   /** Adds an approval (PENDING, of another account unless mine): of the reversal of an entry unless action says otherwise. */
   addApproval(a: Partial<Approval & { accounts: string[] }> & { object_id: string }): Approval & { accounts: string[] } {
     const e = (a.action ?? 'REVERSE') === 'REVERSE' ? this.entries.find((x) => x.id === a.object_id) : undefined;
@@ -1576,7 +1585,7 @@ export class FakeServer {
     if (!whole && !this.rights.includes(RIGHT_SUB_CASH)) return no(403, 'forbidden');
     // mayDecide of the server (F4d-ii).
     const all = (...r: string[]) => r.every((x) => this.rights.includes(x));
-    const mayDecide = (action: string) =>
+    const inGroup = (action: string) =>
       action === 'REVERSE'
         ? has(RIGHT_BOOK, RIGHT_CONFIRM)
         : action === 'FOUR_EYES_OFF'
@@ -1590,6 +1599,17 @@ export class FakeServer {
                 : action === 'COUNT_DIFFERENCE'
                   ? has(RIGHT_BOOK, RIGHT_CONFIRM)
                   : false;
+    const mayDecide = (action: string) => this.rights.includes(RIGHT_READ) && inGroup(action);
+    if (method === 'GET' && seg[3] === 'waiting') {
+      if (!whole) return no(403, 'forbidden');
+      const counts = new Map<string, number>();
+      let mine = 0;
+      for (const a of this.approvals.filter((x) => x.state === 'PENDING')) {
+        if (a.mine) mine++;
+        else if (inGroup(a.action)) counts.set(a.action, (counts.get(a.action) ?? 0) + 1);
+      }
+      return ok({ waiting: [...counts].sort(([x], [y]) => (x < y ? -1 : 1)).map(([action, count]) => ({ action, count })), mine });
+    }
     const seen = (a: Approval & { accounts: string[] }) =>
       whole ? a.mine || mayDecide(a.action) : a.accounts.length > 0 && a.accounts.every((x) => this.inScope(x));
     if (method === 'GET' && !seg[3]) {
@@ -1598,7 +1618,7 @@ export class FakeServer {
     }
     const a = this.approvals.find((x) => x.id === seg[3]);
     if (method === 'POST' && seg[4] === 'confirm' && !whole) return no(403, 'forbidden');
-    if (method === 'POST' && whole && a && !a.mine && !mayDecide(a.action)) return no(403, 'forbidden');
+    if (method === 'POST' && whole && a && !a.mine && !mayDecide(a.action)) return no(403, inGroup(a.action) ? 'read_required' : 'forbidden');
     if (!a || !seen(a)) return no(404, 'not_found');
     if (method === 'GET' && !seg[4]) return ok(FakeServer.view(a));
     if (method !== 'POST' || body?.confirm !== true) return no(400, 'unconfirmed');

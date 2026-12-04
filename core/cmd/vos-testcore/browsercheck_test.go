@@ -517,9 +517,9 @@ func TestBrowsercheckSpenden(t *testing.T) {
 	if !strings.Contains(core, "-rights spenden.lesen,spenden.verwalten,spenden.bestaetigen,spenden.einrichten -selftest-socket") {
 		t.Errorf("test core not started with the four rights: %q", core)
 	}
-	// Kai, Lea, Ina and Ole hold nothing outside the treasury.
-	if !strings.Contains(core, "-partial-rights  -mixed-rights  -auditor-rights  -co-auditor-rights  -selfservice") {
-		t.Errorf("test core not started without Kai's, Lea's, Ina's and Ole's rights: %q", core)
+	// Kai, Lea, Ina, Ole and Vera hold nothing outside the treasury.
+	if !strings.Contains(core, "-partial-rights  -mixed-rights  -auditor-rights  -co-auditor-rights  -confirm-rights  -selfservice") {
+		t.Errorf("test core not started without Kai's, Lea's, Ina's, Ole's and Vera's rights: %q", core)
 	}
 	for _, want := range []string{":/run/secrets/data_key:ro", ":/run/secrets/restored_at:ro",
 		"VOS_DATA_KEY_FILE=/run/secrets/data_key", "VOS_RESTORED_AT_FILE=/run/secrets/restored_at"} {
@@ -579,7 +579,7 @@ func TestBrowsercheckFinanzen(t *testing.T) {
 	if !strings.Contains(core, "-mixed-rights finanzen.lesen,finanzen.teilkasse -auditor-rights") {
 		t.Errorf("test core not started with Lea's rights: %q", core)
 	}
-	if !strings.Contains(core, "-auditor-rights finanzen.lesen,finanzen.pruefen -co-auditor-rights finanzen.lesen,finanzen.pruefen,finanzen.bestaetigen -selfservice") {
+	if !strings.Contains(core, "-auditor-rights finanzen.lesen,finanzen.pruefen -co-auditor-rights finanzen.lesen,finanzen.pruefen,finanzen.bestaetigen -confirm-rights finanzen.bestaetigen -selfservice") {
 		t.Errorf("test core not started with Ina's and Ole's rights: %q", core)
 	}
 	for _, want := range []string{":/run/secrets/data_key:ro", ":/run/secrets/restored_at:ro",

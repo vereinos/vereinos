@@ -128,6 +128,8 @@
       "restore_unconfirmed_audit": "Nach einer Wiederherstellung ist auch die Kassenprüfung gesperrt, bis die nächsten Belegnummern bestätigt sind. Das macht eine Person mit dem Recht „Abschließen“ im Kassenbuch.",
       "category_missing": "Für die Übertragskorrektur fehlt die Kategorie „Kassendifferenz“, oder sie passt nicht zur Richtung der Korrektur. Lege sie unter Einrichten bei den Kategorien an oder stelle sie auf „beides“. Fehlt dir das Recht Einrichten, bitte eine Person, die es hat.",
       "carry_correction": "Eine Übertragskorrektur lässt sich weder löschen noch stornieren. Ersetzen lässt sie sich nur, wenn das Vorjahr wiedergeöffnet und neu abgeschlossen wird.",
+      "cash_box_closed": "Die Kasse ist geschlossen. Auf ihr wird nichts mehr gebucht, auch kein Storno. Lass sie unter Konten wieder aktivieren (Recht „Kasse einrichten“) und storniere danach.",
+      "cash_box_closed_inbox": "Die Kasse ist geschlossen. Auf ihr wird nichts mehr gebucht, auch kein Storno. Lass sie unter Konten wieder aktivieren (Recht „Kasse einrichten“) und storniere danach. Der Vorschlag bleibt so lange offen.",
       "not_found_pair": "Die Gegenbuchung liegt auf einer Kasse, die du nicht führst – wende dich an den Kassenwart.",
       "not_counted": "Zum Schließen muss die Kasse gezählt sein. Zähle sie zuerst und schließe sie danach.",
       "count_stale": "Nach der letzten Zählung wurde auf der Kasse noch gebucht. Zähle sie noch einmal und schließe sie danach.",
@@ -168,6 +170,7 @@
       "cash_negative_approval": "Das Storno ließ sich nicht buchen: Die Barkasse wäre am {{day}} im Minus. Die Freigabe bleibt offen – vielleicht fehlt noch eine Einnahme davor; bestätige danach noch einmal.",
       "already_reversed_approval": "Das Storno ließ sich nicht buchen: Die Buchung ist inzwischen schon storniert. Die Freigabe bleibt offen – lehne sie ab oder ziehe sie zurück.",
       "carry_correction_approval": "Das Storno ließ sich nicht buchen: Eine Übertragskorrektur lässt sich nicht stornieren. Die Freigabe bleibt offen – lehne sie ab.",
+      "cash_box_closed_approval": "Das Storno ließ sich nicht buchen: Die Kasse ist inzwischen geschlossen. Die Freigabe bleibt offen – lehne sie ab, oder lass die Kasse zuerst wieder aktivieren.",
       "forbidden": "Dafür fehlt dir das Recht.",
       "forbidden_approval": "Diese Freigabe darfst du nicht entscheiden: Dafür fehlt dir das Recht. Die Liste ist neu geladen.",
       "checklist_changed_approval": "Der Abschluss ließ sich nicht ausführen: Seit dem Antrag hat sich etwas geändert, etwa eine neue Buchung oder Zählung. Nichts ist abgeschlossen, die Freigabe bleibt offen. Lehne den Antrag ab und sag der Person, die ihn gestellt hat, Bescheid: Sie prüft die Prüfliste auf der Seite „Jahresabschluss“ und stellt einen neuen Antrag.",
@@ -232,7 +235,8 @@
       "setting_changed_approvalSettingMine": "Die Rolle für Benachrichtigungen ist nicht mehr die vom Antrag. Ziehe deinen Antrag zurück und beantrage die Rolle neu.",
       "unknown_role_approvalSetting": "Die beantragte Rolle gibt es im Verein nicht mehr. Nichts ist geändert, die Freigabe bleibt offen. Lehne den Antrag ab oder bitte die beantragende Person um einen neuen Antrag mit einer Rolle, die es gibt.",
       "unknown_role_approvalSettingMine": "Die beantragte Rolle gibt es im Verein nicht mehr. Ziehe deinen Antrag zurück und beantrage eine Rolle, die es gibt.",
-      "approval_pending_settings": "Für die Rolle für Benachrichtigungen wartet schon ein Antrag auf Freigabe. Nichts ist gespeichert. Unter „Freigaben“ lässt er sich bestätigen, ablehnen oder zurückziehen; danach kannst du neu beantragen."
+      "approval_pending_settings": "Für die Rolle für Benachrichtigungen wartet schon ein Antrag auf Freigabe. Nichts ist gespeichert. Unter „Freigaben“ lässt er sich bestätigen, ablehnen oder zurückziehen; danach kannst du neu beantragen.",
+      "read_required": "Dafür brauchst du zusätzlich das Recht „Kassenbuch, Konten und Auswertungen ansehen“. Das vergibt, wer im Verein Rollen verwalten darf."
     }
   },
   "banner": {
@@ -276,6 +280,17 @@
     "reversePairForeign": "Diese Umbuchung kann nur der Kassenwart stornieren.",
     "reversePairWhy": "Warum?",
     "reversePairWhyLabel": "Warum? (Buchung {{number}})",
+    "reverseClosed": "Storno nicht möglich: Kasse „{{name}}“ ist geschlossen.",
+    "reverseClosedWhy": "Warum? Wie weiter?",
+    "reverseClosedWhyLabel": "Warum? Wie weiter? (Buchung {{number}})",
+    "reverseClosedReason": "Auf einer geschlossenen Kasse wird nichts mehr gebucht, auch kein Storno.",
+    "reverseClosedNext": "Wer „Kasse einrichten“ hat, aktiviert sie unter Konten wieder. Danach stornieren und die Kasse neu zählen und schließen.",
+    "reverseClosedNextFourEyes": "Wer „Kasse einrichten“ hat, beantragt unter Konten, sie wieder zu aktivieren. Danach stornieren und die Kasse neu zählen und schließen. Das Aktivieren und auch das Storno bestätigt je eine zweite Person, die dazu „Kassenbuch, Konten und Auswertungen ansehen“ braucht.",
+    "reverseClosedAsk": "Frag den Vorstand oder die Kasse.",
+    "toAccounts": "Zu den Konten",
+    "toAccountsLabel": "Zu den Konten (Buchung {{number}})",
+    "reverseClosedHelp": "Stornieren nach dem Schließen",
+    "reverseClosedHelpLabel": "Stornieren nach dem Schließen (Buchung {{number}})",
     "unknownCategory": "unbekannte Kategorie",
     "col": {
       "number": "Beleg",
@@ -516,7 +531,8 @@
       "requestOff": "Ausschalten beantragen",
       "offRequested": "Ausschalten beantragt – wartet auf Freigabe durch eine zweite Person mit „Bestätigen“ oder „Einrichten“. {{notice}}",
       "waiting": "Ausschalten beantragt – wartet auf Freigabe durch eine zweite Person mit „Bestätigen“ oder „Einrichten“. Bis dahin bleibt es eingeschaltet. {{notice}}",
-      "toApprovals": "Zu den Freigaben"
+      "toApprovals": "Zu den Freigaben",
+      "whoRead": "Jeweils zusammen mit „Kassenbuch, Konten und Auswertungen ansehen“: Wer entscheidet, sieht, worüber."
     }
   },
   "accounts": {
@@ -1101,7 +1117,10 @@
       "cash_counted": {
         "title": "Jede Barkasse ist am 31.12. gezählt",
         "fail": "Diese Barkassen sind am 31.12.{{year}} nicht gezählt, oder die letzte Zählung des Tages ergibt nicht den Bestand laut Buch. Wähle beim Zählen den 31.12.{{year}}.",
-        "action": "{{account}} zählen"
+        "action": "{{account}} zählen",
+        "closed": "{{account}} ist geschlossen, hat aber laut Buch noch Bestand: wieder aktivieren, am 31.12.{{year}} zählen, schließen.",
+        "closedWho": "Wieder aktivieren darf, wer „Kasse einrichten“ hat.",
+        "toAccounts": "Zu den Konten"
       },
       "no_drafts": {
         "title": "Keine offenen Entwürfe aus dem Jahr",
@@ -2014,6 +2033,14 @@
       "declineTitle": "Antrag ablehnen?",
       "declineText": "Die Kasse bleibt offen. Ein neuer Antrag ist danach möglich.",
       "declineDone": "Antrag abgelehnt. Die Kasse bleibt offen."
+    },
+    "readNotice": {
+      "title": "Neu: Entscheiden braucht das Leserecht",
+      "text": "Seit dieser Version braucht Bestätigen und Ablehnen auch das Recht „{{read}}“. Wer nur „{{confirm}}“ hat, sieht nur noch, dass Freigaben warten. Öffne solche Rollen in der Rollenverwaltung und speichere sie: Das System trägt das Leserecht dabei von selbst ein.",
+      "confirmRight": "Freigaben als zweite Person bestätigen",
+      "ok": "Verstanden",
+      "roles": "Rollen verwalten",
+      "help": "Wer entscheiden darf"
     }
   },
   "approvalNotice": {
@@ -2147,7 +2174,9 @@
         "label": "Stichtag",
         "hintDefault": "Vorschlag: 1. Januar des frühesten offenen Geschäftsjahres.",
         "need": "Bitte wähle einen Tag.",
-        "help": "Hilfe zum Stichtag"
+        "help": "Hilfe zum Stichtag",
+        "reconnect": "Vorschläge mit dem Grund „Quelle getrennt“ kommen ab dem neuen Stichtag als offene Vorschläge zurück, außer die Quelle hat sie ersetzt oder storniert. Die vor dem Stichtag stehen unter „Ignoriert“ mit „vor dem Stichtag“. Was du selbst ignoriert hast, bleibt ignoriert. Doppelt kommt nichts.",
+        "reconnectHelp": "Hilfe zum Wieder anschließen"
       },
       "check": {
         "title": "Prüfen und anschließen",
@@ -2240,7 +2269,8 @@
       "conflict": "Konflikt ignoriert",
       "new_rev": "neuerer Stand da",
       "old_rev": "älterer Stand",
-      "reversed": "von der Quelle storniert"
+      "reversed": "von der Quelle storniert",
+      "disconnected": "Quelle getrennt"
     },
     "entry": {
       "title": "Vorschlag",
@@ -2390,7 +2420,10 @@
       "not_matched": "Dieser Vorschlag ist nicht mehr verknüpft. Die Seite ist neu geladen.",
       "not_unlinkable": "Lösen geht bei diesem Vorschlag nicht mehr: Die Quelle hat den Eintrag geändert oder storniert, oder das Geschäftsjahr ist abgeschlossen. Die Seite ist neu geladen.",
       "entry_mismatch": "Diese Buchung passt nicht (mehr) zum Vorschlag. Die Liste ist neu geladen; wähle eine andere oder buche den Vorschlag.",
-      "entry_linked": "Diese Buchung gehört schon zu einem anderen Vorschlag und zählt dort. Wähle eine andere oder ignoriere diesen Vorschlag."
+      "entry_linked": "Diese Buchung gehört schon zu einem anderen Vorschlag und zählt dort. Wähle eine andere oder ignoriere diesen Vorschlag.",
+      "source_disconnected": "Diese Quelle ist getrennt. Schließe sie wieder an, wenn du von ihr abholen oder ihren Stichtag ändern willst. Die Seite zeigt jetzt den aktuellen Stand.",
+      "source_changed": "Die Zahl der offenen Vorschläge hat sich geändert, getrennt wurde nichts. Die Seite zeigt jetzt den aktuellen Stand – prüfe ihn und trenne dann noch einmal.",
+      "disconnect_booked": "Trennen geht nicht mehr: Von dieser Quelle ist inzwischen etwas gebucht oder verknüpft. Eine stornierte Buchung zählt weiter mit. Ist nur verknüpft, löse erst die Verknüpfungen. Die Seite zeigt jetzt den aktuellen Stand."
     },
     "later": {
       "text": "Du hast angefangen, eine Quelle anzuschließen.",
@@ -2456,8 +2489,11 @@
       "why": {
         "newer_rev": "Zurücknehmen geht nicht mehr: Die Quelle hat inzwischen einen neueren Stand dieses Eintrags geliefert. Entscheide über den neueren Stand.",
         "reversed": "Zurücknehmen geht nicht mehr: Die Quelle hat diesen Eintrag storniert, oder er ist selbst ein Storno, das sich mit seinem Eintrag aufhebt.",
-        "before_cutoff": "Zurücknehmen geht nicht: Der Tag des Eintrags liegt vor dem Stichtag der Quelle. Er kommt wieder, wenn du den Stichtag früher setzt."
-      }
+        "before_cutoff": "Zurücknehmen geht nicht: Der Tag des Eintrags liegt vor dem Stichtag der Quelle. Er kommt wieder, wenn du den Stichtag früher setzt.",
+        "disconnected": "Zurücknehmen geht nicht: Die Quelle dieses Vorschlags ist getrennt. Er kommt wieder, wenn du die Quelle wieder anschließt."
+      },
+      "disconnected": "Dieser Vorschlag ist ignoriert, weil seine Quelle getrennt ist. Schließt du die Quelle wieder an, kommt er als offener Vorschlag zurück, wenn sein Tag nicht vor dem neuen Stichtag liegt.",
+      "toDisconnected": "Zur getrennten Quelle"
     },
     "unlink": {
       "title": "Verknüpfung lösen",
@@ -2575,6 +2611,39 @@
       "noBooked": "Nichts davon ist aus dem Eingangskorb gebucht. Hast du die Zahlung von Hand gebucht, storniere sie im Kassenbuch. Ignoriere den Vorschlag mit „ändert nichts“.",
       "help": "Hilfe zum geführten Storno",
       "helpApproval": "Hilfe zur Freigabe"
+    },
+    "disconnect": {
+      "open": "Quelle trennen",
+      "openLabel": "Quelle trennen: {{name}}",
+      "askTitle": "Quelle {{name}} trennen?",
+      "ask_one": "1 offener Vorschlag wird ignoriert (Grund „Quelle getrennt“).",
+      "ask_other": "{{count}} offene Vorschläge werden ignoriert (Grund „Quelle getrennt“).",
+      "askNone": "Es gibt keine offenen Vorschläge.",
+      "conflicts_one": "1 offener Konflikt bleibt offen. Du kannst ihn danach nur noch behalten.",
+      "conflicts_other": "{{count}} offene Konflikte bleiben offen. Du kannst sie danach nur noch behalten.",
+      "after": "Danach holt die Kasse nichts mehr ab und meldet keine Störungen. Gelöscht wird nichts; du kannst die Quelle wieder anschließen.",
+      "changed_one": "Die Zahl der offenen Vorschläge hat sich inzwischen geändert, getrennt wurde nichts. Jetzt ist es 1 offener Vorschlag. Prüfe die Zahl und trenne dann noch einmal.",
+      "changed_other": "Die Zahl der offenen Vorschläge hat sich inzwischen geändert, getrennt wurde nichts. Jetzt sind es {{count}} offene Vorschläge. Prüfe die Zahl und trenne dann noch einmal.",
+      "confirm": "Trennen",
+      "help": "Hilfe zum Trennen",
+      "done": "{{name}} ist getrennt.",
+      "doneIgnored_one": "1 offener Vorschlag steht jetzt unter „Ignoriert“ (Quelle getrennt).",
+      "doneIgnored_other": "{{count}} offene Vorschläge stehen jetzt unter „Ignoriert“ (Quelle getrennt).",
+      "doneNone": "Offene Vorschläge gab es keine.",
+      "blocked": "Trennen geht nicht, weil schon Vorschläge dieser Quelle gebucht oder verknüpft sind. Eine stornierte Buchung zählt weiter mit.",
+      "blockedLinked": "Ist nur verknüpft, löse die Verknüpfungen, dann lässt sich die Quelle trennen.",
+      "blockedBooked": "Weil etwas gebucht ist, bleibt die Quelle angeschlossen. Einzelne Vorschläge kannst du weiter ignorieren.",
+      "toLinked": "Verknüpfte Vorschläge ansehen",
+      "whyNot": "Hilfe: Warum Trennen nicht geht"
+    },
+    "disconnected": {
+      "since": "Getrennt seit {{date}}",
+      "meaning": "Die Kasse holt von dieser Quelle nichts ab und meldet keine Störungen. Ihre Vorschläge bleiben erhalten: Offene stehen unter „Ignoriert“ mit „Quelle getrennt“ und kommen beim Wiederanschließen zurück.",
+      "conflicts_one": "1 Konflikt ist noch offen. Behalte ihn, sonst lässt sich das Jahr nicht abschließen.",
+      "conflicts_other": "{{count}} Konflikte sind noch offen. Behalte sie, sonst lässt sich das Jahr nicht abschließen.",
+      "reconnect": "Wieder anschließen",
+      "reconnectLabel": "Wieder anschließen: {{name}}",
+      "help": "Hilfe zum Wieder anschließen"
     }
   },
   "countApproval": {
@@ -2677,7 +2746,8 @@
       "busy": "ausgelastet",
       "too_many": "zu viele Einträge",
       "changed": "hat sich während der Abstimmung geändert",
-      "timeout": "Zeit abgelaufen"
+      "timeout": "Zeit abgelaufen",
+      "disconnected": "getrennt seit {{date}}"
     },
     "todo": {
       "unavailable": "Die Quelle hat nicht geantwortet. Später erneut abgleichen; bleibt es so, die Administration fragen.",
@@ -2686,7 +2756,8 @@
       "busy": "Das System ist gerade ausgelastet. In ein paar Minuten erneut abgleichen.",
       "too_many": "Die Quelle hat in diesem Jahr mehr Einträge, als eine Abstimmung lesen kann (100.000). Bitte der Administration melden.",
       "changed": "Die Quelle wurde gerade aus einer Sicherung wiederhergestellt oder neu eingerichtet. Erneut abgleichen.",
-      "timeout": "Die Quellen werden nacheinander gefragt; die Zeit war um, bevor diese fertig war. Erneut abgleichen; bleibt es so, die Administration fragen."
+      "timeout": "Die Quellen werden nacheinander gefragt; die Zeit war um, bevor diese fertig war. Erneut abgleichen; bleibt es so, die Administration fragen.",
+      "disconnected": "Die Quelle ist im Eingangskorb getrennt, deshalb fragt die Kasse sie nicht ab. Wer buchen darf, kann sie dort wieder anschließen; danach erneut abgleichen. Sonst bleibt es so."
     },
     "finding": {
       "clean": "Passt: Alles aus dieser Quelle ist in der Kasse angekommen und entschieden.",
@@ -2732,6 +2803,8 @@
     "missingItem": "Kennung des Eintrags: {{id}} (Version {{rev}})",
     "goneItem": "{{day}} · {{kind}} · {{amount}} · {{state}}",
     "truncated": "Hier stehen die ersten {{max}} von {{count}}.",
+    "disconnected": "Eine getrennte Quelle wird nicht abgefragt. Solange sie getrennt ist, lautet das Ergebnis nie „passt“, auch wenn alles andere übereinstimmt.",
+    "onlyDisconnected": "Mindestens eine Quelle ist im Eingangskorb getrennt und wurde darum nicht abgefragt. Solange das so ist, lautet das Ergebnis nie „passt“, auch wenn alles andere übereinstimmt. Soll sie geprüft werden, im Eingangskorb wieder anschließen.",
     "record": {
       "heading": "Festgehaltener Stand für den Prüfbericht",
       "help": "Hilfe zum Festhalten",
@@ -2756,6 +2829,7 @@
         "no_sources": "keine Quelle angeschlossen",
         "deviations": "Kasse und Quellen weichen ab",
         "incomplete": "nicht jede Quelle hat vollständig geantwortet",
+        "disconnected": "eine Quelle war getrennt und wurde nicht abgefragt",
         "pending": "noch nicht alles abgeholt oder entschieden",
         "ok": "Kasse und Quellen stimmen überein"
       },
@@ -2779,6 +2853,37 @@
         "auditor_is_bookkeeper": "Ihr habt in diesem Jahr an der Kasse mitgearbeitet und könnt darum nichts festhalten. Das macht eine andere Person mit dem Recht „Kasse prüfen“.",
         "restore_unconfirmed": "Nach einer Wiederherstellung ist das Festhalten gesperrt, bis die nächsten Belegnummern bestätigt sind. Fragt den Kassenwart und haltet danach fest."
       }
+    }
+  },
+  "missingRead": {
+    "title": "Freigaben warten auf dich",
+    "titleNone": "Gerade wartet keine Freigabe auf dich",
+    "text": "Um sie zu prüfen, brauchst du zusätzlich das Recht „{{right}}“. Das vergibt, wer im Verein Rollen verwalten darf.",
+    "textNone": "Kommt eine dazu, brauchst du zum Prüfen zusätzlich das Recht „{{right}}“. Das vergibt, wer im Verein Rollen verwalten darf.",
+    "right": "Kassenbuch, Konten und Auswertungen ansehen",
+    "mine_one": "Du hast selbst {{count}} Antrag gestellt, der auf eine zweite Person wartet. Ohne das Recht läuft er nach 7 Tagen ab, wenn ihn niemand entscheidet.",
+    "mine_other": "Du hast selbst {{count}} Anträge gestellt, die auf eine zweite Person warten. Ohne das Recht laufen sie nach 7 Tagen ab, wenn sie niemand entscheidet.",
+    "toDesk": "Zum Schreibtisch",
+    "help": "Wer entscheiden darf, in der Hilfe",
+    "action": {
+      "REVERSE_one": "{{count}} Storno",
+      "REVERSE_other": "{{count}} Stornos",
+      "COUNT_DIFFERENCE_one": "{{count}} Zählung mit Differenz",
+      "COUNT_DIFFERENCE_other": "{{count}} Zählungen mit Differenz",
+      "CLOSE_YEAR_one": "{{count}} Jahresabschluss",
+      "CLOSE_YEAR_other": "{{count}} Jahresabschlüsse",
+      "OPEN_CASH_BOX_one": "{{count}} neue Kasse",
+      "OPEN_CASH_BOX_other": "{{count}} neue Kassen",
+      "CLOSE_CASH_BOX_one": "{{count}} Kasse zum Schließen",
+      "CLOSE_CASH_BOX_other": "{{count}} Kassen zum Schließen",
+      "ACCOUNT_CHANGE_one": "{{count}} Kontoänderung",
+      "ACCOUNT_CHANGE_other": "{{count}} Kontoänderungen",
+      "SETTING_CHANGE_one": "{{count}} Änderung der Einstellungen",
+      "SETTING_CHANGE_other": "{{count}} Änderungen der Einstellungen",
+      "FOUR_EYES_OFF_one": "{{count}} Antrag, das Vier-Augen-Prinzip auszuschalten",
+      "FOUR_EYES_OFF_other": "{{count}} Anträge, das Vier-Augen-Prinzip auszuschalten",
+      "other_one": "{{count}} weitere Freigabe",
+      "other_other": "{{count}} weitere Freigaben"
     }
   }
 }

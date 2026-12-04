@@ -413,7 +413,7 @@ func openInbox(ctx context.Context, tx *sql.Tx, year int) ([]string, ClosingInbo
 // disturbedSources returns the module IDs of the connected sources whose
 // last fetch failed, from the own database only.
 func disturbedSources(ctx context.Context, tx *sql.Tx) ([]string, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT module FROM ledger_sources WHERE failures > 0 OR last_error IS NOT NULL ORDER BY module`)
+	rows, err := tx.QueryContext(ctx, `SELECT module FROM ledger_sources WHERE (failures > 0 OR last_error IS NOT NULL) AND disconnected_at IS NULL ORDER BY module`)
 	if err != nil {
 		return nil, fmt.Errorf("store: disturbed sources: %w", err)
 	}

@@ -34,7 +34,7 @@ Dann folgt das Urteil mit Tag und Uhrzeit der Abstimmung, etwa: „Stand 14.02.2
 
 Danach steht „Für diesen Bericht festgehalten am …“ und je Bereich der Name, „Berücksichtigt ab …“ (der Stichtag) und die Gruppen mit Anzahl, Einnahmen und Ausgaben, etwa „einer schon vorhandenen Buchung zugeordnet“ für verknüpfte Einträge.
 
-Hat ein Bereich nicht vollständig geantwortet, steht bei ihm „nicht geprüft“ mit dem Grund, etwa „nicht geprüft (nicht erreichbar)“. Dann steht nie, dass Kasse und Bereiche zusammenpassten. Die Kasse bildet das Urteil im Bericht jedes Mal neu aus den festgehaltenen Zahlen.
+Hat ein Bereich nicht vollständig geantwortet, steht bei ihm „nicht geprüft“ mit dem Grund, etwa „nicht geprüft (nicht erreichbar)“. Dann steht nie, dass Kasse und Bereiche zusammenpassten. Eine im [Eingangskorb getrennte Quelle](/hilfe/finanzen-eingangskorb-trennen#abstimmung) wurde nicht gefragt; bei ihr steht „nicht geprüft (der Bereich war zu diesem Zeitpunkt nicht angeschlossen)“, und das Urteil sagt, dass nicht jeder Bereich angeschlossen war. Die Kasse bildet das Urteil im Bericht jedes Mal neu aus den festgehaltenen Zahlen.
 
 Ohne festgehaltenen Stand fehlt der Abschnitt. Den Bericht des Entwurfs mit diesem Abschnitt sieht nur, wer auch das Kassenbuch lesen darf.
 

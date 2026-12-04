@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
+import { pageFetch } from '../../src/fetch.ts';
 import { day } from '../../src/i18n.ts';
 import { accountLabel, BANK, expectHelp, plain, signIn, slot, status, t } from './steps.ts';
 
@@ -16,7 +17,10 @@ async function mainText(page: Page): Promise<string> {
 // step with change money from K1, counted with takings and closed back
 // to K1: the counted balance goes back and the box is deactivated. K1
 // gets the change money and the takings; no other flow checks its
-// balance, the number of accounts or F<n>.
+// balance, the number of accounts or F<n>. Then the return cannot be
+// reversed (F3a-v): the cash book of K1 shows a note instead of the
+// button, and the server refuses with 409 cash_box_closed. The refusal
+// changes nothing, so the box stays as the flow left it.
 test('Festkasse öffnen, zählen, schließen', async ({ page, vos }, info) => {
   test.setTimeout(180_000);
   const n = slot(info);
@@ -90,4 +94,40 @@ test('Festkasse öffnen, zählen, schließen', async ({ page, vos }, info) => {
   await page.goto('/accounts');
   const row = page.locator('main li, main tr').filter({ hasText: name });
   await expect(row.getByText(t('accounts.inactive'), { exact: true })).toBeVisible();
+
+  // The return on K1, page by page: the cash book lists by number.
+  await page.goto('/');
+  await page.getByRole('button', { name: accountLabel(BANK), exact: true }).click();
+  const returned = page.locator('main li, main tr').filter({ hasText: `Kassenbestand bei Schließung ${name}` });
+  const more = page.getByRole('button', { name: t('ledger.more'), exact: true });
+  await expect.poll(async () => {
+    if ((await returned.count()) === 0 && (await more.isVisible())) await more.click();
+    return returned.count();
+  }).toBe(1);
+  const note = returned.locator('[data-closed-box]');
+  await expect(note).toContainText(t('ledger.reverseClosed', { name }));
+  await expect(returned.getByRole('button', { name: t('ledger.reverse'), exact: true })).toHaveCount(0);
+  // One line; "Warum? Wie weiter?" opens the next step and the links.
+  const why = note.getByRole('button', { name: new RegExp(`^${t('ledger.reverseClosedWhy').replace(/[?]/g, '\\?')}`) });
+  await expect(why).toHaveAttribute('aria-expanded', 'false');
+  await expect(note.getByText(t('ledger.reverseClosedNext'))).toBeHidden();
+  await note.scrollIntoViewIfNeeded();
+  await vos.check('Rückbuchung nach dem Schließen, Hinweis zugeklappt');
+  await why.click();
+  await expect(why).toHaveAttribute('aria-expanded', 'true');
+  await expect(note).toContainText(t('ledger.reverseClosedNext'));
+  await expect(note.getByRole('link', { name: new RegExp(`^${t('ledger.toAccounts')}`) })).toHaveAttribute('href', /\/accounts$/);
+  await expect(note.getByRole('link', { name: new RegExp(`^${t('ledger.reverseClosedHelp')}`) })).toHaveAttribute('href', /\/hilfe\/finanzen-festkasse#storno$/);
+  await note.scrollIntoViewIfNeeded();
+  await vos.check('Rückbuchung nach dem Schließen, Hinweis aufgeklappt');
+
+  // Asked anyway, the server refuses: nothing is booked on a closed box.
+  const accounts = JSON.parse((await pageFetch(page, 'GET', '/api/accounts')).text) as { accounts: { id: string; code: string }[] };
+  const box = accounts.accounts.find((a) => a.code === code)!;
+  const list = JSON.parse((await pageFetch(page, 'GET', `/api/entries?account_id=${box.id}&year=${year}`)).text) as { entries: { id: string; kind: string }[] };
+  const out = list.entries.filter((e) => e.kind === 'TRANSFER_OUT').at(-1)!;
+  vos.expectAnswer(`/api/entries/${out.id}/reverse`, 409);
+  const refused = await pageFetch(page, 'POST', `/api/entries/${out.id}/reverse`, { booked_on: day(), reason: `Storno-Probe ${code}` });
+  expect(refused.status, refused.text).toBe(409);
+  expect(JSON.parse(refused.text).error).toBe('cash_box_closed');
 });

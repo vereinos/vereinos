@@ -108,7 +108,7 @@ func (k *korb) bookRow(n int64) store.Entry {
 }
 
 // TestInboxDecisionRoutes: the table of routes holds the rights of F8-ii,
-// F8-ii-b and F8-ii-e, no route of the inbox opens to a sub cash box; reading needs lesen,
+// F8-ii-b, F8-ii-d and F8-ii-e, no route of the inbox opens to a sub cash box; reading needs lesen,
 // deciding lesen and buchen (AK 2, 4).
 func TestInboxDecisionRoutes(t *testing.T) {
 	k := newKorb(t)
@@ -120,7 +120,7 @@ func TestInboxDecisionRoutes(t *testing.T) {
 		"GET /api/inbox/{n}": {RightRead}, "GET /api/inbox/{n}/candidates": {RightRead}, "POST /api/inbox/{n}/book": readBook, "POST /api/inbox/{n}/match": readBook,
 		"POST /api/inbox/{n}/ignore": readBook, "POST /api/inbox/{n}/conflict": readBook,
 		"POST /api/inbox/sources/{module}/cutoff": readBook, "POST /api/inbox/{n}/reopen": readBook,
-		"POST /api/inbox/{n}/unlink": readBook,
+		"POST /api/inbox/{n}/unlink": readBook, "POST /api/inbox/sources/{module}/disconnect": readBook,
 	}
 	for _, rt := range k.srv.routes() {
 		if !strings.Contains(rt.pattern, "/api/inbox") {
@@ -152,10 +152,10 @@ func TestInboxDecisionRoutes(t *testing.T) {
 		wantError(t, k.do(partialOnly, "GET", path, nil), http.StatusForbidden, "forbidden")
 		wantError(t, k.do(booker, "GET", path, nil), http.StatusForbidden, "forbidden")
 	}
-	for _, action := range []string{"book", "match", "ignore", "conflict", "reopen", "unlink", "cutoff"} {
+	for _, action := range []string{"book", "match", "ignore", "conflict", "reopen", "unlink", "cutoff", "disconnect"} {
 		target := fmt.Sprintf("/api/inbox/%d/%s", n, action)
-		if action == "cutoff" {
-			target = "/api/inbox/sources/beitraege/cutoff"
+		if action == "cutoff" || action == "disconnect" {
+			target = "/api/inbox/sources/beitraege/" + action
 		}
 		for _, c := range []*http.Cookie{reader, booker, partialOnly} {
 			wantError(t, k.do(c, "POST", target, map[string]any{}), http.StatusForbidden, "forbidden")
@@ -738,7 +738,7 @@ func TestInboxNewRevision(t *testing.T) {
 				if !strings.Contains(w.Body.String(), `"approval_id":"`+a.ID+`"`) {
 					t.Fatalf("%s", w.Body.String())
 				}
-				second := k.signIn("sub-zweite", RightConfirm)
+				second := k.signIn("sub-zweite", RightRead, RightConfirm)
 				mustStatus(t, k.do(second, "POST", "/api/approvals/"+a.ID+"/confirm", confirmBody(a.PayloadSHA256)), http.StatusOK)
 			} else {
 				mustStatus(t, k.reverse(first.ID, map[string]any{"booked_on": "2026-11-25", "reason": "Neue Fassung"}), http.StatusCreated)
@@ -817,7 +817,7 @@ func TestInboxReverseApprovalID(t *testing.T) {
 	check("pending", n, a.ID, all(true, true))
 	check("pending other", m, b.ID, all(true, true))
 
-	second := k.signIn("sub-zweite", RightConfirm)
+	second := k.signIn("sub-zweite", RightRead, RightConfirm)
 	mustStatus(t, k.do(second, "POST", "/api/approvals/"+a.ID+"/confirm", confirmBody(a.PayloadSHA256)), http.StatusOK)
 	check("booked", n, "", all(false, false))
 

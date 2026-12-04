@@ -3,7 +3,7 @@ import { expect, test, type Vos } from '../../src/check.ts';
 import { withLock } from '../../src/core.ts';
 import { pageFetch } from '../../src/fetch.ts';
 import { accountLabel, BANK, bookIt, input, openMenuEntry, plain, slot, status, t } from '../finanzen/steps.ts';
-import { accountId, FOUR_EYES, OLE, pastYears, show, signIn, signInAs, statementField, STATEMENT, closeButton } from './years.ts';
+import { accountId, FOUR_EYES, OLE, pastYears, show, signIn, signInAs, statementField, STATEMENT, closeButton, VERA } from './years.ts';
 
 // Four eyes in the pass "Vorjahr" (own database): the switch holds for the
 // whole treasury, so in the first pass it would disturb the flows storno,
@@ -190,6 +190,13 @@ test('Freigaben mit zweiter Person', async ({ page, vos }, info) => {
         // 3. On "Freigaben" her own: no "Bestätigen".
         await status(page, t('reverse.requested', { number, ...notice })).getByRole('link', { name: t('reverse.toApprovals'), exact: true }).click();
         await expect(page.getByRole('heading', { level: 1, name: t('approvals.title') })).toBeVisible();
+        // Anna sets up: the notice that deciding needs the right to read (2026.11.72), until "Verstanden".
+        const readNotice = page.locator('[data-read-notice]');
+        await expect(readNotice.getByText(t('approvals.readNotice.title'), { exact: true })).toBeVisible();
+        await show(readNotice);
+        await vos.check('Freigaben, Hinweis Leserecht für Einrichtende');
+        await readNotice.getByRole('button', { name: t('approvals.readNotice.ok'), exact: true }).click();
+        await expect(readNotice).toHaveCount(0);
         const mine = card(page, number);
         await expect(mine.getByText(t('approvals.mine'), { exact: true })).toBeVisible();
         await expect(mine.getByText(t('approvals.mineText', notice), { exact: true })).toBeVisible();
@@ -1052,6 +1059,88 @@ test('Rolle für Benachrichtigungen mit Freigabe', async ({ page, vos }, info) =
         // off, then the role of before at once.
         await fourEyesOff(page, info);
         expect((await putRole(page, before)).status, 'the role of before').toBe(200);
+      }
+    }),
+  );
+});
+
+// 2026.11.72: deciding needs finanzen.lesen. Anna asks for a reversal and
+// to switch four eyes off; Ole (lesen, bestaetigen) sees "Bestätigen" red
+// only for the reversal; Vera (bestaetigen without lesen) gets the page
+// of the missing right on every route, and a direct confirmation is 403
+// read_required. Nothing is decided: fourEyesOff withdraws Anna's
+// requests and switches off. Under the lock of last year first, then
+// FOUR_EYES.
+test('Freigaben ohne Leserecht', async ({ page, vos }, info) => {
+  test.setTimeout(240_000);
+  const n = slot(info);
+  await signIn(page);
+  const { open } = await pastYears(page);
+  const year = open + 1;
+  const account = await accountId(page, BANK.code);
+  await withLock('finanzen-vorjahr-y1', () =>
+    withLock(FOUR_EYES, async () => {
+      try {
+        await fourEyesOff(page, info);
+        await fourEyesOn(page);
+        const number = await income(page, `6${n},00`, `Leserecht-Probe ${n}`);
+        await request(page, null, account, year, number, 'Doppelt erfasst');
+        const got = await pageFetch(page, 'GET', '/api/settings');
+        const settings = JSON.parse(got.text) as { small_business: boolean; notify_role: string };
+        const asked = await pageFetch(page, 'PUT', '/api/settings', {
+          small_business: settings.small_business,
+          notify_role: settings.notify_role === 'vorstand' ? null : settings.notify_role,
+          four_eyes: false,
+        });
+        expect(asked.status, 'asking to switch four eyes off').toBe(202);
+        const reversal = (await pendingOf(page)).find((a) => a.action === 'REVERSE');
+        expect(reversal, 'the open reversal').toBeDefined();
+
+        // 1. Ole: the dialog of switching off has the usual button, that of the reversal the red one.
+        await signInAs(page, info, OLE);
+        await page.goto('/approvals');
+        const title = t('approvals.fourEyesOff.title');
+        await openCard(page, title).getByRole('button', { name: t('approvals.decideLabel', { verb: t('approvals.confirm'), title }), exact: true }).click();
+        const plainDialog = page.getByRole('dialog', { name: t('approvals.fourEyesOff.confirmTitle') });
+        const plainButton = plainDialog.getByRole('button', { name: t('approvals.fourEyesOff.confirmButton'), exact: true });
+        await expect(plainButton).toHaveClass(/bg-primary/);
+        await reachable(plainDialog, plainButton);
+        await vos.check('Freigaben, Dialog mit normalem Knopf');
+        await plainDialog.getByRole('button', { name: t('action.cancel'), exact: true }).click();
+        await expect(plainDialog).toBeHidden();
+        await expect(page.getByText(t('approvals.entryLoading'), { exact: true })).toHaveCount(0);
+        await card(page, number).getByRole('button', { name: t('approvals.confirmLabel', { number }), exact: true }).click();
+        const redDialog = page.getByRole('dialog', { name: t('approvals.confirmTitle') });
+        const redButton = redDialog.getByRole('button', { name: t('approvals.confirmButton'), exact: true });
+        await expect(redButton).toHaveClass(/bg-destructive/);
+        await reachable(redDialog, redButton);
+        await vos.check('Freigaben, Dialog mit rotem Knopf (Storno)');
+        await redDialog.getByRole('button', { name: t('action.cancel'), exact: true }).click();
+        await expect(redDialog).toBeHidden();
+
+        // 2. Vera: what waits, which right is missing, who gives it; nothing to decide.
+        await signInAs(page, info, VERA);
+        for (const path of ['/approvals', '/']) {
+          await page.goto(path);
+          const missing = page.locator('section[data-missing-read]');
+          await expect(missing.getByRole('heading', { level: 1, name: t('missingRead.title'), exact: true })).toBeVisible();
+          await expect(missing.locator('[data-missing-read="counts"]')).toHaveText(
+            [t('missingRead.action.REVERSE_one', { count: 1 }), t('missingRead.action.FOUR_EYES_OFF_one', { count: 1 })].join(', '),
+          );
+          await expect(missing.getByText(t('missingRead.text', { right: t('missingRead.right') }), { exact: true })).toBeVisible();
+          await expect(page.getByRole('button', { name: t('approvals.confirm'), exact: true })).toHaveCount(0);
+          await expect(page.getByRole('button', { name: t('approvals.decline'), exact: true })).toHaveCount(0);
+          await expect(missing.getByRole('link', { name: t('missingRead.toDesk'), exact: true })).toBeVisible();
+        }
+        await vos.check('Freigaben ohne Leserecht');
+        vos.expectAnswer(`/api/approvals/${reversal!.id}/confirm`, 403);
+        const refused = await pageFetch(page, 'POST', `/api/approvals/${reversal!.id}/confirm`, { confirm: true, payload_sha256: reversal!.payload_sha256 });
+        expect(refused.status, 'Vera confirms directly').toBe(403);
+        expect(JSON.parse(refused.text), 'the code').toEqual({ error: 'read_required' });
+        await signInAs(page, info);
+        expect((await entryOf(page, account, year, number))?.reversed_by_id, 'nothing reversed').toBeNull();
+      } finally {
+        await fourEyesOff(page, info);
       }
     }),
   );

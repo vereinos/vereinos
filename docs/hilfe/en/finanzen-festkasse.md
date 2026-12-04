@@ -21,6 +21,16 @@ You can also close the box on a later day, e.g. on the Monday after the event, a
 
 Closing works for any cash box, e.g. also for the box of a dissolved department.
 
+## Reversing after closing {#storno}
+
+Nothing is booked on a closed cash box any more, not even a reversal: neither the return nor an entry from before the closing. So the cash book shows a note there instead of **Reverse**. If closing was a mistake or an entry of the box is wrong, go about it like this:
+
+1. **Reactivate:** **Set up** → **Accounts** → account of the box (marked “deactivated” there) → **Reactivate**. Whoever has **set up the treasury** may do this; with [four eyes](#vier-augen) a second person confirms it, who may also “View the cash book, accounts and reports” ([who may decide](/hilfe/finanzen-vier-augen#wer-entscheidet)).
+2. **Reverse:** in the **cash book** like any other entry; with four eyes a second person confirms the reversal too, so you need two approvals.
+3. **Count and close:** count the box again and close it again, as described under [Closing](#schliessen).
+
+If a closed cash box still has a balance in the books, e.g. after a reversal from an older version or because it was deactivated under Accounts, the [checklist of the year-end closing](/hilfe/finanzen-abschluss#pruefliste) names it with the same way. Then count it on 31 December. Until then the year cannot be closed.
+
 ## Next event {#naechstes-fest}
 
 For the next event it is best to open a **new event cash box** with a name and code of its own, e.g. “Summer fete 2027” with `F2`. That keeps the events apart in the cash book and the reports. Documents and counts of the old event cash box stay, even though it is deactivated.

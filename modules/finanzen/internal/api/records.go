@@ -79,12 +79,14 @@ const recordApprovals = "approvals"
 
 // recordLedgerInbox and recordLedgerSources are the records of the
 // ledger inbox (F8-i), recordLedgerInboxDecidedBy who decided a proposal
-// (F8-ii); /vos/erase names the last in retained when the subject booked
-// or matched a proposal still kept.
+// (F8-ii), recordLedgerSourcesDisconnected who disconnected a source
+// (F8-ii-d); /vos/erase names recordLedgerInboxDecidedBy in retained when
+// the subject booked or matched a proposal still kept.
 const (
-	recordLedgerInbox          = "ledger_inbox"
-	recordLedgerSources        = "ledger_sources_connected_by"
-	recordLedgerInboxDecidedBy = "ledger_inbox_decided_by"
+	recordLedgerInbox               = "ledger_inbox"
+	recordLedgerSources             = "ledger_sources_connected_by"
+	recordLedgerInboxDecidedBy      = "ledger_inbox_decided_by"
+	recordLedgerSourcesDisconnected = "ledger_sources_disconnected_by"
 )
 
 // i18n is a text in German and English.
@@ -185,12 +187,12 @@ var (
 		En: "Art. 6(1)(c) GDPR (proof of changes to the records, § 146(4), § 147 AO) and (f) GDPR (legitimate interest in traceable bookkeeping)",
 	}
 	approvers = i18n{
-		De: "Konten mit den Rechten finanzen.buchen, finanzen.bestaetigen, finanzen.abschliessen, finanzen.einrichten oder finanzen.teilkasse, die eine Freigabe beantragen oder entscheiden (Kassenwart, Vorstand, Teilkassen)",
-		En: "Accounts with the rights finanzen.buchen, finanzen.bestaetigen, finanzen.abschliessen, finanzen.einrichten or finanzen.teilkasse that request or decide an approval (treasurer, board, sub cash boxes)",
+		De: "Konten mit den Rechten finanzen.buchen, finanzen.bestaetigen, finanzen.abschliessen, finanzen.einrichten oder finanzen.teilkasse, die eine Freigabe beantragen oder (mit finanzen.lesen) entscheiden (Kassenwart, Vorstand, Teilkassen)",
+		En: "Accounts with the rights finanzen.buchen, finanzen.bestaetigen, finanzen.abschliessen, finanzen.einrichten or finanzen.teilkasse that request or (with finanzen.lesen) decide an approval (treasurer, board, sub cash boxes)",
 	}
 	approvalReaders = i18n{
-		De: "Konten, die eine Freigabe entscheiden dürfen: Storno finanzen.buchen oder finanzen.bestaetigen, Ausschalten des Vier-Augen-Prinzips finanzen.bestaetigen oder finanzen.einrichten, Jahresabschluss finanzen.abschliessen oder finanzen.bestaetigen, Öffnen und Schließen einer Kasse finanzen.bestaetigen oder finanzen.einrichten zusammen mit finanzen.buchen, Kontoänderung finanzen.bestaetigen oder finanzen.einrichten, Zählung mit Differenz finanzen.buchen oder finanzen.bestaetigen, Rolle für Benachrichtigungen finanzen.bestaetigen oder finanzen.einrichten; das beantragende Konto; Teilkassen nur Freigaben auf ihren eigenen Konten; Auskunft über /vos/export",
-		En: "Accounts that may decide an approval: reversal finanzen.buchen or finanzen.bestaetigen, switching four eyes off finanzen.bestaetigen or finanzen.einrichten, closing a year finanzen.abschliessen or finanzen.bestaetigen, opening and closing a cash box finanzen.bestaetigen or finanzen.einrichten together with finanzen.buchen, a change of an account finanzen.bestaetigen or finanzen.einrichten, a count with a difference finanzen.buchen or finanzen.bestaetigen, the role for notifications finanzen.bestaetigen or finanzen.einrichten; the requesting account; sub cash boxes only approvals on their own accounts; access requests through /vos/export",
+		De: "Konten, die eine Freigabe entscheiden dürfen, jeweils mit finanzen.lesen: Storno finanzen.buchen oder finanzen.bestaetigen, Ausschalten des Vier-Augen-Prinzips finanzen.bestaetigen oder finanzen.einrichten, Jahresabschluss finanzen.abschliessen oder finanzen.bestaetigen, Öffnen und Schließen einer Kasse finanzen.bestaetigen oder finanzen.einrichten zusammen mit finanzen.buchen, Kontoänderung finanzen.bestaetigen oder finanzen.einrichten, Zählung mit Differenz finanzen.buchen oder finanzen.bestaetigen, Rolle für Benachrichtigungen finanzen.bestaetigen oder finanzen.einrichten; das beantragende Konto (auch ohne finanzen.lesen, nur die eigenen Anträge); Teilkassen nur Freigaben auf ihren eigenen Konten; Auskunft über /vos/export",
+		En: "Accounts that may decide an approval, each with finanzen.lesen: reversal finanzen.buchen or finanzen.bestaetigen, switching four eyes off finanzen.bestaetigen or finanzen.einrichten, closing a year finanzen.abschliessen or finanzen.bestaetigen, opening and closing a cash box finanzen.bestaetigen or finanzen.einrichten together with finanzen.buchen, a change of an account finanzen.bestaetigen or finanzen.einrichten, a count with a difference finanzen.buchen or finanzen.bestaetigen, the role for notifications finanzen.bestaetigen or finanzen.einrichten; the requesting account (also without finanzen.lesen, its own requests only); sub cash boxes only approvals on their own accounts; access requests through /vos/export",
 	}
 	auditors = i18n{
 		De: "Konten mit dem Recht finanzen.pruefen (Kassenprüfung)",
@@ -558,7 +560,20 @@ var processing = []record{
 			De: "Nachvollziehen, welches Konto eine Quelle des Eingangskorbs angeschlossen hat; wer ihren Stichtag später geändert hat, steht nur im Prüfprotokoll",
 			En: "Tracing which account connected a source of the ledger inbox; who changed its cutoff later is in the audit log only",
 		},
-		Retention: erased(i18n{De: "So lange wie die Quelle angeschlossen ist", En: "As long as the source is connected"}),
+		Retention: erased(i18n{De: "So lange wie die Quelle angeschlossen ist; schließt sie jemand wieder an, steht dort das neue Konto",
+			En: "As long as the source is connected; whoever connects it again replaces the account"}),
+	},
+	{
+		ID: recordLedgerSourcesDisconnected, Storage: "ledger_sources", Subjects: bookers, LegalBasis: legitimateInterest, Recipients: readers,
+		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
+		Purpose: i18n{
+			De: "Nachvollziehen, welches Konto eine Quelle des Eingangskorbs getrennt hat (disconnected_by_sub, mit Zeitpunkt); die Oberfläche zeigt das Konto nicht",
+			En: "Tracing which account disconnected a source of the ledger inbox (disconnected_by_sub, with the time); the pages do not show the account",
+		},
+		Retention: erased(i18n{
+			De: "So lange wie die Quelle getrennt ist; beim Wiederanschließen wird das Feld geleert, danach steht es nur im Prüfprotokoll (INBOX_SOURCE/DISCONNECTED)",
+			En: "As long as the source stays disconnected; connecting it again clears the field, afterwards it is in the audit log only (INBOX_SOURCE/DISCONNECTED)",
+		}),
 	},
 	{
 		ID: "bank_lines", Storage: "bank_lines", Subjects: people, LegalBasis: legalObligation, Recipients: bookkeepers,
@@ -581,8 +596,8 @@ var processing = []record{
 			En: "Four-eyes control: when it is on, a reversal, switching the control off, closing a year, opening or closing a cash box and creating, deactivating, reactivating, the cash mode, the sub cash box and the opening balance of an account and a count of a cash box with single entries with a difference and a change of the role for notifications take effect only when a second account confirms exactly the content requested; proof of who requested and who confirmed, declined or withdrew it",
 		},
 		Categories: i18n{
-			De: "Pseudonyme Kennungen des beantragenden und des entscheidenden Kontos (sub), Zeitpunkte, Zustand, Aktion, Kennung der Buchung, das Geschäftsjahr, das Kürzel oder die Kennung der Kasse, Inhalt mit SHA-256: beim Storno Tag und Grund, beim Jahresabschluss Prüfsumme der Prüfliste, Kontoauszugsbeträge der Bankkonten des Vereins und je Übertragskorrektur Konto, Bereich und Grund (Gründe sind Freitext und können Namen enthalten), beim Öffnen einer Kasse Kürzel, Name, Bereich, Quellkonto, Betrag und Tag, beim Schließen Kasse, Zielkonto, Tag, Kennung der letzten Zählung und Betrag, bei einer Kontoänderung Kürzel und Kennung des Kontos, Feld, Wert vorher und nachher (Kontoangaben, Kassenart, Anfangsbestand mit Jahr, beim Deaktivieren und Reaktivieren die Bestände, bei der Teilkasse Kennung und Name der Rollen im Kern; Rollennamen sehen damit auch Konten mit finanzen.bestaetigen), bei einer Zählung mit Differenz Kasse, Zähltag, Kassenart, Stückelung, gezählter Betrag, Stand laut Kassenbuch, Differenz, Kennung der letzten Zählung, Begründung (Freitext) und je Zeile Bereich, Kategorie, Kostenstelle und Betrag, bei der Rolle für Benachrichtigungen Kennung der Rolle vorher und nachher (Daten des Vereins ohne Personenbezug); löscht der Kern das Konto, bleibt sub nur bei bestätigten Freigaben",
-			En: "Pseudonymous identifiers of the requesting and the deciding account (sub), times, state, action, identifier of the entry, the fiscal year, the code or identifier of the cash box, content with SHA-256: for a reversal day and reason, for a closing the checksum of the checklist, the statement balances of the club's bank accounts and per carry correction account, area and reason (reasons are free text and may contain names), for opening a cash box code, name, area, source account, amount and day, for closing it cash box, target account, day, identifier of the last count and amount, for a change of an account its code and identifier, field, value before and after (account details, cash mode, opening balance with year, the balances when deactivating or reactivating, for the sub cash box identifier and name of the roles at the core; so accounts with finanzen.bestaetigen see role names too), for a count with a difference cash box, day of the count, cash mode, denominations, counted amount, balance by the cash book, difference, identifier of the last count, reason (free text) and per line area, category, cost centre and amount, for the role for notifications the identifier of the role before and after (data of the club, not about a person); if the core erases the account, sub stays only on confirmed approvals",
+			De: "Pseudonyme Kennungen des beantragenden und des entscheidenden Kontos (sub), Zeitpunkte, Zustand, Aktion, Kennung der Buchung, das Geschäftsjahr, das Kürzel oder die Kennung der Kasse, Inhalt mit SHA-256: beim Storno Tag und Grund, beim Jahresabschluss Prüfsumme der Prüfliste, Kontoauszugsbeträge der Bankkonten des Vereins und je Übertragskorrektur Konto, Bereich und Grund (Gründe sind Freitext und können Namen enthalten), beim Öffnen einer Kasse Kürzel, Name, Bereich, Quellkonto, Betrag und Tag, beim Schließen Kasse, Zielkonto, Tag, Kennung der letzten Zählung und Betrag, bei einer Kontoänderung Kürzel und Kennung des Kontos, Feld, Wert vorher und nachher (Kontoangaben, Kassenart, Anfangsbestand mit Jahr, beim Deaktivieren und Reaktivieren die Bestände, bei der Teilkasse Kennung und Name der Rollen im Kern; Rollennamen sehen damit auch Konten mit finanzen.lesen und finanzen.bestaetigen), bei einer Zählung mit Differenz Kasse, Zähltag, Kassenart, Stückelung, gezählter Betrag, Stand laut Kassenbuch, Differenz, Kennung der letzten Zählung, Begründung (Freitext) und je Zeile Bereich, Kategorie, Kostenstelle und Betrag, bei der Rolle für Benachrichtigungen Kennung der Rolle vorher und nachher (Daten des Vereins ohne Personenbezug); löscht der Kern das Konto, bleibt sub nur bei bestätigten Freigaben",
+			En: "Pseudonymous identifiers of the requesting and the deciding account (sub), times, state, action, identifier of the entry, the fiscal year, the code or identifier of the cash box, content with SHA-256: for a reversal day and reason, for a closing the checksum of the checklist, the statement balances of the club's bank accounts and per carry correction account, area and reason (reasons are free text and may contain names), for opening a cash box code, name, area, source account, amount and day, for closing it cash box, target account, day, identifier of the last count and amount, for a change of an account its code and identifier, field, value before and after (account details, cash mode, opening balance with year, the balances when deactivating or reactivating, for the sub cash box identifier and name of the roles at the core; so accounts with finanzen.lesen and finanzen.bestaetigen see role names too), for a count with a difference cash box, day of the count, cash mode, denominations, counted amount, balance by the cash book, difference, identifier of the last count, reason (free text) and per line area, category, cost centre and amount, for the role for notifications the identifier of the role before and after (data of the club, not about a person); if the core erases the account, sub stays only on confirmed approvals",
 		},
 		Retention: i18n{
 			De: fmt.Sprintf("%d Jahr nach der Anfrage, taggenau, auch für bestätigte; der dauerhafte Nachweis liegt im Prüfprotokoll, in der Buchung, im Konto, in der Zählung, im Nachweis der Schließung, im Jahresabschluss und in den Einstellungen", retention.ApprovalYears),

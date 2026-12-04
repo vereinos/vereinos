@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { type ReactNode, useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Badge } from '@vereinos/ui/components/badge';
@@ -9,7 +10,7 @@ import { formatDay } from '@/lib/format';
 import { formatCents } from '@/lib/money';
 import { categoryName } from '@/lib/names';
 import { useWide } from '@/lib/wide';
-import type { Category, CostCenter, Entry } from '@/types';
+import type { Account, Category, CostCenter, Entry } from '@/types';
 
 /** Whether an entry can be reversed: neither a reversal nor reversed already nor a carry correction (409 carry_correction). */
 export function reversible(e: Entry): boolean {
@@ -26,7 +27,9 @@ export function reversible(e: Entry): boolean {
  * reversible entry has "Stornieren" (off while lockId names the note that
  * says why); where mayReverse says no (a transfer with its other half on
  * a cash box the session does not keep), a short note with a help link
- * stands there instead. An entry waiting names, an entry with an open
+ * stands there instead. Where closedBox names a closed cash box of the
+ * entry or of the other half of its transfer (409 cash_box_closed,
+ * F3a-v), ClosedBoxNote says so in one line. An entry waiting names, an entry with an open
  * approval of its reversal (F4d), is marked so and has "Zur Freigabe"
  * instead of "Stornieren".
  */
@@ -41,6 +44,9 @@ export function EntryList({
   mayReverse,
   lockId,
   waiting,
+  closedBox,
+  fourEyes,
+  setup,
 }: {
   entries: readonly Entry[];
   balances?: readonly number[];
@@ -52,6 +58,9 @@ export function EntryList({
   mayReverse?: (e: Entry) => boolean;
   lockId?: string;
   waiting?: ReadonlySet<string>;
+  closedBox?: (e: Entry) => Account | undefined;
+  fourEyes?: boolean;
+  setup?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const wide = useWide();
@@ -117,6 +126,8 @@ export function EntryList({
         </p>
       );
     }
+    const closed = closedBox?.(e);
+    if (closed) return <ClosedBoxNote entry={e} box={closed} fourEyes={fourEyes} setup={setup} />;
     return (
       <Button
         variant="outline"
@@ -207,5 +218,55 @@ export function EntryList({
         </li>
       ))}
     </ul>
+  );
+}
+
+/**
+ * The note on an entry of a closed cash box (F3a-v): one line, and
+ * "Warum? Wie weiter?" opens why, the next step (fourEyes: a second
+ * person confirms the reactivation and the reversal), with setup a link
+ * to the accounts or else whom to ask, and a help link.
+ */
+function ClosedBoxNote({ entry, box, fourEyes, setup }: { entry: Entry; box: Account; fourEyes?: boolean; setup?: boolean }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const panel = useId();
+  return (
+    <div data-closed-box="" className="text-body-medium flex flex-col items-start">
+      <p className="break-words">{t('ledger.reverseClosed', { name: box.name })}</p>
+      <Button
+        variant="ghost"
+        className="-ms-3 px-3 whitespace-normal"
+        aria-expanded={open}
+        aria-controls={panel}
+        aria-label={t('ledger.reverseClosedWhyLabel', { number: entry.doc_no })}
+        onClick={() => setOpen(!open)}
+      >
+        {t('ledger.reverseClosedWhy')}
+        <ChevronDown aria-hidden="true" className={open ? 'rotate-180' : undefined} />
+      </Button>
+      <div id={panel} hidden={!open} className="flex flex-col items-start gap-1">
+        <p className="text-on-surface-variant break-words">{t('ledger.reverseClosedReason')}</p>
+        <p className="text-on-surface-variant break-words">
+          {t(fourEyes ? 'ledger.reverseClosedNextFourEyes' : 'ledger.reverseClosedNext')}
+          {!setup && ` ${t('ledger.reverseClosedAsk')}`}
+        </p>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {setup && (
+            <Button asChild variant="outline">
+              <Link to="/accounts" aria-label={t('ledger.toAccountsLabel', { number: entry.doc_no })}>
+                {t('ledger.toAccounts')}
+              </Link>
+            </Button>
+          )}
+          <HelpLink
+            href="/hilfe/finanzen-festkasse#storno"
+            label={t('ledger.reverseClosedHelp')}
+            ariaLabel={t('ledger.reverseClosedHelpLabel', { number: entry.doc_no })}
+            className="max-w-full py-2 text-start whitespace-normal"
+          />
+        </div>
+      </div>
+    </div>
   );
 }

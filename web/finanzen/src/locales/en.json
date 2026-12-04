@@ -128,6 +128,8 @@
       "restore_unconfirmed_audit": "After a restore the cash audit is locked too until the next receipt numbers are confirmed. A person with the right “Close” does that in the cash book.",
       "category_missing": "The carry correction needs the category “Cash difference”, or it does not fit the direction of the correction. Create it under Set up, categories, or switch it to “Both”. If you lack the right Set up, ask a person who has it.",
       "carry_correction": "A carry correction can be neither deleted nor reversed. It can only be replaced if the year before is reopened and closed again.",
+      "cash_box_closed": "The cash box is closed. Nothing is booked on it any more, not even a reversal. Have it reactivated under Accounts (right “set up the treasury”) and reverse afterwards.",
+      "cash_box_closed_inbox": "The cash box is closed. Nothing is booked on it any more, not even a reversal. Have it reactivated under Accounts (right “set up the treasury”) and reverse afterwards. The proposal stays open until then.",
       "not_found_pair": "The other half of the transfer is on a cash box you do not keep – please ask the treasurer.",
       "not_counted": "To close the box it must be counted. Count it first, then close it.",
       "count_stale": "Something was booked on the box after its last count. Count it again, then close it.",
@@ -168,6 +170,7 @@
       "cash_negative_approval": "The reversal could not be booked: the cash box would be below zero on {{day}}. The approval stays open – perhaps an income before it is missing; confirm again afterwards.",
       "already_reversed_approval": "The reversal could not be booked: the entry has been reversed already. The approval stays open – decline or withdraw it.",
       "carry_correction_approval": "The reversal could not be booked: a carry correction cannot be reversed. The approval stays open – decline it.",
+      "cash_box_closed_approval": "The reversal could not be booked: the cash box has been closed in the meantime. The approval stays open – decline it, or have the cash box reactivated first.",
       "forbidden": "You lack the right for this.",
       "forbidden_approval": "You may not decide this approval: you lack the right. The list has been reloaded.",
       "checklist_changed_approval": "The closing could not be done: something changed since the request, such as a new entry or count. Nothing is closed, the approval stays open. Decline the request and tell the person who made it: they check the checklist on the page “Closing” and make a new request.",
@@ -232,7 +235,8 @@
       "setting_changed_approvalSettingMine": "The role for notifications is no longer the one of your request. Withdraw your request and request the role again.",
       "unknown_role_approvalSetting": "The requested role no longer exists in the club. Nothing is changed, the approval stays open. Decline the request or ask the requesting person for a new request with a role that exists.",
       "unknown_role_approvalSettingMine": "The requested role no longer exists in the club. Withdraw your request and request a role that exists.",
-      "approval_pending_settings": "A request for the role for notifications is already waiting for approval. Nothing is saved. Under “Approvals” it can be confirmed, declined or withdrawn; then you can request again."
+      "approval_pending_settings": "A request for the role for notifications is already waiting for approval. Nothing is saved. Under “Approvals” it can be confirmed, declined or withdrawn; then you can request again.",
+      "read_required": "For this you also need the right “View the cash book, accounts and reports”. Whoever manages roles in your club can give it to you."
     }
   },
   "banner": {
@@ -276,6 +280,17 @@
     "reversePairForeign": "Only the treasurer can reverse this transfer.",
     "reversePairWhy": "Why?",
     "reversePairWhyLabel": "Why? (entry {{number}})",
+    "reverseClosed": "Cannot be reversed: cash box “{{name}}” is closed.",
+    "reverseClosedWhy": "Why? What next?",
+    "reverseClosedWhyLabel": "Why? What next? (entry {{number}})",
+    "reverseClosedReason": "Nothing is booked on a closed cash box any more, not even a reversal.",
+    "reverseClosedNext": "Whoever has “set up the treasury” reactivates it under Accounts. Then reverse, count the cash box again and close it.",
+    "reverseClosedNextFourEyes": "Whoever has “set up the treasury” asks under Accounts to reactivate it. Then reverse, count the cash box again and close it. The reactivation and the reversal too are each confirmed by a second person, who needs “View the cash book, accounts and reports” for it.",
+    "reverseClosedAsk": "Ask the board or the treasurer.",
+    "toAccounts": "To the accounts",
+    "toAccountsLabel": "To the accounts (entry {{number}})",
+    "reverseClosedHelp": "Reversing after closing",
+    "reverseClosedHelpLabel": "Reversing after closing (entry {{number}})",
     "unknownCategory": "unknown category",
     "col": {
       "number": "Document",
@@ -516,7 +531,8 @@
       "requestOff": "Request switching off",
       "offRequested": "Switching off requested – waiting for approval by a second person with “Confirm” or “Set up the treasury”. {{notice}}",
       "waiting": "Switching off requested – waiting for approval by a second person with “Confirm” or “Set up the treasury”. Until then it stays on. {{notice}}",
-      "toApprovals": "To the approvals"
+      "toApprovals": "To the approvals",
+      "whoRead": "Each together with “View the cash book, accounts and reports”: whoever decides sees what they decide."
     }
   },
   "accounts": {
@@ -1101,7 +1117,10 @@
       "cash_counted": {
         "title": "Every cash box was counted on 31 December",
         "fail": "These cash boxes were not counted on 31 December {{year}}, or the last count of that day does not give the balance of the books. Choose 31 December {{year}} when counting.",
-        "action": "Count {{account}}"
+        "action": "Count {{account}}",
+        "closed": "{{account}} is closed but still has a balance in the books: reactivate it, count it on 31 December {{year}}, close it.",
+        "closedWho": "Reactivating needs the right “set up the treasury”.",
+        "toAccounts": "To the accounts"
       },
       "no_drafts": {
         "title": "No open drafts from the year",
@@ -2014,6 +2033,14 @@
       "declineTitle": "Decline the request?",
       "declineText": "The box stays open. A new request is possible afterwards.",
       "declineDone": "Request declined. The box stays open."
+    },
+    "readNotice": {
+      "title": "New: deciding needs the right to read",
+      "text": "Since this version, confirming and declining also need the right “{{read}}”. Anyone who only has “{{confirm}}” now only sees that approvals are waiting. Open such roles in the role management and save them: the system fills in the right to read by itself.",
+      "confirmRight": "Confirm approvals as the second person",
+      "ok": "Got it",
+      "roles": "Manage roles",
+      "help": "Who may decide"
     }
   },
   "approvalNotice": {
@@ -2147,7 +2174,9 @@
         "label": "Cutoff date",
         "hintDefault": "Suggestion: January 1st of the earliest open fiscal year.",
         "need": "Please choose a day.",
-        "help": "Help on the cutoff"
+        "help": "Help on the cutoff",
+        "reconnect": "Suggestions with the reason “source disconnected” come back as open suggestions from the new cutoff on, unless the source replaced or reversed them. Those before the cutoff stand under “Ignored” with “before the cutoff”. What you ignored yourself stays ignored. Nothing comes twice.",
+        "reconnectHelp": "Help on connecting again"
       },
       "check": {
         "title": "Check and connect",
@@ -2240,7 +2269,8 @@
       "conflict": "conflict ignored",
       "new_rev": "newer state there",
       "old_rev": "older state",
-      "reversed": "reversed by the source"
+      "reversed": "reversed by the source",
+      "disconnected": "source disconnected"
     },
     "entry": {
       "title": "Suggestion",
@@ -2390,7 +2420,10 @@
       "not_matched": "This suggestion is no longer linked. The page has been reloaded.",
       "not_unlinkable": "Removing the link no longer works for this suggestion: the source changed or reversed the entry, or the fiscal year is closed. The page has been reloaded.",
       "entry_mismatch": "This entry does not fit the suggestion (any more). The list is loaded anew; choose another one or book the suggestion.",
-      "entry_linked": "This entry belongs to another suggestion already and counts there. Choose another one or ignore this suggestion."
+      "entry_linked": "This entry belongs to another suggestion already and counts there. Choose another one or ignore this suggestion.",
+      "source_disconnected": "This source is disconnected. Connect it again if you want to fetch from it or change its cutoff. The page now shows the current state.",
+      "source_changed": "The number of open suggestions has changed, nothing was disconnected. The page now shows the current state – check it and then disconnect again.",
+      "disconnect_booked": "Disconnecting no longer works: something from this source has been booked or linked meanwhile. A reversed booking still counts. If it is only linked, remove the links first. The page now shows the current state."
     },
     "later": {
       "text": "You have started to connect a source.",
@@ -2456,8 +2489,11 @@
       "why": {
         "newer_rev": "Taking back no longer works: the source has delivered a newer state of this entry since. Decide on the newer state.",
         "reversed": "Taking back no longer works: the source reversed this entry, or it is a reversal itself that cancels out with its entry.",
-        "before_cutoff": "Taking back does not work: the day of the entry lies before the cutoff of the source. It comes back if you set the cutoff earlier."
-      }
+        "before_cutoff": "Taking back does not work: the day of the entry lies before the cutoff of the source. It comes back if you set the cutoff earlier.",
+        "disconnected": "Taking back does not work: the source of this suggestion is disconnected. It comes back when you connect the source again."
+      },
+      "disconnected": "This suggestion is ignored because its source is disconnected. If you connect the source again, it comes back as an open suggestion unless its day lies before the new cutoff.",
+      "toDisconnected": "To the disconnected source"
     },
     "unlink": {
       "title": "Remove the link",
@@ -2575,6 +2611,39 @@
       "noBooked": "Nothing of it is booked from the ledger inbox. If you booked the payment by hand, reverse it in the cash book. Ignore the suggestion as “changes nothing”.",
       "help": "Help on the guided reversal",
       "helpApproval": "Help on the approval"
+    },
+    "disconnect": {
+      "open": "Disconnect source",
+      "openLabel": "Disconnect source: {{name}}",
+      "askTitle": "Disconnect the source {{name}}?",
+      "ask_one": "1 open suggestion will be ignored (reason “source disconnected”).",
+      "ask_other": "{{count}} open suggestions will be ignored (reason “source disconnected”).",
+      "askNone": "There are no open suggestions.",
+      "conflicts_one": "1 open conflict stays open. Afterwards you can only keep it.",
+      "conflicts_other": "{{count}} open conflicts stay open. Afterwards you can only keep them.",
+      "after": "Afterwards the treasury fetches nothing more and reports no disturbances. Nothing is deleted; you can connect the source again.",
+      "changed_one": "The number of open suggestions has changed meanwhile, nothing was disconnected. There is now 1 open suggestion. Check the number and then disconnect again.",
+      "changed_other": "The number of open suggestions has changed meanwhile, nothing was disconnected. There are now {{count}} open suggestions. Check the number and then disconnect again.",
+      "confirm": "Disconnect",
+      "help": "Help on disconnecting",
+      "done": "{{name}} is disconnected.",
+      "doneIgnored_one": "1 open suggestion now stands under “Ignored” (source disconnected).",
+      "doneIgnored_other": "{{count}} open suggestions now stand under “Ignored” (source disconnected).",
+      "doneNone": "There were no open suggestions.",
+      "blocked": "Disconnecting does not work because suggestions of this source are booked or linked already. A reversed booking still counts.",
+      "blockedLinked": "If it is only linked, remove the links, then the source can be disconnected.",
+      "blockedBooked": "Because something is booked, the source stays connected. You can still ignore single suggestions.",
+      "toLinked": "View linked suggestions",
+      "whyNot": "Help: why disconnecting does not work"
+    },
+    "disconnected": {
+      "since": "Disconnected since {{date}}",
+      "meaning": "The treasury fetches nothing from this source and reports no disturbances. Its suggestions are kept: open ones stand under “Ignored” with “source disconnected” and come back when you connect it again.",
+      "conflicts_one": "1 conflict is still open. Keep it, otherwise the year cannot be closed.",
+      "conflicts_other": "{{count}} conflicts are still open. Keep them, otherwise the year cannot be closed.",
+      "reconnect": "Connect again",
+      "reconnectLabel": "Connect again: {{name}}",
+      "help": "Help on connecting again"
     }
   },
   "countApproval": {
@@ -2677,7 +2746,8 @@
       "busy": "busy",
       "too_many": "too many entries",
       "changed": "changed during the reconciliation",
-      "timeout": "time ran out"
+      "timeout": "time ran out",
+      "disconnected": "disconnected since {{date}}"
     },
     "todo": {
       "unavailable": "The source did not answer. Reconcile again later; if it stays so, ask the administration.",
@@ -2686,7 +2756,8 @@
       "busy": "The system is busy right now. Reconcile again in a few minutes.",
       "too_many": "The source has more entries this year than a reconciliation can read (100,000). Please tell the administration.",
       "changed": "The source was just restored from a backup or set up again. Reconcile again.",
-      "timeout": "The sources are asked one after the other; time was up before this one was done. Reconcile again; if it stays so, ask the administration."
+      "timeout": "The sources are asked one after the other; time was up before this one was done. Reconcile again; if it stays so, ask the administration.",
+      "disconnected": "The source is disconnected in the ledger inbox, so the treasury does not ask it. Whoever may book can connect it again there; then reconcile again. Otherwise it stays like this."
     },
     "finding": {
       "clean": "Fine: everything from this source has reached the treasury and is decided.",
@@ -2732,6 +2803,8 @@
     "missingItem": "Identifier of the entry: {{id}} (version {{rev}})",
     "goneItem": "{{day}} · {{kind}} · {{amount}} · {{state}}",
     "truncated": "Shown are the first {{max}} of {{count}}.",
+    "disconnected": "A disconnected source is not asked. As long as it stays disconnected, the result never says that the treasury and the sources match, even if everything else fits.",
+    "onlyDisconnected": "At least one source is disconnected in the ledger inbox and so was not asked. As long as that stays so, the result never says that the treasury and the sources match, even if everything else fits. If it should be checked, connect it again in the ledger inbox.",
     "record": {
       "heading": "Recorded state for the audit report",
       "help": "Help on recording",
@@ -2756,6 +2829,7 @@
         "no_sources": "no source connected",
         "deviations": "cash book and sources differ",
         "incomplete": "not every source answered completely",
+        "disconnected": "a source was disconnected and was not asked",
         "pending": "not everything fetched or decided yet",
         "ok": "cash book and sources agree"
       },
@@ -2779,6 +2853,37 @@
         "auditor_is_bookkeeper": "You worked on the books of this year and therefore cannot record anything. Someone else with the right “Audit the books” does it.",
         "restore_unconfirmed": "After a restore, recording is locked until the next receipt numbers are confirmed. Ask the treasurer and record afterwards."
       }
+    }
+  },
+  "missingRead": {
+    "title": "Approvals are waiting for you",
+    "titleNone": "No approval is waiting for you right now",
+    "text": "To review them, you also need the right “{{right}}”. Whoever manages roles in your club can give it to you.",
+    "textNone": "When one comes in, you also need the right “{{right}}” to review it. Whoever manages roles in your club can give it to you.",
+    "right": "View the cash book, accounts and reports",
+    "mine_one": "You made {{count}} request yourself that is waiting for a second person. Without the right it expires after 7 days unless someone decides it.",
+    "mine_other": "You made {{count}} requests yourself that are waiting for a second person. Without the right they expire after 7 days unless someone decides them.",
+    "toDesk": "To the desk",
+    "help": "Who may decide, in the help",
+    "action": {
+      "REVERSE_one": "{{count}} reversal",
+      "REVERSE_other": "{{count}} reversals",
+      "COUNT_DIFFERENCE_one": "{{count}} count with a difference",
+      "COUNT_DIFFERENCE_other": "{{count}} counts with a difference",
+      "CLOSE_YEAR_one": "{{count}} year-end closing",
+      "CLOSE_YEAR_other": "{{count}} year-end closings",
+      "OPEN_CASH_BOX_one": "{{count}} new cash box",
+      "OPEN_CASH_BOX_other": "{{count}} new cash boxes",
+      "CLOSE_CASH_BOX_one": "{{count}} cash box to close",
+      "CLOSE_CASH_BOX_other": "{{count}} cash boxes to close",
+      "ACCOUNT_CHANGE_one": "{{count}} account change",
+      "ACCOUNT_CHANGE_other": "{{count}} account changes",
+      "SETTING_CHANGE_one": "{{count}} change of the settings",
+      "SETTING_CHANGE_other": "{{count}} changes of the settings",
+      "FOUR_EYES_OFF_one": "{{count}} request to switch four eyes off",
+      "FOUR_EYES_OFF_other": "{{count}} requests to switch four eyes off",
+      "other_one": "{{count}} other approval",
+      "other_other": "{{count}} other approvals"
     }
   }
 }

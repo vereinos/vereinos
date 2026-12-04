@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -14,7 +15,8 @@ import (
 )
 
 // TestMayDecide: who confirms or declines which action (F4d-ii, table of
-// the spec); an unknown action nobody. The cases are shared with
+// the spec), only ever with finanzen.lesen, and the code of a refusal;
+// an unknown action nobody. The cases are shared with
 // web/finanzen/src/lib/rights.test.ts, so both keep the same table.
 func TestMayDecide(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("testdata", "may_decide.json"))
@@ -26,6 +28,7 @@ func TestMayDecide(t *testing.T) {
 			Action string   `json:"action"`
 			Rights []string `json:"rights"`
 			Want   bool     `json:"want"`
+			Code   string   `json:"code"`
 		} `json:"cases"`
 	}
 	if err := json.Unmarshal(raw, &table); err != nil {
@@ -35,8 +38,15 @@ func TestMayDecide(t *testing.T) {
 		t.Fatal("no cases")
 	}
 	for _, tc := range table.Cases {
-		if got := mayDecide(tc.Action, &session.Session{Rights: tc.Rights}); got != tc.Want {
+		sess := &session.Session{Rights: tc.Rights}
+		if got := mayDecide(tc.Action, sess); got != tc.Want {
 			t.Errorf("%s %v: %v, want %v", tc.Action, tc.Rights, got, tc.Want)
+		}
+		if got := refusal(tc.Action, sess); got != tc.Code {
+			t.Errorf("%s %v: code %q, want %q", tc.Action, tc.Rights, got, tc.Code)
+		}
+		if tc.Want == (tc.Code != "") || (tc.Code == "read_required" && slices.Contains(tc.Rights, RightRead)) {
+			t.Errorf("%s %v: inconsistent case", tc.Action, tc.Rights)
 		}
 	}
 }
@@ -71,9 +81,9 @@ func TestFourEyesOffApproval(t *testing.T) {
 		t.Fatalf("second request saved: %v", s)
 	}
 
-	buchen := b.signIn("sub-buchen", RightBook)
-	setup := b.signIn("sub-setup2", RightSetup)
-	vorstand := b.signIn("sub-vorstand", RightConfirm)
+	buchen := b.signIn("sub-buchen", RightRead, RightBook)
+	setup := b.signIn("sub-setup2", RightRead, RightSetup)
+	vorstand := b.signIn("sub-vorstand", RightRead, RightConfirm)
 	visible := func(cookie *http.Cookie) map[string]bool {
 		t.Helper()
 		w := b.do(cookie, "GET", "/api/approvals", nil)
@@ -184,9 +194,9 @@ func TestCloseYearApproval(t *testing.T) {
 	unchanged()
 	wantError(t, b.do(b.kasse, "POST", "/api/years/2025/close", b.closeBody(c.ChecklistSHA256, 30_000)), http.StatusConflict, "approval_pending")
 
-	buchen := b.signIn("sub-buchen", RightBook)
-	setup := b.signIn("sub-setup2", RightSetup)
-	closer := b.signIn("sub-close2", RightClose)
+	buchen := b.signIn("sub-buchen", RightRead, RightBook)
+	setup := b.signIn("sub-setup2", RightRead, RightSetup)
+	closer := b.signIn("sub-close2", RightRead, RightClose)
 	for _, cookie := range []*http.Cookie{buchen, setup} {
 		wantError(t, b.do(cookie, "GET", "/api/approvals/"+a.ID, nil), http.StatusNotFound, "not_found")
 		wantError(t, b.do(cookie, "POST", "/api/approvals/"+a.ID+"/confirm", confirmBody(a.PayloadSHA256)), http.StatusForbidden, "forbidden")
@@ -246,7 +256,7 @@ func TestNewActionsSubjects(t *testing.T) {
 	w = b.do(b.kasse, "POST", "/api/years/2025/close", b.closeBody(b.checklist().ChecklistSHA256, 30_000))
 	mustStatus(t, w, http.StatusAccepted)
 	closing := decodeBody[approvalView](t, w).Approval
-	vorstand := b.signIn("sub-vorstand", RightConfirm)
+	vorstand := b.signIn("sub-vorstand", RightRead, RightConfirm)
 	mustStatus(t, b.do(vorstand, "POST", "/api/approvals/"+closing.ID+"/confirm", confirmBody(closing.PayloadSHA256)), http.StatusOK)
 
 	w = b.vosCall("GET", "/vos/export?subject=sub-kasse")

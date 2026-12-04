@@ -26,16 +26,21 @@ func origin(raw string) string {
 	return u.Scheme + "://" + u.Host
 }
 
+// meRights open GET /api/me besides finanzen.teilkasse (partialAllow):
+// every right but finanzen.pruefen, which never comes without lesen.
+var meRights = []string{RightRead, RightBook, RightConfirm, RightClose, RightSetup}
+
 // me is GET /api/me: the rights of the session, where the UI loads the
 // top bar from, today in Europe/Berlin and clubName, the name of the club
 // for the printouts ("" when the core gives none), and four_eyes, the
 // switch of settings: a sub cash box alone may not read the settings but
 // must know it in the reversal dialog, and approval_notice, whether a
-// waiting approval reaches notify_role. No name of a person, no subject.
-// With
-// finanzen.teilkasse also sub_cash, the accounts of its sub cash boxes;
-// when the core does not tell the roles, sub_cash is missing and the
-// answer stays 200.
+// waiting approval reaches notify_role. No name of a person, no subject,
+// nothing of the books: it also answers a session with a right of
+// meRights but without finanzen.lesen, so the UI can tell it which right
+// it lacks (MissingReadPage). With finanzen.teilkasse also sub_cash, the
+// accounts of its sub cash boxes; when the core does not tell the roles,
+// sub_cash is missing and the answer stays 200.
 func (s *server) me(w http.ResponseWriter, r *http.Request, sess *session.Session, _ scope) {
 	rights := sess.Rights
 	if rights == nil {

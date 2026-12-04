@@ -177,6 +177,9 @@ type AccountExport struct {
 	ReserveMoves       []ReserveMoveRef     `json:"reserve_moves"`
 	Approvals          []ApprovalRef        `json:"approvals"`
 	LedgerSources      []LedgerSourceRef    `json:"ledger_sources"`
+	// LedgerSourcesDisconnected: sources the account disconnected, while
+	// they stay disconnected (F8-ii-d).
+	LedgerSourcesDisconnected []LedgerSourceDisconnectedRef `json:"ledger_sources_disconnected"`
 	// InboxDecisions and InboxConflictDecisions: rows of the ledger inbox
 	// the account decided (F8-ii).
 	InboxDecisions         []InboxDecisionRef         `json:"inbox_decisions"`
@@ -212,7 +215,7 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 		Drafts: []DraftRef{}, NumberFloorsSet: []FloorRef{}, CashCounts: []CountRef{}, YearClosings: []ClosingRef{},
 		AuditSignatures: []AuditSignatureRef{}, AuditDrafts: []AuditDraftRef{}, ReopenRequests: []ReopenRequestRef{},
 		ReopenDecisions: []ReopenDecisionRef{}, CarryCorrections: []CarryCorrectionRef{}, Budgets: []BudgetRef{}, Reserves: []ReserveRef{},
-		ReserveMoves: []ReserveMoveRef{}, Approvals: []ApprovalRef{}, LedgerSources: []LedgerSourceRef{},
+		ReserveMoves: []ReserveMoveRef{}, Approvals: []ApprovalRef{}, LedgerSources: []LedgerSourceRef{}, LedgerSourcesDisconnected: []LedgerSourceDisconnectedRef{},
 		InboxDecisions: []InboxDecisionRef{}, InboxConflictDecisions: []InboxConflictDecisionRef{}, AuditLog: []AuditEntry{}}
 	err := inTx(ctx, s.db, func(tx *sql.Tx) error {
 		err := tx.QueryRowContext(ctx, `SELECT updated_at FROM settings WHERE id = 1 AND updated_by_sub = ?`, sub).Scan(&out.SettingsUpdatedAt)
@@ -340,6 +343,9 @@ func (s *Store) ExportAccount(ctx context.Context, sub string) (AccountExport, e
 			}, sub); err != nil {
 			return err
 		}
+		if out.LedgerSourcesDisconnected, err = ledgerSourcesDisconnectedBy(ctx, tx, sub); err != nil {
+			return err
+		}
 		if out.LedgerSources, err = s.ledgerSourcesBy(ctx, tx, sub); err != nil {
 			return err
 		}
@@ -398,6 +404,7 @@ func (s *Store) EraseAccount(ctx context.Context, sub string) (rows int64, audit
 			`UPDATE budgets SET created_by_sub = NULL WHERE created_by_sub = ? AND state = 'DRAFT'`,
 			`UPDATE reserves SET created_by_sub = NULL WHERE created_by_sub = ?`,
 			`UPDATE ledger_sources SET connected_by_sub = NULL WHERE connected_by_sub = ?`,
+			`UPDATE ledger_sources SET disconnected_by_sub = NULL WHERE disconnected_by_sub = ?`,
 			`UPDATE ledger_inbox SET decided_by_sub = NULL WHERE decided_by_sub = ? AND state NOT IN ('BOOKED', 'MATCHED')`,
 			`UPDATE ledger_inbox SET conflict_decided_by_sub = NULL WHERE conflict_decided_by_sub = ?`,
 		} {

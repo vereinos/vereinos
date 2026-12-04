@@ -4,35 +4,44 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
-import { formatDay, formatTime } from '@/lib/format';
-import { INBOX_HELP, resultText, sourceName, sourceProblem } from '@/lib/inbox';
+import { formatDay, formatDayOf, formatTime } from '@/lib/format';
+import { DISCONNECT_HELP, INBOX_HELP, mayDisconnect, resultText, sourceName, sourceProblem } from '@/lib/inbox';
 import type { FetchResult, InboxSource } from '@/types';
 import { CutoffButton } from './inbox-cutoff';
+import { DisconnectBlocked, DisconnectButton } from './inbox-disconnect';
 import { HelpLink } from './page';
 
 /**
  * A connected source as a card: name, cutoff, last fetch, open
  * suggestions and conflicts, its disturbance by cause, and "Jetzt
- * abholen" and "Stichtag ändern" for those who decide (onFetch and
- * onCutoff; none without the right). A fixed cutoff says why.
+ * abholen", "Stichtag ändern" and "Quelle trennen" for those who decide
+ * (onFetch, onCutoff and onDisconnect; none without the right). A fixed
+ * cutoff says why, and why the source cannot be disconnected. A
+ * disconnected source says since when and what that means, with
+ * "Wieder anschließen" (onReconnect) instead.
  */
 export function SourceCard({
   src,
   fetching,
   onFetch,
   onCutoff,
+  onDisconnect,
+  onReconnect,
 }: {
   src: InboxSource;
-  /** A fetch runs (any source): every fetch button and "Stichtag ändern" are off. */
+  /** A fetch runs (any source): every fetch button, "Stichtag ändern" and "Quelle trennen" are off. */
   fetching: boolean;
   onFetch?: () => void;
   onCutoff?: { done: (text: string) => void; error: (e: unknown) => void };
+  onDisconnect?: { done: (text: string) => void; error: (e: unknown) => void };
+  onReconnect?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const id = useId();
   const name = sourceName(src.name, src.module, lang);
   const problem = sourceProblem(src);
+  if (src.disconnected_at) return <DisconnectedCard src={src} name={name} onReconnect={onReconnect} />;
   return (
     <section aria-labelledby={id} id={`quelle-${src.module}`} data-inbox-source={src.module} className="bg-surface-container-low border-outline-variant flex flex-col gap-3 rounded-medium border p-4">
       <h3 id={id} className="text-title-medium break-words">
@@ -82,11 +91,59 @@ export function SourceCard({
           </Button>
         )}
         {onCutoff && !src.cutoff_fixed && <CutoffButton src={src} name={name} disabled={fetching} onDone={onCutoff.done} onError={onCutoff.error} />}
+        {onDisconnect && mayDisconnect(src) && (
+          <DisconnectButton src={src} name={name} disabled={fetching} onDone={onDisconnect.done} onError={onDisconnect.error} />
+        )}
         <Button asChild variant="ghost">
           <Link to={`/inbox?source=${encodeURIComponent(src.module)}`} aria-label={t('inbox.sources.showLabel', { name })}>
             {t('inbox.sources.show')}
           </Link>
         </Button>
+      </div>
+      {onDisconnect && src.cutoff_fixed && <DisconnectBlocked src={src} />}
+    </section>
+  );
+}
+
+/** A disconnected source: since when, what that means, its proposals and "Wieder anschließen" for those who decide. */
+function DisconnectedCard({ src, name, onReconnect }: { src: InboxSource; name: string; onReconnect?: () => void }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const id = useId();
+  return (
+    <section
+      aria-labelledby={id}
+      id={`quelle-${src.module}`}
+      data-inbox-source={src.module}
+      data-inbox-disconnected=""
+      className="bg-surface-container-low border-outline-variant flex flex-col gap-3 rounded-medium border p-4"
+    >
+      <h3 id={id} className="text-title-medium break-words">
+        {name}
+      </h3>
+      <p className="text-body-medium" data-inbox-disconnected-since="">
+        {t('inbox.disconnected.since', { date: formatDayOf(src.disconnected_at!, lang) })}
+      </p>
+      <p className="text-body-medium text-on-surface-variant">{t('inbox.disconnected.meaning')}</p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-body-medium">
+        <dt className="text-on-surface-variant">{t('inbox.sources.cutoff')}</dt>
+        <dd>{formatDay(src.cutoff_on, lang)}</dd>
+        <dt className="text-on-surface-variant">{t('inbox.sources.conflicts')}</dt>
+        <dd className="tabular-nums">{src.conflicts}</dd>
+      </dl>
+      {src.conflicts > 0 && <p className="text-body-medium">{t('inbox.disconnected.conflicts', { count: src.conflicts })}</p>}
+      <div className="flex flex-wrap gap-2">
+        {onReconnect && (
+          <Button variant="outline" onClick={onReconnect} aria-label={t('inbox.disconnected.reconnectLabel', { name })}>
+            {t('inbox.disconnected.reconnect')}
+          </Button>
+        )}
+        <Button asChild variant="ghost">
+          <Link to={`/inbox?source=${encodeURIComponent(src.module)}&state=IGNORED`} aria-label={t('inbox.sources.showLabel', { name })}>
+            {t('inbox.sources.show')}
+          </Link>
+        </Button>
+        <HelpLink href={`${DISCONNECT_HELP}#wieder-anschliessen`} label={t('inbox.disconnected.help')} />
       </div>
     </section>
   );

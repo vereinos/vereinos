@@ -13,7 +13,7 @@ import (
 
 // TestRights: every route of /api without a session 401, without its right
 // 403, with it 2xx; writes with a foreign Origin 403, a body over 64 KiB
-// 413 (AK 5).
+// 413 (AK 5). GET /api/me opens to several rights: TestMe.
 func TestRights(t *testing.T) {
 	e := newEnv(t, "2026-11-25")
 	setup := e.signIn("sub-setup", RightRead, RightSetup)
@@ -25,7 +25,6 @@ func TestRights(t *testing.T) {
 		body           any
 		ok             int
 	}{
-		{"GET", "/api/me", RightRead, nil, 200},
 		{"GET", "/api/settings", RightRead, nil, 200},
 		{"PUT", "/api/settings", RightSetup, map[string]any{"small_business": true}, 200},
 		{"GET", "/api/years", RightRead, nil, 200},
