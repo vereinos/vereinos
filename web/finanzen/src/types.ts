@@ -711,6 +711,25 @@ export interface AuditImport {
   sum_cents: number;
 }
 
+/** The rules of "Zur Durchsicht" (store.HintCashDifferenceCategory, store.HintTransferBeforeCount). */
+export const AUDIT_HINT_RULES = ['CASH_DIFFERENCE_CATEGORY', 'TRANSFER_BEFORE_COUNT'] as const;
+export type AuditHintRule = (typeof AUDIT_HINT_RULES)[number];
+
+/**
+ * An entry "Zur Durchsicht": computed on every call, outside the facts and
+ * facts_sha256, no person and no text. amount_cents with sign (an income
+ * positive); to_account_id and counted_on only for TRANSFER_BEFORE_COUNT.
+ */
+export interface AuditHint {
+  rule: AuditHintRule;
+  doc_no: string;
+  account_id: string;
+  booked_on: string;
+  amount_cents: number;
+  to_account_id?: string;
+  counted_on?: string;
+}
+
 /** An entry of the sample; doc_no is filled when it is shown. */
 export interface AuditSample {
   account_id: string;
@@ -783,6 +802,7 @@ export interface AuditPage {
   imports: AuditList<AuditImport>;
   carry_corrections?: AuditCarryCorrection[];
   facts_sha256: string;
+  hints: AuditList<AuditHint>;
   draft: AuditDraft | null;
   audit: AuditNote | null;
   me: { conflict: boolean; held_rights: string[] | null; signed: boolean };

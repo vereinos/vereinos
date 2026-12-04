@@ -11,7 +11,7 @@ Ist das [Vier-Augen-Prinzip](/hilfe/finanzen-einrichten#vier-augen) eingeschalte
   - die Kassenart ändern,
   - Rollen einer Teilkasse zuordnen,
   - den Anfangsbestand von Hand setzen.
-- **Wirkt sofort, ohne zweite Person:** Buchungen, Zählungen ohne Differenz, jede Zählung einer Theke (offene Ladenkasse) samt Tageslosung, Name, Bereich und IBAN-Ziffern eines Kontos, Kategorien, Kostenstellen, der Haushaltsplan, die Frage zum Kleinunternehmer, die Vorlage der Kategorien und das Einschalten des Prinzips.
+- **Wirkt sofort, ohne zweite Person:** Buchungen (manche davon listet die Kassenprüfung [zur Durchsicht](/hilfe/finanzen-pruefhinweise)), Zählungen ohne Differenz, jede Zählung einer Theke (offene Ladenkasse) samt Tageslosung, Name, Bereich und IBAN-Ziffern eines Kontos, Kategorien, Kostenstellen, der Haushaltsplan, die Frage zum Kleinunternehmer, die Vorlage der Kategorien und das Einschalten des Prinzips.
 
 ## Zählung mit Differenz {#zaehlung}
 
@@ -22,7 +22,7 @@ Zählst du eine Kasse, in der jede Buchung einzeln steht, und weicht das Geld vo
 - **Mit der Bestätigung** entstehen Zählung und Differenzbuchung im Namen der zählenden Person, gebucht auf den Tag der Zählung. Kommt die Bestätigung mehr als einen Tag später, trägt die Buchung trotzdem den Tag der Zählung und ist als **Nachbuchung** gekennzeichnet: So sieht die Kassenprüfung, dass sie erst später erfasst wurde.
 - **Wird inzwischen** auf der Kasse bis zum Tag der Zählung gebucht oder neu gezählt, gilt der Antrag nicht mehr: zurückziehen, neu zählen, neu beantragen. Abgelehnt oder abgelaufen gibt es keine Zählung.
 
-**Ohne zweite Person bleiben:** eine Zählung ohne Differenz, jede Zählung einer Theke (ihr Überschuss ist die Tageslosung) und eine gewöhnliche Ausgabe oder Umbuchung vor der Zählung, etwa eine Ausgabe „Fehlbetrag“ oder eine Umbuchung auf eine Theke, nach der die Zählung aufgeht. Solche Buchungen tragen Belegnummer und Person und stehen im Kassenbuch; die Kassenprüfung sollte sie sich ansehen.
+**Ohne zweite Person bleiben:** eine Zählung ohne Differenz, jede Zählung einer Theke (ihr Überschuss ist die Tageslosung) und eine gewöhnliche Ausgabe oder Umbuchung vor der Zählung, etwa eine Ausgabe „Fehlbetrag“ oder eine Umbuchung auf eine Theke, nach der die Zählung aufgeht. Solche Buchungen tragen Belegnummer und Person und stehen im Kassenbuch. Eine Buchung auf die Kategorie Kassendifferenz und eine Umbuchung auf eine andere Kasse kurz vor der Zählung listet die Prüfseite [zur Durchsicht](/hilfe/finanzen-pruefhinweise#regeln); eine Ausgabe auf eine andere Kategorie erkennt sie nicht.
 
 ## Rolle für Benachrichtigungen {#rolle}
 

@@ -295,12 +295,14 @@ type AuditNote struct {
 }
 
 // AuditPage is GET /api/years/{year}/audit without the session's part:
-// the facts, their hash, the open draft and the audit note (nil without).
+// the facts, their hash, the hints (outside the facts and their hash, see
+// auditHints), the open draft and the audit note (nil without).
 type AuditPage struct {
 	AuditFacts
-	FactsSHA256 string      `json:"facts_sha256"`
-	Draft       *AuditDraft `json:"draft"`
-	Audit       *AuditNote  `json:"audit"`
+	FactsSHA256 string               `json:"facts_sha256"`
+	Hints       AuditList[AuditHint] `json:"hints"`
+	Draft       *AuditDraft          `json:"draft"`
+	Audit       *AuditNote           `json:"audit"`
 }
 
 // AuditDraftInput is what CreateAuditDraft needs.
@@ -380,6 +382,9 @@ func (s *Store) AuditPage(ctx context.Context, year int) (AuditPage, error) {
 			return err
 		}
 		out = AuditPage{AuditFacts: facts, FactsSHA256: facts.digest()}
+		if out.Hints, err = auditHints(ctx, tx, year); err != nil {
+			return err
+		}
 		if out.Draft, err = openDraft(ctx, tx, year); err != nil {
 			return err
 		}
