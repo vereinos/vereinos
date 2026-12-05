@@ -100,6 +100,8 @@ func TestOverviewLights(t *testing.T) {
 	}{
 		{"green", limits.Light{Key: limits.WGB, State: limits.Green, BasisCents: 1_000_000, LimitCents: lim, Law: limits.LawWGB, LimitsYear: y},
 			lightRow{"Wirtschaftlicher Geschäftsbetrieb", "Grün", "light-green", "10.000,00 €", "50.000,00 €", "20 %", "§ 64 Abs. 3 AO", "2026", ""}},
+		{"green with a negative basis", limits.Light{Key: limits.WGB, State: limits.Green, BasisCents: -30, LimitCents: lim, Law: limits.LawWGB, LimitsYear: y},
+			lightRow{"Wirtschaftlicher Geschäftsbetrieb", "Grün", "light-green", "-0,30 €", "50.000,00 €", "", "§ 64 Abs. 3 AO", "2026", ""}},
 		{"yellow at 80 %", limits.Light{Key: limits.WGB, State: limits.Yellow, BasisCents: 4_000_000, LimitCents: lim, Law: limits.LawWGB, LimitsYear: y},
 			lightRow{"Wirtschaftlicher Geschäftsbetrieb", "Gelb", "light-yellow", "40.000,00 €", "50.000,00 €", "80 %", "§ 64 Abs. 3 AO", "2026", ""}},
 		{"yellow rounded down", limits.Light{Key: limits.WGB, State: limits.Yellow, BasisCents: 4_999_999, LimitCents: lim, Law: limits.LawWGB, LimitsYear: y},
@@ -144,13 +146,18 @@ func TestOverviewLights(t *testing.T) {
 	page, err := OverviewPage(o, []limits.Light{
 		{Key: limits.TimelyUse, State: limits.Red, BasisCents: 10_000_001, LimitCents: ptr(int64(10_000_000)), Law: limits.LawTimelyUse, LimitsYear: ptr(2026)},
 		{Key: limits.SportEvents, State: limits.Off, Law: limits.LawSportEvents},
+		{Key: limits.WGB, State: limits.Green, BasisCents: -30, LimitCents: ptr(int64(5_000_000)), Law: limits.LawWGB, LimitsYear: ptr(2026)},
 	}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	inOrder(t, string(page),
 		`<tr><td>Zeitnahe Mittelverwendung</td><td class="light light-red">Rot</td><td class="num">100.000,01 €</td><td class="num">100.000,00 €</td><td class="num">100 %</td><td>§ 55 Abs. 1 Nr. 5 S. 4 AO</td><td>2026</td><td>Mittel bis Ende des zweiten Folgejahres verwenden</td></tr>`,
-		`<tr><td>Sportliche Veranstaltungen</td><td class="light light-off">greift nicht</td><td class="num">0,00 €</td><td class="num"></td><td class="num"></td><td>§ 67a Abs. 1 S. 1 AO</td><td></td><td></td></tr>`)
+		`<tr><td>Sportliche Veranstaltungen</td><td class="light light-off">greift nicht</td><td class="num">0,00 €</td><td class="num"></td><td class="num"></td><td>§ 67a Abs. 1 S. 1 AO</td><td></td><td></td></tr>`,
+		`<tr><td>Wirtschaftlicher Geschäftsbetrieb</td><td class="light light-green">Grün</td><td class="num">-0,30 €</td><td class="num">50.000,00 €</td><td class="num"></td><td>§ 64 Abs. 3 AO</td><td>2026</td><td></td></tr>`)
+	if strings.Contains(string(page), "-1 %") {
+		t.Error("the page shows a share of a negative basis")
+	}
 }
 
 // TestLightWords: every key, state and reason of package limits has its
@@ -182,10 +189,13 @@ func TestSharePercent(t *testing.T) {
 		{4_000_000, 5_000_000, 80, true},
 		{3_999_999, 5_000_000, 79, true},
 		{0, 5_000_000, 0, true},
-		{-1, 5_000_000, -1, true},
-		{-50_000, 5_000_000, -1, true},
+		{4_999_999, 5_000_000, 99, true},
+		{-1, 5_000_000, 0, false},
+		{-30, 5_000_000, 0, false},
+		{-1_000_000, 5_000_000, 0, false},
+		{-50_000, 5_000_000, 0, false},
 		{math.MaxInt64, 5_000_000, math.MaxInt64 / 50_000, true},
-		{math.MinInt64, 5_000_000, math.MinInt64/50_000 - 1, true},
+		{math.MinInt64, 5_000_000, 0, false},
 		{math.MaxInt64, 100, math.MaxInt64, true},
 		{50, 99, 0, false},
 		{0, 0, 0, false},

@@ -17,12 +17,15 @@ describe('runningBalances', () => {
 });
 
 describe('sharePercent', () => {
-  it('rounds down as the page to print', () => {
+  it('rounds down as the page to print, and has no share of a negative basis', () => {
     for (const tc of [
       { basis: 4_000_000, limit: 5_000_000, want: 80n },
       { basis: 3_999_999, limit: 5_000_000, want: 79n },
+      { basis: 4_999_999, limit: 5_000_000, want: 99n },
       { basis: 0, limit: 5_000_000, want: 0n },
-      { basis: -1, limit: 5_000_000, want: -1n },
+      { basis: -1, limit: 5_000_000, want: null },
+      { basis: -30, limit: 5_000_000, want: null },
+      { basis: -1_000_000, limit: 5_000_000, want: null },
       { basis: Number.MAX_SAFE_INTEGER, limit: 100, want: BigInt(Number.MAX_SAFE_INTEGER) },
       { basis: 100, limit: 99, want: null },
       { basis: 1.5, limit: 5_000_000, want: null },

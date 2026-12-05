@@ -159,17 +159,12 @@ func lightRowOf(l limits.Light, year int) lightRow {
 
 // sharePercent is basis in whole percent of limit, rounded down. It
 // divides basis by a hundredth of limit, so it cannot overflow; a limit
-// below 100 cents has no share.
+// below 100 cents or a negative basis has no share.
 func sharePercent(basis, limit int64) (int64, bool) {
-	if limit < 100 {
+	if limit < 100 || basis < 0 {
 		return 0, false
 	}
-	d := limit / 100
-	q := basis / d
-	if basis%d != 0 && basis < 0 {
-		q--
-	}
-	return q, true
+	return basis / (limit / 100), true
 }
 
 var overviewTemplate = template.Must(template.New("overview").Parse(`<!doctype html>
