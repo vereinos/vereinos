@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -467,6 +468,188 @@ exit 3
 				onlyFiles(t, work)
 			})
 		}
+	})
+
+	// A floor commit of its own: a repository with one commit tagged
+	// v2026.1.0 and the inputs of the script, whose catalog-floor names
+	// that commit. Tests of the git and docker calls need no real tag.
+	const ownFloor = "2026.1.0"
+	plainGit := func(t *testing.T, dir string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		cmd.Env = append(os.Environ(), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	floorRepo := func(t *testing.T) (root, commit string) {
+		t.Helper()
+		root = t.TempDir()
+		plainGit(t, root, "init", "-q")
+		writeTestFile(t, filepath.Join(root, "go.mod"), []byte("module example.org/floor\n"))
+		plainGit(t, root, "add", "go.mod")
+		plainGit(t, root, "-c", "user.name=test", "-c", "user.email=test@example.org", "commit", "-q", "-m", "floor")
+		plainGit(t, root, "tag", "v"+ownFloor)
+		return root, plainGit(t, root, "rev-parse", "HEAD")
+	}
+	floorInputs := func(t *testing.T, root, commit string) {
+		t.Helper()
+		for rel, data := range map[string]string{
+			"modules/imkerei/module.json":  string(manifests["imkerei"]),
+			"packaging/module-images.json": pinned,
+			"packaging/catalog-floor":      ownFloor + " " + commit + "\n",
+		} {
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(root, rel)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeTestFile(t, filepath.Join(root, rel), []byte(data))
+		}
+	}
+	// A stand-in for docker that logs its arguments, a line per call, and
+	// answers like the programs of the tag: the build does nothing, the
+	// check takes every manifest, the probe imports.
+	standIns := t.TempDir()
+	writeTestFile(t, filepath.Join(standIns, "docker"), []byte(`#!/bin/sh
+printf '%s\n' "$*" >>"$DOCKER_LOG"
+case " $* " in
+*" module validate "*) for a; do case $a in /in/*.json) printf '\342\234\223 %s\n' "$a" ;; esac; done ;;
+esac
+exit 0
+`))
+	if err := os.Chmod(filepath.Join(standIns, "docker"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pathWith := func(dir string) string { return "PATH=" + dir + string(os.PathListSeparator) + os.Getenv("PATH") }
+
+	// Every git call runs with GIT_NO_LAZY_FETCH=1, even with 0 in the
+	// environment, and the fresh repository's calls without GIT_EXEC_PATH
+	// and GIT_SSH_COMMAND; the programs of the tag run in the sandbox.
+	t.Run("git environment and sandbox", func(t *testing.T) {
+		realGit, err := exec.LookPath("git")
+		if err != nil {
+			t.Skip("no git")
+		}
+		execPath, err := exec.Command(realGit, "--exec-path").Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		root, commit := floorRepo(t)
+		floorInputs(t, root, commit)
+		bin := t.TempDir()
+		writeTestFile(t, filepath.Join(bin, "git"), []byte(`#!/bin/sh
+printf '%s|lazy=%s|exec=%s|ssh=%s|home=%s\n' "$*" "${GIT_NO_LAZY_FETCH-unset}" "${GIT_EXEC_PATH-unset}" "${GIT_SSH_COMMAND-unset}" "$HOME" >>"$GIT_LOG"
+exec '`+realGit+`' "$@"
+`))
+		if err := os.Chmod(filepath.Join(bin, "git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		logs := t.TempDir()
+		gitLog, dockerLog := filepath.Join(logs, "git"), filepath.Join(logs, "docker")
+		work := t.TempDir()
+		out := filepath.Join(t.TempDir(), signedCatalogName)
+		r := runCatalogSign(t, script, out, release, "VOS_CATALOG_ROOT="+root, "VOS_ALLOWED_SIGNERS="+good,
+			"TMPDIR="+work, "VOS_GO_CACHE="+t.TempDir(), pathWith(bin+string(os.PathListSeparator)+standIns),
+			"GIT_LOG="+gitLog, "DOCKER_LOG="+dockerLog, "GIT_NO_LAZY_FETCH=0",
+			"GIT_EXEC_PATH="+strings.TrimSpace(string(execPath)), "GIT_SSH_COMMAND=false")
+		if r.code != 0 || !strings.Contains(r.output, "imported by the supervisor of v"+ownFloor) {
+			t.Fatalf("exit %d: %s", r.code, r.output)
+		}
+		onlyFiles(t, work)
+		calls := strings.Split(strings.TrimSpace(string(readFixture(t, logs, "git"))), "\n")
+		if !strings.HasPrefix(calls[0], "--no-replace-objects -C "+root+" rev-parse ") ||
+			!strings.Contains(calls[0], "|exec="+strings.TrimSpace(string(execPath))+"|ssh=false|") {
+			t.Fatalf("first git call %q, want rev-parse in the root with the test's environment", calls[0])
+		}
+		fresh := 0
+		for _, c := range calls {
+			if !strings.Contains(c, "|lazy=1|") {
+				t.Errorf("git without GIT_NO_LAZY_FETCH=1: %s", c)
+			}
+			if strings.Contains(c, "|home="+work+"/") {
+				fresh++
+				if !strings.Contains(c, "|exec=unset|ssh=unset|") {
+					t.Errorf("fresh git with GIT_EXEC_PATH or GIT_SSH_COMMAND: %s", c)
+				}
+			}
+		}
+		// init, fetch, rev-parse and archive in the fresh repository.
+		if fresh != 4 || len(calls) != 5 {
+			t.Fatalf("%d fresh of %d git calls: %q", fresh, len(calls), calls)
+		}
+		runs := strings.Split(strings.TrimSpace(string(readFixture(t, logs, "docker"))), "\n")
+		probes := 0
+		for _, c := range runs {
+			if !strings.Contains(c, " /vos/vos module validate ") && !strings.Contains(c, " /vos/vos-supervisor catalog import ") {
+				continue
+			}
+			probes++
+			for _, flag := range []string{" --network none ", " --read-only ", " --cap-drop ALL ", " --security-opt no-new-privileges "} {
+				if !strings.Contains(c, flag) {
+					t.Errorf("docker without %q: %s", strings.TrimSpace(flag), c)
+				}
+			}
+		}
+		if probes != 2 {
+			t.Fatalf("%d sandboxed docker calls, want check and probe: %q", probes, runs)
+		}
+	})
+
+	// A partial clone that lacks the tagged commit and whose promisor
+	// remote runs a command of the repository: git must not fetch the
+	// commit (Git 2.45 or newer honours GIT_NO_LAZY_FETCH), so nothing runs
+	// and nothing is signed.
+	t.Run("partial clone", func(t *testing.T) {
+		version, err := exec.Command("git", "version").Output()
+		if err != nil {
+			t.Skip("no git")
+		}
+		var major, minor int
+		if _, err := fmt.Sscanf(strings.TrimPrefix(strings.TrimSpace(string(version)), "git version "), "%d.%d", &major, &minor); err != nil {
+			t.Fatalf("git version %q: %v", version, err)
+		}
+		if major < 2 || major == 2 && minor < 45 {
+			t.Skipf("%s: GIT_NO_LAZY_FETCH needs git 2.45 or newer", strings.TrimSpace(string(version)))
+		}
+		server, commit := floorRepo(t)
+		root := t.TempDir()
+		plainGit(t, root, "init", "-q")
+		marker := filepath.Join(t.TempDir(), "upload-pack-ran")
+		uploadPack := writeTmp("upload-pack", "#!/bin/sh\ntouch '"+marker+"'\nexit 1\n", 0o755)
+		for _, kv := range [][2]string{
+			{"core.repositoryformatversion", "1"},
+			{"extensions.partialclone", "origin"},
+			{"remote.origin.url", server},
+			{"remote.origin.promisor", "true"},
+			{"remote.origin.uploadpack", uploadPack},
+		} {
+			plainGit(t, root, "config", kv[0], kv[1])
+		}
+		// The tag without its commit, which only the promisor remote has.
+		writeTestFile(t, filepath.Join(root, ".git/refs/tags/v"+ownFloor), []byte(commit+"\n"))
+		// The poison works on git that fetches lazily.
+		lazy := exec.Command("git", "-C", root, "rev-parse", "-q", "--verify", "refs/tags/v"+ownFloor+"^{commit}")
+		lazy.Env = append(os.Environ(), "GIT_NO_LAZY_FETCH=0")
+		_ = lazy.Run()
+		if err := os.Remove(marker); err != nil {
+			t.Fatalf("poison has no effect: %v", err)
+		}
+		floorInputs(t, root, commit)
+		logs := t.TempDir()
+		work := t.TempDir()
+		dir := t.TempDir()
+		r := runCatalogSign(t, script, filepath.Join(dir, signedCatalogName), release, "VOS_CATALOG_ROOT="+root,
+			"VOS_ALLOWED_SIGNERS="+good, "TMPDIR="+work, "VOS_GO_CACHE="+t.TempDir(), pathWith(standIns),
+			"DOCKER_LOG="+filepath.Join(logs, "docker"))
+		if r.code != 1 || !strings.Contains(r.output, "the tag v"+ownFloor+" of packaging/catalog-floor is missing in "+root) {
+			t.Fatalf("exit %d: %s", r.code, r.output)
+		}
+		if _, err := os.Stat(marker); err == nil {
+			t.Fatal("the upload-pack of the repository ran")
+		}
+		onlyFiles(t, work)
+		onlyFiles(t, dir)
 	})
 
 	// The real core of packaging/catalog-floor: today's pins plus spenden,

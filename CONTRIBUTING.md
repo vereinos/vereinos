@@ -225,7 +225,7 @@ Neue Modul-Versionen kommen auch ohne neues Paket auf die Server, als signierter
 ./scripts/catalog-sign dist/vereinos-catalog.json ~/.ssh/vereinos-release.pub   # Schlüssel im ssh-agent
 ```
 
-Das Skript braucht OpenSSH 8.1 oder neuer und Docker, ist gebaut wie `scripts/release-sign` und
+Das Skript braucht OpenSSH 8.1 oder neuer, Docker und Git 2.45 oder neuer (erst ab 2.45 wertet Git `GIT_NO_LAZY_FETCH` aus, mit dem das Skript verhindert, dass ein präparierter Teilklon beim Holen fehlender Objekte einen Befehl aus seiner Konfiguration startet). Nur signieren, wenn keine Fabrik-Jobs laufen. Es ist gebaut wie `scripts/release-sign` und
 
 - prüft, dass der öffentliche Schlüssel in `packaging/allowed_signers` mit dem Namensraum `vereinos-catalog` steht (sonst Exit-Code 1 mit Fingerabdruck und fertiger Zeile; die Zeile wirkt auf einem Server erst mit einem Paket, das sie enthält);
 - schreibt `{"format":1,"publisher":"vereinos","issued":"<jetzt, UTC>","modules":[…]}` mit je Pin ID, Version, Digest und dem ganzen `module.json`; eine Pin-Version, die nicht zu `module.json` passt, gibt Exit-Code 1, eine leere `module-images.json` Exit-Code 2;
