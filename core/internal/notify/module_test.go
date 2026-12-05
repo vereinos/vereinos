@@ -203,6 +203,35 @@ func TestModuleKeyPerRecipient(t *testing.T) {
 	if e.count(blind) != 1 || e.keys() != keys+1 {
 		t.Fatalf("repeat: %d rows, %d keys", e.count(blind), e.keys())
 	}
+	// Acceptance 7 for the module endpoint: only a hash is stored, neither
+	// the key nor the subject.
+	rows, err := e.st.DB().Query(`SELECT key FROM notification_keys`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	n := 0
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			t.Fatal(err)
+		}
+		n++
+		if len(k) != 64 || strings.Trim(k, "0123456789abcdef") != "" {
+			t.Errorf("stored key %q is not 64 hex characters", k)
+		}
+		for _, clear := range []string{"spaeter", subject("imkerei", own), subject("imkerei", blind), own, blind} {
+			if strings.Contains(k, clear) {
+				t.Errorf("stored key %q contains %q", k, clear)
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if n != keys+1 {
+		t.Fatalf("%d stored keys, want %d", n, keys+1)
+	}
 }
 
 // Acceptance 5: the subject of another module or of an account that may
