@@ -262,7 +262,11 @@ func TestModuleNotifications(t *testing.T) {
 		_ = rows.Scan(&k)
 		keys = append(keys, k)
 	}
-	want := []string{"system.modules.chat.error.2026-W47", "system.modules.imkerei.error.2026-W47"}
+	want := []string{
+		notify.StoredKey("system.modules.chat.error.2026-W47", notify.Recipient{Role: AdminRole}),
+		notify.StoredKey("system.modules.imkerei.error.2026-W47", notify.Recipient{Role: AdminRole}),
+	}
+	slices.Sort(want)
 	if !slices.Equal(keys, want) {
 		t.Fatalf("keys %v, want %v", keys, want)
 	}

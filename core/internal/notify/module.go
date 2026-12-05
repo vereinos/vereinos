@@ -132,13 +132,16 @@ func (h *ModuleHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var accounts []string
+	var key string
 	if body.To.Subject != nil {
 		accounts, err = h.subject(ctx, m, *body.To.Subject)
+		key = recipientKey(n.Key, "subject", *body.To.Subject)
 	} else {
 		accounts, err = h.role(ctx, m, *body.To.Role)
+		key = recipientKey(n.Key, "role", *body.To.Role)
 	}
 	if err == nil {
-		err = h.s.deliver(ctx, n, accounts)
+		err = h.s.deliver(ctx, n, key, accounts)
 	}
 	if errors.Is(err, ErrTooManyRecipients) {
 		writeError(w, http.StatusBadRequest, "too_many_recipients", nil)

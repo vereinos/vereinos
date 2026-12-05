@@ -161,6 +161,50 @@ func TestModuleIdempotency(t *testing.T) {
 	}
 }
 
+// A module cannot learn through the key whether a subject reaches anybody:
+// after a send with key K to a subject that reaches nobody, or to one that
+// reaches an account, K to the module's own subject still delivers. A send
+// that reached nobody is not remembered, and its repeat delivers once the
+// account may see the module.
+func TestModuleKeyPerRecipient(t *testing.T) {
+	e := newEnv(t)
+	h := e.moduleHandler()
+	auth := basic("imkerei", "secret-imkerei")
+	own, _ := e.account(false)
+	other, _ := e.account(false)
+	blind, _ := e.account(false)
+	e.rights[own] = []access.Right{"imkerei.staende.lesen"}
+	e.rights[other] = []access.Right{"imkerei.staende.lesen"}
+	send := func(to, key string) {
+		t.Helper()
+		r := serve(t, h, "POST", ModulePath, "", moduleBody(map[string]any{"to": map[string]any{"subject": to}, "key": key}), auth)
+		if r.status != http.StatusAccepted || len(r.body) != 0 {
+			t.Fatalf("%d %v", r.status, r.body)
+		}
+	}
+	for i, first := range []string{subject("imkerei", blind), subject("imkerei", other)} {
+		key := strings.Repeat("k", i+1)
+		send(first, key)
+		send(subject("imkerei", own), key)
+		if e.count(own) != i+1 {
+			t.Fatalf("first send %d: %d rows for the own account, want %d", i, e.count(own), i+1)
+		}
+	}
+	if e.count(blind) != 0 || e.count(other) != 1 {
+		t.Fatalf("rows: blind %d, other %d", e.count(blind), e.count(other))
+	}
+	keys := e.keys()
+	send(subject("imkerei", blind), "spaeter")
+	if e.keys() != keys {
+		t.Fatal("a send that reached nobody was remembered")
+	}
+	e.rights[blind] = []access.Right{"imkerei.staende.lesen"}
+	send(subject("imkerei", blind), "spaeter")
+	if e.count(blind) != 1 || e.keys() != keys+1 {
+		t.Fatalf("repeat: %d rows, %d keys", e.count(blind), e.keys())
+	}
+}
+
 // Acceptance 5: the subject of another module or of an account that may
 // not see the module answers 202 and stores nothing; so do a muted
 // account, a locked account and an unknown role.
