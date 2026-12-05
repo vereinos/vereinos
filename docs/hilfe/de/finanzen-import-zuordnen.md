@@ -44,12 +44,13 @@ Steht nur eine Hälfte in der Datei, wähle beim Ziel ein Gegenkonto. Passen meh
 
 ## Häufige Fehler {#fehler}
 
-Die Vorschau nennt jeden Fehler mit Zeile und Feld, etwa „Zeile 27 · Ziel: …“. Mit **Nur Zeilen mit Fehlern zeigen** siehst du nur diese.
+Die Vorschau nennt jeden Fehler mit Zeile und Feld, etwa „Zeile 27 · Ziel: …“. Mit **Nur Zeilen mit Fehlern zeigen** siehst du nur diese. Die Zeilennummer ist die Zeile in deinem Excel (die Zahl links am Rand): Schau dort nach, was drinsteht, bevor du eine Zeile überspringst. Hat eine Zelle darüber einen Zeilenumbruch, steht sie in Excel etwas weiter oben.
 
 - **Datum fehlt:** meist eine Summen- oder Notizzeile. Markiere sie und wähle **Überspringen**.
 - **Datum nicht im gewählten Jahr:** Die Datei enthält ein anderes Jahr. Teile sie in Excel auf.
 - **Betrag nicht lesbar:** Prüfe das Dezimalzeichen.
 - **Kein Ziel:** Ordne die Kategorie zu, lege ein Textmuster an oder markiere die Zeile.
+- **Kategorie nur für Einnahmen oder Ausgaben:** etwa eine Rücklastschrift unter „Mitgliedsbeiträge“. Gib der Zeile per Textmuster oder Markieren ein anderes Ziel.
 - **Formel:** Speichere in Excel die Werte statt der Formeln.
 - **Barkasse unter 0:** Prüfe Anfangsbestand und Reihenfolge der Kassenbuchungen.
 

@@ -44,12 +44,13 @@ If only one half is in the file, choose a counter account at the target. If seve
 
 ## Common errors {#fehler}
 
-The preview names every error with line and field, e.g. “Line 27 · Target: …”. With **Show only lines with errors** you see only those.
+The preview names every error with line and field, e.g. “Line 27 · Target: …”. With **Show only lines with errors** you see only those. The line number is the row in your Excel (the number on the left edge): look there at what it holds before you skip a line. If a cell above has a line break, the row is a little higher up in Excel.
 
 - **Date missing:** usually a line of sums or a note. Mark it and choose **Skip**.
 - **Date not in the chosen year:** the file holds another year. Split it in Excel.
 - **Amount not readable:** check the decimal sign.
 - **No target:** map the category, add a text pattern or mark the line.
+- **Category only for income or expenses:** for example a returned direct debit under “Membership fees”. Give the line another target with a text pattern or by marking it.
 - **Formula:** save the values instead of the formulas in Excel.
 - **Cash box below 0:** check the opening balance and the order of the cash entries.
 

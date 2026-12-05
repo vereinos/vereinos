@@ -30,13 +30,13 @@ How to map columns, accounts and categories is explained under [Mapping](/hilfe/
 
 **Later** keeps your mapping while the browser tab stays open. The browser does not keep the file: choose it again and you continue at the step you were at. Choose a different file and only the targets of single marked lines are gone. **Not now** discards the mapping.
 
-If another import is running, the wizard waits a few seconds and tries again. After the third try you tap **Try again** yourself.
+If another import is running, the preview waits a few seconds and tries again; after the third try you tap **Try again** yourself. When taking over, the wizard never tries by itself: nothing is booked, and after the wait you tap **Try again**.
 
 ## Closing balance {#endbestand}
 
 For every account of the file you enter the closing balance of your Excel. The treasury works out: opening balance, entries of the year booked already, income and expenses of the import, giving the balance after. If it does not match to the cent, nothing is booked and the difference stands at the account.
 
-That shows when a line would be booked twice, the wrong way round or not at all, for example because entries came in through the ledger inbox already.
+Meant is the balance in your Excel after the last line of the file. The difference says whether the treasury would come to more or less. Then check: does the opening balance match the Excel? Are lines in the treasury already, for example from the ledger inbox or by hand (they count under “Booked already”)? Were lines skipped that count? Are income and expense the wrong way round?
 
 If an account only appears as the counter account of a transfer, its closing balance is optional. If you enter it, the treasury checks this account too.
 

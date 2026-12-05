@@ -30,13 +30,13 @@ Wie du Spalten, Konten und Kategorien zuordnest, steht unter [Zuordnen](/hilfe/f
 
 **Später** merkt sich deine Zuordnung, solange der Browser-Tab offen ist. Die Datei behält der Browser nicht: Wählst du sie wieder, geht es beim gemerkten Schritt weiter. Wählst du eine andere Datei, entfallen nur die Ziele einzeln markierter Zeilen. **Jetzt nicht** verwirft die Zuordnung.
 
-Läuft gerade ein anderer Import, wartet der Assistent ein paar Sekunden und versucht es neu. Nach dem dritten Versuch tippst du selbst auf **Erneut versuchen**.
+Läuft gerade ein anderer Import, wartet die Vorschau ein paar Sekunden und versucht es neu; nach dem dritten Versuch tippst du selbst auf **Erneut versuchen**. Beim Übernehmen versucht es der Assistent nie von selbst: Nichts ist gebucht, nach der Wartezeit tippst du auf **Erneut versuchen**.
 
 ## Endbestand {#endbestand}
 
 Für jedes Konto der Datei trägst du den Endbestand aus deinem Excel ein. Die Kasse rechnet: Anfangsbestand, schon gebuchte Buchungen des Jahres, Einnahmen und Ausgaben des Imports, ergibt den Bestand danach. Stimmt er nicht auf den Cent, wird nichts gebucht, und die Differenz steht beim Konto.
 
-So fällt auf, wenn eine Zeile doppelt, falsch herum oder gar nicht gebucht würde, etwa weil Buchungen schon über den Eingangskorb da sind.
+Gemeint ist der Bestand in deinem Excel nach der letzten Zeile der Datei. Die Differenz sagt, ob die Kasse auf mehr oder weniger käme. Prüf dann: Stimmt der Anfangsbestand mit dem Excel überein? Stehen Zeilen schon in der Kasse, etwa über den Eingangskorb oder von Hand (sie zählen unter „Schon gebucht“ mit)? Wurden Zeilen übersprungen, die zählen? Sind Einnahme und Ausgabe vertauscht?
 
 Kommt ein Konto nur als Gegenkonto einer Umbuchung vor, ist der Endbestand freiwillig. Trägst du ihn ein, prüft die Kasse auch dieses Konto.
 
