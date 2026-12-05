@@ -36,7 +36,11 @@ Läuft gerade ein anderer Import, wartet die Vorschau ein paar Sekunden und vers
 
 Für jedes Konto der Datei trägst du den Endbestand aus deinem Excel ein. Die Kasse rechnet: Anfangsbestand, schon gebuchte Buchungen des Jahres, Einnahmen und Ausgaben des Imports, ergibt den Bestand danach. Stimmt er nicht auf den Cent, wird nichts gebucht, und die Differenz steht beim Konto.
 
-Gemeint ist der Bestand in deinem Excel nach der letzten Zeile der Datei. Die Differenz sagt, ob die Kasse auf mehr oder weniger käme. Prüf dann: Stimmt der Anfangsbestand mit dem Excel überein? Stehen Zeilen schon in der Kasse, etwa über den Eingangskorb oder von Hand (sie zählen unter „Schon gebucht“ mit)? Wurden Zeilen übersprungen, die zählen? Sind Einnahme und Ausgabe vertauscht?
+Gemeint ist der Bestand in deinem Excel nach der letzten Zeile der Datei. Die Kasse zählt aber alle Buchungen des Jahres mit, die schon in ihr stehen (unter „Schon gebucht“). Fehlen davon welche in deinem Excel, etwa weil sie nach dem Umstieg direkt gebucht wurden oder über den Eingangskorb kamen, rechne sie dazu: Einnahmen plus, Ausgaben minus. Stehen sie auch im Excel, überspringe diese Zeilen in der Vorschau, sonst zählen sie doppelt.
+
+Beispiel: Dein Excel endet bei 1.000,00 €. In der Kasse sind schon eine Einnahme über 50,00 € und eine Ausgabe über 20,00 € gebucht, die nicht im Excel stehen. Dann trägst du 1.030,00 € ein.
+
+Die Differenz sagt, ob die Kasse auf mehr oder weniger käme. Prüf dann: Stimmt der Anfangsbestand mit dem Excel überein? Hast du schon Gebuchtes, das nicht im Excel steht, dazugerechnet? Wurden Zeilen übersprungen, die zählen? Sind Einnahme und Ausgabe vertauscht?
 
 Kommt ein Konto nur als Gegenkonto einer Umbuchung vor, ist der Endbestand freiwillig. Trägst du ihn ein, prüft die Kasse auch dieses Konto.
 

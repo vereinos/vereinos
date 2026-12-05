@@ -36,7 +36,11 @@ If another import is running, the preview waits a few seconds and tries again; a
 
 For every account of the file you enter the closing balance of your Excel. The treasury works out: opening balance, entries of the year booked already, income and expenses of the import, giving the balance after. If it does not match to the cent, nothing is booked and the difference stands at the account.
 
-Meant is the balance in your Excel after the last line of the file. The difference says whether the treasury would come to more or less. Then check: does the opening balance match the Excel? Are lines in the treasury already, for example from the ledger inbox or by hand (they count under “Booked already”)? Were lines skipped that count? Are income and expense the wrong way round?
+Meant is the balance in your Excel after the last line of the file. The treasury, however, counts every entry of the year it already holds (under “Booked already”). If some of them are missing from your Excel, for example because they were booked directly after switching or came through the ledger inbox, add them: plus income, minus expenses. If they are in the Excel too, skip these lines in the preview, or they count twice.
+
+Example: your Excel ends at €1,000.00. The treasury already holds an income of €50.00 and an expense of €20.00 that are not in the Excel. Then you enter €1,030.00.
+
+The difference says whether the treasury would come to more or less. Then check: does the opening balance match the Excel? Did you add what is booked already but not in the Excel? Were lines skipped that count? Are income and expense the wrong way round?
 
 If an account only appears as the counter account of a transfer, its closing balance is optional. If you enter it, the treasury checks this account too.
 

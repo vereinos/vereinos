@@ -628,6 +628,28 @@ describe('import wizard after review (F2b-ii, round 2)', () => {
     expect(again.container.querySelector('[data-import-resume]')).toBeNull();
   });
 
+  it('still searches the header line after "Später" before a file', async () => {
+    importServer();
+    const r = await openImport();
+    await click(button(r.container, 'Später'));
+    await settle(1);
+    unmountAll();
+    const again = await openImport();
+    await chooseFile(again.container, sample);
+    expect(draftOf()?.header_line).toBe(2);
+  });
+
+  it('searches the header line again for the first file after another one', async () => {
+    importServer();
+    const r = await openImport();
+    await chooseFile(r.container, sample);
+    expect(draftOf()?.header_line).toBe(2);
+    await chooseFile(r.container, 'Datum;Text;Betrag\n01.02.2025;Probe;1,00\n', 'andere.csv');
+    expect(draftOf()?.header_line).toBe(1);
+    await chooseFile(r.container, sample);
+    expect(draftOf()?.header_line).toBe(2);
+  });
+
   it('another file without a column of the draft: draft and field agree, "keine" stays, case takes the file', async () => {
     const { fake } = importServer();
     const csv = 'Datum;Text;Betrag;Kategorie\n01.02.2025;Probe;1,00;Spenden\n';
@@ -792,6 +814,19 @@ describe('import texts', () => {
 
   it('say "System", never "Kern", and stay short in the steps', () => {
     for (const source of [JSON.stringify(de.import), JSON.stringify(en.import)]) expect(source).not.toMatch(/\bKern\b|\bcore\b/i);
+  });
+
+  // The balance after counts every entry of the year booked already (store.importAccounts): the stated one needs those not in the Excel.
+  it('ask to add what is booked already but not in the Excel, and name the next step of day_counted', () => {
+    for (const [b, plus, minus] of [
+      [de.import.balances, 'Einnahmen plus', 'Ausgaben minus'],
+      [en.import.balances, 'plus income', 'minus expenses'],
+    ] as const) {
+      for (const s of [b.statedHint, b.check.booked]) expect(s).toContain(`${plus}, ${minus}`);
+      expect(b.check.booked).toMatch(/doppelt|twice/);
+    }
+    expect(de.import.code.day_counted).toContain('von Hand');
+    expect(en.import.code.day_counted).toContain('by hand');
   });
 
   it('sha256Hex is SHA-256', () => {

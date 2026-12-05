@@ -3125,11 +3125,11 @@
       "checkTitle": "Check one by one:",
       "check": {
         "opening": "Does the opening balance above match the one in your Excel?",
-        "booked": "Are lines in the treasury already, for example from the ledger inbox or by hand? They count above under “Booked already”.",
+        "booked": "Are there entries of this year above under “Booked already”, for example from the ledger inbox or by hand? The treasury always counts them. If they are missing from your Excel, add them to the closing balance: plus income, minus expenses. If they are in the Excel too, skip these lines in the preview, or they count twice.",
         "skipped": "Were lines skipped that count? Look in the preview.",
         "swapped": "Are income and expense the wrong way round, for example through a wrong sign?"
       },
-      "statedHint": "The balance in your Excel after the last line of the file. Entries already in the treasury are counted in.",
+      "statedHint": "The balance in your Excel after the last line of the file. If the treasury already holds entries of this year that are not in the Excel, add them: plus income, minus expenses.",
       "toAccountsKeeps": "Your mapping stays kept; you choose the file again afterwards."
     },
     "commit": {
@@ -3213,7 +3213,7 @@
       "transfer_unpaired": "Transfer without its other half. Choose a counter account.",
       "transfer_same_account": "Transfer onto the same account. Choose another counter account.",
       "transfer_ambiguous": "Transfer not clear: several accounts fit. Choose a counter account.",
-      "day_counted": "The cash box is counted for this day already. Skip the line if the count holds it already.",
+      "day_counted": "The cash box is counted for this day already. Skip the line. If the count does not hold it, book it by hand after the import with a day from the last count on.",
       "cash_negative": "The cash box would be below 0 on this day. Check the opening balance and the date of the line.",
       "rejected": "The treasury would refuse this entry. Check the line in Excel or skip it.",
       "opening_missing": "The opening balance is missing.",

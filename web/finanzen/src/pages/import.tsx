@@ -188,8 +188,9 @@ function ImportWizard({
   const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [done, setDone] = useState<ImportDone | null>(null);
   // The header line is fixed once the person set it or the search over lines 1 to 5 ended.
-  const [headerTouched, setHeaderTouched] = useState(stored !== null);
-  const headerByPerson = useRef(stored !== null);
+  // A draft saved by "Später" before any file has no header line of the person yet.
+  const [headerTouched, setHeaderTouched] = useState(!!stored?.file_sha256);
+  const headerByPerson = useRef(!!stored?.file_sha256);
   const reading = useRef(0);
   const name = STEPS[step - 1]!;
 
@@ -300,7 +301,11 @@ function ImportWizard({
       if (before) setFileNote('other');
       // A header line the person did not set is searched again from line 1.
       const fresh = !headerByPerson.current;
-      if (fresh) setHeaderTouched(false);
+      if (fresh) {
+        setHeaderTouched(false);
+        evaluated.current.clear();
+        hits.current.clear();
+      }
       setDraft((d) => ({ ...d, file_sha256: sha, lines: before ? [] : d.lines, header_line: fresh ? 1 : d.header_line }));
     }
   };

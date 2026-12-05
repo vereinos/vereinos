@@ -3125,11 +3125,11 @@
       "checkTitle": "Prüf der Reihe nach:",
       "check": {
         "opening": "Stimmt der Anfangsbestand oben mit dem in deinem Excel überein?",
-        "booked": "Stehen Zeilen schon in der Kasse, etwa über den Eingangskorb oder von Hand? Sie zählen oben unter „Schon gebucht“ mit.",
+        "booked": "Stehen oben unter „Schon gebucht“ Buchungen dieses Jahres, etwa über den Eingangskorb oder von Hand? Die Kasse zählt sie immer mit. Fehlen sie in deinem Excel, rechne sie zum Endbestand dazu: Einnahmen plus, Ausgaben minus. Stehen sie auch im Excel, überspringe diese Zeilen in der Vorschau, sonst zählen sie doppelt.",
         "skipped": "Wurden Zeilen übersprungen, die zählen? Sieh in der Vorschau nach.",
         "swapped": "Sind Einnahme und Ausgabe vertauscht, zum Beispiel durch ein falsches Vorzeichen?"
       },
-      "statedHint": "Der Bestand in deinem Excel nach der letzten Zeile der Datei. Buchungen, die schon in der Kasse stehen, rechnet die Kasse mit.",
+      "statedHint": "Der Bestand in deinem Excel nach der letzten Zeile der Datei. Stehen in der Kasse für dieses Jahr schon Buchungen, die nicht im Excel sind, rechne sie dazu: Einnahmen plus, Ausgaben minus.",
       "toAccountsKeeps": "Deine Zuordnung bleibt gemerkt, die Datei wählst du danach noch einmal."
     },
     "commit": {
@@ -3213,7 +3213,7 @@
       "transfer_unpaired": "Umbuchung ohne Gegenstück. Wähle ein Gegenkonto.",
       "transfer_same_account": "Umbuchung auf dasselbe Konto. Wähle ein anderes Gegenkonto.",
       "transfer_ambiguous": "Umbuchung nicht eindeutig: mehrere Konten passen. Wähle ein Gegenkonto.",
-      "day_counted": "Die Kasse ist für diesen Tag schon gezählt. Überspringe die Zeile, wenn sie schon in der Zählung steckt.",
+      "day_counted": "Die Kasse ist für diesen Tag schon gezählt. Überspringe die Zeile. Steckt sie nicht in der Zählung, buche sie nach dem Import von Hand mit einem Tag ab der letzten Zählung.",
       "cash_negative": "Die Barkasse wäre an diesem Tag unter 0. Prüf den Anfangsbestand und das Datum der Zeile.",
       "rejected": "Die Kasse würde diese Buchung ablehnen. Prüf die Zeile in Excel oder überspringe sie.",
       "opening_missing": "Der Anfangsbestand fehlt.",
