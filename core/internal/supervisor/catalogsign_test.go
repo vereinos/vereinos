@@ -557,7 +557,7 @@ exec '`+realGit+`' "$@"
 		}
 		onlyFiles(t, work)
 		calls := strings.Split(strings.TrimSpace(string(readFixture(t, logs, "git"))), "\n")
-		if len(calls) < 2 || !strings.HasPrefix(calls[0], "-C "+root+" config --name-only --get-regexp ") ||
+		if len(calls) < 2 || !strings.HasPrefix(calls[0], "--no-pager -C "+root+" config --name-only --get-regexp ") ||
 			!strings.HasPrefix(calls[1], "--no-replace-objects -C "+root+" rev-parse ") ||
 			!strings.Contains(calls[1], "|exec="+strings.TrimSpace(string(execPath))+"|ssh=false|") {
 			t.Fatalf("first git calls %q, want the partial clone check and rev-parse in the root with the test's environment", calls)
@@ -627,46 +627,51 @@ exec '`+realGit+`' "$@"
 				t.Fatal(err)
 			}
 		}
+		promisorRemote := func(t *testing.T, server, uploadPack string) string {
+			root := t.TempDir()
+			plainGit(t, root, "init", "-q")
+			for _, kv := range [][2]string{
+				{"core.repositoryformatversion", "1"},
+				{"extensions.partialclone", "origin"},
+				{"remote.origin.url", server},
+				{"remote.origin.promisor", "true"},
+				{"remote.origin.uploadpack", uploadPack},
+			} {
+				plainGit(t, root, "config", kv[0], kv[1])
+			}
+			return root
+		}
 		for _, tc := range []struct {
 			name string
 			// setup returns the root to sign from; server has the tagged commit.
 			setup func(t *testing.T, server, uploadPack string) string
 			// poison: the setup alone makes git fetch lazily.
 			poison bool
+			// env of the script's run.
+			env []string
 		}{
-			{"promisor remote", func(t *testing.T, server, uploadPack string) string {
-				root := t.TempDir()
-				plainGit(t, root, "init", "-q")
-				for _, kv := range [][2]string{
-					{"core.repositoryformatversion", "1"},
-					{"extensions.partialclone", "origin"},
-					{"remote.origin.url", server},
-					{"remote.origin.promisor", "true"},
-					{"remote.origin.uploadpack", uploadPack},
-				} {
-					plainGit(t, root, "config", kv[0], kv[1])
-				}
-				return root
-			}, true},
+			{"promisor remote", promisorRemote, true, nil},
+			// git config would read only this file, not the repository's.
+			{"GIT_CONFIG in the environment", promisorRemote, true, []string{"GIT_CONFIG=" + os.DevNull}},
 			{"upper case names", func(t *testing.T, server, uploadPack string) string {
 				root := t.TempDir()
 				plainGit(t, root, "init", "-q")
 				appendConfig(t, filepath.Join(root, ".git/config"), "[EXTENSIONS]\n\tPartialClone = origin\n")
 				return root
-			}, false},
+			}, false, nil},
 			{"remote name with dots", func(t *testing.T, server, uploadPack string) string {
 				root := t.TempDir()
 				plainGit(t, root, "init", "-q")
 				appendConfig(t, filepath.Join(root, ".git/config"), "[Remote \"a.B\"]\n\tPartialCloneFilter = blob:none\n")
 				return root
-			}, false},
+			}, false, nil},
 			{"worktree config", func(t *testing.T, server, uploadPack string) string {
 				root := t.TempDir()
 				plainGit(t, root, "init", "-q")
 				plainGit(t, root, "config", "extensions.worktreeConfig", "true")
 				plainGit(t, root, "config", "--worktree", "remote.origin.promisor", "true")
 				return root
-			}, false},
+			}, false, nil},
 			{"included file", func(t *testing.T, server, uploadPack string) string {
 				root := t.TempDir()
 				plainGit(t, root, "init", "-q")
@@ -674,13 +679,13 @@ exec '`+realGit+`' "$@"
 				appendConfig(t, included, "[remote \"origin\"]\n\tpromisor = true\n")
 				plainGit(t, root, "config", "include.path", included)
 				return root
-			}, false},
+			}, false, nil},
 			{"linked worktree", func(t *testing.T, server, uploadPack string) string {
 				root := filepath.Join(t.TempDir(), "wt")
 				plainGit(t, server, "worktree", "add", "-q", "--detach", root)
 				plainGit(t, server, "config", "remote.origin.promisor", "true")
 				return root
-			}, false},
+			}, false, nil},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				server, commit := floorRepo(t)
@@ -701,9 +706,9 @@ exec '`+realGit+`' "$@"
 				logs := t.TempDir()
 				work := t.TempDir()
 				dir := t.TempDir()
-				r := runCatalogSign(t, script, filepath.Join(dir, signedCatalogName), release, "VOS_CATALOG_ROOT="+root,
-					"VOS_ALLOWED_SIGNERS="+good, "TMPDIR="+work, "VOS_GO_CACHE="+t.TempDir(), pathWith(oldGit+string(os.PathListSeparator)+standIns),
-					"DOCKER_LOG="+filepath.Join(logs, "docker"))
+				env := append([]string{"VOS_CATALOG_ROOT=" + root, "VOS_ALLOWED_SIGNERS=" + good, "TMPDIR=" + work, "VOS_GO_CACHE=" + t.TempDir(),
+					pathWith(oldGit + string(os.PathListSeparator) + standIns), "DOCKER_LOG=" + filepath.Join(logs, "docker")}, tc.env...)
+				r := runCatalogSign(t, script, filepath.Join(dir, signedCatalogName), release, env...)
 				if r.code != 1 || !strings.Contains(r.output, root+" is a partial clone") {
 					t.Fatalf("exit %d: %s", r.code, r.output)
 				}

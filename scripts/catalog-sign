@@ -68,6 +68,7 @@ TEST_VARS="VOS_CATALOG_ROOT, VOS_ALLOWED_SIGNERS, VOS_CATALOG_FLOOR_VALIDATE and
 # for older git the script refuses partial clones below.
 GIT_NO_LAZY_FETCH=1
 export GIT_NO_LAZY_FETCH
+unset GIT_CONFIG GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 
 die() {
 	echo "catalog-sign: $*" >&2
@@ -266,7 +267,7 @@ if [ -z "$validate_cmd" ] || [ -z "$import_cmd" ]; then
 	# system settings and matches the names with section and key in lower
 	# case; a subsection may hold dots. Exit code 1 means no match.
 	rc=0
-	git -C "$root" config --name-only --get-regexp \
+	git --no-pager -C "$root" config --name-only --get-regexp \
 		'^(extensions\.partialclone|remote\..*\.promisor|remote\..*\.partialclonefilter)$' >/dev/null || rc=$?
 	case $rc in
 	0) die "$root is a partial clone (extensions.partialclone, remote.<name>.promisor or remote.<name>.partialclonefilter is set); sign from a full clone, nothing was signed" ;;
