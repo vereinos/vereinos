@@ -14,6 +14,7 @@ package notify
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -79,8 +80,9 @@ type Notification struct {
 	// URL is optional: a core path or an absolute http(s) URL (the rules of
 	// desk.Item); for a module only its own address.
 	URL string
-	// Key makes sending idempotent: the same source and key within KeyTTL
-	// stores nothing. 1–128 printable ASCII characters, no personal data.
+	// Key makes sending idempotent: the same source, key and recipient
+	// within KeyTTL stores nothing. 1–128 printable ASCII characters, no
+	// personal data.
 	Key string
 }
 
@@ -205,7 +207,31 @@ func (s *Service) Send(ctx context.Context, n Notification) error {
 	if err != nil {
 		return err
 	}
-	return s.deliver(ctx, n, accounts)
+	return s.deliver(ctx, n, StoredKey(n.Key, n.To), accounts)
+}
+
+// StoredKey is what notification_keys holds for the key of a notification
+// the core sends to r (recipientKey).
+func StoredKey(key string, r Recipient) string {
+	switch {
+	case r.AccountID != "":
+		return recipientKey(key, "account", r.AccountID)
+	case r.MemberID != "":
+		return recipientKey(key, "member", r.MemberID)
+	default:
+		return recipientKey(key, "role", r.Role)
+	}
+}
+
+// recipientKey is what notification_keys holds for the key of a sender
+// and one recipient (kind "account", "member", "subject" or "role" and its
+// value): hex SHA-256 over all three, separated by NUL, which a valid key
+// never holds. So a key counts per recipient, and whether one call reached
+// anybody tells nothing about another recipient; the table holds neither
+// the key nor the recipient in clear text.
+func recipientKey(key, kind, value string) string {
+	sum := sha256.Sum256([]byte(key + "\x00" + kind + "\x00" + value))
+	return hex.EncodeToString(sum[:])
 }
 
 // logSafe returns v if it is a valid source or kind, so a log line never
@@ -367,12 +393,13 @@ func (s *Service) visible(ctx context.Context, accountID string, m *manifest.Man
 }
 
 // deliver stores the valid notification n for accounts in one
-// transaction: nothing if source and key were used within KeyTTL, nothing
+// transaction: nothing if source and key, the recipientKey of n.Key and
+// its recipient, were used within KeyTTL, nothing
 // at all if there are too many accounts, otherwise one row per active
 // account that has not muted it, each handed to Push in the same
 // transaction, and the oldest rows beyond MaxPerAccount go. The key is
 // remembered only if at least one row was stored.
-func (s *Service) deliver(ctx context.Context, n Notification, accounts []string) error {
+func (s *Service) deliver(ctx context.Context, n Notification, key string, accounts []string) error {
 	accounts = slices.Compact(slices.Sorted(slices.Values(accounts)))
 	if len(accounts) > MaxRecipients {
 		s.log.WarnContext(ctx, "notify: notification refused", "source", n.Source, "kind", n.Kind, "reason", "too_many_recipients", "count", len(accounts))
@@ -397,7 +424,7 @@ func (s *Service) deliver(ctx context.Context, n Notification, accounts []string
 	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `INSERT INTO notification_keys (source, key, created_at) VALUES (?, ?, ?)
 			ON CONFLICT (source, key) DO UPDATE SET created_at = excluded.created_at
-			WHERE notification_keys.created_at <= ?`, n.Source, n.Key, ts, formatTime(now.Add(-KeyTTL)))
+			WHERE notification_keys.created_at <= ?`, n.Source, key, ts, formatTime(now.Add(-KeyTTL)))
 		if err != nil {
 			return err
 		}
@@ -442,7 +469,7 @@ func (s *Service) deliver(ctx context.Context, n Notification, accounts []string
 			// with calls that store nothing, and a later call with the same
 			// key may deliver once there are recipients. The caller's
 			// answer stays the same.
-			if _, err := tx.ExecContext(ctx, `DELETE FROM notification_keys WHERE source = ? AND key = ?`, n.Source, n.Key); err != nil {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM notification_keys WHERE source = ? AND key = ?`, n.Source, key); err != nil {
 				return err
 			}
 		}
