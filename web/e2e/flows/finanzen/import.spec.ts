@@ -106,6 +106,9 @@ test('Import Altbestand', async ({ page, vos }, info) => {
     await expect(page.getByRole('button', { name: t('import.commit.submit_other', { count: 3 }), exact: true })).toBeVisible();
     await expect(wizard(page).locator('[data-import-final]')).toContainText(t('import.commit.final'));
     await shot(page, vos, 'Import 7: Übernehmen mit Hinweis');
+    // The notice R16 itself: title above the text, also at 360 px.
+    await notice.scrollIntoViewIfNeeded();
+    await vos.check('Import 7: Vorläufiger Hinweis');
 
     // "Später": back to the cash book; the file has to be chosen again, after a reload too.
     await page.getByRole('button', { name: t('import.wizard.later'), exact: true }).click();
