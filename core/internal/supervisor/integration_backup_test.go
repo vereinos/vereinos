@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,8 +16,9 @@ import (
 
 // TestIntegrationBackup installs a busybox module with database "postgres"
 // with the real docker CLI, backs up its database, deletes a row and
-// restores it. A damaged backup and a failing pg_restore leave the
-// database as it is, and the module keeps running. It needs a reachable
+// restores it. A damaged backup, a failing pg_restore and a crafted dump
+// that tries RESET ROLE and CREATE ROLE leave the database as it is, and
+// the module keeps running. It needs a reachable
 // Docker daemon and is skipped with -short.
 func TestIntegrationBackup(t *testing.T) {
 	docker := dockerRun
@@ -208,6 +210,59 @@ func TestIntegrationBackup(t *testing.T) {
 	}
 	if got := databases(); got != name {
 		t.Fatalf("databases after the failed pg_restore: %q, want only %s", got, name)
+	}
+
+	// A crafted dump that leaves the module role on restore: the
+	// definition of a comment in the table of contents of a real dump is
+	// replaced by RESET ROLE and CREATE ROLE of the same length. pg_restore
+	// logs in as the module role, so RESET ROLE stays the module role,
+	// CREATE ROLE is refused, and the restore ends with exit code 1.
+	evilRole := name + "_evil"
+	filler := "vos-probe-" + strings.Repeat("x", 80)
+	if _, err := psql("COMMENT ON TABLE probe IS '" + filler + "'"); err != nil {
+		t.Fatal(err)
+	}
+	var dump bytes.Buffer
+	pgDump := exec.CommandContext(ctx, "docker", "exec", dbContainer(), "pg_dump", "--format=custom", "-U", "postgres", "-d", name)
+	pgDump.Stdout = &dump
+	if err := pgDump.Run(); err != nil {
+		t.Fatal(err)
+	}
+	comment := []byte("COMMENT ON TABLE public.probe IS '" + filler + "';")
+	attack := []byte("RESET ROLE; CREATE ROLE " + evilRole + " SUPERUSER LOGIN;")
+	if n := bytes.Count(dump.Bytes(), comment); n != 1 || len(attack) > len(comment) {
+		t.Fatalf("comment %d times in the dump, attack %d of %d bytes", n, len(attack), len(comment))
+	}
+	attack = append(attack, bytes.Repeat([]byte(" "), len(comment)-len(attack))...)
+	crafted := filepath.Join(t.TempDir(), "dump")
+	if err := os.WriteFile(crafted, bytes.Replace(dump.Bytes(), comment, attack, 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err = backup.Create(t.TempDir(), rs, backup.Manifest{Kind: backup.ModuleKind(id), ID: id, Version: version, CreatedAt: time.Now()},
+		[]backup.Entry{{Name: dumpEntry, Path: crafted}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	since := time.Now().Add(-time.Second).UTC().Format(time.RFC3339)
+	if code, _ := run("backup", "restore", res.Path, "--identity", idFile, "--yes"); code != exitRuntime {
+		t.Fatalf("crafted dump: exit %d, want %d", code, exitRuntime)
+	}
+	// It failed at CREATE ROLE, not at the format of the dump (PostgreSQL
+	// logs to stderr).
+	if logs, err := exec.CommandContext(ctx, "docker", "logs", "--since", since, dbContainer()).CombinedOutput(); err != nil ||
+		!bytes.Contains(logs, []byte("permission denied to create role")) {
+		t.Fatalf("log of db after the crafted dump: %v\n%s", err, logs)
+	}
+	if out, err := docker(ctx, "", "exec", dbContainer(), "psql", "-U", "postgres", "-d", "postgres", "-tAc",
+		"SELECT count(*) FROM pg_roles WHERE rolname = '"+evilRole+"'"); err != nil || out != "0" {
+		t.Fatalf("role %s after the crafted dump: %q %v", evilRole, out, err)
+	}
+	moduleRunning("after the crafted dump")
+	if got := rows("after the crafted dump"); got != "after,deleted,kept" {
+		t.Fatalf("rows after the crafted dump: %q", got)
+	}
+	if got := databases(); got != name {
+		t.Fatalf("databases after the crafted dump: %q, want only %s", got, name)
 	}
 
 	if code, _ := run("remove", id, "--purge", "--yes"); code != 0 {

@@ -50,16 +50,25 @@
 # Exit codes: 0 signed and verified (also with modules left out), 1
 # signing, verifying or the probe failed, the key is not in
 # allowed_signers, a pin does not fit its module or names an unreleased
-# one, the tag v<floor> is missing or points to another commit, Docker is
-# missing, or a file changed during the run, 2 wrong usage, a release key
-# with test variables, or nothing to sign (also when every manifest was
-# left out).
+# one, the repository is a partial clone, the tag v<floor> is missing or
+# points to another commit, Docker is missing, or a file changed during
+# the run, 2 wrong usage, a release key with test variables, or nothing to
+# sign (also when every manifest was left out).
 set -eu
 
 NAMESPACE=vereinos-catalog
 PRINCIPAL=release@vereinos
 CATALOG_NAME=vereinos-catalog.json
 TEST_VARS="VOS_CATALOG_ROOT, VOS_ALLOWED_SIGNERS, VOS_CATALOG_FLOOR_VALIDATE and VOS_CATALOG_FLOOR_IMPORT"
+# No git of this run fetches missing objects on its own: in a partial
+# clone that runs remote.<name>.uploadpack of the repository, also in the
+# upload-pack the fresh repository below starts in $root. Git reads the
+# variable since the security releases of 2024-05-14 (2.39.4, 2.40.2,
+# 2.41.1, 2.42.2, 2.43.4, 2.44.1, 2.45.1, or a distribution's backport);
+# for older git the script refuses partial clones below.
+GIT_NO_LAZY_FETCH=1
+export GIT_NO_LAZY_FETCH
+unset GIT_CONFIG GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES
 
 die() {
 	echo "catalog-sign: $*" >&2
@@ -252,6 +261,19 @@ image=
 user=
 bin=
 if [ -z "$validate_cmd" ] || [ -z "$import_cmd" ]; then
+	# A git without GIT_NO_LAZY_FETCH (above) ignores it silently, so a
+	# partial clone is refused outright; reading settings runs no command.
+	# git config reads the repository's, worktree, included, global and
+	# system settings and matches the names with section and key in lower
+	# case; a subsection may hold dots. Exit code 1 means no match.
+	rc=0
+	git --no-pager -C "$root" config --name-only --get-regexp \
+		'^(extensions\.partialclone|remote\..*\.promisor|remote\..*\.partialclonefilter)$' >/dev/null || rc=$?
+	case $rc in
+	0) die "$root is a partial clone (extensions.partialclone, remote.<name>.promisor or remote.<name>.partialclonefilter is set); sign from a full clone, nothing was signed" ;;
+	1) ;;
+	*) die "reading the git settings of $root failed (exit code $rc); nothing was signed" ;;
+	esac
 	commit=$(git --no-replace-objects -C "$root" rev-parse -q --verify "refs/tags/$tag^{commit}" 2>/dev/null) ||
 		die "the tag $tag of packaging/catalog-floor is missing in $root; run git fetch --tags (a shallow clone has no tags)"
 	[ "$commit" = "$floor_commit" ] ||
@@ -270,7 +292,8 @@ if [ -z "$validate_cmd" ] || [ -z "$import_cmd" ]; then
 	: >"$work/home/gitconfig"
 	fresh_git() (
 		unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES \
-			GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_CONFIG_SYSTEM GIT_ATTR_SOURCE GIT_REPLACE_REF_BASE
+			GIT_CONFIG GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT GIT_CONFIG_SYSTEM GIT_ATTR_SOURCE GIT_REPLACE_REF_BASE \
+			GIT_EXEC_PATH GIT_SSH_COMMAND GIT_SSH GIT_PROXY_COMMAND GIT_ASKPASS
 		HOME=$work/home XDG_CONFIG_HOME=$work/home GIT_CONFIG_GLOBAL=$work/home/gitconfig GIT_CONFIG_NOSYSTEM=1 \
 			GIT_ATTR_NOSYSTEM=1 GIT_NO_REPLACE_OBJECTS=1 GIT_TERMINAL_PROMPT=0
 		export HOME XDG_CONFIG_HOME GIT_CONFIG_GLOBAL GIT_CONFIG_NOSYSTEM GIT_ATTR_NOSYSTEM GIT_NO_REPLACE_OBJECTS GIT_TERMINAL_PROMPT

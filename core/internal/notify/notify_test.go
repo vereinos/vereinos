@@ -206,12 +206,14 @@ func TestNoRecipientNoKey(t *testing.T) {
 	if e.count("") != 0 || e.keys() != 0 {
 		t.Fatalf("send without recipients stored %d rows and %d keys", e.count(""), e.keys())
 	}
-	// An expired key that is reused without recipients goes as well.
+	// An expired key that is reused when its recipient reaches nobody any
+	// more goes as well.
 	a, _ := e.account(false)
 	e.role("vorstand", a)
 	e.send(note(Recipient{Role: "vorstand"}, "alt"))
 	e.now = e.now.Add(KeyTTL)
-	e.send(note(Recipient{Role: "leer"}, "alt"))
+	e.exec(`DELETE FROM role_assignments WHERE role_id = 'vorstand'`)
+	e.send(note(Recipient{Role: "vorstand"}, "alt"))
 	if e.keys() != 0 {
 		t.Fatalf("%d keys after a reused key reached nobody", e.keys())
 	}
@@ -219,6 +221,89 @@ func TestNoRecipientNoKey(t *testing.T) {
 	e.send(note(Recipient{Role: "leer"}, "spaeter"))
 	if e.count(a) != 2 || e.keys() != 1 {
 		t.Fatalf("later send with the same key: %d rows, %d keys", e.count(a), e.keys())
+	}
+}
+
+// A key counts per recipient: whether a first send with key K reached
+// anybody changes nothing for a send with K to another recipient, and the
+// same key to the same recipient still stores nothing for 7 days.
+func TestKeyPerRecipient(t *testing.T) {
+	e := newEnv(t)
+	a, memberA := e.account(true)
+	b, _ := e.account(false)
+	e.role("vorstand", a)
+	for _, first := range []Recipient{
+		{AccountID: "00000000-0000-4000-8000-999999999999"},
+		{Role: "vorstand"},
+	} {
+		key := "termin-" + first.Role
+		e.send(note(first, key))
+		before := e.count(b)
+		e.send(note(Recipient{AccountID: b}, key))
+		if e.count(b) != before+1 {
+			t.Fatalf("after a first send to %+v: %d rows for b, want %d", first, e.count(b), before+1)
+		}
+	}
+	// The member and its account are two recipients, each once.
+	for range 2 {
+		e.send(note(Recipient{MemberID: memberA}, "termin-vorstand"))
+		e.send(note(Recipient{AccountID: a}, "termin-vorstand"))
+	}
+	if e.count(a) != 3 {
+		t.Fatalf("%d rows for a, want 3 (role, member, account)", e.count(a))
+	}
+}
+
+// notification_keys holds a hex SHA-256 per source, key and recipient:
+// neither the key nor an account, member or role in clear text.
+func TestStoredKeyIsHash(t *testing.T) {
+	e := newEnv(t)
+	a, memberA := e.account(true)
+	e.role("kasse-vorstand", a)
+	for _, to := range []Recipient{{AccountID: a}, {MemberID: memberA}, {Role: "kasse-vorstand"}} {
+		e.send(note(to, "invite-expiring-42"))
+	}
+	rows, err := e.st.DB().Query(`SELECT key FROM notification_keys`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	seen := map[string]bool{}
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			t.Fatal(err)
+		}
+		if len(k) != 64 || strings.Trim(k, "0123456789abcdef") != "" {
+			t.Errorf("stored key %q is not 64 hex characters", k)
+		}
+		for _, clear := range []string{"invite-expiring-42", a, memberA, "kasse-vorstand"} {
+			if strings.Contains(k, clear) {
+				t.Errorf("stored key %q contains %q", k, clear)
+			}
+		}
+		seen[k] = true
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(seen) != 3 || !seen[StoredKey("invite-expiring-42", Recipient{Role: "kasse-vorstand"})] {
+		t.Fatalf("stored keys %v", seen)
+	}
+	// The kind of recipient counts: a role and an account of the same name
+	// are two recipients.
+	if StoredKey("k", Recipient{Role: a}) == StoredKey("k", Recipient{AccountID: a}) {
+		t.Fatal("role and account share a stored key")
+	}
+	// The log names source, kind and count only.
+	logs := e.logs.String()
+	for _, clear := range []string{"invite-expiring-42", a, memberA, "kasse-vorstand", StoredKey("invite-expiring-42", Recipient{AccountID: a})} {
+		if strings.Contains(logs, clear) {
+			t.Errorf("logs contain %q:\n%s", clear, logs)
+		}
+	}
+	if !strings.Contains(logs, "source=core.test kind=hint count=1") {
+		t.Errorf("logs without source, kind and count:\n%s", logs)
 	}
 }
 

@@ -45,9 +45,9 @@ Je Konto entsteht genau eine Zeile. Nichts bekommen, ohne Fehler und ohne dass e
 | `url` | freiwillig; Pfad des Kerns (`/…`, nicht `//`, ohne Backslash) oder absolute `http(s)`-URL, höchstens 2 048 Zeichen; bei Modulen nur ein Kern-Pfad oder die eigene Modul-Adresse |
 | `key` | Pflicht, 1–128 druckbare ASCII-Zeichen |
 | Aufbewahrung | 90 Tage ab Erstellung, gelesen oder nicht |
-| Idempotenz | `(source, key)` 7 Tage |
+| Idempotenz | `(source, key, Empfänger)` 7 Tage |
 
-**Idempotenz:** Derselbe Absender mit demselben `key` innerhalb von 7 Tagen legt nichts an; die Antwort ist dieselbe wie beim ersten Mal. Ein abgelehnter Aufruf (etwa `too_many_recipients`) merkt sich den Schlüssel nicht. Ein Aufruf, der niemanden erreicht (alle Empfänger unbekannt, ohne Sicht auf das Modul, gesperrt oder stummgeschaltet), wird ebenfalls nicht gemerkt; ein erneuter Aufruf mit demselben Schlüssel kann später zustellen, wenn es dann Empfänger gibt. So füllen Aufrufe ohne Empfänger die Tabelle `notification_keys` nicht. Die Antwort an ein Modul ist in jedem Fall `202 {}`.
+**Idempotenz:** Derselbe Absender mit demselben `key` an denselben Empfänger (`to`: Konto, Mitglied, `subject` oder Rolle) innerhalb von 7 Tagen legt nichts an; die Antwort ist dieselbe wie beim ersten Mal. Derselbe `key` an einen anderen Empfänger stellt zu: Ob ein Aufruf jemanden erreicht hat, ändert nichts an einem Aufruf an einen anderen Empfänger, so erfährt ein Modul über den Schlüssel nicht, ob ein `subject` erreichbar ist. In `notification_keys` steht je Absender ein SHA-256 (64 Hex-Zeichen) über Schlüssel und Empfänger, weder Schlüssel noch Empfänger im Klartext. Seit dieser Änderung (Dezember 2026) verfallen alte Einträge mit Rohschlüssel nach höchstens 7 Tagen; ein Wiederholungsaufruf über das Update hinweg kann einmal doppelt zustellen. Ein abgelehnter Aufruf (etwa `too_many_recipients`) merkt sich den Schlüssel nicht. Ein Aufruf, der niemanden erreicht (alle Empfänger unbekannt, ohne Sicht auf das Modul, gesperrt oder stummgeschaltet), wird ebenfalls nicht gemerkt; ein erneuter Aufruf mit demselben Schlüssel kann später zustellen, wenn es dann Empfänger gibt. So füllen Aufrufe ohne Empfänger die Tabelle `notification_keys` nicht. Die Antwort an ein Modul ist in jedem Fall `202 {}`.
 
 ## Senden aus dem Kern
 
