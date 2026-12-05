@@ -319,8 +319,10 @@ describe('overview', () => {
 const light = (l: Partial<Light>): Light => ({ ...quietLights(2026)[0]!, ...l });
 
 describe('lights', () => {
-  const cases: { name: string; l: Light; word: string; limit: boolean; share?: string; notes: string[] }[] = [
+  const cases: { name: string; l: Light; word: string; limit: boolean; share?: string; basis?: string; notes: string[] }[] = [
     { name: 'green', l: light({ basis_cents: 1_000_000 }), word: 'Grün', limit: true, share: '20 %', notes: [] },
+    // a negative basis has no share: a rounded "-1 %" would be wrong.
+    { name: 'green with a negative basis', l: light({ basis_cents: -30 }), word: 'Grün', limit: true, basis: '-0,30 €', notes: [] },
     { name: 'yellow at 80 %', l: light({ state: 'yellow', basis_cents: 4_000_000 }), word: 'Gelb', limit: true, share: '80 %', notes: [de('overview.light.yellow')] },
     { name: 'red of the WGB', l: light({ state: 'red', basis_cents: 5_000_001 }), word: 'Rot', limit: true, share: '100 %', notes: ['Steuerberatung hinzuziehen'] },
     {
@@ -383,6 +385,7 @@ describe('lights', () => {
       expect(text).toContain(c.word);
       expect(card.className).toMatch(c.l.state === 'red' ? /border-s-error/ : c.l.state === 'yellow' ? /border-s-warning/ : c.l.state === 'green' ? /border-s-primary/ : /border-s-outline/);
       expect(text).toContain(de(`overview.lights.basisOf.${c.l.key}`));
+      if (c.basis) expect(text).toContain(`${de(`overview.lights.basisOf.${c.l.key}`)}${plain(c.basis)}`);
       expect(text).toContain(c.l.law);
       expect(text.includes(de('overview.lights.limit'))).toBe(c.limit);
       if (c.share) expect(text).toContain(`${de('overview.lights.share')}${plain(c.share)}`);
