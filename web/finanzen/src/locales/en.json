@@ -2894,5 +2894,360 @@
       "other_one": "{{count}} other approval",
       "other_other": "{{count}} other approvals"
     }
+  },
+  "import": {
+    "title": "Take over old records from Excel",
+    "subtitle": "You take over a cash book you kept in Excel into an open year. First you look at everything calmly; it is booked only at the end.",
+    "entry": "Take over old records from Excel",
+    "toLedger": "To the cash book {{year}}",
+    "done": "Taken over: {{entries}} entries, {{transfers}} of them transfers, into the year {{year}}. {{skipped}} lines without an entry skipped.",
+    "retry": "Try again",
+    "busyStopped": "Another import is running, still after three tries. Try again in a moment.",
+    "rows_one": " · {{count}} line",
+    "rows_other": " · {{count}} lines",
+    "closed": {
+      "later": "Your import is kept while this tab stays open. Continue with “Take over old records from Excel”; you choose the file again then.",
+      "notNow": "The import was discarded. Nothing was booked."
+    },
+    "noYear": {
+      "title": "No open year",
+      "text": "You can only take over into an open fiscal year. Open it first under “Setup”."
+    },
+    "noRight": {
+      "title": "Import not possible",
+      "text": "The import books on every account of the treasury. For that you need the rights “See cash book, accounts and reports” and “Book”.",
+      "missing": "You lack: {{rights}}.",
+      "read": "“See cash book, accounts and reports”",
+      "book": "“Book” for the whole treasury",
+      "and": " and ",
+      "subCash": "A sub cash box is not enough: it may only book on its own cash boxes.",
+      "ask": "Rights are given by whoever may manage roles in the club.",
+      "help": "Who may import?"
+    },
+    "wizard": {
+      "step": "Step {{step}} of {{steps}}",
+      "later": "Later",
+      "notNow": "Not now",
+      "hint": "You find the import again any time in the cash book under “Take over old records from Excel”. “Later” keeps your mapping while this tab is open; “Not now” discards it."
+    },
+    "resume": {
+      "chooseAgain": "You need to choose the file again – the browser does not keep it. Your mapping is still there.",
+      "same": "This is the same file. You continue where you were.",
+      "other": "This is a different file. The targets of single marked lines are therefore gone; everything else stays. Check the columns and later the closing balances."
+    },
+    "step": {
+      "file": {
+        "title": "Choose the file",
+        "intro": "Choose the year and the CSV file of your Excel cash book."
+      },
+      "columns": {
+        "title": "Map the columns",
+        "intro": "Say which column holds what. Common columns are suggested already."
+      },
+      "accounts": {
+        "title": "Map the accounts",
+        "intro": "Say which account of the treasury the lines belong to."
+      },
+      "categories": {
+        "title": "Categories and text patterns",
+        "intro": "Say where the lines go: into a category, as a transfer between two accounts, or nowhere."
+      },
+      "preview": {
+        "title": "Check the preview",
+        "intro": "This is how it would be booked. Nothing is booked yet."
+      },
+      "balances": {
+        "title": "Compare the closing balances",
+        "intro": "Enter the closing balance of your Excel for every account. If it does not match, something is not right yet."
+      },
+      "commit": {
+        "title": "Take over",
+        "intro": "Check the summary. Only the button below books – all or nothing."
+      }
+    },
+    "file": {
+      "year": "Year",
+      "yearHint": "Open fiscal years only. Every line of the file must lie in this year.",
+      "excel": "In Excel: File → Save as → CSV (comma delimited). Excel saves only the active sheet.",
+      "label": "CSV file",
+      "hint": "At most 1 MB. The file stays on this page only and is stored nowhere.",
+      "chosen": "Chosen: {{name}}",
+      "earlier": "Earlier imports {{year}}",
+      "earlierNone": "None yet.",
+      "earlierError": "The earlier imports could not be loaded just now.",
+      "earlierRow": "{{at}}: {{entries}} entries from {{rows}} lines"
+    },
+    "columns": {
+      "headerLine": "Line with the column headers",
+      "headerLineHint": "If a title stands above the table, it is usually line 2.",
+      "reading": "Reading the column headers …",
+      "found_one": "Column found:",
+      "found_other": "Columns found:",
+      "mode": "How are the amounts in the file?",
+      "signed": "One amount with a sign",
+      "signedExample": "Example: 50.00 for income, -240.00 for an expense.",
+      "split": "Income and expense apart",
+      "splitExample": "Example: column “Income” 50.00, column “Expense” 240.00 – both without a minus.",
+      "decimal": "Decimal sign",
+      "comma": "Comma",
+      "commaExample": "Example: 1.234,56",
+      "point": "Point",
+      "pointExample": "Example: 1,234.56",
+      "choose": "please choose",
+      "none": "none",
+      "missing": "Choose a column here.",
+      "twice": "This column is mapped to another field already.",
+      "hint": {
+        "date": "Required. Day of the entry, e.g. 08.01.2025.",
+        "text": "Required. What was booked.",
+        "amount": "Required. The amount with its sign.",
+        "income": "Required. Amounts of income.",
+        "expense": "Required. Amounts of expenses.",
+        "account": "Optional. Without it every line goes to one account.",
+        "category": "Optional. You map your old categories two steps on.",
+        "doc_no": "Optional. The old receipt number goes into the text of the entry."
+      },
+      "lost": "This file has no column for “{{field}}”. Choose another one or “none”."
+    },
+    "accounts": {
+      "oneText": "Your file has no column for the account. All lines go to one account.",
+      "one": "Account for all lines",
+      "manyText": "For each value of the column “Account”: which account of the treasury do these lines belong to?",
+      "for": "Account for {{value}}",
+      "need": "Choose an account.",
+      "reading": "Reading the values of the column “Account” …",
+      "empty": "The column {{column}} is empty in every line. Go back to “Columns”, choose “none” for “Account” and then one account for all lines here."
+    },
+    "categories": {
+      "title": "Your old categories",
+      "text": "A target for each old category. The treasury takes the area from the category; you can change it.",
+      "noColumn": "Your file has no column for categories. Map the lines with text patterns or in the preview.",
+      "reading": "Reading the values of the column “Category” …"
+    },
+    "patterns": {
+      "title": "Text patterns",
+      "text": "If the text of a line contains a pattern, its target applies – before the category. The first match counts, so the order matters. At most 100 patterns.",
+      "contains": "Text contains (pattern {{n}})",
+      "containsHint": "At most {{max}} characters. Upper and lower case do not matter.",
+      "name": "pattern {{n}}",
+      "add": "Add text pattern",
+      "up": "Move pattern {{n}} up",
+      "down": "Move pattern {{n}} down",
+      "remove": "Remove pattern {{n}}",
+      "needText": "Enter a text or remove the pattern.",
+      "needTarget": "Choose a target."
+    },
+    "target": {
+      "label": "Target for {{name}}",
+      "choose": "please choose",
+      "categories": "Categories",
+      "category": {
+        "IN": "{{name}} (income)",
+        "OUT": "{{name}} (expense)",
+        "BOTH": "{{name}}"
+      },
+      "transfer": "Transfer between two accounts",
+      "skip": "Skip (do not book)",
+      "area": "Area for {{name}}",
+      "costCenter": "Cost centre for {{name}}",
+      "noCostCenter": "none",
+      "counter": "Counter account for {{name}}",
+      "counterHint": "Optional. Without one the treasury looks for the matching line on the same day with the same amount.",
+      "noCounter": "none – look for the matching line"
+    },
+    "preview": {
+      "running": "Working out the preview …",
+      "entries": "Entries",
+      "entriesValue_one": "{{count}}, {{transfers}} of them transfers",
+      "entriesValue_other": "{{count}}, {{transfers}} of them transfers",
+      "skippedLabel": "Skipped",
+      "errorsLabel": "Errors",
+      "moreErrors": "There are {{count}} errors; the first 200 are listed here.",
+      "onlyErrors": "Show only lines with errors",
+      "errorLine": "Line {{line}} · {{field}}: {{code}}",
+      "errorFile": "{{field}}: {{code}}",
+      "line": "Line {{line}}",
+      "category": "{{name}} ({{area}})",
+      "transferTo": "Transfer with {{code}}",
+      "noErrors": "No line has an error.",
+      "noLines": "The file has no line with content.",
+      "more_one": "Show {{count}} more line",
+      "more_other": "Show {{count}} more lines",
+      "markedTitle_one": "Target for marked lines ({{count}} marked)",
+      "markedTitle_other": "Target for marked lines ({{count}} marked)",
+      "markedText": "Mark lines in the list and choose a target. It applies before text patterns and categories.",
+      "markedName": "marked lines",
+      "assign_one": "Set the target for {{count}} line",
+      "assign_other": "Set the target for {{count}} lines",
+      "groups": "Targets of single lines",
+      "group": "Lines {{lines}} → {{target}}",
+      "ungroup": "Undo mapping {{n}}",
+      "colLine": "Line",
+      "colDay": "Day",
+      "colText": "Text",
+      "colAmount": "Amount",
+      "colTarget": "Target or error",
+      "recount": "The preview is being worked out again …",
+      "assigned_one": "Target set for {{count}} line. The preview is being worked out again.",
+      "assigned_other": "Target set for {{count}} lines. The preview is being worked out again.",
+      "ungrouped": "Mapping {{n}} removed. The preview is being worked out again.",
+      "markFirst": "Mark lines first",
+      "tableLabel": "Lines of the file",
+      "lineHint": "The line number is the row in your Excel (the number on the left edge). Look there at what the row holds before you skip it. If a cell above has a line break, the row is a little higher up in Excel."
+    },
+    "rule": {
+      "lines": "marked line",
+      "pattern": "text pattern {{n}}",
+      "category": "old category"
+    },
+    "skipped": {
+      "no_amount": "no amount, not booked",
+      "skip": "skipped"
+    },
+    "balances": {
+      "text": "The closing balance of the Excel must match the balance after exactly. That shows when something would be booked twice, the wrong way round or not at all.",
+      "opening": "Opening balance 1 Jan {{year}}",
+      "openingNone": "missing",
+      "existing_one": "Booked already ({{count}} entry)",
+      "existing_other": "Booked already ({{count}} entries)",
+      "in": "Income from the import",
+      "out": "Expenses from the import",
+      "after": "Balance after",
+      "stated": "Closing balance of the Excel for {{code}}",
+      "statedOptional": "Closing balance of the Excel for {{code}} (optional)",
+      "optionalWhy": "This account only appears as a counter account. If you enter its closing balance anyway, the treasury checks this account too – so a transfer booked already shows up, for example.",
+      "need": "Enter the closing balance of your Excel.",
+      "match": "Matches exactly.",
+      "openingMissing": "The opening balance {{year}} of {{code}} is missing. Enter it on the accounts page first.",
+      "toAccounts": "To the accounts page",
+      "differenceMore": "The treasury would come to {{amount}} more than your Excel.",
+      "differenceLess": "The treasury would come to {{amount}} less than your Excel.",
+      "checkTitle": "Check one by one:",
+      "check": {
+        "opening": "Does the opening balance above match the one in your Excel?",
+        "booked": "Are there entries of this year above under “Booked already”, for example from the ledger inbox or by hand? The treasury always counts them. If they are missing from your Excel, add them to the closing balance: plus income, minus expenses. If they are in the Excel too, skip these lines in the preview, or they count twice.",
+        "skipped": "Were lines skipped that count? Look in the preview.",
+        "swapped": "Are income and expense the wrong way round, for example through a wrong sign?"
+      },
+      "statedHint": "The balance in your Excel after the last line of the file. If the treasury already holds entries of this year that are not in the Excel, add them: plus income, minus expenses.",
+      "toAccountsKeeps": "Your mapping stays kept; you choose the file again afterwards."
+    },
+    "commit": {
+      "year": "Year",
+      "file": "File",
+      "noticeTitle": "Provisional notice",
+      "notice": "The import is a copy. For {{year}} your Excel cash book stays the original record, the one that counts: keep the file unchanged with the paper receipts for 10 years. The audit of {{year}} checks against the original.",
+      "noticeWhat": "This notice is provisional, its wording is still being checked, and it is no legal advice. If in doubt, ask your tax adviser what applies to your club.",
+      "submit_one": "Take over {{count}} entry",
+      "submit_other": "Take over {{count}} entries",
+      "waiting": "The preview is being worked out again. Then you can take it over.",
+      "notReady": "You can take over only when the preview has no error left and every closing balance matches.",
+      "busy_one": "Nothing booked: another import is running. Wait {{count}} second, then tap “Try again”.",
+      "busy_other": "Nothing booked: another import is running. Wait {{count}} seconds, then tap “Try again”.",
+      "running": "Taking over …",
+      "finalTitle": "Cannot be deleted afterwards",
+      "final": "You cannot delete or change entries taken over, only reverse them one by one. Taking back the whole import is not possible."
+    },
+    "need": {
+      "file": "Choose the CSV file first.",
+      "wait": "One moment, the file is still being checked.",
+      "columns": "Choose a column of its own for date, text and amount.",
+      "fix": "Fix the error above first.",
+      "accounts": "Choose an account for every value.",
+      "patterns": "Every text pattern needs a text and a target.",
+      "errors": "There are errors left. Fix them in the steps before or with “Target for marked lines”.",
+      "balances": "Enter a valid closing balance for every required account.",
+      "opening": "An account lacks its opening balance.",
+      "difference": "The closing balance of at least one account does not match. Below the account it says what you can check.",
+      "accountColumnEmpty": "The account column is empty in every line. In step 2 choose “none” for “Account” and here one account for all lines."
+    },
+    "help": {
+      "columns": "How do I map columns?",
+      "accounts": "How do I map accounts?",
+      "categories": "How do I map categories?",
+      "patterns": "How do text patterns work?",
+      "marked": "How do marked lines work?",
+      "errors": "What do the errors mean?",
+      "balances": "Why the closing balance?",
+      "keep": "What do I have to keep?",
+      "step": {
+        "file": "How do I prepare the file in Excel?"
+      },
+      "correct": "How do I correct mistakes?"
+    },
+    "field": {
+      "date": "Date",
+      "text": "Text",
+      "amount": "Amount",
+      "income": "Income",
+      "expense": "Expense",
+      "account": "Account",
+      "category": "Category",
+      "doc_no": "Receipt number",
+      "target": "Target",
+      "opening": "Opening balance",
+      "end_balance": "Closing balance",
+      "file": "File"
+    },
+    "code": {
+      "date_missing": "Date missing. Is this a line of sums or a note? Then mark it and choose “Skip”.",
+      "invalid_date": "Date not readable. Expected e.g. 08.01.2025.",
+      "wrong_year": "The date does not lie in the chosen year. Correct it in Excel and choose the file again, or skip the line.",
+      "future_date": "The date lies in the future. Correct it in Excel and choose the file again.",
+      "invalid_amount": "Amount not readable. Is the decimal sign right?",
+      "both_amounts": "Income and expense filled in at once. Leave one cell empty in Excel and choose the file again.",
+      "negative_amount": "With separate columns the amount stands without a minus.",
+      "amount_too_large": "The amount is too large.",
+      "text_missing": "Text missing.",
+      "text_too_long": "The text is too long (at most 140 characters with the old receipt number).",
+      "invalid_text": "The text contains characters that are not allowed.",
+      "formula": "The cell looks like an Excel formula. Save the values, not the formulas.",
+      "unknown_account": "Account unknown. Map the value in the step “Accounts”.",
+      "account_inactive": "The account is no longer active. Choose another one in the step “Accounts”.",
+      "unmapped": "No target. Map the category, add a text pattern or mark the line.",
+      "unknown_category": "The category does not exist.",
+      "category_inactive": "The category is deactivated.",
+      "category_direction": "This category is only for income or only for expenses. Give the line another target: mark it or use a text pattern.",
+      "unknown_cost_center": "The cost centre does not exist.",
+      "cost_center_inactive": "The cost centre is deactivated.",
+      "transfer_unpaired": "Transfer without its other half. Choose a counter account.",
+      "transfer_same_account": "Transfer onto the same account. Choose another counter account.",
+      "transfer_ambiguous": "Transfer not clear: several accounts fit. Choose a counter account.",
+      "day_counted": "The cash box is counted for this day already. Skip the line. If the count does not hold it, also take it out of the closing balance (subtract income, add expenses) and book it by hand after the import with a day from the last count on.",
+      "cash_negative": "The cash box would be below 0 on this day. Check the opening balance and the date of the line.",
+      "rejected": "The treasury would refuse this entry. Check the line in Excel or skip it.",
+      "opening_missing": "The opening balance is missing.",
+      "end_balance_missing": "The closing balance of the Excel is missing.",
+      "no_entries": "No line makes an entry.",
+      "other": "Error ({{code}})."
+    },
+    "fileCode": {
+      "file_empty": "The file is empty.",
+      "file_too_large": "The file is larger than 1 MB. Split it in Excel, for example by half-year.",
+      "too_many_rows": "The file has too many lines (at most 5,000). Split it in Excel.",
+      "too_many_columns": "The file has too many columns.",
+      "cell_too_long": "A cell is too long.",
+      "bad_quotes": "Quotation marks do not match. Save it again in Excel as CSV (comma delimited).",
+      "header_missing": "This line holds no column headers. Change the line with the column headers.",
+      "column_missing": "The column for “{{field}}” is not in the file. Choose another one.",
+      "column_duplicate": "The column for “{{field}}” is twice in the file.",
+      "other": "The file is not readable. Save it again in Excel as CSV (comma delimited)."
+    },
+    "answer": {
+      "invalid_file": "The file does not fit: {{reason}}",
+      "invalid_file_line": "The file does not fit: {{reason}} (line {{line}})",
+      "import_invalid": "Nothing booked: the check found errors. They are in the list.",
+      "end_balance_mismatch": "Nothing booked: a closing balance does not match. The difference stands at the account.",
+      "preview_stale": "Something changed since the preview. Nothing booked – the preview is worked out again.",
+      "already_imported": "This file was taken over into this year on {{at}} already.",
+      "year_not_open": "The year is not open.",
+      "year_closed": "The year is closed.",
+      "restore_unconfirmed": "After a restore the receipt numbers are not confirmed yet. That is done in the cash book.",
+      "import_busy_one": "Another import is running. Next try in {{count}} second.",
+      "import_busy_other": "Another import is running. Next try in {{count}} seconds.",
+      "import_timeout": "Nothing booked: it took too long. Split large files or try when nobody else is booking.",
+      "too_large": "The file is too large.",
+      "invalid": "The mapping is not possible like this."
+    }
   }
 }

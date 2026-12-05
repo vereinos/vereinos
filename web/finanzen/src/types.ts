@@ -1439,3 +1439,162 @@ export interface RecordedReconciliation {
   verdict: ReconcileVerdict;
   sources: RecordedSource[];
 }
+
+// Import of old records from CSV (F1c, UI F2b-ii); codes of modules/finanzen/README.md, "Import Altbestand".
+
+/** The fields of a row in a mapping and in the errors. */
+export const IMPORT_COLUMN_FIELDS = ['date', 'text', 'amount', 'income', 'expense', 'account', 'category', 'doc_no'] as const;
+export type ImportColumnField = (typeof IMPORT_COLUMN_FIELDS)[number];
+export const IMPORT_FIELDS = [...IMPORT_COLUMN_FIELDS, 'target', 'opening', 'end_balance', 'file'] as const;
+
+/** The codes of a row, of an account (line 0) and of the file as a whole. */
+export const IMPORT_ROW_CODES = [
+  'date_missing',
+  'invalid_date',
+  'wrong_year',
+  'future_date',
+  'invalid_amount',
+  'both_amounts',
+  'negative_amount',
+  'amount_too_large',
+  'text_missing',
+  'text_too_long',
+  'invalid_text',
+  'formula',
+  'unknown_account',
+  'account_inactive',
+  'unmapped',
+  'unknown_category',
+  'category_inactive',
+  'category_direction',
+  'unknown_cost_center',
+  'cost_center_inactive',
+  'transfer_unpaired',
+  'transfer_same_account',
+  'transfer_ambiguous',
+  'day_counted',
+  'cash_negative',
+  'rejected',
+  'opening_missing',
+  'end_balance_missing',
+  'no_entries',
+] as const;
+
+/** The codes of 422 invalid_file. */
+export const IMPORT_FILE_CODES = [
+  'file_empty',
+  'file_too_large',
+  'too_many_rows',
+  'too_many_columns',
+  'cell_too_long',
+  'bad_quotes',
+  'header_missing',
+  'column_missing',
+  'column_duplicate',
+] as const;
+
+/** The codes of a failed preview or import (error). */
+export const IMPORT_ANSWER_CODES = [
+  'invalid_file',
+  'import_invalid',
+  'end_balance_mismatch',
+  'preview_stale',
+  'already_imported',
+  'year_not_open',
+  'year_closed',
+  'restore_unconfirmed',
+  'import_busy',
+  'import_timeout',
+] as const;
+
+/** Where a row goes: a category with its area (and cost centre), a transfer, or nowhere. */
+export type ImportTarget = { category_id: string; area: Area; cost_center_id?: string } | { transfer: { counter_account_id?: string } } | { skip: true };
+
+/** The mapping as the server takes it (importcsv.Mapping). */
+export interface ImportMapping {
+  header_line: number;
+  columns: Partial<Record<ImportColumnField, string>> & { date: string; text: string };
+  decimal: ',' | '.';
+  account_id?: string;
+  accounts?: Record<string, string>;
+  categories?: Record<string, ImportTarget>;
+  patterns?: { contains: string; target: ImportTarget }[];
+  lines?: { lines: number[]; target: ImportTarget }[];
+}
+
+export interface ImportItem {
+  line: number;
+  booked_on: string;
+  kind: 'IN' | 'OUT' | 'TRANSFER_OUT' | 'TRANSFER_IN';
+  account_id: string;
+  counter_account_id?: string;
+  pair_line?: number;
+  amount_cents: number;
+  text: string;
+  category_id?: string;
+  area?: Area;
+  cost_center_id?: string;
+  rule: 'lines' | 'pattern' | 'category';
+  pattern_index?: number;
+}
+
+export interface ImportRowError {
+  line: number;
+  field: string;
+  code: string;
+  account_id?: string;
+}
+
+export interface ImportAccount {
+  account_id: string;
+  code: string;
+  required: boolean;
+  opening_cents: number | null;
+  existing_count: number;
+  existing_cents: number;
+  import_in_cents: number;
+  import_out_cents: number;
+  balance_after_cents: number;
+  stated_cents: number | null;
+  difference_cents: number | null;
+}
+
+export interface ImportRef {
+  import_id: string;
+  created_at: string;
+}
+
+/** POST /api/years/{year}/imports/preview: what the import would book; writes nothing. */
+export interface ImportPreview {
+  digest: string;
+  file_sha256: string;
+  columns: string[];
+  values: { accounts: { value: string; count: number }[]; categories: { value: string; count: number }[] };
+  items: ImportItem[];
+  skipped: { line: number; reason: 'no_amount' | 'skip' }[];
+  errors: ImportRowError[];
+  error_count: number;
+  accounts: ImportAccount[];
+  already_imported: ImportRef | null;
+  ready: boolean;
+  notice: string;
+}
+
+/** POST /api/years/{year}/imports, 201. */
+export interface ImportDone {
+  import_id: string;
+  entries: number;
+  transfers: number;
+  skipped: number;
+}
+
+/** A row of GET /api/years/{year}/imports: no file, no person. */
+export interface ImportRow {
+  id: string;
+  year: number;
+  file_sha256: string;
+  row_count: number;
+  entry_count: number;
+  skipped_count: number;
+  created_at: string;
+}

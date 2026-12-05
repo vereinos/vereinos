@@ -1,0 +1,11 @@
+Datum;Beleg-Nr.;Text;Kategorie;Konto;Einnahme;Ausgabe;Bestand
+02.01.2025;F-01;Spende Mitglied A;Spenden;Kasse;20,00;;
+;F-02;Spende ohne Datum;Spenden;Kasse;15,00;;
+15.03.2024;F-03;Hallenmiete aus dem Vorjahr;Miete;Bank;;240,00;
+20.03.2025;F-04;Briefmarken;Bürobedarf;Kasse;;12,5o;
+21.03.2025;F-05;Einnahme und Ausgabe zugleich;Spenden;Kasse;10,00;10,00;
+22.03.2025;F-06;Zinsen Sparbuch;Zinsen;Sparbuch;3,12;;
+23.03.2025;F-07;=SUMME(F2:F7);Spenden;Kasse;5,00;;
+24.03.2025;F-08;Altpapier;Sonstiges;Kasse;8,40;;
+;;Summe;;;61,52;262,50;
+30.03.2025;F-09;Nachtrag nach der Summe;Spenden;Kasse;7,00;;

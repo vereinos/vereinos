@@ -23,7 +23,7 @@ export interface NavItem {
  * the inbox goes under "Mehr" before the setup (sdk/nav.md).
  */
 export const NAV_ITEMS: readonly NavItem[] = [
-  { to: '/', labelKey: 'nav.ledger', icon: 'list', also: ['/count', '/approvals'] },
+  { to: '/', labelKey: 'nav.ledger', icon: 'list', also: ['/count', '/approvals', '/import'] },
   { to: '/book', labelKey: 'nav.book', icon: 'add', needs: 'book' },
   { to: '/overview', labelKey: 'nav.overview', icon: 'chart', needs: 'read', also: ['/closing', '/audit', '/budget', '/reserves'] },
   { to: '/inbox', labelKey: 'nav.inbox', icon: 'inventory', needs: 'read', also: ['/inbox'] },

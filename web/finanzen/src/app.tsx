@@ -16,6 +16,7 @@ import { BudgetPage } from '@/pages/budget';
 import { CategoriesPage } from '@/pages/categories';
 import { ClosingPage } from '@/pages/closing';
 import { CountPage } from '@/pages/count';
+import { ImportPage } from '@/pages/import';
 import { InboxEntryPage, InboxPage } from '@/pages/inbox';
 import { LedgerPage } from '@/pages/ledger';
 import { MissingReadPage } from '@/pages/missing-read';
@@ -64,6 +65,8 @@ export function App() {
         <Route path="/book" element={<BookPage />} />
         <Route path="/count" element={<CountPage />} />
         <Route path="/approvals" element={<ApprovalsPage />} />
+        {/* Its own card for a sub cash box: it names the rights the import needs. */}
+        <Route path="/import" element={<ImportPage />} />
         <Route
           path="/overview"
           element={

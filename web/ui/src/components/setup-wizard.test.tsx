@@ -104,6 +104,12 @@ describe('SetupWizard', () => {
     expect(buttons.every((b) => b.disabled)).toBe(true);
   });
 
+  it('disables only "Finish" with finishDisabled', () => {
+    render(props({ step: 5, finishDisabled: true }));
+    const disabled = [...container.querySelectorAll('button')].filter((b) => b.disabled).map((b) => b.dataset.setupAction);
+    expect(disabled).toEqual(['finish']);
+  });
+
   it('shows the hint where the wizard is found again', () => {
     render(props({ headingLevel: 'h2' }));
     expect(container.textContent).toContain('Verwaltung → Module');

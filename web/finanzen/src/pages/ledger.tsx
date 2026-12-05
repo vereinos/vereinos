@@ -121,7 +121,8 @@ export function LedgerPage() {
   // After a reversal that waits for approval, the message links to it.
   const [toApprovals, setToApprovals] = useState(false);
   const [message, setMessage] = useState<string | null>(() => {
-    const closed = location.state as Partial<SetupClosed> | null;
+    const closed = location.state as (Partial<SetupClosed> & { importClosed?: string }) | null;
+    if (closed?.importClosed === 'later' || closed?.importClosed === 'notNow') return t(`import.closed.${closed.importClosed}`);
     return closed?.setup && closed.missing ? closedMessage(t, lang, closed as SetupClosed) : null;
   });
   const catMap = useMemo(() => new Map((categories.data ?? []).map((c) => [c.id, c])), [categories.data]);
@@ -281,6 +282,12 @@ export function LedgerPage() {
             ))}
           </Select>
         </div>
+        {/* The import books on every account: finanzen.lesen and finanzen.buchen together, never a sub cash box, only into an open year. */}
+        {may.read && may.bookAccounts === 'all' && years.data?.find((y) => y.year === year)?.state === 'OPEN' && (
+          <Button asChild variant="outline" className="self-start whitespace-normal">
+            <Link to={`/import?year=${year}`}>{t('import.entry')}</Link>
+          </Button>
+        )}
         <p className="text-body-large">
           {account.opening_cents === null
             ? t('ledger.openingUnset', { year })

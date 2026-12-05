@@ -32,6 +32,8 @@ export interface SetupWizardProps {
   hint: React.ReactNode;
   /** While true, every button is disabled (a step is being saved). */
   busy?: boolean;
+  /** While true, only "Finish" is disabled (what it would do is not possible yet); the step says why. */
+  finishDisabled?: boolean;
   /** The level of the title; h1 for a page of its own. */
   headingLevel?: 'h1' | 'h2';
   onBack: () => void;
@@ -60,6 +62,7 @@ export function SetupWizard({
   children,
   hint,
   busy = false,
+  finishDisabled = false,
   headingLevel = 'h1',
   onBack,
   onNext,
@@ -103,7 +106,7 @@ export function SetupWizard({
           </Button>
         )}
         {last ? (
-          <Button className={wrap} disabled={busy} onClick={onFinish} data-setup-action="finish">
+          <Button className={wrap} disabled={busy || finishDisabled} onClick={onFinish} data-setup-action="finish">
             {labels.finish}
           </Button>
         ) : (

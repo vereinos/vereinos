@@ -55,6 +55,10 @@ import type {
   Template,
   Year,
   YearChecklist,
+  ImportDone,
+  ImportMapping,
+  ImportPreview,
+  ImportRow,
 } from '@/types';
 import { signIn } from './session';
 
@@ -79,6 +83,8 @@ export class ApiError extends Error {
     readonly retryAfter?: number,
     /** The open proposals of a source now, with source_changed (F8-ii-d). */
     readonly open?: number,
+    /** The whole JSON body, for answers that carry more (the import, F2b-ii); read it with care, it is the server's. */
+    readonly body?: Record<string, unknown>,
   ) {
     super(`HTTP ${status}${code ? ` ${code}` : ''}`);
   }
@@ -97,7 +103,7 @@ async function failure(resp: Response): Promise<ApiError> {
     const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
     const cents = typeof body.book_cents === 'number' && Number.isSafeInteger(body.book_cents) ? body.book_cents : undefined;
     const open = typeof body.open === 'number' && Number.isSafeInteger(body.open) ? body.open : undefined;
-    return new ApiError(resp.status, str(body.error), str(body.day), cents, strings(body.keys), strings(body.accounts), str(body.why), wait, open);
+    return new ApiError(resp.status, str(body.error), str(body.day), cents, strings(body.keys), strings(body.accounts), str(body.why), wait, open, body);
   } catch {
     return new ApiError(resp.status, undefined, undefined, undefined, undefined, undefined, undefined, wait);
   }
@@ -297,4 +303,12 @@ export const api = {
   recordReserveMove: (rid: string, body: ReserveMoveInput) => request<unknown>('POST', `/api/reserves/${id(rid)}/moves`, body),
   /** The reversal of a move with its reason; 409 move_reversed, is_reversal or reserve_negative. */
   reverseReserveMove: (mid: string, reason: string) => request<unknown>('POST', `/api/reserve-moves/${id(mid)}/reverse`, { confirm: true, reason }),
+  /** What an import would book (F1c), writing nothing; the file as base64, never kept by the UI beyond the page. */
+  importPreview: (year: number, file: string, mapping: ImportMapping, endBalances: Record<string, number>) =>
+    request<ImportPreview>('POST', `/api/years/${year}/imports/preview`, { file, mapping, end_balances: endBalances }),
+  /** Books the import all or nothing, only with the digest of its preview. */
+  importCommit: (year: number, file: string, mapping: ImportMapping, endBalances: Record<string, number>, digest: string) =>
+    request<ImportDone>('POST', `/api/years/${year}/imports`, { file, mapping, end_balances: endBalances, digest }),
+  /** The imports of a year: hash of the file and numbers only. */
+  imports: async (year: number) => (await request<{ imports: ImportRow[] | null }>('GET', `/api/years/${year}/imports`)).imports ?? [],
 };

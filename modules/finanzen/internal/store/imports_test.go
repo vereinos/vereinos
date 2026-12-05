@@ -165,6 +165,45 @@ func TestImportStoreErrors(t *testing.T) {
 	}
 }
 
+// TestImportStatedWithBooked: entries of the year already booked and not
+// in the file count in the balance after, so the stated balance is the
+// file's closing balance plus their income and minus their expenses (the
+// example of the help #endbestand).
+func TestImportStatedWithBooked(t *testing.T) {
+	ctx := context.Background()
+	f := importFixture(t)
+	file := func(name string, items []importcsv.Item, stated int64, commit bool) ImportInput {
+		sum := sha256.Sum256([]byte(name))
+		return ImportInput{Year: 2025, FileSHA256: hex.EncodeToString(sum[:]), Rows: len(items), Commit: commit,
+			Items: items, EndBalances: map[string]int64{f.cash: stated}}
+	}
+	booked := []importcsv.Item{
+		{Line: 2, BookedOn: "2025-01-10", Kind: importcsv.KindIn, AccountID: f.cash, AmountCents: 5_000, Text: "Spende", CategoryID: f.in},
+		{Line: 3, BookedOn: "2025-01-11", Kind: importcsv.KindOut, AccountID: f.cash, AmountCents: 2_000, Text: "Porto", CategoryID: f.out},
+	}
+	if _, err := f.s.Import(ctx, file("booked", booked, 13_000, true), "sub-kasse"); err != nil {
+		t.Fatal(err)
+	}
+	excel := []importcsv.Item{{Line: 2, BookedOn: "2025-02-01", Kind: importcsv.KindIn, AccountID: f.cash, AmountCents: 90_000, Text: "Beiträge", CategoryID: f.in}}
+	// The Excel ends at 100,00 + 900,00 = 1.000,00.
+	for _, tc := range []struct {
+		stated int64
+		diff   int64
+	}{
+		{100_000, 3_000},
+		{103_000, 0},
+	} {
+		p, err := f.s.Import(ctx, file("excel", excel, tc.stated, false), "sub-kasse")
+		if err != nil || len(p.Accounts) != 1 {
+			t.Fatalf("stated %d: %+v %v", tc.stated, p, err)
+		}
+		a := p.Accounts[0]
+		if a.ExistingCount != 2 || a.ExistingCents != 3_000 || a.BalanceAfterCents != 103_000 || a.DifferenceCents == nil || *a.DifferenceCents != tc.diff {
+			t.Fatalf("stated %d: %+v", tc.stated, a)
+		}
+	}
+}
+
 // TestImportTimeout: a transaction that runs past its time after booking
 // is rolled back: no entry, no row of imports, no audit (AK 10).
 func TestImportTimeout(t *testing.T) {
