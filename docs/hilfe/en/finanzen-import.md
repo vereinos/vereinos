@@ -40,6 +40,8 @@ Meant is the balance in your Excel after the last line of the file. The treasury
 
 Example: your Excel ends at €1,000.00. The treasury already holds an income of €50.00 and an expense of €20.00 that are not in the Excel. Then you enter €1,030.00.
 
+If you skip a line that is in your Excel closing balance and not booked yet, take its amount out: subtract income, add expenses.
+
 The difference says whether the treasury would come to more or less. Then check: does the opening balance match the Excel? Did you add what is booked already but not in the Excel? Were lines skipped that count? Are income and expense the wrong way round?
 
 If an account only appears as the counter account of a transfer, its closing balance is optional. If you enter it, the treasury checks this account too.

@@ -40,6 +40,8 @@ Gemeint ist der Bestand in deinem Excel nach der letzten Zeile der Datei. Die Ka
 
 Beispiel: Dein Excel endet bei 1.000,00 €. In der Kasse sind schon eine Einnahme über 50,00 € und eine Ausgabe über 20,00 € gebucht, die nicht im Excel stehen. Dann trägst du 1.030,00 € ein.
 
+Überspringst du eine Zeile, die in deinem Excel-Endbestand steckt und noch nicht gebucht ist, nimm ihren Betrag heraus: Einnahme abziehen, Ausgabe dazurechnen.
+
 Die Differenz sagt, ob die Kasse auf mehr oder weniger käme. Prüf dann: Stimmt der Anfangsbestand mit dem Excel überein? Hast du schon Gebuchtes, das nicht im Excel steht, dazugerechnet? Wurden Zeilen übersprungen, die zählen? Sind Einnahme und Ausgabe vertauscht?
 
 Kommt ein Konto nur als Gegenkonto einer Umbuchung vor, ist der Endbestand freiwillig. Trägst du ihn ein, prüft die Kasse auch dieses Konto.

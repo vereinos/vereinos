@@ -3213,7 +3213,7 @@
       "transfer_unpaired": "Transfer without its other half. Choose a counter account.",
       "transfer_same_account": "Transfer onto the same account. Choose another counter account.",
       "transfer_ambiguous": "Transfer not clear: several accounts fit. Choose a counter account.",
-      "day_counted": "The cash box is counted for this day already. Skip the line. If the count does not hold it, book it by hand after the import with a day from the last count on.",
+      "day_counted": "The cash box is counted for this day already. Skip the line. If the count does not hold it, also take it out of the closing balance (subtract income, add expenses) and book it by hand after the import with a day from the last count on.",
       "cash_negative": "The cash box would be below 0 on this day. Check the opening balance and the date of the line.",
       "rejected": "The treasury would refuse this entry. Check the line in Excel or skip it.",
       "opening_missing": "The opening balance is missing.",

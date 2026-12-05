@@ -3213,7 +3213,7 @@
       "transfer_unpaired": "Umbuchung ohne Gegenstück. Wähle ein Gegenkonto.",
       "transfer_same_account": "Umbuchung auf dasselbe Konto. Wähle ein anderes Gegenkonto.",
       "transfer_ambiguous": "Umbuchung nicht eindeutig: mehrere Konten passen. Wähle ein Gegenkonto.",
-      "day_counted": "Die Kasse ist für diesen Tag schon gezählt. Überspringe die Zeile. Steckt sie nicht in der Zählung, buche sie nach dem Import von Hand mit einem Tag ab der letzten Zählung.",
+      "day_counted": "Die Kasse ist für diesen Tag schon gezählt. Überspringe die Zeile. Steckt sie nicht in der Zählung, nimm sie auch aus dem Endbestand heraus (Einnahme abziehen, Ausgabe dazurechnen) und buche sie nach dem Import von Hand mit einem Tag ab der letzten Zählung.",
       "cash_negative": "Die Barkasse wäre an diesem Tag unter 0. Prüf den Anfangsbestand und das Datum der Zeile.",
       "rejected": "Die Kasse würde diese Buchung ablehnen. Prüf die Zeile in Excel oder überspringe sie.",
       "opening_missing": "Der Anfangsbestand fehlt.",

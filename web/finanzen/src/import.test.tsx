@@ -827,6 +827,9 @@ describe('import texts', () => {
     }
     expect(de.import.code.day_counted).toContain('von Hand');
     expect(en.import.code.day_counted).toContain('by hand');
+    // A skipped line is in the Excel closing balance but not in the treasury: it comes out of the stated one.
+    expect(de.import.code.day_counted).toContain('aus dem Endbestand heraus (Einnahme abziehen, Ausgabe dazurechnen)');
+    expect(en.import.code.day_counted).toContain('out of the closing balance (subtract income, add expenses)');
   });
 
   it('sha256Hex is SHA-256', () => {
