@@ -4,7 +4,7 @@ import readme from '../../../modules/finanzen/README.md?raw';
 import de from './locales/de.json';
 import en from './locales/en.json';
 import { createI18n } from './i18n';
-import { base64Of, PREVIEW_DELAY_MS } from './lib/import';
+import { base64Of, isolate, PREVIEW_DELAY_MS } from './lib/import';
 import { DRAFT_KEY_PATTERN, emptyDraft, type ImportDraft, saveDraft } from './lib/import-draft';
 import { sha256Hex } from './lib/sha256';
 import { IMPORT_ANSWER_CODES, IMPORT_FIELDS, IMPORT_FILE_CODES, IMPORT_ROW_CODES, RIGHT_BOOK, RIGHT_READ, RIGHT_SUB_CASH } from './types';
@@ -224,7 +224,8 @@ describe('import wizard (F2b-ii)', () => {
     saveDraft(2025, sampleDraft(5, { patterns: [] }));
     const r = await openImport();
     await chooseFile(r.container, sample);
-    expect(r.text()).toContain('Zeile 27 · Ziel: Die Kategorie passt nicht: Einnahme und Ausgabe sind vertauscht.');
+    expect(r.text()).toContain('Zeile 27 · Ziel: Diese Kategorie gilt nur für Einnahmen oder nur für Ausgaben. Gib der Zeile ein anderes Ziel: markieren oder Textmuster.');
+    expect(r.text()).toContain('Die Zeilennummer ist die Zeile in deinem Excel');
     await click(button(r.container, 'Zurück'));
     expect(r.text()).toContain('Kategorien und Textmuster');
     await addPattern(r.container, 1, 'Kontoführung', 'cat:cat-misc');
@@ -309,14 +310,14 @@ describe('import wizard (F2b-ii)', () => {
     });
 
     async function atCommit() {
-      const { fake } = importServer();
+      const { server, fake } = importServer();
       saveDraft(2025, sampleDraft(6));
       const r = await openImport();
       await chooseFile(r.container, sample);
       await typeBalances(r.container, fake);
       await next(r.container);
       expect(r.text()).toContain('Schritt 7 von 7');
-      return { fake, r };
+      return { server, fake, r };
     }
 
     it('409 preview_stale: says so, books nothing and runs a new preview', async () => {
@@ -330,19 +331,89 @@ describe('import wizard (F2b-ii)', () => {
       expect(fake.imports).toEqual([]);
     });
 
-    it('422 end_balance_mismatch: back to step 6 with the difference of each account', async () => {
-      const { fake, r } = await atCommit();
-      const accounts = fake.previews.at(-1).accounts.map((a: { code: string; balance_after_cents: number }) => ({
-        ...a,
-        stated_cents: a.balance_after_cents + (a.code === 'K1' ? 100 : 0),
-        difference_cents: a.code === 'K1' ? 100 : 0,
-      }));
-      fake.failNext('POST', /\/imports$/, 422, { error: 'end_balance_mismatch', accounts });
+    it('422 end_balance_mismatch: back to step 6 with the difference and direction of each account, a new preview, "Weiter" locked', async () => {
+      const { server, fake, r } = await atCommit();
+      const n = previews(fake).length;
+      // Someone booked meanwhile: the opening of K1 is 1,00 lower, the preview of the step before is old.
+      server.accounts = server.accounts.map((a) => (a.code === 'K1' ? { ...a, opening_cents: a.opening_cents! - 100 } : a));
+      // The import answers at once, the preview after it waits.
+      fake.holdNext()();
+      const release = fake.holdNext();
       await click(button(r.container, '53 Buchungen übernehmen'));
       await flush();
       expect(r.text()).toContain('Schritt 6 von 7');
-      expect(plain(r.container.querySelector('[data-import-difference="K1"]')?.textContent ?? '')).toBe('Differenz zum Excel: +1,00 €');
+      expect(r.text()).toContain('Nichts gebucht: Ein Endbestand stimmt nicht.');
+      expect(plain(r.container.querySelector('[data-import-difference="K1"]')?.textContent ?? '')).toContain('Die Kasse käme auf 1,00 € weniger als dein Excel.');
+      expect(r.container.querySelector('[data-import-difference="K1"]')?.textContent).toContain('Stimmt der Anfangsbestand oben mit dem in deinem Excel überein?');
       expect(r.container.querySelector('[data-import-difference="B1"]')?.textContent).toBe('Stimmt genau.');
+      // A new preview runs; until it answers "Weiter" does not go on.
+      await settle(1);
+      expect(previews(fake).length).toBe(n + 1);
+      await click(button(r.container, 'Weiter'));
+      expect(r.text()).toContain('Schritt 6 von 7');
+      release();
+      await settle();
+      // The new preview has the difference too: still no way on.
+      await next(r.container);
+      expect(r.text()).toContain('Schritt 6 von 7');
+      expect(r.container.querySelector('[data-import-need]')?.textContent).toContain('stimmt der Endbestand nicht');
+      expect(fake.callsTo('POST', '/api/years/2025/imports')).toHaveLength(1);
+    });
+
+    it('422 import_invalid: back to the list, a new preview, "Weiter" locked until it answers', async () => {
+      const { fake, r } = await atCommit();
+      fake.failNext('POST', /\/imports$/, 422, { error: 'import_invalid', errors: [{ line: 27, field: 'target', code: 'category_direction' }], error_count: 1 });
+      fake.holdNext()();
+      const release = fake.holdNext();
+      const n = previews(fake).length;
+      await click(button(r.container, '53 Buchungen übernehmen'));
+      await flush();
+      expect(r.text()).toContain('Schritt 5 von 7');
+      expect(r.text()).toContain('Zeile 27 · Ziel: Diese Kategorie gilt nur');
+      await settle(1);
+      expect(previews(fake).length).toBe(n + 1);
+      await click(button(r.container, 'Weiter'));
+      expect(r.text()).toContain('Schritt 5 von 7');
+      release();
+      await settle();
+      // The new answer counts: here without errors, so it goes on.
+      expect(r.text()).not.toContain('Zeile 27 · Ziel');
+      await next(r.container);
+      expect(r.text()).toContain('Schritt 6 von 7');
+    });
+
+    it('409 already_imported from the import: a new preview, "Übernehmen" locked', async () => {
+      const { fake, r } = await atCommit();
+      fake.imports.push({ id: 'imp-1', year: 2025, file_sha256: ImportFake.shaOf(base64Of(bytes(sample))), row_count: 70, entry_count: 53, skipped_count: 15, created_at: '2026-11-20T09:30:00Z' });
+      await click(button(r.container, '53 Buchungen übernehmen'));
+      await settle();
+      expect(r.container.querySelector('[data-import-commit-error]')?.textContent).toBe('Diese Datei wurde am 20.11.2026, 10:30 schon in dieses Jahr übernommen.');
+      expect(button(r.container, '53 Buchungen übernehmen')).toHaveProperty('disabled', true);
+      expect(fake.callsTo('POST', '/api/years/2025/imports')).toHaveLength(1);
+    });
+
+    it('429 import_busy from the import: nothing booked, no try by itself, "Erneut versuchen" after the wait', async () => {
+      const { fake, r } = await atCommit();
+      fake.failNext('POST', /\/imports$/, 429, { error: 'import_busy' }, { 'Retry-After': '5' });
+      await click(button(r.container, '53 Buchungen übernehmen'));
+      await flush();
+      const alert = r.container.querySelector('[data-import-commit-error]');
+      expect(alert?.getAttribute('role')).toBe('alert');
+      expect(alert?.textContent).toContain('Nichts gebucht: Gerade läuft ein anderer Import. Warte 5 Sekunden und tippe dann auf „Erneut versuchen“.');
+      expect(alert?.textContent).not.toContain('Neuer Versuch');
+      const again = button(alert!, 'Erneut versuchen');
+      expect(again).toHaveProperty('disabled', true);
+      expect(button(r.container, '53 Buchungen übernehmen')).toHaveProperty('disabled', true);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      await flush();
+      expect(fake.callsTo('POST', '/api/years/2025/imports')).toHaveLength(1);
+      expect(again).toHaveProperty('disabled', false);
+      await click(again);
+      await settle(1);
+      expect(fake.callsTo('POST', '/api/years/2025/imports')).toHaveLength(2);
+      expect(r.text()).toContain('Übernommen: 53 Buchungen');
     });
 
     it('409 already_imported, 503 import_timeout and 413 show their texts', async () => {
@@ -367,11 +438,13 @@ describe('import wizard (F2b-ii)', () => {
       fake.failNext('POST', /\/preview$/, 422, { error: 'invalid_file', code: 'column_missing', field: 'income', columns: ['Datum', 'Text', 'Haben'] });
       await chooseFile(r.container, sample);
       expect(r.text()).toContain('Schritt 2 von 7');
-      expect(r.container.querySelector('[data-import-error]')?.textContent).toBe(
-        'Die Datei passt nicht: Die Spalte für „Einnahme“ gibt es in der Datei nicht. Wähle eine andere.',
-      );
-      const options = [...field<HTMLSelectElement>(r.container, 'Einnahme').options].map((o) => o.textContent);
-      expect(options).toContain(iso('Haben'));
+      // The columns the header lacks became none: the field says so and offers the columns of the file.
+      const income = field<HTMLSelectElement>(r.container, 'Einnahme');
+      expect(income.value).toBe('');
+      expect(r.text()).toContain('Die Spalte für „Einnahme“ gibt es in dieser Datei nicht. Wähle eine andere oder „keine“.');
+      // The next preview brings the header of the file itself.
+      expect([...income.options].map((o) => o.textContent)).toContain(iso('Einnahme'));
+      expect(field<HTMLSelectElement>(r.container, 'Datum').value).toBe('Datum');
     });
 
     it('invalid_file with a line', async () => {
@@ -379,7 +452,12 @@ describe('import wizard (F2b-ii)', () => {
       const r = await openImport();
       fake.failNext('POST', /\/preview$/, 422, { error: 'invalid_file', code: 'bad_quotes', line: 4 });
       await chooseFile(r.container, sample);
-      expect(r.container.querySelector('[data-import-error]')?.textContent).toBe('Die Datei passt nicht: Anführungszeichen stimmen nicht. (Zeile 4)');
+      expect(r.container.querySelector('[data-import-error]')?.textContent).toBe(
+        'Die Datei passt nicht: Anführungszeichen stimmen nicht. Speichere in Excel neu als CSV (Trennzeichen-getrennt). (Zeile 4)',
+      );
+      expect(r.container.querySelector('[data-import-error]')?.getAttribute('role')).toBe('alert');
+      // A file that does not fit does not pass by itself: no "Erneut versuchen".
+      expect(queryButton(r.container.querySelector('[data-import-error]')!, 'Erneut versuchen')).toBeUndefined();
     });
   });
 
@@ -405,7 +483,8 @@ describe('import wizard (F2b-ii)', () => {
     await next(r.container);
     const bdis = [...r.container.querySelectorAll('bdi')].map((b) => b.textContent);
     expect(bdis).toContain(rlo);
-    expect(field(r.container, `Ziel für ${iso(rlo)}`)).toBeDefined();
+    // In a label the override goes: it would turn the words around it.
+    expect(field(r.container, `Ziel für ${iso('abc')}`)).toBeDefined();
     expect(r.container.querySelectorAll('img')).toHaveLength(0);
     expect([...r.container.querySelectorAll('a')].some((a) => a.href.includes('example.org'))).toBe(false);
     expect(previews(fake).length).toBeGreaterThan(0);
@@ -483,9 +562,195 @@ describe('import wizard (F2b-ii)', () => {
     expect(notice).toContain('Vorläufiger Hinweis');
     expect(notice).toContain('Für 2025 bleibt dein Excel-Kassenbuch die Grundaufzeichnung');
     expect(notice).toContain('Die Kassenprüfung 2025 prüft am Original.');
+    // Title above the text, not beside it (360 px).
+    expect(r.container.querySelector('[data-import-notice="r16"]')?.className).toContain('flex-col');
+    // Before the button: what was taken over cannot be deleted, with the way to correct.
+    const final = r.container.querySelector('[data-import-final]');
+    expect(final?.textContent).toContain('Übernommene Buchungen kannst du nicht löschen oder ändern, nur einzeln stornieren. Den ganzen Import zurücknehmen geht nicht.');
+    expect(button(final!, 'Wie korrigiere ich?').getAttribute('href')).toBe('https://verein.example/hilfe/finanzen-import#korrigieren');
     for (const source of [JSON.stringify(de.import), JSON.stringify(en.import)]) {
       expect(source).not.toMatch(/rechtssicher|GoBD|garantiert|legally (safe|compliant)|guarantee/i);
     }
+  });
+});
+
+describe('import wizard after review (F2b-ii, round 2)', () => {
+  const emptyAccounts = 'Datum;Text;Betrag;Konto\n01.02.2025;Probe;1,00;\n02.02.2025;Probe 2;-2,00;\n';
+
+  it('never books on a placeholder: a column account empty in every row asks for one account', async () => {
+    const { fake } = importServer();
+    const r = await openImport();
+    await chooseFile(r.container, emptyAccounts, 'leer.csv');
+    await next(r.container); // to the columns: "Konto" is suggested
+    expect(field<HTMLSelectElement>(r.container, 'Konto').value).toBe('Konto');
+    await next(r.container);
+    expect(r.text()).toContain('Schritt 3 von 7');
+    expect(r.container.querySelector('[data-import-accounts-empty]')?.textContent).toContain('ist in jeder Zeile leer');
+    await next(r.container);
+    expect(r.text()).toContain('Schritt 3 von 7');
+    expect(r.container.querySelector('[data-import-need]')?.textContent).toContain('Die Kontospalte ist in jeder Zeile leer.');
+    expect(fake.callsTo('POST', '/api/years/2025/imports')).toEqual([]);
+  });
+
+  it('never jumps past the accounts to the step of the draft without a real account', async () => {
+    const { fake } = importServer();
+    const columns = { ...emptyDraft().columns, date: 'Datum', text: 'Text', amount: 'Betrag', account: 'Konto' };
+    saveDraft(2025, { ...emptyDraft(), step: 7, file_sha256: sha256Hex(bytes(emptyAccounts)), columns, ends: [['acc-bank', '-1,00']] });
+    const r = await openImport();
+    await chooseFile(r.container, emptyAccounts, 'leer.csv');
+    expect(r.text()).toContain('Schritt 3 von 7');
+    expect(r.container.querySelector('[data-import-need]')?.textContent).toContain('Die Kontospalte ist in jeder Zeile leer.');
+    expect(fake.callsTo('POST', '/api/years/2025/imports')).toEqual([]);
+  });
+
+  it('keeps the step of the draft while no file is chosen: opened twice, "Später", then the same file', async () => {
+    importServer();
+    saveDraft(2025, sampleDraft(5));
+    await openImport();
+    unmountAll();
+    const second = await openImport();
+    await click(button(second.container, 'Später'));
+    await settle(1);
+    unmountAll();
+    expect(draftOf()?.step).toBe(5);
+    const r = await openImport();
+    await chooseFile(r.container, sample);
+    expect(r.text()).toContain('Schritt 5 von 7');
+  });
+
+  it('"Später" before a file leaves no hint that a mapping is there', async () => {
+    importServer();
+    const r = await openImport();
+    await click(button(r.container, 'Später'));
+    await settle(1);
+    unmountAll();
+    const again = await openImport();
+    expect(again.container.querySelector('[data-import-resume]')).toBeNull();
+  });
+
+  it('another file without a column of the draft: draft and field agree, "keine" stays, case takes the file', async () => {
+    const { fake } = importServer();
+    const csv = 'Datum;Text;Betrag;Kategorie\n01.02.2025;Probe;1,00;Spenden\n';
+    const columns = { ...emptyDraft().columns, date: 'Datum', text: 'Text', amount: 'Betrag', category: 'kategorie', doc_no: 'Beleg-Nr.' };
+    saveDraft(2025, { ...emptyDraft(), step: 2, file_sha256: sha256Hex(bytes('other')), columns });
+    const r = await openImport();
+    await chooseFile(r.container, csv, 'neu.csv');
+    expect(r.text()).toContain('Prüf die Spalten und später die Endbestände.');
+    await next(r.container);
+    expect(field<HTMLSelectElement>(r.container, 'Belegnummer').value).toBe('');
+    expect(r.text()).toContain('Die Spalte für „Belegnummer“ gibt es in dieser Datei nicht. Wähle eine andere oder „keine“.');
+    expect(field<HTMLSelectElement>(r.container, 'Kategorie').value).toBe('Kategorie');
+    expect(draftOf()?.columns).toMatchObject({ doc_no: '', category: 'Kategorie' });
+    expect(previews(fake).at(-1)!.body.mapping.columns).toEqual({ date: 'Datum', text: 'Text', amount: 'Betrag', category: 'Kategorie' });
+    expect(r.container.querySelector('[data-import-error]')).toBeNull();
+  });
+
+  it('without a header found in lines 1 to 5 takes the line that looks most like one, never cells of the data', async () => {
+    importServer();
+    const csv = `Datum;Vorgang;Betrag\n${[1, 2, 3, 4, 5, 6].map((d) => `0${d}.02.2025;Probe ${d};1,00`).join('\n')}\n`;
+    const r = await openImport();
+    await chooseFile(r.container, csv, 'vorgang.csv', 12);
+    await next(r.container);
+    const headerLine = field(r.container, 'Zeile mit den Spaltenköpfen');
+    expect(headerLine.value).toBe('1');
+    const found = r.container.querySelector('[data-import-columns]')?.textContent ?? '';
+    expect(found).toContain('Vorgang');
+    expect(found).not.toContain('Probe');
+    expect(field<HTMLSelectElement>(r.container, 'Datum').value).toBe('Datum');
+    // The field may be empty while typing.
+    await type(headerLine, '');
+    expect(headerLine.value).toBe('');
+    expect(draftOf()?.header_line).toBe(1);
+    await type(headerLine, '2');
+    await settle(1);
+    expect(draftOf()?.header_line).toBe(2);
+  });
+
+  it('drops the error of the probe at once: no old error while the suggested columns are checked', async () => {
+    importServer();
+    const r = await openImport();
+    await chooseFile(r.container, sample, 'kassenbuch-2025.csv', 0);
+    // The probe answers column_missing on purpose, the suggestions follow at once.
+    for (let i = 0; i < 4; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(PREVIEW_DELAY_MS / 2);
+      });
+      await flush();
+      expect(r.container.querySelector('[data-import-error]')).toBeNull();
+    }
+  });
+
+  it('keeps the list of step 5 while the new preview runs: filter, focus on the heading, the result announced', async () => {
+    importServer();
+    saveDraft(2025, sampleDraft(5, { patterns: [] }));
+    const r = await openImport();
+    await chooseFile(r.container, sample);
+    await click(field(r.container, 'Nur Zeilen mit Fehlern zeigen'));
+    await click(line(r.container, 26).querySelector('input[type="checkbox"]'));
+    await pick(r.container, 'Ziel für markierte Zeilen', 'cat:cat-rent');
+    await click(button(r.container, 'Ziel für 1 Zeile festlegen'));
+    expect(r.container.querySelector('[data-import-recount]')).not.toBeNull();
+    expect(r.container.querySelector('[data-import-line="26"]')).not.toBeNull();
+    expect(field<HTMLInputElement>(r.container, 'Nur Zeilen mit Fehlern zeigen').checked).toBe(false);
+    expect(document.activeElement?.id).toBe('import-marked');
+    expect(r.container.querySelector('[data-import-said]')?.textContent).toBe('Ziel für 1 Zeile festgelegt. Die Vorschau wird neu berechnet.');
+    await settle();
+    expect(r.container.querySelector('[data-import-recount]')).toBeNull();
+    expect(button(r.container, 'Erst Zeilen markieren')).toHaveProperty('disabled', true);
+  });
+
+  it.each([
+    [500, { error: 'internal' }],
+    [503, { error: 'import_timeout' }],
+  ])('offers "Erneut versuchen" after %s of the preview', async (status, body) => {
+    const { fake } = importServer();
+    saveDraft(2025, sampleDraft(5));
+    const r = await openImport();
+    fake.failNext('POST', /\/preview$/, status, body);
+    await chooseFile(r.container, sample);
+    const alert = r.container.querySelector('[data-import-error]');
+    expect(alert?.getAttribute('role')).toBe('alert');
+    const n = previews(fake).length;
+    await click(button(alert!, 'Erneut versuchen'));
+    await settle();
+    expect(previews(fake).length).toBe(n + 1);
+    expect(r.container.querySelector('[data-import-error]')).toBeNull();
+    expect(r.container.querySelector('[data-import-line="27"]')).not.toBeNull();
+  });
+
+  it('takes an end balance with thousands points as Excel shows it, and only groups of three', async () => {
+    const { fake } = importServer();
+    saveDraft(2025, sampleDraft(6));
+    const r = await openImport();
+    await chooseFile(r.container, sample);
+    const input = field(r.container, 'Endbestand laut Excel für K1');
+    await type(input, '1.234,56');
+    await settle();
+    expect(previews(fake).at(-1)!.body.end_balances['acc-bank']).toBe(123456);
+    await type(input, '1.23');
+    await settle();
+    expect(previews(fake).at(-1)!.body.end_balances['acc-bank']).not.toBe(123000);
+  });
+
+  it('asks no more previews after the page is left, even when a 429 answers late', async () => {
+    const { fake } = importServer();
+    const r = await openImport();
+    fake.failNext('POST', /\/preview$/, 429, { error: 'import_busy' }, { 'Retry-After': '5' });
+    const release = fake.holdNext();
+    await chooseFile(r.container, sample, 'kassenbuch-2025.csv', 1);
+    expect(previews(fake)).toHaveLength(1);
+    unmountAll();
+    release();
+    await flush();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(20_000);
+    });
+    expect(previews(fake)).toHaveLength(1);
+    expect(r.container.textContent).toBe('');
+  });
+
+  it('isolates a cell without its own bidi controls', () => {
+    expect(isolate('a⁩‮b‪⁦c')).toBe(iso('abc'));
   });
 });
 

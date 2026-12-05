@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { ApiError, api } from './api';
 import { formatTime } from './format';
-import { formatCents } from './money';
 import type { ImportDraft } from './import-draft';
 import {
   IMPORT_ANSWER_CODES,
@@ -48,13 +47,16 @@ export function base64Of(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+// Embeddings, overrides and isolates (U+202A–U+202E, U+2066–U+2069): a PDI of the cell would end the isolation early.
+const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g;
+
 /**
  * A text of the file isolated for a place that cannot hold <bdi> (an
- * option, a label): FSI … PDI, so an override inside never turns the
- * text around it.
+ * option, a label): FSI … PDI around the text without its own bidi
+ * controls, so nothing inside turns the text around it.
  */
 export function isolate(s: string): string {
-  return `⁨${s}⁩`;
+  return `⁨${s.replace(BIDI_CONTROLS, '')}⁩`;
 }
 
 /** Header texts as the server compares them: trimmed, without regard to case. */
@@ -123,6 +125,34 @@ export function columnProblems(d: ImportDraft): { field: ImportColumnField; key:
     else seen.set(v, f);
   }
   return out;
+}
+
+/**
+ * The draft with every column as the header of the file spells it: a
+ * name that differs only in case takes the spelling of the file, a name
+ * the header lacks becomes none. The draft and the fields then agree,
+ * and "keine" stays choosable.
+ */
+export function withColumnsOf(d: ImportDraft, columns: readonly string[]): ImportDraft {
+  const options = choosable(columns);
+  let changed = false;
+  const next = { ...d.columns };
+  for (const f of Object.keys(next) as ImportColumnField[]) {
+    if (next[f] === '') continue;
+    const hit = options.find((c) => fold(c) === fold(next[f])) ?? '';
+    if (hit !== next[f]) {
+      next[f] = hit;
+      changed = true;
+    }
+  }
+  return changed ? { ...d, columns: next } : d;
+}
+
+/** How many fields of the draft or the suggestions find their column among columns: how much a line looks like a header. */
+export function headerHits(d: ImportDraft, columns: readonly string[]): number {
+  const folded = new Set(columns.map(fold));
+  const own = Object.values(d.columns).filter((c) => c !== '' && folded.has(fold(c))).length;
+  return Math.max(own, Object.keys(suggest(columns)).length);
 }
 
 /** A target with everything the server needs. */
@@ -248,6 +278,33 @@ export function fileColumns(e: unknown): string[] | null {
   return (e.body.columns as unknown[]).filter((c): c is string => typeof c === 'string');
 }
 
+/** What keeps the accounts from being complete for the values of preview, as an i18n key; null when every value has a chosen account. */
+export function accountsProblem(d: ImportDraft, preview: ImportPreview | null): string | null {
+  const p = placeholderProblem(d, preview);
+  if (p || d.columns.account === '') return p;
+  if (!preview) return 'import.need.wait';
+  const chosen = new Map(d.accounts);
+  return preview.values.accounts.every((v) => chosen.get(v.value)) ? null : 'import.need.accounts';
+}
+
+/**
+ * Whether apiMapping would put the placeholder in for the accounts (no
+ * account chosen at all, or a column account empty in every row), as an
+ * i18n key; null when it would not. A value left without an account is
+ * no such case: its rows come back as unknown_account and book nothing.
+ */
+export function placeholderProblem(d: ImportDraft, preview: ImportPreview | null): string | null {
+  if (d.columns.account === '') return d.account_id ? null : 'import.need.accounts';
+  if (preview && preview.values.accounts.length === 0) return 'import.need.accountColumnEmpty';
+  return d.accounts.some(([, a]) => a !== '') ? null : 'import.need.accounts';
+}
+
+/** A failure that may pass by itself (offline, the server, a timeout): "Erneut versuchen" helps, a change of the mapping does not. */
+export function isTransient(e: unknown): boolean {
+  if (!(e instanceof ApiError)) return true;
+  return e.status === 0 || e.status >= 500 || e.code === 'import_timeout';
+}
+
 /** The answer is the probe's own: columns missing that the wizard asked for on purpose. */
 export function isProbeAnswer(e: unknown): boolean {
   return e instanceof ApiError && e.code === 'invalid_file' && e.body?.code === 'column_missing';
@@ -275,12 +332,6 @@ export function failureText(t: TFunction, lang: string, e: unknown, retryIn?: nu
   if (e.status === 403) return t('error.forbidden');
   if (e.status === 400) return t('import.answer.invalid');
   return t('error.save');
-}
-
-/** A difference as text: "+1,00 €" or "−1,00 €". */
-export function differenceText(cents: number, lang: string): string {
-  const s = formatCents(Math.abs(cents), lang);
-  return cents > 0 ? `+${s}` : cents < 0 ? `−${s}` : s;
 }
 
 /** What the preview hook knows. */
@@ -330,6 +381,7 @@ export function useImportPreview(input: PreviewInput | null, fileKey: string): P
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const busyTries = useRef(0);
   const file = useRef(fileKey);
+  const alive = useRef(true);
 
   const run = useCallback(async () => {
     timer.current = null;
@@ -372,10 +424,16 @@ export function useImportPreview(input: PreviewInput | null, fileKey: string): P
     } finally {
       running.current = false;
     }
+    // Left the page meanwhile: no more calls.
+    if (!alive.current || !current.current.input) return;
     const stale = k !== current.current.key;
     if (again.current || stale) {
       again.current = false;
-      if (!timer.current && current.current.input) void run();
+      // After 429 the next call waits its Retry-After, whatever the input.
+      if (!timer.current) {
+        if (busy !== null) timer.current = setTimeout(() => void run(), busy * 1000);
+        else void run();
+      }
       return;
     }
     if (busy !== null && busyTries.current < MAX_BUSY_TRIES) {
@@ -398,17 +456,20 @@ export function useImportPreview(input: PreviewInput | null, fileKey: string): P
       return;
     }
     busyTries.current = 0;
-    setState((s) => ({ ...s, pending: true, answer: null, busyWait: null, busyStopped: false }));
+    // An error of the input before is no longer true: it goes until the new answer.
+    setState((s) => ({ ...s, pending: true, answer: null, error: null, busyWait: null, busyStopped: false }));
     timer.current = setTimeout(() => void run(), PREVIEW_DELAY_MS);
   }, [key, fileKey, run]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
       if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
       file.current = '';
-    },
-    [],
-  );
+    };
+  }, []);
 
   const retry = useCallback(() => {
     busyTries.current = 0;

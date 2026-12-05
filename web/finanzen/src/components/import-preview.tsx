@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
@@ -69,9 +69,17 @@ export function PreviewStep({
   const wide = useWide();
   const shownErrors = rowErrors(errors);
   const [onlyErrors, setOnlyErrors] = useState(shownErrors.length > 0);
+  // The last error solved: the filter would leave an empty list, so every line shows again.
+  const noErrors = shownErrors.length === 0;
+  useEffect(() => {
+    if (noErrors) setOnlyErrors(false);
+  }, [noErrors]);
   const [marked, setMarked] = useState<ReadonlySet<number>>(new Set());
   const [target, setTarget] = useState<ImportTarget | null>(null);
   const [limit, setLimit] = useState(PAGE);
+  // The list stays while the new preview runs: after a change the focus goes to the heading, the result is announced.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [said, setSaid] = useState('');
   const n = counts(preview);
   // The errors of the accounts belong to the step of the end balances.
   const rowCount = errorCount - (errors.length - shownErrors.length);
@@ -91,8 +99,15 @@ export function PreviewStep({
   const assign = () => {
     if (!complete(target) || marked.size === 0) return;
     change((d) => ({ ...d, lines: assignLines(d.lines, [...marked], target) }));
+    setSaid(t('import.preview.assigned', { count: marked.size }));
     setMarked(new Set());
     setTarget(null);
+    heading.current?.focus();
+  };
+  const ungroup = (i: number) => {
+    change((d) => ({ ...d, lines: d.lines.filter((_, j) => j !== i) }));
+    setSaid(t('import.preview.ungrouped', { n: i + 1 }));
+    heading.current?.focus();
   };
 
   const detail = (l: PreviewLine) => {
@@ -129,27 +144,31 @@ export function PreviewStep({
       </dl>
       {truncated && <p className="text-body-medium">{t('import.preview.moreErrors', { count: errorCount })}</p>}
       {fileErrors.map((e, i) => (
-        <Alert key={i} variant="destructive">
+        <Alert key={i} variant="destructive" role="alert">
           <AlertDescription>{rowErrorText(t, e)}</AlertDescription>
         </Alert>
       ))}
+      {rowCount > 0 && <p className="text-body-medium">{t('import.preview.lineHint')}</p>}
       <Check label={t('import.preview.onlyErrors')} checked={onlyErrors} onChange={setOnlyErrors} />
 
       <section aria-labelledby="import-marked" className="bg-surface-container-low border-outline-variant rounded-large flex flex-col gap-2 border p-3">
-        <h3 id="import-marked" className="text-title-medium">
+        <h3 id="import-marked" ref={heading} tabIndex={-1} className="text-title-medium">
           {t('import.preview.markedTitle', { count: marked.size })}
         </h3>
         <p className="text-body-medium">{t('import.preview.markedText')}</p>
         <TargetPicker name={t('import.preview.markedName')} value={target} onChange={setTarget} choices={choices} />
         <Button className="self-start whitespace-normal" disabled={marked.size === 0 || !complete(target)} onClick={assign}>
-          {t('import.preview.assign', { count: marked.size })}
+          {marked.size === 0 ? t('import.preview.markFirst') : t('import.preview.assign', { count: marked.size })}
         </Button>
+        <p className="text-body-medium" role="status" data-import-said="">
+          {said}
+        </p>
         {draft.lines.length > 0 && (
           <ul className="flex flex-col gap-1" aria-label={t('import.preview.groups')}>
             {draft.lines.map((g, i) => (
               <li key={i} className="flex flex-wrap items-center gap-2">
                 <span className="text-body-medium">{t('import.preview.group', { lines: g.lines.join(', '), target: targetName(t, lang, g.target, categories) })}</span>
-                <Button variant="ghost" onClick={() => change((d) => ({ ...d, lines: d.lines.filter((_, j) => j !== i) }))}>
+                <Button variant="ghost" onClick={() => ungroup(i)}>
                   {t('import.preview.ungroup', { n: i + 1 })}
                 </Button>
               </li>
@@ -163,7 +182,7 @@ export function PreviewStep({
         <p className="text-body-medium">{t(onlyErrors ? 'import.preview.noErrors' : 'import.preview.noLines')}</p>
       ) : wide ? (
         <div className="overflow-x-auto">
-          <table className="text-body-medium w-full border-collapse">
+          <table className="text-body-medium w-full border-collapse" aria-label={t('import.preview.tableLabel')}>
             <thead>
               <tr className="text-label-large text-on-surface-variant border-outline-variant border-b">
                 <th scope="col" className="p-2 text-start">

@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Alert, AlertDescription, AlertTitle } from '@vereinos/ui/components/alert';
 import { Input } from '@vereinos/ui/components/input';
 import type { ImportDraft } from '@/lib/import-draft';
-import { counts, differenceText, IMPORT_HELP } from '@/lib/import';
+import { counts, IMPORT_HELP } from '@/lib/import';
 import { formatCents, formatSigned } from '@/lib/money';
 import { amountKeyboard } from '@/lib/setup';
 import type { Account, ImportAccount, ImportPreview, ImportRowError } from '@/types';
@@ -43,7 +43,7 @@ export function BalancesStep({
   return (
     <>
       <p className="text-body-medium">{t('import.balances.text')}</p>
-      <ul className="flex flex-col gap-3">
+      <ul className="flex max-w-2xl flex-col gap-3">
         {rows.map((r) => {
           const a = accounts.get(r.account_id);
           const name = a ? t('ledger.accountChip', { code: a.code, name: a.name }) : r.code;
@@ -68,6 +68,7 @@ export function BalancesStep({
                 <Alert variant="destructive">
                   <AlertDescription className="flex flex-col items-start gap-1">
                     <span>{t('import.balances.openingMissing', { code: r.code, year })}</span>
+                    <span>{t('import.balances.toAccountsKeeps')}</span>
                     <Link to="/accounts" className="text-primary text-label-large inline-flex min-h-12 items-center underline underline-offset-4">
                       {t('import.balances.toAccounts')}
                     </Link>
@@ -76,7 +77,7 @@ export function BalancesStep({
               )}
               <Field
                 label={t(r.required ? 'import.balances.stated' : 'import.balances.statedOptional', { code: r.code })}
-                hint={r.required ? undefined : t('import.balances.optionalWhy')}
+                hint={t(r.required ? 'import.balances.statedHint' : 'import.balances.optionalWhy')}
                 error={err ? t(err) : undefined}
               >
                 <Input
@@ -87,10 +88,26 @@ export function BalancesStep({
                   onChange={(e) => set(r.account_id, e.target.value)}
                 />
               </Field>
-              {r.difference_cents !== null && (
-                <p className={r.difference_cents === 0 ? 'text-body-medium' : 'text-body-medium text-error'} data-import-difference={r.code}>
-                  {r.difference_cents === 0 ? t('import.balances.match') : t('import.balances.difference', { amount: differenceText(r.difference_cents, lang) })}
+              {r.difference_cents === 0 && (
+                <p className="text-body-medium" data-import-difference={r.code}>
+                  {t('import.balances.match')}
                 </p>
+              )}
+              {r.difference_cents !== null && r.difference_cents !== 0 && (
+                <div className="text-body-medium flex flex-col gap-1" data-import-difference={r.code}>
+                  {/* difference_cents is the balance after minus the Excel. */}
+                  <p className="text-error">
+                    {t(r.difference_cents > 0 ? 'import.balances.differenceMore' : 'import.balances.differenceLess', {
+                      amount: formatCents(Math.abs(r.difference_cents), lang),
+                    })}
+                  </p>
+                  <p>{t('import.balances.checkTitle')}</p>
+                  <ul className="list-disc ps-6">
+                    {(['opening', 'booked', 'skipped', 'swapped'] as const).map((k) => (
+                      <li key={k}>{t(`import.balances.check.${k}`)}</li>
+                    ))}
+                  </ul>
+                </div>
               )}
             </li>
           );
@@ -119,7 +136,7 @@ export function CommitStep({ preview, year, fileName, blocked }: { preview: Impo
         <dt className="text-on-surface-variant">{t('import.preview.skippedLabel')}</dt>
         <dd>{n.skipped}</dd>
       </dl>
-      <Alert data-import-notice="r16">
+      <Alert className="flex-col" data-import-notice="r16">
         <AlertTitle>{t('import.commit.noticeTitle')}</AlertTitle>
         <AlertDescription className="flex flex-col gap-1">
           <span>{t('import.commit.notice', { year })}</span>
@@ -127,6 +144,13 @@ export function CommitStep({ preview, year, fileName, blocked }: { preview: Impo
         </AlertDescription>
       </Alert>
       <HelpLink href={`${IMPORT_HELP}#aufbewahren`} label={t('import.help.keep')} className="-ms-3 self-start" />
+      <Alert className="flex-col" data-import-final="">
+        <AlertTitle>{t('import.commit.finalTitle')}</AlertTitle>
+        <AlertDescription className="flex flex-col items-start gap-1">
+          <span>{t('import.commit.final')}</span>
+          <HelpLink href={`${IMPORT_HELP}#korrigieren`} label={t('import.help.correct')} className="-ms-3" />
+        </AlertDescription>
+      </Alert>
       {blocked && (
         <p className="text-body-medium text-error" role="status">
           {blocked}

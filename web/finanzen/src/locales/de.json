@@ -2906,7 +2906,7 @@
     "rows_one": " · {{count}} Zeile",
     "rows_other": " · {{count}} Zeilen",
     "closed": {
-      "later": "Dein Import ist gemerkt, solange dieser Tab offen bleibt. Weiter geht es mit „Altbestand aus Excel übernehmen“.",
+      "later": "Dein Import ist gemerkt, solange dieser Tab offen bleibt. Weiter geht es mit „Altbestand aus Excel übernehmen“; die Datei wählst du dann noch einmal.",
       "notNow": "Der Import ist verworfen. Es wurde nichts gebucht."
     },
     "noYear": {
@@ -2933,7 +2933,7 @@
     "resume": {
       "chooseAgain": "Die Datei musst du noch einmal wählen – der Browser behält sie nicht. Deine Zuordnung ist noch da.",
       "same": "Das ist dieselbe Datei. Es geht dort weiter, wo du warst.",
-      "other": "Das ist eine andere Datei. Die Ziele für einzeln markierte Zeilen sind deshalb weg, alles andere bleibt."
+      "other": "Das ist eine andere Datei. Die Ziele für einzeln markierte Zeilen sind deshalb weg, alles andere bleibt. Prüf die Spalten und später die Endbestände."
     },
     "step": {
       "file": {
@@ -3006,7 +3006,8 @@
         "account": "Freiwillig. Ohne sie geht jede Zeile auf ein Konto.",
         "category": "Freiwillig. Deine alten Kategorien ordnest du im übernächsten Schritt zu.",
         "doc_no": "Freiwillig. Die alte Belegnummer kommt in den Buchungstext."
-      }
+      },
+      "lost": "Die Spalte für „{{field}}“ gibt es in dieser Datei nicht. Wähle eine andere oder „keine“."
     },
     "accounts": {
       "oneText": "Deine Datei hat keine Spalte für das Konto. Alle Zeilen gehen auf ein Konto.",
@@ -3014,7 +3015,8 @@
       "manyText": "Für jeden Wert der Spalte „Konto“: Auf welches Konto der Kasse gehören diese Zeilen?",
       "for": "Konto für {{value}}",
       "need": "Wähle ein Konto.",
-      "reading": "Die Werte der Spalte „Konto“ werden gelesen …"
+      "reading": "Die Werte der Spalte „Konto“ werden gelesen …",
+      "empty": "Die Spalte {{column}} ist in jeder Zeile leer. Geh zurück zu „Spalten“, wähle bei „Konto“ „keine“ und dann hier ein Konto für alle Zeilen."
     },
     "categories": {
       "title": "Deine alten Kategorien",
@@ -3084,7 +3086,14 @@
       "colDay": "Tag",
       "colText": "Text",
       "colAmount": "Betrag",
-      "colTarget": "Ziel oder Fehler"
+      "colTarget": "Ziel oder Fehler",
+      "recount": "Die Vorschau wird neu berechnet …",
+      "assigned_one": "Ziel für {{count}} Zeile festgelegt. Die Vorschau wird neu berechnet.",
+      "assigned_other": "Ziel für {{count}} Zeilen festgelegt. Die Vorschau wird neu berechnet.",
+      "ungrouped": "Zuordnung {{n}} aufgehoben. Die Vorschau wird neu berechnet.",
+      "markFirst": "Erst Zeilen markieren",
+      "tableLabel": "Zeilen der Datei",
+      "lineHint": "Die Zeilennummer ist die Zeile in deinem Excel (die Zahl links am Rand). Schau dort nach, was in der Zeile steht, bevor du sie überspringst. Hat eine Zelle darüber einen Zeilenumbruch, steht sie in Excel etwas weiter oben."
     },
     "rule": {
       "lines": "markierte Zeile",
@@ -3109,24 +3118,39 @@
       "optionalWhy": "Dieses Konto kommt nur als Gegenkonto vor. Trägst du den Endbestand trotzdem ein, prüft die Kasse auch dieses Konto – so fällt zum Beispiel eine Umbuchung auf, die schon gebucht ist.",
       "need": "Trag den Endbestand aus deinem Excel ein.",
       "match": "Stimmt genau.",
-      "difference": "Differenz zum Excel: {{amount}}",
       "openingMissing": "Für {{code}} fehlt der Anfangsbestand {{year}}. Trag ihn zuerst auf der Kontenseite ein.",
-      "toAccounts": "Zur Kontenseite"
+      "toAccounts": "Zur Kontenseite",
+      "differenceMore": "Die Kasse käme auf {{amount}} mehr als dein Excel.",
+      "differenceLess": "Die Kasse käme auf {{amount}} weniger als dein Excel.",
+      "checkTitle": "Prüf der Reihe nach:",
+      "check": {
+        "opening": "Stimmt der Anfangsbestand oben mit dem in deinem Excel überein?",
+        "booked": "Stehen Zeilen schon in der Kasse, etwa über den Eingangskorb oder von Hand? Sie zählen oben unter „Schon gebucht“ mit.",
+        "skipped": "Wurden Zeilen übersprungen, die zählen? Sieh in der Vorschau nach.",
+        "swapped": "Sind Einnahme und Ausgabe vertauscht, zum Beispiel durch ein falsches Vorzeichen?"
+      },
+      "statedHint": "Der Bestand in deinem Excel nach der letzten Zeile der Datei. Buchungen, die schon in der Kasse stehen, rechnet die Kasse mit.",
+      "toAccountsKeeps": "Deine Zuordnung bleibt gemerkt, die Datei wählst du danach noch einmal."
     },
     "commit": {
       "year": "Jahr",
       "file": "Datei",
       "noticeTitle": "Vorläufiger Hinweis",
       "notice": "Der Import ist eine Abschrift. Für {{year}} bleibt dein Excel-Kassenbuch die Grundaufzeichnung, also das maßgebliche Original: Bewahre die Datei unverändert mit den Papierbelegen 10 Jahre auf. Die Kassenprüfung {{year}} prüft am Original.",
-      "noticeWhat": "Dieser Hinweis ist vorläufig und keine Rechtsberatung. Kläre im Zweifel mit deiner Steuerberatung, was für deinen Verein gilt.",
+      "noticeWhat": "Dieser Hinweis ist vorläufig, sein Wortlaut wird noch geprüft, und er ist keine Rechtsberatung. Kläre im Zweifel mit deiner Steuerberatung, was für deinen Verein gilt.",
       "submit_one": "{{count}} Buchung übernehmen",
       "submit_other": "{{count}} Buchungen übernehmen",
       "waiting": "Die Vorschau wird gerade neu berechnet. Danach kannst du übernehmen.",
-      "notReady": "Übernehmen geht erst, wenn die Vorschau keinen Fehler mehr hat und alle Endbestände stimmen."
+      "notReady": "Übernehmen geht erst, wenn die Vorschau keinen Fehler mehr hat und alle Endbestände stimmen.",
+      "busy_one": "Nichts gebucht: Gerade läuft ein anderer Import. Warte {{count}} Sekunde und tippe dann auf „Erneut versuchen“.",
+      "busy_other": "Nichts gebucht: Gerade läuft ein anderer Import. Warte {{count}} Sekunden und tippe dann auf „Erneut versuchen“.",
+      "running": "Wird übernommen …",
+      "finalTitle": "Danach nicht mehr löschbar",
+      "final": "Übernommene Buchungen kannst du nicht löschen oder ändern, nur einzeln stornieren. Den ganzen Import zurücknehmen geht nicht."
     },
     "need": {
       "file": "Wähle zuerst die CSV-Datei.",
-      "wait": "Einen Moment, die Datei wird noch gelesen.",
+      "wait": "Einen Moment, die Datei wird noch geprüft.",
       "columns": "Wähle für Datum, Text und Betrag je eine eigene Spalte.",
       "fix": "Behebe zuerst den Fehler oben.",
       "accounts": "Wähle für jeden Wert ein Konto.",
@@ -3134,7 +3158,8 @@
       "errors": "Es gibt noch Fehler. Behebe sie in den Schritten davor oder über „Ziel für markierte Zeilen“.",
       "balances": "Trag für jedes Pflichtkonto einen gültigen Endbestand ein.",
       "opening": "Bei einem Konto fehlt der Anfangsbestand.",
-      "difference": "Bei mindestens einem Konto stimmt der Endbestand nicht. Prüf die Zuordnung oder den Endbestand."
+      "difference": "Bei mindestens einem Konto stimmt der Endbestand nicht. Unter dem Konto steht, was du prüfen kannst.",
+      "accountColumnEmpty": "Die Kontospalte ist in jeder Zeile leer. Wähle in Schritt 2 bei „Konto“ „keine“ und hier ein Konto für alle Zeilen."
     },
     "help": {
       "columns": "Wie ordne ich Spalten zu?",
@@ -3146,9 +3171,9 @@
       "balances": "Warum der Endbestand?",
       "keep": "Was muss ich aufbewahren?",
       "step": {
-        "file": "Wie bereite ich die Datei in Excel vor?",
-        "commit": "Wie läuft der Import ab?"
-      }
+        "file": "Wie bereite ich die Datei in Excel vor?"
+      },
+      "correct": "Wie korrigiere ich?"
     },
     "field": {
       "date": "Datum",
@@ -3167,10 +3192,10 @@
     "code": {
       "date_missing": "Datum fehlt. Ist das eine Summen- oder Notizzeile? Dann markiere sie und wähle „Überspringen“.",
       "invalid_date": "Datum nicht lesbar. Erwartet z. B. 08.01.2025.",
-      "wrong_year": "Das Datum liegt nicht im gewählten Jahr.",
-      "future_date": "Das Datum liegt in der Zukunft.",
+      "wrong_year": "Das Datum liegt nicht im gewählten Jahr. Berichtige es in Excel und wähle die Datei neu, oder überspringe die Zeile.",
+      "future_date": "Das Datum liegt in der Zukunft. Berichtige es in Excel und wähle die Datei neu.",
       "invalid_amount": "Betrag nicht lesbar. Stimmt das Dezimalzeichen?",
-      "both_amounts": "Einnahme und Ausgabe zugleich ausgefüllt.",
+      "both_amounts": "Einnahme und Ausgabe zugleich ausgefüllt. Lass in Excel eine Zelle leer und wähle die Datei neu.",
       "negative_amount": "Bei getrennten Spalten steht der Betrag ohne Minus.",
       "amount_too_large": "Der Betrag ist zu groß.",
       "text_missing": "Text fehlt.",
@@ -3178,19 +3203,19 @@
       "invalid_text": "Der Text enthält unzulässige Zeichen.",
       "formula": "Die Zelle sieht aus wie eine Excel-Formel. Speichere die Werte, nicht die Formeln.",
       "unknown_account": "Konto unbekannt. Ordne den Wert im Schritt „Konten“ zu.",
-      "account_inactive": "Das Konto ist nicht mehr aktiv.",
+      "account_inactive": "Das Konto ist nicht mehr aktiv. Wähle im Schritt „Konten“ ein anderes.",
       "unmapped": "Kein Ziel. Ordne die Kategorie zu, lege ein Textmuster an oder markiere die Zeile.",
       "unknown_category": "Die Kategorie gibt es nicht.",
       "category_inactive": "Die Kategorie ist deaktiviert.",
-      "category_direction": "Die Kategorie passt nicht: Einnahme und Ausgabe sind vertauscht.",
+      "category_direction": "Diese Kategorie gilt nur für Einnahmen oder nur für Ausgaben. Gib der Zeile ein anderes Ziel: markieren oder Textmuster.",
       "unknown_cost_center": "Die Kostenstelle gibt es nicht.",
       "cost_center_inactive": "Die Kostenstelle ist deaktiviert.",
       "transfer_unpaired": "Umbuchung ohne Gegenstück. Wähle ein Gegenkonto.",
-      "transfer_same_account": "Umbuchung auf dasselbe Konto.",
+      "transfer_same_account": "Umbuchung auf dasselbe Konto. Wähle ein anderes Gegenkonto.",
       "transfer_ambiguous": "Umbuchung nicht eindeutig: mehrere Konten passen. Wähle ein Gegenkonto.",
-      "day_counted": "Die Kasse ist für diesen Tag schon gezählt.",
-      "cash_negative": "Die Barkasse wäre an diesem Tag unter 0.",
-      "rejected": "Die Kasse würde diese Buchung ablehnen.",
+      "day_counted": "Die Kasse ist für diesen Tag schon gezählt. Überspringe die Zeile, wenn sie schon in der Zählung steckt.",
+      "cash_negative": "Die Barkasse wäre an diesem Tag unter 0. Prüf den Anfangsbestand und das Datum der Zeile.",
+      "rejected": "Die Kasse würde diese Buchung ablehnen. Prüf die Zeile in Excel oder überspringe sie.",
       "opening_missing": "Der Anfangsbestand fehlt.",
       "end_balance_missing": "Der Endbestand laut Excel fehlt.",
       "no_entries": "Keine Zeile ergibt eine Buchung.",
@@ -3198,15 +3223,15 @@
     },
     "fileCode": {
       "file_empty": "Die Datei ist leer.",
-      "file_too_large": "Die Datei ist größer als 1 MB.",
-      "too_many_rows": "Die Datei hat zu viele Zeilen (höchstens 5.000).",
+      "file_too_large": "Die Datei ist größer als 1 MB. Teile sie in Excel auf, zum Beispiel nach Halbjahren.",
+      "too_many_rows": "Die Datei hat zu viele Zeilen (höchstens 5.000). Teile sie in Excel auf.",
       "too_many_columns": "Die Datei hat zu viele Spalten.",
       "cell_too_long": "Eine Zelle ist zu lang.",
-      "bad_quotes": "Anführungszeichen stimmen nicht.",
-      "header_missing": "In dieser Zeile stehen keine Spaltenköpfe.",
+      "bad_quotes": "Anführungszeichen stimmen nicht. Speichere in Excel neu als CSV (Trennzeichen-getrennt).",
+      "header_missing": "In dieser Zeile stehen keine Spaltenköpfe. Ändere die Zeile mit den Spaltenköpfen.",
       "column_missing": "Die Spalte für „{{field}}“ gibt es in der Datei nicht. Wähle eine andere.",
       "column_duplicate": "Die Spalte für „{{field}}“ steht zweimal in der Datei.",
-      "other": "Die Datei ist nicht lesbar."
+      "other": "Die Datei ist nicht lesbar. Speichere in Excel neu als CSV (Trennzeichen-getrennt)."
     },
     "answer": {
       "invalid_file": "Die Datei passt nicht: {{reason}}",

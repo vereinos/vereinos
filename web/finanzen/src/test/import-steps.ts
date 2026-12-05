@@ -54,7 +54,7 @@ export async function openImport(year = 2025): Promise<Rendered> {
 }
 
 /** Chooses a file in the field of step 1 as a person would. */
-export async function chooseFile(root: ParentNode, text: string, name = 'kassenbuch-2025.csv') {
+export async function chooseFile(root: ParentNode, text: string, name = 'kassenbuch-2025.csv', rounds = 3) {
   const input = root.querySelector<HTMLInputElement>('input[type="file"]');
   if (!input) throw new Error('no file field');
   const file = new File([text], name, { type: 'text/csv' });
@@ -62,7 +62,8 @@ export async function chooseFile(root: ParentNode, text: string, name = 'kassenb
   await act(async () => {
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  await settle();
+  await flush();
+  await settle(rounds);
 }
 
 export async function next(root: ParentNode) {

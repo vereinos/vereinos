@@ -15,6 +15,7 @@ import { Empty, ErrorView, Loading } from '@/components/states';
 import { api, ApiError } from '@/lib/api';
 import {
   accountErrors,
+  accountsProblem,
   alreadyText,
   apiMapping,
   base64Of,
@@ -23,22 +24,30 @@ import {
   counts,
   endBalances,
   failureText,
+  headerHits,
   IMPORT_HELP,
   invalidErrors,
   isProbeAnswer,
+  isTransient,
   MAX_IMPORT_BYTES,
   mismatchAccounts,
+  placeholderProblem,
   rowErrors,
   STEPS,
   suggest,
   useImportPreview,
+  withColumnsOf,
   withSuggestions,
 } from '@/lib/import';
 import { clearDraft, emptyDraft, type ImportDraft, loadDraft, saveDraft } from '@/lib/import-draft';
+import { withoutGrouping } from '@/lib/money';
 import { usePermissions } from '@/lib/rights';
 import { parseOpening } from '@/lib/setup';
 import { sha256Hex } from '@/lib/sha256';
-import type { Account, Category, CostCenter, ImportDone, Year } from '@/types';
+import { type Account, type Category, type CostCenter, IMPORT_COLUMN_FIELDS, type ImportColumnField, type ImportDone, type ImportPreview, type Year } from '@/types';
+
+/** The codes of a failed import after which the preview must be asked again before anything goes on. */
+const RECHECK = ['preview_stale', 'end_balance_mismatch', 'import_invalid', 'already_imported'];
 
 /**
  * The import of an Excel cash book saved as CSV (/import?year=Y, F2b-ii):
@@ -172,10 +181,15 @@ function ImportWizard({
   const [fileError, setFileError] = useState<string | undefined>();
   const [fileNote, setFileNote] = useState<'same' | 'other' | null>(null);
   const [need, setNeed] = useState<string | null>(null);
-  const [commitError, setCommitError] = useState<unknown>(null);
+  // A failed import with the answer it was sent for: its errors and differences count until a new answer.
+  const [commitFail, setCommitFail] = useState<{ error: unknown; answer: ImportPreview | null } | null>(null);
   const [committing, setCommitting] = useState(false);
+  const [commitWait, setCommitWait] = useState<number | null>(null);
+  const commitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [done, setDone] = useState<ImportDone | null>(null);
+  // The header line is fixed once the person set it or the search over lines 1 to 5 ended.
   const [headerTouched, setHeaderTouched] = useState(stored !== null);
+  const headerByPerson = useRef(stored !== null);
   const reading = useRef(0);
   const name = STEPS[step - 1]!;
 
@@ -187,11 +201,14 @@ function ImportWizard({
     costCenters: costCenters.filter((c) => c.active),
     accounts: active,
   };
+  // "7.042,55" as Excel shows it: groups of three only, so "1.23" never becomes 123,00.
   const parseEnd = (id: string, text: string): number | null => {
     if (text.trim() === '') return null;
-    const r = parseOpening(text, accountMap.get(id)?.kind ?? 'BANK');
+    const r = parseOpening(withoutGrouping(text, lang), accountMap.get(id)?.kind ?? 'BANK');
     return 'cents' in r ? r.cents : null;
   };
+  const setCommitError = (e: unknown) => setCommitFail(e === null ? null : { error: e, answer: preview.answer });
+  const commitError = commitFail?.error ?? null;
 
   const change: Change = (fn) => {
     setDraft((d) => fn(d));
@@ -199,25 +216,66 @@ function ImportWizard({
     setCommitError(null);
   };
 
+  // Without the file the step of the draft stays: it is where the same file goes on.
+  const kept = (): ImportDraft => ({ ...draft, step: file ? step : draft.step });
   useEffect(() => {
-    if (!done && (draft.file_sha256 || stored)) saveDraft(year, { ...draft, step });
-  }, [draft, step, year, done, stored]);
+    if (!done && (draft.file_sha256 || stored)) saveDraft(year, kept());
+  }, [draft, step, year, done, stored, file]);
+
+  useEffect(
+    () => () => {
+      if (commitTimer.current) clearTimeout(commitTimer.current);
+    },
+    [],
+  );
 
   const input = file && !done ? { year, file: file.data, mapping: apiMapping(draft, active[0]?.id ?? 'none'), ends: endBalances(draft, parseEnd) } : null;
   const preview = useImportPreview(input, file?.sha ?? '');
 
-  // The header of a new file or header line: suggestions for empty fields; without date and text in it, the next line (up to 5).
+  // The header of a new file or header line: the columns as the file spells them and suggestions for empty fields.
+  // Not fixed yet and without date and text in it: the next line, up to 5; then the line that looked most like a header.
   const evaluated = useRef(new Set<string>());
+  const hits = useRef(new Map<string, number>());
+  // Columns of the draft the header of this file lacks: they became none, the field says why.
+  const [lost, setLost] = useState<ImportColumnField[]>([]);
   useEffect(() => {
     if (!file || !preview.settled || !preview.columns) return;
     const k = `${file.sha}:${draft.header_line}`;
     if (evaluated.current.has(k)) return;
     evaluated.current.add(k);
-    const s = suggest(preview.columns);
     const cols = preview.columns;
-    if (s.date && s.text) setDraft((d) => withSuggestions(d, cols));
-    else if (!headerTouched && draft.header_line < 5) setDraft((d) => ({ ...d, header_line: d.header_line + 1 }));
-  }, [file, preview.settled, preview.columns, draft.header_line, headerTouched]);
+    const s = suggest(cols);
+    const n = headerHits(draft, cols);
+    if (headerTouched || (s.date && s.text)) {
+      // A line without one known header is no header: the draft stays as it is.
+      if (n === 0) return;
+      const next = withSuggestions(withColumnsOf(draft, cols), cols);
+      setLost(IMPORT_COLUMN_FIELDS.filter((f) => draft.columns[f] !== '' && next.columns[f] === ''));
+      setDraft(next);
+      return;
+    }
+    hits.current.set(k, n);
+    if (draft.header_line < 5) {
+      setDraft((d) => ({ ...d, header_line: d.header_line + 1 }));
+      return;
+    }
+    let best = 1;
+    for (let l = 1; l <= 5; l++) if ((hits.current.get(`${file.sha}:${l}`) ?? 0) > (hits.current.get(`${file.sha}:${best}`) ?? 0)) best = l;
+    evaluated.current.delete(`${file.sha}:${best}`);
+    setHeaderTouched(true);
+    setDraft((d) => ({ ...d, header_line: best }));
+  }, [file, preview.settled, preview.columns, draft, headerTouched]);
+
+  // Never past the accounts without a real choice: also not when the same file jumps to the step of the draft.
+  useEffect(() => {
+    // With a column account the values of a preview tell whether it is empty in every row.
+    if (step <= 3 || !file || (draft.columns.account !== '' && !preview.last)) return;
+    const p = placeholderProblem(draft, preview.last);
+    if (p) {
+      setStep(3);
+      setNeed(p);
+    }
+  }, [step, file, draft, preview.last]);
 
   const choose = async (f: File | undefined) => {
     const mine = ++reading.current;
@@ -237,23 +295,29 @@ function ImportWizard({
     const before = draft.file_sha256;
     if (before === sha) {
       setFileNote('same');
-      if (stored && stored.file_sha256 === sha && stored.step > 1) setStep(stored.step);
+      if (draft.step > 1 && step === 1) setStep(draft.step);
     } else {
-      if (before && draft.lines.length > 0) setFileNote('other');
-      setDraft((d) => ({ ...d, file_sha256: sha, lines: before ? [] : d.lines }));
+      if (before) setFileNote('other');
+      // A header line the person did not set is searched again from line 1.
+      const fresh = !headerByPerson.current;
+      if (fresh) setHeaderTouched(false);
+      setDraft((d) => ({ ...d, file_sha256: sha, lines: before ? [] : d.lines, header_line: fresh ? 1 : d.header_line }));
     }
   };
 
   const shownError = preview.error && !(isProbeAnswer(preview.error) && columnProblems(draft).length > 0) ? preview.error : null;
   const answer = preview.answer;
-  const errors = invalidErrors(commitError) ?? (answer ? { errors: answer.errors, count: answer.error_count } : null);
-  const balanceRows = mismatchAccounts(commitError) ?? answer?.accounts ?? preview.last?.accounts ?? [];
+  // While a new preview runs, the list of the last one stays (focus, filter and marks with it).
+  const shown = answer ?? (preview.pending ? preview.last : null);
+  const failNow = commitFail !== null && commitFail.answer === answer;
+  const errors = (failNow ? invalidErrors(commitError) : null) ?? (shown ? { errors: shown.errors, count: shown.error_count } : null);
+  const balanceRows = (failNow ? mismatchAccounts(commitError) : null) ?? answer?.accounts ?? preview.last?.accounts ?? [];
 
   const balanceError = (id: string): string | undefined => {
     const text = new Map(draft.ends).get(id) ?? '';
     const row = balanceRows.find((r) => r.account_id === id);
     if (text.trim() === '') return row?.required ? 'import.balances.need' : undefined;
-    const r = parseOpening(text, accountMap.get(id)?.kind ?? 'BANK');
+    const r = parseOpening(withoutGrouping(text, lang), accountMap.get(id)?.kind ?? 'BANK');
     return 'error' in r ? r.error : undefined;
   };
 
@@ -263,15 +327,10 @@ function ImportWizard({
       case 'file':
         return !file ? 'import.need.file' : null;
       case 'columns':
-        if (!preview.columns) return 'import.need.wait';
-        if (columnProblems(draft).length > 0) return 'import.need.columns';
-        return shownError ? 'import.need.fix' : preview.pending ? 'import.need.wait' : null;
-      case 'accounts': {
-        if (draft.columns.account === '') return draft.account_id ? null : 'import.need.accounts';
-        if (!preview.last) return 'import.need.wait';
-        const chosen = new Map(draft.accounts);
-        return preview.last.values.accounts.every((v) => chosen.get(v.value)) ? null : 'import.need.accounts';
-      }
+        if (columnProblems(draft).length > 0) return preview.columns ? 'import.need.columns' : shownError ? 'import.need.fix' : 'import.need.wait';
+        return shownError ? 'import.need.fix' : preview.pending || !preview.columns ? 'import.need.wait' : null;
+      case 'accounts':
+        return accountsProblem(draft, preview.last);
       case 'categories':
         return draft.patterns.every((p) => p.contains.trim() !== '' && complete(p.target)) ? null : 'import.need.patterns';
       case 'preview':
@@ -295,11 +354,20 @@ function ImportWizard({
     setStep(step + 1);
   };
 
-  const ready = !!answer && !preview.pending && answer.ready && !answer.already_imported;
-  const blocked = !answer || preview.pending ? t('import.commit.waiting') : answer.already_imported ? alreadyText(t, lang, answer.already_imported) : answer.ready ? null : t('import.commit.notReady');
+  // The placeholder of apiMapping is never booked: without a real account for every row nothing goes.
+  const ready = !!answer && !preview.pending && answer.ready && !answer.already_imported && placeholderProblem(draft, answer) === null;
+  const blocked = shownError
+    ? null
+    : !answer || preview.pending
+      ? t('import.commit.waiting')
+      : answer.already_imported
+        ? alreadyText(t, lang, answer.already_imported)
+        : answer.ready && placeholderProblem(draft, answer) === null
+          ? null
+          : t('import.commit.notReady');
 
   const commit = async () => {
-    if (!ready || !answer || !file || !input || committing) return;
+    if (!ready || !answer || !file || !input || committing || commitWait !== null) return;
     setCommitting(true);
     setCommitError(null);
     try {
@@ -309,8 +377,16 @@ function ImportWizard({
       setDone(r);
       await Promise.all([keys.entries, keys.overview, keys.accounts, ['imports']].map((queryKey) => qc.invalidateQueries({ queryKey })));
     } catch (e) {
-      setCommitError(e);
-      if (e instanceof ApiError && e.code === 'preview_stale') preview.retry();
+      setCommitFail({ error: e, answer });
+      // The answer the import was checked against is old: nothing goes on until a new one.
+      if (e instanceof ApiError && RECHECK.includes(e.code ?? '')) preview.retry();
+      if (e instanceof ApiError && e.code === 'import_busy') {
+        // Never booked by itself later: after the wait the person tries again.
+        const wait = e.retryAfter ?? 5;
+        setCommitWait(wait);
+        if (commitTimer.current) clearTimeout(commitTimer.current);
+        commitTimer.current = setTimeout(() => setCommitWait(null), wait * 1000);
+      }
       if (mismatchAccounts(e)) setStep(6);
       if (invalidErrors(e)) setStep(5);
     } finally {
@@ -319,7 +395,7 @@ function ImportWizard({
   };
 
   const leave = (how: 'later' | 'notNow') => {
-    if (how === 'later') saveDraft(year, { ...draft, step });
+    if (how === 'later') saveDraft(year, kept());
     else clearDraft(year);
     navigate(`/?year=${year}`, { state: { importClosed: how } });
   };
@@ -336,9 +412,15 @@ function ImportWizard({
 
   const columnsNeed = need && name === 'columns' ? columnProblems(draft) : [];
   // The other steps link their sections themselves.
-  const helpOf: Partial<Record<string, string>> = { file: `${IMPORT_HELP}#vorbereiten`, commit: `${IMPORT_HELP}#ablauf` };
-  const commitText = commitError && !mismatchAccounts(commitError) && !invalidErrors(commitError) ? failureText(t, lang, commitError) : null;
-  const n = answer ? counts(answer) : null;
+  const helpOf: Partial<Record<string, string>> = { file: `${IMPORT_HELP}#vorbereiten` };
+  const busyCommit = commitError instanceof ApiError && commitError.code === 'import_busy';
+  const commitText =
+    commitError && !mismatchAccounts(commitError) && !invalidErrors(commitError)
+      ? busyCommit
+        ? t('import.commit.busy', { count: commitError.retryAfter ?? 5 })
+        : failureText(t, lang, commitError)
+      : null;
+  const n = shown ? counts(shown) : null;
 
   return (
     <SetupWizard
@@ -346,7 +428,7 @@ function ImportWizard({
       step={step}
       steps={STEPS.length}
       busy={committing}
-      finishDisabled={!ready}
+      finishDisabled={!ready || commitWait !== null}
       headingLevel="h2"
       labels={{
         step: (s, all) => t('import.wizard.step', { step: s, steps: all }),
@@ -359,6 +441,7 @@ function ImportWizard({
       hint={t('import.wizard.hint')}
       onBack={() => {
         setNeed(null);
+        setCommitError(null);
         setStep(step - 1);
       }}
       onNext={next}
@@ -368,7 +451,7 @@ function ImportWizard({
       className="bg-surface-container-low border-outline-variant rounded-large border p-4"
     >
       <p className="text-body-large">{t(`import.step.${name}.intro`)}</p>
-      {stored && !file && step === 1 && (
+      {stored?.file_sha256 && !file && step === 1 && (
         <Alert role="status" data-import-resume="">
           <AlertDescription>{t('import.resume.chooseAgain')}</AlertDescription>
         </Alert>
@@ -385,7 +468,9 @@ function ImportWizard({
           change={change}
           columns={preview.columns}
           need={columnsNeed}
+          lost={lost}
           onHeaderLine={(h) => {
+            headerByPerson.current = true;
             setHeaderTouched(true);
             change((d) => ({ ...d, header_line: h }));
           }}
@@ -393,12 +478,17 @@ function ImportWizard({
       )}
       {name === 'accounts' && <AccountsStep draft={draft} change={change} preview={preview.last} accounts={active} need={need !== null} />}
       {name === 'categories' && <CategoriesStep draft={draft} change={change} preview={preview.last} choices={choices} need={need !== null} />}
+      {name === 'preview' && shown && errors && !answer && (
+        <p className="text-body-medium text-on-surface-variant" role="status" data-import-recount="">
+          {t('import.preview.recount')}
+        </p>
+      )}
       {name === 'preview' &&
-        (answer && errors ? (
+        (shown && errors ? (
           <PreviewStep
             draft={draft}
             change={change}
-            preview={answer}
+            preview={shown}
             errors={errors.errors}
             errorCount={errors.count}
             choices={choices}
@@ -415,8 +505,8 @@ function ImportWizard({
       {name === 'balances' && (
         <BalancesStep draft={draft} change={change} year={year} rows={balanceRows} errors={answer?.errors ?? []} accounts={accountMap} fieldError={balanceError} />
       )}
-      {name === 'commit' && answer && <CommitStep preview={answer} year={year} fileName={file?.name ?? ''} blocked={blocked} />}
-      {name === 'commit' && !answer && !shownError && (
+      {name === 'commit' && shown && <CommitStep preview={shown} year={year} fileName={file?.name ?? ''} blocked={blocked} />}
+      {name === 'commit' && !shown && !shownError && (
         <p className="text-body-medium text-on-surface-variant" role="status">
           {t('import.preview.running')}
         </p>
@@ -432,7 +522,7 @@ function ImportWizard({
         </p>
       )}
       {preview.busyStopped && (
-        <Alert variant="destructive" className="flex-col">
+        <Alert variant="destructive" className="flex-col" role="alert">
           <AlertDescription>{t('import.busyStopped')}</AlertDescription>
           <Button variant="outline" className="self-start" onClick={preview.retry}>
             {t('import.retry')}
@@ -440,17 +530,32 @@ function ImportWizard({
         </Alert>
       )}
       {shownError !== null && !preview.busyStopped && preview.busyWait === null && (
-        <Alert variant="destructive" data-import-error="">
+        <Alert variant="destructive" className="flex-col" role="alert" data-import-error="">
           <AlertDescription>{failureText(t, lang, shownError)}</AlertDescription>
+          {isTransient(shownError) && (
+            <Button variant="outline" className="self-start" onClick={preview.retry}>
+              {t('import.retry')}
+            </Button>
+          )}
         </Alert>
       )}
+      {committing && (
+        <p className="text-body-medium" role="status" data-import-committing="">
+          {t('import.commit.running')}
+        </p>
+      )}
       {commitText && (
-        <Alert variant="destructive" data-import-commit-error="">
+        <Alert variant="destructive" className="flex-col" role="alert" data-import-commit-error="">
           <AlertDescription>{commitText}</AlertDescription>
+          {busyCommit && (
+            <Button variant="outline" className="self-start" disabled={commitWait !== null || !ready} onClick={() => void commit()}>
+              {t('import.retry')}
+            </Button>
+          )}
         </Alert>
       )}
       {commitError !== null && !commitText && (
-        <p className="text-body-medium text-error" role="status">
+        <p className="text-body-medium text-error" role="alert">
           {t(mismatchAccounts(commitError) ? 'import.answer.end_balance_mismatch' : 'import.answer.import_invalid')}
         </p>
       )}

@@ -270,7 +270,7 @@ export class ImportFake {
         import_out_cents: outC,
         balance_after_cents: after,
         stated_cents: st,
-        difference_cents: st === null ? null : st - after,
+        difference_cents: st === null ? null : after - st,
       };
     });
     for (const r of accountRows) {

@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Alert, AlertDescription } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { Select } from '@vereinos/ui/components/select';
@@ -75,6 +77,7 @@ export function ColumnsStep({
   change,
   columns,
   need,
+  lost,
   onHeaderLine,
 }: {
   draft: ImportDraft;
@@ -82,12 +85,17 @@ export function ColumnsStep({
   columns: string[] | null;
   /** The fields to mark, with the i18n key of what is wrong. */
   need: { field: ImportColumnField; key: string }[];
+  /** Fields whose column of the draft the header of the file lacks. */
+  lost: readonly ImportColumnField[];
   onHeaderLine: (n: number) => void;
 }) {
   const { t } = useTranslation();
   const options = choosable(columns ?? []);
   const required = new Set<ImportColumnField>(['date', 'text', 'amount', 'income', 'expense']);
   const setColumn = (f: ImportColumnField, v: string) => change((d) => ({ ...d, columns: { ...d.columns, [f]: v } }));
+  // The field may be empty while typing ("1" to "2"); only a line from 1 to 100 counts, leaving it brings the last one back.
+  const [line, setLine] = useState(String(draft.header_line));
+  useEffect(() => setLine((l) => (Number(l) === draft.header_line ? l : String(draft.header_line))), [draft.header_line]);
   return (
     <>
       <Field label={t('import.columns.headerLine')} hint={t('import.columns.headerLineHint')}>
@@ -97,11 +105,13 @@ export function ColumnsStep({
           min={1}
           max={100}
           className="max-w-32"
-          value={String(draft.header_line)}
+          value={line}
           onChange={(e) => {
+            setLine(e.target.value);
             const n = Number(e.target.value);
-            if (Number.isInteger(n) && n >= 1 && n <= 100) onHeaderLine(n);
+            if (e.target.value.trim() !== '' && Number.isInteger(n) && n >= 1 && n <= 100) onHeaderLine(n);
           }}
+          onBlur={() => setLine(String(draft.header_line))}
         />
       </Field>
       {columns === null ? (
@@ -141,10 +151,17 @@ export function ColumnsStep({
         {usedFields(draft).map((f) => {
           const problem = need.find((n) => n.field === f);
           const value = draft.columns[f];
+          const error = problem
+            ? t(problem.key)
+            : lost.includes(f) && value === ''
+              ? t('import.columns.lost', { field: t(`import.field.${f}`) })
+              : undefined;
           return (
-            <Field key={f} label={t(`import.field.${f}`)} hint={t(`import.columns.hint.${f}`)} error={problem ? t(problem.key) : undefined}>
-              <Select value={options.includes(value) || value === '' ? value : ''} onChange={(e) => setColumn(f, e.target.value)}>
+            <Field key={f} label={t(`import.field.${f}`)} hint={t(`import.columns.hint.${f}`)} error={error}>
+              <Select value={value} onChange={(e) => setColumn(f, e.target.value)}>
                 <option value="">{t(required.has(f) ? 'import.columns.choose' : 'import.columns.none')}</option>
+                {/* The column of the draft even before the header is read: the field shows what the draft holds. */}
+                {value !== '' && !options.includes(value) && <option value={value}>{isolate(value)}</option>}
                 {options.map((c) => (
                   <option key={c} value={c}>
                     {isolate(c)}
@@ -200,6 +217,16 @@ export function AccountsStep({
       <p className="text-body-medium text-on-surface-variant" role="status">
         {t('import.accounts.reading')}
       </p>
+    );
+  }
+  if (preview.values.accounts.length === 0) {
+    return (
+      <>
+        <Alert variant="destructive" role="alert" data-import-accounts-empty="">
+          <AlertDescription>{t('import.accounts.empty', { column: isolate(draft.columns.account) })}</AlertDescription>
+        </Alert>
+        {help}
+      </>
     );
   }
   const chosen = new Map(draft.accounts);
@@ -277,6 +304,7 @@ export function CategoriesStep({
             {t('import.categories.title')}
           </h3>
           <p className="text-body-medium">{t('import.categories.text')}</p>
+          <HelpLink href={`${IMPORT_MAP_HELP}#kategorien`} label={t('import.help.categories')} className="-ms-3 self-start" />
           <ul className="flex flex-col gap-3">
             {preview.values.categories.map((v) => (
               <li key={v.value} className="border-outline-variant rounded-medium border p-3">
@@ -295,6 +323,7 @@ export function CategoriesStep({
           {t('import.patterns.title')}
         </h3>
         <p className="text-body-medium">{t('import.patterns.text')}</p>
+        <HelpLink href={`${IMPORT_MAP_HELP}#textmuster`} label={t('import.help.patterns')} className="-ms-3 self-start" />
         {draft.patterns.length > 0 && (
           <ol className="flex flex-col gap-3">
             {draft.patterns.map((p, i) => (
@@ -339,9 +368,7 @@ export function CategoriesStep({
         >
           {t('import.patterns.add')}
         </Button>
-        <HelpLink href={`${IMPORT_MAP_HELP}#textmuster`} label={t('import.help.patterns')} className="-ms-3 self-start" />
       </section>
-      <HelpLink href={`${IMPORT_MAP_HELP}#kategorien`} label={t('import.help.categories')} className="-ms-3 self-start" />
     </>
   );
 }
