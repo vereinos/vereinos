@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -558,9 +557,10 @@ exec '`+realGit+`' "$@"
 		}
 		onlyFiles(t, work)
 		calls := strings.Split(strings.TrimSpace(string(readFixture(t, logs, "git"))), "\n")
-		if !strings.HasPrefix(calls[0], "--no-replace-objects -C "+root+" rev-parse ") ||
-			!strings.Contains(calls[0], "|exec="+strings.TrimSpace(string(execPath))+"|ssh=false|") {
-			t.Fatalf("first git call %q, want rev-parse in the root with the test's environment", calls[0])
+		if len(calls) < 2 || !strings.HasPrefix(calls[0], "-C "+root+" config --name-only --get-regexp ") ||
+			!strings.HasPrefix(calls[1], "--no-replace-objects -C "+root+" rev-parse ") ||
+			!strings.Contains(calls[1], "|exec="+strings.TrimSpace(string(execPath))+"|ssh=false|") {
+			t.Fatalf("first git calls %q, want the partial clone check and rev-parse in the root with the test's environment", calls)
 		}
 		fresh := 0
 		for _, c := range calls {
@@ -575,7 +575,7 @@ exec '`+realGit+`' "$@"
 			}
 		}
 		// init, fetch, rev-parse and archive in the fresh repository.
-		if fresh != 4 || len(calls) != 5 {
+		if fresh != 4 || len(calls) != 6 {
 			t.Fatalf("%d fresh of %d git calls: %q", fresh, len(calls), calls)
 		}
 		runs := strings.Split(strings.TrimSpace(string(readFixture(t, logs, "docker"))), "\n")
@@ -597,59 +597,126 @@ exec '`+realGit+`' "$@"
 	})
 
 	// A partial clone that lacks the tagged commit and whose promisor
-	// remote runs a command of the repository: git must not fetch the
-	// commit (Git 2.45 or newer honours GIT_NO_LAZY_FETCH), so nothing runs
-	// and nothing is signed.
+	// remote runs a command of the repository: the script refuses it by its
+	// settings, before any git call that could fetch the commit, whether or
+	// not git honours GIT_NO_LAZY_FETCH (here it does not). So nothing runs
+	// and nothing is signed. The settings count wherever git reads them, in
+	// any case.
 	t.Run("partial clone", func(t *testing.T) {
-		version, err := exec.Command("git", "version").Output()
+		realGit, err := exec.LookPath("git")
 		if err != nil {
 			t.Skip("no git")
 		}
-		var major, minor int
-		if _, err := fmt.Sscanf(strings.TrimPrefix(strings.TrimSpace(string(version)), "git version "), "%d.%d", &major, &minor); err != nil {
-			t.Fatalf("git version %q: %v", version, err)
+		// A git that ignores GIT_NO_LAZY_FETCH, like one without the
+		// security fixes of 2024-05-14.
+		oldGit := t.TempDir()
+		writeTestFile(t, filepath.Join(oldGit, "git"), []byte("#!/bin/sh\nunset GIT_NO_LAZY_FETCH\nexec '"+realGit+"' \"$@\"\n"))
+		if err := os.Chmod(filepath.Join(oldGit, "git"), 0o755); err != nil {
+			t.Fatal(err)
 		}
-		if major < 2 || major == 2 && minor < 45 {
-			t.Skipf("%s: GIT_NO_LAZY_FETCH needs git 2.45 or newer", strings.TrimSpace(string(version)))
+		appendConfig := func(t *testing.T, file, text string) {
+			t.Helper()
+			f, err := os.OpenFile(file, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.WriteString(text); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.Close(); err != nil {
+				t.Fatal(err)
+			}
 		}
-		server, commit := floorRepo(t)
-		root := t.TempDir()
-		plainGit(t, root, "init", "-q")
-		marker := filepath.Join(t.TempDir(), "upload-pack-ran")
-		uploadPack := writeTmp("upload-pack", "#!/bin/sh\ntouch '"+marker+"'\nexit 1\n", 0o755)
-		for _, kv := range [][2]string{
-			{"core.repositoryformatversion", "1"},
-			{"extensions.partialclone", "origin"},
-			{"remote.origin.url", server},
-			{"remote.origin.promisor", "true"},
-			{"remote.origin.uploadpack", uploadPack},
+		for _, tc := range []struct {
+			name string
+			// setup returns the root to sign from; server has the tagged commit.
+			setup func(t *testing.T, server, uploadPack string) string
+			// poison: the setup alone makes git fetch lazily.
+			poison bool
+		}{
+			{"promisor remote", func(t *testing.T, server, uploadPack string) string {
+				root := t.TempDir()
+				plainGit(t, root, "init", "-q")
+				for _, kv := range [][2]string{
+					{"core.repositoryformatversion", "1"},
+					{"extensions.partialclone", "origin"},
+					{"remote.origin.url", server},
+					{"remote.origin.promisor", "true"},
+					{"remote.origin.uploadpack", uploadPack},
+				} {
+					plainGit(t, root, "config", kv[0], kv[1])
+				}
+				return root
+			}, true},
+			{"upper case names", func(t *testing.T, server, uploadPack string) string {
+				root := t.TempDir()
+				plainGit(t, root, "init", "-q")
+				appendConfig(t, filepath.Join(root, ".git/config"), "[EXTENSIONS]\n\tPartialClone = origin\n")
+				return root
+			}, false},
+			{"remote name with dots", func(t *testing.T, server, uploadPack string) string {
+				root := t.TempDir()
+				plainGit(t, root, "init", "-q")
+				appendConfig(t, filepath.Join(root, ".git/config"), "[Remote \"a.B\"]\n\tPartialCloneFilter = blob:none\n")
+				return root
+			}, false},
+			{"worktree config", func(t *testing.T, server, uploadPack string) string {
+				root := t.TempDir()
+				plainGit(t, root, "init", "-q")
+				plainGit(t, root, "config", "extensions.worktreeConfig", "true")
+				plainGit(t, root, "config", "--worktree", "remote.origin.promisor", "true")
+				return root
+			}, false},
+			{"included file", func(t *testing.T, server, uploadPack string) string {
+				root := t.TempDir()
+				plainGit(t, root, "init", "-q")
+				included := filepath.Join(t.TempDir(), "included")
+				appendConfig(t, included, "[remote \"origin\"]\n\tpromisor = true\n")
+				plainGit(t, root, "config", "include.path", included)
+				return root
+			}, false},
+			{"linked worktree", func(t *testing.T, server, uploadPack string) string {
+				root := filepath.Join(t.TempDir(), "wt")
+				plainGit(t, server, "worktree", "add", "-q", "--detach", root)
+				plainGit(t, server, "config", "remote.origin.promisor", "true")
+				return root
+			}, false},
 		} {
-			plainGit(t, root, "config", kv[0], kv[1])
+			t.Run(tc.name, func(t *testing.T) {
+				server, commit := floorRepo(t)
+				marker := filepath.Join(t.TempDir(), "upload-pack-ran")
+				uploadPack := writeTmp("upload-pack-"+strings.ReplaceAll(tc.name, " ", "-"), "#!/bin/sh\ntouch '"+marker+"'\nexit 1\n", 0o755)
+				root := tc.setup(t, server, uploadPack)
+				if tc.poison {
+					// The tag without its commit, which only the promisor remote has.
+					writeTestFile(t, filepath.Join(root, ".git/refs/tags/v"+ownFloor), []byte(commit+"\n"))
+					lazy := exec.Command("git", "-C", root, "rev-parse", "-q", "--verify", "refs/tags/v"+ownFloor+"^{commit}")
+					lazy.Env = append(os.Environ(), "GIT_NO_LAZY_FETCH=0")
+					_ = lazy.Run()
+					if err := os.Remove(marker); err != nil {
+						t.Fatalf("poison has no effect: %v", err)
+					}
+				}
+				floorInputs(t, root, commit)
+				logs := t.TempDir()
+				work := t.TempDir()
+				dir := t.TempDir()
+				r := runCatalogSign(t, script, filepath.Join(dir, signedCatalogName), release, "VOS_CATALOG_ROOT="+root,
+					"VOS_ALLOWED_SIGNERS="+good, "TMPDIR="+work, "VOS_GO_CACHE="+t.TempDir(), pathWith(oldGit+string(os.PathListSeparator)+standIns),
+					"DOCKER_LOG="+filepath.Join(logs, "docker"))
+				if r.code != 1 || !strings.Contains(r.output, root+" is a partial clone") {
+					t.Fatalf("exit %d: %s", r.code, r.output)
+				}
+				if _, err := os.Stat(marker); err == nil {
+					t.Fatal("the upload-pack of the repository ran")
+				}
+				if _, err := os.Stat(filepath.Join(logs, "docker")); err == nil {
+					t.Fatal("docker ran")
+				}
+				onlyFiles(t, work)
+				onlyFiles(t, dir)
+			})
 		}
-		// The tag without its commit, which only the promisor remote has.
-		writeTestFile(t, filepath.Join(root, ".git/refs/tags/v"+ownFloor), []byte(commit+"\n"))
-		// The poison works on git that fetches lazily.
-		lazy := exec.Command("git", "-C", root, "rev-parse", "-q", "--verify", "refs/tags/v"+ownFloor+"^{commit}")
-		lazy.Env = append(os.Environ(), "GIT_NO_LAZY_FETCH=0")
-		_ = lazy.Run()
-		if err := os.Remove(marker); err != nil {
-			t.Fatalf("poison has no effect: %v", err)
-		}
-		floorInputs(t, root, commit)
-		logs := t.TempDir()
-		work := t.TempDir()
-		dir := t.TempDir()
-		r := runCatalogSign(t, script, filepath.Join(dir, signedCatalogName), release, "VOS_CATALOG_ROOT="+root,
-			"VOS_ALLOWED_SIGNERS="+good, "TMPDIR="+work, "VOS_GO_CACHE="+t.TempDir(), pathWith(standIns),
-			"DOCKER_LOG="+filepath.Join(logs, "docker"))
-		if r.code != 1 || !strings.Contains(r.output, "the tag v"+ownFloor+" of packaging/catalog-floor is missing in "+root) {
-			t.Fatalf("exit %d: %s", r.code, r.output)
-		}
-		if _, err := os.Stat(marker); err == nil {
-			t.Fatal("the upload-pack of the repository ran")
-		}
-		onlyFiles(t, work)
-		onlyFiles(t, dir)
 	})
 
 	// The real core of packaging/catalog-floor: today's pins plus spenden,
