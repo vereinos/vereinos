@@ -85,7 +85,9 @@ test('Import Altbestand', async ({ page, vos }, info) => {
     const balance = wizard(page).getByLabel(t('import.balances.stated', { code: BANK.code }), { exact: true });
     await balance.fill('0,01');
     const difference = wizard(page).locator(`[data-import-difference="${BANK.code}"]`);
-    await expect(difference).toContainText(t('import.balances.difference', { amount: '§' }).split('§')[0]!);
+    // "Die Kasse käme auf … mehr/weniger als dein Excel", with what to check.
+    await expect(difference).toContainText(t('import.balances.differenceMore', { amount: '§' }).split('§')[0]!);
+    await expect(difference).toContainText(t('import.balances.check.opening'));
     await shot(page, vos, 'Import 6: Endbestand mit Differenz');
     await page.getByRole('button', { name: t('action.next'), exact: true }).click();
     await expect(wizard(page).locator('[data-import-need]')).toHaveText(t('import.need.difference'));
@@ -102,6 +104,7 @@ test('Import Altbestand', async ({ page, vos }, info) => {
     await expect(notice).toContainText(t('import.commit.noticeTitle'));
     await expect(notice).toContainText(t('import.commit.notice', { year }));
     await expect(page.getByRole('button', { name: t('import.commit.submit_other', { count: 3 }), exact: true })).toBeVisible();
+    await expect(wizard(page).locator('[data-import-final]')).toContainText(t('import.commit.final'));
     await shot(page, vos, 'Import 7: Übernehmen mit Hinweis');
 
     // "Später": back to the cash book; the file has to be chosen again, after a reload too.
