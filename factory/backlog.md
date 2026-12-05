@@ -33,7 +33,7 @@ Am 2026-12-02 hat der Maintainer die Fabrik angehalten und das Backlog neu schne
 - [ ] Finanzen Sammeljob vor dem Release: aus `factory/ideen.md` nur die Finanzen-Punkte zu falschen Zahlen, Sicherheit/Datenschutz und Bedienblockaden heraussuchen und beheben; der Rest bleibt dort (≤ 12 AK)
 - [x] Beiträge Sammeljob vor dem Release: dasselbe für Beiträge (≤ 12 AK) (job sammeljob-beitraege-release-2db7)
 - [x] Spenden Sammeljob vor dem Release: dasselbe für Spenden (≤ 12 AK) (job sammeljob-spenden-release-0105)
-- [~] Kern Sammeljob vor dem Release: dasselbe für Kern, SDK und Deployment (≤ 12 AK) (job sammeljob-kern-release-671b)
+- [x] Kern Sammeljob vor dem Release: dasselbe für Kern, SDK und Deployment (≤ 12 AK) (job sammeljob-kern-release-671b)
 
 Die Liste „Nachträglich prüfen“ ist in `factory/nachpruefung.md` in 12 Themenpakete gebündelt (2026-12-02); neue Nachprüfzeilen kommen beim nächsten Schnitt dazu.
 
@@ -459,6 +459,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Beiträge Sammeljob vor dem Release – ff19a3aa – Migration 0010 (collections.creditor_id, Unveränderlichkeits-Trigger neu), Lastschrift: richtige alte Gläubiger-ID nach mehrfachem Wechsel; Rücklastschrift-Dialog bietet die Mitglieder des Postens an (neues Feld members im Lauf-Detail); Prüfskript xsdcheck: libxml2-Paketstand angehoben; vor dem ersten echten Einzug bleibt der Banktest Pflicht
 - [ ] Spenden Sammeljob vor dem Release – de5bd51a – Jahreslauf mit Zeitbudget (20 s, Anschriftblöcke nur vor 7 s); PUT /api/settings nennt das abgelehnte Feld; Datenschutzverzeichnis: sieben Datenarten haben keinen Leser mehr genannt; bekannter Grenzfall: viele Mitglieder ohne Anschrift vorn können den ersten Aufruf weiter lang machen
 - [ ] Finanzen F1c: Import Altbestand aus CSV – 4865bade – Migration 0031 (imports), neue Routen Vorschau/Übernahme (Rechte lesen + buchen), nur CSV; Endbestand muss stimmen (sonst keine Übernahme); Umbuchungen werden gepaart; ein Import zur Zeit; kein Sammelstorno; Muster-Kassenbuch ist von der Fabrik erfunden; Mensch-Prüfpunkt R16 (Hinweistext „Abschrift“, Excel bleibt Grundaufzeichnung) – Vorschlag in docs/finanzen-verfahren.md §18
+- [ ] Kern Sammeljob vor dem Release – 0a259fe1 – Deployment: catalog-sign bricht bei teilweisem Klon ab (versionsunabhängig), räumt Git-Umgebungsvariablen; Benachrichtigungs-Wiederholschlüssel gilt je Empfänger und wird nur als Hash gespeichert (Entscheidung 2026-12-04; einmalig mögliche Doppelzustellung beim Update); Backup-Gegentest ergänzt (kein Codewechsel)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
