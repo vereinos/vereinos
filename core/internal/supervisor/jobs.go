@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"sync"
@@ -38,6 +39,10 @@ const (
 	// ActionUpdate updates one module to the version of the catalog the
 	// request names, like vos-supervisor update.
 	ActionUpdate = "update"
+	// ActionRollback takes back the last update of one module: an
+	// interrupted one, or a succeeded one within rollbackWindow
+	// (rollback.go). The request names the version it goes back to.
+	ActionRollback = "rollback"
 
 	JobRunning   = "running"
 	JobSucceeded = "succeeded"
@@ -173,7 +178,7 @@ func timeoutOf(j Job) time.Duration {
 	switch {
 	case j.Action == ActionTransport:
 		return backupAllTimeout + time.Duration(len(j.Steps))*jobTimeout
-	case j.Action == ActionBackup && j.All, j.Action == ActionUpdate:
+	case j.Action == ActionBackup && j.All, j.Action == ActionUpdate, j.Action == ActionRollback:
 		return backupAllTimeout
 	}
 	return jobTimeout
@@ -384,6 +389,20 @@ func (h *jobsHandler) create(w http.ResponseWriter, r *http.Request) {
 		}
 		id := in.Module
 		work = func(ctx context.Context, _ string) error { return updateJob(ctx, h.env, h.log, h.dir, id, o) }
+	case ActionRollback:
+		id, version := in.Module, *in.Version
+		// Checked again under the lock; this answers at once.
+		rb := rollbackStatus(h.dir, id, h.env.Now())
+		switch {
+		case rb == nil:
+			writeStatusError(w, http.StatusConflict, CodeNoRollback)
+			return
+		case rb.Version != version:
+			h.log.Warn("job refused: the rollback goes back to another version", "module", id, "version", version, "rollback_version", rb.Version)
+			writeStatusError(w, http.StatusConflict, CodeRollbackDiffers)
+			return
+		}
+		work = func(ctx context.Context, _ string) error { return rollbackJob(ctx, h.env, h.log, h.dir, id, version) }
 	case ActionTransport:
 		t := &transport{env: h.env, log: h.log, dir: h.dir, catalog: h.catalog, recipients: h.recipients,
 			noPull: h.noPull, allowRootful: h.allowRootful, updates: *in.Updates}
@@ -454,6 +473,42 @@ func updateJob(ctx context.Context, env Env, log *slog.Logger, dir, id string, o
 	return updateModule(ctx, env, log, dir, o.catalog, st, o)
 }
 
+// rollbackJob is the work of a rollback job: like vos-supervisor update
+// --rollback (--yes), bound to version.
+func rollbackJob(ctx context.Context, env Env, log *slog.Logger, dir, id, version string) (err error) {
+	exists, unlock, err := lockModule(dir, id)
+	if err != nil {
+		return err
+	}
+	defer releaseLock(unlock, &err)
+	if !exists {
+		return withCode(CodeNotInstalled, usagef("module %s is not installed", id))
+	}
+	return rollbackModule(ctx, env, log, dir, id, version, true)
+}
+
+// previousManifest answers GET /v1/modules/{id}/previous with the
+// manifest of the version a rollback of module id goes back to
+// (previous/module.json, at most maxCatalogFile bytes), only while it
+// has a way back; otherwise 404 no_rollback.
+func (h *jobsHandler) previousManifest(w http.ResponseWriter, id string) {
+	if !manifest.ValidID(id) || rollbackStatus(h.dir, id, h.env.Now()) == nil {
+		writeStatusError(w, http.StatusNotFound, CodeNoRollback)
+		return
+	}
+	raw, err := readLimited(filepath.Join(previousDir(h.dir, id), manifestName), maxCatalogFile)
+	if err != nil {
+		h.log.Error("reading the manifest of the previous version failed", "module", id, "err", err)
+		writeStatusError(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	body := append([]byte(`{"manifest":`), servedManifest(raw)...)
+	_, _ = w.Write(append(body, "}\n"...))
+}
+
 // decodeJobRequest reads and checks the body of POST /v1/jobs; code is ""
 // when it is fine.
 func decodeJobRequest(w http.ResponseWriter, r *http.Request) (jobRequest, int, string) {
@@ -507,6 +562,9 @@ func decodeJobRequest(w http.ResponseWriter, r *http.Request) (jobRequest, int, 
 	if in.Action == ActionUpdate {
 		return in, http.StatusBadRequest, checkUpdate(in)
 	}
+	if in.Action == ActionRollback {
+		return in, http.StatusBadRequest, checkRollback(in)
+	}
 	switch {
 	case in.Action == ActionInstall && !validBinding(in):
 		return in, http.StatusBadRequest, "invalid_request"
@@ -544,7 +602,7 @@ func decodeJobRequest(w http.ResponseWriter, r *http.Request) (jobRequest, int, 
 
 // jobActions are the actions of POST /v1/jobs.
 var jobActions = map[string]bool{ActionInstall: true, ActionRemove: true, ActionStart: true, ActionStop: true, ActionBackup: true,
-	ActionTransport: true, ActionUpdate: true}
+	ActionTransport: true, ActionUpdate: true, ActionRollback: true}
 
 // manifestHashPattern is the shape of manifestSHA256.
 var manifestHashPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
@@ -571,6 +629,24 @@ func checkUpdate(in jobRequest) string {
 	case !manifest.ValidID(in.Module):
 		return "invalid_module"
 	case !validBinding(in), in.Consent != nil && !validConsent(*in.Consent):
+		return "invalid_request"
+	}
+	return ""
+}
+
+// checkRollback checks a rollback request: a module and the version it
+// goes back to, nothing else. It returns the error code, "" if fine.
+func checkRollback(in jobRequest) string {
+	switch {
+	case in.All != nil || in.Purge != nil || in.Confirm != nil || in.ModuleURL != nil || in.Issuer != nil || in.ClientSecret != nil ||
+		in.RelayPort != nil || in.ManifestSHA256 != nil || in.Publisher != nil || in.Consent != nil || in.DataKey != nil:
+		return "invalid_request"
+	case !manifest.ValidID(in.Module):
+		return "invalid_module"
+	case in.Version == nil || len(*in.Version) > 32:
+		return "invalid_request"
+	}
+	if _, err := parseVersion(*in.Version); err != nil {
 		return "invalid_request"
 	}
 	return ""

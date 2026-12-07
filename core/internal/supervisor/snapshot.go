@@ -24,9 +24,11 @@ import (
 // without the identity of the backups, which never lies on the server
 // (docs/supervisor.md, "Update"). It never leaves the state directory or
 // the database volume of the module: no backup, export or socket answer
-// carries it. update.json names it; a snapshot without that mark is
-// orphaned and goes at the next update, backup create, remove or start
-// of serve (removeOrphanSnapshot).
+// carries it. update.json names it, and after a succeeded update
+// rollback.json for rollbackWindow (rollback.go); a snapshot without
+// either mark, or with an expired rollback.json, is orphaned and goes at
+// the next update, backup create, remove or start of serve
+// (removeOrphanSnapshot).
 const (
 	// snapshotName is modules/<id>/snapshot/, which holds volumeEntry, the
 	// filtered copy of the data volume of a sqlite module.
@@ -397,12 +399,19 @@ func dropSnapshot(ctx context.Context, env Env, dir, id, kind string) (bool, err
 }
 
 // removeOrphanSnapshot deletes the snapshot of module st if no update.json
-// stands for it: an update cut off between snapshot and mark, or one whose
-// deletion failed. A postgres snapshot only while db runs. Failures go to
+// stands for it and no rollback.json that has not expired: an update cut
+// off between snapshot and mark, one whose deletion failed, or the way
+// back of a succeeded update after rollbackWindow, whose rollback.json
+// goes as well. force deletes the way back even before it expired (the
+// next update replaces it, remove takes the module). A postgres snapshot
+// only while db runs; until then rollback.json stays too. Failures go to
 // the log only: the next run tries again, and an update replaces the
 // snapshot anyway. The caller holds the lock.
-func removeOrphanSnapshot(ctx context.Context, env Env, log *slog.Logger, dir string, st *State) {
+func removeOrphanSnapshot(ctx context.Context, env Env, log *slog.Logger, dir string, st *State, force bool) {
 	if mk, err := readUpdateMarker(dir, st.ID); err != nil || mk != nil {
+		return
+	}
+	if !force && keptRollback(dir, st.ID, env.Now()) {
 		return
 	}
 	kind := ""
@@ -415,17 +424,41 @@ func removeOrphanSnapshot(ctx context.Context, env Env, log *slog.Logger, dir st
 	switch {
 	case err != nil:
 		log.Warn("deleting the orphaned snapshot of the module failed", "module", st.ID, "err", err)
+		return
 	case removed:
 		log.Info("orphaned snapshot of the module deleted", "module", st.ID)
 	}
+	if st.Database == "postgres" && kind == "" {
+		return
+	}
+	dropRollbackMarker(dir, st.ID, log)
 }
 
-// removeOrphanVolumeSnapshots deletes, at the start of serve, every
-// snapshot/ of a sqlite module that has no update.json; postgres
-// snapshots wait for the next backup run, when db runs.
-func removeOrphanVolumeSnapshots(dir string, log *slog.Logger) {
-	found, err := filepath.Glob(filepath.Join(modulesDir(dir), "*", snapshotName))
-	if err != nil || len(found) == 0 {
+// dropRollbackMarker deletes rollback.json of module id, if there is one.
+func dropRollbackMarker(dir, id string, log *slog.Logger) {
+	if _, err := os.Lstat(rollbackMarkerPath(dir, id)); errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	if err := removeRollbackMarker(dir, id); err != nil {
+		log.Warn("deleting the mark of the way back of the last update failed", "module", id, "err", err)
+		return
+	}
+	log.Info("the way back of the last update is gone", "module", id)
+}
+
+// removeExpiredSnapshots runs removeOrphanSnapshot at the start of serve
+// for every module with a snapshot/ or a rollback.json; a snapshot/
+// without state.json goes unless update.json names it. postgres
+// snapshots without either file wait for the next backup run.
+func removeExpiredSnapshots(ctx context.Context, env Env, dir string, log *slog.Logger) {
+	var found []string
+	for _, name := range []string{snapshotName, rollbackMarkerName} {
+		m, err := filepath.Glob(filepath.Join(modulesDir(dir), "*", name))
+		if err == nil {
+			found = append(found, m...)
+		}
+	}
+	if len(found) == 0 {
 		return
 	}
 	unlock, err := lock(dir)
@@ -438,9 +471,19 @@ func removeOrphanVolumeSnapshots(dir string, log *slog.Logger) {
 			log.Error("remove lock", "err", err)
 		}
 	}()
+	seen := map[string]bool{}
 	for _, p := range found {
 		id := filepath.Base(filepath.Dir(p))
-		if !manifest.ValidID(id) {
+		if !manifest.ValidID(id) || seen[id] {
+			continue
+		}
+		seen[id] = true
+		st, err := readState(moduleDir(dir, id))
+		if err != nil {
+			continue
+		}
+		if st != nil {
+			removeOrphanSnapshot(ctx, env, log, dir, st, false)
 			continue
 		}
 		mk, err := readUpdateMarker(dir, id)

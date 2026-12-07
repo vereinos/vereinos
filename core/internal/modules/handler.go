@@ -3,6 +3,7 @@ package modules
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -48,6 +49,10 @@ type Supervisor interface {
 	// checked, and its bytes (ManifestSHA256 is over them);
 	// ErrNotInCatalog if it has none.
 	CatalogManifest(ctx context.Context, id string) (*manifest.Manifest, []byte, error)
+	// PreviousManifest returns the manifest of the version a rollback of
+	// module id goes back to, checked, and its bytes; ErrNoRollback if
+	// it has no way back.
+	PreviousManifest(ctx context.Context, id string) (*manifest.Manifest, []byte, error)
 	StartJob(ctx context.Context, in JobRequest) (Job, error)
 	Jobs(ctx context.Context) ([]Job, error)
 	// Backups returns the module backups, checked.
@@ -152,6 +157,14 @@ type Options struct {
 	// update dialog warns before the backup of an update fails. Empty
 	// leaves backup_key out.
 	BackupRecipients string
+	// QueueReplays queues again, in tx, the erasures of members and
+	// accounts recorded in the audit log since since (erasure_replays),
+	// recorded as by about module/<id>; RunReplays carries out the queued
+	// ones at once. A rollback that brought back the data of a module
+	// from since calls both once it succeeded (updates.go). Nil queues
+	// nothing.
+	QueueReplays func(ctx context.Context, tx *sql.Tx, by audit.Actor, module string, since time.Time) error
+	RunReplays   func(ctx context.Context) error
 	// Store keeps the updates the core started until they are settled
 	// (updates.go); required.
 	Store *store.Store
@@ -208,6 +221,7 @@ func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/install", h.manage(true, h.install))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/update", h.manage(true, h.update))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/remove", h.manage(true, h.remove))
+	h.mux.HandleFunc("POST "+Prefix+"/{id}/rollback", h.manage(true, h.rollback))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/role-hints", h.manage(true, h.roleHints))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/start", h.manage(false, h.moduleJob(ActionStart)))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/stop", h.manage(false, h.moduleJob(ActionStop)))
@@ -245,8 +259,32 @@ type moduleJSON struct {
 	// Update is the phase of an unfinished update ("", "updating",
 	// "restore_pending"); always "" for a module the supervisor does not run.
 	Update string `json:"update"`
+	// Rollback is the way back to the version before the last update,
+	// null without one or for a module the supervisor does not run.
+	Rollback *rollbackJSON `json:"rollback"`
 	// Setup is there for a module with provides.setup.
 	Setup *setupJSON `json:"setup,omitempty"`
+}
+
+// rollbackJSON is Rollback for the page; Until is "" for an
+// interrupted update.
+type rollbackJSON struct {
+	Kind     string `json:"kind"`
+	Version  string `json:"version"`
+	WithData bool   `json:"with_data"`
+	Since    string `json:"since"`
+	Until    string `json:"until"`
+}
+
+func toRollbackJSON(r *Rollback) *rollbackJSON {
+	if r == nil {
+		return nil
+	}
+	out := &rollbackJSON{Kind: r.Kind, Version: r.Version, WithData: r.WithData, Since: r.Since.UTC().Format(time.RFC3339)}
+	if !r.Until.IsZero() {
+		out.Until = r.Until.UTC().Format(time.RFC3339)
+	}
+	return out
 }
 
 // setupJSON is the setup wizard of a module: its state (modsetup), and
@@ -378,6 +416,7 @@ func (h *Handler) merge(installed []Status, registered []Registered, urls map[st
 		}
 		m.Resources = &resourcesJSON{MemoryLimitMB: s.MemoryLimitMB, CPULimit: s.CPULimit, MemoryUsedBytes: s.MemoryUsedBytes, CPUPercent: s.CPUPercent}
 		m.Update = s.Update
+		m.Rollback = toRollbackJSON(s.Rollback)
 		out = append(out, m)
 	}
 	for _, r := range registered {

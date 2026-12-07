@@ -44,6 +44,9 @@ type ModuleStatus struct {
 	// "restore_pending" while the backup from before it waits to be
 	// restored. Versions and paths of the mark stay out.
 	Update string `json:"update"`
+	// Rollback is the way back to the version before the last update,
+	// nil without one (rollbackStatus).
+	Rollback *ModuleRollback `json:"rollback"`
 }
 
 // Phases of ModuleStatus.Update.
@@ -83,8 +86,8 @@ type Resources struct {
 // with their container state and, with withStats, their usage. complete is
 // false if Docker could not tell the state of every module; err is set
 // only if the state directory cannot be read. It takes no lock: it only
-// reads, like list always did.
-func collect(ctx context.Context, d Docker, dir string, withStats bool, log *slog.Logger) (mods []ModuleStatus, complete bool, err error) {
+// reads, like list always did. now decides whether a way back expired.
+func collect(ctx context.Context, d Docker, dir string, withStats bool, now time.Time, log *slog.Logger) (mods []ModuleStatus, complete bool, err error) {
 	entries, err := os.ReadDir(modulesDir(dir))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, false, err
@@ -105,7 +108,8 @@ func collect(ctx context.Context, d Docker, dir string, withStats bool, log *slo
 			continue
 		}
 		m := ModuleStatus{ID: s.ID, Version: s.Version, Digest: s.Digest, InstalledAt: s.InstalledAt, Database: s.Database,
-			Name: storedName(dir, s.ID, log), Resources: limits(dir, s.ID, log), Update: updatePhase(dir, s.ID, log)}
+			Name: storedName(dir, s.ID, log), Resources: limits(dir, s.ID, log), Update: updatePhase(dir, s.ID, log),
+			Rollback: rollbackStatus(dir, s.ID, now)}
 		cs, err := d.ComposePS(ctx, Project(s.ID), composePath(dir, s.ID))
 		if err != nil {
 			log.Error("container state unknown", "module", s.ID, "err", err)

@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -38,6 +39,10 @@ type pendingUpdate struct {
 	// jobID is "" until the supervisor accepted the job.
 	jobID     string
 	createdAt time.Time
+	// eraseSince, only for a rollback that brings back the data of the
+	// module, is when the update it takes back began: the erasures since
+	// then are done again once it succeeded. Nil once they are queued.
+	eraseSince *time.Time
 }
 
 // consentChanges returns the consent of an update request sorted and
@@ -55,7 +60,7 @@ func (h *Handler) loadUpdate(ctx context.Context, module string) (*pendingUpdate
 }
 
 func (h *Handler) queryUpdates(ctx context.Context, where string, args ...any) ([]pendingUpdate, error) {
-	rows, err := h.opts.Store.DB().QueryContext(ctx, `SELECT module_id, version, from_version, manifest_sha256, manifest, changes, account_id, job_id, created_at
+	rows, err := h.opts.Store.DB().QueryContext(ctx, `SELECT module_id, version, from_version, manifest_sha256, manifest, changes, account_id, job_id, created_at, erase_since
 		FROM module_update_consents `+where+` ORDER BY module_id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("modules: read pending updates: %w", err)
@@ -65,11 +70,19 @@ func (h *Handler) queryUpdates(ctx context.Context, where string, args ...any) (
 	for rows.Next() {
 		var u pendingUpdate
 		var created string
-		if err := rows.Scan(&u.module, &u.version, &u.fromVersion, &u.sha, &u.manifest, &u.changes, &u.accountID, &u.jobID, &created); err != nil {
+		var since sql.NullString
+		if err := rows.Scan(&u.module, &u.version, &u.fromVersion, &u.sha, &u.manifest, &u.changes, &u.accountID, &u.jobID, &created, &since); err != nil {
 			return nil, fmt.Errorf("modules: read pending updates: %w", err)
 		}
 		if u.createdAt, err = time.Parse(time.RFC3339, created); err != nil {
 			return nil, fmt.Errorf("modules: pending update of %s: %w", u.module, err)
+		}
+		if since.Valid {
+			t, err := time.Parse(time.RFC3339, since.String)
+			if err != nil {
+				return nil, fmt.Errorf("modules: pending update of %s: %w", u.module, err)
+			}
+			u.eraseSince = &t
 		}
 		out = append(out, u)
 	}
@@ -80,9 +93,13 @@ func (h *Handler) queryUpdates(ctx context.Context, where string, args ...any) (
 }
 
 func (h *Handler) insertUpdate(ctx context.Context, u pendingUpdate) error {
+	var since any
+	if u.eraseSince != nil {
+		since = u.eraseSince.UTC().Format(time.RFC3339)
+	}
 	_, err := h.opts.Store.DB().ExecContext(ctx, `INSERT INTO module_update_consents
-		(module_id, version, from_version, manifest_sha256, manifest, changes, account_id, job_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		u.module, u.version, u.fromVersion, u.sha, u.manifest, u.changes, u.accountID, u.jobID, u.createdAt.UTC().Format(time.RFC3339))
+		(module_id, version, from_version, manifest_sha256, manifest, changes, account_id, job_id, created_at, erase_since) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		u.module, u.version, u.fromVersion, u.sha, u.manifest, u.changes, u.accountID, u.jobID, u.createdAt.UTC().Format(time.RFC3339), since)
 	if err != nil {
 		return fmt.Errorf("modules: store pending update: %w", err)
 	}
@@ -210,7 +227,7 @@ func (h *Handler) settleLocked(ctx context.Context, jobs []Job) {
 	for _, u := range pending {
 		var job *Job
 		if i := slices.IndexFunc(jobs, func(j Job) bool { return u.jobID != "" && j.ID == u.jobID }); i >= 0 &&
-			jobs[i].Action == ActionUpdate && jobs[i].Module == u.module {
+			(jobs[i].Action == ActionUpdate || jobs[i].Action == ActionRollback) && jobs[i].Module == u.module {
 			job = &jobs[i]
 		}
 		switch {
@@ -237,8 +254,13 @@ func (h *Handler) settleLocked(ctx context.Context, jobs []Job) {
 }
 
 // applyUpdate hands the stored manifest of u to the provisioner and
-// deletes the row; on failure the row stays for the next settling.
+// deletes the row; on failure the row stays for the next settling. A
+// rollback with data first queues the erasures since its update began
+// again (replayErasures).
 func (h *Handler) applyUpdate(ctx context.Context, u pendingUpdate) {
+	if !h.replayErasures(ctx, u) {
+		return
+	}
 	m, err := manifest.Parse(u.manifest)
 	switch {
 	case err != nil:
@@ -266,4 +288,34 @@ func (h *Handler) applyUpdate(ctx context.Context, u pendingUpdate) {
 		h.dropAddressConsent(ctx, u.module)
 	}
 	h.dropUpdate(ctx, u.module)
+}
+
+// replayErasures queues the erasures since u.eraseSince again and clears
+// eraseSince in one transaction, then carries them out at once; a failure
+// of that is logged, the next start of the core carries them out. It
+// reports false if queueing failed: the row then stays for the next
+// settling.
+func (h *Handler) replayErasures(ctx context.Context, u pendingUpdate) bool {
+	if u.eraseSince == nil || h.opts.QueueReplays == nil {
+		return true
+	}
+	by := audit.Actor{Type: audit.ActorUser, ID: u.accountID}
+	err := h.opts.Store.Tx(ctx, func(tx *sql.Tx) error {
+		if err := h.opts.QueueReplays(ctx, tx, by, u.module, *u.eraseSince); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE module_update_consents SET erase_since = NULL WHERE module_id = ?`, u.module)
+		return err
+	})
+	if err != nil {
+		h.log.ErrorContext(ctx, "modules api: queueing the erasures undone by a rollback failed; trying again with the next settling", "module", u.module, "err", err)
+		return false
+	}
+	h.log.InfoContext(ctx, "modules api: queued the erasures undone by a rollback again", "module", u.module, "since", u.eraseSince.UTC().Format(time.RFC3339))
+	if h.opts.RunReplays != nil {
+		if err := h.opts.RunReplays(ctx); err != nil {
+			h.log.ErrorContext(ctx, "modules api: carrying out the erasures undone by a rollback failed; the next start of the core does them", "module", u.module, "err", err)
+		}
+	}
+	return true
 }

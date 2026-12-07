@@ -324,10 +324,11 @@ func (h *Handler) recordEnd(r *http.Request, j Job) {
 		h.pending.add(p)
 		return
 	}
-	if (j.Action == ActionInstall || j.Action == ActionUpdate) && j.State == JobSucceeded && h.opts.Succeeded != nil {
+	if (j.Action == ActionInstall || j.Action == ActionUpdate || j.Action == ActionRollback) && j.State == JobSucceeded && h.opts.Succeeded != nil {
 		h.opts.Succeeded(j.Action, j.Module)
 	}
-	// An update settles its consent with its manifest (settleLocked).
+	// An update or rollback settles its consent with its manifest
+	// (settleLocked).
 	if j.Action == ActionInstall {
 		h.settleAddressConsent(r.Context(), j.Module, j.ID, j.State == JobSucceeded)
 	}
@@ -537,6 +538,7 @@ type requester struct {
 var requestedActions = map[string]string{
 	ActionInstall: ActionInstallRequested, ActionRemove: ActionRemoveRequested, ActionStart: ActionStartRequested,
 	ActionStop: ActionStopRequested, ActionBackup: ActionBackupRequested, ActionUpdate: ActionUpdateRequested,
+	ActionRollback: ActionRollbackRequested,
 }
 
 // jobTarget is the audit target of a job: module/<id>, or modules/all
@@ -593,6 +595,9 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 	case ActionUpdate:
 		details["version"], details["manifest_sha256"], details["publisher"] = in.Version, in.ManifestSHA256, in.Publisher
 		details["consent"] = consentChanges(in.Consent)
+	case ActionRollback:
+		details["version"], details["kind"] = in.Version, in.Rollback.Kind
+		details["with_data"] = strconv.FormatBool(in.Rollback.WithData)
 	}
 	if in.AddressConsent {
 		details["address_consent"] = "true"
@@ -604,6 +609,12 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 	if err != nil {
 		h.log.ErrorContext(ctx, "modules api: recording a job request failed; the job was not started", "module", in.Module, "action", in.Action, "err", err)
 		return startedJob{}, http.StatusInternalServerError, "internal"
+	}
+	if in.Action == ActionRollback {
+		// Unlocked right after the job ID is stored below.
+		if status, code := h.reserveRollback(ctx, rq, in); code != "" {
+			return startedJob{}, status, code
+		}
 	}
 	prov := h.opts.Provisioner
 	var m *manifest.Manifest
@@ -673,7 +684,7 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 		h.abort(ctx, in.Module)
 	}
 	switch {
-	case in.Action == ActionUpdate:
+	case in.Action == ActionUpdate, in.Action == ActionRollback:
 		if err != nil {
 			h.dropUpdate(dctx, in.Module)
 		} else if err := h.setUpdateJob(dctx, in.Module, j.ID); err != nil {
@@ -697,6 +708,10 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 		return startedJob{}, http.StatusBadRequest, "confirm_mismatch"
 	case errors.Is(err, ErrCatalogDiffers):
 		return startedJob{}, http.StatusConflict, "catalog_differs"
+	case errors.Is(err, ErrNoRollback):
+		return startedJob{}, http.StatusConflict, "no_rollback"
+	case errors.Is(err, ErrRollbackDiffers):
+		return startedJob{}, http.StatusConflict, "rollback_differs"
 	case err != nil:
 		return h.unavailableJob(ctx, "starting a job", err)
 	}

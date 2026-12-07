@@ -13,6 +13,7 @@ import {
   MODULE_PERMISSIONS,
   needsAddressConsent,
   permissionLabelKey,
+  rollbackModule,
   startModule,
   stopModule,
   toCatalog,
@@ -69,6 +70,7 @@ describe('module actions', () => {
       '/api/v1/modules/imkerei/update',
       { version: '2026.11.0', manifest_sha256: 'f'.repeat(64), publisher: 'vereinos', consent: ['permissions', 'egress'] },
     ],
+    ['rollback', () => rollbackModule('imkerei', '2026.10.0'), 'POST', '/api/v1/modules/imkerei/rollback', { version: '2026.10.0' }],
     [
       'update without consent',
       () => updateModule(BINDING, []),
@@ -104,6 +106,38 @@ describe('toModule', () => {
     ['not a string', 1, 'updating'],
   ])('reads update %s', (_, update, want) => {
     expect(toModule(update === undefined ? MODULE : { ...MODULE, update }).update).toBe(want);
+  });
+});
+
+describe('toModule rollback', () => {
+  const SINCE = '2026-10-23T10:00:00Z';
+  const UNTIL = '2026-10-30T10:05:00Z';
+  it.each([
+    ['missing', undefined, null],
+    ['null', null, null],
+    [
+      'completed',
+      { kind: 'completed', version: '2026.9.0', with_data: true, since: SINCE, until: UNTIL },
+      { kind: 'completed', version: '2026.9.0', withData: true, since: SINCE, until: UNTIL },
+    ],
+    [
+      'interrupted',
+      { kind: 'interrupted', version: '2026.9.0', with_data: false, since: SINCE, until: '' },
+      { kind: 'interrupted', version: '2026.9.0', withData: false, since: SINCE, until: null },
+    ],
+    ['completed without an end', { kind: 'completed', version: '2026.9.0', with_data: true, since: SINCE, until: '' }, null],
+    ['a kind of a newer core', { kind: 'partial', version: '2026.9.0', with_data: true, since: SINCE, until: UNTIL }, null],
+  ])('reads %s', (_, rollback, want) => {
+    expect(toModule(rollback === undefined ? MODULE : { ...MODULE, rollback }).rollback).toEqual(want);
+  });
+
+  it.each([
+    ['a number', 1],
+    ['no version', { kind: 'completed', with_data: true, since: SINCE, until: UNTIL }],
+    ['with_data not a boolean', { kind: 'completed', version: '2026.9.0', with_data: 'yes', since: SINCE, until: UNTIL }],
+    ['since not a time', { kind: 'completed', version: '2026.9.0', with_data: true, since: 'gestern', until: UNTIL }],
+  ])('refuses %s', (_, rollback) => {
+    expect(() => toModule({ ...MODULE, rollback })).toThrow();
   });
 });
 
@@ -343,5 +377,23 @@ describe('postal addresses for modules', () => {
       { version: '2026.10.1', manifest_sha256: 'a'.repeat(64), publisher: 'vereinos', address_consent: true },
       { version: '2026.10.1', manifest_sha256: 'a'.repeat(64), publisher: 'vereinos', consent: ['permissions'], address_consent: true },
     ]);
+  });
+});
+
+describe('rollback jobs', () => {
+  it.each(['no_rollback', 'rollback_differs'])('reads %s as the code of a failed rollback', (code) => {
+    const job = toJob({ ...JOB, action: 'rollback', state: 'failed', code, finished_at: '2026-11-11T09:01:00Z' });
+    expect(job.action).toBe('rollback');
+    expect(job.code).toBe(code);
+  });
+
+  it.each([
+    ['de', de],
+    ['en', en],
+  ] as const)('have texts in %s', (_, locale) => {
+    expect(locale.modules.jobCodes.no_rollback).toBeTruthy();
+    expect(locale.modules.jobCodes.rollback_differs).toBeTruthy();
+    expect(locale.modules.job.rollback).toBeTruthy();
+    expect(locale.modules.job.card.rollback).toBeTruthy();
   });
 });

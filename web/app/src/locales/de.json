@@ -2213,8 +2213,14 @@
         "start": "Wird gerade gestartet …",
         "stop": "Wird gerade angehalten …",
         "backup": "Wird gerade gesichert …",
-        "update": "Wird gerade aktualisiert …"
-      }
+        "update": "Wird gerade aktualisiert …",
+        "rollback": "Wird gerade zurückgesetzt …"
+      },
+      "rollback": "{{name}} wird zurückgesetzt …",
+      "rolledBackTo": "{{name}} läuft wieder in Version {{version}}.",
+      "rolledBack": "{{name}} ist zurückgesetzt.",
+      "erasedAgain": "Gelöschte Mitglieder und Konten werden erneut gelöscht.",
+      "rollbackFailed": "{{name}} ließ sich nicht zurücksetzen. {{reason}}"
     },
     "jobCodes": {
       "locked": "Auf dem Server läuft gerade ein anderer Vorgang der Modulverwaltung. Versuche es in ein paar Minuten noch einmal.",
@@ -2228,7 +2234,7 @@
       "foreign_object": "Auf dem Server gibt es schon etwas mit dem Namen des Moduls, das nicht von der Modulverwaltung stammt.",
       "start_timeout": "Das Modul ist nicht rechtzeitig gestartet.",
       "not_installed": "Das Modul ist nicht installiert.",
-      "updating": "Ein Update des Moduls ist nicht abgeschlossen. Die Person, die den Server betreut, muss es zuerst beenden.",
+      "updating": "Ein Update des Moduls ist nicht abgeschlossen. Nimm es zuerst auf der Seite des Moduls unter „Vorige Version“ zurück.",
       "no_recipients": "Für Sicherungen fehlt der Schlüssel. Die Person, die den Server betreut, legt ihn einmalig an.",
       "recipients_unreadable": "Die Modulverwaltung darf die Schlüsseldatei für Sicherungen nicht lesen. Die Person, die den Server betreut, gibt sie frei.",
       "interrupted": "Die Modulverwaltung wurde beendet, bevor sie fertig war. Versuche es noch einmal, sie macht dort weiter.",
@@ -2238,7 +2244,9 @@
       "update_unsupported": "Die neue Version braucht eine andere Datenbank oder bringt eine eigene Oberfläche mit bzw. entfernt sie. Das kann ein Update nicht; die installierte Version bleibt, wie sie ist.",
       "not_newer": "Diese Version ist schon installiert, ein Update braucht eine neuere. Es wurde nichts geändert.",
       "publisher_differs": "Das Modul oder seine behaltenen Daten gehören zu einem anderen Herausgeber als dem im Katalog. Es wurde nichts geändert; den Herausgeber eines Moduls wechselt kein Auftrag von selbst.",
-      "data_key_changed": "Der Datenschlüssel des Moduls passt nicht mehr zum Schlüssel des Kerns, zum Beispiel nachdem der Kern mit einem anderen Schlüssel wiederhergestellt wurde. Es wurde nichts geändert. Die Person, die den Server betreibt, muss das zuerst klären."
+      "data_key_changed": "Der Datenschlüssel des Moduls passt nicht mehr zum Schlüssel des Kerns, zum Beispiel nachdem der Kern mit einem anderen Schlüssel wiederhergestellt wurde. Es wurde nichts geändert. Die Person, die den Server betreibt, muss das zuerst klären.",
+      "no_rollback": "Für dieses Modul gibt es keinen Weg zurück mehr, zum Beispiel weil die Woche nach dem Update vorbei ist. Es wurde nichts geändert.",
+      "rollback_differs": "Der Weg zurück führt inzwischen zu einer anderen Version als angezeigt. Es wurde nichts geändert. Lade die Seite neu und prüfe die Angaben."
     },
     "errors": {
       "busy": "Die Modulverwaltung arbeitet gerade an einem anderen Modul. Warte, bis sie fertig ist.",
@@ -2252,7 +2260,9 @@
       "not_newer": "Diese Version ist schon installiert. Lade die Seite neu, um den aktuellen Stand zu sehen.",
       "not_installed": "Das Modul ist nicht mehr installiert. Lade die Seite neu.",
       "update_unsupported": "Die neue Version braucht eine andere Datenbank. Das kann ein Update nicht; die installierte Version bleibt, wie sie ist.",
-      "consent_required": "Dieses Modul möchte Anschriften von Mitgliedern lesen. Ohne deine Zustimmung läuft es weiter, nur ohne Anschriften. Zustimmen kannst du mit dem Häkchen bei „Einrichten“ oder beim nächsten Update."
+      "consent_required": "Dieses Modul möchte Anschriften von Mitgliedern lesen. Ohne deine Zustimmung läuft es weiter, nur ohne Anschriften. Zustimmen kannst du mit dem Häkchen bei „Einrichten“ oder beim nächsten Update.",
+      "no_rollback": "Für dieses Modul gibt es keinen Weg zurück mehr, zum Beispiel weil die Woche nach dem Update vorbei ist. Die Anzeige ist jetzt aktuell.",
+      "rollback_differs": "Der Weg zurück führt inzwischen zu einer anderen Version. Die Anzeige ist jetzt aktuell; prüfe sie und versuche es noch einmal."
     },
     "actions": {
       "label": "Aktionen für {{name}}",
@@ -2280,7 +2290,7 @@
     },
     "locked": {
       "job": "Gerade läuft ein Vorgang. Warte, bis er fertig ist.",
-      "updating": "Ein Update ist nicht abgeschlossen. Starten, Sichern und Aktualisieren gehen erst wieder, wenn die Person, die den Server betreut, es beendet hat.",
+      "updating": "Ein Update ist nicht abgeschlossen. Starten, Sichern und Aktualisieren gehen erst wieder, wenn es zurückgenommen ist; das geht auf der Seite des Moduls unter „Vorige Version“.",
       "restorePending": "Das Modul wartet auf die Wiederherstellung seines Backups von vor dem Update. Bis dahin gehen Starten, Sichern und Aktualisieren nicht."
     },
     "permissions": {
@@ -2511,6 +2521,26 @@
       "later": "Später",
       "notNow": "Jetzt nicht",
       "fresh": "neu hinzugefügt"
+    },
+    "rollback": {
+      "title": "Vorige Version",
+      "completedIntro": "Stimmt mit der neuen Version etwas nicht, kannst du das Modul eine Woche lang nach dem Update auf Version {{version}} zurücksetzen.",
+      "interruptedIntro": "Das letzte Update ist nicht abgeschlossen. Nimmst du es zurück, läuft das Modul wieder in Version {{version}}, und Starten, Sichern und Aktualisieren gehen wieder.",
+      "action": "Auf {{version}} zurücksetzen",
+      "takeBack": "Update zurücknehmen",
+      "until": "möglich bis {{date}}",
+      "restorePending": "Das Update ließ sich nicht von selbst zurücknehmen. Die Daten des Moduls müssen aus dem Backup von vor dem Update wiederhergestellt werden; das macht die Person, die den Server betreut. Bis dahin gehen Starten, Sichern und Aktualisieren nicht.",
+      "help": "Hilfe: Zurück auf die vorige Version",
+      "dialog": {
+        "title": "{{name}} auf Version {{version}} zurücksetzen?",
+        "titleTakeBack": "Update von {{name}} zurücknehmen?",
+        "text": "{{name}} läuft danach wieder in Version {{version}}. Währenddessen ist es ein paar Minuten nicht erreichbar.",
+        "loss": "Alles, was seit {{when}} in diesem Modul eingetragen oder geändert wurde, geht verloren.",
+        "erasures": "Mitglieder und Konten, die seitdem gelöscht wurden, löscht VereinOS danach in diesem Modul erneut.",
+        "noData": "Das Modul hat keine eigene Datenbank, es geht nichts verloren.",
+        "notNow": "Jetzt nicht",
+        "confirm": "Zurücksetzen"
+      }
     }
   },
   "dataExport": {

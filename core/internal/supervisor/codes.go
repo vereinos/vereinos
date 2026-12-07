@@ -49,6 +49,13 @@ const (
 	// CodeDataKeyChanged: secrets/<id>/data_key holds another key than
 	// the one the core sent; it is never overwritten.
 	CodeDataKeyChanged = "data_key_changed"
+	// CodeNoRollback: a rollback finds no update to take back: none
+	// interrupted, none succeeded within the last 7 days, or the old
+	// version waits for its backup (restore_pending).
+	CodeNoRollback = "no_rollback"
+	// CodeRollbackDiffers: the rollback would go back to another version
+	// than the request names.
+	CodeRollbackDiffers = "rollback_differs"
 )
 
 // JobCodes lists every code a failed job can have.
@@ -56,6 +63,7 @@ var JobCodes = []string{
 	CodeLocked, CodeDockerUnavailable, CodeRootful, CodePullFailed, CodeImageNotFound, CodeNotPinned,
 	CodeDigestMismatch, CodeUpdateNotSupported, CodeForeignObject, CodeStartTimeout, CodeNotInstalled, CodeUpdating, CodeNoRecipients, CodeRecipientsUnreadable, CodeInterrupted, CodeFailed,
 	CodeCatalogDiffers, CodeNotNewer, CodeConsentRequired, CodeUpdateUnsupported, CodePublisherDiffers, CodeDataKeyChanged,
+	CodeNoRollback, CodeRollbackDiffers,
 }
 
 // imageMissing are parts of the messages a registry answers with when the

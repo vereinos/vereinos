@@ -12,7 +12,8 @@ import { lockOf, ModuleCard, type HintProps } from '@/components/module-card';
 import { availableModules, ModuleCatalog, type CatalogView } from '@/components/module-catalog';
 import { BackToModules, ModuleCare, ModuleDetail, STARTABLE } from '@/components/module-detail';
 import { ModuleActionDialog, RemoveModuleDialog, useManageErrorText, type ModuleQuestion } from '@/components/module-dialogs';
-import { JobBar, JobOutcome } from '@/components/module-job-bar';
+import { JobBar, JobOutcome, type RollbackOutcome } from '@/components/module-job-bar';
+import { hasPrevious, ModulePrevious, RollbackDialog } from '@/components/module-rollback';
 import { ModuleInstallFinish, NextStepsDialog, NextStepsList, type RolesTaken } from '@/components/module-install-finish';
 import { ModuleInstallWizard } from '@/components/module-install-wizard';
 import { ModuleUpdateDialog } from '@/components/module-update-dialog';
@@ -59,6 +60,7 @@ import {
   MODULES_PATH,
   openRoleHints,
   removeModule,
+  rollbackModule,
   roleHintChoices,
   roleHintLanguage,
   RIGHT_MODULES_MANAGE,
@@ -69,6 +71,7 @@ import {
   type ModuleInfo,
   type ModuleJob,
   type ModuleOverview,
+  type ModuleRollback,
   type ModuleTab,
   type RoleHintChoice,
 } from '@/lib/modules';
@@ -84,9 +87,10 @@ type Load =
 /**
  * A job this page follows, with the name to show for its module; added:
  * it adds a module that was not there (not "Set up"), so its success
- * ends with the finish and its next steps.
+ * ends with the finish and its next steps. rollback: what the page
+ * showed of a way back it started, for the text of its success.
  */
-type Tracked = { job: ModuleJob; name: Record<string, string>; added?: boolean };
+type Tracked = { job: ModuleJob; name: Record<string, string>; added?: boolean; rollback?: RollbackOutcome };
 
 /** The assistant for adding module id; jobId once it started its job. round counts "Try again". */
 type Wizard = { id: string; jobId: string | null; round: number };
@@ -141,6 +145,7 @@ export function AdminModulesPage() {
   const [attempt, setAttempt] = useState(0);
   const [forbidden, setForbidden] = useState(false);
   const [removing, setRemoving] = useState<ModuleInfo | null>(null);
+  const [rollingBack, setRollingBack] = useState<{ module: ModuleInfo; rollback: ModuleRollback } | null>(null);
   const [running, setRunning] = useState<Tracked | null>(null);
   const [outcome, setOutcome] = useState<Tracked | null>(null);
   const [asking, setAsking] = useState<Asking | null>(null);
@@ -345,14 +350,14 @@ export function AdminModulesPage() {
           // Gone means the module management restarted; the list tells the rest.
           setRunning((prev) => {
             if (prev && job) {
-              setOutcome({ job, name: prev.name, added: prev.added });
+              setOutcome({ ...prev, job });
               if (prev.added && job.action === 'install' && job.state === 'succeeded') addedNow(job.module);
             }
             return null;
           });
           setAttempt((n) => n + 1);
           // Adding and updating change what the catalog offers.
-          if (job?.action === 'update' || job?.action === 'install' || job?.action === 'remove') void reloadCatalog();
+          if (job?.action === 'update' || job?.action === 'rollback' || job?.action === 'install' || job?.action === 'remove') void reloadCatalog();
         },
         () => {
           // A failed poll is tried again with the next tick.
@@ -539,6 +544,23 @@ export function AdminModulesPage() {
     },
     [removing, withReauth],
   );
+
+  // A way back the core no longer has as shown: the list is read again, the error stays in the dialog.
+  const rollBack = useCallback(async () => {
+    if (!rollingBack) return;
+    const { module: m, rollback } = rollingBack;
+    let job: ModuleJob;
+    try {
+      job = await withReauth(() => rollbackModule(m.id, rollback.version));
+    } catch (err) {
+      if (err instanceof ApiError && ['no_rollback', 'rollback_differs', 'not_installed'].includes(err.code)) setAttempt((n) => n + 1);
+      throw err;
+    }
+    focusProgress.current = true;
+    setOutcome(null);
+    setRunning({ job, name: m.name, rollback: { version: rollback.version, withData: rollback.withData } });
+    setRollingBack(null);
+  }, [rollingBack, withReauth]);
 
   // An action from a menu: one at a time, its error with the module.
   const act = useCallback(
@@ -856,6 +878,7 @@ export function AdminModulesPage() {
               setup={modules.find((m) => m.id === outcome.job.module)?.setup}
               onDismiss={() => setOutcome(null)}
               onRetry={retryOf(outcome)}
+              rollback={outcome.rollback}
             />
           ))}
       </div>
@@ -921,6 +944,18 @@ export function AdminModulesPage() {
               heading={(name, id) => <PageHeading id={id}>{name}</PageHeading>}
               aside={refreshButton}
               stepsList={stepsListOf(m)}
+              previous={
+                canAct && m.managed && hasPrevious(m) ? (
+                  <ModulePrevious
+                    module={m}
+                    jobRunning={jobRunning}
+                    onRollback={(rollback) => {
+                      setActionError(null);
+                      setRollingBack({ module: m, rollback });
+                    }}
+                  />
+                ) : null
+              }
               care={
                 canAct && m.managed ? (
                   <ModuleCare
@@ -1054,6 +1089,12 @@ export function AdminModulesPage() {
         permissions={removing ? (entryOf(removing.id)?.previous?.permissions ?? entryOf(removing.id)?.permissions ?? []) : []}
         onClose={() => setRemoving(null)}
         onRemove={remove}
+      />
+      <RollbackDialog
+        module={rollingBack?.module ?? null}
+        rollback={rollingBack?.rollback ?? null}
+        onClose={() => setRollingBack(null)}
+        onConfirm={rollBack}
       />
       <ModuleActionDialog question={question} onClose={() => setAsking(null)} onConfirm={confirmAsked} />
       <ModuleUpdateDialog

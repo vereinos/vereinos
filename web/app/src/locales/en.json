@@ -2213,8 +2213,14 @@
         "start": "Starting …",
         "stop": "Stopping …",
         "backup": "Being backed up …",
-        "update": "Being updated …"
-      }
+        "update": "Being updated …",
+        "rollback": "Being reset …"
+      },
+      "rollback": "Resetting {{name}} …",
+      "rolledBackTo": "{{name}} runs version {{version}} again.",
+      "rolledBack": "{{name}} is reset.",
+      "erasedAgain": "Deleted members and accounts are deleted again.",
+      "rollbackFailed": "{{name}} could not be reset. {{reason}}"
     },
     "jobCodes": {
       "locked": "Another task of the module management is running on the server. Try again in a few minutes.",
@@ -2228,7 +2234,7 @@
       "foreign_object": "The server already has something with the module's name that the module management did not create.",
       "start_timeout": "The module did not start in time.",
       "not_installed": "The module is not installed.",
-      "updating": "An update of the module is unfinished. The person who runs the server must finish it first.",
+      "updating": "An update of the module is unfinished. Take it back first on the page of the module under “Previous version”.",
       "no_recipients": "The key for backups is missing. The person who runs the server creates it once.",
       "recipients_unreadable": "The module management may not read the key file for backups. The person who runs the server allows it.",
       "interrupted": "The module management was stopped before it was done. Try again; it continues where it stopped.",
@@ -2238,7 +2244,9 @@
       "update_unsupported": "The new version needs another database, or it adds or removes its own interface. An update cannot do that; the installed version stays as it is.",
       "not_newer": "This version is installed already; an update needs a newer one. Nothing was changed.",
       "publisher_differs": "The module or its kept data belong to another publisher than the one in the catalog. Nothing was changed; no job changes the publisher of a module on its own.",
-      "data_key_changed": "The data key of the module no longer matches the key of the core, for example after the core was restored with another key. Nothing was changed. The person who runs the server must sort this out first."
+      "data_key_changed": "The data key of the module no longer matches the key of the core, for example after the core was restored with another key. Nothing was changed. The person who runs the server must sort this out first.",
+      "no_rollback": "There is no way back for this module any more, for example because the week after the update is over. Nothing was changed.",
+      "rollback_differs": "The way back now leads to another version than shown. Nothing was changed. Reload the page and check the details."
     },
     "errors": {
       "busy": "The module management is busy with another module. Wait until it is done.",
@@ -2252,7 +2260,9 @@
       "not_newer": "This version is installed already. Reload the page to see the current state.",
       "not_installed": "The module is no longer installed. Reload the page.",
       "update_unsupported": "The new version needs another database. An update cannot do that; the installed version stays as it is.",
-      "consent_required": "This module wants to read postal addresses of members. Without your consent it keeps running, just without addresses. You can agree with the tick at “Set up” or with the next update."
+      "consent_required": "This module wants to read postal addresses of members. Without your consent it keeps running, just without addresses. You can agree with the tick at “Set up” or with the next update.",
+      "no_rollback": "There is no way back for this module any more, for example because the week after the update is over. The page is up to date now.",
+      "rollback_differs": "The way back now leads to another version. The page is up to date now; check it and try again."
     },
     "actions": {
       "label": "Actions for {{name}}",
@@ -2280,7 +2290,7 @@
     },
     "locked": {
       "job": "A task is running. Wait until it is done.",
-      "updating": "An update is unfinished. Start, back up and update work again once the person who runs the server has finished it.",
+      "updating": "An update is unfinished. Start, back up and update work again once it is taken back; that is done on the page of the module under “Previous version”.",
       "restorePending": "The module waits for its backup from before the update to be restored. Until then, start, back up and update do not work."
     },
     "permissions": {
@@ -2511,6 +2521,26 @@
       "later": "Later",
       "notNow": "Not now",
       "fresh": "newly added"
+    },
+    "rollback": {
+      "title": "Previous version",
+      "completedIntro": "If something is wrong with the new version, you can reset the module to version {{version}} for one week after the update.",
+      "interruptedIntro": "The last update did not finish. If you take it back, the module runs version {{version}} again, and starting, backing up and updating work again.",
+      "action": "Reset to {{version}}",
+      "takeBack": "Take back update",
+      "until": "possible until {{date}}",
+      "restorePending": "The update could not be taken back on its own. The data of the module has to be restored from the backup made before the update; the person who runs the server does that. Until then starting, backing up and updating do not work.",
+      "help": "Help: Back to the previous version",
+      "dialog": {
+        "title": "Reset {{name}} to version {{version}}?",
+        "titleTakeBack": "Take back the update of {{name}}?",
+        "text": "{{name}} then runs version {{version}} again. Meanwhile it is unavailable for a few minutes.",
+        "loss": "Everything entered or changed in this module since {{when}} is lost.",
+        "erasures": "Members and accounts deleted since then are deleted in this module again afterwards.",
+        "noData": "The module has no database of its own, nothing is lost.",
+        "notNow": "Not now",
+        "confirm": "Reset"
+      }
     }
   },
   "dataExport": {

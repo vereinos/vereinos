@@ -47,8 +47,9 @@ export function BackToModules() {
 
 /**
  * The page of one installed module: its head as on the card, what it may
- * do, the roles it suggests, its care (back up, stop or start, remove) and
- * the technical details, folded away.
+ * do, the roles it suggests, the way back to the version before its last
+ * update, its care (back up, stop or start, remove) and the technical
+ * details, folded away.
  */
 export function ModuleDetail({
   module: m,
@@ -56,6 +57,7 @@ export function ModuleDetail({
   publisher,
   job,
   care,
+  previous,
   heading,
   aside,
   stepsList,
@@ -69,6 +71,8 @@ export function ModuleDetail({
   job: ModuleJob | null;
   /** The section "Care"; null when the account may not change modules. */
   care: ReactNode;
+  /** The section "Previous version"; null without a way back or without the right. */
+  previous?: ReactNode;
   /** The h1 of the page, with the id that names the page. */
   heading: (name: string, id: string) => ReactNode;
   /** Beside the name, at the end of the head row (the refresh button). */
@@ -128,6 +132,12 @@ export function ModuleDetail({
           <Link to={ROLES_PATH} className="inline-flex min-h-12 items-center self-start text-primary underline" data-to-roles="">
             {t('modules.roleHints.toRoles')}
           </Link>
+        </Section>
+      )}
+
+      {previous && (
+        <Section title={t('modules.rollback.title')} data="previous">
+          {previous}
         </Section>
       )}
 

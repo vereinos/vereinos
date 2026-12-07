@@ -26,6 +26,8 @@ const MANAGE_ERRORS = [
   'not_installed',
   'update_unsupported',
   'consent_required',
+  'no_rollback',
+  'rollback_differs',
 ];
 
 /**

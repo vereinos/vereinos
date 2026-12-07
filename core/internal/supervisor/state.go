@@ -105,7 +105,7 @@ func existingPrivateDir(path string) (bool, error) {
 // state.json first: removeModuleDir deletes them in this order, so an
 // interrupted run never leaves a module that looks installed without its
 // compose file.
-var moduleFiles = []string{stateFile, composeName, manifestName, initScriptName, updateMarkerName}
+var moduleFiles = []string{stateFile, composeName, manifestName, initScriptName, updateMarkerName, rollbackMarkerName}
 
 // secretFiles are the files the supervisor writes into secrets/<id>.
 var secretFiles = []string{adminPasswordName, passwordName}

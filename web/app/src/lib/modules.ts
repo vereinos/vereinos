@@ -51,8 +51,26 @@ export interface ModuleInfo {
   resources: ModuleResources | null;
   /** '' unless an update of the module is unfinished. */
   update: ModuleUpdate;
+  /** The way back to the version before the last update; null without one. */
+  rollback: ModuleRollback | null;
   /** The setup wizard of a module with provides.setup; undefined without one. */
   setup?: ModuleSetup;
+}
+
+/**
+ * The way back of a module: "interrupted" takes back an unfinished
+ * update, "completed" goes back from a finished one, until "until".
+ */
+export interface ModuleRollback {
+  kind: 'interrupted' | 'completed';
+  /** The version it goes back to. */
+  version: string;
+  /** The module gets back its data from before the update: what changed since is lost. */
+  withData: boolean;
+  /** When the update began (ISO 8601). */
+  since: string;
+  /** Until when it is possible (ISO 8601); null for an interrupted update. */
+  until: string | null;
 }
 
 /** States of a setup wizard; "unknown" while the module has not answered validly. */
@@ -138,6 +156,29 @@ function toUpdate(v: unknown): ModuleUpdate {
   return v === 'restore_pending' ? v : 'updating';
 }
 
+const isTime = (v: unknown): v is string => isString(v) && !Number.isNaN(Date.parse(v));
+
+/** A kind a newer core knows offers no way back here. */
+function toRollback(v: unknown): ModuleRollback | null {
+  if (v === undefined || v === null) return null;
+  const r = v as Record<string, unknown>;
+  if (
+    typeof r !== 'object' ||
+    !isString(r.kind) ||
+    !isString(r.version) ||
+    typeof r.with_data !== 'boolean' ||
+    !isTime(r.since) ||
+    !isString(r.until)
+  ) {
+    invalid();
+  }
+  if (r.kind === 'interrupted') return { kind: r.kind, version: r.version, withData: r.with_data, since: r.since, until: null };
+  if (r.kind === 'completed' && isTime(r.until)) {
+    return { kind: r.kind, version: r.version, withData: r.with_data, since: r.since, until: r.until };
+  }
+  return null;
+}
+
 export function toModule(v: unknown): ModuleInfo {
   const m = (v ?? {}) as Record<string, unknown>;
   const name = (m.name ?? {}) as Record<string, unknown>;
@@ -167,6 +208,7 @@ export function toModule(v: unknown): ModuleInfo {
     disturbed: m.disturbed,
     resources: toResources(m.resources),
     update: toUpdate(m.update),
+    rollback: toRollback(m.rollback),
     setup: toSetup(m.setup),
   };
 }
@@ -242,6 +284,8 @@ export const JOB_CODES = [
   'not_newer',
   'publisher_differs',
   'data_key_changed',
+  'no_rollback',
+  'rollback_differs',
 ] as const;
 export type JobCode = (typeof JOB_CODES)[number];
 
@@ -444,7 +488,7 @@ export function ledgerChanges(e: Pick<CatalogModule, 'ledger' | 'previous'>): Le
   });
 }
 
-export const JOB_ACTIONS = ['install', 'remove', 'start', 'stop', 'backup', 'update'] as const;
+export const JOB_ACTIONS = ['install', 'remove', 'start', 'stop', 'backup', 'update', 'rollback'] as const;
 export type JobAction = (typeof JOB_ACTIONS)[number];
 export type JobState = 'running' | 'succeeded' | 'failed';
 
@@ -771,6 +815,15 @@ export function dismissUpdate(id: string, version: string): void {
 export async function removeModule(id: string, purge: boolean, confirm = ''): Promise<ModuleJob> {
   const body = purge ? { purge, confirm } : { purge };
   return jobOf(await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/remove`, body));
+}
+
+/**
+ * Starts taking module id back to version, the way back the page showed.
+ * 409 busy, not_installed, no_rollback (no way back any more) or
+ * rollback_differs (another one than the page showed).
+ */
+export async function rollbackModule(id: string, version: string): Promise<ModuleJob> {
+  return jobOf(await apiCall('POST', `${BASE}/${encodeURIComponent(id)}/rollback`, { version }));
 }
 
 /** Starts module id; 409 busy. */

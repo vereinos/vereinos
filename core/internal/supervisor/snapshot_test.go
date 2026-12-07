@@ -255,7 +255,8 @@ func fileSHA256(t *testing.T, path string) string {
 
 // TestUpdateSnapshotTaken checks the order of an update with a database:
 // pull, encrypted backup, snapshot, previous/, the mark naming the
-// snapshot, compose up; and that a successful update leaves no snapshot.
+// snapshot, compose up; and that a successful update keeps the snapshot
+// as its way back.
 func TestUpdateSnapshotTaken(t *testing.T) {
 	for _, installed := range []func(t *testing.T) []byte{imkerei, imkereiPG} {
 		raw := installed(t)
@@ -326,20 +327,18 @@ func TestUpdateSnapshotTaken(t *testing.T) {
 			if n := strings.Count(strings.Join(e.d.seq, "\n"), "cp from"); db == "sqlite" && n != 1 {
 				t.Fatalf("%d copies of the volume: %q", n, e.d.seq)
 			}
-			if exists(snapshotDir(e.dir, "imkerei")) || exists(updateMarkerPath(e.dir, "imkerei")) {
-				t.Fatal("snapshot or mark stays after the update")
+			// The snapshot stays as the way back, named by rollback.json.
+			if exists(updateMarkerPath(e.dir, "imkerei")) || exists(snapshotDir(e.dir, "imkerei")) != (db == "sqlite") {
+				t.Fatal("mark gone or snapshot not kept after the update")
 			}
+			assertRollbackMarker(t, e, kind)
 			if pg != nil {
-				if got := pg.databases(); len(got) != 1 || got["imkerei"] != "v1" {
+				if got := pg.databases(); len(got) != 2 || got["imkerei"] != "v1" || got["imkerei_preupdate"] != "v1" {
 					t.Fatalf("databases %v", got)
 				}
-				stmts := pg.statements()
 				if dump := slices.IndexFunc(e.d.execs, func(s string) bool { return strings.Contains(s, "pg_dump") }); dump < 0 ||
 					slices.IndexFunc(e.d.execs, func(s string) bool { return strings.Contains(s, "TEMPLATE") }) < dump {
 					t.Fatalf("the snapshot came before the backup: %q", e.d.execs)
-				}
-				if stmts[len(stmts)-1] != `DROP DATABASE IF EXISTS "imkerei_preupdate" WITH (FORCE)` {
-					t.Fatalf("statements %q", stmts)
 				}
 			}
 		})
@@ -747,7 +746,7 @@ func TestOrphanSnapshotRemoved(t *testing.T) {
 		{"serve", func(t *testing.T, e *updateEnv, _ *fakePG) {
 			log := slog.New(slog.NewTextHandler(io.Discard, nil))
 			env := Env{Docker: e.d, Stdout: io.Discard, Stderr: io.Discard, Now: time.Now, WaitTimeout: 200 * time.Millisecond, PollInterval: 10 * time.Millisecond}
-			removeOrphanVolumeSnapshots(e.dir, log)
+			removeExpiredSnapshots(context.Background(), env, e.dir, log)
 			restartLeftStopped(context.Background(), env, e.dir, log)
 		}},
 		{"backup create --all", func(t *testing.T, e *updateEnv, _ *fakePG) {
@@ -952,7 +951,7 @@ func TestUpdateRollbackAbandonSnapshotRefused(t *testing.T) {
 		{"without --rollback", func(t *testing.T) *updateEnv { return stuckRollback(t, imkerei) },
 			[]string{"update", "imkerei", "--abandon-snapshot", "--yes"}, "only with --rollback"},
 		{"--yes alone", func(t *testing.T) *updateEnv { return stuckRollback(t, imkerei) },
-			[]string{"update", "imkerei", "--rollback", "--yes"}, "only with --rollback --abandon-snapshot"},
+			[]string{"update", "imkerei", "--yes"}, "only with --rollback"},
 		{"postgres", func(t *testing.T) *updateEnv { return stuckRollback(t, imkereiPG) },
 			abandon, "fix the database first; backup restore needs it too"},
 		{"without a mark", func(t *testing.T) *updateEnv { return newUpdateEnv(t, imkerei(t)) },

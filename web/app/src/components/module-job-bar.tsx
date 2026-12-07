@@ -61,7 +61,7 @@ export function JobProgress({
   const text = useJobText()(job, name);
   const ms = elapsedMs(job.startedAt, now);
   const since = elapsed(job.startedAt, now);
-  const long = job.action === 'install' || job.action === 'update';
+  const long = job.action === 'install' || job.action === 'update' || job.action === 'rollback';
   return (
     <div className="flex min-w-0 grow flex-col gap-2" data-job-progress="">
       <p className={cn('wrap-anywhere', withText ? 'text-body-large' : 'text-body-medium')}>
@@ -89,7 +89,7 @@ export function JobProgress({
       {long && ms >= JOB_SLOW_MS && (
         <div className="flex flex-col items-start gap-1" data-job-slow="">
           <p className="text-body-medium">{t('modules.job.slow')}</p>
-          <HelpLink href={helpHref('module', job.action === 'update' ? 'aktualisieren' : 'installieren')}>
+          <HelpLink href={helpHref('module', SLOW_HELP[job.action] ?? 'installieren')}>
             {t('modules.job.slowHelp')}
           </HelpLink>
         </div>
@@ -98,6 +98,9 @@ export function JobProgress({
     </div>
   );
 }
+
+/** The section of the help for a job that takes long, by action. */
+const SLOW_HELP: Partial<Record<ModuleJob['action'], string>> = { update: 'aktualisieren', rollback: 'vorige-version' };
 
 /** The calm bar of a running job above the tabs. */
 export function JobBar({ job, name, ref }: { job: ModuleJob; name: string; ref?: Ref<HTMLElement> }) {
@@ -135,7 +138,14 @@ const DONE: Record<ModuleJob['action'], string> = {
   stop: 'stopped',
   backup: 'backedUp',
   update: 'updated',
+  rollback: 'rolledBack',
 };
+
+/** What this page knows of a rollback it started: where it goes, and whether data goes back too. */
+export interface RollbackOutcome {
+  version: string;
+  withData: boolean;
+}
 
 /**
  * How a job ended, in everyday words; for a failure with icon, the reason
@@ -147,6 +157,7 @@ export function JobOutcome({
   setup,
   onDismiss,
   onRetry,
+  rollback,
 }: {
   job: ModuleJob;
   name: string;
@@ -156,6 +167,8 @@ export function JobOutcome({
   onDismiss?: () => void;
   /** "Try again" after a failure: opens the assistant for the same module once more. */
   onRetry?: () => void;
+  /** For a rollback this page started; without it the success names no version. */
+  rollback?: RollbackOutcome;
 }) {
   const { t } = useTranslation();
   const failed = job.state === 'failed';
@@ -166,6 +179,9 @@ export function JobOutcome({
     text = t(`modules.job.${key}Failed`, { name, reason: t(`modules.jobCodes.${code}`) });
   } else if (job.action === 'remove' && job.purge) {
     text = t('modules.job.removedData', { name });
+  } else if (job.action === 'rollback') {
+    text = rollback ? t('modules.job.rolledBackTo', { name, version: rollback.version }) : t('modules.job.rolledBack', { name });
+    if (rollback?.withData) text += ` ${t('modules.job.erasedAgain')}`;
   } else {
     text = t(`modules.job.${DONE[job.action]}${job.all ? 'All' : ''}`, { name });
   }
@@ -181,7 +197,13 @@ export function JobOutcome({
       <Icon aria-hidden="true" className="mt-0.5 size-6 shrink-0" />
       <div className="flex min-w-0 grow flex-col items-start gap-2">
         <p className="text-body-large">{text}</p>
-        {failed && <ServerDetails code={code} />}
+        {/* Going back is for the club to decide: its failure names no server commands, only the help. */}
+        {failed && job.action !== 'rollback' && <ServerDetails code={code} />}
+        {failed && job.action === 'rollback' && (
+          <HelpLink href={helpHref('module', 'vorige-version')} className="text-on-error-container">
+            {t('modules.rollback.help')}
+          </HelpLink>
+        )}
         {failed && (code === 'no_recipients' || code === 'recipients_unreadable') && (
           <HelpLink href={helpHref('backup', 'schluessel')} className="text-on-error-container">
             {t('modules.actions.keyHelp')}
