@@ -126,6 +126,9 @@ async function playCore(page: Page, hintAnswers: number[]) {
     state.started = true;
     return route.fulfill({ status: 202, json: { job: installJob('running') } });
   });
+  // Nobody holds the new roles yet (the finish asks, it has core.roles.read).
+  await page.route('**/api/v1/roles/*/principals', (route) => route.fulfill({ json: { principals: [] } }));
+  await page.route('**/api/v1/roles/*/groups', (route) => route.fulfill({ json: { groups: [] } }));
   await page.route('**/api/v1/modules/imkerei/role-hints', (route) => {
     state.hintBodies.push(route.request().postDataJSON());
     const status = hintAnswers[Math.min(state.hintBodies.length - 1, hintAnswers.length - 1)]!;
@@ -143,7 +146,12 @@ test('Vorgeschlagene Rollen beim Hinzufügen', async ({ page, vos }) => {
   // The tab "Add": one card per module of the catalog, "Add" opens its confirmation.
   await page.locator('[role="tab"][data-tab="add"]').click();
   await page.locator('button[data-add]').first().click();
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('dialog', { name: t('modules.catalog.dialogTitle', { name: 'Imkerei' }) });
+  // The assistant: the rights first, then the roles in a step of their own.
+  await expect(dialog.locator('[data-wizard-step]')).toHaveText(t('modules.wizard.step', { n: 1, m: 3 }));
+  await dialog.getByRole('button', { name: t('modules.wizard.next') }).click();
+  await expect(dialog.getByRole('heading', { name: t('modules.wizard.roles') })).toBeFocused();
+  await expect(dialog.getByText(t('modules.wizard.rolesIntro', { name: 'Imkerei' }))).toBeVisible();
   const section = dialog.getByRole('group', { name: t('modules.roleHints.title') });
   await expect(section).toBeVisible();
   const create = section.getByRole('checkbox', { name: /Imkerei ansehen/ });
@@ -160,9 +168,11 @@ test('Vorgeschlagene Rollen beim Hinzufügen', async ({ page, vos }) => {
   await vos.check('Hinzufügen mit vorgeschlagenen Rollen');
 
   await extend.check();
+  await dialog.getByRole('button', { name: t('modules.wizard.next') }).click();
+  await expect(dialog.locator('[data-wizard-role]')).toHaveCount(2);
+  await vos.check('Zusammenfassung mit Rollen');
   await dialog.locator('button[data-install]').click();
-  await expect(dialog).toBeHidden();
-  await expect(page.getByRole('region', { name: t('modules.job.install', { name: 'Imkerei' }) })).toBeVisible();
+  await expect(dialog.locator('[data-job-progress]')).toBeVisible();
 
   // The role imker changed meanwhile: the suggestions come once more.
   core.finished = true;
@@ -180,8 +190,11 @@ test('Vorgeschlagene Rollen beim Hinzufügen', async ({ page, vos }) => {
 
   await review.getByRole('button', { name: t('modules.roleHints.apply') }).click();
   await expect(review).toBeHidden();
-  await expect(page.getByText(t('modules.roleHints.applied_one', { count: 1 }))).toBeVisible();
+  // Back in the finish of the assistant: the role is there, nobody has it yet.
+  await expect(dialog.locator('[data-finish-roles="applied"]')).toHaveText(t('modules.finish.rolesCreated_one', { count: 1 }));
   expect(core.hintBodies[1]).toEqual({ lang: 'de', apply: [{ role: 'imkerei-lesen', rights: ['imkerei.staende.lesen'] }] });
-  await page.evaluate(() => window.scrollTo(0, 0));
+  const roles = dialog.locator('[data-next-step="roles"]');
+  await expect(roles.getByRole('link', { name: t('modules.finish.toAccounts') })).toHaveAttribute('href', '/verwaltung/konten');
+  await expect(roles).toHaveAttribute('data-done', 'false');
   await vos.check('Rollen übernommen');
 });

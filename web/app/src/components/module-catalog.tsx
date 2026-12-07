@@ -1,32 +1,15 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CircleCheck, Globe, Plus } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
-import { ApiError } from '@/lib/auth';
 import { helpHref } from '@/lib/help';
-import {
-  ADDRESS_PERMISSION,
-  hintName,
-  moduleName,
-  needsAddressConsent,
-  openRoleHints,
-  permissionLabelKey,
-  PUBLISHER_VEREINOS,
-  roleHintChoices,
-  type CatalogModule,
-  type RoleHintChoice,
-} from '@/lib/modules';
-import { Checking } from './checking';
-import { Dialog } from './dialog';
+import { hintName, moduleName, openRoleHints, permissionLabelKey, PUBLISHER_VEREINOS, type CatalogModule } from '@/lib/modules';
 import { HelpLink } from './help-link';
-import { AddressConsentBox, AddressConsentWaiting } from './module-address-consent';
 import { useModuleSummary } from './module-card';
-import { useManageErrorText } from './module-dialogs';
 import { GuestRightsSection } from './module-guest-rights';
 import { LedgerSection } from './module-ledger';
-import { PublisherInfo, ThirdPartyWarning } from './module-publisher';
-import { RoleHintsSection, useRoleHintSelection } from './module-role-hints';
+import { PublisherInfo } from './module-publisher';
 import { wrapButtonClass } from './wrap-button';
 
 /** The catalog as the page knows it; "none" when the account or the server cannot read it. */
@@ -44,7 +27,7 @@ export function availableModules(modules: readonly CatalogModule[], lang: string
 /**
  * The tab "Add": the modules of the catalog that are not installed, each
  * as a card with name, short description, who publishes it, "Add" and the
- * details to fold out. "Add" opens the consent for this one module; it is
+ * details to fold out. "Add" opens the assistant for this one module; it is
  * locked with a sentence while a job runs and on a phone.
  */
 export function ModuleCatalog({
@@ -52,7 +35,7 @@ export function ModuleCatalog({
   canAct,
   phone,
   jobRunning,
-  onInstall,
+  onAdd,
   onReload,
 }: {
   catalog: CatalogView;
@@ -61,14 +44,13 @@ export function ModuleCatalog({
   /** On a phone: "Add" waits for a computer. */
   phone: boolean;
   jobRunning: boolean;
-  /** Starts the job (with the confirmation of the session); throws on failure. */
-  onInstall: (m: CatalogModule, roles: RoleHintChoice[], addressConsent: boolean) => Promise<void>;
+  /** Opens the assistant for adding module id. */
+  onAdd: (id: string) => void;
   /** Reads the catalog again; null when that failed. */
   onReload: () => Promise<CatalogModule[] | null>;
 }) {
   const { t, i18n } = useTranslation();
   const lockId = useId();
-  const [adding, setAdding] = useState<string | null>(null);
   const lang = i18n.language;
 
   if (catalog.state === 'none') {
@@ -99,7 +81,6 @@ export function ModuleCatalog({
   }
 
   const available = availableModules(catalog.modules, lang);
-  const entry = adding ? catalog.modules.find((c) => c.id === adding && !c.installed) : undefined;
   return (
     <>
       <p className="text-body-large text-on-surface-variant">{t('modules.catalog.intro')}</p>
@@ -119,7 +100,7 @@ export function ModuleCatalog({
                       className={cn('self-start', wrapButtonClass, jobRunning && 'opacity-38')}
                       aria-disabled={jobRunning || undefined}
                       aria-describedby={jobRunning ? lockId : undefined}
-                      onClick={() => !jobRunning && setAdding(m.id)}
+                      onClick={() => !jobRunning && onAdd(m.id)}
                       data-add={m.id}
                     >
                       <Plus aria-hidden="true" />
@@ -142,16 +123,6 @@ export function ModuleCatalog({
         </p>
       )}
       <HelpLink href={helpHref('module', 'installieren')}>{t('modules.catalog.help')}</HelpLink>
-      <InstallDialog
-        id={adding}
-        entry={entry}
-        onClose={() => setAdding(null)}
-        onInstall={async (m, roles, consent) => {
-          await onInstall(m, roles, consent);
-          setAdding(null);
-        }}
-        onReload={onReload}
-      />
     </>
   );
 }
@@ -232,11 +203,14 @@ export function PermissionList({
   permissions,
   without,
   label = true,
+  ids = true,
 }: {
   permissions: readonly string[];
   without?: string;
   /** false below a heading that already says it (the page of a module). */
   label?: boolean;
+  /** false: a right without a name is not shown as its ID (that stands under "Details"). */
+  ids?: boolean;
 }) {
   const { t } = useTranslation();
   if (permissions.length === 0) {
@@ -251,130 +225,11 @@ export function PermissionList({
           const key = permissionLabelKey(p);
           return (
             <li key={p} className="wrap-anywhere">
-              {key ? t(key) : <code>{p}</code>}
+              {key ? t(key) : ids ? <code>{p}</code> : t('modules.wizard.otherRight')}
             </li>
           );
         })}
       </ul>
     </div>
-  );
-}
-
-/**
- * The consent before adding one module: who publishes it (with the warning
- * for a module not from VereinOS), what it may do, the tick for postal
- * addresses where it wants them, guests, booking suggestions and the
- * suggested roles. "Add" waits for the tick and then asks for the passkey.
- * If the catalog changed meanwhile it is read again and the dialog shows
- * the new entry with the error; an entry gone from the catalog leaves the
- * error with the focus.
- */
-function InstallDialog({
-  id,
-  entry,
-  onClose,
-  onInstall,
-  onReload,
-}: {
-  /** The module asked for; null closes the dialog. */
-  id: string | null;
-  /** Its entry as the catalog has it now; undefined when gone. */
-  entry: CatalogModule | undefined;
-  onClose: () => void;
-  onInstall: (m: CatalogModule, roles: RoleHintChoice[], addressConsent: boolean) => Promise<void>;
-  onReload: () => Promise<CatalogModule[] | null>;
-}) {
-  const { t, i18n } = useTranslation();
-  const errorText = useManageErrorText();
-  const [error, setError] = useState('');
-  const [pending, setPending] = useState(false);
-  const inFlight = useRef(false);
-  const errorId = useId();
-  const addressId = useId();
-  const errorRef = useRef<HTMLDivElement>(null);
-  // The title stays when the entry leaves the catalog while the dialog is open.
-  const last = useRef<CatalogModule | undefined>(undefined);
-  if (entry) last.current = entry;
-  const shown = entry ?? last.current;
-  const [selected, setSelected] = useRoleHintSelection(entry?.roleHints ?? []);
-  const [addressConsent, setAddressConsent] = useState(false);
-
-  useEffect(() => {
-    setError('');
-    setAddressConsent(false);
-  }, [id]);
-
-  const lang = i18n.language;
-  const name = shown ? moduleName(shown, lang) : '';
-  const askAddress = entry !== undefined && needsAddressConsent(entry);
-  const waiting = askAddress && !addressConsent;
-
-  async function install() {
-    if (!entry || waiting || inFlight.current) return;
-    inFlight.current = true;
-    setPending(true);
-    setError('');
-    try {
-      await onInstall(entry, roleHintChoices(entry.roleHints, selected), askAddress && addressConsent);
-    } catch (err) {
-      setError(errorText(err));
-      // The entry shown is no longer the catalog's: read the current one
-      // while the button waits, so nobody adds the old entry twice.
-      if (err instanceof ApiError && err.code === 'catalog_differs') {
-        const mods = await onReload();
-        // Its button goes away with the entry: the focus goes to the error.
-        if (!mods?.some((c) => c.id === entry.id && !c.installed)) errorRef.current?.focus();
-      }
-    } finally {
-      inFlight.current = false;
-      setPending(false);
-    }
-  }
-
-  return (
-    <Dialog open={id !== null} title={t('modules.catalog.dialogTitle', { name })} onClose={onClose}>
-      <p className="text-body-medium">{t('modules.catalog.dialogIntro')}</p>
-      {entry && (
-        <div className="flex flex-col gap-3" data-install-consent={entry.id}>
-          <PublisherInfo publisher={entry.publisher} />
-          <ThirdPartyWarning publisher={entry.publisher} />
-          <PermissionList permissions={entry.permissions} without={askAddress ? ADDRESS_PERMISSION : undefined} />
-          {askAddress && <AddressConsentBox checked={addressConsent} onChange={setAddressConsent} />}
-          <GuestRightsSection rights={entry.guestRights} names={entry.guestRightNames} />
-          <LedgerSection kinds={entry.ledger} module={name} />
-          <RoleHintsSection hints={entry.roleHints} selected={selected} onChange={setSelected} />
-        </div>
-      )}
-      <HelpLink href={helpHref('module', 'installieren')}>{t('modules.catalog.help')}</HelpLink>
-      <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="ghost" onClick={onClose}>
-          {t('auth.cancel')}
-        </Button>
-        {entry && (
-          <Button
-            className={cn(waiting && 'opacity-38')}
-            aria-disabled={pending || waiting || undefined}
-            aria-describedby={[waiting && addressId, error && errorId].filter(Boolean).join(' ') || undefined}
-            onClick={() => void install()}
-            data-install=""
-          >
-            {pending ? <Checking /> : t('modules.catalog.add')}
-          </Button>
-        )}
-      </div>
-      {waiting && <AddressConsentWaiting id={addressId} />}
-      {/* Below the buttons; the focus stays on "Add". */}
-      <div
-        ref={errorRef}
-        id={errorId}
-        tabIndex={-1}
-        aria-live="assertive"
-        aria-atomic="true"
-        className="text-body-medium text-error empty:hidden"
-        data-install-error=""
-      >
-        {error}
-      </div>
-    </Dialog>
   );
 }

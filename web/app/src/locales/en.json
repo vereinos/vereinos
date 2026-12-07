@@ -2202,7 +2202,10 @@
       "updateFailed": "{{name}} could not be updated. {{reason}}",
       "dismiss": "Dismiss",
       "since": "for {{time}}",
-      "sinceHour": "for over an hour",
+      "sinceHours_one": "for over {{count}} hour",
+      "sinceHours_other": "for over {{count}} hours",
+      "slow": "This is taking longer than usual. You need not do anything.",
+      "slowHelp": "Help: when adding takes long",
       "usually": "usually 1–2 minutes",
       "card": {
         "install": "Being added …",
@@ -2272,7 +2275,7 @@
     },
     "backupAllDialog": {
       "title": "Back up all modules?",
-      "text": "Modules with an SQLite database cannot be reached for a short time during their backup, up to about a minute depending on the amount of data. Stopped modules with a PostgreSQL database are skipped; their last backups stay.",
+      "text": "While it is backed up, a module cannot be reached for a short time, up to about a minute depending on the amount of data. Stopped modules that can only be backed up while running are skipped; their last backups stay.",
       "confirm": "Back up all"
     },
     "locked": {
@@ -2404,7 +2407,6 @@
       "noPermissions": "Needs no rights in VereinOS.",
       "help": "Help: Add a module",
       "dialogTitle": "Add {{name}}",
-      "dialogIntro": "Adding usually takes one to two minutes. You can leave the page meanwhile.",
       "locked": "While a task runs, no other module can be added."
     },
     "database": {
@@ -2453,6 +2455,53 @@
       "finanzen": "The club's cash book: income and expenses with receipts, up to the year-end closing.",
       "imkerei": "Record apiaries, hives and inspections, with tasks, treatments and honey sales.",
       "spenden": "Record donations to the club and issue donation receipts for the tax office."
+    },
+    "wizard": {
+      "step": "Step {{n}} of {{m}}",
+      "may": "What {{name}} may do",
+      "roles": "Roles",
+      "summary": "Summary",
+      "rolesIntro": "For someone to work with {{name}}, they need a role.",
+      "next": "Next",
+      "back": "Back",
+      "close": "Close",
+      "running": "In progress",
+      "failed": "That did not work",
+      "retry": "Try again",
+      "otherRight": "Another right (under “Details”)",
+      "comes": "This is added:",
+      "roleNew": "New role “{{name}}”",
+      "roleExtended": "More rights for the role “{{name}}”",
+      "address": "The module may read postal addresses",
+      "duration": "This usually takes 1–2 minutes; you can leave the page meanwhile.",
+      "after": "Afterwards:",
+      "afterSetup": "Configure settings, if the module needs any",
+      "afterRoles": "Give the roles to people",
+      "afterOpen": "Open {{name}} and try it"
+    },
+    "finish": {
+      "ready": "{{name}} is ready.",
+      "title": "Next steps",
+      "dialogTitle": "Next steps for {{name}}",
+      "cardHint": "Next steps ({{done}} of {{total}} done)",
+      "steps": {
+        "setup": "Configure settings",
+        "roles": "Give the roles to people",
+        "open": "Open"
+      },
+      "done": "done",
+      "todo": "open",
+      "rolesHint": "Choose the role on an account, or bind the role to a group.",
+      "toAccounts": "Go to accounts",
+      "viewRole": "View role “{{name}}”",
+      "open": "Open {{name}}",
+      "rolesPending": "The roles you chose are being created …",
+      "rolesCreated_one": "{{count}} role has been created – nobody has it yet.",
+      "rolesCreated_other": "{{count}} roles have been created – nobody has them yet.",
+      "rolesExtended_one": "{{count}} role got more rights.",
+      "rolesExtended_other": "{{count}} roles got more rights.",
+      "later": "Later",
+      "notNow": "Not now"
     }
   },
   "dataExport": {

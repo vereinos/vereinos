@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { calls, click, flush, jsonResponse, renderApp, stubApi } from '@/test/render';
+import { toSummary } from '@/test/wizard';
 import { roleHintChoices, toCatalog } from '@/lib/modules';
 
 const PATH = '/verwaltung/module';
@@ -166,7 +167,10 @@ async function install(hints: unknown[], hintAnswers: Answer[], choose: () => Pr
   await flush();
   await click(main().querySelector('[data-add]'));
   await flush();
+  // To the step "Roles".
+  await click(openDialog()!.querySelector('[data-wizard-next]'));
   await choose();
+  await toSummary();
   await click(button(openDialog()!, 'Hinzufügen')!);
   await flush();
   await tick();
@@ -189,8 +193,20 @@ describe('suggested roles when adding a module', () => {
     await flush();
     await click(main().querySelector('[data-add]'));
     await flush();
+    // With suggestions the assistant has three steps; the roles are the second.
+    expect(openDialog()!.querySelector('[data-wizard-step]')?.textContent).toBe('Schritt 1 von 3');
+    expect(openDialog()!.querySelector('[data-role-hints]')).toBeNull();
+    await click(openDialog()!.querySelector('[data-wizard-next]'));
+    expect(openDialog()!.querySelector('[data-wizard-step]')?.textContent).toBe('Schritt 2 von 3');
+    expect(document.activeElement).toBe(openDialog()!.querySelector('[data-wizard-heading="roles"]'));
+    expect(openDialog()!.textContent).toContain('Damit jemand mit Imkerei arbeiten kann, braucht er eine Rolle.');
     const section = openDialog()!.querySelector('[data-role-hints]')!;
     expect(section.querySelector('legend')?.textContent).toBe('Vorgeschlagene Rollen');
+    // The IDs of roles and rights only under "Details".
+    expect(section.querySelector('code')).toBeNull();
+    const ids = openDialog()!.querySelector('[data-wizard-ids="roles"]')!;
+    expect(ids.closest('details')).not.toBeNull();
+    expect(norm(ids.textContent)).toContain('Imkerei ansehen: imkerei-lesen');
     expect([...section.querySelectorAll('[data-role-hint]')].map((r) => r.getAttribute('data-role-hint'))).toEqual([
       'imkerei-lesen',
       'imker',
@@ -199,9 +215,9 @@ describe('suggested roles when adding a module', () => {
 
     const create = section.querySelector('[data-role-hint="imkerei-lesen"]')!;
     expect(box('imkerei-lesen').checked).toBe(true);
-    expect(leaves(create.querySelector('label'))).toBe('Imkerei ansehen imkerei-lesen');
+    expect(leaves(create.querySelector('label'))).toBe('Imkerei ansehen');
     expect(norm(create.querySelector('[data-role-hint-text]')?.textContent)).toBe('Neue Rolle mit 1 Recht:');
-    expect(leaves(create.querySelector('[data-role-hint-rights]'))).toBe('Stände und Völker ansehen imkerei.staende.lesen');
+    expect(leaves(create.querySelector('[data-role-hint-rights]'))).toBe('Stände und Völker ansehen');
 
     const extend = section.querySelector('[data-role-hint="imker"]')!;
     expect(box('imker').checked).toBe(false);
@@ -212,8 +228,8 @@ describe('suggested roles when adding a module', () => {
     // The name is text, never HTML.
     expect(extend.querySelector('b')).toBeNull();
     expect([...extend.querySelectorAll('[data-role-hint-rights] li')].map((li) => leaves(li))).toEqual([
-      'Stände pflegen imkerei.staende.schreiben',
-      'Nachweise drucken imkerei.nachweise.drucken',
+      'Stände pflegen',
+      'Nachweise drucken',
     ]);
 
     const forbidden = section.querySelector('[data-role-hint="imkerei-drucken"]')!;
@@ -254,8 +270,20 @@ describe('suggested roles when adding a module', () => {
         apply: [{ role: 'imkerei-lesen', rights: ['imkerei.staende.lesen'] }, { role: 'imker', rights: ['imkerei.staende.lesen', 'imkerei.staende.schreiben', 'imkerei.nachweise.drucken'], from_name: 'Imkerinnen <b>&</b> Imker', from_rights: ['imkerei.staende.lesen'] }],
       },
     ]);
-    expect(main().querySelector('[data-outcome="succeeded"]')).not.toBeNull();
-    expect(main().querySelector('[data-role-hints-outcome="applied"]')?.textContent).toContain('2 vorgeschlagene Rollen sind übernommen.');
+    // The finish in the assistant: which roles came, that nobody has them yet, and the steps.
+    const finish = openDialog()!.querySelector('[data-finish]')!;
+    expect(finish.querySelector('h3')?.textContent).toBe('Imkerei ist bereit.');
+    expect(document.activeElement).toBe(finish.querySelector('h3'));
+    expect(norm(finish.querySelector('[data-finish-roles="applied"]')?.textContent)).toBe(
+      '1 Rolle ist angelegt – noch hat sie niemand. 1 Rolle hat mehr Rechte bekommen.',
+    );
+    const roles = finish.querySelector('[data-next-step="roles"]')!;
+    expect(roles.querySelector('[data-next-accounts]')?.getAttribute('href')).toBe('/verwaltung/konten');
+    expect([...roles.querySelectorAll('[data-next-role]')].map((a) => a.textContent)).toEqual([
+      'Rolle „Imkerei ansehen“ ansehen',
+      'Rolle „Imkerinnen <b>&</b> Imker“ ansehen',
+    ]);
+    expect(main().querySelector('[data-role-hints-outcome]')).toBeNull();
     await tick();
     expect(calls(mock).filter((c) => c === HINTS)).toHaveLength(1);
   });
@@ -264,8 +292,10 @@ describe('suggested roles when adding a module', () => {
     const { mock } = await install([hint(), IMKER_EXTEND], [() => new Response(null, { status: 204 })], async () => {
       await click(box('imkerei-lesen'));
     });
-    expect(main().querySelector('[data-outcome="succeeded"]')).not.toBeNull();
+    expect(openDialog()!.querySelector('[data-finish]')).not.toBeNull();
     expect(calls(mock)).not.toContain(HINTS);
+    expect(openDialog()!.querySelector('[data-finish-roles]')).toBeNull();
+    expect(openDialog()!.querySelector('[data-next-step="roles"]')).toBeNull();
     expect(main().querySelector('[data-role-hints-outcome]')).toBeNull();
   });
 
@@ -281,6 +311,7 @@ describe('suggested roles when adding a module', () => {
     await flush();
     await click(main().querySelector('[data-add]'));
     await flush();
+    await toSummary();
     await click(button(openDialog()!, 'Hinzufügen')!);
     await flush();
     await tick();
@@ -290,8 +321,7 @@ describe('suggested roles when adding a module', () => {
 
   it('keeps the module when the roles fail, with a link to the roles', async () => {
     await install([hint()], [() => jsonResponse({ error: 'forbidden' }, 403)]);
-    expect(main().querySelector('[data-outcome="succeeded"]')).not.toBeNull();
-    const failed = main().querySelector('[data-role-hints-outcome="failed"]')!;
+    const failed = openDialog()!.querySelector('[data-finish-roles="failed"]')!;
     expect(failed.textContent).toContain('Die vorgeschlagenen Rollen wurden nicht übernommen. Das Modul ist trotzdem installiert');
     expect(failed.querySelector('a[href="/verwaltung/rollen"]')?.textContent).toBe('Zu den Rollen');
   });
@@ -332,6 +362,7 @@ describe('suggested roles when adding a module', () => {
     await flush();
     await click(main().querySelector('[data-add]'));
     await flush();
+    await toSummary();
     await click(button(openDialog()!, 'Hinzufügen')!);
     await flush();
     await tick();
@@ -359,8 +390,8 @@ describe('suggested roles when adding a module', () => {
         ],
       },
     ]);
-    expect(openDialog()).toBeUndefined();
-    expect(main().querySelector('[data-role-hints-outcome="applied"]')).not.toBeNull();
+    // Back in the finish of the assistant.
+    expect(openDialog()?.querySelector('[data-finish-roles="applied"]')).not.toBeNull();
     expect(calls(mock).filter((c) => c === HINTS)).toHaveLength(2);
   });
 
@@ -377,13 +408,15 @@ describe('suggested roles when adding a module', () => {
     await flush();
     await click(main().querySelector('[data-add]'));
     await flush();
+    await toSummary();
     await click(button(openDialog()!, 'Hinzufügen')!);
     await flush();
     await tick();
     await flush();
     await click(button(openDialog()!, 'Ohne Rollen fortfahren')!);
     await flush();
-    expect(openDialog()).toBeUndefined();
+    expect(openDialog()?.querySelector('[data-role-hints-changed]')).toBeFalsy();
+    expect(openDialog()?.querySelector('[data-finish-roles]')).toBeNull();
     expect(calls(mock).filter((c) => c === HINTS)).toHaveLength(1);
   });
 });

@@ -58,6 +58,7 @@ export function ModuleDetail({
   care,
   heading,
   aside,
+  stepsList,
   ...hint
 }: HintProps & {
   module: ModuleInfo;
@@ -72,6 +73,8 @@ export function ModuleDetail({
   heading: (name: string, id: string) => ReactNode;
   /** Beside the name, at the end of the head row (the refresh button). */
   aside?: ReactNode;
+  /** The next steps after adding it, until all are done (also after "Not now"). */
+  stepsList?: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
@@ -99,6 +102,12 @@ export function ModuleDetail({
         <HintLine module={m} titleId={titleId} {...hint} />
         <ModuleButtons module={m} titleId={titleId} />
       </header>
+
+      {stepsList && (
+        <Section title={t('modules.finish.title')} data="next-steps">
+          {stepsList}
+        </Section>
+      )}
 
       {entry && (
         <Section title={t('modules.detail.may')} data="may">

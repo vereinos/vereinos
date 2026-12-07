@@ -117,8 +117,9 @@ describe('guest rights when adding a module', () => {
     expect(norm(section.querySelector('p')?.textContent)).toBe(
       'Gastgeber können Gästen diese Rechte geben, nur an Dingen, die sie selbst freigeben.',
     );
-    // A named right shows its name and ID, one without a name its ID once.
-    expect(items(section, '[data-guest-right]')).toEqual(['Freigegebenen Völkern helfen imkerei.helfen', 'imkerei.ohne-name']);
+    // A named right shows its name, one without a name its ID; the IDs stand under "Details".
+    expect(items(section, '[data-guest-right]')).toEqual(['Freigegebenen Völkern helfen', 'imkerei.ohne-name']);
+    expect(dialog.querySelector('[data-wizard-ids="rights"]')?.textContent).toContain('imkerei.helfen');
   });
 
   it('says the same in English', async () => {
@@ -129,7 +130,7 @@ describe('guest rights when adding a module', () => {
     const section = dialog.querySelector('[data-guest-rights]')!;
     expect(section.querySelector('h4')?.textContent).toBe('Guests');
     expect(norm(section.querySelector('p')?.textContent)).toBe('Hosts can give guests these rights, only on things they share themselves.');
-    expect(items(section, '[data-guest-right]')[0]).toBe('Help with shared hives imkerei.helfen');
+    expect(items(section, '[data-guest-right]')[0]).toBe('Help with shared hives');
   });
 
   it('has no section without guest rights, nor from an older core', async () => {

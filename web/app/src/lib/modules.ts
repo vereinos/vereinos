@@ -215,6 +215,9 @@ const JOBS = `${BASE}/jobs`;
 /** How often the page asks for the state of a running job. */
 export const JOB_POLL_MS = 2000;
 
+/** After this long adding or updating says calmly that it takes longer than usual. */
+export const JOB_SLOW_MS = 5 * 60 * 1000;
+
 /** Codes of a failed job; each has a text under modules.jobCodes.<code>. */
 export const JOB_CODES = [
   'locked',

@@ -4,18 +4,21 @@ import { CircleCheck, Hourglass, TriangleAlert, X } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { helpHref } from '@/lib/help';
-import type { ModuleJob, ModuleSetup } from '@/lib/modules';
+import { JOB_SLOW_MS, type ModuleJob, type ModuleSetup } from '@/lib/modules';
 import { HelpLink } from './help-link';
 import { SetupNowLink } from './module-dialogs';
 import { ServerDetails } from './module-server-details';
+import { wrapButtonClass } from './wrap-button';
 
-/**
- * m:ss since iso, never below zero (the server clock may run ahead); null
- * from an hour on, where only "over an hour" is said.
- */
-export function elapsed(iso: string, now: number): string | null {
+/** Milliseconds since iso, never below zero (the server clock may run ahead); 0 without a readable start. */
+export function elapsedMs(iso: string, now: number): number {
   const start = Date.parse(iso);
-  const s = Number.isNaN(start) ? 0 : Math.max(0, Math.floor((now - start) / 1000));
+  return Number.isNaN(start) ? 0 : Math.max(0, now - start);
+}
+
+/** m:ss since iso; null from an hour on, where only "over n hours" is said. */
+export function elapsed(iso: string, now: number): string | null {
+  const s = Math.floor(elapsedMs(iso, now) / 1000);
   if (s >= 3600) return null;
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
@@ -37,16 +40,52 @@ export function useJobText(): (job: ModuleJob, name: string) => string {
 }
 
 /**
- * The calm bar of a running job above the tabs: what happens, since when,
- * and for adding and updating how long it usually takes. The time is not
- * announced; the outcome is.
+ * The progress of a running job: what happens, since when, for adding and
+ * updating how long it usually takes, a bar without a percentage (the
+ * module management reports no phases) and after JOB_SLOW_MS a calm hint
+ * with the help. The time is not announced; the outcome is.
  */
-export function JobBar({ job, name, ref }: { job: ModuleJob; name: string; ref?: Ref<HTMLElement> }) {
+export function JobProgress({ job, name }: { job: ModuleJob; name: string }) {
   const { t } = useTranslation();
   const now = useNow();
   const text = useJobText()(job, name);
+  const ms = elapsedMs(job.startedAt, now);
   const since = elapsed(job.startedAt, now);
   const long = job.action === 'install' || job.action === 'update';
+  return (
+    <div className="flex min-w-0 grow flex-col gap-2" data-job-progress="">
+      <p className="text-body-large wrap-anywhere">
+        {text}
+        <span className="text-on-surface-variant" data-elapsed="">
+          {' · '}
+          {since === null
+            ? t('modules.job.sinceHours', { count: Math.floor(ms / 3_600_000) })
+            : t('modules.job.since', { time: since })}
+        </span>
+        {long && <span className="text-on-surface-variant">{` · ${t('modules.job.usually')}`}</span>}
+      </p>
+      <div
+        role="progressbar"
+        aria-label={text}
+        className="h-1 w-full overflow-hidden rounded-full bg-surface-container-highest"
+        data-job-bar=""
+      >
+        <div className="h-full w-full rounded-full bg-primary motion-safe:animate-pulse" />
+      </div>
+      {long && ms >= JOB_SLOW_MS && (
+        <div className="flex flex-col items-start gap-1" data-job-slow="">
+          <p className="text-body-medium">{t('modules.job.slow')}</p>
+          <HelpLink href={helpHref('module', 'installieren')}>{t('modules.job.slowHelp')}</HelpLink>
+        </div>
+      )}
+      <p className="text-body-medium text-on-surface-variant">{t('modules.job.hint')}</p>
+    </div>
+  );
+}
+
+/** The calm bar of a running job above the tabs. */
+export function JobBar({ job, name, ref }: { job: ModuleJob; name: string; ref?: Ref<HTMLElement> }) {
+  const text = useJobText()(job, name);
   return (
     <section
       ref={ref}
@@ -56,17 +95,7 @@ export function JobBar({ job, name, ref }: { job: ModuleJob; name: string; ref?:
       data-job={job.state}
     >
       <Hourglass aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary motion-safe:animate-pulse" />
-      <div className="flex min-w-0 flex-col gap-1">
-        <p className="text-body-large wrap-anywhere">
-          {text}
-          <span className="text-on-surface-variant" data-elapsed="">
-            {' · '}
-            {since === null ? t('modules.job.sinceHour') : t('modules.job.since', { time: since })}
-          </span>
-          {long && <span className="text-on-surface-variant">{` · ${t('modules.job.usually')}`}</span>}
-        </p>
-        <p className="text-body-medium text-on-surface-variant">{t('modules.job.hint')}</p>
-      </div>
+      <JobProgress job={job} name={name} />
     </section>
   );
 }
@@ -101,12 +130,16 @@ export function JobOutcome({
   name,
   setup,
   onDismiss,
+  onRetry,
 }: {
   job: ModuleJob;
   name: string;
   /** The setup wizard of the module, as the list read after the job. */
   setup?: ModuleSetup;
-  onDismiss: () => void;
+  /** Without it there is no "Dismiss" (inside the assistant, which has its own buttons). */
+  onDismiss?: () => void;
+  /** "Try again" after a failure: opens the assistant for the same module once more. */
+  onRetry?: () => void;
 }) {
   const { t } = useTranslation();
   const failed = job.state === 'failed';
@@ -144,10 +177,17 @@ export function JobOutcome({
             {t('modules.publisher.switchHelp')}
           </HelpLink>
         )}
+        {failed && onRetry && (
+          <Button variant="outline" className={cn(wrapButtonClass, 'border-on-error-container text-on-error-container')} onClick={onRetry} data-retry="">
+            {t('modules.wizard.retry')}
+          </Button>
+        )}
       </div>
-      <Button variant="ghost" size="icon" aria-label={t('modules.job.dismiss')} onClick={onDismiss}>
-        <X aria-hidden="true" />
-      </Button>
+      {onDismiss && (
+        <Button variant="ghost" size="icon" aria-label={t('modules.job.dismiss')} onClick={onDismiss}>
+          <X aria-hidden="true" />
+        </Button>
+      )}
     </section>
   );
 }
