@@ -2160,6 +2160,13 @@
       "switchHelp": "Herausgeber wechseln",
       "unknown": "Steht nicht im Katalog"
     },
+    "origin": {
+      "label": "Herkunft",
+      "all": "Alle",
+      "vereinos": "VereinOS",
+      "shown_one": "{{shown}} von {{count}} Modul",
+      "shown_other": "{{shown}} von {{count}} Modulen"
+    },
     "menu": "Weitere Aktionen für {{name}}",
     "remove": {
       "action": "Entfernen",

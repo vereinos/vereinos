@@ -1,0 +1,198 @@
+# Module anbieten
+
+Diese Anleitung ist für alle, die Module für VereinOS außerhalb dieses Repositorys bauen und Vereinen anbieten wollen, etwa als Dienstleister. Sie zeigt den Weg vom Manifest bis zum signierten, veröffentlichten Katalog, den ein Verein unter **Verwaltung → Module → Anbieter** einträgt. Als Beispiel dient der Herausgeber `acme` mit dem Modul `acme-lager`.
+
+Maßgeblich für Formate, Grenzen und Prüfungen ist [Supervisor-Schnittstelle, Kataloge Dritter](supervisor-schnittstelle.md#kataloge-dritter) (mit dem Format unter [Signierter Katalog](supervisor-schnittstelle.md#signierter-katalog)); diese Seite zeigt den Ablauf und verweist dorthin, statt Regeln zu wiederholen. Was die Vereine dabei sehen, steht in der Hilfe [Module anderer Anbieter](hilfe/de/module-anbieter.md).
+
+Vorbild ist die Anleitung von Home Assistant für eigene Add-on-Repositories: Ein Anbieter veröffentlicht eine Liste mit Versionen und Images, die Vereine tragen sie selbst ein. Eine zentrale Freigabe durch VereinOS gibt es nicht.
+
+## Voraussetzungen {#voraussetzungen}
+
+- Ein Modul ist ein eigener Container, der nur über die Kern-API spricht ([Architektur, Modul-Vertrag](architektur.md#4-modul-vertrag)). Die Verträge stehen unter [`sdk/`](../sdk/), das Schema des Manifests in [`sdk/module.schema.json`](../sdk/module.schema.json).
+- Jedes Modul hat die Pflicht-Endpunkte `/vos/health`, `/vos/export`, `/vos/erase` und `/vos/records` ([Pflicht-Endpunkte](../sdk/pflicht-endpunkte.md)). Ohne sie kann ein Verein Auskunft und Löschung nach DSGVO nicht erfüllen.
+- Datenschutz im Modul: Personenbezogene Daten gehören nie in Logs. Jede Datenart nennt Zweck und Löschfrist über `/vos/records`. Vor Aufrufen einer KI werden Daten pseudonymisiert. Im Manifest stehen nur die `permissions`, die das Modul wirklich braucht: Vereine stimmen jedem Recht zu, und wenige Rechte sind leichter zu vertreten ([Pflicht-Endpunkte](../sdk/pflicht-endpunkte.md), [Architektur](architektur.md)).
+- Werkzeuge: Docker mit `buildx` (für Images für amd64 und arm64; `rewrite-timestamp` braucht BuildKit 0.13 oder neuer), OpenSSH 8.2 oder neuer (`ssh-keygen -Y`), ein Webserver mit öffentlicher `https`-Adresse und eine Container-Registry, aus der Vereine ohne Anmeldung ziehen können.
+- Ein Checkout des VereinOS-Repositorys (`git clone https://codeberg.org/oerm/vereinos.git`) mit Go oder Docker, denn `vos module validate` läuft daraus über `./scripts/go-run`.
+
+## Manifest schreiben und prüfen {#manifest}
+
+Das Manifest `module.json` beschreibt ID, Version, Name, Image, Rechte und Grenzen des Moduls. Die ID darf jeder wählen; damit sie nicht mit Modulen von VereinOS oder anderen Anbietern zusammenstößt, beginnt sie am besten mit dem eigenen Kurznamen (siehe [Kurzname](#kurzname)):
+
+```json
+{
+  "id": "acme-lager",
+  "version": "2026.12.1",
+  "name": { "de": "Lager", "en": "Storage" },
+  "image": "registry.acme.example/vereinos/acme-lager",
+  "ingress": { "port": 8080, "path": "/" },
+  "permissions": ["core.members.read"],
+  "resources": { "memory_mb": 128, "cpu": 0.5 }
+}
+```
+
+`image` ist der Name des Repositorys ohne Tag und ohne Digest; der Supervisor zieht später nur `<image>@<digest>` aus dem Katalog. Prüfen mit dem Kommandozeilenwerkzeug aus diesem Repository:
+
+```sh
+./scripts/go-run go run ./core/cmd/vos module validate /pfad/zu/acme-lager/module.json
+```
+
+Es prüft dieselben Regeln wie der Supervisor beim Einlesen eines Katalogs. Ein Manifest, das hier durchfällt, macht später den ganzen Katalog ungültig.
+
+## Image bauen und veröffentlichen {#image}
+
+Das Image soll reproduzierbar sein und für `linux/amd64` und `linux/arm64` vorliegen; viele Vereine betreiben VereinOS auf einem Raspberry Pi. Wie die Module von VereinOS enthält es `/LICENSE`, `/NOTICE`, `/LICENSE-3RD-PARTY` mit den Lizenztexten aller eingebauten Pakete und eine SBOM `/sbom.cdx.json` (CycloneDX). Vorbild sind `modules/chat/Dockerfile` und `modules/imkerei/Dockerfile`; die Einzelheiten stehen in [CONTRIBUTING.md, Neues Modul](../CONTRIBUTING.md#neues-modul) (Bau-Stufen mit `--platform=$BUILDPLATFORM`, Go mit `-ldflags "-s -w -buildid="`, feste `SOURCE_DATE_EPOCH`).
+
+Vorher an der Registry anmelden (`docker login registry.acme.example`). Das Repository muss danach öffentlich ziehbar sein, ohne Anmeldung; sonst können Vereine das Image nicht laden.
+
+```sh
+export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+docker buildx build --platform linux/amd64,linux/arm64 \
+  --build-arg SOURCE_DATE_EPOCH \
+  --output type=image,name=registry.acme.example/vereinos/acme-lager:2026.12.1,push=true,rewrite-timestamp=true \
+  .
+```
+
+Danach den **Digest des Multi-Arch-Index** ermitteln, nicht den eines einzelnen Plattform-Images:
+
+```sh
+docker buildx imagetools inspect registry.acme.example/vereinos/acme-lager:2026.12.1 --format '{{json .Manifest.Digest}}'
+# "sha256:<64 hex>"
+```
+
+Version und Digest gehören zusammen. Bei VereinOS selbst stehen sie als `image.json` (`{"version": …, "digest": …}`) neben dem Manifest im Paket ([Katalog](supervisor-schnittstelle.md#katalog), Absatz „Pin“). Für Dritte gibt es keine `image.json`: Dasselbe Paar steht als `version` und `digest` im Eintrag des Katalogs, und die Signatur des Katalogs deckt es. Der Tag in der Registry ist nur für Menschen da; wer ihn verschiebt, ändert nichts an dem, was bei einem Verein startet.
+
+## Kurznamen wählen {#kurzname}
+
+Der Kurzname `<p>` ist der Name, unter dem Vereine euch eintragen und unter dem eure Module erscheinen, etwa `acme`. Er hat 3 bis 32 Zeichen aus Kleinbuchstaben, Ziffern und Bindestrichen, beginnt mit einem Buchstaben, endet nicht mit einem Bindestrich und beginnt nie mit `vereinos` (Regel unter [Kataloge Dritter](supervisor-schnittstelle.md#kataloge-dritter)). Er steht im Katalog als `publisher` und im Namensraum der Signatur; wählt ihn also einmal und behaltet ihn.
+
+Bei den **IDs** der Module gilt (siehe Vorrang unter [Kataloge Dritter](supervisor-schnittstelle.md#kataloge-dritter)):
+
+- Bietet VereinOS dieselbe ID an, hat VereinOS Vorrang; euer Eintrag fällt bei Vereinen, die das Modul noch nicht installiert haben, weg.
+- Bieten mehrere Dritte dieselbe ID an und VereinOS nicht, fallen alle weg.
+- Ein installiertes Modul bleibt bei seinem Herausgeber; Updates bekommt es nur von ihm.
+
+Mit dem Kurznamen als Anfang der ID (`acme-lager`) kommt das praktisch nicht vor.
+
+## Schlüssel erzeugen {#schluessel}
+
+Der Katalog wird mit einem eigenen Ed25519-Schlüssel signiert:
+
+```sh
+ssh-keygen -t ed25519 -f ~/.ssh/acme-catalog -C "acme catalog"
+ssh-keygen -lf ~/.ssh/acme-catalog.pub
+# 256 SHA256:<fingerabdruck> acme catalog (ED25519)
+```
+
+**Der private Schlüssel (`~/.ssh/acme-catalog`) gehört nie ins Repository und nie auf den Server, der den Katalog ausliefert.** Wer ihn hat, kann jedem Verein, der euch eingetragen hat, beliebige Module unterschieben. Signiert wird auf einem eigenen Rechner; am besten mit Passphrase und Sicherung an einem zweiten Ort, denn einen Weg zum Schlüsselwechsel gibt es nicht (siehe [Schlüsselwechsel und Ende](#ende)).
+
+Den Fingerabdruck `SHA256:…` gebt ihr Vereinen auf einem **zweiten Weg** weiter, etwa am Telefon, auf Papier oder auf einer anderen Webseite als der des Katalogs. Nur so kann ein Verein erkennen, ob ihm jemand einen fremden Schlüssel untergeschoben hat.
+
+## Katalog schreiben {#katalog}
+
+Der Katalog heißt `vereinos-catalog.json` und hat das [Format 1](supervisor-schnittstelle.md#signierter-katalog):
+
+```json
+{"format": 1, "publisher": "acme", "issued": "2026-12-07T10:00:00Z",
+ "modules": [{"id": "acme-lager", "version": "2026.12.1", "digest": "sha256:<64 hex>", "manifest": {…Inhalt von module.json…}}]}
+```
+
+- `publisher` ist euer Kurzname, genau wie ihn die Vereine eintragen.
+- `issued` ist der Zeitpunkt in RFC 3339 mit `Z` (UTC), etwa aus `date -u +%Y-%m-%dT%H:%M:%SZ`.
+- Je Modul `id`, `version`, `digest` (Multi-Arch-Index, siehe [Image](#image)) und das ganze `manifest`; `id` und `version` müssen zu denen im Manifest passen.
+- Höchstens 1 MiB und 200 Einträge, jede ID einmal, keine weiteren Felder.
+
+Ein Beispiel mit `jq`:
+
+```sh
+jq -n --arg issued "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+      --arg digest "sha256:<64 hex>" \
+      --slurpfile m acme-lager/module.json \
+  '{format: 1, publisher: "acme", issued: $issued,
+    modules: [{id: $m[0].id, version: $m[0].version, digest: $digest, manifest: $m[0]}]}' \
+  > vereinos-catalog.json
+```
+
+**Ein einziger ungültiger Eintrag macht den ganzen Katalog ungültig**, nicht nur diesen Eintrag. Der Verein behält dann den zuletzt gültigen Katalog, bekommt aber nichts Neues, und sieht in seiner Liste der Anbieter beim letzten Abruf „Katalog ungültig oder älter als der bisherige“. Prüft deshalb jedes Manifest mit `vos module validate`, bevor ihr signiert.
+
+Ein Katalog enthält keine personenbezogenen Daten, nur Module, Versionen und Digests.
+
+## Signieren und gegenprüfen {#signieren}
+
+Signiert wird für den Namensraum `vereinos-catalog-<p>`:
+
+```sh
+ssh-keygen -Y sign -f ~/.ssh/acme-catalog -n vereinos-catalog-acme vereinos-catalog.json
+# schreibt vereinos-catalog.json.sig
+```
+
+Vor dem Hochladen lokal gegenprüfen, mit einer eigenen `allowed_signers`-Zeile in genau der Form, die auch ein Server unter `/etc/vereinos/allowed_signers` erwartet:
+
+```sh
+echo "acme namespaces=\"vereinos-catalog-acme\" $(cut -d' ' -f1,2 ~/.ssh/acme-catalog.pub)" > allowed_signers
+ssh-keygen -Y verify -f allowed_signers -I acme -n vereinos-catalog-acme \
+  -s vereinos-catalog.json.sig < vereinos-catalog.json
+# Good "vereinos-catalog-acme" signature for acme with ED25519 key SHA256:…
+```
+
+Der Supervisor prüft enger als `ssh-keygen` (nur `ssh-ed25519`, Hash `sha512` oder `sha256`, Hauptperson genau `<p>`); mit einem Ed25519-Schlüssel und den Befehlen oben ist das erfüllt.
+
+## Hosten {#hosten}
+
+Legt beide Dateien auf einen Webserver, die Signatur unter derselben Adresse mit angehängtem `.sig`:
+
+```
+https://module.acme.example/vereinos-catalog.json
+https://module.acme.example/vereinos-catalog.json.sig
+```
+
+Der Kern eines Vereins holt den Katalog direkt nach dem Eintragen und danach einmal am Tag ([Abruf durch den Kern](supervisor-schnittstelle.md#herausgeber-im-browser-eintragen)). Das Wichtigste daraus:
+
+- nur `https://`, ohne Benutzerdaten, Abfrage (`?…`) oder Fragment;
+- öffentlich erreichbar: Ziele in privaten Netzen (etwa `192.168.…`, `10.…`), auf Loopback oder Link-Local lehnt der Kern ab;
+- höchstens 3 Weiterleitungen, und auch die nur auf `https`;
+- Anfrage mit der Kennung `VereinOS-Katalog/1`, ohne Cookies.
+
+Höchstlänge der Adresse und Zeitlimit stehen dort.
+
+Beim Abruf seht ihr die IP-Adresse des Vereinsservers und die Uhrzeit, aber keinen Vereinsnamen und keine Version. Das gehört in eure eigene Datenschutzerklärung, wenn euer Webserver Zugriffe protokolliert.
+
+## Was die Vereine eintragen {#eintragen}
+
+Nennt jedem Verein drei Angaben (Ablauf für Vereine: Hilfe [Anbieter hinzufügen](hilfe/de/module-anbieter.md#abonnieren)):
+
+1. den **Kurznamen**, etwa `acme`;
+2. die **Adresse** des Katalogs, etwa `https://module.acme.example/vereinos-catalog.json`;
+3. die **Schlüsselzeile** aus `~/.ssh/acme-catalog.pub` (`ssh-ed25519 AAAA… acme catalog`; den Kommentar schneidet VereinOS ab).
+
+Den **Fingerabdruck** nennt ihr getrennt davon auf dem zweiten Weg (siehe [Schlüssel](#schluessel)); der Assistent zeigt ihn zum Vergleich. Wer den Server selbst betreut, kann euch statt im Browser auch in `/etc/vereinos/allowed_signers` eintragen ([Kataloge Dritter](supervisor-schnittstelle.md#kataloge-dritter)); die Zeile ist dieselbe wie oben beim Gegenprüfen.
+
+## Updates herausgeben {#updates}
+
+Für eine neue Version: Version in `module.json` erhöhen, Image bauen und veröffentlichen, Digest ermitteln, Katalog mit neuem `issued` schreiben, signieren, gegenprüfen und beide Dateien ersetzen. Die Vereine bekommen das Update mit dem nächsten täglichen Abruf angeboten; installiert wird es erst, wenn dort jemand zustimmt, bei geänderten Rechten mit erneuter Zustimmung.
+
+- `issued` muss bei jedem Katalog **später** sein als beim vorigen: Einen gleichen oder älteren nimmt der Verein nicht an (Schutz gegen Zurückspielen). Es darf höchstens **24 Stunden** in der Zukunft liegen, gemessen an der Uhr des Vereinsservers; achtet also auf eine richtig gehende Uhr beim Signieren.
+- Vereine aktualisieren ihren Kern nicht alle gleichzeitig. Ein Manifest-Feld oder Recht, das eine **ältere Kernversion** nicht kennt, macht dort den ganzen Katalog ungültig (siehe Absatz „Untergrenze“ unter [Signierter Katalog](supervisor-schnittstelle.md#signierter-katalog)). Neue Felder also erst nutzen, wenn die Vereine, die ihr beliefert, eine Kernversion haben, die sie kennt; prüft das Manifest dafür auch mit `vos module validate` aus dem Tag dieser älteren Version.
+- Ein Katalog nennt je ID nur eine Version. Ältere Versionen bleiben trotzdem nötig, siehe [Rückbau](#rueckbau).
+
+## Rückbau {#rueckbau}
+
+Nach einem gelungenen Update kann ein Verein **7 Tage** lang auf die vorige Version zurück, mit den Daten vom Beginn des Updates ([Supervisor, Rückbau](supervisor.md#rückbau)). Scheitert ein Update, setzt der Supervisor sofort selbst zurück. Damit das klappt:
+
+- **Alte Image-Digests mindestens 7 Tage** nach dem Erscheinen der Nachfolgeversion in der Registry abrufbar lassen, besser deutlich länger: Ein Verein kann ein Update auch Wochen später einspielen und dann noch 7 Tage zurückwollen. Nicht aufräumen, was ein Katalog einmal genannt hat.
+- **Nie einen Tag als Ersatz für einen Digest** nutzen, auch nicht beim Rückbau: Der Supervisor zieht nur per Digest. Einen Tag neu zu vergeben, ändert für die Vereine nichts, außer dass Menschen verwirrt sind.
+- **Datenbank-Migrationen müssen einen Rückbau mit Schnappschuss vertragen:** Beim Rückbau läuft die alte Version wieder mit der Datenbank (bzw. dem Datenvolume bei SQLite) vom Beginn des Updates. Alles, was eine Migration ändert, muss deshalb dort liegen, wo der Schnappschuss es erfasst, nicht in Dateien außerhalb oder bei fremden Diensten. Die alte Version muss mit genau diesem Stand wieder starten, und die neue muss beim nächsten Update erneut von vorn migrieren können.
+
+## Schlüsselwechsel und Ende {#ende}
+
+Einen Weg, den Schlüssel eines Anbieters zu wechseln, gibt es nicht. Der alte Schlüssel gilt bei jedem Verein, bis er das Abo beendet.
+
+- **Verloren** (gelöscht, keine Sicherung): Ihr könnt keine Updates mehr signieren, aber niemand sonst. Das ist ärgerlich, aber nicht eilig.
+- **Gestohlen** oder in fremde Hände geraten: Wer den Schlüssel hat, kann allen Vereinen signierte Updates anbieten, bis sie das Abo beenden; installiert wird nur mit Zustimmung im Verein. Hier ist Eile nötig: Die Vereine beenden das Abo **sofort** und nehmen bis zum neuen Eintrag keine Updates dieses Anbieters an.
+
+In beiden Fällen:
+
+1. Den Vereinen auf dem zweiten Weg Bescheid geben, mit neuer Schlüsselzeile und neuem Fingerabdruck.
+2. Jeder Verein beendet das Abo (**Abo beenden** im Reiter **Anbieter**) und trägt denselben Kurznamen mit dem neuen Schlüssel neu ein. Installierte Module bleiben dabei installiert und bei ihrem Kurznamen; nach dem neuen Eintrag bekommen sie wieder Updates.
+3. Den ersten Katalog mit dem neuen Schlüssel mit einem `issued` signieren, das später ist als alle bisherigen.
+
+Hört ihr auf, Module anzubieten, sagt es den Vereinen rechtzeitig. Nach dem Ende des Abos laufen eure Module bei ihnen weiter, bekommen aber keine Updates mehr; entfernen können die Vereine sie jederzeit selbst. Lasst die Images so lange abrufbar, wie Vereine sie noch nutzen: Ein Verein, der seinen Server neu aufsetzt, muss sie per Digest erneut ziehen können.

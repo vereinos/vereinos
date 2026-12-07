@@ -1,6 +1,6 @@
 # Module anderer Anbieter
 
-Die meisten Module kommen von VereinOS selbst. Daneben könnt ihr Anbieter hinzufügen, denen euer Verein vertraut, etwa einen Dienstleister, der ein Modul für euch baut. Deren Module stehen dann unter **Verwaltung → Module** im Reiter **Hinzufügen** neben denen von VereinOS.
+Die meisten Module kommen von VereinOS selbst. Daneben könnt ihr Anbieter hinzufügen, denen euer Verein vertraut, etwa einen Dienstleister, der ein Modul für euch baut. Deren Module stehen dann unter **Verwaltung → Module** im Reiter **Hinzufügen** neben denen von VereinOS. Über den Listen in **Installiert** und **Hinzufügen** lässt sich mit **Alle**, **VereinOS** oder dem Kurznamen eines Anbieters wählen, welche Herkunft angezeigt wird; die Auswahl erscheint, sobald Module von mehr als einer Herkunft da sind.
 
 ## Wer ein Modul herausgibt {#herausgeber}
 
@@ -47,3 +47,7 @@ Ein installiertes Modul wechselt nie den Herausgeber, auch nicht nach **Entferne
 sudo -u vereinos-supervisor vos-supervisor remove <id> --purge
 ```
 Ohne diesen Schritt scheitert die Installation mit dem Hinweis, dass das Modul oder seine Daten zu einem anderen Herausgeber gehören. Es wird dann nichts geändert.
+
+## Selbst Module anbieten {#anbieten}
+
+Wer selbst Module für Vereine anbieten will, etwa als Dienstleister, findet alle Schritte vom Manifest bis zum signierten Katalog in der Anleitung [Module anbieten](https://codeberg.org/oerm/vereinos/src/branch/main/docs/module-anbieten.md). Vereine tragen euch danach wie oben unter [Anbieter hinzufügen](#abonnieren) ein.

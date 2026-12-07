@@ -16,6 +16,7 @@ import { JobBar, JobOutcome, type RollbackOutcome } from '@/components/module-jo
 import { hasPrevious, ModulePrevious, RollbackDialog } from '@/components/module-rollback';
 import { ModuleInstallFinish, NextStepsDialog, NextStepsList, type RolesTaken } from '@/components/module-install-finish';
 import { ModuleInstallWizard } from '@/components/module-install-wizard';
+import { activeOrigin, ModuleOriginFilter, originsOf } from '@/components/module-origin-filter';
 import { ModuleUpdateDialog } from '@/components/module-update-dialog';
 import { ModuleUpdates, type UpdateOffer } from '@/components/module-updates';
 import { RoleHintsDialog, RoleHintsOutcome } from '@/components/module-role-hints';
@@ -53,6 +54,7 @@ import {
   getModules,
   hintName,
   installModule,
+  isPublisher,
   needsAddressConsent,
   JOB_POLL_MS,
   moduleDetailPath,
@@ -118,6 +120,20 @@ export function useModuleTab(): [ModuleTab, (tab: ModuleTab) => void] {
 }
 
 /**
+ * The origin of ?from=, a publisher's short name or null. Whether a tab
+ * offers it is for the page to check. Choosing one keeps the tab and adds
+ * to the history like a tab; null removes from.
+ */
+export function useModuleOrigin(): [string | null, (from: string | null) => void] {
+  const [params, setParams] = useSearchParams();
+  const raw = params.get('from');
+  const from = isPublisher(raw) ? raw : null;
+  const [tab] = useModuleTab();
+  const select = useCallback((next: string | null) => setParams(next === null ? { tab } : { tab, from: next }), [setParams, tab]);
+  return [from, select];
+}
+
+/**
  * Verwaltung → Module, in three tabs: the installed modules as compact
  * cards, the catalog to add from and the updates on offer; a calm bar
  * above them while a job runs. MODULES_PATH/:id shows one module with
@@ -133,6 +149,7 @@ export function AdminModulesPage() {
   const { id: detailId } = useParams();
   const navigate = useNavigate();
   const [asked, selectTab] = useModuleTab();
+  const [askedOrigin, selectOrigin] = useModuleOrigin();
   const onError = useApiError();
   const grants = useGrants();
   const { auth } = useAuth();
@@ -988,6 +1005,10 @@ export function AdminModulesPage() {
   } else {
     const addCount = catalogView.state === 'ready' ? availableModules(catalogView.modules, lang).length : null;
     const due = offers.filter((o) => !o.putAside).length;
+    // A module whose origin is not known shows under "All" only.
+    const installedOrigins = originsOf(modules.map(publisherOf));
+    const installedOrigin = activeOrigin(askedOrigin, installedOrigins);
+    const installedShown = installedOrigin === null ? modules : modules.filter((m) => publisherOf(m) === installedOrigin);
     body = (
       <>
         <header className="flex items-start justify-between gap-2">
@@ -1043,8 +1064,15 @@ export function AdminModulesPage() {
                   </div>
                 ) : (
                   <>
+                    <ModuleOriginFilter
+                      origins={installedOrigins}
+                      selected={installedOrigin}
+                      onSelect={selectOrigin}
+                      shown={installedShown.length}
+                      total={modules.length}
+                    />
                     <ul className="grid grid-cols-1 items-start gap-3 medium:grid-cols-2">
-                      {modules.map((m) => (
+                      {installedShown.map((m) => (
                         <li key={m.id} className="flex flex-col">
                           <ModuleCard
                             module={m}
@@ -1075,6 +1103,8 @@ export function AdminModulesPage() {
                   jobRunning={jobRunning}
                   onAdd={openWizard}
                   onReload={reloadCatalog}
+                  origin={askedOrigin}
+                  onOrigin={selectOrigin}
                 />
               )}
               {tab === 'updates' &&
