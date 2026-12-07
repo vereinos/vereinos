@@ -12,6 +12,12 @@ Am 2026-12-02 hat der Maintainer die Fabrik angehalten und das Backlog neu schne
 - Kosmetischer Kleinkram und „Später“-Ideen aus Specs stehen in `factory/ideen.md`, nicht hier. Niedrige Review-Befunde behebt der Builder im selben Job oder sie entfallen (Entscheidung 2026-11-03); neue Backlog-Zeilen gibt es nur für falsche Zahlen, Sicherheit/Datenschutz oder Bedienblockaden.
 - Diesen Schnitt (was ist zwingend, was später, was raus) wiederholt der Orchestrator von selbst in vernünftigen Abständen und meldet das Ergebnis (Maintainer 2026-12-02).
 
+### Stapel 3 – nächstes Release: Community Store (Maintainer 2026-12-07)
+
+Entscheidung 2026-12-07 (Maintainer): Offener Store mit Abos – die Administration abonniert Kataloge anderer Anbieter (Adresse und Schlüssel) in der Oberfläche statt nur von Hand über `/etc/vereinos/allowed_signers` und `catalog import`. Kommt ins nächste Release; die Spec wird dem Maintainer vor dem Bau vorgelegt.
+
+- [~] Kern/Supervisor Community Store: Kataloge Dritter in der Oberfläche abonnieren (Herausgeber mit Schlüssel und Katalog-Adresse eintragen, Fingerabdruck auf zweitem Weg bestätigen, Abo entfernen/widerrufen), Kataloge regelmäßig abrufen und prüfen, Module auf der Modulseite nach Herkunft filtern („Von VereinOS“ / Herausgeber), Detailseite zeigt den Herausgeber; Sicherheitsmodell aus docs/supervisor-schnittstelle.md#kataloge-dritter wahren (ein übernommener Kern darf keinen Herausgeber eintragen und keinen Pin wählen); Anleitung für Anbieter (Katalog signieren, veröffentlichen) – Spec vor dem Bau dem Maintainer vorlegen (job community-store-cfb5)
+
 ### Stapel 2 – nächstes Release nach 2026.12.0 (Maintainer 2026-12-07)
 
 **Stapel 2 ist komplett gemergt (2026-12-07).**
