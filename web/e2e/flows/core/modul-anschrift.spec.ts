@@ -121,7 +121,10 @@ test('Anschriften beim Einrichten', async ({ page, vos }) => {
   const setUp = card.locator('[data-set-up]');
   await expect(setUp).toHaveAttribute('aria-disabled', 'true');
   await expect(card.getByText(t('modules.addDialog.addressConsentNeeded'))).toBeVisible();
-  await box.scrollIntoViewIfNeeded();
+  // The card at the top: half under the fixed app bar, the buttons of the
+  // page head would count as too small targets (axe), an artefact of scrolling.
+  await card.evaluate((e) => e.scrollIntoView({ block: 'start' }));
+  await expect(box).toBeInViewport();
   await vos.check('Einrichten ohne Häkchen');
   await box.getByRole('checkbox', { name: t('modules.addDialog.addressConsent') }).check();
   await expect(setUp).not.toHaveAttribute('aria-disabled');
