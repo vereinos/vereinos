@@ -16,6 +16,8 @@ Am 2026-12-02 hat der Maintainer die Fabrik angehalten und das Backlog neu schne
 
 Entscheidung 2026-12-07 (Maintainer): Offener Store mit Abos – die Administration abonniert Kataloge anderer Anbieter (Adresse und Schlüssel) in der Oberfläche statt nur von Hand über `/etc/vereinos/allowed_signers` und `catalog import`. Kommt ins nächste Release; die Spec wird dem Maintainer vor dem Bau vorgelegt.
 
+Entscheidung 2026-12-07 (Maintainer, Grundlage des Community Store): Keine zentrale Struktur, die Anbieter vorgibt oder freigibt – kein von VereinOS signiertes Anbieter-Verzeichnis. Die Administration trägt beliebige Anbieter selbst im Browser ein, ohne Befehle am Server (Zielgruppe: Vereinsleitung, keine Informatiker). Gegen fehlerhafte Module hilft der Rückbau (Rückweg auf die vorige Version, Entfernen). Damit entfällt die Regel „ein übernommener Kern kann keinen Herausgeber eintragen“; ausgeglichen wird mit frischer Passkey-Bestätigung, Benachrichtigung aller Admins, Prüfprotokoll, Zustimmungsdialog und Isolation der Module.
+
 - [~] Kern/Supervisor Community Store: Kataloge Dritter in der Oberfläche abonnieren (Herausgeber mit Schlüssel und Katalog-Adresse eintragen, Fingerabdruck auf zweitem Weg bestätigen, Abo entfernen/widerrufen), Kataloge regelmäßig abrufen und prüfen, Module auf der Modulseite nach Herkunft filtern („Von VereinOS“ / Herausgeber), Detailseite zeigt den Herausgeber; Sicherheitsmodell aus docs/supervisor-schnittstelle.md#kataloge-dritter wahren (ein übernommener Kern darf keinen Herausgeber eintragen und keinen Pin wählen); Anleitung für Anbieter (Katalog signieren, veröffentlichen) – Spec vor dem Bau dem Maintainer vorlegen (job community-store-cfb5)
 
 ### Stapel 2 – nächstes Release nach 2026.12.0 (Maintainer 2026-12-07)
