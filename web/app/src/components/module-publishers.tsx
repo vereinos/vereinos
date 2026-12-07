@@ -1,21 +1,28 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ArrowRight, KeyRound, Plus, RefreshCw, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Download, KeyRound, Pencil, Plus, RefreshCw, ShieldAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { cn } from '@vereinos/ui/lib/utils';
 import { ApiError } from '@/lib/auth';
 import { helpHref } from '@/lib/help';
 import { moduleName } from '@/lib/modules';
 import {
   addPublisher,
   catalogUrlProblem,
+  clearPublisherDraft,
+  fetchPublisherNow,
   fingerprintGroups,
   fingerprintOf,
   getPublishers,
   keyBlob,
+  loadPublisherDraft,
   publisherNameProblem,
   removePublisher,
+  savePublisherDraft,
+  type FetchResult,
   type FirstFetch,
   type Publisher,
+  type PublisherDraft,
 } from '@/lib/publishers';
 import { useApiError } from '@/lib/use-api-error';
 import { Dialog } from './dialog';
@@ -56,7 +63,28 @@ export function usePublisherErrorText(): (err: unknown) => string {
   );
 }
 
-type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; list: Publisher[] };
+type Load = { state: 'loading' } | { state: 'error'; code: string } | { state: 'ready'; list: Publisher[] };
+
+/** Results of a fetch after which the catalog was not taken. */
+const FAILED: readonly string[] = ['unreachable', 'too_large', 'invalid_signature', 'invalid_catalog'] satisfies FetchResult[];
+
+/**
+ * A fingerprint in groups of four; a group never breaks across lines,
+ * since the groups are what people compare.
+ */
+function Fingerprint({ fp, className, ...rest }: { fp: string; className?: string } & Record<`data-${string}`, string>) {
+  const groups = fingerprintGroups(fp).split(' ');
+  return (
+    <span className={className} {...rest}>
+      {groups.map((g, i) => (
+        <span key={i}>
+          {i > 0 && ' '}
+          <span className="whitespace-nowrap">{g}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
 
 /**
  * The tab "Publishers": the publishers whose modules the club can add,
@@ -66,11 +94,14 @@ type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; list: 
  */
 export function ModulePublishers({
   canAct,
+  phone,
   withReauth,
   onShowAdd,
   onRemoveModule,
 }: {
   canAct: boolean;
+  /** On a phone: the list stays, changing waits for a computer and says so. */
+  phone: boolean;
   withReauth: WithReauth;
   /** Opens the tab "Add". */
   onShowAdd: () => void;
@@ -78,25 +109,50 @@ export function ModulePublishers({
   onRemoveModule: (id: string) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const errorText = usePublisherErrorText();
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [wizardOpen, setWizardOpen] = useState(false);
   // Bumped by "Not now": a new assistant starts empty.
   const [wizardKey, setWizardKey] = useState(0);
+  // What "Later" kept in this browser, also across a reload.
+  const [draft, setDraft] = useState<PublisherDraft | null>(() => loadPublisherDraft());
   const [ending, setEnding] = useState<Publisher | null>(null);
+  const [fetching, setFetching] = useState('');
+  const [fetchNote, setFetchNote] = useState<{ publisher: string; text: string } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     getPublishers(controller.signal).then(
       (list) => setLoad({ state: 'ready', list }),
-      () => {
-        if (!controller.signal.aborted) setLoad({ state: 'error' });
+      (err: unknown) => {
+        if (!controller.signal.aborted) setLoad({ state: 'error', code: err instanceof ApiError ? err.code : '' });
       },
     );
     return () => controller.abort();
   }, [attempt]);
 
   const reload = () => setAttempt((n) => n + 1);
+  const restart = () => {
+    setWizardOpen(false);
+    setDraft(null);
+    setWizardKey((n) => n + 1);
+  };
+
+  async function fetchNow(p: string) {
+    if (fetching) return;
+    setFetching(p);
+    setFetchNote(null);
+    try {
+      const result = await fetchPublisherNow(p);
+      if (result === 'pending') setFetchNote({ publisher: p, text: t('modules.publishers.fetchPending') });
+      reload();
+    } catch (err) {
+      setFetchNote({ publisher: p, text: errorText(err) });
+    } finally {
+      setFetching('');
+    }
+  }
   const date = (iso: string | null) =>
     iso ? new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso)) : '';
 
@@ -108,15 +164,19 @@ export function ModulePublishers({
       </p>
     );
   } else if (load.state === 'error') {
+    // Without a supervisor trying again never helps.
+    const off = load.code === 'supervisor_off';
     body = (
-      <div className="flex flex-col items-start gap-2" data-publishers-error="">
+      <div className="flex flex-col items-start gap-2" data-publishers-error={load.code}>
         <p role="alert" className="text-body-medium text-error">
-          {t('modules.publishers.loadError')}
+          {off || load.code === 'supervisor_unavailable' ? t(`modules.publishers.errors.${load.code}`) : t('modules.publishers.loadError')}
         </p>
-        <Button variant="outline" className={wrapButtonClass} onClick={reload}>
-          <RefreshCw aria-hidden="true" />
-          {t('modules.retry')}
-        </Button>
+        {!off && (
+          <Button variant="outline" className={wrapButtonClass} onClick={reload}>
+            <RefreshCw aria-hidden="true" />
+            {t('modules.retry')}
+          </Button>
+        )}
       </div>
     );
   } else if (load.list.length === 0) {
@@ -146,8 +206,8 @@ export function ModulePublishers({
                   </>
                 )}
                 <dt className="text-on-surface-variant">{t('modules.publishers.fingerprint')}</dt>
-                <dd className="font-mono break-all" data-fingerprint="">
-                  {fingerprintGroups(p.fingerprint)}
+                <dd className="font-mono">
+                  <Fingerprint fp={p.fingerprint} data-fingerprint="" />
                 </dd>
                 {p.source === 'browser' && (
                   <>
@@ -165,6 +225,16 @@ export function ModulePublishers({
                 <dt className="text-on-surface-variant">{t('modules.publishers.modules')}</dt>
                 <dd>{t('modules.publishers.moduleCount', { count: p.modules.length })}</dd>
               </dl>
+              {p.source === 'browser' && FAILED.includes(p.lastFetchResult) && (
+                <p className="text-body-medium text-on-surface-variant" data-fix-hint="">
+                  {t('modules.publishers.fixHint')}
+                </p>
+              )}
+              {fetchNote?.publisher === p.publisher && (
+                <p role="status" className="text-body-medium" data-fetch-note="">
+                  {fetchNote.text}
+                </p>
+              )}
               {p.source === 'server' ? (
                 <p className="text-body-medium text-on-surface-variant" data-server-managed="">
                   {t('modules.publishers.serverManaged')}
@@ -172,6 +242,18 @@ export function ModulePublishers({
               ) : (
                 canAct && (
                   <div className="flex flex-wrap justify-end gap-2">
+                    {(p.lastFetchResult === '' || FAILED.includes(p.lastFetchResult)) && p.url && (
+                      <Button
+                        variant="ghost"
+                        className={wrapButtonClass}
+                        onClick={() => void fetchNow(p.publisher)}
+                        aria-disabled={fetching !== '' || undefined}
+                        data-fetch-now={p.publisher}
+                      >
+                        <Download aria-hidden="true" />
+                        {fetching === p.publisher ? t('modules.publishers.fetching') : t('modules.publishers.fetchNow')}
+                      </Button>
+                    )}
                     <Button variant="outline" className={wrapButtonClass} onClick={() => setEnding(p)} data-end-subscription={p.publisher}>
                       {t('modules.publishers.end.button')}
                     </Button>
@@ -188,7 +270,23 @@ export function ModulePublishers({
   return (
     <div className="flex flex-col gap-4" data-publishers={load.state}>
       <p className="text-body-medium">{t('modules.publishers.intro')}</p>
-      {canAct && (
+      {phone && (
+        <p className="text-body-medium text-on-surface-variant" data-phone-note="">
+          {t('modules.phone.publishers')}
+        </p>
+      )}
+      {canAct && draft && !wizardOpen && (
+        <div className="flex flex-col items-start gap-2 rounded-large bg-surface-container p-4" data-wizard-resume="">
+          <p className="text-body-medium">
+            {draft.name.trim() ? t('modules.publishers.resume.named', { publisher: draft.name.trim() }) : t('modules.publishers.resume.text')}
+          </p>
+          <Button className={wrapButtonClass} onClick={() => setWizardOpen(true)} data-wizard-continue="">
+            <ArrowRight aria-hidden="true" />
+            {t('modules.publishers.resume.button')}
+          </Button>
+        </div>
+      )}
+      {canAct && !draft && (
         <div>
           <Button className={wrapButtonClass} onClick={() => setWizardOpen(true)} data-add-publisher="">
             <Plus aria-hidden="true" />
@@ -201,20 +299,26 @@ export function ModulePublishers({
       <AddPublisherWizard
         key={wizardKey}
         open={wizardOpen}
+        initial={draft}
         withReauth={withReauth}
-        onLater={() => setWizardOpen(false)}
+        onLater={(d) => {
+          savePublisherDraft(d);
+          setDraft(d);
+          setWizardOpen(false);
+        }}
         onNotNow={() => {
-          setWizardOpen(false);
-          setWizardKey((n) => n + 1);
+          clearPublisherDraft();
+          restart();
         }}
-        onAdded={reload}
-        onDone={() => {
-          setWizardOpen(false);
-          setWizardKey((n) => n + 1);
+        onAdded={() => {
+          clearPublisherDraft();
+          setDraft(null);
+          reload();
         }}
+        onChanged={reload}
+        onDone={restart}
         onShowAdd={() => {
-          setWizardOpen(false);
-          setWizardKey((n) => n + 1);
+          restart();
           onShowAdd();
         }}
       />
@@ -241,24 +345,32 @@ type Step = 'explain' | 'details' | 'confirm' | 'done';
  * The assistant "Add publisher": what it means in plain words → short
  * name, address and key, with the fingerprint in groups of four → "Add"
  * with the passkey, then the result of the first fetch and the way to
- * "Add". "Later" closes it and keeps what was typed; "Not now" closes it
- * and forgets it. Both are on every step before the end.
+ * "Add". "Later" closes it and keeps what was typed in this browser
+ * (initial brings it back); "Not now" closes it and forgets it. Both are
+ * on every step before the end. When the first fetch failed, "Correct
+ * the details" goes back to them: adding again replaces that subscription.
  */
 export function AddPublisherWizard({
   open,
+  initial,
   withReauth,
   onLater,
   onNotNow,
   onAdded,
+  onChanged,
   onDone,
   onShowAdd,
 }: {
   open: boolean;
+  /** What "Later" kept; read when the assistant starts. */
+  initial: PublisherDraft | null;
   withReauth: WithReauth;
-  onLater: () => void;
+  onLater: (draft: PublisherDraft) => void;
   onNotNow: () => void;
   /** The publisher was added: the list is loaded again. */
   onAdded: () => void;
+  /** A subscription may have ended while replacing it: the list is loaded again. */
+  onChanged: () => void;
   /** "Done" after adding. */
   onDone: () => void;
   /** "To Add" after adding. */
@@ -266,10 +378,12 @@ export function AddPublisherWizard({
 }) {
   const { t } = useTranslation();
   const errorText = usePublisherErrorText();
-  const [step, setStep] = useState<Step>('explain');
-  const [name, setName] = useState('');
-  const [url, setUrl] = useState('');
-  const [key, setKey] = useState('');
+  const [step, setStep] = useState<Step>(initial?.step ?? 'explain');
+  const [name, setName] = useState(initial?.name ?? '');
+  const [url, setUrl] = useState(initial?.url ?? '');
+  const [key, setKey] = useState(initial?.key ?? '');
+  // The short name of the subscription this assistant added and is now correcting.
+  const [replaces, setReplaces] = useState(initial?.replaces ?? '');
   const [fingerprint, setFingerprint] = useState('');
   const [problems, setProblems] = useState<{ name?: string; url?: string; key?: string }>({});
   const [busy, setBusy] = useState(false);
@@ -320,20 +434,33 @@ export function AddPublisherWizard({
     setBusy(true);
     setError('');
     try {
-      const res = await withReauth(() => addPublisher(name.trim(), url.trim(), key.trim()));
+      const res = await withReauth(async () => {
+        if (replaces) {
+          try {
+            await removePublisher(replaces);
+          } catch (err) {
+            // Ended already, perhaps by a first try that failed after it.
+            if (!(err instanceof ApiError && err.code === 'not_found')) throw err;
+          }
+        }
+        return addPublisher(name.trim(), url.trim(), key.trim());
+      });
+      setReplaces('');
       setFirst(res.firstFetch);
       setStep('done');
       onAdded();
     } catch (err) {
       setError(errorText(err));
+      if (replaces) onChanged();
     } finally {
       inFlight.current = false;
       setBusy(false);
     }
   }
 
+  const keep = () => onLater({ step: step === 'done' ? 'details' : step, name, url, key, ...(replaces ? { replaces } : {}) });
   const later = (
-    <Button type="button" variant="ghost" className={wrapButtonClass} onClick={busy ? undefined : onLater} aria-disabled={busy || undefined} data-wizard-later="">
+    <Button type="button" variant="ghost" className={wrapButtonClass} onClick={busy ? undefined : keep} aria-disabled={busy || undefined} data-wizard-later="">
       {t('modules.publishers.wizard.later')}
     </Button>
   );
@@ -345,13 +472,13 @@ export function AddPublisherWizard({
   const fingerprintLine = fingerprint && (
     <div className="flex flex-col gap-1 rounded-medium bg-surface-container-highest p-3" data-wizard-fingerprint="">
       <p className="text-label-large text-on-surface-variant">{t('modules.publishers.fingerprint')}</p>
-      <p className="font-mono text-body-large break-all">{fingerprintGroups(fingerprint)}</p>
+      <Fingerprint fp={fingerprint} className="font-mono text-body-large" />
       <p className="text-body-medium">{t('modules.publishers.wizard.compare')}</p>
     </div>
   );
 
   return (
-    <Dialog open={open} title={t(`modules.publishers.wizard.title.${step}`)} onClose={step === 'done' ? onDone : busy ? () => {} : onLater} step={step}>
+    <Dialog open={open} title={t(`modules.publishers.wizard.title.${step}`)} onClose={step === 'done' ? onDone : busy ? () => {} : keep} step={step}>
       {step === 'explain' && (
         <>
           <ul className="flex list-disc flex-col gap-2 ps-5 text-body-medium" data-wizard-step="explain">
@@ -412,13 +539,13 @@ export function AddPublisherWizard({
             onChange={(e) => setKey(e.target.value)}
           />
           {fingerprintLine}
-          <div className="flex flex-wrap justify-end gap-2">
-            {notNow}
-            {later}
-            <Button type="button" variant="ghost" className={wrapButtonClass} onClick={() => setStep('explain')}>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button type="button" variant="ghost" className={cn(wrapButtonClass, 'me-auto')} onClick={() => setStep('explain')}>
               <ArrowLeft aria-hidden="true" />
               {t('modules.publishers.wizard.back')}
             </Button>
+            {notNow}
+            {later}
             <Button type="submit" className={wrapButtonClass}>
               {t('modules.publishers.wizard.next')}
               <ArrowRight aria-hidden="true" />
@@ -436,6 +563,11 @@ export function AddPublisherWizard({
             <dd className="break-all">{url.trim()}</dd>
           </dl>
           {fingerprintLine}
+          {replaces && (
+            <p className="text-body-medium" data-wizard-replaces={replaces}>
+              {t('modules.publishers.wizard.replaces', { publisher: replaces })}
+            </p>
+          )}
           <p className="flex items-start gap-2 text-body-medium">
             <ShieldAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
             {t('modules.publishers.wizard.confirm')}
@@ -443,13 +575,13 @@ export function AddPublisherWizard({
           <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-wizard-error="">
             {error}
           </div>
-          <div className="flex flex-wrap justify-end gap-2">
-            {notNow}
-            {later}
-            <Button type="button" variant="ghost" className={wrapButtonClass} onClick={() => !busy && setStep('details')} aria-disabled={busy || undefined}>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button type="button" variant="ghost" className={cn(wrapButtonClass, 'me-auto')} onClick={() => !busy && setStep('details')} aria-disabled={busy || undefined}>
               <ArrowLeft aria-hidden="true" />
               {t('modules.publishers.wizard.back')}
             </Button>
+            {notNow}
+            {later}
             <Button className={wrapButtonClass} onClick={() => void add()} aria-disabled={busy || undefined} data-wizard-add="">
               <KeyRound aria-hidden="true" />
               {t('modules.publishers.wizard.add')}
@@ -464,6 +596,22 @@ export function AddPublisherWizard({
             {t(`modules.publishers.wizard.first.${first}`, { publisher: name.trim() })}
           </p>
           <div className="flex flex-wrap justify-end gap-2">
+            {FAILED.includes(first) && (
+              <Button
+                variant="ghost"
+                className={wrapButtonClass}
+                onClick={() => {
+                  setReplaces(name.trim());
+                  setFirst(null);
+                  setError('');
+                  setStep('details');
+                }}
+                data-wizard-correct=""
+              >
+                <Pencil aria-hidden="true" />
+                {t('modules.publishers.wizard.correct')}
+              </Button>
+            )}
             <Button variant="ghost" className={wrapButtonClass} onClick={onDone} data-wizard-done="">
               {t('modules.publishers.wizard.done')}
             </Button>
@@ -532,7 +680,13 @@ export function EndSubscriptionDialog({
             {p.modules.map((m) => (
               <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 rounded-medium bg-surface-container-highest px-3 py-2">
                 <span className="text-body-large wrap-anywhere">{moduleName(m, i18n.language)}</span>
-                <Button variant="ghost" className={wrapButtonClass} onClick={() => onRemoveModule(m.id)} data-end-remove={m.id}>
+                <Button
+                  variant="ghost"
+                  className={wrapButtonClass}
+                  onClick={() => onRemoveModule(m.id)}
+                  aria-label={t('modules.publishers.end.removeNamed', { module: moduleName(m, i18n.language) })}
+                  data-end-remove={m.id}
+                >
                   {t('modules.publishers.end.remove')}
                 </Button>
               </li>

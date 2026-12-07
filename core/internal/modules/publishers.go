@@ -398,8 +398,24 @@ func (h *Handler) removePublisher(w http.ResponseWriter, r *http.Request, p acce
 		return
 	}
 	if !ok {
-		writeError(w, http.StatusNotFound, "not_found")
-		return
+		// No row, but the supervisor may still keep a key entered in the
+		// browser (the answer to adding it got lost, or an older database
+		// was restored): it must end here too, not only on the server.
+		known, err := sup.Publishers(ctx)
+		if err != nil {
+			h.unavailable(w, r, "reading the publishers", err)
+			return
+		}
+		i := slices.IndexFunc(known, func(k SupervisorPublisher) bool { return k.Publisher == name })
+		switch {
+		case i < 0:
+			writeError(w, http.StatusNotFound, "not_found")
+			return
+		case known[i].Source != SourceBrowser:
+			writeError(w, http.StatusConflict, "server_managed")
+			return
+		}
+		s = subscription{Publisher: name, Fingerprint: known[i].Fingerprint}
 	}
 	details := map[string]string{"fingerprint": s.Fingerprint, "host": hostOf(s.URL)}
 	if _, err := h.opts.Audit.Append(ctx, audit.Entry{Actor: audit.Actor{Type: audit.ActorUser, ID: p.ID}, Action: ActionPublisherRemoved,
@@ -425,6 +441,35 @@ func (h *Handler) removePublisher(w http.ResponseWriter, r *http.Request, p acce
 	}
 	h.notifyManagers(ctx, "removed", name, s.Fingerprint)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// fetchPublisher fetches the catalog of a subscription now ("Fetch now"
+// after the publisher fixed its catalog) and answers the result, or
+// FetchPending as adding does. It only reads from an address already
+// subscribed to, so it needs no fresh session.
+func (h *Handler) fetchPublisher(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	name := r.PathValue("publisher")
+	if !ValidPublisher(name) {
+		writeError(w, http.StatusBadRequest, "invalid_publisher")
+		return
+	}
+	if h.publisherSupervisor(w) == nil {
+		return
+	}
+	ctx := r.Context()
+	s, ok, err := h.subscription(ctx, name)
+	if err != nil {
+		h.log.ErrorContext(ctx, "modules api: reading the subscriptions failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	if !ok {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Result string `json:"result"`
+	}{h.fetchFirst(ctx, name, s.URL)})
 }
 
 // notifyManagers tells every account that manages modules that publisher

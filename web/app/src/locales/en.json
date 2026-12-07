@@ -2388,7 +2388,8 @@
     "phone": {
       "add": "Adding works on a computer.",
       "update": "Updating works on a computer.",
-      "change": "Changes work on a computer."
+      "change": "Changes work on a computer.",
+      "publishers": "Adding a publisher or ending a subscription works on a computer."
     },
     "catalog": {
       "intro": "You can add these modules. Each says who publishes it.",
@@ -2538,7 +2539,7 @@
         "invalid_catalog": "Catalog invalid or older than the previous one"
       },
       "errors": {
-        "invalid_publisher": "This short name does not work: 3 to 32 characters, only lowercase letters, digits and hyphens, and not “vereinos”.",
+        "invalid_publisher": "This short name does not work: 3 to 32 characters, only lowercase letters, digits and hyphens, starting with a letter, not with “vereinos”.",
         "invalid_url": "This address does not work. It must start with https:// and have at most 512 characters.",
         "invalid_key": "This key does not work. It is one line starting with “ssh-ed25519”.",
         "publisher_exists": "There already is a publisher with this short name.",
@@ -2558,7 +2559,8 @@
         "modules_other": "These {{count}} modules of {{publisher}} are installed. They keep running but get no more updates:",
         "remove": "Remove",
         "cancel": "Cancel",
-        "confirm": "End subscription"
+        "confirm": "End subscription",
+        "removeNamed": "Remove {{module}}"
       },
       "wizard": {
         "title": {
@@ -2574,7 +2576,7 @@
           "address": "The publisher sees the address of your server when VereinOS fetches its catalog, once a day."
         },
         "name": "Short name",
-        "nameHint": "What the publisher calls itself, for example “beekeepers”. Lowercase letters, digits and hyphens.",
+        "nameHint": "What the publisher calls itself, for example “beekeepers”. 3 to 32 characters: lowercase letters, digits and hyphens, starting with a letter, not with “vereinos”.",
         "urlHint": "The address of its catalog, starting with https://. The publisher gives it to you.",
         "key": "Key",
         "keyHint": "One line starting with “ssh-ed25519”. The publisher gives it to you.",
@@ -2582,8 +2584,8 @@
         "problem": {
           "name": {
             "empty": "Enter a short name.",
-            "vereinos": "The short name must not start with “vereinos”.",
-            "form": "3 to 32 characters: lowercase letters, digits and hyphens, starting with a letter."
+            "vereinos": "The short name must not start with “vereinos”. 3 to 32 characters: lowercase letters, digits and hyphens, starting with a letter.",
+            "form": "3 to 32 characters: lowercase letters, digits and hyphens, starting with a letter, not with “vereinos”."
           },
           "url": {
             "empty": "Enter the address of the catalog.",
@@ -2604,11 +2606,22 @@
           "ok": "The catalog of {{publisher}} is here. You find its modules under “Add”.",
           "unchanged": "The catalog of {{publisher}} is here. You find its modules under “Add”.",
           "pending": "VereinOS is fetching the catalog of {{publisher}} right now. Its modules will appear under “Add” shortly.",
-          "unreachable": "The catalog of {{publisher}} was not reachable. VereinOS will try again tomorrow. Check the address with the publisher.",
-          "too_large": "The catalog of {{publisher}} is too large and was not taken. Let the publisher know.",
-          "invalid_signature": "The catalog of {{publisher}} does not match the key and was not taken. Check the key with the publisher.",
-          "invalid_catalog": "The catalog of {{publisher}} is invalid and was not taken. Let the publisher know."
-        }
+          "unreachable": "The catalog of {{publisher}} was not reachable. Check the address with the publisher. If it is wrong, choose “Correct the details”. Otherwise VereinOS will try again tomorrow, or you get it in the list with “Fetch now”.",
+          "too_large": "The catalog of {{publisher}} is too large and was not taken. Let the publisher know. Once it is fixed, get it in the list with “Fetch now”. If the address is wrong, choose “Correct the details”.",
+          "invalid_signature": "The catalog of {{publisher}} does not match the key and was not taken. Check the key and the address with the publisher and choose “Correct the details”.",
+          "invalid_catalog": "The catalog of {{publisher}} is invalid and was not taken. Let the publisher know. Once it is fixed, get it in the list with “Fetch now”. If the address is wrong, choose “Correct the details”."
+        },
+        "correct": "Correct the details",
+        "replaces": "The subscription to “{{publisher}}” with the previous details is ended and created again with these details."
+      },
+      "fetchNow": "Fetch now",
+      "fetching": "Fetching …",
+      "fetchPending": "VereinOS is still fetching the catalog. The result will show here shortly.",
+      "fixHint": "If the address or the key is wrong, end the subscription and add the publisher again with the right details. Once the publisher fixed its catalog, get it with “Fetch now”.",
+      "resume": {
+        "text": "You started adding a publisher.",
+        "named": "You started adding the publisher “{{publisher}}”.",
+        "button": "Continue"
       }
     }
   },

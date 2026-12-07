@@ -14,13 +14,17 @@ VereinOS hat ein solches Modul nicht geprüft. Es läuft abgeschottet wie jedes 
 
 Wer Module verwalten darf, fügt einen Anbieter unter **Verwaltung → Module** im Reiter **Anbieter** hinzu. Der Assistent **Anbieter hinzufügen** fragt nach drei Angaben, die dir der Anbieter nennt:
 
-- einem **Kurznamen**, etwa `imkerbund` (Kleinbuchstaben, Ziffern und Bindestriche; nie `vereinos`),
+- einem **Kurznamen**, etwa `imkerbund` (3 bis 32 Zeichen: Kleinbuchstaben, Ziffern und Bindestriche, beginnt mit einem Buchstaben, nicht mit `vereinos`),
 - der **Adresse** seines Katalogs, die mit `https://` beginnt,
 - seinem **Schlüssel**, einer Zeile, die mit `ssh-ed25519` beginnt.
 
 Der Assistent zeigt dazu den **Fingerabdruck** des Schlüssels in Vierergruppen. Hat dir der Anbieter einen Fingerabdruck genannt, etwa am Telefon, vergleiche ihn; das ist keine Pflicht, schützt aber vor einem untergeschobenen Schlüssel. Zum Hinzufügen bestätigst du dich mit deinem Passkey; an einem Vereinsterminal geht das nicht. Danach holt VereinOS sofort den ersten Katalog und zeigt, ob es geklappt hat. Seine Module stehen dann unter **Hinzufügen**, mit dem Kennzeichen **Nicht von VereinOS**.
 
-Ab dann holt VereinOS den Katalog einmal am Tag. Dabei sieht der Anbieter die Adresse eures Servers und die Uhrzeit, keine Angaben über Mitglieder. Den Katalog nimmt VereinOS nur an, wenn er mit dem Schlüssel des Anbieters unterschrieben ist und nicht älter als der bisherige. In der Liste steht bei jedem Anbieter, wann der letzte Abruf war und wie er ausging.
+**Später** merkt sich Kurzname, Adresse und Schlüssel in diesem Browser, etwa wenn du den Anbieter erst nach dem Schlüssel fragen musst. Öffnest du den Reiter **Anbieter** wieder, geht es mit **Fortsetzen** weiter. **Jetzt nicht** vergisst die Angaben. Am Handy siehst du die Liste; hinzufügen und beenden geht am Computer.
+
+Klappt der erste Abruf nicht, etwa weil die Adresse einen Tippfehler hat oder der Schlüssel nicht passt, wähle **Angaben korrigieren**: Deine Angaben bleiben stehen, und beim erneuten Hinzufügen ersetzt VereinOS das gerade angelegte Abo. Später geht das so: **Abo beenden** und den Anbieter mit den richtigen Angaben neu hinzufügen. Hat der Anbieter nur seinen Katalog repariert, holst du ihn in der Liste mit **Jetzt abrufen**, ohne auf den nächsten Tag zu warten.
+
+Ab dann holt VereinOS den Katalog einmal am Tag. Dabei sieht der Anbieter die Adresse eures Servers und die Uhrzeit, keine Angaben über Mitglieder. Der Katalog muss öffentlich im Internet liegen: Adressen im eigenen Netz (etwa `192.168.…` oder `10.…`) ruft VereinOS nicht ab. Den Katalog nimmt VereinOS nur an, wenn er mit dem Schlüssel des Anbieters unterschrieben ist und nicht älter als der bisherige. In der Liste steht bei jedem Anbieter, wann der letzte Abruf war und wie er ausging.
 
 Jedes Hinzufügen steht im Prüfprotokoll, und alle, die Module verwalten dürfen, bekommen eine Mitteilung. Ein Anbieter kann nie Module von VereinOS ersetzen oder für VereinOS unterschreiben. Ein Modul bekommt nur die Rechte, denen du beim Installieren zustimmst, und lässt sich jederzeit wieder **entfernen**.
 

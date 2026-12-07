@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"sync"
 	"testing"
@@ -382,7 +383,8 @@ func TestRemovePublisherAPI(t *testing.T) {
 		code      string
 	}{
 		{"stale", PublishersPath + "/acme", 403, "reauth_required"},
-		{"admin", PublishersPath + "/etc", 404, "not_found"},
+		{"admin", PublishersPath + "/etc", 409, "server_managed"},
+		{"admin", PublishersPath + "/nobody", 404, "not_found"},
 		{"admin", PublishersPath + "/vereinos", 400, "invalid_publisher"},
 	} {
 		if rec := do(t, e.h, tc.who, http.MethodDelete, tc.path, ""); rec.Code != tc.status || errorCode(t, rec) != tc.code {
@@ -404,6 +406,31 @@ func TestRemovePublisherAPI(t *testing.T) {
 	sent := e.notify.all()
 	if len(sent) != 4 || !strings.Contains(sent[3].Title["en"], "acme") || sent[3].Key == sent[0].Key {
 		t.Fatalf("notifications %+v", sent)
+	}
+}
+
+// A key the supervisor keeps from the browser without a row in the core
+// (the answer to adding it got lost) ends like a subscription, and the
+// publisher can be added again.
+func TestRemoveOrphanedPublisher(t *testing.T) {
+	key, fp := testKeyLine(t)
+	e := newPubEnv(t)
+	e.pubs.known["acme"] = SupervisorPublisher{Publisher: "acme", Source: SourceBrowser, Fingerprint: fp}
+	if rec := do(t, e.h, "admin", http.MethodDelete, PublishersPath+"/acme", ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("remove: %d %s", rec.Code, rec.Body)
+	}
+	if ev := e.ev.all(); strings.Join(ev, ",") != "audit "+ActionPublisherRemoved+",supervisor remove acme" {
+		t.Fatalf("order %q", ev)
+	}
+	entry := e.audit.all()[0]
+	if entry.Target != (audit.Target{Type: "publisher", ID: "acme"}) || entry.Details["fingerprint"] != fp || entry.Details["host"] != "" {
+		t.Fatalf("audit %+v", entry)
+	}
+	if sent := e.notify.all(); len(sent) != 2 || !strings.Contains(sent[0].Title["de"], "acme") {
+		t.Fatalf("notifications %+v", sent)
+	}
+	if rec := do(t, e.h, "admin", http.MethodPost, PublishersPath, addBody("acme", e.url("/catalog.json"), key)); rec.Code != http.StatusCreated {
+		t.Fatalf("add again: %d %s", rec.Code, rec.Body)
 	}
 }
 
@@ -486,6 +513,42 @@ func TestFetchCatalog(t *testing.T) {
 	e.pubs.importErr = errors.New("socket gone")
 	if code := e.h.fetchOne(ctx, "acme", e.url("/catalog.json")); code != "" || lastResult(t, e.h, "acme") != FetchTooLarge {
 		t.Fatalf("supervisor away: %q %q", code, lastResult(t, e.h, "acme"))
+	}
+}
+
+// "Fetch now": POST PublishersPath/{p}/fetch fetches at once, also
+// without a fresh session, and answers the result.
+func TestFetchPublisherNow(t *testing.T) {
+	e := newPubEnv(t)
+	ctx := context.Background()
+	if _, err := e.h.opts.Store.DB().ExecContext(ctx, `INSERT INTO module_publishers (publisher, url, fingerprint, created_at) VALUES ('acme', ?, 'SHA256:x', '2026-12-07T09:00:00Z')`,
+		e.url("/catalog.json")); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		who, path string
+		status    int
+		code      string
+	}{
+		{"member", PublishersPath + "/acme/fetch", 403, ""},
+		{"admin", PublishersPath + "/nobody/fetch", 404, "not_found"},
+		{"admin", PublishersPath + "/vereinos/fetch", 400, "invalid_publisher"},
+	} {
+		rec := do(t, e.h, tc.who, http.MethodPost, tc.path, "")
+		if rec.Code != tc.status || (tc.code != "" && errorCode(t, rec) != tc.code) {
+			t.Fatalf("%s %s: %d %s", tc.who, tc.path, rec.Code, rec.Body)
+		}
+	}
+	if e.pubs.imports() != 0 {
+		t.Fatal("fetched without a subscription")
+	}
+	rec := do(t, e.h, "stale", http.MethodPost, PublishersPath+"/acme/fetch", "")
+	var got struct{ Result string }
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.Result != FetchOK {
+		t.Fatalf("fetch: %d %s", rec.Code, rec.Body)
+	}
+	if e.pubs.imports() != 1 || lastResult(t, e.h, "acme") != FetchOK {
+		t.Fatalf("imports %d, result %q", e.pubs.imports(), lastResult(t, e.h, "acme"))
 	}
 }
 
@@ -577,6 +640,34 @@ func TestCheckCatalogURL(t *testing.T) {
 	} {
 		if got := CheckCatalogURL(tc.url); got != tc.want {
 			t.Errorf("%q: %v, want %v", tc.url, got, tc.want)
+		}
+	}
+}
+
+func TestRefusedIP(t *testing.T) {
+	for _, tc := range []struct {
+		ip      string
+		refused bool
+	}{
+		{"127.0.0.1", true},
+		{"::1", true},
+		{"169.254.169.254", true},
+		{"fe80::1", true},
+		{"0.0.0.0", true},
+		{"224.0.0.1", true},
+		{"10.1.2.3", true},
+		{"172.16.0.1", true},
+		{"192.168.1.10", true},
+		{"fd00::1", true},
+		{"100.64.0.1", true},
+		{"64:ff9b::7f00:1", true},
+		{"::ffff:192.168.1.1", true},
+		{"93.184.215.14", false},
+		{"2a01:4f8::1", false},
+		{"100.128.0.1", false},
+	} {
+		if got := refusedIP(netip.MustParseAddr(tc.ip)); got != tc.refused {
+			t.Errorf("%s: refused %v, want %v", tc.ip, got, tc.refused)
 		}
 	}
 }

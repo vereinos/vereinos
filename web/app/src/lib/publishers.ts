@@ -99,6 +99,78 @@ export async function removePublisher(publisher: string): Promise<void> {
   await apiCall('DELETE', `${PUBLISHERS}/${encodeURIComponent(publisher)}`);
 }
 
+/** Fetches the catalog of a subscription now; the result, or "pending" after about 20 seconds. 404 not_found. */
+export async function fetchPublisherNow(publisher: string): Promise<FirstFetch> {
+  const body = (await apiCall('POST', `${PUBLISHERS}/${encodeURIComponent(publisher)}/fetch`, undefined, undefined, 45_000)) as Record<string, unknown> | null;
+  const result = body?.result;
+  if (result !== 'pending' && !(FETCH_RESULTS as readonly unknown[]).includes(result)) throw new Error('invalid answer');
+  return result as FirstFetch;
+}
+
+/** The steps of the assistant "Add publisher" a draft can resume at. */
+export type DraftStep = 'explain' | 'details' | 'confirm';
+
+/**
+ * What "Later" keeps of the assistant in this browser: short name,
+ * address and key are public details of the publisher, nothing secret.
+ * replaces is the short name of a subscription the person added in the
+ * assistant and is correcting: adding again ends it first.
+ */
+export interface PublisherDraft {
+  step: DraftStep;
+  name: string;
+  url: string;
+  key: string;
+  replaces?: string;
+}
+
+const DRAFT_KEY = 'vos.modulePublishers.draft';
+
+function storage(): Storage | undefined {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined; // blocked, e.g. by privacy settings
+  }
+}
+
+/** The draft "Later" kept, or null. */
+export function loadPublisherDraft(): PublisherDraft | null {
+  try {
+    const raw = storage()?.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw) as Record<string, unknown>;
+    if (
+      (d.step !== 'explain' && d.step !== 'details' && d.step !== 'confirm') ||
+      typeof d.name !== 'string' ||
+      typeof d.url !== 'string' ||
+      typeof d.key !== 'string' ||
+      (d.replaces !== undefined && typeof d.replaces !== 'string')
+    ) {
+      return null;
+    }
+    return { step: d.step, name: d.name, url: d.url, key: d.key, ...(typeof d.replaces === 'string' ? { replaces: d.replaces } : {}) };
+  } catch {
+    return null;
+  }
+}
+
+export function savePublisherDraft(d: PublisherDraft): void {
+  try {
+    storage()?.setItem(DRAFT_KEY, JSON.stringify(d));
+  } catch {
+    // full or blocked: "Later" then only lasts while the page is open
+  }
+}
+
+export function clearPublisherDraft(): void {
+  try {
+    storage()?.removeItem(DRAFT_KEY);
+  } catch {
+    // blocked: nothing was kept
+  }
+}
+
 /** Why name cannot be the short name of a publisher, or null. */
 export function publisherNameProblem(name: string): 'empty' | 'vereinos' | 'form' | null {
   if (name === '') return 'empty';

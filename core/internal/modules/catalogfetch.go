@@ -57,13 +57,22 @@ func CheckCatalogURL(raw string) bool {
 		u.RawQuery == "" && !u.ForceQuery && u.Fragment == "" && !strings.Contains(raw, "#") && u.Opaque == ""
 }
 
+// Networks a catalog is never fetched from besides those netip names:
+// shared address space of carriers (CGNAT) and NAT64, which may translate
+// to any IPv4 address, loopback and link-local as well.
+var (
+	cgnat = netip.MustParsePrefix("100.64.0.0/10")
+	nat64 = netip.MustParsePrefix("64:ff9b::/96")
+)
+
 // refusedIP reports whether the core never connects to ip for a catalog:
-// loopback, link-local (also the cloud metadata address), unspecified and
-// multicast.
+// loopback, link-local (also the cloud metadata address), private networks
+// (RFC 1918, IPv6 ULA), CGNAT, NAT64, unspecified and multicast. A catalog
+// is public; this keeps the fetch from probing the network of the server.
 func refusedIP(ip netip.Addr) bool {
 	ip = ip.Unmap()
 	return ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() ||
-		ip.IsInterfaceLocalMulticast()
+		ip.IsInterfaceLocalMulticast() || ip.IsPrivate() || cgnat.Contains(ip) || nat64.Contains(ip)
 }
 
 // catalogFetcher fetches catalogs of publishers over https.

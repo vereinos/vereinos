@@ -319,7 +319,7 @@
     "notify": {
       "added": {
         "title": "New module publisher: {{publisher}}",
-        "text": "The publisher \"{{publisher}}\" was added (key {{fingerprint}}). Its modules are now under Modules → Add. If none of you did this, end the subscription under Modules → Publishers and check the audit log."
+        "text": "The publisher \"{{publisher}}\" was added (key {{fingerprint}}). Its modules are now under Administration → Modules → Add. If none of you did this, end the subscription under Administration → Modules → Publishers and check the audit log."
       },
       "removed": {
         "title": "Subscription ended: {{publisher}}",

@@ -239,6 +239,7 @@ func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 	h.mux.HandleFunc("GET "+PublishersPath, h.manage(false, h.listPublishers))
 	h.mux.HandleFunc("POST "+PublishersPath, h.managePublishers(h.addPublisher))
 	h.mux.HandleFunc("DELETE "+PublishersPath+"/{publisher}", h.managePublishers(h.removePublisher))
+	h.mux.HandleFunc("POST "+PublishersPath+"/{publisher}/fetch", h.manage(false, h.fetchPublisher))
 	return h, nil
 }
 

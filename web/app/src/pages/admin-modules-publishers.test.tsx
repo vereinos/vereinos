@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { calls, click, jsonResponse, renderApp, rightsOnly, stubApi, until, warmUp } from '@/test/render';
+import { calls, click, jsonResponse, renderApp, rightsOnly, stubApi, unmountAll, until, warmUp } from '@/test/render';
+import { PHONE, setDevice } from '@/test/media';
 import { stubWebAuthn } from '@/test/webauthn';
 
 // Verwaltung → Module → Anbieter: the list, the assistant "Anbieter
@@ -138,7 +139,7 @@ describe('publishers of modules', () => {
     expect(main().querySelector('[data-publishers]')).toBeNull();
   });
 
-  it('explains, keeps what was typed on "Später" and forgets it on "Jetzt nicht"', async () => {
+  it('explains, keeps what was typed on "Später" across a reload and forgets it on "Jetzt nicht"', async () => {
     const mock = setup();
     await open();
     await click(main().querySelector('[data-add-publisher]'));
@@ -154,14 +155,26 @@ describe('publishers of modules', () => {
 
     await click(button(openDialog(), 'Weiter'));
     await type(field('publisher'), 'neu-bund');
+    await type(field('url'), URL_);
     await click(openDialog().querySelector('[data-wizard-later]'));
     expect(noDialog()).toBe(true);
-    await click(main().querySelector('[data-add-publisher]'));
+
+    // The page is opened again later: the assistant goes on where it was.
+    unmountAll();
+    await open();
+    expect(main().querySelector('[data-add-publisher]')).toBeNull();
+    expect(norm(main().querySelector('[data-wizard-resume]')?.textContent)).toContain('den Anbieter „neu-bund“ hinzuzufügen');
+    await click(main().querySelector('[data-wizard-continue]'));
     expect(step()).toBe('details');
     expect(field('publisher').value).toBe('neu-bund');
+    expect(field('url').value).toBe(URL_);
 
     await click(openDialog().querySelector('[data-wizard-not-now]'));
     expect(noDialog()).toBe(true);
+    expect(main().querySelector('[data-wizard-resume]')).toBeNull();
+    unmountAll();
+    await open();
+    expect(main().querySelector('[data-wizard-resume]')).toBeNull();
     await click(main().querySelector('[data-add-publisher]'));
     expect(step()).toBe('explain');
     await click(button(openDialog(), 'Weiter'));
@@ -269,6 +282,55 @@ describe('publishers of modules', () => {
     expect(noDialog()).toBe(true);
   });
 
+  it('corrects the details after a failed first fetch and replaces the subscription', async () => {
+    const bodies: unknown[] = [];
+    let n = 0;
+    const mock = setup({
+      [`POST ${PUBLISHERS}`]: (init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return jsonResponse({ publisher: imkerbund({ publisher: 'neu-bund' }), first_fetch: n++ === 0 ? 'unreachable' : 'ok' }, 201);
+      },
+      [`DELETE ${PUBLISHERS}/neu-bund`]: () => new Response(null, { status: 204 }),
+    });
+    await open();
+    await toConfirm();
+    await click(openDialog().querySelector('[data-wizard-add]'));
+    await until(() => openDialog().querySelector('[data-first-fetch="unreachable"]') !== null);
+    expect(norm(openDialog().textContent)).toContain('wähle „Angaben korrigieren“');
+    await click(openDialog().querySelector('[data-wizard-correct]'));
+    expect(step()).toBe('details');
+    expect(field('url').value).toBe(URL_);
+    await type(field('url'), 'https://katalog.imkerbund.example/richtig.json');
+    await act(async () => openDialog().querySelector('form')!.requestSubmit());
+    expect(openDialog().querySelector('[data-wizard-replaces="neu-bund"]')).not.toBeNull();
+    await click(openDialog().querySelector('[data-wizard-add]'));
+    await until(() => openDialog().querySelector('[data-first-fetch="ok"]') !== null);
+    expect(openDialog().querySelector('[data-wizard-correct]')).toBeNull();
+    const changes = calls(mock).filter((c) => !c.startsWith('GET'));
+    expect(changes).toEqual([`POST ${PUBLISHERS}`, `DELETE ${PUBLISHERS}/neu-bund`, `POST ${PUBLISHERS}`]);
+    expect(bodies[1]).toEqual({ publisher: 'neu-bund', url: 'https://katalog.imkerbund.example/richtig.json', key: `${KEY} imker@example` });
+  });
+
+  it('fetches a failed catalog again with "Jetzt abrufen" and says how to correct it', async () => {
+    let fetched = false;
+    const mock = setup({
+      [`GET ${PUBLISHERS}`]: () => jsonResponse({ publishers: [imkerbund({ last_fetch_result: fetched ? 'ok' : 'unreachable' }), SERVER] }),
+      [`POST ${PUBLISHERS}/imkerbund/fetch`]: () => {
+        fetched = true;
+        return jsonResponse({ result: 'ok' });
+      },
+    });
+    await open();
+    const bund = () => main().querySelector('[data-publisher-entry="imkerbund"]')!;
+    expect(bund().querySelector('[data-fix-hint]')?.textContent).toContain('beende das Abo und füge den Anbieter mit den richtigen Angaben neu hinzu');
+    expect(main().querySelector('[data-publisher-entry="acme"] [data-fetch-now]')).toBeNull();
+    await click(bund().querySelector('[data-fetch-now="imkerbund"]'));
+    await until(() => bund().querySelector('[data-last-fetch="ok"]') !== null);
+    expect(bund().querySelector('[data-fetch-now]')).toBeNull();
+    expect(bund().querySelector('[data-fix-hint]')).toBeNull();
+    expect(calls(mock)).toContain(`POST ${PUBLISHERS}/imkerbund/fetch`);
+  });
+
   it('ends a subscription after asking, names its modules and leads to "Entfernen"', async () => {
     stubWebAuthn();
     let n = 0;
@@ -285,7 +347,8 @@ describe('publishers of modules', () => {
     expect(norm(dialog.textContent)).toContain('läuft weiter, bekommt aber keine Updates mehr');
     expect(norm(dialog.querySelector('[data-end-modules]')?.textContent)).toContain('Stockkarte');
 
-    // "Entfernen" opens the dialog of the module instead.
+    // "Entfernen" names its module for screen readers and opens its dialog instead.
+    expect(dialog.querySelector('[data-end-remove="stock"]')?.getAttribute('aria-label')).toBe('Stockkarte entfernen');
     await click(dialog.querySelector('[data-end-remove="stock"]'));
     dialog = openDialog();
     expect(dialog.querySelector('h2')?.textContent).toContain('Stockkarte');
@@ -313,10 +376,31 @@ describe('publishers of modules', () => {
   it('offers to try again when the list cannot be loaded, and shows an empty list calmly', async () => {
     setup({ [`GET ${PUBLISHERS}`]: () => jsonResponse({ error: 'supervisor_unavailable' }, 503) });
     await open();
-    expect(main().querySelector('[data-publishers-error]')?.textContent).toContain('konnten nicht geladen werden');
+    expect(main().querySelector('[data-publishers-error]')?.textContent).toContain('Die Modulverwaltung antwortet gerade nicht.');
+    setup({ [`GET ${PUBLISHERS}`]: () => jsonResponse({ error: 'internal' }, 500) });
+    await click(button(main(), 'Erneut versuchen'));
+    await until(() => (main().querySelector('[data-publishers-error]')?.textContent ?? '').includes('konnten nicht geladen werden'));
     setup({}, []);
     await click(button(main(), 'Erneut versuchen'));
     await until(() => main().querySelector('[data-publishers-empty]') !== null);
     expect(main().querySelector('[data-publishers-empty]')?.textContent).toContain('noch keinen weiteren Anbieter');
+  });
+
+  it('names a missing module management when loading, without trying again', async () => {
+    setup({ [`GET ${PUBLISHERS}`]: () => jsonResponse({ error: 'supervisor_off' }, 503) });
+    await open();
+    const error = main().querySelector('[data-publishers-error]')!;
+    expect(error.textContent).toContain('Die Modulverwaltung ist auf diesem Server nicht eingerichtet.');
+    expect(error.querySelector('button')).toBeNull();
+  });
+
+  it('keeps the list on a phone and says that changing works on a computer', async () => {
+    setDevice(PHONE);
+    const mock = setup();
+    await open();
+    expect(main().querySelector('[data-publishers] [data-phone-note]')?.textContent).toBe('Anbieter hinzufügen oder ein Abo beenden geht am Computer.');
+    expect(main().querySelector('[data-publisher-entry="imkerbund"]')).not.toBeNull();
+    expect(main().querySelector('[data-add-publisher], [data-end-subscription], [data-fetch-now]')).toBeNull();
+    expect(calls(mock).filter((c) => !c.startsWith('GET'))).toEqual([]);
   });
 });

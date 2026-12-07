@@ -306,7 +306,7 @@ func (h *publishersHandler) store(p, key string) error {
 			return err
 		}
 	}
-	if err := os.RemoveAll(catalogDirOf(h.dir, p)); err != nil {
+	if err := removeCatalogDir(catalogDirOf(h.dir, p)); err != nil {
 		return err
 	}
 	data, err := json.Marshal(storedPublisher{Publisher: p, Key: key})
@@ -314,6 +314,35 @@ func (h *publishersHandler) store(p, key string) error {
 		return err
 	}
 	return writeFileAtomic(storedPublisherPath(h.files.stored, p), append(data, '\n'))
+}
+
+// removeCatalogDir deletes the catalog folder sdir of a publisher under
+// the lock an import takes: `vos-supervisor catalog import` on the server
+// runs outside the socket and its mutex.
+func removeCatalogDir(sdir string) (err error) {
+	if _, err := os.Lstat(sdir); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	unlock, err := lock(sdir)
+	if err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(sdir)
+	if err != nil {
+		return errors.Join(err, unlock())
+	}
+	for _, e := range entries {
+		if e.Name() == lockName {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(sdir, e.Name())); err != nil {
+			return errors.Join(err, unlock())
+		}
+	}
+	if err := unlock(); err != nil {
+		return err
+	}
+	return os.Remove(sdir)
 }
 
 func (h *publishersHandler) remove(w http.ResponseWriter, p string) {
@@ -339,7 +368,7 @@ func (h *publishersHandler) remove(w http.ResponseWriter, p string) {
 		writeStatusError(w, http.StatusInternalServerError, "internal")
 		return
 	}
-	if err := os.RemoveAll(catalogDirOf(h.dir, p)); err != nil {
+	if err := removeCatalogDir(catalogDirOf(h.dir, p)); err != nil {
 		h.log.Error("removing the catalog of a publisher failed", "publisher", p, "err", err)
 		writeStatusError(w, http.StatusInternalServerError, "internal")
 		return

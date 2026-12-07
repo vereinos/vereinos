@@ -319,7 +319,7 @@
     "notify": {
       "added": {
         "title": "Neuer Modul-Anbieter: {{publisher}}",
-        "text": "Der Anbieter „{{publisher}}“ wurde hinzugefügt (Schlüssel {{fingerprint}}). Seine Module stehen jetzt unter Module → Hinzufügen. Wenn das niemand von euch war, beende das Abo unter Module → Anbieter und sieh im Prüfprotokoll nach."
+        "text": "Der Anbieter „{{publisher}}“ wurde hinzugefügt (Schlüssel {{fingerprint}}). Seine Module stehen jetzt unter Verwaltung → Module → Hinzufügen. Wenn das niemand von euch war, beende das Abo unter Verwaltung → Module → Anbieter und sieh im Prüfprotokoll nach."
       },
       "removed": {
         "title": "Abo beendet: {{publisher}}",

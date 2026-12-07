@@ -37,7 +37,7 @@ func TestNoCoreImports(t *testing.T) {
 			}
 			for _, imp := range f.Imports {
 				path, _ := strconv.Unquote(imp.Path.Value)
-				if strings.HasPrefix(path, internal) && !allowed[path] && !(testOnly[path] && filepath.Base(file) == "publisher_e2e_test.go") {
+				if strings.HasPrefix(path, internal) && !allowed[path] && !(testOnly[path] && file == "publisher_e2e_test.go") {
 					t.Errorf("%s imports %s", file, path)
 				}
 			}

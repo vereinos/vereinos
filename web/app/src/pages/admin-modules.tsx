@@ -1046,6 +1046,7 @@ export function AdminModulesPage() {
               {tab === 'publishers' && (
                 <ModulePublishers
                   canAct={canAct}
+                  phone={phone}
                   withReauth={withReauth}
                   onShowAdd={() => selectTab('add')}
                   onRemoveModule={(id) => {
