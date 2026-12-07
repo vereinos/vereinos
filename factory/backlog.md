@@ -14,13 +14,15 @@ Am 2026-12-02 hat der Maintainer die Fabrik angehalten und das Backlog neu schne
 
 ### Stapel 3 – nächstes Release: Community Store (Maintainer 2026-12-07)
 
+**Stapel 3 ist komplett gemergt (2026-12-07): Stufe 1 e5b8e76a, Rückbau 8e4f22da, Stufe 2 siehe unten.**
+
 Entscheidung 2026-12-07 (Maintainer): Offener Store mit Abos – die Administration abonniert Kataloge anderer Anbieter (Adresse und Schlüssel) in der Oberfläche statt nur von Hand über `/etc/vereinos/allowed_signers` und `catalog import`. Kommt ins nächste Release; die Spec wird dem Maintainer vor dem Bau vorgelegt.
 
 Entscheidung 2026-12-07 (Maintainer, Grundlage des Community Store): Keine zentrale Struktur, die Anbieter vorgibt oder freigibt – kein von VereinOS signiertes Anbieter-Verzeichnis. Die Administration trägt beliebige Anbieter selbst im Browser ein, ohne Befehle am Server (Zielgruppe: Vereinsleitung, keine Informatiker). Gegen fehlerhafte Module hilft der Rückbau (Rückweg auf die vorige Version, Entfernen). Damit entfällt die Regel „ein übernommener Kern kann keinen Herausgeber eintragen“; ausgeglichen wird mit frischer Passkey-Bestätigung, Benachrichtigung aller Admins, Prüfprotokoll, Zustimmungsdialog und Isolation der Module.
 
 - [x] Kern/Supervisor Community Store: Kataloge Dritter in der Oberfläche abonnieren (Herausgeber mit Schlüssel und Katalog-Adresse eintragen, Fingerabdruck auf zweitem Weg bestätigen, Abo entfernen/widerrufen), Kataloge regelmäßig abrufen und prüfen, Module auf der Modulseite nach Herkunft filtern („Von VereinOS“ / Herausgeber), Detailseite zeigt den Herausgeber; Sicherheitsmodell aus docs/supervisor-schnittstelle.md#kataloge-dritter wahren (ein übernommener Kern darf keinen Herausgeber eintragen und keinen Pin wählen); Anleitung für Anbieter (Katalog signieren, veröffentlichen) – Spec vor dem Bau dem Maintainer vorlegen (job community-store-cfb5)
 - [x] Community Store Stufe 3 – Rückbau im Browser (Grundlage des Store, Maintainer 2026-12-07): ein gelungenes Update eines Moduls in der Oberfläche auf die vorige Version zurücknehmen (heute geht der Supervisor nie auf eine ältere Version zurück) und ein abgebrochenes Update in der Oberfläche fortsetzen statt nur mit `vos-supervisor update <id> --rollback` am Server; für alle Module, auch die Dritter; Daten über den Update-Schnappschuss zurück (job rueckbau-im-browser-10ed)
-- [~] Community Store Stufe 2: Filter nach Herkunft auf der Modulseite („Von VereinOS“ / Anbieter) und Anleitung für Anbieter (Katalog signieren und veröffentlichen) – nach Stufe 1 (job community-store-stufe-2-bf9b)
+- [x] Community Store Stufe 2: Filter nach Herkunft auf der Modulseite („Von VereinOS“ / Anbieter) und Anleitung für Anbieter (Katalog signieren und veröffentlichen) – nach Stufe 1 (job community-store-stufe-2-bf9b)
 
 ### Stapel 2 – nächstes Release nach 2026.12.0 (Maintainer 2026-12-07)
 
