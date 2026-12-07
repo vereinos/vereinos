@@ -14,12 +14,14 @@ Am 2026-12-02 hat der Maintainer die Fabrik angehalten und das Backlog neu schne
 
 ### Stapel 2 – nächstes Release nach 2026.12.0 (Maintainer 2026-12-07)
 
+**Stapel 2 ist komplett gemergt (2026-12-07).**
+
 Release 2026.12.0 ist auf der VM getestet (keine Fehler). Anlass: Die Modul-Installation ist unübersichtlich. Vorschlag des Bedien-Reviews in `factory/jobs/_modulliste-ux/vorschlag.md`. Entscheidungen 2026-12-07: alle drei Jobs; technische Angaben auf eigener Detailseite je Modul; am Handy nur lesen; „Alle Module sichern“ zieht auf die Seite „Datensicherung“ (Verweis im Menü ⋮). Keine echten Fortschrittsschritte vom Supervisor.
 
 - [x] Kern Modulseite gliedern: Reiter Installiert / Hinzufügen / Updates, kompakte Karte (Name, Zustand, Kurzbeschreibung falls vorhanden, höchstens eine Hinweiszeile, Öffnen, Einstellungen, Menü ⋮), Detailseite je Modul mit zugeklappten technischen Angaben, Leiste für laufende Vorgänge, Texte ohne Technik, Handy nur lesen, „Alle Module sichern“ auf „Datensicherung“ (≤ 8 AK) (job modulseite-gliedern-98b3)
 - [x] Kern Test reparieren: `TestCatalogSign/floor_tag` (core/internal/supervisor) ist auf main rot, seit die Release-Pins 2026.12.0 in `packaging/module-images.json` stehen (erwartet nur „left out: spenden“, bekommt auch beitraege und finanzen); `./scripts/check` muss wieder grün sein (≤ 2 AK) (job test-catalogsign-floor-375b)
 - [x] Kern Kurzbeschreibung je Modul – **geändert 2026-12-07 (Maintainer): kein Manifestfeld, weil Supervisoren bis 2026.12.0 unbekannte Felder ablehnen und signierte Kataloge sonst brächen; die Texte der fünf eigenen Module stehen als Übersetzungen in der Oberfläche und kommen mit dem Job „Modulseite gliedern“. Ein Manifestfeld folgt mit Katalog-Format 2 (Entscheidung K2).**
-- [ ] Kern Installations-Assistent: Schritte „Was das Modul darf“, „Rollen“, „Zusammenfassung“, Fortschritt mit verstrichener Zeit („meist 1–2 Minuten“), Abschluss mit nächsten Schritten (Einstellungen, Rollen an Personen vergeben mit Link, Öffnen), „Später“/„Jetzt nicht“ – nach dem Job „Modulseite gliedern“ (≤ 8 AK)
+- [x] Kern Installations-Assistent: Schritte „Was das Modul darf“, „Rollen“, „Zusammenfassung“, Fortschritt mit verstrichener Zeit („meist 1–2 Minuten“), Abschluss mit nächsten Schritten (Einstellungen, Rollen an Personen vergeben mit Link, Öffnen), „Später“/„Jetzt nicht“ – nach dem Job „Modulseite gliedern“ (≤ 8 AK) (job installations-assistent-212b)
 
 ### Stapel 1 – zwingend fürs nächste Release
 
@@ -479,6 +481,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Release vorbereiten – fa8d6804 – Deployment: Finanzen freigegeben (nicht mehr in unreleased-modules), chat 2026.11.10 und imkerei 2026.11.21 ohne inhaltliche Änderung, packaging/module-images.json geleert (Pins schreibt das Release); Test catalogsign floor_tag liest bei leeren Pins die des Tags v2026.11.14
 - [ ] Kern Test reparieren: catalogsign floor_tag – ee883d38 – Deployment: scripts/catalog-sign lehnt doppelt gepinnte Module ab (Exit 1 vor dem Signieren); Test floor_tag liest die ausgelassenen Module aus der Ausgabe; Hinweis: für Kerne 2026.11.14 bleiben beitraege, finanzen und spenden aus dem signierten Katalog (Feld group)
 - [ ] Kern Modulseite gliedern – bdefa59d – Oberfläche: Reiter Installiert/Hinzufügen/Updates, Detailseite /verwaltung/module/:id (gleiche Rechte wie die Modulseite), Kurzbeschreibungen als Übersetzungen, Hinzufügen-Dialog mit allen Pflichtangaben und Passkey; „Alle Module sichern“ auf der Seite Datensicherung (modules.manage + Passkey); Rückfragetext backupAllDialog nennt noch SQLite/PostgreSQL
+- [ ] Kern Installations-Assistent – a8881e86 – Oberfläche: Assistent ersetzt den Hinzufügen-Dialog (Pflichtangaben und Passkey unverändert), Fortschritt mit Schritten, Abschluss mit nächsten Schritten; sessionStorage vos.modules.install an die Konto-ID gebunden und beim Abmelden gelöscht, localStorage vos.modules.next.<id> je Browser (nur Kennungen); 3 Prüfrunden
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
