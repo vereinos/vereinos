@@ -283,3 +283,9 @@ Doppelt zu einer Backlog-Zeile:
 
 - Finanzen F4b: „Zeuge der Zählung fehlt (witness immer false, kommt mit F3a-ii)“ – steht als Backlog-Zeile „Finanzen F3a-iii: Zeuge der Zählung“.
 - Finanzen F8-iv: „Liste „verknüpft statt gebucht“ inkl. gelöster Verknüpfungen mit Buchungskennung“ – steht als Backlog-Zeile „Finanzen F8-ii-f“.
+
+## Community Store (aus community-store-cfb5, niedrig, 2026-12-07)
+- Supervisor: Wettlauf zwischen unlock() und os.Remove(catalogs/<p>/) bei gleichzeitigem catalog import vom Server; Test für removeCatalogDir mit gehaltener Sperre; unbrauchbare /etc/vereinos/allowed_signers beim Hinzufügen nicht still übergehen
+- Oberfläche: Dialog „Abo beenden“ nach „Entfernen“ offen lassen bzw. Meldung bei fehlendem Modul; Schlüssel als .pub-Datei hochladen; „Verwerfen“ neben „Fortsetzen“; eigene Rückmeldung, wenn „Jetzt abrufen“ erneut scheitert; loadPublisherDraft(undefined) löscht nur bei fremdem Konto
+- Katalog im eigenen Vereinsnetz abonnieren (heute bewusst abgelehnt: private Adressbereiche) – nur falls Bedarf
+
