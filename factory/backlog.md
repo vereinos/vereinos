@@ -41,7 +41,7 @@ Die Liste „Nachträglich prüfen“ ist in `factory/nachpruefung.md` in 12 The
 
 ### Schritte des Maintainers fürs Release
 
-- [~] Release vorbereiten: Finanzen aus `packaging/unreleased-modules` freigeben; Chat auf 2026.11.10 und Imkerei auf 2026.11.21 anheben, weil ihre Image-Digests sich bei gleicher Version geändert haben (Testbau 2026.12.0, Entscheidung Maintainer 2026-12-07) (job release-vorbereiten-ed68)
+- [x] Release vorbereiten: Finanzen aus `packaging/unreleased-modules` freigeben; Chat auf 2026.11.10 und Imkerei auf 2026.11.21 anheben, weil ihre Image-Digests sich bei gleicher Version geändert haben (Testbau 2026.12.0, Entscheidung Maintainer 2026-12-07) (job release-vorbereiten-ed68)
 
 - [ ] Installation: Abnahme auf einer echten Debian-13-VM (Akzeptanzkriterium 11 aus debian-paket-ad94) – `install.sh` von Anfang bis Ende, Modul aus dem Katalog installieren, Backup erstellen; Ergebnis in `docs/installation.md`
 - [x] Release: Images `codeberg.org/oerm/vereinos-chat` und `vereinos-imkerei` bauen und veröffentlichen (Mensch), bevor ein `.deb` sie im Katalog anbietet – geprüft 2026-12-07: chat 2026.11.9 und imkerei 2026.11.20 liegen in der Registry (amd64 + arm64), Digests wie in `packaging/module-images.json`
@@ -465,6 +465,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Finanzen F1c: Import Altbestand aus CSV – 4865bade – Migration 0031 (imports), neue Routen Vorschau/Übernahme (Rechte lesen + buchen), nur CSV; Endbestand muss stimmen (sonst keine Übernahme); Umbuchungen werden gepaart; ein Import zur Zeit; kein Sammelstorno; Muster-Kassenbuch ist von der Fabrik erfunden; Mensch-Prüfpunkt R16 (Hinweistext „Abschrift“, Excel bleibt Grundaufzeichnung) – Vorschlag in docs/finanzen-verfahren.md §18
 - [ ] Kern Sammeljob vor dem Release – 0a259fe1 – Deployment: catalog-sign bricht bei teilweisem Klon ab (versionsunabhängig), räumt Git-Umgebungsvariablen; Benachrichtigungs-Wiederholschlüssel gilt je Empfänger und wird nur als Hash gespeichert (Entscheidung 2026-12-04; einmalig mögliche Doppelzustellung beim Update); Backup-Gegentest ergänzt (kein Codewechsel)
 - [ ] Finanzen F2b-ii Oberfläche Import – a7dbe646 – neuer Import-Assistent (.77), keine Server-Änderung, SetupWizard.finishDisabled in web/ui; der Entwurf liegt im sessionStorage und wird beim Abmelden nicht geleert; Hinweistext R16 ist vorläufig; 3 Prüfrunden plus eine vom Maintainer erlaubte vierte
+- [ ] Release vorbereiten – fa8d6804 – Deployment: Finanzen freigegeben (nicht mehr in unreleased-modules), chat 2026.11.10 und imkerei 2026.11.21 ohne inhaltliche Änderung, packaging/module-images.json geleert (Pins schreibt das Release); Test catalogsign floor_tag liest bei leeren Pins die des Tags v2026.11.14
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
