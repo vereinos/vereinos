@@ -1,6 +1,6 @@
 import type { Page, Route } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
-import { texts } from '../../src/i18n.ts';
+import { startsWith, texts } from '../../src/i18n.ts';
 import { desktopView } from '../../src/desktop.ts';
 
 // The setup wizard of a module (provides.setup, docs/schreibtisch.md): the
@@ -100,16 +100,18 @@ async function playModules(page: Page) {
   return state;
 }
 
-/** Adds the test module through "Add module" and waits for the outcome. */
+/** Adds the test module in the tab "Add", waits for the outcome and goes back to the installed modules. */
 async function install(page: Page, state: { finished: boolean }) {
-  await page.getByRole('button', { name: t('modules.add') }).click();
-  const dialog = page.getByRole('dialog', { name: t('modules.addDialog.title') });
-  await dialog.getByRole('article', { name: 'Testmodul' }).getByRole('button', { name: t('modules.addDialog.install') }).click();
+  await page.getByRole('tab', { name: startsWith(t('modules.tabs.addPlain')) }).click();
+  await page.getByRole('article', { name: 'Testmodul' }).getByRole('button', { name: t('modules.catalog.add') }).click();
+  const dialog = page.getByRole('dialog', { name: t('modules.catalog.dialogTitle', { name: 'Testmodul' }) });
+  await dialog.locator('button[data-install]').click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('region', { name: t('modules.job.install', { name: 'Testmodul' }) })).toBeVisible();
   state.finished = true;
   const outcome = page.locator('[data-outcome="succeeded"]');
   await expect(outcome).toContainText(t('modules.job.installed', { name: 'Testmodul' }));
+  await page.locator('[role="tab"][data-tab="installed"]').click();
   return outcome;
 }
 
@@ -157,7 +159,8 @@ test('Assistent eines Moduls einrichten', async ({ page, vos }) => {
   await expect(now).toHaveAttribute('href', SETUP_URL);
   await expect(outcome.getByText(t('modules.setup.needed', { name: 'Testmodul' }))).toBeVisible();
   const moduleCard = page.getByRole('article', { name: 'Testmodul' });
-  const start = moduleCard.getByRole('link', { name: t('modules.setup.start') });
+  const start = moduleCard.getByRole('link', { name: t('modules.setup.button') });
+  await expect(moduleCard.locator('[data-hint="setup"]')).toHaveText(t('modules.hint.setupOpen'));
   await expect(start).toHaveAttribute('href', SETUP_URL);
   await vos.check('Nach dem Installieren');
 
@@ -173,6 +176,6 @@ test('Assistent eines Moduls einrichten', async ({ page, vos }) => {
   await expect(without.locator('[data-setup-now]')).toHaveCount(0);
   await expect(without.getByRole('link')).toHaveCount(0);
   await expect(moduleCard.locator('[data-setup]')).toHaveCount(0);
-  await expect(moduleCard.getByRole('link', { name: t('modules.setup.start') })).toHaveCount(0);
+  await expect(moduleCard.getByRole('link', { name: t('modules.setup.button') })).toHaveCount(0);
   await vos.check('Ohne Recht');
 });

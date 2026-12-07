@@ -24,8 +24,16 @@ import { useManageErrorText } from './module-dialogs';
 import { GuestRightList } from './module-guest-rights';
 import { LedgerKindList } from './module-ledger';
 import { PublisherInfo, ThirdPartyWarning } from './module-publisher';
+import { ServerDetails } from './module-server-details';
 import { RoleHintsSection, useRoleHintSelection } from './module-role-hints';
 import { wrapButtonClass } from './wrap-button';
+
+/** The text for the person who runs the server, by state of the key file. */
+const BACKUP_KEY_SERVER: Record<Exclude<BackupKeyState, 'ok'>, string> = {
+  missing: 'no_recipients',
+  unreadable: 'recipients_unreadable',
+  invalid: 'backupKey_invalid',
+};
 
 /**
  * "Update to …": who publishes the module, what the catalog version
@@ -137,6 +145,7 @@ export function ModuleUpdateDialog({
                 <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
                 {t(`modules.update.backupKey.${backupKey}`)}
               </p>
+              <ServerDetails code={BACKUP_KEY_SERVER[backupKey]} />
               <HelpLink href={helpHref('backup', 'schluessel')} className="text-on-error-container">
                 {t('modules.actions.keyHelp')}
               </HelpLink>

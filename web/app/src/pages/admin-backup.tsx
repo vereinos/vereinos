@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { CircleCheck, CloudOff, CloudUpload, Info, Lock, Pencil, RefreshCw, ShieldOff, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { BackupAllModules } from '@/components/backup-all-modules';
 import { BackupSetupDialog } from '@/components/backup-setup-dialog';
 import { OffsiteOffDialog, OffsiteWizard } from '@/components/offsite-wizard';
 import { useDesktopOnly } from '@/components/desktop-only';
@@ -57,6 +58,7 @@ export function AdminBackupPage() {
   const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
   const { withReauth, dialog } = useReauth(totp, t('backup.setup.reauthDetail'));
   const offsiteReauth = useReauth(totp, t('backup.offsite.wizard.reauthDetail'));
+  const modulesReauth = useReauth(totp);
   const [wizard, setWizard] = useState<'closed' | 'new' | 'change'>('closed');
   const [switchOff, setSwitchOff] = useState(false);
   const [hintHidden, setHintHidden] = useState(offsiteHintDismissed);
@@ -142,6 +144,9 @@ export function AdminBackupPage() {
             }}
             onSwitchOff={() => setSwitchOff(true)}
           />
+          {grantsHave(grants, RIGHT_MODULES_MANAGE) && report.parts.some((p) => p.part !== 'core') && (
+            <BackupAllModules blocked={desktop.blocked} withReauth={modulesReauth.withReauth} onDone={() => void refresh()} />
+          )}
           <Button variant="outline" className={cn('self-start', wrapButtonClass)} onClick={() => void refresh()} aria-disabled={busy || undefined}>
             <RefreshCw aria-hidden="true" className={cn(busy && 'motion-safe:animate-spin')} />
             {t('backup.refresh')}
@@ -191,6 +196,7 @@ export function AdminBackupPage() {
         }}
       />
       {offsiteReauth.dialog}
+      {modulesReauth.dialog}
     </div>
   );
 }

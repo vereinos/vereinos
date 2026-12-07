@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from '
 import { SOURCE_LANGUAGES } from '@/i18n';
 import { BACKUP_PATH, identityFile, identityFileName, keyTail, offsiteView } from '@/lib/backup';
 import { PHONE, setDevice } from '@/test/media';
+import { stubWebAuthn } from '@/test/webauthn';
 import { calls, click, expectForbidden, flush, jsonResponse, renderApp, rightsOnly, stubApi, warmUp } from '@/test/render';
 
 const API = '/api/v1/system/backup';
@@ -372,6 +373,126 @@ describe('backup page', () => {
       expect(missing).toEqual([]);
     });
   }
+});
+
+describe('backing up all modules on the backup page', () => {
+  const JOBS = 'GET /api/v1/modules/jobs';
+  const BACKUPS = 'POST /api/v1/modules/backups';
+  const allJob = (over: Record<string, unknown> = {}) => ({
+    id: 'a'.repeat(32),
+    action: 'backup',
+    module: '',
+    all: true,
+    purge: false,
+    state: 'running',
+    code: '',
+    started_at: '2026-11-19T10:00:00Z',
+    finished_at: null,
+    ...over,
+  });
+  const section = () => main().querySelector<HTMLElement>('[data-backup-all-section]');
+  const backupAll = () => section()!.querySelector<HTMLElement>('[data-backup-all]')!;
+
+  it('asks first, then confirms with the passkey, shows the run and its outcome and reads the report again', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    onTestFinished(() => void vi.useRealTimers());
+    stubWebAuthn();
+    let jobsRead = 0;
+    let started = 0;
+    const bodies: unknown[] = [];
+    const mock = stubApi({
+      routes: {
+        [`GET ${API}`]: () => jsonResponse(report()),
+        [JOBS]: () => jsonResponse({ jobs: jobsRead++ === 0 ? [] : [allJob({ state: 'succeeded', finished_at: '2026-11-19T10:01:00Z' })] }),
+        [BACKUPS]: (init) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          return started++ === 0 ? jsonResponse({ error: 'reauth_required' }, 403) : jsonResponse({ job: allJob() }, 202);
+        },
+        'POST /api/v1/auth/reauth/begin': () => jsonResponse({ ceremony: 'r1', options: { challenge: 'r' } }),
+        'POST /api/v1/auth/reauth/finish': () => jsonResponse({}),
+      },
+    });
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    expect(section()?.querySelector('h2')?.textContent).toBe('Alle Module sichern');
+    expect(backupAll().hasAttribute('aria-disabled')).toBe(false);
+    await click(backupAll());
+    const question = openDialog();
+    expect(question.querySelector('[data-question="backupAll"]')).not.toBeNull();
+    expect(question.textContent).toContain('kurz nicht erreichbar');
+    expect(bodies).toEqual([]);
+    await click(question.querySelector('[data-action-submit]'));
+    await settle();
+    // The confirmation opens above the question.
+    await click(button(document.body, 'Mit Passkey bestätigen'));
+    await settle();
+    expect(bodies).toEqual([{ all: true }, { all: true }]);
+    expect(section()!.querySelector('[data-job="running"]')?.textContent).toContain('Alle Module werden gesichert');
+    expect(backupAll().getAttribute('aria-disabled')).toBe('true');
+    const before = calls(mock).filter((c) => c === `GET ${API}`).length;
+    await act(async () => vi.advanceTimersByTime(2000));
+    await settle();
+    expect(section()!.querySelector('[data-job]')).toBeNull();
+    expect(section()!.querySelector('[data-outcome="succeeded"]')).not.toBeNull();
+    expect(calls(mock).filter((c) => c === `GET ${API}`).length).toBeGreaterThan(before);
+  });
+
+  it('shows the error below the button when the module management refuses', async () => {
+    stubApi({
+      routes: {
+        [`GET ${API}`]: () => jsonResponse(report()),
+        [JOBS]: () => jsonResponse({ jobs: [] }),
+        [BACKUPS]: () => jsonResponse({ error: 'busy' }, 409),
+      },
+    });
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    await click(backupAll());
+    await click(openDialog().querySelector('[data-action-submit]'));
+    await settle();
+    expect(section()!.querySelector('[data-action-error="all"]')?.textContent).toBe(
+      'Die Modulverwaltung arbeitet gerade an einem anderen Modul. Warte, bis sie fertig ist.',
+    );
+    expect([...document.querySelectorAll('dialog')].some((d) => d.open)).toBe(false);
+  });
+
+  it.each([
+    ['job', () => jsonResponse({ jobs: [allJob({ action: 'update', module: 'imkerei', all: undefined })] }), 'Gerade läuft ein Vorgang der Modulverwaltung. Sobald er fertig ist, geht es hier weiter.'],
+    ['off', () => jsonResponse({ error: 'supervisor_unavailable' }, 503), 'Die Modulverwaltung ist gerade nicht erreichbar.'],
+  ] as const)('locks the button with a sentence: %s', async (reason, jobs, text) => {
+    const mock = stubApi({ routes: { [`GET ${API}`]: () => jsonResponse(report()), [JOBS]: jobs } });
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    const why = section()!.querySelector<HTMLElement>(`[data-locked="${reason}"]`)!;
+    expect(why.textContent).toBe(text);
+    expect(backupAll().getAttribute('aria-disabled')).toBe('true');
+    expect(backupAll().getAttribute('aria-describedby')).toBe(why.id);
+    await click(backupAll());
+    expect([...document.querySelectorAll('dialog')].some((d) => d.open)).toBe(false);
+    expect(calls(mock)).not.toContain(BACKUPS);
+  });
+
+  it('locks the button on a phone', async () => {
+    setDevice(PHONE);
+    stubApi({ routes: { [`GET ${API}`]: () => jsonResponse(report()), [JOBS]: () => jsonResponse({ jobs: [] }) } });
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    expect(section()!.querySelector('[data-locked="phone"]')?.textContent).toBe('Sichern geht am Computer.');
+    expect(backupAll().getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('is missing without core.modules.manage and without any module', async () => {
+    stubApi({ rights: rightsOnly('core.system.read'), routes: { [`GET ${API}`]: () => jsonResponse(report()) } });
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    expect(main().querySelector('[data-backup-part="imkerei"]')).not.toBeNull();
+    expect(section()).toBeNull();
+
+    stubApi({ routes: { [`GET ${API}`]: () => jsonResponse(report({ parts: [part('core')] })), [JOBS]: () => jsonResponse({ jobs: [] }) } });
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    expect(section()).toBeNull();
+  });
 });
 
 describe('backup reminder on the start page', () => {

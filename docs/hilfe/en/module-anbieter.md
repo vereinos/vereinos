@@ -1,6 +1,6 @@
 # Modules of other publishers
 
-Most modules come from VereinOS itself. Besides, the person who looks after the server can add publishers your club trusts, for example a service provider who builds a module for you. Their modules then appear under **Administration → Modules → Add module** next to those of VereinOS.
+Most modules come from VereinOS itself. Besides, the person who looks after the server can add publishers your club trusts, for example a service provider who builds a module for you. Their modules then appear under **Administration → Modules** in the tab **Add** next to those of VereinOS.
 
 ## Who publishes a module {#herausgeber}
 

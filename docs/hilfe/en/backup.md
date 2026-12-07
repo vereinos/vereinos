@@ -36,7 +36,7 @@ The core is backed up every night between 3 and 4 am, the modules between 3:30 a
 
 ## Back up now {#jetzt-sichern}
 
-You back up a single module or all modules under **Administration → Modules** with **Back up** or **Back up all modules**, see [Start, stop and back up](/hilfe/module#starten-anhalten). The core itself and everything together you back up in the terminal of the server, for example before a bigger change:
+You back up a single module under **Administration → Modules** in the menu of its card (⋮) with **Back up**, see [Start, stop and back up](/hilfe/module#starten-anhalten). **Back up all modules** is here on the page **Backup**: after a question you confirm with your passkey; on a phone and while another task of the module management runs, the button is locked. Stopped modules with a PostgreSQL database are skipped, their last backups remain. The core itself and everything together you back up in the terminal of the server, for example before a bigger change:
 
 ```
 sudo systemctl start vos-core-backup vos-supervisor-backup

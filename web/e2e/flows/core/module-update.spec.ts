@@ -4,7 +4,7 @@ import { startsWith, texts } from '../../src/i18n.ts';
 import { desktopView } from '../../src/desktop.ts';
 
 // Updating a module in the module overview (/verwaltung/module): the hint
-// on the card, the comparison old → new, consent, progress and outcome,
+// on the card, the tab "Updates", the comparison old → new, consent, progress and outcome,
 // failed jobs in everyday words, and an update that is not possible. The
 // core of --core runs without vos-supervisor, so the test plays the core
 // like module-aktionen.spec.ts: page.route answers the overview, the
@@ -130,7 +130,7 @@ async function playCore(page: Page, end: { state: 'succeeded' | 'failed'; code?:
 }
 
 const imkereiCard = (page: Page) => page.getByRole('article', { name: 'Imkerei' });
-const updateButton = (page: Page) => imkereiCard(page).getByRole('button', { name: t('modules.update.action', { version: '2026.11.0' }) });
+const updateButton = (page: Page) => imkereiCard(page).locator('button[data-update]');
 const dialogOf = (page: Page, name: string) => page.getByRole('dialog', { name: t('modules.update.title', { name }) });
 
 /**
@@ -168,9 +168,20 @@ test('Modul mit Zustimmung aktualisieren', async ({ page, vos }) => {
   await expect(page.getByRole('heading', { level: 1, name: t('modules.title') })).toBeVisible();
   await expect(imkereiCard(page).getByText(t('modules.update.available', { version: '2026.11.0' }))).toBeVisible();
   await expect(updateButton(page)).toBeVisible();
-  // The reload of the page keeps its own name.
-  await expect(page.getByRole('button', { name: t('modules.refresh'), exact: true })).toBeVisible();
+  await expect(updateButton(page)).toHaveText(t('modules.update.toUpdate'));
+  // The reload of the page is an icon button that names the time of the state.
+  await expect(page.locator('button[data-refresh]')).toBeVisible();
   await vos.check('Übersicht mit Update');
+
+  // The tab "Updates" counts both offers and lists them with "View".
+  const updatesTab = page.getByRole('tab', { name: t('modules.tabs.updatesCount', { n: 2 }) });
+  await updatesTab.click();
+  await expect(page).toHaveURL(/\?tab=updates$/);
+  await expect(page.locator('article[data-update-item]')).toHaveCount(2);
+  await expect(page.locator('article[data-update-item]').first().locator('[data-update-view]')).toHaveText(t('modules.updates.view'));
+  await vos.check('Reiter Updates');
+  await page.goBack();
+  await expect(updateButton(page)).toBeVisible();
 
   await updateButton(page).click();
   const dialog = dialogOf(page, 'Imkerei');
@@ -211,7 +222,6 @@ test('Modul mit Zustimmung aktualisieren', async ({ page, vos }) => {
   await expect(page.getByText(t('modules.job.updated', { name: 'Imkerei' }))).toBeVisible();
   // The catalog is read again: the update is done, the hint goes.
   await expect(updateButton(page)).toHaveCount(0);
-  await expect(imkereiCard(page).getByText(t('modules.version', { version: '2026.11.0' }))).toBeVisible();
   expect(core.catalogReads).toBeGreaterThanOrEqual(3);
   await vos.check('Ergebnis');
 });
@@ -246,7 +256,7 @@ test('Später, Jetzt nicht und nicht mögliches Update', async ({ page, vos }) =
 
   // Another database: explained, no button to start it.
   const kasseCard = page.getByRole('article', { name: 'Vereinskasse' });
-  await kasseCard.getByRole('button', { name: t('modules.update.action', { version: '2026.11.0' }) }).click();
+  await kasseCard.locator('button[data-update]').click();
   const kasseDialog = dialogOf(page, 'Vereinskasse');
   await expect(kasseDialog.getByText(t('modules.update.unsupportedTitle'))).toBeVisible();
   await expect(kasseDialog.getByText(t('modules.update.unsupported.database'))).toBeVisible();
@@ -257,7 +267,7 @@ test('Später, Jetzt nicht und nicht mögliches Update', async ({ page, vos }) =
   await buttonsWrapAt360(page, kasseDialog, 2);
   await kasseDialog.getByRole('button', { name: t('modules.update.close') }).click();
   await expect(kasseDialog).toBeHidden();
-  const kasseUpdate = kasseCard.getByRole('button', { name: t('modules.update.action', { version: '2026.11.0' }) });
+  const kasseUpdate = kasseCard.locator('button[data-update]');
   await expect(kasseUpdate).toBeVisible();
 
   // "Not now" puts that version aside as well: the hint leaves the card.

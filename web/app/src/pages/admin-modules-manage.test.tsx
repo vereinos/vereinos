@@ -121,8 +121,8 @@ function setup(routes: Record<string, Answer[]>, rights?: unknown) {
   return stubApi({ rights, routes: handlers });
 }
 
-async function open(language: 'de' | 'en' = 'de') {
-  const app = await renderApp({ path: PATH, settings: { scheme: 'system', language } });
+async function open(language: 'de' | 'en' = 'de', tab?: 'add' | 'updates') {
+  const app = await renderApp({ path: tab ? `${PATH}?tab=${tab}` : PATH, settings: { scheme: 'system', language } });
   await flush();
   return app;
 }
@@ -140,6 +140,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+/** The items of the menu of the card of id, by data-menu-item; the menu closes again. */
+async function menuItems(id: string) {
+  await click(card(id)?.querySelector('[data-menu]') ?? null);
+  const items = [...(card(id)?.querySelectorAll('[role="menuitem"]') ?? [])].map((i) => i.getAttribute('data-menu-item'));
+  await click(card(id)?.querySelector('[data-menu]') ?? null);
+  return items;
+}
+
 describe('modules on a phone', () => {
   it('keep the list and the catalog, without buttons to change them', async () => {
     setDevice(PHONE);
@@ -149,47 +157,62 @@ describe('modules on a phone', () => {
       [JOBS]: [() => jsonResponse({ jobs: [] })],
     });
     await open();
+    // One short line instead of the big box, with the way to the exception.
     expect(main().querySelectorAll('[data-desktop-only="modules"]')).toHaveLength(1);
+    const line = main().querySelector('[data-desktop-only-line]')!;
+    expect(norm(line.querySelector('p')?.textContent)).toBe('Ändern geht hier nur am Computer.');
+    expect(norm(line.querySelector('button')?.textContent)).toBe('Trotzdem in der Desktop-Ansicht öffnen');
     expect(card('imkerei')?.textContent).toContain('Imkerei');
     expect(card('kasse')?.textContent).toContain('Vereinskasse');
-    expect(main().querySelector('[data-add], [data-menu]')).toBeNull();
-    // Refresh reads; everything else waits for a computer.
-    expect([...main().querySelectorAll('button')].map((b) => norm(b.textContent))).toEqual(['Trotzdem in der Desktop-Ansicht öffnen', 'Aktualisieren']);
+    expect(main().querySelector('[data-set-up], [data-update]')).toBeNull();
+    // Said in place of the buttons.
+    expect(card('kasse')?.querySelector('[data-phone-note]')?.textContent).toBe('Ändern geht am Computer.');
+    expect(card('imkerei')?.querySelector('[data-phone-note]')?.textContent).toBe('Ändern geht am Computer.');
+    expect(await menuItems('imkerei')).toEqual(['details']);
     expect(calls(mock).filter((c) => !c.startsWith('GET'))).toEqual([]);
   });
 });
 
 describe('installing a module', () => {
-  it('has no "Add module" without core.modules.manage or without a connected supervisor', async () => {
+  it('has no "Add" without core.modules.manage or without a connected supervisor', async () => {
     // Several apps one after the other, each unmounted before the next opens.
     const add = (app: { container: HTMLElement }) => app.container.querySelector('main [data-add]');
     let mock = setup({ [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })] }, rightsOnly('core.system.read'));
-    let app = await open();
+    let app = await open('de', 'add');
     expect(add(app)).toBeNull();
-    expect(app.container.querySelector('article[data-module="imkerei"] [data-menu]')).toBeNull();
+    expect(app.container.querySelector('[data-catalog-none="right"]')).not.toBeNull();
+    // No menu "Back up all modules …" in the head either.
+    expect(app.container.querySelector('[data-menu="page"]')).toBeNull();
     expect(calls(mock)).not.toContain(JOBS);
 
     unmountAll();
     mock = setup({ [OVERVIEW]: [() => jsonResponse({ supervisor: 'off', modules: [IMKEREI] })] });
-    app = await open();
+    app = await open('de', 'add');
     expect(add(app)).toBeNull();
-    expect(app.container.querySelector('[data-menu]')).toBeNull();
+    expect(app.container.querySelector('[data-catalog-none="supervisor"]')).not.toBeNull();
+    await click(main().querySelector('[data-tab="installed"]'));
+    expect(await menuItems('imkerei')).toEqual(['details']);
     expect(calls(mock)).not.toContain(JOBS);
 
     unmountAll();
     setup({ [OVERVIEW]: [() => jsonResponse({ supervisor: 'unavailable', modules: [] })] });
-    app = await open();
+    app = await open('de', 'add');
     expect(add(app)).toBeNull();
 
     unmountAll();
     // core.modules.manage alone opens the page and offers it.
     setup(
-      { [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })], [JOBS]: [() => jsonResponse({ jobs: [] })] },
+      {
+        [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })],
+        [JOBS]: [() => jsonResponse({ jobs: [] })],
+        [CATALOG]: [() => jsonResponse(CATALOG_BODY)],
+      },
       rightsOnly('core.modules.manage'),
     );
-    app = await open();
-    expect(norm(add(app)?.textContent)).toBe('Modul hinzufügen');
-    expect(app.container.querySelector('article[data-module="imkerei"] [data-menu]')).not.toBeNull();
+    app = await open('de', 'add');
+    expect(norm(add(app)?.textContent)).toBe('Hinzufügen');
+    await click(main().querySelector('[data-tab="installed"]'));
+    expect(await menuItems('imkerei')).toEqual(['details', 'backup', 'stop', 'remove']);
   });
 
   it('lists the catalog, installs with progress and loads the list again', async () => {
@@ -209,38 +232,52 @@ describe('installing a module', () => {
         },
       ],
     });
-    await open();
-    await click(main().querySelector('[data-add]'));
+    await open('de', 'add');
+    // Only modules that are not installed.
+    expect([...main().querySelectorAll('article[data-catalog] h2')].map((h) => h.textContent)).toEqual(['Vereinskasse']);
+    const entry = main().querySelector('[data-catalog="kasse"]')!;
+    const details = entry.querySelector('[data-catalog-details]')!;
+    expect(norm(details.textContent)).toContain('Version 2026.10.1');
+    expect(norm(details.querySelector('[data-limits]')?.textContent)).toBe('Speicher bis 256 MB · Rechenzeit bis 0,5 Kerne');
+    expect(details.textContent).toContain('Eigene Datenbank (PostgreSQL)');
+    expect(norm(details.querySelector('[data-egress]')?.textContent)).toBe('Braucht Internet');
+    await click(entry.querySelector('[data-add]'));
     await flush();
     const dialog = openDialog()!;
-    expect(dialog.querySelector('h2')?.textContent).toBe('Modul hinzufügen');
-    // Only modules that are not installed.
-    expect([...dialog.querySelectorAll('article h3')].map((h) => h.textContent)).toEqual(['Vereinskasse']);
-    const entry = dialog.querySelector('[data-catalog="kasse"]')!;
-    expect(norm(entry.textContent)).toContain('Version 2026.10.1');
-    expect(norm(entry.querySelector('[data-limits]')?.textContent)).toBe('Speicher bis 256 MB · Rechenzeit bis 0,5 Kerne');
-    expect(entry.textContent).toContain('Eigene Datenbank (PostgreSQL)');
-    expect(norm(entry.querySelector('[data-egress]')?.textContent)).toBe('Braucht Internet');
-    expect([...entry.querySelectorAll('[data-permissions] li')].map((li) => li.textContent)).toEqual([
+    expect(dialog.querySelector('h2')?.textContent).toBe('Vereinskasse hinzufügen');
+    expect([...dialog.querySelectorAll('[data-permissions] li')].map((li) => li.textContent)).toEqual([
       'Mitglieder lesen',
       'E-Mails senden',
       'kasse.unknown',
     ]);
     expect(dialog.querySelector('a[href="/hilfe/module#installieren"]')).not.toBeNull();
 
-    await click(button(entry, 'Installieren')!);
+    await click(dialog.querySelector('[data-install]'));
     await flush();
     // The version and manifest shown, so the job runs with exactly those.
     expect(JSON.parse(String(posted?.body))).toEqual(KASSE_BINDING);
     expect(openDialog()).toBeUndefined();
     const progress = main().querySelector('[data-job="running"]')!;
-    expect(progress.textContent).toContain('Vereinskasse wird installiert …');
-    const bar = progress.querySelector('[role="progressbar"]')!;
-    expect(bar.getAttribute('aria-label')).toBe('Vereinskasse wird installiert …');
-    expect(bar.hasAttribute('aria-valuenow')).toBe(false);
-    // No second job while one runs.
-    expect(main().querySelector('[data-add]')).toBeNull();
-    expect(card('imkerei')?.querySelector('[data-menu]')).toBeNull();
+    expect(progress.textContent).toContain('Vereinskasse wird hinzugefügt …');
+    expect(norm(progress.querySelector('[data-elapsed]')?.textContent)).toMatch(/^· seit (\d+:)?\d+:\d{2}$/);
+    expect(progress.textContent).toContain('meist 1–2 Minuten');
+    expect(progress.getAttribute('aria-label')).toBe('Vereinskasse wird hinzugefügt …');
+    // The bar stands above the tabs.
+    expect(progress.compareDocumentPosition(main().querySelector('[role="tablist"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // No second job while one runs: "Add" says why it waits.
+    const addButton = main().querySelector('[data-add="kasse"]')!;
+    expect(addButton.getAttribute('aria-disabled')).toBe('true');
+    expect(main().querySelector(`#${CSS.escape(addButton.getAttribute('aria-describedby')!)}`)?.textContent).toBe(
+      'Während ein Vorgang läuft, lässt sich kein weiteres Modul hinzufügen.',
+    );
+    await click(addButton);
+    expect(openDialog()).toBeUndefined();
+    await click(main().querySelector('[data-tab="installed"]'));
+    await click(card('imkerei')!.querySelector('[data-menu]'));
+    const backup = card('imkerei')!.querySelector('[data-menu-item="backup"]')!;
+    expect(backup.getAttribute('aria-disabled')).toBe('true');
+    expect(backup.textContent).toContain('Gerade läuft ein Vorgang.');
+    await click(card('imkerei')!.querySelector('[data-menu]'));
 
     await tick(); // still running
     expect(main().querySelector('[data-job]')).not.toBeNull();
@@ -248,7 +285,7 @@ describe('installing a module', () => {
     await tick(); // done
     expect(main().querySelector('[data-job]')).toBeNull();
     const outcome = main().querySelector('[data-outcome="succeeded"]')!;
-    expect(outcome.textContent).toContain('Vereinskasse ist installiert.');
+    expect(outcome.textContent).toContain('Vereinskasse ist hinzugefügt.');
     expect(outcome.closest('[aria-live="polite"]')).not.toBeNull();
     expect(calls(mock).filter((c) => c === OVERVIEW)).toHaveLength(2);
     // The new module opens at once, without a restart of the core.
@@ -268,10 +305,10 @@ describe('installing a module', () => {
         () => (n++ === 0 ? jsonResponse({ error: 'reauth_required' }, 403) : jsonResponse({ job: job() }, 202)),
       ],
     });
-    await open();
+    await open('de', 'add');
     await click(main().querySelector('[data-add]'));
     await flush();
-    await click(button(openDialog()!, 'Installieren')!);
+    await click(openDialog()!.querySelector('[data-install]'));
     await flush();
     const reauth = openDialog()!;
     expect(reauth.querySelector('h2')?.textContent).toBe('Bitte bestätigen');
@@ -279,13 +316,13 @@ describe('installing a module', () => {
     await click(button(reauth, 'Abbrechen')!);
     await flush();
     const add = openDialog()!;
-    expect(add.querySelector('h2')?.textContent).toBe('Modul hinzufügen');
+    expect(add.querySelector('h2')?.textContent).toBe('Vereinskasse hinzufügen');
     expect(add.querySelector('[data-install-error]')?.textContent).toBe('');
     expect(main().querySelector('[data-job]')).toBeNull();
     expect(calls(mock).filter((c) => c === 'POST /api/v1/modules/kasse/install')).toHaveLength(1);
   });
 
-  it('explains a busy supervisor and a missing catalog entry', async () => {
+  it('explains a busy module management and a missing catalog entry', async () => {
     const answers = [() => jsonResponse({ error: 'busy' }, 409), () => jsonResponse({ error: 'not_in_catalog' }, 404)];
     setup({
       [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [] })],
@@ -293,18 +330,18 @@ describe('installing a module', () => {
       [CATALOG]: [() => jsonResponse(CATALOG_BODY)],
       'POST /api/v1/modules/kasse/install': answers,
     });
-    await open();
+    await open('de', 'add');
     await click(main().querySelector('[data-add]'));
     await flush();
-    await click(button(openDialog()!, 'Installieren')!);
+    await click(openDialog()!.querySelector('[data-install]'));
     await flush();
     const error = openDialog()!.querySelector<HTMLElement>('[data-install-error]')!;
-    expect(error.textContent).toBe('Der Supervisor arbeitet gerade an einem anderen Modul. Warte, bis er fertig ist.');
+    expect(error.textContent).toBe('Die Modulverwaltung arbeitet gerade an einem anderen Modul. Warte, bis sie fertig ist.');
     // Below the row with "Abbrechen", as on the module cards.
     const cancel = button(openDialog()!, 'Abbrechen')!;
     expect(cancel.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(error.getAttribute('aria-live')).toBe('assertive');
-    await click(button(openDialog()!, 'Installieren')!);
+    await click(openDialog()!.querySelector('[data-install]'));
     await flush();
     expect(openDialog()?.querySelector('[data-install-error]')?.textContent).toBe('Dieses Modul steht nicht mehr im Katalog.');
   });
@@ -317,12 +354,8 @@ describe('installing a module', () => {
     const mock = setup({
       [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [] })],
       [JOBS]: [() => jsonResponse({ jobs: [] })],
-      // The page reads the catalog, then the dialog, then the dialog again (held back).
-      [CATALOG]: [
-        () => jsonResponse(CATALOG_BODY),
-        () => jsonResponse(CATALOG_BODY),
-        () => new Promise<Response>((resolve) => (answerNewer = () => resolve(jsonResponse(newer)))),
-      ],
+      // The page reads the catalog, then again after catalog_differs (held back).
+      [CATALOG]: [() => jsonResponse(CATALOG_BODY), () => new Promise<Response>((resolve) => (answerNewer = () => resolve(jsonResponse(newer))))],
       'POST /api/v1/modules/kasse/install': [
         (init) => {
           bodies.push(JSON.parse(String(init?.body)));
@@ -334,12 +367,13 @@ describe('installing a module', () => {
         },
       ],
     });
-    await open();
+    await open('de', 'add');
+    const version = () => norm(main().querySelector('[data-catalog="kasse"] [data-catalog-details]')?.textContent);
+    expect(version()).toContain('Version 2026.10.1');
     await click(main().querySelector('[data-add]'));
     await flush();
     const dialog = openDialog()!;
-    expect(norm(dialog.querySelector('[data-catalog="kasse"]')?.textContent)).toContain('Version 2026.10.1');
-    const installButton = button(dialog, 'Installieren')!;
+    const installButton = dialog.querySelector<HTMLElement>('[data-install]')!;
     installButton.focus();
     await click(installButton);
     await flush();
@@ -347,10 +381,9 @@ describe('installing a module', () => {
     expect(error.textContent).toBe(
       'Der Katalog hat sich inzwischen geändert. Die Angaben sind neu geladen. Prüfe sie und versuche es noch einmal.',
     );
-    // While the catalog is read again, the list stays and its button waits.
-    expect(calls(mock).filter((c) => c === CATALOG)).toHaveLength(3);
-    expect(dialog.querySelector('[data-catalog="kasse"]')).not.toBeNull();
-    expect(dialog.textContent).not.toContain('Katalog wird geladen');
+    // While the catalog is read again, the dialog stays and its button waits.
+    expect(calls(mock).filter((c) => c === CATALOG)).toHaveLength(2);
+    expect(dialog.querySelector('[data-install-consent="kasse"]')).not.toBeNull();
     expect(norm(installButton.textContent)).toBe('Wird geprüft …');
     expect(installButton.getAttribute('aria-disabled')).toBe('true');
     expect(document.activeElement).toBe(installButton);
@@ -359,7 +392,7 @@ describe('installing a module', () => {
 
     await act(async () => answerNewer());
     await flush();
-    expect(norm(dialog.querySelector('[data-catalog="kasse"]')?.textContent)).toContain('Version 2026.10.2');
+    expect(version()).toContain('Version 2026.10.2');
     expect(document.activeElement).toBe(installButton);
     expect(installButton.getAttribute('aria-disabled')).toBeNull();
     expect(installButton.getAttribute('aria-describedby')?.split(' ')).toContain(error.id);
@@ -374,25 +407,27 @@ describe('installing a module', () => {
     setup({
       [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [] })],
       [JOBS]: [() => jsonResponse({ jobs: [] })],
-      [CATALOG]: [() => jsonResponse(CATALOG_BODY), () => jsonResponse(CATALOG_BODY), () => jsonResponse(gone)],
+      [CATALOG]: [() => jsonResponse(CATALOG_BODY), () => jsonResponse(gone)],
       'POST /api/v1/modules/kasse/install': [() => jsonResponse({ error: 'catalog_differs' }, 409)],
     });
-    await open();
+    await open('de', 'add');
     await click(main().querySelector('[data-add]'));
     await flush();
     const dialog = openDialog()!;
-    const installButton = button(dialog, 'Installieren')!;
+    const installButton = dialog.querySelector<HTMLElement>('[data-install]')!;
     installButton.focus();
     await click(installButton);
     await flush();
-    expect(dialog.querySelector('[data-catalog="kasse"]')).toBeNull();
+    expect(dialog.querySelector('[data-install]')).toBeNull();
+    expect(dialog.querySelector('h2')?.textContent).toBe('Vereinskasse hinzufügen');
     expect(document.activeElement).toBe(dialog.querySelector('[data-install-error]'));
   });
 
-  it('shows a job that runs already after a reload, and its failure in everyday words', async () => {
+  it('shows a job that runs already after a reload with the name from the catalog, and its failure in everyday words', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     setup({
-      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })],
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [] })],
+      [CATALOG]: [() => jsonResponse(CATALOG_BODY)],
       [JOBS]: [
         () => jsonResponse({ jobs: [job(), done({ id: 'f'.repeat(32), module: 'imkerei' })] }),
         () => jsonResponse({ jobs: [job({ state: 'failed', code: 'pull_failed', finished_at: '2026-10-26T09:01:00Z' })] }),
@@ -400,16 +435,42 @@ describe('installing a module', () => {
     });
     await open();
     await flush();
-    // The name is not known yet: the ID stands in.
-    expect(main().querySelector('[data-job="running"]')?.textContent).toContain('kasse wird installiert …');
+    // Not installed yet: the catalog names it, not the ID.
+    expect(main().querySelector('[data-job="running"]')?.textContent).toContain('Vereinskasse wird hinzugefügt …');
     await tick();
     const outcome = main().querySelector('[data-outcome="failed"]')!;
     expect(norm(outcome.textContent)).toBe(
-      'kasse ließ sich nicht installieren. Das Modul ließ sich nicht herunterladen. Prüfe die Internetverbindung des Servers.',
+      'Vereinskasse ließ sich nicht hinzufügen. Das Modul ließ sich nicht herunterladen. Prüfe die Internetverbindung des Servers.',
     );
     expect(outcome.querySelector('svg')).not.toBeNull();
     await click(outcome.querySelector('button[aria-label="Ausblenden"]'));
     expect(main().querySelector('[data-outcome]')).toBeNull();
+  });
+
+  it('keeps the ID only without the catalog, and marks the card of the module the job works on', async () => {
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })],
+      [CATALOG]: [() => jsonResponse({ error: 'supervisor_unavailable' }, 503)],
+      [JOBS]: [() => jsonResponse({ jobs: [job(), job({ id: 'e'.repeat(32), action: 'backup', module: 'imkerei' })] })],
+    });
+    await open();
+    await flush();
+    expect(main().querySelector('[data-job="running"]')?.textContent).toContain('kasse wird hinzugefügt …');
+
+    unmountAll();
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })],
+      [CATALOG]: [() => jsonResponse(CATALOG_BODY)],
+      [JOBS]: [() => jsonResponse({ jobs: [job({ action: 'backup', module: 'imkerei', started_at: new Date(Date.now() - 75_000).toISOString() })] })],
+    });
+    await open();
+    await flush();
+    const bar = main().querySelector('[data-job="running"]')!;
+    expect(bar.textContent).toContain('Imkerei wird gesichert …');
+    expect(norm(bar.querySelector('[data-elapsed]')?.textContent)).toMatch(/^· seit 1:1\d$/);
+    // A backup is quick: no "usually 1–2 minutes".
+    expect(bar.textContent).not.toContain('meist');
+    expect(card('imkerei')?.querySelector('[data-card-job="backup"]')?.textContent).toBe('Wird gerade gesichert …');
   });
 
   it('says that a version is missing, not that the internet connection is', async () => {
@@ -425,7 +486,7 @@ describe('installing a module', () => {
     await flush();
     await tick();
     const text = norm(main().querySelector('[data-outcome="failed"]')?.textContent);
-    expect(text).toContain('kasse ließ sich nicht installieren. Diese Version des Moduls gibt es (noch) nicht zum Herunterladen.');
+    expect(text).toContain('kasse ließ sich nicht hinzufügen. Diese Version des Moduls gibt es (noch) nicht zum Herunterladen.');
     expect(text).not.toContain('Prüfe die Internetverbindung');
   });
 });
@@ -447,21 +508,31 @@ describe('publisher of a module', () => {
         },
       ],
     });
-    await open(language);
-    await click(main().querySelector('[data-add]'));
+    await open(language, 'add');
+    return { posted: () => posted };
+  }
+
+  /** Opens the consent of id and returns its dialog. */
+  async function consent(id: string) {
+    await click(main().querySelector(`[data-add="${id}"]`));
     await flush();
-    return { dialog: openDialog()!, posted: () => posted };
+    return openDialog()!;
   }
 
   it('names the publisher in the catalog and warns before the rights of a module not from VereinOS', async () => {
-    const { dialog, posted } = await openAdd();
-    const kasse = dialog.querySelector<HTMLElement>('[data-catalog="kasse"]')!;
-    const leer = dialog.querySelector<HTMLElement>('[data-catalog="leer"]')!;
-    expect(norm(kasse.querySelector('[data-publisher]')?.textContent)).toBe('Herausgeber: acme Nicht von VereinOS');
+    const { posted } = await openAdd();
+    // On the cards of the catalog: who publishes it, VereinOS with a tick.
+    expect(norm(main().querySelector('[data-catalog="kasse"] [data-publisher]')?.textContent)).toBe('Herausgeber: acme Nicht von VereinOS');
+    expect(norm(main().querySelector('[data-catalog="leer"] [data-publisher]')?.textContent)).toBe('Von VereinOS');
+    const leer = await consent('leer');
     expect(norm(leer.querySelector('[data-publisher]')?.textContent)).toBe('Herausgeber: VereinOS');
     expect(leer.querySelector('[data-third-party]')).toBeNull();
     expect(leer.querySelector('[data-third-party-warning]')).toBeNull();
+    await click(button(leer, 'Abbrechen')!);
+    await flush();
 
+    const kasse = await consent('kasse');
+    expect(norm(kasse.querySelector('[data-publisher]')?.textContent)).toBe('Herausgeber: acme Nicht von VereinOS');
     const warning = kasse.querySelector<HTMLElement>('[data-third-party-warning]')!;
     expect(norm(warning.textContent)).toContain('Nicht von VereinOS');
     expect(norm(warning.textContent)).toContain('Dieses Modul stammt nicht von VereinOS, sondern von acme. VereinOS hat es nicht geprüft.');
@@ -473,19 +544,21 @@ describe('publisher of a module', () => {
     const rights = kasse.querySelector('[data-permissions]')!;
     expect(warning.compareDocumentPosition(rights) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    await click(button(kasse, 'Installieren')!);
+    await click(kasse.querySelector('[data-install]'));
     await flush();
     expect(JSON.parse(String(posted()?.body))).toEqual({ version: '2026.10.1', manifest_sha256: KASSE_SHA, publisher: 'acme' });
   });
 
   it('warns in English too', async () => {
-    const { dialog } = await openAdd('en');
-    const warning = dialog.querySelector('[data-catalog="kasse"] [data-third-party-warning]');
+    await openAdd('en');
+    expect(norm(main().querySelector('[data-catalog="leer"] [data-publisher]')?.textContent)).toBe('From VereinOS');
+    const dialog = await consent('kasse');
+    const warning = dialog.querySelector('[data-third-party-warning]');
     expect(norm(warning?.textContent)).toContain('This module does not come from VereinOS but from acme.');
-    expect(norm(dialog.querySelector('[data-catalog="leer"] [data-publisher]')?.textContent)).toBe('Publisher: VereinOS');
+    expect(dialog.querySelector('h2')?.textContent).toBe('Add Till');
   });
 
-  it('names the publisher on the card of an installed module', async () => {
+  it('marks an installed module not from VereinOS on its card and names the publisher on its page', async () => {
     const catalog = { modules: [{ ...CATALOG_BODY.modules[0], installed: true, installed_version: '2026.10.1',
       previous: { ...CATALOG_BODY.modules[1]!.previous, version: '2026.10.1' } }, CATALOG_BODY.modules[1]] };
     setup({
@@ -494,11 +567,14 @@ describe('publisher of a module', () => {
       [CATALOG]: [() => jsonResponse(catalog)],
     });
     await open();
-    expect(norm(card('kasse')?.querySelector('[data-publisher]')?.textContent)).toBe('Herausgeber: acme Nicht von VereinOS');
-    expect(norm(card('imkerei')?.querySelector('[data-publisher]')?.textContent)).toBe('Herausgeber: VereinOS');
+    expect(norm(card('kasse')?.querySelector('[data-third-party]')?.textContent)).toBe('Nicht von VereinOS');
     expect(card('imkerei')?.querySelector('[data-third-party]')).toBeNull();
     // Installed cards have no warning; that belongs to installing and updating.
     expect(main().querySelector('[data-third-party-warning]')).toBeNull();
+    await click(card('kasse')!.querySelector('[data-menu]'));
+    await click(card('kasse')!.querySelector('[data-menu-item="details"]'));
+    await flush();
+    expect(norm(main().querySelector('[data-tech="publisher"] dd')?.textContent)).toBe('acme');
   });
 
   it('says so when the catalog has no entry for an installed module', async () => {
@@ -508,8 +584,11 @@ describe('publisher of a module', () => {
       [CATALOG]: [() => jsonResponse({ modules: [CATALOG_BODY.modules[0]] })],
     });
     await open();
-    expect(norm(card('imkerei')?.querySelector('[data-publisher]')?.textContent)).toBe('Herausgeber: steht nicht im Modulkatalog');
     expect(card('imkerei')?.querySelector('[data-third-party]')).toBeNull();
+    await click(card('imkerei')!.querySelector('[data-menu]'));
+    await click(card('imkerei')!.querySelector('[data-menu-item="details"]'));
+    await flush();
+    expect(norm(main().querySelector('[data-tech="publisher"] dd')?.textContent)).toBe('Steht nicht im Katalog');
   });
 
   it('explains publisher_differs in both languages, with the help', async () => {
@@ -560,9 +639,8 @@ describe('removing a module', () => {
     expect(menuButton.getAttribute('aria-expanded')).toBe('false');
     await click(menuButton);
     expect(menuButton.getAttribute('aria-expanded')).toBe('true');
-    const item = card('imkerei')!.querySelector('[role="menu"] [role="menuitem"]')!;
-    expect(document.activeElement).toBe(item);
-    await click(item);
+    expect(document.activeElement).toBe(card('imkerei')!.querySelector('[role="menu"] [role="menuitem"]'));
+    await click(card('imkerei')!.querySelector('[data-menu-item="remove"]'));
     await flush();
     return { mock, dialog: openDialog()! };
   }
@@ -636,7 +714,7 @@ describe('removing a module', () => {
     });
     await open();
     await click(card('imkerei')!.querySelector('[data-menu]'));
-    await click(card('imkerei')!.querySelector('[role="menuitem"]'));
+    await click(card('imkerei')!.querySelector('[data-menu-item="remove"]'));
     await flush();
     await click(openDialog()!.querySelector('[data-remove-submit]'));
     await flush();
@@ -690,15 +768,15 @@ describe('removing a module', () => {
     await click(setUp());
     await flush();
     expect(card('kasse')!.querySelector('[data-set-up-error]')?.textContent).toBe(
-      'Der Supervisor arbeitet gerade an einem anderen Modul. Warte, bis er fertig ist.',
+      'Die Modulverwaltung arbeitet gerade an einem anderen Modul. Warte, bis sie fertig ist.',
     );
 
     await click(setUp());
     await flush();
-    expect(main().querySelector('[data-job="running"]')?.textContent).toContain('Vereinskasse wird installiert …');
+    expect(main().querySelector('[data-job="running"]')?.textContent).toContain('Vereinskasse wird hinzugefügt …');
     expect(card('kasse')?.querySelector('[data-set-up]')).toBeNull();
     await tick();
-    expect(main().querySelector('[data-outcome="succeeded"]')?.textContent).toContain('Vereinskasse ist installiert.');
+    expect(main().querySelector('[data-outcome="succeeded"]')?.textContent).toContain('Vereinskasse ist hinzugefügt.');
     expect(card('kasse')?.querySelector('[data-sign-in-missing]')).toBeNull();
     expect(card('kasse')?.querySelector('a[href="https://kasse-abcdefgh.verein.example/"]')).not.toBeNull();
     expect(calls(mock).filter((c) => c === 'POST /api/v1/modules/kasse/install')).toHaveLength(3);
@@ -823,7 +901,9 @@ describe('starting, stopping and backing up', () => {
     ],
   };
   const MODULES = [IMKEREI, KASSE_STOPPED, LEER, TERMINE];
-  const action = (id: string, name: string) => card(id)?.querySelector<HTMLButtonElement>(`[data-action="${name}"]`) ?? null;
+  /** The page of module id, below the module page. */
+  const page = (id: string) => main().querySelector<HTMLElement>(`[data-module-detail="${id}"]`);
+  const action = (id: string, name: string) => page(id)?.querySelector<HTMLButtonElement>(`[data-action="${name}"]`) ?? null;
   const posts = (mock: ReturnType<typeof setup>) => calls(mock).filter((c) => c.startsWith('POST /api/v1/modules'));
   const ok = (over: Record<string, unknown>) => () => jsonResponse({ job: job(over) }, 202);
 
@@ -836,48 +916,112 @@ describe('starting, stopping and backing up', () => {
     };
   }
 
+  /** Opens the page of module id. */
+  async function openPage(id: string, language: 'de' | 'en' = 'de') {
+    const app = await renderApp({ path: `${PATH}/${id}`, settings: { scheme: 'system', language } });
+    await flush();
+    await flush();
+    return app;
+  }
+
   it('offers the action the state allows, and only with the right and a connected supervisor', async () => {
     setup(routes());
-    await open();
+    await openPage('imkerei');
     expect(action('imkerei', 'stop')?.textContent).toBe('Anhalten');
     expect(action('imkerei', 'backup')?.textContent).toBe('Sichern');
+    expect(action('imkerei', 'remove')?.textContent).toBe('Entfernen');
     expect(action('imkerei', 'start')).toBeNull();
+    expect(page('imkerei')?.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Aktionen für Imkerei');
+    // The page is reached from the card's menu, and the way back is a link.
+    expect(main().querySelector('a[data-back]')?.getAttribute('href')).toBe(PATH);
+
+    unmountAll();
+    setup(routes());
+    await openPage('kasse');
     expect(action('kasse', 'start')?.textContent).toBe('Starten');
     expect(action('kasse', 'stop')).toBeNull();
     expect(action('kasse', 'backup')).not.toBeNull();
+
+    unmountAll();
+    setup(routes());
+    await openPage('leer');
     // No data of its own: nothing to back up.
     expect(action('leer', 'stop')).not.toBeNull();
     expect(action('leer', 'backup')).toBeNull();
-    // Not run by the supervisor: no buttons.
-    expect(card('termine')?.querySelector('[data-actions]')).toBeNull();
-    expect(card('imkerei')?.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe('Aktionen für Imkerei');
-    expect(main().querySelector('[data-backup-all]')?.textContent).toBe('Alle Module sichern');
-    expect(main().querySelector('[data-backup-all]')?.hasAttribute('aria-disabled')).toBe(false);
+
+    unmountAll();
+    setup(routes());
+    await openPage('termine');
+    // Not run by the module management: no care.
+    expect(main().querySelector('[data-actions]')).toBeNull();
+    expect(main().querySelector('[data-unmanaged]')?.textContent).toBe('Nicht über die Modulverwaltung installiert.');
 
     unmountAll();
     setup(routes(), rightsOnly('core.system.read'));
-    await open();
+    await openPage('imkerei');
     expect(main().querySelector('[data-actions]')).toBeNull();
-    expect(main().querySelector('[data-backup-all]')).toBeNull();
 
     unmountAll();
     setup({ [OVERVIEW]: [() => jsonResponse({ supervisor: 'off', modules: MODULES })] });
-    await open();
+    await openPage('imkerei');
     expect(main().querySelector('[data-actions]')).toBeNull();
-    expect(main().querySelector('[data-backup-all]')).toBeNull();
+  });
 
-    unmountAll();
-    // Only modules the supervisor does not run: no "Back up all modules".
-    setup(routes({}, [TERMINE]));
+  it('runs the actions of the card menu as on the page of the module', async () => {
+    const backupBodies: unknown[] = [];
+    const mock = setup(
+      routes({
+        'POST /api/v1/modules/kasse/start': [ok({ action: 'start', module: 'kasse' })],
+        'POST /api/v1/modules/backups': [(init) => (backupBodies.push(JSON.parse(String(init?.body))), ok({ action: 'backup', module: 'imkerei' })())],
+      }),
+    );
     await open();
-    expect(main().querySelector('[data-add]')).not.toBeNull();
+    expect(await menuItems('kasse')).toEqual(['details', 'backup', 'start', 'remove']);
+    expect(await menuItems('leer')).toEqual(['details', 'stop', 'remove']);
+    expect(await menuItems('termine')).toEqual(['details']);
+    // SQLite asks first.
+    await click(card('imkerei')!.querySelector('[data-menu]'));
+    await click(card('imkerei')!.querySelector('[data-menu-item="backup"]'));
+    await flush();
+    const dialog = openDialog()!;
+    expect(dialog.querySelector('h2')?.textContent).toBe('Imkerei sichern?');
+    await click(dialog.querySelector('[data-action-submit]'));
+    await flush();
+    expect(backupBodies).toEqual([{ module: 'imkerei' }]);
+    expect(main().querySelector('[data-job="running"]')?.textContent).toContain('Imkerei wird gesichert …');
+    expect(card('imkerei')?.querySelector('[data-card-job]')?.textContent).toBe('Wird gerade gesichert …');
+    expect(posts(mock)).toEqual(['POST /api/v1/modules/backups']);
+  });
+
+  it('shows the error of a menu action on its card', async () => {
+    setup(routes({ 'POST /api/v1/modules/kasse/start': [() => jsonResponse({ error: 'busy' }, 409)] }));
+    await open();
+    await click(card('kasse')!.querySelector('[data-menu]'));
+    await click(card('kasse')!.querySelector('[data-menu-item="start"]'));
+    await flush();
+    const error = card('kasse')!.querySelector('[data-action-error]')!;
+    expect(error.textContent).toBe('Die Modulverwaltung arbeitet gerade an einem anderen Modul. Warte, bis sie fertig ist.');
+    expect(error.getAttribute('aria-live')).toBe('assertive');
+    expect(card('imkerei')!.querySelector('[data-action-error]')?.textContent).toBe('');
+  });
+
+  it('points to the page Backup for "Back up all modules"', async () => {
+    setup(routes());
+    await open();
+    const menu = main().querySelector<HTMLElement>('[data-menu="page"]')!;
+    expect(menu.getAttribute('aria-label')).toBe('Weitere Aktionen');
+    await click(menu);
+    const item = main().querySelector('[data-menu-item="backup-all"]')!;
+    expect(norm(item.textContent)).toBe('Alle Module sichern …');
     expect(main().querySelector('[data-backup-all]')).toBeNull();
+    await click(item);
+    await flush();
+    expect(main().querySelector('h1')?.textContent).toBe('Backup');
   });
 
   it('keeps "Back up" without the catalog and then asks nothing', async () => {
     const mock = setup(routes({ [CATALOG]: [() => jsonResponse({ error: 'supervisor_unavailable' }, 503)], 'POST /api/v1/modules/backups': [ok({ action: 'backup', module: 'imkerei' })] }));
-    await open();
-    expect(action('leer', 'backup')).not.toBeNull();
+    await openPage('imkerei');
     await click(action('imkerei', 'backup'));
     await flush();
     expect(openDialog()).toBeUndefined();
@@ -897,7 +1041,7 @@ describe('starting, stopping and backing up', () => {
         'POST /api/v1/modules/imkerei/stop': [ok(stopJob)],
       }),
     );
-    await open();
+    await openPage('imkerei');
     const stop = action('imkerei', 'stop')!;
     stop.focus();
     await click(stop);
@@ -922,27 +1066,17 @@ describe('starting, stopping and backing up', () => {
     const progress = main().querySelector<HTMLElement>('[data-job="running"]')!;
     expect(progress.textContent).toContain('Imkerei wird angehalten …');
     expect(document.activeElement).toBe(progress);
+    expect(page('imkerei')?.querySelector('[data-card-job="stop"]')?.textContent).toBe('Wird gerade angehalten …');
     await tick();
     expect(main().querySelector('[data-outcome="succeeded"]')?.textContent).toContain('Imkerei ist angehalten.');
     expect(calls(mock).filter((c) => c === OVERVIEW)).toHaveLength(2);
     expect(action('imkerei', 'start')).not.toBeNull();
   });
 
-  it('starts and backs up a PostgreSQL module at once, asks for SQLite and for all modules', async () => {
+  it('starts and backs up a PostgreSQL module at once and asks for SQLite', async () => {
     let backupBodies: unknown[] = [];
-    const mock = setup(
-      routes({
-        'POST /api/v1/modules/kasse/start': [ok({ action: 'start', module: 'kasse' })],
-        'POST /api/v1/modules/backups': [
-          (init) => {
-            const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-            backupBodies.push(body);
-            return body.all ? jsonResponse({ job: job({ action: 'backup', module: '', all: true }) }, 202) : ok({ action: 'backup', module: String(body.module) })();
-          },
-        ],
-      }),
-    );
-    await open();
+    const mock = setup(routes({ 'POST /api/v1/modules/kasse/start': [ok({ action: 'start', module: 'kasse' })] }));
+    await openPage('kasse');
     await click(action('kasse', 'start'));
     await flush();
     expect(openDialog()).toBeUndefined();
@@ -952,7 +1086,7 @@ describe('starting, stopping and backing up', () => {
     unmountAll();
     backupBodies = [];
     setup(routes({ 'POST /api/v1/modules/backups': [(init) => (backupBodies.push(JSON.parse(String(init?.body))), ok({ action: 'backup', module: 'kasse' })())] }));
-    await open();
+    await openPage('kasse');
     await click(action('kasse', 'backup'));
     await flush();
     expect(openDialog()).toBeUndefined();
@@ -962,7 +1096,7 @@ describe('starting, stopping and backing up', () => {
     unmountAll();
     backupBodies = [];
     setup(routes({ 'POST /api/v1/modules/backups': [(init) => (backupBodies.push(JSON.parse(String(init?.body))), ok({ action: 'backup', module: 'imkerei' })())] }));
-    await open();
+    await openPage('imkerei');
     await click(action('imkerei', 'backup'));
     await flush();
     const dialog = openDialog()!;
@@ -973,26 +1107,6 @@ describe('starting, stopping and backing up', () => {
     await flush();
     expect(backupBodies).toEqual([{ module: 'imkerei' }]);
     expect(main().querySelector('[data-job="running"]')?.textContent).toContain('Imkerei wird gesichert …');
-
-    unmountAll();
-    backupBodies = [];
-    setup(
-      routes({
-        'POST /api/v1/modules/backups': [
-          (init) => (backupBodies.push(JSON.parse(String(init?.body))), jsonResponse({ job: job({ action: 'backup', module: '', all: true }) }, 202)),
-        ],
-      }),
-    );
-    await open();
-    await click(main().querySelector('[data-backup-all]'));
-    await flush();
-    const all = openDialog()!;
-    expect(all.querySelector('h2')?.textContent).toBe('Alle Module sichern?');
-    expect(all.textContent).toContain('PostgreSQL');
-    await click(all.querySelector('[data-action-submit]'));
-    await flush();
-    expect(backupBodies).toEqual([{ all: true }]);
-    expect(main().querySelector('[data-job="running"]')?.textContent).toContain('Alle Module werden gesichert …');
   });
 
   it('asks for a confirmation when the core wants a fresh one and then repeats the call once', async () => {
@@ -1007,7 +1121,7 @@ describe('starting, stopping and backing up', () => {
         'POST /api/v1/auth/reauth/finish': [() => jsonResponse({})],
       }),
     );
-    await open();
+    await openPage('kasse');
     await click(action('kasse', 'start'));
     await flush();
     const reauth = openDialog()!;
@@ -1020,25 +1134,33 @@ describe('starting, stopping and backing up', () => {
   });
 
   it('locks start and back up amid an update, with the reason, but lets the module be stopped', async () => {
-    const mock = setup(
+    let mock = setup(routes({}, [{ ...IMKEREI, update: 'restore_pending' }, { ...KASSE_STOPPED, update: 'updating' }]));
+    await openPage('kasse');
+    const start = action('kasse', 'start')!;
+    expect(start.getAttribute('aria-disabled')).toBe('true');
+    expect(page('kasse')!.querySelector('[data-locked="updating"]')?.textContent).toContain('Ein Update ist nicht abgeschlossen');
+    await click(start);
+    await flush();
+    expect(posts(mock)).toEqual([]);
+
+    unmountAll();
+    mock = setup(
       routes(
         { 'POST /api/v1/modules/imkerei/stop': [ok({ action: 'stop', module: 'imkerei' })] },
         [{ ...IMKEREI, update: 'restore_pending' }, { ...KASSE_STOPPED, update: 'updating' }],
       ),
     );
-    await open();
-    const reason = card('imkerei')!.querySelector('[data-locked="restorePending"] p')!;
+    await openPage('imkerei');
+    const reason = page('imkerei')!.querySelector('[data-actions] [data-locked="restorePending"] p')!;
     expect(reason.textContent).toContain('wartet auf die Wiederherstellung seines Backups');
-    expect(card('imkerei')!.querySelector('[data-locked] a[href="/hilfe/module#starten-anhalten"]')).not.toBeNull();
+    expect(page('imkerei')!.querySelector('[data-actions] [data-locked] a[href="/hilfe/module#starten-anhalten"]')).not.toBeNull();
+    // The card says it too, as its hint.
+    expect(page('imkerei')!.querySelector('[data-hint="unfinished"]')?.textContent).toContain('wartet auf die Wiederherstellung');
     const backup = action('imkerei', 'backup')!;
     expect(backup.getAttribute('aria-disabled')).toBe('true');
     expect(backup.hasAttribute('disabled')).toBe(false);
     expect(backup.getAttribute('aria-describedby')?.split(' ')).toContain(reason.id);
-    const start = action('kasse', 'start')!;
-    expect(start.getAttribute('aria-disabled')).toBe('true');
-    expect(card('kasse')!.querySelector('[data-locked="updating"]')?.textContent).toContain('Ein Update ist nicht abgeschlossen');
     await click(backup);
-    await click(start);
     await flush();
     expect(openDialog()).toBeUndefined();
     expect(posts(mock)).toEqual([]);
@@ -1053,31 +1175,27 @@ describe('starting, stopping and backing up', () => {
     expect(posts(mock)).toEqual(['POST /api/v1/modules/imkerei/stop']);
 
     // While a job runs, every button is locked with the job as reason.
-    for (const b of [action('imkerei', 'stop')!, action('imkerei', 'backup')!, action('kasse', 'start')!]) {
+    for (const b of [action('imkerei', 'stop')!, action('imkerei', 'backup')!, action('imkerei', 'remove')!]) {
       expect(b.getAttribute('aria-disabled')).toBe('true');
       const ids = b.getAttribute('aria-describedby')?.split(' ') ?? [];
-      expect(ids.map((id) => document.getElementById(id)?.textContent)).toContain('Der Supervisor arbeitet gerade an einem Auftrag.');
+      expect(ids.map((id) => document.getElementById(id)?.textContent)).toContain('Gerade läuft ein Vorgang. Warte, bis er fertig ist.');
     }
-    const all = main().querySelector<HTMLElement>('[data-backup-all]')!;
-    expect(all.getAttribute('aria-disabled')).toBe('true');
-    expect(document.getElementById(all.getAttribute('aria-describedby')!)?.textContent).toBe('Der Supervisor arbeitet gerade an einem Auftrag.');
-    await click(all);
     await click(action('imkerei', 'stop'));
+    await click(action('imkerei', 'remove'));
     await flush();
     expect(openDialog()).toBeUndefined();
     expect(posts(mock)).toHaveLength(1);
   });
 
-  it('says a busy supervisor below the buttons and keeps the list', async () => {
+  it('says a busy module management below the buttons and keeps the page', async () => {
     setup(routes({ 'POST /api/v1/modules/kasse/start': [() => jsonResponse({ error: 'busy' }, 409)] }));
-    await open();
+    await openPage('kasse');
     await click(action('kasse', 'start'));
     await flush();
-    const error = card('kasse')!.querySelector('[data-actions] [data-action-error]')!;
-    expect(error.textContent).toBe('Der Supervisor arbeitet gerade an einem anderen Modul. Warte, bis er fertig ist.');
+    const error = page('kasse')!.querySelector('[data-actions] [data-action-error]')!;
+    expect(error.textContent).toBe('Die Modulverwaltung arbeitet gerade an einem anderen Modul. Warte, bis sie fertig ist.');
     expect(error.getAttribute('aria-live')).toBe('assertive');
     expect(main().querySelector('[data-job]')).toBeNull();
-    expect(card('imkerei')).not.toBeNull();
     expect(action('kasse', 'start')?.hasAttribute('aria-disabled')).toBe(false);
   });
 
@@ -1087,11 +1205,11 @@ describe('starting, stopping and backing up', () => {
   ])('shows that "%s" checks while the answer is open, and sends one click only', async (name, id, route, label) => {
     let answer: (r: Response) => void = () => {};
     const mock = setup(routes({ [route]: [() => new Promise<Response>((resolve) => (answer = resolve))] }));
-    await open();
+    await openPage(id);
     const clicked = action(id, name)!;
     await click(clicked);
     expect(norm(clicked.textContent)).toBe('Wird geprüft …');
-    const row = [...card(id)!.querySelectorAll('[data-actions] [role="group"] button')];
+    const row = [...page(id)!.querySelectorAll('[data-actions] [role="group"] button')];
     expect(row.length).toBeGreaterThan(1);
     for (const b of row) {
       expect(b.getAttribute('aria-disabled')).toBe('true');
@@ -1107,7 +1225,7 @@ describe('starting, stopping and backing up', () => {
 
   it('closes the question when the job fails and shows the error below the buttons that asked', async () => {
     setup(routes({ 'POST /api/v1/modules/backups': [() => jsonResponse({ error: 'busy' }, 409)] }));
-    await open();
+    await openPage('imkerei');
     const backup = action('imkerei', 'backup')!;
     backup.focus();
     await click(backup);
@@ -1118,39 +1236,16 @@ describe('starting, stopping and backing up', () => {
     await click(dialog.querySelector('[data-action-submit]'));
     await flush();
     expect(openDialog()).toBeUndefined();
-    const error = card('imkerei')!.querySelector('[data-actions] [data-action-error]')!;
-    expect(error.textContent).toBe('Der Supervisor arbeitet gerade an einem anderen Modul. Warte, bis er fertig ist.');
+    const error = page('imkerei')!.querySelector('[data-actions] [data-action-error]')!;
+    expect(error.textContent).toBe('Die Modulverwaltung arbeitet gerade an einem anderen Modul. Warte, bis sie fertig ist.');
     expect(error.getAttribute('aria-live')).toBe('assertive');
     expect(document.activeElement).toBe(backup);
-    expect(card('kasse')!.querySelector('[data-action-error]')?.textContent).toBe('');
-    expect(main().querySelector('[data-action-error="all"]')?.textContent).toBe('');
-  });
-
-  it('shows the error of "Back up all modules" below it, and clears it with the next click', async () => {
-    setup(routes({ 'POST /api/v1/modules/backups': [() => jsonResponse({ error: 'supervisor_unavailable' }, 503)] }));
-    await open();
-    const all = main().querySelector<HTMLElement>('[data-backup-all]')!;
-    all.focus();
-    await click(all);
-    await flush();
-    await click(openDialog()!.querySelector('[data-action-submit]'));
-    await flush();
-    expect(openDialog()).toBeUndefined();
-    const error = main().querySelector('[data-action-error="all"]')!;
-    expect(error.textContent).toBe('Der Supervisor antwortet gerade nicht. Versuche es gleich noch einmal.');
-    expect(error.getAttribute('aria-live')).toBe('assertive');
-    expect(document.activeElement).toBe(all);
-    for (const c of main().querySelectorAll('article [data-action-error]')) expect(c.textContent).toBe('');
-    // Any new click clears it, here "Stop" of a module.
-    await click(action('imkerei', 'stop'));
-    await flush();
-    expect(error.textContent).toBe('');
   });
 
   it('keeps the question open without an error when the confirmation is cancelled', async () => {
     stubWebAuthn();
     const mock = setup(routes({ 'POST /api/v1/modules/imkerei/stop': [() => jsonResponse({ error: 'reauth_required' }, 403)] }));
-    await open();
+    await openPage('imkerei');
     await click(action('imkerei', 'stop'));
     await flush();
     const question = openDialog()!;
@@ -1167,7 +1262,7 @@ describe('starting, stopping and backing up', () => {
     expect(posts(mock)).toEqual(['POST /api/v1/modules/imkerei/stop']);
   });
 
-  it('explains a backup without key and links to the help', async () => {
+  it('explains a backup without key, with the command folded away for the server, and links to the help', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const backupJob = { action: 'backup', module: 'kasse' };
     setup(
@@ -1179,14 +1274,18 @@ describe('starting, stopping and backing up', () => {
         'POST /api/v1/modules/backups': [ok(backupJob)],
       }),
     );
-    await open();
+    await openPage('kasse');
     await click(action('kasse', 'backup'));
     await flush();
     await tick();
     const outcome = main().querySelector('[data-outcome="failed"]')!;
-    expect(norm(outcome.textContent)).toContain(
-      'Vereinskasse ließ sich nicht sichern. Für Backups fehlt der Schlüssel. Die Person, die den Server betreut, legt ihn einmalig mit „sudo vos-core backup keygen“ an.',
+    expect(norm(outcome.querySelector('p')?.textContent)).toBe(
+      'Vereinskasse ließ sich nicht sichern. Für Sicherungen fehlt der Schlüssel. Die Person, die den Server betreut, legt ihn einmalig an.',
     );
+    const server = outcome.querySelector<HTMLDetailsElement>('details[data-server-details="no_recipients"]')!;
+    expect(server.open).toBe(false);
+    expect(norm(server.querySelector('summary')?.textContent)).toBe('Für die Person, die den Server betreut');
+    expect(norm(server.querySelector('p')?.textContent)).toBe('Schlüssel einmalig anlegen: sudo vos-core backup keygen');
     expect(outcome.querySelector('a[href="/hilfe/backup#schluessel"]')?.textContent).toContain('So wird der Schlüssel angelegt');
   });
 });
@@ -1310,14 +1409,25 @@ describe.each(['de', 'en'] as const)('module management translations in %s', (la
     });
     const app = await renderApp({ path: PATH, settings: { scheme: 'system', language }, i18nOptions });
     await flush();
-    expect(app.container.querySelectorAll('[data-locked]')).toHaveLength(2);
-    await click(app.container.querySelector('[data-action="stop"]'));
+    for (const id of ['imkerei', 'kasse']) {
+      await click(app.container.querySelector(`[data-module="${id}"] [data-menu]`));
+      expect(app.container.querySelectorAll('[data-menu-item][aria-disabled="true"]').length).toBeGreaterThan(0);
+      await click(app.container.querySelector(`[data-module="${id}"] [data-menu]`));
+    }
+    await click(app.container.querySelector('[data-menu="page"]'));
+    expect(app.container.querySelector('[data-menu-item="backup-all"]')).not.toBeNull();
+    unmountAll();
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [{ ...IMKEREI, update: 'restore_pending' }] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse(CATALOG_BODY)],
+    });
+    const page = await renderApp({ path: `${PATH}/imkerei`, settings: { scheme: 'system', language }, i18nOptions });
+    await flush();
+    expect(page.container.querySelector('[data-actions] [data-locked]')).not.toBeNull();
+    await click(page.container.querySelector('[data-action="stop"]'));
     await flush();
     expect(openDialog()?.querySelector('[data-question="stop"]')).not.toBeNull();
-    await click(button(openDialog()!, language === 'de' ? 'Abbrechen' : 'Cancel')!);
-    await click(app.container.querySelector('[data-backup-all]'));
-    await flush();
-    expect(openDialog()?.querySelector('[data-question="backupAll"]')).not.toBeNull();
     await click(button(openDialog()!, language === 'de' ? 'Abbrechen' : 'Cancel')!);
     expect(missing).toEqual([]);
   });
@@ -1328,7 +1438,7 @@ describe.each(['de', 'en'] as const)('module management translations in %s', (la
       [JOBS]: [() => jsonResponse({ jobs: [] })],
       [CATALOG]: [() => jsonResponse(CATALOG_BODY)],
     });
-    const app = await renderApp({ path: PATH, settings: { scheme: 'system', language }, i18nOptions });
+    const app = await renderApp({ path: `${PATH}/imkerei`, settings: { scheme: 'system', language }, i18nOptions });
     await flush();
     await click(app.container.querySelector('[data-action="backup"]'));
     await flush();
@@ -1345,16 +1455,17 @@ describe.each(['de', 'en'] as const)('module management translations in %s', (la
       'POST /api/v1/modules/kasse/install': [() => jsonResponse({ error: 'supervisor_unavailable' }, 503)],
       'POST /api/v1/modules/imkerei/remove': [() => jsonResponse({ error: 'internal' }, 500)],
     });
-    const app = await renderApp({ path: PATH, settings: { scheme: 'system', language }, i18nOptions });
+    const app = await renderApp({ path: `${PATH}?tab=add`, settings: { scheme: 'system', language }, i18nOptions });
     await flush();
-    await click(app.container.querySelector('[data-add]'));
+    await click(app.container.querySelector('[data-add="kasse"]'));
     await flush();
-    await click(openDialog()!.querySelector('[data-catalog="kasse"] button'));
+    await click(openDialog()!.querySelector('[data-install]'));
     await flush();
     expect(openDialog()?.querySelector('[data-install-error]')?.textContent).not.toBe('');
     await click(button(openDialog()!, language === 'de' ? 'Abbrechen' : 'Cancel')!);
-    await click(app.container.querySelector('[data-menu]'));
-    await click(app.container.querySelector('[role="menuitem"]'));
+    await click(app.container.querySelector('[data-tab="installed"]'));
+    await click(app.container.querySelector('[data-module="imkerei"] [data-menu]'));
+    await click(app.container.querySelector('[data-menu-item="remove"]'));
     await flush();
     await click(openDialog()!.querySelector('[data-purge]'));
     await type(openDialog()!.querySelector('[data-purge-warning] input'), 'imkerei');
@@ -1388,10 +1499,10 @@ describe('a module that reads postal addresses', () => {
         },
       ],
     });
-    await open(language);
-    await click(main().querySelector('[data-add]'));
+    await open(language, 'add');
+    await click(main().querySelector('[data-add="kasse"]'));
     await flush();
-    return openDialog()!.querySelector<HTMLElement>('[data-catalog="kasse"]')!;
+    return openDialog()!;
   }
 
   it('installs only after the tick of its own, and sends it', async () => {
@@ -1408,7 +1519,7 @@ describe('a module that reads postal addresses', () => {
       'Mitgliederregister lesen: Namen, Ein-/Austritt und Mitgliedsnummer aller Mitglieder',
     ]);
     expect(list.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const install = button(entry, 'Installieren')!;
+    const install = button(entry, 'Hinzufügen')!;
     expect(install.getAttribute('aria-disabled')).toBe('true');
     const waiting = entry.querySelector<HTMLElement>('[data-address-consent-waiting]')!;
     expect(waiting.textContent).toBe('Bitte zuerst das Häkchen setzen.');
@@ -1432,7 +1543,7 @@ describe('a module that reads postal addresses', () => {
     let posted: unknown[] = [];
     let entry = await addDialog(addressCatalog({ address_consented: true }), posted);
     expect(entry.querySelector('[data-address-consent]')).toBeNull();
-    await click(button(entry, 'Installieren')!);
+    await click(button(entry, 'Hinzufügen')!);
     await flush();
     expect(posted).toEqual([KASSE_BINDING]);
 
@@ -1509,10 +1620,10 @@ describe('a module that reads postal addresses', () => {
       [CATALOG]: [() => jsonResponse(CATALOG_BODY)],
       'POST /api/v1/modules/kasse/install': [() => jsonResponse({ error: 'consent_required' }, 409)],
     });
-    await open();
+    await open('de', 'add');
     await click(main().querySelector('[data-add]'));
     await flush();
-    await click(button(openDialog()!, 'Installieren')!);
+    await click(button(openDialog()!, 'Hinzufügen')!);
     await flush();
     const text = openDialog()?.querySelector('[data-install-error]')?.textContent;
     expect(text).toContain('Ohne deine Zustimmung läuft es weiter, nur ohne Anschriften.');

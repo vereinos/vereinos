@@ -1,0 +1,383 @@
+import { useId, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+import { ArrowLeft, DatabaseBackup, Play, Square, Trash2 } from 'lucide-react';
+import { Button } from '@vereinos/ui/components/button';
+import { cn } from '@vereinos/ui/lib/utils';
+import { helpHref } from '@/lib/help';
+import {
+  hintName,
+  moduleName,
+  MODULES_PATH,
+  type CatalogModule,
+  type ModuleInfo,
+  type ModuleJob,
+  type ModuleState,
+} from '@/lib/modules';
+import { ROLES_PATH } from '@/lib/roles';
+import { Checking } from './checking';
+import { HelpLink } from './help-link';
+import { PermissionList } from './module-catalog';
+import { HintLine, lockOf, ModuleButtons, StateChip, ThirdPartyChip, useModuleSummary, type HintProps } from './module-card';
+import { GuestRightsSection } from './module-guest-rights';
+import { CardJobLine } from './module-job-bar';
+import { LedgerSection } from './module-ledger';
+import { usePublisherName } from './module-publisher';
+import { wrapButtonClass } from './wrap-button';
+
+const MIB = 1024 * 1024;
+
+/** States in which a module offers "Start"; in the others it offers "Stop". */
+export const STARTABLE: readonly ModuleState[] = ['stopped', 'failing', 'unknown'];
+
+/** "← Modules": back to the module page. */
+export function BackToModules() {
+  const { t } = useTranslation();
+  return (
+    <Link
+      to={MODULES_PATH}
+      className="inline-flex min-h-12 items-center gap-2 self-start text-label-large text-primary underline-offset-4 hover:underline"
+      data-back=""
+    >
+      <ArrowLeft aria-hidden="true" className="size-5" />
+      {t('modules.detail.back')}
+    </Link>
+  );
+}
+
+/**
+ * The page of one installed module: its head as on the card, what it may
+ * do, the roles it suggests, its care (back up, stop or start, remove) and
+ * the technical details, folded away.
+ */
+export function ModuleDetail({
+  module: m,
+  entry,
+  publisher,
+  job,
+  care,
+  heading,
+  ...hint
+}: HintProps & {
+  module: ModuleInfo;
+  /** Its catalog entry; undefined without the catalog or without an entry. */
+  entry: CatalogModule | undefined;
+  /** Who publishes it; null when the catalog has no entry, undefined without the catalog. */
+  publisher: string | null | undefined;
+  job: ModuleJob | null;
+  /** The section "Care"; null when the account may not change modules. */
+  care: ReactNode;
+  /** The h1 of the page. */
+  heading: (name: string) => ReactNode;
+}) {
+  const { t, i18n } = useTranslation();
+  const titleId = useId();
+  const lang = i18n.language;
+  const name = moduleName(m, lang);
+  const summary = useModuleSummary()(m.id);
+  const roles = entry?.roleHints ?? [];
+  return (
+    <article aria-labelledby={titleId} className="flex flex-col gap-6" data-module-detail={m.id}>
+      <header className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center gap-2" id={titleId}>
+          {heading(name)}
+          <StateChip module={m} />
+        </div>
+        {summary && (
+          <p className="text-body-large text-on-surface-variant wrap-anywhere" data-summary="">
+            {summary}
+          </p>
+        )}
+        <ThirdPartyChip publisher={publisher} />
+        {job && <CardJobLine job={job} />}
+        <HintLine module={m} titleId={titleId} {...hint} />
+        <ModuleButtons module={m} titleId={titleId} />
+      </header>
+
+      {entry && (
+        <Section title={t('modules.detail.may')} data="may">
+          <PermissionList permissions={entry.previous?.permissions ?? entry.permissions} />
+          <GuestRightsSection rights={entry.guestRights} names={entry.guestRightNames} />
+          <LedgerSection kinds={entry.ledger} module={name} />
+        </Section>
+      )}
+
+      {roles.length > 0 && (
+        <Section title={t('modules.detail.roles')} data="roles">
+          <p className="text-body-medium text-on-surface-variant">{t('modules.detail.rolesIntro')}</p>
+          <ul className="list-disc ps-5 text-body-medium">
+            {roles.map((h) => (
+              <li key={h.role}>{hintName(h.name, h.role, lang)}</li>
+            ))}
+          </ul>
+          <Link to={ROLES_PATH} className="inline-flex min-h-12 items-center self-start text-primary underline" data-to-roles="">
+            {t('modules.roleHints.toRoles')}
+          </Link>
+        </Section>
+      )}
+
+      {care && (
+        <Section title={t('modules.detail.care')} data="care">
+          {care}
+        </Section>
+      )}
+
+      <Technical module={m} entry={entry} publisher={publisher} />
+    </article>
+  );
+}
+
+function Section({ title, data, children }: { title: string; data: string; children: ReactNode }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3" data-section={data}>
+      <h2 id={id} className="text-title-large">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/** "Technical details", closed when the page opens. */
+function Technical({
+  module: m,
+  entry,
+  publisher,
+}: {
+  module: ModuleInfo;
+  entry: CatalogModule | undefined;
+  publisher: string | null | undefined;
+}) {
+  const { t, i18n } = useTranslation();
+  const publisherName = usePublisherName();
+  const lang = i18n.language;
+  const rows: [string, ReactNode, string][] = [];
+  if (m.version) rows.push([t('modules.detail.version'), m.version, 'version']);
+  if (m.installedAt) {
+    rows.push([
+      t('modules.detail.installedAt'),
+      new Intl.DateTimeFormat(lang, { dateStyle: 'long' }).format(new Date(m.installedAt)),
+      'installed',
+    ]);
+  }
+  if (publisher !== undefined) {
+    rows.push([t('modules.detail.publisher'), publisher === null ? t('modules.publisher.unknown') : publisherName(publisher), 'publisher']);
+  }
+  if (entry) {
+    rows.push([t('modules.detail.database'), t(`modules.database.${entry.database || 'none'}`), 'database']);
+    rows.push([t('modules.detail.internet'), t(entry.egress ? 'modules.detail.yes' : 'modules.detail.no'), 'egress']);
+  }
+  return (
+    <details className="flex flex-col gap-3 rounded-medium bg-surface-container-low p-4" data-technical="">
+      <summary className="min-h-12 cursor-pointer content-center text-title-medium">{t('modules.detail.technical')}</summary>
+      <dl className="flex flex-col gap-2 pt-2">
+        {rows.map(([label, value, key]) => (
+          <div key={key} className="flex flex-col gap-0.5" data-tech={key}>
+            <dt className="text-label-large text-on-surface-variant">{label}</dt>
+            <dd className="text-body-medium wrap-anywhere">{value}</dd>
+          </div>
+        ))}
+        {m.resources && <Usage resources={m.resources} />}
+      </dl>
+      {!m.managed && (
+        <p className="text-body-medium text-on-surface-variant" data-unmanaged="">
+          {t('modules.detail.unmanaged')}
+        </p>
+      )}
+    </details>
+  );
+}
+
+function Usage({ resources: r }: { resources: NonNullable<ModuleInfo['resources']> }) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const whole = new Intl.NumberFormat(lang, { maximumFractionDigits: 0 });
+  const cores = new Intl.NumberFormat(lang, { maximumFractionDigits: 2 }).format(r.cpuLimit);
+
+  const usedMB = r.memoryUsedBytes === null ? null : r.memoryUsedBytes / MIB;
+  const memoryText =
+    usedMB === null
+      ? t('modules.memoryUnknown', { limit: whole.format(r.memoryLimitMB) })
+      : t('modules.memory', { used: whole.format(usedMB), limit: whole.format(r.memoryLimitMB) });
+  const share = usedMB !== null && r.memoryLimitMB > 0 ? Math.min(100, (usedMB / r.memoryLimitMB) * 100) : null;
+
+  // The usage counts per core; shown as a share of what the module may use.
+  const cpuShare = r.cpuPercent !== null && r.cpuLimit > 0 ? r.cpuPercent / r.cpuLimit / 100 : null;
+  const cpuText =
+    cpuShare === null
+      ? t('modules.cpuUnknown', { count: r.cpuLimit, cores })
+      : t('modules.cpu', {
+          count: r.cpuLimit,
+          cores,
+          percent: new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 0 }).format(cpuShare),
+        });
+
+  return (
+    <>
+      <div className="flex flex-col gap-1">
+        <dt className="text-label-large text-on-surface-variant">{t('modules.memoryLabel')}</dt>
+        <dd className="flex flex-col gap-1">
+          <span className="text-body-medium" data-memory="">
+            {memoryText}
+          </span>
+          <div
+            role="progressbar"
+            aria-label={t('modules.memoryLabel')}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={share === null ? undefined : Math.round(share)}
+            aria-valuetext={memoryText}
+            className="h-1 w-full overflow-hidden rounded-full bg-surface-container-highest"
+          >
+            {share !== null && (
+              <div className={cn('h-full rounded-full', share >= 90 ? 'bg-error' : 'bg-primary')} style={{ width: `${share}%` }} />
+            )}
+          </div>
+        </dd>
+      </div>
+      <div className="flex flex-col gap-1">
+        <dt className="text-label-large text-on-surface-variant">{t('modules.cpuLabel')}</dt>
+        <dd className="text-body-medium" data-cpu="">
+          {cpuText}
+        </dd>
+      </div>
+    </>
+  );
+}
+
+type Action = 'start' | 'stop' | 'backup';
+
+/**
+ * "Care" on the page of a module: start or stop by its state, back up and
+ * remove. While a job runs every button is locked; amid an update start
+ * and back up are, but the module can still be stopped. Locked buttons
+ * stay focusable and say why. Between a click and the answer the clicked
+ * button shows that it checks and every button waits.
+ */
+export function ModuleCare({
+  module: m,
+  jobRunning,
+  canBackUp,
+  error,
+  onClick,
+  onFail,
+  onStart,
+  onStop,
+  onBackUp,
+  onRemove,
+}: {
+  module: ModuleInfo;
+  jobRunning: boolean;
+  /** false when the module has no data of its own (catalog). */
+  canBackUp: boolean;
+  /** The error of the last action of this module, below the buttons. */
+  error: string;
+  /** Any click of a button that is not locked. */
+  onClick: () => void;
+  onFail: (err: unknown) => void;
+  onStart: () => Promise<void>;
+  onStop: () => void;
+  /** Starts the backup, or asks first. */
+  onBackUp: () => Promise<void> | void;
+  onRemove: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const reasonId = useId();
+  const [pending, setPending] = useState<Action | null>(null);
+  const reason = lockOf(m, jobRunning);
+  // Start and back up wait for the update; stop and remove wait only for a job.
+  const startLocked = reason !== null;
+  const name = moduleName(m, i18n.language);
+
+  async function run(kind: Action, action: () => Promise<void> | void, locked: boolean) {
+    if (locked || pending) return;
+    onClick();
+    setPending(kind);
+    try {
+      await action();
+    } catch (err) {
+      onFail(err);
+    } finally {
+      setPending(null);
+    }
+  }
+
+  const props = (kind: Action, locked: boolean, action: () => Promise<void> | void) => ({
+    variant: 'outline' as const,
+    className: cn(wrapButtonClass, locked && 'opacity-38'),
+    'aria-disabled': locked || pending !== null || undefined,
+    'aria-describedby': locked && reason ? reasonId : undefined,
+    onClick: () => void run(kind, action, locked),
+    'data-action': kind,
+  });
+  const startable = STARTABLE.includes(m.state);
+
+  return (
+    <div className="flex flex-col items-start gap-2" data-actions="">
+      <div role="group" aria-label={t('modules.actions.label', { name })} className="flex flex-wrap gap-2">
+        {canBackUp && (
+          <Button {...props('backup', startLocked, onBackUp)}>
+            {pending === 'backup' ? (
+              <Checking />
+            ) : (
+              <>
+                <DatabaseBackup aria-hidden="true" />
+                {t('modules.actions.backup')}
+              </>
+            )}
+          </Button>
+        )}
+        {startable ? (
+          <Button {...props('start', startLocked, onStart)}>
+            {pending === 'start' ? (
+              <Checking />
+            ) : (
+              <>
+                <Play aria-hidden="true" />
+                {t('modules.actions.start')}
+              </>
+            )}
+          </Button>
+        ) : (
+          <Button {...props('stop', jobRunning, onStop)}>
+            {pending === 'stop' ? (
+              <Checking />
+            ) : (
+              <>
+                <Square aria-hidden="true" />
+                {t('modules.actions.stop')}
+              </>
+            )}
+          </Button>
+        )}
+        <Button
+          variant="outline"
+          className={cn(wrapButtonClass, jobRunning && 'opacity-38')}
+          aria-disabled={jobRunning || pending !== null || undefined}
+          aria-describedby={jobRunning ? reasonId : undefined}
+          onClick={() => {
+            if (jobRunning || pending) return;
+            onClick();
+            onRemove();
+          }}
+          data-action="remove"
+        >
+          <Trash2 aria-hidden="true" />
+          {t('modules.remove.action')}
+        </Button>
+      </div>
+      {reason && (
+        <div className="flex flex-col items-start gap-1" data-locked={reason}>
+          <p id={reasonId} className="text-body-medium text-on-surface-variant">
+            {t(`modules.locked.${reason}`)}
+          </p>
+          {reason !== 'job' && <HelpLink href={helpHref('module', 'starten-anhalten')}>{t('modules.actions.help')}</HelpLink>}
+        </div>
+      )}
+      <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-action-error="">
+        {error}
+      </div>
+    </div>
+  );
+}

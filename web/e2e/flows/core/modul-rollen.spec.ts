@@ -139,8 +139,10 @@ test('Vorgeschlagene Rollen beim Hinzufügen', async ({ page, vos }) => {
   await page.goto('/verwaltung/module');
   await desktopView(page, 'modules', { played: true });
   await expect(page.getByRole('heading', { level: 1, name: t('modules.title') })).toBeVisible();
-  await page.getByRole('button', { name: t('modules.add') }).click();
-  const dialog = page.getByRole('dialog', { name: t('modules.addDialog.title') });
+  // The tab "Add": one card per module of the catalog, "Add" opens its confirmation.
+  await page.locator('[role="tab"][data-tab="add"]').click();
+  await page.locator('button[data-add]').first().click();
+  const dialog = page.getByRole('dialog');
   const section = dialog.getByRole('group', { name: t('modules.roleHints.title') });
   await expect(section).toBeVisible();
   const create = section.getByRole('checkbox', { name: /Imkerei ansehen/ });
@@ -157,7 +159,7 @@ test('Vorgeschlagene Rollen beim Hinzufügen', async ({ page, vos }) => {
   await vos.check('Hinzufügen mit vorgeschlagenen Rollen');
 
   await extend.check();
-  await dialog.getByRole('button', { name: t('modules.addDialog.install') }).click();
+  await dialog.locator('button[data-install]').click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('region', { name: t('modules.job.install', { name: 'Imkerei' }) })).toBeVisible();
 

@@ -238,6 +238,7 @@ export function App() {
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_SYSTEM_READ, RIGHT_MODULES_MANAGE]} />}>
                 <Route path={MODULES_PATH} element={<AdminModulesPage />} />
+                <Route path={`${MODULES_PATH}/:id`} element={<AdminModulesPage />} />
                 <Route path={BACKUP_PATH} element={<AdminBackupPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_ACCOUNTS_MANAGE]} />}>

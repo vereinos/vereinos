@@ -92,10 +92,11 @@ async function open(language: 'de' | 'en' = 'de') {
 }
 
 describe('module overview', () => {
-  it('shows each module with state, memory bar, CPU and "Open" only with an address', async () => {
+  it('shows each module as a compact card: name, state, short description, at most one hint, "Open"', async () => {
     setup([() => jsonResponse({ supervisor: 'ok', modules: [KASSE, IMKEREI, { ...TERMINE, url: 'javascript:alert(1)' }] })]);
     await open();
     expect(main().querySelector('h1')?.textContent).toBe('Module');
+    expect(norm(main().querySelector('header p')?.textContent)).toBe('Hier fügst du Funktionen für euren Verein hinzu und hältst sie aktuell.');
     // Sorted by the name in the language of the UI: Imkerei, termine, Till.
     expect([...main().querySelectorAll('article h2')].map((h) => h.textContent)).toEqual(['Imkerei', 'termine', 'Till']);
 
@@ -104,46 +105,50 @@ describe('module overview', () => {
     expect(chip.getAttribute('data-state')).toBe('running');
     expect(chip.textContent).toBe('läuft');
     expect(chip.querySelector('svg')).not.toBeNull();
-    expect(norm(imk.textContent)).toContain('Version 2026.10.0 · seit 23. Oktober 2026');
-    expect(norm(imk.querySelector('[data-memory]')?.textContent)).toBe('120 MB von 384 MB');
-    const bar = imk.querySelector('[role="progressbar"]')!;
-    expect(bar.getAttribute('aria-valuenow')).toBe('31');
-    expect(bar.getAttribute('aria-label')).toBe('Speicher');
-    expect(norm(bar.getAttribute('aria-valuetext'))).toBe('120 MB von 384 MB');
-    expect(norm(imk.querySelector('[data-cpu]')?.textContent)).toBe('3 % von 1 Kern');
+    // The short description of an own module comes from the texts of the UI.
+    expect(imk.querySelector('[data-summary]')?.textContent).toBe(
+      'Bienenstände, Völker und Durchsichten festhalten – mit Aufgaben, Behandlungen und Honigverkauf.',
+    );
+    // Memory, CPU, version and date are on the page of the module, not on the card.
+    expect(imk.querySelector('[data-memory], [data-cpu], [role="progressbar"]')).toBeNull();
+    expect(imk.textContent).not.toContain('Version');
+    expect(imk.textContent).not.toContain('2026');
+    expect(imk.querySelector('[data-hint]')).toBeNull();
+    // VereinOS needs no mark.
+    expect(imk.querySelector('[data-third-party]')).toBeNull();
     const link = imk.querySelector('a[target="_blank"]:not([href^="/hilfe"])')!;
     expect(link.getAttribute('href')).toBe('https://imkerei-k7m2qx9a.verein.example/');
     expect(link.getAttribute('rel')).toBe('noopener noreferrer');
     expect(norm(link.textContent)).toBe('Öffnen (öffnet in neuem Tab)');
-    expect(imk.querySelector('[data-sign-in-missing]')).toBeNull();
 
     const kasse = card('kasse')!;
     expect(kasse.querySelector('[data-state]')?.textContent).toBe('angehalten');
-    expect(norm(kasse.querySelector('[data-memory]')?.textContent)).toBe('Verbrauch gerade nicht bekannt, Grenze 640 MB');
-    expect(kasse.querySelector('[role="progressbar"]')?.hasAttribute('aria-valuenow')).toBe(false);
-    expect(norm(kasse.querySelector('[data-cpu]')?.textContent)).toBe('Verbrauch gerade nicht bekannt, Grenze 0,5 Kerne');
+    // No text for a module of someone else: no line.
+    expect(kasse.querySelector('[data-summary]')).toBeNull();
     expect(kasse.textContent).not.toContain('Öffnen');
     // Sign-in missing: text with a symbol and "Set up"; no restart, no commands.
     const missing = kasse.querySelector('[data-sign-in-missing]')!;
+    expect(kasse.querySelectorAll('[data-hint]')).toHaveLength(1);
     expect(missing.textContent).toContain('Anmeldung nicht eingerichtet');
     expect(missing.querySelector('svg')).not.toBeNull();
     expect(norm(missing.querySelector('[data-set-up]')?.textContent)).toBe('Einrichten');
     expect(main().textContent).not.toContain('Neustart');
     expect(main().textContent).not.toContain('vos-core');
-    expect(main().querySelector('[data-not-reachable]')).toBeNull();
+    expect(main().textContent).not.toContain('Supervisor');
 
     const termine = card('termine')!;
-    expect(termine.querySelector('[data-state]')?.textContent).toBe('unbekannt');
-    expect(termine.textContent).toContain('Nicht über den Supervisor installiert');
-    expect(termine.querySelector('[role="progressbar"]')).toBeNull();
+    expect(termine.querySelector('[data-state]')?.textContent).toBe('Zustand unbekannt');
+    expect(termine.querySelector('[data-hint="unknown"]')?.textContent).toContain('Nicht über die Modulverwaltung installiert');
     // A javascript: address never becomes a link.
     expect(termine.querySelector('a[target="_blank"]:not([href^="/hilfe"])')).toBeNull();
 
     expect(main().querySelector('[data-banner]')).toBeNull();
-    const help = main().querySelector('a[href="/hilfe/module#zustaende"]')!;
+    const help = [...main().querySelectorAll('a[href="/hilfe/module#zustaende"]')].at(-1)!;
     // A touch target of 48 px, not just the line of text.
     expect(help.className.split(' ')).toContain('min-h-12');
     expect(norm(main().querySelector('[role="status"]')?.textContent)).toMatch(/^Stand: \d{1,2}:\d{2} Uhr$/);
+    // Refresh is an icon button that says when the list was read.
+    expect(main().querySelector('[data-refresh]')?.getAttribute('aria-label')).toMatch(/^Aktualisieren, Stand: \d{1,2}:\d{2} Uhr$/);
   });
 
   it('points to the help instead of "Set up" without core.modules.manage', async () => {
@@ -200,19 +205,20 @@ describe('module overview', () => {
     await open();
     const imk = card('imkerei')!;
     expect(imk.querySelector('[data-state]')?.textContent).toBe('gestört');
-    expect(imk.textContent).toContain('Die Oberfläche hat mehrmals nicht geantwortet.');
-    expect(imk.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('99');
+    expect(imk.querySelector('[data-hint="failing"]')?.textContent).toContain('Das Modul hat mehrmals nicht geantwortet.');
+    await click(imk.querySelector('[data-menu]'));
+    await click(imk.querySelector('[data-menu-item="details"]'));
+    await flush();
+    expect(main().querySelector('[data-technical] [role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('99');
   });
 
   it('explains a supervisor that is not connected', async () => {
     setup([() => jsonResponse({ supervisor: 'off', modules: [TERMINE] })]);
     await open();
     const banner = main().querySelector('[data-banner="off"]')!;
-    expect(banner.querySelector('h2')?.textContent).toBe('Supervisor nicht verbunden');
+    expect(banner.querySelector('h2')?.textContent).toBe('Modulverwaltung nicht verbunden');
     expect(banner.querySelector('a')?.getAttribute('href')).toBe('/hilfe/supervisor#pruefen');
-    expect(card('termine')?.querySelector('[data-state]')?.textContent).toBe('unbekannt');
-    // The banner says it once; no note on every card.
-    expect(card('termine')?.textContent).not.toContain('Nicht über den Supervisor installiert');
+    expect(card('termine')?.querySelector('[data-state]')?.textContent).toBe('Zustand unbekannt');
   });
 
   it('says when the state cannot be read right now', async () => {
@@ -229,6 +235,9 @@ describe('module overview', () => {
     const empty = main().querySelector('[data-empty]')!;
     expect(empty.textContent).toContain('Noch keine Module installiert.');
     expect(empty.querySelector('a')?.getAttribute('href')).toBe('/hilfe/supervisor#pruefen');
+    // Adding is one tab away.
+    await click(empty.querySelector('[data-to-add]'));
+    expect(main().querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('data-tab')).toBe('add');
     expect(main().querySelector('[data-banner]')).toBeNull();
   });
 
@@ -280,7 +289,7 @@ describe('module overview', () => {
     await flush();
     const tile = app.container.querySelector<HTMLAnchorElement>('main a[href="/verwaltung/module"]');
     expect(tile?.querySelector('.text-title-medium')?.textContent).toBe('Module');
-    expect(tile?.textContent).toContain('Welche Module laufen, mit Speicher und Rechenzeit.');
+    expect(tile?.textContent).toContain('Funktionen für euren Verein hinzufügen und aktuell halten.');
   });
 
   it('has no tile without core.system.read', async () => {
@@ -303,12 +312,17 @@ describe('module overview', () => {
     const kasse = card('kasse')!;
     expect(kasse.querySelector('h2')?.textContent).toBe('Till');
     expect(kasse.querySelector('[data-state]')?.textContent).toBe('running');
-    expect(norm(kasse.textContent)).toContain('Version 2026.10.1 · since October 24, 2026');
-    expect(norm(kasse.querySelector('[data-memory]')?.textContent)).toBe('1,536 MB of 640 MB');
-    expect(kasse.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('100');
-    expect(norm(kasse.querySelector('[data-cpu]')?.textContent)).toBe('50% of 0.5 cores');
     expect(kasse.textContent).toContain('Sign-in not set up');
     expect(kasse.textContent).toContain('Set up');
+    await click(kasse.querySelector('[data-menu]'));
+    await click(kasse.querySelector('[data-menu-item="details"]'));
+    await flush();
+    const tech = main().querySelector('[data-technical]')!;
+    expect(norm(tech.querySelector('[data-tech="version"]')?.textContent)).toBe('Version2026.10.1');
+    expect(norm(tech.querySelector('[data-tech="installed"]')?.textContent)).toBe('Installed onOctober 24, 2026');
+    expect(norm(tech.querySelector('[data-memory]')?.textContent)).toBe('1,536 MB of 640 MB');
+    expect(tech.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('100');
+    expect(norm(tech.querySelector('[data-cpu]')?.textContent)).toBe('50% of 0.5 cores');
   });
 });
 

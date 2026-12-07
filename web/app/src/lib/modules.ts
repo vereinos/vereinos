@@ -194,6 +194,15 @@ export function moduleName(m: Pick<ModuleInfo, 'id' | 'name'>, language: string)
   return m.name[language] || m.name.en || m.id;
 }
 
+/** The page of one module below the module page. */
+export function moduleDetailPath(id: string): string {
+  return `${MODULES_PATH}/${encodeURIComponent(id)}`;
+}
+
+/** The tabs of the module page, as ?tab= names them; the first is the default. */
+export const MODULE_TABS = ['installed', 'add', 'updates'] as const;
+export type ModuleTab = (typeof MODULE_TABS)[number];
+
 // Installing, removing, starting, stopping and backing up: the catalog of
 // vos-supervisor and its jobs. Every call needs core.modules.manage; every
 // POST also a freshly confirmed session (403 reauth_required).

@@ -1247,7 +1247,8 @@
     "error": {
       "failed": "Das hat nicht geklappt. Die Seite bleibt gesperrt. Prüfe die Verbindung und versuche es noch einmal.",
       "tooMany": "Du hast die Ausnahme in der letzten Stunde zu oft geöffnet. Versuche es später noch einmal oder nimm einen Computer."
-    }
+    },
+    "short": "Ändern geht hier nur am Computer."
   },
   "desk": {
     "loading": "Der Schreibtisch wird geladen …",
@@ -1610,7 +1611,7 @@
       "printOpen_one": "{{count}} Brief offen",
       "printOpen_other": "{{count}} Briefe offen",
       "printOpenError": "Offene Briefe konnten nicht gezählt werden.",
-      "modules": "Welche Module laufen, mit Speicher und Rechenzeit.",
+      "modules": "Funktionen für euren Verein hinzufügen und aktuell halten.",
       "erasures": "Löschungen über Kern und Module: was noch offen ist und was geschah.",
       "records": "Welche Daten Kern und Module verarbeiten, zum Drucken und Herunterladen (Art. 30 DSGVO).",
       "export": "Mitgliederliste, Rollen, Vereinstermine und Listen aus Modulen als XLSX, CSV, JSON oder iCalendar herunterladen, mit möglichst wenigen Spalten.",
@@ -2080,36 +2081,33 @@
   },
   "modules": {
     "title": "Module",
-    "intro": "Welche Module laufen und wie viel Speicher und Rechenzeit sie brauchen.",
+    "intro": "Hier fügst du Funktionen für euren Verein hinzu und hältst sie aktuell.",
     "loading": "Module werden geladen …",
     "error": "Die Module lassen sich gerade nicht laden. Prüfe die Verbindung und versuche es erneut.",
     "retry": "Erneut versuchen",
-    "refresh": "Aktualisieren",
     "refreshing": "Wird aktualisiert …",
     "updated": "Stand: {{time}} Uhr",
     "refreshError": "Aktualisieren hat nicht geklappt. Du siehst den Stand von vorher.",
     "empty": "Noch keine Module installiert.",
-    "emptyHelp": "Hilfe: Module und Supervisor",
+    "emptyHelp": "Hilfe: Module und Modulverwaltung",
     "statesHelp": "Hilfe: Was die Zustände bedeuten",
     "off": {
-      "title": "Supervisor nicht verbunden",
-      "text": "VereinOS weiß deshalb nicht, ob die Module laufen und wie viel sie brauchen. Du siehst nur die Module, die für die Anmeldung eingetragen sind.",
-      "help": "Hilfe: Supervisor verbinden"
+      "title": "Modulverwaltung nicht verbunden",
+      "text": "VereinOS weiß deshalb nicht, ob die Module laufen. Du siehst nur die Module, die für die Anmeldung eingetragen sind.",
+      "help": "Hilfe: Modulverwaltung verbinden"
     },
     "unavailable": {
       "title": "Zustand gerade nicht abrufbar",
-      "text": "Der Supervisor antwortet gerade nicht. Versuche es in ein paar Sekunden noch einmal mit „Aktualisieren“."
+      "text": "Die Modulverwaltung antwortet gerade nicht. Versuche es in ein paar Sekunden noch einmal mit „Aktualisieren“."
     },
     "states": {
       "running": "läuft",
       "starting": "startet",
       "stopped": "angehalten",
       "failing": "gestört",
-      "unknown": "unbekannt"
+      "unknown": "Zustand unbekannt"
     },
     "version": "Version {{version}}",
-    "since": "seit {{date}}",
-    "disturbed": "Die Oberfläche hat mehrmals nicht geantwortet. VereinOS versucht es in Kürze wieder.",
     "memoryLabel": "Speicher",
     "memory": "{{used}} MB von {{limit}} MB",
     "memoryUnknown": "Verbrauch gerade nicht bekannt, Grenze {{limit}} MB",
@@ -2118,36 +2116,16 @@
     "cpu_other": "{{percent}} von {{cores}} Kernen",
     "cpuUnknown_one": "Verbrauch gerade nicht bekannt, Grenze {{cores}} Kern",
     "cpuUnknown_other": "Verbrauch gerade nicht bekannt, Grenze {{cores}} Kerne",
-    "unmanaged": "Nicht über den Supervisor installiert, deshalb ist der Zustand unbekannt.",
     "signInMissing": "Anmeldung nicht eingerichtet",
     "setUp": "Einrichten",
     "setUpHint": "Richtet Adresse und Anmeldung des Moduls ein und startet es dafür neu.",
     "setUpHelp": "Hilfe: Nach dem Installieren",
     "signInHelp": "Hilfe: Anmeldung einrichten",
     "open": "Öffnen",
-    "add": "Modul hinzufügen",
     "addDialog": {
-      "title": "Modul hinzufügen",
-      "intro": "Der Supervisor installiert diese Module auf dem Server; das dauert meist ein bis zwei Minuten. Bei jedem Modul steht, wer es herausgibt.",
-      "loading": "Katalog wird geladen …",
-      "error": "Der Katalog lässt sich gerade nicht laden.",
-      "empty": "Alle Module aus dem Katalog sind schon installiert.",
-      "install": "Installieren",
-      "memory": "Speicher bis {{limit}} MB",
-      "cpu_one": "Rechenzeit bis {{cores}} Kern",
-      "cpu_other": "Rechenzeit bis {{cores}} Kerne",
-      "database": {
-        "none": "Keine eigene Datenbank",
-        "sqlite": "Eigene Datenbank (Datei)",
-        "postgres": "Eigene Datenbank (PostgreSQL)"
-      },
-      "egress": "Braucht Internet",
-      "permissions": "Darf in VereinOS:",
-      "noPermissions": "Braucht keine Rechte in VereinOS.",
       "addressConsent": "Ich erlaube diesem Modul, Anschriften von Mitgliedern zu lesen.",
       "addressConsentNeeded": "Bitte zuerst das Häkchen setzen.",
-      "addressHelp": "Hilfe: Anschriften für Belege",
-      "help": "Hilfe: Modul installieren"
+      "addressHelp": "Hilfe: Anschriften für Belege"
     },
     "roleHints": {
       "title": "Vorgeschlagene Rollen",
@@ -2180,7 +2158,7 @@
       "warningUpdate": "Dieses Modul stammt nicht von VereinOS, sondern von {{name}}. VereinOS hat auch diese Version nicht geprüft.",
       "help": "Was heißt „nicht von VereinOS“?",
       "switchHelp": "Herausgeber wechseln",
-      "unknown": "Herausgeber: steht nicht im Modulkatalog"
+      "unknown": "Steht nicht im Katalog"
     },
     "menu": "Weitere Aktionen für {{name}}",
     "remove": {
@@ -2199,13 +2177,13 @@
       "help": "Hilfe: Modul entfernen"
     },
     "job": {
-      "install": "{{name}} wird installiert …",
+      "install": "{{name}} wird hinzugefügt …",
       "remove": "{{name}} wird entfernt …",
-      "hint": "Du kannst die Seite verlassen, der Supervisor arbeitet weiter.",
-      "installed": "{{name}} ist installiert.",
+      "hint": "Du kannst die Seite verlassen, es läuft weiter.",
+      "installed": "{{name}} ist hinzugefügt.",
       "removed": "{{name}} ist entfernt. Seine Daten sind noch da.",
       "removedData": "{{name}} und seine Daten sind entfernt.",
-      "installFailed": "{{name}} ließ sich nicht installieren. {{reason}}",
+      "installFailed": "{{name}} ließ sich nicht hinzufügen. {{reason}}",
       "removeFailed": "{{name}} ließ sich nicht entfernen. {{reason}}",
       "start": "{{name}} wird gestartet …",
       "stop": "{{name}} wird angehalten …",
@@ -2222,37 +2200,47 @@
       "update": "{{name}} wird aktualisiert …",
       "updated": "{{name}} ist aktualisiert.",
       "updateFailed": "{{name}} ließ sich nicht aktualisieren. {{reason}}",
-      "dismiss": "Ausblenden"
+      "dismiss": "Ausblenden",
+      "since": "seit {{time}}",
+      "usually": "meist 1–2 Minuten",
+      "card": {
+        "install": "Wird gerade hinzugefügt …",
+        "remove": "Wird gerade entfernt …",
+        "start": "Wird gerade gestartet …",
+        "stop": "Wird gerade angehalten …",
+        "backup": "Wird gerade gesichert …",
+        "update": "Wird gerade aktualisiert …"
+      }
     },
     "jobCodes": {
-      "locked": "Auf dem Server läuft gerade ein anderer Vorgang des Supervisors. Versuche es in ein paar Minuten noch einmal.",
-      "docker_unavailable": "Docker antwortet auf dem Server nicht.",
-      "rootful": "Docker läuft auf dem Server mit Administratorrechten. Der Supervisor braucht Docker ohne diese Rechte (rootless).",
+      "locked": "Auf dem Server läuft gerade ein anderer Vorgang der Modulverwaltung. Versuche es in ein paar Minuten noch einmal.",
+      "docker_unavailable": "Die Modulverwaltung kann auf dem Server gerade keine Module starten.",
+      "rootful": "Die Modulverwaltung ist auf dem Server nicht passend eingerichtet.",
       "pull_failed": "Das Modul ließ sich nicht herunterladen. Prüfe die Internetverbindung des Servers.",
       "image_not_found": "Diese Version des Moduls gibt es (noch) nicht zum Herunterladen. An der Internetverbindung des Servers liegt es nicht. Versuche es nach dem nächsten Update von VereinOS noch einmal.",
-      "not_pinned": "Für dieses Modul fehlt im installierten VereinOS-Paket die geprüfte Version des Images. Es lässt sich erst nach einem Update von VereinOS installieren.",
+      "not_pinned": "Für dieses Modul fehlt im installierten VereinOS die geprüfte Version. Es lässt sich erst nach einem Update von VereinOS hinzufügen.",
       "digest_mismatch": "Das heruntergeladene Modul stimmt nicht mit der geprüften Version überein. Es wurde nicht gestartet. Melde das bitte dem VereinOS-Projekt.",
-      "update_not_supported": "Eine andere Version des Moduls ist schon installiert. Neue Versionen spielst du mit dem Knopf „Auf … aktualisieren“ auf der Karte des Moduls ein; die installierte Version bleibt bis dahin, wie sie ist.",
-      "foreign_object": "Auf dem Server gibt es schon ein Netz oder einen Datenspeicher mit dem Namen des Moduls, der nicht vom Supervisor stammt.",
+      "update_not_supported": "Eine andere Version des Moduls ist schon installiert. Neue Versionen spielst du im Reiter „Updates“ ein; die installierte Version bleibt bis dahin, wie sie ist.",
+      "foreign_object": "Auf dem Server gibt es schon etwas mit dem Namen des Moduls, das nicht von der Modulverwaltung stammt.",
       "start_timeout": "Das Modul ist nicht rechtzeitig gestartet.",
       "not_installed": "Das Modul ist nicht installiert.",
       "updating": "Ein Update des Moduls ist nicht abgeschlossen. Die Person, die den Server betreut, muss es zuerst beenden.",
-      "no_recipients": "Für Backups fehlt der Schlüssel. Die Person, die den Server betreut, legt ihn einmalig mit „sudo vos-core backup keygen“ an.",
-      "recipients_unreadable": "Der Supervisor darf die Schlüsseldatei für Backups nicht lesen. Die Person, die den Server betreut, gibt sie mit „sudo chmod 644 /etc/vereinos/backup-recipients.txt“ frei.",
-      "interrupted": "Der Supervisor wurde beendet, bevor er fertig war. Versuche es noch einmal, er macht dort weiter.",
-      "failed": "Auf dem Server ist ein Fehler aufgetreten. Genaueres steht im Log des Supervisors.",
+      "no_recipients": "Für Sicherungen fehlt der Schlüssel. Die Person, die den Server betreut, legt ihn einmalig an.",
+      "recipients_unreadable": "Die Modulverwaltung darf die Schlüsseldatei für Sicherungen nicht lesen. Die Person, die den Server betreut, gibt sie frei.",
+      "interrupted": "Die Modulverwaltung wurde beendet, bevor sie fertig war. Versuche es noch einmal, sie macht dort weiter.",
+      "failed": "Auf dem Server ist ein Fehler aufgetreten.",
       "catalog_differs": "Der Katalog hat sich geändert, nachdem das Modul angezeigt wurde. Es wurde nichts geändert. Lade die Seite neu und prüfe die neue Version.",
-      "consent_required": "Die neue Version ändert inzwischen anderes, als du zugestimmt hast. Es wurde nichts geändert. Öffne „Auf … aktualisieren“ auf der Karte noch einmal und prüfe, was sich ändert.",
+      "consent_required": "Die neue Version ändert inzwischen anderes, als du zugestimmt hast. Es wurde nichts geändert. Öffne das Update im Reiter „Updates“ noch einmal und prüfe, was sich ändert.",
       "update_unsupported": "Die neue Version braucht eine andere Datenbank oder bringt eine eigene Oberfläche mit bzw. entfernt sie. Das kann ein Update nicht; die installierte Version bleibt, wie sie ist.",
       "not_newer": "Diese Version ist schon installiert, ein Update braucht eine neuere. Es wurde nichts geändert.",
       "publisher_differs": "Das Modul oder seine behaltenen Daten gehören zu einem anderen Herausgeber als dem im Katalog. Es wurde nichts geändert; den Herausgeber eines Moduls wechselt kein Auftrag von selbst.",
       "data_key_changed": "Der Datenschlüssel des Moduls passt nicht mehr zum Schlüssel des Kerns, zum Beispiel nachdem der Kern mit einem anderen Schlüssel wiederhergestellt wurde. Es wurde nichts geändert. Die Person, die den Server betreibt, muss das zuerst klären."
     },
     "errors": {
-      "busy": "Der Supervisor arbeitet gerade an einem anderen Modul. Warte, bis er fertig ist.",
+      "busy": "Die Modulverwaltung arbeitet gerade an einem anderen Modul. Warte, bis sie fertig ist.",
       "not_in_catalog": "Dieses Modul steht nicht mehr im Katalog.",
-      "supervisor_off": "Der Supervisor ist nicht verbunden.",
-      "supervisor_unavailable": "Der Supervisor antwortet gerade nicht. Versuche es gleich noch einmal.",
+      "supervisor_off": "Die Modulverwaltung ist nicht verbunden.",
+      "supervisor_unavailable": "Die Modulverwaltung antwortet gerade nicht. Versuche es gleich noch einmal.",
       "confirm_mismatch": "Die Modul-ID stimmt nicht.",
       "catalog_differs": "Der Katalog hat sich inzwischen geändert. Die Angaben sind neu geladen. Prüfe sie und versuche es noch einmal.",
       "forbidden": "Dafür fehlt dir die Berechtigung.",
@@ -2287,7 +2275,7 @@
       "confirm": "Alle sichern"
     },
     "locked": {
-      "job": "Der Supervisor arbeitet gerade an einem Auftrag.",
+      "job": "Gerade läuft ein Vorgang. Warte, bis er fertig ist.",
       "updating": "Ein Update ist nicht abgeschlossen. Starten, Sichern und Aktualisieren gehen erst wieder, wenn die Person, die den Server betreut, es beendet hat.",
       "restorePending": "Das Modul wartet auf die Wiederherstellung seines Backups von vor dem Update. Bis dahin gehen Starten, Sichern und Aktualisieren nicht."
     },
@@ -2318,9 +2306,9 @@
       "versions": "Version {{from}} → {{to}}",
       "restart": "Während des Updates startet {{name}} kurz neu. Hat es eigene Daten, sichert VereinOS sie vorher. Klappt das Update nicht, kommt die bisherige Version zurück.",
       "backupKey": {
-        "missing": "Für Backups fehlt der Schlüssel. Vor dem Update sichert VereinOS die Daten des Moduls, ohne Schlüssel bricht das Update ab. Die Person, die den Server betreut, legt ihn einmalig mit „sudo vos-core backup keygen“ an.",
-        "unreadable": "Die Schlüsseldatei für Backups ist nicht lesbar. Vor dem Update sichert VereinOS die Daten des Moduls, das klappt so nicht. Die Person, die den Server betreut, gibt die Datei mit „sudo chmod 644 /etc/vereinos/backup-recipients.txt“ frei.",
-        "invalid": "Die Schlüsseldatei für Backups ist nicht in Ordnung. Vor dem Update sichert VereinOS die Daten des Moduls, das klappt so nicht. Die Person, die den Server betreut, prüft /etc/vereinos/backup-recipients.txt."
+        "missing": "Für Sicherungen fehlt der Schlüssel. Vor dem Update sichert VereinOS die Daten des Moduls, ohne Schlüssel bricht das Update ab. Die Person, die den Server betreut, legt ihn einmalig an.",
+        "unreadable": "Die Schlüsseldatei für Sicherungen ist nicht lesbar. Vor dem Update sichert VereinOS die Daten des Moduls, das klappt so nicht. Die Person, die den Server betreut, gibt die Datei frei.",
+        "invalid": "Die Schlüsseldatei für Sicherungen ist nicht in Ordnung. Vor dem Update sichert VereinOS die Daten des Moduls, das klappt so nicht. Die Person, die den Server betreut, prüft sie."
       },
       "changes": "Was sich ändert",
       "gains": "Bekommt neu in VereinOS:",
@@ -2346,7 +2334,8 @@
       "later": "Später",
       "notNow": "Jetzt nicht",
       "close": "Schließen",
-      "help": "Mehr zum Aktualisieren"
+      "help": "Mehr zum Aktualisieren",
+      "toUpdate": "Zum Update"
     },
     "guestRights": {
       "title": "Gäste",
@@ -2358,12 +2347,111 @@
       "personal": "Personenbezogen: bezieht sich auf einzelne Personen. Ohne Namen, aber Beträge einzelner Vorgänge lassen sich ablesen."
     },
     "setup": {
-      "start": "Einstellungen vornehmen",
-      "resume": "Einstellungen fortsetzen",
-      "done": "Eingerichtet",
       "now": "Einstellungen jetzt vornehmen",
       "needed": "{{name}} braucht noch ein paar Einstellungen, bevor es genutzt werden kann.",
-      "offered": "{{name}} hat einen Assistenten für seine Einstellungen. Direkt nach dem Hinzufügen kann es ein paar Sekunden dauern, bis er bereitsteht."
+      "offered": "{{name}} hat einen Assistenten für seine Einstellungen. Direkt nach dem Hinzufügen kann es ein paar Sekunden dauern, bis er bereitsteht.",
+      "button": "Einstellungen"
+    },
+    "refreshAt": "Aktualisieren, Stand: {{time}} Uhr",
+    "pageMenu": "Weitere Aktionen",
+    "backupAllLink": "Alle Module sichern …",
+    "tabs": {
+      "label": "Module",
+      "installed": "Installiert ({{n}})",
+      "add": "Hinzufügen ({{n}})",
+      "addPlain": "Hinzufügen",
+      "updates": "Updates",
+      "updatesDot": "Updates • {{n}}",
+      "updatesCount": "Updates, {{n}} verfügbar"
+    },
+    "toAdd": "Module hinzufügen",
+    "hint": {
+      "failing": "Das Modul ist gestört.",
+      "disturbed": "Das Modul hat mehrmals nicht geantwortet. VereinOS versucht es in Kürze wieder.",
+      "unknown": "Der Zustand lässt sich gerade nicht abfragen.",
+      "unmanaged": "Nicht über die Modulverwaltung installiert, deshalb ist der Zustand unbekannt.",
+      "setupOpen": "Noch nicht fertig eingerichtet.",
+      "setupLater": "Die Einstellungen sind begonnen, aber noch nicht fertig."
+    },
+    "updates": {
+      "none": "Alles ist aktuell.",
+      "putAside_one": "Zurückgestellt ({{count}})",
+      "putAside_other": "Zurückgestellt ({{count}})",
+      "putAsideIntro": "Diese Updates hast du mit „Jetzt nicht“ zurückgestellt.",
+      "view": "Ansehen"
+    },
+    "phone": {
+      "add": "Hinzufügen geht am Computer.",
+      "update": "Aktualisieren geht am Computer.",
+      "change": "Ändern geht am Computer."
+    },
+    "catalog": {
+      "intro": "Diese Module kannst du hinzufügen. Bei jedem steht, wer es herausgibt.",
+      "loading": "Katalog wird geladen …",
+      "error": "Der Katalog lässt sich gerade nicht laden.",
+      "empty": "Alle Module aus dem Katalog sind schon installiert.",
+      "noRight": "Module hinzufügen und aktualisieren dürfen nur Personen, die Module verwalten.",
+      "unavailable": "Den Katalog gibt es, sobald die Modulverwaltung verbunden ist.",
+      "add": "Hinzufügen",
+      "fromVereinos": "Von VereinOS",
+      "details": "Details",
+      "memory": "Speicher bis {{limit}} MB",
+      "cpu_one": "Rechenzeit bis {{cores}} Kern",
+      "cpu_other": "Rechenzeit bis {{cores}} Kerne",
+      "egress": "Braucht Internet",
+      "permissions": "Darf in VereinOS:",
+      "noPermissions": "Braucht keine Rechte in VereinOS.",
+      "help": "Hilfe: Modul hinzufügen",
+      "dialogTitle": "{{name}} hinzufügen",
+      "dialogIntro": "Das Hinzufügen dauert meist ein bis zwei Minuten. Du kannst die Seite dabei verlassen.",
+      "locked": "Während ein Vorgang läuft, lässt sich kein weiteres Modul hinzufügen."
+    },
+    "database": {
+      "none": "Keine eigene Datenbank",
+      "sqlite": "Eigene Datenbank (Datei)",
+      "postgres": "Eigene Datenbank (PostgreSQL)"
+    },
+    "menuItems": {
+      "details": "Details"
+    },
+    "detail": {
+      "back": "Module",
+      "notFound": "Modul nicht gefunden",
+      "notFoundText": "Dieses Modul ist nicht installiert.",
+      "toList": "Zu den Modulen",
+      "may": "Was das Modul darf",
+      "roles": "Rollen",
+      "rolesIntro": "Diese Rollen schlägt das Modul vor. Wer damit arbeiten soll, bekommt eine davon unter „Rollen“.",
+      "care": "Pflege",
+      "technical": "Technische Angaben",
+      "version": "Version",
+      "installedAt": "Installiert am",
+      "publisher": "Herausgeber",
+      "database": "Datenbank",
+      "internet": "Internet",
+      "yes": "Darf ins Internet",
+      "no": "Kein Internet",
+      "unmanaged": "Nicht über die Modulverwaltung installiert."
+    },
+    "server": {
+      "title": "Für die Person, die den Server betreut",
+      "docker_unavailable": "Docker antwortet auf dem Server nicht.",
+      "rootful": "Docker läuft mit Administratorrechten. vos-supervisor braucht Docker ohne diese Rechte (rootless).",
+      "not_pinned": "Im installierten VereinOS-Paket fehlt der Digest des Images dieses Moduls.",
+      "digest_mismatch": "Der Digest des heruntergeladenen Images weicht vom geprüften ab.",
+      "foreign_object": "Ein Docker-Netz oder -Volume mit dem Namen des Moduls stammt nicht von vos-supervisor.",
+      "no_recipients": "Schlüssel einmalig anlegen: sudo vos-core backup keygen",
+      "recipients_unreadable": "Schlüsseldatei freigeben: sudo chmod 644 /etc/vereinos/backup-recipients.txt",
+      "backupKey_invalid": "Schlüsseldatei prüfen: /etc/vereinos/backup-recipients.txt",
+      "failed": "Genaueres steht im Log von vos-supervisor.",
+      "interrupted": "vos-supervisor wurde während des Auftrags beendet."
+    },
+    "summary": {
+      "beitraege": "Legt fest, wer welchen Mitgliedsbeitrag zahlt, und zieht ihn per Lastschrift ein.",
+      "chat": "Kurze Nachrichten im Verein, zu zweit oder in Gruppen – ohne private Messenger-Gruppen.",
+      "finanzen": "Das Kassenbuch des Vereins: Einnahmen und Ausgaben mit Beleg, bis zum Jahresabschluss.",
+      "imkerei": "Bienenstände, Völker und Durchsichten festhalten – mit Aufgaben, Behandlungen und Honigverkauf.",
+      "spenden": "Spenden an den Verein erfassen und Zuwendungsbestätigungen für das Finanzamt ausstellen."
     }
   },
   "dataExport": {
@@ -4695,6 +4783,15 @@
         "finish": "Fertig",
         "help": "Hilfe zum Einrichten",
         "reauthDetail": "Zum Speichern oder Abschalten der Kopie außer Haus bestätige kurz, dass du es bist."
+      }
+    },
+    "modules": {
+      "title": "Alle Module sichern",
+      "text": "Sichert die Daten aller Module jetzt auf einmal, zum Beispiel vor einer größeren Änderung.",
+      "locked": {
+        "phone": "Sichern geht am Computer.",
+        "job": "Gerade läuft ein Vorgang der Modulverwaltung. Sobald er fertig ist, geht es hier weiter.",
+        "off": "Die Modulverwaltung ist gerade nicht erreichbar."
       }
     }
   },
