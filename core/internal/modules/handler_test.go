@@ -78,6 +78,28 @@ type fakeSup struct {
 	manifestErr error
 	backups     []Backup
 	backupsErr  error
+	// previous (raw JSON by ID) answers PreviousManifest; without an
+	// entry it answers ErrNoRollback. previousErr fails it.
+	previous    map[string]string
+	previousErr error
+}
+
+func (f *fakeSup) PreviousManifest(_ context.Context, id string) (*manifest.Manifest, []byte, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls++
+	if f.previousErr != nil {
+		return nil, nil, f.previousErr
+	}
+	raw, ok := f.previous[id]
+	if !ok {
+		return nil, nil, ErrNoRollback
+	}
+	m, err := manifest.Parse([]byte(raw))
+	if err != nil {
+		return nil, nil, ErrInvalid
+	}
+	return m, []byte(raw), nil
 }
 
 func (f *fakeSup) Backups(context.Context) ([]Backup, error) {

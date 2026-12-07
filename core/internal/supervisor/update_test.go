@@ -358,7 +358,7 @@ func TestUpdateRefused(t *testing.T) {
 		{name: "image", offered: replace(`"codeberg.org/oerm/vereinos-imkerei"`, `"codeberg.org/other/imkerei"`), digest: otherDigest, code: 2, want: "changes image"},
 		{name: "missing recipients", offered: newer, digest: otherDigest, args: []string{"--recipients", "/nonexistent/recipients.txt"}, code: 2, want: "vos-core backup keygen"},
 		{name: "missing recipients, postgres", installed: imkereiPG, offered: newer, digest: otherDigest, args: []string{"--recipients", "/nonexistent/recipients.txt"}, code: 2, want: "vos-core backup keygen"},
-		{name: "rollback without interrupted update", offered: func(t *testing.T, raw []byte) []byte { return raw }, digest: testDigest, args: []string{"--rollback"}, code: 2, want: "no interrupted update"},
+		{name: "rollback without interrupted update", offered: func(t *testing.T, raw []byte) []byte { return raw }, digest: testDigest, args: []string{"--rollback"}, code: 2, want: "there is no update to roll back"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -807,7 +807,7 @@ func TestUpdateInterrupted(t *testing.T) {
 			if r := runMain(t, e.d, "start", "imkerei", "--dir", e.dir); r.code != 0 {
 				t.Fatalf("start: %d %s", r.code, r.stderr)
 			}
-			if r := runMain(t, e.d, "update", "imkerei", "--rollback", "--dir", e.dir); r.code != 2 || !strings.Contains(r.stderr, "no interrupted update") {
+			if r := runMain(t, e.d, "update", "imkerei", "--rollback", "--dir", e.dir); r.code != 2 || !strings.Contains(r.stderr, "there is no update to roll back") {
 				t.Fatalf("second rollback: %d %s", r.code, r.stderr)
 			}
 		})

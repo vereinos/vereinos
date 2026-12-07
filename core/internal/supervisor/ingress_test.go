@@ -594,7 +594,7 @@ func TestServeCatalogEntry(t *testing.T) {
 func TestCollectLeavesOutRelay(t *testing.T) {
 	d := newFake()
 	dir, _ := installWithSignIn(t, d, imkereiIngress(t))
-	mods, complete, err := collect(t.Context(), d, dir, true, slog.New(slog.DiscardHandler))
+	mods, complete, err := collect(t.Context(), d, dir, true, time.Now(), slog.New(slog.DiscardHandler))
 	if err != nil || !complete || len(mods) != 1 {
 		t.Fatalf("collect: %+v %v %v", mods, complete, err)
 	}

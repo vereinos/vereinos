@@ -166,9 +166,9 @@ func update(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 	fs.BoolVar(&o.allowRootful, "allow-rootful", false, "accept a Docker daemon running as root (development only)")
 	fs.StringVar(&o.recipients, "recipients", backup.DefaultRecipients, "recipients file of the backup before the update")
 	fs.StringVar(&o.outDir, "out-dir", "", "directory of the backup before the update")
-	fs.BoolVar(&o.rollback, "rollback", false, "go back to the version before an interrupted update")
+	fs.BoolVar(&o.rollback, "rollback", false, "go back to the version before an interrupted update, or before one that succeeded within the last 7 days (that one with --yes)")
 	fs.BoolVar(&o.abandonSnapshot, "abandon-snapshot", false, "with --rollback: delete the local copy of the data instead of putting it back; the module then needs the backup from before the update")
-	yes := fs.Bool("yes", false, "confirm --abandon-snapshot")
+	yes := fs.Bool("yes", false, "confirm --abandon-snapshot, or --rollback of a succeeded update")
 	dirFlag := fs.String("dir", "", "state directory")
 	id, err := parseWithID(fs, args)
 	if err != nil {
@@ -177,8 +177,8 @@ func update(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 	switch {
 	case o.abandonSnapshot && !o.rollback:
 		return usagef("update --abandon-snapshot: only with --rollback")
-	case *yes && !o.abandonSnapshot:
-		return usagef("update --yes: only with --rollback --abandon-snapshot")
+	case *yes && !o.rollback:
+		return usagef("update --yes: only with --rollback")
 	case o.abandonSnapshot && !*yes:
 		return usagef("update %s --rollback --abandon-snapshot deletes the local copy of the data of module %s from before the update instead of putting it back. The module then stays stopped until the encrypted backup from before the update is restored, which needs the backup identity. Nothing was changed; add --yes to go ahead", id, id)
 	}
@@ -210,7 +210,13 @@ func update(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 	}
 	if o.rollback {
 		if mk == nil {
-			return usagef("update --rollback: module %s has no interrupted update", id)
+			if o.abandonSnapshot {
+				return usagef("update --abandon-snapshot: module %s has no interrupted update", id)
+			}
+			if !exists {
+				return usagef("update --rollback: module %s is not installed", id)
+			}
+			return rollbackModule(ctx, env, log, dir, id, "", *yes)
 		}
 		if o.abandonSnapshot {
 			if err := abandonable(mk); err != nil {
@@ -232,6 +238,11 @@ func update(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 // caller holds the lock.
 func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, catalog catalogSource, st *State, o updateOptions) error {
 	id := st.ID
+	// Even an update that is refused or finds nothing new ends an expired
+	// way back.
+	if _, err := os.Lstat(rollbackMarkerPath(dir, id)); err == nil {
+		removeOrphanSnapshot(ctx, env, log, dir, st, false)
+	}
 	entry, ok := findCatalog(readCatalog(catalog, log), id)
 	if !ok {
 		return usagef("update: module %s is not in the catalog %s (or its entry was left out, see the log)", id, catalog)
@@ -350,7 +361,12 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 		Database: kind, StartedAt: env.Now().UTC().Truncate(time.Second)}
 	log.Info("updating module", "module", id, "from", st.Version, "to", nm.Version, "digest", digest, "source", entry.source, "publisher", entry.publisherName())
 	start := time.Now()
-	removeOrphanSnapshot(ctx, env, log, dir, st)
+	removeOrphanSnapshot(ctx, env, log, dir, st, false)
+	// The way back of the update before ends here: its snapshot and
+	// previous/ are replaced from now on.
+	if err := removeRollbackMarker(dir, id); err != nil {
+		return fmt.Errorf("module %s: deleting the way back of the last update failed; nothing was changed: %w", id, err)
+	}
 	if kind != "" {
 		if err := backupBeforeUpdate(ctx, env, log, t, st, kind, &mk); err != nil {
 			return err
@@ -387,17 +403,30 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 	if err := writeState(moduleDir(dir, id), next); err != nil {
 		return err
 	}
-	if mk.Snapshot != "" {
-		if _, err := dropSnapshot(context.WithoutCancel(ctx), env, dir, id, kind); err != nil {
-			log.Warn("the snapshot from before the update stays; the next update or backup run deletes it", "module", id, "err", err)
+	// The way back before the mark goes: snapshot and previous/ stay with it.
+	back := newRollbackMarker(mk, env.Now())
+	kept := true
+	if err := writeRollbackMarker(dir, back); err != nil {
+		kept = false
+		log.Warn("the way back of the update is not kept", "module", id, "err", err)
+		if mk.Snapshot != "" {
+			if _, err := dropSnapshot(context.WithoutCancel(ctx), env, dir, id, kind); err != nil {
+				log.Warn("the snapshot from before the update stays; the next update or backup run deletes it", "module", id, "err", err)
+			}
 		}
 	}
 	if err := os.Remove(updateMarkerPath(dir, id)); err != nil {
 		return fmt.Errorf("module %s is updated, but its update mark stays: %w", id, err)
 	}
-	log.Info("module updated", "module", id, "from", st.Version, "to", nm.Version, "digest", digest,
-		"duration", time.Since(start).Round(time.Millisecond).String())
+	attrs := []any{"module", id, "from", st.Version, "to", nm.Version, "digest", digest, "duration", time.Since(start).Round(time.Millisecond).String()}
+	if kept {
+		attrs = append(attrs, "rollback_until", back.ExpiresAt.Format(time.RFC3339))
+	}
+	log.Info("module updated", attrs...)
 	fmt.Fprintf(env.Stdout, "Module %s updated from %s to %s.\n", id, st.Version, nm.Version)
+	if kept {
+		fmt.Fprintf(env.Stdout, "Until %s, vos-supervisor update %s --rollback --yes takes it back to %s.\n", localTime(back.ExpiresAt), id, st.Version)
+	}
 	return nil
 }
 

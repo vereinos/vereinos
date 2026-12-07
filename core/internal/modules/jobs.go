@@ -38,6 +38,9 @@ const (
 	ActionTransport = "transport"
 	// ActionUpdate updates one module to the version of the catalog.
 	ActionUpdate = "update"
+	// ActionRollback takes back the last update of one module, to the
+	// version the supervisor kept (docs/supervisor.md, "Rückbau").
+	ActionRollback = "rollback"
 
 	JobRunning   = "running"
 	JobSucceeded = "succeeded"
@@ -46,7 +49,7 @@ const (
 
 var (
 	jobActions = map[string]bool{ActionInstall: true, ActionRemove: true, ActionStart: true, ActionStop: true, ActionBackup: true,
-		ActionTransport: true, ActionUpdate: true}
+		ActionTransport: true, ActionUpdate: true, ActionRollback: true}
 	jobStates  = map[string]bool{JobRunning: true, JobSucceeded: true, JobFailed: true}
 	stepStates = map[string]bool{StepPending: true, StepRunning: true, StepSucceeded: true, StepFailed: true, StepSkipped: true}
 	// jobCodes are the codes of a failed job (docs/supervisor.md).
@@ -54,6 +57,7 @@ var (
 		"locked": true, "docker_unavailable": true, "rootful": true, "pull_failed": true, "image_not_found": true, "not_pinned": true,
 		"digest_mismatch": true, "update_not_supported": true, "foreign_object": true, "start_timeout": true, "not_installed": true, "updating": true, "no_recipients": true, "recipients_unreadable": true, "interrupted": true, "failed": true,
 		"catalog_differs": true, "not_newer": true, "consent_required": true, "update_unsupported": true, "publisher_differs": true, "data_key_changed": true,
+		"no_rollback": true, "rollback_differs": true,
 	}
 	jobIDRe = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	// publisherRe is the shape of the name of a publisher other than
@@ -114,6 +118,11 @@ var (
 	// ErrCatalogDiffers: the catalog no longer has the version and
 	// manifest the request names.
 	ErrCatalogDiffers = errors.New("modules: the catalog differs from the request")
+	// ErrNoRollback: the module has no update to take back (any more).
+	ErrNoRollback = errors.New("modules: the module has no update to take back")
+	// ErrRollbackDiffers: the rollback goes back to another version than
+	// the request names.
+	ErrRollbackDiffers = errors.New("modules: the rollback goes back to another version")
 )
 
 // ManifestSHA256 is the SHA-256 (lowercase hex) of the manifest bytes raw
@@ -301,7 +310,8 @@ type Update struct {
 // "data_key": true, is the module's key derived from core.key; it is
 // never stored or logged. AddressConsent, only for install and update,
 // is the tick of the person that the module may read postal addresses
-// (core.register.address); it stays in the core.
+// (core.register.address); it stays in the core. A rollback has only
+// Version, the version it goes back to, which the supervisor checks.
 type JobRequest struct {
 	Action         string
 	Module         string
@@ -316,6 +326,11 @@ type JobRequest struct {
 	Consent        []string
 	DataKey        []byte
 	AddressConsent bool
+	// Rollback is the way back a rollback takes, as the supervisor
+	// listed it, and fromVersion the version installed then; only for the
+	// audit log and the stored row.
+	Rollback    *Rollback
+	fromVersion string
 }
 
 // SignIn is what the supervisor hands a module so that it can sign
@@ -561,6 +576,9 @@ func (c *Client) StartJob(ctx context.Context, in JobRequest) (Job, error) {
 	if in.Action == ActionInstall || in.Action == ActionUpdate {
 		req["version"], req["manifest_sha256"], req["publisher"] = in.Version, in.ManifestSHA256, in.Publisher
 	}
+	if in.Action == ActionRollback {
+		req["version"] = in.Version
+	}
 	if in.Action == ActionUpdate && len(in.Consent) > 0 {
 		req["consent"] = in.Consent
 	}
@@ -593,8 +611,15 @@ func (c *Client) StartJob(ctx context.Context, in JobRequest) (Job, error) {
 	switch status {
 	case http.StatusAccepted:
 	case http.StatusConflict:
-		if json.Unmarshal(out, &e) == nil && e.Error == "catalog_differs" {
-			return Job{}, ErrCatalogDiffers
+		if json.Unmarshal(out, &e) == nil {
+			switch e.Error {
+			case "catalog_differs":
+				return Job{}, ErrCatalogDiffers
+			case "no_rollback":
+				return Job{}, ErrNoRollback
+			case "rollback_differs":
+				return Job{}, ErrRollbackDiffers
+			}
 		}
 		return Job{}, ErrBusy
 	case http.StatusNotFound:
@@ -662,6 +687,47 @@ func (c *Client) CatalogManifest(ctx context.Context, id string) (m *manifest.Ma
 	m, err = manifest.Parse(res.Manifest)
 	if err != nil || m.ID != id {
 		c.drop(id, "catalog manifest")
+		return nil, nil, ErrInvalid
+	}
+	return m, res.Manifest, nil
+}
+
+// previousURL is GET /v1/modules/{id}/previous of the supervisor.
+func previousURL(id string) string { return modulesURL + "/" + id + "/previous" }
+
+// PreviousManifest returns the manifest of the version a rollback of
+// module id goes back to, checked like CatalogManifest, and its bytes;
+// ErrNoRollback if the module has no way back.
+func (c *Client) PreviousManifest(ctx context.Context, id string) (m *manifest.Manifest, raw []byte, err error) {
+	if !manifest.ValidID(id) {
+		return nil, nil, ErrNoRollback
+	}
+	status, body, err := c.call(ctx, http.MethodGet, previousURL(id), nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	switch status {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		var e struct {
+			Error string `json:"error"`
+		}
+		if json.Unmarshal(body, &e) == nil && e.Error == "no_rollback" {
+			return nil, nil, ErrNoRollback
+		}
+		return nil, nil, fmt.Errorf("%w %d", ErrStatus, status)
+	default:
+		return nil, nil, fmt.Errorf("%w %d", ErrStatus, status)
+	}
+	var res struct {
+		Manifest json.RawMessage `json:"manifest"`
+	}
+	if err := json.Unmarshal(body, &res); err != nil || len(res.Manifest) == 0 || len(res.Manifest) > maxManifest {
+		return nil, nil, ErrInvalid
+	}
+	m, err = manifest.Parse(res.Manifest)
+	if err != nil || m.ID != id {
+		c.drop(id, "previous manifest")
 		return nil, nil, ErrInvalid
 	}
 	return m, res.Manifest, nil

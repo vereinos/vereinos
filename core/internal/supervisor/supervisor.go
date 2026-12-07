@@ -57,7 +57,7 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
   vos-supervisor update <id> [--catalog <dir>] [--signers <file>] [--publisher-signers <file>]
                         [--no-pull] [--allow-rootful]
                         [--recipients <file>] [--out-dir <dir>] [--dir <dir>]
-  vos-supervisor update <id> --rollback [--abandon-snapshot --yes] [--dir <dir>]
+  vos-supervisor update <id> --rollback [--yes] [--abandon-snapshot --yes] [--dir <dir>]
       Brings the module to the version of the catalog: pulls its image by
       digest, backs up its database (encrypted, like backup create) and
       keeps a local snapshot of it, keeps the old files in
@@ -72,6 +72,9 @@ const usage = `vos-supervisor – runs VereinOS modules as containers
       --rollback finishes an interrupted update. If putting back the
       snapshot of a sqlite module keeps failing, --abandon-snapshot --yes
       deletes it instead; the module then waits for backup restore.
+      A succeeded update keeps previous/ and the snapshot for 7 days:
+      until then --rollback --yes takes it back to the old version with
+      the data from before the update (later changes are lost).
   vos-supervisor list [--dir <dir>]
       Shows the installed modules and the state of their containers.
   vos-supervisor serve --socket <path> [--socket-group <group>] [--dir <dir>]
@@ -177,11 +180,12 @@ Flags:
                      anchor of the catalogs of other publishers, default
                      /etc/vereinos/allowed_signers (without it there are none)
   --rollback         update: go back to the version before an interrupted
-                     update
+                     update, or before one that succeeded within 7 days
   --abandon-snapshot update --rollback, sqlite only: delete the snapshot
                      instead of putting it back; the module then needs the
                      backup from before the update (and its identity)
-  --yes              update --abandon-snapshot: confirm it
+  --yes              update --abandon-snapshot, or --rollback of a succeeded
+                     update: confirm it
   --ingress-dir <d>  install, remove: directory of the relay sockets, default
                      /run/vereinos-supervisor/ingress (serve: next to its
                      socket); its parent must exist
@@ -981,7 +985,7 @@ func list(ctx context.Context, args []string, env Env, log *slog.Logger) error {
 	if err != nil {
 		return err
 	}
-	mods, complete, err := collect(ctx, env.Docker, dir, false, log)
+	mods, complete, err := collect(ctx, env.Docker, dir, false, env.Now(), log)
 	if err != nil {
 		return err
 	}
@@ -1286,7 +1290,7 @@ func removeModule(ctx context.Context, env Env, log *slog.Logger, dir, ingressDi
 	if exists {
 		// While db still runs; a snapshot/ goes with the module directory.
 		if st, err := readState(mdir); err == nil && st != nil && st.Database == "postgres" {
-			removeOrphanSnapshot(ctx, env, log, dir, st)
+			removeOrphanSnapshot(ctx, env, log, dir, st, true)
 		}
 	}
 	file := composePath(dir, id)

@@ -3,7 +3,7 @@ import de from './locales/de.json';
 import en from './locales/en.json';
 
 /** Words for the person who runs the server, not for the club. */
-const TECHNICAL = /supervisor|docker|digest|sudo|\/etc\/|vos-core /i;
+const TECHNICAL = /supervisor|docker|digest|schnappschuss|snapshot|sudo|\/etc\/|vos-core /i;
 
 /** Only the folded part for the person who runs the server may name them. */
 const SERVER_ONLY = 'modules.server.';

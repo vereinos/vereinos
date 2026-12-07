@@ -15,6 +15,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/backup"
+	"codeberg.org/oerm/vereinos/core/internal/erasure"
 	"codeberg.org/oerm/vereinos/core/internal/ingress"
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/modules"
@@ -69,8 +70,25 @@ func newModulesAPI(c *core, authz access.Authorizer) (*modules.Handler, error) {
 		// Only the key of the module asked for leaves the core, never core.key.
 		opts.DataKey = c.moduleDataKey
 		opts.Confirmations = c.terminal
+		// A rollback with data brings back what was erased in the module
+		// since its update began: those erasures are done again at once.
+		opts.QueueReplays = func(ctx context.Context, tx *sql.Tx, by audit.Actor, module string, since time.Time) error {
+			return queueModuleReplays(ctx, tx, c.audit, by, module, since)
+		}
+		opts.RunReplays = func(ctx context.Context) error { return replayErasures(ctx, c.members, c.auth, c.erasure) }
 	}
 	return modules.NewHandler(opts, authz)
+}
+
+// queueModuleReplays queues in tx the erasures of members and accounts
+// recorded since since again (erasure_replays), recorded as
+// erasure.replay_queued by by about module/<module>.
+func queueModuleReplays(ctx context.Context, tx *sql.Tx, log *audit.Log, by audit.Actor, module string, since time.Time) error {
+	deleted, err := deletionsSince(ctx, tx, since)
+	if err != nil {
+		return err
+	}
+	return erasure.QueueReplaysTx(ctx, tx, log, by, audit.Target{Type: "module", ID: module}, deleted)
 }
 
 // registeredModules lists the OIDC clients with name and version from

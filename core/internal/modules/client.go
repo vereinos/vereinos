@@ -80,6 +80,28 @@ type Status struct {
 	// Update is the phase of an unfinished update: "", "updating" or
 	// "restore_pending". An unknown phase counts as "updating".
 	Update string
+	// Rollback is the way back to the version before the last update,
+	// nil without one.
+	Rollback *Rollback
+}
+
+// Kinds of Rollback.
+const (
+	RollbackInterrupted = "interrupted"
+	RollbackCompleted   = "completed"
+)
+
+// Rollback is the way back of a module as the supervisor reports it,
+// checked: an interrupted update, or a completed one until Until. Version
+// is the version it goes back to; with WithData the data of the module
+// goes back to Since, when the update began. Until is zero for an
+// interrupted one.
+type Rollback struct {
+	Kind     string
+	Version  string
+	WithData bool
+	Since    time.Time
+	Until    time.Time
 }
 
 // Phases of an unfinished update (Status.Update).
@@ -188,7 +210,41 @@ type wireModule struct {
 		MemoryUsedBytes *int64   `json:"memory_used_bytes"`
 		CPUPercent      *float64 `json:"cpu_percent"`
 	} `json:"resources"`
-	Update string `json:"update"`
+	Update   string        `json:"update"`
+	Rollback *wireRollback `json:"rollback"`
+}
+
+type wireRollback struct {
+	Kind     string `json:"kind"`
+	Version  string `json:"version"`
+	WithData bool   `json:"with_data"`
+	Since    string `json:"since"`
+	Until    string `json:"until"`
+}
+
+// rollback returns the checked way back, ok false if it is malformed.
+func (w *wireRollback) rollback() (*Rollback, bool) {
+	if w == nil {
+		return nil, true
+	}
+	r := &Rollback{Kind: w.Kind, Version: w.Version, WithData: w.WithData}
+	var err error
+	if r.Since, err = time.Parse(time.RFC3339, w.Since); err != nil || !versionRe.MatchString(w.Version) {
+		return nil, false
+	}
+	switch w.Kind {
+	case RollbackInterrupted:
+		if w.Until != "" {
+			return nil, false
+		}
+	case RollbackCompleted:
+		if r.Until, err = time.Parse(time.RFC3339, w.Until); err != nil || !r.Until.After(r.Since) {
+			return nil, false
+		}
+	default:
+		return nil, false
+	}
+	return r, true
 }
 
 func (c *Client) parse(body []byte) ([]Status, error) {
@@ -218,12 +274,18 @@ func (c *Client) parse(body []byte) ([]Status, error) {
 			continue
 		}
 		seen[w.ID] = true
+		// A way back that fails its check is left out, not the module.
+		rb, ok := w.Rollback.rollback()
+		if !ok || rb != nil && rb.Version == w.Version {
+			c.log.Warn("modules: left out the way back of an entry of the supervisor's answer", "module", w.ID)
+			rb = nil
+		}
 		r := w.Resources
 		out = append(out, Status{
 			ID: w.ID, Name: w.Name, Version: w.Version, Digest: w.Digest, InstalledAt: w.InstalledAt, Database: w.Database,
 			State: w.State, Health: w.Health, DBState: w.DBState, DBHealth: w.DBHealth,
 			MemoryLimitMB: r.MemoryLimitMB, CPULimit: r.CPULimit, MemoryUsedBytes: r.MemoryUsedBytes, CPUPercent: r.CPUPercent,
-			Update: updatePhase(w.Update),
+			Update: updatePhase(w.Update), Rollback: rb,
 		})
 	}
 	return out, nil
@@ -258,6 +320,7 @@ func check(w wireModule) string {
 	case w.Resources == nil:
 		return "resources"
 	}
+
 	r := w.Resources
 	switch {
 	case r.MemoryLimitMB < 0 || r.MemoryLimitMB > maxMemoryMB,

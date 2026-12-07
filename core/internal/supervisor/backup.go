@@ -307,7 +307,7 @@ func backupModule(ctx context.Context, env Env, log *slog.Logger, t backupTarget
 	}
 	// A failed start does not hold up the backup; the run still fails.
 	rerr := restartIfLeftStopped(ctx, env, log, t.dir, id)
-	removeOrphanSnapshot(ctx, env, log, t.dir, st)
+	removeOrphanSnapshot(ctx, env, log, t.dir, st, false)
 	if kind == "sqlite" {
 		res, _, err := backupVolume(ctx, env, log, t, st, startAfterCopy, "")
 		if res.Path == "" {

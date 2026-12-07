@@ -43,7 +43,7 @@ func TestModuleStatusUpdate(t *testing.T) {
 			if tc.mark != nil {
 				tc.mark(t, dir)
 			}
-			mods, _, err := collect(context.Background(), d, dir, false, slog.New(slog.NewTextHandler(io.Discard, nil)))
+			mods, _, err := collect(context.Background(), d, dir, false, time.Now(), slog.New(slog.NewTextHandler(io.Discard, nil)))
 			if err != nil || len(mods) != 1 {
 				t.Fatalf("collect: %+v, %v", mods, err)
 			}

@@ -25,6 +25,10 @@ import (
 // ModulesPath is the endpoint with the state of the installed modules.
 const ModulesPath = "/v1/modules"
 
+// PreviousSuffix follows ModulesPath/{id}: the manifest of the version a
+// rollback of the module goes back to.
+const PreviousSuffix = "/previous"
+
 const (
 	// cacheFor is how long serve answers from the last collection.
 	cacheFor = 10 * time.Second
@@ -129,7 +133,7 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 		now: env.Now,
 		log: log,
 		load: func(ctx context.Context) ([]byte, error) {
-			mods, _, err := collect(ctx, env.Docker, dir, true, log)
+			mods, _, err := collect(ctx, env.Docker, dir, true, env.Now(), log)
 			if err != nil {
 				return nil, err
 			}
@@ -165,7 +169,7 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 		defer close(restored)
 		rctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
-		removeOrphanVolumeSnapshots(dir, log)
+		removeExpiredSnapshots(rctx, env, dir, log)
 		// First the modules, so that restoreRelays sees them running.
 		restartLeftStopped(rctx, env, dir, log)
 		restoreRelays(rctx, env, dir, log)
@@ -349,6 +353,17 @@ func (a *serveAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if tid, ok := strings.CutPrefix(r.URL.Path, TerminalsPath+"/"); ok {
 			if allowMethods(w, r, http.MethodDelete) && a.mayChange(w) {
 				a.terminals.remove(w, r, tid)
+			}
+			return
+		}
+		if rest, ok := strings.CutPrefix(r.URL.Path, ModulesPath+"/"); ok {
+			id, ok := strings.CutSuffix(rest, PreviousSuffix)
+			if !ok || strings.Contains(id, "/") {
+				writeStatusError(w, http.StatusNotFound, "not_found")
+				return
+			}
+			if allowMethods(w, r, http.MethodGet) {
+				a.jobs.previousManifest(w, id)
 			}
 			return
 		}

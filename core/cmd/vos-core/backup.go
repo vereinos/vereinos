@@ -904,31 +904,8 @@ func queueReplays(ctx context.Context, st *store.Store, log *audit.Log, old stri
 		return 0, err
 	}
 	defer prev.Close()
-	// account.delete names the account as principal (auth).
-	rows, err := prev.DB().QueryContext(ctx, `SELECT CASE action WHEN 'member.erase' THEN 'member' ELSE 'account' END, target_id, max(at)
-		FROM audit_log
-		WHERE ((action = 'member.erase' AND target_type = 'member') OR (action = 'account.delete' AND target_type = 'principal'))
-			AND at >= ?
-		GROUP BY action, target_id`, created.UTC().Format(time.RFC3339))
+	deleted, err := deletionsSince(ctx, prev.DB(), created)
 	if err != nil {
-		return 0, err
-	}
-	deleted := map[erasure.Target]time.Time{}
-	for rows.Next() {
-		var t erasure.Target
-		var at string
-		if err := rows.Scan(&t.Type, &t.ID, &at); err != nil {
-			rows.Close()
-			return 0, err
-		}
-		when, err := time.Parse(time.RFC3339, at)
-		if err != nil {
-			rows.Close()
-			return 0, fmt.Errorf("audit entry about %s: %w", t.Type, err)
-		}
-		deleted[t] = when
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
 		return 0, err
 	}
 	err = st.Tx(ctx, func(tx *sql.Tx) error {
@@ -938,6 +915,45 @@ func queueReplays(ctx context.Context, st *store.Store, log *audit.Log, old stri
 		return 0, err
 	}
 	return len(deleted), nil
+}
+
+// queryer is a database or a transaction.
+type queryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+}
+
+// deletionsSince reads from the audit log of db every member.erase and
+// account.delete recorded since the second since (entries carry whole
+// seconds), each target with the time of its last such entry.
+func deletionsSince(ctx context.Context, db queryer, since time.Time) (map[erasure.Target]time.Time, error) {
+	// account.delete names the account as principal (auth).
+	rows, err := db.QueryContext(ctx, `SELECT CASE action WHEN 'member.erase' THEN 'member' ELSE 'account' END, target_id, max(at)
+		FROM audit_log
+		WHERE ((action = 'member.erase' AND target_type = 'member') OR (action = 'account.delete' AND target_type = 'principal'))
+			AND at >= ?
+		GROUP BY action, target_id`, since.UTC().Format(time.RFC3339))
+	if err != nil {
+		return nil, err
+	}
+	deleted := map[erasure.Target]time.Time{}
+	for rows.Next() {
+		var t erasure.Target
+		var at string
+		if err := rows.Scan(&t.Type, &t.ID, &at); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		when, err := time.Parse(time.RFC3339, at)
+		if err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("audit entry about %s: %w", t.Type, err)
+		}
+		deleted[t] = when
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return nil, err
+	}
+	return deleted, nil
 }
 
 // checkDataDir requires data_dir to exist as a directory of this user.

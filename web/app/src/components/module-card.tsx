@@ -14,6 +14,7 @@ import {
   Settings,
   ShieldAlert,
   TriangleAlert,
+  Undo2,
   type LucideIcon,
 } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
@@ -135,6 +136,8 @@ export interface HintProps {
   askAddress: boolean;
   /** Said in place of a button the phone leaves out. */
   phoneNote?: string;
+  /** Opens the page of the module at "Previous version" for an unfinished update; cards only. */
+  onTakeBack?: () => void;
   /** The next steps put off with "Later", k of m done; the button opens them. Cards only. */
   nextSteps?: { done: number; total: number; onOpen: () => void };
 }
@@ -213,7 +216,19 @@ export function HintLine({ module: m, titleId, ...p }: HintProps & { module: Mod
             <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-on-surface-variant" />
             <span>{t(m.update === 'restore_pending' ? 'modules.locked.restorePending' : 'modules.locked.updating')}</span>
           </p>
-          <HelpLink href={helpHref('module', 'starten-anhalten')}>{t('modules.actions.help')}</HelpLink>
+          {m.update === 'restore_pending' ? (
+            <HelpLink href={helpHref('module', 'starten-anhalten')}>{t('modules.actions.help')}</HelpLink>
+          ) : (
+            <>
+              {p.onTakeBack && (
+                <Button variant="outline" className={wrapButtonClass} aria-describedby={titleId} onClick={p.onTakeBack} data-take-back="">
+                  <Undo2 aria-hidden="true" />
+                  {t('modules.rollback.takeBack')}
+                </Button>
+              )}
+              <HelpLink href={helpHref('module', 'vorige-version')}>{t('modules.rollback.help')}</HelpLink>
+            </>
+          )}
         </div>
       );
     case 'nextSteps':
