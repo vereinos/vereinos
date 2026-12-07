@@ -1,4 +1,4 @@
-import { useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { cn } from '@vereinos/ui/lib/utils';
 
 export interface TabItem<K extends string> {
@@ -11,7 +11,10 @@ export interface TabItem<K extends string> {
 /**
  * Material 3 primary tabs after the WAI-ARIA tabs pattern: one tab stop,
  * arrow keys (and Home/End) move to the neighbour and select it at once.
- * The panel of the selected tab follows as children.
+ * The panel of the selected tab follows as children. Labels never break
+ * inside a word: the tabs share the width while their labels fit and the
+ * row scrolls sideways when they do not (M3 scrollable tabs), keeping the
+ * selected tab in view.
  */
 export function Tabs<K extends string>({
   label,
@@ -31,6 +34,25 @@ export function Tabs<K extends string>({
   const list = useRef<HTMLDivElement>(null);
   const tabId = (k: K) => `${base}-tab-${k}`;
   const panelId = `${base}-panel`;
+
+  useEffect(() => {
+    const row = list.current;
+    if (!row) return;
+    // Only sideways within the row: the page itself does not move.
+    const reveal = () => {
+      const tab = row.querySelector<HTMLElement>(`#${CSS.escape(`${base}-tab-${selected}`)}`);
+      if (!tab || row.scrollWidth <= row.clientWidth) return;
+      if (tab.offsetLeft < row.scrollLeft) row.scrollLeft = tab.offsetLeft;
+      else if (tab.offsetLeft + tab.offsetWidth > row.scrollLeft + row.clientWidth) row.scrollLeft = tab.offsetLeft + tab.offsetWidth - row.clientWidth;
+    };
+    reveal();
+    // Labels change width when their counts load or fonts arrive.
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(reveal);
+    observer.observe(row);
+    for (const tab of row.children) observer.observe(tab);
+    return () => observer.disconnect();
+  }, [selected, base, tabs.length]);
 
   function onKeyDown(e: KeyboardEvent) {
     const i = tabs.findIndex((t) => t.key === selected);
@@ -53,7 +75,7 @@ export function Tabs<K extends string>({
         role="tablist"
         aria-label={label}
         onKeyDown={onKeyDown}
-        className="flex border-b border-outline-variant"
+        className="relative flex overflow-x-auto border-b border-outline-variant [scrollbar-width:thin]"
       >
         {tabs.map((t) => {
           const active = t.key === selected;
@@ -70,7 +92,7 @@ export function Tabs<K extends string>({
               onClick={() => onSelect(t.key)}
               data-tab={t.key}
               className={cn(
-                'relative flex min-h-12 min-w-0 flex-1 items-center justify-center px-2 py-2 text-center text-title-small wrap-anywhere hover:bg-on-surface/8 focus-visible:outline-3 focus-visible:outline-solid focus-visible:-outline-offset-3 focus-visible:outline-ring',
+                'relative flex min-h-12 shrink-0 grow basis-0 items-center justify-center px-3 py-2 text-center text-title-small whitespace-nowrap hover:bg-on-surface/8 focus-visible:outline-3 focus-visible:outline-solid focus-visible:-outline-offset-3 focus-visible:outline-ring',
                 active ? 'text-primary' : 'text-on-surface-variant',
               )}
             >

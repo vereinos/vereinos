@@ -146,13 +146,15 @@ func serve(ctx context.Context, args []string, env Env, log *slog.Logger) (err e
 	// Jobs write nothing to the terminal of serve and never ask.
 	jobEnv := env
 	jobEnv.Stdout, jobEnv.Stdin, jobEnv.Interactive = io.Discard, nil, false
+	src := newCatalogSource(catalog, dir, o.signers, o.publisherSigners)
 	api := &serveAPI{
 		status: status,
-		jobs: &jobsHandler{runner: runner, catalog: newCatalogSource(catalog, dir, o.signers, o.publisherSigners), dir: dir, ingressDir: serveIngressDir(o.socket), noPull: o.noPull,
+		jobs: &jobsHandler{runner: runner, catalog: src, dir: dir, ingressDir: serveIngressDir(o.socket), noPull: o.noPull,
 			allowRootful: o.allowRootful, devRelayPorts: o.devRelayPorts, recipients: backup.DefaultRecipients, env: jobEnv, log: log},
-		backups: &backupsHandler{dir: backupsDir, log: log},
-		peers:   peerPolicy{verify: peerCheck, allowUnverified: o.allowUnverifiedPeer, ownUID: os.Getuid(), socketGID: gid},
-		log:     log,
+		publishers: newPublishersHandler(src, env.Now, log),
+		backups:    &backupsHandler{dir: backupsDir, log: log},
+		peers:      peerPolicy{verify: peerCheck, allowUnverified: o.allowUnverifiedPeer, ownUID: os.Getuid(), socketGID: gid},
+		log:        log,
 	}
 	var terms *terminalManager
 	if d, ok := env.Docker.(terminalDocker); ok {
@@ -252,12 +254,13 @@ func peerAllowed(p peerCred, ownUID, socketGID int) bool {
 // serveAPI routes the requests of serve. Paths must match exactly: no
 // cleaning, so "/v1/../v1/modules" is 404, not a redirect.
 type serveAPI struct {
-	status    *statusHandler
-	jobs      *jobsHandler
-	terminals *terminalsHandler
-	backups   *backupsHandler
-	peers     peerPolicy
-	log       *slog.Logger
+	status     *statusHandler
+	jobs       *jobsHandler
+	publishers *publishersHandler
+	terminals  *terminalsHandler
+	backups    *backupsHandler
+	peers      peerPolicy
+	log        *slog.Logger
 }
 
 // mayChange reports whether serve may take a request that changes
@@ -325,7 +328,28 @@ func (a *serveAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else if a.mayChange(w) {
 			a.terminals.create(w, r)
 		}
+	case PublishersPath:
+		if !allowMethods(w, r, http.MethodGet, http.MethodPost) {
+			return
+		}
+		if r.Method == http.MethodGet {
+			a.publishers.list(w, r)
+		} else if a.mayChange(w) {
+			a.publishers.add(w, r)
+		}
 	default:
+		if p, ok := strings.CutPrefix(r.URL.Path, PublishersPath+"/"); ok {
+			if allowMethods(w, r, http.MethodDelete) && a.mayChange(w) {
+				a.publishers.remove(w, p)
+			}
+			return
+		}
+		if p, ok := strings.CutPrefix(r.URL.Path, CatalogsPath+"/"); ok {
+			if allowMethods(w, r, http.MethodPost) && a.mayChange(w) {
+				a.publishers.importCatalog(w, r, p)
+			}
+			return
+		}
 		if tid, ok := strings.CutPrefix(r.URL.Path, TerminalsPath+"/"); ok {
 			if allowMethods(w, r, http.MethodDelete) && a.mayChange(w) {
 				a.terminals.remove(w, r, tid)

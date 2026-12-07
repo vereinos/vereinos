@@ -2376,7 +2376,8 @@
       "addPlain": "Hinzufügen",
       "updates": "Updates",
       "updatesDot": "Updates • {{n}}",
-      "updatesCount": "Updates, {{n}} verfügbar"
+      "updatesCount": "Updates, {{n}} verfügbar",
+      "publishers": "Anbieter"
     },
     "toAdd": "Module hinzufügen",
     "hint": {
@@ -2397,7 +2398,8 @@
     "phone": {
       "add": "Hinzufügen geht am Computer.",
       "update": "Aktualisieren geht am Computer.",
-      "change": "Ändern geht am Computer."
+      "change": "Ändern geht am Computer.",
+      "publishers": "Anbieter hinzufügen oder ein Abo beenden geht am Computer."
     },
     "catalog": {
       "intro": "Diese Module kannst du hinzufügen. Bei jedem steht, wer es herausgibt.",
@@ -2543,6 +2545,117 @@
         "notNow": "Jetzt nicht",
         "confirm": "Zurücksetzen",
         "confirmTakeBack": "Zurücknehmen"
+      }
+    },
+    "publishers": {
+      "intro": "Hier stehen die Anbieter, deren Module euer Verein hinzufügen kann. VereinOS holt ihre Kataloge einmal am Tag.",
+      "loading": "Anbieter werden geladen …",
+      "loadError": "Die Anbieter konnten nicht geladen werden.",
+      "empty": "Euer Verein hat noch keinen weiteren Anbieter. Module von VereinOS gibt es immer.",
+      "addButton": "Anbieter hinzufügen",
+      "help": "Was heißt es, einen Anbieter hinzuzufügen?",
+      "url": "Adresse",
+      "fingerprint": "Fingerabdruck",
+      "lastFetch": "Letzter Abruf",
+      "lastFetchAt": "{{date}}: {{result}}",
+      "neverFetched": "Noch nicht abgerufen",
+      "modules": "Installiert",
+      "moduleCount_one": "{{count}} Modul",
+      "moduleCount_other": "{{count}} Module",
+      "serverManaged": "Auf dem Server eingetragen. Ändern kann das nur, wer den Server betreut.",
+      "result": {
+        "ok": "Katalog geholt",
+        "unchanged": "Nichts Neues",
+        "unreachable": "Nicht erreichbar",
+        "too_large": "Katalog zu groß",
+        "invalid_signature": "Unterschrift passt nicht zum Schlüssel",
+        "invalid_catalog": "Katalog ungültig oder älter als der bisherige"
+      },
+      "errors": {
+        "invalid_publisher": "Dieser Kurzname geht nicht: 3 bis 32 Zeichen, nur Kleinbuchstaben, Ziffern und Bindestriche, beginnt mit einem Buchstaben, nicht mit „vereinos“.",
+        "invalid_url": "Diese Adresse geht nicht. Sie muss mit https:// beginnen und darf höchstens 512 Zeichen lang sein.",
+        "invalid_key": "Dieser Schlüssel geht nicht. Er besteht aus einer Zeile, die mit „ssh-ed25519“ beginnt.",
+        "publisher_exists": "Einen Anbieter mit diesem Kurznamen gibt es schon.",
+        "too_many_publishers": "Euer Verein hat schon 20 Anbieter. Beende zuerst ein anderes Abo.",
+        "server_managed": "Dieser Anbieter ist auf dem Server eingetragen und lässt sich nur dort entfernen.",
+        "not_found": "Diesen Anbieter gibt es nicht mehr.",
+        "not_in_terminal": "Das geht nicht an einem Vereinsterminal. Nimm dafür deinen eigenen Computer.",
+        "supervisor_off": "Die Modulverwaltung ist auf diesem Server nicht eingerichtet.",
+        "supervisor_unavailable": "Die Modulverwaltung antwortet gerade nicht. Versuche es gleich noch einmal.",
+        "generic": "Das hat nicht geklappt. Versuche es gleich noch einmal."
+      },
+      "end": {
+        "button": "Abo beenden",
+        "title": "Abo bei {{publisher}} beenden?",
+        "text": "VereinOS holt danach keinen Katalog mehr von {{publisher}}. Neue Module dieses Anbieters lassen sich nicht mehr hinzufügen.",
+        "modules_one": "Dieses Modul von {{publisher}} ist installiert. Es läuft weiter, bekommt aber keine Updates mehr:",
+        "modules_other": "Diese {{count}} Module von {{publisher}} sind installiert. Sie laufen weiter, bekommen aber keine Updates mehr:",
+        "remove": "Entfernen",
+        "cancel": "Abbrechen",
+        "confirm": "Abo beenden",
+        "removeNamed": "{{module}} entfernen"
+      },
+      "wizard": {
+        "title": {
+          "explain": "Anbieter hinzufügen",
+          "details": "Wer ist der Anbieter?",
+          "confirm": "Anbieter hinzufügen?",
+          "done": "Anbieter hinzugefügt"
+        },
+        "explain": {
+          "foreign": "Module eines Anbieters sind fremde Programme. Sie stammen nicht von VereinOS.",
+          "unchecked": "VereinOS prüft den Anbieter und seine Module nicht. Füge nur einen Anbieter hinzu, dem euer Verein vertraut.",
+          "rights": "Ein Modul bekommt nur die Rechte, denen du beim Hinzufügen zustimmst, und lässt sich jederzeit wieder entfernen.",
+          "address": "Der Anbieter sieht die Adresse eures Servers, wenn VereinOS seinen Katalog holt, einmal am Tag."
+        },
+        "name": "Kurzname",
+        "nameHint": "Wie der Anbieter sich nennt, zum Beispiel „imkerbund“. 3 bis 32 Zeichen: Kleinbuchstaben, Ziffern und Bindestriche, beginnt mit einem Buchstaben, nicht mit „vereinos“.",
+        "urlHint": "Die Adresse seines Katalogs, beginnt mit https://. Der Anbieter nennt sie dir.",
+        "key": "Schlüssel",
+        "keyHint": "Eine Zeile, die mit „ssh-ed25519“ beginnt. Der Anbieter nennt sie dir.",
+        "compare": "Wenn der Anbieter dir einen Fingerabdruck genannt hat, vergleiche ihn.",
+        "problem": {
+          "name": {
+            "empty": "Gib einen Kurznamen ein.",
+            "vereinos": "Der Kurzname darf nicht mit „vereinos“ beginnen. 3 bis 32 Zeichen: Kleinbuchstaben, Ziffern und Bindestriche, beginnt mit einem Buchstaben.",
+            "form": "3 bis 32 Zeichen: Kleinbuchstaben, Ziffern und Bindestriche, beginnt mit einem Buchstaben, nicht mit „vereinos“."
+          },
+          "url": {
+            "empty": "Gib die Adresse des Katalogs ein.",
+            "https": "Die Adresse muss mit https:// beginnen.",
+            "form": "Das ist keine gültige Adresse. Ohne Fragezeichen, ohne # und höchstens 512 Zeichen."
+          },
+          "key": "Füge die ganze Zeile ein, die mit „ssh-ed25519“ beginnt."
+        },
+        "confirm": "Zum Hinzufügen bestätigst du dich mit deinem Passkey. Danach holt VereinOS gleich den ersten Katalog.",
+        "add": "Mit Passkey hinzufügen",
+        "later": "Später",
+        "notNow": "Jetzt nicht",
+        "next": "Weiter",
+        "back": "Zurück",
+        "done": "Fertig",
+        "toAdd": "Zu „Hinzufügen“",
+        "first": {
+          "ok": "Der Katalog von {{publisher}} ist da. Seine Module findest du unter „Hinzufügen“.",
+          "unchanged": "Der Katalog von {{publisher}} ist da. Seine Module findest du unter „Hinzufügen“.",
+          "pending": "VereinOS holt den Katalog von {{publisher}} gerade. Seine Module erscheinen gleich unter „Hinzufügen“.",
+          "unreachable": "Der Katalog von {{publisher}} war nicht erreichbar. Prüfe die Adresse mit dem Anbieter. Ist sie falsch, wähle „Angaben korrigieren“. Sonst versucht VereinOS es morgen wieder, oder du holst ihn in der Liste mit „Jetzt abrufen“.",
+          "too_large": "Der Katalog von {{publisher}} ist zu groß und wurde nicht übernommen. Sag dem Anbieter Bescheid. Hat er ihn repariert, holst du ihn in der Liste mit „Jetzt abrufen“. Stimmt die Adresse nicht, wähle „Angaben korrigieren“.",
+          "invalid_signature": "Der Katalog von {{publisher}} passt nicht zum Schlüssel und wurde nicht übernommen. Prüfe Schlüssel und Adresse mit dem Anbieter und wähle „Angaben korrigieren“.",
+          "invalid_catalog": "Der Katalog von {{publisher}} ist ungültig und wurde nicht übernommen. Sag dem Anbieter Bescheid. Hat er ihn repariert, holst du ihn in der Liste mit „Jetzt abrufen“. Stimmt die Adresse nicht, wähle „Angaben korrigieren“."
+        },
+        "correct": "Angaben korrigieren",
+        "replaces": "Das Abo von „{{publisher}}“ mit den bisherigen Angaben wird dabei beendet und mit diesen Angaben neu angelegt.",
+        "replacedChanged": "Das Abo von „{{publisher}}“ wurde inzwischen geändert, wohl von jemand anderem. Es bleibt deshalb bestehen. Sieh in der Liste nach, bevor du weitermachst."
+      },
+      "fetchNow": "Jetzt abrufen",
+      "fetching": "Wird abgerufen …",
+      "fetchPending": "VereinOS holt den Katalog noch. Das Ergebnis steht gleich hier.",
+      "fixHint": "Stimmen Adresse oder Schlüssel nicht, beende das Abo und füge den Anbieter mit den richtigen Angaben neu hinzu. Hat der Anbieter seinen Katalog repariert, hole ihn mit „Jetzt abrufen“.",
+      "resume": {
+        "text": "Du hast angefangen, einen Anbieter hinzuzufügen.",
+        "named": "Du hast angefangen, den Anbieter „{{publisher}}“ hinzuzufügen.",
+        "button": "Fortsetzen"
       }
     }
   },

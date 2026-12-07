@@ -702,3 +702,33 @@ func TestBuildMailKinds(t *testing.T) {
 		t.Fatal("no error")
 	}
 }
+
+// Acceptance 9 of the community store: the fetch of module catalogs is in
+// the register exactly while there is a subscription.
+func TestBuildCatalogFetch(t *testing.T) {
+	for _, subscribed := range []bool{false, true} {
+		b, _ := newBuilder(t, nil, nil, func(o *Options) {
+			o.CatalogSubscriptions = func(context.Context) (bool, error) { return subscribed, nil }
+		})
+		r, err := b.Build(context.Background(), "de")
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(r.Core.Records, func(rec records.Record) bool { return rec.ID == records.CatalogFetchID })
+		if (i >= 0) != subscribed {
+			t.Fatalf("subscribed %v: record at %d", subscribed, i)
+		}
+		if subscribed && (!strings.HasPrefix(r.Core.Records[i].Purpose.De, "Abruf von Modulkatalogen") || !slices.Contains(r.Core.Records[i].RecipientCategories, records.CategoryThirdParty)) {
+			t.Fatalf("record %+v", r.Core.Records[i])
+		}
+	}
+	if slices.ContainsFunc(records.Core.Records, func(rec records.Record) bool { return rec.ID == records.CatalogFetchID }) {
+		t.Fatal("records.Core has the record itself")
+	}
+	b, _ := newBuilder(t, nil, nil, func(o *Options) {
+		o.CatalogSubscriptions = func(context.Context) (bool, error) { return false, errors.New("disk") }
+	})
+	if _, err := b.Build(context.Background(), "de"); err == nil {
+		t.Fatal("no error")
+	}
+}

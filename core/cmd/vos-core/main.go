@@ -385,6 +385,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	wg.Go(func() { c.exports.Run(ctx) })
 	// Updates whose end the core missed while it was down.
 	wg.Go(func() { c.modulesAPI.SettleUpdates(ctx) })
+	wg.Go(func() { c.modulesAPI.RunCatalogFetch(ctx) })
 	wg.Go(func() { c.health.Run(ctx) })
 	// Runs left open by a stop go on with the first step.
 	wg.Go(func() { c.broadcast.Run(ctx) })

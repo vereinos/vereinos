@@ -2376,7 +2376,8 @@
       "addPlain": "Add",
       "updates": "Updates",
       "updatesDot": "Updates • {{n}}",
-      "updatesCount": "Updates, {{n}} available"
+      "updatesCount": "Updates, {{n}} available",
+      "publishers": "Publishers"
     },
     "toAdd": "Add modules",
     "hint": {
@@ -2397,7 +2398,8 @@
     "phone": {
       "add": "Adding works on a computer.",
       "update": "Updating works on a computer.",
-      "change": "Changes work on a computer."
+      "change": "Changes work on a computer.",
+      "publishers": "Adding a publisher or ending a subscription works on a computer."
     },
     "catalog": {
       "intro": "You can add these modules. Each says who publishes it.",
@@ -2543,6 +2545,117 @@
         "notNow": "Not now",
         "confirm": "Reset",
         "confirmTakeBack": "Take back"
+      }
+    },
+    "publishers": {
+      "intro": "These are the publishers whose modules your club can add. VereinOS fetches their catalogs once a day.",
+      "loading": "Loading publishers …",
+      "loadError": "The publishers could not be loaded.",
+      "empty": "Your club has no other publisher yet. Modules of VereinOS are always there.",
+      "addButton": "Add publisher",
+      "help": "What does adding a publisher mean?",
+      "url": "Address",
+      "fingerprint": "Fingerprint",
+      "lastFetch": "Last fetch",
+      "lastFetchAt": "{{date}}: {{result}}",
+      "neverFetched": "Not fetched yet",
+      "modules": "Installed",
+      "moduleCount_one": "{{count}} module",
+      "moduleCount_other": "{{count}} modules",
+      "serverManaged": "Entered on the server. Only the person who looks after the server can change that.",
+      "result": {
+        "ok": "Catalog fetched",
+        "unchanged": "Nothing new",
+        "unreachable": "Not reachable",
+        "too_large": "Catalog too large",
+        "invalid_signature": "Signature does not match the key",
+        "invalid_catalog": "Catalog invalid or older than the previous one"
+      },
+      "errors": {
+        "invalid_publisher": "This short name does not work: 3 to 32 characters, only lowercase letters, digits and hyphens, starting with a letter, not with “vereinos”.",
+        "invalid_url": "This address does not work. It must start with https:// and have at most 512 characters.",
+        "invalid_key": "This key does not work. It is one line starting with “ssh-ed25519”.",
+        "publisher_exists": "There already is a publisher with this short name.",
+        "too_many_publishers": "Your club already has 20 publishers. End another subscription first.",
+        "server_managed": "This publisher is entered on the server and can only be removed there.",
+        "not_found": "This publisher no longer exists.",
+        "not_in_terminal": "This is not possible at a club terminal. Use your own computer.",
+        "supervisor_off": "The module management is not set up on this server.",
+        "supervisor_unavailable": "The module management is not answering right now. Try again in a moment.",
+        "generic": "That did not work. Try again in a moment."
+      },
+      "end": {
+        "button": "End subscription",
+        "title": "End the subscription to {{publisher}}?",
+        "text": "VereinOS will then no longer fetch a catalog from {{publisher}}. New modules of this publisher can no longer be added.",
+        "modules_one": "This module of {{publisher}} is installed. It keeps running but gets no more updates:",
+        "modules_other": "These {{count}} modules of {{publisher}} are installed. They keep running but get no more updates:",
+        "remove": "Remove",
+        "cancel": "Cancel",
+        "confirm": "End subscription",
+        "removeNamed": "Remove {{module}}"
+      },
+      "wizard": {
+        "title": {
+          "explain": "Add publisher",
+          "details": "Who is the publisher?",
+          "confirm": "Add the publisher?",
+          "done": "Publisher added"
+        },
+        "explain": {
+          "foreign": "Modules of a publisher are third-party programs. They do not come from VereinOS.",
+          "unchecked": "VereinOS does not check the publisher or its modules. Only add a publisher your club trusts.",
+          "rights": "A module only gets the rights you agree to when adding it, and can be removed at any time.",
+          "address": "The publisher sees the address of your server when VereinOS fetches its catalog, once a day."
+        },
+        "name": "Short name",
+        "nameHint": "What the publisher calls itself, for example “beekeepers”. 3 to 32 characters: lowercase letters, digits and hyphens, starting with a letter, not with “vereinos”.",
+        "urlHint": "The address of its catalog, starting with https://. The publisher gives it to you.",
+        "key": "Key",
+        "keyHint": "One line starting with “ssh-ed25519”. The publisher gives it to you.",
+        "compare": "If the publisher gave you a fingerprint, compare it.",
+        "problem": {
+          "name": {
+            "empty": "Enter a short name.",
+            "vereinos": "The short name must not start with “vereinos”. 3 to 32 characters: lowercase letters, digits and hyphens, starting with a letter.",
+            "form": "3 to 32 characters: lowercase letters, digits and hyphens, starting with a letter, not with “vereinos”."
+          },
+          "url": {
+            "empty": "Enter the address of the catalog.",
+            "https": "The address must start with https://.",
+            "form": "This is not a valid address. No question mark, no # and at most 512 characters."
+          },
+          "key": "Paste the whole line starting with “ssh-ed25519”."
+        },
+        "confirm": "To add it, you confirm with your passkey. VereinOS then fetches the first catalog right away.",
+        "add": "Add with passkey",
+        "later": "Later",
+        "notNow": "Not now",
+        "next": "Next",
+        "back": "Back",
+        "done": "Done",
+        "toAdd": "To “Add”",
+        "first": {
+          "ok": "The catalog of {{publisher}} is here. You find its modules under “Add”.",
+          "unchanged": "The catalog of {{publisher}} is here. You find its modules under “Add”.",
+          "pending": "VereinOS is fetching the catalog of {{publisher}} right now. Its modules will appear under “Add” shortly.",
+          "unreachable": "The catalog of {{publisher}} was not reachable. Check the address with the publisher. If it is wrong, choose “Correct the details”. Otherwise VereinOS will try again tomorrow, or you get it in the list with “Fetch now”.",
+          "too_large": "The catalog of {{publisher}} is too large and was not taken. Let the publisher know. Once it is fixed, get it in the list with “Fetch now”. If the address is wrong, choose “Correct the details”.",
+          "invalid_signature": "The catalog of {{publisher}} does not match the key and was not taken. Check the key and the address with the publisher and choose “Correct the details”.",
+          "invalid_catalog": "The catalog of {{publisher}} is invalid and was not taken. Let the publisher know. Once it is fixed, get it in the list with “Fetch now”. If the address is wrong, choose “Correct the details”."
+        },
+        "correct": "Correct the details",
+        "replaces": "The subscription to “{{publisher}}” with the previous details is ended and created again with these details.",
+        "replacedChanged": "The subscription to “{{publisher}}” was changed meanwhile, probably by someone else, so it stays as it is. Check the list before you go on."
+      },
+      "fetchNow": "Fetch now",
+      "fetching": "Fetching …",
+      "fetchPending": "VereinOS is still fetching the catalog. The result will show here shortly.",
+      "fixHint": "If the address or the key is wrong, end the subscription and add the publisher again with the right details. Once the publisher fixed its catalog, get it with “Fetch now”.",
+      "resume": {
+        "text": "You started adding a publisher.",
+        "named": "You started adding the publisher “{{publisher}}”.",
+        "button": "Continue"
       }
     }
   },

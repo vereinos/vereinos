@@ -21,6 +21,7 @@ import { ModuleUpdates, type UpdateOffer } from '@/components/module-updates';
 import { RoleHintsDialog, RoleHintsOutcome } from '@/components/module-role-hints';
 import { PageHeading } from '@/components/page-heading';
 import { useReauth } from '@/components/reauth-dialog';
+import { ModulePublishers } from '@/components/module-publishers';
 import { Tabs } from '@/components/tabs';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ApiError } from '@/lib/auth';
@@ -131,7 +132,7 @@ export function AdminModulesPage() {
   const { t, i18n } = useTranslation();
   const { id: detailId } = useParams();
   const navigate = useNavigate();
-  const [tab, selectTab] = useModuleTab();
+  const [asked, selectTab] = useModuleTab();
   const onError = useApiError();
   const grants = useGrants();
   const { auth } = useAuth();
@@ -243,6 +244,8 @@ export function AdminModulesPage() {
   );
 
   const mayManage = grantsHave(grants, RIGHT_MODULES_MANAGE);
+  // The publishers are for those who manage modules only.
+  const tab: ModuleTab = asked === 'publishers' && !mayManage ? 'installed' : asked;
   const supervisorOK = load.state === 'ready' && load.data.supervisor === 'ok';
   const canManage = mayManage && supervisorOK;
   // On a phone everything stays readable; changing waits for a computer.
@@ -1024,6 +1027,7 @@ export function AdminModulesPage() {
                 due > 0
                   ? { key: 'updates', label: t('modules.tabs.updatesDot', { n: due }), ariaLabel: t('modules.tabs.updatesCount', { n: due }) }
                   : { key: 'updates', label: t('modules.tabs.updates') },
+                ...(mayManage ? [{ key: 'publishers' as const, label: t('modules.tabs.publishers') }] : []),
               ]}
             >
               {tab === 'installed' &&
@@ -1079,6 +1083,18 @@ export function AdminModulesPage() {
                 ) : (
                   <ModuleCatalog catalog={catalogView} canAct={false} phone={false} jobRunning={false} onAdd={openWizard} onReload={reloadCatalog} />
                 ))}
+              {tab === 'publishers' && (
+                <ModulePublishers
+                  canAct={canAct}
+                  phone={phone}
+                  withReauth={withReauth}
+                  onShowAdd={() => selectTab('add')}
+                  onRemoveModule={(id) => {
+                    const m = modules.find((x) => x.id === id);
+                    if (m) setRemoving(m);
+                  }}
+                />
+              )}
             </Tabs>
           </>
         )}

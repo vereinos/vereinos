@@ -242,7 +242,7 @@ export function moduleDetailPath(id: string): string {
 }
 
 /** The tabs of the module page, as ?tab= names them; the first is the default. */
-export const MODULE_TABS = ['installed', 'add', 'updates'] as const;
+export const MODULE_TABS = ['installed', 'add', 'updates', 'publishers'] as const;
 export type ModuleTab = (typeof MODULE_TABS)[number];
 
 // Installing, removing, starting, stopping and backing up: the catalog of

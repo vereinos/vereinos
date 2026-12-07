@@ -422,6 +422,7 @@ Beim Volume `vos-db-<id>` passt das nur zu Daten desselben Moduls mit denselben 
 <dir>/catalog/current.json          gültiges Paar und höchstes eingespieltes issued des signierten Katalogs (0600; lock während catalog import), siehe Signierter Katalog
 <dir>/catalog/pair-<zahl>/          vereinos-catalog.json und vereinos-catalog.json.sig eines Imports (Ordner 0700, Dateien 0600); der vorige bleibt stehen
 <dir>/catalogs/<p>/                 dasselbe für den Katalog des Herausgebers <p> (Kataloge Dritter), mit eigenem current.json und lock
+<dir>/publishers/<p>.json          Schlüssel eines im Browser eingetragenen Herausgebers <p> (Ordner 0700, Datei 0600), siehe Herausgeber im Browser eintragen
 <dir>/backup-tmp/                   unverschlüsselter Abzug (dump-*) oder Volume-Kopie (volume-*), nur während backup create und der Vorher-Backups von restore und update (0700); stopped-<id>, solange ein Backup oder der Schnappschuss eines Updates das Modul angehalten hat
 <dir>/.down-<id>.json               Ersatz-Compose-Datei, nur während remove ohne compose.json
 <dir>/modules/<id>/module.json      Kopie des installierten Manifests

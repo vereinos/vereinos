@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -51,8 +53,19 @@ func newModulesAPI(c *core, authz access.Authorizer) (*modules.Handler, error) {
 			return installedManifest(ctx, c, id)
 		},
 	}
+	// Everybody who manages modules hears of a publisher added or removed.
+	opts.Notifier = c.notify
+	opts.Managers = func(ctx context.Context) ([]string, error) {
+		holders, err := c.roles.HoldersOfAny(ctx, []access.Right{access.ModulesManage})
+		if err != nil {
+			return nil, err
+		}
+		return slices.Sorted(maps.Keys(holders)), nil
+	}
 	if c.supervisorSocket != "" {
-		opts.Supervisor = modules.NewClient(c.supervisorSocket, slog.Default())
+		client := modules.NewClient(c.supervisorSocket, slog.Default())
+		opts.Supervisor = client
+		opts.Publishers = client
 		opts.Provisioner = provisioner{c: c, ingressDir: ingressDirOf(c.supervisorSocket)}
 		// Only the key of the module asked for leaves the core, never core.key.
 		opts.DataKey = c.moduleDataKey

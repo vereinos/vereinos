@@ -188,20 +188,20 @@ func TestVerifyPublisherCatalog(t *testing.T) {
 		sig     []byte
 		want    string
 	}{
-		{name: "acme", files: signerFiles{vk.signers, pk.signers}, content: acme, sig: pk.sign(t, "acme", acme)},
-		{name: "acme signed for vereinos-catalog", files: signerFiles{vk.signers, pk.signers}, content: acme,
+		{name: "acme", files: signerFiles{vereinos: vk.signers, publishers: pk.signers}, content: acme, sig: pk.sign(t, "acme", acme)},
+		{name: "acme signed for vereinos-catalog", files: signerFiles{vereinos: vk.signers, publishers: pk.signers}, content: acme,
 			sig: signSSHSig(t, acmeKey, catalogNamespace, "sha512", acme), want: "invalid signature: wrong namespace"},
-		{name: "beta with the key of acme", files: signerFiles{vk.signers, pk.signers}, content: beta,
+		{name: "beta with the key of acme", files: signerFiles{vereinos: vk.signers, publishers: pk.signers}, content: beta,
 			sig: pk.sign(t, "acme", beta), want: "invalid signature: wrong namespace"},
-		{name: "beta with the key of acme for beta", files: signerFiles{vk.signers, pk.signers}, content: beta,
+		{name: "beta with the key of acme for beta", files: signerFiles{vereinos: vk.signers, publishers: pk.signers}, content: beta,
 			sig: signSSHSig(t, acmeKey, publisherNamespace("beta"), "sha512", beta), want: "invalid signature: key not allowed"},
-		{name: "beta with the key of acme, both lines the same key", files: signerFiles{vk.signers, shared}, content: beta,
+		{name: "beta with the key of acme, both lines the same key", files: signerFiles{vereinos: vk.signers, publishers: shared}, content: beta,
 			sig: pk.sign(t, "acme", beta), want: "invalid signature: wrong namespace"},
-		{name: "acme only in the package file", files: signerFiles{pkgWithAcme, missing}, content: acme,
+		{name: "acme only in the package file", files: signerFiles{vereinos: pkgWithAcme, publishers: missing}, content: acme,
 			sig: pk.sign(t, "acme", acme), want: "invalid signature: allowed_signers: no allowed_signers"},
-		{name: "vereinos with a key only in /etc", files: signerFiles{pkgOther, etcWithRelease}, content: ours,
+		{name: "vereinos with a key only in /etc", files: signerFiles{vereinos: pkgOther, publishers: etcWithRelease}, content: ours,
 			sig: signSSHSig(t, acmeKey, catalogNamespace, "sha512", ours), want: "invalid signature: key not allowed"},
-		{name: "vereinos", files: signerFiles{vk.signers, pk.signers}, content: ours, sig: vk.sign(t, ours)},
+		{name: "vereinos", files: signerFiles{vereinos: vk.signers, publishers: pk.signers}, content: ours, sig: vk.sign(t, ours)},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -314,7 +314,7 @@ func TestPublisherCatalogInWrongDirectory(t *testing.T) {
 		if err := os.CopyFS(catalogDirOf(dir, p), os.DirFS(catalogDirOf(dir, "acme"))); err != nil {
 			t.Fatal(err)
 		}
-		_, err := loadSignedCatalog(catalogDirOf(dir, p), p, signerFiles{vk.signers, pk.signers}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+		_, err := loadSignedCatalog(catalogDirOf(dir, p), p, signerFiles{vereinos: vk.signers, publishers: pk.signers}, slog.New(slog.NewTextHandler(io.Discard, nil)))
 		if err == nil || !strings.Contains(err.Error(), "publisher is not "+p) {
 			t.Fatalf("%s: %v", p, err)
 		}
