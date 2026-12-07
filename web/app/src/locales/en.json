@@ -2160,6 +2160,13 @@
       "switchHelp": "Changing the publisher",
       "unknown": "Not in the catalog"
     },
+    "origin": {
+      "label": "Origin",
+      "all": "All",
+      "vereinos": "VereinOS",
+      "shown_one": "{{shown}} of {{count}} module",
+      "shown_other": "{{shown}} of {{count}} modules"
+    },
     "menu": "More actions for {{name}}",
     "remove": {
       "action": "Remove",

@@ -61,7 +61,7 @@ var required = map[string][]string{
 	"mitglieder-angaben":                {"einschalten", "mitgliedsnummer", "geburtsdatum", "ausschalten", "datenschutz"},
 	"mitteilungen":                      {"einschalten", "verweigert", "blockiert", "iphone"},
 	"module":                            {"verbinden", "zustaende", "verbrauch", "anmeldung", "installieren", "nach-dem-installieren", "entfernen"},
-	"module-anbieter":                   {"herausgeber", "nicht-von-vereinos", "vertrauen", "wechsel"},
+	"module-anbieter":                   {"herausgeber", "nicht-von-vereinos", "vertrauen", "wechsel", "anbieten"},
 	"rollen":                            {"anlegen", "rechte", "ausweitung", "loeschen"},
 	"spenden":                           {"einstellungen", "mitgliedsbeitrag", "bescheide", "spender", "zuwendungen", "import", "import-spalten"},
 	"spenden-bestaetigungen":            {"ausstellen", "zweitschrift", "widerruf", "wiederherstellung"},

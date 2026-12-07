@@ -7,6 +7,8 @@ Jedes Modul hat die Pflicht-Endpunkte `/vos/health`, `/vos/export?subject=…`, 
 
 Das Token ist kein neues Geheimnis: Es ist mit dem Signaturschlüssel der Anmeldung (OIDC) signiert. Das Modul prüft es gegen denselben JWKS wie die ID-Tokens.
 
+Wie ein fertiges Modul über einen eigenen, signierten Katalog zu den Vereinen kommt, steht in [Module anbieten](../docs/module-anbieten.md).
+
 ## Was das Modul braucht
 
 - den **Aussteller** (`iss`): die Adresse des Kerns, dieselbe wie für die Anmeldung, etwa `https://verein.example` (ohne `/` am Ende), als `VOS_OIDC_ISSUER`,

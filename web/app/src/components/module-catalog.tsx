@@ -9,6 +9,7 @@ import { HelpLink } from './help-link';
 import { useModuleSummary } from './module-card';
 import { GuestRightsSection } from './module-guest-rights';
 import { LedgerSection } from './module-ledger';
+import { activeOrigin, ModuleOriginFilter, originsOf } from './module-origin-filter';
 import { PublisherInfo } from './module-publisher';
 import { wrapButtonClass } from './wrap-button';
 
@@ -37,6 +38,8 @@ export function ModuleCatalog({
   jobRunning,
   onAdd,
   onReload,
+  origin = null,
+  onOrigin,
 }: {
   catalog: CatalogView;
   /** The account may add modules here and now (right, supervisor, computer). */
@@ -48,6 +51,10 @@ export function ModuleCatalog({
   onAdd: (id: string) => void;
   /** Reads the catalog again; null when that failed. */
   onReload: () => Promise<CatalogModule[] | null>;
+  /** The origin asked for (?from=); it applies only if the catalog offers modules from more than one. */
+  origin?: string | null;
+  /** Chooses an origin; without it there is no filter. */
+  onOrigin?: (origin: string | null) => void;
 }) {
   const { t, i18n } = useTranslation();
   const lockId = useId();
@@ -81,16 +88,22 @@ export function ModuleCatalog({
   }
 
   const available = availableModules(catalog.modules, lang);
+  const origins = onOrigin ? originsOf(available.map((m) => m.publisher)) : [];
+  const chosen = activeOrigin(origin, origins);
+  const shown = chosen === null ? available : available.filter((m) => m.publisher === chosen);
   return (
     <>
       <p className="text-body-large text-on-surface-variant">{t('modules.catalog.intro')}</p>
+      {onOrigin && (
+        <ModuleOriginFilter origins={origins} selected={chosen} onSelect={onOrigin} shown={shown.length} total={available.length} />
+      )}
       {available.length === 0 ? (
         <p className="text-body-large" data-catalog-empty="">
           {t('modules.catalog.empty')}
         </p>
       ) : (
         <ul className="grid grid-cols-1 items-start gap-3 medium:grid-cols-2">
-          {available.map((m) => (
+          {shown.map((m) => (
             <li key={m.id} className="flex flex-col">
               <CatalogCard
                 module={m}

@@ -1,6 +1,6 @@
 # Modules of other publishers
 
-Most modules come from VereinOS itself. Besides, you can add publishers your club trusts, for example a service provider who builds a module for you. Their modules then appear under **Administration → Modules** in the tab **Add** next to those of VereinOS.
+Most modules come from VereinOS itself. Besides, you can add publishers your club trusts, for example a service provider who builds a module for you. Their modules then appear under **Administration → Modules** in the tab **Add** next to those of VereinOS. Above the lists in **Installed** and **Add** you choose with **All**, **VereinOS** or the short name of a publisher which origin you want to see; the choice appears as soon as there are modules from more than one origin.
 
 ## Who publishes a module {#herausgeber}
 
@@ -47,3 +47,7 @@ An installed module never changes its publisher, not even after **Remove** with 
 sudo -u vereinos-supervisor vos-supervisor remove <id> --purge
 ```
 Without this step the install fails with the note that the module or its data belong to another publisher. Nothing is changed then.
+
+## Offering modules yourself {#anbieten}
+
+If you want to offer modules to clubs yourself, for example as a service provider, the guide [Offering modules](https://codeberg.org/oerm/vereinos/src/branch/main/docs/module-anbieten.md) (German) has all steps from the manifest to the signed catalog. Clubs then add you as described above under [Adding a publisher](#abonnieren).
