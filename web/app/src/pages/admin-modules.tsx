@@ -32,6 +32,7 @@ import {
   clearPendingInstall,
   nextSteps,
   nextStepsModules,
+  onlyOpenLeft,
   readNextSteps,
   readPendingInstall,
   stepsDone,
@@ -620,7 +621,8 @@ export function AdminModulesPage() {
       // Roles still being taken over would come as a step.
       if ((rolesTaken?.module === id && rolesTaken.result.kind === 'pending') || rolesDue?.module === id || restoredDue?.module === id) continue;
       const steps = nextSteps(m, entry, canReadRoles ? holders : null);
-      if (steps.every((st) => st.done === true)) {
+      // A hint put off with "Later" also goes once only "Open" is left: the card shows nothing for it.
+      if (steps.every((st) => st.done === true) || (entry.state === 'later' && onlyOpenLeft(steps))) {
         clearNextSteps(id);
         changed = true;
       }
@@ -788,7 +790,7 @@ export function AdminModulesPage() {
     if (entry?.state !== 'later') return undefined;
     const steps = nextSteps(m, entry, roleHolders);
     // "Open" alone is what the card's own button does: no list for it.
-    if (steps.every((s) => s.kind === 'open')) return undefined;
+    if (onlyOpenLeft(steps)) return undefined;
     const { done, total } = stepsDone(steps);
     return total > 0 ? { done, total, onOpen: () => setStepsOpen(m.id) } : undefined;
   };

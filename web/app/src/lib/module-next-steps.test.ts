@@ -6,6 +6,7 @@ import {
   nextStepsModules,
   readNextSteps,
   readPendingInstall,
+  onlyOpenLeft,
   stepsDone,
   updateNextSteps,
   writeNextSteps,
@@ -36,6 +37,17 @@ describe('nextSteps', () => {
   it('counts only the steps this account can tell', () => {
     expect(stepsDone([{ kind: 'setup', done: true }, { kind: 'roles', done: null }, { kind: 'open', done: false }])).toEqual({ done: 1, total: 2 });
     expect(stepsDone([])).toEqual({ done: 0, total: 0 });
+  });
+
+  it.each([
+    [[{ kind: 'open', done: false }], true],
+    [[{ kind: 'setup', done: true }, { kind: 'open', done: false }], true],
+    [[{ kind: 'setup', done: false }, { kind: 'open', done: false }], false],
+    // Roles this account cannot tell are not "done": the list stays.
+    [[{ kind: 'roles', done: null }, { kind: 'open', done: false }], false],
+    [[], true],
+  ] as const)('onlyOpenLeft(%j) is %s', (steps, want) => {
+    expect(onlyOpenLeft(steps)).toBe(want);
   });
 });
 

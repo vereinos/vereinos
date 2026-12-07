@@ -1,6 +1,6 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
-import { texts } from '../../src/i18n.ts';
+import { startsWith, texts } from '../../src/i18n.ts';
 import { desktopView } from '../../src/desktop.ts';
 
 // Suggested roles when adding a module (/verwaltung/module): the section
@@ -166,6 +166,23 @@ test('Vorgeschlagene Rollen beim Hinzufügen', async ({ page, vos }) => {
   await expect(section.getByText(t('modules.roleHints.reason.escalation'))).toBeVisible();
   await section.locator('[data-role-hint="imker"]').scrollIntoViewIfNeeded();
   await vos.check('Hinzufügen mit vorgeschlagenen Rollen');
+
+  // The keyboard focus is never hidden behind the fixed buttons (WCAG 2.4.11), at 360 px too:
+  // from the top of the step, Tab past the last role to its help, "Details" and the help of adding.
+  const footer = dialog.locator('[data-wizard-footer]');
+  const clearOfFooter = async (focused: Locator) => {
+    await expect(focused).toBeFocused();
+    const [box, bar] = await Promise.all([focused.boundingBox(), footer.boundingBox()]);
+    expect(box!.y + box!.height, 'the focused element ends above the fixed buttons').toBeLessThanOrEqual(bar!.y + 1);
+  };
+  await dialog.evaluate((d) => d.scrollTo(0, 0));
+  await extend.focus();
+  await page.keyboard.press('Tab');
+  await clearOfFooter(section.getByRole('link', { name: startsWith(t('modules.roleHints.help')) }));
+  await page.keyboard.press('Tab');
+  await clearOfFooter(dialog.locator('[data-wizard-details] > summary'));
+  await page.keyboard.press('Tab');
+  await clearOfFooter(dialog.getByRole('link', { name: startsWith(t('modules.catalog.help')) }));
 
   await extend.check();
   await dialog.getByRole('button', { name: t('modules.wizard.next') }).click();

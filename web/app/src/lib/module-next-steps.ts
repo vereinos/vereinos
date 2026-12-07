@@ -113,6 +113,14 @@ export function nextSteps(
   return steps;
 }
 
+/**
+ * Whether only "Open" is left: the card has its own button for that, so
+ * the steps add nothing there.
+ */
+export function onlyOpenLeft(steps: readonly NextStep[]): boolean {
+  return steps.every((s) => s.done === true || s.kind === 'open');
+}
+
 /** k of m done, counting only steps this account can tell. */
 export function stepsDone(steps: readonly NextStep[]): { done: number; total: number } {
   const counted = steps.filter((s) => s.done !== null);

@@ -80,8 +80,11 @@ export function JobProgress({
         className="h-1 w-full overflow-hidden rounded-full bg-surface-container-highest"
         data-job-bar=""
       >
-        {/* A third of the track, wandering when motion is fine; standing at the start otherwise. */}
-        <div className="h-full w-1/3 rounded-full bg-primary motion-safe:animate-indeterminate" data-job-bar-fill="" />
+        {/* A third of the track wandering; without motion the whole track tinted, so it reads as "busy", not as a share. */}
+        <div
+          className="h-full w-1/3 rounded-full bg-primary motion-safe:animate-indeterminate motion-reduce:w-full motion-reduce:bg-primary/38"
+          data-job-bar-fill=""
+        />
       </div>
       {long && ms >= JOB_SLOW_MS && (
         <div className="flex flex-col items-start gap-1" data-job-slow="">

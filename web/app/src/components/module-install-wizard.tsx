@@ -131,8 +131,9 @@ export function ModuleInstallWizard({
     setError('');
     try {
       const roles = roleHintChoices(entry.roleHints, selected);
-      await onInstall(entry, roles, askAddress && addressConsent);
+      // Set before the start, so the first view of the progress already lists the roles.
       setStartedRoles(roles.length);
+      await onInstall(entry, roles, askAddress && addressConsent);
     } catch (err) {
       setError(errorText(err));
       // The entry shown is no longer the catalog's: read the current one
@@ -181,7 +182,7 @@ export function ModuleInstallWizard({
             <JobOutcome job={job} name={name} onRetry={onRetry} />
           </>
         )}
-        <div className={footerClass}>
+        <div ref={keepFocusClear} className={footerClass} data-wizard-footer="">
           <Button variant="ghost" className={wrapButtonClass} onClick={onClose} data-wizard-close="">
             {t('modules.wizard.close')}
           </Button>
@@ -245,7 +246,7 @@ export function ModuleInstallWizard({
           </div>
         )}
         <HelpLink href={helpHref('module', 'installieren')}>{t('modules.catalog.help')}</HelpLink>
-        <div className={cn(footerClass, 'flex-col items-stretch')}>
+        <div ref={keepFocusClear} className={cn(footerClass, 'flex-col items-stretch')} data-wizard-footer="">
           <div className="flex flex-wrap justify-end gap-2">
             <Button variant="ghost" className={wrapButtonClass} onClick={onClose}>
               {t('auth.cancel')}
@@ -310,6 +311,26 @@ export function ModuleInstallWizard({
  */
 const footerClass =
   'sticky -bottom-6 z-10 -mx-6 -mb-6 flex flex-wrap justify-end gap-2 bg-surface-container-high px-6 pt-3 pb-6';
+
+/**
+ * Keeps what gets the keyboard focus clear of the fixed buttons (WCAG
+ * 2.4.11): the dialog scrolls a focused element no further down than the
+ * top of footer, whose height changes with the width and the error.
+ */
+function keepFocusClear(footer: HTMLDivElement | null) {
+  const dialog = footer?.closest('dialog');
+  if (!footer || !dialog) return;
+  const pad = () => {
+    dialog.style.scrollPaddingBottom = `${footer.offsetHeight}px`;
+  };
+  pad();
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(pad) : undefined;
+  observer?.observe(footer);
+  return () => {
+    observer?.disconnect();
+    dialog.style.scrollPaddingBottom = '';
+  };
+}
 
 /** What happens after "Add", as far as the page knows: the current step is the adding itself. */
 function RunningSteps({ roles }: { roles: boolean }) {

@@ -156,6 +156,7 @@ async function add({ roles, keepOpen }: { roles: boolean; keepOpen: boolean }) {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe('the progress of a job', () => {
@@ -189,8 +190,11 @@ describe('the progress of a job', () => {
     expect(progress.hasAttribute('aria-valuenow')).toBe(false);
     // Never full: a third of the track, wandering only where motion is fine.
     const fill = progress.querySelector('[data-job-bar-fill]')!;
-    expect(fill.className).toContain('w-1/3');
-    expect(fill.className).not.toContain('w-full');
+    const classes = fill.className.split(/\s+/);
+    expect(classes).toContain('w-1/3');
+    expect(classes).not.toContain('w-full');
+    // Without motion the whole track is tinted: busy, not a share done.
+    expect(classes).toEqual(expect.arrayContaining(['motion-reduce:w-full', 'motion-reduce:bg-primary/38']));
     expect(fill.className).toContain('motion-safe:animate-indeterminate');
     const hint = el.querySelector('[data-job-slow]');
     expect(hint !== null).toBe(slow);
@@ -228,6 +232,7 @@ describe('the finish after adding a module', () => {
     [false, ['confirmed:done', 'adding:current', 'done:todo']],
   ])('while adding with roles %s, the assistant names the steps it knows', async (roles, expected) => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(72);
     setup({
       [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })],
       [JOBS]: [() => jsonResponse({ jobs: [] }), () => jsonResponse({ jobs: [job()] })],
@@ -248,6 +253,9 @@ describe('the finish after adding a module', () => {
     expect(progress).toEqual(expected);
     expect(dialog.querySelector('[aria-current="step"]')?.textContent).toBe('Hinzufügen');
     expect(dialog.querySelector('[data-wizard-then]')?.textContent).toBe('Danach erscheinen hier die nächsten Schritte.');
+    // The fixed buttons keep the focus clear of them: the dialog scrolls no further than their top.
+    expect(dialog.querySelector('[data-wizard-footer]')).not.toBeNull();
+    expect(dialog.style.scrollPaddingBottom).toBe('72px');
     // The heading says what happens; the progress below does not repeat it.
     expect(dialog.querySelector('[data-job-progress]')?.textContent).not.toContain('wird hinzugefügt');
   });
@@ -401,17 +409,21 @@ describe('next steps kept with "Later" and "Not now"', () => {
     expect(card('kasse')?.querySelector('[data-hint="nextSteps"]')).toBeNull();
   });
 
-  it('gives no hint on the card when "Open" is the only step left to list', async () => {
-    window.localStorage.setItem('vos.modules.next.imkerei', JSON.stringify({ state: 'later', roles: [], opened: false }));
-    window.localStorage.setItem('vos.modules.next.kasse', JSON.stringify({ state: 'later', roles: [], opened: false }));
+  it.each([
+    ['only "Open" at all', 'imkerei', 'later', null],
+    ['the settings done, "Open" left', 'kasse', 'later', null],
+    ['"Not now", the page of the module keeps it', 'kasse', 'dismissed', 'dismissed'],
+  ])('gives no hint on the card and forgets "Later" when %s', async (_, id, state, kept) => {
+    window.localStorage.setItem(`vos.modules.next.${id}`, JSON.stringify({ state, roles: [], opened: false }));
     setup({
       [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, kasse('done')] })],
       [JOBS]: [() => jsonResponse({ jobs: [] })],
       [CATALOG]: [() => jsonResponse({ modules: [] })],
     });
     await open();
-    expect(card('imkerei')?.querySelector('[data-hint="nextSteps"]')).toBeNull();
-    expect(norm(card('kasse')?.querySelector('[data-hint="nextSteps"]')?.textContent)).toContain('1 von 2');
+    expect(card(id)?.querySelector('[data-hint="nextSteps"]')).toBeNull();
+    const left = window.localStorage.getItem(`vos.modules.next.${id}`);
+    expect(left && JSON.parse(left).state).toBe(kept);
   });
 
   it('forgets the steps of a module that is gone', async () => {

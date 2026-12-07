@@ -57,6 +57,19 @@ const catalogEntry = (id: string, name: Record<string, string>, database: string
   unsupported: [],
   previous: { version: '2026.10.0', image: `codeberg.org/oerm/vereinos-${id}`, egress: false, ingress_path: '', permissions: [] },
 });
+const RIDES_HINT = {
+  role: 'mitfahren-fahrten',
+  name: { de: 'Fahrten anbieten', en: 'Offer rides' },
+  rights: ['mitfahren.fahrten'],
+  right_names: { 'mitfahren.fahrten': { de: 'Fahrten anbieten', en: 'Offer rides' } },
+  state: 'create',
+  missing: ['mitfahren.fahrten'],
+  role_name: '',
+  role_rights: [],
+  holders: 0,
+  allowed: true,
+  reason: '',
+};
 const INSTALL_ID = 'fedcba9876543210fedcba9876543210';
 const installJob = (state: 'running' | 'succeeded') => ({
   id: INSTALL_ID,
@@ -80,7 +93,7 @@ const mitfahren = {
   disturbed: false,
   resources,
   update: '',
-  // Set up already: the card lists the steps, as "Open" alone gives no hint.
+  // Set up already: one step done of three on the card.
   setup: { state: 'done', url: 'http://mitfahren-q8z3k1wd.localhost:8300/einrichten', allowed: true },
 };
 const stopJob = (state: 'running' | 'succeeded') => ({
@@ -125,6 +138,8 @@ test('Module starten, anhalten und sichern', async ({ page, vos }) => {
           {
             ...catalogEntry('mitfahren', { de: 'Mitfahrbörse', en: 'Ride sharing' }, 'sqlite', 'acme'),
             permissions: ['core.members.read'],
+            // One suggested role: after the install the roles are a next step on the card.
+            role_hints: [RIDES_HINT],
             ingress: true,
             ingress_path: '/',
             installed: adding === 'done',
@@ -150,6 +165,12 @@ test('Module starten, anhalten und sichern', async ({ page, vos }) => {
     adding = 'running';
     return route.fulfill({ status: 202, json: { job: installJob('running') } });
   });
+  await page.route('**/api/v1/modules/mitfahren/role-hints', (route) => {
+    posts.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
+    return route.fulfill({ status: 204 });
+  });
+  await page.route('**/api/v1/roles/mitfahren-fahrten/principals', (route) => route.fulfill({ json: { principals: [] } }));
+  await page.route('**/api/v1/roles/mitfahren-fahrten/groups', (route) => route.fulfill({ json: { groups: [] } }));
   await page.route('**/api/v1/modules/*/start', async (route) => {
     posts.push(`${route.request().method()} ${new URL(route.request().url()).pathname}`);
     await new Promise<void>((resolve) => (releaseStart = resolve));
@@ -286,8 +307,8 @@ test('Module starten, anhalten und sichern', async ({ page, vos }) => {
   await vos.check('Katalog');
   await entry.getByRole('button', { name: t('modules.catalog.add') }).click();
   const add = page.getByRole('dialog', { name: t('modules.catalog.dialogTitle', { name: 'Mitfahrbörse' }) });
-  // The assistant: step 1 of 2 (no suggested roles), the focus on the heading of the step.
-  await expect(add.locator('[data-wizard-step]')).toHaveText(t('modules.wizard.step', { n: 1, m: 2 }));
+  // The assistant: step 1 of 3 (with a suggested role), the focus on the heading of the step.
+  await expect(add.locator('[data-wizard-step]')).toHaveText(t('modules.wizard.step', { n: 1, m: 3 }));
   await expect(add.getByRole('heading', { name: t('modules.wizard.may', { name: 'Mitfahrbörse' }) })).toBeFocused();
   const warning = add.locator('[data-third-party-warning]');
   await expect(warning).toContainText(t('modules.publisher.warning', { name: 'acme' }));
@@ -303,15 +324,18 @@ test('Module starten, anhalten und sichern', async ({ page, vos }) => {
   // Through the assistant: the summary, the progress in it, the finish with its next steps.
   await entry.getByRole('button', { name: t('modules.catalog.add') }).click();
   await add.getByRole('button', { name: t('modules.wizard.next') }).click();
+  await expect(add.getByRole('heading', { name: t('modules.wizard.roles') })).toBeFocused();
+  await expect(add.getByRole('checkbox', { name: /Fahrten anbieten/ })).toBeChecked();
+  await add.getByRole('button', { name: t('modules.wizard.next') }).click();
   const summary = add.getByRole('heading', { name: t('modules.wizard.summary') });
   await expect(summary).toBeFocused();
-  await expect(add.locator('[data-wizard-step]')).toHaveText(t('modules.wizard.step', { n: 2, m: 2 }));
+  await expect(add.locator('[data-wizard-step]')).toHaveText(t('modules.wizard.step', { n: 3, m: 3 }));
   await expect(add.getByText(t('modules.wizard.duration'))).toBeVisible();
   await vos.check('Assistent: Zusammenfassung');
   await add.locator('button[data-install]').click();
   await expect(add.getByRole('heading', { name: t('modules.wizard.running', { name: 'Mitfahrbörse' }) })).toBeFocused();
   await expect(add.locator('[data-progress-step][aria-current="step"]')).toHaveText(t('modules.wizard.progress.adding'));
-  await expect(add.locator('[data-progress-step="roles"]')).toHaveCount(0);
+  await expect(add.locator('[data-progress-step="roles"]')).toContainText(t('modules.wizard.progress.roles'));
   await expect(add.locator('[data-wizard-then]')).toHaveText(t('modules.wizard.then'));
   await expect(add.locator('[data-job-progress]')).toBeVisible();
   await expect(add.locator('[data-job-progress] [data-elapsed]')).toBeVisible();
@@ -321,16 +345,18 @@ test('Module starten, anhalten und sichern', async ({ page, vos }) => {
   const ready = add.getByRole('heading', { name: t('modules.finish.ready', { name: 'Mitfahrbörse' }) });
   await expect(ready).toBeFocused();
   const steps = add.locator('[data-next-steps]');
+  await expect(steps.locator('[data-next-step="roles"]')).toHaveAttribute('data-done', 'false');
   await expect(steps.locator('[data-next-step="open"]')).toContainText(t('modules.finish.steps.open'));
+  await expect.poll(() => posts.filter((p) => p.endsWith('/role-hints')).length, { message: 'the role is taken over once' }).toBe(1);
   await vos.check('Abschluss mit nächsten Schritten');
   await add.getByRole('button', { name: t('modules.finish.later') }).click();
   await expect(add).toBeHidden();
-  // The new card on top of "Installed", highlighted, with its next steps as hint.
+  // The new card on top of "Installed", highlighted, with its next steps as hint (settings done, roles and "Open" left).
   const newCard = page.locator('article[data-module]').first();
   await expect(newCard).toHaveAttribute('data-module', 'mitfahren');
   await expect(newCard).toHaveAttribute('data-fresh', 'true');
   await expect(newCard.locator('[data-detail-link]')).toBeFocused();
-  await expect(newCard.locator('[data-hint="nextSteps"]')).toHaveText(t('modules.finish.cardHint', { done: 1, total: 2 }));
+  await expect(newCard.locator('[data-hint="nextSteps"]')).toHaveText(t('modules.finish.cardHint', { done: 1, total: 3 }));
   await vos.check('Neue Karte mit nächsten Schritten');
   await newCard.locator('[data-next-steps-open]').click();
   const again = page.getByRole('dialog', { name: t('modules.finish.dialogTitle', { name: 'Mitfahrbörse' }) });
