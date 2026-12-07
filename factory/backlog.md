@@ -41,6 +41,8 @@ Die Liste „Nachträglich prüfen“ ist in `factory/nachpruefung.md` in 12 The
 
 ### Schritte des Maintainers fürs Release
 
+- [x] README Imkerei und Chat berichtigen: zwei falsche Aussagen aus dem Prüfjob 2026-12-07 (Imkerei: SQLite-Backup fehle, nicht für Produktivbetrieb, Diagramme/Bestandsbuch-Tabelle kämen erst; Chat: Ungelesen-Summe erst mit 3b-ii) (job readme-imkerei-chat-4007)
+
 - [x] Release vorbereiten: Finanzen aus `packaging/unreleased-modules` freigeben; Chat auf 2026.11.10 und Imkerei auf 2026.11.21 anheben, weil ihre Image-Digests sich bei gleicher Version geändert haben (Testbau 2026.12.0, Entscheidung Maintainer 2026-12-07) (job release-vorbereiten-ed68)
 
 - [ ] Installation: Abnahme auf einer echten Debian-13-VM (Akzeptanzkriterium 11 aus debian-paket-ad94) – `install.sh` von Anfang bis Ende, Modul aus dem Katalog installieren, Backup erstellen; Ergebnis in `docs/installation.md`
