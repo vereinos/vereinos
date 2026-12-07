@@ -2612,7 +2612,8 @@
           "invalid_catalog": "Der Katalog von {{publisher}} ist ungültig und wurde nicht übernommen. Sag dem Anbieter Bescheid. Hat er ihn repariert, holst du ihn in der Liste mit „Jetzt abrufen“. Stimmt die Adresse nicht, wähle „Angaben korrigieren“."
         },
         "correct": "Angaben korrigieren",
-        "replaces": "Das Abo von „{{publisher}}“ mit den bisherigen Angaben wird dabei beendet und mit diesen Angaben neu angelegt."
+        "replaces": "Das Abo von „{{publisher}}“ mit den bisherigen Angaben wird dabei beendet und mit diesen Angaben neu angelegt.",
+        "replacedChanged": "Das Abo von „{{publisher}}“ wurde inzwischen geändert, wohl von jemand anderem. Es bleibt deshalb bestehen. Sieh in der Liste nach, bevor du weitermachst."
       },
       "fetchNow": "Jetzt abrufen",
       "fetching": "Wird abgerufen …",

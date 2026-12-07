@@ -550,6 +550,52 @@ func TestFetchPublisherNow(t *testing.T) {
 	if e.pubs.imports() != 1 || lastResult(t, e.h, "acme") != FetchOK {
 		t.Fatalf("imports %d, result %q", e.pubs.imports(), lastResult(t, e.h, "acme"))
 	}
+
+	// While a fetch waits, asking again joins it instead of queueing another.
+	e.cs.mu.Lock()
+	e.cs.reqs = nil
+	e.cs.mu.Unlock()
+	e.h.fetchMu.Lock()
+	e.h.after = func(time.Duration) <-chan time.Time {
+		c := make(chan time.Time, 1)
+		c <- time.Time{}
+		return c
+	}
+	for i := range 3 {
+		rec := do(t, e.h, "admin", http.MethodPost, PublishersPath+"/acme/fetch", "")
+		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.Result != FetchPending {
+			t.Fatalf("ask %d while waiting: %d %s", i, rec.Code, rec.Body)
+		}
+	}
+	e.h.callsMu.Lock()
+	queued := len(e.h.fetchCalls)
+	e.h.callsMu.Unlock()
+	if queued != 1 {
+		t.Fatalf("%d fetches queued, want 1", queued)
+	}
+	e.h.fetchMu.Unlock()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		e.h.callsMu.Lock()
+		left := len(e.h.fetchCalls)
+		e.h.callsMu.Unlock()
+		if left == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the joined fetch did not end")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	n := 0
+	for _, r := range e.cs.requests() {
+		if r.URL.Path == "/catalog.json" {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("catalog fetched %d times after asking three times while one waited, want 1", n)
+	}
 }
 
 // Acceptance 7: one fetch a day, and one at once after adding.

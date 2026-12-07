@@ -22,7 +22,7 @@ The assistant also shows the **fingerprint** of the key in groups of four. If th
 
 **Later** keeps the short name, address and key in this browser, for example when you first have to ask the publisher for the key. When you open the tab **Publishers** again, **Continue** goes on. **Not now** forgets the details. On a phone you see the list; adding and ending work on a computer.
 
-If the first fetch fails, for example because of a typo in the address or a key that does not match, choose **Correct the details**: your details stay, and adding again replaces the subscription just created. Later on it works like this: **End subscription** and add the publisher again with the right details. If the publisher only fixed its catalog, get it in the list with **Fetch now** instead of waiting for the next day.
+If the first fetch fails, for example because of a typo in the address or a key that does not match, choose **Correct the details**: your details stay, and adding again replaces the subscription just created. If someone else changed it meanwhile, it stays, and the assistant tells you so. Later on it works like this: **End subscription** and add the publisher again with the right details. If the publisher only fixed its catalog, get it in the list with **Fetch now** instead of waiting for the next day.
 
 From then on VereinOS fetches the catalog once a day. The publisher sees the address of your server and the time, no details about members. The catalog must be public on the internet: VereinOS does not fetch addresses in your own network (such as `192.168.…` or `10.…`). VereinOS only takes the catalog if it is signed with the publisher's key and not older than the previous one. The list shows for each publisher when the last fetch was and how it went.
 

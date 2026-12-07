@@ -2612,7 +2612,8 @@
           "invalid_catalog": "The catalog of {{publisher}} is invalid and was not taken. Let the publisher know. Once it is fixed, get it in the list with “Fetch now”. If the address is wrong, choose “Correct the details”."
         },
         "correct": "Correct the details",
-        "replaces": "The subscription to “{{publisher}}” with the previous details is ended and created again with these details."
+        "replaces": "The subscription to “{{publisher}}” with the previous details is ended and created again with these details.",
+        "replacedChanged": "The subscription to “{{publisher}}” was changed meanwhile, probably by someone else, so it stays as it is. Check the list before you go on."
       },
       "fetchNow": "Fetch now",
       "fetching": "Fetching …",

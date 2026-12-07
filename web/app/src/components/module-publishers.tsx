@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, Download, KeyRound, Pencil, Plus, RefreshCw, Shi
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ApiError } from '@/lib/auth';
+import { useAuth } from '@/lib/auth-context';
 import { helpHref } from '@/lib/help';
 import { moduleName } from '@/lib/modules';
 import {
@@ -110,13 +111,16 @@ export function ModulePublishers({
 }) {
   const { t, i18n } = useTranslation();
   const errorText = usePublisherErrorText();
+  const { auth } = useAuth();
+  // The draft belongs to the account that kept it.
+  const account = auth.state === 'ready' ? auth.status.account?.id : undefined;
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [wizardOpen, setWizardOpen] = useState(false);
   // Bumped by "Not now": a new assistant starts empty.
   const [wizardKey, setWizardKey] = useState(0);
   // What "Later" kept in this browser, also across a reload.
-  const [draft, setDraft] = useState<PublisherDraft | null>(() => loadPublisherDraft());
+  const [draft, setDraft] = useState<PublisherDraft | null>(() => loadPublisherDraft(account));
   const [ending, setEnding] = useState<Publisher | null>(null);
   const [fetching, setFetching] = useState('');
   const [fetchNote, setFetchNote] = useState<{ publisher: string; text: string } | null>(null);
@@ -230,11 +234,9 @@ export function ModulePublishers({
                   {t('modules.publishers.fixHint')}
                 </p>
               )}
-              {fetchNote?.publisher === p.publisher && (
-                <p role="status" className="text-body-medium" data-fetch-note="">
-                  {fetchNote.text}
-                </p>
-              )}
+              <p role="status" className="text-body-medium empty:hidden" data-fetch-note="">
+                {fetchNote?.publisher === p.publisher ? fetchNote.text : ''}
+              </p>
               {p.source === 'server' ? (
                 <p className="text-body-medium text-on-surface-variant" data-server-managed="">
                   {t('modules.publishers.serverManaged')}
@@ -302,7 +304,7 @@ export function ModulePublishers({
         initial={draft}
         withReauth={withReauth}
         onLater={(d) => {
-          savePublisherDraft(d);
+          savePublisherDraft(d, account);
           setDraft(d);
           setWizardOpen(false);
         }}
@@ -341,6 +343,9 @@ export function ModulePublishers({
 
 type Step = 'explain' | 'details' | 'confirm' | 'done';
 
+/** The subscription to replace has another key now than when it was added here. */
+class ReplacedChanged extends Error {}
+
 /**
  * The assistant "Add publisher": what it means in plain words → short
  * name, address and key, with the fingerprint in groups of four → "Add"
@@ -348,7 +353,8 @@ type Step = 'explain' | 'details' | 'confirm' | 'done';
  * "Add". "Later" closes it and keeps what was typed in this browser
  * (initial brings it back); "Not now" closes it and forgets it. Both are
  * on every step before the end. When the first fetch failed, "Correct
- * the details" goes back to them: adding again replaces that subscription.
+ * the details" goes back to them: adding again replaces that subscription,
+ * unless it changed meanwhile.
  */
 export function AddPublisherWizard({
   open,
@@ -382,8 +388,9 @@ export function AddPublisherWizard({
   const [name, setName] = useState(initial?.name ?? '');
   const [url, setUrl] = useState(initial?.url ?? '');
   const [key, setKey] = useState(initial?.key ?? '');
-  // The short name of the subscription this assistant added and is now correcting.
-  const [replaces, setReplaces] = useState(initial?.replaces ?? '');
+  // The subscription this assistant added and is now correcting, with its fingerprint then.
+  const [replaces, setReplaces] = useState<{ publisher: string; fingerprint: string } | null>(initial?.replaces ?? null);
+  const [added, setAdded] = useState('');
   const [fingerprint, setFingerprint] = useState('');
   const [problems, setProblems] = useState<{ name?: string; url?: string; key?: string }>({});
   const [busy, setBusy] = useState(false);
@@ -436,21 +443,33 @@ export function AddPublisherWizard({
     try {
       const res = await withReauth(async () => {
         if (replaces) {
-          try {
-            await removePublisher(replaces);
-          } catch (err) {
-            // Ended already, perhaps by a first try that failed after it.
-            if (!(err instanceof ApiError && err.code === 'not_found')) throw err;
+          // A kept draft can be old: someone may have added another
+          // subscription with this short name meanwhile; that one stays.
+          const current = (await getPublishers()).find((p) => p.publisher === replaces.publisher);
+          if (current && current.fingerprint !== replaces.fingerprint) throw new ReplacedChanged();
+          if (current) {
+            try {
+              await removePublisher(replaces.publisher);
+            } catch (err) {
+              // Ended already, perhaps by a first try that failed after it.
+              if (!(err instanceof ApiError && err.code === 'not_found')) throw err;
+            }
           }
         }
         return addPublisher(name.trim(), url.trim(), key.trim());
       });
-      setReplaces('');
+      setReplaces(null);
+      setAdded(res.publisher.fingerprint);
       setFirst(res.firstFetch);
       setStep('done');
       onAdded();
     } catch (err) {
-      setError(errorText(err));
+      if (err instanceof ReplacedChanged && replaces) {
+        setError(t('modules.publishers.wizard.replacedChanged', { publisher: replaces.publisher }));
+        setReplaces(null);
+      } else {
+        setError(errorText(err));
+      }
       if (replaces) onChanged();
     } finally {
       inFlight.current = false;
@@ -459,15 +478,15 @@ export function AddPublisherWizard({
   }
 
   const keep = () => onLater({ step: step === 'done' ? 'details' : step, name, url, key, ...(replaces ? { replaces } : {}) });
-  const later = (
-    <Button type="button" variant="ghost" className={wrapButtonClass} onClick={busy ? undefined : keep} aria-disabled={busy || undefined} data-wizard-later="">
-      {t('modules.publishers.wizard.later')}
-    </Button>
-  );
-  const notNow = (
-    <Button type="button" variant="ghost" className={wrapButtonClass} onClick={busy ? undefined : onNotNow} aria-disabled={busy || undefined} data-wizard-not-now="">
-      {t('modules.publishers.wizard.notNow')}
-    </Button>
+  const postpone = (
+    <div className="flex flex-wrap justify-end gap-2" data-wizard-postpone="">
+      <Button type="button" variant="ghost" className={wrapButtonClass} onClick={busy ? undefined : onNotNow} aria-disabled={busy || undefined} data-wizard-not-now="">
+        {t('modules.publishers.wizard.notNow')}
+      </Button>
+      <Button type="button" variant="ghost" className={wrapButtonClass} onClick={busy ? undefined : keep} aria-disabled={busy || undefined} data-wizard-later="">
+        {t('modules.publishers.wizard.later')}
+      </Button>
+    </div>
   );
   const fingerprintLine = fingerprint && (
     <div className="flex flex-col gap-1 rounded-medium bg-surface-container-highest p-3" data-wizard-fingerprint="">
@@ -489,8 +508,7 @@ export function AddPublisherWizard({
           </ul>
           <HelpLink href={helpHref('module-anbieter', 'abonnieren')}>{t('modules.publishers.help')}</HelpLink>
           <div className="flex flex-wrap justify-end gap-2">
-            {notNow}
-            {later}
+            {postpone}
             <Button className={wrapButtonClass} onClick={() => setStep('details')}>
               {t('modules.publishers.wizard.next')}
               <ArrowRight aria-hidden="true" />
@@ -544,8 +562,7 @@ export function AddPublisherWizard({
               <ArrowLeft aria-hidden="true" />
               {t('modules.publishers.wizard.back')}
             </Button>
-            {notNow}
-            {later}
+            {postpone}
             <Button type="submit" className={wrapButtonClass}>
               {t('modules.publishers.wizard.next')}
               <ArrowRight aria-hidden="true" />
@@ -564,8 +581,8 @@ export function AddPublisherWizard({
           </dl>
           {fingerprintLine}
           {replaces && (
-            <p className="text-body-medium" data-wizard-replaces={replaces}>
-              {t('modules.publishers.wizard.replaces', { publisher: replaces })}
+            <p className="text-body-medium" data-wizard-replaces={replaces.publisher}>
+              {t('modules.publishers.wizard.replaces', { publisher: replaces.publisher })}
             </p>
           )}
           <p className="flex items-start gap-2 text-body-medium">
@@ -580,8 +597,7 @@ export function AddPublisherWizard({
               <ArrowLeft aria-hidden="true" />
               {t('modules.publishers.wizard.back')}
             </Button>
-            {notNow}
-            {later}
+            {postpone}
             <Button className={wrapButtonClass} onClick={() => void add()} aria-disabled={busy || undefined} data-wizard-add="">
               <KeyRound aria-hidden="true" />
               {t('modules.publishers.wizard.add')}
@@ -601,7 +617,7 @@ export function AddPublisherWizard({
                 variant="ghost"
                 className={wrapButtonClass}
                 onClick={() => {
-                  setReplaces(name.trim());
+                  setReplaces({ publisher: name.trim(), fingerprint: added });
                   setFirst(null);
                   setError('');
                   setStep('details');

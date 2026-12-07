@@ -506,18 +506,42 @@ func (h *Handler) notifyManagers(ctx context.Context, kind, p, fp string) {
 // publishersPage is the tab of the surface with the publishers.
 const publishersPage = "/verwaltung/module?tab=publishers"
 
+// fetchCall is a fetch fetchFirst started; code is set before done closes.
+type fetchCall struct {
+	done chan struct{}
+	code string
+}
+
 // fetchFirst fetches the catalog of a new subscription and waits for the
 // result at most firstFetchWait; then it answers FetchPending and the
-// fetch goes on.
+// fetch goes on. While a fetch of p at url it started is running or
+// waiting, it waits for that one instead of starting another, so asking
+// again and again never piles up fetches.
 func (h *Handler) fetchFirst(ctx context.Context, p, url string) string {
-	done := make(chan string, 1)
-	go func() { done <- h.fetchOne(context.WithoutCancel(ctx), p, url) }()
+	id := p + "\x00" + url
+	h.callsMu.Lock()
+	c := h.fetchCalls[id]
+	if c == nil {
+		c = &fetchCall{done: make(chan struct{})}
+		if h.fetchCalls == nil {
+			h.fetchCalls = map[string]*fetchCall{}
+		}
+		h.fetchCalls[id] = c
+		go func() {
+			c.code = h.fetchOne(context.WithoutCancel(ctx), p, url)
+			h.callsMu.Lock()
+			delete(h.fetchCalls, id)
+			h.callsMu.Unlock()
+			close(c.done)
+		}()
+	}
+	h.callsMu.Unlock()
 	select {
-	case code := <-done:
-		if code == "" {
+	case <-c.done:
+		if c.code == "" {
 			return FetchPending
 		}
-		return code
+		return c.code
 	case <-h.after(firstFetchWait):
 		return FetchPending
 	}

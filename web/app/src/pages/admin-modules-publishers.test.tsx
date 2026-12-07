@@ -286,6 +286,7 @@ describe('publishers of modules', () => {
     const bodies: unknown[] = [];
     let n = 0;
     const mock = setup({
+      [`GET ${PUBLISHERS}`]: () => jsonResponse({ publishers: [imkerbund(), ...(n > 0 ? [imkerbund({ publisher: 'neu-bund' })] : []), SERVER] }),
       [`POST ${PUBLISHERS}`]: (init) => {
         bodies.push(JSON.parse(String(init?.body)));
         return jsonResponse({ publisher: imkerbund({ publisher: 'neu-bund' }), first_fetch: n++ === 0 ? 'unreachable' : 'ok' }, 201);
@@ -309,6 +310,43 @@ describe('publishers of modules', () => {
     const changes = calls(mock).filter((c) => !c.startsWith('GET'));
     expect(changes).toEqual([`POST ${PUBLISHERS}`, `DELETE ${PUBLISHERS}/neu-bund`, `POST ${PUBLISHERS}`]);
     expect(bodies[1]).toEqual({ publisher: 'neu-bund', url: 'https://katalog.imkerbund.example/richtig.json', key: `${KEY} imker@example` });
+  });
+
+  it('keeps a subscription with that short name that changed since the draft, and says so', async () => {
+    window.localStorage.setItem(
+      'vos.modulePublishers.draft',
+      JSON.stringify({
+        account: 'acc-1',
+        step: 'confirm',
+        name: 'neu-bund',
+        url: URL_,
+        key: KEY,
+        replaces: { publisher: 'neu-bund', fingerprint: 'SHA256:old' },
+      }),
+    );
+    const mock = setup({}, [imkerbund({ publisher: 'neu-bund' })]);
+    await open();
+    await click(main().querySelector('[data-wizard-continue]'));
+    expect(openDialog().querySelector('[data-wizard-replaces="neu-bund"]')).not.toBeNull();
+    await click(openDialog().querySelector('[data-wizard-add]'));
+    await until(() => (openDialog().querySelector('[data-wizard-error]')?.textContent ?? '') !== '');
+    expect(openDialog().querySelector('[data-wizard-error]')?.textContent).toContain('wurde inzwischen geändert');
+    expect(openDialog().querySelector('[data-wizard-replaces]')).toBeNull();
+    expect(calls(mock).filter((c) => !c.startsWith('GET'))).toEqual([]);
+  });
+
+  it('drops the draft of another account and forgets it on signing out', async () => {
+    const other = { account: 'acc-2', step: 'details', name: 'fremd', url: URL_, key: KEY };
+    window.localStorage.setItem('vos.modulePublishers.draft', JSON.stringify(other));
+    setup();
+    await open();
+    expect(main().querySelector('[data-wizard-resume]')).toBeNull();
+    expect(main().querySelector('[data-add-publisher]')).not.toBeNull();
+    expect(window.localStorage.getItem('vos.modulePublishers.draft')).toBeNull();
+
+    await click(main().querySelector('[data-add-publisher]'));
+    await click(openDialog().querySelector('[data-wizard-later]'));
+    expect(JSON.parse(window.localStorage.getItem('vos.modulePublishers.draft') ?? '{}')).toMatchObject({ account: 'acc-1', step: 'explain' });
   });
 
   it('fetches a failed catalog again with "Jetzt abrufen" and says how to correct it', async () => {

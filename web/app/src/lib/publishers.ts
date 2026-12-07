@@ -113,15 +113,16 @@ export type DraftStep = 'explain' | 'details' | 'confirm';
 /**
  * What "Later" keeps of the assistant in this browser: short name,
  * address and key are public details of the publisher, nothing secret.
- * replaces is the short name of a subscription the person added in the
- * assistant and is correcting: adding again ends it first.
+ * replaces is the subscription the person added in the assistant and is
+ * correcting, with the fingerprint it had then: adding again ends it
+ * first, but only while it still has that fingerprint.
  */
 export interface PublisherDraft {
   step: DraftStep;
   name: string;
   url: string;
   key: string;
-  replaces?: string;
+  replaces?: { publisher: string; fingerprint: string };
 }
 
 const DRAFT_KEY = 'vos.modulePublishers.draft';
@@ -134,30 +135,45 @@ function storage(): Storage | undefined {
   }
 }
 
-/** The draft "Later" kept, or null. */
-export function loadPublisherDraft(): PublisherDraft | null {
+const isReplaces = (v: unknown): v is { publisher: string; fingerprint: string } =>
+  typeof v === 'object' &&
+  v !== null &&
+  typeof (v as Record<string, unknown>).publisher === 'string' &&
+  typeof (v as Record<string, unknown>).fingerprint === 'string';
+
+/**
+ * The draft "Later" kept for account, or null. A draft of another account
+ * (someone else signed in here meanwhile) is dropped, never used.
+ */
+export function loadPublisherDraft(account: string | undefined): PublisherDraft | null {
   try {
     const raw = storage()?.getItem(DRAFT_KEY);
     if (!raw) return null;
     const d = JSON.parse(raw) as Record<string, unknown>;
     if (
+      !account ||
+      d.account !== account ||
       (d.step !== 'explain' && d.step !== 'details' && d.step !== 'confirm') ||
       typeof d.name !== 'string' ||
       typeof d.url !== 'string' ||
       typeof d.key !== 'string' ||
-      (d.replaces !== undefined && typeof d.replaces !== 'string')
+      (d.replaces !== undefined && !isReplaces(d.replaces))
     ) {
+      clearPublisherDraft();
       return null;
     }
-    return { step: d.step, name: d.name, url: d.url, key: d.key, ...(typeof d.replaces === 'string' ? { replaces: d.replaces } : {}) };
+    const replaces = isReplaces(d.replaces) ? { publisher: d.replaces.publisher, fingerprint: d.replaces.fingerprint } : undefined;
+    return { step: d.step, name: d.name, url: d.url, key: d.key, ...(replaces ? { replaces } : {}) };
   } catch {
     return null;
   }
 }
 
-export function savePublisherDraft(d: PublisherDraft): void {
+/** Keeps d for account; without an account nothing is kept. */
+export function savePublisherDraft(d: PublisherDraft, account: string | undefined): void {
+  if (!account) return;
   try {
-    storage()?.setItem(DRAFT_KEY, JSON.stringify(d));
+    storage()?.setItem(DRAFT_KEY, JSON.stringify({ account, ...d }));
   } catch {
     // full or blocked: "Later" then only lasts while the page is open
   }

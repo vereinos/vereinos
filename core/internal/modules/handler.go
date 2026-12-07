@@ -195,6 +195,11 @@ type Handler struct {
 	// run at a time.
 	fetcher *catalogFetcher
 	fetchMu sync.Mutex
+	// fetchCalls holds the fetch started for a publisher and address that
+	// has not ended yet, so asking again waits for it instead of queueing
+	// another. Guarded by callsMu.
+	fetchCalls map[string]*fetchCall
+	callsMu    sync.Mutex
 	// after and jitter are time.After and the random start of
 	// RunCatalogFetch; tests replace them.
 	after  func(time.Duration) <-chan time.Time

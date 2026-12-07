@@ -3,6 +3,7 @@ import { fetchStatus, signOut as apiSignOut, type AuthStatus } from './auth';
 import { forgetDesktopViews } from './desktop-only';
 import { fetchMe, type Me } from './guests';
 import { clearPendingInstall } from './module-next-steps';
+import { clearPublisherDraft } from './publishers';
 import { clearLater, forgetAllDevices, forgetThisDevice } from './push';
 import { clearNotice } from './second-factor-notice';
 import { forgetStored as forgetTransport } from './transport';
@@ -78,9 +79,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async (everywhere = false) => {
     // Even if signing out fails: the exceptions of this tab end here, and
-    // no roles chosen with a running install are taken over for the next account.
+    // no roles chosen with a running install are taken over for the next
+    // account, and the next one does not resume this one's assistant.
     forgetDesktopViews();
     clearPendingInstall();
+    clearPublisherDraft();
     // While the session still holds: this device gets no push any more;
     // signing out everywhere signs off every device of the account.
     if (everywhere) await forgetAllDevices();
