@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -333,6 +334,7 @@ exit $code
 		{name: "unreleased pin", files: repoFiles{pins: both, unreleased: "# not yet\nchat\n"}, code: 1, want: "chat is pinned, but packaging/unreleased-modules says it is not released yet"},
 		{name: "key without catalog namespace", files: repoFiles{pins: pinned}, signers: releaseOnly, code: 1, want: "not in " + releaseOnly + " for the namespace vereinos-catalog"},
 		{name: "no pins", files: repoFiles{pins: "{}\n"}, code: 2, want: "pins no module; nothing to sign"},
+		{name: "pinned twice", files: repoFiles{pins: "{\n" + imkerei + ",\n" + chat + ",\n" + imkerei + "\n}\n"}, code: 1, want: "imkerei is pinned twice"},
 		{name: "pin for another version", files: repoFiles{pins: strings.Replace(pinned, versions["imkerei"], "2026.1.1", 1)}, code: 1, want: "is pinned for version 2026.1.1"},
 		{name: "no floor", files: repoFiles{pins: pinned, noFloor: true}, code: 1, want: "packaging/catalog-floor does not exist"},
 		{name: "floor of two lines", files: repoFiles{pins: pinned, floor: floorLine + floorLine}, code: 1, want: `not a single line "YYYY.M.N <commit>"`},
@@ -725,9 +727,12 @@ exec '`+realGit+`' "$@"
 	})
 
 	// The real core of packaging/catalog-floor: today's pins (or those of
-	// the floor tag when there are none) plus spenden,
-	// whose manifest v2026.11.14 cannot read. Runs where the repository has
-	// the tag (not in a shallow clone without tags) and Docker.
+	// the floor tag when there are none) and spenden, whose manifest
+	// v2026.11.14 cannot read. Which other pins need a newer core changes
+	// with every release, so the test reads it from the output and checks
+	// that each pin is either signed or left out, once. Runs where the
+	// repository has the tag (not in a shallow clone without tags) and
+	// Docker.
 	t.Run("floor tag", func(t *testing.T) {
 		commit, ok := commitOf("refs/tags/v" + floor)
 		if !ok {
@@ -767,7 +772,9 @@ exec '`+realGit+`' "$@"
 			pinLines = pinsOf(string(show("packaging/module-images.json")))
 			manifest = func(id string) []byte { return show("modules/" + id + "/module.json") }
 		}
-		pinLines = append(pinLines, pinLine("spenden", spendenVersion, testDigest))
+		if !slices.ContainsFunc(pinLines, func(l string) bool { return strings.HasPrefix(l, `  "spenden": `) }) {
+			pinLines = append(pinLines, pinLine("spenden", spendenVersion, testDigest))
+		}
 		pins := "{\n" + strings.Join(pinLines, ",\n") + "\n}\n"
 		writeTmpIn := func(rel string, data []byte) {
 			if err := os.MkdirAll(filepath.Dir(filepath.Join(root, rel)), 0o755); err != nil {
@@ -792,14 +799,38 @@ exec '`+realGit+`' "$@"
 		work := t.TempDir()
 		start := time.Now()
 		r := runCatalogSign(t, script, out, release, "VOS_CATALOG_ROOT="+root, "VOS_ALLOWED_SIGNERS="+good, "TMPDIR="+work)
-		if r.code != 0 || !strings.Contains(r.output, "left out spenden "+spendenVersion+": needs a core newer than "+floor+": ") ||
-			!strings.Contains(r.output, "imported by the supervisor of v"+floor+"; left out: spenden "+spendenVersion+" (needs a core newer than "+floor+")") {
+		if r.code != 0 || !strings.Contains(r.output, "left out spenden "+spendenVersion+": needs a core newer than "+floor+": ") {
 			t.Fatalf("exit %d: %s", r.code, r.output)
+		}
+		// Every refusal of the floor core is a newer manifest, never
+		// "refused by the core".
+		var leftOut, summary []string
+		for _, line := range strings.Split(r.output, "\n") {
+			rest, ok := strings.CutPrefix(line, "catalog-sign: left out ")
+			if !ok {
+				continue
+			}
+			id, rest, _ := strings.Cut(rest, " ")
+			version, why, _ := strings.Cut(rest, ": ")
+			if !strings.HasPrefix(why, "needs a core newer than "+floor+": ") {
+				t.Fatalf("%s: %s", id, line)
+			}
+			leftOut = append(leftOut, id)
+			summary = append(summary, id+" "+version+" (needs a core newer than "+floor+")")
+		}
+		if !strings.Contains(r.output, "imported by the supervisor of v"+floor+"; left out: "+strings.Join(summary, ", ")+"; import them") {
+			t.Fatalf("summary does not name %v: %s", summary, r.output)
 		}
 		onlyFiles(t, work)
 		entries := importCatalog(t, out, good)
-		if _, ok := entries["spenden"]; ok || len(entries) != len(pinned)-1 {
-			t.Fatalf("entries %+v, pinned %v", entries, pinned)
+		for _, id := range pinned {
+			_, signed := entries[id]
+			if n := strings.Count(" "+strings.Join(leftOut, " ")+" ", " "+id+" "); signed == (n > 0) || n > 1 {
+				t.Fatalf("%s: signed %v, left out %d times; output: %s", id, signed, n, r.output)
+			}
+		}
+		if len(entries)+len(leftOut) != len(pinned) {
+			t.Fatalf("entries %+v, left out %v, pinned %v", entries, leftOut, pinned)
 		}
 		t.Logf("%s in %v", r.output, time.Since(start).Round(10*time.Millisecond))
 	})

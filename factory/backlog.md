@@ -12,6 +12,15 @@ Am 2026-12-02 hat der Maintainer die Fabrik angehalten und das Backlog neu schne
 - Kosmetischer Kleinkram und „Später“-Ideen aus Specs stehen in `factory/ideen.md`, nicht hier. Niedrige Review-Befunde behebt der Builder im selben Job oder sie entfallen (Entscheidung 2026-11-03); neue Backlog-Zeilen gibt es nur für falsche Zahlen, Sicherheit/Datenschutz oder Bedienblockaden.
 - Diesen Schnitt (was ist zwingend, was später, was raus) wiederholt der Orchestrator von selbst in vernünftigen Abständen und meldet das Ergebnis (Maintainer 2026-12-02).
 
+### Stapel 2 – nächstes Release nach 2026.12.0 (Maintainer 2026-12-07)
+
+Release 2026.12.0 ist auf der VM getestet (keine Fehler). Anlass: Die Modul-Installation ist unübersichtlich. Vorschlag des Bedien-Reviews in `factory/jobs/_modulliste-ux/vorschlag.md`. Entscheidungen 2026-12-07: alle drei Jobs; technische Angaben auf eigener Detailseite je Modul; am Handy nur lesen; „Alle Module sichern“ zieht auf die Seite „Datensicherung“ (Verweis im Menü ⋮). Keine echten Fortschrittsschritte vom Supervisor.
+
+- [~] Kern Modulseite gliedern: Reiter Installiert / Hinzufügen / Updates, kompakte Karte (Name, Zustand, Kurzbeschreibung falls vorhanden, höchstens eine Hinweiszeile, Öffnen, Einstellungen, Menü ⋮), Detailseite je Modul mit zugeklappten technischen Angaben, Leiste für laufende Vorgänge, Texte ohne Technik, Handy nur lesen, „Alle Module sichern“ auf „Datensicherung“ (≤ 8 AK) (job modulseite-gliedern-98b3)
+- [x] Kern Test reparieren: `TestCatalogSign/floor_tag` (core/internal/supervisor) ist auf main rot, seit die Release-Pins 2026.12.0 in `packaging/module-images.json` stehen (erwartet nur „left out: spenden“, bekommt auch beitraege und finanzen); `./scripts/check` muss wieder grün sein (≤ 2 AK) (job test-catalogsign-floor-375b)
+- [x] Kern Kurzbeschreibung je Modul – **geändert 2026-12-07 (Maintainer): kein Manifestfeld, weil Supervisoren bis 2026.12.0 unbekannte Felder ablehnen und signierte Kataloge sonst brächen; die Texte der fünf eigenen Module stehen als Übersetzungen in der Oberfläche und kommen mit dem Job „Modulseite gliedern“. Ein Manifestfeld folgt mit Katalog-Format 2 (Entscheidung K2).**
+- [ ] Kern Installations-Assistent: Schritte „Was das Modul darf“, „Rollen“, „Zusammenfassung“, Fortschritt mit verstrichener Zeit („meist 1–2 Minuten“), Abschluss mit nächsten Schritten (Einstellungen, Rollen an Personen vergeben mit Link, Öffnen), „Später“/„Jetzt nicht“ – nach dem Job „Modulseite gliedern“ (≤ 8 AK)
+
 ### Stapel 1 – zwingend fürs nächste Release
 
 **Stapel 1 ist komplett gemergt (2026-12-07, letzter Job: Finanzen Sammeljob `e0b9b354`).** Die Fabrik startet bis zum Release keine neuen Jobs; offen sind nur noch die Schritte des Maintainers darunter.
@@ -468,6 +477,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Kern Sammeljob vor dem Release – 0a259fe1 – Deployment: catalog-sign bricht bei teilweisem Klon ab (versionsunabhängig), räumt Git-Umgebungsvariablen; Benachrichtigungs-Wiederholschlüssel gilt je Empfänger und wird nur als Hash gespeichert (Entscheidung 2026-12-04; einmalig mögliche Doppelzustellung beim Update); Backup-Gegentest ergänzt (kein Codewechsel)
 - [ ] Finanzen F2b-ii Oberfläche Import – a7dbe646 – neuer Import-Assistent (.77), keine Server-Änderung, SetupWizard.finishDisabled in web/ui; der Entwurf liegt im sessionStorage und wird beim Abmelden nicht geleert; Hinweistext R16 ist vorläufig; 3 Prüfrunden plus eine vom Maintainer erlaubte vierte
 - [ ] Release vorbereiten – fa8d6804 – Deployment: Finanzen freigegeben (nicht mehr in unreleased-modules), chat 2026.11.10 und imkerei 2026.11.21 ohne inhaltliche Änderung, packaging/module-images.json geleert (Pins schreibt das Release); Test catalogsign floor_tag liest bei leeren Pins die des Tags v2026.11.14
+- [ ] Kern Test reparieren: catalogsign floor_tag – ee883d38 – Deployment: scripts/catalog-sign lehnt doppelt gepinnte Module ab (Exit 1 vor dem Signieren); Test floor_tag liest die ausgelassenen Module aus der Ausgabe; Hinweis: für Kerne 2026.11.14 bleiben beitraege, finanzen und spenden aus dem signierten Katalog (Feld group)
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
 
