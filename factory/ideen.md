@@ -288,4 +288,4 @@ Doppelt zu einer Backlog-Zeile:
 - Supervisor: Wettlauf zwischen unlock() und os.Remove(catalogs/<p>/) bei gleichzeitigem catalog import vom Server; Test für removeCatalogDir mit gehaltener Sperre; unbrauchbare /etc/vereinos/allowed_signers beim Hinzufügen nicht still übergehen
 - Oberfläche: Dialog „Abo beenden“ nach „Entfernen“ offen lassen bzw. Meldung bei fehlendem Modul; Schlüssel als .pub-Datei hochladen; „Verwerfen“ neben „Fortsetzen“; eigene Rückmeldung, wenn „Jetzt abrufen“ erneut scheitert; loadPublisherDraft(undefined) löscht nur bei fremdem Konto
 - Katalog im eigenen Vereinsnetz abonnieren (heute bewusst abgelehnt: private Adressbereiche) – nur falls Bedarf
-
+- Rückbau (aus rueckbau-im-browser-10ed, niedrig): Backup im Browser wiederherstellen (für „Restore ausstehend“ und nach Ablauf der 7 Tage); Frist einstellbar bzw. Rückweg vorzeitig verwerfen; Rechtevergleich neu → alt im Dialog; Fokus nach „Update zurücknehmen“ auf den Abschnitt „Vorige Version“; Replay-Goroutine beim Herunterfahren abwarten; CLI-Warnung verweist auf docs/backup.md statt Hilfe-Adresse
