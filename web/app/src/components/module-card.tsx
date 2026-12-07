@@ -280,7 +280,8 @@ export function ModuleCard({
           <h2 id={titleId} className="text-title-medium wrap-anywhere">
             <Link
               to={moduleDetailPath(m.id)}
-              className="rounded-extra-small hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
+              // A 48 px target that keeps the line height of the title.
+              className="-my-3 inline-flex min-h-12 min-w-12 items-center rounded-extra-small hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
               data-detail-link=""
             >
               {name}
