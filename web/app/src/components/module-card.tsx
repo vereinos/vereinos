@@ -315,6 +315,12 @@ export function ModuleCard({
             </Link>
           </h2>
           <StateChip module={m} />
+          {/* The outline says it to the eye only. */}
+          {fresh && (
+            <span className="sr-only" data-fresh-label="">
+              {t('modules.finish.fresh')}
+            </span>
+          )}
         </div>
         {/* Pulled into the edges, so the 48 px target does not make the head row taller. */}
         <ActionMenu label={t('modules.menu', { name })} actions={menu} data="card" className="-my-2 -me-2" />

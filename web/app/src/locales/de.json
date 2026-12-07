@@ -2204,8 +2204,8 @@
       "since": "seit {{time}}",
       "sinceHours_one": "seit über {{count}} Stunde",
       "sinceHours_other": "seit über {{count}} Stunden",
-      "slow": "Das dauert länger als üblich. Du musst nichts tun.",
-      "slowHelp": "Hilfe: Wenn das Hinzufügen lange dauert",
+      "slow": "Das dauert länger als üblich. Du musst nichts tun. Kommt nach etwa einer Viertelstunde noch kein Ergebnis, bitte die Person, die den Server betreut, nachzusehen.",
+      "slowHelp": "Hilfe: Wenn es lange dauert",
       "usually": "meist 1–2 Minuten",
       "card": {
         "install": "Wird gerade hinzugefügt …",
@@ -2465,7 +2465,7 @@
       "next": "Weiter",
       "back": "Zurück",
       "close": "Schließen",
-      "running": "Es läuft",
+      "running": "{{name}} wird hinzugefügt",
       "failed": "Das hat nicht geklappt",
       "retry": "Nochmal versuchen",
       "otherRight": "Ein weiteres Recht (unter „Details“)",
@@ -2477,7 +2477,15 @@
       "after": "Danach:",
       "afterSetup": "Einstellungen vornehmen, falls das Modul welche braucht",
       "afterRoles": "Rollen an Personen vergeben",
-      "afterOpen": "{{name}} öffnen und ausprobieren"
+      "afterOpen": "{{name}} öffnen und ausprobieren",
+      "then": "Danach erscheinen hier die nächsten Schritte.",
+      "otherRole": "Ohne Namen (Kennung unter „Details“)",
+      "progress": {
+        "confirmed": "Bestätigt",
+        "adding": "Hinzufügen",
+        "roles": "Rollen anlegen",
+        "done": "Fertig"
+      }
     },
     "finish": {
       "ready": "{{name}} ist bereit.",
@@ -2493,7 +2501,7 @@
       "todo": "offen",
       "rolesHint": "Wähle bei einem Konto die Rolle aus, oder binde die Rolle an eine Gruppe.",
       "toAccounts": "Zu den Konten",
-      "viewRole": "Rolle „{{name}}“ ansehen",
+      "viewRole": "Zur Rolle „{{name}}“",
       "open": "{{name}} öffnen",
       "rolesPending": "Die gewählten Rollen werden angelegt …",
       "rolesCreated_one": "{{count}} Rolle ist angelegt – noch hat sie niemand.",
@@ -2501,7 +2509,8 @@
       "rolesExtended_one": "{{count}} Rolle hat mehr Rechte bekommen.",
       "rolesExtended_other": "{{count}} Rollen haben mehr Rechte bekommen.",
       "later": "Später",
-      "notNow": "Jetzt nicht"
+      "notNow": "Jetzt nicht",
+      "fresh": "neu hinzugefügt"
     }
   },
   "dataExport": {

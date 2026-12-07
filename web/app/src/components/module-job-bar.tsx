@@ -41,11 +41,21 @@ export function useJobText(): (job: ModuleJob, name: string) => string {
 
 /**
  * The progress of a running job: what happens, since when, for adding and
- * updating how long it usually takes, a bar without a percentage (the
- * module management reports no phases) and after JOB_SLOW_MS a calm hint
- * with the help. The time is not announced; the outcome is.
+ * updating how long it usually takes, an indeterminate bar (the module
+ * management reports no phases, so it never fills up) and after
+ * JOB_SLOW_MS a calm hint with the help for the action. The time is not
+ * announced; the outcome is.
  */
-export function JobProgress({ job, name }: { job: ModuleJob; name: string }) {
+export function JobProgress({
+  job,
+  name,
+  withText = true,
+}: {
+  job: ModuleJob;
+  name: string;
+  /** False where a heading above already says what happens (the assistant). */
+  withText?: boolean;
+}) {
   const { t } = useTranslation();
   const now = useNow();
   const text = useJobText()(job, name);
@@ -54,10 +64,10 @@ export function JobProgress({ job, name }: { job: ModuleJob; name: string }) {
   const long = job.action === 'install' || job.action === 'update';
   return (
     <div className="flex min-w-0 grow flex-col gap-2" data-job-progress="">
-      <p className="text-body-large wrap-anywhere">
-        {text}
+      <p className={cn('wrap-anywhere', withText ? 'text-body-large' : 'text-body-medium')}>
+        {withText && text}
         <span className="text-on-surface-variant" data-elapsed="">
-          {' · '}
+          {withText && ' · '}
           {since === null
             ? t('modules.job.sinceHours', { count: Math.floor(ms / 3_600_000) })
             : t('modules.job.since', { time: since })}
@@ -70,12 +80,15 @@ export function JobProgress({ job, name }: { job: ModuleJob; name: string }) {
         className="h-1 w-full overflow-hidden rounded-full bg-surface-container-highest"
         data-job-bar=""
       >
-        <div className="h-full w-full rounded-full bg-primary motion-safe:animate-pulse" />
+        {/* A third of the track, wandering when motion is fine; standing at the start otherwise. */}
+        <div className="h-full w-1/3 rounded-full bg-primary motion-safe:animate-indeterminate" data-job-bar-fill="" />
       </div>
       {long && ms >= JOB_SLOW_MS && (
         <div className="flex flex-col items-start gap-1" data-job-slow="">
           <p className="text-body-medium">{t('modules.job.slow')}</p>
-          <HelpLink href={helpHref('module', 'installieren')}>{t('modules.job.slowHelp')}</HelpLink>
+          <HelpLink href={helpHref('module', job.action === 'update' ? 'aktualisieren' : 'installieren')}>
+            {t('modules.job.slowHelp')}
+          </HelpLink>
         </div>
       )}
       <p className="text-body-medium text-on-surface-variant">{t('modules.job.hint')}</p>

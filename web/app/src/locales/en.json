@@ -2204,8 +2204,8 @@
       "since": "for {{time}}",
       "sinceHours_one": "for over {{count}} hour",
       "sinceHours_other": "for over {{count}} hours",
-      "slow": "This is taking longer than usual. You need not do anything.",
-      "slowHelp": "Help: when adding takes long",
+      "slow": "This is taking longer than usual. You need not do anything. If there is still no result after about a quarter of an hour, ask the person who runs the server to take a look.",
+      "slowHelp": "Help: when it takes long",
       "usually": "usually 1–2 minutes",
       "card": {
         "install": "Being added …",
@@ -2465,7 +2465,7 @@
       "next": "Next",
       "back": "Back",
       "close": "Close",
-      "running": "In progress",
+      "running": "Adding {{name}}",
       "failed": "That did not work",
       "retry": "Try again",
       "otherRight": "Another right (under “Details”)",
@@ -2477,7 +2477,15 @@
       "after": "Afterwards:",
       "afterSetup": "Configure settings, if the module needs any",
       "afterRoles": "Give the roles to people",
-      "afterOpen": "Open {{name}} and try it"
+      "afterOpen": "Open {{name}} and try it",
+      "then": "The next steps appear here afterwards.",
+      "otherRole": "No name (ID under “Details”)",
+      "progress": {
+        "confirmed": "Confirmed",
+        "adding": "Adding",
+        "roles": "Creating roles",
+        "done": "Done"
+      }
     },
     "finish": {
       "ready": "{{name}} is ready.",
@@ -2493,7 +2501,7 @@
       "todo": "open",
       "rolesHint": "Choose the role on an account, or bind the role to a group.",
       "toAccounts": "Go to accounts",
-      "viewRole": "View role “{{name}}”",
+      "viewRole": "Go to role “{{name}}”",
       "open": "Open {{name}}",
       "rolesPending": "The roles you chose are being created …",
       "rolesCreated_one": "{{count}} role has been created – nobody has it yet.",
@@ -2501,7 +2509,8 @@
       "rolesExtended_one": "{{count}} role got more rights.",
       "rolesExtended_other": "{{count}} roles got more rights.",
       "later": "Later",
-      "notNow": "Not now"
+      "notNow": "Not now",
+      "fresh": "newly added"
     }
   },
   "dataExport": {

@@ -65,12 +65,30 @@ describe('the next steps kept in this browser', () => {
   });
 
   it('keeps the running install in sessionStorage with module and role IDs only', () => {
-    writePendingInstall({ jobId: 'j1', module: 'kasse', choices: ['kasse-lesen'] });
-    expect(JSON.parse(window.sessionStorage.getItem('vos.modules.install')!)).toEqual({ jobId: 'j1', module: 'kasse', choices: ['kasse-lesen'] });
-    expect(readPendingInstall()).toEqual({ jobId: 'j1', module: 'kasse', choices: ['kasse-lesen'] });
+    const p = { account: 'a1', jobId: 'j1', module: 'kasse', choices: ['kasse-lesen'], fromRights: { vorstand: ['core.members.read'] } };
+    writePendingInstall(p);
+    expect(JSON.parse(window.sessionStorage.getItem('vos.modules.install')!)).toEqual(p);
+    expect(readPendingInstall('a1')).toEqual(p);
     clearPendingInstall();
-    expect(readPendingInstall()).toBeNull();
-    window.sessionStorage.setItem('vos.modules.install', JSON.stringify({ jobId: 'j1', module: 'kasse', choices: [{ role: 'x' }] }));
-    expect(readPendingInstall()).toBeNull();
+    expect(readPendingInstall('a1')).toBeNull();
+  });
+
+  it.each([
+    ['roles that are not IDs', { account: 'a1', jobId: 'j1', module: 'kasse', choices: [{ role: 'x' }], fromRights: {} }],
+    ['no account', { jobId: 'j1', module: 'kasse', choices: [], fromRights: {} }],
+    ['rights that are not IDs', { account: 'a1', jobId: 'j1', module: 'kasse', choices: [], fromRights: { r: [1] } }],
+  ])('drops a running install with %s', (_, v) => {
+    window.sessionStorage.setItem('vos.modules.install', JSON.stringify(v));
+    expect(readPendingInstall('a1')).toBeNull();
+    expect(window.sessionStorage.getItem('vos.modules.install')).toBeNull();
+  });
+
+  it.each([
+    ['another account', 'b2'],
+    ['no account', undefined],
+  ])('drops the running install for %s', (_, account) => {
+    writePendingInstall({ account: 'a1', jobId: 'j1', module: 'kasse', choices: ['kasse-lesen'], fromRights: {} });
+    expect(readPendingInstall(account)).toBeNull();
+    expect(window.sessionStorage.getItem('vos.modules.install')).toBeNull();
   });
 });

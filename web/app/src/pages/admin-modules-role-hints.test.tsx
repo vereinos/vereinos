@@ -238,8 +238,8 @@ describe('suggested roles when adding a module', () => {
     expect(forbidden.querySelector('[data-role-hint-reason="escalation"]')?.textContent).toBe(
       'Dafür fehlen dir Rechte: Du kannst nur Rollen anlegen oder ändern, deren Rechte du alle selbst hast.',
     );
-    // The right without a name shows its ID, once.
-    expect(leaves(forbidden.querySelector('[data-role-hint-rights]'))).toBe('imkerei.nachweise.drucken');
+    // In the assistant a right without a name is a phrase; its ID is under "Details" only.
+    expect(leaves(forbidden.querySelector('[data-role-hint-rights]'))).toBe('Ein weiteres Recht (unter „Details“)');
     // Every checkbox is described by its details.
     const described = box('imker').getAttribute('aria-describedby')!;
     expect(document.getElementById(described)?.textContent).toContain('wirkt für 2 Personen');
@@ -280,8 +280,8 @@ describe('suggested roles when adding a module', () => {
     const roles = finish.querySelector('[data-next-step="roles"]')!;
     expect(roles.querySelector('[data-next-accounts]')?.getAttribute('href')).toBe('/verwaltung/konten');
     expect([...roles.querySelectorAll('[data-next-role]')].map((a) => a.textContent)).toEqual([
-      'Rolle „Imkerei ansehen“ ansehen',
-      'Rolle „Imkerinnen <b>&</b> Imker“ ansehen',
+      'Zur Rolle „Imkerei ansehen“',
+      'Zur Rolle „Imkerinnen <b>&</b> Imker“',
     ]);
     expect(main().querySelector('[data-role-hints-outcome]')).toBeNull();
     await tick();

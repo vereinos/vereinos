@@ -89,7 +89,8 @@ function RoleHintRow({
   const { t } = useTranslation();
   const detailId = useId();
   const extend = h.state === 'extend';
-  const name = extend ? h.roleName : hintName(h.name, h.role, lang);
+  // Without IDs a name the manifest lacks becomes a phrase; the ID stays under "Details".
+  const name = extend ? h.roleName : ids ? hintName(h.name, h.role, lang) : hintName(h.name, '', lang) || t('modules.wizard.otherRole');
   const rights = extend ? h.missing : h.rights;
   return (
     <div
@@ -130,7 +131,7 @@ function RoleHintRow({
           {rights.map((r) => (
             <li key={r}>
               <span className="flex flex-col">
-                <span>{hintName(h.rightNames[r], r, lang)}</span>
+                <span>{ids ? hintName(h.rightNames[r], r, lang) : hintName(h.rightNames[r], '', lang) || t('modules.wizard.otherRight')}</span>
                 {ids && h.rightNames[r] && <code className="text-body-small wrap-anywhere opacity-80">{r}</code>}
               </span>
             </li>

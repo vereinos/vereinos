@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Circle, CircleCheck, LoaderCircle } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ApiError } from '@/lib/auth';
@@ -73,7 +74,8 @@ export function ModuleInstallWizard({
   /** Starts the job (with the confirmation of the session); throws on failure. */
   onInstall: (m: CatalogModule, roles: RoleHintChoice[], addressConsent: boolean) => Promise<void>;
   onReload: () => Promise<CatalogModule[] | null>;
-  onRetry: () => void;
+  /** "Try again" after a failure; without it (the module is no longer offered) there is none. */
+  onRetry?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const errorText = useManageErrorText();
@@ -82,6 +84,7 @@ export function ModuleInstallWizard({
   const inFlight = useRef(false);
   const errorId = useId();
   const addressId = useId();
+  const stepId = useId();
   const errorRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   // Title and steps stay when the entry leaves the catalog (it is installed now, or gone).
@@ -91,11 +94,14 @@ export function ModuleInstallWizard({
   const [selected, setSelected] = useRoleHintSelection(entry?.roleHints ?? []);
   const [addressConsent, setAddressConsent] = useState(false);
   const [step, setStep] = useState<Step>('may');
+  // The roles chosen at the start: the selection resets once the module leaves the catalog.
+  const [startedRoles, setStartedRoles] = useState(0);
 
   useEffect(() => {
     setError('');
     setAddressConsent(false);
     setStep('may');
+    setStartedRoles(0);
   }, [id, round]);
 
   const lang = i18n.language;
@@ -124,7 +130,9 @@ export function ModuleInstallWizard({
     setPending(true);
     setError('');
     try {
-      await onInstall(entry, roleHintChoices(entry.roleHints, selected), askAddress && addressConsent);
+      const roles = roleHintChoices(entry.roleHints, selected);
+      await onInstall(entry, roles, askAddress && addressConsent);
+      setStartedRoles(roles.length);
     } catch (err) {
       setError(errorText(err));
       // The entry shown is no longer the catalog's: read the current one
@@ -140,8 +148,14 @@ export function ModuleInstallWizard({
     }
   }
 
-  const heading = (text: string, data: string) => (
-    <h3 ref={headingRef} tabIndex={-1} className="text-title-large focus:outline-hidden" data-wizard-heading={data}>
+  const heading = (text: string, data: string, describedBy?: string) => (
+    <h3
+      ref={headingRef}
+      tabIndex={-1}
+      aria-describedby={describedBy}
+      className="text-title-large focus:outline-hidden"
+      data-wizard-heading={data}
+    >
       {text}
     </h3>
   );
@@ -155,7 +169,11 @@ export function ModuleInstallWizard({
         {job.state === 'running' ? (
           <>
             {heading(t('modules.wizard.running', { name }), 'running')}
-            <JobProgress job={job} name={name} />
+            <RunningSteps roles={startedRoles > 0} />
+            <JobProgress job={job} name={name} withText={false} />
+            <p className="text-body-medium" data-wizard-then="">
+              {t('modules.wizard.then')}
+            </p>
           </>
         ) : (
           <>
@@ -163,7 +181,7 @@ export function ModuleInstallWizard({
             <JobOutcome job={job} name={name} onRetry={onRetry} />
           </>
         )}
-        <div className="flex flex-wrap justify-end gap-2">
+        <div className={footerClass}>
           <Button variant="ghost" className={wrapButtonClass} onClick={onClose} data-wizard-close="">
             {t('modules.wizard.close')}
           </Button>
@@ -175,12 +193,12 @@ export function ModuleInstallWizard({
     const blocked = current === 'may' && waiting;
     body = (
       <>
-        <p className="text-label-large text-on-surface-variant" data-wizard-step={current}>
+        <p id={stepId} className="text-label-large text-on-surface-variant" data-wizard-step={current}>
           {t('modules.wizard.step', { n: index + 1, m: steps.length })}
         </p>
-        {current === 'may' && heading(t('modules.wizard.may', { name }), 'may')}
-        {current === 'roles' && heading(t('modules.wizard.roles'), 'roles')}
-        {current === 'summary' && heading(t('modules.wizard.summary'), 'summary')}
+        {current === 'may' && heading(t('modules.wizard.may', { name }), 'may', stepId)}
+        {current === 'roles' && heading(t('modules.wizard.roles'), 'roles', stepId)}
+        {current === 'summary' && heading(t('modules.wizard.summary'), 'summary', stepId)}
         {entry && (
           <div className="flex flex-col gap-3" data-install-consent={entry.id}>
             {current === 'may' && (
@@ -227,50 +245,52 @@ export function ModuleInstallWizard({
           </div>
         )}
         <HelpLink href={helpHref('module', 'installieren')}>{t('modules.catalog.help')}</HelpLink>
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="ghost" className={wrapButtonClass} onClick={onClose}>
-            {t('auth.cancel')}
-          </Button>
-          {index > 0 && (
-            <Button variant="outline" className={wrapButtonClass} onClick={() => setStep(steps[index - 1]!)} data-wizard-back="">
-              {t('modules.wizard.back')}
+        <div className={cn(footerClass, 'flex-col items-stretch')}>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button variant="ghost" className={wrapButtonClass} onClick={onClose}>
+              {t('auth.cancel')}
             </Button>
-          )}
-          {entry && current !== 'summary' && (
-            <Button
-              className={cn(wrapButtonClass, blocked && 'opacity-38')}
-              aria-disabled={blocked || undefined}
-              aria-describedby={blocked ? addressId : undefined}
-              onClick={() => !blocked && setStep(steps[index + 1]!)}
-              data-wizard-next=""
-            >
-              {t('modules.wizard.next')}
-            </Button>
-          )}
-          {entry && current === 'summary' && (
-            <Button
-              className={cn(wrapButtonClass, waiting && 'opacity-38')}
-              aria-disabled={pending || waiting || undefined}
-              aria-describedby={[waiting && addressId, error && errorId].filter(Boolean).join(' ') || undefined}
-              onClick={() => void install()}
-              data-install=""
-            >
-              {pending ? <Checking /> : t('modules.catalog.add')}
-            </Button>
-          )}
-        </div>
-        {waiting && (current === 'may' || current === 'summary') && <AddressConsentWaiting id={addressId} />}
-        {/* Below the buttons; the focus stays on "Add". */}
-        <div
-          ref={errorRef}
-          id={errorId}
-          tabIndex={-1}
-          aria-live="assertive"
-          aria-atomic="true"
-          className="text-body-medium text-error empty:hidden"
-          data-install-error=""
-        >
-          {error}
+            {index > 0 && (
+              <Button variant="outline" className={wrapButtonClass} onClick={() => setStep(steps[index - 1]!)} data-wizard-back="">
+                {t('modules.wizard.back')}
+              </Button>
+            )}
+            {entry && current !== 'summary' && (
+              <Button
+                className={cn(wrapButtonClass, blocked && 'opacity-38')}
+                aria-disabled={blocked || undefined}
+                aria-describedby={blocked ? addressId : undefined}
+                onClick={() => !blocked && setStep(steps[index + 1]!)}
+                data-wizard-next=""
+              >
+                {t('modules.wizard.next')}
+              </Button>
+            )}
+            {entry && current === 'summary' && (
+              <Button
+                className={cn(wrapButtonClass, waiting && 'opacity-38')}
+                aria-disabled={pending || waiting || undefined}
+                aria-describedby={[waiting && addressId, error && errorId].filter(Boolean).join(' ') || undefined}
+                onClick={() => void install()}
+                data-install=""
+              >
+                {pending ? <Checking /> : t('modules.catalog.add')}
+              </Button>
+            )}
+          </div>
+          {waiting && (current === 'may' || current === 'summary') && <AddressConsentWaiting id={addressId} />}
+          {/* Below the buttons; the focus stays on "Add". */}
+          <div
+            ref={errorRef}
+            id={errorId}
+            tabIndex={-1}
+            aria-live="assertive"
+            aria-atomic="true"
+            className="text-body-medium text-error empty:hidden"
+            data-install-error=""
+          >
+            {error}
+          </div>
         </div>
       </>
     );
@@ -280,6 +300,48 @@ export function ModuleInstallWizard({
     <Dialog open={id !== null} title={t('modules.catalog.dialogTitle', { name })} onClose={onClose} initialFocus={headingRef}>
       {body}
     </Dialog>
+  );
+}
+
+/**
+ * The buttons stay at the bottom of the scrolling dialog, so a long step
+ * (many rights, the warning) never hides them; the background covers what
+ * scrolls beneath. The offsets cancel the padding of the dialog body.
+ */
+const footerClass =
+  'sticky -bottom-6 z-10 -mx-6 -mb-6 flex flex-wrap justify-end gap-2 bg-surface-container-high px-6 pt-3 pb-6';
+
+/** What happens after "Add", as far as the page knows: the current step is the adding itself. */
+function RunningSteps({ roles }: { roles: boolean }) {
+  const { t } = useTranslation();
+  const steps: { key: string; state: 'done' | 'current' | 'todo' }[] = [
+    { key: 'confirmed', state: 'done' },
+    { key: 'adding', state: 'current' },
+    ...(roles ? [{ key: 'roles', state: 'todo' as const }] : []),
+    { key: 'done', state: 'todo' },
+  ];
+  return (
+    <ol className="flex flex-col gap-1 text-body-medium" data-wizard-progress="">
+      {steps.map((s) => {
+        const Icon = s.state === 'done' ? CircleCheck : s.state === 'current' ? LoaderCircle : Circle;
+        return (
+          <li
+            key={s.key}
+            className={cn('flex items-center gap-2', s.state === 'todo' && 'text-on-surface-variant')}
+            aria-current={s.state === 'current' ? 'step' : undefined}
+            data-progress-step={s.key}
+            data-state={s.state}
+          >
+            <Icon
+              aria-hidden="true"
+              className={cn('size-5 shrink-0', s.state !== 'todo' && 'text-primary', s.state === 'current' && 'motion-safe:animate-spin')}
+            />
+            <span>{t(`modules.wizard.progress.${s.key}`)}</span>
+            {s.state !== 'current' && <span className="sr-only">{t(`modules.finish.${s.state === 'done' ? 'done' : 'todo'}`)}</span>}
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
@@ -310,7 +372,8 @@ function Summary({
   const lang = i18n.language;
   const roleName = (role: string) => {
     const h = entry.roleHints.find((x) => x.role === role);
-    return h ? (h.state === 'extend' ? h.roleName : hintName(h.name, h.role, lang)) : role;
+    const named = h ? (h.state === 'extend' ? h.roleName : hintName(h.name, '', lang)) : '';
+    return named || t('modules.wizard.otherRole');
   };
   return (
     <div className="flex flex-col gap-3" data-wizard-summary="">

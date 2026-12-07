@@ -2,7 +2,7 @@ import { act } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { calls, click, flush, jsonResponse, render, renderApp, rightsOnly, stubApi, unmountAll } from '@/test/render';
+import { calls, click, flush, jsonResponse, render, renderApp, rightsOnly, SIGNED_IN, stubApi, unmountAll } from '@/test/render';
 import { openDialog, toSummary } from '@/test/wizard';
 import { JobBar } from '@/components/module-job-bar';
 import { createI18n } from '@/i18n';
@@ -187,12 +187,25 @@ describe('the progress of a job', () => {
     // A bar without a percentage: the module management reports no phases.
     const progress = el.querySelector('[role="progressbar"]')!;
     expect(progress.hasAttribute('aria-valuenow')).toBe(false);
+    // Never full: a third of the track, wandering only where motion is fine.
+    const fill = progress.querySelector('[data-job-bar-fill]')!;
+    expect(fill.className).toContain('w-1/3');
+    expect(fill.className).not.toContain('w-full');
+    expect(fill.className).toContain('motion-safe:animate-indeterminate');
     const hint = el.querySelector('[data-job-slow]');
     expect(hint !== null).toBe(slow);
     if (hint) {
       expect(hint.textContent).toContain('Das dauert länger als üblich. Du musst nichts tun.');
+      expect(hint.textContent).toContain('nach etwa einer Viertelstunde');
       expect(hint.querySelector('a')?.getAttribute('href')).toBe('/hilfe/module#installieren');
     }
+  });
+
+  it('links the hint of an update to the help on updating', async () => {
+    const el = await bar('update', 6 * 60);
+    const link = el.querySelector('[data-job-slow] a')!;
+    expect(link.getAttribute('href')).toBe('/hilfe/module#aktualisieren');
+    expect(norm(link.textContent)).toContain('Hilfe: Wenn es lange dauert');
   });
 
   it('shows the hint once five minutes have passed, only for adding and updating', async () => {
@@ -210,6 +223,35 @@ describe('the progress of a job', () => {
 });
 
 describe('the finish after adding a module', () => {
+  it.each([
+    [true, ['confirmed:done', 'adding:current', 'roles:todo', 'done:todo']],
+    [false, ['confirmed:done', 'adding:current', 'done:todo']],
+  ])('while adding with roles %s, the assistant names the steps it knows', async (roles, expected) => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] }), () => jsonResponse({ jobs: [job()] })],
+      [CATALOG]: [() => jsonResponse({ modules: [entry(roles ? [HINT] : [])] })],
+      [INSTALL]: [() => jsonResponse({ job: job() }, 202)],
+    });
+    await open(`${PATH}?tab=add`);
+    await click(main().querySelector('[data-add="kasse"]'));
+    await flush();
+    await toSummary();
+    await click(openDialog()!.querySelector('[data-install]'));
+    await flush();
+    const dialog = openDialog()!;
+    expect(dialog.querySelector('[data-wizard-heading="running"]')?.textContent).toBe('Vereinskasse wird hinzugefügt');
+    const progress = [...dialog.querySelectorAll('[data-progress-step]')].map(
+      (li) => `${li.getAttribute('data-progress-step')}:${li.getAttribute('data-state')}`,
+    );
+    expect(progress).toEqual(expected);
+    expect(dialog.querySelector('[aria-current="step"]')?.textContent).toBe('Hinzufügen');
+    expect(dialog.querySelector('[data-wizard-then]')?.textContent).toBe('Danach erscheinen hier die nächsten Schritte.');
+    // The heading says what happens; the progress below does not repeat it.
+    expect(dialog.querySelector('[data-job-progress]')?.textContent).not.toContain('wird hinzugefügt');
+  });
+
   it.each([
     [true, true],
     [true, false],
@@ -232,7 +274,7 @@ describe('the finish after adding a module', () => {
     if (roles) {
       expect(finish.querySelector('[data-next-accounts]')?.getAttribute('href')).toBe('/verwaltung/konten');
       expect(finish.querySelector('[data-next-role="kasse-lesen"]')?.getAttribute('href')).toBe('/verwaltung/rollen/kasse-lesen');
-      expect(finish.querySelector('[data-next-role]')?.textContent).toBe('Rolle „Kasse ansehen“ ansehen');
+      expect(finish.querySelector('[data-next-role]')?.textContent).toBe('Zur Rolle „Kasse ansehen“');
     }
     expect(finish.querySelector('[data-next-open]')?.getAttribute('href')).toBe(KASSE_URL);
     expect(button(finish, 'Später')).toBeDefined();
@@ -253,6 +295,8 @@ describe('the finish after adding a module', () => {
     expect(cards).toEqual(['kasse', 'imkerei']);
     expect(card('kasse')!.hasAttribute('data-fresh')).toBe(true);
     expect(card('kasse')!.className).toContain('outline-primary');
+    expect(card('kasse')!.querySelector('[data-fresh-label]')?.textContent).toBe('neu hinzugefügt');
+    expect(card('imkerei')!.querySelector('[data-fresh-label]')).toBeNull();
     expect(card('imkerei')!.hasAttribute('data-fresh')).toBe(false);
     expect(document.activeElement).toBe(card('kasse')!.querySelector('[data-detail-link]'));
   });
@@ -357,6 +401,19 @@ describe('next steps kept with "Later" and "Not now"', () => {
     expect(card('kasse')?.querySelector('[data-hint="nextSteps"]')).toBeNull();
   });
 
+  it('gives no hint on the card when "Open" is the only step left to list', async () => {
+    window.localStorage.setItem('vos.modules.next.imkerei', JSON.stringify({ state: 'later', roles: [], opened: false }));
+    window.localStorage.setItem('vos.modules.next.kasse', JSON.stringify({ state: 'later', roles: [], opened: false }));
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, kasse('done')] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse({ modules: [] })],
+    });
+    await open();
+    expect(card('imkerei')?.querySelector('[data-hint="nextSteps"]')).toBeNull();
+    expect(norm(card('kasse')?.querySelector('[data-hint="nextSteps"]')?.textContent)).toContain('1 von 2');
+  });
+
   it('forgets the steps of a module that is gone', async () => {
     window.localStorage.setItem('vos.modules.next.kasse', JSON.stringify({ state: 'later', roles: [], opened: false }));
     window.localStorage.setItem('vos.modules.next.imkerei', JSON.stringify({ state: 'dismissed', roles: [], opened: false }));
@@ -372,9 +429,75 @@ describe('next steps kept with "Later" and "Not now"', () => {
 });
 
 describe('a reload while a module is being added', () => {
+  it('drops the roles another account chose in this tab', async () => {
+    // Account A started adding with roles, then B signed in here: B must not take A's choice over.
+    window.sessionStorage.setItem(
+      'vos.modules.install',
+      JSON.stringify({ account: 'acc-a', jobId: JOB_ID, module: 'kasse', choices: ['kasse-lesen'], fromRights: {} }),
+    );
+    let posted = 0;
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, kasse()] })],
+      [JOBS]: [() => jsonResponse({ jobs: [done()] })],
+      [CATALOG]: [() => jsonResponse({ modules: [entry([HINT], { installed: true })] })],
+      [HINTS]: [
+        () => {
+          posted++;
+          return new Response(null, { status: 204 });
+        },
+      ],
+    });
+    await open();
+    await flush();
+    await flush();
+    expect(posted).toBe(0);
+    expect(window.sessionStorage.getItem('vos.modules.install')).toBeNull();
+    expect(main().querySelector('[data-finish-section]')).toBeNull();
+  });
+
+  it('compares an extended role with the rights it had when chosen', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const extend = { ...HINT, role: 'kassenwart', state: 'extend', role_name: 'Kassenwart', role_rights: ['core.members.read', 'kasse.lesen'] };
+    window.sessionStorage.setItem(
+      'vos.modules.install',
+      JSON.stringify({
+        account: SIGNED_IN.account.id,
+        jobId: JOB_ID,
+        module: 'kasse',
+        choices: ['kassenwart'],
+        fromRights: { kassenwart: ['core.members.read'] },
+      }),
+    );
+    const bodies: unknown[] = [];
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] }), () => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, kasse()] })],
+      [JOBS]: [() => jsonResponse({ jobs: [job()] }), () => jsonResponse({ jobs: [done()] })],
+      [CATALOG]: [() => jsonResponse({ modules: [entry([extend])] })],
+      [HINTS]: [
+        (init) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          return new Response(null, { status: 204 });
+        },
+      ],
+    });
+    await open();
+    await flush();
+    await tick();
+    await flush();
+    expect(bodies).toEqual([
+      {
+        lang: 'de',
+        apply: [{ role: 'kassenwart', rights: ['kasse.lesen'], from_name: 'Kassenwart', from_rights: ['core.members.read'] }],
+      },
+    ]);
+  });
+
   it('shows the name from the catalog and the time, takes the roles over and ends with the finish', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    window.sessionStorage.setItem('vos.modules.install', JSON.stringify({ jobId: JOB_ID, module: 'kasse', choices: ['kasse-lesen'] }));
+    window.sessionStorage.setItem(
+      'vos.modules.install',
+      JSON.stringify({ account: SIGNED_IN.account.id, jobId: JOB_ID, module: 'kasse', choices: ['kasse-lesen'], fromRights: {} }),
+    );
     const bodies: unknown[] = [];
     setup({
       [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [IMKEREI] }), () => jsonResponse({ supervisor: 'ok', modules: [IMKEREI, kasse()] })],
@@ -418,7 +541,13 @@ describe('a reload while a module is being added', () => {
     await toSummary();
     await click(openDialog()!.querySelector('[data-install]'));
     await flush();
-    expect(JSON.parse(window.sessionStorage.getItem('vos.modules.install')!)).toEqual({ jobId: JOB_ID, module: 'kasse', choices: ['kasse-lesen'] });
+    expect(JSON.parse(window.sessionStorage.getItem('vos.modules.install')!)).toEqual({
+      account: SIGNED_IN.account.id,
+      jobId: JOB_ID,
+      module: 'kasse',
+      choices: ['kasse-lesen'],
+      fromRights: {},
+    });
     await tick();
     expect(window.sessionStorage.getItem('vos.modules.install')).toBeNull();
     // The failure in the assistant: everyday words and "Try again", which starts over.

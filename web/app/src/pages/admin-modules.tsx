@@ -131,6 +131,9 @@ export function AdminModulesPage() {
   const grants = useGrants();
   const { auth } = useAuth();
   const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
+  // An install remembered across a reload belongs to the account that started it.
+  const accountRef = useRef<string | undefined>(undefined);
+  accountRef.current = auth.state === 'ready' ? auth.status.account?.id : undefined;
   const { withReauth, dialog: reauthDialog } = useReauth(totp);
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [busy, setBusy] = useState(true);
@@ -251,7 +254,7 @@ export function AdminModulesPage() {
         if (controller.signal.aborted) return;
         const newest = jobs[0];
         // An install this browser started before a reload: its roles are still due.
-        const pending = readPendingInstall();
+        const pending = readPendingInstall(accountRef.current);
         if (newest?.state === 'running') {
           const added =
             pending?.jobId === newest.id || (newest.action === 'install' && !modulesRef.current.some((m) => m.id === newest.module));
@@ -326,7 +329,7 @@ export function AdminModulesPage() {
           const job = jobs.find((j) => j.id === runningID);
           if (job?.state === 'running') return;
           const due = rolesAfter.current;
-          const pending = readPendingInstall();
+          const pending = readPendingInstall(accountRef.current);
           if (pending?.jobId === runningID) clearPendingInstall();
           if (due && due.jobId === runningID) {
             rolesAfter.current = null;
@@ -372,8 +375,16 @@ export function AdminModulesPage() {
     async (m: CatalogModule, roles: RoleHintChoice[], addressConsent: boolean) => {
       const job = await withReauth(() => installModule(m, addressConsent));
       rolesWith(job, m.id, m.name, roles);
-      // Only IDs: after a reload the roles are taken from the catalog again.
-      writePendingInstall({ jobId: job.id, module: m.id, choices: roles.map((r) => r.role) });
+      // Only IDs and the rights an extended role had: after a reload the roles are taken from the catalog again.
+      if (accountRef.current) {
+        writePendingInstall({
+          account: accountRef.current,
+          jobId: job.id,
+          module: m.id,
+          choices: roles.map((r) => r.role),
+          fromRights: Object.fromEntries(roles.flatMap((r) => (r.from_rights ? [[r.role, r.from_rights]] : []))),
+        });
+      }
       setOutcome(null);
       setRunning({ job, name: m.name, added: true });
       setWizard((w) => (w && w.id === m.id ? { ...w, jobId: job.id } : w));
@@ -426,7 +437,11 @@ export function AdminModulesPage() {
     if (!restoredDue || !catalog) return;
     setRestoredDue(null);
     const entry = catalog.find((c) => c.id === restoredDue.module);
-    const choices = entry ? roleHintChoices(entry.roleHints, restoredDue.choices) : [];
+    // An extended role compares with the rights it had when chosen, so a change since then still shows.
+    const choices = (entry ? roleHintChoices(entry.roleHints, restoredDue.choices) : []).map((c) => {
+      const from = restoredDue.fromRights[c.role];
+      return c.from_rights && from ? { ...c, from_rights: from } : c;
+    });
     if (!entry || choices.length === 0) {
       setRolesTaken(null);
       return;
@@ -771,7 +786,10 @@ export function AdminModulesPage() {
   const stepsHintOf = (m: ModuleInfo) => {
     const entry = readNextSteps(m.id);
     if (entry?.state !== 'later') return undefined;
-    const { done, total } = stepsDone(nextSteps(m, entry, roleHolders));
+    const steps = nextSteps(m, entry, roleHolders);
+    // "Open" alone is what the card's own button does: no list for it.
+    if (steps.every((s) => s.kind === 'open')) return undefined;
+    const { done, total } = stepsDone(steps);
     return total > 0 ? { done, total, onOpen: () => setStepsOpen(m.id) } : undefined;
   };
   const openWizard = (id: string) => {
@@ -1072,7 +1090,7 @@ export function AdminModulesPage() {
         }}
         onInstall={install}
         onReload={reloadCatalog}
-        onRetry={() => wizard && openWizard(wizard.id)}
+        onRetry={wizardJob ? retryOf({ job: wizardJob, name: {}, added: true }) : undefined}
       />
       <RoleHintsDialog
         open={rolesReview !== null && !desktop.blocked}

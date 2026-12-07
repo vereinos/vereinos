@@ -80,6 +80,8 @@ const mitfahren = {
   disturbed: false,
   resources,
   update: '',
+  // Set up already: the card lists the steps, as "Open" alone gives no hint.
+  setup: { state: 'done', url: 'http://mitfahren-q8z3k1wd.localhost:8300/einrichten', allowed: true },
 };
 const stopJob = (state: 'running' | 'succeeded') => ({
   id: JOB_ID,
@@ -307,6 +309,10 @@ test('Module starten, anhalten und sichern', async ({ page, vos }) => {
   await expect(add.getByText(t('modules.wizard.duration'))).toBeVisible();
   await vos.check('Assistent: Zusammenfassung');
   await add.locator('button[data-install]').click();
+  await expect(add.getByRole('heading', { name: t('modules.wizard.running', { name: 'Mitfahrbörse' }) })).toBeFocused();
+  await expect(add.locator('[data-progress-step][aria-current="step"]')).toHaveText(t('modules.wizard.progress.adding'));
+  await expect(add.locator('[data-progress-step="roles"]')).toHaveCount(0);
+  await expect(add.locator('[data-wizard-then]')).toHaveText(t('modules.wizard.then'));
   await expect(add.locator('[data-job-progress]')).toBeVisible();
   await expect(add.locator('[data-job-progress] [data-elapsed]')).toBeVisible();
   await expect(add.getByText(t('modules.job.usually'), { exact: false })).toBeVisible();
@@ -324,7 +330,7 @@ test('Module starten, anhalten und sichern', async ({ page, vos }) => {
   await expect(newCard).toHaveAttribute('data-module', 'mitfahren');
   await expect(newCard).toHaveAttribute('data-fresh', 'true');
   await expect(newCard.locator('[data-detail-link]')).toBeFocused();
-  await expect(newCard.locator('[data-hint="nextSteps"]')).toHaveText(t('modules.finish.cardHint', { done: 0, total: 1 }));
+  await expect(newCard.locator('[data-hint="nextSteps"]')).toHaveText(t('modules.finish.cardHint', { done: 1, total: 2 }));
   await vos.check('Neue Karte mit nächsten Schritten');
   await newCard.locator('[data-next-steps-open]').click();
   const again = page.getByRole('dialog', { name: t('modules.finish.dialogTitle', { name: 'Mitfahrbörse' }) });

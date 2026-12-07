@@ -3,7 +3,8 @@
 // new data: localStorage holds per module its state ("later" or
 // "dismissed"), the IDs of the roles taken over and whether "Open" was
 // clicked; sessionStorage holds the running install with the IDs of the
-// roles chosen for it. No account IDs, names or other personal data.
+// roles chosen for it, bound to the account that chose them. No names or
+// other personal data.
 import type { ModuleInfo } from './modules';
 
 const NEXT_PREFIX = 'vos.modules.next.';
@@ -118,20 +119,46 @@ export function stepsDone(steps: readonly NextStep[]): { done: number; total: nu
   return { done: counted.filter((s) => s.done).length, total: counted.length };
 }
 
-/** The install a reload picks up: its job, its module and the IDs of the roles chosen. */
+/**
+ * The install a reload picks up: the account that started it, its job,
+ * its module, the IDs of the roles chosen and, for roles to be extended,
+ * the rights they had when chosen (so the core still notices a change).
+ */
 export interface PendingInstall {
+  account: string;
   jobId: string;
   module: string;
   choices: string[];
+  fromRights: Record<string, string[]>;
 }
 
-export function readPendingInstall(): PendingInstall | null {
+const isRightsByRole = (v: unknown): v is Record<string, string[]> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v) && Object.values(v).every(isStrings);
+
+/**
+ * The install this tab started for account; an entry of another account
+ * (someone else signed in here meanwhile) is dropped, never used.
+ */
+export function readPendingInstall(account: string | undefined): PendingInstall | null {
   try {
     const raw = store('sessionStorage')?.getItem(INSTALL_KEY);
     if (!raw) return null;
     const v = JSON.parse(raw) as Record<string, unknown>;
-    if (typeof v.jobId !== 'string' || typeof v.module !== 'string' || !isStrings(v.choices)) return null;
-    return { jobId: v.jobId, module: v.module, choices: v.choices };
+    if (
+      typeof v.account !== 'string' ||
+      typeof v.jobId !== 'string' ||
+      typeof v.module !== 'string' ||
+      !isStrings(v.choices) ||
+      !isRightsByRole(v.fromRights)
+    ) {
+      clearPendingInstall();
+      return null;
+    }
+    if (!account || v.account !== account) {
+      clearPendingInstall();
+      return null;
+    }
+    return { account: v.account, jobId: v.jobId, module: v.module, choices: v.choices, fromRights: v.fromRights };
   } catch {
     return null;
   }
@@ -139,7 +166,10 @@ export function readPendingInstall(): PendingInstall | null {
 
 export function writePendingInstall(p: PendingInstall): void {
   try {
-    store('sessionStorage')?.setItem(INSTALL_KEY, JSON.stringify({ jobId: p.jobId, module: p.module, choices: p.choices }));
+    store('sessionStorage')?.setItem(
+      INSTALL_KEY,
+      JSON.stringify({ account: p.account, jobId: p.jobId, module: p.module, choices: p.choices, fromRights: p.fromRights }),
+    );
   } catch {
     // full or blocked: after a reload the roles are not taken over
   }
