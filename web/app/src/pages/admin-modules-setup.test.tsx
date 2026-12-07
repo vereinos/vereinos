@@ -39,24 +39,19 @@ afterEach(() => {
 
 describe('setup wizards in the module overview', () => {
   it.each([
-    ['open', 'Einstellungen vornehmen'],
-    ['later', 'Einstellungen fortsetzen'],
-    ['dismissed', 'Einstellungen vornehmen'],
-  ])('shows the button for %s', async (state, text) => {
+    ['open', 'Noch nicht fertig eingerichtet.'],
+    ['later', 'Die Einstellungen sind begonnen, aber noch nicht fertig.'],
+    ['dismissed', null],
+    ['done', null],
+  ])('shows "Settings" for %s, with a hint while it is not finished', async (state, hint) => {
     stubApi({ routes: { [OVERVIEW]: () => jsonResponse({ supervisor: 'ok', modules: [withSetup({ state, url: WIZARD, allowed: true })] }) } });
     await open();
     const link = card().querySelector<HTMLAnchorElement>('a[data-setup]')!;
-    expect(norm(link.textContent)).toBe(text);
+    expect(norm(link.textContent)).toBe('Einstellungen');
     expect(link.getAttribute('href')).toBe(WIZARD);
     expect(link.getAttribute('data-setup')).toBe(state);
     expect(link.getAttribute('aria-describedby')).toBe(card().getAttribute('aria-labelledby'));
-  });
-
-  it('notes a finished setup', async () => {
-    stubApi({ routes: { [OVERVIEW]: () => jsonResponse({ supervisor: 'ok', modules: [withSetup({ state: 'done', url: WIZARD, allowed: true })] }) } });
-    await open();
-    expect(card().querySelector('a[data-setup]')).toBeNull();
-    expect(norm(card().querySelector('[data-setup="done"]')?.textContent)).toBe('Eingerichtet');
+    expect(card().querySelector('[data-hint="setup"]')?.textContent ?? null).toBe(hint);
   });
 
   it.each([
@@ -79,7 +74,8 @@ describe('setup wizards in the module overview', () => {
   it('speaks English', async () => {
     stubApi({ routes: { [OVERVIEW]: () => jsonResponse({ supervisor: 'ok', modules: [withSetup({ state: 'later', url: WIZARD, allowed: true })] }) } });
     await open('en');
-    expect(norm(card().querySelector('a[data-setup]')?.textContent)).toBe('Continue settings');
+    expect(norm(card().querySelector('a[data-setup]')?.textContent)).toBe('Settings');
+    expect(card().querySelector('[data-hint="setup"]')?.textContent).toBe('The settings are started but not finished.');
   });
 });
 
@@ -124,7 +120,7 @@ async function installed(after: unknown) {
   await flush();
   await flush();
   const outcome = main().querySelector('[data-outcome="succeeded"]');
-  expect(outcome?.textContent).toContain('Beiträge ist installiert.');
+  expect(outcome?.textContent).toContain('Beiträge ist hinzugefügt.');
   return outcome!;
 }
 

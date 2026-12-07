@@ -162,12 +162,12 @@ async function install(hints: unknown[], hintAnswers: Answer[], choose: () => Pr
       return a(init);
     }),
   });
-  await renderApp({ path: PATH, settings: { scheme: 'system', language: 'de' } });
+  await renderApp({ path: `${PATH}?tab=add`, settings: { scheme: 'system', language: 'de' } });
   await flush();
   await click(main().querySelector('[data-add]'));
   await flush();
   await choose();
-  await click(button(openDialog()!, 'Installieren')!);
+  await click(button(openDialog()!, 'Hinzufügen')!);
   await flush();
   await tick();
   await flush();
@@ -185,7 +185,7 @@ describe('suggested roles when adding a module', () => {
       [JOBS]: [() => jsonResponse({ jobs: [] })],
       [CATALOG]: [() => jsonResponse({ modules: [entry([hint(), IMKER_EXTEND, DRUCKEN_FORBIDDEN, PRESENT])] })],
     });
-    await renderApp({ path: PATH, settings: { scheme: 'system', language: 'de' } });
+    await renderApp({ path: `${PATH}?tab=add`, settings: { scheme: 'system', language: 'de' } });
     await flush();
     await click(main().querySelector('[data-add]'));
     await flush();
@@ -235,11 +235,11 @@ describe('suggested roles when adding a module', () => {
       [JOBS]: [() => jsonResponse({ jobs: [] })],
       [CATALOG]: [() => jsonResponse({ modules: [entry([PRESENT]), entry([], { id: 'kasse', name: { en: 'Till' } })] })],
     });
-    await renderApp({ path: PATH, settings: { scheme: 'system', language: 'de' } });
+    await renderApp({ path: `${PATH}?tab=add`, settings: { scheme: 'system', language: 'de' } });
     await flush();
     await click(main().querySelector('[data-add]'));
     await flush();
-    expect(openDialog()!.querySelectorAll('[data-catalog]')).toHaveLength(2);
+    expect(main().querySelectorAll('[data-catalog]')).toHaveLength(2);
     expect(openDialog()!.querySelector('[data-role-hints]')).toBeNull();
   });
 
@@ -277,11 +277,11 @@ describe('suggested roles when adding a module', () => {
       [CATALOG]: [() => jsonResponse({ modules: [entry([hint()])] })],
       [INSTALL]: [() => jsonResponse({ job: job() }, 202)],
     });
-    await renderApp({ path: PATH, settings: { scheme: 'system', language: 'de' } });
+    await renderApp({ path: `${PATH}?tab=add`, settings: { scheme: 'system', language: 'de' } });
     await flush();
     await click(main().querySelector('[data-add]'));
     await flush();
-    await click(button(openDialog()!, 'Installieren')!);
+    await click(button(openDialog()!, 'Hinzufügen')!);
     await flush();
     await tick();
     expect(main().querySelector('[data-outcome="failed"]')).not.toBeNull();
@@ -328,11 +328,11 @@ describe('suggested roles when adding a module', () => {
         },
       ],
     });
-    await renderApp({ path: PATH, settings: { scheme: 'system', language: 'de' } });
+    await renderApp({ path: `${PATH}?tab=add`, settings: { scheme: 'system', language: 'de' } });
     await flush();
     await click(main().querySelector('[data-add]'));
     await flush();
-    await click(button(openDialog()!, 'Installieren')!);
+    await click(button(openDialog()!, 'Hinzufügen')!);
     await flush();
     await tick();
     await flush();
@@ -373,11 +373,11 @@ describe('suggested roles when adding a module', () => {
       [INSTALL]: [() => jsonResponse({ job: job() }, 202)],
       [HINTS]: [() => jsonResponse({ error: 'changed' }, 409)],
     });
-    await renderApp({ path: PATH, settings: { scheme: 'system', language: 'de' } });
+    await renderApp({ path: `${PATH}?tab=add`, settings: { scheme: 'system', language: 'de' } });
     await flush();
     await click(main().querySelector('[data-add]'));
     await flush();
-    await click(button(openDialog()!, 'Installieren')!);
+    await click(button(openDialog()!, 'Hinzufügen')!);
     await flush();
     await tick();
     await flush();

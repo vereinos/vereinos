@@ -18,6 +18,11 @@ export interface DesktopOnly {
   blocked: boolean;
   /** The notice to show once at the top while blocked; null otherwise. */
   notice: ReactNode;
+  /**
+   * The same as one short line, for a page that says in place what waits
+   * for a computer; null otherwise. A page shows either this or notice.
+   */
+  line: ReactNode;
 }
 
 interface Exception {
@@ -75,10 +80,14 @@ export function useDesktopOnly(area: DesktopOnlyArea): DesktopOnly {
   }, [blocked]);
 
   const exception: Exception = { asking, setAsking, busy, error, open };
-  return { blocked, notice: blocked ? <DesktopOnlyNotice area={area} exception={exception} /> : null };
+  return {
+    blocked,
+    notice: blocked ? <DesktopOnlyNotice area={area} exception={exception} /> : null,
+    line: blocked ? <DesktopOnlyNotice area={area} exception={exception} short /> : null,
+  };
 }
 
-function DesktopOnlyNotice({ area, exception }: { area: DesktopOnlyArea; exception: Exception }) {
+function DesktopOnlyNotice({ area, exception, short = false }: { area: DesktopOnlyArea; exception: Exception; short?: boolean }) {
   const { t } = useTranslation();
   const titleId = useId();
   const cancel = useRef<HTMLButtonElement>(null);
@@ -90,6 +99,36 @@ function DesktopOnlyNotice({ area, exception }: { area: DesktopOnlyArea; excepti
     // notice inside its own form (the transport) must not see this submit.
     e.stopPropagation();
     void open();
+  }
+
+  // In body, so its form never sits inside a form of the page.
+  const dialog = createPortal(
+    <Dialog open={asking} title={t('desktopOnly.confirm.title')} role="alertdialog" initialFocus={cancel} onClose={() => setAsking(false)}>
+      <form noValidate onSubmit={submit} className="flex flex-col gap-4">
+        <p className="text-body-medium">{t('desktopOnly.confirm.text')}</p>
+        <DialogButtons submitLabel={t('desktopOnly.confirm.submit')} onCancel={() => setAsking(false)} busy={busy} cancelRef={cancel} />
+      </form>
+    </Dialog>,
+    document.body,
+  );
+
+  if (short) {
+    return (
+      <div className="flex flex-col items-start gap-1" data-desktop-only={area} data-desktop-only-line="">
+        <p className="flex items-start gap-2 text-body-medium text-on-surface-variant">
+          <Monitor aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+          {t('desktopOnly.short')}
+        </p>
+        <HelpLink href={helpHref('am-computer')}>{t('desktopOnly.help')}</HelpLink>
+        <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-desktop-only-error="">
+          {error}
+        </div>
+        <Button variant="ghost" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => (error ? void open() : setAsking(true))}>
+          {t(error ? 'desktopOnly.retry' : 'desktopOnly.open')}
+        </Button>
+        {dialog}
+      </div>
+    );
   }
 
   return (
@@ -107,16 +146,7 @@ function DesktopOnlyNotice({ area, exception }: { area: DesktopOnlyArea; excepti
       <Button variant="outline" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => (error ? void open() : setAsking(true))}>
         {t(error ? 'desktopOnly.retry' : 'desktopOnly.open')}
       </Button>
-      {/* In body, so its form never sits inside a form of the page. */}
-      {createPortal(
-        <Dialog open={asking} title={t('desktopOnly.confirm.title')} role="alertdialog" initialFocus={cancel} onClose={() => setAsking(false)}>
-          <form noValidate onSubmit={submit} className="flex flex-col gap-4">
-            <p className="text-body-medium">{t('desktopOnly.confirm.text')}</p>
-            <DialogButtons submitLabel={t('desktopOnly.confirm.submit')} onCancel={() => setAsking(false)} busy={busy} cancelRef={cancel} />
-          </form>
-        </Dialog>,
-        document.body,
-      )}
+      {dialog}
     </section>
   );
 }

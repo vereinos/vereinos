@@ -63,13 +63,15 @@ test('Anschriften beim Hinzufügen', async ({ page, vos }) => {
   await playCore(page, false);
   await page.goto('/verwaltung/module');
   await desktopView(page, 'modules', { played: true });
-  await page.getByRole('button', { name: t('modules.add') }).click();
-  const dialog = page.getByRole('dialog', { name: t('modules.addDialog.title') });
+  // The tab "Add": one card per module of the catalog, "Add" opens its confirmation.
+  await page.locator('[role="tab"][data-tab="add"]').click();
+  await page.locator('button[data-add]').first().click();
+  const dialog = page.getByRole('dialog');
   const box = dialog.locator('[data-address-consent]');
   await expect(box.getByText(t('modules.permissions.core_register_address'))).toBeVisible();
   const check = box.getByRole('checkbox', { name: t('modules.addDialog.addressConsent') });
   await expect(check).not.toBeChecked();
-  const install = dialog.getByRole('button', { name: t('modules.addDialog.install') });
+  const install = dialog.locator('button[data-install]');
   await expect(install).toHaveAttribute('aria-disabled', 'true');
   await box.scrollIntoViewIfNeeded();
   await vos.check('Hinzufügen ohne Häkchen');
@@ -84,7 +86,7 @@ test('Anschriften beim Update', async ({ page, vos }) => {
   await desktopView(page, 'modules', { played: true });
   await page
     .getByRole('article', { name: 'Spenden' })
-    .getByRole('button', { name: t('modules.update.action', { version: '2026.11.9' }) })
+    .locator('button[data-update]')
     .click();
   const dialog = page.getByRole('dialog', { name: t('modules.update.title', { name: 'Spenden' }) });
   const box = dialog.locator('[data-address-consent]');
@@ -119,7 +121,10 @@ test('Anschriften beim Einrichten', async ({ page, vos }) => {
   const setUp = card.locator('[data-set-up]');
   await expect(setUp).toHaveAttribute('aria-disabled', 'true');
   await expect(card.getByText(t('modules.addDialog.addressConsentNeeded'))).toBeVisible();
-  await box.scrollIntoViewIfNeeded();
+  // The card at the top: half under the fixed app bar, the buttons of the
+  // page head would count as too small targets (axe), an artefact of scrolling.
+  await card.evaluate((e) => e.scrollIntoView({ block: 'start' }));
+  await expect(box).toBeInViewport();
   await vos.check('Einrichten ohne Häkchen');
   await box.getByRole('checkbox', { name: t('modules.addDialog.addressConsent') }).check();
   await expect(setUp).not.toHaveAttribute('aria-disabled');

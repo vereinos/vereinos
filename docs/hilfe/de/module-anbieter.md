@@ -1,6 +1,6 @@
 # Module anderer Anbieter
 
-Die meisten Module kommen von VereinOS selbst. Daneben kann die Person, die den Server betreut, Anbieter eintragen, denen euer Verein vertraut, etwa einen Dienstleister, der ein Modul für euch baut. Deren Module stehen dann unter **Verwaltung → Module → Modul hinzufügen** neben denen von VereinOS.
+Die meisten Module kommen von VereinOS selbst. Daneben kann die Person, die den Server betreut, Anbieter eintragen, denen euer Verein vertraut, etwa einen Dienstleister, der ein Modul für euch baut. Deren Module stehen dann unter **Verwaltung → Module** im Reiter **Hinzufügen** neben denen von VereinOS.
 
 ## Wer ein Modul herausgibt {#herausgeber}
 

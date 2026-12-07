@@ -102,8 +102,8 @@ function routes(over: Record<string, Answer[]> = {}, modules: unknown[] = [IMKER
   };
 }
 
-/** The card has its publisher once the catalog is read: only then may a test say an offer is missing. */
-const catalogRead = () => !!card()?.querySelector('[data-publisher]');
+/** Only once the catalog is read may a test say an offer is missing. */
+const catalogRead = () => !!main()?.querySelector('[data-catalog-state="ready"]');
 
 /**
  * Renders the page and waits for the card of imkerei and, unless catalog
@@ -148,10 +148,8 @@ describe('the update offer on the card', () => {
     await open();
     await until(() => !!updateButton());
     expect(card().querySelector('[data-update-offer]')?.textContent).toContain('Version 2026.11.0 verfügbar');
-    expect(norm(updateButton()?.textContent)).toBe('Auf 2026.11.0 aktualisieren');
+    expect(norm(updateButton()?.textContent)).toBe('Zum Update');
     expect(updateButton()?.hasAttribute('aria-disabled')).toBe(false);
-    // The page has its own "Aktualisieren" (reload): the update names the version.
-    expect(norm(main().querySelector('[data-refresh]')?.textContent)).toBe('Aktualisieren');
 
     unmountAll();
     setup(routes({ [CATALOG]: [() => jsonResponse({ modules: [plain({ update_available: false })] })] }));
@@ -172,7 +170,9 @@ describe('the update offer on the card', () => {
     setup(routes({ [JOBS]: [() => jsonResponse({ jobs: [job({ action: 'backup' })] })] }));
     await open();
     await until(() => updateButton()?.getAttribute('aria-disabled') === 'true');
-    expect(updateButton()?.getAttribute('aria-describedby')).toBe(card().querySelector('[data-locked="job"] p')?.id);
+    expect(updateButton()?.getAttribute('aria-describedby')).toBe(
+      `${card().getAttribute('aria-labelledby')} ${card().querySelector('[data-locked="job"]')?.id}`,
+    );
     // A locked button opens nothing in its click: the dialog would stand right after it.
     await click(updateButton());
     expect(openDialog()).toBeUndefined();
@@ -346,9 +346,8 @@ describe('the update dialog', () => {
     await until(() => document.activeElement === menu);
 
     await click(menu);
-    const item = card().querySelector<HTMLButtonElement>('[data-menu-update]')!;
+    const item = card().querySelector<HTMLButtonElement>('[data-menu-item="update"]')!;
     expect(norm(item.textContent)).toBe('Auf 2026.11.0 aktualisieren');
-    expect(document.activeElement).toBe(item);
     await click(item);
     expect((await eventually(() => need(openDialog(), 'open dialog'))).querySelector('h2')?.textContent).toBe('Imkerei aktualisieren');
 
@@ -358,15 +357,13 @@ describe('the update dialog', () => {
     await open();
     expect(card().querySelector('[data-update-offer]')).toBeNull();
     await click(card().querySelector('[data-menu]'));
-    expect(card().querySelector('[data-menu-update]')).not.toBeNull();
+    expect(card().querySelector('[data-menu-item="update"]')).not.toBeNull();
 
     // A newer version shows the hint again.
     unmountAll();
     setup(routes({ [CATALOG]: [() => jsonResponse({ modules: [offer({ version: '2026.11.1' })] })] }));
     await open();
     expect(card().querySelector('[data-update-offer]')?.textContent).toContain('Version 2026.11.1 verfügbar');
-    await click(card().querySelector('[data-menu]'));
-    expect(card().querySelector('[data-menu-update]')).toBeNull();
   });
 
   it('moves between the items of the menu with the arrow keys', async () => {
@@ -375,16 +372,20 @@ describe('the update dialog', () => {
     await open();
     await click(card().querySelector('[data-menu]'));
     const items = [...card().querySelectorAll<HTMLElement>('[role="menuitem"]')];
-    expect(items).toHaveLength(2);
+    expect(items.map((i) => i.getAttribute('data-menu-item'))).toEqual(['details', 'backup', 'stop', 'update', 'remove']);
     expect(document.activeElement).toBe(items[0]);
     await act(async () => {
       items[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     });
     expect(document.activeElement).toBe(items[1]);
     await act(async () => {
-      items[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+      items[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
     });
     expect(document.activeElement).toBe(items[0]);
+    await act(async () => {
+      items[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    });
+    expect(document.activeElement).toBe(items[4]);
   });
 
   it('sends exactly the version, hash and consent shown, then shows progress and outcome and reads the catalog again', async () => {
@@ -423,10 +424,9 @@ describe('the update dialog', () => {
     const outcome = await eventually(() => need(main().querySelector('[data-outcome="succeeded"]'), 'outcome'));
     expect(outcome.textContent).toContain('Imkerei ist aktualisiert.');
     // The catalog is read again; the offer goes once it is in.
-    await until(() => calls(mock).filter((c) => c === CATALOG).length === 2 && card().textContent!.includes('Version 2026.11.0') && updateButton() === null);
+    await until(() => calls(mock).filter((c) => c === CATALOG).length === 2 && updateButton() === null);
     expect(calls(mock).filter((c) => c === CATALOG)).toHaveLength(2);
     expect(updateButton()).toBeNull();
-    expect(card().textContent).toContain('Version 2026.11.0');
   });
 
   it('keeps the dialog open when the confirmation is cancelled', async () => {
@@ -444,7 +444,7 @@ describe('the update dialog', () => {
 
   it.each([
     ['not_newer', 'Diese Version ist schon installiert. Lade die Seite neu, um den aktuellen Stand zu sehen.'],
-    ['busy', 'Der Supervisor arbeitet gerade an einem anderen Modul. Warte, bis er fertig ist.'],
+    ['busy', 'Die Modulverwaltung arbeitet gerade an einem anderen Modul. Warte, bis sie fertig ist.'],
     ['not_installed', 'Das Modul ist nicht mehr installiert. Lade die Seite neu.'],
     ['update_unsupported', 'Die neue Version braucht eine andere Datenbank. Das kann ein Update nicht; die installierte Version bleibt, wie sie ist.'],
   ])('shows 409 %s in the dialog below its buttons, with the focus', async (code, text) => {
@@ -601,7 +601,7 @@ describe.each(['de', 'en'] as const)('update translations in %s', (language) => 
     setup(routes({ [CATALOG]: [() => jsonResponse({ modules: [entry] })] }));
     await open({ language, i18nOptions });
     await click(card().querySelector('[data-menu]'));
-    expect(card().querySelector('[data-menu-update]')).not.toBeNull();
+    expect(card().querySelector('[data-menu-item="update"]')).not.toBeNull();
     expect(missing).toEqual([]);
   });
 });

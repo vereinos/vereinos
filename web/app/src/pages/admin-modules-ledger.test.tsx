@@ -86,7 +86,7 @@ async function openAdd(language: 'de' | 'en', modules: unknown[]) {
       [CATALOG]: () => jsonResponse({ modules }),
     },
   });
-  await renderApp({ path: PATH, settings: { scheme: 'system', language } });
+  await renderApp({ path: `${PATH}?tab=add`, settings: { scheme: 'system', language } });
   await flush();
   await click(main().querySelector('[data-add]'));
   await flush();
@@ -140,7 +140,8 @@ describe('booking suggestions when adding a module', () => {
     const older = entry({ id: 'kasse', name: { en: 'Till' } }) as Record<string, unknown>;
     delete older.ledger;
     const dialog = await openAdd('de', [entry({ ledger: [] }), older]);
-    expect(dialog.querySelectorAll('[data-catalog]')).toHaveLength(2);
+    expect(main().querySelectorAll('[data-catalog]')).toHaveLength(2);
+    expect(main().querySelector('[data-ledger]')).toBeNull();
     expect(dialog.querySelector('[data-ledger]')).toBeNull();
   });
 });

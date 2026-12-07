@@ -9,6 +9,8 @@ export interface MenuAction {
   onSelect: () => void;
   /** Why the action is not possible now; the item stays in the menu, disabled, with this line. */
   blocked?: string;
+  /** Marks the item for tests and checks (data-menu-item). */
+  data?: string;
 }
 
 const itemClass =
@@ -20,7 +22,18 @@ const itemClass =
  * close it and give the focus back to the button. A blocked item stays
  * reachable, so its reason is read out.
  */
-export function ActionMenu({ label, actions, className }: { label: string; actions: MenuAction[]; className?: string }) {
+export function ActionMenu({
+  label,
+  actions,
+  className,
+  data,
+}: {
+  label: string;
+  actions: MenuAction[];
+  className?: string;
+  /** Marks the button for tests and checks (data-menu). */
+  data?: string;
+}) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -72,6 +85,7 @@ export function ActionMenu({ label, actions, className }: { label: string; actio
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((o) => !o)}
+        data-menu={data}
       >
         <EllipsisVertical aria-hidden="true" />
       </Button>
@@ -89,6 +103,7 @@ export function ActionMenu({ label, actions, className }: { label: string; actio
               role="menuitem"
               aria-disabled={a.blocked ? true : undefined}
               className={itemClass}
+              data-menu-item={a.data}
               onClick={() => {
                 if (a.blocked) return;
                 close();

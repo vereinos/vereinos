@@ -1247,7 +1247,8 @@
     "error": {
       "failed": "That did not work. The page stays locked. Check the connection and try again.",
       "tooMany": "You opened the exception too often in the last hour. Try again later or use a computer."
-    }
+    },
+    "short": "Changes only work on a computer here."
   },
   "desk": {
     "loading": "Loading the desk …",
@@ -1610,7 +1611,7 @@
       "printOpen_one": "{{count}} letter open",
       "printOpen_other": "{{count}} letters open",
       "printOpenError": "Open letters could not be counted.",
-      "modules": "Which modules run, with memory and computing time.",
+      "modules": "Add features for your club and keep them up to date.",
       "erasures": "Erasures across the core and the modules: what is still open and what happened.",
       "records": "Which data the core and the modules process, to print and download (Art. 30 GDPR).",
       "export": "Download the member list, roles, club events and lists of modules as XLSX, CSV, JSON or iCalendar, with as few columns as possible.",
@@ -2080,36 +2081,33 @@
   },
   "modules": {
     "title": "Modules",
-    "intro": "Which modules run and how much memory and computing time they use.",
+    "intro": "Here you add features for your club and keep them up to date.",
     "loading": "Loading modules …",
     "error": "The modules cannot be loaded right now. Check the connection and try again.",
     "retry": "Try again",
-    "refresh": "Refresh",
     "refreshing": "Refreshing …",
     "updated": "As of {{time}}",
     "refreshError": "Refreshing did not work. You see the previous state.",
     "empty": "No modules installed yet.",
-    "emptyHelp": "Help: Modules and supervisor",
+    "emptyHelp": "Help: Modules and module management",
     "statesHelp": "Help: What the states mean",
     "off": {
-      "title": "Supervisor not connected",
-      "text": "So VereinOS does not know whether the modules run and how much they use. You only see the modules registered for sign-in.",
-      "help": "Help: Connect the supervisor"
+      "title": "Module management not connected",
+      "text": "So VereinOS does not know whether the modules are running. You only see the modules registered for sign-in.",
+      "help": "Help: Connect the module management"
     },
     "unavailable": {
       "title": "State not available right now",
-      "text": "The supervisor is not answering right now. Try again in a few seconds with “Refresh”."
+      "text": "The module management is not answering right now. Try again in a few seconds with “Refresh”."
     },
     "states": {
       "running": "running",
       "starting": "starting",
       "stopped": "stopped",
       "failing": "disturbed",
-      "unknown": "unknown"
+      "unknown": "State unknown"
     },
     "version": "Version {{version}}",
-    "since": "since {{date}}",
-    "disturbed": "Its surface did not answer several times. VereinOS tries again shortly.",
     "memoryLabel": "Memory",
     "memory": "{{used}} MB of {{limit}} MB",
     "memoryUnknown": "Use not known right now, limit {{limit}} MB",
@@ -2118,36 +2116,16 @@
     "cpu_other": "{{percent}} of {{cores}} cores",
     "cpuUnknown_one": "Use not known right now, limit {{cores}} core",
     "cpuUnknown_other": "Use not known right now, limit {{cores}} cores",
-    "unmanaged": "Not installed through the supervisor, so its state is unknown.",
     "signInMissing": "Sign-in not set up",
     "setUp": "Set up",
     "setUpHint": "Sets up address and sign-in of the module and restarts it for that.",
-    "setUpHelp": "Help: After installing",
+    "setUpHelp": "Help: After adding",
     "signInHelp": "Help: Set up sign-in",
     "open": "Open",
-    "add": "Add module",
     "addDialog": {
-      "title": "Add module",
-      "intro": "The supervisor installs these modules on the server; this mostly takes one or two minutes. Each module says who publishes it.",
-      "loading": "Loading the catalog …",
-      "error": "The catalog cannot be loaded right now.",
-      "empty": "All modules of the catalog are installed already.",
-      "install": "Install",
-      "memory": "Memory up to {{limit}} MB",
-      "cpu_one": "Computing time up to {{cores}} core",
-      "cpu_other": "Computing time up to {{cores}} cores",
-      "database": {
-        "none": "No database of its own",
-        "sqlite": "Database of its own (file)",
-        "postgres": "Database of its own (PostgreSQL)"
-      },
-      "egress": "Needs the internet",
-      "permissions": "May in VereinOS:",
-      "noPermissions": "Needs no rights in VereinOS.",
       "addressConsent": "I allow this module to read postal addresses of members.",
       "addressConsentNeeded": "Please set the tick first.",
-      "addressHelp": "Help: addresses for documents",
-      "help": "Help: Install a module"
+      "addressHelp": "Help: addresses for documents"
     },
     "roleHints": {
       "title": "Suggested roles",
@@ -2180,7 +2158,7 @@
       "warningUpdate": "This module does not come from VereinOS but from {{name}}. VereinOS has not checked this version either.",
       "help": "What does “not from VereinOS” mean?",
       "switchHelp": "Changing the publisher",
-      "unknown": "Publisher: not in the module catalog"
+      "unknown": "Not in the catalog"
     },
     "menu": "More actions for {{name}}",
     "remove": {
@@ -2199,13 +2177,13 @@
       "help": "Help: Remove a module"
     },
     "job": {
-      "install": "Installing {{name}} …",
+      "install": "Adding {{name}} …",
       "remove": "Removing {{name}} …",
-      "hint": "You may leave the page; the supervisor keeps working.",
-      "installed": "{{name}} is installed.",
+      "hint": "You can leave the page, it carries on.",
+      "installed": "{{name}} is added.",
       "removed": "{{name}} is removed. Its data is still there.",
       "removedData": "{{name}} and its data are removed.",
-      "installFailed": "{{name}} could not be installed. {{reason}}",
+      "installFailed": "{{name}} could not be added. {{reason}}",
       "removeFailed": "{{name}} could not be removed. {{reason}}",
       "start": "Starting {{name}} …",
       "stop": "Stopping {{name}} …",
@@ -2222,37 +2200,48 @@
       "update": "Updating {{name}} …",
       "updated": "{{name}} is updated.",
       "updateFailed": "{{name}} could not be updated. {{reason}}",
-      "dismiss": "Dismiss"
+      "dismiss": "Dismiss",
+      "since": "for {{time}}",
+      "sinceHour": "for over an hour",
+      "usually": "usually 1–2 minutes",
+      "card": {
+        "install": "Being added …",
+        "remove": "Being removed …",
+        "start": "Starting …",
+        "stop": "Stopping …",
+        "backup": "Being backed up …",
+        "update": "Being updated …"
+      }
     },
     "jobCodes": {
-      "locked": "Another task of the supervisor is running on the server. Try again in a few minutes.",
-      "docker_unavailable": "Docker is not answering on the server.",
-      "rootful": "Docker runs with administrator rights on the server. The supervisor needs Docker without them (rootless).",
+      "locked": "Another task of the module management is running on the server. Try again in a few minutes.",
+      "docker_unavailable": "The module management cannot run modules on the server right now.",
+      "rootful": "The module management is not set up correctly on the server.",
       "pull_failed": "The module could not be downloaded. Check the internet connection of the server.",
       "image_not_found": "This version of the module is not available for download (yet). The internet connection of the server is not the problem. Try again after the next update of VereinOS.",
-      "not_pinned": "The installed VereinOS package lacks the verified version of this module's image. It can be installed only after an update of VereinOS.",
+      "not_pinned": "The installed VereinOS lacks the verified version of this module. It can be added only after an update of VereinOS.",
       "digest_mismatch": "The downloaded module does not match the verified version. It was not started. Please report this to the VereinOS project.",
-      "update_not_supported": "Another version of the module is installed already. You install new versions with the button “Update to …” on the card of the module; until then the installed version stays as it is.",
-      "foreign_object": "The server already has a network or data store with the module's name that the supervisor did not create.",
+      "update_not_supported": "Another version of the module is installed already. You install new versions on the tab “Updates”; until then the installed version stays as it is.",
+      "foreign_object": "The server already has something with the module's name that the module management did not create.",
       "start_timeout": "The module did not start in time.",
       "not_installed": "The module is not installed.",
       "updating": "An update of the module is unfinished. The person who runs the server must finish it first.",
-      "no_recipients": "The key for backups is missing. The person who runs the server creates it once with “sudo vos-core backup keygen”.",
-      "recipients_unreadable": "The supervisor may not read the key file for backups. The person who runs the server allows it with “sudo chmod 644 /etc/vereinos/backup-recipients.txt”.",
-      "interrupted": "The supervisor was stopped before it was done. Try again; it continues where it stopped.",
-      "failed": "An error occurred on the server. The log of the supervisor has the details.",
+      "no_recipients": "The key for backups is missing. The person who runs the server creates it once.",
+      "recipients_unreadable": "The module management may not read the key file for backups. The person who runs the server allows it.",
+      "interrupted": "The module management was stopped before it was done. Try again; it continues where it stopped.",
+      "failed": "An error occurred on the server.",
       "catalog_differs": "The catalog changed after the module was shown. Nothing was changed. Reload the page and check the new version.",
-      "consent_required": "The new version now changes other things than you agreed to. Nothing was changed; the installed version stays as it is. Open “Update to …” on the card again and check what changes.",
+      "consent_required": "The new version now changes other things than you agreed to. Nothing was changed. Open the update on the tab “Updates” again and check what changes.",
       "update_unsupported": "The new version needs another database, or it adds or removes its own interface. An update cannot do that; the installed version stays as it is.",
       "not_newer": "This version is installed already; an update needs a newer one. Nothing was changed.",
       "publisher_differs": "The module or its kept data belong to another publisher than the one in the catalog. Nothing was changed; no job changes the publisher of a module on its own.",
       "data_key_changed": "The data key of the module no longer matches the key of the core, for example after the core was restored with another key. Nothing was changed. The person who runs the server must sort this out first."
     },
     "errors": {
-      "busy": "The supervisor is busy with another module. Wait until it is done.",
+      "busy": "The module management is busy with another module. Wait until it is done.",
       "not_in_catalog": "This module is no longer in the catalog.",
-      "supervisor_off": "The supervisor is not connected.",
-      "supervisor_unavailable": "The supervisor is not answering right now. Try again in a moment.",
+      "supervisor_off": "The module management is not connected.",
+      "supervisor_unavailable": "The module management is not answering right now. Try again in a moment.",
       "confirm_mismatch": "The module ID does not match.",
       "catalog_differs": "The catalog has changed in the meantime. The details are loaded again. Check them and try again.",
       "forbidden": "You lack the permission for this.",
@@ -2287,7 +2276,7 @@
       "confirm": "Back up all"
     },
     "locked": {
-      "job": "The supervisor is working on a task right now.",
+      "job": "A task is running. Wait until it is done.",
       "updating": "An update is unfinished. Start, back up and update work again once the person who runs the server has finished it.",
       "restorePending": "The module waits for its backup from before the update to be restored. Until then, start, back up and update do not work."
     },
@@ -2318,9 +2307,9 @@
       "versions": "Version {{from}} → {{to}}",
       "restart": "{{name}} restarts briefly during the update. If it has data of its own, VereinOS backs it up first. If the update does not work, the previous version comes back.",
       "backupKey": {
-        "missing": "The key for backups is missing. Before the update VereinOS backs up the module’s data; without a key the update stops. The person who runs the server creates it once with “sudo vos-core backup keygen”.",
-        "unreadable": "The key file for backups cannot be read. Before the update VereinOS backs up the module’s data, which fails this way. The person who runs the server allows it with “sudo chmod 644 /etc/vereinos/backup-recipients.txt”.",
-        "invalid": "The key file for backups is not in order. Before the update VereinOS backs up the module’s data, which fails this way. The person who runs the server checks /etc/vereinos/backup-recipients.txt."
+        "missing": "The key for backups is missing. Before the update VereinOS backs up the module’s data; without a key the update stops. The person who runs the server creates it once.",
+        "unreadable": "The key file for backups cannot be read. Before the update VereinOS backs up the module’s data, which fails this way. The person who runs the server allows it.",
+        "invalid": "The key file for backups is not in order. Before the update VereinOS backs up the module’s data, which fails this way. The person who runs the server checks it."
       },
       "changes": "What changes",
       "gains": "Gets in VereinOS:",
@@ -2346,7 +2335,8 @@
       "later": "Later",
       "notNow": "Not now",
       "close": "Close",
-      "help": "More about updating"
+      "help": "More about updating",
+      "toUpdate": "To the update"
     },
     "guestRights": {
       "title": "Guests",
@@ -2358,12 +2348,111 @@
       "personal": "Personal data: refers to individual people. No names, but amounts of single transactions can be read from it."
     },
     "setup": {
-      "start": "Configure settings",
-      "resume": "Continue settings",
-      "done": "Setup complete",
       "now": "Configure settings now",
       "needed": "{{name}} needs a few settings before it can be used.",
-      "offered": "{{name}} has a wizard for its settings. Right after adding it, it may take a few seconds until the wizard is ready."
+      "offered": "{{name}} has a wizard for its settings. Right after adding it, it may take a few seconds until the wizard is ready.",
+      "button": "Settings"
+    },
+    "refreshAt": "Refresh, as of {{time}}",
+    "pageMenu": "More actions",
+    "backupAllLink": "Back up all modules …",
+    "tabs": {
+      "label": "Modules",
+      "installed": "Installed ({{n}})",
+      "add": "Add ({{n}})",
+      "addPlain": "Add",
+      "updates": "Updates",
+      "updatesDot": "Updates • {{n}}",
+      "updatesCount": "Updates, {{n}} available"
+    },
+    "toAdd": "Add modules",
+    "hint": {
+      "failing": "The module is disturbed.",
+      "disturbed": "The module did not answer several times. VereinOS will try again shortly.",
+      "unknown": "The state cannot be read right now.",
+      "unmanaged": "Not installed through the module management, so its state is unknown.",
+      "setupOpen": "Not fully set up yet.",
+      "setupLater": "The settings are started but not finished."
+    },
+    "updates": {
+      "none": "Everything is up to date.",
+      "putAside_one": "Put aside ({{count}})",
+      "putAside_other": "Put aside ({{count}})",
+      "putAsideIntro": "You put these updates aside with “Not now”.",
+      "view": "View"
+    },
+    "phone": {
+      "add": "Adding works on a computer.",
+      "update": "Updating works on a computer.",
+      "change": "Changes work on a computer."
+    },
+    "catalog": {
+      "intro": "You can add these modules. Each says who publishes it.",
+      "loading": "Loading the catalog …",
+      "error": "The catalog cannot be loaded right now.",
+      "empty": "All modules of the catalog are installed already.",
+      "noRight": "Only people who manage modules may add and update them.",
+      "unavailable": "The catalog is there once the module management is connected.",
+      "add": "Add",
+      "fromVereinos": "From VereinOS",
+      "details": "Details",
+      "memory": "Memory up to {{limit}} MB",
+      "cpu_one": "CPU up to {{cores}} core",
+      "cpu_other": "CPU up to {{cores}} cores",
+      "egress": "Needs the internet",
+      "permissions": "May in VereinOS:",
+      "noPermissions": "Needs no rights in VereinOS.",
+      "help": "Help: Add a module",
+      "dialogTitle": "Add {{name}}",
+      "dialogIntro": "Adding usually takes one to two minutes. You can leave the page meanwhile.",
+      "locked": "While a task runs, no other module can be added."
+    },
+    "database": {
+      "none": "No database of its own",
+      "sqlite": "Own database (file)",
+      "postgres": "Own database (PostgreSQL)"
+    },
+    "menuItems": {
+      "details": "Details"
+    },
+    "detail": {
+      "back": "Modules",
+      "notFound": "Module not found",
+      "notFoundText": "This module is not installed.",
+      "toList": "To the modules",
+      "may": "What the module may do",
+      "roles": "Roles",
+      "rolesIntro": "The module suggests these roles. Whoever should work with it gets one of them under “Roles”.",
+      "care": "Care",
+      "technical": "Technical details",
+      "version": "Version",
+      "installedAt": "Installed on",
+      "publisher": "Publisher",
+      "database": "Database",
+      "internet": "Internet",
+      "yes": "May connect to the internet",
+      "no": "No internet",
+      "unmanaged": "Not installed through the module management."
+    },
+    "server": {
+      "title": "For the person who runs the server",
+      "docker_unavailable": "Docker is not answering on the server.",
+      "rootful": "Docker runs with administrator rights. vos-supervisor needs Docker without them (rootless).",
+      "not_pinned": "The installed VereinOS package lacks the digest of this module's image.",
+      "digest_mismatch": "The digest of the downloaded image differs from the verified one.",
+      "foreign_object": "A Docker network or volume with the module's name was not created by vos-supervisor.",
+      "no_recipients": "Create the key once: sudo vos-core backup keygen",
+      "recipients_unreadable": "Allow the key file: sudo chmod 644 /etc/vereinos/backup-recipients.txt",
+      "backupKey_invalid": "Check the key file: /etc/vereinos/backup-recipients.txt",
+      "failed": "The log of vos-supervisor has the details.",
+      "interrupted": "vos-supervisor was stopped during the job."
+    },
+    "summary": {
+      "beitraege": "Sets who pays which membership fee and collects it by direct debit.",
+      "chat": "Short messages within the club, one-to-one or in groups, without private messenger groups.",
+      "finanzen": "The club's cash book: income and expenses with receipts, up to the year-end closing.",
+      "imkerei": "Record apiaries, hives and inspections, with tasks, treatments and honey sales.",
+      "spenden": "Record donations to the club and issue donation receipts for the tax office."
     }
   },
   "dataExport": {
@@ -4695,6 +4784,15 @@
         "finish": "Done",
         "help": "Help with setting up",
         "reauthDetail": "To save or switch off the off-site copy, briefly confirm that it is you."
+      }
+    },
+    "modules": {
+      "title": "Back up all modules",
+      "text": "Backs up the data of all modules now in one go, for example before a bigger change.",
+      "locked": {
+        "phone": "Backing up works on a computer.",
+        "job": "A task of the module management is running. Once it is done, you can go on here.",
+        "off": "The module management cannot be reached right now."
       }
     }
   },

@@ -1,0 +1,412 @@
+import { useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+import {
+  CircleArrowUp,
+  CircleCheck,
+  CircleHelp,
+  CirclePause,
+  ExternalLink,
+  Hourglass,
+  Info,
+  KeyRound,
+  Settings,
+  ShieldAlert,
+  TriangleAlert,
+  type LucideIcon,
+} from 'lucide-react';
+import { Button } from '@vereinos/ui/components/button';
+import { cn } from '@vereinos/ui/lib/utils';
+import { helpHref } from '@/lib/help';
+import { moduleDetailPath, moduleName, PUBLISHER_VEREINOS, type ModuleInfo, type ModuleJob, type ModuleState } from '@/lib/modules';
+import { ActionMenu, type MenuAction } from './action-menu';
+import { Checking } from './checking';
+import { HelpLink } from './help-link';
+import { AddressConsentBox, AddressConsentWaiting } from './module-address-consent';
+import { useManageErrorText } from './module-dialogs';
+import { CardJobLine } from './module-job-bar';
+import { wrapButtonClass } from './wrap-button';
+
+const STATE_ICONS: Record<ModuleState, LucideIcon> = {
+  running: CircleCheck,
+  starting: Hourglass,
+  stopped: CirclePause,
+  failing: TriangleAlert,
+  unknown: CircleHelp,
+};
+
+const STATE_CLASSES: Record<ModuleState, string> = {
+  running: 'bg-secondary-container text-on-secondary-container',
+  starting: 'bg-surface-container-highest text-on-surface',
+  stopped: 'bg-surface-container-highest text-on-surface',
+  failing: 'bg-error-container text-on-error-container',
+  unknown: 'bg-surface-container-highest text-on-surface-variant',
+};
+
+/**
+ * The short description of one of VereinOS' own modules, from the texts
+ * of the UI by module ID; '' for any other module.
+ */
+export function useModuleSummary(): (id: string) => string {
+  const { t, i18n } = useTranslation();
+  return (id) => {
+    const key = `modules.summary.${id}`;
+    return /^[a-z0-9-]+$/.test(id) && i18n.exists(key) ? t(key) : '';
+  };
+}
+
+/** A surface that keeps failing is "disturbed", whatever its container says. */
+export function shownState(m: ModuleInfo): ModuleState {
+  return m.disturbed ? 'failing' : m.state;
+}
+
+export function StateChip({ module: m }: { module: ModuleInfo }) {
+  const { t } = useTranslation();
+  const state = shownState(m);
+  const Icon = STATE_ICONS[state];
+  return (
+    <span
+      className={cn('inline-flex shrink-0 items-center gap-1 rounded-small px-2 py-1 text-label-large', STATE_CLASSES[state])}
+      data-state={state}
+    >
+      <Icon aria-hidden="true" className="size-4" />
+      {t(`modules.states.${state}`)}
+    </span>
+  );
+}
+
+/** The mark of a module not from VereinOS; nothing for VereinOS or an unknown publisher. */
+export function ThirdPartyChip({ publisher }: { publisher?: string | null }) {
+  const { t } = useTranslation();
+  if (!publisher || publisher === PUBLISHER_VEREINOS) return null;
+  return (
+    <span
+      className="inline-flex items-center gap-1 self-start rounded-small bg-tertiary-container px-2 py-0.5 text-label-large text-on-tertiary-container"
+      data-third-party=""
+    >
+      <ShieldAlert aria-hidden="true" className="size-4 shrink-0" />
+      {t('modules.publisher.third')}
+    </span>
+  );
+}
+
+/** What the single hint line of a card is about, by precedence. */
+export type CardHint = 'failing' | 'unknown' | 'signIn' | 'update' | 'setup' | 'unfinished';
+
+/**
+ * The one hint a card shows, the most pressing first: disturbed or state
+ * unknown, sign-in missing, an update on offer, settings open, an
+ * unfinished update. null when nobody needs to act.
+ */
+export function cardHint(m: ModuleInfo, offer: boolean): CardHint | null {
+  const state = shownState(m);
+  if (state === 'failing') return 'failing';
+  if (state === 'unknown') return 'unknown';
+  if (!m.signIn) return 'signIn';
+  if (offer) return 'update';
+  if (m.setup && (m.setup.state === 'open' || m.setup.state === 'later')) return 'setup';
+  if (m.update !== '') return 'unfinished';
+  return null;
+}
+
+/** Why start, back up and update wait: a job runs, or an update is unfinished. */
+export type LockReason = 'job' | 'updating' | 'restorePending';
+
+export function lockOf(m: ModuleInfo, jobRunning: boolean): LockReason | null {
+  if (jobRunning) return 'job';
+  return m.update === '' ? null : m.update === 'restore_pending' ? 'restorePending' : 'updating';
+}
+
+export interface HintProps {
+  /** The version on offer as an update, unless put aside; null without. */
+  offer: string | null;
+  /** Opens the update dialog; set when the account may update now. */
+  onUpdate?: () => void;
+  /** Why "To the update" waits; null when it does not. */
+  updateLock: LockReason | null;
+  /** The catalog says the module has no surface of its own: "Set up" would do nothing. */
+  noSurface: boolean;
+  /** Set when the account may set up the sign-in of the module now; with the tick for addresses. */
+  onSetUp?: (addressConsent: boolean) => Promise<void>;
+  /** "Set up" installs a version that wants postal addresses without consent: it needs the tick. */
+  askAddress: boolean;
+  /** Said in place of a button the phone leaves out. */
+  phoneNote?: string;
+}
+
+/** The hint line of a card or of the detail page; nothing without a hint. */
+export function HintLine({ module: m, titleId, ...p }: HintProps & { module: ModuleInfo; titleId: string }) {
+  const { t } = useTranslation();
+  const reasonId = useId();
+  const hint = cardHint(m, p.offer !== null);
+  if (hint === null) return null;
+  const line = 'flex items-start gap-2 text-body-medium';
+  switch (hint) {
+    case 'failing':
+      return (
+        <div className="flex flex-col items-start gap-1" data-hint={hint}>
+          <p className={line}>
+            <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-error" />
+            <span>{t(m.disturbed ? 'modules.hint.disturbed' : 'modules.hint.failing')}</span>
+          </p>
+          <HelpLink href={helpHref('module', 'zustaende')}>{t('modules.statesHelp')}</HelpLink>
+        </div>
+      );
+    case 'unknown':
+      return (
+        <div className="flex flex-col items-start gap-1" data-hint={hint}>
+          <p className={line}>
+            <CircleHelp aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-on-surface-variant" />
+            <span>{t(m.managed ? 'modules.hint.unknown' : 'modules.hint.unmanaged')}</span>
+          </p>
+          <HelpLink href={helpHref('module', 'zustaende')}>{t('modules.statesHelp')}</HelpLink>
+        </div>
+      );
+    case 'signIn':
+      return <SignInMissing titleId={titleId} noSurface={p.noSurface} onSetUp={p.onSetUp} askAddress={p.askAddress} phoneNote={p.phoneNote} />;
+    case 'update':
+      return (
+        <div className="flex flex-col items-start gap-2" data-hint={hint} data-update-offer={p.offer}>
+          <p className={line}>
+            <CircleArrowUp aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
+            <span>{t('modules.update.available', { version: p.offer })}</span>
+          </p>
+          {p.onUpdate ? (
+            <>
+              <Button
+                variant="outline"
+                className={cn(wrapButtonClass, p.updateLock && 'opacity-38')}
+                aria-disabled={p.updateLock !== null || undefined}
+                aria-describedby={[titleId, p.updateLock && reasonId].filter(Boolean).join(' ')}
+                onClick={() => p.updateLock === null && p.onUpdate?.()}
+                data-update=""
+              >
+                {t('modules.update.toUpdate')}
+              </Button>
+              {p.updateLock && (
+                <p id={reasonId} className="text-body-medium text-on-surface-variant" data-locked={p.updateLock}>
+                  {t(`modules.locked.${p.updateLock}`)}
+                </p>
+              )}
+            </>
+          ) : (
+            p.phoneNote && <p className="text-body-medium text-on-surface-variant" data-phone-note="">{p.phoneNote}</p>
+          )}
+        </div>
+      );
+    case 'setup':
+      return (
+        <p className={line} data-hint={hint}>
+          <Settings aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-on-surface-variant" />
+          <span>{t(m.setup?.state === 'later' ? 'modules.hint.setupLater' : 'modules.hint.setupOpen')}</span>
+        </p>
+      );
+    case 'unfinished':
+      return (
+        <div className="flex flex-col items-start gap-1" data-hint={hint}>
+          <p className={line}>
+            <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-on-surface-variant" />
+            <span>{t(m.update === 'restore_pending' ? 'modules.locked.restorePending' : 'modules.locked.updating')}</span>
+          </p>
+          <HelpLink href={helpHref('module', 'starten-anhalten')}>{t('modules.actions.help')}</HelpLink>
+        </div>
+      );
+  }
+}
+
+/** "Open" and "Settings": the two everyday buttons of a module. */
+export function ModuleButtons({ module: m, titleId }: { module: ModuleInfo; titleId: string }) {
+  const { t } = useTranslation();
+  const setup = m.setup && m.setup.state !== 'unknown' && m.setup.url ? m.setup : null;
+  if (!m.url && !setup) return null;
+  return (
+    <div className="flex flex-wrap gap-2">
+      {m.url && (
+        <Button asChild variant="outline" className={wrapButtonClass}>
+          <a href={m.url} target="_blank" rel="noopener noreferrer" aria-describedby={titleId} data-open="">
+            <ExternalLink aria-hidden="true" />
+            {t('modules.open')}
+            <span className="sr-only">{` (${t('help.newTab')})`}</span>
+          </a>
+        </Button>
+      )}
+      {setup && (
+        <Button asChild variant={setup.state === 'open' ? 'default' : 'outline'} className={wrapButtonClass}>
+          <a href={setup.url!} aria-describedby={titleId} data-setup={setup.state}>
+            <Settings aria-hidden="true" />
+            {t('modules.setup.button')}
+          </a>
+        </Button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A module on the tab "Installed": name, state, short description, the
+ * mark of a module not from VereinOS, at most one hint, "Open" and
+ * "Settings". Details and the care of the module are in the menu.
+ */
+export function ModuleCard({
+  module: m,
+  publisher,
+  job,
+  menu,
+  error,
+  ...hint
+}: HintProps & {
+  module: ModuleInfo;
+  /** Who publishes the module, from its catalog entry; null or undefined when unknown. */
+  publisher?: string | null;
+  /** The running job on this module; it gets a line of its own. */
+  job: ModuleJob | null;
+  menu: MenuAction[];
+  /** The error of the last action of this module from its menu. */
+  error: string;
+}) {
+  const { t, i18n } = useTranslation();
+  const titleId = useId();
+  const lang = i18n.language;
+  const name = moduleName(m, lang);
+  const summary = useModuleSummary()(m.id);
+  return (
+    <article
+      aria-labelledby={titleId}
+      className="flex grow flex-col gap-3 rounded-medium bg-surface-container p-4 text-on-surface"
+      data-module={m.id}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h2 id={titleId} className="text-title-medium wrap-anywhere">
+            <Link
+              to={moduleDetailPath(m.id)}
+              // A 48 px target that keeps the line height of the title.
+              className="-my-3 inline-flex min-h-12 min-w-12 items-center rounded-extra-small hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
+              data-detail-link=""
+            >
+              {name}
+            </Link>
+          </h2>
+          <StateChip module={m} />
+        </div>
+        {/* Pulled into the edges, so the 48 px target does not make the head row taller. */}
+        <ActionMenu label={t('modules.menu', { name })} actions={menu} data="card" className="-my-2 -me-2" />
+      </div>
+      {summary && (
+        <p className="text-body-medium text-on-surface-variant wrap-anywhere" data-summary="">
+          {summary}
+        </p>
+      )}
+      <ThirdPartyChip publisher={publisher} />
+      {job && <CardJobLine job={job} />}
+      <HintLine module={m} titleId={titleId} {...hint} />
+      <ModuleButtons module={m} titleId={titleId} />
+      <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-action-error="">
+        {error}
+      </div>
+    </article>
+  );
+}
+
+/**
+ * A module the core has not set up for sign-in (installed elsewhere, or
+ * storing it failed): with the right "Set up", which installs it again.
+ * A module that wants postal addresses without consent (a move, the CLI)
+ * shows the box with the tick, and "Set up" waits for it. A module
+ * without a surface gets the help on setting up its sign-in.
+ */
+function SignInMissing({
+  titleId,
+  noSurface,
+  onSetUp,
+  askAddress,
+  phoneNote,
+}: {
+  titleId: string;
+  noSurface: boolean;
+  onSetUp?: (addressConsent: boolean) => Promise<void>;
+  askAddress: boolean;
+  phoneNote?: string;
+}) {
+  const { t } = useTranslation();
+  const errorText = useManageErrorText();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const errorId = useId();
+  const errorRef = useRef<HTMLDivElement>(null);
+  const canSetUp = onSetUp !== undefined;
+  const [addressConsent, setAddressConsent] = useState(false);
+  const waitingId = useId();
+  const waiting = askAddress && !addressConsent;
+
+  // Reading the catalog again can take "Set up" away (the entry left it or
+  // lost its surface) before the error arrives; the error then takes the focus.
+  useEffect(() => {
+    if (error && !canSetUp) errorRef.current?.focus();
+  }, [error, canSetUp]);
+
+  async function setUp() {
+    if (!onSetUp || pending || waiting) return;
+    setPending(true);
+    setError('');
+    try {
+      await onSetUp(askAddress && addressConsent);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col items-start gap-2" data-hint="signIn" data-sign-in-missing="">
+      <p className="flex items-start gap-2 text-body-medium">
+        <Info aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-on-surface-variant" />
+        <span>{t('modules.signInMissing')}</span>
+      </p>
+      {onSetUp ? (
+        <>
+          <p className="text-body-medium text-on-surface-variant">{t('modules.setUpHint')}</p>
+          {askAddress && <AddressConsentBox checked={addressConsent} onChange={setAddressConsent} />}
+          <Button
+            variant="outline"
+            className={cn(wrapButtonClass, waiting && 'opacity-38')}
+            onClick={setUp}
+            aria-disabled={pending || waiting || undefined}
+            aria-describedby={[titleId, waiting && waitingId, error && errorId].filter(Boolean).join(' ')}
+            data-set-up=""
+          >
+            {pending ? (
+              <Checking />
+            ) : (
+              <>
+                <KeyRound aria-hidden="true" />
+                {t('modules.setUp')}
+              </>
+            )}
+          </Button>
+          {waiting && <AddressConsentWaiting id={waitingId} />}
+        </>
+      ) : phoneNote ? (
+        <p className="text-body-medium text-on-surface-variant" data-phone-note="">
+          {phoneNote}
+        </p>
+      ) : noSurface ? (
+        <HelpLink href={helpHref('module', 'anmeldung')}>{t('modules.signInHelp')}</HelpLink>
+      ) : (
+        <HelpLink href={helpHref('module', 'nach-dem-installieren')}>{t('modules.setUpHelp')}</HelpLink>
+      )}
+      <div
+        ref={errorRef}
+        id={errorId}
+        tabIndex={-1}
+        aria-live="assertive"
+        aria-atomic="true"
+        className="text-body-medium text-error empty:hidden"
+        data-set-up-error=""
+      >
+        {error}
+      </div>
+    </div>
+  );
+}

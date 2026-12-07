@@ -36,7 +36,7 @@ Der Kern wird jede Nacht zwischen 3 und 4 Uhr gesichert, die Module zwischen 3:3
 
 ## Jetzt sichern {#jetzt-sichern}
 
-Ein einzelnes Modul oder alle Module sicherst du unter **Verwaltung → Module** mit **Sichern** bzw. **Alle Module sichern**, siehe [Starten, anhalten und sichern](/hilfe/module#starten-anhalten). Der Kern selbst und alles zusammen geht im Terminal des Servers, etwa vor einer größeren Änderung:
+Ein einzelnes Modul sicherst du unter **Verwaltung → Module** im Menü seiner Karte (⋮) mit **Sichern**, siehe [Starten, anhalten und sichern](/hilfe/module#starten-anhalten). **Alle Module sichern** steht hier auf der Seite **Backup**: Nach einer Rückfrage bestätigst du mit deinem Passkey; am Handy und während eines anderen Vorgangs der Modulverwaltung ist der Knopf gesperrt. Angehaltene Module mit eigener Datenbank-Software werden übersprungen; ihre letzten Backups bleiben. Der Kern selbst und alles zusammen geht im Terminal des Servers, etwa vor einer größeren Änderung:
 
 ```
 sudo systemctl start vos-core-backup vos-supervisor-backup

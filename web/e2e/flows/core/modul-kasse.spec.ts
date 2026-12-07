@@ -80,8 +80,10 @@ test('Buchungsvorschläge beim Hinzufügen', async ({ page, vos }) => {
   await page.goto('/verwaltung/module');
   await desktopView(page, 'modules', { played: true });
   await expect(page.getByRole('heading', { level: 1, name: t('modules.title') })).toBeVisible();
-  await page.getByRole('button', { name: t('modules.add') }).click();
-  const dialog = page.getByRole('dialog', { name: t('modules.addDialog.title') });
+  // The tab "Add": one card per module of the catalog, "Add" opens its confirmation.
+  await page.locator('[role="tab"][data-tab="add"]').click();
+  await page.locator('button[data-add]').first().click();
+  const dialog = page.getByRole('dialog');
   const section = dialog.getByRole('region', { name: t('modules.ledger.title') });
   await expect(section).toBeVisible();
   await expect(section.getByText(t('modules.ledger.intro', { module: 'Spenden' }))).toBeVisible();
@@ -100,7 +102,7 @@ test('Neue Buchungsvorschläge beim Update', async ({ page, vos }) => {
   await desktopView(page, 'modules', { played: true });
   await page
     .getByRole('article', { name: 'Spenden' })
-    .getByRole('button', { name: t('modules.update.action', { version: '2026.12.1' }) })
+    .locator('button[data-update]')
     .click();
   const dialog = page.getByRole('dialog', { name: t('modules.update.title', { name: 'Spenden' }) });
   const provides = dialog.locator('[data-change="provides"]');

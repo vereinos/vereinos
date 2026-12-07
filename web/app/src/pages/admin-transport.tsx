@@ -5,6 +5,7 @@ import type { TFunction } from 'i18next';
 import { Download, Truck } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { ServerDetails } from '@/components/module-server-details';
 import { useDesktopOnly } from '@/components/desktop-only';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
@@ -1095,6 +1096,7 @@ function Progress({
           <>
             <p className="text-body-large">{t(rolesApplied ? 'transport.progress.failedRolesApplied' : 'transport.progress.failed')}</p>
             {job?.code && <p className="text-body-medium">{codeText(t, job.code)}</p>}
+            {job?.code && <ServerDetails code={job.code} />}
             <HelpLink href={helpHref('transport', 'fehler')}>{t('transport.progress.failHelp')}</HelpLink>
           </>
         ) : !hasFile ? (

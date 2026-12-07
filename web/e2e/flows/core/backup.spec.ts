@@ -163,6 +163,7 @@ test('Backup: Stand', async ({ page, vos }) => {
       },
     }),
   );
+  await page.route('**/api/v1/modules/jobs', (route) => route.fulfill({ json: { jobs: [] } }));
   await page.goto('/verwaltung/backup');
   await expect(page.getByRole('heading', { level: 1, name: t('backup.title') })).toBeVisible();
   await expect(page.locator('[data-backup-banner="warning"]')).toContainText(t('backup.banner.warningTitle'));
@@ -174,6 +175,59 @@ test('Backup: Stand', async ({ page, vos }) => {
   await expect(page.locator('[data-backup-setup]')).toHaveCount(0);
   await expect(page.locator('[data-desktop-only]')).toHaveCount(0);
   await vos.check('Warnung je Teil');
+});
+
+test('Backup: Alle Module sichern', async ({ page, vos }) => {
+  // The core of --core runs without vos-supervisor: the flow plays the jobs
+  // and the start of the backup of all modules.
+  const job = (state: 'running' | 'succeeded') => ({
+    id: 'a'.repeat(32),
+    action: 'backup',
+    module: '',
+    all: true,
+    purge: false,
+    state,
+    code: '',
+    started_at: new Date().toISOString(),
+    finished_at: state === 'running' ? null : new Date().toISOString(),
+  });
+  const run = { started: false, finished: false };
+  await page.route(`**${API}`, (route) =>
+    route.fulfill({ json: { level: 'ok', key: 'ok', supervisor: 'ok', grace: false, parts: [part('core'), part('imkerei')] } }),
+  );
+  await page.route('**/api/v1/modules/jobs', (route) =>
+    route.fulfill({ json: { jobs: run.started ? [job(run.finished ? 'succeeded' : 'running')] : [] } }),
+  );
+  await page.route('**/api/v1/modules/backups', (route) => {
+    run.started = true;
+    return route.fulfill({ status: 202, json: { job: job('running') } });
+  });
+  await page.goto('/verwaltung/backup');
+  const section = page.getByRole('region', { name: t('backup.modules.title') });
+  await expect(section).toBeVisible();
+  const button = section.getByRole('button', { name: t('modules.actions.backupAll') });
+  if (onPhone()) {
+    // Reading works; backing up waits for a computer, said in place.
+    await expect(button).toHaveAttribute('aria-disabled', 'true');
+    await expect(section.locator('[data-locked="phone"]')).toHaveText(t('backup.modules.locked.phone'));
+    await section.scrollIntoViewIfNeeded();
+    await vos.check('Alle Module sichern am Handy');
+    return;
+  }
+  await expect(button).not.toHaveAttribute('aria-disabled');
+  await section.scrollIntoViewIfNeeded();
+  await vos.check('Alle Module sichern');
+  await button.click();
+  const question = page.getByRole('dialog', { name: t('modules.backupAllDialog.title') });
+  await expect(question.getByText(t('modules.backupAllDialog.text'))).toBeVisible();
+  await vos.check('Alle Module sichern: Rückfrage');
+  await question.getByRole('button', { name: t('modules.backupAllDialog.confirm') }).click();
+  await expect(question).toBeHidden();
+  await expect(section.getByRole('region', { name: t('modules.job.backupAll') })).toBeVisible();
+  await expect(button).toHaveAttribute('aria-disabled', 'true');
+  run.finished = true;
+  await expect(section.locator('[data-outcome="succeeded"]')).toContainText(t('modules.job.backedUpAll'));
+  await vos.check('Alle Module sichern: Ergebnis');
 });
 
 test('Backup: Kopie außer Haus', async ({ page, vos }) => {
