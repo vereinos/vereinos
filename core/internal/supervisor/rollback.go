@@ -212,13 +212,19 @@ func rollbackModule(ctx context.Context, env Env, log *slog.Logger, dir, id, ver
 }
 
 // completedRollbackWarning tells what the rollback of the succeeded
-// update r loses.
+// update r loses, with times in the local zone of the server.
 func completedRollbackWarning(r *rollbackMarker) string {
-	started := r.StartedAt.UTC().Format(time.RFC3339)
+	started := localTime(r.StartedAt)
 	data := "The module has no data of its own, so nothing else changes."
 	if r.Snapshot != "" {
-		data = fmt.Sprintf("Its data goes back to the state of %s, when the update began: everything entered or changed in the module since then is lost, and what was deleted in it since then comes back.", started)
+		data = fmt.Sprintf("Its data goes back to the state of %s, when the update began: everything entered or changed in the module since then is lost, and what was deleted in it since then comes back. "+
+			"Members and accounts deleted since then are not deleted in it again this way (the browser does that); do it as after a restore (docs/backup.md).", started)
 	}
 	return fmt.Sprintf("update %s --rollback takes back the succeeded update from %s to %s: version %s runs again. %s Nothing was changed; add --yes to go ahead (possible until %s)",
-		r.ID, r.From, r.To, r.From, data, r.ExpiresAt.UTC().Format(time.RFC3339))
+		r.ID, r.From, r.To, r.From, data, localTime(r.ExpiresAt))
+}
+
+// localTime formats t for a person at the server.
+func localTime(t time.Time) string {
+	return t.Local().Format("2006-01-02 15:04 MST")
 }

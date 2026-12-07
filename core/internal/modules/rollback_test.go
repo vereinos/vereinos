@@ -271,9 +271,11 @@ func TestRollbackSucceeds(t *testing.T) {
 			e.sup.finish(e.sup.jobs[0].ID, JobSucceeded, "")
 			do(t, e.h, "admin", http.MethodGet, JobsPath, "")
 			do(t, e.h, "admin", http.MethodGet, JobsPath, "")
-			if got := e.updates(); !slices.Equal(got, []string{"imkerei 2026.10.0"}) || len(e.rows(t)) != 0 {
+			// The older row was settled first: the module ran its version.
+			if got := e.updates(); !slices.Equal(got, []string{"imkerei 2026.11.0", "imkerei 2026.10.0"}) || len(e.rows(t)) != 0 {
 				t.Fatalf("updates %v, rows %+v", got, e.rows(t))
 			}
+			e.h.replays.Wait()
 			queued, runs := rp.calls()
 			want := []string{"a imkerei 2026-11-10T08:00:00Z"}
 			if !withData {
@@ -284,6 +286,55 @@ func TestRollbackSucceeds(t *testing.T) {
 			}
 			if got := actionsOf(e.aud.all()); got[len(got)-1] != ActionJobFinished {
 				t.Fatalf("audit %v", got)
+			}
+		})
+	}
+}
+
+// An update row whose job the supervisor knows (it runs, or its end is
+// not settled) is never replaced by a rollback: 409 busy, the row stays.
+// A row of a job the supervisor no longer knows is replaced.
+func TestRollbackPendingUpdate(t *testing.T) {
+	const job = "0000000000000000000000000000beef"
+	cases := []struct {
+		name    string
+		jobs    []Job
+		jobsErr error
+		status  int
+	}{
+		{"update runs", []Job{{ID: job, Action: ActionUpdate, Module: "imkerei", State: JobRunning}}, nil, http.StatusConflict},
+		{"update succeeded, manifest not taken over", []Job{{ID: job, Action: ActionUpdate, Module: "imkerei", State: JobSucceeded}}, nil, http.StatusConflict},
+		{"jobs unavailable", nil, ErrStatus, http.StatusConflict},
+		{"job unknown", nil, nil, http.StatusAccepted},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			e, _ := newRollbackEnv(t, true)
+			ctx := context.Background()
+			// An update to 2026.12.0 the module does not run (yet).
+			raw := strings.Replace(updatedManifest, `"version":"2026.11.0"`, `"version":"2026.12.0"`, 1)
+			if err := e.h.insertUpdate(ctx, pendingUpdate{module: "imkerei", version: "2026.12.0", fromVersion: "2026.11.0",
+				sha: ManifestSHA256([]byte(raw)), manifest: []byte(raw), accountID: "a", createdAt: e.clock.now()}); err != nil {
+				t.Fatal(err)
+			}
+			if err := e.h.setUpdateJob(ctx, "imkerei", job); err != nil {
+				t.Fatal(err)
+			}
+			e.prov.updateErr = errors.New("provisioner down")
+			e.sup.jobs, e.sup.jobsErr = tc.jobs, tc.jobsErr
+			rec := do(t, e.h, "admin", http.MethodPost, rollbackPath, `{"version":"2026.10.0"}`)
+			if rec.Code != tc.status {
+				t.Fatalf("%d %s", rec.Code, rec.Body)
+			}
+			rows := e.rows(t)
+			if tc.status == http.StatusConflict {
+				if errorCode(t, rec) != "busy" || len(e.sup.started) != 0 || len(rows) != 1 || rows[0].version != "2026.12.0" || rows[0].jobID != job {
+					t.Fatalf("jobs %+v, rows %+v", e.sup.started, rows)
+				}
+				return
+			}
+			if len(e.sup.started) != 1 || len(rows) != 1 || rows[0].version != "2026.10.0" {
+				t.Fatalf("jobs %+v, rows %+v", e.sup.started, rows)
 			}
 		})
 	}

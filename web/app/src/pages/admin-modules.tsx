@@ -1050,6 +1050,11 @@ export function AdminModulesPage() {
                             error={actionError?.target === m.id ? actionError.text : ''}
                             fresh={m.id === fresh}
                             {...hintFor(m)}
+                            onTakeBack={
+                              canAct && m.managed && m.rollback?.kind === 'interrupted'
+                                ? () => void navigate(moduleDetailPath(m.id))
+                                : undefined
+                            }
                             nextSteps={stepsHintOf(m)}
                           />
                         </li>

@@ -2529,6 +2529,7 @@
       "action": "Auf {{version}} zurücksetzen",
       "takeBack": "Update zurücknehmen",
       "until": "möglich bis {{date}}",
+      "maybeRunning": "Läuft das Update gerade noch auf dem Server, geht das Zurücknehmen erst, wenn es fertig ist.",
       "restorePending": "Das Update ließ sich nicht von selbst zurücknehmen. Die Daten des Moduls müssen aus dem Backup von vor dem Update wiederhergestellt werden; das macht die Person, die den Server betreut. Bis dahin gehen Starten, Sichern und Aktualisieren nicht.",
       "help": "Hilfe: Zurück auf die vorige Version",
       "dialog": {
@@ -2536,10 +2537,12 @@
         "titleTakeBack": "Update von {{name}} zurücknehmen?",
         "text": "{{name}} läuft danach wieder in Version {{version}}. Währenddessen ist es ein paar Minuten nicht erreichbar.",
         "loss": "Alles, was seit {{when}} in diesem Modul eingetragen oder geändert wurde, geht verloren.",
-        "erasures": "Mitglieder und Konten, die seitdem gelöscht wurden, löscht VereinOS danach in diesem Modul erneut.",
+        "dataBack": "{{name}} bekommt seine Daten von vor dem Update am {{when}} zurück.",
+        "erasures": "Was seitdem darin gelöscht wurde, ist wieder da. Mitglieder und Konten, die seitdem gelöscht wurden, löscht VereinOS danach in diesem Modul erneut.",
         "noData": "Das Modul hat keine eigene Datenbank, es geht nichts verloren.",
         "notNow": "Jetzt nicht",
-        "confirm": "Zurücksetzen"
+        "confirm": "Zurücksetzen",
+        "confirmTakeBack": "Zurücknehmen"
       }
     }
   },

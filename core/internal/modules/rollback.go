@@ -73,12 +73,15 @@ func (h *Handler) rollback(w http.ResponseWriter, r *http.Request, p access.Prin
 }
 
 // reserveRollback reads the manifest of the version the rollback in goes
-// back to and stores it as the pending update of the module, replacing
-// an older one, so that settling applies it once the job succeeded. A
-// rollback with data stores when the update began, for the erasures to
-// do again. On failure it returns status and code; then nothing is
-// stored. On success h.updates stays locked until the caller stored the
-// job ID, as for an update.
+// back to and stores it as the pending update of the module, so that
+// settling applies it once the job succeeded. A rollback with data stores
+// when the update began, for the erasures to do again. An older row is
+// settled first; one that stays is replaced only if the supervisor knows
+// no job of it (an update cut off before the core learnt its end), else
+// 409 busy: the row of an update that runs or ran must not get lost. On
+// failure it returns status and code; then nothing is stored. On success
+// h.updates stays locked until the caller stored the job ID, as for an
+// update.
 func (h *Handler) reserveRollback(ctx context.Context, rq requester, in JobRequest) (int, string) {
 	m, raw, err := h.opts.Supervisor.PreviousManifest(ctx, in.Module)
 	if errors.Is(err, ErrNoRollback) {
@@ -98,11 +101,40 @@ func (h *Handler) reserveRollback(ctx context.Context, rq requester, in JobReque
 		u.eraseSince = &since
 	}
 	h.updates.Lock()
+	if status, code := h.replaceableUpdate(ctx, in.Module); code != "" {
+		h.updates.Unlock()
+		return status, code
+	}
 	h.dropUpdate(ctx, in.Module)
 	if err := h.insertUpdate(ctx, u); err != nil {
 		h.updates.Unlock()
 		h.log.ErrorContext(ctx, "modules api: storing the pending rollback failed; the job was not started", "module", in.Module, "err", err)
 		return http.StatusInternalServerError, "internal"
+	}
+	return 0, ""
+}
+
+// replaceableUpdate settles the row of module, if there is one, and
+// reports 409 busy if one stays whose job the supervisor knows, or if it
+// cannot tell. The caller holds h.updates.
+func (h *Handler) replaceableUpdate(ctx context.Context, module string) (int, string) {
+	old, err := h.loadUpdate(ctx, module)
+	if err == nil && old != nil {
+		var jobs []Job
+		jobs, err = h.opts.Supervisor.Jobs(ctx)
+		if err == nil {
+			h.settleLocked(ctx, jobs)
+			if old, err = h.loadUpdate(ctx, module); err == nil && old != nil &&
+				old.jobID != "" && slices.ContainsFunc(jobs, func(j Job) bool { return j.ID == old.jobID }) {
+				h.log.WarnContext(ctx, "modules api: an update of the module runs or is not settled yet; the rollback was not started", "module", module,
+					"version", old.version, "job", old.jobID)
+				return http.StatusConflict, "busy"
+			}
+		}
+	}
+	if err != nil {
+		h.log.ErrorContext(ctx, "modules api: checking the pending update failed; the rollback was not started", "module", module, "err", err)
+		return http.StatusConflict, "busy"
 	}
 	return 0, ""
 }

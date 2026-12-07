@@ -19,14 +19,11 @@ export function hasPrevious(m: ModuleInfo): boolean {
   return m.rollback !== null || m.update === 'restore_pending';
 }
 
-/** Date and time in the language of the page, as the dialog names them. */
-function useWhen(): { date: (iso: string) => string; dateTime: (iso: string) => string } {
+/** Date and time in the language of the page. */
+function useDateTime(): (iso: string) => string {
   const { i18n } = useTranslation();
   const lang = i18n.language;
-  return {
-    date: (iso) => new Intl.DateTimeFormat(lang, { dateStyle: 'long' }).format(new Date(iso)),
-    dateTime: (iso) => new Intl.DateTimeFormat(lang, { dateStyle: 'long', timeStyle: 'short' }).format(new Date(iso)),
-  };
+  return (iso) => new Intl.DateTimeFormat(lang, { dateStyle: 'long', timeStyle: 'short' }).format(new Date(iso));
 }
 
 /**
@@ -46,7 +43,7 @@ export function ModulePrevious({
   onRollback: (rollback: ModuleRollback) => void;
 }) {
   const { t } = useTranslation();
-  const { date } = useWhen();
+  const dateTime = useDateTime();
   const reasonId = useId();
   const r = m.rollback;
 
@@ -80,12 +77,18 @@ export function ModulePrevious({
       </Button>
       {completed && r.until && (
         <p className="text-body-medium text-on-surface-variant" data-rollback-until="">
-          {t('modules.rollback.until', { date: date(r.until) })}
+          {t('modules.rollback.until', { date: dateTime(r.until) })}
         </p>
       )}
       {jobRunning && (
         <p id={reasonId} className="text-body-medium text-on-surface-variant" data-locked="job">
           {t('modules.locked.job')}
+        </p>
+      )}
+      {!completed && !jobRunning && (
+        // An update started on the server itself shows the same way while it runs.
+        <p className="text-body-medium text-on-surface-variant" data-maybe-running="">
+          {t('modules.rollback.maybeRunning')}
         </p>
       )}
       <HelpLink href={ROLLBACK_HELP}>{t('modules.rollback.help')}</HelpLink>
@@ -113,7 +116,7 @@ export function RollbackDialog({
 }) {
   const { t, i18n } = useTranslation();
   const errorText = useManageErrorText();
-  const { dateTime } = useWhen();
+  const dateTime = useDateTime();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const inFlight = useRef(false);
@@ -128,6 +131,10 @@ export function RollbackDialog({
 
   const name = m ? moduleName(m, i18n.language) : '';
   const version = r?.version ?? '';
+  const interrupted = r?.kind === 'interrupted';
+  // Loss: data comes back from before a completed update. After an
+  // interrupted one the module could hardly be used in between.
+  const loss = r?.withData === true && !interrupted;
 
   async function submit() {
     if (inFlight.current) return;
@@ -147,15 +154,22 @@ export function RollbackDialog({
   return (
     <Dialog
       open={m !== null && r !== null}
-      title={t(r?.kind === 'interrupted' ? 'modules.rollback.dialog.titleTakeBack' : 'modules.rollback.dialog.title', { name, version })}
+      title={t(interrupted ? 'modules.rollback.dialog.titleTakeBack' : 'modules.rollback.dialog.title', { name, version })}
       onClose={onClose}
     >
       <p className="text-body-medium">{t('modules.rollback.dialog.text', { name, version })}</p>
-      {r?.withData ? (
+      {loss ? (
         <div className="flex flex-col gap-2 rounded-medium bg-error-container p-4 text-on-error-container" data-rollback-loss="">
           <p id={ids.loss} className="flex items-start gap-2 text-body-medium">
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
             {t('modules.rollback.dialog.loss', { when: dateTime(r.since) })}
+          </p>
+          <p className="text-body-medium">{t('modules.rollback.dialog.erasures')}</p>
+        </div>
+      ) : r?.withData ? (
+        <div className="flex flex-col gap-2" data-rollback-data-back="">
+          <p id={ids.loss} className="text-body-medium">
+            {t('modules.rollback.dialog.dataBack', { name, when: dateTime(r.since) })}
           </p>
           <p className="text-body-medium">{t('modules.rollback.dialog.erasures')}</p>
         </div>
@@ -170,14 +184,14 @@ export function RollbackDialog({
           {t('modules.rollback.dialog.notNow')}
         </Button>
         <Button
-          variant={r?.withData ? 'destructive' : 'default'}
+          variant={loss ? 'destructive' : 'default'}
           className={wrapButtonClass}
           aria-disabled={busy || undefined}
           aria-describedby={[r?.withData && ids.loss, error && ids.error].filter(Boolean).join(' ') || undefined}
           onClick={() => void submit()}
           data-rollback-submit=""
         >
-          {busy ? <Checking /> : t('modules.rollback.dialog.confirm')}
+          {busy ? <Checking /> : t(interrupted ? 'modules.rollback.dialog.confirmTakeBack' : 'modules.rollback.dialog.confirm')}
         </Button>
       </div>
       <div

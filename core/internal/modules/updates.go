@@ -291,9 +291,9 @@ func (h *Handler) applyUpdate(ctx context.Context, u pendingUpdate) {
 }
 
 // replayErasures queues the erasures since u.eraseSince again and clears
-// eraseSince in one transaction, then carries them out at once; a failure
-// of that is logged, the next start of the core carries them out. It
-// reports false if queueing failed: the row then stays for the next
+// eraseSince in one transaction, then carries them out at once in the
+// background; a failure of that is logged, the next start of the core
+// carries them out. It reports false if queueing failed: the row then stays for the next
 // settling.
 func (h *Handler) replayErasures(ctx context.Context, u pendingUpdate) bool {
 	if u.eraseSince == nil || h.opts.QueueReplays == nil {
@@ -313,9 +313,22 @@ func (h *Handler) replayErasures(ctx context.Context, u pendingUpdate) bool {
 	}
 	h.log.InfoContext(ctx, "modules api: queued the erasures undone by a rollback again", "module", u.module, "since", u.eraseSince.UTC().Format(time.RFC3339))
 	if h.opts.RunReplays != nil {
-		if err := h.opts.RunReplays(ctx); err != nil {
-			h.log.ErrorContext(ctx, "modules api: carrying out the erasures undone by a rollback failed; the next start of the core does them", "module", u.module, "err", err)
-		}
+		// Not under h.updates: erasures that hang in a module must not
+		// hold up settling and the start of updates.
+		h.replays.Add(1)
+		go func() {
+			defer h.replays.Done()
+			h.replaying.Lock()
+			defer h.replaying.Unlock()
+			rctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), replayTimeout)
+			defer cancel()
+			if err := h.opts.RunReplays(rctx); err != nil {
+				h.log.ErrorContext(rctx, "modules api: carrying out the erasures undone by a rollback failed; the next start of the core does them", "module", u.module, "err", err)
+			}
+		}()
 	}
 	return true
 }
+
+// replayTimeout bounds carrying out the erasures undone by a rollback.
+const replayTimeout = 10 * time.Minute

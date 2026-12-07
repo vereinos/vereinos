@@ -76,7 +76,7 @@ test('Nach einem Update zurücksetzen', async ({ page, vos }) => {
   await expect(section(page).getByRole('heading', { level: 2, name: t('modules.rollback.title') })).toBeVisible();
   const button = section(page).getByRole('button', { name: t('modules.rollback.action', { version: '2026.10.0' }) });
   await expect(button).toBeVisible();
-  await expect(section(page).getByText(t('modules.rollback.until', { date: when(UNTIL, false) }))).toBeVisible();
+  await expect(section(page).getByText(t('modules.rollback.until', { date: when(UNTIL, true) }))).toBeVisible();
   await expect(section(page)).not.toContainText(/Schnappschuss|Digest/);
   await vos.check('Vorige Version');
 
@@ -104,13 +104,21 @@ test('Nach einem Update zurücksetzen', async ({ page, vos }) => {
 
 test('Unterbrochenes Update zurücknehmen', async ({ page, vos }) => {
   await playCore(page, { update: 'updating', rollback: INTERRUPTED });
-  await page.goto('/verwaltung/module/imkerei');
+  await page.goto('/verwaltung/module');
   await desktopView(page, 'modules', { played: true });
+  const hint = page.locator('[data-hint="unfinished"]');
+  await expect(hint.getByRole('link', { name: t('modules.rollback.help') })).toHaveAttribute('href', '/hilfe/module#vorige-version');
+  await vos.check('Karte mit abgebrochenem Update');
+  await hint.getByRole('button', { name: t('modules.rollback.takeBack') }).click();
+  await expect(page).toHaveURL(/\/verwaltung\/module\/imkerei$/);
   const button = section(page).getByRole('button', { name: t('modules.rollback.takeBack') });
   await expect(button).toBeVisible();
+  await expect(section(page).getByText(t('modules.rollback.maybeRunning'))).toBeVisible();
   await button.click();
   const dialog = page.getByRole('dialog', { name: t('modules.rollback.dialog.titleTakeBack', { name: 'Imkerei' }) });
   await expect(dialog).toBeVisible();
+  await expect(dialog.getByText(t('modules.rollback.dialog.dataBack', { name: 'Imkerei', when: when(SINCE, true) }))).toBeVisible();
+  await expect(dialog.getByRole('button', { name: t('modules.rollback.dialog.confirmTakeBack') })).toBeVisible();
   await vos.check('Dialog zurücknehmen');
   await dialog.getByRole('button', { name: t('modules.rollback.dialog.notNow') }).click();
   await expect(dialog).toBeHidden();

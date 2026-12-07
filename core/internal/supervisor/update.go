@@ -425,7 +425,7 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 	log.Info("module updated", attrs...)
 	fmt.Fprintf(env.Stdout, "Module %s updated from %s to %s.\n", id, st.Version, nm.Version)
 	if kept {
-		fmt.Fprintf(env.Stdout, "Until %s, vos-supervisor update %s --rollback --yes takes it back to %s.\n", back.ExpiresAt.Format(time.RFC3339), id, st.Version)
+		fmt.Fprintf(env.Stdout, "Until %s, vos-supervisor update %s --rollback --yes takes it back to %s.\n", localTime(back.ExpiresAt), id, st.Version)
 	}
 	return nil
 }

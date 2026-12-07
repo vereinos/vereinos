@@ -83,9 +83,19 @@ func TestModulesRollbackWiring(t *testing.T) {
 			if len(queued) != 1 || queued[0].Target != (audit.Target{Type: "module", ID: "imkerei"}) || queued[0].Details["count"] != "1" {
 				t.Fatalf("replay_queued %+v", queued)
 			}
+			// The replays run in the background, outside the lock of settling.
 			var left int
-			if err := f.c.st.DB().QueryRow(`SELECT COUNT(*) FROM erasure_replays`).Scan(&left); err != nil || left != 0 || erased != 1 {
-				t.Fatalf("replays left %d, erasures of the member %d (%v)", left, erased, err)
+			for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+				err := f.c.st.DB().QueryRow(`SELECT COUNT(*) FROM erasure_replays`).Scan(&left)
+				if err == nil {
+					err = f.c.st.DB().QueryRow(`SELECT COUNT(*) FROM erasures WHERE target_type = 'member' AND target_id = ?`, gone.ID).Scan(&erased)
+				}
+				if err == nil && left == 0 && erased == 1 {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("replays left %d, erasures of the member %d (%v)", left, erased, err)
+				}
 			}
 			// Settling again does not queue them twice.
 			f.admin.want(f.admin.do("GET", modules.JobsPath, nil), 200)

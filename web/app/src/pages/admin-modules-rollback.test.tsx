@@ -106,7 +106,7 @@ describe('the section "Previous version"', () => {
     const s = await eventually(() => need(section(), 'section'));
     expect(s.querySelector('h2')?.textContent).toBe('Vorige Version');
     expect(norm(rollbackButton()?.textContent)).toBe('Auf 2026.10.0 zurücksetzen');
-    expect(s.querySelector('[data-rollback-until]')?.textContent).toBe(`möglich bis ${dateTime('de', UNTIL, false)}`);
+    expect(s.querySelector('[data-rollback-until]')?.textContent).toBe(`möglich bis ${dateTime('de', UNTIL, true)}`);
     expect(s.querySelector('a[href="/hilfe/module#vorige-version"]')).not.toBeNull();
     expect(s.textContent).not.toMatch(/schnappschuss|digest/i);
 
@@ -115,6 +115,7 @@ describe('the section "Previous version"', () => {
     expect(dialog.querySelector('[data-rollback-loss]')?.textContent).toContain(
       `Alles, was seit ${dateTime('de', SINCE, true)} in diesem Modul eingetragen oder geändert wurde, geht verloren.`,
     );
+    expect(dialog.querySelector('[data-rollback-loss]')?.textContent).toContain('Was seitdem darin gelöscht wurde, ist wieder da.');
     expect(norm(dialog.querySelector('[data-rollback-submit]')?.textContent)).toBe('Zurücksetzen');
     await click(dialog.querySelector('[data-not-now]'));
     await until(() => openDialog() === undefined);
@@ -134,8 +135,35 @@ describe('the section "Previous version"', () => {
     await until(() => !!rollbackButton());
     expect(norm(rollbackButton()?.textContent)).toBe('Update zurücknehmen');
     expect(section()?.querySelector('[data-rollback-until]')).toBeNull();
+    expect(section()?.querySelector('[data-maybe-running]')).not.toBeNull();
     const dialog = await openRollback();
     expect(dialog.querySelector('h2')?.textContent).toBe('Update von Imkerei zurücknehmen?');
+    // The module could hardly be used during the update: no red loss box.
+    expect(dialog.querySelector('[data-rollback-loss]')).toBeNull();
+    expect(dialog.querySelector('[data-rollback-data-back]')?.textContent).toContain(
+      `Imkerei bekommt seine Daten von vor dem Update am ${dateTime('de', SINCE, true)} zurück.`,
+    );
+    expect(norm(dialog.querySelector('[data-rollback-submit]')?.textContent)).toBe('Zurücknehmen');
+  });
+
+  it('leads from the card of an unfinished update to its page', async () => {
+    setup({ [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [imkerei({ update: 'updating', rollback: INTERRUPTED })] })] });
+    await renderApp({ path: PATH, settings: { scheme: 'system', language: 'de' } });
+    const hint = await eventually(() => need(main()?.querySelector<HTMLElement>('[data-hint="unfinished"]'), 'hint'));
+    expect(hint.querySelector('a[href="/hilfe/module#vorige-version"]')).not.toBeNull();
+    const takeBack = need(hint.querySelector<HTMLButtonElement>('[data-take-back]'), 'take back');
+    expect(norm(takeBack.textContent)).toBe('Update zurücknehmen');
+    await click(takeBack);
+    await until(() => !!main()?.querySelector('[data-module-detail="imkerei"]'));
+    await eventually(() => need(rollbackButton(), 'rollback button'));
+  });
+
+  it('keeps the card of a backup waiting to be restored as it was', async () => {
+    setup({ [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [imkerei({ update: 'restore_pending', rollback: null })] })] });
+    await renderApp({ path: PATH, settings: { scheme: 'system', language: 'de' } });
+    const hint = await eventually(() => need(main()?.querySelector<HTMLElement>('[data-hint="unfinished"]'), 'hint'));
+    expect(hint.querySelector('[data-take-back]')).toBeNull();
+    expect(hint.querySelector('a[href="/hilfe/module#starten-anhalten"]')).not.toBeNull();
   });
 
   it('only explains a backup waiting to be restored', async () => {

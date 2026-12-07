@@ -189,6 +189,10 @@ type Handler struct {
 	// error: settling every poll of the jobs logs it only once. Guarded
 	// by updates.
 	applyFailed map[string]string
+	// replaying runs the queued erasures one at a time, outside updates
+	// (replayErasures); replays waits for them in tests.
+	replaying sync.Mutex
+	replays   sync.WaitGroup
 }
 
 // NewHandler serves GET Prefix and GET BackupsPath for access.SystemRead
