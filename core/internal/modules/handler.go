@@ -3,6 +3,7 @@ package modules
 import (
 	"cmp"
 	"context"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -155,6 +156,20 @@ type Options struct {
 	// Store keeps the updates the core started until they are settled
 	// (updates.go); required.
 	Store *store.Store
+	// Publishers keeps the keys and catalogs of the publishers the
+	// administration subscribes to (PublishersPath); nil, like a nil
+	// Supervisor, answers 503 supervisor_off.
+	Publishers PublisherSupervisor
+	// Notifier tells Managers about a publisher added or removed; both
+	// nil notify nobody.
+	Notifier Notifier
+	// Managers returns the accounts that hold access.ModulesManage.
+	Managers func(ctx context.Context) ([]string, error)
+	// CatalogRoots are the roots the fetch of a catalog trusts, nil for
+	// those of the system; CatalogAllowLoopback lets it reach loopback.
+	// Both only for tests against httptest.
+	CatalogRoots         *x509.CertPool
+	CatalogAllowLoopback bool
 	// Now nil means time.Now; tests set a fake clock.
 	Now func() time.Time
 	// Logger nil means slog.Default().
@@ -176,6 +191,14 @@ type Handler struct {
 	// error: settling every poll of the jobs logs it only once. Guarded
 	// by updates.
 	applyFailed map[string]string
+	// fetcher fetches the catalogs of publishers; fetchMu lets one fetch
+	// run at a time.
+	fetcher *catalogFetcher
+	fetchMu sync.Mutex
+	// after and jitter are time.After and the random start of
+	// RunCatalogFetch; tests replace them.
+	after  func(time.Duration) <-chan time.Time
+	jitter func() time.Duration
 }
 
 // NewHandler serves GET Prefix and GET BackupsPath for access.SystemRead
@@ -200,7 +223,8 @@ func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 	if opts.URLs == nil {
 		opts.URLs = func() map[string]string { return nil }
 	}
-	h := &Handler{opts: opts, auth: auth, log: cmp.Or(opts.Logger, slog.Default()), mux: routes.NewMux(), applyFailed: map[string]string{}}
+	h := &Handler{opts: opts, auth: auth, log: cmp.Or(opts.Logger, slog.Default()), mux: routes.NewMux(), applyFailed: map[string]string{},
+		fetcher: newCatalogFetcher(opts.CatalogRoots, opts.CatalogAllowLoopback), after: time.After, jitter: defaultJitter}
 	h.mux.HandleFunc("GET "+Prefix, h.list)
 	h.mux.HandleFunc("GET "+BackupsPath, h.backups)
 	h.mux.HandleFunc("GET "+CatalogPath, h.manage(false, h.catalog))
@@ -212,6 +236,9 @@ func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/start", h.manage(false, h.moduleJob(ActionStart)))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/stop", h.manage(false, h.moduleJob(ActionStop)))
 	h.mux.HandleFunc("POST "+BackupsPath, h.manage(false, h.backupJob))
+	h.mux.HandleFunc("GET "+PublishersPath, h.manage(false, h.listPublishers))
+	h.mux.HandleFunc("POST "+PublishersPath, h.managePublishers(h.addPublisher))
+	h.mux.HandleFunc("DELETE "+PublishersPath+"/{publisher}", h.managePublishers(h.removePublisher))
 	return h, nil
 }
 

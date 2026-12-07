@@ -1,6 +1,6 @@
 # Modules of other publishers
 
-Most modules come from VereinOS itself. Besides, the person who looks after the server can add publishers your club trusts, for example a service provider who builds a module for you. Their modules then appear under **Administration → Modules** in the tab **Add** next to those of VereinOS.
+Most modules come from VereinOS itself. Besides, you can add publishers your club trusts, for example a service provider who builds a module for you. Their modules then appear under **Administration → Modules** in the tab **Add** next to those of VereinOS.
 
 ## Who publishes a module {#herausgeber}
 
@@ -10,13 +10,31 @@ Every card names the **publisher**: “VereinOS” or the short name of the publ
 
 VereinOS has not checked such a module. It runs sealed off like every module, with the limits and rights it names when you install it, and cannot reach the data of other modules. With these rights, however, it can do anything its publisher has programmed, for example read details about members if it may “Read members”. So install it only if your club trusts the publisher, and read the rights in the dialog carefully. The dialog points this out when you install it and with every update. For every install and update, the audit log records which publisher the module came from.
 
-## Adding a publisher {#vertrauen}
+## Adding a publisher {#abonnieren}
 
-Which publishers the server trusts is decided only by the person who looks after the server: with the publisher's key in the file `/etc/vereinos/allowed_signers`, which only the server's administrator (root) can change. The publisher confirms the fingerprint of the key on a second channel, for example on the phone. It signs its catalog, and the supervisor takes it only with a valid signature:
+Whoever may manage modules adds a publisher under **Administration → Modules** in the tab **Publishers**. The assistant **Add publisher** asks for three details the publisher gives you:
+
+- a **short name**, for example `beekeepers` (lowercase letters, digits and hyphens; never `vereinos`),
+- the **address** of its catalog, starting with `https://`,
+- its **key**, one line starting with `ssh-ed25519`.
+
+The assistant also shows the **fingerprint** of the key in groups of four. If the publisher gave you a fingerprint, for example on the phone, compare it; this is not required but protects against a slipped-in key. To add the publisher you confirm with your passkey; this is not possible at a club terminal. VereinOS then fetches the first catalog right away and shows whether it worked. Its modules then appear under **Add**, marked **Not from VereinOS**.
+
+From then on VereinOS fetches the catalog once a day. The publisher sees the address of your server and the time, no details about members. VereinOS only takes the catalog if it is signed with the publisher's key and not older than the previous one. The list shows for each publisher when the last fetch was and how it went.
+
+Every addition is recorded in the audit log, and everyone who may manage modules gets a notification. A publisher can never replace modules of VereinOS or sign for VereinOS. A module only gets the rights you agree to when installing it, and can be **removed** at any time.
+
+## Ending a subscription {#abo-beenden}
+
+**End subscription** in the list asks first and names the installed modules of the publisher. They keep running but get no more updates. With **Remove** next to each module you take it out entirely. Ending is also recorded in the audit log and reported to everyone who may manage modules.
+
+## Publishers on the server {#vertrauen}
+
+The person who looks after the server can also enter a publisher on the server: with its key in the file `/etc/vereinos/allowed_signers`, which only the server's administrator (root) can change. They import its signed catalog there with a command:
 ```
 sudo -u vereinos-supervisor vos-supervisor catalog import catalog.json
 ```
-Nobody can add a publisher in the administration interface, not even with all rights. If the person deletes the publisher's line again, its modules keep running but get no more updates.
+Such a publisher appears in the tab **Publishers** as **Entered on the server** and can only be removed there. If the person deletes its line again, its modules keep running but get no more updates.
 
 ## Changing the publisher {#wechsel}
 

@@ -90,15 +90,15 @@ async function key(el: Element, k: string) {
 }
 
 describe('tabs of the module page', () => {
-  it('has three tabs with counts and a dot for updates; ?tab= picks one, an unknown value the first', async () => {
+  it('has four tabs with counts and a dot for updates; ?tab= picks one, an unknown value the first', async () => {
     setup();
     await open();
     expect(main().querySelector('[role="tablist"]')).not.toBeNull();
-    expect(tabs().map((t) => norm(t.textContent))).toEqual(['Installiert (2)', 'Hinzufügen (1)', 'Updates • 1']);
+    expect(tabs().map((t) => norm(t.textContent))).toEqual(['Installiert (2)', 'Hinzufügen (1)', 'Updates • 1', 'Anbieter']);
     expect(tabs()[2]!.getAttribute('aria-label')).toBe('Updates, 1 verfügbar');
     expect(selected()).toBe('installed');
     // One tab stop; the panel is labelled by its tab.
-    expect(tabs().map((t) => t.tabIndex)).toEqual([0, -1, -1]);
+    expect(tabs().map((t) => t.tabIndex)).toEqual([0, -1, -1, -1]);
     const panel = main().querySelector('[role="tabpanel"]')!;
     expect(panel.getAttribute('aria-labelledby')).toBe(tabs()[0]!.id);
     expect(tabs()[0]!.getAttribute('aria-controls')).toBe(panel.id);
@@ -125,13 +125,15 @@ describe('tabs of the module page', () => {
     await key(tabs()[1]!, 'ArrowRight');
     expect(selected()).toBe('updates');
     await key(tabs()[2]!, 'ArrowRight');
+    expect(selected()).toBe('publishers');
+    await key(tabs()[3]!, 'ArrowRight');
     expect(selected()).toBe('installed');
     await key(tabs()[0]!, 'ArrowLeft');
-    expect(selected()).toBe('updates');
-    await key(tabs()[2]!, 'Home');
+    expect(selected()).toBe('publishers');
+    await key(tabs()[3]!, 'Home');
     expect(selected()).toBe('installed');
     await key(tabs()[0]!, 'End');
-    expect(selected()).toBe('updates');
+    expect(selected()).toBe('publishers');
   });
 
   it('keeps the tab in the address, so Back brings the previous one back', async () => {

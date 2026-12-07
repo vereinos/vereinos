@@ -331,6 +331,11 @@ type SignIn struct {
 // call sends one request to the supervisor and returns status and body,
 // at most MaxAnswer bytes.
 func (c *Client) call(ctx context.Context, method, url string, body []byte) (int, []byte, error) {
+	return c.callType(ctx, method, url, "application/json", body)
+}
+
+// callType is call with the content type of body.
+func (c *Client) callType(ctx context.Context, method, url, contentType string, body []byte) (int, []byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
 	var rd io.Reader
@@ -343,7 +348,7 @@ func (c *Client) call(ctx context.Context, method, url string, body []byte) (int
 	}
 	req.Header.Set("Accept", "application/json")
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 	}
 	resp, err := c.hc.Do(req)
 	if err != nil {

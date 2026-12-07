@@ -314,5 +314,17 @@
     "moduleSetup": {
       "title": "{{module}} einrichten"
     }
+  },
+  "modules": {
+    "notify": {
+      "added": {
+        "title": "Neuer Modul-Anbieter: {{publisher}}",
+        "text": "Der Anbieter „{{publisher}}“ wurde hinzugefügt (Schlüssel {{fingerprint}}). Seine Module stehen jetzt unter Module → Hinzufügen. Wenn das niemand von euch war, beende das Abo unter Module → Anbieter und sieh im Prüfprotokoll nach."
+      },
+      "removed": {
+        "title": "Abo beendet: {{publisher}}",
+        "text": "Das Abo des Anbieters „{{publisher}}“ wurde beendet. Seine installierten Module laufen weiter, bekommen aber keine Updates mehr."
+      }
+    }
   }
 }

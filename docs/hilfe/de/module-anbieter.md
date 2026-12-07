@@ -1,6 +1,6 @@
 # Module anderer Anbieter
 
-Die meisten Module kommen von VereinOS selbst. Daneben kann die Person, die den Server betreut, Anbieter eintragen, denen euer Verein vertraut, etwa einen Dienstleister, der ein Modul für euch baut. Deren Module stehen dann unter **Verwaltung → Module** im Reiter **Hinzufügen** neben denen von VereinOS.
+Die meisten Module kommen von VereinOS selbst. Daneben könnt ihr Anbieter hinzufügen, denen euer Verein vertraut, etwa einen Dienstleister, der ein Modul für euch baut. Deren Module stehen dann unter **Verwaltung → Module** im Reiter **Hinzufügen** neben denen von VereinOS.
 
 ## Wer ein Modul herausgibt {#herausgeber}
 
@@ -10,13 +10,31 @@ Auf jeder Karte steht der **Herausgeber**: „VereinOS“ oder der Kurzname des 
 
 VereinOS hat ein solches Modul nicht geprüft. Es läuft abgeschottet wie jedes Modul, mit den Grenzen und Rechten, die es beim Installieren nennt, und kommt nicht an die Daten anderer Module. Mit diesen Rechten kann es aber alles tun, was sein Anbieter programmiert hat, etwa Angaben über Mitglieder lesen, wenn es „Mitglieder lesen“ darf. Installiere es deshalb nur, wenn euer Verein dem Anbieter vertraut, und lies die Rechte im Dialog genau. Darauf weist der Dialog beim Installieren und bei jedem Update hin. Im Prüfprotokoll steht bei jedem Installieren und Aktualisieren, von welchem Herausgeber das Modul kam.
 
-## Anbieter eintragen {#vertrauen}
+## Anbieter hinzufügen {#abonnieren}
 
-Welchen Anbietern der Server vertraut, legt allein die Person fest, die den Server betreut: mit dem Schlüssel des Anbieters in der Datei `/etc/vereinos/allowed_signers`, die nur der Administrator des Servers (root) ändern darf. Den Fingerabdruck des Schlüssels bestätigt der Anbieter auf einem zweiten Weg, etwa am Telefon. Er signiert seinen Katalog, und der Supervisor nimmt ihn nur mit gültiger Signatur an:
+Wer Module verwalten darf, fügt einen Anbieter unter **Verwaltung → Module** im Reiter **Anbieter** hinzu. Der Assistent **Anbieter hinzufügen** fragt nach drei Angaben, die dir der Anbieter nennt:
+
+- einem **Kurznamen**, etwa `imkerbund` (Kleinbuchstaben, Ziffern und Bindestriche; nie `vereinos`),
+- der **Adresse** seines Katalogs, die mit `https://` beginnt,
+- seinem **Schlüssel**, einer Zeile, die mit `ssh-ed25519` beginnt.
+
+Der Assistent zeigt dazu den **Fingerabdruck** des Schlüssels in Vierergruppen. Hat dir der Anbieter einen Fingerabdruck genannt, etwa am Telefon, vergleiche ihn; das ist keine Pflicht, schützt aber vor einem untergeschobenen Schlüssel. Zum Hinzufügen bestätigst du dich mit deinem Passkey; an einem Vereinsterminal geht das nicht. Danach holt VereinOS sofort den ersten Katalog und zeigt, ob es geklappt hat. Seine Module stehen dann unter **Hinzufügen**, mit dem Kennzeichen **Nicht von VereinOS**.
+
+Ab dann holt VereinOS den Katalog einmal am Tag. Dabei sieht der Anbieter die Adresse eures Servers und die Uhrzeit, keine Angaben über Mitglieder. Den Katalog nimmt VereinOS nur an, wenn er mit dem Schlüssel des Anbieters unterschrieben ist und nicht älter als der bisherige. In der Liste steht bei jedem Anbieter, wann der letzte Abruf war und wie er ausging.
+
+Jedes Hinzufügen steht im Prüfprotokoll, und alle, die Module verwalten dürfen, bekommen eine Mitteilung. Ein Anbieter kann nie Module von VereinOS ersetzen oder für VereinOS unterschreiben. Ein Modul bekommt nur die Rechte, denen du beim Installieren zustimmst, und lässt sich jederzeit wieder **entfernen**.
+
+## Abo beenden {#abo-beenden}
+
+**Abo beenden** in der Liste fragt nach und nennt die installierten Module des Anbieters. Sie laufen weiter, bekommen aber keine Updates mehr. Über **Entfernen** neben jedem Modul nimmst du es ganz heraus. Auch das Beenden steht im Prüfprotokoll und wird allen gemeldet, die Module verwalten dürfen.
+
+## Anbieter auf dem Server {#vertrauen}
+
+Die Person, die den Server betreut, kann einen Anbieter auch auf dem Server eintragen: mit seinem Schlüssel in der Datei `/etc/vereinos/allowed_signers`, die nur der Administrator des Servers (root) ändern darf. Seinen signierten Katalog spielt sie dort per Befehl ein:
 ```
 sudo -u vereinos-supervisor vos-supervisor catalog import katalog.json
 ```
-In der Verwaltungsoberfläche kann niemand einen Anbieter hinzufügen, auch nicht mit allen Rechten. Löscht die Person die Zeile des Anbieters wieder, laufen seine Module weiter, bekommen aber keine Updates mehr.
+Ein solcher Anbieter steht im Reiter **Anbieter** mit **Auf dem Server eingetragen** und lässt sich nur dort entfernen. Löscht die Person seine Zeile wieder, laufen seine Module weiter, bekommen aber keine Updates mehr.
 
 ## Herausgeber wechseln {#wechsel}
 

@@ -1,0 +1,154 @@
+// The publishers of modules the club subscribed to (Verwaltung → Module →
+// Anbieter): GET, POST and DELETE /api/v1/modules/publishers. Every call
+// needs core.modules.manage; POST and DELETE also a freshly confirmed
+// session (403 reauth_required) and never come from a web terminal.
+import { apiCall } from './api';
+import { isPublisher, PUBLISHER_VEREINOS } from './modules';
+
+const PUBLISHERS = '/api/v1/modules/publishers';
+
+/** Results of a fetch of a catalog; each has a text under modules.publishers.result.<code>. */
+export const FETCH_RESULTS = ['ok', 'unchanged', 'unreachable', 'too_large', 'invalid_signature', 'invalid_catalog'] as const;
+export type FetchResult = (typeof FETCH_RESULTS)[number];
+
+/** The first fetch after adding: a result, or "pending" when it has not ended yet. */
+export type FirstFetch = FetchResult | 'pending';
+
+/** browser: subscribed here; server: entered on the server, cannot end here. */
+export type PublisherSource = 'browser' | 'server';
+
+export interface Publisher {
+  publisher: string;
+  source: PublisherSource;
+  /** The address of the catalog; "" for one entered on the server. */
+  url: string;
+  /** SHA256:<base64> of its key. */
+  fingerprint: string;
+  /** When its valid catalog was issued; null without one. */
+  issued: string | null;
+  lastFetchAt: string | null;
+  /** "" before the first fetch and for one entered on the server. */
+  lastFetchResult: FetchResult | '';
+  /** Its installed modules. */
+  modules: { id: string; name: Record<string, string> }[];
+}
+
+/** The longest address the core takes. */
+export const MAX_URL = 512;
+
+const isString = (v: unknown): v is string => typeof v === 'string';
+const isNullableString = (v: unknown): v is string | null => v === null || isString(v);
+
+function toPublisher(v: unknown): Publisher {
+  const p = (v ?? {}) as Record<string, unknown>;
+  const mods = p.modules;
+  if (
+    !isPublisher(p.publisher) ||
+    p.publisher === PUBLISHER_VEREINOS ||
+    (p.source !== 'browser' && p.source !== 'server') ||
+    !isString(p.url) ||
+    !isString(p.fingerprint) ||
+    !isNullableString(p.issued) ||
+    !isNullableString(p.last_fetch_at) ||
+    !(p.last_fetch_result === '' || (FETCH_RESULTS as readonly unknown[]).includes(p.last_fetch_result)) ||
+    !Array.isArray(mods)
+  ) {
+    throw new Error('invalid publisher');
+  }
+  return {
+    publisher: p.publisher,
+    source: p.source,
+    url: p.url,
+    fingerprint: p.fingerprint,
+    issued: p.issued,
+    lastFetchAt: p.last_fetch_at,
+    lastFetchResult: p.last_fetch_result as FetchResult | '',
+    modules: mods.map((m) => {
+      const x = (m ?? {}) as Record<string, unknown>;
+      if (!isString(x.id) || typeof x.name !== 'object' || x.name === null) throw new Error('invalid module');
+      return { id: x.id, name: x.name as Record<string, string> };
+    }),
+  };
+}
+
+export function toPublishers(body: unknown): Publisher[] {
+  const list = ((body ?? {}) as Record<string, unknown>).publishers;
+  if (!Array.isArray(list)) throw new Error('invalid publishers');
+  return list.map(toPublisher);
+}
+
+/** The publishers; 503 supervisor_off or supervisor_unavailable without supervisor. */
+export async function getPublishers(signal?: AbortSignal): Promise<Publisher[]> {
+  return toPublishers(await apiCall('GET', PUBLISHERS, undefined, signal));
+}
+
+/**
+ * Subscribes to the catalog of a publisher and waits for its first fetch
+ * (at most about 20 seconds, then "pending"). 400 invalid_publisher,
+ * invalid_url, invalid_key; 409 publisher_exists, too_many_publishers.
+ */
+export async function addPublisher(publisher: string, url: string, key: string): Promise<{ publisher: Publisher; firstFetch: FirstFetch }> {
+  const body = (await apiCall('POST', PUBLISHERS, { publisher, url, key }, undefined, 45_000)) as Record<string, unknown> | null;
+  const first = body?.first_fetch;
+  if (first !== 'pending' && !(FETCH_RESULTS as readonly unknown[]).includes(first)) throw new Error('invalid answer');
+  return { publisher: toPublisher(body?.publisher), firstFetch: first as FirstFetch };
+}
+
+/** Ends the subscription; 409 server_managed, 404 not_found. */
+export async function removePublisher(publisher: string): Promise<void> {
+  await apiCall('DELETE', `${PUBLISHERS}/${encodeURIComponent(publisher)}`);
+}
+
+/** Why name cannot be the short name of a publisher, or null. */
+export function publisherNameProblem(name: string): 'empty' | 'vereinos' | 'form' | null {
+  if (name === '') return 'empty';
+  if (name.startsWith(PUBLISHER_VEREINOS)) return 'vereinos';
+  return isPublisher(name) ? null : 'form';
+}
+
+/** Why url cannot be the address of a catalog, or null: https only, no user data, query or fragment. */
+export function catalogUrlProblem(url: string): 'empty' | 'https' | 'form' | null {
+  if (url === '') return 'empty';
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return 'form';
+  }
+  if (u.protocol !== 'https:') return 'https';
+  if (url.length > MAX_URL || u.username || u.password || u.search || url.includes('?') || url.includes('#') || /\s/.test(url) || !u.hostname) {
+    return 'form';
+  }
+  return null;
+}
+
+/** The key blob of "ssh-ed25519 <base64> [comment]" on one line, or null. */
+export function keyBlob(key: string): Uint8Array<ArrayBuffer> | null {
+  const line = key.trim();
+  if (/[\r\n]/.test(line)) return null;
+  const f = line.split(/\s+/);
+  if (f.length < 2 || f.length > 3 || f[0] !== 'ssh-ed25519' || !/^[A-Za-z0-9+/]+={0,2}$/.test(f[1] ?? '')) return null;
+  let bin: string;
+  try {
+    bin = atob(f[1] ?? '');
+  } catch {
+    return null;
+  }
+  const blob = Uint8Array.from(bin, (c) => c.charCodeAt(0));
+  // string "ssh-ed25519" (4 + 11 bytes) and the 32-byte key (4 + 32 bytes).
+  const head = [0, 0, 0, 11, ...Array.from('ssh-ed25519', (c) => c.charCodeAt(0)), 0, 0, 0, 32];
+  if (blob.length !== head.length + 32 || head.some((b, i) => blob[i] !== b)) return null;
+  return blob;
+}
+
+/** SHA256:<base64 without padding> of a key blob, as ssh-keygen -l shows it. */
+export async function fingerprintOf(blob: Uint8Array<ArrayBuffer>): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', blob));
+  return `SHA256:${btoa(String.fromCharCode(...digest)).replace(/=+$/, '')}`;
+}
+
+/** The fingerprint in groups of four after "SHA256:", easier to compare by reading aloud. */
+export function fingerprintGroups(fp: string): string {
+  const body = fp.startsWith('SHA256:') ? fp.slice('SHA256:'.length) : fp;
+  return `SHA256: ${(body.match(/.{1,4}/g) ?? []).join(' ')}`;
+}

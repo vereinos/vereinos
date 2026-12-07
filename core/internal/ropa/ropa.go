@@ -84,6 +84,10 @@ type Options struct {
 	// the names of their kinds of mail; the record of module mail names
 	// them. Nil names none.
 	MailModules func(ctx context.Context) ([]records.MailModule, error)
+	// CatalogSubscriptions reports whether the club subscribed to the
+	// module catalog of another publisher; then the register has the
+	// record records.CatalogFetch. Nil means none.
+	CatalogSubscriptions func(ctx context.Context) (bool, error)
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time
 	// Logger gets failures with module IDs only; nil discards them.
@@ -271,6 +275,15 @@ func (b *Builder) core(ctx context.Context) (*records.Doc, error) {
 			return nil, fmt.Errorf("ropa: mail kinds: %w", err)
 		}
 		doc = records.WithMailKinds(doc, mods)
+	}
+	if b.opts.CatalogSubscriptions != nil {
+		subscribed, err := b.opts.CatalogSubscriptions(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("ropa: catalog subscriptions: %w", err)
+		}
+		if subscribed {
+			doc = records.WithRecord(doc, records.CatalogFetch)
+		}
 	}
 	if b.opts.MemberFields == nil {
 		return doc, nil

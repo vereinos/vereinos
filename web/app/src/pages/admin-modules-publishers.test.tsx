@@ -1,0 +1,322 @@
+import { act } from 'react';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { calls, click, jsonResponse, renderApp, rightsOnly, stubApi, until, warmUp } from '@/test/render';
+import { stubWebAuthn } from '@/test/webauthn';
+
+// Verwaltung → Module → Anbieter: the list, the assistant "Anbieter
+// hinzufügen" and "Abo beenden" (docs/hilfe/de/module-anbieter.md#abonnieren).
+const PATH = '/verwaltung/module?tab=publishers';
+const PUBLISHERS = '/api/v1/modules/publishers';
+const KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8g';
+const GROUPS = 'SHA256: mKqU +0K8 OhKm A8bB Qi9R z0Q5 l7/g 160h IP+r JYST Nj4';
+const URL_ = 'https://katalog.imkerbund.example/catalog.json';
+
+const STOCK = {
+  id: 'stock',
+  name: { de: 'Stockkarte', en: 'Hive card' },
+  version: '2026.11.0',
+  managed: true,
+  installed_at: '2026-11-23T10:00:00Z',
+  state: 'running',
+  sign_in: false,
+  url: null,
+  disturbed: false,
+  resources: { memory_limit_mb: 128, cpu_limit: 1, memory_used_bytes: 0, cpu_percent: 0 },
+};
+
+const imkerbund = (over: Record<string, unknown> = {}) => ({
+  publisher: 'imkerbund',
+  source: 'browser',
+  url: URL_,
+  fingerprint: 'SHA256:mKqU+0K8OhKmA8bBQi9Rz0Q5l7/g160hIP+rJYSTNj4',
+  issued: '2026-12-01T00:00:00Z',
+  last_fetch_at: '2026-12-06T03:00:00Z',
+  last_fetch_result: 'ok',
+  modules: [{ id: 'stock', name: { de: 'Stockkarte', en: 'Hive card' } }],
+  ...over,
+});
+const SERVER = {
+  publisher: 'acme',
+  source: 'server',
+  url: '',
+  fingerprint: 'SHA256:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ',
+  issued: null,
+  last_fetch_at: null,
+  last_fetch_result: '',
+  modules: [],
+};
+
+type Route = (init?: RequestInit) => Response | Promise<Response>;
+
+function setup(routes: Record<string, Route> = {}, list: unknown[] = [imkerbund(), SERVER], rights?: unknown) {
+  return stubApi({
+    rights,
+    routes: {
+      'GET /api/v1/modules': () => jsonResponse({ supervisor: 'ok', modules: [STOCK] }),
+      'GET /api/v1/modules/catalog': () => jsonResponse({ modules: [] }),
+      'GET /api/v1/modules/jobs': () => jsonResponse({ jobs: [] }),
+      [`GET ${PUBLISHERS}`]: () => jsonResponse({ publishers: list }),
+      ...routes,
+    },
+  });
+}
+
+const main = () => document.querySelector('main')!;
+const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
+function openDialog(): HTMLDialogElement {
+  const d = [...document.querySelectorAll('dialog')].find((e) => e.open);
+  if (!d) throw new Error('no open dialog');
+  return d;
+}
+/** The open dialog titled title, above the one that asked for it. */
+function titled(title: string): HTMLDialogElement | undefined {
+  return [...document.querySelectorAll('dialog')].find((e) => e.open && e.querySelector('h2')?.textContent === title);
+}
+const noDialog = () => ![...document.querySelectorAll('dialog')].some((e) => e.open);
+function button(root: ParentNode, text: string): HTMLElement {
+  const b = [...root.querySelectorAll('button, a')].find((e) => norm(e.textContent) === text);
+  if (!b) throw new Error(`no button "${text}" in ${root.textContent}`);
+  return b as HTMLElement;
+}
+async function type(field: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  await act(async () => {
+    const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+const field = (name: string) => openDialog().querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${name}"]`)!;
+const step = () => openDialog().querySelector('[data-wizard-step]')?.getAttribute('data-wizard-step');
+
+async function open(path = PATH) {
+  const app = await renderApp({ path });
+  await until(() => document.querySelector('main [data-publishers="ready"], main [data-publishers="error"]') !== null);
+  return app;
+}
+
+/** Opens the assistant and fills step 2. */
+async function toConfirm(name = 'neu-bund') {
+  await click(main().querySelector('[data-add-publisher]'));
+  expect(step()).toBe('explain');
+  await click(button(openDialog(), 'Weiter'));
+  expect(step()).toBe('details');
+  await type(field('publisher'), name);
+  await type(field('url'), URL_);
+  await type(field('key'), `${KEY} imker@example`);
+  await until(() => openDialog().querySelector('[data-wizard-fingerprint]') !== null);
+  await act(async () => openDialog().querySelector('form')!.requestSubmit());
+  expect(step()).toBe('confirm');
+}
+
+describe('publishers of modules', () => {
+  beforeAll(() => warmUp(PATH));
+
+  it('lists each publisher with address, fingerprint, last fetch and modules; one on the server has no end', async () => {
+    setup();
+    await open();
+    const tab = main().querySelector('[role="tab"][aria-selected="true"]');
+    expect(norm(tab?.textContent)).toBe('Anbieter');
+    const bund = main().querySelector('[data-publisher-entry="imkerbund"]')!;
+    expect(norm(bund.textContent)).toContain(URL_);
+    expect(bund.querySelector('[data-fingerprint]')?.textContent).toBe(GROUPS);
+    expect(bund.querySelector('[data-last-fetch="ok"]')?.textContent).toContain('Katalog geholt');
+    expect(norm(bund.textContent)).toContain('1 Modul');
+    expect(bund.querySelector('[data-end-subscription]')).not.toBeNull();
+
+    const acme = main().querySelector('[data-publisher-entry="acme"]')!;
+    expect(acme.querySelector('[data-server-managed]')?.textContent).toContain('Auf dem Server eingetragen');
+    expect(acme.querySelector('[data-end-subscription]')).toBeNull();
+    expect(acme.querySelector('[data-last-fetch]')).toBeNull();
+  });
+
+  it('shows the tab only to those who manage modules', async () => {
+    setup({}, [], rightsOnly('core.system.read'));
+    await renderApp({ path: PATH });
+    await until(() => document.querySelector('main [role="tab"]') !== null);
+    expect([...main().querySelectorAll('[role="tab"]')].map((t) => t.getAttribute('data-tab'))).not.toContain('publishers');
+    expect(main().querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('data-tab')).toBe('installed');
+    expect(main().querySelector('[data-publishers]')).toBeNull();
+  });
+
+  it('explains, keeps what was typed on "Später" and forgets it on "Jetzt nicht"', async () => {
+    const mock = setup();
+    await open();
+    await click(main().querySelector('[data-add-publisher]'));
+    const explain = openDialog();
+    expect(explain.querySelector('h2')?.textContent).toBe('Anbieter hinzufügen');
+    const text = norm(explain.textContent);
+    expect(text).toContain('fremde Programme');
+    expect(text).toContain('prüft den Anbieter und seine Module nicht');
+    expect(text).toContain('Rechte, denen du beim Hinzufügen zustimmst');
+    expect(text).toContain('sieht die Adresse eures Servers');
+    expect(explain.querySelector('[data-wizard-later]')).not.toBeNull();
+    expect(explain.querySelector('[data-wizard-not-now]')).not.toBeNull();
+
+    await click(button(openDialog(), 'Weiter'));
+    await type(field('publisher'), 'neu-bund');
+    await click(openDialog().querySelector('[data-wizard-later]'));
+    expect(noDialog()).toBe(true);
+    await click(main().querySelector('[data-add-publisher]'));
+    expect(step()).toBe('details');
+    expect(field('publisher').value).toBe('neu-bund');
+
+    await click(openDialog().querySelector('[data-wizard-not-now]'));
+    expect(noDialog()).toBe(true);
+    await click(main().querySelector('[data-add-publisher]'));
+    expect(step()).toBe('explain');
+    await click(button(openDialog(), 'Weiter'));
+    expect(field('publisher').value).toBe('');
+    expect(calls(mock).filter((c) => c.startsWith('POST'))).toEqual([]);
+  });
+
+  it('checks the fields and shows the fingerprint in groups of four with the hint to compare', async () => {
+    setup();
+    await open();
+    await click(main().querySelector('[data-add-publisher]'));
+    await click(button(openDialog(), 'Weiter'));
+    await type(field('publisher'), 'vereinos-x');
+    await type(field('url'), 'http://katalog.example/c.json');
+    await type(field('key'), 'ssh-rsa AAAA');
+    await act(async () => openDialog().querySelector('form')!.requestSubmit());
+    expect(step()).toBe('details');
+    const text = norm(openDialog().textContent);
+    expect(text).toContain('darf nicht mit „vereinos“ beginnen');
+    expect(text).toContain('muss mit https:// beginnen');
+    expect(text).toContain('Füge die ganze Zeile ein');
+    expect(openDialog().querySelector('[data-wizard-fingerprint]')).toBeNull();
+
+    await type(field('key'), KEY);
+    await until(() => openDialog().querySelector('[data-wizard-fingerprint]') !== null);
+    const fp = openDialog().querySelector('[data-wizard-fingerprint]')!;
+    expect(fp.textContent).toContain(GROUPS);
+    expect(fp.textContent).toContain('Wenn der Anbieter dir einen Fingerabdruck genannt hat, vergleiche ihn.');
+  });
+
+  it('adds with the passkey, shows the first fetch and leads to "Hinzufügen"', async () => {
+    stubWebAuthn();
+    let n = 0;
+    const bodies: unknown[] = [];
+    const mock = setup({
+      [`POST ${PUBLISHERS}`]: (init) => {
+        bodies.push(JSON.parse(String(init?.body)));
+        return n++ === 0
+          ? jsonResponse({ error: 'reauth_required' }, 403)
+          : jsonResponse({ publisher: imkerbund({ publisher: 'neu-bund', modules: [] }), first_fetch: 'ok' }, 201);
+      },
+      'POST /api/v1/auth/reauth/begin': () => jsonResponse({ ceremony: 'r1', options: { challenge: 'r' } }),
+      'POST /api/v1/auth/reauth/finish': () => jsonResponse({}),
+    });
+    await open();
+    await toConfirm();
+    expect(norm(openDialog().textContent)).toContain(GROUPS);
+    await click(openDialog().querySelector('[data-wizard-add]'));
+    await until(() => titled('Bitte bestätigen') !== undefined);
+    await click(button(titled('Bitte bestätigen')!, 'Mit Passkey bestätigen'));
+    await until(() => openDialog().querySelector('[data-first-fetch]') !== null);
+    expect(openDialog().querySelector('[data-first-fetch="ok"]')?.textContent).toContain('Der Katalog von neu-bund ist da');
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toEqual({ publisher: 'neu-bund', url: URL_, key: `${KEY} imker@example` });
+    expect(calls(mock).filter((c) => c === `GET ${PUBLISHERS}`).length).toBeGreaterThanOrEqual(2);
+
+    await click(openDialog().querySelector('[data-wizard-to-add]'));
+    expect(noDialog()).toBe(true);
+    expect(main().querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('data-tab')).toBe('add');
+  });
+
+  it('stays on the confirmation without a word when the passkey is cancelled', async () => {
+    stubWebAuthn();
+    setup({ [`POST ${PUBLISHERS}`]: () => jsonResponse({ error: 'reauth_required' }, 403) });
+    await open();
+    await toConfirm();
+    await click(openDialog().querySelector('[data-wizard-add]'));
+    await until(() => titled('Bitte bestätigen') !== undefined);
+    await click(button(titled('Bitte bestätigen')!, 'Abbrechen'));
+    await until(() => step() === 'confirm');
+    expect(openDialog().querySelector('[data-wizard-error]')?.textContent).toBe('');
+  });
+
+  it.each([
+    ['publisher_exists', 409, 'Einen Anbieter mit diesem Kurznamen gibt es schon.'],
+    ['too_many_publishers', 409, 'Euer Verein hat schon 20 Anbieter.'],
+    ['invalid_key', 400, 'Dieser Schlüssel geht nicht.'],
+    ['invalid_url', 400, 'Diese Adresse geht nicht.'],
+    ['invalid_publisher', 400, 'Dieser Kurzname geht nicht'],
+    ['not_in_terminal', 403, 'Das geht nicht an einem Vereinsterminal.'],
+    ['supervisor_unavailable', 503, 'Die Modulverwaltung antwortet gerade nicht.'],
+    ['internal', 500, 'Das hat nicht geklappt.'],
+  ])('names the error %s', async (code, status, text) => {
+    setup({ [`POST ${PUBLISHERS}`]: () => jsonResponse({ error: code }, status) });
+    await open();
+    await toConfirm();
+    await click(openDialog().querySelector('[data-wizard-add]'));
+    await until(() => (openDialog().querySelector('[data-wizard-error]')?.textContent ?? '') !== '');
+    expect(openDialog().querySelector('[data-wizard-error]')?.textContent).toContain(text);
+    expect(step()).toBe('confirm');
+  });
+
+  it.each([
+    ['pending', 'holt den Katalog von neu-bund gerade'],
+    ['unreachable', 'war nicht erreichbar'],
+    ['invalid_signature', 'passt nicht zum Schlüssel'],
+  ])('tells the first fetch %s', async (first, text) => {
+    setup({ [`POST ${PUBLISHERS}`]: () => jsonResponse({ publisher: imkerbund({ publisher: 'neu-bund' }), first_fetch: first }, 201) });
+    await open();
+    await toConfirm();
+    await click(openDialog().querySelector('[data-wizard-add]'));
+    await until(() => openDialog().querySelector('[data-first-fetch]') !== null);
+    expect(openDialog().querySelector(`[data-first-fetch="${first}"]`)?.textContent).toContain(text);
+    await click(openDialog().querySelector('[data-wizard-done]'));
+    expect(noDialog()).toBe(true);
+  });
+
+  it('ends a subscription after asking, names its modules and leads to "Entfernen"', async () => {
+    stubWebAuthn();
+    let n = 0;
+    const mock = setup({
+      [`DELETE ${PUBLISHERS}/imkerbund`]: () => (n++ === 0 ? jsonResponse({ error: 'reauth_required' }, 403) : new Response(null, { status: 204 })),
+      'POST /api/v1/auth/reauth/begin': () => jsonResponse({ ceremony: 'r1', options: { challenge: 'r' } }),
+      'POST /api/v1/auth/reauth/finish': () => jsonResponse({}),
+    });
+    await open();
+    await click(main().querySelector('[data-end-subscription="imkerbund"]'));
+    let dialog = openDialog();
+    expect(dialog.getAttribute('role')).toBe('alertdialog');
+    expect(dialog.querySelector('h2')?.textContent).toBe('Abo bei imkerbund beenden?');
+    expect(norm(dialog.textContent)).toContain('läuft weiter, bekommt aber keine Updates mehr');
+    expect(norm(dialog.querySelector('[data-end-modules]')?.textContent)).toContain('Stockkarte');
+
+    // "Entfernen" opens the dialog of the module instead.
+    await click(dialog.querySelector('[data-end-remove="stock"]'));
+    dialog = openDialog();
+    expect(dialog.querySelector('h2')?.textContent).toContain('Stockkarte');
+    expect(dialog.querySelector('[data-end-modules]')).toBeNull();
+    await click(button(dialog, 'Abbrechen'));
+    expect(calls(mock).some((c) => c.startsWith('DELETE'))).toBe(false);
+
+    await click(main().querySelector('[data-end-subscription="imkerbund"]'));
+    await click(openDialog().querySelector('[data-end-confirm]'));
+    await until(() => titled('Bitte bestätigen') !== undefined);
+    await click(button(titled('Bitte bestätigen')!, 'Mit Passkey bestätigen'));
+    await until(noDialog);
+    expect(calls(mock).filter((c) => c === `DELETE ${PUBLISHERS}/imkerbund`)).toHaveLength(2);
+  });
+
+  it('names a refusal of ending', async () => {
+    setup({ [`DELETE ${PUBLISHERS}/imkerbund`]: () => jsonResponse({ error: 'server_managed' }, 409) });
+    await open();
+    await click(main().querySelector('[data-end-subscription="imkerbund"]'));
+    await click(openDialog().querySelector('[data-end-confirm]'));
+    await until(() => (openDialog().querySelector('[data-end-error]')?.textContent ?? '') !== '');
+    expect(openDialog().querySelector('[data-end-error]')?.textContent).toContain('lässt sich nur dort entfernen');
+  });
+
+  it('offers to try again when the list cannot be loaded, and shows an empty list calmly', async () => {
+    setup({ [`GET ${PUBLISHERS}`]: () => jsonResponse({ error: 'supervisor_unavailable' }, 503) });
+    await open();
+    expect(main().querySelector('[data-publishers-error]')?.textContent).toContain('konnten nicht geladen werden');
+    setup({}, []);
+    await click(button(main(), 'Erneut versuchen'));
+    await until(() => main().querySelector('[data-publishers-empty]') !== null);
+    expect(main().querySelector('[data-publishers-empty]')?.textContent).toContain('noch keinen weiteren Anbieter');
+  });
+});
