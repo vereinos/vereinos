@@ -101,7 +101,7 @@ const job = (state: string) => ({
   finished_at: state === 'running' ? null : '2026-11-23T09:01:00Z',
 });
 
-/** After the install succeeded: the list as given, the outcome with or without "Configure settings now". */
+/** After the install succeeded: the list as given, the finish with or without "Configure settings now". */
 async function installed(after: unknown) {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
   let overview = 0;
@@ -119,8 +119,9 @@ async function installed(after: unknown) {
   });
   await flush();
   await flush();
-  const outcome = main().querySelector('[data-outcome="succeeded"]');
-  expect(outcome?.textContent).toContain('Beiträge ist hinzugefügt.');
+  // Added before the reload: the finish above the tabs, with its next steps.
+  const outcome = main().querySelector('[data-finish-section]');
+  expect(outcome?.querySelector('h2')?.textContent).toBe('Beiträge ist bereit.');
   return outcome!;
 }
 

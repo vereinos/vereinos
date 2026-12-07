@@ -7,10 +7,13 @@ export function GuestRightList({
   rights,
   names,
   data,
+  ids = true,
 }: {
   rights: readonly string[];
   names: Record<string, Record<string, string>>;
   data: string;
+  /** false: names only; the IDs stand under "Details" elsewhere. */
+  ids?: boolean;
 }) {
   const { i18n } = useTranslation();
   return (
@@ -19,7 +22,7 @@ export function GuestRightList({
         <li key={r} data-guest-right={r}>
           <span className="flex flex-col">
             <span>{hintName(names[r], r, i18n.language)}</span>
-            {names[r] && <code className="text-body-small wrap-anywhere opacity-80">{r}</code>}
+            {ids && names[r] && <code className="text-body-small wrap-anywhere opacity-80">{r}</code>}
           </span>
         </li>
       ))}
@@ -35,9 +38,11 @@ export function GuestRightList({
 export function GuestRightsSection({
   rights,
   names,
+  ids = true,
 }: {
   rights: readonly string[];
   names: Record<string, Record<string, string>>;
+  ids?: boolean;
 }) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -48,7 +53,7 @@ export function GuestRightsSection({
         {t('modules.guestRights.title')}
       </h4>
       <p className="text-body-medium text-on-surface-variant">{t('modules.guestRights.intro')}</p>
-      <GuestRightList rights={rights} names={names} data="install" />
+      <GuestRightList rights={rights} names={names} data="install" ids={ids} />
     </section>
   );
 }

@@ -2202,7 +2202,10 @@
       "updateFailed": "{{name}} ließ sich nicht aktualisieren. {{reason}}",
       "dismiss": "Ausblenden",
       "since": "seit {{time}}",
-      "sinceHour": "seit über einer Stunde",
+      "sinceHours_one": "seit über {{count}} Stunde",
+      "sinceHours_other": "seit über {{count}} Stunden",
+      "slow": "Das dauert länger als üblich. Du musst nichts tun. Kommt nach etwa einer Viertelstunde noch kein Ergebnis, bitte die Person, die den Server betreut, nachzusehen.",
+      "slowHelp": "Hilfe: Wenn es lange dauert",
       "usually": "meist 1–2 Minuten",
       "card": {
         "install": "Wird gerade hinzugefügt …",
@@ -2272,7 +2275,7 @@
     },
     "backupAllDialog": {
       "title": "Alle Module sichern?",
-      "text": "Module mit SQLite-Datenbank sind während ihrer Sicherung kurz nicht erreichbar, je nach Datenmenge bis etwa eine Minute. Angehaltene Module mit PostgreSQL-Datenbank werden übersprungen; ihre letzten Backups bleiben.",
+      "text": "Während seiner Sicherung ist ein Modul kurz nicht erreichbar, je nach Datenmenge bis etwa eine Minute. Angehaltene Module, die sich nur im Betrieb sichern lassen, werden übersprungen; ihre letzten Sicherungen bleiben.",
       "confirm": "Alle sichern"
     },
     "locked": {
@@ -2404,7 +2407,6 @@
       "noPermissions": "Braucht keine Rechte in VereinOS.",
       "help": "Hilfe: Modul hinzufügen",
       "dialogTitle": "{{name}} hinzufügen",
-      "dialogIntro": "Das Hinzufügen dauert meist ein bis zwei Minuten. Du kannst die Seite dabei verlassen.",
       "locked": "Während ein Vorgang läuft, lässt sich kein weiteres Modul hinzufügen."
     },
     "database": {
@@ -2453,6 +2455,62 @@
       "finanzen": "Das Kassenbuch des Vereins: Einnahmen und Ausgaben mit Beleg, bis zum Jahresabschluss.",
       "imkerei": "Bienenstände, Völker und Durchsichten festhalten – mit Aufgaben, Behandlungen und Honigverkauf.",
       "spenden": "Spenden an den Verein erfassen und Zuwendungsbestätigungen für das Finanzamt ausstellen."
+    },
+    "wizard": {
+      "step": "Schritt {{n}} von {{m}}",
+      "may": "Was {{name}} darf",
+      "roles": "Rollen",
+      "summary": "Zusammenfassung",
+      "rolesIntro": "Damit jemand mit {{name}} arbeiten kann, braucht er eine Rolle.",
+      "next": "Weiter",
+      "back": "Zurück",
+      "close": "Schließen",
+      "running": "{{name}} wird hinzugefügt",
+      "failed": "Das hat nicht geklappt",
+      "retry": "Nochmal versuchen",
+      "otherRight": "Ein weiteres Recht (unter „Details“)",
+      "comes": "Das kommt hinzu:",
+      "roleNew": "Neue Rolle „{{name}}“",
+      "roleExtended": "Mehr Rechte für die Rolle „{{name}}“",
+      "address": "Das Modul darf Anschriften lesen",
+      "duration": "Das dauert meist 1–2 Minuten, du kannst die Seite dabei verlassen.",
+      "after": "Danach:",
+      "afterSetup": "Einstellungen vornehmen, falls das Modul welche braucht",
+      "afterRoles": "Rollen an Personen vergeben",
+      "afterOpen": "{{name}} öffnen und ausprobieren",
+      "then": "Danach erscheinen hier die nächsten Schritte.",
+      "otherRole": "Ohne Namen (Kennung unter „Details“)",
+      "progress": {
+        "confirmed": "Bestätigt",
+        "adding": "Hinzufügen",
+        "roles": "Rollen anlegen",
+        "done": "Fertig"
+      }
+    },
+    "finish": {
+      "ready": "{{name}} ist bereit.",
+      "title": "Nächste Schritte",
+      "dialogTitle": "Nächste Schritte für {{name}}",
+      "cardHint": "Nächste Schritte ({{done}} von {{total}} erledigt)",
+      "steps": {
+        "setup": "Einstellungen vornehmen",
+        "roles": "Rollen an Personen vergeben",
+        "open": "Öffnen"
+      },
+      "done": "erledigt",
+      "todo": "offen",
+      "rolesHint": "Wähle bei einem Konto die Rolle aus, oder binde die Rolle an eine Gruppe.",
+      "toAccounts": "Zu den Konten",
+      "viewRole": "Zur Rolle „{{name}}“",
+      "open": "{{name}} öffnen",
+      "rolesPending": "Die gewählten Rollen werden angelegt …",
+      "rolesCreated_one": "{{count}} Rolle ist angelegt – noch hat sie niemand.",
+      "rolesCreated_other": "{{count}} Rollen sind angelegt – noch hat sie niemand.",
+      "rolesExtended_one": "{{count}} Rolle hat mehr Rechte bekommen.",
+      "rolesExtended_other": "{{count}} Rollen haben mehr Rechte bekommen.",
+      "later": "Später",
+      "notNow": "Jetzt nicht",
+      "fresh": "neu hinzugefügt"
     }
   },
   "dataExport": {

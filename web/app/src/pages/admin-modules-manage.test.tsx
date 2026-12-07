@@ -4,6 +4,7 @@ import { calls, click, flush, jsonResponse, renderApp, rightsOnly, stubApi, unmo
 import { PHONE, setDevice } from '@/test/media';
 import { type } from '@/test/members';
 import { stubWebAuthn } from '@/test/webauthn';
+import { toSummary } from '@/test/wizard';
 import { JOB_CODES, removeModule, toCatalog, toJob, toJobs } from '@/lib/modules';
 
 const PATH = '/verwaltung/module';
@@ -245,22 +246,41 @@ describe('installing a module', () => {
     await flush();
     const dialog = openDialog()!;
     expect(dialog.querySelector('h2')?.textContent).toBe('Vereinskasse hinzufügen');
+    // Without suggested roles the assistant has two steps; the focus is on the heading of the step.
+    expect(dialog.querySelector('[data-wizard-step]')?.textContent).toBe('Schritt 1 von 2');
+    expect(document.activeElement).toBe(dialog.querySelector('[data-wizard-heading="may"]'));
+    expect(document.activeElement?.textContent).toBe('Was Vereinskasse darf');
+    // In everyday words; the IDs only under "Details".
     expect([...dialog.querySelectorAll('[data-permissions] li')].map((li) => li.textContent)).toEqual([
       'Mitglieder lesen',
       'E-Mails senden',
-      'kasse.unknown',
+      'Ein weiteres Recht (unter „Details“)',
     ]);
+    const ids = dialog.querySelector('[data-wizard-details]')!;
+    expect([...dialog.querySelectorAll('code')].every((c) => ids.contains(c))).toBe(true);
+    expect(ids.textContent).toContain('kasse.unknown');
     expect(dialog.querySelector('a[href="/hilfe/module#installieren"]')).not.toBeNull();
+    expect(dialog.querySelector('[data-install]')).toBeNull();
 
+    await toSummary();
+    expect(dialog.querySelector('[data-wizard-step]')?.textContent).toBe('Schritt 2 von 2');
+    expect(document.activeElement).toBe(dialog.querySelector('[data-wizard-heading="summary"]'));
+    expect(norm(dialog.querySelector('[data-wizard-summary]')?.textContent)).toContain(
+      'Das dauert meist 1–2 Minuten, du kannst die Seite dabei verlassen.',
+    );
     await click(dialog.querySelector('[data-install]'));
     await flush();
     // The version and manifest shown, so the job runs with exactly those.
     expect(JSON.parse(String(posted?.body))).toEqual(KASSE_BINDING);
+    // The assistant shows the progress; "Close" leaves it to the bar.
+    expect(openDialog()?.querySelector('[data-job-progress]')?.textContent).toContain('meist 1–2 Minuten');
+    expect(document.activeElement).toBe(dialog.querySelector('[data-wizard-heading="running"]'));
+    await click(openDialog()!.querySelector('[data-wizard-close]'));
     expect(openDialog()).toBeUndefined();
     const progress = main().querySelector('[data-job="running"]')!;
     expect(progress.textContent).toContain('Vereinskasse wird hinzugefügt …');
-    // The job of the fixture started weeks ago: only "over an hour".
-    expect(norm(progress.querySelector('[data-elapsed]')?.textContent)).toBe('· seit über einer Stunde');
+    // The job of the fixture started weeks ago: only "over n hours".
+    expect(norm(progress.querySelector('[data-elapsed]')?.textContent)).toMatch(/^· seit über \d+ Stunden$/);
     expect(progress.textContent).toContain('meist 1–2 Minuten');
     expect(progress.getAttribute('aria-label')).toBe('Vereinskasse wird hinzugefügt …');
     // The bar stands above the tabs.
@@ -285,9 +305,12 @@ describe('installing a module', () => {
     expect(calls(mock).filter((c) => c === OVERVIEW)).toHaveLength(1);
     await tick(); // done
     expect(main().querySelector('[data-job]')).toBeNull();
-    const outcome = main().querySelector('[data-outcome="succeeded"]')!;
-    expect(outcome.textContent).toContain('Vereinskasse ist hinzugefügt.');
+    // Closed meanwhile: the finish stands above the tabs, its heading with the focus.
+    const outcome = main().querySelector('[data-finish-section]')!;
+    expect(outcome.querySelector('h2')?.textContent).toBe('Vereinskasse ist bereit.');
+    expect(document.activeElement).toBe(outcome.querySelector('h2'));
     expect(outcome.closest('[aria-live="polite"]')).not.toBeNull();
+    expect(main().querySelector('[data-outcome]')).toBeNull();
     expect(calls(mock).filter((c) => c === OVERVIEW)).toHaveLength(2);
     // The new module opens at once, without a restart of the core.
     expect(card('kasse')?.querySelector('a[href="https://kasse-abcdefgh.verein.example/"]')).not.toBeNull();
@@ -309,6 +332,7 @@ describe('installing a module', () => {
     await open('de', 'add');
     await click(main().querySelector('[data-add]'));
     await flush();
+    await toSummary();
     await click(openDialog()!.querySelector('[data-install]'));
     await flush();
     const reauth = openDialog()!;
@@ -334,6 +358,7 @@ describe('installing a module', () => {
     await open('de', 'add');
     await click(main().querySelector('[data-add]'));
     await flush();
+    await toSummary();
     await click(openDialog()!.querySelector('[data-install]'));
     await flush();
     const error = openDialog()!.querySelector<HTMLElement>('[data-install-error]')!;
@@ -373,6 +398,7 @@ describe('installing a module', () => {
     expect(version()).toContain('Version 2026.10.1');
     await click(main().querySelector('[data-add]'));
     await flush();
+    await toSummary();
     const dialog = openDialog()!;
     const installButton = dialog.querySelector<HTMLElement>('[data-install]')!;
     installButton.focus();
@@ -414,6 +440,7 @@ describe('installing a module', () => {
     await open('de', 'add');
     await click(main().querySelector('[data-add]'));
     await flush();
+    await toSummary();
     const dialog = openDialog()!;
     const installButton = dialog.querySelector<HTMLElement>('[data-install]')!;
     installButton.focus();
@@ -440,11 +467,16 @@ describe('installing a module', () => {
     expect(main().querySelector('[data-job="running"]')?.textContent).toContain('Vereinskasse wird hinzugefügt …');
     await tick();
     const outcome = main().querySelector('[data-outcome="failed"]')!;
-    expect(norm(outcome.textContent)).toBe(
+    expect(norm(outcome.querySelector('p')?.textContent)).toBe(
       'Vereinskasse ließ sich nicht hinzufügen. Das Modul ließ sich nicht herunterladen. Prüfe die Internetverbindung des Servers.',
     );
     expect(outcome.querySelector('svg')).not.toBeNull();
-    await click(outcome.querySelector('button[aria-label="Ausblenden"]'));
+    // "Try again" opens the assistant for the same module at its first step.
+    expect(norm(outcome.querySelector('[data-retry]')?.textContent)).toBe('Nochmal versuchen');
+    await click(outcome.querySelector('[data-retry]'));
+    await flush();
+    expect(openDialog()?.querySelector('h2')?.textContent).toBe('Vereinskasse hinzufügen');
+    expect(openDialog()?.querySelector('[data-wizard-step]')?.textContent).toBe('Schritt 1 von 2');
     expect(main().querySelector('[data-outcome]')).toBeNull();
   });
 
@@ -545,6 +577,7 @@ describe('publisher of a module', () => {
     const rights = kasse.querySelector('[data-permissions]')!;
     expect(warning.compareDocumentPosition(rights) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
+    await toSummary();
     await click(kasse.querySelector('[data-install]'));
     await flush();
     expect(JSON.parse(String(posted()?.body))).toEqual({ version: '2026.10.1', manifest_sha256: KASSE_SHA, publisher: 'acme' });
@@ -1473,6 +1506,7 @@ describe.each(['de', 'en'] as const)('module management translations in %s', (la
     await flush();
     await click(app.container.querySelector('[data-add="kasse"]'));
     await flush();
+    await toSummary();
     await click(openDialog()!.querySelector('[data-install]'));
     await flush();
     expect(openDialog()?.querySelector('[data-install-error]')?.textContent).not.toBe('');
@@ -1533,22 +1567,31 @@ describe('a module that reads postal addresses', () => {
       'Mitgliederregister lesen: Namen, Ein-/Austritt und Mitgliedsnummer aller Mitglieder',
     ]);
     expect(list.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const install = button(entry, 'Hinzufügen')!;
-    expect(install.getAttribute('aria-disabled')).toBe('true');
+    // "Next" waits for the tick, with the reason.
+    const next = entry.querySelector<HTMLElement>('[data-wizard-next]')!;
+    expect(next.getAttribute('aria-disabled')).toBe('true');
     const waiting = entry.querySelector<HTMLElement>('[data-address-consent-waiting]')!;
     expect(waiting.textContent).toBe('Bitte zuerst das Häkchen setzen.');
-    expect(install.getAttribute('aria-describedby')?.split(' ')).toContain(waiting.id);
+    expect(next.getAttribute('aria-describedby')?.split(' ')).toContain(waiting.id);
     expect(box.querySelector('a')?.getAttribute('href')).toBe('/hilfe/module#installieren');
-    await click(install);
+    await click(next);
     await flush();
-    expect(posted).toEqual([]);
+    expect(entry.querySelector('[data-wizard-step]')?.textContent).toBe('Schritt 1 von 2');
+    expect(entry.querySelector('[data-install]')).toBeNull();
 
     const check = box.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
     expect(check.checked).toBe(false);
     await click(check);
-    expect(install.hasAttribute('aria-disabled')).toBe(false);
+    expect(next.hasAttribute('aria-disabled')).toBe(false);
     expect(entry.querySelector('[data-address-consent-waiting]')).toBeNull();
-    await click(install);
+    await toSummary();
+    // The summary names it.
+    expect(entry.querySelector('[data-wizard-address]')?.textContent).toBe('Das Modul darf Anschriften lesen');
+    // Back to the first step: the tick is still set.
+    await click(entry.querySelector('[data-wizard-back]'));
+    expect(entry.querySelector<HTMLInputElement>('[data-address-consent-check]')?.checked).toBe(true);
+    await toSummary();
+    await click(button(entry, 'Hinzufügen')!);
     await flush();
     expect(posted).toEqual([{ ...KASSE_BINDING, address_consent: true }]);
   });
@@ -1557,6 +1600,8 @@ describe('a module that reads postal addresses', () => {
     let posted: unknown[] = [];
     let entry = await addDialog(addressCatalog({ address_consented: true }), posted);
     expect(entry.querySelector('[data-address-consent]')).toBeNull();
+    await toSummary();
+    expect(entry.querySelector('[data-wizard-address]')).toBeNull();
     await click(button(entry, 'Hinzufügen')!);
     await flush();
     expect(posted).toEqual([KASSE_BINDING]);
@@ -1637,6 +1682,7 @@ describe('a module that reads postal addresses', () => {
     await open('de', 'add');
     await click(main().querySelector('[data-add]'));
     await flush();
+    await toSummary();
     await click(button(openDialog()!, 'Hinzufügen')!);
     await flush();
     const text = openDialog()?.querySelector('[data-install-error]')?.textContent;

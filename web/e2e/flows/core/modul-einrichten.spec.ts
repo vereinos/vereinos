@@ -101,17 +101,23 @@ async function playModules(page: Page) {
   return state;
 }
 
-/** Adds the test module in the tab "Add", waits for the outcome and goes back to the installed modules. */
+/**
+ * Adds the test module through the assistant in the tab "Add", closes it
+ * while the job runs, waits for the finish above the tabs and goes back
+ * to the installed modules.
+ */
 async function install(page: Page, state: { finished: boolean }) {
   await page.getByRole('tab', { name: startsWith(t('modules.tabs.addPlain')) }).click();
   await page.getByRole('article', { name: 'Testmodul' }).getByRole('button', { name: t('modules.catalog.add') }).click();
   const dialog = page.getByRole('dialog', { name: t('modules.catalog.dialogTitle', { name: 'Testmodul' }) });
+  await dialog.getByRole('button', { name: t('modules.wizard.next') }).click();
   await dialog.locator('button[data-install]').click();
+  await dialog.getByRole('button', { name: t('modules.wizard.close') }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByRole('region', { name: t('modules.job.install', { name: 'Testmodul' }) })).toBeVisible();
   state.finished = true;
-  const outcome = page.locator('[data-outcome="succeeded"]');
-  await expect(outcome).toContainText(t('modules.job.installed', { name: 'Testmodul' }));
+  const outcome = page.locator('[data-finish-section]');
+  await expect(outcome.getByRole('heading', { level: 2 })).toHaveText(t('modules.finish.ready', { name: 'Testmodul' }));
   await page.locator('[role="tab"][data-tab="installed"]').click();
   return outcome;
 }

@@ -36,10 +36,13 @@ export function RoleHintsSection({
   hints,
   selected,
   onChange,
+  ids = true,
 }: {
   hints: readonly RoleHint[];
   selected: readonly string[];
   onChange: (next: string[]) => void;
+  /** false: names only; the IDs stand under "Details" elsewhere (the assistant). */
+  ids?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const introId = useId();
@@ -58,6 +61,7 @@ export function RoleHintsSection({
             <RoleHintRow
               hint={h}
               lang={lang}
+              ids={ids}
               checked={h.allowed && selected.includes(h.role)}
               onToggle={(on) => onChange(on ? [...selected, h.role] : selected.filter((r) => r !== h.role))}
             />
@@ -72,18 +76,21 @@ export function RoleHintsSection({
 function RoleHintRow({
   hint: h,
   lang,
+  ids,
   checked,
   onToggle,
 }: {
   hint: RoleHint;
   lang: string;
+  ids: boolean;
   checked: boolean;
   onToggle: (on: boolean) => void;
 }) {
   const { t } = useTranslation();
   const detailId = useId();
   const extend = h.state === 'extend';
-  const name = extend ? h.roleName : hintName(h.name, h.role, lang);
+  // Without IDs a name the manifest lacks becomes a phrase; the ID stays under "Details".
+  const name = extend ? h.roleName : ids ? hintName(h.name, h.role, lang) : hintName(h.name, '', lang) || t('modules.wizard.otherRole');
   const rights = extend ? h.missing : h.rights;
   return (
     <div
@@ -111,7 +118,7 @@ function RoleHintRow({
         />
         <span className="flex min-w-0 flex-col">
           <span className="wrap-anywhere">{name}</span>
-          <code className="text-body-small wrap-anywhere opacity-80">{h.role}</code>
+          {ids && <code className="text-body-small wrap-anywhere opacity-80">{h.role}</code>}
         </span>
       </label>
       <div id={detailId} className="flex flex-col gap-1 ps-8 text-body-medium">
@@ -124,8 +131,8 @@ function RoleHintRow({
           {rights.map((r) => (
             <li key={r}>
               <span className="flex flex-col">
-                <span>{hintName(h.rightNames[r], r, lang)}</span>
-                {h.rightNames[r] && <code className="text-body-small wrap-anywhere opacity-80">{r}</code>}
+                <span>{ids ? hintName(h.rightNames[r], r, lang) : hintName(h.rightNames[r], '', lang) || t('modules.wizard.otherRight')}</span>
+                {ids && h.rightNames[r] && <code className="text-body-small wrap-anywhere opacity-80">{r}</code>}
               </span>
             </li>
           ))}

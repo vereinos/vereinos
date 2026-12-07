@@ -1,0 +1,216 @@
+import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
+import { Circle, CircleCheck, ExternalLink } from 'lucide-react';
+import { Button } from '@vereinos/ui/components/button';
+import { cn } from '@vereinos/ui/lib/utils';
+import { ACCOUNTS_PATH } from '@/lib/accounts';
+import { nextSteps, type NextStepsEntry } from '@/lib/module-next-steps';
+import type { ModuleInfo } from '@/lib/modules';
+import { roleEditPath, ROLES_PATH } from '@/lib/roles';
+import { Dialog } from './dialog';
+import { SetupNowLink } from './module-dialogs';
+import { wrapButtonClass } from './wrap-button';
+
+/** How taking over the roles chosen with the module went, as far as the finish says it. */
+export type RolesTaken = { kind: 'pending' } | { kind: 'applied'; created: number; extended: number } | { kind: 'failed' };
+
+const linkClass =
+  'inline-flex min-h-12 items-center rounded-small text-primary underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring';
+
+/**
+ * The next steps after adding module m, each with a tick once done: its
+ * settings (with a setup wizard), giving the roles taken over to people
+ * (to the accounts, and each role to look at) and opening it. Without
+ * holders (no core.roles.read) the roles get no tick, only the links.
+ */
+export function NextStepsList({
+  module: m,
+  name,
+  entry,
+  holders,
+  roleName,
+  onOpened,
+}: {
+  module: ModuleInfo;
+  name: string;
+  entry: Pick<NextStepsEntry, 'roles' | 'opened'>;
+  holders: Readonly<Record<string, boolean>> | null;
+  /** The name of a role taken over, for "Look at role". */
+  roleName: (role: string) => string;
+  onOpened: () => void;
+}) {
+  const { t } = useTranslation();
+  const steps = nextSteps(m, entry, holders);
+  if (steps.length === 0) return null;
+  return (
+    <ul className="flex flex-col gap-3" data-next-steps="">
+      {steps.map((s) => {
+        const Icon = s.done ? CircleCheck : Circle;
+        return (
+          <li key={s.kind} className="flex items-start gap-3" data-next-step={s.kind} data-done={s.done === null ? 'unknown' : String(s.done)}>
+            {s.done === null ? (
+              <span aria-hidden="true" className="size-6 shrink-0" />
+            ) : (
+              <Icon aria-hidden="true" className={cn('mt-0.5 size-6 shrink-0', s.done ? 'text-primary' : 'text-on-surface-variant')} />
+            )}
+            <div className="flex min-w-0 flex-col items-start gap-1">
+              <p className="text-body-large">
+                {t(`modules.finish.steps.${s.kind}`)}
+                {s.done !== null && <span className="sr-only">{` (${t(s.done ? 'modules.finish.done' : 'modules.finish.todo')})`}</span>}
+              </p>
+              {s.kind === 'setup' && !s.done && <SetupNowLink name={name} setup={m.setup} />}
+              {s.kind === 'roles' && (
+                <>
+                  {!s.done && <p className="text-body-medium text-on-surface-variant">{t('modules.finish.rolesHint')}</p>}
+                  <Link to={ACCOUNTS_PATH} className={linkClass} data-next-accounts="">
+                    {t('modules.finish.toAccounts')}
+                  </Link>
+                  {entry.roles.map((r) => (
+                    <Link key={r} to={roleEditPath(r)} className={linkClass} data-next-role={r}>
+                      {t('modules.finish.viewRole', { name: roleName(r) })}
+                    </Link>
+                  ))}
+                </>
+              )}
+              {s.kind === 'open' && m.url && (
+                <Button asChild variant={s.done ? 'outline' : 'default'} className={wrapButtonClass}>
+                  <a href={m.url} target="_blank" rel="noopener noreferrer" onClick={onOpened} data-next-open="">
+                    <ExternalLink aria-hidden="true" />
+                    {t('modules.finish.open', { name })}
+                    <span className="sr-only">{` (${t('help.newTab')})`}</span>
+                  </a>
+                </Button>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The line on the roles: created and nobody has them yet, extended, being taken over, or failed. */
+function RolesLine({ roles }: { roles: RolesTaken }) {
+  const { t } = useTranslation();
+  if (roles.kind === 'pending') {
+    return (
+      <p className="text-body-large" data-finish-roles="pending">
+        {t('modules.finish.rolesPending')}
+      </p>
+    );
+  }
+  if (roles.kind === 'failed') {
+    return (
+      <div className="flex flex-col items-start gap-1" data-finish-roles="failed">
+        <p className="text-body-large">{t('modules.roleHints.failed')}</p>
+        <Link to={ROLES_PATH} className={linkClass} data-role-hints-roles="">
+          {t('modules.roleHints.toRoles')}
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <p className="text-body-large" data-finish-roles="applied">
+      {[
+        roles.created > 0 && t('modules.finish.rolesCreated', { count: roles.created }),
+        roles.extended > 0 && t('modules.finish.rolesExtended', { count: roles.extended }),
+      ]
+        .filter(Boolean)
+        .join(' ')}
+    </p>
+  );
+}
+
+/**
+ * The finish after adding a module: "<Name> is ready." (with the focus),
+ * the line on the roles, the next steps, "Later" (the card keeps them)
+ * and "Not now" (hidden). In the assistant while it is open, otherwise
+ * as a section above the tabs.
+ */
+export function ModuleInstallFinish({
+  name,
+  module: m,
+  roles,
+  entry,
+  holders,
+  roleName,
+  onOpened,
+  onLater,
+  onNotNow,
+  level = 3,
+}: {
+  name: string;
+  /** The module as the list read it after the job; undefined until then. */
+  module: ModuleInfo | undefined;
+  roles: RolesTaken | null;
+  entry: Pick<NextStepsEntry, 'roles' | 'opened'>;
+  holders: Readonly<Record<string, boolean>> | null;
+  roleName: (role: string) => string;
+  onOpened: () => void;
+  onLater: () => void;
+  onNotNow: () => void;
+  /** Level of the heading: 3 in the assistant, 2 above the tabs. */
+  level?: 2 | 3;
+}) {
+  const { t } = useTranslation();
+  const Heading = level === 2 ? 'h2' : 'h3';
+  const Sub = level === 2 ? 'h3' : 'h4';
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const titleId = useId();
+  useEffect(() => headingRef.current?.focus(), []);
+  return (
+    <section aria-labelledby={titleId} className="flex flex-col gap-4" data-finish="">
+      <Heading ref={headingRef} id={titleId} tabIndex={-1} className="flex items-start gap-2 text-title-large focus:outline-hidden">
+        <CircleCheck aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-primary" />
+        <span className="wrap-anywhere">{t('modules.finish.ready', { name })}</span>
+      </Heading>
+      {roles && <RolesLine roles={roles} />}
+      {m && nextSteps(m, entry, holders).length > 0 && (
+        <div className="flex flex-col gap-2">
+          <Sub className="text-title-medium">{t('modules.finish.title')}</Sub>
+          <NextStepsList module={m} name={name} entry={entry} holders={holders} roleName={roleName} onOpened={onOpened} />
+        </div>
+      )}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="ghost" className={wrapButtonClass} onClick={onNotNow} data-finish-not-now="">
+          {t('modules.finish.notNow')}
+        </Button>
+        <Button variant="outline" className={wrapButtonClass} onClick={onLater} data-finish-later="">
+          {t('modules.finish.later')}
+        </Button>
+      </div>
+    </section>
+  );
+}
+
+/** The next steps once more, from the hint on the card. */
+export function NextStepsDialog({
+  open,
+  name,
+  children,
+  onLater,
+  onNotNow,
+}: {
+  open: boolean;
+  name: string;
+  /** The list (NextStepsList). */
+  children: ReactNode;
+  onLater: () => void;
+  onNotNow: () => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <Dialog open={open} title={t('modules.finish.dialogTitle', { name })} onClose={onLater}>
+      {children}
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="ghost" className={wrapButtonClass} onClick={onNotNow} data-finish-not-now="">
+          {t('modules.finish.notNow')}
+        </Button>
+        <Button variant="outline" className={wrapButtonClass} onClick={onLater} data-finish-later="">
+          {t('modules.finish.later')}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}

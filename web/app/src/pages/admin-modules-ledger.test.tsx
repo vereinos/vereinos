@@ -123,8 +123,8 @@ describe('booking suggestions when adding a module', () => {
       'Volkspatenschaft sponsorship.hive Personenbezogen: bezieht sich auf einzelne Personen. Ohne Namen, aber Beträge einzelner Vorgänge lassen sich ablesen.',
     ]);
     expect(section.querySelectorAll('[data-ledger-personal]')).toHaveLength(1);
-    // After the guests, before the button.
-    const install = dialog.querySelector('[data-install]')!;
+    // After the guests, before the button of the first step.
+    const install = dialog.querySelector('[data-wizard-next]')!;
     expect(section.compareDocumentPosition(install) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 

@@ -10,6 +10,7 @@ import {
   Hourglass,
   Info,
   KeyRound,
+  ListChecks,
   Settings,
   ShieldAlert,
   TriangleAlert,
@@ -91,14 +92,15 @@ export function ThirdPartyChip({ publisher }: { publisher?: string | null }) {
 }
 
 /** What the single hint line of a card is about, by precedence. */
-export type CardHint = 'failing' | 'unknown' | 'signIn' | 'update' | 'setup' | 'unfinished';
+export type CardHint = 'failing' | 'unknown' | 'signIn' | 'update' | 'setup' | 'unfinished' | 'nextSteps';
 
 /**
  * The one hint a card shows, the most pressing first: disturbed or state
  * unknown, sign-in missing, an update on offer, settings open, an
- * unfinished update. null when nobody needs to act.
+ * unfinished update, the next steps after adding it ("Later"). null when
+ * nobody needs to act.
  */
-export function cardHint(m: ModuleInfo, offer: boolean): CardHint | null {
+export function cardHint(m: ModuleInfo, offer: boolean, nextSteps = false): CardHint | null {
   const state = shownState(m);
   if (state === 'failing') return 'failing';
   if (state === 'unknown') return 'unknown';
@@ -106,6 +108,7 @@ export function cardHint(m: ModuleInfo, offer: boolean): CardHint | null {
   if (offer) return 'update';
   if (m.setup && (m.setup.state === 'open' || m.setup.state === 'later')) return 'setup';
   if (m.update !== '') return 'unfinished';
+  if (nextSteps) return 'nextSteps';
   return null;
 }
 
@@ -132,13 +135,15 @@ export interface HintProps {
   askAddress: boolean;
   /** Said in place of a button the phone leaves out. */
   phoneNote?: string;
+  /** The next steps put off with "Later", k of m done; the button opens them. Cards only. */
+  nextSteps?: { done: number; total: number; onOpen: () => void };
 }
 
 /** The hint line of a card or of the detail page; nothing without a hint. */
 export function HintLine({ module: m, titleId, ...p }: HintProps & { module: ModuleInfo; titleId: string }) {
   const { t } = useTranslation();
   const reasonId = useId();
-  const hint = cardHint(m, p.offer !== null);
+  const hint = cardHint(m, p.offer !== null, p.nextSteps !== undefined && p.nextSteps.done < p.nextSteps.total);
   if (hint === null) return null;
   const line = 'flex items-start gap-2 text-body-medium';
   switch (hint) {
@@ -211,6 +216,21 @@ export function HintLine({ module: m, titleId, ...p }: HintProps & { module: Mod
           <HelpLink href={helpHref('module', 'starten-anhalten')}>{t('modules.actions.help')}</HelpLink>
         </div>
       );
+    case 'nextSteps':
+      return (
+        <div className="flex flex-col items-start gap-1" data-hint={hint}>
+          <Button
+            variant="outline"
+            className={wrapButtonClass}
+            aria-describedby={titleId}
+            onClick={p.nextSteps?.onOpen}
+            data-next-steps-open=""
+          >
+            <ListChecks aria-hidden="true" />
+            {t('modules.finish.cardHint', { done: p.nextSteps?.done ?? 0, total: p.nextSteps?.total ?? 0 })}
+          </Button>
+        </div>
+      );
   }
 }
 
@@ -253,8 +273,11 @@ export function ModuleCard({
   job,
   menu,
   error,
+  fresh = false,
   ...hint
 }: HintProps & {
+  /** Just added: highlighted until the page is loaded again. */
+  fresh?: boolean;
   module: ModuleInfo;
   /** Who publishes the module, from its catalog entry; null or undefined when unknown. */
   publisher?: string | null;
@@ -272,8 +295,12 @@ export function ModuleCard({
   return (
     <article
       aria-labelledby={titleId}
-      className="flex grow flex-col gap-3 rounded-medium bg-surface-container p-4 text-on-surface"
+      className={cn(
+        'flex grow flex-col gap-3 rounded-medium bg-surface-container p-4 text-on-surface',
+        fresh && 'outline-2 outline-offset-2 outline-primary outline-solid motion-safe:transition-[outline-color] motion-safe:duration-1000 motion-safe:starting:outline-transparent',
+      )}
       data-module={m.id}
+      data-fresh={fresh || undefined}
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -288,6 +315,12 @@ export function ModuleCard({
             </Link>
           </h2>
           <StateChip module={m} />
+          {/* The outline says it to the eye only. */}
+          {fresh && (
+            <span className="sr-only" data-fresh-label="">
+              {t('modules.finish.fresh')}
+            </span>
+          )}
         </div>
         {/* Pulled into the edges, so the 48 px target does not make the head row taller. */}
         <ActionMenu label={t('modules.menu', { name })} actions={menu} data="card" className="-my-2 -me-2" />

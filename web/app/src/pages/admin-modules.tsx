@@ -13,9 +13,11 @@ import { availableModules, ModuleCatalog, type CatalogView } from '@/components/
 import { BackToModules, ModuleCare, ModuleDetail, STARTABLE } from '@/components/module-detail';
 import { ModuleActionDialog, RemoveModuleDialog, useManageErrorText, type ModuleQuestion } from '@/components/module-dialogs';
 import { JobBar, JobOutcome } from '@/components/module-job-bar';
+import { ModuleInstallFinish, NextStepsDialog, NextStepsList, type RolesTaken } from '@/components/module-install-finish';
+import { ModuleInstallWizard } from '@/components/module-install-wizard';
 import { ModuleUpdateDialog } from '@/components/module-update-dialog';
 import { ModuleUpdates, type UpdateOffer } from '@/components/module-updates';
-import { RoleHintsDialog, RoleHintsOutcome, type RoleHintsResult } from '@/components/module-role-hints';
+import { RoleHintsDialog, RoleHintsOutcome } from '@/components/module-role-hints';
 import { PageHeading } from '@/components/page-heading';
 import { useReauth } from '@/components/reauth-dialog';
 import { Tabs } from '@/components/tabs';
@@ -26,6 +28,20 @@ import { BACKUP_PATH } from '@/lib/backup';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
 import {
+  clearNextSteps,
+  clearPendingInstall,
+  nextSteps,
+  nextStepsModules,
+  onlyOpenLeft,
+  readNextSteps,
+  readPendingInstall,
+  stepsDone,
+  updateNextSteps,
+  writeNextSteps,
+  writePendingInstall,
+  type PendingInstall,
+} from '@/lib/module-next-steps';
+import {
   applyRoleHints,
   backupModule,
   dismissedUpdate,
@@ -33,6 +49,7 @@ import {
   getCatalog,
   getJobs,
   getModules,
+  hintName,
   installModule,
   needsAddressConsent,
   JOB_POLL_MS,
@@ -42,6 +59,7 @@ import {
   MODULES_PATH,
   openRoleHints,
   removeModule,
+  roleHintChoices,
   roleHintLanguage,
   RIGHT_MODULES_MANAGE,
   startModule,
@@ -54,6 +72,7 @@ import {
   type ModuleTab,
   type RoleHintChoice,
 } from '@/lib/modules';
+import { principalsOf, RIGHT_ROLES_READ, roleGroups } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 
 type Load =
@@ -62,8 +81,18 @@ type Load =
   // failed: the last refresh did not work; the list is the one before.
   | { state: 'ready'; data: ModuleOverview; at: Date; failed: boolean };
 
-/** A job this page follows, with the name to show for its module. */
-type Tracked = { job: ModuleJob; name: Record<string, string> };
+/**
+ * A job this page follows, with the name to show for its module; added:
+ * it adds a module that was not there (not "Set up"), so its success
+ * ends with the finish and its next steps.
+ */
+type Tracked = { job: ModuleJob; name: Record<string, string>; added?: boolean };
+
+/** The assistant for adding module id; jobId once it started its job. round counts "Try again". */
+type Wizard = { id: string; jobId: string | null; round: number };
+
+/** Whether an outcome is the success of adding a module, which the finish shows. */
+const addedOK = (o: Tracked | null): boolean => !!o?.added && o.job.action === 'install' && o.job.state === 'succeeded';
 
 /** Suggested roles to take over once the job of jobId has succeeded. */
 type PendingRoles = { jobId: string; module: string; name: Record<string, string>; choices: RoleHintChoice[] };
@@ -103,6 +132,9 @@ export function AdminModulesPage() {
   const grants = useGrants();
   const { auth } = useAuth();
   const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
+  // An install remembered across a reload belongs to the account that started it.
+  const accountRef = useRef<string | undefined>(undefined);
+  accountRef.current = auth.state === 'ready' ? auth.status.account?.id : undefined;
   const { withReauth, dialog: reauthDialog } = useReauth(totp);
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [busy, setBusy] = useState(true);
@@ -132,7 +164,32 @@ export function AdminModulesPage() {
   const rolesAfter = useRef<PendingRoles | null>(null);
   // Its job succeeded: the roles are taken over now.
   const [rolesDue, setRolesDue] = useState<PendingRoles | null>(null);
-  const [rolesResult, setRolesResult] = useState<RoleHintsResult | null>(null);
+  const [rolesTaken, setRolesTaken] = useState<{ module: string; result: RolesTaken } | null>(null);
+  // Roles chosen before a reload (sessionStorage), due once the catalog names them.
+  const [restoredDue, setRestoredDue] = useState<PendingInstall | null>(null);
+  const [wizard, setWizard] = useState<Wizard | null>(null);
+  // The module just added: on top of "Installed" and highlighted until the page is loaded again.
+  const [fresh, setFresh] = useState<string | null>(null);
+  // The module whose next steps are open again from its card.
+  const [stepsOpen, setStepsOpen] = useState<string | null>(null);
+  // Bumped whenever the next steps kept in this browser change.
+  const [, setStepsVersion] = useState(0);
+  const bumpSteps = useCallback(() => setStepsVersion((n) => n + 1), []);
+  // Who holds the roles taken over with a module: only whether anyone does.
+  const [holders, setHolders] = useState<Record<string, boolean>>({});
+  const modulesRef = useRef<ModuleInfo[]>([]);
+  const focusCard = useRef<string | null>(null);
+
+  // Module id has just been added: its next steps are kept ("Later" until
+  // the person says otherwise) and its card comes first.
+  const addedNow = useCallback(
+    (id: string) => {
+      writeNextSteps(id, { state: 'later', roles: [], opened: false });
+      setFresh(id);
+      bumpSteps();
+    },
+    [bumpSteps],
+  );
   // The roles changed meanwhile: the suggestions of this module once more.
   const [rolesReview, setRolesReview] = useState<{ module: string; name: Record<string, string> } | null>(null);
 
@@ -142,6 +199,11 @@ export function AdminModulesPage() {
     getModules(controller.signal).then(
       (data) => {
         if (controller.signal.aborted) return;
+        modulesRef.current = data.modules;
+        // Next steps of a module that is gone go with it.
+        if (data.supervisor === 'ok') {
+          for (const id of nextStepsModules()) if (!data.modules.some((m) => m.id === id)) clearNextSteps(id);
+        }
         setLoad({ state: 'ready', data, at: new Date(), failed: false });
         setBusy(false);
       },
@@ -190,15 +252,32 @@ export function AdminModulesPage() {
     const controller = new AbortController();
     getJobs(controller.signal).then(
       (jobs) => {
+        if (controller.signal.aborted) return;
         const newest = jobs[0];
-        if (!controller.signal.aborted && newest?.state === 'running') {
-          setRunning((prev) => prev ?? { job: newest, name: {} });
+        // An install this browser started before a reload: its roles are still due.
+        const pending = readPendingInstall(accountRef.current);
+        if (newest?.state === 'running') {
+          const added =
+            pending?.jobId === newest.id || (newest.action === 'install' && !modulesRef.current.some((m) => m.id === newest.module));
+          setRunning((prev) => prev ?? { job: newest, name: {}, added });
+        }
+        if (pending && !(newest?.state === 'running' && newest.id === pending.jobId)) {
+          // It ended while the page was closed.
+          clearPendingInstall();
+          const ended = jobs.find((j) => j.id === pending.jobId);
+          if (ended && ended.state !== 'running') {
+            setOutcome({ job: ended, name: {}, added: true });
+            if (ended.state === 'succeeded') {
+              addedNow(ended.module);
+              if (pending.choices.length > 0) setRestoredDue(pending);
+            }
+          }
         }
       },
       () => undefined,
     );
     return () => controller.abort();
-  }, [canManage]);
+  }, [canManage, addedNow]);
 
   // The catalog feeds the tabs "Add" and "Updates", "Set up" on the cards
   // and the name of a module whose install runs after a reload.
@@ -251,13 +330,24 @@ export function AdminModulesPage() {
           const job = jobs.find((j) => j.id === runningID);
           if (job?.state === 'running') return;
           const due = rolesAfter.current;
+          const pending = readPendingInstall(accountRef.current);
+          if (pending?.jobId === runningID) clearPendingInstall();
           if (due && due.jobId === runningID) {
             rolesAfter.current = null;
-            if (job?.state === 'succeeded') setRolesDue(due);
+            if (job?.state === 'succeeded') {
+              setRolesTaken({ module: due.module, result: { kind: 'pending' } });
+              setRolesDue(due);
+            }
+          } else if (pending?.jobId === runningID && job?.state === 'succeeded' && pending.choices.length > 0) {
+            setRolesTaken({ module: pending.module, result: { kind: 'pending' } });
+            setRestoredDue(pending);
           }
           // Gone means the module management restarted; the list tells the rest.
           setRunning((prev) => {
-            if (prev && job) setOutcome({ job, name: prev.name });
+            if (prev && job) {
+              setOutcome({ job, name: prev.name, added: prev.added });
+              if (prev.added && job.action === 'install' && job.state === 'succeeded') addedNow(job.module);
+            }
             return null;
           });
           setAttempt((n) => n + 1);
@@ -274,11 +364,11 @@ export function AdminModulesPage() {
       clearInterval(timer);
       controller.abort();
     };
-  }, [runningID, reloadCatalog]);
+  }, [runningID, reloadCatalog, addedNow]);
 
   // Remembers the roles chosen with job, to take them over once it succeeded.
   const rolesWith = useCallback((job: ModuleJob, module: string, name: Record<string, string>, choices: RoleHintChoice[]) => {
-    setRolesResult(null);
+    setRolesTaken(null);
     rolesAfter.current = choices.length > 0 ? { jobId: job.id, module, name, choices } : null;
   }, []);
 
@@ -286,8 +376,19 @@ export function AdminModulesPage() {
     async (m: CatalogModule, roles: RoleHintChoice[], addressConsent: boolean) => {
       const job = await withReauth(() => installModule(m, addressConsent));
       rolesWith(job, m.id, m.name, roles);
+      // Only IDs and the rights an extended role had: after a reload the roles are taken from the catalog again.
+      if (accountRef.current) {
+        writePendingInstall({
+          account: accountRef.current,
+          jobId: job.id,
+          module: m.id,
+          choices: roles.map((r) => r.role),
+          fromRights: Object.fromEntries(roles.flatMap((r) => (r.from_rights ? [[r.role, r.from_rights]] : []))),
+        });
+      }
       setOutcome(null);
-      setRunning({ job, name: m.name });
+      setRunning({ job, name: m.name, added: true });
+      setWizard((w) => (w && w.id === m.id ? { ...w, jobId: job.id } : w));
     },
     [rolesWith, withReauth],
   );
@@ -296,26 +397,34 @@ export function AdminModulesPage() {
   // happens; a role that changed meanwhile shows the suggestions anew.
   const applyRoles = useCallback(
     async (due: Omit<PendingRoles, 'jobId'>) => {
+      setRolesTaken({ module: due.module, result: { kind: 'pending' } });
       try {
         await withReauth(() => applyRoleHints(due.module, roleHintLanguage(i18n.language), due.choices));
         setRolesReview(null);
-        setRolesResult({ kind: 'applied', count: due.choices.length });
+        const extended = due.choices.filter((c) => c.from_name !== undefined).length;
+        setRolesTaken({ module: due.module, result: { kind: 'applied', created: due.choices.length - extended, extended } });
+        // Only an added module has next steps; an update leaves them alone.
+        updateNextSteps(due.module, { roles: due.choices.map((c) => c.role) });
+        bumpSteps();
       } catch (err) {
         if (err instanceof ApiError && err.code === 'changed') {
           const mods = await reloadCatalog();
           const entry = mods?.find((c) => c.id === due.module);
           if (entry && openRoleHints(entry.roleHints).length > 0) {
-            setRolesResult(null);
+            setRolesTaken(null);
             setRolesReview({ module: due.module, name: due.name });
             return;
           }
         }
-        if (onError(err) === 'unauthenticated') return;
+        if (onError(err) === 'unauthenticated') {
+          setRolesTaken(null);
+          return;
+        }
         setRolesReview(null);
-        setRolesResult({ kind: 'failed' });
+        setRolesTaken({ module: due.module, result: { kind: 'failed' } });
       }
     },
-    [i18n.language, onError, reloadCatalog, withReauth],
+    [bumpSteps, i18n.language, onError, reloadCatalog, withReauth],
   );
 
   useEffect(() => {
@@ -323,6 +432,23 @@ export function AdminModulesPage() {
     setRolesDue(null);
     void applyRoles(rolesDue);
   }, [rolesDue, applyRoles]);
+
+  // The roles chosen before a reload, as the catalog describes them now.
+  useEffect(() => {
+    if (!restoredDue || !catalog) return;
+    setRestoredDue(null);
+    const entry = catalog.find((c) => c.id === restoredDue.module);
+    // An extended role compares with the rights it had when chosen, so a change since then still shows.
+    const choices = (entry ? roleHintChoices(entry.roleHints, restoredDue.choices) : []).map((c) => {
+      const from = restoredDue.fromRights[c.role];
+      return c.from_rights && from ? { ...c, from_rights: from } : c;
+    });
+    if (!entry || choices.length === 0) {
+      setRolesTaken(null);
+      return;
+    }
+    setRolesDue({ jobId: restoredDue.jobId, module: entry.id, name: entry.name, choices });
+  }, [restoredDue, catalog]);
 
   // Installing again restarts the module with a new sign-in; the core sets
   // up address and client with the job. It installs the catalog entry the
@@ -431,14 +557,96 @@ export function AdminModulesPage() {
     [fail],
   );
 
+  const canReadRoles = grantsHave(grants, RIGHT_ROLES_READ);
+  const listed = load.state === 'ready' ? load.data.modules : [];
+  // The roles taken over with modules whose next steps this browser keeps.
+  const watched = [
+    ...new Set(
+      nextStepsModules()
+        .filter((id) => listed.some((m) => m.id === id))
+        .flatMap((id) => readNextSteps(id)?.roles ?? []),
+    ),
+  ]
+    .sort()
+    .join(',');
+  const loadedAt = load.state === 'ready' ? load.at.getTime() : 0;
+
+  // Whether anyone holds them, as a person or through a group; again with
+  // each load of the list and when the window gets the focus back.
+  useEffect(() => {
+    if (!canReadRoles || watched === '') return;
+    const controller = new AbortController();
+    const roles = watched.split(',');
+    const check = () => {
+      void Promise.all(
+        roles.map((r) =>
+          Promise.all([principalsOf(r, controller.signal), roleGroups(r, controller.signal)]).then(
+            ([people, groups]) => [r, people.length > 0 || groups.length > 0] as const,
+            () => [r, false] as const,
+          ),
+        ),
+      ).then((pairs) => {
+        if (!controller.signal.aborted) setHolders((prev) => ({ ...prev, ...Object.fromEntries(pairs) }));
+      });
+    };
+    check();
+    window.addEventListener('focus', check);
+    return () => {
+      controller.abort();
+      window.removeEventListener('focus', check);
+    };
+  }, [canReadRoles, watched, loadedAt]);
+
+  // The module whose finish is on screen (assistant, section, dialog): its steps stay while it is.
+  const wizardJob =
+    wizard?.jobId != null
+      ? running?.job.id === wizard.jobId
+        ? running.job
+        : outcome?.job.id === wizard.jobId
+          ? outcome.job
+          : null
+      : null;
+  const wizardID = wizard !== null && (wizard.jobId === null || wizardJob !== null) ? wizard.id : null;
+  const wizardOpen = wizardID !== null;
+  const finishShown = wizardID !== null && wizardJob?.state === 'succeeded' ? wizardID : outcome && addedOK(outcome) ? outcome.job.module : stepsOpen;
+
+  // Steps all done: the entry goes, and with it the hint on the card.
+  useEffect(() => {
+    if (load.state !== 'ready') return;
+    let changed = false;
+    for (const id of nextStepsModules()) {
+      const m = load.data.modules.find((x) => x.id === id);
+      const entry = readNextSteps(id);
+      if (!m || !entry || id === finishShown) continue;
+      // Roles still being taken over would come as a step.
+      if ((rolesTaken?.module === id && rolesTaken.result.kind === 'pending') || rolesDue?.module === id || restoredDue?.module === id) continue;
+      const steps = nextSteps(m, entry, canReadRoles ? holders : null);
+      // A hint put off with "Later" also goes once only "Open" is left: the card shows nothing for it.
+      if (steps.every((st) => st.done === true) || (entry.state === 'later' && onlyOpenLeft(steps))) {
+        clearNextSteps(id);
+        changed = true;
+      }
+    }
+    if (changed) bumpSteps();
+  });
+
+  // After the finish the focus goes to the card of the new module.
+  useEffect(() => {
+    const id = focusCard.current;
+    if (!id) return;
+    const link = document.querySelector<HTMLElement>(`article[data-module="${CSS.escape(id)}"] [data-detail-link]`);
+    if (link || !listed.some((m) => m.id === id)) focusCard.current = null;
+    link?.focus();
+  });
+
   if (forbidden) return <Forbidden />;
 
   const lang = i18n.language;
   const time = (d: Date) => new Intl.DateTimeFormat(lang, { timeStyle: 'short' }).format(d);
-  const modules =
-    load.state === 'ready'
-      ? [...load.data.modules].sort((a, b) => moduleName(a, lang).localeCompare(moduleName(b, lang), lang))
-      : [];
+  // By name; the module just added first.
+  const modules = [...listed].sort(
+    (a, b) => Number(b.id === fresh) - Number(a.id === fresh) || moduleName(a, lang).localeCompare(moduleName(b, lang), lang),
+  );
   const entryOf = (id: string) => catalog?.find((c) => c.id === id);
   // The name of a job's module: as installed, as started, as in the catalog, else its ID.
   const nameOf = (tracked: Tracked) => {
@@ -523,6 +731,82 @@ export function AdminModulesPage() {
     items.push({ label: t('modules.remove.action'), data: 'remove', icon: <Trash2 aria-hidden="true" className={icon} />, blocked: jobWhy, onSelect: () => void act(m, () => setRemoving(m)) });
     return items;
   };
+  // The name of role of module id, as its catalog entry suggests it; else the ID.
+  const roleNameOf = (id: string) => (role: string) => {
+    const h = entryOf(id)?.roleHints.find((x) => x.role === role);
+    return h ? h.roleName || hintName(h.name, h.role, lang) : role;
+  };
+  const roleHolders = canReadRoles ? holders : null;
+  const markOpened = (id: string) => {
+    updateNextSteps(id, { opened: true });
+    bumpSteps();
+  };
+  // Closes the finish of module id ("Later", "Not now"): the card on top of "Installed" gets the focus.
+  const closeFinish = (id: string, state: 'later' | 'dismissed') => {
+    updateNextSteps(id, { state });
+    bumpSteps();
+    setWizard(null);
+    setOutcome((o) => (o?.job.module === id ? null : o));
+    setRolesTaken((r) => (r?.module === id && r.result.kind !== 'pending' ? null : r));
+    if (detailId === undefined) {
+      if (tab !== 'installed') selectTab('installed');
+      focusCard.current = id;
+    }
+  };
+  const finishFor = (id: string, name: string, level: 2 | 3) => (
+    <ModuleInstallFinish
+      name={name}
+      module={modules.find((m) => m.id === id)}
+      roles={rolesTaken?.module === id ? rolesTaken.result : null}
+      entry={readNextSteps(id) ?? { roles: [], opened: false }}
+      holders={roleHolders}
+      roleName={roleNameOf(id)}
+      onOpened={() => markOpened(id)}
+      onLater={() => closeFinish(id, 'later')}
+      onNotNow={() => closeFinish(id, 'dismissed')}
+      level={level}
+    />
+  );
+  // The list of next steps of m; null without an entry or with all of them done.
+  const stepsListOf = (m: ModuleInfo) => {
+    const entry = readNextSteps(m.id);
+    if (!entry) return null;
+    const steps = nextSteps(m, entry, roleHolders);
+    if (steps.length === 0 || steps.every((st) => st.done === true)) return null;
+    return (
+      <NextStepsList
+        module={m}
+        name={moduleName(m, lang)}
+        entry={entry}
+        holders={roleHolders}
+        roleName={roleNameOf(m.id)}
+        onOpened={() => markOpened(m.id)}
+      />
+    );
+  };
+  // "Next steps (k of m done)" on the card, after "Later".
+  const stepsHintOf = (m: ModuleInfo) => {
+    const entry = readNextSteps(m.id);
+    if (entry?.state !== 'later') return undefined;
+    const steps = nextSteps(m, entry, roleHolders);
+    // "Open" alone is what the card's own button does: no list for it.
+    if (onlyOpenLeft(steps)) return undefined;
+    const { done, total } = stepsDone(steps);
+    return total > 0 ? { done, total, onOpen: () => setStepsOpen(m.id) } : undefined;
+  };
+  const openWizard = (id: string) => {
+    setActionError(null);
+    setOutcome((o) => (o?.job.module === id ? null : o));
+    setWizard((w) => ({ id, jobId: null, round: (w?.round ?? 0) + 1 }));
+  };
+  // "Try again" after adding failed: the assistant for the same module, while the catalog still offers it.
+  const retryOf = (o: Tracked) => {
+    const entry = entryOf(o.job.module);
+    return o.added && o.job.action === 'install' && o.job.state === 'failed' && canAct && !jobRunning && entry && !entry.installed
+      ? () => openWizard(o.job.module)
+      : undefined;
+  };
+
   const jobOn = (m: ModuleInfo) => (running && (running.job.all || running.job.module === m.id) ? running.job : null);
 
   const status = (
@@ -557,17 +841,35 @@ export function AdminModulesPage() {
       {running && <JobBar ref={progressRef} job={running.job} name={nameOf(running)} />}
       {/* Always there while the list is, so the end of a job is announced where its bar was. */}
       <div aria-live="polite" aria-atomic="true" className="empty:hidden">
-        {outcome && (
-          <JobOutcome
-            job={outcome.job}
-            name={nameOf(outcome)}
-            setup={modules.find((m) => m.id === outcome.job.module)?.setup}
-            onDismiss={() => setOutcome(null)}
-          />
-        )}
+        {outcome &&
+          (addedOK(outcome) ? (
+            // In the assistant while that is open.
+            !(wizardOpen && wizard?.jobId === outcome.job.id) && (
+              <div className="rounded-medium bg-surface-container-high p-4 text-on-surface" data-finish-section="">
+                {finishFor(outcome.job.module, nameOf(outcome), 2)}
+              </div>
+            )
+          ) : (
+            <JobOutcome
+              job={outcome.job}
+              name={nameOf(outcome)}
+              setup={modules.find((m) => m.id === outcome.job.module)?.setup}
+              onDismiss={() => setOutcome(null)}
+              onRetry={retryOf(outcome)}
+            />
+          ))}
       </div>
       <div aria-live="polite" aria-atomic="true" className="empty:hidden">
-        {rolesResult && <RoleHintsOutcome result={rolesResult} onDismiss={() => setRolesResult(null)} />}
+        {rolesTaken && rolesTaken.result.kind !== 'pending' && rolesTaken.module !== finishShown && (
+          <RoleHintsOutcome
+            result={
+              rolesTaken.result.kind === 'applied'
+                ? { kind: 'applied', count: rolesTaken.result.created + rolesTaken.result.extended }
+                : { kind: 'failed' }
+            }
+            onDismiss={() => setRolesTaken(null)}
+          />
+        )}
       </div>
     </>
   );
@@ -618,6 +920,7 @@ export function AdminModulesPage() {
               job={jobOn(m)}
               heading={(name, id) => <PageHeading id={id}>{name}</PageHeading>}
               aside={refreshButton}
+              stepsList={stepsListOf(m)}
               care={
                 canAct && m.managed ? (
                   <ModuleCare
@@ -710,7 +1013,9 @@ export function AdminModulesPage() {
                             job={jobOn(m)}
                             menu={menuFor(m)}
                             error={actionError?.target === m.id ? actionError.text : ''}
+                            fresh={m.id === fresh}
                             {...hintFor(m)}
+                            nextSteps={stepsHintOf(m)}
                           />
                         </li>
                       ))}
@@ -724,7 +1029,7 @@ export function AdminModulesPage() {
                   canAct={canAct}
                   phone={phone}
                   jobRunning={jobRunning}
-                  onInstall={install}
+                  onAdd={openWizard}
                   onReload={reloadCatalog}
                 />
               )}
@@ -732,7 +1037,7 @@ export function AdminModulesPage() {
                 (catalogView.state === 'ready' ? (
                   <ModuleUpdates offers={offers} canAct={canAct} phone={phone} jobRunning={jobRunning} onOpen={openUpdate} />
                 ) : (
-                  <ModuleCatalog catalog={catalogView} canAct={false} phone={false} jobRunning={false} onInstall={install} onReload={reloadCatalog} />
+                  <ModuleCatalog catalog={catalogView} canAct={false} phone={false} jobRunning={false} onAdd={openWizard} onReload={reloadCatalog} />
                 ))}
             </Tabs>
           </>
@@ -775,6 +1080,20 @@ export function AdminModulesPage() {
           target?.focus();
         }}
       />
+      <ModuleInstallWizard
+        id={wizardID}
+        round={wizard?.round ?? 0}
+        entry={wizard ? catalog?.find((c) => c.id === wizard.id && !c.installed) : undefined}
+        job={wizardJob}
+        finish={wizard && wizardJob?.state === 'succeeded' ? finishFor(wizard.id, nameOf({ job: wizardJob, name: {} }), 3) : null}
+        onClose={() => {
+          if (wizard && wizardJob?.state === 'succeeded') closeFinish(wizard.id, 'later');
+          else setWizard(null);
+        }}
+        onInstall={install}
+        onReload={reloadCatalog}
+        onRetry={wizardJob ? retryOf({ job: wizardJob, name: {}, added: true }) : undefined}
+      />
       <RoleHintsDialog
         open={rolesReview !== null && !desktop.blocked}
         name={rolesReview ? moduleName({ id: rolesReview.module, name: rolesReview.name }, lang) : ''}
@@ -782,6 +1101,35 @@ export function AdminModulesPage() {
         onApply={(choices) => (rolesReview ? applyRoles({ ...rolesReview, choices }) : Promise.resolve())}
         onClose={() => setRolesReview(null)}
       />
+      <NextStepsDialog
+        open={stepsOpen !== null && modules.some((m) => m.id === stepsOpen)}
+        name={stepsOpen ? moduleName(modules.find((m) => m.id === stepsOpen) ?? { id: stepsOpen, name: {} }, lang) : ''}
+        onLater={() => setStepsOpen(null)}
+        onNotNow={() => {
+          if (stepsOpen) {
+            updateNextSteps(stepsOpen, { state: 'dismissed' });
+            // Its button on the card goes away: the focus goes to the card.
+            focusCard.current = stepsOpen;
+          }
+          bumpSteps();
+          setStepsOpen(null);
+        }}
+      >
+        {(() => {
+          const m = stepsOpen ? modules.find((x) => x.id === stepsOpen) : undefined;
+          const entry = m && readNextSteps(m.id);
+          return m && entry ? (
+            <NextStepsList
+              module={m}
+              name={moduleName(m, lang)}
+              entry={entry}
+              holders={roleHolders}
+              roleName={roleNameOf(m.id)}
+              onOpened={() => markOpened(m.id)}
+            />
+          ) : null;
+        })()}
+      </NextStepsDialog>
       {reauthDialog}
     </div>
   );

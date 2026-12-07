@@ -71,12 +71,14 @@ test('Anschriften beim Hinzufügen', async ({ page, vos }) => {
   await expect(box.getByText(t('modules.permissions.core_register_address'))).toBeVisible();
   const check = box.getByRole('checkbox', { name: t('modules.addDialog.addressConsent') });
   await expect(check).not.toBeChecked();
-  const install = dialog.locator('button[data-install]');
-  await expect(install).toHaveAttribute('aria-disabled', 'true');
+  // The first step of the assistant: "Next" waits for the tick, with the reason.
+  const next = dialog.locator('button[data-wizard-next]');
+  await expect(next).toHaveAttribute('aria-disabled', 'true');
+  await expect(dialog.locator('[data-address-consent-waiting]')).toHaveText(t('modules.addDialog.addressConsentNeeded'));
   await box.scrollIntoViewIfNeeded();
   await vos.check('Hinzufügen ohne Häkchen');
   await check.check();
-  await expect(install).not.toHaveAttribute('aria-disabled');
+  await expect(next).not.toHaveAttribute('aria-disabled');
   await vos.check('Hinzufügen mit Häkchen');
 });
 

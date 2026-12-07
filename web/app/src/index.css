@@ -4,6 +4,19 @@
 /* web/ui is linked through node_modules, which Tailwind skips by default. */
 @source '../../ui/src';
 
+/* A bar without a percentage: a third of the track wanders from start to end and begins again. */
+@theme {
+  --animate-indeterminate: vos-indeterminate 1.8s ease-in-out infinite;
+  @keyframes vos-indeterminate {
+    from {
+      translate: -100% 0;
+    }
+    to {
+      translate: 300% 0;
+    }
+  }
+}
+
 /*
  * Whatever the browser scrolls into view (focus, anchors, scrollIntoView)
  * stays clear of the sticky top bar (h-16, BAR_HEIGHT in web/topbar) and,
