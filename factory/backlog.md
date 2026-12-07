@@ -12,6 +12,14 @@ Am 2026-12-02 hat der Maintainer die Fabrik angehalten und das Backlog neu schne
 - Kosmetischer Kleinkram und „Später“-Ideen aus Specs stehen in `factory/ideen.md`, nicht hier. Niedrige Review-Befunde behebt der Builder im selben Job oder sie entfallen (Entscheidung 2026-11-03); neue Backlog-Zeilen gibt es nur für falsche Zahlen, Sicherheit/Datenschutz oder Bedienblockaden.
 - Diesen Schnitt (was ist zwingend, was später, was raus) wiederholt der Orchestrator von selbst in vernünftigen Abständen und meldet das Ergebnis (Maintainer 2026-12-02).
 
+### Stapel 2 – nächstes Release nach 2026.12.0 (Maintainer 2026-12-07)
+
+Release 2026.12.0 ist auf der VM getestet (keine Fehler). Anlass: Die Modul-Installation ist unübersichtlich. Vorschlag des Bedien-Reviews in `factory/jobs/_modulliste-ux/vorschlag.md`. Entscheidungen 2026-12-07: alle drei Jobs; technische Angaben auf eigener Detailseite je Modul; am Handy nur lesen; „Alle Module sichern“ zieht auf die Seite „Datensicherung“ (Verweis im Menü ⋮). Keine echten Fortschrittsschritte vom Supervisor.
+
+- [~] Kern Modulseite gliedern: Reiter Installiert / Hinzufügen / Updates, kompakte Karte (Name, Zustand, Kurzbeschreibung falls vorhanden, höchstens eine Hinweiszeile, Öffnen, Einstellungen, Menü ⋮), Detailseite je Modul mit zugeklappten technischen Angaben, Leiste für laufende Vorgänge, Texte ohne Technik, Handy nur lesen, „Alle Module sichern“ auf „Datensicherung“ (≤ 8 AK) (job modulseite-gliedern-98b3)
+- [~] Kern Kurzbeschreibung je Modul: Manifestfeld `summary` (de/en), Prüfung im SDK-Schema und `vos module validate`, Feld im Katalog-/Modul-API, Texte für die fünf Module (≤ 6 AK) (job modul-kurzbeschreibung-cc2b)
+- [ ] Kern Installations-Assistent: Schritte „Was das Modul darf“, „Rollen“, „Zusammenfassung“, Fortschritt mit verstrichener Zeit („meist 1–2 Minuten“), Abschluss mit nächsten Schritten (Einstellungen, Rollen an Personen vergeben mit Link, Öffnen), „Später“/„Jetzt nicht“ – nach dem Job „Modulseite gliedern“ (≤ 8 AK)
+
 ### Stapel 1 – zwingend fürs nächste Release
 
 **Stapel 1 ist komplett gemergt (2026-12-07, letzter Job: Finanzen Sammeljob `e0b9b354`).** Die Fabrik startet bis zum Release keine neuen Jobs; offen sind nur noch die Schritte des Maintainers darunter.
