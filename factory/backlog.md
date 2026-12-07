@@ -42,8 +42,8 @@ Die Liste „Nachträglich prüfen“ ist in `factory/nachpruefung.md` in 12 The
 ### Schritte des Maintainers fürs Release
 
 - [ ] Installation: Abnahme auf einer echten Debian-13-VM (Akzeptanzkriterium 11 aus debian-paket-ad94) – `install.sh` von Anfang bis Ende, Modul aus dem Katalog installieren, Backup erstellen; Ergebnis in `docs/installation.md`
-- [ ] Release: Images `codeberg.org/oerm/vereinos-chat` und `vereinos-imkerei` bauen und veröffentlichen (Mensch), bevor ein `.deb` sie im Katalog anbietet
-- [ ] Release (Mensch): Digests der veröffentlichten Modul-Images in packaging/module-images.json eintragen – bis dahin endet jede Katalog-Installation ohne --no-pull mit not_pinned
+- [x] Release: Images `codeberg.org/oerm/vereinos-chat` und `vereinos-imkerei` bauen und veröffentlichen (Mensch), bevor ein `.deb` sie im Katalog anbietet – geprüft 2026-12-07: chat 2026.11.9 und imkerei 2026.11.20 liegen in der Registry (amd64 + arm64), Digests wie in `packaging/module-images.json`
+- [x] Release (Mensch): Digests der veröffentlichten Modul-Images in packaging/module-images.json eintragen – bis dahin endet jede Katalog-Installation ohne --no-pull mit not_pinned – chat und imkerei eingetragen (9c0a6852); finanzen, beitraege und spenden baut und veröffentlicht `./scripts/release <v>` selbst und schreibt ihre Pins in `dist/<v>/module-images.json` (danach per Commit übernehmen)
 - [ ] Release signieren und Tag setzen (Mensch)
 
 ### Entscheidungen des Maintainers vom 2026-12-02
