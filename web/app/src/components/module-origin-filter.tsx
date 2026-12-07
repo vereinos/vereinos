@@ -46,7 +46,8 @@ export function ModuleOriginFilter({
   return (
     <div className="flex flex-col gap-2">
       <div role="group" aria-label={t('modules.origin.label')} className="flex flex-wrap gap-2" data-origin-filter="">
-        <Chip pressed={selected === null} onClick={() => onSelect(null)} data="">
+        {/* "All" when already chosen does nothing, so the history gets no second, equal entry. */}
+        <Chip pressed={selected === null} onClick={() => selected !== null && onSelect(null)} data="">
           {t('modules.origin.all')}
         </Chip>
         {origins.map((p) => (

@@ -1,6 +1,6 @@
 # Module anderer Anbieter
 
-Die meisten Module kommen von VereinOS selbst. Daneben könnt ihr Anbieter hinzufügen, denen euer Verein vertraut, etwa einen Dienstleister, der ein Modul für euch baut. Deren Module stehen dann unter **Verwaltung → Module** im Reiter **Hinzufügen** neben denen von VereinOS. Über den Listen in **Installiert** und **Hinzufügen** wählst du mit **Alle**, **VereinOS** oder dem Kurznamen eines Anbieters, welche Herkunft du sehen willst; die Auswahl erscheint, sobald Module von mehr als einer Herkunft da sind.
+Die meisten Module kommen von VereinOS selbst. Daneben könnt ihr Anbieter hinzufügen, denen euer Verein vertraut, etwa einen Dienstleister, der ein Modul für euch baut. Deren Module stehen dann unter **Verwaltung → Module** im Reiter **Hinzufügen** neben denen von VereinOS. Über den Listen in **Installiert** und **Hinzufügen** lässt sich mit **Alle**, **VereinOS** oder dem Kurznamen eines Anbieters wählen, welche Herkunft angezeigt wird; die Auswahl erscheint, sobald Module von mehr als einer Herkunft da sind.
 
 ## Wer ein Modul herausgibt {#herausgeber}
 

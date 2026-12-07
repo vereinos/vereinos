@@ -193,6 +193,17 @@ describe('origin filter of the module page', () => {
     expect(group()).toBeNull();
   });
 
+  it('adds nothing to the history when "All" is chosen again', async () => {
+    setup();
+    await open('?tab=add');
+    await click(chip('acme'));
+    await click(chip('Alle'));
+    await click(chip('Alle'));
+    expect(search()).toBe('?tab=add');
+    await click(document.querySelector('[data-back]'));
+    expect(search()).toBe('?tab=add&from=acme');
+  });
+
   it('drops the filter with a change of tab and brings it back with Back', async () => {
     setup();
     await open();

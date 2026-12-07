@@ -10,7 +10,9 @@ Vorbild ist die Anleitung von Home Assistant für eigene Add-on-Repositories: Ei
 
 - Ein Modul ist ein eigener Container, der nur über die Kern-API spricht ([Architektur, Modul-Vertrag](architektur.md#4-modul-vertrag)). Die Verträge stehen unter [`sdk/`](../sdk/), das Schema des Manifests in [`sdk/module.schema.json`](../sdk/module.schema.json).
 - Jedes Modul hat die Pflicht-Endpunkte `/vos/health`, `/vos/export`, `/vos/erase` und `/vos/records` ([Pflicht-Endpunkte](../sdk/pflicht-endpunkte.md)). Ohne sie kann ein Verein Auskunft und Löschung nach DSGVO nicht erfüllen.
-- Werkzeuge: Docker mit `buildx` (für Images für amd64 und arm64), OpenSSH 8.2 oder neuer (`ssh-keygen -Y`), ein Webserver mit öffentlicher `https`-Adresse und eine Container-Registry, aus der Vereine ohne Anmeldung ziehen können.
+- Datenschutz im Modul: Personenbezogene Daten gehören nie in Logs. Jede Datenart nennt Zweck und Löschfrist über `/vos/records`. Vor Aufrufen einer KI werden Daten pseudonymisiert. Im Manifest stehen nur die `permissions`, die das Modul wirklich braucht: Vereine stimmen jedem Recht zu, und wenige Rechte sind leichter zu vertreten ([Pflicht-Endpunkte](../sdk/pflicht-endpunkte.md), [Architektur](architektur.md)).
+- Werkzeuge: Docker mit `buildx` (für Images für amd64 und arm64; `rewrite-timestamp` braucht BuildKit 0.13 oder neuer), OpenSSH 8.2 oder neuer (`ssh-keygen -Y`), ein Webserver mit öffentlicher `https`-Adresse und eine Container-Registry, aus der Vereine ohne Anmeldung ziehen können.
+- Ein Checkout des VereinOS-Repositorys (`git clone https://codeberg.org/oerm/vereinos.git`) mit Go oder Docker, denn `vos module validate` läuft daraus über `./scripts/go-run`.
 
 ## Manifest schreiben und prüfen {#manifest}
 
@@ -39,6 +41,8 @@ Es prüft dieselben Regeln wie der Supervisor beim Einlesen eines Katalogs. Ein 
 ## Image bauen und veröffentlichen {#image}
 
 Das Image soll reproduzierbar sein und für `linux/amd64` und `linux/arm64` vorliegen; viele Vereine betreiben VereinOS auf einem Raspberry Pi. Wie die Module von VereinOS enthält es `/LICENSE`, `/NOTICE`, `/LICENSE-3RD-PARTY` mit den Lizenztexten aller eingebauten Pakete und eine SBOM `/sbom.cdx.json` (CycloneDX). Vorbild sind `modules/chat/Dockerfile` und `modules/imkerei/Dockerfile`; die Einzelheiten stehen in [CONTRIBUTING.md, Neues Modul](../CONTRIBUTING.md#neues-modul) (Bau-Stufen mit `--platform=$BUILDPLATFORM`, Go mit `-ldflags "-s -w -buildid="`, feste `SOURCE_DATE_EPOCH`).
+
+Vorher an der Registry anmelden (`docker login registry.acme.example`). Das Repository muss danach öffentlich ziehbar sein, ohne Anmeldung; sonst können Vereine das Image nicht laden.
 
 ```sh
 export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
@@ -141,12 +145,14 @@ https://module.acme.example/vereinos-catalog.json
 https://module.acme.example/vereinos-catalog.json.sig
 ```
 
-Der Kern eines Vereins holt den Katalog direkt nach dem Eintragen und danach einmal am Tag ([Abruf durch den Kern](supervisor-schnittstelle.md#herausgeber-im-browser-eintragen)). Dafür gilt:
+Der Kern eines Vereins holt den Katalog direkt nach dem Eintragen und danach einmal am Tag ([Abruf durch den Kern](supervisor-schnittstelle.md#herausgeber-im-browser-eintragen)). Das Wichtigste daraus:
 
-- nur `https://`, ohne Benutzerdaten, Abfrage (`?…`) oder Fragment, höchstens 512 Zeichen;
+- nur `https://`, ohne Benutzerdaten, Abfrage (`?…`) oder Fragment;
 - öffentlich erreichbar: Ziele in privaten Netzen (etwa `192.168.…`, `10.…`), auf Loopback oder Link-Local lehnt der Kern ab;
 - höchstens 3 Weiterleitungen, und auch die nur auf `https`;
-- 30 Sekunden Zeitlimit; Anfrage mit der Kennung `VereinOS-Katalog/1`, ohne Cookies.
+- Anfrage mit der Kennung `VereinOS-Katalog/1`, ohne Cookies.
+
+Höchstlänge der Adresse und Zeitlimit stehen dort.
 
 Beim Abruf seht ihr die IP-Adresse des Vereinsservers und die Uhrzeit, aber keinen Vereinsnamen und keine Version. Das gehört in eure eigene Datenschutzerklärung, wenn euer Webserver Zugriffe protokolliert.
 
@@ -178,7 +184,12 @@ Nach einem gelungenen Update kann ein Verein **7 Tage** lang auf die vorige Vers
 
 ## Schlüsselwechsel und Ende {#ende}
 
-Einen Weg, den Schlüssel eines Anbieters zu wechseln, gibt es nicht. Geht der private Schlüssel verloren oder ist er in fremde Hände geraten:
+Einen Weg, den Schlüssel eines Anbieters zu wechseln, gibt es nicht. Der alte Schlüssel gilt bei jedem Verein, bis er das Abo beendet.
+
+- **Verloren** (gelöscht, keine Sicherung): Ihr könnt keine Updates mehr signieren, aber niemand sonst. Das ist ärgerlich, aber nicht eilig.
+- **Gestohlen** oder in fremde Hände geraten: Wer den Schlüssel hat, kann allen Vereinen signierte Updates anbieten, bis sie das Abo beenden; installiert wird nur mit Zustimmung im Verein. Hier ist Eile nötig: Die Vereine beenden das Abo **sofort** und nehmen bis zum neuen Eintrag keine Updates dieses Anbieters an.
+
+In beiden Fällen:
 
 1. Den Vereinen auf dem zweiten Weg Bescheid geben, mit neuer Schlüsselzeile und neuem Fingerabdruck.
 2. Jeder Verein beendet das Abo (**Abo beenden** im Reiter **Anbieter**) und trägt denselben Kurznamen mit dem neuen Schlüssel neu ein. Installierte Module bleiben dabei installiert und bei ihrem Kurznamen; nach dem neuen Eintrag bekommen sie wieder Updates.
