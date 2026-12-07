@@ -49,10 +49,10 @@
 #
 # Exit codes: 0 signed and verified (also with modules left out), 1
 # signing, verifying or the probe failed, the key is not in
-# allowed_signers, a pin does not fit its module or names an unreleased
-# one, the repository is a partial clone, the tag v<floor> is missing or
-# points to another commit, Docker is missing, or a file changed during
-# the run, 2 wrong usage, a release key with test variables, or nothing to
+# allowed_signers, a pin does not fit its module, names an unreleased
+# one or is there twice, the repository is a partial clone, the tag
+# v<floor> is missing or points to another commit, Docker is missing, or
+# a file changed during the run, 2 wrong usage, a release key with test variables, or nothing to
 # sign (also when every manifest was left out).
 set -eu
 
@@ -220,6 +220,10 @@ while IFS= read -r line || [ -n "$line" ]; do
 	version=${rest%% *}
 	manifest=$root/modules/$id/module.json
 	[ -f "$manifest" ] || die "$pins: $id is not a module under modules/"
+	case $pinned in
+	"$id "* | *"
+$id "*) die "$pins: $id is pinned twice" ;;
+	esac
 	! unreleased "$id" || die "$pins: $id is pinned, but packaging/unreleased-modules says it is not released yet"
 	want=$(manifest_version "$manifest")
 	[ "$version" = "$want" ] || die "$pins: $id is pinned for version $version, but modules/$id/module.json has $want"
