@@ -14,6 +14,8 @@ Am 2026-12-02 hat der Maintainer die Fabrik angehalten und das Backlog neu schne
 
 ### Stapel 1 – zwingend fürs nächste Release
 
+**Stapel 1 ist komplett gemergt (2026-12-07, letzter Job: Finanzen Sammeljob `e0b9b354`).** Die Fabrik startet bis zum Release keine neuen Jobs; offen sind nur noch die Schritte des Maintainers darunter.
+
 - [x] Finanzen F8-iv-b: Stand der Abstimmung im Prüfbericht festhalten (mit Migration) – aus F8-iv (job finanzen-f8-iv-b-abstimmung-bericht-3127)
 - [x] Finanzen F8-ii-d: Eingangskorb – Quelle trennen, solange von ihr nichts gebucht/verknüpft ist (Migration: `ledger_sources.disconnected_at`/`disconnected_by_sub`, CHECK und Trigger; getrennte Quelle wird nicht abgeholt und nicht gemeldet, zählt nicht zu `MaxLedgerSources`, `NEW`-Zeilen → `IGNORED/disconnected`, Zeilen bleiben bis Frist; erneutes Anschließen setzt die Trennung zurück, mit neuem Stichtag und Cursor 0; `INBOX_SOURCE/DISCONNECTED`; Oberfläche mit Rückfrage „n Vorschläge werden ignoriert“) – nach F8-ii-b (≤ 8 AK) (job finanzen-f8-ii-d-quelle-trennen-3441)
 - [x] Finanzen prüfen: `SetOpening` in store/accounts.go belegt `err` vor `errors.Is(err, sql.ErrNoRows)` neu – schreibt das Prüfprotokoll beim Anfangsbestand immer UPDATED statt CREATED? Test ergänzen, ggf. beheben (Hinweis aus der Spec F4d-vi, ungeprüft) (≤ 3 AK) (job finanzen-kleinfixes-protokoll-freigabe-id-e230)
