@@ -9,14 +9,15 @@ import { HelpLink } from './help-link';
 import { SetupNowLink } from './module-dialogs';
 import { ServerDetails } from './module-server-details';
 
-/** m:ss (or h:mm:ss) since iso, never below zero (the server clock may run ahead). */
-export function elapsed(iso: string, now: number): string {
+/**
+ * m:ss since iso, never below zero (the server clock may run ahead); null
+ * from an hour on, where only "over an hour" is said.
+ */
+export function elapsed(iso: string, now: number): string | null {
   const start = Date.parse(iso);
   const s = Number.isNaN(start) ? 0 : Math.max(0, Math.floor((now - start) / 1000));
-  const two = (n: number) => String(n).padStart(2, '0');
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  return h > 0 ? `${h}:${two(m)}:${two(s % 60)}` : `${m}:${two(s % 60)}`;
+  if (s >= 3600) return null;
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
 /** The current time, read again every second. */
@@ -44,6 +45,7 @@ export function JobBar({ job, name, ref }: { job: ModuleJob; name: string; ref?:
   const { t } = useTranslation();
   const now = useNow();
   const text = useJobText()(job, name);
+  const since = elapsed(job.startedAt, now);
   const long = job.action === 'install' || job.action === 'update';
   return (
     <section
@@ -59,7 +61,7 @@ export function JobBar({ job, name, ref }: { job: ModuleJob; name: string; ref?:
           {text}
           <span className="text-on-surface-variant" data-elapsed="">
             {' · '}
-            {t('modules.job.since', { time: elapsed(job.startedAt, now) })}
+            {since === null ? t('modules.job.sinceHour') : t('modules.job.since', { time: since })}
           </span>
           {long && <span className="text-on-surface-variant">{` · ${t('modules.job.usually')}`}</span>}
         </p>

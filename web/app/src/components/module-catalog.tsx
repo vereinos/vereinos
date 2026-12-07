@@ -108,7 +108,7 @@ export function ModuleCatalog({
           {t('modules.catalog.empty')}
         </p>
       ) : (
-        <ul className="grid grid-cols-1 gap-3 medium:grid-cols-2">
+        <ul className="grid grid-cols-1 items-start gap-3 medium:grid-cols-2">
           {available.map((m) => (
             <li key={m.id} className="flex flex-col">
               <CatalogCard
@@ -228,7 +228,16 @@ function CatalogCard({ module: m, action }: { module: CatalogModule; action: Rea
 }
 
 /** What a module may do in VereinOS, in everyday words; an unknown right as its code. */
-export function PermissionList({ permissions, without }: { permissions: readonly string[]; without?: string }) {
+export function PermissionList({
+  permissions,
+  without,
+  label = true,
+}: {
+  permissions: readonly string[];
+  without?: string;
+  /** false below a heading that already says it (the page of a module). */
+  label?: boolean;
+}) {
   const { t } = useTranslation();
   if (permissions.length === 0) {
     return <p className="text-body-medium text-on-surface-variant">{t('modules.catalog.noPermissions')}</p>;
@@ -236,7 +245,7 @@ export function PermissionList({ permissions, without }: { permissions: readonly
   const shown = without ? permissions.filter((p) => p !== without) : permissions;
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-label-large text-on-surface-variant">{t('modules.catalog.permissions')}</p>
+      {label && <p className="text-label-large text-on-surface-variant">{t('modules.catalog.permissions')}</p>}
       <ul className="list-disc ps-5 text-body-medium empty:hidden" data-permissions="">
         {shown.map((p) => {
           const key = permissionLabelKey(p);

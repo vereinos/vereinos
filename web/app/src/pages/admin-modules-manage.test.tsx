@@ -259,7 +259,8 @@ describe('installing a module', () => {
     expect(openDialog()).toBeUndefined();
     const progress = main().querySelector('[data-job="running"]')!;
     expect(progress.textContent).toContain('Vereinskasse wird hinzugefügt …');
-    expect(norm(progress.querySelector('[data-elapsed]')?.textContent)).toMatch(/^· seit (\d+:)?\d+:\d{2}$/);
+    // The job of the fixture started weeks ago: only "over an hour".
+    expect(norm(progress.querySelector('[data-elapsed]')?.textContent)).toBe('· seit über einer Stunde');
     expect(progress.textContent).toContain('meist 1–2 Minuten');
     expect(progress.getAttribute('aria-label')).toBe('Vereinskasse wird hinzugefügt …');
     // The bar stands above the tabs.

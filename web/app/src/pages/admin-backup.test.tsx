@@ -472,6 +472,24 @@ describe('backing up all modules on the backup page', () => {
     expect(calls(mock)).not.toContain(BACKUPS);
   });
 
+  it('reads the jobs again with the report, so a failed first read does not lock for good', async () => {
+    let reads = 0;
+    stubApi({
+      routes: {
+        [`GET ${API}`]: () => jsonResponse(report()),
+        [JOBS]: () => (reads++ === 0 ? jsonResponse({ error: 'supervisor_unavailable' }, 503) : jsonResponse({ jobs: [] })),
+      },
+    });
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    expect(section()!.querySelector('[data-locked="off"]')).not.toBeNull();
+    await click(button(main(), 'Aktualisieren'));
+    await settle();
+    expect(reads).toBe(2);
+    expect(section()!.querySelector('[data-locked]')).toBeNull();
+    expect(backupAll().hasAttribute('aria-disabled')).toBe(false);
+  });
+
   it('locks the button on a phone', async () => {
     setDevice(PHONE);
     stubApi({ routes: { [`GET ${API}`]: () => jsonResponse(report()), [JOBS]: () => jsonResponse({ jobs: [] }) } });

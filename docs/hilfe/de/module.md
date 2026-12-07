@@ -4,7 +4,7 @@ Module erweitern VereinOS um Funktionen für euren Verein, etwa die Imkerei oder
 
 ## Modulverwaltung verbinden {#verbinden}
 
-Die **Modulverwaltung** (der Supervisor) ist das Programm, das die Module auf dem Server startet und anhält. Ist sie nicht verbunden, zeigt die Seite nur die Module, die für die Anmeldung eingetragen sind, mit „Zustand unbekannt“. Wie die Person, die den Server betreut, das prüft, steht unter [Supervisor verbinden](/hilfe/supervisor).
+Die **Modulverwaltung** ist das Programm, das die Module auf dem Server startet und anhält. Ist sie nicht verbunden, zeigt die Seite nur die Module, die für die Anmeldung eingetragen sind, mit „Zustand unbekannt“. Wie die Person, die den Server betreut, das prüft, steht unter [Supervisor verbinden](/hilfe/supervisor).
 
 ## Karte und Detailseite {#zustaende}
 
@@ -48,7 +48,7 @@ Steht auf der Karte „Anmeldung nicht eingerichtet“, genügt **Einrichten**, 
 
 ## Starten, anhalten und sichern {#starten-anhalten}
 
-Diese Aktionen stehen im Menü der Karte (⋮) und auf der Detailseite unter **Pflege**; du bestätigst mit deinem Passkey. **Anhalten** fragt vorher: Mitglieder erreichen das Modul danach nicht, bis du es wieder startest. **Sichern** legt ein verschlüsseltes Backup des Moduls an (siehe [Jetzt sichern](/hilfe/backup#jetzt-sichern)); ein Modul mit SQLite-Datenbank ist dabei kurz nicht erreichbar, darum fragt die Seite vorher. Ein Modul ohne eigene Daten hat kein **Sichern**. **Alle Module sichern** steht unter **Verwaltung → Backup** (siehe [Jetzt sichern](/hilfe/backup#jetzt-sichern)); das Menü ⋮ oben auf der Modulseite führt dorthin. Es läuft immer nur ein Vorgang; solange einer läuft, sind die Aktionen gesperrt, und ein kurzer Satz sagt, warum. Ist ein Update nicht abgeschlossen oder wartet ein Modul auf die Wiederherstellung seines Backups, gehen Starten, Sichern und Aktualisieren nicht, Anhalten schon; das beendet die Person, die den Server betreut. Lässt sich ein Vorgang nicht starten, steht der Grund auf der Karte bzw. unter den Knöpfen; scheitert er später, steht es oben. Fehlt der Schlüssel für Sicherungen, siehe [Schlüssel anlegen](/hilfe/backup#schluessel).
+Diese Aktionen stehen im Menü der Karte (⋮) und auf der Detailseite unter **Pflege**; du bestätigst mit deinem Passkey. **Anhalten** fragt vorher: Mitglieder erreichen das Modul danach nicht, bis du es wieder startest. **Sichern** legt ein verschlüsseltes Backup des Moduls an (siehe [Jetzt sichern](/hilfe/backup#jetzt-sichern)); manche Module sind dabei kurz nicht erreichbar, je nach Datenmenge bis etwa eine Minute; dann fragt die Seite vorher. Ein Modul ohne eigene Daten hat kein **Sichern**. **Alle Module sichern** steht unter **Verwaltung → Backup** (siehe [Jetzt sichern](/hilfe/backup#jetzt-sichern)); das Menü ⋮ oben auf der Modulseite führt dorthin. Es läuft immer nur ein Vorgang; solange einer läuft, sind die Aktionen gesperrt, und ein kurzer Satz sagt, warum. Ist ein Update nicht abgeschlossen oder wartet ein Modul auf die Wiederherstellung seines Backups, gehen Starten, Sichern und Aktualisieren nicht, Anhalten schon; das beendet die Person, die den Server betreut. Lässt sich ein Vorgang nicht starten, steht der Grund auf der Karte bzw. unter den Knöpfen; scheitert er später, steht es oben. Fehlt der Schlüssel für Sicherungen, siehe [Schlüssel anlegen](/hilfe/backup#schluessel).
 
 ## Modul aktualisieren {#aktualisieren}
 

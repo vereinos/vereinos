@@ -57,6 +57,7 @@ export function ModuleDetail({
   job,
   care,
   heading,
+  aside,
   ...hint
 }: HintProps & {
   module: ModuleInfo;
@@ -67,8 +68,10 @@ export function ModuleDetail({
   job: ModuleJob | null;
   /** The section "Care"; null when the account may not change modules. */
   care: ReactNode;
-  /** The h1 of the page. */
-  heading: (name: string) => ReactNode;
+  /** The h1 of the page, with the id that names the page. */
+  heading: (name: string, id: string) => ReactNode;
+  /** Beside the name, at the end of the head row (the refresh button). */
+  aside?: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
@@ -79,9 +82,12 @@ export function ModuleDetail({
   return (
     <article aria-labelledby={titleId} className="flex flex-col gap-6" data-module-detail={m.id}>
       <header className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center gap-2" id={titleId}>
-          {heading(name)}
-          <StateChip module={m} />
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            {heading(name, titleId)}
+            <StateChip module={m} />
+          </div>
+          {aside && <div className="flex shrink-0 items-center">{aside}</div>}
         </div>
         {summary && (
           <p className="text-body-large text-on-surface-variant wrap-anywhere" data-summary="">
@@ -96,7 +102,7 @@ export function ModuleDetail({
 
       {entry && (
         <Section title={t('modules.detail.may')} data="may">
-          <PermissionList permissions={entry.previous?.permissions ?? entry.permissions} />
+          <PermissionList permissions={entry.previous?.permissions ?? entry.permissions} label={false} />
           <GuestRightsSection rights={entry.guestRights} names={entry.guestRightNames} />
           <LedgerSection kinds={entry.ledger} module={name} />
         </Section>

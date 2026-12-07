@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { calls, click, expectForbidden, flush, jsonResponse, render, renderApp, rightsOnly, stubApi, unmountAll } from '@/test/render';
 import { PHONE, setDevice } from '@/test/media';
 import { cardHint } from '@/components/module-card';
+import { elapsed } from '@/components/module-job-bar';
 import { toModule, type ModuleInfo } from '@/lib/modules';
 import { useModuleTab } from '@/pages/admin-modules';
 
@@ -267,6 +268,11 @@ describe('hint line of a card', () => {
     expect(norm(acme.querySelector('[data-third-party]')?.textContent)).toBe('Nicht von VereinOS');
     expect(main().querySelector('article[data-module="imkerei"] [data-third-party]')).toBeNull();
     const imk = main().querySelector('article[data-module="imkerei"]')!;
+    // The name leads to the page of the module as well.
+    const name = imk.querySelector('h2 a[data-detail-link]')!;
+    expect(name.textContent).toBe('Imkerei');
+    expect(name.getAttribute('href')).toBe(`${PATH}/imkerei`);
+    expect(imk.getAttribute('aria-labelledby')).toBe(imk.querySelector('h2')?.id);
     await click(imk.querySelector('[data-menu]'));
     expect([...imk.querySelectorAll('[role="menuitem"]')].map((i) => norm(i.textContent))).toEqual([
       'Details',
@@ -286,9 +292,14 @@ describe('page of a module', () => {
     expect(main().querySelector('a[data-back]')?.getAttribute('href')).toBe(PATH);
     expect(norm(main().querySelector('a[data-back]')?.textContent)).toBe('Module');
     const page = main().querySelector('[data-module-detail="imkerei"]')!;
+    // Named by its h1 alone; the refresh button stands in the head beside it.
+    expect(page.getAttribute('aria-labelledby')).toBe(main().querySelector('h1')?.id);
+    expect(page.querySelector('header button[data-refresh]')?.getAttribute('aria-label')).toMatch(/^Aktualisieren, Stand: /);
     expect(page.querySelector('[data-state]')?.textContent).toBe('läuft');
     expect(page.querySelector('[data-summary]')).not.toBeNull();
     expect(norm(page.querySelector('[data-section="may"] [data-permissions]')?.textContent)).toBe('Mitglieder lesen');
+    // The heading says it already: no "May in VereinOS:" below it.
+    expect(page.querySelector('[data-section="may"]')?.textContent).not.toContain('Darf in VereinOS');
     const roles = page.querySelector('[data-section="roles"]')!;
     expect(norm(roles.querySelector('li')?.textContent)).toBe('Imker');
     expect(roles.querySelector('a[data-to-roles]')?.getAttribute('href')).toBe('/verwaltung/rollen');
@@ -337,5 +348,25 @@ describe('page of a module', () => {
     expect(main().querySelector('h1')?.textContent).toBe('Imkerei');
     expect(main().querySelector('[data-section="care"]')).toBeNull();
     expect(main().querySelector('[data-technical]')).not.toBeNull();
+  });
+});
+
+describe('elapsed', () => {
+  const start = '2026-12-07T10:00:00Z';
+  const at = (seconds: number) => Date.parse(start) + seconds * 1000;
+  it.each([
+    [0, '0:00'],
+    [9, '0:09'],
+    [75, '1:15'],
+    [3599, '59:59'],
+    [3600, null],
+    [625 * 3600, null],
+    // The server clock may run ahead.
+    [-30, '0:00'],
+  ])('after %i s says %s', (seconds, want) => {
+    expect(elapsed(start, at(seconds))).toBe(want);
+  });
+  it('counts from zero without a readable start', () => {
+    expect(elapsed('', at(10))).toBe('0:00');
   });
 });

@@ -19,11 +19,14 @@ export function BackupAllModules({
   blocked,
   withReauth,
   onDone,
+  refreshKey,
 }: {
   /** On a phone: changing waits for a computer. */
   blocked: boolean;
   withReauth: <T>(action: () => Promise<T>) => Promise<T>;
   onDone: () => void;
+  /** Changes with each fresh report of the page: the jobs are read again, so a failed first read does not lock for good. */
+  refreshKey?: unknown;
 }) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -58,7 +61,7 @@ export function BackupAllModules({
     const controller = new AbortController();
     void look(controller.signal);
     return () => controller.abort();
-  }, [look]);
+  }, [look, refreshKey]);
 
   const runningID = typeof jobs === 'object' ? jobs.id : null;
   useEffect(() => {

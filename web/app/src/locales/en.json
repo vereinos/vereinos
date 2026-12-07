@@ -2119,7 +2119,7 @@
     "signInMissing": "Sign-in not set up",
     "setUp": "Set up",
     "setUpHint": "Sets up address and sign-in of the module and restarts it for that.",
-    "setUpHelp": "Help: After installing",
+    "setUpHelp": "Help: After adding",
     "signInHelp": "Help: Set up sign-in",
     "open": "Open",
     "addDialog": {
@@ -2202,6 +2202,7 @@
       "updateFailed": "{{name}} could not be updated. {{reason}}",
       "dismiss": "Dismiss",
       "since": "for {{time}}",
+      "sinceHour": "for over an hour",
       "usually": "usually 1–2 minutes",
       "card": {
         "install": "Being added …",

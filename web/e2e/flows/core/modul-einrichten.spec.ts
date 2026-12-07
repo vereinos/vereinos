@@ -66,7 +66,8 @@ const installJob = (state: 'running' | 'succeeded') => ({
   purge: false,
   state,
   code: '',
-  started_at: '2026-11-23T09:00:00Z',
+  // Fresh, so the bar shows a few seconds as in real use.
+  started_at: new Date(Date.now() - 20_000).toISOString(),
   finished_at: state === 'running' ? null : '2026-11-23T09:01:00Z',
 });
 

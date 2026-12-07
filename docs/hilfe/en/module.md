@@ -4,7 +4,7 @@ Modules extend VereinOS with features for your club, for example beekeeping or t
 
 ## Connect the module management {#verbinden}
 
-The **module management** (the supervisor) is the program that starts and stops the modules on the server. While it is not connected, the page only shows the modules registered for sign-in, with “State unknown”. How the person who runs the server checks this is described under [Connecting the supervisor](/hilfe/supervisor).
+The **module management** is the program that starts and stops the modules on the server. While it is not connected, the page only shows the modules registered for sign-in, with “State unknown”. How the person who runs the server checks this is described under [Connecting the supervisor](/hilfe/supervisor).
 
 ## Card and detail page {#zustaende}
 
@@ -48,7 +48,7 @@ If the card says “Sign-in not set up”, **Set up** is enough, see [After addi
 
 ## Start, stop and back up {#starten-anhalten}
 
-These actions are in the card's menu (⋮) and on the detail page under **Care**; you confirm with your passkey. **Stop** asks first: members cannot reach the module until you start it again. **Back up** creates an encrypted backup of the module (see [Back up now](/hilfe/backup#jetzt-sichern)); a module with an SQLite database is briefly unreachable meanwhile, so the page asks first. A module without data of its own has no **Back up**. **Back up all modules** is under **Administration → Backup** (see [Back up now](/hilfe/backup#jetzt-sichern)); the menu ⋮ at the top of the module page leads there. Only one task runs at a time; while one runs, the actions are locked and a short sentence says why. If an update is not finished or a module waits for its backup to be restored, start, back up and update do not work, stop does; the person who runs the server finishes this. If a task cannot start, the reason is on the card or below the buttons; if it fails later, it is shown at the top. If the key for backups is missing, see [Create the key](/hilfe/backup#schluessel).
+These actions are in the card's menu (⋮) and on the detail page under **Care**; you confirm with your passkey. **Stop** asks first: members cannot reach the module until you start it again. **Back up** creates an encrypted backup of the module (see [Back up now](/hilfe/backup#jetzt-sichern)); some modules are briefly unreachable meanwhile, up to about a minute depending on the data; then the page asks first. A module without data of its own has no **Back up**. **Back up all modules** is under **Administration → Backup** (see [Back up now](/hilfe/backup#jetzt-sichern)); the menu ⋮ at the top of the module page leads there. Only one task runs at a time; while one runs, the actions are locked and a short sentence says why. If an update is not finished or a module waits for its backup to be restored, start, back up and update do not work, stop does; the person who runs the server finishes this. If a task cannot start, the reason is on the card or below the buttons; if it fails later, it is shown at the top. If the key for backups is missing, see [Create the key](/hilfe/backup#schluessel).
 
 ## Update a module {#aktualisieren}
 

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router';
 import {
   CircleArrowUp,
   CircleCheck,
@@ -17,7 +18,7 @@ import {
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { helpHref } from '@/lib/help';
-import { moduleName, PUBLISHER_VEREINOS, type ModuleInfo, type ModuleJob, type ModuleState } from '@/lib/modules';
+import { moduleDetailPath, moduleName, PUBLISHER_VEREINOS, type ModuleInfo, type ModuleJob, type ModuleState } from '@/lib/modules';
 import { ActionMenu, type MenuAction } from './action-menu';
 import { Checking } from './checking';
 import { HelpLink } from './help-link';
@@ -277,11 +278,18 @@ export function ModuleCard({
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <h2 id={titleId} className="text-title-medium wrap-anywhere">
-            {name}
+            <Link
+              to={moduleDetailPath(m.id)}
+              className="rounded-extra-small hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
+              data-detail-link=""
+            >
+              {name}
+            </Link>
           </h2>
           <StateChip module={m} />
         </div>
-        <ActionMenu label={t('modules.menu', { name })} actions={menu} data="card" />
+        {/* Pulled into the edges, so the 48 px target does not make the head row taller. */}
+        <ActionMenu label={t('modules.menu', { name })} actions={menu} data="card" className="-my-2 -me-2" />
       </div>
       {summary && (
         <p className="text-body-medium text-on-surface-variant wrap-anywhere" data-summary="">

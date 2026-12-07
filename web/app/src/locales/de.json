@@ -2119,7 +2119,7 @@
     "signInMissing": "Anmeldung nicht eingerichtet",
     "setUp": "Einrichten",
     "setUpHint": "Richtet Adresse und Anmeldung des Moduls ein und startet es dafür neu.",
-    "setUpHelp": "Hilfe: Nach dem Installieren",
+    "setUpHelp": "Hilfe: Nach dem Hinzufügen",
     "signInHelp": "Hilfe: Anmeldung einrichten",
     "open": "Öffnen",
     "addDialog": {
@@ -2202,6 +2202,7 @@
       "updateFailed": "{{name}} ließ sich nicht aktualisieren. {{reason}}",
       "dismiss": "Ausblenden",
       "since": "seit {{time}}",
+      "sinceHour": "seit über einer Stunde",
       "usually": "meist 1–2 Minuten",
       "card": {
         "install": "Wird gerade hinzugefügt …",

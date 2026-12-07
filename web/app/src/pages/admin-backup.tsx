@@ -145,7 +145,7 @@ export function AdminBackupPage() {
             onSwitchOff={() => setSwitchOff(true)}
           />
           {grantsHave(grants, RIGHT_MODULES_MANAGE) && report.parts.some((p) => p.part !== 'core') && (
-            <BackupAllModules blocked={desktop.blocked} withReauth={modulesReauth.withReauth} onDone={() => void refresh()} />
+            <BackupAllModules blocked={desktop.blocked} withReauth={modulesReauth.withReauth} onDone={() => void refresh()} refreshKey={report} />
           )}
           <Button variant="outline" className={cn('self-start', wrapButtonClass)} onClick={() => void refresh()} aria-disabled={busy || undefined}>
             <RefreshCw aria-hidden="true" className={cn(busy && 'motion-safe:animate-spin')} />

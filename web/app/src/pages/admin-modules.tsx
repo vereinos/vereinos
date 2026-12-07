@@ -616,7 +616,8 @@ export function AdminModulesPage() {
               entry={entryOf(m.id)}
               publisher={publisherOf(m)}
               job={jobOn(m)}
-              heading={(name) => <PageHeading>{name}</PageHeading>}
+              heading={(name, id) => <PageHeading id={id}>{name}</PageHeading>}
+              aside={refreshButton}
               care={
                 canAct && m.managed ? (
                   <ModuleCare
@@ -639,7 +640,6 @@ export function AdminModulesPage() {
               }
               {...hintFor(m)}
             />
-            <div className="flex">{refreshButton}</div>
           </>
         )}
       </>
@@ -701,7 +701,7 @@ export function AdminModulesPage() {
                   </div>
                 ) : (
                   <>
-                    <ul className="grid grid-cols-1 gap-3 medium:grid-cols-2">
+                    <ul className="grid grid-cols-1 items-start gap-3 medium:grid-cols-2">
                       {modules.map((m) => (
                         <li key={m.id} className="flex flex-col">
                           <ModuleCard
