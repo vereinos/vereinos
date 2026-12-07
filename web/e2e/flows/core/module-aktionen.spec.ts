@@ -130,7 +130,7 @@ test('Module starten, anhalten und sichern', async ({ page, vos }) => {
   await expect(imkereiCard.locator('[data-third-party]')).toHaveCount(0);
   // "Back up all modules" moved to the page Backup; the page menu leads there.
   await expect(page.locator('[data-backup-all]')).toHaveCount(0);
-  await page.getByRole('button', { name: t('modules.pageMenu') }).click();
+  await page.getByRole('button', { name: t('modules.pageMenu'), exact: true }).click();
   await expect(page.getByRole('menuitem', { name: t('modules.backupAllLink') })).toBeVisible();
   await page.keyboard.press('Escape');
   await vos.check('Übersicht');

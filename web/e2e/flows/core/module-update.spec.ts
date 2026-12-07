@@ -245,8 +245,10 @@ test('Später, Jetzt nicht und nicht mögliches Update', async ({ page, vos }) =
   const menu = imkereiCard(page).getByRole('button', { name: t('modules.menu', { name: 'Imkerei' }) });
   await expect(menu).toBeFocused();
   await menu.click();
+  // The menu opens on its first item, "Details"; the update follows further down.
+  await expect(page.getByRole('menuitem', { name: t('modules.menuItems.details') })).toBeFocused();
   const item = page.getByRole('menuitem', { name: t('modules.update.action', { version: '2026.11.0' }) });
-  await expect(item).toBeFocused();
+  await expect(item).toBeVisible();
   await vos.check('Update im Menü');
   await item.click();
   await expect(dialog).toBeVisible();
