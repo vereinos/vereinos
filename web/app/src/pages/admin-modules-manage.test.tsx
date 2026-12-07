@@ -1005,6 +1005,19 @@ describe('starting, stopping and backing up', () => {
     expect(card('imkerei')!.querySelector('[data-action-error]')?.textContent).toBe('');
   });
 
+  it('clears the error of a card with the next action of its menu', async () => {
+    setup(routes({ 'POST /api/v1/modules/kasse/start': [() => jsonResponse({ error: 'busy' }, 409)] }));
+    await open();
+    await click(card('kasse')!.querySelector('[data-menu]'));
+    await click(card('kasse')!.querySelector('[data-menu-item="start"]'));
+    await flush();
+    expect(card('kasse')!.querySelector('[data-action-error]')?.textContent).not.toBe('');
+    await click(card('kasse')!.querySelector('[data-menu]'));
+    await click(card('kasse')!.querySelector('[data-menu-item="remove"]'));
+    await flush();
+    expect(card('kasse')!.querySelector('[data-action-error]')?.textContent).toBe('');
+  });
+
   it('points to the page Backup for "Back up all modules"', async () => {
     setup(routes());
     await open();

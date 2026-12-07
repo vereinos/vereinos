@@ -514,13 +514,13 @@ export function AdminModulesPage() {
     if (STARTABLE.includes(m.state)) {
       items.push({ label: t('modules.actions.start'), data: 'start', icon: <Play aria-hidden="true" className={icon} />, blocked: why, onSelect: () => void act(m, () => start(m)) });
     } else {
-      items.push({ label: t('modules.actions.stop'), data: 'stop', icon: <Square aria-hidden="true" className={icon} />, blocked: jobWhy, onSelect: () => setAsking({ kind: 'stop', module: m }) });
+      items.push({ label: t('modules.actions.stop'), data: 'stop', icon: <Square aria-hidden="true" className={icon} />, blocked: jobWhy, onSelect: () => void act(m, () => setAsking({ kind: 'stop', module: m })) });
     }
     const offer = offerOf(m.id);
     if (offer) {
       items.push({ label: t('modules.update.action', { version: offer.version }), data: 'update', icon: <CircleArrowUp aria-hidden="true" className={icon} />, blocked: why, onSelect: () => openUpdate(m) });
     }
-    items.push({ label: t('modules.remove.action'), data: 'remove', icon: <Trash2 aria-hidden="true" className={icon} />, blocked: jobWhy, onSelect: () => setRemoving(m) });
+    items.push({ label: t('modules.remove.action'), data: 'remove', icon: <Trash2 aria-hidden="true" className={icon} />, blocked: jobWhy, onSelect: () => void act(m, () => setRemoving(m)) });
     return items;
   };
   const jobOn = (m: ModuleInfo) => (running && (running.job.all || running.job.module === m.id) ? running.job : null);
