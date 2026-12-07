@@ -12,6 +12,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/modcall"
+	"codeberg.org/oerm/vereinos/core/internal/modules"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/records"
 	"codeberg.org/oerm/vereinos/core/internal/ropa"
@@ -49,6 +50,9 @@ func newRecords(st *store.Store, publicURL string, key []byte, cl *club.Service,
 		},
 		Controller: ctrl.Get,
 		AI:         aiSvc.Record,
+		CatalogSubscriptions: func(ctx context.Context) (bool, error) {
+			return modules.HasSubscriptions(ctx, st)
+		},
 		MemberFields: func(ctx context.Context) ([]string, error) {
 			cfg, err := m.Fields(ctx)
 			return cfg.Enabled, err

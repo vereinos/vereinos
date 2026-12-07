@@ -188,8 +188,9 @@ describe('the exception', () => {
     expect(createLink()).toBeDefined();
   });
 
-  it('ends when signing out', async () => {
+  it('ends when signing out, as does the draft of "Anbieter hinzufügen"', async () => {
     sessionStorage.setItem(KEY, ME);
+    localStorage.setItem('vos.modulePublishers.draft', '{"account":"acc-1"}');
     sessionStorage.setItem('vos.desktopView.modules', ME);
     sessionStorage.setItem('other', 'stays');
     stubApi({ routes: { 'POST /api/v1/auth/logout': () => jsonResponse({}) } });
@@ -212,6 +213,7 @@ describe('the exception', () => {
     expect(sessionStorage.getItem(KEY)).toBeNull();
     expect(sessionStorage.getItem('vos.desktopView.modules')).toBeNull();
     expect(sessionStorage.getItem('other')).toBe('stays');
+    expect(localStorage.getItem('vos.modulePublishers.draft')).toBeNull();
   });
 });
 

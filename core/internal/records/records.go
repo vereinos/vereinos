@@ -991,6 +991,50 @@ var Core = &Doc{
 // AIRecordID is the record of the calls of the AI gateway.
 const AIRecordID = "ai_requests"
 
+// CatalogFetchID is the record of the fetch of the module catalogs of
+// other publishers.
+const CatalogFetchID = "module_catalog_fetch"
+
+// CatalogFetch is the record of the daily fetch of the catalogs of the
+// publishers the club subscribed to (Verwaltung → Module → Anbieter). It
+// is not part of Core: the record of processing activities shows it only
+// while there is a subscription (ropa.Options.CatalogSubscriptions).
+var CatalogFetch = Record{
+	ID:      CatalogFetchID,
+	Storage: "module_publishers",
+	Purpose: Text{
+		De: "Abruf von Modulkatalogen, um Module anderer Anbieter anzubieten: Der Server ruft einmal täglich und direkt nach dem Abschließen eines Abos den signierten Modulkatalog jedes abonnierten Anbieters ab.",
+		En: "Fetching module catalogs to offer modules of other publishers: the server fetches the signed module catalog of every subscribed publisher once a day and right after a subscription starts.",
+	},
+	DataCategories: Text{
+		De: "Beim Anbieter: die IP-Adresse des Servers und der Zeitpunkt jedes Abrufs, keine Mitgliederdaten (die Anfrage nennt weder Verein noch Version). Im Kern: Kurzname, Adresse und Schlüssel-Fingerabdruck des Anbieters, Zeitpunkt und Ergebnis des letzten Abrufs.",
+		En: "At the publisher: the IP address of the server and the time of every fetch, no member data (the request names neither club nor version). In the core: short name, address and key fingerprint of the publisher, time and result of the last fetch.",
+	},
+	DataSubjects: Text{
+		De: "Keine Mitglieder. Betreibt eine Person den Server unter einer privaten Adresse, mittelbar diese Person.",
+		En: "No members. If a person runs the server under a private address, indirectly that person.",
+	},
+	LegalBasis: Text{De: "Art. 6 Abs. 1 lit. f DSGVO (Module und deren Updates bereitstellen).", En: "Art. 6(1)(f) GDPR (providing modules and their updates)."},
+	Retention: Text{
+		De: "Im Kern bis zum Ende des Abos, dann sofort. Beim Anbieter nach dessen Angaben.",
+		En: "In the core until the subscription ends, then at once. At the publisher according to its own terms.",
+	},
+	Recipients: Text{
+		De: "Der jeweilige Anbieter des Katalogs, den die Verwaltung selbst einträgt; VereinOS prüft ihn nicht. Wo er seinen Katalog bereitstellt, ergibt sich aus der eingetragenen Adresse.",
+		En: "The publisher of each catalog, entered by the administration itself; VereinOS does not check it. Where it serves its catalog follows from the address entered.",
+	},
+	RecipientCategories:   []string{CategoryThirdParty},
+	ThirdCountryTransfers: []Transfer{},
+}
+
+// WithRecord returns a copy of doc with rec after its records; doc itself
+// stays.
+func WithRecord(doc *Doc, rec Record) *Doc {
+	out := *doc
+	out.Records = append(slices.Clone(doc.Records), rec)
+	return &out
+}
+
 // memberRetention is the retention of every optional field of a member
 // (docs/datenschutz/mitglieder-angaben.md).
 var memberRetention = Text{
