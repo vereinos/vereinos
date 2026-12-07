@@ -724,7 +724,8 @@ exec '`+realGit+`' "$@"
 		}
 	})
 
-	// The real core of packaging/catalog-floor: today's pins plus spenden,
+	// The real core of packaging/catalog-floor: today's pins (or those of
+	// the floor tag when there are none) plus spenden,
 	// whose manifest v2026.11.14 cannot read. Runs where the repository has
 	// the tag (not in a shallow clone without tags) and Docker.
 	t.Run("floor tag", func(t *testing.T) {
@@ -741,8 +742,33 @@ exec '`+realGit+`' "$@"
 		root := tagRepo(t, "v"+floor, commit)
 		spenden := readFixture(t, "../../../modules/spenden", "module.json")
 		spendenVersion := parseManifest(t, spenden).Version
-		pins := strings.TrimSuffix(string(readFixture(t, "../../../packaging", "module-images.json")), "\n}\n") +
-			",\n" + pinLine("spenden", spendenVersion, testDigest) + "\n}\n"
+		// Between releases packaging/module-images.json may be "{}"; then the
+		// pins and manifests of the floor tag stand in, so the floor core
+		// still has something to take.
+		manifest := func(id string) []byte { return readFixture(t, "../../../modules/"+id, "module.json") }
+		pinsOf := func(raw string) []string {
+			var lines []string
+			for _, line := range strings.Split(raw, "\n") {
+				if strings.HasPrefix(line, `  "`) {
+					lines = append(lines, strings.TrimSuffix(line, ","))
+				}
+			}
+			return lines
+		}
+		pinLines := pinsOf(string(readFixture(t, "../../../packaging", "module-images.json")))
+		if len(pinLines) == 0 {
+			show := func(path string) []byte {
+				out, err := exec.Command("git", "show", commit+":"+path).Output()
+				if err != nil {
+					t.Fatalf("git show %s:%s: %v", commit, path, err)
+				}
+				return out
+			}
+			pinLines = pinsOf(string(show("packaging/module-images.json")))
+			manifest = func(id string) []byte { return show("modules/" + id + "/module.json") }
+		}
+		pinLines = append(pinLines, pinLine("spenden", spendenVersion, testDigest))
+		pins := "{\n" + strings.Join(pinLines, ",\n") + "\n}\n"
 		writeTmpIn := func(rel string, data []byte) {
 			if err := os.MkdirAll(filepath.Dir(filepath.Join(root, rel)), 0o755); err != nil {
 				t.Fatal(err)
@@ -758,7 +784,7 @@ exec '`+realGit+`' "$@"
 				id = strings.Trim(id, `"`)
 				pinned = append(pinned, id)
 				if id != "spenden" {
-					writeTmpIn("modules/"+id+"/module.json", readFixture(t, "../../../modules/"+id, "module.json"))
+					writeTmpIn("modules/"+id+"/module.json", manifest(id))
 				}
 			}
 		}
