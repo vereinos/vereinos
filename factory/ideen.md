@@ -295,3 +295,7 @@ Doppelt zu einer Backlog-Zeile:
 
 - Tests fehlen für „RestartCount fällt aus“ und Abbruch über ctx während des Wartens in stopService.
 - docs/backup.md: erwähnen, dass auch der Schnappschuss vor dem Update (snapshot.go) bis zu 30 s auf den Stopp wartet.
+
+## Store-Schlüssel (aus store-schluessel-kommentar-85cf, niedrig, 2026-12-08)
+
+- Meldung modules.publishers.wizard.problem.key um „ohne Zeilenumbruch“ ergänzen (Handy kopiert umgebrochen).
