@@ -6,17 +6,17 @@ Open-Source-Plattform für Vereine in Europa: ein schlanker, stabiler Kern und v
 
 ### Was VereinOS eurem Verein abnimmt
 
-VereinOS bündelt die Vereinsverwaltung an einem Ort: Mitglieder, Rollen und Anmeldung mit Passkey (Anmeldung per Fingerabdruck, Gesichtserkennung oder Geräte-PIN statt Passwort), einen gemeinsamen Kalender, Import und Export eurer Daten und DSGVO-Werkzeuge für Auskunft, Löschung und Verarbeitungsverzeichnis. Dazu schaltet ihr Module (Zusatzbausteine für einzelne Aufgaben) zu, wie ihr sie braucht: Imkerei, Chat, Beiträge mit SEPA-Lastschrift, Spenden und Finanzen. Sobald ihr einmal im Browser den Backup-Schlüssel eingerichtet habt (ein Assistent führt durch), entsteht jede Nacht ein verschlüsseltes Backup.
+VereinOS bündelt die Vereinsverwaltung an einem Ort: Mitglieder, Rollen und Anmeldung mit Passkey (Anmeldung per Fingerabdruck, Gesichtserkennung oder Geräte-PIN statt Passwort), einen gemeinsamen Kalender, Import und Export eurer Daten und DSGVO-Werkzeuge für Auskunft, Löschung und Verarbeitungsverzeichnis. Dazu schaltet ihr Module (Zusatzbausteine für einzelne Aufgaben) zu, wie ihr sie braucht: Imkerei, Chat, Beiträge mit SEPA-Lastschrift, Spenden und Finanzen. Sobald ihr einmal im Browser am Computer den Backup-Schlüssel eingerichtet habt (ein Assistent führt durch), entsteht jede Nacht ein verschlüsseltes Backup.
 
-- **Einfach:** Ihr bedient alles im Browser oder als App auf dem Handy. Assistenten führen Schritt für Schritt durch Einrichtung, Import und Backup, auch ohne IT-Kenntnisse.
+- **Einfach:** Ihr bedient alles im Browser, vieles auch als App auf dem Handy (PWA). Assistenten führen Schritt für Schritt durch Einrichtung, Import und Backup, auch ohne IT-Kenntnisse.
 - **Sehr sicher:** Passkeys statt Passwörter. Backups sind verschlüsselt; den Schlüssel zum Öffnen bewahrt der Vorstand sicher auf (Passwortmanager und Papier), er liegt nie auf dem Server. Ohne ihn lässt sich kein Backup öffnen. Module laufen voneinander getrennt, ein Modul kann den Kern nicht stören. Releases sind signiert (ihr könnt prüfen, dass sie wirklich vom Projekt stammen), und Updates haben einen Rückweg zur vorigen Version.
 - **Kostengünstig:** VereinOS ist Open Source (der Quellcode ist offen und frei nutzbar) unter der EUPL, es fallen keine Lizenzkosten an. Ihr braucht nur einen eigenen kleinen Server oder einen günstigen Mietserver.
 
 ### Was ihr braucht
 
-- einen Server oder Mietserver (VPS, ein gemieteter virtueller Server im Rechenzentrum) mit Debian 13 (ein verbreitetes Linux für Server). Mindestens 2 GB Arbeitsspeicher; angenehm sind 2 Prozessorkerne und 4 GB. So einen kleinen Mietserver bieten viele Anbieter günstig an;
-- eine eigene Domain (eine Internetadresse wie `verein.example`);
-- für die einmalige Einrichtung eine Person mit etwas Technikerfahrung: Sie mietet den Server, legt bei eurer Domain zwei Einträge an und startet nach der Anmeldung per SSH (Fernzugang zum Server) die Installation mit einem Befehlsblock – Schritt für Schritt in der [Anleitung](docs/installation.md). Den Alltag erledigt ihr danach im Browser.
+- Einen Server oder Mietserver (VPS, ein gemieteter virtueller Server im Rechenzentrum) mit Debian 13 (ein verbreitetes Linux für Server). Mindestens 2 GB Arbeitsspeicher; angenehm sind 2 Prozessorkerne und 4 GB. So einen kleinen Mietserver bieten viele Anbieter günstig an.
+- Eine eigene Domain (eine Internetadresse wie `verein.example`).
+- Für die einmalige Einrichtung eine Person mit etwas Technikerfahrung: Sie mietet den Server, legt bei eurer Domain zwei Einträge an und startet nach der Anmeldung per SSH (Fernzugang zum Server) die Installation mit einem Befehlsblock – Schritt für Schritt in der [Anleitung](docs/installation.md). Den Alltag erledigt ihr danach im Browser.
 
 ### Eure Daten bleiben beim Verein
 
