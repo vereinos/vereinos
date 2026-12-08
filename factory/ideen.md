@@ -299,3 +299,11 @@ Doppelt zu einer Backlog-Zeile:
 ## Store-Schlüssel (aus store-schluessel-kommentar-85cf, niedrig, 2026-12-08)
 
 - Meldung modules.publishers.wizard.problem.key um „ohne Zeilenumbruch“ ergänzen (Handy kopiert umgebrochen).
+
+## Modulseite Versionen (aus modulseite-versionen-91f9, niedrig, 2026-12-08)
+
+- Versionszeile auf der Karte mit overflow-wrap:anywhere gegen sehr lange Versionen.
+- Update-Hinweis auf der Karte wird von „gestört/Anmeldung fehlt“ verdrängt; dann nur Badge am Reiter.
+- Badge in Fehlerrot – bei Rückmeldung auf bg-primary wechseln.
+- Hinweis auf Updates auch auf der Startseite der Verwaltung / am Menüpunkt Module.
+- de-Hilfetexte: `verein.example.org` als eigene Domain und als Subdomain – im Text „set“ z. B. meinverein.example.org (aus repo-oeffnen-vorbereiten).
