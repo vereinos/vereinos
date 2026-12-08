@@ -109,10 +109,10 @@ describe('module overview', () => {
     expect(imk.querySelector('[data-summary]')?.textContent).toBe(
       'Bienenstände, Völker und Durchsichten festhalten – mit Aufgaben, Behandlungen und Honigverkauf.',
     );
-    // Memory, CPU, version and date are on the page of the module, not on the card.
+    // The installed version is on the card; memory, CPU and date are on the page of the module.
+    expect(imk.querySelector('[data-version]')?.textContent).toBe('Version 2026.10.0');
     expect(imk.querySelector('[data-memory], [data-cpu], [role="progressbar"]')).toBeNull();
-    expect(imk.textContent).not.toContain('Version');
-    expect(imk.textContent).not.toContain('2026');
+    expect(imk.textContent?.replace('Version 2026.10.0', '')).not.toContain('2026');
     expect(imk.querySelector('[data-hint]')).toBeNull();
     // VereinOS needs no mark.
     expect(imk.querySelector('[data-third-party]')).toBeNull();

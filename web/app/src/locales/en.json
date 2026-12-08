@@ -2382,7 +2382,6 @@
       "add": "Add ({{n}})",
       "addPlain": "Add",
       "updates": "Updates",
-      "updatesDot": "Updates • {{n}}",
       "updatesCount": "Updates, {{n}} available",
       "publishers": "Publishers"
     },
@@ -2393,7 +2392,8 @@
       "unknown": "The state cannot be read right now.",
       "unmanaged": "Not installed through the module management, so its state is unknown.",
       "setupOpen": "Not fully set up yet.",
-      "setupLater": "The settings are started but not finished."
+      "setupLater": "The settings are started but not finished.",
+      "update": "Update to {{version}} available"
     },
     "updates": {
       "none": "Everything is up to date.",
