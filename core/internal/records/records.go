@@ -995,7 +995,7 @@ const AIRecordID = "ai_requests"
 // other publishers.
 const CatalogFetchID = "module_catalog_fetch"
 
-// CatalogFetch is the record of the daily fetch of the catalogs of the
+// CatalogFetch is the record of the hourly fetch of the catalogs of the
 // publishers the club subscribed to (Verwaltung → Module → Anbieter). It
 // is not part of Core: the record of processing activities shows it only
 // while there is a subscription (ropa.Options.CatalogSubscriptions).
@@ -1003,8 +1003,8 @@ var CatalogFetch = Record{
 	ID:      CatalogFetchID,
 	Storage: "module_publishers",
 	Purpose: Text{
-		De: "Abruf von Modulkatalogen, um Module anderer Anbieter anzubieten: Der Server ruft einmal täglich und direkt nach dem Abschließen eines Abos den signierten Modulkatalog jedes abonnierten Anbieters ab.",
-		En: "Fetching module catalogs to offer modules of other publishers: the server fetches the signed module catalog of every subscribed publisher once a day and right after a subscription starts.",
+		De: "Abruf von Modulkatalogen, um Module anderer Anbieter anzubieten: Der Server ruft den signierten Modulkatalog jedes abonnierten Anbieters direkt nach dem Abschließen eines Abos ab, danach etwa stündlich und beim Öffnen der Modulseite, dann höchstens alle 15 Minuten.",
+		En: "Fetching module catalogs to offer modules of other publishers: the server fetches the signed module catalog of every subscribed publisher right after a subscription starts, then about every hour and when the modules page opens, then at most every 15 minutes.",
 	},
 	DataCategories: Text{
 		De: "Beim Anbieter: die IP-Adresse des Servers und der Zeitpunkt jedes Abrufs, keine Mitgliederdaten (die Anfrage nennt weder Verein noch Version). Im Kern: Kurzname, Adresse und Schlüssel-Fingerabdruck des Anbieters, Zeitpunkt und Ergebnis des letzten Abrufs.",

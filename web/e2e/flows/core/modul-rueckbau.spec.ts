@@ -53,6 +53,7 @@ async function playCore(page: Page, m: Record<string, unknown>) {
       json: { supervisor: 'ok', modules: [state.finished ? imkerei({ version: '2026.10.0', rollback: null }) : imkerei(m)] },
     }),
   );
+  await page.route('**/api/v1/modules/publishers/refresh', (route) => route.fulfill({ json: { results: {} } }));
   await page.route('**/api/v1/modules/catalog', (route) => route.fulfill({ json: { modules: [] } }));
   await page.route('**/api/v1/modules/jobs', (route) =>
     route.fulfill({ json: { jobs: state.started ? [rollbackJob(state.finished ? 'succeeded' : 'running')] : [] } }),

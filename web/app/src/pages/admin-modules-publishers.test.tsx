@@ -1,6 +1,6 @@
 import { act } from 'react';
-import { beforeAll, describe, expect, it } from 'vitest';
-import { calls, click, jsonResponse, renderApp, rightsOnly, stubApi, unmountAll, until, warmUp } from '@/test/render';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { allCalls, calls, click, flush, jsonResponse, renderApp, rightsOnly, stubApi, unmountAll, until, warmUp } from '@/test/render';
 import { PHONE, setDevice } from '@/test/media';
 import { stubWebAuthn } from '@/test/webauthn';
 
@@ -11,6 +11,31 @@ const PUBLISHERS = '/api/v1/modules/publishers';
 const KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8g';
 const GROUPS = 'SHA256: mKqU +0K8 OhKm A8bB Qi9R z0Q5 l7/g 160h IP+r JYST Nj4';
 const URL_ = 'https://katalog.imkerbund.example/catalog.json';
+const CATALOG = 'GET /api/v1/modules/catalog';
+const REFRESH = `POST ${PUBLISHERS}/refresh`;
+
+/** A module of imkerbund that is not installed yet: "Hinzufügen (1)". */
+const OFFER = {
+  id: 'waben',
+  name: { de: 'Waben', en: 'Combs' },
+  version: '2026.12.0',
+  database: 'postgres',
+  egress: false,
+  ingress: true,
+  resources: { memory_mb: 128, cpu: 1 },
+  permissions: [],
+  installed: false,
+  publisher: 'imkerbund',
+  manifest_sha256: 'c'.repeat(64),
+  installed_version: '',
+  update_available: false,
+  consent: [],
+  image: 'katalog.imkerbund.example/waben',
+  ingress_path: '/',
+  unsupported: [],
+  previous: null,
+  role_hints: [],
+};
 
 const STOCK = {
   id: 'stock',
@@ -361,12 +386,165 @@ describe('publishers of modules', () => {
     await open();
     const bund = () => main().querySelector('[data-publisher-entry="imkerbund"]')!;
     expect(bund().querySelector('[data-fix-hint]')?.textContent).toContain('beende das Abo und füge den Anbieter mit den richtigen Angaben neu hinzu');
-    expect(main().querySelector('[data-publisher-entry="acme"] [data-fetch-now]')).toBeNull();
     await click(bund().querySelector('[data-fetch-now="imkerbund"]'));
     await until(() => bund().querySelector('[data-last-fetch="ok"]') !== null);
-    expect(bund().querySelector('[data-fetch-now]')).toBeNull();
+    expect(bund().querySelector('[data-fetch-now]')).not.toBeNull();
     expect(bund().querySelector('[data-fix-hint]')).toBeNull();
+    expect(bund().querySelector('[data-fetch-note]')?.textContent).toBe('Katalog geholt');
     expect(calls(mock)).toContain(`POST ${PUBLISHERS}/imkerbund/fetch`);
+  });
+
+  it.each(['ok', 'unchanged', '', 'unreachable'])('offers "Jetzt abrufen" after the result "%s", but not for one on the server', async (result) => {
+    setup({}, [imkerbund({ last_fetch_result: result, last_fetch_at: result ? '2026-12-06T03:00:00Z' : null }), SERVER]);
+    await open();
+    expect(norm(main().querySelector('[data-fetch-now="imkerbund"]')?.textContent)).toBe('Jetzt abrufen');
+    expect(main().querySelector('[data-publisher-entry="acme"] [data-fetch-now]')).toBeNull();
+  });
+
+  it('says "Nichts Neues" after "Jetzt abrufen" and sends a second click while fetching nowhere', async () => {
+    let answer: (r: Response) => void = () => undefined;
+    const mock = setup({
+      [`POST ${PUBLISHERS}/imkerbund/fetch`]: () => new Promise<Response>((resolve) => (answer = resolve)),
+    });
+    await open();
+    const bund = () => main().querySelector('[data-publisher-entry="imkerbund"]')!;
+    await click(bund().querySelector('[data-fetch-now="imkerbund"]'));
+    expect(norm(bund().querySelector('[data-fetch-now]')?.textContent)).toBe('Wird abgerufen …');
+    expect(bund().querySelector('[data-fetch-now]')?.getAttribute('aria-disabled')).toBe('true');
+    await click(bund().querySelector('[data-fetch-now="imkerbund"]'));
+    await act(async () => answer(jsonResponse({ result: 'unchanged' })));
+    await until(() => bund().querySelector('[data-fetch-note]')?.textContent === 'Nichts Neues');
+    expect(bund().querySelector('[data-fetch-note]')?.getAttribute('role')).toBe('status');
+    expect(calls(mock).filter((c) => c === `POST ${PUBLISHERS}/imkerbund/fetch`)).toHaveLength(1);
+  });
+
+  it('reads the catalog again after "Jetzt abrufen", so "Hinzufügen" counts the new module', async () => {
+    let fetched = false;
+    const mock = setup({
+      [CATALOG]: () => jsonResponse({ modules: fetched ? [OFFER] : [] }),
+      [`POST ${PUBLISHERS}/imkerbund/fetch`]: () => {
+        fetched = true;
+        return jsonResponse({ result: 'ok' });
+      },
+    });
+    await open();
+    const addTab = () => norm(main().querySelector('[role="tab"][data-tab="add"]')?.textContent);
+    await until(() => addTab() === 'Hinzufügen (0)');
+    const before = calls(mock).filter((c) => c === CATALOG).length;
+    await click(main().querySelector('[data-fetch-now="imkerbund"]'));
+    await until(() => addTab() === 'Hinzufügen (1)');
+    expect(calls(mock).filter((c) => c === CATALOG).length).toBe(before + 1);
+  });
+
+  it('reads the catalog again after adding and once more on "Module ansehen"', async () => {
+    let added = false;
+    const mock = setup({
+      [CATALOG]: () => jsonResponse({ modules: added ? [OFFER] : [] }),
+      [`POST ${PUBLISHERS}`]: () => {
+        added = true;
+        return jsonResponse({ publisher: imkerbund({ publisher: 'neu-bund', modules: [] }), first_fetch: 'ok' }, 201);
+      },
+    });
+    await open();
+    await until(() => calls(mock).includes(CATALOG));
+    const catalogs = () => calls(mock).filter((c) => c === CATALOG).length;
+    const before = catalogs();
+    await toConfirm();
+    await click(openDialog().querySelector('[data-wizard-add]'));
+    await until(() => openDialog().querySelector('[data-first-fetch="ok"]') !== null);
+    await until(() => catalogs() === before + 1);
+    await click(openDialog().querySelector('[data-wizard-to-add]'));
+    await until(() => catalogs() === before + 2);
+    expect(main().querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('data-tab')).toBe('add');
+    await until(() => norm(main().querySelector('[role="tab"][data-tab="add"]')?.textContent) === 'Hinzufügen (1)');
+  });
+
+  describe('a fetch still running', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('asks after it every 20 seconds, three times at most, then reads list and catalog again', async () => {
+      const mock = setup({ [`POST ${PUBLISHERS}/imkerbund/fetch`]: () => jsonResponse({ result: 'pending' }) });
+      await open();
+      await until(() => calls(mock).includes(CATALOG));
+      const count = (call: string) => calls(mock).filter((c) => c === call).length;
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      await click(main().querySelector('[data-fetch-now="imkerbund"]'));
+      await until(() => main().querySelector('[data-fetch-note]')?.textContent === 'VereinOS holt den Katalog noch. Das Ergebnis steht gleich hier.');
+      await until(() => count(CATALOG) === 2);
+      const lists = count(`GET ${PUBLISHERS}`);
+      for (let i = 1; i <= 3; i++) {
+        await act(async () => vi.advanceTimersByTimeAsync(20_000));
+        await until(() => count(`GET ${PUBLISHERS}`) === lists + i);
+      }
+      await until(() => count(CATALOG) === 3);
+      await act(async () => vi.advanceTimersByTimeAsync(60_000));
+      await flush();
+      expect(count(`GET ${PUBLISHERS}`)).toBe(lists + 3);
+    });
+
+    it('stops asking once the fetch ended and shows its result', async () => {
+      let polls = 0;
+      const mock = setup({
+        [`GET ${PUBLISHERS}`]: () =>
+          jsonResponse({ publishers: [polls++ < 2 ? imkerbund() : imkerbund({ last_fetch_at: '2026-12-08T10:00:00Z', last_fetch_result: 'unchanged' }), SERVER] }),
+        [`POST ${PUBLISHERS}/imkerbund/fetch`]: () => jsonResponse({ result: 'pending' }),
+      });
+      await open();
+      await until(() => calls(mock).includes(CATALOG));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      await click(main().querySelector('[data-fetch-now="imkerbund"]'));
+      await until(() => polls === 2);
+      await act(async () => vi.advanceTimersByTimeAsync(20_000));
+      await until(() => main().querySelector('[data-fetch-note]')?.textContent === 'Nichts Neues');
+      await until(() => calls(mock).filter((c) => c === CATALOG).length === 3);
+      await act(async () => vi.advanceTimersByTimeAsync(60_000));
+      await flush();
+      expect(polls).toBe(3);
+    });
+  });
+
+  describe('opening the page', () => {
+    it('asks the core once to fetch what is due, without waiting for it, and reads the catalog again when something came', async () => {
+      let answer: (r: Response) => void = () => undefined;
+      let fetched = false;
+      const mock = setup({
+        [REFRESH]: () => new Promise<Response>((resolve) => (answer = resolve)),
+        [CATALOG]: () => jsonResponse({ modules: fetched ? [OFFER] : [] }),
+      });
+      await open();
+      const addTab = () => norm(main().querySelector('[role="tab"][data-tab="add"]')?.textContent);
+      await until(() => addTab() === 'Hinzufügen (0)');
+      expect(allCalls(mock).filter((c) => c === REFRESH)).toHaveLength(1);
+      expect(main().querySelector('[data-publisher-entry="imkerbund"]')).not.toBeNull();
+      const lists = calls(mock).filter((c) => c === `GET ${PUBLISHERS}`).length;
+      fetched = true;
+      await act(async () => answer(jsonResponse({ results: { imkerbund: 'ok' } })));
+      await until(() => addTab() === 'Hinzufügen (1)');
+      await until(() => calls(mock).filter((c) => c === `GET ${PUBLISHERS}`).length === lists + 1);
+      expect(allCalls(mock).filter((c) => c === REFRESH)).toHaveLength(1);
+    });
+
+    it.each([
+      ['nothing due', () => jsonResponse({ results: {} })],
+      ['an error', () => jsonResponse({ error: 'supervisor_unavailable' }, 503)],
+    ])('reads nothing again after %s and says nothing', async (_, refresh) => {
+      let answered = false;
+      const mock = setup({
+        [REFRESH]: () => {
+          answered = true;
+          return refresh();
+        },
+      });
+      await open();
+      await until(() => answered && calls(mock).includes(CATALOG));
+      for (let i = 0; i < 5; i++) await flush();
+      expect(calls(mock).filter((c) => c === CATALOG)).toHaveLength(1);
+      expect(calls(mock).filter((c) => c === `GET ${PUBLISHERS}`)).toHaveLength(1);
+      expect(allCalls(mock).filter((c) => c === REFRESH)).toHaveLength(1);
+      expect(document.querySelector('[role="alert"]')).toBeNull();
+    });
   });
 
   it('ends a subscription after asking, names its modules and leads to "Entfernen"', async () => {

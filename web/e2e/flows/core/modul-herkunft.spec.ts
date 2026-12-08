@@ -65,6 +65,7 @@ const CATALOG = [
 
 test('Module nach Herkunft filtern', async ({ page, vos }) => {
   await page.route('**/api/v1/modules', (route) => route.fulfill({ json: { supervisor: 'ok', modules: MODULES } }));
+  await page.route('**/api/v1/modules/publishers/refresh', (route) => route.fulfill({ json: { results: {} } }));
   await page.route('**/api/v1/modules/catalog', (route) => route.fulfill({ json: { modules: CATALOG } }));
   await page.route('**/api/v1/modules/jobs', (route) => route.fulfill({ json: { jobs: [] } }));
 

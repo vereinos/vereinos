@@ -23,6 +23,7 @@ import { RoleHintsDialog, RoleHintsOutcome } from '@/components/module-role-hint
 import { PageHeading } from '@/components/page-heading';
 import { useReauth } from '@/components/reauth-dialog';
 import { ModulePublishers } from '@/components/module-publishers';
+import { useCatalogRefresh } from '@/components/use-catalog-refresh';
 import { Tabs } from '@/components/tabs';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ApiError } from '@/lib/auth';
@@ -339,6 +340,15 @@ export function AdminModulesPage() {
       return null;
     }
   }, []);
+
+  // Opening the page fetches the catalogs that are due; what came shows in
+  // the tabs, and the tab "Publishers" reads its list again (publishersRound).
+  const [publishersRound, setPublishersRound] = useState(0);
+  const onCatalogChanged = useCallback(() => {
+    void reloadCatalog();
+    setPublishersRound((n) => n + 1);
+  }, [reloadCatalog]);
+  useCatalogRefresh(canManage, onCatalogChanged);
 
   const runningID = running?.job.id;
   useEffect(() => {
@@ -1119,6 +1129,8 @@ export function AdminModulesPage() {
                   phone={phone}
                   withReauth={withReauth}
                   onShowAdd={() => selectTab('add')}
+                  onCatalogChanged={reloadCatalog}
+                  round={publishersRound}
                   onRemoveModule={(id) => {
                     const m = modules.find((x) => x.id === id);
                     if (m) setRemoving(m);

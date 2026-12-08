@@ -60,6 +60,7 @@ async function playCore(page: Page, installed: boolean) {
   await page.route('**/api/v1/modules', (route) =>
     route.fulfill({ json: { supervisor: 'ok', modules: installed ? [imkerei] : [] } }),
   );
+  await page.route('**/api/v1/modules/publishers/refresh', (route) => route.fulfill({ json: { results: {} } }));
   await page.route('**/api/v1/modules/catalog', (route) => route.fulfill({ json: { modules: [catalogEntry(installed)] } }));
   await page.route('**/api/v1/modules/jobs', (route) => route.fulfill({ json: { jobs: [] } }));
 }

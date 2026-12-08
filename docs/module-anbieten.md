@@ -145,7 +145,7 @@ https://module.acme.example/vereinos-catalog.json
 https://module.acme.example/vereinos-catalog.json.sig
 ```
 
-Der Kern eines Vereins holt den Katalog direkt nach dem Eintragen und danach einmal am Tag ([Abruf durch den Kern](supervisor-schnittstelle.md#herausgeber-im-browser-eintragen)). Das Wichtigste daraus:
+Der Kern eines Vereins holt den Katalog direkt nach dem Eintragen, danach stündlich und beim Öffnen der Modulseite, höchstens alle 15 min ([Abruf durch den Kern](supervisor-schnittstelle.md#herausgeber-im-browser-eintragen)). Das Wichtigste daraus:
 
 - nur `https://`, ohne Benutzerdaten, Abfrage (`?…`) oder Fragment;
 - öffentlich erreichbar: Ziele in privaten Netzen (etwa `192.168.…`, `10.…`), auf Loopback oder Link-Local lehnt der Kern ab;
@@ -155,6 +155,8 @@ Der Kern eines Vereins holt den Katalog direkt nach dem Eintragen und danach ein
 Höchstlänge der Adresse und Zeitlimit stehen dort.
 
 Beim Abruf seht ihr die IP-Adresse des Vereinsservers und die Uhrzeit, aber keinen Vereinsnamen und keine Version. Das gehört in eure eigene Datenschutzerklärung, wenn euer Webserver Zugriffe protokolliert.
+
+**Last:** Jeder Verein fragt bis zu stündlich und beim Öffnen seiner Modulseite, je Abo höchstens alle 15 min. Haltet den Katalog deshalb klein und als statische Datei vor, gern hinter einem CDN, und setzt `Cache-Control: max-age` auf höchstens 15 Minuten (`max-age=900`), für `<url>` und `<url>.sig` gleich. Länger zwischengespeichert, kommt ein Update entsprechend später bei den Vereinen an, und Katalog und Signatur können kurz nicht zusammenpassen.
 
 ## Was die Vereine eintragen {#eintragen}
 
@@ -168,7 +170,7 @@ Den **Fingerabdruck** nennt ihr getrennt davon auf dem zweiten Weg (siehe [Schl�
 
 ## Updates herausgeben {#updates}
 
-Für eine neue Version: Version in `module.json` erhöhen, Image bauen und veröffentlichen, Digest ermitteln, Katalog mit neuem `issued` schreiben, signieren, gegenprüfen und beide Dateien ersetzen. Die Vereine bekommen das Update mit dem nächsten täglichen Abruf angeboten; installiert wird es erst, wenn dort jemand zustimmt, bei geänderten Rechten mit erneuter Zustimmung.
+Für eine neue Version: Version in `module.json` erhöhen, Image bauen und veröffentlichen, Digest ermitteln, Katalog mit neuem `issued` schreiben, signieren, gegenprüfen und beide Dateien ersetzen. Die Vereine bekommen das Update mit dem nächsten Abruf angeboten, spätestens nach etwa einer Stunde; installiert wird es erst, wenn dort jemand zustimmt, bei geänderten Rechten mit erneuter Zustimmung.
 
 - `issued` muss bei jedem Katalog **später** sein als beim vorigen: Einen gleichen oder älteren nimmt der Verein nicht an (Schutz gegen Zurückspielen). Es darf höchstens **24 Stunden** in der Zukunft liegen, gemessen an der Uhr des Vereinsservers; achtet also auf eine richtig gehende Uhr beim Signieren.
 - Vereine aktualisieren ihren Kern nicht alle gleichzeitig. Ein Manifest-Feld oder Recht, das eine **ältere Kernversion** nicht kennt, macht dort den ganzen Katalog ungültig (siehe Absatz „Untergrenze“ unter [Signierter Katalog](supervisor-schnittstelle.md#signierter-katalog)). Neue Felder also erst nutzen, wenn die Vereine, die ihr beliefert, eine Kernversion haben, die sie kennt; prüft das Manifest dafür auch mit `vos module validate` aus dem Tag dieser älteren Version.

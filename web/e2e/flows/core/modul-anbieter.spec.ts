@@ -60,6 +60,7 @@ const acme = {
 test('Anbieter hinzufügen und Abo beenden', async ({ page, vos }) => {
   let added = false;
   await page.route('**/api/v1/modules', (route) => route.fulfill({ json: { supervisor: 'ok', modules: [stock] } }));
+  await page.route('**/api/v1/modules/publishers/refresh', (route) => route.fulfill({ json: { results: {} } }));
   await page.route('**/api/v1/modules/catalog', (route) => route.fulfill({ json: { modules: [] } }));
   await page.route('**/api/v1/modules/jobs', (route) => route.fulfill({ json: { jobs: [] } }));
   await page.route('**/api/v1/modules/publishers', (route) => {

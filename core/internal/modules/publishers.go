@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/ssh"
@@ -44,9 +45,16 @@ const (
 	// maxPublisherBody bounds POST PublishersPath.
 	maxPublisherBody = 4 << 10
 	// fetchEvery is how often a catalog is fetched; fetchCheck how often
-	// the core looks for one that is due.
-	fetchEvery = 24 * time.Hour
+	// the core looks for one that is due. fetchSlack makes a catalog due a
+	// little early: the check runs just before last+fetchEvery, and
+	// without it the fetch would only come every second check.
+	fetchEvery = time.Hour
 	fetchCheck = time.Hour
+	fetchSlack = 5 * time.Minute
+	// refreshAfter is how long ago the last fetch of a subscription must
+	// be for opening the modules page to fetch it again (refreshPublishers),
+	// so many tabs or managers never make a series of requests.
+	refreshAfter = 15 * time.Minute
 	// firstFetchWait is how long adding waits for the first fetch before
 	// it answers "pending"; below the WriteTimeout of the core.
 	firstFetchWait = 20 * time.Second
@@ -472,6 +480,60 @@ func (h *Handler) fetchPublisher(w http.ResponseWriter, r *http.Request, _ acces
 	}{h.fetchFirst(ctx, name, s.URL)})
 }
 
+// refreshPublishers fetches, when the modules page opens, the catalogs
+// of the subscriptions whose last fetch is missing or refreshAfter ago,
+// all at once through fetchFirst, and waits for them together at most
+// firstFetchWait. The core keeps the pace, not the surface: a fetch it
+// started here counts as the last one even before its result is stored,
+// so concurrent calls start each fetch once. Like fetchPublisher it only
+// reads from addresses already subscribed to.
+func (h *Handler) refreshPublishers(w http.ResponseWriter, r *http.Request, _ access.Principal) {
+	if h.publisherSupervisor(w) == nil {
+		return
+	}
+	ctx := r.Context()
+	subs, err := h.subscriptions(ctx)
+	if err != nil {
+		h.log.ErrorContext(ctx, "modules api: reading the subscriptions failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	now := h.opts.Now()
+	var due []subscription
+	h.callsMu.Lock()
+	if h.refreshed == nil {
+		h.refreshed = map[string]time.Time{}
+	}
+	for _, s := range subs {
+		last, ok := h.refreshed[s.Publisher]
+		if s.LastFetchAt != nil && (!ok || s.LastFetchAt.After(last)) {
+			last, ok = *s.LastFetchAt, true
+		}
+		if ok && now.Sub(last) < refreshAfter {
+			continue
+		}
+		h.refreshed[s.Publisher] = now
+		due = append(due, s)
+	}
+	h.callsMu.Unlock()
+
+	results := make(map[string]string, len(due))
+	var mu sync.Mutex
+	var wg sync.WaitGroup
+	for _, s := range due {
+		wg.Go(func() {
+			code := h.fetchFirst(ctx, s.Publisher, s.URL)
+			mu.Lock()
+			results[s.Publisher] = code
+			mu.Unlock()
+		})
+	}
+	wg.Wait()
+	writeJSON(w, http.StatusOK, struct {
+		Results map[string]string `json:"results"`
+	}{results})
+}
+
 // notifyManagers tells every account that manages modules that publisher
 // p was added or removed (kind), with the fingerprint of its key. A
 // failure is logged and changes nothing else.
@@ -571,8 +633,8 @@ func (h *Handler) fetchOne(ctx context.Context, p, url string) string {
 	return code
 }
 
-// fetchDue fetches every catalog whose last fetch is fetchEvery ago or
-// that was never fetched.
+// fetchDue fetches every catalog whose last fetch is fetchEvery (less
+// fetchSlack) ago or that was never fetched.
 func (h *Handler) fetchDue(ctx context.Context) {
 	if h.opts.Publishers == nil {
 		return
@@ -587,13 +649,13 @@ func (h *Handler) fetchDue(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		if s.LastFetchAt == nil || !now.Before(s.LastFetchAt.Add(fetchEvery)) {
+		if s.LastFetchAt == nil || !now.Before(s.LastFetchAt.Add(fetchEvery-fetchSlack)) {
 			h.fetchOne(ctx, s.Publisher, s.URL)
 		}
 	}
 }
 
-// RunCatalogFetch fetches the catalogs of the subscriptions once a day
+// RunCatalogFetch fetches the catalogs of the subscriptions every hour
 // until ctx ends: it looks every fetchCheck for those due, the first time
 // after a random part of fetchCheck, so servers do not all ask at the
 // same minute.

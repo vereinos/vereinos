@@ -90,6 +90,7 @@ async function playModules(page: Page) {
   await page.route('**/api/v1/modules', (route) =>
     route.fulfill({ json: { supervisor: 'ok', modules: state.finished ? [module()] : [] } }),
   );
+  await page.route('**/api/v1/modules/publishers/refresh', (route) => route.fulfill({ json: { results: {} } }));
   await page.route('**/api/v1/modules/catalog', (route) => route.fulfill({ json: { modules: [catalogEntry(state.finished)] } }));
   await page.route('**/api/v1/modules/jobs', (route) =>
     route.fulfill({ json: { jobs: state.started ? [installJob(state.finished ? 'succeeded' : 'running')] : [] } }),

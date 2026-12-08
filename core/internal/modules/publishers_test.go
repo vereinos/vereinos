@@ -598,7 +598,7 @@ func TestFetchPublisherNow(t *testing.T) {
 	}
 }
 
-// Acceptance 7: one fetch a day, and one at once after adding.
+// One fetch an hour, and one at once after adding.
 func TestFetchSchedule(t *testing.T) {
 	key, _ := testKeyLine(t)
 	e := newPubEnv(t)
@@ -634,8 +634,9 @@ func TestFetchSchedule(t *testing.T) {
 		defer close(done)
 		e.h.RunCatalogFetch(ctx)
 	}()
-	tick := func() {
+	tick := func(d time.Duration) {
 		t.Helper()
+		e.advance(d)
 		ticks <- time.Time{}
 		// The next wait starts once fetchDue is through.
 		if d := <-waits; d != fetchCheck {
@@ -646,25 +647,210 @@ func TestFetchSchedule(t *testing.T) {
 	if d := <-waits; d != 17*time.Minute {
 		t.Fatalf("first wait %v", d)
 	}
-	for hour := 1; hour < 24; hour++ {
-		e.advance(time.Hour)
-		tick()
-	}
+	tick(17 * time.Minute)
 	if imports() != 1 {
-		t.Fatalf("within a day: %d imports", imports())
+		t.Fatalf("17 minutes after adding: %d imports", imports())
 	}
-	e.advance(time.Hour)
-	tick()
-	if imports() != 2 {
-		t.Fatalf("after a day: %d imports", imports())
-	}
-	e.advance(time.Hour)
-	tick()
-	if imports() != 2 {
-		t.Fatalf("an hour later: %d imports", imports())
+	// Every check a little less than an hour after the last fetch fetches.
+	for i := 2; i <= 4; i++ {
+		tick(fetchCheck - time.Minute)
+		if imports() != i {
+			t.Fatalf("check %d: %d imports", i, imports())
+		}
 	}
 	cancel()
 	<-done
+}
+
+// Acceptance 1: when fetchDue takes a catalog.
+func TestFetchDue(t *testing.T) {
+	last := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name  string
+		last  *time.Time
+		after time.Duration
+		fetch bool
+	}{
+		{name: "never fetched", fetch: true},
+		{name: "50 minutes", last: &last, after: 50 * time.Minute},
+		{name: "54 minutes", last: &last, after: 54*time.Minute + 59*time.Second},
+		{name: "55 minutes", last: &last, after: 55 * time.Minute, fetch: true},
+		{name: "an hour", last: &last, after: fetchEvery, fetch: true},
+		{name: "a day", last: &last, after: 24 * time.Hour, fetch: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newPubEnv(t)
+			e.now = last.Add(tc.after)
+			var at any
+			if tc.last != nil {
+				at = tc.last.Format(time.RFC3339)
+			}
+			if _, err := e.h.opts.Store.DB().ExecContext(context.Background(),
+				`INSERT INTO module_publishers (publisher, url, fingerprint, created_at, last_fetch_at, last_fetch_result) VALUES ('acme', ?, 'SHA256:x', '2026-12-01T09:00:00Z', ?, ?)`,
+				e.url("/catalog.json"), at, "ok"); err != nil {
+				t.Fatal(err)
+			}
+			e.h.fetchDue(context.Background())
+			if got := e.pubs.imports() == 1; got != tc.fetch {
+				t.Fatalf("fetched %v, want %v", got, tc.fetch)
+			}
+		})
+	}
+}
+
+// insertSub adds a subscription row; last is "" for never fetched.
+func insertSub(t *testing.T, e *pubEnv, p, url, last string) {
+	t.Helper()
+	var at any
+	if last != "" {
+		at = last
+	}
+	if _, err := e.h.opts.Store.DB().ExecContext(context.Background(),
+		`INSERT INTO module_publishers (publisher, url, fingerprint, created_at, last_fetch_at, last_fetch_result) VALUES (?, ?, 'SHA256:x', '2026-12-01T09:00:00Z', ?, 'ok')`,
+		p, url, at); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func refreshResults(t *testing.T, rec *httptest.ResponseRecorder) map[string]string {
+	t.Helper()
+	var got struct {
+		Results map[string]string `json:"results"`
+	}
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.Results == nil {
+		t.Fatalf("refresh: %d %s", rec.Code, rec.Body)
+	}
+	return got.Results
+}
+
+// Acceptance 2: POST PublishersPath/refresh fetches only the subscriptions
+// due, each once however often it is asked.
+func TestRefreshPublishers(t *testing.T) {
+	e := newPubEnv(t)
+	e.pubs.known["etc"] = SupervisorPublisher{Publisher: "etc", Source: SourceServer, Fingerprint: "SHA256:y"}
+	// now is 2026-12-07T09:00:00Z.
+	insertSub(t, e, "never", e.url("/catalog.json"), "")
+	insertSub(t, e, "old", e.url("/catalog.json"), "2026-12-07T08:45:00Z")
+	insertSub(t, e, "fresh", e.url("/catalog.json"), "2026-12-07T08:46:00Z")
+	refresh := PublishersPath + "/refresh"
+
+	for _, tc := range []struct {
+		name, who string
+		h         *Handler
+		status    int
+		code      string
+	}{
+		{name: "member", who: "member", h: e.h, status: 403},
+		{name: "no supervisor", who: "admin", h: newTestHandler(t, Options{Supervisor: &fakeSup{}}), status: 503, code: "supervisor_off"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := do(t, tc.h, tc.who, http.MethodPost, refresh, "")
+			if rec.Code != tc.status || (tc.code != "" && errorCode(t, rec) != tc.code) {
+				t.Fatalf("%d %s, want %d %s", rec.Code, rec.Body, tc.status, tc.code)
+			}
+			fetch := do(t, tc.h, tc.who, http.MethodPost, PublishersPath+"/never/fetch", "")
+			if fetch.Code != rec.Code || (tc.code != "" && errorCode(t, fetch) != tc.code) {
+				t.Fatalf("fetch answers %d %s, refresh %d", fetch.Code, fetch.Body, rec.Code)
+			}
+		})
+	}
+	if e.pubs.imports() != 0 {
+		t.Fatal("fetched without the right")
+	}
+
+	// Two calls at the same time, without a fresh session: each due
+	// subscription is fetched once, and each call names only what it
+	// started or joined.
+	var wg sync.WaitGroup
+	answers := make([]map[string]string, 2)
+	for i := range answers {
+		wg.Go(func() { answers[i] = refreshResults(t, do(t, e.h, "stale", http.MethodPost, refresh, "")) })
+	}
+	wg.Wait()
+	merged := map[string]string{}
+	for _, a := range answers {
+		for p, code := range a {
+			if code != FetchOK {
+				t.Fatalf("result %s %q", p, code)
+			}
+			merged[p] = code
+		}
+	}
+	if len(merged) != 2 || merged["never"] != FetchOK || merged["old"] != FetchOK {
+		t.Fatalf("results %v", answers)
+	}
+	n := 0
+	for _, r := range e.cs.requests() {
+		if r.URL.Path == "/catalog.json" {
+			n++
+		}
+	}
+	if n != 2 {
+		t.Fatalf("catalog fetched %d times, want 2", n)
+	}
+
+	// Nothing due now; 15 minutes later all three are.
+	if got := refreshResults(t, do(t, e.h, "admin", http.MethodPost, refresh, "")); len(got) != 0 {
+		t.Fatalf("again at once: %v", got)
+	}
+	e.advance(14 * time.Minute)
+	if got := refreshResults(t, do(t, e.h, "admin", http.MethodPost, refresh, "")); len(got) != 1 || got["fresh"] != FetchOK {
+		t.Fatalf("14 minutes later: %v", got)
+	}
+	e.advance(time.Minute)
+	if got := refreshResults(t, do(t, e.h, "admin", http.MethodPost, refresh, "")); len(got) != 2 || got["fresh"] != "" {
+		t.Fatalf("15 minutes later: %v", got)
+	}
+
+	// A fetch that does not end in time is named pending.
+	e.advance(refreshAfter)
+	e.h.fetchMu.Lock()
+	e.h.after = func(time.Duration) <-chan time.Time {
+		c := make(chan time.Time, 1)
+		c <- time.Time{}
+		return c
+	}
+	got := refreshResults(t, do(t, e.h, "admin", http.MethodPost, refresh, ""))
+	e.h.fetchMu.Unlock()
+	if len(got) != 3 || got["never"] != FetchPending || got["fresh"] != FetchPending {
+		t.Fatalf("pending: %v", got)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		e.h.callsMu.Lock()
+		left := len(e.h.fetchCalls)
+		e.h.callsMu.Unlock()
+		if left == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the pending fetches did not end")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// Acceptance 3: the refresh uses the same fetcher, with its limits, and
+// logs only the publisher and the code.
+func TestRefreshRefused(t *testing.T) {
+	e := newPubEnv(t)
+	logger, logs := newLogger()
+	e.h.log = logger
+	insertSub(t, e, "plain", "http://"+strings.TrimPrefix(e.url("/catalog.json"), "https://"), "")
+	insertSub(t, e, "private", "https://10.0.0.1/catalog.json", "")
+	e.h.fetcher = newCatalogFetcher(e.cs.roots(), false)
+	got := refreshResults(t, do(t, e.h, "admin", http.MethodPost, PublishersPath+"/refresh", ""))
+	if got["plain"] != FetchUnreachable || got["private"] != FetchUnreachable {
+		t.Fatalf("results %v", got)
+	}
+	if e.pubs.imports() != 0 || len(e.cs.requests()) != 0 {
+		t.Fatalf("imports %d, requests %d", e.pubs.imports(), len(e.cs.requests()))
+	}
+	out := logs.String()
+	if !strings.Contains(out, "publisher=plain") || !strings.Contains(out, "result="+FetchUnreachable) ||
+		strings.Contains(out, "10.0.0.1") || strings.Contains(out, "catalog.json") {
+		t.Fatalf("log %s", out)
+	}
 }
 
 func TestCheckCatalogURL(t *testing.T) {
