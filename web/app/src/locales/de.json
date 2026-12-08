@@ -1105,14 +1105,14 @@
     "newTab": "öffnet in neuem Tab",
     "ip": {
       "title": "Eine Domain fehlt noch",
-      "text": "VereinOS läuft im Moment unter der IP-Adresse {{host}}. Für die verschlüsselte Verbindung (https) und für Module mit eigener Oberfläche braucht es eine Domain, etwa verein.de. So richtest du sie ein; betreut jemand anderes den Server, gib ihm diese Schritte weiter:",
+      "text": "VereinOS läuft im Moment unter der IP-Adresse {{host}}. Für die verschlüsselte Verbindung (https) und für Module mit eigener Oberfläche braucht es eine Domain, etwa verein.example.org. So richtest du sie ein; betreut jemand anderes den Server, gib ihm diese Schritte weiter:",
       "steps": {
-        "get": "Besorge eine Domain bei einem Anbieter wie IONOS, STRATO, Hetzner oder netcup. Eine Unteradresse einer Domain, die der Verein schon hat (etwa verein.example.de), geht auch.",
+        "get": "Besorge eine Domain bei einem Anbieter wie IONOS, STRATO, Hetzner oder netcup. Eine Unteradresse einer Domain, die der Verein schon hat (etwa verein.example.org), geht auch.",
         "records": "Lege beim Anbieter zwei A-Einträge an: einen mit dem Namen „@“ (die Domain selbst) und einen mit „*“ (alle Namen darunter), beide mit diesem Wert:",
         "recordsNAT": "Lege beim Anbieter zwei A-Einträge an: einen mit dem Namen „@“ (die Domain selbst) und einen mit „*“ (alle Namen darunter), beide mit der öffentlichen IP-Adresse des Servers als Wert. Du findest sie im Kundenmenü deines Anbieters.",
         "restart": "Starte VereinOS neu, damit es die Domain übernimmt. Heißt der Dienst bei dir anders als „vereinos“, nimm dessen Namen:",
         "done": "Öffne VereinOS danach unter deiner Domain (https://{{placeholder}}) und diesen Schritt wieder. Dann stehen hier die Einträge zum Kopieren, und du kannst prüfen, ob sie stimmen.",
-        "set": "Trage deine Domain ein. Ersetze dafür im Befehl {{placeholder}} durch deine Domain aus Schritt 1, etwa verein.de, und drücke dann Eingabe:"
+        "set": "Trage deine Domain ein. Ersetze dafür im Befehl {{placeholder}} durch deine Domain aus Schritt 1, etwa verein.example.org, und drücke dann Eingabe:"
       },
       "later": "Bis dahin läuft VereinOS weiter unter der IP-Adresse.",
       "laterWizard": "Bis dahin läuft VereinOS weiter unter der IP-Adresse. Du kannst mit „Weiter“ fortfahren und diesen Schritt später unter „Verwaltung → Verein → Domain und Zertifikate“ wieder öffnen.",
@@ -1134,7 +1134,7 @@
       "nat": "Der Server kennt seine öffentliche IPv4-Adresse nicht selbst; das ist bei manchen Anbietern üblich. Du findest sie im Kundenmenü deines Anbieters und trägst sie dort als Wert ein.",
       "providerIP": "IP aus dem Kundenmenü deines Anbieters",
       "ipv6": "AAAA-Einträge nur, wenn dein Anbieter IPv6 gibt. Ein falscher AAAA-Eintrag stört mehr als ein fehlender.",
-      "hint": "Als Name trägst du beim Anbieter meist nur den Teil vor deiner Domain ein: „@“ (oder ein leeres Feld) steht für {{host}} selbst, „*“ für alle Namen darunter. Den Eintrag mit „*“ brauchen Module mit eigener Oberfläche. Ist {{host}} selbst eine Subdomain, etwa verein.example.de, heißen die Namen „verein“ und „*.verein“.",
+      "hint": "Als Name trägst du beim Anbieter meist nur den Teil vor deiner Domain ein: „@“ (oder ein leeres Feld) steht für {{host}} selbst, „*“ für alle Namen darunter. Den Eintrag mit „*“ brauchen Module mit eigener Oberfläche. Ist {{host}} selbst eine Subdomain, etwa verein.example.org, heißen die Namen „verein“ und „*.verein“.",
       "delay": "Nach dem Speichern kann es bis zu einer Stunde dauern, bis die Einträge überall gelten."
     },
     "check": {
@@ -5037,7 +5037,7 @@
         "taken": "Diese Nummer hat schon ein anderes Mitglied."
       },
       "email": {
-        "invalid": "Bitte gib eine E-Mail-Adresse wie name@beispiel.de ein.",
+        "invalid": "Bitte gib eine E-Mail-Adresse wie name@example.org ein.",
         "invalid_chars": "Die Adresse darf keine Leerzeichen enthalten.",
         "too_long": "Höchstens 254 Zeichen."
       },

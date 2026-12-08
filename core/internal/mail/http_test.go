@@ -175,7 +175,7 @@ func TestHTTPInvalid(t *testing.T) {
 		{"empty password", putBody(587, StartTLS, ptr("")), 400, "invalid", map[string]string{"password": CodeRequired}},
 		{"missing fields", `{"username":"x"}`, 400, "invalid",
 			map[string]string{"host": CodeRequired, "port": CodeRequired, "security": CodeRequired, "sender_address": CodeRequired}},
-		{"bad values", `{"host":"a b","port":70000,"security":"plain","sender_address":"x\r\ny@z.de","sender_name":"a\nb","username":"u","password":"p"}`, 400, "invalid",
+		{"bad values", `{"host":"a b","port":70000,"security":"plain","sender_address":"x\r\ny@example.org","sender_name":"a\nb","username":"u","password":"p"}`, 400, "invalid",
 			map[string]string{"host": CodeInvalid, "port": CodeInvalid, "security": CodeInvalid, "sender_address": CodeInvalidChars, "sender_name": CodeInvalidChars}},
 		{"unknown field", `{"host":"x","password_enc":"y"}`, 400, "invalid_body", nil},
 		{"two objects", `{} {}`, 400, "invalid_body", nil},
@@ -227,7 +227,7 @@ func TestHTTPTestMail(t *testing.T) {
 	if rec := f.do(http.MethodPut, Prefix, putBody(port, StartTLS, ptr(testPassword))); rec.Code != http.StatusOK {
 		t.Fatal(rec.Body)
 	}
-	if rec := f.do(http.MethodPost, TestPath, `{"to":"x\r\nBcc: y@z.de"}`); rec.Code != http.StatusBadRequest {
+	if rec := f.do(http.MethodPost, TestPath, `{"to":"x\r\nBcc: y@example.org"}`); rec.Code != http.StatusBadRequest {
 		t.Errorf("injection: %d", rec.Code)
 	}
 	if rec := f.do(http.MethodPost, TestPath+"?lang=en", body); rec.Code != http.StatusNoContent {
