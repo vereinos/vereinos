@@ -2382,7 +2382,6 @@
       "add": "Hinzufügen ({{n}})",
       "addPlain": "Hinzufügen",
       "updates": "Updates",
-      "updatesDot": "Updates • {{n}}",
       "updatesCount": "Updates, {{n}} verfügbar",
       "publishers": "Anbieter"
     },
@@ -2393,7 +2392,8 @@
       "unknown": "Der Zustand lässt sich gerade nicht abfragen.",
       "unmanaged": "Nicht über die Modulverwaltung installiert, deshalb ist der Zustand unbekannt.",
       "setupOpen": "Noch nicht fertig eingerichtet.",
-      "setupLater": "Die Einstellungen sind begonnen, aber noch nicht fertig."
+      "setupLater": "Die Einstellungen sind begonnen, aber noch nicht fertig.",
+      "update": "Update auf {{version}} verfügbar"
     },
     "updates": {
       "none": "Alles ist aktuell.",

@@ -167,7 +167,8 @@ test('Modul mit Zustimmung aktualisieren', async ({ page, vos }) => {
   await page.goto('/verwaltung/module');
   await desktopView(page, 'modules', { played: true });
   await expect(page.getByRole('heading', { level: 1, name: t('modules.title') })).toBeVisible();
-  await expect(imkereiCard(page).getByText(t('modules.update.available', { version: '2026.11.0' }))).toBeVisible();
+  await expect(imkereiCard(page).locator('[data-version]')).toHaveText(t('modules.version', { version: '2026.10.0' }));
+  await expect(imkereiCard(page).getByText(t('modules.hint.update', { version: '2026.11.0' }))).toBeVisible();
   await expect(updateButton(page)).toBeVisible();
   await expect(updateButton(page)).toHaveText(t('modules.update.toUpdate'));
   // The reload of the page is an icon button that names the time of the state.
@@ -176,6 +177,7 @@ test('Modul mit Zustimmung aktualisieren', async ({ page, vos }) => {
 
   // The tab "Updates" counts both offers and lists them with "View".
   const updatesTab = page.getByRole('tab', { name: t('modules.tabs.updatesCount', { n: 2 }) });
+  await expect(updatesTab.locator('[data-updates-badge]')).toHaveText('2');
   await updatesTab.click();
   await expect(page).toHaveURL(/\?tab=updates$/);
   await expect(page.locator('article[data-update-item]')).toHaveCount(2);

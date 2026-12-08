@@ -143,11 +143,38 @@ afterEach(() => {
 });
 
 describe('the update offer on the card', () => {
+  it('shows the installed version, the offer and opens the dialog with old → new', async () => {
+    const installed = { ...IMKEREI, version: '2026.12.1' };
+    setup(routes({ [CATALOG]: [() => jsonResponse({ modules: [plain({ version: '2026.12.2', installed_version: '2026.12.1', previous: { ...offer().previous, version: '2026.12.1' } })] })] }, [installed]));
+    await open();
+    expect(norm(card().querySelector('[data-version]')?.textContent)).toBe('Version 2026.12.1');
+    await until(() => !!updateButton());
+    expect(norm(card().querySelector('[data-update-offer]')?.textContent)).toContain('Update auf 2026.12.2 verfügbar');
+    expect(norm(updateButton()?.textContent)).toBe('Zum Update');
+    const dialog = await openUpdate();
+    expect(norm(dialog.querySelector('[data-versions]')?.textContent)).toBe('Version 2026.12.1 → 2026.12.2');
+
+    unmountAll();
+    setup(routes({ [CATALOG]: [() => jsonResponse({ modules: [plain({ update_available: false })] })] }, [{ ...IMKEREI, version: '' }]));
+    await open();
+    expect(card().querySelector('[data-version]')).toBeNull();
+    unmountAll();
+  });
+
+  it('says the update in English too', async () => {
+    setup(routes());
+    await open({ language: 'en' });
+    await until(() => !!updateButton());
+    expect(norm(card().querySelector('[data-version]')?.textContent)).toBe('Version 2026.10.0');
+    expect(norm(card().querySelector('[data-update-offer]')?.textContent)).toContain('Update to 2026.11.0 available');
+    unmountAll();
+  });
+
   it('shows the version and the button only with update_available and the right', async () => {
     setup(routes());
     await open();
     await until(() => !!updateButton());
-    expect(card().querySelector('[data-update-offer]')?.textContent).toContain('Version 2026.11.0 verfügbar');
+    expect(card().querySelector('[data-update-offer]')?.textContent).toContain('Update auf 2026.11.0 verfügbar');
     expect(norm(updateButton()?.textContent)).toBe('Zum Update');
     expect(updateButton()?.hasAttribute('aria-disabled')).toBe(false);
 
@@ -363,7 +390,7 @@ describe('the update dialog', () => {
     unmountAll();
     setup(routes({ [CATALOG]: [() => jsonResponse({ modules: [offer({ version: '2026.11.1' })] })] }));
     await open();
-    expect(card().querySelector('[data-update-offer]')?.textContent).toContain('Version 2026.11.1 verfügbar');
+    expect(card().querySelector('[data-update-offer]')?.textContent).toContain('Update auf 2026.11.1 verfügbar');
   });
 
   it('moves between the items of the menu with the arrow keys', async () => {

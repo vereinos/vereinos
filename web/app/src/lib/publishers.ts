@@ -210,12 +210,12 @@ export function catalogUrlProblem(url: string): 'empty' | 'https' | 'form' | nul
   return null;
 }
 
-/** The key blob of "ssh-ed25519 <base64> [comment]" on one line, or null. */
+/** The key blob of "ssh-ed25519 <base64> [comment, may have several words]" on one line, or null. */
 export function keyBlob(key: string): Uint8Array<ArrayBuffer> | null {
   const line = key.trim();
   if (/[\r\n]/.test(line)) return null;
   const f = line.split(/\s+/);
-  if (f.length < 2 || f.length > 3 || f[0] !== 'ssh-ed25519' || !/^[A-Za-z0-9+/]+={0,2}$/.test(f[1] ?? '')) return null;
+  if (f.length < 2 || f[0] !== 'ssh-ed25519' || !/^[A-Za-z0-9+/]+={0,2}$/.test(f[1] ?? '')) return null;
   let bin: string;
   try {
     bin = atob(f[1] ?? '');

@@ -3,7 +3,7 @@ import { cn } from '@vereinos/ui/lib/utils';
 
 export interface TabItem<K extends string> {
   key: K;
-  /** The visible label; label for screen readers when it differs (a dot read as a number). */
+  /** The visible label; label for screen readers when it differs (a badge read as a number). */
   label: ReactNode;
   ariaLabel?: string;
 }
