@@ -1,5 +1,15 @@
 # Mitmachen
 
+## Beitragen
+
+1. **Issue:** Vorhandene Issues auf [Codeberg](https://codeberg.org/oerm/vereinos/issues) lesen; für einen Fehler oder eine größere Änderung zuerst ein Issue anlegen und abstimmen.
+2. **Forken** auf Codeberg, den eigenen Fork klonen und einen Branch anlegen (`git switch -c <thema>`).
+3. **Bauen und prüfen:** Einrichtung siehe [Arbeitsumgebung](#arbeitsumgebung); vor jedem Commit muss `./scripts/check` grün sein.
+4. **Committen:** Commit-Nachrichten, Code und Kommentare auf Englisch, Dokumentation unter `docs/` auf Deutsch (alle Konventionen, für Menschen wie für Claude Code: [`CLAUDE.md`](CLAUDE.md), Abschnitt „Konventionen“).
+5. **Pull Request** gegen `main` auf Codeberg, mit Verweis auf das Issue.
+
+Beiträge stehen unter der [EUPL-1.2](LICENSE), der Lizenz des Projekts. Sicherheitslücken nicht als Issue oder Pull Request, sondern wie in [`SECURITY.md`](SECURITY.md) beschrieben melden. Claude Code ist erlaubt, aber nicht nötig; wie der Maintainer damit arbeitet, steht unter [Maintainer und Softwarefabrik](#maintainer-und-softwarefabrik).
+
 ## Arbeitsumgebung
 
 Eine von drei Möglichkeiten, alle gleichwertig:
@@ -154,7 +164,9 @@ Ein Test, der einzeln grün und im Gesamtlauf rot ist, lässt sich mit `scripts/
 
 Regeln: Farben nur über die Tokens aus `web/ui` (keine `#hex`-, `rgb(`- oder Tailwind-Palettenklassen – ein Test prüft das), jeder Text über `web/app/src/locales/{de,en}.json`, keine Inline-Skripte oder -Styles (CSP `default-src 'self'`), keine Webfonts oder CDNs. Neue Pakete nur mit Begründung; `.npmrc` pinnt Versionen exakt.
 
-## Claude Code im Team
+## Maintainer und Softwarefabrik
+
+### Claude Code im Team
 
 Claude Code ist das Werkzeug, mit dem VereinOS gebaut wird. Damit alle mit derselben Grundlage arbeiten – egal auf welchem Rechner oder mit welchem Konto:
 
@@ -168,7 +180,7 @@ Claude Code ist das Werkzeug, mit dem VereinOS gebaut wird. Damit alle mit derse
 
 Jeder nutzt sein eigenes Claude-Konto; Schlüssel und Zugangsdaten gehören nie ins Repository.
 
-## Ablauf
+### Ablauf
 
 1. **Issue** auf Codeberg – oder ein Eintrag in `factory/backlog.md`.
 2. **Bauen** mit der Softwarefabrik (`/factory <feature>`, siehe `factory/README.md`) oder von Hand auf einem eigenen Branch.
@@ -185,6 +197,8 @@ Das Image eines Moduls enthält `/LICENSE`, `/NOTICE` (Herkunft, übernommene Vo
 
 ## Images per Digest
 
+Dieser Abschnitt samt „Modul-Image festlegen“ und „Katalog signieren“ betrifft vor allem den Maintainer; für einen Beitrag ist er nicht nötig.
+
 Jedes Image, das ein Bau, ein Test oder ein Skript zieht, steht mit Digest da (`name:tag@sha256:…`): `FROM`-Zeilen der Dockerfiles, `*_IMAGE=`, `docker run`, `docker create` und `docker pull` in `scripts/`, `COPY --from=` und `RUN --mount=from=` mit einem Image, die `image:`-Zeilen der CI in `.forgejo/workflows/`, die Image-Konstanten in `core/internal/supervisor` – auch `scripts/go-run`. Ein verschobener Tag bringt so keinen fremden Code unbemerkt in Bau oder Tests. `packaging/digest_test.go` (läuft in `./scripts/check`) schlägt bei einer Referenz ohne `@sha256:` fehl; Ausnahmen sind nur `scratch` sowie Namen und Nummern von Bau-Stufen.
 
 Aktualisieren, bewusst und in einem eigenen Commit:
@@ -198,7 +212,7 @@ Den Digest an allen Stellen mit demselben Image eintragen (`grep -rn 'golang:1-a
 
 ### Modul-Image festlegen
 
-Die Images der Module im Katalog zieht der Supervisor nur per Digest (`docs/supervisor.md`, Katalog). `scripts/release` baut und veröffentlicht die Images aller Module mit `image` und erzeugt die Datei selbst (`dist/<version>/module-images.json`, über `packaging/write-pins`; `docs/installation.md`, Modul-Images). Weicht sie von `packaging/module-images.json` ab, übernimmt der Maintainer sie danach per Pull Request – das Skript sagt es am Ende, ändert den Checkout aber nicht.
+Die Images der Module im Katalog zieht der Supervisor nur per Digest ([Supervisor-Schnittstelle, Katalog](docs/supervisor-schnittstelle.md#katalog)). `scripts/release` baut und veröffentlicht die Images aller Module mit `image` und erzeugt die Datei selbst (`dist/<version>/module-images.json`, über `packaging/write-pins`; `docs/installation.md`, Modul-Images). Weicht sie von `packaging/module-images.json` ab, übernimmt der Maintainer sie danach per Pull Request – das Skript sagt es am Ende, ändert den Checkout aber nicht.
 
 Für ein Modul, das zwischen zwei Releases neu veröffentlicht wird (etwa für den signierten Katalog), bleibt der Handweg: den Digest des Multi-Arch-Index in `packaging/module-images.json` eintragen, in einem eigenen Pull Request:
 
@@ -218,7 +232,7 @@ Ein Modul je Zeile, nach ID sortiert, genau in dieser Form: `packaging/write-cat
 
 ### Katalog signieren
 
-Neue Modul-Versionen kommen auch ohne neues Paket auf die Server, als signierter Katalog (`docs/supervisor.md`, Signierter Katalog). Der Maintainer baut und signiert ihn auf seinem Rechner aus `modules/*/module.json` und `packaging/module-images.json`, nur aus eingetragenen Pins:
+Neue Modul-Versionen kommen auch ohne neues Paket auf die Server, als signierter Katalog ([Supervisor-Schnittstelle, Signierter Katalog](docs/supervisor-schnittstelle.md#signierter-katalog)). Der Maintainer baut und signiert ihn auf seinem Rechner aus `modules/*/module.json` und `packaging/module-images.json`, nur aus eingetragenen Pins:
 
 ```sh
 ./scripts/catalog-sign dist/vereinos-catalog.json                               # Schlüssel ~/.ssh/vereinos-release

@@ -1,6 +1,6 @@
 # Abnahme auf einer Debian-13-VM
 
-Schritt-für-Schritt-Anleitung für den Test vor dem ersten Release (Akzeptanzkriterium 11 aus dem Job `debian-paket-ad94`). Sie prüft, was im Container nicht geht: rootless Docker mit `overlay2`, echte Ports 80/443 und ein Zertifikat von Let's Encrypt. Dauer: etwa eine Stunde. Das Ergebnis kommt als Protokoll in [Installation, Abnahme](installation.md#abnahme).
+Schritt-für-Schritt-Anleitung für den Test vor jedem Release. Sie prüft, was im Container nicht geht: rootless Docker mit `overlay2`, echte Ports 80/443 und ein Zertifikat von Let's Encrypt. Dauer: etwa eine Stunde. Das Ergebnis steht in den Release-Notizen (siehe [Protokoll](#protokoll)).
 
 ## 1. Server besorgen
 
@@ -19,19 +19,19 @@ Eine Test-Domain oder Subdomain, bei der du DNS-Einträge anlegen kannst, z. B. 
 
 ## 3. Paket bauen und hochladen
 
-Ein Release auf Codeberg gibt es noch nicht, deshalb auf dem eigenen Rechner im Repository (braucht nur Docker und Git, Stand sauber):
+Die Abnahme läuft vor dem Release, deshalb auf dem eigenen Rechner im Repository (braucht nur Docker und Git, Stand sauber):
 
 ```sh
 git pull
-./scripts/release 2026.10.0
-ls dist/2026.10.0/        # vereinos_2026.10.0_amd64.deb, …_arm64.deb, install.sh, SHA256SUMS, BUILDINFO
+./scripts/release <version>
+ls dist/<version>/        # vereinos_<version>_amd64.deb, …_arm64.deb, install.sh, SHA256SUMS, BUILDINFO
 ```
 
 Die Version ist nur eine Bezeichnung für den Test; ein Tag ist nicht nötig. Dann die drei Dateien auf den Server kopieren (`arm64` statt `amd64` bei einem ARM-Server, `dpkg --print-architecture` zeigt es):
 
 ```sh
-cd dist/2026.10.0
-scp install.sh SHA256SUMS vereinos_2026.10.0_amd64.deb <benutzer>@<server>:~
+cd dist/<version>
+scp install.sh SHA256SUMS vereinos_<version>_amd64.deb <benutzer>@<server>:~
 ```
 
 ## 4. Vorab auf dem Server prüfen
@@ -51,7 +51,7 @@ ss -ltn '( sport = :80 or sport = :443 )'   # keine Ausgabe
 
 ```sh
 sha256sum -c --ignore-missing SHA256SUMS          # beide Zeilen OK
-sudo sh install.sh --deb vereinos_2026.10.0_amd64.deb --domain test.verein.example
+sudo sh install.sh --deb vereinos_<version>_amd64.deb --domain test.verein.example
 ```
 
 Ohne Domain (lokale VM) `--domain …` weglassen. Auf einem frischen Cloud-Image fragt `install.sh` nach `--yes`, weil es den systemweiten Docker-Dienst abschaltet.
@@ -197,13 +197,22 @@ sudo systemctl start vos-backup-offsite && vos-core backup offsite status   # re
 
 `systemd-analyze security vos-backup-offsite-setup.service` darf nicht schlechter sein als `vos-core.service`.
 
-## 10. Neustart, Update, Entfernen
+## 10. Update mit Backup prüfen
+
+Automatische Tests prüfen das Backup vor dem Update ([Installation, Update](installation.md#update)) nur mit nachgestelltem `systemctl`. Auf der VM deshalb je Durchgang ein Paket mit höherer Version bauen (`./scripts/release <neue version>`), hochladen und mit `sudo apt-get install ./vereinos_<neue version>_amd64.deb` einspielen:
+
+1. Mit Schlüssel aus Schritt 9: In `/var/backups/vereinos/core` und `/var/backups/vereinos/modules` liegen neue Dateien, `verify` meldet beide intakt.
+2. Ohne Schlüssel (`/etc/vereinos/backup-recipients.txt` vorher beiseitelegen, danach zurück): Warnung in der Ausgabe, das Update läuft durch.
+3. Mit scheiterndem Backup (Empfängerdatei auf `0666`): Abbruch, die alte Version läuft weiter. Danach dasselbe mit `sudo VOS_UPGRADE_WITHOUT_BACKUP=1 apt-get install ./vereinos_<neue version>_amd64.deb`: Warnung, Update läuft. Rechte der Empfängerdatei zurücksetzen: `sudo chmod 644 /etc/vereinos/backup-recipients.txt`.
+4. `sudo -u vereinos-supervisor vos-supervisor compose refresh --all` auf einer Anlage mit Modulen, die ein älterer Supervisor angelegt hat: geänderte Module starten kurz neu, Daten bleiben.
+
+## 11. Neustart, Update, Entfernen
 
 1. `sudo reboot` – danach laufen alle drei Dienste, die Oberfläche ist erreichbar.
-2. Update: mit `./scripts/release 2026.10.1` ein zweites Paket bauen, hochladen, `sudo apt-get install ./vereinos_2026.10.1_amd64.deb`. `vos-docker` läuft dabei weiter, Daten bleiben.
+2. Update: mit `./scripts/release <neue version>` ein weiteres Paket bauen, hochladen, `sudo apt-get install ./vereinos_<neue version>_amd64.deb`. `vos-docker` läuft dabei weiter, Daten bleiben.
 3. `sudo apt-get purge vereinos` – Daten, `core.json` und Benutzer bleiben, die Ausgabe nennt sie.
 4. Danach den Server löschen bzw. kündigen; die DNS-Einträge entfernen.
 
 ## Protokoll
 
-In [Installation, Abnahme](installation.md#abnahme) unter „VM“ eintragen: Datum, Anbieter oder Hypervisor, Architektur, Kernel, Ergebnis je Schritt (OK oder Meldung), Werte aus `docker info` und `systemd-analyze security`. Fehler als Einträge in `factory/backlog.md` (oder Codeberg-Issue) mit Schritt und Meldung.
+In den Release-Notizen festhalten: Datum, Anbieter oder Hypervisor, Architektur, Kernel, Ergebnis je Schritt (OK oder Meldung), Werte aus `docker info` und `systemd-analyze security`. Fehler als Codeberg-Issue mit Schritt und Meldung.

@@ -164,7 +164,7 @@ Nennt jedem Verein drei Angaben (Ablauf für Vereine: Hilfe [Anbieter hinzufüge
 
 1. den **Kurznamen**, etwa `acme`;
 2. die **Adresse** des Katalogs, etwa `https://module.acme.example/vereinos-catalog.json`;
-3. die **Schlüsselzeile** aus `~/.ssh/acme-catalog.pub` (`ssh-ed25519 AAAA… acme catalog`; den Kommentar schneidet VereinOS ab).
+3. die **Schlüsselzeile** aus `~/.ssh/acme-catalog.pub` (`ssh-ed25519 AAAA… acme catalog`; der Kommentar dahinter darf aus mehreren Wörtern bestehen, VereinOS schneidet ihn ab).
 
 Den **Fingerabdruck** nennt ihr getrennt davon auf dem zweiten Weg (siehe [Schlüssel](#schluessel)); der Assistent zeigt ihn zum Vergleich. Wer den Server selbst betreut, kann euch statt im Browser auch in `/etc/vereinos/allowed_signers` eintragen ([Kataloge Dritter](supervisor-schnittstelle.md#kataloge-dritter)); die Zeile ist dieselbe wie oben beim Gegenprüfen.
 

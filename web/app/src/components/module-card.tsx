@@ -177,12 +177,12 @@ export function HintLine({ module: m, titleId, ...p }: HintProps & { module: Mod
         <div className="flex flex-col items-start gap-2" data-hint={hint} data-update-offer={p.offer}>
           <p className={line}>
             <CircleArrowUp aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
-            <span>{t('modules.update.available', { version: p.offer })}</span>
+            <span>{t('modules.hint.update', { version: p.offer })}</span>
           </p>
           {p.onUpdate ? (
             <>
               <Button
-                variant="outline"
+                variant="secondary"
                 className={cn(wrapButtonClass, p.updateLock && 'opacity-38')}
                 aria-disabled={p.updateLock !== null || undefined}
                 aria-describedby={[titleId, p.updateLock && reasonId].filter(Boolean).join(' ')}
@@ -279,7 +279,7 @@ export function ModuleButtons({ module: m, titleId }: { module: ModuleInfo; titl
 
 /**
  * A module on the tab "Installed": name, state, short description, the
- * mark of a module not from VereinOS, at most one hint, "Open" and
+ * installed version, the mark of a module not from VereinOS, at most one hint, "Open" and
  * "Settings". Details and the care of the module are in the menu.
  */
 export function ModuleCard({
@@ -343,6 +343,11 @@ export function ModuleCard({
       {summary && (
         <p className="text-body-medium text-on-surface-variant wrap-anywhere" data-summary="">
           {summary}
+        </p>
+      )}
+      {m.version && (
+        <p className="text-body-small text-on-surface-variant" data-version="">
+          {t('modules.version', { version: m.version })}
         </p>
       )}
       <ThirdPartyChip publisher={publisher} />

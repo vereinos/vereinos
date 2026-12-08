@@ -276,6 +276,6 @@ export function mergeTiles(modules: ModuleEntry[], settings: TileSetting[], data
 /** The text in lang, else English, German or any; keys go through t. */
 export function deskText(text: DeskText, lang: string, t: (key: string) => string): string {
   if ('key' in text) return t(`desk.text.${text.key}`);
-  const b = text.byLang;
-  return b[lang] || b.en || b.de || Object.values(b).find(Boolean) || '';
+  const byLang = text.byLang;
+  return byLang[lang] || byLang.en || byLang.de || Object.values(byLang).find(Boolean) || '';
 }

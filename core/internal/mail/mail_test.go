@@ -160,7 +160,7 @@ func TestValidate(t *testing.T) {
 		{"sender line break", func(i *Input) { i.SenderAddress = "v@verein.example\r\nBcc: x@y.z" }, "sender_address", CodeInvalidChars},
 		{"sender no domain", func(i *Input) { i.SenderAddress = "vorstand" }, "sender_address", CodeInvalid},
 		{"sender umlaut", func(i *Input) { i.SenderAddress = "müller@verein.example" }, "sender_address", CodeInvalidChars},
-		{"sender too long", func(i *Input) { i.SenderAddress = strings.Repeat("a", 250) + "@x.de" }, "sender_address", CodeTooLong},
+		{"sender too long", func(i *Input) { i.SenderAddress = strings.Repeat("a", 250) + "@example.org" }, "sender_address", CodeTooLong},
 		{"name too long", func(i *Input) { i.SenderName = strings.Repeat("ü", 101) }, "sender_name", CodeTooLong},
 		{"name control", func(i *Input) { i.SenderName = "Vor\nstand" }, "sender_name", CodeInvalidChars},
 		{"password empty", func(i *Input) { i.Password = ptr("") }, "password", CodeRequired},

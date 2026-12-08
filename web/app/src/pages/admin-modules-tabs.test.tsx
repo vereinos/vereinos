@@ -90,11 +90,14 @@ async function key(el: Element, k: string) {
 }
 
 describe('tabs of the module page', () => {
-  it('has four tabs with counts and a dot for updates; ?tab= picks one, an unknown value the first', async () => {
+  it('has four tabs with counts and a badge for updates; ?tab= picks one, an unknown value the first', async () => {
     setup();
     await open();
     expect(main().querySelector('[role="tablist"]')).not.toBeNull();
-    expect(tabs().map((t) => norm(t.textContent))).toEqual(['Installiert (2)', 'Hinzufügen (1)', 'Updates • 1', 'Anbieter']);
+    expect(tabs().map((t) => norm(t.textContent))).toEqual(['Installiert (2)', 'Hinzufügen (1)', 'Updates 1', 'Anbieter']);
+    const badge = tabs()[2]!.querySelector('[data-updates-badge]')!;
+    expect(badge.textContent).toBe('1');
+    expect(badge.getAttribute('aria-hidden')).toBe('true');
     expect(tabs()[2]!.getAttribute('aria-label')).toBe('Updates, 1 verfügbar');
     expect(selected()).toBe('installed');
     // One tab stop; the panel is labelled by its tab.
@@ -180,6 +183,8 @@ describe('tabs of the module page', () => {
     expect(aside.querySelector('[data-update-item="imkerei"]')).not.toBeNull();
     expect(document.activeElement).toBe(aside.querySelector('summary'));
     expect(norm(tabs()[2]!.textContent)).toBe('Updates');
+    expect(tabs()[2]!.querySelector('[data-updates-badge]')).toBeNull();
+    expect(tabs()[2]!.hasAttribute('aria-label')).toBe(false);
     localStorage.clear();
   });
 
@@ -257,7 +262,7 @@ describe('hint line of a card', () => {
     await open();
     const card = main().querySelector('article[data-module="imkerei"]')!;
     expect([...card.querySelectorAll('[data-hint]')].map((h) => h.getAttribute('data-hint'))).toEqual(['update']);
-    expect(norm(card.querySelector('[data-hint="update"]')?.textContent)).toContain('Version 2026.11.0 verfügbar');
+    expect(norm(card.querySelector('[data-hint="update"]')?.textContent)).toContain('Update auf 2026.11.0 verfügbar');
     expect(norm(card.querySelector('[data-update]')?.textContent)).toBe('Zum Update');
     // "Settings" stays a button of its own.
     expect(norm(card.querySelector('a[data-setup="open"]')?.textContent)).toBe('Einstellungen');

@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -57,12 +58,13 @@ type fakePublishers struct {
 	mu        sync.Mutex
 	known     map[string]SupervisorPublisher
 	imported  map[string][]byte
+	keys      map[string]string
 	importErr error
 	addErr    error
 }
 
 func newFakePublishers(ev *events) *fakePublishers {
-	return &fakePublishers{ev: ev, known: map[string]SupervisorPublisher{}, imported: map[string][]byte{}}
+	return &fakePublishers{ev: ev, known: map[string]SupervisorPublisher{}, imported: map[string][]byte{}, keys: map[string]string{}}
 }
 
 func (f *fakePublishers) Publishers(context.Context) ([]SupervisorPublisher, error) {
@@ -82,6 +84,7 @@ func (f *fakePublishers) AddPublisher(_ context.Context, p, key string) (Supervi
 	if f.addErr != nil {
 		return SupervisorPublisher{}, f.addErr
 	}
+	f.keys[p] = key
 	_, fp, _ := publisherKey(key)
 	sp := SupervisorPublisher{Publisher: p, Source: SourceBrowser, Fingerprint: fp}
 	f.known[p] = sp
@@ -249,6 +252,37 @@ func (e *pubEnv) advance(d time.Duration) {
 
 func (e *pubEnv) url(path string) string { return e.cs.srv.URL + path }
 
+func TestPublisherKey(t *testing.T) {
+	key, fp := testKeyLine(t)
+	for _, tc := range []struct {
+		name, in string
+		ok       bool
+	}{
+		{"plain", key, true},
+		{"one-word comment", key + " acme@laptop", true},
+		{"several words", key + " testverein catalog (Wegwerf-Testschluessel)", true},
+		{"tab between words", key + " testverein\tcatalog\t(Wegwerf)", true},
+		{"spaces around", "  " + key + " testverein catalog  \t", true},
+		{"newline in comment", key + " a\nb", false},
+		{"carriage return in comment", key + " a\rb", false},
+		{"two lines", key + "\n" + key, false},
+		{"type only", "ssh-ed25519", false},
+		{"other type", "ssh-rsa" + strings.TrimPrefix(key, "ssh-ed25519"), false},
+		{"broken base64", "ssh-ed25519 !!!not-base64 comment", false},
+		{"blob not a key", "ssh-ed25519 " + base64.StdEncoding.EncodeToString([]byte("ssh-ed25519")) + " c", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			line, gotFP, ok := publisherKey(tc.in)
+			if ok != tc.ok {
+				t.Fatalf("ok %v, want %v", ok, tc.ok)
+			}
+			if tc.ok && (line != key || gotFP != fp) {
+				t.Fatalf("line %q fingerprint %q, want %q %q", line, gotFP, key, fp)
+			}
+		})
+	}
+}
+
 func addBody(p, url, key string) string {
 	data, _ := json.Marshal(map[string]string{"publisher": p, "url": url, "key": key})
 	return string(data)
@@ -285,6 +319,8 @@ func TestAddPublisherAPI(t *testing.T) {
 		{name: "too long", who: "admin", body: addBody("acme", "https://example.org/"+strings.Repeat("a", 500), key), status: 400, code: "invalid_url"},
 		{name: "rsa key", who: "admin", body: addBody("acme", e.url("/catalog.json"), "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQ"), status: 400, code: "invalid_key"},
 		{name: "two keys", who: "admin", body: addBody("acme", e.url("/catalog.json"), key+"\n"+key), status: 400, code: "invalid_key"},
+		{name: "newline in comment", who: "admin", body: addBody("acme", e.url("/catalog.json"), key+" a\nb"), status: 400, code: "invalid_key"},
+		{name: "carriage return in comment", who: "admin", body: addBody("acme", e.url("/catalog.json"), key+" a\rb"), status: 400, code: "invalid_key"},
 		{name: "unknown field", who: "admin", body: `{"publisher":"acme","url":"https://x.org/c","key":"` + key + `","x":1}`, status: 400, code: "invalid_request"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -304,8 +340,9 @@ func TestAddPublisherAPI(t *testing.T) {
 		})
 	}
 
-	// A key with the comment of a .pub file is taken without it.
-	rec := do(t, e.h, "admin", http.MethodPost, PublishersPath, addBody("acme", e.url("/catalog.json"), key+" acme@laptop"))
+	// A key with the comment of a .pub file, several words as ssh-keygen -C
+	// allows, is taken and goes to the supervisor without the comment.
+	rec := do(t, e.h, "admin", http.MethodPost, PublishersPath, addBody("acme", e.url("/catalog.json"), key+" testverein catalog (Wegwerf-Testschluessel)"))
 	var got struct {
 		Publisher  publisherJSON `json:"publisher"`
 		FirstFetch string        `json:"first_fetch"`
@@ -328,6 +365,9 @@ func TestAddPublisherAPI(t *testing.T) {
 	if len(sent) != 2 || sent[0].To.AccountID != "a" || sent[1].To.AccountID != "m" || sent[0].Source != NotifySource ||
 		!strings.Contains(sent[0].Title["de"], "acme") || !strings.Contains(sent[0].Text["en"], fp) {
 		t.Fatalf("notifications %+v", sent)
+	}
+	if e.pubs.keys["acme"] != key {
+		t.Fatalf("supervisor got key %q, want %q", e.pubs.keys["acme"], key)
 	}
 	if string(e.pubs.imported["acme"]) != `{"format":1}` {
 		t.Fatalf("imported %q", e.pubs.imported["acme"])

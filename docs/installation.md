@@ -19,7 +19,7 @@ Daten löscht das Paket nie, auch nicht beim Entfernen. Kein Dienst läuft als r
 
 ## Schritt für Schritt
 
-Auf dem Server, als normaler Benutzer mit `sudo` (oder als root ohne `sudo`). `<version>` ist die Version des Release, z. B. `2026.10.0`; bei arm64-Servern `arch=arm64` setzen.
+Auf dem Server, als normaler Benutzer mit `sudo` (oder als root ohne `sudo`). `<version>` ist die Version des Release, z. B. `2026.12.3`; bei arm64-Servern `arch=arm64` setzen.
 
 ```sh
 v=<version>
@@ -210,9 +210,9 @@ sudo -u vereinos-supervisor vos-supervisor compose refresh --all
 
 Ein Modul, das so nicht startet, behält seine alten Einstellungen (Exit-Code 1); ein angehaltenes bekommt die neuen bei seinem nächsten Start. Einzelheiten: [Supervisor, Härtung nachziehen](supervisor.md#härtung-nachziehen).
 
-Automatisch geprüft sind `preinst` (mit nachgestelltem `systemctl`, `packaging/preinst_test.go`) und `compose refresh` (mit Docker im Integrationstest). **Noch von Hand auf der Test-VM zu prüfen:** ein Paket-Update mit Backup (beide Dateien im Ziel, `verify` intakt), ohne Schlüssel (Warnung, Update läuft), mit scheiterndem Backup (etwa Empfängerdatei `0666`: Abbruch, alte Version läuft weiter, danach mit `VOS_UPGRADE_WITHOUT_BACKUP=1`) und `compose refresh --all` auf einer Anlage mit Modulen eines älteren Supervisors.
+Automatisch geprüft sind `preinst` (mit nachgestelltem `systemctl`, `packaging/preinst_test.go`) und `compose refresh` (mit Docker im Integrationstest).
 
-**Neu nach 2026.11.6: Umleitung auf `public_url`.** Der Kern leitet Seiten der Oberfläche, die unter einer anderen Adresse als `public_url` geöffnet werden, auf `public_url` um (siehe [Konfiguration](konfiguration.md#umleitung-auf-die-öffentliche-adresse)). Wer einen Reverse-Proxy davor hat, prüft vor dem Update, dass er den `Host`-Header unverändert weitergibt (nginx: `proxy_set_header Host $host;`) oder in `trusted_proxies` steht. Sonst endet der Aufruf nach dem Update in einer Weiterleitungsschleife.
+**Umleitung auf `public_url`.** Der Kern leitet Seiten der Oberfläche, die unter einer anderen Adresse als `public_url` geöffnet werden, auf `public_url` um (siehe [Konfiguration](konfiguration.md#umleitung-auf-die-öffentliche-adresse)). Wer einen Reverse-Proxy davor hat, prüft vor dem Update, dass er den `Host`-Header unverändert weitergibt (nginx: `proxy_set_header Host $host;`) oder in `trusted_proxies` steht. Sonst endet der Aufruf nach dem Update in einer Weiterleitungsschleife.
 
 Die Module aktualisiert das Paket nicht selbst: Es bringt nur den neuen Katalog mit, auf Digests festgelegte Images inklusive. Ein Modul kommt danach mit `sudo -u vereinos-supervisor vos-supervisor update <id>` auf die neue Version, mit verschlüsseltem Backup vorher und Rückweg bei Fehlern ([Supervisor, Update](supervisor.md#update)).
 
@@ -257,7 +257,7 @@ sudo -u vereinos-supervisor vos-supervisor update <id>
 
 Der Supervisor prüft die Signatur selbst gegen `/usr/share/vereinos/allowed_signers` aus dem Paket, ein eigenes `ssh-keygen -Y verify` braucht es nicht. Er lehnt einen Katalog ab, der nicht neuer ist als der schon eingespielte (Exit-Code 2). `catalog show` zeigt den eingespielten Stand. Wie der Supervisor Paket-Katalog und signierten Katalog zusammenführt: [Supervisor, Signierter Katalog](supervisor-schnittstelle.md#signierter-katalog).
 
-**Erst den Kern, dann den Katalog.** Ein signierter Katalog passt zu jeder Kernversion ab der Untergrenze in `packaging/catalog-floor` (zurzeit 2026.11.14). Ein Modul, dessen neues Manifest einen neueren Kern braucht, lässt der Maintainer im signierten Katalog weg und nennt es im Release-Hinweis; auf einem älteren Kern kommt es dann erst nach dem Kern-Update, auch mit seinen Sicherheitskorrekturen. Neuere Kerne bekommen es schon vorher über ihren Paket-Katalog. Stand das Modul schon in einem früher eingespielten signierten Katalog, ersetzt der neue Katalog diesen ganz: Für das Modul gilt dann wieder der Eintrag des Paket-Katalogs. Eine schon installierte neuere Version bleibt installiert und läuft weiter (ein Update geht nie auf eine ältere Version zurück), bekommt aber kein Update angeboten, bis der Kern aktualisiert ist (dann bringen dessen Paket-Katalog oder der nächste signierte Katalog das Modul wieder). Gab es das Modul bisher nur im signierten Katalog, nicht im Paket-Katalog der Installation, verschwindet es nach dem Import ganz aus dem Katalog: Es lässt sich nicht mehr neu installieren, eine schon installierte Version läuft aber weiter. Lehnt `catalog import` den Katalog trotzdem ab, weil ein Manifest ungültig ist (`invalid signed catalog: module <id>: invalid manifest; nothing was changed`, Exit-Code 2), läuft der Server auf einem Kern unter der Untergrenze: zuerst den Kern aktualisieren ([Update](#update) oder [Automatisch mit Rückweg](#automatisch-mit-rückweg)), dann den Katalog erneut einspielen. Kern-Updates kommen nie über den Modul-Katalog, sondern immer als signiertes Paket. Bis dahin ändert der abgelehnte Import nichts: Der zuvor eingespielte Katalog und der Paket-Katalog gelten weiter.
+**Erst den Kern, dann den Katalog.** Ein signierter Katalog passt zu jeder Kernversion ab der Untergrenze in `packaging/catalog-floor` (zurzeit 2026.11.14). Ein Modul, dessen neues Manifest einen neueren Kern braucht, lässt der Maintainer im signierten Katalog weg und nennt es im Release-Hinweis; auf einem älteren Kern kommt es dann erst nach dem Kern-Update, auch mit seinen Sicherheitskorrekturen. Neuere Kerne bekommen es schon vorher über ihren Paket-Katalog. Stand das Modul schon in einem früher eingespielten signierten Katalog, ersetzt der neue Katalog diesen ganz: Für das Modul gilt dann wieder der Eintrag des Paket-Katalogs. Eine schon installierte neuere Version bleibt installiert und läuft weiter (ein Update geht nie auf eine ältere Version zurück, den Rückbau nach einem Update ausgenommen), bekommt aber kein Update angeboten, bis der Kern aktualisiert ist (dann bringen dessen Paket-Katalog oder der nächste signierte Katalog das Modul wieder). Gab es das Modul bisher nur im signierten Katalog, nicht im Paket-Katalog der Installation, verschwindet es nach dem Import ganz aus dem Katalog: Es lässt sich nicht mehr neu installieren, eine schon installierte Version läuft aber weiter. Lehnt `catalog import` den Katalog trotzdem ab, weil ein Manifest ungültig ist (`invalid signed catalog: module <id>: invalid manifest; nothing was changed`, Exit-Code 2), läuft der Server auf einem Kern unter der Untergrenze: zuerst den Kern aktualisieren ([Update](#update) oder [Automatisch mit Rückweg](#automatisch-mit-rückweg)), dann den Katalog erneut einspielen. Kern-Updates kommen nie über den Modul-Katalog, sondern immer als signiertes Paket. Bis dahin ändert der abgelehnte Import nichts: Der zuvor eingespielte Katalog und der Paket-Katalog gelten weiter.
 
 Module eines anderen Anbieters kommen über dessen eigenen signierten Katalog. In der Regel abonniert ihn die Administration im Browser unter **Verwaltung → Module → Anbieter** mit Kurzname, Katalog-Adresse (`https://`) und Schlüssel des Anbieters, bestätigt mit Passkey ([Hilfe: Anbieter hinzufügen](hilfe/de/module-anbieter.md#abonnieren)). Der Kern holt den Katalog dann sofort, danach etwa stündlich und beim Öffnen der Modulseite (dann höchstens alle 15 Minuten) über https und reicht ihn an den Supervisor weiter; dafür braucht der Server ausgehend Zugang zur Adresse des Anbieters, und der Anbieter sieht die IP-Adresse des Servers. Ohne Browser bleibt der Expertenweg: Schlüssel des Anbieters in `/etc/vereinos/allowed_signers` (root, `0644`; das Paket liefert die Datei nicht aus) und den Katalog ebenso mit `catalog import` einspielen; ein solcher Anbieter steht in der Oberfläche als „Auf dem Server eingetragen“. Seine Module installiert die Administration bewusst, in der Oberfläche unter **Verwaltung → Module → Hinzufügen** (mit dem Hinweis „Nicht von VereinOS“) oder mit `vos-supervisor install --catalog-id <id> --publisher <anbieter>`. Module von VereinOS kann kein Anbieter überschreiben. Dass auch ein übernommener Kern so einen Anbieter hinzufügen kann, ist bewusst in Kauf genommen. Ablauf, Vorrang, Widerruf und Restrisiken: [Supervisor, Kataloge Dritter](supervisor-schnittstelle.md#kataloge-dritter).
 
@@ -309,8 +309,8 @@ Eine Testinstanz ist vorerst ein eigener Server mit eigener Domain (z. B. `test.
 
 ```sh
 docker login codeberg.org                 # einmalig vorab, siehe Modul-Images
-./scripts/release 2026.10.0
-./scripts/release --no-publish 2026.10.0  # Probelauf: nichts wird veröffentlicht
+./scripts/release <version>
+./scripts/release --no-publish <version> # Probelauf: nichts wird veröffentlicht
 ```
 
 Braucht nur Docker mit buildx (und Git). Das Skript
@@ -347,15 +347,15 @@ Der Supervisor installiert ein Katalog-Modul nur mit Pin (`image.json` im Paket,
 
 Alle Zeitstempel kommen aus `SOURCE_DATE_EPOCH` = Zeit des Commits (bei Modul-Images die des letzten Commits auf ihre Bau-Eingaben, siehe oben), die Bilder sind per Digest im Skript gepinnt (wie alle Images in Skripten und Dockerfiles, ein Test in `packaging/digest_test.go` wacht darüber). Zwei Läufe auf demselben Commit ergeben byte-gleiche Pakete, eine byte-gleiche `LICENSE-3RD-PARTY`, byte-gleiche SBOMs und dieselben Modul-Image-Digests; prüfen mit einem zweiten Lauf und `diff` der beiden `SHA256SUMS`. Neue Bilder (etwa für ein Go-Update) trägt man bewusst mit neuem Digest im Skript ein ([CONTRIBUTING.md](../CONTRIBUTING.md#images-per-digest)).
 
-Das Paket bringt `allowed_signers` als `/usr/share/vereinos/allowed_signers` mit; dagegen prüft der Supervisor den [signierten Modul-Katalog](supervisor-schnittstelle.md#signierter-katalog), den der Maintainer mit `scripts/catalog-sign` signiert ([CONTRIBUTING.md](../CONTRIBUTING.md#katalog-signieren)). Noch nicht enthalten: APT-Repository, Upload der Pakete auf Codeberg, signierte Modul-Images (cosign) samt Provenance-Attestierung und eine Prüfung des Pakets selbst gegen den installierten Schlüssel (das Paket-Update bleibt Handarbeit mit `ssh-keygen -Y verify` wie oben).
+Das Paket bringt `allowed_signers` als `/usr/share/vereinos/allowed_signers` mit; dagegen prüft der Supervisor den [signierten Modul-Katalog](supervisor-schnittstelle.md#signierter-katalog), den der Maintainer mit `scripts/catalog-sign` signiert ([CONTRIBUTING.md](../CONTRIBUTING.md#katalog-signieren)). `scripts/release` lädt nichts hoch: Nach dem Signieren veröffentlicht der Maintainer die Dateien aus `dist/<version>/` als Codeberg-Release zum Tag `v<version>`, genau unter den Adressen aus den Installationsschritten (`https://codeberg.org/oerm/vereinos/releases/download/v<version>/…`). Noch nicht enthalten: APT-Repository, signierte Modul-Images (cosign) samt Provenance-Attestierung und eine Prüfung des Pakets selbst gegen den installierten Schlüssel (das Paket-Update bleibt Handarbeit mit `ssh-keygen -Y verify` wie oben).
 
 ### Signieren
 
 Nach `scripts/release` signiert der Maintainer `SHA256SUMS` auf seinem eigenen Rechner:
 
 ```sh
-./scripts/release-sign 2026.11.0                         # Schlüssel ~/.ssh/vereinos-release
-./scripts/release-sign 2026.11.0 ~/.ssh/vereinos-release.pub   # Schlüssel im ssh-agent
+./scripts/release-sign <version>                         # Schlüssel ~/.ssh/vereinos-release
+./scripts/release-sign <version> ~/.ssh/vereinos-release.pub   # Schlüssel im ssh-agent
 ```
 
 Das Skript braucht OpenSSH 8.1 oder neuer und
@@ -372,46 +372,4 @@ Der Release-Schlüssel ist ein eigener Ed25519-Schlüssel mit Passphrase, nur f�
 
 ## Abnahme
 
-**Container (2026-10-26, Job debian-paket-ad94):** In `debian:13` mit systemd als PID 1 (privilegierter Container, Docker als Speichertreiber nur `vfs`, weil verschachtelt):
-
-- `scripts/release 2026.10.0` zweimal: gleiche `SHA256SUMS`; `lintian` ohne Fehler und Warnungen; `systemd-analyze verify` ohne Meldung für alle drei Units.
-- `apt-get install ./vereinos_2026.10.0_amd64.deb`: beide Benutzer ohne Zusatzgruppen, `vereinos-supervisor:100000:65536` in `/etc/subuid` und `/etc/subgid`, Ordner mit den Rechten wie oben, `core.json` nur mit `supervisor_socket`, `vos version` zeigt `2026.10.0`.
-- Socket `0660 vereinos-supervisor:vereinos` (auch mit `vos-supervisor serve` von Hand als `vereinos-supervisor` gestartet); `curl --unix-socket … http://supervisor/v1/modules` gelingt als `vereinos`, nicht als `nobody`. `vereinos` kommt nicht in `/run/vereinos-docker`, `vereinos-supervisor` nicht in `/var/lib/vereinos`.
-- `vos-core` schreibt den Einmal-Code ins Journal, `GET /` liefert die gebaute Oberfläche.
-- `docker info` zeigt `rootless` und den Cgroup-Treiber `systemd`. `vos-supervisor install` eines Testmoduls (busybox, 64 MB, 0,5 CPU): `memory.max` 67108864 und `cpu.max` `50000 100000` im Container; `vos-supervisor serve` liefert Verbrauch und Grenzen. Nach einem Neustart des Containers (systemd bootet neu) laufen alle drei Dienste und das Modul wieder.
-- Zweites `apt-get install`, `--reinstall` und `dpkg-reconfigure vereinos` lassen eine geänderte `core.json` unverändert; ein Update auf 2026.10.1 startet `vos-core` und `vos-supervisor` neu, `vos-docker` und das Modul laufen weiter.
-- `apt-get purge vereinos` lässt Ordner, `core.json` und Benutzer stehen und nennt sie.
-- `install.sh` endet mit Exit-Code 2 und ohne Änderung auf Debian 12, bei falscher oder fehlender `SHA256SUMS`, bei belegtem Port 80 und bei einer Domain mit `https://`; mit `--domain test.verein.example` stehen danach `public_url` und `"tls": "acme"` in `core.json`, ein zweiter Lauf ändert nichts.
-
-**Container (2026-10-26, Job backup-timer-paket-e715):** derselbe Aufbau (`debian:13`, systemd als PID 1, privilegiert; `/usr/sbin/policy-rc.d` des Docker-Images entfernt, weil es jeden Dienststart verbietet):
-
-- `scripts/release 2026.10.1`: `lintian` ohne Fehler und Warnungen, `packaging/check-units`: `systemd-analyze verify` ohne Meldung für alle sieben Units, `security` 0,2 für beide Backup-Dienste; `dpkg-deb -c` zeigt beide `.service` und beide `.timer`.
-- Nach `apt-get install` (mit laufendem `docker.service`, ohne `install.sh`): Hinweis `vereinos: warning: the system-wide Docker daemon …` auf stderr (auch `postinst configure` direkt aufgerufen), `docker.service` läuft weiter; mit `VOS_INSTALL_SH=1` kein Hinweis. `systemctl list-timers 'vos-*'` zeigt beide Timer (Kern 3:43, Module 3:46 durch den festen Versatz).
-- `systemctl start vos-core-backup` ohne Empfängerdatei: Exit-Code 0, `Result=exec-condition`, Zustand „skipped“ (nicht `failed`), im Journal `backups are off: … sudo vos-core backup keygen (docs/backup.md)`; ebenso `vos-supervisor-backup`. Nach `vos-core backup keygen` legt derselbe Befehl `vereinos-core-<zeit>.tar.age` (0600 `vereinos`) in `/var/backups/vereinos/core` an, `verify --identity` meldet es intakt.
-- `vos-supervisor-backup` mit drei Testmodulen (busybox mit `sleep`, je PostgreSQL 18): `kasse` gesichert (verify intakt), `archiv` nach `vos-supervisor stop` übersprungen („db not running …“), `chor` (`sqlite`) übersprungen („not supported yet“), Schluss `backed up 1, skipped 2, failed: none`, `backup-tmp/` leer. Ohne laufenden `vos-docker`: Start scheitert sofort („Dependency failed“), Docker wird nicht gestartet.
-- Drop-in `Environment=VOS_BACKUP_KEEP_DAYS=0` → Exit-Code 2 mit `--keep-days must be between …` (die Variable kommt an), `=30` → Erfolg. Empfängerdatei 0666 → `failed` mit Exit-Code 2.
-- `systemctl disable --now vos-core-backup.timer`, dann Update auf 2026.10.2: der Timer bleibt `disabled`/`inactive`, der andere läuft. `apt-get remove` stoppt beide Timer und alle Dienste; erneutes `install` hebt die Masken auf und startet die Timer; `purge` hinterlässt weder Verknüpfungen in `/etc/systemd/system` noch Zeitstempel.
-- `install.sh` mit kaputtem `.deb` und falscher Summe: „checksum of … does not match SHA256SUMS“, Exit-Code 2. Mit dem echten Paket: kein Docker-Hinweis von `postinst`, am Ende der Schritt `sudo vos-core backup keygen`, beide Timer aktiv.
-
-**VM, lokal (2026-10-26, Maintainer):** KVM/libvirt unter Cockpit, Debian 13 aus dem Cloud-Image `debian-13-genericcloud-amd64` (Kernel 6.12.113+deb13-cloud-amd64), 2 vCPU, 4 GB, 20 GB, NAT ohne öffentliche Adresse, Paket `amd64` 2026.10.0 bzw. 2026.10.1:
-
-- Vorab: `cgroup2fs`, `max_user_namespaces` 15589, Zeit synchronisiert, 80/443 frei.
-- `install.sh --deb … --yes` (ohne Domain): Exit-Code 0, Einmal-Code im Journal. Ohne `--yes` Exit-Code 2 „docker.service will be switched off“, nichts geändert.
-- `vereinos`, `vos-supervisor`, `vos-docker` aktiv; `docker info`: `name=rootless`, `overlay2`, `systemd`. Beide Benutzer ohne Zusatzgruppen; `systemd-analyze security`: `vos-core` 1.5 OK, `vos-supervisor` 1.1 OK.
-- Einrichtung im Browser über SSH-Tunnel (`public_url` `http://localhost:8301`): Einmal-Code (nach Ablauf neuer Code per `systemctl restart vos-core`), Admin mit Passkey und TOTP, Anmeldung. `/verwaltung/module` ohne Banner „Supervisor aus“; Imkerei installieren endet wie erwartet mit `pull_failed` („manifest unknown“, Image gibt es noch nicht).
-- Backup: `keygen`, `create` (0600 `vereinos`), `verify` mit und ohne Identität intakt; `restore --replace` bei gestopptem Kern, danach `audit verify` intakt und Anmeldung wie vorher.
-- `reboot`: alle drei Dienste laufen wieder. Update auf 2026.10.1 mit `apt-get install`: `vos-docker` läuft weiter (gleiche PID), Daten und Prüfprotokoll intakt, Anmeldung gelingt.
-- `apt-get purge vereinos`: Ordner, `core.json` und Benutzer bleiben und werden genannt; erneutes `install` startet mit den alten Daten.
-
-**Container (2026-11-13, Job kern-update-rollback-f9af):** derselbe Aufbau (`debian:13`, systemd als PID 1, privilegiert, `policy-rc.d` entfernt). `scripts/release 2026.11.90`: `lintian` ohne Fehler und Warnungen, `packaging/check-units`: `systemd-analyze verify` ohne Meldung für alle neun Units, `security` 0,2 für beide Backup-Dienste und 6,3 für `vos-core-upgrade.service` mit vollständiger Sandbox. Für den Rückweg vier Test-Pakete mit `packaging/build-deb` aus derselben Quelle, mit einem Test-`allowed_signers` (eigener Wegwerf-Schlüssel, Namensraum `vereinos-release`), jedes `SHA256SUMS` damit signiert: 2026.11.80 und 2026.11.81 regulär, 2026.11.82 mit einem `vos-core`, das mit Exit-Code 1 endet, 2026.11.83 mit einem, das nie `started.json` schreibt. Die Dateien legte ein Skript als `vereinos` nach `/var/lib/vereinos/core-update/<version>/` und schrieb `request.json` wie der Kern (den Weg über die API prüfen die Tests mit `httptest`):
-
-- 2026.11.80 → 2026.11.81 mit Schlüssel für Backups: `vos-core-upgrade.path` startet den Dienst, `preinst` sichert den Kern (neue Datei in `/var/backups/vereinos/core`), `updated` nach 33 s, `vos-core version` 2026.11.81, Kopie, `work/<id>` und `inflight` weg.
-- 2026.11.81 → 2026.11.82: Unit `failed` nach drei Neustarts, `rolled_back`/`core_failed`; das alte Paket mit `--allow-downgrades` und `VOS_UPGRADE_WITHOUT_BACKUP=1` (Warnung von `preinst`), `restore-snapshot`, 2026.11.81 läuft wieder, `before-rollback-<zeit>/` mit der Datenbank der neueren Version (darin der `backup.create` des Vorher-Backups, der in der wieder eingesetzten fehlt), `vos-core audit verify` intakt.
-- 2026.11.81 → 2026.11.83, Neustart des Containers während der Gesundheitsprüfung: Nach dem Boot startet die Path-Unit den Dienst wegen `inflight`, `rolled_back`/`interrupted` (Schritt `health`), 2026.11.81 läuft wieder.
-- Der Kern übernimmt jedes Ergebnis einmal („core update ended“); Protokolle und `result.json` sind `0640 root:vereinos`, das Protokoll enthält nur Programme, Exit-Codes und die Ausgabe von `apt`/`dpkg`.
-
-Nach den Änderungen aus dem Review (Platzprüfung vor dem Kopieren, Abbruch ohne `inflight`, Aufräumen der Kopie) dieselben drei Fälle erneut (2026-11-13): `updated`, `rolled_back`/`core_failed` und `rolled_back`/`interrupted` wie oben. Zusätzlich: ein (nicht leerer) Ordner `request.json` endet in einem Lauf mit `refused`/`bad_request`, der Ordner ist weg, `vos-core-upgrade.path` bleibt aktiv; eine liegen gebliebene `update-snapshot/` ohne Auftrag und ohne `inflight` löscht ein Lauf von `vos-upgrade`.
-
-Dabei gefunden und behoben: `apt-get install --no-download` bricht mit einem lokalen Paket ab („Pathname to install is not absolute“), darum ohne diese Option (der Dienst hat kein Netz); der Start des alten Kerns nach einem `failed` brauchte `systemctl reset-failed`; systemd gibt das `StateDirectory` bei jedem Start root:root, `vos-upgrade` gibt die Gruppe `vereinos` zurück. Das Protokoll eines unterbrochenen Updates beginnt nach dem Neustart neu (es wird erst am Ende geschrieben).
-
-**Noch offen:** Zertifikat von Let's Encrypt mit echter Domain (VPS), ein lauffähiges Modul mit Speicher- und CPU-Grenzen und der Rückweg zum Kern (Schritt 8 der [Anleitung](abnahme-debian-vm.md)) – sobald ein Modul-Image im Katalog ist.
+Automatisch prüft `scripts/release` bei jedem Bau beide Pakete mit `lintian` und die systemd-Units mit [`packaging/check-units`](../packaging/check-units); `./scripts/check` führt die Installations- und Update-Blöcke dieser Anleitung aus (`TestInstallGuide` in [`packaging/guide_test.go`](../packaging/guide_test.go)). Vor jedem Release läuft außerdem die Checkliste [Abnahme auf einer Debian-13-VM](abnahme-debian-vm.md); ihr Ergebnis steht in den Release-Notizen.

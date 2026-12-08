@@ -264,15 +264,16 @@ func (h *Handler) publisherList(ctx context.Context, sup PublisherSupervisor) ([
 }
 
 // publisherKey checks key: one line "ssh-ed25519 <base64>", a comment
-// after it is dropped (as in a .pub file). It returns the line the
-// supervisor gets and the fingerprint of the key.
+// after it is dropped (as in a .pub file; like ssh-keygen -C it may have
+// several words). It returns the line the supervisor gets and the
+// fingerprint of the key.
 func publisherKey(key string) (line, fingerprint string, ok bool) {
 	key = strings.TrimSpace(key)
 	if strings.ContainsAny(key, "\r\n") {
 		return "", "", false
 	}
 	f := strings.Fields(key)
-	if len(f) < 2 || len(f) > 3 || f[0] != ssh.KeyAlgoED25519 {
+	if len(f) < 2 || f[0] != ssh.KeyAlgoED25519 {
 		return "", "", false
 	}
 	blob, err := base64.StdEncoding.DecodeString(f[1])
