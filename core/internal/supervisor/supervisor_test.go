@@ -110,9 +110,12 @@ type fakeDocker struct {
 	seq []string
 	// stopped are services ComposeStopService stopped; ComposePS reports
 	// them as exited until the next ComposeUp. With stopIgnored a stop
-	// leaves them as they are.
+	// leaves them as they are. With stopLag ComposePS still reports a
+	// stopped service as running that many times after its first stop.
 	stopped     map[string]bool
 	stopIgnored bool
+	stopLag     int
+	lag         map[string]int
 	// volumeTar is what CopyFrom writes; copyFrom, if set, answers instead.
 	volumeTar []byte
 	copyFrom  func(ctx context.Context, w io.Writer) error
@@ -250,6 +253,10 @@ func (f *fakeDocker) ComposePS(_ context.Context, project, file string) ([]Conta
 		}
 		if f.stopped[s] {
 			c.State = "exited"
+			if f.lag[s] > 0 {
+				f.lag[s]--
+				c.State = "running"
+			}
 		}
 		if s == dbService {
 			c.State, c.Health = cmp.Or(f.dbStates[project], f.dbState, "running"), cmp.Or(f.dbHealth, "healthy")
@@ -365,6 +372,12 @@ func (f *fakeDocker) ComposeStopService(_ context.Context, project, file, servic
 	if f.stopErr == nil && !f.stopIgnored {
 		if f.stopped == nil {
 			f.stopped = map[string]bool{}
+		}
+		if f.lag == nil {
+			f.lag = map[string]int{}
+		}
+		if !f.stopped[service] {
+			f.lag[service] = f.stopLag
 		}
 		f.stopped[service] = true
 	}

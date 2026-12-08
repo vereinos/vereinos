@@ -217,6 +217,8 @@ func TestSQLiteBackupCreate(t *testing.T) {
 		seq   []string
 	}{
 		{"running", nil, []string{"stop imkerei", cp, "up imkerei"}},
+		{"stop reported late once", func(d *fakeDocker) { d.stopLag = 1 }, []string{"stop imkerei", cp, "up imkerei"}},
+		{"stop reported late three times", func(d *fakeDocker) { d.stopLag = 3 }, []string{"stop imkerei", cp, "up imkerei"}},
 		{"stopped", func(d *fakeDocker) { d.serviceStates = map[string]string{"imkerei": "exited"} }, []string{cp}},
 		{"never started", func(d *fakeDocker) { d.serviceStates = map[string]string{"imkerei": "created"} }, []string{cp}},
 		{"no container", func(d *fakeDocker) { d.serviceStates = map[string]string{"imkerei": ""} }, []string{"create", cp}},
@@ -238,7 +240,7 @@ func TestSQLiteBackupCreate(t *testing.T) {
 			if !slices.Equal(e.d.seq, tc.seq) {
 				t.Fatalf("calls %q, want %q", e.d.seq, tc.seq)
 			}
-			if tc.name == "running" && written != 0 {
+			if tc.seq[0] == "stop imkerei" && written != 0 {
 				t.Fatalf("backup written before the module started again (%d files)", written)
 			}
 			path := strings.TrimSuffix(r.stdout, "\n")
@@ -300,8 +302,11 @@ func TestSQLiteBackupCreateFails(t *testing.T) {
 		{"unexpected archive", func(d *fakeDocker, _ context.CancelFunc) {
 			d.volumeTar = buildTar(tarEntry{name: "etc/", typ: tar.TypeDir})
 		}, []string{"stop imkerei", cp, "up imkerei"}, "is not the directory /data", false},
-		{"module does not stop", func(d *fakeDocker, _ context.CancelFunc) { d.stopIgnored = true },
-			[]string{"stop imkerei", "up imkerei"}, "module imkerei did not stop (state: running)", false},
+		{"module does not stop", func(d *fakeDocker, _ context.CancelFunc) {
+			d.stopIgnored = true
+			d.restarts = []int{2}
+		}, []string{"stop imkerei", "stop imkerei", "up imkerei"},
+			"module imkerei did not stop (state: running): container " + sqliteContainer + " after 200ms, restart count 2", false},
 		{"only the start fails", func(d *fakeDocker, _ context.CancelFunc) {
 			d.upErr = errors.New("docker compose up: boom")
 		}, []string{"stop imkerei", cp, "up imkerei"}, "the module did not start: docker compose up: boom", true},
@@ -343,6 +348,32 @@ func TestSQLiteBackupCreateFails(t *testing.T) {
 			}
 			if strings.Contains(r.stderr+r.stdout, personalName) {
 				t.Fatalf("a name from the volume in the output:\n%s", r.stderr)
+			}
+		})
+	}
+}
+
+func TestServiceStopped(t *testing.T) {
+	c := func(service, state string) Container {
+		return Container{Name: "vos-imkerei-" + service + "-" + state, Service: service, State: state}
+	}
+	cases := []struct {
+		name    string
+		cs      []Container
+		stopped bool
+		first   string
+	}{
+		{"no container", nil, true, ""},
+		{"only the relay runs", []Container{c("relay", "running"), c("imkerei", "exited")}, true, ""},
+		{"one exited, one running", []Container{c("imkerei", "exited"), c("imkerei", "running")}, false, "vos-imkerei-imkerei-running"},
+		{"both stopped", []Container{c("imkerei", "exited"), c("imkerei", "dead")}, true, ""},
+		{"restarting", []Container{c("imkerei", "restarting")}, false, "vos-imkerei-imkerei-restarting"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, stopped := serviceStopped(tc.cs, "imkerei")
+			if stopped != tc.stopped || got.Name != tc.first {
+				t.Fatalf("serviceStopped = %q, %v; want %q, %v", got.Name, stopped, tc.first, tc.stopped)
 			}
 		})
 	}
