@@ -390,7 +390,7 @@ describe('publishers of modules', () => {
     await until(() => bund().querySelector('[data-last-fetch="ok"]') !== null);
     expect(bund().querySelector('[data-fetch-now]')).not.toBeNull();
     expect(bund().querySelector('[data-fix-hint]')).toBeNull();
-    expect(bund().querySelector('[data-fetch-note]')?.textContent).toBe('Katalog geholt');
+    expect(bund().querySelector('[data-fetch-note]')?.textContent).toBe('Katalog geholt. Neue Module und Updates stehen unter „Hinzufügen“ und „Updates“.');
     expect(calls(mock)).toContain(`POST ${PUBLISHERS}/imkerbund/fetch`);
   });
 
@@ -464,7 +464,7 @@ describe('publishers of modules', () => {
       vi.useRealTimers();
     });
 
-    it('asks after it every 20 seconds, three times at most, then reads list and catalog again', async () => {
+    it('asks after it every 20 seconds, three times at most, then reads list and catalog again and says it takes longer', async () => {
       const mock = setup({ [`POST ${PUBLISHERS}/imkerbund/fetch`]: () => jsonResponse({ result: 'pending' }) });
       await open();
       await until(() => calls(mock).includes(CATALOG));
@@ -474,14 +474,20 @@ describe('publishers of modules', () => {
       await until(() => main().querySelector('[data-fetch-note]')?.textContent === 'VereinOS holt den Katalog noch. Das Ergebnis steht gleich hier.');
       await until(() => count(CATALOG) === 2);
       const lists = count(`GET ${PUBLISHERS}`);
-      for (let i = 1; i <= 3; i++) {
+      for (let i = 1; i <= 2; i++) {
         await act(async () => vi.advanceTimersByTimeAsync(20_000));
         await until(() => count(`GET ${PUBLISHERS}`) === lists + i);
       }
+      // The third look, then the list once more with the catalog.
+      await act(async () => vi.advanceTimersByTimeAsync(20_000));
       await until(() => count(CATALOG) === 3);
+      await until(() => count(`GET ${PUBLISHERS}`) === lists + 4);
+      expect(main().querySelector('[data-fetch-note]')?.textContent).toBe(
+        'Der Abruf dauert länger. Das Ergebnis steht beim nächsten Öffnen dieser Seite unter „Letzter Abruf“.',
+      );
       await act(async () => vi.advanceTimersByTimeAsync(60_000));
       await flush();
-      expect(count(`GET ${PUBLISHERS}`)).toBe(lists + 3);
+      expect(count(`GET ${PUBLISHERS}`)).toBe(lists + 4);
     });
 
     it('stops asking once the fetch ended and shows its result', async () => {
@@ -501,7 +507,34 @@ describe('publishers of modules', () => {
       await until(() => calls(mock).filter((c) => c === CATALOG).length === 3);
       await act(async () => vi.advanceTimersByTimeAsync(60_000));
       await flush();
-      expect(polls).toBe(3);
+      // Three looks: opening, after the click, the one that found it; then the list once more with the catalog.
+      expect(polls).toBe(4);
+    });
+
+    it('goes on after adding when "Module ansehen" changes the tab, so "Hinzufügen" counts the new module', async () => {
+      let imported = false;
+      const neu = (over: Record<string, unknown> = {}) => imkerbund({ publisher: 'neu-bund', modules: [], last_fetch_at: null, last_fetch_result: '', ...over });
+      const mock = setup({
+        [CATALOG]: () => jsonResponse({ modules: imported ? [OFFER] : [] }),
+        [`GET ${PUBLISHERS}`]: () =>
+          jsonResponse({ publishers: [imkerbund(), imported ? neu({ last_fetch_at: '2026-12-08T10:00:00Z', last_fetch_result: 'ok' }) : neu(), SERVER] }),
+        [`POST ${PUBLISHERS}`]: () => jsonResponse({ publisher: neu(), first_fetch: 'pending' }, 201),
+      });
+      await open();
+      await until(() => calls(mock).includes(CATALOG));
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      await toConfirm();
+      await click(openDialog().querySelector('[data-wizard-add]'));
+      await until(() => openDialog().querySelector('[data-first-fetch="pending"]') !== null);
+      await click(openDialog().querySelector('[data-wizard-to-add]'));
+      expect(main().querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('data-tab')).toBe('add');
+      const addTab = () => norm(main().querySelector('[role="tab"][data-tab="add"]')?.textContent);
+      await until(() => addTab() === 'Hinzufügen (0)');
+      const catalogs = calls(mock).filter((c) => c === CATALOG).length;
+      imported = true;
+      await act(async () => vi.advanceTimersByTimeAsync(20_000));
+      await until(() => addTab() === 'Hinzufügen (1)');
+      expect(calls(mock).filter((c) => c === CATALOG).length).toBe(catalogs + 1);
     });
   });
 
@@ -524,6 +557,31 @@ describe('publishers of modules', () => {
       await until(() => addTab() === 'Hinzufügen (1)');
       await until(() => calls(mock).filter((c) => c === `GET ${PUBLISHERS}`).length === lists + 1);
       expect(allCalls(mock).filter((c) => c === REFRESH)).toHaveLength(1);
+    });
+
+    it('asks again after a fetch still running when the page opened', async () => {
+      let imported = false;
+      const mock = setup({
+        [REFRESH]: () => jsonResponse({ results: { imkerbund: 'pending' } }),
+        [CATALOG]: () => jsonResponse({ modules: imported ? [OFFER] : [] }),
+        [`GET ${PUBLISHERS}`]: () =>
+          jsonResponse({ publishers: [imported ? imkerbund({ last_fetch_at: '2026-12-08T10:00:00Z' }) : imkerbund(), SERVER] }),
+      });
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        await open();
+        const lists = () => calls(mock).filter((c) => c === `GET ${PUBLISHERS}`).length;
+        // The tab's list, its second read after the refresh, and the look for lastFetchAt.
+        await until(() => lists() === 3);
+        imported = true;
+        await act(async () => vi.advanceTimersByTimeAsync(20_000));
+        const addTab = () => norm(main().querySelector('[role="tab"][data-tab="add"]')?.textContent);
+        await until(() => addTab() === 'Hinzufügen (1)');
+        // Quiet: no note on the list.
+        expect(main().querySelector('[data-fetch-note]')?.textContent).toBe('');
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it.each([

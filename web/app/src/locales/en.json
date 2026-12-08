@@ -2555,7 +2555,7 @@
       }
     },
     "publishers": {
-      "intro": "These are the publishers whose modules your club can add. VereinOS fetches their catalogs about every hour and when this page opens.",
+      "intro": "These are the publishers whose modules your club can add. VereinOS fetches their catalogs about every hour and when this page opens, if the last fetch was at least 15 minutes ago.",
       "loading": "Loading publishers …",
       "loadError": "The publishers could not be loaded.",
       "empty": "Your club has no other publisher yet. Modules of VereinOS are always there.",
@@ -2613,7 +2613,7 @@
           "foreign": "Modules of a publisher are third-party programs. They do not come from VereinOS.",
           "unchecked": "VereinOS does not check the publisher or its modules. Only add a publisher your club trusts.",
           "rights": "A module only gets the rights you agree to when adding it, and can be removed at any time.",
-          "address": "The publisher sees the address of your server when VereinOS fetches its catalog: about every hour and when this page opens."
+          "address": "The publisher sees the address of your server when VereinOS fetches its catalog: about every hour and when this page opens, at most every 15 minutes."
         },
         "name": "Short name",
         "nameHint": "What the publisher calls itself, for example “beekeepers”. 3 to 32 characters: lowercase letters, digits and hyphens, starting with a letter, not with “vereinos”.",
@@ -2658,6 +2658,8 @@
       "fetchNow": "Fetch now",
       "fetching": "Fetching …",
       "fetchPending": "VereinOS is still fetching the catalog. The result will show here shortly.",
+      "fetchLate": "The fetch is taking longer. The result will show under “Last fetch” the next time you open this page.",
+      "fetchedOk": "Catalog fetched. New modules and updates are under “Add” and “Updates”.",
       "fixHint": "If the address or the key is wrong, end the subscription and add the publisher again with the right details. Once the publisher fixed its catalog, get it with “Fetch now”.",
       "resume": {
         "text": "You started adding a publisher.",

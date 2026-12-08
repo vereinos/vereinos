@@ -375,7 +375,7 @@ func (h *Handler) addPublisher(w http.ResponseWriter, r *http.Request, p access.
 	}
 	h.notifyManagers(ctx, "added", name, fp)
 
-	first := h.fetchFirst(ctx, name, url)
+	first := h.fetchFirst(ctx, name, url, 0)
 	entry := publisherJSON{Publisher: name, Source: SourceBrowser, URL: url, Fingerprint: fp, Modules: []publisherModule{}}
 	if s, ok, err := h.subscription(ctx, name); err == nil && ok {
 		entry.LastFetchAt, entry.LastFetchResult = s.LastFetchAt, s.LastFetchResult
@@ -447,6 +447,9 @@ func (h *Handler) removePublisher(w http.ResponseWriter, r *http.Request, p acce
 		writeError(w, http.StatusInternalServerError, "internal")
 		return
 	}
+	h.callsMu.Lock()
+	delete(h.refreshed, name)
+	h.callsMu.Unlock()
 	h.notifyManagers(ctx, "removed", name, s.Fingerprint)
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -477,7 +480,7 @@ func (h *Handler) fetchPublisher(w http.ResponseWriter, r *http.Request, _ acces
 	}
 	writeJSON(w, http.StatusOK, struct {
 		Result string `json:"result"`
-	}{h.fetchFirst(ctx, name, s.URL)})
+	}{h.fetchFirst(ctx, name, s.URL, 0)})
 }
 
 // refreshPublishers fetches, when the modules page opens, the catalogs
@@ -522,7 +525,7 @@ func (h *Handler) refreshPublishers(w http.ResponseWriter, r *http.Request, _ ac
 	var wg sync.WaitGroup
 	for _, s := range due {
 		wg.Go(func() {
-			code := h.fetchFirst(ctx, s.Publisher, s.URL)
+			code := h.fetchFirst(ctx, s.Publisher, s.URL, refreshAfter)
 			mu.Lock()
 			results[s.Publisher] = code
 			mu.Unlock()
@@ -578,8 +581,10 @@ type fetchCall struct {
 // result at most firstFetchWait; then it answers FetchPending and the
 // fetch goes on. While a fetch of p at url it started is running or
 // waiting, it waits for that one instead of starting another, so asking
-// again and again never piles up fetches.
-func (h *Handler) fetchFirst(ctx context.Context, p, url string) string {
+// again and again never piles up fetches. With fresh > 0 a fetch that
+// finds a result younger than fresh, once it is its turn, answers that
+// one instead of asking the publisher again (see fetchOne).
+func (h *Handler) fetchFirst(ctx context.Context, p, url string, fresh time.Duration) string {
 	id := p + "\x00" + url
 	h.callsMu.Lock()
 	c := h.fetchCalls[id]
@@ -590,7 +595,7 @@ func (h *Handler) fetchFirst(ctx context.Context, p, url string) string {
 		}
 		h.fetchCalls[id] = c
 		go func() {
-			c.code = h.fetchOne(context.WithoutCancel(ctx), p, url)
+			c.code = h.fetchOne(context.WithoutCancel(ctx), p, url, fresh)
 			h.callsMu.Lock()
 			delete(h.fetchCalls, id)
 			h.callsMu.Unlock()
@@ -612,10 +617,17 @@ func (h *Handler) fetchFirst(ctx context.Context, p, url string) string {
 // fetchOne fetches the catalog of publisher p at url, hands it to the
 // supervisor and keeps the result code with the time. Only the code is
 // kept or logged, never content. It returns "" when the supervisor did
-// not answer; the result stays as it was then.
-func (h *Handler) fetchOne(ctx context.Context, p, url string) string {
+// not answer; the result stays as it was then. With fresh > 0 it first
+// looks, once it holds fetchMu, whether another fetch (the hourly one)
+// stored a result less than fresh ago while it waited, and answers that.
+func (h *Handler) fetchOne(ctx context.Context, p, url string, fresh time.Duration) string {
 	h.fetchMu.Lock()
 	defer h.fetchMu.Unlock()
+	if fresh > 0 {
+		if code := h.fetchedSince(ctx, p, h.opts.Now().Add(-fresh)); code != "" {
+			return code
+		}
+	}
 	raw, sig, code := h.fetcher.fetch(ctx, url)
 	if code == "" {
 		var ok bool
@@ -630,6 +642,23 @@ func (h *Handler) fetchOne(ctx context.Context, p, url string) string {
 		h.log.ErrorContext(ctx, "modules: storing the result of a fetch failed", "publisher", p, "err", err)
 	}
 	h.log.InfoContext(ctx, "modules: catalog of a publisher fetched", "publisher", p, "result", code)
+	return code
+}
+
+// fetchedSince answers the stored result of p when its last fetch is
+// after since, else "".
+func (h *Handler) fetchedSince(ctx context.Context, p string, since time.Time) string {
+	var at sql.NullString
+	var code string
+	err := h.opts.Store.DB().QueryRowContext(ctx,
+		`SELECT last_fetch_at, coalesce(last_fetch_result, '') FROM module_publishers WHERE publisher = ?`, p).Scan(&at, &code)
+	if err != nil || !at.Valid {
+		return ""
+	}
+	t, err := time.Parse(time.RFC3339, at.String)
+	if err != nil || !t.After(since) {
+		return ""
+	}
 	return code
 }
 
@@ -650,7 +679,7 @@ func (h *Handler) fetchDue(ctx context.Context) {
 			return
 		}
 		if s.LastFetchAt == nil || !now.Before(s.LastFetchAt.Add(fetchEvery-fetchSlack)) {
-			h.fetchOne(ctx, s.Publisher, s.URL)
+			h.fetchOne(ctx, s.Publisher, s.URL, 0)
 		}
 	}
 }

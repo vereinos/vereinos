@@ -473,7 +473,7 @@ func TestFetchCatalog(t *testing.T) {
 		e.url("/big.json")); err != nil {
 		t.Fatal(err)
 	}
-	if code := e.h.fetchOne(ctx, "acme", e.url("/big.json")); code != FetchTooLarge || e.pubs.imports() != 0 || lastResult(t, e.h, "acme") != FetchTooLarge {
+	if code := e.h.fetchOne(ctx, "acme", e.url("/big.json"), 0); code != FetchTooLarge || e.pubs.imports() != 0 || lastResult(t, e.h, "acme") != FetchTooLarge {
 		t.Fatalf("too large: %q, imports %d", code, e.pubs.imports())
 	}
 
@@ -481,7 +481,7 @@ func TestFetchCatalog(t *testing.T) {
 	e.cs.mu.Lock()
 	e.cs.reqs = nil
 	e.cs.mu.Unlock()
-	if code := e.h.fetchOne(ctx, "acme", e.url("/catalog.json")); code != FetchOK {
+	if code := e.h.fetchOne(ctx, "acme", e.url("/catalog.json"), 0); code != FetchOK {
 		t.Fatalf("fetch: %q", code)
 	}
 	reqs := e.cs.requests()
@@ -505,13 +505,13 @@ func TestFetchCatalog(t *testing.T) {
 		{&CatalogRefused{Code: "too_large"}, FetchTooLarge},
 	} {
 		e.pubs.importErr = tc.err
-		if code := e.h.fetchOne(ctx, "acme", e.url("/catalog.json")); code != tc.want || lastResult(t, e.h, "acme") != tc.want {
+		if code := e.h.fetchOne(ctx, "acme", e.url("/catalog.json"), 0); code != tc.want || lastResult(t, e.h, "acme") != tc.want {
 			t.Fatalf("%v: %q", tc.err, code)
 		}
 	}
 	// The supervisor does not answer: the result stays.
 	e.pubs.importErr = errors.New("socket gone")
-	if code := e.h.fetchOne(ctx, "acme", e.url("/catalog.json")); code != "" || lastResult(t, e.h, "acme") != FetchTooLarge {
+	if code := e.h.fetchOne(ctx, "acme", e.url("/catalog.json"), 0); code != "" || lastResult(t, e.h, "acme") != FetchTooLarge {
 		t.Fatalf("supervisor away: %q %q", code, lastResult(t, e.h, "acme"))
 	}
 }
@@ -827,6 +827,42 @@ func TestRefreshPublishers(t *testing.T) {
 			t.Fatal("the pending fetches did not end")
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// A fetch of the refresh that waited behind another one (the hourly
+// fetch) does not ask the publisher again when that one just stored a
+// result.
+func TestFetchOneFresh(t *testing.T) {
+	// now is 2026-12-07T09:00:00Z.
+	for _, tc := range []struct {
+		name, last string
+		fresh      time.Duration
+		requests   int
+	}{
+		{name: "fetched just now", last: "2026-12-07T09:00:00Z", fresh: refreshAfter, requests: 0},
+		{name: "fetched 14 minutes ago", last: "2026-12-07T08:46:00Z", fresh: refreshAfter, requests: 0},
+		{name: "fetched 15 minutes ago", last: "2026-12-07T08:45:00Z", fresh: refreshAfter, requests: 1},
+		{name: "never fetched", last: "", fresh: refreshAfter, requests: 1},
+		{name: "fetch now ignores it", last: "2026-12-07T09:00:00Z", fresh: 0, requests: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newPubEnv(t)
+			insertSub(t, e, "acme", e.url("/catalog.json"), tc.last)
+			code := e.h.fetchOne(context.Background(), "acme", e.url("/catalog.json"), tc.fresh)
+			if code != FetchOK {
+				t.Fatalf("code %q", code)
+			}
+			n := 0
+			for _, r := range e.cs.requests() {
+				if r.URL.Path == "/catalog.json" {
+					n++
+				}
+			}
+			if n != tc.requests {
+				t.Fatalf("catalog fetched %d times, want %d", n, tc.requests)
+			}
+		})
 	}
 }
 

@@ -2555,7 +2555,7 @@
       }
     },
     "publishers": {
-      "intro": "Hier stehen die Anbieter, deren Module euer Verein hinzufügen kann. VereinOS holt ihre Kataloge etwa stündlich und beim Öffnen dieser Seite.",
+      "intro": "Hier stehen die Anbieter, deren Module euer Verein hinzufügen kann. VereinOS holt ihre Kataloge etwa stündlich und beim Öffnen dieser Seite, wenn der letzte Abruf mindestens 15 Minuten her ist.",
       "loading": "Anbieter werden geladen …",
       "loadError": "Die Anbieter konnten nicht geladen werden.",
       "empty": "Euer Verein hat noch keinen weiteren Anbieter. Module von VereinOS gibt es immer.",
@@ -2613,7 +2613,7 @@
           "foreign": "Module eines Anbieters sind fremde Programme. Sie stammen nicht von VereinOS.",
           "unchecked": "VereinOS prüft den Anbieter und seine Module nicht. Füge nur einen Anbieter hinzu, dem euer Verein vertraut.",
           "rights": "Ein Modul bekommt nur die Rechte, denen du beim Hinzufügen zustimmst, und lässt sich jederzeit wieder entfernen.",
-          "address": "Der Anbieter sieht die Adresse eures Servers, wenn VereinOS seinen Katalog holt: etwa stündlich und beim Öffnen dieser Seite."
+          "address": "Der Anbieter sieht die Adresse eures Servers, wenn VereinOS seinen Katalog holt: etwa stündlich und beim Öffnen dieser Seite, höchstens alle 15 Minuten."
         },
         "name": "Kurzname",
         "nameHint": "Wie der Anbieter sich nennt, zum Beispiel „imkerbund“. 3 bis 32 Zeichen: Kleinbuchstaben, Ziffern und Bindestriche, beginnt mit einem Buchstaben, nicht mit „vereinos“.",
@@ -2658,6 +2658,8 @@
       "fetchNow": "Jetzt abrufen",
       "fetching": "Wird abgerufen …",
       "fetchPending": "VereinOS holt den Katalog noch. Das Ergebnis steht gleich hier.",
+      "fetchLate": "Der Abruf dauert länger. Das Ergebnis steht beim nächsten Öffnen dieser Seite unter „Letzter Abruf“.",
+      "fetchedOk": "Katalog geholt. Neue Module und Updates stehen unter „Hinzufügen“ und „Updates“.",
       "fixHint": "Stimmen Adresse oder Schlüssel nicht, beende das Abo und füge den Anbieter mit den richtigen Angaben neu hinzu. Hat der Anbieter seinen Katalog repariert, hole ihn mit „Jetzt abrufen“.",
       "resume": {
         "text": "Du hast angefangen, einen Anbieter hinzuzufügen.",

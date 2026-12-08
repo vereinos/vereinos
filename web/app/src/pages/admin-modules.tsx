@@ -343,12 +343,14 @@ export function AdminModulesPage() {
 
   // Opening the page fetches the catalogs that are due; what came shows in
   // the tabs, and the tab "Publishers" reads its list again (publishersRound).
+  // Fetches that ended "pending" are followed here, so a change of tab
+  // does not end the waiting.
   const [publishersRound, setPublishersRound] = useState(0);
   const onCatalogChanged = useCallback(() => {
     void reloadCatalog();
     setPublishersRound((n) => n + 1);
   }, [reloadCatalog]);
-  useCatalogRefresh(canManage, onCatalogChanged);
+  const pendingFetches = useCatalogRefresh(canManage, onCatalogChanged);
 
   const runningID = running?.job.id;
   useEffect(() => {
@@ -1130,6 +1132,8 @@ export function AdminModulesPage() {
                   withReauth={withReauth}
                   onShowAdd={() => selectTab('add')}
                   onCatalogChanged={reloadCatalog}
+                  onPending={pendingFetches.watch}
+                  settled={pendingFetches.outcomes}
                   round={publishersRound}
                   onRemoveModule={(id) => {
                     const m = modules.find((x) => x.id === id);
