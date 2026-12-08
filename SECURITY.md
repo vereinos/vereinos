@@ -6,7 +6,7 @@ Bitte **nicht** als öffentliches Issue. Stattdessen eine E-Mail an **vereinos@p
 
 Hilfreich: betroffene Version, Schritte zum Nachstellen, mögliche Auswirkung.
 
-VereinOS wird ehrenamtlich von einem Maintainer betreut. Den Eingang bestätigen wir in der Regel innerhalb einer Woche und melden uns dann mit einer Einschätzung und einem Zeitplan. Behoben wird nach Schwere, ernste Lücken zuerst; feste Fristen können wir nicht garantieren. Das trägt trotzdem, weil Lücken koordiniert offengelegt werden, Sicherheitsupdates getrennt von Funktionsupdates erscheinen und Updates einen Rückweg zur vorigen Version haben.
+VereinOS wird ehrenamtlich von einem Maintainer betreut. Den Eingang bestätigen wir in der Regel innerhalb einer Woche und melden uns dann mit einer Einschätzung und einem Zeitplan. Behoben wird nach Schwere, ernste Lücken zuerst; feste Fristen können wir nicht garantieren. Dazu kommt: Lücken werden koordiniert offengelegt, Sicherheitsupdates erscheinen getrennt von Funktionsupdates, und Updates haben einen Rückweg zur vorigen Version.
 
 ## Unterstützte Versionen
 
