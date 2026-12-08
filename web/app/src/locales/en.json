@@ -1105,14 +1105,14 @@
     "newTab": "opens in a new tab",
     "ip": {
       "title": "A domain is still missing",
-      "text": "At the moment VereinOS runs at the IP address {{host}}. The encrypted connection (https) and modules with their own interface need a domain, such as myclub.org. This is how to set it up; if someone else looks after the server, pass these steps on:",
+      "text": "At the moment VereinOS runs at the IP address {{host}}. The encrypted connection (https) and modules with their own interface need a domain, such as myclub.example. This is how to set it up; if someone else looks after the server, pass these steps on:",
       "steps": {
         "get": "Get a domain from a provider such as IONOS, STRATO, Hetzner or netcup. A sub-address of a domain the club already has (such as club.example.org) works too.",
         "records": "At the provider, create two A records: one with the name “@” (the domain itself) and one with “*” (all names below it), both with this value:",
         "recordsNAT": "At the provider, create two A records: one with the name “@” (the domain itself) and one with “*” (all names below it), both with the public IP address of the server as the value. You find it in the customer menu of your provider.",
         "restart": "Restart VereinOS so that it takes the domain. If the service has another name than “vereinos” on your server, use that name:",
         "done": "Then open VereinOS at your domain (https://{{placeholder}}) and this step again. It shows the records to copy, and you can check whether they are right.",
-        "set": "Enter your domain. In the command, replace {{placeholder}} with your domain from step 1, such as myclub.org, then press Enter:"
+        "set": "Enter your domain. In the command, replace {{placeholder}} with your domain from step 1, such as myclub.example, then press Enter:"
       },
       "later": "Until then VereinOS keeps running at the IP address.",
       "laterWizard": "Until then VereinOS keeps running at the IP address. You can go on with “Next” and open this step again later under “Administration → Club → Domain and certificates”.",

@@ -16,7 +16,7 @@ Details: [`docs/architektur.md`](docs/architektur.md).
 
 ## Installation
 
-Auf einem eigenen Server mit Debian 13: Paket `vereinos` und `install.sh` laden, Prüfsumme prüfen, Skript starten, zwei DNS-Einträge anlegen, im Browser einrichten. Schritt für Schritt: [`docs/installation.md`](docs/installation.md).
+Auf einem eigenen Server mit Debian 13: Paket `vereinos` und `install.sh` laden, Prüfsumme prüfen, Skript starten, zwei DNS-Einträge anlegen, im Browser einrichten. Schritt für Schritt: [`docs/installation.md`](docs/installation.md). Installierbar ist VereinOS ab Release **2026.12.3**, dem ersten veröffentlichten; ältere Versionsnummern gab es nur intern (eine 2026.12.0 erscheint nicht).
 
 ## Mitmachen
 
@@ -25,7 +25,7 @@ git clone https://codeberg.org/oerm/vereinos.git && cd vereinos
 ./scripts/check          # braucht Go 1.27 oder Docker
 ```
 
-Oder im Devcontainer (VS Code, JetBrains, DevPod). Wie wir mit Claude Code und der Softwarefabrik arbeiten: [`CONTRIBUTING.md`](CONTRIBUTING.md). Sicherheitslücken bitte nicht als Issue, sondern wie in [`SECURITY.md`](SECURITY.md) beschrieben melden.
+Oder im Devcontainer (VS Code, JetBrains, DevPod). Wie ein Beitrag vom Issue bis zum Pull Request läuft: [`CONTRIBUTING.md`](CONTRIBUTING.md#beitragen); wie wir mit Claude Code und der Softwarefabrik arbeiten, steht dort ebenfalls. Sicherheitslücken bitte nicht als Issue, sondern wie in [`SECURITY.md`](SECURITY.md) beschrieben melden.
 
 ## Lizenz
 

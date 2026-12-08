@@ -32,5 +32,5 @@ func TestMailThroughHandler(t *testing.T) {
 	member, _, _ := invited(t, h, admin, "Klaus")
 	member.want(member.do("GET", mail.Prefix, nil), http.StatusForbidden)
 	member.want(member.do("DELETE", mail.Prefix, nil), http.StatusForbidden)
-	member.want(member.do("POST", mail.TestPath, map[string]any{"to": "a@b.de"}), http.StatusForbidden)
+	member.want(member.do("POST", mail.TestPath, map[string]any{"to": "a@example.org"}), http.StatusForbidden)
 }
