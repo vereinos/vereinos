@@ -4,7 +4,9 @@
 
 Bitte **nicht** als öffentliches Issue. Stattdessen eine E-Mail an **vereinos@proton.me**.
 
-Hilfreich: betroffene Version, Schritte zum Nachstellen, mögliche Auswirkung. Wir bestätigen den Eingang innerhalb von 72 Stunden und melden uns mit einer Einschätzung und einem Zeitplan.
+Hilfreich: betroffene Version, Schritte zum Nachstellen, mögliche Auswirkung.
+
+VereinOS wird ehrenamtlich von einem Maintainer betreut. Den Eingang bestätigen wir in der Regel innerhalb einer Woche und melden uns dann mit einer Einschätzung und einem Zeitplan. Behoben wird nach Schwere, ernste Lücken zuerst; feste Fristen können wir nicht garantieren. Dazu kommt: Lücken werden koordiniert offengelegt, Sicherheitsupdates erscheinen getrennt von Funktionsupdates, und Updates haben einen Rückweg zur vorigen Version.
 
 ## Unterstützte Versionen
 
