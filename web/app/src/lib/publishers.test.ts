@@ -37,8 +37,8 @@ describe('publishers', () => {
     expect(catalogUrlProblem(url)).toBe(want);
   });
 
-  it('takes an ed25519 key with or without comment and computes its fingerprint as ssh-keygen does', async () => {
-    for (const k of [KEY, `${KEY} imker@example`, `  ${KEY}\n`]) {
+  it('takes an ed25519 key with or without a comment of one or more words and computes its fingerprint as ssh-keygen does', async () => {
+    for (const k of [KEY, `${KEY} imker@example`, `  ${KEY}\n`, `${KEY} a b`, `${KEY} testverein catalog (Wegwerf-Testschluessel)`]) {
       const blob = keyBlob(k);
       expect(blob).not.toBeNull();
       expect(await fingerprintOf(blob!)).toBe(FINGERPRINT);
@@ -52,7 +52,7 @@ describe('publishers', () => {
     ['ssh-ed25519', 'no blob'],
     ['ssh-ed25519 !!!', 'not base64'],
     ['ssh-ed25519 AAAAC3NzaC1lZDI1NTE5', 'too short'],
-    [`${KEY} a b`, 'more than a comment'],
+    [`${KEY} a\nb`, 'line break in the comment'],
     [`${KEY}\n${KEY}`, 'two lines'],
     ['ssh-ed25519 AAAAB3NzaC1yc2EAAAADAQABAAAAIAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8g', 'blob of another type'],
   ])('refuses the key %j (%s)', (k) => {
