@@ -87,20 +87,73 @@ func createContainer(ctx context.Context, env Env, dir string, st *State) (Conta
 	return c, nil
 }
 
-// stopService stops the service of module id and checks that it stopped.
+// stopService stops the service of module id and waits until all its
+// containers stopped: the state compose ps reports can lag behind
+// compose stop. If the service still runs after half of the wait, it
+// sends the stop once more.
 func stopService(ctx context.Context, env Env, dir, id string) error {
 	project, file := Project(id), composePath(dir, id)
 	if err := env.Docker.ComposeStopService(ctx, project, file, id); err != nil {
 		return err
 	}
-	cs, err := env.Docker.ComposePS(ctx, project, file)
-	if err != nil {
-		return err
+	timeout := orDefault(env.WaitTimeout, defaultWait)
+	poll := orDefault(env.PollInterval, defaultPoll)
+	wctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	again := time.After(timeout / 2)
+	last := Container{State: "unknown"}
+	for {
+		cs, err := env.Docker.ComposePS(wctx, project, file)
+		if err != nil && wctx.Err() == nil {
+			return err
+		}
+		if err == nil {
+			c, stopped := serviceStopped(cs, id)
+			if stopped {
+				return nil
+			}
+			last = c
+		}
+		select {
+		case <-wctx.Done():
+			if err := ctx.Err(); err != nil {
+				return fmt.Errorf("module %s: wait for the stop: %w", id, err)
+			}
+			return notStopped(ctx, env, id, last, timeout)
+		case <-again:
+			again = nil
+			if err := env.Docker.ComposeStopService(wctx, project, file, id); err != nil && wctx.Err() == nil {
+				return err
+			}
+		case <-time.After(poll):
+		}
 	}
-	if c := serviceState(cs, id); !stoppedStates[c.State] {
-		return fmt.Errorf("module %s did not stop (state: %s)", id, c.State)
+}
+
+// notStopped is the error of a service that did not stop within timeout.
+// The restart count tells a container Docker started again from one
+// whose stop never took effect; without it the message is shorter.
+func notStopped(ctx context.Context, env Env, id string, c Container, timeout time.Duration) error {
+	msg := fmt.Sprintf("module %s did not stop (state: %s)", id, c.State)
+	if c.Name == "" {
+		return fmt.Errorf("%s after %s", msg, timeout)
 	}
-	return nil
+	if n, err := env.Docker.RestartCount(ctx, c.Name); err == nil {
+		return fmt.Errorf("%s: container %s after %s, restart count %d", msg, c.Name, timeout, n)
+	}
+	return fmt.Errorf("%s: container %s after %s", msg, c.Name, timeout)
+}
+
+// serviceStopped reports whether every container of service in cs is in
+// one of stoppedStates; no container counts as stopped. Otherwise it
+// returns the first container that is not.
+func serviceStopped(cs []Container, service string) (Container, bool) {
+	for _, c := range cs {
+		if c.Service == service && !stoppedStates[c.State] {
+			return c, false
+		}
+	}
+	return Container{}, true
 }
 
 // startService starts the service of module id again after stopService
