@@ -1046,7 +1046,23 @@ export function AdminModulesPage() {
                 { key: 'installed', label: t('modules.tabs.installed', { n: modules.length }) },
                 { key: 'add', label: addCount === null ? t('modules.tabs.addPlain') : t('modules.tabs.add', { n: addCount }) },
                 due > 0
-                  ? { key: 'updates', label: t('modules.tabs.updatesDot', { n: due }), ariaLabel: t('modules.tabs.updatesCount', { n: due }) }
+                  ? {
+                      key: 'updates',
+                      label: (
+                        // The space keeps the visible text part of the accessible name (axe label-content-name-mismatch).
+                        <span>
+                          {t('modules.tabs.updates')}{' '}
+                          <span
+                            aria-hidden="true"
+                            className="inline-flex min-h-4 min-w-4 items-center justify-center rounded-full bg-error px-1 align-middle text-label-small text-on-error"
+                            data-updates-badge=""
+                          >
+                            {due}
+                          </span>
+                        </span>
+                      ),
+                      ariaLabel: t('modules.tabs.updatesCount', { n: due }),
+                    }
                   : { key: 'updates', label: t('modules.tabs.updates') },
                 ...(mayManage ? [{ key: 'publishers' as const, label: t('modules.tabs.publishers') }] : []),
               ]}
