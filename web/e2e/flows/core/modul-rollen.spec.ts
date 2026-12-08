@@ -115,6 +115,7 @@ async function playCore(page: Page, hintAnswers: number[]) {
   await page.route('**/api/v1/modules', (route) =>
     route.fulfill({ json: { supervisor: 'ok', modules: state.finished ? [imkerei] : [] } }),
   );
+  await page.route('**/api/v1/modules/publishers/refresh', (route) => route.fulfill({ json: { results: {} } }));
   await page.route('**/api/v1/modules/catalog', (route) => {
     state.catalogReads++;
     return route.fulfill({ json: { modules: [catalogEntry(state.finished, state.hintBodies.length > 0)] } });

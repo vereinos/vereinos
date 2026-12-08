@@ -111,6 +111,7 @@ async function playCore(page: Page, end: { state: 'succeeded' | 'failed'; code?:
   await page.route('**/api/v1/modules', (route) =>
     route.fulfill({ json: { supervisor: 'ok', modules: [imkerei(updated() ? '2026.11.0' : '2026.10.0'), kasse] } }),
   );
+  await page.route('**/api/v1/modules/publishers/refresh', (route) => route.fulfill({ json: { results: {} } }));
   await page.route('**/api/v1/modules/catalog', (route) => {
     state.catalogReads++;
     return route.fulfill({ json: { modules: [imkereiOffer(!updated()), kasseOffer] } });

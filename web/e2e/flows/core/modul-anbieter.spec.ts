@@ -4,7 +4,7 @@ import { desktopView } from '../../src/desktop.ts';
 
 // Verwaltung → Module → Anbieter: the list (one subscribed in the browser,
 // one whose last fetch failed with "Jetzt abrufen", one entered on the
-// server), the assistant "Anbieter hinzufügen" through its three steps to
+// server), "Jetzt abrufen" with its result, the assistant "Anbieter hinzufügen" through its three steps to
 // a failed first fetch, "Angaben korrigieren", "Später" and "Fortsetzen",
 // and "Abo beenden" with the installed module and its "Entfernen". The core of --core runs
 // without vos-supervisor, so the test plays the core like
@@ -59,9 +59,15 @@ const acme = {
 
 test('Anbieter hinzufügen und Abo beenden', async ({ page, vos }) => {
   let added = false;
+  let fetched = false;
   await page.route('**/api/v1/modules', (route) => route.fulfill({ json: { supervisor: 'ok', modules: [stock] } }));
+  await page.route('**/api/v1/modules/publishers/refresh', (route) => route.fulfill({ json: { results: {} } }));
   await page.route('**/api/v1/modules/catalog', (route) => route.fulfill({ json: { modules: [] } }));
   await page.route('**/api/v1/modules/jobs', (route) => route.fulfill({ json: { jobs: [] } }));
+  await page.route('**/api/v1/modules/publishers/bienenhof/fetch', (route) => {
+    fetched = true;
+    return route.fulfill({ json: { result: 'ok' } });
+  });
   await page.route('**/api/v1/modules/publishers', (route) => {
     if (route.request().method() === 'POST') {
       added = true;
@@ -71,7 +77,8 @@ test('Anbieter hinzufügen und Abo beenden', async ({ page, vos }) => {
       });
     }
     const extra = added ? [{ ...imkerbund, publisher: 'landesverband', modules: [] }] : [];
-    return route.fulfill({ json: { publishers: [bienenhof, imkerbund, acme, ...extra] } });
+    const hof = fetched ? { ...bienenhof, issued: '2026-12-08T00:00:00Z', last_fetch_at: '2026-12-08T09:00:00Z', last_fetch_result: 'ok' } : bienenhof;
+    return route.fulfill({ json: { publishers: [hof, imkerbund, acme, ...extra] } });
   });
 
   await page.goto('/verwaltung/module?tab=publishers');
@@ -85,6 +92,12 @@ test('Anbieter hinzufügen und Abo beenden', async ({ page, vos }) => {
   await expect(failed.locator('[data-fix-hint]')).toHaveText(t('modules.publishers.fixHint'));
   await expect(failed.getByRole('button', { name: t('modules.publishers.fetchNow') })).toBeVisible();
   await vos.check('Liste');
+
+  await failed.getByRole('button', { name: t('modules.publishers.fetchNow') }).click();
+  await expect(failed.locator('[data-fetch-note]')).toHaveText(t('modules.publishers.fetchedOk'));
+  await expect(failed.locator('[data-last-fetch="ok"]')).toBeVisible();
+  await expect(failed.locator('[data-fix-hint]')).toBeHidden();
+  await vos.check('Jetzt abrufen');
 
   await page.getByRole('button', { name: t('modules.publishers.addButton') }).click();
   const wizard = page.getByRole('dialog', { name: t('modules.publishers.wizard.title.explain') });

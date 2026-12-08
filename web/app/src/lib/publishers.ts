@@ -107,6 +107,23 @@ export async function fetchPublisherNow(publisher: string): Promise<FirstFetch> 
   return result as FirstFetch;
 }
 
+/**
+ * Fetches the catalogs of the subscriptions whose last fetch is missing or
+ * at least 15 minutes ago (the core decides); per publisher the result or
+ * "pending". Empty when none was due.
+ */
+export async function refreshPublishers(): Promise<Record<string, FirstFetch>> {
+  const body = (await apiCall('POST', `${PUBLISHERS}/refresh`, undefined, undefined, 45_000)) as Record<string, unknown> | null;
+  const results = body?.results;
+  if (typeof results !== 'object' || results === null || Array.isArray(results)) throw new Error('invalid answer');
+  const out: Record<string, FirstFetch> = {};
+  for (const [p, r] of Object.entries(results)) {
+    if (r !== 'pending' && !(FETCH_RESULTS as readonly unknown[]).includes(r)) throw new Error('invalid answer');
+    out[p] = r as FirstFetch;
+  }
+  return out;
+}
+
 /** The steps of the assistant "Add publisher" a draft can resume at. */
 export type DraftStep = 'explain' | 'details' | 'confirm';
 

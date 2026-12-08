@@ -217,6 +217,9 @@ type Handler struct {
 	// another. Guarded by callsMu.
 	fetchCalls map[string]*fetchCall
 	callsMu    sync.Mutex
+	// refreshed holds when refreshPublishers last started the fetch of a
+	// publisher. Guarded by callsMu.
+	refreshed map[string]time.Time
 	// after and jitter are time.After and the random start of
 	// RunCatalogFetch; tests replace them.
 	after  func(time.Duration) <-chan time.Time
@@ -263,6 +266,7 @@ func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 	h.mux.HandleFunc("POST "+PublishersPath, h.managePublishers(h.addPublisher))
 	h.mux.HandleFunc("DELETE "+PublishersPath+"/{publisher}", h.managePublishers(h.removePublisher))
 	h.mux.HandleFunc("POST "+PublishersPath+"/{publisher}/fetch", h.manage(false, h.fetchPublisher))
+	h.mux.HandleFunc("POST "+PublishersPath+"/refresh", h.manage(false, h.refreshPublishers))
 	return h, nil
 }
 

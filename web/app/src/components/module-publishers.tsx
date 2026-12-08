@@ -30,6 +30,7 @@ import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
 import { ReauthCancelled } from './reauth-dialog';
 import { TextAreaField, TextField } from './text-field';
+import type { PendingOutcome } from './use-catalog-refresh';
 import { wrapButtonClass } from './wrap-button';
 
 type WithReauth = <T>(action: () => Promise<T>) => Promise<T>;
@@ -66,6 +67,8 @@ export function usePublisherErrorText(): (err: unknown) => string {
 
 type Load = { state: 'loading' } | { state: 'error'; code: string } | { state: 'ready'; list: Publisher[] };
 
+const NO_OUTCOMES: readonly PendingOutcome[] = [];
+
 /** Results of a fetch after which the catalog was not taken. */
 const FAILED: readonly string[] = ['unreachable', 'too_large', 'invalid_signature', 'invalid_catalog'] satisfies FetchResult[];
 
@@ -91,7 +94,11 @@ function Fingerprint({ fp, className, ...rest }: { fp: string; className?: strin
  * The tab "Publishers": the publishers whose modules the club can add,
  * with address, fingerprint, last fetch and their installed modules. One
  * entered on the server says so and cannot be ended here. With canAct
- * there are "Add publisher" (the assistant) and "End subscription".
+ * there are "Add publisher" (the assistant), "Fetch now" and "End
+ * subscription". After every fetch onCatalogChanged reads the catalog
+ * again; a fetch that was still running ("pending") goes to onPending,
+ * which the page follows also when the tab changes, and its outcome comes
+ * back in settled.
  */
 export function ModulePublishers({
   canAct,
@@ -99,6 +106,10 @@ export function ModulePublishers({
   withReauth,
   onShowAdd,
   onRemoveModule,
+  onCatalogChanged,
+  onPending,
+  settled = NO_OUTCOMES,
+  round = 0,
 }: {
   canAct: boolean;
   /** On a phone: the list stays, changing waits for a computer and says so. */
@@ -108,6 +119,14 @@ export function ModulePublishers({
   onShowAdd: () => void;
   /** Opens "Remove" of an installed module. */
   onRemoveModule: (id: string) => void;
+  /** A catalog may have come: the tabs "Add" and "Updates" read it again. */
+  onCatalogChanged: () => void;
+  /** A fetch of publisher ended "pending"; since is its last fetch before. */
+  onPending: (publisher: string, since: string | null) => void;
+  /** How the fetches given to onPending ended. */
+  settled?: readonly PendingOutcome[];
+  /** Changes when the list is to be read again (a fetch on opening the page). */
+  round?: number;
 }) {
   const { t, i18n } = useTranslation();
   const errorText = usePublisherErrorText();
@@ -123,7 +142,17 @@ export function ModulePublishers({
   const [draft, setDraft] = useState<PublisherDraft | null>(() => loadPublisherDraft(account));
   const [ending, setEnding] = useState<Publisher | null>(null);
   const [fetching, setFetching] = useState('');
-  const [fetchNote, setFetchNote] = useState<{ publisher: string; text: string } | null>(null);
+  // pending: the note waits for the outcome in settled.
+  const [fetchNote, setFetchNote] = useState<{ publisher: string; text: string; pending?: boolean } | null>(null);
+  const resultText = useCallback(
+    (result: FetchResult | 'late') =>
+      result === 'late'
+        ? t('modules.publishers.fetchLate')
+        : result === 'ok'
+          ? t('modules.publishers.fetchedOk')
+          : t(`modules.publishers.result.${result}`),
+    [t],
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -134,7 +163,14 @@ export function ModulePublishers({
       },
     );
     return () => controller.abort();
-  }, [attempt]);
+  }, [attempt, round]);
+
+  useEffect(() => {
+    setFetchNote((note) => {
+      const o = note?.pending ? settled.find((x) => x.publisher === note.publisher) : undefined;
+      return o ? { publisher: o.publisher, text: resultText(o.result) } : note;
+    });
+  }, [settled, resultText]);
 
   const reload = () => setAttempt((n) => n + 1);
   const restart = () => {
@@ -143,16 +179,22 @@ export function ModulePublishers({
     setWizardKey((n) => n + 1);
   };
 
-  async function fetchNow(p: string) {
+  async function fetchNow(p: Publisher) {
     if (fetching) return;
-    setFetching(p);
+    setFetching(p.publisher);
     setFetchNote(null);
     try {
-      const result = await fetchPublisherNow(p);
-      if (result === 'pending') setFetchNote({ publisher: p, text: t('modules.publishers.fetchPending') });
+      const result = await fetchPublisherNow(p.publisher);
+      if (result === 'pending') {
+        setFetchNote({ publisher: p.publisher, text: t('modules.publishers.fetchPending'), pending: true });
+        onPending(p.publisher, p.lastFetchAt);
+      } else {
+        setFetchNote({ publisher: p.publisher, text: resultText(result) });
+      }
       reload();
+      onCatalogChanged();
     } catch (err) {
-      setFetchNote({ publisher: p, text: errorText(err) });
+      setFetchNote({ publisher: p.publisher, text: errorText(err) });
     } finally {
       setFetching('');
     }
@@ -244,11 +286,11 @@ export function ModulePublishers({
               ) : (
                 canAct && (
                   <div className="flex flex-wrap justify-end gap-2">
-                    {(p.lastFetchResult === '' || FAILED.includes(p.lastFetchResult)) && p.url && (
+                    {p.url && (
                       <Button
                         variant="ghost"
                         className={wrapButtonClass}
-                        onClick={() => void fetchNow(p.publisher)}
+                        onClick={() => void fetchNow(p)}
                         aria-disabled={fetching !== '' || undefined}
                         data-fetch-now={p.publisher}
                       >
@@ -312,15 +354,21 @@ export function ModulePublishers({
           clearPublisherDraft();
           restart();
         }}
-        onAdded={() => {
+        onAdded={(publisher, first) => {
           clearPublisherDraft();
           setDraft(null);
+          if (first === 'pending') {
+            setFetchNote({ publisher, text: t('modules.publishers.fetchPending'), pending: true });
+            onPending(publisher, null);
+          }
           reload();
+          onCatalogChanged();
         }}
         onChanged={reload}
         onDone={restart}
         onShowAdd={() => {
           restart();
+          onCatalogChanged();
           onShowAdd();
         }}
       />
@@ -373,8 +421,8 @@ export function AddPublisherWizard({
   withReauth: WithReauth;
   onLater: (draft: PublisherDraft) => void;
   onNotNow: () => void;
-  /** The publisher was added: the list is loaded again. */
-  onAdded: () => void;
+  /** The publisher was added, with the result of its first fetch: the list is loaded again. */
+  onAdded: (publisher: string, first: FirstFetch) => void;
   /** A subscription may have ended while replacing it: the list is loaded again. */
   onChanged: () => void;
   /** "Done" after adding. */
@@ -462,7 +510,7 @@ export function AddPublisherWizard({
       setAdded(res.publisher.fingerprint);
       setFirst(res.firstFetch);
       setStep('done');
-      onAdded();
+      onAdded(res.publisher.publisher, res.firstFetch);
     } catch (err) {
       if (err instanceof ReplacedChanged && replaces) {
         setError(t('modules.publishers.wizard.replacedChanged', { publisher: replaces.publisher }));

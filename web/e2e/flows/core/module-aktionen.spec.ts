@@ -124,6 +124,7 @@ test('Module starten, anhalten und sichern', async ({ page, vos }) => {
       json: { supervisor: 'ok', modules: [imkerei(finished ? 'stopped' : 'running'), kasse, ...(adding === 'done' ? [mitfahren] : [])] },
     }),
   );
+  await page.route('**/api/v1/modules/publishers/refresh', (route) => route.fulfill({ json: { results: {} } }));
   await page.route('**/api/v1/modules/catalog', (route) =>
     route.fulfill({
       json: {

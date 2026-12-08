@@ -2555,7 +2555,7 @@
       }
     },
     "publishers": {
-      "intro": "These are the publishers whose modules your club can add. VereinOS fetches their catalogs once a day.",
+      "intro": "These are the publishers whose modules your club can add. VereinOS fetches their catalogs about every hour and when this page opens, if the last fetch was at least 15 minutes ago.",
       "loading": "Loading publishers …",
       "loadError": "The publishers could not be loaded.",
       "empty": "Your club has no other publisher yet. Modules of VereinOS are always there.",
@@ -2613,7 +2613,7 @@
           "foreign": "Modules of a publisher are third-party programs. They do not come from VereinOS.",
           "unchecked": "VereinOS does not check the publisher or its modules. Only add a publisher your club trusts.",
           "rights": "A module only gets the rights you agree to when adding it, and can be removed at any time.",
-          "address": "The publisher sees the address of your server when VereinOS fetches its catalog, once a day."
+          "address": "The publisher sees the address of your server when VereinOS fetches its catalog: about every hour and when this page opens, at most every 15 minutes."
         },
         "name": "Short name",
         "nameHint": "What the publisher calls itself, for example “beekeepers”. 3 to 32 characters: lowercase letters, digits and hyphens, starting with a letter, not with “vereinos”.",
@@ -2646,7 +2646,7 @@
           "ok": "The catalog of {{publisher}} is here. You find its modules under “Add”.",
           "unchanged": "The catalog of {{publisher}} is here. You find its modules under “Add”.",
           "pending": "VereinOS is fetching the catalog of {{publisher}} right now. Its modules will appear under “Add” shortly.",
-          "unreachable": "The catalog of {{publisher}} was not reachable. Check the address with the publisher. If it is wrong, choose “Correct the details”. Otherwise VereinOS will try again tomorrow, or you get it in the list with “Fetch now”.",
+          "unreachable": "The catalog of {{publisher}} was not reachable. Check the address with the publisher. If it is wrong, choose “Correct the details”. Otherwise VereinOS will try again in about an hour, or you get it in the list with “Fetch now”.",
           "too_large": "The catalog of {{publisher}} is too large and was not taken. Let the publisher know. Once it is fixed, get it in the list with “Fetch now”. If the address is wrong, choose “Correct the details”.",
           "invalid_signature": "The catalog of {{publisher}} does not match the key and was not taken. Check the key and the address with the publisher and choose “Correct the details”.",
           "invalid_catalog": "The catalog of {{publisher}} is invalid and was not taken. Let the publisher know. Once it is fixed, get it in the list with “Fetch now”. If the address is wrong, choose “Correct the details”."
@@ -2658,6 +2658,8 @@
       "fetchNow": "Fetch now",
       "fetching": "Fetching …",
       "fetchPending": "VereinOS is still fetching the catalog. The result will show here shortly.",
+      "fetchLate": "The fetch is taking longer. The result will show under “Last fetch” the next time you open this page.",
+      "fetchedOk": "Catalog fetched. New modules and updates are under “Add” and “Updates”.",
       "fixHint": "If the address or the key is wrong, end the subscription and add the publisher again with the right details. Once the publisher fixed its catalog, get it with “Fetch now”.",
       "resume": {
         "text": "You started adding a publisher.",

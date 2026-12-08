@@ -233,8 +233,16 @@ export function stubApi({
   return mock;
 }
 
-/** Calls of the fetch mock as "METHOD path". */
+/** Calls the pages make quietly on their own; calls leaves them out. */
+export const BACKGROUND_CALLS: readonly string[] = ['POST /api/v1/modules/publishers/refresh'];
+
+/** Calls of the fetch mock as "METHOD path", without BACKGROUND_CALLS (allCalls has them). */
 export function calls(mock: ReturnType<typeof stubApi>): string[] {
+  return allCalls(mock).filter((c) => !BACKGROUND_CALLS.includes(c));
+}
+
+/** Every call of the fetch mock as "METHOD path". */
+export function allCalls(mock: ReturnType<typeof stubApi>): string[] {
   return mock.mock.calls.map(([input, init]) => `${init?.method ?? 'GET'} ${String(input)}`);
 }
 
