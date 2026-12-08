@@ -1,5 +1,7 @@
 # Nachprüfung der automatisch gemergten Jobs in Themenpaketen
 
+> **Überholt (Stand 2026-12-08):** Die Pakete dieser Datei hat der Maintainer bis 2026-12-08 abgearbeitet. Was noch offen ist, steht im Abschnitt „Nachträglich prüfen“ in [`backlog.md`](backlog.md); die aktuelle Zusammenstellung steht in [`nachpruefung-2026-12.md`](nachpruefung-2026-12.md).
+
 Stand: 2026-12-02. Quelle: Abschnitt „Nachträglich prüfen“ in `factory/backlog.md`.
 
 In der Quelle stehen **317 offene Zeilen**. Diese Datei ordnet sie in **12 Pakete**. Jede Zeile steht in genau einem Paket. Passt eine Zeile zu mehreren Themen, steht sie im Paket mit dem höheren Risiko.
