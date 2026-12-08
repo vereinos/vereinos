@@ -5,7 +5,7 @@
 1. **Issue:** Vorhandene Issues auf [Codeberg](https://codeberg.org/oerm/vereinos/issues) lesen; für einen Fehler oder eine größere Änderung zuerst ein Issue anlegen und abstimmen.
 2. **Forken** auf Codeberg, den eigenen Fork klonen und einen Branch anlegen (`git switch -c <thema>`).
 3. **Bauen und prüfen:** Einrichtung siehe [Arbeitsumgebung](#arbeitsumgebung); vor jedem Commit muss `./scripts/check` grün sein.
-4. **Committen:** Commit-Nachrichten, Code und Kommentare auf Englisch, Dokumentation unter `docs/` auf Deutsch (Konventionen in [`CLAUDE.md`](CLAUDE.md)).
+4. **Committen:** Commit-Nachrichten, Code und Kommentare auf Englisch, Dokumentation unter `docs/` auf Deutsch (alle Konventionen, für Menschen wie für Claude Code: [`CLAUDE.md`](CLAUDE.md), Abschnitt „Konventionen“).
 5. **Pull Request** gegen `main` auf Codeberg, mit Verweis auf das Issue.
 
 Beiträge stehen unter der [EUPL-1.2](LICENSE), der Lizenz des Projekts. Sicherheitslücken nicht als Issue oder Pull Request, sondern wie in [`SECURITY.md`](SECURITY.md) beschrieben melden. Claude Code ist erlaubt, aber nicht nötig; wie der Maintainer damit arbeitet, steht unter [Maintainer und Softwarefabrik](#maintainer-und-softwarefabrik).
@@ -196,6 +196,8 @@ Ordner `modules/<id>/` mit `module.json` (Schema: `sdk/module.schema.json`), REA
 Das Image eines Moduls enthält `/LICENSE`, `/NOTICE` (Herkunft, übernommene Vorlagen) und `/LICENSE-3RD-PARTY` mit den Lizenztexten aller Go-Module und npm-Pakete darin, dazu `/sbom.cdx.json` (CycloneDX); Vorbild sind `modules/chat/Dockerfile` und `modules/imkerei/Dockerfile` (`pnpm list --prod --json --depth Infinity --filter @vereinos/<id>` in der Node-Stufe, `go run ./packaging/notices go <programm> npm <liste>` und `go run ./packaging/sbom -name vos-<id> … go <binary> npm <liste> -lock <pnpm-lock.yaml>` in der Go-Stufe; `Dockerfile.dockerignore` lässt `packaging/notices` und `packaging/sbom` durch). Die Stufen vor `FROM scratch` laufen mit `FROM --platform=$BUILDPLATFORM`, Go baut mit `GOOS=linux GOARCH=$TARGETARCH` und `-ldflags "-s -w -buildid="`: So baut `scripts/release` amd64 und arm64 ohne Emulation und reproduzierbar.
 
 ## Images per Digest
+
+Dieser Abschnitt samt „Modul-Image festlegen“ und „Katalog signieren“ betrifft vor allem den Maintainer; für einen Beitrag ist er nicht nötig.
 
 Jedes Image, das ein Bau, ein Test oder ein Skript zieht, steht mit Digest da (`name:tag@sha256:…`): `FROM`-Zeilen der Dockerfiles, `*_IMAGE=`, `docker run`, `docker create` und `docker pull` in `scripts/`, `COPY --from=` und `RUN --mount=from=` mit einem Image, die `image:`-Zeilen der CI in `.forgejo/workflows/`, die Image-Konstanten in `core/internal/supervisor` – auch `scripts/go-run`. Ein verschobener Tag bringt so keinen fremden Code unbemerkt in Bau oder Tests. `packaging/digest_test.go` (läuft in `./scripts/check`) schlägt bei einer Referenz ohne `@sha256:` fehl; Ausnahmen sind nur `scratch` sowie Namen und Nummern von Bau-Stufen.
 

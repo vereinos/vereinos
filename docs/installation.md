@@ -212,7 +212,7 @@ Ein Modul, das so nicht startet, behält seine alten Einstellungen (Exit-Code 1)
 
 Automatisch geprüft sind `preinst` (mit nachgestelltem `systemctl`, `packaging/preinst_test.go`) und `compose refresh` (mit Docker im Integrationstest).
 
-**Neu nach 2026.11.6: Umleitung auf `public_url`.** Der Kern leitet Seiten der Oberfläche, die unter einer anderen Adresse als `public_url` geöffnet werden, auf `public_url` um (siehe [Konfiguration](konfiguration.md#umleitung-auf-die-öffentliche-adresse)). Wer einen Reverse-Proxy davor hat, prüft vor dem Update, dass er den `Host`-Header unverändert weitergibt (nginx: `proxy_set_header Host $host;`) oder in `trusted_proxies` steht. Sonst endet der Aufruf nach dem Update in einer Weiterleitungsschleife.
+**Umleitung auf `public_url`.** Der Kern leitet Seiten der Oberfläche, die unter einer anderen Adresse als `public_url` geöffnet werden, auf `public_url` um (siehe [Konfiguration](konfiguration.md#umleitung-auf-die-öffentliche-adresse)). Wer einen Reverse-Proxy davor hat, prüft vor dem Update, dass er den `Host`-Header unverändert weitergibt (nginx: `proxy_set_header Host $host;`) oder in `trusted_proxies` steht. Sonst endet der Aufruf nach dem Update in einer Weiterleitungsschleife.
 
 Die Module aktualisiert das Paket nicht selbst: Es bringt nur den neuen Katalog mit, auf Digests festgelegte Images inklusive. Ein Modul kommt danach mit `sudo -u vereinos-supervisor vos-supervisor update <id>` auf die neue Version, mit verschlüsseltem Backup vorher und Rückweg bei Fehlern ([Supervisor, Update](supervisor.md#update)).
 

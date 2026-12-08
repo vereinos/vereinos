@@ -199,11 +199,11 @@ sudo systemctl start vos-backup-offsite && vos-core backup offsite status   # re
 
 ## 10. Update mit Backup prüfen
 
-Das Backup vor dem Update ([Installation, Update](installation.md#update)) prüfen automatische Tests nur mit nachgestelltem `systemctl`. Auf der VM dafür je Durchgang ein Paket mit höherer Version bauen (`./scripts/release <neue version>`), hochladen und mit `sudo apt-get install ./vereinos_<neue version>_amd64.deb` einspielen:
+Automatische Tests prüfen das Backup vor dem Update ([Installation, Update](installation.md#update)) nur mit nachgestelltem `systemctl`. Auf der VM deshalb je Durchgang ein Paket mit höherer Version bauen (`./scripts/release <neue version>`), hochladen und mit `sudo apt-get install ./vereinos_<neue version>_amd64.deb` einspielen:
 
 1. Mit Schlüssel aus Schritt 9: In `/var/backups/vereinos/core` und `/var/backups/vereinos/modules` liegen neue Dateien, `verify` meldet beide intakt.
 2. Ohne Schlüssel (`/etc/vereinos/backup-recipients.txt` vorher beiseitelegen, danach zurück): Warnung in der Ausgabe, das Update läuft durch.
-3. Mit scheiterndem Backup (Empfängerdatei auf `0666`): Abbruch, die alte Version läuft weiter. Danach dasselbe mit `sudo VOS_UPGRADE_WITHOUT_BACKUP=1 apt-get install ./vereinos_<neue version>_amd64.deb`: Warnung, Update läuft. Rechte der Empfängerdatei zurücksetzen.
+3. Mit scheiterndem Backup (Empfängerdatei auf `0666`): Abbruch, die alte Version läuft weiter. Danach dasselbe mit `sudo VOS_UPGRADE_WITHOUT_BACKUP=1 apt-get install ./vereinos_<neue version>_amd64.deb`: Warnung, Update läuft. Rechte der Empfängerdatei zurücksetzen: `sudo chmod 644 /etc/vereinos/backup-recipients.txt`.
 4. `sudo -u vereinos-supervisor vos-supervisor compose refresh --all` auf einer Anlage mit Modulen, die ein älterer Supervisor angelegt hat: geänderte Module starten kurz neu, Daten bleiben.
 
 ## 11. Neustart, Update, Entfernen
