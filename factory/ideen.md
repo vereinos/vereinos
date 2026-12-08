@@ -290,3 +290,8 @@ Doppelt zu einer Backlog-Zeile:
 - Katalog im eigenen Vereinsnetz abonnieren (heute bewusst abgelehnt: private Adressbereiche) – nur falls Bedarf
 - Rückbau (aus rueckbau-im-browser-10ed, niedrig): Backup im Browser wiederherstellen (für „Restore ausstehend“ und nach Ablauf der 7 Tage); Frist einstellbar bzw. Rückweg vorzeitig verwerfen; Rechtevergleich neu → alt im Dialog; Fokus nach „Update zurücknehmen“ auf den Abschnitt „Vorige Version“; Replay-Goroutine beim Herunterfahren abwarten; CLI-Warnung verweist auf docs/backup.md statt Hilfe-Adresse
 - Community Store Stufe 2 (niedrig): FilterChip aus calendar.tsx und module-origin-filter.tsx nach web/ui zusammenführen; eigenes Feld publisher in der Modulliste des Kerns (Herkunft auch nach beendetem Abo); Anker für Logs/Pseudonymisierung in docs/module-anbieten.md
+
+## Backup-Stopp (aus backup-stopp-robust-3d84, niedrig, 2026-12-08)
+
+- Tests fehlen für „RestartCount fällt aus“ und Abbruch über ctx während des Wartens in stopService.
+- docs/backup.md: erwähnen, dass auch der Schnappschuss vor dem Update (snapshot.go) bis zu 30 s auf den Stopp wartet.
