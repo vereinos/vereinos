@@ -46,8 +46,8 @@ Migrationen: Kern 0054 (`module_publishers`, ohne Personenbezug) und 0055 (`modu
 
 ### Alle Zeilen des Pakets
 
-- Kern Community Store Stufe 1 – `e5b8e76a`
-- Community Store Rückbau im Browser – `8e4f22da`
+- Kern Community Store Stufe 1 – `7b97d261`
+- Community Store Rückbau im Browser – `b11c9d3c`
 
 ## Paket 2: Finanzen: wer darf was, und was ändert sich beim Update (4 Zeilen)
 
@@ -55,10 +55,10 @@ Migrationen: Kern 0054 (`module_publishers`, ohne Personenbezug) und 0055 (`modu
 
 **Was beim Update passiert.**
 
-- **Leserecht (`28d28086`):** Rollen mit „Bestätigen“ ohne „Lesen“ können nach dem Update nicht mehr bestätigen. Das Modul repariert das nicht selbst. Die betroffene Person sieht eine Erklärseite, wer die Kasse einrichtet, sieht eine Hinweiskarte. Repariert wird im Rollen-Editor des Kerns. In einem kleinen Verein kann das Vier-Augen-Verfahren stehen bleiben, bis jemand die Rolle anpasst.
-- **Storno bei geschlossener Kasse (`7a36edeb`, Migration 0030):** Der Trigger gilt nur für neue Buchungen, alte Stornos bleiben. Die Regel ist breiter als im Titel: Der Orchestrator hat sie auf jedes Storno einer Buchung dieser Kasse erweitert. Unter Vier-Augen braucht man dann zwei Freigaben (Aktivieren und Storno).
-- **Quelle trennen (`bebd300d`, Migration 0029):** Offene Vorschläge der Quelle werden beim Trennen auf „ignoriert“ gesetzt. Neu gespeichert wird, wer getrennt hat (`disconnected_by_sub`), nur solange die Quelle getrennt bleibt. Trennen braucht „Lesen“ und „Buchen“, aber keine zweite Person. Das Abstimmungsurteil zeigt dann nie „passt“, sondern „unvollständig“.
-- `8211f12f` ändert nur, wer ein Feld sieht. Ohne Migration.
+- **Leserecht (`33bf06fd`):** Rollen mit „Bestätigen“ ohne „Lesen“ können nach dem Update nicht mehr bestätigen. Das Modul repariert das nicht selbst. Die betroffene Person sieht eine Erklärseite, wer die Kasse einrichtet, sieht eine Hinweiskarte. Repariert wird im Rollen-Editor des Kerns. In einem kleinen Verein kann das Vier-Augen-Verfahren stehen bleiben, bis jemand die Rolle anpasst.
+- **Storno bei geschlossener Kasse (`ec8a1000`, Migration 0030):** Der Trigger gilt nur für neue Buchungen, alte Stornos bleiben. Die Regel ist breiter als im Titel: Der Orchestrator hat sie auf jedes Storno einer Buchung dieser Kasse erweitert. Unter Vier-Augen braucht man dann zwei Freigaben (Aktivieren und Storno).
+- **Quelle trennen (`e40d8ca5`, Migration 0029):** Offene Vorschläge der Quelle werden beim Trennen auf „ignoriert“ gesetzt. Neu gespeichert wird, wer getrennt hat (`disconnected_by_sub`), nur solange die Quelle getrennt bleibt. Trennen braucht „Lesen“ und „Buchen“, aber keine zweite Person. Das Abstimmungsurteil zeigt dann nie „passt“, sondern „unvollständig“.
+- `f7b26dac` ändert nur, wer ein Feld sieht. Ohne Migration.
 
 **Prüffragen**
 
@@ -66,14 +66,14 @@ Migrationen: Kern 0054 (`module_publishers`, ohne Personenbezug) und 0055 (`modu
 2. Ist es gewollt, dass eine geschlossene Kasse auch kein Storno einer alten Buchung annimmt, also die vom Orchestrator erweiterte Regel? (Ja/Nein)
 3. Ist es in Ordnung, dass eine Person allein eine Quelle trennen kann? Sichtbar bleibt das über Prüfprotokoll, die Karte „Getrennt seit …“ und das Urteil „unvollständig“. (Ja/Nein)
 
-**Empfehlung: kurz ansehen, Prüffrage 1 auf der VM.** Die Technik ist unauffällig: Alle vier Security-Reviews haben keinen Befund. Aber `28d28086` ändert das Verhalten bestehender Installationen, und zwei Regeln hat nicht der Maintainer selbst getroffen.
+**Empfehlung: kurz ansehen, Prüffrage 1 auf der VM.** Die Technik ist unauffällig: Alle vier Security-Reviews haben keinen Befund. Aber `33bf06fd` ändert das Verhalten bestehender Installationen, und zwei Regeln hat nicht der Maintainer selbst getroffen.
 
 ### Alle Zeilen des Pakets
 
-- Finanzen Vier-Augen: Bestätigen nur mit Leserecht – `28d28086`
-- Finanzen: Freigabe-Kennung im Eingangskorb nur mit Freigabe-Recht – `8211f12f`
-- Finanzen F3a-v: Storno bei geschlossener Kasse sperren – `7a36edeb`
-- Finanzen F8-ii-d: Eingangskorb Quelle trennen – `bebd300d`
+- Finanzen Vier-Augen: Bestätigen nur mit Leserecht – `33bf06fd`
+- Finanzen: Freigabe-Kennung im Eingangskorb nur mit Freigabe-Recht – `f7b26dac`
+- Finanzen F3a-v: Storno bei geschlossener Kasse sperren – `ec8a1000`
+- Finanzen F8-ii-d: Eingangskorb Quelle trennen – `e40d8ca5`
 
 ## Paket 3: Finanzen: Prüfbericht, Prüfhinweise und Import alter Kassenbücher (5 Zeilen)
 
@@ -81,10 +81,10 @@ Migrationen: Kern 0054 (`module_publishers`, ohne Personenbezug) und 0055 (`modu
 
 **Worauf es ankommt.**
 
-- **Import (`4865bade`, `a7dbe646`, Migration 0031):** Gespeichert werden nur die Prüfsumme der Datei, Zahlen und wer importiert hat, nie die Datei selbst. Ein Import mit bis zu 5 000 Zeilen braucht keine zweite Person, auch nicht unter Vier-Augen; das gilt genauso für Buchungen von Hand. Ein falscher Import lässt sich nur mit einem Storno je Buchung zurücknehmen, unter Vier-Augen jedes mit eigener Freigabe. Ein Sammelstorno gibt es nicht.
+- **Import (`c4ada459`, `c4660c12`, Migration 0031):** Gespeichert werden nur die Prüfsumme der Datei, Zahlen und wer importiert hat, nie die Datei selbst. Ein Import mit bis zu 5 000 Zeilen braucht keine zweite Person, auch nicht unter Vier-Augen; das gilt genauso für Buchungen von Hand. Ein falscher Import lässt sich nur mit einem Storno je Buchung zurücknehmen, unter Vier-Augen jedes mit eigener Freigabe. Ein Sammelstorno gibt es nicht.
 - Der Hinweistext R16 („Der Import ist eine Abschrift … Excel bleibt Grundaufzeichnung … 10 Jahre aufbewahren“) ist ausdrücklich vorläufig und soll vom Menschen geprüft werden. Vorschlag in `docs/finanzen-verfahren.md` §18. Das Muster-Kassenbuch in den Tests hat die Fabrik erfunden.
 - Der Entwurf der Zuordnung bleibt nach dem Abmelden im selben Browser-Tab (`sessionStorage`). Er enthält alte Konto- und Kategorietexte, aber keine Buchungstexte oder Beträge. An einem geteilten Vereinsrechner könnte die nächste Person diese Texte sehen.
-- **Abstimmung im Prüfbericht (`e8ab6aab`, Migration 0028):** Gespeichert wird ohne Personenkennung; wer festgehalten hat, steht nur im Prüfprotokoll. Ab dem Prüfentwurf lässt sich der Stand nicht mehr ändern.
+- **Abstimmung im Prüfbericht (`2c123e2c`, Migration 0028):** Gespeichert wird ohne Personenkennung; wer festgehalten hat, steht nur im Prüfprotokoll. Ab dem Prüfentwurf lässt sich der Stand nicht mehr ändern.
 
 **Prüffragen**
 
@@ -96,11 +96,11 @@ Migrationen: Kern 0054 (`module_publishers`, ohne Personenbezug) und 0055 (`modu
 
 ### Alle Zeilen des Pakets
 
-- Finanzen F8-iv-b: Stand der Abstimmung im Prüfbericht festhalten – `e8ab6aab`
-- Finanzen Kassenprüfung: Prüfhinweis „Zur Durchsicht“ – `4102b353`
-- Finanzen F1c: Import Altbestand aus CSV – `4865bade`
-- Finanzen F2b-ii Oberfläche Import – `a7dbe646`
-- Wacklige Tests (Sammeljob 2) – `efba47b9`
+- Finanzen F8-iv-b: Stand der Abstimmung im Prüfbericht festhalten – `2c123e2c`
+- Finanzen Kassenprüfung: Prüfhinweis „Zur Durchsicht“ – `65c0933c`
+- Finanzen F1c: Import Altbestand aus CSV – `c4ada459`
+- Finanzen F2b-ii Oberfläche Import – `c4660c12`
+- Wacklige Tests (Sammeljob 2) – `eabe3498`
 
 ## Paket 4: Release-Vorbereitung: Sammeljobs, Paket, Katalog-Signatur, Backup (6 Zeilen)
 
@@ -108,11 +108,11 @@ Migrationen: Kern 0054 (`module_publishers`, ohne Personenbezug) und 0055 (`modu
 
 **Worauf es ankommt.**
 
-- **Beiträge (`ff19a3aa`, Migration 0010):** Bisher konnte nach mehrfachem Wechsel der Gläubiger-ID die falsche alte ID in die nächste Lastschriftdatei kommen. Das ist behoben. Alte Einzugsläufe bekommen `NULL` und laufen wie bisher. Der Rücklastschrift-Dialog zeigt jetzt weniger Daten als vorher (nur die Mitglieder des Postens). Der Banktest vor dem ersten echten Einzug bleibt Pflicht.
-- **Spenden (`de5bd51a`):** Der Jahreslauf hat ein Zeitbudget von 20 s. Das Verarbeitungsverzeichnis nennt jetzt bei 7 Datenarten, wer sie liest. Keine Migration.
-- **Kern (`0a259fe1`):** Der Wiederholschutz für Benachrichtigungen gilt jetzt je Empfänger und wird nur als Hash gespeichert. **Beim Update kann eine Benachrichtigung einmalig doppelt ankommen.** Das Signier-Skript bricht bei einem teilweisen Git-Klon ab. Das schützt den Release-Schlüssel und war der Befund „mittel“, behoben in Runde 2.
-- **Release (`fa8d6804`, `ee883d38`):** Finanzen ist jetzt im Paket. **Kerne der Version 2026.11.14 bekommen Beiträge, Finanzen und Spenden nicht über den signierten Katalog**, weil die Manifeste das neue Feld `group` nutzen. Wer so einen Kern hat, muss erst den Kern aktualisieren. Ein doppelt gepinntes Modul lässt das Signieren jetzt abbrechen.
-- **Backup (`d1cf2140`):** Der Supervisor wartet bis zu 30 s, bis das Modul wirklich steht, schickt nach 15 s den Stopp noch einmal und meldet sonst einen klaren Fehler. Er sichert also kein laufendes Modul mehr.
+- **Beiträge (`d4dccf4b`, Migration 0010):** Bisher konnte nach mehrfachem Wechsel der Gläubiger-ID die falsche alte ID in die nächste Lastschriftdatei kommen. Das ist behoben. Alte Einzugsläufe bekommen `NULL` und laufen wie bisher. Der Rücklastschrift-Dialog zeigt jetzt weniger Daten als vorher (nur die Mitglieder des Postens). Der Banktest vor dem ersten echten Einzug bleibt Pflicht.
+- **Spenden (`4df74716`):** Der Jahreslauf hat ein Zeitbudget von 20 s. Das Verarbeitungsverzeichnis nennt jetzt bei 7 Datenarten, wer sie liest. Keine Migration.
+- **Kern (`8db0cb47`):** Der Wiederholschutz für Benachrichtigungen gilt jetzt je Empfänger und wird nur als Hash gespeichert. **Beim Update kann eine Benachrichtigung einmalig doppelt ankommen.** Das Signier-Skript bricht bei einem teilweisen Git-Klon ab. Das schützt den Release-Schlüssel und war der Befund „mittel“, behoben in Runde 2.
+- **Release (`9f4666cc`, `53feb290`):** Finanzen ist jetzt im Paket. **Kerne der Version 2026.11.14 bekommen Beiträge, Finanzen und Spenden nicht über den signierten Katalog**, weil die Manifeste das neue Feld `group` nutzen. Wer so einen Kern hat, muss erst den Kern aktualisieren. Ein doppelt gepinntes Modul lässt das Signieren jetzt abbrechen.
+- **Backup (`543ef2d4`):** Der Supervisor wartet bis zu 30 s, bis das Modul wirklich steht, schickt nach 15 s den Stopp noch einmal und meldet sonst einen klaren Fehler. Er sichert also kein laufendes Modul mehr.
 
 **Prüffragen**
 
@@ -123,12 +123,12 @@ Migrationen: Kern 0054 (`module_publishers`, ohne Personenbezug) und 0055 (`modu
 
 ### Alle Zeilen des Pakets
 
-- Beiträge Sammeljob vor dem Release – `ff19a3aa`
-- Spenden Sammeljob vor dem Release – `de5bd51a`
-- Kern Sammeljob vor dem Release – `0a259fe1`
-- Release vorbereiten – `fa8d6804`
-- Kern Test reparieren: catalogsign floor_tag – `ee883d38`
-- Supervisor: Backup-Stopp robust – `d1cf2140`
+- Beiträge Sammeljob vor dem Release – `d4dccf4b`
+- Spenden Sammeljob vor dem Release – `4df74716`
+- Kern Sammeljob vor dem Release – `8db0cb47`
+- Release vorbereiten – `9f4666cc`
+- Kern Test reparieren: catalogsign floor_tag – `53feb290`
+- Supervisor: Backup-Stopp robust – `543ef2d4`
 
 ## Paket 5: Oberfläche der Modulseite (2 Zeilen)
 
@@ -142,5 +142,5 @@ Migrationen: Kern 0054 (`module_publishers`, ohne Personenbezug) und 0055 (`modu
 
 ### Alle Zeilen des Pakets
 
-- Kern Modulseite gliedern – `bdefa59d`
-- Kern Installations-Assistent – `a8881e86`
+- Kern Modulseite gliedern – `420420ae`
+- Kern Installations-Assistent – `67577a38`

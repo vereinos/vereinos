@@ -2,7 +2,7 @@
 
 Nicht Teil der Warteschlange. Hierher kommen kosmetische Befunde (Wortlaut, Abstände, Kommentare, Umbenennungen) und „Später“-Ideen aus Specs. Die Fabrik startet daraus nichts von selbst; ein Sammeljob je Modul sucht vor einem Release nur die Punkte heraus, die falsche Zahlen, Sicherheit/Datenschutz oder Bedienblockaden betreffen.
 
-Aufgeräumt am 2026-12-07 (Stand `main` 12e52e40): nach Modul gruppiert, doppelte Teilpunkte zusammengefasst, erledigte Teilpunkte entfernt (Liste am Ende). Die Herkunft in Klammern ist unverändert.
+Aufgeräumt am 2026-12-07 (Stand `main` aa56f824): nach Modul gruppiert, doppelte Teilpunkte zusammengefasst, erledigte Teilpunkte entfernt (Liste am Ende). Die Herkunft in Klammern ist unverändert.
 
 ## Kern, SDK und Deployment
 
@@ -261,7 +261,7 @@ Keine Einträge (Chat-Punkte stehen im Backlog unter „Späteres Release“, Ke
 
 Erledigt auf `main` (geprüft am Code oder belegt durch die Sammeljobs vom 2026-12-04 bis 2026-12-07):
 
-- Kern 3b-i: „Web-Transport-Seite: 403 ohne core.groups.read und Download-Knopf prüft groups.read (mit 3b-ii)“ – `admin-transport.tsx` hat einen eigenen Text (Kern-Sammeljob 0a259fe1).
+- Kern 3b-i: „Web-Transport-Seite: 403 ohne core.groups.read und Download-Knopf prüft groups.read (mit 3b-ii)“ – `admin-transport.tsx` hat einen eigenen Text (Kern-Sammeljob 8db0cb47).
 - Kern 3b-ii: „Namen von Abteilungen/Beitragsarten/Gruppen in der Stand-Datei begrenzen (sonst verwirft parseConfirm >256 Zeichen stumm)“ – laut Kern-Sammeljob gibt es dieses `parseConfirm` der Stand-Datei nicht mehr (hinfällig).
 - Kern k5e: „address_refused-Status nennt Knopf „Ziel ändern““ – kein „Ziel ändern“ mehr in `de.json` (Kern-Sammeljob); „gofmt für sdk/ in scripts/check“ – `scripts/check` Zeile 9 prüft `sdk`.
 - Kern K-F3: „Nil-Prüfung in catalogLedger“ – kein Fehler: `Personal` wird vorher in `manifest.ValidLedgerKinds` geprüft (Kern-Sammeljob).
@@ -276,7 +276,7 @@ Erledigt auf `main` (geprüft am Code oder belegt durch die Sammeljobs vom 2026-
 - Spenden S7-ii: Halbsatz in `docs/datenschutz/spenden.md` berichtigt (Spenden-Sammeljob). Der Punkt „nach 2026.11.14 durch die konkrete Kernversion ersetzen“ stand doppelt in S7-i und S7-ii und steht jetzt einmal.
 - Finanzen F3a: „Hash der Zählungen bei der Kettenprüfung nachrechnen …“; F3a-ii: „roter „Schließen“-Knopf“ und „Test „Rückbuchung ins offene Vorjahr, danach Jahresabschluss““; F3c-i: „Dialog Anfangsbestand kennt opening_carried nicht“; F4b: „Abschnitt imports der Prüfseite leer bis F1c“; F8-ii: „`approval_id` nur mit Freigabe-Recht“; F8-iv: „Hilfe en „Below the result stand …““ – laut Finanzen-Sammeljob erledigt.
 - Finanzen F8-ii: „Datenkorrektur setzt `retain_until` mit“ – laut Finanzen-Sammeljob nicht nötig (NEW- und SUPERSEDED-Zeilen haben dieselbe Frist).
-- Finanzen F4d-v: „docs/finanzen-verfahren.md Absatz F4d-ii: alter Satz „noch keine Nachricht““ – erledigt mit f670d10d.
+- Finanzen F4d-v: „docs/finanzen-verfahren.md Absatz F4d-ii: alter Satz „noch keine Nachricht““ – erledigt mit 8f0a54b1.
 - Finanzen K-S2: „Vereinsname als Blattkopf ganz oben im Abschlussnachweis“ – `closing.tsx` zeigt `<ClubName />`.
 
 Doppelt zu einer Backlog-Zeile:

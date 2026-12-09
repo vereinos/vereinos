@@ -39,7 +39,7 @@ Was sich bei den Fällen unten bewährt hat, in der Reihenfolge, in der man dana
 
 ## Gemessen
 
-Rechner der Messung: 24 Kerne, Linux. Auf demselben Rechner bauten gleichzeitig weitere Fabrik-Jobs, die Last (`uptime`, 1-Minuten-Mittel) steht deshalb bei jeder Messung dabei. Vor der Änderung: Stand `44a9f3d`.
+Rechner der Messung: 24 Kerne, Linux. Auf demselben Rechner bauten gleichzeitig weitere Fabrik-Jobs, die Last (`uptime`, 1-Minuten-Mittel) steht deshalb bei jeder Messung dabei. Vor der Änderung: Stand `6680836`.
 
 ### Gesamtlauf: zu viele vitest-Worker
 
@@ -122,7 +122,7 @@ Mit `--sequence.shuffle` ist immer der Test langsam, der gerade zuerst läuft, e
 
 Betrifft die Übersetzungstests in `web/imkerei/src/i18n.test.tsx`, den Test „has no "Add module" …“ in `web/app/src/pages/admin-modules-manage.test.tsx` und die Tests „renders in X“ in `web/app/src/i18n.test.tsx`.
 
-**Vorher** (Stand `19c4fe5`, Last 0,5 bis 8):
+**Vorher** (Stand `e401fa5`, Last 0,5 bis 8):
 
 | Befehl | Ergebnis |
 | --- | --- |
@@ -154,7 +154,7 @@ Keine flackernde Prüfung, sondern die Messung aus [Konzept Vereinsstruktur](kon
 ./scripts/go-run go test ./core/internal/roles/ -run '^$' -bench HasRight -benchtime 1000x -count 5
 ```
 
-**Daten** (`benchClub` in `core/internal/roles/groups_bench_test.go`): 5 000 Mitglieder mit je einem Konto, 200 Abteilungen (20 oben mit je 9 darunter, je eine Beitragsart oben), jedes Mitglied in einer Abteilung, jedes dritte zusätzlich mit Beitragsart in einer zweiten, 50 Regelgruppen (je eine Zeile „mit Unterabteilungen“, jede zweite eine Zeile mit Beitragsart dazu), an jede eine eigene Rolle gebunden. Rechner: 24 Kerne, Linux, Last 0,3; Stand `8392d50` plus dieser Änderung.
+**Daten** (`benchClub` in `core/internal/roles/groups_bench_test.go`): 5 000 Mitglieder mit je einem Konto, 200 Abteilungen (20 oben mit je 9 darunter, je eine Beitragsart oben), jedes Mitglied in einer Abteilung, jedes dritte zusätzlich mit Beitragsart in einer zweiten, 50 Regelgruppen (je eine Zeile „mit Unterabteilungen“, jede zweite eine Zeile mit Beitragsart dazu), an jede eine eigene Rolle gebunden. Rechner: 24 Kerne, Linux, Last 0,3; Stand `588f299` plus dieser Änderung.
 
 | Benchmark | Ergebnis (5 Läufe) |
 | --- | --- |
@@ -166,7 +166,7 @@ Keine flackernde Prüfung, sondern die Messung aus [Konzept Vereinsstruktur](kon
 
 ### Last durch Fuzzing (gleichzeitige Fabrik-Jobs)
 
-Die drei folgenden Tests wurden ab und zu rot, wenn mehrere Fabrik-Jobs zugleich `./scripts/check` liefen. Für die Go-Nachweise läuft als reproduzierbare Last daneben `go test -run '^$' -fuzz '^FuzzFrameDecoder$' -fuzztime 300s ./core/internal/termframe` (24 Worker, endet ein Lauf vor dem Test, startet er neu). Die Last (`uptime`, 1-Minuten-Mittel) enthält auch die anderen Jobs auf dem Rechner. Stand vorher: `f30f6780`. `./scripts/check` blieb unverändert: Darin laufen Tests und Fuzzing nacheinander, die Last kommt von anderen Jobs.
+Die drei folgenden Tests wurden ab und zu rot, wenn mehrere Fabrik-Jobs zugleich `./scripts/check` liefen. Für die Go-Nachweise läuft als reproduzierbare Last daneben `go test -run '^$' -fuzz '^FuzzFrameDecoder$' -fuzztime 300s ./core/internal/termframe` (24 Worker, endet ein Lauf vor dem Test, startet er neu). Die Last (`uptime`, 1-Minuten-Mittel) enthält auch die anderen Jobs auf dem Rechner. Stand vorher: `2cd82d56`. `./scripts/check` blieb unverändert: Darin laufen Tests und Fuzzing nacheinander, die Last kommt von anderen Jobs.
 
 #### `core/cmd/vos-core`, `TestGuestAccountReport`
 
@@ -186,7 +186,7 @@ Die Fehlermeldung des ursprünglichen roten Laufs ist nicht erhalten. Zuerst nen
 
 | Stand | Ergebnis | Last | Dauer |
 | --- | --- | --- | --- |
-| `f30f6780`, unverändert | 199/200 grün, 1 rot | 62 bis 110 | 386 s |
+| `2cd82d56`, unverändert | 199/200 grün, 1 rot | 62 bis 110 | 386 s |
 | nur mit den neuen Fehlermeldungen | 200/200 grün | 44 bis 87 | 383 s |
 
 Rot war nicht `second_init`, sondern `shell_ignores_SIGHUP`, mit `pty.sock: &{pty.sock 0 16777727 …}`: Der Socket hatte die Rechte `0777` statt `0666`. `second_init` dauerte in allen 400 Läufen höchstens 0,04 s, keine der festen Fristen (5 s, 10 s, 15 s) kam in die Nähe.
@@ -211,7 +211,7 @@ Rot war nicht `second_init`, sondern `shell_ignores_SIGHUP`, mit `pty.sock: &{pt
 
 ### Sammeljob 2 (2026-12-02)
 
-Fünf Prüfungen, die in parallelen Fabrik-Builds vereinzelt rot und beim Wiederholen grün waren. Stand vorher: `f36485ef`. Auf dem Rechner liefen während aller Messungen zwei weitere Fabrik-Builds mit Browserprüfung; die Last steht dabei.
+Fünf Prüfungen, die in parallelen Fabrik-Builds vereinzelt rot und beim Wiederholen grün waren. Stand vorher: `b2c30e87`. Auf dem Rechner liefen während aller Messungen zwei weitere Fabrik-Builds mit Browserprüfung; die Last steht dabei.
 
 #### Ziffern-Marker im Log (Go)
 
@@ -263,7 +263,7 @@ Fünf Prüfungen, die in parallelen Fabrik-Builds vereinzelt rot und beim Wieder
 
 **Runde 2 (Review):** Die erste Fassung hielt beides nicht: Ein `restore` nach dem Abbau tat nichts (Fokus auf `body`, die alte Timer-Fassung gab ihn noch an die Überschrift), und die Beobachtung endete nicht, wenn die Person ins Leere klickte; ein späteres Neuladen zog den Fokus dann an die Überschrift. Die Aussage, alle 14 Aufrufer (Hook-Instanzen) seien unbedenklich, stimmte damit nicht: Nach `await refresh()` rufen `restore` `budget.tsx` (`send`), `closing.tsx` (`Reopen.run`), `approvals.tsx` und `reserves.tsx`; `four-eyes-card.tsx` und `year-card.tsx` im Erfolgsrückruf einer Mutation, also ebenfalls nach dem Warten auf den Server. Die übrigen (`accounts`, `categories`, `setup`, `carry-correction`, `audit`, `closing` `OpenYear`) rufen es vor einem Neuladen. Seit Runde 2 ist jeder dieser Wege gleich sicher, weil der Hook den Fall „schon abgebaut“ selbst abdeckt. Belegt mit verzögertem Neuladen (`FakeServer.delay`): `budget.test.tsx` „after a discard over a slow network …“ (Planliste 30 ms) und `closing.test.tsx` „confirming over a slow network …“ (`/api/accounts` 60 ms) scheitern mit der Fassung aus Runde 1 (`condition not met within 5000 ms`, Fokus auf `body`) und bestehen mit der neuen; in `return-focus.test.tsx` scheitern 5 der 15 Tests mit der Fassung aus Runde 1 (Restore nach dem Abbau, Klick auf Text, Fokus auf anderem Element, Listener beim Abbau entfernt). Nebenbei: `focused()` im Hook-Test las `textContent` des fokussierten Elements; liegt der Fokus auf `body`, ist das der ganze Seitentext, der „Seite“ enthalten kann. Er nennt `body` jetzt ausdrücklich.
 
-**Nachher:** `web/finanzen` 45 Dateien mit 1389 Tests grün; `src/lib/return-focus.test.tsx` prüft Knopf, Rückfall, Seitenüberschrift, späteres Verschwinden und das Ende der Beobachtung, alle mit angehaltener Uhr. `./scripts/browsercheck --module finanzen` (Stand `f4ee7c5f`): Exit 0, 100/100 Abläufe grün, 227 Tests (Last 41 bis 13); danach `--flow finanzen/einrichtung` dreimal hintereinander: je 4/4 grün (Last 16 bis 49). Endstand nach Runde 2 (`8589b023`): `web/finanzen` 48 Dateien mit 1551 Tests grün; `./scripts/browsercheck --module finanzen`: Exit 0, 104/104 Abläufe grün, 235 Tests (Last 35 bis 4).
+**Nachher:** `web/finanzen` 45 Dateien mit 1389 Tests grün; `src/lib/return-focus.test.tsx` prüft Knopf, Rückfall, Seitenüberschrift, späteres Verschwinden und das Ende der Beobachtung, alle mit angehaltener Uhr. `./scripts/browsercheck --module finanzen` (Stand `aa6d9e7e`): Exit 0, 100/100 Abläufe grün, 227 Tests (Last 41 bis 13); danach `--flow finanzen/einrichtung` dreimal hintereinander: je 4/4 grün (Last 16 bis 49). Endstand nach Runde 2 (`904f85e9`): `web/finanzen` 48 Dateien mit 1551 Tests grün; `./scripts/browsercheck --module finanzen`: Exit 0, 104/104 Abläufe grün, 235 Tests (Last 35 bis 4).
 
 #### `web/e2e/flows/finanzen-vorjahr/pruefung.spec.ts` und `web/e2e/flows/finanzen/pruefung.spec.ts`: Abstimmung „läuft gerade“
 
@@ -273,7 +273,7 @@ Fünf Prüfungen, die in parallelen Fabrik-Builds vereinzelt rot und beim Wieder
 
 **Behebung:** `restOf` in `web/e2e/src/retry-after.ts` rechnet die Wartezeit aus `Retry-After` der 429-Antwort, gezählt ab ihrem Eintreffen (ein 429 ohne `Retry-After` in Sekunden ist ein Fehler, keine Schätzung); Unit-Test `src/retry-after.test.ts`. `reconciledOnPage` merkt sich die letzte Antwort der Abstimmung (`page.on('response')`, vor dem ersten Aufruf angemeldet), wartet deren Rest ab und wartet nach „Erneut abgleichen“ auf die neue Antwort, bevor es das Ergebnis liest. Eine andere Fehlermeldung als 429 bricht mit dem Status ab, statt erneut zu fragen. Der erste Lauf mit dieser Fassung (`.cache/browsercheck/20261204T100330Z`, desktop-hell) zeigte, was die alte Schleife verdeckt hatte: Direkt nach „Erneut abgleichen“ (Aufrufer mit der festen Ruhepause von 5 s) las sie noch den Stand vor dem Klick und brach mit `the reconciliation failed: 200` ab; die alte Fassung hatte in diesem Fall einfach 5 s gewartet und noch einmal gefragt. Jetzt klickt `reconcileAgain`, wartet auf die Antwort und darauf, dass der Abschnitt nicht mehr `aria-busy` ist, und `reconciledOnPage` liest das Ergebnis erst dann. Beide Schleifen fragen ohne feste Rundenzahl, solange der Test Zeit hat; kein Zeitlimit ist angehoben.
 
-**Nachher:** `./scripts/browsercheck --module finanzen` auf `8589b023`: Exit 0, 104/104 Abläufe grün, darin `finanzen/pruefung` und `finanzen-vorjahr/pruefung` in allen vier Projekten (Vorjahr 413 s, Last 35 bis 4). Unit-Test `web/e2e/src/retry-after.test.ts` grün in `./scripts/check`.
+**Nachher:** `./scripts/browsercheck --module finanzen` auf `904f85e9`: Exit 0, 104/104 Abläufe grün, darin `finanzen/pruefung` und `finanzen-vorjahr/pruefung` in allen vier Projekten (Vorjahr 413 s, Last 35 bis 4). Unit-Test `web/e2e/src/retry-after.test.ts` grün in `./scripts/check`.
 
 #### `web/e2e/flows/finanzen/eingangskorb.spec.ts`, „Stichtag ändern später“
 
@@ -283,7 +283,7 @@ Fünf Prüfungen, die in parallelen Fabrik-Builds vereinzelt rot und beim Wieder
 
 **Behebung:** Die beiden Stichtagsänderungen laufen in `restoringCutoff`: Bricht ein Schritt ab, setzt `finally` (noch unter der Sperre `finanzen-inbox`) den Stichtag über die API auf den Wert vor dem Schritt zurück; ein Fehler dabei wird neben dem ursprünglichen gemeldet, nie statt seiner. Damit scheitern die übrigen Projekte und `eingangskorb-verknuepfen` nicht mehr als Folgefehler. Zugesagt ist nur das Aufräumen: Der erste Abbruch selbst bleibt möglich, und läuft der ganze Test in sein Zeitlimit, ist die Seite weg, bevor `finally` läuft. Kein Zeitlimit angehoben, kein `retry`.
 
-**Nachher:** `./scripts/browsercheck --module finanzen` auf `8589b023`: Exit 0, 104/104 Abläufe grün, darin `finanzen/eingangskorb` und `finanzen/eingangskorb-verknuepfen` in allen vier Projekten (Last 35 bis 4). Der Aufräumpfad im `finally` ist nur am Code geprüft, ohne Gegenprobe.
+**Nachher:** `./scripts/browsercheck --module finanzen` auf `904f85e9`: Exit 0, 104/104 Abläufe grün, darin `finanzen/eingangskorb` und `finanzen/eingangskorb-verknuepfen` in allen vier Projekten (Last 35 bis 4). Der Aufräumpfad im `finally` ist nur am Code geprüft, ohne Gegenprobe.
 
 #### Messwerte Go
 
